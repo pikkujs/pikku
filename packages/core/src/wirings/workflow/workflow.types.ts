@@ -12,6 +12,7 @@ export type {
   WorkflowExpectErrorOptions,
   WorkflowExpectScoreOptions,
   WorkflowExpectServiceOptions,
+  WorkflowRpcStepOptions,
   WorkflowWireDoRPC,
   WorkflowApprovalOptions,
   ApprovalOutcome,
@@ -163,6 +164,8 @@ export interface StepState {
   attemptCount: number
   retries?: number
   retryDelay?: string | number
+  /** How long one attempt may run; see `WorkflowRpcStepOptions.timeout`. */
+  timeout?: string | number
   fromStepName?: string
   createdAt: Date
   updatedAt: Date

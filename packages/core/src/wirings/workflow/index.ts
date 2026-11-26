@@ -9,6 +9,9 @@ export {
   WorkflowStepFunctionMismatchError,
   WorkflowStepLeaseExpiredError,
   WorkflowStepSupersededError,
+  WorkflowStepCancelledError,
+  WorkflowStepTimeoutError,
+  WorkflowRunStoppedError,
 } from './workflow-errors.js'
 export {
   DEFAULT_STEP_RETRIES,
@@ -91,6 +94,7 @@ export type {
   WorkflowExpectErrorOptions,
   WorkflowExpectScoreOptions,
   WorkflowExpectServiceOptions,
+  WorkflowRpcStepOptions,
   WorkflowWireDoRPC,
   WorkflowApprovalOptions,
   ApprovalOutcome,
