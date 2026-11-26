@@ -39,10 +39,10 @@ import Database from 'better-sqlite3'
 import type { WorkflowServiceOptions } from '@pikku/core/workflow'
 import { InMemoryLeaseService } from '@pikku/core/services'
 import { pikkuState } from '@pikku/core/state'
-import type { KyselyPikkuDB } from './kysely-tables.js'
-import { SerializePlugin } from './serialize-plugin.js'
-import { KyselyWorkflowService } from './kysely-workflow-service.js'
-import { applyPikkuSchemas, workflowSchema } from './schema/index.js'
+import type { KyselyPikkuDB } from '../src/kysely-tables.js'
+import { SerializePlugin } from '../src/serialize-plugin.js'
+import { KyselyWorkflowService } from '../src/kysely-workflow-service.js'
+import { applyPikkuSchemas, workflowSchema } from '../src/schema/index.js'
 
 const MIN = 60_000
 const HOUR = 60 * MIN
