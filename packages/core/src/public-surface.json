@@ -56,6 +56,7 @@
     "DEFAULT_STEP_LEASE_MS",
     "DEFAULT_STEP_RETRIES",
     "PikkuWorkflowService",
+    "RUN_STATUS_SOURCES",
     "WorkflowApprovalForbiddenError",
     "WorkflowApprovalResolvedError",
     "WorkflowCancelledException",
@@ -71,9 +72,9 @@
     "WorkflowStepTimeoutError",
     "WorkflowSuspendedException",
     "addWorkflow",
-    "checkWorkflowRunAccess",
     "assertWorkflowRunOwner",
     "buildRunTimeline",
+    "checkWorkflowRunAccess",
     "createGraph",
     "deriveInvocationId",
     "isRef",
@@ -93,7 +94,9 @@
     "reconstructStateAt"
   ],
   "./workflow/types": [],
-  "./virtual-user/conversation": ["runConversation"],
+  "./virtual-user/conversation": [
+    "runConversation"
+  ],
   "./virtual-user": [
     "APP_SCOPE_ROOT",
     "DEFAULT_MAX_INTERVAL_MS",
@@ -149,7 +152,10 @@
     "virtualUserTarget",
     "writeVirtualUserSchedule"
   ],
-  "./channel/local": ["PikkuLocalChannelHandler", "runLocalChannel"],
+  "./channel/local": [
+    "PikkuLocalChannelHandler",
+    "runLocalChannel"
+  ],
   "./channel/serverless": [
     "runChannelConnect",
     "runChannelDisconnect",
@@ -171,7 +177,9 @@
     "wireHTTP",
     "wireHTTPRoutes"
   ],
-  "./mesh": ["buildMeshHeaders"],
+  "./mesh": [
+    "buildMeshHeaders"
+  ],
   "./queue": [
     "QueueJobDiscardedError",
     "QueueJobFailedError",
@@ -231,7 +239,10 @@
     "safeFetch",
     "validateHostPattern"
   ],
-  "./node-host-resolver": ["installNodeHostResolver", "nodeHostResolver"],
+  "./node-host-resolver": [
+    "installNodeHostResolver",
+    "nodeHostResolver"
+  ],
   "./mcp": [
     "MCPEndpointRegistry",
     "MCPError",
@@ -317,7 +328,9 @@
     "mintCookie",
     "randomDigits"
   ],
-  "./gateway": ["wireGateway"],
+  "./gateway": [
+    "wireGateway"
+  ],
   "./cli": [
     "CLIError",
     "defineCLICommands",
@@ -330,7 +343,10 @@
     "wantsStackTrace",
     "wireCLI"
   ],
-  "./cli/command-parser": ["generateCommandHelp", "parseCLIArguments"],
+  "./cli/command-parser": [
+    "generateCommandHelp",
+    "parseCLIArguments"
+  ],
   "./cli/channel": [
     "executeCLIViaChannel",
     "executeRawCLIViaChannel",
@@ -379,15 +395,23 @@
     "sealedKid",
     "signJws"
   ],
-  "./keys/file": ["FileCustody", "FileKeyStore"],
+  "./keys/file": [
+    "FileCustody",
+    "FileKeyStore"
+  ],
   "./secret": [
     "SECRET_GENERATE_MIN_SIZE",
     "defineSecret",
     "deriveOAuth2AppSecrets",
     "validateAndBuildSecretDefinitionsMeta"
   ],
-  "./variable": ["defineVariable", "validateAndBuildVariableDefinitionsMeta"],
-  "./webhook": ["defineOutgoingWebhook"],
+  "./variable": [
+    "defineVariable",
+    "validateAndBuildVariableDefinitionsMeta"
+  ],
+  "./webhook": [
+    "defineOutgoingWebhook"
+  ],
   "./oauth2": [],
   "./errors": [
     "AIProviderAuthError",
@@ -555,13 +579,27 @@
     "subjectIdOf",
     "validateAndBuildFeatureFlagDefinitionsMeta"
   ],
-  "./services/local-meta": ["LocalMetaService"],
-  "./services/in-memory-queue": ["InMemoryQueueService"],
-  "./services/in-memory-trigger": ["InMemoryTriggerService"],
-  "./services/in-memory-workflow": ["InMemoryWorkflowService"],
-  "./services/local-gateway": ["LocalGatewayService"],
-  "./services/v8-coverage": ["V8CoverageService"],
-  "./services/istanbul-coverage": ["IstanbulCoverageService"],
+  "./services/local-meta": [
+    "LocalMetaService"
+  ],
+  "./services/in-memory-queue": [
+    "InMemoryQueueService"
+  ],
+  "./services/in-memory-trigger": [
+    "InMemoryTriggerService"
+  ],
+  "./services/in-memory-workflow": [
+    "InMemoryWorkflowService"
+  ],
+  "./services/local-gateway": [
+    "LocalGatewayService"
+  ],
+  "./services/v8-coverage": [
+    "V8CoverageService"
+  ],
+  "./services/istanbul-coverage": [
+    "IstanbulCoverageService"
+  ],
   "./services/local-content": [
     "CONTENT_VISIBILITIES",
     "LocalContent",
@@ -582,7 +620,10 @@
     "TemporaryFileInstance",
     "TemporaryFileService"
   ],
-  "./services/wiring-service": ["WiringService", "filterAllMetaByAddon"],
+  "./services/wiring-service": [
+    "WiringService",
+    "filterAllMetaByAddon"
+  ],
   "./crypto-utils": [
     "MIN_KEY_MATERIAL_LENGTH",
     "MESH_SESSION_INFO",
@@ -668,7 +709,15 @@
     "getSchema",
     "validateSchema"
   ],
-  "./db": ["defineTables"],
-  "./collections": ["defineCollections"],
-  "./dev": ["pikkuDevReloader", "reconcileAddonRegistry", "reloadGeneratedMeta"]
+  "./db": [
+    "defineTables"
+  ],
+  "./collections": [
+    "defineCollections"
+  ],
+  "./dev": [
+    "pikkuDevReloader",
+    "reconcileAddonRegistry",
+    "reloadGeneratedMeta"
+  ]
 }
