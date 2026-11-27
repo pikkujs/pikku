@@ -138,6 +138,7 @@ export class MongoDBWorkflowService extends PikkuWorkflowService {
     await this.runs.createIndex({ status: 1 })
     await this.runs.createIndex({ status: 1, updatedAt: 1 })
     await this.runs.createIndex({ createdAt: -1 })
+    await this.runs.createIndex({ 'wire.parentStepId': 1 }, { sparse: true })
 
     await this.steps.createIndex(
       { workflowRunId: 1, stepName: 1 },
@@ -154,6 +155,20 @@ export class MongoDBWorkflowService extends PikkuWorkflowService {
     )
 
     this.initialized = true
+  }
+
+  protected override async findChildRunIds(
+    parentStepId: string,
+    workflowName: string
+  ): Promise<string[]> {
+    const runs = await this.runs
+      .find(
+        { 'wire.parentStepId': parentStepId, workflow: workflowName },
+        { projection: { _id: 1 } }
+      )
+      .sort({ createdAt: -1 })
+      .toArray()
+    return runs.map((run) => String(run._id))
   }
 
   protected override async findRunsAwaitingDriver(

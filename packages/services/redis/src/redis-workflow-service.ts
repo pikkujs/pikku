@@ -19,6 +19,7 @@ import type {
 } from '@pikku/core/workflow'
 import { Redis, type RedisOptions } from 'ioredis'
 import { randomUUID } from 'crypto'
+import { childRunsKey } from './redis-child-runs.js'
 import { drivenRunsKey, findDrivenRunIds } from './redis-driven-runs.js'
 
 /**
@@ -393,6 +394,15 @@ export class RedisWorkflowService extends PikkuWorkflowService {
     const id = randomUUID()
     const now = Date.now()
 
+    // Written first, so no run exists that its parent step cannot be led to.
+    if (wire?.parentStepId) {
+      await this.redis.zadd(
+        childRunsKey(this.keyPrefix, wire.parentStepId),
+        now,
+        id
+      )
+    }
+
     const key = this.runKey(id)
 
     await this.redis.hmset(
@@ -486,6 +496,26 @@ export class RedisWorkflowService extends PikkuWorkflowService {
       ...Object.entries(fields).flat()
     )
     return Number(moved) === 1
+  }
+
+  protected override async findChildRunIds(
+    parentStepId: string,
+    workflowName: string
+  ): Promise<string[]> {
+    const oldestFirst = await this.redis.zrange(
+      childRunsKey(this.keyPrefix, parentStepId),
+      0,
+      '-1'
+    )
+    const found: string[] = []
+    for (const id of [...oldestFirst].reverse()) {
+      if (
+        (await this.redis.hget(this.runKey(id), 'workflow')) === workflowName
+      ) {
+        found.push(id)
+      }
+    }
+    return found
   }
 
   protected override findRunsAwaitingDriver(

@@ -73,12 +73,97 @@ const sweep = (h: QueuedWorkflowHarness) =>
 const statusOf = async (h: QueuedWorkflowHarness, runId: string) =>
   (await h.run(runId)).status
 
+/** A child run created for `parentStepId` that nothing has linked or started. */
+const unlinkedChild = (
+  h: QueuedWorkflowHarness,
+  workflow: string,
+  parentRunId: string,
+  parentStepId: string
+) =>
+  h.ws.createRun(workflow, {}, false, `${workflow}-hash`, {
+    type: 'workflow',
+    id: workflow,
+    parentRunId,
+    parentStepId,
+  })
+
+const defineLostChildLinkTests = (
+  setup: () => Promise<QueuedWorkflowHarness>
+): void => {
+  test(
+    'the child runs of a parent step are found, newest first',
+    LIMIT,
+    async () => {
+      const h = await setup()
+      const store = h.ws as unknown as {
+        findChildRunIds(
+          parentStepId: string,
+          workflowName: string
+        ): Promise<string[] | undefined>
+      }
+      const parentStepId = crypto.randomUUID()
+      const older = await unlinkedChild(h, 'sought', 'p', parentStepId)
+      // Some stores date a run to the second.
+      await new Promise((resolve) => setTimeout(resolve, 1_100))
+      const newer = await unlinkedChild(h, 'sought', 'p', parentStepId)
+      await unlinkedChild(h, 'another', 'p', parentStepId)
+      await unlinkedChild(h, 'sought', 'p', crypto.randomUUID())
+
+      assert.deepEqual(await store.findChildRunIds(parentStepId, 'sought'), [
+        newer,
+        older,
+      ])
+      assert.deepEqual(
+        await store.findChildRunIds(crypto.randomUUID(), 'sought'),
+        []
+      )
+    }
+  )
+
+  for (const created of [true, false]) {
+    test(
+      `a cancel settles a lost child step ${created ? 'by cancelling the unstarted child it finds' : 'that has no child'}`,
+      LIMIT,
+      async () => {
+        const h = await setup()
+        h.defineDsl('lost-child', async () => ({}))
+        const runId = await h.ws.createRun('lost', {}, false, 'hash', {
+          type: 'test',
+        })
+        const step = await h.ws.insertStepState(runId, 'kid', 'lost-child', {})
+        await h.ws.setStepRunning(step.stepId)
+        const childRunId = created
+          ? await unlinkedChild(h, 'lost-child', runId, step.stepId)
+          : undefined
+
+        await h.ws.cancelRun(runId, h.rpc as never)
+        await pumpExcept(h)
+
+        const kid = await h.ws.getStepState(runId, 'kid')
+        assert.equal(kid.childRunId, childRunId)
+        assert.equal(await statusOf(h, runId), 'cancelled')
+        if (childRunId) {
+          assert.equal(await statusOf(h, childRunId), 'cancelled')
+        } else {
+          assert.equal(kid.status, 'failed')
+          assert.match(kid.error!.message!, /lost its worker/)
+        }
+      }
+    )
+  }
+}
+
 /** Conformance for what recovery needs of a store to bring a stuck unwind home. */
 export const defineUnwindRecoveryTests = (
   name: string,
-  setup: () => Promise<QueuedWorkflowHarness>
+  setup: () => Promise<QueuedWorkflowHarness>,
+  childWorkflows = true
 ): void => {
   describe(`${name}: an unwind waiting on a lost step`, () => {
+    if (childWorkflows) {
+      defineLostChildLinkTests(setup)
+    }
+
     for (const trigger of ['a cancel', 'a failed sibling'] as const) {
       test(
         `recovery fails the step and finishes the unwind ${trigger} began`,

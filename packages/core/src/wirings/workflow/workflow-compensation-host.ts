@@ -2,6 +2,7 @@ import type { Logger } from '../../services/logger.js'
 import type { PikkuRPC } from '../rpc/rpc-types.js'
 import type { PikkuWorkflowService } from './pikku-workflow-service.js'
 import {
+  cancelRunAndDrive,
   driveUnwind,
   createUnwindHost,
   isChildWorkflowRecord,
@@ -35,6 +36,10 @@ export type CompensationService = {
   wake(runId: string): Promise<void>
   loadStep: CompensationApi['loadStep']
   dispatchStep: CompensationApi['dispatchStep']
+  findChildRunIds(
+    parentStepId: string,
+    workflowName: string
+  ): Promise<string[] | undefined>
   invoke(...args: StepRpcArgs): Promise<any>
   notifyParent(run: WorkflowRun, error: Error): Promise<void>
 }
@@ -64,7 +69,7 @@ export const createCompensationApi = (
   leaseLost?: AbortSignal
 ): CompensationApi => {
   const { service } = deps
-  return {
+  const api: CompensationApi = {
     leaseLost,
     settleInFlight: (runId, stepNames) =>
       settleAwaitedSteps(
@@ -78,6 +83,11 @@ export const createCompensationApi = (
           setStepError: (...args) => service.setStepError(...args),
           updateRunState: (...args) => service.updateRunState(...args),
           setStepCancelled: (...args) => service.setStepCancelled(...args),
+          findChildRunIds: (...args) => deps.findChildRunIds(...args),
+          getRunSteps: (id) => service.getRunSteps(id),
+          setStepChildRunId: (...args) => service.setStepChildRunId(...args),
+          cancelChild: (childRunId, reason) =>
+            cancelRunAndDrive(api, childRunId, reason),
         },
         deps.waitWarnings,
         deps.logger(),
@@ -150,4 +160,5 @@ export const createCompensationApi = (
     hasCompensation: recordHasCompensation,
     isChildWorkflow: isChildWorkflowRecord,
   }
+  return api
 }

@@ -964,6 +964,23 @@ export class KyselyWorkflowService extends PikkuWorkflowService {
     }))
   }
 
+  protected override async findChildRunIds(
+    parentStepId: string,
+    workflowName: string
+  ): Promise<string[]> {
+    const rows = await this.db
+      .selectFrom('workflowRuns')
+      .select(['workflowRunId', 'wire'])
+      .where('workflow', '=', workflowName)
+      .where('wire', 'like', `%${JSON.stringify(parentStepId)}%`)
+      .orderBy('createdAt', 'desc')
+      .execute()
+    // The match is only a narrowing: the id may sit anywhere in the wire.
+    return rows
+      .filter((row) => parseJson(row.wire)?.parentStepId === parentStepId)
+      .map((row) => row.workflowRunId)
+  }
+
   protected override async findRunsAwaitingDriver(
     before: Date,
     limit: number,

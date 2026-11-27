@@ -120,6 +120,7 @@ export const runInlineChildStep = async (
       type: 'workflow',
       id: workflowName,
       parentRunId: runId,
+      parentStepId: stepId,
       pikkuUserId: parentWire?.pikkuUserId,
       traceparent: parentWire?.traceparent,
     },
@@ -187,6 +188,36 @@ type ParentStepStore = CancelledStepStore & {
   setStepResult(stepId: string, result: unknown): Promise<void>
   setStepError(stepId: string, error: Error): Promise<void>
   resumeWorkflow(runId: string): Promise<void>
+  getRunSteps(
+    runId: string
+  ): Promise<Array<{ stepId: string; stepName: string; childRunId?: string }>>
+  isStepOpen(runId: string, stepName: string): boolean
+}
+
+/**
+ * The parent step a child's outcome belongs on, unless the step has another
+ * child, and whether its run is to be woken. An inline pass awaiting the child
+ * takes the outcome itself, and with no queue nothing else could be woken.
+ */
+const waitingParentStep = async (
+  api: ParentStepStore,
+  childRun: WorkflowRun
+): Promise<{
+  parentRunId: string
+  parentStepId: string
+  wake: boolean
+} | null> => {
+  const { parentRunId, parentStepId } = childRun.wire ?? {}
+  if (!parentRunId || !parentStepId) return null
+  const step = (await api.getRunSteps(parentRunId)).find(
+    (candidate) => candidate.stepId === parentStepId
+  )
+  if (step?.childRunId && step.childRunId !== childRun.id) return null
+  const awaitedHere =
+    !!(await api.getRun(parentRunId))?.inline &&
+    (!getSingletonServices()?.queueService ||
+      (!!step && api.isStepOpen(parentRunId, step.stepName)))
+  return { parentRunId, parentStepId, wake: !awaitedHere }
 }
 
 /** Record a child's result on the parent step that waits for it, if one does. */
@@ -196,14 +227,15 @@ export const recordChildCompleted = async (
   childRun: WorkflowRun,
   result: unknown
 ): Promise<void> => {
-  const { parentRunId, parentStepId } = childRun.wire ?? {}
-  if (!parentRunId || !parentStepId) return
+  const parent = await waitingParentStep(api, childRun)
+  if (!parent) return
+  const { parentRunId, parentStepId } = parent
 
   logger()?.debug(
     `Child workflow ${childRun.id} completed, updating parent step ${parentStepId}`
   )
   await unlessSuperseded(() => api.setStepResult(parentStepId, result))
-  await api.resumeWorkflow(parentRunId)
+  if (parent.wake) await api.resumeWorkflow(parentRunId)
 }
 
 /** `recordChildCompleted` for a child that did not complete. */
@@ -213,8 +245,9 @@ export const recordChildFailed = async (
   childRun: WorkflowRun,
   error: Error
 ): Promise<void> => {
-  const { parentRunId, parentStepId } = childRun.wire ?? {}
-  if (!parentRunId || !parentStepId) return
+  const parent = await waitingParentStep(api, childRun)
+  if (!parent) return
+  const { parentRunId, parentStepId } = parent
 
   logger()?.debug(
     `Child workflow ${childRun.id} failed, updating parent step ${parentStepId}`
@@ -223,7 +256,7 @@ export const recordChildFailed = async (
     await api.setStepError(parentStepId, error)
     await cancelFailedStep(api, parentRunId, parentStepId)
   })
-  await api.resumeWorkflow(parentRunId)
+  if (parent.wake) await api.resumeWorkflow(parentRunId)
 }
 
 type HandBackApi = CancelledStepStore & {
