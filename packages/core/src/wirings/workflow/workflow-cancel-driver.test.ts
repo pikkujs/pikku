@@ -437,7 +437,7 @@ describe('a step deadline on a cancelling run', () => {
         await new Promise((resolve) => setTimeout(resolve, 100))
 
         assert.ok(slow.signal().aborted)
-        assert.equal((await step(runId!, 'slow')).status, 'running')
+        assert.equal((await step(runId!, 'slow')).status, 'cancelling')
         assert.equal(await status(runId!), 'cancelling')
         slow.release()
         await ended
@@ -560,7 +560,7 @@ describe('a step that ignores its cancel', () => {
         }
 
         assert.equal(await status(slow.runId), 'cancelling')
-        assert.equal((await step(slow.runId, 'slow')).status, 'running')
+        assert.equal((await step(slow.runId, 'slow')).status, 'cancelling')
         assert.deepEqual(compensated, [])
         slow.release()
         await slow.ended

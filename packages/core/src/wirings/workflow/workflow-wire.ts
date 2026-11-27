@@ -3,7 +3,7 @@ import { milestoneStepName } from './workflow-constants.js'
 import { deriveInvocationId } from './workflow-invocation-id.js'
 import { assertRunSessionStore } from './workflow-graph-session.js'
 import { runTraceWire } from './workflow-run-trace.js'
-import { stepSignalWire } from './workflow-step-signal.js'
+import { stepSignalWire, runSavingCancelling } from './workflow-step-signal.js'
 import type { PikkuRPC } from '../rpc/rpc-types.js'
 import type { CompensatingFor } from './dsl/workflow-dsl.types.js'
 import type {
@@ -118,6 +118,7 @@ export type StepRpcArgs = [
 export const invokeStepRpc = async (
   service: {
     getRunIdentity: (runId: string) => Promise<WorkflowRun | null>
+    setStepCancelling: (stepId: string, attempt: number) => Promise<boolean>
     createWorkflowWire: (
       name: string,
       runId: string,
@@ -138,25 +139,27 @@ export const invokeStepRpc = async (
 ): Promise<any> => {
   const run = knownRun ?? (await service.getRunIdentity(runId))
   assertRunSessionStore(run?.wire?.pikkuUserId)
-  return rpcService.rpcWithWire(rpcName, data, {
-    ...runTraceWire(run?.wire?.traceparent, {
-      runId,
-      stepId: stepState.stepId,
-    }),
-    ...(run?.wire?.pikkuUserId ? { pikkuUserId: run.wire.pikkuUserId } : {}),
-    ...(compensatingFor
-      ? {
-          workflow: {
-            ...service.createWorkflowWire(
-              run?.workflow ?? '',
-              runId,
-              rpcService
-            ),
-            compensatingFor,
-          },
-        }
-      : {}),
-    ...stepSignalWire(signal),
-    workflowStep: buildWorkflowStepWire(runId, stepName, stepState, signal),
-  })
+  return runSavingCancelling(service, stepState, signal, () =>
+    rpcService.rpcWithWire(rpcName, data, {
+      ...runTraceWire(run?.wire?.traceparent, {
+        runId,
+        stepId: stepState.stepId,
+      }),
+      ...(run?.wire?.pikkuUserId ? { pikkuUserId: run.wire.pikkuUserId } : {}),
+      ...(compensatingFor
+        ? {
+            workflow: {
+              ...service.createWorkflowWire(
+                run?.workflow ?? '',
+                runId,
+                rpcService
+              ),
+              compensatingFor,
+            },
+          }
+        : {}),
+      ...stepSignalWire(signal),
+      workflowStep: buildWorkflowStepWire(runId, stepName, stepState, signal),
+    })
+  )
 }

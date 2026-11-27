@@ -123,9 +123,10 @@ export const defineUnwindRecoveryTests = (
           await h.ws.resumeWorkflow(runId)
           await pumpExcept(h)
           assert.equal(await statusOf(h, runId), waiting)
+          // Told of a cancel, its worker says that it is stopping.
           assert.equal(
             (await h.ws.getStepState(runId, 'slow')).status,
-            'running'
+            trigger === 'a cancel' ? 'cancelling' : 'running'
           )
 
           await loseWorker(h, runId, 'slow')

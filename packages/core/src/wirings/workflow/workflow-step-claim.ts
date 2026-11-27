@@ -190,12 +190,16 @@ export const settleUnclaimableStep = async (
   stepState: StepState,
   leaseMs: number
 ): Promise<boolean> => {
-  if (
-    !CLAIMABLE_STEP_STATUSES.has(stepState.status) ||
-    isParkedOnChild(stepState)
-  ) {
+  if (isParkedOnChild(stepState)) return true
+  // Its worker was stopping for a cancel. If it is gone, no one else will
+  // record how the step ended, and the step is never run again.
+  if (stepState.status === 'cancelling') {
+    if (await failLostStep(store, runId, stepName, stepState, leaseMs)) {
+      await store.resumeWorkflow?.(runId)
+    }
     return true
   }
+  if (!CLAIMABLE_STEP_STATUSES.has(stepState.status)) return true
   const exhausted = leaseAttemptsExhausted(stepState)
   const isStopped = async () =>
     !isCompensationStepName(stepName) &&

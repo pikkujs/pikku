@@ -20,7 +20,11 @@ import {
 } from '../workflow-step-retry.js'
 import { resumeInlineStep } from '../workflow-step-claim.js'
 import { forwardStepHooks } from '../workflow-step-refusal.js'
-import { stepSignalWire, type StepAttempt } from '../workflow-step-signal.js'
+import {
+  runSavingCancelling,
+  stepSignalWire,
+  type StepAttempt,
+} from '../workflow-step-signal.js'
 import { buildWorkflowStepWire } from '../workflow-wire.js'
 import {
   DEFAULT_STEP_RETRIES,
@@ -1100,26 +1104,40 @@ async function invokeGraphNodeRpc(
 
   const owner = (await workflowService.getRunIdentity(runId))?.wire?.pikkuUserId
   assertRunSessionStore(owner)
-  const result = await rpcService.rpcWithWire(rpcName, input, {
-    ...runTraceWire(await workflowService.getRunTraceparent(runId), {
-      runId,
-      stepId,
-    }),
-    ...(owner ? { pikkuUserId: owner } : {}),
-    graph: graphWire,
-    workflow: workflowService.createWorkflowWire(graphName, runId, rpcService),
-    ...(attempt?.signal
-      ? {
-          ...stepSignalWire(attempt.signal),
-          workflowStep: buildWorkflowStepWire(
-            runId,
-            attempt.stepName,
-            attempt.stepState,
-            attempt.signal
-          ),
-        }
-      : {}),
-  })
+  const invoke = async (): Promise<any> =>
+    rpcService.rpcWithWire(rpcName, input, {
+      ...runTraceWire(await workflowService.getRunTraceparent(runId), {
+        runId,
+        stepId,
+      }),
+      ...(owner ? { pikkuUserId: owner } : {}),
+      graph: graphWire,
+      workflow: workflowService.createWorkflowWire(
+        graphName,
+        runId,
+        rpcService
+      ),
+      ...(attempt?.signal
+        ? {
+            ...stepSignalWire(attempt.signal),
+            workflowStep: buildWorkflowStepWire(
+              runId,
+              attempt.stepName,
+              attempt.stepState,
+              attempt.signal
+            ),
+          }
+        : {}),
+    })
+
+  const result = attempt
+    ? await runSavingCancelling(
+        workflowService,
+        { stepId, attemptCount: attempt.stepState.attemptCount },
+        attempt.signal,
+        invoke
+      )
+    : await invoke()
 
   if (wireState.branchKey) {
     await workflowService.setBranchTaken(stepId, wireState.branchKey)
