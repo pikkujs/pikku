@@ -55,6 +55,7 @@
   "./workflow": [
     "DEFAULT_STEP_LEASE_MS",
     "DEFAULT_STEP_RETRIES",
+    "DRIVEN_RUN_STATUSES",
     "PikkuWorkflowService",
     "RUN_STATUS_SOURCES",
     "STEP_SOURCES",
