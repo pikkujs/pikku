@@ -12,6 +12,7 @@ import {
   WorkflowStepSupersededError,
 } from './workflow-errors.js'
 import { deriveInvocationId } from './workflow-invocation-id.js'
+import { throwIfLeaseLost } from './workflow-lost-lease.js'
 import type { StepState, StepStatus } from './workflow.types.js'
 import type { Logger } from '../../services/logger.js'
 import { parseTraceparent, tracedLogger } from '../../trace.js'
@@ -222,14 +223,16 @@ export const settleUnclaimableStep = async (
 /**
  * Fail a step whose worker vanished, without running it again. It is taken
  * first, so a worker whose lease is live by the store's clock keeps it, and
- * `false` is resolved.
+ * `false` is resolved. `leaseLost` is the signal of the run lease a driver
+ * holds: one lost during the take writes nothing more.
  */
 export const failLostStep = async (
   store: StepClaimStore,
   runId: string,
   stepName: string,
   stepState: StepState,
-  leaseMs: number
+  leaseMs: number,
+  leaseLost?: AbortSignal
 ): Promise<boolean> => {
   // Read before the claim, which may change `stepState` in place.
   const { stepId, attemptCount } = stepState
@@ -239,6 +242,7 @@ export const failLostStep = async (
   ) {
     return false
   }
+  throwIfLeaseLost(leaseLost)
   await store.setStepError(
     stepId,
     new WorkflowStepLeaseExpiredError(runId, stepName, attemptCount, exhausted),

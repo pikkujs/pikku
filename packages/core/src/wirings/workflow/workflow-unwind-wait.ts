@@ -127,7 +127,8 @@ const settleAwaitedStep = async (
       runId,
       stepName,
       step,
-      DEFAULT_STEP_LEASE_MS
+      DEFAULT_STEP_LEASE_MS,
+      api.leaseLost
     )
   }
   if (isChild) return false
@@ -156,6 +157,7 @@ const refuseUnstartedStep = async (
     DEFAULT_STEP_LEASE_MS
   )
   if (claimed) {
+    throwIfLeaseLost(api.leaseLost)
     await unlessSuperseded(() =>
       refuseStep(
         api,

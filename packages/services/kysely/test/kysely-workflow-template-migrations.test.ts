@@ -10,9 +10,9 @@ import { fileURLToPath } from 'node:url'
 import { CamelCasePlugin, Kysely, SqliteDialect } from 'kysely'
 import Database from 'better-sqlite3'
 
-import type { KyselyPikkuDB } from './kysely-tables.js'
-import { SerializePlugin } from './serialize-plugin.js'
-import { KyselyWorkflowService } from './kysely-workflow-service.js'
+import type { KyselyPikkuDB } from '../src/kysely-tables.js'
+import { SerializePlugin } from '../src/serialize-plugin.js'
+import { KyselyWorkflowService } from '../src/kysely-workflow-service.js'
 
 const templatesDir = fileURLToPath(
   new URL('../../../../templates', import.meta.url)
