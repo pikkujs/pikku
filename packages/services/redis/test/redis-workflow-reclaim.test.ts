@@ -11,7 +11,7 @@ import assert from 'node:assert/strict'
 import Redis from 'ioredis-mock'
 
 import { InMemoryLeaseService } from '@pikku/core/services'
-import { RedisWorkflowService } from './redis-workflow-service.js'
+import { RedisWorkflowService } from '../src/redis-workflow-service.js'
 
 let ws: RedisWorkflowService
 let redis: any
