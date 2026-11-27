@@ -36,6 +36,9 @@ export const runSleepStep = async (
   if (stepState.status === 'succeeded') {
     return
   }
+  if (stepState.status === 'cancelled') {
+    throw new WorkflowCancelledException(runId)
+  }
 
   if (stepState.status === 'scheduled') {
     throw new WorkflowAsyncException(runId, stepName)

@@ -1,4 +1,7 @@
-import { WORKFLOW_TERMINAL_STATES } from './workflow-constants.js'
+import {
+  isRunCancelled,
+  WORKFLOW_TERMINAL_STATES,
+} from './workflow-constants.js'
 import {
   WorkflowRunCancelledError,
   WorkflowRunFailedError,
@@ -82,14 +85,17 @@ function compensationOutcome(
 /** What a finished run returned, or the error for a run that did not succeed. */
 export function runOutput(run: WorkflowRun): unknown {
   if (
+    run.status === 'cancelled' ||
+    (run.status === 'compensated' && isRunCancelled(run))
+  ) {
+    throw new WorkflowRunCancelledError()
+  }
+  if (
     run.status === 'failed' ||
     run.status === 'compensated' ||
     run.status === 'compensation_failed'
   ) {
     throw new WorkflowRunFailedError(run.error?.message)
-  }
-  if (run.status === 'cancelled') {
-    throw new WorkflowRunCancelledError()
   }
   return run.output
 }

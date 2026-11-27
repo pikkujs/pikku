@@ -206,6 +206,7 @@ export class KyselyWorkflowRunService implements WorkflowRunService {
         'h.scheduledAt',
         'h.succeededAt',
         'h.failedAt',
+        'h.cancelledAt',
       ])
       .where('s.workflowRunId', '=', runId)
       // `attempt` breaks the tie when a retry lands in the same millisecond as
@@ -242,6 +243,9 @@ export class KyselyWorkflowRunService implements WorkflowRunService {
           : undefined,
         failedAt: row.failedAt
           ? new Date(row.failedAt as unknown as string)
+          : undefined,
+        cancelledAt: row.cancelledAt
+          ? new Date(row.cancelledAt as unknown as string)
           : undefined,
       }
     })

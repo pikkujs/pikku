@@ -20,6 +20,8 @@ export interface UnwindRecord {
   data?: unknown
   retries?: number
   attemptCount?: number
+  /** When this attempt reached `running`. */
+  runningAt?: Date
 }
 
 export type UnwindStepState =
@@ -32,7 +34,7 @@ export interface UnwindPlan {
   stuck: Array<{ stepName: string; error: string }>
   restedAt?: string
   childRestedAt?: string
-  /** The forward steps in flight that the unwind waits for. */
+  /** The forward steps in flight, all of which the unwind waits for. */
   inFlight: UnwindRecord[]
   settled: boolean
   compensated: boolean
@@ -40,6 +42,16 @@ export interface UnwindPlan {
 
 const startedAt = (record: UnwindRecord): number => record.createdAt.getTime()
 
+/**
+ * Whether a step ran, so that it may have had its effect. A `cancelled` one did
+ * if an earlier attempt of it ran or this one reached `running`.
+ */
+const hasEnded = ({ status, attemptCount = 1, runningAt }: UnwindRecord) =>
+  status === 'succeeded' ||
+  status === 'failed' ||
+  (status === 'cancelled' && (attemptCount > 1 || runningAt != null))
+
+/** A `cancelled` step is ordered by its last write, which is its cancel. */
 const finishedAt = (record: UnwindRecord): number =>
   (record.succeededAt ?? record.failedAt ?? record.updatedAt).getTime()
 
@@ -48,11 +60,6 @@ export interface PlanUnwindInput {
   skip: ReadonlySet<string>
   hasCompensation: (record: UnwindRecord) => boolean
   isChildWorkflow: (record: UnwindRecord) => boolean
-  /**
-   * Whether every forward step in flight is waited for, and not only those with
-   * a compensation.
-   */
-  awaitsAll?: boolean
   /** Whether the unwind itself runs a `failed` compensation row again. */
   resumesFailed?: (compensation: UnwindRecord) => boolean
 }
@@ -89,16 +96,13 @@ export function planUnwind(planInput: PlanUnwindInput): UnwindPlan {
     )
   const lastMilestone = milestones[0]
 
-  const inFlight = forward.filter(
-    (r) =>
-      STEP_IN_FLIGHT_STATES.has(r.status) &&
-      (input.awaitsAll || input.hasCompensation(r))
-  )
+  const inFlight = forward.filter((r) => STEP_IN_FLIGHT_STATES.has(r.status))
 
   let candidates = forward.filter((r) => {
     if (!r.rpcName || input.skip.has(r.stepName)) return false
-    if (r.status === 'failed' && input.isChildWorkflow(r)) return false
-    if (r.status !== 'succeeded' && r.status !== 'failed') return false
+    if (!hasEnded(r)) return false
+    // A child that did not complete has undone itself.
+    if (r.status !== 'succeeded' && input.isChildWorkflow(r)) return false
     return input.hasCompensation(r)
   })
 

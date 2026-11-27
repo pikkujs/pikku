@@ -548,6 +548,57 @@ export const defineWorkflowFencingTests = (
       }
     })
 
+    test('cancelling a step applies only from a named state and its own attempt, and keeps its error', async () => {
+      const h = await create()
+      const runId = await startRun(h)
+      const step = (await claim(h, runId))!
+      await h.service.setStepError(step.stepId, new Error('stopped'), 1)
+      const cancel = (from: StepStatus[], attempt: number) =>
+        h.service.setStepCancelled(step.stepId, from, attempt)
+
+      assert.equal(await cancel(['pending', 'scheduled'], 1), false)
+      assert.equal(await cancel(['failed'], 2), false)
+      assert.equal((await stepOf(h, runId)).status, 'failed')
+      assert.equal(await cancel(['failed'], 1), true)
+
+      const after = await stepOf(h, runId)
+      assert.equal(after.status, 'cancelled')
+      assert.equal(after.error?.message, 'stopped')
+      assert.deepEqual(await historyOf(h, runId), ['cancelled'])
+    })
+
+    test('a cancelled step says when it ran and when it ended', async () => {
+      const h = await create()
+      const runId = await startRun(h)
+      const step = (await claim(h, runId))!
+      await h.service.setStepError(step.stepId, new Error('stopped'), 1)
+      await h.service.setStepCancelled(step.stepId, ['failed'], 1)
+
+      const [listed] = await h.service.getRunSteps(runId)
+
+      assert.equal(listed!.status, 'cancelled')
+      assert.ok(listed!.runningAt instanceof Date)
+      const [attempt] = await h.service.getRunHistory(runId)
+      assert.ok(attempt!.cancelledAt instanceof Date)
+    })
+
+    test('a step never started is cancelled with no running time, and no claim takes it', async () => {
+      const h = await create()
+      const runId = await startRun(h)
+      const { stepId } = await stepOf(h, runId)
+
+      assert.equal(
+        await h.service.setStepCancelled(stepId, ['pending', 'scheduled'], 1),
+        true
+      )
+
+      const [listed] = await h.service.getRunSteps(runId)
+      assert.equal(listed!.status, 'cancelled')
+      assert.equal(listed!.runningAt, undefined)
+      assert.equal(await claim(h, runId), null)
+      assert.equal((await stepOf(h, runId)).status, 'cancelled')
+    })
+
     test('a cancelling step takes a result', async () => {
       const h = await create()
       const { runId, step } = await cancellingStep(h)

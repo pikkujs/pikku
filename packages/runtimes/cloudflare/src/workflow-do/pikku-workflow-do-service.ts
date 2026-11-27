@@ -287,6 +287,8 @@ export class PikkuWorkflowDoService<
         attemptCount: step?.attemptCount ?? 1,
         retries: step?.retries,
         retryDelay: step?.retryDelay,
+        cancelledAt:
+          h.status === 'cancelled' ? new Date(h.createdAt) : undefined,
         createdAt: new Date(h.createdAt),
         updatedAt: new Date(h.createdAt),
       }
@@ -337,6 +339,29 @@ export class PikkuWorkflowDoService<
     )
     if (!written) return false
     await this.appendHistory(stepId, 'cancelling')
+    return true
+  }
+
+  protected async setStepCancelledImpl(
+    stepId: string,
+    from: readonly StepStatus[],
+    attempt?: number
+  ): Promise<boolean> {
+    const written = await this.writeStepIf(
+      stepId,
+      from,
+      (s) => {
+        s.status = 'cancelled'
+      },
+      attempt
+    )
+    if (!written) return false
+    await this.appendHistory(
+      stepId,
+      'cancelled',
+      undefined,
+      written.error ?? undefined
+    )
     return true
   }
 
@@ -836,6 +861,11 @@ export class PikkuWorkflowDoService<
     return pending ?? null
   }
 
+  async isRetentionArmed(): Promise<boolean> {
+    const pending = await this.storage.get<DoPendingAlarm>(KEY_ALARM_NEXT)
+    return pending?.kind === 'retention'
+  }
+
   async setRetentionAlarm(retentionMs: number): Promise<void> {
     await this.storage.put<DoPendingAlarm>(KEY_ALARM_NEXT, {
       kind: 'retention',
@@ -859,6 +889,7 @@ function toStepState(s: DoStepRecord): StepState & { stepName: string } {
     stepId: s.stepId,
     stepName: s.stepName,
     status: s.status,
+    rpcName: s.rpcName,
     result: s.result,
     error: s.error,
     attemptCount: s.attemptCount,

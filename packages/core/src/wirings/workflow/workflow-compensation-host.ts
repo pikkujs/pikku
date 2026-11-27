@@ -8,6 +8,7 @@ import {
   recordHasCompensation,
   type CompensationApi,
 } from './workflow-compensation.js'
+import { stopCancelledSteps } from './workflow-cancel-steps.js'
 import { pickingUpLostRun } from './workflow-lost-lease.js'
 import {
   takeBackLostInlineStep,
@@ -76,12 +77,26 @@ export const createCompensationApi = (
           setStepResult: (...args) => service.setStepResult(...args),
           setStepError: (...args) => service.setStepError(...args),
           updateRunState: (...args) => service.updateRunState(...args),
+          setStepCancelled: (...args) => service.setStepCancelled(...args),
         },
         deps.waitWarnings,
         deps.logger(),
         runId,
         stepNames
       ),
+    stopCancelledSteps: (runId, cancelChild) =>
+      stopCancelledSteps(
+        {
+          getRun: (id) => service.getRun(id),
+          getRunSteps: (id) => service.getRunSteps(id),
+          getStepState: (...args) => service.getStepState(...args),
+          setStepCancelled: (...args) => service.setStepCancelled(...args),
+        },
+        () => deps.logger(),
+        runId,
+        cancelChild
+      ),
+    logger: () => deps.logger(),
     drive: async (runId) => {
       const host = createRunUnwindHost(deps, rpcService)
       const held = runId === leasedRunId

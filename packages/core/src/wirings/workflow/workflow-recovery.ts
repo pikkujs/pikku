@@ -4,7 +4,7 @@ import type { Logger } from '../../services/logger.js'
 import { pikkuState } from '../../pikku-state.js'
 import { getDurationInMilliseconds } from '../../time-utils.js'
 import {
-  DRIVEN_RUN_STATUSES,
+  isRunDriven,
   DEFAULT_RECOVERY_INTERVAL_MS,
   DEFAULT_RECOVERY_STALLED_MS,
   DEFAULT_STALLED_RUN_LIMIT,
@@ -507,8 +507,12 @@ export class WorkflowRecovery {
    */
   private async resume(runId: string): Promise<boolean> {
     const status = await this.host.getRunStatus(runId)
-    if (status && DRIVEN_RUN_STATUSES.includes(status)) {
-      if (isWaitingOutRetryDelay(await this.host.listStepStates(runId))) {
+    if (isRunDriven(status)) {
+      // A cancel ends a waiting retry rather than waiting it out.
+      if (
+        status !== 'cancelling' &&
+        isWaitingOutRetryDelay(await this.host.listStepStates(runId))
+      ) {
         return false
       }
       return this.host.redriveUnwind(runId)

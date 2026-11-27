@@ -405,7 +405,7 @@ describe('a dead step does not hold an unwind', () => {
       void runJob(slowJob!)
       await entered.passed
       await ws.cancelRun(runId, h.rpc as never)
-      assert.equal(await status(runId), 'compensating')
+      assert.equal(await status(runId), 'cancelling')
       await lapse(runId, 'Slow')
 
       await sweepAndPump()
@@ -583,7 +583,7 @@ describe('a dead step does not hold an unwind', () => {
           },
         })
       )
-      assert.equal(await status(runId), 'compensating')
+      assert.equal(await status(runId), 'cancelling')
       leased.leases.takenElsewhere.clear()
       withoutQueue()
 

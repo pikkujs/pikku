@@ -142,8 +142,7 @@ describe('a cancel that lands as a step is being set running', () => {
     const step = await runFlow(true)
 
     assert.deepEqual(h.log, [])
-    assert.equal(step.status, 'failed')
-    assert.match(step.error?.message ?? '', /the run had been stopped/)
+    assert.equal(step.status, 'cancelled')
   })
 
   for (const inline of [true, false]) {
@@ -156,8 +155,7 @@ describe('a cancel that lands as a step is being set running', () => {
       const step = await runFlow(inline)
 
       assert.equal(ran, 0)
-      assert.equal(step.status, 'failed')
-      assert.match(step.error?.message ?? '', /the run had been stopped/)
+      assert.equal(step.status, 'cancelled')
     })
   }
 })

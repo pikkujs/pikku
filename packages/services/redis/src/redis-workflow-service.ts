@@ -283,6 +283,9 @@ export class RedisWorkflowService extends PikkuWorkflowService {
       case 'failed':
         entry.failedAt = now
         break
+      case 'cancelled':
+        entry.cancelledAt = now
+        break
     }
 
     // Remove undefined fields
@@ -301,7 +304,7 @@ export class RedisWorkflowService extends PikkuWorkflowService {
     stepId: string,
     stepName: string,
     attemptCount: number,
-    status: Exclude<StepStatus, 'pending' | 'suspended' | 'cancelled'>,
+    status: Exclude<StepStatus, 'pending' | 'suspended'>,
     result?: any,
     error?: SerializedError,
     retries?: number,
@@ -340,7 +343,12 @@ export class RedisWorkflowService extends PikkuWorkflowService {
       ...existingEntry,
       status,
       result: result !== undefined ? JSON.stringify(result) : undefined,
-      error: error !== undefined ? JSON.stringify(error) : undefined,
+      error:
+        error !== undefined
+          ? JSON.stringify(error)
+          : status === 'cancelled'
+            ? existingEntry.error
+            : undefined,
     }
 
     // Add status-specific timestamp
@@ -356,6 +364,9 @@ export class RedisWorkflowService extends PikkuWorkflowService {
         break
       case 'failed':
         updatedEntry.failedAt = now
+        break
+      case 'cancelled':
+        updatedEntry.cancelledAt = now
         break
     }
 
@@ -651,6 +662,9 @@ export class RedisWorkflowService extends PikkuWorkflowService {
           scheduledAt: entry.scheduledAt
             ? new Date(entry.scheduledAt)
             : undefined,
+          cancelledAt: entry.cancelledAt
+            ? new Date(entry.cancelledAt)
+            : undefined,
           succeededAt: entry.succeededAt
             ? new Date(entry.succeededAt)
             : undefined,
@@ -679,6 +693,14 @@ export class RedisWorkflowService extends PikkuWorkflowService {
     attempt: number
   ): Promise<boolean> {
     return this.moveStep(stepId, 'cancelling', from, attempt)
+  }
+
+  protected async setStepCancelledImpl(
+    stepId: string,
+    from: readonly StepStatus[],
+    attempt?: number
+  ): Promise<boolean> {
+    return this.moveStep(stepId, 'cancelled', from, attempt)
   }
 
   protected async setStepScheduledImpl(
@@ -723,7 +745,7 @@ export class RedisWorkflowService extends PikkuWorkflowService {
   /** Move a step and its current history attempt to a status in flight. */
   private async moveStep(
     stepId: string,
-    status: 'running' | 'scheduled' | 'cancelling',
+    status: 'running' | 'scheduled' | 'cancelling' | 'cancelled',
     from: readonly StepStatus[],
     attempt?: number
   ): Promise<boolean> {
@@ -736,7 +758,7 @@ export class RedisWorkflowService extends PikkuWorkflowService {
   private async updateStepHistory(
     stepId: string,
     attempt: number,
-    status: Exclude<StepStatus, 'pending' | 'suspended' | 'cancelled'>,
+    status: Exclude<StepStatus, 'pending' | 'suspended'>,
     result?: any,
     error?: SerializedError
   ): Promise<void> {

@@ -73,6 +73,7 @@ interface WorkflowStepHistoryDoc {
   scheduledAt: Date | null
   succeededAt: Date | null
   failedAt: Date | null
+  cancelledAt: Date | null
 }
 
 interface WorkflowVersionDoc {
@@ -363,6 +364,25 @@ export class MongoDBWorkflowService extends PikkuWorkflowService {
     return true
   }
 
+  protected async setStepCancelledImpl(
+    stepId: string,
+    from: readonly StepStatus[],
+    attempt?: number
+  ): Promise<boolean> {
+    if (
+      !(await this.writeStepIfIn(
+        stepId,
+        from,
+        { status: 'cancelled' },
+        attempt
+      ))
+    ) {
+      return false
+    }
+    await this.writeLatestHistory(stepId, 'cancelled', {}, attempt)
+    return true
+  }
+
   protected async setStepScheduledImpl(
     stepId: string,
     from: readonly StepStatus[]
@@ -446,6 +466,7 @@ export class MongoDBWorkflowService extends PikkuWorkflowService {
       scheduledAt: null,
       succeededAt: null,
       failedAt: null,
+      cancelledAt: null,
     }
 
     const timestampField = this.getTimestampFieldForStatus(status)
@@ -466,6 +487,8 @@ export class MongoDBWorkflowService extends PikkuWorkflowService {
         return 'succeededAt'
       case 'failed':
         return 'failedAt'
+      case 'cancelled':
+        return 'cancelledAt'
       default:
         return 'createdAt'
     }

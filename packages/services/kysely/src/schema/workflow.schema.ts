@@ -124,6 +124,7 @@ export const workflowSchema: PikkuSchema = {
         scheduledAt: { type: 'timestamp' },
         succeededAt: { type: 'timestamp' },
         failedAt: { type: 'timestamp' },
+        cancelledAt: { type: 'timestamp' },
       },
       indexes: [
         {

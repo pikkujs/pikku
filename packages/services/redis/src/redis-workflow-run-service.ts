@@ -76,15 +76,21 @@ export class RedisWorkflowRunService implements WorkflowRunService {
       const data = await this.redis.hgetall(key)
       if (!data.stepId) continue
 
-      const settled = data.status === 'succeeded' || data.status === 'failed'
-      const [latest] = settled
-        ? await this.redis.zrange(this.stepHistoryKey(data.stepId), '-1', '-1')
-        : []
-      const finished = latest ? JSON.parse(latest) : undefined
+      const [latest] = await this.redis.zrange(
+        this.stepHistoryKey(data.stepId),
+        '-1',
+        '-1'
+      )
+      const current = latest ? JSON.parse(latest) : undefined
+      const finished =
+        data.status === 'succeeded' || data.status === 'failed'
+          ? current
+          : undefined
 
       steps.push({
         stepId: data.stepId,
         stepName: this.extractStepName(key, runId),
+        runningAt: current?.runningAt ? new Date(current.runningAt) : undefined,
         succeededAt: finished?.succeededAt
           ? new Date(finished.succeededAt)
           : undefined,
@@ -146,6 +152,9 @@ export class RedisWorkflowRunService implements WorkflowRunService {
             ? new Date(entry.succeededAt)
             : undefined,
           failedAt: entry.failedAt ? new Date(entry.failedAt) : undefined,
+          cancelledAt: entry.cancelledAt
+            ? new Date(entry.cancelledAt)
+            : undefined,
         })
       }
     }

@@ -107,9 +107,12 @@ addError(WorkflowRunCancelledError, {
 export class WorkflowApprovalResolvedError extends PikkuError {
   public payload: {
     reason: string
-    outcome: ApprovalOutcome<unknown>['status']
+    outcome: ApprovalOutcome<unknown>['status'] | 'cancelled'
   }
-  constructor(reason: string, outcome: ApprovalOutcome<unknown>['status']) {
+  constructor(
+    reason: string,
+    outcome: ApprovalOutcome<unknown>['status'] | 'cancelled'
+  ) {
     super(`Approval already ${outcome}: ${reason}`)
     this.payload = { reason, outcome }
   }

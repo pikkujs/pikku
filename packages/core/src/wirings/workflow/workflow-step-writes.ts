@@ -109,6 +109,28 @@ export abstract class WorkflowStepWrites {
     attempt: number
   ): Promise<boolean>
 
+  /**
+   * End a step as `cancelled`, keeping any error recorded on it. Resolves
+   * `false`, changing nothing, when the step is not in one of `from` or is no
+   * longer `attempt`'s.
+   */
+  public async setStepCancelled(
+    stepId: string,
+    from: readonly StepStatus[],
+    attempt?: number
+  ): Promise<boolean> {
+    return this.stepWrite(
+      () => this.setStepCancelledImpl(stepId, from, attempt),
+      (mirror) => mirror.setStepCancelled(stepId)
+    )
+  }
+
+  protected abstract setStepCancelledImpl(
+    stepId: string,
+    from: readonly StepStatus[],
+    attempt?: number
+  ): Promise<boolean>
+
   /** Does nothing to a step a worker has already claimed. */
   public async setStepScheduled(stepId: string): Promise<void> {
     await this.stepWrite(

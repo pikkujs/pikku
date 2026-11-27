@@ -2,6 +2,7 @@ import { getDurationInMilliseconds } from '../../time-utils.js'
 import {
   WorkflowCancelledException,
   WorkflowStepSupersededError,
+  WorkflowStepTimeoutError,
 } from './workflow-errors.js'
 import type { StepAttempt } from './workflow-step-signal.js'
 import { throwIfLeaseLost, throwIfNotOwned } from './workflow-lost-lease.js'
@@ -77,6 +78,11 @@ export type InlineStepHooks = {
   openAttempt?: () => StepAttempt | undefined
   /** Gives a step that `beforeAttempt` refused to start its final outcome. */
   onRefused?: (stepState: StepState) => Promise<void>
+  /**
+   * Looks at a step once its failure is recorded. Throws to end the loop where
+   * no retry may follow.
+   */
+  onFailed?: (stepState: StepState) => Promise<void>
   /** Aborts if the run lease the calling pass holds is lost. */
   leaseLost?: AbortSignal
   /** Waits out a `retryDelay`, or less if the next attempt is not to start. */
@@ -149,6 +155,10 @@ export const runInlineRetryLoop = async (
         if (onError) await onError(error)
 
         await store.setStepError(stepId, error, attemptCount)
+        // A deadline that passed is the attempt's own failure.
+        if (!(error instanceof WorkflowStepTimeoutError)) {
+          await hooks?.onFailed?.(currentStepState)
+        }
 
         if (currentStepState.attemptCount > retries) {
           throw error
