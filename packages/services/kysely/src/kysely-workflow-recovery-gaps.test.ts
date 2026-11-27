@@ -241,7 +241,7 @@ describe('recovery gap: a run left compensating by a process that died mid-unwin
     return runId
   }
 
-  test('a run compensating for 2 hours with no unwind in flight is never recovered', async () => {
+  test('a run compensating for 2 hours with no unwind in flight is recovered', async () => {
     const runId = await seedUnwound('compensating')
 
     for (let i = 0; i < SWEEPS; i++) await sweep(runId)

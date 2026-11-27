@@ -362,3 +362,58 @@ defineServiceTests({
     }),
   },
 })
+
+describe('the runs waiting for a driver, in redis', () => {
+  beforeEach(async () => {
+    await redis.flushall()
+    // The first find indexes the stored runs, once.
+    await find(new Date(), 1, 0)
+  })
+
+  const waiting = async () => {
+    const runId = await newRun()
+    await ws.transitionRunStatus(runId, ['running'], 'compensating')
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    return runId
+  }
+  const find = (before: Date, limit: number, offset: number) =>
+    (ws as any).findRunsAwaitingDriver(before, limit, offset)
+  const touch = async (runId: string) => {
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    await ws.updateRunState(runId, 'seen', true)
+  }
+
+  test('every run is listed once when one was written since it was indexed', async () => {
+    const runIds = [await waiting(), await waiting(), await waiting()]
+    await touch(runIds[0]!)
+    const before = new Date(Date.now() + 60_000)
+
+    const found: string[] = []
+    for (let offset = 0; offset < 4; offset++) {
+      found.push(...(await find(before, 1, offset)))
+    }
+
+    assert.deepEqual([...found].sort(), [...runIds].sort())
+  })
+
+  test('a run written since `before` is not listed', async () => {
+    const quiet = await waiting()
+    const busy = await waiting()
+    const before = new Date()
+    await touch(busy)
+
+    assert.deepEqual(await find(before, 10, 0), [quiet])
+  })
+
+  test('a page is filled past runs that are not due', async () => {
+    const first = await waiting()
+    const second = await waiting()
+    const third = await waiting()
+    const before = new Date()
+    await touch(first)
+
+    assert.deepEqual(await find(before, 1, 0), [second])
+    assert.deepEqual(await find(before, 1, 1), [third])
+    assert.deepEqual(await find(before, 1, 2), [])
+  })
+})
