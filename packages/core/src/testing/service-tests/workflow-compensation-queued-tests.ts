@@ -26,7 +26,7 @@ export const defineWorkflowCompensationQueuedTests = (
   const setup = async () => new QueuedWorkflowHarness(await create())
 
   if (options.unwindRecovery !== false) {
-    defineUnwindRecoveryTests(name, setup)
+    defineUnwindRecoveryTests(name, setup, childWorkflows)
   }
 
   describe('queued saga compensation — DSL', () => {

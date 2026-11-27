@@ -126,6 +126,20 @@ export class InMemoryWorkflowService
     return true
   }
 
+  protected override async findChildRunIds(
+    parentStepId: string,
+    workflowName: string
+  ): Promise<string[]> {
+    return [...this.runs.values()]
+      .filter(
+        (run) =>
+          run.workflow === workflowName &&
+          run.wire?.parentStepId === parentStepId
+      )
+      .reverse()
+      .map((run) => run.id)
+  }
+
   async getRun(id: string): Promise<WorkflowRun | null> {
     return this.runs.get(id) || null
   }

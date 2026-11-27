@@ -1872,6 +1872,7 @@ export abstract class PikkuWorkflowService
       logger: () => this.logger,
       wake: (runId) => this.wakeLater(runId),
       loadStep: (...args) => this.loadOrCreateStep(...args),
+      findChildRunIds: (...args) => this.findChildRunIds(...args),
       dispatchStep: (...args) => this.dispatchStep(...args),
       invoke: (...args) => this.invokeStepRpc(...args),
       notifyParent: (run, error) => this.onChildWorkflowFailed(run, error),

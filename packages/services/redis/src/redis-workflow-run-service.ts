@@ -6,6 +6,7 @@ import type {
 } from '@pikku/core/workflow'
 import type { Redis } from 'ioredis'
 
+import { childRunsKey } from './redis-child-runs.js'
 import { drivenRunsKey } from './redis-driven-runs.js'
 export class RedisWorkflowRunService implements WorkflowRunService {
   constructor(
@@ -204,8 +205,14 @@ export class RedisWorkflowRunService implements WorkflowRunService {
       }
     }
 
+    const wire = await this.redis.hget(this.runKey(id), 'wire')
+    const parentStepId = wire ? JSON.parse(wire)?.parentStepId : undefined
+
     await this.redis.del(...keysToDelete)
     await this.redis.zrem(drivenRunsKey(this.keyPrefix), id)
+    if (parentStepId) {
+      await this.redis.zrem(childRunsKey(this.keyPrefix, parentStepId), id)
+    }
     return true
   }
 
