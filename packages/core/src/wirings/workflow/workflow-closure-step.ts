@@ -1,5 +1,9 @@
-import { WorkflowAsyncException } from './workflow-errors.js'
-import { refuseStep } from './workflow-step-refusal.js'
+import {
+  WorkflowAsyncException,
+  WorkflowCancelledException,
+} from './workflow-errors.js'
+import type { CancelledStepStore } from './workflow-cancel-steps.js'
+import { endCancelledStep, refuseStep } from './workflow-step-refusal.js'
 import {
   resumeInlineStep,
   takeBackLostInlineStep,
@@ -15,27 +19,32 @@ import {
 import type { StepState, WorkflowStepOptions } from './workflow.types.js'
 
 /** What running a closure step needs from the workflow service. */
-export type ClosureStepHost = StepRetryStore & {
-  openSteps: OpenSteps
-  logStepRerun(runId: string, stepName: string, attempt: number): Promise<void>
-  logStepAttemptsExhausted(
-    runId: string,
-    stepName: string,
-    attempts: number
-  ): Promise<void>
-  isInline(runId: string): Promise<boolean>
-  throwIfRunStopped(runId: string): Promise<void>
-  waitUnlessCancelled(
-    runId: string,
-    ms: number,
-    leaseLost?: AbortSignal
-  ): Promise<boolean>
-  updateRunState(runId: string, name: string, value: unknown): Promise<void>
-  scheduleOrchestratorRetry(
-    runId: string,
-    retryDelay?: number | string
-  ): Promise<void>
-}
+export type ClosureStepHost = StepRetryStore &
+  CancelledStepStore & {
+    openSteps: OpenSteps
+    logStepRerun(
+      runId: string,
+      stepName: string,
+      attempt: number
+    ): Promise<void>
+    logStepAttemptsExhausted(
+      runId: string,
+      stepName: string,
+      attempts: number
+    ): Promise<void>
+    isInline(runId: string): Promise<boolean>
+    throwIfRunStopped(runId: string): Promise<void>
+    waitUnlessCancelled(
+      runId: string,
+      ms: number,
+      leaseLost?: AbortSignal
+    ): Promise<boolean>
+    updateRunState(runId: string, name: string, value: unknown): Promise<void>
+    scheduleOrchestratorRetry(
+      runId: string,
+      retryDelay?: number | string
+    ): Promise<void>
+  }
 
 /** The error a replay throws for a step already recorded as failed. */
 export const recordedStepError = (stepName: string, step: StepState): Error => {
@@ -67,6 +76,9 @@ export const runClosureStep = async (
 ): Promise<any> => {
   if (stepState.status === 'succeeded') {
     return stepState.result
+  }
+  if (stepState.status === 'cancelled') {
+    throw new WorkflowCancelledException(runId)
   }
 
   // Without a run lease, another pass may be working the step right now.
@@ -129,6 +141,7 @@ const attemptClosureStep = async (
   }
 
   const onRefused = (step: StepState) => refuseStep(host, runId, stepName, step)
+  const onFailed = (step: StepState) => endCancelledStep(host, runId, step)
 
   if (await host.isInline(runId)) {
     return {
@@ -142,6 +155,7 @@ const attemptClosureStep = async (
         throwIfStopped,
         {
           onRefused,
+          onFailed,
           leaseLost,
           waitToRetry: (ms) => host.waitUnlessCancelled(runId, ms, leaseLost),
         }
@@ -160,6 +174,7 @@ const attemptClosureStep = async (
   } catch (error: any) {
     throwIfNotOwned(error, leaseLost)
     await host.setStepError(stepId, error, attemptCount)
+    await onFailed(startFrom)
 
     if (attemptCount <= retries) {
       await host.createRetryAttempt(stepId, 'pending', attemptCount)

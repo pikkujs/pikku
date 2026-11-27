@@ -5,6 +5,7 @@ import { pikkuState, resetPikkuState } from '@pikku/core/state'
 import { addWorkflow } from '@pikku/core/workflow'
 
 import { PikkuWorkflowDoService } from './pikku-workflow-do-service.js'
+import { PikkuWorkflowDO } from './pikku-workflow-do.js'
 import type {
   PikkuWorkflowDoEnv,
   PikkuDoStepDispatch,
@@ -365,6 +366,74 @@ describe('PikkuWorkflowDoService — transport hooks', () => {
     await service.setRetentionAlarm(60_000)
     const pending = (await storage.get('alarm:next')) as DoPendingAlarm
     assert.deepEqual(pending, { kind: 'retention' })
+  })
+})
+
+class TestDO extends PikkuWorkflowDO<PikkuWorkflowDoEnv> {
+  protected createService() {
+    return service
+  }
+
+  protected override getRPCService() {
+    return {}
+  }
+}
+
+describe('PikkuWorkflowDO — retention', () => {
+  beforeEach(() => {
+    const quiet = () => {}
+    pikkuState(null, 'package', 'singletonServices', {
+      logger: { debug: quiet, info: quiet, warn: quiet, error: quiet },
+    } as never)
+  })
+
+  const host = () =>
+    new TestDO({ storage, id: { toString: () => RUN_ID } } as never, env)
+
+  const seed = () =>
+    service.createRun('wf', {}, false, 'h', { type: 'do', id: RUN_ID } as never)
+
+  for (const status of [
+    'completed',
+    'failed',
+    'cancelled',
+    'compensated',
+    'compensation_failed',
+  ] as const) {
+    test(`an alarm that finds the run ${status} arms retention`, async () => {
+      await seed()
+      await service.updateRunStatus(RUN_ID, 'running')
+      await service.transitionRunStatus(RUN_ID, ['running'], status)
+      await service.resumeWorkflow(RUN_ID)
+
+      await host().alarm()
+
+      assert.deepEqual(await storage.get('alarm:next'), { kind: 'retention' })
+    })
+  }
+
+  test('a cancel that ends the run arms retention, once', async () => {
+    await seed()
+
+    await host().cancel()
+
+    assert.deepEqual(await storage.get('alarm:next'), { kind: 'retention' })
+    storage.alarmAt = 0
+    await host().cancel()
+    assert.equal(storage.alarmAt, 0)
+  })
+
+  test('a run still cancelling is not set to be deleted', async () => {
+    await seed()
+    const step = await service.insertStepState(RUN_ID, 's', 'rpc.s', {})
+    await service.setStepRunning(step.stepId)
+    await service.transitionRunStatus(RUN_ID, ['running'], 'cancelling')
+    await service.resumeWorkflow(RUN_ID)
+
+    await host().alarm()
+
+    assert.notDeepEqual(await storage.get('alarm:next'), { kind: 'retention' })
+    assert.equal(storage.deletedAll, false)
   })
 })
 

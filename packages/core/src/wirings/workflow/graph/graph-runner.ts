@@ -40,6 +40,7 @@ import type { GraphWireState, PikkuGraphWire } from './workflow-graph.types.js'
 import { pikkuState, getSingletonServices } from '../../../pikku-state.js'
 import type {
   StepState,
+  WorkflowRun,
   WorkflowRuntimeMeta,
   WorkflowRunWire,
 } from '../workflow.types.js'
@@ -1243,6 +1244,8 @@ type InlineGraphPass = {
   started: PassSteps
   /** Aborts if the run lease this pass holds is lost. */
   leaseLost: AbortSignal | undefined
+  /** Waits for a child run, which may outlive the call that started it. */
+  awaitChildEnd: (childRunId: string) => Promise<WorkflowRun>
 }
 
 async function executeGraphNodeInline(
@@ -1308,10 +1311,10 @@ async function runInlineGraphNode(
         rpcService,
         true
       )
-      const childRun = await workflowService.getRun(childRunId)
-      const failure = childRun && childRunFailure(childRun)
+      const childRun = await pass.awaitChildEnd(childRunId)
+      const failure = childRunFailure(childRun)
       if (failure) throw failure
-      return childRun?.output
+      return childRun.output
     }
     if (agentMeta) {
       const agentRun = await rpcService.agent.run(rpcName, input)
@@ -1708,7 +1711,8 @@ export async function runWorkflowGraph(
   if (inline && rpcService) {
     const runPass = async (
       leaseLost: AbortSignal | undefined,
-      pickedUp: boolean
+      pickedUp: boolean,
+      awaitChildEnd: InlineGraphPass['awaitChildEnd']
     ) => {
       const pass: InlineGraphPass = {
         workflowService,
@@ -1718,6 +1722,7 @@ export async function runWorkflowGraph(
         nodes,
         started: new PassSteps(),
         leaseLost,
+        awaitChildEnd,
       }
       const settleIfStopped = () =>
         workflowService.settleStoppedRun(runId, rpcService, true, leaseLost)

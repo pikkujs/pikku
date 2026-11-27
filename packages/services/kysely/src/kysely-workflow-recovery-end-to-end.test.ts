@@ -340,27 +340,35 @@ describe('recovering a parent whose child already settled', () => {
     })
   }
 
-  test('a just-cancelled child is given time to start its unwind', async () => {
-    parentAndChild(() => ({}))
-    loseJob = (job) => job.rpcName === 'childWork'
-    const parentId = await start('parentWorkflow')
-    await pump()
-    const [parked] = await service.getRunSteps(parentId)
-    loseHandBack()
-    await service.cancelRun(parked!.childRunId!)
-    await pump()
-    await goQuiet()
-    await db
-      .updateTable('workflowRuns')
-      .set({ updatedAt: new Date() })
-      .where('workflowRunId', '=', parked!.childRunId!)
-      .execute()
+  for (const [childStatus, parentStep] of [
+    ['cancelled', 'failed'],
+    ['cancelling', 'running'],
+  ] as const) {
+    test(`a child just ${childStatus} leaves its parent's step ${parentStep}`, async () => {
+      parentAndChild(() => ({}))
+      loseJob = (job) => job.rpcName === 'childWork'
+      const parentId = await start('parentWorkflow')
+      await pump()
+      const [parked] = await service.getRunSteps(parentId)
+      loseHandBack()
+      await service.transitionRunStatus(
+        parked!.childRunId!,
+        ['running'],
+        childStatus
+      )
+      await goQuiet()
+      await db
+        .updateTable('workflowRuns')
+        .set({ updatedAt: new Date() })
+        .where('workflowRunId', '=', parked!.childRunId!)
+        .execute()
 
-    await service.recoverWorkflows()
+      await service.recoverWorkflows()
 
-    const [after] = await service.getRunSteps(parentId)
-    assert.equal(after!.status, 'running')
-  })
+      const [after] = await service.getRunSteps(parentId)
+      assert.equal(after!.status, parentStep)
+    })
+  }
 
   test('a new attempt at a step does not inherit the last attempt’s child', async () => {
     const runId = await service.createRun('parentWorkflow', {}, false, 'h', {

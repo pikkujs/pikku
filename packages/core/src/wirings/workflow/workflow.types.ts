@@ -196,6 +196,7 @@ export interface StepState {
   scheduledAt?: Date
   succeededAt?: Date
   failedAt?: Date
+  cancelledAt?: Date
 }
 
 /** A run summarised for display: status, steps and outcome. */
@@ -289,6 +290,7 @@ export interface WorkflowRunMirror {
   setStepRunning(stepId: string): Promise<void>
   setStepScheduled(stepId: string): Promise<void>
   setStepCancelling(stepId: string): Promise<void>
+  setStepCancelled(stepId: string): Promise<void>
   setStepResult(stepId: string, result: any): Promise<void>
   setStepChildRunId(stepId: string, childRunId: string): Promise<void>
   setStepError(stepId: string, error: SerializedError): Promise<void>

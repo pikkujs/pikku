@@ -116,12 +116,13 @@ export const defineUnwindRecoveryTests = (
             await runJob(h, job('sib'))
           }
           await pumpExcept(h)
-          assert.equal(await statusOf(h, runId), 'compensating')
+          const waiting = trigger === 'a cancel' ? 'cancelling' : 'compensating'
+          assert.equal(await statusOf(h, runId), waiting)
 
           // While its worker is there, a driver leaves the step alone.
           await h.ws.resumeWorkflow(runId)
           await pumpExcept(h)
-          assert.equal(await statusOf(h, runId), 'compensating')
+          assert.equal(await statusOf(h, runId), waiting)
           assert.equal(
             (await h.ws.getStepState(runId, 'slow')).status,
             'running'

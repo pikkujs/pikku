@@ -140,7 +140,9 @@ const seedRunningStep = async () => {
 describe('recovery gap: a hung step that keeps renewing its lease', () => {
   test(
     'a queued step hung for 6 hours under a renewed lease is never recovered',
-    { todo: 'steps have no deadline' },
+    {
+      todo: 'these steps set no timeout, and a step has a deadline only if it does',
+    },
     async () => {
       const { runId, stepId } = await seedRunningStep()
       await backdateRun(runId, 6 * HOUR)
@@ -163,7 +165,9 @@ describe('recovery gap: a hung step that keeps renewing its lease', () => {
 
   test(
     'an inline step hung inside a live pass (run lease renewed) is never recovered',
-    { todo: 'steps have no deadline' },
+    {
+      todo: 'these steps set no timeout, and a step has a deadline only if it does',
+    },
     async () => {
       const { runId } = await seedRunningStep()
       await backdateRun(runId, 6 * HOUR)

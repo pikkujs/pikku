@@ -66,6 +66,7 @@ export class CLIWorkflowMirror implements WorkflowRunMirror {
 
   async setStepScheduled() {}
   async setStepCancelling() {}
+  async setStepCancelled() {}
   async setStepChildRunId() {}
   async createRetryAttempt() {}
   async setBranchTaken() {}

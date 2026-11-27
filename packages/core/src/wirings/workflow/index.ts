@@ -19,6 +19,7 @@ export {
   STEP_SOURCES,
   DRIVEN_RUN_STATUSES,
   isStepLeaseLive,
+  isRunSettled,
 } from './workflow-constants.js'
 export { leaseAttemptsExhausted } from './workflow-step-claim.js'
 export {

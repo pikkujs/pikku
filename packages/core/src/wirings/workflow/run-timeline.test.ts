@@ -197,3 +197,35 @@ describe('reconstructStateAt — retries', () => {
     assert.equal(s.path.length, 1, 'a retried step is still one path entry')
   })
 })
+
+describe('a cancelled step in a run timeline', () => {
+  const cancelled = (ran: boolean): HistoryEntry =>
+    ({
+      stepId: 'charge-1',
+      stepName: 'charge',
+      status: 'cancelled',
+      attemptCount: 1,
+      error: ran ? { message: 'stopped' } : undefined,
+      createdAt: T(0),
+      runningAt: ran ? T(1) : undefined,
+      cancelledAt: T(5),
+      // A stored history row is not rewritten with a new `updatedAt`.
+      updatedAt: T(0),
+    }) as HistoryEntry
+
+  for (const ran of [true, false]) {
+    test(`ends cancelled, when it was cancelled${ran ? ' after running' : ' unstarted'}`, () => {
+      const timeline = buildRunTimeline([cancelled(ran)])
+
+      assert.deepEqual(
+        timeline.map((e) => e.type),
+        ran ? ['pending', 'running', 'cancelled'] : ['pending', 'cancelled']
+      )
+      assert.deepEqual(timeline.at(-1)!.at, T(5))
+      const final = reconstructFinalState(timeline)
+      assert.equal(final.steps[0]!.status, 'cancelled')
+      assert.equal(final.steps[0]!.error?.message, ran ? 'stopped' : undefined)
+      assert.equal(final.phase, 'idle')
+    })
+  }
+})

@@ -193,6 +193,8 @@ export const rpcStepTimeout = (
 /**
  * Run one attempt of a step against its deadline. Past it the attempt is
  * aborted and fails without waiting for `work`, whose late outcome is dropped.
+ * On a run that is cancelled when the deadline passes, the attempt is only
+ * aborted: `work` is waited for, so nothing is undone beside it.
  */
 export const runWithStepDeadline = async <T>(
   {
@@ -200,11 +202,13 @@ export const runWithStepDeadline = async <T>(
     stepName,
     timeout,
     attempt,
+    readRun,
   }: {
     runId: string
     stepName: string
     timeout: string | number | undefined
     attempt: StepAttempt | undefined
+    readRun: () => Promise<WorkflowRun | null>
   },
   work: () => Promise<T>
 ): Promise<T> => {
@@ -212,14 +216,22 @@ export const runWithStepDeadline = async <T>(
   const timeoutMs = getDurationInMilliseconds(timeout)
   let expired: WorkflowStepTimeoutError | undefined
   let timer: ReturnType<typeof setTimeout> | undefined
+  let ended = false
+  const expire = async (reject: (error: Error) => void): Promise<void> => {
+    const run = await readRun().catch(() => null)
+    if (ended) return
+    if (run && isRunCancelled(run)) {
+      attempt?.abort(new WorkflowStepCancelledError(runId))
+      return
+    }
+    expired = new WorkflowStepTimeoutError(runId, stepName, timeoutMs)
+    reject(expired)
+    attempt?.abort(expired)
+  }
   // Left referenced: a hung function may hold nothing else that keeps the
   // process alive until its deadline.
   const deadline = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => {
-      expired = new WorkflowStepTimeoutError(runId, stepName, timeoutMs)
-      reject(expired)
-      attempt?.abort(expired)
-    }, timeoutMs)
+    timer = setTimeout(() => void expire(reject), timeoutMs)
   })
   const running = (async () => work())()
   running.catch(() => {})
@@ -231,6 +243,7 @@ export const runWithStepDeadline = async <T>(
     // A function that rejects as its signal aborts still timed out.
     throw expired ?? error
   } finally {
+    ended = true
     clearTimeout(timer)
   }
 }

@@ -185,7 +185,7 @@ for (const queued of [true, false]) {
         assert.equal((await h.run(runId)).status, 'compensated')
         assert.deepEqual(h.log, ['do:first', 'undo:first'])
         const step = await stepNamed(runId, 'First')
-        assert.equal(step.status, 'failed')
+        assert.equal(step.status, 'cancelled')
         assert.equal(step.attemptCount, 1)
         assert.equal(step.error?.message, 'stopped half way')
         assertNeverMovedBack(runId)
@@ -210,7 +210,7 @@ for (const queued of [true, false]) {
         assert.equal((await h.run(runId)).status, 'cancelled')
         assert.deepEqual(h.log, ['do:first'])
         const step = await stepNamed(runId, 'First')
-        assert.equal(step.status, 'failed')
+        assert.equal(step.status, 'cancelled')
         assert.equal(step.attemptCount, 1)
         assert.equal(
           h.jobsRun.filter((j) => j.step === 'First').length,
@@ -339,7 +339,7 @@ for (const queued of [true, false]) {
     )
 
     test(
-      'a cancelled run that is already compensating still stops it',
+      'a cancel made elsewhere reads cancelling while the step runs, and stops it',
       LIMIT,
       async () => {
         const other = ws.otherInstance()
@@ -361,7 +361,7 @@ for (const queued of [true, false]) {
 
         const runId = await startIn(queued, 'flow')
 
-        assert.equal(seenStatus, 'compensating')
+        assert.equal(seenStatus, 'cancelling')
         assert.ok(reason instanceof WorkflowStepCancelledError, String(reason))
         assert.equal((await h.run(runId)).status, 'compensated')
         assertNeverMovedBack(runId)
@@ -579,11 +579,8 @@ describe('a queued job delivered after the run stopped', () => {
     assert.deepEqual(h.log, [])
     assert.equal((await h.run(runId)).status, 'cancelled')
     const step = await stepNamed(runId, 'First')
-    assert.equal(step.status, 'failed')
-    assert.equal(
-      step.error?.message,
-      new WorkflowRunStoppedError(runId, 'First').message
-    )
+    assert.equal(step.status, 'cancelled')
+    assert.equal(step.error, undefined)
     assertNeverMovedBack(runId)
   })
 
@@ -824,7 +821,10 @@ describe('a cancel that lands as a queued failure is recorded', () => {
     )
 
     assert.deepEqual(h.log, ['do:first'])
+    assert.equal((await stepNamed(runId, 'First')).status, 'cancelled')
+    await h.pump()
     assert.equal((await h.run(runId)).status, 'cancelled')
+    assert.deepEqual(h.log, ['do:first'])
   })
 })
 

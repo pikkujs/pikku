@@ -1,5 +1,6 @@
 import { LeaseTakenError } from '../../services/lease-service.js'
 import type { Logger } from '../../services/logger.js'
+import { isRunDriven } from './workflow-constants.js'
 import { isAnotherRunsLease, isOwnershipError } from './workflow-lost-lease.js'
 
 type UnwindOutcome = 'waiting' | 'finished'
@@ -151,7 +152,7 @@ export class RunUnwinds {
     runId: string
   ): Promise<void> {
     try {
-      if ((await host.getRun(runId))?.status !== 'compensating') return
+      if (!isRunDriven((await host.getRun(runId))?.status)) return
       await this.drive(host, runId, false)
     } catch (error) {
       // Thrown from a `finally`, so it must not replace how the pass ended.

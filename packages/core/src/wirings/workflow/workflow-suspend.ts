@@ -1,4 +1,7 @@
-import { WorkflowSuspendedException } from './workflow-errors.js'
+import {
+  WorkflowCancelledException,
+  WorkflowSuspendedException,
+} from './workflow-errors.js'
 import type { ApprovalStore } from './workflow-approval.js'
 import type { StepState } from './workflow.types.js'
 
@@ -49,6 +52,9 @@ export const recordSuspension = async (
 
   if (stepState.status === 'succeeded') {
     return
+  }
+  if (stepState.status === 'cancelled') {
+    throw new WorkflowCancelledException(runId)
   }
 
   if (stepState.status === 'running') {

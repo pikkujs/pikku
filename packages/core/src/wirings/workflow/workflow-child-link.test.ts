@@ -33,7 +33,7 @@ class ObservedWorkflowService extends InMemoryWorkflowService {
       output,
       error
     )
-    if (applied && status === 'cancelled') this.cancelledOrder.push(id)
+    if (applied && status === 'cancelling') this.cancelledOrder.push(id)
     return applied
   }
 }
@@ -233,7 +233,7 @@ for (const shape of ['dsl', 'graph'] as const) {
 }
 
 describe('cancelling a run with a child', () => {
-  test('marks the parent cancelled before it cancels the child', async () => {
+  test('marks the parent cancelling before it cancels the child', async () => {
     h.defineDsl('child', async (workflow) => workflow.suspend('hold'))
     h.defineDsl('parent', async (workflow) => workflow.do('child', 'child', {}))
     const parentId = await startParent(false)

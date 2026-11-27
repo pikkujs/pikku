@@ -79,6 +79,7 @@
     "createGraph",
     "deriveInvocationId",
     "isRef",
+    "isRunSettled",
     "isStepLeaseLive",
     "leaseAttemptsExhausted",
     "pikkuWorkflowGraph",

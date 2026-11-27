@@ -139,6 +139,11 @@ export class KyselyWorkflowMirror implements WorkflowRunMirror {
     await this.appendOrUpdateLatestHistory(stepId, 'cancelling')
   }
 
+  async setStepCancelled(stepId: string): Promise<void> {
+    await this.updateStepStatus(stepId, 'cancelled')
+    await this.appendOrUpdateLatestHistory(stepId, 'cancelled')
+  }
+
   async setStepResult(stepId: string, result: any): Promise<void> {
     const resultJson = JSON.stringify(result)
     await this.db
@@ -376,6 +381,8 @@ function timestampFieldFor(status: string): string | null {
       return 'succeededAt'
     case 'failed':
       return 'failedAt'
+    case 'cancelled':
+      return 'cancelledAt'
     default:
       return null
   }

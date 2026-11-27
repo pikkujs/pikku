@@ -3,6 +3,7 @@ import { RPCNotFoundError } from '../rpc/rpc-runner.js'
 import type { PikkuRPC } from '../rpc/rpc-types.js'
 import { executeGraphStep, stripInstanceOrdinal } from './graph/graph-runner.js'
 import type { PikkuWorkflowService } from './pikku-workflow-service.js'
+import { cancelFailedStep } from './workflow-cancel-steps.js'
 import { startQueuedChildStep } from './workflow-child-step.js'
 import { compensatingForStep } from './workflow-compensation.js'
 import {
@@ -217,6 +218,7 @@ export const runQueuedStep = async (
             stepName,
             timeout: stepState.timeout,
             attempt: stepAttempt,
+            readRun: () => service.getRun(runId),
           },
           () =>
             host.invoke(
@@ -277,6 +279,9 @@ export const runQueuedStep = async (
     // The run's own status decides, not the signal: a step may fail for a
     // cancel it has not been told about yet. Read once the failure is recorded,
     // so a cancel that lands while it is written still counts.
+    if (forward && !(error instanceof WorkflowStepTimeoutError)) {
+      await cancelFailedStep(service, runId, stepState.stepId, attempt)
+    }
     const stopped = forward ? await service.getRun(runId) : null
 
     if (

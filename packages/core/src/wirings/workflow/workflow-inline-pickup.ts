@@ -1,7 +1,7 @@
 import { isExpectedError } from '../../errors/error-handler.js'
 import type { SerializedError } from '../../errors/serialized-error.js'
 import { getSingletonServices } from '../../pikku-state.js'
-import { isRunCancelled } from './workflow-constants.js'
+import { isRunCancelled, isRunDriven } from './workflow-constants.js'
 import { childRunFailure, isUnwound } from './workflow-compensation.js'
 import {
   isOwnershipError,
@@ -31,9 +31,7 @@ export const pickingUpInlineRun = (
   again: () => Promise<void> = first
 ): Promise<{ pickedUp: boolean }> =>
   pickingUpLostRun(host, runId, first, async () =>
-    (await host.getRun(runId))?.status === 'compensating'
-      ? host.unwind()
-      : again()
+    isRunDriven((await host.getRun(runId))?.status) ? host.unwind() : again()
   )
 
 /**

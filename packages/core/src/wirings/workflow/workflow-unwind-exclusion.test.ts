@@ -97,12 +97,17 @@ describe('two drivers of one unwind', () => {
         .catch(() => {})
 
       await inLast.opened
-      const cancel = h.ws.cancelRun(runId, h.rpc as never)
-      await inUndo.opened
+      await h.ws.cancelRun(runId, h.rpc as never)
       finishLast.open()
+      await inUndo.opened
+      // The pass is inside the compensation; more drivers arrive.
+      const others = Promise.all([
+        h.ws.orchestrateWorkflow(runId, h.rpc as never),
+        h.ws.cancelRun(runId, h.rpc as never),
+      ])
       await settle()
       finishUndo.open()
-      await Promise.all([cancel, pass])
+      await Promise.all([others, pass])
 
       assert.deepEqual(h.undone, ['undo:first'])
       assert.equal((await h.run(runId)).status, 'compensated')
@@ -176,7 +181,7 @@ describe('an unwind runs only under the run lease', () => {
     await h.ws.cancelRun(runId, h.rpc as never)
 
     assert.deepEqual(h.undone, [])
-    assert.equal((await h.run(runId)).status, 'compensating')
+    assert.equal((await h.run(runId)).status, 'cancelling')
     await ws.leases.release(elsewhere!)
     await h.pump()
     assert.deepEqual(h.undone, ['undo:first'])

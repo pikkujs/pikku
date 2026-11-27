@@ -1,6 +1,7 @@
 import { getDurationInMilliseconds } from '../../time-utils.js'
 import {
   WorkflowApprovalResolvedError,
+  WorkflowCancelledException,
   WorkflowSuspendedException,
 } from './workflow-errors.js'
 import type {
@@ -114,6 +115,9 @@ export const recordApprovalDecision = async (
   } catch {
     // knowledge: decisions/security/workflow-approval-payloads-are-validated-on-replay-inside-the-workflow.md
   }
+  if (resolved?.stepId && resolved.status === 'cancelled') {
+    throw new WorkflowApprovalResolvedError(reason, 'cancelled')
+  }
   if (resolved?.stepId && resolved.status === 'succeeded') {
     const outcome = resolved.result as ApprovalOutcome<unknown> | undefined
     throw new WorkflowApprovalResolvedError(
@@ -202,6 +206,9 @@ export const evaluateApprovalStep = async (
 
   if (stepState.status === 'succeeded') {
     return stepState.result as ApprovalOutcome<unknown>
+  }
+  if (stepState.status === 'cancelled') {
+    throw new WorkflowCancelledException(runId)
   }
 
   const stateKey = approvalStateKey(approvalStepName)

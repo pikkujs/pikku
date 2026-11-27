@@ -56,6 +56,7 @@ import {
   RUN_STATUS_SOURCES,
   STEP_SOURCES,
   isRunCancelled,
+  isRunDriven,
   NO_COMPENSATE_STATE_PREFIX,
   isRunSettled,
   isRunStopped,
@@ -108,7 +109,7 @@ import { runOutput, summarizeRunStatus } from './workflow-run-status.js'
 import { writeRunMirror } from './workflow-run-mirror.js'
 import { runningStepLease, stepLeaseMsForQueue } from './workflow-step-lease.js'
 import { leaseRenewalIntervalMs } from '../../services/lease-service.js'
-import { unlessSuperseded } from './workflow-step-retry.js'
+import { startUnlessStopped, unlessSuperseded } from './workflow-step-retry.js'
 import {
   holdInlineRpcStep,
   retriesFailedRpcStep,
@@ -130,6 +131,8 @@ import {
 import {
   announceCreatedRun,
   handBackSettledChildren,
+  recordChildCompleted,
+  recordChildFailed,
   isParkedOnChild,
 } from './workflow-child-step.js'
 import { runDslWorkflowPass } from './workflow-dsl-pass.js'
@@ -137,8 +140,7 @@ import { withRunTrace } from './workflow-run-trace.js'
 import {
   settleStoppedRun,
   failRunOrUnwind,
-  cancelAndUnwind,
-  createUnwindHost,
+  cancelRunAndDrive,
   type CompensationApi,
 } from './workflow-compensation.js'
 import { throwIfLeaseLost } from './workflow-lost-lease.js'
@@ -999,12 +1001,15 @@ export abstract class PikkuWorkflowService
     rpcService: PikkuRPC,
     pass: (
       leaseLost: AbortSignal | undefined,
-      pickedUp: boolean
+      pickedUp: boolean,
+      awaitChildEnd: (childRunId: string) => Promise<WorkflowRun>
     ) => Promise<void>
   ): Promise<void> {
+    const awaitChildEnd = (childRunId: string) =>
+      this.awaitRunEnd(childRunId, WORKFLOW_CHILD_POLL_MAX_MS)
     const underLease = (pickedUp: boolean) => () =>
       this.runUnderLease(runId, rpcService, (leaseLost) =>
-        pass(leaseLost, pickedUp)
+        pass(leaseLost, pickedUp, awaitChildEnd)
       )
     await pickingUpInlineRun(
       this.inlineRunHost(runId, rpcService),
@@ -1166,7 +1171,7 @@ export abstract class PikkuWorkflowService
     }
     if (isRunSettled(run.status)) return
 
-    if (run.status === 'compensating') {
+    if (isRunDriven(run.status)) {
       await this.unwinds.drive(this.unwindHost(rpcService), runId, false)
       return
     }
@@ -1209,11 +1214,6 @@ export abstract class PikkuWorkflowService
         throwIfLeaseLost(leaseLost)
         if (updatedRun?.status === 'completed') {
           await this.onChildWorkflowCompleted(updatedRun, updatedRun.output)
-        } else if (updatedRun?.status === 'cancelled') {
-          await this.onChildWorkflowFailed(
-            updatedRun,
-            new Error(updatedRun.error?.message || 'Child workflow failed')
-          )
         }
       })
       return
@@ -1259,18 +1259,11 @@ export abstract class PikkuWorkflowService
     })
   }
 
-  private async onChildWorkflowCompleted(
+  private onChildWorkflowCompleted(
     childRun: WorkflowRun,
     result: any
   ): Promise<void> {
-    const { parentRunId, parentStepId } = childRun.wire ?? {}
-    if (!parentRunId || !parentStepId) return
-
-    this.logger?.debug(
-      `Child workflow ${childRun.id} completed, updating parent step ${parentStepId}`
-    )
-    await unlessSuperseded(() => this.setStepResult(parentStepId, result))
-    await this.resumeWorkflow(parentRunId)
+    return recordChildCompleted(this, () => this.logger, childRun, result)
   }
 
   public notifyChildWorkflowFailed(
@@ -1280,18 +1273,11 @@ export abstract class PikkuWorkflowService
     return this.onChildWorkflowFailed(childRun, error)
   }
 
-  protected async onChildWorkflowFailed(
+  protected onChildWorkflowFailed(
     childRun: WorkflowRun,
     error: Error
   ): Promise<void> {
-    const { parentRunId, parentStepId } = childRun.wire ?? {}
-    if (!parentRunId || !parentStepId) return
-
-    this.logger?.debug(
-      `Child workflow ${childRun.id} failed, updating parent step ${parentStepId}`
-    )
-    await unlessSuperseded(() => this.setStepError(parentStepId, error))
-    await this.resumeWorkflow(parentRunId)
+    return recordChildFailed(this, () => this.logger, childRun, error)
   }
 
   public async executeWorkflowStep(
@@ -1566,6 +1552,9 @@ export abstract class PikkuWorkflowService
     if (stepState.status === 'succeeded') {
       return stepState.result
     }
+    if (stepState.status === 'cancelled') {
+      throw new WorkflowCancelledException(runId)
+    }
 
     const retries = resolvedStepOptions.retries ?? this.getConfig().retries
     if (
@@ -1681,6 +1670,8 @@ export abstract class PikkuWorkflowService
       setStepRunning: (...args) => this.setStepRunning(...args),
       setStepResult: (...args) => this.setStepResult(...args),
       setStepError: (...args) => this.setStepError(...args),
+      setStepCancelled: (...args) => this.setStepCancelled(...args),
+      getRun: (id) => this.getRun(id),
       createRetryAttempt: (...args) => this.createRetryAttempt(...args),
       logStepRerun: (...args) => this.logStepRerun(...args),
       logStepAttemptsExhausted: (...args) =>
@@ -1745,14 +1736,19 @@ export abstract class PikkuWorkflowService
     throwIfLeaseLost(pass.leaseLost)
     const fromStepName = pass.lastStep
     const suspendStepName = this.nextStepKey(pass, suspendStepNameFor(reason))
-    await this.withStepLock(runId, suspendStepName, () =>
-      recordSuspension(
-        this.approvalStore,
-        runId,
-        reason,
-        suspendStepName,
-        fromStepName
-      )
+    await startUnlessStopped(
+      () =>
+        this.withStepLock(runId, suspendStepName, () =>
+          recordSuspension(
+            this.approvalStore,
+            runId,
+            reason,
+            suspendStepName,
+            fromStepName
+          )
+        ),
+      () => this.throwIfRunStopped(runId),
+      pass.leaseLost
     )
   }
 
@@ -1788,15 +1784,21 @@ export abstract class PikkuWorkflowService
     throwIfLeaseLost(pass.leaseLost)
     const fromStepName = pass.lastStep
     const approvalStepName = this.nextStepKey(pass, approvalStepNameFor(reason))
-    return await this.withStepLock(runId, approvalStepName, () =>
-      evaluateApprovalStep(
-        this.approvalStore,
-        runId,
-        reason,
-        approvalStepName,
-        fromStepName,
-        options
-      )
+    // A cancel ends the gate at once, so a write to it may find it ended.
+    return await startUnlessStopped(
+      () =>
+        this.withStepLock(runId, approvalStepName, () =>
+          evaluateApprovalStep(
+            this.approvalStore,
+            runId,
+            reason,
+            approvalStepName,
+            fromStepName,
+            options
+          )
+        ),
+      () => this.throwIfRunStopped(runId),
+      pass.leaseLost
     )
   }
 
@@ -1946,14 +1948,19 @@ export abstract class PikkuWorkflowService
     )
   }
 
-  /** Stops an unfinished run, children first, and unwinds what it completed. */
+  /**
+   * Cancels an unfinished run and its children. The run is `cancelling` until
+   * every step in flight has ended, then undoes what it completed, or else is
+   * `cancelled`. Resolves with the status it reached, and does not reject once
+   * the run is `cancelling`.
+   */
   public async cancelRun(
     runId: string,
     rpcService: PikkuRPC,
     reason?: string
   ): Promise<WorkflowStatus | undefined> {
     const api = this.compensationApi(rpcService)
-    return cancelAndUnwind(api, createUnwindHost(api), runId, reason)
+    return cancelRunAndDrive(api, runId, reason)
   }
 
   protected async markFailedUnlessUnwound(

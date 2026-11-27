@@ -1,4 +1,7 @@
-import { APPROVAL_STEP_RPC_NAME } from './workflow-approval.js'
+import {
+  GATE_RPC_NAMES,
+  type CancelledStepStore,
+} from './workflow-cancel-steps.js'
 import { handBackSettledChild } from './workflow-child-step.js'
 import {
   DEFAULT_STEP_LEASE_MS,
@@ -14,7 +17,6 @@ import { throwIfLeaseLost } from './workflow-lost-lease.js'
 import { failLostStep, type StepClaimStore } from './workflow-step-claim.js'
 import { refuseStep } from './workflow-step-refusal.js'
 import { unlessSuperseded } from './workflow-step-retry.js'
-import { SUSPEND_STEP_RPC_NAME } from './workflow-suspend.js'
 import type { StepState, StepStatus, WorkflowRun } from './workflow.types.js'
 import type { Logger } from '../../services/logger.js'
 
@@ -65,12 +67,8 @@ export type AwaitedStepApi = {
     from?: readonly StepStatus[]
   ): Promise<void>
   updateRunState(runId: string, name: string, value: unknown): Promise<void>
+  setStepCancelled: CancelledStepStore['setStepCancelled']
 }
-
-const GATE_RPC_NAMES: ReadonlySet<string> = new Set([
-  APPROVAL_STEP_RPC_NAME,
-  SUSPEND_STEP_RPC_NAME,
-])
 
 /**
  * Settle one in-flight forward step if nothing will: refuse what never started,
@@ -107,13 +105,12 @@ const settleAwaitedStep = async (
     return fail(new WorkflowRunStoppedError(runId, stepName))
   }
 
-  const isChild =
-    step.childRunId != null || (!!step.rpcName && isWorkflowName(step.rpcName))
   if (step.childRunId != null) {
     return handBackSettledChild(
       {
         getRun: (id) => api.getRun(id),
         getStepState: (...args) => api.claimStore.getStepState(...args),
+        setStepCancelled: (...args) => api.setStepCancelled(...args),
         setStepResult: (...args) => api.setStepResult(...args),
         setStepError: (...args) => api.setStepError(...args),
       },
@@ -131,7 +128,8 @@ const settleAwaitedStep = async (
       api.leaseLost
     )
   }
-  if (isChild) return false
+  // Nothing says whether a child exists that was never linked.
+  if (step.rpcName && isWorkflowName(step.rpcName)) return false
 
   // A pass works the step under the run's lease. Holding a real one shows the
   // pass is gone.
