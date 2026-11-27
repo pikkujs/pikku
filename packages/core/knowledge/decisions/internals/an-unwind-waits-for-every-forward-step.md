@@ -1,13 +1,13 @@
 ---
 type: decision
-title: A failure unwind waits for every forward step and fails the dead ones
+title: An unwind waits for every forward step and fails the dead ones
 description: Nothing is undone beside a step that is still being worked; a step counts as dead only on proof, and recovery drives a waiting unwind itself
 tags: workflow, leases, reliability
 ---
 
-# A failure unwind waits for every forward step and fails the dead ones
+# An unwind waits for every forward step and fails the dead ones
 
-An unwind started by a failure waits for every forward step in flight, with a
+An unwind, whether a failure or a cancel started it, waits for every forward step in flight, with a
 compensation or without. A step still running can still have an effect, and a
 child it started can still add work to undo. Ending the run beside it would report
 a run as undone while it was still doing things. That includes the two ways a
@@ -15,8 +15,8 @@ child's outcome ends its parent's unwind (its compensation failed, or it rested 
 a milestone): the parent records it and applies it once nothing is in flight. A
 run with nothing to undo therefore passes through `compensating` too.
 
-An unwind started by a cancel waits only for steps that have a compensation, and
-for child workflows.
+A cancelled run does this waiting as `cancelling`, before it is `compensating`:
+see [a cancel is driven through cancelling](a-cancel-is-driven-through-cancelling.md).
 
 ## Dead needs proof
 

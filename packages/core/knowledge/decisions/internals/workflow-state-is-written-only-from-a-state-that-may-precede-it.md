@@ -16,9 +16,9 @@ it, and says whether it did.
 
 `transitionRunStatusImpl(id, from, status)` is the only run status write.
 `updateRunStatus` takes its sources from `RUN_STATUS_SOURCES`. An unwind names its
-own, because it is the one writer that may leave `compensating`, and only the
-unwind of a cancel may leave `cancelled`: otherwise a step failing after a cancel
-would rewrite why the run is unwinding.
+own, because it is the one writer that may leave `cancelling` or
+`compensating`. `cancelled` is final, and a failure may not start unwinding a
+cancelled run: a step failing after a cancel would rewrite why it is unwinding.
 
 A refused writer does not announce the outcome it did not write. It leaves the
 parent to whoever did settle the run.
@@ -53,8 +53,10 @@ attempt, so a report from an older attempt can still land on a retry.
 
 ## Claims
 
-`CLAIMABLE_STEP_STATUSES` lists what a dispatch may take a step from; a status
-it does not name is left alone, `cancelling` and `cancelled` among them.
+`CLAIMABLE_STEP_STATUSES` lists what a dispatch may take a step from. A status
+it does not name is left alone, `cancelled` among them. A claim that meets a
+`cancelling` step whose lease has lapsed fails it as lost and wakes the run, so
+a redelivered job re-drives a cancel whose worker died.
 `claimStepStatus` is each store's atomic take. It applies the lapsed-lease and
 no-child checks to a step that is `running` or `cancelling`, whatever sources the
 caller names: a store that keyed them on `running` alone would hand a live
@@ -70,7 +72,7 @@ attempt number, so the number sits in the error and not in `attemptCount`.
 
 ## A child is linked before it can start
 
-`cancelRun` writes the parent `cancelled` and only then reads the parent's steps
+`cancelRun` writes the parent `cancelling` and only then reads the parent's steps
 to cancel their children. `startLinkedChildRun` writes the link in
 `onRunCreated` and only then reads the parent. Whichever runs second sees what the
 first wrote, so a cancel either finds the child or the child is cancelled before
