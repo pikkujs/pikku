@@ -1,5 +1,6 @@
 import type { AbortScope } from '../../function/abort-scope.js'
 import type { Logger } from '../../services/logger.js'
+import { pikkuState } from '../../pikku-state.js'
 import { getDurationInMilliseconds } from '../../time-utils.js'
 import { isRunCancelled } from './workflow-constants.js'
 import {
@@ -8,7 +9,11 @@ import {
 } from './workflow-errors.js'
 import { resolveWorkflowMeta } from './workflow-meta-resolver.js'
 import type { RunContext } from './workflow-run-engine.types.js'
-import type { WorkflowRun, WorkflowRpcStepOptions } from './workflow.types.js'
+import type {
+  StepState,
+  WorkflowRun,
+  WorkflowRpcStepOptions,
+} from './workflow.types.js'
 
 /** One attempt of a step: the signal its function is given, and how to end it. */
 export type StepAttempt = {
@@ -129,6 +134,45 @@ export const waitUnlessCancelled = async (
     return signal.reason instanceof WorkflowStepCancelledError
   } finally {
     watch.close()
+  }
+}
+
+/**
+ * Run the function a step's signal is handed to, saving the step `cancelling`
+ * once the signal has fired for a cancel. Only the owner of the attempt knows
+ * that its function has been told, so no one else writes it, and a step with no
+ * signal stays `running`. The write is best effort, and has ended by the time
+ * the function's outcome is returned.
+ */
+export const runSavingCancelling = async <T>(
+  store: {
+    setStepCancelling(stepId: string, attempt: number): Promise<unknown>
+  },
+  { stepId, attemptCount }: Pick<StepState, 'stepId' | 'attemptCount'>,
+  signal: AbortSignal | undefined,
+  work: () => Promise<T>
+): Promise<T> => {
+  if (!signal) return work()
+  let saved: Promise<unknown> | undefined
+  const save = () => {
+    if (!(signal.reason instanceof WorkflowStepCancelledError)) return
+    // Started once every listener of the signal has been told.
+    saved = Promise.resolve()
+      .then(() => store.setStepCancelling(stepId, attemptCount))
+      .catch((error) =>
+        pikkuState(null, 'package', 'singletonServices')?.logger?.warn(
+          `Workflow step ${stepId}: could not save that it is cancelling`,
+          error
+        )
+      )
+  }
+  if (signal.aborted) save()
+  else signal.addEventListener('abort', save, { once: true })
+  try {
+    return await work()
+  } finally {
+    signal.removeEventListener('abort', save)
+    await saved
   }
 }
 
