@@ -112,6 +112,10 @@ func extractCancelReason(stmt *ast.Node) any {
 	} else if ast.IsCallExpression(expr) {
 		args = expr.Arguments()
 	}
+	// The reason follows the run id; on its own, the one argument is the reason.
+	if len(args) > 1 {
+		args = args[1:]
+	}
 	if len(args) > 0 {
 		if ast.IsStringLiteral(args[0]) {
 			return args[0].Text()
