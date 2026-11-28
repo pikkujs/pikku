@@ -9,7 +9,8 @@
   },
   "dependencies": {
     "@pikku/core": "workspace:*",
-    "@pikku/verifier-ba-tools": "workspace:*"
+    "@pikku/verifier-ba-tools": "workspace:*",
+    "@pikku/websocket": "workspace:*"
   },
   "devDependencies": {
     "@pikku/cli": "workspace:*"

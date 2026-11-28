@@ -135,3 +135,5 @@ A rule that was chosen, and what it rules out.
 - [scenario mutate uses Stryker only as a mutant generator](scenario-mutate-uses-stryker-only-as-a-mutant-generator.md) — Only the instrumenter is a dependency: Stryker's instrumented code breaks the inspector and the full package does not run in the compiled binary, so each mutant is spliced in and run through the real scenario command
 
 <!-- /pikku:knowledge-index -->
+
+- [Generated project source is written before what derives from it](generated-project-source-is-written-before-what-derives-from-it.md) — pikku all writes the mesh RPC, webhook, webhook source, remote job, workflow route and CLI channel files before services, middleware, the typed maps and the bootstrap

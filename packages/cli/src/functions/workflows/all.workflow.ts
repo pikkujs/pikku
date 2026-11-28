@@ -451,6 +451,30 @@ export const allWorkflow = pikkuWorkflowComplexFunc<void, void>({
     await Promise.all(typeGenerators)
     await workflow.do('CLI types', 'pikkuCLITypes', {})
 
+    // These write declarations into project source, so they run before anything
+    // derived from what the project declares.
+    // knowledge: generated-project-source-is-written-before-what-derives-from-it
+    if (!config.addon) {
+      await workflow.do('Mesh RPC', 'pikkuMeshRPC', null)
+      await workflow.do('Webhook', 'pikkuWebhook', null)
+      await workflow.do('Webhook sources', 'pikkuWebhookSources', null)
+      await workflow.do('Remote jobs', 'pikkuRemoteJobs', null)
+      const { workflows: declared, cli: declaredCLI } =
+        await getInspectorState()
+      if (
+        Object.keys(declared.meta).length > 0 ||
+        Object.keys(declared.graphMeta).length > 0
+      ) {
+        await workflow.do('Workflow routes', 'pikkuWorkflowRoutes', null)
+      }
+      if (Object.keys(declaredCLI.meta.programs).length > 0) {
+        await workflow.do('CLI entry', 'pikkuCLIEntry', null)
+      }
+      await workflow.do('Re-inspect after wirings', async () => {
+        await getInspectorState(true)
+      })
+    }
+
     const [middleware, permissions] = await Promise.all([
       workflow.do('Middleware', 'pikkuMiddleware', null),
       workflow.do('Permissions', 'pikkuPermissions', null),
@@ -637,29 +661,6 @@ export const allWorkflow = pikkuWorkflowComplexFunc<void, void>({
       }
     })
 
-    let meshRPC = false
-    let webhook = false
-    let webhookSources = false
-    let remoteJobs = false
-    let workflowRoutes = false
-    if (!config.addon) {
-      meshRPC = await workflow.do('Mesh RPC', 'pikkuMeshRPC', null)
-      webhook = await workflow.do('Webhook', 'pikkuWebhook', null)
-      webhookSources = await workflow.do(
-        'Webhook sources',
-        'pikkuWebhookSources',
-        null
-      )
-      remoteJobs = await workflow.do('Remote jobs', 'pikkuRemoteJobs', null)
-      if (workflows) {
-        workflowRoutes = await workflow.do(
-          'Workflow routes',
-          'pikkuWorkflowRoutes',
-          null
-        )
-      }
-    }
-
     // A contract type reaches the schema generator only through a file that
     // imports it, and for a type exported by nothing but its own function file
     // that file is the RPC internal map — written just above, after schemas.
@@ -675,15 +676,7 @@ export const allWorkflow = pikkuWorkflowComplexFunc<void, void>({
       !hadRPCInternalMap &&
       unresolvedSchemaReferences(await getInspectorState()).length > 0
 
-    if (
-      workflows ||
-      meshRPC ||
-      webhook ||
-      webhookSources ||
-      remoteJobs ||
-      workflowRoutes ||
-      unresolvedSchemas
-    ) {
+    if (workflows || unresolvedSchemas) {
       await workflow.do('Re-inspect after workflows', async () => {
         await getInspectorState(true)
       })
@@ -806,38 +799,7 @@ export const allWorkflow = pikkuWorkflowComplexFunc<void, void>({
       }
 
       if (cli) {
-        const cliChannelGenerated = await workflow.do(
-          'CLI entry',
-          'pikkuCLIEntry',
-          null
-        )
         allImports.push(config.cliWiringMetaFile, config.cliWiringsFile)
-
-        if (cliChannelGenerated) {
-          await workflow.do('Re-inspect after CLI channel', async () => {
-            await getInspectorState(true)
-          })
-          const cliChannels = await workflow.do(
-            'Channels after CLI',
-            'pikkuCommandChannels',
-            null
-          )
-          await workflow.do('Functions after CLI', 'pikkuFunctions', null)
-          await workflow.do('Schemas after CLI', 'pikkuSchemas', null)
-          if (cliChannels) {
-            await workflow.do(
-              'Channels map after CLI',
-              'pikkuChannelsMap',
-              null
-            )
-            if (!channels) {
-              allImports.push(
-                config.channelsWiringMetaFile,
-                config.channelsWiringFile
-              )
-            }
-          }
-        }
       }
     }
 
