@@ -619,7 +619,7 @@ function nodeToCode(
         const cancelReason =
           flowNode.reason || flowNode.stepName || 'Workflow cancelled'
         lines.push(
-          `${indent}throw new WorkflowCancelledException('${cancelReason}')`
+          `${indent}throw new WorkflowCancelledException(workflow.runId, ${JSON.stringify(cancelReason)})`
         )
         lines.push('')
         break

@@ -107,7 +107,8 @@ pub fn extract_cancel_reason(stmt: P<Node>) -> Js {
     } else {
         &[]
     };
-    if let Some(a) = args.first() {
+    // The reason follows the run id; on its own, the one argument is the reason.
+    if let Some(a) = args.get(1).or_else(|| args.first()) {
         if ast::is_string_literal(*a) {
             return Js::from(a.text());
         }
