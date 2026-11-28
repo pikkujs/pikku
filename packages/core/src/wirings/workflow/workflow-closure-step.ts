@@ -1,6 +1,7 @@
 import {
   WorkflowAsyncException,
-  WorkflowCancelledException,
+  WorkflowRunStopSignal,
+  noteStepError,
 } from './workflow-errors.js'
 import type { CancelledStepStore } from './workflow-cancel-steps.js'
 import { endCancelledStep, refuseStep } from './workflow-step-refusal.js'
@@ -78,7 +79,7 @@ export const runClosureStep = async (
     return stepState.result
   }
   if (stepState.status === 'cancelled') {
-    throw new WorkflowCancelledException(runId)
+    throw new WorkflowRunStopSignal(runId)
   }
 
   // Without a run lease, another pass may be working the step right now.
@@ -172,6 +173,7 @@ const attemptClosureStep = async (
   try {
     result = await fn()
   } catch (error: any) {
+    noteStepError(error)
     throwIfNotOwned(error, leaseLost)
     await host.setStepError(stepId, error, attemptCount)
     await onFailed(startFrom)

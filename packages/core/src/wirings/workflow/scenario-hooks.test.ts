@@ -30,7 +30,7 @@ type ScenarioHooks = {
 const runScenario = async (
   name: string,
   config: ScenarioHooks & { func: (...args: any[]) => any },
-  { input = {}, source = 'scenario' as 'scenario' | 'dsl' } = {}
+  { input = {}, source = 'scenario' as 'scenario' | 'dsl', rpc = {} } = {}
 ) => {
   const { workflowService: ws, scenarioService } = createScenarioRunner()
 
@@ -58,7 +58,9 @@ const runScenario = async (
 
   let error: any
   try {
-    await ws.startWorkflow(name, input, {} as any, {}, { virtualUsers })
+    await ws.startWorkflow(name, input, {} as any, rpc as never, {
+      virtualUsers,
+    })
   } catch (e: any) {
     error = e
   }
@@ -69,6 +71,44 @@ const runScenario = async (
 
 describe('scenario before/after hooks', () => {
   beforeEach(() => resetPikkuState())
+
+  test('a failing after hook undoes what the scenario did', async () => {
+    const calls: string[] = []
+    pikkuState(null, 'rpc', 'meta')['seed'] = 'seed'
+    pikkuState(null, 'function', 'meta')['seed'] = {
+      name: 'seed',
+      pikkuFuncId: 'seed',
+      sessionless: true,
+      permissions: [],
+      compensate: true,
+    } as never
+
+    const { error, run } = await runScenario(
+      'hooksAfterFailsOverWork',
+      {
+        after: async () => {
+          throw new Error('teardown broke')
+        },
+        func: async (_services: unknown, _data: unknown, wire: any) => {
+          await wire.workflow.do('Seed', 'seed', {})
+          return {}
+        },
+      },
+      {
+        rpc: {
+          rpcWithWire: async (rpcName: string) => {
+            calls.push(rpcName)
+            return {}
+          },
+        },
+      }
+    )
+
+    assert.match(error.message, /teardown broke/)
+    assert.equal(run!.status, 'compensated')
+    assert.match(run!.error!.message!, /teardown broke/)
+    assert.deepEqual(calls, ['seed', 'seed:compensate'])
+  })
 
   test('before runs, then the scenario, then after', async () => {
     const order: string[] = []

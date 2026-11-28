@@ -1,6 +1,7 @@
 import { getDurationInMilliseconds } from '../../time-utils.js'
 import {
-  WorkflowCancelledException,
+  noteStepError,
+  WorkflowRunStopSignal,
   WorkflowStepSupersededError,
   WorkflowStepTimeoutError,
 } from './workflow-errors.js'
@@ -113,7 +114,7 @@ export const startStepAttempt = async (
     throwIfLeaseLost(leaseLost)
   } catch (error) {
     throwIfLeaseLost(leaseLost)
-    if (error instanceof WorkflowCancelledException) {
+    if (error instanceof WorkflowRunStopSignal) {
       await onRefused?.(stepState)
     }
     throw error
@@ -151,6 +152,7 @@ export const runInlineRetryLoop = async (
       try {
         result = await doWork(currentStepState, attempt)
       } catch (error: any) {
+        noteStepError(error)
         throwIfNotOwned(error, hooks?.leaseLost)
         if (onError) await onError(error)
 

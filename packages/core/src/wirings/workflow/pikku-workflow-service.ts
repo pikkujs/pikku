@@ -63,7 +63,7 @@ import {
 } from './workflow-constants.js'
 import {
   WorkflowAsyncException,
-  WorkflowCancelledException,
+  WorkflowRunStopSignal,
   WorkflowDispatchException,
   WorkflowNotFoundError,
   WorkflowRunNotFoundError,
@@ -140,6 +140,9 @@ import { withRunTrace } from './workflow-run-trace.js'
 import {
   settleStoppedRun,
   failRunOrUnwind,
+  acceptCancel,
+  failCompletedRun,
+  failOpenRun,
   cancelRunAndDrive,
   type CompensationApi,
 } from './workflow-compensation.js'
@@ -950,8 +953,8 @@ export abstract class PikkuWorkflowService
         await endFailedInlineRun(
           {
             getRun: (id) => this.getRun(id),
-            markFailedUnlessUnwound: (...args) =>
-              this.markFailedUnlessUnwound(...args),
+            failOpenRun: (id, cause) =>
+              failOpenRun(this, id, cause, rpcService),
           },
           runId,
           name,
@@ -1250,6 +1253,9 @@ export abstract class PikkuWorkflowService
           onChildFailed: (error) => this.onChildWorkflowFailed(run, error),
           failOrUnwind: (error) =>
             this.failOrUnwind(run, error, rpcService, true, leaseLost),
+          acceptCancel: (reason) => acceptCancel(this, runId, reason),
+          failCompletedRun: (error) =>
+            failCompletedRun(this, runId, error, rpcService, leaseLost),
         },
         run,
         workflowMeta,
@@ -1484,8 +1490,7 @@ export abstract class PikkuWorkflowService
         runJob: () => this.runWorkflowJob(runId, rpcService),
         requeue: (delay) =>
           this.enqueueOrchestration(runId, undefined, delay, awaitedStep),
-        markFailedUnlessUnwound: (error) =>
-          this.markFailedUnlessUnwound(runId, error),
+        failOpenRun: (error) => failOpenRun(this, runId, error, rpcService),
         wakeWhileStepLeased: (step) =>
           wakeWhileStepLeased(this.queuedStepHost, runId, step),
       },
@@ -1553,7 +1558,7 @@ export abstract class PikkuWorkflowService
       return stepState.result
     }
     if (stepState.status === 'cancelled') {
-      throw new WorkflowCancelledException(runId)
+      throw new WorkflowRunStopSignal(runId)
     }
 
     const retries = resolvedStepOptions.retries ?? this.getConfig().retries
@@ -1928,7 +1933,7 @@ export abstract class PikkuWorkflowService
   /** Ends a run's body at its next inline attempt once the run has been stopped. */
   public async throwIfRunStopped(runId: string): Promise<void> {
     if (isRunStopped((await this.getRun(runId))?.status ?? '')) {
-      throw new WorkflowCancelledException(runId)
+      throw new WorkflowRunStopSignal(runId)
     }
   }
 
@@ -1962,13 +1967,6 @@ export abstract class PikkuWorkflowService
   ): Promise<WorkflowStatus | undefined> {
     const api = this.compensationApi(rpcService)
     return cancelRunAndDrive(api, runId, reason)
-  }
-
-  protected async markFailedUnlessUnwound(
-    runId: string,
-    error: SerializedError
-  ): Promise<void> {
-    await this.updateRunStatus(runId, 'failed', undefined, error)
   }
 
   protected verifyStepName(stepName: string) {

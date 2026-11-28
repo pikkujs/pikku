@@ -57,7 +57,7 @@ export const runInlineToItsEnd = async (
 
 type FailedInlineRunHost = {
   getRun(runId: string): Promise<WorkflowRun | null>
-  markFailedUnlessUnwound(runId: string, error: SerializedError): Promise<void>
+  failOpenRun(runId: string, error: SerializedError): Promise<void>
 }
 
 /**
@@ -85,11 +85,12 @@ export const endFailedInlineRun = async (
   if (
     error.name === 'WorkflowAsyncException' ||
     error.name === 'WorkflowCancelledException' ||
+    error.name === 'WorkflowRunStopSignal' ||
     error.name === 'WorkflowSuspendedException'
   ) {
     return
   }
-  await host.markFailedUnlessUnwound(runId, {
+  await host.failOpenRun(runId, {
     name: error.name,
     message: error.message,
     stack: error.stack,

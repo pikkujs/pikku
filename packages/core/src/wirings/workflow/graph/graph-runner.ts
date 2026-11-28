@@ -3,6 +3,7 @@ import type { PikkuWorkflowService } from '../pikku-workflow-service.js'
 import {
   WorkflowAsyncException,
   WorkflowCancelledException,
+  WorkflowRunStopSignal,
   WorkflowSuspendedException,
   ChildWorkflowStartedException,
   WorkflowStepLeaseExpiredError,
@@ -793,7 +794,7 @@ async function failGraphRun(
   workflowService: PikkuWorkflowService,
   runId: string,
   failedNode: string,
-  rpcService?: any,
+  rpcService: any,
   leaseHeld = false,
   leaseLost?: AbortSignal
 ): Promise<void> {
@@ -811,45 +812,30 @@ async function failGraphRunWith(
   workflowService: PikkuWorkflowService,
   runId: string,
   cause: Error,
-  rpcService?: any,
+  rpcService: any,
   leaseHeld = false,
   leaseLost?: AbortSignal
 ): Promise<void> {
   throwIfNotOwned(cause, leaseLost)
   if (
-    rpcService &&
-    (await workflowService.settleStoppedRun(
+    await workflowService.settleStoppedRun(
       runId,
       rpcService,
       leaseHeld,
       leaseLost
-    ))
+    )
   ) {
     return
   }
-  const error = Object.assign(cause, { code: 'GRAPH_NODE_FAILED' })
   const run = await workflowService.getRun(runId)
-  if (run && rpcService) {
-    await workflowService.failOrUnwind(
-      run,
-      error,
-      rpcService,
-      leaseHeld,
-      leaseLost
-    )
-    return
-  }
-  const failed = await workflowService.updateRunStatus(
-    runId,
-    'failed',
-    undefined,
-    {
-      message: error.message,
-      stack: error.stack ?? '',
-      code: 'GRAPH_NODE_FAILED',
-    }
+  if (!run) return
+  await workflowService.failOrUnwind(
+    run,
+    Object.assign(cause, { code: 'GRAPH_NODE_FAILED' }),
+    rpcService,
+    leaseHeld,
+    leaseLost
   )
-  if (failed && run) await workflowService.notifyChildWorkflowFailed(run, error)
 }
 
 const RECOVERING_FROM_STATE_PREFIX = 'recoveringFrom:'
@@ -1398,6 +1384,7 @@ async function runInlineGraphNode(
       error instanceof WorkflowAsyncException ||
       error instanceof WorkflowSuspendedException ||
       error instanceof WorkflowCancelledException ||
+      error instanceof WorkflowRunStopSignal ||
       isOwnershipError(error) ||
       !recoversFailure(node)
     ) {

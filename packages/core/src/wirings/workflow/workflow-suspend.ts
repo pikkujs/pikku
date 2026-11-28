@@ -1,5 +1,5 @@
 import {
-  WorkflowCancelledException,
+  WorkflowRunStopSignal,
   WorkflowSuspendedException,
 } from './workflow-errors.js'
 import type { ApprovalStore } from './workflow-approval.js'
@@ -54,7 +54,7 @@ export const recordSuspension = async (
     return
   }
   if (stepState.status === 'cancelled') {
-    throw new WorkflowCancelledException(runId)
+    throw new WorkflowRunStopSignal(runId)
   }
 
   if (stepState.status === 'running') {

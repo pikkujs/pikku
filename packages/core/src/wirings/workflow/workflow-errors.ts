@@ -16,8 +16,8 @@ export class WorkflowAsyncException extends Error {
 }
 
 /**
- * Thrown inside a workflow step when the run has been cancelled, so the step
- * stops rather than finishing work nobody wants.
+ * Thrown by a workflow body to cancel its own run: the run waits for the steps in
+ * flight, then undoes what it completed, or else is `cancelled` with `reason`.
  */
 export class WorkflowCancelledException extends Error {
   constructor(
@@ -28,6 +28,27 @@ export class WorkflowCancelledException extends Error {
     this.name = 'WorkflowCancelledException'
   }
 }
+
+/**
+ * Ends a pass whose run has been stopped by something else. Not a request to
+ * cancel: that is `WorkflowCancelledException`.
+ */
+export class WorkflowRunStopSignal extends Error {
+  constructor(public readonly runId: string) {
+    super('Workflow cancelled')
+    this.name = 'WorkflowRunStopSignal'
+  }
+}
+
+const thrownByStep = new WeakSet<WorkflowCancelledException>()
+
+/** Remember that a step's own function threw `error`, if it is a cancel. */
+export const noteStepError = (error: unknown): void => {
+  if (error instanceof WorkflowCancelledException) thrownByStep.add(error)
+}
+
+export const wasThrownByStep = (error: unknown): boolean =>
+  error instanceof WorkflowCancelledException && thrownByStep.has(error)
 
 /**
  * Thrown to stop a run that is now waiting to be resumed — a `suspend`, an approval gate. Not a failure.

@@ -17,6 +17,11 @@ export interface RunLifecycleContext {
   workflow: CoreWorkflow
   wire: PikkuRawWire
   packageName: string | null
+  /**
+   * Overrule a completed run: it undoes what it did, or else is `failed` with
+   * `error`.
+   */
+  failCompletedRun(error: Error): Promise<void>
 }
 
 /**
