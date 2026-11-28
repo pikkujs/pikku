@@ -1270,6 +1270,14 @@ Sessionless agent threads are no longer shared (core 0.12.74 `afef587`). Reading
   - **Schema:** the Kysely workflow schema adds a column. Run your usual runtime schema migration, or `alter table workflow_step_history add column cancelled_at timestamp;`.
   - `RunTimelineEvent['type']` gains `cancelled`, so an exhaustive `switch` over it has to name it.
 
+- **A run that ends early undoes what it completed, however it ends** (core, inspector, inspector-go). A `WorkflowCancelledException` thrown by a DSL body is the same cancel as `cancelRun`: the run is `cancelling`, then `compensating` and `compensated`, or `cancelled` with nothing to undo. An error outside the body, a changed workflow definition and a throwing scenario `after` hook compensate too, so such a run can end `compensated` where code expected `failed`. The constructor takes the run id and then the reason: `new WorkflowCancelledException(workflow.runId, 'out of stock')`. With one argument it is read as the run id, and the run's reason is `Workflow cancelled`. A body no longer sees `WorkflowCancelledException` when something else stops its run, so do not catch it to detect that.
+  - `PikkuWorkflowService` has no `markFailedUnlessUnwound`.
+  - A custom `WorkflowRunExtension` is given `failCompletedRun(error)` on its `RunLifecycleContext` to overrule a completed run. `WorkflowRunEngine` has no `transitionRunStatus` or `onChildWorkflowFailed`.
+
+- **A child run that its parent step never linked is found again** (core, redis, mongodb, kysely). A custom store overrides `findChildRunIds(parentStepId, workflowName)`: the ids of the runs whose wire names that `parentStepId`, newest first. The default resolves `undefined`, and such a step is then waited for. Inline child runs carry `parentStepId` on their wire. `RedisWorkflowService` indexes children in `<keyPrefix>:child-runs:<parentStepId>`, and MongoDB creates a sparse `wire.parentStepId` index. A child created by an older version is not in the Redis index, and an inline one does not name its step, so drain old workers before deploying.
+
+- **An approval decision is refused once its run takes no more steps** (core). `approveStep` throws `WorkflowApprovalResolvedError` (outcome `cancelled`) for a run that is `cancelling`, `cancelled`, `compensating`, `compensated` or `compensation_failed`, including a run going back after a failure.
+
 - **An inline graph run holds its run lease** (core). Another pass over the same run is refused with `LeaseTakenError` while it runs, as for a DSL run.
 
 - **`inline: false` → `workflowQueued: true`** on function config (core 0.12.40 `ba1ab08`). A queued step now throws when no queue service is configured. Before, it quietly ran inline.
