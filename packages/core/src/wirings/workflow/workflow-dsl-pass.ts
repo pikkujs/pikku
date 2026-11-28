@@ -16,7 +16,9 @@ import type { PassSteps } from './workflow-pass-steps.js'
 import {
   WorkflowAsyncException,
   WorkflowCancelledException,
+  WorkflowRunStopSignal,
   WorkflowSuspendedException,
+  wasThrownByStep,
 } from './workflow-errors.js'
 import type {
   PikkuWorkflowWire,
@@ -40,8 +42,52 @@ export interface DslPassDeps {
   onChildCompleted: (result: unknown) => Promise<void>
   onChildFailed: (error: Error) => Promise<void>
   failOrUnwind: (error: Error) => Promise<'unwinding' | 'finished' | 'failed'>
+  /** Move the run to `cancelling`, unless something else has stopped it. */
+  acceptCancel: (reason: string) => Promise<unknown>
+  failCompletedRun: RunLifecycleContext['failCompletedRun']
   /** Aborts if the run lease this pass holds is lost. */
   leaseLost?: AbortSignal
+}
+
+const cancelMessage = (error: Error): string =>
+  error.message || 'Workflow cancelled'
+
+/** Take the pass's run through the same cancel as one asked for from outside. */
+const cancelRunOfPass = async (
+  deps: DslPassDeps,
+  error: Error
+): Promise<void> => {
+  const stopped = await deps.settleIfStopped()
+  if (stopped) {
+    // An unwind tells the parent itself, when it finishes.
+    if (stopped === 'cancelled') await deps.onChildFailed(error)
+    return
+  }
+  await deps.acceptCancel(cancelMessage(error))
+  await deps.settleIfStopped()
+  // The unwind may only be waiting on this pass's own steps.
+  await deps.steps.close()
+  await deps.settleIfStopped()
+}
+
+/** Write the run `cancelled` where it stands, undoing nothing. */
+const cancelRunAsItStands = async (
+  deps: DslPassDeps,
+  error: Error
+): Promise<void> => {
+  let stopped = await deps.settleIfStopped()
+  if (
+    !stopped &&
+    !(await deps.updateRunStatus('cancelled', undefined, {
+      message: cancelMessage(error),
+      stack: '',
+      code: 'WORKFLOW_CANCELLED',
+    }))
+  ) {
+    stopped = await deps.settleIfStopped()
+  }
+  // An unwind tells the parent itself, when it finishes.
+  if (!stopped || stopped === 'cancelled') await deps.onChildFailed(error)
 }
 
 export const runDslWorkflowPass = async (
@@ -76,6 +122,7 @@ export const runDslWorkflowPass = async (
     workflow,
     wire,
     packageName: pkgName,
+    failCompletedRun: deps.failCompletedRun,
   }
 
   let outcome: 'completed' | 'failed' | 'interrupted' = 'completed'
@@ -101,10 +148,10 @@ export const runDslWorkflowPass = async (
     // The run has been in the hands of its steps, and an inline one never went
     // back through the queue, so what it was told is only known by rereading.
     if (await deps.settleIfStopped()) {
-      throw new WorkflowCancelledException(runId)
+      throw new WorkflowRunStopSignal(runId)
     }
     if (!(await deps.updateRunStatus('completed', result))) {
-      throw new WorkflowCancelledException(runId)
+      throw new WorkflowRunStopSignal(runId)
     }
     await deps.onChildCompleted(result)
   } catch (error: any) {
@@ -126,21 +173,15 @@ export const runDslWorkflowPass = async (
       throw error
     }
 
-    if (error instanceof WorkflowCancelledException) {
+    if (
+      error instanceof WorkflowCancelledException ||
+      error instanceof WorkflowRunStopSignal
+    ) {
       outcome = 'failed'
-      let stopped = await deps.settleIfStopped()
-      if (
-        !stopped &&
-        !(await deps.updateRunStatus('cancelled', undefined, {
-          message: error.message || 'Workflow cancelled',
-          stack: '',
-          code: 'WORKFLOW_CANCELLED',
-        }))
-      ) {
-        stopped = await deps.settleIfStopped()
-      }
-      // An unwind tells the parent itself, when it finishes.
-      if (!stopped || stopped === 'cancelled') await deps.onChildFailed(error)
+      const cancel = wasThrownByStep(error)
+        ? cancelRunAsItStands
+        : cancelRunOfPass
+      await cancel(deps, error)
       throw error
     }
 

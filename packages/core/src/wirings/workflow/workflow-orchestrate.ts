@@ -10,7 +10,7 @@ export type OrchestrationHost = {
   runJob(): Promise<void>
   /** Queue this message again, to be handled after `delayMs`. */
   requeue(delayMs: number): Promise<void>
-  markFailedUnlessUnwound(error: SerializedError): Promise<void>
+  failOpenRun(error: SerializedError): Promise<void>
   /** Wake the run again if the step it was woken for still reads as leased. */
   wakeWhileStepLeased(awaitedStep: WorkflowAwaitedStep): Promise<void>
 }
@@ -27,6 +27,7 @@ export const orchestrateRun = async (
     if (
       error.name !== 'WorkflowAsyncException' &&
       error.name !== 'WorkflowCancelledException' &&
+      error.name !== 'WorkflowRunStopSignal' &&
       error.name !== 'WorkflowSuspendedException'
     ) {
       // Another orchestrator holds the run. Its pass may already have read the
@@ -50,7 +51,7 @@ export const orchestrateRun = async (
         throw error
       }
 
-      await host.markFailedUnlessUnwound({
+      await host.failOpenRun({
         message: error.message,
         stack: error.stack,
         code: error.code,

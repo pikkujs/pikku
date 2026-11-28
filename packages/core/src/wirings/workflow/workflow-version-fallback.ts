@@ -24,21 +24,28 @@ export const runVersionMismatchFallback = async (
 
   throwIfLeaseLost(leaseLost)
 
+  const fail = (code: string, message: string) =>
+    service.failOrUnwind(
+      run,
+      Object.assign(new Error(message), { stack: '', code }),
+      rpcService,
+      true,
+      leaseLost
+    )
+
   if (source === 'complex') {
-    await service.updateRunStatus(run.id, 'failed', undefined, {
-      message: `Workflow '${run.workflow}' definition changed. Complex workflows with inline steps cannot be migrated.`,
-      stack: '',
-      code: 'VERSION_CONFLICT',
-    })
+    await fail(
+      'VERSION_CONFLICT',
+      `Workflow '${run.workflow}' definition changed. Complex workflows with inline steps cannot be migrated.`
+    )
     return
   }
 
   if (!version) {
-    await service.updateRunStatus(run.id, 'failed', undefined, {
-      message: `Workflow '${run.workflow}' version '${run.graphHash}' not found. Cannot resume with changed definition.`,
-      stack: '',
-      code: 'VERSION_NOT_FOUND',
-    })
+    await fail(
+      'VERSION_NOT_FOUND',
+      `Workflow '${run.workflow}' version '${run.graphHash}' not found. Cannot resume with changed definition.`
+    )
     return
   }
 

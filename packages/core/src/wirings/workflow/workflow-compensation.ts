@@ -1,4 +1,5 @@
 import type { SerializedError } from '../../errors/serialized-error.js'
+import type { PikkuRPC } from '../rpc/rpc-types.js'
 import type { CompensatingFor } from './dsl/workflow-dsl.types.js'
 import {
   DEFAULT_STEP_RETRIES,
@@ -723,6 +724,42 @@ export const failRunOrUnwind = async (
   return 'failed'
 }
 
+type FailingService = {
+  getRun(runId: string): Promise<WorkflowRun | null>
+  failOrUnwind(
+    run: WorkflowRun,
+    error: Error,
+    rpcService: PikkuRPC,
+    leaseHeld?: boolean,
+    leaseLost?: AbortSignal
+  ): Promise<unknown>
+}
+
+/** Fail a run that is still open, undoing first whatever it completed. */
+export const failOpenRun = async (
+  service: FailingService,
+  runId: string,
+  error: SerializedError,
+  rpcService: PikkuRPC
+): Promise<void> => {
+  const run = await service.getRun(runId)
+  if (!run || isRunStopped(run.status)) return
+  const cause = Object.assign(new Error(error.message), error)
+  await service.failOrUnwind(run, cause, rpcService)
+}
+
+/** `failOrUnwind` over a run its pass had already written `completed`. */
+export const failCompletedRun = async (
+  service: FailingService,
+  runId: string,
+  error: Error,
+  rpcService: PikkuRPC,
+  leaseLost?: AbortSignal
+): Promise<void> => {
+  const run = (await service.getRun(runId))!
+  await service.failOrUnwind(run, error, rpcService, true, leaseLost)
+}
+
 /** The status of a run whose cancel could not be driven on. */
 const statusAfterFailedDrive = async (
   api: CompensationApi,
@@ -734,6 +771,27 @@ const statusAfterFailedDrive = async (
     return 'cancelling'
   }
 }
+
+/**
+ * Move a run to `cancelling`, from which only its unwind moves it on. Resolves
+ * `false` for a run that something else has stopped.
+ */
+export const acceptCancel = (
+  store: Pick<CompensationApi, 'transitionRunStatus'>,
+  runId: string,
+  reason?: string
+): Promise<boolean> =>
+  store.transitionRunStatus(
+    runId,
+    RUN_STATUS_SOURCES.cancelling,
+    'cancelling',
+    undefined,
+    {
+      message: reason || 'Workflow cancelled',
+      stack: '',
+      code: WORKFLOW_CANCELLED_CODE,
+    }
+  )
 
 /**
  * Accept a cancel and drive it as far as it goes. Once the run is `cancelling`
@@ -748,17 +806,7 @@ export const cancelRunAndDrive = async (
   const run = await api.getRun(runId)
   if (!run) return undefined
   if (!RUN_STATUS_SOURCES.cancelling.includes(run.status)) return run.status
-  const cancelled = await api.transitionRunStatus(
-    runId,
-    RUN_STATUS_SOURCES.cancelling,
-    'cancelling',
-    undefined,
-    {
-      message: reason || 'Workflow cancelled',
-      stack: '',
-      code: WORKFLOW_CANCELLED_CODE,
-    }
-  )
+  const cancelled = await acceptCancel(api, runId, reason)
   if (!cancelled) return (await api.getRun(runId))?.status
   try {
     // Read after the write above, which `startLinkedChildRun` and every step

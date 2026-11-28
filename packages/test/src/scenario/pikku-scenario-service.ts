@@ -1,5 +1,5 @@
 import { runPikkuFunc } from '@pikku/core/function'
-import { RUN_STATUS_SOURCES, runTraceWire } from '@pikku/core/workflow'
+import { runTraceWire } from '@pikku/core/workflow'
 import {
   getSingletonServices,
   getCreateWireServices,
@@ -605,18 +605,7 @@ export class PikkuScenarioService implements WorkflowRunExtension {
         )
       } else {
         // The run has already completed by now, which the hook overrules.
-        const failed = await this.engine.transitionRunStatus(
-          runId,
-          [...RUN_STATUS_SOURCES.failed, 'completed'],
-          'failed',
-          undefined,
-          {
-            message: hookError.message,
-            stack: hookError.stack,
-            code: hookError.code,
-          }
-        )
-        if (failed) await this.engine.onChildWorkflowFailed(run, hookError)
+        await context.failCompletedRun(hookError)
         throw hookError
       }
     }

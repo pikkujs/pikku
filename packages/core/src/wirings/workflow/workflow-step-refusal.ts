@@ -8,7 +8,7 @@ import {
   STEP_SOURCES,
 } from './workflow-constants.js'
 import {
-  WorkflowCancelledException,
+  WorkflowRunStopSignal,
   WorkflowRunStoppedError,
 } from './workflow-errors.js'
 import type { InlineStepHooks } from './workflow-step-retry.js'
@@ -98,6 +98,6 @@ export const endCancelledStep = async (
   { stepId, attemptCount }: StepState
 ): Promise<void> => {
   if (await cancelFailedStep(store, runId, stepId, attemptCount)) {
-    throw new WorkflowCancelledException(runId)
+    throw new WorkflowRunStopSignal(runId)
   }
 }

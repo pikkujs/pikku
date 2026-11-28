@@ -1,7 +1,7 @@
 import { getDurationInMilliseconds } from '../../time-utils.js'
 import {
   WorkflowApprovalResolvedError,
-  WorkflowCancelledException,
+  WorkflowRunStopSignal,
   WorkflowSuspendedException,
 } from './workflow-errors.js'
 import { isRunClosedToSteps } from './workflow-constants.js'
@@ -214,7 +214,7 @@ export const evaluateApprovalStep = async (
     return stepState.result as ApprovalOutcome<unknown>
   }
   if (stepState.status === 'cancelled') {
-    throw new WorkflowCancelledException(runId)
+    throw new WorkflowRunStopSignal(runId)
   }
 
   const stateKey = approvalStateKey(approvalStepName)
