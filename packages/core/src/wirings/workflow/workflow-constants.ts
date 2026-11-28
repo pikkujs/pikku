@@ -181,6 +181,9 @@ export const isRunClosedToSteps = (status: string): boolean =>
 /** The longest a step in another process takes to learn its run was cancelled. */
 export const WORKFLOW_CANCEL_CHECK_MS = 20_000
 
+/** The longest a step deadline waits to learn how its run stands. */
+export const DEADLINE_RUN_READ_MS = 5_000
+
 export const WORKFLOW_POLL_MIN_MS = 10
 
 export const WORKFLOW_POLL_FACTOR = 1.6

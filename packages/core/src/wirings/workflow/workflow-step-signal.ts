@@ -2,7 +2,7 @@ import type { AbortScope } from '../../function/abort-scope.js'
 import type { Logger } from '../../services/logger.js'
 import { pikkuState } from '../../pikku-state.js'
 import { getDurationInMilliseconds } from '../../time-utils.js'
-import { isRunCancelled } from './workflow-constants.js'
+import { DEADLINE_RUN_READ_MS, isRunCancelled } from './workflow-constants.js'
 import {
   WorkflowStepCancelledError,
   WorkflowStepTimeoutError,
@@ -234,10 +234,27 @@ export const rpcStepTimeout = (
   return normalizeStepTimeout(options.timeout)
 }
 
+/** The run, or `null` if it cannot be read within `DEADLINE_RUN_READ_MS`. */
+const readRunInTime = async (
+  readRun: () => Promise<WorkflowRun | null>
+): Promise<WorkflowRun | null> => {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    return await Promise.race([
+      readRun().catch(() => null),
+      new Promise<null>((resolve) => {
+        timer = setTimeout(() => resolve(null), DEADLINE_RUN_READ_MS)
+      }),
+    ])
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
 /**
  * Run one attempt of a step against its deadline. Past it the attempt is
  * aborted and fails without waiting for `work`, whose late outcome is dropped.
- * On a run that is cancelled when the deadline passes, the attempt is only
+ * On a run that is `cancelling` when the deadline passes, the attempt is only
  * aborted: `work` is waited for, so nothing is undone beside it.
  */
 export const runWithStepDeadline = async <T>(
@@ -262,9 +279,9 @@ export const runWithStepDeadline = async <T>(
   let timer: ReturnType<typeof setTimeout> | undefined
   let ended = false
   const expire = async (reject: (error: Error) => void): Promise<void> => {
-    const run = await readRun().catch(() => null)
+    const run = await readRunInTime(readRun)
     if (ended) return
-    if (run && isRunCancelled(run)) {
+    if (run?.status === 'cancelling') {
       attempt?.abort(new WorkflowStepCancelledError(runId))
       return
     }
