@@ -4,6 +4,7 @@ import {
   WorkflowCancelledException,
   WorkflowSuspendedException,
 } from './workflow-errors.js'
+import { isRunClosedToSteps } from './workflow-constants.js'
 import type {
   ApprovalOutcome,
   StepState,
@@ -73,6 +74,7 @@ export type ApprovalStore = {
   resumeWorkflow: (runId: string) => Promise<void>
   scheduleRunWake: (runId: string, delay: number) => Promise<void>
   getRunOwner: (runId: string) => Promise<string | undefined>
+  getRun: (runId: string) => Promise<{ status: string } | null>
   auditApproval: (event: ApprovalAuditEvent) => Promise<void>
 }
 
@@ -124,6 +126,10 @@ export const recordApprovalDecision = async (
       reason,
       outcome?.status ?? 'decided'
     )
+  }
+
+  if (isRunClosedToSteps((await store.getRun(runId))?.status ?? '')) {
+    throw new WorkflowApprovalResolvedError(reason, 'cancelled')
   }
 
   const state = await store.getRunState(runId)

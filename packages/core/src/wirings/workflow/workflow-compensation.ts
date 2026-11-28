@@ -723,6 +723,18 @@ export const failRunOrUnwind = async (
   return 'failed'
 }
 
+/** The status of a run whose cancel could not be driven on. */
+const statusAfterFailedDrive = async (
+  api: CompensationApi,
+  runId: string
+): Promise<WorkflowStatus | undefined> => {
+  try {
+    return (await api.getRun(runId))?.status
+  } catch {
+    return 'cancelling'
+  }
+}
+
 /**
  * Accept a cancel and drive it as far as it goes. Once the run is `cancelling`
  * the cancel has taken effect, so nothing here throws after that: whatever is
@@ -761,6 +773,6 @@ export const cancelRunAndDrive = async (
         `Workflow run ${runId}: cancelled, but could not be driven to its end`,
         error
       )
-    return 'cancelling'
+    return statusAfterFailedDrive(api, runId)
   }
 }
