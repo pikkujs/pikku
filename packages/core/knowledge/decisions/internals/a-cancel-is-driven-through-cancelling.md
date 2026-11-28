@@ -36,6 +36,25 @@ A parent waits while a child is `cancelling` or `compensating`, and takes the
 child's outcome once the child has ended. A cancelled run did not fail:
 `runOutput` throws `WorkflowRunCancelledError` for it, compensated or not.
 
+## A run that ends itself takes the same road
+
+A body that throws `WorkflowCancelledException` is cancelling its own run. The
+pass writes `cancelling` with the thrown reason and drives the run under the
+lease it already holds, which it must not take again. The signal a pass uses to
+stop because the run was already stopped is a separate class,
+`WorkflowRunStopSignal`, so a stop is never mistaken for a request to cancel.
+
+One case writes `cancelled` where the run stands, with nothing undone: the
+exception thrown by a step's own function, closure steps included. What it should
+mean there is undecided, so it keeps that behaviour. Graph `cancel` nodes are
+undecided too.
+
+A failure from outside the body goes through `failOrUnwind` as one from inside
+does: an error that ends a pass, a definition that changed under the run, and a
+scenario `after` hook, which overrules a run already `completed`. The only run
+failed by a direct write is one that never started, because its creator refused
+it.
+
 **What this rules out:** writing `cancelled` while anything of the run is still
 being worked, leaving `cancelled` again, and compensating beside a step that has
 not ended.
