@@ -1,0 +1,38 @@
+{
+  "$schema": "https://raw.githubusercontent.com/pikkujs/pikku/refs/heads/main/packages/cli/cli.schema.json",
+  "tsconfig": "./tsconfig.json",
+  "scaffold": {
+    "pikkuDir": "packages/app/src/pikku",
+    "rpc": true,
+    "meshRpc": true,
+    "webhook": true
+  },
+  "backends": {
+    "api": {
+      "filter": {}
+    }
+  },
+  "scenarios": {
+    "emailDomain": "virtualuser.invalid"
+  },
+  "environments": {
+    "local": {
+      "backends": {
+        "api": "http://localhost:4000"
+      }
+    }
+  },
+  "cli": {
+    "entrypoints": {
+      "markers": [
+        {
+          "type": "channel",
+          "name": "markers-cli",
+          "route": "/cli/markers",
+          "wirePath": "packages/app/src/markers-cli-channel.gen.ts",
+          "path": "packages/app/.pikku/cli/markers-cli-client.gen.ts"
+        }
+      ]
+    }
+  }
+}
