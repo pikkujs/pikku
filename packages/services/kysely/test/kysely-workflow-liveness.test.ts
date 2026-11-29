@@ -40,11 +40,11 @@ import { CamelCasePlugin, Kysely, SqliteDialect } from 'kysely'
 import Database from 'better-sqlite3'
 
 import type { WorkflowServiceOptions } from '@pikku/core/workflow'
-import type { KyselyPikkuDB } from './kysely-tables.js'
-import { SerializePlugin } from './serialize-plugin.js'
-import { KyselyWorkflowService } from './kysely-workflow-service.js'
+import type { KyselyPikkuDB } from '../src/kysely-tables.js'
+import { SerializePlugin } from '../src/serialize-plugin.js'
+import { KyselyWorkflowService } from '../src/kysely-workflow-service.js'
 import { InMemoryLeaseService } from '@pikku/core/services'
-import { applyPikkuSchemas, workflowSchema } from './schema/index.js'
+import { applyPikkuSchemas, workflowSchema } from '../src/schema/index.js'
 
 /** Fixed epoch every fixture timestamp is relative to. */
 const EPOCH = Date.UTC(2020, 0, 1)

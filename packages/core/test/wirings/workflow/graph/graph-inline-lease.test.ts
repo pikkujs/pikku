@@ -1,18 +1,18 @@
 import { describe, test, before, after, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
 
-import { QueuedWorkflowHarness } from '../../../testing/service-tests/queued-workflow-harness.js'
+import { QueuedWorkflowHarness } from '../../../../src/testing/service-tests/queued-workflow-harness.js'
 import {
   LeaseLostError,
   LeaseTakenError,
-} from '../../../services/lease-service.js'
+} from '../../../../src/services/lease-service.js'
 import {
   afterRenewal,
   fastLeaseRenewals,
   gate,
   LeasedWorkflowService,
 } from '../workflow-lease-helpers.test.js'
-import type { InMemoryWorkflowService } from '../in-memory-workflow-service.js'
+import type { InMemoryWorkflowService } from '../../../../src/wirings/workflow/in-memory-workflow-service.js'
 
 const LIMIT = { timeout: 20_000 }
 

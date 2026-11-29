@@ -1,16 +1,19 @@
 import { describe, test, before, after, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
 
-import { QueuedWorkflowHarness } from '../../testing/service-tests/queued-workflow-harness.js'
-import { getSingletonServices } from '../../pikku-state.js'
-import { InMemoryWorkflowService } from './in-memory-workflow-service.js'
+import { QueuedWorkflowHarness } from '../../../src/testing/service-tests/queued-workflow-harness.js'
+import { getSingletonServices } from '../../../src/pikku-state.js'
+import { InMemoryWorkflowService } from '../../../src/wirings/workflow/in-memory-workflow-service.js'
 import {
   afterRenewal,
   fastLeaseRenewals,
   gate,
   LeasedWorkflowService,
 } from './workflow-lease-helpers.test.js'
-import type { StepStatus, WorkflowStatus } from './workflow.types.js'
+import type {
+  StepStatus,
+  WorkflowStatus,
+} from '../../../src/wirings/workflow/workflow.types.js'
 
 const LIMIT = { timeout: 20_000 }
 

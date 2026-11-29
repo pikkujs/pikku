@@ -1,22 +1,22 @@
 import { beforeEach, describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 
-import { QueuedWorkflowHarness } from '../../testing/service-tests/queued-workflow-harness.js'
-import { InMemoryWorkflowService } from './in-memory-workflow-service.js'
-import { PikkuWorkflowService } from './pikku-workflow-service.js'
-import { pikkuState } from '../../pikku-state.js'
-import { beginChanges } from '../../function/abort-scope.js'
+import { QueuedWorkflowHarness } from '../../../src/testing/service-tests/queued-workflow-harness.js'
+import { InMemoryWorkflowService } from '../../../src/wirings/workflow/in-memory-workflow-service.js'
+import { PikkuWorkflowService } from '../../../src/wirings/workflow/pikku-workflow-service.js'
+import { pikkuState } from '../../../src/pikku-state.js'
+import { beginChanges } from '../../../src/function/abort-scope.js'
 import {
   LeaseLostError,
   type LeaseService,
-} from '../../services/lease-service.js'
-import { InMemoryLeaseService } from '../../services/in-memory-lease-service.js'
+} from '../../../src/services/lease-service.js'
+import { InMemoryLeaseService } from '../../../src/services/in-memory-lease-service.js'
 import {
   WorkflowRunStoppedError,
   WorkflowStepCancelledError,
   WorkflowStepTimeoutError,
-} from './workflow-errors.js'
-import type { WorkflowRunMirror } from './workflow.types.js'
+} from '../../../src/wirings/workflow/workflow-errors.js'
+import type { WorkflowRunMirror } from '../../../src/wirings/workflow/workflow.types.js'
 
 const LIMIT = { timeout: 5_000 }
 const CHECK_MS = 10
@@ -248,7 +248,8 @@ for (const queued of [true, false]) {
       'a missing RPC met after a cancel does not suspend the run',
       LIMIT,
       async () => {
-        const { RPCNotFoundError } = await import('../rpc/rpc-runner.js')
+        const { RPCNotFoundError } =
+          await import('../../../src/wirings/rpc/rpc-runner.js')
         h.register('first', {
           queued,
           forward: async (_data, wire) => {

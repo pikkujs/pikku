@@ -1,9 +1,9 @@
 import { describe, test, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
 
-import { QueuedWorkflowHarness } from '../../testing/service-tests/queued-workflow-harness.js'
-import { InMemoryWorkflowService } from './in-memory-workflow-service.js'
-import { WorkflowAsyncException } from './workflow-errors.js'
+import { QueuedWorkflowHarness } from '../../../src/testing/service-tests/queued-workflow-harness.js'
+import { InMemoryWorkflowService } from '../../../src/wirings/workflow/in-memory-workflow-service.js'
+import { WorkflowAsyncException } from '../../../src/wirings/workflow/workflow-errors.js'
 import { gate } from './workflow-lease-helpers.test.js'
 
 const LIMIT = { timeout: 20_000 }

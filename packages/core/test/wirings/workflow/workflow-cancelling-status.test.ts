@@ -7,10 +7,13 @@ import {
   isRunSettled,
   isRunStopped,
   WORKFLOW_END_STATES,
-} from './workflow-constants.js'
-import { buildRunTimeline, reconstructFinalState } from './run-timeline.js'
-import { runningStepLease } from './workflow-step-lease.js'
-import { planUnwind } from './workflow-unwind-plan.js'
+} from '../../../src/wirings/workflow/workflow-constants.js'
+import {
+  buildRunTimeline,
+  reconstructFinalState,
+} from '../../../src/wirings/workflow/run-timeline.js'
+import { runningStepLease } from '../../../src/wirings/workflow/workflow-step-lease.js'
+import { planUnwind } from '../../../src/wirings/workflow/workflow-unwind-plan.js'
 
 describe('the cancelling statuses', () => {
   test('a cancelling run is cancelled, stopped and closed to steps, but not ended', () => {

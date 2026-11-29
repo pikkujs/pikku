@@ -2,7 +2,7 @@ import { describe, test } from 'node:test'
 import type {
   PikkuScenarioWire,
   RpcStepMeta,
-} from './dsl/workflow-dsl.types.js'
+} from '../../../src/wirings/workflow/dsl/workflow-dsl.types.js'
 
 /** Never called: the assertions here are the ones the type checker makes. */
 const steps = (workflow: PikkuScenarioWire) => [

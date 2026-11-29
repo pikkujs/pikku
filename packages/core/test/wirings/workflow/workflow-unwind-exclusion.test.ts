@@ -1,16 +1,19 @@
 import { beforeEach, describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 
-import { QueuedWorkflowHarness } from '../../testing/service-tests/queued-workflow-harness.js'
-import { InMemoryWorkflowService } from './in-memory-workflow-service.js'
-import { PikkuWorkflowService } from './pikku-workflow-service.js'
-import { InMemoryLeaseService } from '../../services/in-memory-lease-service.js'
+import { QueuedWorkflowHarness } from '../../../src/testing/service-tests/queued-workflow-harness.js'
+import { InMemoryWorkflowService } from '../../../src/wirings/workflow/in-memory-workflow-service.js'
+import { PikkuWorkflowService } from '../../../src/wirings/workflow/pikku-workflow-service.js'
+import { InMemoryLeaseService } from '../../../src/services/in-memory-lease-service.js'
 import {
   LeaseTakenError,
   type LeaseService,
-} from '../../services/lease-service.js'
-import { RunUnwinds, type RunUnwindHost } from './workflow-unwind-lease.js'
-import type { StepStatus } from './workflow.types.js'
+} from '../../../src/services/lease-service.js'
+import {
+  RunUnwinds,
+  type RunUnwindHost,
+} from '../../../src/wirings/workflow/workflow-unwind-lease.js'
+import type { StepStatus } from '../../../src/wirings/workflow/workflow.types.js'
 
 /** In-memory storage behind the run lease a persistent store inherits. */
 class LeasedWorkflowService extends InMemoryWorkflowService {

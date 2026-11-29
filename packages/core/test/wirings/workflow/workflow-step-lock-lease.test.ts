@@ -1,8 +1,8 @@
 import { describe, test, before, after, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
 
-import { QueuedWorkflowHarness } from '../../testing/service-tests/queued-workflow-harness.js'
-import { PikkuWorkflowService } from './pikku-workflow-service.js'
+import { QueuedWorkflowHarness } from '../../../src/testing/service-tests/queued-workflow-harness.js'
+import { PikkuWorkflowService } from '../../../src/wirings/workflow/pikku-workflow-service.js'
 import {
   afterRenewal,
   fastLeaseRenewals,

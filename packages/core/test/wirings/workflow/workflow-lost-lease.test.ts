@@ -1,16 +1,16 @@
 import { describe, test, before, after, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
 
-import { QueuedWorkflowHarness } from '../../testing/service-tests/queued-workflow-harness.js'
-import { InMemoryWorkflowService } from './in-memory-workflow-service.js'
+import { QueuedWorkflowHarness } from '../../../src/testing/service-tests/queued-workflow-harness.js'
+import { InMemoryWorkflowService } from '../../../src/wirings/workflow/in-memory-workflow-service.js'
 import {
   WorkflowCancelledException,
   WorkflowStepSupersededError,
   WorkflowSuspendedException,
-} from './workflow-errors.js'
-import { pikkuState } from '../../pikku-state.js'
-import { RPCNotFoundError } from '../rpc/rpc-runner.js'
-import { LeaseLostError } from '../../services/lease-service.js'
+} from '../../../src/wirings/workflow/workflow-errors.js'
+import { pikkuState } from '../../../src/pikku-state.js'
+import { RPCNotFoundError } from '../../../src/wirings/rpc/rpc-runner.js'
+import { LeaseLostError } from '../../../src/services/lease-service.js'
 import {
   afterRenewal,
   fastLeaseRenewals,

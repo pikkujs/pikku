@@ -1,9 +1,9 @@
 import { describe, test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
 
-import { QueuedWorkflowHarness } from '../../testing/service-tests/queued-workflow-harness.js'
-import { InMemoryWorkflowService } from './in-memory-workflow-service.js'
-import { LeaseLostError } from '../../services/lease-service.js'
+import { QueuedWorkflowHarness } from '../../../src/testing/service-tests/queued-workflow-harness.js'
+import { InMemoryWorkflowService } from '../../../src/wirings/workflow/in-memory-workflow-service.js'
+import { LeaseLostError } from '../../../src/services/lease-service.js'
 import {
   fastLeaseRenewals,
   gate,

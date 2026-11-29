@@ -1,10 +1,10 @@
 import { describe, test, before, after, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
 
-import { QueuedWorkflowHarness } from '../../testing/service-tests/queued-workflow-harness.js'
-import { getSingletonServices } from '../../pikku-state.js'
-import { LeaseLostError } from '../../services/lease-service.js'
-import { RUN_LEASE_RETRY_MS } from './workflow-constants.js'
+import { QueuedWorkflowHarness } from '../../../src/testing/service-tests/queued-workflow-harness.js'
+import { getSingletonServices } from '../../../src/pikku-state.js'
+import { LeaseLostError } from '../../../src/services/lease-service.js'
+import { RUN_LEASE_RETRY_MS } from '../../../src/wirings/workflow/workflow-constants.js'
 import {
   afterRenewal,
   fastLeaseRenewals,

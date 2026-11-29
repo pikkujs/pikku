@@ -1,11 +1,14 @@
 import { beforeEach, describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 
-import { QueuedWorkflowHarness } from '../../testing/service-tests/queued-workflow-harness.js'
-import { InMemoryWorkflowService } from './in-memory-workflow-service.js'
-import { WorkflowCancelledException } from './workflow-errors.js'
-import type { WorkflowRun, WorkflowStatus } from './workflow.types.js'
-import type { SerializedError } from '../../errors/serialized-error.js'
+import { QueuedWorkflowHarness } from '../../../src/testing/service-tests/queued-workflow-harness.js'
+import { InMemoryWorkflowService } from '../../../src/wirings/workflow/in-memory-workflow-service.js'
+import { WorkflowCancelledException } from '../../../src/wirings/workflow/workflow-errors.js'
+import type {
+  WorkflowRun,
+  WorkflowStatus,
+} from '../../../src/wirings/workflow/workflow.types.js'
+import type { SerializedError } from '../../../src/errors/serialized-error.js'
 
 /** Lets another writer decide a run just ahead of its pass's own cancel. */
 class OutrunWorkflowService extends InMemoryWorkflowService {

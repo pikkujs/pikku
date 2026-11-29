@@ -4,14 +4,14 @@ import assert from 'node:assert/strict'
 import {
   QueuedWorkflowHarness,
   type Handler,
-} from '../../testing/service-tests/queued-workflow-harness.js'
-import { pikkuState } from '../../pikku-state.js'
-import { InMemoryLeaseService } from '../../services/in-memory-lease-service.js'
-import { InMemoryWorkflowService } from './in-memory-workflow-service.js'
-import { PikkuWorkflowService } from './pikku-workflow-service.js'
-import { holdWorkflowLease } from './workflow-run-lease.js'
-import { runLeaseKey } from './workflow-lost-lease.js'
-import type { StepStatus } from './workflow.types.js'
+} from '../../../src/testing/service-tests/queued-workflow-harness.js'
+import { pikkuState } from '../../../src/pikku-state.js'
+import { InMemoryLeaseService } from '../../../src/services/in-memory-lease-service.js'
+import { InMemoryWorkflowService } from '../../../src/wirings/workflow/in-memory-workflow-service.js'
+import { PikkuWorkflowService } from '../../../src/wirings/workflow/pikku-workflow-service.js'
+import { holdWorkflowLease } from '../../../src/wirings/workflow/workflow-run-lease.js'
+import { runLeaseKey } from '../../../src/wirings/workflow/workflow-lost-lease.js'
+import type { StepStatus } from '../../../src/wirings/workflow/workflow.types.js'
 
 /**
  * Records how each step stood when a pass let go of its run. It sleeps as a

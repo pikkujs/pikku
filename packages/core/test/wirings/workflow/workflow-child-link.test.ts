@@ -1,10 +1,10 @@
 import { beforeEach, describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 
-import { QueuedWorkflowHarness } from '../../testing/service-tests/queued-workflow-harness.js'
-import { InMemoryWorkflowService } from './in-memory-workflow-service.js'
-import type { WorkflowStatus } from './workflow.types.js'
-import type { SerializedError } from '../../errors/serialized-error.js'
+import { QueuedWorkflowHarness } from '../../../src/testing/service-tests/queued-workflow-harness.js'
+import { InMemoryWorkflowService } from '../../../src/wirings/workflow/in-memory-workflow-service.js'
+import type { WorkflowStatus } from '../../../src/wirings/workflow/workflow.types.js'
+import type { SerializedError } from '../../../src/errors/serialized-error.js'
 
 class ObservedWorkflowService extends InMemoryWorkflowService {
   readonly cancelledOrder: string[] = []

@@ -1,17 +1,17 @@
 import { describe, test, before, after, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
 
-import { QueuedWorkflowHarness } from '../../testing/service-tests/queued-workflow-harness.js'
-import { InMemoryWorkflowService } from './in-memory-workflow-service.js'
-import { getSingletonServices } from '../../pikku-state.js'
-import { pikkuWorkflowOrchestratorFunc } from './workflow-queue-workers.js'
+import { QueuedWorkflowHarness } from '../../../src/testing/service-tests/queued-workflow-harness.js'
+import { InMemoryWorkflowService } from '../../../src/wirings/workflow/in-memory-workflow-service.js'
+import { getSingletonServices } from '../../../src/pikku-state.js'
+import { pikkuWorkflowOrchestratorFunc } from '../../../src/wirings/workflow/workflow-queue-workers.js'
 import { runLeaseKey } from './workflow-lease-helpers.test.js'
 import {
   leaseRenewalIntervalMs,
   LeaseTakenError,
-} from '../../services/lease-service.js'
-import { RPCNotFoundError } from '../rpc/rpc-runner.js'
-import { DEFAULT_STEP_LEASE_MS } from './workflow-constants.js'
+} from '../../../src/services/lease-service.js'
+import { RPCNotFoundError } from '../../../src/wirings/rpc/rpc-runner.js'
+import { DEFAULT_STEP_LEASE_MS } from '../../../src/wirings/workflow/workflow-constants.js'
 import {
   afterRenewal,
   fastLeaseRenewals,

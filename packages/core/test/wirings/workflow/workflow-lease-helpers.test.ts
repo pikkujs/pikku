@@ -2,10 +2,10 @@ import {
   leaseRenewalIntervalMs,
   type Lease,
   type LeaseService,
-} from '../../services/lease-service.js'
-import { InMemoryLeaseService } from '../../services/in-memory-lease-service.js'
-import { InMemoryWorkflowService } from './in-memory-workflow-service.js'
-import { PikkuWorkflowService } from './pikku-workflow-service.js'
+} from '../../../src/services/lease-service.js'
+import { InMemoryLeaseService } from '../../../src/services/in-memory-lease-service.js'
+import { InMemoryWorkflowService } from '../../../src/wirings/workflow/in-memory-workflow-service.js'
+import { PikkuWorkflowService } from '../../../src/wirings/workflow/pikku-workflow-service.js'
 
 /** The wait between two renewals of a run's lease. */
 const RUN_LEASE_RENEWAL_MS = leaseRenewalIntervalMs(30_000)
