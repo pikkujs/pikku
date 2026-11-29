@@ -15,6 +15,7 @@
   "types": "dist/index.d.ts",
   "exports": {
     ".": "./dist/index.js",
+    "./stream": "./dist/page-stream.js",
     "./package.json": "./package.json"
   },
   "files": [
