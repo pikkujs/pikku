@@ -16,7 +16,7 @@ The only production caller passes the user's own config straight through:
 `captureScenarioBaseline(resolved, config.scenarios.reset)`
 (`packages/cli/src/functions/commands/scenario.ts`). Nothing in that
 call adds a session table to `keep`. The test that exercises `keep: ['session']`
-passes it explicitly (`packages/cli/src/functions/db/scenario-baseline.test.ts`).
+passes it explicitly (`packages/cli/test/functions/db/scenario-baseline.test.ts`).
 
 So the baseline keeps session tables only when a project lists them. Whether the
 default should keep them is not settled in code. The current behavior is kept

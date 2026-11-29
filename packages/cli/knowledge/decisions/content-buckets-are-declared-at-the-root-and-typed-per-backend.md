@@ -43,7 +43,7 @@ backend (`generateBackendCodegen`), exporting `type ContentBucket = 'a' | 'b'`
 (`never` with no buckets) and the `contentBuckets` array. An app declares
 `content: ContentService<ContentBucket>` in its application types, importing
 from its backend's file; a bucket the backend does not list is then a compile
-error (`src/utils/content-buckets.type.test.ts`; `templates/online-shop`).
+error (`test/utils/content-buckets.type.test.ts`; `templates/online-shop`).
 Services shared by several backends type against the backend they are built for.
 
 `pikku dev` and `pikku serve` resolve the local content service from the root

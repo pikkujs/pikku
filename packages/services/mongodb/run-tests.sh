@@ -26,10 +26,10 @@ while [[ $# -gt 0 ]]; do
 done
 
 # Define the pattern to match your test files
-pattern="src/*.test.ts"
+pattern="test/*.test.ts"
 
 # Expand the pattern into an array of files
-files=($(find src -type f -name "*.test.ts"))
+files=($(find test -type f -name "*.test.ts"))
 
 # Check if any files matched the pattern
 if [ ${#files[@]} -eq 0 ]; then
