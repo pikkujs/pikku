@@ -37,4 +37,4 @@ Only the check stages are here. Deploying (`pikku ci -p <provider> --deploy`) is
 | `tsc` | `true` | runs `bun run --bun tsc` when the project has it |
 | `runs-on` | `ubuntu-24.04` | |
 
-`--provider`, `--deploy`, `--keep-worktree`, `--worktree-dir`, `--migrations-applied` and `--secrets-set` only apply to the deploy path and have no input.
+`--provider`, `--deploy`, `--keep-worktree`, `--worktree-dir`, `--migrations-applied`, `--secrets-set` and `--platform-services` only apply to the deploy path and have no input.

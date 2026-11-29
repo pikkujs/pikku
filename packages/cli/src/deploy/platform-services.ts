@@ -1,5 +1,6 @@
 import { readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { PikkuError } from '@pikku/core/errors'
 import type {
   EntryGenerationContext,
   EntryPlatformServices,
@@ -36,9 +37,14 @@ export const readUnitRequiredServices = async (
 }
 
 /**
- * The file a unit's entry imports to run the host's platform services module. It
- * exports `createPlatformServices(env, runtime)`, which returns what the entry
- * already holds with what the host module returns over it.
+ * The file a unit's entry imports to run the host's platform services modules.
+ * It exports `createPlatformServices(env, runtime)`, which returns what the
+ * entry already holds with what the modules return over it, in the order they
+ * were given (`composePlatformServices` from `@pikku/core/lifecycle`), and
+ * `serverLifecycle`, the modules' own lifecycles in that order.
+ *
+ * Each module is imported as a namespace, so one that exports only
+ * `createPlatformServices` or only `serverLifecycle` still bundles.
  *
  * With a `coercionMap`, a `kysely` the host creates is wrapped with
  * `createCoercionPlugin`, so a deployed query returns the Date, boolean and
@@ -46,19 +52,30 @@ export const readUnitRequiredServices = async (
  * it is.
  */
 export const serializePlatformServices = (options: {
-  /** The import specifier of the host's module, from the generated file. */
-  hostModule: string
-  /** The services the unit reaches, handed to the host module. */
+  /** The import specifiers of the host's modules, in the order they run. */
+  hostModules: readonly string[]
+  /** The services the unit reaches, handed to the host modules. */
   requiredServices: readonly string[]
   coercionMap?: Record<string, Record<string, string>>
 }): string => {
-  const { hostModule, requiredServices, coercionMap } = options
+  const { hostModules, requiredServices, coercionMap } = options
   const coerce =
     coercionMap !== undefined && Object.keys(coercionMap).length > 0
 
   return [
     ...(coerce ? [`import { createCoercionPlugin } from '@pikku/kysely'`] : []),
-    `import { createPlatformServices as createHostPlatformServices } from ${JSON.stringify(hostModule)}`,
+    `import { composePlatformServices, composeServerLifecycles, type PlatformServicesModule } from '@pikku/core/lifecycle'`,
+    ...hostModules.map(
+      (hostModule, i) =>
+        `import * as __pikkuHost${i} from ${JSON.stringify(hostModule)}`
+    ),
+    ``,
+    `const hostModules = [`,
+    ...hostModules.map(
+      (hostModule, i) =>
+        `  { name: ${JSON.stringify(hostModule)}, module: __pikkuHost${i} as unknown as PlatformServicesModule },`
+    ),
+    `]`,
     ``,
     ...(coerce
       ? [
@@ -75,23 +92,37 @@ export const serializePlatformServices = (options: {
     `  env: Record<string, string | undefined>,`,
     `  runtime: Record<string, unknown> = {}`,
     `): Promise<Record<string, unknown>> => {`,
-    `  const hosted: Record<string, any> = {`,
-    `    ...(await createHostPlatformServices(env, { ...runtime }, { requiredServices: ${JSON.stringify(requiredServices)} })),`,
-    `  }`,
+    `  const hosted: Record<string, any> = await composePlatformServices(hostModules, env, runtime, { requiredServices: ${JSON.stringify(requiredServices)} })`,
     ...(coerce
       ? [
           `  if (hosted.kysely && hosted.kysely !== runtime.kysely) hosted.kysely = coercedKysely(hosted.kysely)`,
         ]
       : []),
-    `  return { ...runtime, ...hosted }`,
+    `  return hosted`,
     `}`,
+    ``,
+    `export const serverLifecycle = composeServerLifecycles(hostModules.map(({ module }) => module.serverLifecycle))`,
     ``,
   ].join('\n')
 }
 
+/** The provider's platform services modules as a list, in the order they run. */
+const providerModules = (
+  provider: ProviderAdapter,
+  ctx: EntryGenerationContext
+): readonly string[] => {
+  const named = provider.platformServicesModule?.(ctx)
+  if (!named) return []
+  return typeof named === 'string' ? [named] : named
+}
+
 /**
- * Writes the platform services file for a unit whose provider names a host
- * module, or removes a stale one and returns undefined when it names none.
+ * Writes the platform services file for a unit whose provider names host
+ * modules, or removes a stale one and returns undefined when it names none.
+ *
+ * `requested` is what the host passed with `--platformServices`. A provider
+ * that does not return every one of them would build without them, so the
+ * build is refused instead.
  */
 export async function writeUnitPlatformServices(options: {
   provider: ProviderAdapter
@@ -100,11 +131,21 @@ export async function writeUnitPlatformServices(options: {
   requiredServices: ReadonlySet<string>
   /** The services the project's own service factory reads. */
   projectServicesRead?: readonly string[]
+  /** The modules the host named with `--platformServices`. */
+  requested?: readonly string[]
 }): Promise<EntryPlatformServices | undefined> {
   const { provider, ctx } = options
   const file = join(ctx.unitDir, PLATFORM_SERVICES_FILE)
-  const hostModule = provider.platformServicesModule?.(ctx)
-  if (!hostModule) {
+  const hostModules = providerModules(provider, ctx)
+  const ignored = (options.requested ?? []).filter(
+    (module) => !hostModules.includes(module)
+  )
+  if (ignored.length > 0) {
+    throw new PikkuPlatformServicesIgnoredError(
+      `Deploy provider '${provider.name}' does not take --platformServices: it names its own platform services modules (${hostModules.length > 0 ? hostModules.join(', ') : 'none'}), so ${ignored.join(', ')} would not be in the build. Drop the flag, or build with a provider that takes it (standalone).`
+    )
+  }
+  if (hostModules.length === 0) {
     await rm(file, { force: true })
     return undefined
   }
@@ -112,7 +153,7 @@ export async function writeUnitPlatformServices(options: {
   await writeFile(
     file,
     serializePlatformServices({
-      hostModule,
+      hostModules,
       coercionMap: ctx.coercionMap,
       requiredServices: [
         ...new Set([
@@ -125,3 +166,9 @@ export async function writeUnitPlatformServices(options: {
   )
   return { importPath: `./${PLATFORM_SERVICES_FILE.replace(/\.ts$/, '.js')}` }
 }
+
+/**
+ * The host named platform services modules the provider would leave out. A
+ * PikkuError, so the runner prints the message without a stack trace.
+ */
+export class PikkuPlatformServicesIgnoredError extends PikkuError {}

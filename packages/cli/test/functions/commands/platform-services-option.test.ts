@@ -2,7 +2,10 @@ import { describe, test, beforeEach, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { loadPlatformServicesOption } from '../../../src/functions/commands/platform-services-option.js'
+import {
+  loadPlatformServicesOption,
+  resolveBuildPlatformServices,
+} from '../../../src/functions/commands/platform-services-option.js'
 
 describe('loadPlatformServicesOption', () => {
   let root: string
@@ -76,6 +79,55 @@ describe('loadPlatformServicesOption', () => {
     await assert.rejects(
       load('./empty.mjs'),
       /does not export createPlatformServices/
+    )
+  })
+})
+
+describe('resolveBuildPlatformServices', () => {
+  let root: string
+
+  beforeEach(() => {
+    const base = join(import.meta.dir, '..', '..', '..', '.tmp')
+    mkdirSync(base, { recursive: true })
+    root = mkdtempSync(join(base, 'platform-build-'))
+    writeFileSync(join(root, 'package.json'), '{"name":"app","type":"module"}')
+  })
+  afterEach(() => rmSync(root, { recursive: true, force: true }))
+
+  test('nothing given resolves to nothing', () => {
+    assert.deepEqual(resolveBuildPlatformServices(undefined, root), [])
+  })
+
+  test('paths and project packages resolve to files, in order', () => {
+    mkdirSync(join(root, 'host'), { recursive: true })
+    writeFileSync(join(root, 'host', 'a.mjs'), '')
+    mkdirSync(join(root, 'node_modules', '@host', 'b'), { recursive: true })
+    writeFileSync(
+      join(root, 'node_modules', '@host', 'b', 'package.json'),
+      '{"name":"@host/b","type":"module","exports":{".":{"import":"./b.js"}}}'
+    )
+    writeFileSync(join(root, 'node_modules', '@host', 'b', 'b.js'), '')
+    assert.deepEqual(
+      resolveBuildPlatformServices(['./host/a.mjs', '@host/b'], root),
+      [
+        join(root, 'host', 'a.mjs'),
+        join(root, 'node_modules', '@host', 'b', 'b.js'),
+      ]
+    )
+  })
+
+  test("a package the project cannot see resolves from the CLI's own install", () => {
+    const [path] = resolveBuildPlatformServices(
+      ['@pikku/queue-nats/platform-services'],
+      root
+    )
+    assert.match(path!, /queue-nats[\\/]dist[\\/]platform-services\.js$/)
+  })
+
+  test('a missing path does not fall back, and is named', () => {
+    assert.throws(
+      () => resolveBuildPlatformServices(['./nope.mjs'], root),
+      /--platformServices '\.\/nope\.mjs' was not found/
     )
   })
 })

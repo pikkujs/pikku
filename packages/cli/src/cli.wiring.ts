@@ -449,6 +449,11 @@ wireCLI({
             'Let db migrate apply migrations marked -- pikku:destructive. Off unless the run is in a worktree with its own SQLite or embedded database; say so here for any other database you are sure is disposable',
           default: false,
         },
+        platformServices: {
+          description:
+            "Set by a host: a platform services module (package or path) whose createPlatformServices runs over the services the build provides, and whose serverLifecycle runs around the app's. Repeat it to stack modules: they run in the order given. Refused by a provider that names its own modules",
+          type: 'string[]',
+        },
       },
     }),
     audit: pikkuCLICommand({
@@ -2364,6 +2369,11 @@ wireCLI({
               description:
                 'Write structured JSON plan result to this file path',
             },
+            platformServices: {
+              description:
+                "Set by a host: a platform services module (package or path) whose createPlatformServices runs over the services the build provides, and whose serverLifecycle runs around the app's. Repeat it to stack modules: they run in the order given. Refused by a provider that names its own modules",
+              type: 'string[]',
+            },
           },
         }),
         apply: pikkuCLICommand({
@@ -2391,6 +2401,11 @@ wireCLI({
             resultFile: {
               description:
                 'Write structured JSON deploy result to this file path',
+            },
+            platformServices: {
+              description:
+                "Set by a host: a platform services module (package or path) whose createPlatformServices runs over the services the build provides, and whose serverLifecycle runs around the app's. Only a build reads it, so it has no effect with --fromPlan. Repeat it to stack modules: they run in the order given. Refused by a provider that names its own modules",
+              type: 'string[]',
             },
           },
         }),

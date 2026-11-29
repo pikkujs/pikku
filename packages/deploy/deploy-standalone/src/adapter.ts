@@ -416,6 +416,30 @@ const lifecycleImportLines = (
   `import { ${lifecycle.variable} as __pikkuLifecycle } from '${lifecycle.importPath}'`,
 ]
 
+/** The host modules' lifecycles and the app's, as the entry runs them. */
+const composedLifecycleVariable = '__pikkuServerLifecycle'
+
+/**
+ * The lifecycle the entry calls its hooks on: the host modules' composed with
+ * the app's when the build has platform services, else the app's own.
+ */
+const standaloneLifecycleVariable = (
+  ctx: EntryGenerationContext
+): string | undefined =>
+  ctx.platformServices ? composedLifecycleVariable : entryLifecycleVariable(ctx)
+
+/**
+ * The host modules start before the app and stop after it, so the app's hooks
+ * already see a started queue and its stop hooks still have one.
+ */
+const composedLifecycleLines = (ctx: EntryGenerationContext): string[] => {
+  if (!ctx.platformServices) return []
+  const app = entryLifecycleVariable(ctx)
+  return [
+    `const ${composedLifecycleVariable} = composeServerLifecycles([__pikkuHostLifecycle${app ? `, ${app}` : ''}])`,
+  ]
+}
+
 /**
  * Runs the app's start hooks around the port opening, the same order and the
  * same services `pikku dev` gives them.
@@ -445,7 +469,7 @@ const shutdownHooksArg = (ctx: EntryGenerationContext): string => {
   const before: string[] = []
   const after: string[] = []
 
-  const lifecycle = entryLifecycleVariable(ctx)
+  const lifecycle = standaloneLifecycleVariable(ctx)
   if (lifecycle) {
     before.push(`await ${lifecycle}?.beforeStop?.(singletonServices)`)
     after.push(`await ${lifecycle}?.afterStop?.(singletonServices)`)
@@ -508,6 +532,11 @@ export interface StandaloneProviderAdapterOptions {
    */
   nativeSidecars?: ReadonlyArray<{ name: string; dir: string }>
   port?: number
+  /**
+   * The host's platform services modules, in the order they run, from
+   * `--platformServices`. The CLI resolves each to a file before it gets here.
+   */
+  platformServices?: readonly string[]
 }
 
 /**
@@ -539,15 +568,24 @@ export class StandaloneProviderAdapter implements ProviderAdapter {
   private readonly port: number
   readonly nativeSidecars: ReadonlyArray<{ name: string; dir: string }>
 
+  private readonly platformServices: readonly string[]
+
   constructor(options: StandaloneProviderAdapterOptions = {}) {
     this.port = options.port ?? 3000
     this.nativeSidecars = options.nativeSidecars ?? []
+    this.platformServices = options.platformServices ?? []
+  }
+
+  /** The modules the host named with `--platformServices`, if any. */
+  platformServicesModule(): readonly string[] | undefined {
+    return this.platformServices.length > 0 ? this.platformServices : undefined
   }
 
   private platformServicesImportLines(ctx: EntryGenerationContext): string[] {
     if (!ctx.platformServices) return []
     return [
-      `import { createPlatformServices } from '${ctx.platformServices.importPath}'`,
+      `import { createPlatformServices, serverLifecycle as __pikkuHostLifecycle } from '${ctx.platformServices.importPath}'`,
+      `import { composeServerLifecycles } from '@pikku/core/lifecycle'`,
     ]
   }
 
@@ -564,7 +602,7 @@ export class StandaloneProviderAdapter implements ProviderAdapter {
   }
 
   generateEntrySource(ctx: EntryGenerationContext): string {
-    const lifecycle = entryLifecycleVariable(ctx)
+    const lifecycle = standaloneLifecycleVariable(ctx)
     return [
       `// Generated standalone entry — all functions in one process`,
       `import { ConsoleLogger, InMemoryTriggerSourceStore } from '@pikku/core/services'`,
@@ -610,6 +648,7 @@ export class StandaloneProviderAdapter implements ProviderAdapter {
       ctx.mcpImport,
       `import '${ctx.bootstrapPath}'`,
       ``,
+      ...composedLifecycleLines(ctx),
       `const baseLogger = new ConsoleLogger()`,
       `const port = parseInt(process.env.PORT || '${this.port}', 10)`,
       ...(ctx.embedded

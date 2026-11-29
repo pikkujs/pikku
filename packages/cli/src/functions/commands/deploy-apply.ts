@@ -15,6 +15,7 @@ import {
 } from '../../deploy/build-pipeline.js'
 import { DEFAULT_DEPLOY_PROVIDER } from '../../deploy/resolve-deploy.js'
 import { nativeSidecars } from '../../utils/frontend.js'
+import { resolveBuildPlatformServices } from './platform-services-option.js'
 import { resolveEsmOnlyEntry } from '../../utils/resolve-esm-entry.js'
 import {
   assertFrontendSupported,
@@ -228,6 +229,8 @@ export async function resolveProvider(
   options?: {
     projectDir?: string
     nativeSidecars?: Array<{ name: string; dir: string }>
+    /** Resolved `--platformServices` modules, for a provider that takes them. */
+    platformServices?: readonly string[]
   }
 ): Promise<ProviderAdapter> {
   const name = providerName ?? DEFAULT_DEPLOY_PROVIDER
@@ -379,12 +382,21 @@ export const deployApply = pikkuSessionlessFunc<
     runtime?: string
     resultFile?: string
     debugArtifacts?: boolean
+    platformServices?: string[]
   },
   void
 >({
   func: async ({ logger, config, getInspectorState, bundler }, data) => {
     const projectDir = config.rootDir
     const fromPlan = data?.fromPlan ?? false
+    if (fromPlan && data?.platformServices?.length) {
+      logger.warn(
+        '--platformServices has no effect with --fromPlan: the plan was built with whatever modules deploy plan was given.'
+      )
+    }
+    const platformServices = fromPlan
+      ? []
+      : resolveBuildPlatformServices(data?.platformServices, projectDir)
     const backends = planBackendDeploys(config, {
       backend: data?.backend,
       provider: data?.provider,
@@ -405,6 +417,7 @@ export const deployApply = pikkuSessionlessFunc<
       const provider = await resolveProvider(config, backend.providerName, {
         projectDir,
         nativeSidecars: nativeSidecars(config.frontends),
+        platformServices,
       })
       assertRuntime(provider, data?.runtime)
       providers.set(backend.name, provider)
@@ -493,6 +506,7 @@ export const deployApply = pikkuSessionlessFunc<
         debugArtifacts: data?.debugArtifacts ?? false,
         logger,
         bundler,
+        platformServices,
       })
 
       if (buildResult.manifest.units.length === 0) {

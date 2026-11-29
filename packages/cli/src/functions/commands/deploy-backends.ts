@@ -192,6 +192,8 @@ export const buildBackend = (args: {
   debugArtifacts: boolean
   logger: Logger
   bundler: Bundler
+  /** The resolved `--platformServices` modules. */
+  platformServices?: readonly string[]
 }) => {
   const { config, backend, provider } = args
   const frontend = servedFrontend(config.frontends)
@@ -227,6 +229,7 @@ export const buildBackend = (args: {
     sqliteExtensions: config.db?.sqliteExtensions,
     embed: resolved.embed,
     debugArtifacts: args.debugArtifacts,
+    platformServices: args.platformServices,
     logger: args.logger as never,
     bundler: args.bundler,
   })

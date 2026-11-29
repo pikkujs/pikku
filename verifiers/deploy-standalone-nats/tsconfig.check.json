@@ -10,5 +10,6 @@
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["*.ts"]
+  "include": ["*.ts", "hosts/*.ts"],
+  "exclude": ["scenarios"]
 }

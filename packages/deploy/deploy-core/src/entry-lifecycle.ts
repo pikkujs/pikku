@@ -5,7 +5,8 @@
 export interface EntryPlatformServices {
   /**
    * Import specifier, relative to `unitDir`, of the file that exports
-   * `createPlatformServices(env, runtime)`.
+   * `createPlatformServices(env, runtime)` and `serverLifecycle`, the host
+   * modules' lifecycles composed in order.
    */
   importPath: string
 }

@@ -11,6 +11,7 @@ import {
 import type { ProviderAdapter } from '@pikku/deploy'
 import type { DeployProvider } from '../../deploy/plan/provider.js'
 import { resolveProvider, getEntryContext } from './deploy-apply.js'
+import { resolveBuildPlatformServices } from './platform-services-option.js'
 import {
   assertFrontendSupported,
   backendState,
@@ -70,11 +71,16 @@ export const deployPlan = pikkuSessionlessFunc<
     provider?: string
     backend?: string
     debugArtifacts?: boolean
+    platformServices?: string[]
   },
   void
 >({
   func: async ({ logger, config, getInspectorState, bundler }, data) => {
     const projectDir = config.rootDir
+    const platformServices = resolveBuildPlatformServices(
+      data?.platformServices,
+      projectDir
+    )
     const backends = planBackendDeploys(config, {
       backend: data?.backend,
       provider: data?.provider,
@@ -93,7 +99,10 @@ export const deployPlan = pikkuSessionlessFunc<
     for (const backend of backends) {
       providers.set(
         backend.name,
-        await resolveProvider(config, backend.providerName, { projectDir })
+        await resolveProvider(config, backend.providerName, {
+          projectDir,
+          platformServices,
+        })
       )
     }
     for (const frontend of planFrontendDeploys(
@@ -124,6 +133,7 @@ export const deployPlan = pikkuSessionlessFunc<
         debugArtifacts: data?.debugArtifacts ?? false,
         logger,
         bundler,
+        platformServices,
       })
 
       // Show plan
@@ -174,6 +184,7 @@ export const deployPlan = pikkuSessionlessFunc<
               codegenErrors: result.codegenErrors,
               summary: plan.summary,
               changeCount: plan.changes.length,
+              platformServices,
               artifacts: {
                 deploymentManifestPath: result.deploymentManifestPath,
                 infraPath: result.infraPath,

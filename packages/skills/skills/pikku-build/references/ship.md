@@ -26,8 +26,10 @@ factories the deploy codegen expects, and hand-rolling an `ExportedHandler` is
 how a worker deploy fails at runtime instead of at build.
 
 A host can supply platform services for the bundle: the deploy provider names a
-module with `platformServicesModule`, and each unit's entry runs its
-`createPlatformServices` before your `createSingletonServices`. When the app has
+module with `platformServicesModule` (for `standalone`, the host passes
+`--platformServices <module>` to `deploy plan` or `ci`), and each unit's entry
+runs its `createPlatformServices` before your `createSingletonServices`, and its
+`serverLifecycle` around yours. When the app has
 a column coercion map and that module returns a `kysely`, the build attaches the
 coercion plugin to it. See `docs/services.md`.
 

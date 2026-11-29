@@ -1,11 +1,11 @@
 ---
 type: decision
-title: An app creates NATS in pikkuServices
-description: 'connectNats puts a stage on its own JetStream stream as a restricted user; it fails closed without its credentials and names everything after PIKKU_PROJECT and PIKKU_STAGE'
+title: An app or a host creates NATS
+description: 'connectNats puts a stage on its own JetStream stream as a restricted user, called by the app in pikkuServices or by the host through @pikku/queue-nats/platform-services; it fails closed without its credentials, and for the host module an absent NATS_URL means no broker'
 tags: [nats, deploy, standalone, permissions]
 ---
 
-# An app creates NATS in pikkuServices
+# An app or a host creates NATS
 
 `@pikku/queue-nats` is a plain library. An app calls `connectNats(logger, env)`
 in `pikkuServices` and returns all three services it gives back: `queueService`
@@ -20,6 +20,35 @@ the app's `SingletonServices`.
 - Return `natsLifecycle` last. `stopSingletonServices` stops services in reverse
   order, so jobs in flight drain while the database and the logger are still up.
 - The standalone verifier proves the drain on SIGTERM.
+
+## Or the host provides it
+
+An app with no NATS code gets it from the host:
+`--platformServices @pikku/queue-nats/platform-services` on a standalone build.
+That module is a thin wrapper over `connectNats`, so the connection logic exists
+once.
+
+- **Absent `NATS_URL` means no broker.** The module returns nothing and the
+  build keeps its in-memory queue and scheduler, so one artifact runs on a stage
+  with a broker and anywhere without one. With `NATS_URL` set it is
+  `connectNats`: any other variable missing refuses to start, as below. This
+  refines "no in-memory fallback" for the host module only; `connectNats` itself
+  still refuses a missing `NATS_URL`.
+- Its `serverLifecycle` calls `registerQueues` in `beforeStart`, after the
+  singletons exist (a job already waiting on the stream would otherwise run into
+  a runtime with none), and `natsLifecycle.drain()` in `beforeStop`. The drain
+  cannot be left to `stop()`: a host's services come first in
+  `singletonServices`, so `natsLifecycle` stops after the app's own services,
+  and a draining job would use a closed database. `drain()` keeps the
+  connection; `stop()` drains again (a no-op) and closes it.
+- `@pikku/cli` depends on `@pikku/queue-nats`, so a project that installs the
+  CLI can name the module without listing it.
+- An app that also calls `connectNats` itself while the host names the module
+  opens two connections and registers its workers twice; its own
+  `queueService` wins, with the usual warning. A host should not pass the module
+  to such an app.
+- `verifiers/deploy-standalone-nats/test-host.ts` proves all of this against a
+  real nats-server.
 
 ## One stream per stage
 
@@ -75,8 +104,8 @@ dropping the user alone leaves the stream with its messages and consumers.
   to NATS (its queue workers register on NATS, verified with a sleep step) but
   is not durable; durable needs workflowService, workflowRunService and
   leaseService on SQLite.
-- An app that does not call `connectNats` keeps the in-memory queue and
-  scheduler.
+- An app that does not call `connectNats`, built without the host module, keeps
+  the in-memory queue and scheduler.
 
 ## Broker operations, measured on nats-server 2.15.2
 

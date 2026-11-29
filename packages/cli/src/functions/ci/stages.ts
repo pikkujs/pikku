@@ -9,6 +9,7 @@ import {
 } from 'node:path'
 import type { ResolvedDb } from '../db/local-db.js'
 import type { CiRun, CiStage } from './schemas.js'
+import { isPathSpecifier } from '../commands/platform-services-option.js'
 
 /**
  * `path` with every symlink in it resolved, as far as it exists: a file that is
@@ -146,6 +147,10 @@ const stageCommand = (stage: CiStage, run: CiRun): CiCommand => {
           ...provider,
           '--resultFile',
           planResultFile(run),
+          ...run.platformServices.flatMap((module) => [
+            '--platformServices',
+            module,
+          ]),
         ],
       }
     case 'apply':
@@ -161,6 +166,19 @@ const stageCommand = (stage: CiStage, run: CiRun): CiCommand => {
       }
   }
 }
+
+/**
+ * The host's `--platformServices` for the plan stage. The stages run in a
+ * throwaway worktree, so a path is made absolute against the project the host
+ * named it from; a package is left for the worktree's own install to resolve.
+ */
+export const ciPlatformServices = (
+  modules: readonly string[] | undefined,
+  rootDir: string
+): string[] =>
+  (modules ?? []).map((module) =>
+    isPathSpecifier(module) ? resolve(rootDir, module) : module
+  )
 
 /** Every child pikku reads the same config as the run, not one it finds itself. */
 export const ciStageCommand = (stage: CiStage, run: CiRun): CiCommand => {
