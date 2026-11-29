@@ -9,5 +9,6 @@
   "deploy": {
     "provider": "standalone"
   },
-  "allowShadowedServices": ["queueService", "schedulerService"]
+  "allowShadowedServices": ["queueService", "schedulerService"],
+  "ignoreFiles": ["hosts/**", "**/*.test.ts", "**/*.spec.ts"]
 }

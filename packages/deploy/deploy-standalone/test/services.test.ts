@@ -37,7 +37,7 @@ describe(`StandaloneProviderAdapter services`, () => {
 
     assert.match(
       source,
-      /import \{ createPlatformServices \} from '\.\/platform-services\.gen\.js'/
+      /import \{ createPlatformServices, serverLifecycle as __pikkuHostLifecycle \} from '\.\/platform-services\.gen\.js'/
     )
     assert.match(
       source,
@@ -82,7 +82,7 @@ describe(`StandaloneProviderAdapter server lifecycle`, () => {
   }
 
   test('the app lifecycle runs around the server, on the signal path too', () => {
-    const source = generate({ lifecycle, platformServices })
+    const source = generate({ lifecycle })
     assert.ok(
       at(source, '__pikkuLifecycle?.beforeStart') <
         at(source, 'await server.start()') &&
@@ -103,6 +103,88 @@ describe(`StandaloneProviderAdapter server lifecycle`, () => {
     assert.match(
       source,
       /afterStop: async \(\) => \{ await __pikkuLifecycle\?\.afterStop\?\.\(singletonServices\); await __pikkuPg\.close\(\); await __pikkuTelemetry\.close\(\) \}/
+    )
+  })
+})
+
+describe('StandaloneProviderAdapter host platform services', () => {
+  test('names no module unless the host passed some', () => {
+    assert.equal(
+      new StandaloneProviderAdapter({}).platformServicesModule(),
+      undefined
+    )
+    assert.equal(
+      new StandaloneProviderAdapter({
+        platformServices: [],
+      }).platformServicesModule(),
+      undefined
+    )
+  })
+
+  test('returns the modules the host passed, in order', () => {
+    assert.deepEqual(
+      new StandaloneProviderAdapter({
+        platformServices: ['/abs/nats.js', '/abs/tag.js'],
+      }).platformServicesModule(),
+      ['/abs/nats.js', '/abs/tag.js']
+    )
+  })
+
+  const generate = (extra: object) =>
+    new StandaloneProviderAdapter({}).generateEntrySource({
+      ...(ctx as object),
+      platformServices: { importPath: './platform-services.gen.js' },
+      ...extra,
+    } as never)
+
+  test("the host lifecycle is composed before the app's and drives every hook", () => {
+    const source = generate({
+      lifecycle: { importPath: './lifecycle.js', variable: 'lifecycle' },
+    })
+    assert.match(
+      source,
+      /const __pikkuServerLifecycle = composeServerLifecycles\(\[__pikkuHostLifecycle, __pikkuLifecycle\]\)/
+    )
+    assert.match(
+      source,
+      /await __pikkuServerLifecycle\?\.beforeStart\?\.\(singletonServices\)/
+    )
+    assert.match(
+      source,
+      /await __pikkuServerLifecycle\?\.afterStart\?\.\(singletonServices\)/
+    )
+    assert.match(
+      source,
+      /beforeStop: async \(\) => \{ await __pikkuServerLifecycle\?\.beforeStop\?\.\(singletonServices\) \}, afterStop: async \(\) => \{ await __pikkuServerLifecycle\?\.afterStop\?\.\(singletonServices\);/
+    )
+    assert.doesNotMatch(source, /await __pikkuLifecycle\?\./)
+  })
+
+  test('with no app lifecycle the host lifecycle still runs', () => {
+    const source = generate({})
+    assert.match(
+      source,
+      /const __pikkuServerLifecycle = composeServerLifecycles\(\[__pikkuHostLifecycle\]\)/
+    )
+    assert.match(
+      source,
+      /await __pikkuServerLifecycle\?\.beforeStart\?\.\(singletonServices\)/
+    )
+  })
+
+  test('the host lifecycle starts after the singletons are set', () => {
+    const source = generate({})
+    assert.ok(
+      source.indexOf("pikkuState(null, 'package', 'singletonServices'") <
+        source.indexOf('__pikkuServerLifecycle?.beforeStart')
+    )
+  })
+
+  test('a non-serve command exits before the host modules run', () => {
+    const source = generate({})
+    assert.ok(
+      source.indexOf("if (__pikkuCommand.kind !== 'serve') process.exit(0)") <
+        source.indexOf('await createPlatformServices(')
     )
   })
 })

@@ -150,6 +150,18 @@ describe('connectNats', () => {
     assert.match(warnings[0]!, /slow/)
   })
 
+  test('drain lets the jobs in flight finish and warns, but keeps the connection open', async () => {
+    const fake = fakeFactory()
+    const warnings: string[] = []
+    const { natsLifecycle } = await connect(fake, {
+      warn: (m: string) => warnings.push(m),
+    })
+    fake.calls.length = 0
+    await natsLifecycle.drain()
+    assert.deepEqual(fake.calls, ['drain:10000'])
+    assert.match(warnings[0]!, /slow/)
+  })
+
   test('stop still closes the connection when the drain throws', async () => {
     const fake = fakeFactory()
     fake.factory.drainWorkers = async () => {

@@ -10,6 +10,7 @@ import {
 } from 'node:fs'
 import { join } from 'node:path'
 import {
+  PikkuPlatformServicesIgnoredError,
   PLATFORM_SERVICES_FILE,
   writeUnitPlatformServices,
 } from '../../src/deploy/platform-services.js'
@@ -25,14 +26,16 @@ describe('writeUnitPlatformServices', () => {
   afterEach(() => rmSync(unitDir, { recursive: true, force: true }))
 
   const run = (
-    module: string | undefined,
+    module: string | readonly string[] | undefined,
     extra: {
       requiredServices?: Set<string>
       projectServicesRead?: string[]
       coercionMap?: Record<string, Record<string, string>>
+      requested?: string[]
     } = {}
   ) =>
     writeUnitPlatformServices({
+      requested: extra.requested,
       provider: {
         name: 'fake',
         ...(module ? { platformServicesModule: () => module } : {}),
@@ -53,11 +56,15 @@ describe('writeUnitPlatformServices', () => {
       requiredServices: new Set(['queueService']),
     })
     assert.equal(result?.importPath, './platform-services.gen.js')
+    assert.match(file(), /import \* as __pikkuHost0 from "@acme\/host"/)
     assert.match(
       file(),
-      /import \{ createPlatformServices as createHostPlatformServices \} from "@acme\/host"/
+      /composePlatformServices\(hostModules, env, runtime, \{ requiredServices: \["queueService"\] \}\)/
     )
-    assert.match(file(), /requiredServices: \["queueService"\]/)
+    assert.match(
+      file(),
+      /export const serverLifecycle = composeServerLifecycles\(hostModules\.map/
+    )
     assert.doesNotMatch(file(), /createCoercionPlugin/)
   })
 
@@ -80,5 +87,47 @@ describe('writeUnitPlatformServices', () => {
     writeFileSync(join(unitDir, PLATFORM_SERVICES_FILE), 'stale')
     assert.equal(await run(undefined), undefined)
     assert.equal(existsSync(join(unitDir, PLATFORM_SERVICES_FILE)), false)
+  })
+
+  test('several modules are imported and run in the order given', async () => {
+    await run(['/host/nats.js', '/host/tag.js'])
+    const content = file()
+    assert.ok(
+      content.indexOf('import * as __pikkuHost0 from "/host/nats.js"') <
+        content.indexOf('import * as __pikkuHost1 from "/host/tag.js"')
+    )
+    assert.match(
+      content,
+      /\{ name: "\/host\/nats\.js", module: __pikkuHost0 as unknown as PlatformServicesModule \},\n  \{ name: "\/host\/tag\.js", module: __pikkuHost1/
+    )
+  })
+
+  test('the modules the host passed are written when the provider returns them', async () => {
+    const result = await run(['/host/nats.js'], {
+      requested: ['/host/nats.js'],
+    })
+    assert.equal(result?.importPath, './platform-services.gen.js')
+  })
+
+  test('refuses modules the host passed when the provider names none', async () => {
+    await assert.rejects(
+      run(undefined, { requested: ['/host/nats.js'] }),
+      (error: Error) => {
+        assert.ok(error instanceof PikkuPlatformServicesIgnoredError)
+        assert.match(
+          error.message,
+          /Deploy provider 'fake' does not take --platformServices: it names its own platform services modules \(none\), so \/host\/nats\.js would not be in the build/
+        )
+        return true
+      }
+    )
+    assert.equal(existsSync(join(unitDir, PLATFORM_SERVICES_FILE)), false)
+  })
+
+  test('refuses modules the host passed when the provider names its own instead', async () => {
+    await assert.rejects(
+      run('/cloud/platform.js', { requested: ['/host/nats.js'] }),
+      /names its own platform services modules \(\/cloud\/platform\.js\)/
+    )
   })
 })

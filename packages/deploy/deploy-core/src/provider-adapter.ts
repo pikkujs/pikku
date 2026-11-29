@@ -252,13 +252,18 @@ export interface ProviderAdapter {
 
   /**
    * The import specifier of the host's module exporting
-   * `createPlatformServices(env, services, { requiredServices })`. It runs
-   * before the app's `createSingletonServices`, and what it returns is merged
+   * `createPlatformServices(env, services, { requiredServices })`, or several
+   * in the order they run. They run before the app's `createSingletonServices`,
+   * each over what the ones before it returned, and what they return is merged
    * over what the entry holds. A host swaps a vendor by returning its own
-   * service. A provider that names one must import `ctx.platformServices` in the
-   * entries it generates.
+   * service. A module may also export a `serverLifecycle`, which the entry
+   * runs around the app's own. A provider that names one must import
+   * `ctx.platformServices` in the entries it generates, and run its
+   * `serverLifecycle` export.
    */
-  platformServicesModule?(ctx: EntryGenerationContext): string | undefined
+  platformServicesModule?(
+    ctx: EntryGenerationContext
+  ): string | readonly string[] | undefined
 
   /**
    * Generate provider-specific config files per unit (e.g. wrangler.toml).

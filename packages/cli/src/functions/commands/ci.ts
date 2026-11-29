@@ -14,7 +14,12 @@ import { pikkuSessionlessFunc } from '#pikku/function'
 import { CiInput, CiRunInput, CiStepInput, type CiRun } from '../ci/schemas.js'
 import { PikkuCiFailedError } from '../ci/errors.js'
 import { assertCloudflareDeployReady } from '../ci/deploy-guard.js'
-import { ciEnv, ciStageCommand, planResultFile } from '../ci/stages.js'
+import {
+  ciEnv,
+  ciPlatformServices,
+  ciStageCommand,
+  planResultFile,
+} from '../ci/stages.js'
 import { worktreeOwnsConfiguredDatabase } from '../ci/ownership.js'
 import {
   assertWorktreeReady,
@@ -196,6 +201,7 @@ export const pikkuCi = pikkuSessionlessFunc({
           migrationsApplied: !!data.migrationsApplied,
           secretsSet: !!data.secretsSet,
           skipDeployChecks: !!data.skipDeployChecks,
+          platformServices: ciPlatformServices(data.platformServices, rootDir),
           stateDir,
           configFile: runConfigFile,
           outDir: moved(outDir),

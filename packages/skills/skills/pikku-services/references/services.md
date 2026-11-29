@@ -127,9 +127,20 @@ export const createPlatformServices = pikkuPlatformServices(
 )
 ```
 
-- A deploy provider names it with `platformServicesModule(ctx)`; `pikku dev` and
-  `pikku serve` take `--platform-services <module>`. There is no config key: the
-  host chooses, not the project.
+- A deploy provider names it with `platformServicesModule(ctx)`. A standalone
+  build takes it from the host: `pikku deploy plan`, `pikku deploy apply` and
+  `pikku ci` accept `--platformServices <module>`, repeatable (modules run in
+  the order given; a later one's key wins, with a warning). Any other provider
+  refuses the flag. `pikku dev` and `pikku serve` take one
+  `--platform-services <module>`. There is no config key: the host chooses, not
+  the project.
+- The module may also export a `serverLifecycle` (`pikkuServerLifecycle`). A
+  built entry runs it around the app's: it starts before the app's hooks and
+  stops after them. Start queue workers there, never in
+  `createPlatformServices`, which runs before the singletons exist.
+- For NATS, do not add NATS code to the app: the host names
+  `@pikku/queue-nats/platform-services`. It connects only when `NATS_URL` is
+  set, so the same build runs in memory anywhere else.
 - It is the only layer that reads the raw `env`. Addons have singleton and wire
   services only, and never receive it.
 - What it returns arrives in `createSingletonServices` as `existingServices`. An

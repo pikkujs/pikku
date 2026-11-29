@@ -32,6 +32,11 @@ type NatsFactory = Pick<
 export type NatsLifecycle = {
   registerQueues(logger: Logger | undefined): Promise<unknown>
   drainWorkers(timeoutMs: number): Promise<string[]>
+  /**
+   * Lets the jobs in flight finish (up to 10s, then warns) and stops taking
+   * new ones, leaving the connection open. `stop()` does this, then closes.
+   */
+  drain(): Promise<void>
   close(): Promise<void>
   stop(): Promise<void>
 }
@@ -125,14 +130,17 @@ export const connectNats = async (
       factory.getQueueWorkers().registerQueues(registerLogger),
     drainWorkers: (timeoutMs) => factory.drainWorkers(timeoutMs),
     close: () => factory.close(),
+    async drain() {
+      const unfinished = await factory.drainWorkers(DRAIN_TIMEOUT_MS)
+      if (unfinished.length > 0) {
+        logger?.warn(
+          `NATS queues still had jobs in flight after ${DRAIN_TIMEOUT_MS}ms: ${unfinished.join(', ')}. They are redelivered after ack_wait.`
+        )
+      }
+    },
     async stop() {
       try {
-        const unfinished = await factory.drainWorkers(DRAIN_TIMEOUT_MS)
-        if (unfinished.length > 0) {
-          logger?.warn(
-            `NATS queues still had jobs in flight after ${DRAIN_TIMEOUT_MS}ms: ${unfinished.join(', ')}. They are redelivered after ack_wait.`
-          )
-        }
+        await natsLifecycle.drain()
       } finally {
         await factory.close()
       }

@@ -377,6 +377,11 @@ export async function runBuildPipeline(options: {
   debugArtifacts?: boolean
   /** Overrides the provider's own choice when set. See PikkuCLIConfig. */
   mangleIdentifiers?: boolean
+  /**
+   * The resolved modules the host passed with `--platformServices`. The build
+   * is refused when the provider does not include them.
+   */
+  platformServices?: readonly string[]
   logger: BuildLogger
   /** Runtime-specific bundler (esbuild for node, Bun.build for bun). */
   bundler: Bundler
@@ -506,6 +511,7 @@ export async function runBuildPipeline(options: {
       ctx,
       requiredServices: inspectorState.serviceAggregation.requiredServices,
       projectServicesRead: inspectorState.projectServicesRead,
+      requested: options.platformServices,
     })
     const source = provider.generateEntrySource(ctx)
 
@@ -710,6 +716,7 @@ export async function runBuildPipeline(options: {
         ctx,
         requiredServices: await readUnitRequiredServices(pikkuDir),
         projectServicesRead: inspectorState.projectServicesRead,
+        requested: options.platformServices,
       })
       const source =
         unit.target === 'server'

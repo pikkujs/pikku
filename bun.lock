@@ -423,6 +423,7 @@
         "@pikku/n8n-import": "^0.0.12",
         "@pikku/node-http-server": "^0.12.22",
         "@pikku/openapi-parser": "^0.12.28",
+        "@pikku/queue-nats": "^0.12.8",
         "@pikku/schedule": "^0.12.13",
         "@pikku/skills": "^0.12.81",
         "@pikku/websocket": "^0.12.7",

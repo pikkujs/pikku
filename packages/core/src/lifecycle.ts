@@ -89,6 +89,105 @@ export const pikkuPlatformServices = <
 ) => create
 
 /**
+ * What a host's platform services module exports: a `createPlatformServices`
+ * built with {@link pikkuPlatformServices}, a `serverLifecycle` built with
+ * {@link pikkuServerLifecycle}, or both.
+ */
+export interface PlatformServicesModule {
+  createPlatformServices?: (
+    env: Record<string, string | undefined>,
+    services: Record<string, any>,
+    context: PlatformServicesContext
+  ) => Record<string, any> | Promise<Record<string, any>>
+  serverLifecycle?: ServerLifecycle<any>
+}
+
+/** A platform services module and the name a warning or an error calls it by. */
+export interface NamedPlatformServicesModule {
+  name: string
+  module: PlatformServicesModule
+}
+
+/**
+ * Runs a host's platform services modules in order over the services the
+ * runtime built. Each module's `createPlatformServices` receives what the
+ * runtime and the modules before it returned. A module's service replaces the
+ * runtime's silently; one that replaces an earlier module's is kept, with a
+ * warning naming both modules.
+ *
+ * @example snippet: composePlatformServices
+ */
+export const composePlatformServices = async (
+  modules: readonly NamedPlatformServicesModule[],
+  env: Record<string, string | undefined>,
+  runtime: Record<string, any>,
+  context: PlatformServicesContext,
+  logger: Pick<Logger, 'warn'> = runtime.logger ?? console
+): Promise<Record<string, any>> => {
+  const services: Record<string, any> = { ...runtime }
+  const returnedBy = new Map<string, string>()
+  for (const { name, module } of modules) {
+    const create = module.createPlatformServices
+    if (typeof create !== 'function' && !module.serverLifecycle) {
+      throw new Error(
+        `Platform services module '${name}' exports neither createPlatformServices nor serverLifecycle.`
+      )
+    }
+    if (typeof create !== 'function') continue
+    const hosted = {
+      ...(await create(
+        env,
+        { ...services },
+        {
+          requiredServices: [...context.requiredServices],
+        }
+      )),
+    }
+    for (const key of Object.keys(hosted)) {
+      const earlier = returnedBy.get(key)
+      if (earlier !== undefined) {
+        logger.warn(
+          `Platform services module '${name}' replaces the ${key} that '${earlier}' returned.`
+        )
+      }
+      returnedBy.set(key, name)
+    }
+    Object.assign(services, hosted)
+  }
+  return services
+}
+
+/**
+ * One server lifecycle running several in turn: `beforeStart` and `afterStart`
+ * in the order given, `beforeStop` and `afterStop` in reverse. A generated
+ * entry passes the host modules' lifecycles first and the app's last, so the
+ * host's start work runs before the app's and its stop work after.
+ *
+ * @example snippet: composeServerLifecycles
+ */
+export const composeServerLifecycles = <
+  SS extends CoreSingletonServices = CoreSingletonServices,
+>(
+  lifecycles: ReadonlyArray<ServerLifecycle<SS> | undefined>
+): ServerLifecycle<SS> => {
+  const present = lifecycles.filter(
+    (lifecycle): lifecycle is ServerLifecycle<SS> => !!lifecycle
+  )
+  const run =
+    (hook: keyof ServerLifecycle<SS>, order: ServerLifecycle<SS>[]) =>
+    async (services: SS) => {
+      for (const lifecycle of order) await lifecycle[hook]?.(services)
+    }
+  const reversed = [...present].reverse()
+  return {
+    beforeStart: run('beforeStart', present),
+    afterStart: run('afterStart', present),
+    beforeStop: run('beforeStop', reversed),
+    afterStop: run('afterStop', reversed),
+  }
+}
+
+/**
  * Calls `run` once when the process receives one of `signals` (default
  * `SIGINT` and `SIGTERM`); later signals are ignored while it runs. Does
  * nothing outside Node-like runtimes. It does not exit the process.

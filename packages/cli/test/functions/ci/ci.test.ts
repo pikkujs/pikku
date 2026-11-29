@@ -15,6 +15,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
   ciEnv,
+  ciPlatformServices,
   ciStageCommand,
   CI_AUDIT_THRESHOLD,
   worktreeOwnsDatabase,
@@ -48,6 +49,7 @@ const ciRun = (overrides: Partial<CiRun> = {}): CiRun => ({
   migrationsApplied: false,
   secretsSet: false,
   skipDeployChecks: false,
+  platformServices: [],
   stateDir: join(dir, 'state'),
   configFile: join(dir, 'pikku.config.json'),
   outDir: join(dir, '.pikku'),
@@ -277,6 +279,39 @@ describe('ciStageCommand', () => {
     ])
     assert.ok(plan.at(-2)!.startsWith(run.stateDir))
     assert.ok(apply.at(-2)!.startsWith(run.stateDir))
+  })
+
+  test('the host platform services reach the plan stage only, in order', () => {
+    const run = ciRun({
+      provider: 'standalone',
+      platformServices: ['@pikku/queue-nats/platform-services', '/host/tag.js'],
+    })
+    const plan = ciStageCommand('plan', run).args
+    const apply = ciStageCommand('apply', run).args
+    const flags = plan.flatMap((arg, i) =>
+      arg === '--platformServices' ? [plan[i + 1]] : []
+    )
+    assert.deepEqual(flags, [
+      '@pikku/queue-nats/platform-services',
+      '/host/tag.js',
+    ])
+    assert.ok(!apply.includes('--platformServices'))
+    assert.equal(plan.at(-1), `--config=${run.configFile}`)
+  })
+
+  test('a host path is made absolute against the project, a package is kept', () => {
+    assert.deepEqual(
+      ciPlatformServices(
+        ['./host/tag.js', '/abs/x.js', '@pikku/queue-nats/platform-services'],
+        '/project'
+      ),
+      [
+        '/project/host/tag.js',
+        '/abs/x.js',
+        '@pikku/queue-nats/platform-services',
+      ]
+    )
+    assert.deepEqual(ciPlatformServices(undefined, '/project'), [])
   })
 
   test('the child environment is non-interactive and loses DATABASE_URL when asked', () => {

@@ -16,6 +16,7 @@ export const CiInput = z.object({
   secretsSet: z.boolean().optional(),
   skipDeployChecks: z.boolean().optional(),
   allowDestructive: z.boolean().optional(),
+  platformServices: z.array(z.string()).optional(),
 })
 export type CiInput = z.infer<typeof CiInput>
 
@@ -34,6 +35,13 @@ export const CiRun = z.object({
   migrationsApplied: z.boolean(),
   secretsSet: z.boolean(),
   skipDeployChecks: z.boolean(),
+  /**
+   * The host's `--platformServices` modules, handed to the plan stage: paths
+   * made absolute against the project, so they still point at the host's file
+   * from inside the worktree; packages as given, resolved by the worktree's
+   * own install.
+   */
+  platformServices: z.array(z.string()),
   /** Holds the result files. Outside `dir`, so it survives a removed worktree. */
   stateDir: z.string(),
   /** Project paths as `dir` sees them. */
