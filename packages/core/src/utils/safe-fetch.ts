@@ -6,8 +6,8 @@ import {
   effectivePort,
   hostMatches,
   validateHostPattern,
+  getDefaultHostResolver,
 } from './host-match.js'
-import { getDefaultHostResolver } from './default-host-resolver.js'
 import { isIpLiteral, parseIPv4Octets, parseIPv6Groups } from './ip-literal.js'
 
 export { hostMatches, validateHostPattern } from './host-match.js'

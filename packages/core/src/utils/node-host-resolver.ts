@@ -1,6 +1,6 @@
 import { lookup } from 'node:dns/promises'
 
-import { setDefaultHostResolver } from './default-host-resolver.js'
+import { setDefaultHostResolver } from './host-match.js'
 import type { HostResolver } from './safe-fetch.js'
 
 /**
