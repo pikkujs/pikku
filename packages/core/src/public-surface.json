@@ -252,7 +252,6 @@
     "hostMatches",
     "isPrivateHost",
     "safeFetch",
-    "setDefaultHostResolver",
     "validateHostPattern"
   ],
   "./node-host-resolver": ["installNodeHostResolver", "nodeHostResolver"],
@@ -343,8 +342,6 @@
     "randomDigits"
   ],
   "./gateway": [
-    "createListenerMessageHandler",
-    "resolveGatewayAdapter",
     "wireGateway"
   ],
   "./cli": [
@@ -612,7 +609,6 @@
     "TemporaryFileService"
   ],
   "./services/wiring-service": [
-    "NotFoundError",
     "WiringService",
     "filterAllMetaByAddon"
   ],
@@ -708,6 +704,7 @@
     "validateSchema"
   ],
   "./db": ["defineTables"],
+  "./collections": ["defineCollections"],
   "./testing": [
     "RecordingTracer",
     "clearPikkuRuntimeState",
