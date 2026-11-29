@@ -82,7 +82,13 @@
  * be seen; the verification run of each package's tests is what catches those.
  */
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs'
 import path from 'node:path'
 
 const posix = path.posix
@@ -91,7 +97,9 @@ const DRY = args.includes('--dry-run')
 const ACCEPT_REVIEW = args.includes('--accept-review')
 for (const a of args) {
   if (a !== '--dry-run' && a !== '--accept-review') {
-    console.error(`unknown option ${a}\nusage: split-src-test.mjs [--dry-run] [--accept-review]`)
+    console.error(
+      `unknown option ${a}\nusage: split-src-test.mjs [--dry-run] [--accept-review]`
+    )
     process.exit(2)
   }
 }
@@ -139,7 +147,8 @@ const pkgOfSrcFile = (f) => {
   let i = -1
   while ((i = f.indexOf('/src/', i + 1)) !== -1) {
     const pkg = f.slice(0, i)
-    if (trackedSet.has(`${pkg}/package.json`)) return { pkg, rel: f.slice(i + 5) }
+    if (trackedSet.has(`${pkg}/package.json`))
+      return { pkg, rel: f.slice(i + 5) }
   }
   return null
 }
@@ -158,13 +167,16 @@ for (const f of tracked) {
 }
 
 if (moves.size === 0) {
-  console.log('Nothing to do: no test files remain under any package src/ (already split).')
+  console.log(
+    'Nothing to do: no test files remain under any package src/ (already split).'
+  )
   process.exit(0)
 }
 const pkgs = [...testPkgs].sort()
 const pkgOf = (f) => {
   let best = null
-  for (const p of pkgs) if (f.startsWith(p + '/') && (!best || p.length > best.length)) best = p
+  for (const p of pkgs)
+    if (f.startsWith(p + '/') && (!best || p.length > best.length)) best = p
   return best
 }
 const underSrc = (f) => {
@@ -175,8 +187,23 @@ const underSrc = (f) => {
 // --------------------------------------------------------------------------
 // 2. import graph + helper detection
 // --------------------------------------------------------------------------
-const EXTS = ['.ts', '.tsx', '.mts', '.cts', '.js', '.jsx', '.mjs', '.cjs', '.json']
-const SWAP = { '.js': ['.ts', '.tsx'], '.jsx': ['.tsx'], '.mjs': ['.mts'], '.cjs': ['.cts'] }
+const EXTS = [
+  '.ts',
+  '.tsx',
+  '.mts',
+  '.cts',
+  '.js',
+  '.jsx',
+  '.mjs',
+  '.cjs',
+  '.json',
+]
+const SWAP = {
+  '.js': ['.ts', '.tsx'],
+  '.jsx': ['.tsx'],
+  '.mjs': ['.mts'],
+  '.cjs': ['.cts'],
+}
 
 /** Resolve the logical path P (repo-relative, normalised) the way a bundler would. */
 const resolveP = (P0) => {
@@ -187,8 +214,11 @@ const resolveP = (P0) => {
     const f = P.slice(0, -ext.length) + s
     if (trackedSet.has(f)) return { kind: 'swap', file: f, P }
   }
-  for (const e of EXTS) if (trackedSet.has(P + e)) return { kind: 'ext', file: P + e, P }
-  for (const e of EXTS) if (trackedSet.has(`${P}/index${e}`)) return { kind: 'index', file: `${P}/index${e}`, P }
+  for (const e of EXTS)
+    if (trackedSet.has(P + e)) return { kind: 'ext', file: P + e, P }
+  for (const e of EXTS)
+    if (trackedSet.has(`${P}/index${e}`))
+      return { kind: 'index', file: `${P}/index${e}`, P }
   if (trackedDirs.has(P)) return { kind: 'dir', P }
   return null
 }
@@ -198,7 +228,8 @@ const IMPORT_CTX =
   /(?:\bfrom\s*|\bimport\s*(?:type\s*)?\(?\s*|\b(?:require|mock|doMock|unmock|module|resolve|requireActual|importActual|requireMock|importMock)\s*\(\s*)$/
 const PATH_CTX_BEFORE =
   /(?:__dirname|__filename|import\.meta\.(?:dir|dirname|url|path)|\bdirname\([^)]*\)|\b(?:here|HERE|testDir|thisDir|currentDir)\b)[^;]*$/
-const PATH_CTX_AFTER = /^\s*,\s*(?:import\.meta\.(?:url|dir|dirname)|__dirname|__filename)\b/
+const PATH_CTX_AFTER =
+  /^\s*,\s*(?:import\.meta\.(?:url|dir|dirname)|__dirname|__filename)\b/
 /**
  * Offsets ("start:end") of the string literals that are real code, as opposed to text inside
  * another string or template literal (a test writing `import x from './y.js'` into a temp
@@ -227,7 +258,8 @@ const codeStrings = (t) => {
       }
       if (c === "'" || c === '"') {
         let j = i + 1
-        while (j < t.length && t[j] !== c && t[j] !== '\n') j += t[j] === '\\' ? 2 : 1
+        while (j < t.length && t[j] !== c && t[j] !== '\n')
+          j += t[j] === '\\' ? 2 : 1
         out.add(`${i}:${j + 1}`)
         out.ranges.push([i, j + 1])
         i = j + 1
@@ -282,7 +314,7 @@ const eachLiteral = (text, cb) => {
   let last = 0
   const strings = codeStrings(text)
   LIT_RE.lastIndex = 0
-  for (let m; (m = LIT_RE.exec(text)); ) {
+  for (let m; (m = LIT_RE.exec(text));) {
     const spec = m[2]
     if (m[1] === '`' && spec.includes('${')) continue
     if (!strings.has(`${m.index}:${m.index + m[0].length}`)) continue
@@ -290,7 +322,13 @@ const eachLiteral = (text, cb) => {
     const before = text.slice(Math.max(0, m.index - 100), m.index)
     let kind = null
     if (IMPORT_CTX.test(before)) kind = 'import'
-    else if ((spec.includes('/') ? PATH_CTX_BEFORE.test(before) : false) || PATH_CTX_AFTER.test(text.slice(m.index + m[0].length, m.index + m[0].length + 40))) kind = 'path'
+    else if (
+      (spec.includes('/') ? PATH_CTX_BEFORE.test(before) : false) ||
+      PATH_CTX_AFTER.test(
+        text.slice(m.index + m[0].length, m.index + m[0].length + 40)
+      )
+    )
+      kind = 'path'
     if (!kind && spec.includes('/') && m[1] !== '`') kind = 'loose'
     if (!kind) continue
     const rep = cb(spec, kind)
@@ -302,7 +340,9 @@ const eachLiteral = (text, cb) => {
   return out + text.slice(last)
 }
 
-const codeFiles = tracked.filter((f) => isCode(f) && !/(^|\/)node_modules\//.test(f))
+const codeFiles = tracked.filter(
+  (f) => isCode(f) && !/(^|\/)node_modules\//.test(f)
+)
 const importers = new Map() // target file -> Set(importer)
 for (const f of codeFiles) {
   const dir = posix.dirname(f)
@@ -317,9 +357,19 @@ for (const f of codeFiles) {
 }
 
 const TESTISH_NAME = /(?:^|[-.])(?:tests?|fixtures?|testing)(?:[-.]|$)/
-const FIXTURE_DIRS = new Set(['fixtures', '__fixtures__', '__snapshots__', '__mocks__'])
-const inFixtureDir = (f) => posix.dirname(f).split('/').some((s) => FIXTURE_DIRS.has(s))
-const isHelperName = (f) => TESTISH_NAME.test(posix.basename(f)) || inFixtureDir(f)
+const FIXTURE_DIRS = new Set([
+  'fixtures',
+  '__fixtures__',
+  '__snapshots__',
+  '__mocks__',
+])
+const inFixtureDir = (f) =>
+  posix
+    .dirname(f)
+    .split('/')
+    .some((s) => FIXTURE_DIRS.has(s))
+const isHelperName = (f) =>
+  TESTISH_NAME.test(posix.basename(f)) || inFixtureDir(f)
 
 const preloads = new Set() // bunfig.toml preload targets: no importer, referenced by the runner config
 for (const pkg of pkgs) {
@@ -348,17 +398,27 @@ const blacklist = new Set()
 let candidates
 const dirMap = new Map() // old dir -> new dir
 const leftFixtureDirs = []
-for (let stable = false; !stable; ) {
+for (let stable = false; !stable;) {
   stable = true
   candidates = new Set(
-    codeFiles.filter((f) => !moves.has(f) && underSrc(f) && !TEST_RE.test(f) && isHelperName(f) && !blacklist.has(f))
+    codeFiles.filter(
+      (f) =>
+        !moves.has(f) &&
+        underSrc(f) &&
+        !TEST_RE.test(f) &&
+        isHelperName(f) &&
+        !blacklist.has(f)
+    )
   )
-  for (let changed = true; changed; ) {
+  for (let changed = true; changed;) {
     changed = false
     const mv = new Set([...testFiles, ...candidates])
     for (const c of [...candidates]) {
       const imps = importers.get(c)
-      if (!(preloads.has(c) || (imps && imps.size > 0 && [...imps].every((i) => mv.has(i))))) {
+      if (!(
+        preloads.has(c) ||
+        (imps && imps.size > 0 && [...imps].every((i) => mv.has(i)))
+      )) {
         candidates.delete(c)
         changed = true
       }
@@ -370,15 +430,32 @@ for (let stable = false; !stable; ) {
     const h = underSrc(d + '/x')
     const name = posix.basename(d)
     const files = tracked.filter((f) => f.startsWith(d + '/') && !moves.has(f))
-    const used = [...testText.keys(), ...candidates].some((t) => t.startsWith(posix.dirname(d) + '/') && getText(t).includes(name))
-    const codeInDir = files.filter((f) => isCode(f) && !TEST_RE.test(f))
-    const codeOk = codeInDir.every((f) => candidates.has(f) || !importers.get(f)?.size)
-    const mentioned = codeFiles.some(
-      (f) => pkgOfSrcFile(f)?.pkg === h.pkg && !f.startsWith(d + '/') && !moves.has(f) && !candidates.has(f) && getText(f).includes(name + '/')
+    const used = [...testText.keys(), ...candidates].some(
+      (t) => t.startsWith(posix.dirname(d) + '/') && getText(t).includes(name)
     )
-    if (used && codeOk && !mentioned) dirMap.set(d, `${h.pkg}/test/${d.slice(h.pkg.length + 5)}`)
+    const codeInDir = files.filter((f) => isCode(f) && !TEST_RE.test(f))
+    const codeOk = codeInDir.every(
+      (f) => candidates.has(f) || !importers.get(f)?.size
+    )
+    const mentioned = codeFiles.some(
+      (f) =>
+        pkgOfSrcFile(f)?.pkg === h.pkg &&
+        !f.startsWith(d + '/') &&
+        !moves.has(f) &&
+        !candidates.has(f) &&
+        getText(f).includes(name + '/')
+    )
+    if (used && codeOk && !mentioned)
+      dirMap.set(d, `${h.pkg}/test/${d.slice(h.pkg.length + 5)}`)
     else {
-      leftFixtureDirs.push({ file: d + '/', why: !used ? 'no moved test mentions it' : !codeOk ? 'a code file in it is also used by non-test code' : 'non-test code mentions it' })
+      leftFixtureDirs.push({
+        file: d + '/',
+        why: !used
+          ? 'no moved test mentions it'
+          : !codeOk
+            ? 'a code file in it is also used by non-test code'
+            : 'non-test code mentions it',
+      })
       for (const f of codeInDir) {
         if (candidates.has(f) && !blacklist.has(f)) {
           blacklist.add(f)
@@ -390,10 +467,25 @@ for (let stable = false; !stable; ) {
 }
 const leftHelpers = []
 for (const f of codeFiles) {
-  if (moves.has(f) || !underSrc(f) || TEST_RE.test(f) || !isHelperName(f) || candidates.has(f)) continue
-  if (inFixtureDir(f) && [...dirMap.keys()].some((d) => f.startsWith(d + '/'))) continue
-  const imps = [...(importers.get(f) ?? [])].filter((i) => !moves.has(i) && !candidates.has(i))
-  leftHelpers.push({ file: f, why: imps.length ? `imported by ${imps.slice(0, 2).join(', ')}` : 'not a provably test-only file' })
+  if (
+    moves.has(f) ||
+    !underSrc(f) ||
+    TEST_RE.test(f) ||
+    !isHelperName(f) ||
+    candidates.has(f)
+  )
+    continue
+  if (inFixtureDir(f) && [...dirMap.keys()].some((d) => f.startsWith(d + '/')))
+    continue
+  const imps = [...(importers.get(f) ?? [])].filter(
+    (i) => !moves.has(i) && !candidates.has(i)
+  )
+  leftHelpers.push({
+    file: f,
+    why: imps.length
+      ? `imported by ${imps.slice(0, 2).join(', ')}`
+      : 'not a provably test-only file',
+  })
 }
 for (const c of candidates) {
   const h = underSrc(c)
@@ -428,7 +520,8 @@ for (const [o, n] of moves) {
 }
 const mapFile = (f) => moves.get(f) ?? f
 const mapDir = (d) => {
-  for (const [o, n] of dirMap) if (d === o || d.startsWith(o + '/')) return n + d.slice(o.length)
+  for (const [o, n] of dirMap)
+    if (d === o || d.startsWith(o + '/')) return n + d.slice(o.length)
   return d
 }
 
@@ -442,7 +535,12 @@ const newSpecFor = (spec, res, P, fromNewDir) => {
     // unless the mirrored location in test/ exists (a helper moved by an earlier run)
     const h = pkgOfSrcFile(P + '/x')
     newP = P
-    if (h && testPkgs.has(h.pkg) && resolveP(`${h.pkg}/test/${P.slice(h.pkg.length + 5)}`)) newP = `${h.pkg}/test/${P.slice(h.pkg.length + 5)}`
+    if (
+      h &&
+      testPkgs.has(h.pkg) &&
+      resolveP(`${h.pkg}/test/${P.slice(h.pkg.length + 5)}`)
+    )
+      newP = `${h.pkg}/test/${P.slice(h.pkg.length + 5)}`
   } else if (res.kind === 'exact') newP = mapFile(res.file)
   else if (res.kind === 'swap') {
     const m = mapFile(res.file)
@@ -457,7 +555,10 @@ const newSpecFor = (spec, res, P, fromNewDir) => {
   if (spec.endsWith('/') && !rel.endsWith('/')) rel += '/'
   return rel
 }
-const targetMoved = (res) => res && ((res.file && moves.has(res.file)) || (res.kind === 'dir' && mapDir(res.P) !== res.P))
+const targetMoved = (res) =>
+  res &&
+  ((res.file && moves.has(res.file)) ||
+    (res.kind === 'dir' && mapDir(res.P) !== res.P))
 
 // A test that locates files from its own directory (import.meta.dirname, __dirname,
 // dirname(fileURLToPath(import.meta.url))) either reads things that moved along with it
@@ -471,26 +572,40 @@ const MARK = '\u0000P:'
 const BASE_SRC = String.raw`(?:path\.)?(?:import\.meta\.(?:dirname|dir)|__dirname|dirname\((?:path\.)?(?:fileURLToPath)\(import\.meta\.url\)\))`
 const STR_LIT = String.raw`(?:'[^'\n\\]*'|"[^"\n\\]*")`
 const rewriteDirUses = (text, oldDir, newDir, note) => {
-  const declRe = new RegExp(String.raw`^([ \t]*)(?:const|let|var)\s+(\w+)\s*=\s*(${BASE_SRC})[ \t]*;?[ \t]*$`, 'gm')
+  const declRe = new RegExp(
+    String.raw`^([ \t]*)(?:const|let|var)\s+(\w+)\s*=\s*(${BASE_SRC})[ \t]*;?[ \t]*$`,
+    'gm'
+  )
   const vars = new Map()
   for (const m of text.matchAll(declRe)) {
     const rhsStart = m.index + m[0].indexOf(m[3], m[0].indexOf('='))
     vars.set(m[2], { rhsStart, rhsEnd: rhsStart + m[3].length, base: m[3] })
   }
-  const alt = [BASE_SRC, ...[...vars.keys()].map((n) => String.raw`\b${n}\b`)].join('|')
-  const joinRe = new RegExp(String.raw`\b((?:path\.)?(?:join|resolve))\(\s*(${alt})((?:\s*,\s*${STR_LIT})+)\s*\)`, 'g')
+  const alt = [
+    BASE_SRC,
+    ...[...vars.keys()].map((n) => String.raw`\b${n}\b`),
+  ].join('|')
+  const joinRe = new RegExp(
+    String.raw`\b((?:path\.)?(?:join|resolve))\(\s*(${alt})((?:\s*,\s*${STR_LIT})+)\s*\)`,
+    'g'
+  )
   const joins = [...text.matchAll(joinRe)].map((m) => ({
     start: m.index,
     end: m.index + m[0].length,
     fn: m[1],
     base: m[2],
-    lits: [...m[3].matchAll(/'([^'\n\\]*)'|"([^"\n\\]*)"/g)].map((l) => l[1] ?? l[2]),
+    lits: [...m[3].matchAll(/'([^'\n\\]*)'|"([^"\n\\]*)"/g)].map(
+      (l) => l[1] ?? l[2]
+    ),
   }))
-  const inside = (i) => joins.some((j) => i >= j.start && i < j.end) || [...vars.values()].some((v) => i >= v.rhsStart && i < v.rhsEnd)
+  const inside = (i) =>
+    joins.some((j) => i >= j.start && i < j.end) ||
+    [...vars.values()].some((v) => i >= v.rhsStart && i < v.rhsEnd)
   // opaque uses: a variable mentioned outside a literal join, or a bare expression outside one
   const srcified = new Set()
   for (const name of vars.keys()) {
-    const all = [...text.matchAll(new RegExp(String.raw`\b${name}\b`, 'g'))].length
+    const all = [...text.matchAll(new RegExp(String.raw`\b${name}\b`, 'g'))]
+      .length
     const viaJoin = joins.filter((j) => j.base === name).length
     if (all - 1 - viaJoin > 0) srcified.add(name)
   }
@@ -504,14 +619,30 @@ const rewriteDirUses = (text, oldDir, newDir, note) => {
   const notCode = (m) => {
     // inside a regex literal or a string on the same line (`/(Buffer|__dirname)/`, `'__dirname'`)
     const ls = text.lastIndexOf('\n', m.index) + 1
-    const line = text.slice(ls, text.indexOf('\n', m.index) < 0 ? text.length : text.indexOf('\n', m.index))
+    const line = text.slice(
+      ls,
+      !text.includes('\n', m.index) ? text.length : text.indexOf('\n', m.index)
+    )
     const col = m.index - ls
-    return /^[\s]*(\/\/|\*)/.test(line) || /['"`/|]/.test(line[col - 1] ?? '') || new RegExp(String.raw`/[^/\n]*${m[0].slice(0, 8).replace(/\W/g, '.')}[^/\n]*/`).test(line)
+    return (
+      /^[\s]*(\/\/|\*)/.test(line) ||
+      /['"`/|]/.test(line[col - 1] ?? '') ||
+      new RegExp(
+        String.raw`/[^/\n]*${m[0].slice(0, 8).replace(/\W/g, '.')}[^/\n]*/`
+      ).test(line)
+    )
   }
   const ranges = codeStrings(text).ranges
   const inText = (i) => ranges.some(([a, b]) => i > a && i < b)
-  const inlineOpaque = [...text.matchAll(new RegExp(BASE_SRC, 'g'))].filter((m) => !inside(m.index) && !inText(m.index) && !notCode(m))
-  for (const m of inlineOpaque) edits.push({ start: m.index, end: m.index + m[0].length, repl: srcExpr(m[0]) })
+  const inlineOpaque = [...text.matchAll(new RegExp(BASE_SRC, 'g'))].filter(
+    (m) => !inside(m.index) && !inText(m.index) && !notCode(m)
+  )
+  for (const m of inlineOpaque)
+    edits.push({
+      start: m.index,
+      end: m.index + m[0].length,
+      repl: srcExpr(m[0]),
+    })
   for (const j of joins) {
     const fromDir = srcified.has(j.base) ? oldDir : newDir
     const P = posix.join(oldDir, ...j.lits)
@@ -519,12 +650,20 @@ const rewriteDirUses = (text, oldDir, newDir, note) => {
     if (!res) continue
     let r = newSpecFor(P, res, P, fromDir)
     if (r.startsWith('./')) r = r.slice(2)
-    edits.push({ start: j.start, end: j.end, repl: `${j.fn}(${j.base}, '${MARK}${r || '.'}')` })
+    edits.push({
+      start: j.start,
+      end: j.end,
+      repl: `${j.fn}(${j.base}, '${MARK}${r || '.'}')`,
+    })
   }
   if (!edits.length) return text
-  if (srcified.size || inlineOpaque.length) note(`${[...srcified, ...(inlineOpaque.length ? ['(inline)'] : [])].join(', ')} read as the source directory`)
+  if (srcified.size || inlineOpaque.length)
+    note(
+      `${[...srcified, ...(inlineOpaque.length ? ['(inline)'] : [])].join(', ')} read as the source directory`
+    )
   let out = text
-  for (const e of edits.sort((a, b) => b.start - a.start)) out = out.slice(0, e.start) + e.repl + out.slice(e.end)
+  for (const e of edits.sort((a, b) => b.start - a.start))
+    out = out.slice(0, e.start) + e.repl + out.slice(e.end)
   if (srcified.size || inlineOpaque.length) {
     const imp = "import { resolve as resolvePathForSrc } from 'node:path'\n"
     const at = out.search(/^import /m)
@@ -534,16 +673,24 @@ const rewriteDirUses = (text, oldDir, newDir, note) => {
 }
 // new URL(`./${name}`, import.meta.url): a template whose fixed prefix names a directory
 const rewriteTemplateUrls = (text, oldDir, newDir) =>
-  text.replace(/(new URL\(\s*`)(\.{1,2}(?:\/[^`$\n]*)?\/)(\$\{[^`\n]*`\s*,\s*import\.meta\.url)/g, (all, head, prefix, tail) => {
-    const P = posix.join(oldDir, prefix).replace(/\/+$/, '')
-    if (!trackedDirs.has(P)) return all
-    const rel = posix.relative(newDir, mapDir(P)) || '.'
-    return `${head}${rel}/${tail}`
-  })
+  text.replace(
+    /(new URL\(\s*`)(\.{1,2}(?:\/[^`$\n]*)?\/)(\$\{[^`\n]*`\s*,\s*import\.meta\.url)/g,
+    (all, head, prefix, tail) => {
+      const P = posix.join(oldDir, prefix).replace(/\/+$/, '')
+      if (!trackedDirs.has(P)) return all
+      const rel = posix.relative(newDir, mapDir(P)) || '.'
+      return `${head}${rel}/${tail}`
+    }
+  )
 // what is left of the self-locating idioms once the cases above are handled
-const RESIDUAL_RE = new RegExp(String.raw`import\.meta\.(?:dirname|dir|url|path)|__dirname|__filename|process\.cwd\(\)`, 'g')
+const RESIDUAL_RE = new RegExp(
+  String.raw`import\.meta\.(?:dirname|dir|url|path)|__dirname|__filename|process\.cwd\(\)`,
+  'g'
+)
 const residualDirUses = (text) => {
-  const t = text.replace(new RegExp(BASE_SRC, 'g'), '').replace(/,\s*import\.meta\.url\s*\)/g, ')')
+  const t = text
+    .replace(new RegExp(BASE_SRC, 'g'), '')
+    .replace(/,\s*import\.meta\.url\s*\)/g, ')')
   const lines = t.split('\n')
   const hits = []
   lines.forEach((l, i) => {
@@ -579,15 +726,34 @@ for (const f of codeFiles) {
   if (!isMoved && !text.includes('./')) continue
   const oldDir = posix.dirname(f)
   const newDir = posix.dirname(mapFile(f))
-  const prepared = isMoved ? rewriteTemplateUrls(rewriteDirUses(text, oldDir, newDir, (n) => dirNotes.push(`${f}: ${n}`)), oldDir, newDir) : text
+  const prepared = isMoved
+    ? rewriteTemplateUrls(
+        rewriteDirUses(text, oldDir, newDir, (n) =>
+          dirNotes.push(`${f}: ${n}`)
+        ),
+        oldDir,
+        newDir
+      )
+    : text
   const out = eachLiteral(prepared, (spec, kind) => {
     const P = posix.join(oldDir, spec)
     const res = resolveP(P)
     if (isMoved) {
       if (kind !== 'import' && !res) return
-      if (kind !== 'import' && /^\.\/[^/]/.test(spec) && exportKeys(f).has(spec)) return // a package.json "exports" subpath, not a file path
+      if (
+        kind !== 'import' &&
+        /^\.\/[^/]/.test(spec) &&
+        exportKeys(f).has(spec)
+      )
+        return // a package.json "exports" subpath, not a file path
       // too generic to be a path: '../' or './' as a loose string, or a directory name
-      if (kind === 'loose' && (/^(\.{1,2}\/?)+$/.test(spec) || spec.endsWith('/') || res.kind === 'dir')) return
+      if (
+        kind === 'loose' &&
+        (/^(\.{1,2}\/?)+$/.test(spec) ||
+          spec.endsWith('/') ||
+          res.kind === 'dir')
+      )
+        return
       const n = newSpecFor(spec, res, P, newDir)
       if (n !== spec) {
         rewrittenSpecs++
@@ -603,7 +769,10 @@ for (const f of codeFiles) {
   const final = out.split(MARK).join('')
   if (isMoved) {
     const hits = residualDirUses(final)
-    if (hits.length) reviewNotes.push(`${f}: line${hits.length > 1 ? 's' : ''} ${hits.slice(0, 6).join(', ')}`)
+    if (hits.length)
+      reviewNotes.push(
+        `${f}: line${hits.length > 1 ? 's' : ''} ${hits.slice(0, 6).join(', ')}`
+      )
   }
   if (final !== text) {
     setText(f, final)
@@ -619,7 +788,8 @@ const touch = (f, text) => {
   setText(f, text)
   if (edited.has(f)) configTouched.add(f)
 }
-const SKIP_TEXT = /(^|\/)(node_modules|\.changeset|benchmarks)\/|(^|\/)CHANGELOG[^/]*$|(^|\/)bun\.lock$|\.(png|jpe?g|gif|ico|woff2?|ttf|pdf|zip|gz|wasm|node|lockb|mp4|webm)$/
+const SKIP_TEXT =
+  /(^|\/)(node_modules|\.changeset|benchmarks)\/|(^|\/)CHANGELOG[^/]*$|(^|\/)bun\.lock$|\.(png|jpe?g|gif|ico|woff2?|ttf|pdf|zip|gz|wasm|node|lockb|mp4|webm)$/
 const textFiles = tracked.filter((f) => !SKIP_TEXT.test(f) && !moves.has(f))
 
 // 4a. literal old paths: repo-relative anywhere; package-relative inside the package
@@ -642,7 +812,8 @@ for (const f of tracked.filter((f) => !SKIP_TEXT.test(f))) {
   let changed = false
   for (let li = 0; li < lines.length; li++) {
     const line = lines[li]
-    if (!line.includes('src/') || (onlyComments && !COMMENT_LINE.test(line))) continue
+    if (!line.includes('src/') || (onlyComments && !COMMENT_LINE.test(line)))
+      continue
     const nl = line.replace(TOKEN_RE, (tok) => {
       const lead = tok.startsWith('./') ? './' : ''
       const bare = lead ? tok.slice(2) : tok
@@ -664,17 +835,25 @@ for (const f of tracked.filter((f) => !SKIP_TEXT.test(f))) {
 }
 
 // 4b. globs and runner invocations
-const isConfigFile = (f) => /\.(json|jsonc|sh|toml|ya?ml)$/.test(f) || /(^|\/)\.[a-z]*ignore$/.test(f)
+const isConfigFile = (f) =>
+  /\.(json|jsonc|sh|toml|ya?ml)$/.test(f) || /(^|\/)\.[a-z]*ignore$/.test(f)
 for (const pkg of pkgs) {
-  for (const f of textFiles.filter((f) => pkgOf(f) === pkg && isConfigFile(f))) {
+  for (const f of textFiles.filter(
+    (f) => pkgOf(f) === pkg && isConfigFile(f)
+  )) {
     const o = getText(f)
-    let t = o.replace(/(?<![\w./-])src\/(\*\*\/)?\*\.test\./g, (_, g = '') => `test/${g}*.test.`)
-    if (/(^|\/)run-tests\.sh$/.test(f)) t = t.replace(/\bfind src /g, 'find test ')
+    let t = o.replace(
+      /(?<![\w./-])src\/(\*\*\/)?\*\.test\./g,
+      (_, g = '') => `test/${g}*.test.`
+    )
+    if (/(^|\/)run-tests\.sh$/.test(f))
+      t = t.replace(/\bfind src /g, 'find test ')
     if (/(^|\/)package\.json$/.test(f)) {
       t = t
         .split('\n')
         .map((l) =>
-          /^\s*"(?:pre)?test[^"]*"\s*:/.test(l) && /\b(bun test|--test|run-tests)/.test(l)
+          /^\s*"(?:pre)?test[^"]*"\s*:/.test(l) &&
+          /\b(bun test|--test|run-tests)/.test(l)
             ? l.replace(/(\s)src(?=\s|\\?"|$)/g, '$1./test')
             : l
         )
@@ -683,12 +862,18 @@ for (const pkg of pkgs) {
     if (t !== o) touch(f, t)
   }
 }
-for (const f of textFiles.filter((f) => isConfigFile(f) || /\.(mjs|md)$/.test(f))) {
+for (const f of textFiles.filter(
+  (f) => isConfigFile(f) || /\.(mjs|md)$/.test(f)
+)) {
   const o = getText(f)
   let t = o
   for (const pkg of pkgs) {
     if (t.includes(pkg + '/src/')) {
-      t = t.split(`${pkg}/src/**/*.test`).join(`${pkg}/test/**/*.test`).split(`${pkg}/src/*.test`).join(`${pkg}/test/*.test`)
+      t = t
+        .split(`${pkg}/src/**/*.test`)
+        .join(`${pkg}/test/**/*.test`)
+        .split(`${pkg}/src/*.test`)
+        .join(`${pkg}/test/*.test`)
     }
   }
   if (t !== o) touch(f, t)
@@ -722,21 +907,39 @@ const setJsonArray = (text, key, arr) => {
   if (m[2].includes('\n')) {
     const indent = (m[2].match(/\n([ \t]*)\S/) ?? [, '    '])[1]
     const close = (m[2].match(/\n([ \t]*)$/) ?? [, ''])[1]
-    body = '\n' + arr.map((e) => `${indent}${JSON.stringify(e)}`).join(',\n') + '\n' + close
+    body =
+      '\n' +
+      arr.map((e) => `${indent}${JSON.stringify(e)}`).join(',\n') +
+      '\n' +
+      close
   } else body = arr.map((e) => JSON.stringify(e)).join(', ')
   return text.replace(re, () => `${m[1]}[${body}]`)
 }
 const setRootDir = (text, dir) => {
-  if (/"rootDir"\s*:/.test(text)) return text.replace(/("rootDir"\s*:\s*)"[^"]*"/, `$1${JSON.stringify(dir)}`)
+  if (/"rootDir"\s*:/.test(text))
+    return text.replace(/("rootDir"\s*:\s*)"[^"]*"/, `$1${JSON.stringify(dir)}`)
   const m = text.match(/("compilerOptions"\s*:\s*\{)(\s*)/)
-  if (!m) return text.replace(/\{(\s*)/, (_, ws) => `{${ws}"compilerOptions": { "rootDir": ${JSON.stringify(dir)} },${ws}`)
+  if (!m)
+    return text.replace(
+      /\{(\s*)/,
+      (_, ws) =>
+        `{${ws}"compilerOptions": { "rootDir": ${JSON.stringify(dir)} },${ws}`
+    )
   const sep = m[2].includes('\n') ? m[2] : ' '
-  return text.replace(m[0], `${m[1]}${m[2]}"rootDir": ${JSON.stringify(dir)},${sep}`)
+  return text.replace(
+    m[0],
+    `${m[1]}${m[2]}"rootDir": ${JSON.stringify(dir)},${sep}`
+  )
 }
 const created = []
 const notes = []
 for (const pkg of pkgs) {
-  const cfgs = tracked.filter((f) => f.startsWith(pkg + '/tsconfig') && f.endsWith('.json') && !f.slice(pkg.length + 1).includes('/'))
+  const cfgs = tracked.filter(
+    (f) =>
+      f.startsWith(pkg + '/tsconfig') &&
+      f.endsWith('.json') &&
+      !f.slice(pkg.length + 1).includes('/')
+  )
   let testsChecked = false
   let mainCfg = null
   let hasTestsCfg = false
@@ -754,9 +957,19 @@ for (const pkg of pkgs) {
     if ((c.files ?? []).some((x) => x.startsWith('test/'))) {
       // a type-test config: its files are now outside the rootDir it inherits
       touch(f, setRootDir(text, '.'))
-    } else if (c.compilerOptions?.noEmit === true && inc.some((x) => x.startsWith('src/'))) {
+    } else if (
+      c.compilerOptions?.noEmit === true &&
+      inc.some((x) => x.startsWith('src/'))
+    ) {
       hasTestsCfg = true
-      const next = [...new Set([...inc, ...inc.filter((x) => x.startsWith('src/')).map((x) => 'test/' + x.slice(4))])]
+      const next = [
+        ...new Set([
+          ...inc,
+          ...inc
+            .filter((x) => x.startsWith('src/'))
+            .map((x) => 'test/' + x.slice(4)),
+        ]),
+      ]
       touch(f, setRootDir(setJsonArray(text, 'include', next) ?? text, '.'))
     } else if (f === `${pkg}/tsconfig.json`) {
       mainCfg = { f, c }
@@ -773,21 +986,51 @@ for (const pkg of pkgs) {
     }
   }
   // tests were type-checked by the build tsconfig: keep checking them, without emitting
-  if (mainCfg && testsChecked && !hasTestsCfg && mainCfg.c.compilerOptions?.noEmit !== true) {
+  if (
+    mainCfg &&
+    testsChecked &&
+    !hasTestsCfg &&
+    mainCfg.c.compilerOptions?.noEmit !== true
+  ) {
     const inc = mainCfg.c.include ?? ['src/**/*']
     const out = {
       extends: './tsconfig.json',
-      compilerOptions: { noEmit: true, rootDir: '.', composite: false, declaration: false, declarationMap: false },
-      include: [...new Set([...inc, ...inc.filter((x) => x.startsWith('src/')).map((x) => 'test/' + x.slice(4))])],
+      compilerOptions: {
+        noEmit: true,
+        rootDir: '.',
+        composite: false,
+        declaration: false,
+        declarationMap: false,
+      },
+      include: [
+        ...new Set([
+          ...inc,
+          ...inc
+            .filter((x) => x.startsWith('src/'))
+            .map((x) => 'test/' + x.slice(4)),
+        ]),
+      ],
     }
     const nf = `${pkg}/tsconfig.tests.json`
     if (!trackedSet.has(nf)) {
       created.push([nf, JSON.stringify(out, null, 2) + '\n'])
       const pj = `${pkg}/package.json`
       let t = getText(pj)
-      if (/^\s*"tsc"\s*:/m.test(t)) t = t.replace(/^(\s*"tsc"\s*:\s*"[^"\n]*?)"/m, '$1 && tsc -p tsconfig.tests.json"')
-      else if (/^\s*"test"\s*:\s*"[^"\n]*tsc --noEmit/m.test(t)) t = t.replace(/(^\s*"test"\s*:\s*"[^"\n]*?)tsc --noEmit/m, '$1tsc --noEmit && tsc -p tsconfig.tests.json')
-      else t = t.replace(/("scripts"\s*:\s*\{\n)(\s*)/, '$1$2"tsc:tests": "tsc -p tsconfig.tests.json",\n$2')
+      if (/^\s*"tsc"\s*:/m.test(t))
+        t = t.replace(
+          /^(\s*"tsc"\s*:\s*"[^"\n]*?)"/m,
+          '$1 && tsc -p tsconfig.tests.json"'
+        )
+      else if (/^\s*"test"\s*:\s*"[^"\n]*tsc --noEmit/m.test(t))
+        t = t.replace(
+          /(^\s*"test"\s*:\s*"[^"\n]*?)tsc --noEmit/m,
+          '$1tsc --noEmit && tsc -p tsconfig.tests.json'
+        )
+      else
+        t = t.replace(
+          /("scripts"\s*:\s*\{\n)(\s*)/,
+          '$1$2"tsc:tests": "tsc -p tsconfig.tests.json",\n$2'
+        )
       touch(pj, t)
     }
   }
@@ -797,7 +1040,13 @@ for (const pkg of pkgs) {
 if (trackedSet.has('codecov.yml')) {
   const t = getText('codecov.yml')
   if (!t.includes("'packages/**/test/**'")) {
-    touch('codecov.yml', t.replace(/^ignore:\n/m, "ignore:\n  # Tests (and their helpers) live in each package's test/ directory.\n  - 'packages/**/test/**'\n"))
+    touch(
+      'codecov.yml',
+      t.replace(
+        /^ignore:\n/m,
+        "ignore:\n  # Tests (and their helpers) live in each package's test/ directory.\n  - 'packages/**/test/**'\n"
+      )
+    )
   }
 }
 
@@ -814,7 +1063,11 @@ for (const o of moves.keys()) {
 console.log(`${DRY ? 'DRY RUN: ' : ''}split-src-test plan`)
 console.log(`\nMoves (${moves.size} files in ${perPkg.size} packages):`)
 for (const [p, e] of [...perPkg].sort())
-  console.log(`  ${p}: ${e.test} tests` + (e.helper ? `, ${e.helper} helpers` : '') + (e.fixtures ? `, ${e.fixtures} fixture files` : ''))
+  console.log(
+    `  ${p}: ${e.test} tests` +
+      (e.helper ? `, ${e.helper} helpers` : '') +
+      (e.fixtures ? `, ${e.fixtures} fixture files` : '')
+  )
 const extra = [...moves].filter(([o]) => reason.get(o) !== 'test')
 if (extra.length) {
   console.log('\nNon-test files moving along with the tests:')
@@ -824,7 +1077,9 @@ if (DRY) {
   console.log('\nPlanned git mv:')
   for (const [o, n] of moves) console.log(`  ${o} -> ${n}`)
 }
-console.log(`\nRewrote ${rewrittenSpecs} relative path(s) in ${rewrittenFiles.size} file(s).`)
+console.log(
+  `\nRewrote ${rewrittenSpecs} relative path(s) in ${rewrittenFiles.size} file(s).`
+)
 console.log(`Updated ${configTouched.size} config/script/doc file(s):`)
 for (const f of [...configTouched].sort()) console.log(`  ${f}`)
 if (created.length) {
@@ -832,8 +1087,12 @@ if (created.length) {
   for (const [f] of created) console.log(`  ${f}`)
 }
 for (const n of notes) console.log(`NOTE ${n}`)
-console.log('\nLeft in src/ (test-ish names, still used by non-test code or not provably test-only):')
-const left = [...leftHelpers, ...leftFixtureDirs].sort((a, b) => a.file.localeCompare(b.file))
+console.log(
+  '\nLeft in src/ (test-ish names, still used by non-test code or not provably test-only):'
+)
+const left = [...leftHelpers, ...leftFixtureDirs].sort((a, b) =>
+  a.file.localeCompare(b.file)
+)
 if (!left.length) console.log('  (none)')
 for (const l of left) console.log(`  ${l.file}  [${l.why}]`)
 
@@ -841,21 +1100,34 @@ const printList = (title, items) => {
   console.log(`\n${title} (${items.length}):`)
   for (const i of items) console.log(`  ${i}`)
 }
-printList('Own-directory paths re-pointed at src/ by heuristic (a directory variable used opaquely)', dirNotes)
-printList("Relative path strings outside import position that resolve to a file and were re-pointed (check they are paths, not test data)", looseNotes)
-printList('NEEDS MANUAL REVIEW: moved tests still locating files from their own directory or cwd', reviewNotes)
+printList(
+  'Own-directory paths re-pointed at src/ by heuristic (a directory variable used opaquely)',
+  dirNotes
+)
+printList(
+  'Relative path strings outside import position that resolve to a file and were re-pointed (check they are paths, not test data)',
+  looseNotes
+)
+printList(
+  'NEEDS MANUAL REVIEW: moved tests still locating files from their own directory or cwd',
+  reviewNotes
+)
 
 if (DRY) {
   console.log('\nDry run: nothing was changed.')
   process.exit(0)
 }
 if (reviewNotes.length && !ACCEPT_REVIEW) {
-  console.error('\nrefusing to run: the files listed under NEEDS MANUAL REVIEW cannot be classified automatically. Re-run with --accept-review once they have been looked at (nothing was changed).')
+  console.error(
+    '\nrefusing to run: the files listed under NEEDS MANUAL REVIEW cannot be classified automatically. Re-run with --accept-review once they have been looked at (nothing was changed).'
+  )
   process.exit(3)
 }
 
 if (git('status', '--porcelain', '--untracked-files=no').trim()) {
-  console.error('\nrefusing to run: the working tree has uncommitted changes to tracked files. Commit them first (or use --dry-run).')
+  console.error(
+    '\nrefusing to run: the working tree has uncommitted changes to tracked files. Commit them first (or use --dry-run).'
+  )
   process.exit(1)
 }
 for (const [o, n] of moves) {
@@ -864,6 +1136,11 @@ for (const [o, n] of moves) {
 }
 for (const [f, text] of edited) writeFileSync(mapFile(f), text)
 for (const [f, text] of created) writeFileSync(f, text)
-const toAdd = [...new Set([...edited.keys()].map(mapFile).concat(created.map(([f]) => f)))]
-for (let i = 0; i < toAdd.length; i += 200) git('add', '--', ...toAdd.slice(i, i + 200))
-console.log(`\nDone: ${moves.size} files moved with git mv, ${edited.size} files rewritten, all staged. Review with git status, then commit.`)
+const toAdd = [
+  ...new Set([...edited.keys()].map(mapFile).concat(created.map(([f]) => f))),
+]
+for (let i = 0; i < toAdd.length; i += 200)
+  git('add', '--', ...toAdd.slice(i, i + 200))
+console.log(
+  `\nDone: ${moves.size} files moved with git mv, ${edited.size} files rewritten, all staged. Review with git status, then commit.`
+)

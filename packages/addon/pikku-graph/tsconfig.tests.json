@@ -7,10 +7,5 @@
     "declaration": false,
     "declarationMap": false
   },
-  "include": [
-    "src/**/*",
-    "types/**/*",
-    ".pikku/**/*.ts",
-    "test/**/*"
-  ]
+  "include": ["src/**/*", "types/**/*", ".pikku/**/*.ts", "test/**/*"]
 }
