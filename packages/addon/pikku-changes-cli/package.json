@@ -57,9 +57,9 @@
     "test": "bun test --parallel ./test"
   },
   "peerDependencies": {
-    "@pikku/core": "^0.12.163",
+    "@pikku/core": "^0.12.164",
     "zod": "^4",
-    "@pikku/cli": "^0.12.218"
+    "@pikku/cli": "^0.12.219"
   },
   "dependencies": {
     "@pikku/knowledge": "^0.12.23"

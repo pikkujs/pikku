@@ -13,7 +13,7 @@
   },
   "dependencies": {
     "@pikku/cloudflare": "^0.12.36",
-    "@pikku/core": "^0.12.163"
+    "@pikku/core": "^0.12.164"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261016.1",
