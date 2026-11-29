@@ -17,6 +17,6 @@ The caller in `pikku-command-screens.ts` passes `deriveScreensScopes(functions.m
 writes that list as `scopes` into the manifest (`serialize-screens.ts:68-80`, `serialize-screens.ts:76`).
 
 The unit test asserts the derived list and an empty result for a function without scopes
-(`packages/cli/src/functions/wirings/screens/serialize-screens.test.ts:76-90`).
+(`packages/cli/test/functions/wirings/screens/serialize-screens.test.ts:76-90`).
 
 **What this rules out:** a screens manifest that declares scopes its functions do not require.

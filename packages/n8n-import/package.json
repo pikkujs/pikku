@@ -15,7 +15,7 @@
   "scripts": {
     "tsc": "tsc",
     "build": "bun run clean && tsc -b",
-    "test": "node --import tsx --test src/**/*.test.ts",
+    "test": "node --import tsx --test test/**/*.test.ts",
     "harness": "node --import tsx harness/run.ts",
     "prepublishOnly": "bun run build",
     "clean": "rm -rf dist tsconfig.tsbuildinfo"

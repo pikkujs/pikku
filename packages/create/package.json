@@ -10,6 +10,7 @@
   "main": "dist/index.js",
   "bin": "dist/index.js",
   "scripts": {
+    "tsc:tests": "tsc -p tsconfig.tests.json",
     "build:esm": "npx tsc",
     "build": "bun run clean && bun run build:esm",
     "test": "bash run-tests.sh",

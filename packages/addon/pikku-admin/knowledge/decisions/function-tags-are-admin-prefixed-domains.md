@@ -32,7 +32,7 @@ The tags live in the addon's verbose function meta
 (`.pikku/addon/function/pikku-functions-meta-verbose.gen.json`), which the addon
 build copies into `dist`; the slim meta omits them.
 
-`src/function-tags.test.ts` fails a function that has no tag or a tag outside
+`test/function-tags.test.ts` fails a function that has no tag or a tag outside
 the `admin:` prefix.
 
 **What this rules out:** bare tags such as `users`, a second domain tag on one

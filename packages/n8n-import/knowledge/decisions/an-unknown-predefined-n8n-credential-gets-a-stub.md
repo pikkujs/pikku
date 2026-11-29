@@ -18,7 +18,7 @@ is still in the code but is not reached.
 
 `httpAuthRecipe` documents the result (lines 129-134). An `undefined` recipe leaves
 the caller a throwing integration stub. The test at
-`packages/n8n-import/src/http-auth-map.test.ts:233` is named
+`packages/n8n-import/test/http-auth-map.test.ts:233` is named
 "unknown predefined credential type → undefined (default fallback is stub)".
 
 **What this rules out:** a guessed `Authorization: Bearer` header for a credential

@@ -15,7 +15,7 @@ The function is in `packages/core/src/wirings/virtual-user/validate-virtual-user
 An explicit `runnable: false` gives false (lines 23-25). Otherwise the result is
 `account?.provider === undefined` (line 26). A declared `runnable: true` does not
 override the provider check, so a provider account is never runnable.
-`packages/core/src/wirings/virtual-user/virtual-user-declaration.test.ts:89-90` covers
+`packages/core/test/wirings/virtual-user/virtual-user-declaration.test.ts:89-90` covers
 the provider case.
 
 The doc comment gives the reason (`validate-virtual-users.ts:7-18`). Driving a

@@ -144,7 +144,7 @@ bun run test
 bun run test:coverage
 
 # Run one test file
-bun test packages/core/src/path/to/file.test.ts
+bun test packages/core/test/path/to/file.test.ts
 ```
 
 ## Changesets

@@ -19,7 +19,7 @@ call to `verifyUnitRuntime` passes the unit, entry, project, profile, tier and d
 `allowInMemory` (`runtime-verifier.ts:205-214`). The build passes the provider, units, entry files, project
 directory and dead-pattern callback to `verifyUnitsRuntime` (`packages/cli/src/deploy/build-pipeline.ts:686-691`).
 A search of the repository for `allowInMemory` outside tests finds only the declarations and forwards above,
-and the deploy-core rule. The deploy-core test sets the list directly (`packages/deploy/deploy-core/src/runtime-verify.test.ts:210`).
+and the deploy-core rule. The deploy-core test sets the list directly (`packages/deploy/deploy-core/test/runtime-verify.test.ts:210`).
 
 Question: is `allowInMemory` meant to come from a unit or app configuration that the build should read, or
 is the escape hatch unused, so that a listed class is still a build failure?

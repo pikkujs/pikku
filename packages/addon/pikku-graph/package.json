@@ -30,7 +30,7 @@
     "pikku": "bash ./build.sh pikku",
     "ncu": "npx npm-check-updates",
     "pretest": "bash ./build.sh pikku",
-    "test": "tsc --noEmit"
+    "test": "tsc --noEmit && tsc -p tsconfig.tests.json"
   },
   "peerDependencies": {
     "@pikku/core": "^0.12.157",

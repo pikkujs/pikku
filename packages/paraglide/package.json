@@ -30,7 +30,7 @@
   ],
   "scripts": {
     "tsc": "tsc",
-    "test": "tsx --test src/*.test.ts",
+    "test": "tsx --test test/*.test.ts",
     "build:esm": "tsc -b && echo '{\"type\": \"module\"}' > dist/esm/package.json",
     "build": "bun run clean && bun run build:esm",
     "prepublishOnly": "bun run build",
