@@ -1,3 +1,31 @@
+## 0.12.219
+
+### Patch Changes
+
+- a873e56: Collections for addon tables. An addon declares its collections in its own `db/collections.ts`, with named actions and a tags field, and exports their handlers as `collectionHandlers` from `<package>/collections`. `pikku all` checks the declaration, refuses a package without that export and publishes it. An app opts in with `{ from: '<name the addon is wired under>' }` and can only switch operations and actions off and add checks. It gets the same scoped, validated and audited functions, one scope per action, which call the handlers: no query on an addon's tables is generated. A missing handler fails the app's build. `@pikku/core/collections` exports the `CollectionShape` type, which an addon built with `declaration: true` needs to name.
+- a873e56: A project with a `db/collections.ts` gets a `collections` scope tree from `pikku all`: one node
+  per collection and one leaf per enabled operation, the write leaves live. The
+  build fails for a declaration that does not fit `db/tables.ts`, for a check of
+  the app's own that cannot be loaded, and for any other `collections` scope root.
+  `pikku validate` warns when a system role holds `collections`, `db/collections.ts` may import
+  `@pikku/core/collections`, and the `pikku dev` Studio session holds `collections` when the
+  project has collection functions.
+- a873e56: Generated collections relations and images. A relation gets a search function that answers ids and titles behind the read of both collections, and a write that links needs the target's read before the target is looked up. An image field gets an upload function whose URL takes the file straight to storage: it re-reads the grant of what the upload is for, builds the key, and allows only the declared types and sizes. A record takes only the key of an uploaded file, and `get` answers signed preview links.
+- a873e56: A collection create or update now checks the stored file behind an image key before the record takes it. The file is read as a stream, which stops just past the field's `maxBytes`, and has to be a complete PNG, JPEG, WebP, GIF or AVIF of the type its key says, by how it begins and by its closing marker or stated length. A key of any other kind is refused. The image is not decoded, so this does not show that all of it is sound or harmless. A refused file stays in storage, and an upload URL can replace its file until it expires.
+- a873e56: A project with `db/collections.ts` gets generated collection functions: `describeCollections`, and a list and a get for each collection. They are exposed Pikku functions over the app's own Kysely, each needing the collection's `collections:<collection>:read` scope and the app's read check. Lists take only the filters, sorts and search columns the collection declares, and rows carry only declared columns. `describeCollections` reads the caller's grants again on every call, so a project's `scopeService` is required.
+- a873e56: The generated collection functions gain create, update and delete, each only where `db/collections.ts` enables it. A write needs the collection's read scope and its own, read again from the stored grants on every call, plus the app's checks. Inputs are strict and written column by column, URL columns take only `http` and `https`, an update can name the version it expects, and each change is recorded in the audit log by record and field names, never by value.
+- d513ecc: Under `pikku dev`, the Studio session also holds the root of each scope that the functions of a wired addon require (for example `blog` for `blog:manage`), never `*`, so Studio can use the addons a project wires. This includes cloud workspaces, which run `pikku dev`.
+- Updated dependencies [a873e56]
+- Updated dependencies [a873e56]
+- Updated dependencies [a873e56]
+- Updated dependencies [c0af0b7]
+- Updated dependencies [6b3e356]
+- Updated dependencies [f64d4df]
+- Updated dependencies [6498961]
+- Updated dependencies [6027832]
+  - @pikku/core@0.12.164
+  - @pikku/skills@0.12.81
+
 ## 0.12.218
 
 ### Patch Changes

@@ -1,3 +1,17 @@
+## 0.12.164
+
+### Patch Changes
+
+- a873e56: Collections for addon tables. An addon declares its collections in its own `db/collections.ts`, with named actions and a tags field, and exports their handlers as `collectionHandlers` from `<package>/collections`. `pikku all` checks the declaration, refuses a package without that export and publishes it. An app opts in with `{ from: '<name the addon is wired under>' }` and can only switch operations and actions off and add checks. It gets the same scoped, validated and audited functions, one scope per action, which call the handlers: no query on an addon's tables is generated. A missing handler fails the app's build. `@pikku/core/collections` exports the `CollectionShape` type, which an addon built with `declaration: true` needs to name.
+- a873e56: `@pikku/core/collections`: `defineCollections` declares which tables the collection backend may list
+  and edit, as plain data. The subpath also holds the types of the description a
+  collection screen reads and of the handlers an addon ships for its own collections.
+- a873e56: A collection create or update now checks the stored file behind an image key before the record takes it. The file is read as a stream, which stops just past the field's `maxBytes`, and has to be a complete PNG, JPEG, WebP, GIF or AVIF of the type its key says, by how it begins and by its closing marker or stated length. A key of any other kind is refused. The image is not decoded, so this does not show that all of it is sound or harmless. A refused file stays in storage, and an upload URL can replace its file until it expires.
+- 6b3e356: `createListenerMessageHandler` and `resolveGatewayAdapter` are no longer exported from `@pikku/core/gateway`. Both are runner plumbing that the gateway services call by relative path, and `resolveGatewayAdapter` was already tagged `@internal`. `wireGateway` is the gateway API.
+- f64d4df: `setDefaultHostResolver` is no longer exported from `@pikku/core/safe-fetch`. Any dependency could call it with `undefined` and turn the SSRF guard back into literal-IP checks for every `safeFetch` in the process. `installNodeHostResolver` from `@pikku/core/node-host-resolver` is the one way to install a resolver.
+- 6498961: `@pikku/core/services/wiring-service` no longer exports a second `NotFoundError`. It extended `Error`, was never thrown by `WiringService`, and shared its name with the registered `NotFoundError` in `@pikku/core/errors` (404), so an `instanceof` check against one silently failed for the other.
+- 6027832: A workflow service built before singleton services exist no longer crashes its process. A standalone entry constructs `KyselyWorkflowService` (which wires the workflow queues) before `createSingletonServices`, and the per-workflow queue warning read the service's logger through `getSingletonServices()`, which throws while services are unset: `db migrate` and `serve` both died with `Singleton services not initialized`. The logger is now undefined until services exist, and the warning goes to the console in that window. The warning also counts only the workflows the inspector generates a `wf-orchestrator-*` queue for, so an app whose only workflows are attention-func refreshes (registered at runtime, run on the shared queue by design) or scenarios is no longer told its queue meta is missing.
+
 ## 0.12.163
 
 ### Patch Changes

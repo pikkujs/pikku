@@ -1,5 +1,13 @@
 # @pikku/skills
 
+## 0.12.81
+
+### Patch Changes
+
+- c0af0b7: The planning and build skills say that records the owner or staff edit use the
+  collection backend (`db/collections.ts`), what it cannot do, and that the app's `/admin`
+  pages are still built by hand.
+
 ## 0.12.80
 
 ### Patch Changes
