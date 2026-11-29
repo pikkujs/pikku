@@ -1,9 +1,9 @@
 import { afterEach, describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 
-import { setDefaultHostResolver } from './host-match.js'
-import * as safeFetchModule from './safe-fetch.js'
-import { safeFetch } from './safe-fetch.js'
+import { setDefaultHostResolver } from '../../src/utils/host-match.js'
+import * as safeFetchModule from '../../src/utils/safe-fetch.js'
+import { safeFetch } from '../../src/utils/safe-fetch.js'
 
 describe('default host resolver', () => {
   afterEach(() => setDefaultHostResolver(undefined))
