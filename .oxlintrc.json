@@ -60,7 +60,7 @@
       }
     },
     {
-      "files": ["packages/addon/pikku-changes-cli/src/**/*.test.ts"],
+      "files": ["packages/addon/pikku-changes-cli/test/**/*.test.ts"],
       "rules": {
         "no-restricted-imports": "off"
       }

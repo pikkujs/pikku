@@ -54,7 +54,7 @@
     "prebuild": "pikku all",
     "build": "tsc && pikku dist",
     "pikku": "pikku all",
-    "test": "bun test --parallel src"
+    "test": "bun test --parallel ./test"
   },
   "peerDependencies": {
     "@pikku/core": "^0.12.163",
