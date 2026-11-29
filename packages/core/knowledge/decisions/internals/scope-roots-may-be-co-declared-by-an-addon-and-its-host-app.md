@@ -21,7 +21,7 @@ files if they are not, so by the time flattening runs a repeat is redundant rath
 than conflicting. Collapsing it here is what keeps the consumers honest: codegen
 writes these ids into an object literal keyed by id, where a duplicate key is a
 TypeScript error, and a `ScopeService` syncs one row per scope instead of
-re-writing the same one. `packages/core/src/wirings/scope/scope.test.ts` covers
+re-writing the same one. `packages/core/test/wirings/scope/scope.test.ts` covers
 the co-declaration case.
 
 **What this rules out:** dropping the `seen` filter on the grounds that ids are

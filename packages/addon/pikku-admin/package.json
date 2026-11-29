@@ -30,7 +30,7 @@
     "pikku": "pikku all",
     "ncu": "npx npm-check-updates",
     "pretest": "pikku all",
-    "test": "tsc --noEmit && bash run-tests.sh",
+    "test": "tsc --noEmit && tsc -p tsconfig.tests.json && bash run-tests.sh",
     "test:coverage": "bash run-tests.sh --coverage",
     "clean": "rm -rf dist tsconfig.tsbuildinfo"
   },

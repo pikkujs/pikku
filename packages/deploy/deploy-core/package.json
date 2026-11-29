@@ -12,7 +12,7 @@
   "scripts": {
     "build": "bun run clean && tsc -b",
     "tsc": "tsc --noEmit",
-    "test": "node --test --import tsx src/*.test.ts",
+    "test": "node --test --import tsx test/*.test.ts",
     "clean": "rm -rf dist tsconfig.tsbuildinfo"
   },
   "peerDependencies": {

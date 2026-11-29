@@ -11,6 +11,8 @@ coverage:
         threshold: 25%
 
 ignore:
+  # Tests (and their helpers) live in each package's test/ directory.
+  - 'packages/**/test/**'
   - 'packages/cli/src/functions/db/postgres/**'
   - 'packages/inspector/src/utils/workflow/dsl/extract-dsl-workflow.ts'
   # Compile-only wiring aggregator — imported for type-checking, never executed

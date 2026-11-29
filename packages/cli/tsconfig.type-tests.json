@@ -1,13 +1,14 @@
 {
   "extends": "./tsconfig.json",
   "compilerOptions": {
+    "rootDir": ".",
     "noEmit": true,
     "composite": false,
     "declaration": false,
     "declarationMap": false
   },
   "files": [
-    "src/services/cli-logger.service.type.test.ts",
-    "src/utils/content-buckets.type.test.ts"
+    "test/services/cli-logger.service.type.test.ts",
+    "test/utils/content-buckets.type.test.ts"
   ]
 }

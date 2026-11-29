@@ -18,7 +18,7 @@ both `pikku-functions-meta` and `pikku-scenario-functions-meta`
 (`packages/core/src/services/meta-service.ts`). Anything reading meta off disk —
 the console's scenario list first among them — is entitled to see scenarios,
 because to a meta reader they simply are workflows and functions.
-`packages/core/src/services/meta-service.test.ts` guards this.
+`packages/core/test/services/meta-service.test.ts` guards this.
 
 **What this rules out:** dropping the second read on the grounds that the app
 never registers scenario workflows, and "tidying" the two meta directories into

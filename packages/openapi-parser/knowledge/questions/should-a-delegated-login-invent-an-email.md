@@ -13,7 +13,7 @@ path to the email, and "when missing or empty, `emailTemplate` builds one" (line
 `{login}`, `{externalId}` and `{host}` (lines 65-67).
 
 `packages/openapi-parser/src/codegen.ts:1244` writes `delegated.emailTemplate` into the
-generated code. The codegen test at `packages/openapi-parser/src/codegen.test.ts:1289`
+generated code. The codegen test at `packages/openapi-parser/test/codegen.test.ts:1289`
 uses the same default.
 
 The same schema defaults `apiKeyHeader` to `x-api-key` (line 48), which is an assumed
