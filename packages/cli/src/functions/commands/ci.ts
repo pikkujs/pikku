@@ -121,6 +121,11 @@ export const pikkuCi = pikkuSessionlessFunc({
         '--deploy needs -p <provider>: pikku ci never picks a deploy target for you.'
       )
     }
+    if (data.platformServices?.length && !data.provider) {
+      throw new PikkuCiFailedError(
+        '--platformServices needs -p <provider>: without it pikku ci plans no build to put the modules in.'
+      )
+    }
 
     const scripts = readJson(join(rootDir, 'package.json'))?.scripts
     if (!data.skipTests && !scripts?.test) {
@@ -201,7 +206,11 @@ export const pikkuCi = pikkuSessionlessFunc({
           migrationsApplied: !!data.migrationsApplied,
           secretsSet: !!data.secretsSet,
           skipDeployChecks: !!data.skipDeployChecks,
-          platformServices: ciPlatformServices(data.platformServices, rootDir),
+          platformServices: ciPlatformServices(
+            data.platformServices,
+            rootDir,
+            moved
+          ),
           stateDir,
           configFile: runConfigFile,
           outDir: moved(outDir),

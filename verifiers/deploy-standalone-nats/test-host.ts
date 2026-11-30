@@ -16,8 +16,19 @@
  * The run-side NATS checks need nats-server 2.14+ (NATS_SERVER_BIN or PATH)
  * and bun; without them they are skipped and the rest still runs.
  */
-import { execFileSync, spawn, type ChildProcess } from 'node:child_process'
-import { existsSync, readFileSync, rmSync } from 'node:fs'
+import {
+  execFileSync,
+  spawn,
+  spawnSync,
+  type ChildProcess,
+} from 'node:child_process'
+import {
+  existsSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { join } from 'node:path'
 import { connect } from '@nats-io/transport-node'
 import { jetstream, jetstreamManager } from '@nats-io/jetstream'
@@ -32,6 +43,7 @@ import {
 } from './broker.js'
 
 const SCENARIO = join(process.cwd(), 'scenarios', 'host')
+const MIXED = join(process.cwd(), 'scenarios', 'mixed')
 const PIKKU_BIN = join(
   process.cwd(),
   '..',
@@ -79,22 +91,19 @@ const check = async (name: string, fn: () => void | Promise<void>) => {
 }
 
 type Result = { code: number; output: string }
-const pikku = (...args: string[]): Result => {
-  try {
-    const output = execFileSync('node', [PIKKU_BIN, ...args], {
-      cwd: SCENARIO,
-      stdio: 'pipe',
-      timeout: 300_000,
-    })
-    return { code: 0, output: output.toString() }
-  } catch (error) {
-    const e = error as { status?: number; stdout?: Buffer; stderr?: Buffer }
-    return {
-      code: e.status ?? 1,
-      output: `${e.stdout?.toString() ?? ''}${e.stderr?.toString() ?? ''}`,
-    }
+const pikkuIn = (cwd: string, ...args: string[]): Result => {
+  // stderr too, on success as well: warnings go there.
+  const result = spawnSync('node', [PIKKU_BIN, ...args], {
+    cwd,
+    encoding: 'utf-8',
+    timeout: 300_000,
+  })
+  return {
+    code: result.status ?? 1,
+    output: `${result.stdout ?? ''}${result.stderr ?? ''}`,
   }
 }
+const pikku = (...args: string[]) => pikkuIn(SCENARIO, ...args)
 const plan = (...modules: string[]): Result => {
   rmSync(join(SCENARIO, '.deploy'), { recursive: true, force: true })
   return pikku(
@@ -234,14 +243,14 @@ if (!bunOk) {
 
       console.log('\nRun: with NATS_URL, the host module provides NATS')
       const port = await freePort()
-      const app = run({
-        PORT: String(port),
+      const natsEnv = {
         NATS_URL: broker.url,
         NATS_USER: stage.user,
         NATS_PASSWORD: stage.password,
         PIKKU_PROJECT: stage.project,
         PIKKU_STAGE: stage.stage,
-      })
+      }
+      const app = run({ ...natsEnv, PORT: String(port) })
       await check('the app sees the NATS queue and scheduler', async () => {
         await ready(app)
         const seen = await describeServices(port)
@@ -252,13 +261,22 @@ if (!bunOk) {
           throw new Error(JSON.stringify(seen))
       })
       await check(
-        'a job waiting on the stream before start runs once the workers start',
-        () =>
-          until('the early job', () =>
+        "a job waiting on the stream before start runs once the workers start, after the app's beforeStart",
+        async () => {
+          await until('the early job', () =>
             app.output().includes('job done early')
           ).catch((e) => {
             throw new Error(`${e.message}\n${app.output().slice(-1500)}`)
           })
+          const out = app.output()
+          if (
+            out.indexOf('HOST_VERIFIER app:beforeStart') >
+            out.indexOf('job started early')
+          )
+            throw new Error(
+              `the job ran before the app's beforeStart:\n${out.slice(-1500)}`
+            )
+        }
       )
       await check('a job enqueued over HTTP goes through NATS', async () => {
         await enqueue(port, 'n1')
@@ -271,7 +289,8 @@ if (!bunOk) {
         const info = await adminJsm.streams.info(streamOf(stage), {
           subjects_filter: `${prefixOf(stage)}._schedule.>`,
         })
-        if (Object.keys(info.state.subjects ?? {}).length !== 1)
+        // tick and slowTick
+        if (Object.keys(info.state.subjects ?? {}).length !== 2)
           throw new Error(JSON.stringify(info.state.subjects))
       })
       await check(
@@ -285,6 +304,28 @@ if (!bunOk) {
           if (!app.output().includes('job done slow'))
             throw new Error(
               `the in-flight job was cut off:\n${app.output().split('\n').slice(-25).join('\n')}`
+            )
+          if (code !== 0) throw new Error(`exited ${code}`)
+        }
+      )
+
+      const again = run({ ...natsEnv, PORT: String(await freePort()) })
+      await check(
+        "stopping lets a recurring fire in flight finish while the app's services are up",
+        async () => {
+          await ready(again)
+          // A fire exactly as the broker's schedule publishes it.
+          await jetstream(adminNc).publish(
+            `${prefixOf(stage)}.pikku-recurring-scheduled-task`,
+            JSON.stringify({ rpcName: 'slowTick' })
+          )
+          await until('the slow tick to start', () =>
+            again.output().includes('slow tick started')
+          )
+          const code = await stopAndWait(again)
+          if (!again.output().includes('slow tick done'))
+            throw new Error(
+              `the recurring fire was cut off:\n${again.output().split('\n').slice(-25).join('\n')}`
             )
           if (code !== 0) throw new Error(`exited ${code}`)
         }
@@ -365,6 +406,53 @@ if (!bunOk) {
   }
 }
 
+console.log('\nBuild and run: a host module inside the project')
+if (bunOk) {
+  // A requested host module that sits in the inspected source must not be
+  // taken for the app's own lifecycle: its hooks run once, as the host's.
+  const inProject = join(SCENARIO, 'src', 'in-project-host.ts')
+  writeFileSync(
+    inProject,
+    `import { pikkuPlatformServices, pikkuServerLifecycle } from '@pikku/core/lifecycle'
+export const createPlatformServices = pikkuPlatformServices(() => ({}))
+export const serverLifecycle = pikkuServerLifecycle({
+  beforeStart: async () => console.log('HOST_VERIFIER inproject:beforeStart'),
+  afterStop: async () => console.log('HOST_VERIFIER inproject:afterStop'),
+})
+`
+  )
+  try {
+    const built = plan('./src/in-project-host.ts')
+    await check('the build succeeds', () => {
+      if (built.code !== 0) throw new Error(built.output.slice(-1500))
+    })
+    if (built.code === 0) {
+      const port = await freePort()
+      const app = run({ PORT: String(port) })
+      await check(
+        "the host's hooks run once and the app's own lifecycle still runs",
+        async () => {
+          await ready(app)
+          await stopAndWait(app)
+          const seen = markers(app).filter((m) => !/appResource/.test(m))
+          const expected = [
+            'inproject:beforeStart',
+            'app:beforeStart',
+            'app:afterStart',
+            'app:beforeStop',
+            'app:afterStop',
+            'inproject:afterStop',
+          ]
+          if (seen.join() !== expected.join())
+            throw new Error(`got ${seen.join(', ')}`)
+        }
+      )
+    }
+  } finally {
+    rmSync(inProject, { force: true })
+  }
+}
+
 console.log('\nBuild: a provider that does not take the flag')
 await check('refuses the build, naming the flag and the provider', () => {
   rmSync(join(SCENARIO, '.deploy'), { recursive: true, force: true })
@@ -381,6 +469,115 @@ await check('refuses the build, naming the flag and the provider', () => {
   if (!/--platformServices/.test(refused.output))
     throw new Error(refused.output.slice(-1500))
 })
+
+console.log(
+  '\nTwo backends: `first` on standalone, `second` on a provider that does not take the flag'
+)
+rmSync(join(MIXED, '.deploy'), { recursive: true, force: true })
+rmSync(join(MIXED, '.pikku'), { recursive: true, force: true })
+const mixedAll = pikkuIn(MIXED, 'all')
+await check('the mixed project generates', () => {
+  if (mixedAll.code !== 0) throw new Error(mixedAll.output.slice(-1500))
+})
+await check(
+  'plan gives the modules to the backend whose provider takes them, and warns for the other',
+  () => {
+    const planned = pikkuIn(
+      MIXED,
+      'deploy',
+      'plan',
+      '--platformServices',
+      NATS_MODULE
+    )
+    if (planned.code !== 0) throw new Error(planned.output.slice(-1500))
+    if (
+      !/Backend 'second' \(plain\) does not take --platformServices/.test(
+        planned.output
+      )
+    )
+      throw new Error(planned.output.slice(-1500))
+    const generatedIn = (backend: string) => {
+      const dir = join(MIXED, '.deploy', backend, 'standalone')
+      return readdirSync(dir).some((unit) =>
+        existsSync(join(dir, unit, 'platform-services.gen.ts'))
+      )
+    }
+    if (!generatedIn('first')) throw new Error('first got no platform services')
+    if (generatedIn('second'))
+      throw new Error('second got platform services it does not take')
+  }
+)
+await check(
+  'apply refuses before anything builds when no selected backend takes the flag',
+  () => {
+    rmSync(join(MIXED, '.deploy'), { recursive: true, force: true })
+    const refused = pikkuIn(
+      MIXED,
+      'deploy',
+      'apply',
+      '--backend',
+      'second',
+      '--platformServices',
+      NATS_MODULE
+    )
+    if (refused.code === 0)
+      throw new Error(`the deploy succeeded:\n${refused.output.slice(-800)}`)
+    if (
+      !/Deploy provider 'plain' does not take --platformServices/.test(
+        refused.output
+      )
+    )
+      throw new Error(refused.output.slice(-1500))
+    if (existsSync(join(MIXED, '.deploy')))
+      throw new Error(
+        `a backend was built before the refusal:\n${refused.output.slice(-800)}`
+      )
+  }
+)
+
+console.log('\nBuild: a module named twice, and one with neither export')
+await check('a module named twice, by package and by file, is refused', () => {
+  const twice = pikku(
+    'deploy',
+    'plan',
+    '--platformServices',
+    NATS_MODULE,
+    '--platformServices',
+    join(
+      process.cwd(),
+      '..',
+      '..',
+      'packages',
+      'services',
+      'queue-nats',
+      'dist',
+      'platform-services.js'
+    )
+  )
+  if (twice.code === 0 || !/twice/.test(twice.output))
+    throw new Error(twice.output.slice(-1500))
+  if (/^\s+at /m.test(twice.output))
+    throw new Error(`a stack trace was printed:\n${twice.output.slice(-1500)}`)
+})
+await check(
+  'a module with neither export fails the build, not the process',
+  () => {
+    const typo = join(SCENARIO, 'typo-host.mjs')
+    writeFileSync(typo, 'export const createPlatformService = () => ({})\n')
+    try {
+      const refused = pikku('deploy', 'plan', '--platformServices', typo)
+      if (
+        refused.code === 0 ||
+        !/exports neither createPlatformServices nor serverLifecycle/.test(
+          refused.output
+        )
+      )
+        throw new Error(refused.output.slice(-1500))
+    } finally {
+      rmSync(typo, { force: true })
+    }
+  }
+)
 
 for (const proc of procs) proc.kill('SIGKILL')
 if (failures > 0) {

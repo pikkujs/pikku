@@ -10,6 +10,8 @@ import {
 } from 'node:fs'
 import { join } from 'node:path'
 import {
+  assertProviderTakesPlatformServices,
+  platformServicesPerBackend,
   PikkuPlatformServicesIgnoredError,
   PLATFORM_SERVICES_FILE,
   writeUnitPlatformServices,
@@ -98,7 +100,23 @@ describe('writeUnitPlatformServices', () => {
     )
     assert.match(
       content,
-      /\{ name: "\/host\/nats\.js", module: __pikkuHost0 as unknown as PlatformServicesModule \},\n  \{ name: "\/host\/tag\.js", module: __pikkuHost1/
+      /module: __pikkuHost0 as unknown as PlatformServicesModule \},\n  \{ name: "[^"]*host\/tag\.js", module: __pikkuHost1/
+    )
+  })
+
+  test("the generated file names a module by its package path or by a path from the unit, never the build machine's absolute path", async () => {
+    await run([
+      '/home/ci/project/node_modules/@pikku/queue-nats/dist/platform-services.js',
+      join(unitDir, '..', 'host', 'tag.js'),
+    ])
+    const content = file()
+    assert.match(
+      content,
+      /\{ name: "@pikku\/queue-nats\/dist\/platform-services\.js", module: __pikkuHost0/
+    )
+    assert.match(
+      content,
+      /\{ name: "\.\.\/host\/tag\.js", module: __pikkuHost1/
     )
   })
 
@@ -128,6 +146,97 @@ describe('writeUnitPlatformServices', () => {
     await assert.rejects(
       run('/cloud/platform.js', { requested: ['/host/nats.js'] }),
       /names its own platform services modules \(\/cloud\/platform\.js\)/
+    )
+  })
+})
+
+describe('assertProviderTakesPlatformServices', () => {
+  const provider = (platformServicesModule?: (ctx?: unknown) => unknown) =>
+    ({
+      name: 'p',
+      ...(platformServicesModule ? { platformServicesModule } : {}),
+    }) as never
+
+  test('nothing requested passes for any provider', () => {
+    assert.deepEqual(
+      assertProviderTakesPlatformServices(provider(), undefined),
+      []
+    )
+    assert.deepEqual(assertProviderTakesPlatformServices(provider(), []), [])
+  })
+
+  test('without a unit context, a provider that returns the modules passes', () => {
+    assert.deepEqual(
+      assertProviderTakesPlatformServices(
+        provider(() => ['/a.js', '/b.js']),
+        ['/a.js', '/b.js']
+      ),
+      ['/a.js', '/b.js']
+    )
+  })
+
+  test('without a unit context, a provider that names none or cannot answer is refused', () => {
+    assert.throws(
+      () => assertProviderTakesPlatformServices(provider(), ['/a.js']),
+      PikkuPlatformServicesIgnoredError
+    )
+    assert.throws(
+      () =>
+        assertProviderTakesPlatformServices(
+          provider((ctx: any) => ctx.unit.name),
+          ['/a.js']
+        ),
+      /Deploy provider 'p' does not take --platformServices/
+    )
+  })
+})
+
+describe('platformServicesPerBackend', () => {
+  const takes = {
+    name: 'standalone',
+    platformServicesModule: () => ['/a.js'],
+  } as never
+  const ignores = { name: 'cloudflare' } as never
+
+  test('nothing requested gives every backend nothing', () => {
+    const warnings: string[] = []
+    const chosen = platformServicesPerBackend(
+      [{ name: 'api', provider: ignores }],
+      [],
+      { warn: (m: string) => warnings.push(m) }
+    )
+    assert.deepEqual(chosen.get('api'), [])
+    assert.deepEqual(warnings, [])
+  })
+
+  test('backends whose provider takes the modules get them; the others build without, with a warning', () => {
+    const warnings: string[] = []
+    const chosen = platformServicesPerBackend(
+      [
+        { name: 'api', provider: takes },
+        { name: 'web', provider: ignores },
+      ],
+      ['/a.js'],
+      { warn: (m: string) => warnings.push(m) }
+    )
+    assert.deepEqual(chosen.get('api'), ['/a.js'])
+    assert.deepEqual(chosen.get('web'), [])
+    assert.equal(warnings.length, 1)
+    assert.match(
+      warnings[0]!,
+      /Backend 'web' \(cloudflare\) does not take --platformServices/
+    )
+  })
+
+  test('when no backend takes them the run is refused', () => {
+    assert.throws(
+      () =>
+        platformServicesPerBackend(
+          [{ name: 'web', provider: ignores }],
+          ['/a.js'],
+          { warn() {} }
+        ),
+      PikkuPlatformServicesIgnoredError
     )
   })
 })

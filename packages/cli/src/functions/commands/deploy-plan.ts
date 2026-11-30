@@ -11,7 +11,11 @@ import {
 import type { ProviderAdapter } from '@pikku/deploy'
 import type { DeployProvider } from '../../deploy/plan/provider.js'
 import { resolveProvider, getEntryContext } from './deploy-apply.js'
-import { resolveBuildPlatformServices } from './platform-services-option.js'
+import {
+  assertPlatformServicesExports,
+  resolveBuildPlatformServices,
+} from './platform-services-option.js'
+import { platformServicesPerBackend } from '../../deploy/platform-services.js'
 import {
   assertFrontendSupported,
   backendState,
@@ -81,6 +85,7 @@ export const deployPlan = pikkuSessionlessFunc<
       data?.platformServices,
       projectDir
     )
+    await assertPlatformServicesExports(platformServices)
     const backends = planBackendDeploys(config, {
       backend: data?.backend,
       provider: data?.provider,
@@ -97,14 +102,17 @@ export const deployPlan = pikkuSessionlessFunc<
     // provider, before the first backend builds.
     const providers = new Map<string, ProviderAdapter>()
     for (const backend of backends) {
-      providers.set(
-        backend.name,
-        await resolveProvider(config, backend.providerName, {
-          projectDir,
-          platformServices,
-        })
-      )
+      const provider = await resolveProvider(config, backend.providerName, {
+        projectDir,
+        platformServices,
+      })
+      providers.set(backend.name, provider)
     }
+    const backendPlatformServices = platformServicesPerBackend(
+      backends.map(({ name }) => ({ name, provider: providers.get(name)! })),
+      platformServices,
+      logger
+    )
     for (const frontend of planFrontendDeploys(
       config,
       { provider: data?.provider },
@@ -133,7 +141,7 @@ export const deployPlan = pikkuSessionlessFunc<
         debugArtifacts: data?.debugArtifacts ?? false,
         logger,
         bundler,
-        platformServices,
+        platformServices: backendPlatformServices.get(backend.name),
       })
 
       // Show plan
@@ -184,7 +192,7 @@ export const deployPlan = pikkuSessionlessFunc<
               codegenErrors: result.codegenErrors,
               summary: plan.summary,
               changeCount: plan.changes.length,
-              platformServices,
+              platformServices: backendPlatformServices.get(backend.name),
               artifacts: {
                 deploymentManifestPath: result.deploymentManifestPath,
                 infraPath: result.infraPath,

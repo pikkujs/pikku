@@ -374,6 +374,13 @@ export class NatsServiceFactory {
     return (await this.queueWorkers?.drain(timeoutMs)) ?? []
   }
 
+  /** Stop taking recurring fires and wait for the running ones to settle.
+   *  Returns `false` if some were still running at the timeout. Safe before
+   *  `init()`, and `close()` after it finds nothing left to drain. */
+  async drainScheduler(timeoutMs: number): Promise<boolean> {
+    return (await this.schedulerService?.drain(timeoutMs)) ?? true
+  }
+
   async close(): Promise<void> {
     // Guarded on the connection rather than on `initialized`, because the two
     // diverge exactly when it matters: if `init()` fails after `connect()`

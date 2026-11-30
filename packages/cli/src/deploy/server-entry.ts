@@ -11,8 +11,14 @@
 import type { EntryGenerationContext } from '@pikku/deploy'
 import { entryLifecycleVariable } from '@pikku/deploy'
 
+/** The host modules' lifecycles composed with the app's, when the unit has them. */
+const composedLifecycleVariable = '__pikkuServerLifecycle'
+
 export function generateServerEntrySource(ctx: EntryGenerationContext): string {
-  const lifecycle = entryLifecycleVariable(ctx)
+  const appLifecycle = entryLifecycleVariable(ctx)
+  const lifecycle = ctx.platformServices
+    ? composedLifecycleVariable
+    : appLifecycle
   const lines: string[] = [
     `// Generated server entry for "${ctx.unit.name}" (${ctx.unit.role})`,
     `import { PikkuBunServer } from '@pikku/bun-server'`,
@@ -27,11 +33,19 @@ export function generateServerEntrySource(ctx: EntryGenerationContext): string {
       : []),
     ...(ctx.platformServices
       ? [
-          `import { createPlatformServices } from '${ctx.platformServices.importPath}'`,
+          `import { createPlatformServices, serverLifecycle as __pikkuHostLifecycle } from '${ctx.platformServices.importPath}'`,
+          `import { composeServerLifecycles } from '@pikku/core/internal/platform-services'`,
         ]
       : []),
     `import '${ctx.bootstrapPath}'`,
     ``,
+    // The host's start hooks run before the app's and its stop hooks after.
+    ...(ctx.platformServices
+      ? [
+          `const ${composedLifecycleVariable} = composeServerLifecycles([__pikkuHostLifecycle${appLifecycle ? `, ${appLifecycle}` : ''}])`,
+          ``,
+        ]
+      : []),
     `const PORT = Number(process.env.PORT ?? 8080)`,
     ``,
     `async function main(): Promise<void> {`,

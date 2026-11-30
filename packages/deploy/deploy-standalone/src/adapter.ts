@@ -585,7 +585,7 @@ export class StandaloneProviderAdapter implements ProviderAdapter {
     if (!ctx.platformServices) return []
     return [
       `import { createPlatformServices, serverLifecycle as __pikkuHostLifecycle } from '${ctx.platformServices.importPath}'`,
-      `import { composeServerLifecycles } from '@pikku/core/lifecycle'`,
+      `import { composeServerLifecycles } from '@pikku/core/internal/platform-services'`,
     ]
   }
 

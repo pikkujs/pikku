@@ -1,0 +1,22 @@
+{
+  "$schema": "https://raw.githubusercontent.com/pikkujs/pikku/refs/heads/main/packages/cli/cli.schema.json",
+  "tsconfig": "./tsconfig.json",
+  "backends": {
+    "first": {
+      "filter": {},
+      "dev": { "port": 4101 },
+      "deploy": { "provider": "standalone" }
+    },
+    "second": {
+      "filter": {},
+      "dev": { "port": 4102 },
+      "deploy": { "provider": "plain" }
+    }
+  },
+  "deploy": {
+    "providers": {
+      "standalone": "@pikku/deploy-standalone",
+      "plain": "../host/plain-provider.mjs"
+    }
+  }
+}

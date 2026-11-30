@@ -43,7 +43,7 @@ const run = async (
   options: {
     env?: Record<string, string>
     config?: string
-    platformServices?: string
+    platformServices?: string[]
   } = {}
 ): Promise<Run> => {
   await clearLog()
@@ -56,9 +56,10 @@ const run = async (
         '--port',
         '0',
         ...(options.config ? ['-c', options.config] : []),
-        ...(options.platformServices
-          ? ['--platform-services', options.platformServices]
-          : []),
+        ...(options.platformServices ?? []).flatMap((module) => [
+          '--platform-services',
+          module,
+        ]),
       ],
       {
         cwd: scenario,
@@ -136,7 +137,7 @@ for (const command of ['dev', 'serve'] as const) {
   )
   await clearStopLog()
   const hosted = await run(command, {
-    platformServices: './host/platform-services.ts',
+    platformServices: ['./host/platform-services.ts'],
     env: { PIKKU_HOST_TAG: 'from-host', PIKKU_HOST_STOP_LOG: stopLogFile },
   })
   assert.deepEqual(
@@ -148,6 +149,24 @@ for (const command of ['dev', 'serve'] as const) {
     await getText(logStore, 'hooks', stopLogKey),
     'host:stop',
     `${command}: the host service's stop() ran at shutdown`
+  )
+}
+
+for (const command of ['dev', 'serve'] as const) {
+  console.log(
+    `--- pikku ${command}: stacked modules, and a host lifecycle around the app's ---`
+  )
+  const stacked = await run(command, {
+    platformServices: [
+      './host/platform-services.ts',
+      './host/lifecycle-host.ts',
+    ],
+    env: { PIKKU_HOST_TAG: 'from-host' },
+  })
+  assert.deepEqual(
+    stacked.lines,
+    ['host:beforeStart', ...appLines('from-host'), 'host:afterStop'],
+    `${command}: the host lifecycle ran around the app's. Output:\n${stacked.output.slice(-2000)}`
   )
 }
 

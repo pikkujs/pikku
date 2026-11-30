@@ -655,8 +655,8 @@ wireCLI({
         },
         platformServices: {
           description:
-            'Set by a host: a module (package or path) whose createPlatformServices replaces local services before the app builds its own',
-          type: 'string',
+            "Set by a host: a platform services module (package or path) whose createPlatformServices replaces local services before the app builds its own, and whose serverLifecycle runs around the app's. Repeat it to stack modules: they run in the order given",
+          type: 'string[]',
         },
       },
     }),
@@ -677,8 +677,8 @@ wireCLI({
         },
         platformServices: {
           description:
-            'Set by a host: a module (package or path) whose createPlatformServices replaces local services before the app builds its own',
-          type: 'string',
+            "Set by a host: a platform services module (package or path) whose createPlatformServices replaces local services before the app builds its own, and whose serverLifecycle runs around the app's. Repeat it to stack modules: they run in the order given",
+          type: 'string[]',
         },
         model: {
           description:

@@ -21,6 +21,7 @@ type NatsFactory = Pick<
   | 'getSchedulerService'
   | 'getQueueWorkers'
   | 'drainWorkers'
+  | 'drainScheduler'
   | 'close'
 >
 
@@ -33,10 +34,11 @@ export type NatsLifecycle = {
   registerQueues(logger: Logger | undefined): Promise<unknown>
   drainWorkers(timeoutMs: number): Promise<string[]>
   /**
-   * Lets the jobs in flight finish (up to 10s, then warns) and stops taking
-   * new ones, leaving the connection open. `stop()` does this, then closes.
+   * Stops taking new jobs and recurring fires and lets the ones in flight
+   * finish (up to 10s, then warns), leaving the connection open. `stop()` does
+   * this, then closes. Optional, so a hand-made `NatsLifecycle` still fits.
    */
-  drain(): Promise<void>
+  drain?(): Promise<void>
   close(): Promise<void>
   stop(): Promise<void>
 }
@@ -131,16 +133,27 @@ export const connectNats = async (
     drainWorkers: (timeoutMs) => factory.drainWorkers(timeoutMs),
     close: () => factory.close(),
     async drain() {
-      const unfinished = await factory.drainWorkers(DRAIN_TIMEOUT_MS)
-      if (unfinished.length > 0) {
+      const [workers, scheduler] = await Promise.allSettled([
+        factory.drainWorkers(DRAIN_TIMEOUT_MS),
+        factory.drainScheduler(DRAIN_TIMEOUT_MS),
+      ])
+      if (workers.status === 'fulfilled' && workers.value.length > 0) {
         logger?.warn(
-          `NATS queues still had jobs in flight after ${DRAIN_TIMEOUT_MS}ms: ${unfinished.join(', ')}. They are redelivered after ack_wait.`
+          `NATS queues still had jobs in flight after ${DRAIN_TIMEOUT_MS}ms: ${workers.value.join(', ')}. They are redelivered after ack_wait.`
         )
+      }
+      if (scheduler.status === 'fulfilled' && scheduler.value === false) {
+        logger?.warn(
+          `NATS recurring tasks were still running after ${DRAIN_TIMEOUT_MS}ms; they are redelivered after ack_wait.`
+        )
+      }
+      for (const result of [workers, scheduler]) {
+        if (result.status === 'rejected') throw result.reason
       }
     },
     async stop() {
       try {
-        await natsLifecycle.drain()
+        await natsLifecycle.drain!()
       } finally {
         await factory.close()
       }

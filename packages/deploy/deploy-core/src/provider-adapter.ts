@@ -260,9 +260,13 @@ export interface ProviderAdapter {
    * runs around the app's own. A provider that names one must import
    * `ctx.platformServices` in the entries it generates, and run its
    * `serverLifecycle` export.
+   *
+   * It is also called once without `ctx`, before anything builds, to check
+   * that the modules a host passed with `--platformServices` are taken: a
+   * provider that takes them returns them whatever the context.
    */
   platformServicesModule?(
-    ctx: EntryGenerationContext
+    ctx?: EntryGenerationContext
   ): string | readonly string[] | undefined
 
   /**
