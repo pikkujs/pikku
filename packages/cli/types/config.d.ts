@@ -196,6 +196,8 @@ export interface PikkuCLICoreOutputFiles {
   scenarioTypesFile: string
   /** The virtual users a scenario drives — distinct from `scopes/pikku-virtual-users.gen.ts`, which declares them. */
   virtualUsersWiringFile: string
+  /** Registers the declared virtual users and the environments' production flags in runtime state; imported by the bootstrap. */
+  virtualUsersMetaFile: string
   scenarioStepsFile: string
   scenarioStepsMetaFile: string
   scenarioStepsMetaJsonFile: string

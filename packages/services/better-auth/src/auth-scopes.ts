@@ -212,6 +212,13 @@ export const ADMIN_SCOPE_TREE = {
           read: {
             description: 'See virtual-user runs, their steps and schedules',
           },
+          run: {
+            description: 'Send a virtual user to use the application now',
+          },
+          schedule: {
+            description:
+              'Decide how often a virtual user uses the application on its own',
+          },
         },
       },
       audit: {

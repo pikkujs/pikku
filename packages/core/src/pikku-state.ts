@@ -179,6 +179,9 @@ const createEmptyPackageState = (): PikkuPackageState => ({
   analytics: {
     meta: null,
   },
+  virtualUsers: {
+    meta: null,
+  },
   misc: {
     errors: new Map(),
     schemas: new Map(),

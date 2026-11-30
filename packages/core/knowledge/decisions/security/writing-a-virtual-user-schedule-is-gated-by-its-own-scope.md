@@ -16,3 +16,9 @@ A scheduled tick has no caller. It runs as the reserved `pikku-platform` princip
 The store's own design is related. `claim` is a compare-and-set on `nextRunAt`, so two processes on the same cron cannot both dispatch the same virtual user (`virtual-user-schedule-store.ts:78-91`). Its doc says a second dispatch would mean "the same user acting twice over, at twice the budget" (`virtual-user-schedule-store.ts:82-86`).
 
 **What this rules out:** letting a caller who can read runs also create or change a schedule, and treating a schedule write as the same permission as a run.
+
+`@pikku/addon-admin`'s `admin:setVirtualUserSchedule` follows the same split. It
+needs `admin:virtualUsers:schedule`, while `admin:runVirtualUser` needs
+`admin:virtualUsers:run` and the reads need `admin:virtualUsers:read`
+(`packages/addon/pikku-admin/src/scopes.ts`). See
+[the admin virtual-user actions](../../../../addon/pikku-admin/knowledge/decisions/virtual-user-actions-run-core-rules-on-the-scaffold-worker.md).

@@ -4,7 +4,10 @@ import { writeFileInDir } from '../../../utils/file-writer.js'
 import { logCommandInfoAndTime } from '../../../middleware/log-command-info-and-time.js'
 import { serializeWorkflowTypes } from './serialize-workflow-types.js'
 import { serializeScenarioTypes } from './serialize-scenario-types.js'
-import { serializeVirtualUsers } from './serialize-virtual-users.js'
+import {
+  serializeVirtualUsers,
+  serializeVirtualUsersMeta,
+} from './serialize-virtual-users.js'
 import { resolveVirtualUsers } from '../../../utils/resolve-virtual-users.js'
 import { serializeWorkflowRegistration } from './serialize-workflow-registration.js'
 import { serializeWorkflowMap } from './serialize-workflow-map.js'
@@ -330,6 +333,17 @@ export const pikkuWorkflow = pikkuSessionlessFunc<
         join(config.outDir, 'workflow', 'virtual-users.gen.json'),
         JSON.stringify(virtualUsers, null, 2)
       )
+      if (!config.addon) {
+        await writeFileInDir(
+          logger,
+          config.virtualUsersMetaFile,
+          serializeVirtualUsersMeta(
+            virtualUsers,
+            config.environments ?? {},
+            Boolean(config.scaffold?.virtualUser)
+          )
+        )
+      }
     }
 
     // Fixed path getFeaturesMeta() reads. Written even when empty so the

@@ -541,6 +541,9 @@ export const allWorkflow = pikkuWorkflowComplexFunc<void, void>({
     // and a bundle that lost it fails to build rather than dropping events.
     if (!config.addon) {
       allImports.push(config.analyticsMetaFile)
+      // Unconditional for the same reason: pikkuWorkflow always writes it, and
+      // the admin addon's virtual-user actions read it in a deployed unit.
+      allImports.push(config.virtualUsersMetaFile)
     }
 
     if (agents || !config.addon) {

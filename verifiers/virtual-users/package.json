@@ -7,6 +7,7 @@
     "#pikku/*": "./.pikku/*/index.ts"
   },
   "dependencies": {
+    "@pikku/addon-admin": "workspace:*",
     "@pikku/better-auth": "workspace:*",
     "@pikku/core": "workspace:*",
     "@pikku/kysely": "workspace:*",
@@ -25,6 +26,6 @@
   "scripts": {
     "build": "tsc -b",
     "pikku": "pikku",
-    "test": "pikku && tsc -b && npx tsx --test src/tests/schedule.assert.ts src/tests/run.assert.ts"
+    "test": "pikku && tsc -b && npx tsx --test src/tests/schedule.assert.ts src/tests/run.assert.ts src/tests/admin.assert.ts"
   }
 }

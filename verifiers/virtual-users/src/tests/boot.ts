@@ -9,6 +9,8 @@ import {
   virtualUserScheduleSchema,
 } from '@pikku/kysely'
 
+import { pikkuState } from '@pikku/core/state'
+
 import '../../.pikku/pikku-bootstrap.gen.js'
 import { createSingletonServices } from '../services.js'
 import { createConfig } from '../config.js'
@@ -44,7 +46,11 @@ export const boot = async (
     },
   } as any
 
-  await createSingletonServices(
+  // The runner caches an addon's services on first use. Each boot is a fresh
+  // app with fresh stores, so the admin addon must not keep the last one's.
+  pikkuState('admin', 'package', 'singletonServices', null as any)
+
+  const services = await createSingletonServices(
     { ...(await createConfig()), nodeEnv } as any,
     {
       virtualUserRunStore,
@@ -53,5 +59,5 @@ export const boot = async (
       ...extra,
     } as any
   )
-  return { virtualUserRunStore, virtualUserScheduleStore, queued }
+  return { services, virtualUserRunStore, virtualUserScheduleStore, queued }
 }

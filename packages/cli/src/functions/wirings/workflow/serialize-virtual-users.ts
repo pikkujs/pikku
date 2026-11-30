@@ -9,21 +9,51 @@ import type { ResolvedVirtualUser } from '@pikku/core/services'
  * to arrive at the same one. Baking them here is what makes that a single fact
  * rather than three implementations of the same rule.
  */
+/**
+ * Projects `environments` down to the one flag the production rule reads. The
+ * rest of an entry is its apiUrl and paths, which belong to the machine running
+ * `pikku scenario` and have no business inside the deployed bundle.
+ */
+const productionFlags = (
+  environments: Readonly<Record<string, VirtualUserEnvironment>>
+): Record<string, { production?: true }> =>
+  Object.fromEntries(
+    Object.entries(environments).map(([name, environment]) => [
+      name,
+      environment.production ? { production: true } : {},
+    ])
+  )
+
+/**
+ * The module the bootstrap imports to register the declared virtual users in
+ * runtime state, where `@pikku/addon-admin` reads them to start a run or write a
+ * schedule. Data only: importing it loads no virtual-user runtime.
+ */
+export const serializeVirtualUsersMeta = (
+  virtualUsers: Record<string, ResolvedVirtualUser>,
+  environments: Readonly<Record<string, VirtualUserEnvironment>> = {},
+  runWorker = false
+): string =>
+  [
+    `/** Virtual users declared with defineVirtualUsers(), registered for the runtime */`,
+    `import { pikkuState } from '@pikku/core/state'`,
+    `import type { ResolvedVirtualUser } from '@pikku/core/services'`,
+    ``,
+    `pikkuState(null, 'virtualUsers', 'meta', {`,
+    `  virtualUsers: ${JSON.stringify(virtualUsers, null, 2).replace(/\n/g, '\n  ')} as Record<string, ResolvedVirtualUser>,`,
+    `  environments: ${JSON.stringify(productionFlags(environments), null, 2).replace(/\n/g, '\n  ')},`,
+    `  runWorker: ${runWorker},`,
+    `})`,
+    ``,
+  ].join('\n')
+
 export const serializeVirtualUsers = (
   virtualUsers: Record<string, ResolvedVirtualUser>,
   agentMapImportPath: string,
   rpcMapImportPath: string,
   environments: Readonly<Record<string, VirtualUserEnvironment>> = {}
 ) => {
-  // Only the flag the rule reads. The rest of an environment entry is its
-  // apiUrl and paths, which belong to the machine running `pikku scenario` and
-  // have no business inside the deployed bundle.
-  const projected = Object.fromEntries(
-    Object.entries(environments).map(([name, environment]) => [
-      name,
-      environment.production ? { production: true } : {},
-    ])
-  )
+  const projected = productionFlags(environments)
 
   return `/** Virtual users declared with defineVirtualUsers() */
 import { createHttpVirtualUsers } from '@pikku/core/virtual-user'

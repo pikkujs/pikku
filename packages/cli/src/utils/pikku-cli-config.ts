@@ -1298,6 +1298,16 @@ const _getPikkuCLIConfig = async (
         'pikku-virtual-users.gen.ts'
       )
     }
+    // Unlike the file above, this one is imported by the app bootstrap: it holds
+    // only data, so a deployed server can read what is declared without loading
+    // the virtual-user runtime.
+    if (!result.virtualUsersMetaFile) {
+      result.virtualUsersMetaFile = join(
+        result.outDir,
+        'workflow',
+        'pikku-virtual-users-meta.gen.ts'
+      )
+    }
     if (!result.scenarioStepsFile) {
       result.scenarioStepsFile = join(
         scenarioDir,

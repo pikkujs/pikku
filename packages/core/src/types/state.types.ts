@@ -1,3 +1,4 @@
+import type { ResolvedVirtualUser } from '../services/virtual-users-service.js'
 import type { EventHubDistributor } from '../wirings/channel/event-hub/event-hub-distributor.js'
 import type {
   CoreTriggerWebhookSource,
@@ -248,6 +249,25 @@ export interface PikkuPackageState {
      * the bootstrap imports. `null` until that module runs.
      */
     meta: Record<string, { name: string }> | null
+  }
+  virtualUsers: {
+    /**
+     * The virtual users the app declares with `defineVirtualUsers()`, and which
+     * of its configured environments are production, registered by the
+     * generated `workflow/pikku-virtual-users-meta.gen.ts` that the bootstrap
+     * imports. In runtime state rather than read through `metaService`, because
+     * no deploy runtime has the meta directory. `null` until that module runs.
+     */
+    meta: {
+      virtualUsers: Record<string, ResolvedVirtualUser>
+      environments: Record<string, { production?: boolean }>
+      /**
+       * Whether `scaffold.virtualUser` is on, and so whether anything consumes
+       * the `pikku-virtual-user-runs` queue. Decided at codegen, because a
+       * deploy unit's own state carries only its own queue workers.
+       */
+      runWorker: boolean
+    } | null
   }
   misc: {
     errors: Map<PikkuErrorConstructor, ErrorDetails>

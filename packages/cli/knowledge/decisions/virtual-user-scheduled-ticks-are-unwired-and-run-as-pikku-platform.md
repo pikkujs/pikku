@@ -41,3 +41,10 @@ at `serialize-virtual-user-functions.ts:562` with no wiring call.
 **What this rules out:** a scaffold that starts spending model budget on its own after
 `pikku all`, a scheduled run that runs under a person's session, and a scaffold that
 generates for a project without `@pikku/better-auth`.
+
+The scaffold's `runVirtualUser` stays the tick's entry point after
+`@pikku/addon-admin` gained `admin:runVirtualUser`. The admin function queues onto
+the same `pikku-virtual-user-runs` worker this scaffold wires, and it refuses
+when no worker consumes that queue. So the scaffold is still what runs the
+virtual users, and admin is a namespaced door into it. See
+`packages/addon/pikku-admin/knowledge/decisions/virtual-user-actions-run-core-rules-on-the-scaffold-worker.md`.
