@@ -560,6 +560,9 @@ func (s *Context) addFunctions(node *ast.Node) {
 			m.Permissions = pm
 		}
 	}
+	if handler != nil && !mock {
+		m.Throws = s.thrownErrors(handler)
+	}
 	m.ImplementationHash = implementationHash(wrapper, handler, objectNode, isDirect)
 	m.IsDirectFunction = tsutil.BoolPtr(isDirect)
 	m.SourceFile = sourceFile

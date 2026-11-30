@@ -16,7 +16,7 @@ export const cors = pikkuMiddlewareFactory<{
   origin?: string | string[] | true
   /** Methods a cross-origin caller may use. Defaults to the common six; a method missing here fails preflight rather than the request. */
   methods?: string[]
-  /** Request headers a caller may send. Defaults to content-type, authorization and x-api-key. */
+  /** Request headers a caller may send. Defaults to content-type, authorization, x-api-key and x-pikku-frame (the header a dev client adds when a host page shows it in a named iframe). */
   headers?: string[]
   /** Response headers the browser will let the caller's JavaScript read. Everything else is hidden from it even on a 200. */
   exposeHeaders?: string[]
@@ -28,7 +28,7 @@ export const cors = pikkuMiddlewareFactory<{
   ({
     origin = '*',
     methods = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-    headers = ['Content-Type', 'Authorization', 'x-api-key'],
+    headers = ['Content-Type', 'Authorization', 'x-api-key', 'x-pikku-frame'],
     exposeHeaders = [],
     credentials = false,
     maxAge = 86400,

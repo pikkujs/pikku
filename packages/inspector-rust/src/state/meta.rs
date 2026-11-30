@@ -64,6 +64,18 @@ pub struct WireRef {
     pub route: String,
 }
 
+/// A PikkuError subclass a function body constructs with `new`, with the status
+/// and message of its `addError` when known.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ThrownError {
+    pub name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub status: Option<f64>,
+    #[serde(skip_serializing_if = "is_empty_str")]
+    pub message: String,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AuditMeta {
@@ -217,6 +229,8 @@ pub struct FunctionMetaFields {
     pub description: Option<String>,
     #[serde(default, skip_serializing_if = "is_empty_vec")]
     pub errors: Vec<String>,
+    #[serde(default, skip_serializing_if = "is_empty_vec")]
+    pub throws: Vec<ThrownError>,
     #[serde(default, skip_serializing_if = "is_empty_vec")]
     pub middleware: Vec<WireRef>,
     #[serde(default, skip_serializing_if = "is_empty_vec")]

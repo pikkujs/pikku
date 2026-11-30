@@ -1,10 +1,24 @@
-export const serializeFetchWrapper = (routesMapPath: string) => {
+import { FRAME_NAME } from '../../mocks/mock-frames.js'
+
+/** Only when `scaffold.mock` is on: the frame header a host page's iframe name becomes, in a Vite dev build. */
+const mockConstructor = `    constructor(options?: ConstructorParameters<typeof CorePikkuFetch>[0]) {
+        super(options);
+        // Dev builds only: a host page that shows this app in a named iframe (the Studio canvas) tells the dev
+        // server which frame a call is from. A production bundle drops the whole branch.
+        const frame = (globalThis as { window?: { name?: string } }).window?.name;
+        // Only a name the dev server accepts is sent, so an odd window name can never make fetch throw.
+        if ((import.meta as { env?: { DEV?: boolean } }).env?.DEV && frame && /${FRAME_NAME.source}/.test(frame)) this.setHeader('x-pikku-frame', frame);
+    }
+
+`
+
+export const serializeFetchWrapper = (routesMapPath: string, mock = false) => {
   return `
 import { CorePikkuFetch, HTTPMethod } from '@pikku/fetch'
 import type { HTTPWiringsMap, HTTPWiringHandlerOf, HTTPWiringsWithMethod } from '${routesMapPath}'
 
 export class PikkuFetch extends CorePikkuFetch {
-    public async post<Route extends HTTPWiringsWithMethod<'POST'>>(
+${mock ? mockConstructor : ''}    public async post<Route extends HTTPWiringsWithMethod<'POST'>>(
         route: Route,
         ...args: null extends HTTPWiringHandlerOf<Route, 'POST'>['input']
             ? [data?: Exclude<HTTPWiringHandlerOf<Route, 'POST'>['input'], null>, options?: Omit<RequestInit, 'body'>]

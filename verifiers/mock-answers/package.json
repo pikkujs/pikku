@@ -1,0 +1,28 @@
+{
+  "name": "@pikku/verifiers-mock-answers",
+  "type": "module",
+  "private": true,
+  "description": "Checks that every error a function declares or throws resolves to a status, that pikku dev serves generated /mock answers that validate against the output schema, and that nothing serves them in production or under pikku serve",
+  "imports": {
+    "#pikku/*.js": "./.pikku/*.ts",
+    "#pikku/*": "./.pikku/*/index.ts"
+  },
+  "scripts": {
+    "tsc": "tsc --noEmit",
+    "test": "rm -rf .pikku && node ../../packages/cli/dist/bin/pikku.js && tsc --noEmit && npx tsx test-mock-answers.ts",
+    "ncu": "npx npm-check-updates",
+    "ncu:pikku": "npx npm-check-updates -f '/@pikku/.*/'"
+  },
+  "dependencies": {
+    "@pikku/core": "workspace:*",
+    "@pikku/schema-cfworker": "workspace:*",
+    "@pikku/templates-function-addon": "workspace:*"
+  },
+  "devDependencies": {
+    "@pikku/cli": "workspace:*",
+    "@standard-schema/spec": "^1.1.0",
+    "@types/node": "^26",
+    "ajv": "^8.20.0",
+    "zod": "^4"
+  }
+}

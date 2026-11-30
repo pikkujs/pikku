@@ -648,6 +648,9 @@ impl Context<'_> {
                 m.permissions = pm;
             }
         }
+        if let Some(handler) = handler {
+            m.throws = self.thrown_errors(handler);
+        }
         m.implementation_hash = implementation_hash(&wrapper, handler, object_node, is_direct);
         m.is_direct_function = Some(is_direct);
         m.source_file = source_file.clone();

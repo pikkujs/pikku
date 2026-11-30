@@ -326,7 +326,7 @@ describe('cors', () => {
 
       assert.strictEqual(
         response._headers['Access-Control-Allow-Headers'],
-        'Content-Type, Authorization, x-api-key'
+        'Content-Type, Authorization, x-api-key, x-pikku-frame'
       )
     })
 
