@@ -32,6 +32,10 @@ const fakeFactory = () => {
       calls.push(`drain:${ms}`)
       return ['slow']
     },
+    drainScheduler: async (ms: number) => {
+      calls.push(`drainScheduler:${ms}`)
+      return true
+    },
     close: async () => void calls.push('close'),
   }
   return { calls, factory, queueService, schedulerService }
@@ -146,7 +150,11 @@ describe('connectNats', () => {
     })
     fake.calls.length = 0
     await natsLifecycle.stop()
-    assert.deepEqual(fake.calls, ['drain:10000', 'close'])
+    assert.deepEqual(fake.calls.sort(), [
+      'close',
+      'drain:10000',
+      'drainScheduler:10000',
+    ])
     assert.match(warnings[0]!, /slow/)
   })
 
@@ -157,9 +165,21 @@ describe('connectNats', () => {
       warn: (m: string) => warnings.push(m),
     })
     fake.calls.length = 0
-    await natsLifecycle.drain()
-    assert.deepEqual(fake.calls, ['drain:10000'])
+    await natsLifecycle.drain!()
+    assert.deepEqual(fake.calls.sort(), ['drain:10000', 'drainScheduler:10000'])
     assert.match(warnings[0]!, /slow/)
+  })
+
+  test('drain warns when recurring fires were still running', async () => {
+    const fake = fakeFactory()
+    fake.factory.drainScheduler = async () => false
+    fake.factory.drainWorkers = async () => []
+    const warnings: string[] = []
+    const { natsLifecycle } = await connect(fake, {
+      warn: (m: string) => warnings.push(m),
+    })
+    await natsLifecycle.drain!()
+    assert.match(warnings.join(), /recurring tasks were still running/)
   })
 
   test('stop still closes the connection when the drain throws', async () => {
@@ -171,6 +191,10 @@ describe('connectNats', () => {
     const { natsLifecycle } = await connect(fake)
     fake.calls.length = 0
     await assert.rejects(natsLifecycle.stop(), /drain failed/)
-    assert.deepEqual(fake.calls, ['drain', 'close'])
+    assert.deepEqual(fake.calls.sort(), [
+      'close',
+      'drain',
+      'drainScheduler:10000',
+    ])
   })
 })

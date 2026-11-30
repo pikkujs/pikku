@@ -34,6 +34,8 @@ import {
 import { registerScenarioInstrumentation } from '../wirings/scenarios/register-scenario-instrumentation.js'
 import { createDevAgentRunner } from './dev-agent-runner.js'
 import { loadPlatformServicesOption } from './platform-services-option.js'
+import { appLifecycleFactory } from '../../deploy/platform-services.js'
+import { composeServerLifecycles } from '@pikku/core/internal/platform-services'
 import { resolveFrontendMount } from './serve-frontend.js'
 import { servedFrontend } from '../../utils/frontend.js'
 import { serverReadyLine } from '../../server/server-ready.js'
@@ -56,7 +58,7 @@ export const serve = pikkuSessionlessFunc<
     port?: string
     model?: string
     backend?: string
-    platformServices?: string
+    platformServices?: string[]
   },
   void
 >({
@@ -246,20 +248,20 @@ export const serve = pikkuSessionlessFunc<
       }
     )
 
-    const localServices = await loadPlatformServicesOption(
-      platformServices,
-      baseLocalServices,
-      {
-        rootDir: config.rootDir,
-        env: process.env,
-        requiredServices: [
-          ...new Set([
-            ...requiredServices,
-            ...(inspectorState.projectServicesRead ?? []),
-          ]),
-        ],
-      }
-    )
+    const {
+      services: localServices,
+      serverLifecycle: hostLifecycle,
+      paths: hostModulePaths,
+    } = await loadPlatformServicesOption(platformServices, baseLocalServices, {
+      rootDir: config.rootDir,
+      env: process.env,
+      requiredServices: [
+        ...new Set([
+          ...requiredServices,
+          ...(inspectorState.projectServicesRead ?? []),
+        ]),
+      ],
+    })
 
     const singletonServices = await userCreateSingletonServices(
       userConfig,
@@ -279,7 +281,10 @@ export const serve = pikkuSessionlessFunc<
     resolvedServices.workflowService?.wireQueueWorkers?.()
     wireAgentScorerQueueWorkers()
 
-    const { serverLifecycleFactory } = inspectorState.filesAndMethods
+    const serverLifecycleFactory = appLifecycleFactory(
+      inspectorState,
+      hostModulePaths
+    )
     const loadLifecycle = async () => {
       if (!serverLifecycleFactory) return undefined
       const m = await loadUserModule(serverLifecycleFactory.file)
@@ -306,7 +311,10 @@ export const serve = pikkuSessionlessFunc<
       { contentSigningJWT }
     )
 
-    const lifecycle = await loadLifecycle()
+    const appLifecycle = await loadLifecycle()
+    const lifecycle = hostLifecycle
+      ? composeServerLifecycles([hostLifecycle, appLifecycle])
+      : appLifecycle
 
     await pikkuServer.init()
     await lifecycle?.beforeStart?.(resolvedServices)

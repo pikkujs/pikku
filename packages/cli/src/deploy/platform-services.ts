@@ -1,5 +1,7 @@
+import { realpathSync } from 'node:fs'
 import { readFile, rm, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import type { InspectorState } from '@pikku/inspector'
+import { isAbsolute, join, relative } from 'node:path'
 import { PikkuError } from '@pikku/core/errors'
 import type {
   EntryGenerationContext,
@@ -40,7 +42,7 @@ export const readUnitRequiredServices = async (
  * The file a unit's entry imports to run the host's platform services modules.
  * It exports `createPlatformServices(env, runtime)`, which returns what the
  * entry already holds with what the modules return over it, in the order they
- * were given (`composePlatformServices` from `@pikku/core/lifecycle`), and
+ * were given (`composePlatformServices` from `@pikku/core/internal/platform-services`), and
  * `serverLifecycle`, the modules' own lifecycles in that order.
  *
  * Each module is imported as a namespace, so one that exports only
@@ -54,26 +56,30 @@ export const readUnitRequiredServices = async (
 export const serializePlatformServices = (options: {
   /** The import specifiers of the host's modules, in the order they run. */
   hostModules: readonly string[]
+  /** What warnings call each module, in the same order. Default: its specifier. */
+  names?: readonly string[]
   /** The services the unit reaches, handed to the host modules. */
   requiredServices: readonly string[]
   coercionMap?: Record<string, Record<string, string>>
 }): string => {
   const { hostModules, requiredServices, coercionMap } = options
+  const names = options.names ?? hostModules
   const coerce =
     coercionMap !== undefined && Object.keys(coercionMap).length > 0
 
   return [
     ...(coerce ? [`import { createCoercionPlugin } from '@pikku/kysely'`] : []),
-    `import { composePlatformServices, composeServerLifecycles, type PlatformServicesModule } from '@pikku/core/lifecycle'`,
+    `import { composePlatformServices, composeServerLifecycles } from '@pikku/core/internal/platform-services'`,
+    `import type { PlatformServicesModule } from '@pikku/core/lifecycle'`,
     ...hostModules.map(
       (hostModule, i) =>
         `import * as __pikkuHost${i} from ${JSON.stringify(hostModule)}`
     ),
     ``,
     `const hostModules = [`,
-    ...hostModules.map(
-      (hostModule, i) =>
-        `  { name: ${JSON.stringify(hostModule)}, module: __pikkuHost${i} as unknown as PlatformServicesModule },`
+    ...names.map(
+      (name, i) =>
+        `  { name: ${JSON.stringify(name)}, module: __pikkuHost${i} as unknown as PlatformServicesModule },`
     ),
     `]`,
     ``,
@@ -106,23 +112,110 @@ export const serializePlatformServices = (options: {
   ].join('\n')
 }
 
-/** The provider's platform services modules as a list, in the order they run. */
+/**
+ * What a module is called in the bundle's warnings: its path inside
+ * `node_modules`, else its path from the unit, so the build machine's absolute
+ * paths stay out of the deployed artifact's logs.
+ */
+const moduleName = (module: string, unitDir: string): string => {
+  const normalised = module.replace(/\\/g, '/')
+  const inPackages = normalised.lastIndexOf('/node_modules/')
+  if (inPackages !== -1)
+    return normalised.slice(inPackages + '/node_modules/'.length)
+  return isAbsolute(module)
+    ? relative(unitDir, module).replace(/\\/g, '/')
+    : module
+}
+
+/**
+ * The provider's platform services modules as a list, in the order they run.
+ * Without a unit's context (the check before any unit builds), a provider that
+ * cannot answer names none of the host's.
+ */
 const providerModules = (
   provider: ProviderAdapter,
-  ctx: EntryGenerationContext
+  ctx: EntryGenerationContext | undefined
 ): readonly string[] => {
-  const named = provider.platformServicesModule?.(ctx)
+  let named: string | readonly string[] | undefined
+  try {
+    named = provider.platformServicesModule?.(ctx)
+  } catch (error) {
+    if (ctx) throw error
+    return []
+  }
   if (!named) return []
   return typeof named === 'string' ? [named] : named
+}
+
+/**
+ * Refuses the modules the host passed with `--platformServices` when the
+ * provider does not return every one of them: it would build without them.
+ * Called once per provider before anything builds or deploys, and again for
+ * each unit.
+ */
+export const assertProviderTakesPlatformServices = (
+  provider: ProviderAdapter,
+  requested: readonly string[] | undefined,
+  ctx?: EntryGenerationContext
+): readonly string[] => {
+  const hostModules = providerModules(provider, ctx)
+  const ignored = (requested ?? []).filter(
+    (module) => !hostModules.includes(module)
+  )
+  if (ignored.length > 0) {
+    throw new PikkuPlatformServicesIgnoredError(
+      `Deploy provider '${provider.name}' does not take --platformServices: it names its own platform services modules (${hostModules.length > 0 ? hostModules.join(', ') : 'none'}), so ${ignored.join(', ')} would not be in the build. Drop the flag, or build with a provider that takes it (standalone).`
+    )
+  }
+  return hostModules
+}
+
+/**
+ * Which backends of a deploy run get the host's `--platformServices`: each one
+ * whose provider takes them. A backend whose provider does not is built
+ * without them, with a warning; when no backend's provider takes them the run
+ * is refused, before anything builds.
+ */
+export const platformServicesPerBackend = (
+  backends: ReadonlyArray<{ name: string; provider: ProviderAdapter }>,
+  requested: readonly string[],
+  logger: { warn(message: string): void }
+): Map<string, readonly string[]> => {
+  const chosen = new Map<string, readonly string[]>()
+  if (requested.length === 0) {
+    for (const { name } of backends) chosen.set(name, [])
+    return chosen
+  }
+  let refusal: unknown
+  for (const { name, provider } of backends) {
+    try {
+      assertProviderTakesPlatformServices(provider, requested)
+      chosen.set(name, requested)
+    } catch (error) {
+      if (!(error instanceof PikkuPlatformServicesIgnoredError)) throw error
+      refusal ??= error
+      chosen.set(name, [])
+    }
+  }
+  if ([...chosen.values()].every((modules) => modules.length === 0)) {
+    throw refusal
+  }
+  for (const { name, provider } of backends) {
+    if (chosen.get(name)!.length === 0) {
+      logger.warn(
+        `Backend '${name}' (${provider.name}) does not take --platformServices, so it is built without ${requested.join(', ')}.`
+      )
+    }
+  }
+  return chosen
 }
 
 /**
  * Writes the platform services file for a unit whose provider names host
  * modules, or removes a stale one and returns undefined when it names none.
  *
- * `requested` is what the host passed with `--platformServices`. A provider
- * that does not return every one of them would build without them, so the
- * build is refused instead.
+ * `requested` is what the host passed with `--platformServices`; see
+ * {@link assertProviderTakesPlatformServices}.
  */
 export async function writeUnitPlatformServices(options: {
   provider: ProviderAdapter
@@ -136,15 +229,11 @@ export async function writeUnitPlatformServices(options: {
 }): Promise<EntryPlatformServices | undefined> {
   const { provider, ctx } = options
   const file = join(ctx.unitDir, PLATFORM_SERVICES_FILE)
-  const hostModules = providerModules(provider, ctx)
-  const ignored = (options.requested ?? []).filter(
-    (module) => !hostModules.includes(module)
+  const hostModules = assertProviderTakesPlatformServices(
+    provider,
+    options.requested,
+    ctx
   )
-  if (ignored.length > 0) {
-    throw new PikkuPlatformServicesIgnoredError(
-      `Deploy provider '${provider.name}' does not take --platformServices: it names its own platform services modules (${hostModules.length > 0 ? hostModules.join(', ') : 'none'}), so ${ignored.join(', ')} would not be in the build. Drop the flag, or build with a provider that takes it (standalone).`
-    )
-  }
   if (hostModules.length === 0) {
     await rm(file, { force: true })
     return undefined
@@ -154,6 +243,7 @@ export async function writeUnitPlatformServices(options: {
     file,
     serializePlatformServices({
       hostModules,
+      names: hostModules.map((module) => moduleName(module, ctx.unitDir)),
       coercionMap: ctx.coercionMap,
       requiredServices: [
         ...new Set([
@@ -172,3 +262,33 @@ export async function writeUnitPlatformServices(options: {
  * PikkuError, so the runner prints the message without a stack trace.
  */
 export class PikkuPlatformServicesIgnoredError extends PikkuError {}
+
+const realFile = (file: string): string => {
+  try {
+    return realpathSync(file)
+  } catch {
+    return file
+  }
+}
+
+/**
+ * The app's own lifecycle export. A host module the build was given with
+ * `--platformServices` runs through the host composition, so when it sits in
+ * the inspected source its `pikkuServerLifecycle` is not the app's: it is left
+ * out, and the one that remains is the app's.
+ */
+export const appLifecycleFactory = (
+  state: Pick<InspectorState, 'filesAndMethods' | 'serverLifecycleFactories'>,
+  hostModules: readonly string[]
+): { file: string; variable: string } | undefined => {
+  const chosen = state.filesAndMethods.serverLifecycleFactory
+  if (hostModules.length === 0) return chosen
+  const hosts = new Set(hostModules.map(realFile))
+  const candidates = [...(state.serverLifecycleFactories ?? new Map())]
+    .filter(([file]) => !hosts.has(realFile(file)))
+    .flatMap(([file, exports]) =>
+      exports.map(({ variable }) => ({ file, variable }))
+    )
+  if (chosen && !hosts.has(realFile(chosen.file))) return chosen
+  return candidates.length === 1 ? candidates[0] : undefined
+}

@@ -50,14 +50,44 @@ describe('generateServerEntrySource', () => {
     )
     const at = (needle: string) => source.indexOf(needle)
     assert.ok(
-      at('__pikkuLifecycle?.beforeStart') < at('server.start()') &&
-        at('server.start()') < at('__pikkuLifecycle?.afterStart'),
+      at('__pikkuServerLifecycle?.beforeStart') < at('server.start()') &&
+        at('server.start()') < at('__pikkuServerLifecycle?.afterStart'),
       'the start hooks run around server.start()'
+    )
+  })
+})
+
+describe('generateServerEntrySource host lifecycle', () => {
+  test("the host modules' lifecycle is composed before the app's and drives every hook", () => {
+    const source = generateServerEntrySource(
+      ctx({ lifecycle, platformServices })
     )
     assert.match(
       source,
-      /enableExitOnSignals\(\{ beforeStop: \(\) => __pikkuLifecycle\?\.beforeStop.*afterStop: \(\) => __pikkuLifecycle\?\.afterStop/
+      /import \{ createPlatformServices, serverLifecycle as __pikkuHostLifecycle \} from '\.\/platform-services\.gen\.js'/
     )
+    assert.match(
+      source,
+      /const __pikkuServerLifecycle = composeServerLifecycles\(\[__pikkuHostLifecycle, __pikkuLifecycle\]\)/
+    )
+    const at = (needle: string) => source.indexOf(needle)
+    assert.ok(
+      at("pikkuState(null, 'package', 'singletonServices'") <
+        at('__pikkuServerLifecycle?.beforeStart') &&
+        at('__pikkuServerLifecycle?.beforeStart') < at('server.start()') &&
+        at('server.start()') < at('__pikkuServerLifecycle?.afterStart')
+    )
+    assert.match(
+      source,
+      /enableExitOnSignals\(\{ beforeStop: \(\) => __pikkuServerLifecycle\?\.beforeStop.*afterStop: \(\) => __pikkuServerLifecycle\?\.afterStop/
+    )
+    assert.doesNotMatch(source, /__pikkuLifecycle\?\./)
+  })
+
+  test('with no app lifecycle the host lifecycle still runs', () => {
+    const source = generateServerEntrySource(ctx({ platformServices }))
+    assert.match(source, /composeServerLifecycles\(\[__pikkuHostLifecycle\]\)/)
+    assert.match(source, /__pikkuServerLifecycle\?\.beforeStart/)
   })
 })
 

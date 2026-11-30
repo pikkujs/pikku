@@ -33,7 +33,7 @@ describe('@pikku/queue-nats/platform-services', () => {
     )
   })
 
-  test('the lifecycle registers the queues before start and drains them before stop', async () => {
+  test("the lifecycle registers the queues after start, once the app's beforeStart has run, and drains them before stop", async () => {
     const calls: string[] = []
     const services = {
       logger: 'logger',
@@ -43,13 +43,14 @@ describe('@pikku/queue-nats/platform-services', () => {
         drain: async () => void calls.push('drain'),
       },
     } as never
-    await serverLifecycle.beforeStart!(services)
+    assert.equal(serverLifecycle.beforeStart, undefined)
+    await serverLifecycle.afterStart!(services)
     await serverLifecycle.beforeStop!(services)
     assert.deepEqual(calls, ['register:logger', 'drain'])
   })
 
   test('the lifecycle does nothing when NATS was not connected', async () => {
-    await serverLifecycle.beforeStart!({} as never)
+    await serverLifecycle.afterStart!({} as never)
     await serverLifecycle.beforeStop!({} as never)
   })
 })

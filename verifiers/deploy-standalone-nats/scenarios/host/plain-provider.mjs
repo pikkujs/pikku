@@ -4,6 +4,8 @@
 import { StandaloneProviderAdapter } from '@pikku/deploy-standalone'
 
 class PlainProviderAdapter extends StandaloneProviderAdapter {
+  name = 'plain'
+
   platformServicesModule() {
     return undefined
   }

@@ -15,7 +15,11 @@ import {
 } from '../../deploy/build-pipeline.js'
 import { DEFAULT_DEPLOY_PROVIDER } from '../../deploy/resolve-deploy.js'
 import { nativeSidecars } from '../../utils/frontend.js'
-import { resolveBuildPlatformServices } from './platform-services-option.js'
+import {
+  assertPlatformServicesExports,
+  resolveBuildPlatformServices,
+} from './platform-services-option.js'
+import { platformServicesPerBackend } from '../../deploy/platform-services.js'
 import { resolveEsmOnlyEntry } from '../../utils/resolve-esm-entry.js'
 import {
   assertFrontendSupported,
@@ -397,6 +401,7 @@ export const deployApply = pikkuSessionlessFunc<
     const platformServices = fromPlan
       ? []
       : resolveBuildPlatformServices(data?.platformServices, projectDir)
+    await assertPlatformServicesExports(platformServices)
     const backends = planBackendDeploys(config, {
       backend: data?.backend,
       provider: data?.provider,
@@ -410,8 +415,8 @@ export const deployApply = pikkuSessionlessFunc<
       return
     }
     // Every backend's provider is resolved before the first one builds, so a
-    // missing package or an unsupported --runtime stops the run before any
-    // backend has deployed.
+    // missing package, an unsupported --runtime or --platformServices that no
+    // backend's provider takes stops the run before any backend has deployed.
     const providers = new Map<string, ProviderAdapter>()
     for (const backend of backends) {
       const provider = await resolveProvider(config, backend.providerName, {
@@ -422,6 +427,11 @@ export const deployApply = pikkuSessionlessFunc<
       assertRuntime(provider, data?.runtime)
       providers.set(backend.name, provider)
     }
+    const backendPlatformServices = platformServicesPerBackend(
+      backends.map(({ name }) => ({ name, provider: providers.get(name)! })),
+      platformServices,
+      logger
+    )
     const frontends = planFrontendDeploys(
       config,
       { provider: data?.provider },
@@ -506,7 +516,7 @@ export const deployApply = pikkuSessionlessFunc<
         debugArtifacts: data?.debugArtifacts ?? false,
         logger,
         bundler,
-        platformServices,
+        platformServices: backendPlatformServices.get(backend.name),
       })
 
       if (buildResult.manifest.units.length === 0) {

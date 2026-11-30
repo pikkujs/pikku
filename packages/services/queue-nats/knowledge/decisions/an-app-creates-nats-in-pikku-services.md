@@ -34,15 +34,19 @@ once.
   `connectNats`: any other variable missing refuses to start, as below. This
   refines "no in-memory fallback" for the host module only; `connectNats` itself
   still refuses a missing `NATS_URL`.
-- Its `serverLifecycle` calls `registerQueues` in `beforeStart`, after the
+- Its `serverLifecycle` calls `registerQueues` in `afterStart`: after the
   singletons exist (a job already waiting on the stream would otherwise run into
-  a runtime with none), and `natsLifecycle.drain()` in `beforeStop`. The drain
-  cannot be left to `stop()`: a host's services come first in
-  `singletonServices`, so `natsLifecycle` stops after the app's own services,
-  and a draining job would use a closed database. `drain()` keeps the
-  connection; `stop()` drains again (a no-op) and closes it.
+  a runtime with none) and after the app's own `beforeStart`. In `beforeStop` it
+  calls `natsLifecycle.drain()`, which stops taking queue jobs and recurring
+  fires and waits for the ones in flight. The drain cannot be left to `stop()`:
+  a host's services come first in `singletonServices`, so `natsLifecycle` and
+  the scheduler stop after the app's own services, and a draining job or fire
+  would use a closed database, fail and be redelivered. `drain()` keeps the
+  connection; `stop()` finds nothing left to drain and closes it. `drain` is
+  optional on the `NatsLifecycle` type, so a hand-made one still fits.
 - `@pikku/cli` depends on `@pikku/queue-nats`, so a project that installs the
-  CLI can name the module without listing it.
+  CLI from npm can name the module without listing it. A compiled `pikku`
+  binary cannot: the project lists `@pikku/queue-nats` itself.
 - An app that also calls `connectNats` itself while the host names the module
   opens two connections and registers its workers twice; its own
   `queueService` wins, with the usual warning. A host should not pass the module

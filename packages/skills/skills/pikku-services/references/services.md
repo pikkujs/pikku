@@ -129,15 +129,26 @@ export const createPlatformServices = pikkuPlatformServices(
 
 - A deploy provider names it with `platformServicesModule(ctx)`. A standalone
   build takes it from the host: `pikku deploy plan`, `pikku deploy apply` and
-  `pikku ci` accept `--platformServices <module>`, repeatable (modules run in
-  the order given; a later one's key wins, with a warning). Any other provider
-  refuses the flag. `pikku dev` and `pikku serve` take one
-  `--platform-services <module>`. There is no config key: the host chooses, not
-  the project.
-- The module may also export a `serverLifecycle` (`pikkuServerLifecycle`). A
-  built entry runs it around the app's: it starts before the app's hooks and
-  stops after them. Start queue workers there, never in
-  `createPlatformServices`, which runs before the singletons exist.
+  `pikku ci -p` accept `--platformServices <module>`, repeatable (modules run in
+  the order given; a later one's key wins, with a warning). `pikku dev` and
+  `pikku serve` take `--platform-services <module>` the same way. There is no
+  config key: the host chooses, not the project.
+- The modules are chosen when the build is made: `deploy apply --fromPlan` does
+  not build, so it ignores `--platformServices` with a warning. Pass them to the
+  `deploy plan` that makes the plan.
+- Only backends whose provider takes the modules (`standalone`) get them; the
+  others are built without them, with a warning. With none, the run is refused.
+  Use `--backend <name>` to pick one.
+- The build refuses a module named twice, one with neither export, one that
+  would bundle a second `@pikku/core`, and a package it cannot find. A compiled
+  `pikku` binary cannot fall back to its own install: add the package to the
+  project.
+- The module may also export a `serverLifecycle` (`pikkuServerLifecycle`).
+  Built entries, `pikku dev` and `pikku serve` run it around the app's: it starts
+  before the app's hooks and stops after them. Start queue workers in its
+  `afterStart` (after the app's `beforeStart`), never in
+  `createPlatformServices`, which runs before the singletons exist; drain in its
+  `beforeStop`.
 - For NATS, do not add NATS code to the app: the host names
   `@pikku/queue-nats/platform-services`. It connects only when `NATS_URL` is
   set, so the same build runs in memory anywhere else.

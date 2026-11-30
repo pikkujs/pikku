@@ -135,6 +135,64 @@ describe('pikku ci', () => {
     await expectClean(f)
   })
 
+  test('a host module inside the project keeps the app lifecycle and is bundled from the worktree', async () => {
+    const src = join(f.repo, 'packages', 'functions', 'src')
+    writeFileSync(
+      join(src, 'lifecycle.ts'),
+      `import { pikkuServerLifecycle } from '#pikku/setup'
+export const lifecycle = pikkuServerLifecycle({ beforeStart: async () => {} })
+`
+    )
+    writeFileSync(
+      join(src, 'host-services.ts'),
+      `import { pikkuServerLifecycle } from '#pikku/setup'
+export const createPlatformServices = async () => ({})
+export const serverLifecycle = pikkuServerLifecycle({ beforeStart: async () => {} })
+`
+    )
+    await commit(f.repo, 'a host module in the project')
+    try {
+      const hosted = await ci(
+        f,
+        '-p',
+        'standalone',
+        '--platformServices',
+        './packages/functions/src/host-services.ts'
+      )
+      expectPassed(hosted)
+      const standalone = join(f.repo, '.deploy', 'standalone')
+      const unit = readdirSync(standalone)
+        .map((name) => join(standalone, name))
+        .find((dir) => existsSync(join(dir, 'entry.ts')))
+      assert.ok(unit, 'no unit directory with an entry')
+      const entry = readFileSync(join(unit, 'entry.ts'), 'utf8')
+      assert.match(
+        entry,
+        /import \{ lifecycle as __pikkuLifecycle \} from '[^']*lifecycle\.js'/,
+        "the app's own lifecycle was dropped"
+      )
+      const generated = readFileSync(
+        join(unit, 'platform-services.gen.ts'),
+        'utf8'
+      )
+      assert.match(generated, /host-services\.ts/)
+      assert.ok(
+        !generated.includes(join(f.repo, 'packages')),
+        `the host module comes from the original checkout:\n${generated}`
+      )
+    } finally {
+      await git(
+        f.repo,
+        'rm',
+        '-q',
+        'packages/functions/src/lifecycle.ts',
+        'packages/functions/src/host-services.ts'
+      )
+      await commit(f.repo, 'remove the host module')
+    }
+    await expectClean(f)
+  })
+
   test('a failed step stops the run, exits non-zero and cleans up', async () => {
     await setTestScript(f, 'echo tail-marker && exit 3')
     const run = await ci(f, '-p', 'standalone')

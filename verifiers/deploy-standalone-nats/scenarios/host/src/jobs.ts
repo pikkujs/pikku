@@ -54,3 +54,15 @@ export const tick = pikkuSessionlessFunc<void, void>({
     logger.info('HOST_VERIFIER cron fired')
   },
 })
+
+/** A recurring task still running at SIGTERM: it must finish while the app's
+ *  own services are up. */
+export const slowTick = pikkuSessionlessFunc<void, void>({
+  auth: false,
+  func: async ({ logger, appResource }) => {
+    logger.info('HOST_VERIFIER slow tick started')
+    await new Promise((resolve) => setTimeout(resolve, 3000))
+    appResource.use('slow tick')
+    logger.info('HOST_VERIFIER slow tick done')
+  },
+})

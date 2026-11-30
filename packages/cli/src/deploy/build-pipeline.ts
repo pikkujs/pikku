@@ -41,6 +41,8 @@ import type { BundleResult } from './bundler/types.js'
 import type { EntryGenerationContext, ProviderAdapter } from '@pikku/deploy'
 import {
   readUnitRequiredServices,
+  appLifecycleFactory,
+  assertProviderTakesPlatformServices,
   writeUnitPlatformServices,
 } from './platform-services.js'
 import { detectDatabaseDialect } from '../utils/database-dialect.js'
@@ -311,11 +313,12 @@ export async function resolveStandaloneDb(
  * they are the app's own code and have to run in the app's own process, with
  * the services that process built.
  */
-function resolveLifecycle(
+export function resolveLifecycle(
   unitDir: string,
-  state: InspectorState
+  state: InspectorState,
+  hostModules: readonly string[] = []
 ): { importPath: string; variable: string } | undefined {
-  const factory = state.filesAndMethods.serverLifecycleFactory
+  const factory = appLifecycleFactory(state, hostModules)
   if (!factory) return undefined
 
   let rel = relative(unitDir, factory.file).replace(/\\/g, '/')
@@ -397,6 +400,7 @@ export async function runBuildPipeline(options: {
     logger,
     bundler,
   } = options
+  assertProviderTakesPlatformServices(provider, options.platformServices)
   const deployDir = options.deployDir ?? join(projectDir, '.deploy')
   const providerDir = join(deployDir, provider.deployDirName)
 
@@ -503,7 +507,11 @@ export async function runBuildPipeline(options: {
             : undefined,
         }
       ),
-      lifecycle: resolveLifecycle(unitDir, inspectorState),
+      lifecycle: resolveLifecycle(
+        unitDir,
+        inspectorState,
+        options.platformServices
+      ),
       coercionMap: readCoercionMap(join(pikkuDir, 'db', 'coercion.gen.ts')),
     }
     ctx.platformServices = await writeUnitPlatformServices({
@@ -708,7 +716,11 @@ export async function runBuildPipeline(options: {
           unit,
           inspectorState
         ) as EntryGenerationContext),
-        lifecycle: resolveLifecycle(unitDir, inspectorState),
+        lifecycle: resolveLifecycle(
+          unitDir,
+          inspectorState,
+          options.platformServices
+        ),
         coercionMap,
       }
       ctx.platformServices = await writeUnitPlatformServices({

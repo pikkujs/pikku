@@ -51,6 +51,7 @@
     "./channel/local": "./dist/wirings/channel/local/index.js",
     "./channel/serverless": "./dist/wirings/channel/serverless/index.js",
     "./internal/event-hub": "./dist/wirings/channel/event-hub/index.js",
+    "./internal/platform-services": "./dist/compose-platform-services.js",
     "./http": "./dist/wirings/http/index.js",
     "./mesh": "./dist/mesh.js",
     "./queue": "./dist/wirings/queue/index.js",

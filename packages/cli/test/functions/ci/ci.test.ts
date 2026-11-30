@@ -299,19 +299,27 @@ describe('ciStageCommand', () => {
     assert.equal(plan.at(-1), `--config=${run.configFile}`)
   })
 
-  test('a host path is made absolute against the project, a package is kept', () => {
+  test('a host path outside the project stays absolute, one inside moves into the worktree, a package is kept', () => {
+    const moved = (path: string) => path.replace('/project', '/wt/project')
     assert.deepEqual(
       ciPlatformServices(
-        ['./host/tag.js', '/abs/x.js', '@pikku/queue-nats/platform-services'],
-        '/project'
+        [
+          './src/host.ts',
+          '/abs/x.js',
+          '../beside/y.js',
+          '@pikku/queue-nats/platform-services',
+        ],
+        '/project',
+        moved
       ),
       [
-        '/project/host/tag.js',
+        '/wt/project/src/host.ts',
         '/abs/x.js',
+        '/beside/y.js',
         '@pikku/queue-nats/platform-services',
       ]
     )
-    assert.deepEqual(ciPlatformServices(undefined, '/project'), [])
+    assert.deepEqual(ciPlatformServices(undefined, '/project', moved), [])
   })
 
   test('the child environment is non-interactive and loses DATABASE_URL when asked', () => {

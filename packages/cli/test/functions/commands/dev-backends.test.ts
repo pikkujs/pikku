@@ -81,7 +81,7 @@ describe('planDev', () => {
         test: true,
         model: 'a:b/c',
         hmr: false,
-        platformServices: './host.ts',
+        platformServices: ['./host.ts', '@host/queue'],
       },
     })
     assert.equal(plan.mode, 'parent')
@@ -94,6 +94,7 @@ describe('planDev', () => {
         '--model=a:b/c',
         '--no-hmr',
         '--platform-services=./host.ts',
+        '--platform-services=@host/queue',
       ]) {
         assert.ok(args.includes(flag), `${flag} in ${args.join(' ')}`)
       }

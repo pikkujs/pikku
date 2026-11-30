@@ -168,17 +168,23 @@ const stageCommand = (stage: CiStage, run: CiRun): CiCommand => {
 }
 
 /**
- * The host's `--platformServices` for the plan stage. The stages run in a
- * throwaway worktree, so a path is made absolute against the project the host
- * named it from; a package is left for the worktree's own install to resolve.
+ * The host's `--platformServices` for the plan stage, which runs in a throwaway
+ * worktree. A path inside the project is moved into the worktree with
+ * `moved`, so the bundle takes the file from the commit under test and the
+ * build knows it is the host's, not the app's lifecycle. A path outside the
+ * project is made absolute; a package is left for the worktree's own install.
  */
 export const ciPlatformServices = (
   modules: readonly string[] | undefined,
-  rootDir: string
+  rootDir: string,
+  moved: (path: string) => string
 ): string[] =>
-  (modules ?? []).map((module) =>
-    isPathSpecifier(module) ? resolve(rootDir, module) : module
-  )
+  (modules ?? []).map((module) => {
+    if (!isPathSpecifier(module)) return module
+    const path = resolve(rootDir, module)
+    const inside = relative(rootDir, path)
+    return inside.startsWith('..') || isAbsolute(inside) ? path : moved(path)
+  })
 
 /** Every child pikku reads the same config as the run, not one it finds itself. */
 export const ciStageCommand = (stage: CiStage, run: CiRun): CiCommand => {

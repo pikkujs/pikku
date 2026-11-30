@@ -26,44 +26,83 @@ the build's job, not each host's.
 ## A standalone build takes the host's modules
 
 `standalone` names no module of its own, so the host passes them:
-`--platformServices <module>` on `deploy plan`, `deploy apply` and `ci` (which
+`--platformServices <module>` on `deploy plan`, `deploy apply` and `ci -p` (which
 hands it to its plan stage). It is a flag, not an environment variable: it shows
 in `--help`, matches the dev/serve option, and does not leak into every child
-process. `deploy plan` resolves each module to a file from the project first,
-then from the CLI's own install, so a package the CLI depends on
-(`@pikku/queue-nats/platform-services`) works without the project listing it,
-while a hoisted install still bundles the project's one `@pikku/core`.
+process.
 
-The build refuses the flag when the provider does not return every module the
-host named (`writeUnitPlatformServices`, the one place that knows both). Building
-without it would look like success and run on the wrong services.
+Resolution (`resolveBuildPlatformServices` in the CLI):
+
+- A package is resolved from the project first, so the bundle uses the project's
+  one `@pikku/core`, then from the CLI's own install, so
+  `@pikku/queue-nats/platform-services` works without the project listing it. A
+  compiled `pikku` binary resolves its own packages inside its embedded
+  filesystem, which a bundler cannot read, so it has no fallback and says so.
+- A module named twice, by the same path or by its package and its file, is
+  refused: it would run, and connect, twice.
+- A module whose imports reach a different `@pikku/core` than the project's is
+  refused (state survives on `globalThis`, `instanceof` does not), and so is a
+  project core without `./internal/platform-services`, which the generated
+  entry imports.
+- Each module is loaded once at build, so one with neither export fails the
+  build rather than the deployed process.
+- `ci` moves a path inside the project into the worktree (`moved()`): the build
+  must take the file from the commit under test, and the lifecycle exclusion
+  below compares the path the inspector saw in the worktree.
+
+Which backends get them: each backend whose provider takes them
+(`platformServicesPerBackend`). A provider takes them when
+`platformServicesModule()` without a unit context returns every one; a provider
+that does not, or that throws without a context, builds without them, with a
+warning. When no backend of the run takes them the run is refused before
+anything builds or deploys, and `runBuildPipeline` and each unit check again.
+Refusing a whole mixed-provider project would leave it no way to use the flag;
+building a refusing backend silently without them would look like success.
 
 ## Several modules, in order
 
-The flag repeats. `composePlatformServices` in `@pikku/core/lifecycle` is the
-one merge: modules run in the order given, each over what the ones before it
-returned, and a later module's key replaces an earlier one's with a warning
-naming both, the same rule as an app's own service over a host's. The CLI's
-`--platform-services` and the generated `platform-services.gen.ts` both call it.
+The flag repeats. `composePlatformServices` in
+`@pikku/core/internal/platform-services` is the one merge: modules run in the
+order given, each over what the ones before it returned, and a later module's
+key replaces an earlier one's with a warning naming both, the same rule as an
+app's own service over a host's. `pikku dev`, `pikku serve` and the generated
+`platform-services.gen.ts` all call it.
+
+It and `composeServerLifecycles` are internal, not public API: a host module's
+author writes `createPlatformServices` with `pikkuPlatformServices` and
+`serverLifecycle` with `pikkuServerLifecycle`, and only the runtime composes
+them. `PlatformServicesModule`, the shape of such a module's exports, is the one
+public type.
 
 ## A host module's server lifecycle
 
-A module may export `serverLifecycle` (`pikkuServerLifecycle`). The generated
-file exports the modules' lifecycles composed in order
-(`composeServerLifecycles`), and the standalone entry composes that with the
-app's: host hooks start first and stop last. This is where a host starts work
-that needs the singletons, such as queue workers: `createPlatformServices` runs
-before `pikkuState(... 'singletonServices')` is set, and a durable queue would
-deliver a waiting job into a runtime that has none.
+A module may export `serverLifecycle` (`pikkuServerLifecycle`). The standalone
+entry, the generic server entry, `pikku dev` and `pikku serve` compose it with
+the app's: host hooks start first and stop last.
+
+- Work that takes jobs or requests starts in the host's `afterStart`, not
+  `beforeStart`: `createPlatformServices` runs before the singletons are set, and
+  the app's `beforeStart` (a seed, a schema probe) must finish before the first
+  job, which a durable queue may already be holding.
+- A start hook that rejects stops what already started, in reverse, before the
+  error is rethrown: a host's workers are drained rather than cut off when the
+  app fails to start.
+- A stop hook that rejects does not skip the rest. The first error is rethrown
+  for the caller to log, later ones are logged where they happen, so each is
+  logged once.
+- A requested host module inside the inspected source is left out of the app's
+  lifecycle discovery (`appLifecycleFactory`), so its hooks run once, as the
+  host's, and the app's own export is still found. An unrequested file there
+  that exports a `pikkuServerLifecycle` still makes the app's ambiguous; the
+  `deploy-standalone-nats` verifier keeps its `hosts/` under `ignoreFiles` for
+  that reason.
 
 Stop order is a trap here: host services come first in `singletonServices`, so
 `stopSingletonServices` stops them last, after the app's own services. A host
-service that must finish work while the app's are still up (draining queue
-jobs) does it in `beforeStop`, which runs before any singleton stops.
-`verifiers/deploy-standalone-nats/test-host.ts` fails without that drain.
-
-`pikku dev` and `pikku serve` do not run a host module's lifecycle yet: they
-take one module and run only its `createPlatformServices`.
+service that must finish work while the app's are still up (queue jobs and
+recurring fires in flight) drains in `beforeStop`, which runs before any
+singleton stops. `verifiers/deploy-standalone-nats/test-host.ts` fails without
+that drain.
 
 ## What it rules out
 
