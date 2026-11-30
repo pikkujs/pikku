@@ -1,5 +1,8 @@
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
+import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 
 import {
   resolveScenarioBrowserProvider,
@@ -142,6 +145,37 @@ describe('resolveScenarioBrowserProvider', () => {
     },
     browserScenarios: ['codeEditorScenario'],
     ...overrides,
+  })
+
+  test("the driver is the project's own, resolved from its root rather than from the CLI's location", async () => {
+    // A linked or global CLI resolves bare specifiers from its own folder, where the project's driver is not; a
+    // second copy found there clashes with the project's (Playwright refuses to load twice).
+    const root = realpathSync(
+      mkdtempSync(join(tmpdir(), 'pikku-browser-driver-'))
+    )
+    const dir = join(root, 'node_modules', 'only-in-this-project')
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(join(root, 'package.json'), JSON.stringify({ name: 'app' }))
+    writeFileSync(
+      join(dir, 'package.json'),
+      JSON.stringify({
+        name: 'only-in-this-project',
+        type: 'module',
+        exports: './index.js',
+      })
+    )
+    writeFileSync(
+      join(dir, 'index.js'),
+      'export const built = []\n' +
+        'export class PlaywrightScenarioBrowserProvider { constructor(o) { built.push(o) } async sessionFor() { return {} } async close() {} }\n' +
+        'export const browserConfigFromEnv = (o) => ({ ...o })\n'
+    )
+    const provider = await resolveScenarioBrowserProvider({
+      ...options(),
+      driver: 'only-in-this-project',
+      root,
+    })
+    assert.ok(provider)
   })
 
   test('an environment with browser steps but no appUrl fails before a scenario runs', async () => {

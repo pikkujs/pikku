@@ -31,6 +31,7 @@ export const createSingletonServices = pikkuAddonServices(
       webhookService,
       virtualUserRunStore,
       virtualUserScheduleStore,
+      content,
     }
   ) => ({
     secretAdminService: new SecretAdminService(secrets),
@@ -51,5 +52,6 @@ export const createSingletonServices = pikkuAddonServices(
     webhookService,
     virtualUserRunStore,
     virtualUserScheduleStore,
+    content,
   })
 )

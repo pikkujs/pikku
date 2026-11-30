@@ -7,6 +7,9 @@
  * making the driver's optional isolation and diagnostics safe to call
  * unconditionally.
  */
+import { createRequire } from 'node:module'
+import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import type {
   ScenarioArtifact,
   ScenarioBrowserFailure,
@@ -98,8 +101,33 @@ export interface ResolveScenarioBrowserProviderOptions {
   browserScenarios: string[]
   /** Package to drive the browser. Defaults to `@pikku/playwright`. */
   driver?: string
+  /** The project's root: the driver is the one installed there. */
+  root?: string
   importDriver?: (specifier: string) => Promise<ScenarioBrowserDriver>
 }
+
+/**
+ * Imports the browser driver the project installed, resolved from its root. A
+ * bare import resolves from this CLI's own location, which a linked or global
+ * CLI does not share with the project: it then finds no driver, or a second
+ * copy of it, which Playwright refuses to load beside the project's. Falls back
+ * to the bare import when the project resolves none.
+ */
+export const importFromProject =
+  (root: string | undefined) =>
+  async (specifier: string): Promise<ScenarioBrowserDriver> => {
+    let resolved: string | undefined
+    if (root) {
+      try {
+        resolved = createRequire(join(root, 'package.json')).resolve(specifier)
+      } catch {
+        resolved = undefined
+      }
+    }
+    return (await import(
+      resolved ? pathToFileURL(resolved).href : specifier
+    )) as ScenarioBrowserDriver
+  }
 
 /**
  * What the driver answered with, once it has had its say about `appUrl`.
@@ -135,8 +163,8 @@ export const resolveScenarioBrowserProvider = async ({
   capture,
   browserScenarios,
   driver = DEFAULT_BROWSER_DRIVER,
-  importDriver = (specifier) =>
-    import(specifier) as unknown as Promise<ScenarioBrowserDriver>,
+  root,
+  importDriver = importFromProject(root),
 }: ResolveScenarioBrowserProviderOptions): Promise<ScenarioBrowserProvider> => {
   const module = await importDriver(driver).catch((cause: unknown) => {
     const install =
