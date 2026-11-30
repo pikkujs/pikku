@@ -32,8 +32,15 @@ const log = (line: string): Promise<void> => {
 export const serverLifecycle = {
   beforeStart: () => log('host:beforeStart'),
   // PIKKU_HOST_FAIL_STOP makes it fail, to show the rest of shutdown still runs.
+  // PIKKU_HOST_SLOW_STOP makes it log and take a moment, so a second signal can
+  // arrive while shutdown is still running.
   beforeStop: async () => {
-    if (new LocalVariablesService().get<string>('PIKKU_HOST_FAIL_STOP')) {
+    const variables = new LocalVariablesService()
+    if (variables.get<string>('PIKKU_HOST_SLOW_STOP')) {
+      await log('host:beforeStop')
+      await new Promise((resolve) => setTimeout(resolve, 1500))
+    }
+    if (variables.get<string>('PIKKU_HOST_FAIL_STOP')) {
       throw new Error('host beforeStop failed')
     }
   },

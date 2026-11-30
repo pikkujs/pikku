@@ -33,6 +33,7 @@ import {
   spy,
 } from '@pikku/core/services'
 import { stopSingletonServices } from '@pikku/core/utils'
+import { onShutdownSignals } from '@pikku/core/lifecycle'
 import { pikkuState } from '@pikku/core/state'
 import { createAnalyticsSinks } from '@pikku/core/analytics'
 import { installEventHubDistributor } from '@pikku/core/internal/event-hub'
@@ -807,13 +808,12 @@ export const dev = pikkuSessionlessFunc<
       }
     }
     // Fire-and-forget signal handler: the finally block always exits the process,
-    // so there is no caller to propagate a rejection to.
-    for (const signal of ['SIGINT', 'SIGTERM'] as const) {
-      process.once(signal, () => {
-        logger.info('Stopping dev server...')
-        void shutdown(0)
-      })
-    }
+    // so there is no caller to propagate a rejection to. A second signal while
+    // it stops is ignored, so the stop hooks never run twice.
+    onShutdownSignals(() => {
+      logger.info('Stopping dev server...')
+      return shutdown(0)
+    })
 
     if (!(await launchFrontends(`http://${hostname}:${boundPort}`, shutdown))) {
       return

@@ -44,6 +44,10 @@ const run = async (
     env?: Record<string, string>
     config?: string
     platformServices?: string[]
+    /** How the run is stopped. Default SIGINT, as Ctrl-C sends it. */
+    signal?: NodeJS.Signals
+    /** Sends the same signal again this long after the first, mid-shutdown. */
+    secondSignalAfterMs?: number
   } = {}
 ): Promise<Run> => {
   await clearLog()
@@ -86,9 +90,19 @@ const run = async (
       if (!ready && /pikku: ready on /.test(output)) {
         ready = true
         // Give the post-start work a moment to settle before interrupting.
+        const signal = options.signal ?? 'SIGINT'
         setTimeout(() => {
           interrupted = true
-          process.kill(-child.pid!, 'SIGINT')
+          process.kill(-child.pid!, signal)
+          if (options.secondSignalAfterMs !== undefined) {
+            setTimeout(() => {
+              try {
+                process.kill(-child.pid!, signal)
+              } catch {
+                // Already gone.
+              }
+            }, options.secondSignalAfterMs)
+          }
         }, 500)
       }
     }
@@ -203,6 +217,47 @@ for (const command of ['dev', 'serve'] as const) {
     1,
     `${command}: the failure is logged once. Output:\n${failing.output.slice(-2000)}`
   )
+}
+
+for (const command of ['dev', 'serve'] as const) {
+  console.log(
+    `--- pikku ${command}: SIGTERM, sent twice, runs the shutdown hooks once ---`
+  )
+  await clearStopLog()
+  const terminated = await run(command, {
+    platformServices: [
+      './host/platform-services.ts',
+      './host/lifecycle-host.ts',
+    ],
+    env: {
+      PIKKU_HOST_TAG: 'from-host',
+      PIKKU_HOST_STOP_LOG: stopLogFile,
+      PIKKU_HOST_SLOW_STOP: '1',
+    },
+    signal: 'SIGTERM',
+    secondSignalAfterMs: 300,
+  })
+  assert.deepEqual(
+    terminated.lines,
+    [
+      'host:beforeStart',
+      'app:beforeStart hostTag=from-host',
+      'app:afterStart',
+      'app:beforeStop',
+      'host:beforeStop',
+      'app:afterStop',
+      'host:afterStop',
+    ],
+    `${command}: SIGTERM ran the host's beforeStop and afterStop once each. Output:\n${terminated.output.slice(-2000)}`
+  )
+  assert.equal(
+    (await hasKey(logStore, 'hooks', stopLogKey))
+      ? await getText(logStore, 'hooks', stopLogKey)
+      : '',
+    'host:stop',
+    `${command}: the singleton services were stopped on SIGTERM`
+  )
+  assert.equal(terminated.code, 0, `${command}: exited 0 on SIGTERM`)
 }
 
 for (const command of ['dev', 'serve'] as const) {
