@@ -1,7 +1,7 @@
 import { wireHTTP } from '#pikku/http'
 import { ref } from '#pikku/function'
 import { addHTTPMiddleware } from '@pikku/core/http'
-import { cors } from '@pikku/core/middleware'
+import { cors } from '#pikku/middleware'
 import {
   exportProjects,
   getProject,
