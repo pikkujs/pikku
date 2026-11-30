@@ -96,7 +96,10 @@ the app's: host hooks start first and stop last.
   file and to leave those files out of the app's lifecycle discovery
   (`appLifecycleFactory`), so a module the provider names by itself is never
   also taken for the app's lifecycle and run twice, and the app's own export is
-  still found beside it. `pikku dev` and `pikku serve` leave out the modules
+  still found beside it. A provider may name a module by a path relative to the
+  unit directory, as the generated import uses it; the exclusion resolves it
+  against that same directory (`hostModuleFile`), never the process's working
+  directory, so the import and the exclusion name one file. `pikku dev` and `pikku serve` leave out the modules
   they were given. An unrequested file in the source that exports a
   `pikkuServerLifecycle` still makes the app's ambiguous; the
   `deploy-standalone-nats` verifier keeps its `hosts/` under `ignoreFiles` for

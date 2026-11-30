@@ -162,9 +162,10 @@ existing stream `pikku_<project>_<stage>` and never creates it. It reads
 start when one is missing. It returns `queueService`, `schedulerService` and
 `natsLifecycle`. It registers the queue workers in `afterStart`. In
 `beforeStop` it stops taking queue jobs and recurring fires and waits up to 10
-seconds for the ones running; after that it warns and shutdown goes on, and a
-job still running is redelivered after its `ack_wait` (15 minutes by default),
-so it may run twice. Without
+seconds for the ones running; after that it warns and shutdown goes on. A job
+that finishes before the connection closes is still acknowledged; one that does
+not may be redelivered after its `ack_wait` (15 minutes by default) and run
+again, so keep jobs idempotent. Without
 `NATS_URL` it returns nothing, so the same build runs on the in-memory queue
 anywhere. `@pikku/cli` depends on `@pikku/queue-nats`, so a project that
 installs the CLI from npm can name it:
