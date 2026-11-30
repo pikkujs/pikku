@@ -54,10 +54,11 @@ once.
 - `stop()` calls `drain()` again, which finds no consumers left and returns at
   once without waiting for those handlers. It then closes the factory: the
   scheduler and workers stop and the connection drains (pending acks and
-  publishes flush) and closes. A handler still running then cannot ack.
-- An unacked message is redelivered after `ack_wait`: the worker's
+  publishes flush) and closes. A handler that finishes before then still acks;
+  one still running when the connection closes cannot.
+- A message left unacked is redelivered after `ack_wait`: the worker's
   `lockDuration`, 15 minutes by default, and 15 minutes for recurring fires. So
-  a job or fire that outlives the 10 seconds can run twice, and a shutdown never
+  a job or fire that outlives the 10 seconds may run twice, and a shutdown never
   takes more than about 10 seconds for the drain however long a job is.
 - Without a prior `drain()` (an app that calls `connectNats` itself and lets
   `stopSingletonServices` stop it), `stop()` does the same 10-second drain

@@ -690,7 +690,8 @@ export const dev = pikkuSessionlessFunc<
 
     const serverLifecycleFactory = appLifecycleFactory(
       inspectorState,
-      hostModulePaths
+      hostModulePaths,
+      config.rootDir
     )
     const loadLifecycle = async () => {
       if (!serverLifecycleFactory) return undefined

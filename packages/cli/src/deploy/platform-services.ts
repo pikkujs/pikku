@@ -1,7 +1,7 @@
 import { realpathSync } from 'node:fs'
 import { readFile, rm, writeFile } from 'node:fs/promises'
 import type { InspectorState } from '@pikku/inspector'
-import { isAbsolute, join, relative } from 'node:path'
+import { isAbsolute, join, relative, resolve } from 'node:path'
 import { PikkuError } from '@pikku/core/errors'
 import type {
   EntryGenerationContext,
@@ -240,7 +240,7 @@ export function resolveLifecycle(
   state: Pick<InspectorState, 'filesAndMethods' | 'serverLifecycleFactories'>,
   hostModules: readonly string[] = []
 ): { importPath: string; variable: string } | undefined {
-  const factory = appLifecycleFactory(state, hostModules)
+  const factory = appLifecycleFactory(state, hostModules, unitDir)
   if (!factory) return undefined
 
   let rel = relative(unitDir, factory.file).replace(/\\/g, '/')
@@ -338,6 +338,16 @@ const realFile = (file: string): string => {
 }
 
 /**
+ * The file a host module specifier names, for comparing with the files the
+ * inspector saw: a relative one is resolved against `baseDir`, the directory
+ * the import that uses it is written in (the unit's, for a generated entry);
+ * an absolute one is kept; a package specifier is kept as it is, since a
+ * package is never inspected source.
+ */
+export const hostModuleFile = (module: string, baseDir: string): string =>
+  module.startsWith('.') ? resolve(baseDir, module) : module
+
+/**
  * The app's own lifecycle export. A host module the build was given with
  * `--platformServices` runs through the host composition, so when it sits in
  * the inspected source its `pikkuServerLifecycle` is not the app's: it is left
@@ -345,11 +355,14 @@ const realFile = (file: string): string => {
  */
 export const appLifecycleFactory = (
   state: Pick<InspectorState, 'filesAndMethods' | 'serverLifecycleFactories'>,
-  hostModules: readonly string[]
+  hostModules: readonly string[],
+  baseDir: string
 ): { file: string; variable: string } | undefined => {
   const chosen = state.filesAndMethods.serverLifecycleFactory
   if (hostModules.length === 0) return chosen
-  const hosts = new Set(hostModules.map(realFile))
+  const hosts = new Set(
+    hostModules.map((module) => realFile(hostModuleFile(module, baseDir)))
+  )
   const candidates = [...(state.serverLifecycleFactories ?? new Map())]
     .filter(([file]) => !hosts.has(realFile(file)))
     .flatMap(([file, exports]) =>

@@ -35,7 +35,8 @@ export type NatsLifecycle = {
   drainWorkers(timeoutMs: number): Promise<string[]>
   /**
    * Stops taking new jobs and recurring fires and waits up to 10s for the ones
-   * running, then warns and returns even if some still are; those are
+   * running, then warns and returns even if some still are. One that finishes
+   * before the connection closes still acks; one that does not may be
    * redelivered after `ack_wait`. Leaves the connection open. `stop()` calls
    * it, then closes. Optional, so a hand-made `NatsLifecycle` still fits.
    */
@@ -140,12 +141,12 @@ export const connectNats = async (
       ])
       if (workers.status === 'fulfilled' && workers.value.length > 0) {
         logger?.warn(
-          `NATS queues still had jobs in flight after ${DRAIN_TIMEOUT_MS}ms: ${workers.value.join(', ')}. They are redelivered after ack_wait.`
+          `NATS queues still had jobs in flight after ${DRAIN_TIMEOUT_MS}ms: ${workers.value.join(', ')}. Any not finished when the connection closes may be redelivered after ack_wait.`
         )
       }
       if (scheduler.status === 'fulfilled' && scheduler.value === false) {
         logger?.warn(
-          `NATS recurring tasks were still running after ${DRAIN_TIMEOUT_MS}ms; they are redelivered after ack_wait.`
+          `NATS recurring tasks were still running after ${DRAIN_TIMEOUT_MS}ms; any not finished when the connection closes may be redelivered after ack_wait.`
         )
       }
       for (const result of [workers, scheduler]) {

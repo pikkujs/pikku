@@ -397,7 +397,7 @@ export class NatsServiceFactory {
     )
     if (firesSettled === false) {
       console.warn(
-        `NATS recurring tasks were still running after ${SCHEDULER_DRAIN_TIMEOUT_MS}ms; they are redelivered after ack_wait.`
+        `NATS recurring tasks were still running after ${SCHEDULER_DRAIN_TIMEOUT_MS}ms; any not finished when the connection closes may be redelivered after ack_wait.`
       )
     }
     await this.schedulerService?.stop()

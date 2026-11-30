@@ -142,4 +142,57 @@ describe('prepareUnitPlatformServices', () => {
       rmSync(dir, { recursive: true, force: true })
     }
   })
+
+  test('a provider naming the module by a path relative to the unit is matched by its file', async () => {
+    const dir = unitDir()
+    try {
+      const ctx = { unit: { name: 'api' }, unitDir: dir } as Record<string, any>
+      const hostFile = join(dir, '..', 'src', 'host.ts')
+      await prepareUnitPlatformServices({
+        provider: {
+          name: 'self',
+          platformServicesModule: () => '../src/host.ts',
+        } as never,
+        ctx: ctx as never,
+        state: state(
+          { file: hostFile, variable: 'serverLifecycle' },
+          { [hostFile]: ['serverLifecycle'] }
+        ),
+        requiredServices: new Set(),
+      })
+      assert.equal(ctx.lifecycle, undefined, 'its hooks would run twice')
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+})
+
+describe('resolveLifecycle with a relative host specifier', () => {
+  test('resolves it against the unit, not the working directory', () => {
+    assert.equal(
+      resolveLifecycle(
+        '/p/.deploy/u',
+        state(
+          { file: '/p/src/host.ts', variable: 'serverLifecycle' },
+          { '/p/src/host.ts': ['serverLifecycle'] }
+        ),
+        ['../../src/host.ts']
+      ),
+      undefined
+    )
+  })
+
+  test('a bare package specifier is left as it is', () => {
+    assert.deepEqual(
+      resolveLifecycle(
+        '/p/.deploy/u',
+        state(
+          { file: '/p/src/lifecycle.ts', variable: 'lifecycle' },
+          { '/p/src/lifecycle.ts': ['lifecycle'] }
+        ),
+        ['@host/platform']
+      ),
+      { importPath: '../../src/lifecycle.js', variable: 'lifecycle' }
+    )
+  })
 })
