@@ -43,20 +43,24 @@ const load = () => {
 }
 
 const files = {
-  '/.mocks/listJobs/healthy.json': async () => [{ id: 'j1' }],
-  '/.mocks/listJobs/empty.json': async () => [],
-  '/.mocks/listJobs/slow.json': async () => [{ id: 'slow' }],
-  '/.mocks/listJobs/error.json': async () => ({ message: 'jobs are down' }),
-  '/.mocks/listJobs/forbidden.json': async () => ({}),
-  '/.mocks/draftQuote/healthy.json': async () => ({ quoteId: 'q1' }),
-}
-const meta = {
-  '/.mocks/listJobs/healthy.meta.json': { state: 'healthy', default: true },
-  '/.mocks/listJobs/empty.meta.json': { state: 'empty' },
-  '/.mocks/listJobs/slow.meta.json': { state: 'healthy', delayMs: 60 },
-  '/.mocks/listJobs/error.meta.json': { state: 'error', status: 503 },
-  '/.mocks/listJobs/forbidden.meta.json': { status: 403 },
-  '/.mocks/draftQuote/healthy.meta.json': { default: true },
+  '/.mocks/listJobs/healthy.json': {
+    state: 'healthy',
+    default: true,
+    data: [{ id: 'j1' }],
+  },
+  '/.mocks/listJobs/empty.json': { state: 'empty', data: [] },
+  '/.mocks/listJobs/slow.json': {
+    state: 'healthy',
+    delayMs: 60,
+    data: [{ id: 'slow' }],
+  },
+  '/.mocks/listJobs/error.json': {
+    state: 'error',
+    status: 503,
+    data: { message: 'jobs are down' },
+  },
+  '/.mocks/listJobs/forbidden.json': { status: 403, data: {} },
+  '/.mocks/draftQuote/healthy.json': { default: true, data: { quoteId: 'q1' } },
 }
 
 const fakeFallback = () => {
@@ -80,7 +84,7 @@ const fakeFallback = () => {
 describe('mock client', () => {
   test('answers the default scenario, then the selected one, then the default again', async () => {
     const { api } = load()
-    api.registerMocks(files, meta)
+    api.registerMocks(files)
     const pikku = api.createMockPikkuClient([])
     assert.deepStrictEqual(await pikku.rpc.invoke('listJobs', {}), [
       { id: 'j1' },
@@ -107,7 +111,7 @@ describe('mock client', () => {
 
   test('waits the delayMs a scenario meta asks for', async () => {
     const { api } = load()
-    api.registerMocks(files, meta)
+    api.registerMocks(files)
     api.setMockScenario('listJobs', 'slow')
     const started = Date.now()
     await api.createMockPikkuClient([]).rpc.invoke('listJobs', {})
@@ -116,7 +120,7 @@ describe('mock client', () => {
 
   test('an error scenario rejects with its status, its message and the file as body', async () => {
     const { api } = load()
-    api.registerMocks(files, meta)
+    api.registerMocks(files)
     const pikku = api.createMockPikkuClient([])
     api.setMockScenario('listJobs', 'error')
     await assert.rejects(pikku.rpc.invoke('listJobs', {}), (error: any) => {
@@ -136,7 +140,7 @@ describe('mock client', () => {
 
   test("mode 'all' mocks every call and names the folder a missing one needs", async () => {
     const { api } = load()
-    api.registerMocks(files, meta)
+    api.registerMocks(files)
     const { pikku: fallback, calls } = fakeFallback()
     const pikku = api.createMockPikkuClient(['draftQuote'], {
       fallback,
@@ -154,7 +158,7 @@ describe('mock client', () => {
 
   test("mode 'flagged' mocks only the mock: true functions and sends the rest to the fallback", async () => {
     const { api } = load()
-    api.registerMocks(files, meta)
+    api.registerMocks(files)
     const { pikku: fallback, calls } = fakeFallback()
     // flagged is the default once there is a fallback
     const pikku = api.createMockPikkuClient(
@@ -185,7 +189,7 @@ describe('mock client', () => {
 
   test('without a fallback the session is signed out and nothing looks like a promise', async () => {
     const { api } = load()
-    api.registerMocks(files, meta)
+    api.registerMocks(files)
     const pikku = api.createMockPikkuClient([])
     const session = await pikku.fetch.fetch(
       '/auth/get-session',
@@ -204,7 +208,7 @@ describe('mock client', () => {
 
   test('changing a scenario resets the queries of that function on the given QueryClient', () => {
     const { api } = load()
-    api.registerMocks(files, meta)
+    api.registerMocks(files)
     const resets: ((query: { queryKey: unknown[] }) => boolean)[] = []
     const queryClient = {
       resetQueries: ({ predicate }: { predicate: any }) => {
@@ -228,15 +232,12 @@ describe('mock client', () => {
 
   test('usePikkuInfiniteQuery needs no mock branch: its pages go through rpc.invoke', async () => {
     const { api, context } = load()
-    api.registerMocks(
-      {
-        '/.mocks/listHistory/healthy.json': async () => ({
-          items: [1],
-          nextCursor: 'c2',
-        }),
+    api.registerMocks({
+      '/.mocks/listHistory/healthy.json': {
+        default: true,
+        data: { items: [1], nextCursor: 'c2' },
       },
-      { '/.mocks/listHistory/healthy.meta.json': { default: true } }
-    )
+    })
     const pikku = api.createMockPikkuClient([])
     const seen: unknown[][] = []
     const invoke = pikku.rpc.invoke

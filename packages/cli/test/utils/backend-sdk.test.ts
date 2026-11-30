@@ -72,7 +72,7 @@ describe('assembleBackendSdk', () => {
     put(
       mocksFile,
       "import { registerMocks } from './pikku-react-query.gen.js'\n" +
-        "registerMocks([{ files: import.meta.glob('../../../../../.mocks/*/*.json', { import: 'default' }), meta: import.meta.glob(\"../../../../../.mocks/*/*.meta.json\", { eager: true }) }])\n"
+        "registerMocks([{ files: import.meta.glob('../../../../../.mocks/*/*.json', { eager: true, import: 'default' }) }])\n"
     )
     const result = assembleBackendSdk({
       projectDir: root,
@@ -89,10 +89,6 @@ describe('assembleBackendSdk', () => {
     assert.match(
       mocks,
       /import\.meta\.glob\('\.\.\/\.\.\/\.\.\/\.\.\/\.mocks\/\*\/\*\.json'/
-    )
-    assert.match(
-      mocks,
-      /import\.meta\.glob\("\.\.\/\.\.\/\.\.\/\.\.\/\.mocks\/\*\/\*\.meta\.json"/
     )
   })
 

@@ -136,30 +136,26 @@ const retryUnlessClientError = (failureCount: number, error: Error) => {
   return !(status !== undefined && status >= 400 && status < 500) && failureCount < 3
 }
 
-type MockGlob = Record<string, () => Promise<unknown>>
-export type MockSource = { namespace?: string; files: MockGlob; meta: Record<string, unknown> }
+/** What one \`.mocks/<function>/<scenario>.json\` holds: how the answer is sent, and the answer in \`data\`. */
+export type MockScenarioMeta = { label?: string; description?: string; default?: boolean; state?: string; status?: number; delayMs?: number }
+type MockFile = MockScenarioMeta & { data?: unknown }
+type MockGlob = Record<string, MockFile>
+export type MockSource = { namespace?: string; files: MockGlob }
 
 let mockSources: MockSource[] = []
 
-export const registerMocks = (
-  files: MockGlob | MockSource[],
-  meta: Record<string, unknown> = {}
-) => {
-  const sources = Array.isArray(files) ? files : [{ files, meta }]
+export const registerMocks = (files: MockGlob | MockSource[]) => {
+  const sources = Array.isArray(files) ? files : [{ files }]
   mockSources = [...sources.filter((source) => source.namespace), ...sources.filter((source) => !source.namespace)]
 }
 
-const unwrapDefault = (value: unknown) => (value as { default?: unknown })?.default ?? value
-
-const metaOf = (value: unknown) => {
+/* A bundler may hand a JSON file over as { default: file }; a mock file's own \`default\` flag is a boolean, never an object. */
+const fileOf = (value: unknown): MockFile => {
   const inner = (value as { default?: unknown })?.default
-  return (inner !== null && typeof inner === 'object' ? inner : value) as { default?: boolean } | undefined
+  return (inner !== null && typeof inner === 'object' ? inner : value) as MockFile
 }
 
-/** What a scenario's \`<scenario>.meta.json\` may say. */
-export type MockScenarioMeta = { default?: boolean; state?: string; status?: number; delayMs?: number }
-
-type MockScenario = { key: string; file: () => Promise<unknown>; meta?: MockScenarioMeta; app: boolean }
+type MockScenario = { key: string; data: unknown; meta: MockScenarioMeta; app: boolean }
 
 /* Every scenario of one function, keyed by file name without \`.json\`. An app
    scenario replaces an addon one of the same name (app sources come last). */
@@ -170,32 +166,29 @@ const mockScenariosFor = (name: string) => {
     if (prefix && !name.startsWith(prefix)) continue
     const dir = '/.mocks/' + (prefix ? name.slice(prefix.length) : name.replace(/:/g, '.')) + '/'
     for (const key of Object.keys(source.files)) {
-      if (!key.includes(dir) || key.endsWith('.meta.json')) continue
-      const metaKey = key.replace(/\\.json$/, '.meta.json')
+      if (!key.includes(dir)) continue
       const scenario = key.slice(key.lastIndexOf('/') + 1).replace(/\\.json$/, '')
-      scenarios.set(scenario, { key: scenario, file: source.files[key]!, meta: metaKey in source.meta ? metaOf(source.meta[metaKey]) as MockScenarioMeta : undefined, app: !prefix })
+      const { data, ...meta } = fileOf(source.files[key])
+      scenarios.set(scenario, { key: scenario, data, meta, app: !prefix })
     }
   }
   return [...scenarios.values()]
 }
 
-/* The named scenario when one is given, else the default: only scenarios with a
-   meta file compete for it, app before addon, a lone one wins. */
+/* The named scenario when one is given, else the default: the app's before an
+   addon's, and a lone scenario wins. */
 const mockScenarioFor = (name: string, scenario?: string | null) => {
   const all = mockScenariosFor(name)
   if (scenario != null) return all.find((s) => s.key === scenario.replace(/\\.json$/, ''))
-  const described = all.filter((s) => s.meta !== undefined)
-  return described.find((s) => s.app && s.meta?.default === true) ?? described.find((s) => s.meta?.default === true) ?? (described.length === 1 ? described[0] : undefined)
+  return all.find((s) => s.app && s.meta.default === true) ?? all.find((s) => s.meta.default === true) ?? (all.length === 1 ? all[0] : undefined)
 }
 
-const mockFileFor = (name: string, scenario?: string | null) => mockScenarioFor(name, scenario)?.file
-
-const hasMock = (name: string) => !!mockFileFor(name)
+const hasMock = (name: string) => !!mockScenarioFor(name)
 
 export const defaultMock = async (name: string) => {
-  const file = mockFileFor(name)
-  if (!file) throw new Error('No default mock for ' + name + ' in .mocks/')
-  return unwrapDefault(await file())
+  const found = mockScenarioFor(name)
+  if (!found) throw new Error('No default mock for ' + name + ' in .mocks/')
+  return found.data
 }
 
 /* Which scenario each function answers with on the mock client. A story sets
@@ -244,9 +237,9 @@ export const mockResponse = async (name: string, scenario: string | null = selec
   if (!found) {
     throw new Error(scenario != null ? 'No mock scenario "' + scenario + '" for ' + name + ' in ' + mockDirOf(name) : 'No default mock for ' + name + ' in ' + mockDirOf(name))
   }
-  const meta = found.meta ?? {}
+  const meta = found.meta
   if (meta.delayMs) await new Promise((resolve) => setTimeout(resolve, meta.delayMs))
-  const body = unwrapDefault(await found.file())
+  const body = found.data
   const status = meta.status ?? (meta.state === 'error' ? 500 : 200)
   if (meta.state === 'error' || status >= 400) {
     const message = (body as { message?: unknown })?.message

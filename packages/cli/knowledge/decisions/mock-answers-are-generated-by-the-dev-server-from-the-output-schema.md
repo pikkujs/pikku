@@ -129,3 +129,12 @@ named `scenario`, `seed` or `delay` is read as the control and not echoed.
 ## The switch
 
 `scaffold.mock` is a switch and not a generated file: nothing is written into the project, so there is no mock code to keep in step in every project, and nothing can reach a production bundle. It is on by default because only `pikku dev` serves it and the client code is a Vite-dev-only branch; `scaffold.mock: false` turns it off.
+
+## One file per hand-written answer
+
+A `.mocks/<function>/<scenario>.json` is one file, `{ label?, description?, state?, default?, status?, delayMs?, data }`:
+`data` is the answer and the rest says how it is sent. It used to be a body file plus a `<scenario>.meta.json`; two files
+per answer could drift apart (a body with no meta, a meta with no body) and needed a warning for each. Only hand-written
+answers ever sit in `.mocks/`, because generated ones are never written to disk, so `.mocks/` is the one thing to commit.
+The generated client loads these files eagerly (one glob), as the default scenario has to be known without awaiting a
+file. A binary answer would need a `file` beside `data` in the same envelope; it is not built.

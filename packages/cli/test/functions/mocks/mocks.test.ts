@@ -202,9 +202,6 @@ describe('diffMocks', () => {
     assert.ok(
       none.rpcs[0]!.warnings.some((x) => x === 'no mock is marked default')
     )
-    assert.ok(
-      none.rpcs[0]!.warnings.some((x) => x.includes('has no a.meta.json'))
-    )
   })
   test('--all lists functions without a mock', () => {
     const d = diffMocks([], surface(), { all: true })
@@ -270,13 +267,12 @@ describe('readMocks', () => {
     try {
       const dir = join(root, '.mocks', 'bookings.list')
       mkdirSync(dir, { recursive: true })
-      writeFileSync(join(dir, 'busy.json'), '[1]')
       writeFileSync(
-        join(dir, 'busy.meta.json'),
-        '{"state":"healthy","default":true,"delayMs":"x"}'
+        join(dir, 'busy.json'),
+        '{"state":"healthy","default":true,"delayMs":"x","data":[1]}'
       )
       writeFileSync(join(dir, 'broken.json'), '{')
-      writeFileSync(join(dir, 'orphan.meta.json'), '{}')
+      writeFileSync(join(dir, 'nodata.json'), '{"state":"healthy"}')
       const [rpc] = await readMocks(root)
       assert.strictEqual(rpc!.rpc, 'bookings:list')
       const byName = Object.fromEntries(rpc!.mocks.map((m) => [m.name, m]))
@@ -285,7 +281,10 @@ describe('readMocks', () => {
       assert.ok(byName.busy!.problems.some((p) => p.includes('delayMs')))
       assert.ok(byName.broken!.problems[0]!.includes('not valid JSON'))
       assert.strictEqual(byName.broken!.hasData, false)
-      assert.ok(byName.orphan!.problems[0]!.includes('has no orphan.json'))
+      assert.strictEqual(byName.nodata!.hasData, false)
+      assert.ok(
+        byName.nodata!.problems.some((p) => p.includes('has no `data`'))
+      )
       assert.deepStrictEqual(await readMocks(join(root, 'nothing')), [])
     } finally {
       rmSync(root, { recursive: true, force: true })
@@ -312,13 +311,12 @@ describe('addon mocks', () => {
     write('node_modules/@scope/addon-far/package.json', '{}')
     write(
       'node_modules/@scope/addon-studio/.mocks/listSetups/gym.json',
-      '["addon gym"]'
+      '{"default":true,"data":["addon gym"]}'
     )
     write(
-      'node_modules/@scope/addon-studio/.mocks/listSetups/gym.meta.json',
-      '{"default":true}'
+      'node_modules/@scope/addon-studio/.mocks/listSetups/none.json',
+      '{"data":[]}'
     )
-    write('node_modules/@scope/addon-studio/.mocks/listSetups/none.json', '[]')
     return { root, write }
   }
 
@@ -362,9 +360,11 @@ describe('addon mocks', () => {
   test('the app adds scenarios, replaces one with the same name, and its default wins', async () => {
     const { root, write } = project()
     try {
-      write('.mocks/studio.listSetups/none.json', '["app none"]')
-      write('.mocks/studio.listSetups/spa.json', '["app spa"]')
-      write('.mocks/studio.listSetups/spa.meta.json', '{"default":true}')
+      write('.mocks/studio.listSetups/none.json', '{"data":["app none"]}')
+      write(
+        '.mocks/studio.listSetups/spa.json',
+        '{"default":true,"data":["app spa"]}'
+      )
       const [rpc] = await readMocks(
         root,
         projectAddonMockSources(root, '.pikku')

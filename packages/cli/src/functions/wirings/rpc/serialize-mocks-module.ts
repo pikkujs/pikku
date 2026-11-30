@@ -10,8 +10,7 @@ const source = (fromFile: string, dir: string, namespace?: string) => {
   const base = globBase(fromFile, dir)
   const exhaustive = base.includes('node_modules') ? ', exhaustive: true' : ''
   return `    {${namespace ? ` namespace: ${JSON.stringify(namespace)},` : ''}
-      files: import.meta.glob('${base}/*/*.json', { import: 'default'${exhaustive} }),
-      meta: import.meta.glob('${base}/*/*.meta.json', { eager: true, import: 'default'${exhaustive} }),
+      files: import.meta.glob('${base}/*/*.json', { eager: true, import: 'default'${exhaustive} }),
     },`
 }
 

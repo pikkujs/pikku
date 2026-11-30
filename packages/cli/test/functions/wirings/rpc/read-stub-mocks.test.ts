@@ -30,11 +30,10 @@ describe('readStubMocks', () => {
     const root = mkdtempSync(join(tmpdir(), 'mocks-'))
     const dir = join(root, 'reminders.list')
     mkdirSync(dir)
-    writeFileSync(join(dir, 'healthy.json'), '[{"id":1}]')
-    writeFileSync(join(dir, 'broken.json'), '{"message":"nope"}')
+    writeFileSync(join(dir, 'healthy.json'), '{"data":[{"id":1}]}')
     writeFileSync(
-      join(dir, 'broken.meta.json'),
-      '{"state":"error","status":500}'
+      join(dir, 'broken.json'),
+      '{"state":"error","status":500,"data":{"message":"nope"}}'
     )
     const stubs = await readStubMocks(root)
     rmSync(root, { recursive: true, force: true })
@@ -47,8 +46,10 @@ describe('readStubMocks', () => {
     const root = mkdtempSync(join(tmpdir(), 'mocks-'))
     const dir = join(root, 'reminders.list')
     mkdirSync(dir)
-    writeFileSync(join(dir, 'down.json'), '{"message":"nope"}')
-    writeFileSync(join(dir, 'down.meta.json'), '{"state":"error","status":500}')
+    writeFileSync(
+      join(dir, 'down.json'),
+      '{"state":"error","status":500,"data":{"message":"nope"}}'
+    )
     const failure = readStubMocks(root)
     await assert.rejects(
       failure,
@@ -77,8 +78,8 @@ describe('readStubMocks with addon mocks', () => {
     const app = join(root, 'app', 'studio.listSetups')
     mkdirSync(addon, { recursive: true })
     mkdirSync(app, { recursive: true })
-    writeFileSync(join(addon, 'gym.json'), '[{"id":"a"}]')
-    writeFileSync(join(app, 'spa.json'), '[{"id":"b","note":"x"}]')
+    writeFileSync(join(addon, 'gym.json'), '{"data":[{"id":"a"}]}')
+    writeFileSync(join(app, 'spa.json'), '{"data":[{"id":"b","note":"x"}]}')
     const stubs = await readStubMocks(join(root, 'app'), [
       {
         namespace: 'studio',
@@ -101,8 +102,8 @@ describe('readStubMocks with addon mocks', () => {
     const app = join(root, 'app', 'studio.listSetups')
     mkdirSync(addon, { recursive: true })
     mkdirSync(app, { recursive: true })
-    writeFileSync(join(addon, 'gym.json'), '"old"')
-    writeFileSync(join(app, 'gym.json'), '1')
+    writeFileSync(join(addon, 'gym.json'), '{"data":"old"}')
+    writeFileSync(join(app, 'gym.json'), '{"data":1}')
     const stubs = await readStubMocks(join(root, 'app'), [
       {
         namespace: 'studio',
