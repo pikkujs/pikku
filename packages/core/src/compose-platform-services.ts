@@ -67,6 +67,11 @@ export const composePlatformServices = async (
   return services
 }
 
+const COMPOSED_PARTS = Symbol.for('pikku.composedServerLifecycles')
+type Composed<SS extends CoreSingletonServices> = ServerLifecycle<SS> & {
+  [COMPOSED_PARTS]?: ServerLifecycle<SS>[]
+}
+
 /**
  * One server lifecycle running several in turn: `beforeStart` and `afterStart`
  * in the order given, `beforeStop` and `afterStop` in reverse. A generated
@@ -77,15 +82,19 @@ export const composePlatformServices = async (
  * error is rethrown for the caller to log, and any later ones are logged here.
  * A start hook that rejects stops what already started (its `beforeStop` and
  * `afterStop`, in reverse) before the error is rethrown, so a host's workers
- * are drained rather than cut off when the app fails to start.
+ * are drained rather than cut off when the app fails to start. A composed
+ * lifecycle passed in again is flattened into its parts, so nesting (hosts
+ * composed, then composed with the app) rolls back once, in the flat order.
  */
 export const composeServerLifecycles = <
   SS extends CoreSingletonServices = CoreSingletonServices,
 >(
   lifecycles: ReadonlyArray<ServerLifecycle<SS> | undefined>
 ): ServerLifecycle<SS> => {
-  const present = lifecycles.filter(
-    (lifecycle): lifecycle is ServerLifecycle<SS> => !!lifecycle
+  const present = lifecycles.flatMap((lifecycle): ServerLifecycle<SS>[] =>
+    !lifecycle
+      ? []
+      : ((lifecycle as Composed<SS>)[COMPOSED_PARTS] ?? [lifecycle])
   )
   const runAll = async (
     hook: 'beforeStop' | 'afterStop',
@@ -132,10 +141,12 @@ export const composeServerLifecycles = <
     logEach(services, hook, errors.slice(1))
     if (errors.length > 0) throw errors[0]
   }
-  return {
+  const composed: ServerLifecycle<SS> = {
     beforeStart: start('beforeStart'),
     afterStart: start('afterStart'),
     beforeStop: stop('beforeStop'),
     afterStop: stop('afterStop'),
   }
+  Object.defineProperty(composed, COMPOSED_PARTS, { value: present })
+  return composed
 }

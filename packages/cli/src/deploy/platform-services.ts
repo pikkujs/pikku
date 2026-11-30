@@ -198,7 +198,12 @@ export const platformServicesPerBackend = (
     }
   }
   if ([...chosen.values()].every((modules) => modules.length === 0)) {
-    throw refusal
+    throw (
+      refusal ??
+      new PikkuPlatformServicesIgnoredError(
+        `No backend in this run takes --platformServices (${requested.join(', ')}). Drop the flag, or deploy a backend whose provider takes it.`
+      )
+    )
   }
   for (const { name, provider } of backends) {
     if (chosen.get(name)!.length === 0) {
@@ -208,6 +213,68 @@ export const platformServicesPerBackend = (
     }
   }
   return chosen
+}
+
+/**
+ * A unit's host modules: every module its provider names for it, whether by
+ * itself or because the host passed it with `--platformServices` (refused when
+ * the provider leaves a requested one out), in the order they run. The one list
+ * both the generated file and the app's lifecycle discovery use.
+ */
+export const unitHostModules = (
+  provider: ProviderAdapter,
+  ctx: EntryGenerationContext,
+  requested: readonly string[] | undefined
+): readonly string[] =>
+  assertProviderTakesPlatformServices(provider, requested, ctx)
+
+/**
+ * The app's server lifecycle, for entries that can call it.
+ *
+ * The hooks are resolved to an import rather than read at build time because
+ * they are the app's own code and have to run in the app's own process, with
+ * the services that process built.
+ */
+export function resolveLifecycle(
+  unitDir: string,
+  state: Pick<InspectorState, 'filesAndMethods' | 'serverLifecycleFactories'>,
+  hostModules: readonly string[] = []
+): { importPath: string; variable: string } | undefined {
+  const factory = appLifecycleFactory(state, hostModules)
+  if (!factory) return undefined
+
+  let rel = relative(unitDir, factory.file).replace(/\\/g, '/')
+  if (!rel.startsWith('.')) rel = `./${rel}`
+
+  return {
+    importPath: rel.replace(/\.tsx?$/, '.js'),
+    variable: factory.variable,
+  }
+}
+
+/**
+ * Sets a unit's app lifecycle and writes its platform services file from one
+ * list of host modules, so a module the provider names is never also taken
+ * for the app's lifecycle and run twice.
+ */
+export async function prepareUnitPlatformServices(options: {
+  provider: ProviderAdapter
+  ctx: EntryGenerationContext
+  state: Pick<InspectorState, 'filesAndMethods' | 'serverLifecycleFactories'>
+  requiredServices: ReadonlySet<string>
+  projectServicesRead?: readonly string[]
+  requested?: readonly string[]
+}): Promise<void> {
+  const { provider, ctx } = options
+  const hostModules = unitHostModules(provider, ctx, options.requested)
+  ctx.lifecycle = resolveLifecycle(ctx.unitDir, options.state, hostModules)
+  ctx.platformServices = await writeUnitPlatformServices({
+    provider,
+    ctx,
+    requiredServices: options.requiredServices,
+    projectServicesRead: options.projectServicesRead,
+    hostModules,
+  })
 }
 
 /**
@@ -226,14 +293,13 @@ export async function writeUnitPlatformServices(options: {
   projectServicesRead?: readonly string[]
   /** The modules the host named with `--platformServices`. */
   requested?: readonly string[]
+  /** The unit's modules, already checked by {@link unitHostModules}. */
+  hostModules?: readonly string[]
 }): Promise<EntryPlatformServices | undefined> {
   const { provider, ctx } = options
   const file = join(ctx.unitDir, PLATFORM_SERVICES_FILE)
-  const hostModules = assertProviderTakesPlatformServices(
-    provider,
-    options.requested,
-    ctx
-  )
+  const hostModules =
+    options.hostModules ?? unitHostModules(provider, ctx, options.requested)
   if (hostModules.length === 0) {
     await rm(file, { force: true })
     return undefined

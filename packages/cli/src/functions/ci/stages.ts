@@ -6,6 +6,7 @@ import {
   join,
   relative,
   resolve,
+  sep,
 } from 'node:path'
 import type { ResolvedDb } from '../db/local-db.js'
 import type { CiRun, CiStage } from './schemas.js'
@@ -183,7 +184,9 @@ export const ciPlatformServices = (
     if (!isPathSpecifier(module)) return module
     const path = resolve(rootDir, module)
     const inside = relative(rootDir, path)
-    return inside.startsWith('..') || isAbsolute(inside) ? path : moved(path)
+    const outside =
+      inside === '..' || inside.startsWith(`..${sep}`) || isAbsolute(inside)
+    return outside ? path : moved(path)
   })
 
 /** Every child pikku reads the same config as the run, not one it finds itself. */

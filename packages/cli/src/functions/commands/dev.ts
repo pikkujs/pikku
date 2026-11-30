@@ -58,6 +58,7 @@ import {
 } from './load-user-project.js'
 import { createDevCredentialService } from './dev-credentials.js'
 import { loadPlatformServicesOption } from './platform-services-option.js'
+import { runShutdownPhases } from './shutdown-phases.js'
 import { appLifecycleFactory } from '../../deploy/platform-services.js'
 import { composeServerLifecycles } from '@pikku/core/internal/platform-services'
 import { reconcileDevWebhooks } from './dev-webhook-registrations.js'
@@ -787,16 +788,17 @@ export const dev = pikkuSessionlessFunc<
     const shutdown = async (exitCode: number) => {
       void runningFrontends?.stop()
       try {
-        resolvedServices.workflowService?.stopRecovery?.()
-        await lifecycle?.beforeStop?.(resolvedServices)
-        await stopSingletonServices()
-        await watcher?.close()
-        await pikkuServer.stop()
-        await lifecycle?.afterStop?.(resolvedServices)
-      } catch (error) {
-        logger.error(
-          `Error stopping dev server: ${error instanceof Error ? error.message : String(error)}`
-        )
+        await runShutdownPhases(logger, 'dev server', [
+          [
+            'workflow recovery',
+            () => resolvedServices.workflowService?.stopRecovery?.(),
+          ],
+          ['beforeStop', () => lifecycle?.beforeStop?.(resolvedServices)],
+          ['stopping singleton services', () => stopSingletonServices()],
+          ['closing the watcher', () => watcher?.close()],
+          ['stopping the server', () => pikkuServer.stop()],
+          ['afterStop', () => lifecycle?.afterStop?.(resolvedServices)],
+        ])
       } finally {
         if (!serveOnly) clearDevAddress(resolvedRuntimeDir)
         await telemetry.close()

@@ -305,6 +305,7 @@ describe('ciStageCommand', () => {
       ciPlatformServices(
         [
           './src/host.ts',
+          './..hosts/host.ts',
           '/abs/x.js',
           '../beside/y.js',
           '@pikku/queue-nats/platform-services',
@@ -314,6 +315,7 @@ describe('ciStageCommand', () => {
       ),
       [
         '/wt/project/src/host.ts',
+        '/wt/project/..hosts/host.ts',
         '/abs/x.js',
         '/beside/y.js',
         '@pikku/queue-nats/platform-services',

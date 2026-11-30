@@ -34,6 +34,7 @@ import {
 import { registerScenarioInstrumentation } from '../wirings/scenarios/register-scenario-instrumentation.js'
 import { createDevAgentRunner } from './dev-agent-runner.js'
 import { loadPlatformServicesOption } from './platform-services-option.js'
+import { runShutdownPhases } from './shutdown-phases.js'
 import { appLifecycleFactory } from '../../deploy/platform-services.js'
 import { composeServerLifecycles } from '@pikku/core/internal/platform-services'
 import { resolveFrontendMount } from './serve-frontend.js'
@@ -339,15 +340,16 @@ export const serve = pikkuSessionlessFunc<
     const onSigint = async () => {
       logger.info('Stopping server...')
       try {
-        resolvedServices.workflowService?.stopRecovery?.()
-        await lifecycle?.beforeStop?.(resolvedServices)
-        await stopSingletonServices()
-        await pikkuServer.stop()
-        await lifecycle?.afterStop?.(resolvedServices)
-      } catch (error) {
-        logger.error(
-          `Error stopping server: ${error instanceof Error ? error.message : String(error)}`
-        )
+        await runShutdownPhases(logger, 'server', [
+          [
+            'workflow recovery',
+            () => resolvedServices.workflowService?.stopRecovery?.(),
+          ],
+          ['beforeStop', () => lifecycle?.beforeStop?.(resolvedServices)],
+          ['stopping singleton services', () => stopSingletonServices()],
+          ['stopping the server', () => pikkuServer.stop()],
+          ['afterStop', () => lifecycle?.afterStop?.(resolvedServices)],
+        ])
       } finally {
         await telemetry.close()
         process.exit(0)

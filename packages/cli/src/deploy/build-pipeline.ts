@@ -41,9 +41,8 @@ import type { BundleResult } from './bundler/types.js'
 import type { EntryGenerationContext, ProviderAdapter } from '@pikku/deploy'
 import {
   readUnitRequiredServices,
-  appLifecycleFactory,
   assertProviderTakesPlatformServices,
-  writeUnitPlatformServices,
+  prepareUnitPlatformServices,
 } from './platform-services.js'
 import { detectDatabaseDialect } from '../utils/database-dialect.js'
 import {
@@ -306,30 +305,6 @@ export async function resolveStandaloneDb(
   }
 }
 
-/**
- * The app's server lifecycle, for entries that can call it.
- *
- * The hooks are resolved to an import rather than read at build time because
- * they are the app's own code and have to run in the app's own process, with
- * the services that process built.
- */
-export function resolveLifecycle(
-  unitDir: string,
-  state: InspectorState,
-  hostModules: readonly string[] = []
-): { importPath: string; variable: string } | undefined {
-  const factory = appLifecycleFactory(state, hostModules)
-  if (!factory) return undefined
-
-  let rel = relative(unitDir, factory.file).replace(/\\/g, '/')
-  if (!rel.startsWith('.')) rel = `./${rel}`
-
-  return {
-    importPath: rel.replace(/\.tsx?$/, '.js'),
-    variable: factory.variable,
-  }
-}
-
 export async function runBuildPipeline(options: {
   projectDir: string
   projectId: string
@@ -507,16 +482,12 @@ export async function runBuildPipeline(options: {
             : undefined,
         }
       ),
-      lifecycle: resolveLifecycle(
-        unitDir,
-        inspectorState,
-        options.platformServices
-      ),
       coercionMap: readCoercionMap(join(pikkuDir, 'db', 'coercion.gen.ts')),
     }
-    ctx.platformServices = await writeUnitPlatformServices({
+    await prepareUnitPlatformServices({
       provider,
       ctx,
+      state: inspectorState,
       requiredServices: inspectorState.serviceAggregation.requiredServices,
       projectServicesRead: inspectorState.projectServicesRead,
       requested: options.platformServices,
@@ -716,16 +687,12 @@ export async function runBuildPipeline(options: {
           unit,
           inspectorState
         ) as EntryGenerationContext),
-        lifecycle: resolveLifecycle(
-          unitDir,
-          inspectorState,
-          options.platformServices
-        ),
         coercionMap,
       }
-      ctx.platformServices = await writeUnitPlatformServices({
+      await prepareUnitPlatformServices({
         provider,
         ctx,
+        state: inspectorState,
         requiredServices: await readUnitRequiredServices(pikkuDir),
         projectServicesRead: inspectorState.projectServicesRead,
         requested: options.platformServices,

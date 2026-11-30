@@ -229,6 +229,7 @@ export const serverLifecycle = pikkuServerLifecycle({ beforeStart: async () => {
     const order = steps('workflow.step.running')
     assert.ok(
       order.includes('App build') &&
+        order.includes('Validate and audit') &&
         order.indexOf('App build') < order.indexOf('Validate and audit'),
       'the app builds before validate, so its generated files exist when validate type-checks'
     )

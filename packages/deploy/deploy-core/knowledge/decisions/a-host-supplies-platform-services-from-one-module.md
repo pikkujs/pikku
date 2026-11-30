@@ -90,12 +90,26 @@ the app's: host hooks start first and stop last.
 - A stop hook that rejects does not skip the rest. The first error is rethrown
   for the caller to log, later ones are logged where they happen, so each is
   logged once.
-- A requested host module inside the inspected source is left out of the app's
-  lifecycle discovery (`appLifecycleFactory`), so its hooks run once, as the
-  host's, and the app's own export is still found. An unrequested file there
-  that exports a `pikkuServerLifecycle` still makes the app's ambiguous; the
+- Each unit has one list of host modules (`unitHostModules`): every module the
+  provider names for it, whether by itself or because the host passed it.
+  `prepareUnitPlatformServices` uses that one list both to write the generated
+  file and to leave those files out of the app's lifecycle discovery
+  (`appLifecycleFactory`), so a module the provider names by itself is never
+  also taken for the app's lifecycle and run twice, and the app's own export is
+  still found beside it. `pikku dev` and `pikku serve` leave out the modules
+  they were given. An unrequested file in the source that exports a
+  `pikkuServerLifecycle` still makes the app's ambiguous; the
   `deploy-standalone-nats` verifier keeps its `hosts/` under `ignoreFiles` for
   that reason.
+- A composed lifecycle passed to `composeServerLifecycles` again is flattened
+  into its parts. `pikku dev` and `pikku serve` compose the hosts, then compose
+  that with the app; without flattening, a failed start rolled the hosts back
+  twice and out of the flat reverse order.
+- `pikku dev` and `pikku serve` run each shutdown step on its own
+  (`runShutdownPhases`): a failed `beforeStop` is logged and the singleton
+  services, the server and `afterStop` still stop. Before this the first failure
+  skipped the rest, for the app's own `beforeStop` too. The built standalone
+  entry already did this in `PikkuBunServer.enableExitOnSignals`.
 
 Stop order is a trap here: host services come first in `singletonServices`, so
 `stopSingletonServices` stops them last, after the app's own services. A host

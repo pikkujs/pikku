@@ -34,9 +34,10 @@ export type NatsLifecycle = {
   registerQueues(logger: Logger | undefined): Promise<unknown>
   drainWorkers(timeoutMs: number): Promise<string[]>
   /**
-   * Stops taking new jobs and recurring fires and lets the ones in flight
-   * finish (up to 10s, then warns), leaving the connection open. `stop()` does
-   * this, then closes. Optional, so a hand-made `NatsLifecycle` still fits.
+   * Stops taking new jobs and recurring fires and waits up to 10s for the ones
+   * running, then warns and returns even if some still are; those are
+   * redelivered after `ack_wait`. Leaves the connection open. `stop()` calls
+   * it, then closes. Optional, so a hand-made `NatsLifecycle` still fits.
    */
   drain?(): Promise<void>
   close(): Promise<void>
