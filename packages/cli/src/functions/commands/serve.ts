@@ -11,6 +11,7 @@ import { projectScopeDefinitions } from '../wirings/scopes/pikku-command-scopes.
 import { flattenSystemRoleDefinitions } from '@pikku/core/role'
 import { ConsoleLogger, InMemoryTriggerSourceStore } from '@pikku/core/services'
 import { stopSingletonServices } from '@pikku/core/utils'
+import { onShutdownSignals } from '@pikku/core/lifecycle'
 import { pikkuState } from '@pikku/core/state'
 import { wireAgentScorerQueueWorkers } from '@pikku/core/agent-scorer'
 import { LocalMetaService } from '@pikku/core/services/local-meta'
@@ -338,7 +339,7 @@ export const serve = pikkuSessionlessFunc<
 
     logger.info(serverReadyLine(hostname, boundPort))
 
-    const onSigint = async () => {
+    const onShutdown = async () => {
       logger.info('Stopping server...')
       try {
         await runShutdownPhases(logger, 'server', [
@@ -356,9 +357,10 @@ export const serve = pikkuSessionlessFunc<
         process.exit(0)
       }
     }
-    // Fire-and-forget signal handler: the finally block always exits the process,
-    // so there is no caller to propagate a rejection to.
-    process.once('SIGINT', () => void onSigint())
+    // SIGINT (Ctrl-C) and SIGTERM (a supervisor) both stop the server; a second
+    // signal while it stops is ignored. The finally block always exits the
+    // process, so there is no caller to propagate a rejection to.
+    onShutdownSignals(() => onShutdown())
 
     await new Promise(() => {})
   },

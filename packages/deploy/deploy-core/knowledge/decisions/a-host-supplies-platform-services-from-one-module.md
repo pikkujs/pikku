@@ -113,6 +113,11 @@ the app's: host hooks start first and stop last.
   services, the server and `afterStop` still stop. Before this the first failure
   skipped the rest, for the app's own `beforeStop` too. The built standalone
   entry already did this in `PikkuBunServer.enableExitOnSignals`.
+- `pikku dev` and `pikku serve` stop on SIGINT and SIGTERM through
+  `onShutdownSignals`, which ignores a second signal while stopping. `serve`
+  used to listen for SIGINT only, so a supervisor's SIGTERM killed it without
+  running the host's drain; one listener per signal would also let a SIGINT
+  then a SIGTERM run the stop hooks twice.
 
 Stop order is a trap here: host services come first in `singletonServices`, so
 `stopSingletonServices` stops them last, after the app's own services. A host
