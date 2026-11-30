@@ -1,6 +1,6 @@
 import assert from 'node:assert'
 import { describe, test } from 'node:test'
-import { errorsOfFunction } from './errors.js'
+import { errorsOfFunction } from '../../../src/functions/mocks/errors.js'
 
 describe('errorsOfFunction', () => {
   test('merges declared, body, session and permission errors once per class', () => {

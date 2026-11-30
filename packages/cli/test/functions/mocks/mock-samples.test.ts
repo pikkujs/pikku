@@ -1,13 +1,16 @@
 import assert from 'node:assert'
 import { describe, test } from 'node:test'
-import { answerMock, type MockProject } from './mock-endpoint.js'
+import {
+  answerMock,
+  type MockProject,
+} from '../../../src/functions/mocks/mock-endpoint.js'
 import {
   createSampleStore,
   manySample,
   MANY_COUNT,
   MAX_SAMPLE_BYTES,
   MAX_SAMPLES,
-} from './mock-samples.js'
+} from '../../../src/functions/mocks/mock-samples.js'
 
 const SAMPLE = {
   total: 2,

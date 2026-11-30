@@ -7,8 +7,8 @@ import {
   scenariosOf,
   type MockFunctionMeta,
   type MockProject,
-} from './mock-endpoint.js'
-import type { Mock } from './read.js'
+} from '../../../src/functions/mocks/mock-endpoint.js'
+import type { Mock } from '../../../src/functions/mocks/read.js'
 
 const OUTPUT = {
   $ref: '#/definitions/Listing',

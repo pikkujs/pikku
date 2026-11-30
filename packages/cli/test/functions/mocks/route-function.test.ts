@@ -2,7 +2,7 @@ import assert from 'node:assert'
 import { beforeEach, describe, test } from 'node:test'
 import { httpRouter } from '@pikku/core/http'
 import { pikkuState, resetPikkuState } from '@pikku/core/state'
-import { rpcNameOfRoute } from './route-function.js'
+import { rpcNameOfRoute } from '../../../src/functions/mocks/route-function.js'
 
 const none = () => null
 

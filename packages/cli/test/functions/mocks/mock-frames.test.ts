@@ -1,6 +1,10 @@
 import assert from 'node:assert'
 import { describe, test } from 'node:test'
-import { createFrameStore, MAX_SEEN, parseSituation } from './mock-frames.js'
+import {
+  createFrameStore,
+  MAX_SEEN,
+  parseSituation,
+} from '../../../src/functions/mocks/mock-frames.js'
 
 describe('parseSituation', () => {
   test('accepts scenarios and delays, ignoring the frame param', () => {

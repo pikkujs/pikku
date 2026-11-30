@@ -1,6 +1,9 @@
 import assert from 'node:assert'
 import { describe, test } from 'node:test'
-import { echoInput, generateAnswer } from './generate.js'
+import {
+  echoInput,
+  generateAnswer,
+} from '../../../src/functions/mocks/generate.js'
 
 describe('generateAnswer', () => {
   test('an array of $ref objects holding an empty-object field is generated', async () => {

@@ -1,7 +1,7 @@
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 import ts from 'typescript'
-import { serializeFetchWrapper } from './serialize-fetch-wrapper.js'
+import { serializeFetchWrapper } from '../../../../src/functions/wirings/http/serialize-fetch-wrapper.js'
 
 const load = (
   env: { DEV?: boolean } | undefined,

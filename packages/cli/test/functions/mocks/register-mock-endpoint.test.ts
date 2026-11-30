@@ -11,8 +11,8 @@ import {
   clearSamples,
   projectFromDisk,
   registerMockEndpoint,
-} from './register-mock-endpoint.js'
-import type { MockProject } from './mock-endpoint.js'
+} from '../../../src/functions/mocks/register-mock-endpoint.js'
+import type { MockProject } from '../../../src/functions/mocks/mock-endpoint.js'
 
 const project: MockProject = {
   functionMeta: (name) =>
