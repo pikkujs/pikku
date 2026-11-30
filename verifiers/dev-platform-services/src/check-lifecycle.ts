@@ -172,6 +172,41 @@ for (const command of ['dev', 'serve'] as const) {
 
 for (const command of ['dev', 'serve'] as const) {
   console.log(
+    `--- pikku ${command}: a failed beforeStop does not stop the rest of shutdown ---`
+  )
+  await clearStopLog()
+  const failing = await run(command, {
+    platformServices: [
+      './host/platform-services.ts',
+      './host/lifecycle-host.ts',
+    ],
+    env: {
+      PIKKU_HOST_TAG: 'from-host',
+      PIKKU_HOST_STOP_LOG: stopLogFile,
+      PIKKU_HOST_FAIL_STOP: '1',
+    },
+  })
+  assert.deepEqual(
+    failing.lines,
+    ['host:beforeStart', ...appLines('from-host'), 'host:afterStop'],
+    `${command}: afterStop ran after the failed beforeStop. Output:\n${failing.output.slice(-2000)}`
+  )
+  assert.equal(
+    (await hasKey(logStore, 'hooks', stopLogKey))
+      ? await getText(logStore, 'hooks', stopLogKey)
+      : '',
+    'host:stop',
+    `${command}: the singleton services were stopped after the failed beforeStop`
+  )
+  assert.equal(
+    failing.output.match(/host beforeStop failed/g)?.length,
+    1,
+    `${command}: the failure is logged once. Output:\n${failing.output.slice(-2000)}`
+  )
+}
+
+for (const command of ['dev', 'serve'] as const) {
+  console.log(
     `--- pikku ${command}: an app with no server lifecycle starts ---`
   )
   const bare = await run(command, {

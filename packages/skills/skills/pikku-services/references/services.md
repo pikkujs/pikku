@@ -148,7 +148,9 @@ export const createPlatformServices = pikkuPlatformServices(
   before the app's hooks and stops after them. Start queue workers in its
   `afterStart` (after the app's `beforeStart`), never in
   `createPlatformServices`, which runs before the singletons exist; drain in its
-  `beforeStop`.
+  `beforeStop`. The NATS module's drain waits at most 10 seconds; a job still
+  running then is redelivered after its `ack_wait` and may run twice, so keep
+  jobs idempotent.
 - For NATS, do not add NATS code to the app: the host names
   `@pikku/queue-nats/platform-services`. It connects only when `NATS_URL` is
   set, so the same build runs in memory anywhere else.

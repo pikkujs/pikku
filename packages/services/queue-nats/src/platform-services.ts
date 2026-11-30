@@ -33,7 +33,7 @@ export const createPlatformServices = pikkuPlatformServices<NatsHostServices>(
  * Starts the queue workers in `afterStart`: after the singletons exist and
  * after the app's own `beforeStart`, so a job already waiting on the stream
  * never runs before the app's start-up work. Drains the workers and the
- * recurring fires before the app's services stop. Does nothing when NATS was
+ * recurring fires (up to 10s) before the app's services stop. Does nothing when NATS was
  * not connected.
  */
 export const serverLifecycle = pikkuServerLifecycle<NatsHostServices>({

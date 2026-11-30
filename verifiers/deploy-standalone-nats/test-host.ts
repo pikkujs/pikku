@@ -269,10 +269,13 @@ if (!bunOk) {
             throw new Error(`${e.message}\n${app.output().slice(-1500)}`)
           })
           const out = app.output()
-          if (
-            out.indexOf('HOST_VERIFIER app:beforeStart') >
-            out.indexOf('job started early')
-          )
+          const beforeStart = out.indexOf('HOST_VERIFIER app:beforeStart')
+          const jobStarted = out.indexOf('job started early')
+          if (beforeStart < 0 || jobStarted < 0)
+            throw new Error(
+              `missing ${beforeStart < 0 ? "the app's beforeStart" : 'the early job'}:\n${out.slice(-1500)}`
+            )
+          if (beforeStart > jobStarted)
             throw new Error(
               `the job ran before the app's beforeStart:\n${out.slice(-1500)}`
             )
@@ -431,6 +434,38 @@ export const serverLifecycle = pikkuServerLifecycle({
       const app = run({ PORT: String(port) })
       await check(
         "the host's hooks run once and the app's own lifecycle still runs",
+        async () => {
+          await ready(app)
+          await stopAndWait(app)
+          const seen = markers(app).filter((m) => !/appResource/.test(m))
+          const expected = [
+            'inproject:beforeStart',
+            'app:beforeStart',
+            'app:afterStart',
+            'app:beforeStop',
+            'app:afterStop',
+            'inproject:afterStop',
+          ]
+          if (seen.join() !== expected.join())
+            throw new Error(`got ${seen.join(', ')}`)
+        }
+      )
+    }
+    // The same module, named by the provider itself with no flag.
+    const selfNamed = pikku(
+      'deploy',
+      'plan',
+      '--config',
+      join(SCENARIO, 'pikku.self-provider.config.json')
+    )
+    await check('a provider that names the module itself builds', () => {
+      if (selfNamed.code !== 0) throw new Error(selfNamed.output.slice(-1500))
+    })
+    if (selfNamed.code === 0) {
+      const port = await freePort()
+      const app = run({ PORT: String(port) })
+      await check(
+        "a provider-named module's hooks run once and the app's own lifecycle still runs",
         async () => {
           await ready(app)
           await stopAndWait(app)

@@ -31,5 +31,11 @@ const log = (line: string): Promise<void> => {
  */
 export const serverLifecycle = {
   beforeStart: () => log('host:beforeStart'),
+  // PIKKU_HOST_FAIL_STOP makes it fail, to show the rest of shutdown still runs.
+  beforeStop: async () => {
+    if (new LocalVariablesService().get<string>('PIKKU_HOST_FAIL_STOP')) {
+      throw new Error('host beforeStop failed')
+    }
+  },
   afterStop: () => log('host:afterStop'),
 }

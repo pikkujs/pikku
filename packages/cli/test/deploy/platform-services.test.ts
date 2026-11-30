@@ -228,6 +228,17 @@ describe('platformServicesPerBackend', () => {
     )
   })
 
+  test('a run with no backend refuses requested modules with a typed error naming them', () => {
+    assert.throws(
+      () => platformServicesPerBackend([], ['/a.js', '/b.js'], { warn() {} }),
+      (error: unknown) => {
+        assert.ok(error instanceof PikkuPlatformServicesIgnoredError)
+        assert.match((error as Error).message, /\/a\.js, \/b\.js/)
+        return true
+      }
+    )
+  })
+
   test('when no backend takes them the run is refused', () => {
     assert.throws(
       () =>

@@ -37,13 +37,32 @@ once.
 - Its `serverLifecycle` calls `registerQueues` in `afterStart`: after the
   singletons exist (a job already waiting on the stream would otherwise run into
   a runtime with none) and after the app's own `beforeStart`. In `beforeStop` it
-  calls `natsLifecycle.drain()`, which stops taking queue jobs and recurring
-  fires and waits for the ones in flight. The drain cannot be left to `stop()`:
-  a host's services come first in `singletonServices`, so `natsLifecycle` and
-  the scheduler stop after the app's own services, and a draining job or fire
-  would use a closed database, fail and be redelivered. `drain()` keeps the
-  connection; `stop()` finds nothing left to drain and closes it. `drain` is
-  optional on the `NatsLifecycle` type, so a hand-made one still fits.
+  calls `natsLifecycle.drain()`. The drain cannot be left to `stop()`: a host's
+  services come first in `singletonServices`, so `natsLifecycle` and the
+  scheduler stop after the app's own services, and a draining job or fire would
+  use a closed database, fail and be redelivered. `drain` is optional on the
+  `NatsLifecycle` type, so a hand-made one still fits.
+
+### What the drain waits for, and what it does not
+
+- `drain()` stops the queue consumers and the recurring-task consumer from
+  pulling, then waits for the handlers already running, both at once, for at
+  most 10 seconds (`DRAIN_TIMEOUT_MS` in `nats-service.ts`).
+- If the time runs out it warns (the queues still busy, or that recurring tasks
+  were still running) and returns anyway. Those handlers keep running in the
+  background; shutdown does not wait for them.
+- `stop()` calls `drain()` again, which finds no consumers left and returns at
+  once without waiting for those handlers. It then closes the factory: the
+  scheduler and workers stop and the connection drains (pending acks and
+  publishes flush) and closes. A handler still running then cannot ack.
+- An unacked message is redelivered after `ack_wait`: the worker's
+  `lockDuration`, 15 minutes by default, and 15 minutes for recurring fires. So
+  a job or fire that outlives the 10 seconds can run twice, and a shutdown never
+  takes more than about 10 seconds for the drain however long a job is.
+- Without a prior `drain()` (an app that calls `connectNats` itself and lets
+  `stopSingletonServices` stop it), `stop()` does the same 10-second drain
+  first.
+
 - `@pikku/cli` depends on `@pikku/queue-nats`, so a project that installs the
   CLI from npm can name the module without listing it. A compiled `pikku`
   binary cannot: the project lists `@pikku/queue-nats` itself.

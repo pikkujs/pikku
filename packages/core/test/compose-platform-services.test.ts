@@ -241,4 +241,50 @@ describe('composeServerLifecycles', () => {
       'host:beforeStop',
     ])
   })
+
+  test('nested compositions roll back once, in the normal reverse order', async () => {
+    const calls: string[] = []
+    const named = (name: string, failAfterStart = false) => ({
+      beforeStart: () => void calls.push(`${name}:beforeStart`),
+      afterStart: async () => {
+        calls.push(`${name}:afterStart`)
+        if (failAfterStart) throw new Error(`${name} failed`)
+      },
+      beforeStop: () => void calls.push(`${name}:beforeStop`),
+      afterStop: () => void calls.push(`${name}:afterStop`),
+    })
+    // As dev and serve do: the hosts composed first, then with the app.
+    const hosts = composeServerLifecycles([named('h1'), named('h2', true)])
+    const lifecycle = composeServerLifecycles([hosts, named('app')])
+    await lifecycle.beforeStart!({} as never)
+    calls.length = 0
+    await assert.rejects(lifecycle.afterStart!({} as never), /h2 failed/)
+    assert.deepStrictEqual(calls, [
+      'h1:afterStart',
+      'h2:afterStart',
+      'app:beforeStop',
+      'h2:beforeStop',
+      'h1:beforeStop',
+      'app:afterStop',
+      'h2:afterStop',
+      'h1:afterStop',
+    ])
+  })
+
+  test('a nested composition stops in the same order as a flat one', async () => {
+    const calls: string[] = []
+    const named = (name: string) => ({
+      beforeStop: () => void calls.push(`${name}:beforeStop`),
+    })
+    const lifecycle = composeServerLifecycles([
+      composeServerLifecycles([named('h1'), named('h2')]),
+      named('app'),
+    ])
+    await lifecycle.beforeStop!({} as never)
+    assert.deepStrictEqual(calls, [
+      'app:beforeStop',
+      'h2:beforeStop',
+      'h1:beforeStop',
+    ])
+  })
 })
