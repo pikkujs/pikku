@@ -21,9 +21,22 @@ copy_generated_types() {
   cp .pikku/addon/rpc/*.d.ts dist/.pikku/addon/rpc/
   cp .pikku/agent/*.d.ts dist/.pikku/agent/ 2>/dev/null || true
   cp .pikku/workflow/*.d.ts dist/.pikku/workflow/ 2>/dev/null || true
+  copy_addon_declarations
   copy_verbose_meta
   copy_db_meta
   copy_application_types
+}
+
+# The generated declarations under .pikku/addon (the custom types, the agent and
+# workflow maps) are inputs to tsc, not something it emits, yet the declarations
+# it does emit import them. Without them a consumer under skipLibCheck reads
+# every `graph:*` RPC's input and output as `any`.
+copy_addon_declarations() {
+  local file
+  for file in $(find .pikku/addon -name '*.d.ts'); do
+    mkdir -p "dist/$(dirname "$file")"
+    cp "$file" "dist/$file"
+  done
 }
 
 # The generated files under dist/.pikku import ../../types/application-types.d.js,
