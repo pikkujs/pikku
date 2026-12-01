@@ -7,7 +7,7 @@ import type {
   ScenarioArtifact,
   ScenarioBrowserFailure,
   ScenarioBrowserProvider,
-} from '@pikku/core/scenario'
+} from '@pikku/test/scenario'
 import {
   VirtualUserSession,
   type CaptureContext,

@@ -29,7 +29,7 @@ export const deriveCatalogue = (
   const entries: ApiCatalogueEntry[] = []
   for (const [name, meta] of Object.entries(functions ?? {})) {
     // knowledge: decisions/security/a-virtual-user-is-never-offered-a-step-that-would-forge-its-own-oracle.md
-    if (meta.scenario || meta.scenarioStep || meta.scenarioStepKind) continue
+    if (meta.scenario || meta.scenarioStep) continue
     // knowledge: decisions/internals/only-exposed-functions-enter-a-virtual-user-catalogue.md
     if (meta.expose !== true) continue
     // A virtual user is not offered the machinery that runs virtual users. A

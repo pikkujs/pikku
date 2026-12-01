@@ -25,6 +25,8 @@ marker — a wall of videos with no instructions), and figures that are not
 beside the words they illustrate (every recording piled at the foot of the
 page). This skill is mostly about avoiding those two.
 
+`pikku scenario guide` reads the features the project registered through `@pikku/test`, so the project needs it installed as a dev dependency; the command is the CLI's, the feature registry is the package's.
+
 `pikku scenario guide` writes one markdown file per source page into
 `.pikku/guide/` (or `--output`). It renders no HTML, resolves no asset URLs and
 calls no model. Figures are ordinary relative `![caption](path)` references into

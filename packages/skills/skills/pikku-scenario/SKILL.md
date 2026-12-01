@@ -31,6 +31,10 @@ each says when to open it:
 | `references/virtual-user-run.md` | Running a model-driven virtual user against a stage                                                                               |
 | `references/harness.md`          | Declaring a harness, its gates and gate agents (experimental)                                                                     |
 
+## Install `@pikku/test`
+
+The scenario runtime is the `@pikku/test` package (MIT, `@pikku/core` as a peer), not `@pikku/core`. Add it as a dev dependency, `bun add -d @pikku/test`, in any project that declares a scenario, a feature or a step; the generated `#pikku/scenarios` barrel then imports it. A project that declares none gets a stub barrel that imports nothing from it, so a project that only has virtual users needs no install. `@pikku/playwright` takes `@pikku/test` as a peer dependency too. If `tsc` says it cannot find `@pikku/test/scenario`, install it and rerun `pikku all`.
+
 ## What a scenario is
 
 A scenario is a `pikkuScenario` export that drives the app **as real virtual users over the real transport**, against a running server. That is what lets one artifact serve as both an e2e test and a staged/production health check.

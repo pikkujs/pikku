@@ -6,10 +6,10 @@
  * virtual user, signed in as that virtual user.
  */
 import type { Page, BrowserContext, Locator } from '@playwright/test'
-import type { TestIdSelector } from '@pikku/core/scenario'
+import type { TestIdSelector } from '@pikku/test/scenario'
 import type { LocateTestIdOptions } from './testid.js'
 
-declare module '@pikku/core/scenario' {
+declare module '@pikku/test/scenario' {
   interface PikkuBrowserWire {
     /** The virtual user's page — the full Playwright API, not a wrapper. */
     page: Page

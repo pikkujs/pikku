@@ -21,7 +21,7 @@ import type { PikkuWorkflowWire } from '@pikku/core/workflow'
 import type {
   PikkuScenarioWire,
   ScenarioStepOptions,
-} from '@pikku/core/scenario'
+} from '@pikku/test/scenario'
 
 interface TypedWorkflow extends PikkuWorkflowWire {}
 `

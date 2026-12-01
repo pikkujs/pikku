@@ -6,7 +6,7 @@ import {
   clearPermissionsCache,
   checkAuthPermissions,
 } from '../src/permissions.js'
-import { resetPikkuState } from '../src/pikku-state.js'
+import { pikkuState, resetPikkuState } from '../src/pikku-state.js'
 import { pikkuAuth, pikkuPermission } from '../src/function/functions.types.js'
 import { ForbiddenError } from '../src/errors/errors.js'
 import type { CoreServices, CoreUserSession } from '../src/types/core.types.js'
@@ -179,6 +179,17 @@ describe('runPermissions — global permissions (AND gate)', () => {
     resetPikkuState()
     clearPermissionsCache()
     addGlobalPermission([async () => false])
+    await assert.rejects(run({}), { message: 'Permission denied' })
+  })
+
+  test('resetPikkuState empties the cache built from the globals it discards', async () => {
+    addGlobalPermission([async () => true])
+    await run({})
+
+    resetPikkuState()
+    ;(pikkuState(null, 'permissions', 'global') as unknown as unknown[]).push(
+      async () => false
+    )
     await assert.rejects(run({}), { message: 'Permission denied' })
   })
 

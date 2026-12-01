@@ -5,7 +5,7 @@ import {
   resolveScenarioBrowserProvider,
   scenarioBrowserLifecycle,
 } from '../../../src/functions/commands/scenario-browser.js'
-import type { ScenarioBrowserProvider } from '@pikku/core/scenario'
+import type { ScenarioBrowserProvider } from '@pikku/test/scenario'
 
 const stubProvider = (
   overrides: Partial<ScenarioBrowserProvider> = {}

@@ -110,9 +110,14 @@ describe('deriving the catalogue from generated meta', () => {
     assert.ok(!names.includes('stripeWebhookArrives'))
   })
 
-  test('a step kind is withheld even if nothing else marked it a step', () => {
+  test('a platform or addon step is withheld by the scenarioStep flag every step carries, kind or not', () => {
     const names = deriveCatalogue(
-      { stripeWebhookArrives: fn({ scenarioStepKind: 'addon' }) },
+      {
+        stripeWebhookArrives: fn({
+          scenarioStep: true,
+          scenarioStepKind: 'addon',
+        }),
+      },
       {}
     ).map((e) => e.name)
     assert.deepEqual(names, [])

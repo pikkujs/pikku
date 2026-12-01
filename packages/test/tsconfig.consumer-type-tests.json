@@ -1,0 +1,15 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "rootDir": ".",
+    "noEmit": true,
+    "composite": false,
+    "declaration": false,
+    "declarationMap": false,
+    "paths": {
+      "@pikku/test/scenario": ["./src/scenario/pikku-scenario-service.ts"]
+    }
+  },
+  "include": [],
+  "files": ["test/types/root-wire.consumer.ts"]
+}

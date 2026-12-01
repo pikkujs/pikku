@@ -21,6 +21,9 @@ const HIDDEN: Record<string, Record<string, string[]>> = {
       'PikkuRawWire',
       'SchemaRefLike',
     ],
+    './dev': ['ReloadGeneratedMetaOptions'],
+  },
+  'packages/test': {
     './scenario': [
       'FeatureMetaEntry',
       'FeaturePlanEntry',
@@ -30,7 +33,6 @@ const HIDDEN: Record<string, Record<string, string[]>> = {
       'ScenarioStepInvocation',
       'ScenarioSurfaceResolution',
     ],
-    './dev': ['ReloadGeneratedMetaOptions'],
   },
   'packages/inspector': {
     '.': [

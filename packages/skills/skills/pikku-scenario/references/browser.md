@@ -23,7 +23,7 @@ export const opensTheCart = pikkuScenarioStep<
 })
 ```
 
-- Install `@pikku/playwright` and `@playwright/test`, and import `@pikku/playwright` once (`import type {} from '@pikku/playwright'`) so `browser.page` is a typed Playwright `Page`. Without it you still get the structural `goto`/`screenshot` handle.
+- Install `@pikku/playwright`, `@playwright/test` and `@pikku/test` (the driver's peer dependency, which owns the browser wire it fills in), and import `@pikku/playwright` once (`import type {} from '@pikku/playwright'`) so `browser.page` is a typed Playwright `Page`. Without it you still get the structural `goto`/`screenshot` handle.
 - The environment needs a `frontends` entry beside its `backends`. `pikku scenario run` fails fast before running anything if a browser scenario has no `appUrl` or the driver is not installed.
 - A browser step only launches a browser under `--run browser`; under the default surface it takes its default path instead. A scenario with no binding for the run's surface and no default is reported as **could not run** and fails the run — hold it back with `--exclude-tags`, not with the expectation of a silent skip.
 - Playwright auto-waits; do not wrap `page.click` in `expectEventually`.

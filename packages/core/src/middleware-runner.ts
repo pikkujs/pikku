@@ -6,6 +6,7 @@ import type {
   MiddlewarePriority,
 } from './middleware/middleware.types.js'
 import { pikkuState } from './pikku-state.js'
+import { clearMiddlewareCache, middlewareCache } from './runtime-caches.js'
 import { freezeDedupe, getTagGroups } from './utils.js'
 
 const PRIORITY_ORDER: Record<MiddlewarePriority, number> = {
@@ -144,25 +145,6 @@ const getMiddlewareByName = (
  */
 const MIDDLEWARE_CACHE_MAX = 4096
 
-const newCache = (): Map<string, readonly CorePikkuMiddleware[]> => new Map()
-
-const middlewareCache: Record<
-  PikkuWiringTypes,
-  Map<string, readonly CorePikkuMiddleware[]>
-> = {
-  http: newCache(),
-  rpc: newCache(),
-  channel: newCache(),
-  queue: newCache(),
-  scheduler: newCache(),
-  trigger: newCache(),
-  mcp: newCache(),
-  agent: newCache(),
-  cli: newCache(),
-  workflow: newCache(),
-  gateway: newCache(),
-}
-
 const cacheGet = (
   wireType: PikkuWiringTypes,
   uid: string
@@ -192,12 +174,7 @@ const cacheSet = (
   return value
 }
 
-export const clearMiddlewareCache = () => {
-  for (const key of Object.keys(middlewareCache) as PikkuWiringTypes[]) {
-    middlewareCache[key] = newCache()
-  }
-}
-
+export { clearMiddlewareCache }
 /** The per-wire-type entry cap. Exposed so the boundedness invariant is testable. */
 export const MIDDLEWARE_CACHE_MAX_ENTRIES = MIDDLEWARE_CACHE_MAX
 

@@ -6,7 +6,7 @@
     "url": "git+https://github.com/pikkujs/pikku.git",
     "directory": "packages/test"
   },
-  "description": "Test kit for Pikku: the conformance suites a service implementation must pass, a recording tracer, an OTLP decoder and a reference telemetry store",
+  "description": "Test kit for Pikku: the scenario runtime, the conformance suites a service implementation must pass, a recording tracer, an OTLP decoder and a reference telemetry store",
   "author": "yasser.fadl@gmail.com",
   "license": "MIT",
   "type": "module",
@@ -24,10 +24,28 @@
       "import": "./dist/telemetry-store/index.js",
       "default": "./dist/telemetry-store/index.js"
     },
+    "./scenario": {
+      "types": "./dist/scenario/pikku-scenario-service.d.ts",
+      "import": "./dist/scenario/pikku-scenario-service.js",
+      "default": "./dist/scenario/pikku-scenario-service.js"
+    },
+    "./scenario/coverage": {
+      "types": "./dist/scenario/scenario-coverage.d.ts",
+      "import": "./dist/scenario/scenario-coverage.js",
+      "default": "./dist/scenario/scenario-coverage.js"
+    },
+    "./scenario/run-store": {
+      "types": "./dist/scenario/file-scenario-run-store.d.ts",
+      "import": "./dist/scenario/file-scenario-run-store.js",
+      "default": "./dist/scenario/file-scenario-run-store.js"
+    },
     "./package.json": "./package.json"
   },
+  "sideEffects": [
+    "./dist/scenario/pikku-scenario-service.js"
+  ],
   "scripts": {
-    "tsc": "tsc",
+    "tsc": "tsc && tsc -p tsconfig.type-tests.json && tsc -p tsconfig.consumer-type-tests.json",
     "ncu": "npx npm-check-updates",
     "build": "bun run clean && tsc -b",
     "release": "npm run build && npm test",

@@ -35,7 +35,6 @@ const EXPECTED_SERVER_SUBPATHS = [
   './dev',
   './keys/file',
   './node-host-resolver',
-  './services/file-scenario-run-store',
   './services/istanbul-coverage',
   './services/local-content',
   './services/local-content-request-handler',

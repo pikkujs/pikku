@@ -11,13 +11,15 @@ The scenario runtime is leaving `@pikku/core` for `@pikku/test`, so core's
 general types stop naming it. What stays is what a non-scenario reader needs:
 
 - **Meta vocabulary** (`wirings/workflow/scenario-meta.types.ts`):
-  `ScenarioStepPhase`, `ScenarioStepKind`, `ScenarioSurface`, and
+  `ScenarioStepPhase`, `ScenarioSurface`, and
   `FeatureMeta`/`FeaturesMeta`, with `ScenarioStepMeta` in the workflow DSL types.
   They are exported from `@pikku/core/workflow`, so the TypeScript inspector
-  needs no scenario package. `FunctionMeta` keeps `scenario`, `scenarioStep` and
-  `scenarioStepKind`: the app bootstrap and the deploy analyzer read the first
-  two, and the virtual-user catalogue reads `scenarioStepKind` to keep platform
-  and addon steps away from a virtual user. The rest of a step's meta
+  needs no scenario package. `FunctionMeta` keeps `scenario` and `scenarioStep`: the app
+  bootstrap, the deploy analyzer and the virtual-user catalogue read them.
+  `scenarioStepKind` is not core's: every step, whatever its kind, carries
+  `scenarioStep: true` (both inspectors derive the two from one lookup), so the
+  catalogue withholds platform and addon steps through the flag, and a core test
+  pins it. The rest of a step's meta
   (`ScenarioFunctionMeta`) is read only by scenario tooling.
 - **`PikkuWire` has an unconstrained `TypedScenario` slot that defaults to
   `any`**, and `scenarioStep` and `browser` come from `PikkuWireExtensions`,

@@ -353,12 +353,12 @@ describe('the shipped surface doc', { skip: doc ? false : 'not built' }, () => {
 describe('a guessed name', () => {
   test('is answered with the nearest real exports', () => {
     if (!doc) return
-    // `PikkuScenarioWire` is a real internal type and a plausible guess, and it is a
+    // `PikkuWorkflowWire` is a real internal type and a plausible guess, and it is a
     // substring of nothing — whole-string matching left the agent with "run `pikku doc`
     // for the index" and it went and read `@pikku/core`'s dist instead.
     assert.throws(
-      () => renderSurfaceDoc(doc, { target: 'PikkuScenarioWire' }),
-      (error: Error) => /Did you mean: .*Scenario/.test(error.message)
+      () => renderSurfaceDoc(doc, { target: 'PikkuWorkflowWire' }),
+      (error: Error) => /Did you mean: .*Workflow/.test(error.message)
     )
   })
 

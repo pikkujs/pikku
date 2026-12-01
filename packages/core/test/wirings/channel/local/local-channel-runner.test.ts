@@ -241,6 +241,12 @@ test('runChannel should run HTTP middleware on websocket upgrade and establish s
       },
     },
   } as any)
+  pikkuState(null, 'function', 'meta')['test:ping'] = {
+    pikkuFuncId: 'test:ping',
+    inputSchemaName: null,
+    outputSchemaName: null,
+    sessionless: true,
+  } as any
   wireChannel({
     name: 'test',
     route: '/test-channel',

@@ -1,7 +1,6 @@
 import type { FunctionTelemetry } from './function-telemetry.js'
 import type { MiddlewareMetadata } from '../middleware/middleware.types.js'
 import type { AuditDurability } from '../services/audit-service.js'
-import type { ScenarioStepKind } from '../wirings/workflow/scenario-meta.types.js'
 import type { CommonWireMeta } from '../types/core.types.js'
 
 /**
@@ -104,16 +103,6 @@ export type FunctionRuntimeMeta = {
   workflowRetries?: number
   /** Timeout when this function is used as a workflow step (e.g. '30s', '5m'). */
   workflowTimeout?: string
-  /**
-   * Scenario steps only: who acts. Absent means `virtualUser` — the ordinary step,
-   * and the only kind that existed before the other two.
-   *
-   * A `platform` or `addon` step is the app or a third-party system acting, and
-   * it must never reach a virtual user's catalogue. That is not tidiness: a
-   * virtual user that can invoke "Stripe's webhook arrives" can forge its own
-   * payment success, and every finding downstream of that is worthless.
-   */
-  scenarioStepKind?: ScenarioStepKind
   /**
    * The function's `audit` config, resolved — `audit: true` reads as
    * `{ durability: 'best-effort' }`. Absent means the function records nothing:

@@ -3,7 +3,10 @@ import { ErrorCode } from '@pikku/inspector'
 import { writeFileInDir } from '../../../utils/file-writer.js'
 import { logCommandInfoAndTime } from '../../../middleware/log-command-info-and-time.js'
 import { serializeWorkflowTypes } from './serialize-workflow-types.js'
-import { serializeScenarioTypes } from './serialize-scenario-types.js'
+import {
+  serializeScenarioStubTypes,
+  serializeScenarioTypes,
+} from './serialize-scenario-types.js'
 import {
   projectVirtualUserEnvironments,
   serializeVirtualUsers,
@@ -15,7 +18,10 @@ import { writeCustomTypesFile } from '../../../utils/custom-types-file.js'
 import { serializeScenarioStepMap } from './serialize-scenario-step-map.js'
 import { serializeWorkflowBootstrapMap } from './serialize-workflow-bootstrap-map.js'
 import { serializeWorkflowMeta } from './serialize-workflow-meta.js'
-import { partitionScenarioWorkflows } from '../scenarios/scenario-partition.js'
+import {
+  declaresScenarios,
+  partitionScenarioWorkflows,
+} from '../scenarios/scenario-partition.js'
 import { serializeScenarioRegistration } from '../scenarios/serialize-scenario-registration.js'
 import { buildFeaturesMeta } from '../scenarios/serialize-feature-meta.js'
 import { serializeScenarioWorkflowMeta } from '../scenarios/serialize-scenario-meta.js'
@@ -238,37 +244,52 @@ export const pikkuWorkflow = pikkuSessionlessFunc<
 
     // Scenarios get their own barrel: a scenario is a testing primitive, and
     // mixing it into the workflow barrel meant every project that only ships
-    // workflows still imported the whole scenario surface.
+    // workflows still imported the whole scenario surface. The barrel imports
+    // `@pikku/test`, so a project that declares nothing for it gets a stub that
+    // does not.
     await writeFileInDir(
       logger,
       config.scenarioTypesFile,
-      serializeScenarioTypes(
-        getFileImportRelativePath(
-          config.scenarioTypesFile,
-          functionTypesFile,
-          packageMappings
-        ),
-        getFileImportRelativePath(
-          config.scenarioTypesFile,
-          config.middlewareTypesFile,
-          packageMappings
-        ),
-        getFileImportRelativePath(
-          config.scenarioTypesFile,
-          workflowTypesFile,
-          packageMappings
-        ),
-        getFileImportRelativePath(
-          config.scenarioTypesFile,
-          config.scenarioStepMapDeclarationFile,
-          packageMappings
-        ),
-        getFileImportRelativePath(
-          config.scenarioTypesFile,
-          config.virtualUsersWiringFile,
-          packageMappings
-        )
+      declaresScenarios(
+        scenarioNames,
+        workflows.featureFiles,
+        functionState.meta,
+        process.env.PIKKU_FULL_SCENARIO_BARREL === '1'
       )
+        ? serializeScenarioTypes(
+            getFileImportRelativePath(
+              config.scenarioTypesFile,
+              functionTypesFile,
+              packageMappings
+            ),
+            getFileImportRelativePath(
+              config.scenarioTypesFile,
+              config.middlewareTypesFile,
+              packageMappings
+            ),
+            getFileImportRelativePath(
+              config.scenarioTypesFile,
+              workflowTypesFile,
+              packageMappings
+            ),
+            getFileImportRelativePath(
+              config.scenarioTypesFile,
+              config.scenarioStepMapDeclarationFile,
+              packageMappings
+            ),
+            getFileImportRelativePath(
+              config.scenarioTypesFile,
+              config.virtualUsersWiringFile,
+              packageMappings
+            )
+          )
+        : serializeScenarioStubTypes(
+            getFileImportRelativePath(
+              config.scenarioTypesFile,
+              config.virtualUsersWiringFile,
+              packageMappings
+            )
+          )
     )
 
     await writeCustomTypesFile(

@@ -26,6 +26,6 @@ The test kit moved from `@pikku/core` to a new MIT-licensed package,
 `clearPikkuRuntimeState` are imported from `@pikku/test`; `MemoryTelemetryStore`
 and `conformance` from `@pikku/test/telemetry-store`. Install it as a dev
 dependency. `@pikku/core` no longer exports `./testing` or
-`./telemetry-store/testing`, and keeps no code that imports `node:test`. The few
-internals the suites need are on `@pikku/core/internal/test-kit`, which is not a
-supported API.
+`./telemetry-store/testing`, and keeps no code that imports `node:test`. The
+suites measure core with their own copies of the few internals they need, and
+core exports no private subpath for them.

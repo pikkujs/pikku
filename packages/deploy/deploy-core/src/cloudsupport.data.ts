@@ -157,12 +157,6 @@ export const CLOUDSUPPORT: CloudSupportData = {
               serverless: false,
             },
           },
-          './services/file-scenario-run-store': {
-            cloud: {
-              edge: false,
-              serverless: false,
-            },
-          },
           './node-host-resolver': {
             cloud: {
               edge: false,

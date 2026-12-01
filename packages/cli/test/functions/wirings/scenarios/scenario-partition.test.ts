@@ -2,6 +2,7 @@ import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 
 import {
+  declaresScenarios,
   partitionScenarioFunctions,
   partitionScenarioFunctionsMeta,
   partitionScenarioWorkflows,
@@ -131,5 +132,44 @@ describe('partitioning scenarios out of the app workflows', () => {
     )
     assert.deepEqual(appNames, ['dslOnlyWorkflow'])
     assert.deepEqual(scenarioNames, [])
+  })
+})
+
+describe('deciding whether a project needs the scenario runtime', () => {
+  const noFeatures = new Map()
+  const app = { createTodo: functionsMeta.createTodo }
+
+  test('a project with only ordinary functions and workflows does not', () => {
+    assert.equal(declaresScenarios([], noFeatures, app as any), false)
+  })
+
+  test('a project with a scenario does', () => {
+    assert.equal(declaresScenarios(['loginScenario'], noFeatures, app), true)
+  })
+
+  test('a project with only a feature does', () => {
+    assert.equal(declaresScenarios([], new Map([['f', {}]]), app as any), true)
+  })
+
+  test('a project with only a step does, even before it has a scenario', () => {
+    assert.equal(
+      declaresScenarios([], noFeatures, {
+        opensPage: functionsMeta.opensPage,
+      } as any),
+      true
+    )
+  })
+
+  test('is forced to the full barrel by the surface build, whatever the project declares', () => {
+    assert.equal(declaresScenarios([], noFeatures, app as any, true), true)
+  })
+
+  test('a harness gate alone does not', () => {
+    assert.equal(
+      declaresScenarios([], noFeatures, {
+        checkGate: functionsMeta.checkGate,
+      } as any),
+      false
+    )
   })
 })

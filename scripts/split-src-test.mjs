@@ -62,8 +62,8 @@
  *     scripts/*.test.mjs, packages/inspector-go/testdata/**, and anything else
  *     that is not `<package>/src/**`.
  *   - production code that happens to have a test-ish name; it stays in src/
- *     because something outside the tests imports it (e.g. core's test-utils.ts,
- *     which the public `@pikku/core/testing` export re-exports).
+ *     because something outside the tests imports it (a historical example was
+ *     core's test-utils.ts, since moved to `@pikku/test` as runtime-state.ts).
  *   - CHANGELOGs and .changeset files (historical text).
  *
  * helpers (non-test files that sit next to tests)

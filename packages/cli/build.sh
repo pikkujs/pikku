@@ -216,8 +216,11 @@ chmod +x dist/bin/pikku.js
 # honest way to describe it is to run the codegen twice and read what came out.
 echo "Generating the public surface doc..."
 _cli_bin="$PWD/dist/bin/pikku.js"
-(cd ../../recipes/function-addon && node "$_cli_bin")
-(cd ../../recipes/functions && node "$_cli_bin")
+# PIKKU_FULL_SCENARIO_BARREL: neither project declares a scenario, so they would
+# get the stub scenario barrel and the doc would lose pikkuScenario, pikkuFeature
+# and the step definers. The full barrel is what a project with scenarios gets.
+(cd ../../recipes/function-addon && PIKKU_FULL_SCENARIO_BARREL=1 node "$_cli_bin")
+(cd ../../recipes/functions && PIKKU_FULL_SCENARIO_BARREL=1 node "$_cli_bin")
 node dist/src/functions/surface/generate-surface-doc.js \
   --app ../../recipes/functions \
   --addon ../../recipes/function-addon \

@@ -1,6 +1,9 @@
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { serializeScenarioTypes } from '../../../../src/functions/wirings/workflow/serialize-scenario-types.js'
+import {
+  serializeScenarioStubTypes,
+  serializeScenarioTypes,
+} from '../../../../src/functions/wirings/workflow/serialize-scenario-types.js'
 
 describe('serializeScenarioTypes', () => {
   const emit = () =>
@@ -21,6 +24,16 @@ describe('serializeScenarioTypes', () => {
     assert.match(
       result,
       /export type TypedScenario<Out = unknown> = TypedWorkflow &/
+    )
+  })
+
+  test('takes the scenario runtime from @pikku/test and the cookie jar from core', () => {
+    const result = emit()
+    assert.match(result, /from '@pikku\/test\/scenario'/)
+    assert.doesNotMatch(result, /@pikku\/core\/scenario/)
+    assert.match(
+      result,
+      /export \{ createCookieJar \} from '@pikku\/core\/virtual-user'/
     )
   })
 
@@ -140,5 +153,40 @@ describe('serializeScenarioTypes', () => {
       )
     }
     assert.doesNotMatch(result, /PikkuWorkflowConfigWithSchema/)
+  })
+})
+
+describe('serializeScenarioStubTypes', () => {
+  const stub = () => serializeScenarioStubTypes('./pikku-virtual-users.gen.js')
+
+  test('imports nothing from @pikku/test, so a project without scenarios needs no install', () => {
+    assert.doesNotMatch(stub(), /@pikku\/test/)
+    assert.doesNotMatch(stub(), /@pikku\/core\/scenario/)
+  })
+
+  test('still fills the slots the generated function types import', () => {
+    const result = stub()
+    assert.match(
+      result,
+      /import type \{ TypedVirtualUsers \} from '\.\/pikku-virtual-users\.gen\.js'/
+    )
+    assert.match(result, /export type \{ TypedVirtualUsers \}/)
+    // The function types write `TypedScenario<ScenarioOut>`, so the stub takes one argument.
+    assert.match(
+      result,
+      /export type TypedScenario<Out = unknown> = never & Out/
+    )
+  })
+
+  test('keeps the helpers a virtual-user project reaches through the barrel', () => {
+    const result = stub()
+    for (const name of [
+      'createCookieJar',
+      'postScenarioJson',
+      'readScenarioHttpResponse',
+    ]) {
+      assert.match(result, new RegExp(name))
+    }
+    assert.match(result, /from '@pikku\/core\/virtual-user'/)
   })
 })

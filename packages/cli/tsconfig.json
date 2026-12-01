@@ -30,6 +30,9 @@
       "path": "../harness/tsconfig.json"
     },
     {
+      "path": "../test/tsconfig.json"
+    },
+    {
       "path": "../inspector-go/tsconfig.json"
     }
   ]

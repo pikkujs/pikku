@@ -746,7 +746,7 @@ reach production before the check that stops it exists:
 
 5. **Move `environments` to the top level** of the config and add `production: boolean`.
    The CLI's config entry type becomes `PikkuEnvironment` (in `environment.ts`) — it is no
-   longer a scenario's anything. Core's `ScenarioEnvironment` keeps its name: that one is
+   longer a scenario's anything. `@pikku/test`'s `ScenarioEnvironment` keeps its name: that one is
    genuinely the scenario step's window onto the environment, `{ apiUrl, appUrl }` and
    nothing else.
 6. **`environments` on the virtual user**, with the inspector rule (production requires

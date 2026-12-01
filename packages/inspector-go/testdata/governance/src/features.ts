@@ -1,4 +1,4 @@
-import { pikkuFeature } from '@pikku/core/scenario'
+import { pikkuFeature } from '@pikku/test/scenario'
 import { checkout as renamedCheckout, refund } from './scenarios.js'
 
 export const checkoutFeature = pikkuFeature({

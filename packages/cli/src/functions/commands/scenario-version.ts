@@ -4,7 +4,7 @@ import {
   isGitRepo,
   isWorkingTreeClean,
 } from '../../utils/git.js'
-import type { ScenarioRunStore, ScenarioRunVersion } from '@pikku/core/scenario'
+import type { ScenarioRunStore, ScenarioRunVersion } from '@pikku/test/scenario'
 
 /**
  * What version of the suite this run is about to be.

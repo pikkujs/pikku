@@ -28,8 +28,14 @@ const isAllowed = (specifier: string) =>
     (allowed) => specifier === allowed || specifier.startsWith(`${allowed}/`)
   )
 
+/**
+ * `@pikku/test/scenario` is the scenario runtime, and `#pikku/scenarios` is its
+ * typed face, so it is held to the same rule as the core subpaths it replaced.
+ */
 const isCoreImport = (specifier: string) =>
-  specifier === '@pikku/core' || specifier.startsWith('@pikku/core/')
+  specifier === '@pikku/core' ||
+  specifier.startsWith('@pikku/core/') ||
+  specifier === '@pikku/test/scenario'
 
 /**
  * Which generated leaf carries the app-facing half of each core subpath.
@@ -70,7 +76,7 @@ const LEAF_FOR_SUBPATH = new Map<string, string>([
 /** The subpaths whose app-facing half lives behind the scenario entry. */
 const SCENARIO_SUBPATHS = new Set([
   '@pikku/core/virtual-user',
-  '@pikku/core/scenario',
+  '@pikku/test/scenario',
 ])
 
 type PackageManifest = { imports?: Record<string, unknown> }
@@ -130,7 +136,8 @@ export const runCoreImportChecks = async (
   const sources: { fileName: string; content: string }[] = []
   for (const fileName of await collectAppSources(dir)) {
     const content = await readFile(fileName, 'utf8')
-    if (content.includes('@pikku/core')) sources.push({ fileName, content })
+    if (content.includes('@pikku/core') || content.includes('@pikku/test'))
+      sources.push({ fileName, content })
   }
   const specifiersOf = readModuleSpecifiersOf(sources)
   for (const [index, { fileName: file }] of sources.entries()) {

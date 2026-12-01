@@ -247,6 +247,9 @@ export const ownerCreatesAndSeesItScenario = pikkuScenario<
 })
 ```
 
+- **Install `@pikku/test` as a dev dependency** (`bun add -d @pikku/test`) before the first
+  scenario: the generated `#pikku/scenarios` barrel imports it once a project declares a
+  scenario, a feature or a step.
 - **`do` takes an RPC name; `given`/`when`/`then` take a declared
   `pikkuScenarioStep`.** An RPC name in a `then` will not resolve.
 - **Every scenario must assert.** A ladder with no `then` is a PKU680 critical —
