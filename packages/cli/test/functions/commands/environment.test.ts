@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import {
   pickEnvironmentBackend,
   apiUrlPort,
+  isDevMachineEnvironment,
   DEFAULT_DEV_PORT,
   isLocalUrl,
   resolveDevEnvironmentName,
@@ -393,6 +394,37 @@ describe('an environment with no backend', () => {
           frontends: {},
         } as never),
       /declares no backend/
+    )
+  })
+})
+
+describe('isDevMachineEnvironment', () => {
+  const environments = {
+    local: { backends: { api: { url: 'http://localhost:3000' } } },
+    loop: { backends: { api: { url: 'http://127.0.0.1:3000' } } },
+    staging: { backends: { api: { url: 'https://staging.example.com' } } },
+    prodlocal: {
+      production: true,
+      backends: { api: { url: 'http://localhost:3000' } },
+    },
+  }
+
+  test('allows no environment, local, and configured loopback ones', () => {
+    for (const name of [undefined, '', 'local', 'loop'])
+      assert.equal(isDevMachineEnvironment(name, environments), true, `${name}`)
+    assert.equal(isDevMachineEnvironment('local', {}), true)
+  })
+
+  test('refuses remote, production and unknown environments', () => {
+    for (const name of ['staging', 'prodlocal', 'stage', 'production'])
+      assert.equal(isDevMachineEnvironment(name, environments), false, name)
+    assert.equal(isDevMachineEnvironment('staging', {}), false)
+  })
+
+  test('refuses an environment named local that points elsewhere', () => {
+    assert.equal(
+      isDevMachineEnvironment('local', { local: environments.staging }),
+      false
     )
   })
 })

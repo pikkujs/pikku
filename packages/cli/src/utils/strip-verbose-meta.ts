@@ -22,6 +22,7 @@ const VERBOSE_FIELDS = new Set([
   'description',
   'summary',
   'errors',
+  'throws',
   'title',
   'displayName',
   // Note: middleware and permissions are NOT verbose - they're needed at runtime

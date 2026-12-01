@@ -132,21 +132,16 @@ describe('serializeReactQueryHooks', () => {
       return { api, calls }
     }
     const files = {
-      '/.mocks/reminders.list/healthy.json': async () => ({
-        default: [{ id: 1 }],
-      }),
-      '/.mocks/reminders.list/empty.json': async () => ({ default: [] }),
-    }
-    const meta = {
-      '/.mocks/reminders.list/healthy.meta.json': {
-        default: { default: true },
+      '/.mocks/reminders.list/healthy.json': {
+        default: true,
+        data: [{ id: 1 }],
       },
-      '/.mocks/reminders.list/empty.meta.json': { default: { default: false } },
+      '/.mocks/reminders.list/empty.json': { default: false, data: [] },
     }
 
     test('in dev the stub query answers with the default mock and never calls the backend', async () => {
       const { api, calls } = load({ DEV: true })
-      api.registerMocks(files, meta)
+      api.registerMocks(files)
       const result = api.usePikkuQueryStub('reminders:list', {
         featureFlag: 'reminders',
       })
@@ -157,7 +152,7 @@ describe('serializeReactQueryHooks', () => {
 
     test('VITE_MOCK enables the stub mutation outside dev', async () => {
       const { api } = load({ VITE_MOCK: '1' })
-      api.registerMocks(files, meta)
+      api.registerMocks(files)
       const result = api.usePikkuMutationStub('reminders:list', {
         featureFlag: 'reminders',
       })
@@ -167,7 +162,7 @@ describe('serializeReactQueryHooks', () => {
 
     test('in production the stub is a plain backend call with its input', async () => {
       const { api, calls } = load({})
-      api.registerMocks(files, meta)
+      api.registerMocks(files)
       const q = api.usePikkuQueryStub('reminders:list', {
         featureFlag: 'reminders',
         input: { a: 1 },
@@ -183,12 +178,12 @@ describe('serializeReactQueryHooks', () => {
 
     test('the plain hook uses a mock only in mock mode and only when one exists', async () => {
       const dev = load({ DEV: true })
-      dev.api.registerMocks(files, meta)
+      dev.api.registerMocks(files)
       const devQuery = dev.api.usePikkuQuery('reminders:list', {})
       assert.strictEqual(await devQuery.o.queryFn(), 'real')
 
       const mocked = load({ VITE_MOCK: '1' })
-      mocked.api.registerMocks(files, meta)
+      mocked.api.registerMocks(files)
       assert.deepStrictEqual(
         await mocked.api.usePikkuQuery('reminders:list', {}).o.queryFn(),
         [{ id: 1 }]
@@ -208,21 +203,13 @@ describe('serializeReactQueryHooks', () => {
       assert.doesNotMatch(segment, /const \w+ = \(?import\.meta/)
     })
 
-    test('finds the default among several mocks whether metas are modules or plain objects', async () => {
-      const plain = {
-        '/.mocks/reminders.list/healthy.meta.json': { default: true },
-        '/.mocks/reminders.list/empty.meta.json': { default: false },
-      }
-      const plainFiles = {
-        '/.mocks/reminders.list/healthy.json': async () => [{ id: 1 }],
-        '/.mocks/reminders.list/empty.json': async () => [],
-      }
-      for (const [f, m] of [
-        [files, meta],
-        [plainFiles, plain],
-      ] as const) {
+    test('finds the default among several mocks whether a file is a plain object or wrapped as { default: file } by the bundler', async () => {
+      const wrapped = Object.fromEntries(
+        Object.entries(files).map(([key, file]) => [key, { default: file }])
+      )
+      for (const f of [files, wrapped]) {
         const { api } = load({ DEV: true })
-        api.registerMocks(f, m)
+        api.registerMocks(f)
         assert.deepStrictEqual(await api.defaultMock('reminders:list'), [
           { id: 1 },
         ])
@@ -233,14 +220,15 @@ describe('serializeReactQueryHooks', () => {
       const addon = {
         namespace: 'studio',
         files: {
-          '/addon/.mocks/listSetups/gym.json': async () => ['addon gym'],
-          '/addon/.mocks/listSetups/none.json': async () => [],
-          '/addon/.mocks/projectHome/home.json': async () => 'addon home',
-        },
-        meta: {
-          '/addon/.mocks/listSetups/gym.meta.json': { default: true },
-          '/addon/.mocks/listSetups/none.meta.json': { default: false },
-          '/addon/.mocks/projectHome/home.meta.json': { default: true },
+          '/addon/.mocks/listSetups/gym.json': {
+            default: true,
+            data: ['addon gym'],
+          },
+          '/addon/.mocks/listSetups/none.json': { default: false, data: [] },
+          '/addon/.mocks/projectHome/home.json': {
+            default: true,
+            data: 'addon home',
+          },
         },
       }
       const { api } = load({ DEV: true })
@@ -259,12 +247,14 @@ describe('serializeReactQueryHooks', () => {
 
       const app = {
         files: {
-          '/.mocks/studio.listSetups/gym.json': async () => ['app gym'],
-          '/.mocks/studio.listSetups/spa.json': async () => ['app spa'],
-        },
-        meta: {
-          '/.mocks/studio.listSetups/gym.meta.json': { default: true },
-          '/.mocks/studio.listSetups/spa.meta.json': { default: false },
+          '/.mocks/studio.listSetups/gym.json': {
+            default: true,
+            data: ['app gym'],
+          },
+          '/.mocks/studio.listSetups/spa.json': {
+            default: false,
+            data: ['app spa'],
+          },
         },
       }
       const overridden = load({ DEV: true })
@@ -279,10 +269,10 @@ describe('serializeReactQueryHooks', () => {
         addon,
         {
           files: {
-            '/.mocks/studio.listSetups/spa.json': async () => ['app spa'],
-          },
-          meta: {
-            '/.mocks/studio.listSetups/spa.meta.json': { default: true },
+            '/.mocks/studio.listSetups/spa.json': {
+              default: true,
+              data: ['app spa'],
+            },
           },
         },
       ])
@@ -294,7 +284,7 @@ describe('serializeReactQueryHooks', () => {
 
     test('a stub with no default mock fails loudly', async () => {
       const { api } = load({ DEV: true })
-      api.registerMocks(files, meta)
+      api.registerMocks(files)
       await assert.rejects(
         () => api.defaultMock('missing:rpc'),
         /No default mock for missing:rpc/

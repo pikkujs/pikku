@@ -45,6 +45,7 @@ pub mod group_feature;
 pub mod group_feature_flag;
 pub mod group_channel;
 pub mod group_cli;
+pub mod function_throws;
 pub mod group_functions;
 pub mod group_functions_list;
 pub mod declared_unknowns;

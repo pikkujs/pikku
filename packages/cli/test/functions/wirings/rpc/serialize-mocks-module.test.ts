@@ -26,7 +26,7 @@ describe('serializeMocksModule', () => {
     assert.match(out, /import \{ registerMocks \} from '\.\/api\.gen\.js'/)
     assert.match(
       out,
-      /files: import\.meta\.glob\('\.\.\/\.\.\/\.\.\/\.\.\/\.mocks\/\*\/\*\.json', \{ import: 'default' \}\)/
+      /files: import\.meta\.glob\('\.\.\/\.\.\/\.\.\/\.\.\/\.mocks\/\*\/\*\.json', \{ eager: true, import: 'default' \}\)/
     )
     assert.match(
       out,
@@ -37,7 +37,7 @@ describe('serializeMocksModule', () => {
   test('an addon inside node_modules is globbed exhaustively, since vite skips node_modules otherwise', () => {
     assert.match(
       out,
-      /node_modules\/@pikku\/addon-stripe\/\.mocks\/\*\/\*\.meta\.json', \{ eager: true, import: 'default', exhaustive: true \}/
+      /node_modules\/@pikku\/addon-stripe\/\.mocks\/\*\/\*\.json', \{ eager: true, import: 'default', exhaustive: true \}/
     )
     assert.doesNotMatch(out.split('"stripe"')[0]!, /exhaustive/)
   })

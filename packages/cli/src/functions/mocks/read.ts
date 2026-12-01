@@ -30,8 +30,6 @@ export interface RpcMocks {
   mocks: Mock[]
 }
 
-const META_SUFFIX = '.meta.json'
-
 const readJson = async (
   path: string
 ): Promise<{ value?: unknown; error?: string }> => {
@@ -42,35 +40,38 @@ const readJson = async (
   }
 }
 
-/** Reports every way a `.meta.json` can be wrong, so one run shows them all. */
+/** Reports every way a mock file's settings (everything but `data`) can be wrong, so one run shows them all. */
 export const parseMeta = (
   raw: unknown
 ): { meta: MockMeta; problems: string[] } => {
   const problems: string[] = []
   const meta: MockMeta = {}
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
-    return { meta, problems: ['meta is not an object'] }
+    return {
+      meta,
+      problems: ['a mock file is a JSON object with the answer in `data`'],
+    }
   }
   const value = raw as Record<string, unknown>
   for (const key of ['label', 'description'] as const) {
     if (value[key] === undefined) continue
     if (typeof value[key] === 'string') meta[key] = value[key]
-    else problems.push(`meta.${key} is not a string`)
+    else problems.push(`${key} is not a string`)
   }
   if (value.state !== undefined) {
     if (MOCK_STATES.includes(value.state as MockState))
       meta.state = value.state as MockState
-    else problems.push(`meta.state must be one of ${MOCK_STATES.join(', ')}`)
+    else problems.push(`state must be one of ${MOCK_STATES.join(', ')}`)
   }
   if (value.default !== undefined) {
     if (typeof value.default === 'boolean') meta.default = value.default
-    else problems.push('meta.default is not a boolean')
+    else problems.push('default is not a boolean')
   }
   for (const key of ['delayMs', 'status'] as const) {
     if (value[key] === undefined) continue
     if (typeof value[key] === 'number' && Number.isFinite(value[key]))
       meta[key] = value[key]
-    else problems.push(`meta.${key} is not a number`)
+    else problems.push(`${key} is not a number`)
   }
   return { meta, problems }
 }
@@ -91,51 +92,41 @@ const readMocksDir = async (
   return Promise.all(
     dirs.map(async (dir) => {
       const files = await readdir(join(base, dir))
-      const names = new Set(
+      const mocks = await Promise.all(
         files
           .filter((f) => f.endsWith('.json'))
-          .map((f) =>
-            f.endsWith(META_SUFFIX)
-              ? f.slice(0, -META_SUFFIX.length)
-              : f.slice(0, -5)
-          )
-      )
-      const mocks = await Promise.all(
-        [...names].sort().map(async (name): Promise<Mock> => {
-          const problems: string[] = []
-          const mock: Mock = {
-            name,
-            ...(from ? { from } : {}),
-            hasData: files.includes(`${name}.json`),
-            problems,
-          }
-          if (mock.hasData) {
+          .map((f) => f.slice(0, -5))
+          .sort()
+          .map(async (name): Promise<Mock> => {
+            const problems: string[] = []
+            const mock: Mock = {
+              name,
+              ...(from ? { from } : {}),
+              hasData: false,
+              problems,
+            }
             const read = await readJson(join(base, dir, `${name}.json`))
             if (read.error) {
               problems.push(`${name}.json is not valid JSON: ${read.error}`)
-              mock.hasData = false
-            } else mock.data = read.value
-          } else {
-            problems.push(`${name}.meta.json has no ${name}.json`)
-          }
-          if (files.includes(`${name}${META_SUFFIX}`)) {
-            const read = await readJson(
-              join(base, dir, `${name}${META_SUFFIX}`)
-            )
-            if (read.error) {
-              problems.push(
-                `${name}${META_SUFFIX} is not valid JSON: ${read.error}`
-              )
-            } else {
-              const parsed = parseMeta(read.value)
-              mock.meta = parsed.meta
-              problems.push(
-                ...parsed.problems.map((p) => `${name}${META_SUFFIX}: ${p}`)
-              )
+              return mock
             }
-          }
-          return mock
-        })
+            const parsed = parseMeta(read.value)
+            mock.meta = parsed.meta
+            problems.push(...parsed.problems.map((p) => `${name}.json: ${p}`))
+            const file = read.value as Record<string, unknown>
+            if (
+              file &&
+              typeof file === 'object' &&
+              !Array.isArray(file) &&
+              'data' in file
+            ) {
+              mock.hasData = true
+              mock.data = file.data
+            } else if (!problems.length) {
+              problems.push(`${name}.json has no \`data\``)
+            }
+            return mock
+          })
       )
       return { rpc: rpcOf(dir), mocks }
     })
@@ -179,7 +170,7 @@ export const mergeMocks = (addon: RpcMocks[], app: RpcMocks[]): RpcMocks[] => {
     }))
 }
 
-/** Reads `<root>/.mocks/<rpc.name>/<mock>.json` with its `<mock>.meta.json`, over the mocks each addon ships in `<addon>/.mocks/<fn>/`. */
+/** Reads `<root>/.mocks/<rpc.name>/<mock>.json` (`{ label, description, state, default, status, delayMs, data }`), over the mocks each addon ships in `<addon>/.mocks/<fn>/`. */
 export const readMocks = async (
   rootDir: string,
   addons: AddonMocksSource[] = []

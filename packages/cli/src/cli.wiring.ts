@@ -1166,7 +1166,7 @@ wireCLI({
           render: renderMocksAdd,
           parameters: '<rpc>',
           description:
-            'Add a mock for an RPC in one step. Checks the RPC is a function of the project, writes .mocks/<rpc with : as .>/<state>.json and <state>.meta.json (label, description, state, default, status), keeps exactly one default (the first mock is the default; --default moves it), checks the body against the function output, and with --flag declares the feature flag in the project flags file. Prints the stub hook to use. Never overwrites a mock without --force. The body is required unless the mock is an error mock, or an empty mock of a function that returns a list.',
+            'Add a mock for an RPC in one step. Checks the RPC is a function of the project, writes .mocks/<rpc with : as .>/<state>.json ({ label, description, state, default, status, data }), keeps exactly one default (the first mock is the default; --default moves it), checks the body against the function output, and with --flag declares the feature flag in the project flags file. Prints the stub hook to use. Never overwrites a mock without --force. The body is required unless the mock is an error mock, or an empty mock of a function that returns a list.',
           options: {
             state: {
               description: 'healthy (default), empty, error or slow',

@@ -137,7 +137,7 @@ impl Context<'_> {
     }
 
     /// `typeExtendsCore` is does-type-extend-core-type.ts doesTypeExtendsCore.
-    fn type_extends_core(&mut self, t: Option<P<Type>>, visited: &mut HashSet<P<Type>>, core_type: &str) -> bool {
+    pub(super) fn type_extends_core(&mut self, t: Option<P<Type>>, visited: &mut HashSet<P<Type>>, core_type: &str) -> bool {
         let Some(t) = t else { return false };
         if !visited.insert(t) {
             return false;

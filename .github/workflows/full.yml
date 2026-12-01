@@ -396,6 +396,7 @@ jobs:
             variables,
             functions,
             disabled-functions,
+            mock-answers,
             hmr,
             dev-bun,
             dev-port,

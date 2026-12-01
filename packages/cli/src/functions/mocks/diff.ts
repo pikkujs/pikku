@@ -76,9 +76,6 @@ export const mockContract = (mocks: Mock[]): Contract =>
 const warningsFor = (mocks: Mock[], rootIsArray: boolean): string[] => {
   const warnings: string[] = []
   for (const mock of mocks) {
-    if (mock.hasData && !mock.meta) {
-      warnings.push(`${mock.name}.json has no ${mock.name}.meta.json`)
-    }
     if (isErrorMock(mock) && mock.meta?.status === undefined) {
       warnings.push(`${mock.name} is an error mock with no status`)
     }

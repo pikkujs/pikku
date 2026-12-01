@@ -42,6 +42,14 @@ type WireRef struct {
 	Route  string `json:"route,omitempty"`
 }
 
+// ThrownError is a PikkuError subclass a function body throws with
+// `throw new`, with the status and message of its addError when known.
+type ThrownError struct {
+	Name    string   `json:"name"`
+	Status  *float64 `json:"status,omitempty"`
+	Message string   `json:"message,omitempty"`
+}
+
 type AuditMeta struct {
 	Durability string `json:"durability"`
 }
@@ -111,6 +119,7 @@ type FunctionMeta struct {
 	Summary                         *string        `json:"summary,omitempty"`
 	Description                     *string        `json:"description,omitempty"`
 	Errors                          []string       `json:"errors,omitempty"`
+	Throws                          []ThrownError  `json:"throws,omitempty"`
 	Middleware                      []WireRef      `json:"middleware,omitempty"`
 	Permissions                     []WireRef      `json:"permissions,omitempty"`
 	IsDirectFunction                *bool          `json:"isDirectFunction,omitempty"`

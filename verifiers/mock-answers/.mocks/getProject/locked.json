@@ -1,0 +1,8 @@
+{
+  "status": 423,
+  "delayMs": 0,
+  "data": {
+    "name": "ProjectLocked",
+    "message": "Locked by a file"
+  }
+}

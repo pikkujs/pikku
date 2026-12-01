@@ -1,1 +1,7 @@
-{ "jobs": [], "nextCursor": null }
+{
+  "state": "empty",
+  "data": {
+    "jobs": [],
+    "nextCursor": null
+  }
+}

@@ -35,6 +35,7 @@ const SCAFFOLD = obj({
   workflow: 'any',
   events: 'any',
   meshRpc: 'any',
+  mock: 'any',
   remoteJobs: 'any',
   webhook: 'any',
 })

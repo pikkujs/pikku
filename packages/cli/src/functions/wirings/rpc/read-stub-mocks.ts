@@ -68,19 +68,18 @@ const readScenarios = async (
     return
   }
   for (const dir of dirs) {
-    const files = (await readdir(join(mocksDir, dir))).filter(
-      (file) => file.endsWith('.json') && !file.endsWith('.meta.json')
+    const files = (await readdir(join(mocksDir, dir))).filter((file) =>
+      file.endsWith('.json')
     )
     if (!files.length) continue
     const scenarios = into.get(rpcOf(dir)) ?? new Map<string, Scenario>()
     for (const file of files) {
-      const meta = (await readJson(
-        join(mocksDir, dir, file.replace(/\.json$/, '.meta.json'))
-      )) as { state?: string; status?: number } | undefined
-      const error = meta?.state === 'error' || (meta?.status ?? 200) >= 400
+      const mock = (await readJson(join(mocksDir, dir, file))) as
+        { state?: string; status?: number; data?: unknown } | undefined
+      const error = mock?.state === 'error' || (mock?.status ?? 200) >= 400
       scenarios.set(file, {
         error,
-        sample: error ? undefined : await readJson(join(mocksDir, dir, file)),
+        sample: error ? undefined : mock?.data,
       })
     }
     into.set(rpcOf(dir), scenarios)

@@ -120,3 +120,13 @@ export const analyticsOriginLockEnabled = (
   const analytics = resolveScaffoldFeature('analytics', scaffold?.analytics)
   return analytics.enabled && analytics.options?.originLock !== false
 }
+
+/**
+ * Whether the generated mock answers are on. Unlike the other scaffold features this one is on unless the project
+ * says `scaffold.mock: false`: it writes no file, `pikku dev` is the only process that serves it, and the client code
+ * it adds is dropped from a production build.
+ */
+export const mockScaffoldEnabled = (
+  value: PikkuScaffoldFeature | undefined
+): boolean =>
+  value === undefined ? true : resolveScaffoldFeature('mock', value).enabled

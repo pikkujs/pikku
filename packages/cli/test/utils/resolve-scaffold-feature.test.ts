@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
 import {
   analyticsOriginLockEnabled,
+  mockScaffoldEnabled,
   resolveScaffoldFeature,
 } from '../../src/utils/resolve-scaffold-feature.js'
 
@@ -147,5 +148,13 @@ describe('per-feature options', () => {
       analyticsOriginLockEnabled({ analytics: { originLock: false } as never }),
       false
     )
+  })
+})
+
+describe('mockScaffoldEnabled', () => {
+  test('is on unless the project turns it off', () => {
+    assert.equal(mockScaffoldEnabled(undefined), true)
+    assert.equal(mockScaffoldEnabled(true), true)
+    assert.equal(mockScaffoldEnabled(false), false)
   })
 })

@@ -59,12 +59,22 @@ import {
 import { createDevCredentialService } from './dev-credentials.js'
 import { loadPlatformServicesOption } from './platform-services-option.js'
 import { reconcileDevWebhooks } from './dev-webhook-registrations.js'
+import {
+  projectFromDisk,
+  registerMockEndpoint,
+} from '../mocks/register-mock-endpoint.js'
 import { registerScenarioInstrumentation } from '../wirings/scenarios/register-scenario-instrumentation.js'
 import { startCoverageService } from './start-coverage.js'
-import { resolveDevEnvironmentName } from './environment.js'
+import {
+  isDevMachineEnvironment,
+  resolveDevEnvironmentName,
+} from './environment.js'
 import { createDevAgentRunner } from './dev-agent-runner.js'
 import { registerStudioSession } from '../wirings/studio/register-studio-session.js'
-import { resolveScaffoldFeature } from '../../utils/resolve-scaffold-feature.js'
+import {
+  mockScaffoldEnabled,
+  resolveScaffoldFeature,
+} from '../../utils/resolve-scaffold-feature.js'
 import { registerOtlpRuns } from '../wirings/otlp/register-otlp-runs.js'
 import { serverReadyLine } from '../../server/server-ready.js'
 import {
@@ -225,9 +235,11 @@ export const dev = pikkuSessionlessFunc<
       })
       return
     }
-    process.env.PIKKU_ENV ??= resolveDevEnvironmentName(
-      config.environments ?? {}
-    )
+    // Assigning undefined to process.env stores the string 'undefined'.
+    const devEnvironment = resolveDevEnvironmentName(config.environments ?? {})
+    if (devEnvironment) {
+      process.env.PIKKU_ENV ??= devEnvironment
+    }
     enableDevVirtualUserSignIn(
       logger,
       config.runtimeDir ?? join(config.rootDir, '.pikku-runtime')
@@ -487,6 +499,15 @@ export const dev = pikkuSessionlessFunc<
       registerScenarioInstrumentation()
     }
     registerStudioSession()
+    // Generated mock answers at /mock/<function>: a developer's machine only.
+    // pikku serve, a deployed bundle and `pikku dev` run as a non-local
+    // PIKKU_ENV never register them, and a project turns them off with
+    // `scaffold.mock: false`.
+    const mockProject = projectFromDisk(config.rootDir, pikkuDir)
+    const mockOn =
+      mockScaffoldEnabled(config.scaffold?.mock) &&
+      isDevMachineEnvironment(process.env.PIKKU_ENV, config.environments ?? {})
+    if (mockOn) registerMockEndpoint(mockProject)
     // The live runs feed is for a project that turned scaffold.otlpRuns on, and
     // needs the telemetry of a process that serves: the supervising parent of
     // several backends runs with telemetry off.
@@ -807,6 +828,8 @@ export const dev = pikkuSessionlessFunc<
         logger,
         schemaService: resolvedServices.schema,
       })
+      // The reload replaces the HTTP meta wholesale, and the mock route lives only in state.
+      if (mockOn) registerMockEndpoint(mockProject)
       // Re-import recently changed files now that the fresh meta is
       // in state: wire* calls skip routes whose meta doesn't exist,
       // so a NEW route in a changed wiring file only registers on

@@ -127,23 +127,21 @@ export const mocksAdd = pikkuSessionlessFunc<
       files.push(relative(rootDir, join(dir, file)))
     }
     for (const other of plan.clearDefault) {
-      const metaPath = join(dir, `${other}.meta.json`)
-      let raw: Record<string, unknown> = {}
-      if (existsSync(metaPath)) {
-        try {
-          raw = JSON.parse(await readFile(metaPath, 'utf8'))
-        } catch {
-          plan.warnings.push(
-            `${other}.meta.json is not valid JSON, so its default flag was left alone`
-          )
-          continue
-        }
+      const path = join(dir, `${other}.json`)
+      try {
+        const raw = JSON.parse(await readFile(path, 'utf8')) as Record<
+          string,
+          unknown
+        >
+        raw.default = false
+        await writeFile(path, JSON.stringify(raw, null, 2) + '\n')
+      } catch {
+        plan.warnings.push(
+          `${other}.json is not valid JSON, so its default flag was left alone`
+        )
       }
-      raw.default = false
-      await writeFile(metaPath, JSON.stringify(raw, null, 2) + '\n')
     }
-    await write(`${plan.name}.json`, plan.data)
-    await write(`${plan.name}.meta.json`, plan.meta)
+    await write(`${plan.name}.json`, { ...plan.meta, data: plan.data })
 
     const result: MocksAddResult = {
       rpc: target,
