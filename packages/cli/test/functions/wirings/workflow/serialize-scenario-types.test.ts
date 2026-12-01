@@ -37,6 +37,23 @@ describe('serializeScenarioTypes', () => {
     )
   })
 
+  test('takes the JSON helper from @pikku/test and the virtual user names from core', () => {
+    const result = emit()
+    assert.match(
+      result,
+      /export \{ postScenarioJson, type ScenarioJsonRequest \} from '@pikku\/test\/scenario'/
+    )
+    assert.match(
+      result,
+      /export \{ readVirtualUserHttpResponse \} from '@pikku\/core\/virtual-user'/
+    )
+    assert.match(
+      result,
+      /export type \{ VirtualUserHttpResponse \} from '@pikku\/core\/virtual-user'/
+    )
+    assert.doesNotMatch(result, /ScenarioHttpResponse|readScenarioHttpResponse/)
+  })
+
   test('leaves the runner constructor to the harness that builds one', () => {
     assert.doesNotMatch(emit(), /createScenarioRunner/)
   })
@@ -182,11 +199,14 @@ describe('serializeScenarioStubTypes', () => {
     const result = stub()
     for (const name of [
       'createCookieJar',
-      'postScenarioJson',
       'readVirtualUserHttpResponse',
+      'VirtualUserHttpResponse',
     ]) {
       assert.match(result, new RegExp(name))
     }
     assert.match(result, /from '@pikku\/core\/virtual-user'/)
+    // The JSON helper belongs to the scenarios, so it needs @pikku/test, which
+    // a project without scenarios does not install.
+    assert.doesNotMatch(result, /postScenarioJson|ScenarioJsonRequest/)
   })
 })

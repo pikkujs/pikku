@@ -98,6 +98,10 @@ The handle a virtual user is driven through was named from before the persona to
 
 The client types stay on `@pikku/core/services` and the helpers on `@pikku/core/virtual-user`. `createCookieJar` keeps its name. The generated scenario barrel (`#pikku/scenarios`) re-exports the new names, so a step file that imports from it only changes the name. Find the code with `grep -rn "ScenarioVirtualUser\|ScenarioHttpResponse\|ScenarioCookieJar\|ScenarioInvokeOptions\|ScenarioRpcMap\|readScenarioHttpResponse"`.
 
+### `postScenarioJson` and `ScenarioJsonRequest` moved to `@pikku/test/scenario`
+
+They are scenario-authoring helpers, not part of a virtual user client, so `@pikku/core/virtual-user` no longer exports them. Import them from `@pikku/test/scenario`, or keep importing from the generated `#pikku/scenarios` barrel, which re-exports them in a project with scenarios. A project with no scenarios gets a stub barrel without them, because it does not install `@pikku/test`.
+
 ### A list function's input schema is generated from `ListInput`
 
 The generated input schema of a `pikkuListFunc` no longer merges the fields of `F` at the top level. Filters belong under `filter`, a recursive `Filter<F>`, and `sort.column` is limited to the declared sort columns. A client that sent filter fields flat now fails validation; nest them under `filter`. Search for `pikkuListFunc` and the callers of those RPCs.

@@ -118,7 +118,6 @@
     "isRunnableVirtualUser",
     "logVirtualUserTick",
     "nextRunAt",
-    "postScenarioJson",
     "prepareVirtualUserRun",
     "reachableCatalogue",
     "readVirtualUserHttpResponse",

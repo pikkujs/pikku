@@ -96,6 +96,9 @@ test('a project with no scenario, feature or step gets a barrel that does not na
   )
   assert.match(barrel, /export type TypedScenario<Out = unknown> = never & Out/)
   assert.doesNotMatch(barrel, /pikkuScenario\b/)
+  assert.match(barrel, /readVirtualUserHttpResponse/)
+  assert.match(barrel, /createCookieJar/)
+  assert.doesNotMatch(barrel, /postScenarioJson|ScenarioHttpResponse/)
 })
 
 test('a project that declares a step, a scenario and a feature gets a barrel that imports @pikku/test/scenario', async () => {
@@ -112,6 +115,15 @@ test('a project that declares a step, a scenario and a feature gets a barrel tha
   assert.doesNotMatch(barrel, /@pikku\/core\/scenario/)
   assert.match(barrel, /export function pikkuScenario\b/)
   assert.match(barrel, /export function pikkuFeature\b/)
+  assert.match(
+    barrel,
+    /export \{ postScenarioJson, type ScenarioJsonRequest \} from '@pikku\/test\/scenario'/
+  )
+  assert.match(
+    barrel,
+    /export type \{ VirtualUserHttpResponse \} from '@pikku\/core\/virtual-user'/
+  )
+  assert.doesNotMatch(barrel, /ScenarioHttpResponse|readScenarioHttpResponse/)
 
   const registration = await readFile(
     join(

@@ -18,8 +18,8 @@ const sourceFiles = (dir: string): string[] =>
 
 /**
  * A virtual user no longer depends on a scenario, so the client it is driven
- * through must not carry the `Scenario` prefix it had before the persona to
- * virtual user rename. These names were cut over with no alias.
+ * through must not carry the `Scenario` prefix it had before virtual users
+ * were named as such. These names were cut over with no alias.
  */
 const RETIRED = [
   'ScenarioVirtualUser',
@@ -52,11 +52,14 @@ describe('the virtual user client is named for what it is', () => {
     assert.equal(typeof virtualUser.readVirtualUserHttpResponse, 'function')
     assert.equal(typeof virtualUser.createCookieJar, 'function')
     assert.ok(!('readScenarioHttpResponse' in virtualUser))
+    // A scenario-authoring helper: it lives in @pikku/test/scenario.
+    assert.ok(!('postScenarioJson' in virtualUser))
   })
 
   test('the public surface lists the renamed helper', () => {
     const surface = readFileSync(join(srcRoot, 'public-surface.json'), 'utf8')
     assert.match(surface, /"readVirtualUserHttpResponse"/)
     assert.doesNotMatch(surface, /"readScenarioHttpResponse"/)
+    assert.doesNotMatch(surface, /"postScenarioJson"/)
   })
 })
