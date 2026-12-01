@@ -11,7 +11,7 @@
  * have no seeded account at all, so there is no virtual user to be. Identity is
  * therefore step *data* here, and only here.
  */
-import { postScenarioJson, type ScenarioHttpResponse } from '#pikku/scenario'
+import { postScenarioJson, type VirtualUserHttpResponse } from '#pikku/scenario'
 import { readSseEvents } from './support.js'
 import type { MockLlmCall } from '../../src/mock-llm/provider.js'
 
@@ -62,7 +62,7 @@ export const postAgent = async (
   agent: string,
   identity: Identity,
   body: Record<string, unknown>
-): Promise<ScenarioHttpResponse> =>
+): Promise<VirtualUserHttpResponse> =>
   postScenarioJson(`${apiUrl}/rpc/agent/${agent}`, {
     body,
     headers: identityHeaders(identity),
@@ -79,7 +79,7 @@ export const postAgentApproval = async (
   agent: string,
   identity: Identity,
   body: Record<string, unknown>
-): Promise<ScenarioHttpResponse> =>
+): Promise<VirtualUserHttpResponse> =>
   postScenarioJson(`${apiUrl}/rpc/agent/${agent}/approve`, {
     body,
     headers: identityHeaders(identity),
@@ -91,7 +91,7 @@ export const postRpc = async (
   rpcName: string,
   identity: Identity,
   data: Record<string, unknown>
-): Promise<ScenarioHttpResponse> =>
+): Promise<VirtualUserHttpResponse> =>
   postScenarioJson(`${apiUrl}/rpc/${rpcName}`, {
     body: { rpcName, data },
     headers: identityHeaders(identity),

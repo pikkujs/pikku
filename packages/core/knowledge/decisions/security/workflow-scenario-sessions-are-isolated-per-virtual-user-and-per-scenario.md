@@ -7,7 +7,7 @@ tags: workflow
 
 # Scenario sessions are isolated per virtual user and reset between scenarios
 
-`createCookieJar` in `services/scenario-cookie-jar.ts` holds its `Map` as a closure
+`createCookieJar` in `services/virtual-user-cookie-jar.ts` holds its `Map` as a closure
 local, so two jars can never share a session. That is precisely what lets one
 scenario sign in as several people without one of them inheriting another's
 session. Every response is read, not just the sign-in, so a cookie the target
@@ -16,7 +16,7 @@ value is treated as a deletion — the name is dropped rather than held as a
 cookie whose value says it is gone. The jar also stamps `Origin`, because Better
 Auth rejects a state-changing POST whose Origin does not match its baseURL.
 
-`ScenarioCookieJar.empty` reports a fact about the jar, not about the session: a
+`VirtualUserCookieJar.empty` reports a fact about the jar, not about the session: a
 target that sets a CSRF or locale cookie before anyone signs in fills the jar
 without establishing a session. Anything needing to know whether a sign-in
 happened has to track the sign-in itself.

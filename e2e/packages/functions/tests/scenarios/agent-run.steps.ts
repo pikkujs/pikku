@@ -6,7 +6,11 @@
  * None of them throws on a non-2xx. A refusal is the expected outcome in twelve
  * of these scenarios, so status is data the assertion steps read.
  */
-import { pikkuScenarioStep, requireScenarioEnv, type ScenarioHttpResponse } from '#pikku/scenario'
+import {
+  pikkuScenarioStep,
+  requireScenarioEnv,
+  type VirtualUserHttpResponse,
+} from '#pikku/scenario'
 import { randomUUID } from 'node:crypto'
 import {
   postAgent,
@@ -52,7 +56,7 @@ interface AgentReplyBody {
   pendingApprovals?: PendingApproval[]
 }
 
-const replyBody = ({ body }: ScenarioHttpResponse): AgentReplyBody =>
+const replyBody = ({ body }: VirtualUserHttpResponse): AgentReplyBody =>
   (body ?? {}) as AgentReplyBody
 
 export interface AgentRunResult {
@@ -179,7 +183,7 @@ export const runsAgent = pikkuScenarioStep<
  */
 export const callsRpcAs = pikkuScenarioStep<
   { rpcName: string; data: Record<string, unknown>; identity?: Identity },
-  ScenarioHttpResponse
+  VirtualUserHttpResponse
 >({
   name: 'callsRpcAs',
   description: 'calls an RPC as a principal',

@@ -1,4 +1,4 @@
-import type { ScenarioHttpResponse } from '../../services/virtual-users-service.js'
+import type { VirtualUserHttpResponse } from '../../services/virtual-users-service.js'
 import type { ConversationVerdict } from './conversation/conversation.types.js'
 
 /**
@@ -135,11 +135,11 @@ export interface VirtualUserFinding {
  */
 export interface VirtualUserTarget {
   /** Invoke an RPC as this user, reporting the status as data rather than throwing. */
-  call(rpcName: string, args: unknown): Promise<ScenarioHttpResponse>
+  call(rpcName: string, args: unknown): Promise<VirtualUserHttpResponse>
   /** Converse with an AI agent in virtual user. Omitted by apps that have no agents. */
   talkTo?(agent: string, task: string): Promise<ConversationVerdict>
   /** Send a fixture file. Omitted by apps with no upload surface. */
-  upload?(file: string): Promise<ScenarioHttpResponse>
+  upload?(file: string): Promise<VirtualUserHttpResponse>
 }
 
 /** What the model chose to do this turn. */

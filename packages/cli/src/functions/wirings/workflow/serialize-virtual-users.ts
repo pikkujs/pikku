@@ -35,7 +35,7 @@ export const serializeVirtualUsers = (
   return `/** Virtual users declared with defineVirtualUsers() */
 import { createHttpVirtualUsers } from '@pikku/core/virtual-user'
 import type { HttpVirtualUsersConfig } from '@pikku/core/virtual-user'
-import type { ScenarioVirtualUser } from '@pikku/core/services'
+import type { VirtualUserClient } from '@pikku/core/services'
 import type { ResolvedVirtualUser } from '@pikku/core/services'
 import type { AgentMap } from '${agentMapImportPath}'
 import type { FlattenedRPCMap } from '${rpcMapImportPath}'
@@ -71,7 +71,7 @@ export type AgentName = keyof AgentMap & string
  */
 export type TypedVirtualUsers = Record<
   VirtualUserName,
-  ScenarioVirtualUser<AgentName, FlattenedRPCMap>
+  VirtualUserClient<AgentName, FlattenedRPCMap>
 >
 
 export const createVirtualUsers = (

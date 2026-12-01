@@ -6,7 +6,7 @@ import { test, describe } from 'node:test'
 
 import type { ScenarioSurface } from '#pikku/scenario'
 import { createScenarioRunner } from '@pikku/test/scenario'
-import type { ScenarioVirtualUser } from '@pikku/core/services'
+import type { VirtualUserClient } from '@pikku/core/services'
 import { rpcService } from '@pikku/core/rpc'
 
 import '../../.pikku/pikku-bootstrap.gen.js'
@@ -52,7 +52,7 @@ async function loadMeta(name: string) {
 
 const fakeVirtualUser = (
   name: string
-): ScenarioVirtualUser & { calls: Array<{ rpcName: string; data: any }> } => {
+): VirtualUserClient & { calls: Array<{ rpcName: string; data: any }> } => {
   const calls: Array<{ rpcName: string; data: any }> = []
   const invokeRaw = async (rpcName: string, data: any) => {
     calls.push({ rpcName, data })
@@ -199,7 +199,7 @@ const runScenario = async (
   workflowName: string,
   input: unknown,
   surface: ScenarioSurface,
-  virtualUsers?: Record<string, ScenarioVirtualUser>
+  virtualUsers?: Record<string, VirtualUserClient>
 ) => {
   resetSurfaceLog()
   const { workflowService, scenarioService } = createScenarioRunner()

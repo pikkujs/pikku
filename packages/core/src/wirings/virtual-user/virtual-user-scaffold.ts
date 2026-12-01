@@ -12,7 +12,7 @@ import {
 } from './http-virtual-users.js'
 import type {
   ResolvedVirtualUser,
-  ScenarioVirtualUsers,
+  VirtualUserClients,
 } from '../../services/virtual-users-service.js'
 import { isProduction, readEnvVariable } from '../../env.js'
 import { BadRequestError, ForbiddenError } from '../../errors/errors.js'
@@ -555,7 +555,7 @@ export interface ExecuteVirtualUserRunParams {
    */
   createVirtualUsers?: (
     options: Omit<HttpVirtualUsersConfig, 'virtualUsers'>
-  ) => ScenarioVirtualUsers
+  ) => VirtualUserClients
   runId: string
   virtualUserId: string
   disposition: string

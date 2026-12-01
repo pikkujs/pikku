@@ -7,7 +7,7 @@ tags: core, services
 
 # The virtual user runtime lives on `@pikku/core/virtual-user`
 
-`HttpVirtualUser`, `createHttpVirtualUsers`, `readScenarioHttpResponse` and
+`HttpVirtualUser`, `createHttpVirtualUsers`, `readVirtualUserHttpResponse` and
 `postScenarioJson` are exported from `@pikku/core/virtual-user`, not from
 `@pikku/core/services`. Their _types_ are re-exported freely — TypeScript erases
 those and they cost a bundle nothing.

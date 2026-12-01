@@ -155,10 +155,10 @@ export const run = async () => virtualUsers.nobody.invoke('console:ping', null)
   test('the narrowed registry still satisfies the wire constraint', () => {
     const errors = typeErrors(`${HEADER}${generated()}
 import type { PikkuWire } from '@pikku/core/types'
-import type { ScenarioVirtualUsers } from '@pikku/core/services'
+import type { VirtualUserClients } from '@pikku/core/services'
 
 declare const virtualUsers: TypedVirtualUsers
-export const open: ScenarioVirtualUsers = virtualUsers
+export const open: VirtualUserClients = virtualUsers
 export type Wire = PikkuWire<
   unknown,
   unknown,
@@ -180,10 +180,10 @@ export const stepVirtualUser = (wire: Wire) => wire.virtualUser
   test('HttpVirtualUser still satisfies the default generic', () => {
     const errors = typeErrors(`
 import type { HttpVirtualUser } from '@pikku/core/virtual-user'
-import type { ScenarioVirtualUser } from '@pikku/core/services'
+import type { VirtualUserClient } from '@pikku/core/services'
 
 declare const virtualUser: HttpVirtualUser
-export const untyped: ScenarioVirtualUser = virtualUser
+export const untyped: VirtualUserClient = virtualUser
 export const run = async () => virtualUser.invoke('anything', { whatever: true })
 `)
     assert.deepEqual(errors, [])

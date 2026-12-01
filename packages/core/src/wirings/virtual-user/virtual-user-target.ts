@@ -1,4 +1,4 @@
-import type { ScenarioVirtualUser } from '../../services/virtual-users-service.js'
+import type { VirtualUserClient } from '../../services/virtual-users-service.js'
 import type { VirtualUserTarget } from './virtual-user.types.js'
 
 /** Options for `virtualUserTarget`. */
@@ -22,7 +22,7 @@ export interface VirtualUserTargetOptions {
  * to act on.
  */
 export const virtualUserTarget = (
-  virtualUser: ScenarioVirtualUser,
+  virtualUser: VirtualUserClient,
   { model, agents }: VirtualUserTargetOptions = {}
 ): VirtualUserTarget => ({
   call: (rpcName, args) => virtualUser.invokeRaw(rpcName, args),

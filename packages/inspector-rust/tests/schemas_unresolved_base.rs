@@ -1,5 +1,5 @@
 //! A heritage clause naming an import that does not resolve (online-shop's
-//! `interface CheckoutRun extends ScenarioHttpResponse` with `#pikku/scenarios`
+//! `interface CheckoutRun extends VirtualUserHttpResponse` with `#pikku/scenarios`
 //! absent from the schema program). Go's ExpressionWithTypeArgumentsNodeParser
 //! used to index an empty declaration list and log a PKU456 with a Go panic
 //! stack; with the guard (inspector-go: guard an unresolved base type in the

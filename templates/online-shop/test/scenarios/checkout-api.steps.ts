@@ -16,13 +16,13 @@ import {
   pikkuScenarioStep,
   pollUntil,
   postScenarioJson,
-  readScenarioHttpResponse,
+  readVirtualUserHttpResponse,
   requireScenarioEnv,
-  type ScenarioHttpResponse,
+  type VirtualUserHttpResponse,
 } from '#pikku/scenarios'
 
 /** What the workflow route answered, plus what it says about the run itself. */
-export interface CheckoutRun extends ScenarioHttpResponse {
+export interface CheckoutRun extends VirtualUserHttpResponse {
   runId?: string
   /** The signed-in shopper the run belongs to. */
   cookie: string
@@ -83,7 +83,7 @@ export const awaitsCheckout = pikkuScenarioStep<
     let last = ''
     const finished = await pollUntil(
       async () => {
-        const response = await readScenarioHttpResponse<
+        const response = await readVirtualUserHttpResponse<
           { status?: string } | undefined
         >(
           await fetch(
@@ -109,7 +109,7 @@ export const awaitsCheckout = pikkuScenarioStep<
 })
 // @snippet end scenarioPolling
 
-// @snippet start scenarioCookieJar
+// @snippet start virtualUserCookieJar
 /**
  * Signing up is the one flow a virtual user cannot perform, because a virtual user is
  * already signed in before the first step runs. The jar is what makes it
@@ -132,10 +132,10 @@ export const signsUpShopper = pikkuScenarioStep<
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ email, password, name: email }),
     })
-    const session = await readScenarioHttpResponse<{
+    const session = await readVirtualUserHttpResponse<{
       user?: { email?: string }
     } | null>(await jar.fetch(`${apiUrl}/auth/get-session`))
     return { signedUpAs: session.body?.user?.email }
   },
 })
-// @snippet end scenarioCookieJar
+// @snippet end virtualUserCookieJar

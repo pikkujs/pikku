@@ -289,7 +289,7 @@ Known gaps:
   own order) until the tsutil typeorder/unionorder port lands; used for call
   expressions, Promise and object-literal spreads.
 * **online-shop AwaitsCheckoutInput/CheckoutRun.** Go logs a PKU456 with a Go panic
-  stack: `interface CheckoutRun extends ScenarioHttpResponse` where the import
+  stack: `interface CheckoutRun extends VirtualUserHttpResponse` where the import
   `#pikku/scenarios` is unresolved in the schema program; Go's
   `ExpressionWithTypeArgumentsNodeParser` does `aliasedSymbol.Declarations[0]` on
   a symbol with no declarations (index out of range). tsrs parses that heritage

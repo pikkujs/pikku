@@ -16,12 +16,12 @@ import {
   pikkuScenarioStep,
   postScenarioJson,
   requireScenarioEnv,
-  type ScenarioHttpResponse,
+  type VirtualUserHttpResponse,
 } from '#pikku/scenario'
 
 export const attemptsSignIn = pikkuScenarioStep<
   { email: string; password: string },
-  ScenarioHttpResponse
+  VirtualUserHttpResponse
 >({
   name: 'attemptsSignIn',
   description: 'attempts an email sign-in and reports whether it was accepted',
@@ -36,7 +36,7 @@ export const attemptsSignIn = pikkuScenarioStep<
 })
 
 export const expectsSignIn = pikkuScenarioStep<
-  { attempt: ScenarioHttpResponse; accepted: boolean },
+  { attempt: VirtualUserHttpResponse; accepted: boolean },
   { ok: boolean }
 >({
   name: 'expectsSignIn',

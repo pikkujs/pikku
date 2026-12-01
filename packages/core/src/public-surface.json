@@ -121,7 +121,7 @@
     "postScenarioJson",
     "prepareVirtualUserRun",
     "reachableCatalogue",
-    "readScenarioHttpResponse",
+    "readVirtualUserHttpResponse",
     "requireVirtualUserRunStore",
     "requireVirtualUserScheduleStore",
     "resolveDeclaredVirtualUsers",

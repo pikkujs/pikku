@@ -7,7 +7,7 @@ import {
 } from '../../../src/wirings/virtual-user/run-virtual-user.js'
 import type { VirtualUserLLM } from '../../../src/wirings/virtual-user/conversation/run-conversation.js'
 import type { AgentStepResult } from '../../../src/services/agent-runner-service.js'
-import type { ScenarioHttpResponse } from '../../../src/services/virtual-users-service.js'
+import type { VirtualUserHttpResponse } from '../../../src/services/virtual-users-service.js'
 import type {
   ApiCatalogueEntry,
   VirtualUserAction,
@@ -84,7 +84,7 @@ const scripted = (
   return { llm, turns: () => turn }
 }
 
-const respond = <T>(status: number, body: T): ScenarioHttpResponse<T> => ({
+const respond = <T>(status: number, body: T): VirtualUserHttpResponse<T> => ({
   status,
   ok: status >= 200 && status < 300,
   body,
@@ -93,7 +93,7 @@ const respond = <T>(status: number, body: T): ScenarioHttpResponse<T> => ({
 
 /** A target that records what it was asked to do. */
 const recordingTarget = (
-  handler: (rpcName: string, args: unknown) => ScenarioHttpResponse
+  handler: (rpcName: string, args: unknown) => VirtualUserHttpResponse
 ): VirtualUserTarget & { calls: { rpcName: string; args: unknown }[] } => {
   const calls: { rpcName: string; args: unknown }[] = []
   return {

@@ -38,8 +38,8 @@ import type { AgentStorageService } from '../services/agent-storage-service.js'
 
 import type { ContentService } from '../services/content-service.js'
 import type {
-  ScenarioVirtualUserOf,
-  ScenarioVirtualUsers,
+  VirtualUserClientOf,
+  VirtualUserClients,
 } from '../services/virtual-users-service.js'
 import type { AgentRunnerService } from '../services/agent-runner-service.js'
 import type { AIEmbeddingService } from '../services/ai-embedding-service.js'
@@ -343,7 +343,7 @@ export type PikkuWire<
   // `@pikku/test`, the emitted `TypedScenario<Out>` fills this slot by
   // position, and this default is what other generics constrain against.
   TypedScenario = any,
-  TScenarioVirtualUsers extends ScenarioVirtualUsers = ScenarioVirtualUsers,
+  TVirtualUserClients extends VirtualUserClients = VirtualUserClients,
   TypedCredentials = Record<string, unknown>,
 > = {
   /** Always present — lazily initialised on first access for every function invocation */
@@ -380,7 +380,7 @@ export type PikkuWire<
   cli: PikkuCLI<TypedRPC['mesh']>
   workflow: TypedWorkflow
   scenario: TypedScenario
-  virtualUsers: TScenarioVirtualUsers
+  virtualUsers: TVirtualUserClients
   /**
    * The virtual user this step runs as, injected by the runner.
    *
@@ -390,7 +390,7 @@ export type PikkuWire<
    * a pure assertion has nobody to be, and `attemptsSignIn` deliberately posts
    * credentials instead of reusing a virtual user's session.
    */
-  virtualUser: ScenarioVirtualUserOf<TScenarioVirtualUsers>
+  virtualUser: VirtualUserClientOf<TVirtualUserClients>
   workflowStep: WorkflowStepWire
   graph: PikkuGraphWire
   trigger: PikkuTrigger<TriggerOutput>

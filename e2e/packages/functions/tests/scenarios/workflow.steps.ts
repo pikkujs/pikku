@@ -14,14 +14,14 @@ import {
   pikkuScenarioStep,
   pollUntil,
   postScenarioJson,
-  readScenarioHttpResponse,
+  readVirtualUserHttpResponse,
   requireScenarioEnv,
-  type ScenarioHttpResponse,
+  type VirtualUserHttpResponse,
 } from '#pikku/scenario'
 import { readSseEvents } from './support.js'
 
 /** What the workflow route answered, plus what it says about the run itself. */
-export interface WorkflowRunResult extends ScenarioHttpResponse {
+export interface WorkflowRunResult extends VirtualUserHttpResponse {
   workflowName: string
   runId?: string
   /** Who started the run, and so the only caller who may read it. */
@@ -116,7 +116,7 @@ export const startsWorkflow = pikkuScenarioStep<
  */
 export const callsWorkflowRoute = pikkuScenarioStep<
   { path: string; method?: 'GET' | 'POST'; userId?: string; body?: unknown },
-  ScenarioHttpResponse
+  VirtualUserHttpResponse
 >({
   name: 'callsWorkflowRoute',
   description: 'calls a workflow route and reports what it answered',
@@ -126,7 +126,7 @@ export const callsWorkflowRoute = pikkuScenarioStep<
     { path, method = 'POST', userId, body },
     { scenarioStep }
   ) =>
-    readScenarioHttpResponse(
+    readVirtualUserHttpResponse(
       await fetch(`${requireScenarioEnv(scenarioStep).apiUrl}${path}`, {
         method,
         headers: {
@@ -139,7 +139,7 @@ export const callsWorkflowRoute = pikkuScenarioStep<
 })
 
 export const expectsRouteStatus = pikkuScenarioStep<
-  { call: ScenarioHttpResponse; status: number },
+  { call: VirtualUserHttpResponse; status: number },
   { status: number }
 >({
   name: 'expectsRouteStatus',
@@ -178,7 +178,7 @@ export const awaitsWorkflowRun = pikkuScenarioStep<
     let last = ''
     const finished = await pollUntil(
       async () => {
-        const response = await readScenarioHttpResponse<
+        const response = await readVirtualUserHttpResponse<
           { status?: string } | undefined
         >(
           await fetch(

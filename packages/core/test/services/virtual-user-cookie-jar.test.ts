@@ -2,7 +2,7 @@ import { describe, test, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { createServer, type Server } from 'node:http'
 
-import { createCookieJar } from '../../src/services/scenario-cookie-jar.js'
+import { createCookieJar } from '../../src/services/virtual-user-cookie-jar.js'
 
 const startTarget = async () => {
   let issued = 0
