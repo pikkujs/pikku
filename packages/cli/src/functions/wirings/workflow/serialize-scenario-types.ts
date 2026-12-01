@@ -59,18 +59,15 @@ export type { TypedVirtualUsers }
  * whether the helper it wants is typed against this project or shipped by the
  * framework.
  */
-export {
-  createCookieJar,
-  pollUntil,
-  requireScenarioEnv,
-} from '@pikku/core/scenario'
+export { pollUntil, requireScenarioEnv } from '@pikku/core/scenario'
+export { createCookieJar } from '@pikku/core/virtual-user'
 export type {
   PikkuBrowserWire,
   ScenarioSurface,
   TestIdSelector,
 } from '@pikku/core/scenario'
 export { postScenarioJson, readScenarioHttpResponse } from '@pikku/core/virtual-user'
-export type { ScenarioHttpResponse } from '@pikku/core/scenario'
+export type { ScenarioHttpResponse } from '@pikku/core/virtual-user'
 
 /**
  * The typed half of a scenario wire: \`given\`/\`when\`/\`then\`, narrowed to the

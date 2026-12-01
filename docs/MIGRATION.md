@@ -51,6 +51,19 @@ import { conformance } from '@pikku/test/telemetry-store'
 
 Find the code with `grep -rn "@pikku/core/testing\|@pikku/core/telemetry-store/testing"`.
 
+### Scenario-only fields left core's function and wire types
+
+The fields only a scenario or a scenario step declares are no longer on core's types, so a function that is not a scenario fails type-checking when it sets one.
+
+- `CorePikkuFunctionConfig` loses `before`, `after`, `skip`, `surfaces` and `requiresVirtualUser`. `pikkuScenario` and `pikkuScenarioStep` still take them; their generated config types declare them, and `@pikku/core/scenario` exports `ScenarioFunctionConfigFields` for code that wants the set.
+- `FunctionMeta` loses `scenarioStepSurfaces`, `scenarioStepRequiresVirtualUser`, `scenarioStepAddon` and `scenarioStepTemplate`. They are still written into the meta JSON, and `ScenarioFunctionMeta` from `@pikku/core/scenario` types them. `scenario`, `scenarioStep` and `scenarioStepKind` stay.
+- `PikkuWire`'s `TypedScenario` slot is unconstrained, and `scenarioStep` and `browser` come from `PikkuWireExtensions`, an interface other packages augment. Code that augments `PikkuBrowserWire` is unaffected.
+- `PikkuStateMap['workflows']` loses `features`. Read the registry with `getFeatures(packageName)` from `@pikku/core/scenario`.
+- `@pikku/core/scenario` no longer re-exports `createCookieJar`, `ScenarioCookieJar`, `ScenarioHttpResponse` or `ScenarioJsonRequest`. Import them from `@pikku/core/virtual-user`, which is where the generated `#pikku/scenario` barrel now takes them from too.
+- `PikkuScenarioWire`, `ScenarioContext` and `ScenarioStepInvocation` moved out of `@pikku/core/workflow`'s DSL types; import them from `@pikku/core/scenario`.
+
+Find affected code with `grep -rn "scenarioStepSurfaces\|requiresVirtualUser\|'workflows', 'features'"`.
+
 ### A list function's input schema is generated from `ListInput`
 
 The generated input schema of a `pikkuListFunc` no longer merges the fields of `F` at the top level. Filters belong under `filter`, a recursive `Filter<F>`, and `sort.column` is limited to the declared sort columns. A client that sent filter fields flat now fails validation; nest them under `filter`. Search for `pikkuListFunc` and the callers of those RPCs.

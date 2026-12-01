@@ -12,7 +12,6 @@ import type { PikkuRPC } from '../wirings/rpc/rpc-types.js'
 import type { StandardSchemaV1 } from '@standard-schema/spec'
 import type { PikkuError } from '../errors/error-handler.js'
 import type { CoreNodeConfig } from '../wirings/node/node.types.js'
-import type { ScenarioSurface } from '../wirings/workflow/scenario-step.types.js'
 import type { Safe } from '../classification/secret-value.js'
 import type { RateLimitConfig } from '../rate-limit/rate-limit.types.js'
 
@@ -375,14 +374,6 @@ export type CorePikkuFunctionConfig<
   /** Timeout for this function when used as a workflow step (e.g. '30s', '5m'). */
   workflowTimeout?: string
   /**
-   * Scenario steps only: which surfaces this step declares a binding for. The
-   * runner uses it to pick a binding, decide whether to provision a browser,
-   * and report how much of the flow each surface actually covers.
-   */
-  surfaces?: ScenarioSurface[]
-  /** Scenario steps only, and set by the definer rather than by hand: this step needs a virtual user, so the runner injects `wire.virtualUser`. */
-  requiresVirtualUser?: boolean
-  /**
    * Records every call in the audit log. `transactional` durability writes the
    * entry in the same transaction as the work, so the two cannot disagree;
    * `best-effort` does not hold the request up for it.
@@ -396,23 +387,6 @@ export type CorePikkuFunctionConfig<
   approvalDescription?: any
   /** The body. Its first parameter is the services it needs, destructured inline so the build can tree-shake the rest away. */
   func: PikkuFunction
-  /**
-   * Scenarios only: runs before the scenario body, with the scenario's own
-   * signature. Throwing skips the body and fails the run, but `after` still
-   * runs.
-   */
-  before?: CorePikkuFunctionHook
-  /**
-   * Scenarios only: always runs after the body, in a `finally`. Throwing fails
-   * an otherwise-passing run; on an already-failed run it attaches as `cause`
-   * and never replaces the original error.
-   */
-  after?: CorePikkuFunctionHook
-  /**
-   * Scenarios only: why this scenario is held out of a default run. Reported
-   * as skipped rather than quietly omitted; naming it in `--flows` runs it.
-   */
-  skip?: string
   /** Whether calling this requires a session, wherever it is wired. A wiring can be more permissive than the function, never less. */
   auth?: boolean
   /** Scopes the session must hold. All are required, and checked before `permissions`, which OR together — a scope only narrows access. */

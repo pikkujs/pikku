@@ -1,10 +1,7 @@
 import type { FunctionTelemetry } from './function-telemetry.js'
 import type { MiddlewareMetadata } from '../middleware/middleware.types.js'
 import type { AuditDurability } from '../services/audit-service.js'
-import type {
-  ScenarioStepKind,
-  ScenarioSurface,
-} from '../wirings/workflow/scenario-step.types.js'
+import type { ScenarioStepKind } from '../wirings/workflow/scenario-meta.types.js'
 import type { CommonWireMeta } from '../types/core.types.js'
 
 /**
@@ -108,24 +105,6 @@ export type FunctionRuntimeMeta = {
   /** Timeout when this function is used as a workflow step (e.g. '30s', '5m'). */
   workflowTimeout?: string
   /**
-   * Scenario steps only: which surfaces this step declares a binding for.
-   *
-   * The reporter derives coverage from this — a `then` with no binding for the
-   * surface the run targeted was never actually witnessed there, which is a gap
-   * worth counting rather than excusing.
-   */
-  scenarioStepSurfaces?: ScenarioSurface[]
-  /**
-   * Scenario steps only: this step runs as a virtual user, so every call site must
-   * pass one and the runner injects it as `wire.virtualUser`.
-   *
-   * Declared by `virtualUser: true`, or implied by a `browser` binding — a window is
-   * opened as somebody. Absent on a step with nobody to be: an assertion over
-   * what an earlier step returned, or one posting credentials precisely because
-   * it must not reuse a virtual user's session.
-   */
-  scenarioStepRequiresVirtualUser?: boolean
-  /**
    * Scenario steps only: who acts. Absent means `virtualUser` — the ordinary step,
    * and the only kind that existed before the other two.
    *
@@ -135,10 +114,6 @@ export type FunctionRuntimeMeta = {
    * payment success, and every finding downstream of that is worthless.
    */
   scenarioStepKind?: ScenarioStepKind
-  /** Addon steps only: the addon whose system acts — `wireAddon`'s `name`. */
-  scenarioStepAddon?: string
-  /** Scenario steps only: the prose a reporter renders, with `{placeholders}` filled from the step's recorded input. */
-  scenarioStepTemplate?: string
   /**
    * The function's `audit` config, resolved — `audit: true` reads as
    * `{ durability: 'best-effort' }`. Absent means the function records nothing:

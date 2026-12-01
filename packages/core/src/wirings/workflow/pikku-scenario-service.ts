@@ -1,24 +1,21 @@
-import { runPikkuFunc } from '../../function/function-runner.js'
-import { runTraceWire } from './workflow-run-trace.js'
+import { runPikkuFunc } from '../../function/index.js'
+import { runTraceWire } from './index.js'
 import {
   getSingletonServices,
   getCreateWireServices,
   pikkuState,
 } from '../../pikku-state.js'
-import { getDurationInMilliseconds } from '../../time-utils.js'
-import { closeWireServices } from '../../utils.js'
-import { PikkuError, addError } from '../../errors/error-handler.js'
+import { getDurationInMilliseconds, closeWireServices } from '../../utils.js'
+import { PikkuError, addError } from '../../errors/index.js'
 import { InMemoryWorkflowService } from './in-memory-workflow-service.js'
-import { runScheduledTask } from '../scheduler/scheduler-runner.js'
-import { WorkflowStepNameNotString } from './workflow-errors.js'
+import { runScheduledTask } from '../scheduler/index.js'
+import { WorkflowStepNameNotString } from '../../test-kit.js'
 import type {
   RunLifecycleContext,
   WorkflowRunEngine,
   WorkflowRunExtension,
-} from './workflow-run-engine.types.js'
-import type { PikkuRawWire } from '../../types/core.types.js'
-import type { ScenarioVirtualUsers } from '../../services/virtual-users-service.js'
-import type { CorePikkuFunctionConfig } from '../../function/functions.types.js'
+} from './index.js'
+import type { ScenarioVirtualUsers } from '../../services/index.js'
 import type { ScenarioStepVideoOffset } from './scenario-run.types.js'
 import type {
   ScenarioBrowserProvider,
@@ -30,16 +27,19 @@ import type {
 import { resolveScenarioSurfaces, witnessesAgree } from './scenario-surface.js'
 import type {
   PikkuWorkflowWire,
-  WorkflowQueueOptions,
-} from './workflow.types.js'
-import type { PikkuScenarioWire } from './scenario.types.js'
-import type {
   WorkflowExpectEventuallyOptions,
   WorkflowExpectErrorOptions,
   WorkflowExpectScoreOptions,
   WorkflowExpectServiceOptions,
+  WorkflowQueueOptions,
   WorkflowStepOptions,
-} from './dsl/workflow-dsl.types.js'
+} from './workflow.types.js'
+import type {
+  PikkuScenarioWire,
+  ScenarioFunctionConfig,
+} from './scenario.types.js'
+
+type PikkuRawWire = Parameters<WorkflowRunExtension['decorateRunWire']>[0]
 
 /**
  * The retry default for the `expect*` family: none, the same as `given`,
@@ -60,7 +60,12 @@ const assertionStep = <T extends WorkflowStepOptions>(
 ): T & { retries: number } =>
   ({ ...options, retries: options?.retries ?? 0 }) as T & { retries: number }
 
-export { addFeature, resolveFeatureScenarios } from './feature.js'
+export {
+  addFeature,
+  getFeatures,
+  resetFeatures,
+  resolveFeatureScenarios,
+} from './feature.js'
 export type {
   CoreFeature,
   CoreFeatureScenario,
@@ -71,6 +76,9 @@ export type {
   ScenarioBrowserFailure,
   ScenarioBrowserProvider,
   ScenarioEnvironment,
+  ScenarioFunctionConfig,
+  ScenarioFunctionConfigFields,
+  ScenarioFunctionMeta,
   ScenarioStepKind,
   ScenarioStepMeta,
   ScenarioStepOptions,
@@ -99,17 +107,9 @@ export { SCENARIO_SURFACES } from './scenario-step.types.js'
 export { resolveScenarioSurfaces } from './scenario-surface.js'
 
 export { pollUntil, type PollOptions } from './scenario-poll.js'
-export { createCookieJar } from '../../services/scenario-cookie-jar.js'
-export type { ScenarioCookieJar } from '../../services/scenario-cookie-jar.js'
 export { composeStepProse, renderStepTemplate } from './scenario-prose.js'
 
 export { requireScenarioEnv } from './scenario-step-guards.js'
-
-export type {
-  ScenarioHttpResponse,
-  ScenarioJsonRequest,
-} from '../../services/virtual-users-service.js'
-// The readers themselves live on `@pikku/core/virtual-user`
 
 /**
  * A workflow service with the scenario capability attached — the two lines
@@ -1116,7 +1116,7 @@ export class PikkuScenarioService implements WorkflowRunExtension {
   private scenarioStepConfig(
     packageName: string | null,
     stepFunc: string
-  ): CorePikkuFunctionConfig<any, any> | undefined {
+  ): ScenarioFunctionConfig | undefined {
     const localName =
       packageName && stepFunc.startsWith(`${packageName}:`)
         ? stepFunc.slice(packageName.length + 1)

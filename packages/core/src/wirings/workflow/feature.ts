@@ -1,6 +1,19 @@
-import { pikkuState } from '../../pikku-state.js'
 import type { CoreWorkflow } from './workflow.types.js'
 import type { CoreFeature, FeaturePlanEntry } from './scenario.types.js'
+
+const FEATURES_KEY = Symbol.for('@pikku/test/features')
+
+type FeatureRegistry = Map<string | null, Map<string, CoreFeature>>
+
+/**
+ * The registry lives on `globalThis` under a `Symbol.for` key, so the CLI and
+ * the generated scenario code agree on it even when each loaded its own copy of
+ * this module.
+ */
+const registry = (): FeatureRegistry => {
+  const holder = globalThis as { [FEATURES_KEY]?: FeatureRegistry }
+  return (holder[FEATURES_KEY] ??= new Map())
+}
 
 /**
  * Registers a scenario feature. Called by generated code for each `pikkuFeature`.
@@ -12,7 +25,31 @@ export const addFeature = (
   feature: CoreFeature,
   packageName: string | null = null
 ) => {
-  pikkuState(packageName, 'workflows', 'features').set(featureId, feature)
+  const reg = registry()
+  let features = reg.get(packageName)
+  if (!features) {
+    features = new Map()
+    reg.set(packageName, features)
+  }
+  features.set(featureId, feature)
+}
+
+/**
+ * The features registered for one package (`null` is the main package).
+ *
+ * @internal
+ */
+export const getFeatures = (
+  packageName: string | null = null
+): Map<string, CoreFeature> => registry().get(packageName) ?? new Map()
+
+/**
+ * Forgets every registered feature.
+ *
+ * @internal
+ */
+export const resetFeatures = (): void => {
+  registry().clear()
 }
 
 /**

@@ -170,3 +170,7 @@ export {
   postScenarioJson,
   readScenarioHttpResponse,
 } from '../../services/virtual-users-service.js'
+export type {
+  ScenarioHttpResponse,
+  ScenarioJsonRequest,
+} from '../../services/virtual-users-service.js'

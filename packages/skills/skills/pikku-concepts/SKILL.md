@@ -58,10 +58,11 @@ which is what decides whether a thrown error becomes a 409 or a 500.
 ### Two things the doc will not give you
 
 - **Worked examples are sparse.** Most exports show a signature and keys, not usage.
-- **`pikkuFunc` lists keys that belong elsewhere.** `before`, `after`, `skip`, `surfaces` and
-  `requiresVirtualUser` apply only to scenarios; `workflowQueued`, `workflowRetries` and
-  `workflowTimeout` only to a workflow step. One shared config type offers all of them to
-  every function — each key says which it belongs to.
+- **`pikkuFunc` lists keys that belong elsewhere.** `workflowQueued`, `workflowRetries` and
+  `workflowTimeout` apply only to a workflow step, yet one shared config type offers them to
+  every function — each key says which it belongs to. The scenario-only keys (`before`, `after`,
+  `skip`, `surfaces`) are not on that type: `pikkuScenario` and `pikkuScenarioStep` declare them,
+  and a plain function that sets one fails type-checking.
 
 `pikku doc` needs `@pikku/cli` 0.12.115 or newer. On an older pin, fall back to the door's
 skill and `pikku meta --json`, and do not guess at names the doc would have given you.

@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { decodeTraces } from '@pikku/core/testing'
+import { decodeTraces } from '@pikku/test'
 import { createTrace } from '@pikku/core/trace'
 import { createDevTelemetry } from '../../src/server/dev-telemetry.js'
 

@@ -96,11 +96,12 @@
     "ScenarioWitnessDisagreement",
     "addFeature",
     "composeStepProse",
-    "createCookieJar",
     "createScenarioRunner",
+    "getFeatures",
     "pollUntil",
     "renderStepTemplate",
     "requireScenarioEnv",
+    "resetFeatures",
     "resolveFeatureScenarios",
     "resolveScenarioSurfaces"
   ],

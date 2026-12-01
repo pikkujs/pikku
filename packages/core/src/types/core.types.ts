@@ -29,11 +29,6 @@ import type {
   WorkflowServiceConfig,
   WorkflowStepWire,
 } from '../wirings/workflow/workflow.types.js'
-import type { PikkuScenarioWire } from '../wirings/workflow/scenario.types.js'
-import type {
-  PikkuBrowserWire,
-  PikkuScenarioStepWire,
-} from '../wirings/workflow/scenario-step.types.js'
 import type { PikkuGraphWire } from '../wirings/workflow/graph/workflow-graph.types.js'
 import type { PikkuTrigger } from '../wirings/trigger/trigger.types.js'
 import type { PikkuGateway } from '../wirings/gateway/gateway.types.js'
@@ -321,6 +316,13 @@ export type GetCredential<TCredentials = Record<string, unknown>> =
       }
 
 /**
+ * Wire keys that other packages contribute by augmenting this interface.
+ * `@pikku/test` adds `scenarioStep` and `browser`; core declares none of its
+ * own.
+ */
+export interface PikkuWireExtensions {}
+
+/**
  * The second argument of every Pikku function: what this invocation knows
  * about how it was called. `rpc` and the credential readers are always
  * present; each transport fills in its own key (`http`, `channel`, `queue`,
@@ -337,10 +339,10 @@ export type PikkuWire<
   MCPTools extends string | never = never,
   TypedWorkflow extends PikkuWorkflowWire | never = PikkuWorkflowWire,
   TriggerOutput = unknown,
-  // `any`, not `Out`: the emitted `TypedScenario<Out>` supplies the real
-  // context, and this default is what other generics constrain against. See
-  // `ScenarioContext`.
-  TypedScenario extends PikkuScenarioWire<any> | never = PikkuScenarioWire<any>,
+  // Unconstrained and `any` on purpose: the scenario wire type lives in
+  // `@pikku/test`, the emitted `TypedScenario<Out>` fills this slot by
+  // position, and this default is what other generics constrain against.
+  TypedScenario = any,
   TScenarioVirtualUsers extends ScenarioVirtualUsers = ScenarioVirtualUsers,
   TypedCredentials = Record<string, unknown>,
 > = {
@@ -389,10 +391,6 @@ export type PikkuWire<
    * credentials instead of reusing a virtual user's session.
    */
   virtualUser: ScenarioVirtualUserOf<TScenarioVirtualUsers>
-  /** Present on every scenario step invocation */
-  scenarioStep: PikkuScenarioStepWire
-  /** Present only when the runner provisioned a browser for this step */
-  browser: PikkuBrowserWire
   workflowStep: WorkflowStepWire
   graph: PikkuGraphWire
   trigger: PikkuTrigger<TriggerOutput>
@@ -438,7 +436,8 @@ export type PikkuWire<
    * something, which is the safe default.
    */
   beginChanges: () => Promise<void>
-}>
+}> &
+  Partial<PikkuWireExtensions>
 
 /** Wire as constructed by runners, before the function runner adds `rpc` and the credential readers. */
 export type PikkuRawWire = Omit<

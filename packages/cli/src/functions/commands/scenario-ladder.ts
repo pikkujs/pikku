@@ -9,9 +9,13 @@
  * is called.
  */
 import { composeStepProse } from '@pikku/core/scenario'
-import type { ScenarioSurface, ScenarioStepPhase } from '@pikku/core/scenario'
+import type {
+  ScenarioFunctionMeta,
+  ScenarioSurface,
+  ScenarioStepPhase,
+} from '@pikku/core/scenario'
 import type { WorkflowStepMeta } from '@pikku/core/workflow'
-import type { FunctionsMeta } from '@pikku/core/services'
+import type { FunctionsMeta as CoreFunctionsMeta } from '@pikku/core/services'
 import type { VirtualUserDefinitions } from '@pikku/core/virtual-user'
 import { KEYWORD_WIDTH } from './scenario-formatter.js'
 import type {
@@ -19,6 +23,12 @@ import type {
   ScenarioStepRow,
   ScenarioStepVideoOffset,
 } from '@pikku/core/scenario'
+
+/** Function meta as the ladder reads it: core's, plus what a scenario step adds. */
+type FunctionsMeta = Record<
+  string,
+  (CoreFunctionsMeta[string] & ScenarioFunctionMeta) | undefined
+>
 
 export interface ScenarioStepProse {
   phase: ScenarioStepPhase
