@@ -12,13 +12,13 @@ import {
   workflowMatrix,
   type Adapter,
   type Outcome,
-} from '../../../src/testing/trace-matrix/dimensions.js'
-import { TRANSPORTS } from '../../../src/testing/trace-matrix/transports.js'
+} from '../../support/trace-matrix/dimensions.js'
+import { TRANSPORTS } from '../../support/trace-matrix/transports.js'
 import {
   defineRun,
   ScheduledSleeps,
   type RunCase,
-} from '../../../src/testing/trace-matrix/workflow-cases.js'
+} from '../../support/trace-matrix/workflow-cases.js'
 
 type Combo = Omit<RunCase, 'id'> & { adapter: Adapter }
 

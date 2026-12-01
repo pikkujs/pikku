@@ -1,8 +1,8 @@
 import {
   unwrapJobTrace,
   wrapJobTrace,
-} from '../../wirings/queue/queue-trace.js'
-import type { JobOptions } from '../../wirings/queue/queue.types.js'
+} from '../../../src/wirings/queue/queue-trace.js'
+import type { JobOptions } from '../../../src/wirings/queue/queue.types.js'
 import type { Adapter } from './dimensions.js'
 
 export type EncodedJob = { body: string; headers: Record<string, string> }

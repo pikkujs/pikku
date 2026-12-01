@@ -53,6 +53,8 @@ jobs:
           node-version: 24
       - name: Check licences (LICENSE files match, MIT never reaches AGPL)
         run: node scripts/check-licenses.mjs
+      - name: Check test-only code stays out of core's production source
+        run: node scripts/check-test-package-boundary.mjs
       - name: Check published deps for workspace protocol
         run: node scripts/check-no-workspace-protocol.mjs
       - name: Check no publish-time CLI rebuild

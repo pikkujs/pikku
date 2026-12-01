@@ -1,44 +1,44 @@
-import { addFunction } from '../../function/function-runner.js'
-import type { CoreSingletonServices } from '../../types/core.types.js'
-import { beginChanges } from '../../function/abort-scope.js'
+import { addFunction } from '../../../src/function/function-runner.js'
+import type { CoreSingletonServices } from '../../../src/types/core.types.js'
+import { beginChanges } from '../../../src/function/abort-scope.js'
 import {
   ConflictError,
   UnprocessableContentError,
-} from '../../errors/errors.js'
-import { pikkuMeshAuthMiddleware } from '../../middleware/mesh-auth.js'
-import { RecordingTracer } from '../recording-tracer.js'
-import { pikkuState } from '../../pikku-state.js'
-import { httpRouter } from '../../wirings/http/routers/http-router.js'
+} from '../../../src/errors/errors.js'
+import { pikkuMeshAuthMiddleware } from '../../../src/middleware/mesh-auth.js'
+import { RecordingTracer } from '../../../src/testing/recording-tracer.js'
+import { pikkuState } from '../../../src/pikku-state.js'
+import { httpRouter } from '../../../src/wirings/http/routers/http-router.js'
 import {
   fetch as pikkuFetch,
   wireHTTP,
-} from '../../wirings/http/http-runner.js'
-import { wireChannel } from '../../wirings/channel/channel-runner.js'
-import { runLocalChannel } from '../../wirings/channel/local/local-channel-runner.js'
-import { runMCPTool } from '../../wirings/mcp/mcp-runner.js'
-import { runCLICommand } from '../../wirings/cli/cli-runner.js'
-import { runQueueJob } from '../../wirings/queue/queue-runner.js'
-import { runScheduledTask } from '../../wirings/scheduler/scheduler-runner.js'
+} from '../../../src/wirings/http/http-runner.js'
+import { wireChannel } from '../../../src/wirings/channel/channel-runner.js'
+import { runLocalChannel } from '../../../src/wirings/channel/local/local-channel-runner.js'
+import { runMCPTool } from '../../../src/wirings/mcp/mcp-runner.js'
+import { runCLICommand } from '../../../src/wirings/cli/cli-runner.js'
+import { runQueueJob } from '../../../src/wirings/queue/queue-runner.js'
+import { runScheduledTask } from '../../../src/wirings/scheduler/scheduler-runner.js'
 import {
   createListenerMessageHandler,
   wireGateway,
-} from '../../wirings/gateway/gateway-runner.js'
-import { rpcService } from '../../wirings/rpc/rpc-runner.js'
-import { PikkuTriggerService } from '../../wirings/trigger/pikku-trigger-service.js'
-import { buildToolDefs } from '../../wirings/agent/agent-prepare.js'
+} from '../../../src/wirings/gateway/gateway-runner.js'
+import { rpcService } from '../../../src/wirings/rpc/rpc-runner.js'
+import { PikkuTriggerService } from '../../../src/wirings/trigger/pikku-trigger-service.js'
+import { buildToolDefs } from '../../../src/wirings/agent/agent-prepare.js'
 import {
   QueueJobDiscardedError,
   type QueueJob,
   type QueueService,
   type JobOptions,
-} from '../../wirings/queue/index.js'
+} from '../../../src/wirings/queue/index.js'
 import {
   continueTrace,
   traceWire,
   tracedLogger,
   type TraceContext,
-} from '../../trace.js'
-import { QueuedWorkflowHarness } from '../service-tests/queued-workflow-harness.js'
+} from '../../../src/trace.js'
+import { QueuedWorkflowHarness } from '../../../src/testing/service-tests/queued-workflow-harness.js'
 import { ScheduledSleeps, defineRun } from './workflow-cases.js'
 import type {
   Hop,

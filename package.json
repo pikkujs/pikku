@@ -50,6 +50,7 @@
     "build:verifiers": "bun run --filter './verifiers/**' build",
     "build": "bun run build:packages && bun install && bun run build:addons && bun run pikku && bun run build:recipes",
     "check:licenses": "node scripts/check-licenses.mjs",
+    "check:test-boundary": "node scripts/check-test-package-boundary.mjs",
     "check:repository": "node scripts/check-repository-field.mjs",
     "check:workspace-protocol": "node scripts/check-no-workspace-protocol.mjs",
     "check:legacy-names": "node scripts/check-no-legacy-names.mjs",
