@@ -118,3 +118,36 @@ describe('LocalMetaService reads where each scope tree came from', () => {
     await rm(dir, { recursive: true, force: true })
   })
 })
+
+// A run started without the generated module (the admin addon's) reads the
+// production rule from here, so a missing file must mean "none declared".
+describe('LocalMetaService reads the virtual-user environments', () => {
+  test('the environments the build wrote come back as written', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'pikku-meta-env-'))
+    try {
+      await mkdir(join(dir, 'workflow'), { recursive: true })
+      await writeFile(
+        join(dir, 'workflow', 'virtual-user-environments.gen.json'),
+        JSON.stringify({ staging: {}, production: { production: true } })
+      )
+      assert.deepEqual(
+        await new LocalMetaService(dir).getVirtualUserEnvironmentsMeta(),
+        { staging: {}, production: { production: true } }
+      )
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
+  })
+
+  test('a build that wrote none reads as no environments', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'pikku-meta-env-'))
+    try {
+      assert.deepEqual(
+        await new LocalMetaService(dir).getVirtualUserEnvironmentsMeta(),
+        {}
+      )
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
+  })
+})

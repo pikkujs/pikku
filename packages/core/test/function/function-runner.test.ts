@@ -1318,6 +1318,40 @@ describe('runPikkuFunc - Integration Tests', () => {
     assert.equal(events[0].functionId, 'auditedInner')
   })
 
+  // `auditLog` is declared on the core singleton services, so a function whose
+  // other services are all singletons is marked singleton-only and skips
+  // createWireServices. With no audit config of its own it was then handed no
+  // auditLog at all, and `auditLog.write(...)` threw a 500.
+  test('a singleton-only function with no audit config still gets an auditLog', async () => {
+    const singletonServices = {
+      ...mockSingletonServices,
+      audit: { audit: async () => {} },
+    }
+    let seen: unknown
+    addTestFunction('singletonOnlyWriter', {
+      func: async (services: any) => {
+        seen = services.auditLog
+        await services.auditLog.write({ type: 'job.raise', source: 'explicit' })
+        return 'ok'
+      },
+    })
+    pikkuState(
+      null,
+      'function',
+      'meta'
+    ).singletonOnlyWriter!.singletonServicesOnly = true
+
+    const result = await runPikkuFunc('http', 'route', 'singletonOnlyWriter', {
+      singletonServices,
+      data: () => ({}),
+      auth: false,
+      wire: {},
+    })
+
+    assert.equal(result, 'ok')
+    assert.ok(seen, 'auditLog was not injected')
+  })
+
   test('should give an audited rpc sub-call its own audit buffer with child attribution', async () => {
     const events: any[] = []
     const singletonServices = {

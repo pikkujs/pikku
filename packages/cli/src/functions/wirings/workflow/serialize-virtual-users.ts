@@ -2,6 +2,21 @@ import type { VirtualUserEnvironment } from '@pikku/core/virtual-user'
 import type { ResolvedVirtualUser } from '@pikku/core/services'
 
 /**
+ * The `environments` block cut down to the one flag the production rule reads.
+ * The rest of an entry is its apiUrl and paths, which belong to the machine
+ * running `pikku scenario` and have no business inside the deployed bundle.
+ */
+export const projectVirtualUserEnvironments = (
+  environments: Readonly<Record<string, VirtualUserEnvironment>> = {}
+): Record<string, VirtualUserEnvironment> =>
+  Object.fromEntries(
+    Object.entries(environments).map(([name, environment]) => [
+      name,
+      environment.production ? { production: true } : {},
+    ])
+  )
+
+/**
  * The runtime half of `defineVirtualUsers()`.
  *
  * Generated rather than re-exported because the addresses are computed: nobody
@@ -15,15 +30,7 @@ export const serializeVirtualUsers = (
   rpcMapImportPath: string,
   environments: Readonly<Record<string, VirtualUserEnvironment>> = {}
 ) => {
-  // Only the flag the rule reads. The rest of an environment entry is its
-  // apiUrl and paths, which belong to the machine running `pikku scenario` and
-  // have no business inside the deployed bundle.
-  const projected = Object.fromEntries(
-    Object.entries(environments).map(([name, environment]) => [
-      name,
-      environment.production ? { production: true } : {},
-    ])
-  )
+  const projected = projectVirtualUserEnvironments(environments)
 
   return `/** Virtual users declared with defineVirtualUsers() */
 import { createHttpVirtualUsers } from '@pikku/core/virtual-user'

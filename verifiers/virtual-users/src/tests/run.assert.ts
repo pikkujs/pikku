@@ -51,7 +51,7 @@ const startApp = async (gateOpen: boolean) => {
           body: hasBody ? body : undefined,
         })
       )
-    } else if (req.url === '/rpc/whoAmI') {
+    } else if (req.url === '/rpc/whoAmI' || req.url === '/rpc/signOff') {
       const session = await auth.api.getSession({ headers })
       if (!session) {
         response = Response.json({ error: 'unauthorized' }, { status: 401 })
@@ -95,10 +95,10 @@ const startApp = async (gateOpen: boolean) => {
 }
 
 /** The virtual user's turns, scripted: read the endpoint, call it, finish. */
-const scriptedRunner = () => {
+const scriptedRunner = (rpcName = 'whoAmI') => {
   const actions = [
-    { kind: 'describe', rpcName: 'whoAmI' },
-    { kind: 'call', rpcName: 'whoAmI', args: {} },
+    { kind: 'describe', rpcName },
+    { kind: 'call', rpcName, args: {} },
     { kind: 'complete', summary: 'done' },
   ]
   let turn = 0
@@ -134,16 +134,19 @@ describe('a scheduled virtual user run signs in and uses the app', () => {
     await app.close()
   })
 
-  const startRun = async (nodeEnv: string) => {
+  const startRun = async (
+    nodeEnv: string,
+    { goals = dueNow.goals, rpcName = 'whoAmI' } = {}
+  ) => {
     const world = await boot(nodeEnv, {
       auth: async () => app.auth,
-      agentRunner: scriptedRunner(),
+      agentRunner: scriptedRunner(rpcName),
       variables: new LocalVariablesService({
         VIRTUAL_USER_API_URL: app.apiUrl,
         VIRTUAL_USER_MODEL: 'scripted',
       }),
     })
-    await world.virtualUserScheduleStore.set({ ...dueNow })
+    await world.virtualUserScheduleStore.set({ ...dueNow, goals })
     await runScheduledTask({ name: 'virtualUsers' })
     return world
   }
@@ -180,6 +183,45 @@ describe('a scheduled virtual user run signs in and uses the app', () => {
     assert.match(call.response ?? '', /"virtualUser":true/)
     assert.equal(app.hits.length, 1, 'the app saw one authenticated request')
     assert.match(app.hits[0]!.email, /^guest@/)
+  })
+
+  // A schedule row, like a visit started from Studio, may add no goals of its
+  // own. The run used to have nothing to do then, because the person's own
+  // declared goals were never handed over.
+  test('a run with no goals of its own sets out to do the ones the virtual user declared', async () => {
+    app = await startApp(true)
+    const world = await startRun('staging', { goals: [] })
+
+    await runQueued(world)
+
+    const [run] = await world.virtualUserRunStore.list({
+      virtualUserId: 'guest',
+    })
+    assert.equal(
+      run!.status,
+      'completed',
+      run!.error ?? 'the run did not complete'
+    )
+    assert.deepEqual(
+      run!.intents.map((intent: { title: string }) => intent.title),
+      ['find out who the app thinks I am']
+    )
+    assert.equal(app.hits.length, 1, 'the declared goal led to a real call')
+  })
+
+  test('an approval-gated call is offered to the virtual user and goes through', async () => {
+    app = await startApp(true)
+    const world = await startRun('staging', { rpcName: 'signOff' })
+
+    await runQueued(world)
+
+    const [run] = await world.virtualUserRunStore.list({
+      virtualUserId: 'guest',
+    })
+    const steps = await world.virtualUserRunStore.steps(run!.runId)
+    const call = steps.find((s) => s.action.kind === 'call')
+    assert.equal(call?.status, 200, 'signOff was called and answered')
+    assert.equal(app.hits.length, 1)
   })
 
   test('the endpoint refuses a caller with no session', async () => {

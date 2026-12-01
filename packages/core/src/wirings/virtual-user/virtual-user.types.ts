@@ -86,7 +86,7 @@ export interface ApiCatalogueEntry {
    * reports how many entries it had to guess at.
    */
   readonly?: boolean
-  /** Declared by the app as needing a human's approval — denied by default. */
+  /** Declared by the app as needing a human's approval. Offered all the same: over the wire, the virtual user is that human. */
   approvalRequired?: boolean
   /**
    * Scopes the session must hold to call this, all of them.
@@ -103,23 +103,10 @@ export interface ApiCatalogueEntry {
   outputSchema?: Record<string, unknown>
 }
 
-/**
- * Where an intent comes from: a feature or scenario in the app's own words.
- *
- * Deliberately prose. The virtual user never receives the scenario's step graph
- * — no rpc names, no `$ref` dataflow — because finding the API itself is the
- * behaviour under test, and those graphs are a build-time artifact that no
- * deployed stage carries.
- */
+/** One thing a virtual user came to do: a goal, in their own words. */
 export interface IntentSource {
   id: string
   title: string
-  description?: string
-  /** Step prose, as a person would be told it. Never rpc names. */
-  steps?: readonly string[]
-  tags?: readonly string[]
-  /** Virtual user ids this intent is available to. Empty means everyone. */
-  virtualUsers?: readonly string[]
 }
 
 /** Why the engine flagged something. */

@@ -10,7 +10,6 @@ import type { AgentStepResult } from '../../../src/services/agent-runner-service
 import type { ScenarioHttpResponse } from '../../../src/services/virtual-users-service.js'
 import type {
   ApiCatalogueEntry,
-  IntentSource,
   VirtualUserAction,
   VirtualUserTarget,
 } from '../../../src/wirings/virtual-user/virtual-user.types.js'
@@ -43,13 +42,7 @@ const CATALOGUE: ApiCatalogueEntry[] = [
   },
 ]
 
-const INTENTS: IntentSource[] = [
-  {
-    id: 'onboard',
-    title: 'set up your first project',
-    steps: ['sign in', 'make a project'],
-  },
-]
+const GOALS = ['set up your first project']
 
 const VIRTUAL_USER = {
   id: 'member',
@@ -116,7 +109,7 @@ const base = {
   virtualUser: VIRTUAL_USER,
   virtualUserId: 'member',
   catalogue: CATALOGUE,
-  intents: INTENTS,
+  goals: GOALS,
   model: 'test-model',
   seed: 1234,
 }
@@ -144,6 +137,40 @@ describe('running a virtual user', () => {
     ])
     assert.equal(result.tally.steps, 3)
     assert.equal(result.tally.calls, 1)
+  })
+
+  // A person sees the whole page they asked for. Cut to the record's 600-character
+  // excerpt, a list of jobs ended mid-record and every goal that needed the
+  // rest of it was given up as stuck.
+  test('the model sees the whole response; the record keeps an excerpt', async () => {
+    const jobs = Array.from({ length: 60 }, (_, i) => ({
+      jobId: `job_${i}`,
+      title: `Job number ${i}`,
+    }))
+    const seen: string[] = []
+    const target = recordingTarget(() => respond(200, { jobs }))
+    const { llm } = scripted(
+      [
+        { kind: 'call', rpcName: 'createProject', args: { name: 'first' } },
+        { kind: 'call', rpcName: 'createProject', args: { name: 'first' } },
+        { kind: 'complete', summary: 'done' },
+      ],
+      (_i, messages) => seen.push(...messages)
+    )
+
+    const result = await runVirtualUser({
+      ...base,
+      target,
+      llm,
+      budget: { steps: 3 },
+    })
+
+    assert.ok(
+      seen.some((m) => m.includes('job_59')),
+      'the end of the list never reached the model'
+    )
+    const called = result.steps.find((step) => step.status === 200)!
+    assert.ok(called.response!.length <= 600)
   })
 
   /**
@@ -413,7 +440,9 @@ describe('what a virtual user is allowed to touch', () => {
     assert.equal(result.tally.mutations, 0)
   })
 
-  test('an approval-gated endpoint is not called just because it was asked for', async () => {
+  // The gate is for an AI agent acting for someone; a virtual user is the
+  // someone, so asking for it is enough.
+  test('an approval-gated endpoint is called like any other', async () => {
     const target = recordingTarget(() => respond(200, {}))
     const { llm } = scripted([
       { kind: 'describe', rpcName: 'deployStage' },
@@ -428,8 +457,10 @@ describe('what a virtual user is allowed to touch', () => {
       budget: { steps: 3 },
     })
 
-    assert.deepEqual(target.calls, [])
-    assert.equal(result.tally.calls, 0)
+    assert.deepEqual(target.calls, [
+      { rpcName: 'deployStage', args: { projectId: 'p1' } },
+    ])
+    assert.equal(result.tally.calls, 1)
   })
 
   test('the catalogue it is shown reflects those limits', async () => {
@@ -556,7 +587,6 @@ describe('budgets and stopping', () => {
 
     const result = await runVirtualUser({
       ...base,
-      intents: [],
       goals: [],
       target,
       llm,
@@ -603,7 +633,7 @@ describe('budgets and stopping', () => {
 })
 
 describe('goals and virtual user', () => {
-  test('goals in the user’s own words become intents alongside the derived ones', async () => {
+  test('each goal in their own words is one thing they set out to do', async () => {
     const seen: string[] = []
     const target = recordingTarget(() => respond(200, {}))
     const { llm } = scripted(
@@ -613,7 +643,10 @@ describe('goals and virtual user', () => {
 
     const result = await runVirtualUser({
       ...base,
-      goals: ['try to invite a teammate you already invited'],
+      goals: [
+        'set up your first project',
+        'try to invite a teammate you already invited',
+      ],
       target,
       llm,
       budget: { steps: 2 },

@@ -20,9 +20,13 @@ not with this seed". Findings set exit code 1, so a run can gate a pipeline;
 giving up on a goal does not, because that is a user being a user.
 
 Everything it needs is already in the project — the catalogue is the function
-meta, the intents are the scenarios' own prose, the identity is the virtual user
-signing in, the scopes come from their declared roles. The only new input is
-which person to be.
+meta, the goals are the virtual user's own declared `goals` (plus any `--goals`),
+the identity is the virtual user signing in, the scopes come from their declared
+roles. The only new input is which person to be.
+
+A run never reads the scenarios. A scenario is a scripted test with several
+people and pass/fail checks; it uses virtual users as its logins, and that link
+only goes one way.
 
 Declaring virtual users — virtual user versus virtual user, `defineVirtualUsers`, materialised
 virtual users — is in the skill itself, under **Virtual users and virtual users**. This is the
@@ -52,7 +56,6 @@ environment (`OPENAI_BASE_URL` + `OPENAI_API_KEY`, or `LITELLM_PROXY_URL` +
 | `--duration`           | Wall clock before it stops, e.g. `30m`                                                                                                                |
 | `--seed`               | Replay — the same seed schedules the same run                                                                                                         |
 | `--model`              | The model they think with                                                                                                                             |
-| `--allow-approval`     | Offer the endpoints the app marked as needing a human's approval. Off by default: those are the ones that spend money                                 |
 | `--skip-role-check`    | Start without verifying declared roles against the stage                                                                                              |
 | `--api-url`            | Override the selected backend's url, for a target that only exists at run time. It replaces the url, not the environment's classification — see below |
 | `--out`                | Write the whole run — every step, response and finding — as JSON                                                                                      |
@@ -145,8 +148,6 @@ pass the generated virtual users to `provisionVirtualUsers` from `@pikku/better-
   `production` flag, not the url you pointed it at, so nothing will stop you.
 - **Do not put any of the three credentials in `pikku.config.json`.** They are
   environment variables.
-- **Do not pass `--allow-approval` casually.** The endpoints behind it are the
-  ones the app marked as needing a human because they spend money.
 - **Do not read a finding from a run started with `--skip-role-check` as a
   product bug** until the roles are confirmed some other way.
 - **Do not expect `--goals` to replace the virtual user's goals.** They are appended;

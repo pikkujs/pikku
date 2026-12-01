@@ -1,6 +1,8 @@
 import { fileURLToPath } from 'node:url'
 import { refCLI, refChannel, refHTTP } from '#pikku/function'
 import { RPCNotFoundError, rpcService } from '@pikku/core/rpc'
+import { RecordingTracer } from '@pikku/core/testing'
+import { createTrace } from '@pikku/core/trace'
 import { createConfig, createSingletonServices } from './services.js'
 import { createScriptContent, ingestText } from './script-content.js'
 
@@ -132,10 +134,14 @@ if (toolNames.length === 1 && toolNames[0] === 'ext:goodbye') {
 
 // `expose: ['goodbye']` is the app opting in to what `rpc.exposed` — and so
 // `POST /rpc/:rpcName` — reaches, out of what the addon declared exposed.
-const rpc = rpcService.getContextRPCService(
-  (await createSingletonServices(await createConfig())) as any,
-  {}
-)
+// The app's services carry its tracer, as a runtime with telemetry hands them
+// over. An addon's services are built from these once and cached.
+const tracer = new RecordingTracer()
+const appServices = {
+  ...((await createSingletonServices(await createConfig())) as any),
+  tracer,
+}
+const rpc = rpcService.getContextRPCService(appServices, {})
 try {
   const reply: any = await rpc.exposed('ext:goodbye', { name: 'Ada' })
   if (reply?.message === 'Goodbye, Ada!') {
@@ -165,6 +171,25 @@ try {
     )
     passed = false
   }
+}
+
+// An addon's factory returns the services it picked, and the generated wrapper
+// used to drop the app's tracer: every addon function ran with no span, so a
+// trace that called into an addon ended at the caller.
+const tracedRpc = rpcService.getContextRPCService(appServices, {
+  trace: createTrace(),
+} as any)
+await tracedRpc.exposed('ext:goodbye', { name: 'Ada' })
+const addonSpan = tracer.spans.find(
+  (span: any) => span.attributes?.['pikku.function.id'] === 'goodbye'
+)
+if (addonSpan) {
+  console.log('✓ an addon function runs under the app’s tracer')
+} else {
+  console.log(
+    `✗ ext:goodbye recorded no span of its own — got: ${JSON.stringify(tracer.spans.map((span: any) => span.name))}`
+  )
+  passed = false
 }
 
 console.log('\n───────────────────────────────────────')

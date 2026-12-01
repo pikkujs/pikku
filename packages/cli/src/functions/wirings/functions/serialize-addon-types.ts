@@ -182,7 +182,7 @@ export const pikkuAddonServices = <T extends Record<string, any>, ExistingServic
   func: (config: Config, services: ExistingServices) => Promise<T>
 ) => {
   return async (config: Config, existingServices?: Partial<SingletonServices>): Promise<RequiredSingletonServices> => {
-    const { logger, variables, secrets, schema } = (existingServices ?? {}) as unknown as SingletonServices
+    const { logger, variables, secrets, schema, tracer } = (existingServices ?? {}) as unknown as SingletonServices
     const typedVariables = new TypedVariablesService(variables)
     const typedSecrets = new TypedSecretService(secrets)
     const result = await func(config, { ...existingServices, logger, variables: typedVariables, secrets: typedSecrets } as ExistingServices)
@@ -193,6 +193,7 @@ export const pikkuAddonServices = <T extends Record<string, any>, ExistingServic
       variables: typedVariables,
       secrets: typedSecrets,
       ...result,
+      ...(tracer ? { tracer } : {}),
     } as unknown as RequiredSingletonServices
   }
 }

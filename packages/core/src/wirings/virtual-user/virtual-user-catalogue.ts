@@ -80,9 +80,9 @@ export const renderCatalogue = (
 ): string => entries.map(renderEntry).join('\n')
 
 /**
- * The entries a given user may reach: approval-gated calls dropped unless the
- * run opted in, mutations dropped for a read-only disposition, and anything the
- * virtual user's tier cannot satisfy dropped when the caller supplied one.
+ * The entries a given user may reach: mutations dropped for a read-only
+ * disposition, and anything the virtual user's tier cannot satisfy dropped when
+ * the caller supplied one. An approval-gated call is offered like any other.
  *
  * This narrows *what is offered*, never what is enforced — the server is the
  * only thing that decides who may call what, and a call this filter would have
@@ -92,11 +92,9 @@ export const reachableCatalogue = (
   entries: readonly ApiCatalogueEntry[],
   {
     readOnly = false,
-    allowApprovalRequired = false,
     scopes,
   }: {
     readOnly?: boolean
-    allowApprovalRequired?: boolean
     /**
      * The scopes this virtual user holds, resolved from its roles. Omit to keep
      * every entry.
@@ -110,7 +108,6 @@ export const reachableCatalogue = (
   } = {}
 ): ApiCatalogueEntry[] =>
   entries.filter((entry) => {
-    if (entry.approvalRequired && !allowApprovalRequired) return false
     if (readOnly && !isReadOnly(entry)) return false
     if (scopes && entry.scopes?.length) {
       return hasScopes(entry.scopes, scopes)

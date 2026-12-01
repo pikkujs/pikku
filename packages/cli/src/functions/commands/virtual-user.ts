@@ -53,7 +53,7 @@ const describeTuning = (tuning: object): string =>
  * Run one declared virtual user against a real stage, in character.
  *
  * Everything it needs is already in the project: the catalogue is the function
- * meta, the intents are the scenarios' own prose, the identity is the virtual user
+ * meta, the goals are the virtual user's own, the identity is the virtual user
  * signing in over the app's real auth, and the scopes come from the roles they
  * declared. The only new input is which person to be — everything else is a
  * flag for narrowing or replaying a run.
@@ -75,7 +75,6 @@ export const virtualUserRun = pikkuSessionlessFunc<
     model?: string
     apiUrl?: string
     backend?: string
-    allowApproval?: boolean
     skipRoleCheck?: boolean
     out?: string
   },
@@ -95,7 +94,6 @@ export const virtualUserRun = pikkuSessionlessFunc<
       model,
       apiUrl,
       backend,
-      allowApproval,
       skipRoleCheck,
       out,
     }
@@ -195,11 +193,10 @@ export const virtualUserRun = pikkuSessionlessFunc<
     // derivation from `metaService` at runtime — the two have to agree, or the
     // same virtual user and seed explore a different API depending on how it was
     // started.
-    const { catalogue, intents, scopes, agents } = prepareVirtualUserRun({
+    const { catalogue, scopes, agents } = prepareVirtualUserRun({
       virtualUser,
       functionsMeta: state.functions?.meta ?? {},
       schemas: (state.schemas ?? {}) as Record<string, Record<string, unknown>>,
-      workflowsMeta: state.workflows?.meta ?? {},
       systemRoles: state.systemRoles?.definitions ?? [],
       agentsMeta: state.agents?.agentsMeta ?? {},
     })
@@ -256,7 +253,6 @@ export const virtualUserRun = pikkuSessionlessFunc<
       // asked to run them differently, not to bend their dials to another shape.
       ...(dispositionFlag ? {} : { tuning: virtualUser.tuning }),
       catalogue,
-      intents,
       goals: [...virtualUser.goals, ...(flagGoals ?? [])],
       scopes,
       fixtures: virtualUser.fixtures,
@@ -271,7 +267,6 @@ export const virtualUserRun = pikkuSessionlessFunc<
       llm: (params) => agentRunner.run(params),
       model: resolvedModel,
       seed: seed ? Number(seed) : undefined,
-      allowApprovalRequired: allowApproval ?? false,
       budget: {
         steps: steps ? Number(steps) : undefined,
         mutations: mutations ? Number(mutations) : undefined,
