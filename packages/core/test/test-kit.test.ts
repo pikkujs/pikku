@@ -17,11 +17,13 @@ describe('the internal test kit', () => {
     assert.deepEqual(Object.keys(testKit).sort(), [
       'QUEUE_IDENTITY_SECRET_NAME',
       'SPAN_LIMITS',
+      'WorkflowStepNameNotString',
       'clearRuntimeCaches',
       'nowUnixNano',
       'redactSpanError',
       'setBoundedAttribute',
       'signQueueIdentity',
+      'stableStringify',
     ])
   })
 

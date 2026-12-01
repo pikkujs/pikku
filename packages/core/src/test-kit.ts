@@ -9,6 +9,9 @@ export {
   signQueueIdentity,
 } from './wirings/queue/queue-identity.js'
 
+export { WorkflowStepNameNotString } from './wirings/workflow/workflow-errors.js'
+export { stableStringify } from './utils/stable-stringify.js'
+
 import { clearMiddlewareCache } from './middleware-runner.js'
 import { clearPermissionsCache } from './permissions.js'
 import { clearChannelMiddlewareCache } from './channel-middleware-runner.js'

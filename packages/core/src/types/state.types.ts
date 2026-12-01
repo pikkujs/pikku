@@ -60,7 +60,6 @@ import type {
   CoreWorkflow,
   WorkflowsRuntimeMeta,
 } from '../wirings/workflow/workflow.types.js'
-import type { CoreFeature } from '../wirings/workflow/scenario.types.js'
 import type {
   CoreTrigger,
   CoreTriggerSource,
@@ -181,8 +180,6 @@ export interface PikkuPackageState {
   }
   workflows: {
     registrations: Map<string, CoreWorkflow>
-    /** Scenario groups declared with `pikkuFeature`, keyed by export name. */
-    features: Map<string, CoreFeature>
     meta: WorkflowsRuntimeMeta
   }
   trigger: {

@@ -3,7 +3,7 @@ import type {
   ScenarioSurface,
   ScenarioSurfaceResolution,
 } from './scenario-step.types.js'
-import { stableStringify } from '../../utils/stable-stringify.js'
+import { stableStringify } from '../../test-kit.js'
 
 /**
  * Resolve which of a step's declared bindings run, for one step, in one run.

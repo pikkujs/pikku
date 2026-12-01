@@ -9,10 +9,9 @@ import type { SerializedError } from '../../../errors/serialized-error.js'
 import type { WorkflowRun } from '../workflow.types.js'
 import type { ScenarioVirtualUser } from '../../../services/virtual-users-service.js'
 import type {
-  ScenarioStepOptions,
   ScenarioStepPhase,
   ScenarioSurface,
-} from '../scenario-step.types.js'
+} from '../scenario-meta.types.js'
 
 /**
  * Workflow step options
@@ -97,19 +96,6 @@ export type WorkflowWireDoInline = <T>(
   fn: () => Promise<T> | T,
   options?: WorkflowStepOptions
 ) => Promise<T>
-
-/**
- * Type signature for scenario.given/when/then - used by inspector.
- *
- * Deliberately mirrors WorkflowWireDoRPC's shape: the target is a string, not
- * an imported symbol, so the extractor reads it as a literal.
- */
-export type ScenarioStepInvocation = <TOutput = any, TInput = any>(
-  stepName: string,
-  stepFunc: string,
-  data?: TInput,
-  options?: ScenarioStepOptions
-) => Promise<TOutput>
 
 /**
  * Type signature for workflow.sleep() - used by inspector
@@ -636,115 +622,4 @@ export interface PikkuWorkflowWire {
 
   /** Suspend workflow until a human records a decision against this gate */
   approval: WorkflowWireApproval
-}
-
-/**
- * What a scenario has accumulated so far, shared by its body and its hooks.
- *
- * `Partial` because a scenario can fail at any step: `Out` describes what a
- * *completed* run produces, and the context holds however much of it this run
- * reached.
- *
- * The `0 extends 1 & Out` branch keeps `any` collapsing to `any` rather than to
- * the union of the other two. `PikkuWire` and `PikkuFunctionConfig` both use
- * this type as a generic *constraint*, and a constraint carrying a concrete
- * context would reject every wire whose scenario output differs from it.
- */
-export type ScenarioContext<Out = unknown> = 0 extends 1 & Out
-  ? any
-  : Out extends object
-    ? Partial<Out>
-    : Record<string, unknown>
-
-/**
- * The workflow wire a scenario body receives: every workflow step, plus the expectation steps and the shared `context`.
- */
-export interface PikkuScenarioWire<Out = unknown> extends PikkuWorkflowWire {
-  /**
-   * Scratch the body writes and the `before`/`after` hooks read. A hook is a
-   * separate function and cannot see the body's locals, so this is how teardown
-   * learns the ids the body minted.
-   *
-   * Deliberately *not* a world: it is scoped to one run, and scenario steps
-   * cannot reach it. Steps stay pure functions of their declared inputs, so the
-   * ladder in the report remains a complete account of what a step saw.
-   */
-  context: ScenarioContext<Out>
-
-  /**
-   * Durable polling step: invoke `rpcName` (as a virtual user when `options.virtualUser`
-   * is set) until `predicate` passes or `options.within` elapses.
-   */
-  expectEventually: <TOutput = any, TInput = any>(
-    stepName: string,
-    rpcName: string,
-    data: TInput,
-    predicate: (output: TOutput) => boolean,
-    options?: WorkflowExpectEventuallyOptions
-  ) => Promise<TOutput>
-
-  /** Error-path step: succeeds only when the RPC throws; returns the message */
-  expectError: <TInput = any>(
-    stepName: string,
-    rpcName: string,
-    data: TInput,
-    options?: WorkflowExpectErrorOptions
-  ) => Promise<string>
-
-  /** Stub-assertion step: asserts `service.method` was called on the target server */
-  expectService: (
-    stepName: string,
-    serviceMethod: string,
-    options?: WorkflowExpectServiceOptions
-  ) => Promise<void>
-
-  /**
-   * Grade-assertion step: runs one declared scorer against a finished agent run
-   * and asserts the score. Returns the grade, so a scenario can report the
-   * reason a judge gave rather than only that it fell short.
-   */
-  expectScore: (
-    stepName: string,
-    runId: string,
-    scorerName: string,
-    options?: WorkflowExpectScoreOptions
-  ) => Promise<{ score: number; reason?: string }>
-
-  /**
-   * Run a registered scenario step, as the setup the scenario starts from.
-   *
-   * Shaped exactly like `do`'s RPC form — `(stepName, target, data, options)` —
-   * so the inspector reads the target as a string literal rather than resolving
-   * an imported symbol.
-   *
-   * The generated `TypedScenario` narrows these over `FlattenedScenarioStepMap`.
-   */
-  given(
-    stepName: string,
-    stepFunc: string,
-    data?: any,
-    options?: ScenarioStepOptions
-  ): Promise<any>
-
-  /** `when`: the same call as `given`, rendered as the action under test */
-  when(
-    stepName: string,
-    stepFunc: string,
-    data?: any,
-    options?: ScenarioStepOptions
-  ): Promise<any>
-
-  /**
-   * `then`: a claim about what the action left behind. Unlike `given`/`when`
-   * this is not prose alone — the step's bindings become witnesses, so every
-   * declared surface is observed and the observations must agree.
-   */
-  then(
-    stepName: string,
-    stepFunc: string,
-    data?: any,
-    options?: ScenarioStepOptions
-  ): Promise<any>
-
-  runScheduledTask: (name: string) => Promise<unknown>
 }

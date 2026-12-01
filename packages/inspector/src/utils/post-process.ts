@@ -22,8 +22,11 @@ import {
   DYNAMIC_SCENARIO_STEP_TARGET,
 } from './inspector-constants.js'
 import { flattenScopeDefinitions } from '@pikku/core/scope'
-import type { WorkflowStepMeta } from '@pikku/core/workflow'
-import type { ScenarioStepMeta } from '@pikku/core/scenario'
+import type {
+  ScenarioStepMeta,
+  ScenarioSurface,
+  WorkflowStepMeta,
+} from '@pikku/core/workflow'
 import { addonResolutionDirs } from './addon-resolution.js'
 import {
   ADDONS_LOCK_FILE,
@@ -1211,6 +1214,17 @@ export const proseOpensWithVirtualUser = (
 }
 
 /**
+ * What the inspector writes onto a scenario step's function meta beyond the
+ * flags core's function meta keeps.
+ */
+type ScenarioStepFunctionMeta = {
+  description?: string
+  scenarioStepTemplate?: string
+  scenarioStepRequiresVirtualUser?: boolean
+  scenarioStepSurfaces?: ScenarioSurface[]
+}
+
+/**
  * The prose that will actually render for one step, in the runtime's own
  * precedence: a call-site description overrides the step's template, which
  * overrides its declared description, which falls back to the durable name.
@@ -1221,7 +1235,7 @@ export const proseOpensWithVirtualUser = (
  */
 const renderableProse = (
   step: ScenarioStepMeta,
-  stepMeta: { description?: string; scenarioStepTemplate?: string } | undefined
+  stepMeta: ScenarioStepFunctionMeta | undefined
 ): string[] => {
   const description = step.options?.description
   if (description) {
@@ -1248,7 +1262,7 @@ const validateStepProse = (
   logger: InspectorLogger,
   workflowName: string,
   step: ScenarioStepMeta,
-  stepMeta: { description?: string; scenarioStepTemplate?: string } | undefined
+  stepMeta: ScenarioStepFunctionMeta | undefined
 ): void => {
   const virtualUser = step.virtualUser
   if (!virtualUser) {
@@ -1309,7 +1323,8 @@ export function validateScenarioSteps(
           continue
         }
         state.serviceAggregation.usedFunctions.add(step.stepFunc)
-        const stepMeta = state.functions.meta[step.stepFunc]
+        const stepMeta: ScenarioStepFunctionMeta | undefined =
+          state.functions.meta[step.stepFunc]
         validateStepProse(logger, workflowName, step, stepMeta)
         if (stepMeta?.scenarioStepRequiresVirtualUser && !step.virtualUser) {
           const why = stepMeta.scenarioStepSurfaces?.includes('browser')

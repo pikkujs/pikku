@@ -13,6 +13,7 @@ import {
 } from '@pikku/core/virtual-user'
 import {
   PikkuScenarioService,
+  getFeatures,
   resolveFeatureScenarios,
   SCENARIO_SURFACES,
 } from '@pikku/core/scenario'
@@ -92,7 +93,7 @@ const collectRegisteredWirings = () => {
   const registrations = new Map<string, CoreWorkflow>()
   for (const [packageName] of getAllPackageStates()) {
     const scope = packageName === '__main__' ? null : packageName
-    for (const [id, feature] of pikkuState(scope, 'workflows', 'features')) {
+    for (const [id, feature] of getFeatures(scope)) {
       features.set(id, feature)
     }
     for (const [name, registration] of pikkuState(

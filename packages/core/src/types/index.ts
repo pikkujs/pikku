@@ -10,6 +10,7 @@ export type {
   CreateWireServices,
   GetCredential,
   PikkuWire,
+  PikkuWireExtensions,
   PikkuWiringTypes,
   PostgresConfig,
   SecretlessServices,

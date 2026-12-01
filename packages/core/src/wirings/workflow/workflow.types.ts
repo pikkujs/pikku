@@ -8,6 +8,10 @@ export type { WorkflowService } from '../../services/workflow-service.js'
 
 export type {
   WorkflowStepOptions,
+  WorkflowExpectEventuallyOptions,
+  WorkflowExpectErrorOptions,
+  WorkflowExpectScoreOptions,
+  WorkflowExpectServiceOptions,
   WorkflowWireDoRPC,
   WorkflowApprovalOptions,
   ApprovalOutcome,

@@ -1,7 +1,12 @@
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 
-import { resolveFeatureScenarios } from '../../../src/wirings/workflow/feature.js'
+import {
+  addFeature,
+  getFeatures,
+  resetFeatures,
+  resolveFeatureScenarios,
+} from '../../../src/wirings/workflow/feature.js'
 import type {
   CoreFeature,
   CoreWorkflow,
@@ -130,5 +135,33 @@ describe('resolveFeatureScenarios', () => {
     )
     assert.deepEqual(entries, [])
     assert.deepEqual(unresolved, [])
+  })
+})
+
+describe('the feature registry', () => {
+  const feature = (name: string) =>
+    ({ name, scenarios: [] }) as unknown as CoreFeature
+
+  test('keeps features per package and returns an empty map for an unknown one', () => {
+    resetFeatures()
+    addFeature('main', feature('Main'))
+    addFeature('fromAddon', feature('Addon'), '@acme/addon')
+
+    assert.deepEqual([...getFeatures(null).keys()], ['main'])
+    assert.deepEqual([...getFeatures('@acme/addon').keys()], ['fromAddon'])
+    assert.equal(getFeatures('@acme/other').size, 0)
+    resetFeatures()
+    assert.equal(getFeatures(null).size, 0)
+  })
+
+  test('lives on globalThis under a Symbol.for key, so two copies of the module agree', () => {
+    resetFeatures()
+    addFeature('shared', feature('Shared'))
+
+    const registry = (globalThis as Record<symbol, unknown>)[
+      Symbol.for('@pikku/test/features')
+    ] as Map<string | null, Map<string, CoreFeature>>
+    assert.deepEqual([...registry.get(null)!.keys()], ['shared'])
+    resetFeatures()
   })
 })

@@ -13,6 +13,7 @@ export type {
   CorePikkuFunction,
   CorePikkuFunctionSessionless,
   CorePikkuFunctionConfig,
+  CorePikkuFunctionHook,
   CorePikkuSessionlessFunctionConfig,
   CorePikkuAuth,
   CorePikkuAuthConfig,

@@ -30,6 +30,7 @@ export {
   type WorkflowStatusStreamParams,
 } from './workflow-status-stream.js'
 export type {
+  RunLifecycleContext,
   WorkflowRunEngine,
   WorkflowRunExtension,
 } from './workflow-run-engine.types.js'
@@ -86,6 +87,10 @@ export type {
 
 export type {
   WorkflowStepOptions,
+  WorkflowExpectEventuallyOptions,
+  WorkflowExpectErrorOptions,
+  WorkflowExpectScoreOptions,
+  WorkflowExpectServiceOptions,
   WorkflowWireDoRPC,
   WorkflowApprovalOptions,
   ApprovalOutcome,
@@ -112,6 +117,15 @@ export type {
   WorkflowStepWire,
   PikkuWorkflowWire,
 } from './workflow.types.js'
+export type { ScenarioStepMeta } from './dsl/workflow-dsl.types.js'
+export type {
+  FeatureMeta,
+  FeatureMetaEntry,
+  FeaturesMeta,
+  ScenarioStepKind,
+  ScenarioStepPhase,
+  ScenarioSurface,
+} from './scenario-meta.types.js'
 export { createGraph } from './graph/graph-node.js'
 export type {
   GraphNodeConfig,

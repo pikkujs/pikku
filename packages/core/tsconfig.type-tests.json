@@ -13,6 +13,7 @@
     "test/classification/secret-value.test.ts",
     "test/services/email-service.test.ts",
     "test/types/typed-credentials.test.ts",
+    "test/types/scenario-seams.types.test.ts",
     "test/wirings/keypair/keypair.types.test.ts",
     "test/wirings/addon/define-plugin.types.test.ts",
     "test/wirings/agent/agent-middleware.types.test.ts",

@@ -70,6 +70,9 @@ const ABOVE_WIRINGS = new Set(['dev', 'keys', 'test-kit.ts'])
  */
 const KNOWN_AREA_CYCLES = [
   // http-runner takes `unsupportedChannelRemote` from channel-rpc.types.ts.
+  // The scenario runtime takes two internals from test-kit.ts, which in turn
+  // re-exports from wirings/workflow. Both leave core with the scenario runtime.
+  ['test-kit.ts', 'wirings/workflow'],
   ['wirings/channel', 'wirings/http'],
 ]
 

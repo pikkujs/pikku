@@ -1,7 +1,7 @@
 import type { MetaService } from './index.js'
 import type { ChannelMeta as CoreChannelMeta } from '../wirings/channel/index.js'
 import type { WorkflowsMeta } from '../wirings/workflow/index.js'
-import type { FeaturesMeta } from '../wirings/workflow/pikku-scenario-service.js'
+import type { FeaturesMeta } from '../wirings/workflow/scenario-meta.types.js'
 import type { ResolvedVirtualUser } from './index.js'
 import type { SystemRoleDefinitionsMeta } from '../wirings/role/index.js'
 import type { ScopeDefinitionsMeta } from '../wirings/scope/index.js'

@@ -14,7 +14,7 @@ import type {
   MCPPromptMeta,
 } from '../wirings/mcp/mcp.types.js'
 import type { WorkflowsMeta } from '../wirings/workflow/workflow.types.js'
-import type { FeaturesMeta } from '../wirings/workflow/scenario.types.js'
+import type { FeaturesMeta } from '../wirings/workflow/scenario-meta.types.js'
 import type { ResolvedVirtualUser } from './virtual-users-service.js'
 import type { SystemRoleDefinitionsMeta } from '../wirings/role/role.types.js'
 import type { FeatureFlagDefinitionsMeta } from '../wirings/flag/flag.types.js'
