@@ -75,11 +75,28 @@ Application code keeps importing the scenario surface from `#pikku/scenarios`, s
 - `FunctionMeta` loses `scenarioStepKind`, `scenarioStepSurfaces`, `scenarioStepRequiresVirtualUser`, `scenarioStepAddon` and `scenarioStepTemplate`. The meta JSON still carries them, and `ScenarioFunctionMeta` from `@pikku/test/scenario` types them. `scenarioStepKind` moved to `ScenarioFunctionMeta` too; only `scenario` and `scenarioStep` stay on `FunctionMeta`. Every step has `scenarioStep: true`, so the virtual-user catalogue still withholds platform and addon steps.
 - `PikkuWire`'s `scenario` slot is unconstrained (default `any`), and `scenarioStep` and `browser` are contributed to `PikkuWireExtensions`, an interface `@pikku/test` augments. Code that augments `PikkuBrowserWire` through `@pikku/core/scenario` (a driver other than `@pikku/playwright`) must augment `@pikku/test/scenario` instead.
 - `PikkuStateMap['workflows']` loses `features`; read the registry with `getFeatures(packageName)` from `@pikku/test/scenario`. `resetPikkuState()` no longer clears it: a test that relied on that calls `resetFeatures()` (from `@pikku/test/scenario`) or `clearPikkuRuntimeState()` from `@pikku/test`. Going the other way, `resetPikkuState()` now also empties the middleware, permission and channel-middleware caches built from the registry it discards, so a test that reset the state and then called `clearMiddlewareCache()`, `clearPermissionsCache()` or `clearChannelMiddlewareCache()` can drop those calls. `clearPikkuRuntimeState()` no longer empties them: it leaves the registrations alone, so the caches built from them stay valid.
-- `createCookieJar`, `ScenarioCookieJar`, `ScenarioHttpResponse` and `ScenarioJsonRequest` were re-exported from `@pikku/core/scenario`; they are on `@pikku/core/virtual-user`.
+- `createCookieJar`, `VirtualUserCookieJar` and `VirtualUserHttpResponse` were re-exported from `@pikku/core/scenario`; they are on `@pikku/core/virtual-user` (under the new names, see the next section).
 - `PikkuScenarioWire`, `ScenarioContext` and `ScenarioStepInvocation` left `@pikku/core/workflow`'s DSL types and are exported from `@pikku/test/scenario`. `ScenarioStepMeta`, `ScenarioStepPhase`, `ScenarioSurface` and `FeaturesMeta` stay in core and are exported from `@pikku/core/workflow`.
 - An addon that ships a generated scenario barrel in its `dist` was built against the old subpath: rebuild and republish it with the new CLI.
 
 Find the code with `grep -rn "@pikku/core/scenario\|file-scenario-run-store"`, and the types with `grep -rn "scenarioStepSurfaces\|requiresVirtualUser\|'workflows', 'features'"`.
+
+### The virtual user client lost its `Scenario` prefix
+
+The handle a virtual user is driven through was named from before the persona to virtual user rename, and virtual users no longer depend on scenarios. The names are cut over with no alias left behind.
+
+| Before                     | After                         |
+| -------------------------- | ----------------------------- |
+| `ScenarioVirtualUser`      | `VirtualUserClient`           |
+| `ScenarioVirtualUsers`     | `VirtualUserClients`          |
+| `ScenarioVirtualUserOf`    | `VirtualUserClientOf`         |
+| `ScenarioHttpResponse`     | `VirtualUserHttpResponse`     |
+| `ScenarioInvokeOptions`    | `VirtualUserInvokeOptions`    |
+| `ScenarioRpcMap`           | `VirtualUserRpcMap`           |
+| `readScenarioHttpResponse` | `readVirtualUserHttpResponse` |
+| `ScenarioCookieJar`        | `VirtualUserCookieJar`        |
+
+The client types stay on `@pikku/core/services` and the helpers on `@pikku/core/virtual-user`. `createCookieJar` keeps its name. The generated scenario barrel (`#pikku/scenarios`) re-exports the new names, so a step file that imports from it only changes the name. Find the code with `grep -rn "ScenarioVirtualUser\|ScenarioHttpResponse\|ScenarioCookieJar\|ScenarioInvokeOptions\|ScenarioRpcMap\|readScenarioHttpResponse"`.
 
 ### A list function's input schema is generated from `ListInput`
 

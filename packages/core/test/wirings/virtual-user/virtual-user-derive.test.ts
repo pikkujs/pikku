@@ -5,8 +5,8 @@ import { deriveCatalogue } from '../../../src/wirings/virtual-user/virtual-user-
 import { virtualUserTarget } from '../../../src/wirings/virtual-user/virtual-user-target.js'
 import type { FunctionsMeta } from '../../../src/function/function-meta.types.js'
 import type {
-  ScenarioVirtualUser,
-  ScenarioHttpResponse,
+  VirtualUserClient,
+  VirtualUserHttpResponse,
 } from '../../../src/services/virtual-users-service.js'
 
 /**
@@ -155,7 +155,7 @@ describe('deriving the catalogue from generated meta', () => {
 })
 
 describe('driving a virtual user through a signed-in virtual user', () => {
-  const response: ScenarioHttpResponse = {
+  const response: VirtualUserHttpResponse = {
     status: 200,
     ok: true,
     body: {},
@@ -163,8 +163,8 @@ describe('driving a virtual user through a signed-in virtual user', () => {
   }
 
   const stubVirtualUser = (
-    overrides: Partial<ScenarioVirtualUser> = {}
-  ): ScenarioVirtualUser =>
+    overrides: Partial<VirtualUserClient> = {}
+  ): VirtualUserClient =>
     ({
       name: 'orgAdmin',
       email: 'admin@virtualuser.invalid',
@@ -173,7 +173,7 @@ describe('driving a virtual user through a signed-in virtual user', () => {
       converse: async () => ({ passed: true, reasoning: 'ok', transcript: [] }),
       sessionRoles: async () => [],
       ...overrides,
-    }) as ScenarioVirtualUser
+    }) as VirtualUserClient
 
   test('a call goes out as the virtual user, and a refusal comes back as data', async () => {
     const seen: unknown[] = []

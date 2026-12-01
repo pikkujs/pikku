@@ -183,7 +183,7 @@ describe('serializeScenarioStubTypes', () => {
     for (const name of [
       'createCookieJar',
       'postScenarioJson',
-      'readScenarioHttpResponse',
+      'readVirtualUserHttpResponse',
     ]) {
       assert.match(result, new RegExp(name))
     }

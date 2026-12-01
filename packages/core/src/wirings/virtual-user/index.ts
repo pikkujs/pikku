@@ -164,13 +164,13 @@ export {
 } from '../../services/virtual-user-sign-in.js'
 export {
   createCookieJar,
-  type ScenarioCookieJar,
-} from '../../services/scenario-cookie-jar.js'
+  type VirtualUserCookieJar,
+} from '../../services/virtual-user-cookie-jar.js'
 export {
   postScenarioJson,
-  readScenarioHttpResponse,
+  readVirtualUserHttpResponse,
 } from '../../services/virtual-users-service.js'
 export type {
-  ScenarioHttpResponse,
+  VirtualUserHttpResponse,
   ScenarioJsonRequest,
 } from '../../services/virtual-users-service.js'

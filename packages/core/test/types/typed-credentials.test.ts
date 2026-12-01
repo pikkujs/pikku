@@ -7,7 +7,7 @@ import type {
 } from '../../src/types/core.types.js'
 import type { PikkuRPC } from '../../src/wirings/rpc/rpc-types.js'
 import type { PikkuWorkflowWire } from '../../src/wirings/workflow/workflow.types.js'
-import type { ScenarioVirtualUsers } from '../../src/services/virtual-users-service.js'
+import type { VirtualUserClients } from '../../src/services/virtual-users-service.js'
 
 interface CredentialsMap {
   slack: { token: string }
@@ -25,7 +25,7 @@ type TypedWire = PikkuWire<
   PikkuWorkflowWire,
   unknown,
   any,
-  ScenarioVirtualUsers,
+  VirtualUserClients,
   CredentialsMap
 >
 

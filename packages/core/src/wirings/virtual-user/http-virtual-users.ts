@@ -1,11 +1,11 @@
 import type {
-  ScenarioVirtualUser,
+  VirtualUserClient,
   ResolvedVirtualUser,
-  ScenarioVirtualUsers,
-  ScenarioInvokeOptions,
-  ScenarioHttpResponse,
+  VirtualUserClients,
+  VirtualUserInvokeOptions,
+  VirtualUserHttpResponse,
 } from '../../services/virtual-users-service.js'
-import { readScenarioHttpResponse } from '../../services/virtual-users-service.js'
+import { readVirtualUserHttpResponse } from '../../services/virtual-users-service.js'
 import type {
   ConverseOptions,
   ConversationVerdict,
@@ -15,8 +15,8 @@ import type {
 import { runConversation } from './conversation/run-conversation.js'
 import {
   createCookieJar,
-  type ScenarioCookieJar,
-} from '../../services/scenario-cookie-jar.js'
+  type VirtualUserCookieJar,
+} from '../../services/virtual-user-cookie-jar.js'
 import {
   authMount,
   type VirtualUserSignIn,
@@ -79,8 +79,8 @@ export interface HttpVirtualUsersConfig {
  * session cookies for its lifetime, and re-logs-in once on a 401 mid-run (long
  * health-check runs can outlive a session).
  */
-export class HttpVirtualUser implements ScenarioVirtualUser {
-  private jar: ScenarioCookieJar
+export class HttpVirtualUser implements VirtualUserClient {
+  private jar: VirtualUserCookieJar
   /**
    * Whether `login()` has succeeded since the last time the session was
    * dropped. The jar cannot answer this — a target may set a cookie before
@@ -107,7 +107,7 @@ export class HttpVirtualUser implements ScenarioVirtualUser {
     const res = await this.invokeRaw(rpcName, data)
     if (!res.ok) {
       throw new Error(
-        `[scenario] '${rpcName}' as '${this.name}' returned ${res.status}: ${res.serialized.slice(0, 300)}`
+        `[virtual user] '${rpcName}' as '${this.name}' returned ${res.status}: ${res.serialized.slice(0, 300)}`
       )
     }
     return res.body
@@ -116,8 +116,8 @@ export class HttpVirtualUser implements ScenarioVirtualUser {
   async invokeRaw(
     rpcName: string,
     data: unknown,
-    options?: ScenarioInvokeOptions
-  ): Promise<ScenarioHttpResponse> {
+    options?: VirtualUserInvokeOptions
+  ): Promise<VirtualUserHttpResponse> {
     if (!this.signedIn) {
       await this.login()
     }
@@ -128,7 +128,7 @@ export class HttpVirtualUser implements ScenarioVirtualUser {
       await this.login()
       res = await this.postRpc(rpcName, data, options?.headers)
     }
-    return readScenarioHttpResponse(res)
+    return readVirtualUserHttpResponse(res)
   }
 
   async converse(options: ConverseOptions): Promise<ConversationVerdict> {
@@ -147,7 +147,7 @@ export class HttpVirtualUser implements ScenarioVirtualUser {
     const model = options.model ?? this.config.model
     if (!model) {
       throw new Error(
-        `[scenario] virtual user '${this.name}' converse needs a model — pass options.model or set 'model' on the virtual users service`
+        `[virtual user] '${this.name}' converse needs a model — pass options.model or set 'model' on the virtual users service`
       )
     }
     const threadId = globalThis.crypto.randomUUID()
@@ -205,7 +205,7 @@ export class HttpVirtualUser implements ScenarioVirtualUser {
       return null
     }
     if (!res.ok) return null
-    const { body } = await readScenarioHttpResponse<{
+    const { body } = await readVirtualUserHttpResponse<{
       roles?: unknown
       data?: { roles?: unknown }
     }>(res)
@@ -307,7 +307,7 @@ export class HttpVirtualUser implements ScenarioVirtualUser {
     if (!res.ok) {
       const text = (await res.text().catch(() => '')).slice(0, 300)
       throw new Error(
-        `[scenario] agent call '${subPath}' as '${this.name}' returned ${res.status}: ${text}`
+        `[virtual user] agent call '${subPath}' as '${this.name}' returned ${res.status}: ${text}`
       )
     }
     return res
@@ -358,7 +358,7 @@ export class HttpVirtualUser implements ScenarioVirtualUser {
 async function collectAgentStream(res: Response): Promise<TargetAgentReply> {
   const body = res.body
   if (!body) {
-    throw new Error('[scenario] the agent stream carried no body')
+    throw new Error('[virtual user] the agent stream carried no body')
   }
   const decoder = new TextDecoder()
   const reader = body.getReader()
@@ -392,7 +392,7 @@ async function collectAgentStream(res: Response): Promise<TargetAgentReply> {
       })
     } else if (event.type === 'RUN_ERROR' || event.type === 'error') {
       const message = event.message ?? event.errorText ?? 'the agent run failed'
-      throw new Error(`[scenario] agent run failed: ${String(message)}`)
+      throw new Error(`[virtual user] agent run failed: ${String(message)}`)
     }
   }
 
@@ -447,8 +447,8 @@ function normalizeAgentReply(raw: unknown): TargetAgentReply {
  */
 export function createHttpVirtualUsers(
   config: HttpVirtualUsersConfig
-): ScenarioVirtualUsers {
-  const virtualUsers: ScenarioVirtualUsers = {}
+): VirtualUserClients {
+  const virtualUsers: VirtualUserClients = {}
   for (const [id, virtualUser] of Object.entries(config.virtualUsers)) {
     virtualUsers[id] = new HttpVirtualUser(id, virtualUser, config)
   }

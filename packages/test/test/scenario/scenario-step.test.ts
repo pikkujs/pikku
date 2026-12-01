@@ -5,7 +5,7 @@ import { createScenarioRunner } from '../../src/scenario/pikku-scenario-service.
 import type { InMemoryWorkflowService } from '@pikku/core/services/in-memory-workflow'
 import { pikkuState, resetPikkuState } from '@pikku/core/state'
 import { addFunction } from '@pikku/core/function'
-import type { ScenarioVirtualUser } from '@pikku/core/services'
+import type { VirtualUserClient } from '@pikku/core/services'
 import type { PikkuWire } from '@pikku/core/types'
 import type { ScenarioSurface } from '../../src/scenario/scenario-step.types.js'
 import { requireScenarioEnv } from '../../src/scenario/scenario-step-guards.js'
@@ -15,7 +15,7 @@ const noopLogger = { error() {}, info() {}, warn() {}, debug() {} }
 const fakeVirtualUser = (
   name: string,
   handler: (rpcName: string, data: unknown) => Promise<unknown>
-): ScenarioVirtualUser & {
+): VirtualUserClient & {
   calls: Array<{ rpcName: string; data: unknown }>
 } => {
   const calls: Array<{ rpcName: string; data: unknown }> = []
@@ -141,7 +141,9 @@ describe('scenario virtual user steps (workflow.do with `virtualUser`)', () => {
   test('virtual user step failure surfaces the virtual user error and fails after retries', async () => {
     const { workflowService: ws, scenarioService } = createScenarioRunner()
     const broken = fakeVirtualUser('broken', async () => {
-      throw new Error("[scenario] 'createTodo' as 'broken' returned 403: nope")
+      throw new Error(
+        "[virtual user] 'createTodo' as 'broken' returned 403: nope"
+      )
     })
     const runId = await setup(ws)
     const wire = ws.createWorkflowWire('scenarioTest', runId, {})

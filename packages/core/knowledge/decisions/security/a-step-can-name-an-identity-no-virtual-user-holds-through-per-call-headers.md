@@ -1,13 +1,13 @@
 ---
 type: decision
 title: A scenario step can name an identity no virtual user holds, through per-call headers
-description: ScenarioInvokeOptions.headers lets a step send an impersonation or shim header on one call, and a virtual-user run never gets that option
+description: VirtualUserInvokeOptions.headers lets a step send an impersonation or shim header on one call, and a virtual-user run never gets that option
 tags: core, virtual-users, scenario
 ---
 
 # A scenario step can name an identity no virtual user holds, through per-call headers
 
-`ScenarioInvokeOptions` in `packages/core/src/services/virtual-users-service.ts` says
+`VirtualUserInvokeOptions` in `packages/core/src/services/virtual-users-service.ts` says
 its headers are how "a step expresses an identity no declared virtual user can — an
 impersonation header, or one of the header-shim principals a credential scenario
 invents." `HttpVirtualUser.invokeRaw` passes them to `postRpc`

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { createScenarioRunner } from '../../src/scenario/pikku-scenario-service.js'
 import { pikkuState, resetPikkuState } from '@pikku/core/state'
 import { addWorkflow } from '@pikku/core/workflow'
-import type { ScenarioVirtualUsers } from '@pikku/core/services'
+import type { VirtualUserClients } from '@pikku/core/services'
 
 const noopLogger = {
   error() {},
@@ -20,7 +20,7 @@ const virtualUsers = {
     invoke: async () => ({}),
     invokeRaw: async () => ({ status: 200, ok: true, body: {} }),
   },
-} as unknown as ScenarioVirtualUsers
+} as unknown as VirtualUserClients
 
 type ScenarioHooks = {
   before?: (services: any, data: any, wire: any) => Promise<void> | void

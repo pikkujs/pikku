@@ -4,14 +4,14 @@ import assert from 'node:assert/strict'
 import { createScenarioRunner } from '../../src/scenario/pikku-scenario-service.js'
 import type { InMemoryWorkflowService } from '@pikku/core/services/in-memory-workflow'
 import { pikkuState, resetPikkuState } from '@pikku/core/state'
-import type { ScenarioVirtualUser } from '@pikku/core/services'
+import type { VirtualUserClient } from '@pikku/core/services'
 
 const noopLogger = { error() {}, info() {}, warn() {}, debug() {} }
 
 const fakeVirtualUser = (
   name: string,
   handler: (rpcName: string, data: unknown) => Promise<unknown>
-): ScenarioVirtualUser => ({
+): VirtualUserClient => ({
   name,
   email: `${name}@virtualuser.local`,
   invoke: async (rpcName: string, data: unknown) => handler(rpcName, data),

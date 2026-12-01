@@ -1,6 +1,6 @@
 import { PikkuError } from '../errors/error-handler.js'
 import type { ResolvedVirtualUser } from './virtual-users-service.js'
-import type { ScenarioCookieJar } from './scenario-cookie-jar.js'
+import type { VirtualUserCookieJar } from './virtual-user-cookie-jar.js'
 import { VIRTUAL_USER_IN_PROCESS_ENDPOINT } from './virtual-user-statement.js'
 
 /**
@@ -14,7 +14,10 @@ export interface VirtualUserSignIn {
    * virtual user, since a run that continues unauthenticated fails later and
    * somewhere less informative.
    */
-  login(jar: ScenarioCookieJar, virtualUser: ResolvedVirtualUser): Promise<void>
+  login(
+    jar: VirtualUserCookieJar,
+    virtualUser: ResolvedVirtualUser
+  ): Promise<void>
 }
 
 /**
@@ -30,7 +33,7 @@ const failed = async (
 ): Promise<Error> => {
   const body = (await res.text().catch(() => '')).slice(0, 300)
   return new PikkuError(
-    `[scenario] ${what} failed for '${virtualUserId}' (${res.status}): ${body}`
+    `[virtual user] ${what} failed for '${virtualUserId}' (${res.status}): ${body}`
   )
 }
 
@@ -81,7 +84,7 @@ export const statementSignIn = ({
     })
     if (res.status === 404) {
       throw new PikkuError(
-        `[scenario] ${apiUrl}${signInPath} does not exist, so '${virtualUser.id}' cannot sign in. ` +
+        `[virtual user] ${apiUrl}${signInPath} does not exist, so '${virtualUser.id}' cannot sign in. ` +
           `The target has no VIRTUAL_USER_VERIFY_KEY set, or does not serve virtual user sign-in at all (production never does).`
       )
     }
@@ -92,7 +95,7 @@ export const statementSignIn = ({
     // not the jar being non-empty: the target may have set one earlier.
     if (res.headers.getSetCookie().length === 0) {
       throw new PikkuError(
-        `[scenario] virtual user sign-in for '${virtualUser.id}' returned no session cookie`
+        `[virtual user] sign-in for '${virtualUser.id}' returned no session cookie`
       )
     }
   },
@@ -114,7 +117,7 @@ export const inProcessSignIn = (auth: InProcessAuth): VirtualUserSignIn => ({
     const endpoint = auth.api[VIRTUAL_USER_IN_PROCESS_ENDPOINT]
     if (typeof endpoint !== 'function') {
       throw new PikkuError(
-        `[scenario] '${virtualUser.id}' cannot sign in: the app's auth has no virtual user sign-in. ` +
+        `[virtual user] '${virtualUser.id}' cannot sign in: the app's auth has no virtual user sign-in. ` +
           `Add the pikkuVirtualUser plugin from @pikku/better-auth, and note it is only registered under pikku dev or the stage opt-in.`
       )
     }
@@ -128,7 +131,7 @@ export const inProcessSignIn = (auth: InProcessAuth): VirtualUserSignIn => ({
     const cookies = res.headers.getSetCookie()
     if (cookies.length === 0) {
       throw new PikkuError(
-        `[scenario] virtual user sign-in for '${virtualUser.id}' returned no session cookie`
+        `[virtual user] sign-in for '${virtualUser.id}' returned no session cookie`
       )
     }
     jar.absorb(cookies)

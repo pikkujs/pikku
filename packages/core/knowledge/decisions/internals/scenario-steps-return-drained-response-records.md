@@ -1,13 +1,13 @@
 ---
 type: decision
 title: Scenario steps return drained response records
-description: A scenario step hands back ScenarioHttpResponse rather than a Response, because the body stream reads once and the return value crosses into the run record
+description: A scenario step hands back VirtualUserHttpResponse rather than a Response, because the body stream reads once and the return value crosses into the run record
 tags: services
 ---
 
 # Scenario steps return drained response records
 
-`ScenarioHttpResponse` and `readScenarioHttpResponse`
+`VirtualUserHttpResponse` and `readVirtualUserHttpResponse`
 (`packages/core/src/services/virtual-users-service.ts`) exist because a `fetch`
 `Response` cannot be a scenario step's return value. A step's result is
 serialised into the workflow run record, and a `Response` body is a stream that

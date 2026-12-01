@@ -14,7 +14,7 @@ import type {
   WorkflowRunEngine,
   WorkflowRunExtension,
 } from '@pikku/core/workflow'
-import type { ScenarioVirtualUsers } from '@pikku/core/services'
+import type { VirtualUserClients } from '@pikku/core/services'
 import type { ScenarioStepVideoOffset } from './scenario-run.types.js'
 import type {
   ScenarioBrowserProvider,
@@ -372,7 +372,7 @@ addError(ScenarioUnwitnessedAssertion, {
 export class PikkuScenarioService implements WorkflowRunExtension {
   // Scenario virtual users per run: live authenticated clients (cookie jars) are
   // process-local by nature, so they ride this map, never the persisted wire.
-  private runVirtualUsers = new Map<string, ScenarioVirtualUsers>()
+  private runVirtualUsers = new Map<string, VirtualUserClients>()
   // What each run has accumulated so far — process-local like the virtual users above,
   // so the body and its hooks share one object rather than reading it back off
   // the persisted wire.
@@ -499,7 +499,7 @@ export class PikkuScenarioService implements WorkflowRunExtension {
   public async attachRunContext(
     runId: string,
     workflowMeta: any,
-    options?: { virtualUsers?: ScenarioVirtualUsers }
+    options?: { virtualUsers?: VirtualUserClients }
   ): Promise<void> {
     const virtualUsers =
       options?.virtualUsers ??
@@ -681,9 +681,7 @@ export class PikkuScenarioService implements WorkflowRunExtension {
    * for the AI virtual user conversation loop it pulls in when a scenario actually
    * signs a virtual user in.
    */
-  public async resolveVirtualUsers(): Promise<
-    ScenarioVirtualUsers | undefined
-  > {
+  public async resolveVirtualUsers(): Promise<VirtualUserClients | undefined> {
     const services = getSingletonServices()
     const variables = services?.variables
     const metaService = services?.metaService
@@ -985,7 +983,7 @@ export class PikkuScenarioService implements WorkflowRunExtension {
         : stepFunc
 
     const virtualUser = options?.virtualUser as
-      ScenarioVirtualUsers[string] | undefined
+      VirtualUserClients[string] | undefined
     const description =
       options?.description ??
       this.scenarioStepDescription(packageName, resolvedStepFunc) ??

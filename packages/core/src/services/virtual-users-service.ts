@@ -11,7 +11,7 @@ import type { VirtualUserMeta } from '../wirings/virtual-user/virtual-user-decla
  * once, and a step's return value crosses into the run record, so the response
  * object itself cannot travel. This is the shape every caller ends up with.
  */
-export interface ScenarioHttpResponse<T = unknown> {
+export interface VirtualUserHttpResponse<T = unknown> {
   status: number
   ok: boolean
   /**
@@ -41,9 +41,9 @@ export interface ScenarioHttpResponse<T = unknown> {
  *
  * @example snippet: scenarioPolling
  */
-export const readScenarioHttpResponse = async <T = unknown>(
+export const readVirtualUserHttpResponse = async <T = unknown>(
   res: Response
-): Promise<ScenarioHttpResponse<T>> => {
+): Promise<VirtualUserHttpResponse<T>> => {
   const text = res.status === 204 ? '' : await res.text().catch(() => '')
   return {
     status: res.status,
@@ -70,7 +70,7 @@ export interface ScenarioJsonRequest {
   /** Defaults to `POST` — the method every scenario route here answers. */
   method?: string
   /**
-   * The `fetch` to send it with. Pass a `ScenarioCookieJar`'s to keep the
+   * The `fetch` to send it with. Pass a `VirtualUserCookieJar`'s to keep the
    * session; the global `fetch` otherwise, which is what a step asserting on a
    * sessionless call wants.
    */
@@ -97,8 +97,8 @@ export const postScenarioJson = async <T = unknown>(
     method = 'POST',
     fetch: send = fetch,
   }: ScenarioJsonRequest = {}
-): Promise<ScenarioHttpResponse<T>> =>
-  readScenarioHttpResponse<T>(
+): Promise<VirtualUserHttpResponse<T>> =>
+  readVirtualUserHttpResponse<T>(
     await send(url, {
       method,
       headers: { 'content-type': 'application/json', ...headers },
@@ -107,7 +107,7 @@ export const postScenarioJson = async <T = unknown>(
   )
 
 /** Per-call transport options. */
-export interface ScenarioInvokeOptions {
+export interface VirtualUserInvokeOptions {
   /**
    * Headers to send alongside the virtual user's own session. This is how a step
    * expresses an identity no declared virtual user can — an impersonation header, or
@@ -121,17 +121,17 @@ export interface ScenarioInvokeOptions {
  * its generated exposed RPC map here; the default leaves every name open, which
  * is what a virtual user built by hand (or by a third-party driver) gets.
  */
-export type ScenarioRpcMap = Record<string, { input: any; output: any }>
+export type VirtualUserRpcMap = Record<string, { input: any; output: any }>
 
 /**
  * The virtual user a step's `virtualUser` slot carries, for a project whose virtual users are
  * known. No declared virtual users keeps the open type rather than collapsing to
  * `never` — a project may still build one itself.
  */
-export type ScenarioVirtualUserOf<TVirtualUsers> = [
-  keyof TVirtualUsers,
-] extends [never]
-  ? ScenarioVirtualUser
+export type VirtualUserClientOf<TVirtualUsers> = [keyof TVirtualUsers] extends [
+  never,
+]
+  ? VirtualUserClient
   : TVirtualUsers[keyof TVirtualUsers]
 
 /**
@@ -141,9 +141,9 @@ export type ScenarioVirtualUserOf<TVirtualUsers> = [
  * flagged `virtualUser: true`, and everything a step or a virtual user does goes
  * through here.
  */
-export interface ScenarioVirtualUser<
+export interface VirtualUserClient<
   TAgentName extends string = string,
-  TRpcMap extends ScenarioRpcMap = ScenarioRpcMap,
+  TRpcMap extends VirtualUserRpcMap = VirtualUserRpcMap,
 > {
   /** The id it was declared under — what a step's `virtualUser` slot names. */
   readonly name: string
@@ -162,8 +162,8 @@ export interface ScenarioVirtualUser<
   invokeRaw<TName extends keyof TRpcMap & string>(
     rpcName: TName,
     data: TRpcMap[TName]['input'],
-    options?: ScenarioInvokeOptions
-  ): Promise<ScenarioHttpResponse>
+    options?: VirtualUserInvokeOptions
+  ): Promise<VirtualUserHttpResponse>
   /** Converse with a Pikku AI agent in character and return its verdict. */
   converse(options: ConverseOptions<TAgentName>): Promise<ConversationVerdict>
   /**
@@ -190,4 +190,4 @@ export interface ScenarioVirtualUser<
 export type ResolvedVirtualUser = VirtualUserMeta & { email: string }
 
 /** The injected `virtualUsers` service: virtual user id → virtual user. */
-export type ScenarioVirtualUsers = Record<string, ScenarioVirtualUser>
+export type VirtualUserClients = Record<string, VirtualUserClient>

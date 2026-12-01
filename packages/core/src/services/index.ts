@@ -67,9 +67,9 @@ export type {
   CopyFileArgs,
 } from './content-service.js'
 export type {
-  ScenarioVirtualUser,
+  VirtualUserClient,
   ResolvedVirtualUser,
-  ScenarioVirtualUsers,
+  VirtualUserClients,
 } from './virtual-users-service.js'
 // knowledge: decisions/internals/the-virtual-user-runtime-is-exported-from-the-virtual-user-entry-point.md
 export type { JWTService } from './jwt-service.js'

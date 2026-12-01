@@ -8,7 +8,7 @@ tags: services
 # In a scenario a 4xx is data, not an exception
 
 `postScenarioJson` (`packages/core/src/services/virtual-users-service.ts`) and
-`ScenarioVirtualUser.invokeRaw` return a `ScenarioHttpResponse` for every status. Only
+`VirtualUserClient.invokeRaw` return a `VirtualUserHttpResponse` for every status. Only
 `invoke` throws, and it throws with a truncated body — which is why a scenario
 asserting on a refusal must use `invokeRaw`.
 

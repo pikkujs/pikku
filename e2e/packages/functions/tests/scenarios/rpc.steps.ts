@@ -14,7 +14,10 @@
  * The step target is a static literal and the RPC name it dispatches is
  * ordinary step data, which is what keeps it PKU678-clean.
  */
-import { pikkuScenarioStep, type ScenarioHttpResponse } from '#pikku/scenario'
+import {
+  pikkuScenarioStep,
+  type VirtualUserHttpResponse,
+} from '#pikku/scenario'
 import { describeValue } from './support.js'
 
 export const invokesRpcRaw = pikkuScenarioStep<
@@ -23,7 +26,7 @@ export const invokesRpcRaw = pikkuScenarioStep<
     data?: unknown
     headers?: Record<string, string>
   },
-  ScenarioHttpResponse
+  VirtualUserHttpResponse
 >({
   name: 'invokesRpcRaw',
   virtualUser: true,
@@ -48,7 +51,7 @@ export const invokesRpcRaw = pikkuScenarioStep<
  */
 export const expectsRpcResponse = pikkuScenarioStep<
   {
-    call: ScenarioHttpResponse
+    call: VirtualUserHttpResponse
     status?: number
     contains?: string[]
     doesNotContain?: string[]
@@ -160,7 +163,7 @@ export const readsVirtualUserUserId = pikkuScenarioStep<
  * function that ran is a pass, an authorization refusal is not.
  */
 export const expectsRpcAllowed = pikkuScenarioStep<
-  { call: ScenarioHttpResponse },
+  { call: VirtualUserHttpResponse },
   { status: number }
 >({
   name: 'expectsRpcAllowed',
@@ -187,7 +190,7 @@ export const expectsRpcAllowed = pikkuScenarioStep<
  * sometimes that it is not empty.
  */
 export const expectsRpcCollection = pikkuScenarioStep<
-  { call: ScenarioHttpResponse; minLength?: number },
+  { call: VirtualUserHttpResponse; minLength?: number },
   { length: number }
 >({
   name: 'expectsRpcCollection',
@@ -214,7 +217,7 @@ export const expectsRpcCollection = pikkuScenarioStep<
  * business, not the scenario's.
  */
 export const expectsRpcRecord = pikkuScenarioStep<
-  { call: ScenarioHttpResponse; anyOf?: string[] },
+  { call: VirtualUserHttpResponse; anyOf?: string[] },
   { keys: string[] }
 >({
   name: 'expectsRpcRecord',

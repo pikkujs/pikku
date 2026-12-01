@@ -1,8 +1,8 @@
 /**
- * A cookie store shared by the steps of one scenario run; see {@link
+ * A cookie store a virtual user keeps across its requests; see {@link
  * createCookieJar}.
  */
-export interface ScenarioCookieJar {
+export interface VirtualUserCookieJar {
   fetch: typeof fetch
   clear(): void
   /** Take in raw `Set-Cookie` values from a response this jar did not fetch. */
@@ -11,12 +11,12 @@ export interface ScenarioCookieJar {
 }
 
 /**
- * A cookie store for a scenario run, so a step that signs in leaves the session
- * cookie behind for the steps after it.
+ * A cookie store for a virtual user's session, so a request that signs in
+ * leaves the session cookie behind for the requests after it.
  *
- * @example snippet: scenarioCookieJar
+ * @example snippet: virtualUserCookieJar
  */
-export const createCookieJar = (apiUrl: string): ScenarioCookieJar => {
+export const createCookieJar = (apiUrl: string): VirtualUserCookieJar => {
   const jar = new Map<string, string>()
   const origin = new URL(apiUrl).origin
   const absorb = (setCookies: readonly string[]) => {
