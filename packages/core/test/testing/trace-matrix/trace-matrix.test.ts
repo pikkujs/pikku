@@ -3,12 +3,12 @@ import {
   chainMatrix,
   exclusionOf,
   pairwiseMatrix,
-} from '../../../src/testing/trace-matrix/dimensions.js'
+} from '../../support/trace-matrix/dimensions.js'
 import {
   TraceChain,
   type ChainCombo,
-} from '../../../src/testing/trace-matrix/chain-harness.js'
-import { assertChain } from '../../../src/testing/trace-matrix/assertions.js'
+} from '../../support/trace-matrix/chain-harness.js'
+import { assertChain } from '../../support/trace-matrix/assertions.js'
 
 const name = (combo: Record<string, string>) => Object.values(combo).join(' / ')
 

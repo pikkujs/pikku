@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { parseTraceparent, type TraceContext } from '../../trace.js'
+import { parseTraceparent, type TraceContext } from '../../../src/trace.js'
 import {
   inboundContinues,
   type Instance,

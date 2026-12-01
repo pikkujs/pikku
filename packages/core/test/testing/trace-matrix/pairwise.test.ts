@@ -3,14 +3,14 @@ import { describe, test } from 'node:test'
 import {
   crossProduct,
   pairwiseCombos,
-} from '../../../src/testing/trace-matrix/pairwise.js'
+} from '../../support/trace-matrix/pairwise.js'
 import {
   chainMatrix,
   EXCLUSIONS,
   exclusionOf,
   pairwiseMatrix,
   workflowMatrix,
-} from '../../../src/testing/trace-matrix/dimensions.js'
+} from '../../support/trace-matrix/dimensions.js'
 
 describe('pairwiseCombos', () => {
   const dimensions = {

@@ -4,18 +4,18 @@ import {
   NotFoundError,
   UnauthorizedError,
   UnprocessableContentError,
-} from '../../errors/errors.js'
-import { AbandonedError } from '../../function/abort-scope.js'
-import { RemoteAddonAuthError } from '../../wirings/addon/remote-addon-auth.js'
+} from '../../../src/errors/errors.js'
+import { AbandonedError } from '../../../src/function/abort-scope.js'
+import { RemoteAddonAuthError } from '../../../src/wirings/addon/remote-addon-auth.js'
 import {
   RemoteAddonFailedError,
   RemoteAddonTimeoutError,
-} from '../../wirings/rpc/rpc-runner.js'
-import { QueueJobDiscardedError } from '../../wirings/queue/queue-runner.js'
-import { InMemoryWorkflowService } from '../../wirings/workflow/in-memory-workflow-service.js'
-import { PikkuWorkflowService } from '../../wirings/workflow/pikku-workflow-service.js'
-import type { QueuedWorkflowHarness } from '../service-tests/queued-workflow-harness.js'
-import type { Handler } from '../service-tests/queued-workflow-harness.js'
+} from '../../../src/wirings/rpc/rpc-runner.js'
+import { QueueJobDiscardedError } from '../../../src/wirings/queue/queue-runner.js'
+import { InMemoryWorkflowService } from '../../../src/wirings/workflow/in-memory-workflow-service.js'
+import { PikkuWorkflowService } from '../../../src/wirings/workflow/pikku-workflow-service.js'
+import type { QueuedWorkflowHarness } from '../../../src/testing/service-tests/queued-workflow-harness.js'
+import type { Handler } from '../../../src/testing/service-tests/queued-workflow-harness.js'
 import type { Outcome, Step, Workflow } from './dimensions.js'
 
 /** Sleeps go through the scheduler, as in a deployment, so the wake-up is driven by hand. */

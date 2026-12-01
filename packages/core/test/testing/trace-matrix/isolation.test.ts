@@ -1,10 +1,10 @@
 import { describe, test } from 'node:test'
-import { assertChain } from '../../../src/testing/trace-matrix/assertions.js'
+import { assertChain } from '../../support/trace-matrix/assertions.js'
 import {
   TraceChain,
   type ChainCombo,
-} from '../../../src/testing/trace-matrix/chain-harness.js'
-import { STARTS } from '../../../src/testing/trace-matrix/dimensions.js'
+} from '../../support/trace-matrix/chain-harness.js'
+import { STARTS } from '../../support/trace-matrix/dimensions.js'
 
 /** No AsyncLocalStorage: only the wire keeps two callers apart, so crowd it. */
 const CONCURRENT = 25

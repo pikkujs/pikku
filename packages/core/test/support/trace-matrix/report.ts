@@ -1,6 +1,6 @@
 /**
  * Prints what each matrix generated and dropped, by reason:
- * `bun src/testing/trace-matrix/report.ts`
+ * `bun test/support/trace-matrix/report.ts`
  */
 import {
   chainMatrix,
