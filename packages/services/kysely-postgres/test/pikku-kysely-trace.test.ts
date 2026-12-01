@@ -10,7 +10,7 @@ import assert from 'node:assert/strict'
 import { sql } from 'kysely'
 import { ConsoleLogger } from '@pikku/core/services'
 import { createTrace } from '@pikku/core/trace'
-import { RecordingTracer } from '@pikku/core/testing'
+import { RecordingTracer } from '@pikku/test'
 import { PikkuKysely } from '../src/pikku-kysely.js'
 
 const url = process.env.DATABASE_URL

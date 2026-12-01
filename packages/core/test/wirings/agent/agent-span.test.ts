@@ -10,7 +10,7 @@ import {
   resumeAgent,
   streamAgent,
 } from '../../../src/wirings/agent/agent-stream.js'
-import { RecordingTracer } from '../../../src/testing/recording-tracer.js'
+import { RecordingTracer } from '../../support/recording-tracer.js'
 import { AttributeTypes } from '../../../src/otlp/attribute-types.js'
 import { createTrace } from '../../../src/trace.js'
 import { disableTracer } from '../../../src/boundary-span.js'

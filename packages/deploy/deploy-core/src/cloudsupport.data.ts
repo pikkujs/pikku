@@ -169,18 +169,6 @@ export const CLOUDSUPPORT: CloudSupportData = {
               serverless: false,
             },
           },
-          './testing': {
-            cloud: {
-              edge: false,
-              serverless: false,
-            },
-          },
-          './telemetry-store/testing': {
-            cloud: {
-              edge: false,
-              serverless: false,
-            },
-          },
           './dev': {
             cloud: {
               edge: false,

@@ -2,7 +2,7 @@ import { after, before, beforeEach } from 'node:test'
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
 import { createServer } from 'node:net'
 import Redis from 'ioredis'
-import { defineServiceTests } from '@pikku/core/testing'
+import { defineServiceTests } from '@pikku/test'
 import { InMemoryLeaseService } from '@pikku/core/services'
 
 import { RedisWorkflowService } from '../src/redis-workflow-service.js'

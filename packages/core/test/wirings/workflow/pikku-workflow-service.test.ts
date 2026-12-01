@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import type { StandardSchemaV1 } from '@standard-schema/spec'
 
 import { InMemoryWorkflowService } from '../../../src/wirings/workflow/in-memory-workflow-service.js'
-import { QueuedWorkflowHarness } from '../../../src/testing/service-tests/queued-workflow-harness.js'
+import { QueuedWorkflowHarness } from '../../support/queued-workflow-harness.js'
 import { pikkuState, resetPikkuState } from '../../../src/pikku-state.js'
 import { addWorkflow } from '../../../src/wirings/workflow/dsl/workflow-runner.js'
 import {

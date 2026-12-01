@@ -3,7 +3,7 @@ import { describe, test } from 'node:test'
 
 import type { SQSClient } from '@aws-sdk/client-sqs'
 import { runQueueJob } from '@pikku/core/queue'
-import { defineQueueIdentityTransportTests } from '@pikku/core/testing'
+import { defineQueueIdentityTransportTests } from '@pikku/test'
 
 import { SQSQueueService } from '../../src/sqs-queue-service.js'
 import { mapSQSRecordToQueueJob } from '../../src/queue/sqs-worker.js'

@@ -7,7 +7,7 @@ import { addFunction, runPikkuFunc } from '@pikku/core/function'
 import { pikkuState, resetPikkuState } from '@pikku/core/state'
 import { createTrace, childTraceWire } from '@pikku/core/trace'
 import type { Span, TraceContext, Tracer } from '@pikku/core/trace'
-import { RecordingTracer, decodeTraces } from '@pikku/core/testing'
+import { RecordingTracer, decodeTraces } from '@pikku/test'
 import { asContextStorage, createRuntimeTelemetry } from '@pikku/core/otlp'
 
 import { traceDialect, SQL_TEXT_LIMIT } from '../src/trace-driver.js'

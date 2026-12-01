@@ -1,4 +1,4 @@
-import { defineQueueIdentityTransportTests } from '@pikku/core/testing'
+import { defineQueueIdentityTransportTests } from '@pikku/test'
 
 import { AzureQueueService } from '../src/azure-queue-service.js'
 import { createAzureHandler } from '../src/handler-factories.js'

@@ -11,7 +11,7 @@ import {
 } from '../src/tracer.js'
 import { NOOP_TRACER as FromTrace } from '../src/trace.js'
 import { childTraceWire, createTrace, type TraceContext } from '../src/trace.js'
-import { RecordingTracer } from '../src/testing/recording-tracer.js'
+import { RecordingTracer } from './support/recording-tracer.js'
 import { asContextStorage } from '../src/otlp/runtime-telemetry.js'
 
 const alsTracer = () =>

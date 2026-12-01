@@ -22,7 +22,7 @@ import {
 } from '@pikku/kysely'
 import { pikkuState } from '@pikku/core/state'
 import { RPCNotFoundError } from '@pikku/core/rpc'
-import { defineServiceTests } from '@pikku/core/testing'
+import { defineServiceTests } from '@pikku/test'
 import { InMemoryLeaseService } from '@pikku/core/services'
 import type { WorkflowServiceOptions } from '@pikku/core/workflow'
 

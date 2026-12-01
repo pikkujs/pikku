@@ -4,7 +4,7 @@ import type { AddressInfo } from 'node:net'
 import { after, before, describe, test } from 'node:test'
 
 import { ConsoleLogger } from '@pikku/core/services'
-import { decodeLogs, decodeMetrics, decodeTraces } from '@pikku/core/testing'
+import { decodeLogs, decodeMetrics, decodeTraces } from '@pikku/test'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import {
   childTraceWire,

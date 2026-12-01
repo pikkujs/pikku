@@ -99,6 +99,7 @@
     "@pikku/addon-changes-cli": "workspace:*",
     "@pikku/addon-cloud-cli": "workspace:*",
     "@pikku/playwright": "^0.12.90",
+    "@pikku/test": "^0.12.0",
     "@pikku/ws": "^0.12.12",
     "@playwright/test": "^1.64.1",
     "@standard-schema/spec": "^1.1.0",

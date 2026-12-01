@@ -339,9 +339,7 @@
     "mintCookie",
     "randomDigits"
   ],
-  "./gateway": [
-    "wireGateway"
-  ],
+  "./gateway": ["wireGateway"],
   "./cli": [
     "CLIError",
     "defineCLICommands",
@@ -606,10 +604,7 @@
     "TemporaryFileInstance",
     "TemporaryFileService"
   ],
-  "./services/wiring-service": [
-    "WiringService",
-    "filterAllMetaByAddon"
-  ],
+  "./services/wiring-service": ["WiringService", "filterAllMetaByAddon"],
   "./services/file-scenario-run-store": [
     "FileScenarioRunStore",
     "scenarioArtifactContentType",
@@ -686,7 +681,6 @@
     "stopSingletonServices"
   ],
   "./telemetry-store": [],
-  "./telemetry-store/testing": ["MemoryTelemetryStore", "conformance"],
   "./lifecycle": [
     "onShutdownSignals",
     "pikkuPlatformServices",
@@ -703,16 +697,5 @@
   ],
   "./db": ["defineTables"],
   "./collections": ["defineCollections"],
-  "./testing": [
-    "RecordingTracer",
-    "clearPikkuRuntimeState",
-    "decodeLogs",
-    "decodeMetrics",
-    "decodeTraces",
-    "defineEventHubDeliveryBackendTests",
-    "defineQueueIdentityTransportTests",
-    "defineQueueTraceConformance",
-    "defineServiceTests"
-  ],
   "./dev": ["pikkuDevReloader", "reconcileAddonRegistry", "reloadGeneratedMeta"]
 }

@@ -1,6 +1,6 @@
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { decodeMetrics } from '../../src/testing/otlp-decoder.js'
+import { decodeMetrics } from '../support/otlp-decoder.js'
 import { OtlpHttpExporter } from '../../src/otlp/otlp-http-exporter.js'
 import { startProcessMetrics } from '../../src/otlp/process-metrics.js'
 

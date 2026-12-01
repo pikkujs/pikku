@@ -74,4 +74,4 @@ interface RateLimitService {
 }
 ```
 
-The window opens at a key's first hit after the previous window ended. `defineServiceTests` from `@pikku/core/testing` runs the shared conformance suite against it.
+The window opens at a key's first hit after the previous window ended. `defineServiceTests` from `@pikku/test` runs the shared conformance suite against it.

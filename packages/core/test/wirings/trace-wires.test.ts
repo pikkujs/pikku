@@ -4,7 +4,7 @@ import {
   addFunction,
   runPikkuFunc,
 } from '../../src/function/function-runner.js'
-import { RecordingTracer } from '../../src/testing/recording-tracer.js'
+import { RecordingTracer } from '../support/recording-tracer.js'
 import {
   traceSchedulerService,
   traceWebhookService,

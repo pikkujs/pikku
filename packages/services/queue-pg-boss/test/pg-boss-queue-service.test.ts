@@ -6,7 +6,7 @@ import {
   mapPikkuJobToPgBoss,
 } from '../src/pg-boss-queue-service.js'
 import { runQueueJob } from '@pikku/core/queue'
-import { defineQueueIdentityTransportTests } from '@pikku/core/testing'
+import { defineQueueIdentityTransportTests } from '@pikku/test'
 
 import { mapPgBossJobToQueueJob } from '../src/utils.js'
 

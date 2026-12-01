@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 
 import { InMemoryWorkflowService } from '../../../src/wirings/workflow/in-memory-workflow-service.js'
 import { PikkuWorkflowService } from '../../../src/wirings/workflow/pikku-workflow-service.js'
-import { QueuedWorkflowHarness } from '../../../src/testing/service-tests/queued-workflow-harness.js'
+import { QueuedWorkflowHarness } from '../../support/queued-workflow-harness.js'
 import { pikkuState } from '../../../src/pikku-state.js'
 import { parseTraceparent } from '../../../src/trace.js'
 import { addWorkflow } from '../../../src/wirings/workflow/dsl/workflow-runner.js'

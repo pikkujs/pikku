@@ -30,6 +30,7 @@
     "mongodb": "^7.7.0"
   },
   "devDependencies": {
+    "@pikku/test": "^0.12.0",
     "mongodb": "^7.7.0",
     "mongodb-memory-server": "^11.3.0"
   },

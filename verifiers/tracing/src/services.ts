@@ -10,7 +10,7 @@ import {
 import type { DeploymentService } from '@pikku/core/services'
 import { InMemoryQueueService } from '@pikku/core/services/in-memory-queue'
 import { InMemoryWorkflowService } from '@pikku/core/services/in-memory-workflow'
-import { RecordingTracer } from '@pikku/core/testing'
+import { RecordingTracer } from '@pikku/test'
 import { JoseJWTService } from '@pikku/jose'
 import { InMemorySchedulerService } from '@pikku/schedule'
 import { CFWorkerSchemaService } from '@pikku/schema-cfworker'

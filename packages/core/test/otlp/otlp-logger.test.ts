@@ -1,7 +1,7 @@
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { LogLevel, type Logger } from '../../src/services/logger.js'
-import { decodeLogs } from '../../src/testing/otlp-decoder.js'
+import { decodeLogs } from '../support/otlp-decoder.js'
 import { OtlpHttpExporter } from '../../src/otlp/otlp-http-exporter.js'
 import {
   OtlpLogger,

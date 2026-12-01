@@ -1,6 +1,6 @@
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { decodeTraces } from '../../src/testing/otlp-decoder.js'
+import { decodeTraces } from '../support/otlp-decoder.js'
 import { createTrace } from '../../src/trace.js'
 import type { TraceContext } from '../../src/trace.js'
 import { SPAN_LIMITS } from '../../src/tracer.js'

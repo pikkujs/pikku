@@ -46,6 +46,7 @@
     "@aws-sdk/client-apigatewaymanagementapi": "^3.1152.0",
     "@aws-sdk/client-lambda": "^3.1152.0",
     "@aws-sdk/client-sqs": "^3.1152.0",
+    "@pikku/test": "^0.12.0",
     "@types/aws-lambda": "^8.10.164"
   },
   "engines": {

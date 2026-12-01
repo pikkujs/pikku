@@ -1,6 +1,6 @@
 import Database from 'better-sqlite3'
 import type { D1Database } from '@cloudflare/workers-types'
-import { defineServiceTests } from '@pikku/core/testing'
+import { defineServiceTests } from '@pikku/test'
 import { KyselyRateLimitService } from '@pikku/kysely'
 import { createD1Kysely } from '../src/cloudflare-d1-services.js'
 

@@ -12,6 +12,7 @@
     "@pikku/cli": "workspace:*",
     "@pikku/core": "workspace:*",
     "@pikku/deploy-standalone": "workspace:*",
+    "@pikku/test": "workspace:*",
     "@types/node": "^26"
   }
 }

@@ -4,7 +4,7 @@ import {
   unwrapJobTrace,
   wrapJobTrace,
 } from '../../../src/wirings/queue/queue-trace.js'
-import { RecordingTracer } from '../../../src/testing/recording-tracer.js'
+import { RecordingTracer } from '../../support/recording-tracer.js'
 import { traceQueueService } from '../../../src/function/trace-queue-service.js'
 import { InMemoryQueueService } from '../../../src/wirings/queue/in-memory-queue-service.js'
 import { SignedQueueService } from '../../../src/wirings/queue/signed-queue-service.js'

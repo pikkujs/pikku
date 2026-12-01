@@ -30,6 +30,7 @@
     "ioredis": "^6.0.0"
   },
   "devDependencies": {
+    "@pikku/test": "^0.12.0",
     "@types/ioredis-mock": "^8",
     "ioredis-mock": "^8.13.1"
   },

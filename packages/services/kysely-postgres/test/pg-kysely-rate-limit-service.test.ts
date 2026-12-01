@@ -9,7 +9,7 @@ import {
   type Driver,
 } from 'kysely'
 import { PGlite } from '@electric-sql/pglite'
-import { defineServiceTests } from '@pikku/core/testing'
+import { defineServiceTests } from '@pikku/test'
 import {
   applyPikkuSchemas,
   rateLimitSchema,

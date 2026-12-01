@@ -12,7 +12,7 @@ import {
 import Database from 'better-sqlite3'
 import { PGlite } from '@electric-sql/pglite'
 import type { LeaseService } from '@pikku/core/services'
-import { defineServiceTests } from '@pikku/core/testing'
+import { defineServiceTests } from '@pikku/test'
 import { SerializePlugin } from '../src/serialize-plugin.js'
 import type { KyselyPikkuDB } from '../src/kysely-tables.js'
 import { KyselyLeaseService } from '../src/kysely-lease-service.js'

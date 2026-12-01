@@ -15,6 +15,7 @@
   },
   "devDependencies": {
     "@pikku/cli": "workspace:*",
+    "@pikku/test": "workspace:*",
     "@standard-schema/spec": "^1.1.0",
     "@types/node": "^26",
     "tsx": "^4.23.15",

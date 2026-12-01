@@ -3,7 +3,7 @@
  * it returns.
  *
  * Types only. A backend (an in-memory store, a GreptimeDB addon, a cloud
- * store) implements `TelemetryStore`; `@pikku/core/telemetry-store/testing`
+ * store) implements `TelemetryStore`; `@pikku/test/telemetry-store`
  * holds the reference implementation and the conformance suite that proves a
  * backend does what the screens assume.
  */

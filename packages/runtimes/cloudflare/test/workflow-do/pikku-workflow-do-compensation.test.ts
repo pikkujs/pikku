@@ -1,6 +1,6 @@
 import { getSingletonServices } from '@pikku/core/state'
 import { DEFAULT_STEP_RETRIES } from '@pikku/core/workflow'
-import { defineServiceTests } from '@pikku/core/testing'
+import { defineServiceTests } from '@pikku/test'
 
 import { PikkuWorkflowDoService } from '../../src/workflow-do/pikku-workflow-do-service.js'
 import type {

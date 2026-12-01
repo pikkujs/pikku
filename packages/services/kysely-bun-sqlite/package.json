@@ -38,6 +38,7 @@
   },
   "devDependencies": {
     "@pikku/core": "^0.12.156",
+    "@pikku/test": "^0.12.0",
     "@types/bun": "^1.4.3"
   }
 }

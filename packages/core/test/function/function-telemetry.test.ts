@@ -11,7 +11,7 @@ import {
   runPikkuFunc,
 } from '../../src/function/function-runner.js'
 import { resetPikkuState, pikkuState } from '../../src/pikku-state.js'
-import { RecordingTracer } from '../../src/testing/recording-tracer.js'
+import { RecordingTracer } from '../support/recording-tracer.js'
 import {
   createTrace,
   childTraceWire,
