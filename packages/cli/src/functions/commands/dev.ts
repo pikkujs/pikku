@@ -59,7 +59,7 @@ import {
 } from './load-user-project.js'
 import { createDevCredentialService } from './dev-credentials.js'
 import { loadPlatformServicesOption } from './platform-services-option.js'
-import { runShutdownPhases } from './shutdown-phases.js'
+import { runShutdownPhases, shutdownOnce } from './shutdown-phases.js'
 import { appLifecycleFactory } from '../../deploy/platform-services.js'
 import { composeServerLifecycles } from '@pikku/core/internal/platform-services'
 import { reconcileDevWebhooks } from './dev-webhook-registrations.js'
@@ -787,7 +787,8 @@ export const dev = pikkuSessionlessFunc<
       )?.url
     )
 
-    const shutdown = async (exitCode: number) => {
+    // A failed frontend and a signal both end up here, in either order.
+    const shutdown = shutdownOnce(async (exitCode: number) => {
       void runningFrontends?.stop()
       try {
         await runShutdownPhases(logger, 'dev server', [
@@ -806,7 +807,7 @@ export const dev = pikkuSessionlessFunc<
         await telemetry.close()
         process.exit(exitCode)
       }
-    }
+    })
     // Fire-and-forget signal handler: the finally block always exits the process,
     // so there is no caller to propagate a rejection to. A second signal while
     // it stops is ignored, so the stop hooks never run twice.

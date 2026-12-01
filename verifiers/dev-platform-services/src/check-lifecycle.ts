@@ -48,6 +48,8 @@ const run = async (
     signal?: NodeJS.Signals
     /** Sends the same signal again this long after the first, mid-shutdown. */
     secondSignalAfterMs?: number
+    /** The output that triggers the signal. Default: the ready line. */
+    signalOn?: RegExp
   } = {}
 ): Promise<Run> => {
   await clearLog()
@@ -87,7 +89,7 @@ const run = async (
     }, 120_000)
     const collect = (chunk: Buffer) => {
       output += chunk.toString()
-      if (!ready && /pikku: ready on /.test(output)) {
+      if (!ready && (options.signalOn ?? /pikku: ready on /).test(output)) {
         ready = true
         // Give the post-start work a moment to settle before interrupting.
         const signal = options.signal ?? 'SIGINT'
@@ -259,6 +261,35 @@ for (const command of ['dev', 'serve'] as const) {
   )
   assert.equal(terminated.code, 0, `${command}: exited 0 on SIGTERM`)
 }
+
+console.log(
+  '--- pikku dev: SIGTERM while a failed frontend is stopping it runs the shutdown hooks once ---'
+)
+const frontendFailed = await run('dev', {
+  config: join(scenario, 'pikku.failing-frontend.config.json'),
+  platformServices: ['./host/platform-services.ts', './host/lifecycle-host.ts'],
+  env: { PIKKU_HOST_TAG: 'from-host', PIKKU_HOST_SLOW_STOP: '1' },
+  signal: 'SIGTERM',
+  signalOn: /frontend "web" exited.*stopping everything/,
+})
+assert.deepEqual(
+  frontendFailed.lines,
+  [
+    'host:beforeStart',
+    'app:beforeStart hostTag=from-host',
+    'app:afterStart',
+    'app:beforeStop',
+    'host:beforeStop',
+    'app:afterStop',
+    'host:afterStop',
+  ],
+  `dev: each stop hook ran once. Output:\n${frontendFailed.output.slice(-2000)}`
+)
+assert.equal(
+  frontendFailed.code,
+  1,
+  "dev: kept the failed frontend's exit code"
+)
 
 for (const command of ['dev', 'serve'] as const) {
   console.log(

@@ -1,0 +1,18 @@
+{
+  "tsconfig": "./tsconfig.json",
+  "backends": {
+    "api": {
+      "filter": {}
+    }
+  },
+  "frontends": {
+    "web": {
+      "cwd": ".",
+      "dev": {
+        "command": ["node", "frontend/exiting.mjs"],
+        "port": 41879,
+        "healthPath": "/"
+      }
+    }
+  }
+}

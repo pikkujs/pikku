@@ -18,3 +18,15 @@ export const runShutdownPhases = async (
     }
   }
 }
+
+/**
+ * Makes every way into a shutdown share one run of it, so one that starts while
+ * another is stopping does not run the stop hooks again. The first call's
+ * arguments are the ones used.
+ */
+export const shutdownOnce = <Args extends unknown[]>(
+  shutdown: (...args: Args) => Promise<void>
+): ((...args: Args) => Promise<void>) => {
+  let running: Promise<void> | undefined
+  return (...args) => (running ??= shutdown(...args))
+}
