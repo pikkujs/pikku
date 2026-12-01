@@ -65,7 +65,10 @@ import {
 } from '../mocks/register-mock-endpoint.js'
 import { registerScenarioInstrumentation } from '../wirings/scenarios/register-scenario-instrumentation.js'
 import { startCoverageService } from './start-coverage.js'
-import { resolveDevEnvironmentName } from './environment.js'
+import {
+  isDevMachineEnvironment,
+  resolveDevEnvironmentName,
+} from './environment.js'
 import { createDevAgentRunner } from './dev-agent-runner.js'
 import { registerStudioSession } from '../wirings/studio/register-studio-session.js'
 import {
@@ -232,9 +235,11 @@ export const dev = pikkuSessionlessFunc<
       })
       return
     }
-    process.env.PIKKU_ENV ??= resolveDevEnvironmentName(
-      config.environments ?? {}
-    )
+    // Assigning undefined to process.env stores the string 'undefined'.
+    const devEnvironment = resolveDevEnvironmentName(config.environments ?? {})
+    if (devEnvironment) {
+      process.env.PIKKU_ENV ??= devEnvironment
+    }
     enableDevVirtualUserSignIn(
       logger,
       config.runtimeDir ?? join(config.rootDir, '.pikku-runtime')
@@ -494,11 +499,14 @@ export const dev = pikkuSessionlessFunc<
       registerScenarioInstrumentation()
     }
     registerStudioSession()
-    // Generated mock answers at /mock/<function>: a development server only,
-    // pikku serve and a deployed bundle never register them, and a project
-    // turns them off with `scaffold.mock: false`.
+    // Generated mock answers at /mock/<function>: a developer's machine only.
+    // pikku serve, a deployed bundle and `pikku dev` run as a non-local
+    // PIKKU_ENV never register them, and a project turns them off with
+    // `scaffold.mock: false`.
     const mockProject = projectFromDisk(config.rootDir, pikkuDir)
-    const mockOn = mockScaffoldEnabled(config.scaffold?.mock)
+    const mockOn =
+      mockScaffoldEnabled(config.scaffold?.mock) &&
+      isDevMachineEnvironment(process.env.PIKKU_ENV, config.environments ?? {})
     if (mockOn) registerMockEndpoint(mockProject)
     // The live runs feed is for a project that turned scaffold.otlpRuns on, and
     // needs the telemetry of a process that serves: the supervising parent of

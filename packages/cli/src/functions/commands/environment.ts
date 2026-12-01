@@ -237,6 +237,33 @@ export const parseAppUrls = (
   return { base, byApp }
 }
 
+const isLocalEnvironment = (environment: PikkuEnvironment): boolean => {
+  if (environment.production) {
+    return false
+  }
+  const urls = Object.values(environment.backends).map((b) => b.url)
+  return urls.length > 0 && urls.every((url) => !!url && isLocalUrl(url))
+}
+
+/**
+ * Whether `PIKKU_ENV` allows what belongs on a developer's machine only, such
+ * as mock answers. A configured environment must be local; an unconfigured name
+ * is refused unless it is `local`. No name is allowed, since a project that
+ * configures no local environment has none to give.
+ */
+export const isDevMachineEnvironment = (
+  name: string | undefined,
+  environments: Record<string, PikkuEnvironment>
+): boolean => {
+  if (!name) {
+    return true
+  }
+  const environment = Object.hasOwn(environments, name)
+    ? environments[name]
+    : undefined
+  return environment ? isLocalEnvironment(environment) : name === 'local'
+}
+
 /**
  * The environment name `pikku dev` is running as, for anything that gates on
  * `PIKKU_ENV` — virtual user provisioning above all, which fails closed and so
@@ -249,20 +276,9 @@ export const parseAppUrls = (
 export const resolveDevEnvironmentName = (
   environments: Record<string, PikkuEnvironment>
 ): string | undefined => {
-  const candidates = Object.entries(environments).filter(([, environment]) => {
-    if (environment.production) {
-      return false
-    }
-    const urls = Object.values(environment.backends).map((b) => b.url)
-    try {
-      return (
-        urls.length > 0 &&
-        urls.every((url) => LOCAL_HOSTNAMES.has(new URL(url).hostname))
-      )
-    } catch {
-      return false
-    }
-  })
+  const candidates = Object.entries(environments).filter(([, environment]) =>
+    isLocalEnvironment(environment)
+  )
   const preferred = candidates.find(([name]) => name === 'local')
   return (preferred ?? candidates[0])?.[0]
 }

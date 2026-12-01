@@ -987,7 +987,8 @@ export type PikkuCLIInput = {
     events?: PikkuScaffoldFeature
     meshRpc?: PikkuScaffoldFeature
     /**
-     * Generated mock answers for the Studio canvas and other design tools. With it on, `pikku dev` serves
+     * Generated mock answers for the Studio canvas and other design tools. With it on, and `PIKKU_ENV`
+     * unset or naming a local environment, `pikku dev` serves
      * `/mock/<function>` and `/mock/frames/<frame>` and answers a call that carries an `x-pikku-frame` header, and the
      * generated fetch client sends that header from `window.name` in a Vite dev build. Nothing is written into the
      * project and nothing is registered by `pikku serve` or a deployed bundle. On unless set to `false`.

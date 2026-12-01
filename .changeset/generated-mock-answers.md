@@ -20,3 +20,5 @@ A framed call through the function's own HTTP route (`GET /orders/42`, which is 
 Generated answers are built from the real one when `pikku dev` has seen it: a 2xx JSON body of an exposed function (framed or not, `/rpc` or its HTTP route, never a mocked answer) is kept in memory only (at most 200 KB each, 300 functions). `healthy` is that answer, `many` grows its lists to 50 items with distinct ids and names and the same enums and booleans, `empty` empties every list; a function not seen yet, or a real list that was empty, is generated from the schema as before. `GET /mock` adds `source: 'sample' | 'generated'` per function.
 
 A hand-written mock is now one file: `.mocks/<function>/<scenario>.json` is `{ state, default, status, delayMs, label, description, data }` with the answer in `data`, replacing the `<scenario>.json` and `<scenario>.meta.json` pair. `pikku mocks add`, `diff`, `sync`, the generated React Query mock client and the stub hooks read and write the single file; an old pair is no longer read.
+
+Mocks are for developer machines: `pikku dev` leaves them off when `PIKKU_ENV` names anything but a local environment, such as `staging`.

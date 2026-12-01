@@ -264,6 +264,33 @@ test('a production process mounts no mock route', async () => {
   }
 })
 
+test('pikku dev as staging serves no mocks and runs framed calls for real', async () => {
+  const dev = await boot('dev', { PIKKU_ENV: 'staging' })
+  try {
+    for (const path of ['/mock', '/mock/listProjects', '/mock/frames/view-1'])
+      assert.strictEqual(
+        (await fetch(`${dev.origin}${path}`)).status,
+        404,
+        path
+      )
+    const framed = await rpcCall(
+      dev.origin,
+      'getProject',
+      { key: 'acme' },
+      'view-1'
+    )
+    assert.strictEqual(((await framed.json()) as any).name, 'Project')
+    // A `mock: true` function with no implementation fails as it really would.
+    const stats = await rpcCall(dev.origin, 'projectStats', {}, 'view-1')
+    assert.strictEqual(
+      ((await stats.json()) as any).name,
+      'NotImplementedError'
+    )
+  } finally {
+    dev.stop()
+  }
+})
+
 test('pikku serve mounts no mock route', async () => {
   const served = await boot('serve')
   try {
