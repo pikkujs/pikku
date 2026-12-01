@@ -253,7 +253,7 @@ export const virtualUserRun = pikkuSessionlessFunc<
       // asked to run them differently, not to bend their dials to another shape.
       ...(dispositionFlag ? {} : { tuning: virtualUser.tuning }),
       catalogue,
-      goals: [...virtualUser.goals, ...(flagGoals ?? [])],
+      goals: [...new Set([...virtualUser.goals, ...(flagGoals ?? [])])],
       scopes,
       fixtures: virtualUser.fixtures,
       // Both halves, or `talkTo` is wired up and never advertised: the target

@@ -339,7 +339,9 @@
     "mintCookie",
     "randomDigits"
   ],
-  "./gateway": ["wireGateway"],
+  "./gateway": [
+    "wireGateway"
+  ],
   "./cli": [
     "CLIError",
     "defineCLICommands",
@@ -604,7 +606,10 @@
     "TemporaryFileInstance",
     "TemporaryFileService"
   ],
-  "./services/wiring-service": ["WiringService", "filterAllMetaByAddon"],
+  "./services/wiring-service": [
+    "WiringService",
+    "filterAllMetaByAddon"
+  ],
   "./services/file-scenario-run-store": [
     "FileScenarioRunStore",
     "scenarioArtifactContentType",

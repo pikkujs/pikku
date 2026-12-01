@@ -133,3 +133,55 @@ test('setVirtualUserSchedule writes a schedule for a virtual user declared in me
   assert.equal(written[0].virtualUserId, 'dana')
   assert.equal(written[0].enabled, true)
 })
+
+// Signing in happens before the run can record anything itself, so a failure
+// there used to leave the record `running` with nothing to say why.
+test('a run whose sign-in fails records the failure', async () => {
+  const { store, failed } = runStore()
+  await runVirtualUser.func(
+    {
+      virtualUserRunStore: store,
+      metaService: metaService(),
+      variables: noVariables,
+      logger: silent,
+      config: { nodeEnv: 'development' },
+      auth: async () => {
+        throw new Error('auth is not ready')
+      },
+    } as never,
+    { virtualUserId: 'dana' },
+    { session: { userId: 'admin-1' } } as never
+  )
+  for (let i = 0; i < 20 && failed.length === 0; i++) {
+    await new Promise((resolve) => setTimeout(resolve, 10))
+  }
+  assert.deepEqual(failed, [{ runId: 'run-1', error: 'auth is not ready' }])
+})
+
+// The production rule is read from the environments the build wrote to meta,
+// not only from the app's config.
+test('runVirtualUser is refused where meta says the environment is production', async () => {
+  const { store, started } = runStore()
+  const previous = process.env.PIKKU_ENV
+  process.env.PIKKU_ENV = 'live'
+  try {
+    await assert.rejects(
+      runVirtualUser.func(
+        {
+          virtualUserRunStore: store,
+          metaService: metaService({ staging: {}, live: { production: true } }),
+          variables: noVariables,
+          logger: silent,
+          config: { nodeEnv: 'development' },
+        } as never,
+        { virtualUserId: 'dana' },
+        { session: { userId: 'admin-1' } } as never
+      ),
+      /Virtual users do not run against production/
+    )
+  } finally {
+    if (previous === undefined) delete process.env.PIKKU_ENV
+    else process.env.PIKKU_ENV = previous
+  }
+  assert.equal(started.length, 0)
+})

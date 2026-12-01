@@ -14,7 +14,7 @@ import type {
   ResolvedVirtualUser,
   ScenarioVirtualUsers,
 } from '../../services/virtual-users-service.js'
-import { readEnvVariable } from '../../env.js'
+import { isProduction, readEnvVariable } from '../../env.js'
 import { BadRequestError, ForbiddenError } from '../../errors/errors.js'
 import { prepareVirtualUserRun } from './prepare-virtual-user-run.js'
 import { runVirtualUser as runVirtualUserEngine } from './run-virtual-user.js'
@@ -218,9 +218,11 @@ export interface StartedVirtualUserRun {
  * sign-in.
  *
  * Unresolved is treated as production: an environment nobody can name is one
- * whose data nobody can vouch for. `NODE_ENV` remains the answer only for a
- * project that configures no environments at all, which has no production
- * environment declared for this to be wrong about.
+ * whose data nobody can vouch for. With no environments configured, the process
+ * itself answers: `NODE_ENV` (failing closed where it cannot be read), or the
+ * app's `config.nodeEnv` if it says production. The app's config alone was not
+ * enough: few apps declare `nodeEnv`, so a production deploy with no
+ * environments block read as not production.
  */
 const isProductionRun = (
   config: { nodeEnv?: string } | undefined,
@@ -228,7 +230,7 @@ const isProductionRun = (
   environment: string | undefined
 ): boolean => {
   if (!environments || Object.keys(environments).length === 0) {
-    return config?.nodeEnv === 'production'
+    return config?.nodeEnv === 'production' || isProduction()
   }
   return environment ? Boolean(environments[environment]?.production) : true
 }
@@ -681,8 +683,9 @@ export const executeVirtualUserRun = async ({
       disposition: disposition as VirtualUserDisposition,
       catalogue,
       // Their own goals first, then whatever this run added: the same list the
-      // CLI hands over, so a visit from Studio is the same person.
-      goals: [...virtualUser.goals, ...goals],
+      // CLI hands over, so a visit from Studio is the same person. A schedule
+      // row or caller that repeats a declared goal does not get it twice.
+      goals: [...new Set([...virtualUser.goals, ...goals])],
       memory,
       seed,
       agents,

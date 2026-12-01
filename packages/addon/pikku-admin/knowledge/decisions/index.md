@@ -7,6 +7,7 @@ description: Who may read the audit trail and the scope vocabulary, and which wa
 # Decisions
 
 <!-- pikku:knowledge-index -->
+- [An admin virtual-user run goes on in this process](an-admin-virtual-user-run-goes-on-in-this-process.md) — runVirtualUser records the run, answers with its id, and runs it unawaited in the same process; anything that fails before the run can record it is recorded here. No queue, so a serverless unit can cut a run short.
 - [Sending a sign-in link is gated by admin:users:create, not by a scope of its own](a-sign-in-link-is-gated-by-admin-users-create.md) — The sendSignInLink function reuses admin:users:create because the link goes only to the user's own inbox and is weaker than admin:users:password
 - [The admin root stays off the addon so each function carries its own scope](admin-root-stays-off-the-addon-so-each-function-carries-its-own-scope.md) — The admin scope tree in scopes.ts is not declared on the addon's wireAddon, because verifyScopes is a conjunction, and it must match the better-auth copy of the same tree
 - [Admin secret plaintext is revealed in one place, SecretAdminService.read](admin-secret-plaintext-is-revealed-in-one-place.md) — SecretAdminService is the only admin code that calls reveal() on a secret, so the plaintext disclosure can be found by grepping for one call; secretGet returns that read under admin:secrets:read and secretHas never returns a value

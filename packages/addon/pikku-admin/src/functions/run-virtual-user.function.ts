@@ -15,6 +15,8 @@ import {
  *
  * The run itself goes on in this process after the answer, and records its own
  * outcome; read it back with `getVirtualUserRuns`.
+ *
+ * knowledge: decisions/an-admin-virtual-user-run-goes-on-in-this-process.md
  */
 export const runVirtualUser = pikkuFunc<
   {
@@ -57,19 +59,31 @@ export const runVirtualUser = pikkuFunc<
       memory: input.memory,
       startedBy: session?.userId ?? null,
     })
-    const signIn = await auth?.()
-    // Not awaited: a run takes minutes. It writes its own outcome, failure
-    // included, so the catch only keeps a rejection from escaping the process.
-    void executeVirtualUserRun({
-      runStore: virtualUserRunStore,
-      metaService,
-      agentRunner,
-      variables,
-      logger,
-      auth: signIn,
-      ...started,
-      budget: input.budget,
-    }).catch(() => {})
+    void (async () => {
+      try {
+        await executeVirtualUserRun({
+          runStore: virtualUserRunStore,
+          metaService,
+          agentRunner,
+          variables,
+          logger,
+          auth: await auth?.(),
+          ...started,
+          budget: input.budget,
+        })
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error)
+        // executeVirtualUserRun records its own failures; this one happened
+        // before it could (signing in), or while it was recording.
+        await virtualUserRunStore
+          ?.fail(started.runId, message)
+          .catch((recordError: unknown) =>
+            logger.error(
+              `Virtual user run ${started.runId} failed (${message}) and the failure could not be recorded: ${recordError instanceof Error ? recordError.message : String(recordError)}`
+            )
+          )
+      }
+    })()
     return { runId: started.runId }
   },
 })

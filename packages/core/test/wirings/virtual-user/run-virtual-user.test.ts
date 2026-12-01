@@ -173,6 +173,43 @@ describe('running a virtual user', () => {
     assert.ok(called.response!.length <= 600)
   })
 
+  // Every turn re-sends the whole history, so keeping each response whole grew
+  // the input with the square of the turns. The latest is what it acts on.
+  test('an earlier response is shortened once a newer one comes back', async () => {
+    let call = 0
+    const target = recordingTarget(() => {
+      call++
+      return respond(200, {
+        jobs: Array.from({ length: 60 }, (_, i) => ({
+          jobId: `call${call}_job_${i}`,
+        })),
+      })
+    })
+    const turns: string[][] = []
+    const { llm } = scripted(
+      [
+        { kind: 'call', rpcName: 'createProject', args: { name: 'a' } },
+        { kind: 'call', rpcName: 'createProject', args: { name: 'a' } },
+        { kind: 'call', rpcName: 'createProject', args: { name: 'b' } },
+        { kind: 'complete', summary: 'done' },
+      ],
+      (_i, messages) => turns.push(messages)
+    )
+
+    await runVirtualUser({ ...base, target, llm, budget: { steps: 4 } })
+
+    const last = turns.at(-1)!.join('\n')
+    assert.ok(last.includes('call2_job_59'), 'the latest response is whole')
+    assert.ok(
+      !last.includes('call1_job_59'),
+      'the earlier response was not shortened'
+    )
+    assert.ok(
+      last.includes('call1_job_0'),
+      'the earlier response was dropped instead of shortened'
+    )
+  })
+
   /**
    * The regression that stopped the first real run dead: strict structured
    * output rejects a schema-less `args` object outright, so the arguments come
