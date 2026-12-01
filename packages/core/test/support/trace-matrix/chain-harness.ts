@@ -6,7 +6,7 @@ import {
   UnprocessableContentError,
 } from '../../../src/errors/errors.js'
 import { pikkuMeshAuthMiddleware } from '../../../src/middleware/mesh-auth.js'
-import { RecordingTracer } from '../../../src/testing/recording-tracer.js'
+import { RecordingTracer } from '../recording-tracer.js'
 import { pikkuState } from '../../../src/pikku-state.js'
 import { httpRouter } from '../../../src/wirings/http/routers/http-router.js'
 import {
@@ -38,7 +38,7 @@ import {
   tracedLogger,
   type TraceContext,
 } from '../../../src/trace.js'
-import { QueuedWorkflowHarness } from '../../../src/testing/service-tests/queued-workflow-harness.js'
+import { QueuedWorkflowHarness } from '../queued-workflow-harness.js'
 import { ScheduledSleeps, defineRun } from './workflow-cases.js'
 import type {
   Hop,

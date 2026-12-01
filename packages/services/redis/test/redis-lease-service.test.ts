@@ -1,7 +1,7 @@
 import { describe, test, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { Redis } from 'ioredis'
-import { defineServiceTests } from '@pikku/core/testing'
+import { defineServiceTests } from '@pikku/test'
 import { RedisLeaseService } from '../src/redis-lease-service.js'
 
 const HOUR = 60 * 60 * 1000

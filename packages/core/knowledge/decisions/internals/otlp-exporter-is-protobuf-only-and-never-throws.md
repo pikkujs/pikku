@@ -10,7 +10,7 @@ tags: core
 `@pikku/core/otlp` encodes OTLP/HTTP by hand (`otlp/protobuf-writer.ts`,
 `otlp-encode.ts`), so core takes no OpenTelemetry SDK and no dependency. There is
 no JSON mode: one wire format, one set of bugs. The encoder is checked byte for
-byte against an independent encoder, and `@pikku/core/testing` has a reader
+byte against an independent encoder, and `@pikku/test` has a reader
 (`decodeTraces`, `decodeLogs`, `decodeMetrics`) for tests.
 
 - Export never throws into the caller. A failed batch is retried once after 1s

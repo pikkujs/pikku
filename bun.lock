@@ -13,6 +13,7 @@
         "@pikku/core": "workspace:*",
         "@pikku/express-middleware": "workspace:*",
         "@pikku/fastify-plugin": "workspace:*",
+        "@pikku/test": "workspace:*",
         "@pikku/tsc": "workspace:*",
         "@pikku/uws-handler": "workspace:*",
         "@types/autocannon": "^7.12.7",
@@ -458,6 +459,7 @@
         "@pikku/addon-changes-cli": "workspace:*",
         "@pikku/addon-cloud-cli": "workspace:*",
         "@pikku/playwright": "^0.12.90",
+        "@pikku/test": "^0.12.0",
         "@pikku/ws": "^0.12.12",
         "@playwright/test": "^1.64.1",
         "@standard-schema/spec": "^1.1.0",
@@ -787,6 +789,7 @@
         "@aws-sdk/client-apigatewaymanagementapi": "^3.1152.0",
         "@aws-sdk/client-lambda": "^3.1152.0",
         "@aws-sdk/client-sqs": "^3.1152.0",
+        "@pikku/test": "^0.12.0",
         "@types/aws-lambda": "^8.10.164",
       },
       "peerDependencies": {
@@ -803,6 +806,9 @@
       "dependencies": {
         "@azure/functions": "4.16.5",
         "@azure/storage-queue": "^12.32.0",
+      },
+      "devDependencies": {
+        "@pikku/test": "^0.12.0",
       },
       "peerDependencies": {
         "@pikku/core": "^0.12.151",
@@ -836,6 +842,7 @@
         "@pikku/core": "^0.12.163",
         "@pikku/kysely": "^0.13.46",
         "@pikku/modelcontextprotocol": "^0.12.19",
+        "@pikku/test": "^0.12.0",
         "@types/better-sqlite3": "^9.6.0",
         "@vitest/runner": "^4.1.12",
         "@vitest/snapshot": "^4.1.12",
@@ -1165,6 +1172,7 @@
       },
       "devDependencies": {
         "@electric-sql/pglite": "^0.5.10",
+        "@pikku/test": "^0.12.0",
         "@types/better-sqlite3": "^9.6.0",
         "better-sqlite3": "^13.0.3",
         "kysely-codegen": "^0.20.0",
@@ -1185,6 +1193,7 @@
       },
       "devDependencies": {
         "@pikku/core": "^0.12.156",
+        "@pikku/test": "^0.12.0",
         "@types/bun": "^1.4.3",
       },
       "peerDependencies": {
@@ -1215,6 +1224,7 @@
       },
       "devDependencies": {
         "@pikku/core": "^0.12.156",
+        "@pikku/test": "^0.12.0",
         "@types/node": "^26",
         "tsx": "^4.23.15",
       },
@@ -1234,6 +1244,7 @@
       "devDependencies": {
         "@electric-sql/pglite": "^0.5.10",
         "@pikku/core": "^0.12.161",
+        "@pikku/test": "^0.12.0",
       },
       "peerDependencies": {
         "@pikku/core": "^0.12.161",
@@ -1248,6 +1259,7 @@
       },
       "devDependencies": {
         "@pikku/core": "^0.12.156",
+        "@pikku/test": "^0.12.0",
       },
       "peerDependencies": {
         "@pikku/core": "^0.12.156",
@@ -1260,6 +1272,7 @@
         "mongodb": "^7.7.0",
       },
       "devDependencies": {
+        "@pikku/test": "^0.12.0",
         "mongodb": "^7.7.0",
         "mongodb-memory-server": "^11.3.0",
       },
@@ -1285,6 +1298,9 @@
         "bullmq": "^6.3.16",
         "ioredis": "^6.0.0",
       },
+      "devDependencies": {
+        "@pikku/test": "^0.12.0",
+      },
       "peerDependencies": {
         "@pikku/core": "^0.12.151",
       },
@@ -1297,6 +1313,9 @@
         "@nats-io/nats-core": "^3.4.0",
         "@nats-io/transport-node": "^3.4.0",
       },
+      "devDependencies": {
+        "@pikku/test": "^0.12.0",
+      },
       "peerDependencies": {
         "@pikku/core": "^0.12.163",
       },
@@ -1306,6 +1325,9 @@
       "version": "0.12.14",
       "dependencies": {
         "pg-boss": "^12.38.0",
+      },
+      "devDependencies": {
+        "@pikku/test": "^0.12.0",
       },
       "peerDependencies": {
         "@pikku/core": "^0.12.151",
@@ -1318,6 +1340,7 @@
         "ioredis": "^6.0.0",
       },
       "devDependencies": {
+        "@pikku/test": "^0.12.0",
         "@types/ioredis-mock": "^8",
         "ioredis-mock": "^8.13.1",
       },
@@ -1352,6 +1375,16 @@
       "devDependencies": {
         "@types/node": "^26.6.5",
         "yaml": "^2.9.1",
+      },
+    },
+    "packages/test": {
+      "name": "@pikku/test",
+      "version": "0.12.0",
+      "devDependencies": {
+        "@types/node": "^26.6.5",
+      },
+      "peerDependencies": {
+        "@pikku/core": "^0.12.164",
       },
     },
     "packages/tsc": {
@@ -1940,6 +1973,7 @@
       },
       "devDependencies": {
         "@pikku/cli": "workspace:*",
+        "@pikku/test": "workspace:*",
         "@standard-schema/spec": "^1.1.0",
         "@types/node": "^26",
         "tsx": "^4.23.15",
@@ -2351,6 +2385,7 @@
         "@pikku/cli": "workspace:*",
         "@pikku/core": "workspace:*",
         "@pikku/deploy-standalone": "workspace:*",
+        "@pikku/test": "workspace:*",
         "@types/node": "^26",
       },
     },
@@ -2584,6 +2619,7 @@
         "@pikku/core": "workspace:*",
       },
       "devDependencies": {
+        "@pikku/test": "workspace:*",
         "@types/node": "^26",
         "tsx": "^4.23.15",
       },
@@ -2790,6 +2826,19 @@
         "tsx": "^4.23.15",
       },
     },
+    "verifiers/test-package": {
+      "name": "@pikku/verifiers-test-package",
+      "dependencies": {
+        "@pikku/core": "workspace:*",
+      },
+      "devDependencies": {
+        "@pikku/cli": "workspace:*",
+        "@pikku/test": "workspace:*",
+        "@standard-schema/spec": "^1.1.0",
+        "@types/node": "^26",
+        "zod": "^4",
+      },
+    },
     "verifiers/tracing": {
       "name": "@pikku/verifiers-tracing",
       "dependencies": {
@@ -2805,6 +2854,7 @@
       },
       "devDependencies": {
         "@pikku/cli": "workspace:*",
+        "@pikku/test": "workspace:*",
         "@standard-schema/spec": "^1.1.0",
         "@types/node": "^26",
         "tsx": "^4.23.15",
@@ -2919,6 +2969,7 @@
       "devDependencies": {
         "@pikku/cli": "workspace:*",
         "@pikku/inspector": "workspace:*",
+        "@pikku/test": "workspace:*",
         "@standard-schema/spec": "^1.1.0",
         "@types/node": "^26",
         "tsx": "^4.23.15",
@@ -3987,6 +4038,8 @@
 
     "@pikku/templates-ws-server": ["@pikku/templates-ws-server@workspace:recipes/ws"],
 
+    "@pikku/test": ["@pikku/test@workspace:packages/test"],
+
     "@pikku/tsc": ["@pikku/tsc@workspace:packages/tsc"],
 
     "@pikku/uws": ["@pikku/uws@workspace:packages/runtimes/uws-server"],
@@ -4112,6 +4165,8 @@
     "@pikku/verifiers-tanstack-start-better-auth": ["@pikku/verifiers-tanstack-start-better-auth@workspace:verifiers/tanstack-start-better-auth"],
 
     "@pikku/verifiers-telemetry-sinks": ["@pikku/verifiers-telemetry-sinks@workspace:verifiers/telemetry-sinks"],
+
+    "@pikku/verifiers-test-package": ["@pikku/verifiers-test-package@workspace:verifiers/test-package"],
 
     "@pikku/verifiers-tracing": ["@pikku/verifiers-tracing@workspace:verifiers/tracing"],
 

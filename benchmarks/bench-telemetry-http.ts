@@ -12,7 +12,7 @@ import {
 import { join, resolve, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import autocannon from 'autocannon'
-import { decodeTraces, type DecodedSpan } from '@pikku/core/testing'
+import { decodeTraces, type DecodedSpan } from '@pikku/test'
 import { stats } from './bench-telemetry-shared.js'
 
 /**

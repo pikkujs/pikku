@@ -1,7 +1,7 @@
 import { resolve as resolvePathForSrc } from 'node:path'
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync, readdirSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -34,17 +34,11 @@ describe('the telemetry store subpath boundary', () => {
     }
   })
 
-  test('nothing outside telemetry-store/testing imports the testing subpath', () => {
-    const offenders = sources(srcRoot)
-      .filter((f) => !f.startsWith(join(here, 'testing')))
-      .filter((f) => !f.endsWith('edge-clean.test.ts'))
-      .filter(
-        (f) =>
-          /telemetry-store\/testing/.test(readFileSync(f, 'utf-8')) &&
-          /(from|import\()\s*['"][^'"]*telemetry-store\/testing/.test(
-            readFileSync(f, 'utf-8')
-          )
-      )
+  test('the reference store and its conformance suite live in @pikku/test', () => {
+    assert.equal(existsSync(join(here, 'testing')), false)
+    const offenders = sources(srcRoot).filter((f) =>
+      /(from|import\()\s*['"]@pikku\/test/.test(readFileSync(f, 'utf-8'))
+    )
     assert.deepEqual(offenders, [])
   })
 })

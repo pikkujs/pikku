@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import {
   QueuedWorkflowHarness,
   type Handler,
-} from '../../../src/testing/service-tests/queued-workflow-harness.js'
+} from '../../support/queued-workflow-harness.js'
 import { InMemoryWorkflowService } from '../../../src/wirings/workflow/in-memory-workflow-service.js'
 
 let h: QueuedWorkflowHarness

@@ -9,7 +9,7 @@ import {
   mapPikkuJobToBull,
 } from '../src/bull-queue-service.js'
 import { runQueueJob } from '@pikku/core/queue'
-import { defineQueueIdentityTransportTests } from '@pikku/core/testing'
+import { defineQueueIdentityTransportTests } from '@pikku/test'
 
 import { mapBullJobToQueueJob } from '../src/utils.js'
 

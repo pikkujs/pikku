@@ -2,7 +2,7 @@ import { beforeEach, describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 
 import { addFunction } from '../../../src/function/function-runner.js'
-import { RecordingTracer } from '../../../src/testing/recording-tracer.js'
+import { RecordingTracer } from '../../support/recording-tracer.js'
 import { pikkuState, resetPikkuState } from '../../../src/pikku-state.js'
 import { ContextAwareRPCService } from '../../../src/wirings/rpc/rpc-runner.js'
 

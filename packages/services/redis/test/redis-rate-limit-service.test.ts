@@ -1,7 +1,7 @@
 import { describe, test, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { Redis } from 'ioredis'
-import { defineServiceTests } from '@pikku/core/testing'
+import { defineServiceTests } from '@pikku/test'
 import { RedisRateLimitService } from '../src/redis-rate-limit-service.js'
 
 const redisUrl = process.env.REDIS_URL

@@ -5,7 +5,7 @@ import { SerializePlugin } from '../src/serialize-plugin.js'
 import Database from 'better-sqlite3'
 import { PostgresJSDialect } from 'kysely-postgres-js'
 import postgres from 'postgres'
-import { defineServiceTests } from '@pikku/core/testing'
+import { defineServiceTests } from '@pikku/test'
 
 import type { KyselyPikkuDB } from '../src/kysely-tables.js'
 import { KyselyChannelStore } from '../src/kysely-channel-store.js'

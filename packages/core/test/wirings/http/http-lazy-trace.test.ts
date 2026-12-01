@@ -4,7 +4,7 @@ import { fetch, wireHTTP } from '../../../src/wirings/http/http-runner.js'
 import { pikkuState, resetPikkuState } from '../../../src/pikku-state.js'
 import { addFunction } from '../../../src/function/function-runner.js'
 import { httpRouter } from '../../../src/wirings/http/routers/http-router.js'
-import { RecordingTracer } from '../../../src/testing/recording-tracer.js'
+import { RecordingTracer } from '../../support/recording-tracer.js'
 import { formatTraceparent } from '../../../src/trace.js'
 
 const HEX_32 = /^[0-9a-f]{32}$/

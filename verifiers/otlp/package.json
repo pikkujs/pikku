@@ -6,6 +6,7 @@
     "@pikku/core": "workspace:*"
   },
   "devDependencies": {
+    "@pikku/test": "workspace:*",
     "@types/node": "^26",
     "tsx": "^4.23.15"
   },

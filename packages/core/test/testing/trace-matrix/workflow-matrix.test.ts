@@ -7,7 +7,7 @@ import {
   parseTraceparent,
   type TraceContext,
 } from '../../../src/trace.js'
-import { QueuedWorkflowHarness } from '../../../src/testing/service-tests/queued-workflow-harness.js'
+import { QueuedWorkflowHarness } from '../../support/queued-workflow-harness.js'
 import {
   workflowMatrix,
   type Adapter,

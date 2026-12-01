@@ -1,7 +1,7 @@
 import { fileURLToPath } from 'node:url'
 import { refCLI, refChannel, refHTTP } from '#pikku/function'
 import { RPCNotFoundError, rpcService } from '@pikku/core/rpc'
-import { RecordingTracer } from '@pikku/core/testing'
+import { RecordingTracer } from '@pikku/test'
 import { createTrace } from '@pikku/core/trace'
 import { createConfig, createSingletonServices } from './services.js'
 import { createScriptContent, ingestText } from './script-content.js'

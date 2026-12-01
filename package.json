@@ -104,6 +104,7 @@
     "@pikku/core": "workspace:*",
     "@pikku/express-middleware": "workspace:*",
     "@pikku/fastify-plugin": "workspace:*",
+    "@pikku/test": "workspace:*",
     "@pikku/tsc": "workspace:*",
     "@pikku/uws-handler": "workspace:*",
     "@types/autocannon": "^7.12.7",

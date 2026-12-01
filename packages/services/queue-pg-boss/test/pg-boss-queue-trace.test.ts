@@ -4,7 +4,7 @@
  */
 import test from 'node:test'
 import { PgBoss } from 'pg-boss'
-import { defineQueueTraceConformance } from '@pikku/core/testing'
+import { defineQueueTraceConformance } from '@pikku/test'
 import { PgBossQueueService } from '../src/pg-boss-queue-service.js'
 import { PgBossQueueWorkers } from '../src/pg-boss-queue-worker.js'
 

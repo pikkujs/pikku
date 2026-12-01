@@ -35,6 +35,22 @@ Version numbers in brackets are the release of the named package that shipped th
 >
 > - `@pikku/core/services` no longer re-exports the in-memory workflow, queue, trigger and gateway services (pending `refactor/core-services-surface`).
 
+### The test kit moved from `@pikku/core` to `@pikku/test`
+
+`@pikku/core/testing` and `@pikku/core/telemetry-store/testing` are gone, and core no longer carries the service conformance suites, `RecordingTracer`, the OTLP decoders, `MemoryTelemetryStore` or `clearPikkuRuntimeState`. They live in the MIT-licensed `@pikku/test` package, which takes `@pikku/core` as a peer dependency. Install it as a dev dependency and change the import:
+
+```typescript
+// before
+import { defineServiceTests, RecordingTracer } from '@pikku/core/testing'
+import { conformance } from '@pikku/core/telemetry-store/testing'
+
+// after
+import { defineServiceTests, RecordingTracer } from '@pikku/test'
+import { conformance } from '@pikku/test/telemetry-store'
+```
+
+Find the code with `grep -rn "@pikku/core/testing\|@pikku/core/telemetry-store/testing"`.
+
 ### A list function's input schema is generated from `ListInput`
 
 The generated input schema of a `pikkuListFunc` no longer merges the fields of `F` at the top level. Filters belong under `filter`, a recursive `Filter<F>`, and `sort.column` is limited to the declared sort columns. A client that sent filter fields flat now fails validation; nest them under `filter`. Search for `pikkuListFunc` and the callers of those RPCs.

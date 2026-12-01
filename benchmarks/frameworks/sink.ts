@@ -1,6 +1,6 @@
 import { createServer } from 'node:http'
 import { gunzipSync } from 'node:zlib'
-import { decodeLogs, decodeMetrics } from '@pikku/core/testing'
+import { decodeLogs, decodeMetrics } from '@pikku/test'
 
 /**
  * Recording OTLP/protobuf sink for the "what does each adapter emit" step. Decodes every POST (so it is only used for that step,

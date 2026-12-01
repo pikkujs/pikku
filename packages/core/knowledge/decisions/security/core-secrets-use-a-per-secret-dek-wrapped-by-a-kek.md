@@ -24,7 +24,7 @@ short blobs rather than re-encrypting every payload, and a rotation that fails
 part-way leaves both halves independently decryptable by whichever KEK still
 wraps them. The `keyVersion` / `previousKey` / `rotateKEK` shape that
 `ServiceTestConfig` requires of every `SecretService` and `CredentialService`
-implementation (`packages/core/src/testing/service-tests.ts`) is the storage-side
+implementation (`packages/test/src/service-tests.ts`) is the storage-side
 contract that falls out of this.
 
 **What this rules out:** collapsing the envelope back to a single

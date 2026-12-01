@@ -1,6 +1,6 @@
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { RecordingTracer } from '@pikku/core/testing'
+import { RecordingTracer } from '@pikku/test'
 import { createTrace } from '@pikku/core/trace'
 import { sql } from 'kysely'
 import { createNodeSqliteKysely } from '../src/create-node-sqlite-kysely.js'

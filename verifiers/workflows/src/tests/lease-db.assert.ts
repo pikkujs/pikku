@@ -18,7 +18,7 @@ import postgres from 'postgres'
 import { createPool } from 'mysql2'
 import type { LeaseService } from '@pikku/core/services'
 import { LocalVariablesService } from '@pikku/core/services'
-import { defineServiceTests } from '@pikku/core/testing'
+import { defineServiceTests } from '@pikku/test'
 import {
   PgKyselyLeaseService,
   PgKyselyWorkflowService,

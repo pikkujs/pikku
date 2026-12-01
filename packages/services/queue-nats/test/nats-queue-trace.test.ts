@@ -3,7 +3,7 @@
  * `NATS_TEST_URL` is set; `scripts/test-trace-adapters.sh` starts one.
  */
 import test from 'node:test'
-import { defineQueueTraceConformance } from '@pikku/core/testing'
+import { defineQueueTraceConformance } from '@pikku/test'
 import { jetstreamManager, RetentionPolicy } from '@nats-io/jetstream'
 import { connect } from '@nats-io/transport-node'
 import { NatsServiceFactory } from '../src/nats-service-factory.js'

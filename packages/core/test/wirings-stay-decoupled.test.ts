@@ -61,8 +61,8 @@ const FOUNDATION_ALLOWED: Record<string, string[]> = {
   function: ['addon', 'credential', 'flag', 'rpc'],
 }
 
-/** Code layered on top of the wires: dev tooling, test helpers and the opt-in key service. */
-const ABOVE_WIRINGS = new Set(['dev', 'keys', 'testing', 'test-utils.ts'])
+/** Code layered on top of the wires: dev tooling, the test kit and the opt-in key service. */
+const ABOVE_WIRINGS = new Set(['dev', 'keys', 'test-kit.ts'])
 
 /**
  * Area cycles that exist today and are known to go through a leaf module.

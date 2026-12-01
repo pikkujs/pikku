@@ -11,8 +11,8 @@ import {
 import { resetPikkuState, pikkuState } from '../../src/pikku-state.js'
 import type { CoreServices } from '../../src/types/core.types.js'
 import { MissingSessionError } from '../../src/errors/errors.js'
-import { RecordingTracer } from '../../src/testing/recording-tracer.js'
-import { decodeTraces } from '../../src/testing/otlp-decoder.js'
+import { RecordingTracer } from '../support/recording-tracer.js'
+import { decodeTraces } from '../support/otlp-decoder.js'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import {
   childTraceWire,

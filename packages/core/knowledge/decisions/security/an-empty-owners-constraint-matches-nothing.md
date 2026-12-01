@@ -10,7 +10,7 @@ tags: agent, storage
 Every `AgentRunService.listThreads` implementation returns `[]` immediately when
 `owners` is present and empty — `kysely-agent-run-service.ts`,
 `redis-agent-run-service.ts`, `mongodb-agent-run-service.ts`. The conformance
-suite in `packages/core/src/testing/service-tests.ts` pins it, so a new backend
+suite in `packages/test/src/service-tests.ts` pins it, so a new backend
 inherits the requirement instead of rediscovering it.
 
 `owners` is an authorization boundary, not an optional filter. The natural way

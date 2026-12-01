@@ -24,7 +24,7 @@ import {
 } from 'fs'
 import { createServer as createHttpServer } from 'http'
 import { connect, createServer } from 'net'
-import { decodeTraces } from '@pikku/core/testing'
+import { decodeTraces } from '@pikku/test'
 import { join } from 'path'
 
 function getFreePort(): Promise<number> {

@@ -4,7 +4,7 @@ import {
   decodeLogs,
   decodeMetrics,
   decodeTraces,
-} from '../../src/testing/otlp-decoder.js'
+} from '../support/otlp-decoder.js'
 import {
   OtlpHttpExporter,
   OTLP_QUEUE_LIMITS,

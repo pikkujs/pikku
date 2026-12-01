@@ -4,7 +4,7 @@ import {
   endBoundaryWhenSettled,
   startBoundarySpan,
 } from '../src/boundary-span.js'
-import { RecordingTracer } from '../src/testing/recording-tracer.js'
+import { RecordingTracer } from './support/recording-tracer.js'
 import { createTrace } from '../src/trace.js'
 
 const logger = { info() {}, warn() {}, error() {}, debug() {} }

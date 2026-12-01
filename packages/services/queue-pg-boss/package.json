@@ -27,6 +27,9 @@
   "dependencies": {
     "pg-boss": "^12.38.0"
   },
+  "devDependencies": {
+    "@pikku/test": "^0.12.0"
+  },
   "exports": {
     ".": "./dist/index.js",
     "./package.json": "./package.json"

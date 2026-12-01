@@ -44,7 +44,7 @@ string and is dropped at the worker.
 An adapter only moves the claim. It reaches `QueueJob.pikkuUserId` by the
 [same transport as `traceparent`](../internals/bullmq-and-pg-boss-carry-traceparent-in-a-payload-envelope.md),
 beside the payload and never inside it, so `job.data` stays the bytes that were
-signed. `defineQueueIdentityTransportTests` in `@pikku/core/testing` holds every
+signed. `defineQueueIdentityTransportTests` in `@pikku/test` holds every
 adapter to that, forged and unsigned claims included.
 
 Failure directions are deliberately asymmetric:

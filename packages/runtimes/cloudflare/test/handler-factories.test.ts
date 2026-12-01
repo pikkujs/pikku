@@ -1,6 +1,6 @@
 import { test, describe, before } from 'node:test'
 import assert from 'node:assert/strict'
-import { defineQueueIdentityTransportTests } from '@pikku/core/testing'
+import { defineQueueIdentityTransportTests } from '@pikku/test'
 import { CloudflareQueueService } from '../src/cloudflare-queue-service.js'
 import { constantTimeEqual } from '../src/dispatch-auth.js'
 import { createAnalyticsSinks } from '@pikku/core/analytics'

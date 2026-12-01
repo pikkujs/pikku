@@ -4,7 +4,7 @@
  */
 import test from 'node:test'
 import { Queue } from 'bullmq'
-import { defineQueueTraceConformance } from '@pikku/core/testing'
+import { defineQueueTraceConformance } from '@pikku/test'
 import { BullQueueService } from '../src/bull-queue-service.js'
 import { BullQueueWorkers } from '../src/bull-queue-worker.js'
 

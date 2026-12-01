@@ -14,8 +14,8 @@ import {
 import { QueueJobDiscardedError } from '../../../src/wirings/queue/queue-runner.js'
 import { InMemoryWorkflowService } from '../../../src/wirings/workflow/in-memory-workflow-service.js'
 import { PikkuWorkflowService } from '../../../src/wirings/workflow/pikku-workflow-service.js'
-import type { QueuedWorkflowHarness } from '../../../src/testing/service-tests/queued-workflow-harness.js'
-import type { Handler } from '../../../src/testing/service-tests/queued-workflow-harness.js'
+import type { QueuedWorkflowHarness } from '../queued-workflow-harness.js'
+import type { Handler } from '../queued-workflow-harness.js'
 import type { Outcome, Step, Workflow } from './dimensions.js'
 
 /** Sleeps go through the scheduler, as in a deployment, so the wake-up is driven by hand. */

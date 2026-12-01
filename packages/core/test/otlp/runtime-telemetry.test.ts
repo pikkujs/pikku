@@ -2,7 +2,7 @@ import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { Logger } from '../../src/services/logger.js'
 import { NOOP_TRACER } from '../../src/tracer.js'
-import { decodeLogs, decodeTraces } from '../../src/testing/otlp-decoder.js'
+import { decodeLogs, decodeTraces } from '../support/otlp-decoder.js'
 import { createTrace, type TraceContext } from '../../src/trace.js'
 import { isLoopbackHost, parseOtlpEndpoint } from '../../src/otlp/loopback.js'
 import {

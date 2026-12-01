@@ -107,7 +107,7 @@ runs, `wire.pikkuUserId` is still set and `wire.session` is not.
 
 A custom `QueueService` must carry `pikkuUserId` next to the payload and set it on
 `QueueJob`, leaving `job.data` as it was. Check it with
-`defineQueueIdentityTransportTests` from `@pikku/core/testing`.
+`defineQueueIdentityTransportTests` from `@pikku/test`.
 
 ## Usage Patterns
 

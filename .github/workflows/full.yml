@@ -402,6 +402,7 @@ jobs:
             disabled-functions,
             mock-answers,
             harness,
+            test-package,
             hmr,
             dev-bun,
             dev-port,
