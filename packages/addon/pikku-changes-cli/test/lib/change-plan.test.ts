@@ -215,6 +215,27 @@ describe('a plan for a clone of an existing site', () => {
     assert.deepStrictEqual(clone(plan), [])
   })
 
+  test('a page belongs to one change: listing it in two is refused', () => {
+    const plan = recipeBox() as any[]
+    plan[1].pages = ['/', '/recipes', '/recipes']
+    plan.push({
+      ref: 'home',
+      title: 'The home page',
+      body: 'Build the home page as the original has it. Done when you can open / and see it.',
+      specialist: 'frontend',
+      dependsOn: [plan[0].ref],
+      pages: ['/'],
+    })
+    const problems = clone(plan)
+    assert.strictEqual(problems.length, 1, problems.join('\n'))
+    assert.match(
+      problems[0]!,
+      /change 4 \("home"\): change 2 \("list"\) already lists "\/" in "pages"/
+    )
+    plan[3].pages = ['/about']
+    assert.deepStrictEqual(clone(plan), [])
+  })
+
   test('a frontend change over five pages is refused: split them into changes of at most five', () => {
     const plan = recipeBox() as any[]
     plan[1].pages = ['/', '/about', '/blog', '/contact', '/events', '/shop']

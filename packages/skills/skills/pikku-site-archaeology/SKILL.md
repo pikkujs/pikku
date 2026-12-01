@@ -74,14 +74,16 @@ or a field.
 
 ## 4. Ask the person first, in one turn
 
-Before you file, ask one short question when the capture shows either of these, both in the same message:
+Before you file, ask one short question when the capture shows either of these, both in the same message. Ask only
+once `behaviour.json` is written, however long that takes: it, not your own fetches, says what there is to ask.
 
 - **The site's own other apps**: sub-domains or sibling hosts of the same registrable domain (`behaviour.json`
   `siblings`, such as `app.<site>` or `info.<site>`). List each host with what the capture saw of it (its first page's
   title, and whether it has a sign-in, a shop or forms). Default: out of scope, kept as a link and an open question.
 - **Payments the site takes**: `behaviour.json` `payments` (a payment provider's links or scripts on the site's own pages,
-  such as `buy.stripe.com`, `js.stripe.com`, PayPal or a shop's checkout). Ask which payment provider they use, listing what
-  the capture saw per provider. Default: keep the existing checkout or payment links and leave the replacement open. A
+  such as `buy.stripe.com`, `js.stripe.com`, PayPal or a shop's checkout), or pages that sell something through the site
+  builder's own checkout (Wix Bookings, Events or Pricing Plans, Squarespace Commerce, a Shopify cart), even with
+  `payments` empty. Ask which payment provider they use, listing what the capture saw per provider. Default: keep the existing checkout or payment links and leave the replacement open. A
   provider seen only inside another provider's embed (an Acuity or ThriveCart frame loading Stripe) does not ask by itself.
 
 End the turn with that question and do not file. File after the answer. A sibling host they plan in is captured with

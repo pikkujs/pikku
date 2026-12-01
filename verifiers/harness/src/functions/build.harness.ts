@@ -1,0 +1,30 @@
+import {
+  pikkuHarness,
+  pikkuHarnessGate,
+  pikkuHarnessGateAgent,
+  type HarnessFinding,
+} from '@pikku/harness'
+import type { HarnessGateName } from '#pikku/harness/pikku-harness-gate-names.gen.js'
+
+export const verifierTypesGate = pikkuHarnessGate({
+  name: 'verifierTypesGate',
+  description: 'Reports a type error in the change',
+  failOn: 'high',
+  writes: [],
+  func: async (): Promise<HarnessFinding[]> => [],
+})
+
+export const verifierReviewer = pikkuHarnessGateAgent({
+  name: 'verifierReviewer',
+  description: 'Reads the diff for dead code',
+  model: 'cheap',
+  goal: 'The change adds no unused code',
+  failOn: 'high',
+})
+
+export const verifierHarness = pikkuHarness<HarnessGateName>({
+  name: 'verifierHarness',
+  description: 'Builds one changeset',
+  agent: { model: 'default' },
+  gates: [verifierTypesGate, verifierReviewer.with({ failOn: 'medium' })],
+})

@@ -2,8 +2,8 @@ import {
   pikkuHarness,
   pikkuHarnessGate,
   pikkuHarnessGateAgent,
-  type Finding,
-} from './declare.js'
+  type HarnessFinding as Finding,
+} from '@pikku/harness'
 
 export const checkGate = pikkuHarnessGate({
   name: 'check',

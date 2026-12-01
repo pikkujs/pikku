@@ -13,11 +13,27 @@ rules of the `pikku-changes` skill, and these on top:
   Those records, and what the forms sent, use the collection backend, within the limits in `pikku-changes`: the data change
   declares them in `db/collections.ts`, and the `/admin` pages are built to call the generated functions. The functions the
   public forms submit to are hand-written.
+- Before a change plans a backend of its own for a feature (a blog or news posts, a newsletter list, appointment
+  booking, a shop), look for an addon that already does it: run `pikku addons search <one word> --json` once per such
+  feature the capture shows (`blog`, `newsletter`, `booking`; `--json` shows each match's whole description). Pages,
+  editable content, contact and application forms and spam protection need no search. The search matches single words best: on no match, try one other word. Use an addon only when its
+  description covers what the capture shows: the data change names its package and wires it, once, instead of planning
+  those tables and functions: no signature, mock or hand-written stand-in for what it covers. The change cites the
+  capture evidence and says what the addon leaves to the app. Decide from that description alone: never plan an addon
+  with a fallback of your own ("if it supports ..., else ..."). The pages, `/admin` too, are built to call the
+  functions it ships, the owner's side (writing, moderating) too, whose names the builder reads once it is wired; a
+  Studio screen it ships is not part of the app, and no owner task is left to it.
+  What the addon's flow needs from the app is planned too (a double opt-in needs its confirmation email and the confirm
+  and unsubscribe pages). A match never adds a feature the original lacks, and never takes over a booking, sign-up or checkout the plan keeps. With no such addon, plan it as
+  above, without mentioning the search. Payments follow the payment rule below.
 - The rebuilt site does what the original does, no more. A route, form, table or email comes from the capture: an original
   page, form or redirect, an email the original visibly sends or promises, the owner area, or the data of a service being
   replaced. Anything seen only in policy or legal text, or implied by a service's name (a newsletter the privacy policy
   mentions, an email a booking tool may send), is an "Open question: ..." in the nearest change, never a change, route,
   table or email of its own.
+- A site builder's or CMS's untouched sample content (WordPress's "Hello world!" post, its comment and author pages, a
+  theme's demo page, placeholder text) is not a feature: no table, form, addon, page or change for it. Name its paths in
+  one "Open question: ..." in the data change (keep or drop).
 - Every change body ends with `Evidence:` and one line per feature it plans (a route, form field, table, outside-service
   decision, interaction): `- <feature>: <source>`, where the source is `page:<id>` (a captured page), `behaviour:<key>`
   (a key of `behaviour.json`, such as `forms[0].fields`, `outsideHosts.<host>`, `interactions`, `redirects`),
@@ -32,6 +48,17 @@ rules of the `pikku-changes` skill, and these on top:
   replaces it (a hosted form becomes the app's own form and table, a tracker or error reporter is removed, fonts and pictures
   are served by the app, the page builder's hosting is the rebuilt app), or one that keeps it, in the body of the change that
   links to it: "Decision: keep <service>: <why>". Before filing, check each one against the plan's bodies.
+- A form hosted elsewhere that collects the owner's own answers (Google Forms, Typeform, Jotform, a form backend, a page
+  builder's form), linked or embedded, is part of the site: it becomes the app's own form, table and owner list, with
+  every field `behaviour.json` shows. Sensitive answers (health, safeguarding) are no reason to keep it hosted: rebuild
+  it, with an "Open question: ..." for who reads them and how long they are kept. What the person answered about other
+  sites or about payments does not cover it. It stays a link only when it is plainly someone else's form, or when the
+  capture did not reach its fields (an "Open question: ...").
+- A document or spreadsheet the site only links to (Google Sheets or Docs, a shared drive file) stays a link ("Decision:
+  keep ..."), with an "Open question: ..." about bringing it in: the capture does not hold its contents, so no table,
+  page or import comes from them.
+- A password-protected page whose content the capture could not see is no change of its own and gets no stand-in: it is
+  an "Open question: ..." in the data change (what is behind it and how it moves, since the old site goes away).
 - The site's own sub-domains and sibling apps are planned only as the person answered when asked (the site study's step 4):
   one left out is a link and an "Open question: ..." in the change that links to it.
 - A checkout, booking or payment the original runs on a hosted service (a shop's cart and checkout, a booking tool, a
@@ -63,13 +90,14 @@ rules of the `pikku-changes` skill, and these on top:
   form lists every field with its type, whether required, its options and any control beside it, and the validation and
   receipt the original shows.
 - Every `frontend` change lists the pages it builds in `"pages"`, as route paths: `"pages": ["/", "/about"]`. At most 5 pages per
-  change. `pikku changes done` compares exactly those pages with the original and refuses until each one matches.
+  change, and each page in one change only: the one that finishes it. `pikku changes done` compares exactly those pages with the original and refuses until each one matches.
 - Pages that share a template are one change, not one change each: every product page of a shop, every collection, every article,
   every event. Write one change for the template, list two or three of its routes as `"pages"` to check it on, and name every
   route that follows it in the body (language versions too): each page of `pages.txt` is named by its path in some change.
   A template the capture sampled (`templates.json`: its pattern, how many pages and the few captured) is named by its
   pattern and count, such as `/event-info/*` (548 pages), with its captured routes; its pages are records, not routes
-  written one by one. The catalogue (the products, the articles) belongs in the data change as records, not in pages. A plan of
+  written one by one. The catalogue (the products, the articles) belongs in the data change as records, not in pages;
+  the capture holds only the sampled pages' content, so an "Open question: ..." there says where the rest comes from. A plan of
   dozens of changes with one page each is a plan nobody can build or review.
 - A page the original does not have (an owner screen, a sign-in, an admin list, a page that is new in the rebuilt site) cannot be
   compared: list it in `"newPages"`, not in `"pages"`, e.g. `"newPages": ["/app/calendar"]`. A change with only new pages is not

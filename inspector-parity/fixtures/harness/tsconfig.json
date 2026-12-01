@@ -6,7 +6,10 @@
     "moduleResolution": "NodeNext",
     "strict": true,
     "skipLibCheck": true,
-    "noEmit": true
+    "noEmit": true,
+    "paths": {
+      "@pikku/harness": ["../../../packages/harness/src/index.ts"]
+    }
   },
   "include": ["src/**/*"]
 }

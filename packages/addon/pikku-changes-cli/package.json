@@ -62,6 +62,7 @@
     "@pikku/cli": "^0.12.219"
   },
   "dependencies": {
+    "@pikku/harness": "^0.12.0",
     "@pikku/knowledge": "^0.12.23"
   },
   "devDependencies": {

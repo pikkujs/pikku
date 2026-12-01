@@ -314,6 +314,7 @@
       "name": "@pikku/addon-changes-cli",
       "version": "0.12.2",
       "dependencies": {
+        "@pikku/harness": "^0.12.0",
         "@pikku/knowledge": "^0.12.23",
       },
       "devDependencies": {
@@ -411,6 +412,7 @@
         "@pikku/deploy-cloudflare": "^0.12.25",
         "@pikku/deploy-standalone": "^0.12.35",
         "@pikku/fetch": "^0.12.16",
+        "@pikku/harness": "^0.12.0",
         "@pikku/inspector": "^0.12.125",
         "@pikku/inspector-go": "^0.12.20",
         "@pikku/jose": "^0.12.11",
@@ -662,11 +664,19 @@
         "@pikku/core": "^0.12.144",
       },
     },
+    "packages/harness": {
+      "name": "@pikku/harness",
+      "version": "0.12.0",
+      "devDependencies": {
+        "@types/node": "^26.6.5",
+      },
+    },
     "packages/inspector": {
       "name": "@pikku/inspector",
       "version": "0.12.125",
       "dependencies": {
         "@openapi-contrib/json-schema-to-openapi-schema": "^4.3.4",
+        "@pikku/harness": "^0.12.0",
       },
       "devDependencies": {
         "@pikku/core": "^0.12.163",
@@ -2473,6 +2483,19 @@
         "@types/node": "^26",
       },
     },
+    "verifiers/harness": {
+      "name": "@pikku/verifiers-harness",
+      "dependencies": {
+        "@pikku/core": "workspace:*",
+      },
+      "devDependencies": {
+        "@pikku/cli": "workspace:*",
+        "@pikku/harness": "workspace:*",
+        "@standard-schema/spec": "^1.1.0",
+        "@types/node": "^26",
+        "zod": "^4",
+      },
+    },
     "verifiers/hmr": {
       "name": "@pikku/verifiers-hmr",
       "dependencies": {
@@ -3773,6 +3796,8 @@
 
     "@pikku/gateway-slack": ["@pikku/gateway-slack@workspace:packages/gateways/slack"],
 
+    "@pikku/harness": ["@pikku/harness@workspace:packages/harness"],
+
     "@pikku/inspector": ["@pikku/inspector@workspace:packages/inspector"],
 
     "@pikku/inspector-go": ["@pikku/inspector-go@workspace:packages/inspector-go"],
@@ -3972,6 +3997,8 @@
     "@pikku/verifiers-functions": ["@pikku/verifiers-functions@workspace:verifiers/functions"],
 
     "@pikku/verifiers-gateway": ["@pikku/verifiers-gateway@workspace:verifiers/gateway"],
+
+    "@pikku/verifiers-harness": ["@pikku/verifiers-harness@workspace:verifiers/harness"],
 
     "@pikku/verifiers-hmr": ["@pikku/verifiers-hmr@workspace:verifiers/hmr"],
 

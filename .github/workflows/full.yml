@@ -397,6 +397,7 @@ jobs:
             functions,
             disabled-functions,
             mock-answers,
+            harness,
             hmr,
             dev-bun,
             dev-port,

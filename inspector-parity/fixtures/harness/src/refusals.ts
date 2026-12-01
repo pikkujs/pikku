@@ -2,8 +2,8 @@ import {
   pikkuHarness,
   pikkuHarnessGate,
   pikkuHarnessGateAgent,
-  type Finding,
-} from './declare.js'
+  type HarnessFinding as Finding,
+} from '@pikku/harness'
 
 const makeGates = () => ['check']
 const paths = ['src/**']
