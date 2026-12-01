@@ -203,7 +203,10 @@ await check(
   }
 )
 await check('the bundle carries one copy of @pikku/core', () => {
-  const copies = bundle().match(/class QueueJobDiscardedError\d*\b/g) ?? []
+  // The constructor's own name assignment: a minified bundle writes the class
+  // as `X=class extends …`, and a second copy renames X but not this string.
+  const copies =
+    bundle().match(/this\.name\s*=\s*["']QueueJobDiscardedError["']/g) ?? []
   if (copies.length !== 1)
     throw new Error(`${copies.length} copies of QueueJobDiscardedError`)
 })
