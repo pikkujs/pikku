@@ -21,6 +21,9 @@ interface Recovery {
   mutated: string
 }
 
+/** Held by the one run that may mutate this project, from start to finish. */
+export const LOCK_FILE = '.pikku-mutate.lock'
+
 export class SourceChangedError extends Error {}
 
 const readIfPresent = (path: string): string | undefined => {
@@ -43,11 +46,45 @@ const isRunning = (pid: number): boolean => {
 
 export const createSourceGuard = (rootDir: string) => {
   const recoveryPath = join(rootDir, RECOVERY_FILE)
+  const lockPath = join(rootDir, LOCK_FILE)
   let active: Recovery | undefined
 
   const forget = () => rmSync(recoveryPath, { force: true })
 
   return {
+    /**
+     * Take the project for this run. Two runs in one project would share the
+     * recovery record, and the second one's record would replace the first's.
+     */
+    claim(): void {
+      for (let attempt = 0; ; attempt++) {
+        try {
+          writeFileSync(lockPath, String(process.pid), { flag: 'wx' })
+          return
+        } catch (error) {
+          if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error
+        }
+        const holder = Number.parseInt(readIfPresent(lockPath) ?? '', 10)
+        if (
+          holder !== process.pid &&
+          Number.isInteger(holder) &&
+          isRunning(holder)
+        )
+          throw new Error(
+            `Another scenario mutate (pid ${holder}) is running in this project. Wait for it to finish. ` +
+              `If that process is not scenario mutate, delete ${LOCK_FILE}.`
+          )
+        // Left by a run that died, or half written.
+        if (attempt > 0) throw new Error(`Could not take ${LOCK_FILE}.`)
+        rmSync(lockPath, { force: true })
+      }
+    },
+
+    release(): void {
+      if (readIfPresent(lockPath) === String(process.pid))
+        rmSync(lockPath, { force: true })
+    },
+
     /** Put `mutated` into `file`, which must still read as `original`. */
     apply(file: string, original: string, mutated: string): void {
       const path = resolve(rootDir, file)

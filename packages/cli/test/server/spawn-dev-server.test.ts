@@ -4,6 +4,7 @@ import {
   chmodSync,
   mkdtempSync,
   readFileSync,
+  existsSync,
   rmSync,
   writeFileSync,
 } from 'node:fs'
@@ -180,4 +181,41 @@ test('kill sends the signal it is given', async () => {
 
     assert.ok(await waitFor(() => !isAlive()), 'the server survived kill')
   })
+})
+
+test('a server whose pid cannot be recorded is not left running', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'spawn-dev-server-'))
+  const pidFile = join(dir, 'pid')
+  const pikku = join(dir, 'pikku')
+  writeFileSync(pikku, `#!/bin/sh\necho $$ > "${pidFile}"\nexec sleep 30\n`)
+  chmodSync(pikku, 0o755)
+  const { port, close } = await listenOnFreePort()
+  await close()
+  try {
+    await assert.rejects(
+      spawnDevServer({
+        cwd: dir,
+        port,
+        cli: { command: pikku, args: [] },
+        env: { PIKKU_SERVER_PID_FILE: join(dir, 'missing', 'servers') },
+        onOutput: () => {},
+      }),
+      /ENOENT/
+    )
+    // A server that was ended before it wrote anything is ended too.
+    await new Promise((resolve) => setTimeout(resolve, 1000))
+    if (!existsSync(pidFile)) return
+    const pid = Number(readFileSync(pidFile, 'utf8').trim())
+    const alive = () => {
+      try {
+        process.kill(pid, 0)
+        return true
+      } catch {
+        return false
+      }
+    }
+    assert.ok(await waitFor(() => !alive()), 'the server survived')
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
 })

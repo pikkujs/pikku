@@ -21,7 +21,10 @@ import {
   type MutationScore,
 } from './scenario-mutate-core.js'
 import { generateMutants } from './scenario-mutate-generate.js'
-import { createProcesses } from './scenario-mutate-processes.js'
+import {
+  createProcesses,
+  type ProcessRun,
+} from './scenario-mutate-processes.js'
 import { createSourceGuard } from './scenario-mutate-source.js'
 
 export interface ScenarioMutateReport extends MutationScore {
@@ -104,206 +107,229 @@ export const scenarioMutate = pikkuSessionlessFunc<
     const flowList = split(flows ?? '')
 
     const guard = createSourceGuard(rootDir)
-    // Before anything reads the source: an earlier run may have left a mutant.
-    const recovered = guard.recover()
-    if (recovered)
-      logger.warn(
-        `An earlier run stopped with a mutant in ${recovered}. The original is back.`
-      )
-
-    const generated = await generateMutants(
-      rootDir,
-      split(files),
-      split(exclude)
-    )
-    let mutants = pickMutants(generated.mutants, perFile)
-    if (maxMutants !== undefined) mutants = mutants.slice(0, maxMutants)
-    if (mutants.length === 0) {
-      throw new Error(
-        `No mutants were generated from --files ${files}. Check the globs match source files under ${rootDir} that contain behaviour (schemas, imports and config lines are skipped).`
-      )
-    }
-    const report = (results: MutantResult[]) => {
-      const score = scoreMutants(results)
-      const passed =
-        minScore === undefined || list
-          ? true
-          : score.killed + score.survived >= minMutants &&
-            meetsMinScore(score, minScore)
-      const inconclusiveByStage: ScenarioMutateReport['inconclusiveByStage'] =
-        {}
-      for (const result of results)
-        if (result.stage)
-          inconclusiveByStage[result.stage] =
-            (inconclusiveByStage[result.stage] ?? 0) + 1
-      return {
-        ...score,
-        environment,
-        flows: flowList,
-        minScore: minScore ?? null,
-        passed,
-        survivors: groupSurvivors(results),
-        inconclusiveByStage,
-      }
-    }
-    if (list) return { ...report([]), listed: mutants }
-
-    const cli = currentCliInvocation()
-    const cliArgs = (args: string[]) => [
-      ...cli.args,
-      ...args,
-      ...(config.configFile ? ['--config', config.configFile] : []),
-    ]
-    const processes = createProcesses()
-    const runCli = (args: string[]) =>
-      processes.run(cli.command, cliArgs(args), {
-        cwd: rootDir,
-        timeoutMs: stageTimeout,
-      })
-    const tscBin = findTsc(rootDir)
-    const runtime = currentRuntimeInvocation()
-    // The real compiler: `pikku scenario run --tsc-summary` does not fail on type errors.
-    const runTsc = (bin: string) =>
-      processes.run(
-        runtime.command,
-        [...runtime.args, bin, '--noEmit', '-p', tsconfig],
-        { cwd: rootDir, env: runtime.env, timeoutMs: stageTimeout }
-      )
-
-    // Set once a mutant has been in the source, so `.pikku` may be its output.
-    let mutated = false
-    let stopping = false
-    const onSignal = (signal: NodeJS.Signals) => {
-      if (stopping) return
-      stopping = true
-      processes.killAll()
-      try {
-        guard.restore()
-        if (mutated)
-          spawnSync(cli.command, cliArgs(['all']), {
-            cwd: rootDir,
-            stdio: 'ignore',
-            timeout: stageTimeout,
-          })
-      } catch (error) {
-        process.stderr.write(`${(error as Error).message}\n`)
-      }
-      processes.dispose()
-      process.exit(SIGNALS[signal as keyof typeof SIGNALS])
-    }
-    // After a hangup the terminal is gone, and a failed write must not end the
-    // process before the source is back.
-    const ignore = () => {}
-    process.stdout.on('error', ignore)
-    process.stderr.on('error', ignore)
-    // From here on, children run in their own process groups, which a terminal's
-    // signals do not reach.
-    for (const signal of Object.keys(SIGNALS)) process.on(signal, onSignal)
-
-    const results: MutantResult[] = []
+    // Listing changes nothing, so it does not take the project.
+    if (!list) guard.claim()
     try {
-      const baseline = tscBin ? await runTsc(tscBin) : undefined
-      if (baseline?.timedOut) throw new Error('The baseline tsc timed out.')
-      const typeCheck = baseline?.code === 0
-      if (!typeCheck)
+      // Before anything reads the source: an earlier run may have left a mutant.
+      const recovered = guard.recover()
+      if (recovered)
         logger.warn(
-          'Mutants are not type-checked, so one that does not compile is run anyway: ' +
-            (baseline
-              ? `the unmutated project does not pass tsc.\n${baseline.output.slice(-2000)}`
-              : 'typescript is not installed in the project.')
+          `An earlier run stopped with a mutant in ${recovered}. The original is back.`
         )
 
-      const scenarioArgs = [
-        'scenario',
-        'run',
-        environment,
-        '--flows',
-        flowList.join(','),
-        // The server has to be started per mutant: one that is already running
-        // serves the code it booted with.
-        '--spawn',
-        ...(apiUrl ? ['--apiUrl', apiUrl] : []),
+      const generated = await generateMutants(
+        rootDir,
+        split(files),
+        split(exclude)
+      )
+      let mutants = pickMutants(generated.mutants, perFile)
+      if (maxMutants !== undefined) mutants = mutants.slice(0, maxMutants)
+      if (mutants.length === 0) {
+        throw new Error(
+          `No mutants were generated from --files ${files}. Check the globs match source files under ${rootDir} that contain behaviour (schemas, imports and config lines are skipped).`
+        )
+      }
+      const report = (results: MutantResult[]) => {
+        const score = scoreMutants(results)
+        const passed =
+          minScore === undefined || list
+            ? true
+            : score.killed + score.survived >= minMutants &&
+              meetsMinScore(score, minScore)
+        const inconclusiveByStage: ScenarioMutateReport['inconclusiveByStage'] =
+          {}
+        for (const result of results)
+          if (result.stage)
+            inconclusiveByStage[result.stage] =
+              (inconclusiveByStage[result.stage] ?? 0) + 1
+        return {
+          ...score,
+          environment,
+          flows: flowList,
+          minScore: minScore ?? null,
+          passed,
+          survivors: groupSurvivors(results),
+          inconclusiveByStage,
+        }
+      }
+      if (list) return { ...report([]), listed: mutants }
+
+      const cli = currentCliInvocation()
+      const cliArgs = (args: string[]) => [
+        ...cli.args,
+        ...args,
+        // Absolute: the children run in the project root, not where this was run.
+        ...(config.configFile ? ['--config', resolve(config.configFile)] : []),
       ]
-
-      logger.info(`Checking ${flows} passes on the unmutated code…`)
-      const clean = await runCli(['all'])
-      if (clean.code !== 0)
-        throw new Error(
-          `Codegen fails on the unmutated project, so no mutant can be judged:\n${clean.output.slice(-2000)}`
-        )
-      const cleanRun = await runCli(scenarioArgs)
-      const cleanVerdict = classifyScenarioRun(cleanRun)
-      if (cleanVerdict !== 'survived')
-        throw new Error(
-          (cleanVerdict === 'killed'
-            ? `${flows} fails on the unmutated code: every mutant would count as killed. Fix the scenario first.`
-            : `${flows} did not run on the unmutated code (${cleanVerdict}): no mutant can be judged.`) +
-            `\n${cleanRun.output.slice(-2000)}`
-        )
-      logger.info(`Running ${mutants.length} mutants against ${flows}`)
-
-      const judge = async (mutant: Mutant): Promise<MutantResult> => {
-        const base = {
-          file: mutant.file,
-          mutator: mutant.mutator,
-          line: mutant.line,
-          replacement: mutant.replacement,
-        }
-        const inconclusive = (stage: InconclusiveStage): MutantResult => ({
-          ...base,
-          outcome: 'inconclusive',
-          stage,
+      const processes = createProcesses()
+      const runCli = (args: string[]) =>
+        processes.run(cli.command, cliArgs(args), {
+          cwd: rootDir,
+          timeoutMs: stageTimeout,
         })
-        const original = generated.sources.get(mutant.file)!
+      // The verdict is read from the lines kept for it, not the bounded tail.
+      const verdictOf = (run: ProcessRun) =>
+        classifyScenarioRun({
+          code: run.code,
+          output: run.report,
+          timedOut: run.timedOut,
+        })
+      const tscBin = findTsc(rootDir)
+      const runtime = currentRuntimeInvocation()
+      // The real compiler: `pikku scenario run --tsc-summary` does not fail on type errors.
+      const runTsc = (bin: string) =>
+        processes.run(
+          runtime.command,
+          [...runtime.args, bin, '--noEmit', '-p', tsconfig],
+          { cwd: rootDir, env: runtime.env, timeoutMs: stageTimeout }
+        )
+
+      // Set once a mutant has been in the source, so `.pikku` may be its output.
+      let mutated = false
+      let stopping = false
+      const onSignal = (signal: NodeJS.Signals) => {
+        if (stopping) return
+        stopping = true
+        processes.killAll()
         try {
-          guard.apply(
-            mutant.file,
-            original,
-            spliceMutant(original, mutant.location, mutant.replacement)
-          )
-          mutated = true
-          const codegen = await runCli(['all'])
-          if (codegen.timedOut) return inconclusive('timeout')
-          if (codegen.code !== 0) return inconclusive('codegen')
-          if (typeCheck) {
-            const tsc = await runTsc(tscBin!)
-            if (tsc.timedOut) return inconclusive('timeout')
-            if (tsc.code !== 0) return inconclusive('tsc')
-          }
-          const verdict = classifyScenarioRun(await runCli(scenarioArgs))
-          return verdict === 'killed' || verdict === 'survived'
-            ? { ...base, outcome: verdict }
-            : inconclusive(verdict)
-        } finally {
           guard.restore()
+          if (mutated) {
+            const regenerated = spawnSync(cli.command, cliArgs(['all']), {
+              cwd: rootDir,
+              stdio: 'ignore',
+              timeout: stageTimeout,
+            })
+            if (regenerated.status !== 0)
+              process.stderr.write(
+                "`pikku all` failed after the interrupt, so .pikku may still hold a mutant's output. Run it again before using the project.\n"
+              )
+          }
+        } catch (error) {
+          process.stderr.write(`${(error as Error).message}\n`)
+        }
+        guard.release()
+        processes.dispose()
+        process.exit(SIGNALS[signal as keyof typeof SIGNALS])
+      }
+      // After a hangup the terminal is gone, and a failed write must not end the
+      // process before the source is back.
+      const ignore = () => {}
+      process.stdout.on('error', ignore)
+      process.stderr.on('error', ignore)
+      // From here on, children run in their own process groups, which a terminal's
+      // signals do not reach.
+      for (const signal of Object.keys(SIGNALS)) process.on(signal, onSignal)
+
+      const results: MutantResult[] = []
+      try {
+        const scenarioArgs = [
+          'scenario',
+          'run',
+          environment,
+          '--flows',
+          flowList.join(','),
+          // The server has to be started per mutant: one that is already running
+          // serves the code it booted with.
+          '--spawn',
+          ...(apiUrl ? ['--apiUrl', apiUrl] : []),
+        ]
+
+        logger.info(`Checking ${flows} passes on the unmutated code…`)
+        const clean = await runCli(['all'])
+        if (clean.code !== 0)
+          throw new Error(
+            `Codegen fails on the unmutated project, so no mutant can be judged:\n${clean.output.slice(-2000)}`
+          )
+        const cleanRun = await runCli(scenarioArgs)
+        const cleanVerdict = verdictOf(cleanRun)
+        if (cleanVerdict !== 'survived')
+          throw new Error(
+            (cleanVerdict === 'killed'
+              ? `${flows} fails on the unmutated code: every mutant would count as killed. Fix the scenario first.`
+              : `${flows} did not run on the unmutated code (${cleanVerdict}): no mutant can be judged.`) +
+              `\n${cleanRun.output.slice(-2000)}`
+          )
+        // After codegen, so that a stale or missing `.pikku` does not fail the
+        // baseline and switch type-checking off for the whole run.
+        const baseline = tscBin ? await runTsc(tscBin) : undefined
+        if (baseline?.timedOut) throw new Error('The baseline tsc timed out.')
+        const typeCheck = baseline?.code === 0
+        if (!typeCheck)
+          logger.warn(
+            'Mutants are not type-checked, so one that does not compile is run anyway: ' +
+              (baseline
+                ? `the unmutated project does not pass tsc.\n${baseline.output.slice(-2000)}`
+                : 'typescript is not installed in the project.')
+          )
+
+        logger.info(`Running ${mutants.length} mutants against ${flows}`)
+
+        const judge = async (mutant: Mutant): Promise<MutantResult> => {
+          const base = {
+            file: mutant.file,
+            mutator: mutant.mutator,
+            line: mutant.line,
+            replacement: mutant.replacement,
+          }
+          const inconclusive = (stage: InconclusiveStage): MutantResult => ({
+            ...base,
+            outcome: 'inconclusive',
+            stage,
+          })
+          const original = generated.sources.get(mutant.file)!
+          try {
+            guard.apply(
+              mutant.file,
+              original,
+              spliceMutant(original, mutant.location, mutant.replacement)
+            )
+            mutated = true
+            const codegen = await runCli(['all'])
+            if (codegen.timedOut) return inconclusive('timeout')
+            if (codegen.code !== 0) return inconclusive('codegen')
+            if (typeCheck) {
+              const tsc = await runTsc(tscBin!)
+              if (tsc.timedOut) return inconclusive('timeout')
+              if (tsc.code !== 0) return inconclusive('tsc')
+            }
+            const verdict = verdictOf(await runCli(scenarioArgs))
+            return verdict === 'killed' || verdict === 'survived'
+              ? { ...base, outcome: verdict }
+              : inconclusive(verdict)
+          } finally {
+            guard.restore()
+          }
+        }
+
+        for (const [index, mutant] of mutants.entries()) {
+          const result = await judge(mutant)
+          results.push(result)
+          logger.info(
+            `[${index + 1}/${mutants.length}] ${mutant.file}:${mutant.line} ${mutant.mutator} → ${result.outcome}${result.stage ? ` (${result.stage})` : ''}`
+          )
+        }
+      } finally {
+        try {
+          // The last mutant's generated code is still on disk; put the clean one back.
+          if (mutated && (await runCli(['all'])).code !== 0)
+            logger.warn(
+              "`pikku all` failed after the run, so .pikku may still hold a mutant's output. Run it again before using the project."
+            )
+        } finally {
+          for (const signal of Object.keys(SIGNALS))
+            process.off(signal, onSignal)
+          process.stdout.off('error', ignore)
+          process.stderr.off('error', ignore)
+          processes.dispose()
         }
       }
 
-      for (const [index, mutant] of mutants.entries()) {
-        const result = await judge(mutant)
-        results.push(result)
-        logger.info(
-          `[${index + 1}/${mutants.length}] ${mutant.file}:${mutant.line} ${mutant.mutator} → ${result.outcome}${result.stage ? ` (${result.stage})` : ''}`
-        )
-      }
+      const finished = report(results)
+      if (!finished.passed) process.exitCode = 1
+      return finished
     } finally {
-      try {
-        // The last mutant's generated code is still on disk; put the clean one back.
-        if (mutated && (await runCli(['all'])).code !== 0)
-          logger.warn(
-            "`pikku all` failed after the run, so .pikku may still hold a mutant's output. Run it again before using the project."
-          )
-      } finally {
-        for (const signal of Object.keys(SIGNALS)) process.off(signal, onSignal)
-        process.stdout.off('error', ignore)
-        process.stderr.off('error', ignore)
-        processes.dispose()
-      }
+      if (!list) guard.release()
     }
-
-    const finished = report(results)
-    if (!finished.passed) process.exitCode = 1
-    return finished
   },
 })
 

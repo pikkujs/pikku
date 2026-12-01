@@ -161,9 +161,6 @@ export const spawnDevServer = async (
     stdio: 'pipe',
     detached: true,
   })
-  const pidFile = process.env[SERVER_PID_FILE_ENV]
-  if (pidFile && child.pid) appendFileSync(pidFile, `${child.pid}\n`)
-
   const barrier = createReadyBarrier('Server')
 
   const forward = (chunk: Buffer) => {
@@ -189,6 +186,17 @@ export const spawnDevServer = async (
       } catch {
         // Process group may already be gone
       }
+    }
+  }
+
+  const pidFile = { ...process.env, ...env }[SERVER_PID_FILE_ENV]
+  if (pidFile && child.pid) {
+    try {
+      appendFileSync(pidFile, `${child.pid}\n`)
+    } catch (error) {
+      // Nobody has been handed `stop` yet, so nobody else can end this server.
+      kill('SIGKILL')
+      throw error
     }
   }
 

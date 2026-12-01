@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { SERVER_PID_FILE_ENV } from '../../server/spawn-dev-server.js'
+import { createReportCollector } from './scenario-mutate-core.js'
 
 const MAX_OUTPUT = 512 * 1024
 /** How long a server has to stop by itself once its scenario run has ended. */
@@ -40,7 +41,10 @@ const waitForGroupExit = async (pid: number, timeoutMs: number) => {
 
 export interface ProcessRun {
   code: number | null
+  /** The last part of the output, for diagnostics. */
   output: string
+  /** The lines a verdict is read from, wherever in the output they were. */
+  report: string
   timedOut: boolean
 }
 
@@ -94,8 +98,10 @@ export const createProcesses = () => {
       })
       live.add(child)
       let output = ''
+      const report = createReportCollector()
       const append = (chunk: Buffer) => {
         output = (output + chunk).slice(-MAX_OUTPUT)
+        report.push(chunk.toString())
       }
       child.stdout.on('data', append)
       child.stderr.on('data', append)
@@ -131,7 +137,7 @@ export const createProcesses = () => {
         await waitForGroupExit(pid, SERVER_STOP_MS)
       }
       pidFiles.delete(pidFile)
-      return { code, output, timedOut }
+      return { code, output, report: report.text(), timedOut }
     },
 
     /** Kill everything still running. Synchronous, for a signal handler. */

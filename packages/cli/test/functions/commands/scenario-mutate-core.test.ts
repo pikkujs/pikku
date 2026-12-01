@@ -3,6 +3,7 @@ import { describe, test } from 'node:test'
 
 import {
   classifyScenarioRun,
+  createReportCollector,
   groupSurvivors,
   meetsMinScore,
   pickMutants,
@@ -100,6 +101,32 @@ describe('classifyScenarioRun', () => {
       classifyScenarioRun({ code: 1, output: 'Server exited with 1' }),
       'boot'
     )
+  })
+  test('a FAIL line is found through colour codes', () => {
+    assert.equal(
+      classifyScenarioRun({
+        code: 1,
+        output: '\u001b[31mFAIL x (3ms): boom\u001b[39m\n0/1 scenarios passed',
+      }),
+      'killed'
+    )
+  })
+  test('a FAIL line survives output far larger than the diagnostic tail', () => {
+    const collector = createReportCollector()
+    collector.push('FAIL x (3ms): boom\n')
+    for (let i = 0; i < 20_000; i++)
+      collector.push(`[server] ${'x'.repeat(80)}\n`)
+    collector.push('1/2 scenarios passed against ci')
+    assert.equal(
+      classifyScenarioRun({ code: 1, output: collector.text() }),
+      'killed'
+    )
+  })
+  test('the report keeps lines split across chunks and ignores the rest', () => {
+    const collector = createReportCollector()
+    collector.push('some log\nPA')
+    collector.push('SS a (1ms)\nnoise')
+    assert.equal(collector.text(), 'PASS a (1ms)\n')
   })
   test('a non-zero exit without a FAIL line is not a kill', () => {
     const passedThenDied = 'PASS x (3ms)\n1/1 scenarios passed against ci'
