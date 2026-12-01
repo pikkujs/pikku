@@ -205,6 +205,29 @@ describe('pages compare', () => {
 })
 
 describe('the capture script behind pikku ui pages capture', () => {
+  test('treats a cart or checkout path as one it never opens, the bare cart page too', async () => {
+    const mod: any = await loadSiteCapture()
+    for (const path of [
+      '/cart',
+      '/cart/',
+      '/cart/add',
+      '/checkout',
+      '/basket',
+      '/de/warenkorb',
+      '/kasse/',
+      '/en-gb/cart',
+    ])
+      assert.ok(mod.CHANGES_STATE.test(path), path)
+    for (const path of [
+      '/',
+      '/cartography',
+      '/blog/cart-abandonment',
+      '/shop/baskets',
+      '/kassel',
+    ])
+      assert.ok(!mod.CHANGES_STATE.test(path), path)
+  })
+
   test('is loaded with its capture, page list and picture download; pictures land in <out>/pictures with their file recorded', async () => {
     const site = await loadSiteCapture()
     assert.ok(site?.capture && site.pages && site.downloadPictures)
@@ -271,6 +294,138 @@ const CHROMIUM: unknown = await (async () => {
   }
   return null
 })()
+
+describe('the page list of a site', () => {
+  test('lists a page only linked through another host that moves to it, asking once and never for a cart or a query', async () => {
+    const site = (await loadSiteCapture()) as unknown as {
+      pages: (root: string) => Promise<string[]>
+    }
+    const links = [
+      'https://get.site.example/offer',
+      'https://get.site.example/offer',
+      'https://app.site.example/login',
+      'https://get.site.example/cart',
+      'https://get.site.example/go?token=1',
+      'https://elsewhere.example/offer',
+    ]
+    const asked: string[] = []
+    const real = globalThis.fetch
+    globalThis.fetch = (async (input: string, init?: RequestInit) => {
+      const url = new URL(input)
+      if (url.host !== 'www.site.example') {
+        asked.push(`${init?.redirect} ${url.href}`)
+        const to = url.pathname === '/offer' ? 'www' : 'login'
+        return new Response(null, {
+          status: 301,
+          headers: { location: `https://${to}.site.example${url.pathname}` },
+        })
+      }
+      const found = ['/', '/offer'].includes(url.pathname)
+      const response = new Response(
+        url.pathname === '/'
+          ? links.map((l) => `<a href="${l}">x</a>`).join('')
+          : '',
+        {
+          status: found ? 200 : 404,
+          headers: { 'content-type': 'text/html' },
+        }
+      )
+      Object.defineProperty(response, 'url', { value: url.href })
+      return response
+    }) as typeof fetch
+    try {
+      assert.deepEqual(await site.pages('https://www.site.example/'), [
+        'https://www.site.example/',
+        'https://www.site.example/offer',
+      ])
+    } finally {
+      globalThis.fetch = real
+    }
+    assert.deepEqual(asked.sort(), [
+      'manual https://app.site.example/login',
+      'manual https://get.site.example/offer',
+    ])
+  })
+})
+
+describe('the page list of a site with a sitemap index', () => {
+  test('reads a part named with a query, and no address inside a script', async () => {
+    const site = (await loadSiteCapture()) as unknown as {
+      pages: (root: string) => Promise<string[]>
+    }
+    const base = 'https://www.site.example'
+    const files: Record<string, string> = {
+      '/sitemap.xml': `<loc>${base}/products.xml?from=1&amp;to=9</loc>`,
+      '/products.xml?from=1&to=9': `<loc>${base}/products/comb</loc>`,
+      '/': `<script>list.innerHTML = '<a href="/'+item.url+'">'</script>`,
+      '/products/comb': '',
+    }
+    const asked: string[] = []
+    const real = globalThis.fetch
+    globalThis.fetch = (async (input: string) => {
+      const { pathname, search } = new URL(input)
+      asked.push(pathname)
+      const body = files[pathname + search]
+      const response = new Response(body ?? '', {
+        status: body === undefined ? 404 : 200,
+        headers: { 'content-type': 'text/html' },
+      })
+      Object.defineProperty(response, 'url', { value: input })
+      return response
+    }) as typeof fetch
+    try {
+      assert.deepEqual((await site.pages(`${base}/`)).sort(), [
+        `${base}/`,
+        `${base}/products/comb`,
+      ])
+      assert.ok(!asked.some((p) => p.includes('item.url')), asked.join(' '))
+    } finally {
+      globalThis.fetch = real
+    }
+  })
+})
+
+describe('the page list of a site that rate limits', () => {
+  test('asks again, and keeps a sitemap page that stays refused', async () => {
+    const site = (await loadSiteCapture()) as unknown as {
+      pages: (root: string) => Promise<string[]>
+    }
+    const base = 'https://www.site.example'
+    const calls: Record<string, number> = {}
+    const real = globalThis.fetch
+    globalThis.fetch = (async (input: string) => {
+      const { pathname } = new URL(input)
+      const call = (calls[pathname] = (calls[pathname] ?? 0) + 1)
+      const busy =
+        pathname === '/refused' ||
+        pathname === '/feed.atom' ||
+        (['/sitemap.xml', '/once'].includes(pathname) && call === 1)
+      const body =
+        pathname === '/sitemap.xml'
+          ? ['/once', '/refused'].map((p) => `<loc>${base}${p}</loc>`).join('')
+          : pathname === '/once'
+            ? '<a href="/after">x</a><a href="/feed.atom">y</a>'
+            : ''
+      const response = new Response(body, {
+        status: busy ? 429 : pathname === '/robots.txt' ? 404 : 200,
+        headers: { 'content-type': 'text/html', 'retry-after': '0' },
+      })
+      Object.defineProperty(response, 'url', { value: input })
+      return response
+    }) as typeof fetch
+    try {
+      assert.deepEqual((await site.pages(`${base}/`)).sort(), [
+        `${base}/`,
+        `${base}/after`,
+        `${base}/once`,
+        `${base}/refused`,
+      ])
+    } finally {
+      globalThis.fetch = real
+    }
+    assert.equal(calls['/refused'], 4)
+  })
+})
 
 describe('the capture of what a site relies on and does', () => {
   test(
@@ -627,13 +782,19 @@ describe('the site’s own other apps', () => {
       }
       const server = createServer((req, res) => {
         res.writeHead(200, { 'content-type': 'text/html' })
-        if ((req.headers.host ?? '').startsWith('app.'))
+        const host = req.headers.host ?? ''
+        // another name for the site: it lands back on it
+        if (host.startsWith('get.'))
+          res.end(
+            `<!doctype html><script>location.replace('http://' + location.host.slice(4) + '/offer')</script>`
+          )
+        else if (host.startsWith('app.'))
           res.end(
             '<!doctype html><title>Salon login</title><h1>Log in</h1><form><input type="email" name="email" aria-label="Email"><input type="password" name="password" aria-label="Password"><button>Log in</button></form>'
           )
         else
           res.end(
-            `<!doctype html><title>Site</title><h1>Home</h1><a href="http://app.site.localhost:${(server.address() as AddressInfo).port}/login">Salon finder</a><a href="https://elsewhere.example/">Other</a>`
+            `<!doctype html><title>Site</title><h1>Home</h1><a href="http://app.site.localhost:${(server.address() as AddressInfo).port}/login">Salon finder</a><a href="http://get.site.localhost:${(server.address() as AddressInfo).port}/offer">Offer</a><a href="https://elsewhere.example/">Other</a>`
           )
       })
       await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok))

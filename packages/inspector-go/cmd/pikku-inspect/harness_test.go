@@ -9,8 +9,8 @@ import (
 	"github.com/pikkujs/pikku/packages/inspector-go/internal/protocol"
 )
 
-// inspector-parity/fixtures/harness declares local stand-ins for the
-// @pikku/core/harness declarations, so it needs no install.
+// inspector-parity/fixtures/harness imports the real @pikku/harness declarations
+// from the workspace's source, so it needs no install.
 func inspectHarnessFixture(t *testing.T) protocol.Response {
 	t.Helper()
 	root, _ := filepath.Abs("../../../../inspector-parity/fixtures/harness")

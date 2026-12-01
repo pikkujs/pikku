@@ -18,7 +18,7 @@ import type {
 } from '@pikku/core/mcp'
 import type { AgentsMeta } from '@pikku/core/agent'
 import type { ScorerMeta } from '@pikku/core/agent-scorer'
-import type { HarnessesMeta, HarnessGateAgentsMeta } from '@pikku/core/harness'
+import type { HarnessesMeta, HarnessGateAgentsMeta } from '@pikku/harness'
 import type { CLIMeta } from '@pikku/core/cli'
 import type { CLICommandMeta } from '@pikku/core/cli'
 import type { NodesMeta } from '@pikku/core/node'

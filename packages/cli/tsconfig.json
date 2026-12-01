@@ -27,6 +27,9 @@
       "path": "../inspector/tsconfig.json"
     },
     {
+      "path": "../harness/tsconfig.json"
+    },
+    {
       "path": "../inspector-go/tsconfig.json"
     }
   ]

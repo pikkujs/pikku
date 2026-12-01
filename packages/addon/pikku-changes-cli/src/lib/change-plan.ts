@@ -151,6 +151,7 @@ export function planProblems(
     else refs.set(change.ref, index)
   })
 
+  const owners = new Map<string, number>()
   plan.forEach((change, index) => {
     for (const dep of change.dependsOn) {
       if (dep === change.ref)
@@ -170,6 +171,14 @@ export function planProblems(
         problems.push(
           `${label(change, index)}: it covers ${pages.length} pages. Split the pages into changes of at most ${MAX_CLONE_PAGES} pages each, each with its own "pages" list; a shared layout or theme goes in a first frontend change with the pages it is checked on.`
         )
+      for (const page of new Set(pages)) {
+        const owner = owners.get(page)
+        if (owner === undefined) owners.set(page, index)
+        else
+          problems.push(
+            `${label(change, index)}: ${label(plan[owner]!, owner)} already lists "${page}" in "pages". A page is compared with the original when its change is done, so it belongs to one change: the one that finishes it. Give the other change a page of its own, or merge the two.`
+          )
+      }
     }
     const words = change.body.split(/\s+/).filter(Boolean).length
     if (!words) return

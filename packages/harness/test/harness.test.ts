@@ -5,8 +5,8 @@ import {
   pikkuHarness,
   pikkuHarnessGate,
   pikkuHarnessGateAgent,
-} from '../../../src/wirings/harness/harness.js'
-import type { HarnessFinding } from '../../../src/wirings/harness/harness.types.js'
+} from '../src/harness.js'
+import type { HarnessFinding } from '../src/harness.types.js'
 
 const check = pikkuHarnessGate({
   name: 'check',

@@ -1,4 +1,5 @@
 import type { FunctionsMeta } from '@pikku/core/services'
+import { isHarnessFunction } from '@pikku/harness'
 import type { SerializedWorkflowGraphs } from '@pikku/inspector/workflow-graph'
 
 export type WiringFileMap = Map<string, { path: string; exportedName: string }>
@@ -29,9 +30,7 @@ export const isScenarioFunction = (
  * the scenario split. The partitions below leave it out of the app; whatever
  * runs a harness reads its gates from the generated harness meta.
  */
-export const isHarnessFunction = (
-  meta: FunctionsMeta[string] | undefined
-): boolean => meta?.harness === true
+export { isHarnessFunction }
 
 export const partitionScenarioFunctions = (
   files: WiringFileMap,

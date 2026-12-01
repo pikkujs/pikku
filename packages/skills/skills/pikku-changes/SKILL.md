@@ -80,13 +80,17 @@ public form's submit function is still hand-written. Plan within these limits:
 - A field is one column: text, long or rich (Markdown) text, a choice from a fixed list, yes/no, number, date or time,
   email, URL, money (whole minor units with a currency), image, or a relation to another collection. No JSON columns,
   other file uploads or many-to-many fields.
+- So a list inside a record (price tiers, several dates or links, gallery pictures) is a table of its own with a relation
+  to that record: the data change names it and its columns. Never an array, JSON or several values packed into one text
+  field.
 - Each table has a single-column primary key. In the app's own tables, a record cannot be deletable here if deleting it
   would cascade to, or clear, other rows.
 - An addon's table is edited only through a collection the addon publishes: the app can switch its operations and actions
   off and add checks, nothing more, and it has no image or relation fields.
 - It needs Better Auth and the scope tables: whoever uses `/admin` is granted the collections' `collections:` scopes. Keep the
   whole `collections` scope out of system roles.
-- SQLite and Postgres only.
+- SQLite and Postgres only. The project already has its database (`packages/functions/db/<engine>/`): a plan never
+  picks one.
 
 The command checks the plan and, if it refuses, names every problem: fix those and run it again.
 There is no field for questions: where you are unsure, write "Decision: ..." in the body. When it

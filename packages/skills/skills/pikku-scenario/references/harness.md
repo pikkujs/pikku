@@ -2,7 +2,7 @@
 
 A harness declares an agent that builds and the gates its work must pass. A
 gate is decided by code, a gate agent by a model; both report findings, never a
-score. The declarations live in `@pikku/core/harness` and are marked
+score. The declarations live in `@pikku/harness` (a dev dependency) and are marked
 experimental. None of it reaches the app or a deployment: a harness engine
 outside the app runs them (Pikku Studio's build harness).
 
@@ -14,7 +14,7 @@ import {
   pikkuHarnessGate,
   pikkuHarnessGateAgent,
   type HarnessFinding,
-} from '@pikku/core/harness'
+} from '@pikku/harness'
 import type { HarnessGateName } from '#pikku/harness/pikku-harness-gate-names.gen.js'
 
 export const typesGate = pikkuHarnessGate({
