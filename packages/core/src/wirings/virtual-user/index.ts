@@ -166,11 +166,5 @@ export {
   createCookieJar,
   type VirtualUserCookieJar,
 } from '../../services/virtual-user-cookie-jar.js'
-export {
-  postScenarioJson,
-  readVirtualUserHttpResponse,
-} from '../../services/virtual-users-service.js'
-export type {
-  VirtualUserHttpResponse,
-  ScenarioJsonRequest,
-} from '../../services/virtual-users-service.js'
+export { readVirtualUserHttpResponse } from '../../services/virtual-users-service.js'
+export type { VirtualUserHttpResponse } from '../../services/virtual-users-service.js'

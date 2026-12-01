@@ -90,7 +90,6 @@ describe('production barrels stay lean', () => {
     for (const name of [
       'createHttpVirtualUsers',
       'HttpVirtualUser',
-      'postScenarioJson',
       'readVirtualUserHttpResponse',
     ]) {
       assert.ok(

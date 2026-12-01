@@ -46,7 +46,7 @@ export type { TypedVirtualUsers }
 /** This project declares no scenario, feature or step, so there is no scenario wire. */
 export type TypedScenario<Out = unknown> = never & Out
 
-export { createCookieJar, postScenarioJson, readVirtualUserHttpResponse } from '@pikku/core/virtual-user'
+export { createCookieJar, readVirtualUserHttpResponse } from '@pikku/core/virtual-user'
 export type { VirtualUserHttpResponse } from '@pikku/core/virtual-user'
 `
 }
@@ -87,7 +87,8 @@ export type {
   ScenarioSurface,
   TestIdSelector,
 } from '@pikku/test/scenario'
-export { postScenarioJson, readVirtualUserHttpResponse } from '@pikku/core/virtual-user'
+export { postScenarioJson, type ScenarioJsonRequest } from '@pikku/test/scenario'
+export { readVirtualUserHttpResponse } from '@pikku/core/virtual-user'
 export type { VirtualUserHttpResponse } from '@pikku/core/virtual-user'
 
 /**

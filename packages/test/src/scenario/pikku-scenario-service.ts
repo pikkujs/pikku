@@ -106,6 +106,7 @@ export { SCENARIO_SURFACES } from './scenario-step.types.js'
 export { resolveScenarioSurfaces } from './scenario-surface.js'
 
 export { pollUntil, type PollOptions } from './scenario-poll.js'
+export { postScenarioJson, type ScenarioJsonRequest } from './scenario-http.js'
 export { composeStepProse, renderStepTemplate } from './scenario-prose.js'
 
 export { requireScenarioEnv } from './scenario-step-guards.js'
