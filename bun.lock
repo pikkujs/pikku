@@ -2839,7 +2839,10 @@
         "@pikku/schema-cfworker": "workspace:*",
       },
       "devDependencies": {
+        "@pikku/bun-server": "workspace:*",
         "@pikku/cli": "workspace:*",
+        "@pikku/deploy-standalone": "workspace:*",
+        "@pikku/schedule": "workspace:*",
         "@pikku/test": "workspace:*",
         "@standard-schema/spec": "^1.1.0",
         "@types/node": "^26",

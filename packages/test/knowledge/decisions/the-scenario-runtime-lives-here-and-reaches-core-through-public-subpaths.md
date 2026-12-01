@@ -48,6 +48,14 @@ surface and the code, and what this decision pins is how they relate to core.
   test fails when that list and the modules calling `addError` at the top level
   disagree.
 
+- **A deployed bundle carries none of it.** `verifiers/test-package` plans a
+  standalone deploy of a project with a step, a scenario and a feature and reads
+  the minified `bundle.js`: no `@pikku/test`, no `node:test`, no scenario or suite
+  class or message, none of the authored scenario names, with a core error class
+  and the app's own function as controls so the check cannot pass on an empty
+  bundle. It pins an invariant the scenario partition already kept; it did not
+  fail before the move.
+
 **What this rules out:** a core dependency on this package (the boundary script
 fails it), a deprecation re-export of `@pikku/core/scenario` (core would have to
 import this package), and a deep import into a core `dist` path from here.
