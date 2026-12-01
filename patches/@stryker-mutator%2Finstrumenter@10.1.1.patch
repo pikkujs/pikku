@@ -1,0 +1,46 @@
+diff --git a/dist/src/parsers/ts-parser.js b/dist/src/parsers/ts-parser.js
+index 4d2dd54647dd9cfe8271fe7849e208be79780db3..2335e7605a3792ce1a38e616c3d3e6f5a0ff850a 100644
+--- a/dist/src/parsers/ts-parser.js
++++ b/dist/src/parsers/ts-parser.js
+@@ -1,8 +1,12 @@
+-import { createRequire } from 'module';
+ import * as babel from '@babel/core';
++// Imported rather than looked up with require.resolve, which finds nothing
++// inside a `bun build --compile` binary.
++import presetTs from '@babel/preset-typescript';
++import presetReact from '@babel/preset-react';
++import decorators from '@babel/plugin-proposal-decorators';
++import explicitResource from '@babel/plugin-transform-explicit-resource-management';
+ import { AstFormat } from '../syntax/index.js';
+ const { types, parseAsync } = babel;
+-const require = createRequire(import.meta.url);
+ /**
+  * See https://babeljs.io/docs/en/babel-preset-typescript
+  * @param text The text to parse
+@@ -25,11 +29,11 @@ export async function parseTsx(text, fileName) {
+     };
+ }
+ const tsPreset = [
+-    [require.resolve('@babel/preset-typescript'), { ignoreExtensions: true }],
++    [presetTs, { ignoreExtensions: true }],
+ ];
+ const tsxPresets = [
+     ...tsPreset,
+-    require.resolve('@babel/preset-react'),
++    presetReact,
+ ];
+ async function parse(text, fileName, isTSX) {
+     const ast = await parseAsync(text, {
+@@ -42,10 +46,10 @@ async function parse(text, fileName, isTSX) {
+         presets: isTSX ? tsxPresets : tsPreset,
+         plugins: [
+             [
+-                require.resolve('@babel/plugin-proposal-decorators'),
++                decorators,
+                 { version: 'legacy' },
+             ],
+-            require.resolve('@babel/plugin-transform-explicit-resource-management'),
++            explicitResource,
+         ],
+     });
+     if (ast === null) {

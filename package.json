@@ -142,5 +142,9 @@
       "oxlint",
       "prettier --write"
     ]
+  },
+  "patchedDependencies": {
+    "@stryker-mutator/instrumenter@10.1.1": "patches/@stryker-mutator%2Finstrumenter@10.1.1.patch",
+    "@stryker-mutator/api@10.1.1": "patches/@stryker-mutator%2Fapi@10.1.1.patch"
   }
 }

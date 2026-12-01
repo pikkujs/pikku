@@ -1,4 +1,5 @@
 import { spawn, type ChildProcess } from 'node:child_process'
+import { appendFileSync } from 'node:fs'
 import { connect } from 'node:net'
 
 import { SERVER_READY_MARKER } from './server-ready.js'
@@ -92,6 +93,13 @@ export const createReadyBarrier = (label: string): ReadyBarrier => {
   }
 }
 
+/**
+ * Names a file that each spawned server's process group is appended to. The
+ * server runs in a group of its own, so a parent that has to be certain it is
+ * gone (`scenario mutate`) cannot reach it through the process that started it.
+ */
+export const SERVER_PID_FILE_ENV = 'PIKKU_SERVER_PID_FILE'
+
 export interface SpawnedServer {
   /** Kills the whole process group, so the server's own children go with it. */
   stop: () => void
@@ -146,6 +154,8 @@ export const spawnDevServer = async (
     stdio: 'pipe',
     detached: true,
   })
+  const pidFile = process.env[SERVER_PID_FILE_ENV]
+  if (pidFile && child.pid) appendFileSync(pidFile, `${child.pid}\n`)
 
   const barrier = createReadyBarrier('Server')
 

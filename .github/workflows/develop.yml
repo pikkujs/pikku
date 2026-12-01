@@ -410,6 +410,8 @@ jobs:
       - uses: ./.github/actions/build
         with:
           templates: 'false'
+      - name: Check the compiled pikku generates mutants
+        run: node scripts/check-cli-binary-mutants.mjs
 
   # The real-engine half of the column-constraint work: check names that must
   # not collide on a server that keeps them schema-wide, a rename that must not

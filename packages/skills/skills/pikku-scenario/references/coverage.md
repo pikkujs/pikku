@@ -78,7 +78,9 @@ pikku scenario mutate ci --files 'packages/functions/src/**/*.function.ts' \
   --flows sessionHealthScenario --min-score 80 --api-url http://localhost:4031
 ```
 
-- Needs `@stryker-mutator/core` (and `@stryker-mutator/typescript-checker`) in the project. Stryker only generates the mutants; it never runs the scenarios.
-- A survivor means a scenario never asserts on that behaviour: add the assertion, then run again. `value * 2` → `value / 2` surviving means nothing checks the doubled value.
-- Mutants that fail codegen, `tsc` or boot are **inconclusive** and count neither way. The score is `killed / (killed + survived)`; `--min-score` makes the command exit 1 below it.
-- It rewrites your source once per mutant and restores it afterwards, including on Ctrl-C. Use `--api-url` to run on a port no other server holds.
+- Nothing to install. `--list` shows the mutants a run would try without running them.
+- A survivor means no scenario noticed that change. Usually an assertion is missing (`value * 2` → `value / 2` surviving means nothing checks the doubled value), so add it and run again. It can also be an input that cannot tell the two apart, or a mutant that behaves the same as the original.
+- A mutant is killed only when a scenario prints `FAIL`. Codegen, `tsc`, boot, setup, timeout and a run that dies without a `FAIL` are **inconclusive** and count neither way. The score is `killed / (killed + survived)`; `--min-score` makes the command exit 1 below it.
+- The `tsc` stage is skipped, with a warning, when the unmutated project does not type-check or has no `typescript` installed.
+- It rewrites your source once per mutant, so do not edit those files during a run: it stops rather than overwrite your edit. It restores on exit, Ctrl-C and a closed terminal. After a `kill -9`, run it again and it restores from `.pikku-mutate-recovery.json`.
+- It starts its own server for every mutant, so the environment's port must be free. Use `--api-url` to pick another.
