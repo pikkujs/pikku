@@ -331,7 +331,10 @@ ENTRY
     # it's only needed for dev --coverage under bun, where node_modules exists.
     # @stryker-mutator/instrumenter imports svelte/compiler only to parse .svelte
     # files, and Svelte is not a dependency of the CLI.
-    bun build --compile "--target=$target" --external istanbul-lib-instrument --external svelte/compiler "--outfile=release/binaries/pikku-$suffix" dist/bin/pikku-bin.mjs
+    # --compile-autoload-package-json: a compiled binary reads no package.json at
+    # runtime without it, so importing the user's project (its #imports, and any
+    # package whose entry is not index.js) fails.
+    bun build --compile --compile-autoload-package-json "--target=$target" --external istanbul-lib-instrument --external svelte/compiler "--outfile=release/binaries/pikku-$suffix" dist/bin/pikku-bin.mjs
   done
 
   echo "Native binaries written to release/binaries/"

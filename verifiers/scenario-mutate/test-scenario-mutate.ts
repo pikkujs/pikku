@@ -54,7 +54,19 @@ const listening = () =>
   })
 
 const killLeftoverServers = () => {
-  spawnSync('pkill', ['-9', '-f', `pikku(\\.js)? dev --port ${PORT}`])
+  const server = new RegExp(`pikku(\\.js)? dev --port ${PORT}\\b`)
+  const { stdout } = spawnSync('ps', ['-A', '-o', 'pid=,args='], {
+    encoding: 'utf-8',
+  })
+  for (const line of stdout.split('\n')) {
+    const pid = Number.parseInt(line, 10)
+    if (!pid || !server.test(line)) continue
+    try {
+      process.kill(pid, 'SIGKILL')
+    } catch {
+      // already gone
+    }
+  }
 }
 
 const waitFor = async (

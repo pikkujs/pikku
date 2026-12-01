@@ -45,6 +45,17 @@ Bumping the version means redoing the patches. `bun build --compile` succeeds
 without them, so `scripts/check-cli-binary-mutants.mjs` runs the built binary in
 CI. `svelte/compiler` is left external: it only parses `.svelte` files.
 
+## The compiled binary
+
+Everything the command starts is this same CLI (`currentCliInvocation()`): the
+codegen children, the per-backend codegen and the spawned dev server, which used
+to be `npx pikku dev`. A `bun build --compile` binary has no script at
+`process.argv[1]` to run again, so the old form failed in it at the first
+`pikku all` of any project with a backend. The binary is built with
+`--compile-autoload-package-json`, without which it cannot import a project's
+`#imports` or packages (`better-auth`, `@pikku/core`).
+`scripts/check-cli-binary-mutants.mjs` runs a whole mutation test from it.
+
 ## The source is mutated in place
 
 A copy of the project was not used: a package in a monorepo resolves its

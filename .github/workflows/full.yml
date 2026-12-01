@@ -346,7 +346,9 @@ jobs:
         with:
           download-build: 'false'
       - uses: ./.github/actions/build
-      - name: Check the compiled pikku generates mutants
+      - name: Check the compiled pikku runs scenario mutate
+        env:
+          PIKKU_INSPECTOR_RS_BIN: ${{ github.workspace }}/packages/inspector-go/bin/pikku-inspect-rs
         run: node scripts/check-cli-binary-mutants.mjs
 
   codegen-perf:

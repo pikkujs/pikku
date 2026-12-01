@@ -3,6 +3,10 @@ import { appendFileSync } from 'node:fs'
 import { connect } from 'node:net'
 
 import { SERVER_READY_MARKER } from './server-ready.js'
+import {
+  currentCliInvocation,
+  type CliInvocation,
+} from '../utils/cli-invocation.js'
 
 /**
  * Rejects if anything is already listening on `port`.
@@ -121,6 +125,8 @@ export interface SpawnDevServerOptions {
   env?: NodeJS.ProcessEnv
   /** Where the server's own output goes. Defaults to this process's streams. */
   onOutput?: (text: string) => void
+  /** The pikku CLI to start. Defaults to this one. */
+  cli?: CliInvocation
 }
 
 /**
@@ -139,16 +145,17 @@ export const spawnDevServer = async (
     test = true,
     env,
     onOutput = (text) => process.stdout.write(text),
+    cli = currentCliInvocation(),
   } = options
 
   await assertPortFree(port, hostname)
 
-  const args = ['pikku', 'dev', '--port', String(port)]
+  const args = [...cli.args, 'dev', '--port', String(port)]
   if (backend) args.push('--backend', backend)
   if (coverage) args.push('--coverage')
   if (test) args.push('--test')
 
-  const child: ChildProcess = spawn('npx', args, {
+  const child: ChildProcess = spawn(cli.command, args, {
     cwd,
     env: { ...process.env, ...env },
     stdio: 'pipe',

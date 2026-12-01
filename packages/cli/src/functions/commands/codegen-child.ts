@@ -11,6 +11,7 @@ import {
   codegenFailureDiagnostics,
   failureTail,
 } from '../../utils/codegen-failure.js'
+import { currentCliInvocation } from '../../utils/cli-invocation.js'
 
 export type CodegenChildOptions = {
   command: string[]
@@ -109,12 +110,8 @@ export const runCodegenChild = (
   stateFile: string,
   options: CodegenChildOptions
 ): Promise<void> => {
-  const args = [
-    ...process.execArgv,
-    process.argv[1]!,
-    ...options.command,
-    `--stateOutput=${stateFile}`,
-  ]
+  const cli = currentCliInvocation()
+  const args = [...cli.args, ...options.command, `--stateOutput=${stateFile}`]
   if (options.config) args.push(`--config=${options.config}`)
   if (options.outDir) args.push(`--outDir=${options.outDir}`)
   if (options.backend) args.push(`--backend=${options.backend}`)
@@ -123,7 +120,7 @@ export const runCodegenChild = (
   if (options.security) args.push('--security')
 
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, args, {
+    const child = spawn(cli.command, args, {
       stdio: ['ignore', options.inheritStdout ? 'inherit' : 'ignore', 'pipe'],
       env: {
         ...process.env,
