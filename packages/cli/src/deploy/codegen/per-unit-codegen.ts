@@ -19,6 +19,10 @@ import { serializeInspectorState } from '@pikku/inspector'
 import type { DeploymentManifest, DeploymentUnit } from '@pikku/deploy'
 import { toSafeKebab } from '../analyzer/analyzer.js'
 import { renderContentBucketsFile } from '../../utils/content-buckets.js'
+import {
+  currentCliInvocation,
+  type CliInvocation,
+} from '../../utils/cli-invocation.js'
 
 const execFileAsync = promisify(execFile)
 
@@ -72,15 +76,11 @@ export interface PerUnitCodegenResult {
   errors: Array<{ unitName: string; error: string }>
 }
 
-/**
- * Resolve the pikku CLI binary path.
- *
- * Since deploy-apply runs inside the pikku process, we can find the binary
- * by looking at process.argv[1] (the script being executed).
- */
-export function resolvePikkuBin(): string {
-  return process.argv[1]
-}
+/** The CLI to re-execute: the script given, or this CLI. */
+export const resolvePikkuCli = (pikkuBin?: string): CliInvocation =>
+  pikkuBin
+    ? { command: process.execPath, args: [pikkuBin] }
+    : currentCliInvocation()
 
 /**
  * Re-executes `pikku all` as a child that writes a filtered tree elsewhere.
@@ -90,7 +90,7 @@ export function resolvePikkuBin(): string {
  * it sets neither the deploy flag nor the time limit.
  */
 export async function runPikkuAllChild(
-  pikkuBin: string,
+  pikku: CliInvocation,
   projectDir: string,
   args: string[],
   options: {
@@ -106,7 +106,7 @@ export async function runPikkuAllChild(
     timeoutMs = 60_000,
     env = {},
   } = options
-  await execFileAsync(process.execPath, [pikkuBin, command, ...args], {
+  await execFileAsync(pikku.command, [...pikku.args, command, ...args], {
     cwd: projectDir,
     timeout: timeoutMs,
     maxBuffer: 64 * 1024 * 1024,
@@ -152,7 +152,7 @@ export async function generateBackendCodegen(
 }> {
   const { projectDir, backends, inspectorState, onProgress } = options
   const outRoot = options.outRoot ?? join(projectDir, '.pikku', 'backends')
-  const pikkuBin = options.pikkuBin ?? resolvePikkuBin()
+  const pikku = resolvePikkuCli(options.pikkuBin)
   const backendDirs = new Map<string, string>()
   const errors: Array<{ backend: string; error: string }> = []
   if (backends.length === 0) return { backendDirs, errors }
@@ -174,7 +174,7 @@ export async function generateBackendCodegen(
       const dir = join(outRoot, name)
       try {
         await mkdir(dir, { recursive: true })
-        await runPikkuAllChild(pikkuBin, projectDir, [
+        await runPikkuAllChild(pikku, projectDir, [
           `--backend=${name}`,
           `--stateInput=${stateFilePath}`,
           `--outDir=${dir}`,
@@ -438,7 +438,7 @@ export async function generatePerUnitCodegen(
   const workflowQueues = options.workflowQueues ?? true
 
   const baseDir = options.deployDir ?? join(projectDir, '.deploy')
-  const pikkuBin = options.pikkuBin ?? resolvePikkuBin()
+  const pikku = resolvePikkuCli(options.pikkuBin)
 
   const unitPikkuDirs = new Map<string, string>()
   const errors: Array<{ unitName: string; error: string }> = []
@@ -482,7 +482,7 @@ export async function generatePerUnitCodegen(
       const workflowMetaNames = collectWorkflowMetaNames(unit, workflowQueues)
 
       try {
-        await runPikkuAllChild(pikkuBin, projectDir, [
+        await runPikkuAllChild(pikku, projectDir, [
           `--stateInput=${stateFilePath}`,
           `--names=${namesArg}`,
           ...(workflowMetaNames.length > 0

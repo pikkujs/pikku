@@ -9,7 +9,7 @@ import {
 } from 'node:fs'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
-import { delimiter, join } from 'node:path'
+import { join } from 'node:path'
 
 import {
   assertPortFree,
@@ -103,7 +103,7 @@ test('a server that goes quiet times out rather than hanging', async () => {
   )
 })
 
-/** Spawns a stand-in for `npx`, so this needs no built app. */
+/** Spawns a stand-in for the CLI, so this needs no built app. */
 const withSpawnedServer = async (
   run: (
     server: Awaited<ReturnType<typeof spawnDevServer>>,
@@ -112,16 +112,20 @@ const withSpawnedServer = async (
 ) => {
   const dir = mkdtempSync(join(tmpdir(), 'spawn-dev-server-'))
   const pidFile = join(dir, 'pid')
-  const npx = join(dir, 'npx')
-  writeFileSync(npx, `#!/bin/sh\necho $$ > "${pidFile}"\nexec sleep 30\n`)
-  chmodSync(npx, 0o755)
+  const pikku = join(dir, 'pikku')
+  const argsFile = join(dir, 'args')
+  writeFileSync(
+    pikku,
+    `#!/bin/sh\necho "$@" > "${argsFile}"\necho $$ > "${pidFile}"\nexec sleep 30\n`
+  )
+  chmodSync(pikku, 0o755)
   const { port, close } = await listenOnFreePort()
   await close()
 
   const server = await spawnDevServer({
     cwd: dir,
     port,
-    env: { PATH: `${dir}${delimiter}${process.env.PATH}` },
+    cli: { command: pikku, args: ['--self'] },
     onOutput: () => {},
   })
   let pid = 0
@@ -130,6 +134,8 @@ const withSpawnedServer = async (
       pid = Number(readFileSync(pidFile, 'utf8').trim())
       return pid > 0
     })
+    const args = readFileSync(argsFile, 'utf8').trim()
+    assert.equal(args, `--self dev --port ${port} --test`)
     await run(server, () => {
       try {
         process.kill(pid, 0)

@@ -5,8 +5,14 @@ import {
 } from '../../server/spawn-dev-server.js'
 import { selectBackends } from '../../utils/select-backends.js'
 import { createLinePrefixer } from './dev-frontends.js'
+import { currentCliInvocation } from '../../utils/cli-invocation.js'
 import { resolveDevPort } from './environment.js'
 import type { PikkuEnvironment } from './environment.js'
+
+const selfCommand = () => {
+  const cli = currentCliInvocation()
+  return { execPath: cli.command, leading: cli.args }
+}
 
 /** The signal a backend process takes as "the parent finished a codegen pass". */
 export const BACKEND_RELOAD_SIGNAL = 'SIGUSR2'
@@ -156,7 +162,7 @@ export type StartBackendsOptions = {
   write: (line: string) => void
   readyTimeoutMs?: number
   spawnImpl?: typeof spawn
-  /** Defaults to this CLI's own script, run with this runtime. */
+  /** Defaults to this CLI. */
   command?: { execPath: string; leading: string[] }
 }
 
@@ -172,10 +178,7 @@ export const startDevBackends = async ({
   write,
   readyTimeoutMs,
   spawnImpl = spawn,
-  command = {
-    execPath: process.execPath,
-    leading: [...process.execArgv, process.argv[1]!],
-  },
+  command = selfCommand(),
 }: StartBackendsOptions): Promise<RunningBackends> => {
   for (const { port } of processes) await assertPortFree(port)
   const width = Math.max(0, ...processes.map((p) => p.name.length))

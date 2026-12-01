@@ -1,6 +1,6 @@
 import {
   runPikkuAllChild,
-  resolvePikkuBin,
+  resolvePikkuCli,
 } from '../deploy/codegen/per-unit-codegen.js'
 import { ROOT_CONFIG_ENV } from './project-packages.js'
 
@@ -70,11 +70,11 @@ export const runPikkuPackagePasses = async (
   onPass?: (pkg: ListedPackage) => void,
   command: PackagePassCommand = 'all'
 ): Promise<void> => {
-  const pikkuBin = resolvePikkuBin()
+  const pikku = resolvePikkuCli()
   for (const pkg of packages) {
     onPass?.(pkg)
     try {
-      await runPikkuAllChild(pikkuBin, pkg.dir, [], {
+      await runPikkuAllChild(pikku, pkg.dir, [], {
         command,
         deployCodegen: false,
         timeoutMs: 0,
