@@ -3,6 +3,7 @@
  * choosing a diverse sample, classifying a run, and scoring. No IO, so it is
  * tested without a server or a project.
  */
+import { stripVTControlCharacters } from 'node:util'
 
 export interface MutantLocation {
   start: { line: number; column: number }
@@ -113,13 +114,49 @@ export const classifyScenarioRun = (
   run: StageRun
 ): 'killed' | 'survived' | InconclusiveStage => {
   if (run.timedOut) return 'timeout'
-  const out = run.output
+  // A logger that colours its output starts a line with an escape sequence.
+  const out = stripVTControlCharacters(run.output)
   if (/^\s*FAIL /m.test(out)) return 'killed'
   const reported =
     /\d+\/\d+ scenarios passed/.test(out) || /^\s*PASS /m.test(out)
   if (reported && run.code === 0) return 'survived'
   if (/Server exited/.test(out)) return 'boot'
   return reported ? 'crash' : 'setup'
+}
+
+/** The lines `classifyScenarioRun` reads. */
+const REPORT_LINE = /^\s*(PASS|FAIL) |\d+\/\d+ scenarios passed|Server exited/
+
+/**
+ * Keeps the lines a verdict is read from, as they stream by. The output kept for
+ * diagnostics is a bounded tail, and a `FAIL` line printed early in a long run
+ * would fall out of it.
+ */
+export const createReportCollector = (maxLines = 5000) => {
+  const lines: string[] = []
+  let partial = ''
+  let passes = 0
+  const take = (raw: string) => {
+    const line = stripVTControlCharacters(raw)
+    if (!REPORT_LINE.test(line) || lines.length >= maxLines) return
+    // `PASS` lines say nothing a verdict needs, so they never crowd out a `FAIL`.
+    if (/^\s*PASS /.test(line) && passes++ >= maxLines / 5) return
+    lines.push(line)
+  }
+  return {
+    push(chunk: string): void {
+      const parts = (partial + chunk).split('\n')
+      partial = parts.pop()!
+      for (const part of parts) take(part)
+    },
+    text(): string {
+      const tail =
+        partial && REPORT_LINE.test(stripVTControlCharacters(partial))
+      return [...lines, ...(tail ? [stripVTControlCharacters(partial)] : [])]
+        .map((line) => `${line}\n`)
+        .join('')
+    },
+  }
 }
 
 export interface MutationScore {

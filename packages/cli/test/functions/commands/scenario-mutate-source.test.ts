@@ -1,11 +1,18 @@
 import assert from 'node:assert/strict'
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, test } from 'node:test'
 
 import {
+  LOCK_FILE,
   RECOVERY_FILE,
   createSourceGuard,
 } from '../../../src/functions/commands/scenario-mutate-source.js'
@@ -73,6 +80,26 @@ describe('scenario mutate source guard', () => {
     assert.throws(() => createSourceGuard(dir).recover(), /has changed since/)
     assert.equal(read(), 'edited')
     assert.ok(saved())
+  })
+
+  test('a project belongs to one run at a time', () => {
+    // Another live process: the parent of this one.
+    writeFileSync(join(dir, LOCK_FILE), String(process.ppid))
+    assert.throws(() => createSourceGuard(dir).claim(), /Another/)
+    rmSync(join(dir, LOCK_FILE))
+    const guard = createSourceGuard(dir)
+    guard.claim()
+    guard.release()
+    assert.ok(!existsSync(join(dir, LOCK_FILE)))
+  })
+
+  test('a lock left by a dead run is taken over', () => {
+    writeFileSync(join(dir, LOCK_FILE), String(DEAD_PID))
+    createSourceGuard(dir).claim()
+    assert.equal(
+      readFileSync(join(dir, LOCK_FILE), 'utf8'),
+      String(process.pid)
+    )
   })
 
   test('does not touch the file of a run that is still going', () => {

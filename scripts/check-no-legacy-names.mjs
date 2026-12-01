@@ -22,7 +22,10 @@ const ALLOWED_FILES = [
   /(^|\/)bun\.lock$/,
   // Applied migrations are history, and the rename migrations must name the
   // column they rename.
-  /^(templates|recipes|verifiers)\/[^/]+\/db\/[^/]+\/\d{4}-[^/]*\.sql$/,
+  /^(templates|recipes)\/[^/]+\/db\/[^/]+\/\d{4}-[^/]*\.sql$/,
+  // The scenario mutate verifier carries a copy of that history, and nothing
+  // else under verifiers/ may: a new migration there is new code.
+  /^verifiers\/scenario-mutate\/db\/[^/]+\/\d{4}-[^/]*\.sql$/,
   // The upgrade guide has to name what it renames, or nobody can search for it.
   /^docs\/MIGRATION\.md$/,
 ]

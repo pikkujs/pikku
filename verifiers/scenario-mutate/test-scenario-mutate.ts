@@ -6,12 +6,13 @@
  *
  * 1. A `--files` glob that matches nothing fails.
  * 2. A scenario that cannot run on clean code cannot judge mutants.
- * 3. SIGINT and SIGHUP while a mutant is spliced in put the original back and
- *    leave no server running.
- * 4. After SIGKILL, which nothing can handle, the next run puts the original back.
- * 5. A file edited during a run is never overwritten.
- * 6. A mutant that loops forever leaves no server behind.
- * 7. The whole chain: a kill, a survivor, the gate, the source intact.
+ * 3. A second run in the same project is refused, and the first is not harmed.
+ * 4. SIGINT and SIGHUP while a mutant is spliced in put the original back, exit
+ *    through the handler that does it, and leave no server running.
+ * 5. After SIGKILL, which nothing can handle, the next run puts the original back.
+ * 6. A file edited during a run is never overwritten.
+ * 7. A mutant that loops forever reaches the scenario and leaves no server behind.
+ * 8. The whole chain: a kill, a survivor, the gate, the source intact.
  *
  * The signal cases wait to see the file change before acting, so none of them
  * can pass by being early.
@@ -21,7 +22,6 @@ import { spawn, spawnSync, type ChildProcess } from 'child_process'
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import { connect } from 'net'
 import { join } from 'path'
-import { execCli } from '../exec-cli.js'
 
 const PROJECT_DIR = process.cwd()
 const REPO_ROOT = join(PROJECT_DIR, '..', '..')
@@ -35,6 +35,24 @@ let failures = 0
 const record = (name: string, error?: string) => {
   if (error) failures++
   console.log(`${error ? '✗' : '✓'} ${name}${error ? `\n    ${error}` : ''}`)
+}
+
+/**
+ * Runs the CLI to the end with an argument array, so that a path with a space in
+ * it stays one argument. A timeout or a signal is its own result, not an exit.
+ */
+const runMutate = (args: string[], timeout: number) => {
+  const result = spawnSync(process.execPath, [PIKKU_BIN, ...args], {
+    cwd: PROJECT_DIR,
+    encoding: 'utf-8',
+    timeout,
+    maxBuffer: 64 * 1024 * 1024,
+  })
+  return {
+    code: result.status,
+    ended: result.signal ?? (result.error ? String(result.error) : undefined),
+    output: `${result.stderr}${result.stdout}`,
+  }
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
@@ -131,42 +149,50 @@ const check = async (
 
 // 1. A glob that matches nothing is an error, not an empty pass.
 {
-  const name = 'a --files glob that matches nothing fails the run'
-  let message = 'exited zero'
-  try {
-    execCli(
-      `${process.execPath} ${PIKKU_BIN} scenario mutate local --files src/does-not-exist.ts --flows arithmeticScenario`,
-      { cwd: PROJECT_DIR, timeout: 240_000 }
-    )
-  } catch (error) {
-    message = (error as Error).message
-  }
+  const { code, ended, output } = runMutate(
+    [
+      'scenario',
+      'mutate',
+      'local',
+      '--files',
+      'src/does-not-exist.ts',
+      '--flows',
+      'arithmeticScenario',
+    ],
+    240_000
+  )
   record(
-    name,
-    /No mutants were generated/.test(message)
+    'a --files glob that matches nothing fails the run',
+    !ended && code !== 0 && /No mutants were generated/.test(output)
       ? undefined
-      : `expected a non-zero exit saying no mutants were generated, got: ${message.slice(0, 400)}`
+      : `expected a non-zero exit saying no mutants were generated (exit ${code}, ${ended ?? 'ended itself'}), got: ${output.slice(-400)}`
   )
 }
 
 // 2. A scenario that does not run on clean code cannot judge mutants.
 {
-  const name = 'a scenario that cannot run on the unmutated code is refused'
-  let message = 'exited zero'
-  try {
-    execCli(
-      `${process.execPath} ${PIKKU_BIN} scenario mutate local --files ${TARGET} --flows noSuchScenario --max-mutants 1`,
-      { cwd: PROJECT_DIR, timeout: 480_000 }
-    )
-  } catch (error) {
-    message = (error as Error).message
-  }
+  const { code, ended, output } = runMutate(
+    [
+      'scenario',
+      'mutate',
+      'local',
+      '--files',
+      TARGET,
+      '--flows',
+      'noSuchScenario',
+      '--max-mutants',
+      '1',
+    ],
+    480_000
+  )
   record(
-    name,
-    /(fails|did not run) on the unmutated code/.test(message) &&
-      /Unknown scenario\(s\): noSuchScenario/.test(message)
+    'a scenario that cannot run on the unmutated code is refused',
+    !ended &&
+      code !== 0 &&
+      /did not run on the unmutated code/.test(output) &&
+      /Unknown scenario\(s\): noSuchScenario/.test(output)
       ? undefined
-      : `expected a refusal naming the unmutated code, got: ${message.slice(0, 400)}`
+      : `expected a refusal naming the unmutated code (exit ${code}, ${ended ?? 'ended itself'}), got: ${output.slice(-400)}`
   )
 }
 
@@ -184,7 +210,11 @@ for (const signal of ['SIGINT', 'SIGHUP'] as const) {
         return `no mutant was ever served:\n${run.output()}`
       }
       run.child.kill(signal)
-      await run.exited
+      const code = await run.exited
+      // Only the handler that restores the source exits with these.
+      const expected = { SIGINT: 130, SIGHUP: 129 }[signal]
+      if (code !== expected)
+        return `exited ${code}, not ${expected}, so the handler did not run:\n${run.output()}`
       if (source() !== original) return 'the source still holds the mutant'
       if (!(await waitFor(async () => !(await listening()), 10_000)))
         return `a server is still listening on ${PORT}`
@@ -192,6 +222,29 @@ for (const signal of ['SIGINT', 'SIGHUP'] as const) {
     }
   )
 }
+
+// 3b. Two runs in one project would share one recovery record.
+await check(
+  'a second run in the same project is refused and the first run is not harmed',
+  async (original) => {
+    const first = startMutate(['--max-mutants', '3'])
+    if (!(await waitFor(() => source() !== original))) {
+      first.child.kill('SIGKILL')
+      return `the first run never put a mutant into the source:\n${first.output()}`
+    }
+    const second = startMutate(['--max-mutants', '3'])
+    const code = await second.exited
+    const refused = code !== 0 && second.said(/Another scenario mutate/)
+    const mutated = source() !== original
+    first.child.kill('SIGINT')
+    await first.exited
+    if (!refused)
+      return `the second run was not refused (exit ${code}):\n${second.output()}`
+    if (!mutated) return "the second run changed the first run's source"
+    if (source() !== original)
+      return 'the first run could not put the original back'
+  }
+)
 
 // 4. SIGKILL runs no handler, so the next run has to repair the source.
 await check(
@@ -265,8 +318,10 @@ await check(
       'StringLiteral,ArrayDeclaration,ArithmeticOperator,ArrowFunction,ObjectLiteral,EqualityOperator,ConditionalExpression,BlockStatement,AssignmentOperator',
     ])
     await run.exited
-    if (!run.said(/UpdateOperator → /))
-      return `the looping mutant was not run:\n${run.output()}`
+    // Killed by the scenario failing, or ended by the stage timeout: either way
+    // the loop ran. Survived, or stopped before the scenario, did not.
+    if (!run.said(/UpdateOperator → (killed|inconclusive \(timeout\))/))
+      return `the looping mutant did not reach the scenario stage:\n${run.output()}`
     if (!(await waitFor(async () => !(await listening()), 5_000)))
       return `a server is still listening on ${PORT}:\n${run.output()}`
     if (source() !== looping) return 'the source was not restored'
@@ -278,21 +333,24 @@ await check(
   const name =
     'kills the mutant the scenario asserts on, reports the one it does not, fails the gate'
   const original = readFileSync(TARGET_PATH, 'utf-8')
-  let output = ''
-  let exited = 'exited zero'
-  try {
-    execCli(
-      `${process.execPath} ${PIKKU_BIN} scenario mutate local --files ${TARGET} --flows arithmeticScenario --min-score 100`,
-      { cwd: PROJECT_DIR, timeout: 480_000 }
-    )
-  } catch (error) {
-    exited = 'non-zero'
-    output = (error as Error).message
-  }
+  const { code, ended, output } = runMutate(
+    [
+      'scenario',
+      'mutate',
+      'local',
+      '--files',
+      TARGET,
+      '--flows',
+      'arithmeticScenario',
+      '--min-score',
+      '100',
+    ],
+    480_000
+  )
   const problems = [
-    exited === 'non-zero'
+    !ended && code === 1
       ? ''
-      : 'the --min-score 100 gate did not fail the run',
+      : `the --min-score 100 gate did not fail the run (exit ${code}, ${ended ?? 'ended itself'})`,
     /arithmetic\.functions\.ts:\d+ ArithmeticOperator → killed/.test(output)
       ? ''
       : 'no killed mutant reported',

@@ -69,6 +69,9 @@ the guarantees are on the one writer of user source
 - the original is written to `.pikku-mutate-recovery.json` before the file is
   touched, and the next run restores from it after a SIGKILL or a power loss;
 - SIGINT, SIGTERM and SIGHUP restore before exiting.
+- a run holds `.pikku-mutate.lock` for its whole length, so a second run in the
+  same project is refused instead of replacing the first one's recovery record;
+  `--list` changes nothing and does not take it.
 
 ## Gotchas
 
@@ -76,6 +79,12 @@ the guarantees are on the one writer of user source
   has its own process group, so killing `scenario run` does not reach it.
   `spawnDevServer` appends the group to `PIKKU_SERVER_PID_FILE`, and the command
   SIGKILLs whatever is still running.
+- The verdict is read from the report lines (`PASS`, `FAIL`, the summary,
+  `Server exited`) collected as the output streams by, with colour codes
+  removed, because the output kept for diagnostics is a bounded tail and an early
+  `FAIL` would fall out of it.
+- The baseline `tsc` runs after the clean codegen, so stale generated imports do
+  not switch type-checking off for the whole run.
 - The clean code is run first: a scenario that already fails (or never runs)
   would otherwise "kill" every mutant and report 100%.
 - The baseline `tsc` must pass for mutants to be type-checked; the command warns
