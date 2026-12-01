@@ -11,7 +11,7 @@ import type {
   ScenarioArtifact,
   ScenarioBrowserFailure,
   ScenarioBrowserProvider,
-} from '@pikku/core/scenario'
+} from '@pikku/test/scenario'
 import type { ResolvedVirtualUser } from '@pikku/core/services'
 import type { VirtualUserStatementMint } from '@pikku/core/virtual-user'
 

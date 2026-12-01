@@ -7,7 +7,6 @@ import type {
 } from '../../src/types/core.types.js'
 import type { PikkuRPC } from '../../src/wirings/rpc/rpc-types.js'
 import type { PikkuWorkflowWire } from '../../src/wirings/workflow/workflow.types.js'
-import type { PikkuScenarioWire } from '../../src/wirings/workflow/scenario.types.js'
 import type { ScenarioVirtualUsers } from '../../src/services/virtual-users-service.js'
 
 interface CredentialsMap {
@@ -25,7 +24,7 @@ type TypedWire = PikkuWire<
   never,
   PikkuWorkflowWire,
   unknown,
-  PikkuScenarioWire<any>,
+  any,
   ScenarioVirtualUsers,
   CredentialsMap
 >

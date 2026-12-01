@@ -1,10 +1,12 @@
 import { getAllPackageStates } from '@pikku/core/state'
-import { clearRuntimeCaches } from '@pikku/core/internal/test-kit'
+import { resetFeatures } from './scenario/feature.js'
 
 /**
- * Clears all runtime caches between test scenarios without touching registered
- * routes, functions, or middleware groups (which are set at module load time
- * and must persist for the whole test run).
+ * Resets the per-scenario runtime state between test scenarios without touching
+ * registered routes, functions, or middleware groups (which are set at module
+ * load time and must persist for the whole test run). The caches core builds
+ * from those registrations stay valid for the same reason; a test that does
+ * change registrations calls `resetPikkuState()`, which empties them.
  *
  * Call this alongside your DB snapshot restore in your Before hook:
  *
@@ -16,6 +18,9 @@ import { clearRuntimeCaches } from '@pikku/core/internal/test-kit'
  * })
  * ```
  *
+ * Also forgets the scenario features registered through `addFeature`, which
+ * live outside `pikkuState` and so outlive `resetPikkuState()`.
+ *
  * Only works when NODE_ENV === 'test'. Logs an error and returns otherwise.
  */
 export const clearPikkuRuntimeState = (): void => {
@@ -26,7 +31,7 @@ export const clearPikkuRuntimeState = (): void => {
     return
   }
 
-  clearRuntimeCaches()
+  resetFeatures()
 
   for (const packageState of getAllPackageStates().values()) {
     packageState.package.singletonServices = null

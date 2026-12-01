@@ -1,0 +1,11 @@
+{
+  "name": "@pikku/verifiers-test-package-with-scenarios",
+  "type": "module",
+  "private": true,
+  "description": "A project that declares a step, a scenario and a feature, so the generated scenario barrel has to import @pikku/test/scenario",
+  "imports": {
+    "#pikku/scenario": "./.pikku/scenarios/pikku-scenario-types.gen.ts",
+    "#pikku/*.js": "./.pikku/*.ts",
+    "#pikku/*": "./.pikku/*/index.ts"
+  }
+}

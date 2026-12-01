@@ -1,6 +1,6 @@
-import { resolveFeatureScenarios } from '@pikku/core/scenario'
+import { resolveFeatureScenarios } from '@pikku/test/scenario'
 import type { CoreWorkflow } from '@pikku/core/workflow'
-import type { CoreFeature, ScenarioResult } from '@pikku/core/scenario'
+import type { CoreFeature, ScenarioResult } from '@pikku/test/scenario'
 
 /** One scenario run: a scenario name and, for a feature's paired entry, its input. */
 export type ScenarioPlanEntry = {

@@ -27,7 +27,6 @@ const TYPE_ONLY = /^\s*(?:import|export)\s+type\b/
 const FORBIDDEN = [
   'wirings/virtual-user/http-virtual-users.ts',
   'wirings/virtual-user/conversation/run-conversation.ts',
-  'wirings/workflow/pikku-scenario-service.ts',
 ]
 
 const resolveSpecifier = (fromFile: string, specifier: string) => {
@@ -43,8 +42,8 @@ const resolveSpecifier = (fromFile: string, specifier: string) => {
  * imports only.
  *
  * A dynamic `await import(...)` is not followed: it does not run at module
- * init, which is the whole reason `pikku-scenario-service` reaches
- * `http-virtual-users` that way.
+ * init, which is how a scenario runner outside core reaches
+ * `http-virtual-users` without the production barrels loading it.
  */
 const runtimeGraph = (entry: string): Set<string> => {
   const seen = new Set<string>()

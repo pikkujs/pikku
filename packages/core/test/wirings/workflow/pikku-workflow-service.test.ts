@@ -1157,3 +1157,20 @@ describe('pikku-workflow-service run identity on failure', () => {
     })
   }
 })
+
+describe('the production workflow service carries no scenario surface', () => {
+  test('the virtual user client is not reachable from the workflow service module graph', async () => {
+    const { readFileSync } = await import('node:fs')
+    const source = readFileSync(
+      new URL(
+        '../../../src/wirings/workflow/pikku-workflow-service.ts',
+        import.meta.url
+      ),
+      'utf8'
+    )
+    assert.ok(
+      !source.includes('http-virtual-users'),
+      'PikkuWorkflowService must not reference the HTTP virtual user client — it pulls the AI virtual user loop into every bundle'
+    )
+  })
+})

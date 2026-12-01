@@ -51,18 +51,35 @@ import { conformance } from '@pikku/test/telemetry-store'
 
 Find the code with `grep -rn "@pikku/core/testing\|@pikku/core/telemetry-store/testing"`.
 
-### Scenario-only fields left core's function and wire types
+### The scenario runtime moved from `@pikku/core` to `@pikku/test`
 
-The fields only a scenario or a scenario step declares are no longer on core's types, so a function that is not a scenario fails type-checking when it sets one.
+`pikkuScenario`'s runtime (`PikkuScenarioService`, `createScenarioRunner`, features, the run store and the coverage reader) is in the `@pikku/test` package, next to the test kit, and `@pikku/core` no longer exports `./scenario`, `./scenario/coverage` or `./services/file-scenario-run-store`. A project that declares a scenario, a feature or a step adds `@pikku/test` as a dev dependency and runs `pikku all` again; the generated `#pikku/scenarios` barrel then imports it. A project that declares none gets a barrel that imports nothing from `@pikku/test`, so it needs no `@pikku/test` entry of its own (`@pikku/cli` depends on `@pikku/test`, and `@pikku/playwright` takes it as a peer dependency).
 
-- `CorePikkuFunctionConfig` loses `before`, `after`, `skip`, `surfaces` and `requiresVirtualUser`. `pikkuScenario` and `pikkuScenarioStep` still take them; their generated config types declare them, and `@pikku/core/scenario` exports `ScenarioFunctionConfigFields` for code that wants the set.
-- `FunctionMeta` loses `scenarioStepSurfaces`, `scenarioStepRequiresVirtualUser`, `scenarioStepAddon` and `scenarioStepTemplate`. They are still written into the meta JSON, and `ScenarioFunctionMeta` from `@pikku/core/scenario` types them. `scenario`, `scenarioStep` and `scenarioStepKind` stay.
-- `PikkuWire`'s `TypedScenario` slot is unconstrained, and `scenarioStep` and `browser` come from `PikkuWireExtensions`, an interface other packages augment. Code that augments `PikkuBrowserWire` is unaffected.
-- `PikkuStateMap['workflows']` loses `features`. Read the registry with `getFeatures(packageName)` from `@pikku/core/scenario`.
-- `@pikku/core/scenario` no longer re-exports `createCookieJar`, `ScenarioCookieJar`, `ScenarioHttpResponse` or `ScenarioJsonRequest`. Import them from `@pikku/core/virtual-user`, which is where the generated `#pikku/scenario` barrel now takes them from too.
-- `PikkuScenarioWire`, `ScenarioContext` and `ScenarioStepInvocation` moved out of `@pikku/core/workflow`'s DSL types; import them from `@pikku/core/scenario`.
+**Upgrade `@pikku/cli` and `@pikku/core` together, then run `pikku all`.** The `#pikku/scenarios` barrel is generated, and an older CLI keeps writing one that imports `@pikku/core/scenario`, so a project that takes the new core with its old CLI fails `tsc` everywhere until the CLI is upgraded and `pikku all` has rewritten `.pikku`. Nothing in the packages can detect that pairing for you: core cannot see which CLI generated a project, and a dependency range on a release that does not exist yet would only guess.
 
-Find affected code with `grep -rn "scenarioStepSurfaces\|requiresVirtualUser\|'workflows', 'features'"`.
+```typescript
+// before
+import { FileScenarioRunStore } from '@pikku/core/services/file-scenario-run-store'
+import { readScenarioCoverage } from '@pikku/core/scenario/coverage'
+import { createScenarioRunner } from '@pikku/core/scenario'
+
+// after
+import { FileScenarioRunStore } from '@pikku/test/scenario/run-store'
+import { readScenarioCoverage } from '@pikku/test/scenario/coverage'
+import { createScenarioRunner } from '@pikku/test/scenario'
+```
+
+Application code keeps importing the scenario surface from `#pikku/scenarios`, so once the CLI is upgraded, `@pikku/test` is installed where it is needed and `pikku all` has regenerated `.pikku`, those imports do not change. What else changed with the move:
+
+- `CorePikkuFunctionConfig` loses `before`, `after`, `skip`, `surfaces` and `requiresVirtualUser`, so a plain function that sets one fails type-checking. `pikkuScenario` and `pikkuScenarioStep` still take them, and `@pikku/test/scenario` exports `ScenarioFunctionConfigFields`.
+- `FunctionMeta` loses `scenarioStepKind`, `scenarioStepSurfaces`, `scenarioStepRequiresVirtualUser`, `scenarioStepAddon` and `scenarioStepTemplate`. The meta JSON still carries them, and `ScenarioFunctionMeta` from `@pikku/test/scenario` types them. `scenarioStepKind` moved to `ScenarioFunctionMeta` too; only `scenario` and `scenarioStep` stay on `FunctionMeta`. Every step has `scenarioStep: true`, so the virtual-user catalogue still withholds platform and addon steps.
+- `PikkuWire`'s `scenario` slot is unconstrained (default `any`), and `scenarioStep` and `browser` are contributed to `PikkuWireExtensions`, an interface `@pikku/test` augments. Code that augments `PikkuBrowserWire` through `@pikku/core/scenario` (a driver other than `@pikku/playwright`) must augment `@pikku/test/scenario` instead.
+- `PikkuStateMap['workflows']` loses `features`; read the registry with `getFeatures(packageName)` from `@pikku/test/scenario`. `resetPikkuState()` no longer clears it: a test that relied on that calls `resetFeatures()` (from `@pikku/test/scenario`) or `clearPikkuRuntimeState()` from `@pikku/test`. Going the other way, `resetPikkuState()` now also empties the middleware, permission and channel-middleware caches built from the registry it discards, so a test that reset the state and then called `clearMiddlewareCache()`, `clearPermissionsCache()` or `clearChannelMiddlewareCache()` can drop those calls. `clearPikkuRuntimeState()` no longer empties them: it leaves the registrations alone, so the caches built from them stay valid.
+- `createCookieJar`, `ScenarioCookieJar`, `ScenarioHttpResponse` and `ScenarioJsonRequest` were re-exported from `@pikku/core/scenario`; they are on `@pikku/core/virtual-user`.
+- `PikkuScenarioWire`, `ScenarioContext` and `ScenarioStepInvocation` left `@pikku/core/workflow`'s DSL types and are exported from `@pikku/test/scenario`. `ScenarioStepMeta`, `ScenarioStepPhase`, `ScenarioSurface` and `FeaturesMeta` stay in core and are exported from `@pikku/core/workflow`.
+- An addon that ships a generated scenario barrel in its `dist` was built against the old subpath: rebuild and republish it with the new CLI.
+
+Find the code with `grep -rn "@pikku/core/scenario\|file-scenario-run-store"`, and the types with `grep -rn "scenarioStepSurfaces\|requiresVirtualUser\|'workflows', 'features'"`.
 
 ### A list function's input schema is generated from `ListInput`
 

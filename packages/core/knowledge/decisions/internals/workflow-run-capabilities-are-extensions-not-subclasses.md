@@ -17,16 +17,16 @@ production app instantiates.
 The reason it is not a subclass is bundle size: a bundler drops an unused
 _module_ but never an unused class member. Anything declared on
 `PikkuWorkflowService` ships in every server built on Pikku, along with
-everything it imports. `PikkuScenarioService` (`pikku-scenario-service.ts`) is
-the one implementation today — steps, virtual users, lifecycle hooks, the browser
+everything it imports. `PikkuScenarioService` (in `@pikku/test/scenario`, so core does not even
+ship it) is the one implementation today — steps, virtual users, lifecycle hooks, the browser
 provider and the assertion wire members — and scenarios only ever run from
 `pikku scenario run`, so the whole surface stays behind an import that only the
 runner makes. It is not a workflow service in its own right because a scenario
 is not a different kind of run; it is the same durable run with a step
-vocabulary on top. `scenario-service.test.ts` asserts that none of those members
+vocabulary on top. `scenario-service.test.ts` in `@pikku/test` asserts that none of those members
 leak onto the base class.
 
-`createScenarioRunner` in the same file bundles the two lines
+`createScenarioRunner` in the same module bundles the two lines
 `pikku scenario run` needs so no caller has to remember the capability is
 installed rather than inherited. It pairs the extension with
 `InMemoryWorkflowService`, which is the right engine because a scenario run is a

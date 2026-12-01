@@ -12,7 +12,7 @@ worker `pikkuAgentScoreWorker` with `sessionless: true` and `functionType: 'help
 The file adds no HTTP or RPC wiring and no `expose` for it.
 
 Core's meta type lists `'helper'` as one of the function types (`packages/core/src/function/function-meta.types.ts:147`).
-The scenario coverage code skips non-user functions (`packages/core/src/wirings/workflow/scenario-coverage.ts:195`).
+The scenario coverage code skips non-user functions (`packages/test/src/scenario/scenario-coverage.ts:195`).
 I did not trace whether a helper is routed over RPC or HTTP, or what gates a
 sessionless function on those routes.
 

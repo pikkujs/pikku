@@ -41,7 +41,7 @@ const ALLOWED: Record<string, string[]> = {
   mcp: ['rpc'],
   trigger: ['rpc'],
   // A workflow step is dispatched to a queue, invoked over rpc, or slept on.
-  workflow: ['queue', 'rpc', 'scheduler'],
+  workflow: ['queue', 'rpc'],
   // A virtual user resolves the scopes its roles grant.
   'virtual-user': ['role'],
 }
@@ -62,7 +62,7 @@ const FOUNDATION_ALLOWED: Record<string, string[]> = {
 }
 
 /** Code layered on top of the wires: dev tooling, the test kit and the opt-in key service. */
-const ABOVE_WIRINGS = new Set(['dev', 'keys', 'test-kit.ts'])
+const ABOVE_WIRINGS = new Set(['dev', 'keys'])
 
 /**
  * Area cycles that exist today and are known to go through a leaf module.
@@ -70,14 +70,15 @@ const ABOVE_WIRINGS = new Set(['dev', 'keys', 'test-kit.ts'])
  */
 const KNOWN_AREA_CYCLES = [
   // http-runner takes `unsupportedChannelRemote` from channel-rpc.types.ts.
-  // The scenario runtime takes two internals from test-kit.ts, which in turn
-  // re-exports from wirings/workflow. Both leave core with the scenario runtime.
-  ['test-kit.ts', 'wirings/workflow'],
   ['wirings/channel', 'wirings/http'],
 ]
 
-/** How many modules `@pikku/core/services` may load. It was 102 before 0.13 and is 40. */
-const SERVICES_MODULE_BUDGET = 47
+/**
+ * How many modules `@pikku/core/services` may load. It was 102 before 0.13. The
+ * last one in the budget is `runtime-caches.ts`, which `pikku-state.ts` imports
+ * so that `resetPikkuState()` can empty the caches built from the registry.
+ */
+const SERVICES_MODULE_BUDGET = 48
 
 const sourceFiles = (directory: string): string[] =>
   readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {

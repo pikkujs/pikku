@@ -1,4 +1,4 @@
-import type { FeaturesMeta } from '@pikku/core/scenario'
+import type { FeaturesMeta } from '@pikku/core/workflow'
 import type { InspectorFeature } from '@pikku/inspector'
 
 /**

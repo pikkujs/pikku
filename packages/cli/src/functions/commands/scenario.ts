@@ -5,7 +5,7 @@ import { glob } from 'tinyglobby'
 
 import { pikkuSessionlessFunc } from '#pikku/function'
 import { InMemoryWorkflowService } from '@pikku/core/services/in-memory-workflow'
-import { FileScenarioRunStore } from '@pikku/core/services/file-scenario-run-store'
+import { FileScenarioRunStore } from '@pikku/test/scenario/run-store'
 import { groupVirtualUsersByBackend } from './scenario-backend-users.js'
 import {
   createHttpVirtualUsers,
@@ -16,11 +16,11 @@ import {
   getFeatures,
   resolveFeatureScenarios,
   SCENARIO_SURFACES,
-} from '@pikku/core/scenario'
+} from '@pikku/test/scenario'
 import { pikkuState, getAllPackageStates } from '@pikku/core/state'
 import type { PikkuRPC } from '@pikku/core/rpc'
 import type { CoreWorkflow } from '@pikku/core/workflow'
-import type { CoreFeature } from '@pikku/core/scenario'
+import type { CoreFeature } from '@pikku/test/scenario'
 
 import { loadScenarioBootstrap } from './load-user-project.js'
 import {
@@ -36,7 +36,7 @@ import type {
   ScenarioFailureDetail,
   ScenarioResult,
   ScenarioRunSelection,
-} from '@pikku/core/scenario'
+} from '@pikku/test/scenario'
 import {
   resolveScenarioBrowserProvider,
   scenarioBrowserLifecycle,

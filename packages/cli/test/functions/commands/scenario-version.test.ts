@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { resolveScenarioRunVersion } from '../../../src/functions/commands/scenario-version.js'
-import type { ScenarioRunSummary } from '@pikku/core/scenario'
+import type { ScenarioRunSummary } from '@pikku/test/scenario'
 
 /**
  * Git's own hooks export `GIT_DIR` and friends, so a suite run from a

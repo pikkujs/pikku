@@ -1,4 +1,5 @@
 import type { PikkuPackageState } from './types/state.types.js'
+import { clearRuntimeCaches } from './runtime-caches.js'
 import type {
   CoreSingletonServices,
   CreateWireServices,
@@ -210,7 +211,9 @@ export const initializePikkuState = (packageName: string): void => {
 /**
  * Discards every package's registry and starts the app's afresh. Registered
  * error classes are carried over, because they come from module side effects
- * that will not run again. Meant for tests.
+ * that will not run again. The middleware, permission and channel-middleware
+ * caches, which are built from that registry, are emptied with it. Meant for
+ * tests.
  */
 export const resetPikkuState = () => {
   // Error definitions come from module-import side effects that never re-run.
@@ -218,6 +221,7 @@ export const resetPikkuState = () => {
 
   stateHost[PIKKU_STATE_KEY] = new Map<string, PikkuPackageState>()
   initializePikkuState('__main__')
+  clearRuntimeCaches()
 
   if (existingErrors) {
     const mainState = getAllPackageStates().get('__main__')!

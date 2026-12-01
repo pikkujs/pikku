@@ -14,6 +14,7 @@
   },
   "devDependencies": {
     "@pikku/cli": "workspace:*",
+    "@pikku/test": "^0.12.0",
     "@standard-schema/spec": "^1.1.0",
     "@types/node": "^26",
     "zod": "^4"

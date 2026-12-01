@@ -1,7 +1,7 @@
 ---
 type: decision
 title: Test code lives outside core
-description: The conformance suites, the recording tracer, the OTLP decoders and the reference telemetry store are in @pikku/test, which core never names; core exposes the few internals they need on ./internal/test-kit
+description: The conformance suites, the recording tracer, the OTLP decoders and the reference telemetry store are in @pikku/test, which core never names
 tags: [test, core, packaging]
 ---
 
@@ -29,12 +29,16 @@ like core and the adapters that depend on it in their tests.
   The tests of core's in-memory services that run the
   conformance suites live here instead, and reach core through its public
   subpaths like every adapter's tests.
-- What the suites need from core that is not public is on
-  `@pikku/core/internal/test-kit`: the span limits and helpers
-  (`SPAN_LIMITS`, `nowUnixNano`, `redactSpanError`, `setBoundedAttribute`), the
-  queue identity signer (`QUEUE_IDENTITY_SECRET_NAME`, `signQueueIdentity`) and
-  `clearRuntimeCaches`. It is not a supported API: a name can change or go in any
-  release, and only this package should import it.
+- What the suites need from core that is not public is copied here, in
+  `src/oracles.ts`: the span limits and helpers (`SPAN_LIMITS`, `nowUnixNano`,
+  `redactSpanError`, `setBoundedAttribute`), `stableStringify` and the queue
+  identity signer (`QUEUE_IDENTITY_SECRET_NAME`, `signQueueIdentity`, built on
+  the public `@pikku/core/crypto-utils`). An independent copy is the better
+  oracle, since a suite that used core's own limit would agree with it by
+  construction; `test/oracles.test.ts` drives core's real `OtlpTracer` and
+  `SignedQueueService` with the same inputs and fails when a copy drifts. Core
+  has no `internal/test-kit` subpath, and the boundary script fails if one
+  returns.
 - The workflow trace matrix stays in core's tests
   (`packages/core/test/support/trace-matrix`); it exercises core's runners
   directly and is no use to an adapter.

@@ -122,7 +122,6 @@ export type {
   FeatureMeta,
   FeatureMetaEntry,
   FeaturesMeta,
-  ScenarioStepKind,
   ScenarioStepPhase,
   ScenarioSurface,
 } from './scenario-meta.types.js'

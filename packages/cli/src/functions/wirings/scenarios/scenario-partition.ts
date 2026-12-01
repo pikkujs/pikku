@@ -63,6 +63,25 @@ export const partitionScenarioFunctionsMeta = (
   return { app, scenario }
 }
 
+/**
+ * Whether a project declares anything that needs the scenario runtime: a
+ * scenario, a feature, or a step. A project without one gets a barrel that
+ * imports nothing from `@pikku/test`. `forced` asks for the full barrel anyway
+ * (`PIKKU_FULL_SCENARIO_BARREL=1`), which the build sets when it generates the
+ * projects the surface doc describes: they declare no scenario, and without it
+ * the doc would not list `pikkuScenario` and the rest of the scenario surface.
+ */
+export const declaresScenarios = (
+  scenarioNames: readonly string[],
+  featureFiles: ReadonlyMap<string, unknown>,
+  functionsMeta: FunctionsMeta,
+  forced = false
+): boolean =>
+  forced ||
+  scenarioNames.length > 0 ||
+  featureFiles.size > 0 ||
+  Object.values(functionsMeta).some(isScenarioFunction)
+
 export const isScenarioWorkflow = (
   graphMeta: SerializedWorkflowGraphs,
   name: string

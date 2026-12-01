@@ -30,6 +30,27 @@ const SHARED_CONFIG_FIELDS = `  title?: string
 
 export const sharedWorkflowConfigFields = SHARED_CONFIG_FIELDS
 
+/**
+ * The barrel of a project that declares no scenario, feature or step: nothing
+ * to type, and nothing from `@pikku/test` to import, so a project that only
+ * has virtual users type-checks without installing the test package.
+ *
+ * `TypedScenario` is the slot the generated function types fill by position,
+ * and it has to take the same single type argument as the full barrel's.
+ */
+export const serializeScenarioStubTypes = (virtualUsersImportPath: string) => {
+  return `import type { TypedVirtualUsers } from '${virtualUsersImportPath}'
+
+export type { TypedVirtualUsers }
+
+/** This project declares no scenario, feature or step, so there is no scenario wire. */
+export type TypedScenario<Out = unknown> = never & Out
+
+export { createCookieJar, postScenarioJson, readScenarioHttpResponse } from '@pikku/core/virtual-user'
+export type { ScenarioHttpResponse } from '@pikku/core/virtual-user'
+`
+}
+
 export const serializeScenarioTypes = (
   functionTypesImportPath: string,
   middlewareTypesImportPath: string,
@@ -40,7 +61,7 @@ export const serializeScenarioTypes = (
   return `import type {
   PikkuScenarioWire,
   ScenarioStepOptions,
-} from '@pikku/core/scenario'
+} from '@pikku/test/scenario'
 import type { PikkuWorkflowWire } from '@pikku/core/workflow'
 import type { StandardSchemaV1 } from '@standard-schema/spec'
 import { PikkuError } from '@pikku/core/errors'
@@ -59,13 +80,13 @@ export type { TypedVirtualUsers }
  * whether the helper it wants is typed against this project or shipped by the
  * framework.
  */
-export { pollUntil, requireScenarioEnv } from '@pikku/core/scenario'
+export { pollUntil, requireScenarioEnv } from '@pikku/test/scenario'
 export { createCookieJar } from '@pikku/core/virtual-user'
 export type {
   PikkuBrowserWire,
   ScenarioSurface,
   TestIdSelector,
-} from '@pikku/core/scenario'
+} from '@pikku/test/scenario'
 export { postScenarioJson, readScenarioHttpResponse } from '@pikku/core/virtual-user'
 export type { ScenarioHttpResponse } from '@pikku/core/virtual-user'
 

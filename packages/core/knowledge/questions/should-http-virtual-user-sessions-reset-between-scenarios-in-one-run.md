@@ -16,7 +16,7 @@ life of the process.
 Before each scenario the command calls `browserLifecycle.reset()` (around line
 723), which discards the browser's per-scenario state. Nothing resets the HTTP
 jars: `scenario.ts` never calls `clear` or `signOut`, and
-`PikkuScenarioService.detachRunContext` (`packages/core/src/wirings/workflow/pikku-scenario-service.ts`)
+`PikkuScenarioService.detachRunContext` (`packages/test/src/scenario/pikku-scenario-service.ts`)
 drops the run's map entry but not the jars inside the shared object.
 
 So an HTTP virtual user that signed in during one scenario is still signed in for

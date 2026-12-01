@@ -5,10 +5,7 @@ import { createSecretValue } from '@pikku/core/classification'
 import { pikkuState } from '@pikku/core/state'
 import type { Logger, SecretService } from '@pikku/core/services'
 import type { CoreSingletonServices } from '@pikku/core/types'
-import {
-  QUEUE_IDENTITY_SECRET_NAME,
-  signQueueIdentity,
-} from '@pikku/core/internal/test-kit'
+import { QUEUE_IDENTITY_SECRET_NAME, signQueueIdentity } from './oracles.js'
 import {
   wireQueueWorker,
   type QueueService,

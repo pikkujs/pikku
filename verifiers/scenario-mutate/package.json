@@ -13,7 +13,8 @@
     "@types/node": "^26",
     "tsx": "^4",
     "@standard-schema/spec": "^1.1.0",
-    "typescript": "^7.0.2"
+    "typescript": "^7.0.2",
+    "@pikku/test": "workspace:*"
   },
   "dependencies": {
     "@pikku/better-auth": "workspace:*",

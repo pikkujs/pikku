@@ -16,7 +16,7 @@ The prefix is deliberate. A tag also drives a consuming app's backend filter
 (`packages/cli/src/utils/config-keys.ts:243`, applied over the app's own
 `functions.meta` at `packages/inspector/src/utils/filter-inspector-state.ts:1067`),
 the CLI's `cli` unit detection (`packages/cli/src/deploy/codegen/per-unit-codegen.ts:277`),
-the `pikku`/`pikku:*` coverage exemption (`packages/core/src/wirings/workflow/scenario-coverage.ts:70`)
+the `pikku`/`pikku:*` coverage exemption (`packages/test/src/scenario/scenario-coverage.ts:70`)
 and tag-scoped middleware, so a bare `users` could collide with an app's own tag.
 
 Today none of those reads an addon function's tag. Tag middleware resolves

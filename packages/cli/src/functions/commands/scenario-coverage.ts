@@ -5,7 +5,7 @@ import { LocalMetaService } from '@pikku/core/services/local-meta'
 import {
   readScenarioCoverage,
   type ScenarioCoverage,
-} from '@pikku/core/scenario/coverage'
+} from '@pikku/test/scenario/coverage'
 import { dim } from '../../utils/output.js'
 
 // Declared here, not imported: the schema generator only finds a named type in a

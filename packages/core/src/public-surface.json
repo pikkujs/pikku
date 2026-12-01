@@ -84,31 +84,6 @@
     "template",
     "uuidv5"
   ],
-  "./scenario": [
-    "PikkuScenarioService",
-    "SCENARIO_SURFACES",
-    "ScenarioBrowserUnavailable",
-    "ScenarioHookError",
-    "ScenarioNoSurfaceBinding",
-    "ScenarioNoWitness",
-    "ScenarioUnwitnessedAssertion",
-    "ScenarioVirtualUserRequired",
-    "ScenarioWitnessDisagreement",
-    "addFeature",
-    "composeStepProse",
-    "createScenarioRunner",
-    "getFeatures",
-    "pollUntil",
-    "renderStepTemplate",
-    "requireScenarioEnv",
-    "resetFeatures",
-    "resolveFeatureScenarios",
-    "resolveScenarioSurfaces"
-  ],
-  "./scenario/coverage": [
-    "aggregateScenarioCoverageGaps",
-    "readScenarioCoverage"
-  ],
   "./workflow/timeline": [
     "buildRunTimeline",
     "reconstructFinalState",
@@ -606,11 +581,6 @@
     "TemporaryFileService"
   ],
   "./services/wiring-service": ["WiringService", "filterAllMetaByAddon"],
-  "./services/file-scenario-run-store": [
-    "FileScenarioRunStore",
-    "scenarioArtifactContentType",
-    "scenarioRunSummary"
-  ],
   "./crypto-utils": [
     "MIN_KEY_MATERIAL_LENGTH",
     "MESH_SESSION_INFO",

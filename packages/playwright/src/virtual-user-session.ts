@@ -7,13 +7,13 @@ import type {
   Page,
   Video,
 } from '@playwright/test'
-import { pollUntil } from '@pikku/core/scenario'
-import type { TestIdSelector } from '@pikku/core/scenario'
+import { pollUntil } from '@pikku/test/scenario'
+import type { TestIdSelector } from '@pikku/test/scenario'
 import type {
   PikkuBrowserWire,
   ScenarioArtifact,
   ScenarioScreenshotOptions,
-} from '@pikku/core/scenario'
+} from '@pikku/test/scenario'
 import type { BrowserConfig } from './config.js'
 import { slug } from './capture.js'
 import { locateTestId, type LocateTestIdOptions } from './testid.js'

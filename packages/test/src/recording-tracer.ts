@@ -3,7 +3,7 @@ import {
   redactSpanError,
   setBoundedAttribute,
   SPAN_LIMITS,
-} from '@pikku/core/internal/test-kit'
+} from './oracles.js'
 import type {
   FinishedSpan,
   Span,

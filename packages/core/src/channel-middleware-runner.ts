@@ -2,6 +2,10 @@ import type { CoreSingletonServices, PikkuRawWire } from './types/core.types.js'
 import type { MiddlewareMetadata } from './middleware/middleware.types.js'
 import type { CorePikkuChannelMiddleware } from './wirings/channel/channel.types.js'
 import { pikkuState } from './pikku-state.js'
+import {
+  channelMiddlewareCache,
+  clearChannelMiddlewareCache,
+} from './runtime-caches.js'
 import { freezeDedupe, getTagGroups } from './utils.js'
 
 /**
@@ -32,16 +36,7 @@ const getChannelMiddlewareByName = (
   return pikkuState(null, 'misc', 'channelMiddleware')[name]?.[0]
 }
 
-const channelMiddlewareCache: Record<
-  string,
-  readonly CorePikkuChannelMiddleware[]
-> = {}
-
-export const clearChannelMiddlewareCache = () => {
-  for (const key of Object.keys(channelMiddlewareCache)) {
-    delete channelMiddlewareCache[key]
-  }
-}
+export { clearChannelMiddlewareCache }
 
 /**
  * Resolves the channel middleware for one wiring: the tag and named middleware

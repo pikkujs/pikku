@@ -79,7 +79,7 @@ describe('core import checks', () => {
     await write(
       root,
       'tests/a.ts',
-      `import { requireVirtualUser } from '@pikku/core/scenario'\n`
+      `import { requireVirtualUser } from '@pikku/test/scenario'\n`
     )
 
     const findings = await runCoreImportChecks(root)

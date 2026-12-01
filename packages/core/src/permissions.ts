@@ -4,6 +4,10 @@ import type {
   PikkuWire,
 } from './types/core.types.js'
 import type { PikkuRPC } from './wirings/rpc/rpc-types.js'
+import {
+  clearPermissionsCache,
+  globalPermissionsCache,
+} from './runtime-caches.js'
 
 /**
  * The wire a permission function sees. `Out = never` denies it `channel.send`.
@@ -59,16 +63,7 @@ const verifyPermissions = async (
   return false
 }
 
-const globalPermissionsCache: Record<
-  string,
-  readonly (CorePermissionGroup | CorePikkuPermission)[]
-> = {}
-
-export const clearPermissionsCache = () => {
-  for (const key of Object.keys(globalPermissionsCache)) {
-    delete globalPermissionsCache[key]
-  }
-}
+export { clearPermissionsCache }
 
 /**
  * Applies permissions to every function, ahead of the per-function ones.

@@ -8,12 +8,12 @@
  * belongs to `scenario-formatter.ts`; this module only decides what each step
  * is called.
  */
-import { composeStepProse } from '@pikku/core/scenario'
+import { composeStepProse } from '@pikku/test/scenario'
 import type {
   ScenarioFunctionMeta,
   ScenarioSurface,
   ScenarioStepPhase,
-} from '@pikku/core/scenario'
+} from '@pikku/test/scenario'
 import type { WorkflowStepMeta } from '@pikku/core/workflow'
 import type { FunctionsMeta as CoreFunctionsMeta } from '@pikku/core/services'
 import type { VirtualUserDefinitions } from '@pikku/core/virtual-user'
@@ -22,7 +22,7 @@ import type {
   ScenarioFailureDetail,
   ScenarioStepRow,
   ScenarioStepVideoOffset,
-} from '@pikku/core/scenario'
+} from '@pikku/test/scenario'
 
 /** Function meta as the ladder reads it: core's, plus what a scenario step adds. */
 type FunctionsMeta = Record<
