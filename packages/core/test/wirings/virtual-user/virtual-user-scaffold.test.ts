@@ -317,6 +317,30 @@ describe('startVirtualUserRun', () => {
     assert.equal(started.length, 0)
   })
 
+  // Few apps declare `config.nodeEnv`, so with no environments block a
+  // production deploy read as not production. The process's own NODE_ENV
+  // decides there.
+  test('with no environments and no config.nodeEnv, NODE_ENV=production refuses', async () => {
+    const { store, started } = runStore()
+    const previous = process.env.NODE_ENV
+    process.env.NODE_ENV = 'production'
+    try {
+      await assert.rejects(
+        startVirtualUserRun({
+          store,
+          virtualUsers,
+          config: {},
+          virtualUserId: 'susan',
+        }),
+        /Virtual users do not run against production/
+      )
+    } finally {
+      if (previous === undefined) delete process.env.NODE_ENV
+      else process.env.NODE_ENV = previous
+    }
+    assert.equal(started.length, 0)
+  })
+
   test('the accountable disposition is refused in production too', async () => {
     const { store, started } = runStore()
     await assert.rejects(
@@ -1087,6 +1111,48 @@ describe('executeVirtualUserRun', () => {
     assert.ok(
       seen.some((m) => m.includes('Get the weekly order in')),
       `the model was never told a goal: ${JSON.stringify(seen)}`
+    )
+  })
+
+  // Before, declared goals were only used if a caller passed them, so schedule
+  // rows did. Added to the declared ones now, they would come twice.
+  test('a goal the run repeats from the declaration is set out on once', async () => {
+    const { params: p, completed } = params({
+      goals: ['Get the weekly order in'],
+      budget: { steps: 4 },
+      agentRunner: {
+        run: async () => ({
+          text: '',
+          object: { kind: 'complete', summary: 'done' },
+          toolCalls: [],
+          toolResults: [],
+          usage: { inputTokens: 1, outputTokens: 1 },
+          finishReason: 'stop',
+        }),
+      },
+      variables: variables({
+        VIRTUAL_USER_API_URL: 'http://localhost:4000',
+        VIRTUAL_USER_MODEL: 'a-model',
+      }),
+      createVirtualUsers: () => ({
+        susan: {
+          name: 'susan',
+          email: 'susan@virtualuser.local',
+          invokeRaw: async () => ({ status: 200, body: {} }),
+          converse: async () => ({
+            passed: true,
+            reasoning: '',
+            transcript: [],
+          }),
+        },
+      }),
+    })
+    await executeVirtualUserRun(p)
+    assert.deepEqual(
+      completed[0].outcome.intents.map(
+        (intent: { title: string }) => intent.title
+      ),
+      ['Get the weekly order in']
     )
   })
 

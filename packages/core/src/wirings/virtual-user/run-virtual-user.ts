@@ -72,6 +72,16 @@ const RESPONSE_EXCERPT = 600
  */
 const RESPONSE_SHOWN = 20_000
 
+/**
+ * What an earlier response becomes once a newer one has come back. Every turn
+ * re-sends the whole history, so keeping each response whole grows the input
+ * with the square of the turns; the latest is what the model is acting on.
+ */
+const shortenedForHistory = (status: number, serialized: string): string =>
+  serialized.length <= RESPONSE_EXCERPT
+    ? `${status}: ${serialized}`
+    : `${status}: ${serialized.slice(0, RESPONSE_EXCERPT)}… (shortened: you read the whole response when it came back)`
+
 const shownToModel = (serialized: string): string =>
   serialized.length <= RESPONSE_SHOWN
     ? serialized
@@ -310,6 +320,8 @@ export const runVirtualUser = async (
   const findings: VirtualUserFinding[] = []
   const steps: StepRecord[] = []
   const history = new Map<string, AgentMessage[]>()
+  // A response message → what it shrinks to once a newer response comes back.
+  const shortenAfter = new WeakMap<AgentMessage, string>()
 
   const tally: VirtualUserTally = {
     steps: 0,
@@ -457,7 +469,20 @@ export const runVirtualUser = async (
     messages.push(msg('assistant', JSON.stringify(raw)))
 
     /** Tell the user what happened, so the next turn is informed. */
-    const reply = (text: string) => messages.push(msg('user', text))
+    const reply = (text: string, shortened?: string) => {
+      for (const earlier of messages) {
+        const short = shortenAfter.get(earlier)
+        if (short !== undefined) {
+          earlier.content = short
+          shortenAfter.delete(earlier)
+        }
+      }
+      const message = msg('user', text)
+      if (shortened !== undefined && shortened !== text) {
+        shortenAfter.set(message, shortened)
+      }
+      messages.push(message)
+    }
 
     if (action.kind === 'complete') {
       stack.complete(action.summary)
@@ -559,6 +584,7 @@ export const runVirtualUser = async (
     const repeats =
       profile.repeatRate > 0 && rng.chance(profile.repeatRate) ? 2 : 1
     let lastResponseText = ''
+    let lastResponseShort: string | undefined
 
     for (let attempt = 0; attempt < repeats; attempt++) {
       let response
@@ -586,6 +612,10 @@ export const runVirtualUser = async (
       record.ok = response.ok
       record.response = response.serialized.slice(0, RESPONSE_EXCERPT)
       lastResponseText = `${response.status}: ${shownToModel(response.serialized)}`
+      lastResponseShort = shortenedForHistory(
+        response.status,
+        response.serialized
+      )
 
       const kinds: NonNullable<StepRecord['findingKinds']> = []
       if (response.status >= 500) {
@@ -651,11 +681,13 @@ export const runVirtualUser = async (
 
       if (response.ok) rememberIds(response.body, memory)
       if (attempt + 1 < repeats) {
-        lastResponseText += ` (you were not sure it went through, so you sent it again)`
+        const again = ` (you were not sure it went through, so you sent it again)`
+        lastResponseText += again
+        lastResponseShort = lastResponseShort && lastResponseShort + again
       }
     }
 
-    reply(lastResponseText)
+    reply(lastResponseText, lastResponseShort)
     steps.push(record)
   }
 
