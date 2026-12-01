@@ -3,6 +3,7 @@
 '@pikku/cli': patch
 '@pikku/addon-admin': patch
 '@pikku/skills': patch
+'@pikku/inspector-go': patch
 ---
 
 Virtual users can be run from the admin addon, and a run now does what the person came to do.
@@ -15,3 +16,4 @@ Virtual users can be run from the admin addon, and a run now does what the perso
 - An addon always runs under the app's tracer, so a call into an addon stays in the caller's trace. The generated `pikkuAddonServices` forwards `tracer`.
 - A singleton-only function with no audit config still gets an `auditLog`.
 - `pikku dev` creates the virtual-user run and schedule stores whenever a database is configured.
+- A scenario step's `{ virtualUser: dana }` is read when `dana` was destructured from `virtualUsers` (`const { dana } = virtualUsers`), in both inspectors. It was read as naming nobody, so the scenario recorded no cast.

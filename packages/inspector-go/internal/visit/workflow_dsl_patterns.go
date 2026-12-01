@@ -74,6 +74,11 @@ func extractVirtualUserFromOptions(optionsArg *ast.Node) any {
 		if ast.IsPropertyAccessExpression(init) {
 			return init.Name().Text()
 		}
+		if ast.IsIdentifier(init) {
+			if id := destructuredVirtualUser(init); id != "" {
+				return id
+			}
+		}
 		if ast.IsElementAccessExpression(init) {
 			if arg := init.AsElementAccessExpression().ArgumentExpression; arg != nil && ast.IsStringLiteral(arg) {
 				return arg.Text()
@@ -426,4 +431,63 @@ func formatValidationErrors(errs []dslValidationError) string {
 		lines[i] = "- " + e.message
 	}
 	return strings.Join(lines, "\n")
+}
+
+// destructuredVirtualUser resolves `{ virtualUser: dana }` where `dana` came out
+// of `const { dana } = virtualUsers` (or `{ dana: d }`) in an enclosing scope:
+// the scenario's own destructuring names the virtual user, so its key is the id.
+func destructuredVirtualUser(ident *ast.Node) string {
+	name := ident.Text()
+	found := ""
+	var search func(n *ast.Node) bool
+	search = func(n *ast.Node) bool {
+		if found != "" {
+			return true
+		}
+		if ast.IsVariableDeclaration(n) && ast.IsObjectBindingPattern(n.Name()) && namesVirtualUsers(n.Initializer()) {
+			for _, el := range n.Name().Elements() {
+				if !ast.IsBindingElement(el) || !ast.IsIdentifier(el.Name()) || el.Name().Text() != name {
+					continue
+				}
+				if prop := el.PropertyName(); prop != nil && (ast.IsIdentifier(prop) || ast.IsStringLiteral(prop)) {
+					found = prop.Text()
+				} else {
+					found = name
+				}
+				return true
+			}
+		}
+		if ast.IsFunctionLike(n) {
+			return false
+		}
+		n.ForEachChild(search)
+		return found != ""
+	}
+	for scope := ident.Parent; scope != nil; scope = scope.Parent {
+		if ast.IsBlock(scope) || ast.IsSourceFile(scope) {
+			scope.ForEachChild(search)
+			if found != "" {
+				return found
+			}
+		}
+	}
+	return ""
+}
+
+// namesVirtualUsers is true for an initializer that is the scenario's
+// `virtualUsers` (as a name, or a property access ending in it).
+func namesVirtualUsers(init *ast.Node) bool {
+	for init != nil && (ast.IsNonNullExpression(init) || ast.IsParenthesizedExpression(init)) {
+		init = init.Expression()
+	}
+	if init == nil {
+		return false
+	}
+	if ast.IsIdentifier(init) {
+		return init.Text() == "virtualUsers"
+	}
+	if ast.IsPropertyAccessExpression(init) {
+		return init.Name().Text() == "virtualUsers"
+	}
+	return false
 }

@@ -75,6 +75,11 @@ pub fn extract_virtual_user_from_options(options_arg: Option<P<Node>>) -> Js {
         if ast::is_property_access_expression(init) {
             return Js::from(init.name().unwrap().text());
         }
+        if ast::is_identifier(init) {
+            if let Some(id) = destructured_virtual_user(init) {
+                return Js::from(id.as_str());
+            }
+        }
         if ast::is_element_access_expression(init) {
             let arg = init.as_element_access_expression().argument_expression();
             if ast::is_string_literal(arg) {
@@ -83,6 +88,77 @@ pub fn extract_virtual_user_from_options(options_arg: Option<P<Node>>) -> Js {
         }
     }
     Js::Undef
+}
+
+/// Port of Go `destructuredVirtualUser`: `{ virtualUser: dana }` where `dana`
+/// came out of `const { dana } = virtualUsers` (or `{ dana: d }`) in an
+/// enclosing scope. The scenario's own destructuring names the virtual user,
+/// so its key is the id.
+fn destructured_virtual_user(ident: P<Node>) -> Option<String> {
+    let name = ident.text().to_string();
+    let mut found: Option<String> = None;
+
+    fn search(n: P<Node>, name: &str, found: &mut Option<String>) -> bool {
+        if found.is_some() {
+            return true;
+        }
+        if ast::is_variable_declaration(n)
+            && n.name().is_some_and(ast::is_object_binding_pattern)
+            && names_virtual_users(n.initializer())
+        {
+            for el in n.name().unwrap().elements() {
+                if !ast::is_binding_element(*el)
+                    || !el.name().is_some_and(ast::is_identifier)
+                    || el.name().unwrap().text() != name
+                {
+                    continue;
+                }
+                *found = Some(match el.property_name() {
+                    Some(prop) if ast::is_identifier(prop) || ast::is_string_literal(prop) => {
+                        prop.text().to_string()
+                    }
+                    _ => name.to_string(),
+                });
+                return true;
+            }
+        }
+        if tsutil::is_function_like(n) {
+            return false;
+        }
+        n.for_each_child(&mut |c| search(c, name, found));
+        found.is_some()
+    }
+
+    let mut scope = ident.parent();
+    while let Some(s) = scope {
+        if ast::is_block(s) || ast::is_source_file(s) {
+            s.for_each_child(&mut |c| search(c, &name, &mut found));
+            if found.is_some() {
+                return found;
+            }
+        }
+        scope = s.parent();
+    }
+    None
+}
+
+/// Port of Go `namesVirtualUsers`: the initializer is the scenario's
+/// `virtualUsers`, as a name or a property access ending in it.
+fn names_virtual_users(init: Option<P<Node>>) -> bool {
+    let Some(mut init) = init else { return false };
+    while ast::is_non_null_expression(init) || ast::is_parenthesized_expression(init) {
+        match init.expression() {
+            Some(inner) => init = inner,
+            None => return false,
+        }
+    }
+    if ast::is_identifier(init) {
+        return init.text() == "virtualUsers";
+    }
+    if ast::is_property_access_expression(init) {
+        return init.name().is_some_and(|n| n.text() == "virtualUsers");
+    }
+    false
 }
 
 pub fn is_throw_cancel_exception(stmt: P<Node>) -> bool {
