@@ -1,10 +1,7 @@
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 
-import {
-  IntentStack,
-  intentsForVirtualUser,
-} from '../../../src/wirings/virtual-user/virtual-user-intents.js'
+import { IntentStack } from '../../../src/wirings/virtual-user/virtual-user-intents.js'
 import { createRng } from '../../../src/wirings/virtual-user/virtual-user-rng.js'
 import {
   DISPOSITIONS,
@@ -180,42 +177,6 @@ describe('intent stack', () => {
     assert.ok(
       suspensions(DISPOSITIONS.careless) >
         suspensions(DISPOSITIONS.realistic) * 2
-    )
-  })
-})
-
-describe('intents for a virtual user', () => {
-  const catalogue: IntentSource[] = [
-    { id: 'a', title: 'invite a teammate', virtualUsers: ['orgAdmin'] },
-    { id: 'b', title: 'read the dashboard' },
-    {
-      id: 'c',
-      title: 'deploy a stage',
-      virtualUsers: ['platformAdmin', 'orgAdmin'],
-    },
-  ]
-
-  test('a virtual user gets what names it, plus anything that names nobody', () => {
-    assert.deepEqual(
-      intentsForVirtualUser(catalogue, 'orgAdmin').map((i) => i.id),
-      ['a', 'b', 'c']
-    )
-  })
-
-  test('a virtual user is not given other people’s work', () => {
-    assert.deepEqual(
-      intentsForVirtualUser(catalogue, 'member').map((i) => i.id),
-      ['b']
-    )
-  })
-
-  test('an empty virtual user list means everyone', () => {
-    assert.deepEqual(
-      intentsForVirtualUser(
-        [{ id: 'x', title: 'anything', virtualUsers: [] }],
-        'nobody'
-      ),
-      [{ id: 'x', title: 'anything', virtualUsers: [] }]
     )
   })
 })

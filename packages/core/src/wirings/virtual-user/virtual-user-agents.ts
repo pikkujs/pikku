@@ -19,6 +19,8 @@ export interface AgentReachability {
   description?: string
   scopes?: readonly string[]
   auth?: boolean
+  /** Only an `expose: true` agent answers from outside (`assertAgentExposed`); any other is a 404. */
+  expose?: boolean
 }
 
 /** One agent, as it is offered to a virtual user. */
@@ -51,6 +53,11 @@ export const reachableAgents = (
 ): ReachableAgent[] =>
   Object.entries(agents)
     .filter(([, agent]) => {
+      // A virtual user calls an agent the way a caller outside the app does, and
+      // an agent that is not exposed answers that caller 404.
+      if (agent.expose !== true) {
+        return false
+      }
       if (!scopes || !agent.scopes?.length) {
         return true
       }

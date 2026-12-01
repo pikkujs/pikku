@@ -424,6 +424,19 @@ export const createLocalServices = async (
     await incomingWebhookService.init()
   }
 
+  // Where virtual-user runs and their schedules are recorded, for the admin
+  // addon's runVirtualUser and the scaffold alike. Not gated, like the trigger
+  // source store: the admin addon's exposed functions are not "used" functions
+  // to the inspector, so a gate would leave them without a store. The tables
+  // come with the runtime migrations; without them the store is dropped with a
+  // warning.
+  const virtualUserRunStore = kysely
+    ? await initOrWarn(new KyselyVirtualUserRunStore(kysely), 'virtualUserRunStore', warnLogger)
+    : undefined
+  const virtualUserScheduleStore = kysely
+    ? await initOrWarn(new KyselyVirtualUserScheduleStore(kysely), 'virtualUserScheduleStore', warnLogger)
+    : undefined
+
   // Falls back to the in-memory store when the table is not migrated yet, so
   // the admin addon's trigger-source functions work rather than throwing.
   const triggerSourceStore =
@@ -479,6 +492,8 @@ ${localCLI ? cliOnlyServices : ''}    queueService,
     agentStorage,
     agentRunState,
     agentRunService,
+    ...(virtualUserRunStore ? { virtualUserRunStore } : {}),
+    ...(virtualUserScheduleStore ? { virtualUserScheduleStore } : {}),
     ...(featureFlags ? { featureFlags } : {}),
     analyticsSinks,
     ...(kysely ? { kysely } : {}),
@@ -580,6 +595,8 @@ export const serializeLocalServices = ({
   KyselyIncomingWebhookService,
   ${engine && ENGINE_WORKFLOW[engine].leasePkg === '@pikku/kysely' ? `${ENGINE_WORKFLOW[engine].leaseService},\n  ` : ''}KyselyScopeService,
   KyselyTriggerSourceStore,
+  KyselyVirtualUserRunStore,
+  KyselyVirtualUserScheduleStore,
   KyselyWebhookService,
 } from '@pikku/kysely'`)
     if (engine) {

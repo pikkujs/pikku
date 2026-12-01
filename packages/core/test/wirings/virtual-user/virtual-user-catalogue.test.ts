@@ -106,15 +106,10 @@ describe('what a given user is offered', () => {
     entry('getOrgMembers', { scopes: ['org:read'] }),
   ]
 
-  test('approval-gated calls are withheld by default', () => {
+  // The approval gate is for an AI agent acting on someone's behalf. A virtual
+  // user calling over the wire is the person who would approve it.
+  test('approval-gated calls are offered like any other', () => {
     const names = reachableCatalogue(entries).map((e) => e.name)
-    assert.ok(!names.includes('deployStage'))
-  })
-
-  test('and offered when the run opts in', () => {
-    const names = reachableCatalogue(entries, {
-      allowApprovalRequired: true,
-    }).map((e) => e.name)
     assert.ok(names.includes('deployStage'))
   })
 
@@ -129,7 +124,12 @@ describe('what a given user is offered', () => {
     const names = reachableCatalogue(entries, {
       scopes: ['org:read'],
     }).map((e) => e.name)
-    assert.deepEqual(names, ['getProject', 'createProject', 'getOrgMembers'])
+    assert.deepEqual(names, [
+      'getProject',
+      'createProject',
+      'deployStage',
+      'getOrgMembers',
+    ])
   })
 
   // The adversarial oracle: what it is NOT entitled to reach, so a 2xx from one
@@ -150,10 +150,7 @@ describe('what a given user is offered', () => {
   })
 
   test('omitting scopes keeps everything — narrowing is opt-in', () => {
-    assert.equal(
-      reachableCatalogue(entries, { allowApprovalRequired: true }).length,
-      5
-    )
+    assert.equal(reachableCatalogue(entries).length, 5)
   })
 })
 

@@ -18,7 +18,7 @@ import {
   type DispositionProfile,
   type VirtualUserTuning,
 } from './virtual-user-dispositions.js'
-import { IntentStack, intentsForVirtualUser } from './virtual-user-intents.js'
+import { IntentStack } from './virtual-user-intents.js'
 import { createRng } from './virtual-user-rng.js'
 import type {
   ApiCatalogueEntry,
@@ -63,7 +63,19 @@ const ACTION_SCHEMA = {
 
 const DEFAULT_MAX_STEPS = 40
 const DEFAULT_MAX_STEPS_PER_INTENT = 20
+/** How much of a response the step record keeps: an excerpt for reading the run back. */
 const RESPONSE_EXCERPT = 600
+/**
+ * How much of a response the model is shown. A person sees the whole page they
+ * asked for; at the excerpt's 600 characters a list of jobs was cut off
+ * mid-record and every goal that needed the rest of it ended stuck.
+ */
+const RESPONSE_SHOWN = 20_000
+
+const shownToModel = (serialized: string): string =>
+  serialized.length <= RESPONSE_SHOWN
+    ? serialized
+    : `${serialized.slice(0, RESPONSE_SHOWN)}… (cut off: ${serialized.length - RESPONSE_SHOWN} more characters)`
 
 /** What an app-specific oracle is shown about one call. */
 export interface VirtualUserCallContext {
@@ -81,7 +93,7 @@ export interface VirtualUserCallContext {
 export interface RunVirtualUserParams {
   /** The person being run — name, job title, personality, goals. */
   virtualUser: ResolvedVirtualUser
-  /** The id they were declared under, as the intent sources refer to them. */
+  /** The id they were declared under. */
   virtualUserId: string
   /** How it behaves. Default `realistic`. */
   disposition?: VirtualUserDisposition
@@ -89,9 +101,11 @@ export interface RunVirtualUserParams {
   tuning?: VirtualUserTuning
   /** Every RPC the app exposes. Narrowed internally; nothing is hidden by default. */
   catalogue: readonly ApiCatalogueEntry[]
-  /** Features and scenarios in the app's own words — never their step graphs. */
-  intents: readonly IntentSource[]
-  /** Extra goals in the user's own words, run alongside the derived intents. */
+  /**
+   * What they came to do, in their own words: their declared goals plus any
+   * added for this run. Nothing else is: no scenario, no step list. Working
+   * out how to do it from the API is the behaviour under test.
+   */
   goals?: readonly string[]
   /** The transport it acts through. */
   target: VirtualUserTarget
@@ -131,11 +145,6 @@ export interface RunVirtualUserParams {
    * succeeds is authorization drift.
    */
   scopes?: readonly string[]
-  /**
-   * Offer the endpoints the app marked as needing a human's approval. Off by
-   * default: those are the ones that spend money and move real traffic.
-   */
-  allowApprovalRequired?: boolean
   maxStepsPerIntent?: number
 }
 
@@ -271,7 +280,6 @@ export const runVirtualUser = async (
     fixtures = [],
     agents = [],
     scopes,
-    allowApprovalRequired = false,
     maxStepsPerIntent = DEFAULT_MAX_STEPS_PER_INTENT,
   } = params
 
@@ -285,18 +293,14 @@ export const runVirtualUser = async (
   // below as the oracle that says a success there was a finding.
   const reachable = reachableCatalogue(params.catalogue, {
     readOnly: profile.readOnly,
-    allowApprovalRequired,
     scopes: profile.invertedOracle ? undefined : scopes,
   })
   const index = catalogueIndex(reachable)
 
-  const sources: IntentSource[] = [
-    ...intentsForVirtualUser(params.intents, virtualUserId),
-    ...(params.goals ?? []).map((goal, i) => ({
-      id: `goal_${i + 1}`,
-      title: goal,
-    })),
-  ]
+  const sources: IntentSource[] = (params.goals ?? []).map((goal, i) => ({
+    id: `goal_${i + 1}`,
+    title: goal,
+  }))
   const stack = new IntentStack(sources, rng, profile)
 
   const memory: Record<string, string> = profile.emptyMemory
@@ -383,10 +387,6 @@ export const runVirtualUser = async (
           'user',
           [
             `What you want to do right now: ${source.title}`,
-            source.description ?? '',
-            source.steps?.length
-              ? `Roughly how it goes:\n${source.steps.map((s) => `- ${s}`).join('\n')}`
-              : '',
             `Work it out through the API yourself — nobody has told you which endpoints do this.`,
           ]
             .filter(Boolean)
@@ -524,7 +524,9 @@ export const runVirtualUser = async (
           step,
         })
       }
-      reply(`Upload came back ${response.status}: ${record.response}`)
+      reply(
+        `Upload came back ${response.status}: ${shownToModel(response.serialized)}`
+      )
       steps.push(record)
       continue
     }
@@ -583,7 +585,7 @@ export const runVirtualUser = async (
       record.status = response.status
       record.ok = response.ok
       record.response = response.serialized.slice(0, RESPONSE_EXCERPT)
-      lastResponseText = `${response.status}: ${record.response}`
+      lastResponseText = `${response.status}: ${shownToModel(response.serialized)}`
 
       const kinds: NonNullable<StepRecord['findingKinds']> = []
       if (response.status >= 500) {

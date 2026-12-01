@@ -212,6 +212,15 @@ export interface MetaService {
   getWorkflowMeta(): Promise<WorkflowsMeta>
   getVirtualUsersMeta(): Promise<Record<string, ResolvedVirtualUser>>
   /**
+   * The `environments` of pikku.config.json, cut down to the `production` flag
+   * the virtual-user production rule reads. Optional so an existing
+   * implementation keeps compiling; without it a run started from meta has only
+   * `NODE_ENV` to go on.
+   */
+  getVirtualUserEnvironmentsMeta?(): Promise<
+    Record<string, { production?: boolean }>
+  >
+  /**
    * The roles declared with `defineSystemRole`, keyed by name.
    *
    * A virtual user declares roles; a function checks scopes. Anything showing what a
@@ -284,6 +293,10 @@ export class LocalMetaService implements MetaService {
   private workflowMetaCache: WorkflowsMeta | null = null
   private virtualUsersMetaCache: Record<string, ResolvedVirtualUser> | null =
     null
+  private virtualUserEnvironmentsMetaCache: Record<
+    string,
+    { production?: boolean }
+  > | null = null
   private systemRolesMetaCache: SystemRoleDefinitionsMeta | null = null
   private scopesMetaCache: ScopeDefinitionsMeta | null = null
   private featureFlagsMetaCache: FeatureFlagDefinitionsMeta | null = null
@@ -389,6 +402,7 @@ export class LocalMetaService implements MetaService {
     this.rpcMetaCache = null
     this.workflowMetaCache = null
     this.virtualUsersMetaCache = null
+    this.virtualUserEnvironmentsMetaCache = null
     this.systemRolesMetaCache = null
     this.scopesMetaCache = null
     this.featureFlagsMetaCache = null
@@ -577,6 +591,19 @@ export class LocalMetaService implements MetaService {
     const content = await this.readFile('workflow/virtual-users.gen.json')
     this.virtualUsersMetaCache = content ? JSON.parse(content) : {}
     return this.virtualUsersMetaCache!
+  }
+
+  async getVirtualUserEnvironmentsMeta(): Promise<
+    Record<string, { production?: boolean }>
+  > {
+    if (this.virtualUserEnvironmentsMetaCache)
+      return this.virtualUserEnvironmentsMetaCache
+
+    const content = await this.readFile(
+      'workflow/virtual-user-environments.gen.json'
+    )
+    this.virtualUserEnvironmentsMetaCache = content ? JSON.parse(content) : {}
+    return this.virtualUserEnvironmentsMetaCache!
   }
 
   async getSystemRolesMeta(): Promise<SystemRoleDefinitionsMeta> {

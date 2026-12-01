@@ -1,21 +1,16 @@
 import type { FunctionsMeta } from '../../function/function-meta.types.js'
-import type { WorkflowsMeta } from '../workflow/workflow.types.js'
 import { flattenSystemRoleDefinitions } from '../role/validate-role-definitions.js'
 import type {
   SystemRoleDefinitions,
   SystemRoleDefinitionsMeta,
 } from '../role/role.types.js'
-import {
-  deriveCatalogue,
-  deriveIntents,
-  type SchemaMap,
-} from './virtual-user-derive.js'
+import { deriveCatalogue, type SchemaMap } from './virtual-user-derive.js'
 import {
   reachableAgents,
   type AgentReachability,
   type ReachableAgent,
 } from './virtual-user-agents.js'
-import type { ApiCatalogueEntry, IntentSource } from './virtual-user.types.js'
+import type { ApiCatalogueEntry } from './virtual-user.types.js'
 
 /**
  * The scopes a virtual user holds, resolved through its roles.
@@ -42,7 +37,6 @@ export const virtualUserScopes = (
 export interface VirtualUserPreparation {
   /** Every RPC the app exposes, narrowed to what this virtual user can reach. */
   catalogue: ApiCatalogueEntry[]
-  intents: IntentSource[]
   scopes: string[]
   agents: ReachableAgent[]
 }
@@ -58,14 +52,13 @@ export interface VirtualUserPreparation {
  * seed exists to give.
  *
  * Nothing here is authored for the virtual user's benefit: the function meta is
- * the catalogue, the scenario meta is the intents, and the role definitions are
+ * the catalogue, and the role definitions are
  * what turn a virtual user's declared roles into the scopes a function checks.
  */
 export const prepareVirtualUserRun = (input: {
   virtualUser: { roles?: readonly string[] }
   functionsMeta: FunctionsMeta
   schemas?: SchemaMap
-  workflowsMeta?: WorkflowsMeta
   /**
    * Either shape: the inspector holds an array, `metaService` hands back the
    * same definitions keyed by name. Accepting both is what lets the CLI and the
@@ -75,7 +68,6 @@ export const prepareVirtualUserRun = (input: {
   agentsMeta?: Readonly<Record<string, AgentReachability>>
 }): VirtualUserPreparation => {
   const catalogue = deriveCatalogue(input.functionsMeta, input.schemas ?? {})
-  const intents = deriveIntents(input.workflowsMeta ?? {}, input.functionsMeta)
 
   const declared = input.systemRoles ?? []
   const roleScopes: Record<string, string[]> = {}
@@ -91,5 +83,5 @@ export const prepareVirtualUserRun = (input: {
   // virtual user finds the specialists its roles unlock and no others.
   const agents = reachableAgents(input.agentsMeta ?? {}, scopes)
 
-  return { catalogue, intents, scopes, agents }
+  return { catalogue, scopes, agents }
 }

@@ -156,6 +156,11 @@ defineScope({
           read: {
             description: 'See virtual-user runs, their steps and schedules',
           },
+          run: { description: 'Send a virtual user on a run' },
+          schedule: {
+            description:
+              'Decide that a virtual user keeps using the app on its own',
+          },
         },
       },
       audit: {

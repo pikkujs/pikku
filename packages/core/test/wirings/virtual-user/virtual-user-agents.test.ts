@@ -5,13 +5,16 @@ import { reachableAgents } from '../../../src/wirings/virtual-user/virtual-user-
 const AGENTS = {
   'router-agent': {
     description: 'Routes requests to the right domain agent',
+    expose: true,
   },
   'social-poster': {
     description: 'Drafts and schedules posts',
     scopes: ['content:write'],
+    expose: true,
   },
   'refund-agent': {
     scopes: ['billing:write'],
+    expose: true,
   },
 }
 
@@ -57,13 +60,33 @@ describe('reachableAgents', () => {
 
   test('offers the registration key, not the display name the agent declares', () => {
     assert.deepEqual(
-      reachableAgents({ adminAgent: { description: 'Runs the place' } }),
+      reachableAgents({
+        adminAgent: { description: 'Runs the place', expose: true },
+      }),
       [{ name: 'adminAgent', description: 'Runs the place' }]
     )
   })
 
-  test('an agent carrying nothing but a key is still offered under it', () => {
-    assert.deepEqual(reachableAgents({ orphan: {} }), [{ name: 'orphan' }])
+  test('an exposed agent carrying nothing else is still offered under its key', () => {
+    assert.deepEqual(reachableAgents({ orphan: { expose: true } }), [
+      { name: 'orphan' },
+    ])
+  })
+
+  // A virtual user calls an agent from outside the app, and an agent that is
+  // not exposed answers that caller 404: offering it ends the run on the first
+  // turn that takes the offer.
+  test('an agent that is not exposed is not offered, whatever the scopes', () => {
+    assert.deepEqual(
+      reachableAgents(
+        {
+          dispatchAssistant: { description: 'Helps a dispatcher' },
+          hidden: { expose: false },
+        },
+        ['jobs']
+      ),
+      []
+    )
   })
 
   test('a project with no agents offers none', () => {

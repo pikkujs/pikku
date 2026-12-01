@@ -4,6 +4,7 @@ import {
   executeVirtualUserRun,
   logVirtualUserTick,
   requireVirtualUserRunStore,
+  resolveDeclaredVirtualUsers,
   runnableVirtualUser,
   serializeVirtualUserRun,
   serializeVirtualUserSchedule,
@@ -183,6 +184,68 @@ describe('requireVirtualUserRunStore', () => {
       () => requireVirtualUserRunStore(undefined, true),
       /there are no runs to read/
     )
+  })
+})
+
+// The admin addon has no generated module to import the declarations from, so
+// it passes none and they come from what the build wrote to meta.
+describe('resolveDeclaredVirtualUsers', () => {
+  const meta = (environments?: Record<string, { production?: boolean }>) =>
+    ({
+      getVirtualUsersMeta: async () => virtualUsers,
+      ...(environments
+        ? { getVirtualUserEnvironmentsMeta: async () => environments }
+        : {}),
+    }) as any
+
+  test('declarations passed in win, and meta is not read', async () => {
+    const resolved = await resolveDeclaredVirtualUsers({
+      virtualUsers,
+      metaService: {
+        getVirtualUsersMeta: async () => {
+          throw new Error('meta was read')
+        },
+      } as any,
+    })
+    assert.equal(resolved.virtualUsers, virtualUsers)
+  })
+
+  test('with none passed, the declarations and environments come from meta', async () => {
+    const resolved = await resolveDeclaredVirtualUsers({
+      metaService: meta({ production: { production: true } }),
+    })
+    assert.equal(resolved.virtualUsers, virtualUsers)
+    assert.deepEqual(resolved.environments, {
+      production: { production: true },
+    })
+  })
+
+  test('a meta service without environments leaves them unresolved', async () => {
+    const resolved = await resolveDeclaredVirtualUsers({ metaService: meta() })
+    assert.equal(resolved.environments, undefined)
+  })
+
+  test('with neither, it says what to wire', async () => {
+    await assert.rejects(
+      resolveDeclaredVirtualUsers({}),
+      /no metaService is wired/
+    )
+  })
+
+  // The production rule has to hold for a run started from meta too.
+  test('a run started from meta is still refused in a production environment', async () => {
+    const { store, started } = runStore()
+    await assert.rejects(
+      startVirtualUserRun({
+        store,
+        metaService: meta({ production: { production: true } }),
+        config: { nodeEnv: 'development' },
+        environment: 'production',
+        virtualUserId: 'susan',
+      }),
+      /Virtual users do not run against production/
+    )
+    assert.equal(started.length, 0)
   })
 })
 
@@ -937,7 +1000,8 @@ describe('executeVirtualUserRun', () => {
     })
     await assert.rejects(executeVirtualUserRun(p), /cannot sign in/)
     assert.ok(asked.includes('functions'))
-    assert.ok(asked.includes('workflows'))
+    // Goals are the person's own; the scenarios are not read at all.
+    assert.ok(!asked.includes('workflows'))
     assert.ok(asked.includes('roles'))
     assert.ok(asked.includes('agents'))
     // Only the schemas the catalogue can refer to, asked for once each — a
@@ -986,6 +1050,44 @@ describe('executeVirtualUserRun', () => {
       'tally',
     ])
     assert.equal(outcome.stoppedBy, 'budget-steps')
+  })
+
+  // A visit started from Studio passes no goals of its own. It used to give the
+  // person only goals read off the scenarios, so Susan never set out to get the
+  // weekly order in.
+  test('a run sets out to do the goals the virtual user declared', async () => {
+    const seen: string[] = []
+    const { params: p } = params({
+      goals: [],
+      budget: { steps: 1 },
+      agentRunner: {
+        run: async (call: { messages?: { content?: unknown }[] }) => {
+          for (const m of call.messages ?? []) seen.push(String(m.content))
+          return {}
+        },
+      },
+      variables: variables({
+        VIRTUAL_USER_API_URL: 'http://localhost:4000',
+        VIRTUAL_USER_MODEL: 'a-model',
+      }),
+      createVirtualUsers: () => ({
+        susan: {
+          name: 'susan',
+          email: 'susan@virtualuser.local',
+          invokeRaw: async () => ({ status: 200, body: {} }),
+          converse: async () => ({
+            passed: true,
+            reasoning: '',
+            transcript: [],
+          }),
+        },
+      }),
+    })
+    await executeVirtualUserRun(p).catch(() => undefined)
+    assert.ok(
+      seen.some((m) => m.includes('Get the weekly order in')),
+      `the model was never told a goal: ${JSON.stringify(seen)}`
+    )
   })
 
   test('nothing to think with is a wiring problem, said as one', async () => {

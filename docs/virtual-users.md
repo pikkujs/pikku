@@ -348,7 +348,7 @@ the 11 fields on `VirtualUserMeta`:
 | `tags`, `fixtures`      | virtual user           |                                                         |
 | `grants`                | **deleted**            | `roles: ['buyer']` already says this                    |
 | `budget`                | **run**                | how much you will spend today is not a fact about Susan |
-| `allowApprovalRequired` | **run**                | see below                                               |
+| `allowApprovalRequired` | **deleted**            | see below                                               |
 
 ```bash
 pikku virtual-user run susan --stage=staging --steps=40 --budget='$2'
@@ -356,14 +356,14 @@ pikku virtual-user run susan --stage=staging --steps=40 --budget='$2'
 
 ### The safety argument
 
-`allowApprovalRequired: true` opens the endpoints that spend money and move real traffic.
-Today it lives in a **checked-in declaration** — a standing authorization that survives
-every future run, granted by whoever wrote the file months ago. It should be a decision
-made by the person running it, at the moment they run it. `budget` is the same: a cost
-ceiling committed to git is a ceiling nobody re-reads.
+`budget` is a cost ceiling, and a ceiling committed to git is a ceiling nobody re-reads.
+It should be a decision made by the person running it, at the moment they run it, so it
+moves out of the file where it does not belong.
 
-So the merge is not only "two things become one" — it forces the two run-scoped fields
-out of the file where they do not belong.
+`allowApprovalRequired` is gone altogether. `approvalRequired` gates an AI agent acting on
+someone's behalf; a virtual user calls over the wire as a person, and the person is the
+one who would approve. Withholding those calls left a dispatcher unable to dispatch.
+Runs are refused on production stages, which is the guard that matters.
 
 ### `grants` dies
 
@@ -639,7 +639,7 @@ Not for tidiness — for oracle integrity.
 A virtual user's findings are only worth anything because it cannot manufacture the
 outcomes it is supposed to be discovering. A virtual user that can invoke _"Stripe's
 webhook arrives"_ can **forge its own payment success**, and every finding downstream of
-that is worthless. Same class of argument as `allowApprovalRequired` defaulting to false.
+that is worthless.
 
 So: platform and addon steps are local-test-only, never in the virtual user's catalogue,
 and this should be enforced at derivation (like `expose !== true` already is) rather than
@@ -721,7 +721,8 @@ rather than a pikku concern, but it belongs here so nobody meets it in productio
 | new     | `pikkuPlatformScenarioStep`, `pikkuAddonScenarioStep`                      |
 | deleted | the per-user entries in `pikku.config.json` — virtual users are code only  |
 | renamed | `accounts: {…}` -> `account: {}` + `linkedAccounts: {…}`                   |
-| moved   | `budget`, `allowApprovalRequired` → run flags                              |
+| moved   | `budget` → a run flag                                                      |
+| deleted | `allowApprovalRequired` — approval-gated calls are offered like any other  |
 | deleted | `kind`, `grants`, the dangling-reference check, the knowledge special case |
 | touched | `personality` / `jobTitle` — ~28 files, ~20 of them console display        |
 

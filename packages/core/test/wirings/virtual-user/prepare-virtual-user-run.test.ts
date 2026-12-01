@@ -88,8 +88,8 @@ describe('prepareVirtualUserRun', () => {
   // others.
   test('narrows agents to the ones the virtual user s scopes reach', () => {
     const agentsMeta = {
-      helper: { scopes: [] },
-      auditor: { scopes: ['docs:audit'] },
+      helper: { scopes: [], expose: true },
+      auditor: { scopes: ['docs:audit'], expose: true },
     } as any
 
     const { agents } = prepareVirtualUserRun({
@@ -105,11 +105,17 @@ describe('prepareVirtualUserRun', () => {
     )
   })
 
-  test('a project with no scenarios simply has no intents', () => {
-    const { intents } = prepareVirtualUserRun({
+  // A scenario is a scripted test with several people in it. Handed to one
+  // person as a goal it made no sense, so a run is never given scenarios.
+  test('a run is prepared without reading any scenario', () => {
+    const prepared = prepareVirtualUserRun({
       virtualUser: {},
       functionsMeta: FUNCTIONS_META,
     })
-    assert.deepEqual(intents, [])
+    assert.deepEqual(Object.keys(prepared).sort(), [
+      'agents',
+      'catalogue',
+      'scopes',
+    ])
   })
 })

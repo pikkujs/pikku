@@ -9,6 +9,8 @@ defineVirtualUsers({
     name: 'Guest',
     jobTitle: 'Visitor',
     personality: 'Curious first-time visitor who clicks around',
+    // What a run sets out to do when it is given nothing else.
+    goals: ['find out who the app thinks I am'],
     account: {},
     runnable: true,
     disposition: 'realistic',

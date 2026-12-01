@@ -75,12 +75,8 @@ export {
   type AgentReachability,
   type ReachableAgent,
 } from './virtual-user-agents.js'
-export { IntentStack, intentsForVirtualUser } from './virtual-user-intents.js'
-export {
-  deriveCatalogue,
-  deriveIntents,
-  type SchemaMap,
-} from './virtual-user-derive.js'
+export { IntentStack } from './virtual-user-intents.js'
+export { deriveCatalogue, type SchemaMap } from './virtual-user-derive.js'
 export {
   virtualUserTarget,
   type VirtualUserTargetOptions,
@@ -90,6 +86,7 @@ export {
   logVirtualUserTick,
   requireVirtualUserRunStore,
   requireVirtualUserScheduleStore,
+  resolveDeclaredVirtualUsers,
   runnableVirtualUser,
   serializeVirtualUserRun,
   serializeVirtualUserSchedule,

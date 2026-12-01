@@ -42,8 +42,8 @@ const ALLOWED: Record<string, string[]> = {
   trigger: ['rpc'],
   // A workflow step is dispatched to a queue, invoked over rpc, or slept on.
   workflow: ['queue', 'rpc', 'scheduler'],
-  // A virtual user drives a scenario, which is a workflow.
-  'virtual-user': ['role', 'workflow'],
+  // A virtual user resolves the scopes its roles grant.
+  'virtual-user': ['role'],
 }
 
 /**

@@ -34,8 +34,8 @@ under-tested project rather than an unreadable one.
 
 **Virtual users are the virtual-user file** because there is no `defineVirtualUsers`
 to look for. That name was retired in favour of `defineVirtualUsers`: a virtual user
-is derived rather than authored — the function meta becomes its catalogue, the
-scenario meta becomes its intents, the declared virtual users become its identities.
+is derived rather than authored — the function meta becomes its catalogue and the
+declared virtual users become its identities, each with their own goals.
 The virtual user list is the only part a project writes, so it is the part that has
 to be findable by filename.
 

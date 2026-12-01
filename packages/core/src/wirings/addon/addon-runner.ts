@@ -291,6 +291,13 @@ export const getOrCreatePackageSingletonServices = async (
     ) as typeof packageServices.workflowService
   }
 
+  // knowledge: decisions/internals/an-addon-always-runs-under-the-app-tracer.md
+  if (existingServices.tracer) {
+    packageServices.tracer = existingServices.tracer
+  } else {
+    delete packageServices.tracer
+  }
+
   if (namespace && packageServices.webhookService) {
     packageServices.webhookService = scopeWebhookService(
       packageServices.webhookService,

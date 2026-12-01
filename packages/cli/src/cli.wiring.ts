@@ -1849,10 +1849,6 @@ wireCLI({
               description:
                 'Model they think with. Defaults to scenarios.model in pikku.config.json',
             },
-            allowApproval: {
-              description:
-                'Offer the endpoints the app marked as needing a human\u2019s approval. Off by default: those are the ones that spend money',
-            },
             skipRoleCheck: {
               description:
                 'Start without verifying the declared roles against the stage. For a target whose auth reports roles somewhere pikku cannot read — findings from an unverified run may be seed drift rather than product bugs',

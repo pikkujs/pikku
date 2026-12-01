@@ -6,7 +6,10 @@ import type { Logger } from '../../services/logger.js'
 import type { MetaService } from '../../services/meta-service.js'
 import type { VariablesService } from '../../services/variables-service.js'
 import type { AgentRunnerService } from '../../services/agent-runner-service.js'
-import type { HttpVirtualUsersConfig } from './http-virtual-users.js'
+import {
+  createHttpVirtualUsers,
+  type HttpVirtualUsersConfig,
+} from './http-virtual-users.js'
 import type {
   ResolvedVirtualUser,
   ScenarioVirtualUsers,
@@ -44,7 +47,10 @@ import type { VirtualUserTickResult } from './virtual-user-schedule.js'
  *
  * What an application does supply arrives as a parameter — its declared
  * virtual users, its `createVirtualUsers`, its config — because those are the only
- * things codegen knows that this cannot.
+ * things codegen knows that this cannot. Each of them may also be left out and
+ * read from `metaService` instead (the same declarations, as the build wrote them
+ * to meta), which is how a caller without the generated module runs one: the
+ * admin addon.
  */
 
 /** Virtual user id → the declaration, which is what `virtualUserConfigs` is. */
@@ -132,10 +138,45 @@ export const requireVirtualUserScheduleStore = (
   return store
 }
 
+/**
+ * The declared virtual users and environments: the generated module's when the
+ * caller passes them, else what the build wrote to meta.
+ *
+ * @throws Error when neither is there to read.
+ */
+export const resolveDeclaredVirtualUsers = async ({
+  virtualUsers,
+  environments,
+  metaService,
+}: {
+  virtualUsers?: ScaffoldVirtualUsers
+  environments?: Readonly<Record<string, VirtualUserEnvironment>>
+  metaService?: MetaService
+}): Promise<{
+  virtualUsers: ScaffoldVirtualUsers
+  environments: Readonly<Record<string, VirtualUserEnvironment>> | undefined
+}> => {
+  if (virtualUsers) {
+    return { virtualUsers, environments }
+  }
+  if (!metaService) {
+    throw new Error(
+      'No virtual users were passed and no metaService is wired to read them from'
+    )
+  }
+  return {
+    virtualUsers: await metaService.getVirtualUsersMeta(),
+    environments:
+      environments ?? (await metaService.getVirtualUserEnvironmentsMeta?.()),
+  }
+}
+
 /** What a caller asked for, before the declaration fills in what it left out. */
 export interface StartVirtualUserRunParams {
   store: VirtualUserRunStore | undefined
-  virtualUsers: ScaffoldVirtualUsers
+  /** The generated declarations; read from `metaService` when left out. */
+  virtualUsers?: ScaffoldVirtualUsers
+  metaService?: MetaService
   /**
    * The app's config, read only for `nodeEnv` — structural because an
    * application's Config is its own interface and need not declare it at all.
@@ -216,9 +257,10 @@ const refuseInProduction = (
  */
 export const startVirtualUserRun = async ({
   store,
-  virtualUsers,
+  virtualUsers: passed,
+  metaService,
   config,
-  environments,
+  environments: passedEnvironments,
   environment = readEnvVariable('PIKKU_ENV'),
   virtualUserId,
   disposition: requested,
@@ -228,6 +270,11 @@ export const startVirtualUserRun = async ({
   startedBy,
 }: StartVirtualUserRunParams): Promise<StartedVirtualUserRun> => {
   const runStore = requireVirtualUserRunStore(store)
+  const { virtualUsers, environments } = await resolveDeclaredVirtualUsers({
+    virtualUsers: passed,
+    environments: passedEnvironments,
+    metaService,
+  })
   const virtualUser = runnableVirtualUser(virtualUsers, virtualUserId)
 
   const disposition = (requested ??
@@ -360,7 +407,9 @@ export const serializeVirtualUserSchedule = (
  */
 export interface WriteVirtualUserScheduleParams {
   store: VirtualUserScheduleStore | undefined
-  virtualUsers: ScaffoldVirtualUsers
+  /** The generated declarations; read from `metaService` when left out. */
+  virtualUsers?: ScaffoldVirtualUsers
+  metaService?: MetaService
   virtualUserId: string
   enabled?: boolean
   disposition?: string
@@ -393,7 +442,8 @@ export interface WriteVirtualUserScheduleParams {
  */
 export const writeVirtualUserSchedule = async ({
   store,
-  virtualUsers,
+  virtualUsers: passed,
+  metaService,
   virtualUserId,
   enabled,
   disposition,
@@ -403,10 +453,15 @@ export const writeVirtualUserSchedule = async ({
   maxIntervalMs,
   nextRunAt,
   config,
-  environments,
+  environments: passedEnvironments,
   environment = readEnvVariable('PIKKU_ENV'),
 }: WriteVirtualUserScheduleParams): Promise<VirtualUserScheduleRecord> => {
   const scheduleStore = requireVirtualUserScheduleStore(store)
+  const { virtualUsers, environments } = await resolveDeclaredVirtualUsers({
+    virtualUsers: passed,
+    environments: passedEnvironments,
+    metaService,
+  })
   const declared = runnableVirtualUser(virtualUsers, virtualUserId)
   const current =
     enabled === undefined || disposition === undefined
@@ -489,9 +544,14 @@ export interface ExecuteVirtualUserRunParams {
   agentRunner: AgentRunnerService | undefined
   variables: VariablesService
   logger: Logger
-  virtualUsers: ScaffoldVirtualUsers
-  /** The app's generated `createVirtualUsers`, which knows its own virtual user ids. */
-  createVirtualUsers: (
+  /** The generated declarations; read from `metaService` when left out. */
+  virtualUsers?: ScaffoldVirtualUsers
+  /**
+   * The app's generated `createVirtualUsers`, which knows its own virtual user
+   * ids. Left out, `createHttpVirtualUsers` over the declarations does the same
+   * untyped.
+   */
+  createVirtualUsers?: (
     options: Omit<HttpVirtualUsersConfig, 'virtualUsers'>
   ) => ScenarioVirtualUsers
   runId: string
@@ -523,8 +583,8 @@ export const executeVirtualUserRun = async ({
   agentRunner,
   variables,
   logger,
-  virtualUsers,
-  createVirtualUsers,
+  virtualUsers: passed,
+  createVirtualUsers: passedCreate,
   runId,
   virtualUserId,
   disposition,
@@ -582,16 +642,23 @@ export const executeVirtualUserRun = async ({
     ]
     const schemas = (await metaService.getSchemas(schemaNames)) as SchemaMap
 
+    const { virtualUsers } = await resolveDeclaredVirtualUsers({
+      virtualUsers: passed,
+      metaService,
+    })
+    const createVirtualUsers =
+      passedCreate ??
+      ((options: Omit<HttpVirtualUsersConfig, 'virtualUsers'>) =>
+        createHttpVirtualUsers({ ...options, virtualUsers }))
     const virtualUser = virtualUsers[virtualUserId]
     if (!virtualUser) {
       throw new Error(`VirtualUser "${virtualUserId}" is no longer declared`)
     }
 
-    const { catalogue, intents, agents } = prepareVirtualUserRun({
+    const { catalogue, agents } = prepareVirtualUserRun({
       virtualUser,
       functionsMeta,
       schemas,
-      workflowsMeta: await metaService.getWorkflowMeta(),
       systemRoles: await metaService.getSystemRolesMeta(),
       agentsMeta: await metaService.getAgentsMeta(),
     })
@@ -613,8 +680,9 @@ export const executeVirtualUserRun = async ({
       virtualUserId,
       disposition: disposition as VirtualUserDisposition,
       catalogue,
-      intents,
-      goals,
+      // Their own goals first, then whatever this run added: the same list the
+      // CLI hands over, so a visit from Studio is the same person.
+      goals: [...virtualUser.goals, ...goals],
       memory,
       seed,
       agents,

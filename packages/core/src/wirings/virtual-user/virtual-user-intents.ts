@@ -168,18 +168,3 @@ export class IntentStack {
     return this.rng.pick(suspended) ?? null
   }
 }
-
-/**
- * The intents a virtual user may be given: those whose source names them, plus every
- * source that names nobody.
- *
- * This is a free lookup rather than new authoring — scenario meta already
- * records which virtual users each scenario runs as.
- */
-export const intentsForVirtualUser = (
-  sources: readonly IntentSource[],
-  virtualUserId: string
-): IntentSource[] =>
-  sources.filter(
-    (source) => !source.virtualUsers?.length || source.virtualUsers.includes(virtualUserId)
-  )

@@ -642,10 +642,15 @@ export const runPikkuFunc = async <In = any, Out = any>(
           ? { ...resolvedSingletonServices, ...invocationWireServices }
           : resolvedSingletonServices
       // knowledge: decisions/internals/core-function-runner-restores-the-wire-fields-it-overwrites.md
+      // Also when the function has no audit config but no auditLog either: a
+      // function whose other services are all singletons skips
+      // createWireServices, and `auditLog.write(...)` must still work there
+      // (without `audit: true` it only warns, as it does from the factory).
       if (
-        resolvedAuditConfig &&
         resolvedSingletonServices.audit &&
-        services.auditLog?.config !== resolvedAuditConfig
+        (resolvedAuditConfig
+          ? services.auditLog?.config !== resolvedAuditConfig
+          : !services.auditLog)
       ) {
         invocationAuditLog = createInvocationAudit(
           resolvedSingletonServices.audit,

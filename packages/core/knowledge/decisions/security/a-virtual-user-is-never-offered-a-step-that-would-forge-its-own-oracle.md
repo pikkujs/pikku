@@ -19,8 +19,7 @@ meant to discover. A user that could invoke "Stripe's webhook arrives" forges it
 own payment success, and every finding downstream of that forgery is worthless —
 not merely unreliable, but actively misleading, because it looks like evidence.
 
-This is the same class of argument as `allowApprovalRequired` defaulting to
-false, and it is enforced here at derivation rather than left to convention.
+It is enforced here at derivation rather than left to convention.
 
 **What this rules out:** exposing platform steps behind a flag "for
 convenience", or filtering them later in the run loop where a caller could skip
