@@ -1,6 +1,9 @@
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { resolveCliInvocation } from '../../src/utils/cli-invocation.js'
+import {
+  resolveCliInvocation,
+  resolveRuntimeInvocation,
+} from '../../src/utils/cli-invocation.js'
 
 describe('CLI invocation', () => {
   test('a node install runs its own bin', () => {
@@ -38,4 +41,15 @@ describe('CLI invocation', () => {
     })
     assert.deepEqual(inv, { command: '/bun', args: ['/p/cli/bin/pikku.ts'] })
   })
+})
+
+test('a compiled binary runs a script as bun, only for that child', () => {
+  assert.deepEqual(
+    resolveRuntimeInvocation({
+      execPath: '/usr/local/bin/pikku',
+      execArgv: [],
+      moduleUrl: 'file:///$bunfs/root/pikku',
+    }),
+    { command: '/usr/local/bin/pikku', args: [], env: { BUN_BE_BUN: '1' } }
+  )
 })

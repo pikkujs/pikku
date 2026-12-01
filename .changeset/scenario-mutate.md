@@ -1,5 +1,6 @@
 ---
 '@pikku/cli': patch
+'@pikku/skills': patch
 ---
 
-Add `pikku scenario mutate`: mutation-tests a scenario suite by using StrykerJS (optional peer dependency) as a mutant generator and running each mutant through codegen, tsc and the named scenarios.
+Add `pikku scenario mutate`: mutation-tests a scenario suite by generating mutants with StrykerJS's instrumenter and running each one through codegen, tsc and the named scenarios.

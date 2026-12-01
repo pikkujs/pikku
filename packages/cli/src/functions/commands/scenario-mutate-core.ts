@@ -1,7 +1,7 @@
 /**
  * The pure half of `pikku scenario mutate`: splicing a mutant into source,
  * choosing a diverse sample, classifying a run, and scoring. No IO, so it is
- * tested without Stryker, a server or a project.
+ * tested without a server or a project.
  */
 
 export interface MutantLocation {
@@ -9,7 +9,7 @@ export interface MutantLocation {
   end: { line: number; column: number }
 }
 
-/** A mutant as Stryker's JSON report describes it (1-based line and column). */
+/** One change to one file, at a 1-based line and column. */
 export interface Mutant {
   /** Path relative to the project root, forward slashes. */
   file: string
@@ -83,7 +83,8 @@ export type MutantOutcome =
   /** Codegen, type-check or boot failed: the mutant says nothing about the suite. */
   | 'inconclusive'
 
-export type InconclusiveStage = 'codegen' | 'tsc' | 'boot' | 'setup' | 'timeout'
+export type InconclusiveStage =
+  'codegen' | 'tsc' | 'boot' | 'setup' | 'crash' | 'timeout'
 
 export interface MutantResult extends Pick<
   Mutant,
@@ -104,21 +105,21 @@ export interface StageRun {
 /**
  * Read a `pikku scenario run` outcome. The scenario formatter prints one
  * `PASS <name>` / `FAIL <name>` line per scenario and a closing
- * `n/m scenarios passed`; a run that printed none of those never got to run the
- * scenario (setup failure, or the spawned server died).
+ * `n/m scenarios passed`. Only a `FAIL` line is a kill: a run that exits
+ * non-zero without one (a feature hook, a strict-mode refusal, a crash) never
+ * showed a scenario noticing the mutant.
  */
 export const classifyScenarioRun = (
   run: StageRun
 ): 'killed' | 'survived' | InconclusiveStage => {
   if (run.timedOut) return 'timeout'
   const out = run.output
-  const failed = /^\s*FAIL /m.test(out)
+  if (/^\s*FAIL /m.test(out)) return 'killed'
   const reported =
-    /\d+\/\d+ scenarios passed/.test(out) || failed || /^\s*PASS /m.test(out)
-  if (!reported) return /Server exited/.test(out) ? 'boot' : 'setup'
-  if (/Server exited/.test(out) && !failed && run.code !== 0) return 'boot'
-  if (failed) return 'killed'
-  return run.code === 0 ? 'survived' : 'killed'
+    /\d+\/\d+ scenarios passed/.test(out) || /^\s*PASS /m.test(out)
+  if (reported && run.code === 0) return 'survived'
+  if (/Server exited/.test(out)) return 'boot'
+  return reported ? 'crash' : 'setup'
 }
 
 export interface MutationScore {
@@ -135,13 +136,22 @@ export const scoreMutants = (results: MutantResult[]): MutationScore => {
   const killed = count('killed')
   const survived = count('survived')
   const total = killed + survived
+  const rounded = total === 0 ? null : Math.round((killed / total) * 1000) / 10
   return {
     killed,
     survived,
     inconclusive: count('inconclusive'),
-    score: total === 0 ? null : Math.round((killed / total) * 1000) / 10,
+    // Rounding must not report 100% while something survived.
+    score: survived > 0 && rounded === 100 ? 99.9 : rounded,
   }
 }
+
+/** The `--min-score` gate, on the exact ratio rather than the printed one. */
+export const meetsMinScore = (
+  { killed, survived }: Pick<MutationScore, 'killed' | 'survived'>,
+  minScore: number
+): boolean =>
+  killed + survived > 0 && killed * 100 >= minScore * (killed + survived)
 
 /** Survivors grouped by file, ordered by line, for the report. */
 export const groupSurvivors = (

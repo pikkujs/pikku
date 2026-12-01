@@ -1,0 +1,12 @@
+diff --git a/dist/src/core/stryker-options-schema.js b/dist/src/core/stryker-options-schema.js
+index 1547759b60604fc51d51cd4308b4d9afbe0868d0..2fce3d1bd5b7ffb36613b9ce0a9f00b7f58f6b51 100644
+--- a/dist/src/core/stryker-options-schema.js
++++ b/dist/src/core/stryker-options-schema.js
+@@ -1,5 +1,3 @@
+-import { readFileSync } from 'fs';
+-import { URL } from 'url';
+-const strykerCoreSchema = JSON.parse(readFileSync(new URL('../../schema/stryker-core.json', import.meta.url), 'utf-8'));
++import strykerCoreSchema from '../../schema/stryker-core.json' with { type: 'json' };
+ export { strykerCoreSchema };
+ //# sourceMappingURL=stryker-options-schema.js.map
+\ No newline at end of file

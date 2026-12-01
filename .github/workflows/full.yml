@@ -346,6 +346,8 @@ jobs:
         with:
           download-build: 'false'
       - uses: ./.github/actions/build
+      - name: Check the compiled pikku generates mutants
+        run: node scripts/check-cli-binary-mutants.mjs
 
   codegen-perf:
     name: Codegen Perf (500 functions ≤ 30s)

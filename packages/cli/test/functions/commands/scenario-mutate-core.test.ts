@@ -4,12 +4,13 @@ import { describe, test } from 'node:test'
 import {
   classifyScenarioRun,
   groupSurvivors,
+  meetsMinScore,
   pickMutants,
   scoreMutants,
   spliceMutant,
   type Mutant,
   type MutantResult,
-} from './scenario-mutate-core.js'
+} from '../../../src/functions/commands/scenario-mutate-core.js'
 
 const mutant = (file: string, mutator: string, line: number): Mutant => ({
   file,
@@ -100,6 +101,17 @@ describe('classifyScenarioRun', () => {
       'boot'
     )
   })
+  test('a non-zero exit without a FAIL line is not a kill', () => {
+    const passedThenDied = 'PASS x (3ms)\n1/1 scenarios passed against ci'
+    assert.equal(
+      classifyScenarioRun({ code: 1, output: passedThenDied }),
+      'crash'
+    )
+    assert.equal(
+      classifyScenarioRun({ code: null, output: 'PASS x (3ms)' }),
+      'crash'
+    )
+  })
   test('timeout', () => {
     assert.equal(
       classifyScenarioRun({ code: null, output: '', timedOut: true }),
@@ -129,6 +141,19 @@ describe('scoring', () => {
       inconclusive: 1,
       score: 66.7,
     })
+  })
+  test('rounding neither reports 100% nor passes the gate with a survivor', () => {
+    const results = [
+      ...Array.from({ length: 2000 }, () => r('killed')),
+      r('survived'),
+    ]
+    const score = scoreMutants(results)
+    assert.equal(score.score, 99.9)
+    assert.equal(meetsMinScore(score, 100), false)
+    assert.equal(meetsMinScore(score, 99.9), true)
+  })
+  test('the gate fails when nothing was conclusive', () => {
+    assert.equal(meetsMinScore({ killed: 0, survived: 0 }, 0), false)
   })
   test('null when nothing conclusive', () => {
     assert.equal(scoreMutants([r('inconclusive')]).score, null)

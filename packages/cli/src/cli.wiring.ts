@@ -1491,7 +1491,7 @@ wireCLI({
         mutate: pikkuCLICommand({
           func: scenarioMutate,
           description:
-            'Mutation-test the suite: generate mutants of the source files with StrykerJS, run each through codegen, tsc and the named scenarios, and report the survivors (a mutant no scenario fails on). Needs @stryker-mutator/core in the project',
+            'Mutation-test the suite: generate mutants of the source files with StrykerJS, run each through codegen, tsc and the named scenarios against its own spawned server, and report the survivors (a mutant no scenario fails on)',
           parameters: '<environment>',
           render: renderScenarioMutate,
           options: {
@@ -1504,11 +1504,6 @@ wireCLI({
               description:
                 'Comma-separated scenario names that must catch the mutants',
               short: 'f',
-            },
-            spawn: {
-              description:
-                "Start `pikku dev` on the environment's apiUrl for each mutant run. Without it, the environment must already be serving the mutant, which it will not be",
-              default: true,
             },
             apiUrl: {
               description:
@@ -1538,6 +1533,11 @@ wireCLI({
             timeout: {
               description: 'Minutes allowed for each stage of one mutant',
               default: 10,
+            },
+            list: {
+              description:
+                'List the mutants a run would try, without running any',
+              default: false,
             },
           },
         }),

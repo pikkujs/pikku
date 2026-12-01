@@ -64,6 +64,7 @@
     "@pikku/schedule": "^0.12.13",
     "@pikku/skills": "^0.12.81",
     "@pikku/websocket": "^0.12.7",
+    "@stryker-mutator/instrumenter": "10.1.1",
     "@types/cookie": "^1.0.0",
     "@types/json-schema": "^7.0.15",
     "ai": "^7.0.143",
@@ -89,8 +90,6 @@
     "zod": "^4.6.7"
   },
   "peerDependencies": {
-    "@stryker-mutator/core": "^10.1.1",
-    "@stryker-mutator/typescript-checker": "^10.1.1",
     "@pikku/playwright": "^0.12.90",
     "@pikku/ws": "^0.12.12",
     "better-auth": "^1.7.5",
@@ -160,12 +159,6 @@
     "./package.json": "./package.json"
   },
   "peerDependenciesMeta": {
-    "@stryker-mutator/core": {
-      "optional": true
-    },
-    "@stryker-mutator/typescript-checker": {
-      "optional": true
-    },
     "@pikku/playwright": {
       "optional": true
     },

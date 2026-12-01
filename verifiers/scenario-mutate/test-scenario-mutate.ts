@@ -2,19 +2,24 @@
  * Verifier: `pikku scenario mutate` never leaves a project worse than it found it.
  *
  * The command rewrites the user's own source once per mutant, so the promises
- * that matter are about the source, not the score:
+ * that matter are about the source and the processes, not only the score:
  *
- * 1. A `--files` glob that matches nothing fails, instead of reporting an empty
- *    run as a pass. Fail-before: the command does not exist.
- * 2. Interrupted mid-run (SIGINT) while a mutant is spliced in, the original
- *    file is put back. Fail-before: a killed run leaves a mutant in the source.
+ * 1. A `--files` glob that matches nothing fails.
+ * 2. A scenario that cannot run on clean code cannot judge mutants.
+ * 3. SIGINT and SIGHUP while a mutant is spliced in put the original back and
+ *    leave no server running.
+ * 4. After SIGKILL, which nothing can handle, the next run puts the original back.
+ * 5. A file edited during a run is never overwritten.
+ * 6. A mutant that loops forever leaves no server behind.
+ * 7. The whole chain: a kill, a survivor, the gate, the source intact.
  *
- * Case 2 waits to see
- * the file actually change before interrupting, so it cannot pass by being early.
+ * The signal cases wait to see the file change before acting, so none of them
+ * can pass by being early.
  */
 
-import { spawn } from 'child_process'
-import { readFileSync, writeFileSync } from 'fs'
+import { spawn, spawnSync, type ChildProcess } from 'child_process'
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'fs'
+import { connect } from 'net'
 import { join } from 'path'
 import { execCli } from '../exec-cli.js'
 
@@ -23,6 +28,8 @@ const REPO_ROOT = join(PROJECT_DIR, '..', '..')
 const PIKKU_BIN = join(REPO_ROOT, 'packages', 'cli', 'dist', 'bin', 'pikku.js')
 const TARGET = 'src/functions/arithmetic.functions.ts'
 const TARGET_PATH = join(PROJECT_DIR, TARGET)
+const RECOVERY_PATH = join(PROJECT_DIR, '.pikku-mutate-recovery.json')
+const PORT = 4021
 
 let failures = 0
 const record = (name: string, error?: string) => {
@@ -31,6 +38,84 @@ const record = (name: string, error?: string) => {
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+
+const source = () => readFileSync(TARGET_PATH, 'utf-8')
+const PRISTINE = source()
+
+const listening = () =>
+  new Promise<boolean>((resolve) => {
+    const socket = connect({ port: PORT, host: '127.0.0.1' })
+    const settle = (value: boolean) => {
+      socket.destroy()
+      resolve(value)
+    }
+    socket.once('connect', () => settle(true))
+    socket.once('error', () => settle(false))
+  })
+
+const killLeftoverServers = () => {
+  spawnSync('pkill', ['-9', '-f', `pikku(\\.js)? dev --port ${PORT}`])
+}
+
+const waitFor = async (
+  condition: () => boolean | Promise<boolean>,
+  timeoutMs = 240_000
+) => {
+  const deadline = Date.now() + timeoutMs
+  while (Date.now() < deadline) {
+    if (await condition()) return true
+    await sleep(25)
+  }
+  return false
+}
+
+const startMutate = (extra: string[]) => {
+  const child: ChildProcess = spawn(
+    process.execPath,
+    [
+      PIKKU_BIN,
+      'scenario',
+      'mutate',
+      'local',
+      '--files',
+      TARGET,
+      '--flows',
+      'arithmeticScenario',
+      ...extra,
+    ],
+    { cwd: PROJECT_DIR, stdio: ['ignore', 'pipe', 'pipe'] }
+  )
+  let output = ''
+  child.stdout?.on('data', (d: Buffer) => (output += d))
+  child.stderr?.on('data', (d: Buffer) => (output += d))
+  const exited = new Promise<number | null>((resolve) =>
+    child.once('exit', (code) => resolve(code))
+  )
+  return {
+    child,
+    exited,
+    output: () => output.slice(-1500),
+    said: (pattern: RegExp) => pattern.test(output),
+  }
+}
+
+/** Run `body` against a clean target, and leave it clean whatever happens. */
+const check = async (
+  name: string,
+  body: (original: string) => Promise<string | undefined>
+) => {
+  try {
+    writeFileSync(TARGET_PATH, PRISTINE)
+    record(name, await body(PRISTINE))
+  } catch (error) {
+    record(name, (error as Error).message.slice(-1500))
+  } finally {
+    killLeftoverServers()
+    writeFileSync(TARGET_PATH, PRISTINE)
+    rmSync(RECOVERY_PATH, { force: true })
+    await sleep(500)
+  }
+}
 
 // 1. A glob that matches nothing is an error, not an empty pass.
 {
@@ -52,7 +137,7 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
   )
 }
 
-// 3. A scenario that does not run on clean code cannot judge mutants.
+// 2. A scenario that does not run on clean code cannot judge mutants.
 {
   const name = 'a scenario that cannot run on the unmutated code is refused'
   let message = 'exited zero'
@@ -66,73 +151,117 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
   }
   record(
     name,
-    /unmutated code/.test(message)
+    /(fails|did not run) on the unmutated code/.test(message) &&
+      /Unknown scenario\(s\): noSuchScenario/.test(message)
       ? undefined
       : `expected a refusal naming the unmutated code, got: ${message.slice(0, 400)}`
   )
 }
 
-// 2. SIGINT while a mutant is in the source.
-{
-  const name = 'interrupting a run puts the original source back'
-  const original = readFileSync(TARGET_PATH, 'utf-8')
-  const child = spawn(
-    process.execPath,
-    [
-      PIKKU_BIN,
-      'scenario',
-      'mutate',
-      'local',
-      '--files',
-      TARGET,
-      '--flows',
-      'arithmeticScenario',
-      '--max-mutants',
-      '3',
-    ],
-    { cwd: PROJECT_DIR, stdio: ['ignore', 'pipe', 'pipe'] }
-  )
-  let childOutput = ''
-  child.stdout?.on('data', (d: Buffer) => (childOutput += d))
-  child.stderr?.on('data', (d: Buffer) => (childOutput += d))
-  try {
-    let spliced = false
-    const deadline = Date.now() + 240_000
-    while (Date.now() < deadline) {
-      if (readFileSync(TARGET_PATH, 'utf-8') !== original) {
-        spliced = true
-        break
+// 3. A signal while a mutant is in the source and its server is up.
+for (const signal of ['SIGINT', 'SIGHUP'] as const) {
+  await check(
+    `${signal} puts the original source back and leaves no server`,
+    async (original) => {
+      const run = startMutate(['--max-mutants', '3'])
+      const ready = await waitFor(
+        async () => source() !== original && (await listening())
+      )
+      if (!ready) {
+        run.child.kill('SIGKILL')
+        return `no mutant was ever served:\n${run.output()}`
       }
-      await sleep(25)
+      run.child.kill(signal)
+      await run.exited
+      if (source() !== original) return 'the source still holds the mutant'
+      if (!(await waitFor(async () => !(await listening()), 10_000)))
+        return `a server is still listening on ${PORT}`
+      if (existsSync(RECOVERY_PATH)) return 'the recovery file was left behind'
     }
-    if (!spliced) {
-      record(
-        name,
-        `the run never put a mutant into the source (nothing to restore):\n${childOutput
-          .split('\n')
-          .filter((l) => !l.startsWith('[server]'))
-          .slice(-12)
-          .join('\n')}`
-      )
-    } else {
-      child.kill('SIGINT')
-      await new Promise((resolve) => child.once('exit', resolve))
-      const after = readFileSync(TARGET_PATH, 'utf-8')
-      record(
-        name,
-        after === original
-          ? undefined
-          : 'the source still holds the mutant after SIGINT'
-      )
-    }
-  } finally {
-    if (child.exitCode === null) child.kill('SIGKILL')
-    // Never leave a verifier's own mutant behind, whatever the outcome.
-    writeFileSync(TARGET_PATH, original)
-  }
+  )
 }
 
-// 4. The whole chain: a caught mutant, a survivor, the gate, the source intact.
+// 4. SIGKILL runs no handler, so the next run has to repair the source.
+await check(
+  'after SIGKILL the next run puts the original source back',
+  async (original) => {
+    const run = startMutate(['--max-mutants', '3'])
+    if (!(await waitFor(() => source() !== original))) {
+      run.child.kill('SIGKILL')
+      return `the run never put a mutant into the source:\n${run.output()}`
+    }
+    run.child.kill('SIGKILL')
+    await run.exited
+    killLeftoverServers()
+    // Let the orphaned codegen or tsc of the killed run finish.
+    await sleep(20_000)
+    killLeftoverServers()
+    if (source() === original) return 'the kill landed after the restore'
+    const next = startMutate(['--list'])
+    const code = await next.exited
+    if (code !== 0)
+      return `the next run failed (exit ${code}):\n${next.output()}`
+    if (source() !== original)
+      return `the next run left the mutant in place (exit ${code}):\n${next.output()}`
+    if (existsSync(RECOVERY_PATH)) return 'the recovery file was left behind'
+  }
+)
+
+// 5. Somebody saves the file while a mutant is in it.
+await check(
+  'a file edited during a run is not overwritten',
+  async (original) => {
+    const run = startMutate(['--max-mutants', '3'])
+    if (!(await waitFor(() => source() !== original))) {
+      run.child.kill('SIGKILL')
+      return `the run never put a mutant into the source:\n${run.output()}`
+    }
+    const edited = `${source()}\n// edited while mutating\n`
+    writeFileSync(TARGET_PATH, edited)
+    const code = await run.exited
+    if (source() !== edited) return 'the edit was overwritten'
+    if (code === 0) return 'the run exited zero'
+    if (!existsSync(RECOVERY_PATH))
+      return 'the original was not kept in the recovery file'
+    if (!run.said(/changed while/))
+      return `the run did not say why it stopped:\n${run.output()}`
+  }
+)
+
+// 6. A mutant that never returns keeps its server's event loop busy.
+await check(
+  'a mutant that loops forever leaves no server behind',
+  async (original) => {
+    writeFileSync(
+      TARGET_PATH,
+      original.replace(
+        'func: async (_services, { value }) => ({ half: value / 2 }),',
+        `func: async (_services, { value }) => {
+    let i = 0
+    while (i < 1) i++
+    return { half: (value / 2) * i }
+  },`
+      )
+    )
+    const looping = source()
+    if (looping === original) return 'could not add the loop to the fixture'
+    // Only UpdateOperator is left: `i++` becomes `i--`, which never ends.
+    const run = startMutate([
+      '--timeout',
+      '1',
+      '--exclude',
+      'StringLiteral,ArrayDeclaration,ArithmeticOperator,ArrowFunction,ObjectLiteral,EqualityOperator,ConditionalExpression,BlockStatement,AssignmentOperator',
+    ])
+    await run.exited
+    if (!run.said(/UpdateOperator → /))
+      return `the looping mutant was not run:\n${run.output()}`
+    if (!(await waitFor(async () => !(await listening()), 5_000)))
+      return `a server is still listening on ${PORT}:\n${run.output()}`
+    if (source() !== looping) return 'the source was not restored'
+  }
+)
+
+// 7. The whole chain: a caught mutant, a survivor, the gate, the source intact.
 {
   const name =
     'kills the mutant the scenario asserts on, reports the one it does not, fails the gate'
