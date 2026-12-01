@@ -1,5 +1,6 @@
 import { test } from 'node:test'
 import * as assert from 'node:assert'
+import { readFileSync } from 'node:fs'
 import { readdir, readFile } from 'node:fs/promises'
 import { spawnSync } from 'node:child_process'
 import { join } from 'node:path'
@@ -155,4 +156,58 @@ test('createScenarioRunner from @pikku/test/scenario runs a generated scenario t
   assert.equal(result.status, 0, result.stdout + result.stderr)
   assert.match(result.stdout, /^# pass 1/m)
   assert.match(result.stdout, /^# fail 0/m)
+})
+
+test('a standalone bundle of a project with scenarios and features carries none of the scenario runtime or the test kit', () => {
+  const project = join(process.cwd(), 'with-scenarios')
+  const plan = spawnSync(
+    process.execPath,
+    [
+      join(process.cwd(), '../../packages/cli/dist/bin/pikku.js'),
+      'deploy',
+      'plan',
+      '--provider',
+      'standalone',
+    ],
+    { encoding: 'utf8', cwd: project, timeout: 300_000 }
+  )
+  assert.equal(plan.status, 0, plan.stdout + plan.stderr)
+  assert.doesNotMatch(plan.stdout + plan.stderr, /Deploy build failed/)
+
+  const bundle = readFileSync(
+    join(
+      project,
+      '.deploy/standalone/verifiers-test-package-with-scenarios/bundle.js'
+    ),
+    'utf8'
+  )
+
+  // The bundle is minified, so a class is written `X=class extends …` and its
+  // identifier is renamed. The constructor's own name assignment and the string
+  // literals survive, which is what these controls and checks read.
+  assert.ok(bundle.length > 100_000, 'the bundle is a real build')
+  assert.equal(
+    bundle.match(/this\.name\s*=\s*["']QueueJobDiscardedError["']/g)?.length,
+    1,
+    'core is bundled once, so the checks below can see a class that is there'
+  )
+  assert.match(bundle, /Hello \$\{/, "the app's own function is bundled")
+
+  for (const absent of [
+    '@pikku/test',
+    'node:test',
+    'PikkuScenarioService',
+    'ScenarioHookError',
+    'ScenarioWitnessDisagreement',
+    'A scenario lifecycle hook failed.',
+    'observed different things on different surfaces',
+    'defineServiceTests',
+    'per-user isolation',
+    'greetingScenario',
+    'greetingFeature',
+    'greetsPolitely',
+    'seesTheGreeting',
+  ]) {
+    assert.ok(!bundle.includes(absent), `the bundle contains '${absent}'`)
+  }
 })

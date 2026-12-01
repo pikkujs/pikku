@@ -2,14 +2,14 @@
   "name": "@pikku/verifiers-test-package",
   "type": "module",
   "private": true,
-  "description": "Checks that the service conformance suites and the scenario runtime live in @pikku/test: the old core subpaths are gone, the suites run green against core's in-memory services, a project without scenarios generates a barrel that needs no test package, and a project with them imports @pikku/test/scenario and runs a scenario to green",
+  "description": "Checks that the service conformance suites and the scenario runtime live in @pikku/test: the old core subpaths are gone, the suites run green against core's in-memory services, a project without scenarios generates a barrel that needs no test package, and a project with them imports @pikku/test/scenario runs a scenario to green, and its standalone bundle carries none of the scenario runtime or the test kit",
   "imports": {
     "#pikku/*.js": "./.pikku/*.ts",
     "#pikku/*": "./.pikku/*/index.ts"
   },
   "scripts": {
     "tsc": "tsc --noEmit",
-    "test": "rm -rf .pikku with-scenarios/.pikku && node ../../packages/cli/dist/bin/pikku.js && (cd with-scenarios && node ../../../packages/cli/dist/bin/pikku.js) && tsc --noEmit && tsc --noEmit -p with-scenarios && npx tsx test-package.ts",
+    "test": "rm -rf .pikku with-scenarios/.pikku with-scenarios/.deploy && node ../../packages/cli/dist/bin/pikku.js && (cd with-scenarios && node ../../../packages/cli/dist/bin/pikku.js) && tsc --noEmit && tsc --noEmit -p with-scenarios && npx tsx test-package.ts",
     "ncu": "npx npm-check-updates",
     "ncu:pikku": "npx npm-check-updates -f '/@pikku/.*/'"
   },
@@ -18,7 +18,10 @@
     "@pikku/schema-cfworker": "workspace:*"
   },
   "devDependencies": {
+    "@pikku/bun-server": "workspace:*",
     "@pikku/cli": "workspace:*",
+    "@pikku/deploy-standalone": "workspace:*",
+    "@pikku/schedule": "workspace:*",
     "@pikku/test": "workspace:*",
     "@standard-schema/spec": "^1.1.0",
     "@types/node": "^26",
