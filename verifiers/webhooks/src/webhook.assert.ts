@@ -7,7 +7,7 @@ import {
   LocalVariablesService,
   type WebhookService,
 } from '@pikku/core/services'
-import { InMemoryQueueService } from '@pikku/core/services/in-memory-queue'
+import type { InMemoryQueueService } from '@pikku/core/services/in-memory-queue'
 import { createConfig, createSingletonServices } from './services.js'
 import { startMockReceiver, type MockReceiver } from './mock-receiver.js'
 
