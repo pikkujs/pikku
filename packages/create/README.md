@@ -30,8 +30,8 @@ npm create pikku@latest
 By default this creates `./my-app`. Use `--name` to override it.
 
 The starter template is downloaded from
-[`pikkujs/starter-template`](https://github.com/pikkujs/starter-template) at the
-commit this release of `create-pikku` pins. `--version <ref>` downloads another
+[`pikkujs/starter-template`](https://github.com/pikkujs/starter-template) at its
+latest `main`, never a pinned commit. `--version <ref>` downloads another
 branch, tag or commit of that repository instead. For every other template,
 `--version` names a ref of `pikkujs/pikku` (of `pikkujs/nextjs-app-starter` for
 `nextjs-full`), and the default is `main`.
