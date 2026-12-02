@@ -36,6 +36,14 @@ node scripts/embed-examples.mjs
 # when the install did not produce a CLI that loads.
 echo "Bootstrapping with published @pikku/cli..."
 : "${PIKKU_CLI_VERSION:=latest}"
+# PIKKU_BOOTSTRAP_CORE additionally pins @pikku/core for the bootstrap install.
+# Only for a release wave whose core already shipped a breaking change the
+# published CLI does not yet match (the CLI that matches it is what this very
+# release publishes). Unset in normal builds.
+_bootstrap_overrides=""
+if [ -n "${PIKKU_BOOTSTRAP_CORE:-}" ]; then
+  _bootstrap_overrides=", \"overrides\": { \"@pikku/core\": \"${PIKKU_BOOTSTRAP_CORE}\" }"
+fi
 _bootstrap_dir="$PWD/.tmp/build/bootstrap"
 rm -rf -- "$_bootstrap_dir"
 mkdir -p "$_bootstrap_dir"
@@ -46,7 +54,7 @@ cat > "$_bootstrap_dir/package.json" <<JSON
   "private": true,
   "dependencies": {
     "@pikku/cli": "${PIKKU_CLI_VERSION}"
-  }
+  }${_bootstrap_overrides}
 }
 JSON
 (cd "$_bootstrap_dir" && npm install --no-save --no-package-lock)
