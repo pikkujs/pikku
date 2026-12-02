@@ -7,12 +7,14 @@ import {
   LocalVariablesService,
   type WebhookService,
 } from '@pikku/core/services'
+import { InMemoryQueueService } from '@pikku/core/services/in-memory-queue'
 import { createConfig, createSingletonServices } from './services.js'
 import { startMockReceiver, type MockReceiver } from './mock-receiver.js'
 
 const SIGNING_KEY = 'verifier-signing-key'
 
 let webhookService: WebhookService
+let queueService: InMemoryQueueService
 let receiver: MockReceiver
 let config: Awaited<ReturnType<typeof createConfig>>
 
@@ -31,6 +33,20 @@ async function waitFor(
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 250))
 
+// The in-memory queue starts a job after a random 100-300ms, so a fixed pause
+// cannot tell "refused" from "not run yet": wait until nothing is queued.
+async function drainQueue(): Promise<void> {
+  const start = Date.now()
+  for (;;) {
+    const { counts } = await queueService.inspect('pikku-outgoing-webhooks')
+    if (counts.waiting + counts.active + counts.delayed === 0) return
+    if (Date.now() - start > 10_000) {
+      throw new Error('Timed out waiting for the webhook queue to drain')
+    }
+    await new Promise((resolve) => setTimeout(resolve, 10))
+  }
+}
+
 before(async () => {
   new LocalVariablesService().set('WEBHOOK_SIGNING_KEY', SIGNING_KEY)
   config = await createConfig()
@@ -40,6 +56,7 @@ before(async () => {
     'webhookService must be registered as a singleton service'
   )
   webhookService = singletonServices.webhookService
+  queueService = singletonServices.queueService as InMemoryQueueService
   receiver = await startMockReceiver()
 })
 
@@ -112,7 +129,7 @@ describe('outgoing webhook delivery (scaffolded pikku-outgoing-webhooks queue wo
         data: { attempt: 'allowlisted-but-private' },
         retries: 0,
       })
-      await settle()
+      await drainQueue()
       assert.equal(
         receiver.received.length,
         0,
@@ -128,6 +145,7 @@ describe('outgoing webhook delivery (scaffolded pikku-outgoing-webhooks queue wo
       retries: 0,
     })
     await waitFor(() => receiver.received.length === 1)
+    await drainQueue()
   })
 
   test('stops after retries are exhausted', async () => {
@@ -141,6 +159,7 @@ describe('outgoing webhook delivery (scaffolded pikku-outgoing-webhooks queue wo
     })
 
     await waitFor(() => receiver.received.length === 2)
+    await drainQueue()
     await settle()
     assert.equal(
       receiver.received.length,
