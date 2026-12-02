@@ -57,7 +57,6 @@
     "DEFAULT_STEP_RETRIES",
     "DRIVEN_RUN_STATUSES",
     "PikkuWorkflowService",
-    "RUN_STATUS_SOURCES",
     "STEP_SOURCES",
     "WorkflowApprovalForbiddenError",
     "WorkflowApprovalResolvedError",
