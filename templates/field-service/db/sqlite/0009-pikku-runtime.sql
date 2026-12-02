@@ -6,3 +6,5 @@ ALTER TABLE agent_tool_call ADD COLUMN approval_expires_at bigint;
 ALTER TABLE channels ADD COLUMN traceparent TEXT;
 
 ALTER TABLE workflow_step ADD COLUMN timeout TEXT;
+
+ALTER TABLE workflow_step_history ADD COLUMN cancelled_at TIMESTAMP;
