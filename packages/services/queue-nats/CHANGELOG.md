@@ -1,5 +1,36 @@
 # @pikku/queue-nats
 
+## 0.12.9
+
+### Patch Changes
+
+- cb1693c: A host can name platform services modules for a standalone build. `pikku deploy plan`, `pikku deploy apply` and `pikku ci -p` take `--platformServices <module>`, repeatable; `pikku ci` hands it to its plan stage, moving a path inside the project into the worktree. `pikku dev` and `pikku serve` take `--platform-services` the same way, now repeatable. Modules run in the order given, each over what the ones before it returned, and a later module's key wins with a warning. A module may also export a `serverLifecycle`, which the standalone entry, the generic server entry, `pikku dev` and `pikku serve` run around the app's: start in order, stop in reverse. Every stop hook runs even when one fails, and a failed start stops what had already started. A host module inside the project's source, whether the host requested it or the provider names it, is not mistaken for the app's lifecycle. `pikku dev` and `pikku serve` now run every shutdown step even when one fails (a failed `beforeStop` used to skip stopping the services and the server), and `pikku serve` now stops cleanly on SIGTERM as well as SIGINT, so a supervisor's stop runs the host's drain; in both, a second signal while stopping is ignored. In `pikku dev`, a signal that arrives while a failed frontend is already stopping the server no longer runs the stop hooks again.
+
+  Each backend whose provider takes the modules (standalone) gets them; the others are built without them, with a warning, and a run where no backend takes them is refused before anything builds or deploys. The build refuses a module named twice, one with neither export, one that would bundle a second `@pikku/core`, a project `@pikku/core` too old for host modules, and a package it cannot find (a compiled `pikku` binary has no install to fall back on). `@pikku/core/lifecycle` exports the `PlatformServicesModule` type, the shape of such a module.
+
+  New `@pikku/queue-nats/platform-services`: with `NATS_URL` set it connects to the stage's existing stream as `connectNats` does, registers the queue workers in `afterStart` and, in `beforeStop`, waits up to 10 seconds for the queue jobs and recurring fires in flight before the app's services stop (work still running after that is acknowledged if it finishes before the connection closes, and otherwise may be redelivered after its `ack_wait`); without `NATS_URL` it returns nothing, so the same build runs on the in-memory queue. `NatsLifecycle` gains an optional `drain()`, and `NatsServiceFactory` a `drainScheduler()`. `ProviderAdapter.platformServicesModule` may now return a list, and is called once without a context before anything builds; a caller that assumed a string return must handle a list. `@pikku/cli` now depends on `@pikku/queue-nats`.
+
+- 2702108: The test kit moved from `@pikku/core` to a new MIT-licensed package,
+  `@pikku/test`. `defineServiceTests`, `defineQueueIdentityTransportTests`,
+  `defineQueueTraceConformance`, `defineEventHubDeliveryBackendTests`,
+  `RecordingTracer`, `decodeTraces`/`decodeLogs`/`decodeMetrics` and
+  `clearPikkuRuntimeState` are imported from `@pikku/test`; `MemoryTelemetryStore`
+  and `conformance` from `@pikku/test/telemetry-store`. Install it as a dev
+  dependency. `@pikku/core` no longer exports `./testing` or
+  `./telemetry-store/testing`, and keeps no code that imports `node:test`. The
+  suites measure core with their own copies of the few internals they need, and
+  core exports no private subpath for them.
+- Updated dependencies [85c3ea6]
+- Updated dependencies [960c49a]
+- Updated dependencies [d285dfc]
+- Updated dependencies [0ef7e53]
+- Updated dependencies [b0527f3]
+- Updated dependencies [9de0849]
+- Updated dependencies [cb1693c]
+- Updated dependencies [2702108]
+- Updated dependencies [22c255f]
+  - @pikku/core@0.12.165
+
 ## 0.12.8
 
 ### Patch Changes

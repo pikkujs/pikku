@@ -1,5 +1,45 @@
 # @pikku/playwright
 
+## 0.12.91
+
+### Patch Changes
+
+- b0527f3: The scenario runtime moved from `@pikku/core` to `@pikku/test`.
+  `@pikku/core/scenario`, `@pikku/core/scenario/coverage` and
+  `@pikku/core/services/file-scenario-run-store` are now
+  `@pikku/test/scenario`, `@pikku/test/scenario/coverage` and
+  `@pikku/test/scenario/run-store`, and core no longer ships the scenario
+  service, features, polling helpers or run store. A project that declares a
+  scenario, a feature or a step installs `@pikku/test` as a dev dependency and
+  reruns `pikku all`; a project that declares none gets a `#pikku/scenarios`
+  barrel that imports nothing from it. Upgrade `@pikku/cli` and `@pikku/core`
+  together and rerun `pikku all`: an older CLI writes a barrel that imports
+  `@pikku/core/scenario`, so the new core with the old CLI fails `tsc`. `@pikku/cli` depends on `@pikku/test` and
+  `@pikku/playwright` takes it as a peer dependency, so a driver that augments
+  `PikkuBrowserWire` targets `@pikku/test/scenario`. Core keeps the meta
+  vocabulary the inspectors write (`ScenarioStepMeta`, `ScenarioSurface`,
+  `FeaturesMeta`, exported from `@pikku/core/workflow`) and the
+  `PikkuWireExtensions` seam. `scenarioStepKind` moved from core's function meta
+  to `ScenarioFunctionMeta`. Apps keep importing the scenario surface from
+  `#pikku/scenarios`.
+
+  `resetPikkuState()` now also empties the middleware, permission and channel-middleware
+  caches built from the registry it discards, and `@pikku/core` no longer has an
+  `internal/test-kit` subpath: `@pikku/test` carries its own copies of what it
+  measured core with.
+
+- Updated dependencies [85c3ea6]
+- Updated dependencies [960c49a]
+- Updated dependencies [d285dfc]
+- Updated dependencies [0ef7e53]
+- Updated dependencies [b0527f3]
+- Updated dependencies [9de0849]
+- Updated dependencies [cb1693c]
+- Updated dependencies [2702108]
+- Updated dependencies [22c255f]
+  - @pikku/core@0.12.165
+  - @pikku/test@0.12.1
+
 ## 0.12.90
 
 ### Patch Changes

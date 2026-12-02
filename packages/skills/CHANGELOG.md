@@ -1,5 +1,133 @@
 # @pikku/skills
 
+## 0.12.82
+
+### Patch Changes
+
+- 85c3ea6: Virtual users can be run from the admin addon, and a run now does what the person came to do.
+
+  - `admin:runVirtualUser` and `admin:setVirtualUserSchedule` (scopes `admin:virtualUsers:run` and `admin:virtualUsers:schedule`) start and schedule runs with nothing generated: the declarations and environments are read from meta (`resolveDeclaredVirtualUsers`, `MetaService.getVirtualUserEnvironmentsMeta`). Production stays refused.
+  - A run's goals are the virtual user's declared `goals` plus any given for that run. Goals are no longer derived from scenarios: `deriveIntents` and `intentsForVirtualUser` are removed.
+  - Approval-gated functions are offered to a virtual user like any other. `--allow-approval` is removed from `pikku virtual-user run`.
+  - The model is shown a whole response, up to 20,000 characters, instead of the record's 600-character excerpt.
+  - Only `expose: true` agents are offered to a virtual user.
+  - An addon always runs under the app's tracer, so a call into an addon stays in the caller's trace. The generated `pikkuAddonServices` forwards `tracer`.
+  - A singleton-only function with no audit config still gets an `auditLog`.
+  - `pikku dev` creates the virtual-user run and schedule stores whenever a database is configured.
+  - A scenario step's `{ virtualUser: dana }` is read when `dana` was destructured from `virtualUsers` (`const { dana } = virtualUsers`), in both inspectors. It was read as naming nobody, so the scenario recorded no cast.
+
+- d285dfc: The site capture lists a page that is only linked through another host of the
+  site which moves to it.
+- d285dfc: The site capture no longer lists a host that lands back on the captured site as
+  one of the site's other apps.
+- d285dfc: The site capture waits and asks again when a site answers 429 or 503, and keeps
+  a sitemap page that stays refused, so a rate limit no longer drops pages.
+- d285dfc: The site capture no longer reads an address a page's script puts together as a
+  link.
+- d285dfc: The site capture reads the parts of a sitemap index that are named with a query,
+  as a Shopify shop's are, so their pages are no longer missing from the capture.
+- 960c49a: The inspector records in each function's meta `throws`: every `new X(...)` of a `PikkuError` subclass in its own body, including one built in a factory such as `executeTakeFirstOrThrow(() => new X())`, with the status and message of its `addError` when the class is in the project. `errorsOfFunction` merges these with the declared `errors` and the 401 and 403 a session and permissions imply, so mocks can give one error example per class.
+- 960c49a: `pikku dev` serves `/mock/<function>?scenario=&seed=&delay=`: a fake answer built from the function's output schema with json-schema-faker and faker (loaded on the first request, never in a production process or an app bundle). Scenarios are `healthy`, `empty`, `many`, one per error class the function can answer with, `error`, and any `.mocks/<function>/<name>.json`, which replaces the generated answer of that name. `delay` waits up to 60000 ms before any scenario.
+
+  In a Vite dev build the generated `PikkuFetch` adds `window.name` to every call as `x-pikku-frame` when it is non-empty. `pikku dev` keeps a situation per frame (`PUT|GET|DELETE /mock/frames/<frame>`, `{ scenarios, delays }`, forgotten an hour after last use) and answers a `POST /rpc/<function>` that carries the header from the generator, before auth and the real function, when the frame's situation names the function or the function is declared `mock: true`. In `empty`, a count, total or size is 0.
+
+  It is on by default and writes no file into the project: `pikku dev` registers the routes and the generated fetch client sends the frame header in a Vite dev build. `scaffold: { mock: false }` in `pikku.config.json` turns both off. `pikku serve` and a production process never register the routes either way.
+
+  `GET /mock` on `pikku dev` lists the functions that have an output schema with their scenarios (kind, and status and message for each error class), for a canvas to build its picker from. The dev server also remembers which `/rpc/<name>` functions each frame has called (header present, mocked or real): `GET /mock/frames/<frame>` now returns `{ scenarios, delays, seen }`, `PUT` keeps `seen`, `DELETE` clears it.
+
+  The generated `PikkuFetch` sends the frame header only for a window name the server accepts. The frame middleware and catalog only touch exposed functions (never `constructor` and the like), `PUT /mock/frames/<frame>` validates functions and scenarios (400), `GET` of an unknown frame answers 200 with empty fields, frames are evicted by last use, and parsed meta is cached by mtime. Generated arrays keep the schema's `minItems` and `maxItems`, `many` applies to the outermost array only, and the request echo fills top-level fields only.
+
+  Addon functions are mocked like the project's own, under their rpc name (`studio:account`): listed in `GET /mock`, accepted by `PUT /mock/frames/<frame>` with their scenarios, answered on `/mock/<ns:fn>` and on a framed `/rpc/<ns:fn>` (`mock: true` ones with no situation entry), and recorded in `seen`. The addon and the `wireAddon` `expose` must both expose the function, and a `remote` addon still runs for real.
+
+  A framed call through the function's own HTTP route (`GET /orders/42`, which is how the generated react-query hooks call it) is answered the same way as `/rpc/<name>`: the route is resolved with the real router to its function, the situation, `mock: true`, delay, `seen` and exposure rule apply, and the route params, query and body are the input. Streams, `returnsJSON: false`, XML routes, upgrades and event-stream requests are never mocked. A route that references an addon function (`ref('studio:account')`) is answered under `ns:fn`.
+
+  Generated answers are built from the real one when `pikku dev` has seen it: a 2xx JSON body of an exposed function (framed or not, `/rpc` or its HTTP route, never a mocked answer) is kept in memory only (at most 200 KB each, 300 functions). `healthy` is that answer, `many` grows its lists to 50 items with distinct ids and names and the same enums and booleans, `empty` empties every list; a function not seen yet, or a real list that was empty, is generated from the schema as before. `GET /mock` adds `source: 'sample' | 'generated'` per function.
+
+  A hand-written mock is now one file: `.mocks/<function>/<scenario>.json` is `{ state, default, status, delayMs, label, description, data }` with the answer in `data`, replacing the `<scenario>.json` and `<scenario>.meta.json` pair. `pikku mocks add`, `diff`, `sync`, the generated React Query mock client and the stub hooks read and write the single file; an old pair is no longer read.
+
+  Mocks are for developer machines: `pikku dev` leaves them off when `PIKKU_ENV` names anything but a local environment, such as `staging`.
+
+- d285dfc: The experimental harness declarations moved from `@pikku/core/harness` to a new
+  package, `@pikku/harness` (AGPL-3.0-only). Change the import to
+  `@pikku/harness` and install it as a dev dependency. `@pikku/core` no longer
+  exports `./harness`, and its function meta type no longer declares `harness`,
+  `failOn` or `writes`: read them through `HarnessFunctionMeta`.
+- d285dfc: A site plan includes the pages and emails an addon's flow needs from the app.
+- d285dfc: A site plan decides on an addon from its description and never plans a
+  hand-written fallback beside it.
+- d285dfc: A planned addon covers the owner's side too: no owner task is left to its Studio
+  screen.
+- d285dfc: A site plan searches the addon registry for features only, not for pages,
+  content, forms or spam protection.
+- d285dfc: A plan for an existing site searches the addon registry for each thing the site
+  does that would need a backend of its own, and wires an addon that covers it.
+- d285dfc: A planned addon is wired once, in the data change, with no stand-in functions
+  for what it covers.
+- d285dfc: The site study asks the owner only once `behaviour.json` is written.
+- d285dfc: The site study asks which payment provider the owner uses when the site sells
+  through its site builder's own checkout, even if the capture lists no provider.
+- d285dfc: A plan for an existing site rebuilds a hosted form that collects the owner's own
+  answers, whatever its answers hold, instead of leaving it as a link.
+- d285dfc: A plan for an existing site keeps a linked document or spreadsheet as a link and
+  asks about bringing it in, instead of building from contents it did not capture.
+- d285dfc: A plan gives a list inside a record, such as price tiers, a table of its own:
+  the CRUD backend has no JSON columns.
+- d285dfc: A plan for an existing site asks about a password-protected page it could not
+  see instead of promising to keep the old site's gate working.
+- d285dfc: A plan never picks the database: the project already has one.
+- d285dfc: `pikku changes file` refuses a site plan that lists the same page in two
+  changes: neither could pass its page compare alone.
+- d285dfc: A plan for an existing site builds nothing for a CMS's untouched sample content.
+  It asks whether to keep it.
+- d285dfc: A site plan asks where the content of a sampled template's other pages comes
+  from.
+- 0683677: Add `pikku scenario mutate`: mutation-tests a scenario suite by generating mutants with StrykerJS's instrumenter and running each one through codegen, tsc and the named scenarios.
+
+  The compiled `pikku` binary now runs it, and the commands that start the CLI again (`pikku all` for a project with backends, `scenario run --spawn`, `pikku dev` with several backends) start the binary itself, not `process.argv[1]` or `npx pikku`. The binary can import the project it is run in.
+
+- b0527f3: The scenario runtime moved from `@pikku/core` to `@pikku/test`.
+  `@pikku/core/scenario`, `@pikku/core/scenario/coverage` and
+  `@pikku/core/services/file-scenario-run-store` are now
+  `@pikku/test/scenario`, `@pikku/test/scenario/coverage` and
+  `@pikku/test/scenario/run-store`, and core no longer ships the scenario
+  service, features, polling helpers or run store. A project that declares a
+  scenario, a feature or a step installs `@pikku/test` as a dev dependency and
+  reruns `pikku all`; a project that declares none gets a `#pikku/scenarios`
+  barrel that imports nothing from it. Upgrade `@pikku/cli` and `@pikku/core`
+  together and rerun `pikku all`: an older CLI writes a barrel that imports
+  `@pikku/core/scenario`, so the new core with the old CLI fails `tsc`. `@pikku/cli` depends on `@pikku/test` and
+  `@pikku/playwright` takes it as a peer dependency, so a driver that augments
+  `PikkuBrowserWire` targets `@pikku/test/scenario`. Core keeps the meta
+  vocabulary the inspectors write (`ScenarioStepMeta`, `ScenarioSurface`,
+  `FeaturesMeta`, exported from `@pikku/core/workflow`) and the
+  `PikkuWireExtensions` seam. `scenarioStepKind` moved from core's function meta
+  to `ScenarioFunctionMeta`. Apps keep importing the scenario surface from
+  `#pikku/scenarios`.
+
+  `resetPikkuState()` now also empties the middleware, permission and channel-middleware
+  caches built from the registry it discards, and `@pikku/core` no longer has an
+  `internal/test-kit` subpath: `@pikku/test` carries its own copies of what it
+  measured core with.
+
+- d285dfc: The site capture no longer opens a shop's bare cart page (`/cart`, `/basket`,
+  `/warenkorb`, `/kasse`) or captures it as a page.
+- cb1693c: A host can name platform services modules for a standalone build. `pikku deploy plan`, `pikku deploy apply` and `pikku ci -p` take `--platformServices <module>`, repeatable; `pikku ci` hands it to its plan stage, moving a path inside the project into the worktree. `pikku dev` and `pikku serve` take `--platform-services` the same way, now repeatable. Modules run in the order given, each over what the ones before it returned, and a later module's key wins with a warning. A module may also export a `serverLifecycle`, which the standalone entry, the generic server entry, `pikku dev` and `pikku serve` run around the app's: start in order, stop in reverse. Every stop hook runs even when one fails, and a failed start stops what had already started. A host module inside the project's source, whether the host requested it or the provider names it, is not mistaken for the app's lifecycle. `pikku dev` and `pikku serve` now run every shutdown step even when one fails (a failed `beforeStop` used to skip stopping the services and the server), and `pikku serve` now stops cleanly on SIGTERM as well as SIGINT, so a supervisor's stop runs the host's drain; in both, a second signal while stopping is ignored. In `pikku dev`, a signal that arrives while a failed frontend is already stopping the server no longer runs the stop hooks again.
+
+  Each backend whose provider takes the modules (standalone) gets them; the others are built without them, with a warning, and a run where no backend takes them is refused before anything builds or deploys. The build refuses a module named twice, one with neither export, one that would bundle a second `@pikku/core`, a project `@pikku/core` too old for host modules, and a package it cannot find (a compiled `pikku` binary has no install to fall back on). `@pikku/core/lifecycle` exports the `PlatformServicesModule` type, the shape of such a module.
+
+  New `@pikku/queue-nats/platform-services`: with `NATS_URL` set it connects to the stage's existing stream as `connectNats` does, registers the queue workers in `afterStart` and, in `beforeStop`, waits up to 10 seconds for the queue jobs and recurring fires in flight before the app's services stop (work still running after that is acknowledged if it finishes before the connection closes, and otherwise may be redelivered after its `ack_wait`); without `NATS_URL` it returns nothing, so the same build runs on the in-memory queue. `NatsLifecycle` gains an optional `drain()`, and `NatsServiceFactory` a `drainScheduler()`. `ProviderAdapter.platformServicesModule` may now return a list, and is called once without a context before anything builds; a caller that assumed a string return must handle a list. `@pikku/cli` now depends on `@pikku/queue-nats`.
+
+- 2702108: The test kit moved from `@pikku/core` to a new MIT-licensed package,
+  `@pikku/test`. `defineServiceTests`, `defineQueueIdentityTransportTests`,
+  `defineQueueTraceConformance`, `defineEventHubDeliveryBackendTests`,
+  `RecordingTracer`, `decodeTraces`/`decodeLogs`/`decodeMetrics` and
+  `clearPikkuRuntimeState` are imported from `@pikku/test`; `MemoryTelemetryStore`
+  and `conformance` from `@pikku/test/telemetry-store`. Install it as a dev
+  dependency. `@pikku/core` no longer exports `./testing` or
+  `./telemetry-store/testing`, and keeps no code that imports `node:test`. The
+  suites measure core with their own copies of the few internals they need, and
+  core exports no private subpath for them.
+
 ## 0.12.81
 
 ### Patch Changes
