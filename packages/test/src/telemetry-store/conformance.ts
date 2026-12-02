@@ -1176,6 +1176,13 @@ export const conformance = (
                 parentSpanId: '1'.padStart(16, '0'),
                 attributes: fn('child', 'rpc'),
               }),
+              span({
+                id: '5',
+                traceId: '5'.padStart(32, '0'),
+                startAt: NOW - 8 * MIN,
+                status: 'unset',
+                attributes: fn('c', 'http'),
+              }),
             ],
           })
           const since = NOW - 20 * MIN
@@ -1184,6 +1191,12 @@ export const conformance = (
           assert.deepEqual(await ids({}), [
             '2'.padStart(16, '0'),
             '3'.padStart(16, '0'),
+            '5'.padStart(16, '0'),
+            '1'.padStart(16, '0'),
+          ])
+          assert.deepEqual(await ids({ status: 'ok' }), [
+            '3'.padStart(16, '0'),
+            '5'.padStart(16, '0'),
             '1'.padStart(16, '0'),
           ])
           assert.deepEqual(await ids({ functionId: 'a' }), [
@@ -1199,6 +1212,7 @@ export const conformance = (
           assert.deepEqual(await ids({ wireType: 'rpc' }), [])
           assert.deepEqual(await ids({ limit: 1 }), ['2'.padStart(16, '0')])
           assert.deepEqual(await ids({ until: NOW - 6 * MIN }), [
+            '5'.padStart(16, '0'),
             '1'.padStart(16, '0'),
           ])
           await assert.rejects(() => store.rootSpans(s, { since, limit: 0 }))

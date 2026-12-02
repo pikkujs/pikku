@@ -454,7 +454,8 @@ export class MemoryTelemetryStore implements TelemetryStore {
               span.attributes['pikku.function.id'] === q.functionId) &&
             (q.wireType === undefined ||
               span.attributes['pikku.wire.type'] === q.wireType) &&
-            (q.status === undefined || span.status === q.status) &&
+            (q.status === undefined ||
+              (q.status === 'error') === (span.status === 'error')) &&
             (q.minDurationMs === undefined ||
               span.durationMs >= q.minDurationMs) &&
             matchesTenant(span.attributes, q.tenant)

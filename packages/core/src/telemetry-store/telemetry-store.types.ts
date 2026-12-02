@@ -259,8 +259,9 @@ export interface TelemetryStore {
    * Root spans (one per request, job or run) in `[since, until)`, newest first,
    * equal start times ordered by span id descending. Default `limit` 100, a
    * positive integer or the call throws. `functionId` matches
-   * `pikku.function.id`, `wireType` matches `pikku.wire.type`, `status` the span
-   * status and `minDurationMs` is inclusive. A store with no value for a named
+   * `pikku.function.id`, `wireType` matches `pikku.wire.type`, `status: 'error'`
+   * keeps spans that ended in error and `status: 'ok'` every other span (a span
+   * whose status was never set included), and `minDurationMs` is inclusive. A store with no value for a named
    * tenant key returns nothing.
    */
   rootSpans(
