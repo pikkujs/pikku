@@ -29,6 +29,11 @@ concurrency:
 # spawned bundles via process.env. Build-only dummy, ≥32 chars — never a real secret.
 env:
   BETTER_AUTH_SECRET: ci-build-only-better-auth-secret-not-real
+  # TEMPORARY, with the same pin in publish.yml: core 0.12.165 shipped without the
+  # CLI that matches it, so the published `latest` CLI no longer loads and the
+  # build cannot bootstrap. Remove both once @pikku/cli@0.12.220 is out.
+  PIKKU_CLI_VERSION: 0.12.219
+  PIKKU_BOOTSTRAP_CORE: 0.12.164
 
 jobs:
   validate-deps:
