@@ -1,13 +1,21 @@
 import {
+  readsAsCancelled,
+  cancelFailedStep,
+  type CancelledStepStore,
+} from './workflow-cancel-steps.js'
+import {
   NO_COMPENSATE_STATE_PREFIX,
   STEP_SOURCES,
 } from './workflow-constants.js'
-import { WorkflowRunStoppedError } from './workflow-errors.js'
+import {
+  WorkflowRunStopSignal,
+  WorkflowRunStoppedError,
+} from './workflow-errors.js'
 import type { InlineStepHooks } from './workflow-step-retry.js'
 import type { StepAttempt } from './workflow-step-signal.js'
 import type { StepState, StepStatus } from './workflow.types.js'
 
-type RefusalStore = {
+type RefusalStore = CancelledStepStore & {
   updateRunState(runId: string, name: string, value: unknown): Promise<void>
   setStepError(
     stepId: string,
@@ -39,6 +47,14 @@ export const refuseStep = async (
       true
     )
   }
+  if (await readsAsCancelled(store, runId)) {
+    await store.setStepCancelled(
+      stepState.stepId,
+      STEP_SOURCES.unsettled,
+      attempt
+    )
+    return
+  }
   await store.setStepError(
     stepState.stepId,
     new WorkflowRunStoppedError(runId, stepName),
@@ -69,4 +85,19 @@ export const forwardStepHooks = (
   openAttempt: () => service.openInlineStepAttempt(runId, true, leaseLost),
   waitToRetry: (ms) => service.waitUnlessCancelled(runId, ms, leaseLost),
   onRefused: (stepState) => refuseStep(service, runId, stepName, stepState),
+  onFailed: (stepState) => endCancelledStep(service, runId, stepState),
 })
+
+/**
+ * A step that failed on a cancelled run stopped for the cancel: it is
+ * `cancelled`, gets no retry, and the pass ends as cancelled.
+ */
+export const endCancelledStep = async (
+  store: CancelledStepStore,
+  runId: string,
+  { stepId, attemptCount }: StepState
+): Promise<void> => {
+  if (await cancelFailedStep(store, runId, stepId, attemptCount)) {
+    throw new WorkflowRunStopSignal(runId)
+  }
+}

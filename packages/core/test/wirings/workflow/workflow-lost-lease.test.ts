@@ -529,7 +529,7 @@ describe('a pass that lost its run lease writes nothing', () => {
       const run = (await ws.getRun(runId))!
       assert.equal(run.error?.code, 'WORKFLOW_CANCELLED')
       assert.equal(run.error?.message, 'stop')
-      assert.ok((await rows()).includes('First:1:running'))
+      assert.ok((await rows()).includes('First:1:cancelling'))
     }
   )
 })

@@ -1,7 +1,7 @@
 import { getDurationInMilliseconds } from '../../time-utils.js'
 import {
   WorkflowAsyncException,
-  WorkflowCancelledException,
+  WorkflowRunStopSignal,
   WorkflowDispatchException,
 } from './workflow-errors.js'
 import { throwIfLeaseLost } from './workflow-lost-lease.js'
@@ -36,6 +36,9 @@ export const runSleepStep = async (
   if (stepState.status === 'succeeded') {
     return
   }
+  if (stepState.status === 'cancelled') {
+    throw new WorkflowRunStopSignal(runId)
+  }
 
   if (stepState.status === 'scheduled') {
     throw new WorkflowAsyncException(runId, stepName)
@@ -58,6 +61,6 @@ export const runSleepStep = async (
     leaseLost
   )
   throwIfLeaseLost(leaseLost)
-  if (cancelled) throw new WorkflowCancelledException(runId)
+  if (cancelled) throw new WorkflowRunStopSignal(runId)
   await host.completeSleep(stepState.stepId)
 }

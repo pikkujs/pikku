@@ -1,7 +1,7 @@
 import { isExpectedError } from '../../errors/error-handler.js'
 import type { SerializedError } from '../../errors/serialized-error.js'
 import { getSingletonServices } from '../../pikku-state.js'
-import { isRunCancelled } from './workflow-constants.js'
+import { isRunCancelled, isRunDriven } from './workflow-constants.js'
 import { childRunFailure, isUnwound } from './workflow-compensation.js'
 import {
   isOwnershipError,
@@ -31,9 +31,7 @@ export const pickingUpInlineRun = (
   again: () => Promise<void> = first
 ): Promise<{ pickedUp: boolean }> =>
   pickingUpLostRun(host, runId, first, async () =>
-    (await host.getRun(runId))?.status === 'compensating'
-      ? host.unwind()
-      : again()
+    isRunDriven((await host.getRun(runId))?.status) ? host.unwind() : again()
   )
 
 /**
@@ -59,7 +57,7 @@ export const runInlineToItsEnd = async (
 
 type FailedInlineRunHost = {
   getRun(runId: string): Promise<WorkflowRun | null>
-  markFailedUnlessUnwound(runId: string, error: SerializedError): Promise<void>
+  failOpenRun(runId: string, error: SerializedError): Promise<void>
 }
 
 /**
@@ -87,11 +85,12 @@ export const endFailedInlineRun = async (
   if (
     error.name === 'WorkflowAsyncException' ||
     error.name === 'WorkflowCancelledException' ||
+    error.name === 'WorkflowRunStopSignal' ||
     error.name === 'WorkflowSuspendedException'
   ) {
     return
   }
-  await host.markFailedUnlessUnwound(runId, {
+  await host.failOpenRun(runId, {
     name: error.name,
     message: error.message,
     stack: error.stack,

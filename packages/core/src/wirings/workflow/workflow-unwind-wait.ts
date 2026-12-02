@@ -1,9 +1,13 @@
-import { APPROVAL_STEP_RPC_NAME } from './workflow-approval.js'
+import {
+  GATE_RPC_NAMES,
+  type CancelledStepStore,
+} from './workflow-cancel-steps.js'
 import { handBackSettledChild } from './workflow-child-step.js'
 import {
   DEFAULT_STEP_LEASE_MS,
   STEP_IN_FLIGHT_STATES,
   STEP_SOURCES,
+  WORKFLOW_TERMINAL_STATES,
 } from './workflow-constants.js'
 import {
   WorkflowRunStoppedError,
@@ -13,8 +17,8 @@ import { isWorkflowName } from './workflow-meta-resolver.js'
 import { throwIfLeaseLost } from './workflow-lost-lease.js'
 import { failLostStep, type StepClaimStore } from './workflow-step-claim.js'
 import { refuseStep } from './workflow-step-refusal.js'
+import { runningStepLease } from './workflow-step-lease.js'
 import { unlessSuperseded } from './workflow-step-retry.js'
-import { SUSPEND_STEP_RPC_NAME } from './workflow-suspend.js'
 import type { StepState, StepStatus, WorkflowRun } from './workflow.types.js'
 import type { Logger } from '../../services/logger.js'
 
@@ -65,12 +69,15 @@ export type AwaitedStepApi = {
     from?: readonly StepStatus[]
   ): Promise<void>
   updateRunState(runId: string, name: string, value: unknown): Promise<void>
+  setStepCancelled: CancelledStepStore['setStepCancelled']
+  findChildRunIds(
+    parentStepId: string,
+    workflowName: string
+  ): Promise<string[] | undefined>
+  getRunSteps(runId: string): Promise<unknown[]>
+  setStepChildRunId(stepId: string, childRunId: string): Promise<boolean>
+  cancelChild(childRunId: string, reason: string | undefined): Promise<unknown>
 }
-
-const GATE_RPC_NAMES: ReadonlySet<string> = new Set([
-  APPROVAL_STEP_RPC_NAME,
-  SUSPEND_STEP_RPC_NAME,
-])
 
 /**
  * Settle one in-flight forward step if nothing will: refuse what never started,
@@ -78,6 +85,7 @@ const GATE_RPC_NAMES: ReadonlySet<string> = new Set([
  */
 const settleAwaitedStep = async (
   api: AwaitedStepApi,
+  logger: Logger | undefined,
   runId: string,
   stepName: string
 ): Promise<boolean> => {
@@ -107,13 +115,12 @@ const settleAwaitedStep = async (
     return fail(new WorkflowRunStoppedError(runId, stepName))
   }
 
-  const isChild =
-    step.childRunId != null || (!!step.rpcName && isWorkflowName(step.rpcName))
   if (step.childRunId != null) {
     return handBackSettledChild(
       {
         getRun: (id) => api.getRun(id),
         getStepState: (...args) => api.claimStore.getStepState(...args),
+        setStepCancelled: (...args) => api.setStepCancelled(...args),
         setStepResult: (...args) => api.setStepResult(...args),
         setStepError: (...args) => api.setStepError(...args),
       },
@@ -121,23 +128,79 @@ const settleAwaitedStep = async (
       stepName
     )
   }
-  if (step.leaseExpiresAt != null) {
+  const leased = step.leaseExpiresAt != null
+  if (leased && runningStepLease(step) === 'held') return false
+  // A pass works a leaseless step under the run's lease. Holding a real one
+  // shows the pass is gone.
+  const passGone = api.leaseLost !== undefined || api.openStepsAreAllSteps
+  if (step.rpcName && isWorkflowName(step.rpcName) && (leased || passGone)) {
+    const childRunIds = await api.findChildRunIds(step.stepId, step.rpcName)
+    const children = await readRuns(api, childRunIds ?? [])
+    if (children.length > 0) {
+      return adoptChildRun(api, logger, runId, step.stepId, children)
+    }
+    if (!leased && !childRunIds) return false
+  }
+  if (leased) {
     return failLostStep(
       api.claimStore,
       runId,
       stepName,
       step,
-      DEFAULT_STEP_LEASE_MS
+      DEFAULT_STEP_LEASE_MS,
+      api.leaseLost
     )
   }
-  if (isChild) return false
-
-  // A pass works the step under the run's lease. Holding a real one shows the
-  // pass is gone.
-  if (api.leaseLost === undefined && !api.openStepsAreAllSteps) return false
+  if (!passGone) return false
   return fail(
     new WorkflowStepLeaseExpiredError(runId, stepName, step.attemptCount, false)
   )
+}
+
+const readRuns = async (
+  api: AwaitedStepApi,
+  runIds: string[]
+): Promise<WorkflowRun[]> => {
+  const runs: WorkflowRun[] = []
+  for (const runId of runIds) {
+    const run = await api.getRun(runId)
+    if (run) runs.push(run)
+  }
+  return runs
+}
+
+/**
+ * Link a child step to the child run its dead worker created for it. A child is
+ * linked before its worker starts it, so one with no step has not started, and
+ * is cancelled before a sweep can start it.
+ */
+const adoptChildRun = async (
+  api: AwaitedStepApi,
+  logger: Logger | undefined,
+  runId: string,
+  stepId: string,
+  children: WorkflowRun[]
+): Promise<boolean> => {
+  const adopted =
+    children.find((child) => !WORKFLOW_TERMINAL_STATES.has(child.status)) ??
+    children[0]!
+  throwIfLeaseLost(api.leaseLost)
+  if (!(await api.setStepChildRunId(stepId, adopted.id))) return true
+
+  const reason = (await api.getRun(runId))?.error?.message
+  for (const child of children) {
+    if (child.status !== 'running') continue
+    if ((await api.getRunSteps(child.id)).length > 0) continue
+    try {
+      await api.cancelChild(child.id, reason)
+    } catch (error) {
+      logger?.error(
+        `Workflow run ${runId}: could not cancel child run ${child.id}`,
+        error
+      )
+    }
+  }
+  return true
 }
 
 /**
@@ -156,6 +219,7 @@ const refuseUnstartedStep = async (
     DEFAULT_STEP_LEASE_MS
   )
   if (claimed) {
+    throwIfLeaseLost(api.leaseLost)
     await unlessSuperseded(() =>
       refuseStep(
         api,
@@ -183,7 +247,7 @@ export const settleAwaitedSteps = async (
   let changed = false
   const waiting: string[] = []
   for (const stepName of stepNames) {
-    if (await settleAwaitedStep(api, runId, stepName)) changed = true
+    if (await settleAwaitedStep(api, logger, runId, stepName)) changed = true
     else waiting.push(stepName)
   }
   if (!changed) {

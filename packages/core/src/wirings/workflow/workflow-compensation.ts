@@ -1,25 +1,24 @@
 import type { SerializedError } from '../../errors/serialized-error.js'
+import type { PikkuRPC } from '../rpc/rpc-types.js'
 import type { CompensatingFor } from './dsl/workflow-dsl.types.js'
 import {
   DEFAULT_STEP_RETRIES,
   NO_COMPENSATE_STATE_PREFIX,
   RUN_STATUS_SOURCES,
   STEP_SOURCES,
-  unwindEntryStatuses,
+  DRIVEN_RUN_STATUSES,
+  UNWIND_ENTRY_STATUSES,
   WORKFLOW_CANCELLED_CODE,
   WORKFLOW_TERMINAL_STATES,
   isRunStopped,
   compensationStepName,
 } from './workflow-constants.js'
 import { pikkuState } from '../../pikku-state.js'
+import type { Logger } from '../../services/logger.js'
 import { resolveNamespace } from '../rpc/rpc-runner.js'
 import { runningStepLease } from './workflow-step-lease.js'
 import { isQueuedFunction } from './workflow-queue-routing.js'
-import {
-  isOwnershipError,
-  throwIfLeaseLost,
-  throwIfNotOwned,
-} from './workflow-lost-lease.js'
+import { throwIfLeaseLost, throwIfNotOwned } from './workflow-lost-lease.js'
 import type { StepAttempt } from './workflow-step-signal.js'
 import { isWorkflowName } from './workflow-meta-resolver.js'
 import { planUnwind, type UnwindRecord } from './workflow-unwind-plan.js'
@@ -54,6 +53,18 @@ export interface UnwindHost {
     error: SerializedError | undefined
   ): Promise<void>
   /**
+   * Cancel the children of a cancelled run, and end whatever of it can be ended
+   * at once: its steps not started yet, and its gates. Safe to repeat, and to
+   * call without the run's lease.
+   */
+  stopCancelledSteps(runId: string): Promise<void>
+  /** The outcome of a child step that ends the unwind of its parent. */
+  failedChildCompensation(
+    runId: string
+  ): Promise<ChildCompensationInfo | undefined>
+  /** Move a cancelling run on to undo what it did. */
+  enterCompensation(run: WorkflowRun): Promise<void>
+  /**
    * Settle the awaited forward steps that nothing else will. Resolves `true` if
    * the unwind is to be planned again.
    */
@@ -61,6 +72,7 @@ export interface UnwindHost {
 }
 
 const UNWINDING: readonly WorkflowStatus[] = ['compensating']
+const CANCELLING: readonly WorkflowStatus[] = ['cancelling']
 
 export const compensatingForStep = (
   forward: Pick<UnwindRecord, 'status' | 'result' | 'error' | 'stepName'>
@@ -70,7 +82,10 @@ export const compensatingForStep = (
     : {
         ok: false,
         output: null,
-        error: forward.error ?? { message: 'step failed' },
+        error: forward.error ?? {
+          message:
+            forward.status === 'cancelled' ? 'step cancelled' : 'step failed',
+        },
         stepName: forward.stepName,
       }
 
@@ -95,18 +110,7 @@ const failedCompensationResumes = ({
   attemptCount <= retries &&
   !isQueuedFunction(rpcName)
 
-/**
- * A failure waits for every forward step in flight before it undoes anything. A
- * cancel waits only for those it will have to undo.
- */
-const awaitsEveryStep = (cause: SerializedError | undefined): boolean =>
-  cause?.code !== WORKFLOW_CANCELLED_CODE
-
-const readUnwindPlan = async (
-  host: UnwindHost,
-  runId: string,
-  cause: SerializedError | undefined
-) => {
+const readUnwindPlan = async (host: UnwindHost, runId: string) => {
   const [records, state] = await Promise.all([
     host.getRunSteps(runId),
     host.getRunState(runId),
@@ -117,7 +121,6 @@ const readUnwindPlan = async (
     hasCompensation: host.hasCompensation,
     isChildWorkflow: host.isChildWorkflow,
     resumesFailed: failedCompensationResumes,
-    awaitsAll: awaitsEveryStep(cause),
   })
 }
 
@@ -153,10 +156,9 @@ const finishWithChild = async (
 
 export const wouldCompensate = async (
   host: UnwindHost,
-  runId: string,
-  cause: SerializedError | undefined
+  runId: string
 ): Promise<boolean> => {
-  const plan = await readUnwindPlan(host, runId, cause)
+  const plan = await readUnwindPlan(host, runId)
   return (
     plan.candidates.length > 0 || plan.inFlight.length > 0 || !!plan.restedAt
   )
@@ -175,19 +177,36 @@ export const driveUnwind = async (
   for (;;) {
     const run = await host.getRun(runId)
     if (!run || WORKFLOW_TERMINAL_STATES.has(run.status)) return 'finished'
+    const cancelling = run.status === 'cancelling'
+    if (cancelling) await host.stopCancelledSteps(runId)
 
-    const plan = await readUnwindPlan(host, runId, run.error)
+    const plan = await readUnwindPlan(host, runId)
 
     throwIfLeaseLost(host.leaseLost)
     if (plan.inFlight.length > 0) {
       const settled =
-        run.status === 'compensating' &&
+        DRIVEN_RUN_STATUSES.includes(run.status) &&
         (await host.settleInFlight(
           runId,
           plan.inFlight.map((step) => step.stepName)
         ))
       if (settled) continue
       return 'waiting'
+    }
+
+    if (cancelling) {
+      const child = await host.failedChildCompensation(runId)
+      throwIfLeaseLost(host.leaseLost)
+      if (endsUnwind(child)) {
+        await finishWithChild(host, run, CANCELLING, child, run.error)
+        return 'finished'
+      }
+      if (plan.candidates.length === 0 && !plan.restedAt) {
+        await host.finish(run, CANCELLING, 'cancelled', undefined, run.error)
+        return 'finished'
+      }
+      await host.enterCompensation(run)
+      continue
     }
 
     // Held back by `beginUnwind` while forward steps were in flight.
@@ -246,6 +265,12 @@ export const compensationRpcName = (rpcName: string): string =>
 
 export interface CompensationApi {
   settleInFlight: UnwindHost['settleInFlight']
+  /** `UnwindHost.stopCancelledSteps`, given how to cancel a child run. */
+  stopCancelledSteps(
+    runId: string,
+    cancelChild: (childRunId: string) => Promise<unknown>
+  ): Promise<void>
+  logger(): Logger | undefined
   /** Aborts if the run lease the caller holds is lost. */
   leaseLost?: AbortSignal
   getRun(runId: string): Promise<WorkflowRun | null>
@@ -338,6 +363,17 @@ export const createUnwindHost = (api: CompensationApi): UnwindHost => ({
   hasCompensation: (r) => api.hasCompensation(r),
   isChildWorkflow: (r) => api.isChildWorkflow(r),
   settleInFlight: (...args) => api.settleInFlight(...args),
+  stopCancelledSteps: (runId) => stopSteps(api, runId),
+  failedChildCompensation: (runId) => failedChildCompensation(api, runId),
+  enterCompensation: async (run) => {
+    await api.transitionRunStatus(
+      run.id,
+      CANCELLING,
+      'compensating',
+      undefined,
+      run.error
+    )
+  },
   runCompensationStep: (runId, forward, compensatingFor) =>
     api.isChildWorkflow(forward)
       ? compensateChildStep(api, runId, forward)
@@ -350,10 +386,18 @@ export const createUnwindHost = (api: CompensationApi): UnwindHost => ({
     const settled = (await api.getRun(run.id)) ?? run
     await api.notifyParent(
       settled,
-      childCompensationError(status, output, error)
+      (status === 'cancelled' && childRunFailure(settled)) ||
+        childCompensationError(status, output, error)
     )
   },
 })
+
+/** A cancelled child's parent has a say in its reason, which the child keeps. */
+const stopSteps = (api: CompensationApi, runId: string): Promise<void> =>
+  api.stopCancelledSteps(runId, async (childRunId) => {
+    const reason = (await api.getRun(runId))?.error?.message
+    await cancelRunAndDrive(api, childRunId, reason)
+  })
 
 export const childCompensationError = (
   status: WorkflowStatus,
@@ -508,6 +552,7 @@ const compensateChildStep = async (
       )
       return 'stuck'
     case 'failed':
+    case 'cancelled':
       await settle(undefined)
       return 'done'
     default:
@@ -575,7 +620,8 @@ const failedChildCompensation = async (
   const steps = await api.getRunSteps(runId)
   let rested: ChildCompensationInfo | undefined
   for (const step of steps) {
-    if (step.status !== 'failed' || !step.childRunId) continue
+    const unfinished = step.status === 'failed' || step.status === 'cancelled'
+    if (!unfinished || !step.childRunId) continue
     const child = await api.getRun(step.childRunId)
     if (child?.status === 'compensation_failed') {
       return childCompensationError(child.status, child.output, child.error)
@@ -600,23 +646,23 @@ export const beginUnwind = async (
 ): Promise<'unwinding' | 'finished' | 'not-needed'> => {
   const child =
     cause.childCompensation ?? (await failedChildCompensation(api, run.id))
-  const { inFlight } = await readUnwindPlan(host, run.id, cause)
+  const { inFlight } = await readUnwindPlan(host, run.id)
   throwIfLeaseLost(api.leaseLost)
   if (endsUnwind(child) && inFlight.length === 0) {
-    await finishWithChild(host, run, unwindEntryStatuses(cause), child, cause)
+    await finishWithChild(host, run, UNWIND_ENTRY_STATUSES, child, cause)
     return 'finished'
   }
   const recorded = endsUnwind(child)
     ? { ...cause, childCompensation: child }
     : cause
-  if (!endsUnwind(child) && !(await wouldCompensate(host, run.id, cause))) {
+  if (!endsUnwind(child) && !(await wouldCompensate(host, run.id))) {
     return 'not-needed'
   }
   throwIfLeaseLost(api.leaseLost)
 
   const entered = await api.transitionRunStatus(
     run.id,
-    unwindEntryStatuses(cause),
+    UNWIND_ENTRY_STATUSES,
     'compensating',
     undefined,
     recorded
@@ -641,7 +687,7 @@ export const settleStoppedRun = async (
 ): Promise<WorkflowStatus | undefined> => {
   const status = (await api.getRun(runId))?.status
   if (!status || !isRunStopped(status)) return undefined
-  if (status === 'compensating') {
+  if (DRIVEN_RUN_STATUSES.includes(status)) {
     await api.drive(runId)
   }
   return status
@@ -678,48 +724,103 @@ export const failRunOrUnwind = async (
   return 'failed'
 }
 
-/**
- * Child workflows are cancelled first so nothing keeps producing effects under
- * a parent that is unwinding. A run with nothing to undo stays `cancelled`.
- */
-export const cancelAndUnwind = async (
+type FailingService = {
+  getRun(runId: string): Promise<WorkflowRun | null>
+  failOrUnwind(
+    run: WorkflowRun,
+    error: Error,
+    rpcService: PikkuRPC,
+    leaseHeld?: boolean,
+    leaseLost?: AbortSignal
+  ): Promise<unknown>
+}
+
+/** Fail a run that is still open, undoing first whatever it completed. */
+export const failOpenRun = async (
+  service: FailingService,
+  runId: string,
+  error: SerializedError,
+  rpcService: PikkuRPC
+): Promise<void> => {
+  const run = await service.getRun(runId)
+  if (!run || isRunStopped(run.status)) return
+  const cause = Object.assign(new Error(error.message), error)
+  await service.failOrUnwind(run, cause, rpcService)
+}
+
+/** `failOrUnwind` over a run its pass had already written `completed`. */
+export const failCompletedRun = async (
+  service: FailingService,
+  runId: string,
+  error: Error,
+  rpcService: PikkuRPC,
+  leaseLost?: AbortSignal
+): Promise<void> => {
+  const run = (await service.getRun(runId))!
+  await service.failOrUnwind(run, error, rpcService, true, leaseLost)
+}
+
+/** The status of a run whose cancel could not be driven on. */
+const statusAfterFailedDrive = async (
   api: CompensationApi,
-  host: UnwindHost,
+  runId: string
+): Promise<WorkflowStatus | undefined> => {
+  try {
+    return (await api.getRun(runId))?.status
+  } catch {
+    return 'cancelling'
+  }
+}
+
+/**
+ * Move a run to `cancelling`, from which only its unwind moves it on. Resolves
+ * `false` for a run that something else has stopped.
+ */
+export const acceptCancel = (
+  store: Pick<CompensationApi, 'transitionRunStatus'>,
+  runId: string,
+  reason?: string
+): Promise<boolean> =>
+  store.transitionRunStatus(
+    runId,
+    RUN_STATUS_SOURCES.cancelling,
+    'cancelling',
+    undefined,
+    {
+      message: reason || 'Workflow cancelled',
+      stack: '',
+      code: WORKFLOW_CANCELLED_CODE,
+    }
+  )
+
+/**
+ * Accept a cancel and drive it as far as it goes. Once the run is `cancelling`
+ * the cancel has taken effect, so nothing here throws after that: whatever is
+ * left is for a driver. A run already cancelling or going back is left as it is.
+ */
+export const cancelRunAndDrive = async (
+  api: CompensationApi,
   runId: string,
   reason?: string
 ): Promise<WorkflowStatus | undefined> => {
   const run = await api.getRun(runId)
   if (!run) return undefined
-  if (WORKFLOW_TERMINAL_STATES.has(run.status) || isUnwound(run.status)) {
-    return run.status
-  }
-  const cause: SerializedError = {
-    message: reason || 'Workflow cancelled',
-    stack: '',
-    code: WORKFLOW_CANCELLED_CODE,
-  }
-  const cancelled = await api.transitionRunStatus(
-    runId,
-    RUN_STATUS_SOURCES.cancelled,
-    'cancelled',
-    undefined,
-    cause
-  )
+  if (!RUN_STATUS_SOURCES.cancelling.includes(run.status)) return run.status
+  const cancelled = await acceptCancel(api, runId, reason)
   if (!cancelled) return (await api.getRun(runId))?.status
-  // A child whose unwind lost its lease is waited on like any other, so it
-  // must not keep this run's unwind from starting.
-  let childLost: unknown
-  // Read after the write above, which `startLinkedChildRun` relies on.
-  for (const step of await host.getRunSteps(runId)) {
-    if (!step.childRunId) continue
-    try {
-      await cancelAndUnwind(api, host, step.childRunId, reason)
-    } catch (error) {
-      if (!isOwnershipError(error)) throw error
-      childLost ??= error
-    }
+  try {
+    // Read after the write above, which `startLinkedChildRun` and every step
+    // start rely on.
+    await stopSteps(api, runId)
+    await api.drive(runId)
+    return (await api.getRun(runId))?.status
+  } catch (error) {
+    api
+      .logger()
+      ?.error(
+        `Workflow run ${runId}: cancelled, but could not be driven to its end`,
+        error
+      )
+    return statusAfterFailedDrive(api, runId)
   }
-  await beginUnwind(api, host, run, cause)
-  if (childLost) throw childLost
-  return (await api.getRun(runId))?.status
 }

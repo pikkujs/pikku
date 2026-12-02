@@ -40,6 +40,19 @@ export abstract class WorkflowRecoveryFinders extends WorkflowStepWrites {
   }
 
   /**
+   * The child runs of `workflowName` whose wire names `parentStepId` as their
+   * parent step, newest first. Resolves `undefined` for a store that cannot look
+   * for them: an unwind then waits for a child step that no child is linked to,
+   * rather than take it that none exists.
+   */
+  protected async findChildRunIds(
+    _parentStepId: string,
+    _workflowName: string
+  ): Promise<string[] | undefined> {
+    return undefined
+  }
+
+  /**
    * Runs holding a step `pending` since before `before`. A store overriding it
    * needs an atomic `claimStepForExecution` (see `sweepUndispatchedSteps`).
    */

@@ -37,6 +37,7 @@ export const createApprovalStore = (
         )
     }
   },
+  getRun: (runId) => service.getRun(runId),
   getRunOwner: async (runId) =>
     (await service.getRunIdentity(runId))?.wire?.pikkuUserId,
   auditApproval: (event) => auditApprovalDecision(event),

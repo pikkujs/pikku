@@ -1,8 +1,10 @@
 import { getDurationInMilliseconds } from '../../time-utils.js'
 import {
   WorkflowApprovalResolvedError,
+  WorkflowRunStopSignal,
   WorkflowSuspendedException,
 } from './workflow-errors.js'
+import { isRunClosedToSteps } from './workflow-constants.js'
 import type {
   ApprovalOutcome,
   StepState,
@@ -72,6 +74,7 @@ export type ApprovalStore = {
   resumeWorkflow: (runId: string) => Promise<void>
   scheduleRunWake: (runId: string, delay: number) => Promise<void>
   getRunOwner: (runId: string) => Promise<string | undefined>
+  getRun: (runId: string) => Promise<{ status: string } | null>
   auditApproval: (event: ApprovalAuditEvent) => Promise<void>
 }
 
@@ -114,12 +117,19 @@ export const recordApprovalDecision = async (
   } catch {
     // knowledge: decisions/security/workflow-approval-payloads-are-validated-on-replay-inside-the-workflow.md
   }
+  if (resolved?.stepId && resolved.status === 'cancelled') {
+    throw new WorkflowApprovalResolvedError(reason, 'cancelled')
+  }
   if (resolved?.stepId && resolved.status === 'succeeded') {
     const outcome = resolved.result as ApprovalOutcome<unknown> | undefined
     throw new WorkflowApprovalResolvedError(
       reason,
       outcome?.status ?? 'decided'
     )
+  }
+
+  if (isRunClosedToSteps((await store.getRun(runId))?.status ?? '')) {
+    throw new WorkflowApprovalResolvedError(reason, 'cancelled')
   }
 
   const state = await store.getRunState(runId)
@@ -202,6 +212,9 @@ export const evaluateApprovalStep = async (
 
   if (stepState.status === 'succeeded') {
     return stepState.result as ApprovalOutcome<unknown>
+  }
+  if (stepState.status === 'cancelled') {
+    throw new WorkflowRunStopSignal(runId)
   }
 
   const stateKey = approvalStateKey(approvalStepName)

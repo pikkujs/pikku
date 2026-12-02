@@ -120,7 +120,7 @@ describe('an inline graph run holds its run lease', () => {
     slow.release()
     await pass
 
-    assert.deepEqual(during, ['slow:1:running'])
+    assert.deepEqual(during, ['slow:1:cancelling'])
     assert.deepEqual(undoneDuring, [])
     assert.equal(await status(), 'compensated')
     assert.deepEqual(undone, ['slow'])

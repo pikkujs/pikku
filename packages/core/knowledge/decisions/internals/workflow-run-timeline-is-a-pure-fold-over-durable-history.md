@@ -27,6 +27,11 @@ by original index, so rows sharing an instant stay deterministic across
 backends. In the fold, a retry's `pending` event reopens the step and drops the
 prior result and error.
 
+A `cancelled` event is placed by the history row's `cancelledAt`. A history
+row's `updatedAt` is its creation time in the persistent stores, which would put
+the event before the attempt ran. The timeline has no `cancelling` event: no
+store records when that happened.
+
 The index conventions are fixed and callers depend on them: `TimelineEvent.seq`
 is a monotonic 0-based position, `attempt` is 1-based, and
 `reconstructStateAt(at)` is inclusive whether `at` is a seq or a `Date` — a

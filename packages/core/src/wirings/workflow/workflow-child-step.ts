@@ -1,9 +1,18 @@
 import type { SerializedError } from '../../errors/serialized-error.js'
 import { getSingletonServices } from '../../pikku-state.js'
 import type { PikkuRPC } from '../rpc/rpc-types.js'
+import type { Logger } from '../../services/logger.js'
 import { ChildWorkflowStartedException } from './workflow-errors.js'
 import { childRunFailure } from './workflow-compensation.js'
-import { WORKFLOW_TERMINAL_STATES, isRunStopped } from './workflow-constants.js'
+import {
+  WORKFLOW_END_STATES,
+  WORKFLOW_TERMINAL_STATES,
+  isRunStopped,
+} from './workflow-constants.js'
+import {
+  cancelFailedStep,
+  type CancelledStepStore,
+} from './workflow-cancel-steps.js'
 import { runningStepLease } from './workflow-step-lease.js'
 import { unlessSuperseded } from './workflow-step-retry.js'
 import type {
@@ -111,6 +120,7 @@ export const runInlineChildStep = async (
       type: 'workflow',
       id: workflowName,
       parentRunId: runId,
+      parentStepId: stepId,
       pikkuUserId: parentWire?.pikkuUserId,
       traceparent: parentWire?.traceparent,
     },
@@ -154,8 +164,8 @@ export const startQueuedChildStep = async (
 
 /**
  * What the dispatch of a child step ends with: the child's outcome where it ran
- * in-process, or else the exception that parks the step on it. A child that was
- * cancelled unstarted has no outcome left to hand back later.
+ * in-process to its end, or else the exception that parks the step on it. A
+ * child that is already `cancelled` has no outcome left to hand back later.
  */
 export const queuedChildOutcome = async (
   api: Pick<ChildStepApi, 'getRun'>,
@@ -165,7 +175,8 @@ export const queuedChildOutcome = async (
   inline: boolean
 ): Promise<unknown> => {
   const childRun = await api.getRun(childRunId)
-  if (!inline && childRun?.status !== 'cancelled') {
+  const ended = !!childRun && WORKFLOW_END_STATES.has(childRun.status)
+  if (childRun?.status !== 'cancelled' && !(inline && ended)) {
     throw new ChildWorkflowStartedException(runId, stepId, childRunId)
   }
   const failure = childRun && childRunFailure(childRun)
@@ -173,14 +184,82 @@ export const queuedChildOutcome = async (
   return childRun?.output
 }
 
-/**
- * How long a `cancelled` child is left alone: `cancelRun` writes that status
- * before it moves a child with work to undo to `compensating`.
- */
-const CANCELLED_CHILD_SETTLE_MS = 30_000
+type ParentStepStore = CancelledStepStore & {
+  setStepResult(stepId: string, result: unknown): Promise<void>
+  setStepError(stepId: string, error: Error): Promise<void>
+  resumeWorkflow(runId: string): Promise<void>
+  getRunSteps(
+    runId: string
+  ): Promise<Array<{ stepId: string; stepName: string; childRunId?: string }>>
+  isStepOpen(runId: string, stepName: string): boolean
+}
 
-type HandBackApi = {
-  getRun(id: string): Promise<WorkflowRun | null>
+/**
+ * The parent step a child's outcome belongs on, unless the step has another
+ * child, and whether its run is to be woken. An inline pass awaiting the child
+ * takes the outcome itself, and with no queue nothing else could be woken.
+ */
+const waitingParentStep = async (
+  api: ParentStepStore,
+  childRun: WorkflowRun
+): Promise<{
+  parentRunId: string
+  parentStepId: string
+  wake: boolean
+} | null> => {
+  const { parentRunId, parentStepId } = childRun.wire ?? {}
+  if (!parentRunId || !parentStepId) return null
+  const step = (await api.getRunSteps(parentRunId)).find(
+    (candidate) => candidate.stepId === parentStepId
+  )
+  if (step?.childRunId && step.childRunId !== childRun.id) return null
+  const awaitedHere =
+    !!(await api.getRun(parentRunId))?.inline &&
+    (!getSingletonServices()?.queueService ||
+      (!!step && api.isStepOpen(parentRunId, step.stepName)))
+  return { parentRunId, parentStepId, wake: !awaitedHere }
+}
+
+/** Record a child's result on the parent step that waits for it, if one does. */
+export const recordChildCompleted = async (
+  api: ParentStepStore,
+  logger: () => Logger | undefined,
+  childRun: WorkflowRun,
+  result: unknown
+): Promise<void> => {
+  const parent = await waitingParentStep(api, childRun)
+  if (!parent) return
+  const { parentRunId, parentStepId } = parent
+
+  logger()?.debug(
+    `Child workflow ${childRun.id} completed, updating parent step ${parentStepId}`
+  )
+  await unlessSuperseded(() => api.setStepResult(parentStepId, result))
+  if (parent.wake) await api.resumeWorkflow(parentRunId)
+}
+
+/** `recordChildCompleted` for a child that did not complete. */
+export const recordChildFailed = async (
+  api: ParentStepStore,
+  logger: () => Logger | undefined,
+  childRun: WorkflowRun,
+  error: Error
+): Promise<void> => {
+  const parent = await waitingParentStep(api, childRun)
+  if (!parent) return
+  const { parentRunId, parentStepId } = parent
+
+  logger()?.debug(
+    `Child workflow ${childRun.id} failed, updating parent step ${parentStepId}`
+  )
+  await unlessSuperseded(async () => {
+    await api.setStepError(parentStepId, error)
+    await cancelFailedStep(api, parentRunId, parentStepId)
+  })
+  if (parent.wake) await api.resumeWorkflow(parentRunId)
+}
+
+type HandBackApi = CancelledStepStore & {
   getStepState(runId: string, stepName: string): Promise<StepState>
   setStepResult(
     stepId: string,
@@ -204,19 +283,16 @@ export const handBackSettledChild = async (
   if (!isParkedOnChild(step) || runningStepLease(step) === 'held') return false
   const child = await api.getRun(step.childRunId!)
   if (!child || !WORKFLOW_TERMINAL_STATES.has(child.status)) return false
-  if (
-    child.status === 'cancelled' &&
-    Date.now() - child.updatedAt.getTime() < CANCELLED_CHILD_SETTLE_MS
-  ) {
-    return false
-  }
   const failure = childRunFailure(child)
   // Refused when the child's own message, or another sweep, got there first.
-  await unlessSuperseded(() =>
-    failure
-      ? api.setStepError(step.stepId, failure, step.attemptCount)
-      : api.setStepResult(step.stepId, child.output, step.attemptCount)
-  )
+  await unlessSuperseded(async () => {
+    if (!failure) {
+      await api.setStepResult(step.stepId, child.output, step.attemptCount)
+      return
+    }
+    await api.setStepError(step.stepId, failure, step.attemptCount)
+    await cancelFailedStep(api, runId, step.stepId, step.attemptCount)
+  })
   return true
 }
 

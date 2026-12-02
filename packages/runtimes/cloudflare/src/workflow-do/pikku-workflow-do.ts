@@ -3,6 +3,7 @@ import type {
   DurableObjectNamespace,
 } from '@cloudflare/workers-types'
 import type { CoreSingletonServices } from '@pikku/core/types'
+import { isRunSettled } from '@pikku/core/workflow'
 import type { WorkflowRun, WorkflowRunWire } from '@pikku/core/workflow'
 import type {
   PikkuWorkflowDoService,
@@ -109,13 +110,17 @@ export abstract class PikkuWorkflowDO<
       ...input.wire,
       id: runId,
     }
-    return service.startWorkflow(
-      input.workflow,
-      input.input,
-      wire,
-      this.getRPCService(),
-      { inline: input.inline ?? false }
-    )
+    try {
+      return await service.startWorkflow(
+        input.workflow,
+        input.input,
+        wire,
+        this.getRPCService(),
+        { inline: input.inline ?? false }
+      )
+    } finally {
+      await this.armRetentionIfSettled()
+    }
   }
 
   async getRun(): Promise<WorkflowRun | null> {
@@ -135,16 +140,12 @@ export abstract class PikkuWorkflowDO<
 
   async cancel(reason?: string): Promise<void> {
     const service = this.getOrInitService()
-    const status = await service.cancelRun(
+    await service.cancelRun(
       this.ctx.id.toString(),
       this.getRPCService(),
       reason
     )
-    if (status === 'cancelled') {
-      await service.setRetentionAlarm(
-        this.options.retentionMs ?? DEFAULT_RETENTION_MS
-      )
-    }
+    await this.armRetentionIfSettled()
   }
 
   /** Called by the step worker after a step finishes successfully. */
@@ -180,21 +181,34 @@ export abstract class PikkuWorkflowDO<
     const pending = await service.consumePendingAlarm()
     if (!pending) return
 
-    const runId = this.ctx.id.toString()
-    switch (pending.kind) {
-      case 'sleep':
-        await service.executeWorkflowSleepCompleted(runId, pending.stepId)
-        return
-      case 'orchestrator-retry':
-        await service.runWorkflowJob(runId, this.getRPCService())
-        return
-      case 'step-retry':
-        await service.runWorkflowJob(runId, this.getRPCService())
-        return
-      case 'retention':
-        await this.ctx.storage.deleteAll()
-        return
+    if (pending.kind === 'retention') {
+      await this.ctx.storage.deleteAll()
+      return
     }
+    const runId = this.ctx.id.toString()
+    try {
+      if (pending.kind === 'sleep') {
+        await service.executeWorkflowSleepCompleted(runId, pending.stepId)
+      } else {
+        await service.runWorkflowJob(runId, this.getRPCService())
+      }
+    } finally {
+      await this.armRetentionIfSettled()
+    }
+  }
+
+  /**
+   * Set the stored run to be deleted once it has ended for good. Does nothing
+   * while retention is already armed, so the run's time is not extended.
+   */
+  private async armRetentionIfSettled(): Promise<void> {
+    const service = this.getOrInitService()
+    const run = await service.getRun(this.ctx.id.toString())
+    if (!run || !isRunSettled(run.status)) return
+    if (await service.isRetentionArmed()) return
+    await service.setRetentionAlarm(
+      this.options.retentionMs ?? DEFAULT_RETENTION_MS
+    )
   }
 }
 

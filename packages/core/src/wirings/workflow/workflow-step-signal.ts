@@ -1,14 +1,19 @@
 import type { AbortScope } from '../../function/abort-scope.js'
 import type { Logger } from '../../services/logger.js'
+import { pikkuState } from '../../pikku-state.js'
 import { getDurationInMilliseconds } from '../../time-utils.js'
-import { isRunCancelled } from './workflow-constants.js'
+import { DEADLINE_RUN_READ_MS, isRunCancelled } from './workflow-constants.js'
 import {
   WorkflowStepCancelledError,
   WorkflowStepTimeoutError,
 } from './workflow-errors.js'
 import { resolveWorkflowMeta } from './workflow-meta-resolver.js'
 import type { RunContext } from './workflow-run-engine.types.js'
-import type { WorkflowRun, WorkflowRpcStepOptions } from './workflow.types.js'
+import type {
+  StepState,
+  WorkflowRun,
+  WorkflowRpcStepOptions,
+} from './workflow.types.js'
 
 /** One attempt of a step: the signal its function is given, and how to end it. */
 export type StepAttempt = {
@@ -132,6 +137,45 @@ export const waitUnlessCancelled = async (
   }
 }
 
+/**
+ * Run the function a step's signal is handed to, saving the step `cancelling`
+ * once the signal has fired for a cancel. Only the owner of the attempt knows
+ * that its function has been told, so no one else writes it, and a step with no
+ * signal stays `running`. The write is best effort, and has ended by the time
+ * the function's outcome is returned.
+ */
+export const runSavingCancelling = async <T>(
+  store: {
+    setStepCancelling(stepId: string, attempt: number): Promise<unknown>
+  },
+  { stepId, attemptCount }: Pick<StepState, 'stepId' | 'attemptCount'>,
+  signal: AbortSignal | undefined,
+  work: () => Promise<T>
+): Promise<T> => {
+  if (!signal) return work()
+  let saved: Promise<unknown> | undefined
+  const save = () => {
+    if (!(signal.reason instanceof WorkflowStepCancelledError)) return
+    // Started once every listener of the signal has been told.
+    saved = Promise.resolve()
+      .then(() => store.setStepCancelling(stepId, attemptCount))
+      .catch((error) =>
+        pikkuState(null, 'package', 'singletonServices')?.logger?.warn(
+          `Workflow step ${stepId}: could not save that it is cancelling`,
+          error
+        )
+      )
+  }
+  if (signal.aborted) save()
+  else signal.addEventListener('abort', save, { once: true })
+  try {
+    return await work()
+  } finally {
+    signal.removeEventListener('abort', save)
+    await saved
+  }
+}
+
 /** What a step's signal adds to the wire besides `workflowStep.signal`. */
 export const stepSignalWire = (
   signal: AbortSignal | undefined
@@ -190,9 +234,28 @@ export const rpcStepTimeout = (
   return normalizeStepTimeout(options.timeout)
 }
 
+/** The run, or `null` if it cannot be read within `DEADLINE_RUN_READ_MS`. */
+const readRunInTime = async (
+  readRun: () => Promise<WorkflowRun | null>
+): Promise<WorkflowRun | null> => {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    return await Promise.race([
+      readRun().catch(() => null),
+      new Promise<null>((resolve) => {
+        timer = setTimeout(() => resolve(null), DEADLINE_RUN_READ_MS)
+      }),
+    ])
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
 /**
  * Run one attempt of a step against its deadline. Past it the attempt is
  * aborted and fails without waiting for `work`, whose late outcome is dropped.
+ * On a run that is `cancelling` when the deadline passes, the attempt is only
+ * aborted: `work` is waited for, so nothing is undone beside it.
  */
 export const runWithStepDeadline = async <T>(
   {
@@ -200,11 +263,13 @@ export const runWithStepDeadline = async <T>(
     stepName,
     timeout,
     attempt,
+    readRun,
   }: {
     runId: string
     stepName: string
     timeout: string | number | undefined
     attempt: StepAttempt | undefined
+    readRun: () => Promise<WorkflowRun | null>
   },
   work: () => Promise<T>
 ): Promise<T> => {
@@ -212,14 +277,22 @@ export const runWithStepDeadline = async <T>(
   const timeoutMs = getDurationInMilliseconds(timeout)
   let expired: WorkflowStepTimeoutError | undefined
   let timer: ReturnType<typeof setTimeout> | undefined
+  let ended = false
+  const expire = async (reject: (error: Error) => void): Promise<void> => {
+    const run = await readRunInTime(readRun)
+    if (ended) return
+    if (run?.status === 'cancelling') {
+      attempt?.abort(new WorkflowStepCancelledError(runId))
+      return
+    }
+    expired = new WorkflowStepTimeoutError(runId, stepName, timeoutMs)
+    reject(expired)
+    attempt?.abort(expired)
+  }
   // Left referenced: a hung function may hold nothing else that keeps the
   // process alive until its deadline.
   const deadline = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => {
-      expired = new WorkflowStepTimeoutError(runId, stepName, timeoutMs)
-      reject(expired)
-      attempt?.abort(expired)
-    }, timeoutMs)
+    timer = setTimeout(() => void expire(reject), timeoutMs)
   })
   const running = (async () => work())()
   running.catch(() => {})
@@ -231,6 +304,7 @@ export const runWithStepDeadline = async <T>(
     // A function that rejects as its signal aborts still timed out.
     throw expired ?? error
   } finally {
+    ended = true
     clearTimeout(timer)
   }
 }

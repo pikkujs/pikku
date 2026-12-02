@@ -85,6 +85,7 @@ export interface WorkflowStepHistoryTable {
   scheduledAt: Date | null
   succeededAt: Date | null
   failedAt: Date | null
+  cancelledAt: Date | null
 }
 
 export interface WorkflowVersionsTable {

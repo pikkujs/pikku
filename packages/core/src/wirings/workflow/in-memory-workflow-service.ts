@@ -126,6 +126,20 @@ export class InMemoryWorkflowService
     return true
   }
 
+  protected override async findChildRunIds(
+    parentStepId: string,
+    workflowName: string
+  ): Promise<string[]> {
+    return [...this.runs.values()]
+      .filter(
+        (run) =>
+          run.workflow === workflowName &&
+          run.wire?.parentStepId === parentStepId
+      )
+      .reverse()
+      .map((run) => run.id)
+  }
+
   async getRun(id: string): Promise<WorkflowRun | null> {
     return this.runs.get(id) || null
   }
@@ -245,6 +259,19 @@ export class InMemoryWorkflowService
     const step = this.writableStep(stepId, from, attempt)
     if (!step) return false
     step.status = 'cancelling'
+    step.updatedAt = new Date()
+    return true
+  }
+
+  protected async setStepCancelledImpl(
+    stepId: string,
+    from: readonly StepStatus[],
+    attempt?: number
+  ): Promise<boolean> {
+    const step = this.writableStep(stepId, from, attempt)
+    if (!step) return false
+    step.status = 'cancelled'
+    step.cancelledAt = new Date()
     step.updatedAt = new Date()
     return true
   }
@@ -508,7 +535,8 @@ export class InMemoryWorkflowService
   ): Promise<string[]> {
     const stalled: string[] = []
     for (const [runId, run] of this.runs) {
-      if (run.status !== 'running' && run.status !== 'compensating') continue
+      if (run.status !== 'running' && !DRIVEN_RUN_STATUSES.includes(run.status))
+        continue
       const steps = this.stepHistory.get(runId) ?? []
       if (
         this.latestSteps(runId).some(

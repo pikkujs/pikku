@@ -54,6 +54,7 @@ interface WorkflowStepHistoryDoc {
   scheduledAt: Date | null
   succeededAt: Date | null
   failedAt: Date | null
+  cancelledAt: Date | null
 }
 
 interface WorkflowVersionDoc {
@@ -151,6 +152,9 @@ export class MongoDBWorkflowRunService implements WorkflowRunService {
       rpcName: row.rpcName ?? undefined,
       data: row.data ?? undefined,
       childRunId: row.childRunId ?? undefined,
+      runningAt: latest.get(row._id)?.runningAt
+        ? new Date(latest.get(row._id)!.runningAt!)
+        : undefined,
       succeededAt: latest.get(row._id)?.succeededAt
         ? new Date(latest.get(row._id)!.succeededAt!)
         : undefined,
@@ -200,6 +204,7 @@ export class MongoDBWorkflowRunService implements WorkflowRunService {
         scheduledAt: row.scheduledAt ? new Date(row.scheduledAt) : undefined,
         succeededAt: row.succeededAt ? new Date(row.succeededAt) : undefined,
         failedAt: row.failedAt ? new Date(row.failedAt) : undefined,
+        cancelledAt: row.cancelledAt ? new Date(row.cancelledAt) : undefined,
       }
     })
   }

@@ -39,8 +39,12 @@ const isStepExecuting = (status: StepStatus): boolean =>
  * What a step read returns, one list for the single read and the whole-run
  * read alike, so the replay snapshot cannot drift from `getStepState`.
  */
-/** Statuses of a run that still has steps to dispatch. */
-const ADVANCING_RUN_STATUSES: WorkflowStatus[] = ['running', 'compensating']
+/** Statuses of a run that recovery moves on once nothing in it is in flight. */
+const ADVANCING_RUN_STATUSES: WorkflowStatus[] = [
+  'running',
+  'cancelling',
+  'compensating',
+]
 
 const SETTLED_RUN_STATUSES: WorkflowStatus[] = [
   'completed',
@@ -303,6 +307,20 @@ export class KyselyWorkflowService extends PikkuWorkflowService {
     attempt: number
   ): Promise<boolean> {
     return this.writeStepTransition(stepId, 'cancelling', {}, from, attempt)
+  }
+
+  protected async setStepCancelledImpl(
+    stepId: string,
+    from: readonly StepStatus[],
+    attempt?: number
+  ): Promise<boolean> {
+    return this.writeStepTransition(
+      stepId,
+      'cancelled',
+      { cancelledAt: new Date() },
+      from,
+      attempt
+    )
   }
 
   public override async refreshStepLease(
@@ -944,6 +962,23 @@ export class KyselyWorkflowService extends PikkuWorkflowService {
       runId: row.workflowRunId,
       stepId: row.workflowStepId,
     }))
+  }
+
+  protected override async findChildRunIds(
+    parentStepId: string,
+    workflowName: string
+  ): Promise<string[]> {
+    const rows = await this.db
+      .selectFrom('workflowRuns')
+      .select(['workflowRunId', 'wire'])
+      .where('workflow', '=', workflowName)
+      .where('wire', 'like', `%${JSON.stringify(parentStepId)}%`)
+      .orderBy('createdAt', 'desc')
+      .execute()
+    // The match is only a narrowing: the id may sit anywhere in the wire.
+    return rows
+      .filter((row) => parseJson(row.wire)?.parentStepId === parentStepId)
+      .map((row) => row.workflowRunId)
   }
 
   protected override async findRunsAwaitingDriver(

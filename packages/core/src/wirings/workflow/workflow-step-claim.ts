@@ -12,6 +12,7 @@ import {
   WorkflowStepSupersededError,
 } from './workflow-errors.js'
 import { deriveInvocationId } from './workflow-invocation-id.js'
+import { throwIfLeaseLost } from './workflow-lost-lease.js'
 import type { StepState, StepStatus } from './workflow.types.js'
 import type { Logger } from '../../services/logger.js'
 import { parseTraceparent, tracedLogger } from '../../trace.js'
@@ -189,12 +190,16 @@ export const settleUnclaimableStep = async (
   stepState: StepState,
   leaseMs: number
 ): Promise<boolean> => {
-  if (
-    !CLAIMABLE_STEP_STATUSES.has(stepState.status) ||
-    isParkedOnChild(stepState)
-  ) {
+  if (isParkedOnChild(stepState)) return true
+  // Its worker was stopping for a cancel. If it is gone, no one else will
+  // record how the step ended, and the step is never run again.
+  if (stepState.status === 'cancelling') {
+    if (await failLostStep(store, runId, stepName, stepState, leaseMs)) {
+      await store.resumeWorkflow?.(runId)
+    }
     return true
   }
+  if (!CLAIMABLE_STEP_STATUSES.has(stepState.status)) return true
   const exhausted = leaseAttemptsExhausted(stepState)
   const isStopped = async () =>
     !isCompensationStepName(stepName) &&
@@ -222,14 +227,16 @@ export const settleUnclaimableStep = async (
 /**
  * Fail a step whose worker vanished, without running it again. It is taken
  * first, so a worker whose lease is live by the store's clock keeps it, and
- * `false` is resolved.
+ * `false` is resolved. `leaseLost` is the signal of the run lease a driver
+ * holds: one lost during the take writes nothing more.
  */
 export const failLostStep = async (
   store: StepClaimStore,
   runId: string,
   stepName: string,
   stepState: StepState,
-  leaseMs: number
+  leaseMs: number,
+  leaseLost?: AbortSignal
 ): Promise<boolean> => {
   // Read before the claim, which may change `stepState` in place.
   const { stepId, attemptCount } = stepState
@@ -239,6 +246,7 @@ export const failLostStep = async (
   ) {
     return false
   }
+  throwIfLeaseLost(leaseLost)
   await store.setStepError(
     stepId,
     new WorkflowStepLeaseExpiredError(runId, stepName, attemptCount, exhausted),

@@ -406,7 +406,7 @@ describe('an unwind whose driver lost the lease is picked up again', () => {
   })
 
   test(
-    'a child’s lost unwind does not stop its parent’s from starting',
+    'a child’s lost unwind does not stop its parent’s cancel taking effect',
     LIMIT,
     async () => {
       h.register(
@@ -444,12 +444,14 @@ describe('an unwind whose driver lost the lease is picked up again', () => {
       await ws.setStepRunning(parked.stepId)
       await ws.setStepChildRunId(parked.stepId, childId)
 
-      await assert.rejects(
-        ws.cancelRun(runId, h.rpc as never, 'stop'),
-        LeaseLostError
+      assert.equal(
+        await ws.cancelRun(runId, h.rpc as never, 'stop'),
+        'cancelling'
       )
 
-      assert.equal(await status(), 'compensating')
+      // The parent waits for the child it could not drive to its end.
+      assert.equal(await status(), 'cancelling')
+      assert.equal((await ws.getRun(childId))!.status, 'compensating')
     }
   )
 })

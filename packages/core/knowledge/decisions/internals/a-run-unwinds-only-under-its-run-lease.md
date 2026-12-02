@@ -13,8 +13,9 @@ reads it as lost and invokes it again. Every compensation is therefore driven
 through `RunUnwinds.drive`, under the run lease. A lease is not re-entrant, so the
 pass that already holds it says so instead of taking it again.
 
-A cancel never waits for the lease. It writes the run's status without it and
-leaves the invocations to whoever can take it. Three things bring an unwind back
+A cancel never waits for the lease. It writes the run's status and ends what
+nothing is working without it, each by compare-and-set, and leaves the rest of
+the unwind to whoever can take it. Three things bring an unwind back
 when the lease is taken:
 
 - the holding pass drives it before it ends, if it sees the cancel;

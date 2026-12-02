@@ -3,6 +3,7 @@ import type { PikkuWorkflowService } from '../pikku-workflow-service.js'
 import {
   WorkflowAsyncException,
   WorkflowCancelledException,
+  WorkflowRunStopSignal,
   WorkflowSuspendedException,
   ChildWorkflowStartedException,
   WorkflowStepLeaseExpiredError,
@@ -20,7 +21,11 @@ import {
 } from '../workflow-step-retry.js'
 import { resumeInlineStep } from '../workflow-step-claim.js'
 import { forwardStepHooks } from '../workflow-step-refusal.js'
-import { stepSignalWire, type StepAttempt } from '../workflow-step-signal.js'
+import {
+  runSavingCancelling,
+  stepSignalWire,
+  type StepAttempt,
+} from '../workflow-step-signal.js'
 import { buildWorkflowStepWire } from '../workflow-wire.js'
 import {
   DEFAULT_STEP_RETRIES,
@@ -40,6 +45,7 @@ import type { GraphWireState, PikkuGraphWire } from './workflow-graph.types.js'
 import { pikkuState, getSingletonServices } from '../../../pikku-state.js'
 import type {
   StepState,
+  WorkflowRun,
   WorkflowRuntimeMeta,
   WorkflowRunWire,
 } from '../workflow.types.js'
@@ -788,7 +794,7 @@ async function failGraphRun(
   workflowService: PikkuWorkflowService,
   runId: string,
   failedNode: string,
-  rpcService?: any,
+  rpcService: any,
   leaseHeld = false,
   leaseLost?: AbortSignal
 ): Promise<void> {
@@ -806,45 +812,30 @@ async function failGraphRunWith(
   workflowService: PikkuWorkflowService,
   runId: string,
   cause: Error,
-  rpcService?: any,
+  rpcService: any,
   leaseHeld = false,
   leaseLost?: AbortSignal
 ): Promise<void> {
   throwIfNotOwned(cause, leaseLost)
   if (
-    rpcService &&
-    (await workflowService.settleStoppedRun(
+    await workflowService.settleStoppedRun(
       runId,
       rpcService,
       leaseHeld,
       leaseLost
-    ))
+    )
   ) {
     return
   }
-  const error = Object.assign(cause, { code: 'GRAPH_NODE_FAILED' })
   const run = await workflowService.getRun(runId)
-  if (run && rpcService) {
-    await workflowService.failOrUnwind(
-      run,
-      error,
-      rpcService,
-      leaseHeld,
-      leaseLost
-    )
-    return
-  }
-  const failed = await workflowService.updateRunStatus(
-    runId,
-    'failed',
-    undefined,
-    {
-      message: error.message,
-      stack: error.stack ?? '',
-      code: 'GRAPH_NODE_FAILED',
-    }
+  if (!run) return
+  await workflowService.failOrUnwind(
+    run,
+    Object.assign(cause, { code: 'GRAPH_NODE_FAILED' }),
+    rpcService,
+    leaseHeld,
+    leaseLost
   )
-  if (failed && run) await workflowService.notifyChildWorkflowFailed(run, error)
 }
 
 const RECOVERING_FROM_STATE_PREFIX = 'recoveringFrom:'
@@ -1099,26 +1090,40 @@ async function invokeGraphNodeRpc(
 
   const owner = (await workflowService.getRunIdentity(runId))?.wire?.pikkuUserId
   assertRunSessionStore(owner)
-  const result = await rpcService.rpcWithWire(rpcName, input, {
-    ...runTraceWire(await workflowService.getRunTraceparent(runId), {
-      runId,
-      stepId,
-    }),
-    ...(owner ? { pikkuUserId: owner } : {}),
-    graph: graphWire,
-    workflow: workflowService.createWorkflowWire(graphName, runId, rpcService),
-    ...(attempt?.signal
-      ? {
-          ...stepSignalWire(attempt.signal),
-          workflowStep: buildWorkflowStepWire(
-            runId,
-            attempt.stepName,
-            attempt.stepState,
-            attempt.signal
-          ),
-        }
-      : {}),
-  })
+  const invoke = async (): Promise<any> =>
+    rpcService.rpcWithWire(rpcName, input, {
+      ...runTraceWire(await workflowService.getRunTraceparent(runId), {
+        runId,
+        stepId,
+      }),
+      ...(owner ? { pikkuUserId: owner } : {}),
+      graph: graphWire,
+      workflow: workflowService.createWorkflowWire(
+        graphName,
+        runId,
+        rpcService
+      ),
+      ...(attempt?.signal
+        ? {
+            ...stepSignalWire(attempt.signal),
+            workflowStep: buildWorkflowStepWire(
+              runId,
+              attempt.stepName,
+              attempt.stepState,
+              attempt.signal
+            ),
+          }
+        : {}),
+    })
+
+  const result = attempt
+    ? await runSavingCancelling(
+        workflowService,
+        { stepId, attemptCount: attempt.stepState.attemptCount },
+        attempt.signal,
+        invoke
+      )
+    : await invoke()
 
   if (wireState.branchKey) {
     await workflowService.setBranchTaken(stepId, wireState.branchKey)
@@ -1243,6 +1248,8 @@ type InlineGraphPass = {
   started: PassSteps
   /** Aborts if the run lease this pass holds is lost. */
   leaseLost: AbortSignal | undefined
+  /** Waits for a child run, which may outlive the call that started it. */
+  awaitChildEnd: (childRunId: string) => Promise<WorkflowRun>
 }
 
 async function executeGraphNodeInline(
@@ -1308,10 +1315,10 @@ async function runInlineGraphNode(
         rpcService,
         true
       )
-      const childRun = await workflowService.getRun(childRunId)
-      const failure = childRun && childRunFailure(childRun)
+      const childRun = await pass.awaitChildEnd(childRunId)
+      const failure = childRunFailure(childRun)
       if (failure) throw failure
-      return childRun?.output
+      return childRun.output
     }
     if (agentMeta) {
       const agentRun = await rpcService.agent.run(rpcName, input)
@@ -1377,6 +1384,7 @@ async function runInlineGraphNode(
       error instanceof WorkflowAsyncException ||
       error instanceof WorkflowSuspendedException ||
       error instanceof WorkflowCancelledException ||
+      error instanceof WorkflowRunStopSignal ||
       isOwnershipError(error) ||
       !recoversFailure(node)
     ) {
@@ -1708,7 +1716,8 @@ export async function runWorkflowGraph(
   if (inline && rpcService) {
     const runPass = async (
       leaseLost: AbortSignal | undefined,
-      pickedUp: boolean
+      pickedUp: boolean,
+      awaitChildEnd: InlineGraphPass['awaitChildEnd']
     ) => {
       const pass: InlineGraphPass = {
         workflowService,
@@ -1718,6 +1727,7 @@ export async function runWorkflowGraph(
         nodes,
         started: new PassSteps(),
         leaseLost,
+        awaitChildEnd,
       }
       const settleIfStopped = () =>
         workflowService.settleStoppedRun(runId, rpcService, true, leaseLost)

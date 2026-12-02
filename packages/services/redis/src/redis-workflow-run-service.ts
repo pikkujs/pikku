@@ -6,6 +6,7 @@ import type {
 } from '@pikku/core/workflow'
 import type { Redis } from 'ioredis'
 
+import { childRunsKey } from './redis-child-runs.js'
 import { drivenRunsKey } from './redis-driven-runs.js'
 export class RedisWorkflowRunService implements WorkflowRunService {
   constructor(
@@ -76,15 +77,21 @@ export class RedisWorkflowRunService implements WorkflowRunService {
       const data = await this.redis.hgetall(key)
       if (!data.stepId) continue
 
-      const settled = data.status === 'succeeded' || data.status === 'failed'
-      const [latest] = settled
-        ? await this.redis.zrange(this.stepHistoryKey(data.stepId), '-1', '-1')
-        : []
-      const finished = latest ? JSON.parse(latest) : undefined
+      const [latest] = await this.redis.zrange(
+        this.stepHistoryKey(data.stepId),
+        '-1',
+        '-1'
+      )
+      const current = latest ? JSON.parse(latest) : undefined
+      const finished =
+        data.status === 'succeeded' || data.status === 'failed'
+          ? current
+          : undefined
 
       steps.push({
         stepId: data.stepId,
         stepName: this.extractStepName(key, runId),
+        runningAt: current?.runningAt ? new Date(current.runningAt) : undefined,
         succeededAt: finished?.succeededAt
           ? new Date(finished.succeededAt)
           : undefined,
@@ -146,6 +153,9 @@ export class RedisWorkflowRunService implements WorkflowRunService {
             ? new Date(entry.succeededAt)
             : undefined,
           failedAt: entry.failedAt ? new Date(entry.failedAt) : undefined,
+          cancelledAt: entry.cancelledAt
+            ? new Date(entry.cancelledAt)
+            : undefined,
         })
       }
     }
@@ -195,8 +205,14 @@ export class RedisWorkflowRunService implements WorkflowRunService {
       }
     }
 
+    const wire = await this.redis.hget(this.runKey(id), 'wire')
+    const parentStepId = wire ? JSON.parse(wire)?.parentStepId : undefined
+
     await this.redis.del(...keysToDelete)
     await this.redis.zrem(drivenRunsKey(this.keyPrefix), id)
+    if (parentStepId) {
+      await this.redis.zrem(childRunsKey(this.keyPrefix, parentStepId), id)
+    }
     return true
   }
 

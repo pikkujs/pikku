@@ -11,7 +11,7 @@ export interface RunTimelineEvent {
   at: Date
   type: Extract<
     StepStatus,
-    'pending' | 'scheduled' | 'running' | 'succeeded' | 'failed'
+    'pending' | 'scheduled' | 'running' | 'succeeded' | 'failed' | 'cancelled'
   >
   stepName: string
   compensating: boolean
@@ -33,6 +33,7 @@ const LIFECYCLE_ORDER: Record<RunTimelineEvent['type'], number> = {
   running: 2,
   succeeded: 3,
   failed: 3,
+  cancelled: 3,
 }
 
 /**
@@ -75,6 +76,13 @@ export function buildRunTimeline(history: HistoryEntry[]): RunTimeline {
         ...base,
         at: entry.failedAt ?? entry.updatedAt,
         type: 'failed',
+        error: entry.error,
+      })
+    } else if (entry.status === 'cancelled') {
+      raw.push({
+        ...base,
+        at: entry.cancelledAt ?? entry.updatedAt,
+        type: 'cancelled',
         error: entry.error,
       })
     }
@@ -171,7 +179,7 @@ export function reconstructStateAt(
       step.result = event.result
       step.error = undefined
     }
-    if (event.type === 'failed') {
+    if (event.type === 'failed' || event.type === 'cancelled') {
       step.error = event.error
     }
   }

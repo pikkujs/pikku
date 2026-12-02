@@ -27,7 +27,7 @@ export const WORKFLOW_TERMINAL_STATES: ReadonlySet<string> = new Set([
 /**
  * The statuses a run may be in for `updateRunStatus` to move it to each one.
  * An unwind's own writes name their sources instead: see
- * `unwindEntryStatuses`.
+ * `UNWIND_ENTRY_STATUSES`.
  */
 export const RUN_STATUS_SOURCES: Readonly<
   Record<WorkflowStatus, readonly WorkflowStatus[]>
@@ -58,6 +58,10 @@ export const STEP_SOURCES = {
   outcome: ['running', 'cancelling'],
   unsettled: ['pending', 'scheduled', 'running', 'cancelling'],
   cancelling: ['running'],
+  /** A gate a cancel ends, which waits with no function running. */
+  gate: ['running'],
+  /** The failure of a step that stopped for a cancel, to be relabelled. */
+  stopped: ['failed'],
   retry: ['running', 'failed'],
   /** A step no dispatch has taken yet. */
   unclaimed: ['pending', 'scheduled'],
@@ -75,13 +79,19 @@ export const CLAIMABLE_STEP_STATUSES: ReadonlySet<string> = new Set<StepStatus>(
   ['pending', 'scheduled', 'running', 'failed']
 )
 
-/** Step statuses that mean the step has not settled yet. */
 /**
  * The statuses of a run that only a driver moves on, so recovery looks for runs
  * in them and drives each under its lease.
  */
-export const DRIVEN_RUN_STATUSES: readonly WorkflowStatus[] = ['compensating']
+export const DRIVEN_RUN_STATUSES: readonly WorkflowStatus[] = [
+  'cancelling',
+  'compensating',
+]
 
+export const isRunDriven = (status: string | undefined): boolean =>
+  (DRIVEN_RUN_STATUSES as readonly (string | undefined)[]).includes(status)
+
+/** Step statuses that mean the step has not settled yet. */
 export const STEP_IN_FLIGHT_STATES: ReadonlySet<StepStatus> = new Set([
   'pending',
   'scheduled',
@@ -133,18 +143,14 @@ export const isRunStopped = (status: string): boolean =>
 export const WORKFLOW_CANCELLED_CODE = 'WORKFLOW_CANCELLED'
 
 /**
- * The statuses a run may start unwinding from. Only a cancel's own unwind leaves
- * `cancelled`, so a failure cannot take it over. `completed` is a child its
- * parent is undoing.
+ * The statuses a failure may start unwinding from. A cancelled run's unwind is
+ * its cancel's to start, and `completed` is a child its parent is undoing.
  */
-export const unwindEntryStatuses = (cause: {
-  code?: string
-}): WorkflowStatus[] => [
+export const UNWIND_ENTRY_STATUSES: readonly WorkflowStatus[] = [
   'running',
   'suspended',
   'failed',
   'completed',
-  ...(cause.code === WORKFLOW_CANCELLED_CODE ? (['cancelled'] as const) : []),
 ]
 
 const CANCEL_UNWIND_STATES: ReadonlySet<string> = new Set([
@@ -174,6 +180,9 @@ export const isRunClosedToSteps = (status: string): boolean =>
 
 /** The longest a step in another process takes to learn its run was cancelled. */
 export const WORKFLOW_CANCEL_CHECK_MS = 20_000
+
+/** The longest a step deadline waits to learn how its run stands. */
+export const DEADLINE_RUN_READ_MS = 5_000
 
 export const WORKFLOW_POLL_MIN_MS = 10
 

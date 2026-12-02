@@ -56,6 +56,7 @@ const PASS_ENDINGS: ReadonlySet<string> = new Set([
   'WorkflowAsyncException',
   'WorkflowSuspendedException',
   'WorkflowCancelledException',
+  'WorkflowRunStopSignal',
   'WorkflowDispatchException',
 ])
 

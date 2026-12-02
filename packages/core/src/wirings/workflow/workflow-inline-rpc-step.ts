@@ -117,7 +117,13 @@ const runInlineRpcStep = async (
     options.retryDelay,
     (currentStepState, attempt) =>
       runWithStepDeadline(
-        { runId, stepName, timeout: options.timeout, attempt },
+        {
+          runId,
+          stepName,
+          timeout: options.timeout,
+          attempt,
+          readRun: () => service.getRun(runId),
+        },
         async () => {
           if (options.virtualUser) {
             return options.virtualUser.invoke(rpcName, data)
