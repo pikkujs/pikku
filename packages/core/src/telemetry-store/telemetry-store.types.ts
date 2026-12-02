@@ -256,6 +256,27 @@ export interface TelemetryStore {
     }
   ): Promise<MetricsSummaryRow>
   /**
+   * Root spans (one per request, job or run) in `[since, until)`, newest first,
+   * equal start times ordered by span id descending. Default `limit` 100, a
+   * positive integer or the call throws. `functionId` matches
+   * `pikku.function.id`, `wireType` matches `pikku.wire.type`, `status` the span
+   * status and `minDurationMs` is inclusive. A store with no value for a named
+   * tenant key returns nothing.
+   */
+  rootSpans(
+    scope: TelemetryScope,
+    q: {
+      since: number
+      until?: number
+      limit?: number
+      functionId?: string
+      wireType?: string
+      status?: 'ok' | 'error'
+      minDurationMs?: number
+      tenant?: TenantFilter
+    }
+  ): Promise<SpanRecord[]>
+  /**
    * Every span of a trace, oldest first; spans with the same start time order
    * by span id ascending. An unknown trace is `[]`. With `tenant`, the trace is
    * returned only when at least one of its spans carries every named key and no

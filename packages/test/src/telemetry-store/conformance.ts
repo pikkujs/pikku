@@ -1146,6 +1146,66 @@ export const conformance = (
       )
 
       test(
+        'rootSpans lists root spans newest first and filters them',
+        spanTest,
+        async () => {
+          const s = freshScope()
+          const root = (
+            id: string,
+            name: string,
+            at: number,
+            status: 'ok' | 'error' = 'ok',
+            durationMs = 4
+          ) =>
+            span({
+              id,
+              traceId: id.padStart(32, '0'),
+              startAt: at,
+              durationMs,
+              status,
+              attributes: fn(name, 'http'),
+            })
+          await ingest(s, {
+            spans: [
+              root('1', 'a', NOW - 10 * MIN),
+              root('2', 'a', NOW - 4 * MIN, 'error', 50),
+              root('3', 'b', NOW - 6 * MIN),
+              span({
+                id: '4',
+                traceId: '1'.padStart(32, '0'),
+                parentSpanId: '1'.padStart(16, '0'),
+                attributes: fn('child', 'rpc'),
+              }),
+            ],
+          })
+          const since = NOW - 20 * MIN
+          const ids = async (q: object) =>
+            (await store.rootSpans(s, { since, ...q })).map((r) => r.spanId)
+          assert.deepEqual(await ids({}), [
+            '2'.padStart(16, '0'),
+            '3'.padStart(16, '0'),
+            '1'.padStart(16, '0'),
+          ])
+          assert.deepEqual(await ids({ functionId: 'a' }), [
+            '2'.padStart(16, '0'),
+            '1'.padStart(16, '0'),
+          ])
+          assert.deepEqual(await ids({ status: 'error' }), [
+            '2'.padStart(16, '0'),
+          ])
+          assert.deepEqual(await ids({ minDurationMs: 50 }), [
+            '2'.padStart(16, '0'),
+          ])
+          assert.deepEqual(await ids({ wireType: 'rpc' }), [])
+          assert.deepEqual(await ids({ limit: 1 }), ['2'.padStart(16, '0')])
+          assert.deepEqual(await ids({ until: NOW - 6 * MIN }), [
+            '1'.padStart(16, '0'),
+          ])
+          await assert.rejects(() => store.rootSpans(s, { since, limit: 0 }))
+        }
+      )
+
+      test(
         'wireRuns lists one wire type grouped by function, newest first',
         spanTest,
         async () => {
