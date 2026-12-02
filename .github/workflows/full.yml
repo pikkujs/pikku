@@ -432,6 +432,7 @@ jobs:
             virtual-users,
             pikku-studio,
             package-markers,
+            admin-content,
           ]
     steps:
       - uses: actions/checkout@v7
