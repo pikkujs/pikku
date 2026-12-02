@@ -401,6 +401,7 @@ const executeRoute = async (
         wire,
         sessionService: userSession,
         packageName: meta.packageName,
+        ...(rpcTarget ? { spanFunctionId: params.rpcName } : {}),
       }
     )
   } catch (e: any) {
