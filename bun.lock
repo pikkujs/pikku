@@ -1968,6 +1968,21 @@
         "tsx": "^4.23.15",
       },
     },
+    "verifiers/admin-content": {
+      "name": "@pikku/verifiers-admin-content",
+      "dependencies": {
+        "@pikku/addon-admin": "workspace:*",
+        "@pikku/core": "workspace:*",
+        "@pikku/schema-cfworker": "workspace:*",
+        "zod": "^4",
+      },
+      "devDependencies": {
+        "@pikku/cli": "workspace:*",
+        "@standard-schema/spec": "^1.1.0",
+        "@types/node": "^26",
+        "tsx": "^4.23.15",
+      },
+    },
     "verifiers/addon": {
       "name": "@pikku/verifiers-addon",
       "dependencies": {
@@ -4026,6 +4041,8 @@
     "@pikku/verifier-registry-consumer": ["@pikku/verifier-registry-consumer@workspace:verifiers/addon-registry/consumer"],
 
     "@pikku/verifiers-addon": ["@pikku/verifiers-addon@workspace:verifiers/addon"],
+
+    "@pikku/verifiers-admin-content": ["@pikku/verifiers-admin-content@workspace:verifiers/admin-content"],
 
     "@pikku/verifiers-addon-dependencies": ["@pikku/verifiers-addon-dependencies@workspace:verifiers/addon-dependencies"],
 

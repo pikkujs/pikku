@@ -32,6 +32,7 @@ export const createSingletonServices = pikkuAddonServices(
       virtualUserRunStore,
       virtualUserScheduleStore,
       agentRunner,
+      content,
     }
   ) => ({
     secretAdminService: new SecretAdminService(secrets),
@@ -54,5 +55,6 @@ export const createSingletonServices = pikkuAddonServices(
     virtualUserScheduleStore,
     // What a virtual user thinks with, for runVirtualUser.
     agentRunner,
+    content,
   })
 )

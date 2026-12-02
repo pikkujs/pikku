@@ -163,6 +163,16 @@ defineScope({
           },
         },
       },
+      content: {
+        description: 'Stored files',
+        scopes: {
+          read: {
+            description:
+              'See the stored files and their folders, and get a link to open one',
+          },
+          manage: { description: 'Delete stored files and folders' },
+        },
+      },
       audit: {
         description: 'The audit trail',
         scopes: {
