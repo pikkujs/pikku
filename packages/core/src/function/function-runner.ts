@@ -246,6 +246,7 @@ export const runPikkuFunc = async <In = any, Out = any>(
     credentialWireService,
     packageName = null,
     addonInstance,
+    spanFunctionId,
   }: {
     singletonServices: CoreSingletonServices
     createWireServices?: CreateWireServices
@@ -267,6 +268,13 @@ export const runPikkuFunc = async <In = any, Out = any>(
     credentialWireService?: PikkuCredentialWireService
     packageName?: string | null
     addonInstance?: AddonInstance
+    /**
+     * The function the span is recorded for, when the function that runs is
+     * only a gateway to it. The public RPC route runs `rpcCaller`, and every
+     * call through it would otherwise be one function to anything that reads
+     * spans; the route names the function it dispatches to.
+     */
+    spanFunctionId?: string
   }
 ): Promise<Out> => {
   wire.wireType ??= wireType
@@ -781,7 +789,7 @@ export const runPikkuFunc = async <In = any, Out = any>(
     {
       'pikku.wire.type': wireType,
       'pikku.wire.id': wireId,
-      'pikku.function.id': resolvedFunctionId,
+      'pikku.function.id': spanFunctionId ?? resolvedFunctionId,
       ...(functionVersion !== null
         ? { 'pikku.function.version': functionVersion }
         : {}),
@@ -793,7 +801,8 @@ export const runPikkuFunc = async <In = any, Out = any>(
       ...(forcedUnderParent
         ? { 'pikku.trace.unrecorded_parent_span_id': forcedUnderParent }
         : {}),
-    }
+    },
+    spanFunctionId
   )
   let failure: { error: unknown } | undefined
   const finish = () => {
