@@ -1,5 +1,32 @@
 # @pikku/kysely-bun-sqlite
 
+## 0.12.13
+
+### Patch Changes
+
+- 2702108: The test kit moved from `@pikku/core` to a new MIT-licensed package,
+  `@pikku/test`. `defineServiceTests`, `defineQueueIdentityTransportTests`,
+  `defineQueueTraceConformance`, `defineEventHubDeliveryBackendTests`,
+  `RecordingTracer`, `decodeTraces`/`decodeLogs`/`decodeMetrics` and
+  `clearPikkuRuntimeState` are imported from `@pikku/test`; `MemoryTelemetryStore`
+  and `conformance` from `@pikku/test/telemetry-store`. Install it as a dev
+  dependency. `@pikku/core` no longer exports `./testing` or
+  `./telemetry-store/testing`, and keeps no code that imports `node:test`. The
+  suites measure core with their own copies of the few internals they need, and
+  core exports no private subpath for them.
+- Updated dependencies [85c3ea6]
+- Updated dependencies [960c49a]
+- Updated dependencies [d285dfc]
+- Updated dependencies [0ef7e53]
+- Updated dependencies [b0527f3]
+- Updated dependencies [9de0849]
+- Updated dependencies [cb1693c]
+- Updated dependencies [2702108]
+- Updated dependencies [22c255f]
+  - @pikku/core@0.12.165
+  - @pikku/kysely@0.13.48
+  - @pikku/kysely-sqlite@0.12.20
+
 ## 0.12.12
 
 ### Patch Changes

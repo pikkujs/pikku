@@ -1,3 +1,59 @@
+## 0.12.126
+
+### Patch Changes
+
+- d285dfc: The experimental harness declarations moved from `@pikku/core/harness` to a new
+  package, `@pikku/harness` (AGPL-3.0-only). Change the import to
+  `@pikku/harness` and install it as a dev dependency. `@pikku/core` no longer
+  exports `./harness`, and its function meta type no longer declares `harness`,
+  `failOn` or `writes`: read them through `HarnessFunctionMeta`.
+- b0527f3: The scenario runtime moved from `@pikku/core` to `@pikku/test`.
+  `@pikku/core/scenario`, `@pikku/core/scenario/coverage` and
+  `@pikku/core/services/file-scenario-run-store` are now
+  `@pikku/test/scenario`, `@pikku/test/scenario/coverage` and
+  `@pikku/test/scenario/run-store`, and core no longer ships the scenario
+  service, features, polling helpers or run store. A project that declares a
+  scenario, a feature or a step installs `@pikku/test` as a dev dependency and
+  reruns `pikku all`; a project that declares none gets a `#pikku/scenarios`
+  barrel that imports nothing from it. Upgrade `@pikku/cli` and `@pikku/core`
+  together and rerun `pikku all`: an older CLI writes a barrel that imports
+  `@pikku/core/scenario`, so the new core with the old CLI fails `tsc`. `@pikku/cli` depends on `@pikku/test` and
+  `@pikku/playwright` takes it as a peer dependency, so a driver that augments
+  `PikkuBrowserWire` targets `@pikku/test/scenario`. Core keeps the meta
+  vocabulary the inspectors write (`ScenarioStepMeta`, `ScenarioSurface`,
+  `FeaturesMeta`, exported from `@pikku/core/workflow`) and the
+  `PikkuWireExtensions` seam. `scenarioStepKind` moved from core's function meta
+  to `ScenarioFunctionMeta`. Apps keep importing the scenario surface from
+  `#pikku/scenarios`.
+
+  `resetPikkuState()` now also empties the middleware, permission and channel-middleware
+  caches built from the registry it discards, and `@pikku/core` no longer has an
+  `internal/test-kit` subpath: `@pikku/test` carries its own copies of what it
+  measured core with.
+
+- 9de0849: Scenario-only declarations left core's general types, ahead of the scenario
+  runtime moving to `@pikku/test`. `CorePikkuFunctionConfig` no longer carries
+  `before`, `after`, `skip`, `surfaces` or `requiresVirtualUser` (they are
+  `ScenarioFunctionConfigFields`), `FunctionMeta` no longer carries
+  `scenarioStepSurfaces`, `scenarioStepRequiresVirtualUser`, `scenarioStepAddon` or
+  `scenarioStepTemplate` (they are `ScenarioFunctionMeta`), `PikkuWire`'s scenario
+  slot is unconstrained and `scenarioStep` and `browser` come from the augmentable
+  `PikkuWireExtensions`, and the feature registry is no longer in `pikkuState`
+  (`getFeatures()` reads it). `@pikku/core/scenario` stops re-exporting
+  `createCookieJar` and the HTTP response types, which live on
+  `@pikku/core/virtual-user`. The meta JSON the inspectors write is unchanged.
+- Updated dependencies [85c3ea6]
+- Updated dependencies [960c49a]
+- Updated dependencies [d285dfc]
+- Updated dependencies [0ef7e53]
+- Updated dependencies [b0527f3]
+- Updated dependencies [9de0849]
+- Updated dependencies [cb1693c]
+- Updated dependencies [2702108]
+- Updated dependencies [22c255f]
+  - @pikku/core@0.12.165
+  - @pikku/harness@0.12.1
+
 ## 0.12.125
 
 ### Patch Changes
