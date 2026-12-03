@@ -1,4 +1,4 @@
-import { describe, test, beforeEach, afterEach } from 'node:test'
+import { describe, test, afterEach, after } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   CamelCasePlugin,
@@ -114,17 +114,36 @@ interface TestDB {
 
 let db: Kysely<TestDB>
 
-beforeEach(async () => {
+let prepared: Promise<PGlite> | undefined
+
+const prepareDb = async () => {
+  const pglite = new PGlite()
+  await pglite.exec(`
+    create table doc (id int primary key, metadata jsonb);
+    insert into doc values (1, '{"role":"user"}'::jsonb);
+  `)
+  return pglite
+}
+
+const open: Kysely<TestDB>[] = []
+
+/** Points `db` at the running test's own copy of the seeded database. */
+const openDb = async () => {
+  prepared ??= prepareDb()
+  const copy = await (await prepared).clone()
   db = new Kysely<TestDB>({
-    dialect: new EmulatingDialect(new PGlite()),
+    dialect: new EmulatingDialect(copy as PGlite),
     plugins: [new CamelCasePlugin()],
   })
-  await sql`create table doc (id int primary key, metadata jsonb)`.execute(db)
-  await sql`insert into doc values (1, '{"role":"user"}'::jsonb)`.execute(db)
-})
+  open.push(db)
+}
 
 afterEach(async () => {
-  await db.destroy()
+  await Promise.all(open.splice(0).map((it) => it.destroy()))
+})
+
+after(async () => {
+  await (await prepared)?.close()
 })
 
 const readMetadata = async () => {
@@ -138,6 +157,7 @@ const readMetadata = async () => {
 
 describe('jsonb helpers', () => {
   test('jsonbMerge produces a merged object, not a two-element array', async () => {
+    await openDb()
     await db
       .updateTable('doc')
       .set((eb) => ({
@@ -150,6 +170,7 @@ describe('jsonb helpers', () => {
   })
 
   test('jsonbMerge keeps scalar values typed rather than stringified', async () => {
+    await openDb()
     await db
       .updateTable('doc')
       .set((eb) => ({
@@ -169,6 +190,7 @@ describe('jsonb helpers', () => {
   })
 
   test('jsonbValue lands as a JSON object rather than a JSON string', async () => {
+    await openDb()
     await db
       .updateTable('doc')
       .set({ metadata: jsonbValue({ role: 'admin' }) as any })
@@ -183,6 +205,7 @@ describe('jsonb helpers', () => {
    * drifted from postgres.js and the tests above no longer prove anything.
    */
   test('a patch bound directly against ::jsonb is the reported corruption', async () => {
+    await openDb()
     const patch = JSON.stringify({ plan: 'pro' })
     await db
       .updateTable('doc')

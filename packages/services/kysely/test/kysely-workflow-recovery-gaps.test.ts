@@ -11,13 +11,12 @@
  * 1. A step whose worker is hung but still renewing its lease. The renewal
  *    (`startStepLeaseRefresh` -> `refreshStepLease`) runs on a timer, not on
  *    the step's progress, so a hung promise keeps the step looking owned and
- *    the run looking active. There is no step deadline (`WorkflowStepOptions`
- *    reserves `// Future: timeout`), so the run stays `running` for good. The
+ *    the run looking active. A step deadline (`WorkflowRpcStepOptions.timeout`) is
+ *    opt-in and these steps set none, so the run stays `running` for good. The
  *    inline variant is the same thing one level up: a pass whose `holdLease`
  *    keeps renewing the run lease while a step inside it never settles.
- * 2. A run left `compensating` by a process that died mid-unwind.
- *    `runWorkflowJobInner` knows how to finish an unwind (`driveUnwind`), but
- *    `findStalledRunIds` only selects `running` runs, so no job ever arrives.
+ * 2. A run left `compensating` by a process that died mid-unwind. No job is
+ *    coming for it, so recovery has to drive the unwind itself.
  * 3. A run `suspended` on an approval gate whose decision was recorded but whose
  *    resume never reached the queue. `recordApprovalDecision` writes the
  *    decision, then calls `resumeWorkflow`: two writes to two systems, the
@@ -141,7 +140,7 @@ const seedRunningStep = async () => {
 describe('recovery gap: a hung step that keeps renewing its lease', () => {
   test(
     'a queued step hung for 6 hours under a renewed lease is never recovered',
-    { todo: 'steps have no deadline' },
+    { todo: 'a step deadline is opt-in and these steps set none' },
     async () => {
       const { runId, stepId } = await seedRunningStep()
       await backdateRun(runId, 6 * HOUR)
@@ -157,14 +156,14 @@ describe('recovery gap: a hung step that keeps renewing its lease', () => {
       assert.equal((await service.getRun(runId))?.status, 'running')
       assert.ok(
         recovered.includes(true),
-        `the step has been running for 6 hours and ${SWEEPS} recovery passes never handed the run back: a renewed lease holds it out of every sweep, and no step deadline exists`
+        `the step has been running for 6 hours and ${SWEEPS} recovery passes never handed the run back: a renewed lease holds it out of every sweep, and the step sets no deadline`
       )
     }
   )
 
   test(
     'an inline step hung inside a live pass (run lease renewed) is never recovered',
-    { todo: 'steps have no deadline' },
+    { todo: 'a step deadline is opt-in and these steps set none' },
     async () => {
       const { runId } = await seedRunningStep()
       await backdateRun(runId, 6 * HOUR)
@@ -186,7 +185,7 @@ describe('recovery gap: a hung step that keeps renewing its lease', () => {
       assert.equal((await service.getRun(runId))?.status, 'running')
       assert.ok(
         recovered.includes(true),
-        `the inline step has been running for 6 hours and ${SWEEPS} recovery passes never handed the run back: the renewed run lease answers for it, and no step deadline exists`
+        `the inline step has been running for 6 hours and ${SWEEPS} recovery passes never handed the run back: the renewed run lease answers for it, and the step sets no deadline`
       )
     }
   )
@@ -245,14 +244,11 @@ describe('recovery gap: a run left compensating by a process that died mid-unwin
   test('a run compensating for 2 hours with no unwind in flight is never recovered', async () => {
     const runId = await seedUnwound('compensating')
 
-    const recovered: boolean[] = []
-    for (let i = 0; i < SWEEPS; i++) recovered.push(await sweep(runId))
+    for (let i = 0; i < SWEEPS; i++) await sweep(runId)
 
-    assert.equal((await service.getRun(runId))?.status, 'compensating')
-    assert.ok(
-      recovered.includes(true),
-      `the run has been compensating for 2 hours with nothing in flight and ${SWEEPS} recovery passes never handed it to an orchestrator, which would finish the unwind (runWorkflowJobInner -> driveUnwind); findStalledRunIds selects only 'running' runs`
-    )
+    // Recovery drives the unwind itself; with nothing to undo, the run failed.
+    assert.equal((await service.getRun(runId))?.status, 'failed')
+    assert.deepEqual(orchestrated, [])
   })
 
   test('control: the same quiet run in `running` is resumed', async () => {

@@ -1,4 +1,4 @@
-import { describe, test, beforeEach, afterEach } from 'node:test'
+import { describe, test, beforeEach, afterEach, after } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   CamelCasePlugin,
@@ -148,33 +148,69 @@ class PGliteDialect implements Dialect {
 
 let db: Kysely<KyselyPikkuDB>
 let service: PgKyselyWorkflowService
-let open: Kysely<KyselyPikkuDB>[] = []
+const open: Kysely<KyselyPikkuDB>[] = []
 
-const createDb = (intercept?: Intercept) => {
-  const created = new Kysely<KyselyPikkuDB>({
-    dialect: new PGliteDialect(new PGlite(), intercept),
+const kyselyOn = (pglite: PGlite, intercept?: Intercept) =>
+  new Kysely<KyselyPikkuDB>({
+    dialect: new PGliteDialect(pglite, intercept),
     // `CamelCasePlugin` alone, matching `PikkuKysely` — the SQLite-style
     // `SerializePlugin` is deliberately absent on Postgres, which takes JSON
     // and booleans natively.
     plugins: [new CamelCasePlugin()],
   })
+
+/** A database that is closed when the running test ends. */
+const createDb = (pglite: PGlite, intercept?: Intercept) => {
+  const created = kyselyOn(pglite, intercept)
   open.push(created)
   return created
 }
 
-beforeEach(async () => {
-  open = []
-  db = createDb()
-  await applyPikkuSchemas(db, [workflowSchema])
-  service = new PgKyselyWorkflowService(db, {
+/** A new database that the migration itself has just run against. */
+const createMigratedDb = async () => {
+  const created = createDb(new PGlite())
+  await applyPikkuSchemas(created, [workflowSchema])
+  return created
+}
+
+let prepared: Promise<PGlite> | undefined
+
+const prepareDb = async () => {
+  const pglite = new PGlite()
+  await applyPikkuSchemas(kyselyOn(pglite), [workflowSchema])
+  return pglite
+}
+
+/** The running test's own copy of a database with the workflow schema. */
+const copyPreparedDb = async () => {
+  prepared ??= prepareDb()
+  const copy = await (await prepared).clone()
+  return createDb(copy as PGlite)
+}
+
+const createService = async (database: Kysely<KyselyPikkuDB>) => {
+  const created = new PgKyselyWorkflowService(database, {
     wireQueues: false,
     leaseService: new InMemoryLeaseService(),
   } as WorkflowServiceOptions)
-  await service.init()
-})
+  await created.init()
+  return created
+}
+
+/** Gives each test of the calling suite `db` and `service` on its own database. */
+const useService = (database: () => Promise<Kysely<KyselyPikkuDB>>) => {
+  beforeEach(async () => {
+    db = await database()
+    service = await createService(db)
+  })
+}
 
 afterEach(async () => {
-  await Promise.all(open.map((it) => it.destroy()))
+  await Promise.all(open.splice(0).map((it) => it.destroy()))
+})
+
+after(async () => {
+  await (await prepared)?.close()
 })
 
 const seedRun = (name = 'wf') =>
@@ -195,6 +231,8 @@ const seedStep = async (stepOptions?: { retries?: number }) => {
 }
 
 describe('the schema Postgres actually gets', () => {
+  useService(createMigratedDb)
+
   test('the migration creates every workflow table', async () => {
     const { rows } = await sql<{ tablename: string }>`
       SELECT tablename FROM pg_tables WHERE schemaname = 'public'
@@ -239,6 +277,8 @@ describe('the schema Postgres actually gets', () => {
 })
 
 describe('run state on jsonb', () => {
+  useService(copyPreparedDb)
+
   test('a key survives the text/jsonb round trip', async () => {
     const runId = await seedRun()
 
@@ -310,6 +350,8 @@ describe('run state on jsonb', () => {
 })
 
 describe('a step transition on Postgres', () => {
+  useService(copyPreparedDb)
+
   test('running, then succeeded, reaches both the step and its history', async () => {
     const { runId, step } = await seedStep()
 
@@ -364,8 +406,10 @@ describe('a step transition on Postgres', () => {
   test('two attempts in the same millisecond still resolve the newer row', async () => {
     const { runId, step } = await seedStep()
 
+    await service.setStepRunning(step.stepId)
     await service.setStepError(step.stepId, new Error('first go'))
     await service.createRetryAttempt(step.stepId, 'pending')
+    await service.setStepRunning(step.stepId)
     await service.setStepResult(step.stepId, 'second go')
 
     const history = await service.getRunHistory(runId)
@@ -379,6 +423,8 @@ describe('a step transition on Postgres', () => {
 })
 
 describe('run and step leases', () => {
+  useService(copyPreparedDb)
+
   const withLeases = async () => {
     await applyPikkuSchemas(db, [leaseSchema])
     const leases = new KyselyLeaseService(db)
@@ -463,6 +509,8 @@ describe('run and step leases', () => {
 })
 
 describe('a step lease on Postgres', () => {
+  useService(copyPreparedDb)
+
   const claim = (runId: string, leaseMs = 60_000) =>
     (service as any).claimStepForExecution(runId, 'step-1', 'rpc.fn', leaseMs)
 
@@ -631,26 +679,20 @@ describe('a step lease on Postgres', () => {
 defineServiceTests({
   name: 'PGlite',
   services: {
-    workflowCompensationQueued: async () => {
-      const compensated = createDb()
-      await applyPikkuSchemas(compensated, [workflowSchema])
-      const service = new PgKyselyWorkflowService(compensated, {
-        wireQueues: false,
-        leaseService: new InMemoryLeaseService(),
-      } as WorkflowServiceOptions)
-      await service.init()
-      return service
-    },
+    workflowCompensationQueued: async () =>
+      createService(await copyPreparedDb()),
     workflowFencing: async () => {
-      const fenced = createDb()
-      await applyPikkuSchemas(fenced, [workflowSchema])
-      const service = new PgKyselyWorkflowService(fenced, {
-        wireQueues: false,
-        leaseService: new InMemoryLeaseService(),
-      } as WorkflowServiceOptions)
-      await service.init()
+      const fenced = await copyPreparedDb()
       return {
-        service,
+        service: await createService(fenced),
+        forceStepStatus: async (runId, stepName, status) => {
+          await fenced
+            .updateTable('workflowStep')
+            .set({ status })
+            .where('workflowRunId', '=', runId)
+            .where('stepName', '=', stepName)
+            .execute()
+        },
         lapseLease: async (runId, stepName) => {
           await fenced
             .updateTable('workflowStep')
