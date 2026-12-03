@@ -164,6 +164,37 @@ describe('the generated collection functions', () => {
     assert.ok(output.safeParse({ rows: [{ id: 't-1', label: 'Ada' }] }).success)
   })
 
+  test('the options of a read relation say they show titles', () => {
+    const options = sourceOf(
+      functions(readOnlyWithReference()),
+      'searchCollectionOfferingTherapistIdOptions'
+    )
+    assert.match(
+      options,
+      /description: "collection: titles of Therapists shown as Therapist id of Offerings",/
+    )
+    assert.match(
+      sourceOf(functions(), 'searchCollectionOfferingTherapistIdOptions'),
+      /description: "collection: Therapists to choose as Therapist id of Offerings",/
+    )
+  })
+
+  test('the options of a reference to its own collection ask for its read once', () => {
+    const declaration: any = testDeclaration()
+    declaration.therapist.list.columns = ['name', 'mentorId']
+    const tables: any = testTables()
+    tables.therapist.columns.mentorId = { references: 'therapist.id' }
+    const built = buildCollectionsModel({
+      declaration,
+      tables,
+      buckets: ['site'],
+    })
+    assert.match(
+      sourceOf(functions(built), 'searchCollectionTherapistMentorIdOptions'),
+      /scopes: \['collections:therapist:read'\],\n {2}input:/
+    )
+  })
+
   test('an upload asks the stored grants for what it is for', () => {
     const source = functions()
     assert.match(

@@ -1,6 +1,9 @@
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { buildCollectionsModel } from '../../../../src/functions/wirings/collections/build-collection-model.js'
+import { collectionFunctionNames } from '../../../../src/functions/wirings/collections/collection-names.js'
+import { collections as addonCollections } from '../../../../test-fixtures/collection-addon/db/collections.js'
+import { tables as addonTables } from '../../../../test-fixtures/collection-addon/db/tables.js'
 import {
   testDeclaration,
   testTables,
@@ -111,6 +114,135 @@ describe('buildCollectionsModel', () => {
       }
     })
     assert.deepEqual(offering.readRelations, [])
+  })
+
+  test('a collection that writes also gets a relation for a reference it reads and does not edit', () => {
+    const offering = build((d, t) => {
+      t.offering.columns.coachId = { references: 'therapist.id' }
+      d.offering.detail = ['internalCode', 'coachId']
+    }).collections[0]!
+    assert.equal(offering.create, true)
+    assert.deepEqual(
+      offering.readRelations.map((r) => [r.name, r.target]),
+      [['coachId', 'therapist']]
+    )
+    assert.ok(
+      collectionFunctionNames(offering).includes(
+        'searchCollectionOfferingCoachIdOptions'
+      )
+    )
+  })
+
+  test('a read reference to the collection itself is a relation', () => {
+    const therapist = build((d, t) => {
+      t.therapist.columns.mentorId = { references: 'therapist.id' }
+      d.therapist.list.columns = ['name', 'mentorId']
+    }).collections[1]!
+    assert.deepEqual(
+      therapist.readRelations.map((r) => [r.name, r.target]),
+      [['mentorId', 'therapist']]
+    )
+  })
+
+  /** Read-only `booking` and `bookingRoom`, whose options names collide. */
+  const colliding = (roomEdits: boolean) =>
+    buildCollectionsModel({
+      declaration: {
+        therapist: {
+          label: 'Therapists',
+          title: 'name',
+          list: { columns: ['name'] },
+        },
+        booking: {
+          label: 'Bookings',
+          title: 'label',
+          list: { columns: ['label', 'roomOwnerId'] },
+        },
+        bookingRoom: {
+          label: 'Rooms',
+          title: 'label',
+          list: { columns: ['label', 'ownerId'] },
+          ...(roomEdits ? { edit: { ownerId: 'relation' } } : {}),
+        },
+      },
+      tables: {
+        therapist: testTables().therapist!,
+        booking: {
+          columns: {
+            id: { type: 'key', primaryKey: true },
+            label: { type: 'text', required: true },
+            roomOwnerId: { references: 'therapist.id' },
+          },
+        },
+        bookingRoom: {
+          columns: {
+            id: { type: 'key', primaryKey: true },
+            label: { type: 'text', required: true },
+            ownerId: { references: 'therapist.id' },
+          },
+        },
+      } as any,
+      buckets: [],
+    }).collections
+
+  test('a read relation whose options name is taken stays a plain value, and the build passes', () => {
+    const [, booking, room] = colliding(false)
+    assert.deepEqual(
+      booking!.readRelations.map((r) => r.name),
+      ['roomOwnerId']
+    )
+    assert.deepEqual(room!.readRelations, [])
+  })
+
+  test('an edited relation keeps its options name over a read relation declared before it', () => {
+    const [, booking, room] = colliding(true)
+    assert.deepEqual(booking!.readRelations, [])
+    assert.deepEqual(
+      room!.fields.map((f) => [f.name, f.input]),
+      [['ownerId', 'relation']]
+    )
+  })
+
+  const wiredNotes = {
+    name: 'notes',
+    package: '@collection-fixture/notes',
+    tables: addonTables as any,
+    collections: structuredClone(addonCollections) as any,
+  }
+
+  test("a read reference to an addon's collection stays a plain value", () => {
+    const { collections } = buildCollectionsModel({
+      declaration: {
+        notesNote: { from: 'notes' },
+        notesReply: { from: 'notes' },
+        memo: { label: 'Memos', title: 'id', list: { columns: ['noteId'] } },
+      },
+      tables: {
+        memo: {
+          columns: {
+            id: { type: 'key', primaryKey: true },
+            noteId: { type: 'key', references: 'notesNote.id' },
+          },
+        },
+      } as any,
+      buckets: [],
+      addons: [wiredNotes],
+    })
+    for (const collection of collections) {
+      assert.deepEqual(collection.readRelations, [], collection.name)
+    }
+  })
+
+  test("an addon's own build has no read relations", () => {
+    const { collections } = buildCollectionsModel({
+      declaration: structuredClone(addonCollections) as any,
+      tables: addonTables as any,
+      buckets: [],
+      addon: true,
+    })
+    const reply = collections.find((c) => c.name === 'notesReply')!
+    assert.ok(reply.readColumns.includes('noteId'))
+    assert.deepEqual(reply.readRelations, [])
   })
 
   const refusals: [string, (d: Declaration, tables: any) => void, RegExp][] = [

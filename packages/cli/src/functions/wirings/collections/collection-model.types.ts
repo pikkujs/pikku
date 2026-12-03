@@ -55,6 +55,10 @@ export interface CollectionModelField {
   target?: string
 }
 
+export type CollectionModelImageField = CollectionModelField & {
+  image: CollectionImageSettings
+}
+
 export interface CollectionCheck {
   /** The module's path from the project root. */
   module: string

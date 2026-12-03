@@ -127,8 +127,8 @@ const fieldFunctionSchemas = (
           uploadFunction(collection.name, field.name),
           [
             `for: z.enum(${JSON.stringify(operations)})`,
-            `contentType: z.enum(${JSON.stringify(field.image!.accept)})`,
-            `byteLength: z.number().int().min(1).max(${field.image!.maxBytes})`,
+            `contentType: z.enum(${JSON.stringify(field.image.accept)})`,
+            `byteLength: z.number().int().min(1).max(${field.image.maxBytes})`,
           ],
           [
             `uploadUrl: z.string()`,

@@ -16,9 +16,14 @@ import type {
   CollectionsModelChecks,
   CollectionModel,
   CollectionModelField,
+  CollectionModelImageField,
   CollectionsModelTags,
 } from './collection-model.types.js'
-import { collectionFunctionNames, humanise } from './collection-names.js'
+import {
+  collectionFunctionNames,
+  humanise,
+  optionsFunction,
+} from './collection-names.js'
 
 export interface BuildCollectionsModelInput {
   declaration: Record<string, unknown>
@@ -229,7 +234,9 @@ export const stampedColumn = (
 }
 
 export const imageFields = (collection: CollectionModel) =>
-  collection.fields.filter((field) => field.image)
+  collection.fields.filter(
+    (field): field is CollectionModelImageField => field.image !== undefined
+  )
 
 /** The collection a relation points at, which the model has checked is there. */
 export const relationTarget = (
@@ -986,8 +993,9 @@ const checkAcrossCollections = (
 
 /**
  * The references each of the app's own collections reads without editing that
- * point at another of its collections by the primary key. Any other reference
- * stays a plain value to read.
+ * point at another of its collections by the primary key. Any other reference,
+ * and one whose options function would take a name another function already
+ * has, stays a plain value to read.
  */
 const findReadRelations = (
   collections: CollectionModel[],
@@ -995,6 +1003,7 @@ const findReadRelations = (
 ) => {
   if (input.addon) return
   const byName = new Map(collections.map((c) => [c.name, c]))
+  const taken = new Set(collections.flatMap(collectionFunctionNames))
   for (const collection of collections) {
     if (collection.from) continue
     const edited = new Set(collection.fields.map((field) => field.name))
@@ -1005,6 +1014,9 @@ const findReadRelations = (
       if (!target || target.from || references.column !== target.primaryKey) {
         return []
       }
+      const fn = optionsFunction(collection.name, name)
+      if (taken.has(fn)) return []
+      taken.add(fn)
       return [
         {
           name,

@@ -9,6 +9,7 @@ import type {
   CollectionsModel,
   CollectionModel,
   CollectionModelField,
+  CollectionModelImageField,
 } from './collection-model.types.js'
 import {
   imageExtensions,
@@ -245,9 +246,9 @@ const fieldChecks = (
     }),
     ...imageFields(collection).map(
       (field) =>
-        `    await collectionUploaded(content, '${field.image!.bucket}', ${from}.${field.name}, {
-      maxBytes: ${field.image!.maxBytes},
-      extensions: ${JSON.stringify(imageExtensions(field.image!.accept))},
+        `    await collectionUploaded(content, '${field.image.bucket}', ${from}.${field.name}, {
+      maxBytes: ${field.image.maxBytes},
+      extensions: ${JSON.stringify(imageExtensions(field.image.accept))},
     })
 `
     ),
@@ -463,7 +464,7 @@ const getSource = (collection: CollectionModel, alias: Alias): string => {
 ${images
   .map(
     (field) =>
-      `        ${field.name}: await collectionPreviewUrl(content, '${field.image!.bucket}', '${imagePrefix(name, field.name)}', record.${field.name}),`
+      `        ${field.name}: await collectionPreviewUrl(content, '${field.image.bucket}', '${imagePrefix(name, field.name)}', record.${field.name}),`
   )
   .join('\n')}
       },
@@ -490,12 +491,12 @@ ${answer}
  */
 const uploadSource = (
   collection: CollectionModel,
-  field: CollectionModelField,
+  field: CollectionModelImageField,
   alias: Alias
 ): string => {
   const { name, label, checks } = collection
   const fn = uploadFunction(name, field.name)
-  const image = field.image!
+  const image = field.image
   const permission = `may${pascal(fn)}`
   const operations = (['create', 'edit'] as const).filter((operation) =>
     operation === 'create' ? collection.create : collection.edit
@@ -576,7 +577,11 @@ const optionsSource = (
       ? `Number(row.${primaryKey})`
       : `row.${primaryKey}`
   return `export const ${fn} = pikkuFunc({
-  description: ${JSON.stringify(`collection: ${target.label} to choose as ${field.label} of ${collection.label}`)},
+  description: ${JSON.stringify(
+    collection.readRelations.includes(field)
+      ? `collection: titles of ${target.label} shown as ${field.label} of ${collection.label}`
+      : `collection: ${target.label} to choose as ${field.label} of ${collection.label}`
+  )},
   expose: true,
   readonly: true,
   scopes: [${scopes.join(', ')}],
