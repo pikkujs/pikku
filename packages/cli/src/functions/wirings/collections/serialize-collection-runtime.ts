@@ -512,7 +512,7 @@ export const collectionDescribe = async (
               editable: field.editable && writes,
               required: field.required && held.has('create'),
               ...(writes && uploadFunction ? { uploadFunction } : {}),
-              ...(writes && optionsFunction && targets.has(field.target!)
+              ...(optionsFunction && targets.has(field.target!)
                 ? { optionsFunction }
                 : {}),
             })
