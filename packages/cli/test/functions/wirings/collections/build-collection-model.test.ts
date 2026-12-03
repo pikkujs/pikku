@@ -63,6 +63,56 @@ describe('buildCollectionsModel', () => {
     assert.equal(field!.target, 'therapist')
   })
 
+  /** The offering collection with nothing to write, reading `detail`. */
+  const readOnly = (detail: string[], change?: (tables: any) => void) =>
+    build((d, t) => {
+      for (const key of ['edit', 'create', 'groups', 'thumbnail', 'pii']) {
+        delete d.offering[key]
+      }
+      d.offering.detail = detail
+      change?.(t)
+    }).collections[0]!
+
+  test('a read reference to a collection is a relation for reading', () => {
+    const offering = readOnly(['therapistId'])
+    assert.equal(offering.edit, false)
+    assert.deepEqual(offering.fields, [])
+    assert.deepEqual(offering.readRelations, [
+      {
+        name: 'therapistId',
+        label: 'Therapist id',
+        input: 'relation',
+        target: 'therapist',
+      },
+    ])
+  })
+
+  test('an edited relation is not a read relation as well', () => {
+    assert.deepEqual(build().collections[0]!.readRelations, [])
+  })
+
+  test('a reference the collection does not read is no relation', () => {
+    assert.deepEqual(readOnly(['internalCode']).readRelations, [])
+  })
+
+  test('a read reference to a table with no collection stays a plain value', () => {
+    const offering = readOnly(['roomId'], (t) => {
+      t.room = { columns: { id: { type: 'key', primaryKey: true } } }
+      t.offering.columns.roomId = { references: 'room.id' }
+    })
+    assert.deepEqual(offering.readRelations, [])
+  })
+
+  test('a read reference to a column other than the primary key stays a plain value', () => {
+    const offering = readOnly(['therapistName'], (t) => {
+      t.offering.columns.therapistName = {
+        type: 'text',
+        references: 'therapist.name',
+      }
+    })
+    assert.deepEqual(offering.readRelations, [])
+  })
+
   const refusals: [string, (d: Declaration, tables: any) => void, RegExp][] = [
     [
       'no collection',

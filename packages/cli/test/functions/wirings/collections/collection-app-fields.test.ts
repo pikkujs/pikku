@@ -125,6 +125,146 @@ for (const engine of ['sqlite', 'postgres'] as Engine[]) {
   )
 }
 
+const BOOKING_GRANTS = {
+  nobody: [],
+  super: ['collections'],
+  bookings: ['collections:booking:read'],
+  therapists: ['collections:therapist:read'],
+  both: ['collections:booking:read', 'collections:therapist:read'],
+  // Holds the scopes, and the therapists' read check says no.
+  stranger: ['collections'],
+}
+
+for (const engine of ['sqlite', 'postgres'] as Engine[]) {
+  describe(
+    `generated relations of a collection that is only read on ${engine}`,
+    { skip: !cliIsBuilt() },
+    () => {
+      let app: CollectionTestApp
+      let built: string | undefined
+      const OPTIONS = 'searchCollectionBookingTherapistIdOptions'
+
+      before(async () => {
+        app = await CollectionTestApp.create(engine)
+        const append = async (path: string, after: string, added: string) => {
+          const source = await app.read(path)
+          assert.ok(source.includes(after), after)
+          await app.write(path, source.replace(after, added + after))
+        }
+        // therapistId names a collection's primary key; offeringSlug names a
+        // column that is not one, and stays a plain value.
+        await append(
+          'db/tables.ts',
+          '  courseApplication: {',
+          `  booking: {
+    columns: {
+      id: { type: 'key', primaryKey: true },
+      label: { type: 'text', required: true },
+      therapistId: { type: 'key', references: 'therapist.id', required: true },
+      offeringSlug: { type: 'string(80)', references: 'offering.slug' },
+    },
+  },
+`
+        )
+        await append(
+          'db/collections.ts',
+          '  courseApplication: {',
+          `  booking: {
+    label: 'Bookings',
+    title: 'label',
+    list: { columns: ['label', 'therapistId'] },
+    detail: ['offeringSlug'],
+  },
+`
+        )
+        const seed = `db/${engine}-dev-seed.sql`
+        await app.write(
+          seed,
+          (await app.read(seed)) +
+            `INSERT INTO booking (id, label, therapist_id, offering_slug) VALUES ('b-1', 'Morning', 't-bo', 'breath');\n`
+        )
+        try {
+          await app.build()
+          await app.grant(BOOKING_GRANTS)
+          await app.start()
+        } catch (error: any) {
+          built = String(error.message)
+        }
+      })
+      after(async () => {
+        await app?.remove()
+      })
+
+      const as = (user: keyof typeof BOOKING_GRANTS): Caller => ({ user })
+      const call = (name: string, data: object, caller: Caller) =>
+        app.rpc(name, data, caller)
+
+      test('the app builds with type checking', () => {
+        assert.equal(built, undefined)
+      })
+
+      test('a linked title needs the read of both collections', async () => {
+        const expected: [keyof typeof BOOKING_GRANTS, number][] = [
+          ['nobody', 403],
+          ['bookings', 403],
+          ['therapists', 403],
+          ['stranger', 403],
+          ['both', 200],
+          ['super', 200],
+        ]
+        for (const [user, wanted] of expected) {
+          assert.equal((await call(OPTIONS, {}, as(user))).status, wanted, user)
+        }
+        assert.equal((await call(OPTIONS, {}, {})).status, 401)
+      })
+
+      test('the ids a row carries answer as their titles', async () => {
+        const list = await call('listCollectionBooking', {}, as('both'))
+        assert.equal(list.status, 200, list.text)
+        const ids = list.body.rows.map((row: any) => row.therapistId)
+        assert.deepEqual(ids, ['t-bo'])
+        const titles = await call(OPTIONS, { ids }, as('both'))
+        assert.equal(titles.status, 200, titles.text)
+        assert.deepEqual(titles.body.rows, [{ id: 't-bo', label: 'Bo' }])
+        assert.equal((await call(OPTIONS, { ids: [] }, as('both'))).status, 422)
+      })
+
+      test('describeCollections offers the lookup to a caller who reads both', async () => {
+        const booking = async (user: keyof typeof BOOKING_GRANTS) => {
+          const answer = await call('describeCollections', {}, as(user))
+          assert.equal(answer.status, 200, answer.text)
+          const found = answer.body.collections.find(
+            (c: any) => c.name === 'booking'
+          )
+          const field = (name: string) =>
+            found.fields.find((f: any) => f.name === name)
+          return [
+            field('therapistId').input,
+            field('therapistId').target,
+            field('therapistId').optionsFunction ?? null,
+            field('offeringSlug').input,
+            field('offeringSlug').optionsFunction ?? null,
+          ]
+        }
+        assert.deepEqual(await booking('both'), [
+          'relation',
+          'therapist',
+          OPTIONS,
+          'text',
+          null,
+        ])
+        assert.deepEqual(await booking('bookings'), [
+          'relation',
+          'therapist',
+          null,
+          'text',
+          null,
+        ])
+      })
+    }
+  )
+}
+
 for (const engine of ['sqlite', 'postgres'] as Engine[]) {
   describe(
     `generated collection relations and images on ${engine}`,
@@ -279,6 +419,17 @@ for (const engine of ['sqlite', 'postgres'] as Engine[]) {
           ]
         }
         assert.deepEqual(await offering('reader'), [['read'], null, null])
+        // Reading both collections is enough to look a linked title up.
+        assert.deepEqual(await offering('both'), [
+          ['read'],
+          null,
+          'searchCollectionOfferingTherapistIdOptions',
+        ])
+        assert.deepEqual(await offering('stranger'), [
+          ['read', 'create', 'edit', 'delete'],
+          UPLOAD,
+          null,
+        ])
         assert.deepEqual(await offering('editor'), [
           ['read', 'edit'],
           UPLOAD,

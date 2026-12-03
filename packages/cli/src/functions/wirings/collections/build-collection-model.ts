@@ -782,6 +782,7 @@ const buildCollection = (
     edit: editable.length > 0,
     delete: remove,
     fields,
+    readRelations: [],
     checks,
     deletesAlso: [],
     actions,
@@ -983,6 +984,39 @@ const checkAcrossCollections = (
   }
 }
 
+/**
+ * The references each of the app's own collections reads without editing that
+ * point at another of its collections by the primary key. Any other reference
+ * stays a plain value to read.
+ */
+const findReadRelations = (
+  collections: CollectionModel[],
+  input: BuildCollectionsModelInput
+) => {
+  if (input.addon) return
+  const byName = new Map(collections.map((c) => [c.name, c]))
+  for (const collection of collections) {
+    if (collection.from) continue
+    const edited = new Set(collection.fields.map((field) => field.name))
+    collection.readRelations = collection.readColumns.flatMap((name) => {
+      const references = collection.columns[name]?.references
+      if (!references || edited.has(name)) return []
+      const target = byName.get(references.table)
+      if (!target || target.from || references.column !== target.primaryKey) {
+        return []
+      }
+      return [
+        {
+          name,
+          label: humanise(name),
+          input: 'relation' as const,
+          target: target.name,
+        },
+      ]
+    })
+  }
+}
+
 export const buildCollectionsModel = (
   input: BuildCollectionsModelInput
 ): CollectionsModel => {
@@ -1017,6 +1051,7 @@ export const buildCollectionsModel = (
   }
   if (problems.length === 0) {
     checkAcrossCollections(collections, input, problems)
+    findReadRelations(collections, input)
   }
   if (problems.length === 0) {
     const owners = new Map<string, string>()

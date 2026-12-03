@@ -19,6 +19,7 @@ import {
   getFunction,
   humanise,
   listFunction,
+  optionsFields,
   optionsFunction,
   updateFunction,
   uploadFunction,
@@ -30,9 +31,15 @@ const describeField = (
   column: CollectionColumn
 ): CollectionFieldDescription => {
   const field = collection.fields.find((f) => f.name === column.name)
-  const input = field?.input ?? derivedInput(column)
-  // A reference the collection does not edit is only an id to read.
-  const plainReference = !field && input === 'relation'
+  const readRelation = collection.readRelations.find(
+    (relation) => relation.name === column.name
+  )
+  const input = field?.input ?? readRelation?.input ?? derivedInput(column)
+  // A reference that is no relation of the collection is only an id to read.
+  const plainReference = !field && !readRelation && input === 'relation'
+  const optionsField = optionsFields(collection).find(
+    (relation) => relation.name === column.name
+  )
   return {
     name: column.name,
     label: field?.label ?? humanise(column.name),
@@ -50,15 +57,14 @@ const describeField = (
     currency: field?.currency,
     accept: field?.image?.accept,
     maxBytes: field?.image?.maxBytes,
-    target: field?.target,
+    target: field?.target ?? readRelation?.target,
     uploadFunction:
       field?.image && (collection.create || collection.edit)
         ? uploadFunction(collection.name, column.name)
         : undefined,
-    optionsFunction:
-      field?.input === 'relation' && (collection.create || collection.edit)
-        ? optionsFunction(collection.name, column.name)
-        : undefined,
+    optionsFunction: optionsField
+      ? optionsFunction(collection.name, column.name)
+      : undefined,
     untrusted: collection.submitted.includes(column.name) || undefined,
   }
 }

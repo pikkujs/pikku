@@ -116,6 +116,11 @@ export interface CollectionModel {
   delete: boolean
   /** The editable fields, in form order. */
   fields: CollectionModelField[]
+  /**
+   * The columns it reads and does not edit that point at another of the app's
+   * collections by its primary key, so a reader can look their titles up.
+   */
+  readRelations: CollectionModelField[]
   checks: CollectionsModelChecks
   /** Absent for a collection over the app's own table. */
   from?: CollectionsModelAddon

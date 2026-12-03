@@ -28,6 +28,7 @@ import {
   deleteFunction,
   getFunction,
   listFunction,
+  optionsFields,
   optionsFunction,
   pascal,
   updateFunction,
@@ -674,14 +675,13 @@ const collectionSource = (
     ...(collection.edit ? [updateSource(model, collection, alias)] : []),
     ...(collection.delete ? [deleteSource(collection, alias)] : []),
     ...(collection.create || collection.edit
-      ? collection.fields.flatMap((field) =>
-          field.image
-            ? [uploadSource(collection, field, alias)]
-            : field.input === 'relation'
-              ? [optionsSource(model, collection, field, alias)]
-              : []
+      ? imageFields(collection).map((field) =>
+          uploadSource(collection, field, alias)
         )
       : []),
+    ...optionsFields(collection).map((field) =>
+      optionsSource(model, collection, field, alias)
+    ),
   ].join('\n\n')
 
 const imports = (names: string[], from: string, source: string, type = '') => {
