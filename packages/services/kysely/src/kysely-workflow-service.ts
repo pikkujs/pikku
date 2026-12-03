@@ -17,7 +17,12 @@ import type {
   WorkflowStatus,
   WorkflowVersionStatus,
 } from '@pikku/core/workflow'
-import { sql, type Kysely, type Selection } from 'kysely'
+import {
+  sql,
+  type ExpressionBuilder,
+  type Kysely,
+  type Selection,
+} from 'kysely'
 import { appNowMs, leaseUntil } from './kysely-lease-clock.js'
 import type { KyselyPikkuDB } from './kysely-tables.js'
 import { KyselyWorkflowRunService } from './kysely-workflow-run-service.js'
@@ -30,6 +35,38 @@ import { workflowSchema } from './schema/workflow.schema.js'
  * What a step read returns, one list for the single read and the whole-run
  * read alike, so the replay snapshot cannot drift from `getStepState`.
  */
+/** Statuses of a run that still has steps to dispatch. */
+const ADVANCING_RUN_STATUSES: WorkflowStatus[] = ['running', 'compensating']
+
+const SETTLED_RUN_STATUSES: WorkflowStatus[] = [
+  'completed',
+  'failed',
+  'cancelled',
+  'compensated',
+  'compensation_failed',
+]
+
+/**
+ * A step whose job may be sent again: any step of a `running` run, but only the
+ * compensations of a `compensating` one, whose forward steps must not start.
+ */
+const isDispatchable = (
+  eb: ExpressionBuilder<
+    KyselyPikkuDB & {
+      s: KyselyPikkuDB['workflowStep']
+      r: KyselyPikkuDB['workflowRuns']
+    },
+    's' | 'r'
+  >
+) =>
+  eb.or([
+    eb('r.status', '=', 'running'),
+    eb.and([
+      eb('r.status', '=', 'compensating'),
+      eb('s.stepName', 'like', '%:compensate'),
+    ]),
+  ])
+
 const STEP_STATE_COLUMNS = [
   'workflowStepId',
   'status',
@@ -44,6 +81,7 @@ const STEP_STATE_COLUMNS = [
   // engine's hottest query off a table that grows for the life of the run.
   'currentAttempt',
   'leaseExpiresAt',
+  'childRunId',
   'createdAt',
   'updatedAt',
 ] as const
@@ -64,6 +102,7 @@ const toStepState = (row: StepStateRow): StepState => ({
   retries: row.retries != null ? Number(row.retries) : undefined,
   retryDelay: row.retryDelay ?? undefined,
   fromStepName: row.fromStepName ?? undefined,
+  childRunId: row.childRunId ?? undefined,
   leaseExpiresAt:
     row.leaseExpiresAt != null
       ? new Date(Number(row.leaseExpiresAt))
@@ -136,7 +175,7 @@ export class KyselyWorkflowService extends PikkuWorkflowService {
       .updateTable('workflowRuns')
       .set({
         status,
-        output: output ? JSON.stringify(output) : null,
+        output: output !== undefined ? JSON.stringify(output) : null,
         error: error ? JSON.stringify(error) : null,
         updatedAt: new Date(),
       })
@@ -475,6 +514,7 @@ export class KyselyWorkflowService extends PikkuWorkflowService {
         status,
         result: null,
         error: null,
+        childRunId: null,
         currentAttempt: attempt,
         updatedAt: new Date(),
       })
@@ -653,6 +693,7 @@ export class KyselyWorkflowService extends PikkuWorkflowService {
           status: 'running',
           result: null,
           error: null,
+          childRunId: null,
           currentAttempt: attempt,
           leaseExpiresAt: leaseUntil(now, leaseMs),
           updatedAt: new Date(),
@@ -661,7 +702,9 @@ export class KyselyWorkflowService extends PikkuWorkflowService {
         .where('status', '=', stepState.status)
         .where(sql`coalesce(current_attempt, 1)`, '=', stepState.attemptCount)
       if (stepState.status === 'running') {
-        query = query.where('leaseExpiresAt', '<', now)
+        query = query
+          .where('leaseExpiresAt', '<', now)
+          .where('childRunId', 'is', null)
       }
       const moved = await query.executeTakeFirst()
       if (Number(moved?.numUpdatedRows ?? 0n) === 0) return false
@@ -683,8 +726,8 @@ export class KyselyWorkflowService extends PikkuWorkflowService {
    * `from`, reporting whether this caller is the one that moved it.
    *
    * Claiming back a `running` step additionally requires its lease to have
-   * lapsed. A null lease never matches, which is what keeps a step parked on a
-   * child run — running, with no worker on it by design — out of reach.
+   * lapsed and no child run: a step parked on a child is the child's to finish,
+   * even one saved after the step was read.
    */
   private async claimStepStatus(
     stepId: string,
@@ -703,7 +746,9 @@ export class KyselyWorkflowService extends PikkuWorkflowService {
       .where('status', 'in', from)
 
     if (from.includes('running')) {
-      query = query.where('leaseExpiresAt', '<', now)
+      query = query
+        .where('leaseExpiresAt', '<', now)
+        .where('childRunId', 'is', null)
     }
 
     const claimed = await query.executeTakeFirst()
@@ -882,7 +927,7 @@ export class KyselyWorkflowService extends PikkuWorkflowService {
       .where('s.updatedAt', '<', before)
       // Leftover `pending` steps on a settled run are not work; only a live run
       // still has anything to dispatch.
-      .where('r.status', '=', 'running')
+      .where(isDispatchable)
       .orderBy('s.updatedAt', 'asc')
       .limit(limit)
       .execute()
@@ -900,7 +945,7 @@ export class KyselyWorkflowService extends PikkuWorkflowService {
     const rows = await this.db
       .selectFrom('workflowRuns as r')
       .select('r.workflowRunId')
-      .where('r.status', '=', 'running')
+      .where('r.status', 'in', ADVANCING_RUN_STATUSES)
       .where(({ not, exists, selectFrom }) =>
         not(
           exists(
@@ -918,7 +963,18 @@ export class KyselyWorkflowService extends PikkuWorkflowService {
                     eb('s.status', '=', 'running'),
                     eb.or([
                       eb('s.leaseExpiresAt', '>', this.nowMs()),
-                      eb('s.childRunId', 'is not', null),
+                      eb.and([
+                        eb('s.childRunId', 'is not', null),
+                        eb.not(
+                          eb.exists(
+                            eb
+                              .selectFrom('workflowRuns as c')
+                              .select('c.workflowRunId')
+                              .whereRef('c.workflowRunId', '=', 's.childRunId')
+                              .where('c.status', 'in', SETTLED_RUN_STATUSES)
+                          )
+                        ),
+                      ]),
                     ]),
                   ]),
                 ])
@@ -947,6 +1003,32 @@ export class KyselyWorkflowService extends PikkuWorkflowService {
     return rows.map((row) => row.workflowRunId)
   }
 
+  protected override async findPendingApprovals(
+    before: Date,
+    limit: number,
+    offset: number
+  ): Promise<Array<{ runId: string; stepName: string }>> {
+    const rows = await this.db
+      .selectFrom('workflowStep as s')
+      .innerJoin('workflowRuns as r', 'r.workflowRunId', 's.workflowRunId')
+      .select(['s.workflowRunId', 's.stepName'])
+      .where('r.status', '=', 'suspended')
+      .where('r.updatedAt', '<', before)
+      .where('s.status', '=', 'running')
+      .where('s.rpcName', '=', 'pikkuWorkflowApproval')
+      .where('s.updatedAt', '<', before)
+      .orderBy('s.updatedAt', 'asc')
+      .orderBy('s.workflowStepId', 'asc')
+      .limit(limit)
+      .offset(offset)
+      .execute()
+
+    return rows.map((row) => ({
+      runId: row.workflowRunId,
+      stepName: row.stepName,
+    }))
+  }
+
   protected override async findScheduledSteps(
     limit: number,
     offset: number
@@ -966,7 +1048,7 @@ export class KyselyWorkflowService extends PikkuWorkflowService {
         's.updatedAt',
       ])
       .where('s.status', '=', 'scheduled')
-      .where('r.status', '=', 'running')
+      .where(isDispatchable)
       .orderBy('s.updatedAt', 'asc')
       .orderBy('s.workflowStepId', 'asc')
       .limit(limit)
