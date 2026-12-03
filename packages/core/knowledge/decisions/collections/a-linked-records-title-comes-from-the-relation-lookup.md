@@ -16,13 +16,16 @@ both collections' read checks, so a title is shown only to a caller who may
 read the target.
 
 That lookup exists for every relation a collection shows, not only the ones it
-edits. A column the collection reads (its list or detail columns) that
+edits. A column the collection reads (list, detail, title, badge or submitted) that
 references the primary key of another of the app's own collections is a
 relation for reading: it gets the same options function whatever the
 collection's write operations, and `describeCollections` offers that function to
 any caller who reads the target, writer or not. A reference to a table that is
 no collection, to a column other than the primary key, or to an addon's
-collection stays a plain value; only `edit` fields refuse those.
+collection stays a plain value; only `edit` fields refuse those. A read
+relation whose options function would take a name another function already has
+also stays a plain value (an edited relation's name always wins), so a column
+that is only read never fails a build.
 
 Rejected: joining the title into the list and get outputs. Every existing
 output schema would change shape, a title would need its own guard inside each

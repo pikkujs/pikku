@@ -22,6 +22,8 @@ my-app
 .deploy
 .tmp/
 .tmp-pii-gate-*
+# The throwaway project a verifier builds, left behind when a step throws.
+verifiers/*/.work/
 console-app
 cli.schema.json
 packages/cli/surface.json
