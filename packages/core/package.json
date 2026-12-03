@@ -114,9 +114,9 @@
   "dependencies": {
     "@standard-schema/spec": "^1.1.0",
     "@types/json-schema": "^7.0.15",
-    "cookie": "^2.0.1",
-    "path-to-regexp": "^8.4.2",
-    "picoquery": "^2.5.0"
+    "cookie": "^2.0.2",
+    "path-to-regexp": "^9.0.0",
+    "picoquery": "^3.0.1"
   },
   "peerDependencies": {
     "esbuild": ">=0.28.2 <1"
@@ -129,7 +129,7 @@
   "devDependencies": {
     "@ag-ui/core": "0.0.59",
     "@pikku/deploy": "^0.12.25",
-    "@types/node": "^26.6.5",
+    "@types/node": "^26.6.11",
     "esbuild": "~0.28.2",
     "tsx": "^4.23.15"
   },

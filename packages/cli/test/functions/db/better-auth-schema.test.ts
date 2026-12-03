@@ -148,7 +148,10 @@ export const auth = Object.assign(
   }
 })
 
-async function errorsLoggedBuildingAuthOn(wrap: boolean) {
+async function errorsLoggedBuildingAuthOn(
+  wrap: boolean,
+  use?: (auth: any) => Promise<unknown>
+) {
   const runtime = await loadSqliteRuntime()
   const db = runtime.open(':memory:')
   const kysely = createSqliteKysely({ db, camelCase: true })
@@ -165,14 +168,19 @@ async function errorsLoggedBuildingAuthOn(wrap: boolean) {
     },
   })
   await auth.$context
+  await use?.(auth)
   await new Promise((resolve) => setTimeout(resolve, 50))
   await kysely.destroy()
   return errors
 }
 
-test('an empty scratch database makes Better Auth log a schema mismatch', async () => {
-  const errors = await errorsLoggedBuildingAuthOn(false)
-  assert.ok(errors.some((e) => /schema mismatch/i.test(e)))
+test('an empty scratch database fails the Better Auth schema check on first use', async () => {
+  await errorsLoggedBuildingAuthOn(false, (auth) =>
+    assert.rejects(
+      auth.api.getSession({ headers: new Headers() }),
+      /schema mismatch/i
+    )
+  )
 })
 
 test('the schema-only kysely keeps that check from firing', async () => {

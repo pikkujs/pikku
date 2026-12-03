@@ -1,0 +1,35 @@
+---
+'@pikku/addon-altcha': patch
+'@pikku/assistant-ui': patch
+'@pikku/azure-functions': patch
+'@pikku/cli': patch
+'@pikku/core': patch
+'@pikku/deploy': patch
+'@pikku/express-middleware': patch
+'@pikku/fastify-plugin': patch
+'@pikku/gateway-slack': patch
+'@pikku/jose': patch
+'@pikku/kysely': patch
+'@pikku/kysely-bun-sqlite': patch
+'@pikku/kysely-mysql': patch
+'@pikku/kysely-node-sqlite': patch
+'@pikku/kysely-postgres': patch
+'@pikku/kysely-sqlite': patch
+'@pikku/modelcontextprotocol': patch
+'@pikku/mongodb': patch
+'@pikku/next': patch
+'@pikku/queue-bullmq': patch
+'@pikku/queue-nats': patch
+'@pikku/queue-pg-boss': patch
+'@pikku/redis': patch
+'@pikku/schedule': patch
+'@pikku/schema-cfworker': patch
+'@pikku/uws': patch
+'@pikku/uws-handler': patch
+'@pikku/websocket': patch
+'@pikku/workflow-graph': patch
+'@pikku/ws': patch
+'create-pikku': patch
+---
+
+Update dependencies to their latest versions, and resolve better-auth to 1.7.29.

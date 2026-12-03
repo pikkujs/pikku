@@ -108,33 +108,33 @@
     "@pikku/tsc": "workspace:*",
     "@pikku/uws-handler": "workspace:*",
     "@types/autocannon": "^7.12.7",
-    "@types/node": "^26.6.5",
-    "autocannon": "^8.0.0",
+    "@types/node": "^26.6.11",
+    "autocannon": "^9.0.0",
     "esbuild": "^0.28.2",
     "express": "^5",
-    "fastify": "^5.12.7",
+    "fastify": "^5.12.8",
     "husky": "^9.1.7",
-    "knip": "^6.41.0",
-    "lint-staged": "^17.6.0",
+    "knip": "^6.50.0",
+    "lint-staged": "^17.6.3",
     "npm-check-updates": "^23.1.1",
-    "oxlint": "^1.88.0",
-    "oxlint-tsgolint": "^7.0.2004",
+    "oxlint": "^1.96.0",
+    "oxlint-tsgolint": "^7.0.2009",
     "pinst": "^3.0.0",
-    "prettier": "3.9.10",
+    "prettier": "3.10.2",
     "tsx": "^4.23.15",
     "typescript": "npm:@typescript/typescript6@^6.0.2",
     "uWebSockets.js": "github:uNetworking/uWebSockets.js#dddd8ffd1b2c28a66022160923ca92f064cdacb4",
     "zod": "^4"
   },
   "dependencies": {
-    "@changesets/cli": "^3.0.3"
+    "@changesets/cli": "^3.1.0"
   },
   "resolutions": {
     "esbuild": "0.28.2",
     "@playwright/test": "1.58.2",
     "playwright-core": "1.58.2",
     "zustand": "5.0.14",
-    "better-auth": "1.7.7"
+    "better-auth": "1.7.29"
   },
   "engines": {
     "node": ">=24"

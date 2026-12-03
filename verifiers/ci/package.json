@@ -17,8 +17,8 @@
     "@pikku/kysely-bun-sqlite": "workspace:*",
     "@pikku/schedule": "workspace:*",
     "@pikku/ws": "workspace:*",
-    "better-auth": "^1.7.10",
-    "kysely": "^0.29.6",
+    "better-auth": "^1.7.29",
+    "kysely": "^0.29.9",
     "ws": "^8"
   },
   "devDependencies": {
@@ -26,7 +26,7 @@
     "@pikku/deploy-standalone": "workspace:*",
     "@standard-schema/spec": "^1.1.0",
     "@types/node": "^26",
-    "typescript": "^5",
+    "typescript": "^7",
     "zod": "^4"
   }
 }
