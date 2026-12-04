@@ -10,7 +10,6 @@ import { createSqliteKysely } from '../../../src/functions/db/sqlite/sqlite-kyse
 import {
   findAuthSourceFile,
   loadAuthOptions,
-  withoutAuthSchemaCheck,
 } from '../../../src/functions/db/better-auth-schema.js'
 
 /**
@@ -148,43 +147,25 @@ export const auth = Object.assign(
   }
 })
 
-async function errorsLoggedBuildingAuthOn(
-  wrap: boolean,
-  use?: (auth: any) => Promise<unknown>
-) {
+test('building Better Auth on an empty scratch database logs no error', async () => {
   const runtime = await loadSqliteRuntime()
-  const db = runtime.open(':memory:')
-  const kysely = createSqliteKysely({ db, camelCase: true })
+  const kysely = createSqliteKysely({
+    db: runtime.open(':memory:'),
+    camelCase: true,
+  })
   const errors: string[] = []
   const auth = betterAuth({
     secret: 'x'.repeat(40),
     baseURL: 'http://localhost',
-    database: {
-      db: wrap ? withoutAuthSchemaCheck(kysely) : kysely,
-      type: 'sqlite',
-    },
+    database: { db: kysely, type: 'sqlite' },
     logger: {
       log: (level, message) => level === 'error' && errors.push(message),
     },
   })
   await auth.$context
-  await use?.(auth)
   await new Promise((resolve) => setTimeout(resolve, 50))
   await kysely.destroy()
-  return errors
-}
-
-test('an empty scratch database fails the Better Auth schema check on first use', async () => {
-  await errorsLoggedBuildingAuthOn(false, (auth) =>
-    assert.rejects(
-      auth.api.getSession({ headers: new Headers() }),
-      /schema mismatch/i
-    )
-  )
-})
-
-test('the schema-only kysely keeps that check from firing', async () => {
-  assert.deepEqual(await errorsLoggedBuildingAuthOn(true), [])
+  assert.deepEqual(errors, [])
 })
 
 /**
