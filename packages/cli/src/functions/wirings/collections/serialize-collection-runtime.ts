@@ -514,7 +514,7 @@ export interface CollectionDescribedCollection {
 const collectionSessionCheck = async (
   check: CollectionAppCheck | undefined,
   services: object,
-  session: CollectionSession
+  session: CollectionSession | undefined
 ): Promise<boolean> =>
   !check ||
   !('__pikkuAuth' in check) ||
@@ -526,7 +526,7 @@ export const collectionHolds = async (
   session: CollectionSession | undefined
 ): Promise<boolean> =>
   Boolean(session) &&
-  hasScopes(scopes, await collectionLiveScopes(services, session!))
+  hasScopes(scopes, await collectionLiveScopes(services, session as CollectionSession))
 
 /** The app's check of the operation an upload is for, when it has one. */
 export const collectionMustPass = async <Operation extends string>(
@@ -556,7 +556,7 @@ export const collectionMayLink = async (
 ): Promise<void> => {
   if (
     !(await collectionHolds([scope], services as CollectionScopeServices, session)) ||
-    !(await collectionSessionCheck(check, services, session!))
+    !(await collectionSessionCheck(check, services, session))
   ) {
     throw new ForbiddenError('You may not link to these records')
   }
@@ -614,7 +614,7 @@ export const collectionLinks = async (
         services as CollectionScopeServices,
         session
       )) &&
-      (await collectionSessionCheck(source.check, services, session!))
+      (await collectionSessionCheck(source.check, services, session))
     // A read of the counts tells only what the caller may read; a refused delete says the rest, unnamed.
     if (named && !readable) continue
     linked.push(
