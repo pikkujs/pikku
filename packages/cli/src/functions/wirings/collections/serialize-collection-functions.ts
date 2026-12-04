@@ -277,6 +277,7 @@ const fieldChecks = (
       extensions: ${JSON.stringify(imageExtensions(field.image.accept))},
       field: '${field.name}',
       visibility: '${visibility(field)}',
+      prefix: '${imagePrefix(collection.name, field.name)}',
     })
 `
     ),
