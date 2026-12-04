@@ -79,10 +79,31 @@ func TestSecretFixtureCarriesGenerate(t *testing.T) {
 		t.Errorf("rotationPeriod 'never' was refused: %v", res.Diagnostics)
 	}
 	defs := res.State.Secrets.Definitions
-	if len(defs) != 1 || !strings.Contains(string(defs[0]), `"generate":{"size":32}`) {
+	if len(defs) != 2 || !strings.Contains(string(defs[0]), `"generate":{"size":32}`) {
 		t.Errorf("generate lost: %s", jsjson.MustMarshal(defs))
 	}
 	if !strings.Contains(string(defs[0]), `"rotationPeriod":"never"`) {
 		t.Errorf("rotationPeriod lost: %s", jsjson.MustMarshal(defs))
+	}
+}
+
+// defineSecret carries `hostProvided` through, and only when it is true.
+func TestSecretFixtureCarriesHostProvided(t *testing.T) {
+	root, _ := filepath.Abs("../../testdata/secret-generate")
+	res, err := Run(protocol.Request{RouteFiles: []string{filepath.Join(root, "src/secrets.ts")}, Options: protocol.Options{
+		RootDir: root, Tsconfig: filepath.Join(root, "tsconfig.json"),
+	}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defs := res.State.Secrets.Definitions
+	if len(defs) != 2 {
+		t.Fatalf("want 2 secret definitions, got %d", len(defs))
+	}
+	if strings.Contains(string(defs[0]), "hostProvided") {
+		t.Errorf("hostProvided on a secret that does not set it: %s", defs[0])
+	}
+	if !strings.Contains(string(defs[1]), `"hostProvided":true`) {
+		t.Errorf("hostProvided lost: %s", defs[1])
 	}
 }
