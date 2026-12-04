@@ -5,6 +5,7 @@ import { AjvSchemaService } from '../src/ajv-schema-service.js'
 
 const mockLogger = {
   debug: (message) => console.log(`[DEBUG]: ${message}`),
+  error: () => {},
 } as unknown as Logger
 
 describe('AjvSchemaService', () => {
@@ -95,5 +96,60 @@ describe('AjvSchemaService', () => {
       ['Schema1', 'Schema2'],
       'Expected both schema names to be registered.'
     )
+  })
+
+  test('a refusal names each value that was refused', () => {
+    const service = new AjvSchemaService(mockLogger)
+    service.compileSchema('Fields', {
+      type: 'object',
+      properties: {
+        values: {
+          type: 'object',
+          properties: {
+            title: { type: 'string', maxLength: 5 },
+            position: { type: 'integer' },
+          },
+          required: ['title', 'teacherId'],
+        },
+      },
+      required: ['values'],
+    })
+    let thrown: any
+    try {
+      service.validateSchema('Fields', {
+        values: { title: 'too long', position: 'abc' },
+      })
+    } catch (error) {
+      thrown = error
+    }
+    const fields = thrown.payload.fields
+    const has = (path: string[], rule: string) =>
+      fields.some(
+        (f: any) => f.path.join('.') === path.join('.') && f.rule === rule
+      )
+    assert.ok(has(['values', 'teacherId'], 'required'))
+    assert.ok(has(['values', 'title'], 'maxLength'))
+    assert.ok(has(['values', 'position'], 'type'))
+    assert.equal(fields.find((f: any) => f.rule === 'maxLength').limit, 5)
+    assert.match(thrown.message, /./, 'the message stays')
+  })
+
+  test('a nullable value of the right type does not report a wrong type', () => {
+    const service = new AjvSchemaService(mockLogger)
+    service.compileSchema('Nullable', {
+      type: 'object',
+      properties: {
+        body: { anyOf: [{ type: 'string', maxLength: 3 }, { type: 'null' }] },
+      },
+    })
+    let thrown: any
+    try {
+      service.validateSchema('Nullable', { body: 'too long' })
+    } catch (error) {
+      thrown = error
+    }
+    assert.deepEqual(thrown.payload.fields, [
+      { path: ['body'], rule: 'maxLength', limit: 3 },
+    ])
   })
 })

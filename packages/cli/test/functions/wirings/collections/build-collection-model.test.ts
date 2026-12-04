@@ -1,7 +1,10 @@
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { buildCollectionsModel } from '../../../../src/functions/wirings/collections/build-collection-model.js'
-import { collectionFunctionNames } from '../../../../src/functions/wirings/collections/collection-names.js'
+import {
+  collectionFunctionNames,
+  defaultLabel,
+} from '../../../../src/functions/wirings/collections/collection-names.js'
 import { collections as addonCollections } from '../../../../test-fixtures/collection-addon/db/collections.js'
 import { tables as addonTables } from '../../../../test-fixtures/collection-addon/db/tables.js'
 import {
@@ -83,7 +86,7 @@ describe('buildCollectionsModel', () => {
     assert.deepEqual(offering.readRelations, [
       {
         name: 'therapistId',
-        label: 'Therapist id',
+        label: 'Therapist',
         input: 'relation',
         target: 'therapist',
       },
@@ -705,5 +708,95 @@ describe('buildCollectionsModel', () => {
         }),
       /a and aBUpload would both generate 'createCollectionABUpload'/
     )
+  })
+
+  test('a label drops the ending that says how a column is stored', () => {
+    const { collections } = buildCollectionsModel({
+      declaration: {
+        offering: {
+          label: 'Offerings',
+          title: 'title',
+          list: { columns: ['title'] },
+          edit: {
+            title: true,
+            therapistId: 'relation',
+            priceMinor: { input: 'money', currency: 'EUR' },
+            imageKey: {
+              input: 'image',
+              bucket: 'site',
+              accept: ['image/png'],
+              maxBytes: 1000,
+            },
+          },
+        },
+        therapist: {
+          label: 'Therapists',
+          title: 'name',
+          list: { columns: ['name'] },
+        },
+      },
+      tables: testTables(),
+      buckets: ['site'],
+    })
+    const labels = Object.fromEntries(
+      collections[0]!.fields.map((f) => [f.name, f.label])
+    )
+    assert.deepEqual(labels, {
+      title: 'Title',
+      therapistId: 'Therapist',
+      priceMinor: 'Price',
+      imageKey: 'Image',
+    })
+  })
+
+  test('defaultLabel keeps a name that is only the ending, and an input it does not trim', () => {
+    assert.equal(defaultLabel('id', 'relation'), 'Id')
+    assert.equal(defaultLabel('page_id', 'relation'), 'Page')
+    assert.equal(defaultLabel('amount_minor_units', 'money'), 'Amount')
+    assert.equal(defaultLabel('amountCents', 'money'), 'Amount')
+    assert.equal(defaultLabel('photoPath', 'image'), 'Photo')
+    assert.equal(defaultLabel('offerKey', 'text'), 'Offer key')
+    assert.equal(defaultLabel('paid'), 'Paid')
+  })
+
+  test('an image is public when the collection is read by visitors, unless the field says otherwise', () => {
+    const imageOf = (change: (d: Declaration) => void) => {
+      const built = build((d) => change(d))
+      return built.collections[0]!.fields.find((f) => f.name === 'imageKey')!
+        .image!.public
+    }
+    assert.equal(
+      imageOf(() => {}),
+      false
+    )
+    assert.equal(
+      imageOf((d) => (d.offering.publicRead = true)),
+      true
+    )
+    assert.equal(
+      imageOf((d) => {
+        d.offering.publicRead = true
+        d.offering.edit.imageKey.public = false
+      }),
+      false
+    )
+    assert.equal(
+      imageOf((d) => (d.offering.edit.imageKey.public = true)),
+      true
+    )
+    assert.throws(
+      () => build((d) => (d.offering.publicRead = 'yes')),
+      /publicRead/
+    )
+  })
+
+  test('a collection knows which tables point at its records', () => {
+    const [offering, therapist] = build().collections
+    assert.deepEqual(therapist!.linkedFrom, [
+      { table: 'offering', column: 'therapistId', collection: 'offering' },
+    ])
+    assert.deepEqual(offering!.linkedFrom, [
+      { table: 'offeringNote', column: 'offeringId', collection: null },
+    ])
   })
 })
