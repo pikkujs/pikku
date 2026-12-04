@@ -392,6 +392,10 @@ for (const engine of ['sqlite', 'postgres'] as Engine[]) {
           values: values({ title: '' }),
         })
         assert.ok(fieldsOf(blank).includes('title:minLength:1'))
+        const blankTitle = await refusedWith(422, 'createCollectionOffering', {
+          values: values({ title: '   ' }),
+        })
+        assert.deepEqual(fieldsOf(blankTitle), ['title:pattern'])
         const spaces = await refusedWith(422, 'createCollectionTherapist', {
           values: { name: '   ' },
         })
@@ -407,7 +411,10 @@ for (const engine of ['sqlite', 'postgres'] as Engine[]) {
           id: 'o-1',
           patch: { title: '' },
         })
-        assert.deepEqual(fieldsOf(cleared), ['title:minLength:1'])
+        assert.deepEqual(fieldsOf(cleared).sort(), [
+          'title:minLength:1',
+          'title:pattern',
+        ])
         const letters = await refusedWith(422, 'updateCollectionOffering', {
           id: 'o-1',
           patch: { position: 'abc' },

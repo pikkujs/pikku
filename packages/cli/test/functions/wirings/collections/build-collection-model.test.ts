@@ -788,6 +788,14 @@ describe('buildCollectionsModel', () => {
       () => build((d) => (d.offering.publicRead = 'yes')),
       /publicRead/
     )
+    assert.throws(
+      () =>
+        build((d) => {
+          d.offering.publicRead = true
+          d.offering.edit.imageKey.public = 'false'
+        }),
+      /edit\.imageKey: 'public' must be true or false/
+    )
   })
 
   test('a collection knows which tables point at its records', () => {
