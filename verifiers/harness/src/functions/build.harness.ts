@@ -28,3 +28,11 @@ export const verifierHarness = pikkuHarness<HarnessGateName>({
   agent: { model: 'default' },
   gates: [verifierTypesGate, verifierReviewer.with({ failOn: 'medium' })],
 })
+
+/** An engine runs gates listed by reference, with the `failOn` they declare. */
+export const verifierRunnableHarness = pikkuHarness<HarnessGateName>({
+  name: 'verifierRunnableHarness',
+  description: 'Builds one changeset, runnable by the engine',
+  agent: { model: 'default' },
+  gates: [verifierTypesGate, verifierReviewer],
+})

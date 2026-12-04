@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process'
 import { constants } from 'node:fs'
 import { access, mkdir, stat } from 'node:fs/promises'
 import { isAbsolute, join } from 'node:path'
-import type { HarnessCliOutput } from '@pikku/harness'
+import type { HarnessCliOutput } from '../harness.types.js'
 import { HarnessInfraError, isFinding, type Finding } from './finding.js'
 import {
   processStartTime,
