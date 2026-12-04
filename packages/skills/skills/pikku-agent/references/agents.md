@@ -169,6 +169,17 @@ than folding it into the parent's transcript.
 
 ## Usage Patterns
 
+### Filtering scraped content or third-party source
+
+Add `guardAgentMiddleware` from `@pikku/guard` to `agentMiddleware` on the agent
+that reads untrusted data. Set `scrub: { format: 'html' }` for tools returning
+scraped HTML; plain text and source code default to `'text'`. Use `filterTool`
+and `filterMessage` to select the untrusted inputs. Add `review: { model:
+'reviewer' }` to opt in to a tool-free review using the singleton runner;
+otherwise the middleware only scrubs. When review is enabled, content that is
+flagged or not reviewed is withheld. This is a filter, not protection: don't
+relax permissions, approvals, or secret boundaries based on a reviewer verdict.
+
 ### Define an Agent
 
 ```typescript
