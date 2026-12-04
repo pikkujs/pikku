@@ -8,7 +8,7 @@ A harness declares an agent that builds and the gates its work must pass.
 | ----------------------- | --------------------------------------------------------------------------- | -------------------- |
 | `@pikku/harness`        | `pikkuHarness`, `pikkuHarnessGate`, `pikkuHarnessGateAgent` and their types | nothing              |
 | `@pikku/harness/engine` | `runHarness`, the loop that runs a harness, and the helpers gates use       | `@pikku/core`, `zod` |
-| `@pikku/harness/pi`     | `piAgent` and `piGateAgent`: the builder and the reviewer run with Pi       | `@pikku/core`, `zod` |
+| `@pikku/harness/pi`     | `piAgent` and `piGateAgent`: the builder and the reviewer run with Pi       | the same, for types  |
 
 ## Install
 
@@ -18,7 +18,9 @@ A project that only declares harnesses needs a dev dependency:
 npm install --save-dev @pikku/harness
 ```
 
-An app that runs them needs it at runtime, with `@pikku/core` and `zod`.
+An app that runs them needs it at runtime, with `@pikku/core` and `zod`. The
+package is AGPL-3.0-only, so an app that runs the engine takes on that licence's
+terms, including those for users who reach it over a network.
 
 ## Declaring
 
@@ -57,7 +59,7 @@ of tries. Every agent turn, gate run and commit is a step of the run.
 
 ```typescript
 import { runHarness } from '@pikku/harness/engine'
-import { piAgent } from '@pikku/harness/pi'
+import { harnessEpoch, piAgent } from '@pikku/harness/pi'
 
 const result = await runHarness({
   worktree, // a git worktree the work is built in
@@ -70,6 +72,7 @@ const result = await runHarness({
     nodePath, // absolute path of node
     piCli, // absolute path of Pi's cli.js
     sessionName: 'greeting',
+    epoch: await harnessEpoch(worktree),
     prompt: 'Add a greeting, commit, and stop.',
     resolveModel: (alias) => models[alias],
     needsAnswer: async () => false,
@@ -83,8 +86,9 @@ const result = await runHarness({
 - `beforeGates` is the host's work before the gates of an attempt, such as
   generating files they read.
 - A harness with a gate agent needs `gateAgent`, for example
-  `piGateAgent({ nodePath, piCli, session, resolveModel, describeChange })`.
+  `piGateAgent({ nodePath, piCli, session, epoch, resolveModel, describeChange })`.
 - The agent has a shell in the worktree and is not sandboxed. Run work that other
   people ask for in an isolated machine or container.
-- Process locks that stop a tool or agent left by a killed server rely on
-  `/proc`, so that recovery works on Linux only.
+- Process locks stop a tool or agent left by a killed server. They tell
+  processes apart by start time, read from `/proc` or `ps`; where neither
+  answers, a lock is dropped and nothing is stopped.

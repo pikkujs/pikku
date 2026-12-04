@@ -9,6 +9,7 @@
  * The new process drives the run with `runWorkflowJob`, as a recovery pass would, with leases in
  * memory: no lease of the killed process holds it back. Everything is under the repo's `.tmp/`.
  */
+import { isAlive } from '../../src/engine/process-group.js'
 import assert from 'node:assert/strict'
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process'
 import {
@@ -103,16 +104,6 @@ const toolPids = (repo: string, gate: string) => {
   return existsSync(locks)
     ? readdirSync(locks).map((name) => Number(name.replace(/\.lock$/, '')))
     : []
-}
-
-/** The process is there and not merely waiting to be reaped. */
-const running = (pid: number) => {
-  try {
-    const stat = readFileSync(`/proc/${pid}/stat`, 'utf8')
-    return !stat.slice(stat.lastIndexOf(')') + 2).startsWith('Z')
-  } catch {
-    return false
-  }
 }
 
 /** Tree and subject of every commit, oldest first: equal for equal work, whatever the dates. */
@@ -229,9 +220,9 @@ test('killed during the lint gate, the run ends as the uninterrupted one', async
   try {
     await sleep(300)
     await kill(first)
-    assert.ok(running(tool!), 'the tool outlived the process')
+    assert.ok(await isAlive(tool!), 'the tool outlived the process')
     assertSameEnd(changeId, repo, await finished(drive({ RUN_ID: runId })))
-    assert.equal(running(tool!), false, 'the run again stopped the tool')
+    assert.equal(await isAlive(tool!), false, 'the run again stopped the tool')
     assert.deepEqual(toolPids(repo, 'lint'), [])
   } finally {
     try {

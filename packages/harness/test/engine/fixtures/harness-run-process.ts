@@ -1,6 +1,6 @@
 /**
  * One process of the restart test: a changeset through the harness engine as a harness run on a
- * KyselyWorkflowService over a SQLite file, as Studio runs its lanes. The agent is scripted by
+ * KyselyWorkflowService over a SQLite file. The agent is scripted by
  * attempt; the harness is the lint gate (held when the script says so) and a formatter fixer.
  *
  *   RUN_DIR=<dir> RUN_INPUT=<json> bun harness-run-process.ts            starts a run
@@ -25,7 +25,7 @@ import {
 import { createBunSqliteKysely } from '@pikku/kysely-bun-sqlite'
 import { HARNESS_RUN, runHarness } from '../../../src/engine/engine.js'
 import { gitIn } from '../../../src/engine/git.js'
-import { FAKE_CLI, REPO_ROOT } from '../test-support.js'
+import { FAKE_CLI } from '../test-support.js'
 import { lintGate, parseSilent } from './gates.js'
 
 export type RunInput = {

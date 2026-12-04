@@ -1,13 +1,8 @@
 import assert from 'node:assert/strict'
-import { realpathSync } from 'node:fs'
 import { access, mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { after, describe, test } from 'node:test'
-import {
-  pikkuHarnessGate,
-  pikkuHarnessGateAgent,
-  type PikkuHarnessGate,
-} from '../../src/index.js'
+import { pikkuHarnessGate, pikkuHarnessGateAgent } from '../../src/index.js'
 import {
   HARNESS_RUN,
   runHarness,
@@ -23,7 +18,6 @@ import { gitIn } from '../../src/engine/git.js'
 import { WorkflowSuspendedException } from '@pikku/core/workflow'
 import {
   FAKE_CLI,
-  REPO_ROOT,
   removeThrowaways,
   throwawayRepo,
   workflowRun,
@@ -1220,7 +1214,9 @@ describe('beforeGates', () => {
       calls[1]!.feedback!,
       /prepare \(1\):\n- src\/a\.ts:1 \[high\] test\/rule: not generated/
     )
-    assert.ok(steps.some((step) => step.stepName === 'attempt-1:prepare'))
+    assert.ok(
+      steps.some((step) => step.stepName === 'attempt-1:before:prepare')
+    )
   })
 
   test('an infra error it throws ends the run without the agent hearing of it', async () => {
@@ -1265,14 +1261,14 @@ describe('what a run is identified by', () => {
       scriptedAgent(repo, []).agent,
       {
         changeId: undefined,
-        commitMessage: ({ gate, changeId }) =>
-          `fix: ${gate}\n\nRun: ${changeId}\n`,
+        commitMessage: ({ gate, changeId, message }) =>
+          `fix: ${gate}\n\n${message}\nRun: ${changeId}\n`,
       }
     )
     assert.equal(result.status, 'done')
     assert.match(
       await gitIn(repo)(['log', '-1', '--format=%B']),
-      /^fix: fakefmt\n\nRun: (?!chg_)\S+/
+      /^fix: fakefmt\n\napply fakefmt fixes \(attempt 1\)\nRun: (?!chg_)\S+/
     )
   })
 })

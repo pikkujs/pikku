@@ -114,13 +114,13 @@ with the wire `{ type: HARNESS_RUN }`:
   against), `harness`, `services`, `workflow`, `agent` and `markDone`.
 - `agent` is any `({ attempt, feedback }) => Promise<{ outcome }>`. It commits its
   work; uncommitted files go back to it. `piAgent` from `@pikku/harness/pi` is one,
-  and needs `nodePath`, `piCli`, `sessionName`, `prompt`, `resolveModel` and
-  `needsAnswer`.
+  and needs `nodePath`, `piCli`, `sessionName`, `epoch` (`harnessEpoch(worktree)`),
+  `prompt`, `resolveModel` and `needsAnswer`.
 - `gates` must be listed by reference. A name or a `.with()` override is refused.
 - A harness with a gate agent needs `gateAgent`: `piGateAgent` takes `session`,
-  `resolveModel` and `describeChange(input)`, the text of what was asked.
+  `epoch`, `resolveModel` and `describeChange(input)`, the text of what was asked.
 - `changeId` defaults to the run's id; `commitMessage` replaces the message of a
-  fixer gate's commit; `beforeGates` is host work run before the gates, whose
+  fixer gate's commit and must contain the fix's `message`; `beforeGates` is host work run before the gates, whose
   findings go to the agent in their place.
 
 `@pikku/harness/engine` and `/pi` need `@pikku/core` and `zod`. The agent has a
