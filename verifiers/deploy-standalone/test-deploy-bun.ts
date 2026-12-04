@@ -132,6 +132,32 @@ pinnedConfig.backends.app.deploy = {
   ...pinnedConfig.backends.app.deploy,
   grouping: { strategy: 'function' },
 }
+// A server-rendered frontend, laid out as TanStack Start builds one.
+const SSR_FIXTURE_DIR = join(FUNCTIONS_DIR, '.ssr-fixture')
+const restoreSsrFixture = () =>
+  rmSync(SSR_FIXTURE_DIR, { recursive: true, force: true })
+process.on('exit', restoreSsrFixture)
+mkdirSync(join(SSR_FIXTURE_DIR, 'dist', 'client', 'assets'), {
+  recursive: true,
+})
+mkdirSync(join(SSR_FIXTURE_DIR, 'dist', 'server'), { recursive: true })
+writeFileSync(
+  join(SSR_FIXTURE_DIR, 'dist', 'client', 'assets', 'app.js'),
+  'console.log("hydrate")'
+)
+writeFileSync(
+  join(SSR_FIXTURE_DIR, 'dist', 'server', 'server.js'),
+  `export default {
+  fetch: (request) =>
+    new Response('<h1>rendered ' + new URL(request.url).pathname + '</h1>', {
+      headers: { 'content-type': 'text/html' },
+    }),
+}
+`
+)
+pinnedConfig.frontends = {
+  web: { cwd: '.ssr-fixture', kind: 'ssr', serve: {} },
+}
 writeFileSync(CONFIG_FILE, JSON.stringify(pinnedConfig, null, 2))
 
 console.log(
@@ -393,6 +419,27 @@ if (!BUN_AVAILABLE) {
         ) {
           throw new Error(`Unexpected response: ${JSON.stringify(body)}`)
         }
+      })
+
+      await check('runtime: an unclaimed path is server-rendered', async () => {
+        const res = await fetch(`http://${clientHost}:${port}/dashboard`)
+        const body = await res.text()
+        if (body !== '<h1>rendered /dashboard</h1>')
+          throw new Error(`Unexpected response ${res.status}: ${body}`)
+      })
+
+      await check('runtime: an embedded client asset is served', async () => {
+        const res = await fetch(`http://${clientHost}:${port}/assets/app.js`)
+        const body = await res.text()
+        if (body !== 'console.log("hydrate")')
+          throw new Error(`Unexpected response ${res.status}: ${body}`)
+      })
+
+      await check('runtime: /api/todos reaches the backend', async () => {
+        const res = await fetch(`http://${clientHost}:${port}/api/todos`)
+        const body = (await res.json()) as Record<string, unknown>
+        if (!body.todos)
+          throw new Error(`Missing todos: ${JSON.stringify(body)}`)
       })
 
       // Cross-transport broadcast: an HTTP request publishes to a topic, and a

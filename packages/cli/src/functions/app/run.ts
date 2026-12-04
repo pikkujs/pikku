@@ -144,6 +144,16 @@ const identifierClashes = (
     )
     .map(([other]) => other)
 
+const isUnservedSsrSidecar = (
+  spec: NativeProjectSpec,
+  frontend: PikkuFrontendInput
+) => spec.mode.kind === 'sidecar' && frontend.kind === 'ssr' && !frontend.serve
+
+const unservedSsrSidecar = (name: string) =>
+  `"${name}" is server-rendered (kind: "ssr") and does not set "serve", so the bundled server would show an empty window`
+
+const UNSERVED_SSR_FIX = 'Add "serve": {} to its frontends entry.'
+
 const assertAcceptable = (
   config: RawConfig,
   name: string,
@@ -153,8 +163,11 @@ const assertAcceptable = (
   if (spec.mode.kind === 'bundle' && frontend.kind === 'ssr') {
     throw new AppRefusal(
       `"${name}" is a server-rendered frontend (kind: "ssr"), and a native app has no server to render it. ` +
-        'Build it as a static SPA and set its kind to "spa", or pass --url <deployed origin> to open the running site instead.'
+        'Set "serve": {} on it and pass --bundle-server to render it in the bundled server (desktop only), pass --url <deployed origin> to open the running site, or build it as a static SPA and set its kind to "spa".'
     )
+  }
+  if (isUnservedSsrSidecar(spec, frontend)) {
+    throw new AppRefusal(`${unservedSsrSidecar(name)}. ${UNSERVED_SSR_FIX}`)
   }
   const clashes = identifierClashes(config, name, spec.identifier)
   if (clashes.length > 0) {
@@ -428,7 +441,14 @@ export const runAppNativeCheck = async (
           problems.push({
             level: 'error',
             message: `"${name}" is server-rendered (kind: "ssr"), so there is no static build to bundle`,
-            fix: 'build it as a static SPA, or set native.url to a deployed origin',
+            fix: 'set native.bundleServer (desktop) or native.url to a deployed origin, or build it as a static SPA',
+          })
+        }
+        if (isUnservedSsrSidecar(spec, frontend)) {
+          problems.push({
+            level: 'error',
+            message: unservedSsrSidecar(name),
+            fix: UNSERVED_SSR_FIX,
           })
         }
         problems.push(
