@@ -77,6 +77,16 @@ export type RemoveAddonResult =
   | { ok: true; packageName: string; file: string }
   | { ok: false; reason: string }
 
+/** The files a package manager rewrites when it removes a dependency. */
+const KEPT_FILES = [
+  'package.json',
+  'bun.lock',
+  'bun.lockb',
+  'pnpm-lock.yaml',
+  'yarn.lock',
+  'package-lock.json',
+]
+
 const dependsOn = (packageDir: string, packageName: string): boolean => {
   try {
     const pkg = JSON.parse(
@@ -118,15 +128,37 @@ export function removeAddon(options: RemoveAddonOptions): RemoveAddonResult {
     }
   }
 
+  // A file that wires more than one add-on is the developer's own: it is never deleted whole.
+  if ((target.text.match(/wireAddon\s*\(/g) ?? []).length > 1) {
+    return {
+      ok: false,
+      reason: `${target.file} wires more than one add-on, so it was left alone. Remove the ${target.packageName} lines from it by hand, then run the package manager's remove. Nothing was changed.`,
+    }
+  }
+
+  // Everything this touches, as bytes, so a failure part way (the second package folder, say) puts all of it back.
+  const dirs = options.packageDirs.filter((dir) =>
+    dependsOn(dir, target.packageName)
+  )
+  const kept = new Map<string, Buffer>()
+  for (const dir of dirs)
+    for (const name of KEPT_FILES) {
+      const path = join(dir, name)
+      if (existsSync(path)) kept.set(path, readFileSync(path))
+    }
+  const putBack = () => {
+    for (const [path, bytes] of kept) writeFileSync(path, bytes)
+    writeFileSync(target.file, target.text)
+  }
+
   rmSync(target.file, { force: true })
   options.log(`removed ${target.file}`)
-  for (const dir of options.packageDirs) {
-    if (!dependsOn(dir, target.packageName)) continue
+  for (const dir of dirs) {
     if (!options.removeDependency(target.packageName, dir)) {
-      writeFileSync(target.file, target.text)
+      putBack()
       return {
         ok: false,
-        reason: `Removing ${target.packageName} from ${dir} failed. The wiring file was put back.`,
+        reason: `Removing ${target.packageName} from ${dir} failed. Everything was put back as it was.`,
       }
     }
   }
