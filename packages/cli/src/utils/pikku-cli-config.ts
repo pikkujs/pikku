@@ -261,7 +261,8 @@ export const resolveFrontends = (
     const { serve, ...rest } = frontend
     let resolvedServe: { urlPrefix: string; spaFallback: boolean } | undefined
     if (serve) {
-      const urlPrefix = serve.urlPrefix ?? '/'
+      const options = serve === true ? {} : serve
+      const urlPrefix = options.urlPrefix ?? '/'
       if (!urlPrefix.startsWith('/')) {
         throw new PikkuCLIConfigError(
           `frontends.${name}.serve.urlPrefix must start with "/" — got "${urlPrefix}"`
@@ -274,7 +275,7 @@ export const resolveFrontends = (
       }
       resolvedServe = {
         urlPrefix: urlPrefix === '/' ? '/' : urlPrefix.replace(/\/+$/, ''),
-        spaFallback: serve.spaFallback ?? true,
+        spaFallback: options.spaFallback ?? true,
       }
       served.push(name)
     }

@@ -89,7 +89,7 @@ Android), so the API is on another origin:
 Neither `url` nor `bundleServer` can be combined with the other.
 
 **A `kind: "ssr"` frontend has no static build to bundle**, so in the default
-mode `init` refuses. Set `"serve": {}` on it and use `--bundle-server`, so the
+mode `init` refuses. Set `"serve": true` on it and use `--bundle-server`, so the
 sidecar renders it (see the ship reference), or use `--url`.
 
 ## What pikku owns and what you own

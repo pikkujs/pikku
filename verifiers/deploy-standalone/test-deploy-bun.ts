@@ -156,7 +156,7 @@ writeFileSync(
 `
 )
 pinnedConfig.frontends = {
-  web: { cwd: '.ssr-fixture', kind: 'ssr', serve: {} },
+  web: { cwd: '.ssr-fixture', kind: 'ssr', serve: true },
 }
 writeFileSync(CONFIG_FILE, JSON.stringify(pinnedConfig, null, 2))
 

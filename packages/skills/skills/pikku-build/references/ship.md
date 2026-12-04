@@ -149,12 +149,12 @@ prefix, everything else under `/api/*` reaches the pikku server unprefixed. Get
 this wrong and sign-in fails on one app only, which is a miserable thing to debug.
 
 To serve one frontend from the pikku server's own origin instead — one binary,
-one hostname, first-party cookies — give its `frontends` entry `"serve": {}`
+one hostname, first-party cookies — give its `frontends` entry `"serve": true`
 (`urlPrefix` defaults to `/`, `spaFallback` to true). `pikku serve`, `pikku dev`
 and a standalone deploy then mount its built `dist`. `pikku app build` makes it, so
 build the frontend first. Only one entry may set `serve`.
 
-A `kind: "ssr"` frontend with `"serve": {}` deploys through `standalone` only
+A `kind: "ssr"` frontend with `"serve": true` deploys through `standalone` only
 (`pikku serve` refuses it). The binary renders it in process: `dist/client/` is
 embedded, and every request no asset or wired route claims goes to the
 `fetch(request)` of the default export of `dist/server/server.js`, which is what

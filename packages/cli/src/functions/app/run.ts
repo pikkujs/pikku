@@ -152,7 +152,7 @@ const isUnservedSsrSidecar = (
 const unservedSsrSidecar = (name: string) =>
   `"${name}" is server-rendered (kind: "ssr") and does not set "serve", so the bundled server would show an empty window`
 
-const UNSERVED_SSR_FIX = 'Add "serve": {} to its frontends entry.'
+const UNSERVED_SSR_FIX = 'Add "serve": true to its frontends entry.'
 
 const assertAcceptable = (
   config: RawConfig,
@@ -163,7 +163,7 @@ const assertAcceptable = (
   if (spec.mode.kind === 'bundle' && frontend.kind === 'ssr') {
     throw new AppRefusal(
       `"${name}" is a server-rendered frontend (kind: "ssr"), and a native app has no server to render it. ` +
-        'Set "serve": {} on it and pass --bundle-server to render it in the bundled server (desktop only), pass --url <deployed origin> to open the running site, or build it as a static SPA and set its kind to "spa".'
+        'Set "serve": true on it and pass --bundle-server to render it in the bundled server (desktop only), pass --url <deployed origin> to open the running site, or build it as a static SPA and set its kind to "spa".'
     )
   }
   if (isUnservedSsrSidecar(spec, frontend)) {
@@ -482,7 +482,10 @@ export const runAppList = (project: AppProject): AppListOutput => {
       cwd: frontend.cwd,
       kind: frontend.kind ?? null,
       serves: frontend.serves ?? null,
-      servedAt: frontend.serve ? (frontend.serve.urlPrefix ?? '/') : null,
+      servedAt: frontend.serve
+        ? ((frontend.serve === true ? undefined : frontend.serve.urlPrefix) ??
+          '/')
+        : null,
       native: frontend.native
         ? {
             identifier: frontend.native.identifier,
