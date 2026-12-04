@@ -174,4 +174,69 @@ describe('removeAddon', () => {
     assert.deepEqual(readFileSync(join(a.root, 'bun.lockb')), bytes)
     assert.equal(existsSync(join(a.addonsDir, 'stripe.addon.ts')), true)
   })
+
+  test('refuses when a dependent maps an alias to the wired name', () => {
+    const a = app()
+    writeFileSync(
+      join(a.addonsDir, 'billing.addon.ts'),
+      wire('billing', '@acme/addon-billing', { payments: 'stripe' })
+    )
+    const { result, calls } = run(a, 'stripe')
+    assert.equal(result.ok, false)
+    assert.match((result as { reason: string }).reason, /@acme\/addon-billing/)
+    assert.deepEqual(calls, [])
+  })
+
+  test('a mention of the package outside uses is not a dependency', () => {
+    const a = app()
+    writeFileSync(
+      join(a.addonsDir, 'billing.addon.ts'),
+      `// replaces '@pikku/addon-stripe'\n` +
+        wire('billing', '@acme/addon-billing', {
+          '@pikku/addon-resend': 'resend',
+        })
+    )
+    const { result } = run(a, 'stripe')
+    assert.equal(result.ok, true)
+  })
+
+  test('reads double-quoted wiring', () => {
+    const a = app()
+    writeFileSync(
+      join(a.addonsDir, 'billing.addon.ts'),
+      wire('billing', '@acme/addon-billing', {
+        '@pikku/addon-stripe': 'stripe',
+      }).replace(/'/g, '"')
+    )
+    const { result } = run(a, 'stripe')
+    assert.equal(result.ok, false)
+    assert.match((result as { reason: string }).reason, /@acme\/addon-billing/)
+  })
+
+  test('an exact wired name wins over the short-name expansion', () => {
+    const a = app()
+    writeFileSync(
+      join(a.addonsDir, 'stripe.addon.ts'),
+      wire('payments', '@pikku/addon-stripe')
+    )
+    writeFileSync(
+      join(a.addonsDir, 'acme.addon.ts'),
+      wire('stripe', '@acme/addon-payments')
+    )
+    const { result } = run(a, 'stripe')
+    assert.equal(result.ok, true)
+    assert.equal(
+      (result as { packageName: string }).packageName,
+      '@acme/addon-payments'
+    )
+  })
+
+  test('says so when no package folder lists the dependency', () => {
+    const a = app()
+    writeFileSync(join(a.root, 'package.json'), '{}')
+    const { result, calls } = run(a, 'stripe')
+    assert.equal(result.ok, true)
+    assert.ok(calls.some((c) => /no package was removed/.test(c)))
+    assert.ok(!calls.includes('remove @pikku/addon-stripe'))
+  })
 })
