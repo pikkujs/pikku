@@ -200,6 +200,28 @@ export const derivedInput = (column: CollectionColumn): CollectionInputKind => {
   return 'text'
 }
 
+/**
+ * How a screen shows a column of a collection: its field's input, or what the
+ * column's type derives. A reference that is no relation of the collection is
+ * only a value to read.
+ */
+export const columnInput = (
+  collection: CollectionModel,
+  name: string
+): CollectionInputKind => {
+  const column = collection.columns[name]!
+  const input =
+    collection.fields.find((field) => field.name === name)?.input ??
+    collection.readRelations.find((relation) => relation.name === name)
+      ?.input ??
+    derivedInput(column)
+  return input === 'relation' &&
+    !collection.fields.some((field) => field.name === name) &&
+    !collection.readRelations.some((relation) => relation.name === name)
+    ? 'text'
+    : input
+}
+
 /** A column the server fills when a record is created. */
 export const isServerFilledKey = (column: CollectionColumn): boolean =>
   column.primaryKey &&
@@ -363,23 +385,37 @@ const buildCollection = (
   const listEntry = isRecord(entry.list) ? entry.list : {}
   if (!isRecord(entry.list)) refuse(`'list' must say which columns it shows`)
   unknown(listEntry, LIST_SETTINGS, 'list setting')
-  const list = {
+  // A collection the public site reads lists the fields it shows and no more,
+  // and an addon's handlers filter by what they were written for.
+  const publicRead = entry.publicRead === true
+  const defaulted = !publicRead && !input.addon
+  /** `undefined` is left to the default, `false` is none. */
+  const optionalList = (key: 'filter' | 'sort') =>
+    listEntry[key] === false
+      ? []
+      : listEntry[key] === undefined
+        ? undefined
+        : columnList(listEntry[key], `list.${key}`)
+  const list: {
+    columns: string[]
+    available: string[]
+    filter: string[] | undefined
+    sort: string[] | undefined
+    search: string[]
+  } = {
     columns: columnList(listEntry.columns, 'list.columns'),
-    filter: columnList(listEntry.filter, 'list.filter'),
-    sort: columnList(listEntry.sort, 'list.sort'),
+    available: [],
+    filter: optionalList('filter'),
+    sort: optionalList('sort'),
     search: columnList(listEntry.search, 'list.search'),
   }
   if (isRecord(entry.list) && list.columns.length === 0) {
     refuse(`list.columns must name at least one column`)
   }
-  for (const key of ['filter', 'sort', 'search'] as const) {
-    for (const column of list[key]) {
-      if (!list.columns.includes(column)) {
-        refuse(`list.${key} names '${column}', which is not in list.columns`)
-      }
-    }
-  }
   for (const column of list.search) {
+    if (!list.columns.includes(column)) {
+      refuse(`list.search names '${column}', which is not in list.columns`)
+    }
     if (columns[column]!.family !== 'text') {
       refuse(`list.search names '${column}', which is not a text column`)
     }
@@ -728,7 +764,7 @@ const buildCollection = (
   const unique = (names: (string | undefined)[]) => [
     ...new Set(names.filter((n): n is string => n !== undefined)),
   ]
-  const listColumns = unique([
+  const shownColumns = unique([
     primaryKey,
     ...list.columns,
     title,
@@ -742,13 +778,12 @@ const buildCollection = (
     primaryKey,
     ...editedColumns,
     ...fields.flatMap(currencyColumn),
-    ...listColumns,
+    ...shownColumns,
     ...detail,
     ...submitted,
     ...actions.flatMap((action) => action.input),
     versioned ? 'updatedAt' : undefined,
   ])
-
   const pii = Array.isArray(entry.pii) ? (entry.pii as unknown[]) : []
   if (entry.pii !== undefined && !Array.isArray(entry.pii)) {
     refuse(`'pii' must be a list of columns`)
@@ -760,6 +795,69 @@ const buildCollection = (
       )
     }
   }
+  // The rest of the table a list row holds, and a caller may filter and sort by.
+  const unseen = defaulted
+    ? Object.keys(table.columns).flatMap((column) => {
+        if (shownColumns.includes(column)) return []
+        const read =
+          columns[column] ?? readColumn(input.tables, name, column, keys)
+        if (
+          !read ||
+          read.security === 'secret' ||
+          read.security === 'pii' ||
+          read.form !== 'plain' ||
+          read.family === 'json' ||
+          read.kind === 'json'
+        ) {
+          return []
+        }
+        columns[column] = read
+        return [column]
+      })
+    : []
+  const listColumns = unique([...shownColumns, ...unseen])
+  list.available = listColumns
+  const inputOf = (column: string) =>
+    fields.find((field) => field.name === column)?.input
+  const sorts = (column: string) =>
+    !['longtext', 'richtext', 'image'].includes(inputOf(column) ?? 'text')
+  const everything = listColumns.filter(
+    (column) => columns[column]!.security !== 'pii' && !pii.includes(column)
+  )
+  if (defaulted) {
+    list.filter ??= everything
+    list.sort ??= everything.filter(sorts)
+  }
+  list.filter ??= []
+  list.sort ??= []
+  for (const key of ['filter', 'sort'] as const) {
+    for (const column of list[key]!) {
+      const personal =
+        table.columns[column]?.security === 'pii' || pii.includes(column)
+      if (personal) {
+        refuse(`list.${key} names '${column}', which is personal data`)
+      } else if (!list.available.includes(column)) {
+        refuse(`list.${key} names '${column}', which a list does not show`)
+      } else if (key === 'sort' && !sorts(column)) {
+        refuse(`list.sort names '${column}', which has no order`)
+      }
+    }
+  }
+  const system = (['createdAt', 'updatedAt'] as const).flatMap((column) =>
+    Object.hasOwn(table.columns, column) &&
+    readColumn(input.tables, name, column, keys)?.family === 'timestamp'
+      ? [
+          {
+            name: column,
+            kind:
+              column === 'createdAt'
+                ? ('created' as const)
+                : ('updated' as const),
+          },
+        ]
+      : []
+  )
+
   for (const column of readColumns) {
     if (columns[column]?.security === 'pii' && !pii.includes(column)) {
       refuse(
@@ -796,7 +894,9 @@ const buildCollection = (
     badge,
     listColumns,
     readColumns,
-    list,
+    list: list as CollectionModel['list'],
+    system,
+    ...(input.addon ? { basicFilters: true as const } : {}),
     detail,
     submitted,
     groups,

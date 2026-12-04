@@ -116,11 +116,21 @@ export interface CollectionModel {
   /** What one record carries. */
   readColumns: string[]
   list: {
+    /** What a list shows by default. */
     columns: string[]
+    /** Every column a list row holds. */
+    available: string[]
     filter: string[]
     sort: string[]
     search: string[]
   }
+  /** The time columns a table has, which every record carries apart from its fields. */
+  system: { name: string; kind: 'created' | 'updated' }[]
+  /**
+   * An addon's handlers filter the collection, and know the operators they
+   * were written for, no more.
+   */
+  basicFilters?: true
   detail: string[]
   submitted: string[]
   groups: { label: string; fields: string[] }[]

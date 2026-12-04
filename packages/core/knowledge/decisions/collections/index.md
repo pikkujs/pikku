@@ -14,5 +14,6 @@ description: Rules about what core holds of the collection backend and how its f
 - [A collection image is checked when a record takes it](a-collection-image-is-checked-when-a-record-takes-it.md) — The stored file's size, start and end are read through ContentService; it is not decoded
 - [A linked record's title comes from the relation lookup, not from the list or get output](a-linked-records-title-comes-from-the-relation-lookup.md) — A row carries the ids it references; the screen asks the relation's options function for their titles, up to 100 ids at a time
 - [A refused collection write names the field, and a refused delete names what uses the record](a-refused-collection-write-names-the-field-and-a-delete-names-what-uses-the-record.md) — The 422 and 409 answers carry a payload a screen can word; the message stays for logs
+- [A list filters and sorts by the type of each column, on every readable column by default](a-list-filters-and-sorts-by-the-type-of-each-column.md) — list.filter and list.sort default to every readable column except personal data and secrets, the operators come from the column's type, and a list row holds every readable column
 
 <!-- /pikku:knowledge-index -->
