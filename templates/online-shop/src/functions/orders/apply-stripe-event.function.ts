@@ -10,7 +10,7 @@ import { pikkuSessionlessFunc } from '#pikku/function'
  * The order id travels in the payment intent's metadata, which is where the
  * checkout step puts it. Stripe knows nothing about our order ids otherwise.
  */
-// @coverage-machine-surface Stripe feeds this through the addon's webhook queue; no person clicks it, and the scenario invokes it directly
+// @coverage-machine-surface Stripe feeds this through the addon's webhook triggers; no person clicks it, and the scenario invokes it directly
 export const applyStripeEvent = pikkuSessionlessFunc({
   // Exposed so a scenario can prove the mapping works. Reaching it through the
   // queue alone would mean signing a real Stripe event to test our own switch
