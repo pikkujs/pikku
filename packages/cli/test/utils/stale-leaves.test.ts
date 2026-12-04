@@ -12,7 +12,9 @@ import { test } from 'node:test'
 import {
   hasStaleImport,
   repairStaleLeaves,
+  repairStubScenarioBarrel,
 } from '../../src/utils/stale-leaves.js'
+import { serializeScenarioStubTypes } from '../../src/functions/wirings/workflow/serialize-scenario-types.js'
 
 const project = (variables: string, leaf: string) => {
   const root = mkdtempSync(join(tmpdir(), 'pikku-stale-'))
@@ -168,4 +170,115 @@ test('event names with regex characters are matched as text', () => {
     ),
     true
   )
+})
+
+const STEP = `export const opens = pikkuScenarioStep({})`
+
+const scenarioProject = (
+  barrel: string | undefined,
+  installed: boolean,
+  source = STEP
+) => {
+  const root = mkdtempSync(join(tmpdir(), 'pikku-stub-barrel-'))
+  mkdirSync(join(root, 'node_modules'))
+  mkdirSync(join(root, 'src'))
+  writeFileSync(join(root, 'src/app.ts'), source)
+  if (installed) {
+    mkdirSync(join(root, 'node_modules/@pikku/test'), { recursive: true })
+    writeFileSync(
+      join(root, 'node_modules/@pikku/test/package.json'),
+      JSON.stringify({ name: '@pikku/test' })
+    )
+  }
+  const config = (dir: string) => ({
+    outDir: join(dir, '.pikku'),
+    scenarioTypesFile: join(dir, '.pikku/scenarios/types.gen.ts'),
+    functionTypesFile: join(dir, '.pikku/function/types.gen.ts'),
+    middlewareTypesFile: join(dir, '.pikku/middleware/types.gen.ts'),
+    workflowTypesFile: join(dir, '.pikku/workflow/types.gen.ts'),
+    scenarioStepMapDeclarationFile: join(dir, '.pikku/scenarios/steps.gen.ts'),
+    virtualUsersWiringFile: join(dir, '.pikku/scenarios/users.gen.ts'),
+    packageMappings: {},
+    rootDir: root,
+    sourceDirs: ['.'],
+    ignoreFiles: ['**/node_modules/**'],
+  })
+  const write = (dir: string) => {
+    if (barrel === undefined) return
+    mkdirSync(join(dir, '.pikku/scenarios'), { recursive: true })
+    writeFileSync(config(dir).scenarioTypesFile, barrel)
+  }
+  const read = (dir: string) =>
+    existsSync(config(dir).scenarioTypesFile)
+      ? readFileSync(config(dir).scenarioTypesFile, 'utf8')
+      : undefined
+  return { root, config: config(root), write, read }
+}
+
+const stub = serializeScenarioStubTypes('./users.gen.js')
+
+test('a stub scenario barrel is replaced before the inspection imports step files', async () => {
+  const { root, config, write, read } = scenarioProject(stub, true)
+  write(root)
+  await repairStubScenarioBarrel(logger, config)
+  assert.match(read(root)!, /export function pikkuScenarioStep\b/)
+  assert.match(read(root)!, /from '\.\.\/function\/types\.gen\.js'/)
+})
+
+test('a stub stays where no source names a scenario definer', async () => {
+  const { root, config, write, read } = scenarioProject(
+    stub,
+    true,
+    `export const pikkuScenarioResetStubs = pikkuFunc({})`
+  )
+  write(root)
+  await repairStubScenarioBarrel(logger, config)
+  assert.equal(read(root), stub)
+})
+
+test('every scenario definer counts', async () => {
+  for (const definer of [
+    'pikkuScenario',
+    'pikkuFeature',
+    'pikkuPlatformScenarioStep',
+    'pikkuAddonScenarioStep',
+  ]) {
+    const { root, config, write, read } = scenarioProject(
+      stub,
+      true,
+      `export const mine = ${definer}<In, Out>({})`
+    )
+    write(root)
+    await repairStubScenarioBarrel(logger, config)
+    assert.notEqual(read(root), stub, definer)
+  }
+})
+
+test('a stub stays where the test package does not resolve', async () => {
+  const { root, config, write, read } = scenarioProject(stub, false)
+  write(root)
+  await repairStubScenarioBarrel(logger, config)
+  assert.equal(read(root), stub)
+})
+
+test('a missing barrel is not written, and a full one is left alone', async () => {
+  const missing = scenarioProject(undefined, true)
+  await repairStubScenarioBarrel(logger, missing.config)
+  assert.equal(missing.read(missing.root), undefined)
+
+  const full = scenarioProject('export const mine = 1', true)
+  full.write(full.root)
+  await repairStubScenarioBarrel(logger, full.config)
+  assert.equal(full.read(full.root), 'export const mine = 1')
+})
+
+test('from a root, the stub in the main package is replaced too', async () => {
+  const { root, config, write, read } = scenarioProject(stub, true)
+  const main = join(root, 'packages/functions')
+  write(main)
+  await repairStubScenarioBarrel(logger, {
+    ...config,
+    mainPackage: { dir: main },
+  })
+  assert.match(read(main)!, /export function pikkuScenarioStep\b/)
 })
