@@ -218,3 +218,6 @@ benchmarks/frameworks/pikku/src/routes.gen.ts
 
 # Paraglide caches downloaded plugins while building the email templates.
 **/project.inlang/cache/
+
+# Scratch files from the TanStack Start SSR verifier.
+verifiers/deploy-standalone-ssr/.tanstack/

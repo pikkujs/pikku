@@ -14,6 +14,39 @@ import {
 import type { Logger } from '@pikku/core/services'
 import { PikkuBunServer } from '../src/pikku-bun-server.js'
 
+/** Past the latest moment Bun's 10s default cuts a quiet connection, about 12s. */
+const QUIET_MS = 13_000
+
+/**
+ * Writes `first`, then `next` once something answers, and reports what came back
+ * and how long the server kept the connection.
+ */
+const holdOpen = async (port: number, first: string, next?: string) => {
+  const started = performance.now()
+  let received = ''
+  let pending = next
+  const { promise, resolve } = Promise.withResolvers<void>()
+  const socket = await Bun.connect({
+    hostname: '127.0.0.1',
+    port,
+    socket: {
+      data(open, data) {
+        received += data.toString()
+        if (pending) open.write(pending)
+        pending = undefined
+      },
+      close: () => resolve(),
+    },
+  })
+  socket.write(first)
+  const gaveUp = setTimeout(() => socket.end(), 20_000)
+  await promise
+  clearTimeout(gaveUp)
+  return { received, seconds: (performance.now() - started) / 1000 }
+}
+
+const request = (path: string) => `GET ${path} HTTP/1.1\r\nHost: x\r\n\r\n`
+
 const errors: string[] = []
 const logger = {
   info: () => {},
@@ -65,6 +98,10 @@ describe('PikkuBunServer with a server-rendered frontend', () => {
 
     wire('get', '/things', 'listThings', async () => ({ from: 'backend' }))
     wire('post', '/echo', 'echo', async (_services, data) => data)
+    wire('get', '/slow', 'slow', async () => {
+      await Bun.sleep(QUIET_MS)
+      return {}
+    })
     wire('get', '/api/kept', 'kept', async () => ({ from: 'kept' }))
 
     pikkuState(null, 'channel', 'meta').live = {
@@ -95,6 +132,13 @@ describe('PikkuBunServer with a server-rendered frontend', () => {
         frontendFetch: async (request: Request) => {
           const { pathname } = new URL(request.url)
           if (pathname === '/boom') throw new Error('render failed')
+          if (pathname === '/quiet') await Bun.sleep(QUIET_MS)
+          if (pathname === '/redirect') {
+            return new Response(null, {
+              status: 302,
+              headers: { location: '/' },
+            })
+          }
           return new Response(
             `<h1>${request.method} ${pathname}</h1>${await request.text()}`,
             { headers: { 'content-type': 'text/html' } }
@@ -135,6 +179,69 @@ describe('PikkuBunServer with a server-rendered frontend', () => {
     const route = await fetch(`${origin}/things`)
     assert.deepEqual(await route.json(), { from: 'backend' })
   })
+
+  test(
+    "waits for a render that stays quiet past Bun's default idle timeout",
+    { timeout: 30_000 },
+    async () => {
+      const responses = await Promise.all([
+        fetch(`${origin}/quiet`),
+        fetch(`${origin}/quiet`, { method: 'POST', body: 'sent' }),
+      ])
+      assert.match(await responses[0].text(), /GET \/quiet/)
+      assert.match(await responses[1].text(), /POST \/quiet<\/h1>sent/)
+    }
+  )
+
+  test(
+    'keeps the longer timeout to the rendering of the response',
+    { timeout: 30_000 },
+    async () => {
+      const [streamed, bodyless, thenBackend, unsentBody] = await Promise.all([
+        holdOpen(server.port, request('/page')),
+        holdOpen(server.port, request('/redirect')),
+        holdOpen(server.port, request('/page'), request('/slow')),
+        holdOpen(
+          server.port,
+          'POST /page HTTP/1.1\r\nHost: x\r\nContent-Length: 8\r\n\r\n'
+        ),
+      ])
+      assert.match(streamed.received, /GET \/page/)
+      assert.match(bodyless.received, /302/)
+      assert.equal(thenBackend.received.match(/HTTP\/1\.1/g)?.length, 1)
+      assert.equal(unsentBody.received.includes('200 OK'), false)
+      for (const { seconds } of [streamed, bodyless, thenBackend, unsentBody]) {
+        assert.ok(seconds < 18, `the connection was held for ${seconds}s`)
+      }
+    }
+  )
+
+  test(
+    'takes frontendIdleTimeout for the rendering',
+    { timeout: 30_000 },
+    async () => {
+      const impatient = new PikkuBunServer(
+        {
+          port: 0,
+          hostname: '127.0.0.1',
+          frontendIdleTimeout: 4,
+          frontendFetch: async () => {
+            await Bun.sleep(QUIET_MS)
+            return new Response('too late')
+          },
+        } as any,
+        logger,
+        {}
+      )
+      await impatient.init()
+      await impatient.start()
+      try {
+        await assert.rejects(fetch(`http://127.0.0.1:${impatient.port}/page`))
+      } finally {
+        await impatient.stop()
+      }
+    }
+  )
 
   test('reaches an unprefixed route through /api, with its body', async () => {
     const list = await fetch(`${origin}/api/things`)
