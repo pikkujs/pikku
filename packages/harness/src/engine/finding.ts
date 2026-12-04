@@ -1,15 +1,11 @@
-export type Severity = 'low' | 'medium' | 'high'
+import type { HarnessFinding, HarnessSeverity } from '../harness.types.js'
+
+export type Severity = HarnessSeverity
 
 export const SEVERITIES: readonly Severity[] = ['low', 'medium', 'high']
 
 /** One thing a gate found. The engine compares `severity` with the gate's `failOn`. */
-export type Finding = {
-  file?: string
-  line?: number
-  severity: Severity
-  rule?: string
-  message: string
-}
+export type Finding = HarnessFinding
 
 /**
  * Why a gate could not give an answer, as opposed to an answer with findings in it. Infra errors

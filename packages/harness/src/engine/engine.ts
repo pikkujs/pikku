@@ -159,7 +159,10 @@ export type RunHarnessOptions = {
   base: string
   /** Identifies what is being built: a gate's wire and the fix commits' `Change-Id:` trailer. Defaults to the run's id. */
   changeId?: string
-  /** The message of a fixer gate's commit. Defaults to `fixCommitMessage`. */
+  /**
+   * The message of a fixer gate's commit. Defaults to `fixCommitMessage`. It must contain the fix's
+   * `message`, which tells one attempt's commit from another's; without it the run ends as `infra`.
+   */
   commitMessage?: (fix: HarnessFix) => string
   /** What the checks of an earlier run of this change found: the first message, instead of a plain one. */
   feedback?: string
@@ -632,7 +635,7 @@ export const runHarness = async (
     const { name } = beforeGates
     try {
       return await record(
-        `attempt-${attempt}:${name}`,
+        `attempt-${attempt}:before:${name}`,
         { attempt, gate: name },
         () =>
           beforeGates.run({
@@ -680,18 +683,26 @@ export const runHarness = async (
         await record(
           `attempt-${attempt}:commit:${gate.name}`,
           { attempt, gate: gate.name },
-          () =>
-            commitFixes({
+          () => {
+            const fix = {
+              gate: gate.name,
+              changeId,
+              message: `apply ${gate.name} fixes (attempt ${attempt})`,
+            }
+            const message = commitMessage(fix)
+            if (!message.includes(fix.message))
+              throw new HarnessInfraError(
+                'precondition',
+                `commitMessage for gate ${gate.name} must contain the fix's message`
+              )
+            return commitFixes({
               worktree,
               paths: changed,
               gate: gate.name,
-              message: commitMessage({
-                gate: gate.name,
-                changeId,
-                message: `apply ${gate.name} fixes (attempt ${attempt})`,
-              }),
+              message,
               gitBinary,
             })
+          }
         )
       } catch (error) {
         if (error instanceof HarnessInfraError)

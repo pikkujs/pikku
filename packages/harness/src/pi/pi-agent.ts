@@ -102,13 +102,13 @@ export type PiAgentOptions = {
   nodePath: string
   /** Absolute path of Pi's cli.js. */
   piCli: string
-  /** With `epoch`, names Pi's session: the same name resumes the same conversation. */
+  /** With `epoch`, names Pi's session: the same pair resumes the same conversation. */
   sessionName: string
   /**
    * Tells worktrees of the same `sessionName` apart: every run in one worktree passes the same value and
-   * resumes the session, and a new worktree passes a new one.
+   * resumes the session, and a new worktree passes a new one. See `harnessEpoch`.
    */
-  epoch?: string
+  epoch: string
   /** The first message of the session. */
   prompt: string
   /** A model alias, resolved by `resolveModel`. Defaults to `default`. */
@@ -171,7 +171,7 @@ const IMAGE =
   /(?:^|[\s(`'"])((?:[\w.-]+\/|\/)*[\w.-]+\.(?:png|jpe?g|gif|webp))(?=$|[\s)`'",:;])/gim
 
 /** Pi's session ids: alphanumeric, `.`, `_`, `-`, starting and ending alphanumeric. */
-export const piSessionId = (name: string, epoch = ''): string => {
+export const piSessionId = (name: string, epoch: string): string => {
   const id = `${name}-${epoch}`
     .replace(/[^A-Za-z0-9._-]/g, '-')
     .replace(/^[^A-Za-z0-9]+|[^A-Za-z0-9]+$/g, '')
@@ -462,17 +462,22 @@ export const piAgent = (options: PiAgentOptions): HarnessAgent => {
           const said = Array.isArray(event.message.content)
             ? event.message.content
                 .filter((part: { type?: unknown }) => part?.type === 'text')
-                .map((part: { text?: unknown }) => String(part.text ?? ''))
+                .map((part: { text?: unknown }) =>
+                  typeof part.text === 'string' ? part.text : ''
+                )
                 .join('\n')
                 .trim()
             : ''
           if (said) result.lastText = said
           const reason = event.message.stopReason
+          const failure: unknown = event.message.errorMessage
           result.lastError =
             reason === 'error' || reason === 'aborted'
-              ? String(
-                  event.message.errorMessage ?? `Pi's request ended: ${reason}`
-                )
+              ? typeof failure === 'string'
+                ? failure
+                : failure
+                  ? JSON.stringify(failure)
+                  : `Pi's request ended: ${reason}`
               : undefined
         } else if (event.type === 'auto_retry_end' && event.success === false) {
           result.lastError = String(event.finalError ?? 'retries ran out')

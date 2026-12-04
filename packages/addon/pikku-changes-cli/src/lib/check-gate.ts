@@ -1,8 +1,7 @@
 import { existsSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { CloudPreconditionError } from '@pikku/cli/addon-support'
-import { HarnessInfraError } from '@pikku/harness/engine'
-import { runCli } from '@pikku/harness/engine'
+import { HarnessInfraError, runCli } from '@pikku/harness/engine'
 
 /**
  * The check gate on `pikku changes done`. A change's commit is what a person goes back to, so it

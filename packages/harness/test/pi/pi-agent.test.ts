@@ -35,7 +35,6 @@ import {
   retryAfterMsOf,
 } from '../../src/engine/provider-limit.js'
 import {
-  REPO_ROOT,
   harnessRun,
   removeThrowaways,
   throwawayRepo,
@@ -328,6 +327,8 @@ describe('piAgent launch', () => {
         'LC_ALL',
         'NO_COLOR',
         'FORCE_COLOR',
+        // macOS adds it to every child
+        '__CF_USER_TEXT_ENCODING',
         'OPENAI_API_KEY',
         ...FAKE_ENV,
       ])
@@ -386,7 +387,7 @@ describe('piAgent launch', () => {
       (error: unknown) =>
         error instanceof HarnessInfraError &&
         error.kind === 'provider-limit' &&
-        /^The model provider could not be reached/.test(error.message)
+        error.message.startsWith('The model provider could not be reached')
     )
   })
 

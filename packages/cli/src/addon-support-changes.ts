@@ -4,15 +4,11 @@ export {
   type Finding,
   type InfraKind,
   type Severity,
-} from '@pikku/harness/engine'
-export { redact } from '@pikku/harness/engine'
-export {
+  redact,
   cleanOutput,
   runCli,
   trimOutput,
   type RunCliOptions,
-} from '@pikku/harness/engine'
-export {
   clearOrphan,
   clearOrphans,
   groupAlive,

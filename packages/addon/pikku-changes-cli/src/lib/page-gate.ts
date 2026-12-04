@@ -23,8 +23,7 @@ import {
   type Site,
 } from './page-reference.js'
 import { definedEnv, type PikkuCli } from './check-gate.js'
-import { HarnessInfraError } from '@pikku/harness/engine'
-import { runCli } from '@pikku/harness/engine'
+import { HarnessInfraError, runCli } from '@pikku/harness/engine'
 
 /**
  * The page gate on `pikku changes done`. A project rebuilt from a captured
