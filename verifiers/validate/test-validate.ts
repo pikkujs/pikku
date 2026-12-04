@@ -391,3 +391,85 @@ test('lint.strict: a config without the preset is refused with oxlint-strict', a
     assert.match(strict[0]!.message, /import\/no-cycle/)
   })
 })
+
+/**
+ * Written for the test and removed after it: committed, these would fail the
+ * repository's own `bun run lint`, which lints `verifiers/`.
+ */
+const SILENCED = [
+  '// @ts-ignore',
+  "export const count: number = 'three'",
+  'export const loose = (value: any) => value',
+  '',
+].join('\n')
+const silencedPath = join(root, 'src', 'functions', 'silences-the-checker.ts')
+const blanketPath = join(root, 'src', 'functions', 'blanket-disable.ts')
+const silencedTestPath = join(root, 'src', 'functions', 'silences.test.ts')
+
+const withSilencedApp = async (oxlint: unknown, body: () => Promise<void>) => {
+  await writeFile(oxlintConfigPath, JSON.stringify(oxlint))
+  await writeFile(silencedPath, SILENCED)
+  await writeFile(silencedTestPath, SILENCED)
+  await writeFile(blanketPath, '/* eslint-disable */\nexport {}\n')
+  try {
+    await body()
+  } finally {
+    await rm(oxlintConfigPath, { force: true })
+    await rm(silencedPath, { force: true })
+    await rm(silencedTestPath, { force: true })
+    await rm(blanketPath, { force: true })
+  }
+}
+
+const silencedHits = async () => {
+  const { findings } = await runValidate(root)
+  return findings
+    .filter((finding) =>
+      /ban-ts-comment|no-explicit-any|no-abusive-eslint-disable/.test(
+        finding.id
+      )
+    )
+    .map(
+      (finding) =>
+        `${finding.severity} ${finding.id} ${finding.path.slice(root.length + 1)}`
+    )
+    .sort()
+}
+
+test('@ts-ignore, any and a blanket disable fail validate, in tests too, without lint.strict', async () => {
+  await withSilencedApp(newOxlintConfig(), async () => {
+    assert.deepStrictEqual(await silencedHits(), [
+      'error oxlint-typescript-ban-ts-comment src/functions/silences-the-checker.ts',
+      'error oxlint-typescript-ban-ts-comment src/functions/silences.test.ts',
+      'error oxlint-typescript-no-explicit-any src/functions/silences-the-checker.ts',
+      'error oxlint-typescript-no-explicit-any src/functions/silences.test.ts',
+      'error oxlint-unicorn-no-abusive-eslint-disable src/functions/blanket-disable.ts',
+    ])
+  })
+})
+
+test('a config that drops the unicorn plugin, or lets @ts-ignore through, is refused', async () => {
+  const config = newOxlintConfig() as {
+    plugins: string[]
+    rules: Record<string, unknown>
+  }
+  await withSilencedApp(
+    {
+      ...config,
+      plugins: ['typescript'],
+      rules: {
+        ...config.rules,
+        'typescript/ban-ts-comment': ['error', { 'ts-ignore': false }],
+      },
+    },
+    async () => {
+      const { findings } = await runValidate(root)
+      const missing = findings.filter(
+        (finding) => finding.id === 'oxlint-rule-missing'
+      )
+      assert.equal(missing.length, 1)
+      assert.match(missing[0]!.message, /"unicorn" plugin is not in "plugins"/)
+      assert.match(missing[0]!.message, /"ts-ignore" is false/)
+    }
+  )
+})

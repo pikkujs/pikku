@@ -32,7 +32,10 @@ import {
   type SqliteBuildTarget,
 } from '../functions/db/sqlite/sqlite-library.js'
 import { stageEmbeddedFiles } from './embedded-assets.js'
-import { assertFrontendBuilt } from '../utils/frontend.js'
+import {
+  assertFrontendBuilt,
+  assertSsrFrontendBuilt,
+} from '../utils/frontend.js'
 import type { Bundler } from './bundler/bundler.interface.js'
 import { getDeadGenFilePatterns } from './bundler/bundler.js'
 import { verifyUnitsRuntime } from './runtime-verifier.js'
@@ -329,6 +332,7 @@ export async function runBuildPipeline(options: {
     dir: string
     urlPrefix: string
     spaFallback: boolean
+    ssr?: boolean
   }
   deployDir?: string
   /** The shared `.pikku`: db assets and services are project-wide. */
@@ -440,12 +444,10 @@ export async function runBuildPipeline(options: {
 
     let frontendMount: { urlPrefix: string; spaFallback: boolean } | undefined
     if (options.frontend) {
-      await assertFrontendBuilt(options.frontend.dir)
-      const keys = await materializeFrontend(options.frontend.dir, unitDir)
-      frontendMount = {
-        urlPrefix: options.frontend.urlPrefix,
-        spaFallback: options.frontend.spaFallback,
-      }
+      const { dir, urlPrefix, spaFallback, ssr } = options.frontend
+      await (ssr ? assertSsrFrontendBuilt(dir) : assertFrontendBuilt(dir))
+      const keys = await materializeFrontend(dir, unitDir, { ssr })
+      frontendMount = { urlPrefix, spaFallback, ...(ssr && { ssr }) }
       logger.info(`Frontend: ${keys.length} files from ${options.frontend.dir}`)
     }
 

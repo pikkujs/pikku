@@ -4,8 +4,9 @@ import { readFile, writeFile } from 'node:fs/promises'
 import { join, relative } from 'node:path'
 import { z } from 'zod'
 import {
-  DEFEATING_OPTIONS,
+  defeatingOptionsIn,
   OXLINT_CONFIG_FILES,
+  OXLINT_REQUIRED_PLUGINS,
   OXLINT_EXEMPT_FILES,
   OXLINT_STRICT_PLUGINS,
   OXLINT_STRICT_RULES,
@@ -130,7 +131,9 @@ export const snippetFor = (
 ): string =>
   JSON.stringify(
     {
-      plugins: strict ? [...OXLINT_STRICT_PLUGINS] : ['typescript'],
+      plugins: strict
+        ? [...OXLINT_STRICT_PLUGINS]
+        : [...OXLINT_REQUIRED_PLUGINS],
       options: REQUIRED_CONFIG.options,
       rules: {
         ...REQUIRED_CONFIG.rules,
@@ -183,12 +186,14 @@ export const mergeOxlintConfig = (
   const warnings: string[] = []
 
   // plugins: when set it replaces oxlint's defaults, so add to it; when unset
-  // `typescript` is already on by default and stays that way.
+  // `typescript` and `unicorn` are already on by default and stay that way.
   if (config.plugins !== undefined) {
     if (!Array.isArray(config.plugins)) {
       return { kind: 'unsafe', reason: '"plugins" is not an array' }
     }
-    for (const plugin of strict ? OXLINT_STRICT_PLUGINS : ['typescript']) {
+    for (const plugin of strict
+      ? OXLINT_STRICT_PLUGINS
+      : OXLINT_REQUIRED_PLUGINS) {
       if (!config.plugins.includes(plugin)) {
         config.plugins.push(plugin)
         changed = true
@@ -224,15 +229,9 @@ export const mergeOxlintConfig = (
         : 'error'
       changed = true
     }
-    const value = rules[rule]
-    const defeat = DEFEATING_OPTIONS[rule]
-    if (defeat && Array.isArray(value)) {
-      for (const o of value.slice(1).flat()) {
-        if (isObject(o) && o[defeat.option] === defeat.value) {
-          delete o[defeat.option]
-          changed = true
-        }
-      }
+    for (const { holder, defeat } of defeatingOptionsIn(rule, rules[rule])) {
+      delete holder[defeat.option]
+      changed = true
     }
   }
   let addedPolicyRule = false
@@ -369,7 +368,10 @@ export const mergeOxlintConfig = (
         ) {
           continue
         }
-        if (level !== undefined && !isError(level)) {
+        if (
+          (level !== undefined && !isError(level)) ||
+          defeatingOptionsIn(rule, level).length > 0
+        ) {
           warnings.push(
             `an override for ${JSON.stringify(override.files ?? [])} lowers ${rule}; left as is, remove it`
           )

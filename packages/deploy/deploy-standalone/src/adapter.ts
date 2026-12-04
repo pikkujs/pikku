@@ -560,7 +560,7 @@ export class StandaloneProviderAdapter implements ProviderAdapter {
   readonly deployDirName = 'standalone'
   readonly singleUnit = true
   readonly frontends = {
-    kinds: ['spa', 'static'],
+    kinds: ['spa', 'static', 'ssr'],
     embedded: true,
   } as const
   readonly supportedRuntimes = ['bun'] as const
@@ -626,7 +626,9 @@ export class StandaloneProviderAdapter implements ProviderAdapter {
       `import { PikkuBunServer } from '@pikku/bun-server'`,
       `import { installEventHubDistributor } from '@pikku/core/internal/event-hub'`,
       ...(ctx.frontend
-        ? [`import { frontendAssets } from '${STANDALONE_FRONTEND_MANIFEST}'`]
+        ? [
+            `import { frontendAssets${ctx.frontend.ssr ? ', frontendServer' : ''} } from '${STANDALONE_FRONTEND_MANIFEST}'`,
+          ]
         : []),
       ...(ctx.embedded
         ? [
@@ -710,7 +712,7 @@ export class StandaloneProviderAdapter implements ProviderAdapter {
             ``,
           ]
         : []),
-      `  const server = new PikkuBunServer({ ...config, port, hostname${ctx.frontend ? ', staticMounts' : ''} }, logger, { ${ctx.mcpServerOption.replace(/,\s*$/, '')} })`,
+      `  const server = new PikkuBunServer({ ...config, port, hostname${ctx.frontend ? ', staticMounts' : ''}${ctx.frontend?.ssr ? ', frontendFetch: (request: Request) => frontendServer.fetch(request)' : ''} }, logger, { ${ctx.mcpServerOption.replace(/,\s*$/, '')} })`,
       `  await server.init()`,
       `  await singletonServices.schedulerService?.start()`,
       `  await singletonServices.triggerService?.start()`,
@@ -786,8 +788,14 @@ export class StandaloneProviderAdapter implements ProviderAdapter {
 
     // Find the unit dir with the bundle
     const entries = await readdir(buildDir)
+    // An earlier run's `<unit>-dist` output sits beside the unit with its own bundle.js.
     const unitDirName = entries.find(
-      (e) => !e.startsWith('.') && existsSync(join(buildDir, e, 'bundle.js'))
+      (e) =>
+        !e.startsWith('.') &&
+        !(
+          e.endsWith('-dist') && entries.includes(e.slice(0, -'-dist'.length))
+        ) &&
+        existsSync(join(buildDir, e, 'bundle.js'))
     )
     if (!unitDirName) {
       return {

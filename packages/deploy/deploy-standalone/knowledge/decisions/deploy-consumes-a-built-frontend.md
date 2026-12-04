@@ -9,7 +9,7 @@ tags: [frontend, deploy, standalone, cli]
 
 A `frontends` entry in `pikku.config.json` names a **directory of built
 output** — `dist`, relative to the frontend's `cwd` — not a build to run. The
-entry that sets `serve` (`{ "cwd": "web", "dist": "dist", "serve": {} }`) is
+entry that sets `serve` (`{ "cwd": "web", "dist": "dist", "serve": true }`) is
 the one a server mounts. `pikku deploy` reads that directory. It does not run `vite build`, does
 not shell out to a package manager, and fails with a plain error if the
 directory is absent rather than trying to produce it.

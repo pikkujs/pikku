@@ -149,10 +149,25 @@ prefix, everything else under `/api/*` reaches the pikku server unprefixed. Get
 this wrong and sign-in fails on one app only, which is a miserable thing to debug.
 
 To serve one frontend from the pikku server's own origin instead — one binary,
-one hostname, first-party cookies — give its `frontends` entry `"serve": {}`
+one hostname, first-party cookies — give its `frontends` entry `"serve": true`
 (`urlPrefix` defaults to `/`, `spaFallback` to true). `pikku serve`, `pikku dev`
 and a standalone deploy then mount its built `dist`. `pikku app build` makes it, so
 build the frontend first. Only one entry may set `serve`.
+
+A `kind: "ssr"` frontend with `"serve": true` deploys through `standalone` only
+(`pikku serve` refuses it). The binary renders it in process: `dist/client/` is
+embedded, and every request no asset or wired route claims goes to the
+`fetch(request)` of the default export of `dist/server/server.js`, which is what
+TanStack Start builds. `/api` stays the backend's: `/api/*` reaches a route wired
+under `/api` as written, and any other one without the prefix. A proxy in front
+of the binary must forward `/api` untouched. Because every backend route also
+answers under `/api`, a proxy rule matching raw paths has to cover both forms. A
+method no route is wired for on a backend path is rendered by the frontend. The
+`serve.urlPrefix` of an ssr frontend must be `/`.
+
+Do not build the SSR origin from the `Host` header, which the client chooses. The
+generated `rpc.gen.ts` derives it from the request, so pin `Host` in a proxy
+before exposing the binary to untrusted clients.
 
 To ship an app as a desktop or Android app, read the native-app reference (see SKILL.md).
 
