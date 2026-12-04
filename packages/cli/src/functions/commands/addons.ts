@@ -68,6 +68,34 @@ export function addonSource(
   return { kind: 'package', packageName: addonPackageName(arg) }
 }
 
+/** A package name, optionally with an exact version or tag (`@1.2.0`, `@next`). */
+const NPM_NAME =
+  /^(@[a-z0-9-~][a-z0-9-._~]*\/)?[a-z0-9-~][a-z0-9-._~]*(@[A-Za-z0-9.+-]+)?$/
+
+/**
+ * Runs `<package manager> <command> <packages>`. On Windows the managers are
+ * `.cmd` shims, which only run through a shell, so the names are checked to be
+ * plain npm package names first: nothing in them reaches the shell as syntax.
+ */
+export function runPackageManager(
+  packageManager: string,
+  command: 'add' | 'remove',
+  packageNames: string[],
+  cwd: string
+): boolean {
+  const windows = process.platform === 'win32'
+  if (windows && !packageNames.every((name) => NPM_NAME.test(name))) {
+    return false
+  }
+  return (
+    spawnSync(packageManager, [command, ...packageNames], {
+      cwd,
+      stdio: 'inherit',
+      shell: windows,
+    }).status === 0
+  )
+}
+
 export function addonPackageName(name: string): string {
   if (name.startsWith('@') || name.includes('addon-')) return name
   return `@pikku/addon-${name.replace(/^addon-/, '')}`
@@ -293,22 +321,13 @@ export const pikkuAddonsAdd = pikkuSessionlessFunc<
       }
       const version = chain.length === 0 ? source.version : undefined
       const spec = version ? packageName + '@' + version : packageName
+      const exact = version
+        ? [packageManager === 'npm' ? '--save-exact' : '--exact']
+        : []
       logger.info(`${packageManager} add ${spec} (${packageDir})`)
-      const added = spawnSync(
-        packageManager,
-        [
-          'add',
-          spec,
-          ...(version
-            ? [packageManager === 'npm' ? '--save-exact' : '--exact']
-            : []),
-        ],
-        {
-          cwd: packageDir,
-          stdio: 'inherit',
-        }
-      )
-      if (added.status !== 0) {
+      if (
+        !runPackageManager(packageManager, 'add', [spec, ...exact], packageDir)
+      ) {
         logger.error(`${packageManager} add ${packageName} failed`)
         process.exit(1)
       }
@@ -375,10 +394,7 @@ export const pikkuAddonsAdd = pikkuSessionlessFunc<
     const undo = () => {
       for (const file of wroteFiles) rmSync(file, { force: true })
       if (addedPackages.length) {
-        spawnSync(packageManager, ['remove', ...addedPackages], {
-          cwd: packageDir,
-          stdio: 'inherit',
-        })
+        runPackageManager(packageManager, 'remove', addedPackages, packageDir)
       }
     }
     if (missing.length) {
@@ -445,12 +461,7 @@ export const pikkuAddonsRemove = pikkuSessionlessFunc<{ name: string }, void>({
       packageDirs: [...new Set([packageDir, root])],
       removeDependency: (packageName, dir) => {
         logger.info(`${packageManager} remove ${packageName} (${dir})`)
-        return (
-          spawnSync(packageManager, ['remove', packageName], {
-            cwd: dir,
-            stdio: 'inherit',
-          }).status === 0
-        )
+        return runPackageManager(packageManager, 'remove', [packageName], dir)
       },
       regenerate: () => {
         const cli = currentCliInvocation()

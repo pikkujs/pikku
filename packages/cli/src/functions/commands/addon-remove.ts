@@ -17,8 +17,28 @@ export interface WiredAddon {
   text: string
 }
 
-const stringField = (text: string, key: string): string | undefined =>
-  text.match(new RegExp(`${key}:\\s*'([^']+)'`))?.[1]
+/** A string literal, single- or double-quoted. */
+const STRING = `'([^']+)'|"([^"]+)"`
+
+const stringField = (text: string, key: string): string | undefined => {
+  const match = text.match(new RegExp(`\\b${key}:\\s*(?:${STRING})`))
+  return match?.[1] ?? match?.[2]
+}
+
+/** The `uses` map of a wireAddon file, `{ alias: wired name }`. */
+export const usesEntries = (text: string): Record<string, string> => {
+  const body = text.match(/\buses:\s*\{([^}]*)\}/)?.[1]
+  if (!body) return {}
+  const entries: Record<string, string> = {}
+  const entry = new RegExp(
+    `(?:${STRING}|([A-Za-z_$][\\w$]*))\\s*:\\s*(?:${STRING})`,
+    'g'
+  )
+  for (const m of body.matchAll(entry)) {
+    entries[m[1] ?? m[2] ?? m[3]!] = m[4] ?? m[5]!
+  }
+  return entries
+}
 
 /** Every `*.addon.ts` in `dir` that wires an add-on. */
 export function wiredAddons(dir: string): WiredAddon[] {
@@ -40,24 +60,29 @@ export function findWiredAddon(
   wired: WiredAddon[],
   arg: string
 ): WiredAddon | undefined {
+  // What `arg` names exactly wins over the short-name expansion (stripe -> @pikku/addon-stripe).
   const packageName = addonPackageName(arg)
   return (
-    wired.find((addon) => addon.packageName === packageName) ??
-    wired.find((addon) => addon.packageName === arg || addon.name === arg)
+    wired.find((addon) => addon.packageName === arg || addon.name === arg) ??
+    wired.find((addon) => addon.packageName === packageName)
   )
 }
 
-/** The other wired add-ons that name `target` in their `uses`. */
+/**
+ * The other wired add-ons whose `uses` point at `target`: a value is the name
+ * an add-on is wired under; the key is the alias, often the package name.
+ */
 export function addonsUsing(
   wired: WiredAddon[],
   target: WiredAddon
 ): WiredAddon[] {
-  return wired.filter(
-    (addon) =>
-      addon.file !== target.file &&
-      addon.text.includes(`'${target.packageName}'`) &&
-      /uses:\s*\{/.test(addon.text)
-  )
+  return wired.filter((addon) => {
+    if (addon.file === target.file) return false
+    const uses = usesEntries(addon.text)
+    return (
+      Object.values(uses).includes(target.name) || target.packageName in uses
+    )
+  })
 }
 
 export interface RemoveAddonOptions {
@@ -153,6 +178,11 @@ export function removeAddon(options: RemoveAddonOptions): RemoveAddonResult {
 
   rmSync(target.file, { force: true })
   options.log(`removed ${target.file}`)
+  if (!dirs.length) {
+    options.log(
+      `No package.json in ${options.packageDirs.join(', ')} lists ${target.packageName}, so no package was removed. If it is declared elsewhere (a workspace root, say), remove it there.`
+    )
+  }
   for (const dir of dirs) {
     if (!options.removeDependency(target.packageName, dir)) {
       putBack()
