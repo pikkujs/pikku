@@ -330,6 +330,10 @@ ${signature.open}${body}
   },
 })`
 
+/** The fields a write can name, as an array literal. */
+const fieldNames = (collection: CollectionModel): string =>
+  `[${collection.fields.map((field) => `'${field.name}'`).join(', ')}]`
+
 const createSource = (
   model: CollectionsModel,
   collection: CollectionModel,
@@ -356,12 +360,14 @@ ${values}
     ? `    const id = crypto.randomUUID()
     await collectionWrite('create', () =>
       ${insert}
-        .execute()
+        .execute(),
+      ${fieldNames(collection)}
     )`
     : `    const { ${primaryKey}: id } = await collectionWrite('create', () =>
       ${insert}
         .returning('${primaryKey}')
-        .executeTakeFirstOrThrow()
+        .executeTakeFirstOrThrow(),
+      ${fieldNames(collection)}
     )`
   return mutation(
     collection,
@@ -475,7 +481,8 @@ ${set}
       })
       .where('${primaryKey}', '=', id)
 ${unchanged}    const { numUpdatedRows } = await collectionWrite('update', () =>
-      query.executeTakeFirstOrThrow()
+      query.executeTakeFirstOrThrow(),
+      ${fieldNames(collection)}
     )
     if (!numUpdatedRows) {
 ${

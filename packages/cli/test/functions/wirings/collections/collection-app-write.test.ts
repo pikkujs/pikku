@@ -433,6 +433,21 @@ for (const engine of ['sqlite', 'postgres'] as Engine[]) {
         assert.deepEqual(fieldsOf(again), ['slug:taken'])
       })
 
+      test('a taken value in a two-word field is named by the field, not the column', async () => {
+        const row = await create({ urlSlug: 'summer-retreat' })
+        const taken = await refusedWith(409, 'createCollectionOffering', {
+          values: values({ urlSlug: 'summer-retreat' }),
+        })
+        assert.deepEqual(fieldsOf(taken), ['urlSlug:taken'])
+        const other = await create()
+        const again = await refusedWith(409, 'updateCollectionOffering', {
+          id: other.id,
+          patch: { urlSlug: 'summer-retreat' },
+        })
+        assert.deepEqual(fieldsOf(again), ['urlSlug:taken'])
+        assert.equal((await get(row.id)).urlSlug, 'summer-retreat')
+      })
+
       test('a link to a record that is gone is named by its field', async () => {
         const gone = await refusedWith(422, 'createCollectionOffering', {
           values: values({ therapistId: 'nobody-here' }),
