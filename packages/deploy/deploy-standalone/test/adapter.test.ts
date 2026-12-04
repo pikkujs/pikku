@@ -7,7 +7,6 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { StandaloneProviderAdapter } from '../src/adapter.js'
-import { buildProductionFrontendServer } from '../src/frontend-server.js'
 
 const baseContext = {
   unit: { name: 'app', role: 'function' },
@@ -1032,7 +1031,7 @@ describe('StandaloneProviderAdapter compiled NODE_ENV', () => {
     }
   })
 
-  test("only a server-rendered frontend's server is built for production", async () => {
+  test('the binary reads production whatever it is run with', async () => {
     const buildDir = await mkdtemp(join(tmpdir(), 'pikku-standalone-ssr-env-'))
     tempDirs.push(buildDir)
     const unitDir = join(buildDir, 'app')
@@ -1057,25 +1056,14 @@ describe('StandaloneProviderAdapter compiled NODE_ENV', () => {
 
     assert.deepEqual(result.errors, [])
     const env = { ...process.env }
-    delete env.NODE_ENV
+    env.NODE_ENV = 'development'
     assert.equal(
       execFileSync(join(buildDir, 'app-dist', 'app'), {
         env,
         encoding: 'utf-8',
         timeout: 10_000,
       }),
-      'production development'
-    )
-  })
-
-  test('an asset manifest that cannot be read fails the build', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'pikku-standalone-ssr-manifest-'))
-    tempDirs.push(dir)
-    await mkdir(join(dir, 'frontend-assets.gen.js'))
-
-    await assert.rejects(
-      buildProductionFrontendServer(dir, './frontend-assets.gen.js'),
-      { code: 'EISDIR' }
+      'production production'
     )
   })
 })

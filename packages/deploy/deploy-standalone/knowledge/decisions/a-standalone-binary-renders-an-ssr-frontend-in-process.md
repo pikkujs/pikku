@@ -39,15 +39,11 @@ cookies included, wherever it names. The generated `rpc.gen.ts` does derive it
 from the request, so a binary reachable by untrusted clients needs a proxy in
 front that pins `Host`.
 
-Because that bare `react` is resolved by bun, and bun fixes
-`process.env.NODE_ENV` as `development` unless told otherwise, the server is
-first built on its own with it defined as `production`, and the compile takes
-that. The define covers only the ssr frontend's server and what it imports,
-React included. The backend is as it was: a `bundle.js` built by `Bun.build` (the
-CLI running under bun) already has `development` in place of
-`process.env.NODE_ENV`; one built by esbuild still holds the read, and the
-compile fixes it as `development`. Whether the backend should read `production`
-is a separate decision.
+Every standalone binary reads `process.env.NODE_ENV` as `production`, fixed at
+build time by the adapter's define on both the bundle and the compile. `bun
+build` would otherwise fix it as `development`, whatever the binary is run with:
+errors reached clients with their messages and stacks, and the bare `react` a
+frontend's server imports rendered with its development build.
 
 A rendered response may stay quiet while a deferred boundary or a server function
 works, so from the moment its body has been read until its response is sent, a

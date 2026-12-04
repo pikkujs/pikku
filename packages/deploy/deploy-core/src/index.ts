@@ -23,11 +23,6 @@ export type {
 } from './manifest.js'
 
 export {
-  FRONTEND_SERVER_EXPORT_PATTERN,
-  frontendServerExport,
-} from './frontend-server-export.js'
-
-export {
   REMOTE_JOB_INBOX_PATHS,
   unitWiresRemoteJobInbox,
 } from './remote-job-inbox.js'

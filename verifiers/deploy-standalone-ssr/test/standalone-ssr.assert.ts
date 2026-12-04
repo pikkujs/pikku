@@ -309,6 +309,24 @@ describe('the binary on its own', { timeout: 60_000 }, () => {
     }
   )
 
+  onBinary(
+    'keeps what an unexpected backend error says to itself',
+    async () => {
+      const response = await fetch(`${origin}/api/rpc/explode`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ data: null }),
+        signal: AbortSignal.timeout(10_000),
+      })
+
+      assert.equal(response.status, 500)
+      assert.doesNotMatch(
+        await response.text(),
+        /internal-detail|\bat \w|\.ts:\d/
+      )
+    }
+  )
+
   onBinary('renders with the production build of React', async () => {
     const probe = textOf(await html(await get('/')), 'react-build')
     assert.deepEqual(JSON.parse(probe!.replaceAll('&quot;', '"')), {

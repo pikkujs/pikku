@@ -12,7 +12,6 @@
  * No runtime needed on the target host.
  */
 import type { EntryGenerationContext, ProviderAdapter } from '@pikku/deploy'
-import { buildProductionFrontendServer } from './frontend-server.js'
 import {
   entryLifecycleVariable,
   nodeBuiltinExternals,
@@ -577,6 +576,15 @@ export class StandaloneProviderAdapter implements ProviderAdapter {
     this.platformServices = options.platformServices ?? []
   }
 
+  /**
+   * `bun build` fixes `process.env.NODE_ENV` as `development` unless told
+   * otherwise, which sends error details to clients and renders with React's
+   * development build.
+   */
+  getDefine(): Record<string, string> {
+    return { 'process.env.NODE_ENV': '"production"' }
+  }
+
   /** The modules the host named with `--platformServices`, if any. */
   platformServicesModule(): readonly string[] | undefined {
     return this.platformServices.length > 0 ? this.platformServices : undefined
@@ -879,12 +887,6 @@ export class StandaloneProviderAdapter implements ProviderAdapter {
     const { execFileSync } = await import('node:child_process')
     const binaryPath = join(outDir, appName)
     try {
-      if (existsSync(frontendDir)) {
-        await buildProductionFrontendServer(
-          outDir,
-          STANDALONE_FRONTEND_MANIFEST
-        )
-      }
       execFileSync(
         'bun',
         [
@@ -894,6 +896,10 @@ export class StandaloneProviderAdapter implements ProviderAdapter {
             ? [`--target=${process.env.PIKKU_COMPILE_TARGET}`]
             : []),
           '--minify',
+          ...Object.entries(this.getDefine()).flatMap(([name, value]) => [
+            '--define',
+            `${name}=${value}`,
+          ]),
           `--outfile=${binaryPath}`,
           join(outDir, 'bundle.js'),
         ],

@@ -11,3 +11,11 @@ export const getGreeting = pikkuSessionlessFunc<
     visitor: http?.request?.cookie('visitor') ?? 'anonymous',
   }),
 })
+
+export const explode = pikkuSessionlessFunc<void, void>({
+  expose: true,
+  auth: false,
+  func: async () => {
+    throw new Error('internal-detail-7f3a')
+  },
+})
