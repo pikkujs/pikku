@@ -47,6 +47,11 @@ describe('buildCollectionsModel', () => {
       'priceMinor',
       'imageKey',
       'currency',
+      'body',
+      'therapistId',
+      'internalCode',
+      'shortCode',
+      'updatedAt',
     ])
     assert.ok(offering!.readColumns.includes('updatedAt'))
     assert.ok(offering!.readColumns.includes('internalCode'))
@@ -329,18 +334,32 @@ describe('buildCollectionsModel', () => {
       /names a column twice/,
     ],
     [
-      'a filter on an unlisted column',
+      'a filter on personal data',
       (d) => {
-        d.offering.list.filter = ['body']
+        d.offering.list.filter = ['contactEmail']
       },
-      /list.filter names 'body', which is not in list.columns/,
+      /list.filter names 'contactEmail', which is personal data/,
     ],
     [
-      'a sort on an unlisted column',
+      'a filter on a secret column',
+      (d) => {
+        d.offering.list.filter = ['apiToken']
+      },
+      /list.filter names 'apiToken', which is secret/,
+    ],
+    [
+      'a filter on a column that is no column',
+      (d) => {
+        d.offering.list.filter = ['nope']
+      },
+      /which is no column of the table/,
+    ],
+    [
+      'a sort on a long text',
       (d) => {
         d.offering.list.sort = ['body']
       },
-      /list.sort names 'body'/,
+      /list.sort names 'body', which has no order/,
     ],
     [
       'a search on an unlisted column',

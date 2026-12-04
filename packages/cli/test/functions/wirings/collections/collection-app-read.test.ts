@@ -342,18 +342,26 @@ for (const engine of ['sqlite', 'postgres'] as Engine[]) {
         assert.equal(wrong.status, 401)
       })
 
-      test('rows carry the declared columns and nothing else', async () => {
+      test('rows carry every readable column, and no secret', async () => {
         const list = await app.rpc('listCollectionOffering', {}, as('super'))
         assert.deepEqual(Object.keys(list.body.rows[0]).sort(), [
+          'body',
           'currency',
           'featured',
           'id',
           'imageKey',
+          'internalCode',
+          'position',
           'priceMinor',
+          'salesUrl',
+          'slug',
           'startsAt',
           'status',
+          'therapistId',
           'title',
+          'updatedAt',
         ])
+        assert.equal(typeof list.body.totalCount, 'number')
         const get = await app.rpc(
           'getCollectionOffering',
           { id: 'o-1' },

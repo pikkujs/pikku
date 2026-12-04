@@ -350,7 +350,11 @@ describe('the generated collection functions', () => {
 
   test('a collection with nothing to filter, sort or search takes none', async () => {
     const declaration: any = testDeclaration()
-    declaration.therapist.list = { columns: ['name'] }
+    declaration.therapist.list = {
+      columns: ['name'],
+      filter: false,
+      sort: false,
+    }
     const { ListCollectionTherapistInput } = await schemas(model(declaration))
     assert.deepEqual(Object.keys(ListCollectionTherapistInput.shape), [
       'cursor',

@@ -3,25 +3,42 @@
  * as a schema, so the first build has it. The app's typecheck and a unit test
  * hold the two together.
  */
-export const DESCRIBE_SCHEMA = `const CollectionField = z.object({
+export const DESCRIBE_SCHEMA = `const CollectionFilterOperator = z.enum([
+  'equals',
+  'not',
+  'in',
+  'notIn',
+  'gt',
+  'gte',
+  'lt',
+  'lte',
+  'between',
+  'contains',
+  'startsWith',
+  'isEmpty',
+])
+
+const CollectionInput = z.enum([
+  'text',
+  'longtext',
+  'richtext',
+  'select',
+  'toggle',
+  'number',
+  'datetime',
+  'date',
+  'email',
+  'url',
+  'money',
+  'image',
+  'relation',
+  'tags',
+])
+
+const CollectionField = z.object({
   name: z.string(),
   label: z.string(),
-  input: z.enum([
-    'text',
-    'longtext',
-    'richtext',
-    'select',
-    'toggle',
-    'number',
-    'datetime',
-    'date',
-    'email',
-    'url',
-    'money',
-    'image',
-    'relation',
-    'tags',
-  ]),
+  input: CollectionInput,
   editable: z.boolean(),
   required: z.boolean(),
   nullable: z.boolean(),
@@ -40,6 +57,8 @@ export const DESCRIBE_SCHEMA = `const CollectionField = z.object({
   optionsFunction: z.string().optional(),
   target: z.string().optional(),
   untrusted: z.boolean().optional(),
+  filterable: z.array(CollectionFilterOperator).optional(),
+  sortable: z.boolean().optional(),
 })
 
 const Collection = z.object({
@@ -70,10 +89,23 @@ const Collection = z.object({
   ),
   list: z.object({
     columns: z.array(z.string()),
+    available: z.array(z.string()),
     filter: z.array(z.string()),
     sort: z.array(z.string()),
     search: z.array(z.string()),
   }),
+  system: z
+    .array(
+      z.object({
+        name: z.string(),
+        kind: z.enum(['id', 'created', 'updated']),
+        label: z.string(),
+        input: CollectionInput,
+        filterable: z.array(CollectionFilterOperator).optional(),
+        sortable: z.boolean().optional(),
+      })
+    )
+    .optional(),
   detail: z.array(z.string()),
   submitted: z.array(z.string()),
   groups: z.array(
