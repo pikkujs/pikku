@@ -1,0 +1,41 @@
+---
+type: decision
+title: A list filters and sorts by the type of each column, on every readable column by default
+description: list.filter and list.sort default to every readable column except personal data and secrets, the operators come from the column's type, and a list row holds every readable column
+tags: [collections, list, filter, sort]
+---
+
+# A list filters and sorts by the type of each column, on every readable column by default
+
+`list.filter` and `list.sort` default to every readable column of the table
+(text, number, money, date, timestamp, yes/no, choice, relation; a long text and
+a picture only for `isEmpty`, and not for sort). `pii` and secret, hashed,
+sealed and json columns are never filterable, sortable or in a row, and naming
+one in `list.filter` or `list.sort` fails the build. `false` turns filtering or
+sorting off, and a list of columns restricts it. A collection with `publicRead`
+and an addon's collection are not defaulted: only the fields the author lists,
+because a filter on any column is a value oracle for a reader with no session.
+
+The operators come from the column's type: `equals`, `not`, `in`, `notIn`,
+`isEmpty` everywhere (not on the primary key); `gt`, `gte`, `lt`, `lte` and
+`between` on numbers and times; `contains` on text, email and url;
+`startsWith` on text. `not` and `notIn` keep a row with no value, and `isEmpty`
+is a missing value, and an empty text too. An addon's handlers keep the
+operators they were written for.
+
+A row holds every readable column, so a screen can show one the author left out
+of `list.columns`; `list.columns` is only what is shown by default, and
+`list.available` names what a row holds. A description names each field's
+`filterable` operators and `sortable`, and `system` lists the reference number
+and the `createdAt` and `updatedAt` columns a table has.
+
+Text sorts without regard to case and with numbers inside it by value. SQLite
+builds a key by a recursive query that pads each run of digits, Postgres by a
+regular expression (no ICU collation is needed), any other engine by length
+then text. A number or a time sorts by value, a missing value comes last in
+both directions, a relation sorts by the title of the record it links, and the
+primary key breaks every tie.
+
+A list answers `{ rows, nextCursor, totalCount }`, the count being the rows
+that match the filter and search, whatever the page. The cursor is an offset
+into the same query, so a screen that changes the filter or sort starts over.

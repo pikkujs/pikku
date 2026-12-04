@@ -3,7 +3,10 @@
  * and the zod each input accepts.
  */
 import { ZOD_FORMATS, type ZodFormat } from '../../db/zod-codegen.js'
-import type { CollectionImageType } from '@pikku/core/collections'
+import type {
+  CollectionImageType,
+  CollectionInputKind,
+} from '@pikku/core/collections'
 import type { CollectionColumn } from './collection-model.types.js'
 
 /** The shape a value has in a request or a response, whatever the engine stores. */
@@ -104,14 +107,83 @@ export const valueSchema = (column: CollectionColumn): string => {
   return stringSchema(column)
 }
 
-/** The filter operators that mean something for a column. */
-export const filterOperators = (column: CollectionColumn): string[] => {
+/** What a list filter may compare a column with, in the order a description names them. */
+export const FILTER_OPERATORS = [
+  'equals',
+  'not',
+  'in',
+  'notIn',
+  'gt',
+  'gte',
+  'lt',
+  'lte',
+  'between',
+  'contains',
+  'startsWith',
+  'isEmpty',
+] as const
+
+const NO_BEHAVIOUR: CollectionInputKind[] = ['longtext', 'richtext', 'image']
+
+/** Whether an input kind is a column no order means anything for. */
+export const unordered = (input: CollectionInputKind): boolean =>
+  NO_BEHAVIOUR.includes(input)
+
+/**
+ * The filter operators that mean something for a column, given the input kind
+ * a screen shows it with. `basic` is the set an addon's handlers were written
+ * for.
+ */
+export const filterOperators = (
+  column: CollectionColumn,
+  input: CollectionInputKind = 'text',
+  basic = false
+): string[] => {
   const kind = valueKind(column)
-  if (kind === 'boolean') return ['equals']
+  if (basic) {
+    if (kind === 'boolean') return ['equals']
+    const ordered =
+      !column.enum &&
+      (kind === 'number' || kind === 'datetime' || column.format === 'isoDate')
+    return ['equals', 'in', ...(ordered ? ['gt', 'gte', 'lt', 'lte'] : [])]
+  }
+  if (unordered(input)) return ['isEmpty']
+  const empty = column.primaryKey ? [] : ['isEmpty']
+  if (kind === 'boolean') return ['equals', 'not', ...empty]
   const ordered =
     !column.enum &&
+    !column.references &&
     (kind === 'number' || kind === 'datetime' || column.format === 'isoDate')
-  return ['equals', 'in', ...(ordered ? ['gt', 'gte', 'lt', 'lte'] : [])]
+  if (ordered) {
+    return [
+      'equals',
+      'not',
+      'in',
+      'notIn',
+      'gt',
+      'gte',
+      'lt',
+      'lte',
+      'between',
+      ...empty,
+    ]
+  }
+  const text =
+    column.family === 'text' &&
+    !column.enum &&
+    !column.references &&
+    !column.primaryKey
+  const startsWith =
+    text && column.format !== 'email' && column.format !== 'url'
+  return [
+    'equals',
+    'not',
+    'in',
+    'notIn',
+    ...(text ? ['contains'] : []),
+    ...(startsWith ? ['startsWith'] : []),
+    ...empty,
+  ]
 }
 
 const IMAGE_EXTENSIONS: Record<CollectionImageType, string> = {

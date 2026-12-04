@@ -146,10 +146,18 @@ export interface CollectionShape<Column extends string> {
   badge?: Column
   list: {
     columns: readonly Column[]
-    /** Listed columns a caller may filter on. */
-    filter?: readonly Column[]
-    /** Listed columns a caller may sort by. */
-    sort?: readonly Column[]
+    /**
+     * Columns a caller may filter on. Left out, every readable column of a
+     * type with filter behaviour, except `pii` ones, and none on a collection
+     * with `publicRead`. `false` turns filtering off.
+     */
+    filter?: readonly Column[] | false
+    /**
+     * Columns a caller may sort by. Left out, every readable column that has
+     * an order, except `pii` ones, and none on a collection with `publicRead`.
+     * `false` turns sorting off.
+     */
+    sort?: readonly Column[] | false
     /** Listed text columns a search looks in. */
     search?: readonly Column[]
   }
@@ -275,6 +283,42 @@ export interface CollectionFieldDescription {
   target?: string
   /** A visitor wrote it: render it as text, never as markup. */
   untrusted?: boolean
+  /**
+   * The filter operators a list request takes on this field. Absent or empty:
+   * the field cannot be filtered.
+   */
+  filterable?: CollectionFilterOperator[]
+  /** A list request may sort by this field. */
+  sortable?: boolean
+}
+
+/** What a list filter leaf compares a column with: `{ <column>: { <operator>: <value> } }`. */
+export type CollectionFilterOperator =
+  | 'equals'
+  | 'not'
+  | 'in'
+  | 'notIn'
+  | 'gt'
+  | 'gte'
+  | 'lt'
+  | 'lte'
+  | 'between'
+  | 'contains'
+  | 'startsWith'
+  | 'isEmpty'
+
+/**
+ * A column every record has, apart from the declared fields: its reference
+ * number, and when it was created and last changed.
+ */
+export interface CollectionSystemFieldDescription {
+  name: string
+  kind: 'id' | 'created' | 'updated'
+  label: string
+  /** How a screen shows it, as the input of a field does. */
+  input: CollectionInputKind
+  filterable?: CollectionFilterOperator[]
+  sortable?: boolean
 }
 
 export interface CollectionActionDescription {
@@ -307,11 +351,16 @@ export interface CollectionDescription {
   }
   actions: CollectionActionDescription[]
   list: {
+    /** What a list shows by default. */
     columns: string[]
+    /** Every column a list row holds, which `columns` is a part of. */
+    available: string[]
     filter: string[]
     sort: string[]
     search: string[]
   }
+  /** The reference number and, when the table has them, the creation and change times. */
+  system?: CollectionSystemFieldDescription[]
   detail: string[]
   submitted: string[]
   groups: { label: string; fields: string[] }[]
