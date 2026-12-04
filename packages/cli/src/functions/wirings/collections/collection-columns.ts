@@ -76,8 +76,9 @@ const numberSchema = (column: CollectionColumn): string => {
   ].join('')
 }
 
+// A pattern or a format says itself what the text is; a minimum of 0 allows the empty.
 const isRequiredText = (column: CollectionColumn, format: string | undefined) =>
-  column.minLength === undefined &&
+  (column.minLength ?? 1) >= 1 &&
   column.pattern === undefined &&
   !format &&
   !column.nullable &&
@@ -95,7 +96,9 @@ const stringSchema = (column: CollectionColumn): string => {
     format === 'url' ? WEB_URL : '',
     column.minLength !== undefined ? `.min(${column.minLength})` : '',
     // A required text is something: neither empty nor only spaces.
-    isRequiredText(column, format) ? '.min(1)' : '',
+    isRequiredText(column, format) && column.minLength === undefined
+      ? '.min(1)'
+      : '',
     column.maxLength !== undefined ? `.max(${column.maxLength})` : '',
     column.pattern !== undefined
       ? `.regex(new RegExp(${JSON.stringify(column.pattern)}))`

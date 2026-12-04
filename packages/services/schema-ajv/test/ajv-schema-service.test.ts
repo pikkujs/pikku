@@ -152,4 +152,46 @@ describe('AjvSchemaService', () => {
       { path: ['body'], rule: 'maxLength', limit: 3 },
     ])
   })
+
+  const refusal = (schema: any, value: any) => {
+    const service = new AjvSchemaService(mockLogger)
+    service.compileSchema('S', schema)
+    try {
+      service.validateSchema('S', value)
+    } catch (error: any) {
+      return error.payload.fields
+    }
+    assert.fail('expected a refusal')
+  }
+
+  test('a failure no child names is kept as invalid', () => {
+    assert.deepEqual(
+      refusal(
+        {
+          type: 'object',
+          properties: { name: { not: { const: 'reserved' } } },
+        },
+        { name: 'reserved' }
+      ),
+      [{ path: ['name'], rule: 'invalid' }]
+    )
+  })
+
+  test('a property named by an empty string, or with a slash, keeps its own path', () => {
+    const fields = refusal(
+      {
+        type: 'object',
+        properties: {
+          '': { type: 'string' },
+          'a/b': { type: 'string' },
+          a: { type: 'object', properties: { b: { type: 'string' } } },
+        },
+      },
+      { '': 1, 'a/b': 1, a: { b: 1 } }
+    )
+    assert.deepEqual(
+      fields.map((f: any) => f.path),
+      [[''], ['a/b'], ['a', 'b']]
+    )
+  })
 })

@@ -17,6 +17,7 @@ import {
   writeAddonCollection,
 } from '../../../../src/functions/wirings/collections/collection-addon.js'
 import { collectionScopeTree } from '../../../../src/functions/wirings/collections/serialize-collection-scopes.js'
+import { serializeCollectionFunctions } from '../../../../src/functions/wirings/collections/serialize-collection-functions.js'
 
 type Data = Record<string, any>
 
@@ -192,6 +193,32 @@ describe("an app's opt-in", () => {
         )
       }
     }
+  })
+
+  test("names a taken value by the field, not the handler's column", () => {
+    const source = serializeCollectionFunctions(
+      host({ notesNote: { from: 'notes' } }),
+      {
+        functionLeaf: '#pikku/function',
+        authLeaf: '#pikku/auth',
+        errorLeaf: '#pikku/error',
+        schemas: './s.js',
+        runtime: './r.js',
+        checkModule: (module) => module,
+      },
+      []
+    )
+    const lists = [
+      ...source.matchAll(
+        /collectionWrite\('(\w+)'(?:(?!collectionWrite)[\s\S])*?\n {6}(\[.*\])\n {4}\)/g
+      ),
+    ].map((m) => `${m[1]} ${m[2]}`)
+    assert.deepEqual(lists, [
+      'create ["title","body"]',
+      'update ["title","body"]',
+      'update ["remindAt"]',
+      'update []',
+    ])
   })
 
   test('cannot ask for a collection the addon does not publish', () => {

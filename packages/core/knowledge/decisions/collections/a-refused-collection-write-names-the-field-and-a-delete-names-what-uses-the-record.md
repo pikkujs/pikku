@@ -15,7 +15,7 @@ A person editing a site's content has to be told which field is wrong, not that
 `imageBroken`, `nothingChanged`). A screen words each rule itself; the
 `message` is for logs and is never shown. The schema services now keep every
 problem (ajv `allErrors`, cfworker without short circuit) and drop the
-wrapper keywords (`properties`, `anyOf`), so a form can mark each field at once.
+wrapper keywords (`properties`, `anyOf`) when a child names the failure, so a form can mark each field at once; a failure no named rule covers (`maxItems`, a `not` with no child) stays, as `invalid`.
 A unique refusal is read back into its field from SQLite's message and
 Postgres's detail; neither is repeated to the caller.
 

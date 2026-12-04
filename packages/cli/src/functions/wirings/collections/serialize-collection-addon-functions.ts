@@ -131,6 +131,14 @@ ${body}
   },
 })`
 
+/** The fields a unique refusal is named by, rather than the handler's columns. */
+const fieldNames = (collection: CollectionModel): string =>
+  JSON.stringify(
+    collection.fields
+      .map((field) => field.name)
+      .filter((name) => name !== 'tags')
+  )
+
 const createSource = (collection: CollectionModel, alias: Alias) => {
   const { name, label, primaryKey } = collection
   const id = `answer.${primaryKey}`
@@ -145,7 +153,8 @@ const createSource = (collection: CollectionModel, alias: Alias) => {
         { kysely, logger },
         { values: ${given(collection, 'values')} },
         session
-      )
+      ),
+      ${fieldNames(collection)}
     )
     const answer = ${record(collection)}
     await collectionAudit(auditLog, 'created', '${name}', ${id}, Object.keys(values))
@@ -169,7 +178,8 @@ const updateSource = (collection: CollectionModel, alias: Alias) => {
         { kysely, logger },
         { id, patch: ${given(collection, 'patch')}${version ? ', expectedUpdatedAt' : ''} },
         session
-      )
+      ),
+      ${fieldNames(collection)}
     )
     const answer = ${record(collection)}
     await collectionAudit(auditLog, 'updated', '${name}', id, changed)
@@ -216,7 +226,8 @@ const actionSource = (
         { kysely, logger },
         { id, input: ${taken ? `collectionPick(input, ${upperSnake(name)}_ACTION_KINDS)` : '{}'} },
         session
-      )
+      ),
+      ${JSON.stringify(action.input)}
     )
     const answer = ${record(collection)}
     await collectionAuditAction(auditLog, '${action.name}', '${name}', id)

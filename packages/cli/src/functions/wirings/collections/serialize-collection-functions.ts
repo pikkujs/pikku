@@ -514,7 +514,11 @@ ${collection.linkedFrom
       ? model.collections.find((c) => c.name === link.collection)
       : undefined
     const check = other?.checks.read
-    return `  { table: '${link.table}', column: '${link.column}', collection: ${other ? `'${other.name}'` : 'null'}, label: ${other ? JSON.stringify(other.label) : 'null'}${check ? `, check: ${alias(check)}` : ''} },`
+    const own =
+      link.table === collection.name
+        ? `, primaryKey: '${collection.primaryKey}'`
+        : ''
+    return `  { table: '${link.table}', column: '${link.column}', collection: ${other ? `'${other.name}'` : 'null'}, label: ${other ? JSON.stringify(other.label) : 'null'}${check ? `, check: ${alias(check)}` : ''}${own} },`
   })
   .join('\n')}
 ]`

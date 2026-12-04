@@ -558,6 +558,12 @@ const buildCollection = (
           `edit.${column}: an image key is up to ${keyLength} characters and the column holds ${declared.maxLength}`
         )
       }
+      if (
+        settings.public !== undefined &&
+        typeof settings.public !== 'boolean'
+      ) {
+        refuse(`edit.${column}: 'public' must be true or false`)
+      }
       field.image = {
         bucket: String(bucket),
         accept: Array.isArray(accept) ? (accept as CollectionImageType[]) : [],

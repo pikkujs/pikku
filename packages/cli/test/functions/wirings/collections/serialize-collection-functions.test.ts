@@ -427,6 +427,24 @@ describe('the generated collection functions', () => {
     )
   })
 
+  test('a record that points at itself is not counted against its own delete', () => {
+    const declaration: any = testDeclaration()
+    declaration.therapist.delete = true
+    const tables: any = testTables()
+    tables.therapist.columns.mentorId = { references: 'therapist.id' }
+    const source = functions(
+      buildCollectionsModel({ declaration, tables, buckets: ['site'] })
+    )
+    assert.match(
+      source,
+      /\{ table: 'therapist', column: 'mentorId', collection: 'therapist', label: "[^"]+"(, check: \w+)?, primaryKey: 'id' \}/
+    )
+    assert.match(
+      source,
+      /\{ table: 'offering', column: 'therapistId', collection: 'offering', label: "Offerings", check: appCheck0 \},/
+    )
+  })
+
   test('a required text is neither empty nor only spaces', async () => {
     const { CreateCollectionOfferingInput: input } = await schemas()
     const ok = { values: { title: 'Breath' } }

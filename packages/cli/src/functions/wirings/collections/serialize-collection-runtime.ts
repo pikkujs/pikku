@@ -206,7 +206,9 @@ export const collectionRowPreviews = async (
     visibility: 'public' | 'private'
   }[]
 ): Promise<Record<string, Record<string, string | null>>> => {
-  const previews: Record<string, Record<string, string | null>> = {}
+  // No prototype, so a key such as \`__proto__\` is an entry like any other.
+  const previews: Record<string, Record<string, string | null>> =
+    Object.create(null)
   for (const row of rows) {
     const links: Record<string, string | null> = {}
     for (const field of fields) {
@@ -582,6 +584,11 @@ export interface CollectionLinkSource {
   label: string | null
   /** The app's read check of that collection, when it has one. */
   check?: CollectionAppCheck
+  /**
+   * The primary key, when the table is the collection's own: a record that
+   * points at itself goes with it, so it is not counted.
+   */
+  primaryKey?: string
 }
 
 /**
@@ -600,11 +607,12 @@ export const collectionLinks = async (
 > => {
   const linked = []
   for (const source of sources) {
-    const row = await db
+    let query = db
       .selectFrom(source.table)
       .select(sql<number>\`count(*)\`.as('count'))
       .where(source.column, '=', id)
-      .executeTakeFirst()
+    if (source.primaryKey) query = query.where(source.primaryKey, '!=', id)
+    const row = await query.executeTakeFirst()
     const count = Number(row?.count ?? 0)
     if (count === 0) continue
     const readable =
