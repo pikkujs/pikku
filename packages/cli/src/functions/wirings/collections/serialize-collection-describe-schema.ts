@@ -54,6 +54,7 @@ const Collection = z.object({
   functions: z.object({
     list: z.string(),
     get: z.string(),
+    links: z.string().optional(),
     create: z.string().optional(),
     update: z.string().optional(),
     delete: z.string().optional(),
@@ -80,6 +81,7 @@ const Collection = z.object({
   ),
   pii: z.array(z.string()),
   deletesAlso: z.array(z.string()),
+  linkedFrom: z.array(z.object({ collection: z.string(), field: z.string() })),
   fields: z.array(CollectionField),
 })
 

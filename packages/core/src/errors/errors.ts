@@ -312,12 +312,59 @@ addError(RequestTimeoutError, {
   message: 'The request timeout has expired.',
 })
 
+/** Why one value was refused. `path` names the value, from the top of the request. */
+export type FieldRule =
+  | 'required'
+  | 'type'
+  | 'minLength'
+  | 'maxLength'
+  | 'format'
+  | 'pattern'
+  | 'enum'
+  | 'minimum'
+  | 'maximum'
+  | 'linkGone'
+  | 'taken'
+  | 'imageMissing'
+  | 'imageType'
+  | 'imageSize'
+  | 'imageBroken'
+  | 'nothingChanged'
+  | 'invalid'
+
+/** One refused value. `limit` is the bound that was crossed, where there is one. */
+export interface FieldProblem {
+  path: string[]
+  rule: FieldRule
+  limit?: number
+}
+
+/** What a {@link ConflictError} says beyond its message. */
+export interface ConflictPayload {
+  fields?: FieldProblem[]
+  /** The collections whose records still refer to the one being deleted. */
+  linked?: Array<{
+    collection: string | null
+    label: string | null
+    field: string
+    count: number
+  }>
+}
+
 /**
  * The request conflicts with the current state of the resource, such as a
  * duplicate or a stale write. Answers 409.
  * @group Error
  */
-export class ConflictError extends PikkuError {}
+export class ConflictError extends PikkuError {
+  /** Which values clash, or what still refers to the record, when that is known. */
+  public payload?: ConflictPayload
+
+  constructor(message?: string, payload?: ConflictPayload) {
+    super(message)
+    if (payload) this.payload = payload
+  }
+}
 addError(ConflictError, {
   status: 409,
   message:
@@ -417,7 +464,15 @@ addError(ExpectationFailedError, {
  * The request is well-formed but semantically invalid. Answers 422.
  * @group Error
  */
-export class UnprocessableContentError extends PikkuError {}
+export class UnprocessableContentError extends PikkuError {
+  /** The values that were refused, one entry for each problem, when that is known. */
+  public payload?: { fields: FieldProblem[] }
+
+  constructor(message?: string, fields?: FieldProblem[]) {
+    super(message)
+    if (fields && fields.length > 0) this.payload = { fields }
+  }
+}
 addError(UnprocessableContentError, {
   status: 422,
   message:
