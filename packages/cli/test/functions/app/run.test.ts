@@ -135,7 +135,7 @@ describe('runAppNativeInit', () => {
 
     const result = await runAppNativeInit(project, { name: 'web' })
 
-    assert.match(result.refusal ?? '', /"serve": \{\}.*--bundle-server/)
+    assert.match(result.refusal ?? '', /"serve": true.*--bundle-server/)
   })
 
   test('refuses a bundled server for an ssr frontend that is not served', async () => {
@@ -401,7 +401,7 @@ describe('runAppNativeCheck', () => {
 describe('runAppList', () => {
   test('lists each frontend with how it ships', async () => {
     const project = await newProject({
-      web: { cwd: 'apps/web', kind: 'spa', serve: {} },
+      web: { cwd: 'apps/web', kind: 'spa', serve: true },
       desk: {
         cwd: 'apps/desk',
         native: {
