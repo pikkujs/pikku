@@ -1040,6 +1040,19 @@ describe('getPikkuCLIConfig', () => {
     await rejectsWith(root, /frontends\.web\.serve\.urlPrefix must start with/)
   })
 
+  test('a served ssr frontend takes no urlPrefix but the root', async () => {
+    const root = await writeConfig({
+      frontends: {
+        web: { cwd: './web', kind: 'ssr', serve: { urlPrefix: '/app' } },
+      },
+    })
+
+    await rejectsWith(
+      root,
+      /frontends\.web\.serve\.urlPrefix must be "\/" for a frontend of kind "ssr"/
+    )
+  })
+
   test('a frontend without a cwd is rejected', async () => {
     const root = await writeConfig({ frontends: { web: { dist: 'dist' } } })
 

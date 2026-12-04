@@ -267,6 +267,11 @@ export const resolveFrontends = (
           `frontends.${name}.serve.urlPrefix must start with "/" — got "${urlPrefix}"`
         )
       }
+      if (frontend.kind === 'ssr' && urlPrefix !== '/') {
+        throw new PikkuCLIConfigError(
+          `frontends.${name}.serve.urlPrefix must be "/" for a frontend of kind "ssr", which renders every unclaimed path — got "${urlPrefix}"`
+        )
+      }
       resolvedServe = {
         urlPrefix: urlPrefix === '/' ? '/' : urlPrefix.replace(/\/+$/, ''),
         spaFallback: serve.spaFallback ?? true,

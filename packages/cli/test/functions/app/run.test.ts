@@ -130,6 +130,26 @@ describe('runAppNativeInit', () => {
     assert.equal((await configOf(project)).frontends.web.native, undefined)
   })
 
+  test('points a server-rendered frontend at the bundled server', async () => {
+    const project = await newProject({ web: { cwd: 'apps/web', kind: 'ssr' } })
+
+    const result = await runAppNativeInit(project, { name: 'web' })
+
+    assert.match(result.refusal ?? '', /"serve": \{\}.*--bundle-server/)
+  })
+
+  test('refuses a bundled server for an ssr frontend that is not served', async () => {
+    const project = await newProject({ web: { cwd: 'apps/web', kind: 'ssr' } })
+
+    const result = await runAppNativeInit(project, {
+      name: 'web',
+      bundleServer: true,
+    })
+
+    assert.match(result.refusal ?? '', /does not set "serve"/)
+    assert.equal((await configOf(project)).frontends.web.native, undefined)
+  })
+
   test('opens a server-rendered frontend by url', async () => {
     const project = await newProject({ web: { cwd: 'apps/web', kind: 'ssr' } })
 
@@ -325,6 +345,28 @@ describe('runAppNativeCheck', () => {
     assert.ok(
       result.apps[0]!.problems.some(
         (p) => p.level === 'error' && /server-rendered/.test(p.message)
+      )
+    )
+  })
+
+  test('reports a bundled server for an ssr frontend that is not served', async () => {
+    const project = await newProject({
+      web: {
+        cwd: 'apps/web',
+        kind: 'ssr',
+        native: {
+          identifier: 'com.acme.web',
+          platforms: ['desktop'],
+          bundleServer: true,
+        },
+      },
+    })
+
+    const result = await runAppNativeCheck(project, { name: 'web' })
+
+    assert.ok(
+      result.apps[0]!.problems.some(
+        (p) => p.level === 'error' && /does not set "serve"/.test(p.message)
       )
     )
   })
