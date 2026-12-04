@@ -1,6 +1,12 @@
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { wireAddonFile } from '../../../src/functions/commands/install-addon.js'
@@ -119,6 +125,53 @@ describe('removeAddon', () => {
     const a = app()
     const { result } = run(a, 'stripe', { pmOk: false })
     assert.equal(result.ok, false)
+    assert.equal(existsSync(join(a.addonsDir, 'stripe.addon.ts')), true)
+  })
+
+  test('a file that wires more than one add-on is refused, and nothing changes', () => {
+    const a = app()
+    const both =
+      wire('stripe', '@pikku/addon-stripe') +
+      wire('resend', '@pikku/addon-resend')
+    writeFileSync(join(a.addonsDir, 'stripe.addon.ts'), both)
+    const { result, calls } = run(a, 'stripe')
+    assert.equal(result.ok, false)
+    assert.equal(
+      readFileSync(join(a.addonsDir, 'stripe.addon.ts'), 'utf8'),
+      both
+    )
+    assert.deepEqual(calls, [])
+  })
+
+  test('a failure in the second package folder puts the first folder back too', () => {
+    const a = app()
+    const other = mkdtempSync(join(tmpdir(), 'pikku-addon-remove-other-'))
+    const manifest = JSON.stringify({
+      dependencies: { '@pikku/addon-stripe': '^1' },
+    })
+    writeFileSync(join(other, 'package.json'), manifest)
+    const bytes = Buffer.from([0xff, 0xfe, 0x00, 0x80])
+    writeFileSync(join(a.root, 'bun.lockb'), bytes)
+    const before = readFileSync(join(a.root, 'package.json'))
+    let n = 0
+    const result = removeAddon({
+      arg: 'stripe',
+      addonsDir: a.addonsDir,
+      packageDirs: [a.root, other],
+      removeDependency: (_pkg, dir) => {
+        if (++n === 1) {
+          writeFileSync(join(dir, 'package.json'), '{}')
+          writeFileSync(join(dir, 'bun.lockb'), 'junk')
+          return true
+        }
+        return false
+      },
+      regenerate: () => true,
+      log: () => {},
+    })
+    assert.equal(result.ok, false)
+    assert.deepEqual(readFileSync(join(a.root, 'package.json')), before)
+    assert.deepEqual(readFileSync(join(a.root, 'bun.lockb')), bytes)
     assert.equal(existsSync(join(a.addonsDir, 'stripe.addon.ts')), true)
   })
 })
