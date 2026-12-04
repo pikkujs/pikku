@@ -77,3 +77,11 @@ fn define_secret_carries_host_provided_only_when_true() {
     assert!(defs[0].get("hostProvided").is_none(), "hostProvided on a secret that does not set it");
     assert_eq!(defs[1]["hostProvided"], true, "hostProvided lost");
 }
+
+#[test]
+fn define_secret_keeps_an_explicit_host_provided_false() {
+    let (_res, st) = inspect("secret-generate", &["src/explicit.ts"]);
+    let defs = st["secrets"]["definitions"].as_array().unwrap();
+    assert_eq!(defs.len(), 1);
+    assert_eq!(defs[0]["hostProvided"], false, "explicit hostProvided false lost");
+}
