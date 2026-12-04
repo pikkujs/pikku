@@ -12,6 +12,7 @@
  * No runtime needed on the target host.
  */
 import type { EntryGenerationContext, ProviderAdapter } from '@pikku/deploy'
+import { buildProductionFrontendServer } from './frontend-server.js'
 import {
   entryLifecycleVariable,
   nodeBuiltinExternals,
@@ -878,6 +879,12 @@ export class StandaloneProviderAdapter implements ProviderAdapter {
     const { execFileSync } = await import('node:child_process')
     const binaryPath = join(outDir, appName)
     try {
+      if (existsSync(frontendDir)) {
+        await buildProductionFrontendServer(
+          outDir,
+          STANDALONE_FRONTEND_MANIFEST
+        )
+      }
       execFileSync(
         'bun',
         [

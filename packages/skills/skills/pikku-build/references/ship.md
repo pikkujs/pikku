@@ -163,7 +163,9 @@ under `/api` as written, and any other one without the prefix. A proxy in front
 of the binary must forward `/api` untouched. Because every backend route also
 answers under `/api`, a proxy rule matching raw paths has to cover both forms. A
 method no route is wired for on a backend path is rendered by the frontend. The
-`serve.urlPrefix` of an ssr frontend must be `/`.
+`serve.urlPrefix` of an ssr frontend must be `/`. A request being rendered may stay
+quiet for `frontendIdleTimeout` seconds (set it in `createConfig`; default
+`idleTimeout`, or 120).
 
 Do not build the SSR origin from the `Host` header, which the client chooses. The
 generated `rpc.gen.ts` derives it from the request, so pin `Host` in a proxy

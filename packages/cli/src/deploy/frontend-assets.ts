@@ -19,6 +19,8 @@
 import { cp, readdir, rm, writeFile } from 'node:fs/promises'
 import { join, relative } from 'node:path'
 
+import { frontendServerExport } from '@pikku/deploy'
+
 import { SSR_CLIENT_DIR, SSR_SERVER_ENTRY } from '../utils/frontend.js'
 
 export const FRONTEND_ASSET_MANIFEST_FILE = 'frontend-assets.gen.js'
@@ -83,7 +85,7 @@ export function generateFrontendAssetManifest(
 
   if (serverEntry) {
     const specifier = toPosix(relative(manifestDir, serverEntry))
-    lines.push(`export { default as frontendServer } from './${specifier}'`)
+    lines.push(frontendServerExport(`./${specifier}`))
   }
 
   lines.push('', 'export const frontendAssets = {')

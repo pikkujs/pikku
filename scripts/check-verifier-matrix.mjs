@@ -19,6 +19,7 @@ const DEDICATED = new Set([
   'binary',
   'db-vectors',
   'deploy-standalone-nats',
+  'deploy-standalone-ssr',
   'fullstack',
   'rate-limits',
 ])

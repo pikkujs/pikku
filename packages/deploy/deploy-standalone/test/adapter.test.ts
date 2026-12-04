@@ -1,11 +1,13 @@
 import { after, describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdtemp, mkdir, readFile, writeFile } from 'node:fs/promises'
+import { execFileSync } from 'node:child_process'
 import { existsSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { StandaloneProviderAdapter } from '../src/adapter.js'
+import { buildProductionFrontendServer } from '../src/frontend-server.js'
 
 const baseContext = {
   unit: { name: 'app', role: 'function' },
@@ -1018,6 +1020,63 @@ describe(`StandaloneProviderAdapter workflow service`, () => {
         'startRecovery must follow server.start()'
       )
     }
+  })
+})
+
+describe('StandaloneProviderAdapter compiled NODE_ENV', () => {
+  const tempDirs: string[] = []
+
+  after(() => {
+    for (const dir of tempDirs) {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  test("only a server-rendered frontend's server is built for production", async () => {
+    const buildDir = await mkdtemp(join(tmpdir(), 'pikku-standalone-ssr-env-'))
+    tempDirs.push(buildDir)
+    const unitDir = join(buildDir, 'app')
+    await mkdir(join(unitDir, 'frontend'), { recursive: true })
+    await writeFile(
+      join(unitDir, 'bundle.js'),
+      `import { frontendServer } from './frontend-assets.gen.js'\nprocess.stdout.write(frontendServer + ' ' + process.env.NODE_ENV)\n`
+    )
+    await writeFile(
+      join(buildDir, 'server.js'),
+      'export default process.env.NODE_ENV\n'
+    )
+    await writeFile(
+      join(unitDir, 'frontend-assets.gen.js'),
+      "export { default as frontendServer } from './../server.js'\nexport const frontendAssets = {}\n"
+    )
+
+    const result = await new StandaloneProviderAdapter({}).deploy({
+      buildDir,
+      logger: { info() {}, error() {} },
+    })
+
+    assert.deepEqual(result.errors, [])
+    const env = { ...process.env }
+    delete env.NODE_ENV
+    assert.equal(
+      execFileSync(join(buildDir, 'app-dist', 'app'), {
+        env,
+        encoding: 'utf-8',
+        timeout: 10_000,
+      }),
+      'production development'
+    )
+  })
+
+  test('an asset manifest that cannot be read fails the build', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'pikku-standalone-ssr-manifest-'))
+    tempDirs.push(dir)
+    await mkdir(join(dir, 'frontend-assets.gen.js'))
+
+    await assert.rejects(
+      buildProductionFrontendServer(dir, './frontend-assets.gen.js'),
+      { code: 'EISDIR' }
+    )
   })
 })
 

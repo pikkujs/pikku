@@ -439,10 +439,10 @@ jobs:
           download-inspector-rs: ${{ matrix.verifier == 'dev-platform-services' }}
       - run: cd verifiers/${{ matrix.verifier }} && bun run test
 
-  # The only verifier that runs a browser, so it gets its own job rather than a
-  # row in the matrix: every other row would pay for a ~90MB chromium download
-  # it never opens. It is what proves the served page actually renders and its
-  # own fetches reach the API on the same origin.
+  # Verifiers that run a browser get a job of their own rather than a row in the
+  # matrix above: every other row would pay for a ~90MB chromium download it
+  # never opens. This one proves the served page actually renders and its own
+  # fetches reach the API on the same origin.
   verifiers-fullstack:
     name: Fullstack (browser)
     runs-on: ubuntu-24.04
@@ -465,6 +465,25 @@ jobs:
             || echo "::warning::apt unavailable, relying on the runner image's libraries"
       - name: Run fullstack verifier
         run: cd verifiers/fullstack && bun run test
+
+  # Builds a TanStack Start app into a standalone binary, then runs the binary
+  # and hydrates the pages it renders.
+  verifiers-deploy-standalone-ssr:
+    name: Verifiers (deploy-standalone-ssr)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    needs: build
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+      - name: Install chromium
+        run: |
+          cd verifiers/deploy-standalone-ssr
+          npx playwright install chromium
+          timeout 180 npx playwright install-deps chromium \
+            || echo "::warning::apt unavailable, relying on the runner image's libraries"
+      - name: Run deploy-standalone-ssr verifier
+        run: cd verifiers/deploy-standalone-ssr && bun run test
 
   # Needs a real nats-server (JetStream, 2.14+) for the run-side checks, which
   # skip themselves when no binary is on the path, so it gets its own job that

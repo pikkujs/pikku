@@ -39,6 +39,27 @@ cookies included, wherever it names. The generated `rpc.gen.ts` does derive it
 from the request, so a binary reachable by untrusted clients needs a proxy in
 front that pins `Host`.
 
+Because that bare `react` is resolved by bun, and bun fixes
+`process.env.NODE_ENV` as `development` unless told otherwise, the server is
+first built on its own with it defined as `production`, and the compile takes
+that. The define covers only the ssr frontend's server and what it imports,
+React included. The backend is as it was: a `bundle.js` built by `Bun.build` (the
+CLI running under bun) already has `development` in place of
+`process.env.NODE_ENV`; one built by esbuild still holds the read, and the
+compile fixes it as `development`. Whether the backend should read `production`
+is a separate decision.
+
+A rendered response may stay quiet while a deferred boundary or a server function
+works, so from the moment its body has been read until its response is sent, a
+request handed to the frontend gets `frontendIdleTimeout` (the app's
+`idleTimeout`, or 120 seconds). Bun otherwise leaves that on the connection, so
+the usual timeout is put back afterwards.
+
+`verifiers/deploy-standalone-ssr` holds both against a real TanStack Start build,
+running the binary with the build tree moved away. The binary still spells build
+paths in TanStack's route manifest (`filePath`) and pikku's wiring metadata
+(`sourceFile`).
+
 **What this rules out:** SSR under `pikku serve`, `pikku dev` or the node
 server, a framework whose server is not a `fetch(request)` default export, and an
 ssr frontend's own routes under `/api`.

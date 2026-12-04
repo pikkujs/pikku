@@ -212,3 +212,6 @@ packages/core/api-report.md
 benchmarks/frameworks/pikku/src/routes.gen.ts
 
 .tmp/
+
+# TanStack Start writes its scratch here when the standalone SSR verifier builds.
+verifiers/deploy-standalone-ssr/.tanstack/

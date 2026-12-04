@@ -49,6 +49,26 @@ export type StaticMount = {
   assets?: Record<string, string>
 }
 
+const BUN_IDLE_TIMEOUT = 10
+
+const DEFAULT_FRONTEND_IDLE_TIMEOUT = 120
+
+/** Calls `done` once the whole body of `response` has been handed on. */
+const onceSent = (
+  response: Response,
+  method: string,
+  done: () => void
+): Response => {
+  if (!response.body || method === 'HEAD') {
+    done()
+    return response
+  }
+  return new Response(
+    response.body.pipeThrough(new TransformStream({ flush: done })),
+    response
+  )
+}
+
 export type BunServerConfig = CoreConfig & {
   port: number
   hostname?: string
@@ -69,6 +89,13 @@ export type BunServerConfig = CoreConfig & {
    * dispatched to the backend without the prefix.
    */
   frontendFetch?: (request: Request) => Response | Promise<Response>
+  /**
+   * `idleTimeout` for a request handed to `frontendFetch`, from the moment its
+   * body has been read until its response has been sent, so a rendered page is
+   * not cut off while a deferred boundary or a server function is still
+   * working. Defaults to `idleTimeout`, or 120 when that is unset too.
+   */
+  frontendIdleTimeout?: number
   healthCheckPath?: string
   /**
    * Serve the `LocalContent` upload and asset prefixes. Pass the same config the
@@ -352,7 +379,11 @@ export class PikkuBunServer {
         }
 
         if (config.frontendFetch && this.isFrontendRequest(req)) {
-          return await this.serveFrontend(config.frontendFetch, req)
+          return await this.serveFrontend(
+            config.frontendFetch,
+            req,
+            (seconds) => server.timeout(req, seconds)
+          )
         }
 
         // Bun's parser enforces body framing before this handler runs, so the
@@ -478,11 +509,23 @@ export class PikkuBunServer {
 
   private async serveFrontend(
     frontendFetch: NonNullable<BunServerConfig['frontendFetch']>,
-    req: Request
+    req: Request,
+    setIdleTimeout: (seconds: number) => void
   ): Promise<Response> {
+    const usual = this.config.idleTimeout ?? BUN_IDLE_TIMEOUT
+    const rendering =
+      this.config.frontendIdleTimeout ??
+      this.config.idleTimeout ??
+      DEFAULT_FRONTEND_IDLE_TIMEOUT
+    // Bun keeps a request's timeout on its connection after the response.
+    const restore = () => setIdleTimeout(usual)
     try {
-      return await frontendFetch(await this.withBoundedBody(req))
+      const bounded = await this.withBoundedBody(req)
+      if (rendering === usual) return await frontendFetch(bounded)
+      setIdleTimeout(rendering)
+      return onceSent(await frontendFetch(bounded), req.method, restore)
     } catch (error) {
+      restore()
       if (error instanceof PayloadTooLargeError) {
         return new Response('Payload Too Large', { status: 413 })
       }
