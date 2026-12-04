@@ -32,6 +32,7 @@ export const collections = defineCollections<typeof tables>()({
       therapistId: 'relation',
       startsAt: true,
       salesUrl: { help: 'Existing checkout link' },
+      urlSlug: true,
     },
     groups: [{ label: 'Price', fields: ['priceMinor', 'currency'] }],
     create: true,
