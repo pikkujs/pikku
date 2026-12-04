@@ -127,6 +127,7 @@ impl Context<'_> {
         let allowed_hosts = tsutil::get_array_property_value(obj, "allowedHosts");
         let id = tsutil::get_property_value(obj, cfg.id_field);
         let flag = tsutil::get_property_value(obj, cfg.flag_field);
+        let host_provided = tsutil::get_property_value(obj, "hostProvided");
         let (schema_ident, schema_file) = self.schema_property(obj);
 
         let name_value = name.as_string();
@@ -186,6 +187,9 @@ impl Context<'_> {
         }
         if flag.bool == Some(true) {
             o.set(cfg.flag_field, Some(Value::Bool(true)));
+        }
+        if host_provided.bool == Some(true) {
+            o.set("hostProvided", Some(Value::Bool(true)));
         }
         o.set_str("schema", &lookup_name);
         o.set_str("sourceFile", &source_file);

@@ -147,6 +147,7 @@ func (s *Context) visitKeyedWiring(node *ast.Node, cfg keyedWiring) {
 	allowedHosts, hasHosts := tsutil.GetArrayPropertyValue(obj, "allowedHosts")
 	id := tsutil.GetPropertyValue(obj, cfg.idField)
 	flag := tsutil.GetPropertyValue(obj, cfg.flagField)
+	hostProvided := tsutil.GetPropertyValue(obj, "hostProvided")
 	schemaIdent, schemaFile := s.schemaProperty(obj)
 
 	nameValue := name.AsString()
@@ -200,6 +201,9 @@ func (s *Context) visitKeyedWiring(node *ast.Node, cfg keyedWiring) {
 	o.set(cfg.idField, orUndefined(id))
 	if flag.Bool != nil && *flag.Bool {
 		o.set(cfg.flagField, true)
+	}
+	if hostProvided.Bool != nil && *hostProvided.Bool {
+		o.set("hostProvided", true)
 	}
 	o.set("schema", lookupName)
 	o.set("sourceFile", sourceFile)

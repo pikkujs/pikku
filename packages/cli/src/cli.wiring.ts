@@ -156,7 +156,10 @@ import { pikkuNewWiring } from './functions/commands/new-wiring.js'
 import { pikkuNewMiddleware } from './functions/commands/new-middleware.js'
 import { pikkuNewPermission } from './functions/commands/new-permission.js'
 import { pikkuNewAddon } from './functions/commands/new-addon.js'
-import { pikkuAddonsAdd } from './functions/commands/addons.js'
+import {
+  pikkuAddonsAdd,
+  pikkuAddonsRemove,
+} from './functions/commands/addons.js'
 import { pikkuAppNew, renderAppNew } from './functions/commands/app-new.js'
 import {
   appBuild,
@@ -1867,6 +1870,12 @@ wireCLI({
               default: true,
             },
           },
+        }),
+        remove: pikkuCLICommand({
+          func: pikkuAddonsRemove,
+          description:
+            'Remove an addon from this app: deletes the file that wires it, removes the package with the same package manager, and runs pikku all. Your data is kept: no tables are dropped and saved keys are not deleted. Refuses an addon that is not wired, or that another addon uses',
+          parameters: '<name>',
         }),
       },
     },

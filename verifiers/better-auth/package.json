@@ -26,6 +26,6 @@
   "scripts": {
     "tsc": "tsc",
     "pikku": "pikku",
-    "test": "pikku && tsc --noEmit && npx tsx src/start.ts"
+    "test": "pikku && tsc --noEmit && npx tsx src/start.ts && npx tsx src/test-host-provided.ts"
   }
 }

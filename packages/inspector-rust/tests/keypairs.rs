@@ -65,7 +65,15 @@ fn define_secret_carries_generate_and_accepts_never() {
     let (res, st) = inspect("secret-generate", &["src/secrets.ts"]);
     assert!(res.diagnostics.is_empty(), "rotationPeriod 'never' was refused: {:?}", res.diagnostics.iter().map(|d| &d.message).collect::<Vec<_>>());
     let defs = st["secrets"]["definitions"].as_array().unwrap();
-    assert_eq!(defs.len(), 1);
+    assert_eq!(defs.len(), 2);
     assert_eq!(defs[0]["rotationPeriod"], "never");
     assert_eq!(defs[0]["generate"], serde_json::json!({ "size": 32 }), "generate lost");
+}
+
+#[test]
+fn define_secret_carries_host_provided_only_when_true() {
+    let (_res, st) = inspect("secret-generate", &["src/secrets.ts"]);
+    let defs = st["secrets"]["definitions"].as_array().unwrap();
+    assert!(defs[0].get("hostProvided").is_none(), "hostProvided on a secret that does not set it");
+    assert_eq!(defs[1]["hostProvided"], true, "hostProvided lost");
 }
