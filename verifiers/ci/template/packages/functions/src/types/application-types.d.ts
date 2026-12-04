@@ -1,4 +1,5 @@
 import type { Kysely } from 'kysely'
+import type { KyselyPikkuDB } from '@pikku/kysely'
 import type {
   CoreConfig,
   CoreServices,
@@ -9,7 +10,7 @@ import type {
 export interface Config extends CoreConfig {}
 
 export interface SingletonServices extends CoreSingletonServices<Config> {
-  kysely: Kysely<any>
+  kysely: Kysely<KyselyPikkuDB>
 }
 
 export interface Services extends CoreServices<SingletonServices> {}

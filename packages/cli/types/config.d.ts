@@ -1072,11 +1072,13 @@ export type PikkuCLIInput = {
      * `typescript/no-floating-promises`, `no-misused-promises`,
      * `await-thenable`, `only-throw-error`, `eqeqeq`, `no-new-func`,
      * `no-throw-literal`, `prefer-promise-reject-errors`, `ban-ts-comment`,
-     * `consistent-type-imports`, `import/no-cycle` and
+     * `no-explicit-any`, `consistent-type-imports`, `import/no-cycle` and
      * `unicorn/no-process-exit`; at least `warn` `no-await-in-loop`,
-     * `typescript/no-unsafe-type-assertion`, `no-explicit-any`,
-     * `no-non-null-assertion`, `no-console`, `switch-exhaustiveness-check`
-     * and `no-shadow`. `pikku enable oxlint --strict` writes the rules and
+     * `typescript/no-unsafe-type-assertion`, `no-non-null-assertion`,
+     * `no-console`, `switch-exhaustiveness-check` and `no-shadow`. Without it
+     * validate still requires `no-misused-promises`, `no-floating-promises`,
+     * `no-empty`, `ban-ts-comment`, `no-explicit-any` and
+     * `unicorn/no-abusive-eslint-disable` at `error`. `pikku enable oxlint --strict` writes the rules and
      * sets this key. Defaults to false.
      */
     strict?: boolean

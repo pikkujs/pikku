@@ -6,6 +6,7 @@ import { dirname, join, resolve } from 'node:path'
 import { describe, test } from 'node:test'
 import { newOxlintConfig } from '../../../src/functions/validate/oxlint-enable.js'
 import {
+  OXLINT_REQUIRED_RULES,
   OXLINT_STRICT_RULES,
   OXLINT_STRICT_TEST_FILES,
   strictOverrides,
@@ -78,6 +79,10 @@ const makeApp = async (opts: AppOptions = {}) => {
 const printed = (value: unknown): unknown =>
   Array.isArray(value) ? ['deny', value.slice(1)] : 'deny'
 
+const REQUIRED_DENY: Record<string, unknown> = Object.fromEntries(
+  OXLINT_REQUIRED_RULES.map((rule) => [rule, 'deny'])
+)
+
 const RESOLVED_POLICY_RULES: Record<string, unknown> = Object.fromEntries(
   Object.entries(activePolicyRules(policyLevels(undefined))).map(
     ([rule, value]) => [rule, printed(value)]
@@ -97,11 +102,7 @@ const resolvedConfig = (over: Record<string, unknown> = {}) => {
     plugins: plugins ?? ['unicorn', 'typescript', 'oxc'],
     rules: {
       ...RESOLVED_POLICY_RULES,
-      ...(rules ?? {
-        'typescript/no-misused-promises': 'deny',
-        'typescript/no-floating-promises': 'deny',
-        'no-empty': 'deny',
-      }),
+      ...(rules ?? REQUIRED_DENY),
     },
     options: { typeAware: true },
     overrides: [],
@@ -360,6 +361,175 @@ describe('oxlint setup checks', () => {
     }
   })
 
+  test('a plugins list without unicorn names the plugin, not just a missing rule', async () => {
+    const root = await makeApp()
+    try {
+      const { exec } = fakeExec(() =>
+        reply(
+          resolvedConfig({
+            plugins: ['typescript', 'react'],
+            rules: {
+              ...REQUIRED_DENY,
+              // oxlint drops a rule whose plugin is off from --print-config
+              'unicorn/no-abusive-eslint-disable': undefined,
+            },
+          })
+        )
+      )
+      const findings = await runOxlintSetupChecks(root, exec)
+      assert.deepEqual(ids(findings), ['oxlint-rule-missing'])
+      assert.match(
+        findings[0]!.message,
+        /unicorn\/no-abusive-eslint-disable: the "unicorn" plugin is not in "plugins" \(typescript, react\), and setting "plugins" replaces oxlint's defaults/
+      )
+      assert.match(findings[0]!.fixHint, /keep "typescript" and "unicorn"/)
+    } finally {
+      await cleanup(root)
+    }
+  })
+
+  test('ban-ts-comment and no-explicit-any at warn, or absent, are missing', async () => {
+    const root = await makeApp()
+    try {
+      const { exec } = fakeExec(() =>
+        reply(
+          resolvedConfig({
+            rules: {
+              ...REQUIRED_DENY,
+              'typescript/ban-ts-comment': 'warn',
+              'typescript/no-explicit-any': undefined,
+            },
+          })
+        )
+      )
+      const findings = await runOxlintSetupChecks(root, exec)
+      assert.deepEqual(ids(findings), ['oxlint-rule-missing'])
+      assert.match(findings[0]!.message, /ban-ts-comment: set to "warn"/)
+      assert.match(findings[0]!.message, /no-explicit-any: not enabled/)
+      assert.match(findings[0]!.message, /`@ts-ignore`/)
+    } finally {
+      await cleanup(root)
+    }
+  })
+
+  test('options that let @ts-ignore, @ts-nocheck, a bare @ts-expect-error or any rest args through are refused', async () => {
+    const root = await makeApp()
+    try {
+      const { exec } = fakeExec(() =>
+        reply(
+          resolvedConfig({
+            rules: {
+              ...REQUIRED_DENY,
+              'typescript/ban-ts-comment': [
+                'deny',
+                [
+                  {
+                    'ts-ignore': 'allow-with-description',
+                    'ts-nocheck': false,
+                    'ts-expect-error': false,
+                  },
+                ],
+              ],
+              'typescript/no-explicit-any': [
+                'deny',
+                [{ ignoreRestArgs: true }],
+              ],
+            },
+          })
+        )
+      )
+      const findings = await runOxlintSetupChecks(root, exec)
+      assert.deepEqual(ids(findings), ['oxlint-rule-missing'])
+      const { message } = findings[0]!
+      assert.match(
+        message,
+        /ban-ts-comment: "ts-ignore" is "allow-with-description", so `\/\/ @ts-ignore` is allowed/
+      )
+      assert.match(message, /"ts-nocheck" is false/)
+      assert.match(
+        message,
+        /"ts-expect-error" is false, so `\/\/ @ts-expect-error` is allowed without a reason/
+      )
+      assert.match(
+        message,
+        /no-explicit-any: "ignoreRestArgs" is true, so `...args: any\[\]` is not reported/
+      )
+    } finally {
+      await cleanup(root)
+    }
+  })
+
+  test('ban-ts-comment options at or above the default pass', async () => {
+    const root = await makeApp()
+    try {
+      const { exec } = fakeExec(() =>
+        reply(
+          resolvedConfig({
+            rules: {
+              ...REQUIRED_DENY,
+              'typescript/ban-ts-comment': [
+                'deny',
+                [
+                  {
+                    'ts-ignore': true,
+                    'ts-nocheck': true,
+                    'ts-expect-error': 'allow-with-description',
+                  },
+                ],
+              ],
+              'typescript/no-explicit-any': [
+                'deny',
+                [{ ignoreRestArgs: false, fixToUnknown: true }],
+              ],
+            },
+          })
+        )
+      )
+      assert.deepEqual(await runOxlintSetupChecks(root, exec), [])
+    } finally {
+      await cleanup(root)
+    }
+  })
+
+  test('an override that lets tests use any, or sets a defeating option, is reported', async () => {
+    const root = await makeApp()
+    try {
+      const { exec } = fakeExec(() =>
+        reply(
+          resolvedConfig({
+            overrides: [
+              {
+                files: ['**/*.test.ts'],
+                rules: {
+                  'typescript/no-explicit-any': 'allow',
+                  'typescript/ban-ts-comment': [
+                    'deny',
+                    [{ 'ts-ignore': false }],
+                  ],
+                  'unicorn/no-abusive-eslint-disable': 'warn',
+                },
+              },
+            ],
+          })
+        )
+      )
+      const findings = await runOxlintSetupChecks(root, exec)
+      assert.deepEqual(ids(findings), ['oxlint-rule-missing'])
+      const { message } = findings[0]!
+      assert.match(
+        message,
+        /no-explicit-any: an override for \["\*\*\/\*\.test\.ts"\] sets it to "allow"/
+      )
+      assert.match(
+        message,
+        /ban-ts-comment: in an override for \["\*\*\/\*\.test\.ts"\], "ts-ignore" is false/
+      )
+      assert.match(message, /no-abusive-eslint-disable: an override/)
+    } finally {
+      await cleanup(root)
+    }
+  })
+
   test('no-empty off is reported without blaming the typescript plugin', async () => {
     const root = await makeApp()
     try {
@@ -389,11 +559,7 @@ describe('oxlint setup checks', () => {
   test('lint keys decide which policy rules are required', async () => {
     const bare = {
       plugins: ['unicorn', 'typescript', 'oxc'],
-      rules: {
-        'typescript/no-misused-promises': 'deny',
-        'typescript/no-floating-promises': 'deny',
-        'no-empty': 'deny',
-      },
+      rules: REQUIRED_DENY,
       options: { typeAware: true },
       overrides: [],
     }
@@ -441,12 +607,7 @@ describe('oxlint setup checks', () => {
 
   const resolvedWith = (policy: Record<string, unknown>) =>
     resolvedConfig({
-      rules: {
-        'typescript/no-misused-promises': 'deny',
-        'typescript/no-floating-promises': 'deny',
-        'no-empty': 'deny',
-        ...policy,
-      },
+      rules: { ...REQUIRED_DENY, ...policy },
     })
   const policyRules = (drop: string[], over: Record<string, unknown> = {}) => ({
     ...Object.fromEntries(
@@ -488,11 +649,9 @@ describe('oxlint setup checks', () => {
       const { exec } = fakeExec(() =>
         reply(
           resolvedConfig({
-            plugins: ['typescript', 'node'],
+            plugins: ['typescript', 'unicorn', 'node'],
             rules: {
-              'typescript/no-misused-promises': 'deny',
-              'typescript/no-floating-promises': 'deny',
-              'no-empty': 'deny',
+              ...REQUIRED_DENY,
               'no-restricted-properties': undefined,
               'node/no-process-env': 'deny',
             },
@@ -958,6 +1117,65 @@ describe('oxlint run', () => {
         ]
       )
       assert.match(findings[0]!.fixHint, /Rethrow it, log it with context/)
+    } finally {
+      await cleanup(root)
+    }
+  })
+
+  test('ts comments, any and blanket disables are required findings with a hint each', async () => {
+    const root = await makeApp()
+    try {
+      const { exec } = fakeExec(() =>
+        reply({
+          number_of_files: 1,
+          diagnostics: [
+            diagnostic(
+              'eslint(no-debugger)',
+              'packages/functions/src/a.ts',
+              1,
+              'error',
+              '`debugger` statement is not allowed'
+            ),
+            diagnostic(
+              'typescript(ban-ts-comment)',
+              'packages/functions/src/a.ts',
+              2,
+              'error',
+              'Use "@ts-expect-error" instead of @ts-ignore'
+            ),
+            diagnostic(
+              'typescript(no-explicit-any)',
+              'packages/functions/src/a.ts',
+              3,
+              'error',
+              'Unexpected `any`. Specify a different type.'
+            ),
+            diagnostic(
+              'unicorn(no-abusive-eslint-disable)',
+              'packages/functions/src/a.ts',
+              4,
+              'error',
+              'Unexpected `oxlint-disable` comment that does not specify any rules to disable.'
+            ),
+          ],
+        })
+      )
+      const findings = await runOxlintRun(root, exec)
+      assert.deepEqual(
+        findings.map((f) => f.id),
+        [
+          'oxlint-typescript-ban-ts-comment',
+          'oxlint-typescript-no-explicit-any',
+          'oxlint-unicorn-no-abusive-eslint-disable',
+          'oxlint-eslint-no-debugger',
+        ]
+      )
+      assert.match(findings[0]!.fixHint, /@ts-expect-error -- reason/)
+      assert.match(findings[1]!.fixHint, /`unknown` narrowed/)
+      assert.match(
+        findings[2]!.fixHint,
+        /oxlint-disable-next-line <rule> -- reason/
+      )
     } finally {
       await cleanup(root)
     }
@@ -1466,6 +1684,57 @@ describe('oxlint run against the real oxlint', { skip: !realInstall }, () => {
       assert.equal(misused.severity, 'error')
       assert.match(misused.message, /^src\/webhook\.ts:3:/)
       assert.ok(findings.every((f) => !f.path.includes('.gen.')))
+    } finally {
+      await cleanup(root)
+    }
+  })
+
+  test('@ts-ignore, any and a blanket disable are findings in source and tests, not in generated output', async () => {
+    const root = await buildApp()
+    const silenced = [
+      '// @ts-ignore',
+      'export const n: number = "x"',
+      'export const loose = (v: any) => v',
+      '',
+    ].join('\n')
+    try {
+      await write(root, 'src/silenced.ts', silenced)
+      await write(root, 'src/silenced.test.ts', silenced)
+      await write(root, 'src/blanket.ts', '/* oxlint-disable */\nexport {}\n')
+      await write(root, 'src/scaffold/y.gen.ts', silenced)
+      assert.deepEqual(await runOxlintSetupChecks(root), [])
+      const findings = (await runOxlintRun(root)).filter((f) =>
+        /ban-ts-comment|no-explicit-any|no-abusive/.test(f.id)
+      )
+      assert.deepEqual(
+        findings.map((f) => `${f.id} ${f.message.split(' ')[0]}`).sort(),
+        [
+          'oxlint-typescript-ban-ts-comment src/silenced.test.ts:1:3',
+          'oxlint-typescript-ban-ts-comment src/silenced.ts:1:3',
+          'oxlint-typescript-no-explicit-any src/silenced.test.ts:3:26',
+          'oxlint-typescript-no-explicit-any src/silenced.ts:3:26',
+          'oxlint-unicorn-no-abusive-eslint-disable src/blanket.ts:1:3',
+        ]
+      )
+    } finally {
+      await cleanup(root)
+    }
+  })
+
+  test('a plugins list without unicorn fails setup naming the plugin', async () => {
+    const root = await buildApp()
+    try {
+      await write(
+        root,
+        '.oxlintrc.json',
+        JSON.stringify({ ...newOxlintConfig(), plugins: ['typescript'] })
+      )
+      const findings = await runOxlintSetupChecks(root)
+      assert.deepEqual(ids(findings), ['oxlint-rule-missing'])
+      assert.match(
+        findings[0]!.message,
+        /unicorn\/no-abusive-eslint-disable: the "unicorn" plugin is not in "plugins"/
+      )
     } finally {
       await cleanup(root)
     }
