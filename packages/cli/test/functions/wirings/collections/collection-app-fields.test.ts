@@ -949,11 +949,13 @@ for (const engine of ['sqlite', 'postgres'] as Engine[]) {
           404,
           'the replaced file is gone'
         )
-        assert.equal((await fetch(await link())).status, 200)
+        const current = await link()
+        assert.equal((await fetch(current)).status, 200)
         await ok('deleteCollectionTherapist', { id: made.id })
         assert.equal(
-          (await fetch(await link().catch(() => before))).status,
-          404
+          (await fetch(current)).status,
+          404,
+          "the deleted record's file is gone"
         )
       })
     }
