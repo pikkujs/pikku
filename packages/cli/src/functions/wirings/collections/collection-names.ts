@@ -1,3 +1,4 @@
+import type { CollectionInputKind } from '@pikku/core/collections'
 import type { CollectionModel } from './collection-model.types.js'
 
 export const pascal = (name: string): string =>
@@ -11,6 +12,27 @@ export const humanise = (name: string): string => {
     .trim()
     .toLowerCase()
   return words.charAt(0).toUpperCase() + words.slice(1)
+}
+
+const LABEL_ENDINGS: Partial<Record<CollectionInputKind, RegExp>> = {
+  relation: /(?<=[a-z0-9])Id$|_id$/,
+  money:
+    /(?<=[a-z0-9])(?:MinorUnits|Minor|Cents)$|_(?:minor_units|minor|cents)$/,
+  image: /(?<=[a-z0-9])(?:Key|Url|Path)$|_(?:key|url|path)$/,
+}
+
+/**
+ * The label a field gets when the app gives none: the column, humanised, less
+ * the ending that names how it is stored, which a person editing the page has
+ * no use for: `pageId` is Page, `amountMinor` is Amount, `imageUrl` is Image.
+ */
+export const defaultLabel = (
+  column: string,
+  input?: CollectionInputKind
+): string => {
+  const ending = input ? LABEL_ENDINGS[input] : undefined
+  const trimmed = ending ? column.replace(ending, '') : column
+  return humanise(trimmed === '' ? column : trimmed)
 }
 
 export const DESCRIBE_FUNCTION = 'describeCollections'
@@ -27,6 +49,8 @@ export const deleteFunction = (collection: string) =>
   `deleteCollection${pascal(collection)}`
 export const uploadFunction = (collection: string, field: string) =>
   `createCollection${pascal(collection)}${pascal(field)}Upload`
+export const linksFunction = (collection: string) =>
+  `countCollection${pascal(collection)}Links`
 export const actionFunction = (collection: string, action: string) =>
   `runCollection${pascal(collection)}${pascal(action)}`
 export const optionsFunction = (collection: string, field: string) =>
@@ -52,6 +76,7 @@ export const collectionFunctionNames = (
   return [
     listFunction(name),
     getFunction(name),
+    ...(collection.linkedFrom.length > 0 ? [linksFunction(name)] : []),
     ...(collection.create ? [createFunction(name)] : []),
     ...(collection.edit ? [updateFunction(name)] : []),
     ...(collection.delete ? [deleteFunction(name)] : []),
