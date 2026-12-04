@@ -2,6 +2,7 @@
 '@pikku/addon-altcha': patch
 '@pikku/assistant-ui': patch
 '@pikku/azure-functions': patch
+'@pikku/better-auth': patch
 '@pikku/cli': patch
 '@pikku/core': patch
 '@pikku/deploy': patch
@@ -24,6 +25,7 @@
 '@pikku/redis': patch
 '@pikku/schedule': patch
 '@pikku/schema-cfworker': patch
+'@pikku/tanstack-start': patch
 '@pikku/uws': patch
 '@pikku/uws-handler': patch
 '@pikku/websocket': patch
@@ -32,4 +34,4 @@
 'create-pikku': patch
 ---
 
-Update dependencies to their latest versions, and resolve better-auth to 1.7.29.
+Update dependencies to their latest versions. The packages that use better-auth now require 1.7.29 or newer. `pikku validate` reports an error for a project on an older better-auth.

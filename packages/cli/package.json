@@ -93,7 +93,7 @@
   "peerDependencies": {
     "@pikku/playwright": "^0.12.91",
     "@pikku/ws": "^0.12.12",
-    "better-auth": "^1.7.5",
+    "better-auth": "^1.7.29",
     "ws": "^8.21.3"
   },
   "devDependencies": {
