@@ -202,8 +202,9 @@ func (s *Context) visitKeyedWiring(node *ast.Node, cfg keyedWiring) {
 	if flag.Bool != nil && *flag.Bool {
 		o.set(cfg.flagField, true)
 	}
-	if hostProvided.Bool != nil && *hostProvided.Bool {
-		o.set("hostProvided", true)
+	// An explicit `hostProvided: false` is kept, as the TypeScript inspector keeps it.
+	if hostProvided.Bool != nil {
+		o.set("hostProvided", *hostProvided.Bool)
 	}
 	o.set("schema", lookupName)
 	o.set("sourceFile", sourceFile)

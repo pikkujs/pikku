@@ -188,8 +188,9 @@ impl Context<'_> {
         if flag.bool == Some(true) {
             o.set(cfg.flag_field, Some(Value::Bool(true)));
         }
-        if host_provided.bool == Some(true) {
-            o.set("hostProvided", Some(Value::Bool(true)));
+        // An explicit `hostProvided: false` is kept, as the TypeScript inspector keeps it.
+        if let Some(on) = host_provided.bool {
+            o.set("hostProvided", Some(Value::Bool(on)));
         }
         o.set_str("schema", &lookup_name);
         o.set_str("sourceFile", &source_file);

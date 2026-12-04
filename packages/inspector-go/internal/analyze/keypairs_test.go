@@ -107,3 +107,18 @@ func TestSecretFixtureCarriesHostProvided(t *testing.T) {
 		t.Errorf("hostProvided lost: %s", defs[1])
 	}
 }
+
+// An explicit `hostProvided: false` is kept, as the TypeScript inspector keeps it.
+func TestSecretFixtureKeepsExplicitHostProvidedFalse(t *testing.T) {
+	root, _ := filepath.Abs("../../testdata/secret-generate")
+	res, err := Run(protocol.Request{RouteFiles: []string{filepath.Join(root, "src/explicit.ts")}, Options: protocol.Options{
+		RootDir: root, Tsconfig: filepath.Join(root, "tsconfig.json"),
+	}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defs := res.State.Secrets.Definitions
+	if len(defs) != 1 || !strings.Contains(string(defs[0]), `"hostProvided":false`) {
+		t.Fatalf("explicit hostProvided false lost: %v %v", defs, res.Diagnostics)
+	}
+}
