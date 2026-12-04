@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { afterEach, describe, test } from 'node:test'
-import { setSingletonServices } from '@pikku/core/state'
+import { setSingletonServices } from '@pikku/core/internal/state'
 import { wireHTTP } from '@pikku/core/http'
 import { httpRouter } from '@pikku/core/http'
 import { pikkuState, resetPikkuState } from '@pikku/core/state'

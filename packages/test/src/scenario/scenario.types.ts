@@ -8,7 +8,7 @@ import type {
   WorkflowExpectErrorOptions,
   WorkflowExpectScoreOptions,
   WorkflowExpectServiceOptions,
-} from '@pikku/core/workflow/types'
+} from '@pikku/core/workflow'
 import type {
   ScenarioStepKind,
   ScenarioStepOptions,

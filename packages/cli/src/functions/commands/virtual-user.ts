@@ -17,7 +17,10 @@ import {
   DISPOSITIONS,
   prepareVirtualUserRun,
 } from '@pikku/core/virtual-user'
-import { getSingletonServices, setSingletonServices } from '@pikku/core/state'
+import {
+  getSingletonServices,
+  setSingletonServices,
+} from '@pikku/core/internal/state'
 import { PikkuError } from '@pikku/core/errors'
 
 import { resolveVirtualUsers } from '../../utils/resolve-virtual-users.js'

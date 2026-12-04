@@ -3,7 +3,7 @@ import {
   PostToConnectionCommand,
 } from '@aws-sdk/client-apigatewaymanagementapi'
 import type { Logger } from '@pikku/core/services'
-import { getSingletonServices } from '@pikku/core/state'
+import { getSingletonServices } from '@pikku/core/internal/state'
 import type { APIGatewayEvent } from 'aws-lambda'
 import { createLambdaChannelHandlerFactory } from './lambda-channel-handler.js'
 import type { ChannelStore } from '@pikku/core/channel'
