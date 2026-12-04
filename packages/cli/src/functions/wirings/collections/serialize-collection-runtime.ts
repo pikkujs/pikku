@@ -282,18 +282,35 @@ export const collectionChanged = (values: object): string[] => {
 }
 
 /**
- * The columns a unique refusal is about. SQLite names them in the message, as
- * \`UNIQUE constraint failed: table.column\`, and Postgres in the detail, as
- * \`Key (column)=(value) already exists\`.
+ * The fields a unique refusal is about. SQLite (and D1) name columns in the
+ * message, as \`UNIQUE constraint failed: table.column\`, and Postgres in the
+ * detail, as \`Key (column)=(value) already exists\`. The database names its
+ * columns, which a query plugin may spell \`url_slug\` for the field \`urlSlug\`,
+ * so each is matched to the field it is, and one that is no field is left out.
  */
-const collectionTakenFields = (message: string, detail?: string): string[] => {
-  const sqlite = /UNIQUE constraint failed: (.+)$/i.exec(message)?.[1]
-  const columns = sqlite
-    ? sqlite.split(',').map((part) => part.trim().split('.').pop()!)
-    : (/^Key \\((.+?)\\)=/.exec(detail ?? '')?.[1] ?? '')
-        .split(',')
-        .map((part) => part.trim().replace(/^"|"$/g, ''))
-  return columns.filter((column) => /^[A-Za-z_][A-Za-z0-9_]*\$/.test(column))
+const collectionTakenFields = (
+  message: string,
+  detail?: string,
+  fields?: string[]
+): string[] => {
+  const sqlite = /UNIQUE constraint failed: (?!index\\b)([\\w.]+(?:,\\s*[\\w.]+)*)/i.exec(
+    message
+  )?.[1]
+  const columns = (
+    sqlite
+      ? sqlite.split(',').map((part) => part.trim().split('.').pop()!)
+      : (/^Key \\((.+?)\\)=/.exec(detail ?? '')?.[1] ?? '')
+          .split(',')
+          .map((part) => part.trim().replace(/^"|"\$/g, ''))
+  ).filter((column) => /^[A-Za-z_][A-Za-z0-9_]*\$/.test(column))
+  if (!fields) return columns
+  const plain = (name: string) => name.replace(/_/g, '').toLowerCase()
+  const named = columns.map(
+    (column) =>
+      fields.find((field) => field === column) ??
+      fields.find((field) => plain(field) === plain(column))
+  )
+  return [...new Set(named.filter((field): field is string => !!field))]
 }
 
 /**
@@ -302,7 +319,8 @@ const collectionTakenFields = (message: string, detail?: string): string[] => {
  */
 export const collectionWrite = async <Result>(
   operation: 'create' | 'update' | 'delete',
-  write: () => Promise<Result>
+  write: () => Promise<Result>,
+  fields?: string[]
 ): Promise<Result> => {
   try {
     return await write()
@@ -316,7 +334,8 @@ export const collectionWrite = async <Result>(
         {
           fields: collectionTakenFields(
             message ?? '',
-            (error as { detail?: string }).detail
+            (error as { detail?: string }).detail,
+            fields
           ).map((field) => ({ path: [field], rule: 'taken' as const })),
         }
       )
