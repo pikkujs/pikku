@@ -149,6 +149,8 @@ export interface CollectionImageRules {
   field?: string
   /** Where the field's files are kept. Private unless the field says otherwise. */
   visibility?: 'public' | 'private'
+  /** The folder the field's keys are in (the upload function builds them there): a key outside it is another field's file. */
+  prefix?: string
 }
 
 /**
@@ -160,10 +162,16 @@ export const collectionUploaded = async (
   content: ContentService | undefined,
   bucket: string,
   key: string | null | undefined,
-  { maxBytes, extensions, field, visibility = 'private' }: CollectionImageRules
+  { maxBytes, extensions, field, visibility = 'private', prefix }: CollectionImageRules
 ): Promise<void> => {
   if (typeof key !== 'string') return
   const path = field ? [field] : []
+  if ((prefix !== undefined && !key.startsWith(prefix)) || key.includes('..')) {
+    throw new UnprocessableContentError(
+      'This key is not one this field gave out',
+      [{ path, rule: 'imageMissing' }]
+    )
+  }
   const storage = collectionContent(content)
   const found = await storage.listFilesByPrefix(bucket, key, visibility)
   if (!found.includes(key)) {
