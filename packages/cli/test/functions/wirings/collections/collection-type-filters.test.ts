@@ -126,9 +126,9 @@ describe('the defaults of list.filter and list.sort', () => {
     }
   })
 
-  test('leave a long text and a picture out of the sort', () => {
+  test('sort a long text and leave a picture out of the sort', () => {
     const { list } = itemOf()
-    assert.ok(!list.sort.includes('body'))
+    assert.ok(list.sort.includes('body'))
     assert.ok(!list.sort.includes('photo'))
     assert.ok(list.sort.includes('name'))
     assert.ok(list.sort.includes('topicId'))
@@ -164,7 +164,7 @@ describe('the defaults of list.filter and list.sort', () => {
       /secret/
     )
     assert.throws(
-      () => itemOf({ list: { columns: ['name'], sort: ['body'] } }),
+      () => itemOf({ list: { columns: ['name'], sort: ['photo'] } }),
       /no order/
     )
   })
@@ -245,7 +245,7 @@ describe('the description of what a list can do', () => {
     assert.equal(fields.name!.sortable, true)
     assert.equal(fields.qty!.sortable, true)
     assert.equal(fields.topicId!.sortable, true)
-    assert.equal(fields.body!.sortable, undefined)
+    assert.equal(fields.body!.sortable, true)
     assert.equal(fields.photo!.sortable, undefined)
   })
 
@@ -406,7 +406,8 @@ describe('the list input', () => {
     const asc = (column: string) => ({ column, direction: 'asc' })
     assert.ok(ok({ sort: [asc('name'), asc('qty')] }))
     assert.ok(!ok({ sort: [asc('name'), asc('qty'), asc('email')] }))
-    assert.ok(!ok({ sort: [asc('body')] }))
+    assert.ok(ok({ sort: [asc('body')] }))
+    assert.ok(!ok({ sort: [asc('photo')] }))
     assert.ok(!ok({ sort: [asc('phone')] }))
   })
 

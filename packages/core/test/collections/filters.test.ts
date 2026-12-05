@@ -18,6 +18,7 @@ import {
   collectionPage,
   collectionSearchPattern,
   collectionUnordered,
+  collectionUnsortable,
   type CollectionOperandColumn,
   type CollectionValueKind,
 } from '../../src/collections/index.js'
@@ -273,6 +274,9 @@ describe('collectionFilterOperators', () => {
       ])
       assert.ok(collectionUnordered(input))
     }
+    assert.ok(!collectionUnsortable('longtext'))
+    assert.ok(collectionUnsortable('richtext'))
+    assert.ok(collectionUnsortable('image'))
   })
 
   test('are the basic set for an addon', () => {
@@ -301,7 +305,7 @@ describe('the defaults of a list', () => {
         { name: 'body', personal: false, input: 'longtext' },
         { name: 'photo', personal: false, input: 'image' },
       ]),
-      { filter: ['id', 'name', 'body', 'photo'], sort: ['id', 'name'] }
+      { filter: ['id', 'name', 'body', 'photo'], sort: ['id', 'name', 'body'] }
     )
   })
 
