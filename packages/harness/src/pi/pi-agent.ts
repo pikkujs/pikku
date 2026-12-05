@@ -26,7 +26,7 @@ import { HarnessInfraError } from '../engine/finding.js'
 import { redact } from '../engine/redact.js'
 import { gitIn } from '../engine/git.js'
 import { CONTINUE_PROMPT, freshRestartPrompt, resumePrompt } from './prompts.js'
-import { lfLines, rpcCommand, rpcImages } from './rpc.js'
+import { dialogRefusal, lfLines, rpcCommand, rpcImages } from './rpc.js'
 import type { PiSteering } from './steering.js'
 import {
   PROVIDER_AUTH_PATTERNS,
@@ -89,6 +89,12 @@ export type PiAgentEvent =
       cost: number
     }
   | { type: 'session-fallback'; attempt: number; reason: string }
+  | {
+      /** Steered messages still waiting when an attempt ends: the next attempt, or the host, has them. */
+      type: 'steer-undelivered'
+      attempt: number
+      messages: string[]
+    }
   | { type: 'stop'; attempt: number; reason: PiStopReason; detail: string }
   | {
       type: 'exit'
@@ -128,6 +134,8 @@ export type PiAgentOptions = {
   skills?: string[]
   /** Pi's `--tools`. Defaults to `DEFAULT_PI_TOOLS`. */
   tools?: string
+  /** Trusts the project's own settings, extensions and MCP servers. Default true: it builds there. */
+  approve?: boolean
   /** More Pi arguments, such as `-e <extension>`. */
   extraArgs?: string[]
   /** Asked after a clean exit: true when the agent asked a question and parked. */
@@ -407,14 +415,19 @@ export const piAgent = (options: PiAgentOptions): HarnessAgent => {
 
     const launch = async (
       mode: PiStartMode,
-      message: string,
+      first: string,
       files: string[]
     ): Promise<Launch> => {
       const rpc = options.steering
+      /** What the person sent before this launch: it goes in its first message. */
+      const carried = rpc?.take() ?? []
+      const message = carried.length
+        ? `${first}\n\nThe person added since:\n${carried.map((m) => `- ${m}`).join('\n')}`
+        : first
       const args = [
         piCli,
         ...(rpc ? ['--mode', 'rpc'] : ['-p', '--mode', 'json']),
-        '--approve',
+        (options.approve ?? true) ? '--approve' : '--no-approve',
         ...(mode === 'fork' ? ['--fork', options.forkFrom!] : []),
         '--session-id',
         sessionId,
@@ -500,7 +513,13 @@ export const piAgent = (options: PiAgentOptions): HarnessAgent => {
         const id = `c${++sent}`
         unanswered.add(id)
         child.stdin!.write(rpcCommand({ id, ...command }))
+        return id
       }
+      let accepted = false
+      /** Steers not yet answered, then those Pi took but has not settled since. */
+      const steering = new Map<string, string>()
+      let taken: string[] = []
+      const refusedSteers: string[] = []
       const closeWhenDone = () => {
         if (!rpc || !settled || unanswered.size) return
         detach?.()
@@ -511,7 +530,14 @@ export const piAgent = (options: PiAgentOptions): HarnessAgent => {
         unanswered.delete(String(event.id))
         const disposition = event.data?.disposition
         if (disposition === 'started') settled = false
+        const steer = steering.get(String(event.id))
+        if (steer !== undefined) {
+          steering.delete(String(event.id))
+          if (!event.success) refusedSteers.push(steer)
+          else if (disposition !== 'handled') taken.push(steer)
+        }
         if (event.id === 'c1') {
+          accepted = Boolean(event.success)
           if (!event.success) {
             result.lastError = String(event.error ?? 'Pi refused the message')
             settled = true
@@ -528,7 +554,12 @@ export const piAgent = (options: PiAgentOptions): HarnessAgent => {
         })
         detach = rpc.attach((steer) => {
           settled = false
-          write({ type: 'prompt', message: steer, streamingBehavior: 'steer' })
+          const id = write({
+            type: 'prompt',
+            message: steer,
+            streamingBehavior: 'steer',
+          })
+          steering.set(id, steer)
           emit({ type: 'steer', attempt })
         })
       }
@@ -548,10 +579,14 @@ export const piAgent = (options: PiAgentOptions): HarnessAgent => {
           return
         }
         if (!event || typeof event !== 'object') return
-        if (rpc && event.type === 'response') answered(event)
+        const refusal = rpc ? dialogRefusal(event) : undefined
+        if (refusal) {
+          if (child.stdin!.writable) child.stdin!.write(refusal)
+        } else if (rpc && event.type === 'response') answered(event)
         else if (rpc && event.type === 'agent_start') settled = false
         else if (rpc && event.type === 'agent_settled') {
           settled = true
+          taken = []
           closeWhenDone()
         } else if (event.type === 'tool_execution_start') {
           toolRan = true
@@ -687,6 +722,13 @@ export const piAgent = (options: PiAgentOptions): HarnessAgent => {
         await lockWritten
         await removeLock(lockPath, pid)
       }
+      detach?.()
+      rpc?.putBack([
+        ...(accepted && !result.unloadable ? [] : carried),
+        ...refusedSteers,
+        ...taken,
+        ...steering.values(),
+      ])
       return result
     }
 
@@ -723,10 +765,6 @@ export const piAgent = (options: PiAgentOptions): HarnessAgent => {
       })
     }
 
-    const steered = options.steering?.take() ?? []
-    if (steered.length)
-      message = `${message}\n\nThe person added since:\n${steered.map((m) => `- ${m}`).join('\n')}`
-
     let run = await launch(mode, message, files)
     if (run.unloadable && !run.stopped && !signal?.aborted) {
       // Moved aside rather than deleted, so a person can still read what was there.
@@ -759,7 +797,13 @@ export const piAgent = (options: PiAgentOptions): HarnessAgent => {
       run.spawnError !== undefined ||
       run.code !== 0 ||
       run.lastError !== undefined
-    const finish = (outcome: AgentOutcome | ProviderRefusal) =>
+    const reportUndelivered = () => {
+      const messages = options.steering?.pending() ?? []
+      if (messages.length)
+        emit({ type: 'steer-undelivered', attempt, messages })
+    }
+    const finish = (outcome: AgentOutcome | ProviderRefusal) => {
+      reportUndelivered()
       emit({
         type: 'exit',
         attempt,
@@ -770,6 +814,7 @@ export const piAgent = (options: PiAgentOptions): HarnessAgent => {
         usage: { ...usage },
         ...(failed && shown ? { error: shown } : {}),
       })
+    }
 
     if (run.lockError) {
       finish('failed')
@@ -778,11 +823,13 @@ export const piAgent = (options: PiAgentOptions): HarnessAgent => {
         `Pi was stopped: its process lock could not be written: ${redact(run.lockError.message)}`
       )
     }
-    if (run.spawnError)
+    if (run.spawnError) {
+      reportUndelivered()
       throw new HarnessInfraError(
         'missing-binary',
         `Pi could not start: ${redact(run.spawnError.message)}`
       )
+    }
     const refusal =
       failed && !run.stopped ? providerRefusalOf(errorText) : undefined
     // A provider that could not be reached at all is waited out like a limit (the same session goes on), not

@@ -184,8 +184,11 @@ describe('a gate agent run with Pi', () => {
       '--no-context-files',
       '--no-prompt-templates',
       '--no-extensions',
+      '--no-mcp',
+      '--no-approve',
     ])
       assert.ok(call.flags.includes(flag), flag)
+    assert.ok(!call.flags.includes('--approve'))
     assert.equal(call.sessionId, 'cs_7-7-delivery-run1-2-e1')
     assert.match(
       call.message,

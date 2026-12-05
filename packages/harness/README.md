@@ -75,7 +75,12 @@ export const lampHarness = pikkuHarness({
 - Paths are relative to the root of the package that declares the harness, and
   every value is a literal, so it is in the harness meta. Secrets never go here.
 - `talk` is what differs when a person talks to the agent. Without `talk.tools`
-  a talking agent can only read.
+  a talking agent can only read. Talking loads the agent's prompt and skills and
+  nothing else: no extension, no MCP server, and nothing the project's own Pi
+  configuration declares.
+- `env` may not set `PATH`, `HOME`, `NODE_OPTIONS`, `NODE_PATH`,
+  `PI_CODING_AGENT_DIR` or a `LD_*`/`DYLD_*` variable, and an MCP server's `env`
+  may not hold a value starting with `!`, which Pi runs as a command.
 - `writes` are the paths the agent's commits may change, besides what the gates
   write. The engine fails an attempt that changes anything else, or that no
   longer has the commit the run started from in its history, and that finding
@@ -102,7 +107,14 @@ const agent = piAgent({
 ```
 
 The chat session is copied, never changed. A message sent between attempts is
-added to the next attempt's message. Messages are held in memory.
+added to the next attempt's message. One Pi did not work on is put back, and
+`piAgent` reports what is still waiting when an attempt ends
+(`steer-undelivered`); after the last attempt, `steering.take()` has them.
+Messages are held in memory.
+
+`piSession` does not trust the project's own Pi configuration unless given
+`approve: true`, has the builder's default tools, and cancels any dialog an
+extension raises, as a steered build does.
 
 ## Running
 

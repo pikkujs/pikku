@@ -3,8 +3,8 @@ import { mkdir } from 'node:fs/promises'
 import { HarnessInfraError } from '../engine/finding.js'
 import { stopGroup, trackGroup, untrackGroup } from '../engine/process-group.js'
 import { redact } from '../engine/redact.js'
-import { piEnv, sessionFiles } from './pi-agent.js'
-import { lfLines, rpcCommand, type PiImage } from './rpc.js'
+import { DEFAULT_PI_TOOLS, piEnv, sessionFiles } from './pi-agent.js'
+import { dialogRefusal, lfLines, rpcCommand, type PiImage } from './rpc.js'
 
 export type PiSessionOptions = {
   /** Where Pi runs. */
@@ -21,7 +21,10 @@ export type PiSessionOptions = {
   model: string
   systemPrompt?: string
   skills?: string[]
+  /** Pi's `--tools`. Defaults to `DEFAULT_PI_TOOLS`. */
   tools?: string
+  /** Trusts the project's own settings, extensions and MCP servers. Default false. */
+  approve?: boolean
   extraArgs?: string[]
   allowEnv?: string[]
   env?: Record<string, string>
@@ -34,7 +37,9 @@ export type PiSessionOptions = {
 /** `started` began a run, `queued` joined the running one, `handled` was consumed by an extension. */
 export type PiDisposition = 'started' | 'queued' | 'handled'
 
-/** A conversation with Pi that stays open: Pi's RPC mode. */
+/**
+ * A conversation with Pi that stays open: Pi's RPC mode. A dialog an extension raises is cancelled.
+ */
 export type PiSession = {
   sessionId: string
   /** Sends a message. While Pi is working it steers the run, or with `followUp` waits for it to end. */
@@ -74,7 +79,7 @@ export const piSession = async (
       options.piCli,
       '--mode',
       'rpc',
-      '--approve',
+      options.approve ? '--approve' : '--no-approve',
       ...fork,
       '--session-id',
       sessionId,
@@ -84,7 +89,8 @@ export const piSession = async (
       options.provider,
       '--model',
       options.model,
-      ...(options.tools ? ['--tools', options.tools] : []),
+      '--tools',
+      options.tools ?? DEFAULT_PI_TOOLS,
       ...(options.skills
         ? ['--no-skills', ...options.skills.flatMap((s) => ['--skill', s])]
         : []),
@@ -126,7 +132,9 @@ export const piSession = async (
     } catch {
       return
     }
-    if (event?.type === 'response') {
+    const refusal = event && dialogRefusal(event)
+    if (refusal) child.stdin!.write(refusal)
+    else if (event?.type === 'response') {
       const asked = waiting.get(event.id)
       if (!asked) return
       waiting.delete(event.id)

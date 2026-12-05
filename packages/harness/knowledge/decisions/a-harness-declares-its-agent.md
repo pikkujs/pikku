@@ -14,7 +14,9 @@ the declaration, so a host needs no knowledge of one harness.
   before it runs any of it. UI stays out of the declaration.
 - Talking and building are separate Pi sessions. A build forks the conversation,
   because it resumes with gate findings, can run beside others and replays by
-  step. A talking agent only reads unless the declaration says otherwise.
+  step. A talking agent only reads unless the declaration says otherwise: it is
+  run without project trust, extensions or MCP servers, because a tool allowlist
+  alone keeps MCP tools and a project's own configuration could add servers.
 - Steering needs Pi's RPC mode, so `piAgent` uses it only when given a steering
   channel. RPC mode splits records on LF alone and refuses `@file` arguments, so
   images go as data.

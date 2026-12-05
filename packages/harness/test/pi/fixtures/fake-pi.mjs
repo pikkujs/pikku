@@ -10,6 +10,8 @@
 //
 // A step: { mode, run?: shell command, writes?: { path: content }, commit?: subject, usage?: [{ input, output, cost }],
 //           code?, error?, stderr?, child?, say? }
+//             `ask` (rpc) raises an extension dialog per method and waits for each answer;
+//             `dieOnSteer` with `awaitSteer` exits 1 once the steer is acknowledged
 //   ok        runs `run` (sh -c, in its cwd), writes and commits, prints a turn as JSONL, exits 0 (or `code`)
 //             `say` is the text of its last assistant message ('working' when unset)
 //   exit      prints `stderr` and exits `code` (default 1)
@@ -107,6 +109,7 @@ const files = positional
   .map((a) => a.slice(1))
 const steers = []
 let onSteer = () => {}
+const dialogs = new Map()
 let inputClosed
 const closed = new Promise((done) => (inputClosed = done))
 let first
@@ -123,6 +126,10 @@ if (rpc) {
         process.stdout.write(
           `${JSON.stringify({ type: 'response', id: command.id, command: command.type, success: true, data: { disposition } })}\n`
         )
+      if (command.type === 'extension_ui_response') {
+        dialogs.get(command.id)?.(command)
+        continue
+      }
       if (command.type !== 'prompt') reply('handled')
       else if (!started) {
         started = true
@@ -290,6 +297,22 @@ switch (mode) {
     if (step.awaitSteer && !steers.length)
       await new Promise((done) => (onSteer = done))
     if (steers.length) step = { ...step, say: `heard: ${steers.join(' | ')}` }
+    // killed with the steer acknowledged but not yet worked on
+    if (step.dieOnSteer) process.exit(1)
+    if (step.ask) {
+      const answers = []
+      for (const method of step.ask) {
+        const id = `ui-${method}`
+        const answer = new Promise((done) => dialogs.set(id, done))
+        print({ type: 'extension_ui_request', id, method, title: 'sure?' })
+        if (['select', 'confirm', 'input', 'editor'].includes(method))
+          answers.push(await answer)
+      }
+      step = {
+        ...step,
+        say: `answers: ${answers.map((a) => `${a.id}:${a.cancelled}`).join(' ')}`,
+      }
+    }
     if (step.run)
       await new Promise((done) =>
         spawn('sh', ['-c', step.run], { cwd, stdio: 'ignore' }).once(

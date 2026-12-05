@@ -46,6 +46,21 @@ export const rpcImages = async (
     }))
   )
 
+const DIALOGS = new Set(['select', 'confirm', 'input', 'editor'])
+
+/**
+ * The answer to an extension's dialog, which Pi waits on: nobody is there to answer it, so it is
+ * cancelled. Undefined for any other event.
+ */
+export const dialogRefusal = (event: Record<string, unknown>) =>
+  event.type === 'extension_ui_request' && DIALOGS.has(String(event.method))
+    ? rpcCommand({
+        type: 'extension_ui_response',
+        id: event.id,
+        cancelled: true,
+      })
+    : undefined
+
 /** One RPC command as a line of Pi's stdin. */
 export const rpcCommand = (command: Record<string, unknown>) =>
   `${JSON.stringify(command)}\n`
