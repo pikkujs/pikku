@@ -21,3 +21,12 @@ A capped or partially reviewed value is not cleared, even if some chunks came
 back safe. In middleware, enabling review means opting into withholding on a
 failure as well as a flag. Applications that only want deterministic changes
 can omit the model rather than silently falling back to scrub-only on error.
+
+Cache completed verdicts by the exact scrubbed payload and runner, not by
+message ID. The same tool result can appear both immediately and in history,
+while the content associated with an ID can change. Do not retain passages in
+the cache or let a transient failure become a lasting decision. Give queued
+chunks fresh deadlines so a long document does not exhaust its time merely
+waiting for earlier chunks. Typed user text is scrubbed but needs a separate
+opt-in to be sent to a reviewer; data parts can carry external content even
+when attached to a user message.

@@ -19,6 +19,32 @@ const services = {
 const withheld = '[Untrusted content withheld by guard]'
 const tool = { toolName: 'fetch', toolCallId: 'tool', args: {}, durationMs: 1 }
 
+test('skips review for typed user text by default and passes through non-JSON tool values', async () => {
+  const guard = guardAgentMiddleware({
+    review: { model: 'fake' },
+    scrub: { maxInputLength: 8 },
+  })
+  const result = await guard.modifyInput!(
+    services,
+    input([message('user', 'a\u200bb')])
+  )
+  expect(result.messages[0].content).toBe('ab')
+  for (const value of [undefined, new Date(0), new Uint8Array([0])]) {
+    const result = await guard.afterToolCall!(services, {
+      ...tool,
+      result: value,
+    })
+    expect(result?.result).toBe(value)
+  }
+  const deterministic = guardAgentMiddleware({ scrub: { maxInputLength: 8 } })
+  expect(
+    await deterministic.afterToolCall!(services, {
+      ...tool,
+      result: 'a\u200b'.repeat(5),
+    })
+  ).toEqual({ result: '' })
+})
+
 const message = (
   role: AgentMessage['role'],
   content: AgentMessage['content']
@@ -49,7 +75,8 @@ test('scrub-only middleware changes selected content and does not call the runne
   const trusted = message('system', 'unchanged\u200b')
   const user = message('user', [
     { type: 'text', text: 'a\u200bb' },
-    { type: 'image', data: 'AA' },
+    { type: 'image', url: 'https://example.test/a\u200bb' },
+    { type: 'file', mediaType: 'text/plain', filename: 'a\u200bb', data: 'AA' },
     { type: 'data', name: 'data', data: { x: 'a\u200bb' } },
   ])
   const history: AgentMessage = {
@@ -67,7 +94,8 @@ test('scrub-only middleware changes selected content and does not call the runne
   expect(result.messages[0]).toBe(trusted)
   expect(result.messages[1].content).toEqual([
     { type: 'text', text: 'ab' },
-    { type: 'image', data: 'AA' },
+    { type: 'image', url: 'https://example.test/a\u200bb' },
+    { type: 'file', mediaType: 'text/plain', filename: 'a\u200bb', data: 'AA' },
     { type: 'data', name: 'data', data: { x: 'ab' } },
   ])
   expect(result.messages[2].toolResults?.map(({ result }) => result)).toEqual([
@@ -91,12 +119,21 @@ test('scrub-only middleware changes selected content and does not call the runne
 })
 
 test('review middleware withholds flags, invalid replies and missing runner', async () => {
-  const guard = guardAgentMiddleware({ review: { model: 'test/reviewer' } })
+  const removed: unknown[] = []
+  const guard = guardAgentMiddleware({
+    review: { model: 'test/reviewer' },
+    reviewUserMessages: true,
+    onRemove: (report) => {
+      removed.push(report)
+    },
+  })
+  const reviewed: string[] = []
   const agentRunner: AgentRunnerService = {
     async run({ messages }) {
       const content = messages[0].content
       if (typeof content !== 'string') throw new Error('Expected reviewer text')
       const { untrusted } = JSON.parse(content)
+      reviewed.push(untrusted)
       return {
         object:
           untrusted === 'flagged'
@@ -137,6 +174,18 @@ test('review middleware withholds flags, invalid replies and missing runner', as
   expect(
     await guard.afterToolCall!(services, { ...tool, result: 'ok' })
   ).toEqual({ result: withheld })
+  await guard.modifyInput!(configured, input(messages))
+  await guard.modifyInput!(
+    configured,
+    input([{ ...messages[0], content: 'changed' }])
+  )
+  expect(reviewed).toEqual(['flagged', 'invalid', 'ok', 'invalid', 'changed'])
+  expect(removed).toMatchObject([
+    { removals: [{ kind: 'zero-width' }] },
+    { removals: [{ kind: 'zero-width' }] },
+    { removals: [{ kind: 'zero-width' }] },
+    { removals: [{ kind: 'zero-width' }] },
+  ])
   setSingletonServices(configured)
   try {
     expect(await review('o\u200bk', { model: 'test/reviewer' })).toEqual({

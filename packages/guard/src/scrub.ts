@@ -1,82 +1,137 @@
-import { htmlRemovals } from './html.js'
-import { unicodeRemovals, type TextRemovalKind } from './unicode.js'
+import { scanHtml } from './html.js'
+import { scanUnicode, type TextRemovalKind } from './unicode.js'
 
 export type JsonValue =
   null | boolean | number | string | JsonValue[] | { [key: string]: JsonValue }
 
 export type ScrubOptions = {
-  /** Format of string values, not JSON keys. Defaults to text. */
+  /** Format of strings and JSON keys. Defaults to text. */
   format?: 'text' | 'html'
+  /** Input budget in UTF-16 code units, including JSON structure. */
+  maxInputLength?: number
   /** Maximum output length in UTF-16 code units (serialized for JSON containers). */
   maxLength?: number
 }
 
 export type Removal = {
-  kind: TextRemovalKind | 'length-limit' | 'depth-limit' | 'key-collision'
+  kind:
+    | TextRemovalKind
+    | 'input-limit'
+    | 'length-limit'
+    | 'depth-limit'
+    | 'stability-limit'
+    | 'key-collision'
   /** Original keys and indices, from the root to the changed value or key. */
   path: (string | number)[]
   target: 'key' | 'value'
   /** Half-open UTF-16 range in the original string, when applicable. */
   start?: number
   end?: number
-  /** ASCII representation of removed Unicode tag characters. Untrusted data. */
+  /** Bounded ASCII sample of removed Unicode tag characters. Untrusted data. */
   decoded?: string
 }
 
 export type ScrubResult<T extends JsonValue = JsonValue> = {
   content: T
   removals: Removal[]
+  omittedRemovals?: number
 }
 
+export const DEFAULT_MAX_INPUT_LENGTH = 256_000
 const DEFAULT_MAX_LENGTH = 256_000
 const MAX_DEPTH = 64
+const MAX_REMOVALS = 128
+const MAX_PASSES = 8
 const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' })
-const overBudget = Symbol('overBudget')
+const inputLimit = Symbol('input-limit')
+const outputLimit = Symbol('length-limit')
+const stabilityLimit = Symbol('stability-limit')
+const isLimit = ({ kind }: Removal) => kind.endsWith('-limit')
+
+const removalReport = () => {
+  const removals: Removal[] = []
+  let omitted = 0
+  let hasLimit = false
+  return {
+    add(
+      kind: Removal['kind'],
+      path: Removal['path'],
+      target: Removal['target'],
+      start?: number,
+      end?: number,
+      decoded?: string
+    ) {
+      const limit = kind.endsWith('-limit')
+      if (removals.length === MAX_REMOVALS) {
+        omitted++
+        if (!limit || hasLimit) return
+        removals.pop()
+      }
+      hasLimit ||= limit
+      removals.push({
+        kind,
+        path,
+        target,
+        ...(start === undefined ? {} : { start, end }),
+        ...(decoded === undefined ? {} : { decoded }),
+      })
+    },
+    result(content: JsonValue): ScrubResult {
+      return {
+        content,
+        removals,
+        ...(omitted ? { omittedRemovals: omitted } : {}),
+      }
+    },
+  }
+}
+
+type Report = ReturnType<typeof removalReport>
 
 const cleanString = (
   source: string,
   format: ScrubOptions['format'],
-  removals: Removal[],
+  report: Report,
   path: Removal['path'],
   target: Removal['target'],
   cap?: number
 ) => {
-  const edits =
-    format === 'html' ? htmlRemovals(source) : unicodeRemovals(source)
-  const pieces: { text: string; start: number }[] = []
-  let cursor = 0
-  for (const edit of edits) {
-    if (edit.start > cursor)
-      pieces.push({ text: source.slice(cursor, edit.start), start: cursor })
-    if (edit.end <= cursor) continue
-    removals.push({
-      ...edit,
-      start: Math.max(cursor, edit.start),
-      path,
-      target,
-    })
-    cursor = edit.end
-  }
-  pieces.push({ text: source.slice(cursor), start: cursor })
-  const cleaned = pieces.map(({ text }) => text).join('')
-  if (cap === undefined || cleaned.length <= cap) return cleaned
-
-  const cut = graphemes.segment(cleaned).containing(cap)!.index
-  let remaining = cut
-  for (const piece of pieces) {
-    if (remaining < piece.text.length) {
-      removals.push({
-        kind: 'length-limit',
+  let text = source
+  for (let pass = 0; pass < MAX_PASSES; pass++) {
+    let cursor = 0
+    let cleaned = ''
+    const scan = format === 'html' ? scanHtml : scanUnicode
+    scan(text, (kind, start, end, decoded) => {
+      if (end <= cursor) return
+      if (start > cursor) cleaned += text.slice(cursor, start)
+      report.add(
+        kind,
         path,
         target,
-        start: piece.start + remaining,
-        end: source.length,
-      })
-      break
+        pass === 0 ? Math.max(start, cursor) : undefined,
+        pass === 0 ? end : undefined,
+        decoded
+      )
+      cursor = end
+    })
+    if (cursor === 0 && (cap === undefined || text.length <= cap)) return text
+    cleaned += text.slice(cursor)
+    if (cap !== undefined && cleaned.length > cap) {
+      const cut = graphemes.segment(cleaned).containing(cap)!.index
+      const originalCut = pass === 0 && cursor === 0 ? cut : undefined
+      report.add(
+        'length-limit',
+        path,
+        target,
+        originalCut,
+        originalCut === undefined ? undefined : source.length
+      )
+      cleaned = cleaned.slice(0, cut)
     }
-    remaining -= piece.text.length
+    if (!cleaned) return cleaned
+    text = cleaned
   }
-  return cleaned.slice(0, cut)
+  throw stabilityLimit
 }
 
 const ownValue = (source: object, key: string | number) => {
@@ -86,22 +141,32 @@ const ownValue = (source: object, key: string | number) => {
   return descriptor.value as unknown
 }
 
+export const isPlainObject = (value: object) => {
+  const proto: unknown = Object.getPrototypeOf(value)
+  return proto === null || proto === Object.prototype
+}
+
 const cleanJson = (
   source: unknown,
-  limit: number,
+  inputBudget: number,
+  outputBudget: number,
   format: ScrubOptions['format'],
-  removals: Removal[]
+  report: Report
 ): JsonValue => {
-  let remaining = limit
   const ancestors = new Set<object>()
-  const spend = (n: number) => {
-    remaining -= n
-    if (remaining < 0) throw overBudget
+  const spendInput = (n: number) => {
+    inputBudget -= n
+    if (inputBudget < 0) throw inputLimit
+  }
+  const spendOutput = (n: number) => {
+    outputBudget -= n
+    if (outputBudget < 0) throw outputLimit
   }
   const visit = (value: unknown, path: Removal['path']): JsonValue => {
     if (typeof value === 'string') {
-      const cleaned = cleanString(value, format, removals, path, 'value')
-      spend(JSON.stringify(cleaned).length)
+      spendInput(value.length + 2)
+      const cleaned = cleanString(value, format, report, path, 'value')
+      spendOutput(JSON.stringify(cleaned).length)
       return cleaned
     }
     if (
@@ -109,45 +174,47 @@ const cleanJson = (
       typeof value === 'boolean' ||
       (typeof value === 'number' && Number.isFinite(value))
     ) {
-      spend(JSON.stringify(value).length)
+      const length = JSON.stringify(value).length
+      spendInput(length)
+      spendOutput(length)
       return value
     }
     if (typeof value !== 'object' || value === null || ancestors.has(value))
       throw new TypeError('Expected JSON data')
     if (path.length >= MAX_DEPTH) {
-      removals.push({ kind: 'depth-limit', path, target: 'value' })
-      spend(4)
+      spendInput(4)
+      report.add('depth-limit', path, 'value')
+      spendOutput(4)
       return null
     }
-    spend(2)
+    spendInput(2)
+    spendOutput(2)
     ancestors.add(value)
     try {
       if (Array.isArray(value)) {
+        spendInput(Math.max(0, value.length - 1))
         const result: JsonValue[] = []
         for (let i = 0; i < value.length; i++) {
-          if (i > 0) spend(1)
+          if (i > 0) spendOutput(1)
           result.push(visit(ownValue(value, i), [...path, i]))
         }
         return result
       }
-      const proto: unknown = Object.getPrototypeOf(value)
-      if (proto !== null && proto !== Object.prototype)
+      if (!isPlainObject(value))
         throw new TypeError('Expected a plain JSON object')
       const entries = new Map<string, JsonValue>()
-      for (const key of Object.keys(value)) {
+      let first = true
+      for (const key in value) {
+        if (!Object.hasOwn(value, key)) continue
+        spendInput(key.length + (first ? 3 : 4))
+        first = false
         const childPath = [...path, key]
-        const cleaned = cleanString(key, 'text', removals, childPath, 'key')
+        const cleaned = cleanString(key, format, report, childPath, 'key')
         if (entries.has(cleaned)) {
-          removals.push({
-            kind: 'key-collision',
-            path: childPath,
-            target: 'key',
-            start: 0,
-            end: key.length,
-          })
+          report.add('key-collision', childPath, 'key', 0, key.length)
           continue
         }
-        spend((entries.size > 0 ? 2 : 1) + JSON.stringify(cleaned).length)
+        spendOutput((entries.size > 0 ? 2 : 1) + JSON.stringify(cleaned).length)
         entries.set(cleaned, visit(ownValue(value, key), childPath))
       }
       return Object.fromEntries(entries)
@@ -167,29 +234,53 @@ export function scrub(
   content: unknown,
   options: ScrubOptions = {}
 ): ScrubResult {
-  const { maxLength = DEFAULT_MAX_LENGTH, format = 'text' } = options
+  const {
+    maxInputLength = DEFAULT_MAX_INPUT_LENGTH,
+    maxLength = DEFAULT_MAX_LENGTH,
+    format = 'text',
+  } = options
   const isString = typeof content === 'string'
+  if (!Number.isSafeInteger(maxInputLength) || maxInputLength < 0)
+    throw new RangeError('maxInputLength must be an integer >= 0')
   if (!Number.isSafeInteger(maxLength) || maxLength < (isString ? 0 : 4)) {
     throw new RangeError(
       'maxLength must be an integer >= 0 for text or >= 4 for JSON'
     )
   }
-  const removals: Removal[] = []
-  if (isString)
-    return {
-      content: cleanString(content, format, removals, [], 'value', maxLength),
-      removals,
-    }
+  const report = removalReport()
   try {
-    return {
-      content: cleanJson(content, maxLength, format, removals),
-      removals,
+    if (isString) {
+      if (content.length > maxInputLength) throw inputLimit
+      return report.result(
+        cleanString(content, format, report, [], 'value', maxLength)
+      )
     }
+    return report.result(
+      cleanJson(content, maxInputLength, maxLength, format, report)
+    )
   } catch (error) {
-    if (error !== overBudget) throw error
+    if (
+      error !== inputLimit &&
+      error !== outputLimit &&
+      error !== stabilityLimit
+    )
+      throw error
+    const kind =
+      error === inputLimit
+        ? 'input-limit'
+        : error === outputLimit
+          ? 'length-limit'
+          : 'stability-limit'
     return {
-      content: null,
-      removals: [{ kind: 'length-limit', path: [], target: 'value' }],
+      content: isString ? '' : null,
+      removals: [
+        {
+          kind,
+          path: [],
+          target: 'value',
+          ...(isString ? { start: 0, end: content.length } : {}),
+        },
+      ],
     }
   }
 }
@@ -197,6 +288,4 @@ export function scrub(
 export const reviewText = (content: JsonValue) =>
   typeof content === 'string' ? content : JSON.stringify(content)
 export const wasTruncated = (result: ScrubResult) =>
-  result.removals.some(
-    ({ kind }) => kind === 'length-limit' || kind === 'depth-limit'
-  )
+  result.removals.some(isLimit)

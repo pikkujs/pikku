@@ -14,4 +14,5 @@ export {
 export {
   guardAgentMiddleware,
   type GuardMiddlewareOptions,
+  type GuardRemovalReport,
 } from './middleware.js'

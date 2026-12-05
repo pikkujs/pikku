@@ -52,7 +52,9 @@ export type ReviewOptions = {
   scrub?: ScrubOptions
   chunkSize?: number
   overlap?: number
-  /** Deadline for the entire model review, not per chunk. */
+  /** Maximum concurrent chunk calls per review (1–16, defaults to 4). */
+  concurrency?: number
+  /** Deadline in milliseconds for each chunk (defaults to 30 seconds). */
   timeoutMs?: number
 }
 
@@ -157,25 +159,26 @@ const notReviewed = (reason: ReviewFailure): ReviewResult => ({
   reason,
 })
 
-const reviewChunks = async (
-  chunks: ReturnType<typeof chunksOf>,
+const reviewChunk = async (
+  chunk: string,
+  start: number,
   model: string,
   runner: ReviewRunner,
-  controller: AbortController,
-  deadline: number
-): Promise<ReviewResult> => {
-  const expired = () =>
-    controller.signal.aborted || performance.now() >= deadline
-  const timedOut = () => {
-    controller.abort()
-    return notReviewed('timeout')
-  }
-  const findings = new Map<string, Finding>()
-  let failure: ReviewFailure | undefined
-  for (const { chunk, start } of chunks) {
-    if (expired()) return timedOut()
-    try {
-      const reply = await runner.run({
+  timeoutMs: number
+): Promise<Finding[] | ReviewFailure> => {
+  const controller = new AbortController()
+  const deadline = performance.now() + timeoutMs
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const timeout = new Promise<'timeout'>((resolve) => {
+    timer = setTimeout(() => {
+      resolve('timeout')
+      controller.abort()
+    }, timeoutMs)
+  })
+  try {
+    const reply = await Promise.race([
+      timeout,
+      runner.run({
         model,
         instructions,
         messages: [
@@ -191,32 +194,70 @@ const reviewChunks = async (
         maxSteps: 1,
         outputSchema: schema,
         abortSignal: controller.signal,
-      })
-      if (expired()) return timedOut()
-      const parsed =
-        reply?.finishReason === 'stop' &&
-        Array.isArray(reply.toolCalls) &&
-        reply.toolCalls.length === 0 &&
-        Array.isArray(reply.toolResults) &&
-        reply.toolResults.length === 0
-          ? parseReply(reply.object, chunk, start)
-          : undefined
-      if (!parsed) failure ??= 'invalid-reply'
-      else
-        for (const finding of parsed) {
+      }),
+    ])
+    if (reply === 'timeout' || performance.now() >= deadline) {
+      controller.abort()
+      return 'timeout'
+    }
+    return (
+      (reply?.finishReason === 'stop' &&
+      Array.isArray(reply.toolCalls) &&
+      reply.toolCalls.length === 0 &&
+      Array.isArray(reply.toolResults) &&
+      reply.toolResults.length === 0
+        ? parseReply(reply.object, chunk, start)
+        : undefined) ?? 'invalid-reply'
+    )
+  } catch {
+    if (performance.now() >= deadline) {
+      controller.abort()
+      return 'timeout'
+    }
+    return 'model-error'
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+const reviewChunks = async (
+  chunks: ReturnType<typeof chunksOf>,
+  model: string,
+  runner: ReviewRunner,
+  concurrency: number,
+  timeoutMs: number
+): Promise<ReviewResult> => {
+  const findings = new Map<string, Finding>()
+  let failure: ReviewFailure | undefined
+  let timeout = false
+  const worker = async () => {
+    while (!timeout) {
+      const next = chunks.next()
+      if (next.done) return
+      const { chunk, start } = next.value
+      const result = await reviewChunk(chunk, start, model, runner, timeoutMs)
+      if (typeof result === 'string') {
+        timeout ||= result === 'timeout'
+        failure ??= result
+      } else {
+        for (const finding of result) {
           findings.set(
             `${finding.start}:${finding.end}:${finding.verdict}:${finding.category}`,
             finding
           )
         }
-    } catch {
-      if (expired()) return timedOut()
-      failure ??= 'model-error'
+      }
     }
   }
+  await Promise.all(Array.from({ length: concurrency }, worker))
+  if (timeout) return notReviewed('timeout')
   if (failure) return notReviewed(failure)
   const list = [...findings.values()].sort(
-    (a, b) => a.start - b.start || a.end - b.end
+    (a, b) =>
+      a.start - b.start ||
+      a.end - b.end ||
+      a.verdict.localeCompare(b.verdict) ||
+      a.category.localeCompare(b.category)
   )
   return {
     status: 'reviewed',
@@ -238,6 +279,7 @@ export const reviewScrubbed = async (
     runner,
     chunkSize = 4000,
     overlap = Math.min(256, Math.floor(chunkSize / 8)),
+    concurrency = 4,
     timeoutMs = 30_000,
   } = options
   if (
@@ -248,6 +290,9 @@ export const reviewScrubbed = async (
     !Number.isSafeInteger(overlap) ||
     overlap < 0 ||
     overlap >= chunkSize ||
+    !Number.isSafeInteger(concurrency) ||
+    concurrency < 1 ||
+    concurrency > 16 ||
     !Number.isSafeInteger(timeoutMs) ||
     timeoutMs < 1 ||
     timeoutMs > 2_147_483_647
@@ -256,23 +301,7 @@ export const reviewScrubbed = async (
   if (wasTruncated(result)) return notReviewed('truncated')
 
   const chunks = chunksOf(reviewText(result.content), chunkSize, overlap)
-  const controller = new AbortController()
-  const deadline = performance.now() + timeoutMs
-  let timer: ReturnType<typeof setTimeout> | undefined
-  const timedOut = new Promise<ReviewResult>((resolve) => {
-    timer = setTimeout(() => {
-      resolve(notReviewed('timeout'))
-      controller.abort()
-    }, timeoutMs)
-  })
-  try {
-    return await Promise.race([
-      reviewChunks(chunks, model, runner, controller, deadline),
-      timedOut,
-    ])
-  } finally {
-    clearTimeout(timer)
-  }
+  return reviewChunks(chunks, model, runner, concurrency, timeoutMs)
 }
 
 const singletonRunner = () => {
