@@ -6,13 +6,20 @@
  *      styles with the theme's colours, and no className or Tailwind is left
  *   2. a class that cannot be an inline style fails that build, naming the file
  *   3. pikku all and tsc pass on the project
- *   4. a template that does not exist, or the wrong data, fails tsc
+ *   4. a template that does not exist, or the wrong data, fails tsc, and the
+ *      email `pikku examples add transactional-email` writes builds and renders
  *   5. under `pikku dev`, a request that sends a template reaches the dev
  *      server's own email service rendered. That service logs and sends nothing.
  *   6. a config that still sets emailTemplatesDir is refused
  */
 import { spawn, spawnSync } from 'node:child_process'
-import { readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  copyFileSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
@@ -82,6 +89,88 @@ must('rebuilding the emails package', 'bun', ['run', 'build'], emails)
 must('pikku all', 'node', [PIKKU, 'all'])
 must('tsc', TSC, ['--noEmit'])
 pass('the project generates and type-checks')
+
+// the email the CLI's own example writes, registered as its steps say
+const types = join(emails, 'src/types.ts')
+const index = join(emails, 'src/index.ts')
+const kept = [types, index].map((file) => [file, readFileSync(file, 'utf8')])
+const generated = [
+  join(emails, 'src/order-confirmation.tsx'),
+  join(here, 'src/functions/send-order-confirmation.function.ts'),
+]
+for (const file of generated) written.add(file)
+// a failure exits the process, which no `finally` outlives
+const restore = () => {
+  for (const [file, content] of kept) writeFileSync(file, content)
+  for (const file of generated) rmSync(file, { force: true })
+}
+process.on('exit', restore)
+{
+  // added to a project of its own, then brought over: `examples add` reads every
+  // directory under a project's root, which here would include the workspace links
+  const scratch = join(here, '.work')
+  rmSync(scratch, { recursive: true, force: true })
+  mkdirSync(scratch, { recursive: true })
+  for (const file of ['pikku.config.json', 'tsconfig.json']) {
+    copyFileSync(join(here, file), join(scratch, file))
+  }
+  writeFileSync(join(scratch, 'package.json'), '{"type":"module"}')
+  must(
+    'pikku examples add',
+    'node',
+    [
+      PIKKU,
+      'examples',
+      'add',
+      '--name',
+      'transactional-email',
+      '--entity',
+      'order-confirmation',
+    ],
+    scratch
+  )
+  for (const [from, to] of [
+    ['packages/emails/src/order-confirmation.tsx', generated[0]],
+    ['src/functions/send-order-confirmation.function.ts', generated[1]],
+  ]) {
+    copyFileSync(join(scratch, from), to)
+  }
+  rmSync(scratch, { recursive: true, force: true })
+  writeFileSync(
+    types,
+    kept[0][1].replace(
+      'export type EmailTemplates = {',
+      "export type EmailTemplates = {\n  'order-confirmation': { firstName: string }"
+    )
+  )
+  writeFileSync(
+    index,
+    `import { createElement as element } from 'react'
+import { renderToStaticMarkup as markup } from 'react-dom/server'
+import * as orderConfirmation from './order-confirmation.js'
+${kept[1][1]}
+export const renderOrderConfirmation = (firstName: string) =>
+  markup(element(orderConfirmation.OrderConfirmation, { firstName }))
+`
+  )
+  must('building the example email', 'bun', ['run', 'build'], emails)
+  must('pikku all with the example', 'node', [PIKKU, 'all'])
+  must('tsc with the example', TSC, ['--noEmit'])
+  const { renderOrderConfirmation } = await import(
+    `${pathToFileURL(join(emails, 'dist/index.js')).href}?example`
+  )
+  const html = renderOrderConfirmation('Ada')
+  if (!html.includes('Ada') || /className/.test(html)) {
+    fail('the example email does not render', html)
+  }
+}
+process.off('exit', restore)
+restore()
+must('rebuilding the emails package', 'bun', ['run', 'build'], emails)
+must('pikku all', 'node', [PIKKU, 'all'])
+pass(
+  'the email `pikku examples add transactional-email` writes builds, type-checks and renders'
+)
 
 for (const [what, template] of [
   ['a template that does not exist', "{ name: 'nope', data: {} }"],

@@ -426,3 +426,38 @@ describe('pikku examples', () => {
     )
   })
 })
+
+describe('examples that send email', () => {
+  for (const [name, entity, template] of [
+    ['transactional-email', 'order-confirmation', 'order-confirmation'],
+    ['workflow', 'invoice', 'daily-invoice'],
+  ] as const) {
+    test(`${name} writes a React email, not an HTML template`, () => {
+      const target = project({
+        'packages/emails/src/types.ts': 'export type EmailTemplates = {}\n',
+      })
+      const result = runExamplesAdd(target, name, entity)
+      assert.equal(result.ok, true, result.refusal)
+      assert.deepEqual(
+        result.written.filter((path) =>
+          /(^|\/)emails\/templates\/|\.html$/.test(path)
+        ),
+        []
+      )
+      const email = `packages/emails/src/${template}.tsx`
+      assert.ok(result.written.includes(email), result.written.join(', '))
+      const body = readFileSync(join(target.rootDir, email), 'utf8')
+      assert.match(body, /from 'react-email'/)
+      assert.match(body, /export const subject/)
+      const sends = result.written
+        .map((path) => readFileSync(join(target.rootDir, path), 'utf8'))
+        .join('\n')
+      assert.match(sends, new RegExp(`name: '${template}'`))
+      assert.match(result.steps, /packages\/emails\/src\/index\.ts/)
+      assert.doesNotMatch(
+        JSON.stringify(runExamplesShow(target, name, entity)),
+        /emails\/templates|\.html|\{\{|[Hh]andlebars/
+      )
+    })
+  }
+})

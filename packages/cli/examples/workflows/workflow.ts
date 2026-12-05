@@ -2,12 +2,42 @@
 //~ title: Durable multi-step workflow (pikkuWorkflowFunc DSL + parallel fan-out + cron start)
 //~ when: The app needs a background multi-step process — daily digest, onboarding sequence, status rollup. This IS the canonical shape. The DSL supports if/else, for..of, and Promise.all(array.map()) — fan out per item with workflow.do named steps (parallel + durable). NEVER pikkuWorkflowComplexFunc / pikkuWorkflowGraph (approval-gated escape hatches). PKU641 = a const/let DECLARED inside a block (hoist the declaration to the top of the body and assign in the block), or a construct the graph cannot show: forEach, reduce, a bare map, a ternary (use if/else), a Promise.all(map) that is not a flat list of workflow.do steps.
 //~ entity: digest
-//~ Four files, and the SPLIT is the teaching. A wire* sharing a file with the workflow
+//~ steps:
+//~ The email needs a `packages/emails` package; the pikku-emails skill shows how to set one up.
+//~ 1. In `packages/emails/src/types.ts` add to `EmailTemplates`:
+//~      'daily-digest': { firstName: string }
+//~ 2. In `packages/emails/src/index.ts` register it:
+//~      import * as dailyDigest from './daily-digest.js'
+//~      'daily-digest': {
+//~        body: (data) => createElement(dailyDigest.DailyDigestEmail, data),
+//~        subject: dailyDigest.subject,
+//~      },
+//~ 3. Build the emails package, then run pikku-verify.
+//~ One file each, and the SPLIT is the teaching. A wire* sharing a file with the workflow
 //~ func makes pikku SKIP the task at runtime ("Skipping scheduled task — metadata not
 //~ found") and the cron silently never fires; a *.workflow.ts holding several
 //~ pikkuSessionlessFunc exports bloats codegen until it times out ("codegen exited
 //~ null"). Both used to be warnings the agent had to honour by hand. Now the layout
 //~ arrives correct and the warnings are gone.
+
+// ===== FILE: packages/emails/src/daily-digest.tsx =====
+import { Body, Container, Head, Heading, Html, Preview, Text } from 'react-email'
+import type { EmailTemplates } from './types.js'
+
+export const subject = () => 'Your daily update'
+
+export const DailyDigestEmail = ({ firstName }: EmailTemplates['daily-digest']) => (
+  <Html lang="en">
+    <Head />
+    <Body className="m-0 bg-background font-sans text-foreground">
+      <Preview>Your daily update</Preview>
+      <Container className="mx-auto max-w-[560px] px-4 py-8">
+        <Heading className="m-0 mb-4 text-2xl text-foreground">Hello {firstName}</Heading>
+        <Text className="m-0 text-base leading-7 text-muted-foreground">Here is what changed.</Text>
+      </Container>
+    </Body>
+  </Html>
+)
 
 // ===== FILE: packages/functions/src/functions/list-digest-recipients.function.ts =====
 import { z } from 'zod'
@@ -54,11 +84,11 @@ export const sendDigestEmail = pikkuSessionlessFunc({
   input: SendDigestEmailInput,
   output: SendDigestEmailOutput,
   func: async ({ emailService }, input) => {
-    //~ 'dailyDigest' must exist as emails/templates/daily-digest.html + locale keys
-    //~ (see {name: transactional-email} and the pikku-emails skill).
+    //~ 'daily-digest' is the email in packages/emails: register it first (see the
+    //~ steps, {name: transactional-email} and the pikku-emails skill).
     await emailService.send({
       to: input.email,
-      template: { name: 'dailyDigest', data: { firstName: input.name ?? 'there' } },
+      template: { name: 'daily-digest', data: { firstName: input.name ?? 'there' } },
     })
     return { ok: true }
   },
