@@ -2,9 +2,12 @@
  * `db/collections.ts` checked against `db/tables.ts` and read into the one form every
  * generator works from. Pure: whatever is refused here fails the build.
  */
-import type {
-  CollectionImageType,
-  CollectionInputKind,
+import {
+  collectionListable,
+  collectionListDefaults,
+  collectionUnordered,
+  type CollectionImageType,
+  type CollectionInputKind,
 } from '@pikku/core/collections'
 import type { TablesDeclaration } from '@pikku/core/db'
 import type {
@@ -801,16 +804,7 @@ const buildCollection = (
         if (shownColumns.includes(column)) return []
         const read =
           columns[column] ?? readColumn(input.tables, name, column, keys)
-        if (
-          !read ||
-          read.security === 'secret' ||
-          read.security === 'pii' ||
-          read.form !== 'plain' ||
-          read.family === 'json' ||
-          read.kind === 'json'
-        ) {
-          return []
-        }
+        if (!read || !collectionListable(read)) return []
         columns[column] = read
         return [column]
       })
@@ -820,13 +814,17 @@ const buildCollection = (
   const inputOf = (column: string) =>
     fields.find((field) => field.name === column)?.input
   const sorts = (column: string) =>
-    !['longtext', 'richtext', 'image'].includes(inputOf(column) ?? 'text')
-  const everything = listColumns.filter(
-    (column) => columns[column]!.security !== 'pii' && !pii.includes(column)
+    !collectionUnordered(inputOf(column) ?? 'text')
+  const defaults = collectionListDefaults(
+    listColumns.map((name) => ({
+      name,
+      personal: columns[name]!.security === 'pii' || pii.includes(name),
+      input: inputOf(name),
+    }))
   )
   if (defaulted) {
-    list.filter ??= everything
-    list.sort ??= everything.filter(sorts)
+    list.filter ??= defaults.filter
+    list.sort ??= defaults.sort
   }
   list.filter ??= []
   list.sort ??= []

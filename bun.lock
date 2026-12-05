@@ -520,16 +520,20 @@
       },
       "devDependencies": {
         "@ag-ui/core": "0.0.59",
+        "@electric-sql/pglite": "0.5.10",
         "@pikku/deploy": "^0.12.25",
         "@types/node": "^26.6.11",
         "esbuild": "~0.28.2",
+        "kysely": "^0.29.6",
         "tsx": "^4.23.15",
       },
       "peerDependencies": {
         "esbuild": ">=0.28.2 <1",
+        "kysely": "^0.29.6",
       },
       "optionalPeers": [
         "esbuild",
+        "kysely",
       ],
     },
     "packages/create": {
