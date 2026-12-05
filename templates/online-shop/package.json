@@ -23,7 +23,7 @@
   },
   "devDependencies": {
     "@modelcontextprotocol/sdk": "1.32.1",
-    "@pikku/cli": "^0.12.221",
+    "@pikku/cli": "^0.12.222",
     "@pikku/deploy-standalone": "workspace:*",
     "@pikku/playwright": "workspace:*",
     "@pikku/test": "^0.12.1",
