@@ -2045,6 +2045,9 @@
         "zod": "^4",
       },
     },
+    "verifiers/addon-dist-types": {
+      "name": "@pikku/verifiers-addon-dist-types",
+    },
     "verifiers/addon-openapi": {
       "name": "@pikku/verifiers-addon-openapi",
       "dependencies": {
@@ -4088,6 +4091,8 @@
     "@pikku/verifiers-addon-deps-host": ["@pikku/verifiers-addon-deps-host@workspace:verifiers/addon-dependencies/host"],
 
     "@pikku/verifiers-addon-deps-stripe": ["@pikku/verifiers-addon-deps-stripe@workspace:verifiers/addon-dependencies/stripe"],
+
+    "@pikku/verifiers-addon-dist-types": ["@pikku/verifiers-addon-dist-types@workspace:verifiers/addon-dist-types"],
 
     "@pikku/verifiers-addon-openapi": ["@pikku/verifiers-addon-openapi@workspace:verifiers/addon-openapi"],
 
