@@ -18,6 +18,7 @@ import {
   valueSchema,
 } from './collection-columns.js'
 import {
+  columnInput,
   imageFields,
   relationTarget,
   stampedColumn,
@@ -64,11 +65,26 @@ const filterSchema = (collection: CollectionModel): string => {
   const leaves = collection.list.filter.map((name) => {
     const column = collection.columns[name]!
     const operand = operandSchema(column)
-    const operators = filterOperators(column).map((operator) =>
-      operator === 'in'
-        ? `in: z.array(${operand}).min(1).max(100).optional()`
-        : `${operator}: ${operand}.optional()`
-    )
+    const operators = filterOperators(
+      column,
+      columnInput(collection, name),
+      collection.basicFilters
+    ).map((operator) => {
+      switch (operator) {
+        case 'in':
+        case 'notIn':
+          return `${operator}: z.array(${operand}).min(1).max(100).optional()`
+        case 'between':
+          return `between: z.tuple([${operand}, ${operand}]).optional()`
+        case 'contains':
+        case 'startsWith':
+          return `${operator}: ${searchSchema}.optional()`
+        case 'isEmpty':
+          return `isEmpty: z.boolean().optional()`
+        default:
+          return `${operator}: ${operand}.optional()`
+      }
+    })
     return `z.strictObject({ ${name}: z.strictObject({ ${operators.join(', ')} }) })`
   })
   return leaves.length === 1
@@ -87,7 +103,7 @@ const listSchemas = (collection: CollectionModel): string[] => {
       : []),
     ...(list.sort.length
       ? [
-          `sort: z.array(z.strictObject({ column: z.enum(${JSON.stringify(list.sort)}), direction: z.enum(['asc', 'desc']) })).max(${list.sort.length}).optional()`,
+          `sort: z.array(z.strictObject({ column: z.enum(${JSON.stringify(list.sort)}), direction: z.enum(['asc', 'desc']) })).max(2).optional()`,
         ]
       : []),
     ...(list.search.length ? [`search: ${searchSchema}.optional()`] : []),
@@ -102,6 +118,8 @@ const listSchemas = (collection: CollectionModel): string[] => {
       [
         `rows: z.array(${rowType(name, 'ListRow')})`,
         `nextCursor: z.string().nullable()`,
+        // An addon's handlers answer a page and whether more follow.
+        `totalCount: z.number().int()${collection.basicFilters ? '.optional()' : ''}`,
       ],
       false
     )}`,

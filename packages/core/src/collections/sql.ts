@@ -1,0 +1,165 @@
+/**
+ * The SQL for a list request, built with Kysely, which a project that uses
+ * collections lists already has. Kept out of the collections entry so that
+ * `defineCollections` never loads it: import it from `@pikku/core/collections/sql`.
+ */
+import { PostgresAdapter, SqliteAdapter, sql } from 'kysely'
+import type { SelectQueryBuilder } from 'kysely'
+import {
+  collectionLikeText,
+  type CollectionFilterCondition,
+  type CollectionSortSpec,
+  type CollectionValueKind,
+} from './filters.js'
+
+/** What the SQL here needs of a Kysely instance: which engine it talks to. */
+export interface CollectionDatabase {
+  getExecutor(): { adapter: unknown }
+}
+
+const STAMP = (value: ReturnType<typeof sql.ref> | ReturnType<typeof sql>) =>
+  sql`strftime('%Y-%m-%dT%H:%M:%fZ', ${value})`
+
+/**
+ * A column as a filter or a sort compares it. SQLite holds a time as text, and
+ * a column's default writes it in another form than a collection write does, so
+ * both are compared in the form of a collection write there. Other engines
+ * compare times as times.
+ */
+export const collectionComparable = (
+  db: CollectionDatabase,
+  column: string,
+  kinds: Record<string, CollectionValueKind>
+) =>
+  kinds[column] === 'datetime' &&
+  db.getExecutor().adapter instanceof SqliteAdapter
+    ? STAMP(sql.ref(column))
+    : sql.ref(column)
+
+export const COLLECTION_SQL_OPERATORS = {
+  equals: '=',
+  in: 'in',
+  gt: '>',
+  gte: '>=',
+  lt: '<',
+  lte: '<=',
+} as const
+
+/**
+ * One condition as SQL. A comparison that leaves out a missing value in SQL
+ * (`<>`, `not in`) keeps it here: not 'draft' includes an entry with no status.
+ */
+export const collectionFilter = (
+  db: CollectionDatabase,
+  { column, operator, value }: CollectionFilterCondition,
+  kinds: Record<string, CollectionValueKind>
+) => {
+  const compared = collectionComparable(db, column, kinds)
+  const raw = sql.ref(column)
+  const list = (values: unknown) => sql.join(values as unknown[])
+  const empty =
+    kinds[column] === 'string'
+      ? sql<boolean>`(${raw} is null or cast(${raw} as text) = '')`
+      : sql<boolean>`${raw} is null`
+  const like = (pattern: string) =>
+    sql<boolean>`lower(cast(${raw} as text)) like lower(${pattern}) escape '!'`
+  switch (operator) {
+    case 'in':
+      return sql<boolean>`${compared} in (${list(value)})`
+    case 'not':
+      return sql<boolean>`(${compared} <> ${value} or ${raw} is null)`
+    case 'notIn':
+      return sql<boolean>`(${compared} not in (${list(value)}) or ${raw} is null)`
+    case 'between': {
+      const [low, high] = value as [unknown, unknown]
+      return sql<boolean>`${compared} between ${low} and ${high}`
+    }
+    case 'contains':
+      return like(`%${collectionLikeText(value as string)}%`)
+    case 'startsWith':
+      return like(`${collectionLikeText(value as string)}%`)
+    case 'isEmpty':
+      return value ? empty : sql<boolean>`not ${empty}`
+    default:
+      return sql<boolean>`${compared} ${sql.raw(COLLECTION_SQL_OPERATORS[operator])} ${value}`
+  }
+}
+
+const DIGITS = '0123456789'.split('')
+const NO_DIGIT = 1000000000
+// The position of the first digit of a text, which is a large number when it has none.
+const firstDigit = (rest: string) =>
+  `min(${DIGITS.map((d) => `coalesce(nullif(instr(${rest}, '${d}'), 0), ${NO_DIGIT})`).join(', ')})`
+
+/**
+ * A text as a key that sorts in a person's order: lower case, and a number
+ * inside it as a number ("Lesson 2" before "Lesson 10"). SQLite has no
+ * collation to ask for, so the key is built by a recursive query that pads each
+ * run of digits to 20 places; Postgres builds it from a regular expression, so
+ * it needs no ICU collation; any other engine compares length, then text.
+ */
+export const collectionNaturalKeys = (
+  db: CollectionDatabase,
+  text: ReturnType<typeof sql>
+) => {
+  const { adapter } = db.getExecutor()
+  if (adapter instanceof SqliteAdapter) {
+    const at = firstDigit('"rest"')
+    const run = `(length(substr("rest", ${at})) - length(ltrim(substr("rest", ${at}), '${DIGITS.join('')}')))`
+    return [
+      sql<string>`(with recursive "collectionNatural"("rest", "key") as (
+        select lower(cast(${text} as text)), ''
+        union all
+        select
+          case when ${sql.raw(at)} = ${sql.raw(String(NO_DIGIT))} then '' else substr("rest", ${sql.raw(at)} + ${sql.raw(run)}) end,
+          "key" || case when ${sql.raw(at)} = ${sql.raw(String(NO_DIGIT))} then "rest"
+            else substr("rest", 1, ${sql.raw(at)} - 1) || substr('00000000000000000000', 1, max(0, 20 - ${sql.raw(run)})) || substr("rest", ${sql.raw(at)}, ${sql.raw(run)}) end
+        from "collectionNatural" where "rest" <> ''
+      ) select "key" from "collectionNatural" where "rest" = '')`,
+    ]
+  }
+  if (adapter instanceof PostgresAdapter) {
+    return [
+      sql<string>`(select coalesce(string_agg(case when "m"[1] is not null then lpad("m"[1], 20, '0') else "m"[2] end, '' order by "n"), '') from regexp_matches(lower(cast(${text} as text)), '(\\d+)|(\\D+)', 'g') with ordinality as "t"("m", "n"))`,
+    ]
+  }
+  return [
+    sql<number>`length(${text})`,
+    sql<string>`lower(cast(${text} as text))`,
+  ]
+}
+
+/**
+ * Sort a query by a column. Text sorts in a person's order, a number or a time
+ * by its value, a relation by the title of the record it links. A missing value
+ * comes last either way, and rows that sort alike keep the order of the caller's
+ * next key.
+ */
+export const collectionSort = <Query extends SelectQueryBuilder<any, any, any>>(
+  query: Query,
+  db: CollectionDatabase,
+  table: string,
+  column: string,
+  direction: 'asc' | 'desc',
+  spec: CollectionSortSpec
+): Query => {
+  const { via } = spec
+  const kind = via ? via.kind : spec.kind
+  const own = sql.ref(`${table}.${column}`)
+  // The alias is an identifier, which a camel-casing plugin leaves as it is;
+  // the title and key are references, which it maps like any column.
+  const source = via
+    ? sql`(select ${sql.ref(`sort_target.${via.title}`)} from ${sql.table(via.table)} as ${sql.id('sort_target')} where ${sql.ref(`sort_target.${via.key}`)} = ${own})`
+    : own
+  const value =
+    kind === 'datetime' && db.getExecutor().adapter instanceof SqliteAdapter
+      ? STAMP(source)
+      : source
+  const keys = kind === 'string' ? collectionNaturalKeys(db, source) : [value]
+  let sorted = (query as SelectQueryBuilder<any, any, any>).orderBy(
+    sql`${source} is null`,
+    'asc'
+  )
+  for (const key of keys) sorted = sorted.orderBy(key, direction)
+  return sorted as Query
+}

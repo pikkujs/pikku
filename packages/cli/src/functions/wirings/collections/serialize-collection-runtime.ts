@@ -14,19 +14,29 @@ export const serializeCollectionRuntime = ({
   NotFoundError,
   UnprocessableContentError,
 } from '${errorLeaf}'
-import { SqliteAdapter, sql } from 'kysely'
+import { sql } from 'kysely'
 import type { AuditLog, ContentService } from '@pikku/core/services'
-import type {
-  CollectionDescription,
-  CollectionHandlers,
-  CollectionsDescription,
-  CollectionsHandlers,
-  CollectionListCondition,
-  CollectionOperation,
+import {
+  collectionDatetime,
+  type CollectionDescription,
+  type CollectionHandlers,
+  type CollectionsDescription,
+  type CollectionsHandlers,
+  type CollectionOperation,
+  type CollectionValueKind,
 } from '@pikku/core/collections'
 import { hasScopes } from '@pikku/core/scope'
 
-export type CollectionValueKind = 'string' | 'number' | 'boolean' | 'datetime'
+// The filter, sort, page and time helpers are core's: the functions import them from here.
+export {
+  collectionBasicConditions,
+  collectionConditions,
+  collectionDatetime,
+  collectionPage,
+  collectionSearchPattern,
+} from '@pikku/core/collections'
+export type { CollectionValueKind } from '@pikku/core/collections'
+export { collectionFilter, collectionSort } from '@pikku/core/collections/sql'
 
 const TRUE: unknown[] = [true, 1, 1n, '1', 't', 'true']
 
@@ -74,28 +84,6 @@ export const toCollectionRow = <Row>(
       }
     )
   ) as Row
-
-/**
- * A date and time in the one form it is stored and compared in. One that names
- * no zone is UTC, whatever zone the server runs in, and a day that does not
- * exist is refused instead of rolling into the next month.
- */
-export const collectionDatetime = (value: string): string => {
-  const [, day = '', clock = '', zone = ''] =
-    /^([^T ]*)(?:[T ](.*?)(Z|[+-]\\d{2}(?::?\\d{2})?)?)?$/.exec(value) ?? []
-  const midnight = new Date(\`\${day}T00:00:00Z\`)
-  const time = new Date(
-    clock ? \`\${day}T\${clock}\${zone.length === 3 ? \`\${zone}:00\` : zone || 'Z'}\` : midnight
-  )
-  if (
-    Number.isNaN(midnight.getTime()) ||
-    Number.isNaN(time.getTime()) ||
-    midnight.toISOString().slice(0, 10) !== day
-  ) {
-    throw new UnprocessableContentError(\`'\${value}' is not a date and time\`)
-  }
-  return time.toISOString()
-}
 
 /** A timestamp to store: left out stays left out, and \`null\` clears it. */
 export const collectionStoredDatetime = <Value extends string | null | undefined>(
@@ -273,85 +261,6 @@ export const collectionAuditAction = async (
     metadata: { collection, id: String(id), action },
   })
 }
-
-const OPERATORS = ['equals', 'in', 'gt', 'gte', 'lt', 'lte'] as const
-
-/**
- * A filter as conditions that all apply. The schema has already limited the
- * columns, the operators and the values; what it cannot say is that a column
- * needs at least one operator.
- */
-export const collectionConditions = (
-  filter: object | object[] | undefined,
-  kinds: Record<string, CollectionValueKind>
-): CollectionListCondition[] =>
-  [filter ?? []].flat().flatMap((leaf) => {
-    const entries = Object.entries(leaf as Record<string, object>)
-    if (entries.length !== 1) {
-      throw new UnprocessableContentError('A filter names one column')
-    }
-    const [column, operators] = entries[0]!
-    const used = Object.entries(operators).filter(
-      ([, value]) => value !== undefined
-    )
-    if (!Object.hasOwn(kinds, column) || used.length === 0) {
-      throw new UnprocessableContentError(\`A filter on '\${column}' is not valid\`)
-    }
-    const convert = (value: unknown) =>
-      kinds[column] === 'datetime' ? collectionDatetime(value as string) : value
-    return used.map(([operator, value]) => {
-      if (!(OPERATORS as readonly string[]).includes(operator)) {
-        throw new UnprocessableContentError(
-          \`'\${operator}' is not a filter operator\`
-        )
-      }
-      return {
-        column,
-        operator: operator as CollectionListCondition['operator'],
-        value: Array.isArray(value) ? value.map(convert) : convert(value),
-      }
-    })
-  })
-
-/**
- * A column as a filter or a sort compares it. SQLite holds a time as text, and
- * a column's default writes it in another form than a collection write does, so both are
- * compared in the form of a collection write there. Other engines compare times as times.
- */
-export const collectionComparable = (
-  db: { getExecutor(): { adapter: unknown } },
-  column: string,
-  kinds: Record<string, CollectionValueKind>
-) =>
-  kinds[column] === 'datetime' &&
-  db.getExecutor().adapter instanceof SqliteAdapter
-    ? sql\`strftime('%Y-%m-%dT%H:%M:%fZ', \${sql.ref(column)})\`
-    : sql.ref(column)
-
-export const COLLECTION_SQL_OPERATORS = {
-  equals: '=',
-  in: 'in',
-  gt: '>',
-  gte: '>=',
-  lt: '<',
-  lte: '<=',
-} as const
-
-/** A page of at most 100, from an offset cursor. */
-export const collectionPage = ({
-  limit,
-  cursor,
-}: {
-  limit?: number
-  cursor?: string
-}) => ({
-  limit: Math.min(Math.max(limit ?? 20, 1), 100),
-  offset: cursor === undefined ? 0 : Number(cursor),
-})
-
-/** A search for the text itself: the wildcards in it are plain characters. */
-export const collectionSearchPattern = (search: string): string =>
-  \`%\${search.replace(/[!%_]/g, '!$&')}%\`
 
 /** A caller, as the generated functions need to know one. */
 type CollectionSession = {

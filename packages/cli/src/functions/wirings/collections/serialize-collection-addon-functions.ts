@@ -74,7 +74,7 @@ ${guards(collection, 'read', alias)}
       {
         limit,
         offset,
-        conditions: ${list.filter.length ? `collectionConditions(input.filter, ${prefix}_FILTER_KINDS)` : '[]'},
+        conditions: ${list.filter.length ? `collectionBasicConditions(input.filter, ${prefix}_FILTER_KINDS)` : '[]'},
         sort: ${list.sort.length ? 'input.sort ?? []' : '[]'},
         search: ${list.search.length ? 'input.search || undefined' : 'undefined'},
       },

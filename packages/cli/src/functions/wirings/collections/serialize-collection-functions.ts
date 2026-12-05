@@ -96,7 +96,25 @@ const timeSelects = (collection: CollectionModel, columns: string[]) =>
     .map((column) => `.select(collectionText('${column}'))`)
     .join('')
 
-const constants = (collection: CollectionModel): string => {
+/** Where a sort looks: the column, or the title of the record a relation links. */
+const sortSpec = (model: CollectionsModel, collection: CollectionModel) =>
+  `{ ${collection.list.sort
+    .map((column) => {
+      const target = [...collection.fields, ...collection.readRelations].find(
+        (field) => field.name === column && field.input === 'relation'
+      )?.target
+      const linked = target ? relationTarget(model, target) : undefined
+      const via = linked
+        ? `, via: { table: '${linked.name}', key: '${linked.primaryKey}', title: '${linked.title}', kind: '${valueKind(linked.columns[linked.title]!)}' }`
+        : ''
+      return `${column}: { kind: '${valueKind(collection.columns[column]!)}'${via} }`
+    })
+    .join(', ')} } as const`
+
+const constants = (
+  model: CollectionsModel,
+  collection: CollectionModel
+): string => {
   const prefix = upperSnake(collection.name)
   const { listColumns, readColumns, list } = collection
   return [
@@ -108,7 +126,7 @@ const constants = (collection: CollectionModel): string => {
       ? [`const ${prefix}_FILTER_KINDS = ${kinds(collection, list.filter)}`]
       : []),
     ...(list.sort.length
-      ? [`const ${prefix}_SORT_KINDS = ${kinds(collection, list.sort)}`]
+      ? [`const ${prefix}_SORT = ${sortSpec(model, collection)}`]
       : []),
   ].join('\n')
 }
@@ -119,15 +137,11 @@ const listSource = (collection: CollectionModel, alias: Alias): string => {
   const row = `z.infer<typeof ${rowType(name, 'ListRow')}>`
   const body = [
     `    const { limit, offset } = collectionPage(input)`,
-    `    let query = kysely.selectFrom('${name}').select(${prefix}_LIST_COLUMNS)${timeSelects(collection, collection.listColumns)}`,
+    `    let query = kysely.selectFrom('${name}')`,
     ...(list.filter.length
       ? [
-          `    for (const { column, operator, value } of collectionConditions(input.filter, ${prefix}_FILTER_KINDS)) {
-      query = query.where(
-        collectionComparable(kysely, column, ${prefix}_FILTER_KINDS),
-        COLLECTION_SQL_OPERATORS[operator],
-        value
-      )
+          `    for (const condition of collectionConditions(input.filter, ${prefix}_FILTER_KINDS)) {
+      query = query.where(collectionFilter(kysely, condition, ${prefix}_FILTER_KINDS))
     }`,
         ]
       : []),
@@ -148,18 +162,20 @@ ${list.search
     }`,
         ]
       : []),
+    // Counted before the page is cut, over the same filter and search.
+    `    const { total } = await query
+      .select((eb) => eb.fn.countAll<string | number>().as('total'))
+      .executeTakeFirstOrThrow()
+    let ordered = query.select(${prefix}_LIST_COLUMNS)${timeSelects(collection, collection.listColumns)}`,
     ...(list.sort.length
       ? [
           `    for (const { column, direction } of input.sort ?? []) {
-      query = query.orderBy(
-        collectionComparable(kysely, column, ${prefix}_SORT_KINDS),
-        direction
-      )
+      ordered = collectionSort(ordered, kysely, '${name}', column, direction, ${prefix}_SORT[column])
     }`,
         ]
       : []),
     // The key last, so rows that sort alike keep their place between pages.
-    `    const rows = await query
+    `    const rows = await ordered
       .orderBy('${primaryKey}', 'asc')
       .limit(limit + 1)
       .offset(offset)
@@ -169,6 +185,7 @@ ${list.search
         .slice(0, limit)
         .map((row) => toCollectionRow<${row}>(row, ${prefix}_LIST_KINDS)),
       nextCursor: rows.length > limit ? String(offset + limit) : null,
+      totalCount: Number(total),
     }`,
   ]
   const fn = listFunction(name)
@@ -672,7 +689,7 @@ const collectionSource = (
   alias: Alias
 ): string =>
   [
-    constants(collection),
+    constants(model, collection),
     ...writeHolds(collection),
     listSource(collection, alias),
     getSource(collection, alias),
@@ -735,16 +752,16 @@ export const serializeCollectionFunctions = (
     ),
     imports(
       [
-        'COLLECTION_SQL_OPERATORS',
         'collectionAddonHandlers',
         'collectionAudit',
         'collectionAuditAction',
+        'collectionBasicConditions',
         'collectionChanged',
-        'collectionComparable',
         'collectionConditions',
         'collectionContent',
         'collectionDatetime',
         'collectionDescribe',
+        'collectionFilter',
         'collectionHolds',
         'collectionImageKey',
         'collectionLinked',
@@ -755,6 +772,7 @@ export const serializeCollectionFunctions = (
         'collectionPreviewUrl',
         'collectionRecord',
         'collectionSearchPattern',
+        'collectionSort',
         'collectionStoredDatetime',
         'collectionStoredValue',
         'collectionText',

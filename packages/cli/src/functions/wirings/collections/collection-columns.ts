@@ -3,11 +3,15 @@
  * and the zod each input accepts.
  */
 import { ZOD_FORMATS, type ZodFormat } from '../../db/zod-codegen.js'
-import type { CollectionImageType } from '@pikku/core/collections'
+import {
+  collectionFilterOperators,
+  type CollectionImageType,
+  type CollectionInputKind,
+  type CollectionValueKind,
+} from '@pikku/core/collections'
 import type { CollectionColumn } from './collection-model.types.js'
 
-/** The shape a value has in a request or a response, whatever the engine stores. */
-export type CollectionValueKind = 'string' | 'number' | 'boolean' | 'datetime'
+export type { CollectionValueKind }
 
 export const valueKind = (column: CollectionColumn): CollectionValueKind => {
   if (column.family === 'boolean' || column.kind === 'bool') return 'boolean'
@@ -104,15 +108,17 @@ export const valueSchema = (column: CollectionColumn): string => {
   return stringSchema(column)
 }
 
-/** The filter operators that mean something for a column. */
-export const filterOperators = (column: CollectionColumn): string[] => {
-  const kind = valueKind(column)
-  if (kind === 'boolean') return ['equals']
-  const ordered =
-    !column.enum &&
-    (kind === 'number' || kind === 'datetime' || column.format === 'isoDate')
-  return ['equals', 'in', ...(ordered ? ['gt', 'gte', 'lt', 'lte'] : [])]
-}
+/** The filter operators that mean something for a column, which core decides. */
+export const filterOperators = (
+  column: CollectionColumn,
+  input: CollectionInputKind = 'text',
+  basic = false
+): string[] =>
+  collectionFilterOperators(
+    { ...column, valueKind: valueKind(column) },
+    input,
+    basic
+  )
 
 const IMAGE_EXTENSIONS: Record<CollectionImageType, string> = {
   'image/png': 'png',
