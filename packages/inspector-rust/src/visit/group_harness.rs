@@ -56,6 +56,11 @@ fn object_property(obj: P<Node>, name: &str) -> Option<P<Node>> {
     ast::is_object_literal_expression(init).then_some(init)
 }
 
+/// A spread or a computed key.
+fn is_unreadable(property: P<Node>) -> bool {
+    ast::is_spread_assignment(property) || property.name().is_some_and(ast::is_computed_property_name)
+}
+
 /// The value and name of a `name: value` property.
 fn named_property(property: P<Node>) -> Option<(P<Node>, String)> {
     if !ast::is_property_assignment(property) {
@@ -82,6 +87,10 @@ impl Context<'_> {
             );
             return None;
         }
+        let label = if name.is_empty() { "Harness gate".to_string() } else { format!("Harness gate '{name}'") };
+        if !self.whole_object(obj, &label) {
+            return None;
+        }
         if name.is_empty() {
             self.log.critical(codes::MISSING_NAME, "Harness gate is missing the required 'name' property.");
             return None;
@@ -92,8 +101,7 @@ impl Context<'_> {
         }
         let fail_on = self.harness_fail_on(obj, &format!("Harness gate '{name}'"))?;
         let mut writes: Vec<String> = DEFAULT_HARNESS_WRITES.iter().map(|s| s.to_string()).collect();
-        if let Some(p) = tsutil::find_property_assignment(obj, "writes") {
-            let init = p.initializer().unwrap();
+        if let Some(init) = self.harness_property(obj, "writes", &label).ok()? {
             match literal_strings(init) {
                 Some(w) => writes = w,
                 None => {
@@ -141,6 +149,9 @@ impl Context<'_> {
         }
         let obj = args[0];
         let label = if callee == HARNESS_GATE_AGENT_WRAPPER { "Harness gate agent" } else { "Harness" };
+        if !self.whole_object(obj, label) {
+            return;
+        }
         let name = tsutil::get_property_value(obj, "name").as_string();
         if name.is_empty() {
             self.log.critical(codes::MISSING_NAME, format!("{label} is missing the required 'name' property."));
@@ -204,6 +215,9 @@ impl Context<'_> {
         let model = self.harness_model(obj, &format!("Harness '{harness_name}' has no agent model"))?;
         let obj = obj?;
         let label = format!("Harness '{harness_name}' agent");
+        if !self.whole_object(obj, &label) {
+            return None;
+        }
         let mut agent = HarnessAgentMeta { model, ..Default::default() };
         agent.prompt = self.harness_string(obj, "prompt", &label).ok()?;
         agent.tools = self.harness_string(obj, "tools", &label).ok()?;
@@ -212,6 +226,9 @@ impl Context<'_> {
         agent.env = self.harness_string_map(obj, "env", &label).ok()?;
         if let Some(talk) = self.harness_object(obj, "talk", &label).ok()? {
             let at = format!("{label} talk");
+            if !self.whole_object(talk, &at) {
+                return None;
+            }
             agent.talk = Some(HarnessTalkMeta {
                 prompt: self.harness_string(talk, "prompt", &at).ok()?,
                 tools: self.harness_string(talk, "tools", &at).ok()?,
@@ -224,6 +241,9 @@ impl Context<'_> {
                     return None;
                 };
                 let at = format!("{label} mcp server '{name}'");
+                if !self.whole_object(server, &at) {
+                    return None;
+                }
                 let meta = HarnessMcpMeta {
                     command: self.harness_string(server, "command", &at).ok()?,
                     url: self.harness_string(server, "url", &at).ok()?,
@@ -241,6 +261,18 @@ impl Context<'_> {
         Some(agent)
     }
 
+    /// Go `wholeObject`: refuses an object literal with a spread or a computed
+    /// key, which would otherwise be left out of the meta (a `writes` among them).
+    fn whole_object(&mut self, obj: P<Node>, label: &str) -> bool {
+        for property in obj.properties() {
+            if is_unreadable(*property) {
+                self.not_static(label, *property);
+                return false;
+            }
+        }
+        true
+    }
+
     fn not_static(&mut self, label: &str, n: P<Node>) {
         self.log.critical(
             codes::INVALID_VALUE,
@@ -252,9 +284,6 @@ impl Context<'_> {
     /// error (reported) when it is written in a way that cannot be read.
     fn harness_property(&mut self, obj: P<Node>, name: &str, label: &str) -> Result<Option<P<Node>>, ()> {
         for property in obj.properties() {
-            if ast::is_spread_assignment(*property) {
-                continue;
-            }
             let matches = property.name().is_some_and(|n| (ast::is_identifier(n) || ast::is_string_literal(n)) && n.text() == name);
             if !matches {
                 continue;
@@ -410,7 +439,7 @@ impl Context<'_> {
             if ast::is_property_access_expression(callee) && callee.name().is_some_and(|n| n.text() == "with") {
                 let name = self.harness_gate_reference(callee.expression()?)?;
                 let args = el.arguments();
-                if args.len() != 1 || !ast::is_object_literal_expression(args[0]) {
+                if args.len() != 1 || !ast::is_object_literal_expression(args[0]) || args[0].properties().iter().any(|p| ast::is_spread_assignment(*p)) {
                     return None;
                 }
                 let fail_on = tsutil::get_property_value(args[0], "failOn").as_string();

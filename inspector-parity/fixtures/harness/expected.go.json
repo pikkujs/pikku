@@ -226,6 +226,16 @@
     {
       "level": "critical",
       "code": "PKU124",
+      "message": "Harness gate 'spreadGate' is not readable from source: `...shared`. Write it as a literal: whoever runs the harness reads it from the meta."
+    },
+    {
+      "level": "critical",
+      "code": "PKU124",
+      "message": "Harness gate 'shorthandWrites' writes is not readable from source: `writes`. Write it as a literal: whoever runs the harness reads it from the meta."
+    },
+    {
+      "level": "critical",
+      "code": "PKU124",
       "message": "Harness 'computed' lists gates that are not readable from source: `makeGates()`. Use a gate name, a declared gate or gate agent (optionally `.with({ failOn })`), or a spread of a const array of these."
     },
     {
@@ -267,6 +277,26 @@
       "level": "critical",
       "code": "PKU124",
       "message": "Harness 'computedWrites' writes is not readable from source: `paths`. Write it as a literal: whoever runs the harness reads it from the meta."
+    },
+    {
+      "level": "critical",
+      "code": "PKU124",
+      "message": "Harness is not readable from source: `...shared`. Write it as a literal: whoever runs the harness reads it from the meta."
+    },
+    {
+      "level": "critical",
+      "code": "PKU124",
+      "message": "Harness 'spreadAgent' agent is not readable from source: `...{ tools: 'bash' }`. Write it as a literal: whoever runs the harness reads it from the meta."
+    },
+    {
+      "level": "critical",
+      "code": "PKU124",
+      "message": "Harness 'spreadTalk' agent talk is not readable from source: `...{ tools: 'bash' }`. Write it as a literal: whoever runs the harness reads it from the meta."
+    },
+    {
+      "level": "critical",
+      "code": "PKU124",
+      "message": "Harness 'spreadServer' agent mcp server 'x' is not readable from source: `...{ env: { A: 'b' } }`. Write it as a literal: whoever runs the harness reads it from the meta."
     },
     {
       "level": "critical",

@@ -42,6 +42,13 @@ func (s *Context) readHarnessGate(obj *ast.Node, name string) *harnessGateConfig
 			"`. Its name, failOn and writes have to be readable from source.")
 		return nil
 	}
+	label := "Harness gate"
+	if name != "" {
+		label += " '" + name + "'"
+	}
+	if !s.wholeObject(obj, label) {
+		return nil
+	}
 	if name == "" {
 		s.Log.Critical(diag.MissingName, "Harness gate is missing the required 'name' property.")
 		return nil
@@ -55,10 +62,14 @@ func (s *Context) readHarnessGate(obj *ast.Node, name string) *harnessGateConfig
 		return nil
 	}
 	writes := defaultHarnessWrites
-	if p := tsutil.FindPropertyAssignment(obj, "writes"); p != nil {
-		if writes, ok = literalStrings(p.Initializer()); !ok {
+	value, ok := s.harnessProperty(obj, "writes", label)
+	if !ok {
+		return nil
+	}
+	if value != nil {
+		if writes, ok = literalStrings(value); !ok {
 			s.Log.Critical(diag.InvalidValue, fmt.Sprintf("Harness gate '%s' has a writes that is not an inline array of path patterns: `%s`. "+
-				"The engine checks every change the gate makes against it, so it has to be readable from source.", name, tsutil.NodeText(p.Initializer())))
+				"The engine checks every change the gate makes against it, so it has to be readable from source.", name, tsutil.NodeText(value)))
 			return nil
 		}
 	}
@@ -114,6 +125,9 @@ func (s *Context) addHarness(node *ast.Node) {
 	label := "Harness"
 	if callee == harnessGateAgentWrapper {
 		label = "Harness gate agent"
+	}
+	if !s.wholeObject(obj, label) {
+		return
 	}
 	name := tsutil.GetPropertyValue(obj, "name").AsString()
 	if name == "" {
@@ -186,6 +200,9 @@ func (s *Context) harnessAgent(obj *ast.Node, harnessName string) (*state.Harnes
 		return nil, false
 	}
 	label := "Harness '" + harnessName + "' agent"
+	if !s.wholeObject(obj, label) {
+		return nil, false
+	}
 	agent := &state.HarnessAgentMeta{Model: model}
 	if agent.Prompt, ok = s.harnessString(obj, "prompt", label); !ok {
 		return nil, false
@@ -207,6 +224,9 @@ func (s *Context) harnessAgent(obj *ast.Node, harnessName string) (*state.Harnes
 		return nil, false
 	}
 	if talk != nil {
+		if !s.wholeObject(talk, label+" talk") {
+			return nil, false
+		}
 		agent.Talk = &state.HarnessTalkMeta{}
 		if agent.Talk.Prompt, ok = s.harnessString(talk, "prompt", label+" talk"); !ok {
 			return nil, false
@@ -228,6 +248,9 @@ func (s *Context) harnessAgent(obj *ast.Node, harnessName string) (*state.Harnes
 				return nil, false
 			}
 			at := label + " mcp server '" + name + "'"
+			if !s.wholeObject(server, at) {
+				return nil, false
+			}
 			meta := &state.HarnessMCPMeta{}
 			if meta.Command, ok = s.harnessString(server, "command", at); !ok {
 				return nil, false
@@ -259,6 +282,19 @@ func (s *Context) notStatic(label string, n *ast.Node) {
 		"`. Write it as a literal: whoever runs the harness reads it from the meta.")
 }
 
+// wholeObject refuses an object literal with a spread or a computed key: what
+// either holds cannot be read, and leaving it out of the meta would drop it
+// (a `writes` among them, which is what refuses changes).
+func (s *Context) wholeObject(obj *ast.Node, label string) bool {
+	for _, property := range obj.AsObjectLiteralExpression().Properties.Nodes {
+		if n := property.Name(); ast.IsSpreadAssignment(property) || (n != nil && ast.IsComputedPropertyName(n)) {
+			s.notStatic(label, property)
+			return false
+		}
+	}
+	return true
+}
+
 // namedProperty is the value and name of a `name: value` property.
 func namedProperty(property *ast.Node) (*ast.Node, string, bool) {
 	if !ast.IsPropertyAssignment(property) {
@@ -275,9 +311,6 @@ func namedProperty(property *ast.Node) (*ast.Node, string, bool) {
 // absent, and not ok when it is written in a way that cannot be read.
 func (s *Context) harnessProperty(obj *ast.Node, name, label string) (*ast.Node, bool) {
 	for _, property := range obj.AsObjectLiteralExpression().Properties.Nodes {
-		if ast.IsSpreadAssignment(property) {
-			continue
-		}
 		if n := property.Name(); n == nil || (!ast.IsIdentifier(n) && !ast.IsStringLiteral(n)) || n.Text() != name {
 			continue
 		}
@@ -457,7 +490,7 @@ func (s *Context) harnessGateEntry(el *ast.Node) (state.HarnessGateEntry, bool) 
 	if ast.IsCallExpression(el) && ast.IsPropertyAccessExpression(el.Expression()) && el.Expression().Name().Text() == "with" {
 		name, ok := s.harnessGateReference(el.Expression().Expression())
 		args := el.Arguments()
-		if !ok || len(args) != 1 || !ast.IsObjectLiteralExpression(args[0]) {
+		if !ok || len(args) != 1 || !ast.IsObjectLiteralExpression(args[0]) || hasSpread(args[0]) {
 			return state.HarnessGateEntry{}, false
 		}
 		failOn := tsutil.GetPropertyValue(args[0], "failOn").AsString()
@@ -468,6 +501,15 @@ func (s *Context) harnessGateEntry(el *ast.Node) (state.HarnessGateEntry, bool) 
 	}
 	name, ok := s.harnessGateReference(el)
 	return state.HarnessGateEntry{Name: name}, ok
+}
+
+func hasSpread(obj *ast.Node) bool {
+	for _, property := range obj.AsObjectLiteralExpression().Properties.Nodes {
+		if ast.IsSpreadAssignment(property) {
+			return true
+		}
+	}
+	return false
 }
 
 // harnessGateReference is the name of the gate or gate agent an identifier
