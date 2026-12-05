@@ -33,5 +33,19 @@ export const collectionTableNames = async (
 ): Promise<string[]> => {
   if (!existsSync(join(rootDir, COLLECTIONS_FILE))) return []
   if (shipsCollectionHandlers(rootDir)) return []
-  return Object.keys((await loadCollectionDeclaration(rootDir)) ?? {})
+  try {
+    const declaration = (await loadCollectionDeclaration(rootDir)) ?? {}
+    // An entry with `from` is an addon's collection, over no table of the app.
+    return Object.entries(declaration).flatMap(([name, entry]) =>
+      entry &&
+      typeof entry === 'object' &&
+      typeof (entry as { from?: unknown }).from === 'string'
+        ? []
+        : [name]
+    )
+  } catch {
+    // A collections file that does not load is reported by the collections
+    // commands; the db commands go on without the dates.
+    return []
+  }
 }

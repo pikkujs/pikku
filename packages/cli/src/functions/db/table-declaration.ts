@@ -526,7 +526,7 @@ const sameDefault = (a: string | null, b: string | null): boolean => {
  * to a sqlite table that exists, which refuses a `CURRENT_TIMESTAMP` there: the
  * time of the migration, as a literal.
  */
-const SQLITE_BACKFILL = /^'\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}'$/
+const SQLITE_BACKFILL = /^'\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}(\.\d{3}Z)?'$/
 
 const typeOf = (column: ColumnInfo): string =>
   `${column.type} ${column.udtName ?? ''}`
