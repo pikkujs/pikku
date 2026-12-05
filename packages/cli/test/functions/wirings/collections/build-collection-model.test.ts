@@ -352,7 +352,7 @@ describe('buildCollectionsModel', () => {
       /which is no column of the table/,
     ],
     [
-      'a sort on a long text',
+      'a sort on a rich text',
       (d) => {
         d.offering.list.sort = ['body']
       },

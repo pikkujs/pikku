@@ -5,7 +5,7 @@
 import {
   collectionListable,
   collectionListDefaults,
-  collectionUnordered,
+  collectionUnsortable,
   type CollectionImageType,
   type CollectionInputKind,
 } from '@pikku/core/collections'
@@ -798,7 +798,7 @@ const buildCollection = (
   const inputOf = (column: string) =>
     fields.find((field) => field.name === column)?.input
   const sorts = (column: string) =>
-    !collectionUnordered(inputOf(column) ?? 'text')
+    !collectionUnsortable(inputOf(column) ?? 'text')
   const defaults = collectionListDefaults(
     listColumns.map((name) => ({
       name,
