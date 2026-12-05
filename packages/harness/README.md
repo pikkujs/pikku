@@ -77,8 +77,9 @@ export const lampHarness = pikkuHarness({
 - `talk` is what differs when a person talks to the agent. Without `talk.tools`
   a talking agent can only read.
 - `writes` are the paths the agent's commits may change, besides what the gates
-  write. The engine fails an attempt that changes anything else, and that
-  finding cannot be waived. Without `writes` nothing is refused.
+  write. The engine fails an attempt that changes anything else, or that no
+  longer has the commit the run started from in its history, and that finding
+  cannot be waived. Without `writes` nothing is refused.
 
 `piProfile({ agent, root, mode: 'build' | 'talk', scratch })` from
 `@pikku/harness/pi` turns a declaration into Pi's options. It refuses a path that

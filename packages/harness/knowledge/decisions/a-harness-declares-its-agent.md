@@ -18,7 +18,12 @@ the declaration, so a host needs no knowledge of one harness.
 - Steering needs Pi's RPC mode, so `piAgent` uses it only when given a steering
   channel. RPC mode splits records on LF alone and refuses `@file` arguments, so
   images go as data.
-- The harness's `writes` is judged over `base...HEAD`, so a change outside it
-  stays refused until it is put back. It cannot be waived.
+- The harness's `writes` is judged by diffing the base against `HEAD`, without
+  rename detection, so a change outside it stays refused until it is put back. It
+  cannot be waived. The base is the commit the run's `base` named when it began,
+  and it must still be an ancestor of `HEAD`. A three-dot diff from the merge base
+  was rejected: an agent that rewrites history below the base, or moves the base
+  branch, empties it. A build that rebases onto a newer base mid-run is refused
+  for the same reason.
 - Pi's session files and RPC protocol are its own: forking and steering were
   checked against Pi 1.7.0.

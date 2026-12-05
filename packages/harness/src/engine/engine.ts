@@ -426,7 +426,6 @@ export const runHarness = async (
 ): Promise<HarnessResult> => {
   const {
     worktree,
-    base,
     commitMessage = fixCommitMessage,
     harness,
     policy,
@@ -508,6 +507,50 @@ export const runHarness = async (
         ? { network: true as const }
         : {}),
     })
+
+  /**
+   * With `writes`, the commit `base` named when the run began, recorded as a step: a base branch the
+   * agent moves during the run changes nothing about what its work is judged against.
+   */
+  let base = options.base
+  try {
+    if (harness.writes)
+      base = await workflow.do(
+        'base',
+        async () =>
+          (
+            await gitIn(
+              worktree,
+              gitBinary
+            )(['rev-parse', '--verify', `${options.base}^{commit}`])
+          ).trim(),
+        { retries: 0 }
+      )
+  } catch (error) {
+    if (!(error instanceof HarnessInfraError)) throw error
+    return {
+      status: 'infra',
+      attempts: 0,
+      feedbackHistory,
+      notes,
+      infra: infraStop('base', error).infra,
+    }
+  }
+
+  /** Whether the work still stands on the base: without that a diff from it says nothing. */
+  const standsOnBase = async () => {
+    try {
+      await gitIn(
+        worktree,
+        gitBinary
+      )(['merge-base', '--is-ancestor', base, 'HEAD'])
+      return true
+    } catch (error) {
+      if (error instanceof HarnessInfraError && error.exitCode === 1)
+        return false
+      throw error
+    }
+  }
 
   /**
    * The tree a stage's write guard compares against, recorded as a step: a gate that a restart runs
@@ -619,12 +662,20 @@ export const runHarness = async (
     const check = record(
       `attempt-${attempt}:${WRITES}`,
       { attempt, gate: WRITES },
-      async () =>
-        (
+      async (): Promise<Finding[]> => {
+        if (!(await standsOnBase()))
+          return [
+            {
+              severity: 'high',
+              rule: 'harness/history-rewritten',
+              message: `the commit this work started from (${base}) is no longer in the branch's history: bring it back (for example \`git reset --soft ${base}\`) and commit your work on top of it`,
+            },
+          ]
+        return (
           await gitIn(
             worktree,
             gitBinary
-          )(['diff', '--name-only', '--no-renames', '-z', `${base}...HEAD`])
+          )(['diff', '--name-only', '--no-renames', '-z', base, 'HEAD'])
         )
           .split('\0')
           .filter((path) => path && !allowed(path))
@@ -633,7 +684,8 @@ export const runHarness = async (
             severity: 'high',
             rule: 'harness/outside-writes',
             message: `the change may not touch this path: put it back as it was in ${base} and commit. Allowed: ${harness.writes!.join(', ')}`,
-          })),
+          }))
+      },
       (found) => (found.length ? 'fail' : 'ok')
     )
     try {
