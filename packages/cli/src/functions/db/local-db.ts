@@ -2466,7 +2466,7 @@ const addedColumn = (dialect: string, definition: string): string =>
   dialect === 'sqlite'
     ? definition.replace(
         /\bdefault\s+CURRENT_TIMESTAMP\b/i,
-        `default '${new Date().toISOString().slice(0, 19).replace('T', ' ')}'`
+        `default '${new Date().toISOString()}'`
       )
     : definition
 

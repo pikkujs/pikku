@@ -43,3 +43,8 @@ from scratch have the live one. Postgres takes `now()` and backfills with it.
 
 The helpers live in `@pikku/core/collections` and are pure: the generated code
 imports `collectionStamps` instead of writing the logic out per collection.
+
+The SQLite literal is written in the same ISO form the generated writes stamp, so
+backfilled and new rows sort alike. A table that already has a column named like a
+date but not typed as a timestamp or text is refused by the build, and an `edit`
+entry for either date is dropped.
