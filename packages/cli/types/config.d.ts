@@ -463,17 +463,20 @@ export type PikkuFrontendInput = {
    * share a host and cookies stay first-party. `pikku dev` deliberately
    * ignores it — a frontend dev server owns that job and proxies its API
    * calls back to pikku, which is what makes HMR work. At most one frontend
-   * may set it.
+   * may set it. `true` serves it at the root; an object changes how, and `kind`
+   * already says what is served.
    */
-  serve?: {
-    /** Where the frontend is mounted. Defaults to `/`. */
-    urlPrefix?: string
-    /**
-     * Serve `index.html` for a path under the prefix that no route and no
-     * file claimed, so the client-side router can handle it. Defaults to true.
-     */
-    spaFallback?: boolean
-  }
+  serve?:
+    | boolean
+    | {
+        /** Where the frontend is mounted. Defaults to `/`. */
+        urlPrefix?: string
+        /**
+         * Serve `index.html` for a path under the prefix that no route and no
+         * file claimed, so the client-side router can handle it. Defaults to true.
+         */
+        spaFallback?: boolean
+      }
   native?: PikkuNativeInput
 }
 
@@ -1072,11 +1075,13 @@ export type PikkuCLIInput = {
      * `typescript/no-floating-promises`, `no-misused-promises`,
      * `await-thenable`, `only-throw-error`, `eqeqeq`, `no-new-func`,
      * `no-throw-literal`, `prefer-promise-reject-errors`, `ban-ts-comment`,
-     * `consistent-type-imports`, `import/no-cycle` and
+     * `no-explicit-any`, `consistent-type-imports`, `import/no-cycle` and
      * `unicorn/no-process-exit`; at least `warn` `no-await-in-loop`,
-     * `typescript/no-unsafe-type-assertion`, `no-explicit-any`,
-     * `no-non-null-assertion`, `no-console`, `switch-exhaustiveness-check`
-     * and `no-shadow`. `pikku enable oxlint --strict` writes the rules and
+     * `typescript/no-unsafe-type-assertion`, `no-non-null-assertion`,
+     * `no-console`, `switch-exhaustiveness-check` and `no-shadow`. Without it
+     * validate still requires `no-misused-promises`, `no-floating-promises`,
+     * `no-empty`, `ban-ts-comment`, `no-explicit-any` and
+     * `unicorn/no-abusive-eslint-disable` at `error`. `pikku enable oxlint --strict` writes the rules and
      * sets this key. Defaults to false.
      */
     strict?: boolean
@@ -1302,7 +1307,7 @@ export type PikkuClientSdkFiles = {
  * Everything the loader resolves on top of `PikkuCLIInput`: generated-file
  * paths, CLI flags that leak into the config object, and derived values.
  */
-export type PikkuCLIConfig = Omit<PikkuCLIInput, 'environments'> &
+export type PikkuCLIConfig = Omit<PikkuCLIInput, 'environments' | 'frontends'> &
   PikkuCLICoreOutputFiles & {
     environments?: Record<string, PikkuEnvironment>
     clientFiles?: PikkuClientSdkFiles

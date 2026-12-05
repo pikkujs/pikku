@@ -18,3 +18,9 @@ The `wireAddon` the CLI generates (`serialize-admin-functions.ts`) therefore set
 with a reason, and the deploy manifest reports them as `unscopedSecretAddons` and
 `unscopedCredentialAddons`. It sets no `secretGrants` and no `'*'`. A hand-wired admin addon
 (the CI verifier template, an app's own `wireAddon`) must carry the same two fields.
+
+The same holds for content. `addon-runner.ts` narrows an addon's `content` to a
+`ScopedContentService` rooted at the addon's own folder unless `globalContent` is set,
+and the `admin:content*` functions act on the project's declared buckets, not a folder of
+the addon's own. The generated `wireAddon` sets `globalContent` with a reason; without it
+every bucket lists as empty, because the addon would be reading `admin/<bucket>`.

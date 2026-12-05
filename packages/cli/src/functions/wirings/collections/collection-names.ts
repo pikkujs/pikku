@@ -32,6 +32,17 @@ export const actionFunction = (collection: string, action: string) =>
 export const optionsFunction = (collection: string, field: string) =>
   `searchCollection${pascal(collection)}${pascal(field)}Options`
 
+/**
+ * The relations a collection has an options function for: those it edits, while
+ * it writes, and those it only reads.
+ */
+export const optionsFields = (collection: CollectionModel) => [
+  ...(collection.create || collection.edit
+    ? collection.fields.filter((field) => field.input === 'relation')
+    : []),
+  ...collection.readRelations,
+]
+
 /** Every function a collection gets, which is none for a disabled operation. */
 export const collectionFunctionNames = (
   collection: CollectionModel
@@ -45,11 +56,11 @@ export const collectionFunctionNames = (
     ...(collection.edit ? [updateFunction(name)] : []),
     ...(collection.delete ? [deleteFunction(name)] : []),
     ...collection.actions.map((action) => actionFunction(name, action.name)),
-    ...collection.fields.flatMap((field) => [
-      ...(writes && field.image ? [uploadFunction(name, field.name)] : []),
-      ...(writes && field.input === 'relation'
-        ? [optionsFunction(name, field.name)]
-        : []),
-    ]),
+    ...collection.fields.flatMap((field) =>
+      writes && field.image ? [uploadFunction(name, field.name)] : []
+    ),
+    ...optionsFields(collection).map((field) =>
+      optionsFunction(name, field.name)
+    ),
   ]
 }

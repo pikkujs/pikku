@@ -555,6 +555,7 @@ export const scenarioRun = pikkuSessionlessFunc<
               capture,
               browserScenarios: [...browserStepsByFlow.keys()],
               driver: config.scenarios?.browserDriver,
+              root: config.rootDir,
             })
             scenarioService.setScenarioBrowserProvider(provider)
             return provider

@@ -1,0 +1,16 @@
+{
+  "$schema": "https://raw.githubusercontent.com/pikkujs/pikku/refs/heads/main/packages/cli/cli.schema.json",
+  "tsconfig": "./tsconfig.json",
+  "content": {
+    "sizeLimit": "5mb",
+    "buckets": ["files", "avatars"]
+  },
+  "backends": {
+    "api": {
+      "filter": {},
+      "content": {
+        "buckets": ["files"]
+      }
+    }
+  }
+}

@@ -12,5 +12,6 @@ description: Rules about what core holds of the collection backend and how its f
 - [An addon's collection is read and written by the addon's handlers](an-addon-collection-is-read-and-written-by-the-addons-handlers.md) — The host generates the guards and no query on the addon's tables
 - [A generated collection write reads its grants again](a-collection-write-reads-its-grants-again.md) — Each write and action has a permission that asks the scope service, beside its live scope
 - [A collection image is checked when a record takes it](a-collection-image-is-checked-when-a-record-takes-it.md) — The stored file's size, start and end are read through ContentService; it is not decoded
+- [A linked record's title comes from the relation lookup, not from the list or get output](a-linked-records-title-comes-from-the-relation-lookup.md) — A row carries the ids it references; the screen asks the relation's options function for their titles, up to 100 ids at a time
 
 <!-- /pikku:knowledge-index -->
