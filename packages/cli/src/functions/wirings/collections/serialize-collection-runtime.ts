@@ -484,7 +484,7 @@ export const collectionSort = <Query extends SelectQueryBuilder<any, any, any>>(
   const kind = via ? via.kind : spec.kind
   const own = sql.ref(\`\${table}.\${column}\`)
   const source = via
-    ? sql\`(select \${sql.ref(\`collectionSortTarget.\${via.title}\`)} from \${sql.table(via.table)} as "collectionSortTarget" where \${sql.ref(\`collectionSortTarget.\${via.key}\`)} = \${own})\`
+    ? sql\`(select \${sql.ref(\`sort_target.\${via.title}\`)} from \${sql.table(via.table)} as \${sql.id('sort_target')} where \${sql.ref(\`sort_target.\${via.key}\`)} = \${own})\`
     : own
   const value =
     kind === 'datetime' && db.getExecutor().adapter instanceof SqliteAdapter

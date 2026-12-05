@@ -166,16 +166,16 @@ ${list.search
     `    const { total } = await query
       .select((eb) => eb.fn.countAll<string | number>().as('total'))
       .executeTakeFirstOrThrow()
-    let page = query.select(${prefix}_LIST_COLUMNS)${timeSelects(collection, collection.listColumns)}`,
+    let ordered = query.select(${prefix}_LIST_COLUMNS)${timeSelects(collection, collection.listColumns)}`,
     ...(list.sort.length
       ? [
           `    for (const { column, direction } of input.sort ?? []) {
-      page = collectionSort(page, kysely, '${name}', column, direction, ${prefix}_SORT[column])
+      ordered = collectionSort(ordered, kysely, '${name}', column, direction, ${prefix}_SORT[column])
     }`,
         ]
       : []),
     // The key last, so rows that sort alike keep their place between pages.
-    `    const rows = await page
+    `    const rows = await ordered
       .orderBy('${primaryKey}', 'asc')
       .limit(limit + 1)
       .offset(offset)
