@@ -8,6 +8,7 @@ import {
   PostgresQueryCompiler,
   CamelCasePlugin,
   DummyDriver,
+  sql,
 } from 'kysely'
 import Database from 'better-sqlite3'
 import { PGlite } from '@electric-sql/pglite'
