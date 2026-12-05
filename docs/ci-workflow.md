@@ -21,20 +21,20 @@ Only the check stages are here. Deploying (`pikku ci -p <provider> --deploy`) is
 
 ## Inputs
 
-| Input | Default | Mirrors |
-| --- | --- | --- |
-| `working-directory` | `.` | where `pikku.config.json` lives |
-| `bun-version` | empty: `packageManager` in `package.json`, else latest | |
-| `pre-step` | empty | a shell command run after install, before codegen |
-| `skip-tests` | `false` | `pikku ci --skip-tests` |
-| `audit-baseline` | empty (uses `.deploy/audit.json` if present) | `pikku ci --audit-baseline` |
-| `skip-deploy-checks` | `false` | `pikku ci --skip-deploy-checks` |
-| `validate-blocking` | `true` | `false` makes findings annotate without failing |
-| `audit-blocking` | `true` | same, for audit (the threshold is `high`, as in `pikku ci`) |
-| `fail-on-error` | `true` | `false` drops `--failOnError` from `pikku all`: codegen diagnostics are reported but do not fail prepare |
-| `post-codegen` | empty | a shell command run after `pikku all` and before `pikku app build`, for steps that read `.pikku` output |
-| `test-command` | `bun run --bun test` | the command the test job runs (e.g. `bun run test` when `--bun` breaks node:test suites) |
-| `tsc` | `true` | runs `bun run --bun tsc` when the project has it |
-| `runs-on` | `ubuntu-24.04` | |
+| Input                | Default                                                | Mirrors                                                                                                  |
+| -------------------- | ------------------------------------------------------ | -------------------------------------------------------------------------------------------------------- |
+| `working-directory`  | `.`                                                    | where `pikku.config.json` lives                                                                          |
+| `bun-version`        | empty: `packageManager` in `package.json`, else latest |                                                                                                          |
+| `pre-step`           | empty                                                  | a shell command run after install, before codegen                                                        |
+| `skip-tests`         | `false`                                                | `pikku ci --skip-tests`                                                                                  |
+| `audit-baseline`     | empty (uses `.deploy/audit.json` if present)           | `pikku ci --audit-baseline`                                                                              |
+| `skip-deploy-checks` | `false`                                                | `pikku ci --skip-deploy-checks`                                                                          |
+| `validate-blocking`  | `true`                                                 | `false` makes findings annotate without failing                                                          |
+| `audit-blocking`     | `true`                                                 | same, for audit (the threshold is `high`, as in `pikku ci`)                                              |
+| `fail-on-error`      | `true`                                                 | `false` drops `--failOnError` from `pikku all`: codegen diagnostics are reported but do not fail prepare |
+| `post-codegen`       | empty                                                  | a shell command run after `pikku all` and before `pikku app build`, for steps that read `.pikku` output  |
+| `test-command`       | `bun run --bun test`                                   | the command the test job runs (e.g. `bun run test` when `--bun` breaks node:test suites)                 |
+| `tsc`                | `true`                                                 | runs `bun run --bun tsc` when the project has it                                                         |
+| `runs-on`            | `ubuntu-24.04`                                         |                                                                                                          |
 
 `--provider`, `--deploy`, `--keep-worktree`, `--worktree-dir`, `--migrations-applied`, `--secrets-set` and `--platform-services` only apply to the deploy path and have no input.
