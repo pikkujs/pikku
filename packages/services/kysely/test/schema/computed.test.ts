@@ -190,6 +190,62 @@ describe('computed columns and checks (spike)', () => {
     )
   })
 
+  test('required and default work beside computed columns', async () => {
+    const declaration = {
+      t: {
+        columns: {
+          a: { type: 'integer' },
+          qty: { type: 'integer', required: true, default: 2 },
+          stored: {
+            type: 'integer',
+            required: true,
+            computed: (eb: any) => eb('a', '*', eb.ref('qty')),
+          },
+          onRead: {
+            type: 'integer',
+            required: true,
+            stored: false,
+            computed: (eb: any) => eb('a', '+', eb.ref('qty')),
+          },
+        },
+      },
+    }
+    const lite = compiler('sqlite')
+    const sqliteDeclaration = {
+      t: {
+        columns: {
+          ...declaration.t.columns,
+          stored: { ...declaration.t.columns.stored, stored: false },
+        },
+      },
+    }
+    for (const f of compileTables(sqliteDeclaration as never))
+      await f(lite, {}, ctx(lite))!.execute()
+    await lite.insertInto('t').values({ a: 5 }).execute()
+    assert.deepEqual(
+      await lite
+        .selectFrom('t')
+        .select(['qty', 'stored', 'onRead'])
+        .executeTakeFirst(),
+      { qty: 2, stored: 10, onRead: 7 }
+    )
+    await assert.rejects(
+      lite.insertInto('t').values({ a: null }).execute(),
+      /NOT NULL/
+    )
+    await lite.destroy()
+
+    const pg = new PGlite()
+    for (const s of build('postgres', declaration))
+      await pg.exec(s.compile().sql)
+    await pg.exec('insert into t (a) values (5)')
+    assert.deepEqual(
+      (await pg.query('select qty, stored, on_read from t')).rows[0],
+      { qty: 2, stored: 10, on_read: 7 }
+    )
+    await assert.rejects(pg.exec('insert into t (a) values (null)'), /not-null/)
+  })
+
   test('refuses what the engine cannot do', () => {
     assert.throws(
       () => build('sqlite', one({ stored: true })),
