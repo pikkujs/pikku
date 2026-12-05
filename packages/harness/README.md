@@ -77,12 +77,14 @@ const result = await runHarness({
     resolveModel: (alias) => models[alias],
     needsAnswer: async () => false,
   }),
-  markDone: async () => {},
+  markDone: async () => {}, // may be called again: key it on runId
 })
 ```
 
 - The engine runs gates and gate agents listed by reference. A name or a
   `.with()` override is refused.
+- Gates leave committing to the engine: one that moves HEAD ends the run. When a
+  fixer's changes are committed, the check gates run again on that tree.
 - `beforeGates` is the host's work before the gates of an attempt, such as
   generating files they read.
 - A harness with a gate agent needs `gateAgent`, for example

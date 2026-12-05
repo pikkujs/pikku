@@ -91,6 +91,20 @@ describe('a gate agent run with Pi', () => {
       )
   })
 
+  test('an undecided reply that opens with PASS is no answer', () => {
+    for (const reply of [
+      'PASS/FAIL: I could not determine whether checkout works.',
+      'PASS or FAIL, hard to say',
+      'FAIL/PASS',
+    ])
+      assert.throws(
+        () => gateAgentFindings(deliveryGateAgent, reply),
+        (error: unknown) =>
+          error instanceof HarnessInfraError && error.kind === 'unparseable',
+        reply
+      )
+  })
+
   test('a reply that ends without a verdict is no answer', () => {
     assert.throws(
       () => gateAgentFindings(deliveryGateAgent, 'I think it is fine'),

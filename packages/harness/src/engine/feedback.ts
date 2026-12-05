@@ -60,6 +60,10 @@ const findingKey = ({ file, line, rule, severity, message }: Finding) =>
 export const failingKey = (failing: GateFindings[]): string =>
   JSON.stringify(
     [
-      ...new Set(failing.flatMap(({ findings }) => findings.map(findingKey))),
+      ...new Set(
+        failing.flatMap(({ gate, findings }) =>
+          findings.map((finding) => JSON.stringify([gate, findingKey(finding)]))
+        )
+      ),
     ].sort()
   )

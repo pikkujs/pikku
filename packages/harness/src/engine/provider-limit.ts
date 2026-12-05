@@ -23,7 +23,8 @@ export const PROVIDER_QUOTA_PATTERNS: readonly RegExp[] = [
   /credit balance is too low/i,
   /\binsufficient_quota\b/i,
   /exceeded your current quota/i,
-  /\bbilling\b/i,
+  /\bbilling[ _-](?:hard[ _-]limit|not[ _-]active|error)\b/i,
+  /\b(?:check|update|review)\b[^\n.]{0,40}\bbilling (?:details|settings|information|page)\b/i,
   /\bpayment required\b/i,
   /\b(?:HTTP|status(?: code)?|code)[\s:=]*402\b|\(402\)/i,
 ]

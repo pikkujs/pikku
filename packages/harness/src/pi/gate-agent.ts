@@ -18,7 +18,8 @@ const cut = (text: string, max: number) =>
 const fence = (text: string) => text.replace(/```/g, "'''")
 
 /** A verdict line, once list, heading, quote and emphasis marks are gone. */
-const VERDICT = /^(?:verdict\s*[:=-]\s*)?(PASS|FAIL)\b\s*[:.\-–—]?\s*(.*)$/i
+const VERDICT =
+  /^(?:verdict\s*[:=-]\s*)?(?:(PASS)\s*[.!]?$|(FAIL)(?![\w/|\\])\s*[:.\-–—]?\s*(.*)$)/i
 
 /** A reply line without its Markdown: list, heading and quote marks, emphasis. */
 const plain = (line: string) =>
@@ -108,13 +109,13 @@ export const gateAgentFindings = (
       'unparseable',
       `The ${agent.name} gate agent ended without a verdict: ${redact(cut(lines.at(-1) ?? '(nothing)', 300))}`
     )
-  if (verdict[1]!.toUpperCase() === 'PASS') return []
+  if (verdict[1]) return []
   return [
     {
       severity: agent.failOn,
       rule: gateAgentRule(agent.name),
       message: redact(
-        verdict[2]?.trim() ||
+        verdict[3]?.trim() ||
           `The ${agent.name} gate agent failed the change without saying why.`
       ),
     },

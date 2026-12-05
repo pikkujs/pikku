@@ -122,6 +122,12 @@ with the wire `{ type: HARNESS_RUN }`:
 - `changeId` defaults to the run's id; `commitMessage` replaces the message of a
   fixer gate's commit and must contain the fix's `message`; `beforeGates` is host work run before the gates, whose
   findings go to the agent in their place.
+- Only the engine commits: a gate that moves HEAD ends the run as `infra`. After a
+  fixer's changes are committed the check gates run again on that tree, and that
+  verdict is the one that counts.
+- `markDone({ runId, changeId, attempt })` may be called again after a restart, so
+  key what it does on `runId`.
+- A gate agent passes only on a verdict line that is exactly `PASS`.
 
 `@pikku/harness/engine` and `/pi` need `@pikku/core` and `zod`. The agent has a
 shell and is not sandboxed.
