@@ -1,0 +1,210 @@
+import { readFileSync } from 'node:fs'
+import { relative, resolve, sep } from 'node:path'
+import MagicString from 'magic-string'
+import { parseSync } from 'oxc-parser'
+import { createElement } from 'react'
+import { pixelBasedPreset, render, Tailwind } from 'react-email'
+
+export interface EmailStylesOptions {
+  /** Path of the project's theme stylesheet, relative to the Vite root. */
+  theme: string
+}
+
+interface TransformContext {
+  error(message: string): never
+  addWatchFile(file: string): void
+}
+
+type Style = Record<string, string>
+type Fail = (message: string) => never
+
+const emailTheme = (css: string): string =>
+  css.replace(/@custom-variant[^;]*;/g, '').replace(/^\.dark\s*\{[^}]*\}/m, '')
+
+const camelCase = (property: string): string =>
+  property.replace(/-([a-z])/g, (_, letter: string) => letter.toUpperCase())
+
+const hexColours = (value: string): string =>
+  value.replace(
+    /rgb\((\d+),\s*(\d+),\s*(\d+)\)/g,
+    (_, ...channels: string[]) =>
+      '#' +
+      channels
+        .slice(0, 3)
+        .map((channel) => Number(channel).toString(16).padStart(2, '0'))
+        .join('')
+  )
+
+const unescapeAttribute = (value: string): string =>
+  value
+    .replaceAll('&quot;', '"')
+    .replaceAll('&#x27;', "'")
+    .replaceAll('&amp;', '&')
+
+const compile = async (
+  classes: string,
+  theme: string
+): Promise<Style | null> => {
+  let html: string
+  try {
+    html = await render(
+      createElement(
+        Tailwind,
+        { theme, config: { presets: [pixelBasedPreset] } } as never,
+        createElement('div', { className: classes })
+      )
+    )
+  } catch {
+    return null
+  }
+  const tag = /<div[^>]*>/.exec(html)?.[0] ?? ''
+  if (/ class="/.test(tag)) return null
+  const declarations = unescapeAttribute(
+    / style="([^"]*)"/.exec(tag)?.[1] ?? ''
+  )
+  return Object.fromEntries(
+    declarations
+      .split(';')
+      .filter(Boolean)
+      .map((declaration) => {
+        const colon = declaration.indexOf(':')
+        return [
+          camelCase(declaration.slice(0, colon).trim()),
+          hexColours(declaration.slice(colon + 1).trim()),
+        ]
+      })
+  )
+}
+
+const lines = (text: string): number => text.split('\n').length - 1
+
+const elementsOf = (program: unknown): any[] => {
+  const found: any[] = []
+  const walk = (node: any): void => {
+    if (!node || typeof node !== 'object') return
+    if (Array.isArray(node)) return node.forEach(walk)
+    if (node.type === 'JSXOpeningElement') found.push(node)
+    Object.values(node).forEach(walk)
+  }
+  walk(program)
+  return found
+}
+
+/**
+ * Turns `className` in `.tsx` files into an inline `style` at build time, using
+ * Tailwind and the project theme, so that neither runs when an email is sent. A
+ * class that cannot be an inline style fails the build.
+ */
+export const emailStyles = ({ theme }: EmailStylesOptions) => {
+  let root = process.cwd()
+  let themeFile = resolve(root, theme)
+  const compiled = new Map<string, Promise<Style | null>>()
+
+  const styleOf = (classes: string, css: string) => {
+    const key = `${css}\0${classes}`
+    let style = compiled.get(key)
+    if (!style) {
+      style = compile(classes, css)
+      compiled.set(key, style)
+    }
+    return style
+  }
+
+  const literalStyle = async (classes: string, css: string, fail: Fail) => {
+    for (const name of classes.split(/\s+/).filter(Boolean)) {
+      const style = await styleOf(name, css)
+      if (!style || Object.keys(style).length === 0) {
+        fail(
+          `"${name}" cannot be used in an email: it is unknown, or cannot be an inline style`
+        )
+      }
+    }
+    return JSON.stringify((await styleOf(classes, css)) ?? {})
+  }
+
+  return {
+    name: 'pikku:email-styles',
+    enforce: 'pre' as const,
+
+    configResolved(config: { root: string }) {
+      root = config.root.replaceAll('/', sep)
+      themeFile = resolve(root, theme)
+    },
+
+    async transform(this: TransformContext, code: string, id: string) {
+      const file = id.split('?')[0]!.replaceAll('/', sep)
+      if (
+        !file.endsWith('.tsx') ||
+        !file.startsWith(root + sep) ||
+        file.includes(`${sep}node_modules${sep}`) ||
+        !code.includes('className')
+      ) {
+        return undefined
+      }
+      this.addWatchFile(themeFile)
+      const css = emailTheme(readFileSync(themeFile, 'utf8'))
+
+      const { program, errors } = parseSync(file, code)
+      if (errors.length) this.error(errors[0]!.message)
+
+      const output = new MagicString(code)
+      for (const element of elementsOf(program)) {
+        const attribute = (name: string) =>
+          element.attributes.find(
+            (a: any) => a.type === 'JSXAttribute' && a.name.name === name
+          )
+        const className = attribute('className')
+        if (!className?.value) continue
+
+        const line = lines(code.slice(0, className.start)) + 1
+        const fail: Fail = (message) =>
+          this.error(`${relative(root, file)}:${line} ${message}`)
+        const source = (node: { start: number; end: number }) =>
+          code.slice(node.start, node.end)
+
+        const valueOf = async (node: any): Promise<string> => {
+          if (node.type === 'Literal' && typeof node.value === 'string') {
+            return literalStyle(node.value, css, fail)
+          }
+          if (node.type === 'TemplateLiteral' && !node.expressions.length) {
+            return literalStyle(node.quasis[0].value.cooked, css, fail)
+          }
+          if (node.type === 'ConditionalExpression') {
+            return `${source(node.test)} ? ${await valueOf(node.consequent)} : ${await valueOf(node.alternate)}`
+          }
+          if (node.type === 'ParenthesizedExpression') {
+            return `(${await valueOf(node.expression)})`
+          }
+          return fail(
+            `className must be a literal string or a choice between literal strings, not ${source(node)}`
+          )
+        }
+
+        let value = await valueOf(
+          className.value.type === 'JSXExpressionContainer'
+            ? className.value.expression
+            : className.value
+        )
+        const own = attribute('style')
+        let removed = lines(source(className))
+        if (own) {
+          value = `{ ...(${value}), ...(${source(own.value.expression)}) }`
+          removed += lines(source(own))
+          output.remove(own.start, own.end)
+        }
+        // keeps every later line where it was, for errors and editing tools
+        const padding = '\n'.repeat(Math.max(0, removed - lines(value)))
+        output.overwrite(
+          className.start,
+          className.end,
+          `style={${value}}${padding}`
+        )
+      }
+
+      return {
+        code: output.toString(),
+        map: output.generateMap({ hires: true }),
+      }
+    },
+  }
+}

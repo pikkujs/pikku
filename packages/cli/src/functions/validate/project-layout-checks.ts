@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs'
 import { readdir } from 'node:fs/promises'
-import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { dirname, join, relative, resolve, sep } from 'node:path'
 import { readJsonSafe } from './shared-checks.js'
 import {
   findMainEntry,
@@ -16,8 +16,7 @@ import type { ValidateFinding } from './virtual-user-checks.js'
  * - generated output in `<config dir>/.pikku`, which every `#pikku/*` import
  *   resolves to, except in the main package, which has its own config and its own
  *   `.pikku`;
- * - `db/` and `emails/` beside the config (db under `rootDir`, emails under
- *   `emailTemplatesDir`), never inside a functions package;
+ * - `db/` beside the config (under `rootDir`), never inside a functions package;
  * - the code in the project's main package.
  *
  * A warning by default and an error with `--strict`, so a project moved into
@@ -26,7 +25,6 @@ import type { ValidateFinding } from './virtual-user-checks.js'
 export const LAYOUT_CONFIG_NOT_AT_ROOT = 'layout-config-not-at-root'
 export const LAYOUT_CONFIG_DUPLICATE = 'layout-config-duplicate'
 export const LAYOUT_DB_IN_PACKAGE = 'layout-db-in-package'
-export const LAYOUT_EMAILS_IN_PACKAGE = 'layout-emails-in-package'
 export const LAYOUT_PIKKU_IMPORT_NOT_ROOT = 'layout-pikku-import-not-root'
 
 const CONFIG = 'pikku.config.json'
@@ -38,7 +36,6 @@ const SKIP_DIRS = new Set(['node_modules', 'dist', 'build', 'coverage', 'out'])
 
 type LayoutConfig = {
   rootDir?: unknown
-  emailTemplatesDir?: unknown
 }
 
 type PackageJson = {
@@ -283,7 +280,7 @@ export async function runProjectLayoutChecks(
         severity,
         message: `pikku.config.json is inside the package ${relative(top, configDir)}; it belongs at the project top level (${top}), beside the workspace package.json`,
         path: join(configDir, CONFIG),
-        fixHint: `Move pikku.config.json, db/ and emails/ to ${top}, rewrite its paths (emailTemplatesDir, ...) relative to it, and point #pikku/* at ${join(top, '.pikku')}.`,
+        fixHint: `Move pikku.config.json and db/ to ${top}, rewrite its paths relative to it, and point #pikku/* at ${join(top, '.pikku')}.`,
       })
     }
   }
@@ -320,15 +317,8 @@ export async function runProjectLayoutChecks(
   ]
   const nestedPackages = packages.filter((p) => p !== configDir)
 
-  // 3. db/ and emails/ beside the config, not in a functions package.
+  // 3. db/ beside the config, not in a functions package.
   const rootDb = join(rootDir, 'db')
-  const emailTemplatesDir =
-    typeof config.emailTemplatesDir === 'string'
-      ? isAbsolute(config.emailTemplatesDir)
-        ? config.emailTemplatesDir
-        : join(configDir, config.emailTemplatesDir)
-      : undefined
-  const rootEmails = emailTemplatesDir ?? join(configDir, 'emails')
   for (const pkg of nestedPackages) {
     const pkgDb = join(pkg, 'db')
     if (existsSync(pkgDb) && !existsSync(rootDb)) {
@@ -338,28 +328,6 @@ export async function runProjectLayoutChecks(
         message: `db/ is inside the package ${rel(pkg)}; it belongs beside pikku.config.json (${rootDb})`,
         path: pkgDb,
         fixHint: `Move ${rel(pkgDb)} to ${rel(rootDb)}: pikku db reads migrations and tables from <rootDir>/db.`,
-      })
-    }
-    const pkgEmails = join(pkg, 'emails')
-    if (
-      existsSync(pkgEmails) &&
-      !existsSync(rootEmails) &&
-      !isInside(rootEmails, pkg)
-    ) {
-      findings.push({
-        id: LAYOUT_EMAILS_IN_PACKAGE,
-        severity,
-        message: `emails/ is inside the package ${rel(pkg)}; it belongs beside pikku.config.json (${rootEmails})`,
-        path: pkgEmails,
-        fixHint: `Move ${rel(pkgEmails)} to ${rel(rootEmails)} and set "emailTemplatesDir": "${rel(rootEmails)}" in pikku.config.json.`,
-      })
-    } else if (emailTemplatesDir && isInside(emailTemplatesDir, pkg)) {
-      findings.push({
-        id: LAYOUT_EMAILS_IN_PACKAGE,
-        severity,
-        message: `emailTemplatesDir points inside the package ${rel(pkg)}; email templates belong beside pikku.config.json (${join(configDir, 'emails')})`,
-        path: emailTemplatesDir,
-        fixHint: `Move ${rel(emailTemplatesDir)} to emails/ and set "emailTemplatesDir": "emails" in pikku.config.json.`,
       })
     }
   }

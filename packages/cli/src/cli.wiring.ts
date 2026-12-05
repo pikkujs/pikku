@@ -8,7 +8,6 @@ import { pikkuTanStackStart } from './functions/runtimes/tanstack-start/pikku-co
 import { pikkuQueueService } from './functions/wirings/queue/pikku-command-queue-service.js'
 import { pikkuOpenAPI } from './functions/wirings/http/pikku-command-openapi.js'
 import { pikkuNext } from './functions/runtimes/nextjs/pikku-command-nextjs.js'
-import { pikkuEmails } from './functions/wirings/emails/pikku-command-emails.js'
 import { pikkuCLICommand, wireCLI } from '../.pikku/cli/pikku-cli-types.gen.js'
 import { wireAddon } from '../.pikku/addon/index.js'
 import { refCLI } from '../.pikku/function/index.js'
@@ -142,11 +141,6 @@ import {
   renderPagesList,
   renderPagesScreenshot,
 } from './functions/commands/pages.js'
-import { pikkuEmailsInit } from './functions/commands/emails-init.js'
-import {
-  pikkuEmailsAdd,
-  pikkuEmailsCatalog,
-} from './functions/commands/emails-catalog.js'
 import { pikkuVersionsCheck } from './functions/commands/versions-check.js'
 import { pikkuVersionsUpdate } from './functions/commands/versions-update.js'
 import { pikkuUpdate } from './functions/commands/update.js'
@@ -227,7 +221,6 @@ import {
   pikkuMetaContext,
   pikkuMetaClients,
   pikkuMetaDb,
-  pikkuMetaEmails,
   pikkuMetaGrep,
   pikkuMetaScreens,
   pikkuMetaServices,
@@ -739,44 +732,6 @@ wireCLI({
       func: pikkuSchemas,
       description: 'Generate JSON schemas for function input/output types',
     }),
-    emails: {
-      description: 'Email template generation commands',
-      subcommands: {
-        init: pikkuCLICommand({
-          func: pikkuEmailsInit,
-          description:
-            'Scaffold emailTemplatesDir with starter locales, theme, partials, and a hello-world email',
-          options: {
-            force: {
-              description: 'Overwrite an existing email scaffold',
-            },
-          },
-        }),
-        catalog: pikkuCLICommand({
-          func: pikkuEmailsCatalog,
-          description:
-            'List the ready-made emails (invitation, magic link, password reset, receipt, welcome), or show one with its locale block and wiring',
-          parameters: '[name]',
-        }),
-        add: pikkuCLICommand({
-          func: pikkuEmailsAdd,
-          description:
-            'Copy a ready-made email into emailTemplatesDir and merge its copy into locales/en.json',
-          parameters: '<name>',
-          options: {
-            force: {
-              description:
-                'Overwrite template files and locale keys that already exist',
-            },
-          },
-        }),
-        generate: pikkuCLICommand({
-          func: pikkuEmails,
-          description:
-            'Generate typed email renderers and metadata from emailTemplatesDir in pikku.config.json',
-        }),
-      },
-    },
     webhooks: {
       description: 'Register webhook sources with their providers',
       subcommands: {
@@ -1588,7 +1543,7 @@ wireCLI({
             apply: pikkuCLICommand({
               func: pikkuThemeApply,
               description:
-                'Write a theme from a preset with any colours, fonts, structure, page and ink over it, make it active, and re-brand emails/theme.json',
+                'Write a theme from a preset with any colours, fonts, structure, page and ink over it, and make it active',
               options: {
                 preset: {
                   description:
@@ -2542,7 +2497,7 @@ wireCLI({
         context: pikkuCLICommand({
           func: pikkuMetaContext,
           description:
-            'A short map of the project: tables, workflows, permissions, screens, emails, one line per function. --json or --full gives the whole planner document',
+            'A short map of the project: tables, workflows, permissions, screens, one line per function. --json or --full gives the whole planner document',
           options: {
             full: {
               description: 'Print the full JSON document',
@@ -2554,7 +2509,7 @@ wireCLI({
         grep: pikkuCLICommand({
           func: pikkuMetaGrep,
           description:
-            'Search the whole project: functions, workflows, wires, permissions, middleware, clients, tables and columns, screens, services, emails, translations, models. Terms are word-aware and any can match: `invit` finds `invitation`, `a|b` means either',
+            'Search the whole project: functions, workflows, wires, permissions, middleware, clients, tables and columns, screens, services, translations, models. Terms are word-aware and any can match: `invit` finds `invitation`, `a|b` means either',
           parameters: '<terms...>',
         }),
         db: pikkuCLICommand({
@@ -2572,11 +2527,6 @@ wireCLI({
           func: pikkuMetaServices,
           description:
             "The project's session fields, declared services and auth setup",
-        }),
-        emails: pikkuCLICommand({
-          func: pikkuMetaEmails,
-          description:
-            'Email templates with the data each takes, and their locales',
         }),
         clients: pikkuCLICommand({
           func: pikkuMetaClients,

@@ -26,11 +26,11 @@ export const createSingletonServices = pikkuServices(
       new TypedSecretService(new LocalSecretService(variables))
     const logger = existingServices?.logger ?? new JsonConsoleLogger()
     const schema = existingServices?.schema ?? new CFWorkerSchemaService(logger)
-    const emailService =
-      existingServices?.emailService ??
-      new GeneratedTemplateEmailService({
-        delegate: new LocalEmailService(),
-      })
+    // What a runtime injects is the transport: `pikku dev` passes one that only
+    // logs. This service renders the templates and hands it the result.
+    const emailService = new GeneratedTemplateEmailService({
+      delegate: existingServices?.emailService ?? new LocalEmailService(),
+    })
     // The durable audit sink. In a deployed stage cloud injects the platform's
     // audit service; locally it falls back to a no-op so nothing is persisted.
     const audit = existingServices?.audit ?? new NoopAuditService()

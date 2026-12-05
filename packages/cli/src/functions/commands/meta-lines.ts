@@ -412,42 +412,6 @@ export const screenRows = (appDir: string, rootDir: string): MetaRow[] => {
   return rows.sort((a, b) => (a.name < b.name ? -1 : 1))
 }
 
-/** The templates of an email folder, with the data each one takes. */
-export const emailRows = (emailsDir: string, rootDir: string): MetaRow[] => {
-  const templatesDir = join(emailsDir, 'templates')
-  if (!existsSync(templatesDir)) return []
-  const parts = new Map<string, string[]>()
-  for (const file of readdirSync(templatesDir).sort()) {
-    const name = file.split('.')[0]!
-    parts.set(name, [...(parts.get(name) ?? []), file])
-  }
-  return [...parts].map(([name, files]) => {
-    const data = new Set<string>()
-    for (const file of files) {
-      const source = readFileSync(join(templatesDir, file), 'utf8')
-      for (const [, key] of source.matchAll(/\{\{\s*([\w.]+)\s*\}\}/g)) {
-        data.add(key!)
-      }
-    }
-    return {
-      kind: 'email',
-      name,
-      detail: [...data].sort().join(', ') || undefined,
-      source: relative(rootDir, join(templatesDir, `${name}.html`)),
-    }
-  })
-}
-
-/** The locales an email folder carries, read off its files. */
-export const emailLocales = (emailsDir: string): string[] => {
-  const localesDir = join(emailsDir, 'locales')
-  if (!existsSync(localesDir)) return []
-  return readdirSync(localesDir)
-    .filter((file) => file.endsWith('.json'))
-    .map((file) => file.replace(/\.json$/, ''))
-    .sort()
-}
-
 const flattenMessages = (
   value: unknown,
   prefix: string,
@@ -525,7 +489,6 @@ export type CompactContext = {
   screens: MetaRow[]
   /** Lines about this project that are not in its meta: see meta-facts. */
   facts?: string[]
-  emails: string[]
 }
 
 const namesLine = (label: string, names: string[]): string[] =>
@@ -541,12 +504,11 @@ export const formatCompactContext = (context: CompactContext): string => {
     .map(([type, count]) => `${type} ${count}`)
     .join(', ')
   return [
-    'Search: pikku meta grep <terms>. Detail: pikku meta db|screens|services|emails.',
+    'Search: pikku meta grep <terms>. Detail: pikku meta db|screens|services.',
     ...namesLine('tables', context.tables),
     ...namesLine('workflows', context.workflows),
     ...namesLine('permissions', context.permissions),
     ...namesLine('middleware', context.middleware),
-    ...namesLine('emails', context.emails),
     ...(wires ? [`wires: ${wires}`] : []),
     ...(context.facts ?? []),
     ...(context.screens.length > 0
