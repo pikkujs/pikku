@@ -45,7 +45,14 @@ export {
   reconstructStateAt,
   reconstructFinalState,
 } from './run-timeline.js'
-export type { RunTimeline, ReconstructedRunState } from './run-timeline.js'
+export type {
+  RunTimeline,
+  RunTimelineEvent,
+  HistoryEntry,
+  ReconstructedRunState,
+  ReconstructedStep,
+  RunPhase,
+} from './run-timeline.js'
 
 export { addWorkflow } from './dsl/workflow-runner.js'
 
@@ -62,6 +69,7 @@ export type {
 } from './workflow-queue-workers.js'
 
 export type {
+  WorkflowRuntimeMeta,
   WorkflowService,
   WorkflowQueueOptions,
   WorkflowServiceOptions,

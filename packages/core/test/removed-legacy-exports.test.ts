@@ -18,15 +18,28 @@ const thisFile = fileURLToPath(import.meta.url)
  * They survived as throwing stubs only so the pinned bootstrap CLI could
  * resolve the import; `@pikku/cli@0.12.96` emits none of them, so the stubs
  * went too.
- *
- * `ZodLike` sat on the package root, which is now `bootstrap-compat/root.ts` —
- * what `.` resolves to for the pinned CLI's sake, and the only place a name
- * could return to the root from.
  */
 const REMOVED = [
   { name: 'addTagPermission', entry: '../src/middleware/index.js' },
   { name: 'addHTTPPermission', entry: '../src/wirings/http/index.js' },
-  { name: 'ZodLike', entry: '../src/bootstrap-compat/root.js' },
+  { name: 'ZodLike', entry: '../src/types/index.js' },
+]
+
+const REMOVED_SUBPATHS = [
+  '.',
+  './workflow/timeline',
+  './workflow/types',
+  './cli/command-parser',
+]
+
+/** Plumbing for the packages in this repository, kept off the public door. */
+const INTERNAL_STATE = [
+  'getAllPackageStates',
+  'initializePikkuState',
+  'getSingletonServices',
+  'setSingletonServices',
+  'getCreateWireServices',
+  'addPackageServiceFactories',
 ]
 
 const collectSourceFiles = (directory: string): string[] =>
@@ -39,6 +52,26 @@ const collectSourceFiles = (directory: string): string[] =>
   })
 
 describe('removed legacy exports stay removed', () => {
+  test('removed entry points stay unpublished', () => {
+    const { exports } = JSON.parse(
+      readFileSync(join(srcRoot, '../package.json'), 'utf-8')
+    )
+    assert.deepEqual(
+      REMOVED_SUBPATHS.filter((subpath) => subpath in exports),
+      []
+    )
+  })
+
+  test('state helpers are published on ./internal/state only', async () => {
+    const published = await import('../src/state.js')
+    const internal = await import('../src/internal-state.js')
+    assert.deepEqual(Object.keys(published).sort(), [
+      'pikkuState',
+      'resetPikkuState',
+    ])
+    assert.deepEqual(Object.keys(internal).sort(), [...INTERNAL_STATE].sort())
+  })
+
   for (const { name, entry } of REMOVED) {
     test(`${entry} no longer exports ${name}`, async () => {
       const module = await import(entry)

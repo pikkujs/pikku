@@ -1,7 +1,7 @@
 import { LocalVariablesService, LocalSecretService } from '@pikku/core/services'
 import type { CoreSingletonServices } from '@pikku/core/types'
 import type { VariablesService } from '@pikku/core/services'
-import { setSingletonServices } from '@pikku/core/state'
+import { setSingletonServices } from '@pikku/core/internal/state'
 import type { ScheduledController } from '@cloudflare/workers-types'
 import { WorkerEntrypoint } from 'cloudflare:workers'
 import { runFetch } from './run-fetch.js'

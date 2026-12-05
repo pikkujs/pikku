@@ -70,7 +70,6 @@ const LEAF_FOR_SUBPATH = new Map<string, string>([
   ['@pikku/core/trigger', 'trigger'],
   ['@pikku/core/variable', 'variables'],
   ['@pikku/core/workflow', 'workflow'],
-  ['@pikku/core/workflow/types', 'workflow'],
 ])
 
 /** The subpaths whose app-facing half lives behind the scenario entry. */

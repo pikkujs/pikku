@@ -1,4 +1,4 @@
-import { getSingletonServices } from '@pikku/core/state'
+import { getSingletonServices } from '@pikku/core/internal/state'
 import { DEFAULT_STEP_RETRIES } from '@pikku/core/workflow'
 import { defineServiceTests } from '@pikku/test'
 

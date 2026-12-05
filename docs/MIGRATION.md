@@ -35,6 +35,27 @@ Version numbers in brackets are the release of the named package that shipped th
 >
 > - `@pikku/core/services` no longer re-exports the in-memory workflow, queue, trigger and gateway services (pending `refactor/core-services-surface`).
 
+### `@pikku/core` drops its root entry and three browser subpaths
+
+`@pikku/core` has no root entry any more, and `./workflow/timeline`, `./workflow/types` and `./cli/command-parser` are gone. Every name they carried that an app can still use is on the owning subpath:
+
+| Before                           | After                          |
+| -------------------------------- | ------------------------------ |
+| `@pikku/core`                    | the subpath that owns the name |
+| `@pikku/core/workflow/timeline`  | `@pikku/core/workflow`         |
+| `@pikku/core/workflow/types`     | `@pikku/core/workflow`         |
+| `@pikku/core/cli/command-parser` | `@pikku/core/cli`              |
+
+The three subpaths were also what let a browser bundle import these names without the server runtime. Import only types from `@pikku/core/workflow` and `@pikku/core/cli` in browser code, with `import type`.
+
+Find the code with `grep -rnE "@pikku/core['\"]|@pikku/core/(workflow/timeline|workflow/types|cli/command-parser)"`.
+
+### `@pikku/core/state` keeps `pikkuState` and `resetPikkuState`
+
+`getAllPackageStates`, `initializePikkuState`, `getSingletonServices`, `setSingletonServices`, `getCreateWireServices` and `addPackageServiceFactories` moved to `@pikku/core/internal/state`, which is plumbing for the packages in the Pikku repository and carries no compatibility promise.
+
+**Upgrade `@pikku/cli` and `@pikku/core` together, then run `pikku all`.** A generated channel CLI written by an older CLI imports two of these from `@pikku/core/state` and fails `tsc` until it is regenerated.
+
 ### The test kit moved from `@pikku/core` to `@pikku/test`
 
 `@pikku/core/testing` and `@pikku/core/telemetry-store/testing` are gone, and core no longer carries the service conformance suites, `RecordingTracer`, the OTLP decoders, `MemoryTelemetryStore` or `clearPikkuRuntimeState`. They live in the MIT-licensed `@pikku/test` package, which takes `@pikku/core` as a peer dependency. Install it as a dev dependency and change the import:
