@@ -141,6 +141,8 @@ export type PiGateAgentOptions = Omit<
   | 'skills'
   | 'model'
   | 'resumeMessage'
+  | 'forkFrom'
+  | 'steering'
   | 'base'
   | 'signal'
 > & {

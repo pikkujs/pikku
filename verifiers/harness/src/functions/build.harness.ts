@@ -25,7 +25,13 @@ export const verifierReviewer = pikkuHarnessGateAgent({
 export const verifierHarness = pikkuHarness<HarnessGateName>({
   name: 'verifierHarness',
   description: 'Builds one changeset',
-  agent: { model: 'default' },
+  agent: {
+    model: 'default',
+    prompt: 'agent/prompt.md',
+    mcp: { blender: { command: 'uvx', args: ['blender-mcp'] } },
+    talk: { tools: 'read' },
+  },
+  writes: ['src/**'],
   gates: [verifierTypesGate, verifierReviewer.with({ failOn: 'medium' })],
 })
 

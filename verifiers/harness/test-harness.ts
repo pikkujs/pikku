@@ -30,6 +30,13 @@ test('harness declarations imported from @pikku/harness are read', async () => {
     meta.gateAgentsMeta.verifierReviewer.goal,
     'The change adds no unused code'
   )
+  assert.deepEqual(meta.harnessesMeta.verifierHarness.agent, {
+    model: 'default',
+    prompt: 'agent/prompt.md',
+    mcp: { blender: { command: 'uvx', args: ['blender-mcp'] } },
+    talk: { tools: 'read' },
+  })
+  assert.deepEqual(meta.harnessesMeta.verifierHarness.writes, ['src/**'])
   assert.equal(meta.gatesMeta.verifierTypesGate.harness, true)
   assert.deepEqual(meta.gatesMeta.verifierTypesGate.writes, [])
 })

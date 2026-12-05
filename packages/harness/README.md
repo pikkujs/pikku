@@ -50,6 +50,59 @@ export const buildHarness = pikkuHarness({
 The Pikku CLI reads the declarations from your source into the harness meta, and
 leaves gates out of the app bootstrap and every deployment unit.
 
+## The agent
+
+A harness says who its agent is, not only which model it runs:
+
+```typescript
+export const lampHarness = pikkuHarness({
+  name: 'lamp',
+  description: 'Designs a printable lamp',
+  agent: {
+    model: 'default',
+    prompt: 'agent/prompt.md',
+    skills: ['agent/skills/lamp'],
+    tools: 'read,bash,edit,write,mcp__blender__*',
+    mcp: { blender: { command: 'uvx', args: ['blender-mcp'] } },
+    env: { DISABLE_TELEMETRY: 'true' },
+    talk: { prompt: 'agent/talk.md' },
+  },
+  gates: [fitGate],
+  writes: ['design.json', 'build.py'],
+})
+```
+
+- Paths are relative to the root of the package that declares the harness, and
+  every value is a literal, so it is in the harness meta. Secrets never go here.
+- `talk` is what differs when a person talks to the agent. Without `talk.tools`
+  a talking agent can only read.
+- `writes` are the paths the agent's commits may change, besides what the gates
+  write. The engine fails an attempt that changes anything else, and that
+  finding cannot be waived. Without `writes` nothing is refused.
+
+`piProfile({ agent, root, mode: 'build' | 'talk', scratch })` from
+`@pikku/harness/pi` turns a declaration into Pi's options. It refuses a path that
+leaves the package.
+
+## Talking, then building
+
+`piSession` keeps a conversation with Pi open (RPC mode): `send` starts a turn or
+steers the running one, and `abort`, `settled` and `close` do what they say.
+
+A build can start from that conversation and still be talked to:
+
+```typescript
+const steering = piSteering()
+const agent = piAgent({
+  // …
+  forkFrom: chatSessionFile, // the first attempt knows what was said
+  steering, // steering.send('rounder') reaches the running attempt
+})
+```
+
+The chat session is copied, never changed. A message sent between attempts is
+added to the next attempt's message. Messages are held in memory.
+
 ## Running
 
 `runHarness` is the body of a workflow run started with the wire
