@@ -17,7 +17,7 @@ A project that already has a `packages/emails`, such as one created from a Pikku
 
 1. Edit `packages/emails/src` and `packages/emails/messages`. Never edit `dist/` or `src/paraglide/`.
 2. Build the package (`bun run --filter <emails package> build`) before type-checking or running the backend: the backend imports its built output.
-3. Validate by calling `renderEmail` with sample data and reading `subject`, `html` and `text`. A typecheck says nothing about how it reads.
+3. Validate by calling `renderEmail` with the data in `samples` and reading `subject`, `html` and `text`. A typecheck says nothing about how it reads.
 4. A build failure naming a class is the finding: change the class, do not work around the plugin.
 
 ## The package
@@ -33,6 +33,7 @@ packages/emails/
   src/
     types.ts               # template names and their data: plain .ts
     index.ts               # renderEmail
+    samples.ts             # made-up data for each email, for previews
     layout.tsx             # shared shell
     magic-link.tsx         # one email: its component and subject
 ```
@@ -72,6 +73,8 @@ export default defineConfig({
   plugins: [emailStyles({ theme: '../theme/theme.css' })],
   build: {
     minify: false,
+    // emptied first, the backend's types are gone while a rebuild runs
+    emptyOutDir: false,
     lib: { entry: 'src/index.ts', formats: ['es'] },
     rollupOptions: {
       external: (id) =>
@@ -139,6 +142,7 @@ import type {
   RenderedEmail,
 } from './types.js'
 
+export { samples } from './samples.js'
 export type * from './types.js'
 
 type Entry<N extends EmailName> = {
@@ -176,6 +180,22 @@ export const renderEmail = <N extends EmailName>({
     ],
   })
   return { subject: subject(locale), html, text }
+}
+```
+
+## Sample data
+
+`samples` is what an email is previewed with: tools list the emails by its keys and render each with its value, so an email without a sample does not show up. The type makes `tsc` ask for the new one. Use made-up values, never a real person's.
+
+```ts
+// src/samples.ts
+import type { EmailName, EmailTemplates } from './types.js'
+
+export const samples: { [N in EmailName]: EmailTemplates[N] } = {
+  'magic-link': {
+    email: 'sam@example.com',
+    signInUrl: 'https://example.com/sign-in/4f9a',
+  },
 }
 ```
 
