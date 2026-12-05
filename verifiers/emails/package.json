@@ -1,0 +1,24 @@
+{
+  "name": "@pikku/verifiers-emails",
+  "type": "module",
+  "private": true,
+  "description": "A project with emails written in React: built with @pikku/emails, generated, type-checked and sent through pikku dev",
+  "imports": {
+    "#pikku/*.js": "./.pikku/*.ts",
+    "#pikku/*": "./.pikku/*/index.ts"
+  },
+  "scripts": {
+    "test": "node run.mjs"
+  },
+  "dependencies": {
+    "@pikku/core": "workspace:*",
+    "@pikku/fetch": "workspace:*",
+    "@pikku/schema-cfworker": "workspace:*",
+    "@pikku/verifiers-emails-package": "workspace:*"
+  },
+  "devDependencies": {
+    "@pikku/cli": "workspace:*",
+    "@standard-schema/spec": "^1.1.0",
+    "@types/node": "^26"
+  }
+}

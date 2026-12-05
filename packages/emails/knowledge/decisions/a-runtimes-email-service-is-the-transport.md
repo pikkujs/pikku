@@ -12,7 +12,9 @@ tags: emails, dev, services
 project's own code can render its React templates, so the project's template service takes that service as its delegate:
 
 ```ts
-new TemplateEmailService(existingServices?.emailService ?? new LocalEmailService())
+new TemplateEmailService(
+  existingServices?.emailService ?? new LocalEmailService()
+)
 ```
 
 and lists `emailService` under `allowShadowedServices`, because it replaces a service it was handed.

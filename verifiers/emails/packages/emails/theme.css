@@ -1,0 +1,9 @@
+:root {
+  --primary: #123456;
+  --primary-foreground: #ffffff;
+}
+
+@theme inline {
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+}

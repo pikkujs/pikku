@@ -1,0 +1,181 @@
+/**
+ * A project whose emails are React components in a workspace package, built,
+ * generated, type-checked and run for real:
+ *
+ *   1. the emails package builds with @pikku/emails: classes become inline
+ *      styles with the theme's colours, and no className or Tailwind is left
+ *   2. a class that cannot be an inline style fails that build, naming the file
+ *   3. pikku all and tsc pass on the project
+ *   4. a template that does not exist, or the wrong data, fails tsc
+ *   5. under `pikku dev`, a request that sends a template reaches the dev
+ *      server's own email service rendered. That service logs and sends nothing.
+ *   6. a config that still sets emailTemplatesDir is refused
+ */
+import { spawn, spawnSync } from 'node:child_process'
+import { readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { dirname, join, resolve } from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+
+const here = dirname(fileURLToPath(import.meta.url))
+const repoRoot = resolve(here, '../..')
+const emails = join(here, 'packages/emails')
+const PIKKU = join(repoRoot, 'packages/cli/dist/bin/pikku.js')
+const TSC = join(repoRoot, 'node_modules/.bin/tsc')
+const PORT = 4198
+
+const written = new Set()
+const write = (file, content) => {
+  written.add(file)
+  writeFileSync(file, content)
+}
+const cleanUp = () => {
+  for (const file of written) rmSync(file, { force: true })
+}
+
+const fail = (message, output = '') => {
+  cleanUp()
+  console.error(output)
+  console.error(`✗ ${message}`)
+  process.exit(1)
+}
+const pass = (message) => console.log(`✓ ${message}`)
+
+const run = (command, args, cwd = here) => {
+  const result = spawnSync(command, args, {
+    cwd,
+    encoding: 'utf8',
+    maxBuffer: 64 * 1024 * 1024,
+  })
+  return { ok: result.status === 0, output: result.stdout + result.stderr }
+}
+const must = (message, command, args, cwd) => {
+  const result = run(command, args, cwd)
+  if (!result.ok) fail(`${message} failed`, result.output)
+  return result.output
+}
+
+rmSync(join(here, '.pikku'), { recursive: true, force: true })
+rmSync(join(emails, 'dist'), { recursive: true, force: true })
+
+must('building the emails package', 'bun', ['run', 'build'], emails)
+const built = readFileSync(join(emails, 'dist/welcome.js'), 'utf8')
+if (!built.includes('#123456') || /className|tailwind/i.test(built)) {
+  fail('the built email does not carry inline theme styles only', built)
+}
+pass('classes are inline styles with the theme colours after the build')
+
+const source = join(emails, 'src/welcome.tsx')
+const original = readFileSync(source, 'utf8')
+let refused
+try {
+  writeFileSync(source, original.replace('rounded-lg', 'hover:underline'))
+  refused = run('bun', ['run', 'build'], emails)
+} finally {
+  writeFileSync(source, original)
+}
+if (refused.ok || !/welcome\.tsx:\d+ "hover:underline"/.test(refused.output)) {
+  fail('a class that cannot be inline did not fail the build', refused.output)
+}
+pass('a class that cannot be an inline style fails the build')
+must('rebuilding the emails package', 'bun', ['run', 'build'], emails)
+
+must('pikku all', 'node', [PIKKU, 'all'])
+must('tsc', TSC, ['--noEmit'])
+pass('the project generates and type-checks')
+
+for (const [what, template] of [
+  ['a template that does not exist', "{ name: 'nope', data: {} }"],
+  ['the wrong data', "{ name: 'welcome', data: { name: 'Ada' } }"],
+]) {
+  const file = join(here, 'src/refused.ts')
+  write(
+    file,
+    `import type { SingletonServices } from '../types/application-types.d.js'
+
+export const send = async ({ emailService }: SingletonServices) => {
+  await emailService.send({ to: 'a@example.invalid', template: ${template} })
+}
+`
+  )
+  const result = run(TSC, ['--noEmit'])
+  rmSync(file)
+  if (result.ok || !result.output.includes('src/refused.ts')) {
+    fail(`sending ${what} type-checks`, result.output)
+  }
+  pass(`sending ${what} fails tsc`)
+}
+
+const { renderEmail } = await import(
+  pathToFileURL(join(emails, 'dist/index.js')).href
+)
+const expected = renderEmail({
+  name: 'welcome',
+  data: { name: 'Ada', appUrl: 'https://example.invalid/app' },
+})
+if (!expected.html.includes('background-color:#123456')) {
+  fail('the rendered email has no inline theme colour', expected.html)
+}
+
+const server = spawn('node', [PIKKU, 'dev', '--port', String(PORT)], {
+  cwd: here,
+  detached: true,
+})
+let log = ''
+server.stdout.on('data', (data) => (log += data))
+server.stderr.on('data', (data) => (log += data))
+const stop = () => {
+  try {
+    process.kill(-server.pid, 'SIGKILL')
+  } catch {}
+}
+process.on('exit', stop)
+
+const until = async (what, check) => {
+  const deadline = Date.now() + 90_000
+  while (Date.now() < deadline) {
+    const value = await check()
+    if (value) return value
+    if (server.exitCode !== null) fail(`pikku dev exited before ${what}`, log)
+    await new Promise((done) => setTimeout(done, 250))
+  }
+  stop()
+  fail(`timed out waiting for ${what}`, log)
+}
+
+await until('the request to be served', async () => {
+  const response = await fetch(`http://localhost:${PORT}/welcome`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ email: 'ada@example.invalid', name: 'Ada' }),
+  }).catch(() => undefined)
+  return response?.ok
+})
+const sent = await until('the send to be logged', () => {
+  const line = log
+    .split('\n')
+    .find((line) => line.includes('"this email was sent"'))
+  return line && JSON.parse(line.slice(line.indexOf('{')))
+})
+stop()
+if (
+  sent.template ||
+  sent.subject !== expected.subject ||
+  sent.htmlLength !== expected.html.length ||
+  sent.textLength !== expected.text.length
+) {
+  fail('pikku dev did not receive the rendered email', JSON.stringify(sent))
+}
+pass('under pikku dev the template is rendered before the dev server gets it')
+
+const config = JSON.parse(readFileSync(join(here, 'pikku.config.json'), 'utf8'))
+const old = join(here, 'pikku.refused.config.json')
+write(old, JSON.stringify({ ...config, emailTemplatesDir: 'emails' }))
+const rejected = run('node', [PIKKU, 'all', '-c', old])
+if (
+  rejected.ok ||
+  !rejected.output.includes('HTML email templates are not compiled any more')
+) {
+  fail('a config that sets emailTemplatesDir was not refused', rejected.output)
+}
+cleanUp()
+pass('a config that sets emailTemplatesDir is refused')
