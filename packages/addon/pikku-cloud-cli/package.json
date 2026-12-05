@@ -48,7 +48,7 @@
     "@pikku/core": "^0.12.166",
     "@pikku/jose": "^0.12.11",
     "zod": "^4",
-    "@pikku/cli": "^0.12.221",
+    "@pikku/cli": "^0.12.222",
     "@pikku/addon-changes-cli": "^0.12.2"
   },
   "dependencies": {
