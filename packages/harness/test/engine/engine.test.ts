@@ -651,7 +651,8 @@ describe('runHarness', () => {
     ])
     const check = scriptedGate(
       'typecheck',
-      (call) => (call === 1 ? [finding('type error')] : []),
+      // the first attempt's check, and its rerun on the tree the formatter committed
+      (call) => (call <= 2 ? [finding('type error')] : []),
       { writes: ['.pikku/**'] }
     )
     const lint = scriptedGate('lint', () => [])
@@ -670,6 +671,7 @@ describe('runHarness', () => {
       ['attempt-1:check:typecheck', 'typecheck', 1, 'fail'],
       ['attempt-1:fixer:fakefmt', 'fakefmt', 1, 'ok'],
       ['attempt-1:commit:fakefmt', 'fakefmt', 1, 'ok'],
+      ['attempt-1:recheck:typecheck', 'typecheck', 1, 'fail'],
       ['attempt-1:gate:lint', 'lint', 1, 'ok'],
       ['attempt-2:agent', undefined, 2, 'ok'],
       ['attempt-2:clean-tree', undefined, 2, 'ok'],
@@ -691,6 +693,7 @@ describe('runHarness', () => {
     const snapshots: Record<string, string> = {
       'attempt-1:check:typecheck': 'attempt-1:snapshot:check:typecheck',
       'attempt-1:fixer:fakefmt': 'attempt-1:snapshot:fixer:fakefmt',
+      'attempt-1:recheck:typecheck': 'attempt-1:snapshot:recheck:typecheck',
       'attempt-1:gate:lint': 'attempt-1:snapshot:gate',
       'attempt-2:check:typecheck': 'attempt-2:snapshot:check:typecheck',
       'attempt-2:fixer:fakefmt': 'attempt-2:snapshot:fixer:fakefmt',

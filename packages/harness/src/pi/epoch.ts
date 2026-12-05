@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto'
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { link, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { gitIn } from '../engine/git.js'
 
@@ -30,11 +30,21 @@ export const harnessEpoch = async (
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
   }
   await mkdir(home, { recursive: true })
+  // written whole beside it, then linked into place, so no reader sees a half-written epoch
+  const draft = `${path}.${randomBytes(6).toString('hex')}.tmp`
   try {
-    await writeFile(path, `${randomBytes(6).toString('hex')}\n`, { flag: 'wx' })
+    await writeFile(draft, `${randomBytes(6).toString('hex')}\n`, {
+      flag: 'wx',
+    })
+    await link(draft, path)
   } catch (error) {
     // Another run made it first: its epoch is the one.
     if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error
+  } finally {
+    await rm(draft, { force: true })
   }
-  return read()
+  const made = await read()
+  if (!EPOCH.test(made))
+    throw new Error(`${path} does not hold an epoch: ${made.slice(0, 40)}`)
+  return made
 }

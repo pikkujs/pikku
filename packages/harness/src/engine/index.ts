@@ -29,7 +29,12 @@ export {
   type ProcessLock,
 } from './process-group.js'
 export { gitIn, type Git } from './git.js'
-export { guardWrites, snapshotTree, type TreeSnapshot } from './write-guard.js'
+export {
+  guardWrites,
+  headOf,
+  snapshotTree,
+  type TreeSnapshot,
+} from './write-guard.js'
 export { commitFixes, fixCommitMessage } from './commit.js'
 export {
   atOrAbove,
@@ -69,6 +74,7 @@ export {
   type GateFields,
   type GateRunContext,
   type HarnessAgent,
+  type HarnessCompletion,
   type HarnessBeforeGates,
   type HarnessEvent,
   type HarnessEventStatus,

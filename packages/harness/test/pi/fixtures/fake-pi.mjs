@@ -254,6 +254,11 @@ switch (mode) {
         )
       )
     )
+    // a dev server left running in Pi's group, still holding its output
+    if (step.linger)
+      spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], {
+        stdio: ['ignore', 'inherit', 'inherit'],
+      }).unref()
     print({ type: 'agent_end' })
     process.exit(step.code ?? 0)
   }

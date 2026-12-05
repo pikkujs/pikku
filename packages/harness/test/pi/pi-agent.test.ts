@@ -9,6 +9,7 @@ import {
   readFile,
   rm,
   writeFile,
+  symlink,
 } from 'node:fs/promises'
 import { delimiter, dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -247,8 +248,10 @@ describe('piAgent sessions', () => {
   })
 
   test('the session id carries the session name and the worktree epoch, in Pi’s alphabet', () => {
-    assert.equal(piSessionId('cs/abc', 'run 7'), 'cs-abc-run-7')
-    assert.equal(piSessionId('_cs', 'r_'), 'cs-r')
+    assert.match(piSessionId('cs/abc', 'run 7'), /^cs-abc-run-7-[0-9a-f]{8}$/)
+    assert.notEqual(piSessionId('cs/abc', 'e'), piSessionId('cs-abc', 'e'))
+    assert.equal(piSessionId('cs-abc', 'e'), 'cs-abc-e')
+    assert.match(piSessionId('_cs', 'r_'), /^cs-r-[0-9a-f]{8}$/)
   })
 })
 
@@ -416,6 +419,44 @@ describe('piAgent launch', () => {
   })
 })
 
+describe('piAgent robustness', () => {
+  test('an observer that throws does not stop the attempt', async () => {
+    const t = await setup([{ mode: 'ok' }], {
+      onEvent: () => {
+        throw new Error('observer')
+      },
+    })
+    assert.equal((await t.agent({ attempt: 1 })).outcome, 'done')
+    assert.equal(await exists(t.lockPath), false)
+  })
+
+  test('a question check that never answers ends with the call’s time', async () => {
+    const t = await setup([{ mode: 'ok' }], {
+      totalMs: 4_000,
+      needsAnswer: () => new Promise<boolean>(() => {}),
+    })
+    assert.equal((await t.agent({ attempt: 1 })).outcome, 'failed')
+    const stop = t.events.find((e) => e.type === 'stop')
+    assert.equal(stop?.type === 'stop' && stop.reason, 'timeout')
+  })
+
+  test('a linked image that points out of the worktree is not attached', async () => {
+    const t = await setup([{ mode: 'ok' }, { mode: 'ok' }])
+    await t.agent({ attempt: 1 })
+    const outside = await throwawayRepo({ 'secret.png': 'png' })
+    await symlink(join(outside, 'secret.png'), join(t.repo, 'linked.png'))
+    await t.agent({ attempt: 2, feedback: 'see linked.png' })
+    assert.deepEqual((await t.calls())[1]!.files, [])
+  })
+
+  test('what Pi started and left holding its output does not hold up a finished turn', async () => {
+    const t = await setup([{ mode: 'ok', linger: true }], { quietMs: 0 })
+    const started = Date.now()
+    assert.equal((await t.agent({ attempt: 1 })).outcome, 'done')
+    assert.ok(Date.now() - started < 8_000)
+  })
+})
+
 describe('piAgent process control', () => {
   test('a quiet stall stops the whole process group', async () => {
     const t = await setup([{ mode: 'hang', child: true }], { quietMs: 300 })
@@ -496,14 +537,14 @@ await piAgent({ ...JSON.parse(process.env.AGENT_OPTIONS), resolveModel: () => ({
       runner.once('exit', (_code, signal) => done(signal))
     )
     let pids: number[] = []
-    const until = Date.now() + 10_000
-    while (pids.length < 2 && Date.now() < until) {
-      pids = await t.pids().catch(() => [])
-      await new Promise((done) => setTimeout(done, 50))
-    }
-    assert.equal(pids.length, 2, 'Pi and its child started')
-    const [pi] = pids
     try {
+      const until = Date.now() + 10_000
+      while (pids.length < 2 && Date.now() < until) {
+        pids = await t.pids().catch(() => [])
+        await new Promise((done) => setTimeout(done, 50))
+      }
+      assert.equal(pids.length, 2, 'Pi and its child started')
+      const [pi] = pids
       assert.ok(groupAlive(pi!))
       runner.kill('SIGTERM')
       assert.equal(await ended, 'SIGTERM', 'the runner ends as SIGTERM ends it')
@@ -514,7 +555,9 @@ await piAgent({ ...JSON.parse(process.env.AGENT_OPTIONS), resolveModel: () => ({
         await new Promise((done) => setTimeout(done, 50))
       assert.equal(groupAlive(pi!), false)
     } finally {
-      await stopGroup(pi!, 100)
+      runner.kill('SIGKILL')
+      pids = pids.length ? pids : await t.pids().catch(() => [])
+      if (pids[0]) await stopGroup(pids[0], 100)
     }
   })
 })

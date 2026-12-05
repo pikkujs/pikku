@@ -23,7 +23,7 @@ const headMessage = async (git: Git) => {
 
 /**
  * Commits what a fixer gate changed as its own commit. `paths` (as returned by the write guard) are
- * staged first; with nothing staged the commit is refused, unless HEAD already has this very message
+ * staged and are all that is committed (without them, the whole index); with nothing staged the commit is refused, unless HEAD already has this very message
  * (same gate, attempt and trailers): a step run again after a crash then returns HEAD instead of failing.
  */
 export const commitFixes = async ({
@@ -42,15 +42,48 @@ export const commitFixes = async ({
   gitBinary?: string
 }): Promise<string> => {
   const git = gitIn(worktree, gitBinary)
-  if (paths.length) await git(['add', '-A', '--', ...paths])
-  const staged = (await git(['diff', '--cached', '--name-only', '-z'])).trim()
-  if (!staged && (await headMessage(git)) === message.trim())
+  const literal = (args: string[]) => git(['--literal-pathspecs', ...args])
+  const listed = async (args: string[]) =>
+    (await literal(args)).split('\0').filter(Boolean)
+  if (paths.length) {
+    // a path a committed deletion already removed matches nothing, and `git add` refuses such a path
+    const known = await listed([
+      'ls-files',
+      '-z',
+      '--cached',
+      '--others',
+      '--',
+      ...paths,
+    ])
+    if (known.length) await literal(['add', '-A', '--', ...known])
+  }
+  const staged = await listed([
+    'diff',
+    '--cached',
+    '--name-only',
+    '--no-renames',
+    '-z',
+    ...(paths.length ? ['--', ...paths] : []),
+  ])
+  if (!staged.length && (await headMessage(git)) === message.trim())
     return (await git(['rev-parse', 'HEAD'])).trim()
-  if (!staged)
+  if (!staged.length)
     throw new HarnessInfraError(
       'empty-commit',
       `Gate ${gate} has nothing staged to commit`
     )
-  await git(['commit', '--no-verify', '-q', '-F', '-'], message)
+  // with paths, only they are committed: whatever else sits in the index stays there
+  await git(
+    [
+      '--literal-pathspecs',
+      'commit',
+      '--no-verify',
+      '-q',
+      '-F',
+      '-',
+      ...(paths.length ? ['--only', '--', ...staged] : []),
+    ],
+    message
+  )
   return (await git(['rev-parse', 'HEAD'])).trim()
 }

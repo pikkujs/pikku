@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { constants } from 'node:fs'
 import {
   access,
@@ -7,8 +8,9 @@ import {
   readFile,
   rename,
   stat,
+  realpath,
 } from 'node:fs/promises'
-import { isAbsolute, join, relative, resolve } from 'node:path'
+import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { createInterface } from 'node:readline'
 import type { AgentOutcome, HarnessAgent } from '../engine/engine.js'
 import { cleanOutput, trimOutput } from '../engine/run-cli.js'
@@ -157,6 +159,7 @@ const TOOL_MAX_MS = 45 * 60_000
 const TOTAL_MS = 120 * 60_000
 const KILL_GRACE_MS = 10_000
 const TAIL = 20_000
+const DRAIN_MS = 5_000
 const GIT_LOG_LINES = 30
 
 /** What Pi says when it cannot open the session it was told to resume. */
@@ -172,11 +175,15 @@ const IMAGE =
 
 /** Pi's session ids: alphanumeric, `.`, `_`, `-`, starting and ending alphanumeric. */
 export const piSessionId = (name: string, epoch: string): string => {
-  const id = `${name}-${epoch}`
+  const raw = `${name}-${epoch}`
+  const id = raw
     .replace(/[^A-Za-z0-9._-]/g, '-')
     .replace(/^[^A-Za-z0-9]+|[^A-Za-z0-9]+$/g, '')
   if (!id) throw new Error('A Pi session id needs a session name or an epoch')
-  return id
+  if (id === raw) return id
+  // two names that read the same once cleaned (`a/b`, `a-b`) must not share a conversation
+  const digest = createHash('sha256').update(JSON.stringify([name, epoch]))
+  return `${id}-${digest.digest('hex').slice(0, 8)}`
 }
 
 /** The session files Pi would open for `id`, found the way Pi finds them: by the header line. */
@@ -206,12 +213,23 @@ const sessionFiles = async (dir: string, id: string, cwd: string) => {
 /** Image paths the feedback names that exist inside the worktree, as absolute paths. */
 const imagesIn = async (feedback: string, worktree: string) => {
   const found = new Set<string>()
+  const within = (root: string, path: string) => {
+    const inside = relative(root, path)
+    return (
+      !inside.startsWith(`..${sep}`) && inside !== '..' && !isAbsolute(inside)
+    )
+  }
+  const root = await realpath(worktree)
   for (const [, path] of feedback.matchAll(IMAGE)) {
     const absolute = resolve(worktree, path!)
-    const inside = relative(worktree, absolute)
-    if (inside.startsWith('..') || isAbsolute(inside)) continue
+    if (!within(resolve(worktree), absolute)) continue
     try {
-      if ((await stat(absolute)).isFile()) found.add(absolute)
+      // a link inside the worktree may point out of it
+      if (
+        within(root, await realpath(absolute)) &&
+        (await stat(absolute)).isFile()
+      )
+        found.add(absolute)
     } catch {
       // named but not there
     }
@@ -267,6 +285,7 @@ type Launch = {
   /** Lines on stdout that were not JSON. */
   loose: string
   unloadable: boolean
+  lockError?: Error
   spawnError?: NodeJS.ErrnoException
 }
 
@@ -290,6 +309,32 @@ export const piAgent = (options: PiAgentOptions): HarnessAgent => {
   const graceMs = options.killGraceMs ?? KILL_GRACE_MS
   const git = gitIn(worktree, options.gitBinary)
 
+  /** `work`, unless the call's time runs out or the run is stopped first. */
+  const within = <T>(work: Promise<T>, deadline: number, what: string) =>
+    new Promise<T>((done, fail) => {
+      const end = (kind: 'timeout' | 'aborted', why: string) =>
+        fail(new HarnessInfraError(kind, `${what} did not finish: ${why}`))
+      const timer = setTimeout(
+        () => end('timeout', `the call's ${totalMs / 1000} s ran out`),
+        Math.max(0, deadline - Date.now())
+      )
+      const onAbort = () => end('aborted', 'the run was stopped')
+      if (signal?.aborted) onAbort()
+      else signal?.addEventListener('abort', onAbort, { once: true })
+      work.then(done, fail).finally(() => {
+        clearTimeout(timer)
+        signal?.removeEventListener('abort', onAbort)
+      })
+    })
+  /** An observer that throws is the host's trouble; Pi and its cleanup go on. */
+  const emit = (event: PiAgentEvent) => {
+    try {
+      onEvent?.(event)
+    } catch {
+      // nothing to tell: the observer is what failed
+    }
+  }
+
   return async ({ attempt, feedback }) => {
     const started = performance.now()
     const deadline = Date.now() + totalMs
@@ -304,7 +349,13 @@ export const piAgent = (options: PiAgentOptions): HarnessAgent => {
         )
     const { provider, model } = options.resolveModel(alias)
     const home = join(
-      (await git(['rev-parse', '--absolute-git-dir'])).trim(),
+      (
+        await within(
+          git(['rev-parse', '--absolute-git-dir']),
+          deadline,
+          'Reading the worktree'
+        )
+      ).trim(),
       'pikku-harness'
     )
     const sessionDir = join(home, 'pi-sessions')
@@ -313,7 +364,7 @@ export const piAgent = (options: PiAgentOptions): HarnessAgent => {
 
     const orphan = await clearOrphan(lockPath, graceMs)
     if (orphan.action !== 'none')
-      onEvent?.({
+      emit({
         type: 'orphan',
         action: orphan.action,
         pid: orphan.lock.pid,
@@ -385,20 +436,7 @@ export const piAgent = (options: PiAgentOptions): HarnessAgent => {
         unloadable: false,
       }
       const pid = child.pid
-      let lockWritten: Promise<void> = Promise.resolve()
-      if (pid !== undefined) {
-        trackGroup(pid)
-        lockWritten = processStartTime(pid).then((startTime) =>
-          writeLock(lockPath, {
-            pid,
-            pgid: pid,
-            ...(startTime === undefined ? {} : { startTime }),
-            sessionId,
-            startedAt: new Date().toISOString(),
-          })
-        )
-        onEvent?.({ type: 'start', attempt, sessionId, mode, pid })
-      }
+      if (pid !== undefined) trackGroup(pid)
 
       let lastActivity = Date.now()
       const tools = new Map<string, number>()
@@ -412,8 +450,29 @@ export const piAgent = (options: PiAgentOptions): HarnessAgent => {
       const stop = (reason: PiStopReason, detail: string) => {
         if (!kill()) return
         result.stopped = { reason, detail }
-        onEvent?.({ type: 'stop', attempt, reason, detail })
+        emit({ type: 'stop', attempt, reason, detail })
       }
+      let lockWritten: Promise<void> = Promise.resolve()
+      if (pid !== undefined) {
+        // handled where it is made: Pi runs on for a long while before anything awaits it
+        lockWritten = processStartTime(pid)
+          .then((startTime) =>
+            writeLock(lockPath, {
+              pid,
+              pgid: pid,
+              ...(startTime === undefined ? {} : { startTime }),
+              sessionId,
+              startedAt: new Date().toISOString(),
+            })
+          )
+          .catch((error: Error) => {
+            result.lockError = error
+            kill()
+          })
+        emit({ type: 'start', attempt, sessionId, mode, pid })
+      }
+      /** Once a tool runs, stderr holds its output too. */
+      let toolRan = false
 
       createInterface({ input: child.stdout! }).on('line', (line) => {
         lastActivity = Date.now()
@@ -431,6 +490,7 @@ export const piAgent = (options: PiAgentOptions): HarnessAgent => {
         }
         if (!event || typeof event !== 'object') return
         if (event.type === 'tool_execution_start') {
+          toolRan = true
           tools.set(String(event.toolCallId ?? `t${++toolCount}`), Date.now())
         } else if (event.type === 'tool_execution_end') {
           const id =
@@ -457,7 +517,7 @@ export const piAgent = (options: PiAgentOptions): HarnessAgent => {
             usage.cacheWriteTokens += counted.cacheWriteTokens
             usage.cost += counted.cost
             usage.messages += 1
-            onEvent?.({ type: 'usage', attempt, ...counted })
+            emit({ type: 'usage', attempt, ...counted })
           }
           const said = Array.isArray(event.message.content)
             ? event.message.content
@@ -487,6 +547,7 @@ export const piAgent = (options: PiAgentOptions): HarnessAgent => {
         result.stderr = (result.stderr + chunk.toString('utf8')).slice(-TAIL)
         if (
           mode === 'resume' &&
+          !toolRan &&
           !result.unloadable &&
           SESSION_UNLOADABLE.some((pattern) => pattern.test(result.stderr))
         ) {
@@ -525,6 +586,19 @@ export const piAgent = (options: PiAgentOptions): HarnessAgent => {
       if (signal?.aborted) onAbort()
       else signal?.addEventListener('abort', onAbort, { once: true })
 
+      let drain: NodeJS.Timeout | undefined
+      child.once('exit', () => {
+        clearInterval(watch)
+        clearTimeout(total)
+        if (pid === undefined) return
+        // what Pi started may hold its output open, which would keep `close` away
+        stopping ??= stopGroup(pid, graceMs)
+        drain = setTimeout(() => {
+          child.stdout!.destroy()
+          child.stderr!.destroy()
+        }, graceMs + DRAIN_MS)
+      })
+
       await new Promise<void>((done) => {
         child.once('error', (error) => {
           result.spawnError = error
@@ -538,20 +612,27 @@ export const piAgent = (options: PiAgentOptions): HarnessAgent => {
       })
       clearInterval(watch)
       clearTimeout(total)
+      clearTimeout(drain)
       signal?.removeEventListener('abort', onAbort)
       if (pid !== undefined) {
         await stopping
         // What Pi started (a dev server, a browser) does not outlive it.
         await stopGroup(pid, graceMs)
         untrackGroup(pid)
-        await lockWritten.catch(() => undefined)
+        await lockWritten
         await removeLock(lockPath, pid)
       }
       return result
     }
 
     const exists =
-      (await sessionFiles(sessionDir, sessionId, worktree)).length > 0
+      (
+        await within(
+          sessionFiles(sessionDir, sessionId, worktree),
+          deadline,
+          'Looking for the session'
+        )
+      ).length > 0
     let mode: PiStartMode
     let message: string
     let files: string[] = []
@@ -569,8 +650,8 @@ export const piAgent = (options: PiAgentOptions): HarnessAgent => {
       message = prompt
     } else {
       mode = 'fresh-restart'
-      message = await freshMessage()
-      onEvent?.({
+      message = await within(freshMessage(), deadline, 'Reading the commits')
+      emit({
         type: 'session-fallback',
         attempt,
         reason: 'the session file is missing',
@@ -582,12 +663,16 @@ export const piAgent = (options: PiAgentOptions): HarnessAgent => {
       // Moved aside rather than deleted, so a person can still read what was there.
       for (const path of await sessionFiles(sessionDir, sessionId, worktree))
         await rename(path, `${path}.unloadable-${Date.now()}`)
-      onEvent?.({
+      emit({
         type: 'session-fallback',
         attempt,
         reason: 'Pi could not open the session',
       })
-      run = await launch('fresh-restart', await freshMessage(), [])
+      run = await launch(
+        'fresh-restart',
+        await within(freshMessage(), deadline, 'Reading the commits'),
+        []
+      )
     }
 
     const errorText = [
@@ -606,7 +691,7 @@ export const piAgent = (options: PiAgentOptions): HarnessAgent => {
       run.code !== 0 ||
       run.lastError !== undefined
     const finish = (outcome: AgentOutcome | ProviderRefusal) =>
-      onEvent?.({
+      emit({
         type: 'exit',
         attempt,
         code: run.code,
@@ -617,6 +702,13 @@ export const piAgent = (options: PiAgentOptions): HarnessAgent => {
         ...(failed && shown ? { error: shown } : {}),
       })
 
+    if (run.lockError) {
+      finish('failed')
+      throw new HarnessInfraError(
+        'precondition',
+        `Pi was stopped: its process lock could not be written: ${redact(run.lockError.message)}`
+      )
+    }
     if (run.spawnError)
       throw new HarnessInfraError(
         'missing-binary',
@@ -679,11 +771,27 @@ export const piAgent = (options: PiAgentOptions): HarnessAgent => {
         }
       )
     }
-    const outcome: AgentOutcome = failed
-      ? 'failed'
-      : (await needsAnswer())
-        ? 'needs-answer'
-        : 'done'
+    let outcome: AgentOutcome = failed ? 'failed' : 'done'
+    if (!failed)
+      try {
+        if (
+          await within(
+            needsAnswer(),
+            deadline,
+            'Asking whether Pi has a question'
+          )
+        )
+          outcome = 'needs-answer'
+      } catch (error) {
+        if (!(error instanceof HarnessInfraError)) throw error
+        emit({
+          type: 'stop',
+          attempt,
+          reason: error.kind === 'aborted' ? 'aborted' : 'timeout',
+          detail: error.message,
+        })
+        outcome = 'failed'
+      }
     finish(outcome)
     return {
       outcome,

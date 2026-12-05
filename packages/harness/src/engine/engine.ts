@@ -32,7 +32,12 @@ import {
   type HarnessTools,
 } from './gate.js'
 import { gitIn } from './git.js'
-import { guardWrites, snapshotTree, type TreeSnapshot } from './write-guard.js'
+import {
+  guardWrites,
+  headOf,
+  snapshotTree,
+  type TreeSnapshot,
+} from './write-guard.js'
 import { isProviderUnreachable } from './provider-limit.js'
 
 export type HarnessPolicy = {
@@ -154,6 +159,13 @@ export type HarnessResult = {
   }
 }
 
+/** What `markDone` is told. `runId` is the same on every call of a run, so it can key the effect. */
+export type HarnessCompletion = {
+  runId: string
+  changeId: string
+  attempt: number
+}
+
 export type RunHarnessOptions = {
   worktree: string
   base: string
@@ -188,8 +200,11 @@ export type RunHarnessOptions = {
    * nothing wrong with. A harness that lists a gate agent needs it.
    */
   gateAgent?: HarnessGateAgentRunner
-  /** Records that the work is done; called once, after an attempt passes every gate. */
-  markDone: () => Promise<void>
+  /**
+   * Called after an attempt passes every gate. A run that stops before this step is recorded calls it
+   * again, so it must be safe to repeat: key what it does on `runId`.
+   */
+  markDone: (completion: HarnessCompletion) => Promise<void>
   /** Where gates keep their own files; defaults to `pikku-harness/` in the worktree's git dir. */
   scratch?: string
   gitBinary?: string
@@ -275,6 +290,9 @@ class Stop {
   constructor(readonly infra: NonNullable<HarnessResult['infra']>) {}
 }
 
+/** What the write guard compares against: the tree and HEAD before a stage. */
+type GuardBaseline = { head: string; tree: TreeSnapshot }
+
 type GateOutcome = { findings: Finding[]; changed: string[] }
 
 const timeoutOf = (gate: PikkuHarnessGate) =>
@@ -324,10 +342,19 @@ export const runGateOnce = async (
       `Gate ${gate.name} was not run: the run was stopped`
     )
   await clearOrphans(toolLocksIn(fields.scratch), STOP_GRACE_MS)
+  const stopped = () =>
+    new HarnessInfraError(
+      'aborted',
+      `Gate ${gate.name} gave no verdict: the run was stopped`
+    )
+  if (stop?.aborted) throw stopped()
   const onStop = () => controller.abort()
   stop?.addEventListener('abort', onStop, { once: true })
   try {
-    return await runUntil(gate, fields, controller, context)
+    const findings = await runUntil(gate, fields, controller, context)
+    // a gate that answers an aborted signal with no findings has not passed
+    if (stop?.aborted) throw stopped()
+    return findings
   } finally {
     stop?.removeEventListener('abort', onStop)
   }
@@ -484,14 +511,17 @@ export const runHarness = async (
    * again is guarded against the tree as it was before its first run, so what that run wrote is
    * still seen (and committed) as its change.
    */
-  const snapshot = async (name: string): Promise<TreeSnapshot> =>
-    new Map(
-      await workflow.do(
-        name,
-        async () => [...(await snapshotTree(worktree, gitBinary)).entries()],
-        { retries: 0 }
-      )
+  const snapshot = async (name: string): Promise<GuardBaseline> => {
+    const { head, entries } = await workflow.do(
+      name,
+      async () => ({
+        head: await headOf(worktree, gitBinary),
+        entries: [...(await snapshotTree(worktree, gitBinary)).entries()],
+      }),
+      { retries: 0 }
     )
+    return { head, tree: new Map(entries) }
+  }
 
   /**
    * Runs a gate as one step with its `workflowRetries`. Every run is guarded against `before`, the
@@ -501,8 +531,9 @@ export const runHarness = async (
   const runGate = async (
     gate: PikkuHarnessGate,
     attempt: number,
-    before: TreeSnapshot,
-    writes: string[]
+    before: GuardBaseline,
+    writes: string[],
+    stage: GateStage | 'recheck' = stageOf(gate)
   ): Promise<GateOutcome> => {
     const scratch = join(scratchRoot, gate.name)
     await mkdir(scratch, { recursive: true })
@@ -526,7 +557,7 @@ export const runHarness = async (
       : undefined
     try {
       return await record(
-        `attempt-${attempt}:${stageOf(gate)}:${gate.name}`,
+        `attempt-${attempt}:${stage}:${gate.name}`,
         { attempt, gate: gate.name, retries: gate.workflowRetries ?? 0 },
         async () => {
           const findings = await runGateOnce(gate, fields, {
@@ -537,7 +568,8 @@ export const runHarness = async (
           })
           const changed = await guardWrites({
             worktree,
-            before,
+            before: before.tree,
+            head: before.head,
             writes,
             gate: gate.name,
             gitBinary,
@@ -659,13 +691,25 @@ export const runHarness = async (
     const early = await runBeforeGates(attempt)
     if (early.length) return [{ gate: beforeGates!.name, findings: early }]
 
-    for (const gate of gatesIn('check')) {
-      const before = await snapshot(
-        `attempt-${attempt}:snapshot:check:${gate.name}`
-      )
-      const { findings } = await runGate(gate, attempt, before, gate.writes)
-      judge(gate, attempt, findings, failing)
+    const runChecks = async (stage: 'check' | 'recheck') => {
+      const found: [PikkuHarnessGate, Finding[]][] = []
+      for (const gate of gatesIn('check')) {
+        const before = await snapshot(
+          `attempt-${attempt}:snapshot:${stage}:${gate.name}`
+        )
+        const { findings } = await runGate(
+          gate,
+          attempt,
+          before,
+          gate.writes,
+          stage
+        )
+        found.push([gate, findings])
+      }
+      return found
     }
+    let checked = await runChecks('check')
+    let fixed = false
 
     for (const gate of gatesIn('fixer')) {
       const before = await snapshot(
@@ -679,6 +723,7 @@ export const runHarness = async (
       )
       judge(gate, attempt, findings, failing)
       if (!changed.length) continue
+      fixed = true
       try {
         await record(
           `attempt-${attempt}:commit:${gate.name}`,
@@ -710,6 +755,11 @@ export const runHarness = async (
         throw error
       }
     }
+
+    // A fixer's commit is a tree the checks have not seen: their verdict is the one on the final tree.
+    if (fixed) checked = await runChecks('recheck')
+    for (const [gate, findings] of checked)
+      judge(gate, attempt, findings, failing)
 
     // The gates that run side by side write nothing, so a write by any of them is caught.
     const parallel = gatesIn('gate')
@@ -760,7 +810,8 @@ export const runHarness = async (
             // A gate agent reads; it never writes.
             await guardWrites({
               worktree,
-              before,
+              before: before.tree,
+              head: before.head,
               writes: [],
               gate: agent.name,
               gitBinary,
@@ -872,7 +923,21 @@ export const runHarness = async (
     }
 
     if (!failing.length) {
-      await record('markDone', { attempt }, markDone)
+      if (signal?.aborted)
+        return {
+          status: 'infra',
+          attempts: attempt,
+          feedbackHistory,
+          notes,
+          infra: {
+            gate: 'markDone',
+            kind: 'aborted',
+            message: 'The run was stopped before it was marked done',
+          },
+        }
+      await record('markDone', { attempt }, () =>
+        markDone({ runId: run.id, changeId, attempt })
+      )
       return { status: 'done', attempts: attempt, feedbackHistory, notes }
     }
 

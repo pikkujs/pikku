@@ -92,6 +92,21 @@ export const snapshotTree = async (
   return snapshot
 }
 
+/** The commit HEAD names; empty on a branch with no commits. */
+export const headOf = async (
+  worktree: string,
+  gitBinary?: string
+): Promise<string> => {
+  try {
+    return (
+      await gitIn(worktree, gitBinary)(['rev-parse', '-q', '--verify', 'HEAD'])
+    ).trim()
+  } catch (error) {
+    if (error instanceof HarnessInfraError && error.exitCode === 1) return ''
+    throw error
+  }
+}
+
 export const changedPaths = (
   before: TreeSnapshot,
   after: TreeSnapshot
@@ -102,7 +117,9 @@ export const changedPaths = (
 
 /**
  * Compares the worktree with the snapshot taken before a gate ran. A change outside `writes` is an
- * infra error naming the paths; otherwise the changed paths (all inside `writes`) are returned.
+ * infra error naming the paths; otherwise the changed paths (all inside `writes`) are returned. With
+ * `head` (`headOf` before the gate ran), a gate that moved HEAD is refused too: what it committed
+ * is in no snapshot.
  */
 export const guardWrites = async ({
   worktree,
@@ -110,13 +127,20 @@ export const guardWrites = async ({
   writes = DEFAULT_WRITES,
   gate,
   gitBinary,
+  head,
 }: {
   worktree: string
   before: TreeSnapshot
+  head?: string
   writes?: string[]
   gate: string
   gitBinary?: string
 }): Promise<string[]> => {
+  if (head !== undefined && (await headOf(worktree, gitBinary)) !== head)
+    throw new HarnessInfraError(
+      'write-outside-allowlist',
+      `Gate ${gate} moved HEAD: a gate leaves committing to the engine`
+    )
   const changed = changedPaths(before, await snapshotTree(worktree, gitBinary))
   const allowed = allowedBy(writes)
   const outside = changed.filter((path) => !allowed(path))
