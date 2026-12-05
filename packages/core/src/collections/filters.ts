@@ -173,7 +173,14 @@ const UNORDERED_INPUTS: CollectionInputKind[] = [
   'image',
 ]
 
-/** Whether an input kind is a column no order means anything for. */
+/** Inputs whose value has no order a person reads: a picture, markup. */
+const UNSORTABLE_INPUTS: CollectionInputKind[] = ['richtext', 'image']
+
+/** Whether a column of this input kind cannot be sorted (a long text can). */
+export const collectionUnsortable = (input: CollectionInputKind): boolean =>
+  UNSORTABLE_INPUTS.includes(input)
+
+/** Whether an input kind is a column only `isEmpty` filters. */
 export const collectionUnordered = (input: CollectionInputKind): boolean =>
   UNORDERED_INPUTS.includes(input)
 
@@ -269,7 +276,7 @@ export const collectionListDefaults = (
   return {
     filter: open.map(({ name }) => name),
     sort: open
-      .filter(({ input }) => !collectionUnordered(input ?? 'text'))
+      .filter(({ input }) => !collectionUnsortable(input ?? 'text'))
       .map(({ name }) => name),
   }
 }

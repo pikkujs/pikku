@@ -8,8 +8,9 @@ tags: [collections, list, filter, sort]
 # A list filters and sorts by the type of each column, on every readable column by default
 
 `list.filter` and `list.sort` default to every readable column of the table
-(text, number, money, date, timestamp, yes/no, choice, relation; a long text and
-a picture only for `isEmpty`, and not for sort). `pii` and secret, hashed,
+(text, number, money, date, timestamp, yes/no, choice, relation; a long text,
+rich text and a picture only for `isEmpty`; a long text sorts like any text,
+rich text and a picture do not sort). `pii` and secret, hashed,
 sealed and json columns are never filterable, sortable or in a row, and naming
 one in `list.filter` or `list.sort` fails the build. `false` turns filtering or
 sorting off, and a list of columns restricts it. An addon's collection
