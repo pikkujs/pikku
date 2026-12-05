@@ -45,6 +45,28 @@ test('skips review for typed user text by default and passes through non-JSON to
   ).toEqual({ result: '' })
 })
 
+test('retains the stricter middleware input limit and reports refusals', async () => {
+  const removed: unknown[] = []
+  const guard = guardAgentMiddleware({
+    onRemove: (report) => removed.push(report),
+  })
+  const page = 'a'.repeat(256_001)
+  const call = { ...tool, result: page }
+  expect(await guard.afterToolCall!(services, call)).toEqual({ result: '' })
+  expect(removed).toMatchObject([
+    {
+      toolName: 'fetch',
+      removals: [{ kind: 'input-limit', end: page.length }],
+    },
+  ])
+  const withOverride = guardAgentMiddleware({
+    scrub: { maxInputLength: page.length },
+  })
+  expect(await withOverride.afterToolCall!(services, call)).toEqual({
+    result: page.slice(0, 256_000),
+  })
+})
+
 const message = (
   role: AgentMessage['role'],
   content: AgentMessage['content']

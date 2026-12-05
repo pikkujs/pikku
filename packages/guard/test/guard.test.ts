@@ -98,6 +98,11 @@ describe('scrub', () => {
     expect(
       scrub('<p>&#x1f469;&#x200d;&#x1f4bb;</p>', { format: 'html' }).content
     ).toBe('<p>&#x1f469;&#x200d;&#x1f4bb;</p>')
+    expect(
+      scrub('<table>visible &#x200b;text<tr><td>cell</td></tr></table>', {
+        format: 'html',
+      }).content
+    ).toBe('<table>visible text<tr><td>cell</td></tr></table>')
     const visible =
       "<p style=\"--custom: 'x;display:none'; background: url('a;b')\">yes</p>"
     expect(
@@ -146,7 +151,8 @@ describe('scrub', () => {
 
   test('detects inline CSS and SVG hiding without treating accessibility or normal graphics as hidden', () => {
     const visible =
-      '<a aria-hidden="true">$9</a><p style="clip-path:circle(50%)">visible</p>'
+      '<a aria-hidden="true">$9</a><p style="clip-path:circle(50%)">visible</p>' +
+      '<span style="position:absolute;right:-10px;top:50%;transform:translateY(-50%)">Badge</span>'
     const hidden = [
       'font-size:0px',
       'color:transparent',
@@ -176,8 +182,43 @@ describe('scrub', () => {
     ).toEqual({ price: '$9' })
   })
 
+  test('keeps visible text from an ordinary 2 MiB page and reports the default output cap', () => {
+    const paragraph = `<p>${'A visible paragraph with ordinary page copy. '.repeat(24)}</p>`
+    const page =
+      '<main>' +
+      paragraph.repeat(Math.ceil(2 ** 21 / paragraph.length)) +
+      '</main>'
+    const result = scrub(page, { format: 'html' })
+    expect(result.content).toContain(
+      'A visible paragraph with ordinary page copy.'
+    )
+    expect(result.content).toBe(page.slice(0, 256_000))
+    expect(result.removals).toEqual([
+      {
+        kind: 'length-limit',
+        path: [],
+        target: 'value',
+        start: 256_000,
+        end: page.length,
+      },
+    ])
+  })
+
+  test('caps only after all deletions, including markup exposed by earlier deletions', () => {
+    const options = { format: 'html', maxLength: 8 } as const
+    const result = scrub('a<<!-- x -->!-- hidden -->Visible', options)
+    expect(result.content).toBe('aVisible')
+    expect(result.removals.map(({ kind }) => kind)).toEqual([
+      'html-comment',
+      'html-comment',
+    ])
+    expect(
+      scrub('<!--' + 'x'.repeat(2 ** 21) + '-->Visible', options).content
+    ).toBe('Visible')
+  })
+
   test('rejects oversized input before scanning and bounds removal records even within the input limit', () => {
-    const huge = 'a\u200b'.repeat(5e6)
+    const huge = 'a'.repeat(4 * 1024 * 1024 + 1)
     const oversized = scrub(huge)
     expect(oversized.content.length).toBe(0)
     expect(oversized.removals.length).toBe(1)

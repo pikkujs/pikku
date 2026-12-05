@@ -8,7 +8,6 @@ import { pikkuAgentMiddleware } from '@pikku/core/middleware'
 import type { AgentRunnerService } from '@pikku/core/services'
 import { reviewScrubbed, type ReviewOptions } from './review.js'
 import {
-  DEFAULT_MAX_INPUT_LENGTH,
   isPlainObject,
   reviewText,
   scrub,
@@ -41,6 +40,7 @@ export type GuardMiddlewareOptions = {
 
 const withheld = '[Untrusted content withheld by guard]'
 const REVIEW_CACHE_SIZE = 256
+const DEFAULT_MIDDLEWARE_MAX_INPUT_LENGTH = 256_000
 
 const isJsonToolValue = (value: unknown) => {
   if (value === null) return true
@@ -72,7 +72,8 @@ export const guardAgentMiddleware = ({
 }: GuardMiddlewareOptions = {}): PikkuAgentMiddlewareHooks => {
   const limits = {
     ...scrubOptions,
-    maxInputLength: scrubOptions?.maxInputLength ?? DEFAULT_MAX_INPUT_LENGTH,
+    maxInputLength:
+      scrubOptions?.maxInputLength ?? DEFAULT_MIDDLEWARE_MAX_INPUT_LENGTH,
   }
   const reviewOptions = configuredReview && { ...configuredReview }
   const verdictsByRunner = new WeakMap<

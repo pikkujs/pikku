@@ -9,7 +9,7 @@ export type ScrubOptions = {
   format?: 'text' | 'html'
   /** Input budget in UTF-16 code units, including JSON structure. */
   maxInputLength?: number
-  /** Maximum output length in UTF-16 code units (serialized for JSON containers). */
+  /** Maximum cleaned length in UTF-16 code units (serialized for JSON containers). */
   maxLength?: number
 }
 
@@ -37,11 +37,12 @@ export type ScrubResult<T extends JsonValue = JsonValue> = {
   omittedRemovals?: number
 }
 
-export const DEFAULT_MAX_INPUT_LENGTH = 256_000
+export const DEFAULT_MAX_INPUT_LENGTH = 4 * 1024 * 1024
 const DEFAULT_MAX_LENGTH = 256_000
 const MAX_DEPTH = 64
 const MAX_REMOVALS = 128
 const MAX_PASSES = 8
+const MAX_SLICES_PER_CHUNK = 1024
 const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' })
 const inputLimit = Symbol('input-limit')
 const outputLimit = Symbol('length-limit')
@@ -88,6 +89,48 @@ const removalReport = () => {
 
 type Report = ReturnType<typeof removalReport>
 
+const stabilizeString = (
+  source: string,
+  format: ScrubOptions['format'],
+  report: Report,
+  path: Removal['path'],
+  target: Removal['target'],
+  originalOffsets: boolean
+) => {
+  let text = source
+  for (let pass = 0; pass < MAX_PASSES; pass++) {
+    let cursor = 0
+    const chunks: string[] = []
+    const slices: string[] = []
+    const scan = format === 'html' ? scanHtml : scanUnicode
+    scan(text, (kind, start, end, decoded) => {
+      if (end <= cursor) return
+      if (start > cursor) {
+        slices.push(text.slice(cursor, start))
+        if (slices.length === MAX_SLICES_PER_CHUNK) {
+          chunks.push(slices.join(''))
+          slices.length = 0
+        }
+      }
+      report.add(
+        kind,
+        path,
+        target,
+        pass === 0 && originalOffsets ? Math.max(start, cursor) : undefined,
+        pass === 0 && originalOffsets ? end : undefined,
+        decoded
+      )
+      cursor = end
+    })
+    if (cursor === 0) return text
+    slices.push(text.slice(cursor))
+    chunks.push(slices.join(''))
+    text = chunks.join('')
+    if (!text) return text
+  }
+  throw stabilityLimit
+}
+
 const cleanString = (
   source: string,
   format: ScrubOptions['format'],
@@ -96,42 +139,25 @@ const cleanString = (
   target: Removal['target'],
   cap?: number
 ) => {
-  let text = source
-  for (let pass = 0; pass < MAX_PASSES; pass++) {
-    let cursor = 0
-    let cleaned = ''
-    const scan = format === 'html' ? scanHtml : scanUnicode
-    scan(text, (kind, start, end, decoded) => {
-      if (end <= cursor) return
-      if (start > cursor) cleaned += text.slice(cursor, start)
-      report.add(
-        kind,
-        path,
-        target,
-        pass === 0 ? Math.max(start, cursor) : undefined,
-        pass === 0 ? end : undefined,
-        decoded
-      )
-      cursor = end
-    })
-    if (cursor === 0 && (cap === undefined || text.length <= cap)) return text
-    cleaned += text.slice(cursor)
-    if (cap !== undefined && cleaned.length > cap) {
-      const cut = graphemes.segment(cleaned).containing(cap)!.index
-      const originalCut = pass === 0 && cursor === 0 ? cut : undefined
-      report.add(
-        'length-limit',
-        path,
-        target,
-        originalCut,
-        originalCut === undefined ? undefined : source.length
-      )
-      cleaned = cleaned.slice(0, cut)
-    }
-    if (!cleaned) return cleaned
-    text = cleaned
-  }
-  throw stabilityLimit
+  const cleaned = stabilizeString(source, format, report, path, target, true)
+  if (cap === undefined || cleaned.length <= cap) return cleaned
+  const cut = graphemes.segment(cleaned).containing(cap)!.index
+  const originalCut = cleaned.length === source.length ? cut : undefined
+  report.add(
+    'length-limit',
+    path,
+    target,
+    originalCut,
+    originalCut === undefined ? undefined : source.length
+  )
+  return stabilizeString(
+    cleaned.slice(0, cut),
+    format,
+    report,
+    path,
+    target,
+    false
+  )
 }
 
 const ownValue = (source: object, key: string | number) => {

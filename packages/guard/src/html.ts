@@ -194,8 +194,16 @@ type Region = Range & {
   removal?: 'html-comment' | 'hidden-html'
 }
 
+const locationTree: typeof tree = {
+  ...tree,
+  // The scrubber reads source spans, so do not accumulate a second copy of text in the tree.
+  insertText: (parent) => tree.insertText(parent, ''),
+  insertTextBefore: (parent, _text, reference) =>
+    tree.insertTextBefore(parent, '', reference),
+}
+
 const regionsOf = (source: string): Region[] => {
-  const options = { sourceCodeLocationInfo: true }
+  const options = { sourceCodeLocationInfo: true, treeAdapter: locationTree }
   const root = /<(?:html|head|body)(?=[\t\n\f\r />])|<!doctype/i.test(source)
     ? parse(source, options)
     : parseFragment(source, options)

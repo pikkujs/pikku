@@ -3,8 +3,20 @@ import { test } from 'node:test'
 import { runAgent } from '@pikku/core/agent'
 import type { AgentRunnerService, AgentStepResult } from '@pikku/core/services'
 import { pikkuState } from '@pikku/core/state'
+import { scrub } from '@pikku/guard'
 import './.pikku/pikku-bootstrap.gen.js'
 import { createConfig, createSingletonServices } from './src/services.js'
+
+test('the installed guard scrubs a large fetched page before capping its output', () => {
+  const visible = '<p>Visible product description</p>'
+  const page = '<!--' + 'x'.repeat(300_000) + '-->' + visible.repeat(10_000)
+  const result = scrub(page, { format: 'html', maxLength: visible.length })
+  assert.equal(result.content, visible)
+  assert.deepEqual(
+    result.removals.map(({ kind }) => kind),
+    ['html-comment', 'length-limit']
+  )
+})
 
 const reply = (overrides: Partial<AgentStepResult> = {}): AgentStepResult => ({
   text: 'Done',
