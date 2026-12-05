@@ -11,22 +11,22 @@ import type { RPCInvoke } from '#pikku/rpc/pikku-rpc-wirings-map.gen.js'
 declare const invoke: RPCInvoke
 
 // Valid: void-input function called without data
-invoke('voidInputRPC')
+void invoke('voidInputRPC')
 
 // Valid: object-input function called with data
-invoke('objectInputRPC', { name: 'test' })
+void invoke('objectInputRPC', { name: 'test' })
 
 // Valid: optional-field input called with empty object
-invoke('optionalInputRPC', {})
+void invoke('optionalInputRPC', {})
 
 // Valid: optional-field input called with data
-invoke('optionalInputRPC', { filter: 'test' })
+void invoke('optionalInputRPC', { filter: 'test' })
 
 // @ts-expect-error — void-input function should not accept data
-invoke('voidInputRPC', {})
+void invoke('voidInputRPC', {})
 
 // @ts-expect-error — object-input function requires data argument
-invoke('objectInputRPC')
+void invoke('objectInputRPC')
 
 // @ts-expect-error — optional-field input still requires data argument (pass {})
-invoke('optionalInputRPC')
+void invoke('optionalInputRPC')
