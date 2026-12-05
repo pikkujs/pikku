@@ -11,6 +11,8 @@ Emails are React components in a `packages/emails` workspace package, written wi
 
 HTML templates in `emails/` and the CLI commands that compiled them are gone. A `pikku.config.json` that still sets `emailTemplatesDir` is refused: rewrite the templates as below, then delete the key and the directory.
 
+The Pikku starter's `packages/emails` comes with `magic-link`, `reset-password`, `invitation`, `receipt` and `welcome`: edit or delete those before writing a new one.
+
 ## Agent Operating Procedure
 
 1. Edit `packages/emails/src` and `packages/emails/messages`. Never edit `dist/` or `src/paraglide/`.
