@@ -2456,6 +2456,21 @@ export interface DeclaredTablesPlan {
 }
 
 /**
+ * The definition of a column added to a table that exists. SQLite refuses a
+ * `CURRENT_TIMESTAMP` default there, so the rows the table has take the time of
+ * this migration as a literal, which is also how the column is backfilled. The
+ * column keeps that default for an insert that leaves it out; the collections
+ * functions always stamp it, and a table created from scratch has the real one.
+ */
+const addedColumn = (dialect: string, definition: string): string =>
+  dialect === 'sqlite'
+    ? definition.replace(
+        /\bdefault\s+CURRENT_TIMESTAMP\b/i,
+        `default '${new Date().toISOString().slice(0, 19).replace('T', ' ')}'`
+      )
+    : definition
+
+/**
  * Bring the declaration and the migrations into line.
  *
  * The same delta `generateMigrations` writes for every other source, with one
@@ -2585,7 +2600,8 @@ export async function planDeclaredTables(
               actual,
               resolved.migrationsDir,
               resolved.rootDir,
-              ownerOf(table)
+              ownerOf(table),
+              resolved.dialect
             ),
           ]
         : []
@@ -2650,7 +2666,7 @@ export async function planDeclaredTables(
     )
     for (const column of columns) {
       statements.push(
-        `ALTER TABLE ${qualify(table)} ADD COLUMN ${definitions.get(column)};`
+        `ALTER TABLE ${qualify(table)} ADD COLUMN ${addedColumn(resolved.dialect, definitions.get(column)!)};`
       )
       for (const constraint of constraints.filter((c) =>
         c.includes(quote(column))

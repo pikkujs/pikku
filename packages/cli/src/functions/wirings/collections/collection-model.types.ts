@@ -1,6 +1,7 @@
 import type {
   CollectionImageType,
   CollectionInputKind,
+  CollectionTimestamps,
 } from '@pikku/core/collections'
 import type { ColumnType } from '@pikku/core/db'
 
@@ -97,6 +98,11 @@ export interface CollectionModel {
   name: string
   label: string
   columns: Record<string, CollectionColumn>
+  /**
+   * The columns that hold the created and the updated date, which the server
+   * stamps and no caller writes. An addon's collection has at most the updated one.
+   */
+  timestamps: CollectionTimestamps
   primaryKey: string
   title: string
   thumbnail?: string

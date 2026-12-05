@@ -74,6 +74,30 @@ export const accepted = defineCollections<typeof tables>()({
 
 const define = defineCollections<typeof tables>()
 
+// The created and updated dates are on every collection, declared or not.
+define({
+  therapist: {
+    label: 'T',
+    title: 'name',
+    list: {
+      columns: ['name', 'createdAt', 'updatedAt'],
+      sort: ['createdAt'],
+      filter: ['updatedAt'],
+    },
+    detail: ['createdAt'],
+  },
+})
+
+define({
+  therapist: {
+    label: 'T',
+    title: 'name',
+    list: { columns: ['name'] },
+    // @ts-expect-error the server stamps the dates, so a form never edits them
+    edit: { createdAt: true },
+  },
+})
+
 define({
   // @ts-expect-error not a column of the table
   offering: { label: 'O', title: 'titel', list },

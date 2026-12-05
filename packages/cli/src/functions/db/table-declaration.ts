@@ -7,8 +7,10 @@ import type {
   TableAnnotations,
   TablesDeclaration,
 } from '@pikku/core/db'
+import { withCollectionTimestamps } from '@pikku/core/collections'
 import { compileTables, type PikkuSchema } from '@pikku/kysely'
 import { loadFreshUserModule } from '../commands/load-user-project.js'
+import { collectionTableNames } from './collection-tables.js'
 import type { ColumnInfo } from './db-introspector.js'
 import { APP_TABLES_SOURCE } from './migration-provenance.js'
 import { ZOD_FORMATS } from './zod-codegen.js'
@@ -310,7 +312,14 @@ export async function loadTableDeclaration(
     )
   }
 
-  return parseDeclaration(exported, TABLES_FILE)
+  // Every table that backs a collection has a created and an updated date.
+  return parseDeclaration(
+    withCollectionTimestamps(
+      exported as TablesDeclaration,
+      await collectionTableNames(rootDir)
+    ) as Record<string, unknown>,
+    TABLES_FILE
+  )
 }
 
 /**
@@ -502,6 +511,13 @@ const sameDefault = (a: string | null, b: string | null): boolean => {
     : a.trim().toLowerCase() === b.trim().toLowerCase()
 }
 
+/**
+ * What `generate` writes in place of a `now` default when it adds the column
+ * to a sqlite table that exists, which refuses a `CURRENT_TIMESTAMP` there: the
+ * time of the migration, as a literal.
+ */
+const SQLITE_BACKFILL = /^'\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}'$/
+
 const typeOf = (column: ColumnInfo): string =>
   `${column.type} ${column.udtName ?? ''}`
     .trim()
@@ -509,7 +525,11 @@ const typeOf = (column: ColumnInfo): string =>
     .toLowerCase()
 
 /** The ways one existing column differs from its declaration. */
-function columnChanges(desired: ColumnInfo, actual: ColumnInfo): string[] {
+function columnChanges(
+  desired: ColumnInfo,
+  actual: ColumnInfo,
+  dialect?: string
+): string[] {
   const changes: string[] = []
   if (typeOf(desired) !== typeOf(actual)) {
     changes.push(
@@ -528,7 +548,13 @@ function columnChanges(desired: ColumnInfo, actual: ColumnInfo): string[] {
       desired.notNull ? 'it became NOT NULL' : 'it stopped being NOT NULL'
     )
   }
-  if (!sameDefault(desired.defaultValue, actual.defaultValue)) {
+  const backfilled =
+    dialect === 'sqlite' &&
+    desired.defaultValue !== null &&
+    isNow(desired.defaultValue) &&
+    actual.defaultValue !== null &&
+    SQLITE_BACKFILL.test(actual.defaultValue.trim())
+  if (!backfilled && !sameDefault(desired.defaultValue, actual.defaultValue)) {
     changes.push(
       `default is ${actual.defaultValue ?? 'none'} in the migrations and ${desired.defaultValue ?? 'none'} in the declaration`
     )
@@ -564,7 +590,8 @@ export function refuseTableChanges(
   actual: Map<string, ColumnInfo>,
   migrationsDir: string,
   rootDir: string,
-  declaredIn: string = TABLES_FILE
+  declaredIn: string = TABLES_FILE,
+  dialect?: string
 ): { refusals: string[]; destructive: DestructiveChange[] } {
   const refusals: string[] = []
   const destructive: DestructiveChange[] = []
@@ -601,7 +628,7 @@ export function refuseTableChanges(
       }
       continue
     }
-    const changes = columnChanges(column, existing)
+    const changes = columnChanges(column, existing, dialect)
     if (changes.length > 0) {
       refusals.push(
         `${table}.${name} differs from the migrations: ${changes.join('; ')}. generate does not change ` +

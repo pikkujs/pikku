@@ -8,6 +8,10 @@
  * answers with, and the contract of the handlers an addon ships.
  */
 import type { TablesDeclaration } from '../db/index.js'
+import type {
+  CollectionTimestampKind,
+  CollectionTimestamps,
+} from './timestamps.js'
 import type { CoreUserSession } from '../types/core.types.js'
 
 /** The image types an image field may accept. */
@@ -178,7 +182,9 @@ export type CollectionDeclaration<Columns = Record<string, unknown>> =
     ? CollectionShape<string> & {
         edit?: Record<string, CollectionFieldDeclaration>
       }
-    : CollectionShape<ShownColumns<Columns>> & {
+    : // The created and updated dates are on every collection's table, whether
+      // or not the table declares them, so a list may name them.
+      CollectionShape<ShownColumns<Columns> | CollectionTimestampKind> & {
         edit?: {
           [Name in EditableColumns<Columns>]?: FieldFor<
             Columns[Name & keyof Columns]
@@ -275,6 +281,11 @@ export interface CollectionFieldDescription {
   target?: string
   /** A visitor wrote it: render it as text, never as markup. */
   untrusted?: boolean
+  /**
+   * The server stamps it, and nobody writes it: the created date or the
+   * updated date every collection has. Sortable and filterable by default.
+   */
+  system?: 'createdAt' | 'updatedAt'
 }
 
 export interface CollectionActionDescription {
@@ -292,6 +303,8 @@ export interface CollectionDescription {
   /** The addon that ships the collection, absent for the app's own. */
   from?: string
   primaryKey: string
+  /** The columns that hold the created and the updated date. */
+  timestamps: CollectionTimestamps
   title: string
   thumbnail?: string
   badge?: string
@@ -403,3 +416,5 @@ export type CollectionsHandlers<Services = any> = Record<
   string,
   CollectionHandlers<Services>
 >
+
+export * from './timestamps.js'

@@ -1,0 +1,114 @@
+/**
+ * The two system fields every collection has: when a record was created and
+ * when it was last updated.
+ *
+ * They are not opt-in. The CLI adds the columns to each table that backs a
+ * collection (`withCollectionTimestamps`), the generated create and update
+ * functions stamp them (`collectionStamps`), and a caller never writes them.
+ * A table that already declares one under any casing (`createdAt`,
+ * `created_at`, `CreatedAt`) keeps it: it is reused, not duplicated.
+ */
+import type { ColumnDeclaration, TablesDeclaration } from '../db/index.js'
+
+/** The system fields of a collection. */
+export type CollectionTimestampKind = 'createdAt' | 'updatedAt'
+
+/** The column that holds each, by the name the table gives it. */
+export type CollectionTimestamps = Partial<
+  Record<CollectionTimestampKind, string>
+>
+
+/** What a screen calls each system field. */
+export const COLLECTION_TIMESTAMP_LABELS: Record<
+  CollectionTimestampKind,
+  string
+> = {
+  createdAt: 'Created date',
+  updatedAt: 'Updated date',
+}
+
+export const COLLECTION_TIMESTAMP_KINDS: readonly CollectionTimestampKind[] = [
+  'createdAt',
+  'updatedAt',
+]
+
+/** `createdAt`, `created_at` and `CreatedAt` are one name. */
+const squash = (name: string) => name.replaceAll('_', '').toLowerCase()
+
+/**
+ * The columns that already are the created-at and updated-at of a table, in
+ * whatever casing it spells them. The canonical camelCase spelling wins over
+ * another one when a table somehow has both.
+ */
+export const findCollectionTimestamps = (
+  columns: Iterable<string>
+): CollectionTimestamps => {
+  const names = [...columns]
+  const found: CollectionTimestamps = {}
+  for (const kind of COLLECTION_TIMESTAMP_KINDS) {
+    found[kind] =
+      names.find((name) => name === kind) ??
+      names.find((name) => squash(name) === squash(kind))
+  }
+  return Object.fromEntries(
+    Object.entries(found).filter(([, name]) => name !== undefined)
+  ) as CollectionTimestamps
+}
+
+const timestampColumn = (kind: CollectionTimestampKind): ColumnDeclaration => ({
+  type: 'timestamp',
+  required: true,
+  // Rows that exist when the column is added take the time of the migration.
+  default: { now: true },
+  ...(kind === 'updatedAt' ? { onUpdate: { now: true as const } } : {}),
+  description:
+    kind === 'createdAt'
+      ? 'When the record was created. Set by its collection.'
+      : 'When the record was last changed. Set by its collection.',
+})
+
+/**
+ * The tables with a created-at and an updated-at column on every one that
+ * backs a collection, and nothing else changed. A column the table already has
+ * is left exactly as declared. Tables whose name is not in `collections`, and
+ * any the caller leaves out (a `declareOnly` table is created by migrations
+ * nothing here can add to), come back as they were.
+ */
+export const withCollectionTimestamps = <Tables extends TablesDeclaration>(
+  tables: Tables,
+  collections: Iterable<string>
+): Tables => {
+  const backing = new Set(collections)
+  return Object.fromEntries(
+    Object.entries(tables).map(([name, table]) => {
+      if (!backing.has(name) || table.declareOnly === true) return [name, table]
+      const present = findCollectionTimestamps(Object.keys(table.columns))
+      const added = Object.fromEntries(
+        COLLECTION_TIMESTAMP_KINDS.filter((kind) => !present[kind]).map(
+          (kind) => [kind, timestampColumn(kind)]
+        )
+      )
+      return Object.keys(added).length === 0
+        ? [name, table]
+        : [name, { ...table, columns: { ...table.columns, ...added } }]
+    })
+  ) as Tables
+}
+
+/**
+ * The values a write stamps, keyed by column. A create sets both columns to
+ * the same instant and an update sets the updated-at one. They are written as
+ * ISO 8601 text in UTC, which every engine takes for a timestamp column.
+ */
+export const collectionStamps = <const Columns extends CollectionTimestamps>(
+  columns: Columns,
+  operation: 'create' | 'update',
+  now: Date = new Date()
+): { [Name in NonNullable<Columns[CollectionTimestampKind]>]: string } => {
+  const stamp = now.toISOString()
+  return Object.fromEntries(
+    [...(operation === 'create' ? [columns.createdAt] : []), columns.updatedAt]
+      .filter((column): column is string => column !== undefined)
+      .map((column) => [column, stamp])
+  ) as never
+}
