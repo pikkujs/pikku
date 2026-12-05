@@ -164,13 +164,12 @@ export interface CollectionShape<Column extends string> {
     columns: readonly Column[]
     /**
      * Columns a caller may filter on. Left out, every readable column of a
-     * type with filter behaviour, except `pii` ones, and none on a collection
-     * with `publicRead`. `false` turns filtering off.
+     * type with filter behaviour, except `pii` ones. `false` turns filtering off.
      */
     filter?: readonly Column[] | false
     /**
      * Columns a caller may sort by. Left out, every readable column that has
-     * an order, except `pii` ones, and none on a collection with `publicRead`.
+     * an order, except `pii` ones.
      * `false` turns sorting off.
      */
     sort?: readonly Column[] | false
