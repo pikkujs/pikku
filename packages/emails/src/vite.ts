@@ -24,16 +24,44 @@ const emailTheme = (css: string): string =>
 const camelCase = (property: string): string =>
   property.replace(/-([a-z])/g, (_, letter: string) => letter.toUpperCase())
 
-const hexColours = (value: string): string =>
-  value.replace(
-    /rgb\((\d+),\s*(\d+),\s*(\d+)\)/g,
-    (_, ...channels: string[]) =>
-      '#' +
-      channels
-        .slice(0, 3)
-        .map((channel) => Number(channel).toString(16).padStart(2, '0'))
-        .join('')
-  )
+/** Opaque colours as hex, and translucent ones as `rgba()`: email clients drop a four-value `rgb()`. */
+const emailColours = (value: string): string =>
+  value
+    .replace(
+      /rgb\((\d+),\s*(\d+),\s*(\d+)\)/g,
+      (_, ...channels: string[]) =>
+        '#' +
+        channels
+          .slice(0, 3)
+          .map((channel) => Number(channel).toString(16).padStart(2, '0'))
+          .join('')
+    )
+    .replace(/rgb\(([^(),]+,[^(),]+,[^(),]+,[^(),]+)\)/g, 'rgba($1)')
+
+/** The declarations of a style attribute: a `;` inside brackets or quotes ends none. */
+const declarationsOf = (style: string): string[] => {
+  const found: string[] = []
+  let depth = 0
+  let quote = ''
+  let current = ''
+  for (const char of style) {
+    if (quote) quote = char === quote ? '' : quote
+    else if (char === '"' || char === "'") quote = char
+    else if (char === '(') depth++
+    else if (char === ')') depth--
+    else if (char === ';' && !depth) {
+      found.push(current)
+      current = ''
+      continue
+    }
+    current += char
+  }
+  return [...found, current].filter((declaration) => declaration.trim())
+}
+
+/** A shorthand has fewer words than what it covers (`margin`, `margin-bottom`) and must come first. */
+const words = (declaration: string): number =>
+  declaration.slice(0, declaration.indexOf(':')).trim().split('-').length
 
 const unescapeAttribute = (value: string): string =>
   value
@@ -63,14 +91,13 @@ const compile = async (
     / style="([^"]*)"/.exec(tag)?.[1] ?? ''
   )
   return Object.fromEntries(
-    declarations
-      .split(';')
-      .filter(Boolean)
+    declarationsOf(declarations)
+      .sort((a, b) => words(a) - words(b))
       .map((declaration) => {
         const colon = declaration.indexOf(':')
         return [
           camelCase(declaration.slice(0, colon).trim()),
-          hexColours(declaration.slice(colon + 1).trim()),
+          emailColours(declaration.slice(colon + 1).trim()),
         ]
       })
   )
@@ -180,6 +207,13 @@ export const emailStyles = ({ theme }: EmailStylesOptions) => {
           )
         }
 
+        if (
+          element.attributes.some((a: any) => a.type === 'JSXSpreadAttribute')
+        )
+          fail(
+            'className cannot be used beside a spread: a style the spread holds would replace the classes, or be replaced by them. Pass the props by name'
+          )
+
         let value = await valueOf(
           className.value.type === 'JSXExpressionContainer'
             ? className.value.expression
@@ -188,6 +222,11 @@ export const emailStyles = ({ theme }: EmailStylesOptions) => {
         const own = attribute('style')
         let removed = lines(source(className))
         if (own) {
+          if (own.value?.type !== 'JSXExpressionContainer') {
+            fail(
+              `style must be an object in braces, not ${own.value ? source(own.value) : 'a bare attribute'}`
+            )
+          }
           value = `{ ...(${value}), ...(${source(own.value.expression)}) }`
           removed += lines(source(own))
           output.remove(own.start, own.end)

@@ -97,7 +97,47 @@ describe('emailStyles converts', () => {
   })
 })
 
+describe('emailStyles keeps every declaration', () => {
+  test('a colour with opacity as rgba(), which email clients read', async () => {
+    const out = await transform(mail('className="bg-primary/50"'))
+    assert.ok(out?.includes('"backgroundColor":"rgba(59,63,92,0.5)"'), out)
+  })
+
+  test('a longhand written before its shorthand, which would otherwise be overridden', async () => {
+    const out = await transform(mail('className="mb-4 m-0"'))
+    assert.ok(out?.includes('{"margin":"0","marginBottom":"16px"}'), out)
+  })
+
+  test('a value that holds a semicolon', async () => {
+    const out = await transform(
+      mail('className="bg-[url(data:image/png;base64,AA)]"')
+    )
+    assert.ok(
+      out?.includes('{"backgroundImage":"url(data:image/png;base64,AA)"}'),
+      out
+    )
+  })
+})
+
 describe('emailStyles refuses', () => {
+  for (const style of ['style="color: red"', 'style']) {
+    test(`\`${style}\` beside a className, naming file and line`, async () => {
+      await assert.rejects(
+        transform(mail(`className="font-bold" ${style}`)),
+        /mail\.tsx:2 .*style must be/
+      )
+    })
+  }
+
+  for (const attributes of [
+    'className="font-bold" {...urgent}',
+    '{...urgent} className="font-bold"',
+  ]) {
+    test(`\`${attributes}\`, where one style would silently replace the other`, async () => {
+      await assert.rejects(transform(mail(attributes)), /mail\.tsx:2 .*spread/)
+    })
+  }
+
   test('an assembled class name, naming file and line', async () => {
     await assert.rejects(
       transform(mail('className={`bg-${urgent}`}')),

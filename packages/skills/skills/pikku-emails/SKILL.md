@@ -182,7 +182,7 @@ export const renderEmail = <N extends EmailName>({
 ## Styles
 
 - Colours, radius and fonts come from the theme stylesheet given to `emailStyles`. The `.dark` block is ignored.
-- `className` must be a literal string or a choice between literal strings. `cn()`, `clsx()`, assembled strings and a `className` passed through from a prop fail the build.
+- `className` must be a literal string or a choice between literal strings. `cn()`, `clsx()`, assembled strings and a `className` passed through from a prop fail the build, as does a `className` beside a spread or beside a `style` that is not an object.
 - A class that cannot be an inline style (`hover:`, `md:`) fails the build.
 - A component of your own that is given a `className` must accept `style` and pass it on. Nothing checks this.
 

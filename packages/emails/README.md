@@ -41,7 +41,8 @@ The build fails, naming the file and line, on:
 - a class Tailwind does not know;
 - a class that cannot be an inline style, such as `hover:underline` or `md:text-lg`;
 - a `className` that is not a literal string or a choice between literal strings. This includes `cn()`, `clsx()`,
-  assembled strings and a `className` passed through from a prop.
+  assembled strings and a `className` passed through from a prop;
+- a `className` beside a spread (`{...props}`), or beside a `style` that is not an object in braces.
 
 ```tsx
 // accepted

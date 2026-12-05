@@ -13,6 +13,10 @@ else fails the build with the file and line: an assembled string, a helper such 
 (`hover:`, `md:`), because an inline style cannot express it. The alternative is a style that is silently missing in a
 recipient's inbox.
 
+An element with a `className` and a spread is refused for the same reason: JSX would let one `style` replace the other
+without a word, and what a spread holds is only known when the email is sent. So is a `style` beside a `className` that
+is not an object in braces.
+
 One case is not detected. `className` on any element becomes `style` on that element, including a component of the
 project's own. A component that declares a `className` prop but does not accept and forward `style` loses the classes
 with no error. The components of `react-email` forward `style`; a project's own component has to do the same.
