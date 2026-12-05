@@ -22,12 +22,12 @@ and change it through the write path rather than by hand.
 
 ## Start with `pikku meta context`
 
-`pikku meta context` is the first call. It prints a short map and no JSON: tables, workflows, permissions, middleware, emails, wire counts, screens, what the project says about itself (agent runner and model aliases, locales and how to add a key, the generated client's import, where routes, shell, nav and UI components are), then one line per function (id, `x` exposed, `r` readonly, a few words). Read it whole; it is about 12 KB for 165 functions. `pikku meta` alone only lists the subcommands and exits 1, so skip it.
+`pikku meta context` is the first call. It prints a short map and no JSON: tables, workflows, permissions, middleware, wire counts, screens, what the project says about itself (agent runner and model aliases, locales and how to add a key, the generated client's import, where routes, shell, nav and UI components are), then one line per function (id, `x` exposed, `r` readonly, a few words). Read it whole; it is about 12 KB for 165 functions. `pikku meta` alone only lists the subcommands and exits 1, so skip it.
 
 Then ask the narrower question instead of opening files:
 
-- `pikku meta grep <terms>`: everything the project knows, grouped by kind (functions, workflows, wires, tables and columns, screens, services, emails, translations in every locale, model aliases). Word-aware and any term may match: `invit` finds `invitation`, `'a|b'` means either.
-- `pikku meta db <table>`: column types. `pikku meta screens`, `services`, `emails`: routes with the RPCs each page reaches, session fields and services, email templates with their data.
+- `pikku meta grep <terms>`: everything the project knows, grouped by kind (functions, workflows, wires, tables and columns, screens, services, translations in every locale (the emails package’s included), model aliases). Word-aware and any term may match: `invit` finds `invitation`, `'a|b'` means either.
+- `pikku meta db <table>`: column types. `pikku meta screens`, `services`: routes with the RPCs each page reaches, session fields and services. Emails are code: read `packages/emails/src/types.ts` for the templates and their data (pikku-emails skill).
 - `pikku meta context --json` is the full planner document (about 75 KB for the same app). Filter it with `jq` (`pikku meta context --json | jq '.functions[] | select(.id | test("cancel"; "i")) | {id, description, sourceFile}'`), never `head`. `pikku meta functions get <id>` has one function's schemas.
 
 Reach for `pikku meta` when you are going to act on the output and `pikku info` when a person will read it; they are the same ground in two shapes.
