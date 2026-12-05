@@ -9,6 +9,9 @@
  */
 import type { TablesDeclaration } from '../db/index.js'
 import type { CoreUserSession } from '../types/core.types.js'
+import type { COLLECTION_FILTER_OPERATORS } from './filters.js'
+
+export * from './filters.js'
 
 /** The image types an image field may accept. */
 export type CollectionImageType =
@@ -294,18 +297,7 @@ export interface CollectionFieldDescription {
 
 /** What a list filter leaf compares a column with: `{ <column>: { <operator>: <value> } }`. */
 export type CollectionFilterOperator =
-  | 'equals'
-  | 'not'
-  | 'in'
-  | 'notIn'
-  | 'gt'
-  | 'gte'
-  | 'lt'
-  | 'lte'
-  | 'between'
-  | 'contains'
-  | 'startsWith'
-  | 'isEmpty'
+  (typeof COLLECTION_FILTER_OPERATORS)[number]
 
 /**
  * A column every record has, apart from the declared fields: its reference

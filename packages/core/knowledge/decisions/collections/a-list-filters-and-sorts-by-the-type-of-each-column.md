@@ -39,3 +39,19 @@ primary key breaks every tie.
 A list answers `{ rows, nextCursor, totalCount }`, the count being the rows
 that match the filter and search, whatever the page. The cursor is an offset
 into the same query, so a screen that changes the filter or sort starts over.
+
+## Where the logic lives
+
+The logic is in `@pikku/core/collections` as typed, tested code, and the
+generated runtime file imports it: the filter operators, a filter checked and
+normalised into conditions, the time form, the page, the operators of a column
+by its type, and the defaults of `list.filter` and `list.sort`
+(`filters.ts`). The SQL for a condition and the sort (`collectionFilter`,
+`collectionSort`, the natural-order key per engine) is in
+`@pikku/core/collections/sql`, which needs Kysely: it is an optional peer
+dependency of core, and the main entry never loads it. What the CLI still
+generates is data and glue: the zod schemas and types of each collection, the
+kinds of its columns, and the sort spec (a column's kind, and for a relation the
+table, key and title to sort by). The helpers throw core's own error classes:
+the `#pikku/error` leaf of a project re-exports `@pikku/core/errors` as it is,
+so they are the classes the project answers with.

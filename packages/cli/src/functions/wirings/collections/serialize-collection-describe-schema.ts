@@ -1,22 +1,11 @@
+import { COLLECTION_FILTER_OPERATORS } from '@pikku/core/collections'
+
 /**
  * The zod of what `describeCollections` answers: `CollectionsDescription` of @pikku/core/collections,
  * as a schema, so the first build has it. The app's typecheck and a unit test
  * hold the two together.
  */
-export const DESCRIBE_SCHEMA = `const CollectionFilterOperator = z.enum([
-  'equals',
-  'not',
-  'in',
-  'notIn',
-  'gt',
-  'gte',
-  'lt',
-  'lte',
-  'between',
-  'contains',
-  'startsWith',
-  'isEmpty',
-])
+export const DESCRIBE_SCHEMA = `const CollectionFilterOperator = z.enum(${JSON.stringify(COLLECTION_FILTER_OPERATORS)})
 
 const CollectionInput = z.enum([
   'text',

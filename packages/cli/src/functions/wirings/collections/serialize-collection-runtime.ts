@@ -14,20 +14,29 @@ export const serializeCollectionRuntime = ({
   NotFoundError,
   UnprocessableContentError,
 } from '${errorLeaf}'
-import { PostgresAdapter, SqliteAdapter, sql } from 'kysely'
-import type { SelectQueryBuilder } from 'kysely'
+import { sql } from 'kysely'
 import type { AuditLog, ContentService } from '@pikku/core/services'
-import type {
-  CollectionDescription,
-  CollectionHandlers,
-  CollectionsDescription,
-  CollectionsHandlers,
-  CollectionListCondition,
-  CollectionOperation,
+import {
+  collectionDatetime,
+  type CollectionDescription,
+  type CollectionHandlers,
+  type CollectionsDescription,
+  type CollectionsHandlers,
+  type CollectionOperation,
+  type CollectionValueKind,
 } from '@pikku/core/collections'
 import { hasScopes } from '@pikku/core/scope'
 
-export type CollectionValueKind = 'string' | 'number' | 'boolean' | 'datetime'
+// The filter, sort, page and time helpers are core's: the functions import them from here.
+export {
+  collectionBasicConditions,
+  collectionConditions,
+  collectionDatetime,
+  collectionPage,
+  collectionSearchPattern,
+} from '@pikku/core/collections'
+export type { CollectionValueKind } from '@pikku/core/collections'
+export { collectionFilter, collectionSort } from '@pikku/core/collections/sql'
 
 const TRUE: unknown[] = [true, 1, 1n, '1', 't', 'true']
 
@@ -75,28 +84,6 @@ export const toCollectionRow = <Row>(
       }
     )
   ) as Row
-
-/**
- * A date and time in the one form it is stored and compared in. One that names
- * no zone is UTC, whatever zone the server runs in, and a day that does not
- * exist is refused instead of rolling into the next month.
- */
-export const collectionDatetime = (value: string): string => {
-  const [, day = '', clock = '', zone = ''] =
-    /^([^T ]*)(?:[T ](.*?)(Z|[+-]\\d{2}(?::?\\d{2})?)?)?$/.exec(value) ?? []
-  const midnight = new Date(\`\${day}T00:00:00Z\`)
-  const time = new Date(
-    clock ? \`\${day}T\${clock}\${zone.length === 3 ? \`\${zone}:00\` : zone || 'Z'}\` : midnight
-  )
-  if (
-    Number.isNaN(midnight.getTime()) ||
-    Number.isNaN(time.getTime()) ||
-    midnight.toISOString().slice(0, 10) !== day
-  ) {
-    throw new UnprocessableContentError(\`'\${value}' is not a date and time\`)
-  }
-  return time.toISOString()
-}
 
 /** A timestamp to store: left out stays left out, and \`null\` clears it. */
 export const collectionStoredDatetime = <Value extends string | null | undefined>(
@@ -274,246 +261,6 @@ export const collectionAuditAction = async (
     metadata: { collection, id: String(id), action },
   })
 }
-
-const OPERATORS = [
-  'equals',
-  'not',
-  'in',
-  'notIn',
-  'gt',
-  'gte',
-  'lt',
-  'lte',
-  'between',
-  'contains',
-  'startsWith',
-  'isEmpty',
-] as const
-
-export interface CollectionFilterCondition {
-  column: string
-  operator: (typeof OPERATORS)[number]
-  value: unknown
-}
-
-/**
- * A filter as conditions that all apply. The schema has already limited the
- * columns, the operators and the values; what it cannot say is that a column
- * needs at least one operator.
- */
-export const collectionConditions = (
-  filter: object | object[] | undefined,
-  kinds: Record<string, CollectionValueKind>
-): CollectionFilterCondition[] =>
-  [filter ?? []].flat().flatMap((leaf) => {
-    const entries = Object.entries(leaf as Record<string, object>)
-    if (entries.length !== 1) {
-      throw new UnprocessableContentError('A filter names one column')
-    }
-    const [column, operators] = entries[0]!
-    const used = Object.entries(operators).filter(
-      ([, value]) => value !== undefined
-    )
-    if (!Object.hasOwn(kinds, column) || used.length === 0) {
-      throw new UnprocessableContentError(\`A filter on '\${column}' is not valid\`)
-    }
-    const convert = (value: unknown) =>
-      kinds[column] === 'datetime' ? collectionDatetime(value as string) : value
-    return used.map(([operator, value]) => {
-      if (!(OPERATORS as readonly string[]).includes(operator)) {
-        throw new UnprocessableContentError(
-          \`'\${operator}' is not a filter operator\`
-        )
-      }
-      const given = ['contains', 'startsWith', 'isEmpty'].includes(operator)
-        ? value
-        : Array.isArray(value)
-          ? value.map(convert)
-          : convert(value)
-      return {
-        column,
-        operator: operator as CollectionFilterCondition['operator'],
-        // Bounds come in either order.
-        value:
-          operator === 'between' && (given as unknown[])[0]! > (given as unknown[])[1]!
-            ? [...(given as unknown[])].reverse()
-            : given,
-      }
-    })
-  })
-
-/** The conditions an addon's handlers are handed: only those they were written for. */
-export const collectionBasicConditions = (
-  filter: object | object[] | undefined,
-  kinds: Record<string, CollectionValueKind>
-): CollectionListCondition[] =>
-  collectionConditions(filter, kinds) as CollectionListCondition[]
-
-/**
- * A column as a filter or a sort compares it. SQLite holds a time as text, and
- * a column's default writes it in another form than a collection write does, so both are
- * compared in the form of a collection write there. Other engines compare times as times.
- */
-export const collectionComparable = (
-  db: { getExecutor(): { adapter: unknown } },
-  column: string,
-  kinds: Record<string, CollectionValueKind>
-) =>
-  kinds[column] === 'datetime' &&
-  db.getExecutor().adapter instanceof SqliteAdapter
-    ? sql\`strftime('%Y-%m-%dT%H:%M:%fZ', \${sql.ref(column)})\`
-    : sql.ref(column)
-
-export const COLLECTION_SQL_OPERATORS = {
-  equals: '=',
-  in: 'in',
-  gt: '>',
-  gte: '>=',
-  lt: '<',
-  lte: '<=',
-} as const
-
-/** A search for the text itself: the wildcards in it are plain characters. */
-const collectionLikeText = (text: string): string =>
-  text.replace(/[!%_]/g, '!$&')
-
-/**
- * One condition as SQL. A comparison that leaves out a missing value in SQL
- * (\`<>\`, \`not in\`) keeps it here: not 'draft' includes an entry with no status.
- */
-export const collectionFilter = (
-  db: { getExecutor(): { adapter: unknown } },
-  { column, operator, value }: CollectionFilterCondition,
-  kinds: Record<string, CollectionValueKind>
-) => {
-  const compared = collectionComparable(db, column, kinds)
-  const raw = sql.ref(column)
-  const list = (values: unknown) => sql.join(values as unknown[])
-  const empty = kinds[column] === 'string'
-    ? sql<boolean>\`(\${raw} is null or cast(\${raw} as text) = '')\`
-    : sql<boolean>\`\${raw} is null\`
-  switch (operator) {
-    case 'in':
-      return sql<boolean>\`\${compared} in (\${list(value)})\`
-    case 'not':
-      return sql<boolean>\`(\${compared} <> \${value} or \${raw} is null)\`
-    case 'notIn':
-      return sql<boolean>\`(\${compared} not in (\${list(value)}) or \${raw} is null)\`
-    case 'between': {
-      const [low, high] = value as [unknown, unknown]
-      return sql<boolean>\`\${compared} between \${low} and \${high}\`
-    }
-    case 'contains':
-      return sql<boolean>\`lower(cast(\${raw} as text)) like lower(\${\`%\${collectionLikeText(value as string)}%\`}) escape '!'\`
-    case 'startsWith':
-      return sql<boolean>\`lower(cast(\${raw} as text)) like lower(\${\`\${collectionLikeText(value as string)}%\`}) escape '!'\`
-    case 'isEmpty':
-      return value ? empty : sql<boolean>\`not \${empty}\`
-    default:
-      return sql<boolean>\`\${compared} \${sql.raw(COLLECTION_SQL_OPERATORS[operator])} \${value}\`
-  }
-}
-
-/** Where a sort looks: a column, or the title of the record a relation links. */
-export interface CollectionSortSpec {
-  kind: CollectionValueKind
-  via?: {
-    table: string
-    key: string
-    title: string
-    kind: CollectionValueKind
-  }
-}
-
-const DIGITS = '0123456789'.split('')
-const NO_DIGIT = 1000000000
-// The position of the first digit of a text, which is a large number when it has none.
-const firstDigit = (rest: string) =>
-  \`min(\${DIGITS.map((d) => \`coalesce(nullif(instr(\${rest}, '\${d}'), 0), \${NO_DIGIT})\`).join(', ')})\`
-
-/**
- * A text as a key that sorts in a person's order: lower case, and a number
- * inside it as a number ("Lesson 2" before "Lesson 10"). SQLite has no
- * collation to ask for, so the key is built by a recursive query that pads each
- * run of digits to 20 places; Postgres builds it from a regular expression, so
- * it needs no ICU collation; any other engine compares length, then text.
- */
-const collectionNaturalKeys = (
-  db: { getExecutor(): { adapter: unknown } },
-  text: ReturnType<typeof sql>
-) => {
-  const { adapter } = db.getExecutor()
-  if (adapter instanceof SqliteAdapter) {
-    const at = firstDigit('"rest"')
-    const run = \`(length(substr("rest", \${at})) - length(ltrim(substr("rest", \${at}), '\${DIGITS.join('')}')))\`
-    return [
-      sql<string>\`(with recursive "collectionNatural"("rest", "key") as (
-        select lower(cast(\${text} as text)), ''
-        union all
-        select
-          case when \${sql.raw(at)} = \${sql.raw(String(NO_DIGIT))} then '' else substr("rest", \${sql.raw(at)} + \${sql.raw(run)}) end,
-          "key" || case when \${sql.raw(at)} = \${sql.raw(String(NO_DIGIT))} then "rest"
-            else substr("rest", 1, \${sql.raw(at)} - 1) || substr('00000000000000000000', 1, max(0, 20 - \${sql.raw(run)})) || substr("rest", \${sql.raw(at)}, \${sql.raw(run)}) end
-        from "collectionNatural" where "rest" <> ''
-      ) select "key" from "collectionNatural" where "rest" = '')\`,
-    ]
-  }
-  if (adapter instanceof PostgresAdapter) {
-    return [
-      sql<string>\`(select coalesce(string_agg(case when "m"[1] is not null then lpad("m"[1], 20, '0') else "m"[2] end, '' order by "n"), '') from regexp_matches(lower(cast(\${text} as text)), '(\\\\d+)|(\\\\D+)', 'g') with ordinality as "t"("m", "n"))\`,
-    ]
-  }
-  return [sql<number>\`length(\${text})\`, sql<string>\`lower(cast(\${text} as text))\`]
-}
-
-/**
- * Sort a query by a column. Text sorts in a person's order, a number or a time
- * by its value, a relation by the title of the record it links. A missing value
- * comes last either way, and rows that sort alike keep the order of the caller's
- * next key.
- */
-export const collectionSort = <Query extends SelectQueryBuilder<any, any, any>>(
-  query: Query,
-  db: { getExecutor(): { adapter: unknown } },
-  table: string,
-  column: string,
-  direction: 'asc' | 'desc',
-  spec: CollectionSortSpec
-): Query => {
-  const { via } = spec
-  const kind = via ? via.kind : spec.kind
-  const own = sql.ref(\`\${table}.\${column}\`)
-  const source = via
-    ? sql\`(select \${sql.ref(\`sort_target.\${via.title}\`)} from \${sql.table(via.table)} as \${sql.id('sort_target')} where \${sql.ref(\`sort_target.\${via.key}\`)} = \${own})\`
-    : own
-  const value =
-    kind === 'datetime' && db.getExecutor().adapter instanceof SqliteAdapter
-      ? sql\`strftime('%Y-%m-%dT%H:%M:%fZ', \${source})\`
-      : source
-  const keys = kind === 'string' ? collectionNaturalKeys(db, source) : [value]
-  let sorted = (query as SelectQueryBuilder<any, any, any>).orderBy(
-    sql\`\${source} is null\`,
-    'asc'
-  )
-  for (const key of keys) sorted = sorted.orderBy(key, direction)
-  return sorted as Query
-}
-
-/** A page of at most 100, from an offset cursor. */
-export const collectionPage = ({
-  limit,
-  cursor,
-}: {
-  limit?: number
-  cursor?: string
-}) => ({
-  limit: Math.min(Math.max(limit ?? 20, 1), 100),
-  offset: cursor === undefined ? 0 : Number(cursor),
-})
-
-/** A search for the text itself: the wildcards in it are plain characters. */
-export const collectionSearchPattern = (search: string): string =>
-  \`%\${collectionLikeText(search)}%\`
 
 /** A caller, as the generated functions need to know one. */
 type CollectionSession = {
