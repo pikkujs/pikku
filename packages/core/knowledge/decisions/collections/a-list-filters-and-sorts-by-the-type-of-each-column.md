@@ -12,9 +12,11 @@ tags: [collections, list, filter, sort]
 a picture only for `isEmpty`, and not for sort). `pii` and secret, hashed,
 sealed and json columns are never filterable, sortable or in a row, and naming
 one in `list.filter` or `list.sort` fails the build. `false` turns filtering or
-sorting off, and a list of columns restricts it. A collection with `publicRead`
-and an addon's collection are not defaulted: only the fields the author lists,
-because a filter on any column is a value oracle for a reader with no session.
+sorting off, and a list of columns restricts it. An addon's collection
+is not defaulted: only the fields its handlers know. A collection with
+`publicRead` is defaulted like any other: `publicRead` only makes image links
+lasting, every generated collection function still needs a signed-in session,
+so excluding it protected nothing and left its Filter panel empty.
 
 The operators come from the column's type: `equals`, `not`, `in`, `notIn`,
 `isEmpty` everywhere (not on the primary key); `gt`, `gte`, `lt`, `lte` and

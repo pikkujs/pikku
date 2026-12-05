@@ -387,10 +387,10 @@ const buildCollection = (
   const listEntry = isRecord(entry.list) ? entry.list : {}
   if (!isRecord(entry.list)) refuse(`'list' must say which columns it shows`)
   unknown(listEntry, LIST_SETTINGS, 'list setting')
-  // A collection the public site reads lists the fields it shows and no more,
-  // and an addon's handlers filter by what they were written for.
-  const publicRead = entry.publicRead === true
-  const defaulted = !publicRead && !input.addon
+  // An addon's handlers filter by what they were written for. A collection
+  // with `publicRead` is defaulted like any other: `publicRead` only makes
+  // image links lasting, and every generated function needs a session.
+  const defaulted = !input.addon
   /** `undefined` is left to the default, `false` is none. */
   const optionalList = (key: 'filter' | 'sort') =>
     listEntry[key] === false
