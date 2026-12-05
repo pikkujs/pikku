@@ -133,7 +133,11 @@ func (s *Context) addHarness(node *ast.Node) {
 		return
 	}
 
-	agent, ok := s.harnessModel(objectProperty(obj, "agent"), fmt.Sprintf("Harness '%s' has no agent model", name))
+	agent, ok := s.harnessAgent(objectProperty(obj, "agent"), name)
+	if !ok {
+		return
+	}
+	writes, ok := s.harnessStrings(obj, "writes", "Harness '"+name+"'")
 	if !ok {
 		return
 	}
@@ -143,7 +147,7 @@ func (s *Context) addHarness(node *ast.Node) {
 	}
 	s.harnessState().HarnessesMeta.Set(name, &state.HarnessMeta{
 		Name: name, Description: truthyString(description), Harness: true,
-		Agent: state.HarnessAgentMeta{Model: agent}, Gates: gates,
+		Agent: *agent, Gates: gates, Writes: writes,
 		SourceFile: sourceFile, ExportedName: exportedName,
 	})
 }
@@ -172,6 +176,173 @@ func (s *Context) addHarnessGateAgent(obj *ast.Node, name, description, sourceFi
 		Model: model, Goal: goal, FailOn: failOn,
 		SourceFile: sourceFile, ExportedName: exportedName,
 	})
+}
+
+// harnessAgent reads a harness's agent: its model and whatever else of the
+// profile it declares, each of which has to be readable from source.
+func (s *Context) harnessAgent(obj *ast.Node, harnessName string) (*state.HarnessAgentMeta, bool) {
+	model, ok := s.harnessModel(obj, fmt.Sprintf("Harness '%s' has no agent model", harnessName))
+	if !ok {
+		return nil, false
+	}
+	label := "Harness '" + harnessName + "' agent"
+	agent := &state.HarnessAgentMeta{Model: model}
+	if agent.Prompt, ok = s.harnessString(obj, "prompt", label); !ok {
+		return nil, false
+	}
+	if agent.Tools, ok = s.harnessString(obj, "tools", label); !ok {
+		return nil, false
+	}
+	if agent.Skills, ok = s.harnessStrings(obj, "skills", label); !ok {
+		return nil, false
+	}
+	if agent.Extensions, ok = s.harnessStrings(obj, "extensions", label); !ok {
+		return nil, false
+	}
+	if agent.Env, ok = s.harnessStringMap(obj, "env", label); !ok {
+		return nil, false
+	}
+	talk, ok := s.harnessObject(obj, "talk", label)
+	if !ok {
+		return nil, false
+	}
+	if talk != nil {
+		agent.Talk = &state.HarnessTalkMeta{}
+		if agent.Talk.Prompt, ok = s.harnessString(talk, "prompt", label+" talk"); !ok {
+			return nil, false
+		}
+		if agent.Talk.Tools, ok = s.harnessString(talk, "tools", label+" talk"); !ok {
+			return nil, false
+		}
+	}
+	servers, ok := s.harnessObject(obj, "mcp", label)
+	if !ok {
+		return nil, false
+	}
+	if servers != nil {
+		agent.MCP = map[string]*state.HarnessMCPMeta{}
+		for _, property := range servers.AsObjectLiteralExpression().Properties.Nodes {
+			server, name, ok := namedProperty(property)
+			if !ok || !ast.IsObjectLiteralExpression(server) {
+				s.notStatic(label+" mcp", property)
+				return nil, false
+			}
+			at := label + " mcp server '" + name + "'"
+			meta := &state.HarnessMCPMeta{}
+			if meta.Command, ok = s.harnessString(server, "command", at); !ok {
+				return nil, false
+			}
+			if meta.URL, ok = s.harnessString(server, "url", at); !ok {
+				return nil, false
+			}
+			if meta.Description, ok = s.harnessString(server, "description", at); !ok {
+				return nil, false
+			}
+			if meta.Args, ok = s.harnessStrings(server, "args", at); !ok {
+				return nil, false
+			}
+			if meta.Env, ok = s.harnessStringMap(server, "env", at); !ok {
+				return nil, false
+			}
+			if (meta.Command == "") == (meta.URL == "") {
+				s.Log.Critical(diag.InvalidValue, at+" needs either a command or a url.")
+				return nil, false
+			}
+			agent.MCP[name] = meta
+		}
+	}
+	return agent, true
+}
+
+func (s *Context) notStatic(label string, n *ast.Node) {
+	s.Log.Critical(diag.InvalidValue, label+" is not readable from source: `"+tsutil.NodeText(n)+
+		"`. Write it as a literal: whoever runs the harness reads it from the meta.")
+}
+
+// namedProperty is the value and name of a `name: value` property.
+func namedProperty(property *ast.Node) (*ast.Node, string, bool) {
+	if !ast.IsPropertyAssignment(property) {
+		return nil, "", false
+	}
+	name := property.Name()
+	if !ast.IsIdentifier(name) && !ast.IsStringLiteral(name) {
+		return nil, "", false
+	}
+	return tsutil.UnwrapAs(property.Initializer()), name.Text(), true
+}
+
+// harnessProperty is the value assigned to name: nil when the property is
+// absent, and not ok when it is written in a way that cannot be read.
+func (s *Context) harnessProperty(obj *ast.Node, name, label string) (*ast.Node, bool) {
+	for _, property := range obj.AsObjectLiteralExpression().Properties.Nodes {
+		if ast.IsSpreadAssignment(property) {
+			continue
+		}
+		if n := property.Name(); n == nil || (!ast.IsIdentifier(n) && !ast.IsStringLiteral(n)) || n.Text() != name {
+			continue
+		}
+		value, _, ok := namedProperty(property)
+		if !ok {
+			s.notStatic(label+" "+name, property)
+			return nil, false
+		}
+		return value, true
+	}
+	return nil, true
+}
+
+func (s *Context) harnessString(obj *ast.Node, name, label string) (string, bool) {
+	value, ok := s.harnessProperty(obj, name, label)
+	if !ok || value == nil {
+		return "", ok
+	}
+	if !ast.IsStringLiteral(value) && !ast.IsNoSubstitutionTemplateLiteral(value) {
+		s.notStatic(label+" "+name, value)
+		return "", false
+	}
+	return value.Text(), true
+}
+
+func (s *Context) harnessStrings(obj *ast.Node, name, label string) (*[]string, bool) {
+	value, ok := s.harnessProperty(obj, name, label)
+	if !ok || value == nil {
+		return nil, ok
+	}
+	list, ok := literalStrings(value)
+	if !ok {
+		s.notStatic(label+" "+name, value)
+		return nil, false
+	}
+	return &list, true
+}
+
+func (s *Context) harnessObject(obj *ast.Node, name, label string) (*ast.Node, bool) {
+	value, ok := s.harnessProperty(obj, name, label)
+	if !ok || value == nil {
+		return nil, ok
+	}
+	if !ast.IsObjectLiteralExpression(value) {
+		s.notStatic(label+" "+name, value)
+		return nil, false
+	}
+	return value, true
+}
+
+func (s *Context) harnessStringMap(obj *ast.Node, name, label string) (map[string]string, bool) {
+	value, ok := s.harnessObject(obj, name, label)
+	if !ok || value == nil {
+		return nil, ok
+	}
+	out := map[string]string{}
+	for _, property := range value.AsObjectLiteralExpression().Properties.Nodes {
+		entry, key, ok := namedProperty(property)
+		if !ok || !ast.IsStringLiteral(entry) {
+			s.notStatic(label+" "+name, property)
+			return nil, false
+		}
+		out[key] = entry.Text()
+	}
+	return out, true
 }
 
 // harnessModel reads the string literal `model` of obj.

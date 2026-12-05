@@ -19,6 +19,11 @@
 //   tool-hang starts a tool and never ends it
 //   chatter   prints a line every 50 ms forever
 //
+// In `--mode rpc` the message is the first `prompt` command on stdin; every later one is a steer, answered
+// at once and kept. A step with `awaitSteer` holds its turn until one arrives. The run ends with
+// `agent_settled`, and the process exits when stdin closes. `--fork <file>` copies that session's
+// entries into the new one.
+//
 // `auth check --provider <p> --model <m> --json [--no-refresh]` prints the JSON in the file FAKE_PI_AUTH
 // (`{ "status": "ready" }` when unset; a `code` field there is its exit code) and appends what it
 // was asked to FAKE_PI_AUTH_LOG.
@@ -69,6 +74,7 @@ const VALUED = new Set([
   '--skill',
   '--append-system-prompt',
   '-e',
+  '--fork',
 ])
 for (let i = 0; i < argv.length; i++) {
   const arg = argv[i]
@@ -92,13 +98,49 @@ for (const required of [
   '--model',
 ])
   if (!one(required)) fail(`fake-pi: ${required} is required`)
-if (one('--mode') !== 'json') fail('fake-pi: only --mode json')
-if (!flags['-p'] && !flags['--print']) fail('fake-pi: only -p')
+const rpc = one('--mode') === 'rpc'
+if (!rpc && one('--mode') !== 'json') fail('fake-pi: only --mode json or rpc')
+if (!rpc && !flags['-p'] && !flags['--print']) fail('fake-pi: only -p')
 
 const files = positional
   .filter((arg) => arg.startsWith('@'))
   .map((a) => a.slice(1))
-const message = positional.filter((arg) => !arg.startsWith('@')).join('\n')
+const steers = []
+let onSteer = () => {}
+let inputClosed
+const closed = new Promise((done) => (inputClosed = done))
+let first
+const prompted = new Promise((done) => (first = done))
+if (rpc) {
+  let rest = ''
+  let started = false
+  process.stdin.on('data', (chunk) => {
+    const lines = (rest + chunk).split('\n')
+    rest = lines.pop()
+    for (const line of lines) {
+      const command = JSON.parse(line)
+      const reply = (disposition) =>
+        process.stdout.write(
+          `${JSON.stringify({ type: 'response', id: command.id, command: command.type, success: true, data: { disposition } })}\n`
+        )
+      if (command.type !== 'prompt') reply('handled')
+      else if (!started) {
+        started = true
+        reply('started')
+        first(command)
+      } else {
+        steers.push(command.message)
+        reply('queued')
+        onSteer()
+      }
+    }
+  })
+  process.stdin.on('end', () => inputClosed())
+}
+const promptCommand = rpc ? await prompted : undefined
+const message = rpc
+  ? promptCommand.message
+  : positional.filter((arg) => !arg.startsWith('@')).join('\n')
 const sessionId = one('--session-id')
 const sessionDir = one('--session-dir')
 const cwd = process.cwd()
@@ -138,14 +180,30 @@ if (sessionFile) {
     )
     .map((entry) => entry.message.content)
 } else {
-  process.stderr.write(
-    `Warning: No project session found with id '${sessionId}'; creating a new session with that id.\n`
-  )
+  let copied = []
+  if (one('--fork')) {
+    if (!existsSync(one('--fork')))
+      fail(`Error: No session found matching '${one('--fork')}'`, 1)
+    copied = readFileSync(one('--fork'), 'utf8')
+      .split('\n')
+      .filter(Boolean)
+      .slice(1)
+    history = copied
+      .map((line) => JSON.parse(line))
+      .filter((entry) => entry.message?.role === 'user')
+      .map((entry) => entry.message.content)
+  } else
+    process.stderr.write(
+      `Warning: No project session found with id '${sessionId}'; creating a new session with that id.\n`
+    )
   mkdirSync(sessionDir, { recursive: true })
   sessionFile = join(sessionDir, `2026-11-23T00-00-00-000Z_${sessionId}.jsonl`)
   writeFileSync(
     sessionFile,
-    `${JSON.stringify({ type: 'session', version: 3, id: sessionId, cwd })}\n`
+    [
+      JSON.stringify({ type: 'session', version: 3, id: sessionId, cwd }),
+      ...copied,
+    ].join('\n') + '\n'
   )
 }
 appendFileSync(
@@ -182,6 +240,8 @@ if (log) {
       systemPrompt: one('--append-system-prompt') ?? null,
       flags: Object.keys(flags).sort(),
       files,
+      images: promptCommand?.images?.map((image) => image.mimeType) ?? [],
+      fork: one('--fork') ?? null,
       message,
       history,
       envKeys: Object.keys(process.env).sort(),
@@ -227,6 +287,9 @@ print({ type: 'agent_start' })
 switch (mode) {
   case 'ok': {
     print({ type: 'tool_execution_start', toolCallId: 't1', toolName: 'write' })
+    if (step.awaitSteer && !steers.length)
+      await new Promise((done) => (onSteer = done))
+    if (steers.length) step = { ...step, say: `heard: ${steers.join(' | ')}` }
     if (step.run)
       await new Promise((done) =>
         spawn('sh', ['-c', step.run], { cwd, stdio: 'ignore' }).once(
@@ -260,6 +323,10 @@ switch (mode) {
         stdio: ['ignore', 'inherit', 'inherit'],
       }).unref()
     print({ type: 'agent_end' })
+    if (rpc) {
+      print({ type: 'agent_settled' })
+      await closed
+    }
     process.exit(step.code ?? 0)
   }
   case 'exit':

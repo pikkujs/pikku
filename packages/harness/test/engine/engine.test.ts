@@ -1275,3 +1275,52 @@ describe('what a run is identified by', () => {
     )
   })
 })
+
+describe('what the agent may change', () => {
+  test('a commit outside the writes fails the attempt and goes back to the agent; putting it back passes', async () => {
+    const repo = await changesetRepo({
+      'src/a.ts': 'export const a = 0\n',
+      'secrets.txt': 'original\n',
+    })
+    let gateRuns = 0
+    const gate = scriptedGate('look', () => {
+      gateRuns++
+      return []
+    })
+    const { agent, calls } = scriptedAgent(repo, [
+      { 'src/a.ts': 'export const a = 1\n', 'secrets.txt': 'changed\n' },
+      { 'secrets.txt': 'original\n' },
+    ])
+    const { result } = await run(
+      repo,
+      { name: 'cli', gates: [gate.gate], writes: ['src/**'] },
+      agent
+    )
+    assert.equal(result.status, 'done')
+    assert.equal(result.attempts, 2)
+    assert.match(calls[1]!.feedback!, /secrets\.txt/)
+    assert.match(calls[1]!.feedback!, /harness\/outside-writes/)
+  })
+
+  test('what a fixer gate writes is allowed', async () => {
+    const repo = await changesetRepo({ 'src/a.ts': 'export  const a = 1\n' })
+    const { result } = await run(
+      repo,
+      { name: 'cli', gates: [fakeFormatter], writes: ['docs/**'] },
+      scriptedAgent(repo, [{ 'src/a.ts': 'export   const a = 2\n' }]).agent
+    )
+    assert.equal(result.status, 'done')
+  })
+
+  test('without writes nothing is refused', async () => {
+    const repo = await changesetRepo({ 'src/a.ts': 'export const a = 0\n' })
+    const { result } = await run(
+      repo,
+      { name: 'cli', gates: [fakeFormatter] },
+      scriptedAgent(repo, [
+        { 'src/a.ts': 'export const a = 1\n', 'any.txt': 'x\n' },
+      ]).agent
+    )
+    assert.equal(result.status, 'done')
+  })
+})

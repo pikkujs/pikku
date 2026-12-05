@@ -54,6 +54,47 @@
           "sourceFile": "<fixture>/src/gates.ts",
           "exportedName": "repeatedSpreadHarness"
         },
+        "profile": {
+          "name": "profile",
+          "description": "Declares its whole agent",
+          "harness": true,
+          "agent": {
+            "model": "default",
+            "prompt": "agent/prompt.md",
+            "skills": ["agent/skill"],
+            "tools": "read,bash,edit,write",
+            "extensions": ["agent/extension.mjs"],
+            "mcp": {
+              "blender": {
+                "command": "uvx",
+                "args": ["blender-mcp"],
+                "env": {
+                  "DISABLE_TELEMETRY": "true"
+                },
+                "description": "Drives Blender"
+              },
+              "docs": {
+                "url": "https://example.com/mcp"
+              }
+            },
+            "env": {
+              "MODE": "build",
+              "with-dash": "yes"
+            },
+            "talk": {
+              "prompt": "agent/talk.md",
+              "tools": "read"
+            }
+          },
+          "gates": [
+            {
+              "name": "lint"
+            }
+          ],
+          "writes": ["design.json", "artifacts/**"],
+          "sourceFile": "<fixture>/src/gates.ts",
+          "exportedName": "profileHarness"
+        },
         "typo": {
           "name": "typo",
           "description": "Lists a gate nobody declares",
@@ -211,6 +252,21 @@
       "level": "critical",
       "code": "PKU124",
       "message": "Harness 'selfSpread' lists gates that are not readable from source: `selfSpread`. Use a gate name, a declared gate or gate agent (optionally `.with({ failOn })`), or a spread of a const array of these."
+    },
+    {
+      "level": "critical",
+      "code": "PKU124",
+      "message": "Harness 'computedPrompt' agent prompt is not readable from source: `promptPath()`. Write it as a literal: whoever runs the harness reads it from the meta."
+    },
+    {
+      "level": "critical",
+      "code": "PKU124",
+      "message": "Harness 'emptyServer' agent mcp server 'nothing' needs either a command or a url."
+    },
+    {
+      "level": "critical",
+      "code": "PKU124",
+      "message": "Harness 'computedWrites' writes is not readable from source: `paths`. Write it as a literal: whoever runs the harness reads it from the meta."
     },
     {
       "level": "critical",

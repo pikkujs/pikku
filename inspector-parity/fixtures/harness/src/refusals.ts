@@ -79,3 +79,27 @@ export const selfSpreadHarness = pikkuHarness({
   agent: { model: 'default' },
   gates: selfSpread,
 })
+
+const promptPath = () => 'agent/prompt.md'
+
+export const computedPromptHarness = pikkuHarness({
+  name: 'computedPrompt',
+  description: 'Builds its prompt path at run time',
+  agent: { model: 'default', prompt: promptPath() },
+  gates: ['check'],
+})
+
+export const emptyServerHarness = pikkuHarness({
+  name: 'emptyServer',
+  description: 'Names an MCP server with nothing to connect to',
+  agent: { model: 'default', mcp: { nothing: { description: 'x' } } as any },
+  gates: ['check'],
+})
+
+export const computedWritesHarness = pikkuHarness({
+  name: 'computedWrites',
+  description: 'Builds its writes at run time',
+  agent: { model: 'default' },
+  gates: ['check'],
+  writes: paths,
+})
