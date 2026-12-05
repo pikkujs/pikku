@@ -236,7 +236,20 @@ export class TemplateEmailService implements ProjectEmailService {
 }
 ```
 
-Declare `emailService: ProjectEmailService` in the project's `SingletonServices` and construct it in `services.ts`. `pikku dev` supplies a `LocalEmailService` of its own, which logs the send without rendering it, so check rendering with a test.
+Declare `emailService: ProjectEmailService` in the project's `SingletonServices`. What a runtime passes in as `existingServices.emailService` is only the transport (`pikku dev` and `pikku serve` pass one that logs and sends nothing), so wrap it rather than taking it in place of yours:
+
+```ts
+const emailService = new TemplateEmailService(
+  existingServices?.emailService ?? new LocalEmailService()
+)
+```
+
+```jsonc
+// pikku.config.json: replacing a service the runtime passed in is deliberate here
+{ "allowShadowedServices": ["emailService"] }
+```
+
+`existingServices?.emailService ?? new TemplateEmailService()` is the wrong way round: under `pikku dev` nothing is rendered. To send for real from a local run, prefer your provider over the passed-in transport when it is configured.
 
 An email sent because something happened is a step in a `pikkuWorkflowFunc`, started with `rpc.startWorkflow`, even with one step, so a failed send shows and can retry. A function never sends one inline. An auth callback such as `sendMagicLink` runs inside the auth request: keep that endpoint synchronous and hand only the send to a workflow from the callback.
 

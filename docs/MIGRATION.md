@@ -1352,7 +1352,7 @@ Sessionless agent threads are no longer shared (core 0.12.74 `afef587`). Reading
 
 **What:** `pikku emails` (`generate`, `init`, `catalog`, `add`) and `pikku meta emails` are removed, as are `renderEmail` and the email metadata accessors in `@pikku/core`, the catalogue in `@pikku/code-edit/emails`, and the re-branding of `emails/theme.json` by `pikku ui theme apply`. A config that sets `emailTemplatesDir` is refused.
 
-**Write instead:** a `packages/emails` workspace package of React components built with `react-email` and `@pikku/emails`, which inlines `className` styles from the project theme at build. Your email service calls the package's render function when it sends. The `pikku-emails` skill has the whole package.
+**Write instead:** a `packages/emails` workspace package of React components built with `react-email` and `@pikku/emails`, which inlines `className` styles from the project theme at build. Your email service calls the package's render function when it sends, and wraps the transport the runtime passes in: `new TemplateEmailService(existingServices?.emailService ?? new Resend())`, with `"allowShadowedServices": ["emailService"]` in `pikku.config.json`. Written the other way round (`existingServices?.emailService ?? new TemplateEmailService()`), `pikku dev` renders nothing. The `pikku-emails` skill has the whole package.
 
 **To find affected code:** search for `emailTemplatesDir`, `pikku-emails.gen` and `renderEmailTemplate`.
 
