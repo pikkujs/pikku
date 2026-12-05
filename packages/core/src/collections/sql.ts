@@ -87,6 +87,8 @@ export const collectionFilter = (
 
 const DIGITS = '0123456789'.split('')
 const NO_DIGIT = 1000000000
+/** How many characters of a text a sort looks at. */
+const SORT_PREFIX = 200
 // The position of the first digit of a text, which is a large number when it has none.
 const firstDigit = (rest: string) =>
   `min(${DIGITS.map((d) => `coalesce(nullif(instr(${rest}, '${d}'), 0), ${NO_DIGIT})`).join(', ')})`
@@ -100,8 +102,11 @@ const firstDigit = (rest: string) =>
  */
 export const collectionNaturalKeys = (
   db: CollectionDatabase,
-  text: ReturnType<typeof sql>
+  column: ReturnType<typeof sql>
 ) => {
+  // A long text orders by its first characters, so a long body full of digits
+  // does not make the key of every row expensive.
+  const text = sql`substr(cast(${column} as text), 1, ${sql.raw(String(SORT_PREFIX))})`
   const { adapter } = db.getExecutor()
   if (adapter instanceof SqliteAdapter) {
     const at = firstDigit('"rest"')
