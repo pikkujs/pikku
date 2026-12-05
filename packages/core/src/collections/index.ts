@@ -51,6 +51,11 @@ export type CollectionImageField = CollectionFieldTexts & {
    * record takes.
    */
   maxBytes: number
+  /**
+   * Whether the stored files get links that never expire. Defaults to whether
+   * the collection has `publicRead`.
+   */
+  public?: boolean
 }
 
 /** A column with `references`, whose target is itself a collection. */
@@ -144,6 +149,13 @@ export interface CollectionShape<Column extends string> {
   thumbnail?: Column
   /** A column shown as a record's state. */
   badge?: Column
+  /**
+   * The app's site shows these records to visitors who are not signed in.
+   * The images of the collection then get links that never expire, so the
+   * site can show them. Without it they are private, with short-lived links.
+   * An image field can say otherwise with its own `public`.
+   */
+  publicRead?: true
   list: {
     columns: readonly Column[]
     /** Listed columns a caller may filter on. */
@@ -301,6 +313,8 @@ export interface CollectionDescription {
   functions: {
     list: string
     get: string
+    /** Counts what points at a record, when anything can. */
+    links?: string
     create?: string
     update?: string
     delete?: string
@@ -318,6 +332,8 @@ export interface CollectionDescription {
   pii: string[]
   /** Tables whose rows are deleted or cleared along with a record. */
   deletesAlso: string[]
+  /** The collections, and the field of each, whose records point at this one's, for those the caller may read. */
+  linkedFrom: { collection: string; field: string }[]
   fields: CollectionFieldDescription[]
 }
 

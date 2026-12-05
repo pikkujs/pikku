@@ -375,6 +375,132 @@ for (const engine of ['sqlite', 'postgres'] as Engine[]) {
         await refusedWith(404, 'deleteCollectionOffering', { id: row.id })
       })
 
+      const fieldsOf = (answer: { body: any }) =>
+        (answer.body?.payload?.fields ?? []).map(
+          (f: { path: string[]; rule: string; limit?: number }) =>
+            `${f.path.at(-1) ?? ''}:${f.rule}${f.limit === undefined ? '' : `:${f.limit}`}`
+        )
+
+      test('a refused create names each field and why', async () => {
+        const empty = await refusedWith(422, 'createCollectionOffering', {
+          values: {},
+        })
+        const fields = fieldsOf(empty)
+        assert.ok(fields.includes('slug:required'), fields.join())
+        assert.ok(fields.includes('title:required'), fields.join())
+        const blank = await refusedWith(422, 'createCollectionOffering', {
+          values: values({ title: '' }),
+        })
+        assert.ok(fieldsOf(blank).includes('title:minLength:1'))
+        const blankTitle = await refusedWith(422, 'createCollectionOffering', {
+          values: values({ title: '   ' }),
+        })
+        assert.deepEqual(fieldsOf(blankTitle), ['title:pattern'])
+        const spaces = await refusedWith(422, 'createCollectionTherapist', {
+          values: { name: '   ' },
+        })
+        assert.deepEqual(fieldsOf(spaces), ['name:pattern'])
+        const nameless = await refusedWith(422, 'createCollectionTherapist', {
+          values: { name: '' },
+        })
+        assert.ok(fieldsOf(nameless).includes('name:minLength:1'))
+      })
+
+      test('a refused patch names the field, and an empty one says nothing changed', async () => {
+        const cleared = await refusedWith(422, 'updateCollectionOffering', {
+          id: 'o-1',
+          patch: { title: '' },
+        })
+        assert.deepEqual(fieldsOf(cleared).sort(), [
+          'title:minLength:1',
+          'title:pattern',
+        ])
+        const letters = await refusedWith(422, 'updateCollectionOffering', {
+          id: 'o-1',
+          patch: { position: 'abc' },
+        })
+        assert.deepEqual(fieldsOf(letters), ['position:type'])
+        const nothing = await refusedWith(422, 'updateCollectionOffering', {
+          id: 'o-1',
+          patch: {},
+        })
+        assert.deepEqual(fieldsOf(nothing), [':nothingChanged'])
+      })
+
+      test('a taken value is named by its field', async () => {
+        const taken = await refusedWith(409, 'createCollectionOffering', {
+          values: values({ slug: 'breath' }),
+        })
+        assert.deepEqual(fieldsOf(taken), ['slug:taken'])
+        const row = await create()
+        const again = await refusedWith(409, 'updateCollectionOffering', {
+          id: row.id,
+          patch: { slug: 'breath' },
+        })
+        assert.deepEqual(fieldsOf(again), ['slug:taken'])
+      })
+
+      test('a taken value in a two-word field is named by the field, not the column', async () => {
+        const row = await create({ urlSlug: 'summer-retreat' })
+        const taken = await refusedWith(409, 'createCollectionOffering', {
+          values: values({ urlSlug: 'summer-retreat' }),
+        })
+        assert.deepEqual(fieldsOf(taken), ['urlSlug:taken'])
+        const other = await create()
+        const again = await refusedWith(409, 'updateCollectionOffering', {
+          id: other.id,
+          patch: { urlSlug: 'summer-retreat' },
+        })
+        assert.deepEqual(fieldsOf(again), ['urlSlug:taken'])
+        assert.equal((await get(row.id)).urlSlug, 'summer-retreat')
+      })
+
+      test('a link to a record that is gone is named by its field', async () => {
+        const gone = await refusedWith(422, 'createCollectionOffering', {
+          values: values({ therapistId: 'nobody-here' }),
+        })
+        assert.deepEqual(fieldsOf(gone), ['therapistId:linkGone'])
+      })
+
+      test('a record others point at is not deleted, and the answer says what points at it', async () => {
+        const made = await ok('createCollectionTherapist', {
+          values: { name: 'Linked' },
+        })
+        const therapist = made.row.id
+        await create({ therapistId: therapist })
+        await create({ therapistId: therapist })
+        const links = await ok('countCollectionTherapistLinks', {
+          id: therapist,
+        })
+        assert.deepEqual(links.linked, [
+          {
+            collection: 'offering',
+            label: 'Offerings',
+            field: 'therapistId',
+            count: 2,
+          },
+        ])
+        const refused = await refusedWith(
+          409,
+          'deleteCollectionTherapist',
+          { id: therapist },
+          'a linked therapist'
+        )
+        assert.deepEqual(refused.body.payload.linked, links.linked)
+        await ok('getCollectionTherapist', { id: therapist })
+      })
+
+      test('a record nobody points at is deleted', async () => {
+        const made = await ok('createCollectionTherapist', {
+          values: { name: 'Alone' },
+        })
+        assert.deepEqual(
+          await ok('countCollectionTherapistLinks', { id: made.row.id }),
+          { linked: [] }
+        )
+        await ok('deleteCollectionTherapist', { id: made.row.id })
+      })
+
       test('records each change by field name, never by value', async () => {
         const start = (await app.audited()).length
         const row = await create({ title: 'PRIVATE-TITLE' })

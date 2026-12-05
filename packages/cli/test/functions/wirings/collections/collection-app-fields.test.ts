@@ -806,3 +806,158 @@ for (const engine of ['sqlite', 'postgres'] as Engine[]) {
     }
   )
 }
+
+for (const engine of ['sqlite', 'postgres'] as Engine[]) {
+  describe(
+    `generated images that a site shows, and the files a record lets go of, on ${engine}`,
+    { skip: !cliIsBuilt() },
+    () => {
+      let app: CollectionTestApp
+
+      before(async () => {
+        app = await CollectionTestApp.create(engine)
+        const edit = async (path: string, after: string, added: string) => {
+          const source = await app.read(path)
+          assert.ok(source.includes(after), after)
+          await app.write(path, source.replace(after, after + added))
+        }
+        // The therapists' page is read by visitors, so their photos are public.
+        await edit(
+          'db/tables.ts',
+          "name: { type: 'text', required: true },",
+          "\n      photoKey: { type: 'text' },"
+        )
+        await edit(
+          'db/collections.ts',
+          "label: 'Therapists',",
+          "\n    publicRead: true,\n    thumbnail: 'photoKey',"
+        )
+        const source = await app.read('db/collections.ts')
+        await app.write(
+          'db/collections.ts',
+          source.replace(
+            'edit: { name: true },',
+            "edit: { name: true, photoKey: { input: 'image', bucket: 'site', accept: ['image/png'], maxBytes: 2000 } },"
+          )
+        )
+        await app.build()
+        await app.grant({ super: ['collections'] })
+        await app.start()
+      })
+      after(async () => {
+        await app?.remove()
+      })
+
+      const ok = async (name: string, data: object) => {
+        const answer = await app.rpc(name, data, { user: 'super' })
+        assert.equal(answer.status, 200, `${name}: ${answer.text}`)
+        return answer.body
+      }
+      const photo = async () => {
+        const upload = await ok('createCollectionTherapistPhotoKeyUpload', {
+          for: 'create',
+          contentType: 'image/png',
+          byteLength: PNG.length,
+        })
+        const sent = await fetch(new URL(upload.uploadUrl, app.url), {
+          method: 'PUT',
+          headers: { 'content-type': 'image/png' },
+          body: new Uint8Array(PNG),
+        })
+        assert.equal(sent.status, 200, await sent.text())
+        return upload.fileKey as string
+      }
+
+      test('a collection visitors read has public links that need no signature', async () => {
+        const key = await photo()
+        const { row } = await ok('createCollectionTherapist', {
+          values: { name: 'Public Ada', photoKey: key },
+        })
+        const { previewUrls } = await ok('getCollectionTherapist', {
+          id: row.id,
+        })
+        const url = new URL(previewUrls.photoKey, app.url)
+        assert.equal(url.search, '', 'a public link carries no signature')
+        const shown = await fetch(url)
+        assert.equal(shown.status, 200)
+        assert.deepEqual(Buffer.from(await shown.arrayBuffer()), PNG)
+      })
+
+      test('a list carries a link for the picture of each row, and none for a row without one', async () => {
+        const key = await photo()
+        const withPhoto = (
+          await ok('createCollectionTherapist', {
+            values: { name: 'Pictured', photoKey: key },
+          })
+        ).row
+        const without = (
+          await ok('createCollectionTherapist', { values: { name: 'Plain' } })
+        ).row
+        const list = await ok('listCollectionTherapist', { limit: 100 })
+        assert.ok(list.previewUrls[withPhoto.id].photoKey)
+        assert.equal(list.previewUrls[without.id].photoKey, null)
+      })
+
+      test('a file another record still names is kept when one lets go of it', async () => {
+        const shared = await photo()
+        const a = (
+          await ok('createCollectionTherapist', {
+            values: { name: 'Owner', photoKey: shared },
+          })
+        ).row
+        const b = (
+          await ok('createCollectionTherapist', {
+            values: { name: 'Borrower', photoKey: shared },
+          })
+        ).row
+        const url = new URL(
+          (await ok('getCollectionTherapist', { id: a.id })).previewUrls
+            .photoKey,
+          app.url
+        )
+        await ok('updateCollectionTherapist', {
+          id: b.id,
+          patch: { photoKey: null },
+        })
+        assert.equal((await fetch(url)).status, 200, 'still held by the owner')
+        await ok('deleteCollectionTherapist', { id: b.id })
+        assert.equal((await fetch(url)).status, 200)
+      })
+
+      test('the file a record lets go of is removed once the change is written', async () => {
+        const first = await photo()
+        const made = (
+          await ok('createCollectionTherapist', {
+            values: { name: 'Swap', photoKey: first },
+          })
+        ).row
+        const link = async () =>
+          new URL(
+            (await ok('getCollectionTherapist', { id: made.id })).previewUrls
+              .photoKey,
+            app.url
+          )
+        const before = await link()
+        assert.equal((await fetch(before)).status, 200)
+        const second = await photo()
+        await ok('updateCollectionTherapist', {
+          id: made.id,
+          patch: { photoKey: second },
+        })
+        assert.equal(
+          (await fetch(before)).status,
+          404,
+          'the replaced file is gone'
+        )
+        const current = await link()
+        assert.equal((await fetch(current)).status, 200)
+        await ok('deleteCollectionTherapist', { id: made.id })
+        assert.equal(
+          (await fetch(current)).status,
+          404,
+          "the deleted record's file is gone"
+        )
+      })
+    }
+  )
+}

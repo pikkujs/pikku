@@ -17,7 +17,8 @@ import {
   createFunction,
   deleteFunction,
   getFunction,
-  humanise,
+  defaultLabel,
+  linksFunction,
   listFunction,
   optionsFields,
   optionsFunction,
@@ -42,7 +43,7 @@ const describeField = (
   )
   return {
     name: column.name,
-    label: field?.label ?? humanise(column.name),
+    label: field?.label ?? defaultLabel(column.name, input),
     input: plainReference ? 'text' : input,
     editable: field !== undefined,
     required: Boolean(
@@ -112,6 +113,7 @@ const describeCollection = (
     functions: {
       list: listFunction(name),
       get: getFunction(name),
+      links: collection.linkedFrom.length > 0 ? linksFunction(name) : undefined,
       create: collection.create ? createFunction(name) : undefined,
       update: collection.edit ? updateFunction(name) : undefined,
       delete: collection.delete ? deleteFunction(name) : undefined,
@@ -133,6 +135,11 @@ const describeCollection = (
     groups: collection.groups,
     pii: collection.pii,
     deletesAlso: collection.delete ? collection.deletesAlso : [],
+    linkedFrom: collection.linkedFrom.flatMap((link) =>
+      link.collection
+        ? [{ collection: link.collection, field: link.column }]
+        : []
+    ),
     fields: fields.map((column) =>
       column === 'tags' && collection.tags
         ? describeTags(collection, collection.tags)

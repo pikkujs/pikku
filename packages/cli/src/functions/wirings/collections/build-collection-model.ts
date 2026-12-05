@@ -21,7 +21,7 @@ import type {
 } from './collection-model.types.js'
 import {
   collectionFunctionNames,
-  humanise,
+  defaultLabel,
   optionsFunction,
 } from './collection-names.js'
 
@@ -80,6 +80,7 @@ const COLLECTION_SETTINGS = [
   'create',
   'delete',
   'permissions',
+  'publicRead',
 ]
 const LIST_SETTINGS = ['columns', 'filter', 'sort', 'search']
 const CHECK_KEYS = ['read', 'create', 'edit', 'delete'] as const
@@ -89,7 +90,7 @@ const FIELD_SETTINGS: Record<string, string[]> = {
   richtext: ['input', 'label', 'help'],
   relation: ['input', 'label', 'help'],
   money: ['input', 'label', 'help', 'currency'],
-  image: ['input', 'label', 'help', 'bucket', 'accept', 'maxBytes'],
+  image: ['input', 'label', 'help', 'bucket', 'accept', 'maxBytes', 'public'],
 }
 const TAGS_SETTINGS = ['input', 'label', 'help', 'maxItems', 'maxLength']
 
@@ -393,6 +394,10 @@ const buildCollection = (
   }
   const create = entry.create === true
   const remove = entry.delete === true
+  if (entry.publicRead !== undefined && typeof entry.publicRead !== 'boolean') {
+    refuse(`'publicRead' must be true or false`)
+  }
+  const publicRead = entry.publicRead === true
 
   const fields: CollectionModelField[] = []
   let tags: CollectionsModelTags | undefined
@@ -488,14 +493,17 @@ const buildCollection = (
 
     const field: CollectionModelField = {
       name: column,
-      label:
-        typeof settings.label === 'string' ? settings.label : humanise(column),
+      label: '',
       help: typeof settings.help === 'string' ? settings.help : undefined,
       input:
         kind === 'derived'
           ? derivedInput(declared)
           : (kind as CollectionInputKind),
     }
+    field.label =
+      typeof settings.label === 'string'
+        ? settings.label
+        : defaultLabel(column, field.input)
 
     // Both are served by queries and files of the host's own, which an addon's
     // handlers do not offer.
@@ -550,10 +558,18 @@ const buildCollection = (
           `edit.${column}: an image key is up to ${keyLength} characters and the column holds ${declared.maxLength}`
         )
       }
+      if (
+        settings.public !== undefined &&
+        typeof settings.public !== 'boolean'
+      ) {
+        refuse(`edit.${column}: 'public' must be true or false`)
+      }
       field.image = {
         bucket: String(bucket),
         accept: Array.isArray(accept) ? (accept as CollectionImageType[]) : [],
         maxBytes: Number(maxBytes),
+        public:
+          typeof settings.public === 'boolean' ? settings.public : publicRead,
       }
     }
     if (kind === 'money') {
@@ -788,6 +804,8 @@ const buildCollection = (
     create,
     edit: editable.length > 0,
     delete: remove,
+    publicRead,
+    linkedFrom: [],
     fields,
     readRelations: [],
     checks,
@@ -977,6 +995,26 @@ const checkAcrossCollections = (
       }
     }
     collection.deletesAlso = [...new Set(effects)]
+    if (!collection.from && !input.addon) {
+      collection.linkedFrom = Object.entries(input.tables).flatMap(
+        ([table, declaration]) =>
+          Object.entries(declaration.columns).flatMap(([column, entry]) =>
+            entry.references?.split('.')[0] === collection.name &&
+            entry.references.split('.')[1] === collection.primaryKey
+              ? [
+                  {
+                    table,
+                    column,
+                    collection:
+                      byName.get(table) && !byName.get(table)!.from
+                        ? table
+                        : null,
+                  },
+                ]
+              : []
+          )
+      )
+    }
     // An addon's delete handler is written for what goes with a record.
     if (
       !collection.from &&
@@ -1020,7 +1058,7 @@ const findReadRelations = (
       return [
         {
           name,
-          label: humanise(name),
+          label: defaultLabel(name, 'relation'),
           input: 'relation' as const,
           target: target.name,
         },

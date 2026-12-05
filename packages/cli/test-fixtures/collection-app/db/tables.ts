@@ -31,6 +31,8 @@ export const tables = defineTables({
       therapistId: { type: 'key', references: 'therapist.id' },
       startsAt: { type: 'timestamp' },
       salesUrl: { type: 'text', format: 'url' },
+      // A unique column whose name is two words: the database says `url_slug`.
+      urlSlug: { type: 'string(80)', unique: true },
       internalCode: {
         type: 'text',
         required: true,
