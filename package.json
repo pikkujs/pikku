@@ -18,6 +18,7 @@
       "recipes/*",
       "!recipes/starter-template",
       "templates/*",
+      "templates/*/packages/*",
       "verifiers/*",
       "e2e",
       "e2e/packages/*",

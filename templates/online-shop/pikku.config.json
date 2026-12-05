@@ -9,7 +9,6 @@
     "**/dist/**",
     "snippets/**"
   ],
-  "emailTemplatesDir": "./emails",
   "packageMappings": {
     ".": "@pikku/example-online-shop"
   },

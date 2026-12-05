@@ -3,54 +3,63 @@ import {
   type EmailService,
   type SendEmailInput,
   type SendEmailResult,
+  type SendHTMLEmailInput,
+  type SendTemplateEmailInput,
+  type SendTextEmailInput,
 } from '@pikku/core/services'
 import {
-  renderEmailTemplate,
-  type EmailTemplateName,
-} from '../../.pikku/email/pikku-emails.gen.js'
+  renderEmail,
+  type EmailLocale,
+  type EmailTemplateRef,
+} from '@pikku/example-field-service-emails'
+
+export type ProjectEmailInput =
+  | SendTextEmailInput
+  | SendHTMLEmailInput
+  | (Omit<SendTemplateEmailInput, 'template'> & { template: EmailTemplateRef })
+
+/** The app's email service: a template can only be one the emails package has, with its data. */
+export interface ProjectEmailService {
+  // generic over `SendEmailInput` and narrowed in the parameter, or it stops being an `EmailService`
+  send<T extends SendEmailInput>(
+    input: T & ProjectEmailInput
+  ): Promise<SendEmailResult>
+}
 
 type GeneratedTemplateEmailServiceOptions = {
   delegate?: EmailService
-  defaultLocale?: string
+  defaultLocale?: EmailLocale
 }
 
-export class GeneratedTemplateEmailService implements EmailService {
+export class GeneratedTemplateEmailService implements ProjectEmailService {
   private readonly delegate: EmailService
-  private readonly defaultLocale: string
+  private readonly defaultLocale: EmailLocale
 
   constructor(options: GeneratedTemplateEmailServiceOptions = {}) {
     this.delegate = options.delegate ?? new LocalEmailService()
     this.defaultLocale = options.defaultLocale ?? 'en'
   }
 
-  async send(input: SendEmailInput): Promise<SendEmailResult> {
+  async send(input: ProjectEmailInput): Promise<SendEmailResult> {
     if (!('template' in input) || !input.template) {
       return this.delegate.send(input)
     }
 
-    const rendered = renderEmailTemplate({
-      name: input.template.name as EmailTemplateName,
-      locale: (input.template.locale ?? this.defaultLocale) as Parameters<
-        typeof renderEmailTemplate
-      >[0]['locale'],
-      data: input.template.data ?? {},
+    const { template, ...message } = input
+    const rendered = renderEmail({
+      ...template,
+      locale: template.locale ?? this.defaultLocale,
     })
 
     return this.delegate.send({
-      to: input.to,
-      from: input.from,
-      cc: input.cc,
-      bcc: input.bcc,
-      replyTo: input.replyTo,
-      attachments: input.attachments,
+      ...message,
       headers: {
-        ...(input.headers ?? {}),
-        'x-pikku-email-template': String(input.template.name),
-        'x-pikku-email-hash': rendered.hash,
+        ...message.headers,
+        'x-pikku-email-template': template.name,
       },
-      subject: rendered.subject,
+      subject: message.subject ?? rendered.subject,
       html: rendered.html,
-      ...(rendered.text ? { text: rendered.text } : {}),
+      text: rendered.text,
     })
   }
 }
