@@ -1,44 +1,63 @@
+import { execFile } from 'node:child_process'
+import { existsSync } from 'node:fs'
 import { readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { promisify } from 'node:util'
+
+type ProcessInfo = { startTime: string; group: number; zombie: boolean }
+
+const fromProc = async (pid: number): Promise<ProcessInfo | undefined> => {
+  const stat = await readFile(`/proc/${pid}/stat`, 'utf8')
+  // the command name (field 2) is in parentheses and may hold spaces or parentheses itself
+  const fields = stat.slice(stat.lastIndexOf(')') + 2).split(' ')
+  return {
+    startTime: fields[19]!,
+    group: Number(fields[2]),
+    zombie: fields[0] === 'Z',
+  }
+}
+
+const fromPs = async (pid: number): Promise<ProcessInfo | undefined> => {
+  const { stdout } = await promisify(execFile)(
+    '/bin/ps',
+    ['-o', 'pgid=,stat=,lstart=', '-p', String(pid)],
+    // the start time is compared as text, so it must not follow the caller's locale or time zone
+    { env: { LC_ALL: 'C', TZ: 'UTC' } }
+  )
+  const [group, state, ...started] = stdout.trim().split(/\s+/)
+  return started.length
+    ? {
+        startTime: started.join(' '),
+        group: Number(group),
+        zombie: state!.startsWith('Z'),
+      }
+    : undefined
+}
+
+const processInfo = (pid: number) =>
+  (existsSync('/proc/self/stat') ? fromProc(pid) : fromPs(pid)).catch(
+    () => undefined
+  )
 
 /**
- * A process's start time in clock ticks since boot (field 22 of `/proc/<pid>/stat`), which tells a
- * process from a later one given the same pid. Undefined where there is no `/proc` or no process.
+ * When a process started, which tells it from a later one given the same pid: clock ticks since boot
+ * where there is a `/proc`, else the date `ps` prints. Undefined where neither can say.
  */
 export const processStartTime = async (
   pid: number
-): Promise<string | undefined> => {
-  try {
-    const stat = await readFile(`/proc/${pid}/stat`, 'utf8')
-    // the command name (field 2) is in parentheses and may hold spaces or parentheses itself
-    const fields = stat.slice(stat.lastIndexOf(')') + 2).split(' ')
-    return fields[19]
-  } catch {
-    return undefined
-  }
-}
+): Promise<string | undefined> => (await processInfo(pid))?.startTime
 
-/** A process's group (field 5 of `/proc/<pid>/stat`); undefined where it cannot be read. */
+/** A process's group; undefined where it cannot be read. */
 export const processGroupOf = async (
   pid: number
 ): Promise<number | undefined> => {
-  try {
-    const stat = await readFile(`/proc/${pid}/stat`, 'utf8')
-    const group = Number(stat.slice(stat.lastIndexOf(')') + 2).split(' ')[2])
-    return Number.isInteger(group) && group > 0 ? group : undefined
-  } catch {
-    return undefined
-  }
+  const group = (await processInfo(pid))?.group
+  return group !== undefined && Number.isInteger(group) && group > 0
+    ? group
+    : undefined
 }
 
-const zombie = async (pid: number) => {
-  try {
-    const stat = await readFile(`/proc/${pid}/stat`, 'utf8')
-    return stat.slice(stat.lastIndexOf(')') + 2).startsWith('Z')
-  } catch {
-    return false
-  }
-}
+const zombie = async (pid: number) => (await processInfo(pid))?.zombie ?? false
 
 const signalled = (target: number, signal: NodeJS.Signals | 0) => {
   try {
@@ -207,6 +226,8 @@ export const clearOrphan = async (
     return { action: 'none' }
   }
   const startTime = await processStartTime(lock.pid)
+  // Where no start time can be read at all, nothing tells a leftover from a stranger: kill nothing.
+  const readable = (await processStartTime(process.pid)) !== undefined
   const same =
     lock.pid !== process.pid &&
     lock.startTime !== undefined &&
@@ -216,7 +237,9 @@ export const clearOrphan = async (
   // group of that number exists, so the group is still the one Pi led.
   const leftovers =
     !same &&
+    readable &&
     startTime === undefined &&
+    !signalled(lock.pid, 0) &&
     lock.pgid === lock.pid &&
     lock.pid !== process.pid &&
     groupAlive(lock.pgid)

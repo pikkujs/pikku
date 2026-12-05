@@ -3,21 +3,21 @@ import { spawn } from 'node:child_process'
 import { readdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { after, describe, test } from 'node:test'
-import { HarnessInfraError, type Finding } from '../../src/lib/finding.js'
+import { HarnessInfraError, type Finding } from '../../src/engine/finding.js'
 import {
   groupAlive,
   isAlive,
   processStartTime,
   readLock,
   stopGroup,
-} from '../../src/lib/process-group.js'
-import { redact } from '../../src/lib/redact.js'
+} from '../../src/engine/process-group.js'
+import { redact } from '../../src/engine/redact.js'
 import {
   cleanOutput,
   runCli,
   trimOutput,
   type Parse,
-} from '../../src/lib/run-cli.js'
+} from '../../src/engine/run-cli.js'
 import {
   FAKE_CLI,
   REPO_ROOT,
@@ -251,7 +251,7 @@ describe('tools: own process group and locks', () => {
       process.execPath,
       [
         '-e',
-        `import { runCli } from ${JSON.stringify(new URL('../../src/lib/run-cli.ts', import.meta.url).pathname)}
+        `import { runCli } from ${JSON.stringify(new URL('../../src/engine/run-cli.ts', import.meta.url).pathname)}
 await runCli(['spawn-sleep', ${JSON.stringify(pidFile)}], { cwd: ${JSON.stringify(dir)}, binary: ${JSON.stringify(FAKE_CLI)}, parse: () => [], timeoutMs: 60_000, lockDir: ${JSON.stringify(lockDir)} })`,
       ],
       { stdio: 'ignore' }
@@ -293,7 +293,7 @@ setInterval(() => {}, 1000)`
       [
         '-e',
         `import { spawn } from 'node:child_process'
-import { trackGroup } from ${JSON.stringify(new URL('../../src/lib/process-group.ts', import.meta.url).pathname)}
+import { trackGroup } from ${JSON.stringify(new URL('../../src/engine/process-group.ts', import.meta.url).pathname)}
 const leader = spawn(process.execPath, ['-e', ${JSON.stringify(leader)}], { detached: true, stdio: 'ignore' })
 trackGroup(leader.pid)
 setInterval(() => {}, 1000)`,

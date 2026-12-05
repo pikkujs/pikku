@@ -135,5 +135,6 @@ A rule that was chosen, and what it rules out.
 
 - [The empty PGlite snapshot lives in the user's cache, never in the project](the-pglite-snapshot-lives-in-the-user-cache.md) — Scratch PGlite databases start from a copy of an empty data directory kept under XDG_CACHE_HOME or ~/.cache, so a checked-out repository cannot supply the database
 - [scenario mutate uses Stryker only as a mutant generator](scenario-mutate-uses-stryker-only-as-a-mutant-generator.md) — Only the instrumenter is a dependency: Stryker's instrumented code breaks the inspector and the full package does not run in the compiled binary, so each mutant is spliced in and run through the real scenario command
+- [validate holds binary files to Git LFS without breaking existing projects](validate-holds-binaries-to-git-lfs.md) — Findings warn on a plain run so an upgrade breaks no CI; an unfetched pointer is an error only in release mode
 
 <!-- /pikku:knowledge-index -->
