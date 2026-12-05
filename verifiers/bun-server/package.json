@@ -10,7 +10,7 @@
     "@pikku/bun-server": "workspace:*",
     "@pikku/core": "workspace:*",
     "@pikku/schema-cfworker": "workspace:*",
-    "ws": "^8.22.0"
+    "ws": "^8.23.1"
   },
   "devDependencies": {
     "@pikku/cli": "workspace:*",

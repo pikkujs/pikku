@@ -25,7 +25,7 @@
     "@pikku/core": "^0.12.144"
   },
   "dependencies": {
-    "@slack/web-api": "^8.2.0"
+    "@slack/web-api": "^8.5.0"
   },
   "exports": {
     ".": "./dist/index.js",

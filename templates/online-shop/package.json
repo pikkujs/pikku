@@ -3,7 +3,7 @@
   "type": "module",
   "private": true,
   "dependencies": {
-    "@ai-sdk/openai-compatible": "^3.0.71",
+    "@ai-sdk/openai-compatible": "^3.0.98",
     "@pikku/addon-stripe": "^0.3.1",
     "@pikku/ai-vercel": "workspace:*",
     "@pikku/better-auth": "^0.12.67",
@@ -16,18 +16,18 @@
     "@pikku/schema-cfworker": "^0.12.9",
     "@pikku/websocket": "^0.12.7",
     "@standard-schema/spec": "^1.1.0",
-    "ai": "^7.0.143",
-    "better-auth": "^1.7.10",
-    "kysely": "^0.29.6",
+    "ai": "^7.0.188",
+    "better-auth": "^1.7.29",
+    "kysely": "^0.29.9",
     "zod": "^4"
   },
   "devDependencies": {
-    "@modelcontextprotocol/sdk": "1.32.1",
+    "@modelcontextprotocol/sdk": "1.32.2",
     "@pikku/cli": "^0.12.221",
     "@pikku/deploy-standalone": "workspace:*",
     "@pikku/playwright": "workspace:*",
     "@pikku/test": "^0.12.1",
-    "@playwright/test": "^1.64.1",
+    "@playwright/test": "^1.65.2",
     "@types/node": "^26",
     "tsx": "^4.23.15"
   },

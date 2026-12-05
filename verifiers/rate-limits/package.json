@@ -12,9 +12,9 @@
     "@pikku/kysely": "workspace:*",
     "@pikku/redis": "workspace:*",
     "@pikku/schema-cfworker": "workspace:*",
-    "better-sqlite3": "^13.0.3",
-    "ioredis": "^6.0.0",
-    "kysely": "^0.29.6"
+    "better-sqlite3": "^13.2.0",
+    "ioredis": "^6.1.1",
+    "kysely": "^0.29.9"
   },
   "devDependencies": {
     "@pikku/cli": "workspace:*",

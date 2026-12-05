@@ -13,7 +13,7 @@
     "@pikku/kysely-sqlite": "workspace:*",
     "@pikku/kysely-postgres": "workspace:*",
     "@pikku/schema-cfworker": "workspace:*",
-    "kysely": "^0.29.6"
+    "kysely": "^0.29.9"
   },
   "devDependencies": {
     "@pikku/cli": "workspace:*",

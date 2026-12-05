@@ -42,6 +42,26 @@ test('app code reaching past #pikku into @pikku/core is reported', async () => {
   ])
 })
 
+test('a better-auth older than Pikku supports is reported', async () => {
+  const app = join(root, 'apps', 'old-auth')
+  await mkdir(app, { recursive: true })
+  try {
+    await writeFile(
+      join(app, 'package.json'),
+      JSON.stringify({ dependencies: { 'better-auth': '^1.7.28' } })
+    )
+    const { findings } = await runValidate(root)
+    assert.deepStrictEqual(
+      findings
+        .filter((finding) => finding.id === 'better-auth-version-below-min')
+        .map((finding) => finding.severity),
+      ['error']
+    )
+  } finally {
+    await rm(join(root, 'apps'), { recursive: true, force: true })
+  }
+})
+
 test('pikku validate exits non-zero when it reports an error', () => {
   const run = spawnSync(
     'node',
