@@ -529,7 +529,7 @@
       },
       "peerDependencies": {
         "esbuild": ">=0.28.2 <1",
-        "kysely": "^0.29.6",
+        "kysely": "^0.29.0",
       },
       "optionalPeers": [
         "esbuild",
