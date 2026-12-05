@@ -8,6 +8,10 @@
  * answers with, and the contract of the handlers an addon ships.
  */
 import type { TablesDeclaration } from '../db/index.js'
+import type {
+  CollectionTimestampKind,
+  CollectionTimestamps,
+} from './timestamps.js'
 import type { CoreUserSession } from '../types/core.types.js'
 import type { FieldProblem, FieldRule } from '../errors/errors.js'
 import type {
@@ -218,7 +222,9 @@ export type CollectionDeclaration<Columns = Record<string, unknown>> =
     ? CollectionShape<string> & {
         edit?: Record<string, CollectionFieldDeclaration>
       }
-    : CollectionShape<ShownColumns<Columns>> & {
+    : // The created and updated dates are on every collection's table, whether
+      // or not the table declares them, so a list may name them.
+      CollectionShape<ShownColumns<Columns> | CollectionTimestampKind> & {
         edit?: {
           [Name in EditableColumns<Columns>]?: FieldFor<
             Columns[Name & keyof Columns]
@@ -322,6 +328,11 @@ export interface CollectionFieldDescription {
   filterable?: CollectionFilterOperator[]
   /** A list request may sort by this field. */
   sortable?: boolean
+  /**
+   * The server stamps it, and nobody writes it: the created date or the
+   * updated date every collection has.
+   */
+  system?: 'createdAt' | 'updatedAt'
 }
 
 /** What a list filter leaf compares a column with: `{ <column>: { <operator>: <value> } }`. */
@@ -357,6 +368,8 @@ export interface CollectionDescription {
   /** The addon that ships the collection, absent for the app's own. */
   from?: string
   primaryKey: string
+  /** The columns that hold the created and the updated date. */
+  timestamps: CollectionTimestamps
   title: string
   thumbnail?: string
   badge?: string
@@ -517,3 +530,5 @@ export interface CollectionConflictPayload {
   /** The collections whose records still refer to the one being deleted. */
   linked?: CollectionLinkCount[]
 }
+
+export * from './timestamps.js'

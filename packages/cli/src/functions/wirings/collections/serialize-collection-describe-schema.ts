@@ -48,6 +48,7 @@ const CollectionField = z.object({
   untrusted: z.boolean().optional(),
   filterable: z.array(CollectionFilterOperator).optional(),
   sortable: z.boolean().optional(),
+  system: z.enum(['createdAt', 'updatedAt']).optional(),
 })
 
 const Collection = z.object({
@@ -55,6 +56,10 @@ const Collection = z.object({
   label: z.string(),
   from: z.string().optional(),
   primaryKey: z.string(),
+  timestamps: z.object({
+    createdAt: z.string().optional(),
+    updatedAt: z.string().optional(),
+  }),
   title: z.string(),
   thumbnail: z.string().optional(),
   badge: z.string().optional(),

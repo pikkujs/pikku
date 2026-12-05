@@ -348,6 +348,7 @@ for (const engine of ['sqlite', 'postgres'] as Engine[]) {
         const list = await app.rpc('listCollectionOffering', {}, as('super'))
         assert.deepEqual(Object.keys(list.body.rows[0]).sort(), [
           'body',
+          'createdAt',
           'currency',
           'featured',
           'id',

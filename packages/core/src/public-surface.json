@@ -681,6 +681,8 @@
   ],
   "./db": ["defineTables"],
   "./collections": [
+    "COLLECTION_TIMESTAMP_KINDS",
+    "COLLECTION_TIMESTAMP_LABELS",
     "collectionBasicFilterTree",
     "collectionDatetime",
     "collectionFilterOperatorNames",
@@ -692,9 +694,12 @@
     "collectionListable",
     "collectionPage",
     "collectionSearchPattern",
+    "collectionStamps",
     "collectionUnordered",
     "collectionUnsortable",
-    "defineCollections"
+    "defineCollections",
+    "findCollectionTimestamps",
+    "withCollectionTimestamps"
   ],
   "./collections/sql": ["collectionSort", "collectionWhere"],
   "./dev": ["pikkuDevReloader", "reconcileAddonRegistry", "reloadGeneratedMeta"]

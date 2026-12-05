@@ -105,6 +105,10 @@ const timeSelects = (collection: CollectionModel, columns: string[]) =>
     .map((column) => `.select(collectionText('${column}'))`)
     .join('')
 
+/** Whether the collection has dates the server stamps. */
+const stamps = (collection: CollectionModel) =>
+  Object.keys(collection.timestamps).length > 0
+
 /** Where a sort looks: the column, or the title of the record a relation links. */
 const sortSpec = (model: CollectionsModel, collection: CollectionModel) =>
   `{ ${collection.list.sort
@@ -127,6 +131,11 @@ const constants = (
   const prefix = upperSnake(collection.name)
   const { listColumns, readColumns, list } = collection
   return [
+    ...(stamps(collection)
+      ? [
+          `const ${prefix}_TIMESTAMPS = ${JSON.stringify(collection.timestamps)} as const`,
+        ]
+      : []),
     `const ${prefix}_LIST_COLUMNS = ${JSON.stringify(plainColumns(collection, listColumns))} as const`,
     `const ${prefix}_LIST_KINDS = ${kinds(collection, listColumns)}`,
     `const ${prefix}_COLUMNS = ${JSON.stringify(plainColumns(collection, readColumns))} as const`,
@@ -362,12 +371,11 @@ const createSource = (
 ): string => {
   const { name, primaryKey, columns, fields } = collection
   const keyed = isServerFilledKey(columns[primaryKey]!)
-  const version = stampedColumn(collection)
   const values = [
     ...(keyed ? [`${primaryKey}: id,`] : []),
     ...fields.map((field) => assignment(collection, field.name, 'values')),
-    ...(version && !version.hasDefault
-      ? [`${version.name}: new Date().toISOString(),`]
+    ...(stamps(collection)
+      ? [`...collectionStamps(${upperSnake(name)}_TIMESTAMPS, 'create'),`]
       : []),
   ]
     .map((line) => `          ${line}`)
@@ -451,8 +459,8 @@ const updateSource = (
   const version = stampedColumn(collection)
   const set = [
     ...fields.map((field) => assignment(collection, field.name, 'patch')),
-    ...(version && !version.hasOnUpdate
-      ? [`${version.name}: new Date().toISOString(),`]
+    ...(stamps(collection)
+      ? [`...collectionStamps(${upperSnake(name)}_TIMESTAMPS, 'update'),`]
       : []),
   ]
     .map((line) => `        ${line}`)
@@ -938,6 +946,7 @@ export const serializeCollectionFunctions = (
       paths.runtime,
       source
     ),
+    imports(['collectionStamps'], '@pikku/core/collections', source),
     imports(
       ['CollectionDescribedCollection', 'CollectionLinkSource'],
       paths.runtime,
