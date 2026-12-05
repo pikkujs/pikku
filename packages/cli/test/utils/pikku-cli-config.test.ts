@@ -610,6 +610,13 @@ describe('getPikkuCLIConfig', () => {
       assert.equal(config.outDir, join(config.configDir, '.pikku'))
     })
 
+    test('a project with HTML email templates is told what replaced them', async () => {
+      await rejects(
+        { emailTemplatesDir: 'emails' },
+        /emailTemplatesDir .* HTML email templates are not compiled any more.*packages\/emails.*@pikku\/emails/
+      )
+    })
+
     test('dev moved to backends.<name>.dev', async () => {
       await rejects({ dev: { db: true } }, /dev .* backends\.<name>\.dev/)
     })

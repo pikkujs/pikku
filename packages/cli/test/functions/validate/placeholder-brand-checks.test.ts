@@ -38,14 +38,14 @@ const project = (opts: {
   roots.push(repo)
   const { dir } = addApp(repo, 'app', opts.appName ?? '')
   mkdirSync(join(dir, 'src', 'routes'), { recursive: true })
-  mkdirSync(join(repo, 'emails'), { recursive: true })
+  mkdirSync(join(repo, 'packages', 'emails', 'src'), { recursive: true })
   writeFileSync(
     join(dir, 'src', 'routes', '__root.tsx'),
     `export const meta = [{ title: '${opts.title}' }]`
   )
   writeFileSync(
-    join(repo, 'emails', 'theme.json'),
-    JSON.stringify({ appName: opts.emailName })
+    join(repo, 'packages', 'emails', 'src', 'brand.ts'),
+    `export const appName = '${opts.emailName}'\n`
   )
   writeFileSync(join(repo, 'pikku.config.json'), '{}')
   writeFileSync(join(repo, 'package.json'), '{"name":"app"}')
@@ -71,7 +71,7 @@ describe('validate and placeholder brand', () => {
     assert.deepStrictEqual(wheres(repo), [
       'apps/app/messages/en.json',
       'apps/app/src/routes/__root.tsx',
-      'emails/theme.json',
+      'packages/emails/src/brand.ts',
     ])
     assert.deepStrictEqual(
       runPlaceholderBrandChecks(repo).map((f) => [f.id, f.severity]),

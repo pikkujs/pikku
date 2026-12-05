@@ -208,8 +208,8 @@ export const CHECKS: ValidateCheck[] = [
   {
     id: 'project-layout',
     subject: 'project layout',
-    // Every app project: one pikku.config.json at the top level, db/ and
-    // emails/ beside it, and #pikku/* resolving to <config dir>/.pikku.
+    // Every app project: one pikku.config.json at the top level, db/ beside it,
+    // and #pikku/* resolving to <config dir>/.pikku.
     applies: async ({ dir }) => isAppProject(dir),
     run: async ({ dir }, options) =>
       runProjectLayoutChecks(dir, { strict: options.strict }),

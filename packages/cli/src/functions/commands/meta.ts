@@ -23,8 +23,6 @@ import {
   type MetaRow,
   dbColumnRows,
   dbTableRows,
-  emailLocales,
-  emailRows,
   formatCompactContext,
   formatMetaMatches,
   formatMetaRows,
@@ -129,10 +127,7 @@ const readProjectFacts = async (config: any, state: any): Promise<string[]> => {
   })
 }
 
-const emailsDirOf = (config: any): string =>
-  resolve(config.rootDir, config.emailTemplatesDir || 'emails')
-
-/** Translation folders: each frontend's `messages`, plus the emails' locales. */
+/** Translation folders: each frontend's `messages`, plus the emails package's. */
 const messageDirs = (config: any): string[] => {
   const appsDir = join(config.rootDir, 'apps')
   const apps = existsSync(appsDir)
@@ -141,7 +136,7 @@ const messageDirs = (config: any): string[] => {
   return [
     ...new Set([
       ...[...frontendDirs(config), ...apps].map((dir) => join(dir, 'messages')),
-      join(emailsDirOf(config), 'locales'),
+      join(config.rootDir, 'packages', 'emails', 'messages'),
     ]),
   ]
 }
@@ -678,9 +673,6 @@ export const pikkuMetaContext = pikkuSessionlessFunc<{ full?: boolean }, void>({
           wires: summary.wires,
           tables: tables.map(({ table }) => table),
           screens: readScreens(config),
-          emails: emailRows(emailsDirOf(config), config.rootDir).map(
-            (row) => row.name
-          ),
           // Extras: a project they cannot be read from still gets its map.
           facts: await readProjectFacts(config, state).catch((error) => {
             logger.warn(`Project facts left out: ${error.message}`)
@@ -759,24 +751,6 @@ export const pikkuMetaServices = pikkuSessionlessFunc<{}, void>({
   },
 })
 
-/** Email templates with the data each takes, and the locales they come in. */
-export const pikkuMetaEmails = pikkuSessionlessFunc<{}, void>({
-  func: async ({ config, logger }) => {
-    const emailsDir = emailsDirOf(config)
-    const rows = emailRows(emailsDir, config.rootDir)
-    const locales = emailLocales(emailsDir)
-    printRows(
-      [
-        ...rows,
-        ...(locales.length > 0
-          ? [{ kind: 'locales', name: 'locales', detail: locales.join(', ') }]
-          : []),
-      ],
-      logger
-    )
-  },
-})
-
 /** Everything `pikku meta grep` searches, as the rows every listing shares. */
 const readProjectRows = async (
   getInspectorState: () => Promise<any>,
@@ -810,8 +784,6 @@ const readProjectRows = async (
     join(config.outDir, 'db', 'schema.gen.ts')
   )
   const tables = (await readDbTables(config)) ?? []
-  const emailsDir = emailsDirOf(config)
-
   return [
     ...definitions('function', functions),
     ...addonFunctions,
@@ -839,7 +811,6 @@ const readProjectRows = async (
     ]),
     ...readScreens(config),
     ...readServiceRows(state, config),
-    ...emailRows(emailsDir, config.rootDir),
     ...messageDirs(config).flatMap((dir) =>
       translationRows(dir, config.rootDir)
     ),

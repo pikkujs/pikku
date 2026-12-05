@@ -517,7 +517,6 @@ export const allWorkflow = pikkuWorkflowComplexFunc<void, void>({
       workflow.do('Admin functions', 'pikkuAdminFunctions', null),
       workflow.do('Virtual user functions', 'pikkuVirtualUserFunctions', null),
       workflow.do('Events scaffold', 'pikkuEventsScaffold', null),
-      workflow.do('Emails', 'pikkuEmails', null),
       workflow.do('Error types', 'pikkuErrorTypes', null),
       workflow.do('Auth', 'pikkuAuth', {}),
       workflow.do('Secrets', 'pikkuSecrets', null),

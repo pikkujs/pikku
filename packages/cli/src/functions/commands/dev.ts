@@ -290,11 +290,7 @@ export const dev = pikkuSessionlessFunc<
     // A backend process never watches: its parent runs codegen and signals it.
     const enableWatch = watch !== false && !serveOnly
     const enableHmr = hmr !== false
-    const watchDirectories = [
-      ...new Set(
-        [config.emailTemplatesDir, ...config.sourceDirs].filter(Boolean)
-      ),
-    ] as string[]
+    const watchDirectories = [...new Set(config.sourceDirs.filter(Boolean))]
     // `sharedDir` is the unfiltered tree codegen writes first. A process that
     // serves a named backend loads that backend's own filtered tree instead.
     const sharedDir = resolve(config.rootDir, config.outDir)

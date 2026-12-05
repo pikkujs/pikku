@@ -1,162 +1,243 @@
 ---
 name: pikku-emails
 description: >-
-  File-based transactional emails (verification, reset, invitation, receipt): emails/ directory, locales, partials, theme, `pikku emails generate`, renderEmailTemplate, EmailService.
+  Transactional emails (verification, reset, invitation, receipt) written in React: the packages/emails workspace package, react-email, className styles from the project theme, per-language wording with paraglide, typed template names, EmailService.
 installGroups: [core]
 ---
 
 # Pikku Emails
 
-`pikku emails generate` compiles `emailTemplatesDir` into a typed, dependency-free renderer: `.pikku/email/pikku-emails.gen.ts` (`renderEmailTemplate` + per-template types) and `pikku-emails-meta.gen.json`.
+Emails are React components in a `packages/emails` workspace package, written with `react-email` and ordinary `className`. `@pikku/emails/vite` turns the classes into inline styles when the package is built, using the project theme, so Tailwind does not run when an email is sent. The server renders the component with `react-dom/server`.
+
+HTML templates in `emails/` and the CLI commands that compiled them are gone. A `pikku.config.json` that still sets `emailTemplatesDir` is refused: rewrite the templates as below, then delete the key and the directory.
 
 ## Agent Operating Procedure
 
-1. Edit source files under `emailTemplatesDir` only, never `.pikku/email/*`. If the directory does not exist, run `pikku emails init` rather than creating it by hand.
-2. After any change run `pikku emails generate` (also part of `prebuild`, usually `pikku bootstrap; pikku all; pikku emails generate`).
-3. Validate by importing `renderEmailTemplate`, rendering with sample data and reading the output. Typechecking is not a substitute: every variable is optional, so an omitted `verifyUrl` still compiles.
-4. Fix the source cause; do not patch generated files or update hashes by hand.
+1. Edit `packages/emails/src` and `packages/emails/messages`. Never edit `dist/` or `src/paraglide/`.
+2. Build the package (`bun run --filter <emails package> build`) before type-checking or running the backend: the backend imports its built output.
+3. Validate by calling `renderEmail` with sample data and reading `subject`, `html` and `text`. A typecheck says nothing about how it reads.
+4. A build failure naming a class is the finding: change the class, do not work around the plugin.
 
-## Config
+## The package
 
-```jsonc
-// pikku.config.json
+```text
+packages/emails/
+  package.json             # exports ./dist/index.js and ./dist/index.d.ts
+  vite.config.mjs          # library build with emailStyles()
+  tsconfig.json            # "jsx": "react-jsx"
+  tsconfig.build.json      # emitDeclarationOnly into dist
+  project.inlang/          # paraglide settings
+  messages/en.json         # one file per language
+  src/
+    types.ts               # template names and their data: plain .ts
+    index.ts               # renderEmail
+    layout.tsx             # shared shell
+    magic-link.tsx         # one email: its component and subject
+```
+
+Functions are plain `.ts` and the backend's tsconfig has no JSX, so the package publishes built JavaScript plus declarations. Exporting `.tsx` source fails the backend typecheck. For the same reason `types.ts` imports no component.
+
+```json
 {
-  "emailTemplatesDir": "emails", // relative to rootDir; omit to disable emails
-  // gen lands in .pikku/email/
+  "exports": {
+    ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" }
+  },
+  "scripts": {
+    "build": "paraglide-js compile --project ./project.inlang --outdir ./src/paraglide --strategy baseLocale --emit-ts-declarations && vite build && tsc -p tsconfig.build.json"
+  },
+  "dependencies": {
+    "html-to-text": "^10.0.1",
+    "react": "^19",
+    "react-dom": "^19",
+    "react-email": "6.11.19"
+  },
+  "devDependencies": {
+    "@inlang/paraglide-js": "^2",
+    "@pikku/emails": "^0.12.0",
+    "vite": "^7"
+  }
 }
 ```
 
-With `emailTemplatesDir` unset the command is a no-op: it logs `Skipping emails (set emailTemplatesDir in pikku.config.json to enable).` and exits cleanly, so a silent generate is a config problem, not a template problem.
+`react-email` is pinned exactly. Do not add `@react-email/components` (deprecated) or `@react-email/render`, and do not use `<Tailwind>`.
 
-`pikku emails init` scaffolds the directory (starter locales, theme, partials, a hello-world template) **and** writes `emailTemplatesDir` into `pikku.config.json`. `--force` overwrites an existing scaffold.
+```javascript
+// vite.config.mjs
+import { emailStyles } from '@pikku/emails/vite'
+import { defineConfig } from 'vite'
 
-## Keep to the request
-
-- Another language: add `locales/<locale>.json` and pass the recipient's own language as `locale` on the send. Never hard-code a locale, which replaces the language the email had. If the app records no language for that person, say so in the reply. A language with no `locales/<locale>.json` makes the renderer throw rather than send, so map the recipient's language to a locale that exists using the project's fallback policy (usually `en`), and say which translation is missing.
-- `theme.json` and other templates stay as they are unless the owner asked to change them.
-
-## Directory layout
-
-```text
-emails/
-  theme.json                 # brand tokens: appName, fonts, colors
-  locales/
-    en.json                  # translation strings, nested namespaces
-    de.json                  # one file per locale (filename = locale key)
-  partials/
-    layout.html              # outer wrapper; must include {{content}}
-    footer.html              # reusable fragment, included with {{> footer}}
-  templates/
-    verify-email.html        # body (required)
-    verify-email.subject.txt # subject line (required)
-    verify-email.text.txt    # plain-text alternative (optional)
+export default defineConfig({
+  plugins: [emailStyles({ theme: '../theme/theme.css' })],
+  build: {
+    minify: false,
+    lib: { entry: 'src/index.ts', formats: ['es'] },
+    rollupOptions: {
+      external: (id) =>
+        !id.startsWith('.') && !id.startsWith('/') && !id.startsWith('\0'),
+      output: {
+        preserveModules: true,
+        preserveModulesRoot: 'src',
+        entryFileNames: '[name].js',
+      },
+    },
+  },
+})
 ```
 
-A template's **name** is its filename without the `.html` / `.subject.txt` / `.text.txt` suffix. `text`, when present, becomes the plain-text MIME part.
+## Writing an email
 
-## Templating syntax
+```ts
+// src/types.ts
+export type EmailTemplates = {
+  'magic-link': { email: string; signInUrl: string }
+}
+export type EmailName = keyof EmailTemplates
+export type EmailLocale = 'en'
+export type EmailTemplateRef<N extends EmailName = EmailName> = {
+  [K in N]: { name: K; locale?: EmailLocale; data: EmailTemplates[K] }
+}[N]
+export type RenderedEmail = { subject: string; html: string; text: string }
+```
 
-Resolution of `{{ ... }}` inside a template:
+```tsx
+// src/magic-link.tsx
+import { Button } from 'react-email'
+import { Layout } from './layout.js'
+import { m } from './paraglide/messages.js'
+import type { EmailLocale, EmailTemplates } from './types.js'
 
-- `{{appName}}`: from `data.appName`, falling back to `theme.appName`. `{{locale}}` is in scope alongside it.
-- `{{theme.colors.accent}}`, `{{theme.fonts.body}}`: values from `theme.json`.
-- `{{t.verifyEmail.heading}}`: string from the active `locales/<locale>.json`.
-- `{{verifyUrl}}`: any other key is a **runtime variable**, supplied via `data`.
-- `{{> footer}}`: include a partial from `partials/`.
-- `{{content}}` / `{{subject}}`: only meaningful inside `partials/layout.html` (the rendered body and subject). `layout.html` wraps every template if present.
-- `{{{verifyUrl}}}`: the same value **unescaped** (see below).
+type Props = EmailTemplates['magic-link'] & { locale: EmailLocale }
 
-Locale strings may contain variables and partial-free placeholders, e.g. `"subject": "{{inviterName}} invited you to join {{organizationName}}"`. Locale files and `theme.json` expand first, so a subject of `{{t.invitation.subject}}` expands fully. Resolution stops after 5 repeated passes; avoid nesting deeper than that.
+export const subject = (locale: EmailLocale) =>
+  m.magic_link_subject({}, { locale })
 
-## Escaping
+export const MagicLink = ({ signInUrl, locale }: Props) => (
+  <Layout locale={locale}>
+    <Button
+      href={signInUrl}
+      className="rounded-lg bg-primary px-6 py-3 text-primary-foreground"
+    >
+      {m.magic_link_cta({}, { locale })}
+    </Button>
+  </Layout>
+)
+```
 
-Values are HTML-escaped (`& < > " '`) into `.html` output, so a URL, name or font stack with quotes stays inside its attribute. `.subject.txt` and `.text.txt` are plain text and never escaped.
+```ts
+// src/index.ts
+import { convert } from 'html-to-text'
+import { createElement, type ReactElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import * as magicLink from './magic-link.js'
+import type {
+  EmailLocale,
+  EmailName,
+  EmailTemplateRef,
+  EmailTemplates,
+  RenderedEmail,
+} from './types.js'
 
-Rendering is **layered by trust**; the layers do not leak:
+export type * from './types.js'
 
-- Partials are inlined first: a `data` value containing `{{> footer}}` is not an include.
-- `theme.*` and `t.*` are template-author input: expanded next, escaped, allowed to contain further placeholders (up to 5 levels).
-- Everything else is caller data: substituted in **one pass**, escaped, never rescanned. A `data` value containing `{{...}}` renders literally.
+type Entry<N extends EmailName> = {
+  body: (data: EmailTemplates[N], locale: EmailLocale) => ReactElement
+  subject: (locale: EmailLocale) => string
+}
 
-`{{content}}` and partials stay raw. For a value you want inserted as markup, use the explicit `{{{value}}}`: it bypasses escaping entirely and is only safe for HTML you control.
+const templates: { [N in EmailName]: Entry<N> } = {
+  'magic-link': {
+    body: (data, locale) =>
+      createElement(magicLink.MagicLink, { ...data, locale }),
+    subject: magicLink.subject,
+  },
+}
 
-## Typed variables (per template)
+export const renderEmail = <N extends EmailName>({
+  name,
+  locale = 'en',
+  data,
+}: EmailTemplateRef<N>): RenderedEmail => {
+  if (!Object.hasOwn(templates, name))
+    throw new Error(`Unknown email template: ${name}`)
+  const { body, subject }: Entry<N> = templates[name]
+  const html = '<!DOCTYPE html>' + renderToStaticMarkup(body(data, locale))
+  const text = convert(html, {
+    wordwrap: false,
+    selectors: [
+      { selector: 'h1', options: { uppercase: false } },
+      { selector: 'h2', options: { uppercase: false } },
+      { selector: 'img', format: 'skip' },
+      { selector: '[data-skip-in-text=true]', format: 'skip' },
+      { selector: 'a', options: { linkBrackets: false } },
+    ],
+  })
+  return { subject: subject(locale), html, text }
+}
+```
 
-The generator emits a typed `data` shape per template. Extraction is **scoped to the template**: its html/subject/text, the partials it includes, and only the locale keys it references (transitively). Variables from unrelated locale entries do not leak in.
+## Styles
+
+- Colours, radius and fonts come from the theme stylesheet given to `emailStyles`. The `.dark` block is ignored.
+- `className` must be a literal string or a choice between literal strings. `cn()`, `clsx()`, assembled strings and a `className` passed through from a prop fail the build.
+- A class that cannot be an inline style (`hover:`, `md:`) fails the build.
+- A component of your own that is given a `className` must accept `style` and pass it on. Nothing checks this.
+
+## Wording
+
+Wording lives in `messages/<locale>.json` and is called with the locale on every call: `m.key({ name }, { locale })`. Never call `setLocale`: emails for different people render in one process. A new language goes in `messages/`, `project.inlang/settings.json` and `EmailLocale`; pass the recipient's own language as `locale` on the send.
+
+## Sending
+
+The project's email service renders template sends and hands the result to a delegate (Resend, SES, SMTP). Type it so only existing templates, with their data, can be sent:
 
 ```ts
 import {
-  renderEmailTemplate,
-  type EmailTemplateName,
-  type EmailTemplateVariables,
-} from './.pikku/email/pikku-emails.gen.js'
+  LocalEmailService,
+  type EmailService,
+  type SendEmailInput,
+  type SendEmailResult,
+  type SendHTMLEmailInput,
+  type SendTemplateEmailInput,
+  type SendTextEmailInput,
+} from '@pikku/core/services'
+import { renderEmail, type EmailTemplateRef } from '@project/emails'
 
-// EmailTemplateVariables<'organization-invitation'> =
-//   { appName?: ...; inviteUrl?: ...; inviterName?: ...; organizationName?: ... }
-```
+export type ProjectEmailInput =
+  | SendTextEmailInput
+  | SendHTMLEmailInput
+  | (Omit<SendTemplateEmailInput, 'template'> & { template: EmailTemplateRef })
 
-Every extracted variable is **optional** and typed `EmailTemplateValue` (`string | number | boolean | null | undefined | object | array`). The type says which variables a template can consume, not which it needs: none can be marked required, and a template referencing none types as `Record<string, never>`. A variable gets into the type when the template's html, subject, text, a partial it includes, the layout or a locale string it uses references it.
+export interface ProjectEmailService {
+  // generic over `SendEmailInput` and narrowed in the parameter, or it stops being an `EmailService`
+  send<T extends SendEmailInput>(
+    input: T & ProjectEmailInput
+  ): Promise<SendEmailResult>
+}
 
-A placeholder with nothing behind it renders as the **empty string**: no error, no leftover `{{…}}`. A typo, a missing `data` key and a value that isn't a string or number all go silently blank, so render with sample data and read the result rather than trusting that it compiled.
+export class TemplateEmailService implements ProjectEmailService {
+  constructor(
+    private readonly delegate: EmailService = new LocalEmailService()
+  ) {}
 
-## Rendering
-
-```ts
-const rendered = renderEmailTemplate({
-  name: 'verify-email', // EmailTemplateName (autocompleted)
-  locale: 'en', // optional, defaults to 'en'
-  data: { verifyUrl: url }, // EmailTemplateVariables<'verify-email'>
-})
-// rendered: { name, locale, subject, html, text?, variables, hash }
-```
-
-Synchronous. It throws on an unknown template name or unknown locale, the only two failure modes; everything else degrades to blank output.
-
-`hash` identifies the template content for that locale, not one send: do not use it alone as a dedupe key, or a different recipient or different data is suppressed. Use an identifier for each intended send, reused only for its retries. The meta file carries per-locale `htmlHash` / `subjectHash` / `textHash` to tell which part changed.
-
-## Sending through an EmailService
-
-An email sent because something happened is a step in a `pikkuWorkflowFunc`, started with `rpc.startWorkflow`, even with one step, so a failed send shows and can retry. A function never sends one inline. An auth callback such as `sendMagicLink` runs inside the auth request: keep that endpoint synchronous and hand only the send to a workflow from the callback; never turn the auth action itself into a workflow.
-
-`EmailService.send` takes no idempotency key. A workflow retries a step, so where a retry must not resend an accepted message, have the project-owned service pass a stable key for that send to a provider that supports one.
-
-`pikku doc email EmailAttachment` lists the types. An attachment needs `filename` and `content` (`Uint8Array`, or a base64 string: a plain string is never read as text); `contentType`, `contentId` and `disposition` (`'attachment' | 'inline'`) are optional. `@pikku/core/services` defines `EmailService.send(input)` where `input` is `SendTextEmailInput`, `SendHTMLEmailInput` or `SendTemplateEmailInput`:
-
-```ts
-import type { EmailService } from '@pikku/core/services'
-
-await emailService.send({
-  to: user.email,
-  template: { name: 'verify-email', locale: user.locale, data: { verifyUrl } },
-})
-```
-
-`LocalEmailService` (dev/test) captures the payload as-is. To render before sending, wrap a delegate service (Resend/SES/SMTP) as below. The wrapper is project-owned because `renderEmailTemplate` is generated per project; wire it in `services.ts` and inject it into functions.
-
-```ts
-async send(input: SendEmailInput) {
-  if (!('template' in input) || !input.template) return this.delegate.send(input)
-  const r = renderEmailTemplate(input.template as RenderEmailInput<EmailTemplateName>)
-  return this.delegate.send({
-    to: input.to, from: input.from, subject: r.subject, html: r.html,
-    cc: input.cc, bcc: input.bcc, replyTo: input.replyTo, headers: input.headers,
-    attachments: input.attachments,
-    ...(r.text ? { text: r.text } : {}),
-  })
+  async send(input: ProjectEmailInput): Promise<SendEmailResult> {
+    if (!('template' in input) || !input.template)
+      return this.delegate.send(input)
+    const { template, ...message } = input
+    const rendered = renderEmail(template)
+    return this.delegate.send({
+      ...message,
+      subject: message.subject ?? rendered.subject,
+      html: rendered.html,
+      text: rendered.text,
+    })
+  }
 }
 ```
 
-## Generated artifacts
+Declare `emailService: ProjectEmailService` in the project's `SingletonServices` and construct it in `services.ts`. `pikku dev` supplies a `LocalEmailService` of its own, which logs the send without rendering it, so check rendering with a test.
 
-- `.pikku/email/pikku-emails.gen.ts`: `renderEmailTemplate`, `EmailTemplateName`, `EmailLocale`, `EmailTemplateVariables<T>`, inlined templates/locales/partials/theme.
-- `.pikku/email/pikku-emails-meta.gen.json`: per-template `variables`, `hasHtml/Subject/Text`, per-locale content hashes.
+An email sent because something happened is a step in a `pikkuWorkflowFunc`, started with `rpc.startWorkflow`, even with one step, so a failed send shows and can retry. A function never sends one inline. An auth callback such as `sendMagicLink` runs inside the auth request: keep that endpoint synchronous and hand only the send to a workflow from the callback.
 
-Both are regenerated: no hand edits, and typically git-ignored.
+`EmailService.send` takes no idempotency key. A workflow retries a step, so where a retry must not resend an accepted message, have the project's service pass a stable key for that send to a provider that supports one.
 
-## Gotchas
-
-- New template not appearing: you added `.html` but no `.subject.txt` (subject is required), or didn't rerun `pikku emails generate`.
-- Variable typed `unknown`/missing: it's only in a locale string for a different template; reference it in this template.
-- Editing a locale string changes that template's content hash. Expected: the hash covers the strings it uses.
-- `layout.html` must contain `{{content}}` or the body is dropped. It is matched by the partial name `layout`, so renaming the file opts every template out of the wrapper.
-- A blank spot is an unresolved placeholder, not a render failure: check the key's spelling and that the value is a string or number (objects and arrays resolve to empty).
+`pikku doc email EmailAttachment` lists the attachment fields.

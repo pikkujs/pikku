@@ -213,27 +213,3 @@ test('light path never puts white on a light primary', () => {
   )
   assert.ok(ratio >= 4.5, `primary-foreground on lime is ${ratio.toFixed(2)}`)
 })
-
-test('mode dark brands emails from the design, not the preset greys', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'theme-'))
-  const { mkdir, writeFile } = await import('node:fs/promises')
-  await mkdir(join(root, 'emails'))
-  await writeFile(
-    join(root, 'emails', 'theme.json'),
-    JSON.stringify({ appName: 'X' })
-  )
-  await new ThemeWorkspace(root).apply({
-    preset: 'linear',
-    colors: { primary: '#c6ff3d' },
-    page: '#14161a',
-    ink: '#eef1f4',
-    mode: 'dark',
-  })
-  const email = JSON.parse(
-    await readFile(join(root, 'emails', 'theme.json'), 'utf-8')
-  )
-  assert.equal(email.appName, 'X')
-  assert.equal(email.colors.canvas.toLowerCase(), '#14161a')
-  assert.equal(email.colors.button, '#c6ff3d')
-  assert.equal(email.colors.buttonText, '#111111')
-})
