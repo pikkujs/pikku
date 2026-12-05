@@ -549,11 +549,65 @@ const validate = (tables: TablesDeclaration): void => {
 
 type RuledColumn = DeclareOnlyColumnDeclaration & {
   computed?: RowExpression
+  stored?: boolean
   check?: RowExpression
 }
 type RuledTable = {
   columns: Record<string, RuledColumn>
   checks?: Record<string, RowExpression>
+}
+
+/** SQLite can add only a virtual column later; postgres stores unless told not to. */
+const isStored = (column: RuledColumn, engine: DbEngine) =>
+  column.stored ?? engine !== 'sqlite'
+
+/** Spike: what a declaration asks for that the engine in use cannot do. */
+const engineProblems = (
+  table: string,
+  declared: RuledTable,
+  engine: DbEngine
+) => {
+  const refuse = (message: string) => {
+    throw new Error(message)
+  }
+  const {
+    indexes = [],
+    unique = [],
+    primaryKey,
+  } = declared as unknown as TableDeclaration
+  for (const [name, column] of Object.entries(declared.columns)) {
+    const here = `'${table}.${name}'`
+    if (engine === 'sqlite' && column.computed && column.stored) {
+      refuse(
+        `${here} is a stored computed column, which SQLite cannot add to an existing table. Remove 'stored'.`
+      )
+    }
+    if (engine === 'sqlite' && column.check) {
+      refuse(
+        `${here} has a check, which Pikku cannot keep on SQLite: SQLite cannot add or change one later.`
+      )
+    }
+    if (engine === 'postgres' && column.computed && column.stored === false) {
+      const keyed = (group: any) => (group.columns ?? group).includes(name)
+      const used =
+        column.index ||
+        column.unique ||
+        column.primaryKey ||
+        indexes.some(keyed) ||
+        unique.some(keyed) ||
+        (primaryKey && keyed(primaryKey))
+      if (used) {
+        refuse(
+          `${here} is virtual and indexed or part of a key, which postgres does not support. Set 'stored: true'.`
+        )
+      }
+    }
+  }
+  if (engine === 'sqlite' && Object.keys(declared.checks ?? {}).length > 0) {
+    refuse(
+      `'${table}' has checks, which Pikku cannot keep on SQLite: SQLite cannot add or change one later.`
+    )
+  }
 }
 
 /** Spike: the file is loaded without a type check, so names are checked here. */
@@ -628,6 +682,7 @@ const createTable = (
   return (db, types: RequiredTypes, ctx) => {
     const postgres = isPostgres(db)
     const engine = engineOf(db, ctx)
+    engineProblems(table, declaration as RuledTable, engine)
     let builder = db.schema.createTable(table)
     const foreignKeys: Record<string, ForeignKeyTarget> = {}
     for (const [name, column] of Object.entries(declaration.columns) as [
@@ -649,8 +704,7 @@ const createTable = (
         const { computed, check: rule } = column as RuledColumn
         if (computed) {
           col = col.generatedAlwaysAs(compileRowExpression(computed).expression)
-          // SQLite can add only a virtual generated column to an existing table.
-          if (engine !== 'sqlite') col = col.stored()
+          if (isStored(column as RuledColumn, engine)) col = col.stored()
         }
         if (rule && (postgres || ctx.mysql)) {
           col = col.modifyEnd(

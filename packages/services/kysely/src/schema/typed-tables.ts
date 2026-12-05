@@ -14,6 +14,8 @@ type Column<DB, Name extends keyof DB> =
   | {
       type: Extract<ColumnDeclaration, { type: unknown }>['type']
       computed: RowExpression<DB, Name>
+      /** Saved on disk, or computed on read. Defaults to virtual on SQLite and stored elsewhere. */
+      stored?: boolean
       check?: RowExpression<DB, Name>
       required?: boolean
       unique?: boolean
