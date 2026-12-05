@@ -1,5 +1,5 @@
 import assert from 'node:assert'
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -65,12 +65,24 @@ const repo = async (
   return dir
 }
 
+type Found = {
+  id: string
+  severity: string
+  message: string
+  path?: string
+  fixHint?: string
+}
+
 const check = async (
   dir: string,
-  hasGitLfs = true
-): Promise<{ id: string; severity: string; message: string }[]> => {
+  hasGitLfs = true,
+  strict = false
+): Promise<Found[]> => {
   try {
-    return await runGitLfsChecks(dir, { hasGitLfs: async () => hasGitLfs })
+    return await runGitLfsChecks(dir, {
+      strict,
+      hasGitLfs: async () => hasGitLfs,
+    })
   } finally {
     await rm(dir, { recursive: true, force: true })
   }
@@ -131,14 +143,21 @@ describe('git lfs checks', () => {
     assert.deepStrictEqual(ids(found), ['git-lfs-raw-blob'])
   })
 
-  test('an unfetched pointer in the checkout is an error', async () => {
-    const found = await check(
-      await repo({ '.gitattributes': ALL, 'a.png': POINTER })
-    )
-    assert.deepStrictEqual(
-      found.map((f) => [f.id, f.severity]),
-      [['git-lfs-pointer', 'error']]
-    )
+  test('an unfetched pointer warns, and is an error in release mode', async () => {
+    for (const [strict, severity] of [
+      [false, 'warn'],
+      [true, 'error'],
+    ] as const) {
+      const found = await check(
+        await repo({ '.gitattributes': ALL, 'a.png': POINTER }),
+        true,
+        strict
+      )
+      assert.deepStrictEqual(
+        found.map((f) => [f.id, f.severity]),
+        [['git-lfs-pointer', severity]]
+      )
+    }
   })
 
   test('without the git-lfs command, a project that uses it is warned', async () => {
@@ -173,6 +192,187 @@ describe('git lfs checks', () => {
       /^14 files .* and 4 more$/
     )
   })
+
+  test('a small file committed as itself is told apart from the pointers beside it', async () => {
+    const files = Object.fromEntries(
+      Array.from({ length: 300 }, (_, i) => [
+        `p${i}.png`,
+        POINTER.replace('12345', String(i)),
+      ])
+    )
+    const dir = await repo({
+      '.gitattributes': ALL,
+      ...files,
+      'small.png': 'tiny',
+      'empty.png': '',
+    })
+    for (const path of Object.keys(files)) await write(dir, path, 'real')
+    const found = await check(dir)
+    assert.deepStrictEqual(ids(found), ['git-lfs-raw-blob'])
+    assert.match(found[0]!.message, /^1 file .*: small\.png$/)
+  })
+
+  test('paths with spaces and unicode are read as they are', async () => {
+    const found = await check(await repo({ 'my art/Ünï code.png': 'bytes' }))
+    assert.match(
+      found.find((f) => f.id === 'git-lfs-untracked-file')!.message,
+      /my art\/Ünï code\.png/
+    )
+  })
+
+  test('a file git does not hold is not reported', async () => {
+    const dir = await repo({ '.gitattributes': ALL })
+    await write(dir, 'shot.png', 'generated')
+    assert.deepStrictEqual(await check(dir), [])
+  })
+
+  test('a rule scoped to a path covers the type it holds', async () => {
+    const dir = await repo({
+      '.gitattributes': 'public/**/*.png filter=lfs\n',
+      'public/a/x.png': POINTER,
+    })
+    await write(dir, 'public/a/x.png', 'real')
+    const found = await check(dir)
+    assert.deepStrictEqual(ids(found), ['git-lfs-attributes'])
+    assert.doesNotMatch(found[0]!.fixHint!, /\[pP\]\[nN\]\[gG\] /)
+  })
+
+  test('a conflicted file is not counted once per side', async () => {
+    const dir = await repo({ '.gitattributes': ALL })
+    const blob = execFileSync('git', ['hash-object', '-w', '--stdin'], {
+      cwd: dir,
+      input: 'x',
+    })
+      .toString()
+      .trim()
+    execFileSync('git', ['update-index', '--index-info'], {
+      cwd: dir,
+      input: [1, 2, 3].map((n) => `100644 ${blob} ${n}\ta.png\n`).join(''),
+    })
+    assert.deepStrictEqual(await check(dir), [])
+  })
+
+  test('a project below the repository root points at the rules above it', async () => {
+    const dir = await repo({
+      '.gitattributes': '*.png filter=lfs\n',
+      'app/pikku.config.json': '{}',
+      'app/a.glb': 'bytes',
+    })
+    try {
+      const found = await runGitLfsChecks(join(dir, 'app'), {
+        hasGitLfs: async () => true,
+      })
+      const rules = found.find((f) => f.id === 'git-lfs-attributes')!
+      assert.ok(rules.path!.endsWith('.gitattributes'))
+      assert.ok(!rules.path!.endsWith('app/.gitattributes'))
+      assert.match(
+        found.find((f) => f.id === 'git-lfs-untracked-file')!.message,
+        /: a\.glb$/
+      )
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
+  })
+
+  test('a linked worktree uses the repository’s filter and hook', async () => {
+    const dir = await repo({ '.gitattributes': ALL })
+    const linked = `${dir}-linked`
+    git(dir, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'x')
+    git(dir, 'worktree', 'add', '-q', linked)
+    try {
+      assert.deepStrictEqual(await check(linked), [])
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
+  })
+
+  test('husky’s own pre-push counts, and its absence names that file', async () => {
+    const husky = async (script: string) => {
+      const dir = await repo(
+        {
+          '.gitattributes': ALL,
+          '.husky/_/pre-push': '#!/bin/sh\n. "$(dirname "$0")/h"\n',
+          '.husky/pre-push': script,
+        },
+        { hook: false }
+      )
+      git(dir, 'config', 'core.hooksPath', '.husky/_')
+      return check(dir)
+    }
+    assert.deepStrictEqual(await husky('git lfs pre-push "$@"\n'), [])
+    const found = await husky('bun test\n')
+    assert.deepStrictEqual(ids(found), ['git-lfs-no-push-hook'])
+    assert.match(found[0]!.fixHint!, /core\.hooksPath.*\.husky\/pre-push/)
+  })
+
+  test('a git that cannot answer skips the check instead of failing the run', async () => {
+    const dir = await repo({ '.gitattributes': ALL })
+    await writeFile(join(dir, '.git/index'), 'not an index')
+    const found = await check(dir)
+    assert.deepStrictEqual(
+      found.map((f) => [f.id, f.severity]),
+      [['git-lfs-skipped', 'info']]
+    )
+  })
+
+  test('an offline partial clone neither downloads nor fails', async () => {
+    const source = await repo({
+      '.gitattributes': ALL,
+      'keep/a.ts': '',
+      'far/big.png': 'x'.repeat(4000),
+    })
+    const clone = `${source}-partial`
+    git(
+      source,
+      '-c',
+      'user.name=t',
+      '-c',
+      'user.email=t@t',
+      'commit',
+      '-qm',
+      'x'
+    )
+    git(source, 'config', 'uploadpack.allowFilter', 'true')
+    git(
+      source,
+      'clone',
+      '-q',
+      '--filter=blob:none',
+      '--sparse',
+      `file://${source}`,
+      clone
+    )
+    git(clone, 'config', 'remote.origin.url', 'file:///nowhere')
+    for (const name of ['clean', 'smudge'])
+      git(clone, 'config', `filter.lfs.${name}`, 'cat')
+    try {
+      const found = await check(clone)
+      assert.ok(
+        found.every((f) => f.severity === 'info'),
+        JSON.stringify(found)
+      )
+    } finally {
+      await rm(source, { recursive: true, force: true })
+    }
+  })
+
+  test(
+    'with the real git-lfs, a committed binary is a pointer and the checkout is clean',
+    {
+      skip:
+        spawnSync('git', ['lfs', 'version']).status !== 0 &&
+        'git-lfs is not installed',
+    },
+    async () => {
+      const dir = await mkdtemp(join(tmpdir(), 'pikku-lfs-real-'))
+      git(dir, 'init', '-q')
+      git(dir, 'lfs', 'install', '--local')
+      await write(dir, '.gitattributes', ALL)
+      await write(dir, 'a.png', 'bytes'.repeat(1000))
+      git(dir, 'add', '-A')
+      assert.deepStrictEqual(await check(dir), [])
+    }
+  )
 
   test('validate.rules turns a finding off or up', async () => {
     const found = await check(
@@ -221,7 +421,8 @@ describe('git lfs checks', () => {
     }
   })
 
-  test('the shared list keeps text formats in git', () => {
+  test('the shared list cannot be changed by a caller and keeps text formats in git', () => {
+    assert.ok(Object.isFrozen(LFS_EXTENSIONS))
     for (const text of ['svg', 'json', 'gltf', 'lock', 'md'])
       assert.ok(!LFS_EXTENSIONS.includes(text), text)
     assert.equal(new Set(LFS_EXTENSIONS).size, LFS_EXTENSIONS.length)

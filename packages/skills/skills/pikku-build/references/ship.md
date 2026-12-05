@@ -183,10 +183,11 @@ bun run build                     # every frontend workspace, type-checked
 ```
 
 `validate` also holds binary files to Git LFS (images, video, audio, 3D and
-print files, documents, fonts, archives; text such as SVG stays in git). A
-checkout with unfetched LFS pointers is an error (`git lfs pull`, and in CI
-check out with `lfs: true`). A binary outside LFS, one committed as plain
-content, or a repository without `git lfs install` is a warning; missing
+print files, documents, fonts, archives, compiled code, databases and model
+weights; text such as SVG stays in git). It judges the files git holds. An
+unfetched LFS pointer warns, and is an error with `--strict` (`git lfs pull`,
+and in CI check out with `lfs: true`). A binary outside LFS, one committed as
+plain content, or a repository without `git lfs install` is a warning; missing
 `.gitattributes` rules for types the project does not hold yet are `info`.
 Nothing rewrites history. `validate.rules` in `pikku.config.json` changes any
 `git-lfs-*` severity, and `-filter` on a path in `.gitattributes` keeps that
