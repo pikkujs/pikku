@@ -6,6 +6,7 @@ import {
   type Kysely,
   type SqlBool,
 } from 'kysely'
+import { compileRowExpression, type RowExpression } from './computed.js'
 import type {
   ColumnOnUpdate,
   ColumnType,
@@ -199,7 +200,8 @@ const engineOf = (db: Kysely<any>, ctx: SchemaContext): DbEngine =>
   isPostgres(db) ? 'postgres' : ctx.mysql ? 'mysql' : 'sqlite'
 
 /** The kind of a `CHECK` a column constraint compiles to, which names it. */
-export type CheckKind = 'enum' | 'min' | 'max' | 'minlength' | 'maxlength'
+export type CheckKind =
+  'enum' | 'min' | 'max' | 'minlength' | 'maxlength' | 'custom'
 
 /** Postgres keeps 63 bytes of an identifier and MySQL 64 characters. */
 const MAX_NAME_BYTES = 63
@@ -535,11 +537,55 @@ const validate = (tables: TablesDeclaration): void => {
         }
         resolveType(tables, table, name)
       }
+      ruleProblems(here, declaration as RuledTable, name)
       const problems = [
         ...constraintProblems(tables, table, name, column),
         ...logicalColumnProblems(tables, table, name, column),
       ]
       if (problems.length > 0) throw new Error(problems.join(' '))
+    }
+  }
+}
+
+type RuledColumn = DeclareOnlyColumnDeclaration & {
+  computed?: RowExpression
+  check?: RowExpression
+}
+type RuledTable = {
+  columns: Record<string, RuledColumn>
+  checks?: Record<string, RowExpression>
+}
+
+/** Spike: the file is loaded without a type check, so names are checked here. */
+const ruleProblems = (here: string, table: RuledTable, name: string) => {
+  const column = table.columns[name]!
+  if (column.computed) {
+    if (!column.type)
+      throw new Error(`'${here}' is computed, so it needs a type.`)
+    for (const key of ['default', 'onUpdate', 'references'] as const) {
+      if (column[key] !== undefined) {
+        throw new Error(`'${here}' is computed, so it cannot have '${key}'.`)
+      }
+    }
+  }
+  const rules = [
+    column.computed,
+    column.check,
+    ...Object.values(table.checks ?? {}),
+  ]
+  for (const rule of rules) {
+    if (!rule) continue
+    for (const used of compileRowExpression(rule).columns) {
+      if (!table.columns[used]) {
+        throw new Error(
+          `A rule at '${here}' uses '${used}', which the table does not declare.`
+        )
+      }
+      if (rule === column.computed && table.columns[used]!.computed) {
+        throw new Error(
+          `'${here}' is computed from '${used}', which is computed too.`
+        )
+      }
     }
   }
 }
@@ -600,6 +646,17 @@ const createTable = (
       builder = builder.addColumn(name, type, (col) => {
         if (column.primaryKey) col = col.primaryKey()
         if (column.required) col = col.notNull()
+        const { computed, check: rule } = column as RuledColumn
+        if (computed) {
+          col = col
+            .generatedAlwaysAs(compileRowExpression(computed).expression)
+            .stored()
+        }
+        if (rule && (postgres || ctx.mysql)) {
+          col = col.modifyEnd(
+            sql`constraint ${sql.id(checkName(table, name, 'custom'))} check (${compileRowExpression(rule).expression})`
+          )
+        }
         if (column.unique) col = col.unique()
         if (column.default !== undefined) {
           col = col.defaultTo(
@@ -649,6 +706,16 @@ const createTable = (
         name ?? `${snake(table)}_${columns.map(snake).join('_')}_key`,
         [...columns] as never
       )
+    }
+    if (postgres || ctx.mysql) {
+      for (const [name, rule] of Object.entries(
+        (declaration as RuledTable).checks ?? {}
+      )) {
+        builder = builder.addCheckConstraint(
+          `${snake(table)}_${snake(name)}_check`,
+          compileRowExpression(rule).expression as never
+        )
+      }
     }
     return builder.$call(ctx.foreignKeys(table, foreignKeys))
   }
