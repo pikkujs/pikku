@@ -1,0 +1,53 @@
+{
+  "name": "@pikku/emails",
+  "version": "0.12.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/pikkujs/pikku.git",
+    "directory": "packages/emails"
+  },
+  "author": "yasser.fadl@gmail.com",
+  "license": "MIT",
+  "description": "Build tooling for emails written in React: a Vite plugin that turns className into inline styles with the project theme.",
+  "type": "module",
+  "main": "dist/esm/vite.js",
+  "exports": {
+    "./vite": {
+      "types": "./dist/esm/vite.d.ts",
+      "import": "./dist/esm/vite.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "!dist/**/*.tsbuildinfo"
+  ],
+  "scripts": {
+    "tsc": "tsc",
+    "test": "bash run-tests.sh",
+    "build:esm": "tsc -b && echo '{\"type\": \"module\"}' > dist/esm/package.json",
+    "build": "bun run clean && bun run build:esm",
+    "prepublishOnly": "bun run build",
+    "clean": "rm -rf dist tsconfig.tsbuildinfo",
+    "test:coverage": "bash run-tests.sh --coverage"
+  },
+  "dependencies": {
+    "magic-string": "^0.30.21",
+    "oxc-parser": "^0.161.0"
+  },
+  "peerDependencies": {
+    "react": "^19",
+    "react-email": "6.11.19",
+    "vite": "^7 || ^8"
+  },
+  "devDependencies": {
+    "@types/node": "^24",
+    "react": "^19.2.5",
+    "react-dom": "^19.2.5",
+    "react-email": "6.11.19",
+    "vite": "^7.0.0"
+  },
+  "engines": {
+    "node": ">=24"
+  }
+}
