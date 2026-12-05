@@ -112,4 +112,27 @@ describe('validateAndBuildVariableDefinitionsMeta', () => {
     // Undeclared means required, which is what makes the gate ask by default.
     assert.strictEqual(result['consoleUrl']!.optional, undefined)
   })
+
+  test('carries hostProvided into the meta so a console does not ask for it', () => {
+    const result = validateAndBuildVariableDefinitionsMeta(
+      [
+        {
+          name: 'oauthProxyUrl',
+          displayName: 'OAuth Proxy URL',
+          variableId: 'OAUTH_PROXY_URL',
+          hostProvided: true,
+          sourceFile: 'a.ts',
+        },
+        {
+          name: 'consoleUrl',
+          displayName: 'Console URL',
+          variableId: 'CONSOLE_URL',
+          sourceFile: 'a.ts',
+        },
+      ] as any,
+      new Map()
+    )
+    assert.strictEqual(result['oauthProxyUrl']!.hostProvided, true)
+    assert.strictEqual(result['consoleUrl']!.hostProvided, undefined)
+  })
 })
