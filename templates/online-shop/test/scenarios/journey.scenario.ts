@@ -110,7 +110,7 @@ export const shopperBuysAnItemInTheBrowser = pikkuScenario<
 
     // The payment webhook, which is Stripe's receiver rather than one of ours.
     //
-    // It answers 400 without a valid `stripe-signature`, and that IS the
+    // It refuses a delivery without a valid `stripe-signature`, and that IS the
     // assertion: the route this replaced accepted anything, so posting nonsense
     // to it returned 200 and the test proved only that a URL existed. Signing a
     // real event needs the webhook secret, which a browser must never hold — so

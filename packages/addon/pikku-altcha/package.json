@@ -38,14 +38,14 @@
   },
   "dependencies": {
     "@pikku/kysely": "^0.13.47",
-    "altcha-lib": "^2.9.0"
+    "altcha-lib": "^2.10.0"
   },
   "devDependencies": {
     "@pikku/cli": "^0.12.215",
     "@pikku/core": "*",
     "@pikku/kysely-bun-sqlite": "*",
     "@standard-schema/spec": "^1.1.0",
-    "kysely": "^0.29.6",
+    "kysely": "^0.29.9",
     "zod": "^4"
   },
   "peerDependencies": {

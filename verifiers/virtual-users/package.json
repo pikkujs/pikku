@@ -11,9 +11,9 @@
     "@pikku/core": "workspace:*",
     "@pikku/kysely": "workspace:*",
     "@pikku/schema-cfworker": "workspace:*",
-    "better-auth": "^1.7.10",
-    "better-sqlite3": "^13.0.3",
-    "kysely": "^0.29.6"
+    "better-auth": "^1.7.29",
+    "better-sqlite3": "^13.2.0",
+    "kysely": "^0.29.9"
   },
   "devDependencies": {
     "@pikku/cli": "workspace:*",

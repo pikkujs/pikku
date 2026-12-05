@@ -55,6 +55,11 @@ export interface EntryGenerationContext {
   frontend?: {
     urlPrefix: string
     spaFallback: boolean
+    /**
+     * The frontend renders on the server: the asset manifest also exports
+     * `frontendServer`, whose `fetch(request)` answers every unclaimed request.
+     */
+    ssr?: boolean
   }
   /**
    * The project's own version, for the artifact to report as its own.

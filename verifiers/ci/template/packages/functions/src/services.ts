@@ -4,7 +4,6 @@ import {
   LocalVariablesService,
   LocalSecretService,
 } from '@pikku/core/services'
-import type { Kysely } from 'kysely'
 
 export const createConfig = pikkuConfig(async () => {
   return {}
@@ -19,8 +18,7 @@ export const createSingletonServices = pikkuServices(
       logger: new ConsoleLogger(),
       variables,
       secrets: new LocalSecretService(variables),
-      schema: {} as any,
-      kysely: existingServices?.kysely as Kysely<any>,
+      kysely: existingServices?.kysely,
     }
   }
 )

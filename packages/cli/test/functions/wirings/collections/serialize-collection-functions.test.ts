@@ -105,6 +105,96 @@ describe('the generated collection functions', () => {
     ])
   })
 
+  /** Offerings only read, showing the therapist each one links to. */
+  const readOnlyWithReference = () => {
+    const declaration: any = testDeclaration()
+    for (const key of ['edit', 'create', 'groups', 'thumbnail', 'pii']) {
+      delete declaration.offering[key]
+    }
+    declaration.offering.detail = ['therapistId']
+    return model(declaration)
+  }
+
+  test('a collection that is only read gets an options function for a reference it reads', () => {
+    const source = functions(readOnlyWithReference())
+    assert.deepEqual(exportsOf(source), [
+      'listCollectionOffering',
+      'getCollectionOffering',
+      'searchCollectionOfferingTherapistIdOptions',
+      'listCollectionTherapist',
+      'getCollectionTherapist',
+      'describeCollections',
+    ])
+    const options = sourceOf(
+      source,
+      'searchCollectionOfferingTherapistIdOptions'
+    )
+    assert.match(
+      options,
+      /scopes: \['collections:offering:read', 'collections:therapist:read'\],\n {2}permissions: \{ collections: \[appCheck0\] \},/
+    )
+    assert.match(
+      options,
+      /\.select\('id'\)\s+\.select\(collectionText\('name'\)\)/
+    )
+  })
+
+  test('a reference a collection only reads is described as a relation it cannot edit', () => {
+    const [offering] = describeCollectionsModel(readOnlyWithReference())
+    const field = offering!.fields.find((f) => f.name === 'therapistId')
+    assert.deepEqual(
+      [field!.input, field!.editable, field!.target, field!.optionsFunction],
+      [
+        'relation',
+        false,
+        'therapist',
+        'searchCollectionOfferingTherapistIdOptions',
+      ]
+    )
+  })
+
+  test('the options of a reference a collection only reads take ids and answer titles', async () => {
+    const {
+      SearchCollectionOfferingTherapistIdOptionsInput: input,
+      SearchCollectionOfferingTherapistIdOptionsOutput: output,
+    } = await schemas(readOnlyWithReference())
+    assert.ok(input.safeParse({ ids: ['t-1'], limit: 100 }).success)
+    assert.ok(!input.safeParse({ ids: [] }).success)
+    assert.ok(!input.safeParse({ limit: 101 }).success)
+    assert.ok(output.safeParse({ rows: [{ id: 't-1', label: 'Ada' }] }).success)
+  })
+
+  test('the options of a read relation say they show titles', () => {
+    const options = sourceOf(
+      functions(readOnlyWithReference()),
+      'searchCollectionOfferingTherapistIdOptions'
+    )
+    assert.match(
+      options,
+      /description: "collection: titles of Therapists shown as Therapist id of Offerings",/
+    )
+    assert.match(
+      sourceOf(functions(), 'searchCollectionOfferingTherapistIdOptions'),
+      /description: "collection: Therapists to choose as Therapist id of Offerings",/
+    )
+  })
+
+  test('the options of a reference to its own collection ask for its read once', () => {
+    const declaration: any = testDeclaration()
+    declaration.therapist.list.columns = ['name', 'mentorId']
+    const tables: any = testTables()
+    tables.therapist.columns.mentorId = { references: 'therapist.id' }
+    const built = buildCollectionsModel({
+      declaration,
+      tables,
+      buckets: ['site'],
+    })
+    assert.match(
+      sourceOf(functions(built), 'searchCollectionTherapistMentorIdOptions'),
+      /scopes: \['collections:therapist:read'\],\n {2}input:/
+    )
+  })
+
   test('an upload asks the stored grants for what it is for', () => {
     const source = functions()
     assert.match(

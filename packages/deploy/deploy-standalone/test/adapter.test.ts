@@ -60,6 +60,32 @@ describe('StandaloneProviderAdapter frontend serving', () => {
     assert.match(source, /spaFallback: false/)
   })
 
+  test('a server-rendered frontend hands unclaimed requests to its fetch', () => {
+    const adapter = new StandaloneProviderAdapter({})
+    const source = adapter.generateEntrySource({
+      ...(baseContext as object),
+      frontend: { urlPrefix: '/', spaFallback: false, ssr: true },
+    } as never)
+
+    assert.ok(adapter.frontends.kinds.includes('ssr'))
+    assert.match(
+      source,
+      /import \{ frontendAssets, frontendServer \} from '\.\/frontend-assets\.gen\.js'/
+    )
+    assert.match(
+      source,
+      /frontendFetch: \(request: Request\) => frontendServer\.fetch\(request\)/
+    )
+  })
+
+  test('a static frontend gets no renderer', () => {
+    const source = new StandaloneProviderAdapter({}).generateEntrySource(
+      withFrontend
+    )
+
+    assert.doesNotMatch(source, /frontendServer|frontendFetch/)
+  })
+
   test('bun externalises the asset manifest so esbuild never parses it', () => {
     // esbuild rejects `with { type: 'file' }` outright; the manifest has to
     // survive to the `bun build --compile` step untouched.
@@ -992,5 +1018,34 @@ describe(`StandaloneProviderAdapter workflow service`, () => {
         'startRecovery must follow server.start()'
       )
     }
+  })
+})
+
+describe('StandaloneProviderAdapter redeploy', () => {
+  const tempDirs: string[] = []
+
+  after(() => {
+    for (const dir of tempDirs) {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  test("never builds from an earlier run's output", async () => {
+    const buildDir = await mkdtemp(join(tmpdir(), 'pikku-standalone-redeploy-'))
+    tempDirs.push(buildDir)
+    await mkdir(join(buildDir, 'app'), { recursive: true })
+    await mkdir(join(buildDir, 'app-dist'), { recursive: true })
+    await writeFile(join(buildDir, 'app-dist', 'bundle.js'), '// stale')
+
+    const result = await new StandaloneProviderAdapter({}).deploy({
+      buildDir,
+      logger: { info() {}, error() {} },
+    })
+
+    assert.equal(result.success, false)
+    assert.deepEqual(result.errors, [
+      { step: 'build', error: 'No bundle found' },
+    ])
+    assert.equal(existsSync(join(buildDir, 'app-dist-dist')), false)
   })
 })

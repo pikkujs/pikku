@@ -430,6 +430,7 @@ jobs:
             pikku-studio,
             package-markers,
             admin-content,
+            collections,
           ]
     steps:
       - uses: actions/checkout@v7

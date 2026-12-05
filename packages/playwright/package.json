@@ -37,7 +37,7 @@
   },
   "devDependencies": {
     "@pikku/test": "^0.12.1",
-    "@playwright/test": "1.64.1",
-    "@types/node": "^26.6.5"
+    "@playwright/test": "1.65.2",
+    "@types/node": "^26.6.11"
   }
 }

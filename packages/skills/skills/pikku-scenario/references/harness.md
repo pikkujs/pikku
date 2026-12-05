@@ -2,9 +2,10 @@
 
 A harness declares an agent that builds and the gates its work must pass. A
 gate is decided by code, a gate agent by a model; both report findings, never a
-score. The declarations live in `@pikku/harness` (a dev dependency) and are marked
-experimental. None of it reaches the app or a deployment: a harness engine
-outside the app runs them (Pikku Studio's build harness).
+score. The declarations live in `@pikku/harness` and are marked experimental.
+Gates never reach the app bootstrap or a deployment unit. A project that only
+declares harnesses installs the package as a dev dependency; an app that runs
+them imports `runHarness` from `@pikku/harness/engine` (see Running).
 
 ## Declaring
 
@@ -103,3 +104,30 @@ are marked `scenario`). They are left out of the app's function registrations
 and meta, its schema register and every deployment unit, standalone included.
 Gates are not RPCs. A harness and its gates are read by whatever runs them,
 from the generated meta.
+
+## Running
+
+`runHarness` from `@pikku/harness/engine` is the body of a workflow run started
+with the wire `{ type: HARNESS_RUN }`:
+
+- It takes `worktree` and `base` (a git worktree and what its commits are judged
+  against), `harness`, `services`, `workflow`, `agent` and `markDone`.
+- `agent` is any `({ attempt, feedback }) => Promise<{ outcome }>`. It commits its
+  work; uncommitted files go back to it. `piAgent` from `@pikku/harness/pi` is one,
+  and needs `nodePath`, `piCli`, `sessionName`, `epoch` (`harnessEpoch(worktree)`),
+  `prompt`, `resolveModel` and `needsAnswer`.
+- `gates` must be listed by reference. A name or a `.with()` override is refused.
+- A harness with a gate agent needs `gateAgent`: `piGateAgent` takes `session`,
+  `epoch`, `resolveModel` and `describeChange(input)`, the text of what was asked.
+- `changeId` defaults to the run's id; `commitMessage` replaces the message of a
+  fixer gate's commit and must contain the fix's `message`; `beforeGates` is host work run before the gates, whose
+  findings go to the agent in their place.
+- Only the engine commits: a gate that moves HEAD ends the run as `infra`. After a
+  fixer's changes are committed the check gates run again on that tree, and that
+  verdict is the one that counts.
+- `markDone({ runId, changeId, attempt })` may be called again after a restart, so
+  key what it does on `runId`.
+- A gate agent passes only on a verdict line that is exactly `PASS`.
+
+`@pikku/harness/engine` and `/pi` need `@pikku/core` and `zod`. The agent has a
+shell and is not sandboxed.

@@ -3,7 +3,7 @@
   "type": "module",
   "private": true,
   "devDependencies": {
-    "@electric-sql/pglite": "^0.5.10",
+    "@electric-sql/pglite": "^0.6.1",
     "@pikku/cli": "workspace:*",
     "@pikku/core": "workspace:*",
     "@pikku/inspector": "workspace:*",

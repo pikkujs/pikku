@@ -1364,7 +1364,7 @@ wireCLI({
         },
         strict: {
           description:
-            'Release mode: asI18nStub calls, English written outside JSX and project-layout findings are errors, not warnings, and with --codegen, codegen runs with --strict-meta',
+            'Release mode: asI18nStub calls, English written outside JSX, project-layout findings and unfetched Git LFS pointers are errors, not warnings, and with --codegen, codegen runs with --strict-meta',
           default: false,
         },
         skipTypecheck: {
