@@ -455,17 +455,24 @@ test('a config that drops the unicorn plugin, or lets @ts-ignore through, is ref
   )
 })
 
-test('a binary outside Git LFS is reported, and an unfetched pointer fails the run', async () => {
+test('a binary outside Git LFS is reported, and an unfetched pointer fails a strict run', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'pikku-validate-lfs-'))
-  const lfs = async () =>
+  const lfs = async (strict = false) =>
     (
-      await runValidate(dir, { skipTypecheck: true, skipDeployChecks: true })
+      await runValidate(dir, {
+        strict,
+        skipTypecheck: true,
+        skipDeployChecks: true,
+      })
     ).findings.filter((finding) => finding.id.startsWith('git-lfs'))
+  const git = (...args: string[]) =>
+    assert.strictEqual(spawnSync('git', args, { cwd: dir }).status, 0)
   try {
     await writeFile(join(dir, 'package.json'), '{"name":"lfs-fixture"}')
     await writeFile(join(dir, 'pikku.config.json'), '{}')
     await writeFile(join(dir, 'logo.png'), 'image bytes')
-    assert.strictEqual(spawnSync('git', ['init', '-q'], { cwd: dir }).status, 0)
+    git('init', '-q')
+    git('add', '-A')
 
     const raw = await lfs()
     assert.ok(raw.some((f) => f.id === 'git-lfs-untracked-file'))
@@ -475,11 +482,10 @@ test('a binary outside Git LFS is reported, and an unfetched pointer fails the r
       join(dir, 'logo.png'),
       `version https://git-lfs.github.com/spec/v1\noid sha256:${'a'.repeat(64)}\nsize 3\n`
     )
-    assert.ok(
-      (await lfs()).some(
-        (f) => f.id === 'git-lfs-pointer' && f.severity === 'error'
-      )
-    )
+    const pointer = async (strict: boolean) =>
+      (await lfs(strict)).find((f) => f.id === 'git-lfs-pointer')?.severity
+    assert.strictEqual(await pointer(false), 'warn')
+    assert.strictEqual(await pointer(true), 'error')
   } finally {
     await rm(dir, { recursive: true, force: true })
   }

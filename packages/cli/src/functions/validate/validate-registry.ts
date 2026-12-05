@@ -73,7 +73,7 @@ export type ProjectChecksHook = (request: {
 }) => Promise<Finding[]>
 
 export type ValidateOptions = {
-  /** Release mode: the project-layout findings are errors, not warnings. */
+  /** Release mode: project-layout findings and unfetched LFS pointers are errors. */
   strict?: boolean
   skipTypecheck?: boolean
   skipDeployChecks?: boolean
@@ -357,7 +357,7 @@ export const CHECKS: ValidateCheck[] = [
       (existsSync(join(dir, 'pikku.config.json')) ||
         (await isAddonPackage(dir))) &&
       isGitWorkTree(dir),
-    run: async ({ dir }) => runGitLfsChecks(dir),
+    run: async ({ dir }, { strict }) => runGitLfsChecks(dir, { strict }),
   },
   {
     id: 'type-identity',
