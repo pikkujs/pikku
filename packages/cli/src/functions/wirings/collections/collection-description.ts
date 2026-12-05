@@ -2,9 +2,11 @@
  * What `describeCollections` answers for a caller who holds everything. The generated
  * function narrows it to what its caller may do.
  */
-import type {
-  CollectionDescription,
-  CollectionFieldDescription,
+import {
+  COLLECTION_TIMESTAMP_KINDS,
+  COLLECTION_TIMESTAMP_LABELS,
+  type CollectionDescription,
+  type CollectionFieldDescription,
 } from '@pikku/core/collections'
 import type {
   CollectionColumn,
@@ -40,9 +42,14 @@ const describeField = (
   const optionsField = optionsFields(collection).find(
     (relation) => relation.name === column.name
   )
+  const system = COLLECTION_TIMESTAMP_KINDS.find(
+    (kind) => collection.timestamps[kind] === column.name && !collection.from
+  )
   return {
     name: column.name,
-    label: field?.label ?? humanise(column.name),
+    label: system
+      ? COLLECTION_TIMESTAMP_LABELS[system]
+      : (field?.label ?? humanise(column.name)),
     input: plainReference ? 'text' : input,
     editable: field !== undefined,
     required: Boolean(
@@ -66,6 +73,7 @@ const describeField = (
       ? optionsFunction(collection.name, column.name)
       : undefined,
     untrusted: collection.submitted.includes(column.name) || undefined,
+    system,
   }
 }
 
@@ -100,6 +108,7 @@ const describeCollection = (
     label: collection.label,
     from: collection.from?.name,
     primaryKey: collection.primaryKey,
+    timestamps: collection.from ? {} : collection.timestamps,
     title: collection.title,
     thumbnail: collection.thumbnail,
     badge: collection.badge,

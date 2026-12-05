@@ -44,6 +44,8 @@ describe('buildCollectionsModel', () => {
       'priceMinor',
       'imageKey',
       'currency',
+      // Every row carries its updated date.
+      'updatedAt',
     ])
     assert.ok(offering!.readColumns.includes('updatedAt'))
     assert.ok(offering!.readColumns.includes('internalCode'))

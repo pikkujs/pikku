@@ -14,4 +14,6 @@ description: Rules about what core holds of the collection backend and how its f
 - [A collection image is checked when a record takes it](a-collection-image-is-checked-when-a-record-takes-it.md) — The stored file's size, start and end are read through ContentService; it is not decoded
 - [A linked record's title comes from the relation lookup, not from the list or get output](a-linked-records-title-comes-from-the-relation-lookup.md) — A row carries the ids it references; the screen asks the relation's options function for their titles, up to 100 ids at a time
 
+- [Every collection has a created and an updated date, and it is not opt-in](every-collection-has-a-created-and-an-updated-date.md) — The CLI adds created-at and updated-at columns to each collection table, the generated writes stamp them, and a caller never writes them
+
 <!-- /pikku:knowledge-index -->
