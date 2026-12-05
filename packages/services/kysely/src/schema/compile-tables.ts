@@ -648,9 +648,9 @@ const createTable = (
         if (column.required) col = col.notNull()
         const { computed, check: rule } = column as RuledColumn
         if (computed) {
-          col = col
-            .generatedAlwaysAs(compileRowExpression(computed).expression)
-            .stored()
+          col = col.generatedAlwaysAs(compileRowExpression(computed).expression)
+          // SQLite can add only a virtual generated column to an existing table.
+          if (engine !== 'sqlite') col = col.stored()
         }
         if (rule && (postgres || ctx.mysql)) {
           col = col.modifyEnd(
