@@ -59,7 +59,7 @@ func TestHarnessAndGateAgentMeta(t *testing.T) {
 	if h == nil {
 		t.Fatal("state.harness missing")
 	}
-	if got := marshal(t, h.HarnessesMeta.Keys()); got != `["build","quick","repeatedSpread","typo"]` {
+	if got := marshal(t, h.HarnessesMeta.Keys()); got != `["build","quick","repeatedSpread","profile","typo"]` {
 		t.Errorf("harnesses = %s", got)
 	}
 	if got := marshal(t, h.HarnessesMeta.At("build").Gates); got != `[{"name":"check"},{"name":"format"},{"name":"review","failOn":"medium"}]` {
