@@ -130,6 +130,11 @@ describe('computed columns and checks (spike)', () => {
       .executeTakeFirst()
     assert.equal(row?.total, 270)
     await insert(db, { id: 2, discount: 200 })
+    const ddl = statements(db)[0]!.compile().sql
+    assert.ok(!/ stored/.test(ddl), ddl)
+    await sql`alter table order_lines add column doubled integer generated always as (quantity * 2) virtual`.execute(
+      db
+    )
     await db.destroy()
   })
 
