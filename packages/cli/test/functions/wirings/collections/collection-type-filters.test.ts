@@ -12,6 +12,7 @@ import { pathToFileURL } from 'node:url'
 import { Database } from 'bun:sqlite'
 import { PGlite } from '@electric-sql/pglite'
 import {
+  CamelCasePlugin,
   DummyDriver,
   Kysely,
   PostgresAdapter,
@@ -429,7 +430,7 @@ describe('the list input', () => {
 })
 
 /** SQLite through bun's driver, in the shape Kysely's dialect asks for. */
-const sqlite = () => {
+const sqlite = (plugins: any[] = []) => {
   const raw = new Database(':memory:')
   const driver = {
     close() {},
@@ -450,6 +451,7 @@ const sqlite = () => {
     raw,
     db: new Kysely<any>({
       dialect: new SqliteDialect({ database: driver as any }),
+      plugins,
     }),
   }
 }
@@ -642,6 +644,33 @@ describe('the sort on SQLite', () => {
   test('the primary key keeps rows that sort alike in one order', async () => {
     assert.deepEqual((await sorted('qty', 'asc')).slice(0, 2), [7, 8])
     assert.deepEqual((await sorted('qty', 'asc')).slice(3, 5), [5, 6])
+  })
+})
+
+describe('a relation sort through a snake-casing plugin', () => {
+  test('finds the linked title in a column the plugin renames', async () => {
+    const { raw, db } = sqlite([new CamelCasePlugin()])
+    raw.exec(`
+      create table teacher (id text primary key, full_name text);
+      insert into teacher values ('t1', 'Zed'), ('t2', 'Ann');
+      create table lesson (id integer primary key, teacher_id text);
+      insert into lesson values (1, 't1'), (2, 't2');
+    `)
+    const rows = await runtime.collectionSort!(
+      db.selectFrom('lesson').select('id'),
+      db,
+      'lesson',
+      'teacherId',
+      'asc',
+      {
+        kind: 'string',
+        via: { table: 'teacher', key: 'id', title: 'fullName', kind: 'string' },
+      }
+    ).execute()
+    assert.deepEqual(
+      rows.map((r: any) => r.id),
+      [2, 1]
+    )
   })
 })
 
