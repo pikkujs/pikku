@@ -245,7 +245,7 @@ await check(
     const dir = project('sqlite')
     writeFileSync(
       join(dir, 'db', 'tables.ts'),
-      `import { defineTables } from '@pikku/core/db'
+      `import { defineTables } from '#pikku/db'
 export const tables = defineTables({
   note: { columns: { id: { type: 'uuid', primaryKey: true, default: { sql: { postgres: 'gen_random_uuid()' } } } } },
 })
@@ -267,7 +267,7 @@ await check(
     const dir = project('sqlite')
     writeFileSync(
       join(dir, 'db', 'tables.ts'),
-      `import { defineTables } from '@pikku/core/db'
+      `import { defineTables } from '#pikku/db'
 export const tables = defineTables({
   note: { columns: { n: { type: 'integer', default: { sql: { sqlite: 'nosuchfunction()' } } } } },
 })

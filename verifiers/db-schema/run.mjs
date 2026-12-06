@@ -1124,7 +1124,7 @@ console.log('\n▶ db/tables.ts: a generated table beside a declareOnly one')
 const declareTables = (body) => writeFileSync(TABLES_TS, body)
 const TABLES_SOURCE = (
   userColumns
-) => `import { defineTables } from '@pikku/core/db'
+) => `import { defineTables } from '#pikku/db'
 
 export const tables = defineTables({
   user: {
