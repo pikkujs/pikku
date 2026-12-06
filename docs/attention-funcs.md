@@ -43,7 +43,7 @@ A score outside 0 to 1 is a failure of the run, not a stored result.
 
 ## How it runs
 
-Each func is registered as the workflow `attention.<widget>`: a get step (`Check <widget>`) that runs the func and is retried when it throws, then a store step (`Store <widget>`). When the get step still fails after its retries the store step records `failed` with the error, so a host can say "couldn't check" instead of hiding the widget.
+Each run is plain function calls, not a workflow, so it leaves no run history: the check runs the func and is tried 3 times, 1s apart, then the result is stored. When the check still fails after its tries the store records `failed` with the error, so a host can say "couldn't check" instead of hiding the widget.
 
 Every run is stored per project and widget with the time it finished:
 
@@ -82,8 +82,8 @@ interface AttentionResultStore {
 The admin addon (`@pikku/addon-admin`) exposes both as functions the host calls:
 
 - `getAttention({ projectKey, widget })` returns the latest stored `AttentionResult`, or `null` when the widget has never run. It checks nothing.
-- `refreshAttention({ projectKey, widget })` runs the workflow now and returns what it stored. The project is then refreshed on the func's `every` schedule.
+- `refreshAttention({ projectKey, widget })` checks the widget now and returns what it stored. The project is then refreshed on the func's `every` schedule.
 
 `@pikku/core/attention-func` exports the same two as `getAttention` and `refreshAttention` for code that is not an addon.
 
-The schedule refreshes the projects that have asked (through `refreshAttention`) for that widget. An event hook is left for later: the result is the same whether a run is started by the schedule, on demand, or by an event.
+The schedule refreshes the projects that have asked (through `refreshAttention`) for that widget. A tick skips a project whose previous check is still running in the same process. An event hook is left for later: the result is the same whether a run is started by the schedule, on demand, or by an event.

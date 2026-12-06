@@ -125,7 +125,7 @@ export const healthAttention = pikkuAttentionFunc({
 
 - `widget` and `every` must be string literals: `pikku all` reads them from source. A `widget` that is not a slot of one of this addon's own arranged screens fails the build, naming the addon.
 - `score` is 0 to 1 (0 is fine, 1 is on fire). A score outside that range stores "failed" rather than a result.
-- Pikku runs each func as a workflow (`attention.<widget>`): a get step that is retried, then a store step. The run is stored per project and widget with `updatedAt`. After its retries the get step stores `failed`, so the host can say "couldn't check".
+- Pikku runs each func as plain function calls, not a workflow: the check (3 tries, 1s apart), then a store. The latest run is stored per project and widget with `updatedAt`, and no run history is kept. After its retries the check stores `failed`, so the host can say "couldn't check".
 - Do not read the screen's full source in the func; use the cheap status function and keep the numbers the decision needs.
 - A host reads the stored result with the admin addon's `getAttention` and refreshes with `refreshAttention` (both take `{ projectKey, widget }`). Nothing is checked at read time.
 
