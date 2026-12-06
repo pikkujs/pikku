@@ -472,6 +472,7 @@
     "SecretAccessDeniedError",
     "SecretHostNotAllowedError",
     "StubTracker",
+    "TemplateEmailService",
     "TypedCredentialService",
     "TypedSecretService",
     "TypedVariablesService",

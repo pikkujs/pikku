@@ -29,74 +29,37 @@ Wording lives in `messages/<locale>.json` and is called with the locale on every
 
 ## Sending
 
-The project's email service renders template sends and hands the result to a delegate (Resend, SES, SMTP). Type it so only existing templates, with their data, can be sent:
+`TemplateEmailService` from `@pikku/core/services` is the project's email service. It renders a template reference with the project's built emails and hands the result to the transport (Resend, SES, SMTP). Declare it typed, so only existing templates with their data can be sent, and give it the emails module:
 
 ```ts
-import {
-  LocalEmailService,
-  type EmailService,
-  type SendEmailInput,
-  type SendEmailResult,
-  type SendHTMLEmailInput,
-  type SendTemplateEmailInput,
-  type SendTextEmailInput,
-} from '@pikku/core/services'
-import {
-  renderEmail,
-  type EmailTemplateRef,
-  type RenderedEmail,
-} from '@project/emails'
+// services.ts
+import { TemplateEmailService } from '@pikku/core/services'
+import * as emails from '@project/emails'
 
-export type ProjectEmailInput =
-  | SendTextEmailInput
-  | SendHTMLEmailInput
-  | (Omit<SendTemplateEmailInput, 'template'> & { template: EmailTemplateRef })
+const emailService = new TemplateEmailService({
+  emails,
+  delegate: existingServices?.emailService,
+})
+```
 
-export interface ProjectEmailService {
-  // generic over `SendEmailInput` and narrowed in the parameter, or it stops being an `EmailService`
-  send<T extends SendEmailInput>(
-    input: T & ProjectEmailInput
-  ): Promise<SendEmailResult>
-}
+```ts
+// application-types.d.ts
+import type { TypedEmailService } from '@pikku/core/services'
+import type { EmailTemplateRef } from '@project/emails'
 
-export class TemplateEmailService implements ProjectEmailService {
-  constructor(
-    private readonly delegate: EmailService = new LocalEmailService(),
-    // `renderEmail` from the built package; the one that re-reads the build under `pikku dev` (see the Dev rendering section of `pikku-react-email`)
-    private readonly render: (
-      ref: EmailTemplateRef
-    ) => RenderedEmail | Promise<RenderedEmail> = renderEmail
-  ) {}
-
-  async send(input: ProjectEmailInput): Promise<SendEmailResult> {
-    if (!('template' in input) || !input.template)
-      return this.delegate.send(input)
-    const { template, ...message } = input
-    const rendered = await this.render(template)
-    return this.delegate.send({
-      ...message,
-      subject: message.subject ?? rendered.subject,
-      html: rendered.html,
-      text: rendered.text,
-    })
-  }
+export interface SingletonServices extends CoreSingletonServices<Config> {
+  emailService: TypedEmailService<EmailTemplateRef>
 }
 ```
 
-Declare `emailService: ProjectEmailService` in the project's `SingletonServices`. What a runtime passes in as `existingServices.emailService` is only the transport (`pikku dev` and `pikku serve` pass one that logs and sends nothing), so wrap it rather than taking it in place of yours:
-
-```ts
-const emailService = new TemplateEmailService(
-  existingServices?.emailService ?? new LocalEmailService()
-)
-```
+`emails` is the module the emails package builds: its `renderEmail` (`EmailTemplateRef` in, `{ subject, html, text }` out). A `subject` on the send wins over the template's, a reference with no `locale` uses `defaultLocale` (`en`), and a plain text or HTML email goes to the transport untouched. What a runtime passes in as `existingServices.emailService` is only the transport (`pikku dev` and `pikku serve` pass one that logs and sends nothing), so pass it as `delegate` rather than taking it in place of yours. Under `pikku dev` that transport also renders: it carries a `renderTemplate` that reads the built emails again when they changed, which the service prefers to `emails`. Nothing in the project wires that, and production never has it.
 
 ```jsonc
 // pikku.config.json: replacing a service the runtime passed in is deliberate here
 { "allowShadowedServices": ["emailService"] }
 ```
 
-`existingServices?.emailService ?? new TemplateEmailService()` is the wrong way round: under `pikku dev` nothing is rendered. Using your own provider in place of the passed-in transport sends real mail from a local run, rendered from source: that is your choice to make, and nothing here guards it.
+Leaving out `delegate` logs instead of sending. Using your own provider in place of the passed-in transport sends real mail from a local run, rendered by the built emails: that is your choice to make, and nothing here guards it.
 
 An email sent because something happened is a step in a `pikkuWorkflowFunc`, started with `rpc.startWorkflow`, even with one step, so a failed send shows and can retry. A function never sends one inline. An auth callback such as `sendMagicLink` runs inside the auth request: keep that endpoint synchronous and hand only the send to a workflow from the callback.
 

@@ -44,7 +44,9 @@ Functions are plain `.ts` and the backend's tsconfig has no JSX, so the package 
     ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" }
   },
   "scripts": {
-    "build": "paraglide-js compile --project ./project.inlang --outdir ./src/paraglide --strategy baseLocale --emit-ts-declarations && vite build && tsc -p tsconfig.build.json"
+    "build": "pikku-react-email build",
+    "watch": "pikku-react-email watch",
+    "tsc": "pikku-react-email compile && tsc --noEmit"
   },
   "dependencies": {
     "react": "^19",
@@ -66,25 +68,12 @@ Functions are plain `.ts` and the backend's tsconfig has no JSX, so the package 
 
 ```javascript
 // vite.config.mjs
-import { emailStyles } from '@pikku/react-email/vite'
-import { defineConfig } from 'vite'
+import { emailsViteConfig } from '@pikku/react-email/vite'
 
-export default defineConfig({
-  plugins: [emailStyles({ theme: '../theme/theme.css' })],
-  build: {
-    minify: false,
-    // emptied first, the backend's types are gone while a rebuild runs
-    emptyOutDir: false,
-    lib: { entry: 'src/index.ts', formats: ['es'] },
-    rollupOptions: {
-      // only react is installed in production: the components and @pikku/react-email are bundled in
-      external: (id) =>
-        /^react(-dom)?(\/|$)/.test(id) || id.startsWith('node:'),
-      output: { entryFileNames: '[name].js' },
-    },
-  },
-})
+export default emailsViteConfig({ theme: '../theme/theme.css' })
 ```
+
+`emailsViteConfig` is the `emailStyles` plugin and a library build of `src/index.ts` into one `dist/index.js` that imports only `react` and `react-dom` (the components and `@pikku/react-email` are bundled in), with `emptyOutDir: false` so `dist` is never empty while a rebuild runs. Add to it or change it with `config: { build: { sourcemap: true } }` (objects merge, arrays append). `pikku-react-email build` compiles the paraglide messages, runs that Vite build and writes the declarations from `tsconfig.build.json`; `compile` is the messages alone.
 
 ## Writing an email
 
@@ -185,49 +174,15 @@ export const samples: { [N in EmailName]: EmailTemplates[N] } = {
 }
 ```
 
-The Pikku starter and the `online-shop` and `field-service` templates share this layout: `packages/emails` with `samples.ts`, the single-file build, the package's `watch` script, and the `built-emails` helper in the functions' `lib` to copy from. A template that has no frontend keeps its own `theme.css` in `packages/emails`; one with a frontend points `emailStyles` at the app's theme file.
+The Pikku starter and the `online-shop` and `field-service` templates share this layout: `packages/emails` with `samples.ts`, the single-file build, the package's `watch` script, and nothing else to copy: the service is `TemplateEmailService` from `@pikku/core`. A template that has no frontend keeps its own `theme.css` in `packages/emails`; one with a frontend points `emailStyles` at the app's theme file.
 
 ## Dev rendering
 
 The app always renders the built `dist/index.js`, in dev too: what is sent under `pikku dev` is exactly what ships. A watch build keeps it current, and the email service imports it again when it changed.
 
 - **Watch build.** `pikku all` builds the emails package first with its own `build` script, renders every email with its `samples` in every language (a failure names the email and the language), and writes `.pikku/email/pikku-emails-meta.gen.json`. `pikku dev` then runs the package's `watch` script (`"watch": "pikku-react-email watch"`) beside the app: `vite build --watch` (with `emptyOutDir: false`, so `dist` is never empty while it rebuilds), `tsc --watch` for the declarations, and the paraglide message compile when `messages/` changes. An edit to a component, a message or the theme shows on the next send, without a restart, and the project needs no dev or prebuild script. An agent that edits an email and wants to be sure runs `pikku all`.
-- **Reload.** Under `pikku dev` the runtime passes a logging `LocalEmailService`; the project's template service then renders through a function that reads the built file's `mtime` and size and, when they changed, imports it again with that as a query (`import(`${file}?v=${mtimeMs}-${size}`)`, a plain path: `bun` does not take the query of a `file:` URL). An unchanged file is not imported again, and a build still being written keeps the last good one.
-- **Deploys.** Production keeps a plain static `import { renderEmail } from '@project/emails'`. The reload code reaches `node:fs`, `node:url` and the built file only through variables, so a bundler for a worker leaves them alone, and a runtime without them returns `undefined` and keeps the static import. Do not put a static `node:fs` import in the service.
-
-```ts
-// packages/functions/src/lib/built-emails.ts
-export const reloadingRender = async (): Promise<EmailRender | undefined> => {
-  try {
-    const fs = 'node:fs'
-    const url = 'node:url'
-    const { statSync } = await import(fs)
-    const { fileURLToPath, pathToFileURL } = await import(url)
-    const file = fileURLToPath(import.meta.resolve('@project/emails'))
-    const base = process.platform === 'win32' ? pathToFileURL(file).href : file
-    let key = ''
-    let loaded: { renderEmail: EmailRender } | undefined
-    return async (ref) => {
-      const { mtimeMs, size } = statSync(file)
-      const now = `${mtimeMs}-${size}`
-      if (now !== key) {
-        try {
-          const target = `${base}?v=${now}`
-          loaded = await import(target)
-          key = now
-        } catch (error) {
-          if (!loaded) throw error // otherwise a build that is still writing: keep the last good one
-        }
-      }
-      return loaded!.renderEmail(ref)
-    }
-  } catch {
-    return undefined
-  }
-}
-```
-
-The template service takes it as its `render` option, only when the runtime's `emailService` is a `LocalEmailService`. Deploy bundles carry the built emails (react, react-dom and the components, about 230 KB) and none of react-email's tooling; `verifiers/emails` checks both Pikku's node and worker bundles for `tailwindcss`, `socket.io`, `esbuild`, `chokidar`, `prismjs`, `marked`, `css-tree`, `prettier` and `react-email`. If a deploy ships a `node_modules` that holds any of them, something imports `react-email` outside the emails build (a project file, or `@pikku/react-email` listed as a runtime dependency): look at `exact-dependencies.json` in the unit and at the emails package's `dependencies`, which must be `react` and `react-dom` only.
+- **Reload.** Under `pikku dev` the transport the runtime passes in (the logging `LocalEmailService`) carries a `renderTemplate`: `reloadingRender` from `@pikku/react-email/dev`, which `pikku dev` creates for the built file. It reads the file's `mtime` and size and, when they changed, imports it again with that as a query (a plain path: `bun` does not take the query of a `file:` URL). An unchanged file is not imported again, and a build still being written keeps the last good one. `TemplateEmailService` (`pikku-emails`) prefers a transport's `renderTemplate` to the emails it was given, so the project's `services.ts` has nothing about it.
+- **Deploys.** Production never reaches any of this. `@pikku/react-email/dev` reads files and is imported only by the CLI's `pikku dev`; the service in `@pikku/core` reads nothing and takes the built emails as an argument, so a bundle for a worker holds no `node:fs` and a deploy bundle holds nothing from this package (`verifiers/emails` checks both).
 
 A `.tsx` edit that breaks a class fails the watch build with the plugin's message and the app keeps the last good build.
 

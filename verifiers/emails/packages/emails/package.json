@@ -9,7 +9,7 @@
     }
   },
   "scripts": {
-    "build": "vite build --logLevel warn && tsc -p tsconfig.build.json",
+    "build": "pikku-react-email build",
     "watch": "pikku-react-email watch"
   },
   "dependencies": {

@@ -3,7 +3,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, test } from 'node:test'
-import { emailStyles } from '../src/vite.js'
+import { emailStyles, emailsViteConfig } from '../src/vite.js'
 
 const root = mkdtempSync(join(tmpdir(), 'pikku-emails-'))
 const theme = join(root, 'theme.css')
@@ -255,5 +255,51 @@ describe('emailStyles leaves alone', () => {
       undefined
     )
     assert.equal(await transform(mail('href="/"')), undefined)
+  })
+})
+
+describe('emailsViteConfig', () => {
+  test('is the style plugin and a one-file build that imports only react', () => {
+    const config = emailsViteConfig({ theme: 'theme.css' }) as any
+    assert.equal(config.plugins[0].name, 'pikku:email-styles')
+    assert.equal(config.build.emptyOutDir, false)
+    assert.deepEqual(config.build.lib, {
+      entry: 'src/index.ts',
+      formats: ['es'],
+    })
+    const { external } = config.build.rollupOptions
+    for (const id of [
+      'react',
+      'react-dom/server',
+      'react/jsx-runtime',
+      'node:fs',
+    ]) {
+      assert.equal(external(id), true, id)
+    }
+    for (const id of [
+      'react-email',
+      '@pikku/react-email',
+      './welcome.js',
+      'html-to-text',
+    ]) {
+      assert.equal(external(id), false, id)
+    }
+  })
+
+  test('merges what a project adds and keeps what it did not name', () => {
+    const config = emailsViteConfig({
+      theme: 'theme.css',
+      config: {
+        plugins: ['mine'],
+        build: { minify: true, sourcemap: true },
+        resolve: { alias: { a: 'b' } },
+      },
+    }) as any
+    assert.equal(config.plugins.length, 2)
+    assert.equal(config.plugins[1], 'mine')
+    assert.equal(config.build.minify, true)
+    assert.equal(config.build.sourcemap, true)
+    assert.equal(config.build.target, 'es2022')
+    assert.deepEqual(config.resolve, { alias: { a: 'b' } })
   })
 })

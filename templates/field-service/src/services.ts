@@ -1,6 +1,6 @@
 import {
   JsonConsoleLogger,
-  LocalEmailService,
+  TemplateEmailService,
   LocalSecretService,
   LocalVariablesService,
   NoopAuditService,
@@ -12,14 +12,8 @@ import { TypedSecretService } from '../.pikku/secrets/pikku-secrets.gen.js'
 import { TypedVariablesService } from '../.pikku/variables/pikku-variables.gen.js'
 import { CFWorkerSchemaService } from '@pikku/schema-cfworker'
 import type { Kysely } from 'kysely'
-import { reloadingRender } from './lib/built-emails.js'
-import { GeneratedTemplateEmailService } from './lib/email-service.js'
+import * as emails from '@pikku/example-field-service-emails'
 import type { DB } from '#pikku/db/schema.gen.js'
-
-// A runtime that only logs (`pikku dev`) re-reads the built emails when the watch build rewrote them, so an edit shows
-// on the next send without a restart. Anything else, a deployed stage included, renders the static import.
-const emailRenderer = (injected: unknown) =>
-  injected instanceof LocalEmailService ? reloadingRender() : undefined
 
 // @snippet start shopServices
 export const createSingletonServices = pikkuServices(
@@ -33,10 +27,11 @@ export const createSingletonServices = pikkuServices(
     const logger = existingServices?.logger ?? new JsonConsoleLogger()
     const schema = existingServices?.schema ?? new CFWorkerSchemaService(logger)
     // What a runtime injects is the transport: `pikku dev` passes one that only
-    // logs. This service renders the templates and hands it the result.
-    const emailService = new GeneratedTemplateEmailService({
-      delegate: existingServices?.emailService ?? new LocalEmailService(),
-      render: await emailRenderer(existingServices?.emailService),
+    // logs, and renders the built emails afresh when they changed. This service
+    // renders the templates and hands the result to it.
+    const emailService = new TemplateEmailService({
+      emails,
+      delegate: existingServices?.emailService,
     })
     // The durable audit sink. In a deployed stage cloud injects the platform's
     // audit service; locally it falls back to a no-op so nothing is persisted.

@@ -49,7 +49,7 @@ const defaultBuild = (dir: string, script: string): string | undefined => {
   return result.status === 0 ? undefined : result.stdout + result.stderr
 }
 
-const entryOf = (dir: string, manifest: any): string => {
+export const entryOf = (dir: string, manifest: any): string => {
   const exported = manifest.exports?.['.']
   const target =
     (typeof exported === 'string' ? exported : exported?.default) ??

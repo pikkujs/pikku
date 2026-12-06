@@ -23,7 +23,7 @@ So the name is resolved to a row first, through
 `context.internalAdapter.findAccounts(userId)` — the same lookup the link
 callback writes the row with and `unlinkAccount` already used. That is also the
 only account lookup that takes a userId at all: `listUserAccounts` resolves the
-*caller's session* and throws UNAUTHORIZED server-side, which is no use for the
+_caller's session_ and throws UNAUTHORIZED server-side, which is no use for the
 two revocations that have no session — a platform credential, whose owner never
 signs in, and an admin acting on someone else's.
 
@@ -33,7 +33,7 @@ a failed refresh must still not read as "not connected yet" — that would show 
 connect button for an account that is linked but broken.
 
 **What this rules out:** treating `providerId` as a credential's address
-anywhere a token is read or revoked. It remains the credential's *name* — what
+anywhere a token is read or revoked. It remains the credential's _name_ — what
 an app declares and what the link flow writes — but the row id is what
 better-auth is spoken to in. A fake of better-auth that keys tokens by provider
 name will pass while the real thing rejects every call, which is how this

@@ -1,5 +1,9 @@
 #!/usr/bin/env node
-// pikku-react-email watch: keeps an emails package built while `pikku dev` runs.
+// pikku-react-email build | compile | watch, run from an emails package.
+//
+//   build    compiles the paraglide messages, builds dist/index.js with vite and writes the declarations
+//   compile  compiles the messages only (before `tsc`)
+//   watch    keeps the package built while `pikku dev` runs.
 //
 // Run it from the emails package (its `watch` script is `pikku-react-email watch`; `pikku dev` runs that
 // script beside the app). Vite rebuilds dist/index.js on a change (the package's build keeps emptyOutDir
@@ -12,8 +16,8 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
 const command = process.argv[2]
-if (command !== 'watch') {
-  console.error('Usage: pikku-react-email watch')
+if (!['build', 'compile', 'watch'].includes(command ?? '')) {
+  console.error('Usage: pikku-react-email build | compile | watch')
   process.exit(command ? 1 : 0)
 }
 
@@ -37,6 +41,27 @@ const compileMessages = async () => {
     })
   await run()
   return run
+}
+
+const run = (bin, args) =>
+  new Promise((resolve) => {
+    spawn(bin, args, { cwd: root, stdio: 'inherit' }).on('exit', (code) =>
+      resolve(code ?? 1)
+    )
+  })
+
+if (command === 'compile') {
+  await compileMessages()
+  process.exit(0)
+}
+
+if (command === 'build') {
+  await compileMessages()
+  let code = await run('vite', ['build', '--logLevel', 'warn'])
+  if (code === 0 && existsSync(join(root, 'tsconfig.build.json'))) {
+    code = await run('tsc', ['-p', 'tsconfig.build.json'])
+  }
+  process.exit(code)
 }
 
 const compileAgain = await compileMessages()

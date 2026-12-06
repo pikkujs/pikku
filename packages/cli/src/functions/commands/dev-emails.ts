@@ -3,7 +3,9 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Logger } from '@pikku/core/services'
 import { createLinePrefixer, onProcessEnd } from './dev-frontends.js'
-import { EMAILS_PACKAGE } from '../wirings/emails/build-emails.js'
+import { createRequire } from 'node:module'
+import { pathToFileURL } from 'node:url'
+import { EMAILS_PACKAGE, entryOf } from '../wirings/emails/build-emails.js'
 
 /** Whether the project's emails package has a `watch` script to run beside `pikku dev`. */
 export const emailsWatchScript = (rootDir: string): string | undefined => {
@@ -52,4 +54,36 @@ export const startEmailsWatch = ({
   onProcessEnd(stop)
   logger.info(`• Rebuilding ${EMAILS_PACKAGE} on change`)
   return { stop }
+}
+
+/**
+ * What `pikku dev` hands the email transport as `renderTemplate`: a render that
+ * reads the project's built emails again when they changed, from
+ * `@pikku/react-email/dev`, found from the emails package. A project whose
+ * emails are not built with that package has none, and renders the emails its
+ * service was given.
+ */
+export const devEmailRender = async (
+  rootDir: string
+): Promise<
+  | ((ref: {
+      name: string
+      locale?: string
+      data?: unknown
+    }) => Promise<unknown>)
+  | undefined
+> => {
+  const dir = join(rootDir, EMAILS_PACKAGE)
+  const manifestFile = join(dir, 'package.json')
+  if (!existsSync(manifestFile)) return undefined
+  const manifest = JSON.parse(readFileSync(manifestFile, 'utf8'))
+  let entry: string
+  try {
+    const dev = createRequire(manifestFile).resolve('@pikku/react-email/dev')
+    entry = entryOf(dir, manifest)
+    const { reloadingRender } = await import(pathToFileURL(dev).href)
+    return reloadingRender(entry)
+  } catch {
+    return undefined
+  }
 }

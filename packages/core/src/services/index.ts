@@ -11,6 +11,15 @@ export { PikkuCredentialWireService } from './credential-wire-service.js'
 export { TypedVariablesService } from './typed-variables-service.js'
 export { LocalSecretService } from './local-secrets.js'
 export { LocalEmailService } from './local-email-service.js'
+export {
+  TemplateEmailService,
+  type RenderedEmail,
+  type TemplateEmailInput,
+  type TemplateEmailServiceOptions,
+  type TemplateRender,
+  type TemplateRenderingEmailService,
+  type TypedEmailService,
+} from './template-email-service.js'
 export { LocalCredentialService } from './local-credential-service.js'
 export { LocalVariablesService } from './local-variables.js'
 export { ConsoleLogger, JsonConsoleLogger } from './logger-console.js'

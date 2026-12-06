@@ -8,7 +8,7 @@ import {
   runCodegenChild,
 } from './codegen-child.js'
 import { startDevWatch } from './dev-watch.js'
-import { startEmailsWatch } from './dev-emails.js'
+import { devEmailRender, startEmailsWatch } from './dev-emails.js'
 import {
   BACKEND_RELOAD_SIGNAL,
   planDev,
@@ -612,6 +612,14 @@ export const dev = pikkuSessionlessFunc<
     // rather than the ones baked in at the last codegen. Workflow runs live where
     // `pikku serve` keeps them: in that database when it has their tables.
     await devServerRunner.prepare()
+    // A project whose emails are built with @pikku/react-email has its transport render
+    // them from the build on disk, read again when the watch build rewrote it.
+    const devEmails = await devEmailRender(config.rootDir)
+    const localEmailService = () => {
+      const email = new LocalEmailService()
+      if (devEmails) email.renderTemplate = devEmails as never
+      return test ? spy('emailService', email) : email
+    }
     const baseLocalServices = await createLocalServices(
       userConfig,
       {
@@ -622,9 +630,7 @@ export const dev = pikkuSessionlessFunc<
         ...(telemetry.enabled ? { tracer: telemetry.tracer } : {}),
         ...(vaultSecrets ? { secrets: vaultSecrets } : {}),
         ...(agentRunner ? { agentRunner } : {}),
-        ...(test
-          ? { emailService: spy('emailService', new LocalEmailService()) }
-          : {}),
+        ...(test || devEmails ? { emailService: localEmailService() } : {}),
         metaService: new LocalMetaService(pikkuDir),
         ...(coverageService ? { coverageService } : {}),
         schedulerService: new InMemorySchedulerService(),

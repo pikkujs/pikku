@@ -1,10 +1,13 @@
 import assert from 'node:assert'
 import { describe, test } from 'node:test'
-import type { EmailService, SendEmailInput } from '@pikku/core/services'
 import {
-  GeneratedTemplateEmailService,
-  type ProjectEmailInput,
-} from '../src/lib/email-service.js'
+  TemplateEmailService,
+  type EmailService,
+  type SendEmailInput,
+  type TemplateEmailInput,
+} from '@pikku/core/services'
+import * as emails from '@pikku/example-field-service-emails'
+import type { EmailTemplateRef } from '@pikku/example-field-service-emails'
 
 const sent: SendEmailInput[] = []
 const delegate: EmailService = {
@@ -13,16 +16,17 @@ const delegate: EmailService = {
     return {}
   },
 }
-const emailService = new GeneratedTemplateEmailService({ delegate })
+const emailService = new TemplateEmailService({ emails, delegate })
 
-type Accepted<Template> = {
-  to: string
-  template: Template
-} extends ProjectEmailInput
-  ? true
-  : false
+type Accepted<Template> =
+  {
+    to: string
+    template: Template
+  } extends TemplateEmailInput<EmailTemplateRef>
+    ? true
+    : false
 
-describe('GeneratedTemplateEmailService', () => {
+describe('TemplateEmailService with the field service emails', () => {
   test('renders a template into a subject, html and text', async () => {
     await emailService.send({
       to: 'someone@example.invalid',

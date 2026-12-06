@@ -20,7 +20,12 @@
       "types": "./dist/esm/vite.d.ts",
       "import": "./dist/esm/vite.js"
     },
-    "./package.json": "./package.json"
+    "./package.json": "./package.json",
+    "./dev": {
+      "types": "./dist/esm/dev.d.ts",
+      "import": "./dist/esm/dev.js",
+      "default": "./dist/esm/dev.js"
+    }
   },
   "files": [
     "dist",

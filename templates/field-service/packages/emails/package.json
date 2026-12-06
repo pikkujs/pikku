@@ -9,9 +9,8 @@
     }
   },
   "scripts": {
-    "i18n:compile": "paraglide-js compile --project ./project.inlang --outdir ./src/paraglide --strategy baseLocale --emit-ts-declarations",
-    "build": "bun run i18n:compile && vite build --logLevel warn && tsc -p tsconfig.build.json",
-    "tsc": "bun run i18n:compile --silent && tsc --noEmit",
+    "build": "pikku-react-email build",
+    "tsc": "pikku-react-email compile && tsc --noEmit",
     "watch": "pikku-react-email watch"
   },
   "dependencies": {

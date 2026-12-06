@@ -288,3 +288,63 @@ export const emailStyles = ({ theme }: EmailStylesOptions) => {
     },
   }
 }
+
+export interface EmailsViteConfigOptions extends EmailStylesOptions {
+  /** Anything of the Vite config to add or change; objects are merged, arrays are appended to. */
+  config?: Record<string, unknown>
+}
+
+const isObject = (value: unknown): value is Record<string, unknown> =>
+  !!value && typeof value === 'object' && !Array.isArray(value)
+
+const merge = (
+  base: Record<string, unknown>,
+  extra: Record<string, unknown>
+): Record<string, unknown> => {
+  const merged = { ...base }
+  for (const [key, value] of Object.entries(extra)) {
+    const existing = merged[key]
+    merged[key] =
+      isObject(existing) && isObject(value)
+        ? merge(existing, value)
+        : Array.isArray(existing) && Array.isArray(value)
+          ? [...existing, ...value]
+          : value
+  }
+  return merged
+}
+
+/**
+ * The Vite config of a project's emails package: the style plugin, and a build
+ * of `src/index.ts` into one `dist/index.js` that imports only react and
+ * react-dom. The components and this package are bundled in, so nothing else is
+ * installed where the emails run. `emptyOutDir` stays off, so `dist` is never
+ * empty while the watch build rewrites it.
+ *
+ * ```js
+ * // packages/emails/vite.config.mjs
+ * import { emailsViteConfig } from '@pikku/react-email/vite'
+ * export default emailsViteConfig({ theme: '../theme/theme.css' })
+ * ```
+ */
+export const emailsViteConfig = ({
+  theme,
+  config = {},
+}: EmailsViteConfigOptions) =>
+  merge(
+    {
+      plugins: [emailStyles({ theme })],
+      build: {
+        target: 'es2022',
+        minify: false,
+        emptyOutDir: false,
+        lib: { entry: 'src/index.ts', formats: ['es'] },
+        rollupOptions: {
+          external: (id: string) =>
+            /^react(-dom)?(\/|$)/.test(id) || id.startsWith('node:'),
+          output: { entryFileNames: '[name].js' },
+        },
+      },
+    },
+    config
+  )

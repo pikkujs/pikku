@@ -56,3 +56,9 @@ the emails package is not a frontend.
 
 **What this rules out:** a project pinning `react-email` or depending on `html-to-text` itself, `@pikku/react-email` as a
 runtime dependency of a project, a second React, and making `oxc-parser` or `magic-string` regular dependencies.
+
+**Build only, and the helpers that follow from it.** Nothing from this package runs where the emails run: the project lists it as a
+dev dependency, and the build bundles the components in. What every project used to copy lives here or in core instead: the
+Vite config (`emailsViteConfig({ theme })` from `/vite`, which a project can add to), the build, message compile and watch
+(`pikku-react-email build | compile | watch`), and the dev reload (`/dev`). The runtime service lives in `@pikku/core`
+(`TemplateEmailService`), so the project owns only its brand, its wording, its emails and its samples.

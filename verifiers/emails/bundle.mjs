@@ -7,8 +7,8 @@
  *   - neither bundle may hold react-email's tooling (tailwindcss, socket.io,
  *     esbuild, chokidar, prismjs, marked, css-tree, prettier, react-email's own
  *     package, @react-email/*), and the emails package's own build stays small
- *   - the worker bundle holds no static `node:fs` import: the dev reload helper
- *     reaches it only through a variable
+ *   - the worker bundle never mentions `node:fs`: the dev reload lives in
+ *     @pikku/react-email/dev, which `pikku dev` supplies and no bundle reaches
  *   - the check can fail: the same project with Tailwind made reachable
  *     through @pikku/react-email is refused, and so is every marker it looks for
  *
@@ -56,12 +56,16 @@ const BANNED = [
   'prettier',
   'react-email',
   '@react-email',
+  // the build-only package itself: none of it runs where the emails do
+  '@pikku/react-email',
 ]
 const FINGERPRINTS = [
   ['tailwindcss', '--tw-'],
   ['tailwindcss', 'AtTheme'],
   ['tailwindcss', 'ThemeFunction'],
   ['prismjs', 'Prism'],
+  // what the dev entry of @pikku/react-email does: it re-imports the built file with its mtime and size in the URL
+  ['@pikku/react-email/dev', '?v='],
 ]
 const EMAILS_DIST_BUDGET = 400_000
 
@@ -84,6 +88,11 @@ export const findings = (text, { worker = false } = {}) => {
     }
   }
   if (worker) {
+    if (text.includes('node:fs')) {
+      found.push(
+        'node:fs: the worker bundle mentions it, so file reading is reachable'
+      )
+    }
     if (
       /(?:from\s*|import\s*\(\s*|require\(\s*)["']node:fs(?:\/promises)?["']/.test(
         text
@@ -219,10 +228,14 @@ for (const [text, expected] of [
 if (!findings('import x from "node:fs"', { worker: true }).length) {
   fail('the matcher does not see a static node:fs import in a worker bundle')
 }
-if (findings('let fs="node:fs";await import(fs)', { worker: true }).length) {
-  fail(
-    'the matcher refuses the dev reload helper, which reaches node:fs through a variable'
-  )
+if (!findings('let fs="node:fs";await import(fs)', { worker: true }).length) {
+  fail('the matcher lets a worker bundle mention node:fs through a variable')
+}
+if (findings('let fs="node:fs";await import(fs)').length) {
+  fail('the matcher refuses node:fs in a node bundle, which uses it')
+}
+if (!findings('x=`${a}?v=${b}`').length) {
+  fail('the matcher does not see the dev reload')
 }
 pass(
   'the matcher finds the imports, requires and node_modules paths it is for, and not the words around them'
@@ -254,14 +267,8 @@ for (const { provider, file, size, text } of good) {
 console.log(
   `  emails package dist/index.js ${kb(statSync(join(emails, 'dist/index.js')).size)}`
 )
-const worker = good.find(({ provider }) => provider === 'cloudflare')
-if (!/=\s*["']node:fs["']/.test(worker.text)) {
-  fail(
-    'the dev reload helper is not in the worker bundle, so the node:fs check proves nothing'
-  )
-}
 pass(
-  'neither the node bundle nor the worker bundle carries react-email tooling, and the worker has no static node:fs import'
+  'neither the node bundle nor the worker bundle carries react-email tooling or the dev reload, and the worker never mentions node:fs'
 )
 
 // the same project, with Tailwind made reachable through @pikku/react-email

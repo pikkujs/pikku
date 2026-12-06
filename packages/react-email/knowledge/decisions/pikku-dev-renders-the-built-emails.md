@@ -17,13 +17,14 @@ app restarted. The app now always renders the built `dist/index.js`, in dev too,
   its `watch` script beside the app: `pikku-react-email watch`, which runs `vite build --watch`, `tsc --watch` for the
   declarations and the message compile when `messages/` changes. `emptyOutDir` stays `false`, so `dist` is never empty
   while it rebuilds. The project has no dev script of its own.
-- When the runtime passed in a `LocalEmailService` (the one that only logs: `pikku dev`), the project's template
-  service renders through a function that stats the built file and, when its `mtime` or size changed, imports it again
-  with them as a query. An unchanged file is not imported again, and a build still being written keeps the last good
-  one. The query goes on a plain path: bun does not treat a `file:` URL's query as a new module.
-- Anything else, a deployed stage included, renders the plain static import of the built package. The reload code
-  reaches `node:fs`, `node:url` and the built file only through variables, so a worker bundle contains no `node:` import
-  (checked by bundling the service for a browser target), and a runtime without them keeps the static import.
+- `pikku dev` passes the logging `LocalEmailService` with a `renderTemplate`: `reloadingRender` from
+  `@pikku/react-email/dev`, which stats the built file and, when its `mtime` or size changed, imports it again with them as
+  a query. An unchanged file is not imported again, and a build still being written keeps the last good one. The query
+  goes on a plain path: bun does not treat a `file:` URL's query as a new module. `TemplateEmailService` in `@pikku/core`
+  prefers a transport's `renderTemplate` to the emails it was given, so the project's wiring says nothing about dev.
+- Production never reaches the dev entry: it reads files, only the CLI's `pikku dev` imports it, and the service in core
+  takes the built emails as an argument. `verifiers/emails` bundles the project for a node and a worker target and fails if
+  a bundle mentions `node:fs` (worker), holds the reload, or carries any of this package.
 
 Dev is the build, so there is no dev-versus-production parity to keep. The test that rendered both and compared them
 is gone because it can no longer fail; what is tested instead is that a rebuild changes the next render, that an

@@ -314,31 +314,31 @@ if (!expected.html.includes('background-color:#123456')) {
 
 const welcome = join(emails, 'src/welcome.tsx')
 const welcomeOriginal = readFileSync(welcome, 'utf8')
-const builtEmails = join(here, 'src/lib/built-emails.ts')
-const builtEmailsOriginal = readFileSync(builtEmails, 'utf8')
+const services = join(here, 'src/services.ts')
+const servicesOriginal = readFileSync(services, 'utf8')
 const edit = 'Edited while pikku dev runs'
 // the log carries lengths only: the heading's `Welcome,` became `${edit}:`
 const grew = edit.length + 1 - 'Welcome,'.length
 const restoreDev = () => {
   writeFileSync(welcome, welcomeOriginal)
-  writeFileSync(builtEmails, builtEmailsOriginal)
+  writeFileSync(services, servicesOriginal)
 }
 process.on('exit', restoreDev)
 
 /**
  * `pikku dev`, which runs the emails package's watch script itself. The first send is the
  * built email; then the source is edited, the watch build rewrites dist, and
- * the next send is returned. With `reload: false` the service never re-reads
- * the build, as if the cache-busting import were missing.
+ * the next send is returned. With `reload: false` the service sends through a transport
+ * that does not render, so nothing re-reads the build.
  */
 const devSends = async ({ reload }) => {
   if (!reload) {
-    // the key never changes, so the first import is kept for good
+    // the transport pikku dev passes in is not the one the service sends through, so nothing re-reads the build
     writeFileSync(
-      builtEmails,
-      builtEmailsOriginal.replace(
-        'const { mtimeMs, size } = statSync(file)',
-        'statSync(file)\n      const mtimeMs = 0\n      const size = 0'
+      services,
+      servicesOriginal.replace(
+        'delegate: existingServices?.emailService,',
+        'delegate: undefined,'
       )
     )
   }
