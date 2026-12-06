@@ -164,6 +164,43 @@ describe('pikku barrel checks', () => {
       assert.equal(findings.length, 1)
     })
 
+    test('exempts data files, which #pikku cannot name', async () => {
+      const { findings } = await flagged(
+        `import meta from '../.pikku/scopes/pikku-scopes-meta.gen.json' with { type: 'json' }\n`
+      )
+      assert.deepEqual(findings, [])
+    })
+
+    test('flags extensionless and .mjs specifiers', async () => {
+      const { findings } = await flagged(
+        `import a from '../.pikku/x'\nimport b from '../.pikku/y.mjs'\n`
+      )
+      assert.equal(findings.length, 2)
+    })
+
+    const withImports = async (target: string) => {
+      const root = await project()
+      await write(
+        root,
+        'package.json',
+        JSON.stringify({ imports: { '#pikku/*': target } })
+      )
+      await write(
+        root,
+        'src/a.ts',
+        `import { z } from '../.pikku/addon/index.js'\n`
+      )
+      return runPikkuBarrelChecks(root)
+    }
+
+    test('exempts a project whose #pikku maps into dist', async () => {
+      assert.deepEqual(await withImports('./dist/.pikku/*/index.js'), [])
+    })
+
+    test('flags the same file when #pikku maps to the source tree', async () => {
+      assert.equal((await withImports('./.pikku/*/index.ts')).length, 1)
+    })
+
     test('ignores the generated tree itself', async () => {
       const { findings } = await flagged(
         `import { z } from '../.pikku/db/zod.gen.js'\n`,

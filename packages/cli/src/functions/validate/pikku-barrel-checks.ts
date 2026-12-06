@@ -1,7 +1,8 @@
 import { readFile } from 'node:fs/promises'
-import { relative } from 'node:path'
+import { join, relative } from 'node:path'
 import { readModuleSpecifiersOf } from '../../inspector-helpers.js'
 import { collectAppSources } from './app-sources.js'
+import { readJsonSafe } from './shared-checks.js'
 import type { ValidateFinding } from './virtual-user-checks.js'
 
 /**
@@ -11,6 +12,31 @@ import type { ValidateFinding } from './virtual-user-checks.js'
  */
 const isBarrel = (specifier: string) =>
   specifier === '#pikku' || /^#pikku\/pikku-types\.gen(\.js)?$/.test(specifier)
+
+const CODE_EXTENSIONS = new Set([
+  '.js',
+  '.ts',
+  '.tsx',
+  '.jsx',
+  '.mjs',
+  '.cjs',
+  '.mts',
+  '.cts',
+])
+
+/**
+ * A project whose `#pikku/*` points into `./dist/` (a shipped package such as
+ * the CLI) builds its own generated code: `#pikku` there names build output,
+ * so a relative path to the source `.pikku` is the intended reference.
+ */
+const mapsPikkuIntoDist = async (dir: string): Promise<boolean> => {
+  const pkg = await readJsonSafe<{ imports?: Record<string, unknown> }>(
+    join(dir, 'package.json')
+  )
+  return ['#pikku/*', '#pikku/*.js'].some((key) =>
+    JSON.stringify(pkg?.imports?.[key] ?? '').includes('./dist/')
+  )
+}
 
 /**
  * A relative specifier with a `.pikku` path segment reaches into the generated
@@ -23,6 +49,10 @@ const relativePikkuLeaf = (specifier: string): string | undefined => {
   const segments = specifier.split('/')
   const at = segments.indexOf('.pikku')
   if (at === -1) return
+  // `#pikku/*` can only name a code leaf, so a data file (`.json`) has no
+  // import specifier to swap to.
+  const extension = /\.[^./]+$/.exec(segments.at(-1)!)?.[0]
+  if (extension && !CODE_EXTENSIONS.has(extension)) return
   // The bootstrap is a side-effect import by file location: the `new-addon`
   // scaffold emits it, and bootstrap code sits outside the `#pikku` contract.
   if (/^pikku-bootstrap\.gen\.[jt]s$/.test(segments.at(-1)!)) return
@@ -51,9 +81,10 @@ export const runPikkuBarrelChecks = async (
       sources.push({ fileName, content })
   }
   const specifiersOf = readModuleSpecifiersOf(sources)
+  const checkRelative = !(await mapsPikkuIntoDist(dir))
   for (const [index, { fileName: file }] of sources.entries()) {
     for (const specifier of specifiersOf[index]!) {
-      const leaf = relativePikkuLeaf(specifier)
+      const leaf = checkRelative ? relativePikkuLeaf(specifier) : undefined
       if (leaf) {
         findings.push({
           id: 'pikku-relative-import',
