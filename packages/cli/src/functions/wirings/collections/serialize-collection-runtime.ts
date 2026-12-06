@@ -18,9 +18,11 @@ import { SqliteAdapter, sql } from 'kysely'
 import type { AuditLog, ContentService } from '@pikku/core/services'
 import type {
   CollectionDescription,
+  CollectionConflictPayload,
   CollectionHandlers,
   CollectionsDescription,
   CollectionsHandlers,
+  CollectionLinkCount,
   CollectionListCondition,
   CollectionOperation,
 } from '@pikku/core/collections'
@@ -179,16 +181,106 @@ export const collectionPreviewUrl = async (
   content: ContentService | undefined,
   bucket: string,
   prefix: string,
-  key: unknown
+  key: unknown,
+  visibility: 'public' | 'private' = 'private'
 ): Promise<string | null> =>
   typeof key === 'string' && key.startsWith(prefix) && !key.includes('..')
-    ? collectionContent(content).getDownloadURL({
-        bucket,
-        key,
-        visibility: 'private',
-        expiresInSeconds: 300,
-      })
+    ? collectionContent(content).getDownloadURL(
+        visibility === 'public'
+          ? { bucket, key, visibility }
+          : { bucket, key, visibility, expiresInSeconds: 300 }
+      )
     : null
+
+/**
+ * The links to show the images of a page of rows: one for each row that has a
+ * picture, by the row's key. A field whose files are public gets a link that
+ * does not expire.
+ */
+export const collectionRowPreviews = async (
+  content: ContentService | undefined,
+  rows: Record<string, unknown>[],
+  primaryKey: string,
+  fields: {
+    name: string
+    bucket: string
+    prefix: string
+    visibility: 'public' | 'private'
+  }[]
+): Promise<Record<string, Record<string, string | null>>> => {
+  // No prototype, so a key such as \`__proto__\` is an entry like any other.
+  const previews: Record<string, Record<string, string | null>> =
+    Object.create(null)
+  for (const row of rows) {
+    const links: Record<string, string | null> = {}
+    for (const field of fields) {
+      links[field.name] = await collectionPreviewUrl(
+        content,
+        field.bucket,
+        field.prefix,
+        row[field.name],
+        field.visibility
+      )
+    }
+    previews[String(row[primaryKey])] = links
+  }
+  return previews
+}
+
+/**
+ * The keys no row of the table holds any more. A key a caller set on a second
+ * record is that record's file too, so it stays while any row names it.
+ */
+export const collectionUnused = async (
+  db: { selectFrom: (table: any) => any },
+  table: string,
+  column: string,
+  keys: unknown[]
+): Promise<unknown[]> => {
+  const free: unknown[] = []
+  for (const key of keys) {
+    if (typeof key !== 'string') continue
+    const row = await db
+      .selectFrom(table)
+      .select(sql<number>\`count(*)\`.as('count'))
+      .where(column, '=', key)
+      .executeTakeFirst()
+    if (Number(row?.count ?? 0) === 0) free.push(key)
+  }
+  return free
+}
+
+/**
+ * Record the files a record no longer points at, once the change that dropped
+ * them has been written. Nothing is deleted here: the check that a key is
+ * unused and a delete cannot be made one step across the database and the file
+ * store, so a write that attaches the same key in between would lose its file.
+ * Each key is written to the audit log as \`collections.image.released\`, for a
+ * later sweep to re-check and remove once it has been unused for a while. An app
+ * without an audit log leaves the files in storage.
+ */
+export const collectionDropFiles = async (
+  auditLog: AuditLog | undefined,
+  files: { bucket: string; prefix: string; keys: unknown[]; visibility: 'public' | 'private' }[]
+): Promise<void> => {
+  for (const { bucket, prefix, keys, visibility } of files) {
+    for (const key of keys) {
+      if (typeof key !== 'string' || !key.startsWith(prefix) || key.includes('..')) {
+        continue
+      }
+      try {
+        await auditLog?.write({
+          type: 'collections.image.released',
+          source: 'explicit',
+          outcome: 'success',
+          metadata: { bucket, key, visibility },
+        })
+      } catch {
+        // Left in storage.
+      }
+    }
+  }
+}
 
 /** The fields a patch changes, of which there must be one. */
 export const collectionChanged = (values: object): string[] => {
@@ -196,9 +288,43 @@ export const collectionChanged = (values: object): string[] => {
     .filter(([, value]) => value !== undefined)
     .map(([field]) => field)
   if (fields.length === 0) {
-    throw new UnprocessableContentError('The patch changes nothing')
+    throw new UnprocessableContentError('The patch changes nothing', [
+      { path: [], rule: 'nothingChanged' },
+    ])
   }
   return fields
+}
+
+/**
+ * The fields a unique refusal is about. SQLite (and D1) name columns in the
+ * message, as \`UNIQUE constraint failed: table.column\`, and Postgres in the
+ * detail, as \`Key (column)=(value) already exists\`. The database names its
+ * columns, which a query plugin may spell \`url_slug\` for the field \`urlSlug\`,
+ * so each is matched to the field it is, and one that is no field is left out.
+ */
+const collectionTakenFields = (
+  message: string,
+  detail?: string,
+  fields?: string[]
+): string[] => {
+  const sqlite = /UNIQUE constraint failed: (?!index\\b)([\\w.]+(?:,\\s*[\\w.]+)*)/i.exec(
+    message
+  )?.[1]
+  const columns = (
+    sqlite
+      ? sqlite.split(',').map((part) => part.trim().split('.').pop()!)
+      : (/^Key \\((.+?)\\)=/.exec(detail ?? '')?.[1] ?? '')
+          .split(',')
+          .map((part) => part.trim().replace(/^"|"\$/g, ''))
+  ).filter((column) => /^[A-Za-z_][A-Za-z0-9_]*\$/.test(column))
+  if (!fields) return columns
+  const plain = (name: string) => name.replace(/_/g, '').toLowerCase()
+  const named = columns.map(
+    (column) =>
+      fields.find((field) => field === column) ??
+      fields.find((field) => plain(field) === plain(column))
+  )
+  return [...new Set(named.filter((field): field is string => !!field))]
 }
 
 /**
@@ -207,7 +333,8 @@ export const collectionChanged = (values: object): string[] => {
  */
 export const collectionWrite = async <Result>(
   operation: 'create' | 'update' | 'delete',
-  write: () => Promise<Result>
+  write: () => Promise<Result>,
+  fields?: string[]
 ): Promise<Result> => {
   try {
     return await write()
@@ -216,7 +343,16 @@ export const collectionWrite = async <Result>(
     const refused = (state: string[], sqlite: RegExp) =>
       state.includes(code ?? '') || sqlite.test(message ?? '')
     if (refused(['23505'], /UNIQUE constraint failed/i)) {
-      throw new ConflictError('A record with one of these values already exists')
+      throw new ConflictError(
+        'A record with one of these values already exists',
+        {
+          fields: collectionTakenFields(
+            message ?? '',
+            (error as { detail?: string }).detail,
+            fields
+          ).map((field) => ({ path: [field], rule: 'taken' as const })),
+        } satisfies CollectionConflictPayload
+      )
     }
     if (refused(['23503', '23001'], /FOREIGN KEY constraint failed/i)) {
       if (operation === 'delete') {
@@ -392,7 +528,7 @@ export interface CollectionDescribedCollection {
 const collectionSessionCheck = async (
   check: CollectionAppCheck | undefined,
   services: object,
-  session: CollectionSession
+  session: CollectionSession | undefined
 ): Promise<boolean> =>
   !check ||
   !('__pikkuAuth' in check) ||
@@ -404,7 +540,7 @@ export const collectionHolds = async (
   session: CollectionSession | undefined
 ): Promise<boolean> =>
   Boolean(session) &&
-  hasScopes(scopes, await collectionLiveScopes(services, session!))
+  hasScopes(scopes, await collectionLiveScopes(services, session as CollectionSession))
 
 /** The app's check of the operation an upload is for, when it has one. */
 export const collectionMustPass = async <Operation extends string>(
@@ -434,7 +570,7 @@ export const collectionMayLink = async (
 ): Promise<void> => {
   if (
     !(await collectionHolds([scope], services as CollectionScopeServices, session)) ||
-    !(await collectionSessionCheck(check, services, session!))
+    !(await collectionSessionCheck(check, services, session))
   ) {
     throw new ForbiddenError('You may not link to these records')
   }
@@ -444,11 +580,85 @@ export const collectionMayLink = async (
 export const collectionLinked = (found: unknown, field: string): void => {
   if (!found) {
     throw new UnprocessableContentError(
-      \`'\${field}' refers to a record that does not exist\`
+      \`'\${field}' refers to a record that does not exist\`,
+      [{ path: [field], rule: 'linkGone' }]
     )
   }
 }
 
+
+/** Where records of another table point at the collection's records. */
+export interface CollectionLinkSource {
+  table: string
+  column: string
+  /** The collection that table is, when it is one. */
+  collection: string | null
+  label: string | null
+  /** The app's read check of that collection, when it has one. */
+  check?: CollectionAppCheck
+  /**
+   * The primary key, when the table is the collection's own: a record that
+   * points at itself goes with it, so it is not counted.
+   */
+  primaryKey?: string
+}
+
+/**
+ * What still points at a record: for each place that does, how many records.
+ * A place the caller may not read is counted all the same, without a name.
+ */
+export const collectionLinks = async (
+  db: { selectFrom: (table: any) => any },
+  services: object,
+  session: CollectionSession | undefined,
+  id: string | number,
+  sources: CollectionLinkSource[],
+  named = false
+): Promise<CollectionLinkCount[]> => {
+  const linked = []
+  for (const source of sources) {
+    let query = db
+      .selectFrom(source.table)
+      .select(sql<number>\`count(*)\`.as('count'))
+      .where(source.column, '=', id)
+    if (source.primaryKey) query = query.where(source.primaryKey, '!=', id)
+    const row = await query.executeTakeFirst()
+    const count = Number(row?.count ?? 0)
+    if (count === 0) continue
+    const readable =
+      source.collection !== null &&
+      (await collectionHolds(
+        [\`collections:\${source.collection}:read\`],
+        services as CollectionScopeServices,
+        session
+      )) &&
+      (await collectionSessionCheck(source.check, services, session))
+    // A read of the counts tells only what the caller may read; a refused delete says the rest, unnamed.
+    if (named && !readable) continue
+    linked.push(
+      readable
+        ? {
+            collection: source.collection,
+            label: source.label,
+            field: source.column,
+            count,
+          }
+        : { collection: null, label: null, field: '', count }
+    )
+  }
+  return linked
+}
+
+/** A delete is refused while records still point at the one it removes. */
+export const collectionRefuseLinked = (
+  linked: CollectionLinkCount[]
+): void => {
+  if (linked.length > 0) {
+    throw new ConflictError('Other records still refer to this one', {
+      linked,
+    } satisfies CollectionConflictPayload)
+  }
+}
 
 /** The description cut down to what the caller may do. */
 export const collectionDescribe = async (
@@ -501,11 +711,15 @@ export const collectionDescribe = async (
           functions: {
             list: functions.list,
             get: functions.get,
+            ...(functions.links ? { links: functions.links } : {}),
             ...(held.has('create') ? { create: functions.create } : {}),
             ...(held.has('edit') ? { update: functions.update } : {}),
             ...(held.has('delete') ? { delete: functions.delete } : {}),
           },
           deletesAlso: held.has('delete') ? description.deletesAlso : [],
+          linkedFrom: description.linkedFrom.filter((link) =>
+            targets.has(link.collection)
+          ),
           fields: description.fields.map(
             ({ uploadFunction, optionsFunction, ...field }) => ({
               ...field,

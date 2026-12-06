@@ -1,16 +1,90 @@
 import { UnprocessableContentError } from '@pikku/core/errors'
+import type { FieldProblem, FieldRule } from '@pikku/core/errors'
 import type { Logger } from '@pikku/core/services'
 import type { SchemaService } from '@pikku/core/services'
 import { Ajv } from 'ajv'
 import addFormats from 'ajv-formats'
-import type { ValidateFunction } from 'ajv'
+import type { ErrorObject, ValidateFunction } from 'ajv'
 
 const ajv = new Ajv({
   removeAdditional: false,
   coerceTypes: false,
   useDefaults: true,
+  allErrors: true,
 })
 addFormats.default(ajv as any)
+
+const RULES: Record<string, FieldRule> = {
+  required: 'required',
+  type: 'type',
+  minLength: 'minLength',
+  maxLength: 'maxLength',
+  format: 'format',
+  pattern: 'pattern',
+  enum: 'enum',
+  const: 'enum',
+  minimum: 'minimum',
+  maximum: 'maximum',
+}
+
+/** A JSON Pointer's steps: `''` is the document, `/` a property named ''. */
+const pointerSteps = (pointer: string): string[] =>
+  pointer === ''
+    ? []
+    : pointer
+        .slice(1)
+        .split('/')
+        .map((step) => step.replace(/~1/g, '/').replace(/~0/g, '~'))
+
+/** Keywords that only say a child failed; they speak when no child does. */
+const WRAPPERS = new Set(['if', 'anyOf', 'oneOf', 'allOf', 'not'])
+
+type Found = FieldProblem & { wrapper: boolean }
+
+const startsWith = (path: string[], prefix: string[]) =>
+  prefix.every((step, i) => path[i] === step)
+
+const distinct = (found: Found[]): FieldProblem[] => {
+  const leaves = found.filter((p) => !p.wrapper)
+  // A wrapper whose failure a child already names says nothing more.
+  const problems = found
+    .filter(
+      (p) => !p.wrapper || !leaves.some((leaf) => startsWith(leaf.path, p.path))
+    )
+    .map(({ wrapper: _, ...problem }) => problem)
+  const seen = new Set<string>()
+  // A nullable value is checked as one of two types, so a value of the right
+  // type that breaks another rule would also report the type it does not have.
+  const broken = new Set(
+    problems.filter((p) => p.rule !== 'type').map((p) => JSON.stringify(p.path))
+  )
+  return problems.filter((problem) => {
+    if (problem.rule === 'type' && broken.has(JSON.stringify(problem.path))) {
+      return false
+    }
+    const key = JSON.stringify([problem.path, problem.rule])
+    if (seen.has(key)) return false
+    seen.add(key)
+    return true
+  })
+}
+
+const problemsOf = (errors: ErrorObject[]): FieldProblem[] =>
+  distinct(
+    errors.map((e) => {
+      const path = pointerSteps(e.instancePath)
+      if (e.keyword === 'required') {
+        path.push(String(e.params.missingProperty))
+      }
+      const limit = e.params.limit
+      return {
+        path,
+        rule: RULES[e.keyword] ?? 'invalid',
+        ...(typeof limit === 'number' ? { limit } : {}),
+        wrapper: WRAPPERS.has(e.keyword),
+      }
+    })
+  )
 
 export class AjvSchemaService implements SchemaService {
   private validators = new Map<string, ValidateFunction>()
@@ -39,7 +113,10 @@ export class AjvSchemaService implements SchemaService {
         validator.errors
       )
       const errorText = ajv.errorsText(validator.errors)
-      throw new UnprocessableContentError(errorText)
+      throw new UnprocessableContentError(
+        errorText,
+        problemsOf(validator.errors ?? [])
+      )
     }
   }
 

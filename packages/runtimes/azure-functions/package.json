@@ -33,7 +33,7 @@
     "node": ">=24"
   },
   "dependencies": {
-    "@azure/functions": "4.16.5",
+    "@azure/functions": "4.17.1",
     "@azure/storage-queue": "^12.32.0"
   },
   "exports": {

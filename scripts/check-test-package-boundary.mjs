@@ -49,7 +49,6 @@ const DEV_TOOLS = [
   TEST_PACKAGE,
   '@pikku/cli',
   '@pikku/playwright',
-  '@pikku/harness',
   '@pikku/create',
   '@pikku/skills',
   '@pikku/knowledge',

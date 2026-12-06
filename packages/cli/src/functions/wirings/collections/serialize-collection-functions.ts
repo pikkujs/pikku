@@ -28,6 +28,7 @@ import {
   createFunction,
   deleteFunction,
   getFunction,
+  linksFunction,
   listFunction,
   optionsFields,
   optionsFunction,
@@ -35,7 +36,11 @@ import {
   updateFunction,
   uploadFunction,
 } from './collection-names.js'
-import { rowType, schemaName } from './serialize-collection-schemas.js'
+import {
+  listedImages,
+  rowType,
+  schemaName,
+} from './serialize-collection-schemas.js'
 import { addonCollectionSource } from './serialize-collection-addon-functions.js'
 import {
   guards,
@@ -82,6 +87,9 @@ const checkImports = (
   }
   return { lines, alias }
 }
+
+const visibility = (field: CollectionModelImageField) =>
+  field.image.public ? 'public' : 'private'
 
 const isTime = (collection: CollectionModel, column: string) =>
   valueKind(collection.columns[column]!) === 'datetime'
@@ -164,12 +172,30 @@ ${list.search
       .limit(limit + 1)
       .offset(offset)
       .execute()
+${
+  listedImages(collection).length
+    ? `    const page = rows
+      .slice(0, limit)
+      .map((row) => toCollectionRow<${row}>(row, ${prefix}_LIST_KINDS))
     return {
+      rows: page,
+      nextCursor: rows.length > limit ? String(offset + limit) : null,
+      previewUrls: await collectionRowPreviews(content, page, '${primaryKey}', [
+${listedImages(collection)
+  .map(
+    (field) =>
+      `        { name: '${field.name}', bucket: '${field.image.bucket}', prefix: '${imagePrefix(name, field.name)}', visibility: '${visibility(field)}' },`
+  )
+  .join('\n')}
+      ]),
+    }`
+    : `    return {
       rows: rows
         .slice(0, limit)
         .map((row) => toCollectionRow<${row}>(row, ${prefix}_LIST_KINDS)),
       nextCursor: rows.length > limit ? String(offset + limit) : null,
-    }`,
+    }`
+}`,
   ]
   const fn = listFunction(name)
   return `export const ${fn} = pikkuFunc({
@@ -179,7 +205,7 @@ ${list.search
 ${guards(collection, 'read', alias)}
   input: ${schemaName(fn, 'Input')},
   output: ${schemaName(fn, 'Output')},
-  func: async ({ kysely }, input) => {
+  func: async ({ kysely${listedImages(collection).length ? ', content' : ''} }, input) => {
 ${body.join('\n')}
   },
 })`
@@ -249,6 +275,9 @@ const fieldChecks = (
         `    await collectionUploaded(content, '${field.image.bucket}', ${from}.${field.name}, {
       maxBytes: ${field.image.maxBytes},
       extensions: ${JSON.stringify(imageExtensions(field.image.accept))},
+      field: '${field.name}',
+      visibility: '${visibility(field)}',
+      prefix: '${imagePrefix(collection.name, field.name)}',
     })
 `
     ),
@@ -302,6 +331,10 @@ ${signature.open}${body}
   },
 })`
 
+/** The fields a write can name, as an array literal. */
+const fieldNames = (collection: CollectionModel): string =>
+  `[${collection.fields.map((field) => `'${field.name}'`).join(', ')}]`
+
 const createSource = (
   model: CollectionsModel,
   collection: CollectionModel,
@@ -328,12 +361,14 @@ ${values}
     ? `    const id = crypto.randomUUID()
     await collectionWrite('create', () =>
       ${insert}
-        .execute()
+        .execute(),
+      ${fieldNames(collection)}
     )`
     : `    const { ${primaryKey}: id } = await collectionWrite('create', () =>
       ${insert}
         .returning('${primaryKey}')
-        .executeTakeFirstOrThrow()
+        .executeTakeFirstOrThrow(),
+      ${fieldNames(collection)}
     )`
   return mutation(
     collection,
@@ -348,6 +383,44 @@ ${answerRecord(collection)}`,
     alias
   )
 }
+
+const imageColumns = (collection: CollectionModel) =>
+  JSON.stringify(imageFields(collection).map((field) => field.name))
+
+/** The pictures a record holds now, read before a change that may drop them. */
+const previousImages = (collection: CollectionModel): string =>
+  imageFields(collection).length
+    ? `    const previous = await kysely
+      .selectFrom('${collection.name}')
+      .select(${imageColumns(collection)})
+      .where('${collection.primaryKey}', '=', id)
+      .executeTakeFirst()
+`
+    : ''
+
+const imageFiles = (
+  collection: CollectionModel,
+  keys: (field: CollectionModelImageField) => string
+) =>
+  `[
+${imageFields(collection)
+  .map(
+    (field) =>
+      `      { bucket: '${field.image.bucket}', prefix: '${imagePrefix(collection.name, field.name)}', visibility: '${visibility(field)}', keys: await collectionUnused(kysely, '${collection.name}', '${field.name}', ${keys(field)}) },`
+  )
+  .join('\n')}
+    ]`
+
+/** After an update is written: the files it replaced or cleared. */
+const dropReplaced = (collection: CollectionModel): string =>
+  imageFields(collection).length
+    ? `    await collectionDropFiles(auditLog, ${imageFiles(
+        collection,
+        (field) =>
+          `patch.${field.name} !== undefined && patch.${field.name} !== previous?.${field.name} ? [previous?.${field.name}] : []`
+      )})
+`
+    : ''
 
 const updateSource = (
   model: CollectionsModel,
@@ -402,14 +475,15 @@ const updateSource = (
       version ? '{ id, patch, expectedUpdatedAt }' : '{ id, patch }'
     ),
     `    const changed = collectionChanged(patch)
-${fieldChecks(model, collection, 'patch', alias)}${read}    let query = kysely
+${fieldChecks(model, collection, 'patch', alias)}${previousImages(collection)}${read}    let query = kysely
       .updateTable('${name}')
       .set({
 ${set}
       })
       .where('${primaryKey}', '=', id)
 ${unchanged}    const { numUpdatedRows } = await collectionWrite('update', () =>
-      query.executeTakeFirstOrThrow()
+      query.executeTakeFirstOrThrow(),
+      ${fieldNames(collection)}
     )
     if (!numUpdatedRows) {
 ${
@@ -421,31 +495,101 @@ ${
     : ''
 }      throw new NotFoundError('There is no record with that id')
     }
-    await collectionAudit(auditLog, 'updated', '${name}', id, changed)
+${dropReplaced(collection)}    await collectionAudit(auditLog, 'updated', '${name}', id, changed)
     const row = ${selectRecord(collection, 'id')}
 ${answerRecord(collection)}`,
     alias
   )
 }
 
+const linkSources = (
+  model: CollectionsModel,
+  collection: CollectionModel,
+  alias: Alias
+) =>
+  `[
+${collection.linkedFrom
+  .map((link) => {
+    const other = link.collection
+      ? model.collections.find((c) => c.name === link.collection)
+      : undefined
+    const check = other?.checks.read
+    const own =
+      link.table === collection.name
+        ? `, primaryKey: '${collection.primaryKey}'`
+        : ''
+    return `  { table: '${link.table}', column: '${link.column}', collection: ${other ? `'${other.name}'` : 'null'}, label: ${other ? JSON.stringify(other.label) : 'null'}${check ? `, check: ${alias(check)}` : ''}${own} },`
+  })
+  .join('\n')}
+]`
+
+const linksSource = (
+  model: CollectionsModel,
+  collection: CollectionModel,
+  alias: Alias
+): string => {
+  const { name, label } = collection
+  const fn = linksFunction(name)
+  return `const ${upperSnake(name)}_LINKS: CollectionLinkSource[] = ${linkSources(model, collection, alias)}
+
+export const ${fn} = pikkuFunc({
+  description: ${JSON.stringify(`collection: what still points at a record of ${label}`)},
+  expose: true,
+  readonly: true,
+${guards(collection, 'read', alias)}
+  input: ${schemaName(fn, 'Input')},
+  output: ${schemaName(fn, 'Output')},
+  func: async (services, { id }, { session }) => ({
+    linked: await collectionLinks(services.kysely, services, session, id, ${upperSnake(name)}_LINKS, true),
+  }),
+})`
+}
+
 const deleteSource = (collection: CollectionModel, alias: Alias): string => {
   const { name, primaryKey } = collection
+  const linked = collection.linkedFrom.length > 0
+  const images = imageFields(collection).length > 0
+  const links = `collectionLinks(kysely, services, session, id, ${upperSnake(name)}_LINKS)`
+  const remove = `kysely
+        .deleteFrom('${name}')
+        .where('${primaryKey}', '=', id)
+        .executeTakeFirstOrThrow()`
+  const body = linked
+    ? `    collectionRefuseLinked(await ${links})
+${previousImages(collection)}    let numDeletedRows
+    try {
+      ;({ numDeletedRows } = await collectionWrite('delete', () =>
+        ${remove}
+      ))
+    } catch (error) {
+      // A record added after the check above still stops the delete.
+      if (error instanceof ConflictError) collectionRefuseLinked(await ${links})
+      throw error
+    }`
+    : `${previousImages(collection)}    const { numDeletedRows } = await collectionWrite('delete', () =>
+      ${remove}
+    )`
   return mutation(
     collection,
     'delete',
     deleteFunction(name),
     'delete a record of',
-    { head: 'async ({ kysely, auditLog }, { id }) => {', open: '' },
-    `    const { numDeletedRows } = await collectionWrite('delete', () =>
-      kysely
-        .deleteFrom('${name}')
-        .where('${primaryKey}', '=', id)
-        .executeTakeFirstOrThrow()
-    )
+    linked || images
+      ? {
+          head: 'async (services, { id }, { session }) => {',
+          open: `    const { kysely, auditLog } = services\n`,
+        }
+      : { head: 'async ({ kysely, auditLog }, { id }) => {', open: '' },
+    `${body}
     if (!numDeletedRows) {
       throw new NotFoundError('There is no record with that id')
     }
-    await collectionAudit(auditLog, 'deleted', '${name}', id)
+${
+  images
+    ? `    await collectionDropFiles(auditLog, ${imageFiles(collection, (field) => `[previous?.${field.name}]`)})
+`
+    : ''
+}    await collectionAudit(auditLog, 'deleted', '${name}', id)
     return { removed: true }`,
     alias
   )
@@ -464,7 +608,7 @@ const getSource = (collection: CollectionModel, alias: Alias): string => {
 ${images
   .map(
     (field) =>
-      `        ${field.name}: await collectionPreviewUrl(content, '${field.image.bucket}', '${imagePrefix(name, field.name)}', record.${field.name}),`
+      `        ${field.name}: await collectionPreviewUrl(content, '${field.image.bucket}', '${imagePrefix(name, field.name)}', record.${field.name}, '${visibility(field)}'),`
   )
   .join('\n')}
       },
@@ -540,7 +684,7 @@ ${body.open}    const upload = await collectionContent(content).getUploadURL({
       fileKey: collectionImageKey('${imagePrefix(name, field.name)}', ${JSON.stringify(imageExtensions(image.accept))}, contentType),
       contentType,
       size: byteLength,
-      visibility: 'private',
+      visibility: '${visibility(field)}',
     })
     return {
       uploadUrl: upload.uploadUrl,
@@ -676,6 +820,9 @@ const collectionSource = (
     ...writeHolds(collection),
     listSource(collection, alias),
     getSource(collection, alias),
+    ...(collection.linkedFrom.length > 0
+      ? [linksSource(model, collection, alias)]
+      : []),
     ...(collection.create ? [createSource(model, collection, alias)] : []),
     ...(collection.edit ? [updateSource(model, collection, alias)] : []),
     ...(collection.delete ? [deleteSource(collection, alias)] : []),
@@ -743,6 +890,7 @@ export const serializeCollectionFunctions = (
         'collectionComparable',
         'collectionConditions',
         'collectionContent',
+        'collectionDropFiles',
         'collectionDatetime',
         'collectionDescribe',
         'collectionHolds',
@@ -752,7 +900,11 @@ export const serializeCollectionFunctions = (
         'collectionMustPass',
         'collectionPage',
         'collectionPick',
+        'collectionLinks',
         'collectionPreviewUrl',
+        'collectionRefuseLinked',
+        'collectionRowPreviews',
+        'collectionUnused',
         'collectionRecord',
         'collectionSearchPattern',
         'collectionStoredDatetime',
@@ -765,7 +917,12 @@ export const serializeCollectionFunctions = (
       paths.runtime,
       source
     ),
-    imports(['CollectionDescribedCollection'], paths.runtime, source, 'type '),
+    imports(
+      ['CollectionDescribedCollection', 'CollectionLinkSource'],
+      paths.runtime,
+      source,
+      'type '
+    ),
     imports(schemaNames, paths.schemas, source),
     ...lines.map((line) => `${line}\n`),
     ...packages.map(

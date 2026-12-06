@@ -28,6 +28,7 @@ import {
   createFunction,
   deleteFunction,
   getFunction,
+  linksFunction,
   listFunction,
   optionsFields,
   optionsFunction,
@@ -76,6 +77,33 @@ const filterSchema = (collection: CollectionModel): string => {
     : `z.union([\n  ${leaves.join(',\n  ')},\n])`
 }
 
+/** The image fields a list row carries a key of, so it can carry a picture. */
+export const listedImages = (collection: CollectionModel) =>
+  imageFields(collection).filter((field) =>
+    collection.listColumns.includes(field.name)
+  )
+
+const linksSchemas = (collection: CollectionModel): string[] =>
+  collection.linkedFrom.length > 0
+    ? [
+        `export const ${schemaName(linksFunction(collection.name), 'Input')} = ${object([`id: ${idSchema(collection.columns[collection.primaryKey]!)}`])}`,
+        `export const ${schemaName(linksFunction(collection.name), 'Output')} = ${object(
+          [
+            `linked: z.array(${object(
+              [
+                `collection: z.string().nullable()`,
+                `label: z.string().nullable()`,
+                `field: z.string()`,
+                `count: z.number()`,
+              ],
+              false
+            )})`,
+          ],
+          false
+        )}`,
+      ]
+    : []
+
 const listSchemas = (collection: CollectionModel): string[] => {
   const { name, list, listColumns } = collection
   const filter = `Collection${pascal(name)}Filter`
@@ -102,6 +130,11 @@ const listSchemas = (collection: CollectionModel): string[] => {
       [
         `rows: z.array(${rowType(name, 'ListRow')})`,
         `nextCursor: z.string().nullable()`,
+        ...(listedImages(collection).length
+          ? [
+              `previewUrls: z.record(z.string(), z.record(z.string(), z.string().nullable()))`,
+            ]
+          : []),
       ],
       false
     )}`,
@@ -286,6 +319,7 @@ ${model.collections
   .flatMap((collection) => [
     ...listSchemas(collection),
     ...getSchemas(collection),
+    ...linksSchemas(collection),
     ...writeSchemas(collection),
     ...actionSchemas(collection),
     ...fieldFunctionSchemas(model, collection),

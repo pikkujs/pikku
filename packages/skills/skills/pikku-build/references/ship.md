@@ -182,6 +182,17 @@ bunx --bun pikku scenario run local --spawn --run browser
 bun run build                     # every frontend workspace, type-checked
 ```
 
+`validate` also holds binary files to Git LFS (images, video, audio, 3D and
+print files, documents, fonts, archives, compiled code, databases and model
+weights; text such as SVG stays in git). It judges the files git holds. An
+unfetched LFS pointer warns, and is an error with `--strict` (`git lfs pull`,
+and in CI check out with `lfs: true`). A binary outside LFS, one committed as
+plain content, or a repository without `git lfs install` is a warning; missing
+`.gitattributes` rules for types the project does not hold yet are `info`.
+Nothing rewrites history. `validate.rules` in `pikku.config.json` changes any
+`git-lfs-*` severity, and `-filter` on a path in `.gitattributes` keeps that
+file in git on purpose.
+
 Keep `--coverage` on the release run even though you have been reading it per
 changeset (§7a). Each of those readings only covered the functions that
 changeset added; this is the first time the whole surface is measured at once,

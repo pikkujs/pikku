@@ -76,6 +76,17 @@ const numberSchema = (column: CollectionColumn): string => {
   ].join('')
 }
 
+// A pattern or a format says itself what the text is; a minimum of 0 allows the empty.
+const isRequiredText = (column: CollectionColumn, format: string | undefined) =>
+  (column.minLength ?? 1) >= 1 &&
+  column.pattern === undefined &&
+  !format &&
+  !column.nullable &&
+  !column.hasDefault
+
+// One pattern, as a schema keeps one: no NUL character, and not only spaces.
+const NOT_BLANK = '.regex(/^(?=[^\\x00]*$)[\\s\\S]*\\S[\\s\\S]*$/)'
+
 const stringSchema = (column: CollectionColumn): string => {
   const format = column.format as ZodFormat | undefined
   return [
@@ -84,11 +95,15 @@ const stringSchema = (column: CollectionColumn): string => {
       : 'z.string()',
     format === 'url' ? WEB_URL : '',
     column.minLength !== undefined ? `.min(${column.minLength})` : '',
+    // A required text is something: neither empty nor only spaces.
+    isRequiredText(column, format) && column.minLength === undefined
+      ? '.min(1)'
+      : '',
     column.maxLength !== undefined ? `.max(${column.maxLength})` : '',
     column.pattern !== undefined
       ? `.regex(new RegExp(${JSON.stringify(column.pattern)}))`
       : '',
-    NO_NUL,
+    isRequiredText(column, format) ? NOT_BLANK : NO_NUL,
   ].join('')
 }
 

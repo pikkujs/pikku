@@ -4,15 +4,11 @@ export {
   type Finding,
   type InfraKind,
   type Severity,
-} from '@pikku/addon-changes-cli/lib/finding.js'
-export { redact } from '@pikku/addon-changes-cli/lib/redact.js'
-export {
+  redact,
   cleanOutput,
   runCli,
   trimOutput,
   type RunCliOptions,
-} from '@pikku/addon-changes-cli/lib/run-cli.js'
-export {
   clearOrphan,
   clearOrphans,
   groupAlive,
@@ -24,7 +20,7 @@ export {
   trackGroup,
   untrackGroup,
   writeLock,
-} from '@pikku/addon-changes-cli/lib/process-group.js'
+} from '@pikku/harness/engine'
 export {
   localChangesRPC,
   localStorePath,

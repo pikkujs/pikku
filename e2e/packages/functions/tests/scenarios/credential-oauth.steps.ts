@@ -131,13 +131,17 @@ export const startsProviderLink = pikkuScenarioStep<
  * the callback matches the state cookie the start set.
  */
 export const linksProvider = pikkuScenarioStep<
-  { user: LinkUser; providerId: string },
+  { user: LinkUser; providerId: string; account?: string },
   { linked: true }
 >({
   name: 'linksProvider',
   description: 'links an OAuth provider end to end through the mock provider',
   template: 'links {providerId}',
-  default: async (_services, { user, providerId }, { scenarioStep }) => {
+  default: async (
+    _services,
+    { user, providerId, account },
+    { scenarioStep }
+  ) => {
     const apiUrl = requireScenarioEnv(scenarioStep).apiUrl
     const { cookieFetch } = await sessionFor(apiUrl, user)
     const start = await requestLink(apiUrl, cookieFetch, providerId)
@@ -147,7 +151,14 @@ export const linksProvider = pikkuScenarioStep<
         `Linking ${providerId} was refused with ${start.status}: ${JSON.stringify(started)}`
       )
     }
-    const authorize = await cookieFetch(started.url, { redirect: 'manual' })
+    const authorizeUrl = new URL(started.url)
+    if (account) {
+      // Which of the mock provider's users approves the request.
+      authorizeUrl.searchParams.set('mock_user', account)
+    }
+    const authorize = await cookieFetch(authorizeUrl.href, {
+      redirect: 'manual',
+    })
     const callbackUrl = authorize.headers.get('location')
     if (!callbackUrl) {
       throw new Error('The mock provider did not redirect back')
