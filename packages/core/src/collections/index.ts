@@ -10,7 +10,7 @@
 import type { TablesDeclaration } from '../db/index.js'
 import type { CoreUserSession } from '../types/core.types.js'
 import type { FieldProblem, FieldRule } from '../errors/errors.js'
-import type { COLLECTION_FILTER_OPERATORS } from './filters.js'
+import type { collectionFilterOperatorNames } from './filters.js'
 
 export * from './filters.js'
 
@@ -323,7 +323,7 @@ export interface CollectionFieldDescription {
 
 /** What a list filter leaf compares a column with: `{ <column>: { <operator>: <value> } }`. */
 export type CollectionFilterOperator =
-  (typeof COLLECTION_FILTER_OPERATORS)[number]
+  (typeof collectionFilterOperatorNames)[number]
 
 /**
  * A column every record has, apart from the declared fields: its reference
