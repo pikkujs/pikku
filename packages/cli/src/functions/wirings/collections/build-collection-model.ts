@@ -3,8 +3,8 @@
  * generator works from. Pure: whatever is refused here fails the build.
  */
 import {
-  COLLECTION_TIMESTAMP_KINDS,
-  COLLECTION_TIMESTAMP_LABELS,
+  collectionTimestampKinds,
+  collectionTimestampLabels,
   collectionListable,
   collectionListSettings,
   findCollectionTimestamps,
@@ -419,7 +419,7 @@ const buildCollection = (
       ? { updatedAt: 'updatedAt' }
       : {}
     : findCollectionTimestamps(Object.keys(table.columns))
-  for (const kind of COLLECTION_TIMESTAMP_KINDS) {
+  for (const kind of collectionTimestampKinds) {
     const column = found[kind]
     if (!column) continue
     const read = readColumn(input.tables, name, column, keys)
@@ -429,12 +429,12 @@ const buildCollection = (
       // cannot hold a date there is no system date, not a mistake to refuse.
       if (!input.addon && table.declareOnly !== true) {
         refuse(
-          `'${column}' is the ${COLLECTION_TIMESTAMP_LABELS[kind].toLowerCase()} of every collection, so it must be a timestamp column (it is ${read?.type ?? 'unreadable'}). Rename it, or change its type`
+          `'${column}' is the ${collectionTimestampLabels[kind].toLowerCase()} of every collection, so it must be a timestamp column (it is ${read?.type ?? 'unreadable'}). Rename it, or change its type`
         )
       }
       continue
     }
-    if (use(column, COLLECTION_TIMESTAMP_LABELS[kind].toLowerCase())) {
+    if (use(column, collectionTimestampLabels[kind].toLowerCase())) {
       timestamps[kind] = column
     }
   }
@@ -963,7 +963,7 @@ const buildCollection = (
   list.filter = settings.filter
   list.sort = settings.sort
   list.initialSort = settings.initialSort
-  const system = COLLECTION_TIMESTAMP_KINDS.flatMap((kind) => {
+  const system = collectionTimestampKinds.flatMap((kind) => {
     const column =
       timestamps[kind] ??
       (Object.hasOwn(table.columns, kind) &&

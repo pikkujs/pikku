@@ -687,8 +687,6 @@
     "sqliteBackfillDefault"
   ],
   "./collections": [
-    "COLLECTION_TIMESTAMP_KINDS",
-    "COLLECTION_TIMESTAMP_LABELS",
     "collectionBasicFilterTree",
     "collectionDatetime",
     "collectionFilterOperatorNames",
@@ -702,6 +700,8 @@
     "collectionSearchPattern",
     "collectionStamps",
     "collectionTimestampKind",
+    "collectionTimestampKinds",
+    "collectionTimestampLabels",
     "collectionUnordered",
     "collectionUnsortable",
     "defineCollections",

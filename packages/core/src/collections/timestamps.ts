@@ -23,7 +23,7 @@ export type CollectionTimestamps = Partial<
 >
 
 /** What a screen calls each system field. */
-export const COLLECTION_TIMESTAMP_LABELS: Record<
+export const collectionTimestampLabels: Record<
   CollectionTimestampKind,
   string
 > = {
@@ -31,7 +31,7 @@ export const COLLECTION_TIMESTAMP_LABELS: Record<
   updatedAt: 'Updated date',
 }
 
-export const COLLECTION_TIMESTAMP_KINDS: readonly CollectionTimestampKind[] = [
+export const collectionTimestampKinds: readonly CollectionTimestampKind[] = [
   'createdAt',
   'updatedAt',
 ]
@@ -47,7 +47,7 @@ const squash = (name: string) => name.replaceAll('_', '').toLowerCase()
 export const collectionTimestampKind = (
   column: string
 ): CollectionTimestampKind | undefined =>
-  COLLECTION_TIMESTAMP_KINDS.find((kind) => squash(kind) === squash(column))
+  collectionTimestampKinds.find((kind) => squash(kind) === squash(column))
 
 /** `2026-01-01T00:00:00.000Z` */
 const ISO_LENGTH = 24
@@ -85,7 +85,7 @@ export const findCollectionTimestamps = (
 ): CollectionTimestamps => {
   const names = [...columns]
   const found: CollectionTimestamps = {}
-  for (const kind of COLLECTION_TIMESTAMP_KINDS) {
+  for (const kind of collectionTimestampKinds) {
     found[kind] =
       names.find((name) => name === kind) ??
       names.find((name) => squash(name) === squash(kind))
@@ -139,13 +139,13 @@ export const withCollectionTimestamps = <Tables extends TablesDeclaration>(
     Object.entries(tables).map(([name, table]) => {
       if (!backing.has(name) || table.declareOnly === true) return [name, table]
       const present = findCollectionTimestamps(Object.keys(table.columns))
-      for (const kind of COLLECTION_TIMESTAMP_KINDS) {
+      for (const kind of collectionTimestampKinds) {
         const column = present[kind]
         if (column === undefined) continue
         const declared = table.columns[column] as ColumnDeclaration
         if (!holdsCollectionTimestamp(declared)) {
           throw new Error(
-            `${name}.${column} is the ${COLLECTION_TIMESTAMP_LABELS[kind].toLowerCase()} of the collection over '${name}', so it must be a timestamp column ` +
+            `${name}.${column} is the ${collectionTimestampLabels[kind].toLowerCase()} of the collection over '${name}', so it must be a timestamp column ` +
               `(it is ${declared.type ?? 'a reference'}${declared.maxLength !== undefined ? `, at most ${declared.maxLength} characters` : ''}). Rename it, or change its type.`
           )
         }
@@ -156,7 +156,7 @@ export const withCollectionTimestamps = <Tables extends TablesDeclaration>(
       // stored keep their format, and the readers accept both.
       const reused: Record<string, ColumnDeclaration> = {}
       if (options.dialect === 'sqlite') {
-        for (const kind of COLLECTION_TIMESTAMP_KINDS) {
+        for (const kind of collectionTimestampKinds) {
           const column = present[kind]
           if (column === undefined) continue
           const declared = table.columns[column] as ColumnDeclaration
@@ -182,9 +182,9 @@ export const withCollectionTimestamps = <Tables extends TablesDeclaration>(
         }
       }
       const added = Object.fromEntries(
-        COLLECTION_TIMESTAMP_KINDS.filter((kind) => !present[kind]).map(
-          (kind) => [kind, timestampColumn(kind, options.dialect)]
-        )
+        collectionTimestampKinds
+          .filter((kind) => !present[kind])
+          .map((kind) => [kind, timestampColumn(kind, options.dialect)])
       )
       return Object.keys(added).length === 0 && Object.keys(reused).length === 0
         ? [name, table]

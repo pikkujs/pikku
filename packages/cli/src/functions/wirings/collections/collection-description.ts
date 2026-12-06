@@ -3,8 +3,8 @@
  * function narrows it to what its caller may do.
  */
 import {
-  COLLECTION_TIMESTAMP_KINDS,
-  COLLECTION_TIMESTAMP_LABELS,
+  collectionTimestampKinds,
+  collectionTimestampLabels,
   type CollectionDescription,
   type CollectionFieldDescription,
   type CollectionFilterOperator,
@@ -85,13 +85,13 @@ const describeField = (
   const optionsField = optionsFields(collection).find(
     (relation) => relation.name === column.name
   )
-  const system = COLLECTION_TIMESTAMP_KINDS.find(
+  const system = collectionTimestampKinds.find(
     (kind) => collection.timestamps[kind] === column.name && !collection.from
   )
   return {
     name: column.name,
     label: system
-      ? COLLECTION_TIMESTAMP_LABELS[system]
+      ? collectionTimestampLabels[system]
       : (field?.label ?? defaultLabel(column.name, input)),
     input: plainReference ? 'text' : input,
     editable: field !== undefined,
