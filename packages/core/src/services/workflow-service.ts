@@ -89,7 +89,11 @@ export interface WorkflowService {
     options?: { pollIntervalMs?: number; wire?: WorkflowRunWire }
   ): Promise<unknown>
   runWorkflowJob(runId: string, rpcService: any): Promise<void>
-  orchestrateWorkflow(runId: string, rpcService: any): Promise<void>
+  orchestrateWorkflow(
+    runId: string,
+    rpcService: any,
+    options?: { leaseRetry?: boolean }
+  ): Promise<void>
   executeWorkflowSleepCompleted(runId: string, stepId: string): Promise<void>
 
   insertStepState(
