@@ -3,7 +3,7 @@
  * collections lists already has. Kept out of the collections entry so that
  * `defineCollections` never loads it: import it from `@pikku/core/collections/sql`.
  */
-import { PostgresAdapter, SqliteAdapter, sql } from 'kysely'
+import { MysqlAdapter, PostgresAdapter, SqliteAdapter, sql } from 'kysely'
 import type { SelectQueryBuilder } from 'kysely'
 import {
   collectionLikeText,
@@ -16,6 +16,13 @@ import {
 export interface CollectionDatabase {
   getExecutor(): { adapter: unknown }
 }
+
+/**
+ * The type a value is cast to as text. MySQL takes `CHAR` and rejects `TEXT`;
+ * Postgres reads `CHAR` as one character, so every other engine keeps `TEXT`.
+ */
+const textType = (db: CollectionDatabase) =>
+  sql.raw(db.getExecutor().adapter instanceof MysqlAdapter ? 'char' : 'text')
 
 const STAMP = (value: ReturnType<typeof sql.ref> | ReturnType<typeof sql>) =>
   sql`strftime('%Y-%m-%dT%H:%M:%fZ', ${value})`
@@ -59,10 +66,10 @@ export const collectionFilter = (
   const list = (values: unknown) => sql.join(values as unknown[])
   const empty =
     kinds[column] === 'string'
-      ? sql<boolean>`(${raw} is null or cast(${raw} as text) = '')`
+      ? sql<boolean>`(${raw} is null or cast(${raw} as ${textType(db)}) = '')`
       : sql<boolean>`${raw} is null`
   const like = (pattern: string) =>
-    sql<boolean>`lower(cast(${raw} as text)) like lower(${pattern}) escape '!'`
+    sql<boolean>`lower(cast(${raw} as ${textType(db)})) like lower(${pattern}) escape '!'`
   switch (operator) {
     case 'in':
       return sql<boolean>`${compared} in (${list(value)})`
@@ -106,14 +113,14 @@ const collectionNaturalKeys = (
 ) => {
   // A long text orders by its first characters, so a long body full of digits
   // does not make the key of every row expensive.
-  const text = sql`substr(cast(${column} as text), 1, ${sql.raw(String(SORT_PREFIX))})`
+  const text = sql`substr(cast(${column} as ${textType(db)}), 1, ${sql.raw(String(SORT_PREFIX))})`
   const { adapter } = db.getExecutor()
   if (adapter instanceof SqliteAdapter) {
     const at = firstDigit('"rest"')
     const run = `(length(substr("rest", ${at})) - length(ltrim(substr("rest", ${at}), '${DIGITS.join('')}')))`
     return [
       sql<string>`(with recursive "collectionNatural"("rest", "key") as (
-        select lower(cast(${text} as text)), ''
+        select lower(cast(${text} as ${textType(db)})), ''
         union all
         select
           case when ${sql.raw(at)} = ${sql.raw(String(NO_DIGIT))} then '' else substr("rest", ${sql.raw(at)} + ${sql.raw(run)}) end,
@@ -125,12 +132,12 @@ const collectionNaturalKeys = (
   }
   if (adapter instanceof PostgresAdapter) {
     return [
-      sql<string>`(select coalesce(string_agg(case when "m"[1] is not null then lpad("m"[1], 20, '0') else "m"[2] end, '' order by "n"), '') from regexp_matches(lower(cast(${text} as text)), '(\\d+)|(\\D+)', 'g') with ordinality as "t"("m", "n"))`,
+      sql<string>`(select coalesce(string_agg(case when "m"[1] is not null then lpad("m"[1], 20, '0') else "m"[2] end, '' order by "n"), '') from regexp_matches(lower(cast(${text} as ${textType(db)})), '(\\d+)|(\\D+)', 'g') with ordinality as "t"("m", "n"))`,
     ]
   }
   return [
     sql<number>`length(${text})`,
-    sql<string>`lower(cast(${text} as text))`,
+    sql<string>`lower(cast(${text} as ${textType(db)}))`,
   ]
 }
 

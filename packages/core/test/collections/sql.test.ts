@@ -10,10 +10,16 @@ import {
   CamelCasePlugin,
   DummyDriver,
   Kysely,
+  MysqlAdapter,
+  MysqlIntrospector,
+  MysqlQueryCompiler,
   PostgresAdapter,
   PostgresIntrospector,
   PostgresQueryCompiler,
+  SqliteAdapter,
   SqliteDialect,
+  SqliteIntrospector,
+  SqliteQueryCompiler,
 } from 'kysely'
 import * as filters from '../../src/collections/filters.js'
 import * as sqlHelpers from '../../src/collections/sql.js'
@@ -320,5 +326,87 @@ describe('the expressions on Postgres', () => {
     assert.deepEqual(await ids('qty', 'between', [2, 5]), [3, 5, 6])
     assert.deepEqual(await ids('qty', 'not', 3), [1, 2, 4, 5, 6])
     assert.deepEqual(await ids('qty', 'notIn', [3, 10]), [2, 4, 5, 6])
+  })
+})
+
+describe('the text casts of a list request per dialect', () => {
+  const compiled = (
+    adapter: () => any,
+    introspector: any,
+    compiler: () => any
+  ) => {
+    const db = new Kysely<any>({
+      dialect: {
+        createAdapter: adapter,
+        createDriver: () => new DummyDriver(),
+        createIntrospector: (d: any) => new introspector(d),
+        createQueryCompiler: compiler,
+      },
+    })
+    const kinds = { name: 'string' } as const
+    const filter = (operator: string, value: unknown) =>
+      db
+        .selectFrom('item')
+        .select('id')
+        .where(
+          runtime.collectionFilter!(
+            db,
+            { column: 'name', operator, value },
+            kinds
+          )
+        )
+        .compile().sql
+    const sort = runtime.collectionSort!(
+      db.selectFrom('item').select('id'),
+      db,
+      'item',
+      'name',
+      'asc',
+      {
+        kind: 'string',
+      }
+    ).compile().sql
+    return {
+      filters: [
+        filter('contains', 'a'),
+        filter('startsWith', 'a'),
+        filter('isEmpty', true),
+      ],
+      sort,
+    }
+  }
+  const mysql = compiled(
+    () => new MysqlAdapter(),
+    MysqlIntrospector,
+    () => new MysqlQueryCompiler()
+  )
+  const postgres = compiled(
+    () => new PostgresAdapter(),
+    PostgresIntrospector,
+    () => new PostgresQueryCompiler()
+  )
+  const sqliteSql = compiled(
+    () => new SqliteAdapter(),
+    SqliteIntrospector,
+    () => new SqliteQueryCompiler()
+  )
+
+  test('MySQL casts to char, which is the only string type it accepts', () => {
+    for (const text of [...mysql.filters, mysql.sort]) {
+      assert.match(text, /as char\)/i)
+      assert.doesNotMatch(text, /as text\)/i)
+    }
+  })
+
+  test('Postgres and SQLite keep text', () => {
+    for (const text of [
+      ...postgres.filters,
+      postgres.sort,
+      ...sqliteSql.filters,
+      sqliteSql.sort,
+    ]) {
+      assert.match(text, /as text\)/i)
+      assert.doesNotMatch(text, /as char\)/i)
+    }
   })
 })

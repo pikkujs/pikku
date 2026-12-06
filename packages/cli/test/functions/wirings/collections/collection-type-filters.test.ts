@@ -242,12 +242,37 @@ describe('the defaults of list.filter and list.sort', () => {
       )
     })
 
+    test('is not restricted when the column references a unique column that is not the primary key', () => {
+      const t = tables()
+      t.topic.columns.title.security = 'pii'
+      t.topic.columns.code = { type: 'text', unique: true }
+      t.item.columns.ownerCode = { type: 'text', references: 'topic.code' }
+      const d = declaration({
+        list: { columns: ['name', 'ownerCode'], sort: ['ownerCode'] },
+      })
+      d.topic.pii = ['title']
+      const item = buildCollectionsModel({
+        declaration: d,
+        tables: t,
+        buckets: ['site'],
+      }).collections.find((c) => c.name === 'item')!
+      assert.deepEqual(item.list.sort, ['ownerCode'])
+    })
+
     test('is filtered by its key, so naming it in list.filter is fine', () => {
       const { list } = personalTitle({
         list: { columns: ['name'], filter: ['topicId'] },
       })
       assert.deepEqual(list.filter, ['topicId'])
     })
+  })
+
+  test('a collection-level pii column that the list does not show is not read for it', () => {
+    assert.ok(itemOf().list.available.includes('email'))
+    const { list } = itemOf({ pii: ['phone', 'email'] })
+    assert.ok(!list.available.includes('email'))
+    assert.ok(!list.filter.includes('email'))
+    assert.ok(!list.sort.includes('email'))
   })
 
   test('refuse a personal column in list.search', () => {
