@@ -108,8 +108,7 @@ describe('pikkuScenario verification', () => {
   })
 
   test('codegen: defineVirtualUsers generates the typed registry, addresses and all', async () => {
-    const gen =
-      await import('../../.pikku/scenarios/pikku-virtual-users.gen.js')
+    const gen = await import('#pikku/scenarios/pikku-virtual-users.gen.js')
     assert.deepEqual(Object.keys(gen.virtualUserConfigs).sort(), [
       'customer',
       'ops',

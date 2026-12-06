@@ -201,6 +201,101 @@ describe('pikku barrel checks', () => {
       assert.equal((await withImports('./.pikku/*/index.ts')).length, 1)
     })
 
+    test('flags .gen, query-suffixed and bare .pikku specifiers', async () => {
+      const { findings } = await flagged(
+        [
+          `import a from '../.pikku/db/zod.gen'`,
+          `import b from '../.pikku/x.js?raw'`,
+          `import c from '../.pikku'`,
+          `import d from './.pikku'`,
+          '',
+        ].join('\n')
+      )
+      assert.equal(findings.length, 4)
+    })
+
+    test('exempts a json leaf even with a query', async () => {
+      const { findings } = await flagged(
+        `import m from '../.pikku/a/b.gen.json?raw'\n`
+      )
+      assert.deepEqual(findings, [])
+    })
+
+    test('does not suggest a #pikku leaf for another package', async () => {
+      const { findings } = await flagged(
+        `import type { M } from '../../../../stripe/.pikku/sdk/rpc/x.remote.gen.js'\n`
+      )
+      assert.equal(findings.length, 1)
+      assert.match(findings[0]!.message, /another package/)
+      assert.doesNotMatch(findings[0]!.message, /#pikku\/sdk/)
+      assert.doesNotMatch(findings[0]!.fixHint ?? '', /#pikku\/sdk/)
+    })
+
+    test('suggests the leaf for the importer own tree and ancestors', async () => {
+      const { findings } = await flagged(
+        `import x from './../../.pikku/sdk/y.js'\n`
+      )
+      assert.match(findings[0]!.fixHint ?? '', /#pikku\/sdk\/y\.js/)
+    })
+
+    test('names the retired hub instead of suggesting it', async () => {
+      const { findings } = await flagged(
+        `import { pikkuFunc } from '../.pikku/pikku-types.gen.js'\n`
+      )
+      assert.equal(findings.length, 1)
+      assert.match(findings[0]!.message, /retired re-export hub/)
+      assert.doesNotMatch(findings[0]!.fixHint ?? '', /pikku-types/)
+    })
+
+    test('a trailing slash gets no empty leaf', async () => {
+      const { findings } = await flagged(`import x from '../.pikku/'\n`)
+      assert.equal(findings.length, 1)
+      assert.doesNotMatch(findings[0]!.message, /'#pikku\/'/)
+    })
+
+    test('an extensionless leaf does not claim a specific file', async () => {
+      const { findings } = await flagged(`import x from '../.pikku/x'\n`)
+      assert.match(findings[0]!.message, /directory leaf resolves to its index/)
+    })
+
+    const withPackageJson = async (raw: string) => {
+      const root = await project()
+      await write(root, 'package.json', raw)
+      await write(
+        root,
+        'src/a.ts',
+        `import { z } from '../.pikku/addon/index.js'\n`
+      )
+      return runPikkuBarrelChecks(root)
+    }
+
+    test('malformed package.json does not throw and keeps the rule on', async () => {
+      assert.equal((await withPackageJson('{ not json')).length, 1)
+    })
+
+    test('a conditional map with a source target keeps the rule on', async () => {
+      const imports = {
+        '#pikku/*': {
+          types: './.pikku/*/index.ts',
+          default: './dist/.pikku/*',
+        },
+      }
+      assert.equal(
+        (await withPackageJson(JSON.stringify({ imports }))).length,
+        1
+      )
+    })
+
+    test('a conditional map with only dist targets is exempt', async () => {
+      const imports = {
+        '#pikku/*.js': {
+          types: './dist/.pikku/*.d.ts',
+          default: './dist/.pikku/*.js',
+        },
+      }
+      assert.deepEqual(await withPackageJson(JSON.stringify({ imports })), [])
+    })
+
     test('ignores the generated tree itself', async () => {
       const { findings } = await flagged(
         `import { z } from '../.pikku/db/zod.gen.js'\n`,
