@@ -225,7 +225,9 @@ export const reloadingRender = async (): Promise<EmailRender | undefined> => {
 }
 ```
 
-The template service takes it as its `render` option, only when the runtime's `emailService` is a `LocalEmailService`. A `.tsx` edit that breaks a class fails the watch build with the plugin's message and the app keeps the last good build.
+The template service takes it as its `render` option, only when the runtime's `emailService` is a `LocalEmailService`. Deploy bundles carry the built emails (react, react-dom and the components, about 230 KB) and none of react-email's tooling; `verifiers/emails` checks both Pikku's node and worker bundles for `tailwindcss`, `socket.io`, `esbuild`, `chokidar`, `prismjs`, `marked`, `css-tree`, `prettier` and `react-email`. If a deploy ships a `node_modules` that holds any of them, something imports `react-email` outside the emails build (a project file, or `@pikku/react-email` listed as a runtime dependency): look at `exact-dependencies.json` in the unit and at the emails package's `dependencies`, which must be `react` and `react-dom` only.
+
+A `.tsx` edit that breaks a class fails the watch build with the plugin's message and the app keeps the last good build.
 
 ## Styles
 

@@ -2577,8 +2577,13 @@
     "verifiers/emails": {
       "name": "@pikku/verifiers-emails",
       "dependencies": {
+        "@pikku/bun-server": "workspace:*",
+        "@pikku/cloudflare": "workspace:*",
         "@pikku/core": "workspace:*",
+        "@pikku/deploy-cloudflare": "workspace:*",
+        "@pikku/deploy-standalone": "workspace:*",
         "@pikku/fetch": "workspace:*",
+        "@pikku/schedule": "workspace:*",
         "@pikku/schema-cfworker": "workspace:*",
         "@pikku/verifiers-emails-package": "workspace:*",
       },
