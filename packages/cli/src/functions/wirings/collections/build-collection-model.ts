@@ -833,7 +833,8 @@ const buildCollection = (
   // The rest of the table a list row holds, and a caller may filter and sort by.
   const unseen = defaulted
     ? Object.keys(table.columns).flatMap((column) => {
-        if (shownColumns.includes(column)) return []
+        // A column the collection calls personal is not read unasked.
+        if (shownColumns.includes(column) || pii.includes(column)) return []
         const read =
           columns[column] ?? readColumn(input.tables, name, column, keys)
         if (!read || !collectionListable(read)) return []
@@ -850,6 +851,23 @@ const buildCollection = (
   // A sort by a relation looks at the title of the record it links. A column
   // is a relation when the collection edits it as one, or reads it as a
   // reference to another collection's primary key.
+  // The eligibility of `findReadRelations`: the reference points at the
+  // primary key of another of the app's own collections, and an addon reads
+  // none. (A name another function already has is settled once every
+  // collection is built, and only narrows this.)
+  const readsAsRelation = (
+    references: { table: string; column: string } | undefined
+  ) => {
+    if (!references || input.addon) return false
+    const target = input.declaration[references.table]
+    const declared = input.tables[references.table]
+    return (
+      isRecord(target) &&
+      target.from === undefined &&
+      declared !== undefined &&
+      references.column === primaryKeyColumns(declared)[0]
+    )
+  }
   const linkedPersonal = (column: string): string | undefined => {
     const edited = fields.find((field) => field.name === column)
     const references = columns[column]?.references
@@ -857,7 +875,7 @@ const buildCollection = (
       ? edited.input === 'relation'
         ? edited.target
         : undefined
-      : readColumns.includes(column)
+      : readColumns.includes(column) && readsAsRelation(references)
         ? references?.table
         : undefined
     return target ? personalTitle(input, target) : undefined
