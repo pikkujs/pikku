@@ -93,19 +93,19 @@ test('a manual refresh hands the func the full services and honours config.atten
     })
   )
   const kysely = { marker: true }
+  pikkuState(null, 'package', 'singletonServices', {
+    kysely,
+    config: { attention: { checkRetries: 2, retryDelayMs: 0 } },
+  } as never)
   const result = await refreshAttention.func(
-    {
-      attentionResults,
-      kysely,
-      config: { attention: { checkRetries: 2, retryDelayMs: 0 } },
-    } as never,
+    { attentionResults } as never,
     { projectKey: 'p1', widget: other } as never,
     { rpc: {} } as never
   )
   assert.equal(
     seen,
     kysely,
-    'the func saw a service beyond the two it used to get'
+    'the func saw the app services, not just the addon ones'
   )
   assert.equal(calls, 2, 'config.attention.checkRetries was honoured')
   assert.equal(result?.status, 'failed')
