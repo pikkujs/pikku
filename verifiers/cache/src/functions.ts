@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { defineCache } from '@pikku/core/cache'
+import { defineCache } from '#pikku/caches'
 import { pikkuSessionlessFunc } from '#pikku/function'
 
 export const ItemsSchema = z.object({ names: z.array(z.string()) })

@@ -15,7 +15,7 @@ import { createConfig, createSingletonServices } from '../src/services.js'
 import '../.pikku/pikku-bootstrap.gen.js'
 
 import { fetch } from '@pikku/core/http'
-import { InMemoryCacheService, type CacheService } from '@pikku/core/cache'
+import { InMemoryCacheService, type CacheService } from '@pikku/core/services'
 import { pikkuState } from '@pikku/core/state'
 import {
   applyPikkuSchemas,

@@ -6,7 +6,7 @@ A cache holds values that are costly to compute and fine to lose. Every entry ex
 
 ```typescript
 import { z } from 'zod'
-import { defineCache } from '@pikku/core/cache'
+import { defineCache } from '#pikku/caches'
 
 defineCache({
   prefix: 'categories',
@@ -25,7 +25,7 @@ export const listCategories = pikkuSessionlessFunc({
 })
 ```
 
-`defineCache` is a declaration: it does nothing at runtime. `pikku` reads every declaration at build time and generates a `TypedCacheService` (`.pikku/caches/pikku-caches.gen.ts`) whose `get`, `set` and `del` take a declared prefix, so the value is typed and the ttl is the declared one. There is no per-call ttl.
+`defineCache` is a declaration: it does nothing at runtime. `pikku` reads every declaration at build time and generates a `TypedCacheService` (`.pikku/caches/pikku-caches.gen.ts`) whose `get`, `set` and `del` take a declared prefix, so the value is typed and the ttl is the declared one. There is no per-call ttl. `set` takes the schema's input type and `get` returns its output type.
 
 The build refuses a declaration whose prefix is not an inline literal of letters, digits, `.`, `_` and `-`, whose schema is not a variable, or whose ttl is not a literal duration or whole number of seconds of at least 60 (`'30s'` and `'500ms'` are refused). Two declarations of one prefix must agree on schema and ttl. Keys are stored as `<prefix>:<key>`.
 
@@ -38,7 +38,7 @@ The build refuses a declaration whose prefix is not an inline literal of letters
 There is no default: `createSingletonServices` constructs the typed service over a backend, and a host may inject the backend as `existingServices.cache`.
 
 ```typescript
-import { InMemoryCacheService } from '@pikku/core/cache'
+import { InMemoryCacheService } from '@pikku/core/services'
 import { TypedCacheService } from '../.pikku/caches/pikku-caches.gen.js'
 
 cache: new TypedCacheService(existingServices?.cache ?? new InMemoryCacheService()),

@@ -1,5 +1,6 @@
 import {
   IncomingWebhookService,
+  InMemoryCacheService,
   JsonConsoleLogger,
   LocalEmailService,
   LocalSecretService,
@@ -7,7 +8,6 @@ import {
   NoopAuditService,
   createInvocationAudit,
 } from '@pikku/core/services'
-import { InMemoryCacheService } from '@pikku/core/cache'
 import { createAuditedKysely } from '@pikku/kysely'
 import { pikkuServices, pikkuWireServices } from '#pikku/setup'
 import { TypedSecretService } from '../.pikku/secrets/pikku-secrets.gen.js'

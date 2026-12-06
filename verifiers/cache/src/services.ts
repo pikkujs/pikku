@@ -1,10 +1,10 @@
 import { pikkuConfig, pikkuServices, pikkuWireServices } from '#pikku/setup'
 import {
   ConsoleLogger,
+  InMemoryCacheService,
   LocalSecretService,
   LocalVariablesService,
 } from '@pikku/core/services'
-import { InMemoryCacheService } from '@pikku/core/cache'
 import { CFWorkerSchemaService } from '@pikku/schema-cfworker'
 import type { RequiredSingletonServices } from '#pikku/pikku-services.gen.js'
 import { TypedCacheService } from '../.pikku/caches/pikku-caches.gen.js'

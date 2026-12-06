@@ -1,4 +1,4 @@
-import { defineCache } from '@pikku/core/cache'
+import { defineCache } from '#pikku/caches'
 import { z } from 'zod'
 
 export const ListCategoriesOutput = z.array(
