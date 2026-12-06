@@ -23,6 +23,9 @@ const relativePikkuLeaf = (specifier: string): string | undefined => {
   const segments = specifier.split('/')
   const at = segments.indexOf('.pikku')
   if (at === -1) return
+  // The bootstrap is a side-effect import by file location: the `new-addon`
+  // scaffold emits it, and bootstrap code sits outside the `#pikku` contract.
+  if (/^pikku-bootstrap\.gen\.[jt]s$/.test(segments.at(-1)!)) return
   return ['#pikku', ...segments.slice(at + 1)].join('/')
 }
 

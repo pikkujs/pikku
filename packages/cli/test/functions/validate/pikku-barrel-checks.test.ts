@@ -145,6 +145,25 @@ describe('pikku barrel checks', () => {
       assert.deepEqual(findings, [])
     })
 
+    test('exempts the bootstrap side-effect import', async () => {
+      const { findings } = await flagged(
+        [
+          `import '../.pikku/pikku-bootstrap.gen.js'`,
+          `import '../../.pikku/pikku-bootstrap.gen.ts'`,
+          `import '../.pikku/addon/pikku-bootstrap.gen.js'`,
+          '',
+        ].join('\n')
+      )
+      assert.deepEqual(findings, [])
+    })
+
+    test('still flags other leaves next to the bootstrap', async () => {
+      const { findings } = await flagged(
+        `import '../.pikku/pikku-bootstrap.gen.js'\nimport '../.pikku/pikku-bootstrap-scenarios.gen.js'\n`
+      )
+      assert.equal(findings.length, 1)
+    })
+
     test('ignores the generated tree itself', async () => {
       const { findings } = await flagged(
         `import { z } from '../.pikku/db/zod.gen.js'\n`,
