@@ -32,8 +32,9 @@ export const attentionSchedule = (widget: string, every: string): string => {
 /**
  * Declares what a widget needs attention for. The func reads the facts through
  * the project's usual functions and returns nothing when all is fine, or an
- * {@link AttentionScore} when it is not. Pikku runs it as plain function calls (retried, then stored), on a
- * schedule and on demand, and stores the latest run per project and widget.
+ * {@link AttentionScore} when it is not. Pikku runs it as plain function calls
+ * (retried, then stored), on a schedule and on demand, and stores the latest
+ * run per project and widget.
  *
  * Declare it in a `*.attention.ts` file. Its `widget` must be `<screen>.<slot>`
  * of one of the plugin's own arranged screens: `pikku all` refuses any other.
