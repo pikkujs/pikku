@@ -24,6 +24,7 @@
   },
   "files": [
     "dist",
+    "bin",
     "!dist/**/*.tsbuildinfo"
   ],
   "scripts": {
@@ -72,5 +73,8 @@
       "optional": true
     }
   },
-  "sideEffects": false
+  "sideEffects": false,
+  "bin": {
+    "pikku-react-email": "./bin/pikku-react-email.mjs"
+  }
 }

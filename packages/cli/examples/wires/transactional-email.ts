@@ -12,7 +12,9 @@
 //~        body: (data) => createElement(welcomeEmail.WelcomeEmail, data),
 //~        subject: welcomeEmail.subject,
 //~      },
-//~ 3. Build the emails package, then run pikku-verify.
+//~ 3. In `packages/emails/src/samples.ts` add made-up data for it (never a real person's):
+//~      'welcome-email': { firstName: 'Sam' }
+//~ 4. Run pikku-verify: it builds the emails package and renders every email with its sample.
 
 // ===== FILE: packages/emails/src/welcome-email.tsx =====
 //~ Wording that has to be translated moves into `messages/<locale>.json` (pikku-emails skill).

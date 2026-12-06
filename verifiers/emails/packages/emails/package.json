@@ -9,7 +9,8 @@
     }
   },
   "scripts": {
-    "build": "vite build --logLevel warn && tsc -p tsconfig.build.json"
+    "build": "vite build --logLevel warn && tsc -p tsconfig.build.json",
+    "watch": "pikku-react-email watch"
   },
   "dependencies": {
     "react": "^19.3.1",

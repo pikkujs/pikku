@@ -12,7 +12,9 @@
 //~        body: (data) => createElement(dailyDigest.DailyDigestEmail, data),
 //~        subject: dailyDigest.subject,
 //~      },
-//~ 3. Build the emails package, then run pikku-verify.
+//~ 3. In `packages/emails/src/samples.ts` add made-up data for it (never a real person's):
+//~      'daily-digest': { firstName: 'Sam' }
+//~ 4. Run pikku-verify: it builds the emails package and renders every email with its sample.
 //~ One file each, and the SPLIT is the teaching. A wire* sharing a file with the workflow
 //~ func makes pikku SKIP the task at runtime ("Skipping scheduled task — metadata not
 //~ found") and the cron silently never fires; a *.workflow.ts holding several

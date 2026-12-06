@@ -13,9 +13,10 @@ app restarted. The app now always renders the built `dist/index.js`, in dev too,
 - The emails build is one file (Vite, with the components bundled in, see
   [one package owns react-email](one-package-owns-react-email.md)). One file is what makes a reload possible: a new URL
   for it is a new module, with everything it needs inside.
-- The project's `dev` script runs the build once and then a watch build (`vite build --watch`, `tsc --watch` for the
-  declarations, the message compile when `messages/` changes) beside `pikku dev`. `emptyOutDir` stays `false`, so
-  `dist` is never empty while it rebuilds.
+- `pikku all` builds the package once (its own `build` script, see the CLI's note on the emails step) and `pikku dev` runs
+  its `watch` script beside the app: `pikku-react-email watch`, which runs `vite build --watch`, `tsc --watch` for the
+  declarations and the message compile when `messages/` changes. `emptyOutDir` stays `false`, so `dist` is never empty
+  while it rebuilds. The project has no dev script of its own.
 - When the runtime passed in a `LocalEmailService` (the one that only logs: `pikku dev`), the project's template
   service renders through a function that stats the built file and, when its `mtime` or size changed, imports it again
   with them as a query. An unchanged file is not imported again, and a build still being written keeps the last good

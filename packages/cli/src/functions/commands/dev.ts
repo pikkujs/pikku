@@ -8,6 +8,7 @@ import {
   runCodegenChild,
 } from './codegen-child.js'
 import { startDevWatch } from './dev-watch.js'
+import { startEmailsWatch } from './dev-emails.js'
 import {
   BACKEND_RELOAD_SIGNAL,
   planDev,
@@ -445,6 +446,7 @@ export const dev = pikkuSessionlessFunc<
       writeDevAddress(resolvedRuntimeDir, primaryUrl)
       process.once('exit', () => clearDevAddress(resolvedRuntimeDir))
       if (!(await launchFrontends(primaryUrl, shutdownParent))) return
+      if (enableWatch) startEmailsWatch({ rootDir: config.rootDir, logger })
       if (enableWatch && startupPass) {
         watcher = startDevWatch({
           config,
@@ -868,6 +870,7 @@ export const dev = pikkuSessionlessFunc<
       })
     }
 
+    if (enableWatch) startEmailsWatch({ rootDir: config.rootDir, logger })
     if (enableWatch && startupPass) {
       watcher = startDevWatch({
         config,

@@ -36,13 +36,11 @@
     "vite": "^8.4.1"
   },
   "scripts": {
-    "build": "bun run --cwd packages/emails build && pikku all && pikku db migrate && tsc --noEmit && tsc --noEmit -p apps/app/tsconfig.json",
+    "build": "pikku all && pikku db migrate && tsc --noEmit && tsc --noEmit -p apps/app/tsconfig.json",
     "tsc": "tsc --noEmit",
-    "pikku": "bun run --cwd packages/emails build && pikku all && pikku db migrate",
+    "pikku": "pikku all && pikku db migrate",
     "test": "bun test test",
-    "emails:build": "bun run --cwd packages/emails build",
-    "emails:watch": "node scripts/emails-watch.mjs",
-    "dev": "node scripts/dev.mjs"
+    "emails:build": "bun run --cwd packages/emails build"
   },
   "imports": {
     "#pikku/*.gen.js": "./.pikku/*.gen.ts",

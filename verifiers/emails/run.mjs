@@ -131,10 +131,62 @@ must('pikku all', 'node', [PIKKU, 'all'])
 must('tsc', TSC, ['--noEmit'])
 pass('the project generates and type-checks')
 
+// pikku all built the emails package and described it, and a second run keeps what it wrote
+const metaFile = join(here, '.pikku/email/pikku-emails-meta.gen.json')
+const readMeta = () => JSON.parse(readFileSync(metaFile, 'utf8'))
+const meta = readMeta()
+if (
+  meta.package !== 'packages/emails' ||
+  JSON.stringify(meta.templates.welcome?.variables) !==
+    JSON.stringify(['appUrl', 'name']) ||
+  !meta.templates.welcome?.locales.en?.subject
+) {
+  fail('pikku all did not describe the emails', JSON.stringify(meta, null, 2))
+}
+must('pikku all (again)', 'node', [PIKKU, 'all'])
+if (JSON.stringify(readMeta()) !== JSON.stringify(meta)) {
+  fail('a second pikku all changed or lost the emails meta')
+}
+pass(
+  'pikku all builds the emails package and writes .pikku/email/pikku-emails-meta.gen.json'
+)
+
+// an email that does not render fails pikku all, naming the email and the language
+const brokenSource = join(emails, 'src/welcome.tsx')
+const brokenOriginal = readFileSync(brokenSource, 'utf8')
+try {
+  writeFileSync(
+    brokenSource,
+    brokenOriginal.replace(
+      '<Heading>Welcome, {name}</Heading>',
+      "{(() => { throw new Error('broken on purpose') })()}"
+    )
+  )
+  const broken = run('node', [PIKKU, 'all'])
+  if (
+    broken.ok ||
+    !/The email "welcome" does not render in "en" with its sample: broken on purpose/.test(
+      broken.output
+    )
+  ) {
+    fail('an email that does not render did not fail pikku all', broken.output)
+  }
+} finally {
+  writeFileSync(brokenSource, brokenOriginal)
+}
+must('pikku all (fixed)', 'node', [PIKKU, 'all'])
+pass(
+  'an email that does not render fails pikku all, naming the email and the language'
+)
+
 // the email the CLI's own example writes, registered as its steps say
 const types = join(emails, 'src/types.ts')
 const index = join(emails, 'src/index.ts')
-const kept = [types, index].map((file) => [file, readFileSync(file, 'utf8')])
+const samples = join(emails, 'src/samples.ts')
+const kept = [types, index, samples].map((file) => [
+  file,
+  readFileSync(file, 'utf8'),
+])
 const generated = [
   join(emails, 'src/order-confirmation.tsx'),
   join(here, 'src/functions/send-order-confirmation.function.ts'),
@@ -185,22 +237,37 @@ process.on('exit', restore)
     )
   )
   writeFileSync(
+    samples,
+    kept[2][1]
+      .replace('export const samples', 'export const samples')
+      .replace(
+        /welcome: \{[^\n]*\},?\n/,
+        (line) => `${line}  'order-confirmation': { firstName: 'Ada' },\n`
+      )
+  )
+  // the steps the example prints: register it in index.ts
+  writeFileSync(
     index,
-    `import { createElement as element } from 'react'
-import { renderToStaticMarkup as markup } from 'react-dom/server'
-import * as orderConfirmation from './order-confirmation.js'
-${kept[1][1]}
-export const renderOrderConfirmation = (firstName: string) =>
-  markup(element(orderConfirmation.OrderConfirmation, { firstName }))
-`
+    `import * as orderConfirmation from './order-confirmation.js'
+${kept[1][1]}`.replace(
+      'const templates: { [N in EmailName]: Entry<N> } = {',
+      `const templates: { [N in EmailName]: Entry<N> } = {
+  'order-confirmation': {
+    body: (data) => createElement(orderConfirmation.OrderConfirmation, data),
+    subject: () => orderConfirmation.subject(),
+  },`
+    )
   )
   must('building the example email', 'bun', ['run', 'build'], emails)
   must('pikku all with the example', 'node', [PIKKU, 'all'])
   must('tsc with the example', TSC, ['--noEmit'])
-  const { renderOrderConfirmation } = await import(
+  const { renderEmail } = await import(
     `${pathToFileURL(join(emails, 'dist/index.js')).href}?example`
   )
-  const html = renderOrderConfirmation('Ada')
+  const { html } = renderEmail({
+    name: 'order-confirmation',
+    data: { firstName: 'Ada' },
+  })
   if (!html.includes('Ada') || /className/.test(html)) {
     fail('the example email does not render', html)
   }
@@ -259,7 +326,7 @@ const restoreDev = () => {
 process.on('exit', restoreDev)
 
 /**
- * `pikku dev` with the emails watch build running. The first send is the
+ * `pikku dev`, which runs the emails package's watch script itself. The first send is the
  * built email; then the source is edited, the watch build rewrites dist, and
  * the next send is returned. With `reload: false` the service never re-reads
  * the build, as if the cache-busting import were missing.
@@ -275,21 +342,15 @@ const devSends = async ({ reload }) => {
       )
     )
   }
-  const watcher = spawn('node', ['watch.mjs'], { cwd: emails, detached: true })
   const server = spawn('node', [PIKKU, 'dev', '--port', String(PORT)], {
     cwd: here,
     detached: true,
   })
   let log = ''
-  for (const stream of [
-    server.stdout,
-    server.stderr,
-    watcher.stdout,
-    watcher.stderr,
-  ])
+  for (const stream of [server.stdout, server.stderr])
     stream.on('data', (data) => (log += data))
   const stop = () => {
-    for (const child of [server, watcher]) {
+    for (const child of [server]) {
       try {
         process.kill(-child.pid, 'SIGKILL')
       } catch {}

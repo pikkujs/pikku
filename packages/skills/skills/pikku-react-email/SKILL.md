@@ -14,7 +14,7 @@ Emails are React components in a `packages/emails` workspace package, written wi
 ## Agent Operating Procedure
 
 1. Edit `packages/emails/src` and `packages/emails/messages`. Never edit `dist/` or `src/paraglide/`.
-2. Build the package (`bun run --filter <emails package> build`) before type-checking or running a production backend: it imports the built output. Under `pikku dev` a watch build rebuilds an edit and the next send shows it, with no restart (see Dev rendering); run the build yourself to be sure before reading a render.
+2. `pikku all` builds the package, which the backend imports; run `pikku all` (or the package's `build`) before type-checking or running a production backend. Under `pikku dev` a watch build rebuilds an edit and the next send shows it, with no restart (see Dev rendering); run the build yourself to be sure before reading a render.
 3. Validate by calling `renderEmail` with the data in `samples` and reading `subject`, `html` and `text`.
 4. A build failure naming a class is the finding: change the class, do not work around the plugin.
 
@@ -185,13 +185,13 @@ export const samples: { [N in EmailName]: EmailTemplates[N] } = {
 }
 ```
 
-The Pikku starter and the `online-shop` and `field-service` templates share this layout: `packages/emails` with `samples.ts`, the single-file build, the emails watch and dev scripts at the project root, and the `built-emails` helper in the functions' `lib` to copy from. A template that has no frontend keeps its own `theme.css` in `packages/emails`; one with a frontend points `emailStyles` at the app's theme file.
+The Pikku starter and the `online-shop` and `field-service` templates share this layout: `packages/emails` with `samples.ts`, the single-file build, the package's `watch` script, and the `built-emails` helper in the functions' `lib` to copy from. A template that has no frontend keeps its own `theme.css` in `packages/emails`; one with a frontend points `emailStyles` at the app's theme file.
 
 ## Dev rendering
 
 The app always renders the built `dist/index.js`, in dev too: what is sent under `pikku dev` is exactly what ships. A watch build keeps it current, and the email service imports it again when it changed.
 
-- **Watch build.** The project's `dev` script runs `bun run emails:build` once and then a watch build of `packages/emails` beside `pikku dev`: `vite build --watch` (with `emptyOutDir: false`, so `dist` is never empty while it rebuilds), `tsc --watch` for the declarations, and the paraglide message compile when `messages/` changes. An edit to a component, a message or the theme shows on the next send, without a restart. An agent that edits an email and wants to be sure runs `bun run emails:build` and reads the sample render.
+- **Watch build.** `pikku all` builds the emails package first with its own `build` script, renders every email with its `samples` in every language (a failure names the email and the language), and writes `.pikku/email/pikku-emails-meta.gen.json`. `pikku dev` then runs the package's `watch` script (`"watch": "pikku-react-email watch"`) beside the app: `vite build --watch` (with `emptyOutDir: false`, so `dist` is never empty while it rebuilds), `tsc --watch` for the declarations, and the paraglide message compile when `messages/` changes. An edit to a component, a message or the theme shows on the next send, without a restart, and the project needs no dev or prebuild script. An agent that edits an email and wants to be sure runs `pikku all`.
 - **Reload.** Under `pikku dev` the runtime passes a logging `LocalEmailService`; the project's template service then renders through a function that reads the built file's `mtime` and size and, when they changed, imports it again with that as a query (`import(`${file}?v=${mtimeMs}-${size}`)`, a plain path: `bun` does not take the query of a `file:` URL). An unchanged file is not imported again, and a build still being written keeps the last good one.
 - **Deploys.** Production keeps a plain static `import { renderEmail } from '@project/emails'`. The reload code reaches `node:fs`, `node:url` and the built file only through variables, so a bundler for a worker leaves them alone, and a runtime without them returns `undefined` and keeps the static import. Do not put a static `node:fs` import in the service.
 
