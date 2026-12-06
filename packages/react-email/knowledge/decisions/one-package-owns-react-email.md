@@ -43,8 +43,8 @@ dependency, `@pikku/react-email`. The pin lived in every project and drifted fro
   `domhandler`, `domelementtype`, `entities`, `deepmerge-ts`, `dom-serializer`).
 - `peerDependencies`: `react` and `react-dom`. `react-email` itself peers them, and two copies of React break hooks
   and the JSX runtime, so the project lists them and there is exactly one. `@types/react` is an optional peer.
-- optional peers, loaded lazily: `vite`, `oxc-parser` and `magic-string`. Only `/vite` and `/dev` need them, and they
-  `import()` them on first use (a missing one is named, with what to do), so the root entry loads none
+- optional peers, loaded lazily: `oxc-parser` and `magic-string`. Only `/vite` needs them, and it
+  `import()`s them on first use (a missing one is named, with what to do), so the root entry loads none
   (`test/lazy.test.ts` fails if it does). The project lists them as dev dependencies.
 
 The email service types and `LocalEmailService` stay in `@pikku/core`: they are the transport, and this package is
@@ -55,4 +55,4 @@ the emails package is not a frontend.
 `pikku.config.json` is a possible follow-up, not built.
 
 **What this rules out:** a project pinning `react-email` or depending on `html-to-text` itself, `@pikku/react-email` as a
-runtime dependency of a project, a second React, and making `vite`, `oxc-parser` or `magic-string` regular dependencies.
+runtime dependency of a project, a second React, and making `oxc-parser` or `magic-string` regular dependencies.

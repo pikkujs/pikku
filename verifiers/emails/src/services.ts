@@ -6,13 +6,12 @@ import {
 } from '@pikku/core/services'
 import { CFWorkerSchemaService } from '@pikku/schema-cfworker'
 import { pikkuConfig, pikkuServices, pikkuWireServices } from '#pikku/setup'
-import { TemplateEmailService, type EmailRender } from './lib/email-service.js'
+import { reloadingRender } from './lib/built-emails.js'
+import { TemplateEmailService } from './lib/email-service.js'
 
-const emailRenderer = async (injected: unknown) => {
-  if (!(injected instanceof LocalEmailService)) return undefined
-  const dev = '@pikku/verifiers-emails-package/dev'
-  return (await import(dev)).renderEmail as EmailRender
-}
+// `pikku dev` passes a logging service: the built emails are read again when the watch build rewrote them.
+const emailRenderer = (injected: unknown) =>
+  injected instanceof LocalEmailService ? reloadingRender() : undefined
 
 export const createConfig = pikkuConfig(async () => ({}))
 

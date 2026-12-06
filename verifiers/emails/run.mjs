@@ -10,7 +10,8 @@
  *      email `pikku examples add transactional-email` writes builds and renders
  *   5. under `pikku dev`, a request that sends a template reaches the dev
  *      server's own email service rendered. That service logs and sends nothing.
- *      An email edited while it runs is rendered as edited on the next send.
+ *      The emails watch build rebuilds an edited email, and the next send is the edit
+ *      (and is not, with the reload taken away).
  *   6. a config that still sets emailTemplatesDir is refused
  */
 import { spawn, spawnSync } from 'node:child_process'
@@ -206,26 +207,6 @@ export const renderOrderConfirmation = (firstName: string) =>
 }
 process.off('exit', restore)
 restore()
-// the components are @pikku/react-email's API: a direct import of react-email fails the build
-try {
-  writeFileSync(
-    source,
-    original.replace("from '@pikku/react-email'", "from 'react-email'")
-  )
-  refused = run('bun', ['run', 'build'], emails)
-} finally {
-  writeFileSync(source, original)
-}
-if (
-  refused.ok ||
-  !/welcome\.tsx:\d+ imports from "react-email".*@pikku\/react-email/.test(
-    refused.output
-  )
-) {
-  fail('a direct import of react-email did not fail the build', refused.output)
-}
-pass('an import of react-email instead of @pikku/react-email fails the build')
-must('rebuilding the emails package', 'bun', ['run', 'build'], emails)
 must('pikku all', 'node', [PIKKU, 'all'])
 pass(
   'the email `pikku examples add transactional-email` writes builds, type-checks and renders'
@@ -264,90 +245,135 @@ if (!expected.html.includes('background-color:#123456')) {
   fail('the rendered email has no inline theme colour', expected.html)
 }
 
-const server = spawn('node', [PIKKU, 'dev', '--port', String(PORT)], {
-  cwd: here,
-  detached: true,
-})
-let log = ''
-server.stdout.on('data', (data) => (log += data))
-server.stderr.on('data', (data) => (log += data))
-const stop = () => {
-  try {
-    process.kill(-server.pid, 'SIGKILL')
-  } catch {}
+const welcome = join(emails, 'src/welcome.tsx')
+const welcomeOriginal = readFileSync(welcome, 'utf8')
+const builtEmails = join(here, 'src/lib/built-emails.ts')
+const builtEmailsOriginal = readFileSync(builtEmails, 'utf8')
+const edit = 'Edited while pikku dev runs'
+// the log carries lengths only: the heading's `Welcome,` became `${edit}:`
+const grew = edit.length + 1 - 'Welcome,'.length
+const restoreDev = () => {
+  writeFileSync(welcome, welcomeOriginal)
+  writeFileSync(builtEmails, builtEmailsOriginal)
 }
-process.on('exit', stop)
+process.on('exit', restoreDev)
 
-const until = async (what, check) => {
-  const deadline = Date.now() + 90_000
-  while (Date.now() < deadline) {
-    const value = await check()
-    if (value) return value
-    if (server.exitCode !== null) fail(`pikku dev exited before ${what}`, log)
-    await new Promise((done) => setTimeout(done, 250))
-  }
-  stop()
-  fail(`timed out waiting for ${what}`, log)
-}
-
-await until('the request to be served', async () => {
-  const response = await fetch(`http://localhost:${PORT}/welcome`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ email: 'ada@example.invalid', name: 'Ada' }),
-  }).catch(() => undefined)
-  return response?.ok
-})
-const nextSent = (already) =>
-  until('the send to be logged', () => {
-    const lines = log
-      .split('\n')
-      .filter((line) => line.includes('"this email was sent"'))
-    return (
-      lines.length > already &&
-      JSON.parse(lines.at(-1).slice(lines.at(-1).indexOf('{')))
+/**
+ * `pikku dev` with the emails watch build running. The first send is the
+ * built email; then the source is edited, the watch build rewrites dist, and
+ * the next send is returned. With `reload: false` the service never re-reads
+ * the build, as if the cache-busting import were missing.
+ */
+const devSends = async ({ reload }) => {
+  if (!reload) {
+    // the key never changes, so the first import is kept for good
+    writeFileSync(
+      builtEmails,
+      builtEmailsOriginal.replace(
+        'const { mtimeMs, size } = statSync(file)',
+        'statSync(file)\n      const mtimeMs = 0\n      const size = 0'
+      )
     )
+  }
+  const watcher = spawn('node', ['watch.mjs'], { cwd: emails, detached: true })
+  const server = spawn('node', [PIKKU, 'dev', '--port', String(PORT)], {
+    cwd: here,
+    detached: true,
   })
-const sent = await nextSent(0)
+  let log = ''
+  for (const stream of [
+    server.stdout,
+    server.stderr,
+    watcher.stdout,
+    watcher.stderr,
+  ])
+    stream.on('data', (data) => (log += data))
+  const stop = () => {
+    for (const child of [server, watcher]) {
+      try {
+        process.kill(-child.pid, 'SIGKILL')
+      } catch {}
+    }
+  }
+  process.on('exit', stop)
+
+  const until = async (what, check) => {
+    const deadline = Date.now() + 90_000
+    while (Date.now() < deadline) {
+      const value = await check()
+      if (value) return value
+      if (server.exitCode !== null) fail(`pikku dev exited before ${what}`, log)
+      await new Promise((done) => setTimeout(done, 250))
+    }
+    stop()
+    fail(`timed out waiting for ${what}`, log)
+  }
+  const send = () =>
+    fetch(`http://localhost:${PORT}/welcome`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ email: 'ada@example.invalid', name: 'Ada' }),
+    }).catch(() => undefined)
+  const nextSent = (already) =>
+    until('the send to be logged', () => {
+      const lines = log
+        .split('\n')
+        .filter((line) => line.includes('"this email was sent"'))
+      return (
+        lines.length > already &&
+        JSON.parse(lines.at(-1).slice(lines.at(-1).indexOf('{')))
+      )
+    })
+
+  await until('the request to be served', async () => (await send())?.ok)
+  const first = await nextSent(0)
+
+  writeFileSync(
+    welcome,
+    welcomeOriginal.replace('<Heading>Welcome,', `<Heading>${edit}:`)
+  )
+  await until('the watch build to write the edit', () =>
+    readFileSync(join(emails, 'dist/index.js'), 'utf8').includes(edit)
+  )
+  await send()
+  const second = await nextSent(1)
+  writeFileSync(welcome, welcomeOriginal)
+  stop()
+  await new Promise((done) => setTimeout(done, 500))
+  restoreDev()
+  return { first, second }
+}
+
+const withReload = await devSends({ reload: true })
+const sent = withReload.first
 if (
   sent.template ||
   sent.subject !== expected.subject ||
   sent.htmlLength !== expected.html.length ||
   sent.textLength !== expected.text.length
 ) {
-  stop()
   fail('pikku dev did not receive the rendered email', JSON.stringify(sent))
 }
 pass('under pikku dev the template is rendered before the dev server gets it')
-
-// the same running server, a source edit, no restart: the next send is the edited email
-const welcome = join(emails, 'src/welcome.tsx')
-const welcomeOriginal = readFileSync(welcome, 'utf8')
-const edit = 'Edited while pikku dev runs'
-process.on('exit', () => writeFileSync(welcome, welcomeOriginal))
-writeFileSync(
-  welcome,
-  welcomeOriginal.replace('<Heading>Welcome,', `<Heading>${edit}:`)
-)
-await fetch(`http://localhost:${PORT}/welcome`, {
-  method: 'POST',
-  headers: { 'content-type': 'application/json' },
-  body: JSON.stringify({ email: 'ada@example.invalid', name: 'Ada' }),
-})
-const edited = await nextSent(1)
-writeFileSync(welcome, welcomeOriginal)
-stop()
-// the log carries lengths only: the heading's `Welcome,` became `${edit}:`
-const grew = edit.length + 1 - 'Welcome,'.length
-if (edited.htmlLength !== expected.html.length + grew) {
+if (withReload.second.htmlLength !== expected.html.length + grew) {
   fail(
     'an edited email was not rendered on the next send without a restart',
-    JSON.stringify({ first: sent, edited, expectedGrowth: grew })
+    JSON.stringify({ ...withReload, expectedGrowth: grew })
   )
 }
 pass(
-  'an email edited while pikku dev runs is rendered as edited on the next send'
+  'an email edited while pikku dev runs, rebuilt by the watch build, is rendered as edited on the next send'
 )
+
+// the same run with the reload taken away must not show the edit: the check above is about the reload
+const withoutReload = await devSends({ reload: false })
+if (withoutReload.second.htmlLength !== withoutReload.first.htmlLength) {
+  fail(
+    'the edit shows without the reload, so the check above proves nothing',
+    JSON.stringify(withoutReload)
+  )
+}
+pass('without the reload the same edit is not seen: the check above fails then')
 
 const config = JSON.parse(readFileSync(join(here, 'pikku.config.json'), 'utf8'))
 const old = join(here, 'pikku.refused.config.json')

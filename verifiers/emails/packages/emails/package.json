@@ -6,10 +6,6 @@
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
-    },
-    "./dev": {
-      "types": "./dev.d.mts",
-      "default": "./dev.mjs"
     }
   },
   "scripts": {

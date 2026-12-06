@@ -39,18 +39,6 @@ console.log(JSON.stringify({ loaded: loaded(), exports: Object.keys(main) }))`)
     assert.ok(result.exports.includes('Html'))
   })
 
-  test('/dev loads vite when a source is created, not when it is imported', () => {
-    const result =
-      run(`const { createEmailSource } = await import(${JSON.stringify(join(src, 'dev.ts'))})
-const before = loaded()
-const source = createEmailSource({ root: process.cwd(), entry: 'nothing.ts' })
-await source.load().catch(() => {})
-await source.close()
-console.log(JSON.stringify({ before, after: loaded() }))`)
-    assert.deepEqual(result.before, [])
-    assert.ok(result.after.includes('vite'))
-  })
-
   test('/vite loads the parser and magic-string when an email is built, not when it is imported', () => {
     const result =
       run(`const { emailStyles } = await import(${JSON.stringify(join(src, 'vite.ts'))})

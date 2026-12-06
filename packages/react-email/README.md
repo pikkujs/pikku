@@ -1,7 +1,7 @@
 # @pikku/react-email
 
 Everything an email written in React needs, in one package: the `react-email` components, a text helper, a Vite plugin
-that turns `className` into inline styles with the project theme, and a dev loader that renders emails from source.
+that turns `className` into inline styles with the project theme.
 Email clients ignore most stylesheets, and with this neither Tailwind nor a stylesheet is needed when an email is sent.
 
 ## Install
@@ -15,8 +15,8 @@ Everything an email needs is a **dev** dependency: `@pikku/react-email` depends 
 `@react-email/render` (pinned) and `html-to-text`, and `react-email` ships a CLI and preview server with `esbuild`,
 `socket.io` and `tailwindcss` that a running backend must not install. Build the emails package with the Vite config
 below, which bundles the components and `toText` into `dist/index.js`: the only runtime dependencies are `react` and
-`react-dom`. `react` and `react-dom` are peers of `@pikku/react-email`, so there is one copy of React. `vite`,
-`oxc-parser` and `magic-string` are optional peers, needed only to build or preview emails.
+`react-dom`. `react` and `react-dom` are peers of `@pikku/react-email`, so there is one copy of React. `oxc-parser` and
+`magic-string` are optional peers, needed only to build emails (with `vite`, which runs the plugin).
 
 ## Components and text
 
@@ -32,7 +32,7 @@ import { Button, Heading, toText } from '@pikku/react-email'
 
 The root entry exports `Body`, `Button`, `CodeInline`, `Column`, `Container`, `Font`, `Head`, `Heading`, `Hr`, `Html`, `Img`,
 `Link`, `Preview`, `Row`, `Section`, `Text`, their `*Props` types, and `toText(html)`, the plain-text alternative of an
-email. It imports none of `vite`, `oxc-parser` or `magic-string`.
+email. It imports none of `oxc-parser` or `magic-string`.
 
 ## Usage
 
@@ -89,8 +89,6 @@ The build fails, naming the file and line, on:
 must accept `style` and pass it on to an element. The plugin cannot check this: a component that ignores `style` loses
 the classes without an error.
 
-## Rendering from source in `pikku dev`
+## `pikku dev`
 
-`createEmailSource` from `@pikku/react-email/dev` loads a project's emails from source through Vite's SSR loader, with the
-project's own Vite config, so an edited email, message or theme shows on the next send without a restart. Production
-sends use the built package.
+There is no dev loader: the app always renders the built `dist/index.js`. A project's `dev` script runs a watch build of its emails package beside `pikku dev`, and its email service imports the built file again when it changed, so an edit shows on the next send and what is sent is what ships. The `pikku-react-email` skill has the service and the watch build.

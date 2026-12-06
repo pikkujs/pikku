@@ -1,7 +1,7 @@
 ---
 name: pikku-react-email
 description: >-
-  Writing emails as React components in a project's packages/emails package: the components and prop types from @pikku/react-email (never react-email directly), className styles turned into inline styles by the emailStyles Vite plugin from the project theme, the package's vite.config and build, the samples file, and how pikku dev renders edited emails from source. Use for "change this email's design", "add an email template", "this class fails the email build". For sending and providers, use pikku-emails.
+  Writing emails as React components in a project's packages/emails package: the components and prop types from @pikku/react-email (never react-email directly), className styles turned into inline styles by the emailStyles Vite plugin from the project theme, the package's vite.config and build, the samples file, and how pikku dev shows an edited email (a watch build and a reload of the built file). Use for "change this email's design", "add an email template", "this class fails the email build". For sending and providers, use pikku-emails.
 installGroups: [core]
 ---
 
@@ -14,7 +14,7 @@ Emails are React components in a `packages/emails` workspace package, written wi
 ## Agent Operating Procedure
 
 1. Edit `packages/emails/src` and `packages/emails/messages`. Never edit `dist/` or `src/paraglide/`.
-2. Build the package (`bun run --filter <emails package> build`) before type-checking or running a production backend: it imports the built output. Under `pikku dev` the emails render from source, so an edit shows on the next send with no build and no restart (see Dev rendering).
+2. Build the package (`bun run --filter <emails package> build`) before type-checking or running a production backend: it imports the built output. Under `pikku dev` a watch build rebuilds an edit and the next send shows it, with no restart (see Dev rendering); run the build yourself to be sure before reading a render.
 3. Validate by calling `renderEmail` with the data in `samples` and reading `subject`, `html` and `text`.
 4. A build failure naming a class is the finding: change the class, do not work around the plugin.
 
@@ -187,37 +187,45 @@ export const samples: { [N in EmailName]: EmailTemplates[N] } = {
 
 ## Dev rendering
 
-`pikku dev` renders the emails from source: `createEmailSource` in `@pikku/react-email/dev` loads the entry through Vite's SSR loader with the project's own `vite.config` (so `emailStyles` runs) and re-reads the disk on every send. A component, a message file or the theme edited while `dev` runs shows on the next send. Production keeps the built package and never loads Vite.
+The app always renders the built `dist/index.js`, in dev too: what is sent under `pikku dev` is exactly what ships. A watch build keeps it current, and the email service imports it again when it changed.
 
-```javascript
-// packages/emails/dev.js, exported as "./dev" next to "."
-import { compile } from '@inlang/paraglide-js'
-import { createEmailSource } from '@pikku/react-email/dev'
-import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
+- **Watch build.** The project's `dev` script runs `bun run emails:build` once and then a watch build of `packages/emails` beside `pikku dev`: `vite build --watch` (with `emptyOutDir: false`, so `dist` is never empty while it rebuilds), `tsc --watch` for the declarations, and the paraglide message compile when `messages/` changes. An edit to a component, a message or the theme shows on the next send, without a restart. An agent that edits an email and wants to be sure runs `bun run emails:build` and reads the sample render.
+- **Reload.** Under `pikku dev` the runtime passes a logging `LocalEmailService`; the project's template service then renders through a function that reads the built file's `mtime` and size and, when they changed, imports it again with that as a query (`import(`${file}?v=${mtimeMs}-${size}`)`, a plain path: `bun` does not take the query of a `file:` URL). An unchanged file is not imported again, and a build still being written keeps the last good one.
+- **Deploys.** Production keeps a plain static `import { renderEmail } from '@project/emails'`. The reload code reaches `node:fs`, `node:url` and the built file only through variables, so a bundler for a worker leaves them alone, and a runtime without them returns `undefined` and keeps the static import. Do not put a static `node:fs` import in the service.
 
-const root = fileURLToPath(new URL('.', import.meta.url))
-const source = createEmailSource({
-  root,
-  entry: 'src/index.ts',
-  // messages are compiled to src/paraglide: run again when messages/ changed
-  generated: {
-    watch: 'messages',
-    run: () =>
-      compile({
-        project: join(root, 'project.inlang'),
-        outdir: join(root, 'src/paraglide'),
-        strategy: ['baseLocale'],
-        emitTsDeclarations: true,
-      }),
-  },
-})
-export const renderEmail = async (ref) => (await source.load()).renderEmail(ref)
+```ts
+// packages/functions/src/lib/built-emails.ts
+export const reloadingRender = async (): Promise<EmailRender | undefined> => {
+  try {
+    const fs = 'node:fs'
+    const url = 'node:url'
+    const { statSync } = await import(fs)
+    const { fileURLToPath, pathToFileURL } = await import(url)
+    const file = fileURLToPath(import.meta.resolve('@project/emails'))
+    const base = process.platform === 'win32' ? pathToFileURL(file).href : file
+    let key = ''
+    let loaded: { renderEmail: EmailRender } | undefined
+    return async (ref) => {
+      const { mtimeMs, size } = statSync(file)
+      const now = `${mtimeMs}-${size}`
+      if (now !== key) {
+        try {
+          const target = `${base}?v=${now}`
+          loaded = await import(target)
+          key = now
+        } catch (error) {
+          if (!loaded) throw error // otherwise a build that is still writing: keep the last good one
+        }
+      }
+      return loaded!.renderEmail(ref)
+    }
+  } catch {
+    return undefined
+  }
+}
 ```
 
-Give the template service a `render` option (default `renderEmail` from the built package) and pass the dev one only when the runtime's `emailService` is a `LocalEmailService`. Import it through a variable (`const dev = '@project/emails/dev'; await import(dev)`) so a bundler does not pull Vite into a deploy. The injected service stays the transport, and the choice of the renderer follows it: when the runtime passed in its logging service, the source renderer is used and nothing is delivered. A project that uses its own real provider instead of the passed-in one under `pikku dev` sends mail rendered from source, and that is the project's decision.
-
-Know: the dev and the built path must render the same HTML (the package's tests compare them); a `.tsx` edit that breaks a class fails that send with the plugin's message; `dev.js` is plain JavaScript with a `dev.d.ts`, because a `.ts` file there is not loaded by every runtime. After changing `@pikku/react-email` itself the project's packed copy needs repacking.
+The template service takes it as its `render` option, only when the runtime's `emailService` is a `LocalEmailService`. A `.tsx` edit that breaks a class fails the watch build with the plugin's message and the app keeps the last good build.
 
 ## Styles
 

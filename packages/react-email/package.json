@@ -8,7 +8,7 @@
   },
   "author": "yasser.fadl@gmail.com",
   "license": "MIT",
-  "description": "Emails written in React: the react-email components and a text helper, a Vite plugin that turns className into inline styles with the project theme, and a dev loader that renders them from source.",
+  "description": "Emails written in React: the react-email components and a text helper, and a Vite plugin that turns className into inline styles with the project theme.",
   "type": "module",
   "main": "dist/esm/index.js",
   "exports": {
@@ -19,10 +19,6 @@
     "./vite": {
       "types": "./dist/esm/vite.d.ts",
       "import": "./dist/esm/vite.js"
-    },
-    "./dev": {
-      "types": "./dist/esm/dev.d.ts",
-      "import": "./dist/esm/dev.js"
     },
     "./package.json": "./package.json"
   },
@@ -49,8 +45,7 @@
     "magic-string": "^0.30.21",
     "oxc-parser": "^0.161.0",
     "react": "^19",
-    "react-dom": "^19",
-    "vite": "^7 || ^8"
+    "react-dom": "^19"
   },
   "devDependencies": {
     "@types/html-to-text": "^9.0.4",
@@ -74,9 +69,6 @@
       "optional": true
     },
     "oxc-parser": {
-      "optional": true
-    },
-    "vite": {
       "optional": true
     }
   },

@@ -1,0 +1,41 @@
+---
+type: decision
+title: pikku dev renders the built emails and imports them again when the build changed
+description: the app always renders the single built dist/index.js, a watch build keeps it current, and under pikku dev the email service re-imports it keyed on its mtime and size, so an edit shows on the next send and what is sent is what ships
+tags: emails, dev, hot-reload, build
+---
+
+# pikku dev renders the built emails and imports them again when the build changed
+
+A project imports its built emails package. Node keeps what it loaded, so an edit showed in a dev send only after the
+app restarted. The app now always renders the built `dist/index.js`, in dev too, and reloads it:
+
+- The emails build is one file (Vite, with the components bundled in, see
+  [one package owns react-email](one-package-owns-react-email.md)). One file is what makes a reload possible: a new URL
+  for it is a new module, with everything it needs inside.
+- The project's `dev` script runs the build once and then a watch build (`vite build --watch`, `tsc --watch` for the
+  declarations, the message compile when `messages/` changes) beside `pikku dev`. `emptyOutDir` stays `false`, so
+  `dist` is never empty while it rebuilds.
+- When the runtime passed in a `LocalEmailService` (the one that only logs: `pikku dev`), the project's template
+  service renders through a function that stats the built file and, when its `mtime` or size changed, imports it again
+  with them as a query. An unchanged file is not imported again, and a build still being written keeps the last good
+  one. The query goes on a plain path: bun does not treat a `file:` URL's query as a new module.
+- Anything else, a deployed stage included, renders the plain static import of the built package. The reload code
+  reaches `node:fs`, `node:url` and the built file only through variables, so a worker bundle contains no `node:` import
+  (checked by bundling the service for a browser target), and a runtime without them keeps the static import.
+
+Dev is the build, so there is no dev-versus-production parity to keep. The test that rendered both and compared them
+is gone because it can no longer fail; what is tested instead is that a rebuild changes the next render, that an
+unchanged build is not imported again, and that the same edit is not seen without the reload.
+
+**Why the Vite loader was dropped.** `@pikku/react-email/dev` loaded the project's source through Vite's SSR loader on
+every send and re-transformed every email module. It needed Vite in the app at runtime, a second renderer path to keep
+equal to the build, and a `dev.js` per project. Once the build became one self-contained file, reloading the build was
+simpler and renders exactly what ships.
+
+**What this rules out:**
+
+- Replacing the injected `LocalEmailService`. A project with a real provider must never send real mail from dev; only
+  the render step changes. (Using a real provider in place of the passed-in transport is the project's choice.)
+- A static `node:fs` or dynamic file import in the service: it would enter a worker bundle.
+- Restarting the app after an email edit. Its absence is the point.

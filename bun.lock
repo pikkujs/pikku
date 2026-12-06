@@ -821,13 +821,11 @@
         "oxc-parser": "^0.161.0",
         "react": "^19",
         "react-dom": "^19",
-        "vite": "^7 || ^8",
       },
       "optionalPeers": [
         "@types/react",
         "magic-string",
         "oxc-parser",
-        "vite",
       ],
     },
     "packages/runtimes/aws-lambda": {

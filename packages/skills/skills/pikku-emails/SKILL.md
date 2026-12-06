@@ -62,7 +62,7 @@ export interface ProjectEmailService {
 export class TemplateEmailService implements ProjectEmailService {
   constructor(
     private readonly delegate: EmailService = new LocalEmailService(),
-    // `renderEmail` from the built package; the dev one under `pikku dev` (see the Dev rendering section of `pikku-react-email`)
+    // `renderEmail` from the built package; the one that re-reads the build under `pikku dev` (see the Dev rendering section of `pikku-react-email`)
     private readonly render: (
       ref: EmailTemplateRef
     ) => RenderedEmail | Promise<RenderedEmail> = renderEmail
