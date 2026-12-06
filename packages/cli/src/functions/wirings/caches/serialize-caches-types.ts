@@ -47,11 +47,6 @@ export const serializeCachesTypes = ({
   type CacheMeta,
 } from '@pikku/core/services'`,
     `import type { CacheService } from '@pikku/core/cache'`,
-    `/**
- * Side-effect import of the metadata sidecar, so that tsc emits the .json
- * alongside this file and a host can read an addon's declared caches off disk.
- */
-import './pikku-caches-meta.gen.json' with { type: 'json' }`,
   ]
 
   if (mapEntries.length > 0) {

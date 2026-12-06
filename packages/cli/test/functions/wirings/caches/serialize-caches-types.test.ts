@@ -65,11 +65,8 @@ describe('serializeCachesTypes', () => {
     )
   })
 
-  test('imports the metadata sidecar so tsc ships it', () => {
-    assert.match(
-      serialize(categories),
-      /import '\.\/pikku-caches-meta\.gen\.json' with \{ type: 'json' \}/
-    )
+  test('does not import the metadata sidecar, which nothing reads', () => {
+    assert.doesNotMatch(serialize(categories), /pikku-caches-meta/)
   })
 
   test('with no declarations it is an empty map that still parses', () => {
