@@ -257,4 +257,38 @@ describe('AjvSchemaService', () => {
     )
     assert.ok(!valid({ filter: { and: [] } }))
   })
+
+  test('a 2020-12 schema from zod and a draft-07 schema from a TypeScript type both compile', () => {
+    const service = new AjvSchemaService(mockLogger)
+    service.compileSchema('FromZod', {
+      $schema: 'https://json-schema.org/draft/2020-12/schema',
+      type: 'object',
+      properties: {
+        between: {
+          type: 'array',
+          prefixItems: [{ type: 'number' }, { type: 'number' }],
+          minItems: 2,
+          maxItems: 2,
+        },
+      },
+      additionalProperties: false,
+    })
+    service.compileSchema('FromType', {
+      $schema: 'http://json-schema.org/draft-07/schema#',
+      type: 'object',
+      properties: {
+        between: {
+          type: 'array',
+          items: [{ type: 'number' }, { type: 'number' }],
+          minItems: 2,
+          maxItems: 2,
+        },
+      },
+      additionalProperties: false,
+    })
+    for (const name of ['FromZod', 'FromType']) {
+      service.validateSchema(name, { between: [1, 2] })
+      assert.throws(() => service.validateSchema(name, { between: [1, 'x'] }))
+    }
+  })
 })

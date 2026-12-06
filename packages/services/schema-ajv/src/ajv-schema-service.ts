@@ -3,16 +3,23 @@ import type { FieldProblem, FieldRule } from '@pikku/core/errors'
 import type { Logger } from '@pikku/core/services'
 import type { SchemaService } from '@pikku/core/services'
 import { Ajv } from 'ajv'
+import { Ajv2020 } from 'ajv/dist/2020.js'
 import addFormats from 'ajv-formats'
 import type { ErrorObject, ValidateFunction } from 'ajv'
 
-const ajv = new Ajv({
+const options = {
   removeAdditional: false,
   coerceTypes: false,
   useDefaults: true,
   allErrors: true,
-})
+} as const
+// Schemas from TypeScript types are draft-07; schemas from zod are 2020-12.
+const ajv = new Ajv(options)
+const ajv2020 = new Ajv2020(options)
 addFormats.default(ajv as any)
+addFormats.default(ajv2020 as any)
+const ajvFor = (schema: { $schema?: string }) =>
+  schema?.$schema?.includes('2020-12') ? ajv2020 : ajv
 
 const RULES: Record<string, FieldRule> = {
   required: 'required',
@@ -95,7 +102,7 @@ export class AjvSchemaService implements SchemaService {
   public compileSchema(schema: string, value: any) {
     if (!this.validators.has(schema)) {
       this.logger.debug(`Adding json schema for ${schema}`)
-      const validator = ajv.compile(value)
+      const validator = ajvFor(value).compile(value)
       this.validators.set(schema, validator)
       this.schemas.set(schema, value)
     }
