@@ -28,7 +28,15 @@ export type CacheMeta = {
  * `TypedCacheService`, as `existingServices.cache` is typed, it wraps the
  * backend underneath rather than prefixing twice.
  */
-export class TypedCacheService<TMap = Record<string, unknown>> {
+/** What one cache accepts on `set` (the schema's input) and returns from `get` (its output). */
+export type CacheEntryTypes = { input: unknown; output: unknown }
+
+export class TypedCacheService<
+  TMap extends { [K in keyof TMap]: CacheEntryTypes } = Record<
+    string,
+    CacheEntryTypes
+  >,
+> {
   private backend: CacheService
 
   constructor(
@@ -43,19 +51,19 @@ export class TypedCacheService<TMap = Record<string, unknown>> {
   async get<K extends keyof TMap & string>(
     prefix: K,
     key: string
-  ): Promise<TMap[K] | undefined> {
+  ): Promise<TMap[K]['output'] | undefined> {
     const { schema } = this.metaOf(prefix)
     const stored = await this.backend.get(keyOf(prefix, key))
     if (stored === undefined) return undefined
     const result = await schema()['~standard'].validate(stored)
-    return result.issues ? undefined : (result.value as TMap[K])
+    return result.issues ? undefined : (result.value as TMap[K]['output'])
   }
 
   /** Stores `value` for the declared ttl. @throws TypeError when it does not match the schema. */
   async set<K extends keyof TMap & string>(
     prefix: K,
     key: string,
-    value: TMap[K]
+    value: TMap[K]['input']
   ): Promise<void> {
     const { schema, ttl } = this.metaOf(prefix)
     const result = await schema()['~standard'].validate(value)

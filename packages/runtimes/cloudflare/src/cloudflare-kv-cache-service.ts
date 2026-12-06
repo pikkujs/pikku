@@ -41,7 +41,7 @@ export class CloudflareKVCacheService implements CacheService {
     value: unknown,
     options: { ttl: number }
   ): Promise<void> {
-    assertCacheTtl(options.ttl)
+    assertCacheTtl(options?.ttl)
     await this.kv.put(this.kvKey(key), encodeCacheValue(value), {
       expirationTtl: options.ttl,
     })

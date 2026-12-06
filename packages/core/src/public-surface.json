@@ -453,6 +453,7 @@
     "ConsoleLogger",
     "DEFAULT_WEBHOOK_RETRIES",
     "InMemoryAgentRunStateService",
+    "InMemoryCacheService",
     "InMemoryLeaseService",
     "InMemoryRateLimitService",
     "InMemorySessionStore",

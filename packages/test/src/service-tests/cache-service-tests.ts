@@ -94,6 +94,14 @@ export const defineCacheServiceTests = (
       assert.equal(await cache.get('k'), 1)
     })
 
+    test('a set without a ttl names the typed service it was meant for', async () => {
+      const cache = await create()
+      await assert.rejects(
+        () => cache.set('items', 'all', [1] as never),
+        /TypedCacheService/
+      )
+    })
+
     test('a value JSON cannot hold throws', async () => {
       const cache = await create()
       await assert.rejects(

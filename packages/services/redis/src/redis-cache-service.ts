@@ -62,7 +62,7 @@ export class RedisCacheService implements CacheService {
     value: unknown,
     options: { ttl: number }
   ): Promise<void> {
-    assertCacheTtl(options.ttl)
+    assertCacheTtl(options?.ttl)
     await this.redis.set(
       this.redisKey(key),
       encodeCacheValue(value),

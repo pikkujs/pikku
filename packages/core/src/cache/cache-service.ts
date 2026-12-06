@@ -21,8 +21,22 @@ export interface CacheService {
 /** The shortest ttl any backend accepts, in seconds. */
 export const CACHE_MIN_TTL_SECONDS = 60
 
-/** @throws TypeError when `ttl` is not a whole number of seconds of at least {@link CACHE_MIN_TTL_SECONDS}. */
-export const assertCacheTtl = (ttl: number): void => {
+/**
+ * A missing ttl is what reaches a backend when a function calls
+ * `cache.set('prefix', key, value)` on a backend nobody wrapped in the
+ * generated `TypedCacheService`, so that is what the error says.
+ *
+ * @throws TypeError when `ttl` is missing, or not a whole number of seconds of at least {@link CACHE_MIN_TTL_SECONDS}.
+ */
+export const assertCacheTtl = (ttl: number | undefined): void => {
+  if (typeof ttl !== 'number') {
+    throw new TypeError(
+      'Cache ttl is missing: a CacheService backend takes set(key, value, { ttl }). ' +
+        "cache.set('prefix', key, value) is the generated TypedCacheService's call: " +
+        'construct it over the backend in createSingletonServices, ' +
+        'e.g. new TypedCacheService(existingServices?.cache ?? new InMemoryCacheService())'
+    )
+  }
   if (!Number.isInteger(ttl) || ttl < CACHE_MIN_TTL_SECONDS) {
     throw new TypeError(
       `Cache ttl must be a whole number of seconds, at least ${CACHE_MIN_TTL_SECONDS}, got ${ttl}`

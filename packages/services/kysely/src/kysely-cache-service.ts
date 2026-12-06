@@ -83,7 +83,7 @@ export class KyselyCacheService implements CacheService {
     value: unknown,
     options: { ttl: number }
   ): Promise<void> {
-    assertCacheTtl(options.ttl)
+    assertCacheTtl(options?.ttl)
     await upsert(
       this.db,
       this.db.insertInto('pikkuCache').values({

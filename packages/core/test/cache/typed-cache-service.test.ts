@@ -18,12 +18,28 @@ const nameSchema: StandardSchemaV1<{ name: string }, { name: string }> = {
   },
 }
 
-type Map = { names: { name: string } }
+type Map = {
+  names: { input: { name: string }; output: { name: string } }
+  dates: { input: string; output: Date }
+}
+
+/** A transforming schema: an ISO string in, a `Date` out. */
+const dateSchema: StandardSchemaV1<string, Date> = {
+  '~standard': {
+    version: 1,
+    vendor: 'test',
+    validate: (value) =>
+      typeof value === 'string' && !Number.isNaN(Date.parse(value))
+        ? { value: new Date(value) }
+        : { issues: [{ message: 'not an ISO date' }] },
+  },
+}
 
 const typed = (backend = new InMemoryCacheService()) => ({
   backend,
   cache: new TypedCacheService<Map>(backend, {
     names: { ttl: 300, schema: () => nameSchema },
+    dates: { ttl: 60, schema: () => dateSchema },
   }),
 })
 
@@ -40,6 +56,15 @@ describe('TypedCacheService', () => {
     assert.deepEqual(await backend.get('names:a'), { name: 'ada' })
     await cache.del('names', 'a')
     assert.equal(await backend.get('names:a'), undefined)
+  })
+
+  test('set takes the input side and get returns the output side', async () => {
+    const { backend, cache } = typed()
+    await cache.set('dates', 'd', '2026-01-02T03:04:05.000Z')
+    assert.equal(await backend.get('dates:d'), '2026-01-02T03:04:05.000Z')
+    const read = await cache.get('dates', 'd')
+    assert.ok(read instanceof Date)
+    assert.equal(read.toISOString(), '2026-01-02T03:04:05.000Z')
   })
 
   test('set uses the declared ttl', async () => {
@@ -81,6 +106,7 @@ describe('TypedCacheService', () => {
     const { backend, cache } = typed()
     const again = new TypedCacheService<Map>(cache, {
       names: { ttl: 300, schema: () => nameSchema },
+      dates: { ttl: 60, schema: () => dateSchema },
     })
     await again.set('names', 'a', { name: 'ada' })
     assert.deepEqual(await backend.get('names:a'), { name: 'ada' })

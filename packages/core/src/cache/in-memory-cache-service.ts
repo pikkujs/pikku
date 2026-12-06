@@ -39,7 +39,7 @@ export class InMemoryCacheService implements CacheService {
     value: unknown,
     options: { ttl: number }
   ): Promise<void> {
-    assertCacheTtl(options.ttl)
+    assertCacheTtl(options?.ttl)
     const text = encodeCacheValue(value)
     this.entries.delete(key)
     this.entries.set(key, { text, expiresAt: this.now() + options.ttl * 1000 })
