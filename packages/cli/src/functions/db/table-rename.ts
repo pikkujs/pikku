@@ -20,11 +20,13 @@ export interface ExistingObjects {
   /** Foreign key constraints by name, on the engines that name them: Postgres and MySQL. */
   foreignKeys: Set<string>
   /**
-   * NOT NULL constraints by name, which Postgres 18 and later keep in
-   * `pg_constraint` as `<table>_<column>_not_null`. Empty on every other engine
-   * and on older Postgres, where a NOT NULL has no name.
+   * The named NOT NULL constraints each table holds, by table and then column,
+   * as Postgres 18 and later keep them in `pg_constraint`. Empty on every other
+   * engine and on older Postgres. It only says what the constraint is called
+   * when it is known; the rename is written either way, guarded, so the
+   * migration does not depend on which server generated it.
    */
-  notNulls: Set<string>
+  notNulls: Map<string, Map<string, string>>
 }
 
 /** One thing the engine names after a table, as it is named now and as a fresh create names it. */
@@ -34,6 +36,8 @@ interface Named {
   to: string
   /** What a foreign key is written as, for the engine that has to add it back under its new name. */
   definition?: string
+  /** The column a NOT NULL constraint belongs to. */
+  column?: string
 }
 
 /**
@@ -46,7 +50,12 @@ function derivedNames(
   table: string,
   declaration: TablesDeclaration[string],
   desiredSql: string
-): { kind: Named['kind']; name: string; definition?: string }[] {
+): {
+  kind: Named['kind']
+  name: string
+  definition?: string
+  column?: string
+}[] {
   const explicit = new Set<string>()
   for (const key of [declaration.primaryKey, ...(declaration.unique ?? [])]) {
     if (key && !Array.isArray(key) && 'name' in key) explicit.add(key.name)
@@ -59,6 +68,7 @@ function derivedNames(
     kind: Named['kind']
     name: string
     definition?: string
+    column?: string
   }[] = []
   for (const statement of splitStatements(desiredSql)) {
     const shape = statementShape(statement)
@@ -108,7 +118,11 @@ function derivedNames(
     for (const [column, entry] of Object.entries(declaration.columns)) {
       const c = snakeCase(column)
       if (entry.required || entry.primaryKey || keyColumns.has(c)) {
-        names.push({ kind: 'notNull', name: `${table}_${c}_not_null` })
+        names.push({
+          kind: 'notNull',
+          name: `${table}_${c}_not_null`,
+          column: c,
+        })
       }
       if (entry.primaryKey && !declaration.primaryKey) {
         names.push({ kind: 'constraint', name: `${table}_pkey` })
@@ -121,6 +135,26 @@ function derivedNames(
     }
   }
   return names.filter(({ name }) => !explicit.has(name))
+}
+
+/**
+ * Rename a NOT NULL constraint only where the server has it under that name:
+ * Postgres 18 names them, older servers do not. The same text runs everywhere.
+ */
+function guardedNotNullRename(
+  newTable: string,
+  from: string,
+  to: string,
+  quote: (name: string) => string
+): string {
+  const literal = (text: string) => `'${text.replace(/'/g, "''")}'`
+  const body = [
+    `IF EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = ${literal(newTable)}::regclass AND conname = ${literal(from)} AND contype = 'n') THEN`,
+    `ALTER TABLE ${newTable} RENAME CONSTRAINT ${quote(from)} TO ${quote(to)};`,
+    'END IF;',
+  ].join(' ')
+  const tag = body.includes('$$') ? '$pikku$' : '$$'
+  return `DO ${tag} BEGIN ${body} END ${tag};`
 }
 
 export interface TableRenameSql {
@@ -159,24 +193,32 @@ export function tableRenameStatements(options: {
       ? existing.triggers
       : kind === 'foreignKey'
         ? existing.foreignKeys
-        : kind === 'notNull'
-          ? existing.notNulls
-          : existing.indexes
+        : existing.indexes
     ).has(name.toLowerCase())
   const moved: Named[] = derivedNames(dialect, to, declaration, desiredSql)
     .filter(({ name }) => name.startsWith(prefix))
-    .map(({ kind, name, definition }) => ({
+    .map(({ kind, name, definition, column }) => ({
       kind,
       to: name,
-      from: `${from}_${name.slice(prefix.length)}`,
+      // A NOT NULL constraint the old table holds on that column is renamed by
+      // what it is called there, which covers a name Postgres shortened or
+      // numbered. Otherwise it is the name a fresh create would have given it.
+      from:
+        (kind === 'notNull' && column
+          ? existing.notNulls.get(from)?.get(column)
+          : undefined) ?? `${from}_${name.slice(prefix.length)}`,
       definition,
     }))
     .filter(
       (object) =>
         Buffer.byteLength(object.from) <= MAX_NAME_BYTES &&
         Buffer.byteLength(object.to) <= MAX_NAME_BYTES &&
-        present(object.kind, object.from) &&
-        !present(object.kind, object.to)
+        // A NOT NULL rename is written whatever the scratch database holds, and
+        // guarded in the SQL, because only the target server knows whether it
+        // names them.
+        (object.kind === 'notNull' ||
+          (present(object.kind, object.from) &&
+            !present(object.kind, object.to)))
     )
 
   const statements: string[] = []
@@ -198,6 +240,12 @@ export function tableRenameStatements(options: {
 
   statements.push(renameTable)
   for (const object of moved) {
+    if (dialect === 'postgres' && object.kind === 'notNull') {
+      statements.push(
+        guardedNotNullRename(newTable, object.from, object.to, quote)
+      )
+      continue
+    }
     kept.add(object.to.toLowerCase())
     if (dialect === 'mysql' && object.kind === 'foreignKey') {
       statements.push(
