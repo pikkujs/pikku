@@ -232,6 +232,48 @@ describe('zodToTypeText', () => {
     )
   })
 
+  test('prints a self-referential schema with an id as that name, and records it', () => {
+    const filter: any = z
+      .union([
+        z.strictObject({ name: z.string().optional() }),
+        z.strictObject({
+          get and() {
+            return z.array(filter)
+          },
+        }),
+        z.strictObject({
+          get not() {
+            return filter
+          },
+        }),
+      ])
+      .meta({ id: 'TreeFilter' })
+    const aliases = new Map<string, unknown>()
+    const text = zodToTypeText(z.strictObject({ filter }), aliases)
+    assert.equal(text, ['{', '    filter: TreeFilter;', '}'].join('\n'))
+    assert.deepEqual([...aliases.keys()], ['TreeFilter'])
+    assert.equal(
+      zodToTypeText(aliases.get('TreeFilter')),
+      [
+        '{',
+        '    name?: string | undefined;',
+        '} | {',
+        '    and: TreeFilter[];',
+        '} | {',
+        '    not: TreeFilter;',
+        '}',
+      ].join('\n')
+    )
+  })
+
+  test('prints a strict object as its keys, without an index signature that would forbid them', () => {
+    assert.equal(
+      zodToTypeText(z.strictObject({ a: z.string() })),
+      ['{', '    a: string;', '}'].join('\n')
+    )
+    assert.equal(zodToTypeText(z.strictObject({})), '{}')
+  })
+
   test('resolves a lazy schema', () => {
     assert.equal(
       zodToTypeText(z.lazy(() => z.object({ a: z.string() }))),
