@@ -6,7 +6,7 @@
 import {
   pikkuWorkflowComplexFunc,
   WorkflowCancelledException,
-} from '../../../.pikku/workflow/pikku-workflow-types.gen.js'
+} from '#pikku/workflow/pikku-workflow-types.gen.js'
 
 /**
  * Order fulfillment workflow: get order, check inventory, create shipment

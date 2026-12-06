@@ -3,7 +3,7 @@
  * Demonstrates parent task with subtask management
  */
 
-import { pikkuWorkflowFunc } from '../../../.pikku/workflow/pikku-workflow-types.gen.js'
+import { pikkuWorkflowFunc } from '#pikku/workflow/pikku-workflow-types.gen.js'
 
 /**
  * Task with subtasks workflow: create parent, add subtasks, list

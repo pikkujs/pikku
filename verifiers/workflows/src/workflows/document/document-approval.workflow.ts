@@ -3,7 +3,7 @@
  * Demonstrates document creation with approval process
  */
 
-import { pikkuWorkflowFunc } from '../../../.pikku/workflow/pikku-workflow-types.gen.js'
+import { pikkuWorkflowFunc } from '#pikku/workflow/pikku-workflow-types.gen.js'
 
 /**
  * Document approval workflow: create, request review, approve/reject

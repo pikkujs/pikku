@@ -3,7 +3,7 @@
  * Demonstrates fulfilling multiple orders in sequence
  */
 
-import { pikkuWorkflowComplexFunc } from '../../../.pikku/workflow/pikku-workflow-types.gen.js'
+import { pikkuWorkflowComplexFunc } from '#pikku/workflow/pikku-workflow-types.gen.js'
 
 /**
  * Batch fulfillment workflow

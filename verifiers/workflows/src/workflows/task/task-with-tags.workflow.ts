@@ -3,7 +3,7 @@
  * Demonstrates task tagging operations
  */
 
-import { pikkuWorkflowFunc } from '../../../.pikku/workflow/pikku-workflow-types.gen.js'
+import { pikkuWorkflowFunc } from '#pikku/workflow/pikku-workflow-types.gen.js'
 
 /**
  * Task with tags workflow: create task, add/remove tags

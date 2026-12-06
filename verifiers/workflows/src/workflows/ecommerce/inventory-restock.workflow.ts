@@ -3,7 +3,7 @@
  * Demonstrates low stock detection and reordering
  */
 
-import { pikkuWorkflowFunc } from '../../../.pikku/workflow/pikku-workflow-types.gen.js'
+import { pikkuWorkflowFunc } from '#pikku/workflow/pikku-workflow-types.gen.js'
 
 /**
  * Inventory restock workflow: check low stock, create PO, notify
