@@ -1689,7 +1689,7 @@ ${
     if (usePostgres) {
       const rows = await store.rows(
         `SELECT indexname AS name FROM pg_indexes WHERE schemaname = 'public' AND tablename = '${table}'
-         UNION SELECT conname FROM pg_constraint WHERE conrelid = 'public.${table}'::regclass AND contype <> 'n'
+         UNION SELECT conname FROM pg_constraint WHERE conrelid = 'public.${table}'::regclass
          UNION SELECT tgname FROM pg_trigger WHERE tgrelid = 'public.${table}'::regclass AND NOT tgisinternal`
       )
       return rows.map((r) => r.name)
