@@ -8,6 +8,7 @@ import {
 } from '../../pikku-state.js'
 import { addFunction, runPikkuFunc } from '../../function/function-runner.js'
 import { continueTrace } from '../../trace.js'
+import { getDurationInMilliseconds } from '../../time-utils.js'
 import {
   PikkuSessionService,
   createMiddlewareSessionWireProps,
@@ -77,6 +78,12 @@ export class ScheduledTaskNotFoundError extends PikkuError {
   }
 }
 
+/** `setTimeout` treats anything above this as 1ms, so a timeout is clamped to it. */
+const MAX_TIMER_MS = 2_147_483_647
+
+/** Wired tasks with `overlap: false` whose last run has not settled yet, in this process. */
+const running = new WeakSet<object>()
+
 class ScheduledTaskSkippedError extends PikkuError {
   constructor(taskName: string, reason?: string) {
     super(
@@ -94,7 +101,14 @@ class ScheduledTaskSkippedError extends PikkuError {
  *
  * @param params - See {@link RunScheduledTasksParams}. A missing or invalid `traceparent` starts a new trace.
  * @throws {ScheduledTaskNotFoundError} When the task or its metadata is missing.
+ * Two task options are applied here, so every scheduler service gets them:
+ * `overlap: false` skips the tick (as `scheduledTask.skip()` would) while the
+ * previous run in this process is still going, and `timeout` fails the run once
+ * it has taken too long, aborting `wire.signal`. A timed-out run that cannot
+ * be stopped keeps the task marked running until it settles.
+ *
  * @throws The error the function threw, including the one `scheduledTask.skip()` raises, so the caller can tell a skip from a failure.
+ * @throws An error when the run exceeds the task's `timeout`.
  */
 export async function runScheduledTask({
   name,
@@ -123,7 +137,16 @@ export async function runScheduledTask({
     )
   }
 
+  const noOverlap = task.overlap === false
+  if (noOverlap && running.has(task)) {
+    throw new ScheduledTaskSkippedError(
+      name,
+      'the previous run is still running'
+    )
+  }
+  const controller = new AbortController()
   const wire: PikkuRawWire = {
+    signal: controller.signal,
     traceId: trace.traceId,
     trace,
     scheduledTask: {
@@ -142,7 +165,16 @@ export async function runScheduledTask({
       `Running schedule task: ${name} | schedule: ${task.schedule}`
     )
 
-    await runPikkuFunc('scheduler', meta.name, meta.pikkuFuncId, {
+    const timeout =
+      typeof task.timeout === 'function'
+        ? await task.timeout(singletonServices)
+        : task.timeout
+    const timeoutMs =
+      timeout === undefined
+        ? undefined
+        : Math.min(getDurationInMilliseconds(timeout), MAX_TIMER_MS)
+    if (noOverlap) running.add(task)
+    const execution = runPikkuFunc('scheduler', meta.name, meta.pikkuFuncId, {
       singletonServices,
       createWireServices,
       data: () => undefined,
@@ -153,6 +185,30 @@ export async function runScheduledTask({
       sessionService: userSession,
       packageName: meta.packageName,
     })
+    // Released when the run settles, not when it is given up on.
+    const release = () => void running.delete(task)
+    execution.then(release, release)
+    if (timeoutMs === undefined) {
+      await execution
+    } else {
+      let timer: ReturnType<typeof setTimeout> | undefined
+      try {
+        await Promise.race([
+          execution,
+          new Promise<never>((_, reject) => {
+            timer = setTimeout(() => {
+              const error = new Error(
+                `Scheduled task '${name}' did not finish within ${timeoutMs}ms`
+              )
+              controller.abort(error)
+              reject(error)
+            }, timeoutMs)
+          }),
+        ])
+      } finally {
+        clearTimeout(timer)
+      }
+    }
   } catch (e: any) {
     const errorResponse = getErrorResponse(e)
     if (errorResponse != null) {

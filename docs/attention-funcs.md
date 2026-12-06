@@ -86,17 +86,15 @@ The admin addon (`@pikku/addon-admin`) exposes both as functions the host calls:
 
 `@pikku/core/attention-func` exports the same two as `getAttention` and `refreshAttention` for code that is not an addon.
 
-The schedule refreshes the projects that have asked (through `refreshAttention`) for that widget. A tick skips a project whose previous check is still running in the same process. An event hook is left for later: the result is the same whether a run is started by the schedule, on demand, or by an event.
+The schedule refreshes the projects that have asked (through `refreshAttention`) for that widget. The schedule is an ordinary scheduled task with `overlap: false` and a `timeout`, so a tick is skipped while the previous one is still running in the same process. A failed check is stored as `failed`; the next tick is the retry. `refreshAttention` runs with the app's services (config, database, logger), the same ones the schedule gets. An event hook is left for later: the result is the same whether a run is started by the schedule, on demand, or by an event.
 
 ## Tuning
 
-A check is tried a few times, cut off if a try hangs, and a scheduled tick checks a few projects at once. None of that is fixed in code: set these variables, set `config.attention`, or leave them for the defaults. The order is variable, then `config.attention`, then default; a blank or out-of-range value counts as unset. The variables are listed in Studio only when `pikku-admin` is installed; without it they and the defaults still apply.
+A scheduled refresh is cut off if it hangs, and checks a few projects at once. None of that is fixed in code: set these variables, set `config.attention`, or leave them for the defaults. The order is variable, then `config.attention`, then default; a blank or out-of-range value counts as unset. The variables are listed in Studio only when `pikku-admin` is installed; without it they and the defaults still apply.
 
-| Variable                        | Default  | What it does                                                                      |
-| ------------------------------- | -------- | --------------------------------------------------------------------------------- |
-| `ATTENTION_CHECK_RETRIES`       | `3`      | Tries before the widget stores "couldn't check".                                  |
-| `ATTENTION_RETRY_DELAY_MS`      | `1000`   | Wait between two tries.                                                           |
-| `ATTENTION_CHECK_TIMEOUT_MS`    | `300000` | Most one try may take. A try also stops at the func's `every` if that is shorter. |
-| `ATTENTION_REFRESH_CONCURRENCY` | `4`      | Projects one scheduled refresh checks at once.                                    |
+| Variable                        | Default  | What it does                                                                                 |
+| ------------------------------- | -------- | -------------------------------------------------------------------------------------------- |
+| `ATTENTION_CHECK_TIMEOUT_MS`    | `300000` | Most one scheduled refresh may take. It also stops at the func's `every` if that is shorter. |
+| `ATTENTION_REFRESH_CONCURRENCY` | `4`      | Projects one scheduled refresh checks at once.                                               |
 
-One func can override the first three in its declaration with `retries`, `retryDelay` and `timeout` (milliseconds); the declaration wins over the variable.
+One func can override the timeout in its declaration with `timeout` (milliseconds); the declaration wins over the variable.

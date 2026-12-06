@@ -33,6 +33,13 @@ export type CoreScheduledTask<
   tags?: string[]
   /** Wraps every execution. There is no request to read from, so this is for tracing, locking and teardown rather than auth. */
   middleware?: PikkuMiddleware[]
+  /** The most one run may take: milliseconds, or a duration such as `'30s'` or `'5min'`. Past it the run fails and `wire.signal` aborts, so the function can stop. Capped at about 24 days. A function is called with the singleton services on every run, for a timeout that comes from config or a variable. */
+  timeout?:
+    | number
+    | string
+    | ((services: any) => number | string | Promise<number | string>)
+  /** Set `false` to skip a tick while the previous run of this task is still running in the same process. The tick is recorded as skipped, not failed. A run that timed out counts as running until it actually settles. Defaults to `true`. */
+  overlap?: boolean
 }
 
 /** The `scheduledTask` part of a scheduled function's wire: which task is running, when, and a `skip` to end the run without treating it as a failure. */

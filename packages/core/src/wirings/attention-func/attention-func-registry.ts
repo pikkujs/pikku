@@ -1,6 +1,9 @@
 import { pikkuState } from '../../pikku-state.js'
 import { wireScheduler } from '../scheduler/scheduler-runner.js'
-import { refreshWatchedAttention } from './attention-func-run.js'
+import {
+  attentionTaskOptions,
+  refreshWatchedAttention,
+} from './attention-func-run.js'
 import type { PikkuAttentionFunc } from './attention-func.types.js'
 
 const registerTaskMeta = (name: string) => {
@@ -57,6 +60,7 @@ export const addAttentionFunc = (
   wireScheduler({
     name: task,
     schedule: meta.schedule,
+    ...attentionTaskOptions(attention),
     func: {
       func: async (services: any, _data: unknown, wire: any) => {
         await refreshWatchedAttention(services, wire, widget)

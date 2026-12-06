@@ -882,3 +882,149 @@ describe('runScheduledTask trace', () => {
     assert.equal(wire.trace.parentSpanId, undefined)
   })
 })
+
+describe('runScheduledTask options', () => {
+  const wireTask = (
+    name: string,
+    func: (services: any, data: any, wire: any) => Promise<void>,
+    options: Partial<CoreScheduledTask> = {}
+  ) => {
+    pikkuState(null, 'scheduler', 'meta')[name] = {
+      pikkuFuncId: `scheduler_${name}`,
+      name,
+      schedule: '0 0 * * *',
+    }
+    pikkuState(null, 'function', 'meta')[`scheduler_${name}`] = {
+      pikkuFuncId: `scheduler_${name}`,
+      inputSchemaName: null,
+      outputSchemaName: null,
+      sessionless: true,
+    }
+    wireScheduler({
+      name,
+      schedule: '0 0 * * *',
+      func: { func, auth: false },
+      ...options,
+    } as CoreScheduledTask)
+    pikkuState(null, 'package', 'singletonServices', {
+      logger: createMockLogger(),
+    } as any)
+  }
+  const tick = () => new Promise((resolve) => setImmediate(resolve))
+  const skipped = (e: any) => {
+    assert.equal(e.name, 'ScheduledTaskSkippedError')
+    return true
+  }
+
+  test('timeout fails the run and aborts wire.signal', async () => {
+    let signal: AbortSignal | undefined
+    wireTask(
+      'slow',
+      async (_s, _d, wire) => {
+        signal = wire.signal
+        await new Promise(() => {})
+      },
+      { timeout: 20 }
+    )
+    await assert.rejects(
+      runScheduledTask({ name: 'slow' }),
+      /Scheduled task 'slow' did not finish within 20ms/
+    )
+    assert.equal(signal?.aborted, true)
+  })
+
+  test('timeout accepts a duration string and a function', async () => {
+    wireTask('str', async () => new Promise(() => {}), { timeout: '20ms' })
+    await assert.rejects(runScheduledTask({ name: 'str' }), /within 20ms/)
+    wireTask('fn', async () => new Promise(() => {}), {
+      timeout: async () => 20,
+    })
+    await assert.rejects(runScheduledTask({ name: 'fn' }), /within 20ms/)
+  })
+
+  test('a run inside its timeout completes and is not aborted', async () => {
+    let signal: AbortSignal | undefined
+    wireTask(
+      'quick',
+      async (_s, _d, wire) => {
+        signal = wire.signal
+      },
+      { timeout: 1000 }
+    )
+    await runScheduledTask({ name: 'quick' })
+    assert.equal(signal?.aborted, false)
+  })
+
+  test('a timeout above the timer limit is clamped, not fired at once', async () => {
+    const delays: number[] = []
+    const real = globalThis.setTimeout
+    globalThis.setTimeout = ((fn: any, ms?: number, ...rest: any[]) => {
+      delays.push(ms as number)
+      return (real as any)(fn, ms, ...rest)
+    }) as never
+    try {
+      wireTask('huge', async () => {}, { timeout: 10 ** 12 })
+      await runScheduledTask({ name: 'huge' })
+    } finally {
+      globalThis.setTimeout = real
+    }
+    assert.ok(delays.includes(2_147_483_647))
+    assert.ok(delays.every((ms) => ms <= 2_147_483_647))
+  })
+
+  test('overlap: false skips a tick while the last run is going', async () => {
+    let calls = 0
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => (release = resolve))
+    wireTask(
+      'once',
+      async () => {
+        calls++
+        await gate
+      },
+      { overlap: false }
+    )
+    const first = runScheduledTask({ name: 'once' })
+    await tick()
+    await assert.rejects(runScheduledTask({ name: 'once' }), skipped)
+    assert.equal(calls, 1)
+    release()
+    await first
+    await runScheduledTask({ name: 'once' })
+    assert.equal(calls, 2)
+  })
+
+  test('overlap defaults to allowed', async () => {
+    let calls = 0
+    const gate = new Promise<void>(() => {})
+    wireTask('free', async () => {
+      calls++
+      await gate
+    })
+    void runScheduledTask({ name: 'free' })
+    void runScheduledTask({ name: 'free' })
+    await tick()
+    assert.equal(calls, 2)
+  })
+
+  test('a timed-out run keeps the task running until it settles', async () => {
+    let calls = 0
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => (release = resolve))
+    wireTask(
+      'abandoned',
+      async () => {
+        calls++
+        await gate
+      },
+      { timeout: 10, overlap: false }
+    )
+    await assert.rejects(runScheduledTask({ name: 'abandoned' }), /within 10ms/)
+    await assert.rejects(runScheduledTask({ name: 'abandoned' }), skipped)
+    assert.equal(calls, 1)
+    release()
+    await tick()
+    await runScheduledTask({ name: 'abandoned' })
+    assert.equal(calls, 2)
+  })
+})

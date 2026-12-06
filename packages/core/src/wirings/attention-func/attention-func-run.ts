@@ -1,5 +1,5 @@
 import { pikkuState } from '../../pikku-state.js'
-import { attentionSettings, type AttentionConfig } from './attention-config.js'
+import { attentionSettings } from './attention-config.js'
 import { mapConcurrent } from '../../utils/map-concurrent.js'
 import type { PikkuWire } from '../../types/core.types.js'
 import { attentionResultStore } from './attention-func-store.js'
@@ -9,31 +9,6 @@ import type {
   AttentionScore,
   PikkuAttentionFunc,
 } from './attention-func.types.js'
-
-const UNIT_MS = { m: 60_000, h: 3_600_000, d: 86_400_000 } as const
-
-/** `setTimeout` treats anything above this as 1ms, so a timeout is clamped to it. */
-const MAX_TIMER_MS = 2_147_483_647
-
-const validOr = (override: number | undefined, min: number) =>
-  typeof override === 'number' && Number.isFinite(override) && override >= min
-    ? Math.floor(override)
-    : undefined
-
-/** How long one try may run: the func's `timeout`, else `every` capped by the variable. */
-const checkTimeoutMs = (
-  config: AttentionConfig,
-  attention: PikkuAttentionFunc
-): number => {
-  const own = validOr(attention.timeout, 1)
-  if (own !== undefined) return Math.min(own, MAX_TIMER_MS)
-  const cap = Math.min(config.checkMaxTimeoutMs, MAX_TIMER_MS)
-  const match = /^(\d+)(m|h|d)$/.exec(attention.every)
-  const interval = match
-    ? Number(match[1]) * UNIT_MS[match[2] as keyof typeof UNIT_MS]
-    : cap
-  return Math.min(interval, cap)
-}
 
 /** What the check hands the store: the score, or why there is none. */
 export type AttentionOutcome =
@@ -53,7 +28,7 @@ const assertScore = (widget: string, value: unknown) => {
 /**
  * The check: runs the func against the project and reports what it found.
  * A func that returns nothing is `quiet`; one that throws, or returns a score
- * outside 0..1, throws, so the run retries it.
+ * outside 0..1, throws.
  */
 export const checkAttention = async (
   attention: PikkuAttentionFunc,
@@ -108,97 +83,41 @@ export const getAttention = async (
   return attentionResultStore(services).get(input.projectKey, input.widget)
 }
 
-const sleep = (ms: number) =>
-  new Promise<void>((resolve) => setTimeout(resolve, ms))
-
 /**
- * The (widget, project) pairs being checked right now in this process, with how
- * many holders each has: a run, and every timed-out try that is still running.
+ * Checks one project and stores what came of it: the outcome, or `failed` with
+ * the error. A failed check is not retried; the next tick is the retry.
  */
-const inFlight = new Map<string, number>()
-const flightKey = (widget: string, projectKey: string) =>
-  `${widget}\u0000${projectKey}`
-const hold = (key: string): (() => void) => {
-  inFlight.set(key, (inFlight.get(key) ?? 0) + 1)
-  let released = false
-  return () => {
-    if (released) return
-    released = true
-    const left = (inFlight.get(key) ?? 1) - 1
-    if (left <= 0) inFlight.delete(key)
-    else inFlight.set(key, left)
-  }
-}
-
-/**
- * Checks a widget for a project as plain function calls: the check (tried
- * `attention.checkRetries` times, `attention.retryDelayMs` apart), then the store. A
- * check that still fails is stored as `failed`. No workflow run is created.
- *
- * @internal
- */
-export const runAttention = async (
+const checkProject = async (
   services: any,
   wire: any,
-  input: { projectKey: string; widget: string },
-  options: { retryDelayMs?: number; settings?: AttentionConfig } = {}
+  widget: string,
+  projectKey: string
 ): Promise<AttentionResult> => {
-  const attention = registered(input.widget)
-  const config = options.settings ?? (await attentionSettings(services))
-  const delay =
-    options.retryDelayMs ??
-    validOr(attention.retryDelay, 0) ??
-    config.retryDelayMs
-  const retries = validOr(attention.retries, 1) ?? config.checkRetries
-  const timeoutMs = checkTimeoutMs(config, attention)
-  let outcome: AttentionOutcome = { status: 'quiet' }
-  for (let attempt = 1; attempt <= retries; attempt++) {
-    try {
-      const controller = new AbortController()
-      let timer: ReturnType<typeof setTimeout> | undefined
-      const timedOut = new Promise<never>((_, reject) => {
-        timer = setTimeout(() => {
-          const error = new Error(
-            `Attention func '${input.widget}' did not finish within ${Math.round(timeoutMs / 1000)}s`
-          )
-          controller.abort(error)
-          reject(error)
-        }, timeoutMs)
-      })
-      const check = checkAttention(
-        attention,
-        services,
-        { projectKey: input.projectKey },
-        { ...wire, signal: controller.signal }
-      )
-      try {
-        outcome = await Promise.race([check, timedOut])
-      } catch (error) {
-        if (controller.signal.aborted) {
-          // The abandoned try keeps the key held until it settles, so a tick
-          // cannot start another copy alongside it.
-          const release = hold(flightKey(input.widget, input.projectKey))
-          check.then(release, release)
-        }
-        throw error
-      } finally {
-        clearTimeout(timer)
-      }
-      break
-    } catch (error: any) {
-      outcome = { status: 'failed', error: error?.message ?? String(error) }
-      if (attempt < retries) await sleep(delay)
-    }
+  let outcome: AttentionOutcome
+  try {
+    outcome = await checkAttention(
+      registered(widget),
+      services,
+      { projectKey },
+      wire
+    )
+  } catch (error: any) {
+    outcome = { status: 'failed', error: error?.message ?? String(error) }
   }
-  return storeAttention(services, input.widget, {
-    projectKey: input.projectKey,
-    outcome,
-  })
+  return storeAttention(services, widget, { projectKey, outcome })
+}
+
+/** The app's services, as the scheduler runs with them, over the ones the caller holds. */
+const appServices = (services: any) => {
+  const app = pikkuState(null, 'package', 'singletonServices')
+  return app ? { ...services, ...app } : services
 }
 
 /**
  * Checks the widget for a project now, and returns what it stored.
  * The project is remembered, so the schedule keeps it fresh from here on.
+ * It runs with the app's singleton services (config, database, logger), the
+ * same ones the scheduled refresh gets, even when called from an addon.
  */
 export const refreshAttention = async (
   services: any,
@@ -206,25 +125,20 @@ export const refreshAttention = async (
   input: { projectKey: string; widget: string }
 ): Promise<AttentionResult | undefined> => {
   registered(input.widget)
-  const store = attentionResultStore(services)
-  await store.watch(input.projectKey, input.widget)
-  const release = hold(flightKey(input.widget, input.projectKey))
-  try {
-    await runAttention(services, wire, input)
-  } finally {
-    release()
-  }
-  return store.get(input.projectKey, input.widget)
+  const app = appServices(services)
+  await attentionResultStore(app).watch(input.projectKey, input.widget)
+  return checkProject(app, wire, input.widget, input.projectKey)
 }
 
 /**
  * The scheduled task body: checks the widget for every project that has asked
- * for it. A project whose check from an earlier tick is still running in this
- * process is skipped. Returns how many projects were checked.
+ * for it, a few at a time. The task's `timeout` and `overlap: false` (see
+ * {@link attentionTaskOptions}) bound the tick and skip it while the last one
+ * runs. Returns how many projects were checked.
  */
 export const refreshWatchedAttention = async (
   services: any,
-  wire: Pick<PikkuWire, 'rpc'>,
+  wire: Pick<PikkuWire, 'rpc' | 'signal'>,
   widget: string
 ): Promise<number> => {
   const projectKeys = await attentionResultStore(services).projectKeys(widget)
@@ -232,11 +146,8 @@ export const refreshWatchedAttention = async (
   const checks = await mapConcurrent(
     projectKeys,
     async (projectKey) => {
-      const key = flightKey(widget, projectKey)
-      if (inFlight.has(key)) return 0
-      const release = hold(key)
       try {
-        await runAttention(services, wire, { projectKey, widget }, { settings })
+        await checkProject(services, wire, widget, projectKey)
         return 1
       } catch (error) {
         services.logger?.error(
@@ -244,11 +155,31 @@ export const refreshWatchedAttention = async (
           error
         )
         return 0
-      } finally {
-        release()
       }
     },
-    { concurrency: settings.refreshConcurrency }
+    { concurrency: settings.refreshConcurrency, signal: wire.signal }
   )
   return checks.reduce<number>((a, b) => a + b, 0)
 }
+
+const UNIT_MS = { m: 60_000, h: 3_600_000, d: 86_400_000 } as const
+
+/**
+ * The scheduler options an attention task runs with: no overlapping ticks, and
+ * a timeout of the func's own `timeout`, else `every` capped by the
+ * `checkMaxTimeoutMs` setting.
+ */
+export const attentionTaskOptions = (attention: PikkuAttentionFunc) => ({
+  overlap: false,
+  timeout: async (services: any) => {
+    if (typeof attention.timeout === 'number' && attention.timeout >= 1) {
+      return Math.floor(attention.timeout)
+    }
+    const { checkMaxTimeoutMs } = await attentionSettings(services)
+    const match = /^(\d+)(m|h|d)$/.exec(attention.every)
+    const every = match
+      ? Number(match[1]) * UNIT_MS[match[2] as keyof typeof UNIT_MS]
+      : checkMaxTimeoutMs
+    return Math.min(every, checkMaxTimeoutMs)
+  },
+})
