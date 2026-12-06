@@ -2395,11 +2395,16 @@ async function coveredForeignKeyNames(
 }
 
 /**
- * The names of the NOT NULL constraints the migrations create. Postgres 18
- * stores them as named constraints; older servers have none, so this is empty.
+ * The named NOT NULL constraints each table holds after the migrations, by table
+ * and column. Postgres 18 stores them as named constraints; older servers have
+ * none, so this is empty. Read per table, because the same name can belong to
+ * different tables (`a_b(c)` and `a(b_c)` both hold `a_b_c_not_null`).
  */
-async function coveredNotNullNames(resolved: ResolvedDb): Promise<Set<string>> {
-  if (resolved.dialect !== 'postgres') return new Set()
+async function coveredNotNulls(
+  resolved: ResolvedDb
+): Promise<Map<string, Map<string, string>>> {
+  const out = new Map<string, Map<string, string>>()
+  if (resolved.dialect !== 'postgres') return out
   return withScratchPostgresDatabase(resolved, async (client) => {
     await migrate(
       new PostgresMigrationExecutor(client),
@@ -2407,11 +2412,22 @@ async function coveredNotNullNames(resolved: ResolvedDb): Promise<Set<string>> {
       REPLAY
     )
     const { rows } = await client.query(
-      `select conname as name from pg_constraint where contype = 'n'`
+      `select c.relname as "table", a.attname as "column", k.conname as name
+       from pg_constraint k
+       join pg_class c on c.oid = k.conrelid
+       join pg_attribute a on a.attrelid = k.conrelid and a.attnum = k.conkey[1]
+       where k.contype = 'n'`
     )
-    return new Set(
-      (rows as { name: string }[]).map((row) => row.name.toLowerCase())
-    )
+    for (const row of rows as {
+      table: string
+      column: string
+      name: string
+    }[]) {
+      const columns = out.get(row.table) ?? new Map<string, string>()
+      columns.set(row.column, row.name)
+      out.set(row.table, columns)
+    }
+    return out
   })
 }
 
@@ -2433,7 +2449,7 @@ async function tableRenameStatementsFor(
       (await coveredUpdateRules(resolved)).triggers.map((t) => t.name)
     ),
     foreignKeys: await coveredForeignKeyNames(resolved),
-    notNulls: await coveredNotNullNames(resolved),
+    notNulls: await coveredNotNulls(resolved),
   }
   const declared = Object.fromEntries(
     Object.entries(declaration.schema.tables).map(([name, table]) => [
