@@ -43,6 +43,7 @@ import {
 } from './serialize-collection-schemas.js'
 import { addonCollectionSource } from './serialize-collection-addon-functions.js'
 import {
+  filterColumns,
   guards,
   holder,
   holds,
@@ -131,7 +132,7 @@ const constants = (
     `const ${prefix}_COLUMNS = ${JSON.stringify(plainColumns(collection, readColumns))} as const`,
     `const ${prefix}_KINDS = ${kinds(collection, readColumns)}`,
     ...(list.filter.length
-      ? [`const ${prefix}_FILTER_KINDS = ${kinds(collection, list.filter)}`]
+      ? [`const ${prefix}_FILTER = ${filterColumns(collection)}`]
       : []),
     ...(list.sort.length
       ? [
@@ -151,9 +152,7 @@ const listSource = (collection: CollectionModel, alias: Alias): string => {
     `    let query = kysely.selectFrom('${name}')`,
     ...(list.filter.length
       ? [
-          `    for (const condition of collectionConditions(input.filter, ${prefix}_FILTER_KINDS)) {
-      query = query.where(collectionFilter(kysely, condition, ${prefix}_FILTER_KINDS))
-    }`,
+          `    query = collectionWhere(query, kysely, collectionFilterTree(input.filter, ${prefix}_FILTER), ${prefix}_FILTER)`,
         ]
       : []),
     ...(list.search.length
@@ -906,14 +905,13 @@ export const serializeCollectionFunctions = (
         'collectionAddonHandlers',
         'collectionAudit',
         'collectionAuditAction',
-        'collectionBasicConditions',
+        'collectionBasicFilterTree',
         'collectionChanged',
-        'collectionConditions',
         'collectionContent',
         'collectionDropFiles',
         'collectionDatetime',
         'collectionDescribe',
-        'collectionFilter',
+        'collectionFilterTree',
         'collectionHolds',
         'collectionImageKey',
         'collectionLinked',
@@ -933,6 +931,7 @@ export const serializeCollectionFunctions = (
         'collectionStoredValue',
         'collectionText',
         'collectionUploaded',
+        'collectionWhere',
         'collectionWrite',
         'toCollectionRow',
       ],

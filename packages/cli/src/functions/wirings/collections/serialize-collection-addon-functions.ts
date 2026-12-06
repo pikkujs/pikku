@@ -15,6 +15,7 @@ import {
 } from './collection-names.js'
 import { rowType, schemaName } from './serialize-collection-schemas.js'
 import {
+  filterColumns,
   guards,
   kinds,
   upperSnake,
@@ -32,7 +33,7 @@ const constants = (collection: CollectionModel): string => {
     `const ${prefix}_LIST_KINDS = ${kinds(collection, listColumns)}`,
     `const ${prefix}_KINDS = ${kinds(collection, readColumns)}`,
     ...(list.filter.length
-      ? [`const ${prefix}_FILTER_KINDS = ${kinds(collection, list.filter)}`]
+      ? [`const ${prefix}_FILTER = ${filterColumns(collection)}`]
       : []),
     ...(edited.length
       ? [`const ${prefix}_FIELD_KINDS = ${kinds(collection, edited)}`]
@@ -74,7 +75,7 @@ ${guards(collection, 'read', alias)}
       {
         limit,
         offset,
-        conditions: ${list.filter.length ? `collectionBasicConditions(input.filter, ${prefix}_FILTER_KINDS)` : '[]'},
+        filter: ${list.filter.length ? `collectionBasicFilterTree(input.filter, ${prefix}_FILTER)` : 'undefined'},
         sort: ${list.sort.length ? 'input.sort ?? []' : '[]'},
         search: ${list.search.length ? 'input.search || undefined' : 'undefined'},
       },

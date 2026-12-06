@@ -553,14 +553,47 @@ describe('the list input', () => {
     assert.ok(!ok(leaf('name', 'contains', 'x'.repeat(201))))
     assert.ok(!ok(leaf('name', 'startsWith', 'x'.repeat(201))))
     const one = { name: { equals: 'a' } }
-    assert.ok(ok({ filter: Array.from({ length: 20 }, () => one) }))
-    assert.ok(!ok({ filter: Array.from({ length: 21 }, () => one) }))
+    assert.ok(ok({ filter: { or: Array.from({ length: 20 }, () => one) } }))
+    assert.ok(!ok({ filter: { or: Array.from({ length: 21 }, () => one) } }))
     const asc = (column: string) => ({ column, direction: 'asc' })
     assert.ok(ok({ sort: [asc('name'), asc('qty')] }))
     assert.ok(!ok({ sort: [asc('name'), asc('qty'), asc('email')] }))
     assert.ok(ok({ sort: [asc('body')] }))
     assert.ok(!ok({ sort: [asc('photo')] }))
     assert.ok(!ok({ sort: [asc('phone')] }))
+  })
+
+  test('takes and, or and not around the conditions, nested', () => {
+    const accepted = [
+      { and: [{ qty: { gt: 50 } }, { done: { equals: true } }] },
+      { qty: { gt: 1 }, name: { contains: 'x' } },
+      { not: { name: { isEmpty: true } } },
+      {
+        or: [
+          { and: [{ qty: { gt: 50 } }, { email: { contains: '@' } }] },
+          { and: [{ qty: { lt: 50 } }, { name: { startsWith: 'a' } }] },
+        ],
+      },
+    ]
+    for (const filter of accepted)
+      assert.ok(ok({ filter }), JSON.stringify(filter))
+  })
+
+  test('refuses an unknown column or operator at any depth, and a group that is mixed or empty', () => {
+    const refused = [
+      { filter: { $where: 'true' } },
+      { filter: { and: [{ $where: 'true' }] } },
+      { filter: { or: [{ and: [{ nope: { equals: 1 } }] }] } },
+      { filter: { not: { or: [{ not: { phone: { equals: 'x' } } }] } } },
+      { filter: { or: [{ and: [{ qty: { matches: 1 } }] }] } },
+      { filter: { or: [{ and: [{ body: { equals: 'x' } }] }] } },
+      { filter: { and: [{ qty: { gt: 1 } }], qty: { lt: 5 } } },
+      { filter: { and: [{ qty: { gt: 1 } }], or: [{ qty: { lt: 5 } }] } },
+      { filter: { and: [] } },
+      { filter: { not: [] } },
+      { filter: [{ qty: { gt: 1 } }] },
+    ]
+    for (const value of refused) assert.ok(!ok(value), JSON.stringify(value))
   })
 
   test('is answered with the matching count beside the cursor', () => {
@@ -587,15 +620,15 @@ describe('the generated runtime', () => {
     const core = await import('@pikku/core/collections')
     const sql = await import('@pikku/core/collections/sql')
     for (const name of [
-      'collectionBasicConditions',
-      'collectionConditions',
+      'collectionBasicFilterTree',
       'collectionDatetime',
+      'collectionFilterTree',
       'collectionPage',
       'collectionSearchPattern',
     ]) {
       assert.equal(runtime[name], (core as any)[name], name)
     }
-    for (const name of ['collectionFilter', 'collectionSort']) {
+    for (const name of ['collectionSort', 'collectionWhere']) {
       assert.equal(runtime[name], (sql as any)[name], name)
     }
   })

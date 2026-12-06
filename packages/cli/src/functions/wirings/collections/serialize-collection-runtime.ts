@@ -31,14 +31,14 @@ import { hasScopes } from '@pikku/core/scope'
 
 // The filter, sort, page and time helpers are core's: the functions import them from here.
 export {
-  collectionBasicConditions,
-  collectionConditions,
+  collectionBasicFilterTree,
   collectionDatetime,
+  collectionFilterTree,
   collectionPage,
   collectionSearchPattern,
 } from '@pikku/core/collections'
 export type { CollectionValueKind } from '@pikku/core/collections'
-export { collectionFilter, collectionSort } from '@pikku/core/collections/sql'
+export { collectionSort, collectionWhere } from '@pikku/core/collections/sql'
 
 const TRUE: unknown[] = [true, 1, 1n, '1', 't', 'true']
 
