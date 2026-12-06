@@ -155,6 +155,14 @@ describe('the workflow services', () => {
     )
   })
 
+  test('with a database the cache is the Kysely one, without it there is none', () => {
+    assert.match(emit(), /new KyselyCacheService\(kysely\)/)
+    assert.doesNotMatch(
+      emit({ database: false, localCLI: undefined }),
+      /KyselyCacheService/
+    )
+  })
+
   test('no database: in memory, one instance under both names', () => {
     const code = emit({
       database: false,
@@ -382,6 +390,7 @@ describe('the generated createLocalServices', async () => {
     assert.strictEqual(services.kysely, undefined)
     assert.strictEqual(services.scopeService, undefined)
     assert.strictEqual(services.featureFlags, undefined)
+    assert.strictEqual(services.cache, undefined)
   })
 
   /**

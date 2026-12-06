@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { randomUUID } from 'node:crypto'
 import { pikkuFunc } from '#pikku/function'
+import { categoriesCache } from './categories-cache.js'
 
 export const CreateCategoryInput = z.object({
   name: z.string().min(1).max(100),
@@ -29,12 +30,13 @@ export const createCategory = pikkuFunc({
   scopes: ['catalogue:write'],
   input: CreateCategoryInput,
   output: CreateCategoryOutput,
-  func: async ({ kysely }, { name, slug, description }) => {
+  func: async ({ cache, kysely }, { name, slug, description }) => {
     const categoryId = randomUUID()
     await kysely
       .insertInto('category')
       .values({ categoryId, name, slug, description: description ?? null })
       .execute()
+    await categoriesCache.del(cache, 'all')
     return { categoryId, name, slug }
   },
 })

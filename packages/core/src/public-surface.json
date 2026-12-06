@@ -314,6 +314,14 @@
     "mintCookie",
     "randomDigits"
   ],
+  "./cache": [
+    "InMemoryCacheService",
+    "assertCacheTtl",
+    "cacheSetting",
+    "decodeCacheValue",
+    "defineCache",
+    "encodeCacheValue"
+  ],
   "./gateway": ["wireGateway"],
   "./cli": [
     "CLIError",

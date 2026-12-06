@@ -7,6 +7,7 @@ import {
   NoopAuditService,
   createInvocationAudit,
 } from '@pikku/core/services'
+import { InMemoryCacheService } from '@pikku/core/cache'
 import { createAuditedKysely } from '@pikku/kysely'
 import { pikkuServices, pikkuWireServices } from '#pikku/setup'
 import { TypedSecretService } from '../.pikku/secrets/pikku-secrets.gen.js'
@@ -68,6 +69,7 @@ export const createSingletonServices = pikkuServices(
       emailService,
       audit,
       kysely,
+      cache: existingServices?.cache ?? new InMemoryCacheService(),
       analyticsIdentity: shopAnalyticsIdentity,
       // Constructed once here rather than read per call: the payment provider's
       // credentials belong to service construction, and functions cannot reach

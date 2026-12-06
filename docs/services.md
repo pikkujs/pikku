@@ -215,3 +215,7 @@ module returns a `kysely`, the generated file attaches `createCoercionPlugin`
 from `@pikku/kysely` to it. A deployed query then returns the same Date, boolean
 and parsed JSON values it does under `pikku dev`. See
 [`db-column-annotations.md`](./db-column-annotations.md).
+
+## Cache
+
+`cache` holds `defineCache` entries and defaults to an in-process LRU. Back it with Redis, Cloudflare KV or your database; see [`cache.md`](./cache.md).

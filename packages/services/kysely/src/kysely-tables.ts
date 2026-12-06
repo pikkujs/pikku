@@ -309,6 +309,15 @@ export interface PikkuRateLimitTable {
   resetAt: number
 }
 
+/** One cached JSON value and when it expires. */
+export interface PikkuCacheTable {
+  key: string
+  /** JSON text. */
+  value: string
+  /** Epoch milliseconds on this process's clock. */
+  expiresAt: number
+}
+
 /** One key version in the ledger `KyselyKeyStore` keeps. Timestamps are ISO 8601 text. */
 export interface PikkuKeyTable {
   kid: string
@@ -537,6 +546,7 @@ export interface KyselyPikkuDB {
   pikkuTriggerSource: PikkuTriggerSourceTable
   pikkuLease: PikkuLeaseTable
   pikkuRateLimit: PikkuRateLimitTable
+  pikkuCache: PikkuCacheTable
   pikkuKey: PikkuKeyTable
   channels: ChannelsTable
   channelSubscriptions: ChannelSubscriptionsTable

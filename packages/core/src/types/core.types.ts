@@ -7,6 +7,7 @@ import type { IncomingWebhookService } from '../services/incoming-webhook-servic
 import type { TriggerSourceStore } from '../services/trigger-source-store.js'
 import type { LeaseService } from '../services/lease-service.js'
 import type { RateLimitService } from '../services/rate-limit-service.js'
+import type { CacheService } from '../cache/cache-service.js'
 import type { Logger, LogLevel } from '../services/logger.js'
 import type { VariablesService } from '../services/variables-service.js'
 import type { SecretService } from '../services/secret-service.js'
@@ -131,6 +132,13 @@ export type CoreConfig<Config extends Record<string, unknown> = {}> = {
     requireAllowedHosts?: boolean
   }
 
+  cache?: {
+    /** Entries the in-process default keeps before evicting the least recently used. Default 10,000. Overridden by the `PIKKU_CACHE_MAX_ENTRIES` variable. */
+    maxEntries?: number
+    /** How often `KyselyCacheService` deletes its expired rows, in milliseconds. Default 60,000. Overridden by the `PIKKU_CACHE_SWEEP_INTERVAL_MS` variable. */
+    sweepIntervalMs?: number
+  }
+
   workflow?: Partial<WorkflowServiceConfig>
   webhook?: WebhookServiceConfig
   postgres?: PostgresConfig
@@ -232,6 +240,8 @@ export interface CoreSingletonServices<Config extends CoreConfig = CoreConfig> {
   leaseService?: LeaseService
   /** Counts hits against a limit. Required once a rate limiter is set. */
   rateLimitService?: RateLimitService
+  /** Where `defineCache` handles keep their entries. Defaults to an in-process LRU. */
+  cache?: CacheService
   metaService?: MetaService
   /**
    * Where virtual-user runs are recorded. A run is dispatched and answered for

@@ -385,6 +385,11 @@ export const createLocalServices = async (
   const featureFlags = kysely
     ? await initOrWarn(new KyselyFeatureFlagStore(kysely), 'featureFlags', warnLogger)
     : undefined
+  // The cache lives in the database when there is one; without its table it is
+  // dropped and \`defineCache\` falls back to the in-process default.
+  const cache = kysely
+    ? await initOrWarn(new KyselyCacheService(kysely), 'cache', warnLogger)
+    : undefined
   const analyticsSinks = hostAnalyticsSinks ?? createAnalyticsSinks()
   const analyticsDatabase = kysely
     ? await initOrWarn(new KyselyAnalyticsService(kysely), 'analyticsSinks', warnLogger)
@@ -494,6 +499,7 @@ ${localCLI ? cliOnlyServices : ''}    queueService,
     agentRunService,
     ...(virtualUserRunStore ? { virtualUserRunStore } : {}),
     ...(virtualUserScheduleStore ? { virtualUserScheduleStore } : {}),
+    ...(cache ? { cache } : {}),
     ...(featureFlags ? { featureFlags } : {}),
     analyticsSinks,
     ...(kysely ? { kysely } : {}),
@@ -591,6 +597,7 @@ export const serializeLocalServices = ({
   KyselyAgentRunStateService,
   KyselyAgentStorageService,
   KyselyAnalyticsService,
+  KyselyCacheService,
   KyselyFeatureFlagStore,
   KyselyIncomingWebhookService,
   ${engine && ENGINE_WORKFLOW[engine].leasePkg === '@pikku/kysely' ? `${ENGINE_WORKFLOW[engine].leaseService},\n  ` : ''}KyselyScopeService,

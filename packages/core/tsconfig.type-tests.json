@@ -9,6 +9,7 @@
   },
   "files": [
     "test/analytics/analytics-sink.types.test.ts",
+    "test/cache/define-cache.types.test.ts",
     "test/otlp/otlp-sink.types.test.ts",
     "test/classification/secret-value.test.ts",
     "test/services/email-service.test.ts",

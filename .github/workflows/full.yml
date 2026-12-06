@@ -383,6 +383,7 @@ jobs:
             addon-dist-types,
             analytics,
             analytics-bundle,
+            cache,
             classification,
             column-security-lint,
             gateway,

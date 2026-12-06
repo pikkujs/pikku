@@ -26,6 +26,7 @@ string — in its constructor. None of them need an `init()` call.
 | `RedisSecretService`      | `SecretService`        | Encrypted secret storage (envelope encryption) |
 | `RedisSessionStore`       | `SessionStore`         | Persisted user sessions                        |
 | `RedisLeaseService`       | `LeaseService`         | Named leases with fencing tokens               |
+| `RedisCacheService`       | `CacheService`         | `defineCache` entries, each with a TTL         |
 
 There is no Redis implementation of `AgentStorageService` — AI conversation
 storage is MongoDB-only.
@@ -117,3 +118,7 @@ const createSingletonServices = pikkuServices(async (config) => {
   }
 })
 ```
+
+## `RedisCacheService`
+
+One key per entry (`<keyPrefix>:cache:<key>`) with `PX` set to the TTL. Eviction is Redis's `maxmemory-policy`, which Pikku does not set: use `volatile-lru` (or `volatile-ttl`), so only keys with a TTL, the cache's, are evicted and never workflow, session or lease keys. `allkeys-lru` is safe only on a Redis dedicated to the cache.

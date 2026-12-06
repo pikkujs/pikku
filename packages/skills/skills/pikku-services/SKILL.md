@@ -32,6 +32,15 @@ and serving them from `/upload` and `/assets`. **You never construct these in
 The optional `content` block in `pikku.config.json` only overrides that
 service's paths and size limit; omitting it does not disable it.
 
+## Cache
+
+`defineCache({ prefix, schema, ttl })` (from `@pikku/core/cache`) declares a
+typed cache; functions destructure `{ cache }` and call
+`handle.get(cache, key)`, `handle.set(cache, key, value)` and
+`handle.del(cache, key)`. Without a `cache` service an in-process LRU is used.
+Back it with `RedisCacheService`, `CloudflareKVCacheService` or
+`KyselyCacheService`. Every entry expires. See `docs/cache.md`.
+
 ## Pick the reference
 
 | You are…                                                                     | Read                                                         |

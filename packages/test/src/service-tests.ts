@@ -13,11 +13,13 @@ import type {
   LeaseService,
   RateLimitService,
 } from '@pikku/core/services'
+import type { CacheService } from '@pikku/core/cache'
 import type { AgentRunService } from '@pikku/core/agent'
 import type {
   KeyStoreHarness,
   KeyStoreTestOptions,
 } from './service-tests/key-store-tests.js'
+import type { CacheServiceTestOptions } from './service-tests/cache-service-tests.js'
 import type { WorkflowFencingHarness } from './service-tests/workflow-fencing-tests.js'
 
 /**
@@ -54,6 +56,8 @@ export interface ServiceTestConfig {
     keyStore?: () => Promise<KeyStoreHarness>
     keyStoreOptions?: KeyStoreTestOptions
     rateLimitService?: () => Promise<RateLimitService>
+    cacheService?: () => Promise<CacheService>
+    cacheServiceOptions?: CacheServiceTestOptions
     /** A workflow service that fences each step write to the claim that made it. */
     workflowFencing?: () => Promise<WorkflowFencingHarness>
     /** A workflow service to run saga compensation and graph `recover` against, driven through a queue. */
@@ -74,6 +78,7 @@ import { defineAgentRunServiceTests } from './service-tests/agent-run-service-te
 import { defineSessionStoreTests } from './service-tests/session-store-tests.js'
 import { defineLeaseServiceTests } from './service-tests/lease-service-tests.js'
 import { defineKeyStoreTests } from './service-tests/key-store-tests.js'
+import { defineCacheServiceTests } from './service-tests/cache-service-tests.js'
 import { defineRateLimitServiceTests } from './service-tests/rate-limit-service-tests.js'
 import { defineWorkflowFencingTests } from './service-tests/workflow-fencing-tests.js'
 import {
@@ -139,6 +144,13 @@ export function defineServiceTests(config: ServiceTestConfig): void {
   }
   if (services.rateLimitService) {
     defineRateLimitServiceTests(name, services.rateLimitService)
+  }
+  if (services.cacheService) {
+    defineCacheServiceTests(
+      name,
+      services.cacheService,
+      services.cacheServiceOptions
+    )
   }
   if (services.workflowFencing) {
     defineWorkflowFencingTests(name, services.workflowFencing)
