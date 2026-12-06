@@ -9,7 +9,6 @@ import {
   OAUTH_PROXY_URL_VARIABLE,
   OAUTH_PROXY_KEY_ID_VARIABLE,
   OAUTH_PROXY_PROVIDERS_VARIABLE,
-  OAUTH_PROXY_PLACEHOLDER_CLIENT_SECRET,
 } from './oauth-proxy-constants.js'
 export {
   OAUTH_PROXY_SECRET_ID,
@@ -17,7 +16,6 @@ export {
   OAUTH_PROXY_KEY_ID_VARIABLE,
   OAUTH_PROXY_PROVIDERS_VARIABLE,
   OAUTH_PROXY_PROVIDER_IDS,
-  OAUTH_PROXY_PLACEHOLDER_CLIENT_SECRET,
 } from './oauth-proxy-constants.js'
 
 type ProxyServices = Pick<CoreSingletonServices, 'logger'> & {
@@ -212,11 +210,10 @@ const resolveProviders = async (
     )
   )
 
-const holdsPlaceholder = (
+const isEnabled = (
   found: [string, SocialProvider | undefined]
 ): found is [string, SocialProvider] =>
-  found[1]?.clientSecret === OAUTH_PROXY_PLACEHOLDER_CLIENT_SECRET &&
-  found[1].enabled !== false
+  found[1]?.enabled !== false && !!found[1]
 
 /**
  * Options a proxy hand-back ignores: better-auth takes them from what the proxy
@@ -229,12 +226,13 @@ const unproxiableOption = (provider: SocialProvider) =>
 
 /**
  * Sends the app's sign-in through a host's OAuth proxy, for each provider the
- * app configures with the host's placeholder secret and the stage lists. The app
- * decides which providers exist: one it does not configure is never added, and
- * one with its own credentials is left alone.
+ * app configures that the host lists. The host lists a provider only where its
+ * own credentials are the ones in use, so the app decides which providers exist:
+ * one it does not configure is never added, and one the host does not list is
+ * left alone with its own credentials.
  *
- * A placeholder names the host's shared client, so it never accepts a raw ID
- * token, and is turned off unless it can be proxied.
+ * A proxied provider names the host's shared client, so it never accepts a raw
+ * ID token, and is turned off if it cannot be proxied.
  *
  * better-auth resolves its plugins and providers once, at construction, so the
  * proxy cannot be bolted onto a finished instance. The app's own options are
@@ -247,18 +245,15 @@ export const applyOAuthProxy = async <I extends BetterAuthInstance>(
   const config = await resolveOAuthProxyConfig(services)
   const options = instance.options ?? {}
   const providers = await resolveProviders(options.socialProviders ?? {})
-  const placeholders = Object.entries(providers).filter(holdsPlaceholder)
-  if (!placeholders.length) return instance
+  const listed = Object.entries(providers).filter(
+    (found): found is [string, SocialProvider] =>
+      isEnabled(found) && !!config?.providers.includes(found[0])
+  )
+  if (!listed.length) return instance
 
   const proxied = new Set(
-    placeholders
+    listed
       .filter(([id, provider]) => {
-        if (!config?.providers.includes(id)) {
-          services.logger?.warn(
-            `pikku: ${id} holds the host's placeholder secret but is not listed in ${OAUTH_PROXY_PROVIDERS_VARIABLE}, so it is turned off.`
-          )
-          return false
-        }
         const option = unproxiableOption(provider)
         if (option) {
           services.logger?.warn(
@@ -271,7 +266,7 @@ export const applyOAuthProxy = async <I extends BetterAuthInstance>(
       .map(([id]) => id)
   )
 
-  const google = placeholders.find(([id]) => id === 'google')?.[1]
+  const google = listed.find(([id]) => id === 'google')?.[1]
   const oneTap = (options.plugins ?? []).find(
     (plugin: { id?: string }) => plugin.id === 'one-tap'
   ) as { options?: { clientId?: string | string[] } } | undefined
@@ -298,7 +293,7 @@ export const applyOAuthProxy = async <I extends BetterAuthInstance>(
     socialProviders: {
       ...providers,
       ...Object.fromEntries(
-        placeholders.map(([id, { redirectURI, ...provider }]) => [
+        listed.map(([id, { redirectURI, ...provider }]) => [
           id,
           {
             ...provider,

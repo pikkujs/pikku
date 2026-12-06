@@ -35,7 +35,7 @@ const makeServices = (
 
 const SHARED_GOOGLE = {
   clientId: 'cloud-google-id',
-  clientSecret: 'oauth-proxy',
+  clientSecret: 'any-secret',
 }
 const OWN_GITHUB = { clientId: 'own-github', clientSecret: 'own-secret' }
 
@@ -169,7 +169,7 @@ describe('applyOAuthProxy', () => {
     assert.equal(await applyOAuthProxy(auth, services), auth)
   })
 
-  test('sends an app provider holding the host placeholder through the proxy', async () => {
+  test('sends an app provider the host lists through the proxy', async () => {
     const { services, logs } = full()
     const auth = await applyOAuthProxy(
       makeAuth({ google: SHARED_GOOGLE }),
@@ -200,8 +200,8 @@ describe('applyOAuthProxy', () => {
     assert.equal((result as any).options.socialProviders.google, undefined)
   })
 
-  test('leaves a provider with the app’s own credentials alone, even when listed', async () => {
-    const { services } = full('google,github')
+  test('leaves a provider the host does not list alone', async () => {
+    const { services } = full('google')
     const auth = await applyOAuthProxy(
       makeAuth({ github: OWN_GITHUB, google: SHARED_GOOGLE }),
       services
@@ -223,7 +223,7 @@ describe('applyOAuthProxy', () => {
   })
 
   test('tells the two apart on a request over HTTP', async () => {
-    const { services } = full('google,github')
+    const { services } = full('google')
     const auth = await applyOAuthProxy(
       makeAuth({ github: OWN_GITHUB, google: SHARED_GOOGLE }),
       services
@@ -314,23 +314,6 @@ describe('applyOAuthProxy', () => {
     })
   }
 
-  test('turns off a placeholder provider the stage does not proxy', async () => {
-    const { services } = full('github')
-    const auth = await applyOAuthProxy(
-      makeAuth({ google: SHARED_GOOGLE, github: OWN_GITHUB }),
-      services
-    )
-
-    await assert.rejects(
-      () => signInUrl(auth, 'google'),
-      (error: any) => error?.body?.code === 'PROVIDER_NOT_FOUND'
-    )
-    assert.equal(
-      (await signInUrl(auth, 'github')).searchParams.get('client_id'),
-      'own-github'
-    )
-  })
-
   test('asks a provider declared as a function only once when rebuilding', async () => {
     const { services } = full()
     let calls = 0
@@ -405,7 +388,7 @@ describe('applyOAuthProxy', () => {
   })
 
   test('refuses a oneTap plugin that would trust the shared Google client', async () => {
-    for (const configured of [full(), makeServices({}, {})]) {
+    for (const configured of [full()]) {
       for (const plugin of [
         oneTap(),
         oneTap({ clientId: 'cloud-google-id' }),

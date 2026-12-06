@@ -7,9 +7,6 @@ export const OAUTH_PROXY_KEY_ID_VARIABLE = 'OAUTH_PROXY_KEY_ID'
 /** Comma-separated provider ids to route through the proxy. */
 export const OAUTH_PROXY_PROVIDERS_VARIABLE = 'OAUTH_PROXY_PROVIDERS'
 
-/** The client secret a host injects where sign-in goes through its proxy; the real one never leaves the proxy. */
-export const OAUTH_PROXY_PLACEHOLDER_CLIENT_SECRET = 'oauth-proxy'
-
 /** Providers a host may proxy. Each needs its `<ID>_OAUTH` secret declared. */
 export const OAUTH_PROXY_PROVIDER_IDS = [
   'atlassian',

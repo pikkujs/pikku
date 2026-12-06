@@ -1,7 +1,7 @@
 ---
 type: decision
 title: The OAuth proxy follows the app's providers
-description: The app decides which providers exist; a host's proxy routes only those holding its placeholder secret that the stage lists, and a stage carrying part of the proxy configuration fails at boot
+description: The app decides which providers exist; a host's proxy routes the ones the app configures that the host lists, and a stage carrying part of the proxy configuration fails at boot
 tags: better-auth, oauth, proxy, configuration
 ---
 
@@ -9,17 +9,18 @@ tags: better-auth, oauth, proxy, configuration
 
 `oauth-proxy.ts` turns sign-in through a host's OAuth proxy on or off for a stage.
 A host configures it with `OAUTH_PROXY_SECRET` (a secret), `OAUTH_PROXY_URL`,
-`OAUTH_PROXY_PROVIDERS` and an optional `OAUTH_PROXY_KEY_ID`, and gives each
-proxied provider's secret the host's client id with the placeholder client secret
-`oauth-proxy`. The real client secret stays on the proxy.
+`OAUTH_PROXY_PROVIDERS` and an optional `OAUTH_PROXY_KEY_ID`, and stores each
+proxied provider's secret as the host's client id with a client secret that is
+not the real one. The real client secret stays on the proxy.
 
 - **The app decides.** A provider the app does not configure is never added.
-- **Only a placeholder is proxied.** A listed provider goes through the proxy when
-  its client secret is the placeholder. One with its own credentials is left
-  alone, so a developer's own values win simply by being the ones the app reads.
-- **A placeholder never accepts a raw ID token,** listed or not: its client id is
-  shared between every stage the host serves. A oneTap plugin that would trust it
-  is refused. One that is not listed is turned off, since it cannot sign anyone in.
+- **The host's list decides.** A provider goes through the proxy when the app
+  configures it and the host lists it. Pikku never reads the client secret's
+  value. The host lists a provider only where its own credentials are the ones in
+  use, so a developer's own credentials win by being left off the list.
+- **A proxied provider never accepts a raw ID token:** its client id is shared
+  between every stage the host serves. A oneTap plugin that would trust it is
+  refused.
 - **A provider that restricts sign-up is not proxied.** Better Auth takes
   `disableSignUp` and `disableImplicitSignUp` from the proxy's hand-back, so
   proxying such a provider would sign up people the app refuses.
