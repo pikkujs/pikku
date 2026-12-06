@@ -89,7 +89,7 @@ export class KyselyCacheService implements CacheService {
       this.db.insertInto('pikkuCache').values({
         key,
         value: encodeCacheValue(value),
-        expiresAt: this.now() + Math.ceil(options.ttl),
+        expiresAt: this.now() + options.ttl * 1000,
       }),
       ['key'],
       { value: INSERTED, expiresAt: INSERTED }

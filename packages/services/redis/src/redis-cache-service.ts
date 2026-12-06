@@ -66,8 +66,8 @@ export class RedisCacheService implements CacheService {
     await this.redis.set(
       this.redisKey(key),
       encodeCacheValue(value),
-      'PX',
-      Math.ceil(options.ttl)
+      'EX',
+      options.ttl
     )
   }
 

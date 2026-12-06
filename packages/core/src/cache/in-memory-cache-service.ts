@@ -42,7 +42,7 @@ export class InMemoryCacheService implements CacheService {
     assertCacheTtl(options.ttl)
     const text = encodeCacheValue(value)
     this.entries.delete(key)
-    this.entries.set(key, { text, expiresAt: this.now() + options.ttl })
+    this.entries.set(key, { text, expiresAt: this.now() + options.ttl * 1000 })
     const max = (this.maxEntries ??= await cacheMaxEntries())
     while (this.entries.size > max) {
       this.entries.delete(this.entries.keys().next().value as string)

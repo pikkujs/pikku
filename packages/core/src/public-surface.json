@@ -315,12 +315,14 @@
     "randomDigits"
   ],
   "./cache": [
+    "CACHE_MIN_TTL_SECONDS",
     "InMemoryCacheService",
     "assertCacheTtl",
     "cacheMaxEntries",
     "decodeCacheValue",
     "defineCache",
-    "encodeCacheValue"
+    "encodeCacheValue",
+    "validateAndBuildCacheDefinitionsMeta"
   ],
   "./gateway": ["wireGateway"],
   "./cli": [
@@ -480,6 +482,7 @@
     "SecretAccessDeniedError",
     "SecretHostNotAllowedError",
     "StubTracker",
+    "TypedCacheService",
     "TypedCredentialService",
     "TypedSecretService",
     "TypedVariablesService",

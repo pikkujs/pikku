@@ -9,7 +9,8 @@ import {
 /**
  * `CacheService` on a Workers KV namespace, which expires entries itself.
  *
- * KV's minimum TTL is 60 seconds, so a shorter `ttl` is rounded up to it.
+ * The ttl is passed to KV as `expirationTtl`; KV's own minimum, 60 seconds,
+ * is why every `CacheService` refuses a shorter one.
  * KV is eventually consistent: another location can read an old value, or a
  * deleted key, for up to about 60 seconds. It allows about one write per second
  * per key, keys up to 512 bytes and values up to 25 MiB. Keys are namespaced
@@ -42,7 +43,7 @@ export class CloudflareKVCacheService implements CacheService {
   ): Promise<void> {
     assertCacheTtl(options.ttl)
     await this.kv.put(this.kvKey(key), encodeCacheValue(value), {
-      expirationTtl: Math.max(60, Math.ceil(options.ttl / 1000)),
+      expirationTtl: options.ttl,
     })
   }
 

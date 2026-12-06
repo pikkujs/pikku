@@ -75,10 +75,11 @@ const KNOWN_AREA_CYCLES = [
 
 /**
  * How many modules `@pikku/core/services` may load. It was 102 before 0.13. The
- * last one in the budget is `runtime-caches.ts`, which `pikku-state.ts` imports
- * so that `resetPikkuState()` can empty the caches built from the registry.
+ * last two in the budget are `runtime-caches.ts`, which `pikku-state.ts` imports
+ * so that `resetPikkuState()` can empty the caches built from the registry, and
+ * `typed-cache-service.ts`, the base of the generated `TypedCacheService`.
  */
-const SERVICES_MODULE_BUDGET = 48
+const SERVICES_MODULE_BUDGET = 49
 
 const sourceFiles = (directory: string): string[] =>
   readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {

@@ -56,7 +56,7 @@ export interface ServiceTestConfig {
     keyStore?: () => Promise<KeyStoreHarness>
     keyStoreOptions?: KeyStoreTestOptions
     rateLimitService?: () => Promise<RateLimitService>
-    cacheService?: () => Promise<CacheService>
+    cacheService?: (now: () => number) => Promise<CacheService>
     cacheServiceOptions?: CacheServiceTestOptions
     /** A workflow service that fences each step write to the claim that made it. */
     workflowFencing?: () => Promise<WorkflowFencingHarness>

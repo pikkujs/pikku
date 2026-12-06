@@ -26,14 +26,20 @@ describe(
       await redis.quit()
     })
 
-    defineServiceTests({ name: 'redis', services: { cacheService: create } })
+    defineServiceTests({
+      name: 'redis',
+      services: {
+        cacheService: create,
+        cacheServiceOptions: { expiry: false },
+      },
+    })
 
     test('the entry is namespaced and carries the ttl', async () => {
       const cache = await create()
       const keyPrefix = prefixes.at(-1)!
-      await cache.set('k', 1, { ttl: 60_000 })
-      const ttl = await redis.pttl(`${keyPrefix}:cache:k`)
-      assert.ok(ttl > 0 && ttl <= 60_000)
+      await cache.set('k', 1, { ttl: 90 })
+      const ttl = await redis.ttl(`${keyPrefix}:cache:k`)
+      assert.ok(ttl > 0 && ttl <= 90)
     })
   }
 )

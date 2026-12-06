@@ -85,8 +85,8 @@ const rows = (db: Kysely<KyselyPikkuDB>) =>
 
 for (const [name, database] of Object.entries(databases)) {
   const created: KyselyCacheService[] = []
-  const create = async (): Promise<CacheService> => {
-    const cache = await kyselyCache(database())
+  const create = async (now: () => number): Promise<CacheService> => {
+    const cache = await kyselyCache(database(), { now })
     created.push(cache)
     return cache
   }
@@ -97,9 +97,9 @@ for (const [name, database] of Object.entries(databases)) {
     let now = 1_000
     const db = database()
     const cache = await kyselyCache(db, { now: () => now })
-    await cache.set('k', 'v', { ttl: 100 })
+    await cache.set('k', 'v', { ttl: 60 })
     assert.equal(await cache.get('k'), 'v')
-    now = 1_100
+    now = 61_000
     assert.equal(await cache.get('k'), undefined)
     assert.deepEqual(await rows(db), [])
     await cache.stop()
@@ -109,10 +109,10 @@ for (const [name, database] of Object.entries(databases)) {
     let now = 1_000
     const db = database()
     const cache = await kyselyCache(db, { now: () => now })
-    await cache.set('a', 1, { ttl: 100 })
-    await cache.set('b', 1, { ttl: 100 })
-    await cache.set('live', 1, { ttl: 10_000 })
-    now = 1_100
+    await cache.set('a', 1, { ttl: 60 })
+    await cache.set('b', 1, { ttl: 60 })
+    await cache.set('live', 1, { ttl: 3600 })
+    now = 61_000
     assert.equal(await cache.deleteExpired(), 2)
     assert.deepEqual(await rows(db), [{ key: 'live' }])
     await cache.stop()
@@ -122,7 +122,7 @@ for (const [name, database] of Object.entries(databases)) {
     const db = database()
     const cache = await kyselyCache(db, { sweepIntervalMs: 20 })
     for (let i = 0; i < 3; i++) {
-      await cache.set(`k${i}`, 1, { ttl: 100_000 + i * 1000 })
+      await cache.set(`k${i}`, 1, { ttl: 100 + i * 10 })
     }
     pikkuState(null, 'package', 'singletonServices', {
       config: { cache: { maxEntries: 2 } },
@@ -137,14 +137,14 @@ for (const [name, database] of Object.entries(databases)) {
     let now = 1_000
     const db = database()
     const cache = await kyselyCache(db, { now: () => now, sweepIntervalMs: 20 })
-    await cache.set('k', 1, { ttl: 100 })
-    now = 1_100
+    await cache.set('k', 1, { ttl: 60 })
+    now = 61_000
     await new Promise((r) => setTimeout(r, 120))
     assert.deepEqual(await rows(db), [])
 
     await cache.stop()
-    await cache.set('late', 1, { ttl: 100 })
-    now = 2_000
+    await cache.set('late', 1, { ttl: 60 })
+    now = 200_000
     await new Promise((r) => setTimeout(r, 120))
     assert.deepEqual(await rows(db), [{ key: 'late' }])
   })

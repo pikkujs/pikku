@@ -11,7 +11,7 @@ caller is entitled to assume.
 
 <!-- pikku:knowledge-index -->
 
-- [A cached value that fails its schema reads as a miss](a-cached-value-that-fails-its-schema-reads-as-a-miss.md) — defineCache validates on get and on set; a stored value that no longer matches reads as a miss and is left in place. It stores the schema's input side, as JSON text.
+- [A cached value that fails its schema reads as a miss](a-cached-value-that-fails-its-schema-reads-as-a-miss.md) — TypedCacheService validates on get and on set; a stored value that no longer matches reads as a miss and is left in place. It stores the schema's input side, as JSON text.
 - [A channel connection is one trace](a-channel-connection-is-one-trace.md) — A channel opens one trace per connection and each lifecycle hook, message and reverse RPC is a span in it. A serverless channel keeps it in ChannelStore.
 - [A credential name declared twice must agree on its schema and its type](a-credential-name-declared-twice-must-agree-on-schema-and-type.md) — validateAndBuildCredentialDefinitionsMeta throws when two declarations of one credential name differ in schema or in type, and otherwise keeps the first declaration
 - [A function's span setting is decided once, when the call starts, and travels in the trace's sampled flag](a-functions-span-setting-is-decided-once-at-the-head-of-the-call.md) — telemetry.spans rewrites wire.trace.sampled before the span would open; children follow that flag through traceparent, except that 'off' always stops recording and 'always' always starts it as a new root of the same trace

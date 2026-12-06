@@ -2,22 +2,30 @@
  * A key-value cache whose entries always expire. Values are JSON: what comes
  * back is what `JSON.parse(JSON.stringify(value))` gives, on every backend.
  *
- * Declare typed, namespaced caches with `defineCache`.
+ * Every ttl is whole seconds, at least {@link CACHE_MIN_TTL_SECONDS}, on every
+ * backend: Cloudflare KV cannot expire anything sooner, and a shorter ttl is
+ * refused rather than silently lengthened.
+ *
+ * Declare typed, namespaced caches with `defineCache`; the CLI generates a
+ * `TypedCacheService` over this.
  */
 export interface CacheService {
   /** The stored value, or `undefined` on a miss (never set, expired, deleted or unreadable). */
   get(key: string): Promise<unknown>
-  /** Stores `value` for `ttl` milliseconds, replacing any value under `key`. */
+  /** Stores `value` for `ttl` seconds, replacing any value under `key`. */
   set(key: string, value: unknown, options: { ttl: number }): Promise<void>
   /** Removes `key`. No-op when it is absent. */
   del(key: string): Promise<void>
 }
 
-/** @throws TypeError when `ttl` is not a positive finite number of milliseconds. */
+/** The shortest ttl any backend accepts, in seconds. */
+export const CACHE_MIN_TTL_SECONDS = 60
+
+/** @throws TypeError when `ttl` is not a whole number of seconds of at least {@link CACHE_MIN_TTL_SECONDS}. */
 export const assertCacheTtl = (ttl: number): void => {
-  if (typeof ttl !== 'number' || !Number.isFinite(ttl) || ttl <= 0) {
+  if (!Number.isInteger(ttl) || ttl < CACHE_MIN_TTL_SECONDS) {
     throw new TypeError(
-      `Cache ttl must be a positive number of milliseconds, got ${ttl}`
+      `Cache ttl must be a whole number of seconds, at least ${CACHE_MIN_TTL_SECONDS}, got ${ttl}`
     )
   }
 }

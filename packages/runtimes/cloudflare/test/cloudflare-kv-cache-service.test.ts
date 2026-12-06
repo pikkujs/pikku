@@ -27,22 +27,31 @@ defineServiceTests({
   },
 })
 
-test('a ttl is rounded up to KV seconds, with a 60 second minimum', async () => {
+test('the ttl is passed to KV in seconds, unchanged', async () => {
   const { kv, puts } = fakeKV()
   const cache = new CloudflareKVCacheService(kv)
-  await cache.set('short', 1, { ttl: 1_500 })
-  await cache.set('long', 1, { ttl: 90_500 })
+  await cache.set('min', 1, { ttl: 60 })
+  await cache.set('long', 1, { ttl: 91 })
   assert.deepEqual(
     puts.map((p) => p.options),
     [{ expirationTtl: 60 }, { expirationTtl: 91 }]
   )
 })
 
+test('a ttl under 60 seconds reaches KV as nothing', async () => {
+  const { kv, puts } = fakeKV()
+  await assert.rejects(
+    () => new CloudflareKVCacheService(kv).set('k', 1, { ttl: 59 }),
+    TypeError
+  )
+  assert.deepEqual(puts, [])
+})
+
 test('keys carry the prefix', async () => {
   const { kv, puts } = fakeKV()
-  await new CloudflareKVCacheService(kv).set('k', 1, { ttl: 1000 })
+  await new CloudflareKVCacheService(kv).set('k', 1, { ttl: 60 })
   await new CloudflareKVCacheService(kv, { keyPrefix: 'x' }).set('k', 1, {
-    ttl: 1000,
+    ttl: 60,
   })
   assert.deepEqual(
     puts.map((p) => p.key),

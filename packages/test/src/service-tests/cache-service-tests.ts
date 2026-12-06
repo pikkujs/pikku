@@ -3,20 +3,25 @@ import assert from 'node:assert/strict'
 
 import type { CacheService } from '@pikku/core/cache'
 
-const HOUR = 60 * 60 * 1000
-const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
+const HOUR = 60 * 60
 
 export interface CacheServiceTestOptions {
-  /** The backend honours millisecond TTLs, so a short entry can be waited out. Default true. */
+  /** The backend reads its clock from the `now` it is created with, so expiry can be tested by moving it. Default true. */
   expiry?: boolean
 }
 
-/** Conformance suite for `CacheService`. Each test gets a fresh service. */
+/**
+ * Conformance suite for `CacheService`. Each test gets a fresh service, built
+ * with a clock (milliseconds) the suite moves to test expiry without waiting.
+ */
 export const defineCacheServiceTests = (
   name: string,
-  create: () => Promise<CacheService>,
+  createWithClock: (now: () => number) => Promise<CacheService>,
   options: CacheServiceTestOptions = {}
 ): void => {
+  let clock = Date.now()
+  const create = () => createWithClock(() => clock)
+
   describe(`CacheService [${name}]`, () => {
     test('a miss is undefined', async () => {
       const cache = await create()
@@ -73,12 +78,20 @@ export const defineCacheServiceTests = (
       assert.equal(await cache.get('b'), 2)
     })
 
-    test('a ttl that is not positive and finite throws', async () => {
+    test('a ttl that is not a whole number of seconds throws', async () => {
       const cache = await create()
-      for (const ttl of [0, -1, Number.NaN, Number.POSITIVE_INFINITY]) {
+      for (const ttl of [0, -1, 90.5, Number.NaN, Number.POSITIVE_INFINITY]) {
         await assert.rejects(() => cache.set('k', 1, { ttl }), TypeError)
       }
       assert.equal(await cache.get('k'), undefined)
+    })
+
+    test('a ttl under 60 seconds is refused, not rounded up', async () => {
+      const cache = await create()
+      await assert.rejects(() => cache.set('k', 1, { ttl: 59 }), TypeError)
+      assert.equal(await cache.get('k'), undefined)
+      await cache.set('k', 1, { ttl: 60 })
+      assert.equal(await cache.get('k'), 1)
     })
 
     test('a value JSON cannot hold throws', async () => {
@@ -92,10 +105,11 @@ export const defineCacheServiceTests = (
     if (options.expiry !== false) {
       test('an entry is gone after its ttl', async () => {
         const cache = await create()
-        await cache.set('short', 1, { ttl: 300 })
+        await cache.set('short', 1, { ttl: 60 })
         await cache.set('long', 1, { ttl: HOUR })
+        clock += 59_999
         assert.equal(await cache.get('short'), 1)
-        await wait(500)
+        clock += 1
         assert.equal(await cache.get('short'), undefined)
         assert.equal(await cache.get('long'), 1)
       })

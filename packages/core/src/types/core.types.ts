@@ -8,6 +8,7 @@ import type { TriggerSourceStore } from '../services/trigger-source-store.js'
 import type { LeaseService } from '../services/lease-service.js'
 import type { RateLimitService } from '../services/rate-limit-service.js'
 import type { CacheService } from '../cache/cache-service.js'
+import type { TypedCacheService } from '../services/typed-cache-service.js'
 import type { Logger, LogLevel } from '../services/logger.js'
 import type { VariablesService } from '../services/variables-service.js'
 import type { SecretService } from '../services/secret-service.js'
@@ -133,7 +134,7 @@ export type CoreConfig<Config extends Record<string, unknown> = {}> = {
   }
 
   cache?: {
-    /** Entries the in-process default and `KyselyCacheService` keep (the least recently used, or oldest, go first). Default 10,000. Overridden by the `PIKKU_CACHE_MAX_ENTRIES` variable. */
+    /** Entries `InMemoryCacheService` and `KyselyCacheService` keep (the least recently used, or oldest, go first). Default 10,000. Overridden by the `PIKKU_CACHE_MAX_ENTRIES` variable. */
     maxEntries?: number
   }
 
@@ -238,8 +239,12 @@ export interface CoreSingletonServices<Config extends CoreConfig = CoreConfig> {
   leaseService?: LeaseService
   /** Counts hits against a limit. Required once a rate limiter is set. */
   rateLimitService?: RateLimitService
-  /** Where `defineCache` handles keep their entries. Defaults to an in-process LRU. */
-  cache?: CacheService
+  /**
+   * The caches declared with `defineCache`: the generated `TypedCacheService`
+   * over a backend. There is no default; `services.ts` constructs it, and a
+   * host may inject the backend as `existingServices.cache`.
+   */
+  cache?: CacheService | TypedCacheService<any>
   metaService?: MetaService
   /**
    * Where virtual-user runs are recorded. A run is dispatched and answered for
