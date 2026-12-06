@@ -34,12 +34,20 @@ const MINIMUM: Record<keyof AttentionConfig, number> = {
   refreshConcurrency: 1,
 }
 
+/** The largest value each setting accepts; anything above falls to the next layer. */
+const MAXIMUM: Record<keyof AttentionConfig, number> = {
+  checkRetries: 10,
+  retryDelayMs: Number.MAX_SAFE_INTEGER,
+  checkMaxTimeoutMs: 2_147_483_647,
+  refreshConcurrency: 64,
+}
+
 /**
  * The attention settings in force. Each value is read from its Pikku variable
  * (`ATTENTION_CHECK_RETRIES`, `ATTENTION_RETRY_DELAY_MS`,
  * `ATTENTION_CHECK_TIMEOUT_MS`, `ATTENTION_REFRESH_CONCURRENCY`), then from
  * `config.attention`, then from the core default. A value that is not a number
- * in range falls through to the next.
+ * in range (a blank variable counts as unset) falls through to the next.
  */
 export const attentionSettings = async (
   services: any
@@ -54,7 +62,9 @@ export const attentionSettings = async (
       // An unreadable store counts as unset.
     }
     const candidates = [
-      variable === undefined || variable === null || variable === ''
+      variable === undefined ||
+      variable === null ||
+      (typeof variable === 'string' && variable.trim() === '')
         ? undefined
         : Number(variable),
       fromConfig[key],
@@ -63,7 +73,8 @@ export const attentionSettings = async (
       if (
         typeof candidate === 'number' &&
         Number.isFinite(candidate) &&
-        candidate >= MINIMUM[key]
+        candidate >= MINIMUM[key] &&
+        candidate <= MAXIMUM[key]
       ) {
         settings[key] = Math.floor(candidate)
         break

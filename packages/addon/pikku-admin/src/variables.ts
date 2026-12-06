@@ -1,18 +1,17 @@
+// These variables show in Studio's variable list only when pikku-admin is
+// installed. Without it the same settings still apply: core reads the variable
+// names directly and falls back to `config.attention`, then its defaults.
 import { defineVariable } from '#pikku/addon/variables'
 import { z } from 'zod'
 
-export const AttentionCheckRetriesSchema = z.coerce
+const AttentionCheckRetriesSchema = z.coerce.number().int().min(1).max(10)
+const AttentionRetryDelayMsSchema = z.coerce.number().int().min(0)
+const AttentionCheckTimeoutMsSchema = z.coerce
   .number()
   .int()
   .min(1)
-  .max(10)
-export const AttentionRetryDelayMsSchema = z.coerce.number().int().min(0)
-export const AttentionCheckTimeoutMsSchema = z.coerce.number().int().min(1)
-export const AttentionRefreshConcurrencySchema = z.coerce
-  .number()
-  .int()
-  .min(1)
-  .max(64)
+  .max(2_147_483_647)
+const AttentionRefreshConcurrencySchema = z.coerce.number().int().min(1).max(64)
 
 defineVariable({
   name: 'attentionCheckRetries',

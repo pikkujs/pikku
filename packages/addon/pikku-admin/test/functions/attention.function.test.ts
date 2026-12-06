@@ -70,3 +70,44 @@ test('a widget with no attention func is refused', async () => {
     /No attention func is registered/
   )
 })
+
+test('a manual refresh hands the func the full services and honours config.attention', async () => {
+  const other = 'health.services'
+  pikkuState(null, 'attention', 'meta')[other] = {
+    widget: other,
+    every: '1m',
+    schedule: '*/1 * * * *',
+  }
+  let seen: any
+  let calls = 0
+  addAttentionFunc(
+    other,
+    pikkuAttentionFunc({
+      widget: other,
+      every: '1m',
+      func: async (services: any) => {
+        calls++
+        seen = services.kysely
+        throw new Error('nope')
+      },
+    })
+  )
+  const kysely = { marker: true }
+  const result = await refreshAttention.func(
+    {
+      attentionResults,
+      kysely,
+      config: { attention: { checkRetries: 2, retryDelayMs: 0 } },
+    } as never,
+    { projectKey: 'p1', widget: other } as never,
+    { rpc: {} } as never
+  )
+  assert.equal(
+    seen,
+    kysely,
+    'the func saw a service beyond the two it used to get'
+  )
+  assert.equal(calls, 2, 'config.attention.checkRetries was honoured')
+  assert.equal(result?.status, 'failed')
+  assert.equal(result?.error, 'nope')
+})

@@ -6,6 +6,7 @@ import {
   pikkuAttentionFunc,
   attentionSchedule,
 } from '../../../src/wirings/attention-func/attention-func.js'
+import { attentionSettings } from '../../../src/wirings/attention-func/attention-config.js'
 import { addAttentionFunc } from '../../../src/wirings/attention-func/attention-func-registry.js'
 import { runScheduledTask } from '../../../src/wirings/scheduler/scheduler-runner.js'
 import {
@@ -63,6 +64,12 @@ describe('pikkuAttentionFunc', () => {
     assert.equal(attentionSchedule('a.b', '1d'), '0 0 */1 * *')
   })
 })
+
+/** A check that never answers but gives up when it is aborted, as a func honouring its signal does. */
+const hang = (wire: { signal?: AbortSignal }) =>
+  new Promise<never>((_, reject) =>
+    wire.signal?.addEventListener('abort', () => reject(wire.signal!.reason))
+  )
 
 describe('an attention func as plain function calls', () => {
   let workflowStarts: string[]
@@ -198,9 +205,9 @@ describe('an attention func as plain function calls', () => {
 
   test('a check that hangs times out, is stored as failed, and frees its slot', async () => {
     let calls = 0
-    declare(async () => {
+    declare(async (_s, _d, wire) => {
       calls++
-      return new Promise(() => {})
+      return hang(wire)
     })
     await store.watch('p1', 'health.verdict')
     const count = await settle(
@@ -226,6 +233,100 @@ describe('an attention func as plain function calls', () => {
       again,
       1,
       'the in-flight key was cleared, so the next tick runs'
+    )
+  })
+
+  test('a timed-out try is aborted and keeps its key held until it settles', async () => {
+    const signals: AbortSignal[] = []
+    const finish: Array<() => void> = []
+    declare(async (_s, _d, wire) => {
+      signals.push(wire.signal!)
+      await new Promise<void>((resolve) => finish.push(resolve))
+      return undefined
+    })
+    await store.watch('p1', 'health.verdict')
+    const first = await settle(
+      refreshWatchedAttention(
+        services(),
+        { rpc: {} } as never,
+        'health.verdict'
+      )
+    )
+    assert.equal(first, 1)
+    assert.equal(signals.length, 3)
+    assert.ok(
+      signals.every((signal) => signal.aborted),
+      'every timed-out try was aborted'
+    )
+    const during = await refreshWatchedAttention(
+      services(),
+      { rpc: {} } as never,
+      'health.verdict'
+    )
+    assert.equal(during, 0, 'hung tries still hold the key')
+    assert.equal(signals.length, 3, 'no new copy started beside them')
+    finish.forEach((resolve) => resolve())
+    await new Promise((resolve) => setImmediate(resolve))
+    const after = await settle(
+      refreshWatchedAttention(
+        services(),
+        { rpc: {} } as never,
+        'health.verdict'
+      )
+    )
+    assert.equal(after, 1, 'once the abandoned tries settled, the tick runs')
+    finish.forEach((resolve) => resolve())
+    await new Promise((resolve) => setImmediate(resolve))
+  })
+
+  test('a timeout above the timer limit is clamped, not fired at once', async () => {
+    pikkuState(null, 'attention', 'meta')['health.verdict'] = {
+      widget: 'health.verdict',
+      every: '1m',
+      schedule: '*/1 * * * *',
+    }
+    let calls = 0
+    addAttentionFunc(
+      'health.verdict',
+      pikkuAttentionFunc({
+        widget: 'health.verdict',
+        every: '1m',
+        timeout: 10 ** 12,
+        retries: 1,
+        func: async () => {
+          calls++
+          await new Promise((resolve) => setTimeout(resolve, 50))
+          return undefined
+        },
+      })
+    )
+    const delays: number[] = []
+    const realSetTimeout = globalThis.setTimeout
+    globalThis.setTimeout = ((fn: any, ms?: number, ...rest: any[]) => {
+      delays.push(ms as number)
+      return (realSetTimeout as any)(fn, ms, ...rest)
+    }) as never
+    let result
+    try {
+      result = await refresh()
+    } finally {
+      globalThis.setTimeout = realSetTimeout
+    }
+    assert.equal(calls, 1)
+    assert.equal(result?.status, 'quiet')
+    assert.ok(delays.includes(2_147_483_647), 'timer clamped to the limit')
+    assert.ok(delays.every((ms) => ms <= 2_147_483_647))
+  })
+
+  test('a blank variable is unset, not 0', async () => {
+    services().variables = { get: async () => '   ' }
+    declare(async () => undefined)
+    assert.equal((await attentionSettings(services())).checkRetries, 3)
+    services().variables = { get: async () => '11' }
+    assert.equal(
+      (await attentionSettings(services())).checkRetries,
+      3,
+      'above the cap falls through'
     )
   })
 
@@ -318,7 +419,7 @@ describe('an attention func as plain function calls', () => {
     })
 
     test('ATTENTION_CHECK_TIMEOUT_MS and a declared timeout cut a hung try off', async () => {
-      declare(() => new Promise(() => {}))
+      declare((_s, _d, wire) => hang(wire))
       setVariables({ ATTENTION_CHECK_TIMEOUT_MS: '5000' })
       await store.watch('p1', 'health.verdict')
       await settle(
@@ -346,7 +447,7 @@ describe('an attention func as plain function calls', () => {
           widget: 'health.verdict',
           every: '1m',
           timeout: 2000,
-          func: () => new Promise(() => {}),
+          func: (_s, _d, wire) => hang(wire),
         })
       )
       setVariables({ ATTENTION_CHECK_TIMEOUT_MS: '5000' })
