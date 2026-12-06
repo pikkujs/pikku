@@ -924,7 +924,7 @@ for (const engine of ['sqlite', 'postgres'] as Engine[]) {
         assert.equal((await fetch(url)).status, 200)
       })
 
-      test('the file a record lets go of is removed once the change is written', async () => {
+      test('the file a record lets go of is recorded for a sweep, not deleted', async () => {
         const first = await photo()
         const made = (
           await ok('createCollectionTherapist', {
@@ -939,24 +939,29 @@ for (const engine of ['sqlite', 'postgres'] as Engine[]) {
           )
         const before = await link()
         assert.equal((await fetch(before)).status, 200)
+        const start = (await app.audited()).length
         const second = await photo()
         await ok('updateCollectionTherapist', {
           id: made.id,
           patch: { photoKey: second },
         })
-        assert.equal(
-          (await fetch(before)).status,
-          404,
-          'the replaced file is gone'
-        )
+        // A write that attaches the key meanwhile must not lose its file.
+        assert.equal((await fetch(before)).status, 200, 'not deleted inline')
+        const released = async () => {
+          let events: any[] = []
+          for (let wait = 0; wait < 50 && !events.length; wait++) {
+            await new Promise((resolve) => setTimeout(resolve, 100))
+            events = (await app.audited())
+              .slice(start)
+              .filter((e: any) => e.type === 'collections.image.released')
+          }
+          return events.map((e: any) => e.metadata.key)
+        }
+        assert.deepEqual(await released(), [first])
         const current = await link()
         assert.equal((await fetch(current)).status, 200)
         await ok('deleteCollectionTherapist', { id: made.id })
-        assert.equal(
-          (await fetch(current)).status,
-          404,
-          "the deleted record's file is gone"
-        )
+        assert.equal((await fetch(current)).status, 200, 'not deleted inline')
       })
     }
   )

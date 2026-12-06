@@ -249,11 +249,16 @@ export const collectionUnused = async (
 }
 
 /**
- * Remove files a record no longer points at, once the change that dropped them
- * has been written. Best effort: a file that stays is only unused storage.
+ * Record the files a record no longer points at, once the change that dropped
+ * them has been written. Nothing is deleted here: the check that a key is
+ * unused and a delete cannot be made one step across the database and the file
+ * store, so a write that attaches the same key in between would lose its file.
+ * Each key is written to the audit log as \`collections.image.released\`, for a
+ * later sweep to re-check and remove once it has been unused for a while. An app
+ * without an audit log leaves the files in storage.
  */
 export const collectionDropFiles = async (
-  content: ContentService | undefined,
+  auditLog: AuditLog | undefined,
   files: { bucket: string; prefix: string; keys: unknown[]; visibility: 'public' | 'private' }[]
 ): Promise<void> => {
   for (const { bucket, prefix, keys, visibility } of files) {
@@ -262,7 +267,12 @@ export const collectionDropFiles = async (
         continue
       }
       try {
-        await collectionContent(content).deleteFile({ bucket, key, visibility })
+        await auditLog?.write({
+          type: 'collections.image.released',
+          source: 'explicit',
+          outcome: 'success',
+          metadata: { bucket, key, visibility },
+        })
       } catch {
         // Left in storage.
       }

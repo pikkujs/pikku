@@ -414,7 +414,7 @@ ${imageFields(collection)
 /** After an update is written: the files it replaced or cleared. */
 const dropReplaced = (collection: CollectionModel): string =>
   imageFields(collection).length
-    ? `    await collectionDropFiles(content, ${imageFiles(
+    ? `    await collectionDropFiles(auditLog, ${imageFiles(
         collection,
         (field) =>
           `patch.${field.name} !== undefined && patch.${field.name} !== previous?.${field.name} ? [previous?.${field.name}] : []`
@@ -577,7 +577,7 @@ ${previousImages(collection)}    let numDeletedRows
     linked || images
       ? {
           head: 'async (services, { id }, { session }) => {',
-          open: `    const { kysely, auditLog${images ? ', content' : ''} } = services\n`,
+          open: `    const { kysely, auditLog } = services\n`,
         }
       : { head: 'async ({ kysely, auditLog }, { id }) => {', open: '' },
     `${body}
@@ -586,7 +586,7 @@ ${previousImages(collection)}    let numDeletedRows
     }
 ${
   images
-    ? `    await collectionDropFiles(content, ${imageFiles(collection, (field) => `[previous?.${field.name}]`)})
+    ? `    await collectionDropFiles(auditLog, ${imageFiles(collection, (field) => `[previous?.${field.name}]`)})
 `
     : ''
 }    await collectionAudit(auditLog, 'deleted', '${name}', id)
