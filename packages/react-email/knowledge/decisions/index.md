@@ -16,5 +16,6 @@ A rule that was chosen, and what it rules out.
 - [pikku dev renders the built emails and imports them again when the build changed](pikku-dev-renders-the-built-emails.md) — the app always renders dist/index.js, a watch build keeps it current, and the email service re-imports it keyed on its mtime and size, so dev is exactly what ships
 
 - [One package, @pikku/react-email, owns react-email and everything an email needs](one-package-owns-react-email.md) — react-email and html-to-text are its dependencies, react and react-dom its peers, and vite, oxc-parser and magic-string optional peers loaded only by /vite and /dev
+- [Paraglide messages are compiled by one function, compileMessages](compile-messages-is-one-function-in-the-package.md) — the bin, a preview server and a starter's script call `@pikku/react-email/messages` instead of copying the compile
 
 <!-- /pikku:knowledge-index -->

@@ -11,9 +11,8 @@
 // compiled again when messages/ changes. The app reads the rebuilt file on its next send.
 import { spawn } from 'node:child_process'
 import { existsSync, watch } from 'node:fs'
-import { createRequire } from 'node:module'
 import { join } from 'node:path'
-import { pathToFileURL } from 'node:url'
+import { compileMessages } from '../dist/esm/messages.js'
 
 const command = process.argv[2]
 if (!['build', 'compile', 'watch'].includes(command ?? '')) {
@@ -23,26 +22,6 @@ if (!['build', 'compile', 'watch'].includes(command ?? '')) {
 
 const root = process.cwd()
 
-const compileMessages = async () => {
-  const project = join(root, 'project.inlang')
-  if (!existsSync(project)) return () => {}
-  // paraglide is a dependency of the emails package, so it is found from there
-  const { compile } = await import(
-    pathToFileURL(
-      createRequire(join(root, 'package.json')).resolve('@inlang/paraglide-js')
-    ).href
-  )
-  const run = () =>
-    compile({
-      project,
-      outdir: join(root, 'src/paraglide'),
-      strategy: ['baseLocale'],
-      emitTsDeclarations: true,
-    })
-  await run()
-  return run
-}
-
 const run = (bin, args) =>
   new Promise((resolve) => {
     spawn(bin, args, { cwd: root, stdio: 'inherit' }).on('exit', (code) =>
@@ -51,12 +30,12 @@ const run = (bin, args) =>
   })
 
 if (command === 'compile') {
-  await compileMessages()
+  await compileMessages(root)
   process.exit(0)
 }
 
 if (command === 'build') {
-  await compileMessages()
+  await compileMessages(root)
   let code = await run('vite', ['build', '--logLevel', 'warn'])
   if (code === 0 && existsSync(join(root, 'tsconfig.build.json'))) {
     code = await run('tsc', ['-p', 'tsconfig.build.json'])
@@ -64,13 +43,13 @@ if (command === 'build') {
   process.exit(code)
 }
 
-const compileAgain = await compileMessages()
+await compileMessages(root)
 let timer
 if (existsSync(join(root, 'messages'))) {
   watch(join(root, 'messages'), () => {
     clearTimeout(timer)
     timer = setTimeout(() => {
-      Promise.resolve(compileAgain()).catch((error) => console.error(error))
+      compileMessages(root).catch((error) => console.error(error))
     }, 100)
   })
 }

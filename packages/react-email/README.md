@@ -98,6 +98,19 @@ The build fails, naming the file and line, on:
 must accept `style` and pass it on to an element. The plugin cannot check this: a component that ignores `style` loses
 the classes without an error.
 
+## `@pikku/react-email/messages`
+
+`compileMessages(root, outdir = join(root, 'src/paraglide'))` compiles the project's paraglide messages
+(`<root>/project.inlang`) the way `pikku-react-email build`, `compile` and `watch` do, for a caller that needs them
+without the bin. It returns `{ outdir, locales }`, or `null` when there is no `project.inlang`. `@inlang/paraglide-js` is
+an optional peer, found from `<root>/package.json`; without it the call throws an error naming it.
+
+```ts
+import { compileMessages } from '@pikku/react-email/messages'
+
+await compileMessages(process.cwd())
+```
+
 ## `pikku dev`
 
 There is no dev loader: the app always renders the built `dist/index.js`. `pikku dev` runs the package's `watch` script, and

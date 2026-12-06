@@ -20,6 +20,10 @@
       "types": "./dist/esm/vite.d.ts",
       "import": "./dist/esm/vite.js"
     },
+    "./messages": {
+      "types": "./dist/esm/messages.d.ts",
+      "import": "./dist/esm/messages.js"
+    },
     "./package.json": "./package.json",
     "./dev": {
       "types": "./dist/esm/dev.d.ts",
@@ -47,6 +51,7 @@
     "react-email": "6.11.19"
   },
   "peerDependencies": {
+    "@inlang/paraglide-js": "^2.20.0",
     "@types/react": "^19",
     "magic-string": "^0.30.21",
     "oxc-parser": "^0.161.0",
@@ -54,6 +59,7 @@
     "react-dom": "^19"
   },
   "devDependencies": {
+    "@inlang/paraglide-js": "^2.20.0",
     "@types/html-to-text": "^9.0.4",
     "@types/node": "^24",
     "@types/react": "^19",
@@ -68,6 +74,9 @@
   },
   "types": "dist/esm/index.d.ts",
   "peerDependenciesMeta": {
+    "@inlang/paraglide-js": {
+      "optional": true
+    },
     "@types/react": {
       "optional": true
     },
