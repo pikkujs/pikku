@@ -194,4 +194,67 @@ describe('AjvSchemaService', () => {
       [[''], ['a/b'], ['a', 'b']]
     )
   })
+
+  test('a schema that refers to itself through $defs validates at any depth', () => {
+    const service = new AjvSchemaService(mockLogger)
+    // The shape a collection's list filter has: groups of groups of conditions.
+    service.compileSchema('Query', {
+      type: 'object',
+      properties: { filter: { $ref: '#/$defs/Filter' } },
+      additionalProperties: false,
+      $defs: {
+        Filter: {
+          anyOf: [
+            {
+              type: 'object',
+              properties: {
+                price: {
+                  type: 'object',
+                  properties: { gt: { type: 'number' } },
+                  additionalProperties: false,
+                },
+              },
+              additionalProperties: false,
+            },
+            {
+              type: 'object',
+              properties: {
+                and: {
+                  type: 'array',
+                  minItems: 1,
+                  items: { $ref: '#/$defs/Filter' },
+                },
+              },
+              required: ['and'],
+              additionalProperties: false,
+            },
+            {
+              type: 'object',
+              properties: { not: { $ref: '#/$defs/Filter' } },
+              required: ['not'],
+              additionalProperties: false,
+            },
+          ],
+        },
+      },
+    })
+    const valid = (value: unknown) => {
+      try {
+        service.validateSchema('Query', value)
+        return true
+      } catch {
+        return false
+      }
+    }
+    assert.ok(
+      valid({ filter: { and: [{ not: { and: [{ price: { gt: 1 } }] } }] } })
+    )
+    assert.ok(
+      !valid({ filter: { and: [{ not: { and: [{ cost: { gt: 1 } }] } }] } })
+    )
+    assert.ok(
+      !valid({ filter: { and: [{ not: { and: [{ price: { gt: '1' } }] } }] } })
+    )
+    assert.ok(!valid({ filter: { and: [] } }))
+  })
 })

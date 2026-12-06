@@ -94,6 +94,10 @@ impl VendorSchemaConverter for ZodjsConverter {
                 res.schemas.push(s);
             }
         }
+        // What is left are the types a schema that refers to itself declares.
+        let mut declared: Vec<VendorSchema> = converted.into_values().collect();
+        declared.sort_by(|a, b| a.name.cmp(&b.name));
+        res.schemas.extend(declared);
         Ok(res)
     }
 }
