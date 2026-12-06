@@ -78,5 +78,9 @@ describe('toText', () => {
       ),
       'Hello\n\nSee this https://x.test'
     )
+    const columns = toText(
+      '<table data-text="columns"><tr><td>Total</td><td>10</td></tr></table>'
+    )
+    assert.match(columns, /Total\s+10/)
   })
 })
