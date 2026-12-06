@@ -136,7 +136,7 @@ const constants = (
     ...(list.sort.length
       ? [
           `const ${prefix}_SORT = ${sortSpec(model, collection)}`,
-          `const ${prefix}_INITIAL_SORT = ${JSON.stringify(list.initialSort.map((column) => ({ column, direction: 'asc' })))} as const`,
+          `const ${prefix}_INITIAL_SORT = ${JSON.stringify(list.initialSort)} as const`,
         ]
       : []),
   ].join('\n')

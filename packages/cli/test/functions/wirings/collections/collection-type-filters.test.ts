@@ -134,65 +134,68 @@ describe('the defaults of list.filter and list.sort', () => {
     assert.ok(list.sort.includes('topicId'))
   })
 
-  test('name where a list starts, not what it may filter or sort by', () => {
+  test('a list of columns is all that may be filtered or sorted, true is every column', () => {
     const own = itemOf({
       list: { columns: ['name'], filter: ['qty'], sort: ['qty', 'name'] },
     })
-    assert.deepEqual(own.list.filterFirst, ['qty'])
-    assert.deepEqual(own.list.initialSort, ['qty', 'name'])
+    assert.deepEqual(own.list.filter, ['qty'])
+    assert.deepEqual(own.list.sort, ['qty', 'name'])
     const all = itemOf()
-    assert.deepEqual([...own.list.filter].sort(), [...all.list.filter].sort())
-    assert.deepEqual([...own.list.sort].sort(), [...all.list.sort].sort())
-    assert.deepEqual(all.list.filterFirst, [])
+    const open = itemOf({
+      list: { columns: ['name'], filter: true, sort: true },
+    })
+    assert.deepEqual([...open.list.filter].sort(), [...all.list.filter].sort())
+    assert.deepEqual([...open.list.sort].sort(), [...all.list.sort].sort())
     assert.deepEqual(all.list.initialSort, [])
   })
 
-  test('list.noFilter and list.noSort leave a column out on purpose', () => {
+  test('list.initialSort is the starting order, ascending unless it says desc', () => {
     const { list } = itemOf({
-      list: { columns: ['name'], noFilter: ['qty'], noSort: ['qty', 'body'] },
+      list: {
+        columns: ['name'],
+        initialSort: ['name', { column: 'createdAt', direction: 'desc' }],
+      },
     })
-    assert.ok(!list.filter.includes('qty'))
-    assert.ok(list.sort.includes('name'))
-    assert.ok(!list.sort.includes('qty'))
-    assert.ok(!list.sort.includes('body'))
-    assert.ok(list.filter.includes('body'))
-    const fields = describeItem({
-      list: { columns: ['name'], noSort: ['qty'] },
-    }).fields
-    assert.equal(fields.find((f) => f.name === 'qty')!.sortable, undefined)
-    assert.ok(fields.find((f) => f.name === 'qty')!.filterable)
+    assert.deepEqual(list.initialSort, [
+      { column: 'name', direction: 'asc' },
+      { column: 'createdAt', direction: 'desc' },
+    ])
+    const described = describeItem({
+      list: { columns: ['name'], initialSort: ['name'] },
+    })
+    assert.deepEqual(described.list.initialSort, [
+      { column: 'name', direction: 'asc' },
+    ])
   })
 
-  test('refuse a start in an excluded column, an exclusion of no column, and the old false', () => {
+  test('refuse a bad initialSort', () => {
+    const initial = (initialSort: unknown, more: object = {}) =>
+      itemOf({ list: { columns: ['name'], initialSort, ...more } })
     assert.throws(
-      () =>
-        itemOf({ list: { columns: ['name'], sort: ['qty'], noSort: ['qty'] } }),
-      /list.sort names 'qty', which list.noSort excludes/
+      () => initial(['name', 'qty', 'email']),
+      /more than 2 columns/
     )
+    assert.throws(() => initial(['name', 'name']), /twice/)
+    assert.throws(() => initial('name'), /must be a list/)
     assert.throws(
-      () =>
-        itemOf({
-          list: { columns: ['name'], filter: ['qty'], noFilter: ['qty'] },
-        }),
-      /list.filter names 'qty', which list.noFilter excludes/
+      () => initial([{ column: 'name', direction: 'up' }]),
+      /must be 'asc' or 'desc'/
     )
+    assert.throws(() => initial(['photo']), /list.sort does not let/)
+    assert.throws(() => initial(['phone']), /personal data/)
+    assert.throws(() => initial(['nope']), /nope/)
     assert.throws(
-      () => itemOf({ list: { columns: ['name'], noSort: ['nope'] } }),
-      /list.noSort names "nope"/
-    )
-    assert.throws(
-      () => itemOf({ list: { columns: ['name'], filter: false } }),
-      /list.filter must be a list of columns/
+      () => initial(['qty'], { sort: ['name'] }),
+      /'qty', which list.sort does not let/
     )
   })
 
-  test('keep personal data and a secret out, whatever noFilter and noSort say', () => {
-    const { list } = itemOf({
-      list: { columns: ['name'], noFilter: ['qty'], noSort: ['qty'] },
-    })
-    for (const hidden of ['phone', 'token']) {
-      assert.ok(!list.filter.includes(hidden), hidden)
-      assert.ok(!list.sort.includes(hidden), hidden)
+  test('refuse the old false, pointing to true or a list', () => {
+    for (const key of ['filter', 'sort']) {
+      assert.throws(
+        () => itemOf({ list: { columns: ['name'], [key]: false } }),
+        new RegExp(`list.${key} cannot be false: leave it out or say true`)
+      )
     }
   })
 
@@ -295,9 +298,9 @@ describe('the description of what a list can do', () => {
     assert.equal(fields.photo!.sortable, undefined)
   })
 
-  test('has no operator for a field the collection excludes from filtering', () => {
+  test('has no operator for a field the collection does not filter', () => {
     const fields = describeItem({
-      list: { columns: ['name'], noFilter: ['name'], sort: ['name'] },
+      list: { columns: ['name'], filter: ['qty'], sort: ['name'] },
     }).fields
     assert.equal(fields.find((f) => f.name === 'name')!.filterable, undefined)
     assert.equal(fields.find((f) => f.name === 'name')!.sortable, true)

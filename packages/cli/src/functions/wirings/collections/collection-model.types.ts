@@ -124,10 +124,8 @@ export interface CollectionModel {
     filter: string[]
     /** Every column a sort may name. */
     sort: string[]
-    /** What a filter panel offers first: `list.filter` as named. */
-    filterFirst: string[]
-    /** The order a list opens in, ascending: `list.sort` as named. */
-    initialSort: string[]
+    /** The order a list opens in: `list.initialSort`, empty for an addon. */
+    initialSort: { column: string; direction: 'asc' | 'desc' }[]
     search: string[]
   }
   /** The time columns a table has, which every record carries apart from its fields. */

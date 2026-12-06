@@ -431,6 +431,26 @@ for (const engine of ['sqlite', 'postgres'] as Engine[]) {
         )
       })
 
+      test('a list opens in the order list.initialSort names, and a request still overrides it', async () => {
+        const names = async (data: object) => {
+          const answer = await app.rpc(
+            'listCollectionTherapist',
+            data,
+            as('therapistReader')
+          )
+          assert.equal(answer.status, 200, answer.text)
+          return answer.body.rows.map((row: { name: string }) => row.name)
+        }
+        // therapist opens newest-name-first: name, descending.
+        assert.deepEqual(await names({}), ['Bo', 'Ada'])
+        assert.deepEqual(
+          await names({ sort: [{ column: 'name', direction: 'asc' }] }),
+          ['Ada', 'Bo']
+        )
+        // An explicit empty sort asks for none, which is primary-key order.
+        assert.deepEqual(await names({ sort: [] }), ['Ada', 'Bo'])
+      })
+
       test('searches for the text itself, wildcards included', async () => {
         assert.deepEqual(await ids({ search: 'YOGA' }), ['o-2', 'o-3'])
         assert.deepEqual(await ids({ search: '100%' }), ['o-2'])

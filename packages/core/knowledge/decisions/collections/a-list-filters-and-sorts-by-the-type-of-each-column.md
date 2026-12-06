@@ -1,7 +1,7 @@
 ---
 type: decision
 title: A list filters and sorts by the type of each column, on every readable column by default
-description: list.filter and list.sort default to every readable column except personal data and secrets, the operators come from the column's type, and a list row holds every readable column
+description: list.filter and list.sort are true or a list and default to every readable column except personal data and secrets, the operators come from the column's type, and a list row holds every readable column
 tags: [collections, list, filter, sort]
 ---
 
@@ -11,16 +11,25 @@ Every readable column of the table is filterable and sortable by default (text, 
 rich text and a picture only for `isEmpty`; a long text sorts like any text,
 rich text and a picture do not sort). `pii` and secret, hashed,
 sealed and json columns are never filterable, sortable or in a row, and naming
-one in `list.filter` or `list.sort` fails the build. `list.sort` is the order
-a list opens in (ascending, by those columns in turn) and `list.filter` the
-columns a filter panel offers first; neither narrows what is allowed. To block
-a column on purpose, `list.noFilter` and `list.noSort` name it (a start in an
-excluded column fails the build). An addon's collection is not defaulted: only
-the columns it names in `list.filter` and `list.sort` are allowed, as its
-handlers know no more. No other collection is
+one in `list.filter`, `list.sort` or `list.initialSort` fails the build.
+`list.filter` and `list.sort` are `true` (or left out) for every such column,
+or a list of columns, which is then all that may be filtered or sorted. A
+`false` is refused with a message pointing to `true` or a list; `[]` allows
+none. An addon's collection is not defaulted: `true` or left out means only
+what its handlers declare, and a list names that. No other collection is
 left out, whatever it says about public images: every generated collection
 function needs a signed-in session, so withholding filters protected nothing
 and left a screen's Filter panel empty.
+
+`list.initialSort` is the order a list opens in when a request gives no
+sort: at most 2 entries, each a column or `{ column, direction: 'asc' | 'desc' }`
+(ascending by default), each a column `list.sort` allows. It is how a list
+opens newest first (`{ column: 'createdAt', direction: 'desc' }`). The
+generated list function reads `input.sort ?? INITIAL_SORT` with `??`, so a
+request that sends `sort: []` asks for no sort at all and gets primary-key
+order. An addon's collection refuses `list.initialSort` at build time: its
+handlers set their own order, and `describeCollections` reports an empty
+`initialSort` for it.
 
 The operators come from the column's type: `equals`, `not`, `in`, `notIn`,
 `isEmpty` everywhere (not on the primary key); `gt`, `gte`, `lt`, `lte` and
@@ -51,7 +60,7 @@ into the same query, so a screen that changes the filter or sort starts over.
 The logic is in `@pikku/core/collections` as typed, tested code, and the
 generated runtime file imports it: the filter operators, a filter checked and
 normalised into conditions, the time form, the page, the operators of a column
-by its type, and the columns a list may filter and sort by (`collectionListDefaults`)
+by its type, and the defaults of `list.filter` and `list.sort`
 (`filters.ts`). The SQL for a condition and the sort (`collectionFilter`,
 `collectionSort`, the natural-order key per engine) is in
 `@pikku/core/collections/sql`, which needs Kysely: it is an optional peer

@@ -163,21 +163,28 @@ export interface CollectionShape<Column extends string> {
   list: {
     columns: readonly Column[]
     /**
-     * The columns a filter panel offers first. Every readable column of a
-     * type with filter behaviour stays filterable (never `pii` or secret
-     * ones, nor those in `noFilter`).
+     * The columns a caller may filter on. `true`, or left out, is every
+     * readable column of a type with filter behaviour (never `pii` or secret
+     * ones); a list means only those. For an addon's collection `true` or
+     * left out means only what the addon's handlers declare.
      */
-    filter?: readonly Column[]
+    filter?: true | readonly Column[]
     /**
-     * The order the list opens in, ascending, by these columns in turn. Every
-     * readable column that has an order stays sortable (never `pii` or secret
-     * ones, pictures, rich text, nor those in `noSort`).
+     * The columns a caller may sort by. `true`, or left out, is every readable
+     * column that has an order (never `pii` or secret ones, pictures, rich
+     * text); a list means only those. For an addon's collection `true` or left
+     * out means only what the addon's handlers declare.
      */
-    sort?: readonly Column[]
-    /** Columns that are never offered to a filter, though their type allows it. */
-    noFilter?: readonly Column[]
-    /** Columns that are never offered to a sort, though their type allows it. */
-    noSort?: readonly Column[]
+    sort?: true | readonly Column[]
+    /**
+     * The order a list opens in when a request gives no sort: up to 2
+     * entries, each a column of `sort` (ascending) or `{ column, direction }`.
+     * Not allowed on an addon's collection. A request that sends `sort: []`
+     * asks for no sort at all, which is the primary-key order.
+     */
+    initialSort?: readonly (
+      Column | { column: Column; direction: 'asc' | 'desc' }
+    )[]
     /** Listed text columns a search looks in. */
     search?: readonly Column[]
   }
@@ -370,10 +377,8 @@ export interface CollectionDescription {
     filter: string[]
     /** Every column a sort may name. */
     sort: string[]
-    /** The columns a filter panel offers first. */
-    filterFirst: string[]
-    /** The order a list opens in, ascending, by these columns in turn. */
-    initialSort: string[]
+    /** The order a list opens in, by these columns in turn. */
+    initialSort: { column: string; direction: 'asc' | 'desc' }[]
     search: string[]
   }
   /** The reference number and, when the table has them, the creation and change times. */
