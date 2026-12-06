@@ -4,8 +4,7 @@
  */
 import {
   collectionListable,
-  collectionListDefaults,
-  collectionUnsortable,
+  collectionListSettings,
   type CollectionImageType,
   type CollectionInputKind,
 } from '@pikku/core/collections'
@@ -285,6 +284,28 @@ const parseCheck = (value: unknown): CollectionCheck | undefined => {
   return { module, exportName: match[2]! }
 }
 
+/**
+ * The title column of another of the app's collections, when it is personal
+ * data (named in its `pii` or declared so in `db/tables.ts`), and so not
+ * something a sort by a relation to it may reveal. Nothing for a target that is
+ * not a collection here, or an addon's, which no relation points at.
+ */
+const personalTitle = (
+  input: BuildCollectionsModelInput,
+  target: string
+): string | undefined => {
+  const entry = input.declaration[target]
+  if (!isRecord(entry) || entry.from !== undefined) return undefined
+  const title = entry.title
+  if (typeof title !== 'string') return undefined
+  const security = input.tables[target]?.columns[title]?.security
+  return security === 'pii' ||
+    security === 'secret' ||
+    (Array.isArray(entry.pii) && entry.pii.includes(title))
+    ? title
+    : undefined
+}
+
 const buildCollection = (
   name: string,
   entry: Record<string, unknown>,
@@ -392,19 +413,6 @@ const buildCollection = (
   // with `publicRead` is defaulted like any other: `publicRead` only makes
   // image links lasting, and every generated function needs a session.
   const defaulted = !input.addon
-  /** `undefined` and `true` are left to the default, a list names the columns. */
-  const optionalList = (key: 'filter' | 'sort') => {
-    const value = listEntry[key]
-    if (value === false) {
-      refuse(
-        `list.${key} cannot be false: leave it out or say true for every column, or name the columns`
-      )
-      return []
-    }
-    return value === undefined || value === true
-      ? undefined
-      : columnList(value, `list.${key}`)
-  }
   const list: {
     columns: string[]
     available: string[]
@@ -420,38 +428,20 @@ const buildCollection = (
     initialSort: [],
     search: columnList(listEntry.search, 'list.search'),
   }
-  const namedFilter = optionalList('filter')
-  const namedSort = optionalList('sort')
-  const initialSort: { column: string; direction: 'asc' | 'desc' }[] = []
-  if (listEntry.initialSort !== undefined) {
-    const value = listEntry.initialSort
-    if (!Array.isArray(value)) {
-      refuse(`list.initialSort must be a list of columns`)
-    } else if (input.addon) {
-      refuse(
-        `list.initialSort is not allowed on an addon's collection, whose handlers set their own order`
-      )
-    } else {
-      if (value.length > 2) {
-        refuse(`list.initialSort names more than 2 columns`)
+  // Every column the settings name is read once here; core says what is wrong
+  // with the way they are named.
+  for (const key of ['filter', 'sort'] as const) {
+    const named = listEntry[key]
+    if (Array.isArray(named)) {
+      for (const column of named) {
+        if (typeof column === 'string') use(column, `list.${key}`)
       }
-      for (const item of value) {
-        const entryColumn = isRecord(item) ? item.column : item
-        const direction = isRecord(item) ? item.direction : 'asc'
-        if (isRecord(item)) {
-          unknown(item, ['column', 'direction'], 'list.initialSort setting')
-        }
-        if (direction !== 'asc' && direction !== 'desc') {
-          refuse(
-            `list.initialSort direction for ${JSON.stringify(entryColumn)} must be 'asc' or 'desc'`
-          )
-        } else if (use(entryColumn, 'list.initialSort')) {
-          if (initialSort.some(({ column }) => column === entryColumn)) {
-            refuse(`list.initialSort names a column twice`)
-          }
-          initialSort.push({ column: entryColumn as string, direction })
-        }
-      }
+    }
+  }
+  if (Array.isArray(listEntry.initialSort)) {
+    for (const item of listEntry.initialSort) {
+      const column = isRecord(item) ? item.column : item
+      if (typeof column === 'string') use(column, 'list.initialSort')
     }
   }
   if (isRecord(entry.list) && list.columns.length === 0) {
@@ -855,46 +845,48 @@ const buildCollection = (
   list.available = listColumns
   const inputOf = (column: string) =>
     fields.find((field) => field.name === column)?.input
-  const sorts = (column: string) =>
-    !collectionUnsortable(inputOf(column) ?? 'text')
-  // An addon's handlers are not defaulted, so what is named is all they take.
-  if (defaulted) {
-    const defaults = collectionListDefaults(
-      listColumns.map((name) => ({
+  const isPersonal = (column: string) =>
+    table.columns[column]?.security === 'pii' || pii.includes(column)
+  // A sort by a relation looks at the title of the record it links. A column
+  // is a relation when the collection edits it as one, or reads it as a
+  // reference to another collection's primary key.
+  const linkedPersonal = (column: string): string | undefined => {
+    const edited = fields.find((field) => field.name === column)
+    const references = columns[column]?.references
+    const target = edited
+      ? edited.input === 'relation'
+        ? edited.target
+        : undefined
+      : readColumns.includes(column)
+        ? references?.table
+        : undefined
+    return target ? personalTitle(input, target) : undefined
+  }
+  for (const column of list.search) {
+    if (isPersonal(column)) {
+      refuse(`list.search names '${column}', which is personal data`)
+    }
+  }
+  const settings = collectionListSettings(
+    listEntry,
+    [
+      ...listColumns.map((name) => ({
         name,
-        personal: columns[name]!.security === 'pii' || pii.includes(name),
+        personal: isPersonal(name),
+        linkedPersonal: linkedPersonal(name),
         input: inputOf(name),
-      }))
-    )
-    list.filter = namedFilter ?? defaults.filter
-    list.sort = namedSort ?? defaults.sort
-    list.initialSort = initialSort
-  } else {
-    list.filter = namedFilter ?? []
-    list.sort = namedSort ?? []
-  }
-  for (const key of ['filter', 'sort'] as const) {
-    for (const column of (key === 'filter' ? namedFilter : namedSort) ?? []) {
-      const personal =
-        table.columns[column]?.security === 'pii' || pii.includes(column)
-      if (personal) {
-        refuse(`list.${key} names '${column}', which is personal data`)
-      } else if (!list.available.includes(column)) {
-        refuse(`list.${key} names '${column}', which a list does not show`)
-      } else if (key === 'sort' && !sorts(column)) {
-        refuse(`list.sort names '${column}', which has no order`)
-      }
-    }
-  }
-  for (const { column } of list.initialSort) {
-    if (table.columns[column]?.security === 'pii' || pii.includes(column)) {
-      refuse(`list.initialSort names '${column}', which is personal data`)
-    } else if (!list.sort.includes(column)) {
-      refuse(
-        `list.initialSort names '${column}', which list.sort does not let a list sort by`
-      )
-    }
-  }
+      })),
+      // Named, personal data is refused as such rather than as not shown.
+      ...Object.keys(table.columns)
+        .filter((name) => !listColumns.includes(name) && isPersonal(name))
+        .map((name) => ({ name, personal: true })),
+    ],
+    { addon: !defaulted }
+  )
+  for (const problem of settings.problems) refuse(problem)
+  list.filter = settings.filter
+  list.sort = settings.sort
+  list.initialSort = settings.initialSort
   const system = (['createdAt', 'updatedAt'] as const).flatMap((column) =>
     Object.hasOwn(table.columns, column) &&
     readColumn(input.tables, name, column, keys)?.family === 'timestamp'
@@ -1008,7 +1000,12 @@ const optIn = (
   const base = buildCollection(
     name,
     published,
-    { ...input, tables: addon.tables, addon: true },
+    {
+      ...input,
+      declaration: addon.collections ?? {},
+      tables: addon.tables,
+      addon: true,
+    },
     found
   )
   if (!base || found.length > 0) {

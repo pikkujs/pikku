@@ -1,15 +1,11 @@
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { buildCollectionsModel } from '../../../../src/functions/wirings/collections/build-collection-model.js'
-<<<<<<< HEAD
 import {
   collectionFunctionNames,
   defaultLabel,
 } from '../../../../src/functions/wirings/collections/collection-names.js'
-=======
-import { collectionFunctionNames } from '../../../../src/functions/wirings/collections/collection-names.js'
 import { describeCollectionsModel } from '../../../../src/functions/wirings/collections/collection-description.js'
->>>>>>> 2cbb414 (Collections: list.sort and list.filter are true or a list, list.initialSort is the starting order)
 import { collections as addonCollections } from '../../../../test-fixtures/collection-addon/db/collections.js'
 import { tables as addonTables } from '../../../../test-fixtures/collection-addon/db/tables.js'
 import {
@@ -280,7 +276,7 @@ describe('buildCollectionsModel', () => {
     assert.deepEqual(described.list.initialSort, [])
   })
 
-  test("an addon's own build takes true or nothing as only what it names, and refuses initialSort", () => {
+  test("an addon's own build names its columns, refuses true, and refuses initialSort", () => {
     const build = (note: object) => {
       const declaration: any = structuredClone(addonCollections)
       Object.assign(declaration.notesNote.list, note)
@@ -291,9 +287,17 @@ describe('buildCollectionsModel', () => {
         addon: true,
       }).collections.find((c) => c.name === 'notesNote')!
     }
-    const open = build({ filter: undefined, sort: true })
+    const open = build({ filter: undefined, sort: undefined })
     assert.deepEqual(open.list.filter, [])
     assert.deepEqual(open.list.sort, [])
+    assert.throws(
+      () => build({ sort: true }),
+      /list.sort cannot be true on an addon's collection: an addon must name its columns/
+    )
+    assert.throws(
+      () => build({ filter: true }),
+      /list.filter cannot be true on an addon's collection/
+    )
     assert.throws(
       () => build({ initialSort: ['title'] }),
       /list.initialSort is not allowed on an addon/
@@ -414,6 +418,14 @@ describe('buildCollectionsModel', () => {
         d.offering.list.search = ['body']
       },
       /list.search names 'body'/,
+    ],
+    [
+      'a search on personal data',
+      (d) => {
+        d.offering.list.columns.push('contactEmail')
+        d.offering.list.search = ['contactEmail']
+      },
+      /list.search names 'contactEmail', which is personal data/,
     ],
     [
       'a search on a column that is not text',

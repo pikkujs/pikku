@@ -26,7 +26,7 @@ const STAMP = (value: ReturnType<typeof sql.ref> | ReturnType<typeof sql>) =>
  * both are compared in the form of a collection write there. Other engines
  * compare times as times.
  */
-export const collectionComparable = (
+const collectionComparable = (
   db: CollectionDatabase,
   column: string,
   kinds: Record<string, CollectionValueKind>
@@ -36,7 +36,7 @@ export const collectionComparable = (
     ? STAMP(sql.ref(column))
     : sql.ref(column)
 
-export const COLLECTION_SQL_OPERATORS = {
+const COLLECTION_SQL_OPERATORS = {
   equals: '=',
   in: 'in',
   gt: '>',
@@ -100,7 +100,7 @@ const firstDigit = (rest: string) =>
  * run of digits to 20 places; Postgres builds it from a regular expression, so
  * it needs no ICU collation; any other engine compares length, then text.
  */
-export const collectionNaturalKeys = (
+const collectionNaturalKeys = (
   db: CollectionDatabase,
   column: ReturnType<typeof sql>
 ) => {
