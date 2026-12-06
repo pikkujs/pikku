@@ -9,6 +9,7 @@
  */
 import type { TablesDeclaration } from '../db/index.js'
 import type { CoreUserSession } from '../types/core.types.js'
+import type { FieldProblem, FieldRule } from '../errors/errors.js'
 
 /** The image types an image field may accept. */
 export type CollectionImageType =
@@ -419,3 +420,38 @@ export type CollectionsHandlers<Services = any> = Record<
   string,
   CollectionHandlers<Services>
 >
+
+/**
+ * Why a generated collection write refused one value: a schema rule, or one only
+ * a collection knows.
+ */
+export type CollectionFieldRule =
+  | FieldRule
+  | 'linkGone'
+  | 'taken'
+  | 'imageMissing'
+  | 'imageType'
+  | 'imageSize'
+  | 'imageBroken'
+  | 'nothingChanged'
+
+/** One value a collection write refused. */
+export type CollectionFieldProblem = FieldProblem<CollectionFieldRule>
+
+/**
+ * How many records of one collection still refer to a record, through one field.
+ * `collection` and `label` are null where the caller may not read that collection.
+ */
+export interface CollectionLinkCount {
+  collection: string | null
+  label: string | null
+  field: string
+  count: number
+}
+
+/** The `payload` of a `ConflictError` a collection write or delete throws. */
+export interface CollectionConflictPayload {
+  fields?: CollectionFieldProblem[]
+  /** The collections whose records still refer to the one being deleted. */
+  linked?: CollectionLinkCount[]
+}
