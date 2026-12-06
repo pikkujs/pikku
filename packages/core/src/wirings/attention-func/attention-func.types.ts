@@ -37,6 +37,12 @@ export type PikkuAttentionFunc<Services = any> = {
   widget: string
   /** How often the stored result is refreshed, as a duration: `1m`, `15m`, `2h`, `1d`. */
   every: string
+  /** Overrides `ATTENTION_CHECK_RETRIES` for this func. */
+  retries?: number
+  /** Overrides `ATTENTION_RETRY_DELAY_MS` for this func, in milliseconds. */
+  retryDelay?: number
+  /** Overrides `ATTENTION_CHECK_TIMEOUT_MS` for this func: how long one try may take, in milliseconds. */
+  timeout?: number
   func: AttentionFuncBody<Services>
 }
 

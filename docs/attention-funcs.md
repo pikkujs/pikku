@@ -87,3 +87,16 @@ The admin addon (`@pikku/addon-admin`) exposes both as functions the host calls:
 `@pikku/core/attention-func` exports the same two as `getAttention` and `refreshAttention` for code that is not an addon.
 
 The schedule refreshes the projects that have asked (through `refreshAttention`) for that widget. A tick skips a project whose previous check is still running in the same process. An event hook is left for later: the result is the same whether a run is started by the schedule, on demand, or by an event.
+
+## Tuning
+
+A check is tried a few times, cut off if a try hangs, and a scheduled tick checks a few projects at once. None of that is fixed in code: set these variables (they appear in Studio's variables list), or leave them for the defaults.
+
+| Variable                        | Default  | What it does                                                                      |
+| ------------------------------- | -------- | --------------------------------------------------------------------------------- |
+| `ATTENTION_CHECK_RETRIES`       | `3`      | Tries before the widget stores "couldn't check".                                  |
+| `ATTENTION_RETRY_DELAY_MS`      | `1000`   | Wait between two tries.                                                           |
+| `ATTENTION_CHECK_TIMEOUT_MS`    | `300000` | Most one try may take. A try also stops at the func's `every` if that is shorter. |
+| `ATTENTION_REFRESH_CONCURRENCY` | `4`      | Projects one scheduled refresh checks at once.                                    |
+
+One func can override the first three in its declaration with `retries`, `retryDelay` and `timeout` (milliseconds); the declaration wins over the variable.
