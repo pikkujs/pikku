@@ -49,7 +49,7 @@ describe('serializeCachesTypes', () => {
     assert.deepEqual(parseErrors(output), [])
     assert.match(
       output,
-      /'categories': StandardSchemaV1\.InferOutput<typeof ListCategoriesOutput>/
+      /'categories': \{\n    input: StandardSchemaV1\.InferInput<typeof ListCategoriesOutput>\n    output: StandardSchemaV1\.InferOutput<typeof ListCategoriesOutput>\n  \}/
     )
     assert.match(
       output,

@@ -31,7 +31,7 @@ export const serializeCachesTypes = ({
     schemaImports.get(schemaRef.sourceFile)!.add(schemaRef.variableName)
 
     mapEntries.push(
-      `  '${prefix}': StandardSchemaV1.InferOutput<typeof ${schemaRef.variableName}>`
+      `  '${prefix}': {\n    input: StandardSchemaV1.InferInput<typeof ${schemaRef.variableName}>\n    output: StandardSchemaV1.InferOutput<typeof ${schemaRef.variableName}>\n  }`
     )
     // Behind a thunk: this file and the one declaring the schema import each
     // other, and reading the schema before that module has initialized throws.
@@ -74,8 +74,9 @@ import './pikku-caches-meta.gen.json' with { type: 'json' }`,
   return `${imports.join('\n')}
 
 /**
- * Every cache this project declares with \`defineCache\`, keyed by prefix. It
- * is what gives \`cache.get('prefix', key)\` the value's type.
+ * Every cache this project declares with \`defineCache\`, keyed by prefix:
+ * what \`cache.set\` takes (the schema's input) and \`cache.get\` returns (its
+ * output).
  */
 export interface CachesMap {
 ${mapEntries.join('\n')}
