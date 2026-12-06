@@ -4,7 +4,7 @@ import {
   encodeCacheValue,
   type CacheService,
 } from './cache-service.js'
-import { cacheMaxEntries } from './cache-max-entries.js'
+import { resolveCacheMaxEntries } from './cache-max-entries.js'
 
 /**
  * Keeps entries in this process only: they are lost on restart and not shared
@@ -43,10 +43,17 @@ export class InMemoryCacheService implements CacheService {
     const text = encodeCacheValue(value)
     this.entries.delete(key)
     this.entries.set(key, { text, expiresAt: this.now() + options.ttl * 1000 })
-    const max = (this.maxEntries ??= await cacheMaxEntries())
+    const max = this.maxEntries ?? (await this.resolveMaxEntries())
     while (this.entries.size > max) {
       this.entries.delete(this.entries.keys().next().value as string)
     }
+  }
+
+  /** Kept only once it is final, so a set before registration does not lock in the default. */
+  private async resolveMaxEntries(): Promise<number> {
+    const { max, final } = await resolveCacheMaxEntries()
+    if (final) this.maxEntries = max
+    return max
   }
 
   async del(key: string): Promise<void> {
