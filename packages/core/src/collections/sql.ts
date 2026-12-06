@@ -4,12 +4,18 @@
  * `defineCollections` never loads it: import it from `@pikku/core/collections/sql`.
  */
 import { MysqlAdapter, PostgresAdapter, SqliteAdapter, sql } from 'kysely'
-import type { SelectQueryBuilder } from 'kysely'
+import type {
+  Expression,
+  ExpressionBuilder,
+  SelectQueryBuilder,
+  SqlBool,
+} from 'kysely'
 import {
   collectionLikeText,
+  type CollectionFilterColumn,
   type CollectionFilterCondition,
+  type CollectionFilterTree,
   type CollectionSortSpec,
-  type CollectionValueKind,
 } from './filters.js'
 
 /** What the SQL here needs of a Kysely instance: which engine it talks to. */
@@ -36,9 +42,9 @@ const STAMP = (value: ReturnType<typeof sql.ref> | ReturnType<typeof sql>) =>
 const collectionComparable = (
   db: CollectionDatabase,
   column: string,
-  kinds: Record<string, CollectionValueKind>
+  columns: Record<string, CollectionFilterColumn>
 ) =>
-  kinds[column] === 'datetime' &&
+  columns[column]?.kind === 'datetime' &&
   db.getExecutor().adapter instanceof SqliteAdapter
     ? STAMP(sql.ref(column))
     : sql.ref(column)
@@ -52,45 +58,87 @@ const COLLECTION_SQL_OPERATORS = {
   lte: '<=',
 } as const
 
+type Condition = Expression<SqlBool>
+
 /**
  * One condition as SQL. A comparison that leaves out a missing value in SQL
  * (`<>`, `not in`) keeps it here: not 'draft' includes an entry with no status.
+ * Every value is bound; only the fixed fragments below are SQL text.
  */
-export const collectionFilter = (
+const collectionCondition = (
+  eb: ExpressionBuilder<any, any>,
   db: CollectionDatabase,
   { column, operator, value }: CollectionFilterCondition,
-  kinds: Record<string, CollectionValueKind>
-) => {
-  const compared = collectionComparable(db, column, kinds)
+  columns: Record<string, CollectionFilterColumn>
+): Condition => {
+  const compared = collectionComparable(db, column, columns)
   const raw = sql.ref(column)
-  const list = (values: unknown) => sql.join(values as unknown[])
   const empty =
-    kinds[column] === 'string'
+    columns[column]?.kind === 'string'
       ? sql<boolean>`(${raw} is null or cast(${raw} as ${textType(db)}) = '')`
       : sql<boolean>`${raw} is null`
   const like = (pattern: string) =>
     sql<boolean>`lower(cast(${raw} as ${textType(db)})) like lower(${pattern}) escape '!'`
   switch (operator) {
-    case 'in':
-      return sql<boolean>`${compared} in (${list(value)})`
-    case 'not':
-      return sql<boolean>`(${compared} <> ${value} or ${raw} is null)`
     case 'notIn':
-      return sql<boolean>`(${compared} not in (${list(value)}) or ${raw} is null)`
+      return eb.or([
+        eb.not(eb(compared, 'in', value as unknown[])),
+        eb(raw, 'is', null),
+      ])
+    case 'not':
+      return eb.or([eb(compared, '<>', value), eb(raw, 'is', null)])
     case 'between': {
       const [low, high] = value as [unknown, unknown]
-      return sql<boolean>`${compared} between ${low} and ${high}`
+      return eb.between(compared, low, high)
     }
     case 'contains':
       return like(`%${collectionLikeText(value as string)}%`)
     case 'startsWith':
       return like(`${collectionLikeText(value as string)}%`)
     case 'isEmpty':
-      return value ? empty : sql<boolean>`not ${empty}`
+      return value ? empty : eb.not(empty)
     default:
-      return sql<boolean>`${compared} ${sql.raw(COLLECTION_SQL_OPERATORS[operator])} ${value}`
+      return eb(compared, COLLECTION_SQL_OPERATORS[operator], value)
   }
 }
+
+const collectionNode = (
+  eb: ExpressionBuilder<any, any>,
+  db: CollectionDatabase,
+  node: CollectionFilterTree,
+  columns: Record<string, CollectionFilterColumn>
+): Condition => {
+  if ('and' in node) {
+    return eb.and(
+      node.and.map((child) => collectionNode(eb, db, child, columns))
+    )
+  }
+  if ('or' in node) {
+    return eb.or(node.or.map((child) => collectionNode(eb, db, child, columns)))
+  }
+  if ('not' in node) {
+    // A comparison with a missing value is neither true nor false, and not of
+    // that is neither: a row whose column is empty is not what the child
+    // matched, so it counts as no match, and `not` brings it back.
+    return eb.not(
+      eb.fn.coalesce(collectionNode(eb, db, node.not, columns), sql.lit(false))
+    )
+  }
+  return collectionCondition(eb, db, node, columns)
+}
+
+/** A query narrowed to the rows a filter tree matches; the query itself when there is no filter. */
+export const collectionWhere = <
+  Query extends SelectQueryBuilder<any, any, any>,
+>(
+  query: Query,
+  db: CollectionDatabase,
+  filter: CollectionFilterTree | undefined,
+  columns: Record<string, CollectionFilterColumn>
+): Query =>
+  filter === undefined
+    ? query
+    : (query.where((eb) => collectionNode(eb, db, filter, columns)) as Query)
 
 const DIGITS = '0123456789'.split('')
 const NO_DIGIT = 1000000000

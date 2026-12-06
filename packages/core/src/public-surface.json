@@ -667,11 +667,11 @@
   ],
   "./db": ["defineTables"],
   "./collections": [
-    "collectionBasicConditions",
-    "collectionConditions",
+    "collectionBasicFilterTree",
     "collectionDatetime",
     "collectionFilterOperatorNames",
     "collectionFilterOperators",
+    "collectionFilterTree",
     "collectionLikeText",
     "collectionListDefaults",
     "collectionListSettings",
@@ -682,6 +682,6 @@
     "collectionUnsortable",
     "defineCollections"
   ],
-  "./collections/sql": ["collectionFilter", "collectionSort"],
+  "./collections/sql": ["collectionSort", "collectionWhere"],
   "./dev": ["pikkuDevReloader", "reconcileAddonRegistry", "reloadGeneratedMeta"]
 }

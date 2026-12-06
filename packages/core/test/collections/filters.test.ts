@@ -8,8 +8,8 @@ import { readFile } from 'node:fs/promises'
 import { UnprocessableContentError } from '../../src/errors/errors.js'
 import {
   collectionFilterOperatorNames,
-  collectionBasicConditions,
-  collectionConditions,
+  collectionBasicFilterTree,
+  collectionFilterTree,
   collectionDatetime,
   collectionFilterOperators,
   collectionLikeText,
@@ -30,111 +30,218 @@ const KINDS: Record<string, CollectionValueKind> = {
   at: 'datetime',
   done: 'boolean',
 }
+const COLUMNS = Object.fromEntries(
+  Object.entries(KINDS).map(([column, kind]) => [
+    column,
+    { kind, operators: collectionFilterOperatorNames },
+  ])
+)
 
-describe('collectionConditions', () => {
-  test('is one condition per operator, for a leaf or a list of leaves', () => {
-    assert.deepEqual(collectionConditions(undefined, KINDS), [])
+const tree = (filter: unknown) => collectionFilterTree(filter, COLUMNS)
+const refused = (filter: unknown, message: RegExp) =>
+  assert.throws(
+    () => tree(filter),
+    (error) =>
+      error instanceof UnprocessableContentError && message.test(error.message)
+  )
+
+describe('collectionFilterTree', () => {
+  test('is no tree for no filter, and a condition for one operator', () => {
+    assert.equal(tree(undefined), undefined)
+    assert.deepEqual(tree({ qty: { gte: 1 } }), {
+      column: 'qty',
+      operator: 'gte',
+      value: 1,
+    })
+  })
+
+  test('is an and of the conditions of a leaf that names more', () => {
     assert.deepEqual(
-      collectionConditions(
-        [{ qty: { gte: 1, lte: 5 } }, { name: { contains: 'x' } }],
-        KINDS
-      ),
-      [
-        { column: 'qty', operator: 'gte', value: 1 },
-        { column: 'qty', operator: 'lte', value: 5 },
-        { column: 'name', operator: 'contains', value: 'x' },
-      ]
+      tree({ qty: { gte: 1, lte: 5 }, name: { contains: 'x' } }),
+      {
+        and: [
+          { column: 'qty', operator: 'gte', value: 1 },
+          { column: 'qty', operator: 'lte', value: 5 },
+          { column: 'name', operator: 'contains', value: 'x' },
+        ],
+      }
     )
   })
 
-  test('refuses an unknown operator', () => {
-    assert.throws(
-      () => collectionConditions({ qty: { matches: 1 } }, KINDS),
-      (error) =>
-        error instanceof UnprocessableContentError &&
-        /'matches' is not a filter operator/.test(error.message)
+  test('nests and, or and not', () => {
+    assert.deepEqual(
+      tree({
+        or: [
+          { and: [{ qty: { gt: 50 } }, { name: { equals: 'a' } }] },
+          { not: { done: { equals: true } } },
+        ],
+      }),
+      {
+        or: [
+          {
+            and: [
+              { column: 'qty', operator: 'gt', value: 50 },
+              { column: 'name', operator: 'equals', value: 'a' },
+            ],
+          },
+          { not: { column: 'done', operator: 'equals', value: true } },
+        ],
+      }
     )
   })
 
-  test('refuses a leaf that names two columns, none, or a column that is not filterable', () => {
+  test('refuses an unknown operator, or one the column does not allow', () => {
+    refused({ qty: { matches: 1 } }, /'matches' is not a filter operator/)
+    const only = {
+      qty: { kind: 'number' as const, operators: ['equals' as const] },
+    }
     assert.throws(
-      () =>
-        collectionConditions(
-          { qty: { equals: 1 }, name: { equals: 'a' } },
-          KINDS
-        ),
-      /names one column/
+      () => collectionFilterTree({ qty: { gt: 1 } }, only),
+      /'gt' is not a filter operator of 'qty'/
     )
-    assert.throws(() => collectionConditions([{}], KINDS), /names one column/)
-    assert.throws(
-      () => collectionConditions({ other: { equals: 1 } }, KINDS),
-      /'other' is not valid/
+  })
+
+  test('refuses a column that is unknown, empty or only the prototype has', () => {
+    refused({ other: { equals: 1 } }, /'other' is not valid/)
+    refused({ qty: {} }, /'qty' is not valid/)
+    refused({ qty: { equals: undefined } }, /'qty' is not valid/)
+    refused({ qty: 5 }, /'qty' is not valid/)
+    refused({ constructor: { equals: 1 } }, /not valid/)
+    refused({}, /names a column/)
+  })
+
+  test('refuses a key that is no column: $where and a name written as SQL', () => {
+    refused({ $where: '1=1' }, /'\$where' is not valid/)
+    refused({ and: [{ $where: 'true' }] }, /'\$where' is not valid/)
+    refused(
+      { or: [{ and: [{ 'qty" = 1; drop table item; --': { equals: 1 } }] }] },
+      /is not valid/
     )
-    assert.throws(
-      () => collectionConditions({ qty: {} }, KINDS),
-      /'qty' is not valid/
+  })
+
+  test('refuses a group beside a column or another group', () => {
+    refused({ and: [{ qty: { gt: 1 } }], qty: { lt: 5 } }, /cannot sit beside/)
+    refused(
+      { and: [{ qty: { gt: 1 } }], or: [{ qty: { lt: 5 } }] },
+      /cannot sit beside/
     )
-    assert.throws(
-      () => collectionConditions({ qty: { equals: undefined } }, KINDS),
-      /'qty' is not valid/
-    )
-    // A name that only the prototype has is no column.
-    assert.throws(
-      () => collectionConditions({ constructor: { equals: 1 } }, KINDS),
-      /not valid/
-    )
+  })
+
+  test('refuses an empty group and one that is no list', () => {
+    refused({ and: [] }, /needs at least one entry/)
+    refused({ or: [] }, /needs at least one entry/)
+    refused({ or: { qty: { gt: 1 } } }, /needs at least one entry/)
+    refused({ not: {} }, /names a column/)
+    refused({ not: [] }, /is an object/)
+    refused([{ qty: { gt: 1 } }], /is an object/)
+  })
+
+  test('refuses a value of the wrong type', () => {
+    refused({ qty: { equals: '5' } }, /not a number/)
+    refused({ qty: { equals: Infinity } }, /not a number/)
+    refused({ name: { equals: 5 } }, /not a string/)
+    refused({ done: { equals: 'true' } }, /not a boolean/)
+    refused({ qty: { in: [] } }, /takes a list/)
+    refused({ qty: { in: 5 } }, /takes a list/)
+    refused({ qty: { between: [1] } }, /takes two values/)
+    refused({ name: { isEmpty: 'yes' } }, /not a boolean/)
+    refused({ name: { contains: 5 } }, /not a string/)
+  })
+
+  test('keeps a value that looks like SQL as plain text', () => {
+    assert.deepEqual(tree({ name: { equals: "x'; drop table item; --" } }), {
+      column: 'name',
+      operator: 'equals',
+      value: "x'; drop table item; --",
+    })
+  })
+
+  describe('caps', () => {
+    const leaf = { qty: { gt: 1 } }
+    const nested = (depth: number): unknown =>
+      depth === 0 ? leaf : { not: nested(depth - 1) }
+
+    test('groups nest 3 deep', () => {
+      assert.ok(tree(nested(3)))
+      assert.ok(tree({ or: [{ and: [{ not: leaf }] }] }))
+      refused(nested(4), /more than 3 deep/)
+      refused(
+        { or: [{ and: [{ or: [{ and: [leaf] }] }] }] },
+        /more than 3 deep/
+      )
+    })
+
+    test('a filter has 20 conditions', () => {
+      const many = (count: number) => ({
+        or: Array.from({ length: count }, () => leaf),
+      })
+      assert.ok(tree(many(20)))
+      refused(many(21), /more than 20 conditions/)
+      refused(
+        {
+          qty: Object.fromEntries(Array.from({ length: 21 }, (_, i) => [i, 1])),
+        },
+        /is not a filter operator|more than 20/
+      )
+    })
+
+    test('a filter has 100 values', () => {
+      const values = (count: number) => ({
+        qty: { in: Array.from({ length: count }, (_, i) => i) },
+      })
+      assert.ok(tree(values(100)))
+      refused(values(101), /more than 100 values/)
+      refused(
+        {
+          or: [values(60), values(60)],
+        },
+        /more than 100 values/
+      )
+    })
+
+    test('a text has 200 characters', () => {
+      assert.ok(tree({ name: { equals: 'x'.repeat(200) } }))
+      refused({ name: { equals: 'x'.repeat(201) } }, /over 200 characters/)
+      refused({ name: { in: ['x'.repeat(201)] } }, /over 200 characters/)
+    })
   })
 
   test('puts the bounds of a between in order', () => {
     assert.deepEqual(
-      collectionConditions({ qty: { between: [10, 5] } }, KINDS)[0]!.value,
+      (tree({ qty: { between: [10, 5] } }) as any).value,
       [5, 10]
     )
     assert.deepEqual(
-      collectionConditions({ qty: { between: [5, 10] } }, KINDS)[0]!.value,
+      (tree({ qty: { between: [5, 10] } }) as any).value,
       [5, 10]
     )
   })
 
   test('puts the bounds of a time in order after reading them as UTC', () => {
     assert.deepEqual(
-      collectionConditions(
-        { at: { between: ['2026-02-10', '2026-01-10 08:00:00'] } },
-        KINDS
-      )[0]!.value,
+      (tree({ at: { between: ['2026-02-10', '2026-01-10 08:00:00'] } }) as any)
+        .value,
       ['2026-01-10T08:00:00.000Z', '2026-02-10T00:00:00.000Z']
     )
     assert.deepEqual(
-      collectionConditions(
-        { at: { in: ['2026-01-10T08:00:00+02:00'] } },
-        KINDS
-      )[0]!.value,
+      (tree({ at: { in: ['2026-01-10T08:00:00+02:00'] } }) as any).value,
       ['2026-01-10T06:00:00.000Z']
     )
   })
 
   test('leaves the text of a contains, startsWith and isEmpty as it is', () => {
-    assert.deepEqual(
-      collectionConditions({ at: { contains: '2026' } }, KINDS)[0]!.value,
-      '2026'
-    )
-    assert.equal(
-      collectionConditions({ name: { isEmpty: false } }, KINDS)[0]!.value,
-      false
-    )
+    assert.deepEqual((tree({ at: { contains: '2026' } }) as any).value, '2026')
+    assert.equal((tree({ name: { isEmpty: false } }) as any).value, false)
   })
 
   test('refuses a time that does not exist', () => {
-    assert.throws(
-      () => collectionConditions({ at: { equals: '2026-02-30' } }, KINDS),
-      /is not a date and time/
-    )
+    refused({ at: { equals: '2026-02-30' } }, /is not a date and time/)
   })
 
-  test('the basic form is the same conditions', () => {
+  test('the basic form is the same tree', () => {
     assert.deepEqual(
-      collectionBasicConditions({ qty: { gt: 1 } }, KINDS),
-      collectionConditions({ qty: { gt: 1 } }, KINDS)
+      collectionBasicFilterTree({ qty: { gt: 1 } }, COLUMNS),
+      tree({ qty: { gt: 1 } })
     )
   })
 })
@@ -438,6 +545,24 @@ describe('the collections entry', () => {
         'utf8'
       )
       assert.doesNotMatch(source, /from 'kysely'/, file)
+    }
+  })
+})
+
+describe('the filterable columns', () => {
+  test('are never named and, or or not, which a filter keeps for its groups', () => {
+    for (const name of ['and', 'or', 'not']) {
+      const { problems } = collectionListSettings({ filter: [name] }, [
+        { name, personal: false },
+      ])
+      assert.deepEqual(problems, [
+        `list.filter includes '${name}', which a filter keeps for its groups: name the columns to filter by, without it`,
+      ])
+      // The default list takes every column, so it meets the name too.
+      assert.equal(
+        collectionListSettings({}, [{ name, personal: false }]).problems.length,
+        1
+      )
     }
   })
 })

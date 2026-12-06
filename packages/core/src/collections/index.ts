@@ -10,7 +10,10 @@
 import type { TablesDeclaration } from '../db/index.js'
 import type { CoreUserSession } from '../types/core.types.js'
 import type { FieldProblem, FieldRule } from '../errors/errors.js'
-import type { collectionFilterOperatorNames } from './filters.js'
+import type {
+  collectionFilterOperatorNames,
+  CollectionFilterTree,
+} from './filters.js'
 
 export * from './filters.js'
 
@@ -414,12 +417,13 @@ export interface CollectionListCondition {
   value: unknown
 }
 
-/** A list request, checked and normalised before a handler sees it. Every condition applies. */
+/** A list request, checked and normalised before a handler sees it. */
 export interface CollectionListQuery {
   /** Between 1 and 100. */
   limit: number
   offset: number
-  conditions: CollectionListCondition[]
+  /** The conditions on the collection's columns, combined with `and`, `or` and `not`; none when the caller sent no filter. */
+  filter?: CollectionFilterTree<CollectionListCondition>
   sort: { column: string; direction: 'asc' | 'desc' }[]
   search?: string
 }
