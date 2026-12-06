@@ -15,6 +15,7 @@ import {
   collectionLikeText,
   collectionListDefaults,
   collectionListable,
+  collectionListSettings,
   collectionPage,
   collectionSearchPattern,
   collectionUnordered,
@@ -318,6 +319,114 @@ describe('the defaults of a list', () => {
     assert.ok(!collectionListable({ ...plain, form: 'sealed' }))
     assert.ok(!collectionListable({ ...plain, family: 'json' }))
     assert.ok(!collectionListable({ ...plain, kind: 'json' }))
+  })
+})
+
+describe('the list settings', () => {
+  const available = [
+    { name: 'id', personal: false },
+    { name: 'name', personal: false, input: 'text' as const },
+    { name: 'phone', personal: true },
+    { name: 'owner', personal: false, linkedPersonal: 'email' },
+    { name: 'body', personal: false, input: 'longtext' as const },
+    { name: 'photo', personal: false, input: 'image' as const },
+  ]
+
+  test('true or nothing is every eligible column, a list is only those, [] none', () => {
+    const all = collectionListSettings({ filter: true }, available)
+    assert.deepEqual(all.problems, [])
+    assert.deepEqual(all.filter, ['id', 'name', 'owner', 'body', 'photo'])
+    assert.deepEqual(all.sort, ['id', 'name', 'body'])
+    const named = collectionListSettings(
+      { filter: ['name'], sort: [] },
+      available
+    )
+    assert.deepEqual(named, {
+      filter: ['name'],
+      sort: [],
+      initialSort: [],
+      problems: [],
+    })
+  })
+
+  test('false is a problem', () => {
+    const { problems } = collectionListSettings({ sort: false }, available)
+    assert.match(problems.join(), /list\.sort cannot be false/)
+  })
+
+  test('initialSort takes a column or a column and a direction', () => {
+    const { initialSort, problems } = collectionListSettings(
+      { initialSort: ['name', { column: 'id', direction: 'desc' }] },
+      available
+    )
+    assert.deepEqual(problems, [])
+    assert.deepEqual(initialSort, [
+      { column: 'name', direction: 'asc' },
+      { column: 'id', direction: 'desc' },
+    ])
+  })
+
+  test('initialSort refuses a third entry, a repeat, personal data and a column list.sort leaves out', () => {
+    const problems = (initialSort: unknown, sort?: unknown) =>
+      collectionListSettings({ initialSort, sort }, available).problems.join()
+    assert.match(problems(['id', 'name', 'body']), /more than 2/)
+    assert.match(problems(['id', { column: 'id' }]), /twice/)
+    assert.match(problems(['phone']), /'phone', which is personal data/)
+    assert.match(problems(['name'], ['id']), /list\.sort does not let/)
+    assert.match(problems(['photo']), /which has no order/)
+    assert.match(
+      problems([{ column: 'id', direction: 'up' }]),
+      /'asc' or 'desc'/
+    )
+    assert.match(problems('id'), /must be a list/)
+  })
+
+  test('a relation whose linked title is personal is not sorted by, but may be filtered', () => {
+    assert.match(
+      collectionListSettings({ sort: ['owner'] }, available).problems.join(),
+      /'owner', a relation .*'email'\) is personal data/
+    )
+    assert.match(
+      collectionListSettings(
+        { initialSort: ['owner'] },
+        available
+      ).problems.join(),
+      /'owner', a relation/
+    )
+    assert.deepEqual(
+      collectionListSettings({ filter: ['owner'] }, available).problems,
+      []
+    )
+  })
+
+  test('personal data and columns a list does not show are refused by name', () => {
+    const { problems } = collectionListSettings(
+      { filter: ['phone', 'ghost'] },
+      available
+    )
+    assert.match(problems[0]!, /'phone', which is personal data/)
+    assert.match(problems[1]!, /'ghost', which a list does not show/)
+  })
+
+  test('an addon names its columns: true is refused and initialSort is not allowed', () => {
+    const addon = { addon: true }
+    assert.match(
+      collectionListSettings({ sort: true }, available, addon).problems.join(),
+      /must name its columns/
+    )
+    const left = collectionListSettings({}, available, addon)
+    assert.deepEqual(
+      { filter: left.filter, sort: left.sort, problems: left.problems },
+      { filter: [], sort: [], problems: [] }
+    )
+    assert.match(
+      collectionListSettings(
+        { initialSort: ['id'] },
+        available,
+        addon
+      ).problems.join(),
+      /not allowed on an addon/
+    )
   })
 })
 

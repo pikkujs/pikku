@@ -264,19 +264,171 @@ export const collectionListable = (column: CollectionListableColumn): boolean =>
   column.family !== 'json' &&
   column.kind !== 'json'
 
+/** One column a list row holds, as the list settings see it. */
+export interface CollectionListAvailable {
+  name: string
+  /** Personal data: never filtered or sorted by, and never defaulted. */
+  personal: boolean
+  /**
+   * For a relation that sorts by the title of the record it links: that
+   * title's column, when it is personal data. A filter compares the key and
+   * is not affected.
+   */
+  linkedPersonal?: string
+  input?: CollectionInputKind
+}
+
 /**
  * The columns a list filters and sorts by when the collection does not say:
- * every column a row holds except personal data, and for the sort only those
- * with an order.
+ * every column a row holds except personal data (for a sort, also a relation
+ * whose linked title is personal), and for the sort only those with an order.
  */
 export const collectionListDefaults = (
-  available: { name: string; personal: boolean; input?: CollectionInputKind }[]
+  available: CollectionListAvailable[]
 ): { filter: string[]; sort: string[] } => {
   const open = available.filter(({ personal }) => !personal)
   return {
     filter: open.map(({ name }) => name),
     sort: open
-      .filter(({ input }) => !collectionUnsortable(input ?? 'text'))
+      .filter(
+        ({ input, linkedPersonal }) =>
+          !linkedPersonal && !collectionUnsortable(input ?? 'text')
+      )
       .map(({ name }) => name),
   }
+}
+
+/** The most columns a list opens sorted by. */
+const COLLECTION_INITIAL_SORT_LIMIT = 2
+
+export interface CollectionListSettings {
+  filter: string[]
+  sort: string[]
+  initialSort: { column: string; direction: 'asc' | 'desc' }[]
+  /** What is wrong with the declaration, one sentence each. Empty when none. */
+  problems: string[]
+}
+
+const isPlainRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
+
+/**
+ * Resolve `list.filter`, `list.sort` and `list.initialSort` as declared.
+ * `true` or nothing is every eligible column of `available`, a list is only
+ * those, `false` is a problem. An addon (`addon: true`) is not defaulted: it
+ * names its columns, and sets no `initialSort`. The problems are for the build
+ * to report; the settings returned with them are only what could be made of it.
+ */
+export const collectionListSettings = (
+  declared: { filter?: unknown; sort?: unknown; initialSort?: unknown },
+  available: CollectionListAvailable[],
+  { addon = false }: { addon?: boolean } = {}
+): CollectionListSettings => {
+  const problems: string[] = []
+  const defaults = collectionListDefaults(available)
+  const byName = new Map(available.map((column) => [column.name, column]))
+
+  /** The reason a column cannot be filtered or sorted by, if there is one. */
+  const refusal = (name: string, key: 'filter' | 'sort' | 'initialSort') => {
+    const column = byName.get(name)
+    if (!column) return `which a list does not show`
+    if (column.personal) return `which is personal data`
+    if (key !== 'filter' && column.linkedPersonal) {
+      return `a relation that sorts by the title of the record it links, and that title ('${column.linkedPersonal}') is personal data`
+    }
+    if (key !== 'filter' && collectionUnsortable(column.input ?? 'text')) {
+      return `which has no order`
+    }
+    return undefined
+  }
+
+  const resolve = (key: 'filter' | 'sort'): string[] => {
+    const value = declared[key]
+    if (value === false) {
+      problems.push(
+        `list.${key} cannot be false: leave it out or say true for every column, or name the columns`
+      )
+      return []
+    }
+    if (value === undefined || value === true) {
+      if (!addon) return defaults[key]
+      if (value === true) {
+        problems.push(
+          `list.${key} cannot be true on an addon's collection: an addon must name its columns`
+        )
+      }
+      return []
+    }
+    if (!Array.isArray(value)) {
+      problems.push(`list.${key} must be true or a list of columns`)
+      return []
+    }
+    const names = value.filter((name): name is string => {
+      if (typeof name === 'string') return true
+      problems.push(`list.${key} names ${JSON.stringify(name)}, not a column`)
+      return false
+    })
+    if (new Set(names).size !== names.length) {
+      problems.push(`list.${key} names a column twice`)
+    }
+    return names.filter((name) => {
+      const why = refusal(name, key)
+      if (why) problems.push(`list.${key} names '${name}', ${why}`)
+      return !why
+    })
+  }
+  const filter = resolve('filter')
+  const sort = resolve('sort')
+
+  const initialSort: CollectionListSettings['initialSort'] = []
+  const value = declared.initialSort
+  if (value !== undefined) {
+    if (!Array.isArray(value)) {
+      problems.push(`list.initialSort must be a list of columns`)
+    } else if (addon) {
+      problems.push(
+        `list.initialSort is not allowed on an addon's collection, whose handlers set their own order`
+      )
+    } else {
+      if (value.length > COLLECTION_INITIAL_SORT_LIMIT) {
+        problems.push(
+          `list.initialSort names more than ${COLLECTION_INITIAL_SORT_LIMIT} columns`
+        )
+      }
+      for (const item of value) {
+        const entry: Record<string, unknown> = isPlainRecord(item)
+          ? item
+          : { column: item }
+        for (const key of Object.keys(entry)) {
+          if (key !== 'column' && key !== 'direction') {
+            problems.push(`unknown list.initialSort setting '${key}'`)
+          }
+        }
+        const { column, direction = 'asc' } = entry
+        if (typeof column !== 'string') {
+          problems.push(
+            `list.initialSort names ${JSON.stringify(column)}, not a column`
+          )
+        } else if (direction !== 'asc' && direction !== 'desc') {
+          problems.push(
+            `list.initialSort direction for ${JSON.stringify(column)} must be 'asc' or 'desc'`
+          )
+        } else if (initialSort.some((other) => other.column === column)) {
+          problems.push(`list.initialSort names a column twice`)
+        } else {
+          const why = refusal(column, 'initialSort')
+          if (why) {
+            problems.push(`list.initialSort names '${column}', ${why}`)
+          } else if (!sort.includes(column)) {
+            problems.push(
+              `list.initialSort names '${column}', which list.sort does not let a list sort by`
+            )
+          } else {
+            initialSort.push({ column, direction })
+          }
+        }
+      }
+    }
+  }
+  return { filter, sort, initialSort, problems }
 }

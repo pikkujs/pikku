@@ -181,7 +181,7 @@ describe('the defaults of list.filter and list.sort', () => {
       () => initial([{ column: 'name', direction: 'up' }]),
       /must be 'asc' or 'desc'/
     )
-    assert.throws(() => initial(['photo']), /list.sort does not let/)
+    assert.throws(() => initial(['photo']), /'photo', which has no order/)
     assert.throws(() => initial(['phone']), /personal data/)
     assert.throws(() => initial(['nope']), /nope/)
     assert.throws(
@@ -195,6 +195,84 @@ describe('the defaults of list.filter and list.sort', () => {
       assert.throws(
         () => itemOf({ list: { columns: ['name'], [key]: false } }),
         new RegExp(`list.${key} cannot be false: leave it out or say true`)
+      )
+    }
+  })
+
+  describe('a relation sorts by the title of the record it links', () => {
+    /** The topic's title is personal data. */
+    const personalTitle = (item: Record<string, unknown> = {}) => {
+      const t = tables()
+      t.topic.columns.title.security = 'pii'
+      const d = declaration(item)
+      d.topic.pii = ['title']
+      return buildCollectionsModel({
+        declaration: d,
+        tables: t,
+        buckets: ['site'],
+      }).collections.find((c) => c.name === 'item')!
+    }
+
+    test('stays in the default sort set when the title is not personal', () => {
+      assert.ok(itemOf().list.sort.includes('topicId'))
+    })
+
+    test('is left out of the default sort set, though it may still be filtered', () => {
+      const { list } = personalTitle()
+      assert.ok(!list.sort.includes('topicId'))
+      assert.ok(list.filter.includes('topicId'))
+      assert.ok(
+        !personalTitle({
+          list: { columns: ['name'], sort: true },
+        }).list.sort.includes('topicId')
+      )
+    })
+
+    test('is refused when list.sort or list.initialSort names it', () => {
+      assert.throws(
+        () => personalTitle({ list: { columns: ['name'], sort: ['topicId'] } }),
+        /list.sort names 'topicId', a relation that sorts by the title .*'title'\) is personal data/
+      )
+      assert.throws(
+        () =>
+          personalTitle({
+            list: { columns: ['name'], initialSort: ['topicId'] },
+          }),
+        /list.initialSort names 'topicId', a relation/
+      )
+    })
+
+    test('is filtered by its key, so naming it in list.filter is fine', () => {
+      const { list } = personalTitle({
+        list: { columns: ['name'], filter: ['topicId'] },
+      })
+      assert.deepEqual(list.filter, ['topicId'])
+    })
+  })
+
+  test('refuse a personal column in list.search', () => {
+    assert.throws(
+      () =>
+        itemOf({
+          list: { columns: ['name', 'phone'], search: ['phone'] },
+        }),
+      /list.search names 'phone', which is personal data/
+    )
+  })
+
+  test("an addon's own collection must name its columns, so true is refused", () => {
+    for (const key of ['filter', 'sort']) {
+      assert.throws(
+        () =>
+          buildCollectionsModel({
+            declaration: declaration({
+              list: { columns: ['name'], [key]: true },
+            }),
+            tables: tables(),
+            buckets: ['site'],
+            addon: true,
+          }),
+        new RegExp(`list.${key} cannot be true on an addon's collection`)
       )
     }
   })

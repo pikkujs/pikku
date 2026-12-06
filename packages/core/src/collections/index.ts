@@ -165,15 +165,17 @@ export interface CollectionShape<Column extends string> {
     /**
      * The columns a caller may filter on. `true`, or left out, is every
      * readable column of a type with filter behaviour (never `pii` or secret
-     * ones); a list means only those. For an addon's collection `true` or
-     * left out means only what the addon's handlers declare.
+     * ones); a list means only those. An addon's own collection must name its
+     * columns: `true` is a build error there, and left out means none.
      */
     filter?: true | readonly Column[]
     /**
      * The columns a caller may sort by. `true`, or left out, is every readable
      * column that has an order (never `pii` or secret ones, pictures, rich
-     * text); a list means only those. For an addon's collection `true` or left
-     * out means only what the addon's handlers declare.
+     * text); a list means only those. A relation column sorts by the title of
+     * the record it links, so it is left out when that title is personal data,
+     * and naming it is a build error. An addon's own collection must name its
+     * columns: `true` is a build error there, and left out means none.
      */
     sort?: true | readonly Column[]
     /**
@@ -185,7 +187,7 @@ export interface CollectionShape<Column extends string> {
     initialSort?: readonly (
       Column | { column: Column; direction: 'asc' | 'desc' }
     )[]
-    /** Listed text columns a search looks in. */
+    /** Listed text columns a search looks in, never `pii` ones. */
     search?: readonly Column[]
   }
   /** Read-only columns the record view adds. */

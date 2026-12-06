@@ -15,8 +15,14 @@ one in `list.filter`, `list.sort` or `list.initialSort` fails the build.
 `list.filter` and `list.sort` are `true` (or left out) for every such column,
 or a list of columns, which is then all that may be filtered or sorted. A
 `false` is refused with a message pointing to `true` or a list; `[]` allows
-none. An addon's collection is not defaulted: `true` or left out means only
-what its handlers declare, and a list names that. No other collection is
+none. An addon's own collection is not defaulted: it must name its columns,
+`true` is a build error there, and left out means none. A relation column
+sorts by the title of the record it links, so when that title is `pii` or
+secret the column is left out of the default sort and naming it in
+`list.sort` or `list.initialSort` fails the build; a filter compares the key
+and is not affected. `list.search` may not name a `pii` column either. The
+rules live in core (`collectionListSettings`); the CLI reports its problems.
+No other collection is
 left out, whatever it says about public images: every generated collection
 function needs a signed-in session, so withholding filters protected nothing
 and left a screen's Filter panel empty.
