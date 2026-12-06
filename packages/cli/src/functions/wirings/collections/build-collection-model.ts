@@ -386,9 +386,6 @@ const buildCollection = (
       refuse(`${where} must be a list of columns`)
       return []
     }
-    if (new Set(value).size !== value.length) {
-      refuse(`${where} names a column twice`)
-    }
     // `createdAt` and `updatedAt` name the system dates whichever way the
     // table spells the column (`created_at`), so a list reads the same on both.
     const named = value.map((column) =>
@@ -399,6 +396,11 @@ const buildCollection = (
         ? (timestamps[column] ?? column)
         : column
     )
+    // Checked on the names the table has, so `createdAt` and `created_at` are
+    // the one column named twice.
+    if (new Set(named).size !== named.length) {
+      refuse(`${where} names a column twice`)
+    }
     return named.filter((column): column is string => use(column, where))
   }
 
@@ -420,9 +422,11 @@ const buildCollection = (
     const column = found[kind]
     if (!column) continue
     const read = readColumn(input.tables, name, column, keys)
-    const fits = read && !read.primaryKey && holdsCollectionTimestamp(read.type)
+    const fits = read && !read.primaryKey && holdsCollectionTimestamp(read)
     if (!fits) {
-      if (!input.addon) {
+      // A table the migrations create keeps whatever it has: a column that
+      // cannot hold a date there is no system date, not a mistake to refuse.
+      if (!input.addon && table.declareOnly !== true) {
         refuse(
           `'${column}' is the ${COLLECTION_TIMESTAMP_LABELS[kind].toLowerCase()} of every collection, so it must be a timestamp column (it is ${read?.type ?? 'unreadable'}). Rename it, or change its type`
         )

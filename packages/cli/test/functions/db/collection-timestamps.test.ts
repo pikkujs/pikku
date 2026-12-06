@@ -16,7 +16,11 @@ import {
   resolveDb,
   type ResolvedDb,
 } from '../../../src/functions/db/local-db.js'
-import { loadTableDeclaration } from '../../../src/functions/db/table-declaration.js'
+import type { ColumnInfo } from '../../../src/functions/db/db-introspector.js'
+import {
+  loadTableDeclaration,
+  refuseTableChanges,
+} from '../../../src/functions/db/table-declaration.js'
 
 let root: string
 
@@ -175,5 +179,174 @@ describe('an existing table that becomes a collection', () => {
     const sql = readFileSync(written[0]!.file, 'utf8')
     assert.match(sql, /ADD COLUMN "created_at"[^;]*default '\d{4}-/i)
     assert.match(sql, /ADD COLUMN "seen_at"[^;]*CURRENT_TIMESTAMP/i)
+  })
+})
+
+const sqlite = (): ResolvedDb =>
+  resolveDb({ sqliteDb: 'dev.db' }, root, join(root, '.pikku'))!
+
+const generate = (resolved: ResolvedDb) =>
+  generateMigrations(
+    resolved,
+    root,
+    ['src'],
+    { error: (message: string) => assert.fail(message) },
+    [],
+    new Set(),
+    {}
+  )
+
+describe('a collection table on sqlite', () => {
+  test('stores every date as ISO text, from the default and the update trigger', async () => {
+    write('db/tables.ts', TABLES.replace(/  ledger:.*\n/, ''))
+    write('db/collections.ts', COLLECTIONS.replace(/  ledger:.*\n/, ''))
+    const resolved = sqlite()
+    const first = await generate(resolved)
+    const sql = readFileSync(
+      first.written.find(({ source }) => source === 'app-tables')!.file,
+      'utf8'
+    )
+    assert.match(
+      sql,
+      /"created_at"[^,\n]*default \(strftime\('%Y-%m-%dT%H:%M:%fZ','now'\)\)/i
+    )
+    assert.doesNotMatch(sql, /"created_at"[^,\n]*CURRENT_TIMESTAMP/i)
+    assert.match(sql, /strftime/)
+
+    await migrateAndCodegen(resolved)
+    const runtime = await loadSqliteRuntime()
+    const db = runtime.open((resolved as any).dbFile)
+    db.prepare(`INSERT INTO post (id, title) VALUES ('p1', 'A')`).run()
+    db.prepare(`UPDATE post SET title = 'B' WHERE id = 'p1'`).run()
+    const row = db
+      .prepare(`SELECT created_at, updated_at FROM post WHERE id = 'p1'`)
+      .get() as { created_at: string; updated_at: string }
+    db.close()
+    const iso = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/
+    assert.match(row.created_at, iso)
+    assert.match(row.updated_at, iso)
+    // No false drift on the next run.
+    const again = await generate(resolved)
+    assert.deepEqual(again.refusals, [])
+    assert.deepEqual(
+      again.written.filter(({ source }) => source === 'app-tables'),
+      []
+    )
+  })
+
+  test('a project made before the ISO default has no drift', async () => {
+    write('db/tables.ts', TABLES.replace(/  ledger:.*\n/, ''))
+    write('db/collections.ts', COLLECTIONS.replace(/  ledger:.*\n/, ''))
+    const resolved = sqlite()
+    await generate(resolved)
+    // What the earlier generate wrote: CURRENT_TIMESTAMP defaults.
+    const dir = (resolved as any).migrationsDir as string
+    const { readdirSync } = await import('node:fs')
+    for (const file of readdirSync(dir).filter((f) => f.endsWith('.sql'))) {
+      const path = join(dir, file)
+      writeFileSync(
+        path,
+        readFileSync(path, 'utf8').replaceAll(
+          "(strftime('%Y-%m-%dT%H:%M:%fZ','now'))",
+          'CURRENT_TIMESTAMP'
+        )
+      )
+    }
+    const again = await generate(resolved)
+    assert.deepEqual(again.refusals, [])
+    assert.deepEqual(
+      again.written.filter(({ source }) => source === 'app-tables'),
+      []
+    )
+  })
+})
+
+describe('db generate and the collections it depends on', () => {
+  test('stops, naming the file, when db/collections.ts does not load', async () => {
+    write('db/tables.ts', TABLES.replace(/  ledger:.*\n/, ''))
+    write('db/collections.ts', 'export const collections = {')
+    await assert.rejects(
+      generate(sqlite()),
+      /db\/collections\.ts could not be loaded/
+    )
+  })
+
+  test('names a date column that cannot hold a date on an app table', async () => {
+    write(
+      'db/tables.ts',
+      `export const tables = { post: { columns: {
+        id: { type: 'key', primaryKey: true },
+        createdAt: { type: 'integer' },
+      } } }`
+    )
+    write(
+      'db/collections.ts',
+      `export const collections = { post: { label: 'Posts', title: 'id', list: { columns: ['id'] } } }`
+    )
+    await assert.rejects(
+      generate(sqlite()),
+      /post\.createdAt.*must be a timestamp column/s
+    )
+  })
+
+  test('leaves a declareOnly table with an integer date alone', async () => {
+    write(
+      'db/tables.ts',
+      `export const tables = { post: { declareOnly: true, columns: {
+        id: { type: 'key', primaryKey: true },
+        createdAt: { type: 'integer' },
+      } } }`
+    )
+    write(
+      'db/collections.ts',
+      `export const collections = { post: { label: 'Posts', title: 'id', list: { columns: ['id'] } } }`
+    )
+    const loaded = (await loadTableDeclaration(root))!
+    assert.deepEqual(columnsOf(loaded.declareOnly, 'post'), ['id', 'createdAt'])
+  })
+})
+
+describe('the drift check for a sqlite date default', () => {
+  const column = (defaultValue: string | null): ColumnInfo => ({
+    name: 'created_at',
+    type: 'TIMESTAMP',
+    notNull: true,
+    pk: false,
+    defaultValue,
+  })
+  const ISO = "strftime('%Y-%m-%dT%H:%M:%fZ','now')"
+  const refusals = (
+    desired: string,
+    actual: string,
+    stamped: boolean
+  ): string[] =>
+    refuseTableChanges(
+      'post',
+      new Map([['created_at', column(desired)]]),
+      new Map([['created_at', column(actual)]]),
+      join(root, 'db/migrations'),
+      root,
+      undefined,
+      'sqlite',
+      () => stamped
+    ).refusals
+
+  test('accepts the literal and the old default on a system date column', () => {
+    for (const actual of [
+      "'2026-12-05T10:00:00.000Z'",
+      'CURRENT_TIMESTAMP',
+      ISO,
+    ]) {
+      assert.deepEqual(refusals(ISO, actual, true), [], actual)
+      assert.deepEqual(refusals('CURRENT_TIMESTAMP', actual, true), [], actual)
+    }
+  })
+
+  test('refuses the literal on a column that is not a system date', () => {
+    assert.equal(
+      refusals('CURRENT_TIMESTAMP', "'2026-12-05T10:00:00.000Z'", false).length,
+      1
+    )
+    assert.equal(refusals(ISO, 'CURRENT_TIMESTAMP', false).length, 1)
   })
 })

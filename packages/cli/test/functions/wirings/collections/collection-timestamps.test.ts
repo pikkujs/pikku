@@ -159,6 +159,41 @@ describe('the created and updated dates of a collection', () => {
     assert.deepEqual(therapist.list.sort, [])
   })
 
+  test('a declareOnly table whose date column cannot hold a date has no system date', () => {
+    const { collections } = build((_declaration, tables) => {
+      tables.offering.declareOnly = true
+      tables.offering.columns.createdAt = { type: 'integer' }
+    })
+    const offering = collections[0]!
+    assert.equal(offering.timestamps.createdAt, undefined)
+    assert.ok(!offering.list.sort.includes('createdAt'))
+  })
+
+  test('createdAt and created_at in one list are one column named twice', () => {
+    assert.throws(
+      () =>
+        build((declaration, tables) => {
+          delete tables.offering.columns.updatedAt
+          tables.offering.columns.created_at = { type: 'timestamp' }
+          declaration.offering.list.columns.push('created_at')
+          declaration.offering.list.filter = ['createdAt', 'created_at']
+        }),
+      /list\.filter names a column twice/
+    )
+  })
+
+  test('updatedAt in a filter names an updated_at column', () => {
+    const { collections } = build((declaration, tables) => {
+      delete tables.offering.columns.updatedAt
+      tables.offering.columns.updated_at = { type: 'timestamp' }
+      declaration.offering.list.columns.push('updatedAt')
+      declaration.offering.list.filter = ['updatedAt']
+    })
+    const offering = collections[0]!
+    assert.ok(offering.list.filter.includes('updated_at'))
+    assert.ok(!offering.list.filter.includes('updatedAt'))
+  })
+
   test('describe names them system fields with their own label', () => {
     const [offering] = describeCollectionsModel(build())
     assert.deepEqual(offering!.timestamps, {

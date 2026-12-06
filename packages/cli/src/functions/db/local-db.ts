@@ -115,10 +115,9 @@ import type { UserConfigShape } from '../commands/db-shared.js'
 import { snakeCase } from './snake-case.js'
 import {
   collectionTimestampKind,
-  sameIdentifier,
-  sqliteBackfillDefault,
+  findCollectionTimestamps,
 } from '@pikku/core/collections'
-import { collectionTableNames } from './collection-tables.js'
+import { sqliteBackfillDefault } from '@pikku/core/db'
 
 // ─── Resolved DB descriptors ─────────────────────────────────────────────────
 
@@ -761,7 +760,8 @@ export async function migrateAndCodegen(
   const declaration = await loadMergedDeclaration(
     resolved.rootDir,
     resolved.outDir,
-    options.addons
+    options.addons,
+    { dialect: resolved.dialect }
   )
 
   // Codegen reads the sidecar, so it is written first.
@@ -2505,7 +2505,8 @@ export interface DeclaredTablesPlan {
 
 /**
  * The definition of a collection date column added to a table that exists.
- * SQLite refuses a `CURRENT_TIMESTAMP` default there, so the rows the table has
+ * SQLite refuses a non-constant default there (`CURRENT_TIMESTAMP`, or the ISO
+ * expression a collection date has in a new table), so the rows the table has
  * take the time of this migration as a literal, which is also how the column is
  * backfilled. Only the created and updated dates of a collection table get this;
  * any other column keeps its definition (and sqlite's refusal, if it has one).
@@ -2519,7 +2520,7 @@ const addedColumn = (
 ): string =>
   dialect === 'sqlite' && stamped
     ? definition.replace(
-        /\bdefault\s+CURRENT_TIMESTAMP\b/i,
+        /\bdefault\s+(?:CURRENT_TIMESTAMP\b|\(strftime\([^)]*\)\))/i,
         `default ${sqliteBackfillDefault()}`
       )
     : definition
@@ -2635,11 +2636,20 @@ export async function planDeclaredTables(
   }
 
   const ownerOf = (table: string) => declaration.owners?.[table] ?? TABLES_FILE
-  // The created and updated dates of the tables that back a collection.
-  const collectionTables = await collectionTableNames(resolved.rootDir)
+  // The created and updated dates of the tables that back a collection: the
+  // column a table has as its system date, not another spelling beside it.
+  const collectionTables = new Set(declaration.collectionTables ?? [])
+  const isSystemDate = (table: string, column: string): boolean => {
+    const kind = collectionTimestampKind(column)
+    const columns = desired.tables.get(table)
+    return (
+      kind !== undefined &&
+      columns !== undefined &&
+      findCollectionTimestamps(columns.keys())[kind] === column
+    )
+  }
   const isStamped = (table: string, column: string): boolean =>
-    collectionTimestampKind(column) !== undefined &&
-    collectionTables.some((name) => sameIdentifier(name, table))
+    collectionTables.has(table) && isSystemDate(table, column)
   for (const source of otherSources) {
     for (const table of tables.filter((t) => source.desired.tables.has(t))) {
       refusals.push(
@@ -2661,7 +2671,7 @@ export async function planDeclaredTables(
               resolved.rootDir,
               ownerOf(table),
               resolved.dialect,
-              (column) => isStamped(table, column)
+              (column) => isSystemDate(table, column)
             ),
           ]
         : []
@@ -3005,7 +3015,8 @@ export async function declaredSqliteConstraintNotice(
   const declaration = await loadMergedDeclaration(
     resolved.rootDir,
     resolved.outDir,
-    addons
+    addons,
+    { dialect: resolved.dialect }
   )
   if (!declaration) return undefined
   // What the migrations already enforce comes from replaying them, as the
@@ -3023,7 +3034,9 @@ export async function computeDeclaredTablesDrift(
 ): Promise<DeclaredTablesDrift> {
   const plan = await planDeclaredTables(
     resolved,
-    await loadMergedDeclaration(resolved.rootDir, resolved.outDir, addons)
+    await loadMergedDeclaration(resolved.rootDir, resolved.outDir, addons, {
+      dialect: resolved.dialect,
+    })
   )
   return {
     pending: Boolean(plan?.bodies.length || plan?.destructive.length),
@@ -3401,7 +3414,8 @@ export async function generateMigrations(
   const declaration = await loadMergedDeclaration(
     resolved.rootDir,
     resolved.outDir,
-    addons
+    addons,
+    { dialect: resolved.dialect }
   )
   const sources = await schemaSources(
     resolved,

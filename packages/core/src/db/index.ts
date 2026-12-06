@@ -276,3 +276,34 @@ export type TablesDeclaration = Record<string, TableDeclaration>
  */
 export const defineTables = <const T extends TablesDeclaration>(tables: T): T =>
   tables
+
+/**
+ * The current time as ISO 8601 text in UTC, the way SQLite spells it. Used where
+ * a SQLite column takes the time by default, so every stored date sorts as text.
+ * @internal
+ */
+export const SQLITE_ISO_NOW = "strftime('%Y-%m-%dT%H:%M:%fZ','now')"
+
+/**
+ * What SQLite gets as the default of a date column added to a table that
+ * exists, since it refuses a non-constant default there: the time of the
+ * migration as a literal, in the form the writes stamp.
+ * @internal
+ */
+export const sqliteBackfillDefault = (now: Date = new Date()): string =>
+  `'${now.toISOString()}'`
+
+/**
+ * Whether a default is one `sqliteBackfillDefault` wrote.
+ * @internal
+ */
+export const isSqliteBackfillDefault = (value: string): boolean =>
+  /^'\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}(\.\d{3}Z)?'$/.test(value.trim())
+
+/**
+ * Whether a default is `SQLITE_ISO_NOW`, however SQLite reports its spelling.
+ * @internal
+ */
+export const isSqliteIsoNow = (value: string): boolean =>
+  value.replace(/[\s()]/g, '').toLowerCase() ===
+  SQLITE_ISO_NOW.replace(/[\s()]/g, '').toLowerCase()

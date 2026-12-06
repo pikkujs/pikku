@@ -26,7 +26,8 @@ const shipsCollectionHandlers = (rootDir: string): boolean => {
  * The names `db/collections.ts` declares, which are the tables the app's own
  * collections run over (a name that is no table is an addon's collection and
  * is ignored where this is used). Empty when the project has no collections,
- * or is an addon whose handlers do their own writing.
+ * or is an addon whose handlers do their own writing. A collections file that
+ * is present and does not load is an error.
  */
 export const collectionTableNames = async (
   rootDir: string
@@ -43,9 +44,12 @@ export const collectionTableNames = async (
         ? []
         : [name]
     )
-  } catch {
-    // A collections file that does not load is reported by the collections
-    // commands; the db commands go on without the dates.
-    return []
+  } catch (error: any) {
+    // Going on without the collections would plan the dates they added as
+    // columns that left the declaration, and propose to drop them.
+    throw new Error(
+      `${COLLECTIONS_FILE} could not be loaded: ${error?.message ?? error}. ` +
+        `The db commands need it to know which tables back a collection, so fix it first.`
+    )
   }
 }

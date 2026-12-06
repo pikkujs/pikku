@@ -8,7 +8,11 @@
  * A table that already declares one under any casing (`createdAt`,
  * `created_at`, `CreatedAt`) keeps it: it is reused, not duplicated.
  */
-import type { ColumnDeclaration, TablesDeclaration } from '../db/index.js'
+import {
+  SQLITE_ISO_NOW,
+  type ColumnDeclaration,
+  type TablesDeclaration,
+} from '../db/index.js'
 
 /** The system fields of a collection. */
 export type CollectionTimestampKind = 'createdAt' | 'updatedAt'
@@ -35,10 +39,6 @@ export const COLLECTION_TIMESTAMP_KINDS: readonly CollectionTimestampKind[] = [
 /** `createdAt`, `created_at` and `CreatedAt` are one name. */
 const squash = (name: string) => name.replaceAll('_', '').toLowerCase()
 
-/** Whether two identifiers are the same name in different casing. */
-export const sameIdentifier = (a: string, b: string): boolean =>
-  squash(a) === squash(b)
-
 /**
  * Which system field a column is, in whatever casing the table spells it
  * (`createdAt`, `created_at` and `CreatedAt` are all the created date). This is
@@ -47,35 +47,33 @@ export const sameIdentifier = (a: string, b: string): boolean =>
 export const collectionTimestampKind = (
   column: string
 ): CollectionTimestampKind | undefined =>
-  COLLECTION_TIMESTAMP_KINDS.find((kind) => sameIdentifier(kind, column))
-
-/**
- * Whether a declared column type can hold a stamped date: a timestamp, or text
- * long enough for an ISO 8601 instant (the version column always could be text).
- */
-export const holdsCollectionTimestamp = (type: string | undefined): boolean => {
-  if (type === undefined) return false
-  if (type === 'timestamp' || type === 'timestamptz' || type === 'text') {
-    return true
-  }
-  const length = /^string\((\d+)\)$/.exec(type)
-  return length !== null && Number(length[1]) >= ISO_LENGTH
-}
+  COLLECTION_TIMESTAMP_KINDS.find((kind) => squash(kind) === squash(column))
 
 /** `2026-01-01T00:00:00.000Z` */
 const ISO_LENGTH = 24
 
 /**
- * What sqlite gets as the default of a date column added to a table that
- * exists, since it refuses `CURRENT_TIMESTAMP` there: the time of the
- * migration as a literal, in the form the writes stamp.
+ * Whether a declared column can hold a stamped date: a timestamp, or text long
+ * enough for an ISO 8601 instant. Text is judged by its declared length (the
+ * `string(n)` type, or `maxLength`, whichever is shorter), so a short text
+ * column is not a date column. Pass the whole declaration, or anything with
+ * the column's `type` and `maxLength`.
  */
-export const sqliteBackfillDefault = (now: Date = new Date()): string =>
-  `'${now.toISOString()}'`
-
-/** Whether a default is one `sqliteBackfillDefault` wrote. */
-export const isSqliteBackfillDefault = (value: string): boolean =>
-  /^'\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}(\.\d{3}Z)?'$/.test(value.trim())
+export const holdsCollectionTimestamp = (column: {
+  type?: string
+  maxLength?: number
+}): boolean => {
+  const { type } = column
+  if (type === undefined) return false
+  if (type === 'timestamp' || type === 'timestamptz') return true
+  const sized = /^string\((\d+)\)$/.exec(type)
+  if (type !== 'text' && sized === null) return false
+  const length = Math.min(
+    sized ? Number(sized[1]) : Infinity,
+    column.maxLength ?? Infinity
+  )
+  return length >= ISO_LENGTH
+}
 
 /**
  * The columns that already are the created-at and updated-at of a table, in
@@ -97,12 +95,26 @@ export const findCollectionTimestamps = (
   ) as CollectionTimestamps
 }
 
-const timestampColumn = (kind: CollectionTimestampKind): ColumnDeclaration => ({
+const timestampColumn = (
+  kind: CollectionTimestampKind,
+  dialect?: string
+): ColumnDeclaration => ({
   type: 'timestamp',
   required: true,
   // Rows that exist when the column is added take the time of the migration.
-  default: { now: true },
-  ...(kind === 'updatedAt' ? { onUpdate: { now: true as const } } : {}),
+  // SQLite's own `CURRENT_TIMESTAMP` is `YYYY-MM-DD HH:MM:SS`, which does not
+  // sort with the ISO text the collections functions write, so there the
+  // default and the update rule produce ISO text too.
+  default:
+    dialect === 'sqlite' ? { sql: { sqlite: SQLITE_ISO_NOW } } : { now: true },
+  ...(kind === 'updatedAt'
+    ? {
+        onUpdate:
+          dialect === 'sqlite'
+            ? { sql: { sqlite: SQLITE_ISO_NOW } }
+            : { now: true as const },
+      }
+    : {}),
   description:
     kind === 'createdAt'
       ? 'When the record was created. Set by its collection.'
@@ -118,7 +130,8 @@ const timestampColumn = (kind: CollectionTimestampKind): ColumnDeclaration => ({
  */
 export const withCollectionTimestamps = <Tables extends TablesDeclaration>(
   tables: Tables,
-  collections: Iterable<string>
+  collections: Iterable<string>,
+  options: { dialect?: string } = {}
 ): Tables => {
   const backing = new Set(collections)
   return Object.fromEntries(
@@ -129,16 +142,16 @@ export const withCollectionTimestamps = <Tables extends TablesDeclaration>(
         const column = present[kind]
         if (column === undefined) continue
         const declared = table.columns[column] as ColumnDeclaration
-        if (!holdsCollectionTimestamp(declared.type)) {
+        if (!holdsCollectionTimestamp(declared)) {
           throw new Error(
             `${name}.${column} is the ${COLLECTION_TIMESTAMP_LABELS[kind].toLowerCase()} of the collection over '${name}', so it must be a timestamp column ` +
-              `(it is ${declared.type ?? 'a reference'}). Rename it, or change its type.`
+              `(it is ${declared.type ?? 'a reference'}${declared.maxLength !== undefined ? `, at most ${declared.maxLength} characters` : ''}). Rename it, or change its type.`
           )
         }
       }
       const added = Object.fromEntries(
         COLLECTION_TIMESTAMP_KINDS.filter((kind) => !present[kind]).map(
-          (kind) => [kind, timestampColumn(kind)]
+          (kind) => [kind, timestampColumn(kind, options.dialect)]
         )
       )
       return Object.keys(added).length === 0

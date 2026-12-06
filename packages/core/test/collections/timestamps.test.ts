@@ -4,12 +4,16 @@ import {
   collectionStamps,
   collectionTimestampKind,
   holdsCollectionTimestamp,
-  isSqliteBackfillDefault,
-  sqliteBackfillDefault,
   findCollectionTimestamps,
   withCollectionTimestamps,
 } from '../../src/collections/index.js'
-import { defineTables } from '../../src/db/index.js'
+import {
+  defineTables,
+  isSqliteBackfillDefault,
+  isSqliteIsoNow,
+  SQLITE_ISO_NOW,
+  sqliteBackfillDefault,
+} from '../../src/db/index.js'
 
 describe('findCollectionTimestamps', () => {
   test('finds the columns under any casing', () => {
@@ -133,7 +137,7 @@ describe('date detection', () => {
 
   test('only a timestamp or enough text holds a date', () => {
     for (const type of ['timestamp', 'timestamptz', 'text', 'string(40)']) {
-      assert.equal(holdsCollectionTimestamp(type), true, type)
+      assert.equal(holdsCollectionTimestamp({ type }), true, type)
     }
     for (const type of [
       'integer',
@@ -142,14 +146,88 @@ describe('date detection', () => {
       'boolean',
       undefined,
     ]) {
-      assert.equal(holdsCollectionTimestamp(type), false, String(type))
+      assert.equal(holdsCollectionTimestamp({ type }), false, String(type))
     }
+  })
+
+  test('text is judged by its declared length too', () => {
+    assert.equal(
+      holdsCollectionTimestamp({ type: 'text', maxLength: 10 }),
+      false
+    )
+    assert.equal(
+      holdsCollectionTimestamp({ type: 'text', maxLength: 24 }),
+      true
+    )
+    assert.equal(
+      holdsCollectionTimestamp({ type: 'string(40)', maxLength: 12 }),
+      false
+    )
+    assert.equal(holdsCollectionTimestamp({ type: 'text' }), true)
+    assert.equal(
+      holdsCollectionTimestamp({ type: 'timestamp', maxLength: 3 }),
+      true
+    )
   })
 
   test('the sqlite backfill literal is recognised, and nothing else is', () => {
     assert.equal(isSqliteBackfillDefault(sqliteBackfillDefault()), true)
     assert.equal(isSqliteBackfillDefault("'hello'"), false)
     assert.equal(isSqliteBackfillDefault('CURRENT_TIMESTAMP'), false)
+  })
+
+  test('the sqlite ISO default is recognised under either spelling', () => {
+    assert.equal(isSqliteIsoNow(SQLITE_ISO_NOW), true)
+    assert.equal(isSqliteIsoNow(`(${SQLITE_ISO_NOW})`), true)
+    assert.equal(isSqliteIsoNow('CURRENT_TIMESTAMP'), false)
+  })
+
+  test('a short text column is not a date column', () => {
+    const tables = defineTables({
+      post: {
+        columns: {
+          id: { type: 'key', primaryKey: true },
+          createdAt: { type: 'text', maxLength: 10 },
+        },
+      },
+    })
+    assert.throws(
+      () => withCollectionTimestamps(tables, ['post']),
+      /post\.createdAt.*must be a timestamp column/s
+    )
+  })
+
+  test('a declareOnly table with an integer date is left alone, not refused', () => {
+    const tables = defineTables({
+      legacy: {
+        declareOnly: true,
+        columns: {
+          id: { type: 'key', primaryKey: true },
+          createdAt: { type: 'integer' },
+        },
+      },
+    })
+    assert.equal(
+      withCollectionTimestamps(tables, ['legacy']).legacy,
+      tables.legacy
+    )
+  })
+
+  test('on sqlite the added columns default and update to an ISO date', () => {
+    const added = withCollectionTimestamps(
+      defineTables({
+        post: { columns: { id: { type: 'key', primaryKey: true } } },
+      }),
+      ['post'],
+      { dialect: 'sqlite' }
+    ).post.columns as any
+    assert.deepEqual(added.createdAt.default, {
+      sql: { sqlite: SQLITE_ISO_NOW },
+    })
+    assert.deepEqual(added.updatedAt.onUpdate, {
+      sql: { sqlite: SQLITE_ISO_NOW },
+    })
+    assert.equal(added.createdAt.onUpdate, undefined)
   })
 
   test('a date column that cannot hold a date is a clear error', () => {

@@ -7,10 +7,8 @@ import type {
   TableAnnotations,
   TablesDeclaration,
 } from '@pikku/core/db'
-import {
-  isSqliteBackfillDefault,
-  withCollectionTimestamps,
-} from '@pikku/core/collections'
+import { withCollectionTimestamps } from '@pikku/core/collections'
+import { isSqliteBackfillDefault, isSqliteIsoNow } from '@pikku/core/db'
 import { compileTables, type PikkuSchema } from '@pikku/kysely'
 import { loadFreshUserModule } from '../commands/load-user-project.js'
 import { collectionTableNames } from './collection-tables.js'
@@ -50,6 +48,8 @@ export interface LoadedDeclaration {
   renamedTables: TableRename[]
   /** Who declared each table (physical name), when it was not `db/tables.ts`: what messages name. */
   owners?: Record<string, string>
+  /** The tables (physical names) that back one of the app's collections, read once with the declaration. */
+  collectionTables?: string[]
 }
 
 /** A column that is the old one under a new name. */
@@ -291,7 +291,8 @@ export const annotationOf = (
  */
 export async function loadTableDeclaration(
   rootDir: string,
-  outDir: string
+  outDir: string,
+  options: { dialect?: string } = {}
 ): Promise<LoadedDeclaration | null> {
   if (existsSync(join(rootDir, RETIRED_ANNOTATIONS_FILE))) {
     throw new Error(retiredAnnotationsMessage)
@@ -326,13 +327,20 @@ export async function loadTableDeclaration(
   }
 
   // Every table that backs a collection has a created and an updated date.
-  return parseDeclaration(
-    withCollectionTimestamps(
-      exported as TablesDeclaration,
-      await collectionTableNames(rootDir)
-    ) as Record<string, unknown>,
-    TABLES_FILE
-  )
+  const collectionTables = await collectionTableNames(rootDir)
+  return {
+    ...parseDeclaration(
+      withCollectionTimestamps(
+        exported as TablesDeclaration,
+        collectionTables,
+        {
+          dialect: options.dialect,
+        }
+      ) as Record<string, unknown>,
+      TABLES_FILE
+    ),
+    collectionTables: collectionTables.map(snakeCase),
+  }
 }
 
 /**
@@ -555,15 +563,19 @@ function columnChanges(
       desired.notNull ? 'it became NOT NULL' : 'it stopped being NOT NULL'
     )
   }
-  // `generate` adds a collection date column to an existing sqlite table with
-  // the time of the migration as its default; only those columns are let off.
+  // A collection date column on sqlite takes the time as ISO text. A table
+  // created before that, or a column `generate` added to a table that exists
+  // (with the time of the migration as a literal), has the default it had then;
+  // only the system date columns are let off.
   const backfilled =
     dialect === 'sqlite' &&
     stamped &&
     desired.defaultValue !== null &&
-    isNow(desired.defaultValue) &&
+    (isNow(desired.defaultValue) || isSqliteIsoNow(desired.defaultValue)) &&
     actual.defaultValue !== null &&
-    isSqliteBackfillDefault(actual.defaultValue)
+    (isSqliteBackfillDefault(actual.defaultValue) ||
+      isNow(actual.defaultValue) ||
+      isSqliteIsoNow(actual.defaultValue))
   if (!backfilled && !sameDefault(desired.defaultValue, actual.defaultValue)) {
     changes.push(
       `default is ${actual.defaultValue ?? 'none'} in the migrations and ${desired.defaultValue ?? 'none'} in the declaration`

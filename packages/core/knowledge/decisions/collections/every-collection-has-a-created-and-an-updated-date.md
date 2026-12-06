@@ -30,7 +30,8 @@ updated" and review lists.
   without the declaration naming them.
 
 Not covered: a `declareOnly` table (migrations create it, so nothing can add a
-column; it has the dates only if it declares them) and an addon's collections
+column; it has the dates only if it declares them, and a date-named column there
+that cannot hold a date means the table has no system date, not an error) and an addon's collections
 (the addon's handlers write its tables; only an `updatedAt` column it has is the
 version). A package that exports `./collections` is an addon for this purpose.
 
@@ -50,10 +51,16 @@ date but not typed as a timestamp or text is refused by the build, and an `edit`
 entry for either date is dropped.
 
 Date detection is one implementation, in `@pikku/core/collections`
-(`collectionTimestampKind`, `holdsCollectionTimestamp`, `sqliteBackfillDefault`,
-`isSqliteBackfillDefault`); the CLI calls it and keeps no copy. The sqlite literal
-default and the drift tolerance for it apply only to the date columns of a
-collection table, never to another column that defaults to now. A table that
+(`collectionTimestampKind`, `holdsCollectionTimestamp`, which takes the column
+declaration and judges text by its length too); the sqlite helpers are internal to
+`@pikku/core/db`. The CLI calls them and keeps no copy. On SQLite a collection
+table's dates default to ISO text (`strftime('%Y-%m-%dT%H:%M:%fZ','now')`, also
+the update trigger's value) so every stored date sorts as text. The drift check
+accepts that default, the old `CURRENT_TIMESTAMP` and the backfill literal only on
+a column that is the system date (`findCollectionTimestamps(...)[kind] === column`),
+never on another column that defaults to now. `db generate` fails, naming
+`db/collections.ts`, when that file does not load, rather than planning to drop the
+dates. A table that
 spells a date column `created_at` keeps it, and `createdAt` in a list names it.
 A date-named column that cannot hold a date (an integer, a short string) is a
 build error from `db generate` and from the collections build, naming the column.
