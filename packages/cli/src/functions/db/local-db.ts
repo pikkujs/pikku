@@ -2394,6 +2394,27 @@ async function coveredForeignKeyNames(
   }
 }
 
+/**
+ * The names of the NOT NULL constraints the migrations create. Postgres 18
+ * stores them as named constraints; older servers have none, so this is empty.
+ */
+async function coveredNotNullNames(resolved: ResolvedDb): Promise<Set<string>> {
+  if (resolved.dialect !== 'postgres') return new Set()
+  return withScratchPostgresDatabase(resolved, async (client) => {
+    await migrate(
+      new PostgresMigrationExecutor(client),
+      resolved.migrationsDir,
+      REPLAY
+    )
+    const { rows } = await client.query(
+      `select conname as name from pg_constraint where contype = 'n'`
+    )
+    return new Set(
+      (rows as { name: string }[]).map((row) => row.name.toLowerCase())
+    )
+  })
+}
+
 /** The statements for every table rename still to be written, with what they keep. */
 async function tableRenameStatementsFor(
   resolved: ResolvedDb,
@@ -2412,6 +2433,7 @@ async function tableRenameStatementsFor(
       (await coveredUpdateRules(resolved)).triggers.map((t) => t.name)
     ),
     foreignKeys: await coveredForeignKeyNames(resolved),
+    notNulls: await coveredNotNullNames(resolved),
   }
   const declared = Object.fromEntries(
     Object.entries(declaration.schema.tables).map(([name, table]) => [

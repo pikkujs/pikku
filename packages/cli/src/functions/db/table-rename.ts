@@ -19,11 +19,17 @@ export interface ExistingObjects {
   triggers: Set<string>
   /** Foreign key constraints by name, on the engines that name them: Postgres and MySQL. */
   foreignKeys: Set<string>
+  /**
+   * NOT NULL constraints by name, which Postgres 18 and later keep in
+   * `pg_constraint` as `<table>_<column>_not_null`. Empty on every other engine
+   * and on older Postgres, where a NOT NULL has no name.
+   */
+  notNulls: Set<string>
 }
 
 /** One thing the engine names after a table, as it is named now and as a fresh create names it. */
 interface Named {
-  kind: 'index' | 'constraint' | 'trigger' | 'foreignKey'
+  kind: 'index' | 'constraint' | 'trigger' | 'foreignKey' | 'notNull'
   from: string
   to: string
   /** What a foreign key is written as, for the engine that has to add it back under its new name. */
@@ -91,8 +97,19 @@ function derivedNames(
   }
 
   if (dialect === 'postgres') {
+    // A column is NOT NULL when it says `required`, or is part of the primary
+    // key, which makes it so whether or not it says so.
+    const keyColumns = new Set(
+      (Array.isArray(declaration.primaryKey)
+        ? declaration.primaryKey
+        : (declaration.primaryKey?.columns ?? [])
+      ).map(snakeCase)
+    )
     for (const [column, entry] of Object.entries(declaration.columns)) {
       const c = snakeCase(column)
+      if (entry.required || entry.primaryKey || keyColumns.has(c)) {
+        names.push({ kind: 'notNull', name: `${table}_${c}_not_null` })
+      }
       if (entry.primaryKey && !declaration.primaryKey) {
         names.push({ kind: 'constraint', name: `${table}_pkey` })
       }
@@ -142,7 +159,9 @@ export function tableRenameStatements(options: {
       ? existing.triggers
       : kind === 'foreignKey'
         ? existing.foreignKeys
-        : existing.indexes
+        : kind === 'notNull'
+          ? existing.notNulls
+          : existing.indexes
     ).has(name.toLowerCase())
   const moved: Named[] = derivedNames(dialect, to, declaration, desiredSql)
     .filter(({ name }) => name.startsWith(prefix))

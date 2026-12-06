@@ -21,19 +21,21 @@ const FOREIGN_KEY =
 const run = (
   dialect: 'sqlite' | 'postgres' | 'mysql',
   existing: Partial<ExistingObjects>,
-  desiredSql: string
+  desiredSql: string,
+  declared: TablesDeclaration[string] = declaration
 ) => {
   const q =
     dialect === 'mysql' ? (n: string) => `\`${n}\`` : (n: string) => `"${n}"`
   return tableRenameStatements({
     dialect,
     rename: { from: 'desk', to: 'dashboard' },
-    declaration,
+    declaration: declared,
     desiredSql,
     existing: {
       indexes: new Set(),
       triggers: new Set(),
       foreignKeys: new Set(),
+      notNulls: new Set(),
       ...existing,
     },
     quote: q,
@@ -110,5 +112,67 @@ create table \`dashboard\` (\`id\` integer, ${FOREIGN_KEY});`
       'ALTER TABLE "desk" RENAME TO "dashboard";',
     ])
     assert.equal(kept.size, 0)
+  })
+
+  test('postgres 18 renames the named NOT NULL constraints, primary key column included', () => {
+    const notNulls = {
+      columns: {
+        id: { type: 'integer', primaryKey: true },
+        title: { type: 'text', required: true },
+        note: { type: 'text' },
+      },
+    } as unknown as TablesDeclaration[string]
+    const { statements } = run(
+      'postgres',
+      {
+        indexes: new Set(['desk_pkey']),
+        notNulls: new Set(['desk_id_not_null', 'desk_title_not_null']),
+      },
+      '',
+      notNulls
+    )
+    assert.deepEqual(statements, [
+      'ALTER TABLE "desk" RENAME TO "dashboard";',
+      'ALTER TABLE "dashboard" RENAME CONSTRAINT "desk_id_not_null" TO "dashboard_id_not_null";',
+      'ALTER TABLE "dashboard" RENAME CONSTRAINT "desk_pkey" TO "dashboard_pkey";',
+      'ALTER TABLE "dashboard" RENAME CONSTRAINT "desk_title_not_null" TO "dashboard_title_not_null";',
+    ])
+  })
+
+  test('a composite primary key column gets a NOT NULL name too', () => {
+    const composite = {
+      columns: {
+        deskId: { type: 'integer' },
+        slot: { type: 'integer' },
+      },
+      primaryKey: ['deskId'],
+    } as unknown as TablesDeclaration[string]
+    const { statements } = run(
+      'postgres',
+      { notNulls: new Set(['desk_desk_id_not_null', 'desk_slot_not_null']) },
+      '',
+      composite
+    )
+    assert.deepEqual(statements, [
+      'ALTER TABLE "desk" RENAME TO "dashboard";',
+      'ALTER TABLE "dashboard" RENAME CONSTRAINT "desk_desk_id_not_null" TO "dashboard_desk_id_not_null";',
+    ])
+  })
+
+  test('without named NOT NULL constraints (older postgres, other engines) nothing changes', () => {
+    const required = {
+      columns: { id: { type: 'integer', primaryKey: true, required: true } },
+    } as unknown as TablesDeclaration[string]
+    for (const dialect of ['postgres', 'mysql', 'sqlite'] as const) {
+      const { statements } = run(dialect, {}, '', required)
+      assert.equal(statements.length, 1, dialect)
+    }
+    const { statements } = run(
+      'mysql',
+      { notNulls: new Set(['desk_id_not_null']) },
+      '',
+      required
+    )
+    assert.equal(statements.length, 1)
   })
 })
