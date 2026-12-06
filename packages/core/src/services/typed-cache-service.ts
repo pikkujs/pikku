@@ -43,8 +43,12 @@ export class TypedCacheService<
     backend: CacheService | TypedCacheService<any>,
     private cachesMeta: Record<string, CacheMeta>
   ) {
-    this.backend =
-      backend instanceof TypedCacheService ? backend.backend : backend
+    this.backend = TypedCacheService.backendOf(backend)
+  }
+
+  /** The backend under a typed service, or `cache` itself when it is one. */
+  static backendOf(cache: CacheService | TypedCacheService<any>): CacheService {
+    return cache instanceof TypedCacheService ? cache.backend : cache
   }
 
   /** The value under `key`, or `undefined` when it is missing, expired or no longer matches the schema. */
