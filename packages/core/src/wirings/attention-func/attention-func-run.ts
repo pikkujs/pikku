@@ -12,6 +12,9 @@ import type {
 
 const UNIT_MS = { m: 60_000, h: 3_600_000, d: 86_400_000 } as const
 
+/** `setTimeout` treats anything above this as 1ms, so a timeout is clamped to it. */
+const MAX_TIMER_MS = 2_147_483_647
+
 const validOr = (override: number | undefined, min: number) =>
   typeof override === 'number' && Number.isFinite(override) && override >= min
     ? Math.floor(override)
@@ -23,8 +26,8 @@ const checkTimeoutMs = (
   attention: PikkuAttentionFunc
 ): number => {
   const own = validOr(attention.timeout, 1)
-  if (own !== undefined) return own
-  const cap = config.checkMaxTimeoutMs
+  if (own !== undefined) return Math.min(own, MAX_TIMER_MS)
+  const cap = Math.min(config.checkMaxTimeoutMs, MAX_TIMER_MS)
   const match = /^(\d+)(m|h|d)$/.exec(attention.every)
   const interval = match
     ? Number(match[1]) * UNIT_MS[match[2] as keyof typeof UNIT_MS]
@@ -108,10 +111,24 @@ export const getAttention = async (
 const sleep = (ms: number) =>
   new Promise<void>((resolve) => setTimeout(resolve, ms))
 
-/** The (widget, project) pairs being checked right now in this process. */
-const inFlight = new Set<string>()
+/**
+ * The (widget, project) pairs being checked right now in this process, with how
+ * many holders each has: a run, and every timed-out try that is still running.
+ */
+const inFlight = new Map<string, number>()
 const flightKey = (widget: string, projectKey: string) =>
   `${widget}\u0000${projectKey}`
+const hold = (key: string): (() => void) => {
+  inFlight.set(key, (inFlight.get(key) ?? 0) + 1)
+  let released = false
+  return () => {
+    if (released) return
+    released = true
+    const left = (inFlight.get(key) ?? 1) - 1
+    if (left <= 0) inFlight.delete(key)
+    else inFlight.set(key, left)
+  }
+}
 
 /**
  * Checks a widget for a project as plain function calls: the check (tried
@@ -124,10 +141,10 @@ export const runAttention = async (
   services: any,
   wire: any,
   input: { projectKey: string; widget: string },
-  options: { retryDelayMs?: number } = {}
+  options: { retryDelayMs?: number; settings?: AttentionConfig } = {}
 ): Promise<AttentionResult> => {
   const attention = registered(input.widget)
-  const config = await attentionSettings(services)
+  const config = options.settings ?? (await attentionSettings(services))
   const delay =
     options.retryDelayMs ??
     validOr(attention.retryDelay, 0) ??
@@ -137,28 +154,33 @@ export const runAttention = async (
   let outcome: AttentionOutcome = { status: 'quiet' }
   for (let attempt = 1; attempt <= retries; attempt++) {
     try {
+      const controller = new AbortController()
       let timer: ReturnType<typeof setTimeout> | undefined
       const timedOut = new Promise<never>((_, reject) => {
-        timer = setTimeout(
-          () =>
-            reject(
-              new Error(
-                `Attention func '${input.widget}' did not finish within ${Math.round(timeoutMs / 1000)}s`
-              )
-            ),
-          timeoutMs
-        )
+        timer = setTimeout(() => {
+          const error = new Error(
+            `Attention func '${input.widget}' did not finish within ${Math.round(timeoutMs / 1000)}s`
+          )
+          controller.abort(error)
+          reject(error)
+        }, timeoutMs)
       })
+      const check = checkAttention(
+        attention,
+        services,
+        { projectKey: input.projectKey },
+        { ...wire, signal: controller.signal }
+      )
       try {
-        outcome = await Promise.race([
-          checkAttention(
-            attention,
-            services,
-            { projectKey: input.projectKey },
-            wire
-          ),
-          timedOut,
-        ])
+        outcome = await Promise.race([check, timedOut])
+      } catch (error) {
+        if (controller.signal.aborted) {
+          // The abandoned try keeps the key held until it settles, so a tick
+          // cannot start another copy alongside it.
+          const release = hold(flightKey(input.widget, input.projectKey))
+          check.then(release, release)
+        }
+        throw error
       } finally {
         clearTimeout(timer)
       }
@@ -186,13 +208,11 @@ export const refreshAttention = async (
   registered(input.widget)
   const store = attentionResultStore(services)
   await store.watch(input.projectKey, input.widget)
-  const key = flightKey(input.widget, input.projectKey)
-  const wasInFlight = inFlight.has(key)
-  inFlight.add(key)
+  const release = hold(flightKey(input.widget, input.projectKey))
   try {
     await runAttention(services, wire, input)
   } finally {
-    if (!wasInFlight) inFlight.delete(key)
+    release()
   }
   return store.get(input.projectKey, input.widget)
 }
@@ -208,14 +228,15 @@ export const refreshWatchedAttention = async (
   widget: string
 ): Promise<number> => {
   const projectKeys = await attentionResultStore(services).projectKeys(widget)
+  const settings = await attentionSettings(services)
   const checks = await mapConcurrent(
     projectKeys,
     async (projectKey) => {
       const key = flightKey(widget, projectKey)
       if (inFlight.has(key)) return 0
-      inFlight.add(key)
+      const release = hold(key)
       try {
-        await runAttention(services, wire, { projectKey, widget })
+        await runAttention(services, wire, { projectKey, widget }, { settings })
         return 1
       } catch (error) {
         services.logger?.error(
@@ -224,10 +245,10 @@ export const refreshWatchedAttention = async (
         )
         return 0
       } finally {
-        inFlight.delete(key)
+        release()
       }
     },
-    { concurrency: (await attentionSettings(services)).refreshConcurrency }
+    { concurrency: settings.refreshConcurrency }
   )
   return checks.reduce<number>((a, b) => a + b, 0)
 }

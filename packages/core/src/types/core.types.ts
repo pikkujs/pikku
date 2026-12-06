@@ -140,7 +140,7 @@ export type CoreConfig<Config extends Record<string, unknown> = {}> = {
   }
 
   workflow?: Partial<WorkflowServiceConfig>
-  /** How attention checks run; a value left out comes from its Pikku variable, then the default. */
+  /** How attention checks run; a Pikku variable wins over it, and a value set by neither takes the default. */
   attention?: Partial<AttentionConfig>
   webhook?: WebhookServiceConfig
   postgres?: PostgresConfig
@@ -382,6 +382,8 @@ export type PikkuWire<
   /** This invocation's place in the trace, when it has a W3C one. */
   trace: TraceContext
   functionId: string
+  /** Aborted when the caller gives up on this call (an attention check that timed out), so the function can stop. */
+  signal: AbortSignal
   addonNamespace: string
   http: PikkuHTTP<In>
   mcp: PikkuMCP<MCPTools>

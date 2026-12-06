@@ -90,7 +90,7 @@ The schedule refreshes the projects that have asked (through `refreshAttention`)
 
 ## Tuning
 
-A check is tried a few times, cut off if a try hangs, and a scheduled tick checks a few projects at once. None of that is fixed in code: set these variables (they appear in Studio's variables list), or leave them for the defaults.
+A check is tried a few times, cut off if a try hangs, and a scheduled tick checks a few projects at once. None of that is fixed in code: set these variables, set `config.attention`, or leave them for the defaults. The order is variable, then `config.attention`, then default; a blank or out-of-range value counts as unset. The variables are listed in Studio only when `pikku-admin` is installed; without it they and the defaults still apply.
 
 | Variable                        | Default  | What it does                                                                      |
 | ------------------------------- | -------- | --------------------------------------------------------------------------------- |
