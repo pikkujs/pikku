@@ -2,6 +2,7 @@ import {
   holdLease,
   LeaseLostError,
   LeaseTakenError,
+  type Lease,
   type LeaseService,
 } from '../../services/lease-service.js'
 
@@ -38,5 +39,37 @@ export const nullWhenStepHeld = async <T>(
       return null
     }
     throw error
+  }
+}
+
+/**
+ * `holdWorkflowLease` for a run's own key. Once the pass has released it, a run
+ * that `isSettled` will never be orchestrated again, so its lease row is
+ * deleted rather than left behind released.
+ */
+export const holdRunLease = async <T>(
+  service: object,
+  leases: LeaseService | undefined,
+  key: string,
+  fn: () => Promise<T>,
+  isSettled: () => Promise<boolean>
+): Promise<T> => {
+  let held: Lease | undefined
+  const forgetWhenSettled = async () => {
+    if (!held || !leases?.forget) return
+    try {
+      if (await isSettled()) await leases.forget(held)
+    } catch {
+      // Housekeeping only: a row left behind is swept later and harms nothing.
+    }
+  }
+  if (!leases) return holdWorkflowLease(service, leases, key, fn)
+  try {
+    return await holdLease(leases, key, (lease) => {
+      held = lease
+      return fn()
+    })
+  } finally {
+    await forgetWhenSettled()
   }
 }

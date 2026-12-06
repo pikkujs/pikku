@@ -172,6 +172,80 @@ describe('the workflow run lease', () => {
     assert.equal((await service.getRun(runId))?.status, 'running')
   })
 
+  test('concurrent wake-ups for a held run fold into one pending retry', async () => {
+    const { logger } = logs()
+    const leases = new InMemoryLeaseService()
+    pikkuState(null, 'package', 'singletonServices', {
+      logger,
+      queueService,
+    } as any)
+    registerFlow('dsl', async () => {})
+    const service = new LeasedWorkflowService(leases)
+    const runId = await service.createRun('flow', {}, false, 'flow-hash', {
+      type: 'test',
+    })
+    const holder = await leases.acquire(
+      `workflow-run:${runId}`,
+      'another-worker',
+      60_000
+    )
+
+    await Promise.all(
+      Array.from({ length: 40 }, () =>
+        service.orchestrateWorkflow(runId, {} as any)
+      )
+    )
+    assert.equal(queued.length, 1, 'duplicate wake-ups each requeued')
+
+    // More duplicates before the retry is due still add nothing.
+    await service.orchestrateWorkflow(runId, {} as any)
+    assert.equal(queued.length, 1)
+
+    // The retry fires while the holder still has the run: it re-arms once.
+    const realNow = Date.now
+    Date.now = () => realNow() + RUN_LEASE_RETRY_MS + 1
+    try {
+      await service.orchestrateWorkflow(runId, {} as any)
+      assert.equal(queued.length, 2)
+      await service.orchestrateWorkflow(runId, {} as any)
+      assert.equal(queued.length, 2)
+    } finally {
+      Date.now = realNow
+    }
+
+    // Once the holder is gone the retry settles the run and nothing is left.
+    await leases.release(holder!)
+    await service.orchestrateWorkflow(runId, {} as any)
+    assert.equal(queued.length, 2, 'a won pass left a retry loop behind')
+    assert.equal((await service.getRun(runId))?.status, 'completed')
+  })
+
+  test('a run that reached a final status leaves no lease row behind', async () => {
+    const { logger } = logs()
+    const leases = new InMemoryLeaseService()
+    pikkuState(null, 'package', 'singletonServices', {
+      logger,
+      queueService,
+    } as any)
+    registerFlow('dsl', async () => 'done')
+    const service = new LeasedWorkflowService(leases)
+    const runId = await service.createRun('flow', {}, false, 'flow-hash', {
+      type: 'test',
+    })
+
+    await service.orchestrateWorkflow(runId, {} as any)
+    assert.equal((await service.getRun(runId))?.status, 'completed')
+    // A duplicate wake-up for the finished run must not recreate the row.
+    await service.orchestrateWorkflow(runId, {} as any)
+
+    const next = await leases.acquire(`workflow-run:${runId}`, 'probe', 1000)
+    assert.equal(
+      next?.token,
+      1,
+      'the released row of a finished run is still there'
+    )
+  })
+
   test('a graph run is orchestrated under the run lease', async () => {
     const { logger } = logs()
     const leases = new InMemoryLeaseService()

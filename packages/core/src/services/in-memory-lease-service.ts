@@ -38,6 +38,13 @@ export class InMemoryLeaseService implements LeaseService {
     }
   }
 
+  async forget(lease: Lease): Promise<void> {
+    const current = this.leases.get(lease.key)
+    if (this.holds(current, lease) && this.lapsed(current!)) {
+      this.leases.delete(lease.key)
+    }
+  }
+
   async get(key: string): Promise<Lease | null> {
     const current = this.leases.get(key)
     if (!current || this.lapsed(current)) return null

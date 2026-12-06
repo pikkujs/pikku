@@ -20,6 +20,13 @@ export interface LeaseService {
   refresh(lease: Lease, ttlMs: number): Promise<Lease | null>
   release(lease: Lease): Promise<void>
   get(key: string): Promise<Lease | null>
+  /**
+   * Delete the row of a lease this holder has released, so a key that will not
+   * be taken again (a finished run) leaves nothing behind. A no-op once anyone
+   * else holds the key. A service that keeps no row for a released lease need
+   * not implement it.
+   */
+  forget?(lease: Lease): Promise<void>
 }
 
 /** Thrown by `holdLease` when another holder already has the key. */

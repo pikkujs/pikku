@@ -105,6 +105,16 @@ export class KyselyLeaseService implements LeaseService {
       .execute()
   }
 
+  async forget(lease: Lease) {
+    await this.db
+      .deleteFrom('pikkuLease')
+      .where('key', '=', lease.key)
+      .where('holder', '=', lease.holder)
+      .where('token', '=', lease.token)
+      .where('expiresAt', '<=', this.nowMs())
+      .execute()
+  }
+
   async get(key: string) {
     const row = await this.db
       .selectFrom('pikkuLease')
