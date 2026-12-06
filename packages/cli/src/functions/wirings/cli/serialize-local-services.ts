@@ -303,6 +303,7 @@ ${localCLI ? cliOnlyServices : ''}    queueService,
     agentStorage: undefined,
     agentRunState: new InMemoryAgentRunStateService(),
     agentRunService: undefined,
+    cache: new InMemoryCacheService(),
     analyticsSinks: analyticsSinks ?? createAnalyticsSinks(),
     ...(kysely ? { kysely } : {}),
     ...hostServices,
@@ -385,11 +386,12 @@ export const createLocalServices = async (
   const featureFlags = kysely
     ? await initOrWarn(new KyselyFeatureFlagStore(kysely), 'featureFlags', warnLogger)
     : undefined
-  // The cache lives in the database when there is one; without its table it is
-  // dropped and \`defineCache\` falls back to the in-process default.
-  const cache = kysely
-    ? await initOrWarn(new KyselyCacheService(kysely), 'cache', warnLogger)
-    : undefined
+  // The cache lives in the database when there is one, and in memory when
+  // there is none or its table is not migrated yet.
+  const cache =
+    (kysely
+      ? await initOrWarn(new KyselyCacheService(kysely), 'cache', warnLogger)
+      : undefined) ?? new InMemoryCacheService()
   const analyticsSinks = hostAnalyticsSinks ?? createAnalyticsSinks()
   const analyticsDatabase = kysely
     ? await initOrWarn(new KyselyAnalyticsService(kysely), 'analyticsSinks', warnLogger)
@@ -499,7 +501,7 @@ ${localCLI ? cliOnlyServices : ''}    queueService,
     agentRunService,
     ...(virtualUserRunStore ? { virtualUserRunStore } : {}),
     ...(virtualUserScheduleStore ? { virtualUserScheduleStore } : {}),
-    ...(cache ? { cache } : {}),
+    cache,
     ...(featureFlags ? { featureFlags } : {}),
     analyticsSinks,
     ...(kysely ? { kysely } : {}),
@@ -575,6 +577,7 @@ export const serializeLocalServices = ({
     ...(database && engine
       ? [`import type { LeaseService } from '@pikku/core/services'`]
       : []),
+    `import { InMemoryCacheService } from '@pikku/core/cache'`,
     `import { createAnalyticsSinks } from '@pikku/core/analytics'`,
     `import type { AnalyticsSinkRegistry } from '@pikku/core/analytics'`,
     `import { InMemoryQueueService } from '@pikku/core/services/in-memory-queue'`,

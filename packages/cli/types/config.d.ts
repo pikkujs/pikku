@@ -386,6 +386,12 @@ export interface PikkuCLICoreOutputFiles {
   // Variables metadata JSON
   variablesMetaJsonFile: string
 
+  // Caches (generated CachesMap and TypedCacheService)
+  cachesFile: string
+
+  // Caches metadata JSON
+  cachesMetaJsonFile: string
+
   outgoingWebhooksFile: string
 
   outgoingWebhooksMetaJsonFile: string

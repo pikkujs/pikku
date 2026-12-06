@@ -40,6 +40,7 @@ export const bootstrap = pikkuVoidFunc({
     await rpc.invoke('pikkuSecretDefinitionTypes')
     await rpc.invoke('pikkuKeyPairDefinitionTypes')
     await rpc.invoke('pikkuVariableDefinitionTypes')
+    await rpc.invoke('pikkuCaches', { bootstrap: true })
     await rpc.invoke('pikkuScopeDefinitionTypes')
     await rpc.invoke('pikkuAnalyticsDefinitionTypes')
     await rpc.invoke('pikkuUtilsTypes')

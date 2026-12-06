@@ -155,12 +155,12 @@ describe('the workflow services', () => {
     )
   })
 
-  test('with a database the cache is the Kysely one, without it there is none', () => {
+  test('with a database the cache is the Kysely one, falling back to memory; without one it is in memory', () => {
     assert.match(emit(), /new KyselyCacheService\(kysely\)/)
-    assert.doesNotMatch(
-      emit({ database: false, localCLI: undefined }),
-      /KyselyCacheService/
-    )
+    assert.match(emit(), /\?\? new InMemoryCacheService\(\)/)
+    const memory = emit({ database: false, localCLI: undefined })
+    assert.doesNotMatch(memory, /KyselyCacheService/)
+    assert.match(memory, /cache: new InMemoryCacheService\(\)/)
   })
 
   test('no database: in memory, one instance under both names', () => {
@@ -390,7 +390,7 @@ describe('the generated createLocalServices', async () => {
     assert.strictEqual(services.kysely, undefined)
     assert.strictEqual(services.scopeService, undefined)
     assert.strictEqual(services.featureFlags, undefined)
-    assert.strictEqual(services.cache, undefined)
+    assert.strictEqual(services.cache.constructor.name, 'InMemoryCacheService')
   })
 
   /**
