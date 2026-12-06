@@ -60,6 +60,18 @@ Set `cache` in `createSingletonServices` for anything shared:
 | `RedisCacheService`        | Hot keys, many writers, several instances.      |
 | `CloudflareKVCacheService` | The app runs on Workers.                        |
 
+### Addons
+
+An addon that uses a cache (it declares one with `defineCache`, or a function destructures `cache`) gets its own generated `TypedCacheService` from its own build. It forwards the host's `cache` and wraps it in `createSingletonServices`:
+
+```typescript
+export const createSingletonServices = pikkuAddonServices(
+  async (_config, { cache }) => ({ cache: new TypedCacheService(cache) })
+)
+```
+
+The host hands it the backend scoped to the namespace the addon is wired under, so its keys are `<namespace>:<prefix>:<key>` and never meet the host's or another addon's, even under the same prefix. An addon that uses no cache gets no caches file and nothing is scoped.
+
 ### Kysely
 
 ```typescript
