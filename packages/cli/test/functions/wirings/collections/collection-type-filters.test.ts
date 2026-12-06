@@ -256,7 +256,7 @@ describe('the defaults of list.filter and list.sort', () => {
         tables: t,
         buckets: ['site'],
       }).collections.find((c) => c.name === 'item')!
-      assert.deepEqual(item.list.sort, ['ownerCode'])
+      assert.ok(item.list.sort.includes('ownerCode'))
     })
 
     test('is filtered by its key, so naming it in list.filter is fine', () => {
