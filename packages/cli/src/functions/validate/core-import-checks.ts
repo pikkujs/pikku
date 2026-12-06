@@ -19,9 +19,16 @@ import type {
  * too.
  *
  * `db/collections.ts` names `@pikku/core/collections`: the CLI loads that file to generate from
- * it, before there is a leaf to name.
+ * it, before there is a leaf to name. `db/tables.ts` is loaded the same way by
+ * `pikku db generate` and codegen, and `@pikku/core/db` also holds the column
+ * annotation types (`ColumnAnnotation`, `TableAnnotations`) an app imports —
+ * `defineTables` and those types have no `#pikku` leaf.
  */
-const ALLOWED_SUBPATHS = ['@pikku/core/services', '@pikku/core/collections']
+const ALLOWED_SUBPATHS = [
+  '@pikku/core/services',
+  '@pikku/core/collections',
+  '@pikku/core/db',
+]
 
 const isAllowed = (specifier: string) =>
   ALLOWED_SUBPATHS.some(
@@ -155,7 +162,7 @@ export const runCoreImportChecks = async (
         path: file,
         fixHint: alias
           ? `Import the same names from '${alias}'`
-          : `Nothing in '#pikku' carries these names yet — that is a gap in what the CLI emits, so please open an issue naming them. '@pikku/core/services' is the one subpath an app may name, for the service implementations it picks in bootstrap. To keep the import meanwhile, set "lint": { "coreImport": "off" } in pikku.config.json`,
+          : `Nothing in '#pikku' carries these names yet — that is a gap in what the CLI emits, so please open an issue naming them. The subpaths an app may name are '@pikku/core/services' (the service implementations it picks in bootstrap), '@pikku/core/collections' (db/collections.ts) and '@pikku/core/db' (db/tables.ts and column annotations). To keep the import meanwhile, set "lint": { "coreImport": "off" } in pikku.config.json`,
       })
     }
   }

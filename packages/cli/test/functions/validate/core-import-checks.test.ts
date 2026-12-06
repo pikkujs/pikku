@@ -144,6 +144,32 @@ describe('core import checks', () => {
     assert.match(findings[0]!.message, /@pikku\/core\/scope/)
   })
 
+  test('accepts the table declaration and column annotation types, and nothing else', async () => {
+    const root = await project()
+    await write(
+      root,
+      'db/tables.ts',
+      `import { defineTables } from '@pikku/core/db'\n` +
+        `import type { ColumnAnnotation } from '@pikku/core/db/annotations'\n`
+    )
+    await write(root, 'db/other.ts', `import x from '@pikku/core/function'\n`)
+    await write(root, 'db/more.ts', `import x from '@pikku/core/dbx'\n`)
+
+    const findings = await runCoreImportChecks(root)
+    assert.equal(findings.length, 2)
+    assert.match(findings[0]!.message, /@pikku\/core\/(function|dbx)/)
+    assert.ok(findings.every((f) => !/tables\.ts/.test(f.message)))
+  })
+
+  test('names every allowed subpath in the no-leaf hint', async () => {
+    const root = await project()
+    await write(root, 'src/a.ts', `import x from '@pikku/core/utils'\n`)
+
+    const hint = (await runCoreImportChecks(root))[0]!.fixHint
+    for (const s of ['services', 'collections', 'db'])
+      assert.ok(hint.includes(`'@pikku/core/${s}'`), s)
+  })
+
   test('accepts the alias', async () => {
     const root = await project()
     await write(
