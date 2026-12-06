@@ -4,7 +4,7 @@
  * while still enforcing DSL rules for control flow.
  */
 
-import { pikkuWorkflowComplexFunc } from '../../../.pikku/workflow/pikku-workflow-types.gen.js'
+import { pikkuWorkflowComplexFunc } from '#pikku/workflow/pikku-workflow-types.gen.js'
 
 export const complexInlineWorkflow = pikkuWorkflowComplexFunc<
   { email: string; name: string },

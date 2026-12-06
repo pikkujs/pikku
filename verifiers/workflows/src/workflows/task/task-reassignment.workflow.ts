@@ -3,7 +3,7 @@
  * Demonstrates reassigning a task to a new user with notifications
  */
 
-import { pikkuWorkflowFunc } from '../../../.pikku/workflow/pikku-workflow-types.gen.js'
+import { pikkuWorkflowFunc } from '#pikku/workflow/pikku-workflow-types.gen.js'
 
 /**
  * Task reassignment workflow

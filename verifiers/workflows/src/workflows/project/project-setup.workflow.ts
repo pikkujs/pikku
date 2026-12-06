@@ -3,7 +3,7 @@
  * Demonstrates project creation with initial tasks
  */
 
-import { pikkuWorkflowFunc } from '../../../.pikku/workflow/pikku-workflow-types.gen.js'
+import { pikkuWorkflowFunc } from '#pikku/workflow/pikku-workflow-types.gen.js'
 
 /**
  * Project setup workflow: create project and initial tasks

@@ -3,7 +3,7 @@
  * Demonstrates complex if/else chains and conditional logic
  */
 
-import { pikkuWorkflowFunc } from '../../../.pikku/workflow/pikku-workflow-types.gen.js'
+import { pikkuWorkflowFunc } from '#pikku/workflow/pikku-workflow-types.gen.js'
 
 /**
  * Complex conditional branching workflow

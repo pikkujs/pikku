@@ -3,7 +3,7 @@
  * Demonstrates task creation with user lookup and assignment
  */
 
-import { pikkuWorkflowFunc } from '../../../.pikku/workflow/pikku-workflow-types.gen.js'
+import { pikkuWorkflowFunc } from '#pikku/workflow/pikku-workflow-types.gen.js'
 
 /**
  * Task assignment workflow: create task, get user, assign

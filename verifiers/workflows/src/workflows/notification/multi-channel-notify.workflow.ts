@@ -3,7 +3,7 @@
  * Demonstrates parallel notifications across channels
  */
 
-import { pikkuWorkflowComplexFunc } from '../../../.pikku/workflow/pikku-workflow-types.gen.js'
+import { pikkuWorkflowComplexFunc } from '#pikku/workflow/pikku-workflow-types.gen.js'
 
 export const multiChannelNotifyWorkflow = pikkuWorkflowComplexFunc<
   {

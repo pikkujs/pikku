@@ -1,7 +1,7 @@
 import {
   useAnalytics,
   useFlag,
-} from '../.pikku/sdk/api/exposed/pikku-product.gen.js'
+} from '#pikku/sdk/api/exposed/pikku-product.gen.js'
 
 export const screen = () => {
   const analytics = useAnalytics()

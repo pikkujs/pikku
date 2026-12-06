@@ -3,7 +3,7 @@
  * Demonstrates project creation from templates (basic, agile, waterfall)
  */
 
-import { pikkuWorkflowFunc } from '../../../.pikku/workflow/pikku-workflow-types.gen.js'
+import { pikkuWorkflowFunc } from '#pikku/workflow/pikku-workflow-types.gen.js'
 
 /**
  * Project template setup workflow
