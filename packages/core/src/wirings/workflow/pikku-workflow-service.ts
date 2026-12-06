@@ -102,9 +102,11 @@ import {
   warnStepRerun,
 } from './workflow-step-claim.js'
 import {
+  forgetRunLeases,
   holdWorkflowLease,
   holdRunLease,
   isRunLeaseError,
+  LeaseRetryCoalescer,
   nullWhenStepHeld,
 } from './workflow-run-lease.js'
 import type { LeaseService } from '../../services/lease-service.js'
@@ -205,9 +207,7 @@ export abstract class PikkuWorkflowService implements WorkflowService {
    * has no competitor to exclude, overrides both locks and passes none.
    */
   protected readonly leaseService?: LeaseService
-
-  /** Runs with a lease-retry wake-up already queued in this process. */
-  private readonly leaseRetryPending = new Map<string, number>()
+  private readonly leaseRetries = new LeaseRetryCoalescer()
 
   protected readonly queueStrategy: 'per-workflow' | 'shared-groups'
   protected readonly queueConcurrency: number
@@ -378,6 +378,7 @@ export abstract class PikkuWorkflowService implements WorkflowService {
     if (WORKFLOW_TERMINAL_STATES.has(status)) {
       this.runExtension?.detachRunContext(id)
       this.releaseContext(id)
+      await forgetRunLeases(this.leaseService, [id])
     }
   }
 
@@ -546,16 +547,7 @@ export abstract class PikkuWorkflowService implements WorkflowService {
 
   /** One orchestration pass under the run's lease; never waits (see `holdWorkflowLease`). */
   async withRunLease<T>(id: string, fn: () => Promise<T>): Promise<T> {
-    return holdRunLease(
-      this,
-      this.leaseService,
-      `workflow-run:${id}`,
-      fn,
-      async () => {
-        const run = await this.getRun(id)
-        return !run || WORKFLOW_TERMINAL_STATES.has(run.status)
-      }
-    )
+    return holdRunLease(this, this.leaseService, id, fn)
   }
 
   /** `fn` under one step's lease; never waits (see `holdWorkflowLease`). */
@@ -752,6 +744,7 @@ export abstract class PikkuWorkflowService implements WorkflowService {
     leases: () => this.leaseService,
     listStepStates: (runId) => this.listStepStates(runId),
     withRunLease: (runId, fn) => this.withRunLease(runId, fn),
+    getRun: (runId) => this.getRun(runId),
     findStalledRunIds: (before, limit) => this.findStalledRunIds(before, limit),
     findUndispatchedSteps: this.findUndispatchedSteps.bind(this),
     findScheduledSteps: this.findScheduledSteps.bind(this),
@@ -1498,9 +1491,9 @@ export abstract class PikkuWorkflowService implements WorkflowService {
   ): Promise<void> {
     try {
       await this.runWorkflowJob(runId, rpcService)
-      this.leaseRetryPending.delete(runId)
+      this.leaseRetries.clear(runId)
     } catch (error: any) {
-      if (!isRunLeaseError(error)) this.leaseRetryPending.delete(runId)
+      if (!isRunLeaseError(error)) this.leaseRetries.clear(runId)
       if (
         error.name === 'WorkflowAsyncException' ||
         error.name === 'WorkflowCancelledException' ||
@@ -1509,35 +1502,13 @@ export abstract class PikkuWorkflowService implements WorkflowService {
         return
       }
 
-      // Another orchestrator holds the run. Its pass may already have read the
-      // state this message was sent to report, so the message cannot simply be
-      // dropped — and handing it back to the queue spends the retry budget the
-      // queue keeps for real failures, which a long pass exhausts. Wake the run
-      // again once the holder has had time to finish.
-      //
-      // One retry per run is enough, since a retry reads the state afresh, so a
-      // wake-up that loses while one is already pending folds into it. Without
-      // that, every duplicate wake-up requeued itself and they never shrank.
+      // The holder may have read this message's news already: wake the run
+      // again once it is done, not via the queue's retries (see the coalescer).
       if (isRunLeaseError(error)) {
-        // A wake-up before the pending retry is due is a duplicate of it. One
-        // after is the retry itself (or the retry was lost), so it re-arms.
-        const pendingSince = this.leaseRetryPending.get(runId)
-        if (
-          pendingSince !== undefined &&
-          Date.now() - pendingSince < RUN_LEASE_RETRY_MS
-        ) {
-          return
-        }
-        this.leaseRetryPending.set(runId, Date.now())
-        getSingletonServices()!.logger.info(
-          `Workflow run ${runId} is being orchestrated elsewhere; waking it again in ${RUN_LEASE_RETRY_MS}ms`
+        await this.leaseRetries.requeueOnce(
+          () => this.enqueueOrchestration(runId, undefined, RUN_LEASE_RETRY_MS),
+          runId
         )
-        try {
-          await this.enqueueOrchestration(runId, undefined, RUN_LEASE_RETRY_MS)
-        } catch (enqueueError) {
-          this.leaseRetryPending.delete(runId)
-          throw enqueueError
-        }
         return
       }
 

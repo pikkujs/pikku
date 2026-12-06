@@ -1,4 +1,4 @@
-import { describe, test, beforeEach } from 'node:test'
+import { describe, test, beforeEach, mock } from 'node:test'
 import assert from 'node:assert/strict'
 
 import { InMemoryWorkflowService } from '../../../src/wirings/workflow/in-memory-workflow-service.js'
@@ -10,6 +10,11 @@ import {
 } from '../../../src/services/lease-service.js'
 import { pikkuState, resetPikkuState } from '../../../src/pikku-state.js'
 import { RUN_LEASE_RETRY_MS } from '../../../src/wirings/workflow/workflow-constants.js'
+import {
+  LeaseRetryCoalescer,
+  RUN_LEASE_SWEEP_BATCH,
+  sweepRunLeases,
+} from '../../../src/wirings/workflow/workflow-run-lease.js'
 import { PikkuWorkflowService } from '../../../src/wirings/workflow/pikku-workflow-service.js'
 
 type Queued = { queue: string; data: unknown; delay?: number }
@@ -44,9 +49,12 @@ class LosingLeaseService extends InMemoryLeaseService {
 class LeasedWorkflowService extends InMemoryWorkflowService {
   protected override readonly leaseService: LeaseService | undefined
 
-  constructor(leaseService: LeaseService | undefined) {
+  constructor(leaseService: LeaseService | undefined, clock?: () => number) {
     super()
     this.leaseService = leaseService
+    if (clock) {
+      ;(this as any).leaseRetries = new LeaseRetryCoalescer(clock)
+    }
   }
 
   override withRunLease<T>(id: string, fn: () => Promise<T>): Promise<T> {
@@ -180,7 +188,8 @@ describe('the workflow run lease', () => {
       queueService,
     } as any)
     registerFlow('dsl', async () => {})
-    const service = new LeasedWorkflowService(leases)
+    let now = 1_000_000
+    const service = new LeasedWorkflowService(leases, () => now)
     const runId = await service.createRun('flow', {}, false, 'flow-hash', {
       type: 'test',
     })
@@ -202,16 +211,11 @@ describe('the workflow run lease', () => {
     assert.equal(queued.length, 1)
 
     // The retry fires while the holder still has the run: it re-arms once.
-    const realNow = Date.now
-    Date.now = () => realNow() + RUN_LEASE_RETRY_MS + 1
-    try {
-      await service.orchestrateWorkflow(runId, {} as any)
-      assert.equal(queued.length, 2)
-      await service.orchestrateWorkflow(runId, {} as any)
-      assert.equal(queued.length, 2)
-    } finally {
-      Date.now = realNow
-    }
+    now += RUN_LEASE_RETRY_MS + 1
+    await service.orchestrateWorkflow(runId, {} as any)
+    assert.equal(queued.length, 2)
+    await service.orchestrateWorkflow(runId, {} as any)
+    assert.equal(queued.length, 2)
 
     // Once the holder is gone the retry settles the run and nothing is left.
     await leases.release(holder!)
@@ -244,6 +248,80 @@ describe('the workflow run lease', () => {
       1,
       'the released row of a finished run is still there'
     )
+  })
+
+  test('a run that ends outside a leased pass loses its released lease row', async () => {
+    const { logger } = logs()
+    const leases = new InMemoryLeaseService()
+    pikkuState(null, 'package', 'singletonServices', {
+      logger,
+      queueService,
+    } as any)
+    registerFlow('dsl', async () => {})
+    const service = new LeasedWorkflowService(leases)
+    const runId = await service.createRun('flow', {}, false, 'flow-hash', {
+      type: 'test',
+    })
+    const key = `workflow-run:${runId}`
+    const first = await leases.acquire(key, 'earlier-pass', 1000)
+    await leases.release(first!)
+
+    await service.updateRunStatus(runId, 'failed', undefined, {
+      message: 'cancelled elsewhere',
+    } as any)
+
+    assert.equal((await leases.acquire(key, 'probe', 1000))?.token, 1)
+  })
+
+  test('a run that ends while a pass holds its lease keeps the live row', async () => {
+    const { logger } = logs()
+    const leases = new InMemoryLeaseService()
+    pikkuState(null, 'package', 'singletonServices', {
+      logger,
+      queueService,
+    } as any)
+    registerFlow('dsl', async () => {})
+    const service = new LeasedWorkflowService(leases)
+    const runId = await service.createRun('flow', {}, false, 'flow-hash', {
+      type: 'test',
+    })
+    const held = await leases.acquire(`workflow-run:${runId}`, 'pass', 60_000)
+
+    await service.updateRunStatus(runId, 'failed', undefined, {
+      message: 'x',
+    } as any)
+
+    assert.equal((await leases.get(held!.key))?.holder, 'pass')
+  })
+
+  test('the recovery pass deletes the released rows of finished and missing runs only', async () => {
+    const { logger } = logs()
+    const leases = new InMemoryLeaseService()
+    pikkuState(null, 'package', 'singletonServices', {
+      logger,
+      queueService,
+    } as any)
+    registerFlow('dsl', async () => {})
+    const service = new LeasedWorkflowService(leases)
+    const released = async (runId: string) => {
+      const lease = await leases.acquire(`workflow-run:${runId}`, 'p', 1000)
+      await leases.release(lease!)
+    }
+    const done = await service.createRun('flow', {}, false, 'flow-hash', {
+      type: 'test',
+    })
+    await service.updateRunStatus(done, 'completed', 'ok')
+    const running = await service.createRun('flow', {}, false, 'flow-hash', {
+      type: 'test',
+    })
+    await released(done)
+    await released(running)
+    await released('no-such-run')
+
+    await service.recoverWorkflows({ startup: false })
+
+    const left = await leases.listReleased!('workflow-run:', undefined, 100)
+    assert.deepEqual(left, [`workflow-run:${running}`])
   })
 
   test('a graph run is orchestrated under the run lease', async () => {
@@ -339,5 +417,149 @@ describe('the workflow step lock', () => {
 
     assert.equal(claimed?.status, 'running')
     assert.equal(await leases.get(`workflow-step:${runId}:charge`), null)
+  })
+})
+
+describe('LeaseRetryCoalescer', () => {
+  test('a duplicate inside the retry delay is dropped, one after it re-arms', () => {
+    let now = 0
+    const retries = new LeaseRetryCoalescer(() => now, 1000)
+    assert.equal(retries.arm('run'), true)
+    assert.equal(retries.arm('run'), false)
+    now = 999
+    assert.equal(retries.arm('run'), false)
+    now = 1000
+    assert.equal(retries.arm('run'), true)
+  })
+
+  test('a duplicate awaiting one step never folds into a retry for another', () => {
+    const retries = new LeaseRetryCoalescer(() => 0, 1000)
+    assert.equal(retries.arm('run', { stepName: 'a', attempt: 1 }), true)
+    assert.equal(retries.arm('run', { stepName: 'a', attempt: 1 }), false)
+    assert.equal(retries.arm('run', { stepName: 'b', attempt: 1 }), true)
+    assert.equal(retries.arm('run', { stepName: 'a', attempt: 2 }), true)
+    assert.equal(retries.arm('run'), true, 'the run-level key is its own')
+  })
+
+  test('clear forgets the entry, scoped to the same key', () => {
+    const retries = new LeaseRetryCoalescer(() => 0, 1000)
+    retries.arm('run')
+    retries.arm('run', { stepName: 'a', attempt: 1 })
+    retries.clear('run')
+    assert.equal(retries.arm('run'), true)
+    assert.equal(retries.arm('run', { stepName: 'a', attempt: 1 }), false)
+  })
+
+  test('a requeue that fails un-arms, so the retry of that message is not dropped', async () => {
+    pikkuState(null, 'package', 'singletonServices', {
+      logger: logs().logger,
+    } as any)
+    const retries = new LeaseRetryCoalescer(() => 0, 1000)
+    await assert.rejects(
+      retries.requeueOnce(async () => {
+        throw new Error('queue down')
+      }, 'run'),
+      /queue down/
+    )
+    assert.equal(retries.size, 0)
+  })
+
+  test('an entry whose retry never came back is pruned after twice the delay', () => {
+    mock.timers.enable({ apis: ['setTimeout'] })
+    try {
+      const retries = new LeaseRetryCoalescer(() => 5, 1000)
+      retries.arm('a')
+      retries.arm('b')
+      assert.equal(retries.size, 2)
+      mock.timers.tick(1999)
+      assert.equal(retries.size, 2)
+      mock.timers.tick(1)
+      assert.equal(retries.size, 0)
+    } finally {
+      mock.timers.reset()
+    }
+  })
+
+  test('a pruning timer does not delete an entry armed again since', () => {
+    mock.timers.enable({ apis: ['setTimeout'] })
+    try {
+      let now = 0
+      const retries = new LeaseRetryCoalescer(() => now, 1000)
+      retries.arm('a')
+      now = 1500
+      mock.timers.tick(1500)
+      assert.equal(retries.arm('a'), true)
+      mock.timers.tick(500)
+      assert.equal(retries.size, 1, 'the first timer removed the newer entry')
+    } finally {
+      mock.timers.reset()
+    }
+  })
+})
+
+describe('sweepRunLeases', () => {
+  const release = async (leases: InMemoryLeaseService, key: string) => {
+    const lease = await leases.acquire(key, 'p', 1000)
+    await leases.release(lease!)
+  }
+
+  test('deletes released rows of runs that are over or missing, in batches', async () => {
+    const leases = new InMemoryLeaseService()
+    const total = RUN_LEASE_SWEEP_BATCH * 2 + 50
+    for (let i = 0; i < total; i++) {
+      await release(leases, `workflow-run:r${String(i).padStart(4, '0')}`)
+    }
+    await release(leases, 'workflow-step:r0000:x')
+    const live = await leases.acquire('workflow-run:live', 'p', 60_000)
+    let forgetCalls = 0
+    const forgetReleased = leases.forgetReleased.bind(leases)
+    leases.forgetReleased = async (keys) => {
+      forgetCalls++
+      assert.ok(keys.length <= RUN_LEASE_SWEEP_BATCH)
+      return forgetReleased(keys)
+    }
+
+    const { forgotten, next } = await sweepRunLeases(leases, async (id) =>
+      id === 'r0001' ? 'running' : id.startsWith('r') ? 'completed' : undefined
+    )
+
+    assert.equal(forgotten, total - 1)
+    assert.equal(next, undefined)
+    assert.equal(forgetCalls, 3)
+    assert.deepEqual(
+      await leases.listReleased!('workflow-run:', undefined, 10),
+      ['workflow-run:r0001']
+    )
+    assert.equal(
+      (await leases.listReleased!('workflow-step:', undefined, 10)).length,
+      1,
+      'a key outside the prefix was touched'
+    )
+    assert.equal((await leases.get('workflow-run:live'))?.holder, live!.holder)
+  })
+
+  test('hands back where to resume when the pass reaches its cap', async () => {
+    const leases = new InMemoryLeaseService()
+    for (let i = 0; i < 2_500; i++) {
+      await release(leases, `workflow-run:r${String(i).padStart(4, '0')}`)
+    }
+    const first = await sweepRunLeases(leases, async () => 'running')
+    assert.equal(first.forgotten, 0)
+    assert.ok(first.next)
+    const second = await sweepRunLeases(
+      leases,
+      async () => 'completed',
+      first.next
+    )
+    assert.equal(second.forgotten, 2_500 - 2_000)
+    assert.equal(second.next, undefined)
+  })
+
+  test('does nothing on a lease service that cannot list released rows', async () => {
+    const leases = { acquire: async () => null } as unknown as LeaseService
+    assert.deepEqual(await sweepRunLeases(leases, async () => undefined), {
+      forgotten: 0,
+      next: undefined,
+    })
   })
 })

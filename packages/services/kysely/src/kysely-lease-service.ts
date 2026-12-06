@@ -115,6 +115,27 @@ export class KyselyLeaseService implements LeaseService {
       .execute()
   }
 
+  async forgetReleased(keys: string[]) {
+    if (keys.length === 0) return
+    await this.db
+      .deleteFrom('pikkuLease')
+      .where('key', 'in', keys)
+      .where('expiresAt', '<=', this.nowMs())
+      .execute()
+  }
+
+  /** `prefix` is matched with `LIKE`, so it must not contain `%` or `_`. */
+  async listReleased(prefix: string, after: string | undefined, limit: number) {
+    let query = this.db
+      .selectFrom('pikkuLease')
+      .select('key')
+      .where('key', 'like', `${prefix}%`)
+      .where('expiresAt', '<=', this.nowMs())
+    if (after !== undefined) query = query.where('key', '>', after)
+    const rows = await query.orderBy('key').limit(limit).execute()
+    return rows.map((row) => row.key)
+  }
+
   async get(key: string) {
     const row = await this.db
       .selectFrom('pikkuLease')

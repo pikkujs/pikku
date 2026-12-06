@@ -125,4 +125,63 @@ describe('KyselyWorkflowService wake-ups on sqlite', () => {
     await leases.forget(b!)
     assert.deepEqual(await leaseRows(), [])
   })
+
+  test('listReleased and forgetReleased only see unheld rows under the prefix', async () => {
+    const a = await leases.acquire('workflow-run:a', 'x', 60_000)
+    const b = await leases.acquire('workflow-run:b', 'x', 60_000)
+    const c = await leases.acquire('workflow-run:c', 'x', 60_000)
+    const step = await leases.acquire('workflow-step:a:s', 'x', 60_000)
+    await leases.release(b!)
+    await leases.release(c!)
+    await leases.release(step!)
+
+    assert.deepEqual(
+      await leases.listReleased('workflow-run:', undefined, 10),
+      ['workflow-run:b', 'workflow-run:c']
+    )
+    assert.deepEqual(
+      await leases.listReleased('workflow-run:', 'workflow-run:b', 10),
+      ['workflow-run:c']
+    )
+    assert.deepEqual(await leases.listReleased('workflow-run:', undefined, 1), [
+      'workflow-run:b',
+    ])
+
+    await leases.forgetReleased(['workflow-run:a', 'workflow-run:b'])
+    assert.deepEqual(
+      (await leaseRows()).map((row) => row.key).sort(),
+      ['workflow-run:a', 'workflow-run:c', 'workflow-step:a:s'],
+      'a held row was deleted, or one outside the keys'
+    )
+    assert.equal((await leases.get(a!.key))?.holder, 'x')
+  })
+
+  test('a recovery pass sweeps released rows of finished and missing runs, not live ones', async () => {
+    const done = await newRun()
+    await service.updateRunStatus(done, 'completed', 'ok')
+    const running = await newRun()
+    for (const id of [done, running, 'no-such-run']) {
+      const lease = await leases.acquire(`workflow-run:${id}`, 'p', 60_000)
+      await leases.release(lease!)
+    }
+    // updateRunStatus ran before the row existed, so only the sweep can clear it.
+    await service.recoverWorkflows({ startup: false })
+
+    const keys = (await leaseRows()).map((row) => row.key)
+    assert.ok(keys.includes(`workflow-run:${running}`))
+    assert.ok(!keys.includes(`workflow-run:${done}`))
+    assert.ok(!keys.includes('workflow-run:no-such-run'))
+  })
+
+  test('cancelling a run deletes its released lease row', async () => {
+    const runId = await newRun()
+    const lease = await leases.acquire(`workflow-run:${runId}`, 'p', 60_000)
+    await leases.release(lease!)
+
+    await service.updateRunStatus(runId, 'failed', undefined, {
+      message: 'cancelled',
+    } as any)
+
+    assert.deepEqual(await leaseRows(), [])
+  })
 })
