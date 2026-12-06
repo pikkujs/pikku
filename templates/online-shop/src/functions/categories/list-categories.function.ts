@@ -1,15 +1,5 @@
-import { z } from 'zod'
 import { pikkuSessionlessFunc } from '#pikku/function'
-import { categoriesCache } from './categories-cache.js'
-
-export const ListCategoriesOutput = z.array(
-  z.object({
-    categoryId: z.string(),
-    name: z.string(),
-    slug: z.string(),
-    description: z.string().nullable(),
-  })
-)
+import { categoriesCache, ListCategoriesOutput } from './categories-cache.js'
 
 // @snippet start listCategories
 export const listCategories = pikkuSessionlessFunc({

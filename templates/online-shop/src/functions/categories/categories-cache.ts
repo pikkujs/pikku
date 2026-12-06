@@ -1,5 +1,14 @@
 import { defineCache } from '@pikku/core/cache'
-import { ListCategoriesOutput } from './list-categories.function.js'
+import { z } from 'zod'
+
+export const ListCategoriesOutput = z.array(
+  z.object({
+    categoryId: z.string(),
+    name: z.string(),
+    slug: z.string(),
+    description: z.string().nullable(),
+  })
+)
 
 // @snippet start cache
 export const categoriesCache = defineCache({

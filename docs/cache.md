@@ -35,7 +35,7 @@ A handle takes the `cache` service as its first argument, so a function destruct
 
 ## The `cache` service
 
-Without a `cache` service, an in-process LRU is used. It is right for one process and for dev, and wrong across instances. `config.cache.maxEntries` (default 10,000) sets how many entries it keeps, and the `PIKKU_CACHE_MAX_ENTRIES` variable overrides it.
+Without a `cache` service, an in-process LRU is used. It is right for one process and for dev, and wrong across instances. `config.cache.maxEntries` (default 10,000) sets how many entries it keeps, and the `PIKKU_CACHE_MAX_ENTRIES` variable (read from the `variables` service) overrides it. The Kysely cache applies the same limit when it sweeps.
 
 `pikku dev` uses the Kysely cache when the project has a database.
 
@@ -54,7 +54,7 @@ const cache = new KyselyCacheService(kysely)
 await cache.init()
 ```
 
-Rows live in `pikku_cache` with an expiry in epoch milliseconds. An expired row reads as a miss and is deleted when read. `init()` also starts a sweep that deletes every expired row once a minute; the interval is `config.cache.sweepIntervalMs`, overridden by the `PIKKU_CACHE_SWEEP_INTERVAL_MS` variable. The timer does not keep the process alive and `stop()` ends it (the server stops singleton services on shutdown). `deleteExpired()` runs one sweep and returns how many rows it deleted.
+Rows live in `pikku_cache` with an expiry in epoch milliseconds. An expired row reads as a miss and is deleted when read. `init()` also starts a sweep once a minute (`sweepIntervalMs` constructor option) that deletes every expired row, then the rows closest to expiry beyond `maxEntries`. The timer does not keep the process alive and `stop()` ends it (the server stops singleton services on shutdown). `deleteExpired()` runs one sweep and returns how many rows it deleted.
 
 On MySQL the key is `varchar(255)`, so a key over 255 characters fails at insert. Move to Redis or KV once keys get hot or many writers share them.
 

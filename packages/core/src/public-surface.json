@@ -317,7 +317,7 @@
   "./cache": [
     "InMemoryCacheService",
     "assertCacheTtl",
-    "cacheSetting",
+    "cacheMaxEntries",
     "decodeCacheValue",
     "defineCache",
     "encodeCacheValue"

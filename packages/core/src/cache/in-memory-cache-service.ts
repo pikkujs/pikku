@@ -4,10 +4,7 @@ import {
   encodeCacheValue,
   type CacheService,
 } from './cache-service.js'
-import { cacheSetting } from './cache-settings.js'
-
-/** Entries kept before the least recently used is evicted. */
-const DEFAULT_MAX_ENTRIES = 10_000
+import { cacheMaxEntries } from './cache-max-entries.js'
 
 /**
  * Keeps entries in this process only: they are lost on restart and not shared
@@ -20,12 +17,11 @@ const DEFAULT_MAX_ENTRIES = 10_000
 export class InMemoryCacheService implements CacheService {
   // Map order is the LRU order: the first key is the least recently used.
   private entries = new Map<string, { text: string; expiresAt: number }>()
-  private maxEntries: number
+  private maxEntries?: number
   private now: () => number
 
   constructor(options: { maxEntries?: number; now?: () => number } = {}) {
-    this.maxEntries =
-      options.maxEntries ?? cacheSetting('maxEntries') ?? DEFAULT_MAX_ENTRIES
+    this.maxEntries = options.maxEntries
     this.now = options.now ?? Date.now
   }
 
@@ -47,7 +43,8 @@ export class InMemoryCacheService implements CacheService {
     const text = encodeCacheValue(value)
     this.entries.delete(key)
     this.entries.set(key, { text, expiresAt: this.now() + options.ttl })
-    while (this.entries.size > this.maxEntries) {
+    const max = (this.maxEntries ??= await cacheMaxEntries())
+    while (this.entries.size > max) {
       this.entries.delete(this.entries.keys().next().value as string)
     }
   }

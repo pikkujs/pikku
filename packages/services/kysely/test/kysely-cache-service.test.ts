@@ -12,8 +12,9 @@ import {
 import Database from 'better-sqlite3'
 import { PGlite } from '@electric-sql/pglite'
 import assert from 'node:assert/strict'
-import { test } from 'node:test'
+import { after, test } from 'node:test'
 import type { CacheService } from '@pikku/core/cache'
+import { pikkuState } from '@pikku/core/state'
 import { defineServiceTests } from '@pikku/test'
 import { SerializePlugin } from '../src/serialize-plugin.js'
 import type { KyselyPikkuDB } from '../src/kysely-tables.js'
@@ -83,8 +84,14 @@ const rows = (db: Kysely<KyselyPikkuDB>) =>
   db.selectFrom('pikkuCache').select('key').execute()
 
 for (const [name, database] of Object.entries(databases)) {
-  const create = (): Promise<CacheService> => kyselyCache(database())
+  const created: KyselyCacheService[] = []
+  const create = async (): Promise<CacheService> => {
+    const cache = await kyselyCache(database())
+    created.push(cache)
+    return cache
+  }
   defineServiceTests({ name, services: { cacheService: create } })
+  after(() => Promise.all(created.map((cache) => cache.stop())))
 
   test(`an expired row reads as a miss and is deleted [${name}]`, async () => {
     let now = 1_000
@@ -108,6 +115,21 @@ for (const [name, database] of Object.entries(databases)) {
     now = 1_100
     assert.equal(await cache.deleteExpired(), 2)
     assert.deepEqual(await rows(db), [{ key: 'live' }])
+    await cache.stop()
+  })
+
+  test(`the sweep trims the rows closest to expiry past maxEntries [${name}]`, async () => {
+    const db = database()
+    const cache = await kyselyCache(db, { sweepIntervalMs: 20 })
+    for (let i = 0; i < 3; i++) {
+      await cache.set(`k${i}`, 1, { ttl: 100_000 + i * 1000 })
+    }
+    pikkuState(null, 'package', 'singletonServices', {
+      config: { cache: { maxEntries: 2 } },
+    } as any)
+    await new Promise((r) => setTimeout(r, 120))
+    pikkuState(null, 'package', 'singletonServices', undefined as any)
+    assert.deepEqual((await rows(db)).map((r) => r.key).sort(), ['k1', 'k2'])
     await cache.stop()
   })
 

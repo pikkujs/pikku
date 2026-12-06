@@ -4,7 +4,7 @@ export {
   encodeCacheValue,
   type CacheService,
 } from './cache-service.js'
-export { cacheSetting } from './cache-settings.js'
+export { cacheMaxEntries } from './cache-max-entries.js'
 export {
   defineCache,
   type CacheDefinition,

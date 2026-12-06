@@ -133,10 +133,8 @@ export type CoreConfig<Config extends Record<string, unknown> = {}> = {
   }
 
   cache?: {
-    /** Entries the in-process default keeps before evicting the least recently used. Default 10,000. Overridden by the `PIKKU_CACHE_MAX_ENTRIES` variable. */
+    /** Entries the in-process default and `KyselyCacheService` keep (the least recently used, or oldest, go first). Default 10,000. Overridden by the `PIKKU_CACHE_MAX_ENTRIES` variable. */
     maxEntries?: number
-    /** How often `KyselyCacheService` deletes its expired rows, in milliseconds. Default 60,000. Overridden by the `PIKKU_CACHE_SWEEP_INTERVAL_MS` variable. */
-    sweepIntervalMs?: number
   }
 
   workflow?: Partial<WorkflowServiceConfig>
