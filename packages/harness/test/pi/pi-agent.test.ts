@@ -471,7 +471,7 @@ describe('piAgent process control', () => {
 
   test('a tool running past its limit is a stall even while the quiet limit is not reached', async () => {
     const t = await setup([{ mode: 'tool-hang' }], {
-      quietMs: 200,
+      quietMs: 5_000,
       toolMaxMs: 700,
     })
     assert.equal((await t.agent({ attempt: 1 })).outcome, 'failed')
