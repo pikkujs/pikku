@@ -375,6 +375,34 @@ if (withoutReload.second.htmlLength !== withoutReload.first.htmlLength) {
 }
 pass('without the reload the same edit is not seen: the check above fails then')
 
+// the templates that ship emails keep the same setup: bundled into one file that imports only react, with a sample for every email
+for (const template of ['online-shop', 'field-service']) {
+  const dir = join(repoRoot, 'templates', template, 'packages/emails')
+  must(`building the ${template} emails`, 'bun', ['run', 'build'], dir)
+  const file = join(dir, 'dist/index.js')
+  const imports = [
+    ...readFileSync(file, 'utf8').matchAll(
+      /(?:^|\n)\s*(?:import|export)\b[^;]*?from\s+["']([^"']+)["']/g
+    ),
+  ].map((match) => match[1])
+  const extra = imports.filter((id) => !/^react(-dom)?(\/|$)/.test(id))
+  if (extra.length)
+    fail(`${template}'s built emails import ${extra.join(', ')}`)
+  const names = [
+    ...readFileSync(join(dir, 'src/types.ts'), 'utf8')
+      .match(/EmailTemplates = \{([\s\S]*?)\n\}/)[1]
+      .matchAll(/^\s*'?([\w-]+)'?:/gm),
+  ].map((match) => match[1])
+  const { samples } = await import(`${pathToFileURL(file).href}?${template}`)
+  const missing = names.filter((name) => !Object.hasOwn(samples ?? {}, name))
+  if (!names.length || missing.length) {
+    fail(`${template} has no sample for ${missing.join(', ') || 'any email'}`)
+  }
+  pass(
+    `${template}'s emails build into one file with a sample for each: ${names.join(', ')}`
+  )
+}
+
 const config = JSON.parse(readFileSync(join(here, 'pikku.config.json'), 'utf8'))
 const old = join(here, 'pikku.refused.config.json')
 write(old, JSON.stringify({ ...config, emailTemplatesDir: 'emails' }))

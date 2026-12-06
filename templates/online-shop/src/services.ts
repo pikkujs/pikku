@@ -14,8 +14,14 @@ import { TypedVariablesService } from '../.pikku/variables/pikku-variables.gen.j
 import { CFWorkerSchemaService } from '@pikku/schema-cfworker'
 import { shopAnalyticsIdentity } from './analytics/identity.js'
 import type { Kysely } from 'kysely'
+import { reloadingRender } from './lib/built-emails.js'
 import { GeneratedTemplateEmailService } from './lib/email-service.js'
 import type { DB } from '#pikku/db/schema.gen.js'
+
+// A runtime that only logs (`pikku dev`) re-reads the built emails when the watch build rewrote them, so an edit shows
+// on the next send without a restart. Anything else, a deployed stage included, renders the static import.
+const emailRenderer = (injected: unknown) =>
+  injected instanceof LocalEmailService ? reloadingRender() : undefined
 
 // @snippet start shopServices
 export const createSingletonServices = pikkuServices(
@@ -32,6 +38,7 @@ export const createSingletonServices = pikkuServices(
     // logs. This service renders the templates and hands it the result.
     const emailService = new GeneratedTemplateEmailService({
       delegate: existingServices?.emailService ?? new LocalEmailService(),
+      render: await emailRenderer(existingServices?.emailService),
     })
     // The durable audit sink. In a deployed stage cloud injects the platform's
     // audit service; locally it falls back to a no-op so nothing is persisted.

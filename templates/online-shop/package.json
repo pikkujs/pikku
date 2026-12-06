@@ -36,7 +36,10 @@
     "build": "bun run --cwd packages/emails build && pikku all && pikku db migrate && tsc --noEmit",
     "tsc": "tsc --noEmit",
     "pikku": "bun run --cwd packages/emails build && pikku all && pikku db migrate",
-    "test": "bun test test --pass-with-no-tests"
+    "test": "bun test test --pass-with-no-tests",
+    "emails:build": "bun run --cwd packages/emails build",
+    "emails:watch": "node scripts/emails-watch.mjs",
+    "dev": "node scripts/dev.mjs"
   },
   "imports": {
     "#pikku/*.gen.js": "./.pikku/*.gen.ts",

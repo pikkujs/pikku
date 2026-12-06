@@ -6,6 +6,8 @@ export default defineConfig({
   build: {
     target: 'es2022',
     minify: false,
+    // a rebuild writes over the last one, so dist is never empty while the watch build runs
+    emptyOutDir: false,
     lib: { entry: 'src/index.ts', formats: ['es'] },
     rollupOptions: {
       // only react is installed in production: the email components and @pikku/react-email are bundled in

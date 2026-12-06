@@ -12,6 +12,7 @@ import type {
   RenderedEmail,
 } from './types.js'
 
+export { samples } from './samples.js'
 export type * from './types.js'
 
 type Entry<N extends EmailName> = {

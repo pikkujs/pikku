@@ -185,6 +185,8 @@ export const samples: { [N in EmailName]: EmailTemplates[N] } = {
 }
 ```
 
+The Pikku starter and the `online-shop` and `field-service` templates share this layout: `packages/emails` with `samples.ts`, the single-file build, the emails watch and dev scripts at the project root, and the `built-emails` helper in the functions' `lib` to copy from. A template that has no frontend keeps its own `theme.css` in `packages/emails`; one with a frontend points `emailStyles` at the app's theme file.
+
 ## Dev rendering
 
 The app always renders the built `dist/index.js`, in dev too: what is sent under `pikku dev` is exactly what ships. A watch build keeps it current, and the email service imports it again when it changed.
