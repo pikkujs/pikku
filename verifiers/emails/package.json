@@ -2,7 +2,7 @@
   "name": "@pikku/verifiers-emails",
   "type": "module",
   "private": true,
-  "description": "A project with emails written in React: built with @pikku/emails, generated, type-checked and sent through pikku dev",
+  "description": "A project with emails written in React: built with @pikku/react-email, generated, type-checked and sent through pikku dev",
   "imports": {
     "#pikku/*.js": "./.pikku/*.ts",
     "#pikku/*": "./.pikku/*/index.ts"

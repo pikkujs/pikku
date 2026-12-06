@@ -1,4 +1,4 @@
-import { Button, Heading, Text } from '@pikku/emails'
+import { Button, Heading, Text } from '@pikku/react-email'
 import { Layout } from './layout.js'
 import type { EmailLocale } from './types.js'
 

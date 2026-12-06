@@ -34,7 +34,9 @@ const touch = (file: string) => {
 
 const theme = (primary: string) =>
   `:root { --primary: ${primary}; }\n@theme inline { --color-primary: var(--primary); }\n`
-const component = (heading: string) => `import { Heading } from 'react-email'
+const component = (
+  heading: string
+) => `import { Heading } from '@pikku/react-email'
 import { subject } from './messages.js'
 export const subjectOf = subject
 export const Welcome = ({ name }: { name: string }) => (
@@ -58,13 +60,14 @@ const viteConfig = `import { emailStyles } from ${JSON.stringify(
 )}
 import { defineConfig } from 'vite'
 export default defineConfig({
+  resolve: { alias: { '@pikku/react-email': ${JSON.stringify(join(here, '../src/index.ts'))} } },
   plugins: [emailStyles({ theme: 'theme.css' })],
   build: {
     minify: false,
     lib: { entry: 'src/index.ts', formats: ['es'] },
     rollupOptions: {
-      external: (id) => !id.startsWith('.') && !id.startsWith('/') && !id.startsWith('\\0'),
-      output: { preserveModules: true, preserveModulesRoot: 'src', entryFileNames: '[name].js' },
+      external: (id) => /^react(-dom)?(\\/|$)/.test(id),
+      output: { entryFileNames: '[name].js' },
     },
   },
 })

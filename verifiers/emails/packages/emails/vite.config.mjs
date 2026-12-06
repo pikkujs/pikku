@@ -1,4 +1,4 @@
-import { emailStyles } from '@pikku/emails/vite'
+import { emailStyles } from '@pikku/react-email/vite'
 import { defineConfig } from 'vite'
 
 export default defineConfig({
@@ -8,7 +8,7 @@ export default defineConfig({
     minify: false,
     lib: { entry: 'src/index.ts', formats: ['es'] },
     rollupOptions: {
-      // only react is installed in production: the email components and @pikku/emails are bundled in
+      // only react is installed in production: the email components and @pikku/react-email are bundled in
       external: (id) =>
         /^react(-dom)?(\/|$)/.test(id) || id.startsWith('node:'),
       output: { entryFileNames: '[name].js' },

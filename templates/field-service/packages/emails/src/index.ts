@@ -1,6 +1,6 @@
 import { createElement, type ReactElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { toText } from '@pikku/emails'
+import { toText } from '@pikku/react-email'
 import * as confirmEmail from './confirm-email.js'
 import { locales } from './paraglide/runtime.js'
 import * as resetPassword from './reset-password.js'

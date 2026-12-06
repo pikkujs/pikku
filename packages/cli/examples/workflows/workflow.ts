@@ -21,7 +21,7 @@
 //~ arrives correct and the warnings are gone.
 
 // ===== FILE: packages/emails/src/daily-digest.tsx =====
-import { Body, Container, Head, Heading, Html, Preview, Text } from '@pikku/emails'
+import { Body, Container, Head, Heading, Html, Preview, Text } from '@pikku/react-email'
 import type { EmailTemplates } from './types.js'
 
 export const subject = () => 'Your daily update'

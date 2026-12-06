@@ -1,6 +1,6 @@
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { toText } from '@pikku/emails'
+import { toText } from '@pikku/react-email'
 import type { EmailTemplateRef, RenderedEmail } from './types.js'
 import { Welcome } from './welcome.js'
 

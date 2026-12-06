@@ -1,16 +1,29 @@
 ---
 type: decision
-title: One package, @pikku/emails, owns react-email and everything an email needs
-description: a project's emails package lists @pikku/emails as a dev dependency, which owns react-email, html-to-text, the build plugin and the dev loader; the build bundles the components in, so the only runtime dependencies are react and react-dom
+title: One package, @pikku/react-email, owns react-email and everything an email needs
+description: a project's emails package lists @pikku/react-email as a dev dependency, which owns react-email, html-to-text, the build plugin and the dev loader; the build bundles the components in, so the only runtime dependencies are react and react-dom
 tags: emails, dependencies, react-email, vite
 ---
 
-# One package, @pikku/emails, owns react-email and everything an email needs
+# One package, @pikku/react-email, owns react-email and everything an email needs
+
+**The contract.** The components and their prop types are `@pikku/react-email`'s own API. A project's email files import
+them from `@pikku/react-email` and from nowhere else; `react-email` is an implementation detail. Swapping or
+reimplementing it later (another library, our own components, another renderer) must not change project code.
+`emailStyles` enforces it: a project file that imports `react-email` or `@react-email/*`, as a value, a type, a
+re-export or a dynamic import, fails the build with its file and line and the instruction to import from
+`@pikku/react-email`. The name leaves room to go beyond React later.
+
+Exported: `Body`, `Button`, `CodeInline`, `Column`, `Container`, `Font`, `Head`, `Heading`, `Hr`, `Html`, `Img`, `Link`,
+`Preview`, `Row`, `Section`, `Text`, their `*Props` types, and `toText`. Deliberately not exported: `Tailwind` and
+`render` (build-time: the plugin uses them, an email never should, and they pull in `tailwindcss`); `CodeBlock` (needs
+`prismjs`) and `Markdown` (needs `marked`), which no email here uses and which would make every bundle consider them.
+`Markdown` is a candidate to export under the CMS emails work, when an email's body comes from content.
 
 A project's `packages/emails` used to list `react-email` (pinned), `html-to-text`, `react`, `react-dom` and, as a dev
-dependency, `@pikku/emails`. The pin lived in every project and drifted from the version the plugin was written against.
+dependency, `@pikku/react-email`. The pin lived in every project and drifted from the version the plugin was written against.
 
-`@pikku/emails` now owns it, and the project lists it as a **dev** dependency:
+`@pikku/react-email` now owns it, and the project lists it as a **dev** dependency:
 
 - `dependencies`: `react-email` (exact `6.11.19`), `@react-email/render` (exact `2.3.1`, because react-email asks for
   `>=2.3.1` with no ceiling) and `html-to-text`. The plugin reads the markup `react-email`'s `Tailwind` renders, so the
@@ -41,5 +54,5 @@ the emails package is not a frontend.
 `emailStyles` stays explicit in the emails package's `vite.config` (`emailStyles({ theme })`). Applying it from
 `pikku.config.json` is a possible follow-up, not built.
 
-**What this rules out:** a project pinning `react-email` or depending on `html-to-text` itself, `@pikku/emails` as a
+**What this rules out:** a project pinning `react-email` or depending on `html-to-text` itself, `@pikku/react-email` as a
 runtime dependency of a project, a second React, and making `vite`, `oxc-parser` or `magic-string` regular dependencies.

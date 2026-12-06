@@ -7,7 +7,7 @@ installGroups: [core]
 
 # Pikku Emails
 
-Emails are React components in a `packages/emails` workspace package, written with the `react-email` components (re-exported by `@pikku/emails`) and ordinary `className`. `@pikku/emails/vite` turns the classes into inline styles when the package is built, using the project theme, so Tailwind does not run when an email is sent. The server renders the component with `react-dom/server`.
+Emails are React components in a `packages/emails` workspace package, written with the `react-email` components (re-exported by `@pikku/react-email`) and ordinary `className`. `@pikku/react-email/vite` turns the classes into inline styles when the package is built, using the project theme, so Tailwind does not run when an email is sent. The server renders the component with `react-dom/server`.
 
 HTML templates in `emails/` and the CLI commands that compiled them are gone. A `pikku.config.json` that still sets `emailTemplatesDir` is refused: rewrite the templates as below, then delete the key and the directory.
 
@@ -54,7 +54,7 @@ Functions are plain `.ts` and the backend's tsconfig has no JSX, so the package 
   },
   "devDependencies": {
     "@inlang/paraglide-js": "^2",
-    "@pikku/emails": "^0.12.0",
+    "@pikku/react-email": "^0.12.0",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "magic-string": "^0.30.21",
@@ -64,11 +64,11 @@ Functions are plain `.ts` and the backend's tsconfig has no JSX, so the package 
 }
 ```
 
-`@pikku/emails` owns `react-email` (pinned exactly), `@react-email/render` (pinned) and `html-to-text`, so the project lists none of them. They are build tools here: `react-email` ships its own CLI and preview server with `esbuild`, `socket.io` and `tailwindcss`, which a running backend must not install. The emails build bundles the components and `toText` into `dist/index.js`, so the only runtime dependencies are `react` and `react-dom` (peers of `@pikku/emails`: the project lists them, so there is one copy of React and `@types/react` resolves from the project). `@pikku/emails`, `oxc-parser`, `magic-string` and `vite` are dev dependencies. Import components from `@pikku/emails` (`import { Button } from '@pikku/emails'`); do not add `react-email`, `@react-email/components` (deprecated) or `@react-email/render`, and do not use `<Tailwind>`. Do not make `@pikku/emails` a dependency: a production install would pull the build tools back in.
+`@pikku/react-email` owns `react-email` (pinned exactly), `@react-email/render` (pinned) and `html-to-text`, so the project lists none of them. They are build tools here: `react-email` ships its own CLI and preview server with `esbuild`, `socket.io` and `tailwindcss`, which a running backend must not install. The emails build bundles the components and `toText` into `dist/index.js`, so the only runtime dependencies are `react` and `react-dom` (peers of `@pikku/react-email`: the project lists them, so there is one copy of React and `@types/react` resolves from the project). `@pikku/react-email`, `oxc-parser`, `magic-string` and `vite` are dev dependencies. Import components and their prop types from `@pikku/react-email` (`import { Button } from '@pikku/react-email'`) and nowhere else: they are that package's API, `react-email` is an implementation detail that may change, and `emailStyles` fails the build, naming file and line, on an import from `react-email` or `@react-email/*`. `Tailwind`, `render`, `CodeBlock` and `Markdown` are not exported. Do not add `react-email`, `@react-email/components` (deprecated) or `@react-email/render`, and do not use `<Tailwind>`. Do not make `@pikku/react-email` a dependency: a production install would pull the build tools back in.
 
 ```javascript
 // vite.config.mjs
-import { emailStyles } from '@pikku/emails/vite'
+import { emailStyles } from '@pikku/react-email/vite'
 import { defineConfig } from 'vite'
 
 export default defineConfig({
@@ -79,7 +79,7 @@ export default defineConfig({
     emptyOutDir: false,
     lib: { entry: 'src/index.ts', formats: ['es'] },
     rollupOptions: {
-      // only react is installed in production: the components and @pikku/emails are bundled in
+      // only react is installed in production: the components and @pikku/react-email are bundled in
       external: (id) =>
         /^react(-dom)?(\/|$)/.test(id) || id.startsWith('node:'),
       output: { entryFileNames: '[name].js' },
@@ -105,7 +105,7 @@ export type RenderedEmail = { subject: string; html: string; text: string }
 
 ```tsx
 // src/magic-link.tsx
-import { Button } from '@pikku/emails'
+import { Button } from '@pikku/react-email'
 import { Layout } from './layout.js'
 import { m } from './paraglide/messages.js'
 import type { EmailLocale, EmailTemplates } from './types.js'
@@ -129,7 +129,7 @@ export const MagicLink = ({ signInUrl, locale }: Props) => (
 
 ```ts
 // src/index.ts
-import { toText } from '@pikku/emails'
+import { toText } from '@pikku/react-email'
 import { createElement, type ReactElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import * as magicLink from './magic-link.js'
@@ -189,12 +189,12 @@ export const samples: { [N in EmailName]: EmailTemplates[N] } = {
 
 ## Dev rendering
 
-`pikku dev` renders the emails from source: `createEmailSource` in `@pikku/emails/dev` loads the entry through Vite's SSR loader with the project's own `vite.config` (so `emailStyles` runs) and re-reads the disk on every send. A component, a message file or the theme edited while `dev` runs shows on the next send. Production keeps the built package and never loads Vite.
+`pikku dev` renders the emails from source: `createEmailSource` in `@pikku/react-email/dev` loads the entry through Vite's SSR loader with the project's own `vite.config` (so `emailStyles` runs) and re-reads the disk on every send. A component, a message file or the theme edited while `dev` runs shows on the next send. Production keeps the built package and never loads Vite.
 
 ```javascript
 // packages/emails/dev.js, exported as "./dev" next to "."
 import { compile } from '@inlang/paraglide-js'
-import { createEmailSource } from '@pikku/emails/dev'
+import { createEmailSource } from '@pikku/react-email/dev'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -219,7 +219,7 @@ export const renderEmail = async (ref) => (await source.load()).renderEmail(ref)
 
 Give the template service a `render` option (default `renderEmail` from the built package) and pass the dev one only when the runtime's `emailService` is a `LocalEmailService`. Import it through a variable (`const dev = '@project/emails/dev'; await import(dev)`) so a bundler does not pull Vite into a deploy. The injected service stays the transport, and the choice of the renderer follows it: when the runtime passed in its logging service, the source renderer is used and nothing is delivered. A project that uses its own real provider instead of the passed-in one under `pikku dev` sends mail rendered from source, and that is the project's decision.
 
-Know: the dev and the built path must render the same HTML (the package's tests compare them); a `.tsx` edit that breaks a class fails that send with the plugin's message; `dev.js` is plain JavaScript with a `dev.d.ts`, because a `.ts` file there is not loaded by every runtime. After changing `@pikku/emails` itself the project's packed copy needs repacking.
+Know: the dev and the built path must render the same HTML (the package's tests compare them); a `.tsx` edit that breaks a class fails that send with the plugin's message; `dev.js` is plain JavaScript with a `dev.d.ts`, because a `.ts` file there is not loaded by every runtime. After changing `@pikku/react-email` itself the project's packed copy needs repacking.
 
 ## Styles
 

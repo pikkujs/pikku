@@ -21,7 +21,7 @@ modules hold plain style objects. A server that sends mail needs React and `reac
 Functions stay plain `.ts` and import the emails package's built output and declarations. Exporting `.tsx` source
 would pull JSX into the backend's typecheck.
 
-`react-email` is pinned to an exact version in `dependencies` of `@pikku/emails` (see [one package owns react-email](one-package-owns-react-email.md)): the plugin reads the markup its `Tailwind`
+`react-email` is pinned to an exact version in `dependencies` of `@pikku/react-email` (see [one package owns react-email](one-package-owns-react-email.md)): the plugin reads the markup its `Tailwind`
 component renders, so a different version is a change to the plugin's input.
 
 **What this rules out:** moving the rewrite into `pikku all`, rendering `<Tailwind>` when an email is sent, and an

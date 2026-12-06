@@ -19,7 +19,7 @@
   },
   "devDependencies": {
     "@inlang/paraglide-js": "^2.20.0",
-    "@pikku/emails": "workspace:*",
+    "@pikku/react-email": "workspace:*",
     "@types/node": "^26",
     "@types/react": "^19",
     "@types/react-dom": "^19",

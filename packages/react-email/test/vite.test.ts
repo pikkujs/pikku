@@ -176,6 +176,67 @@ describe('emailStyles refuses', () => {
   }
 })
 
+describe('emailStyles refuses a direct import of react-email', () => {
+  const refused = async (code: string, id = join(root, 'mail.tsx')) =>
+    assert.rejects(transform(code, id), (error: Error) => {
+      assert.match(error.message, /(mail\.tsx|helper\.ts):\d+ imports from "/)
+      assert.match(
+        error.message,
+        /import email components and their types from "@pikku\/react-email"/
+      )
+      return true
+    })
+
+  test('a component import, naming file and line', async () => {
+    await assert.rejects(
+      transform(
+        `import { Text } from 'react'\nimport { Button } from 'react-email'\nexport const A = () => <Button />`
+      ),
+      /mail\.tsx:2 imports from "react-email"/
+    )
+  })
+  test('a type import, a re-export and a dynamic import', async () => {
+    await refused(
+      `import type { ButtonProps } from 'react-email'\nexport type A = ButtonProps`
+    )
+    await refused(`export { Button } from 'react-email'`)
+    await refused(`export * from "react-email"`)
+    await refused(`export const load = () => import('react-email')`)
+  })
+  test('an @react-email package, in a file without a className', async () => {
+    await refused(
+      `import { render } from '@react-email/render'\nexport const a = 1`,
+      join(root, 'helper.ts')
+    )
+    await refused(
+      `import { Button } from '@react-email/components'\nexport const a = 1`
+    )
+  })
+  test('and still converts the classes of a file that imports from @pikku/react-email', async () => {
+    const out = await transform(
+      `import { Text } from '@pikku/react-email'\nexport const A = () => <Text className="bg-primary">x</Text>`
+    )
+    assert.ok(out?.includes('#3b3f5c'), out)
+    assert.ok(!out?.includes('className'), out)
+  })
+  test('but not a file outside the project or in node_modules', async () => {
+    assert.equal(
+      await transform(
+        `import { Button } from 'react-email'`,
+        join(tmpdir(), 'other', 'x.ts')
+      ),
+      undefined
+    )
+    assert.equal(
+      await transform(
+        `import { Button } from 'react-email'`,
+        join(root, 'node_modules', 'p', 'x.ts')
+      ),
+      undefined
+    )
+  })
+})
+
 describe('emailStyles leaves alone', () => {
   test('files that are not tsx, outside the root, or without a class', async () => {
     assert.equal(

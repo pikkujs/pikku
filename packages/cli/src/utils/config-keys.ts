@@ -260,7 +260,7 @@ const MOVED_TOP_LEVEL: Record<
   mainPackage: 'is derived by the CLI; delete it',
   clientAuthFile: UNREAD,
   emailTemplatesDir:
-    'is no longer a key: HTML email templates are not compiled any more. Write the emails as React components in a packages/emails workspace package built with `@pikku/emails`, send them through your emailService, then delete this key and the template directory. The `pikku-emails` skill describes the package',
+    'is no longer a key: HTML email templates are not compiled any more. Write the emails as React components in a packages/emails workspace package built with `@pikku/react-email`, send them through your emailService, then delete this key and the template directory. The `pikku-emails` skill describes the package',
 }
 
 const NESTED_MOVED: Record<string, string> = {

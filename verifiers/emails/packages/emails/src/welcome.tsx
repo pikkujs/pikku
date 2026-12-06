@@ -1,4 +1,4 @@
-import { Body, Button, Heading, Html } from '@pikku/emails'
+import { Body, Button, Heading, Html } from '@pikku/react-email'
 import type { EmailTemplates } from './types.js'
 
 export const Welcome = ({ name, appUrl }: EmailTemplates['welcome']) => (

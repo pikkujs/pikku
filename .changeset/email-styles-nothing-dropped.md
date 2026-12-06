@@ -1,5 +1,5 @@
 ---
-'@pikku/emails': patch
+'@pikku/react-email': patch
 ---
 
 Translucent colours are written as `rgba()`, a longhand class is no longer overridden by a shorthand written after it, a

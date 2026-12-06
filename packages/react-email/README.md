@@ -1,4 +1,4 @@
-# @pikku/emails
+# @pikku/react-email
 
 Everything an email written in React needs, in one package: the `react-email` components, a text helper, a Vite plugin
 that turns `className` into inline styles with the project theme, and a dev loader that renders emails from source.
@@ -8,31 +8,37 @@ Email clients ignore most stylesheets, and with this neither Tailwind nor a styl
 
 ```bash
 npm install react react-dom
-npm install -D @pikku/emails vite oxc-parser magic-string @types/react
+npm install -D @pikku/react-email vite oxc-parser magic-string @types/react
 ```
 
-Everything an email needs is a **dev** dependency: `@pikku/emails` depends on `react-email` (pinned to `6.11.19`),
+Everything an email needs is a **dev** dependency: `@pikku/react-email` depends on `react-email` (pinned to `6.11.19`),
 `@react-email/render` (pinned) and `html-to-text`, and `react-email` ships a CLI and preview server with `esbuild`,
 `socket.io` and `tailwindcss` that a running backend must not install. Build the emails package with the Vite config
 below, which bundles the components and `toText` into `dist/index.js`: the only runtime dependencies are `react` and
-`react-dom`. `react` and `react-dom` are peers of `@pikku/emails`, so there is one copy of React. `vite`,
+`react-dom`. `react` and `react-dom` are peers of `@pikku/react-email`, so there is one copy of React. `vite`,
 `oxc-parser` and `magic-string` are optional peers, needed only to build or preview emails.
 
 ## Components and text
 
+The components are this package's API: import them from `@pikku/react-email` and never from `react-email` or
+`@react-email/*`. `react-email` is an implementation detail that can be swapped without changing a project, and
+`emailStyles` fails the build, with file and line, on a direct import. `Tailwind`, `render`, `CodeBlock` and `Markdown`
+are deliberately not exported (build-time, or they pull in `tailwindcss`, `prismjs` and `marked`); `Markdown` is a
+candidate for the CMS emails work.
+
 ```tsx
-import { Button, Heading, toText } from '@pikku/emails'
+import { Button, Heading, toText } from '@pikku/react-email'
 ```
 
-The root entry re-exports the content components of `react-email` by name, and adds `toText(html)`, the plain-text
-alternative of an email. `Tailwind` and `render` are not re-exported: they are build-time. It imports none of `vite`,
-`oxc-parser` or `magic-string`.
+The root entry exports `Body`, `Button`, `CodeInline`, `Column`, `Container`, `Font`, `Head`, `Heading`, `Hr`, `Html`, `Img`,
+`Link`, `Preview`, `Row`, `Section`, `Text`, their `*Props` types, and `toText(html)`, the plain-text alternative of an
+email. It imports none of `vite`, `oxc-parser` or `magic-string`.
 
 ## Usage
 
 ```javascript
 // packages/emails/vite.config.mjs
-import { emailStyles } from '@pikku/emails/vite'
+import { emailStyles } from '@pikku/react-email/vite'
 import { defineConfig } from 'vite'
 
 export default defineConfig({
@@ -41,7 +47,7 @@ export default defineConfig({
     minify: false,
     lib: { entry: 'src/index.ts', formats: ['es'] },
     rollupOptions: {
-      // only react is installed in production: the components and @pikku/emails are bundled in
+      // only react is installed in production: the components and @pikku/react-email are bundled in
       external: (id) =>
         /^react(-dom)?(\/|$)/.test(id) || id.startsWith('node:'),
       output: { entryFileNames: '[name].js' },
@@ -85,6 +91,6 @@ the classes without an error.
 
 ## Rendering from source in `pikku dev`
 
-`createEmailSource` from `@pikku/emails/dev` loads a project's emails from source through Vite's SSR loader, with the
+`createEmailSource` from `@pikku/react-email/dev` loads a project's emails from source through Vite's SSR loader, with the
 project's own Vite config, so an edited email, message or theme shows on the next send without a restart. Production
 sends use the built package.

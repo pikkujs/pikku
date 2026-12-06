@@ -2,7 +2,7 @@
  * A project whose emails are React components in a workspace package, built,
  * generated, type-checked and run for real:
  *
- *   1. the emails package builds with @pikku/emails/vite: classes become inline
+ *   1. the emails package builds with @pikku/react-email/vite: classes become inline
  *      styles with the theme's colours, and no className or Tailwind is left
  *   2. a class that cannot be an inline style fails that build, naming the file
  *   3. pikku all and tsc pass on the project
@@ -72,7 +72,7 @@ if (!built.includes('#123456') || /className|tailwind/i.test(built)) {
 }
 pass('classes are inline styles with the theme colours after the build')
 
-// only react is installed in production: react-email and @pikku/emails are bundled in, without the build tooling
+// only react is installed in production: react-email and @pikku/react-email are bundled in, without the build tooling
 const imported = [
   ...built.matchAll(
     /(?:^|\n)\s*(?:import|export)\b[^;]*?from\s+["']([^"']+)["']/g
@@ -105,6 +105,25 @@ if (refused.ok || !/welcome\.tsx:\d+ "hover:underline"/.test(refused.output)) {
   fail('a class that cannot be inline did not fail the build', refused.output)
 }
 pass('a class that cannot be an inline style fails the build')
+// the components are @pikku/react-email's API: a direct import of react-email fails the build
+try {
+  writeFileSync(
+    source,
+    original.replace("from '@pikku/react-email'", "from 'react-email'")
+  )
+  refused = run('bun', ['run', 'build'], emails)
+} finally {
+  writeFileSync(source, original)
+}
+if (
+  refused.ok ||
+  !/welcome\.tsx:\d+ imports from "react-email".*@pikku\/react-email/.test(
+    refused.output
+  )
+) {
+  fail('a direct import of react-email did not fail the build', refused.output)
+}
+pass('an import of react-email instead of @pikku/react-email fails the build')
 must('rebuilding the emails package', 'bun', ['run', 'build'], emails)
 
 must('pikku all', 'node', [PIKKU, 'all'])
@@ -187,6 +206,25 @@ export const renderOrderConfirmation = (firstName: string) =>
 }
 process.off('exit', restore)
 restore()
+// the components are @pikku/react-email's API: a direct import of react-email fails the build
+try {
+  writeFileSync(
+    source,
+    original.replace("from '@pikku/react-email'", "from 'react-email'")
+  )
+  refused = run('bun', ['run', 'build'], emails)
+} finally {
+  writeFileSync(source, original)
+}
+if (
+  refused.ok ||
+  !/welcome\.tsx:\d+ imports from "react-email".*@pikku\/react-email/.test(
+    refused.output
+  )
+) {
+  fail('a direct import of react-email did not fail the build', refused.output)
+}
+pass('an import of react-email instead of @pikku/react-email fails the build')
 must('rebuilding the emails package', 'bun', ['run', 'build'], emails)
 must('pikku all', 'node', [PIKKU, 'all'])
 pass(

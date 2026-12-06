@@ -116,6 +116,29 @@ const elementsOf = (program: unknown): any[] => {
   return found
 }
 
+/** Every module specifier a file imports or re-exports, with where it starts. */
+const importsOf = (program: unknown): { source: string; start: number }[] => {
+  const found: { source: string; start: number }[] = []
+  const walk = (node: any): void => {
+    if (!node || typeof node !== 'object') return
+    if (Array.isArray(node)) return node.forEach(walk)
+    const source = node.source
+    if (
+      (node.type === 'ImportDeclaration' ||
+        node.type === 'ExportAllDeclaration' ||
+        node.type === 'ExportNamedDeclaration' ||
+        node.type === 'ImportExpression') &&
+      source?.type === 'Literal' &&
+      typeof source.value === 'string'
+    ) {
+      found.push({ source: source.value, start: node.start })
+    }
+    Object.values(node).forEach(walk)
+  }
+  walk(program)
+  return found
+}
+
 /**
  * Turns `className` in `.tsx` files into an inline `style` at build time, using
  * Tailwind and the project theme, so that neither runs when an email is sent. A
@@ -160,15 +183,17 @@ export const emailStyles = ({ theme }: EmailStylesOptions) => {
     async transform(this: TransformContext, code: string, id: string) {
       const file = id.split('?')[0]!.replaceAll('/', sep)
       if (
-        !file.endsWith('.tsx') ||
+        !/\.[cm]?[jt]sx?$/.test(file) ||
         !file.startsWith(root + sep) ||
-        file.includes(`${sep}node_modules${sep}`) ||
-        !code.includes('className')
+        file.includes(`${sep}node_modules${sep}`)
       ) {
         return undefined
       }
-      this.addWatchFile(themeFile)
-      const css = emailTheme(readFileSync(themeFile, 'utf8'))
+      const mentionsLibrary =
+        /["'](?:react-email|@react-email\/[^"']*)["']/.test(code)
+      const styled = file.endsWith('.tsx') && code.includes('className')
+      if (!mentionsLibrary && !styled) return undefined
+      if (styled) this.addWatchFile(themeFile)
 
       // loaded here: oxc-parser and magic-string are optional peers, needed only to build an email
       const [{ parseSync }, { default: MagicString }] = await Promise.all([
@@ -177,6 +202,18 @@ export const emailStyles = ({ theme }: EmailStylesOptions) => {
       ])
       const { program, errors } = parseSync(file, code)
       if (errors.length) this.error(errors[0]!.message)
+
+      if (mentionsLibrary) {
+        for (const { source, start } of importsOf(program)) {
+          if (source !== 'react-email' && !source.startsWith('@react-email/'))
+            continue
+          this.error(
+            `${relative(root, file)}:${lines(code.slice(0, start)) + 1} imports from "${source}": import email components and their types from "@pikku/react-email", the only place a project's emails take them from`
+          )
+        }
+      }
+      if (!styled) return undefined
+      const css = emailTheme(readFileSync(themeFile, 'utf8'))
 
       const output = new MagicString(code)
       for (const element of elementsOf(program)) {

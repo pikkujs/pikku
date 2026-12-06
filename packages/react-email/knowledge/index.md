@@ -6,7 +6,7 @@ description: Why emails written in React get their styles at build time
 
 # Knowledge
 
-`@pikku/emails` is the one package an email written as a React component needs. These notes record why the styles are
+`@pikku/react-email` is the one package an email written as a React component needs. These notes record why the styles are
 produced by a Vite plugin and what that rules out.
 
 <!-- pikku:knowledge-index -->

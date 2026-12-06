@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { Body, Container, Head, Html, Preview, Text } from '@pikku/emails'
+import { Body, Container, Head, Html, Preview, Text } from '@pikku/react-email'
 import { appName } from './brand.js'
 import { m } from './paraglide/messages.js'
 import type { EmailLocale } from './types.js'

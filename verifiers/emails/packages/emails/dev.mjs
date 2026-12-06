@@ -1,4 +1,4 @@
-import { createEmailSource } from '@pikku/emails/dev'
+import { createEmailSource } from '@pikku/react-email/dev'
 import { fileURLToPath } from 'node:url'
 
 const source = createEmailSource({

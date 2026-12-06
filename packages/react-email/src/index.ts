@@ -1,11 +1,13 @@
 import { convert } from 'html-to-text'
 
-// Named, not `export *`: `Tailwind`, `render` and the preview tooling are build-time things, and a project's emails
-// build bundles only what its emails use of these.
+// The components a project's emails import, and the only place they are imported from: react-email is an
+// implementation detail, so it can be swapped without touching a project (`emailStyles` refuses a direct import).
+// Named, not `export *`. Not exported on purpose: `Tailwind` and `render` are build-time (the plugin uses them),
+// `CodeBlock` and `Markdown` pull in prismjs and marked, which no email here needs (Markdown is a candidate for
+// the CMS emails work).
 export {
   Body,
   Button,
-  CodeBlock,
   CodeInline,
   Column,
   Container,
@@ -16,7 +18,6 @@ export {
   Html,
   Img,
   Link,
-  Markdown,
   Preview,
   Row,
   Section,
@@ -25,7 +26,6 @@ export {
 export type {
   BodyProps,
   ButtonProps,
-  CodeBlockProps,
   CodeInlineProps,
   ColumnProps,
   ContainerProps,
@@ -36,7 +36,6 @@ export type {
   HtmlProps,
   ImgProps,
   LinkProps,
-  MarkdownProps,
   PreviewProps,
   RowProps,
   SectionProps,
