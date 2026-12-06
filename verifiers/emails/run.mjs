@@ -66,11 +66,31 @@ rmSync(join(here, '.pikku'), { recursive: true, force: true })
 rmSync(join(emails, 'dist'), { recursive: true, force: true })
 
 must('building the emails package', 'bun', ['run', 'build'], emails)
-const built = readFileSync(join(emails, 'dist/welcome.js'), 'utf8')
+const built = readFileSync(join(emails, 'dist/index.js'), 'utf8')
 if (!built.includes('#123456') || /className|tailwind/i.test(built)) {
   fail('the built email does not carry inline theme styles only', built)
 }
 pass('classes are inline styles with the theme colours after the build')
+
+// only react is installed in production: react-email and @pikku/emails are bundled in, without the build tooling
+const imported = [
+  ...built.matchAll(
+    /(?:^|\n)\s*(?:import|export)\b[^;]*?from\s+["']([^"']+)["']/g
+  ),
+].map((match) => match[1])
+const unexpected = imported.filter((id) => !/^react(-dom)?(\/|$)/.test(id))
+if (
+  unexpected.length ||
+  /prismjs|tailwindcss|css-tree|esbuild|socket\.io|@react-email\/render/.test(
+    built
+  )
+) {
+  fail(
+    `the built emails import more than react: ${unexpected.join(', ')}`,
+    built.slice(0, 2000)
+  )
+}
+pass('the built emails import only react and react-dom')
 
 const source = join(emails, 'src/welcome.tsx')
 const original = readFileSync(source, 'utf8')

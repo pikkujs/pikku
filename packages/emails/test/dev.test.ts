@@ -12,6 +12,7 @@ import { after, before, describe, test } from 'node:test'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { build } from 'vite'
 import { createEmailSource } from '../src/dev.js'
+import { loadPeer } from '../src/peer.js'
 
 const here = dirname(fileURLToPath(import.meta.url))
 // inside the package, so that react, react-email and vite resolve as they do for a project
@@ -179,5 +180,59 @@ describe('the dev email source', () => {
     put(join(src, 'welcome.tsx'), component('Changed since the build'))
     const dev = (await open().load()).renderEmail({ name: 'Ada' })
     assert.notEqual(dev.html, built.renderEmail({ name: 'Ada' }).html)
+  })
+
+  test('a generation that failed is tried again on the next load', async () => {
+    writeProject('Welcome', '#123456', 'Hello')
+    put(join(messages, 'en.json'), '{"subject":"Hello"}')
+    let runs = 0
+    const source = open({
+      watch: 'messages',
+      run: () => {
+        runs++
+        if (runs === 1) throw new Error('compile failed')
+      },
+    })
+    await assert.rejects(source.load(), /compile failed/)
+    await source.load()
+    assert.equal(runs, 2, 'the failed run is not marked as done')
+    await source.load()
+    assert.equal(runs, 2, 'a run that worked is not repeated')
+  })
+
+  test('a Vite config that was broken is read again once it is fixed', async () => {
+    writeProject('Welcome', '#123456', 'Hello')
+    put(join(root, 'vite.config.ts'), 'export default {{ not valid')
+    const source = open()
+    await assert.rejects(source.load())
+    put(join(root, 'vite.config.ts'), viteConfig)
+    const email = (await source.load()).renderEmail({ name: 'Ada' })
+    assert.ok(email.html.includes('Welcome, Ada'), email.html)
+  })
+})
+
+describe('a missing optional peer', () => {
+  test('is named, with what to do about it', async () => {
+    await assert.rejects(
+      loadPeer(
+        'oxc-parser',
+        () => import('oxc-parser-that-is-not-there' as string),
+        'emailStyles'
+      ),
+      (error: Error) =>
+        /emailStyles needs "oxc-parser"/.test(error.message) &&
+        /devDependency/.test(error.message)
+    )
+  })
+
+  test('another failure is passed on as it is', async () => {
+    await assert.rejects(
+      loadPeer(
+        'vite',
+        () => Promise.reject(new Error('boom')),
+        'createEmailSource'
+      ),
+      /^Error: boom$/
+    )
   })
 })

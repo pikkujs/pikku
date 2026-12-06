@@ -604,6 +604,7 @@
       "name": "@pikku/emails",
       "version": "0.12.0",
       "dependencies": {
+        "@react-email/render": "2.3.1",
         "html-to-text": "^10.0.1",
         "react-email": "6.11.19",
       },
@@ -1985,12 +1986,12 @@
     "templates/field-service/packages/emails": {
       "name": "@pikku/example-field-service-emails",
       "dependencies": {
-        "@pikku/emails": "workspace:*",
         "react": "^19.3.1",
         "react-dom": "^19.3.1",
       },
       "devDependencies": {
         "@inlang/paraglide-js": "^2.20.0",
+        "@pikku/emails": "workspace:*",
         "@types/node": "^26",
         "@types/react": "^19",
         "@types/react-dom": "^19",
@@ -2036,12 +2037,12 @@
     "templates/online-shop/packages/emails": {
       "name": "@pikku/example-online-shop-emails",
       "dependencies": {
-        "@pikku/emails": "workspace:*",
         "react": "^19.3.1",
         "react-dom": "^19.3.1",
       },
       "devDependencies": {
         "@inlang/paraglide-js": "^2.20.0",
+        "@pikku/emails": "workspace:*",
         "@types/node": "^26",
         "@types/react": "^19",
         "@types/react-dom": "^19",
@@ -2592,11 +2593,11 @@
     "verifiers/emails/packages/emails": {
       "name": "@pikku/verifiers-emails-package",
       "dependencies": {
-        "@pikku/emails": "workspace:*",
         "react": "^19.3.1",
         "react-dom": "^19.3.1",
       },
       "devDependencies": {
+        "@pikku/emails": "workspace:*",
         "@types/node": "^26",
         "@types/react": "^19",
         "@types/react-dom": "^19",

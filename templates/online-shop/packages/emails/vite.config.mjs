@@ -8,13 +8,10 @@ export default defineConfig({
     minify: false,
     lib: { entry: 'src/index.ts', formats: ['es'] },
     rollupOptions: {
+      // only react is installed in production: the email components and @pikku/emails are bundled in
       external: (id) =>
-        !id.startsWith('.') && !id.startsWith('/') && !id.startsWith('\0'),
-      output: {
-        preserveModules: true,
-        preserveModulesRoot: 'src',
-        entryFileNames: '[name].js',
-      },
+        /^react(-dom)?(\/|$)/.test(id) || id.startsWith('node:'),
+      output: { entryFileNames: '[name].js' },
     },
   },
 })

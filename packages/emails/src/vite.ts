@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { relative, resolve, sep } from 'node:path'
 import { createElement } from 'react'
+import { loadPeer } from './peer.js'
 import { pixelBasedPreset, render, Tailwind } from 'react-email'
 
 export interface EmailStylesOptions {
@@ -171,8 +172,8 @@ export const emailStyles = ({ theme }: EmailStylesOptions) => {
 
       // loaded here: oxc-parser and magic-string are optional peers, needed only to build an email
       const [{ parseSync }, { default: MagicString }] = await Promise.all([
-        import('oxc-parser'),
-        import('magic-string'),
+        loadPeer('oxc-parser', () => import('oxc-parser'), 'emailStyles'),
+        loadPeer('magic-string', () => import('magic-string'), 'emailStyles'),
       ])
       const { program, errors } = parseSync(file, code)
       if (errors.length) this.error(errors[0]!.message)

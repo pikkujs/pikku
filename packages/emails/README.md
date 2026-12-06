@@ -7,23 +7,26 @@ Email clients ignore most stylesheets, and with this neither Tailwind nor a styl
 ## Install
 
 ```bash
-npm install @pikku/emails react react-dom
-npm install -D vite oxc-parser magic-string @types/react
+npm install react react-dom
+npm install -D @pikku/emails vite oxc-parser magic-string @types/react
 ```
 
-`@pikku/emails` depends on `react-email` (pinned to `6.11.19`) and `html-to-text`, so a project lists neither.
-`react` and `react-dom` are peer dependencies: the project lists them, so there is one copy of React. `vite`,
-`oxc-parser` and `magic-string` are optional peers, needed only to build or preview emails, so a production install
-does not need them.
+Everything an email needs is a **dev** dependency: `@pikku/emails` depends on `react-email` (pinned to `6.11.19`),
+`@react-email/render` (pinned) and `html-to-text`, and `react-email` ships a CLI and preview server with `esbuild`,
+`socket.io` and `tailwindcss` that a running backend must not install. Build the emails package with the Vite config
+below, which bundles the components and `toText` into `dist/index.js`: the only runtime dependencies are `react` and
+`react-dom`. `react` and `react-dom` are peers of `@pikku/emails`, so there is one copy of React. `vite`,
+`oxc-parser` and `magic-string` are optional peers, needed only to build or preview emails.
 
 ## Components and text
 
 ```tsx
-import { Button, Heading, render, toText } from '@pikku/emails'
+import { Button, Heading, toText } from '@pikku/emails'
 ```
 
-The root entry re-exports everything `react-email` exports, and adds `toText(html)`, the plain-text alternative of an
-email. It imports none of `vite`, `oxc-parser` or `magic-string`.
+The root entry re-exports the content components of `react-email` by name, and adds `toText(html)`, the plain-text
+alternative of an email. `Tailwind` and `render` are not re-exported: they are build-time. It imports none of `vite`,
+`oxc-parser` or `magic-string`.
 
 ## Usage
 
@@ -34,6 +37,16 @@ import { defineConfig } from 'vite'
 
 export default defineConfig({
   plugins: [emailStyles({ theme: '../theme/theme.css' })],
+  build: {
+    minify: false,
+    lib: { entry: 'src/index.ts', formats: ['es'] },
+    rollupOptions: {
+      // only react is installed in production: the components and @pikku/emails are bundled in
+      external: (id) =>
+        /^react(-dom)?(\/|$)/.test(id) || id.startsWith('node:'),
+      output: { entryFileNames: '[name].js' },
+    },
+  },
 })
 ```
 

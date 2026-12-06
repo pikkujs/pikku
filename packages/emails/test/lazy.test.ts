@@ -34,7 +34,8 @@ describe('the build dependencies are not in a production install', () => {
 console.log(JSON.stringify({ loaded: loaded(), exports: Object.keys(main) }))`)
     assert.deepEqual(result.loaded, [])
     assert.ok(result.exports.includes('toText'))
-    assert.ok(result.exports.includes('render'))
+    assert.ok(result.exports.includes('Button'))
+    assert.ok(!result.exports.includes('Tailwind'))
     assert.ok(result.exports.includes('Html'))
   })
 

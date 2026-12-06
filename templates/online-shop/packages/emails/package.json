@@ -14,12 +14,12 @@
     "tsc": "bun run i18n:compile --silent && tsc --noEmit"
   },
   "dependencies": {
-    "@pikku/emails": "workspace:*",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
     "@inlang/paraglide-js": "^2.20.0",
+    "@pikku/emails": "workspace:*",
     "@types/node": "^26",
     "@types/react": "^19",
     "@types/react-dom": "^19",

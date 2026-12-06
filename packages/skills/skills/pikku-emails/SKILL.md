@@ -49,12 +49,12 @@ Functions are plain `.ts` and the backend's tsconfig has no JSX, so the package 
     "build": "paraglide-js compile --project ./project.inlang --outdir ./src/paraglide --strategy baseLocale --emit-ts-declarations && vite build && tsc -p tsconfig.build.json"
   },
   "dependencies": {
-    "@pikku/emails": "^0.12.0",
     "react": "^19",
     "react-dom": "^19"
   },
   "devDependencies": {
     "@inlang/paraglide-js": "^2",
+    "@pikku/emails": "^0.12.0",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "magic-string": "^0.30.21",
@@ -64,7 +64,7 @@ Functions are plain `.ts` and the backend's tsconfig has no JSX, so the package 
 }
 ```
 
-`@pikku/emails` owns `react-email` (pinned exactly) and `html-to-text`, so the project lists neither. `react` and `react-dom` are peers of `@pikku/emails`: the project lists them, so there is one copy of React, and `@types/react` resolves from the project. `oxc-parser` and `magic-string` are dev dependencies for the build plugin: a production install does not need them or `vite`. Import components from `@pikku/emails` (`import { Button } from '@pikku/emails'`); do not add `react-email`, `@react-email/components` (deprecated) or `@react-email/render`, and do not use `<Tailwind>`.
+`@pikku/emails` owns `react-email` (pinned exactly), `@react-email/render` (pinned) and `html-to-text`, so the project lists none of them. They are build tools here: `react-email` ships its own CLI and preview server with `esbuild`, `socket.io` and `tailwindcss`, which a running backend must not install. The emails build bundles the components and `toText` into `dist/index.js`, so the only runtime dependencies are `react` and `react-dom` (peers of `@pikku/emails`: the project lists them, so there is one copy of React and `@types/react` resolves from the project). `@pikku/emails`, `oxc-parser`, `magic-string` and `vite` are dev dependencies. Import components from `@pikku/emails` (`import { Button } from '@pikku/emails'`); do not add `react-email`, `@react-email/components` (deprecated) or `@react-email/render`, and do not use `<Tailwind>`. Do not make `@pikku/emails` a dependency: a production install would pull the build tools back in.
 
 ```javascript
 // vite.config.mjs
@@ -79,13 +79,10 @@ export default defineConfig({
     emptyOutDir: false,
     lib: { entry: 'src/index.ts', formats: ['es'] },
     rollupOptions: {
+      // only react is installed in production: the components and @pikku/emails are bundled in
       external: (id) =>
-        !id.startsWith('.') && !id.startsWith('/') && !id.startsWith('\0'),
-      output: {
-        preserveModules: true,
-        preserveModulesRoot: 'src',
-        entryFileNames: '[name].js',
-      },
+        /^react(-dom)?(\/|$)/.test(id) || id.startsWith('node:'),
+      output: { entryFileNames: '[name].js' },
     },
   },
 })
@@ -220,7 +217,7 @@ const source = createEmailSource({
 export const renderEmail = async (ref) => (await source.load()).renderEmail(ref)
 ```
 
-Give the template service a `render` option (default `renderEmail` from the built package) and pass the dev one only when the runtime's `emailService` is a `LocalEmailService`. Import it through a variable (`const dev = '@project/emails/dev'; await import(dev)`) so a bundler does not pull Vite into a deploy. The injected service stays the transport: a project with a real provider still sends nothing from dev.
+Give the template service a `render` option (default `renderEmail` from the built package) and pass the dev one only when the runtime's `emailService` is a `LocalEmailService`. Import it through a variable (`const dev = '@project/emails/dev'; await import(dev)`) so a bundler does not pull Vite into a deploy. The injected service stays the transport, and the choice of the renderer follows it: when the runtime passed in its logging service, the source renderer is used and nothing is delivered. A project that uses its own real provider instead of the passed-in one under `pikku dev` sends mail rendered from source, and that is the project's decision.
 
 Know: the dev and the built path must render the same HTML (the package's tests compare them); a `.tsx` edit that breaks a class fails that send with the plugin's message; `dev.js` is plain JavaScript with a `dev.d.ts`, because a `.ts` file there is not loaded by every runtime. After changing `@pikku/emails` itself the project's packed copy needs repacking.
 
@@ -249,7 +246,11 @@ import {
   type SendTemplateEmailInput,
   type SendTextEmailInput,
 } from '@pikku/core/services'
-import { renderEmail, type EmailTemplateRef } from '@project/emails'
+import {
+  renderEmail,
+  type EmailTemplateRef,
+  type RenderedEmail,
+} from '@project/emails'
 
 export type ProjectEmailInput =
   | SendTextEmailInput
@@ -265,14 +266,18 @@ export interface ProjectEmailService {
 
 export class TemplateEmailService implements ProjectEmailService {
   constructor(
-    private readonly delegate: EmailService = new LocalEmailService()
+    private readonly delegate: EmailService = new LocalEmailService(),
+    // `renderEmail` from the built package; the dev one under `pikku dev` (see Rendering from source)
+    private readonly render: (
+      ref: EmailTemplateRef
+    ) => RenderedEmail | Promise<RenderedEmail> = renderEmail
   ) {}
 
   async send(input: ProjectEmailInput): Promise<SendEmailResult> {
     if (!('template' in input) || !input.template)
       return this.delegate.send(input)
     const { template, ...message } = input
-    const rendered = renderEmail(template)
+    const rendered = await this.render(template)
     return this.delegate.send({
       ...message,
       subject: message.subject ?? rendered.subject,
@@ -296,7 +301,7 @@ const emailService = new TemplateEmailService(
 { "allowShadowedServices": ["emailService"] }
 ```
 
-`existingServices?.emailService ?? new TemplateEmailService()` is the wrong way round: under `pikku dev` nothing is rendered. To send for real from a local run, prefer your provider over the passed-in transport when it is configured.
+`existingServices?.emailService ?? new TemplateEmailService()` is the wrong way round: under `pikku dev` nothing is rendered. Using your own provider in place of the passed-in transport sends real mail from a local run, rendered from source: that is your choice to make, and nothing here guards it.
 
 An email sent because something happened is a step in a `pikkuWorkflowFunc`, started with `rpc.startWorkflow`, even with one step, so a failed send shows and can retry. A function never sends one inline. An auth callback such as `sendMagicLink` runs inside the auth request: keep that endpoint synchronous and hand only the send to a workflow from the callback.
 

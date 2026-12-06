@@ -40,6 +40,7 @@
     "test:coverage": "bash run-tests.sh --coverage"
   },
   "dependencies": {
+    "@react-email/render": "2.3.1",
     "html-to-text": "^10.0.1",
     "react-email": "6.11.19"
   },
@@ -78,5 +79,6 @@
     "vite": {
       "optional": true
     }
-  }
+  },
+  "sideEffects": false
 }

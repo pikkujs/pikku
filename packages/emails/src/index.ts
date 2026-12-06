@@ -1,6 +1,47 @@
 import { convert } from 'html-to-text'
 
-export * from 'react-email'
+// Named, not `export *`: `Tailwind`, `render` and the preview tooling are build-time things, and a project's emails
+// build bundles only what its emails use of these.
+export {
+  Body,
+  Button,
+  CodeBlock,
+  CodeInline,
+  Column,
+  Container,
+  Font,
+  Head,
+  Heading,
+  Hr,
+  Html,
+  Img,
+  Link,
+  Markdown,
+  Preview,
+  Row,
+  Section,
+  Text,
+} from 'react-email'
+export type {
+  BodyProps,
+  ButtonProps,
+  CodeBlockProps,
+  CodeInlineProps,
+  ColumnProps,
+  ContainerProps,
+  FontProps,
+  HeadProps,
+  HeadingProps,
+  HrProps,
+  HtmlProps,
+  ImgProps,
+  LinkProps,
+  MarkdownProps,
+  PreviewProps,
+  RowProps,
+  SectionProps,
+  TextProps,
+} from 'react-email'
 
 /**
  * The plain-text alternative of an email's HTML: no line wrapping, links

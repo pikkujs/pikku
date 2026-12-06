@@ -1,5 +1,6 @@
 import { readdirSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+import { loadPeer } from './peer.js'
 import type { ViteDevServer } from 'vite'
 
 export interface EmailSourceOptions {
@@ -51,24 +52,31 @@ export const createEmailSource = <Module = Record<string, unknown>>({
   let queue: Promise<unknown> = Promise.resolve()
 
   const start = () =>
-    (server ??= import('vite').then(({ createServer }) =>
-      createServer({
-        root: base,
-        ...(configFile ? { configFile: resolve(base, configFile) } : {}),
-        appType: 'custom',
-        logLevel: 'warn',
-        clearScreen: false,
-        server: { middlewareMode: true, hmr: false, ws: false, watch: null },
-        optimizeDeps: { noDiscovery: true, include: [] },
-      })
-    ))
+    (server ??= loadPeer('vite', () => import('vite'), 'createEmailSource')
+      .then(({ createServer }) =>
+        createServer({
+          root: base,
+          ...(configFile ? { configFile: resolve(base, configFile) } : {}),
+          appType: 'custom',
+          logLevel: 'warn',
+          clearScreen: false,
+          server: { middlewareMode: true, hmr: false, ws: false, watch: null },
+          optimizeDeps: { noDiscovery: true, include: [] },
+        })
+      )
+      .catch((error: unknown) => {
+        // a broken config is read again on the next load, once it is fixed
+        server = undefined
+        throw error
+      }))
 
   const load = async (): Promise<Module> => {
     if (generated) {
       const changed = newestChange(resolve(base, generated.watch))
       if (changed > generatedAt) {
-        generatedAt = changed
         await generated.run()
+        // after it ran: a run that failed is tried again on the next load
+        generatedAt = changed
       }
     }
     const vite = await start()
@@ -85,7 +93,7 @@ export const createEmailSource = <Module = Record<string, unknown>>({
     close: async () => {
       const running = server
       server = undefined
-      await (await running)?.close()
+      await (await running?.catch(() => undefined))?.close()
     },
   }
 }
