@@ -60,7 +60,7 @@ export const operandSchema = (column: CollectionColumn): string => {
   if (column.family === 'integer') return INTEGER
   if (column.family === 'bigint') return BIGINT
   if (kind === 'number') return 'z.number()'
-  return `z.string().max(1000)${NO_NUL}`
+  return `z.string().max(200)${NO_NUL}`
 }
 
 const RANGES: Partial<Record<CollectionColumn['family'], [number, number]>> = {

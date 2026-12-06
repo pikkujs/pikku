@@ -93,7 +93,7 @@ for (const engine of ['sqlite', 'postgres'] as Engine[]) {
       }
       const timed = { title: { equals: 'Timed' } }
       const where = async (startsAt: object) =>
-        (await slugs({ filter: [timed, { startsAt }] })).sort()
+        (await slugs({ filter: { and: [timed, { startsAt }] } })).sort()
       const at = (hour: string) => `2026-02-01T${hour}:00:00Z`
 
       test('a range holds rows stored in either form', async () => {
@@ -138,7 +138,7 @@ for (const engine of ['sqlite', 'postgres'] as Engine[]) {
       test('a sort is by the time, whatever form a row is stored in', async () => {
         const sorted = (direction: 'asc' | 'desc') =>
           slugs({
-            filter: [timed],
+            filter: timed,
             sort: [{ column: 'startsAt', direction }],
           })
         // Equal times keep the order of their keys: a made key before 'z-'.
@@ -174,7 +174,9 @@ for (const engine of ['sqlite', 'postgres'] as Engine[]) {
         const around = (offset: number) =>
           new Date(filled + offset).toISOString()
         const found = (startsAt: object) =>
-          slugs({ filter: [{ title: { equals: 'Filled' } }, { startsAt }] })
+          slugs({
+            filter: { and: [{ title: { equals: 'Filled' } }, { startsAt }] },
+          })
         assert.deepEqual(await found({ gte: around(-1000) }), ['by-default'])
         assert.deepEqual(await found({ lte: around(1000) }), ['by-default'])
         assert.deepEqual(await found({ gt: around(1000) }), [])
@@ -419,12 +421,44 @@ for (const engine of ['sqlite', 'postgres'] as Engine[]) {
         )
         assert.deepEqual(
           await ids({
-            filter: [
-              { status: { equals: 'published' } },
-              { priceMinor: { gte: 2000 } },
-            ],
+            filter: {
+              status: { equals: 'draft' },
+              featured: { equals: true },
+            },
+          }),
+          ['o-4']
+        )
+        assert.deepEqual(
+          await ids({
+            filter: {
+              and: [
+                { status: { equals: 'published' } },
+                { priceMinor: { gte: 2000 } },
+              ],
+            },
           }),
           ['o-2']
+        )
+        assert.deepEqual(
+          await ids({
+            filter: {
+              or: [
+                {
+                  and: [
+                    { status: { equals: 'published' } },
+                    { featured: { equals: true } },
+                  ],
+                },
+                {
+                  and: [
+                    { priceMinor: { gt: 3000 } },
+                    { not: { featured: { equals: true } } },
+                  ],
+                },
+              ],
+            },
+          }),
+          ['o-1', 'o-5']
         )
         assert.deepEqual(
           await ids({ sort: [{ column: 'priceMinor', direction: 'desc' }] }),
@@ -480,14 +514,29 @@ for (const engine of ['sqlite', 'postgres'] as Engine[]) {
           ],
           ['a column with no operator', { filter: { status: {} } }],
           [
-            'two columns in one leaf',
+            'a column nested two groups deep that is not filterable',
             {
               filter: {
-                status: { equals: 'draft' },
+                or: [{ and: [{ ownerSecret: { equals: 'x' } }] }],
+              },
+            },
+          ],
+          [
+            'an operator the column does not have, nested',
+            { filter: { not: { or: [{ title: { gt: 'a' } }] } } },
+          ],
+          [
+            'a group beside a column',
+            {
+              filter: {
+                and: [{ status: { equals: 'draft' } }],
                 featured: { equals: true },
               },
             },
           ],
+          ['an empty group', { filter: { or: [] } }],
+          ['$where', { filter: { $where: '1=1' } }],
+          ['a list of leaves', { filter: [{ status: { equals: 'draft' } }] }],
           [
             'a group of alternatives',
             { filter: { a: { status: { equals: 'draft' } } } },
