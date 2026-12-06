@@ -1,5 +1,20 @@
 # @pikku/deploy
 
+## 0.12.26
+
+### Patch Changes
+
+- 4443455: Update dependencies to their latest versions. The packages that use better-auth now require 1.7.29 or newer. `pikku validate` reports an error for a project on an older better-auth. `pikku db` no longer wraps the database it hands the auth factory to silence Better Auth's schema check, which 1.7.29 runs on first use.
+- 203e23c: Standalone deploys a server-rendered frontend. A `kind: "ssr"` frontend that sets `serve` is compiled into the binary: `dist/client/` is embedded, and every request no asset or wired route claims goes to the `fetch(request)` of the default export of `dist/server/server.js`, as TanStack Start builds it. `/api/*` stays the backend's, and a path not wired under `/api` is dispatched without the prefix. `PikkuBunServer` takes the handler as `frontendFetch`. Such a frontend can ship in a native app with `bundleServer`. Its `serve.urlPrefix` must be `/`, and `bundleServer` without `serve` is refused. A standalone redeploy no longer builds from the previous run's `-dist` output.
+
+  `frontends.<name>.serve` also takes `true`, the same as `{}`.
+
+- Updated dependencies [59a6219]
+- Updated dependencies [4443455]
+- Updated dependencies [258146e]
+- Updated dependencies [fd86157]
+  - @pikku/core@0.12.167
+
 ## 0.12.25
 
 ### Patch Changes

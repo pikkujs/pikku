@@ -1,3 +1,15 @@
+## 0.12.10
+
+### Patch Changes
+
+- 59a6219: Collections: a refused write says which value, a delete says what still uses the record, and images can be public. The schema services (ajv and cfworker) report every problem, not the first, and an `UnprocessableContentError` now carries `payload.fields` with each value's path, the rule it broke and the limit it crossed. Core's `FieldRule` holds only the schema rules and `invalid`; the rules only collections break, and the shape of their `ConflictError` payload, are `CollectionFieldRule`, `CollectionFieldProblem`, `CollectionConflictPayload` and `CollectionLinkCount` in `@pikku/core/collections`. Generated collection writes answer the same way for a link to a record that is gone (`linkGone`), an image that is missing, the wrong type, too big or broken, a patch that changes nothing, and a unique value that is taken (a `ConflictError` naming the field). A required text column refuses the empty and the blank, also when it sets its own `minLength`. The schema services keep a failure no named rule covers (`maxItems`, `not`) as `invalid`, and cfworker reads a limit behind a `$ref`. A delete of a record other tables point at answers `ConflictError` with `payload.linked` (collection, label, field, count; the first two are null where the caller may not read that collection); `describeCollections` adds `linkedFrom` and a `functions.links` read that counts them (only collections the caller may read, so a zero count does not promise the delete). A record that points at itself does not block its own delete. A collection with `publicRead: true` gives its image fields public links that do not expire (an image field may say `public` itself, and it must be true or false; images already stored stay private when a collection switches to public); lists carry `previewUrls`; a replaced or deleted image file is not deleted by the write: its key is recorded in the audit log as `collections.image.released` (when the app has one) for a later sweep to re-check and remove, because checking that no row names a key and deleting it cannot be one step, and a write that attaches the key in between would lose its file (the sweep itself is not built yet); and `pikku dev` and `pikku serve` raise the upload size limit to the largest image `maxBytes`. A relation, money or image field with no label of its own drops the ending that says how it is stored (`pageId` is Page, `amountMinor` is Amount, `imageUrl` is Image), so an existing app's generated labels change when it regenerates.
+- 4443455: Update dependencies to their latest versions. The packages that use better-auth now require 1.7.29 or newer. `pikku validate` reports an error for a project on an older better-auth. `pikku db` no longer wraps the database it hands the auth factory to silence Better Auth's schema check, which 1.7.29 runs on first use.
+- Updated dependencies [59a6219]
+- Updated dependencies [4443455]
+- Updated dependencies [258146e]
+- Updated dependencies [fd86157]
+  - @pikku/core@0.12.167
+
 ## 0.12.9
 
 ### Patch Changes

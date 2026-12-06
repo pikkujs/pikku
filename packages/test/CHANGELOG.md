@@ -1,5 +1,16 @@
 # @pikku/test
 
+## 0.12.2
+
+### Patch Changes
+
+- 258146e: `TelemetryStore` can list individual calls. `rootSpans(scope, { since, until?, limit?, functionId?, wireType?, status?, minDurationMs?, tenant? })` returns the root spans of a window, newest first, where the existing reads only return totals per function. The in-memory store and the conformance suite in `@pikku/test/telemetry-store` implement and check it, so a backend that implements `TelemetryStore` needs the method before it passes.
+- Updated dependencies [59a6219]
+- Updated dependencies [4443455]
+- Updated dependencies [258146e]
+- Updated dependencies [fd86157]
+  - @pikku/core@0.12.167
+
 ## 0.12.1
 
 ### Patch Changes

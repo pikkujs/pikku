@@ -1,5 +1,18 @@
 # @pikku/addon-admin
 
+## 0.12.23
+
+### Patch Changes
+
+- 694b260: The published package now ships `.pikku/addon/pikku-custom-types.gen.d.ts`, which its RPC map declarations import. Without it, a project with `skipLibCheck` saw every RPC's input and output as `any`. The build now runs `pikku dist` after `tsc` instead of copying files by hand, so the rest of the generated meta ships too.
+- Updated dependencies [59a6219]
+- Updated dependencies [4443455]
+- Updated dependencies [c6e5c00]
+- Updated dependencies [258146e]
+- Updated dependencies [fd86157]
+  - @pikku/core@0.12.167
+  - @pikku/better-auth@0.12.68
+
 ## 0.12.22
 
 ### Patch Changes

@@ -1,6 +1,6 @@
 {
   "name": "@pikku/queue-bullmq",
-  "version": "0.12.13",
+  "version": "0.12.14",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/pikkujs/pikku.git",
@@ -22,14 +22,14 @@
     "clean": "rm -rf dist tsconfig.tsbuildinfo"
   },
   "peerDependencies": {
-    "@pikku/core": "^0.12.165"
+    "@pikku/core": "^0.12.167"
   },
   "dependencies": {
     "bullmq": "^6.7.12",
     "ioredis": "^6.1.1"
   },
   "devDependencies": {
-    "@pikku/test": "^0.12.1"
+    "@pikku/test": "^0.12.2"
   },
   "exports": {
     ".": "./dist/index.js",

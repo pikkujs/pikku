@@ -1,3 +1,55 @@
+## 0.12.222
+
+### Patch Changes
+
+- 346ce08: `pikku bootstrap`, and `pikku all` on a project with no generated output, write the full `#pikku/scenarios` barrel wherever `@pikku/test` is installed. Bootstrap has inspected nothing, so it wrote the stub even for a project with scenario steps, and the first inspection then failed to import them (`does not provide an export named 'pikkuScenarioStep'`).
+
+  `pikku all` and the `pikku db` commands that inspect also replace a stub barrel left by an earlier run, when a source file names a scenario, step or feature definer (such as a project's first step), before the inspection imports it. A standalone `pikku bootstrap` leaves the full barrel in place even for a project with no scenarios, until the next `pikku all` writes the stub back.
+
+- 59a6219: Collections: a refused write says which value, a delete says what still uses the record, and images can be public. The schema services (ajv and cfworker) report every problem, not the first, and an `UnprocessableContentError` now carries `payload.fields` with each value's path, the rule it broke and the limit it crossed. Core's `FieldRule` holds only the schema rules and `invalid`; the rules only collections break, and the shape of their `ConflictError` payload, are `CollectionFieldRule`, `CollectionFieldProblem`, `CollectionConflictPayload` and `CollectionLinkCount` in `@pikku/core/collections`. Generated collection writes answer the same way for a link to a record that is gone (`linkGone`), an image that is missing, the wrong type, too big or broken, a patch that changes nothing, and a unique value that is taken (a `ConflictError` naming the field). A required text column refuses the empty and the blank, also when it sets its own `minLength`. The schema services keep a failure no named rule covers (`maxItems`, `not`) as `invalid`, and cfworker reads a limit behind a `$ref`. A delete of a record other tables point at answers `ConflictError` with `payload.linked` (collection, label, field, count; the first two are null where the caller may not read that collection); `describeCollections` adds `linkedFrom` and a `functions.links` read that counts them (only collections the caller may read, so a zero count does not promise the delete). A record that points at itself does not block its own delete. A collection with `publicRead: true` gives its image fields public links that do not expire (an image field may say `public` itself, and it must be true or false; images already stored stay private when a collection switches to public); lists carry `previewUrls`; a replaced or deleted image file is not deleted by the write: its key is recorded in the audit log as `collections.image.released` (when the app has one) for a later sweep to re-check and remove, because checking that no row names a key and deleting it cannot be one step, and a write that attaches the key in between would lose its file (the sweep itself is not built yet); and `pikku dev` and `pikku serve` raise the upload size limit to the largest image `maxBytes`. A relation, money or image field with no label of its own drops the ending that says how it is stored (`pageId` is Page, `amountMinor` is Amount, `imageUrl` is Image), so an existing app's generated labels change when it regenerates.
+- 16809b6: Collections: a reader can look up a linked record's title. `describeCollections` now offers a relation's `searchCollection<Collection><Field>Options` to any caller who reads both collections, not only to writers, and a column a collection reads (list, detail, title, badge or submitted) that references another of the app's collections by its primary key is a relation for reading, with the same options function even on a read-only collection. A collection that writes gets one too for a reference it reads and does not edit, so an existing app gains new exposed read-only `searchCollection…Options` functions when it regenerates. A read relation whose options name another function already has stays a plain value, so no read column fails a build.
+- 4443455: Update dependencies to their latest versions. The packages that use better-auth now require 1.7.29 or newer. `pikku validate` reports an error for a project on an older better-auth. `pikku db` no longer wraps the database it hands the auth factory to silence Better Auth's schema check, which 1.7.29 runs on first use.
+- 9455d14: `@pikku/harness` now runs harnesses as well as declaring them.
+  `@pikku/harness/engine` holds `runHarness` and the helpers gates use, and
+  `@pikku/harness/pi` the Pi builder and gate agent. Declaring stays free of
+  dependencies; running needs `@pikku/core` and `zod`. The tool runner, findings
+  and redaction behind `@pikku/cli/addon-support/changes` now come from
+  `@pikku/harness/engine`.
+- 9a0b51a: `renamedFrom` on a table now also renames its NOT NULL constraints, which Postgres 18 names `<table>_<column>_not_null`. Before, the table moved but those names kept the old table's name, so the schema differed from a fresh create. The rename is written the same way whichever database generated the migration, and guarded so it does nothing on Postgres 17 and older, where a NOT NULL has no name. MySQL and SQLite are unchanged.
+- 203e23c: Standalone deploys a server-rendered frontend. A `kind: "ssr"` frontend that sets `serve` is compiled into the binary: `dist/client/` is embedded, and every request no asset or wired route claims goes to the `fetch(request)` of the default export of `dist/server/server.js`, as TanStack Start builds it. `/api/*` stays the backend's, and a path not wired under `/api` is dispatched without the prefix. `PikkuBunServer` takes the handler as `frontendFetch`. Such a frontend can ship in a native app with `bundleServer`. Its `serve.urlPrefix` must be `/`, and `bundleServer` without `serve` is refused. A standalone redeploy no longer builds from the previous run's `-dist` output.
+
+  `frontends.<name>.serve` also takes `true`, the same as `{}`.
+
+- 594b7d2: `pikku validate` checks Git LFS: binary files outside LFS or committed as plain content, missing setup, and unfetched pointer files. All are warnings or notes on a plain run, so an upgrade fails no build; an unfetched pointer is an error with `--strict`, and `validate.rules` changes any of them.
+- a1d8689: `pikku validate` now requires three more oxlint rules at `error` in every project, not only with `lint.strict`: `typescript/ban-ts-comment` (no `@ts-ignore` / `@ts-nocheck`, and `@ts-expect-error` only with a reason), `typescript/no-explicit-any`, and `unicorn/no-abusive-eslint-disable` (no `eslint-disable` / `oxlint-disable` comment that names no rule). A config without them reports `oxlint-rule-missing`, as does one that keeps a rule on with an option that lets the case through (`ts-ignore`/`ts-nocheck` other than `true`, `ts-expect-error: false`, `ignoreRestArgs: true`), an `overrides` entry that lowers one for any files (tests included), or a `plugins` list without `unicorn` (setting `plugins` replaces oxlint's defaults, and the rule silently drops out). Each use in the source is reported as `oxlint-typescript-ban-ts-comment`, `oxlint-typescript-no-explicit-any` or `oxlint-unicorn-no-abusive-eslint-disable`; generated output stays excluded. `pikku enable oxlint` and `create-pikku` write the rules and the plugin and remove the defeating options. The strict preset's `typescript/no-explicit-any` moves from `warn` to `error`. Existing apps: run `pikku enable oxlint`, then fix what `pikku validate` lists.
+- Updated dependencies [59a6219]
+- Updated dependencies [16809b6]
+- Updated dependencies [4443455]
+- Updated dependencies [9455d14]
+- Updated dependencies [c6e5c00]
+- Updated dependencies [32bc486]
+- Updated dependencies [203e23c]
+- Updated dependencies [258146e]
+- Updated dependencies [a1d8689]
+- Updated dependencies [fd86157]
+  - @pikku/core@0.12.167
+  - @pikku/skills@0.12.83
+  - @pikku/better-auth@0.12.68
+  - @pikku/deploy@0.12.26
+  - @pikku/jose@0.12.12
+  - @pikku/kysely@0.13.49
+  - @pikku/kysely-mysql@0.12.32
+  - @pikku/kysely-postgres@0.12.34
+  - @pikku/kysely-sqlite@0.12.21
+  - @pikku/queue-nats@0.12.10
+  - @pikku/schedule@0.12.14
+  - @pikku/websocket@0.12.8
+  - @pikku/ws@0.12.13
+  - @pikku/harness@0.12.2
+  - @pikku/bun-server@0.12.19
+  - @pikku/deploy-standalone@0.12.37
+  - @pikku/test@0.12.2
+
 ## 0.12.221
 
 ### Patch Changes
