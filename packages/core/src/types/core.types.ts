@@ -10,6 +10,7 @@ import type { RateLimitService } from '../services/rate-limit-service.js'
 import type { CacheService } from '../cache/cache-service.js'
 import type { TypedCacheService } from '../services/typed-cache-service.js'
 import type { Logger, LogLevel } from '../services/logger.js'
+import type { AttentionConfig } from '../wirings/attention-func/attention-config.js'
 import type { VariablesService } from '../services/variables-service.js'
 import type { SecretService } from '../services/secret-service.js'
 import type { SchemaService } from '../services/schema-service.js'
@@ -139,6 +140,8 @@ export type CoreConfig<Config extends Record<string, unknown> = {}> = {
   }
 
   workflow?: Partial<WorkflowServiceConfig>
+  /** How attention checks run; a value left out comes from its Pikku variable, then the default. */
+  attention?: Partial<AttentionConfig>
   webhook?: WebhookServiceConfig
   postgres?: PostgresConfig
 } & Config
