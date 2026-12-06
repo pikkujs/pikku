@@ -1,11 +1,12 @@
 /**
  * Verifies the cache against real generated code and real backends.
  *
- * A function destructures `cache` and reads through a `defineCache` handle.
- * What is worth checking here is what the unit tests replaced: that `pikku`
- * sees the function needs the `cache` service, that the same read-through
- * holds on the default (no service), Kysely over SQLite, and Redis, and that
- * a value whose shape changed reads as a miss.
+ * A function destructures `cache`, the generated `TypedCacheService`, and
+ * reads through the cache declared with `defineCache`. What is worth checking
+ * here is what the unit tests replaced: that `pikku` generates the typed
+ * service with the declared ttl, that the same read-through holds in memory,
+ * on Kysely over SQLite and on Redis, and that a value whose shape changed
+ * reads as a miss.
  *
  * Redis runs when REDIS_URL is set.
  */
@@ -14,8 +15,7 @@ import { createConfig, createSingletonServices } from '../src/services.js'
 import '../.pikku/pikku-bootstrap.gen.js'
 
 import { fetch } from '@pikku/core/http'
-import { defineCache, type CacheService } from '@pikku/core/cache'
-import { z } from 'zod'
+import { InMemoryCacheService, type CacheService } from '@pikku/core/cache'
 import { pikkuState } from '@pikku/core/state'
 import {
   applyPikkuSchemas,
@@ -28,6 +28,7 @@ import Database from 'better-sqlite3'
 import { Redis } from 'ioredis'
 import { CamelCasePlugin, Kysely, SqliteDialect } from 'kysely'
 import { loadCount } from '../src/functions.js'
+import { TypedCacheService } from '../.pikku/caches/pikku-caches.gen.js'
 
 let failed = 0
 
@@ -58,8 +59,7 @@ const call = async (method: 'GET' | 'DELETE') => {
 
 type Backend = {
   name: string
-  /** `undefined` is the default: no `cache` service at all. */
-  create: () => Promise<CacheService | undefined>
+  create: () => Promise<CacheService>
   cleanup?: () => Promise<void>
 }
 
@@ -98,7 +98,7 @@ const redisBackend = (url: string): Backend => {
 async function verifyBackend(backend: Backend): Promise<void> {
   const singleton = pikkuState(null, 'package', 'singletonServices')!
   const cache = await backend.create()
-  singleton.cache = cache
+  singleton.cache = new TypedCacheService(cache)
   console.log(`\n--- ${backend.name} ---`)
   await call('DELETE')
 
@@ -123,13 +123,8 @@ async function verifyBackend(backend: Backend): Promise<void> {
   )
 
   await runTest('a value of a changed shape reads as a miss', async () => {
-    // Another shape under the same prefix, as an older deploy would have written.
-    const oldShape = defineCache({
-      prefix: 'items',
-      schema: z.object({ names: z.string() }),
-      ttl: '5min',
-    })
-    await oldShape.set(cache, 'all', { names: 'not a list' })
+    // Another shape under the same key, as an older deploy would have written.
+    await cache.set('items:all', { names: 'not a list' }, { ttl: 300 })
     const before = loadCount()
     assertEqual((await call('GET')).fromCache, false, 'read of old shape')
     assertEqual(loadCount() - before, 1, 'loads')
@@ -146,9 +141,20 @@ async function main(): Promise<void> {
   console.log('\nCache Verifier')
   console.log('==============')
 
+  await runTest('the declared ttl is generated in seconds', async () => {
+    const now = { value: 0 }
+    const memory = new InMemoryCacheService({ now: () => now.value })
+    const typed = new TypedCacheService(memory)
+    await typed.set('items', 'all', { names: [] })
+    now.value = 299_999
+    assertEqual(await typed.get('items', 'all'), { names: [] }, 'before ttl')
+    now.value = 300_000
+    assertEqual(await typed.get('items', 'all'), undefined, 'at ttl')
+  })
+
   await verifyBackend({
-    name: 'default (in-memory)',
-    create: async () => undefined,
+    name: 'in-memory',
+    create: async () => new InMemoryCacheService(),
   })
   await verifyBackend(sqliteBackend())
 

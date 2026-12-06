@@ -1,7 +1,6 @@
 import { z } from 'zod'
 import { randomUUID } from 'node:crypto'
 import { pikkuFunc } from '#pikku/function'
-import { categoriesCache } from './categories-cache.js'
 
 export const CreateCategoryInput = z.object({
   name: z.string().min(1).max(100),
@@ -36,7 +35,7 @@ export const createCategory = pikkuFunc({
       .insertInto('category')
       .values({ categoryId, name, slug, description: description ?? null })
       .execute()
-    await categoriesCache.del(cache, 'all')
+    await cache.del('categories', 'all')
     return { categoryId, name, slug }
   },
 })

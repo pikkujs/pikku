@@ -1,5 +1,5 @@
 import { pikkuSessionlessFunc } from '#pikku/function'
-import { categoriesCache, ListCategoriesOutput } from './categories-cache.js'
+import { ListCategoriesOutput } from './categories-cache.js'
 
 // @snippet start listCategories
 export const listCategories = pikkuSessionlessFunc({
@@ -7,14 +7,14 @@ export const listCategories = pikkuSessionlessFunc({
   description: 'List all product categories.',
   output: ListCategoriesOutput,
   func: async ({ cache, kysely }) => {
-    const cached = await categoriesCache.get(cache, 'all')
+    const cached = await cache.get('categories', 'all')
     if (cached) return cached
     const categories = await kysely
       .selectFrom('category')
       .select(['categoryId', 'name', 'slug', 'description'])
       .orderBy('name')
       .execute()
-    await categoriesCache.set(cache, 'all', categories)
+    await cache.set('categories', 'all', categories)
     return categories
   },
 })

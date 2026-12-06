@@ -8,26 +8,26 @@ A cache holds values that are costly to compute and fine to lose. Every entry ex
 import { z } from 'zod'
 import { defineCache } from '@pikku/core/cache'
 
-export const categoriesCache = defineCache({
+defineCache({
   prefix: 'categories',
   schema: ListCategoriesOutput, // any Standard Schema, such as zod
-  ttl: '5min', // '30s', '1hour', ... or milliseconds
+  ttl: '5min', // '1hour', '1day', ... or whole seconds; at least 60 seconds
 })
 
 export const listCategories = pikkuSessionlessFunc({
   func: async ({ cache, kysely }) => {
-    const cached = await categoriesCache.get(cache, 'all')
+    const cached = await cache.get('categories', 'all')
     if (cached) return cached
     const categories = await kysely.selectFrom('category').selectAll().execute()
-    await categoriesCache.set(cache, 'all', categories)
+    await cache.set('categories', 'all', categories)
     return categories
   },
 })
 ```
 
-Keys are `<prefix>:<key>`. The prefix may hold letters, digits, `.`, `_` and `-`. `set` takes an optional `{ ttl }` to override the default for one entry, and `del` removes an entry.
+`defineCache` is a declaration: it does nothing at runtime. `pikku` reads every declaration at build time and generates a `TypedCacheService` (`.pikku/caches/pikku-caches.gen.ts`) whose `get`, `set` and `del` take a declared prefix, so the value is typed and the ttl is the declared one. There is no per-call ttl.
 
-A handle takes the `cache` service as its first argument, so a function destructures `{ cache }` and a deploy knows it needs one. `undefined` uses the in-process default.
+The build refuses a declaration whose prefix is not an inline literal of letters, digits, `.`, `_` and `-`, whose schema is not a variable, or whose ttl is not a literal duration or whole number of seconds of at least 60 (`'30s'` and `'500ms'` are refused). Two declarations of one prefix must agree on schema and ttl. Keys are stored as `<prefix>:<key>`.
 
 ### Validation
 
@@ -35,9 +35,22 @@ A handle takes the `cache` service as its first argument, so a function destruct
 
 ## The `cache` service
 
-Without a `cache` service, an in-process LRU is used. It is right for one process and for dev, and wrong across instances. `config.cache.maxEntries` (default 10,000) sets how many entries it keeps, and the `PIKKU_CACHE_MAX_ENTRIES` variable (read from the `variables` service) overrides it. The Kysely cache applies the same limit when it sweeps.
+There is no default: `createSingletonServices` constructs the typed service over a backend, and a host may inject the backend as `existingServices.cache`.
 
-`pikku dev` uses the Kysely cache when the project has a database.
+```typescript
+import { InMemoryCacheService } from '@pikku/core/cache'
+import { TypedCacheService } from '../.pikku/caches/pikku-caches.gen.js'
+
+cache: new TypedCacheService(existingServices?.cache ?? new InMemoryCacheService()),
+```
+
+and in `application-types.d.ts`, `cache: TypedCacheService` on `SingletonServices`.
+
+Every backend takes a ttl in whole seconds and refuses one under 60 (`CACHE_MIN_TTL_SECONDS`) rather than rounding it up: Cloudflare KV cannot expire anything sooner, and a cache should behave the same on every backend.
+
+`InMemoryCacheService` keeps entries in one process. It is right for one process and for dev, and wrong across instances. `config.cache.maxEntries` (default 10,000) sets how many entries it keeps, and the `PIKKU_CACHE_MAX_ENTRIES` variable (read from the `variables` service) overrides it. The Kysely cache applies the same limit when it sweeps.
+
+`pikku dev` injects the Kysely cache when the project has a database, and an in-memory one otherwise.
 
 Set `cache` in `createSingletonServices` for anything shared:
 
@@ -68,8 +81,8 @@ Eviction is Redis's `maxmemory-policy`, which Pikku does not set. Use `volatile-
 
 ### Cloudflare KV
 
-A unit whose functions destructure `cache` gets `services.cache = new CloudflareKVCacheService(env.KV)` in its worker entry. KV expires entries itself, with these limits:
+A unit whose functions destructure `cache` gets `services.cache = new CloudflareKVCacheService(env.KV)` in its worker entry, which `createSingletonServices` wraps as `existingServices.cache`. KV expires entries itself, with these limits:
 
-- The minimum TTL is 60 seconds; a shorter TTL is rounded up.
+- The minimum TTL is 60 seconds, the minimum every backend enforces.
 - It is eventually consistent: another location can read an old value, or a deleted key, for up to about 60 seconds.
 - About one write per second per key; keys up to 512 bytes; values up to 25 MiB.

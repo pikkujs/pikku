@@ -35,11 +35,16 @@ service's paths and size limit; omitting it does not disable it.
 ## Cache
 
 `defineCache({ prefix, schema, ttl })` (from `@pikku/core/cache`) declares a
-typed cache; functions destructure `{ cache }` and call
-`handle.get(cache, key)`, `handle.set(cache, key, value)` and
-`handle.del(cache, key)`. Without a `cache` service an in-process LRU is used.
-Back it with `RedisCacheService`, `CloudflareKVCacheService` or
-`KyselyCacheService`. Every entry expires. See `docs/cache.md`.
+typed cache; it is a no-op the build reads. `ttl` is a duration or whole
+seconds, at least 60. `pikku` generates `TypedCacheService`
+(`.pikku/caches/pikku-caches.gen.ts`); construct it in `createSingletonServices`
+as `new TypedCacheService(existingServices?.cache ?? new InMemoryCacheService())`
+and declare `cache: TypedCacheService` in `SingletonServices`. Functions
+destructure `{ cache }` and call `cache.get('prefix', key)`,
+`cache.set('prefix', key, value)` and `cache.del('prefix', key)`. There is no
+in-process default. Back it with `RedisCacheService`,
+`CloudflareKVCacheService` or `KyselyCacheService`. Every entry expires. See
+`docs/cache.md`.
 
 ## Pick the reference
 

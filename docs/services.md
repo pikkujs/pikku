@@ -218,4 +218,4 @@ and parsed JSON values it does under `pikku dev`. See
 
 ## Cache
 
-`cache` holds `defineCache` entries and defaults to an in-process LRU. Back it with Redis, Cloudflare KV or your database; see [`cache.md`](./cache.md).
+`cache` is the generated `TypedCacheService` over a backend, typed by the caches declared with `defineCache`. There is no in-process default: construct it in `createSingletonServices` over `InMemoryCacheService`, Redis, Cloudflare KV or your database. Every ttl is whole seconds, at least 60; see [`cache.md`](./cache.md).

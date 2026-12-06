@@ -11,13 +11,13 @@ export const ListCategoriesOutput = z.array(
 )
 
 // @snippet start cache
-export const categoriesCache = defineCache({
+defineCache({
   prefix: 'categories',
   schema: ListCategoriesOutput,
   ttl: '5min',
 })
-// A function destructures `cache` and reads through the handle:
-//   const cached = await categoriesCache.get(cache, 'all')
+// A function destructures `cache` and names the prefix:
+//   const cached = await cache.get('categories', 'all')
 //   if (cached) return cached
-//   ...load, then: await categoriesCache.set(cache, 'all', rows)
+//   ...load, then: await cache.set('categories', 'all', rows)
 // @snippet end cache
