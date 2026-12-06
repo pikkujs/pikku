@@ -249,6 +249,129 @@ describe('an attention func as plain function calls', () => {
     assert.equal(peak, 4)
   })
 
+  describe('tuning through variables and the declaration', () => {
+    const setVariables = (values: Record<string, unknown>) => {
+      services().variables = { get: async (name: string) => values[name] }
+    }
+    const failing = (extra: Record<string, unknown> = {}) => {
+      let calls = 0
+      pikkuState(null, 'attention', 'meta')['health.verdict'] = {
+        widget: 'health.verdict',
+        every: '1m',
+        schedule: '*/1 * * * *',
+      }
+      addAttentionFunc(
+        'health.verdict',
+        pikkuAttentionFunc({
+          widget: 'health.verdict',
+          every: '1m',
+          ...extra,
+          func: async () => {
+            calls++
+            throw new Error('down')
+          },
+        })
+      )
+      return () => calls
+    }
+
+    test('with nothing set the defaults apply', async () => {
+      const calls = failing()
+      await refresh()
+      assert.equal(calls(), 3)
+    })
+
+    test('ATTENTION_CHECK_RETRIES changes how often a check is tried', async () => {
+      setVariables({ ATTENTION_CHECK_RETRIES: '5' })
+      const calls = failing()
+      await refresh()
+      assert.equal(calls(), 5)
+    })
+
+    test('a func declaring retries beats the variable', async () => {
+      setVariables({ ATTENTION_CHECK_RETRIES: '5' })
+      const calls = failing({ retries: 2 })
+      await refresh()
+      assert.equal(calls(), 2)
+    })
+
+    test('a value that is not a number falls back to the default', async () => {
+      setVariables({ ATTENTION_CHECK_RETRIES: 'lots' })
+      const calls = failing()
+      await refresh()
+      assert.equal(calls(), 3)
+    })
+
+    test('ATTENTION_CHECK_TIMEOUT_MS and a declared timeout cut a hung try off', async () => {
+      declare(() => new Promise(() => {}))
+      setVariables({ ATTENTION_CHECK_TIMEOUT_MS: '5000' })
+      await store.watch('p1', 'health.verdict')
+      await settle(
+        refreshWatchedAttention(
+          services(),
+          { rpc: {} } as never,
+          'health.verdict'
+        )
+      )
+      assert.match(
+        (await store.get('p1', 'health.verdict'))!.error!,
+        /did not finish within 5s/
+      )
+    })
+
+    test('a declared timeout beats the variable', async () => {
+      pikkuState(null, 'attention', 'meta')['health.verdict'] = {
+        widget: 'health.verdict',
+        every: '1m',
+        schedule: '*/1 * * * *',
+      }
+      addAttentionFunc(
+        'health.verdict',
+        pikkuAttentionFunc({
+          widget: 'health.verdict',
+          every: '1m',
+          timeout: 2000,
+          func: () => new Promise(() => {}),
+        })
+      )
+      setVariables({ ATTENTION_CHECK_TIMEOUT_MS: '5000' })
+      const result = await refresh()
+      assert.match(result!.error!, /did not finish within 2s/)
+    })
+
+    test('ATTENTION_RETRY_DELAY_MS sets the wait between tries', async () => {
+      setVariables({ ATTENTION_RETRY_DELAY_MS: '0' })
+      const calls = failing()
+      // No timer ticks needed: a zero delay still sleeps one timer turn.
+      const run = refreshAttention(services(), { rpc: {} } as never, {
+        projectKey: 'p1',
+        widget: 'health.verdict',
+      })
+      await settle(run)
+      assert.equal(calls(), 3)
+    })
+
+    test('ATTENTION_REFRESH_CONCURRENCY changes how many projects run at once', async () => {
+      setVariables({ ATTENTION_REFRESH_CONCURRENCY: '2' })
+      let running = 0
+      let peak = 0
+      declare(async () => {
+        running++
+        peak = Math.max(peak, running)
+        await new Promise((resolve) => setImmediate(resolve))
+        running--
+        return undefined
+      })
+      for (let i = 0; i < 6; i++) await store.watch(`p${i}`, 'health.verdict')
+      await refreshWatchedAttention(
+        services(),
+        { rpc: {} } as never,
+        'health.verdict'
+      )
+      assert.equal(peak, 2)
+    })
+  })
+
   test('a refresh starts no workflow run', async () => {
     declare(async () => ({ score: 0.2 }))
     await refresh()

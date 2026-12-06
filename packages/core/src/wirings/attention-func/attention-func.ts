@@ -46,6 +46,12 @@ export const pikkuAttentionFunc = <Services = any>(config: {
   widget: string
   /** How often the stored result is refreshed: `1m`, `15m`, `2h`, `1d`. */
   every: string
+  /** How many times a check is tried. Defaults to the `ATTENTION_CHECK_RETRIES` variable. */
+  retries?: number
+  /** Milliseconds between two tries. Defaults to the `ATTENTION_RETRY_DELAY_MS` variable. */
+  retryDelay?: number
+  /** Milliseconds one try may take. Defaults to `every`, capped by the `ATTENTION_CHECK_TIMEOUT_MS` variable. */
+  timeout?: number
   /** A normal Pikku function body. `data` is `{ projectKey }`. */
   func: AttentionFuncBody<Services>
 }): PikkuAttentionFunc<Services> => {
@@ -55,5 +61,6 @@ export const pikkuAttentionFunc = <Services = any>(config: {
     )
   }
   attentionSchedule(config.widget, config.every)
-  return { widget: config.widget, every: config.every, func: config.func }
+  const { widget, every, retries, retryDelay, timeout, func } = config
+  return { widget, every, retries, retryDelay, timeout, func }
 }

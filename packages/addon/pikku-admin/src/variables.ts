@@ -1,0 +1,42 @@
+import { defineVariable } from '#pikku/addon/variables'
+import { z } from 'zod'
+
+defineVariable({
+  name: 'attentionCheckRetries',
+  displayName: 'Attention check tries',
+  description:
+    'How many times an attention check is tried before the widget stores "couldn\'t check". Defaults to 3. An attention func can override it with `retries`.',
+  variableId: 'ATTENTION_CHECK_RETRIES',
+  schema: z.coerce.number().int().min(1).max(10),
+  optional: true,
+})
+
+defineVariable({
+  name: 'attentionRetryDelayMs',
+  displayName: 'Attention retry delay (ms)',
+  description:
+    'Milliseconds to wait between two tries of an attention check. Defaults to 1000. An attention func can override it with `retryDelay`.',
+  variableId: 'ATTENTION_RETRY_DELAY_MS',
+  schema: z.coerce.number().int().min(0),
+  optional: true,
+})
+
+defineVariable({
+  name: 'attentionCheckTimeoutMs',
+  displayName: 'Attention check timeout cap (ms)',
+  description:
+    "The most one try of an attention check may take, in milliseconds. A try also stops at the func's `every` interval if that is shorter. Defaults to 300000 (5 minutes). An attention func can set its own `timeout`.",
+  variableId: 'ATTENTION_CHECK_TIMEOUT_MS',
+  schema: z.coerce.number().int().min(1),
+  optional: true,
+})
+
+defineVariable({
+  name: 'attentionRefreshConcurrency',
+  displayName: 'Attention refresh concurrency',
+  description:
+    'How many projects one scheduled attention refresh checks at the same time. Defaults to 4; raise it only if the checks are cheap.',
+  variableId: 'ATTENTION_REFRESH_CONCURRENCY',
+  schema: z.coerce.number().int().min(1).max(64),
+  optional: true,
+})
