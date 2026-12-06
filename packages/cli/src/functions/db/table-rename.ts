@@ -99,11 +99,11 @@ function derivedNames(
   if (dialect === 'postgres') {
     // A column is NOT NULL when it says `required`, or is part of the primary
     // key, which makes it so whether or not it says so.
+    const key = declaration.primaryKey
     const keyColumns = new Set(
-      (Array.isArray(declaration.primaryKey)
-        ? declaration.primaryKey
-        : (declaration.primaryKey?.columns ?? [])
-      ).map(snakeCase)
+      (key === undefined ? [] : 'columns' in key ? key.columns : key).map(
+        snakeCase
+      )
     )
     for (const [column, entry] of Object.entries(declaration.columns)) {
       const c = snakeCase(column)
