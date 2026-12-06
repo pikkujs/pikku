@@ -1,4 +1,5 @@
 import { pikkuState } from '../../pikku-state.js'
+import { mapConcurrent } from '../../utils/map-concurrent.js'
 import {
   RUN_LEASE_RETRY_MS,
   WORKFLOW_TERMINAL_STATES,
@@ -91,7 +92,9 @@ export const forgetRunLeases = async (
 
 /** How many released run rows one sweep step reads, and one pass walks. */
 export const RUN_LEASE_SWEEP_BATCH = 200
-export const RUN_LEASE_SWEEP_MAX = 2_000
+export const RUN_LEASE_SWEEP_MAX = 1_000
+/** How many run statuses one sweep step looks up at once. */
+export const RUN_LEASE_SWEEP_LOOKUPS = 8
 
 /**
  * Deletes released `workflow-run:` rows whose run is terminal or missing, a
@@ -115,12 +118,12 @@ export const sweepRunLeases = async (
       RUN_LEASE_SWEEP_BATCH
     )
     seen += keys.length
-    const gone: string[] = []
-    for (const key of keys) {
-      if (isRunGone(await statusOf(key.slice(RUN_LEASE_PREFIX.length)))) {
-        gone.push(key)
-      }
-    }
+    const statuses = await mapConcurrent(
+      keys,
+      (key) => statusOf(key.slice(RUN_LEASE_PREFIX.length)),
+      { concurrency: RUN_LEASE_SWEEP_LOOKUPS }
+    )
+    const gone = keys.filter((_, i) => isRunGone(statuses[i]))
     if (gone.length) await leases.forgetReleased(gone)
     forgotten += gone.length
     if (keys.length < RUN_LEASE_SWEEP_BATCH)
@@ -164,12 +167,20 @@ export class LeaseRetryCoalescer {
    * Call on a lease or ownership error, right before requeueing. `true` means
    * this wake-up is the one to requeue (none was pending, or the pending one
    * is due, so this is it or it was lost); `false` means drop it.
+   *
+   * `isRetry` marks the message as the queued retry itself (it carries the
+   * `leaseRetry` flag). That message is the pending one, so it always passes:
+   * a queue may deliver it slightly before `retryMs` on this clock (pg-boss
+   * judges `startAfter` on the database's), and it must not be taken for a
+   * duplicate and dropped.
    */
-  arm(runId: string, awaitedStep?: AwaitedStep): boolean {
+  arm(runId: string, awaitedStep?: AwaitedStep, isRetry = false): boolean {
     const key = this.keyFor(runId, awaitedStep)
     const armedAt = this.armedAt.get(key)
     const now = this.now()
-    if (armedAt !== undefined && now - armedAt < this.retryMs) return false
+    if (!isRetry && armedAt !== undefined && now - armedAt < this.retryMs) {
+      return false
+    }
     this.armedAt.set(key, now)
     // A retry that never comes back (a lost message, a run that went away)
     // must not pin its entry for the life of the process.
@@ -187,9 +198,10 @@ export class LeaseRetryCoalescer {
   async requeueOnce(
     requeue: () => Promise<void>,
     runId: string,
-    awaitedStep?: AwaitedStep
+    awaitedStep?: AwaitedStep,
+    isRetry = false
   ): Promise<void> {
-    if (!this.arm(runId, awaitedStep)) return
+    if (!this.arm(runId, awaitedStep, isRetry)) return
     pikkuState(null, 'package', 'singletonServices')?.logger.info(
       `Workflow run ${runId} is being orchestrated elsewhere; waking it again in ${this.retryMs}ms`
     )

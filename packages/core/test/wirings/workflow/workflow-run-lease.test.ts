@@ -14,6 +14,7 @@ import {
   LeaseRetryCoalescer,
   RUN_LEASE_SWEEP_BATCH,
   sweepRunLeases,
+  RUN_LEASE_SWEEP_LOOKUPS,
 } from '../../../src/wirings/workflow/workflow-run-lease.js'
 import { PikkuWorkflowService } from '../../../src/wirings/workflow/pikku-workflow-service.js'
 
@@ -173,11 +174,34 @@ describe('the workflow run lease', () => {
     assert.deepEqual(queued, [
       {
         queue: service.getOrchestratorQueueName('flow'),
-        data: { runId },
+        data: { runId, leaseRetry: true },
         delay: RUN_LEASE_RETRY_MS,
       },
     ])
     assert.equal((await service.getRun(runId))?.status, 'running')
+  })
+
+  test('a retry message delivered before its delay is up still requeues itself', async () => {
+    const { logger } = logs()
+    const leases = new InMemoryLeaseService()
+    pikkuState(null, 'package', 'singletonServices', {
+      logger,
+      queueService,
+    } as any)
+    registerFlow('dsl', async () => {})
+    let now = 1_000_000
+    const service = new LeasedWorkflowService(leases, () => now)
+    const runId = await service.createRun('flow', {}, false, 'flow-hash', {
+      type: 'test',
+    })
+    await leases.acquire(`workflow-run:${runId}`, 'another-worker', 60_000)
+
+    await service.orchestrateWorkflow(runId, {} as any)
+    assert.equal(queued.length, 1)
+    now += RUN_LEASE_RETRY_MS / 2
+    await service.orchestrateWorkflow(runId, {} as any, { leaseRetry: true })
+    assert.equal(queued.length, 2, 'the early retry was dropped as a duplicate')
+    assert.equal((queued[1].data as any).leaseRetry, true)
   })
 
   test('concurrent wake-ups for a held run fold into one pending retry', async () => {
@@ -432,6 +456,17 @@ describe('LeaseRetryCoalescer', () => {
     assert.equal(retries.arm('run'), true)
   })
 
+  test('the queued retry itself is never dropped, even delivered early', () => {
+    let now = 0
+    const retries = new LeaseRetryCoalescer(() => now, 1000)
+    assert.equal(retries.arm('run'), true)
+    now = 400 // the queue judged its delay on another clock
+    assert.equal(retries.arm('run'), false, 'a plain duplicate is dropped')
+    assert.equal(retries.arm('run', undefined, true), true, 'the retry passes')
+    now = 500
+    assert.equal(retries.arm('run'), false, 'and it re-armed the window')
+  })
+
   test('a duplicate awaiting one step never folds into a retry for another', () => {
     const retries = new LeaseRetryCoalescer(() => 0, 1000)
     assert.equal(retries.arm('run', { stepName: 'a', attempt: 1 }), true)
@@ -538,9 +573,26 @@ describe('sweepRunLeases', () => {
     assert.equal((await leases.get('workflow-run:live'))?.holder, live!.holder)
   })
 
+  test('looks statuses up a few at a time, not one by one', async () => {
+    const leases = new InMemoryLeaseService()
+    for (let i = 0; i < 100; i++) {
+      await release(leases, `workflow-run:r${String(i).padStart(3, '0')}`)
+    }
+    let running = 0
+    let peak = 0
+    await sweepRunLeases(leases, async () => {
+      peak = Math.max(peak, ++running)
+      await new Promise((resolve) => setImmediate(resolve))
+      running--
+      return 'completed'
+    })
+    assert.ok(peak > 1, 'lookups ran one after another')
+    assert.ok(peak <= RUN_LEASE_SWEEP_LOOKUPS)
+  })
+
   test('hands back where to resume when the pass reaches its cap', async () => {
     const leases = new InMemoryLeaseService()
-    for (let i = 0; i < 2_500; i++) {
+    for (let i = 0; i < 1_500; i++) {
       await release(leases, `workflow-run:r${String(i).padStart(4, '0')}`)
     }
     const first = await sweepRunLeases(leases, async () => 'running')
@@ -551,7 +603,7 @@ describe('sweepRunLeases', () => {
       async () => 'completed',
       first.next
     )
-    assert.equal(second.forgotten, 2_500 - 2_000)
+    assert.equal(second.forgotten, 1_500 - 1_000)
     assert.equal(second.next, undefined)
   })
 

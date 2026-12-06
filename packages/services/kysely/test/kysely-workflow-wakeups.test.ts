@@ -131,6 +131,8 @@ describe('KyselyWorkflowService wake-ups on sqlite', () => {
     const b = await leases.acquire('workflow-run:b', 'x', 60_000)
     const c = await leases.acquire('workflow-run:c', 'x', 60_000)
     const step = await leases.acquire('workflow-step:a:s', 'x', 60_000)
+    const beyond = await leases.acquire('workflow-run;z', 'x', 60_000)
+    await leases.release(beyond!)
     await leases.release(b!)
     await leases.release(c!)
     await leases.release(step!)
@@ -150,7 +152,12 @@ describe('KyselyWorkflowService wake-ups on sqlite', () => {
     await leases.forgetReleased(['workflow-run:a', 'workflow-run:b'])
     assert.deepEqual(
       (await leaseRows()).map((row) => row.key).sort(),
-      ['workflow-run:a', 'workflow-run:c', 'workflow-step:a:s'],
+      [
+        'workflow-run:a',
+        'workflow-run:c',
+        'workflow-run;z',
+        'workflow-step:a:s',
+      ],
       'a held row was deleted, or one outside the keys'
     )
     assert.equal((await leases.get(a!.key))?.holder, 'x')
