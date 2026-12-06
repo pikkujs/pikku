@@ -8,10 +8,14 @@
   },
   "author": "yasser.fadl@gmail.com",
   "license": "MIT",
-  "description": "Build tooling for emails written in React: a Vite plugin that turns className into inline styles with the project theme, and a dev loader that renders them from source.",
+  "description": "Emails written in React: the react-email components and a text helper, a Vite plugin that turns className into inline styles with the project theme, and a dev loader that renders them from source.",
   "type": "module",
-  "main": "dist/esm/vite.js",
+  "main": "dist/esm/index.js",
   "exports": {
+    ".": {
+      "types": "./dist/esm/index.d.ts",
+      "import": "./dist/esm/index.js"
+    },
     "./vite": {
       "types": "./dist/esm/vite.d.ts",
       "import": "./dist/esm/vite.js"
@@ -36,22 +40,43 @@
     "test:coverage": "bash run-tests.sh --coverage"
   },
   "dependencies": {
-    "magic-string": "^0.30.21",
-    "oxc-parser": "^0.161.0"
+    "html-to-text": "^10.0.1",
+    "react-email": "6.11.19"
   },
   "peerDependencies": {
+    "@types/react": "^19",
+    "magic-string": "^0.30.21",
+    "oxc-parser": "^0.161.0",
     "react": "^19",
-    "react-email": "6.11.19",
+    "react-dom": "^19",
     "vite": "^7 || ^8"
   },
   "devDependencies": {
+    "@types/html-to-text": "^9.0.4",
     "@types/node": "^24",
+    "@types/react": "^19",
+    "magic-string": "^0.30.21",
+    "oxc-parser": "^0.161.0",
     "react": "^19.2.5",
     "react-dom": "^19.2.5",
-    "react-email": "6.11.19",
     "vite": "^7.0.0"
   },
   "engines": {
     "node": ">=24"
+  },
+  "types": "dist/esm/index.d.ts",
+  "peerDependenciesMeta": {
+    "@types/react": {
+      "optional": true
+    },
+    "magic-string": {
+      "optional": true
+    },
+    "oxc-parser": {
+      "optional": true
+    },
+    "vite": {
+      "optional": true
+    }
   }
 }

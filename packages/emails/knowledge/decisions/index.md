@@ -15,4 +15,6 @@ A rule that was chosen, and what it rules out.
 - [A runtime's email service is the transport](a-runtimes-email-service-is-the-transport.md) — the project's template service wraps the emailService it is handed, because only the project can render its templates and pikku dev's must go on sending nothing
 - [pikku dev renders emails from source, through the project's own Vite config](pikku-dev-renders-emails-from-source.md) — the dev loader in @pikku/emails/dev loads the emails entry with Vite's SSR loader on every send, so an edit shows without a restart, while production keeps the built package
 
+- [One package, @pikku/emails, owns react-email and everything an email needs](one-package-owns-react-email.md) — react-email and html-to-text are its dependencies, react and react-dom its peers, and vite, oxc-parser and magic-string optional peers loaded only by /vite and /dev
+
 <!-- /pikku:knowledge-index -->

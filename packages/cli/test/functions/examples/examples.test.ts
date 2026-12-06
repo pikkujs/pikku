@@ -447,7 +447,7 @@ describe('examples that send email', () => {
       const email = `packages/emails/src/${template}.tsx`
       assert.ok(result.written.includes(email), result.written.join(', '))
       const body = readFileSync(join(target.rootDir, email), 'utf8')
-      assert.match(body, /from 'react-email'/)
+      assert.match(body, /from '@pikku\/emails'/)
       assert.match(body, /export const subject/)
       const sends = result.written
         .map((path) => readFileSync(join(target.rootDir, path), 'utf8'))

@@ -1,6 +1,6 @@
 import { readdirSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { createServer, type ViteDevServer } from 'vite'
+import type { ViteDevServer } from 'vite'
 
 export interface EmailSourceOptions {
   /** The emails package: the directory with its `vite.config`. */
@@ -51,15 +51,17 @@ export const createEmailSource = <Module = Record<string, unknown>>({
   let queue: Promise<unknown> = Promise.resolve()
 
   const start = () =>
-    (server ??= createServer({
-      root: base,
-      ...(configFile ? { configFile: resolve(base, configFile) } : {}),
-      appType: 'custom',
-      logLevel: 'warn',
-      clearScreen: false,
-      server: { middlewareMode: true, hmr: false, ws: false, watch: null },
-      optimizeDeps: { noDiscovery: true, include: [] },
-    }))
+    (server ??= import('vite').then(({ createServer }) =>
+      createServer({
+        root: base,
+        ...(configFile ? { configFile: resolve(base, configFile) } : {}),
+        appType: 'custom',
+        logLevel: 'warn',
+        clearScreen: false,
+        server: { middlewareMode: true, hmr: false, ws: false, watch: null },
+        optimizeDeps: { noDiscovery: true, include: [] },
+      })
+    ))
 
   const load = async (): Promise<Module> => {
     if (generated) {

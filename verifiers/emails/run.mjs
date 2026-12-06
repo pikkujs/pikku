@@ -2,7 +2,7 @@
  * A project whose emails are React components in a workspace package, built,
  * generated, type-checked and run for real:
  *
- *   1. the emails package builds with @pikku/emails: classes become inline
+ *   1. the emails package builds with @pikku/emails/vite: classes become inline
  *      styles with the theme's colours, and no className or Tailwind is left
  *   2. a class that cannot be an inline style fails that build, naming the file
  *   3. pikku all and tsc pass on the project

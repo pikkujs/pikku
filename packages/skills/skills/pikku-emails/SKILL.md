@@ -7,7 +7,7 @@ installGroups: [core]
 
 # Pikku Emails
 
-Emails are React components in a `packages/emails` workspace package, written with `react-email` and ordinary `className`. `@pikku/emails/vite` turns the classes into inline styles when the package is built, using the project theme, so Tailwind does not run when an email is sent. The server renders the component with `react-dom/server`.
+Emails are React components in a `packages/emails` workspace package, written with the `react-email` components (re-exported by `@pikku/emails`) and ordinary `className`. `@pikku/emails/vite` turns the classes into inline styles when the package is built, using the project theme, so Tailwind does not run when an email is sent. The server renders the component with `react-dom/server`.
 
 HTML templates in `emails/` and the CLI commands that compiled them are gone. A `pikku.config.json` that still sets `emailTemplatesDir` is refused: rewrite the templates as below, then delete the key and the directory.
 
@@ -49,20 +49,22 @@ Functions are plain `.ts` and the backend's tsconfig has no JSX, so the package 
     "build": "paraglide-js compile --project ./project.inlang --outdir ./src/paraglide --strategy baseLocale --emit-ts-declarations && vite build && tsc -p tsconfig.build.json"
   },
   "dependencies": {
-    "html-to-text": "^10.0.1",
+    "@pikku/emails": "^0.12.0",
     "react": "^19",
-    "react-dom": "^19",
-    "react-email": "6.11.19"
+    "react-dom": "^19"
   },
   "devDependencies": {
     "@inlang/paraglide-js": "^2",
-    "@pikku/emails": "^0.12.0",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "magic-string": "^0.30.21",
+    "oxc-parser": "^0.161.0",
     "vite": "^7"
   }
 }
 ```
 
-`react-email` is pinned exactly. Do not add `@react-email/components` (deprecated) or `@react-email/render`, and do not use `<Tailwind>`.
+`@pikku/emails` owns `react-email` (pinned exactly) and `html-to-text`, so the project lists neither. `react` and `react-dom` are peers of `@pikku/emails`: the project lists them, so there is one copy of React, and `@types/react` resolves from the project. `oxc-parser` and `magic-string` are dev dependencies for the build plugin: a production install does not need them or `vite`. Import components from `@pikku/emails` (`import { Button } from '@pikku/emails'`); do not add `react-email`, `@react-email/components` (deprecated) or `@react-email/render`, and do not use `<Tailwind>`.
 
 ```javascript
 // vite.config.mjs
@@ -106,7 +108,7 @@ export type RenderedEmail = { subject: string; html: string; text: string }
 
 ```tsx
 // src/magic-link.tsx
-import { Button } from 'react-email'
+import { Button } from '@pikku/emails'
 import { Layout } from './layout.js'
 import { m } from './paraglide/messages.js'
 import type { EmailLocale, EmailTemplates } from './types.js'
@@ -130,7 +132,7 @@ export const MagicLink = ({ signInUrl, locale }: Props) => (
 
 ```ts
 // src/index.ts
-import { convert } from 'html-to-text'
+import { toText } from '@pikku/emails'
 import { createElement, type ReactElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import * as magicLink from './magic-link.js'
@@ -167,18 +169,7 @@ export const renderEmail = <N extends EmailName>({
     throw new Error(`Unknown email template: ${name}`)
   const { body, subject }: Entry<N> = templates[name]
   const html = '<!DOCTYPE html>' + renderToStaticMarkup(body(data, locale))
-  const text = convert(html, {
-    wordwrap: false,
-    selectors: [
-      ...['h1', 'h2', 'h3', 'h4', 'h5', 'h6'].map((selector) => ({
-        selector,
-        options: { uppercase: false },
-      })),
-      { selector: 'img', format: 'skip' },
-      { selector: '[data-skip-in-text=true]', format: 'skip' },
-      { selector: 'a', options: { linkBrackets: false } },
-    ],
-  })
+  const text = toText(html)
   return { subject: subject(locale), html, text }
 }
 ```

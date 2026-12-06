@@ -1,16 +1,29 @@
 # @pikku/emails
 
-Build tooling for emails written in React: a Vite plugin that turns `className` into inline styles with the project
-theme. Email clients ignore most stylesheets, and with this neither Tailwind nor a stylesheet is needed when an email
-is sent.
+Everything an email written in React needs, in one package: the `react-email` components, a text helper, a Vite plugin
+that turns `className` into inline styles with the project theme, and a dev loader that renders emails from source.
+Email clients ignore most stylesheets, and with this neither Tailwind nor a stylesheet is needed when an email is sent.
 
 ## Install
 
 ```bash
-npm install -D @pikku/emails vite react-email@6.11.19
+npm install @pikku/emails react react-dom
+npm install -D vite oxc-parser magic-string @types/react
 ```
 
-`react-email` is pinned to that exact version.
+`@pikku/emails` depends on `react-email` (pinned to `6.11.19`) and `html-to-text`, so a project lists neither.
+`react` and `react-dom` are peer dependencies: the project lists them, so there is one copy of React. `vite`,
+`oxc-parser` and `magic-string` are optional peers, needed only to build or preview emails, so a production install
+does not need them.
+
+## Components and text
+
+```tsx
+import { Button, Heading, render, toText } from '@pikku/emails'
+```
+
+The root entry re-exports everything `react-email` exports, and adds `toText(html)`, the plain-text alternative of an
+email. It imports none of `vite`, `oxc-parser` or `magic-string`.
 
 ## Usage
 
@@ -56,3 +69,9 @@ The build fails, naming the file and line, on:
 `className` becomes `style` on whatever element it is written on. A component of your own that is given a `className`
 must accept `style` and pass it on to an element. The plugin cannot check this: a component that ignores `style` loses
 the classes without an error.
+
+## Rendering from source in `pikku dev`
+
+`createEmailSource` from `@pikku/emails/dev` loads a project's emails from source through Vite's SSR loader, with the
+project's own Vite config, so an edited email, message or theme shows on the next send without a restart. Production
+sends use the built package.

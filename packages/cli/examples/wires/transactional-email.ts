@@ -17,7 +17,7 @@
 // ===== FILE: packages/emails/src/welcome-email.tsx =====
 //~ Wording that has to be translated moves into `messages/<locale>.json` (pikku-emails skill).
 //~ `className` must be a literal string: the build turns it into inline styles from the theme.
-import { Body, Container, Head, Heading, Html, Preview, Text } from 'react-email'
+import { Body, Container, Head, Heading, Html, Preview, Text } from '@pikku/emails'
 import type { EmailTemplates } from './types.js'
 
 export const subject = () => 'A message for you'
