@@ -7,7 +7,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { UnprocessableContentError } from '../../src/errors/errors.js'
 import {
-  COLLECTION_FILTER_OPERATORS,
+  collectionFilterOperatorNames,
   collectionBasicConditions,
   collectionConditions,
   collectionDatetime,
@@ -214,7 +214,7 @@ describe('collectionFilterOperators', () => {
       ...ORDERED,
     ])
     assert.deepEqual(
-      [...COLLECTION_FILTER_OPERATORS].filter((o) => !all.has(o)),
+      [...collectionFilterOperatorNames].filter((o) => !all.has(o)),
       []
     )
   })

@@ -8,13 +8,17 @@
  * re-exports `@pikku/core/errors` as it is, so they are the project's classes.
  */
 import { UnprocessableContentError } from '../errors/errors.js'
-import type { CollectionInputKind, CollectionListCondition } from './index.js'
+import type {
+  CollectionFilterOperator,
+  CollectionInputKind,
+  CollectionListCondition,
+} from './index.js'
 
 /** The shape a value has in a request or a response, whatever the engine stores. */
 export type CollectionValueKind = 'string' | 'number' | 'boolean' | 'datetime'
 
 /** What a list filter may compare a column with, in the order a description names them. */
-export const COLLECTION_FILTER_OPERATORS = [
+export const collectionFilterOperatorNames = [
   'equals',
   'not',
   'in',
@@ -55,7 +59,7 @@ export const collectionDatetime = (value: string): string => {
 
 export interface CollectionFilterCondition {
   column: string
-  operator: (typeof COLLECTION_FILTER_OPERATORS)[number]
+  operator: CollectionFilterOperator
   value: unknown
 }
 
@@ -86,7 +90,7 @@ export const collectionConditions = (
       kinds[column] === 'datetime' ? collectionDatetime(value as string) : value
     return used.map(([operator, value]) => {
       if (
-        !(COLLECTION_FILTER_OPERATORS as readonly string[]).includes(operator)
+        !(collectionFilterOperatorNames as readonly string[]).includes(operator)
       ) {
         throw new UnprocessableContentError(
           `'${operator}' is not a filter operator`
@@ -193,7 +197,7 @@ export const collectionFilterOperators = (
   column: CollectionOperandColumn,
   input: CollectionInputKind = 'text',
   basic = false
-): (typeof COLLECTION_FILTER_OPERATORS)[number][] => {
+): CollectionFilterOperator[] => {
   const kind = column.valueKind
   if (basic) {
     if (kind === 'boolean') return ['equals']

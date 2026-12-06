@@ -667,10 +667,10 @@
   ],
   "./db": ["defineTables"],
   "./collections": [
-    "COLLECTION_FILTER_OPERATORS",
     "collectionBasicConditions",
     "collectionConditions",
     "collectionDatetime",
+    "collectionFilterOperatorNames",
     "collectionFilterOperators",
     "collectionLikeText",
     "collectionListDefaults",
