@@ -8,13 +8,17 @@
   },
   "author": "yasser.fadl@gmail.com",
   "license": "MIT",
-  "description": "Build tooling for emails written in React: a Vite plugin that turns className into inline styles with the project theme.",
+  "description": "Build tooling for emails written in React: a Vite plugin that turns className into inline styles with the project theme, and a dev loader that renders them from source.",
   "type": "module",
   "main": "dist/esm/vite.js",
   "exports": {
     "./vite": {
       "types": "./dist/esm/vite.d.ts",
       "import": "./dist/esm/vite.js"
+    },
+    "./dev": {
+      "types": "./dist/esm/dev.d.ts",
+      "import": "./dist/esm/dev.js"
     },
     "./package.json": "./package.json"
   },
