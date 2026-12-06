@@ -360,6 +360,7 @@ for (const engine of ['sqlite', 'postgres'] as Engine[]) {
           'therapistId',
           'title',
           'updatedAt',
+          'urlSlug',
         ])
         assert.equal(typeof list.body.totalCount, 'number')
         const get = await app.rpc(

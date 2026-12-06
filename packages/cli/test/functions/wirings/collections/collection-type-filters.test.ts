@@ -540,9 +540,16 @@ describe('the list input', () => {
 
   test('is answered with the matching count beside the cursor', () => {
     assert.ok(
-      output.safeParse({ rows: [], nextCursor: null, totalCount: 0 }).success
+      output.safeParse({
+        rows: [],
+        nextCursor: null,
+        previewUrls: {},
+        totalCount: 0,
+      }).success
     )
-    assert.ok(!output.safeParse({ rows: [], nextCursor: null }).success)
+    assert.ok(
+      !output.safeParse({ rows: [], nextCursor: null, previewUrls: {} }).success
+    )
   })
 })
 
