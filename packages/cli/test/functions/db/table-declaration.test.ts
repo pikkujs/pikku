@@ -283,7 +283,7 @@ describe('declared tables on sqlite', () => {
   test('a field a table does not have is refused, not ignored', async () => {
     declare(item('', `requires: []`))
     await assert.rejects(
-      () => loadTableDeclaration(root),
+      () => loadTableDeclaration(root, join(root, '.pikku')),
       /item has an unknown field 'requires'/
     )
   })
@@ -291,7 +291,7 @@ describe('declared tables on sqlite', () => {
   test('a mistake in the declaration is a sentence naming the column', async () => {
     declare(item(`ownerId: { references: 'owner' },`))
     await assert.rejects(
-      () => loadTableDeclaration(root),
+      () => loadTableDeclaration(root, join(root, '.pikku')),
       /item\.ownerId references 'owner', which is not a 'table\.column' target/
     )
   })
@@ -412,7 +412,7 @@ describe('annotations on the declaration', () => {
   test('a typo in a value is an error, not a default', async () => {
     declare(`item: { columns: { name: { type: 'text', security: 'pi' } } }`)
     await assert.rejects(
-      () => loadTableDeclaration(root),
+      () => loadTableDeclaration(root, join(root, '.pikku')),
       /item\.name\.security is 'pi', which is not one of/
     )
   })
@@ -420,14 +420,14 @@ describe('annotations on the declaration', () => {
   test('an unknown field is an error', async () => {
     declare(`item: { columns: { name: { type: 'text', secrity: 'pii' } } }`)
     await assert.rejects(
-      () => loadTableDeclaration(root),
+      () => loadTableDeclaration(root, join(root, '.pikku')),
       /item\.name has an unknown field 'secrity'/
     )
   })
 
   test('are read off the columns, in physical names', async () => {
     declare(ANNOTATED)
-    const declaration = await loadTableDeclaration(root)
+    const declaration = await loadTableDeclaration(root, join(root, '.pikku'))
     assert.deepEqual(declaration!.annotations, {
       item: {
         contact_email: {
@@ -447,7 +447,7 @@ describe('annotations on the declaration', () => {
       'export const classifications = {}\n'
     )
     await assert.rejects(
-      () => loadTableDeclaration(root),
+      () => loadTableDeclaration(root, join(root, '.pikku')),
       /db\/annotations\.ts is no longer read: .*docs\/MIGRATION\.md/
     )
   })
@@ -461,7 +461,7 @@ describe('annotations on the declaration', () => {
       JSON.parse(
         readFileSync(join(root, 'db', 'annotations.gen.json'), 'utf8')
       ),
-      (await loadTableDeclaration(root))!.annotations
+      (await loadTableDeclaration(root, join(root, '.pikku')))!.annotations
     )
     rmSync(join(root, TABLES_FILE))
     await migrateAndCodegen(resolved)
@@ -1243,7 +1243,7 @@ describe('database context', () => {
     })
     assert.deepEqual(context.tables.declared, ['item'])
     assert.deepEqual(context.tables.declareOnly, ['user_profile'])
-    assert.match(context.workflow.join('\n'), /@pikku\/core\/db/)
+    assert.match(context.workflow.join('\n'), /#pikku\/db/)
   })
 
   test('answers for a project that declares nothing', async () => {
@@ -1269,7 +1269,7 @@ describe('a MySQL-protocol server that cannot take a CHECK', () => {
     declare(item(`qty: { type: 'integer', min: 0 },`))
     const plan = await planDeclaredTables(
       resolved(),
-      await loadTableDeclaration(root),
+      await loadTableDeclaration(root, join(root, '.pikku')),
       [],
       {
         serverVersion: async () => '11.4.2-MariaDB-ubu2404',
@@ -1285,7 +1285,7 @@ describe('a MySQL-protocol server that cannot take a CHECK', () => {
     declare(item(`qty: { type: 'integer', min: 0 },`))
     const plan = await planDeclaredTables(
       resolved(),
-      await loadTableDeclaration(root),
+      await loadTableDeclaration(root, join(root, '.pikku')),
       [],
       {
         serverVersion: async () => '8.0.15',
@@ -1299,9 +1299,14 @@ describe('a MySQL-protocol server that cannot take a CHECK', () => {
     // The server is never reached for the version; materializing would need one,
     // so this only proves the refusal is not raised.
     await assert.rejects(
-      planDeclaredTables(resolved(), await loadTableDeclaration(root), [], {
-        serverVersion: async () => '11.4.2-MariaDB',
-      })
+      planDeclaredTables(
+        resolved(),
+        await loadTableDeclaration(root, join(root, '.pikku')),
+        [],
+        {
+          serverVersion: async () => '11.4.2-MariaDB',
+        }
+      )
     )
   })
 })
@@ -1378,7 +1383,7 @@ describe('renamedFrom', () => {
       `note: { declareOnly: true, columns: { id: { type: 'key', primaryKey: true }, b: { type: 'text', renamedFrom: 'a' } } }`
     )
     await assert.rejects(
-      loadTableDeclaration(root),
+      loadTableDeclaration(root, join(root, '.pikku')),
       /declareOnly, so nothing generated renames/
     )
   })
