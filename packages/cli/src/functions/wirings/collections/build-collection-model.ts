@@ -85,7 +85,14 @@ const COLLECTION_SETTINGS = [
   'permissions',
   'publicRead',
 ]
-const LIST_SETTINGS = ['columns', 'filter', 'sort', 'search']
+const LIST_SETTINGS = [
+  'columns',
+  'filter',
+  'sort',
+  'noFilter',
+  'noSort',
+  'search',
+]
 const CHECK_KEYS = ['read', 'create', 'edit', 'delete'] as const
 const FIELD_SETTINGS: Record<string, string[]> = {
   derived: ['input', 'label', 'help'],
@@ -392,26 +399,42 @@ const buildCollection = (
   // with `publicRead` is defaulted like any other: `publicRead` only makes
   // image links lasting, and every generated function needs a session.
   const defaulted = !input.addon
-  /** `undefined` is left to the default, `false` is none. */
-  const optionalList = (key: 'filter' | 'sort') =>
-    listEntry[key] === false
-      ? []
-      : listEntry[key] === undefined
-        ? undefined
-        : columnList(listEntry[key], `list.${key}`)
   const list: {
     columns: string[]
     available: string[]
-    filter: string[] | undefined
-    sort: string[] | undefined
+    filter: string[]
+    sort: string[]
+    filterFirst: string[]
+    initialSort: string[]
     search: string[]
   } = {
     columns: columnList(listEntry.columns, 'list.columns'),
     available: [],
-    filter: optionalList('filter'),
-    sort: optionalList('sort'),
+    filter: [],
+    sort: [],
+    filterFirst: columnList(listEntry.filter, 'list.filter'),
+    initialSort: columnList(listEntry.sort, 'list.sort'),
     search: columnList(listEntry.search, 'list.search'),
   }
+  // Only named to be left out: any column of the table, read or not.
+  const excludedList = (key: 'noFilter' | 'noSort'): string[] => {
+    const value = listEntry[key]
+    if (value === undefined) return []
+    if (!Array.isArray(value)) {
+      refuse(`list.${key} must be a list of columns`)
+      return []
+    }
+    for (const column of value) {
+      if (typeof column !== 'string' || !Object.hasOwn(table.columns, column)) {
+        refuse(
+          `list.${key} names ${JSON.stringify(column)}, which is no column of the table`
+        )
+      }
+    }
+    return value as string[]
+  }
+  const noFilter = excludedList('noFilter')
+  const noSort = excludedList('noSort')
   if (isRecord(entry.list) && list.columns.length === 0) {
     refuse(`list.columns must name at least one column`)
   }
@@ -815,21 +838,28 @@ const buildCollection = (
     fields.find((field) => field.name === column)?.input
   const sorts = (column: string) =>
     !collectionUnsortable(inputOf(column) ?? 'text')
-  const defaults = collectionListDefaults(
-    listColumns.map((name) => ({
-      name,
-      personal: columns[name]!.security === 'pii' || pii.includes(name),
-      input: inputOf(name),
-    }))
-  )
+  // `list.filter` and `list.sort` say where a screen starts. An addon's
+  // handlers are not defaulted, so what is named is all they take.
   if (defaulted) {
-    list.filter ??= defaults.filter
-    list.sort ??= defaults.sort
+    Object.assign(list, {
+      ...collectionListDefaults(
+        listColumns.map((name) => ({
+          name,
+          personal: columns[name]!.security === 'pii' || pii.includes(name),
+          input: inputOf(name),
+        })),
+        { noFilter, noSort }
+      ),
+    })
+  } else {
+    list.filter = list.filterFirst
+    list.sort = list.initialSort
   }
-  list.filter ??= []
-  list.sort ??= []
   for (const key of ['filter', 'sort'] as const) {
-    for (const column of list[key]!) {
+    const named = key === 'filter' ? list.filterFirst : list.initialSort
+    const excluded = key === 'filter' ? noFilter : noSort
+    const off = key === 'filter' ? 'list.noFilter' : 'list.noSort'
+    for (const column of named) {
       const personal =
         table.columns[column]?.security === 'pii' || pii.includes(column)
       if (personal) {
@@ -838,6 +868,8 @@ const buildCollection = (
         refuse(`list.${key} names '${column}', which a list does not show`)
       } else if (key === 'sort' && !sorts(column)) {
         refuse(`list.sort names '${column}', which has no order`)
+      } else if (excluded.includes(column)) {
+        refuse(`list.${key} names '${column}', which ${off} excludes`)
       }
     }
   }

@@ -163,16 +163,21 @@ export interface CollectionShape<Column extends string> {
   list: {
     columns: readonly Column[]
     /**
-     * Columns a caller may filter on. Left out, every readable column of a
-     * type with filter behaviour, except `pii` ones. `false` turns filtering off.
+     * The columns a filter panel offers first. Every readable column of a
+     * type with filter behaviour stays filterable (never `pii` or secret
+     * ones, nor those in `noFilter`).
      */
-    filter?: readonly Column[] | false
+    filter?: readonly Column[]
     /**
-     * Columns a caller may sort by. Left out, every readable column that has
-     * an order, except `pii` ones.
-     * `false` turns sorting off.
+     * The order the list opens in, ascending, by these columns in turn. Every
+     * readable column that has an order stays sortable (never `pii` or secret
+     * ones, pictures, rich text, nor those in `noSort`).
      */
-    sort?: readonly Column[] | false
+    sort?: readonly Column[]
+    /** Columns that are never offered to a filter, though their type allows it. */
+    noFilter?: readonly Column[]
+    /** Columns that are never offered to a sort, though their type allows it. */
+    noSort?: readonly Column[]
     /** Listed text columns a search looks in. */
     search?: readonly Column[]
   }
@@ -361,8 +366,14 @@ export interface CollectionDescription {
     columns: string[]
     /** Every column a list row holds, which `columns` is a part of. */
     available: string[]
+    /** Every column a filter may name. */
     filter: string[]
+    /** Every column a sort may name. */
     sort: string[]
+    /** The columns a filter panel offers first. */
+    filterFirst: string[]
+    /** The order a list opens in, ascending, by these columns in turn. */
+    initialSort: string[]
     search: string[]
   }
   /** The reference number and, when the table has them, the creation and change times. */

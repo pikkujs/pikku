@@ -181,6 +181,8 @@ const describeCollection = (
       available: collection.list.available,
       filter: collection.list.filter,
       sort: collection.list.sort,
+      filterFirst: collection.list.filterFirst,
+      initialSort: collection.list.initialSort,
       search: collection.list.search,
     },
     system: describeSystem(collection),

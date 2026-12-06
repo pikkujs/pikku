@@ -134,7 +134,10 @@ const constants = (
       ? [`const ${prefix}_FILTER_KINDS = ${kinds(collection, list.filter)}`]
       : []),
     ...(list.sort.length
-      ? [`const ${prefix}_SORT = ${sortSpec(model, collection)}`]
+      ? [
+          `const ${prefix}_SORT = ${sortSpec(model, collection)}`,
+          `const ${prefix}_INITIAL_SORT = ${JSON.stringify(list.initialSort.map((column) => ({ column, direction: 'asc' })))} as const`,
+        ]
       : []),
   ].join('\n')
 }
@@ -177,7 +180,7 @@ ${list.search
     let ordered = query.select(${prefix}_LIST_COLUMNS)${timeSelects(collection, collection.listColumns)}`,
     ...(list.sort.length
       ? [
-          `    for (const { column, direction } of input.sort ?? []) {
+          `    for (const { column, direction } of input.sort ?? ${prefix}_INITIAL_SORT) {
       ordered = collectionSort(ordered, kysely, '${name}', column, direction, ${prefix}_SORT[column])
     }`,
         ]

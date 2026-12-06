@@ -120,8 +120,14 @@ export interface CollectionModel {
     columns: string[]
     /** Every column a list row holds. */
     available: string[]
+    /** Every column a filter may name. */
     filter: string[]
+    /** Every column a sort may name. */
     sort: string[]
+    /** What a filter panel offers first: `list.filter` as named. */
+    filterFirst: string[]
+    /** The order a list opens in, ascending: `list.sort` as named. */
+    initialSort: string[]
     search: string[]
   }
   /** The time columns a table has, which every record carries apart from its fields. */
