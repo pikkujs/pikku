@@ -26,8 +26,12 @@ updated" and review lists.
   for `expectedUpdatedAt`. A caller's input never names either: an `edit` entry
   for one is dropped, and the strict input schemas refuse the key.
 - `describeCollections` offers both as read-only fields with `system` set, labelled
-  "Created date" and "Updated date", and `list.sort` and `list.filter` include them
-  without the declaration naming them.
+  "Created date" and "Updated date", and `list.sort` and `list.filter` always include them,
+  without the declaration naming them, even when it names an explicit list
+  (`collectionListSettings` adds them to it). Only `[]` means none, dates
+  included: the builder turned it off on purpose. `list.initialSort` may name
+  a date whenever `list.sort` is not `[]`. An addon's collection is not
+  changed: its rows carry no system dates and it names its own columns.
 
 Not covered: a `declareOnly` table (migrations create it, so nothing can add a
 column; it has the dates only if it declares them, and a date-named column there

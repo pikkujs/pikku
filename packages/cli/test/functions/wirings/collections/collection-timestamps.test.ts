@@ -78,16 +78,38 @@ describe('the created and updated dates of a collection', () => {
     assert.ok(therapist.list.filter.includes('updatedAt'))
   })
 
-  test('a list that names its columns keeps to them', () => {
+  test('a list that names its columns adds the dates to them', () => {
     const offering = build().collections[0]!
-    assert.deepEqual(offering.list.sort, ['startsAt', 'title'])
-    assert.deepEqual(offering.list.filter, ['status'])
+    assert.deepEqual(offering.list.sort, [
+      'startsAt',
+      'title',
+      'createdAt',
+      'updatedAt',
+    ])
+    assert.deepEqual(offering.list.filter, ['status', 'createdAt', 'updatedAt'])
     // What the list shows is still what the declaration says.
     assert.deepEqual(offering.list.columns, [
       'title',
       'status',
       'startsAt',
       'priceMinor',
+    ])
+  })
+
+  test('[] allows no sort or filter, dates included; initialSort may name a date', () => {
+    const none = build((declaration) => {
+      declaration.offering.list.sort = []
+      declaration.offering.list.filter = []
+    }).collections[0]!
+    assert.deepEqual(none.list.sort, [])
+    assert.deepEqual(none.list.filter, [])
+    const opened = build((declaration) => {
+      declaration.offering.list.initialSort = [
+        { column: 'createdAt', direction: 'desc' },
+      ]
+    }).collections[0]!
+    assert.deepEqual(opened.list.initialSort, [
+      { column: 'createdAt', direction: 'desc' },
     ])
   })
 

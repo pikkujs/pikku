@@ -13,9 +13,11 @@ rich text and a picture do not sort). `pii` and secret, hashed,
 sealed and json columns are never filterable, sortable or in a row, and naming
 one in `list.filter`, `list.sort` or `list.initialSort` fails the build.
 `list.filter` and `list.sort` are `true` (or left out) for every such column,
-or a list of columns, which is then all that may be filtered or sorted. A
+or a list of columns, which is then all that may be filtered or sorted, plus
+the system dates `createdAt` and `updatedAt`, which are always filterable and
+sortable (see every-collection-has-a-created-and-an-updated-date). A
 `false` is refused with a message pointing to `true` or a list; `[]` allows
-none. An addon's own collection is not defaulted: it must name its columns,
+none, dates included. An addon's own collection is not defaulted: it must name its columns,
 `true` is a build error there, and left out means none. A relation column
 sorts by the title of the record it links, so when that title is `pii` or
 secret the column is left out of the default sort and naming it in

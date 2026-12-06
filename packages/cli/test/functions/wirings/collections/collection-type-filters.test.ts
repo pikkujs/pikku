@@ -138,8 +138,8 @@ describe('the defaults of list.filter and list.sort', () => {
     const own = itemOf({
       list: { columns: ['name'], filter: ['qty'], sort: ['qty', 'name'] },
     })
-    assert.deepEqual(own.list.filter, ['qty'])
-    assert.deepEqual(own.list.sort, ['qty', 'name'])
+    assert.deepEqual(own.list.filter, ['qty', 'createdAt', 'updatedAt'])
+    assert.deepEqual(own.list.sort, ['qty', 'name', 'createdAt', 'updatedAt'])
     const all = itemOf()
     const open = itemOf({
       list: { columns: ['name'], filter: true, sort: true },
@@ -263,7 +263,7 @@ describe('the defaults of list.filter and list.sort', () => {
       const { list } = personalTitle({
         list: { columns: ['name'], filter: ['topicId'] },
       })
-      assert.deepEqual(list.filter, ['topicId'])
+      assert.deepEqual(list.filter, ['topicId', 'createdAt', 'updatedAt'])
     })
   })
 

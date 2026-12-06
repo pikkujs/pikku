@@ -957,7 +957,7 @@ const buildCollection = (
         .filter((name) => !listColumns.includes(name) && isPersonal(name))
         .map((name) => ({ name, personal: true })),
     ],
-    { addon: !defaulted }
+    { addon: !defaulted, system: systemDates }
   )
   for (const problem of settings.problems) refuse(problem)
   list.filter = settings.filter

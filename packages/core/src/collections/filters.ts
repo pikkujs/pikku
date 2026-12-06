@@ -437,14 +437,15 @@ const isPlainRecord = (value: unknown): value is Record<string, unknown> =>
 /**
  * Resolve `list.filter`, `list.sort` and `list.initialSort` as declared.
  * `true` or nothing is every eligible column of `available`, a list is only
- * those, `false` is a problem. An addon (`addon: true`) is not defaulted: it
+ * those plus the `system` dates (always filterable and sortable, whatever the
+ * list says, unless it is `[]`, which means none), `false` is a problem. An addon (`addon: true`) is not defaulted: it
  * names its columns, and sets no `initialSort`. The problems are for the build
  * to report; the settings returned with them are only what could be made of it.
  */
 export const collectionListSettings = (
   declared: { filter?: unknown; sort?: unknown; initialSort?: unknown },
   available: CollectionListAvailable[],
-  { addon = false }: { addon?: boolean } = {}
+  { addon = false, system = [] }: { addon?: boolean; system?: string[] } = {}
 ): CollectionListSettings => {
   const problems: string[] = []
   const defaults = collectionListDefaults(available)
@@ -493,11 +494,17 @@ export const collectionListSettings = (
     if (new Set(names).size !== names.length) {
       problems.push(`list.${key} names a column twice`)
     }
-    return names.filter((name) => {
+    const named = names.filter((name) => {
       const why = refusal(name, key)
       if (why) problems.push(`list.${key} names '${name}', ${why}`)
       return !why
     })
+    // The system dates ride along with a list that names columns, not `[]`.
+    const dates =
+      value.length === 0
+        ? []
+        : system.filter((name) => !named.includes(name) && !refusal(name, key))
+    return [...named, ...dates]
   }
   const filter = resolve('filter')
   for (const name of filter) {
