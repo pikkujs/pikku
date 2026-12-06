@@ -88,4 +88,69 @@ describe('pikku barrel checks', () => {
     const findings = await runPikkuBarrelChecks(root)
     assert.equal(findings.length, 2)
   })
+
+  describe('relative .pikku imports', () => {
+    const flagged = async (source: string, file = 'src/a/b/c/db.ts') => {
+      const root = await project()
+      await write(root, file, source)
+      return { root, findings: await runPikkuBarrelChecks(root) }
+    }
+
+    test('flags a static import and names the #pikku leaf', async () => {
+      const { root, findings } = await flagged(
+        `import { zod } from '../../../.pikku/db/zod.gen.js'\n`
+      )
+      assert.equal(findings.length, 1)
+      const f = findings[0]!
+      assert.equal(f.id, 'pikku-relative-import')
+      assert.equal(f.severity, 'error')
+      assert.equal(f.path, join(root, 'src/a/b/c/db.ts'))
+      assert.match(f.message, /\.\.\/\.\.\/\.\.\/\.pikku\/db\/zod\.gen\.js/)
+      assert.match(f.message, /#pikku\/db\/zod\.gen\.js/)
+    })
+
+    test('flags a type import', async () => {
+      const { findings } = await flagged(
+        `import type { DB } from '../../../.pikku/db/schema.gen.js'\n`
+      )
+      assert.equal(findings.length, 1)
+      assert.match(findings[0]!.message, /#pikku\/db\/schema\.gen\.js/)
+    })
+
+    test('flags export-from', async () => {
+      const { findings } = await flagged(
+        `export * from './.pikku/x'\nexport { y } from '../.pikku/y.js'\n`
+      )
+      assert.equal(findings.length, 2)
+    })
+
+    test('flags a deeper path', async () => {
+      const { findings } = await flagged(
+        `import { z } from '../../../../.pikku/db/zod.gen.js'\n`
+      )
+      assert.equal(findings.length, 1)
+    })
+
+    test('accepts #pikku, ordinary relative files, and lookalike names', async () => {
+      const { findings } = await flagged(
+        [
+          `import type { DB } from '#pikku/db/schema.gen.js'`,
+          `import { a } from './helper.js'`,
+          `import { b } from './pikku-helper.js'`,
+          `import { c } from '../.pikku-runtime/thing.js'`,
+          `import { d } from 'some-pkg/.pikku/x'`,
+          '',
+        ].join('\n')
+      )
+      assert.deepEqual(findings, [])
+    })
+
+    test('ignores the generated tree itself', async () => {
+      const { findings } = await flagged(
+        `import { z } from '../.pikku/db/zod.gen.js'\n`,
+        '.pikku/db/thing.ts'
+      )
+      assert.deepEqual(findings, [])
+    })
+  })
 })

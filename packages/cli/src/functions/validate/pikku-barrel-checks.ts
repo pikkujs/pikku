@@ -13,6 +13,20 @@ const isBarrel = (specifier: string) =>
   specifier === '#pikku' || /^#pikku\/pikku-types\.gen(\.js)?$/.test(specifier)
 
 /**
+ * A relative specifier with a `.pikku` path segment reaches into the generated
+ * tree by file location. `.pikku` is git-ignored, so it resolves in a worktree
+ * that has generated and fails on a clean checkout. Returns the `#pikku/...`
+ * specifier that names the same file, or undefined for any other specifier.
+ */
+const relativePikkuLeaf = (specifier: string): string | undefined => {
+  if (!specifier.startsWith('./') && !specifier.startsWith('../')) return
+  const segments = specifier.split('/')
+  const at = segments.indexOf('.pikku')
+  if (at === -1) return
+  return ['#pikku', ...segments.slice(at + 1)].join('/')
+}
+
+/**
  * `#pikku` is the app tier's only door onto Pikku, and it is a namespace rather
  * than a module: `#pikku/http`, `#pikku/workflow`, one subpath per wiring.
  *
@@ -30,11 +44,24 @@ export const runPikkuBarrelChecks = async (
   const sources: { fileName: string; content: string }[] = []
   for (const fileName of await collectAppSources(dir)) {
     const content = await readFile(fileName, 'utf8')
-    if (content.includes('#pikku')) sources.push({ fileName, content })
+    if (content.includes('#pikku') || content.includes('.pikku'))
+      sources.push({ fileName, content })
   }
   const specifiersOf = readModuleSpecifiersOf(sources)
   for (const [index, { fileName: file }] of sources.entries()) {
-    for (const specifier of specifiersOf[index]!.filter(isBarrel)) {
+    for (const specifier of specifiersOf[index]!) {
+      const leaf = relativePikkuLeaf(specifier)
+      if (leaf) {
+        findings.push({
+          id: 'pikku-relative-import',
+          severity: 'error',
+          message: `${relative(dir, file)} imports '${specifier}' by relative path — .pikku is generated and git-ignored, so it resolves only where codegen has already run and fails on a clean checkout; import it as '${leaf}' instead`,
+          path: file,
+          fixHint: `Replace '${specifier}' with '${leaf}'`,
+        })
+        continue
+      }
+      if (!isBarrel(specifier)) continue
       findings.push({
         id: 'pikku-barrel-import',
         severity: 'error',
