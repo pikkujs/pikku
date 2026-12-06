@@ -68,6 +68,30 @@ const KINDS = {
   topicId: 'string',
 } as const
 
+/** Every operator on every column: what the generated code narrows per column. */
+const columnsOf = (kinds: Record<string, string>) =>
+  Object.fromEntries(
+    Object.entries(kinds).map(([column, kind]) => [
+      column,
+      { kind, operators: filters.collectionFilterOperatorNames },
+    ])
+  )
+const COLUMNS = columnsOf(KINDS)
+
+/** The rows a filter matches, whichever way it was given. */
+const matching = <Query extends { where: any }>(
+  query: Query,
+  db: unknown,
+  filter: unknown,
+  columns: Record<string, unknown> = COLUMNS
+): Query =>
+  runtime.collectionWhere!(
+    query,
+    db,
+    runtime.collectionFilterTree!(filter, columns),
+    columns
+  )
+
 describe('the filters on SQLite', () => {
   const { raw, db } = sqlite()
   before(() => {
@@ -84,10 +108,7 @@ describe('the filters on SQLite', () => {
     `)
   })
   const ids = async (filter: unknown) => {
-    let query = db.selectFrom('item').select('id')
-    for (const condition of runtime.collectionConditions!(filter, KINDS)) {
-      query = query.where(runtime.collectionFilter!(db, condition, KINDS))
-    }
+    const query = matching(db.selectFrom('item').select('id'), db, filter)
     return (await query.orderBy('id').execute()).map((r: any) => r.id)
   }
 
@@ -140,21 +161,73 @@ describe('the filters on SQLite', () => {
   test('equals and in still work, and leaves combine', async () => {
     assert.deepEqual(await ids({ qty: { in: [5, 2] } }), [1, 4])
     assert.deepEqual(
-      await ids([{ qty: { gte: 5 } }, { name: { contains: 'sure' } }]),
+      await ids({ qty: { gte: 5 }, name: { contains: 'sure' } }),
       [1, 2]
     )
   })
 
+  test('and, or and not nest', async () => {
+    // (qty > 6 and day in 2026-02..) or (qty < 6 and done)
+    assert.deepEqual(
+      await ids({
+        or: [
+          {
+            and: [{ qty: { gt: 6 } }, { day: { startsWith: '2026-02' } }],
+          },
+          { and: [{ qty: { lt: 6 } }, { done: { equals: true } }] },
+        ],
+      }),
+      [1, 2, 4]
+    )
+    assert.deepEqual(
+      await ids({ or: [{ qty: { equals: 5 } }, { name: { equals: '' } }] }),
+      [1, 5]
+    )
+    assert.deepEqual(
+      await ids({
+        and: [
+          { or: [{ done: { equals: true } }, { qty: { gt: 6 } }] },
+          { name: { contains: 'sure' } },
+        ],
+      }),
+      [1, 2]
+    )
+  })
+
+  test('not is the complement: a row with no value is one it brings back', async () => {
+    // qty = 5 is unknown for row 3, so a plain SQL not would drop it.
+    assert.deepEqual(await ids({ not: { qty: { equals: 5 } } }), [2, 3, 4, 5])
+    assert.deepEqual(await ids({ not: { qty: { gt: 4 } } }), [3, 4])
+    assert.deepEqual(
+      await ids({
+        not: { or: [{ qty: { equals: 5 } }, { done: { equals: true } }] },
+      }),
+      [2, 3, 5]
+    )
+    assert.deepEqual(await ids({ not: { not: { qty: { equals: 5 } } } }), [1])
+    const both = [
+      ...(await ids({ qty: { gt: 4 } })),
+      ...(await ids({ not: { qty: { gt: 4 } } })),
+    ]
+    assert.deepEqual(both.sort(), [1, 2, 3, 4, 5])
+  })
+
+  test('a value that looks like SQL is a bound parameter, not SQL', async () => {
+    const value = "x' or 1=1; drop table item; --"
+    const { sql, parameters } = matching(
+      db.selectFrom('item').select('id'),
+      db,
+      { or: [{ name: { equals: value } }, { not: { name: { in: [value] } } }] }
+    ).compile()
+    assert.ok(!sql.includes('drop table'))
+    assert.ok(!sql.includes('1=1'))
+    assert.deepEqual(parameters, [value, value])
+    assert.deepEqual(await ids({ name: { equals: value } }), [])
+    assert.equal((await ids({ name: { contains: '' } })).length, 5)
+  })
+
   test('a condition counts what it matches', async () => {
-    const query = db
-      .selectFrom('item')
-      .where(
-        runtime.collectionFilter!(
-          db,
-          { column: 'qty', operator: 'gt', value: 4 },
-          KINDS
-        )
-      )
+    const query = matching(db.selectFrom('item'), db, { qty: { gt: 4 } })
     const { total } = await query
       .select((eb) => eb.fn.countAll<number>().as('total'))
       .executeTakeFirstOrThrow()
@@ -287,7 +360,7 @@ describe('the expressions on Postgres', () => {
       insert into item values (1, 'Lesson 10', 10), (2, 'lesson 2', NULL), (3, 'Lesson 1', 3), (4, NULL, 1), (5, '100%', 2), (6, '', 5);
     `)
   })
-  const kinds = { name: 'string', qty: 'number' } as const
+  const columns = columnsOf({ name: 'string', qty: 'number' })
 
   test('sorts text naturally and puts a missing value last', async () => {
     const order = async (direction: 'asc' | 'desc') =>
@@ -308,24 +381,53 @@ describe('the expressions on Postgres', () => {
   })
 
   test('filters as it does on SQLite', async () => {
-    const ids = async (column: string, operator: string, value: unknown) =>
+    const ids = async (filter: unknown) =>
       (
         await run(
-          db
-            .selectFrom('item')
-            .select('id')
-            .where(
-              runtime.collectionFilter!(db, { column, operator, value }, kinds)
-            )
-            .orderBy('id')
+          matching(
+            db.selectFrom('item').select('id'),
+            db,
+            filter,
+            columns
+          ).orderBy('id')
         )
       ).map((r) => r.id)
-    assert.deepEqual(await ids('name', 'contains', '0%'), [5])
-    assert.deepEqual(await ids('name', 'startsWith', 'lesson'), [1, 2, 3])
-    assert.deepEqual(await ids('name', 'isEmpty', true), [4, 6])
-    assert.deepEqual(await ids('qty', 'between', [2, 5]), [3, 5, 6])
-    assert.deepEqual(await ids('qty', 'not', 3), [1, 2, 4, 5, 6])
-    assert.deepEqual(await ids('qty', 'notIn', [3, 10]), [2, 4, 5, 6])
+    assert.deepEqual(await ids({ name: { contains: '0%' } }), [5])
+    assert.deepEqual(await ids({ name: { startsWith: 'lesson' } }), [1, 2, 3])
+    assert.deepEqual(await ids({ name: { isEmpty: true } }), [4, 6])
+    assert.deepEqual(await ids({ qty: { between: [2, 5] } }), [3, 5, 6])
+    assert.deepEqual(await ids({ qty: { not: 3 } }), [1, 2, 4, 5, 6])
+    assert.deepEqual(await ids({ qty: { notIn: [3, 10] } }), [2, 4, 5, 6])
+  })
+
+  test('nests and, or and not, and not brings back a row with no value', async () => {
+    const ids = async (filter: unknown) =>
+      (
+        await run(
+          matching(
+            db.selectFrom('item').select('id'),
+            db,
+            filter,
+            columns
+          ).orderBy('id')
+        )
+      ).map((r) => r.id)
+    assert.deepEqual(
+      await ids({
+        or: [
+          { and: [{ qty: { gt: 4 } }, { name: { startsWith: 'lesson' } }] },
+          { and: [{ qty: { lt: 3 } }, { name: { contains: '0' } }] },
+        ],
+      }),
+      [1, 5]
+    )
+    assert.deepEqual(await ids({ not: { qty: { gt: 4 } } }), [2, 3, 4, 5])
+    assert.deepEqual(
+      await ids({
+        not: { or: [{ qty: { equals: 10 } }, { name: { isEmpty: true } }] },
+      }),
+      [2, 3, 5]
+    )
   })
 })
 
@@ -343,19 +445,25 @@ describe('the text casts of a list request per dialect', () => {
         createQueryCompiler: compiler,
       },
     })
-    const kinds = { name: 'string' } as const
+    const columns = columnsOf({ name: 'string', qty: 'number' })
     const filter = (operator: string, value: unknown) =>
-      db
-        .selectFrom('item')
-        .select('id')
-        .where(
-          runtime.collectionFilter!(
-            db,
-            { column: 'name', operator, value },
-            kinds
-          )
-        )
-        .compile().sql
+      matching(
+        db.selectFrom('item').select('id'),
+        db,
+        { name: { [operator]: value } },
+        columns
+      ).compile().sql
+    const nested = matching(
+      db.selectFrom('item').select('id'),
+      db,
+      {
+        or: [
+          { and: [{ name: { contains: 'a' } }, { qty: { gt: 5 } }] },
+          { not: { name: { isEmpty: true } } },
+        ],
+      },
+      columns
+    ).compile()
     const sort = runtime.collectionSort!(
       db.selectFrom('item').select('id'),
       db,
@@ -371,7 +479,9 @@ describe('the text casts of a list request per dialect', () => {
         filter('contains', 'a'),
         filter('startsWith', 'a'),
         filter('isEmpty', true),
+        nested.sql,
       ],
+      nested,
       sort,
     }
   }
@@ -396,6 +506,12 @@ describe('the text casts of a list request per dialect', () => {
       assert.match(text, /as char\)/i)
       assert.doesNotMatch(text, /as text\)/i)
     }
+  })
+
+  test('MySQL compiles a nested filter to bound parameters', () => {
+    assert.match(mysql.nested.sql, /where \(\(.* and .*\) or not coalesce\(/i)
+    assert.deepEqual(mysql.nested.parameters, ['%a%', 5])
+    assert.match(mysql.nested.sql, /\bfalse\b/i)
   })
 
   test('Postgres and SQLite keep text', () => {

@@ -64,62 +64,180 @@ export interface CollectionFilterCondition {
 }
 
 /**
- * A filter as conditions that all apply. The caller's schema has already
- * limited the columns, the operators and the values; what it cannot say is that
- * a leaf names one column, and a column needs at least one operator.
+ * A filter as a tree: conditions on the columns of one table, combined with
+ * `and`, `or` and `not`.
  */
-export const collectionConditions = (
-  filter: object | object[] | undefined,
-  kinds: Record<string, CollectionValueKind>
-): CollectionFilterCondition[] =>
-  [filter ?? []].flat().flatMap((leaf) => {
-    const entries = Object.entries(leaf as Record<string, object>)
-    if (entries.length !== 1) {
-      throw new UnprocessableContentError('A filter names one column')
-    }
-    const [column, operators] = entries[0]!
-    const used = Object.entries(operators).filter(
-      ([, value]) => value !== undefined
-    )
-    if (!Object.hasOwn(kinds, column) || used.length === 0) {
-      throw new UnprocessableContentError(
-        `A filter on '${column}' is not valid`
+export type CollectionFilterTree<
+  Condition extends CollectionFilterCondition = CollectionFilterCondition,
+> =
+  | Condition
+  | { and: CollectionFilterTree<Condition>[] }
+  | { or: CollectionFilterTree<Condition>[] }
+  | { not: CollectionFilterTree<Condition> }
+
+/** What a filter may compare a column with: the shape of its value, and the operators that mean something for it. */
+export interface CollectionFilterColumn {
+  kind: CollectionValueKind
+  operators: readonly CollectionFilterOperator[]
+}
+
+const GROUPS = ['and', 'or', 'not'] as const
+const MAX_FILTER_DEPTH = 3
+const MAX_FILTER_CONDITIONS = 20
+const MAX_FILTER_VALUES = 100
+const MAX_FILTER_TEXT = 200
+
+const refuse = (message: string): never => {
+  throw new UnprocessableContentError(message)
+}
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
+
+/**
+ * A filter, read from what a caller sent, as a tree that is safe to compile.
+ * Nothing in it is trusted: a column must be one of `columns`, an operator one
+ * that column allows, and a value of the type of the column. A group (`and`,
+ * `or`, `not`) is an object of that one key and is never mixed with a column;
+ * a group is not empty, groups nest at most 3 deep, and a filter has at most 20
+ * conditions, 100 values and no text over 200 characters.
+ *
+ * An object of columns is the conditions of each of its operators, all of which
+ * must hold. The result is `undefined` for no filter.
+ */
+export const collectionFilterTree = (
+  filter: unknown,
+  columns: Record<string, CollectionFilterColumn>
+): CollectionFilterTree | undefined => {
+  if (filter === undefined) return undefined
+  let conditions = 0
+  let values = 0
+
+  const value = (
+    column: string,
+    kind: CollectionValueKind,
+    given: unknown
+  ): unknown => {
+    const valid =
+      kind === 'number'
+        ? typeof given === 'number' && Number.isFinite(given)
+        : kind === 'boolean'
+          ? typeof given === 'boolean'
+          : typeof given === 'string'
+    if (!valid)
+      refuse(`A filter on '${column}' has a value that is not a ${kind}`)
+    if (typeof given === 'string' && given.length > MAX_FILTER_TEXT) {
+      refuse(
+        `A filter on '${column}' has a text over ${MAX_FILTER_TEXT} characters`
       )
     }
-    const convert = (value: unknown) =>
-      kinds[column] === 'datetime' ? collectionDatetime(value as string) : value
-    return used.map(([operator, value]) => {
-      if (
-        !(collectionFilterOperatorNames as readonly string[]).includes(operator)
-      ) {
-        throw new UnprocessableContentError(
-          `'${operator}' is not a filter operator`
-        )
-      }
-      const given = ['contains', 'startsWith', 'isEmpty'].includes(operator)
-        ? value
-        : Array.isArray(value)
-          ? value.map(convert)
-          : convert(value)
-      const bounds = given as unknown[]
-      return {
-        column,
-        operator: operator as CollectionFilterCondition['operator'],
-        // Bounds come in either order.
-        value:
-          operator === 'between' && bounds[0]! > bounds[1]!
-            ? [...bounds].reverse()
-            : given,
-      }
-    })
-  })
+    if (++values > MAX_FILTER_VALUES) {
+      refuse(`A filter has more than ${MAX_FILTER_VALUES} values`)
+    }
+    return kind === 'datetime' ? collectionDatetime(given as string) : given
+  }
 
-/** The conditions an addon's handlers are handed: only those they were written for. */
-export const collectionBasicConditions = (
-  filter: object | object[] | undefined,
-  kinds: Record<string, CollectionValueKind>
-): CollectionListCondition[] =>
-  collectionConditions(filter, kinds) as CollectionListCondition[]
+  const condition = (
+    column: string,
+    { kind }: CollectionFilterColumn,
+    operator: CollectionFilterOperator,
+    given: unknown
+  ): CollectionFilterCondition => {
+    if (++conditions > MAX_FILTER_CONDITIONS) {
+      refuse(`A filter has more than ${MAX_FILTER_CONDITIONS} conditions`)
+    }
+    const list = (): unknown[] => {
+      if (!Array.isArray(given) || given.length === 0) {
+        return refuse(`'${operator}' on '${column}' takes a list of values`)
+      }
+      return given.map((item) => value(column, kind, item))
+    }
+    switch (operator) {
+      case 'in':
+      case 'notIn':
+        return { column, operator, value: list() }
+      case 'between': {
+        if (!Array.isArray(given) || given.length !== 2) {
+          refuse(`'between' on '${column}' takes two values`)
+        }
+        const [low, high] = list() as [string, string]
+        // Bounds come in either order.
+        return {
+          column,
+          operator,
+          value: low > high ? [high, low] : [low, high],
+        }
+      }
+      case 'contains':
+      case 'startsWith':
+        return { column, operator, value: value(column, 'string', given) }
+      case 'isEmpty':
+        return { column, operator, value: value(column, 'boolean', given) }
+      default:
+        return { column, operator, value: value(column, kind, given) }
+    }
+  }
+
+  const leaf = (node: Record<string, unknown>): CollectionFilterTree => {
+    const found = Object.entries(node).flatMap(([column, operators]) => {
+      if (!Object.hasOwn(columns, column)) {
+        return refuse(`A filter on '${column}' is not valid`)
+      }
+      const allowed = columns[column]!
+      const used = isRecord(operators)
+        ? Object.entries(operators).filter(([, given]) => given !== undefined)
+        : []
+      if (used.length === 0) refuse(`A filter on '${column}' is not valid`)
+      return used.map(([operator, given]) => {
+        if (!allowed.operators.includes(operator as CollectionFilterOperator)) {
+          refuse(`'${operator}' is not a filter operator of '${column}'`)
+        }
+        return condition(
+          column,
+          allowed,
+          operator as CollectionFilterOperator,
+          given
+        )
+      })
+    })
+    if (found.length === 0) refuse('A filter names a column')
+    return found.length === 1 ? found[0]! : { and: found }
+  }
+
+  const parse = (node: unknown, depth: number): CollectionFilterTree => {
+    if (!isRecord(node)) return refuse('A filter is an object')
+    const keys = Object.keys(node).filter((key) => node[key] !== undefined)
+    const group = keys.find((key) =>
+      (GROUPS as readonly string[]).includes(key)
+    )
+    if (group === undefined) return leaf(node)
+    if (keys.length !== 1) {
+      refuse(`'${group}' cannot sit beside other keys in a filter`)
+    }
+    if (depth > MAX_FILTER_DEPTH) {
+      refuse(`A filter nests groups more than ${MAX_FILTER_DEPTH} deep`)
+    }
+    const inner = node[group]
+    if (group === 'not') return { not: parse(inner, depth + 1) }
+    if (!Array.isArray(inner) || inner.length === 0) {
+      refuse(`'${group}' in a filter needs at least one entry`)
+    }
+    const children = (inner as unknown[]).map((child) =>
+      parse(child, depth + 1)
+    )
+    return group === 'and' ? { and: children } : { or: children }
+  }
+
+  return parse(filter, 1)
+}
+
+/** The tree an addon's handlers are handed: its columns only allow the operators they were written for. */
+export const collectionBasicFilterTree = (
+  filter: unknown,
+  columns: Record<string, CollectionFilterColumn>
+): CollectionFilterTree<CollectionListCondition> | undefined =>
+  collectionFilterTree(filter, columns) as
+    CollectionFilterTree<CollectionListCondition> | undefined
 
 /** Where a sort looks: a column, or the title of the record a relation links. */
 export interface CollectionSortSpec {
@@ -382,6 +500,13 @@ export const collectionListSettings = (
     })
   }
   const filter = resolve('filter')
+  for (const name of filter) {
+    if ((GROUPS as readonly string[]).includes(name)) {
+      problems.push(
+        `list.filter includes '${name}', which a filter keeps for its groups: name the columns to filter by, without it`
+      )
+    }
+  }
   const sort = resolve('sort')
 
   const initialSort: CollectionListSettings['initialSort'] = []

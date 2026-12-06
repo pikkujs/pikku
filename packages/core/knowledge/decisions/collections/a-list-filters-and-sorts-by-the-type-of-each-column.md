@@ -44,6 +44,51 @@ The operators come from the column's type: `equals`, `not`, `in`, `notIn`,
 is a missing value, and an empty text too. An addon's handlers keep the
 operators they were written for.
 
+A filter is one tree over one table's columns:
+
+```ts
+type ItemFilter =
+  | {
+      price?: { gt?: number }
+      status?: { in?: string[] } /* …every filterable column */
+    }
+  | { and: ItemFilter[] }
+  | { or: ItemFilter[] }
+  | { not: ItemFilter }
+```
+
+An object of columns holds every operator named in it; `and`, `or` and `not` are
+the only groups. A group is an object of that one key (mixing it with a column
+is refused) and an empty `and` or `or` is refused. A bare array is not a filter:
+one form is simpler than two, and `{ and: [...] }` says the same. There is no
+filtering across tables and no comparing one column with another. Core
+(`collectionFilterTree`) checks what a caller sent as untrusted input: a column
+must be one the list allows, an operator one that column has, a value of the
+column's type, and nothing else (`$where` is a key that is no column). The caps
+are 3 levels of groups, 20 conditions, 100 values and 200 characters in a
+text. A column named `and`, `or` or `not` cannot be filterable (the build says
+so), since the key would be a group. `not` is the true complement: SQL leaves a
+comparison on a missing value neither true nor false, so the compiler negates
+`coalesce(child, false)`, and a row with no value is what `not` brings back.
+
+The SQL is built only with Kysely's expression builder (`eb.and`, `eb.or`,
+`eb.not`, `eb(ref, op, value)`) plus the fixed fragments for the MySQL `CHAR`
+cast, the `like` escape and the case-insensitive compare; no SQL text is made
+from input and every value is a bound parameter. `collectionWhere` only adds a
+`where` to the select it is given. An addon's handler gets the same tree as
+`query.filter`, with its operators restricted to the ones it was written for.
+
+The input schema refers to itself, so it is a zod with getters and an `id`
+(`.meta({ id: 'CollectionItemFilter' })`) and its JSON schema is a `$ref` into
+`$defs`; both schema services (ajv, cfworker) validate it, and an unknown column
+at any depth is refused. The client type is a named recursive alias,
+`CollectionItemFilter`, not an unrolled one: `zodToTypeText` in inspector-go
+prints a schema that refers to itself and has an `id` as that name and the
+converter declares it as a type, where it used to print `any`. Unrolling to
+depth 3 was measured and rejected (256 KB and a silent `any` at the bottom). For
+the 14-column test collection the alias is 4.2 KB, the list input is 327 bytes of
+type text and its JSON schema 10.9 KB.
+
 A row holds every readable column, so a screen can show one the author left out
 of `list.columns`; `list.columns` is only what is shown by default, and
 `list.available` names what a row holds. A description names each field's
@@ -65,9 +110,9 @@ into the same query, so a screen that changes the filter or sort starts over.
 
 The logic is in `@pikku/core/collections` as typed, tested code, and the
 generated runtime file imports it: the filter operators, a filter checked and
-normalised into conditions, the time form, the page, the operators of a column
+normalised into a tree of conditions, the time form, the page, the operators of a column
 by its type, and the defaults of `list.filter` and `list.sort`
-(`filters.ts`). The SQL for a condition and the sort (`collectionFilter`,
+(`filters.ts`). The SQL for a filter tree and the sort (`collectionWhere`,
 `collectionSort`, the natural-order key per engine) is in
 `@pikku/core/collections/sql`, which needs Kysely: it is an optional peer
 dependency of core, and the main entry never loads it. What the CLI still
