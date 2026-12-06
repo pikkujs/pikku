@@ -8,19 +8,12 @@ import type {
   PikkuAttentionFunc,
 } from './attention-func.types.js'
 
-/** How many times the get step is tried before the run stores "couldn't check". */
+/** How many times the check is tried before the run stores "couldn't check". */
 export const ATTENTION_CHECK_RETRIES = 3
+/** How long to wait between two tries of the check. */
+export const ATTENTION_RETRY_DELAY_MS = 1000
 
-/** The registered name of the workflow that runs one attention func. */
-export const attentionWorkflowName = (widget: string) => `attention.${widget}`
-/** The registered name of the get step: it runs the func and nothing else. */
-export const attentionCheckName = (widget: string) =>
-  `${attentionWorkflowName(widget)}.check`
-/** The registered name of the step that stores what the get step found. */
-export const attentionStoreName = (widget: string) =>
-  `${attentionWorkflowName(widget)}.store`
-
-/** What the get step hands the store step: the score, or why there is none. */
+/** What the check hands the store: the score, or why there is none. */
 export type AttentionOutcome =
   | { status: 'quiet' }
   | { status: 'attention'; score: AttentionScore }
@@ -36,9 +29,9 @@ const assertScore = (widget: string, value: unknown) => {
 }
 
 /**
- * The get step: runs the func against the project and reports what it found.
+ * The check: runs the func against the project and reports what it found.
  * A func that returns nothing is `quiet`; one that throws, or returns a score
- * outside 0..1, throws, so the workflow retries it.
+ * outside 0..1, throws, so the run retries it.
  */
 export const checkAttention = async (
   attention: PikkuAttentionFunc,
@@ -52,7 +45,7 @@ export const checkAttention = async (
   return { status: 'attention', score: found }
 }
 
-/** The store step: keeps the outcome as the latest run, stamped with the time it finished. */
+/** The store: keeps the outcome as the latest run, stamped with the time it finished. */
 export const storeAttention = async (
   services: any,
   widget: string,
@@ -93,31 +86,77 @@ export const getAttention = async (
   return attentionResultStore(services).get(input.projectKey, input.widget)
 }
 
+const sleep = (ms: number) =>
+  new Promise<void>((resolve) => setTimeout(resolve, ms))
+
+/** The (widget, project) pairs being checked right now in this process. */
+const inFlight = new Set<string>()
+const flightKey = (widget: string, projectKey: string) =>
+  `${widget}\u0000${projectKey}`
+
 /**
- * Runs the widget's workflow for a project now, and returns what it stored.
+ * Checks a widget for a project as plain function calls: the check (tried
+ * {@link ATTENTION_CHECK_RETRIES} times, a second apart), then the store. A
+ * check that still fails is stored as `failed`. No workflow run is created.
+ *
+ * @internal
+ */
+export const runAttention = async (
+  services: any,
+  wire: any,
+  input: { projectKey: string; widget: string },
+  options: { retryDelayMs?: number } = {}
+): Promise<AttentionResult> => {
+  const attention = registered(input.widget)
+  const delay = options.retryDelayMs ?? ATTENTION_RETRY_DELAY_MS
+  let outcome: AttentionOutcome = { status: 'quiet' }
+  for (let attempt = 1; attempt <= ATTENTION_CHECK_RETRIES; attempt++) {
+    try {
+      outcome = await checkAttention(
+        attention,
+        services,
+        { projectKey: input.projectKey },
+        wire
+      )
+      break
+    } catch (error: any) {
+      outcome = { status: 'failed', error: error?.message ?? String(error) }
+      if (attempt < ATTENTION_CHECK_RETRIES) await sleep(delay)
+    }
+  }
+  return storeAttention(services, input.widget, {
+    projectKey: input.projectKey,
+    outcome,
+  })
+}
+
+/**
+ * Checks the widget for a project now, and returns what it stored.
  * The project is remembered, so the schedule keeps it fresh from here on.
  */
 export const refreshAttention = async (
   services: any,
-  wire: { rpc: PikkuWire['rpc']; pikkuUserId?: string },
+  wire: { rpc?: PikkuWire['rpc']; pikkuUserId?: string },
   input: { projectKey: string; widget: string }
 ): Promise<AttentionResult | undefined> => {
   registered(input.widget)
   const store = attentionResultStore(services)
   await store.watch(input.projectKey, input.widget)
-  await services.workflowService.startWorkflow(
-    attentionWorkflowName(input.widget),
-    { projectKey: input.projectKey },
-    { type: 'attention', pikkuUserId: wire.pikkuUserId },
-    wire.rpc,
-    { inline: true }
-  )
+  const key = flightKey(input.widget, input.projectKey)
+  const wasInFlight = inFlight.has(key)
+  inFlight.add(key)
+  try {
+    await runAttention(services, wire, input)
+  } finally {
+    if (!wasInFlight) inFlight.delete(key)
+  }
   return store.get(input.projectKey, input.widget)
 }
 
 /**
- * The scheduled task body: starts the widget's workflow for every project that
- * has asked for it.
+ * The scheduled task body: checks the widget for every project that has asked
+ * for it. A project whose check from an earlier tick is still running in this
+ * process is skipped. Returns how many projects were checked.
  */
 export const refreshWatchedAttention = async (
   services: any,
@@ -125,13 +164,22 @@ export const refreshWatchedAttention = async (
   widget: string
 ): Promise<number> => {
   const projectKeys = await attentionResultStore(services).projectKeys(widget)
-  for (const projectKey of projectKeys) {
-    await services.workflowService.startWorkflow(
-      attentionWorkflowName(widget),
-      { projectKey },
-      { type: 'attention' },
-      wire.rpc
-    )
-  }
-  return projectKeys.length
+  const checks = projectKeys.map(async (projectKey) => {
+    const key = flightKey(widget, projectKey)
+    if (inFlight.has(key)) return 0
+    inFlight.add(key)
+    try {
+      await runAttention(services, wire, { projectKey, widget })
+      return 1
+    } catch (error) {
+      console.error(
+        `[pikku] Attention check '${widget}' failed to store`,
+        error
+      )
+      return 0
+    } finally {
+      inFlight.delete(key)
+    }
+  })
+  return (await Promise.all(checks)).reduce<number>((a, b) => a + b, 0)
 }

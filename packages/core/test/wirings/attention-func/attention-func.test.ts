@@ -1,9 +1,7 @@
-import { beforeEach, describe, test } from 'node:test'
+import { afterEach, beforeEach, describe, mock, test } from 'node:test'
 import assert from 'node:assert/strict'
 
-import { pikkuState } from '../../../src/pikku-state.js'
-import { InMemoryWorkflowService } from '../../../src/wirings/workflow/in-memory-workflow-service.js'
-import { QueuedWorkflowHarness } from '../../support/queued-workflow-harness.js'
+import { pikkuState, resetPikkuState } from '../../../src/pikku-state.js'
 import {
   pikkuAttentionFunc,
   attentionSchedule,
@@ -14,7 +12,6 @@ import {
   getAttention,
   refreshAttention,
   refreshWatchedAttention,
-  attentionWorkflowName,
 } from '../../../src/wirings/attention-func/attention-func-run.js'
 import { InMemoryAttentionResultStore } from '../../../src/wirings/attention-func/attention-func-store.js'
 import type { PikkuAttentionFunc } from '../../../src/wirings/attention-func/attention-func.types.js'
@@ -67,8 +64,8 @@ describe('pikkuAttentionFunc', () => {
   })
 })
 
-describe('an attention func as a workflow', () => {
-  let h: QueuedWorkflowHarness
+describe('an attention func as plain function calls', () => {
+  let workflowStarts: string[]
   let store: InMemoryAttentionResultStore
 
   const services = () => pikkuState(null, 'package', 'singletonServices') as any
@@ -86,20 +83,47 @@ describe('an attention func as a workflow', () => {
   }
 
   beforeEach(() => {
-    h = new QueuedWorkflowHarness(new InMemoryWorkflowService())
+    resetPikkuState()
     store = new InMemoryAttentionResultStore()
-    services().attentionResults = store
-    h.rpc.rpcWithWire = (async (name: string, data: any, wire: any) => {
-      const funcs = pikkuState(null, 'function', 'functions')
-      return funcs.get(name)!.func(services(), data, wire)
-    }) as never
+    workflowStarts = []
+    pikkuState(null, 'package', 'singletonServices', {
+      logger: { error() {}, info() {}, warn() {}, debug() {} },
+    } as never)
+    const svc = services()
+    svc.attentionResults = store
+    svc.workflowService = {
+      startWorkflow: async (name: string) => {
+        workflowStarts.push(name)
+        return { runId: 'x' }
+      },
+    }
+    mock.timers.enable({ apis: ['setTimeout'] })
   })
 
-  const refresh = (projectKey = 'p1', widget = 'health.verdict') =>
-    refreshAttention(services(), { rpc: h.rpc } as never, {
-      projectKey,
-      widget,
+  afterEach(() => {
+    mock.timers.reset()
+  })
+
+  /** Lets the retry sleeps pass without waiting for them. */
+  const settle = async <T>(run: Promise<T>): Promise<T> => {
+    let done = false
+    const finished = run.finally(() => {
+      done = true
     })
+    while (!done) {
+      mock.timers.tick(1000)
+      await new Promise((resolve) => setImmediate(resolve))
+    }
+    return finished
+  }
+
+  const refresh = (projectKey = 'p1', widget = 'health.verdict') =>
+    settle(
+      refreshAttention(services(), { rpc: {} } as never, {
+        projectKey,
+        widget,
+      })
+    )
 
   test('a func that returns nothing stores a quiet result with the time', async () => {
     declare(async () => undefined)
@@ -141,7 +165,7 @@ describe('an attention func as a workflow', () => {
     )
   })
 
-  test('the get step is retried and then succeeds', async () => {
+  test('the check is retried and then succeeds', async () => {
     let calls = 0
     declare(async () => {
       calls++
@@ -153,14 +177,14 @@ describe('an attention func as a workflow', () => {
     assert.equal(result?.status, 'attention')
   })
 
-  test('a get step that keeps failing stores "failed" instead of nothing', async () => {
+  test('a check that keeps failing stores "failed" instead of nothing', async () => {
     let calls = 0
     declare(async () => {
       calls++
       throw new Error('metrics are down')
     })
     const result = await refresh()
-    assert.equal(calls > 1, true, 'it was retried')
+    assert.equal(calls, 3, 'it was tried three times')
     assert.equal(result?.status, 'failed')
     assert.match(result!.error!, /metrics are down/)
   })
@@ -172,32 +196,69 @@ describe('an attention func as a workflow', () => {
     assert.match(result!.error!, /number from 0 to 1/)
   })
 
-  test('the run shows its steps: a get step, then a store step', async () => {
+  test('a refresh starts no workflow run', async () => {
     declare(async () => ({ score: 0.2 }))
     await refresh()
-    const [runId] = [...(h.ws as any).runs.keys()]
-    const names = (await h.steps(runId)).map((step) => step.stepName)
-    assert.deepEqual(names, ['Check health.verdict', 'Store health.verdict'])
+    assert.deepEqual(workflowStarts, [])
+    assert.equal(
+      pikkuState(null, 'workflows', 'meta')['attention.health.verdict'],
+      undefined
+    )
   })
 
   test('the schedule refreshes every project that asked, and no other', async () => {
-    declare(async () => ({ score: 0.1 }))
+    const seen: string[] = []
+    declare(async (_s, data) => {
+      seen.push(data.projectKey)
+      return { score: 0.1 }
+    })
     await refresh('p1')
     await refresh('p2')
-    const started: string[] = []
-    const countBefore = h.queue.length
-    services().workflowService.startWorkflow = async (_n: string, d: any) => {
-      started.push(d.projectKey)
-      return { runId: 'x' }
-    }
-    const count = await refreshWatchedAttention(
+    seen.length = 0
+    const count = await settle(
+      refreshWatchedAttention(
+        services(),
+        { rpc: {} } as never,
+        'health.verdict'
+      )
+    )
+    assert.equal(count, 2)
+    assert.deepEqual(seen.sort(), ['p1', 'p2'])
+    assert.deepEqual(workflowStarts, [])
+  })
+
+  test('a tick skips a project whose check is still running', async () => {
+    let calls = 0
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => (release = resolve))
+    declare(async () => {
+      calls++
+      await gate
+      return { score: 0.3 }
+    })
+    await store.watch('p1', 'health.verdict')
+    const first = refreshWatchedAttention(
       services(),
-      { rpc: h.rpc } as never,
+      { rpc: {} } as never,
       'health.verdict'
     )
-    assert.equal(countBefore, 0)
-    assert.equal(count, 2)
-    assert.deepEqual(started.sort(), ['p1', 'p2'])
+    await new Promise((resolve) => setImmediate(resolve))
+    const second = await refreshWatchedAttention(
+      services(),
+      { rpc: {} } as never,
+      'health.verdict'
+    )
+    assert.equal(second, 0, 'the overlapping tick checked nothing')
+    assert.equal(calls, 1)
+    release()
+    assert.equal(await first, 1)
+    const third = await refreshWatchedAttention(
+      services(),
+      { rpc: {} } as never,
+      'health.verdict'
+    )
+    assert.equal(third, 1, 'once finished, the next tick runs again')
+    assert.equal(calls, 2)
   })
 
   test('the schedule is wired from every', () => {
@@ -211,8 +272,7 @@ describe('an attention func as a workflow', () => {
   test('the scheduled task runs through the scheduler and stores a result', async () => {
     declare(async (_s, data) => ({ score: 0.6, reason: data.projectKey }))
     await store.watch('p1', 'health.verdict')
-    await runScheduledTask({ name: 'attention.health.verdict.refresh' })
-    await h.pump()
+    await settle(runScheduledTask({ name: 'attention.health.verdict.refresh' }))
     const stored = await getAttention(services(), {
       projectKey: 'p1',
       widget: 'health.verdict',

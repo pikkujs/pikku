@@ -9,17 +9,9 @@ export const refreshAttention = pikkuFunc<
 >({
   title: 'Refresh Attention',
   description:
-    'Runs a widget’s attention func for a project now, as a workflow whose get step is retried, and returns what it stored. The project is then kept fresh on the func’s schedule.',
+    'Runs a widget’s attention func for a project now, retrying the check, and returns what it stored. The project is then kept fresh on the func’s schedule.',
   tags: ['admin:attention'],
   expose: true,
-  func: async (
-    { attentionResults, workflowService },
-    data,
-    { rpc, pikkuUserId }
-  ) =>
-    (await refresh(
-      { attentionResults, workflowService },
-      { rpc, pikkuUserId },
-      data
-    )) ?? null,
+  func: async ({ attentionResults }, data, { rpc, pikkuUserId }) =>
+    (await refresh({ attentionResults }, { rpc, pikkuUserId }, data)) ?? null,
 })

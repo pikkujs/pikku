@@ -13,7 +13,6 @@ import { refreshAttention } from '../../src/functions/refresh-attention.function
 
 const widget = 'health.verdict'
 let attentionResults: InMemoryAttentionResultStore
-let started: string[]
 
 before(() => {
   pikkuState(null, 'attention', 'meta')[widget] = {
@@ -29,7 +28,6 @@ before(() => {
 
 beforeEach(() => {
   attentionResults = new InMemoryAttentionResultStore()
-  started = []
 })
 
 test('a widget that has never run reads as null', async () => {
@@ -43,25 +41,12 @@ test('a widget that has never run reads as null', async () => {
   )
 })
 
-test('a refresh starts the widget workflow for the project and reads what it stored', async () => {
-  const workflowService = {
-    startWorkflow: async (name: string, input: { projectKey: string }) => {
-      started.push(name)
-      await attentionResults.put({
-        projectKey: input.projectKey,
-        widget,
-        status: 'quiet',
-        updatedAt: new Date(),
-      })
-      return { runId: 'r1' }
-    },
-  }
+test('a refresh checks the widget, starts no workflow and reads what it stored', async () => {
   const result = await refreshAttention.func(
-    { attentionResults, workflowService } as never,
+    { attentionResults } as never,
     { projectKey: 'p1', widget } as never,
     { rpc: {} } as never
   )
-  assert.deepEqual(started, ['attention.health.verdict'])
   assert.equal(result?.status, 'quiet')
   assert.equal(
     (
