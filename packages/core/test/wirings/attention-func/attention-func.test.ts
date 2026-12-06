@@ -288,6 +288,21 @@ describe('an attention func as plain function calls', () => {
       assert.equal(calls(), 5)
     })
 
+    test('config.attention is used when no variable is set', async () => {
+      services().config = { attention: { checkRetries: 4 } }
+      const calls = failing()
+      await refresh()
+      assert.equal(calls(), 4)
+    })
+
+    test('a variable beats config.attention', async () => {
+      services().config = { attention: { checkRetries: 4 } }
+      setVariables({ ATTENTION_CHECK_RETRIES: '2' })
+      const calls = failing()
+      await refresh()
+      assert.equal(calls(), 2)
+    })
+
     test('a func declaring retries beats the variable', async () => {
       setVariables({ ATTENTION_CHECK_RETRIES: '5' })
       const calls = failing({ retries: 2 })

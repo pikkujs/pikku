@@ -5,6 +5,8 @@ export {
   getAttentionFuncsMeta,
 } from './attention-func-registry.js'
 export { getAttention, refreshAttention } from './attention-func-run.js'
+export { attentionSettings } from './attention-config.js'
+export type { AttentionConfig } from './attention-config.js'
 export { InMemoryAttentionResultStore } from './attention-func-store.js'
 export type {
   AttentionFuncBody,

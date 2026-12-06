@@ -292,6 +292,7 @@
     "InMemoryAttentionResultStore",
     "addAttentionFunc",
     "attentionSchedule",
+    "attentionSettings",
     "getAttention",
     "getAttentionFuncs",
     "getAttentionFuncsMeta",

@@ -1,4 +1,5 @@
 import { pikkuState } from '../../pikku-state.js'
+import { attentionSettings, type AttentionConfig } from './attention-config.js'
 import { mapConcurrent } from '../../utils/map-concurrent.js'
 import type { PikkuWire } from '../../types/core.types.js'
 import { attentionResultStore } from './attention-func-store.js'
@@ -9,46 +10,7 @@ import type {
   PikkuAttentionFunc,
 } from './attention-func.types.js'
 
-/**
- * The variables that tune attention checks, read through the `variables`
- * service at run time. Each falls back to the default beside it when unset or
- * not a number, and a func can override the first three in its declaration.
- */
-export const ATTENTION_VARIABLES = {
-  retries: 'ATTENTION_CHECK_RETRIES',
-  retryDelayMs: 'ATTENTION_RETRY_DELAY_MS',
-  maxTimeoutMs: 'ATTENTION_CHECK_TIMEOUT_MS',
-  concurrency: 'ATTENTION_REFRESH_CONCURRENCY',
-} as const
-
-/** Default for `ATTENTION_CHECK_RETRIES`: how many times a check is tried before the run stores "couldn't check". */
-export const ATTENTION_CHECK_RETRIES = 3
-/** Default for `ATTENTION_RETRY_DELAY_MS`: how long to wait between two tries. */
-export const ATTENTION_RETRY_DELAY_MS = 1000
-/** Default for `ATTENTION_CHECK_TIMEOUT_MS`: the most one try may take, whatever `every` says. */
-export const ATTENTION_CHECK_MAX_TIMEOUT_MS = 5 * 60 * 1000
-/** Default for `ATTENTION_REFRESH_CONCURRENCY`: how many projects a scheduled tick checks at once. */
-export const ATTENTION_REFRESH_CONCURRENCY = 4
-
 const UNIT_MS = { m: 60_000, h: 3_600_000, d: 86_400_000 } as const
-
-/** A whole number of at least `min` from a variable, or `fallback`. */
-const readNumber = async (
-  services: any,
-  name: string,
-  fallback: number,
-  min: number
-): Promise<number> => {
-  let raw: unknown
-  try {
-    raw = await services?.variables?.get(name)
-  } catch {
-    return fallback
-  }
-  if (raw === undefined || raw === null || raw === '') return fallback
-  const value = Math.floor(Number(raw))
-  return Number.isFinite(value) && value >= min ? value : fallback
-}
 
 const validOr = (override: number | undefined, min: number) =>
   typeof override === 'number' && Number.isFinite(override) && override >= min
@@ -56,18 +18,13 @@ const validOr = (override: number | undefined, min: number) =>
     : undefined
 
 /** How long one try may run: the func's `timeout`, else `every` capped by the variable. */
-const checkTimeoutMs = async (
-  services: any,
+const checkTimeoutMs = (
+  config: AttentionConfig,
   attention: PikkuAttentionFunc
-): Promise<number> => {
+): number => {
   const own = validOr(attention.timeout, 1)
   if (own !== undefined) return own
-  const cap = await readNumber(
-    services,
-    ATTENTION_VARIABLES.maxTimeoutMs,
-    ATTENTION_CHECK_MAX_TIMEOUT_MS,
-    1
-  )
+  const cap = config.checkMaxTimeoutMs
   const match = /^(\d+)(m|h|d)$/.exec(attention.every)
   const interval = match
     ? Number(match[1]) * UNIT_MS[match[2] as keyof typeof UNIT_MS]
@@ -158,7 +115,7 @@ const flightKey = (widget: string, projectKey: string) =>
 
 /**
  * Checks a widget for a project as plain function calls: the check (tried
- * `ATTENTION_CHECK_RETRIES` times, `ATTENTION_RETRY_DELAY_MS` apart), then the store. A
+ * `attention.checkRetries` times, `attention.retryDelayMs` apart), then the store. A
  * check that still fails is stored as `failed`. No workflow run is created.
  *
  * @internal
@@ -170,24 +127,13 @@ export const runAttention = async (
   options: { retryDelayMs?: number } = {}
 ): Promise<AttentionResult> => {
   const attention = registered(input.widget)
+  const config = await attentionSettings(services)
   const delay =
     options.retryDelayMs ??
     validOr(attention.retryDelay, 0) ??
-    (await readNumber(
-      services,
-      ATTENTION_VARIABLES.retryDelayMs,
-      ATTENTION_RETRY_DELAY_MS,
-      0
-    ))
-  const retries =
-    validOr(attention.retries, 1) ??
-    (await readNumber(
-      services,
-      ATTENTION_VARIABLES.retries,
-      ATTENTION_CHECK_RETRIES,
-      1
-    ))
-  const timeoutMs = await checkTimeoutMs(services, attention)
+    config.retryDelayMs
+  const retries = validOr(attention.retries, 1) ?? config.checkRetries
+  const timeoutMs = checkTimeoutMs(config, attention)
   let outcome: AttentionOutcome = { status: 'quiet' }
   for (let attempt = 1; attempt <= retries; attempt++) {
     try {
@@ -281,14 +227,7 @@ export const refreshWatchedAttention = async (
         inFlight.delete(key)
       }
     },
-    {
-      concurrency: await readNumber(
-        services,
-        ATTENTION_VARIABLES.concurrency,
-        ATTENTION_REFRESH_CONCURRENCY,
-        1
-      ),
-    }
+    { concurrency: (await attentionSettings(services)).refreshConcurrency }
   )
   return checks.reduce<number>((a, b) => a + b, 0)
 }
