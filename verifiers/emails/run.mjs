@@ -10,6 +10,7 @@
  *      email `pikku examples add transactional-email` writes builds and renders
  *   5. under `pikku dev`, a request that sends a template reaches the dev
  *      server's own email service rendered. That service logs and sends nothing.
+ *      An email edited while it runs is rendered as edited on the next send.
  *   6. a config that still sets emailTemplatesDir is refused
  */
 import { spawn, spawnSync } from 'node:child_process'
@@ -239,22 +240,56 @@ await until('the request to be served', async () => {
   }).catch(() => undefined)
   return response?.ok
 })
-const sent = await until('the send to be logged', () => {
-  const line = log
-    .split('\n')
-    .find((line) => line.includes('"this email was sent"'))
-  return line && JSON.parse(line.slice(line.indexOf('{')))
-})
-stop()
+const nextSent = (already) =>
+  until('the send to be logged', () => {
+    const lines = log
+      .split('\n')
+      .filter((line) => line.includes('"this email was sent"'))
+    return (
+      lines.length > already &&
+      JSON.parse(lines.at(-1).slice(lines.at(-1).indexOf('{')))
+    )
+  })
+const sent = await nextSent(0)
 if (
   sent.template ||
   sent.subject !== expected.subject ||
   sent.htmlLength !== expected.html.length ||
   sent.textLength !== expected.text.length
 ) {
+  stop()
   fail('pikku dev did not receive the rendered email', JSON.stringify(sent))
 }
 pass('under pikku dev the template is rendered before the dev server gets it')
+
+// the same running server, a source edit, no restart: the next send is the edited email
+const welcome = join(emails, 'src/welcome.tsx')
+const welcomeOriginal = readFileSync(welcome, 'utf8')
+const edit = 'Edited while pikku dev runs'
+process.on('exit', () => writeFileSync(welcome, welcomeOriginal))
+writeFileSync(
+  welcome,
+  welcomeOriginal.replace('<Heading>Welcome,', `<Heading>${edit}:`)
+)
+await fetch(`http://localhost:${PORT}/welcome`, {
+  method: 'POST',
+  headers: { 'content-type': 'application/json' },
+  body: JSON.stringify({ email: 'ada@example.invalid', name: 'Ada' }),
+})
+const edited = await nextSent(1)
+writeFileSync(welcome, welcomeOriginal)
+stop()
+// the log carries lengths only: the heading's `Welcome,` became `${edit}:`
+const grew = edit.length + 1 - 'Welcome,'.length
+if (edited.htmlLength !== expected.html.length + grew) {
+  fail(
+    'an edited email was not rendered on the next send without a restart',
+    JSON.stringify({ first: sent, edited, expectedGrowth: grew })
+  )
+}
+pass(
+  'an email edited while pikku dev runs is rendered as edited on the next send'
+)
 
 const config = JSON.parse(readFileSync(join(here, 'pikku.config.json'), 'utf8'))
 const old = join(here, 'pikku.refused.config.json')

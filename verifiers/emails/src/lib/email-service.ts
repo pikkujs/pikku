@@ -11,6 +11,7 @@ import {
   renderEmail,
   type EmailLocale,
   type EmailTemplateRef,
+  type RenderedEmail,
 } from '@pikku/verifiers-emails-package'
 
 export type ProjectEmailInput =
@@ -26,18 +27,25 @@ export interface ProjectEmailService {
   ): Promise<SendEmailResult>
 }
 
+export type EmailRender = (
+  ref: EmailTemplateRef
+) => RenderedEmail | Promise<RenderedEmail>
+
 type TemplateEmailServiceOptions = {
   delegate?: EmailService
   defaultLocale?: EmailLocale
+  render?: EmailRender
 }
 
 export class TemplateEmailService implements ProjectEmailService {
   private readonly delegate: EmailService
   private readonly defaultLocale: EmailLocale
+  private readonly render: EmailRender
 
   constructor(options: TemplateEmailServiceOptions = {}) {
     this.delegate = options.delegate ?? new LocalEmailService()
     this.defaultLocale = options.defaultLocale ?? 'en'
+    this.render = options.render ?? renderEmail
   }
 
   async send(input: ProjectEmailInput): Promise<SendEmailResult> {
@@ -46,7 +54,7 @@ export class TemplateEmailService implements ProjectEmailService {
     }
 
     const { template, ...message } = input
-    const rendered = renderEmail({
+    const rendered = await this.render({
       ...template,
       locale: template.locale ?? this.defaultLocale,
     })

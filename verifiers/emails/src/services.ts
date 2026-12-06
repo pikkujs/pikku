@@ -6,7 +6,13 @@ import {
 } from '@pikku/core/services'
 import { CFWorkerSchemaService } from '@pikku/schema-cfworker'
 import { pikkuConfig, pikkuServices, pikkuWireServices } from '#pikku/setup'
-import { TemplateEmailService } from './lib/email-service.js'
+import { TemplateEmailService, type EmailRender } from './lib/email-service.js'
+
+const emailRenderer = async (injected: unknown) => {
+  if (!(injected instanceof LocalEmailService)) return undefined
+  const dev = '@pikku/verifiers-emails-package/dev'
+  return (await import(dev)).renderEmail as EmailRender
+}
 
 export const createConfig = pikkuConfig(async () => ({}))
 
@@ -18,6 +24,7 @@ export const createSingletonServices = pikkuServices(
     const logger = existingServices?.logger ?? new ConsoleLogger()
     const emailService = new TemplateEmailService({
       delegate: existingServices?.emailService ?? new LocalEmailService(),
+      render: await emailRenderer(existingServices?.emailService),
     })
     return {
       config,
