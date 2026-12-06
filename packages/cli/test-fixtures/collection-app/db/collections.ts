@@ -10,6 +10,7 @@ export const collections = defineCollections<typeof tables>()({
     list: {
       columns: ['title', 'status', 'startsAt', 'priceMinor', 'featured'],
       filter: ['status', 'startsAt', 'priceMinor', 'featured', 'title'],
+      sort: ['title', 'priceMinor', 'startsAt'],
       search: ['title'],
     },
     detail: ['internalCode'],
@@ -41,7 +42,11 @@ export const collections = defineCollections<typeof tables>()({
   therapist: {
     label: 'Therapists',
     title: 'name',
-    list: { columns: ['name'], sort: ['name'], search: ['name'] },
+    list: {
+      columns: ['name'],
+      initialSort: [{ column: 'name', direction: 'desc' }],
+      search: ['name'],
+    },
     edit: { name: true },
     create: true,
     delete: true,

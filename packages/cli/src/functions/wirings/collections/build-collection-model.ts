@@ -85,14 +85,7 @@ const COLLECTION_SETTINGS = [
   'permissions',
   'publicRead',
 ]
-const LIST_SETTINGS = [
-  'columns',
-  'filter',
-  'sort',
-  'noFilter',
-  'noSort',
-  'search',
-]
+const LIST_SETTINGS = ['columns', 'filter', 'sort', 'initialSort', 'search']
 const CHECK_KEYS = ['read', 'create', 'edit', 'delete'] as const
 const FIELD_SETTINGS: Record<string, string[]> = {
   derived: ['input', 'label', 'help'],
@@ -399,42 +392,68 @@ const buildCollection = (
   // with `publicRead` is defaulted like any other: `publicRead` only makes
   // image links lasting, and every generated function needs a session.
   const defaulted = !input.addon
+  /** `undefined` and `true` are left to the default, a list names the columns. */
+  const optionalList = (key: 'filter' | 'sort') => {
+    const value = listEntry[key]
+    if (value === false) {
+      refuse(
+        `list.${key} cannot be false: leave it out or say true for every column, or name the columns`
+      )
+      return []
+    }
+    return value === undefined || value === true
+      ? undefined
+      : columnList(value, `list.${key}`)
+  }
   const list: {
     columns: string[]
     available: string[]
     filter: string[]
     sort: string[]
-    filterFirst: string[]
-    initialSort: string[]
+    initialSort: { column: string; direction: 'asc' | 'desc' }[]
     search: string[]
   } = {
     columns: columnList(listEntry.columns, 'list.columns'),
     available: [],
     filter: [],
     sort: [],
-    filterFirst: columnList(listEntry.filter, 'list.filter'),
-    initialSort: columnList(listEntry.sort, 'list.sort'),
+    initialSort: [],
     search: columnList(listEntry.search, 'list.search'),
   }
-  // Only named to be left out: any column of the table, read or not.
-  const excludedList = (key: 'noFilter' | 'noSort'): string[] => {
-    const value = listEntry[key]
-    if (value === undefined) return []
+  const namedFilter = optionalList('filter')
+  const namedSort = optionalList('sort')
+  const initialSort: { column: string; direction: 'asc' | 'desc' }[] = []
+  if (listEntry.initialSort !== undefined) {
+    const value = listEntry.initialSort
     if (!Array.isArray(value)) {
-      refuse(`list.${key} must be a list of columns`)
-      return []
-    }
-    for (const column of value) {
-      if (typeof column !== 'string' || !Object.hasOwn(table.columns, column)) {
-        refuse(
-          `list.${key} names ${JSON.stringify(column)}, which is no column of the table`
-        )
+      refuse(`list.initialSort must be a list of columns`)
+    } else if (input.addon) {
+      refuse(
+        `list.initialSort is not allowed on an addon's collection, whose handlers set their own order`
+      )
+    } else {
+      if (value.length > 2) {
+        refuse(`list.initialSort names more than 2 columns`)
+      }
+      for (const item of value) {
+        const entryColumn = isRecord(item) ? item.column : item
+        const direction = isRecord(item) ? item.direction : 'asc'
+        if (isRecord(item)) {
+          unknown(item, ['column', 'direction'], 'list.initialSort setting')
+        }
+        if (direction !== 'asc' && direction !== 'desc') {
+          refuse(
+            `list.initialSort direction for ${JSON.stringify(entryColumn)} must be 'asc' or 'desc'`
+          )
+        } else if (use(entryColumn, 'list.initialSort')) {
+          if (initialSort.some(({ column }) => column === entryColumn)) {
+            refuse(`list.initialSort names a column twice`)
+          }
+          initialSort.push({ column: entryColumn as string, direction })
+        }
       }
     }
-    return value as string[]
   }
-  const noFilter = excludedList('noFilter')
-  const noSort = excludedList('noSort')
   if (isRecord(entry.list) && list.columns.length === 0) {
     refuse(`list.columns must name at least one column`)
   }
@@ -838,28 +857,24 @@ const buildCollection = (
     fields.find((field) => field.name === column)?.input
   const sorts = (column: string) =>
     !collectionUnsortable(inputOf(column) ?? 'text')
-  // `list.filter` and `list.sort` say where a screen starts. An addon's
-  // handlers are not defaulted, so what is named is all they take.
+  // An addon's handlers are not defaulted, so what is named is all they take.
   if (defaulted) {
-    Object.assign(list, {
-      ...collectionListDefaults(
-        listColumns.map((name) => ({
-          name,
-          personal: columns[name]!.security === 'pii' || pii.includes(name),
-          input: inputOf(name),
-        })),
-        { noFilter, noSort }
-      ),
-    })
+    const defaults = collectionListDefaults(
+      listColumns.map((name) => ({
+        name,
+        personal: columns[name]!.security === 'pii' || pii.includes(name),
+        input: inputOf(name),
+      }))
+    )
+    list.filter = namedFilter ?? defaults.filter
+    list.sort = namedSort ?? defaults.sort
+    list.initialSort = initialSort
   } else {
-    list.filter = list.filterFirst
-    list.sort = list.initialSort
+    list.filter = namedFilter ?? []
+    list.sort = namedSort ?? []
   }
   for (const key of ['filter', 'sort'] as const) {
-    const named = key === 'filter' ? list.filterFirst : list.initialSort
-    const excluded = key === 'filter' ? noFilter : noSort
-    const off = key === 'filter' ? 'list.noFilter' : 'list.noSort'
-    for (const column of named) {
+    for (const column of (key === 'filter' ? namedFilter : namedSort) ?? []) {
       const personal =
         table.columns[column]?.security === 'pii' || pii.includes(column)
       if (personal) {
@@ -868,9 +883,16 @@ const buildCollection = (
         refuse(`list.${key} names '${column}', which a list does not show`)
       } else if (key === 'sort' && !sorts(column)) {
         refuse(`list.sort names '${column}', which has no order`)
-      } else if (excluded.includes(column)) {
-        refuse(`list.${key} names '${column}', which ${off} excludes`)
       }
+    }
+  }
+  for (const { column } of list.initialSort) {
+    if (table.columns[column]?.security === 'pii' || pii.includes(column)) {
+      refuse(`list.initialSort names '${column}', which is personal data`)
+    } else if (!list.sort.includes(column)) {
+      refuse(
+        `list.initialSort names '${column}', which list.sort does not let a list sort by`
+      )
     }
   }
   const system = (['createdAt', 'updatedAt'] as const).flatMap((column) =>

@@ -352,8 +352,8 @@ describe('the generated collection functions', () => {
     const declaration: any = testDeclaration()
     declaration.therapist.list = {
       columns: ['name'],
-      noFilter: ['name', 'id'],
-      noSort: ['name', 'id'],
+      filter: [],
+      sort: [],
     }
     const { ListCollectionTherapistInput } = await schemas(model(declaration))
     assert.deepEqual(Object.keys(ListCollectionTherapistInput.shape), [
@@ -362,27 +362,20 @@ describe('the generated collection functions', () => {
     ])
   })
 
-  test('a list opens in the order list.sort names and still sorts by any column', async () => {
+  test('a list opens in the order list.initialSort names, in either direction', async () => {
     const declaration: any = testDeclaration()
     declaration.therapist.list = {
       columns: ['name'],
-      sort: ['name'],
-      noSort: ['id'],
+      sort: ['name', 'id'],
+      initialSort: ['name', { column: 'id', direction: 'desc' }],
     }
     const built = model(declaration)
     const source = functions(built)
     assert.match(
       source,
-      /THERAPIST_INITIAL_SORT = \[\{"column":"name","direction":"asc"\}\] as const/
+      /THERAPIST_INITIAL_SORT = \[\{"column":"name","direction":"asc"\},\{"column":"id","direction":"desc"\}\] as const/
     )
     assert.match(source, /input\.sort \?\? THERAPIST_INITIAL_SORT/)
-    const { ListCollectionTherapistInput } = await schemas(built)
-    const sorts = (column: string) =>
-      ListCollectionTherapistInput.safeParse({
-        sort: [{ column, direction: 'asc' }],
-      }).success
-    assert.ok(sorts('name'))
-    assert.ok(!sorts('id'))
   })
 
   test('the description is accepted by its own output schema', async () => {

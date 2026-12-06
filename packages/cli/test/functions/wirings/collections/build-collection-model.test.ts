@@ -1,10 +1,15 @@
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { buildCollectionsModel } from '../../../../src/functions/wirings/collections/build-collection-model.js'
+<<<<<<< HEAD
 import {
   collectionFunctionNames,
   defaultLabel,
 } from '../../../../src/functions/wirings/collections/collection-names.js'
+=======
+import { collectionFunctionNames } from '../../../../src/functions/wirings/collections/collection-names.js'
+import { describeCollectionsModel } from '../../../../src/functions/wirings/collections/collection-description.js'
+>>>>>>> 2cbb414 (Collections: list.sort and list.filter are true or a list, list.initialSort is the starting order)
 import { collections as addonCollections } from '../../../../test-fixtures/collection-addon/db/collections.js'
 import { tables as addonTables } from '../../../../test-fixtures/collection-addon/db/tables.js'
 import {
@@ -251,6 +256,48 @@ describe('buildCollectionsModel', () => {
     const reply = collections.find((c) => c.name === 'notesReply')!
     assert.ok(reply.readColumns.includes('noteId'))
     assert.deepEqual(reply.readRelations, [])
+  })
+
+  test("an addon's collection keeps its named lists and has no starting order", () => {
+    const { collections } = buildCollectionsModel({
+      declaration: {
+        notesNote: { from: 'notes' },
+        notesReply: { from: 'notes' },
+      },
+      tables: {} as any,
+      buckets: [],
+      addons: [wiredNotes],
+    })
+    const note = collections.find((c) => c.name === 'notesNote')!
+    assert.deepEqual(note.list.filter, ['state', 'remindAt'])
+    assert.deepEqual(note.list.sort, ['title'])
+    assert.deepEqual(note.list.initialSort, [])
+    const described = describeCollectionsModel({ collections }).find(
+      (c) => c.name === 'notesNote'
+    )!
+    assert.deepEqual(described.list.filter, ['state', 'remindAt'])
+    assert.deepEqual(described.list.sort, ['title'])
+    assert.deepEqual(described.list.initialSort, [])
+  })
+
+  test("an addon's own build takes true or nothing as only what it names, and refuses initialSort", () => {
+    const build = (note: object) => {
+      const declaration: any = structuredClone(addonCollections)
+      Object.assign(declaration.notesNote.list, note)
+      return buildCollectionsModel({
+        declaration,
+        tables: addonTables as any,
+        buckets: [],
+        addon: true,
+      }).collections.find((c) => c.name === 'notesNote')!
+    }
+    const open = build({ filter: undefined, sort: true })
+    assert.deepEqual(open.list.filter, [])
+    assert.deepEqual(open.list.sort, [])
+    assert.throws(
+      () => build({ initialSort: ['title'] }),
+      /list.initialSort is not allowed on an addon/
+    )
   })
 
   const refusals: [string, (d: Declaration, tables: any) => void, RegExp][] = [

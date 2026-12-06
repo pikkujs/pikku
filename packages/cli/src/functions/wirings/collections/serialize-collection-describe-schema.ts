@@ -81,8 +81,9 @@ const Collection = z.object({
     available: z.array(z.string()),
     filter: z.array(z.string()),
     sort: z.array(z.string()),
-    filterFirst: z.array(z.string()),
-    initialSort: z.array(z.string()),
+    initialSort: z.array(
+      z.object({ column: z.string(), direction: z.enum(['asc', 'desc']) })
+    ),
     search: z.array(z.string()),
   }),
   system: z

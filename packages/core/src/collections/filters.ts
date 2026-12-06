@@ -265,27 +265,18 @@ export const collectionListable = (column: CollectionListableColumn): boolean =>
   column.kind !== 'json'
 
 /**
- * The columns a list may filter and sort by: every column a row holds except
- * personal data, those the collection excludes on purpose (`list.noFilter`,
- * `list.noSort`) and, for the sort, those with no order. What a collection
- * names in `list.filter` and `list.sort` is where a screen starts, not what is
- * allowed, so it does not narrow these.
+ * The columns a list filters and sorts by when the collection does not say:
+ * every column a row holds except personal data, and for the sort only those
+ * with an order.
  */
 export const collectionListDefaults = (
-  available: { name: string; personal: boolean; input?: CollectionInputKind }[],
-  excluded: { noFilter?: readonly string[]; noSort?: readonly string[] } = {}
+  available: { name: string; personal: boolean; input?: CollectionInputKind }[]
 ): { filter: string[]; sort: string[] } => {
   const open = available.filter(({ personal }) => !personal)
   return {
-    filter: open
-      .filter(({ name }) => !excluded.noFilter?.includes(name))
-      .map(({ name }) => name),
+    filter: open.map(({ name }) => name),
     sort: open
-      .filter(
-        ({ name, input }) =>
-          !collectionUnsortable(input ?? 'text') &&
-          !excluded.noSort?.includes(name)
-      )
+      .filter(({ input }) => !collectionUnsortable(input ?? 'text'))
       .map(({ name }) => name),
   }
 }
