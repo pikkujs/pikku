@@ -216,7 +216,10 @@ describe('a collection table on sqlite', () => {
     await migrateAndCodegen(resolved)
     const runtime = await loadSqliteRuntime()
     const db = runtime.open((resolved as any).dbFile)
-    db.prepare(`INSERT INTO post (id, title) VALUES ('p1', 'A')`).run()
+    const past = '2000-01-01T00:00:00.000Z'
+    db.prepare(
+      `INSERT INTO post (id, title, updated_at) VALUES ('p1', 'A', ?)`
+    ).run(past)
     db.prepare(`UPDATE post SET title = 'B' WHERE id = 'p1'`).run()
     const row = db
       .prepare(`SELECT created_at, updated_at FROM post WHERE id = 'p1'`)
@@ -225,6 +228,9 @@ describe('a collection table on sqlite', () => {
     const iso = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/
     assert.match(row.created_at, iso)
     assert.match(row.updated_at, iso)
+    // The trigger fired: the update moved the date off the one it was given.
+    assert.notEqual(row.updated_at, past)
+    assert.ok(row.updated_at > past)
     // No false drift on the next run.
     const again = await generate(resolved)
     assert.deepEqual(again.refusals, [])

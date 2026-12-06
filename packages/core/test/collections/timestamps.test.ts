@@ -247,3 +247,42 @@ describe('date detection', () => {
     }
   })
 })
+
+describe('withCollectionTimestamps on a reused date column', () => {
+  const tables = defineTables({
+    post: {
+      columns: {
+        id: { type: 'key', primaryKey: true },
+        createdAt: {
+          type: 'timestamp',
+          required: true,
+          default: { now: true },
+        },
+        updatedAt: {
+          type: 'timestamp',
+          required: true,
+          default: { now: true },
+          onUpdate: { now: true },
+        },
+      },
+    },
+  })
+
+  test('on sqlite its now default and update rule become ISO', () => {
+    const { post } = withCollectionTimestamps(tables, ['post'], {
+      dialect: 'sqlite',
+    })
+    const { createdAt, updatedAt } = post.columns as any
+    const iso = { sql: { sqlite: SQLITE_ISO_NOW } }
+    assert.deepEqual(createdAt.default, iso)
+    assert.deepEqual(updatedAt.default, iso)
+    assert.deepEqual(updatedAt.onUpdate, iso)
+  })
+
+  test('elsewhere it is left as declared', () => {
+    assert.deepEqual(
+      withCollectionTimestamps(tables, ['post'], { dialect: 'postgres' }),
+      tables
+    )
+  })
+})

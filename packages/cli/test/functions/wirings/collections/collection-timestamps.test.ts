@@ -66,15 +66,22 @@ describe('the created and updated dates of a collection', () => {
     assert.equal(therapist.fields.length, 0)
   })
 
-  test('every list may sort and filter by them without naming them', () => {
-    const offering = build().collections[0]!
-    assert.deepEqual(offering.list.sort, [
-      'startsAt',
-      'title',
+  test('a list that does not name its columns sorts and filters by the dates too', () => {
+    const therapist = build().collections.find((c) => c.name === 'therapist')!
+    assert.deepEqual(therapist.list.sort, [
+      'id',
+      'name',
       'createdAt',
       'updatedAt',
     ])
-    assert.deepEqual(offering.list.filter, ['status', 'createdAt', 'updatedAt'])
+    assert.ok(therapist.list.filter.includes('createdAt'))
+    assert.ok(therapist.list.filter.includes('updatedAt'))
+  })
+
+  test('a list that names its columns keeps to them', () => {
+    const offering = build().collections[0]!
+    assert.deepEqual(offering.list.sort, ['startsAt', 'title'])
+    assert.deepEqual(offering.list.filter, ['status'])
     // What the list shows is still what the declaration says.
     assert.deepEqual(offering.list.columns, [
       'title',
@@ -156,7 +163,7 @@ describe('the created and updated dates of a collection', () => {
     })
     const therapist = collections.find((c) => c.name === 'therapist')!
     assert.deepEqual(therapist.timestamps, {})
-    assert.deepEqual(therapist.list.sort, [])
+    assert.deepEqual(therapist.list.sort, ['id', 'name'])
   })
 
   test('a declareOnly table whose date column cannot hold a date has no system date', () => {
@@ -208,8 +215,6 @@ describe('the created and updated dates of a collection', () => {
     const updated = offering!.fields.find((f) => f.name === 'updatedAt')!
     assert.equal(updated.label, 'Updated date')
     assert.equal(updated.system, 'updatedAt')
-    assert.ok(offering!.list.sort.includes('createdAt'))
-    assert.ok(offering!.list.filter.includes('updatedAt'))
     assert.equal(
       offering!.fields.find((f) => f.name === 'title')!.system,
       undefined

@@ -124,7 +124,8 @@ const timestampColumn = (
 /**
  * The tables with a created-at and an updated-at column on every one that
  * backs a collection, and nothing else changed. A column the table already has
- * is left exactly as declared. Tables whose name is not in `collections`, and
+ * is left as declared, except that on SQLite a `{ now: true }` default or
+ * update rule becomes the ISO one. Tables whose name is not in `collections`, and
  * any the caller leaves out (a `declareOnly` table is created by migrations
  * nothing here can add to), come back as they were.
  */
@@ -149,14 +150,48 @@ export const withCollectionTimestamps = <Tables extends TablesDeclaration>(
           )
         }
       }
+      // A column the table already had with SQLite's own `CURRENT_TIMESTAMP`
+      // stores `YYYY-MM-DD HH:MM:SS`; there it takes the ISO default too, so
+      // rows it fills sort with the ones the collection writes. Rows already
+      // stored keep their format, and the readers accept both.
+      const reused: Record<string, ColumnDeclaration> = {}
+      if (options.dialect === 'sqlite') {
+        for (const kind of COLLECTION_TIMESTAMP_KINDS) {
+          const column = present[kind]
+          if (column === undefined) continue
+          const declared = table.columns[column] as ColumnDeclaration
+          const isNow = (value: unknown) =>
+            typeof value === 'object' &&
+            value !== null &&
+            (value as { now?: unknown }).now === true
+          const rewritten: ColumnDeclaration = {
+            ...declared,
+            ...(isNow(declared.default)
+              ? { default: { sql: { sqlite: SQLITE_ISO_NOW } } }
+              : {}),
+            ...(isNow(declared.onUpdate)
+              ? { onUpdate: { sql: { sqlite: SQLITE_ISO_NOW } } }
+              : {}),
+          }
+          if (
+            rewritten.default !== declared.default ||
+            rewritten.onUpdate !== declared.onUpdate
+          ) {
+            reused[column] = rewritten
+          }
+        }
+      }
       const added = Object.fromEntries(
         COLLECTION_TIMESTAMP_KINDS.filter((kind) => !present[kind]).map(
           (kind) => [kind, timestampColumn(kind, options.dialect)]
         )
       )
-      return Object.keys(added).length === 0
+      return Object.keys(added).length === 0 && Object.keys(reused).length === 0
         ? [name, table]
-        : [name, { ...table, columns: { ...table.columns, ...added } }]
+        : [
+            name,
+            { ...table, columns: { ...table.columns, ...reused, ...added } },
+          ]
     })
   ) as Tables
 }

@@ -380,22 +380,23 @@ const buildCollection = (
     return true
   }
 
+  // `createdAt` and `updatedAt` name the system dates whichever way the
+  // table spells the column (`created_at`), so a list reads the same on both.
+  const dateName = (column: unknown): unknown =>
+    typeof column === 'string' &&
+    !input.addon &&
+    !Object.hasOwn(table.columns, column) &&
+    (column === 'createdAt' || column === 'updatedAt')
+      ? (timestamps[column] ?? column)
+      : column
+
   const columnList = (value: unknown, where: string): string[] => {
     if (value === undefined) return []
     if (!Array.isArray(value)) {
       refuse(`${where} must be a list of columns`)
       return []
     }
-    // `createdAt` and `updatedAt` name the system dates whichever way the
-    // table spells the column (`created_at`), so a list reads the same on both.
-    const named = value.map((column) =>
-      typeof column === 'string' &&
-      !input.addon &&
-      !Object.hasOwn(table.columns, column) &&
-      (column === 'createdAt' || column === 'updatedAt')
-        ? (timestamps[column] ?? column)
-        : column
-    )
+    const named = value.map(dateName)
     // Checked on the names the table has, so `createdAt` and `created_at` are
     // the one column named twice.
     if (new Set(named).size !== named.length) {
@@ -444,7 +445,26 @@ const buildCollection = (
   const thumbnail = optional(entry.thumbnail, 'thumbnail')
   const badge = optional(entry.badge, 'badge')
 
-  const listEntry = isRecord(entry.list) ? entry.list : {}
+  const declaredList = isRecord(entry.list) ? entry.list : {}
+  // The settings read the names the table has.
+  const listEntry: Record<string, unknown> = {
+    ...declaredList,
+    ...(Array.isArray(declaredList.filter)
+      ? { filter: declaredList.filter.map(dateName) }
+      : {}),
+    ...(Array.isArray(declaredList.sort)
+      ? { sort: declaredList.sort.map(dateName) }
+      : {}),
+    ...(Array.isArray(declaredList.initialSort)
+      ? {
+          initialSort: declaredList.initialSort.map((item: unknown) =>
+            isRecord(item)
+              ? { ...item, column: dateName(item.column) }
+              : dateName(item)
+          ),
+        }
+      : {}),
+  }
   if (!isRecord(entry.list)) refuse(`'list' must say which columns it shows`)
   unknown(listEntry, LIST_SETTINGS, 'list setting')
   // An addon's handlers filter by what they were written for. A collection
@@ -833,8 +853,8 @@ const buildCollection = (
   const unique = (names: (string | undefined)[]) => [
     ...new Set(names.filter((n): n is string => n !== undefined)),
   ]
-  // The dates are in every row, and a caller may sort and filter by them
-  // without the declaration listing them.
+  // The dates are in every row, so a list that filters and sorts by every
+  // readable column does so by them too.
   const systemDates = input.addon ? [] : stamped
   const shownColumns = unique([
     primaryKey,
@@ -845,7 +865,6 @@ const buildCollection = (
     ...fields
       .filter((field) => list.columns.includes(field.name))
       .flatMap(currencyColumn),
-    ...systemDates,
   ])
   const readColumns = unique([
     primaryKey,
@@ -881,7 +900,7 @@ const buildCollection = (
         return [column]
       })
     : []
-  const listColumns = unique([...shownColumns, ...unseen])
+  const listColumns = unique([...shownColumns, ...unseen, ...systemDates])
   list.available = listColumns
   const inputOf = (column: string) =>
     fields.find((field) => field.name === column)?.input
@@ -941,8 +960,8 @@ const buildCollection = (
     { addon: !defaulted }
   )
   for (const problem of settings.problems) refuse(problem)
-  list.filter = unique([...settings.filter, ...systemDates])
-  list.sort = unique([...settings.sort, ...systemDates])
+  list.filter = settings.filter
+  list.sort = settings.sort
   list.initialSort = settings.initialSort
   const system = COLLECTION_TIMESTAMP_KINDS.flatMap((kind) => {
     const column =
@@ -955,7 +974,10 @@ const buildCollection = (
       ? [
           {
             name: column,
-            kind: kind === 'createdAt' ? ('created' as const) : ('updated' as const),
+            kind:
+              kind === 'createdAt'
+                ? ('created' as const)
+                : ('updated' as const),
           },
         ]
       : []
