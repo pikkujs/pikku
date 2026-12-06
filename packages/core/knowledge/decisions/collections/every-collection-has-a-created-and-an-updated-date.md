@@ -48,3 +48,12 @@ The SQLite literal is written in the same ISO form the generated writes stamp, s
 backfilled and new rows sort alike. A table that already has a column named like a
 date but not typed as a timestamp or text is refused by the build, and an `edit`
 entry for either date is dropped.
+
+Date detection is one implementation, in `@pikku/core/collections`
+(`collectionTimestampKind`, `holdsCollectionTimestamp`, `sqliteBackfillDefault`,
+`isSqliteBackfillDefault`); the CLI calls it and keeps no copy. The sqlite literal
+default and the drift tolerance for it apply only to the date columns of a
+collection table, never to another column that defaults to now. A table that
+spells a date column `created_at` keeps it, and `createdAt` in a list names it.
+A date-named column that cannot hold a date (an integer, a short string) is a
+build error from `db generate` and from the collections build, naming the column.

@@ -7,7 +7,10 @@ import type {
   TableAnnotations,
   TablesDeclaration,
 } from '@pikku/core/db'
-import { withCollectionTimestamps } from '@pikku/core/collections'
+import {
+  isSqliteBackfillDefault,
+  withCollectionTimestamps,
+} from '@pikku/core/collections'
 import { compileTables, type PikkuSchema } from '@pikku/kysely'
 import { loadFreshUserModule } from '../commands/load-user-project.js'
 import { collectionTableNames } from './collection-tables.js'
@@ -521,13 +524,6 @@ const sameDefault = (a: string | null, b: string | null): boolean => {
     : a.trim().toLowerCase() === b.trim().toLowerCase()
 }
 
-/**
- * What `generate` writes in place of a `now` default when it adds the column
- * to a sqlite table that exists, which refuses a `CURRENT_TIMESTAMP` there: the
- * time of the migration, as a literal.
- */
-const SQLITE_BACKFILL = /^'\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}(\.\d{3}Z)?'$/
-
 const typeOf = (column: ColumnInfo): string =>
   `${column.type} ${column.udtName ?? ''}`
     .trim()
@@ -538,7 +534,8 @@ const typeOf = (column: ColumnInfo): string =>
 function columnChanges(
   desired: ColumnInfo,
   actual: ColumnInfo,
-  dialect?: string
+  dialect?: string,
+  stamped = false
 ): string[] {
   const changes: string[] = []
   if (typeOf(desired) !== typeOf(actual)) {
@@ -558,12 +555,15 @@ function columnChanges(
       desired.notNull ? 'it became NOT NULL' : 'it stopped being NOT NULL'
     )
   }
+  // `generate` adds a collection date column to an existing sqlite table with
+  // the time of the migration as its default; only those columns are let off.
   const backfilled =
     dialect === 'sqlite' &&
+    stamped &&
     desired.defaultValue !== null &&
     isNow(desired.defaultValue) &&
     actual.defaultValue !== null &&
-    SQLITE_BACKFILL.test(actual.defaultValue.trim())
+    isSqliteBackfillDefault(actual.defaultValue)
   if (!backfilled && !sameDefault(desired.defaultValue, actual.defaultValue)) {
     changes.push(
       `default is ${actual.defaultValue ?? 'none'} in the migrations and ${desired.defaultValue ?? 'none'} in the declaration`
@@ -601,7 +601,8 @@ export function refuseTableChanges(
   migrationsDir: string,
   rootDir: string,
   declaredIn: string = TABLES_FILE,
-  dialect?: string
+  dialect?: string,
+  isStamped: (column: string) => boolean = () => false
 ): { refusals: string[]; destructive: DestructiveChange[] } {
   const refusals: string[] = []
   const destructive: DestructiveChange[] = []
@@ -638,7 +639,7 @@ export function refuseTableChanges(
       }
       continue
     }
-    const changes = columnChanges(column, existing, dialect)
+    const changes = columnChanges(column, existing, dialect, isStamped(name))
     if (changes.length > 0) {
       refusals.push(
         `${table}.${name} differs from the migrations: ${changes.join('; ')}. generate does not change ` +

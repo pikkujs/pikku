@@ -35,6 +35,48 @@ export const COLLECTION_TIMESTAMP_KINDS: readonly CollectionTimestampKind[] = [
 /** `createdAt`, `created_at` and `CreatedAt` are one name. */
 const squash = (name: string) => name.replaceAll('_', '').toLowerCase()
 
+/** Whether two identifiers are the same name in different casing. */
+export const sameIdentifier = (a: string, b: string): boolean =>
+  squash(a) === squash(b)
+
+/**
+ * Which system field a column is, in whatever casing the table spells it
+ * (`createdAt`, `created_at` and `CreatedAt` are all the created date). This is
+ * the one place a date column is recognised; the CLI asks here.
+ */
+export const collectionTimestampKind = (
+  column: string
+): CollectionTimestampKind | undefined =>
+  COLLECTION_TIMESTAMP_KINDS.find((kind) => sameIdentifier(kind, column))
+
+/**
+ * Whether a declared column type can hold a stamped date: a timestamp, or text
+ * long enough for an ISO 8601 instant (the version column always could be text).
+ */
+export const holdsCollectionTimestamp = (type: string | undefined): boolean => {
+  if (type === undefined) return false
+  if (type === 'timestamp' || type === 'timestamptz' || type === 'text') {
+    return true
+  }
+  const length = /^string\((\d+)\)$/.exec(type)
+  return length !== null && Number(length[1]) >= ISO_LENGTH
+}
+
+/** `2026-01-01T00:00:00.000Z` */
+const ISO_LENGTH = 24
+
+/**
+ * What sqlite gets as the default of a date column added to a table that
+ * exists, since it refuses `CURRENT_TIMESTAMP` there: the time of the
+ * migration as a literal, in the form the writes stamp.
+ */
+export const sqliteBackfillDefault = (now: Date = new Date()): string =>
+  `'${now.toISOString()}'`
+
+/** Whether a default is one `sqliteBackfillDefault` wrote. */
+export const isSqliteBackfillDefault = (value: string): boolean =>
+  /^'\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}(\.\d{3}Z)?'$/.test(value.trim())
+
 /**
  * The columns that already are the created-at and updated-at of a table, in
  * whatever casing it spells them. The canonical camelCase spelling wins over
@@ -83,6 +125,17 @@ export const withCollectionTimestamps = <Tables extends TablesDeclaration>(
     Object.entries(tables).map(([name, table]) => {
       if (!backing.has(name) || table.declareOnly === true) return [name, table]
       const present = findCollectionTimestamps(Object.keys(table.columns))
+      for (const kind of COLLECTION_TIMESTAMP_KINDS) {
+        const column = present[kind]
+        if (column === undefined) continue
+        const declared = table.columns[column] as ColumnDeclaration
+        if (!holdsCollectionTimestamp(declared.type)) {
+          throw new Error(
+            `${name}.${column} is the ${COLLECTION_TIMESTAMP_LABELS[kind].toLowerCase()} of the collection over '${name}', so it must be a timestamp column ` +
+              `(it is ${declared.type ?? 'a reference'}). Rename it, or change its type.`
+          )
+        }
+      }
       const added = Object.fromEntries(
         COLLECTION_TIMESTAMP_KINDS.filter((kind) => !present[kind]).map(
           (kind) => [kind, timestampColumn(kind)]

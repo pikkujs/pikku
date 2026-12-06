@@ -2,6 +2,10 @@ import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   collectionStamps,
+  collectionTimestampKind,
+  holdsCollectionTimestamp,
+  isSqliteBackfillDefault,
+  sqliteBackfillDefault,
   findCollectionTimestamps,
   withCollectionTimestamps,
 } from '../../src/collections/index.js'
@@ -117,5 +121,51 @@ describe('collectionStamps', () => {
 
   test('stamps nothing for a column the collection does not have', () => {
     assert.deepEqual(collectionStamps({}, 'create', now), {})
+  })
+})
+
+describe('date detection', () => {
+  test('one name for any casing', () => {
+    assert.equal(collectionTimestampKind('created_at'), 'createdAt')
+    assert.equal(collectionTimestampKind('UpdatedAt'), 'updatedAt')
+    assert.equal(collectionTimestampKind('lastSeen'), undefined)
+  })
+
+  test('only a timestamp or enough text holds a date', () => {
+    for (const type of ['timestamp', 'timestamptz', 'text', 'string(40)']) {
+      assert.equal(holdsCollectionTimestamp(type), true, type)
+    }
+    for (const type of [
+      'integer',
+      'bigint',
+      'string(10)',
+      'boolean',
+      undefined,
+    ]) {
+      assert.equal(holdsCollectionTimestamp(type), false, String(type))
+    }
+  })
+
+  test('the sqlite backfill literal is recognised, and nothing else is', () => {
+    assert.equal(isSqliteBackfillDefault(sqliteBackfillDefault()), true)
+    assert.equal(isSqliteBackfillDefault("'hello'"), false)
+    assert.equal(isSqliteBackfillDefault('CURRENT_TIMESTAMP'), false)
+  })
+
+  test('a date column that cannot hold a date is a clear error', () => {
+    for (const type of ['integer', 'string(10)'] as const) {
+      const tables = defineTables({
+        post: {
+          columns: {
+            id: { type: 'key', primaryKey: true },
+            createdAt: { type },
+          },
+        },
+      })
+      assert.throws(
+        () => withCollectionTimestamps(tables, ['post']),
+        /post\.createdAt.*must be a timestamp column/s
+      )
+    }
   })
 })

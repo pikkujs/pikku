@@ -103,6 +103,18 @@ describe('the created and updated dates of a collection', () => {
     assert.equal(offering.columns.created_at!.hasDefault, false)
   })
 
+  test('createdAt in a list names a created_at column', () => {
+    const { collections } = build((declaration, tables) => {
+      delete tables.offering.columns.updatedAt
+      tables.offering.columns.created_at = { type: 'timestamp' }
+      declaration.offering.list.columns.push('createdAt')
+      declaration.offering.list.sort = ['createdAt']
+    })
+    const offering = collections[0]!
+    assert.ok(offering.list.sort.includes('created_at'))
+    assert.ok(!offering.list.sort.includes('createdAt'))
+  })
+
   test('a caller cannot write them, even if the declaration edits them', () => {
     const { collections } = build((declaration) => {
       declaration.offering.edit.updatedAt = true

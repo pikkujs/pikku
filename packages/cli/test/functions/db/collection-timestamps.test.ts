@@ -157,4 +157,23 @@ describe('an existing table that becomes a collection', () => {
     assert.match(String(row.created_at), /^\d{4}-\d{2}-\d{2}/)
     assert.equal(row.created_at, row.updated_at)
   })
+
+  test('writes the literal default for the dates only, not for another now column', async () => {
+    write('db/tables.ts', TABLES.replace(/  ledger:.*\n/, ''))
+    const resolved = sqlite()
+    await generate(resolved)
+    await migrateAndCodegen(resolved)
+    write('db/collections.ts', COLLECTIONS.replace(/  ledger:.*\n/, ''))
+    write(
+      'db/tables.ts',
+      TABLES.replace(/  ledger:.*\n/, '').replace(
+        `title: { type: 'text', required: true },`,
+        `title: { type: 'text', required: true },\n    seenAt: { type: 'timestamp', default: { now: true } },`
+      )
+    )
+    const { written } = await generate(resolved)
+    const sql = readFileSync(written[0]!.file, 'utf8')
+    assert.match(sql, /ADD COLUMN "created_at"[^;]*default '\d{4}-/i)
+    assert.match(sql, /ADD COLUMN "seen_at"[^;]*CURRENT_TIMESTAMP/i)
+  })
 })

@@ -113,6 +113,12 @@ import {
 import { PostgresIntrospector } from './postgres/postgres-introspector.js'
 import type { UserConfigShape } from '../commands/db-shared.js'
 import { snakeCase } from './snake-case.js'
+import {
+  collectionTimestampKind,
+  sameIdentifier,
+  sqliteBackfillDefault,
+} from '@pikku/core/collections'
+import { collectionTableNames } from './collection-tables.js'
 
 // ─── Resolved DB descriptors ─────────────────────────────────────────────────
 
@@ -2498,17 +2504,23 @@ export interface DeclaredTablesPlan {
 }
 
 /**
- * The definition of a column added to a table that exists. SQLite refuses a
- * `CURRENT_TIMESTAMP` default there, so the rows the table has take the time of
- * this migration as a literal, which is also how the column is backfilled. The
- * column keeps that default for an insert that leaves it out; the collections
+ * The definition of a collection date column added to a table that exists.
+ * SQLite refuses a `CURRENT_TIMESTAMP` default there, so the rows the table has
+ * take the time of this migration as a literal, which is also how the column is
+ * backfilled. Only the created and updated dates of a collection table get this;
+ * any other column keeps its definition (and sqlite's refusal, if it has one).
+ * The column keeps that default for an insert that leaves it out; the collections
  * functions always stamp it, and a table created from scratch has the real one.
  */
-const addedColumn = (dialect: string, definition: string): string =>
-  dialect === 'sqlite'
+const addedColumn = (
+  dialect: string,
+  definition: string,
+  stamped: boolean
+): string =>
+  dialect === 'sqlite' && stamped
     ? definition.replace(
         /\bdefault\s+CURRENT_TIMESTAMP\b/i,
-        `default '${new Date().toISOString()}'`
+        `default ${sqliteBackfillDefault()}`
       )
     : definition
 
@@ -2623,6 +2635,11 @@ export async function planDeclaredTables(
   }
 
   const ownerOf = (table: string) => declaration.owners?.[table] ?? TABLES_FILE
+  // The created and updated dates of the tables that back a collection.
+  const collectionTables = await collectionTableNames(resolved.rootDir)
+  const isStamped = (table: string, column: string): boolean =>
+    collectionTimestampKind(column) !== undefined &&
+    collectionTables.some((name) => sameIdentifier(name, table))
   for (const source of otherSources) {
     for (const table of tables.filter((t) => source.desired.tables.has(t))) {
       refusals.push(
@@ -2643,7 +2660,8 @@ export async function planDeclaredTables(
               resolved.migrationsDir,
               resolved.rootDir,
               ownerOf(table),
-              resolved.dialect
+              resolved.dialect,
+              (column) => isStamped(table, column)
             ),
           ]
         : []
@@ -2708,7 +2726,7 @@ export async function planDeclaredTables(
     )
     for (const column of columns) {
       statements.push(
-        `ALTER TABLE ${qualify(table)} ADD COLUMN ${addedColumn(resolved.dialect, definitions.get(column)!)};`
+        `ALTER TABLE ${qualify(table)} ADD COLUMN ${addedColumn(resolved.dialect, definitions.get(column)!, isStamped(table, column))};`
       )
       for (const constraint of constraints.filter((c) =>
         c.includes(quote(column))

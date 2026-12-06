@@ -8,6 +8,7 @@ import {
   collectionListable,
   collectionListSettings,
   findCollectionTimestamps,
+  holdsCollectionTimestamp,
   type CollectionImageType,
   type CollectionInputKind,
   type CollectionTimestamps,
@@ -388,7 +389,17 @@ const buildCollection = (
     if (new Set(value).size !== value.length) {
       refuse(`${where} names a column twice`)
     }
-    return value.filter((column): column is string => use(column, where))
+    // `createdAt` and `updatedAt` name the system dates whichever way the
+    // table spells the column (`created_at`), so a list reads the same on both.
+    const named = value.map((column) =>
+      typeof column === 'string' &&
+      !input.addon &&
+      !Object.hasOwn(table.columns, column) &&
+      (column === 'createdAt' || column === 'updatedAt')
+        ? (timestamps[column] ?? column)
+        : column
+    )
+    return named.filter((column): column is string => use(column, where))
   }
 
   if (typeof entry.label !== 'string' || !entry.label.trim()) {
@@ -409,14 +420,11 @@ const buildCollection = (
     const column = found[kind]
     if (!column) continue
     const read = readColumn(input.tables, name, column, keys)
-    const fits =
-      read &&
-      !read.primaryKey &&
-      (read.family === 'timestamp' || read.family === 'text')
+    const fits = read && !read.primaryKey && holdsCollectionTimestamp(read.type)
     if (!fits) {
       if (!input.addon) {
         refuse(
-          `'${column}' is the ${COLLECTION_TIMESTAMP_LABELS[kind].toLowerCase()} of every collection, so it must be a timestamp column`
+          `'${column}' is the ${COLLECTION_TIMESTAMP_LABELS[kind].toLowerCase()} of every collection, so it must be a timestamp column (it is ${read?.type ?? 'unreadable'}). Rename it, or change its type`
         )
       }
       continue
