@@ -182,7 +182,7 @@ To keep a column's rows through a rename, declare the column under the new name 
 
 ### An addon declares its tables in `db/tables.ts`; the SQL per dialect is gone
 
-An addon that ships tables now declares them with `defineTables` from `@pikku/core/db` in its own `db/tables.ts`. `pikku all` and `pikku db export` publish the declaration as plain JSON in `.pikku/db/pikku-db-meta.gen.json`, with no database and no `db.mysqlUrl`, and the app's `pikku db generate` adds it to its own declaration. The artifact that carried SQL per dialect (`{ sqlite, postgres, mysql }`), and the per-addon migration it produced, are gone.
+An addon that ships tables now declares them with `defineTables` from `#pikku/addon/db` in its own `db/tables.ts`. `pikku all` and `pikku db export` publish the declaration as plain JSON in `.pikku/db/pikku-db-meta.gen.json`, with no database and no `db.mysqlUrl`, and the app's `pikku db generate` adds it to its own declaration. The artifact that carried SQL per dialect (`{ sqlite, postgres, mysql }`), and the per-addon migration it produced, are gone.
 
 - **Addon authors:** replace `db/sqlite|postgres|mysql` with one `db/tables.ts`, and give every table the wired addon name as prefix (`wireAddon({ name: 'labels' })` owns `labelsLabel`, physically `labels_label`). Export fails for an addon that still ships SQL and no `db/tables.ts`. `declareOnly` is refused in an addon. Rebuild and republish.
 - **App authors:** an addon built the old way is refused by `pikku db generate` with "rebuild or upgrade the addon". Tables its old migration created are adopted by name. A table the old addon created without the prefix is not adopted: the prefixed table is created beside it, and the old one is left in place, orphaned and never offered as a drop, because nothing recorded that the addon owned it. Move its rows and drop it by hand.
@@ -1589,7 +1589,7 @@ Created by `pikku db generate`:
 
 ### Declaring tables in `db/tables.ts`
 
-`db/tables.ts` now holds a plain declaration: `defineTables` from `@pikku/core/db`, one entry per table with its `columns`, and the annotations on the columns. See [Declaring tables](./db-tables.md). It is opt-in: an app with no `db/tables.ts` and hand-written migrations behaves as before.
+`db/tables.ts` now holds a plain declaration: `defineTables` from `#pikku/db`, one entry per table with its `columns`, and the annotations on the columns. See [Declaring tables](./db-tables.md). It is opt-in: an app with no `db/tables.ts` and hand-written migrations behaves as before.
 
 The earlier shape is gone, with no fallback. `pikku db generate`, `migrate` and `check` stop on a `db/tables.ts` that exports `statements`, and say so. The pieces that shape used are removed from `@pikku/kysely`: `defineTables`, `requiredType`, and the `AppTables`, `SchemaStatementFactory` and `ForeignKeyTarget` types. `PikkuSchema`, `compileTables`, `tableRequirements`, `pikkuSchemas`, `applyPikkuSchemas` and `requiredPikkuSchemas` stay.
 
@@ -1619,7 +1619,7 @@ export const tables = defineTables({
 After:
 
 ```ts
-import { defineTables } from '@pikku/core/db'
+import { defineTables } from '#pikku/db'
 
 export const tables = defineTables({
   note: {
@@ -1652,13 +1652,25 @@ To move an app that has no `db/tables.ts` yet:
 
 **Find:** search for `statements:` and for `defineTables`, `requiredType`, `AppTables`, `SchemaStatementFactory` and `ForeignKeyTarget` imported from `@pikku/kysely`.
 
-### Column annotation types moved to `@pikku/core/db`
+### Column annotation types moved to `#pikku/db`
 
-`ColumnAnnotation` and `TableAnnotations` are no longer exported from `@pikku/kysely`. Import them from `@pikku/core/db`, which also holds the new plain table declaration types (`defineTables`, `TablesDeclaration`, `ColumnDeclaration`, `OnDelete`):
+`ColumnAnnotation` and `TableAnnotations` are no longer exported from `@pikku/kysely`. Import them from `#pikku/db`, which also holds the new plain table declaration types (`defineTables`, `TablesDeclaration`, `ColumnDeclaration`, `OnDelete`):
 
 ```ts
-import type { ColumnAnnotation, TableAnnotations } from '@pikku/core/db'
+import type { ColumnAnnotation, TableAnnotations } from '#pikku/db'
 ```
+
+### `db/tables.ts` imports from `#pikku/db`
+
+An app reaches Pikku through the generated `#pikku` alias, and that includes `db/tables.ts`. `pikku all` writes `.pikku/db/index.ts`, a forwarder of `@pikku/core/db`, and the commands that load `db/tables.ts` (`db generate`, `db codegen`, `db migrate`, `db export`, `all`) write it first, so it exists on a fresh clone with no `.pikku`. Importing `defineTables`, `ColumnAnnotation`, `TableAnnotations` or any declaration type from `@pikku/core/db` is now a `core-import` error from `pikku validate`, which names `#pikku/db`:
+
+```ts
+import { defineTables } from '#pikku/db'
+```
+
+In an addon the generated tree is `.pikku/addon`, so the import is `#pikku/addon/db`. The `imports` map must carry the usual `"#pikku/*": "./.pikku/*/index.ts"` entry; a project generated by `create-pikku` already does.
+
+**Find:** search for `@pikku/core/db`.
 
 Find affected code by searching for `ColumnAnnotation` and `TableAnnotations` imported from `@pikku/kysely`.
 
@@ -1697,7 +1709,7 @@ After:
 
 ```ts
 // db/tables.ts
-import { defineTables } from '@pikku/core/db'
+import { defineTables } from '#pikku/db'
 
 export const tables = defineTables({
   user: {
