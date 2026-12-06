@@ -7,14 +7,17 @@ tags: [collections, list, filter, sort]
 
 # A list filters and sorts by the type of each column, on every readable column by default
 
-`list.filter` and `list.sort` default to every readable column of the table
-(text, number, money, date, timestamp, yes/no, choice, relation; a long text,
+Every readable column of the table is filterable and sortable by default (text, number, money, date, timestamp, yes/no, choice, relation; a long text,
 rich text and a picture only for `isEmpty`; a long text sorts like any text,
 rich text and a picture do not sort). `pii` and secret, hashed,
 sealed and json columns are never filterable, sortable or in a row, and naming
-one in `list.filter` or `list.sort` fails the build. `false` turns filtering or
-sorting off, and a list of columns restricts it. An addon's collection
-is not defaulted: only the fields its handlers know. No other collection is
+one in `list.filter` or `list.sort` fails the build. `list.sort` is the order
+a list opens in (ascending, by those columns in turn) and `list.filter` the
+columns a filter panel offers first; neither narrows what is allowed. To block
+a column on purpose, `list.noFilter` and `list.noSort` name it (a start in an
+excluded column fails the build). An addon's collection is not defaulted: only
+the columns it names in `list.filter` and `list.sort` are allowed, as its
+handlers know no more. No other collection is
 left out, whatever it says about public images: every generated collection
 function needs a signed-in session, so withholding filters protected nothing
 and left a screen's Filter panel empty.
@@ -48,7 +51,7 @@ into the same query, so a screen that changes the filter or sort starts over.
 The logic is in `@pikku/core/collections` as typed, tested code, and the
 generated runtime file imports it: the filter operators, a filter checked and
 normalised into conditions, the time form, the page, the operators of a column
-by its type, and the defaults of `list.filter` and `list.sort`
+by its type, and the columns a list may filter and sort by (`collectionListDefaults`)
 (`filters.ts`). The SQL for a condition and the sort (`collectionFilter`,
 `collectionSort`, the natural-order key per engine) is in
 `@pikku/core/collections/sql`, which needs Kysely: it is an optional peer

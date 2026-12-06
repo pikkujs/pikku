@@ -10,7 +10,6 @@ export const collections = defineCollections<typeof tables>()({
     list: {
       columns: ['title', 'status', 'startsAt', 'priceMinor', 'featured'],
       filter: ['status', 'startsAt', 'priceMinor', 'featured', 'title'],
-      sort: ['title', 'priceMinor', 'startsAt'],
       search: ['title'],
     },
     detail: ['internalCode'],

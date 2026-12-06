@@ -309,6 +309,20 @@ describe('the defaults of a list', () => {
     )
   })
 
+  test('noFilter and noSort leave a column out of one list and not the other', () => {
+    assert.deepEqual(
+      collectionListDefaults(
+        [
+          { name: 'id', personal: false },
+          { name: 'name', personal: false, input: 'text' },
+          { name: 'phone', personal: true },
+        ],
+        { noFilter: ['id'], noSort: ['name', 'phone'] }
+      ),
+      { filter: ['name'], sort: ['id'] }
+    )
+  })
+
   test('a column nobody named rides along unless it is secret, personal, not plain or json', () => {
     const plain = { form: 'plain', family: 'text' } as const
     assert.ok(collectionListable({ ...plain, security: 'public' }))
