@@ -196,6 +196,7 @@
       "dependencies": {
         "@ai-sdk/provider": "^4.0.40",
         "@pikku/better-auth": "workspace:*",
+        "@pikku/guard": "workspace:*",
         "@pikku/voice-agents": "workspace:*",
         "ai": "^7.0.188",
         "better-auth": "^1.7.29",
@@ -666,6 +667,20 @@
       },
       "peerDependencies": {
         "@pikku/core": "^0.12.144",
+      },
+    },
+    "packages/guard": {
+      "name": "@pikku/guard",
+      "version": "0.0.0",
+      "dependencies": {
+        "entities": "^9.0.0",
+        "parse5": "^8.0.0",
+      },
+      "devDependencies": {
+        "@pikku/core": "workspace:*",
+      },
+      "peerDependencies": {
+        "@pikku/core": "^0.12.166",
       },
     },
     "packages/harness": {
@@ -2572,6 +2587,18 @@
         "@types/node": "^26",
       },
     },
+    "verifiers/guard": {
+      "name": "@pikku/verifiers-guard",
+      "dependencies": {
+        "@pikku/core": "workspace:*",
+        "@pikku/guard": "workspace:*",
+      },
+      "devDependencies": {
+        "@pikku/cli": "workspace:*",
+        "@standard-schema/spec": "^1.1.0",
+        "@types/node": "^26",
+      },
+    },
     "verifiers/harness": {
       "name": "@pikku/verifiers-harness",
       "dependencies": {
@@ -3948,6 +3975,8 @@
 
     "@pikku/gateway-slack": ["@pikku/gateway-slack@workspace:packages/gateways/slack"],
 
+    "@pikku/guard": ["@pikku/guard@workspace:packages/guard"],
+
     "@pikku/harness": ["@pikku/harness@workspace:packages/harness"],
 
     "@pikku/inspector": ["@pikku/inspector@workspace:packages/inspector"],
@@ -4157,6 +4186,8 @@
     "@pikku/verifiers-functions": ["@pikku/verifiers-functions@workspace:verifiers/functions"],
 
     "@pikku/verifiers-gateway": ["@pikku/verifiers-gateway@workspace:verifiers/gateway"],
+
+    "@pikku/verifiers-guard": ["@pikku/verifiers-guard@workspace:verifiers/guard"],
 
     "@pikku/verifiers-harness": ["@pikku/verifiers-harness@workspace:verifiers/harness"],
 
@@ -5188,6 +5219,8 @@
 
     "end-of-stream": ["end-of-stream@1.4.5", "", { "dependencies": { "once": "^1.4.0" } }, "sha512-ooEGc6HP26xXq/N+GCGOT0JKCLDGrq2bQUZrQ7gyrJiZANJ/8YDTxTpQBXGMn+WbIQXNVpyWymm7KYVICQnyOg=="],
 
+    "entities": ["entities@9.0.0", "", {}, "sha512-oJFNDJg3kTPwAD1cNn2+WmUq4wFoo09npc3Ydf1D7ED4smRiWrsKnaLxykrTWgyGEcusc87P5dxlAleol9kpkg=="],
+
     "env-paths": ["env-paths@2.2.1", "", {}, "sha512-+h1lkLKhZMTYjog1VEpJNG7NZJWcuc2DDk/qsqSTRRCOXiLjeQ1d1/udrUGhqMxUgAlwKNZ0cf2uqan5GLuS2A=="],
 
     "env-string": ["env-string@1.0.1", "", {}, "sha512-/DhCJDf5DSFK32joQiWRpWrT0h7p3hVQfMKxiBb7Nt8C8IF8BYyPtclDnuGGLOoj16d/8udKeiE7JbkotDmorQ=="],
@@ -5979,6 +6012,8 @@
     "parse-json": ["parse-json@5.2.0", "", { "dependencies": { "@babel/code-frame": "^7.0.0", "error-ex": "^1.3.1", "json-parse-even-better-errors": "^2.3.0", "lines-and-columns": "^1.1.6" } }, "sha512-ayCKvm/phCGxOkYRSCM82iDwct8/EonSEgCSxWxD7ve6jHggsFl4fZVQBPRNgQoKiuV/odhFrGzQXZwbifC8Rg=="],
 
     "parse-standard-args": ["parse-standard-args@0.3.0", "", { "dependencies": { "@standard-schema/spec": "^1.1.0" }, "peerDependencies": { "@clack/prompts": ">=0.11" }, "optionalPeers": ["@clack/prompts"] }, "sha512-SH663jox6V7vxSZgroZJw9DgvSbcNHWOnjHjgvsPyj0/+OIbFraNJyDQbA+ATaAUIi0OGAmV27bIGUgcAEM41g=="],
+
+    "parse5": ["parse5@8.1.1", "", { "dependencies": { "entities": "^9.0.0" } }, "sha512-EcR/6WDcU7b2N3vQSxKALCk9lXGtUMQxXio008OEMBE0kavu/7JLfBEeFPzi43nMqVDSbEn3QCK+BMCc9zO//w=="],
 
     "parseurl": ["parseurl@1.3.3", "", {}, "sha512-CiyeOxFT/JZyN5m0z9PfXw4SCBJ6Sygz1Dpl0wqjlhDEGGBP1GnsUVEL0p63hoG1fcj3fHynXi9NYO4nWOL+qQ=="],
 
