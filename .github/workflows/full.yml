@@ -387,6 +387,7 @@ jobs:
             classification,
             column-security-lint,
             gateway,
+            guard,
             middleware-and-permissions,
             treeshaking,
             types,

@@ -211,3 +211,23 @@ func TestHelpersAreCurrent(t *testing.T) {
 		t.Fatal("helpers.gen.js is older than src/vendor/zod-to-type-text.ts / find-zod-transform.ts: run `go generate ./internal/schemas/zodjs`")
 	}
 }
+
+func TestDeclaresASchemaThatRefersToItselfAsAType(t *testing.T) {
+	dir := fixture(t)
+	res, err := converter(dir, nil).Convert(context.Background(), []schemas.VendorRef{ref(dir, "QueryInput", "recursive.ts", "Query")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Errors) > 0 {
+		t.Fatal(res.Errors)
+	}
+	if got := names(res); !reflect.DeepEqual(got, []string{"QueryInput", "TreeFilter"}) {
+		t.Fatalf("schemas = %v", got)
+	}
+	if strings.Contains(res.Schemas[0].TypeText, "any") || !strings.Contains(res.Schemas[0].TypeText, "TreeFilter") {
+		t.Fatalf("the input names the type instead of any:\n%s", res.Schemas[0].TypeText)
+	}
+	if text := res.Schemas[1].TypeText; strings.Contains(text, "any") || !strings.Contains(text, "not: TreeFilter;") {
+		t.Fatalf("the type refers to itself by name:\n%s", text)
+	}
+}

@@ -42,6 +42,8 @@ export interface CollectionImageSettings {
   bucket: string
   accept: CollectionImageType[]
   maxBytes: number
+  /** Its files have links that do not expire, and are stored where a site can read them. */
+  public: boolean
 }
 
 export interface CollectionModelField {
@@ -92,6 +94,14 @@ export interface CollectionsModelAddon {
   package: string
 }
 
+/** A column of some table that holds the key of a collection's record. */
+export interface CollectionLink {
+  table: string
+  column: string
+  /** The collection that table is, for the app's own. */
+  collection: string | null
+}
+
 export interface CollectionModel {
   /** Also the table's name in `db/tables.ts`, which is its name in queries. */
   name: string
@@ -106,11 +116,25 @@ export interface CollectionModel {
   /** What one record carries. */
   readColumns: string[]
   list: {
+    /** What a list shows by default. */
     columns: string[]
+    /** Every column a list row holds. */
+    available: string[]
+    /** Every column a filter may name. */
     filter: string[]
+    /** Every column a sort may name. */
     sort: string[]
+    /** The order a list opens in: `list.initialSort`, empty for an addon. */
+    initialSort: { column: string; direction: 'asc' | 'desc' }[]
     search: string[]
   }
+  /** The time columns a table has, which every record carries apart from its fields. */
+  system: { name: string; kind: 'created' | 'updated' }[]
+  /**
+   * An addon's handlers filter the collection, and know the operators they
+   * were written for, no more.
+   */
+  basicFilters?: true
   detail: string[]
   submitted: string[]
   groups: { label: string; fields: string[] }[]
@@ -118,6 +142,10 @@ export interface CollectionModel {
   create: boolean
   edit: boolean
   delete: boolean
+  /** The app's site shows its records to visitors who are not signed in. */
+  publicRead: boolean
+  /** The tables whose rows point at this collection's records. */
+  linkedFrom: CollectionLink[]
   /** The editable fields, in form order. */
   fields: CollectionModelField[]
   /**

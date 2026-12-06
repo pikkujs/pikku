@@ -2,7 +2,7 @@
  * Document rejection workflow
  */
 
-import { pikkuWorkflowFunc } from '../../../.pikku/workflow/pikku-workflow-types.gen.js'
+import { pikkuWorkflowFunc } from '#pikku/workflow/pikku-workflow-types.gen.js'
 
 export const documentRejectionWorkflow = pikkuWorkflowFunc<
   { documentId: string; reviewerId: string; reason: string },

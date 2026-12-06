@@ -678,6 +678,22 @@
     "validateSchema"
   ],
   "./db": ["defineTables"],
-  "./collections": ["defineCollections"],
+  "./collections": [
+    "collectionBasicFilterTree",
+    "collectionDatetime",
+    "collectionFilterOperatorNames",
+    "collectionFilterOperators",
+    "collectionFilterTree",
+    "collectionLikeText",
+    "collectionListDefaults",
+    "collectionListSettings",
+    "collectionListable",
+    "collectionPage",
+    "collectionSearchPattern",
+    "collectionUnordered",
+    "collectionUnsortable",
+    "defineCollections"
+  ],
+  "./collections/sql": ["collectionSort", "collectionWhere"],
   "./dev": ["pikkuDevReloader", "reconcileAddonRegistry", "reloadGeneratedMeta"]
 }

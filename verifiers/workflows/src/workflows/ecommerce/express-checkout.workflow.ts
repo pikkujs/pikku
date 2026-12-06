@@ -6,7 +6,7 @@
 import {
   pikkuWorkflowFunc,
   WorkflowCancelledException,
-} from '../../../.pikku/workflow/pikku-workflow-types.gen.js'
+} from '#pikku/workflow/pikku-workflow-types.gen.js'
 
 /**
  * Express checkout workflow (single step)

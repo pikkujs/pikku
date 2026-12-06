@@ -37,6 +37,17 @@ On templates/field-service (81 schemas) the in-binary conversion is about
 Node process peaking at 167 MB beside the binary's own. It adds about 8.5 MB to
 each binary (3.3 MB gzipped).
 
+A schema that refers to itself (a getter or `z.lazy` that reaches the schema
+again) and carries an `id` (`.meta({ id })`) is declared as a type of that name:
+`zodToTypeText` prints it as the id everywhere but at its own root and hands the
+schema back in an `aliases` map, and `processZodSchema` converts each alias like
+any other schema, so the result carries one more entry per alias (its JSON
+schema, and its text as a custom type). Without an `id` the cycle still prints
+`any`. Both engines pick this up from `runner.js` and `helpers.gen.js`, which
+the Rust inspector includes; each engine puts the declared types after the
+refs in its result, where it used to keep only what a ref named. A strict object prints as its keys,
+without `[key: string]: never`, which would forbid the keys it lists.
+
 ```decision
 chosen: Run the real Zod in QuickJS inside pikku-inspect, Node only for schemas that touch a stubbed import.
 rules-out:

@@ -111,7 +111,8 @@ const COLLECTION_IMAGE_FORMATS: Record<string, (file: CollectionFile) => boolean
 /** Reads a stored file as a stream, and stops as soon as it is too large. */
 const collectionReadFile = async (
   stream: AsyncIterable<Uint8Array>,
-  maxBytes: number
+  maxBytes: number,
+  field: string | undefined
 ): Promise<CollectionFile> => {
   const head = new Uint8Array(COLLECTION_HEAD_BYTES)
   let tail: number[] = []
@@ -125,7 +126,8 @@ const collectionReadFile = async (
     size += chunk.length
     if (size > maxBytes) {
       throw new UnprocessableContentError(
-        'The uploaded file is larger than this field takes'
+        'The uploaded file is larger than this field takes',
+        [{ path: field ? [field] : [], rule: 'imageSize', limit: maxBytes }]
       )
     }
     tail = [...tail, ...chunk.subarray(-COLLECTION_TAIL_BYTES)].slice(-COLLECTION_TAIL_BYTES)
@@ -143,6 +145,12 @@ export interface CollectionImageRules {
   maxBytes: number
   /** The types the field takes, with the extension a key of each ends in. */
   extensions: Record<string, string>
+  /** The field the key is for, which a refusal names. */
+  field?: string
+  /** Where the field's files are kept. Private unless the field says otherwise. */
+  visibility?: 'public' | 'private'
+  /** The folder the field's keys are in (the upload function builds them there): a key outside it is another field's file. */
+  prefix?: string
 }
 
 /**
@@ -154,14 +162,22 @@ export const collectionUploaded = async (
   content: ContentService | undefined,
   bucket: string,
   key: string | null | undefined,
-  { maxBytes, extensions }: CollectionImageRules
+  { maxBytes, extensions, field, visibility = 'private', prefix }: CollectionImageRules
 ): Promise<void> => {
   if (typeof key !== 'string') return
+  const path = field ? [field] : []
+  if ((prefix !== undefined && !key.startsWith(prefix)) || key.includes('..')) {
+    throw new UnprocessableContentError(
+      'This key is not one this field gave out',
+      [{ path, rule: 'imageMissing' }]
+    )
+  }
   const storage = collectionContent(content)
-  const found = await storage.listFilesByPrefix(bucket, key, 'private')
+  const found = await storage.listFilesByPrefix(bucket, key, visibility)
   if (!found.includes(key)) {
     throw new UnprocessableContentError(
-      'No file has been uploaded under this key'
+      'No file has been uploaded under this key',
+      [{ path, rule: 'imageMissing' }]
     )
   }
   const type = Object.keys(extensions).find((candidate) =>
@@ -172,16 +188,20 @@ export const collectionUploaded = async (
       ? COLLECTION_IMAGE_FORMATS[type]
       : undefined
   if (!recognises) {
-    throw new UnprocessableContentError('This kind of file cannot be verified')
+    throw new UnprocessableContentError('This kind of file cannot be verified', [
+      { path, rule: 'imageType' },
+    ])
   }
-  const stream = await storage.readFile({ bucket, key, visibility: 'private' })
+  const stream = await storage.readFile({ bucket, key, visibility })
   const file = await collectionReadFile(
     stream as AsyncIterable<Uint8Array>,
-    maxBytes
+    maxBytes,
+    field
   )
   if (!recognises(file)) {
     throw new UnprocessableContentError(
-      'The uploaded file is not a complete image of the type it was uploaded as'
+      'The uploaded file is not a complete image of the type it was uploaded as',
+      [{ path, rule: 'imageBroken' }]
     )
   }
 }

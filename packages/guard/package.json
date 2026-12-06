@@ -1,0 +1,39 @@
+{
+  "name": "@pikku/guard",
+  "version": "0.0.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/pikkujs/pikku.git",
+    "directory": "packages/guard"
+  },
+  "description": "Opt-in prompt injection filters for Pikku agents",
+  "author": "yasser.fadl@gmail.com",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./dist/index.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "!dist/**/*.tsbuildinfo"
+  ],
+  "scripts": {
+    "build": "bun run clean && tsc -b",
+    "clean": "rm -rf dist tsconfig.tsbuildinfo",
+    "tsc": "tsc --noEmit",
+    "test": "bash run-tests.sh",
+    "test:coverage": "bash run-tests.sh --coverage",
+    "prepublishOnly": "bun run build"
+  },
+  "dependencies": {
+    "entities": "^9.0.0",
+    "parse5": "^8.0.0"
+  },
+  "peerDependencies": {
+    "@pikku/core": "^0.12.166"
+  },
+  "devDependencies": {
+    "@pikku/core": "workspace:*"
+  }
+}

@@ -14,19 +14,31 @@ export const serializeCollectionRuntime = ({
   NotFoundError,
   UnprocessableContentError,
 } from '${errorLeaf}'
-import { SqliteAdapter, sql } from 'kysely'
+import { sql } from 'kysely'
 import type { AuditLog, ContentService } from '@pikku/core/services'
-import type {
-  CollectionDescription,
-  CollectionHandlers,
-  CollectionsDescription,
-  CollectionsHandlers,
-  CollectionListCondition,
-  CollectionOperation,
+import {
+  collectionDatetime,
+  type CollectionConflictPayload,
+  type CollectionDescription,
+  type CollectionHandlers,
+  type CollectionsDescription,
+  type CollectionsHandlers,
+  type CollectionLinkCount,
+  type CollectionOperation,
+  type CollectionValueKind,
 } from '@pikku/core/collections'
 import { hasScopes } from '@pikku/core/scope'
 
-export type CollectionValueKind = 'string' | 'number' | 'boolean' | 'datetime'
+// The filter, sort, page and time helpers are core's: the functions import them from here.
+export {
+  collectionBasicFilterTree,
+  collectionDatetime,
+  collectionFilterTree,
+  collectionPage,
+  collectionSearchPattern,
+} from '@pikku/core/collections'
+export type { CollectionValueKind } from '@pikku/core/collections'
+export { collectionSort, collectionWhere } from '@pikku/core/collections/sql'
 
 const TRUE: unknown[] = [true, 1, 1n, '1', 't', 'true']
 
@@ -74,28 +86,6 @@ export const toCollectionRow = <Row>(
       }
     )
   ) as Row
-
-/**
- * A date and time in the one form it is stored and compared in. One that names
- * no zone is UTC, whatever zone the server runs in, and a day that does not
- * exist is refused instead of rolling into the next month.
- */
-export const collectionDatetime = (value: string): string => {
-  const [, day = '', clock = '', zone = ''] =
-    /^([^T ]*)(?:[T ](.*?)(Z|[+-]\\d{2}(?::?\\d{2})?)?)?$/.exec(value) ?? []
-  const midnight = new Date(\`\${day}T00:00:00Z\`)
-  const time = new Date(
-    clock ? \`\${day}T\${clock}\${zone.length === 3 ? \`\${zone}:00\` : zone || 'Z'}\` : midnight
-  )
-  if (
-    Number.isNaN(midnight.getTime()) ||
-    Number.isNaN(time.getTime()) ||
-    midnight.toISOString().slice(0, 10) !== day
-  ) {
-    throw new UnprocessableContentError(\`'\${value}' is not a date and time\`)
-  }
-  return time.toISOString()
-}
 
 /** A timestamp to store: left out stays left out, and \`null\` clears it. */
 export const collectionStoredDatetime = <Value extends string | null | undefined>(
@@ -179,16 +169,106 @@ export const collectionPreviewUrl = async (
   content: ContentService | undefined,
   bucket: string,
   prefix: string,
-  key: unknown
+  key: unknown,
+  visibility: 'public' | 'private' = 'private'
 ): Promise<string | null> =>
   typeof key === 'string' && key.startsWith(prefix) && !key.includes('..')
-    ? collectionContent(content).getDownloadURL({
-        bucket,
-        key,
-        visibility: 'private',
-        expiresInSeconds: 300,
-      })
+    ? collectionContent(content).getDownloadURL(
+        visibility === 'public'
+          ? { bucket, key, visibility }
+          : { bucket, key, visibility, expiresInSeconds: 300 }
+      )
     : null
+
+/**
+ * The links to show the images of a page of rows: one for each row that has a
+ * picture, by the row's key. A field whose files are public gets a link that
+ * does not expire.
+ */
+export const collectionRowPreviews = async (
+  content: ContentService | undefined,
+  rows: Record<string, unknown>[],
+  primaryKey: string,
+  fields: {
+    name: string
+    bucket: string
+    prefix: string
+    visibility: 'public' | 'private'
+  }[]
+): Promise<Record<string, Record<string, string | null>>> => {
+  // No prototype, so a key such as \`__proto__\` is an entry like any other.
+  const previews: Record<string, Record<string, string | null>> =
+    Object.create(null)
+  for (const row of rows) {
+    const links: Record<string, string | null> = {}
+    for (const field of fields) {
+      links[field.name] = await collectionPreviewUrl(
+        content,
+        field.bucket,
+        field.prefix,
+        row[field.name],
+        field.visibility
+      )
+    }
+    previews[String(row[primaryKey])] = links
+  }
+  return previews
+}
+
+/**
+ * The keys no row of the table holds any more. A key a caller set on a second
+ * record is that record's file too, so it stays while any row names it.
+ */
+export const collectionUnused = async (
+  db: { selectFrom: (table: any) => any },
+  table: string,
+  column: string,
+  keys: unknown[]
+): Promise<unknown[]> => {
+  const free: unknown[] = []
+  for (const key of keys) {
+    if (typeof key !== 'string') continue
+    const row = await db
+      .selectFrom(table)
+      .select(sql<number>\`count(*)\`.as('count'))
+      .where(column, '=', key)
+      .executeTakeFirst()
+    if (Number(row?.count ?? 0) === 0) free.push(key)
+  }
+  return free
+}
+
+/**
+ * Record the files a record no longer points at, once the change that dropped
+ * them has been written. Nothing is deleted here: the check that a key is
+ * unused and a delete cannot be made one step across the database and the file
+ * store, so a write that attaches the same key in between would lose its file.
+ * Each key is written to the audit log as \`collections.image.released\`, for a
+ * later sweep to re-check and remove once it has been unused for a while. An app
+ * without an audit log leaves the files in storage.
+ */
+export const collectionDropFiles = async (
+  auditLog: AuditLog | undefined,
+  files: { bucket: string; prefix: string; keys: unknown[]; visibility: 'public' | 'private' }[]
+): Promise<void> => {
+  for (const { bucket, prefix, keys, visibility } of files) {
+    for (const key of keys) {
+      if (typeof key !== 'string' || !key.startsWith(prefix) || key.includes('..')) {
+        continue
+      }
+      try {
+        await auditLog?.write({
+          type: 'collections.image.released',
+          source: 'explicit',
+          outcome: 'success',
+          metadata: { bucket, key, visibility },
+        })
+      } catch {
+        // Left in storage.
+      }
+    }
+  }
+}
 
 /** The fields a patch changes, of which there must be one. */
 export const collectionChanged = (values: object): string[] => {
@@ -196,9 +276,43 @@ export const collectionChanged = (values: object): string[] => {
     .filter(([, value]) => value !== undefined)
     .map(([field]) => field)
   if (fields.length === 0) {
-    throw new UnprocessableContentError('The patch changes nothing')
+    throw new UnprocessableContentError('The patch changes nothing', [
+      { path: [], rule: 'nothingChanged' },
+    ])
   }
   return fields
+}
+
+/**
+ * The fields a unique refusal is about. SQLite (and D1) name columns in the
+ * message, as \`UNIQUE constraint failed: table.column\`, and Postgres in the
+ * detail, as \`Key (column)=(value) already exists\`. The database names its
+ * columns, which a query plugin may spell \`url_slug\` for the field \`urlSlug\`,
+ * so each is matched to the field it is, and one that is no field is left out.
+ */
+const collectionTakenFields = (
+  message: string,
+  detail?: string,
+  fields?: string[]
+): string[] => {
+  const sqlite = /UNIQUE constraint failed: (?!index\\b)([\\w.]+(?:,\\s*[\\w.]+)*)/i.exec(
+    message
+  )?.[1]
+  const columns = (
+    sqlite
+      ? sqlite.split(',').map((part) => part.trim().split('.').pop()!)
+      : (/^Key \\((.+?)\\)=/.exec(detail ?? '')?.[1] ?? '')
+          .split(',')
+          .map((part) => part.trim().replace(/^"|"\$/g, ''))
+  ).filter((column) => /^[A-Za-z_][A-Za-z0-9_]*\$/.test(column))
+  if (!fields) return columns
+  const plain = (name: string) => name.replace(/_/g, '').toLowerCase()
+  const named = columns.map(
+    (column) =>
+      fields.find((field) => field === column) ??
+      fields.find((field) => plain(field) === plain(column))
+  )
+  return [...new Set(named.filter((field): field is string => !!field))]
 }
 
 /**
@@ -207,7 +321,8 @@ export const collectionChanged = (values: object): string[] => {
  */
 export const collectionWrite = async <Result>(
   operation: 'create' | 'update' | 'delete',
-  write: () => Promise<Result>
+  write: () => Promise<Result>,
+  fields?: string[]
 ): Promise<Result> => {
   try {
     return await write()
@@ -216,7 +331,16 @@ export const collectionWrite = async <Result>(
     const refused = (state: string[], sqlite: RegExp) =>
       state.includes(code ?? '') || sqlite.test(message ?? '')
     if (refused(['23505'], /UNIQUE constraint failed/i)) {
-      throw new ConflictError('A record with one of these values already exists')
+      throw new ConflictError(
+        'A record with one of these values already exists',
+        {
+          fields: collectionTakenFields(
+            message ?? '',
+            (error as { detail?: string }).detail,
+            fields
+          ).map((field) => ({ path: [field], rule: 'taken' as const })),
+        } satisfies CollectionConflictPayload
+      )
     }
     if (refused(['23503', '23001'], /FOREIGN KEY constraint failed/i)) {
       if (operation === 'delete') {
@@ -274,85 +398,6 @@ export const collectionAuditAction = async (
   })
 }
 
-const OPERATORS = ['equals', 'in', 'gt', 'gte', 'lt', 'lte'] as const
-
-/**
- * A filter as conditions that all apply. The schema has already limited the
- * columns, the operators and the values; what it cannot say is that a column
- * needs at least one operator.
- */
-export const collectionConditions = (
-  filter: object | object[] | undefined,
-  kinds: Record<string, CollectionValueKind>
-): CollectionListCondition[] =>
-  [filter ?? []].flat().flatMap((leaf) => {
-    const entries = Object.entries(leaf as Record<string, object>)
-    if (entries.length !== 1) {
-      throw new UnprocessableContentError('A filter names one column')
-    }
-    const [column, operators] = entries[0]!
-    const used = Object.entries(operators).filter(
-      ([, value]) => value !== undefined
-    )
-    if (!Object.hasOwn(kinds, column) || used.length === 0) {
-      throw new UnprocessableContentError(\`A filter on '\${column}' is not valid\`)
-    }
-    const convert = (value: unknown) =>
-      kinds[column] === 'datetime' ? collectionDatetime(value as string) : value
-    return used.map(([operator, value]) => {
-      if (!(OPERATORS as readonly string[]).includes(operator)) {
-        throw new UnprocessableContentError(
-          \`'\${operator}' is not a filter operator\`
-        )
-      }
-      return {
-        column,
-        operator: operator as CollectionListCondition['operator'],
-        value: Array.isArray(value) ? value.map(convert) : convert(value),
-      }
-    })
-  })
-
-/**
- * A column as a filter or a sort compares it. SQLite holds a time as text, and
- * a column's default writes it in another form than a collection write does, so both are
- * compared in the form of a collection write there. Other engines compare times as times.
- */
-export const collectionComparable = (
-  db: { getExecutor(): { adapter: unknown } },
-  column: string,
-  kinds: Record<string, CollectionValueKind>
-) =>
-  kinds[column] === 'datetime' &&
-  db.getExecutor().adapter instanceof SqliteAdapter
-    ? sql\`strftime('%Y-%m-%dT%H:%M:%fZ', \${sql.ref(column)})\`
-    : sql.ref(column)
-
-export const COLLECTION_SQL_OPERATORS = {
-  equals: '=',
-  in: 'in',
-  gt: '>',
-  gte: '>=',
-  lt: '<',
-  lte: '<=',
-} as const
-
-/** A page of at most 100, from an offset cursor. */
-export const collectionPage = ({
-  limit,
-  cursor,
-}: {
-  limit?: number
-  cursor?: string
-}) => ({
-  limit: Math.min(Math.max(limit ?? 20, 1), 100),
-  offset: cursor === undefined ? 0 : Number(cursor),
-})
-
-/** A search for the text itself: the wildcards in it are plain characters. */
-export const collectionSearchPattern = (search: string): string =>
-  \`%\${search.replace(/[!%_]/g, '!$&')}%\`
-
 /** A caller, as the generated functions need to know one. */
 type CollectionSession = {
   userId?: string
@@ -392,7 +437,7 @@ export interface CollectionDescribedCollection {
 const collectionSessionCheck = async (
   check: CollectionAppCheck | undefined,
   services: object,
-  session: CollectionSession
+  session: CollectionSession | undefined
 ): Promise<boolean> =>
   !check ||
   !('__pikkuAuth' in check) ||
@@ -404,7 +449,7 @@ export const collectionHolds = async (
   session: CollectionSession | undefined
 ): Promise<boolean> =>
   Boolean(session) &&
-  hasScopes(scopes, await collectionLiveScopes(services, session!))
+  hasScopes(scopes, await collectionLiveScopes(services, session as CollectionSession))
 
 /** The app's check of the operation an upload is for, when it has one. */
 export const collectionMustPass = async <Operation extends string>(
@@ -434,7 +479,7 @@ export const collectionMayLink = async (
 ): Promise<void> => {
   if (
     !(await collectionHolds([scope], services as CollectionScopeServices, session)) ||
-    !(await collectionSessionCheck(check, services, session!))
+    !(await collectionSessionCheck(check, services, session))
   ) {
     throw new ForbiddenError('You may not link to these records')
   }
@@ -444,11 +489,85 @@ export const collectionMayLink = async (
 export const collectionLinked = (found: unknown, field: string): void => {
   if (!found) {
     throw new UnprocessableContentError(
-      \`'\${field}' refers to a record that does not exist\`
+      \`'\${field}' refers to a record that does not exist\`,
+      [{ path: [field], rule: 'linkGone' }]
     )
   }
 }
 
+
+/** Where records of another table point at the collection's records. */
+export interface CollectionLinkSource {
+  table: string
+  column: string
+  /** The collection that table is, when it is one. */
+  collection: string | null
+  label: string | null
+  /** The app's read check of that collection, when it has one. */
+  check?: CollectionAppCheck
+  /**
+   * The primary key, when the table is the collection's own: a record that
+   * points at itself goes with it, so it is not counted.
+   */
+  primaryKey?: string
+}
+
+/**
+ * What still points at a record: for each place that does, how many records.
+ * A place the caller may not read is counted all the same, without a name.
+ */
+export const collectionLinks = async (
+  db: { selectFrom: (table: any) => any },
+  services: object,
+  session: CollectionSession | undefined,
+  id: string | number,
+  sources: CollectionLinkSource[],
+  named = false
+): Promise<CollectionLinkCount[]> => {
+  const linked = []
+  for (const source of sources) {
+    let query = db
+      .selectFrom(source.table)
+      .select(sql<number>\`count(*)\`.as('count'))
+      .where(source.column, '=', id)
+    if (source.primaryKey) query = query.where(source.primaryKey, '!=', id)
+    const row = await query.executeTakeFirst()
+    const count = Number(row?.count ?? 0)
+    if (count === 0) continue
+    const readable =
+      source.collection !== null &&
+      (await collectionHolds(
+        [\`collections:\${source.collection}:read\`],
+        services as CollectionScopeServices,
+        session
+      )) &&
+      (await collectionSessionCheck(source.check, services, session))
+    // A read of the counts tells only what the caller may read; a refused delete says the rest, unnamed.
+    if (named && !readable) continue
+    linked.push(
+      readable
+        ? {
+            collection: source.collection,
+            label: source.label,
+            field: source.column,
+            count,
+          }
+        : { collection: null, label: null, field: '', count }
+    )
+  }
+  return linked
+}
+
+/** A delete is refused while records still point at the one it removes. */
+export const collectionRefuseLinked = (
+  linked: CollectionLinkCount[]
+): void => {
+  if (linked.length > 0) {
+    throw new ConflictError('Other records still refer to this one', {
+      linked,
+    } satisfies CollectionConflictPayload)
+  }
+}
 
 /** The description cut down to what the caller may do. */
 export const collectionDescribe = async (
@@ -501,11 +620,15 @@ export const collectionDescribe = async (
           functions: {
             list: functions.list,
             get: functions.get,
+            ...(functions.links ? { links: functions.links } : {}),
             ...(held.has('create') ? { create: functions.create } : {}),
             ...(held.has('edit') ? { update: functions.update } : {}),
             ...(held.has('delete') ? { delete: functions.delete } : {}),
           },
           deletesAlso: held.has('delete') ? description.deletesAlso : [],
+          linkedFrom: description.linkedFrom.filter((link) =>
+            targets.has(link.collection)
+          ),
           fields: description.fields.map(
             ({ uploadFunction, optionsFunction, ...field }) => ({
               ...field,

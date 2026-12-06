@@ -312,12 +312,46 @@ addError(RequestTimeoutError, {
   message: 'The request timeout has expired.',
 })
 
+/** Why one value broke its schema. `path` names the value, from the top of the request. */
+export type FieldRule =
+  | 'required'
+  | 'type'
+  | 'minLength'
+  | 'maxLength'
+  | 'format'
+  | 'pattern'
+  | 'enum'
+  | 'minimum'
+  | 'maximum'
+  | 'invalid'
+
+/**
+ * One refused value. `limit` is the bound that was crossed, where there is one.
+ * A module with rules of its own widens `Rule`, as collections do.
+ */
+export interface FieldProblem<Rule extends string = FieldRule> {
+  path: string[]
+  rule: Rule
+  limit?: number
+}
+
 /**
  * The request conflicts with the current state of the resource, such as a
  * duplicate or a stale write. Answers 409.
  * @group Error
  */
-export class ConflictError extends PikkuError {}
+export class ConflictError extends PikkuError {
+  /** Which values clash, and anything else the thrower knows, such as what still refers to a record. */
+  public payload?: { fields?: FieldProblem<string>[]; [key: string]: unknown }
+
+  constructor(
+    message?: string,
+    payload?: { fields?: FieldProblem<string>[]; [key: string]: unknown }
+  ) {
+    super(message)
+    if (payload) this.payload = payload
+  }
+}
 addError(ConflictError, {
   status: 409,
   message:
@@ -417,7 +451,15 @@ addError(ExpectationFailedError, {
  * The request is well-formed but semantically invalid. Answers 422.
  * @group Error
  */
-export class UnprocessableContentError extends PikkuError {}
+export class UnprocessableContentError extends PikkuError {
+  /** The values that were refused, one entry for each problem, when that is known. */
+  public payload?: { fields: FieldProblem<string>[] }
+
+  constructor(message?: string, fields?: FieldProblem<string>[]) {
+    super(message)
+    if (fields && fields.length > 0) this.payload = { fields }
+  }
+}
 addError(UnprocessableContentError, {
   status: 422,
   message:
