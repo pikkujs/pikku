@@ -16,7 +16,7 @@ A project that already has a `packages/emails`, such as one created from a Pikku
 ## Agent Operating Procedure
 
 1. Edit `packages/emails/src` and `packages/emails/messages`. Never edit `dist/` or `src/paraglide/`.
-2. Build the package (`bun run --filter <emails package> build`) before type-checking or running the backend: the backend imports its built output.
+2. Build the package (`bun run --filter <emails package> build`) before type-checking or running a production backend: it imports the built output. Under `pikku dev` the emails render from source, so an edit shows on the next send with no build and no restart (see Dev rendering).
 3. Validate by calling `renderEmail` with the data in `samples` and reading `subject`, `html` and `text`. A typecheck says nothing about how it reads.
 4. A build failure naming a class is the finding: change the class, do not work around the plugin.
 
@@ -198,6 +198,40 @@ export const samples: { [N in EmailName]: EmailTemplates[N] } = {
   },
 }
 ```
+
+## Dev rendering
+
+`pikku dev` renders the emails from source: `createEmailSource` in `@pikku/emails/dev` loads the entry through Vite's SSR loader with the project's own `vite.config` (so `emailStyles` runs) and re-reads the disk on every send. A component, a message file or the theme edited while `dev` runs shows on the next send. Production keeps the built package and never loads Vite.
+
+```javascript
+// packages/emails/dev.js, exported as "./dev" next to "."
+import { compile } from '@inlang/paraglide-js'
+import { createEmailSource } from '@pikku/emails/dev'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const root = fileURLToPath(new URL('.', import.meta.url))
+const source = createEmailSource({
+  root,
+  entry: 'src/index.ts',
+  // messages are compiled to src/paraglide: run again when messages/ changed
+  generated: {
+    watch: 'messages',
+    run: () =>
+      compile({
+        project: join(root, 'project.inlang'),
+        outdir: join(root, 'src/paraglide'),
+        strategy: ['baseLocale'],
+        emitTsDeclarations: true,
+      }),
+  },
+})
+export const renderEmail = async (ref) => (await source.load()).renderEmail(ref)
+```
+
+Give the template service a `render` option (default `renderEmail` from the built package) and pass the dev one only when the runtime's `emailService` is a `LocalEmailService`. Import it through a variable (`const dev = '@project/emails/dev'; await import(dev)`) so a bundler does not pull Vite into a deploy. The injected service stays the transport: a project with a real provider still sends nothing from dev.
+
+Know: the dev and the built path must render the same HTML (the package's tests compare them); a `.tsx` edit that breaks a class fails that send with the plugin's message; `dev.js` is plain JavaScript with a `dev.d.ts`, because a `.ts` file there is not loaded by every runtime. After changing `@pikku/emails` itself the project's packed copy needs repacking.
 
 ## Styles
 
