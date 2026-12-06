@@ -18,9 +18,11 @@ import { SqliteAdapter, sql } from 'kysely'
 import type { AuditLog, ContentService } from '@pikku/core/services'
 import type {
   CollectionDescription,
+  CollectionConflictPayload,
   CollectionHandlers,
   CollectionsDescription,
   CollectionsHandlers,
+  CollectionLinkCount,
   CollectionListCondition,
   CollectionOperation,
 } from '@pikku/core/collections'
@@ -349,7 +351,7 @@ export const collectionWrite = async <Result>(
             (error as { detail?: string }).detail,
             fields
           ).map((field) => ({ path: [field], rule: 'taken' as const })),
-        }
+        } satisfies CollectionConflictPayload
       )
     }
     if (refused(['23503', '23001'], /FOREIGN KEY constraint failed/i)) {
@@ -612,9 +614,7 @@ export const collectionLinks = async (
   id: string | number,
   sources: CollectionLinkSource[],
   named = false
-): Promise<
-  { collection: string | null; label: string | null; field: string; count: number }[]
-> => {
+): Promise<CollectionLinkCount[]> => {
   const linked = []
   for (const source of sources) {
     let query = db
@@ -651,10 +651,12 @@ export const collectionLinks = async (
 
 /** A delete is refused while records still point at the one it removes. */
 export const collectionRefuseLinked = (
-  linked: { collection: string | null; label: string | null; field: string; count: number }[]
+  linked: CollectionLinkCount[]
 ): void => {
   if (linked.length > 0) {
-    throw new ConflictError('Other records still refer to this one', { linked })
+    throw new ConflictError('Other records still refer to this one', {
+      linked,
+    } satisfies CollectionConflictPayload)
   }
 }
 

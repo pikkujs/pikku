@@ -312,7 +312,7 @@ addError(RequestTimeoutError, {
   message: 'The request timeout has expired.',
 })
 
-/** Why one value was refused. `path` names the value, from the top of the request. */
+/** Why one value broke its schema. `path` names the value, from the top of the request. */
 export type FieldRule =
   | 'required'
   | 'type'
@@ -323,32 +323,16 @@ export type FieldRule =
   | 'enum'
   | 'minimum'
   | 'maximum'
-  | 'linkGone'
-  | 'taken'
-  | 'imageMissing'
-  | 'imageType'
-  | 'imageSize'
-  | 'imageBroken'
-  | 'nothingChanged'
   | 'invalid'
 
-/** One refused value. `limit` is the bound that was crossed, where there is one. */
-export interface FieldProblem {
+/**
+ * One refused value. `limit` is the bound that was crossed, where there is one.
+ * A module with rules of its own widens `Rule`, as collections do.
+ */
+export interface FieldProblem<Rule extends string = FieldRule> {
   path: string[]
-  rule: FieldRule
+  rule: Rule
   limit?: number
-}
-
-/** What a {@link ConflictError} says beyond its message. */
-export interface ConflictPayload {
-  fields?: FieldProblem[]
-  /** The collections whose records still refer to the one being deleted. */
-  linked?: Array<{
-    collection: string | null
-    label: string | null
-    field: string
-    count: number
-  }>
 }
 
 /**
@@ -357,10 +341,13 @@ export interface ConflictPayload {
  * @group Error
  */
 export class ConflictError extends PikkuError {
-  /** Which values clash, or what still refers to the record, when that is known. */
-  public payload?: ConflictPayload
+  /** Which values clash, and anything else the thrower knows, such as what still refers to a record. */
+  public payload?: { fields?: FieldProblem<string>[]; [key: string]: unknown }
 
-  constructor(message?: string, payload?: ConflictPayload) {
+  constructor(
+    message?: string,
+    payload?: { fields?: FieldProblem<string>[]; [key: string]: unknown }
+  ) {
     super(message)
     if (payload) this.payload = payload
   }
@@ -466,9 +453,9 @@ addError(ExpectationFailedError, {
  */
 export class UnprocessableContentError extends PikkuError {
   /** The values that were refused, one entry for each problem, when that is known. */
-  public payload?: { fields: FieldProblem[] }
+  public payload?: { fields: FieldProblem<string>[] }
 
-  constructor(message?: string, fields?: FieldProblem[]) {
+  constructor(message?: string, fields?: FieldProblem<string>[]) {
     super(message)
     if (fields && fields.length > 0) this.payload = { fields }
   }
