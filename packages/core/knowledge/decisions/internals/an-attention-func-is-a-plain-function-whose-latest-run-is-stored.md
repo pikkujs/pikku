@@ -1,7 +1,7 @@
 ---
 type: decision
 title: An attention func is a plain function whose latest run is stored
-description: A widget says whether it needs a look through pikkuAttentionFunc; each run is a retried check then a store, as plain function calls, kept per project and widget, and the host reads the stored result
+description: A widget says whether it needs a look through pikkuAttentionFunc; each run is a check then a store, as plain function calls, kept per project and widget, and the host reads the stored result
 tags: core, attention, addon
 ---
 
