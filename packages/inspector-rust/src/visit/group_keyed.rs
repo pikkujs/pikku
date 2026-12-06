@@ -298,6 +298,19 @@ impl Context<'_> {
             return;
         }
         let lookup_name = format!("CacheSchema_{prefix_value}");
+        if let Some(prev) = self.state.schema_lookup.get(&lookup_name) {
+            if prev.variable_name != schema_ident.text() || prev.source_file != schema_file {
+                let msg = format!(
+                    "{label} is declared with different schemas: '{}' in {} and '{}' in {}. Caches sharing a prefix must use the same schema.",
+                    prev.variable_name,
+                    prev.source_file,
+                    schema_ident.text(),
+                    schema_file
+                );
+                self.log.critical(codes::INVALID_VALUE, msg);
+                return;
+            }
+        }
         self.state.schema_lookup.set(
             lookup_name.clone(),
             SchemaRef { variable_name: schema_ident.text().to_string(), source_file: schema_file, vendor },

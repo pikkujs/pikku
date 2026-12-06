@@ -39,13 +39,14 @@ func TestCacheFixture(t *testing.T) {
 	}
 
 	want := map[string]string{
-		"Cache 'bad prefix' has an invalid 'prefix'":          "PKU124",
-		"Cache 'short' has a 'ttl' of 30 seconds":             "PKU124",
-		"Cache 'millis' has an invalid 'ttl': '500ms'":        "PKU124",
-		"Cache 'under' has a 'ttl' of 59 seconds":             "PKU124",
-		"Cache 'computed' has a non-literal 'ttl'":            "PKU124",
-		"Cache has a non-literal 'prefix': `PREFIX`":          "PKU118",
-		"Cache 'schemaless' is missing the required 'schema'": "PKU111",
+		"Cache 'bad prefix' has an invalid 'prefix'":                      "PKU124",
+		"Cache 'short' has a 'ttl' of 30 seconds":                         "PKU124",
+		"Cache 'millis' has an invalid 'ttl': '500ms'":                    "PKU124",
+		"Cache 'under' has a 'ttl' of 59 seconds":                         "PKU124",
+		"Cache 'computed' has a non-literal 'ttl'":                        "PKU124",
+		"Cache has a non-literal 'prefix': `PREFIX`":                      "PKU118",
+		"Cache 'schemaless' is missing the required 'schema'":             "PKU111",
+		"Cache 'items' is declared with different schemas: 'itemsSchema'": "PKU124",
 	}
 	for msg, code := range want {
 		found := false

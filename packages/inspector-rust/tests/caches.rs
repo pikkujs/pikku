@@ -50,6 +50,7 @@ fn define_cache_reaches_state_in_seconds() {
         ("Cache 'computed' has a non-literal 'ttl'", "PKU124"),
         ("Cache has a non-literal 'prefix': `PREFIX`", "PKU118"),
         ("Cache 'schemaless' is missing the required 'schema'", "PKU111"),
+        ("Cache 'items' is declared with different schemas: 'itemsSchema'", "PKU124"),
     ];
     for (msg, code) in want {
         assert!(

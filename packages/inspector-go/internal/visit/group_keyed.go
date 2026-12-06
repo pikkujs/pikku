@@ -462,6 +462,11 @@ func (s *Context) visitCache(node *ast.Node) {
 		return
 	}
 	lookupName := "CacheSchema_" + prefixValue
+	if prev, ok := s.State.SchemaLookup.Get(lookupName); ok && (prev.VariableName != schemaIdent.Text() || prev.SourceFile != schemaFile) {
+		s.Log.Critical(diag.InvalidValue, label+" is declared with different schemas: '"+prev.VariableName+"' in "+prev.SourceFile+
+			" and '"+schemaIdent.Text()+"' in "+schemaFile+". Caches sharing a prefix must use the same schema.")
+		return
+	}
 	s.State.SchemaLookup.Set(lookupName, state.SchemaRef{VariableName: schemaIdent.Text(), SourceFile: schemaFile, Vendor: vendor})
 
 	var o jsObject
