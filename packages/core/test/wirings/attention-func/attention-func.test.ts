@@ -117,6 +117,7 @@ describe('an attention func as plain function calls', () => {
     const finished = run.finally(() => {
       done = true
     })
+    finished.catch(() => {})
     while (!done) {
       mock.timers.tick(1000)
       await new Promise((resolve) => setImmediate(resolve))
@@ -172,26 +173,14 @@ describe('an attention func as plain function calls', () => {
     )
   })
 
-  test('the check is retried and then succeeds', async () => {
-    let calls = 0
-    declare(async () => {
-      calls++
-      if (calls < 3) throw new Error('flaky')
-      return { score: 0.4 }
-    })
-    const result = await refresh()
-    assert.equal(calls, 3)
-    assert.equal(result?.status, 'attention')
-  })
-
-  test('a check that keeps failing stores "failed" instead of nothing', async () => {
+  test('a check that fails is stored as "failed" and not retried', async () => {
     let calls = 0
     declare(async () => {
       calls++
       throw new Error('metrics are down')
     })
     const result = await refresh()
-    assert.equal(calls, 3, 'it was tried three times')
+    assert.equal(calls, 1)
     assert.equal(result?.status, 'failed')
     assert.match(result!.error!, /metrics are down/)
   })
@@ -203,129 +192,62 @@ describe('an attention func as plain function calls', () => {
     assert.match(result!.error!, /number from 0 to 1/)
   })
 
-  test('a check that hangs times out, is stored as failed, and frees its slot', async () => {
-    let calls = 0
+  const taskName = 'attention.health.verdict.refresh'
+  const tick = () => settle(runScheduledTask({ name: taskName }))
+
+  test('a refresh that hangs fails the run and aborts the check', async () => {
+    let signal: AbortSignal | undefined
     declare(async (_s, _d, wire) => {
-      calls++
+      signal = wire.signal
       return hang(wire)
     })
     await store.watch('p1', 'health.verdict')
-    const count = await settle(
-      refreshWatchedAttention(
-        services(),
-        { rpc: {} } as never,
-        'health.verdict'
-      )
-    )
-    assert.equal(count, 1)
-    assert.equal(calls, 3, 'each hung try counted as a failure and was retried')
-    const stored = await store.get('p1', 'health.verdict')
-    assert.equal(stored?.status, 'failed')
-    assert.match(stored!.error!, /did not finish within 60s/)
-    const again = await settle(
-      refreshWatchedAttention(
-        services(),
-        { rpc: {} } as never,
-        'health.verdict'
-      )
-    )
-    assert.equal(
-      again,
-      1,
-      'the in-flight key was cleared, so the next tick runs'
-    )
+    await assert.rejects(tick(), /did not finish within 60000ms/)
+    assert.equal(signal?.aborted, true)
   })
 
-  test('a timed-out try is aborted and keeps its key held until it settles', async () => {
-    const signals: AbortSignal[] = []
+  test('a tick is skipped while the previous one is running, even after it timed out', async () => {
+    let calls = 0
     const finish: Array<() => void> = []
-    declare(async (_s, _d, wire) => {
-      signals.push(wire.signal!)
+    declare(async () => {
+      calls++
       await new Promise<void>((resolve) => finish.push(resolve))
       return undefined
     })
     await store.watch('p1', 'health.verdict')
-    const first = await settle(
-      refreshWatchedAttention(
-        services(),
-        { rpc: {} } as never,
-        'health.verdict'
-      )
-    )
-    assert.equal(first, 1)
-    assert.equal(signals.length, 3)
-    assert.ok(
-      signals.every((signal) => signal.aborted),
-      'every timed-out try was aborted'
-    )
-    const during = await refreshWatchedAttention(
-      services(),
-      { rpc: {} } as never,
-      'health.verdict'
-    )
-    assert.equal(during, 0, 'hung tries still hold the key')
-    assert.equal(signals.length, 3, 'no new copy started beside them')
+    await assert.rejects(tick(), /did not finish/)
+    await assert.rejects(tick(), (e: any) => {
+      assert.equal(e.name, 'ScheduledTaskSkippedError')
+      return true
+    })
+    assert.equal(calls, 1, 'no second copy started beside the abandoned one')
     finish.forEach((resolve) => resolve())
     await new Promise((resolve) => setImmediate(resolve))
-    const after = await settle(
-      refreshWatchedAttention(
-        services(),
-        { rpc: {} } as never,
-        'health.verdict'
-      )
-    )
-    assert.equal(after, 1, 'once the abandoned tries settled, the tick runs')
+    await assert.rejects(tick(), /did not finish/)
+    assert.equal(calls, 2, 'once the abandoned run settled, the tick runs')
     finish.forEach((resolve) => resolve())
     await new Promise((resolve) => setImmediate(resolve))
   })
 
-  test('a timeout above the timer limit is clamped, not fired at once', async () => {
-    pikkuState(null, 'attention', 'meta')['health.verdict'] = {
-      widget: 'health.verdict',
-      every: '1m',
-      schedule: '*/1 * * * *',
-    }
-    let calls = 0
-    addAttentionFunc(
-      'health.verdict',
-      pikkuAttentionFunc({
-        widget: 'health.verdict',
-        every: '1m',
-        timeout: 10 ** 12,
-        retries: 1,
-        func: async () => {
-          calls++
-          await new Promise((resolve) => setTimeout(resolve, 50))
-          return undefined
-        },
-      })
-    )
-    const delays: number[] = []
-    const realSetTimeout = globalThis.setTimeout
-    globalThis.setTimeout = ((fn: any, ms?: number, ...rest: any[]) => {
-      delays.push(ms as number)
-      return (realSetTimeout as any)(fn, ms, ...rest)
-    }) as never
-    let result
-    try {
-      result = await refresh()
-    } finally {
-      globalThis.setTimeout = realSetTimeout
-    }
-    assert.equal(calls, 1)
-    assert.equal(result?.status, 'quiet')
-    assert.ok(delays.includes(2_147_483_647), 'timer clamped to the limit')
-    assert.ok(delays.every((ms) => ms <= 2_147_483_647))
+  test('a project that throws is stored failed and the others still run', async () => {
+    declare(async (_s, data) => {
+      if (data.projectKey === 'p1') throw new Error('p1 is down')
+      return undefined
+    })
+    await store.watch('p1', 'health.verdict')
+    await store.watch('p2', 'health.verdict')
+    await tick()
+    assert.equal((await store.get('p1', 'health.verdict'))?.status, 'failed')
+    assert.equal((await store.get('p2', 'health.verdict'))?.status, 'quiet')
   })
 
   test('a blank variable is unset, not 0', async () => {
     services().variables = { get: async () => '   ' }
-    declare(async () => undefined)
-    assert.equal((await attentionSettings(services())).checkRetries, 3)
-    services().variables = { get: async () => '11' }
+    assert.equal((await attentionSettings(services())).refreshConcurrency, 4)
+    services().variables = { get: async () => '65' }
     assert.equal(
-      (await attentionSettings(services())).checkRetries,
-      3,
+      (await attentionSettings(services())).refreshConcurrency,
+      4,
       'above the cap falls through'
     )
   })
@@ -354,85 +276,28 @@ describe('an attention func as plain function calls', () => {
     const setVariables = (values: Record<string, unknown>) => {
       services().variables = { get: async (name: string) => values[name] }
     }
-    const failing = (extra: Record<string, unknown> = {}) => {
-      let calls = 0
-      pikkuState(null, 'attention', 'meta')['health.verdict'] = {
-        widget: 'health.verdict',
-        every: '1m',
-        schedule: '*/1 * * * *',
-      }
-      addAttentionFunc(
-        'health.verdict',
-        pikkuAttentionFunc({
-          widget: 'health.verdict',
-          every: '1m',
-          ...extra,
-          func: async () => {
-            calls++
-            throw new Error('down')
-          },
-        })
-      )
-      return () => calls
-    }
-
-    test('with nothing set the defaults apply', async () => {
-      const calls = failing()
-      await refresh()
-      assert.equal(calls(), 3)
-    })
-
-    test('ATTENTION_CHECK_RETRIES changes how often a check is tried', async () => {
-      setVariables({ ATTENTION_CHECK_RETRIES: '5' })
-      const calls = failing()
-      await refresh()
-      assert.equal(calls(), 5)
-    })
 
     test('config.attention is used when no variable is set', async () => {
-      services().config = { attention: { checkRetries: 4 } }
-      const calls = failing()
-      await refresh()
-      assert.equal(calls(), 4)
+      services().config = { attention: { refreshConcurrency: 7 } }
+      assert.equal((await attentionSettings(services())).refreshConcurrency, 7)
     })
 
     test('a variable beats config.attention', async () => {
-      services().config = { attention: { checkRetries: 4 } }
-      setVariables({ ATTENTION_CHECK_RETRIES: '2' })
-      const calls = failing()
-      await refresh()
-      assert.equal(calls(), 2)
-    })
-
-    test('a func declaring retries beats the variable', async () => {
-      setVariables({ ATTENTION_CHECK_RETRIES: '5' })
-      const calls = failing({ retries: 2 })
-      await refresh()
-      assert.equal(calls(), 2)
+      services().config = { attention: { refreshConcurrency: 7 } }
+      setVariables({ ATTENTION_REFRESH_CONCURRENCY: '2' })
+      assert.equal((await attentionSettings(services())).refreshConcurrency, 2)
     })
 
     test('a value that is not a number falls back to the default', async () => {
-      setVariables({ ATTENTION_CHECK_RETRIES: 'lots' })
-      const calls = failing()
-      await refresh()
-      assert.equal(calls(), 3)
+      setVariables({ ATTENTION_REFRESH_CONCURRENCY: 'lots' })
+      assert.equal((await attentionSettings(services())).refreshConcurrency, 4)
     })
 
-    test('ATTENTION_CHECK_TIMEOUT_MS and a declared timeout cut a hung try off', async () => {
+    test('ATTENTION_CHECK_TIMEOUT_MS bounds the scheduled refresh', async () => {
       declare((_s, _d, wire) => hang(wire))
       setVariables({ ATTENTION_CHECK_TIMEOUT_MS: '5000' })
       await store.watch('p1', 'health.verdict')
-      await settle(
-        refreshWatchedAttention(
-          services(),
-          { rpc: {} } as never,
-          'health.verdict'
-        )
-      )
-      assert.match(
-        (await store.get('p1', 'health.verdict'))!.error!,
-        /did not finish within 5s/
-      )
+      await assert.rejects(tick(), /did not finish within 5000ms/)
     })
 
     test('a declared timeout beats the variable', async () => {
@@ -451,20 +316,8 @@ describe('an attention func as plain function calls', () => {
         })
       )
       setVariables({ ATTENTION_CHECK_TIMEOUT_MS: '5000' })
-      const result = await refresh()
-      assert.match(result!.error!, /did not finish within 2s/)
-    })
-
-    test('ATTENTION_RETRY_DELAY_MS sets the wait between tries', async () => {
-      setVariables({ ATTENTION_RETRY_DELAY_MS: '0' })
-      const calls = failing()
-      // No timer ticks needed: a zero delay still sleeps one timer turn.
-      const run = refreshAttention(services(), { rpc: {} } as never, {
-        projectKey: 'p1',
-        widget: 'health.verdict',
-      })
-      await settle(run)
-      assert.equal(calls(), 3)
+      await store.watch('p1', 'health.verdict')
+      await assert.rejects(tick(), /did not finish within 2000ms/)
     })
 
     test('ATTENTION_REFRESH_CONCURRENCY changes how many projects run at once', async () => {
@@ -498,6 +351,28 @@ describe('an attention func as plain function calls', () => {
     )
   })
 
+  test('a manual refresh runs with the app services, not only the ones its caller holds', async () => {
+    let seen: any
+    declare(async (s: any) => {
+      seen = s.kysely
+      return undefined
+    })
+    const kysely = { marker: true }
+    services().kysely = kysely
+    await settle(
+      refreshAttention(
+        { attentionResults: new InMemoryAttentionResultStore() },
+        { rpc: {} } as never,
+        {
+          projectKey: 'p1',
+          widget: 'health.verdict',
+        }
+      )
+    )
+    assert.equal(seen, kysely)
+    assert.equal((await store.get('p1', 'health.verdict'))?.status, 'quiet')
+  })
+
   test('the schedule refreshes every project that asked, and no other', async () => {
     const seen: string[] = []
     declare(async (_s, data) => {
@@ -519,38 +394,11 @@ describe('an attention func as plain function calls', () => {
     assert.deepEqual(workflowStarts, [])
   })
 
-  test('a tick skips a project whose check is still running', async () => {
-    let calls = 0
-    let release!: () => void
-    const gate = new Promise<void>((resolve) => (release = resolve))
-    declare(async () => {
-      calls++
-      await gate
-      return { score: 0.3 }
-    })
-    await store.watch('p1', 'health.verdict')
-    const first = refreshWatchedAttention(
-      services(),
-      { rpc: {} } as never,
-      'health.verdict'
-    )
-    await new Promise((resolve) => setImmediate(resolve))
-    const second = await refreshWatchedAttention(
-      services(),
-      { rpc: {} } as never,
-      'health.verdict'
-    )
-    assert.equal(second, 0, 'the overlapping tick checked nothing')
-    assert.equal(calls, 1)
-    release()
-    assert.equal(await first, 1)
-    const third = await refreshWatchedAttention(
-      services(),
-      { rpc: {} } as never,
-      'health.verdict'
-    )
-    assert.equal(third, 1, 'once finished, the next tick runs again')
-    assert.equal(calls, 2)
+  test('the attention task is wired with a timeout and no overlap', () => {
+    declare(async () => undefined)
+    const task = pikkuState(null, 'scheduler', 'tasks').get(taskName)
+    assert.equal(task?.overlap, false)
+    assert.equal(typeof task?.timeout, 'function')
   })
 
   test('the schedule is wired from every', () => {
@@ -564,7 +412,7 @@ describe('an attention func as plain function calls', () => {
   test('the scheduled task runs through the scheduler and stores a result', async () => {
     declare(async (_s, data) => ({ score: 0.6, reason: data.projectKey }))
     await store.watch('p1', 'health.verdict')
-    await settle(runScheduledTask({ name: 'attention.health.verdict.refresh' }))
+    await tick()
     const stored = await getAttention(services(), {
       projectKey: 'p1',
       widget: 'health.verdict',

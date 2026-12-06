@@ -33,7 +33,7 @@ export const attentionSchedule = (widget: string, every: string): string => {
  * Declares what a widget needs attention for. The func reads the facts through
  * the project's usual functions and returns nothing when all is fine, or an
  * {@link AttentionScore} when it is not. Pikku runs it as plain function calls
- * (retried, then stored), on a schedule and on demand, and stores the latest
+ * (checked, then stored), on a schedule and on demand, and stores the latest
  * run per project and widget.
  *
  * Declare it in a `*.attention.ts` file. Its `widget` must be `<screen>.<slot>`
@@ -46,11 +46,7 @@ export const pikkuAttentionFunc = <Services = any>(config: {
   widget: string
   /** How often the stored result is refreshed: `1m`, `15m`, `2h`, `1d`. */
   every: string
-  /** How many times a check is tried. Defaults to the `ATTENTION_CHECK_RETRIES` variable. */
-  retries?: number
-  /** Milliseconds between two tries. Defaults to the `ATTENTION_RETRY_DELAY_MS` variable. */
-  retryDelay?: number
-  /** Milliseconds one try may take. Defaults to `every`, capped by the `ATTENTION_CHECK_TIMEOUT_MS` variable. */
+  /** Milliseconds one scheduled refresh (all its projects) may take. Defaults to `every`, capped by the `ATTENTION_CHECK_TIMEOUT_MS` variable. */
   timeout?: number
   /** A normal Pikku function body. `data` is `{ projectKey }`. */
   func: AttentionFuncBody<Services>
@@ -61,6 +57,6 @@ export const pikkuAttentionFunc = <Services = any>(config: {
     )
   }
   attentionSchedule(config.widget, config.every)
-  const { widget, every, retries, retryDelay, timeout, func } = config
-  return { widget, every, retries, retryDelay, timeout, func }
+  const { widget, every, timeout, func } = config
+  return { widget, every, timeout, func }
 }

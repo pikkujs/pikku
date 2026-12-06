@@ -71,7 +71,7 @@ test('a widget with no attention func is refused', async () => {
   )
 })
 
-test('a manual refresh hands the func the full services and honours config.attention', async () => {
+test('a manual refresh hands the func the app services', async () => {
   const other = 'health.services'
   pikkuState(null, 'attention', 'meta')[other] = {
     widget: other,
@@ -79,14 +79,12 @@ test('a manual refresh hands the func the full services and honours config.atten
     schedule: '*/1 * * * *',
   }
   let seen: any
-  let calls = 0
   addAttentionFunc(
     other,
     pikkuAttentionFunc({
       widget: other,
       every: '1m',
       func: async (services: any) => {
-        calls++
         seen = services.kysely
         throw new Error('nope')
       },
@@ -95,7 +93,7 @@ test('a manual refresh hands the func the full services and honours config.atten
   const kysely = { marker: true }
   pikkuState(null, 'package', 'singletonServices', {
     kysely,
-    config: { attention: { checkRetries: 2, retryDelayMs: 0 } },
+    config: {},
   } as never)
   const result = await refreshAttention.func(
     { attentionResults } as never,
@@ -107,7 +105,6 @@ test('a manual refresh hands the func the full services and honours config.atten
     kysely,
     'the func saw the app services, not just the addon ones'
   )
-  assert.equal(calls, 2, 'config.attention.checkRetries was honoured')
   assert.equal(result?.status, 'failed')
   assert.equal(result?.error, 'nope')
 })
