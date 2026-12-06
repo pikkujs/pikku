@@ -48,14 +48,14 @@
  *                              carries widget, every and the schedule;
  *                              #pikku/attention is typed with the project's
  *                              services, and loading the bootstrap registers
- *                              the func, its workflow and its schedule, and
- *                              the scheduled task runs and starts the
- *                              workflow for each watched project
+ *                              the func and its schedule (no workflow), and
+ *                              the scheduled task runs and stores a result
+ *                              for each watched project
  *  18b. wiring the workflow
  *      queues before singleton
  *      services exist        → neither throws nor warns that per-workflow
- *                              queues are missing: the attention workflow
- *                              runs on the shared queue by design
+ *                              queues are missing, and the attention func
+ *                              has no workflow meta
  *  19. an attention widget on
  *      a screen or slot the
  *      plugin does not arrange → an error naming the plugin, and the build
@@ -582,23 +582,16 @@ const { getAttentionFuncs, InMemoryAttentionResultStore } = await import('@pikku
 const { runScheduledTask } = await import('@pikku/core/scheduler')
 const attentionResults = new InMemoryAttentionResultStore()
 await attentionResults.watch('p1', 'health.verdict')
-const started = []
 pikkuState(null, 'package', 'singletonServices', {
   logger: { info() {}, warn() {}, error() {}, debug() {} },
   attentionResults,
-  workflowService: {
-    startWorkflow: async (name, input) => {
-      started.push(name + ':' + input.projectKey)
-      return { runId: 'r1' }
-    },
-  },
 })
 await runScheduledTask({ name: 'attention.health.verdict.refresh' })
 console.log(JSON.stringify({
   funcs: [...getAttentionFuncs().keys()],
   workflow: pikkuState(null, 'workflows', 'meta')['attention.health.verdict']?.name ?? null,
   schedule: pikkuState(null, 'scheduler', 'tasks').get('attention.health.verdict.refresh')?.schedule ?? null,
-  refreshed: started,
+  stored: (await attentionResults.get('p1', 'health.verdict'))?.status ?? null,
 }))`,
   ],
   { cwd: here, encoding: 'utf8' }
@@ -609,24 +602,24 @@ if (
   registration !==
     JSON.stringify({
       funcs: ['health.verdict'],
-      workflow: 'attention.health.verdict',
+      workflow: null,
       schedule: '*/1 * * * *',
-      refreshed: ['attention.health.verdict:p1'],
+      stored: 'attention',
     })
 ) {
   fail(
-    'loading the bootstrap did not register the attention func, its workflow and a schedule that runs',
+    'loading the bootstrap did not register the attention func and a schedule that runs and stores a result',
     `${registered.stdout}${registered.stderr}`
   )
 }
 console.log(
-  '✓ #pikku/attention is typed, and the bootstrap registers the workflow and a schedule that runs'
+  '✓ #pikku/attention is typed, and the bootstrap registers the func and a schedule that runs and stores a result (no workflow)'
 )
 
 // A deployed entry builds its workflow service, and so wires the workflow
-// queues, before singleton services exist. The attention workflow the
-// bootstrap registered is not one the inspector gives a queue, so wiring must
-// neither throw nor warn that per-workflow queues are missing.
+// queues, before singleton services exist. An attention func is a plain
+// function and registers no workflow, so wiring must neither throw nor warn
+// that per-workflow queues are missing.
 const wiredEarly = spawnSync(
   'bun',
   [
@@ -649,7 +642,6 @@ new InMemoryWorkflowService().wireQueueWorkers()
 console.log(JSON.stringify({
   workflow: pikkuState(null, 'workflows', 'meta')['attention.health.verdict']?.name ?? null,
   error,
-  orchestrator: pikkuState(null, 'function', 'functions').has('pikkuWorkflowOrchestrator'),
   missingQueueWarning: warnings.some((w) => w.includes('no per-workflow orchestrator queues')),
 }))`,
   ],
@@ -660,19 +652,18 @@ if (
   wiredEarly.status !== 0 ||
   wiring !==
     JSON.stringify({
-      workflow: 'attention.health.verdict',
+      workflow: null,
       error: null,
-      orchestrator: true,
       missingQueueWarning: false,
     })
 ) {
   fail(
-    'wiring workflow queues before singleton services exist failed, or warned about the attention workflow',
+    'wiring workflow queues before singleton services exist failed, or warned about missing queues',
     `${wiredEarly.stdout}${wiredEarly.stderr}`
   )
 }
 console.log(
-  '✓ workflow queues wire before singleton services exist, without a missing-queue warning for an attention workflow'
+  '✓ workflow queues wire before singleton services exist, without a missing-queue warning (an attention func has no workflow)'
 )
 
 const expectAttentionError = (pattern, message) => {

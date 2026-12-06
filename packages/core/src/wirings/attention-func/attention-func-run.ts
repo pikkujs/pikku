@@ -1,4 +1,5 @@
 import { pikkuState } from '../../pikku-state.js'
+import { mapConcurrent } from '../../utils/map-concurrent.js'
 import type { PikkuWire } from '../../types/core.types.js'
 import { attentionResultStore } from './attention-func-store.js'
 import type {
@@ -12,6 +13,22 @@ import type {
 export const ATTENTION_CHECK_RETRIES = 3
 /** How long to wait between two tries of the check. */
 export const ATTENTION_RETRY_DELAY_MS = 1000
+
+/** The most a single try of the check may take, whatever `every` says. */
+export const ATTENTION_CHECK_MAX_TIMEOUT_MS = 5 * 60 * 1000
+/** How many projects a scheduled tick checks at once. */
+export const ATTENTION_REFRESH_CONCURRENCY = 4
+
+const UNIT_MS = { m: 60_000, h: 3_600_000, d: 86_400_000 } as const
+
+/** How long one try may run: the `every` interval, capped. */
+const checkTimeoutMs = (every: string): number => {
+  const match = /^(\d+)(m|h|d)$/.exec(every)
+  const interval = match
+    ? Number(match[1]) * UNIT_MS[match[2] as keyof typeof UNIT_MS]
+    : ATTENTION_CHECK_MAX_TIMEOUT_MS
+  return Math.min(interval, ATTENTION_CHECK_MAX_TIMEOUT_MS)
+}
 
 /** What the check hands the store: the score, or why there is none. */
 export type AttentionOutcome =
@@ -109,15 +126,35 @@ export const runAttention = async (
 ): Promise<AttentionResult> => {
   const attention = registered(input.widget)
   const delay = options.retryDelayMs ?? ATTENTION_RETRY_DELAY_MS
+  const timeoutMs = checkTimeoutMs(attention.every)
   let outcome: AttentionOutcome = { status: 'quiet' }
   for (let attempt = 1; attempt <= ATTENTION_CHECK_RETRIES; attempt++) {
     try {
-      outcome = await checkAttention(
-        attention,
-        services,
-        { projectKey: input.projectKey },
-        wire
-      )
+      let timer: ReturnType<typeof setTimeout> | undefined
+      const timedOut = new Promise<never>((_, reject) => {
+        timer = setTimeout(
+          () =>
+            reject(
+              new Error(
+                `Attention func '${input.widget}' did not finish within ${Math.round(timeoutMs / 1000)}s`
+              )
+            ),
+          timeoutMs
+        )
+      })
+      try {
+        outcome = await Promise.race([
+          checkAttention(
+            attention,
+            services,
+            { projectKey: input.projectKey },
+            wire
+          ),
+          timedOut,
+        ])
+      } finally {
+        clearTimeout(timer)
+      }
       break
     } catch (error: any) {
       outcome = { status: 'failed', error: error?.message ?? String(error) }
@@ -164,22 +201,26 @@ export const refreshWatchedAttention = async (
   widget: string
 ): Promise<number> => {
   const projectKeys = await attentionResultStore(services).projectKeys(widget)
-  const checks = projectKeys.map(async (projectKey) => {
-    const key = flightKey(widget, projectKey)
-    if (inFlight.has(key)) return 0
-    inFlight.add(key)
-    try {
-      await runAttention(services, wire, { projectKey, widget })
-      return 1
-    } catch (error) {
-      console.error(
-        `[pikku] Attention check '${widget}' failed to store`,
-        error
-      )
-      return 0
-    } finally {
-      inFlight.delete(key)
-    }
-  })
-  return (await Promise.all(checks)).reduce<number>((a, b) => a + b, 0)
+  const checks = await mapConcurrent(
+    projectKeys,
+    async (projectKey) => {
+      const key = flightKey(widget, projectKey)
+      if (inFlight.has(key)) return 0
+      inFlight.add(key)
+      try {
+        await runAttention(services, wire, { projectKey, widget })
+        return 1
+      } catch (error) {
+        services.logger?.error(
+          `[pikku] Attention check '${widget}' failed to store`,
+          error
+        )
+        return 0
+      } finally {
+        inFlight.delete(key)
+      }
+    },
+    { concurrency: ATTENTION_REFRESH_CONCURRENCY }
+  )
+  return checks.reduce<number>((a, b) => a + b, 0)
 }

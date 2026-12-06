@@ -196,6 +196,59 @@ describe('an attention func as plain function calls', () => {
     assert.match(result!.error!, /number from 0 to 1/)
   })
 
+  test('a check that hangs times out, is stored as failed, and frees its slot', async () => {
+    let calls = 0
+    declare(async () => {
+      calls++
+      return new Promise(() => {})
+    })
+    await store.watch('p1', 'health.verdict')
+    const count = await settle(
+      refreshWatchedAttention(
+        services(),
+        { rpc: {} } as never,
+        'health.verdict'
+      )
+    )
+    assert.equal(count, 1)
+    assert.equal(calls, 3, 'each hung try counted as a failure and was retried')
+    const stored = await store.get('p1', 'health.verdict')
+    assert.equal(stored?.status, 'failed')
+    assert.match(stored!.error!, /did not finish within 60s/)
+    const again = await settle(
+      refreshWatchedAttention(
+        services(),
+        { rpc: {} } as never,
+        'health.verdict'
+      )
+    )
+    assert.equal(
+      again,
+      1,
+      'the in-flight key was cleared, so the next tick runs'
+    )
+  })
+
+  test('a tick checks at most four projects at once', async () => {
+    let running = 0
+    let peak = 0
+    declare(async () => {
+      running++
+      peak = Math.max(peak, running)
+      await new Promise((resolve) => setImmediate(resolve))
+      running--
+      return undefined
+    })
+    for (let i = 0; i < 10; i++) await store.watch(`p${i}`, 'health.verdict')
+    const count = await refreshWatchedAttention(
+      services(),
+      { rpc: {} } as never,
+      'health.verdict'
+    )
+    assert.equal(count, 10)
+    assert.equal(peak, 4)
+  })
+
   test('a refresh starts no workflow run', async () => {
     declare(async () => ({ score: 0.2 }))
     await refresh()

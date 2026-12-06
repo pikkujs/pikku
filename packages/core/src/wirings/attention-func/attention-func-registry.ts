@@ -17,8 +17,8 @@ const registerTaskMeta = (name: string) => {
 
 /**
  * Registers an attention func under its widget id: the scheduled task that
- * refreshes it. The check runs as plain function calls, never as a workflow. Called by generated
- * code.
+ * refreshes it. The check runs as plain function calls, never as a workflow.
+ * Called by generated code.
  *
  * Skipped with a warning when the CLI recorded no metadata (attention funcs
  * must be declared in a `*.attention.ts` file).
