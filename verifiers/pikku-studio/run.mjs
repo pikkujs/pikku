@@ -529,6 +529,25 @@ console.log(
   '✓ a *.attention.ts func is discovered with its widget and schedule'
 )
 
+const addonJson = (path) =>
+  JSON.parse(readFileSync(join(here, '.pikku', 'addon', path), 'utf8'))
+const internalRPCs = addonJson('rpc/pikku-rpc-wirings-meta.internal.gen.json')
+const healthFunc = addonJson('function/pikku-functions-meta.gen.json')[
+  'healthAttention'
+]
+if (
+  'healthAttention' in internalRPCs ||
+  healthFunc?.inputSchemaName ||
+  healthFunc?.outputSchemaName ||
+  ok.output.includes('PKU463')
+) {
+  fail(
+    'an attention func was registered as an RPC, or given a contract',
+    JSON.stringify({ internalRPCs, healthFunc }, null, 2)
+  )
+}
+console.log('✓ an attention func is not an RPC and has no contract')
+
 const attentionIndex = readFileSync(
   join(here, '.pikku', 'addon', 'attention', 'index.ts'),
   'utf8'

@@ -1,0 +1,49 @@
+//! An attention func is checked like any function but is not callable by name
+//! and has no contract, as Go's `internal/analyze/attention_func_test.go` says.
+
+use pikku_inspect::analyze;
+use pikku_inspect::protocol::{Options, Request};
+
+const SOURCE: &str = r#"import { pikkuAttentionFunc, pikkuFunc } from './core.js'
+
+export const healthAttention = pikkuAttentionFunc({
+  widget: 'health.verdict',
+  every: '1m',
+  func: async ({ logger }, { projectKey }: { projectKey: string }, { rpc }) => {
+    logger.info(projectKey)
+    await rpc.invoke('ordinary')
+    return { score: 0.5 }
+  },
+})
+
+export const ordinary = pikkuFunc<void, void>({
+  func: async () => {},
+})
+"#;
+
+#[test]
+fn attention_func_is_not_an_rpc() {
+    let dir = std::env::temp_dir().join(format!("pikku-attention-func-{}", std::process::id()));
+    std::fs::create_dir_all(dir.join("src")).unwrap();
+    std::fs::write(dir.join("src/attention.ts"), SOURCE).unwrap();
+    let root = dir.canonicalize().unwrap();
+    let req = Request {
+        route_files: vec![root.join("src/attention.ts").to_string_lossy().into_owned()],
+        options: Options {
+            root_dir: root.to_string_lossy().into_owned(),
+            tsconfig: root.join("tsconfig.json").to_string_lossy().into_owned(),
+            ..Default::default()
+        },
+        changed_files: vec![],
+    };
+    let res = analyze::run(&req, None).unwrap_or_else(|e| panic!("{e}"));
+    let state = serde_json::to_value(res.state.as_ref().unwrap()).unwrap();
+
+    let meta = &state["functions"]["meta"]["healthAttention"];
+    assert!(meta.is_object(), "no meta for healthAttention");
+    assert!(meta["inputSchemaName"].is_null(), "{meta}");
+    assert!(meta["outputSchemaName"].is_null(), "{meta}");
+    assert_eq!(meta["invokes"][0], "ordinary");
+    assert!(state["rpc"]["internalMeta"]["healthAttention"].is_null());
+    assert_eq!(state["rpc"]["internalMeta"]["ordinary"], "ordinary");
+}
