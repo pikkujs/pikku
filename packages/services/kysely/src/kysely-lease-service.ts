@@ -6,6 +6,9 @@ import { requirePikkuSchema } from './schema/index.js'
 import { insertOrIgnore, isMysql } from './kysely-upsert.js'
 import { leaseSchema } from './schema/lease.schema.js'
 
+/** How many times `acquire` recreates a row a sweep deleted under it. */
+const ACQUIRE_ATTEMPTS = 3
+
 const toLease = (row: Selectable<PikkuLeaseTable>): Lease => ({
   key: row.key,
   holder: row.holder,
@@ -60,30 +63,36 @@ export class KyselyLeaseService implements LeaseService {
    * because MySQL counts rows changed, not rows matched.
    */
   async acquire(key: string, holder: string, ttlMs: number) {
-    // A sweep (`forgetReleased`) can delete the row between the insert and the
-    // update below. The update then matches nothing and the read-back finds no
-    // row, so this reports the key as taken. That is harmless: a sweep deletes
-    // only released rows of runs that ended, which nothing needs to orchestrate.
-    await this.insertIfAbsent(key, holder)
-    const now = this.nowMs()
-    await this.db
-      .updateTable('pikkuLease')
-      .set((eb) => ({
-        token: eb
-          .case()
-          .when(eb.and([eb('holder', '=', holder), eb('expiresAt', '>', now)]))
-          .then(eb.ref('token'))
-          .else(eb('token', '+', 1))
-          .end(),
-        holder,
-        expiresAt: leaseUntil(now, ttlMs),
-      }))
-      .where('key', '=', key)
-      .where((eb) =>
-        eb.or([eb('holder', '=', holder), eb('expiresAt', '<=', now)])
-      )
-      .execute()
-    return this.readHeld(key, holder)
+    for (let attempt = 1; ; attempt++) {
+      await this.insertIfAbsent(key, holder)
+      const now = this.nowMs()
+      await this.db
+        .updateTable('pikkuLease')
+        .set((eb) => ({
+          token: eb
+            .case()
+            .when(
+              eb.and([eb('holder', '=', holder), eb('expiresAt', '>', now)])
+            )
+            .then(eb.ref('token'))
+            .else(eb('token', '+', 1))
+            .end(),
+          holder,
+          expiresAt: leaseUntil(now, ttlMs),
+        }))
+        .where('key', '=', key)
+        .where((eb) =>
+          eb.or([eb('holder', '=', holder), eb('expiresAt', '<=', now)])
+        )
+        .execute()
+      const held = await this.readHeld(key, holder)
+      // A sweep (`forgetReleased`) can delete the lapsed row between the
+      // insert and the update, which then matches nothing. The key is free,
+      // not taken: a run that ended can still be unwound under its lease.
+      if (held || attempt >= ACQUIRE_ATTEMPTS || (await this.hasRow(key))) {
+        return held
+      }
+    }
   }
 
   async refresh(lease: Lease, ttlMs: number) {
@@ -155,6 +164,15 @@ export class KyselyLeaseService implements LeaseService {
       .where('expiresAt', '>', this.nowMs())
       .executeTakeFirst()
     return row ? toLease(row) : null
+  }
+
+  private async hasRow(key: string) {
+    const row = await this.db
+      .selectFrom('pikkuLease')
+      .select('key')
+      .where('key', '=', key)
+      .executeTakeFirst()
+    return row !== undefined
   }
 
   private async readHeld(key: string, holder: string, token?: number) {

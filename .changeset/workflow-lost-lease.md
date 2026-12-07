@@ -15,4 +15,4 @@ A workflow pass or step worker that lost its lease no longer records what it the
 
 A subclass of `PikkuWorkflowService` that overrides `withRunLease` should pass the lease's signal to the callback: `withRunLease(id, fn: (lost?: AbortSignal) => Promise<T>)`.
 
-`PikkuWorkflowOrchestratorInput` has a new optional `awaitedStep` (`WorkflowAwaitedStep`). A custom orchestrator worker passes it on: `orchestrateWorkflow(runId, rpcService, awaitedStep)`.
+`PikkuWorkflowOrchestratorInput` has a new optional `awaitedStep` (`WorkflowAwaitedStep`). The third argument of `orchestrateWorkflow` is now the rest of the job (`WorkflowOrchestrationOptions`: `awaitedStep` and the lease-retry mark `leaseRetry`), so a custom orchestrator worker passes them on: `orchestrateWorkflow(runId, rpcService, { awaitedStep, leaseRetry })`.

@@ -72,10 +72,11 @@ export const nullWhenStepHeld = async <T>(
 }
 
 /**
- * `holdWorkflowLease` for a run's own key. Once the pass has released it, a run
- * that is over or gone (by `service.getRun`) will never be orchestrated again, so its lease row is
- * deleted rather than left behind released. Rows this misses (a crash, a run
- * ended elsewhere) are cleared by `sweepRunLeases`.
+ * `holdWorkflowLease` for a run's own key. Once the pass has released it, the
+ * lease row of a run that is over or gone (by `service.getRun`) is deleted
+ * rather than left behind released. Rows this misses (a crash, a run ended
+ * elsewhere) are cleared by `sweepRunLeases`. A finished run can still be
+ * unwound later, by a parent undoing it; that pass takes the key afresh.
  */
 export const holdRunLease = <T>(
   service: { getRun(runId: string): Promise<{ status: string } | null> },
@@ -91,7 +92,7 @@ export const holdRunLease = <T>(
     },
   })
 
-/** A run that ended or never existed will not be orchestrated again. */
+/** A run that ended or never existed, whose lease row need not be kept. */
 export const isRunGone = (status: string | undefined): boolean =>
   status === undefined || WORKFLOW_TERMINAL_STATES.has(status)
 

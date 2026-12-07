@@ -21,16 +21,21 @@ export interface LeaseService {
   release(lease: Lease): Promise<void>
   get(key: string): Promise<Lease | null>
   /**
-   * Delete the row of a lease this holder has released, so a key that will not
-   * be taken again (a finished run) leaves nothing behind. A no-op once anyone
-   * else holds the key. A service that keeps no row for a released lease need
-   * not implement it.
+   * Delete the row of a lease this holder has released, so a key that is
+   * rarely taken again (a finished run) leaves nothing behind. A no-op once
+   * anyone else holds the key. A service that keeps no row for a released
+   * lease need not implement it.
+   *
+   * A key can still be taken after this, at any moment (a parent unwinding a
+   * finished child run), so `acquire` must treat a row deleted under it as a
+   * free key, never as a taken one.
    */
   forget?(lease: Lease): Promise<void>
   /**
    * Delete the rows of these keys that no one holds right now, whoever held
-   * them last, in one batch. For a key that will not be taken again but whose
-   * lease ended elsewhere than this holder's release (a cancelled run).
+   * them last, in one batch. For a key that is rarely taken again but whose
+   * lease ended elsewhere than this holder's release (a cancelled run). The
+   * same rule as `forget` holds for `acquire`.
    */
   forgetReleased?(keys: string[]): Promise<void>
   /**
