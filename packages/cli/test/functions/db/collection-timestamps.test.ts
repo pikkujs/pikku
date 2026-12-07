@@ -66,7 +66,7 @@ describe('the tables behind collections', () => {
   test('gain a created and an updated date, and no other table does', async () => {
     write('db/tables.ts', TABLES)
     write('db/collections.ts', COLLECTIONS)
-    const loaded = (await loadTableDeclaration(root))!
+    const loaded = (await loadTableDeclaration(root, join(root, '.pikku')))!
     const tables = loaded.schema.tables as any
     assert.deepEqual(columnsOf(tables, 'post'), [
       'id',
@@ -92,7 +92,10 @@ describe('the tables behind collections', () => {
   test('are left alone without db/collections.ts, and in an addon that ships handlers', async () => {
     write('db/tables.ts', TABLES)
     assert.deepEqual(
-      columnsOf((await loadTableDeclaration(root))!.schema.tables, 'post'),
+      columnsOf(
+        (await loadTableDeclaration(root, join(root, '.pikku')))!.schema.tables,
+        'post'
+      ),
       ['id', 'title']
     )
     write('db/collections.ts', COLLECTIONS)
@@ -101,7 +104,10 @@ describe('the tables behind collections', () => {
       JSON.stringify({ exports: { './collections': './dist/collections.js' } })
     )
     assert.deepEqual(
-      columnsOf((await loadTableDeclaration(root))!.schema.tables, 'post'),
+      columnsOf(
+        (await loadTableDeclaration(root, join(root, '.pikku')))!.schema.tables,
+        'post'
+      ),
       ['id', 'title']
     )
   })
@@ -307,7 +313,7 @@ describe('db generate and the collections it depends on', () => {
       'db/collections.ts',
       `export const collections = { post: { label: 'Posts', title: 'id', list: { columns: ['id'] } } }`
     )
-    const loaded = (await loadTableDeclaration(root))!
+    const loaded = (await loadTableDeclaration(root, join(root, '.pikku')))!
     assert.deepEqual(columnsOf(loaded.declareOnly, 'post'), ['id', 'createdAt'])
   })
 })
