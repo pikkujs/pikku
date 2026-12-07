@@ -679,13 +679,7 @@
     "getSchema",
     "validateSchema"
   ],
-  "./db": [
-    "SQLITE_ISO_NOW",
-    "defineTables",
-    "isSqliteBackfillDefault",
-    "isSqliteIsoNow",
-    "sqliteBackfillDefault"
-  ],
+  "./db": ["defineTables"],
   "./collections": [
     "collectionBasicFilterTree",
     "collectionDatetime",
@@ -699,15 +693,9 @@
     "collectionPage",
     "collectionSearchPattern",
     "collectionStamps",
-    "collectionTimestampKind",
-    "collectionTimestampKinds",
-    "collectionTimestampLabels",
     "collectionUnordered",
     "collectionUnsortable",
-    "defineCollections",
-    "findCollectionTimestamps",
-    "holdsCollectionTimestamp",
-    "withCollectionTimestamps"
+    "defineCollections"
   ],
   "./collections/sql": ["collectionSort", "collectionWhere"],
   "./dev": ["pikkuDevReloader", "reconcileAddonRegistry", "reloadGeneratedMeta"]

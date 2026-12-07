@@ -116,8 +116,8 @@ import { snakeCase } from './snake-case.js'
 import {
   collectionTimestampKind,
   findCollectionTimestamps,
-} from '@pikku/core/collections'
-import { sqliteBackfillDefault } from '@pikku/core/db'
+  sqliteBackfillDefault,
+} from './collection-timestamps.js'
 
 // ─── Resolved DB descriptors ─────────────────────────────────────────────────
 

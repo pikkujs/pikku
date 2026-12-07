@@ -7,11 +7,14 @@ import type {
   TableAnnotations,
   TablesDeclaration,
 } from '@pikku/core/db'
-import { withCollectionTimestamps } from '@pikku/core/collections'
-import { isSqliteBackfillDefault, isSqliteIsoNow } from '@pikku/core/db'
 import { compileTables, type PikkuSchema } from '@pikku/kysely'
 import { loadFreshUserModule } from '../commands/load-user-project.js'
 import { collectionTableNames } from './collection-tables.js'
+import {
+  isSqliteBackfillDefault,
+  isSqliteIsoNow,
+  withCollectionTimestamps,
+} from './collection-timestamps.js'
 import type { ColumnInfo } from './db-introspector.js'
 import { APP_TABLES_SOURCE } from './migration-provenance.js'
 import { ZOD_FORMATS } from './zod-codegen.js'

@@ -2,14 +2,16 @@
  * What `describeCollections` answers for a caller who holds everything. The generated
  * function narrows it to what its caller may do.
  */
+import type {
+  CollectionDescription,
+  CollectionFieldDescription,
+  CollectionFilterOperator,
+  CollectionSystemFieldDescription,
+} from '@pikku/core/collections'
 import {
   collectionTimestampKinds,
   collectionTimestampLabels,
-  type CollectionDescription,
-  type CollectionFieldDescription,
-  type CollectionFilterOperator,
-  type CollectionSystemFieldDescription,
-} from '@pikku/core/collections'
+} from '../../db/collection-timestamps.js'
 import type {
   CollectionColumn,
   CollectionsModel,

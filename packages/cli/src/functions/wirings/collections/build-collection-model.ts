@@ -3,17 +3,19 @@
  * generator works from. Pure: whatever is refused here fails the build.
  */
 import {
-  collectionTimestampKinds,
-  collectionTimestampLabels,
   collectionListable,
   collectionListSettings,
-  findCollectionTimestamps,
-  holdsCollectionTimestamp,
   type CollectionImageType,
   type CollectionInputKind,
   type CollectionTimestamps,
 } from '@pikku/core/collections'
 import type { TablesDeclaration } from '@pikku/core/db'
+import {
+  collectionTimestampKinds,
+  collectionTimestampLabels,
+  findCollectionTimestamps,
+  holdsCollectionTimestamp,
+} from '../../db/collection-timestamps.js'
 import type {
   CollectionCheck,
   CollectionColumn,

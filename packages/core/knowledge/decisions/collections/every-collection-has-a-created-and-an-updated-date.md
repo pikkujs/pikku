@@ -46,18 +46,20 @@ a `now` default becomes there. An insert that omits the column later gets that s
 stale default, so only the generated writes (which always stamp) and a table created
 from scratch have the live one. Postgres takes `now()` and backfills with it.
 
-The helpers live in `@pikku/core/collections` and are pure: the generated code
-imports `collectionStamps` instead of writing the logic out per collection.
+Only `collectionStamps` lives in `@pikku/core/collections`, because the generated
+code calls it at run time instead of writing the logic out per collection. The
+rest is build work and lives in the CLI (`packages/cli/src/functions/db/collection-timestamps.ts`):
+core does not ship schema transformation a deployed app never runs.
 
 The SQLite literal is written in the same ISO form the generated writes stamp, so
 backfilled and new rows sort alike. A table that already has a column named like a
 date but not typed as a timestamp or text is refused by the build, and an `edit`
 entry for either date is dropped.
 
-Date detection is one implementation, in `@pikku/core/collections`
+Date detection is one implementation, in the CLI's `collection-timestamps.ts`
 (`collectionTimestampKind`, `holdsCollectionTimestamp`, which takes the column
-declaration and judges text by its length too); the sqlite helpers are internal to
-`@pikku/core/db`. The CLI calls them and keeps no copy. On SQLite a collection
+declaration and judges text by its length too), next to the sqlite helpers.
+`pikku db generate` and the collections build both call it. On SQLite a collection
 table's dates default to ISO text (`strftime('%Y-%m-%dT%H:%M:%fZ','now')`, also
 the update trigger's value) so every stored date sorts as text. The drift check
 accepts that default, the old `CURRENT_TIMESTAMP` and the backfill literal only on

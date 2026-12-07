@@ -18,7 +18,8 @@ rules out a generic query engine, a record editor or an upload route in core: th
 generated functions are ordinary Pikku functions, so scopes, permissions,
 validation and `pikku all --security` apply to them as to any other.
 
-The exception is small and pure: the created and updated date helpers
-(`withCollectionTimestamps`, `findCollectionTimestamps`, `collectionStamps`) live
-here because the CLI and the generated code both call them. They run no query.
+The exception is small and pure: `collectionStamps`, the created and updated
+date values a generated write sets, lives here because the generated code calls
+it at run time. It runs no query. Adding the date columns to the tables and
+recognising a date column is build work, so it lives in the CLI.
 See [every collection has a created and an updated date](every-collection-has-a-created-and-an-updated-date.md).

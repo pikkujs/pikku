@@ -1,6 +1,6 @@
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { withCollectionTimestamps } from '@pikku/core/collections'
+import { withCollectionTimestamps } from '../../../../src/functions/db/collection-timestamps.js'
 import { buildCollectionsModel } from '../../../../src/functions/wirings/collections/build-collection-model.js'
 import { describeCollectionsModel } from '../../../../src/functions/wirings/collections/collection-description.js'
 import { serializeCollectionFunctions } from '../../../../src/functions/wirings/collections/serialize-collection-functions.js'
