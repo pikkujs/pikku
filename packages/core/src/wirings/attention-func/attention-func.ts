@@ -46,7 +46,7 @@ export const pikkuAttentionFunc = <Services = any>(config: {
   widget: string
   /** How often the stored result is refreshed: `1m`, `15m`, `2h`, `1d`. */
   every: string
-  /** Milliseconds one scheduled refresh (all its projects) may take. Defaults to `every`, capped by the `ATTENTION_CHECK_TIMEOUT_MS` variable. */
+  /** Milliseconds one check of one project may take on the timer. Defaults to `every`, capped by the `ATTENTION_CHECK_TIMEOUT_MS` variable. */
   timeout?: number
   /** A normal Pikku function body. `data` is `{ projectKey }`. */
   func: AttentionFuncBody<Services>

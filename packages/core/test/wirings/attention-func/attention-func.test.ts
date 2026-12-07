@@ -8,11 +8,10 @@ import {
 } from '../../../src/wirings/attention-func/attention-func.js'
 import { attentionSettings } from '../../../src/wirings/attention-func/attention-config.js'
 import { addAttentionFunc } from '../../../src/wirings/attention-func/attention-func-registry.js'
-import { runScheduledTask } from '../../../src/wirings/scheduler/scheduler-runner.js'
 import {
   getAttention,
   refreshAttention,
-  refreshWatchedAttention,
+  refreshDueAttention,
 } from '../../../src/wirings/attention-func/attention-func-run.js'
 import { InMemoryAttentionResultStore } from '../../../src/wirings/attention-func/attention-func-store.js'
 import type { PikkuAttentionFunc } from '../../../src/wirings/attention-func/attention-func.types.js'
@@ -79,14 +78,19 @@ describe('an attention func as plain function calls', () => {
 
   const declare = (
     func: PikkuAttentionFunc['func'],
-    widget = 'health.verdict'
+    widget = 'health.verdict',
+    options: { every?: string; timeout?: number } = {}
   ) => {
+    const every = options.every ?? '1m'
     pikkuState(null, 'attention', 'meta')[widget] = {
       widget,
-      every: '1m',
-      schedule: '*/1 * * * *',
+      every,
+      schedule: attentionSchedule(widget, every),
     }
-    addAttentionFunc(widget, pikkuAttentionFunc({ widget, every: '1m', func }))
+    addAttentionFunc(
+      widget,
+      pikkuAttentionFunc({ widget, every, timeout: options.timeout, func })
+    )
   }
 
   beforeEach(() => {
@@ -104,7 +108,7 @@ describe('an attention func as plain function calls', () => {
         return { runId: 'x' }
       },
     }
-    mock.timers.enable({ apis: ['setTimeout'] })
+    mock.timers.enable({ apis: ['setTimeout', 'Date'], now: Date.now() })
   })
 
   afterEach(() => {
@@ -192,41 +196,124 @@ describe('an attention func as plain function calls', () => {
     assert.match(result!.error!, /number from 0 to 1/)
   })
 
-  const taskName = 'attention.health.verdict.refresh'
-  const tick = () => settle(runScheduledTask({ name: taskName }))
+  const tick = () =>
+    settle(refreshDueAttention(services(), { rpc: {} } as never))
 
-  test('a refresh that hangs fails the run and aborts the check', async () => {
+  /** A tick that returns without advancing the clock, so nothing falls due or times out. */
+  const tickNow = () => refreshDueAttention(services(), { rpc: {} } as never)
+
+  const stored = (projectKey = 'p1', widget = 'health.verdict') =>
+    store.get(projectKey, widget)
+
+  test('a check that hangs is stored failed and aborted', async () => {
     let signal: AbortSignal | undefined
     declare(async (_s, _d, wire) => {
       signal = wire.signal
       return hang(wire)
     })
     await store.watch('p1', 'health.verdict')
-    await assert.rejects(tick(), /did not finish within 60000ms/)
+    await tick()
+    assert.match((await stored())!.error!, /did not finish within 60000ms/)
     assert.equal(signal?.aborted, true)
   })
 
-  test('a tick is skipped while the previous one is running, even after it timed out', async () => {
+  test('a check that ignores its abort is not started again until it settles, and holds up nothing else', async () => {
     let calls = 0
     const finish: Array<() => void> = []
+    declare(
+      async () => {
+        calls++
+        await new Promise<void>((resolve) => finish.push(resolve))
+        return undefined
+      },
+      'health.stuck',
+      { timeout: 2000 }
+    )
+    declare(async () => ({ score: 0.1 }))
+    services().variables = { get: async () => '1' }
+    await store.watch('p1', 'health.stuck')
+    await store.watch('p1', 'health.verdict')
+    await tick()
+    assert.equal(
+      (await stored())?.status,
+      'attention',
+      'the slot was given back'
+    )
+    mock.timers.tick(120_000)
+    await tick()
+    assert.equal(calls, 1, 'no second copy beside the abandoned one')
+    finish.forEach((resolve) => resolve())
+    await new Promise((resolve) => setImmediate(resolve))
+    assert.match(
+      (await stored('p1', 'health.stuck'))!.error!,
+      /did not finish/,
+      'a late answer does not overwrite the failure'
+    )
+    mock.timers.tick(120_000)
+    await tick()
+    assert.equal(calls, 2)
+    finish.forEach((resolve) => resolve())
+    await new Promise((resolve) => setImmediate(resolve))
+  })
+
+  test('a later tick does not start a check that is still running', async () => {
+    let calls = 0
+    let finish!: () => void
     declare(async () => {
       calls++
-      await new Promise<void>((resolve) => finish.push(resolve))
+      await new Promise<void>((resolve) => (finish = resolve))
       return undefined
     })
     await store.watch('p1', 'health.verdict')
-    await assert.rejects(tick(), /did not finish/)
-    await assert.rejects(tick(), (e: any) => {
-      assert.equal(e.name, 'ScheduledTaskSkippedError')
-      return true
+    const first = tickNow()
+    await new Promise((resolve) => setImmediate(resolve))
+    assert.equal(await tickNow(), 0)
+    finish()
+    assert.equal(await first, 1)
+    assert.equal(calls, 1)
+  })
+
+  test('a check stays in flight until its result is stored', async () => {
+    let calls = 0
+    declare(async () => void calls++)
+    await store.watch('p1', 'health.verdict')
+    const put = store.put.bind(store)
+    let save!: () => void
+    const saving = new Promise<void>((resolve) => (save = resolve))
+    store.put = async (result) => {
+      await saving
+      await put(result)
+    }
+    const first = tickNow()
+    await new Promise((resolve) => setImmediate(resolve))
+    const second = tickNow()
+    await new Promise((resolve) => setImmediate(resolve))
+    save()
+    await Promise.all([first, second])
+    assert.equal(calls, 1)
+  })
+
+  test('a tick checks only what is older than its every', async () => {
+    const seen: string[] = []
+    declare(async () => void seen.push('minute'))
+    declare(async () => void seen.push('quarter'), 'health.slow', {
+      every: '15m',
     })
-    assert.equal(calls, 1, 'no second copy started beside the abandoned one')
-    finish.forEach((resolve) => resolve())
-    await new Promise((resolve) => setImmediate(resolve))
-    await assert.rejects(tick(), /did not finish/)
-    assert.equal(calls, 2, 'once the abandoned run settled, the tick runs')
-    finish.forEach((resolve) => resolve())
-    await new Promise((resolve) => setImmediate(resolve))
+    await store.watch('p1', 'health.verdict')
+    await store.watch('p1', 'health.slow')
+    await tickNow()
+    assert.deepEqual(seen.sort(), ['minute', 'quarter'], 'never run is due')
+    seen.length = 0
+    mock.timers.tick(20_000)
+    await tickNow()
+    assert.deepEqual(seen, [])
+    mock.timers.tick(39_000)
+    await tickNow()
+    assert.deepEqual(seen, ['minute'], 'a 1m func runs on the next minute')
+    seen.length = 0
+    mock.timers.tick(14 * 60_000)
+    await tickNow()
+    assert.deepEqual(seen.sort(), ['minute', 'quarter'])
   })
 
   test('a project that throws is stored failed and the others still run', async () => {
@@ -252,7 +339,7 @@ describe('an attention func as plain function calls', () => {
     )
   })
 
-  test('a tick checks at most four projects at once', async () => {
+  test('at most four checks run at once, across widgets', async () => {
     let running = 0
     let peak = 0
     declare(async () => {
@@ -262,12 +349,18 @@ describe('an attention func as plain function calls', () => {
       running--
       return undefined
     })
-    for (let i = 0; i < 10; i++) await store.watch(`p${i}`, 'health.verdict')
-    const count = await refreshWatchedAttention(
-      services(),
-      { rpc: {} } as never,
-      'health.verdict'
-    )
+    declare(async () => {
+      running++
+      peak = Math.max(peak, running)
+      await new Promise((resolve) => setImmediate(resolve))
+      running--
+      return undefined
+    }, 'health.other')
+    for (let i = 0; i < 5; i++) {
+      await store.watch(`p${i}`, 'health.verdict')
+      await store.watch(`p${i}`, 'health.other')
+    }
+    const count = await tickNow()
     assert.equal(count, 10)
     assert.equal(peak, 4)
   })
@@ -293,31 +386,22 @@ describe('an attention func as plain function calls', () => {
       assert.equal((await attentionSettings(services())).refreshConcurrency, 4)
     })
 
-    test('ATTENTION_CHECK_TIMEOUT_MS bounds the scheduled refresh', async () => {
+    test('ATTENTION_CHECK_TIMEOUT_MS bounds a due check', async () => {
       declare((_s, _d, wire) => hang(wire))
       setVariables({ ATTENTION_CHECK_TIMEOUT_MS: '5000' })
       await store.watch('p1', 'health.verdict')
-      await assert.rejects(tick(), /did not finish within 5000ms/)
+      await tick()
+      assert.match((await stored())!.error!, /did not finish within 5000ms/)
     })
 
     test('a declared timeout beats the variable', async () => {
-      pikkuState(null, 'attention', 'meta')['health.verdict'] = {
-        widget: 'health.verdict',
-        every: '1m',
-        schedule: '*/1 * * * *',
-      }
-      addAttentionFunc(
-        'health.verdict',
-        pikkuAttentionFunc({
-          widget: 'health.verdict',
-          every: '1m',
-          timeout: 2000,
-          func: (_s, _d, wire) => hang(wire),
-        })
-      )
+      declare((_s, _d, wire) => hang(wire), 'health.verdict', {
+        timeout: 2000,
+      })
       setVariables({ ATTENTION_CHECK_TIMEOUT_MS: '5000' })
       await store.watch('p1', 'health.verdict')
-      await assert.rejects(tick(), /did not finish within 2000ms/)
+      await tick()
+      assert.match((await stored())!.error!, /did not finish within 2000ms/)
     })
 
     test('ATTENTION_REFRESH_CONCURRENCY changes how many projects run at once', async () => {
@@ -332,11 +416,7 @@ describe('an attention func as plain function calls', () => {
         return undefined
       })
       for (let i = 0; i < 6; i++) await store.watch(`p${i}`, 'health.verdict')
-      await refreshWatchedAttention(
-        services(),
-        { rpc: {} } as never,
-        'health.verdict'
-      )
+      await tickNow()
       assert.equal(peak, 2)
     })
   })
@@ -373,7 +453,7 @@ describe('an attention func as plain function calls', () => {
     assert.equal((await store.get('p1', 'health.verdict'))?.status, 'quiet')
   })
 
-  test('the schedule refreshes every project that asked, and no other', async () => {
+  test('a tick refreshes every project that asked, and no other', async () => {
     const seen: string[] = []
     declare(async (_s, data) => {
       seen.push(data.projectKey)
@@ -382,43 +462,15 @@ describe('an attention func as plain function calls', () => {
     await refresh('p1')
     await refresh('p2')
     seen.length = 0
-    const count = await settle(
-      refreshWatchedAttention(
-        services(),
-        { rpc: {} } as never,
-        'health.verdict'
-      )
-    )
-    assert.equal(count, 2)
+    mock.timers.tick(60_000)
+    assert.equal(await tickNow(), 2)
     assert.deepEqual(seen.sort(), ['p1', 'p2'])
     assert.deepEqual(workflowStarts, [])
   })
 
-  test('the attention task is wired with a timeout and no overlap', () => {
+  test('registering a func schedules nothing', () => {
     declare(async () => undefined)
-    const task = pikkuState(null, 'scheduler', 'tasks').get(taskName)
-    assert.equal(task?.overlap, false)
-    assert.equal(typeof task?.timeout, 'function')
-  })
-
-  test('the schedule is wired from every', () => {
-    declare(async () => undefined)
-    const task = pikkuState(null, 'scheduler', 'tasks').get(
-      'attention.health.verdict.refresh'
-    )
-    assert.equal(task?.schedule, '*/1 * * * *')
-  })
-
-  test('the scheduled task runs through the scheduler and stores a result', async () => {
-    declare(async (_s, data) => ({ score: 0.6, reason: data.projectKey }))
-    await store.watch('p1', 'health.verdict')
-    await tick()
-    const stored = await getAttention(services(), {
-      projectKey: 'p1',
-      widget: 'health.verdict',
-    })
-    assert.equal(stored?.status, 'attention')
-    assert.deepEqual(stored?.score, { score: 0.6, reason: 'p1' })
+    assert.equal(pikkuState(null, 'scheduler', 'tasks').size, 0)
   })
 
   test('a widget with no registered func cannot be read or refreshed', async () => {
@@ -453,11 +505,6 @@ describe('an attention func as plain function calls', () => {
     )
     assert.equal(
       pikkuState(null, 'attention', 'meta')[widget]?.schedule,
-      '*/15 * * * *'
-    )
-    assert.equal(
-      pikkuState(null, 'scheduler', 'tasks').get(`attention.${widget}.refresh`)
-        ?.schedule,
       '*/15 * * * *'
     )
   })

@@ -297,7 +297,8 @@
     "getAttentionFuncs",
     "getAttentionFuncsMeta",
     "pikkuAttentionFunc",
-    "refreshAttention"
+    "refreshAttention",
+    "refreshDueAttention"
   ],
   "./analytics": [
     "AnalyticsSinkRegistry",

@@ -37,7 +37,7 @@ export type PikkuAttentionFunc<Services = any> = {
   widget: string
   /** How often the stored result is refreshed, as a duration: `1m`, `15m`, `2h`, `1d`. */
   every: string
-  /** Overrides `ATTENTION_CHECK_TIMEOUT_MS` for this func: how long one scheduled refresh may take, in milliseconds. */
+  /** Overrides `ATTENTION_CHECK_TIMEOUT_MS` for this func: how long one check of one project may take on the timer, in milliseconds. */
   timeout?: number
   func: AttentionFuncBody<Services>
 }
@@ -64,9 +64,9 @@ export type AttentionFuncMeta = Record<
 export type AttentionStatus = 'attention' | 'quiet' | 'failed'
 
 /** The latest stored run of one attention func for one project. */
-export type AttentionResult = {
+export type AttentionResult<Widget extends string = string> = {
   projectKey: string
-  widget: string
+  widget: Widget
   status: AttentionStatus
   /** Set when `status` is `attention`. */
   score?: AttentionScore

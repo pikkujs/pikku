@@ -2917,6 +2917,18 @@
         "zod": "^4",
       },
     },
+    "verifiers/pikku-studio/host": {
+      "name": "@pikku/verifiers-pikku-studio-host",
+      "version": "1.0.0",
+      "devDependencies": {
+        "@pikku/cli": "workspace:*",
+        "@pikku/core": "workspace:*",
+        "@pikku/verifiers-pikku-studio": "workspace:*",
+        "@standard-schema/spec": "^1.1.0",
+        "@types/node": "^26",
+        "zod": "^4",
+      },
+    },
     "verifiers/product-hooks": {
       "name": "@pikku/verifiers-product-hooks",
       "dependencies": {
@@ -4460,6 +4472,8 @@
     "@pikku/verifiers-package-markers": ["@pikku/verifiers-package-markers@workspace:verifiers/package-markers"],
 
     "@pikku/verifiers-pikku-studio": ["@pikku/verifiers-pikku-studio@workspace:verifiers/pikku-studio"],
+
+    "@pikku/verifiers-pikku-studio-host": ["@pikku/verifiers-pikku-studio-host@workspace:verifiers/pikku-studio/host"],
 
     "@pikku/verifiers-product-hooks": ["@pikku/verifiers-product-hooks@workspace:verifiers/product-hooks"],
 

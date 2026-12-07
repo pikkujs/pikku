@@ -239,7 +239,7 @@ export const LEAF_EDITORIAL: Record<string, LeafEditorial> = {
     step: 'enhance it',
     skill: 'pikku-addon-screens',
     summary:
-      "Says whether one widget of an addon's arranged screens needs a look. `pikkuAttentionFunc({ widget, every, func })` in a `*.attention.ts` file returns nothing when all is fine, or `{ score, verdict?, reason?, impact?, since? }`. Pikku runs it as plain function calls (retried, then stored) on its `every` schedule and on demand, and stores the latest run per project and widget with `updatedAt`.",
+      "Says whether one widget of an addon's arranged screens needs a look. `pikkuAttentionFunc({ widget, every, func })` in a `*.attention.ts` file returns nothing when all is fine, or `{ score, verdict?, reason?, impact?, since? }`. An app with `scaffold.attention` runs it, on demand and from one timer when the stored run is older than `every`, and keeps the latest run per project and widget with `updatedAt`.",
   },
   scenarios: {
     step: 'test it',

@@ -1,0 +1,19 @@
+{
+  "name": "@pikku/verifiers-pikku-studio-host",
+  "version": "1.0.0",
+  "type": "module",
+  "private": true,
+  "description": "An app that wires the pikku-studio addon and runs its attention funcs",
+  "imports": {
+    "#pikku/*.js": "./.pikku/*.ts",
+    "#pikku/*": "./.pikku/*/index.ts"
+  },
+  "devDependencies": {
+    "@pikku/cli": "workspace:*",
+    "@pikku/core": "workspace:*",
+    "@pikku/verifiers-pikku-studio": "workspace:*",
+    "@standard-schema/spec": "^1.1.0",
+    "@types/node": "^26",
+    "zod": "^4"
+  }
+}

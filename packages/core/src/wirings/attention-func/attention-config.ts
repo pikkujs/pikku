@@ -1,8 +1,8 @@
 /** How attention checks run. Every field is optional in `config.attention`. */
 export type AttentionConfig = {
-  /** The most one scheduled refresh may take, in milliseconds, whatever `every` says. */
+  /** The most one check on the timer may take, in milliseconds, whatever `every` says. */
   checkMaxTimeoutMs: number
-  /** How many projects a scheduled tick checks at once. */
+  /** How many checks the timer runs at once. */
   refreshConcurrency: number
 }
 

@@ -28,6 +28,7 @@ import {
   defaultScaffoldDir,
 } from './project-packages.js'
 import { PikkuCLIConfigError } from './pikku-cli-config-error.js'
+import { assertAddonScaffoldsNothing } from './assert-addon-scaffolds-nothing.js'
 import { assertKnownConfigKeys } from './config-keys.js'
 import { assertContentConfig } from './content-buckets.js'
 import { normalizeEnvironments } from './normalize-environments.js'
@@ -519,6 +520,7 @@ const assertBackendsDeclared = (
   assertMetaLocaleNotSpelledLocale(config)
   assertKnownConfigKeys(config, file)
   assertContentConfig(config, file)
+  assertAddonScaffoldsNothing(config, file)
 
   // An addon is a package other projects wire, not a server; it builds no backend.
   // A main or addon package of a root project is run for that root,

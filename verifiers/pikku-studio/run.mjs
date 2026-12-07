@@ -48,8 +48,8 @@
  *                              carries widget, every and the schedule;
  *                              #pikku/attention is typed with the project's
  *                              services, and loading the bootstrap registers
- *                              the func and its schedule (no workflow), and
- *                              the scheduled task runs and stores a result
+ *                              the func and schedules nothing (that is
+ *                              scaffold.attention's one timer)
  *                              for each watched project
  *  18b. wiring the workflow
  *      queues before singleton
@@ -579,19 +579,10 @@ const registered = spawnSync(
     `await import('./.pikku/addon/pikku-bootstrap.gen.ts')
 const { pikkuState } = await import('@pikku/core/state')
 const { getAttentionFuncs, InMemoryAttentionResultStore } = await import('@pikku/core/attention-func')
-const { runScheduledTask } = await import('@pikku/core/scheduler')
-const attentionResults = new InMemoryAttentionResultStore()
-await attentionResults.watch('p1', 'health.verdict')
-pikkuState(null, 'package', 'singletonServices', {
-  logger: { info() {}, warn() {}, error() {}, debug() {} },
-  attentionResults,
-})
-await runScheduledTask({ name: 'attention.health.verdict.refresh' })
 console.log(JSON.stringify({
   funcs: [...getAttentionFuncs().keys()],
   workflow: pikkuState(null, 'workflows', 'meta')['attention.health.verdict']?.name ?? null,
-  schedule: pikkuState(null, 'scheduler', 'tasks').get('attention.health.verdict.refresh')?.schedule ?? null,
-  stored: (await attentionResults.get('p1', 'health.verdict'))?.status ?? null,
+  scheduled: [...pikkuState(null, 'scheduler', 'tasks').keys()].filter((name) => /attention/i.test(name)),
 }))`,
   ],
   { cwd: here, encoding: 'utf8' }
@@ -603,17 +594,16 @@ if (
     JSON.stringify({
       funcs: ['health.verdict'],
       workflow: null,
-      schedule: '*/1 * * * *',
-      stored: 'attention',
+      scheduled: [],
     })
 ) {
   fail(
-    'loading the bootstrap did not register the attention func and a schedule that runs and stores a result',
+    'without scaffold.attention the bootstrap did not register the attention func, or scheduled something',
     `${registered.stdout}${registered.stderr}`
   )
 }
 console.log(
-  '✓ #pikku/attention is typed, and the bootstrap registers the func and a schedule that runs and stores a result (no workflow)'
+  '✓ #pikku/attention is typed, and the bootstrap registers the func without a workflow or a schedule'
 )
 
 // A deployed entry builds its workflow service, and so wires the workflow
@@ -666,77 +656,109 @@ console.log(
   '✓ workflow queues wire before singleton services exist, without a missing-queue warning (an attention func has no workflow)'
 )
 
-const scaffoldDir = join(here, 'src', 'scaffold')
-try {
-  withFile(
-    join(here, 'pikku.config.json'),
-    (source) =>
-      JSON.stringify(
-        { ...JSON.parse(source), scaffold: { attention: true } },
-        null,
-        2
-      ),
-    () => {
-      const scaffolded = pikkuAll()
-      if (scaffolded.status !== 0 || scaffolded.output.includes('PKU463')) {
-        fail(
-          'pikku all failed, or left a contract without a schema, with scaffold.attention on',
-          scaffolded.output
-        )
-      }
-      const variables = readFileSync(
-        join(here, '.pikku/addon/variables/pikku-variables-meta.gen.json'),
-        'utf8'
-      )
-      const rpcs = readFileSync(
-        join(here, '.pikku/addon/rpc/pikku-rpc-wirings-meta.internal.gen.json'),
-        'utf8'
-      )
-      for (const name of ['getAttention', 'refreshAttention']) {
-        if (!(name in JSON.parse(rpcs))) {
-          fail(`scaffold.attention did not generate ${name}`, rpcs)
-        }
-      }
-      const called = spawnSync(
-        'bun',
-        [
-          '-e',
-          `await import('./.pikku/addon/pikku-bootstrap.gen.ts')
+// The addon only declares attention funcs. The app in host/ wires it, turns
+// scaffold.attention on, and so runs them.
+const configPath = join(here, 'pikku.config.json')
+withFile(
+  configPath,
+  (source) =>
+    JSON.stringify(
+      { ...JSON.parse(source), scaffold: { attention: true } },
+      null,
+      2
+    ),
+  () => {
+    const result = pikkuAll()
+    if (
+      result.status === 0 ||
+      !result.output.includes('A scaffold belongs in the app')
+    ) {
+      fail('an addon with scaffold.attention was not refused', result.output)
+    }
+  }
+)
+rmSync(join(here, 'src', 'scaffold'), { recursive: true, force: true })
+expectPasses(
+  'the addon did not build again after scaffold.attention was removed'
+)
+console.log('✓ an addon that sets scaffold.attention is refused')
+
+const hostDir = join(here, 'host')
+const inHost = (file, args) => {
+  const result = spawnSync(file, args, { cwd: hostDir, encoding: 'utf8' })
+  return { ...result, output: `${result.stdout}${result.stderr}` }
+}
+const host = inHost('node', [PIKKU, 'all'])
+if (host.status !== 0 || host.output.includes('PKU463')) {
+  fail(
+    'pikku all failed in the app, or left a contract without a schema',
+    host.output
+  )
+}
+const hostTsc = inHost(TSC, ['--noEmit', '-p', 'tsconfig.json'])
+if (hostTsc.status !== 0) {
+  fail('the generated attention code does not type-check', hostTsc.output)
+}
+const hostJson = (path) =>
+  JSON.parse(readFileSync(join(hostDir, '.pikku', path), 'utf8'))
+const widgets = hostJson('schemas/schemas/GetAttentionInput.schema.json')
+  .properties?.widget?.enum
+if (JSON.stringify(widgets) !== JSON.stringify(['health.verdict'])) {
+  fail(
+    "getAttention does not take only the wired addon's widget ids",
+    JSON.stringify(widgets)
+  )
+}
+const variables = readFileSync(
+  join(hostDir, '.pikku/variables/pikku-variables-meta.gen.json'),
+  'utf8'
+)
+for (const id of [
+  'ATTENTION_CHECK_TIMEOUT_MS',
+  'ATTENTION_REFRESH_CONCURRENCY',
+]) {
+  if (!variables.includes(id)) {
+    fail(`scaffold.attention did not declare ${id}`, variables)
+  }
+}
+const ran = inHost('bun', [
+  '-e',
+  `await import('./.pikku/pikku-bootstrap.gen.ts')
 const { getAttention, refreshAttention } = await import('./src/scaffold/attention/attention.gen.ts')
+const { pikkuState } = await import('@pikku/core/state')
+const { runScheduledTask } = await import('@pikku/core/scheduler')
 const { InMemoryAttentionResultStore } = await import('@pikku/core/attention-func')
-const services = { attentionResults: new InMemoryAttentionResultStore() }
+const attentionResults = new InMemoryAttentionResultStore()
+const services = { attentionResults, logger: { info() {}, warn() {}, error() {}, debug() {} } }
+pikkuState(null, 'package', 'singletonServices', services)
 const input = { projectKey: 'p1', widget: 'health.verdict' }
 const before = await getAttention.func(services, input, {})
 await refreshAttention.func(services, input, { rpc: {} })
-const after = await getAttention.func(services, input, {})
-console.log(JSON.stringify({ before, after: after?.status }))`,
-        ],
-        { cwd: here, encoding: 'utf8' }
-      )
-      if (
-        called.stdout.trim().split('\n').at(-1) !==
-        JSON.stringify({ before: null, after: 'attention' })
-      ) {
-        fail(
-          'the generated getAttention and refreshAttention do not read and refresh',
-          `${called.stdout}${called.stderr}`
-        )
-      }
-      for (const id of [
-        'ATTENTION_CHECK_TIMEOUT_MS',
-        'ATTENTION_REFRESH_CONCURRENCY',
-      ]) {
-        if (!variables.includes(id)) {
-          fail(`scaffold.attention did not declare ${id}`, variables)
-        }
-      }
-    }
+await attentionResults.watch('p2', 'health.verdict')
+await runScheduledTask({ name: 'pikkuAttentionRefresh' })
+console.log(JSON.stringify({
+  before,
+  refreshed: (await getAttention.func(services, input, {}))?.status,
+  timers: [...pikkuState(null, 'scheduler', 'tasks').values()].map((t) => [t.name, t.schedule]),
+  ticked: (await attentionResults.get('p2', 'health.verdict'))?.status ?? null,
+}))`,
+])
+if (
+  ran.stdout.trim().split('\n').at(-1) !==
+  JSON.stringify({
+    before: null,
+    refreshed: 'attention',
+    timers: [['pikkuAttentionRefresh', '* * * * *']],
+    ticked: 'attention',
+  })
+) {
+  fail(
+    "the app's one attention timer, or its calls, did not run the addon's func",
+    ran.output
   )
-} finally {
-  rmSync(scaffoldDir, { recursive: true, force: true })
 }
 console.log(
-  '✓ scaffold.attention generates getAttention, refreshAttention and the variables'
+  "✓ the app gets one timer and typed calls that run a wired addon's attention funcs"
 )
 
 const expectAttentionError = (pattern, message) => {

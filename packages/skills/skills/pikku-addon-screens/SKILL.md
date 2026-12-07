@@ -125,9 +125,9 @@ export const healthAttention = pikkuAttentionFunc({
 
 - `widget` and `every` must be string literals: `pikku all` reads them from source. A `widget` that is not a slot of one of this addon's own arranged screens fails the build, naming the addon.
 - `score` is 0 to 1 (0 is fine, 1 is on fire). A score outside that range stores "failed" rather than a result.
-- Pikku runs each func as plain function calls, not a workflow: the check, then a store. The latest run is stored per project and widget with `updatedAt`, and no run history is kept. A check that throws stores `failed` (the next tick is the retry), so the host can say "couldn't check".
+- Pikku runs each func as plain function calls, not a workflow: the check, then a store. The latest run is stored per project and widget with `updatedAt`, and no run history is kept. A check that throws or times out stores `failed` (the next due tick is the retry), so the host can say "couldn't check".
 - Do not read the screen's full source in the func; use the cheap status function and keep the numbers the decision needs.
-- The app sets `scaffold.attention: true` in its `pikku.config.json`. A host then reads the stored result with the generated `getAttention` and refreshes with `refreshAttention` (both take `{ projectKey, widget }`). Nothing is checked at read time.
+- The app sets `scaffold.attention: true` in its `pikku.config.json`, never the addon (an addon may not turn a scaffold on). That generates one timer, every minute, which checks what is older than its `every`; without it nothing runs. A host reads the stored result with the generated `getAttention` and refreshes with `refreshAttention` (both take `{ projectKey, widget }`). Nothing is checked at read time.
 
 ## Verify
 
