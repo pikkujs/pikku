@@ -1,7 +1,6 @@
 import type { Kysely } from 'kysely'
 import {
   assertCacheTtl,
-  cacheMaxEntries,
   decodeCacheValue,
   encodeCacheValue,
   type CacheService,
@@ -19,7 +18,7 @@ import { INSERTED, upsert } from './kysely-upsert.js'
  * Every row has an expiry. An expired row reads as a miss and is deleted when
  * read, and `init()` starts a sweep every `sweepIntervalMs` (default one
  * minute) until `stop()`. It deletes all expired rows, then the rows closest to
- * expiry beyond `maxEntries` (see `cacheMaxEntries`).
+ * expiry beyond `maxEntries` (default 10,000).
  *
  * `bigint` columns come back as strings from some drivers, hence `Number(...)`.
  * On MySQL a key over 255 characters fails at insert.
@@ -31,7 +30,11 @@ export class KyselyCacheService implements CacheService {
 
   constructor(
     protected db: Kysely<KyselyPikkuDB>,
-    private options: { sweepIntervalMs?: number; now?: () => number } = {}
+    private options: {
+      sweepIntervalMs?: number
+      maxEntries?: number
+      now?: () => number
+    } = {}
   ) {
     this.now = options.now ?? Date.now
   }
@@ -103,7 +106,7 @@ export class KyselyCacheService implements CacheService {
   /** Deletes the expired rows, then the rows closest to expiry past `maxEntries`. */
   private async sweep(): Promise<void> {
     await this.deleteExpired()
-    const max = await cacheMaxEntries()
+    const max = this.options.maxEntries ?? 10_000
     const { count } = await this.db
       .selectFrom('pikkuCache')
       .select((eb) => eb.fn.countAll().as('count'))

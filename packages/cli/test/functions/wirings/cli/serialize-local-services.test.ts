@@ -156,11 +156,21 @@ describe('the workflow services', () => {
   })
 
   test('with a database the cache is the Kysely one, falling back to memory; without one it is in memory', () => {
-    assert.match(emit(), /new KyselyCacheService\(kysely\)/)
-    assert.match(emit(), /\?\? new InMemoryCacheService\(\)/)
+    const limit = /\{ maxEntries: config\.cache\?\.maxEntries \}/.source
+    assert.match(
+      emit(),
+      new RegExp(`new KyselyCacheService\\(kysely, ${limit}\\)`)
+    )
+    assert.match(
+      emit(),
+      new RegExp(`\\?\\? new InMemoryCacheService\\(${limit}\\)`)
+    )
     const memory = emit({ database: false, localCLI: undefined })
     assert.doesNotMatch(memory, /KyselyCacheService/)
-    assert.match(memory, /cache: new InMemoryCacheService\(\)/)
+    assert.match(
+      memory,
+      new RegExp(`cache: new InMemoryCacheService\\(${limit}\\)`)
+    )
   })
 
   test('no database: in memory, one instance under both names', () => {

@@ -134,7 +134,7 @@ export type CoreConfig<Config extends Record<string, unknown> = {}> = {
   }
 
   cache?: {
-    /** Entries `InMemoryCacheService` and `KyselyCacheService` keep (the least recently used, or oldest, go first). Default 10,000. Overridden by the `PIKKU_CACHE_MAX_ENTRIES` variable. */
+    /** Entries `InMemoryCacheService` and `KyselyCacheService` keep (the least recently used, or oldest, go first). Default 10,000. Passed to them by `createSingletonServices`. */
     maxEntries?: number
   }
 

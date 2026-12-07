@@ -28,7 +28,8 @@ export const createSingletonServices = pikkuServices(
       variables,
       schema,
       cache: new TypedCacheService(
-        existingServices?.cache ?? new InMemoryCacheService()
+        existingServices?.cache ??
+          new InMemoryCacheService({ maxEntries: config.cache?.maxEntries })
       ),
     }
   }

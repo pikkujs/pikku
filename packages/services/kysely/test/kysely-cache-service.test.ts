@@ -14,7 +14,6 @@ import { PGlite } from '@electric-sql/pglite'
 import assert from 'node:assert/strict'
 import { after, test } from 'node:test'
 import type { CacheService } from '@pikku/core/cache'
-import { pikkuState } from '@pikku/core/state'
 import { defineServiceTests } from '@pikku/test'
 import { SerializePlugin } from '../src/serialize-plugin.js'
 import type { KyselyPikkuDB } from '../src/kysely-tables.js'
@@ -120,15 +119,14 @@ for (const [name, database] of Object.entries(databases)) {
 
   test(`the sweep trims the rows closest to expiry past maxEntries [${name}]`, async () => {
     const db = database()
-    const cache = await kyselyCache(db, { sweepIntervalMs: 20 })
+    const cache = await kyselyCache(db, {
+      sweepIntervalMs: 20,
+      maxEntries: 2,
+    })
     for (let i = 0; i < 3; i++) {
       await cache.set(`k${i}`, 1, { ttl: 100 + i * 10 })
     }
-    pikkuState(null, 'package', 'singletonServices', {
-      config: { cache: { maxEntries: 2 } },
-    } as any)
     await new Promise((r) => setTimeout(r, 120))
-    pikkuState(null, 'package', 'singletonServices', undefined as any)
     assert.deepEqual((await rows(db)).map((r) => r.key).sort(), ['k1', 'k2'])
     await cache.stop()
   })

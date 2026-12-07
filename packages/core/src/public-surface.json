@@ -318,7 +318,6 @@
     "CACHE_MIN_TTL_SECONDS",
     "InMemoryCacheService",
     "assertCacheTtl",
-    "cacheMaxEntries",
     "decodeCacheValue",
     "defineCache",
     "encodeCacheValue",

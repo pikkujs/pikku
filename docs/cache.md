@@ -41,14 +41,17 @@ There is no default: `createSingletonServices` constructs the typed service over
 import { InMemoryCacheService } from '@pikku/core/services'
 import { TypedCacheService } from '../.pikku/caches/pikku-caches.gen.js'
 
-cache: new TypedCacheService(existingServices?.cache ?? new InMemoryCacheService()),
+cache: new TypedCacheService(
+  existingServices?.cache ??
+    new InMemoryCacheService({ maxEntries: config.cache?.maxEntries })
+),
 ```
 
 and in `application-types.d.ts`, `cache: TypedCacheService` on `SingletonServices`.
 
 Every backend takes a ttl in whole seconds and refuses one under 60 (`CACHE_MIN_TTL_SECONDS`) rather than rounding it up: Cloudflare KV cannot expire anything sooner, and a cache should behave the same on every backend.
 
-`InMemoryCacheService` keeps entries in one process. It is right for one process and for dev, and wrong across instances. `config.cache.maxEntries` (default 10,000) sets how many entries it keeps, and the `PIKKU_CACHE_MAX_ENTRIES` variable (read from the `variables` service) overrides it. The Kysely cache applies the same limit when it sweeps.
+`InMemoryCacheService` keeps entries in one process. It is right for one process and for dev, and wrong across instances. Its `maxEntries` constructor option (default 10,000) sets how many entries it keeps; pass `config.cache?.maxEntries`, as above. `KyselyCacheService` takes the same option and applies it when it sweeps, and `pikku dev` passes `config.cache.maxEntries` to whichever it creates.
 
 `pikku dev` injects the Kysely cache when the project has a database, and an in-memory one otherwise.
 
@@ -79,7 +82,7 @@ const cache = new KyselyCacheService(kysely)
 await cache.init()
 ```
 
-Rows live in `pikku_cache` with an expiry in epoch milliseconds. An expired row reads as a miss and is deleted when read. `init()` also starts a sweep once a minute (`sweepIntervalMs` constructor option) that deletes every expired row, then the rows closest to expiry beyond `maxEntries`. The timer does not keep the process alive and `stop()` ends it (the server stops singleton services on shutdown). `deleteExpired()` runs one sweep and returns how many rows it deleted.
+Rows live in `pikku_cache` with an expiry in epoch milliseconds. An expired row reads as a miss and is deleted when read. `init()` also starts a sweep once a minute (`sweepIntervalMs` constructor option) that deletes every expired row, then the rows closest to expiry beyond `maxEntries` (constructor option, default 10,000). The timer does not keep the process alive and `stop()` ends it (the server stops singleton services on shutdown). `deleteExpired()` runs one sweep and returns how many rows it deleted.
 
 On MySQL the key is `varchar(255)`, so a key over 255 characters fails at insert. Move to Redis or KV once keys get hot or many writers share them.
 

@@ -71,7 +71,8 @@ export const createSingletonServices = pikkuServices(
       audit,
       kysely,
       cache: new TypedCacheService(
-        existingServices?.cache ?? new InMemoryCacheService()
+        existingServices?.cache ??
+          new InMemoryCacheService({ maxEntries: config.cache?.maxEntries })
       ),
       analyticsIdentity: shopAnalyticsIdentity,
       // Constructed once here rather than read per call: the payment provider's

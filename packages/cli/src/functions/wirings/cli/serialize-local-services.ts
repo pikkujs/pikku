@@ -274,7 +274,7 @@ export const openLocalDatabase = async (
 const inMemoryBody = (
   localCLI: boolean
 ): string => `export const createLocalServices = async (
-  _config: DatabaseTarget,
+  config: LocalServicesConfig,
   extras: LocalServicesExtras = {},
   options: LocalServicesOptions = {}
 ): Promise<Record<string, any>> => {
@@ -303,7 +303,7 @@ ${localCLI ? cliOnlyServices : ''}    queueService,
     agentStorage: undefined,
     agentRunState: new InMemoryAgentRunStateService(),
     agentRunService: undefined,
-    cache: new InMemoryCacheService(),
+    cache: new InMemoryCacheService({ maxEntries: config.cache?.maxEntries }),
     analyticsSinks: analyticsSinks ?? createAnalyticsSinks(),
     ...(kysely ? { kysely } : {}),
     ...hostServices,
@@ -345,7 +345,7 @@ const initOrWarn = async <T extends { init(): Promise<void> }>(
 }
 
 export const createLocalServices = async (
-  ${localCLI ? 'config' : '_config'}: DatabaseTarget,
+  config: LocalServicesConfig,
   extras: LocalServicesExtras = {},
   options: LocalServicesOptions = {}
 ): Promise<Record<string, any>> => {
@@ -390,8 +390,12 @@ export const createLocalServices = async (
   // there is none or its table is not migrated yet.
   const cache =
     (kysely
-      ? await initOrWarn(new KyselyCacheService(kysely), 'cache', warnLogger)
-      : undefined) ?? new InMemoryCacheService()
+      ? await initOrWarn(
+          new KyselyCacheService(kysely, { maxEntries: config.cache?.maxEntries }),
+          'cache',
+          warnLogger
+        )
+      : undefined) ?? new InMemoryCacheService({ maxEntries: config.cache?.maxEntries })
   const analyticsSinks = hostAnalyticsSinks ?? createAnalyticsSinks()
   const analyticsDatabase = kysely
     ? await initOrWarn(new KyselyAnalyticsService(kysely), 'analyticsSinks', warnLogger)
@@ -682,6 +686,8 @@ export interface LocalServicesOptions {
 }
 
 type DatabaseTarget = { sqliteDb?: string; postgresUrl?: string; mysqlUrl?: string }
+/** The project's config: where its database is, and what its cache keeps. */
+type LocalServicesConfig = DatabaseTarget & { cache?: { maxEntries?: number } }
 
 ${opens && localCLI ? databaseOpener(localCLI, coerces) : ''}
 ${database ? databaseBody(!!localCLI, engine) : inMemoryBody(!!localCLI)}`
