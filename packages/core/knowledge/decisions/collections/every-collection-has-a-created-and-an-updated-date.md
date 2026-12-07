@@ -20,11 +20,12 @@ updated" and review lists.
   `CreatedAt`) is reused exactly as declared, never duplicated and never altered:
   `generate` cannot change an existing column. Its type must be a timestamp (or
   text, as the version column always could be).
-- The generated create calls `collectionStamps(columns, 'create')` and the update
-  `collectionStamps(columns, 'update')`. They take the same ISO instant, so a
-  created record's two dates match and the updated date is what an edit compares
-  for `expectedUpdatedAt`. A caller's input never names either: an `edit` entry
-  for one is dropped, and the strict input schemas refuse the key.
+- The generated create sets both columns, by the names the table gives them, to
+  one `const stamp = new Date().toISOString()`, and the update sets the updated
+  one to `new Date().toISOString()`. A created record's two dates match, and
+  the updated date is what an edit compares for `expectedUpdatedAt`. A caller's
+  input never names either: an `edit` entry for one is dropped, and the strict
+  input schemas refuse the key.
 - `describeCollections` offers both as read-only fields with `system` set, labelled
   "Created date" and "Updated date", and `list.sort` and `list.filter` always include them,
   without the declaration naming them, even when it names an explicit list
@@ -46,10 +47,12 @@ a `now` default becomes there. An insert that omits the column later gets that s
 stale default, so only the generated writes (which always stamp) and a table created
 from scratch have the live one. Postgres takes `now()` and backfills with it.
 
-Only `collectionStamps` lives in `@pikku/core/collections`, because the generated
-code calls it at run time instead of writing the logic out per collection. The
-rest is build work and lives in the CLI (`packages/cli/src/functions/db/collection-timestamps.ts`):
-core does not ship schema transformation a deployed app never runs.
+None of it lives in `@pikku/core/collections` beyond the `CollectionTimestampKind`
+and `CollectionTimestamps` types the declaration and `describeCollections` need.
+The CLI knows each column name at build time, so the generated writes stamp them
+inline and import nothing for it. The rest is build work and lives in the CLI
+(`packages/cli/src/functions/db/collection-timestamps.ts`): core does not ship
+schema transformation or stamping logic a generator can write out.
 
 The SQLite literal is written in the same ISO form the generated writes stamp, so
 backfilled and new rows sort alike. A table that already has a column named like a

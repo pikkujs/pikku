@@ -105,9 +105,16 @@ const timeSelects = (collection: CollectionModel, columns: string[]) =>
     .map((column) => `.select(collectionText('${column}'))`)
     .join('')
 
-/** Whether the collection has dates the server stamps. */
-const stamps = (collection: CollectionModel) =>
-  Object.keys(collection.timestamps).length > 0
+/** The date columns a write stamps: a create sets both, an update the updated date. */
+const stampedColumns = (
+  collection: CollectionModel,
+  operation: 'create' | 'update'
+): string[] => {
+  const { createdAt, updatedAt } = collection.timestamps
+  return [operation === 'create' ? createdAt : undefined, updatedAt].filter(
+    (column): column is string => column !== undefined
+  )
+}
 
 /** Where a sort looks: the column, or the title of the record a relation links. */
 const sortSpec = (model: CollectionsModel, collection: CollectionModel) =>
@@ -131,11 +138,6 @@ const constants = (
   const prefix = upperSnake(collection.name)
   const { listColumns, readColumns, list } = collection
   return [
-    ...(stamps(collection)
-      ? [
-          `const ${prefix}_TIMESTAMPS = ${JSON.stringify(collection.timestamps)} as const`,
-        ]
-      : []),
     `const ${prefix}_LIST_COLUMNS = ${JSON.stringify(plainColumns(collection, listColumns))} as const`,
     `const ${prefix}_LIST_KINDS = ${kinds(collection, listColumns)}`,
     `const ${prefix}_COLUMNS = ${JSON.stringify(plainColumns(collection, readColumns))} as const`,
@@ -371,12 +373,11 @@ const createSource = (
 ): string => {
   const { name, primaryKey, columns, fields } = collection
   const keyed = isServerFilledKey(columns[primaryKey]!)
+  const stamped = stampedColumns(collection, 'create')
   const values = [
     ...(keyed ? [`${primaryKey}: id,`] : []),
     ...fields.map((field) => assignment(collection, field.name, 'values')),
-    ...(stamps(collection)
-      ? [`...collectionStamps(${upperSnake(name)}_TIMESTAMPS, 'create'),`]
-      : []),
+    ...stamped.map((column) => `${column}: stamp,`),
   ]
     .map((line) => `          ${line}`)
     .join('\n')
@@ -385,14 +386,18 @@ const createSource = (
         .values({
 ${values}
         })`
+  const stamp = stamped.length
+    ? `    const stamp = new Date().toISOString()
+`
+    : ''
   const body = keyed
-    ? `    const id = crypto.randomUUID()
+    ? `${stamp}    const id = crypto.randomUUID()
     await collectionWrite('create', () =>
       ${insert}
         .execute(),
       ${fieldNames(collection)}
     )`
-    : `    const { ${primaryKey}: id } = await collectionWrite('create', () =>
+    : `${stamp}    const { ${primaryKey}: id } = await collectionWrite('create', () =>
       ${insert}
         .returning('${primaryKey}')
         .executeTakeFirstOrThrow(),
@@ -459,9 +464,9 @@ const updateSource = (
   const version = stampedColumn(collection)
   const set = [
     ...fields.map((field) => assignment(collection, field.name, 'patch')),
-    ...(stamps(collection)
-      ? [`...collectionStamps(${upperSnake(name)}_TIMESTAMPS, 'update'),`]
-      : []),
+    ...stampedColumns(collection, 'update').map(
+      (column) => `${column}: new Date().toISOString(),`
+    ),
   ]
     .map((line) => `        ${line}`)
     .join('\n')
@@ -946,7 +951,6 @@ export const serializeCollectionFunctions = (
       paths.runtime,
       source
     ),
-    imports(['collectionStamps'], '@pikku/core/collections', source),
     imports(
       ['CollectionDescribedCollection', 'CollectionLinkSource'],
       paths.runtime,

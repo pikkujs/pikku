@@ -4,7 +4,7 @@
  *
  * They are not opt-in. The CLI adds the columns to each table that backs a
  * collection (`withCollectionTimestamps`), and the generated create and update
- * functions stamp them (`collectionStamps` of `@pikku/core/collections`).
+ * functions stamp them inline with the column names known here.
  * A table that already declares one under any casing (`createdAt`,
  * `created_at`, `CreatedAt`) keeps it: it is reused, not duplicated.
  */

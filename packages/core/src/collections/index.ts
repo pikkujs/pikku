@@ -8,10 +8,6 @@
  * answers with, and the contract of the handlers an addon ships.
  */
 import type { TablesDeclaration } from '../db/index.js'
-import type {
-  CollectionTimestampKind,
-  CollectionTimestamps,
-} from './timestamps.js'
 import type { CoreUserSession } from '../types/core.types.js'
 import type { FieldProblem, FieldRule } from '../errors/errors.js'
 import type {
@@ -215,6 +211,18 @@ export interface CollectionShape<Column extends string> {
   /** Addon collections only: each has a handler the addon ships. */
   actions?: Record<string, CollectionActionDeclaration<Column>>
 }
+
+/**
+ * The system fields every collection has: when a record was created and when
+ * it was last updated. The CLI adds the columns and the generated create and
+ * update functions stamp them, so a caller never writes them.
+ */
+export type CollectionTimestampKind = 'createdAt' | 'updatedAt'
+
+/** The column that holds each, by the name the table gives it. */
+export type CollectionTimestamps = Partial<
+  Record<CollectionTimestampKind, string>
+>
 
 /** One collection over the table whose columns are `Columns`. The key order of `edit` is the form order. */
 export type CollectionDeclaration<Columns = Record<string, unknown>> =
@@ -530,5 +538,3 @@ export interface CollectionConflictPayload {
   /** The collections whose records still refer to the one being deleted. */
   linked?: CollectionLinkCount[]
 }
-
-export * from './timestamps.js'

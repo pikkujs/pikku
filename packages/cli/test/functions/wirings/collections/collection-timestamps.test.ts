@@ -13,18 +13,13 @@ import {
 type Declaration = Record<string, any>
 
 /** The unit-test tables after the loader has added the dates. */
-const build = (
-  change?: (declaration: Declaration, tables: any) => void,
-  stamp = true
-) => {
+const build = (change?: (declaration: Declaration, tables: any) => void) => {
   const declaration: Declaration = testDeclaration()
   const tables: any = testTables()
   change?.(declaration, tables)
   return buildCollectionsModel({
     declaration,
-    tables: stamp
-      ? withCollectionTimestamps(tables, Object.keys(declaration))
-      : tables,
+    tables: withCollectionTimestamps(tables, Object.keys(declaration)),
     buckets: ['site'],
   })
 }
@@ -247,35 +242,58 @@ describe('the created and updated dates of a collection', () => {
 describe('the generated writes', () => {
   const source = serialize()
 
-  test('create stamps both dates and update stamps the updated one', () => {
-    assert.match(
-      functionSource(source, 'createCollectionOffering'),
-      /\.\.\.collectionStamps\(OFFERING_TIMESTAMPS, 'create'\)/
-    )
+  test('create stamps both dates with one instant and update stamps the updated one', () => {
+    const create = functionSource(source, 'createCollectionOffering')
+    assert.equal(create.match(/new Date\(\)\.toISOString\(\)/g)?.length, 1)
+    assert.match(create, /const stamp = new Date\(\)\.toISOString\(\)/)
+    assert.match(create, /createdAt: stamp,\s+updatedAt: stamp,/)
     const update = functionSource(source, 'updateCollectionOffering')
-    assert.match(
-      update,
-      /\.\.\.collectionStamps\(OFFERING_TIMESTAMPS, 'update'\)/
-    )
-    assert.doesNotMatch(update, /collectionStamps\([^)]*'create'/)
+    assert.match(update, /updatedAt: new Date\(\)\.toISOString\(\),/)
+    assert.doesNotMatch(update, /createdAt:/)
   })
 
-  test('the glue is a name map and a call into @pikku/core/collections', () => {
-    assert.match(
-      source,
-      /const OFFERING_TIMESTAMPS = \{"createdAt":"createdAt","updatedAt":"updatedAt"\} as const/
+  test('the stamps are written out, with no name map or core helper', () => {
+    assert.doesNotMatch(source, /_TIMESTAMPS\b/)
+    assert.doesNotMatch(source, /@pikku\/core\/collections/)
+  })
+
+  test('a column of another name is stamped under its own name', () => {
+    const renamed = serialize(
+      build((_declaration, tables) => {
+        delete tables.offering.columns.updatedAt
+        tables.offering.columns.created_at = { type: 'timestamp' }
+        tables.offering.columns.UpdatedAt = { type: 'timestamp' }
+      })
     )
-    assert.match(
-      source,
-      /import \{ collectionStamps \} from '@pikku\/core\/collections'/
-    )
-    // The stamping itself is not written out per collection.
-    assert.doesNotMatch(source, /new Date\(\)\.toISOString\(\)/)
+    const create = functionSource(renamed, 'createCollectionOffering')
+    assert.match(create, /created_at: stamp,\s+UpdatedAt: stamp,/)
+    assert.doesNotMatch(create, /\b(createdAt|updatedAt):/)
+    const update = functionSource(renamed, 'updateCollectionOffering')
+    assert.match(update, /UpdatedAt: new Date\(\)\.toISOString\(\),/)
+    assert.doesNotMatch(update, /created_at:/)
+  })
+
+  test('a collection with only an updated date stamps only that', () => {
+    const model = build()
+    model.collections.find((c) => c.name === 'offering')!.timestamps = {
+      updatedAt: 'updatedAt',
+    }
+    const only = serialize(model)
+    const create = functionSource(only, 'createCollectionOffering')
+    assert.match(create, /updatedAt: stamp,/)
+    assert.doesNotMatch(create, /createdAt:/)
   })
 
   test('a collection without dates stamps nothing', () => {
-    const bare = serialize(build(undefined, false))
-    assert.doesNotMatch(bare, /collectionStamps\(THERAPIST/)
+    const model = build()
+    model.collections.find((c) => c.name === 'offering')!.timestamps = {}
+    const bare = serialize(model)
+    for (const name of [
+      'createCollectionOffering',
+      'updateCollectionOffering',
+    ]) {
+      assert.doesNotMatch(functionSource(bare, name), /new Date\(\)|stamp/)
+    }
   })
 
   test('the inputs take neither date, and the rows carry them', async () => {
