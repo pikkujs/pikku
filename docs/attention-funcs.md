@@ -79,18 +79,18 @@ interface AttentionResultStore {
 
 ## Reading and refreshing
 
-The admin addon (`@pikku/addon-admin`) exposes both as functions the host calls:
+Set `scaffold.attention: true` in the app's `pikku.config.json` to generate both as exposed functions the host calls. They need a session. They cover the app's own attention funcs and those of its addons:
 
 - `getAttention({ projectKey, widget })` returns the latest stored `AttentionResult`, or `null` when the widget has never run. It checks nothing.
 - `refreshAttention({ projectKey, widget })` checks the widget now and returns what it stored. The project is then refreshed on the func's `every` schedule.
 
-`@pikku/core/attention-func` exports the same two as `getAttention` and `refreshAttention` for code that is not an addon.
+`@pikku/core/attention-func` exports the same two as `getAttention` and `refreshAttention` for code that calls them directly.
 
 The schedule refreshes the projects that have asked (through `refreshAttention`) for that widget. The schedule is an ordinary scheduled task with `overlap: false` and a `timeout`, so a tick is skipped while the previous one is still running in the same process. A failed check is stored as `failed`; the next tick is the retry. `refreshAttention` runs with the app's services (config, database, logger), the same ones the schedule gets. An event hook is left for later: the result is the same whether a run is started by the schedule, on demand, or by an event.
 
 ## Tuning
 
-A scheduled refresh is cut off if it hangs, and checks a few projects at once. None of that is fixed in code: set these variables, set `config.attention`, or leave them for the defaults. The order is variable, then `config.attention`, then default; a blank or out-of-range value counts as unset. Set `scaffold.attention: true` in the app's `pikku.config.json` to declare the variables, so they are listed in Studio and validated; this covers the app's own attention funcs and those of its addons. Without it the variables and defaults still apply.
+A scheduled refresh is cut off if it hangs, and checks a few projects at once. None of that is fixed in code: set these variables, set `config.attention`, or leave them for the defaults. The order is variable, then `config.attention`, then default; a blank or out-of-range value counts as unset. The same `scaffold.attention` declares the variables, so they are listed in Studio and validated. Without it the variables and defaults still apply.
 
 | Variable                        | Default  | What it does                                                                                 |
 | ------------------------------- | -------- | -------------------------------------------------------------------------------------------- |
