@@ -26,3 +26,20 @@ defineCredential({
     scopes: ['read'],
   },
 })
+
+// Each user connects their own account, so a call reads that user's documents
+// and nobody else's.
+defineCredential({
+  name: 'fake-crm-user',
+  displayName: 'Fake CRM (your account)',
+  description: "The signed-in user's own connection to the (fake) CRM",
+  type: 'wire',
+  schema: FakeCrmSchema,
+  oauth2: {
+    appCredentialSecretId: 'MOCK_OAUTH_APP',
+    tokenSecretId: 'FAKE_CRM_USER_TOKENS',
+    authorizationUrl: 'http://localhost:4098/authorize',
+    tokenUrl: 'http://localhost:4098/token',
+    scopes: ['read'],
+  },
+})

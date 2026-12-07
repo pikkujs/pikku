@@ -18,9 +18,9 @@
     "pikkuAgentMiddleware",
     "pikkuChannelMiddleware",
     "pikkuChannelMiddlewareFactory",
+    "pikkuMeshAuthMiddleware",
     "pikkuMiddleware",
     "pikkuMiddlewareFactory",
-    "pikkuMeshAuthMiddleware",
     "remoteJobsSecret",
     "requireOrigin",
     "runMiddleware",
@@ -68,9 +68,9 @@
     "WorkflowStepSupersededError",
     "WorkflowSuspendedException",
     "addWorkflow",
-    "checkWorkflowRunAccess",
     "assertWorkflowRunOwner",
     "buildRunTimeline",
+    "checkWorkflowRunAccess",
     "createGraph",
     "deriveInvocationId",
     "isRef",
@@ -314,6 +314,15 @@
     "mintCookie",
     "randomDigits"
   ],
+  "./cache": [
+    "CACHE_MIN_TTL_SECONDS",
+    "InMemoryCacheService",
+    "assertCacheTtl",
+    "decodeCacheValue",
+    "defineCache",
+    "encodeCacheValue",
+    "validateAndBuildCacheDefinitionsMeta"
+  ],
   "./gateway": ["wireGateway"],
   "./cli": [
     "CLIError",
@@ -443,6 +452,7 @@
     "ConsoleLogger",
     "DEFAULT_WEBHOOK_RETRIES",
     "InMemoryAgentRunStateService",
+    "InMemoryCacheService",
     "InMemoryLeaseService",
     "InMemoryRateLimitService",
     "InMemorySessionStore",
@@ -473,6 +483,7 @@
     "SecretHostNotAllowedError",
     "StubTracker",
     "TemplateEmailService",
+    "TypedCacheService",
     "TypedCredentialService",
     "TypedSecretService",
     "TypedVariablesService",
@@ -505,12 +516,12 @@
     "withoutSecrets"
   ],
   "./trace": [
+    "NOOP_TRACER",
     "adoptTraceparent",
     "childTraceWire",
     "continueTrace",
     "createTrace",
     "formatTraceparent",
-    "NOOP_TRACER",
     "isValidTraceId",
     "outgoingTraceparent",
     "parseTraceparent",
@@ -519,16 +530,16 @@
     "tracedLogger"
   ],
   "./otlp": [
-    "asContextStorage",
-    "createOtlpSinks",
-    "createRuntimeTelemetry",
-    "fanOutOtlp",
-    "isLoopbackHost",
     "OTLP_QUEUE_LIMITS",
     "OtlpHttpExporter",
     "OtlpLogger",
     "OtlpSinkRegistry",
     "OtlpTracer",
+    "asContextStorage",
+    "createOtlpSinks",
+    "createRuntimeTelemetry",
+    "fanOutOtlp",
+    "isLoopbackHost",
     "parseOtlpEndpoint",
     "parseOtlpHeaders",
     "startProcessMetrics"
@@ -581,8 +592,8 @@
   ],
   "./services/wiring-service": ["WiringService", "filterAllMetaByAddon"],
   "./crypto-utils": [
-    "MIN_KEY_MATERIAL_LENGTH",
     "MESH_SESSION_INFO",
+    "MIN_KEY_MATERIAL_LENGTH",
     "assertStrongKeyMaterial",
     "decodeBase64UrlText",
     "decryptJSON",
@@ -666,6 +677,22 @@
     "validateSchema"
   ],
   "./db": ["defineTables"],
-  "./collections": ["defineCollections"],
+  "./collections": [
+    "collectionBasicFilterTree",
+    "collectionDatetime",
+    "collectionFilterOperatorNames",
+    "collectionFilterOperators",
+    "collectionFilterTree",
+    "collectionLikeText",
+    "collectionListDefaults",
+    "collectionListSettings",
+    "collectionListable",
+    "collectionPage",
+    "collectionSearchPattern",
+    "collectionUnordered",
+    "collectionUnsortable",
+    "defineCollections"
+  ],
+  "./collections/sql": ["collectionSort", "collectionWhere"],
   "./dev": ["pikkuDevReloader", "reconcileAddonRegistry", "reloadGeneratedMeta"]
 }

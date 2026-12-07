@@ -9,9 +9,22 @@
  * table that is no collection and stays a plain value. The generated
  * `describeCollections` runtime is then called as a caller who only reads, who
  * is offered the lookup, of `booking` and of the relation `note` edits.
+ *
+ * It also filters `booking` with a nested `or` of `and` groups: the generated
+ * client type is a named recursive alias with no `any`, the request schema
+ * refuses an unknown column two levels down, and the generated runtime compiles
+ * the filter to bound parameters.
  */
 import { execFileSync } from 'node:child_process'
-import { cpSync, mkdirSync, readFileSync, rmSync, symlinkSync } from 'node:fs'
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+} from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
@@ -207,6 +220,139 @@ await check(
     )
     const blind = await offered(['collections:note'], 'note')
     assert(blind === undefined, `offered ${blind}`)
+  }
+)
+
+const nested = {
+  or: [
+    { and: [{ label: { startsWith: 'a' } }, { therapistId: { in: ['t1'] } }] },
+    {
+      not: {
+        and: [{ label: { contains: 'b' } }, { roomId: { isEmpty: true } }],
+      },
+    },
+  ],
+}
+
+/** Every file with this name under the generated `.pikku`. */
+const found = (name: string, dir = join(app, '.pikku')): string[] =>
+  readdirSync(dir, { withFileTypes: true }).flatMap((entry) =>
+    entry.isDirectory()
+      ? found(name, join(dir, entry.name))
+      : entry.name === name
+        ? [join(dir, entry.name)]
+        : []
+  )
+
+await check(
+  'the client type of a filter is a named recursive alias, not any',
+  () => {
+    const [types] = found('pikku-custom-types.gen.d.ts')
+    assert(types, 'no custom types were generated')
+    const text = readFileSync(types, 'utf8')
+    const start = text.indexOf('export type CollectionBookingFilter = ')
+    assert(start >= 0, 'CollectionBookingFilter was not declared')
+    const alias = text.slice(start, text.indexOf('\nexport type ', start + 1))
+    assert(
+      alias.includes('and: CollectionBookingFilter[]') &&
+        alias.includes('or: CollectionBookingFilter[]') &&
+        alias.includes('not: CollectionBookingFilter;'),
+      alias
+    )
+    assert(!/\bany\b/.test(alias), alias)
+    const input = text.slice(
+      text.indexOf('export type ListCollectionBookingInput')
+    )
+    assert(
+      input
+        .slice(0, input.indexOf('}\n'))
+        .includes('filter?: CollectionBookingFilter'),
+      'the list input does not name the filter'
+    )
+  }
+)
+
+await check(
+  'the request schema takes a nested or and refuses an unknown column two levels down',
+  async () => {
+    const [file] = found('ListCollectionBookingInput.schema.json')
+    assert(file && existsSync(file), 'no list input schema was generated')
+    const { CFWorkerSchemaService } = await import('@pikku/schema-cfworker')
+    const service = new CFWorkerSchemaService({
+      debug() {},
+      error() {},
+    } as any)
+    service.compileSchema('In', JSON.parse(readFileSync(file, 'utf8')))
+    const accepts = (filter: unknown) => {
+      try {
+        service.validateSchema('In', { filter })
+        return true
+      } catch {
+        return false
+      }
+    }
+    assert(accepts(nested), 'a nested or was refused')
+    assert(
+      !accepts({ or: [{ and: [{ nope: { equals: 'x' } }] }] }),
+      'an unknown column two levels down was taken'
+    )
+    assert(!accepts({ or: [] }), 'an empty group was taken')
+  }
+)
+
+await check(
+  'the generated runtime compiles a nested or to bound parameters',
+  async () => {
+    const {
+      Kysely,
+      DummyDriver,
+      SqliteAdapter,
+      SqliteIntrospector,
+      SqliteQueryCompiler,
+    } = await import('kysely')
+    const runtime = await import(
+      pathToFileURL(join(generated, 'collection-runtime.gen.ts')).href
+    )
+    const columns = {
+      label: {
+        kind: 'string',
+        operators: ['equals', 'in', 'contains', 'startsWith', 'isEmpty'],
+      },
+      therapistId: { kind: 'string', operators: ['equals', 'in', 'isEmpty'] },
+      roomId: { kind: 'string', operators: ['equals', 'in', 'isEmpty'] },
+    }
+    const db = new Kysely<any>({
+      dialect: {
+        createAdapter: () => new SqliteAdapter(),
+        createDriver: () => new DummyDriver(),
+        createIntrospector: (d: any) => new SqliteIntrospector(d),
+        createQueryCompiler: () => new SqliteQueryCompiler(),
+      },
+    })
+    const compiled = runtime
+      .collectionWhere(
+        db.selectFrom('booking').select('id'),
+        db,
+        runtime.collectionFilterTree(nested, columns),
+        columns
+      )
+      .compile()
+    assert(
+      /\(\(.* and .*\) or not coalesce\(/i.test(compiled.sql),
+      compiled.sql
+    )
+    assert(
+      JSON.stringify(compiled.parameters) ===
+        JSON.stringify(['a%', 't1', '%b%']),
+      JSON.stringify(compiled.parameters)
+    )
+    let refused = false
+    try {
+      runtime.collectionFilterTree({ $where: '1=1' }, columns)
+    } catch {
+      refused = true
+    }
+    assert(refused, '$where was taken')
   }
 )
 

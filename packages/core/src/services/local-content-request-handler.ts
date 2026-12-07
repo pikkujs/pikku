@@ -49,6 +49,24 @@ export type LocalContentRequestHandlerOptions = {
 const matchesPrefix = (pathname: string, prefix: string) =>
   pathname === prefix || pathname.startsWith(`${prefix}/`)
 
+/**
+ * What a public file is served as: a picture of a kind a browser shows safely
+ * is served as that kind, from its extension (the key the app's image field
+ * built, whose bytes were checked at upload). Anything else stays a download,
+ * so a public bucket can never serve a page or a script.
+ */
+const PUBLIC_IMAGE_TYPES: Record<string, string> = {
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.gif': 'image/gif',
+  '.avif': 'image/avif',
+}
+const publicContentType = (path: string): string =>
+  PUBLIC_IMAGE_TYPES[path.slice(path.lastIndexOf('.')).toLowerCase()] ??
+  'application/octet-stream'
+
 const contentKey = (pathname: string, prefix: string) =>
   pathname.slice(prefix.length).replace(/^\/+/, '')
 
@@ -238,7 +256,11 @@ export const createLocalContentRequestHandler = ({
 
       const headers = {
         'content-length': String(file.size),
-        'content-type': 'application/octet-stream',
+        'content-type':
+          target.visibility === 'public'
+            ? publicContentType(targetPath)
+            : 'application/octet-stream',
+        'x-content-type-options': 'nosniff',
       }
       if (request.method === 'HEAD') {
         return new Response(null, { status: 200, headers })

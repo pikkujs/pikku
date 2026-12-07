@@ -63,6 +63,7 @@ type State struct {
 	SurfaceUsage          Record[*Record[*SurfaceUsage]] `json:"surfaceUsage"`
 	Credentials           Definitions                    `json:"credentials"`
 	KeyPairs              Definitions                    `json:"keyPairs"`
+	Caches                Definitions                    `json:"caches"`
 	Scopes                Scopes                         `json:"scopes"`
 	SystemRoles           Definitions                    `json:"systemRoles"`
 	FeatureFlags          Definitions                    `json:"featureFlags"`

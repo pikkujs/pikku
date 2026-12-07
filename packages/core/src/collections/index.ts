@@ -9,6 +9,13 @@
  */
 import type { TablesDeclaration } from '../db/index.js'
 import type { CoreUserSession } from '../types/core.types.js'
+import type { FieldProblem, FieldRule } from '../errors/errors.js'
+import type {
+  collectionFilterOperatorNames,
+  CollectionFilterTree,
+} from './filters.js'
+
+export * from './filters.js'
 
 /** The image types an image field may accept. */
 export type CollectionImageType =
@@ -51,6 +58,11 @@ export type CollectionImageField = CollectionFieldTexts & {
    * record takes.
    */
   maxBytes: number
+  /**
+   * Whether the stored files get links that never expire. Defaults to whether
+   * the collection has `publicRead`.
+   */
+  public?: boolean
 }
 
 /** A column with `references`, whose target is itself a collection. */
@@ -144,13 +156,41 @@ export interface CollectionShape<Column extends string> {
   thumbnail?: Column
   /** A column shown as a record's state. */
   badge?: Column
+  /**
+   * The app's site shows these records to visitors who are not signed in.
+   * The images of the collection then get links that never expire, so the
+   * site can show them. Without it they are private, with short-lived links.
+   * An image field can say otherwise with its own `public`.
+   */
+  publicRead?: true
   list: {
     columns: readonly Column[]
-    /** Listed columns a caller may filter on. */
-    filter?: readonly Column[]
-    /** Listed columns a caller may sort by. */
-    sort?: readonly Column[]
-    /** Listed text columns a search looks in. */
+    /**
+     * The columns a caller may filter on. `true`, or left out, is every
+     * readable column of a type with filter behaviour (never `pii` or secret
+     * ones); a list means only those. An addon's own collection must name its
+     * columns: `true` is a build error there, and left out means none.
+     */
+    filter?: true | readonly Column[]
+    /**
+     * The columns a caller may sort by. `true`, or left out, is every readable
+     * column that has an order (never `pii` or secret ones, pictures, rich
+     * text); a list means only those. A relation column sorts by the title of
+     * the record it links, so it is left out when that title is personal data,
+     * and naming it is a build error. An addon's own collection must name its
+     * columns: `true` is a build error there, and left out means none.
+     */
+    sort?: true | readonly Column[]
+    /**
+     * The order a list opens in when a request gives no sort: up to 2
+     * entries, each a column of `sort` (ascending) or `{ column, direction }`.
+     * Not allowed on an addon's collection. A request that sends `sort: []`
+     * asks for no sort at all, which is the primary-key order.
+     */
+    initialSort?: readonly (
+      Column | { column: Column; direction: 'asc' | 'desc' }
+    )[]
+    /** Listed text columns a search looks in, never `pii` ones. */
     search?: readonly Column[]
   }
   /** Read-only columns the record view adds. */
@@ -275,6 +315,31 @@ export interface CollectionFieldDescription {
   target?: string
   /** A visitor wrote it: render it as text, never as markup. */
   untrusted?: boolean
+  /**
+   * The filter operators a list request takes on this field. Absent or empty:
+   * the field cannot be filtered.
+   */
+  filterable?: CollectionFilterOperator[]
+  /** A list request may sort by this field. */
+  sortable?: boolean
+}
+
+/** What a list filter leaf compares a column with: `{ <column>: { <operator>: <value> } }`. */
+export type CollectionFilterOperator =
+  (typeof collectionFilterOperatorNames)[number]
+
+/**
+ * A column every record has, apart from the declared fields: its reference
+ * number, and when it was created and last changed.
+ */
+export interface CollectionSystemFieldDescription {
+  name: string
+  kind: 'id' | 'created' | 'updated'
+  label: string
+  /** How a screen shows it, as the input of a field does. */
+  input: CollectionInputKind
+  filterable?: CollectionFilterOperator[]
+  sortable?: boolean
 }
 
 export interface CollectionActionDescription {
@@ -301,23 +366,36 @@ export interface CollectionDescription {
   functions: {
     list: string
     get: string
+    /** Counts what points at a record, when anything can. */
+    links?: string
     create?: string
     update?: string
     delete?: string
   }
   actions: CollectionActionDescription[]
   list: {
+    /** What a list shows by default. */
     columns: string[]
+    /** Every column a list row holds, which `columns` is a part of. */
+    available: string[]
+    /** Every column a filter may name. */
     filter: string[]
+    /** Every column a sort may name. */
     sort: string[]
+    /** The order a list opens in, by these columns in turn. */
+    initialSort: { column: string; direction: 'asc' | 'desc' }[]
     search: string[]
   }
+  /** The reference number and, when the table has them, the creation and change times. */
+  system?: CollectionSystemFieldDescription[]
   detail: string[]
   submitted: string[]
   groups: { label: string; fields: string[] }[]
   pii: string[]
   /** Tables whose rows are deleted or cleared along with a record. */
   deletesAlso: string[]
+  /** The collections, and the field of each, whose records point at this one's, for those the caller may read. */
+  linkedFrom: { collection: string; field: string }[]
   fields: CollectionFieldDescription[]
 }
 
@@ -339,12 +417,13 @@ export interface CollectionListCondition {
   value: unknown
 }
 
-/** A list request, checked and normalised before a handler sees it. Every condition applies. */
+/** A list request, checked and normalised before a handler sees it. */
 export interface CollectionListQuery {
   /** Between 1 and 100. */
   limit: number
   offset: number
-  conditions: CollectionListCondition[]
+  /** The conditions on the collection's columns, combined with `and`, `or` and `not`; none when the caller sent no filter. */
+  filter?: CollectionFilterTree<CollectionListCondition>
   sort: { column: string; direction: 'asc' | 'desc' }[]
   search?: string
 }
@@ -403,3 +482,38 @@ export type CollectionsHandlers<Services = any> = Record<
   string,
   CollectionHandlers<Services>
 >
+
+/**
+ * Why a generated collection write refused one value: a schema rule, or one only
+ * a collection knows.
+ */
+export type CollectionFieldRule =
+  | FieldRule
+  | 'linkGone'
+  | 'taken'
+  | 'imageMissing'
+  | 'imageType'
+  | 'imageSize'
+  | 'imageBroken'
+  | 'nothingChanged'
+
+/** One value a collection write refused. */
+export type CollectionFieldProblem = FieldProblem<CollectionFieldRule>
+
+/**
+ * How many records of one collection still refer to a record, through one field.
+ * `collection` and `label` are null where the caller may not read that collection.
+ */
+export interface CollectionLinkCount {
+  collection: string | null
+  label: string | null
+  field: string
+  count: number
+}
+
+/** The `payload` of a `ConflictError` a collection write or delete throws. */
+export interface CollectionConflictPayload {
+  fields?: CollectionFieldProblem[]
+  /** The collections whose records still refer to the one being deleted. */
+  linked?: CollectionLinkCount[]
+}

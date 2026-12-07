@@ -5,25 +5,68 @@
 import type {
   CollectionDescription,
   CollectionFieldDescription,
+  CollectionFilterOperator,
+  CollectionSystemFieldDescription,
 } from '@pikku/core/collections'
 import type {
   CollectionColumn,
   CollectionsModel,
   CollectionModel,
 } from './collection-model.types.js'
-import { derivedInput } from './build-collection-model.js'
+import { columnInput, derivedInput } from './build-collection-model.js'
+import { filterOperators } from './collection-columns.js'
 import {
   actionFunction,
   createFunction,
   deleteFunction,
   getFunction,
-  humanise,
+  defaultLabel,
+  linksFunction,
   listFunction,
   optionsFields,
   optionsFunction,
   updateFunction,
   uploadFunction,
 } from './collection-names.js'
+
+/** What a list request may do with a column. */
+const behaviour = (
+  collection: CollectionModel,
+  column: string
+): { filterable?: CollectionFilterOperator[]; sortable?: boolean } => {
+  const operators = collection.list.filter.includes(column)
+    ? filterOperators(
+        collection.columns[column]!,
+        columnInput(collection, column),
+        collection.basicFilters
+      )
+    : []
+  return {
+    ...(operators.length
+      ? { filterable: operators as CollectionFilterOperator[] }
+      : {}),
+    ...(collection.list.sort.includes(column) ? { sortable: true } : {}),
+  }
+}
+
+const describeSystem = (
+  collection: CollectionModel
+): CollectionSystemFieldDescription[] => [
+  {
+    name: collection.primaryKey,
+    kind: 'id',
+    label: 'Reference number',
+    input: columnInput(collection, collection.primaryKey),
+    ...behaviour(collection, collection.primaryKey),
+  },
+  ...collection.system.map(({ name, kind }) => ({
+    name,
+    kind,
+    label: kind === 'created' ? 'Created' : 'Updated',
+    input: 'datetime' as const,
+    ...(collection.columns[name] ? behaviour(collection, name) : {}),
+  })),
+]
 
 const describeField = (
   model: CollectionsModel,
@@ -42,7 +85,7 @@ const describeField = (
   )
   return {
     name: column.name,
-    label: field?.label ?? humanise(column.name),
+    label: field?.label ?? defaultLabel(column.name, input),
     input: plainReference ? 'text' : input,
     editable: field !== undefined,
     required: Boolean(
@@ -66,6 +109,7 @@ const describeField = (
       ? optionsFunction(collection.name, column.name)
       : undefined,
     untrusted: collection.submitted.includes(column.name) || undefined,
+    ...behaviour(collection, column.name),
   }
 }
 
@@ -93,6 +137,10 @@ const describeCollection = (
   const fields = [
     ...edited,
     ...collection.readColumns.filter((column) => !edited.includes(column)),
+    ...collection.list.available.filter(
+      (column) =>
+        !edited.includes(column) && !collection.readColumns.includes(column)
+    ),
     ...(collection.tags && !edited.includes('tags') ? ['tags'] : []),
   ]
   return {
@@ -112,6 +160,7 @@ const describeCollection = (
     functions: {
       list: listFunction(name),
       get: getFunction(name),
+      links: collection.linkedFrom.length > 0 ? linksFunction(name) : undefined,
       create: collection.create ? createFunction(name) : undefined,
       update: collection.edit ? updateFunction(name) : undefined,
       delete: collection.delete ? deleteFunction(name) : undefined,
@@ -127,12 +176,25 @@ const describeCollection = (
         required: false,
       })),
     })),
-    list: collection.list,
+    list: {
+      columns: collection.list.columns,
+      available: collection.list.available,
+      filter: collection.list.filter,
+      sort: collection.list.sort,
+      initialSort: collection.list.initialSort,
+      search: collection.list.search,
+    },
+    system: describeSystem(collection),
     detail: collection.detail,
     submitted: collection.submitted,
     groups: collection.groups,
     pii: collection.pii,
     deletesAlso: collection.delete ? collection.deletesAlso : [],
+    linkedFrom: collection.linkedFrom.flatMap((link) =>
+      link.collection
+        ? [{ collection: link.collection, field: link.column }]
+        : []
+    ),
     fields: fields.map((column) =>
       column === 'tags' && collection.tags
         ? describeTags(collection, collection.tags)

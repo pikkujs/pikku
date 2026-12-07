@@ -3,7 +3,7 @@
  * Demonstrates cancelling specific items from an order
  */
 
-import { pikkuWorkflowFunc } from '../../../.pikku/workflow/pikku-workflow-types.gen.js'
+import { pikkuWorkflowFunc } from '#pikku/workflow/pikku-workflow-types.gen.js'
 
 /**
  * Partial order cancellation workflow

@@ -1823,3 +1823,18 @@ describe('analyzeDeployment - wireGateway', () => {
     assert.deepEqual(unservedGateways(undefined, manifest), [])
   })
 })
+
+describe('analyzeDeployment - the cache service', () => {
+  test('a function that destructures cache needs KV', () => {
+    const state = stateWithScenario() as any
+    state.functions.meta.createTodo.services = { services: ['cache'] }
+    const unit = analyzeDeployment(state as InspectorState, {
+      projectId: 'test',
+    }).units.find((u) => u.functionIds.includes('createTodo'))
+    assert.ok(
+      unit?.services.some(
+        (s) => s.capability === 'kv' && s.sourceServiceName === 'cache'
+      )
+    )
+  })
+})

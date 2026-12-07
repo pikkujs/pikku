@@ -3,7 +3,7 @@
  * Demonstrates document updates with version management
  */
 
-import { pikkuWorkflowFunc } from '../../../.pikku/workflow/pikku-workflow-types.gen.js'
+import { pikkuWorkflowFunc } from '#pikku/workflow/pikku-workflow-types.gen.js'
 
 /**
  * Document versioning workflow: update, create version, notify

@@ -77,14 +77,22 @@ function processZodSchema(schemaName, zodSchema, schemas) {
     })
     if (schema.required.length === 0) delete schema.required
   }
+  // A schema that refers to itself and has an id is declared as a type of
+  // that name, converted like any other schema.
+  const aliases = new Map()
   schemas.push([
     schemaName,
     {
       schema,
-      typeText: zodToTypeText(zodSchema),
+      typeText: zodToTypeText(zodSchema, aliases),
       declaredUnknowns: [...declaredUnknownPathsOfZod(zodSchema)],
     },
   ])
+  for (const [id, node] of aliases) {
+    if (id !== schemaName && !schemas.some(([name]) => name === id)) {
+      processZodSchema(id, node, schemas)
+    }
+  }
 }
 
 const schemaLookup = new Map(JSON.parse(readFileSync(0, 'utf8')))

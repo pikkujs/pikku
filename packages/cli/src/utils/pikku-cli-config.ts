@@ -1729,6 +1729,15 @@ const _getPikkuCLIConfig = async (
       )
     }
 
+    // Caches (typed wrapper for CacheService)
+    const cachesDir = join(result.outDir, 'caches')
+    if (!result.cachesFile) {
+      result.cachesFile = join(cachesDir, 'pikku-caches.gen.ts')
+    }
+    if (!result.cachesMetaJsonFile) {
+      result.cachesMetaJsonFile = join(cachesDir, 'pikku-caches-meta.gen.json')
+    }
+
     const webhooksDir = join(result.outDir, 'webhooks')
     if (!result.outgoingWebhooksFile) {
       result.outgoingWebhooksFile = join(

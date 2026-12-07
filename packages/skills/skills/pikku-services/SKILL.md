@@ -32,6 +32,22 @@ and serving them from `/upload` and `/assets`. **You never construct these in
 The optional `content` block in `pikku.config.json` only overrides that
 service's paths and size limit; omitting it does not disable it.
 
+## Cache
+
+`defineCache({ prefix, schema, ttl })` (from `#pikku/caches`) declares a
+typed cache; it is a no-op the build reads. `ttl` is a duration or whole
+seconds, at least 60. `pikku` generates `TypedCacheService`
+(`.pikku/caches/pikku-caches.gen.ts`); construct it in `createSingletonServices`
+as `new TypedCacheService(existingServices?.cache ?? new InMemoryCacheService({ maxEntries: config.cache?.maxEntries }))`
+(`InMemoryCacheService` from `@pikku/core/services`; `maxEntries` defaults to
+10,000)
+and declare `cache: TypedCacheService` in `SingletonServices`. Functions
+destructure `{ cache }` and call `cache.get('prefix', key)`,
+`cache.set('prefix', key, value)` and `cache.del('prefix', key)`. There is no
+in-process default. Back it with `RedisCacheService`,
+`CloudflareKVCacheService` or `KyselyCacheService`. Every entry expires. See
+`docs/cache.md`.
+
 ## Pick the reference
 
 | You are…                                                                     | Read                                                         |

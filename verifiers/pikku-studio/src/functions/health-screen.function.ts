@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { pikkuSessionlessFunc } from '../../.pikku/addon/function/index.js'
+import { pikkuSessionlessFunc } from '#pikku/addon/function/index.js'
 
 export const HealthScreenInput = z.object({
   projectKey: z.string(),

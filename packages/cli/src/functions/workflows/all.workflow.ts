@@ -319,6 +319,7 @@ export const allWorkflow = pikkuWorkflowComplexFunc<void, void>({
         'pikkuVariableDefinitionTypes',
         null
       )
+      await workflow.do('Bootstrap caches', 'pikkuCaches', { bootstrap: true })
       await workflow.do('Bootstrap CLI types', 'pikkuCLITypes', {
         bootstrap: true,
       })
@@ -549,6 +550,7 @@ export const allWorkflow = pikkuWorkflowComplexFunc<void, void>({
       workflow.do('Flags', 'pikkuFlags', {}),
       workflow.do('VirtualUsers', 'pikkuVirtualUsers', {}),
       workflow.do('Variables', 'pikkuVariables', null),
+      workflow.do('Caches', 'pikkuCaches', {}),
       workflow.do('Outgoing webhooks', 'pikkuOutgoingWebhooks', null),
       workflow.do('Addon types', 'pikkuAddonTypes', {}),
       workflow.do('Screens', 'pikkuScreens', null),

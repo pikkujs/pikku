@@ -41,6 +41,7 @@ pub const ADD_FEATURE_FLAG: i32 = 60;
 pub const ADD_VIRTUAL_USERS: i32 = 70;
 pub const ADD_VARIABLE: i32 = 80;
 pub const ADD_KEY_PAIR: i32 = 85;
+pub const ADD_CACHE: i32 = 87;
 pub const ADD_HTTP_ROUTE: i32 = 90;
 pub const ADD_HTTP_ROUTES: i32 = 100;
 pub const ADD_SCHEDULE: i32 = 110;

@@ -51,6 +51,7 @@ const LEAF_FOR_SUBPATH = new Map<string, string>([
   ['@pikku/core/agent', 'agent'],
   ['@pikku/core/agent-scorer', 'agent'],
   ['@pikku/core/analytics', 'analytics'],
+  ['@pikku/core/cache', 'caches'],
   ['@pikku/core/channel', 'channel'],
   ['@pikku/core/cli', 'cli'],
   ['@pikku/core/credential', 'credentials'],

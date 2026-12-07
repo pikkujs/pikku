@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"sort"
 	"strings"
 
 	"github.com/evanw/esbuild/pkg/api"
@@ -105,7 +106,17 @@ func (c Converter) Convert(ctx context.Context, refs []schemas.VendorRef) (schem
 	for _, ref := range refs {
 		if s, ok := converted[ref.Name]; ok {
 			res.Schemas = append(res.Schemas, s)
+			delete(converted, ref.Name)
 		}
+	}
+	// What is left are the types a schema that refers to itself declares.
+	declared := make([]string, 0, len(converted))
+	for name := range converted {
+		declared = append(declared, name)
+	}
+	sort.Strings(declared)
+	for _, name := range declared {
+		res.Schemas = append(res.Schemas, converted[name])
 	}
 	return res, nil
 }

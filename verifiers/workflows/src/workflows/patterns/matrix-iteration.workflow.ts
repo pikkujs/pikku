@@ -2,7 +2,7 @@
  * Matrix iteration workflow
  */
 
-import { pikkuWorkflowFunc } from '../../../.pikku/workflow/pikku-workflow-types.gen.js'
+import { pikkuWorkflowFunc } from '#pikku/workflow/pikku-workflow-types.gen.js'
 
 export const matrixIterationWorkflow = pikkuWorkflowFunc<
   { rows: string[]; columns: string[] },

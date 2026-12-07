@@ -215,3 +215,7 @@ module returns a `kysely`, the generated file attaches `createCoercionPlugin`
 from `@pikku/kysely` to it. A deployed query then returns the same Date, boolean
 and parsed JSON values it does under `pikku dev`. See
 [`db-column-annotations.md`](./db-column-annotations.md).
+
+## Cache
+
+`cache` is the generated `TypedCacheService` over a backend, typed by the caches declared with `defineCache`. There is no in-process default: construct it in `createSingletonServices` over `InMemoryCacheService`, Redis, Cloudflare KV or your database. Every ttl is whole seconds, at least 60; see [`cache.md`](./cache.md).

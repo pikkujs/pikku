@@ -17,6 +17,7 @@ export { KyselyWebhookService } from './kysely-webhook-service.js'
 export { KyselyTriggerSourceStore } from './kysely-trigger-source-store.js'
 export { KyselyLeaseService } from './kysely-lease-service.js'
 export { KyselyRateLimitService } from './kysely-rate-limit-service.js'
+export { KyselyCacheService } from './kysely-cache-service.js'
 export { KyselyKeyStore } from './kysely-key-store.js'
 export { KyselyIncomingWebhookService } from './kysely-incoming-webhook-service.js'
 export {
@@ -84,6 +85,7 @@ export {
   keySchema,
   leaseSchema,
   rateLimitSchema,
+  cacheSchema,
   scopeSchema,
   secretSchema,
   sessionSchema,

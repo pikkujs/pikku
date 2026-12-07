@@ -3,7 +3,7 @@
  * Verifies that inline functions work inside Promise.all patterns.
  */
 
-import { pikkuWorkflowComplexFunc } from '../../../.pikku/workflow/pikku-workflow-types.gen.js'
+import { pikkuWorkflowComplexFunc } from '#pikku/workflow/pikku-workflow-types.gen.js'
 
 export const complexInlineParallelWorkflow = pikkuWorkflowComplexFunc<
   { emails: string[] },

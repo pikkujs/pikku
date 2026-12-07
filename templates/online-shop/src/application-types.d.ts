@@ -13,6 +13,7 @@ import type { Kysely } from 'kysely'
 import type { DB } from '#pikku/db/schema.gen.js'
 import type { TypedSecretService } from '../.pikku/secrets/pikku-secrets.gen.js'
 import type { TypedVariablesService } from '../.pikku/variables/pikku-variables.gen.js'
+import type { TypedCacheService } from '#pikku/caches/pikku-caches.gen.js'
 import type { auth } from './auth.js'
 import type { ContentBucket } from '../.pikku/backends/api/content-buckets.gen.js'
 
@@ -35,6 +36,8 @@ export interface SingletonServices extends CoreSingletonServices<Config> {
   variables: TypedVariablesService
   secrets: TypedSecretService
   kysely: Kysely<DB>
+  // The caches declared with defineCache, typed by prefix (categories-cache.ts).
+  cache: TypedCacheService
   // Lazy Better Auth factory, injected by the generated pikkuServices wrapper.
   // MUST be the factory shape `() => Promise<AuthInstance>` to satisfy
   // CoreSingletonServices['auth'] — call it (`await services.auth()`) to get
