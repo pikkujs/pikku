@@ -79,7 +79,9 @@ import type {
 import { resolveWorkflowMeta } from './workflow-meta-resolver.js'
 import { storeWorkflowVersion } from './workflow-version-store.js'
 import {
+  addOrchestratorJob,
   jobGroupFor,
+  type OrchestratorQueue,
   orchestratorQueueName,
   requireQueueService,
   resolveWorkflowConfig,
@@ -645,7 +647,8 @@ export abstract class PikkuWorkflowService
     delay?: number,
     message: WorkflowOrchestrationOptions = {}
   ): Promise<void> {
-    await this.addOrchestratorJob(
+    await addOrchestratorJob(
+      this.orchestratorQueue,
       runId,
       workflowName,
       {
@@ -656,24 +659,12 @@ export abstract class PikkuWorkflowService
     )
   }
 
-  private async addOrchestratorJob(
-    runId: string,
-    workflowName: string | undefined,
-    options: JobOptions,
-    message: WorkflowOrchestrationOptions = {}
-  ): Promise<void> {
-    const queueService = requireQueueService()
-    const run = await this.getRunIdentity(runId)
-    workflowName ??= run?.workflow
-    await queueService.add(
-      this.getOrchestratorQueueName(workflowName),
-      { runId, ...message },
-      {
-        ...options,
-        group: this.getJobGroup(workflowName),
-        traceparent: run?.wire?.traceparent,
-      }
-    )
+  private get orchestratorQueue(): OrchestratorQueue {
+    return {
+      getRunIdentity: (runId) => this.getRunIdentity(runId),
+      queueName: (name) => this.getOrchestratorQueueName(name),
+      group: (name) => this.getJobGroup(name),
+    }
   }
 
   /** Ask for the run to be looked at again after a wait, where there is a queue. */
@@ -784,8 +775,9 @@ export abstract class PikkuWorkflowService
     retryDelay?: number | string,
     workflowName?: string
   ): Promise<void> {
-    const delay = retryDelay ? getDurationInMilliseconds(retryDelay) : undefined
-    await this.addOrchestratorJob(runId, workflowName, delay ? { delay } : {})
+    const delay = retryDelay ? getDurationInMilliseconds(retryDelay) : 0
+    const queue = this.orchestratorQueue
+    await addOrchestratorJob(queue, runId, workflowName, delay ? { delay } : {})
   }
 
   protected async dispatchStep(

@@ -6,9 +6,11 @@ import type {
   QueueService,
 } from '../queue/queue.types.js'
 import type {
+  WorkflowRun,
   WorkflowServiceConfig,
   WorkflowStepOptions,
 } from './workflow.types.js'
+import type { WorkflowOrchestrationOptions } from './workflow-queue-workers.js'
 import { DEFAULT_STEP_RETRIES, forwardStepName } from './workflow-constants.js'
 import { isWorkflowName } from './workflow-meta-resolver.js'
 
@@ -144,4 +146,32 @@ export const stepJobOptions = (
         ? 'exponential'
         : undefined
   return { attempts: retries + 1, ...(backoff ? { backoff } : {}) }
+}
+
+/** Where a run's orchestrator messages go, as the workflow service decides. */
+export type OrchestratorQueue = {
+  getRunIdentity(runId: string): Promise<WorkflowRun | null>
+  queueName(workflowName?: string): string
+  group(workflowName?: string): JobGroup | undefined
+}
+
+/** Queue an orchestrator message for `runId`, carrying the run's trace. */
+export const addOrchestratorJob = async (
+  queue: OrchestratorQueue,
+  runId: string,
+  workflowName: string | undefined,
+  options: JobOptions,
+  message: WorkflowOrchestrationOptions = {}
+): Promise<void> => {
+  const run = await queue.getRunIdentity(runId)
+  workflowName ??= run?.workflow
+  await requireQueueService().add(
+    queue.queueName(workflowName),
+    { runId, ...message },
+    {
+      ...options,
+      group: queue.group(workflowName),
+      traceparent: run?.wire?.traceparent,
+    }
+  )
 }
