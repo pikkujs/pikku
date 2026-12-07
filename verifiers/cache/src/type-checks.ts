@@ -1,4 +1,4 @@
-import type { TypedCacheService } from '../.pikku/caches/pikku-caches.gen.js'
+import type { TypedCacheService } from '#pikku/caches/pikku-caches.gen.js'
 
 /** Never called: it only has to type-check, and the wrong shape must not. */
 export const wrongShape = (cache: TypedCacheService) =>

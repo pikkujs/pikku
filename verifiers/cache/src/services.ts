@@ -7,7 +7,7 @@ import {
 } from '@pikku/core/services'
 import { CFWorkerSchemaService } from '@pikku/schema-cfworker'
 import type { RequiredSingletonServices } from '#pikku/pikku-services.gen.js'
-import { TypedCacheService } from '../.pikku/caches/pikku-caches.gen.js'
+import { TypedCacheService } from '#pikku/caches/pikku-caches.gen.js'
 
 export const createConfig = pikkuConfig(async () => {
   return {}

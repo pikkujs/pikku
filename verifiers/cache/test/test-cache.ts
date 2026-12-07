@@ -28,7 +28,7 @@ import Database from 'better-sqlite3'
 import { Redis } from 'ioredis'
 import { CamelCasePlugin, Kysely, SqliteDialect } from 'kysely'
 import { loadCount } from '../src/functions.js'
-import { TypedCacheService } from '../.pikku/caches/pikku-caches.gen.js'
+import { TypedCacheService } from '#pikku/caches/pikku-caches.gen.js'
 
 let failed = 0
 

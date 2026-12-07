@@ -39,7 +39,7 @@ There is no default: `createSingletonServices` constructs the typed service over
 
 ```typescript
 import { InMemoryCacheService } from '@pikku/core/services'
-import { TypedCacheService } from '../.pikku/caches/pikku-caches.gen.js'
+import { TypedCacheService } from '#pikku/caches/pikku-caches.gen.js'
 
 cache: new TypedCacheService(
   existingServices?.cache ??

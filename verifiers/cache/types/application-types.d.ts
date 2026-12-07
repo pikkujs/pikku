@@ -4,7 +4,7 @@ import type {
   CoreSingletonServices,
   CoreUserSession,
 } from '@pikku/core/types'
-import type { TypedCacheService } from '../.pikku/caches/pikku-caches.gen.js'
+import type { TypedCacheService } from '#pikku/caches/pikku-caches.gen.js'
 
 export interface Config extends CoreConfig {}
 
