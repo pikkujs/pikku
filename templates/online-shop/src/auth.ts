@@ -5,6 +5,7 @@ import {
   pikkuBan,
 } from '@pikku/better-auth'
 import { pikkuBetterAuth } from '#pikku/auth'
+import { virtualUserList } from '#pikku/scenarios/pikku-virtual-users.gen.js'
 
 /**
  * Better Auth configuration — email + password sign-in.
@@ -88,6 +89,9 @@ export const auth = pikkuBetterAuth(
         pikkuVirtualUser({
           verifyKey: VIRTUAL_USER_VERIFY_KEY,
           allowSignIn: ALLOW_VIRTUAL_USER_SIGN_IN,
+          virtualUserSignIn: {
+            virtualUsers: virtualUserList,
+          },
         }),
         pikkuBan(),
       ],

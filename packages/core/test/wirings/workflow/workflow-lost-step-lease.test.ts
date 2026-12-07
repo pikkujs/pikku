@@ -100,11 +100,7 @@ const jobFor = async (stepName: string) => {
     const job = h.queue.shift()!
     if (job.data.stepName === stepName) return job.data
     if (job.data.stepName === undefined) {
-      await ws.orchestrateWorkflow(
-        job.data.runId,
-        h.rpc as never,
-        job.data.awaitedStep
-      )
+      await ws.orchestrateWorkflow(job.data.runId, h.rpc as never, job.data)
     } else {
       // A queue keeps a worker's failure to itself.
       await deliver(job.data).catch(() => {})
@@ -270,7 +266,7 @@ describe('a queued step worker that lost its step lease', () => {
   )
 
   test(
-    'a wake that finds the run held elsewhere is sent on as it was',
+    'a wake that finds the run held elsewhere is sent on as its lease retry',
     LIMIT,
     async () => {
       await lostFirst()
@@ -284,7 +280,38 @@ describe('a queued step worker that lost its step lease', () => {
       ws.withRunLease = held
       assert.deepEqual(
         h.queue.map((queued) => queued.data),
-        [wakeFor('First')]
+        [{ ...wakeFor('First'), leaseRetry: true }]
+      )
+    }
+  )
+
+  test(
+    'a second wake for the same lost step folds into its lease retry, one for another step does not',
+    LIMIT,
+    async () => {
+      await lostFirst()
+      const held = ws.withRunLease
+      ws.withRunLease = async () => {
+        throw new LeaseTakenError(runLeaseKey(runId))
+      }
+      const deliver = (data: object) =>
+        pikkuWorkflowOrchestratorFunc({}, data as never, {
+          rpc: h.rpc as never,
+        })
+      const lostWake = h.queue.shift()!.data
+      const otherStep = { runId, awaitedStep: { stepName: 'Zero', attempt: 1 } }
+
+      await deliver(lostWake)
+      await deliver(lostWake)
+      await deliver(otherStep)
+
+      ws.withRunLease = held
+      assert.deepEqual(
+        h.queue.map((queued) => queued.data),
+        [
+          { ...wakeFor('First'), leaseRetry: true },
+          { ...otherStep, leaseRetry: true },
+        ]
       )
     }
   )

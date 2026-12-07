@@ -274,7 +274,7 @@ export const openLocalDatabase = async (
 const inMemoryBody = (
   localCLI: boolean
 ): string => `export const createLocalServices = async (
-  _config: DatabaseTarget,
+  config: LocalServicesConfig,
   extras: LocalServicesExtras = {},
   options: LocalServicesOptions = {}
 ): Promise<Record<string, any>> => {
@@ -303,6 +303,7 @@ ${localCLI ? cliOnlyServices : ''}    queueService,
     agentStorage: undefined,
     agentRunState: new InMemoryAgentRunStateService(),
     agentRunService: undefined,
+    cache: new InMemoryCacheService({ maxEntries: config.cache?.maxEntries }),
     analyticsSinks: analyticsSinks ?? createAnalyticsSinks(),
     ...(kysely ? { kysely } : {}),
     ...hostServices,
@@ -344,7 +345,7 @@ const initOrWarn = async <T extends { init(): Promise<void> }>(
 }
 
 export const createLocalServices = async (
-  ${localCLI ? 'config' : '_config'}: DatabaseTarget,
+  config: LocalServicesConfig,
   extras: LocalServicesExtras = {},
   options: LocalServicesOptions = {}
 ): Promise<Record<string, any>> => {
@@ -385,6 +386,16 @@ export const createLocalServices = async (
   const featureFlags = kysely
     ? await initOrWarn(new KyselyFeatureFlagStore(kysely), 'featureFlags', warnLogger)
     : undefined
+  // The cache lives in the database when there is one, and in memory when
+  // there is none or its table is not migrated yet.
+  const cache =
+    (kysely
+      ? await initOrWarn(
+          new KyselyCacheService(kysely, { maxEntries: config.cache?.maxEntries }),
+          'cache',
+          warnLogger
+        )
+      : undefined) ?? new InMemoryCacheService({ maxEntries: config.cache?.maxEntries })
   const analyticsSinks = hostAnalyticsSinks ?? createAnalyticsSinks()
   const analyticsDatabase = kysely
     ? await initOrWarn(new KyselyAnalyticsService(kysely), 'analyticsSinks', warnLogger)
@@ -494,6 +505,7 @@ ${localCLI ? cliOnlyServices : ''}    queueService,
     agentRunService,
     ...(virtualUserRunStore ? { virtualUserRunStore } : {}),
     ...(virtualUserScheduleStore ? { virtualUserScheduleStore } : {}),
+    cache,
     ...(featureFlags ? { featureFlags } : {}),
     analyticsSinks,
     ...(kysely ? { kysely } : {}),
@@ -569,6 +581,7 @@ export const serializeLocalServices = ({
     ...(database && engine
       ? [`import type { LeaseService } from '@pikku/core/services'`]
       : []),
+    `import { InMemoryCacheService } from '@pikku/core/cache'`,
     `import { createAnalyticsSinks } from '@pikku/core/analytics'`,
     `import type { AnalyticsSinkRegistry } from '@pikku/core/analytics'`,
     `import { InMemoryQueueService } from '@pikku/core/services/in-memory-queue'`,
@@ -591,6 +604,7 @@ export const serializeLocalServices = ({
   KyselyAgentRunStateService,
   KyselyAgentStorageService,
   KyselyAnalyticsService,
+  KyselyCacheService,
   KyselyFeatureFlagStore,
   KyselyIncomingWebhookService,
   ${engine && ENGINE_WORKFLOW[engine].leasePkg === '@pikku/kysely' ? `${ENGINE_WORKFLOW[engine].leaseService},\n  ` : ''}KyselyScopeService,
@@ -672,6 +686,8 @@ export interface LocalServicesOptions {
 }
 
 type DatabaseTarget = { sqliteDb?: string; postgresUrl?: string; mysqlUrl?: string }
+/** The project's config: where its database is, and what its cache keeps. */
+type LocalServicesConfig = DatabaseTarget & { cache?: { maxEntries?: number } }
 
 ${opens && localCLI ? databaseOpener(localCLI, coerces) : ''}
 ${database ? databaseBody(!!localCLI, engine) : inMemoryBody(!!localCLI)}`

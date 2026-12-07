@@ -1,0 +1,30 @@
+{
+  "name": "@pikku/verifiers-collections",
+  "type": "module",
+  "private": true,
+  "description": "Generates the collections of a project whose read-only collection shows a reference to another collection, and checks that the reference gets its title lookup and that describeCollections offers it to a caller who only reads",
+  "imports": {
+    "#pikku/*.js": "./.pikku/*.ts",
+    "#pikku/*": "./.pikku/*/index.ts"
+  },
+  "dependencies": {
+    "@pikku/core": "workspace:*",
+    "@pikku/kysely": "workspace:*",
+    "@pikku/kysely-sqlite": "workspace:*",
+    "@pikku/schema-cfworker": "workspace:*",
+    "kysely": "^0.29.9",
+    "zod": "^4"
+  },
+  "devDependencies": {
+    "@pikku/cli": "workspace:*",
+    "@standard-schema/spec": "^1.1.0",
+    "@types/node": "^26",
+    "tsx": "^4.23.15"
+  },
+  "scripts": {
+    "pikku": "echo 'skip'",
+    "tsc": "echo 'skip'",
+    "build": "echo 'skip'",
+    "test": "npx tsx test-collections.ts"
+  }
+}

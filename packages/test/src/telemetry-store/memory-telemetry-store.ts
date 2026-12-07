@@ -429,6 +429,46 @@ export class MemoryTelemetryStore implements TelemetryStore {
     ).map(({ name, ...rest }) => ({ name, wireType: q.wireType, ...rest }))
   }
 
+  async rootSpans(
+    scope: TelemetryScope,
+    q: {
+      since: number
+      until?: number
+      limit?: number
+      functionId?: string
+      wireType?: string
+      status?: 'ok' | 'error'
+      minDurationMs?: number
+      tenant?: TenantFilter
+    }
+  ): Promise<SpanRecord[]> {
+    const limit = positive(q.limit, 'limit', 100)
+    return structuredClone(
+      this.bucket(scope)
+        .spans.filter(
+          (span) =>
+            isRoot(span) &&
+            span.startAt >= q.since &&
+            (q.until === undefined || span.startAt < q.until) &&
+            (q.functionId === undefined ||
+              span.attributes['pikku.function.id'] === q.functionId) &&
+            (q.wireType === undefined ||
+              span.attributes['pikku.wire.type'] === q.wireType) &&
+            (q.status === undefined ||
+              (q.status === 'error') === (span.status === 'error')) &&
+            (q.minDurationMs === undefined ||
+              span.durationMs >= q.minDurationMs) &&
+            matchesTenant(span.attributes, q.tenant)
+        )
+        .sort(
+          (a, b) =>
+            b.startAt - a.startAt ||
+            (a.spanId < b.spanId ? 1 : a.spanId > b.spanId ? -1 : 0)
+        )
+        .slice(0, limit)
+    )
+  }
+
   async trace(
     scope: TelemetryScope,
     traceId: string,

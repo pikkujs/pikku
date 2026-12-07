@@ -28,7 +28,7 @@
     "./package.json": "./package.json"
   },
   "scripts": {
-    "build": "bun run clean && pikku all && tsc && (cp .pikku/addon/rpc/*.d.ts dist/.pikku/addon/rpc/ 2>/dev/null || true) && (cp .pikku/addon/agent/*.d.ts dist/.pikku/addon/agent/ 2>/dev/null || true) && (cp .pikku/addon/workflow/*.d.ts dist/.pikku/addon/workflow/ 2>/dev/null || true) && (mkdir -p dist/.pikku/addon/function && cp .pikku/addon/function/*-verbose.gen.json dist/.pikku/addon/function/ 2>/dev/null || true) && (mkdir -p dist/types && cp types/*.d.ts dist/types/) && (mkdir -p dist/.pikku/addon/db && cp .pikku/addon/db/pikku-db-meta.gen.json dist/.pikku/addon/db/)",
+    "build": "bun run clean && pikku all && tsc && pikku dist",
     "pikku": "pikku all",
     "ncu": "npx npm-check-updates",
     "pretest": "pikku all",
@@ -38,14 +38,14 @@
   },
   "dependencies": {
     "@pikku/kysely": "^0.13.47",
-    "altcha-lib": "^2.9.0"
+    "altcha-lib": "^2.10.0"
   },
   "devDependencies": {
     "@pikku/cli": "^0.12.215",
     "@pikku/core": "*",
     "@pikku/kysely-bun-sqlite": "*",
     "@standard-schema/spec": "^1.1.0",
-    "kysely": "^0.29.6",
+    "kysely": "^0.29.9",
     "zod": "^4"
   },
   "peerDependencies": {

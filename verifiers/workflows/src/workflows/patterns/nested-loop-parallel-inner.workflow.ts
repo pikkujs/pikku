@@ -2,7 +2,7 @@
  * Nested loop with parallel inner operations workflow
  */
 
-import { pikkuWorkflowFunc } from '../../../.pikku/workflow/pikku-workflow-types.gen.js'
+import { pikkuWorkflowFunc } from '#pikku/workflow/pikku-workflow-types.gen.js'
 
 export const nestedLoopParallelInnerWorkflow = pikkuWorkflowFunc<
   { departments: Array<{ name: string; memberIds: string[] }> },

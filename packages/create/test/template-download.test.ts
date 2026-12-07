@@ -129,13 +129,7 @@ describe('the starter template source', () => {
     )
   })
 
-  test('is pinned to the commit the submodule pins', () => {
-    const [, type, commit] = git(
-      'ls-tree',
-      'HEAD',
-      'recipes/starter-template'
-    ).split(/\s+/)
-    assert.equal(type, 'commit')
-    assert.equal(STARTER_TEMPLATE_REF, commit)
+  test('follows the latest main of the starter, not a pinned commit', () => {
+    assert.equal(STARTER_TEMPLATE_REF, 'main')
   })
 })

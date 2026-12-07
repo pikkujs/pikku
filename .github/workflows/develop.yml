@@ -16,12 +16,6 @@ concurrency:
 # spawned bundles via process.env. Build-only dummy, ≥32 chars — never a real secret.
 env:
   BETTER_AUTH_SECRET: ci-build-only-better-auth-secret-not-real
-  # TEMPORARY: core 0.12.165 shipped without the CLI that matches it, so the
-  # published `latest` CLI no longer loads and `packages/cli/build.sh` cannot
-  # bootstrap. Use the last CLI that matched core 0.12.164 (same pin as
-  # publish.yml). Remove both once @pikku/cli@0.12.220 is published.
-  PIKKU_CLI_VERSION: 0.12.219
-  PIKKU_BOOTSTRAP_CORE: 0.12.164
 
 jobs:
   validate-deps:
@@ -416,7 +410,7 @@ jobs:
     needs: build
     services:
       postgres:
-        image: mirror.gcr.io/library/postgres:17
+        image: mirror.gcr.io/library/postgres:18
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: password

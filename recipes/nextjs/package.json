@@ -14,28 +14,28 @@
     "lint": "next lint"
   },
   "dependencies": {
-    "@next/swc-darwin-arm64": "^16.4.2",
-    "@pikku/better-auth": "^0.12.66",
-    "@pikku/core": "^0.12.165",
+    "@next/swc-darwin-arm64": "^16.5.0",
+    "@pikku/better-auth": "^0.12.67",
+    "@pikku/core": "^0.12.166",
     "@pikku/fetch": "^0.12.16",
     "@pikku/jose": "^0.12.11",
     "@pikku/next": "^0.12.13",
     "@pikku/schedule": "^0.12.13",
-    "better-auth": "^1.7.10",
-    "next": "16.4.2",
+    "better-auth": "^1.7.29",
+    "next": "16.5.0",
     "react": "^19",
     "react-dom": "^19",
-    "tslib": "^2.8.1",
+    "tslib": "^2.9.1",
     "tsx": "^4.23.15"
   },
   "devDependencies": {
-    "@pikku/cli": "^0.12.220",
+    "@pikku/cli": "^0.12.221",
     "@standard-schema/spec": "^1.1.0",
     "@types/node": "^26",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "postcss": "^8",
-    "tailwindcss": "^4.3.3",
+    "tailwindcss": "^4.3.5",
     "typescript": "^7.0.2"
   }
 }

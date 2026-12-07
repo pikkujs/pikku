@@ -3,7 +3,7 @@
  * Demonstrates order creation with payment processing
  */
 
-import { pikkuWorkflowFunc } from '../../../.pikku/workflow/pikku-workflow-types.gen.js'
+import { pikkuWorkflowFunc } from '#pikku/workflow/pikku-workflow-types.gen.js'
 
 /**
  * Order processing workflow: create order, process payment, send confirmation

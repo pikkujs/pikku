@@ -61,6 +61,17 @@ export const defineLeaseServiceTests = (
       assert.equal(b?.token, a!.token + 1)
     })
 
+    test('a key swept after its release is acquired again', async () => {
+      const leases = await create()
+      if (!leases.forgetReleased) return
+      const a = await leases.acquire('workflow-run:done', 'a', HOUR)
+      await leases.release(a!)
+      await leases.forgetReleased(['workflow-run:done'])
+      const b = await leases.acquire('workflow-run:done', 'b', HOUR)
+      assert.equal(b?.holder, 'b')
+      assert.equal(await leases.acquire('workflow-run:done', 'c', HOUR), null)
+    })
+
     test('a stale lease cannot refresh or release the new holder', async () => {
       const leases = await create()
       const a = await leases.acquire('stage', 'a', SHORT)

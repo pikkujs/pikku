@@ -76,19 +76,49 @@ const union = (parts: Printed[]): Printed => {
   return loose(texts.join(' | '))
 }
 
+/** The `id` a schema was given with `.meta({ id })`, if any. */
+const idOf = (node: ZodNode): string | undefined => {
+  const meta = (node as { meta?: () => { id?: unknown } | undefined }).meta?.()
+  return typeof meta?.id === 'string' && IDENTIFIER.test(meta.id)
+    ? meta.id
+    : undefined
+}
+
 /**
  * The TypeScript type text for `schema`, as it would be written by hand.
  *
- * A schema that refers to itself cannot be written inline, so a cycle prints as
- * `any` rather than recursing forever.
+ * A schema that refers to itself cannot be written inline. When it has an `id`
+ * (`.meta({ id })`) it prints as that name everywhere but at the root, and is
+ * recorded in `aliases` for the caller to declare as a type of that name;
+ * without one the cycle prints as `any` rather than recursing forever.
  */
-export function zodToTypeText(schema: unknown): string {
+export function zodToTypeText(
+  schema: unknown,
+  aliases: Map<string, unknown> = new Map()
+): string {
+  const first = printSchema(schema, aliases, new Set())
+  return aliases.size === 0
+    ? first
+    : printSchema(schema, new Map(), new Set(aliases.keys()))
+}
+
+const printSchema = (
+  schema: unknown,
+  aliases: Map<string, unknown>,
+  named: Set<string>
+): string => {
   const seen = new Set<unknown>()
   let budget = MAX_NODES
 
   const print = (node: unknown, indent: string): Printed => {
     if (budget-- <= 0 || !isNode(node)) return tight('any')
-    if (seen.has(node)) return tight('any')
+    const id = idOf(node)
+    if (id !== undefined && node !== schema && named.has(id)) return tight(id)
+    if (seen.has(node)) {
+      if (id === undefined) return tight('any')
+      aliases.set(id, node)
+      return tight(id)
+    }
     seen.add(node)
     try {
       return printDef(node, indent)
@@ -230,11 +260,13 @@ export function zodToTypeText(schema: unknown): string {
           return `${doc}${inner}${propertyKey(name)}${optional ? '?' : ''}: ${type};`
         })
 
-        if (def.catchall) {
+        // A strict object has no other keys, which an object type already says.
+        if (def.catchall && def.catchall._zod?.def?.type !== 'never') {
           members.push(
             `${inner}[key: string]: ${print(def.catchall, inner).text};`
           )
         }
+        if (members.length === 0) return tight('{}')
         return tight(`{\n${members.join('\n')}\n${indent}}`)
       }
 

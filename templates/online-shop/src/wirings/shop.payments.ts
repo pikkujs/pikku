@@ -1,8 +1,5 @@
 import { wireAddon } from '#pikku/addon'
-import { ref } from '#pikku/function'
-import { wireHTTP } from '#pikku/http'
-import { wireQueueWorker } from '#pikku/queue/pikku-queue-types.gen.js'
-import type { STRIPE_WEBHOOK_QUEUE } from '@pikku/addon-stripe'
+import { wireTrigger } from '#pikku/trigger/pikku-trigger-types.gen.js'
 import { applyStripeEvent } from '../functions/orders/apply-stripe-event.function.js'
 
 /**
@@ -13,11 +10,11 @@ import { applyStripeEvent } from '../functions/orders/apply-stripe-event.functio
  * shape and — the part that mattered — no signature verification at all. Anyone
  * who could reach the URL could mark any order paid.
  *
- * `@pikku/addon-stripe` is the payments story. Its webhook receiver verifies the
- * signature against the raw request bytes and `STRIPE_WEBHOOK_SECRET`, publishes
- * the verified event onto a queue, and returns 200 immediately. Mapping an event
- * to this shop's orders happens in the queue worker, where a retry is free and a
- * slow database does not make Stripe think the endpoint is down.
+ * `@pikku/addon-stripe` is the payments story. It declares a webhook source that
+ * verifies the signature against the raw request bytes and queues each event for
+ * the trigger named `stripe:<event type>`. Mapping an event to this shop's orders
+ * happens in that trigger, where a retry is free and a slow database does not
+ * make Stripe think the endpoint is down.
  *
  * ---------------------------------------------------------------------------
  * KNOWN COMPROMISE — read before copying this into anything that takes money.
@@ -59,32 +56,23 @@ wireAddon({
 // @snippet end addonWiring
 
 /**
- * Stripe's own receiver, on our route.
- *
- * `auth: false` because Stripe has no session — but unlike the hand-rolled
- * route this replaces, it is not unauthenticated: the handler verifies the
- * signature against the raw bytes and `STRIPE_WEBHOOK_SECRET` before it does
- * anything, and publishes onto `stripe-webhook-event` for the worker below.
+ * The domain half. Wiring the addon mounts its webhook source at
+ * `/webhooks/stripe`, off until it is turned on
+ * (`admin:triggerSourceEnable`), which is when the endpoint is registered with
+ * Stripe and its signing secret stored. The addon knows Stripe, not this shop,
+ * so mapping an event to an order is ours.
  */
-wireHTTP({
-  method: 'post',
-  route: '/webhooks/stripe',
-  func: ref('stripe:stripeWebhookHandler'),
-  auth: false,
+wireTrigger({
+  name: 'stripe:payment_intent.succeeded',
+  func: applyStripeEvent,
 })
 
-/**
- * The domain half. The addon deliberately stops at "verified event on a queue"
- * — it knows Stripe, not this shop — so mapping an event to an order is ours.
- */
-// The literal, not the addon's constant: the inspector reads wiring identity
-// statically from source, and a reference is keyed by its identifier text — the
-// wiring would be silently skipped at runtime (PKU118). The assertion below is
-// what stops the two drifting apart, since the literal is now unchecked.
-const STRIPE_QUEUE: typeof STRIPE_WEBHOOK_QUEUE = 'stripe-webhook-event'
-void STRIPE_QUEUE
+wireTrigger({
+  name: 'stripe:payment_intent.payment_failed',
+  func: applyStripeEvent,
+})
 
-wireQueueWorker({
-  name: 'stripe-webhook-event',
+wireTrigger({
+  name: 'stripe:charge.refunded',
   func: applyStripeEvent,
 })

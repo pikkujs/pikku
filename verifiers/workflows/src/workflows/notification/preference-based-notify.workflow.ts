@@ -2,7 +2,7 @@
  * Preference-based notification workflow
  */
 
-import { pikkuWorkflowFunc } from '../../../.pikku/workflow/pikku-workflow-types.gen.js'
+import { pikkuWorkflowFunc } from '#pikku/workflow/pikku-workflow-types.gen.js'
 
 export const preferenceBasedNotifyWorkflow = pikkuWorkflowFunc<
   { userId: string; title: string; message: string },

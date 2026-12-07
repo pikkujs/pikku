@@ -3,7 +3,7 @@
  * Demonstrates categorizing tasks using tags
  */
 
-import { pikkuWorkflowComplexFunc } from '../../../.pikku/workflow/pikku-workflow-types.gen.js'
+import { pikkuWorkflowComplexFunc } from '#pikku/workflow/pikku-workflow-types.gen.js'
 
 /**
  * Tag-based task categorization workflow

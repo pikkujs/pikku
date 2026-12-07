@@ -2,6 +2,13 @@ import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { buildCollectionsModel } from '../../../../src/functions/wirings/collections/build-collection-model.js'
 import {
+  collectionFunctionNames,
+  defaultLabel,
+} from '../../../../src/functions/wirings/collections/collection-names.js'
+import { describeCollectionsModel } from '../../../../src/functions/wirings/collections/collection-description.js'
+import { collections as addonCollections } from '../../../../test-fixtures/collection-addon/db/collections.js'
+import { tables as addonTables } from '../../../../test-fixtures/collection-addon/db/tables.js'
+import {
   testDeclaration,
   testTables,
 } from '../../../../test-fixtures/collections/model-fixtures.js'
@@ -41,6 +48,11 @@ describe('buildCollectionsModel', () => {
       'priceMinor',
       'imageKey',
       'currency',
+      'body',
+      'therapistId',
+      'internalCode',
+      'shortCode',
+      'updatedAt',
     ])
     assert.ok(offering!.readColumns.includes('updatedAt'))
     assert.ok(offering!.readColumns.includes('internalCode'))
@@ -61,6 +73,235 @@ describe('buildCollectionsModel', () => {
     const field = collections[0]!.fields.find((f) => f.name === 'therapistId')
     assert.equal(field!.input, 'relation')
     assert.equal(field!.target, 'therapist')
+  })
+
+  /** The offering collection with nothing to write, reading `detail`. */
+  const readOnly = (detail: string[], change?: (tables: any) => void) =>
+    build((d, t) => {
+      for (const key of ['edit', 'create', 'groups', 'thumbnail', 'pii']) {
+        delete d.offering[key]
+      }
+      d.offering.detail = detail
+      change?.(t)
+    }).collections[0]!
+
+  test('a read reference to a collection is a relation for reading', () => {
+    const offering = readOnly(['therapistId'])
+    assert.equal(offering.edit, false)
+    assert.deepEqual(offering.fields, [])
+    assert.deepEqual(offering.readRelations, [
+      {
+        name: 'therapistId',
+        label: 'Therapist',
+        input: 'relation',
+        target: 'therapist',
+      },
+    ])
+  })
+
+  test('an edited relation is not a read relation as well', () => {
+    assert.deepEqual(build().collections[0]!.readRelations, [])
+  })
+
+  test('a reference the collection does not read is no relation', () => {
+    assert.deepEqual(readOnly(['internalCode']).readRelations, [])
+  })
+
+  test('a read reference to a table with no collection stays a plain value', () => {
+    const offering = readOnly(['roomId'], (t) => {
+      t.room = { columns: { id: { type: 'key', primaryKey: true } } }
+      t.offering.columns.roomId = { references: 'room.id' }
+    })
+    assert.deepEqual(offering.readRelations, [])
+  })
+
+  test('a read reference to a column other than the primary key stays a plain value', () => {
+    const offering = readOnly(['therapistName'], (t) => {
+      t.offering.columns.therapistName = {
+        type: 'text',
+        references: 'therapist.name',
+      }
+    })
+    assert.deepEqual(offering.readRelations, [])
+  })
+
+  test('a collection that writes also gets a relation for a reference it reads and does not edit', () => {
+    const offering = build((d, t) => {
+      t.offering.columns.coachId = { references: 'therapist.id' }
+      d.offering.detail = ['internalCode', 'coachId']
+    }).collections[0]!
+    assert.equal(offering.create, true)
+    assert.deepEqual(
+      offering.readRelations.map((r) => [r.name, r.target]),
+      [['coachId', 'therapist']]
+    )
+    assert.ok(
+      collectionFunctionNames(offering).includes(
+        'searchCollectionOfferingCoachIdOptions'
+      )
+    )
+  })
+
+  test('a read reference to the collection itself is a relation', () => {
+    const therapist = build((d, t) => {
+      t.therapist.columns.mentorId = { references: 'therapist.id' }
+      d.therapist.list.columns = ['name', 'mentorId']
+    }).collections[1]!
+    assert.deepEqual(
+      therapist.readRelations.map((r) => [r.name, r.target]),
+      [['mentorId', 'therapist']]
+    )
+  })
+
+  /** Read-only `booking` and `bookingRoom`, whose options names collide. */
+  const colliding = (roomEdits: boolean) =>
+    buildCollectionsModel({
+      declaration: {
+        therapist: {
+          label: 'Therapists',
+          title: 'name',
+          list: { columns: ['name'] },
+        },
+        booking: {
+          label: 'Bookings',
+          title: 'label',
+          list: { columns: ['label', 'roomOwnerId'] },
+        },
+        bookingRoom: {
+          label: 'Rooms',
+          title: 'label',
+          list: { columns: ['label', 'ownerId'] },
+          ...(roomEdits ? { edit: { ownerId: 'relation' } } : {}),
+        },
+      },
+      tables: {
+        therapist: testTables().therapist!,
+        booking: {
+          columns: {
+            id: { type: 'key', primaryKey: true },
+            label: { type: 'text', required: true },
+            roomOwnerId: { references: 'therapist.id' },
+          },
+        },
+        bookingRoom: {
+          columns: {
+            id: { type: 'key', primaryKey: true },
+            label: { type: 'text', required: true },
+            ownerId: { references: 'therapist.id' },
+          },
+        },
+      } as any,
+      buckets: [],
+    }).collections
+
+  test('a read relation whose options name is taken stays a plain value, and the build passes', () => {
+    const [, booking, room] = colliding(false)
+    assert.deepEqual(
+      booking!.readRelations.map((r) => r.name),
+      ['roomOwnerId']
+    )
+    assert.deepEqual(room!.readRelations, [])
+  })
+
+  test('an edited relation keeps its options name over a read relation declared before it', () => {
+    const [, booking, room] = colliding(true)
+    assert.deepEqual(booking!.readRelations, [])
+    assert.deepEqual(
+      room!.fields.map((f) => [f.name, f.input]),
+      [['ownerId', 'relation']]
+    )
+  })
+
+  const wiredNotes = {
+    name: 'notes',
+    package: '@collection-fixture/notes',
+    tables: addonTables as any,
+    collections: structuredClone(addonCollections) as any,
+  }
+
+  test("a read reference to an addon's collection stays a plain value", () => {
+    const { collections } = buildCollectionsModel({
+      declaration: {
+        notesNote: { from: 'notes' },
+        notesReply: { from: 'notes' },
+        memo: { label: 'Memos', title: 'id', list: { columns: ['noteId'] } },
+      },
+      tables: {
+        memo: {
+          columns: {
+            id: { type: 'key', primaryKey: true },
+            noteId: { type: 'key', references: 'notesNote.id' },
+          },
+        },
+      } as any,
+      buckets: [],
+      addons: [wiredNotes],
+    })
+    for (const collection of collections) {
+      assert.deepEqual(collection.readRelations, [], collection.name)
+    }
+  })
+
+  test("an addon's own build has no read relations", () => {
+    const { collections } = buildCollectionsModel({
+      declaration: structuredClone(addonCollections) as any,
+      tables: addonTables as any,
+      buckets: [],
+      addon: true,
+    })
+    const reply = collections.find((c) => c.name === 'notesReply')!
+    assert.ok(reply.readColumns.includes('noteId'))
+    assert.deepEqual(reply.readRelations, [])
+  })
+
+  test("an addon's collection keeps its named lists and has no starting order", () => {
+    const { collections } = buildCollectionsModel({
+      declaration: {
+        notesNote: { from: 'notes' },
+        notesReply: { from: 'notes' },
+      },
+      tables: {} as any,
+      buckets: [],
+      addons: [wiredNotes],
+    })
+    const note = collections.find((c) => c.name === 'notesNote')!
+    assert.deepEqual(note.list.filter, ['state', 'remindAt'])
+    assert.deepEqual(note.list.sort, ['title'])
+    assert.deepEqual(note.list.initialSort, [])
+    const described = describeCollectionsModel({ collections }).find(
+      (c) => c.name === 'notesNote'
+    )!
+    assert.deepEqual(described.list.filter, ['state', 'remindAt'])
+    assert.deepEqual(described.list.sort, ['title'])
+    assert.deepEqual(described.list.initialSort, [])
+  })
+
+  test("an addon's own build names its columns, refuses true, and refuses initialSort", () => {
+    const build = (note: object) => {
+      const declaration: any = structuredClone(addonCollections)
+      Object.assign(declaration.notesNote.list, note)
+      return buildCollectionsModel({
+        declaration,
+        tables: addonTables as any,
+        buckets: [],
+        addon: true,
+      }).collections.find((c) => c.name === 'notesNote')!
+    }
+    const open = build({ filter: undefined, sort: undefined })
+    assert.deepEqual(open.list.filter, [])
+    assert.deepEqual(open.list.sort, [])
+    assert.throws(
+      () => build({ sort: true }),
+      /list.sort cannot be true on an addon's collection: an addon must name its columns/
+    )
+    assert.throws(
+      () => build({ filter: true }),
+      /list.filter cannot be true on an addon's collection/
+    )
+    assert.throws(
+      () => build({ initialSort: ['title'] }),
+      /list.initialSort is not allowed on an addon/
+    )
   })
 
   const refusals: [string, (d: Declaration, tables: any) => void, RegExp][] = [
@@ -144,18 +385,32 @@ describe('buildCollectionsModel', () => {
       /names a column twice/,
     ],
     [
-      'a filter on an unlisted column',
+      'a filter on personal data',
       (d) => {
-        d.offering.list.filter = ['body']
+        d.offering.list.filter = ['contactEmail']
       },
-      /list.filter names 'body', which is not in list.columns/,
+      /list.filter names 'contactEmail', which is personal data/,
     ],
     [
-      'a sort on an unlisted column',
+      'a filter on a secret column',
+      (d) => {
+        d.offering.list.filter = ['apiToken']
+      },
+      /list.filter names 'apiToken', which is secret/,
+    ],
+    [
+      'a filter on a column that is no column',
+      (d) => {
+        d.offering.list.filter = ['nope']
+      },
+      /which is no column of the table/,
+    ],
+    [
+      'a sort on a rich text',
       (d) => {
         d.offering.list.sort = ['body']
       },
-      /list.sort names 'body'/,
+      /list.sort names 'body', which has no order/,
     ],
     [
       'a search on an unlisted column',
@@ -163,6 +418,14 @@ describe('buildCollectionsModel', () => {
         d.offering.list.search = ['body']
       },
       /list.search names 'body'/,
+    ],
+    [
+      'a search on personal data',
+      (d) => {
+        d.offering.list.columns.push('contactEmail')
+        d.offering.list.search = ['contactEmail']
+      },
+      /list.search names 'contactEmail', which is personal data/,
     ],
     [
       'a search on a column that is not text',
@@ -523,5 +786,103 @@ describe('buildCollectionsModel', () => {
         }),
       /a and aBUpload would both generate 'createCollectionABUpload'/
     )
+  })
+
+  test('a label drops the ending that says how a column is stored', () => {
+    const { collections } = buildCollectionsModel({
+      declaration: {
+        offering: {
+          label: 'Offerings',
+          title: 'title',
+          list: { columns: ['title'] },
+          edit: {
+            title: true,
+            therapistId: 'relation',
+            priceMinor: { input: 'money', currency: 'EUR' },
+            imageKey: {
+              input: 'image',
+              bucket: 'site',
+              accept: ['image/png'],
+              maxBytes: 1000,
+            },
+          },
+        },
+        therapist: {
+          label: 'Therapists',
+          title: 'name',
+          list: { columns: ['name'] },
+        },
+      },
+      tables: testTables(),
+      buckets: ['site'],
+    })
+    const labels = Object.fromEntries(
+      collections[0]!.fields.map((f) => [f.name, f.label])
+    )
+    assert.deepEqual(labels, {
+      title: 'Title',
+      therapistId: 'Therapist',
+      priceMinor: 'Price',
+      imageKey: 'Image',
+    })
+  })
+
+  test('defaultLabel keeps a name that is only the ending, and an input it does not trim', () => {
+    assert.equal(defaultLabel('id', 'relation'), 'Id')
+    assert.equal(defaultLabel('page_id', 'relation'), 'Page')
+    assert.equal(defaultLabel('amount_minor_units', 'money'), 'Amount')
+    assert.equal(defaultLabel('amountCents', 'money'), 'Amount')
+    assert.equal(defaultLabel('photoPath', 'image'), 'Photo')
+    assert.equal(defaultLabel('offerKey', 'text'), 'Offer key')
+    assert.equal(defaultLabel('paid'), 'Paid')
+  })
+
+  test('an image is public when the collection is read by visitors, unless the field says otherwise', () => {
+    const imageOf = (change: (d: Declaration) => void) => {
+      const built = build((d) => change(d))
+      return built.collections[0]!.fields.find((f) => f.name === 'imageKey')!
+        .image!.public
+    }
+    assert.equal(
+      imageOf(() => {}),
+      false
+    )
+    assert.equal(
+      imageOf((d) => (d.offering.publicRead = true)),
+      true
+    )
+    assert.equal(
+      imageOf((d) => {
+        d.offering.publicRead = true
+        d.offering.edit.imageKey.public = false
+      }),
+      false
+    )
+    assert.equal(
+      imageOf((d) => (d.offering.edit.imageKey.public = true)),
+      true
+    )
+    assert.throws(
+      () => build((d) => (d.offering.publicRead = 'yes')),
+      /publicRead/
+    )
+    assert.throws(
+      () =>
+        build((d) => {
+          d.offering.publicRead = true
+          d.offering.edit.imageKey.public = 'false'
+        }),
+      /edit\.imageKey: 'public' must be true or false/
+    )
+  })
+
+  test('a collection knows which tables point at its records', () => {
+    const [offering, therapist] = build().collections
+    assert.deepEqual(therapist!.linkedFrom, [
+      { table: 'offering', column: 'therapistId', collection: 'offering' },
+    ])
+    assert.deepEqual(offering!.linkedFrom, [
+      { table: 'offeringNote', column: 'offeringId', collection: null },
+    ])
   })
 })

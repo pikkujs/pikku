@@ -92,7 +92,7 @@
     "@pikku/inspector-go": "^0.12.16"
   },
   "devDependencies": {
-    "@types/node": "^26.6.5"
+    "@types/node": "^26.6.11"
   },
   "engines": {
     "node": ">=24"

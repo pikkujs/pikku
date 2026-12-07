@@ -6,8 +6,9 @@ import type { Logger } from '../../services/logger.js'
 import { WORKFLOW_END_STATES } from './workflow-constants.js'
 import { WorkflowStepSupersededError } from './workflow-errors.js'
 
-const RUN_LEASE_PREFIX = 'workflow-run:'
+export const RUN_LEASE_PREFIX = 'workflow-run:'
 
+/** The lease key of a run's orchestration. */
 export const runLeaseKey = (runId: string) => `${RUN_LEASE_PREFIX}${runId}`
 
 export const isRunLeaseKey = (key: string): boolean =>

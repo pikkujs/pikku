@@ -1,5 +1,6 @@
 import { join, resolve } from 'node:path'
 import type { LocalContentConfig } from '@pikku/core/services/local-content'
+import { parseContentSizeLimit } from '@pikku/core/services/local-content'
 import type { PikkuCLIInput } from '../../types/config.js'
 
 /**
@@ -30,6 +31,7 @@ export const resolveLocalContentConfig = ({
   rootDir,
   runtimeDir,
   server,
+  imageBytes = 0,
 }: {
   appContent: ContentSettings | undefined
   rootContent: RootContent | undefined
@@ -37,6 +39,8 @@ export const resolveLocalContentConfig = ({
   rootDir: string
   runtimeDir: string | undefined
   server: string
+  /** The largest `maxBytes` of a collection's image field: an upload of that size has to fit. */
+  imageBytes?: number
 }): LocalContentConfig => {
   // An app key left undefined must not wipe out the project's value.
   const settings: ContentSettings = {
@@ -60,8 +64,42 @@ export const resolveLocalContentConfig = ({
     uploadUrlPrefix: settings.uploadUrlPrefix ?? '/upload',
     assetUrlPrefix: settings.assetUrlPrefix ?? '/assets',
     server,
-    sizeLimit: settings.sizeLimit,
+    sizeLimit: widenedSizeLimit(settings.sizeLimit, imageBytes),
   }
+}
+
+/** The limit, raised to hold the largest picture a collection takes. */
+const widenedSizeLimit = (
+  sizeLimit: string | undefined,
+  imageBytes: number
+): string | undefined => {
+  const current = parseContentSizeLimit(sizeLimit ?? '1mb')
+  return imageBytes > current ? `${imageBytes}b` : sizeLimit
+}
+
+/**
+ * The most a collection's image field takes, read from the raw declaration in
+ * \`db/collections.ts\`. Zero when it declares no image field.
+ */
+export const largestImageBytes = (
+  declaration: Record<string, unknown> | null
+): number => {
+  let largest = 0
+  for (const entry of Object.values(declaration ?? {})) {
+    const edit = (entry as { edit?: unknown } | null)?.edit
+    for (const field of Object.values(
+      edit && typeof edit === 'object' ? edit : {}
+    )) {
+      const { input, maxBytes } = (field ?? {}) as {
+        input?: unknown
+        maxBytes?: unknown
+      }
+      if (input === 'image' && Number.isInteger(maxBytes)) {
+        largest = Math.max(largest, maxBytes as number)
+      }
+    }
+  }
+  return largest
 }
 
 /**

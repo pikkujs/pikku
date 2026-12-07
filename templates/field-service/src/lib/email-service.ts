@@ -7,7 +7,7 @@ import {
 import {
   renderEmailTemplate,
   type EmailTemplateName,
-} from '../../.pikku/email/pikku-emails.gen.js'
+} from '#pikku/email/pikku-emails.gen.js'
 
 type GeneratedTemplateEmailServiceOptions = {
   delegate?: EmailService

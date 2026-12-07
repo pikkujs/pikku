@@ -197,6 +197,10 @@
         "<fixture>/src/keys.ts"
       ]
     },
+    "caches": {
+      "definitions": [],
+      "files": []
+    },
     "scopes": {
       "definitions": [],
       "files": []

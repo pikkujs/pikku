@@ -82,7 +82,8 @@ export const openFunctionSpan = (
   logger: Logger,
   wire: PikkuWire,
   wireType: PikkuWiringTypes,
-  attributes: Record<string, SpanAttributeValue>
+  attributes: Record<string, SpanAttributeValue>,
+  name?: string
 ): FunctionSpan | undefined => {
   const trace = wire.trace
   if (
@@ -95,7 +96,7 @@ export const openFunctionSpan = (
   }
   try {
     const stamped = identityAttributes(wire)
-    const span = tracer.startSpan(wire.functionId ?? '', trace, {
+    const span = tracer.startSpan(name ?? wire.functionId ?? '', trace, {
       // A workflow step is a hop of a run, not a nested call: it consumes work.
       kind: workflowStepOfTrace(trace)
         ? 'consumer'

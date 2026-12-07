@@ -43,6 +43,7 @@ export const leafEntries = [
   ['analytics', ['analyticsTypesFile']],
   ['utils', ['utilsTypesFile']],
   ['variables', ['variableTypesFile', 'variablesFile']],
+  ['caches', ['cachesFile']],
   ['auth', ['authGuardsFile', 'authTypesFile']],
   ['screens', ['pluginTypesFile']],
 ] as const

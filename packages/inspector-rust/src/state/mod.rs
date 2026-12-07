@@ -76,6 +76,7 @@ pub struct State {
     pub credentials: Definitions,
     #[serde(rename = "keyPairs")]
     pub key_pairs: Definitions,
+    pub caches: Definitions,
     pub scopes: Scopes,
     pub system_roles: Definitions,
     pub feature_flags: Definitions,

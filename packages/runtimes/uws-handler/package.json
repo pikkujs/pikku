@@ -41,8 +41,8 @@
     }
   },
   "dependencies": {
-    "cookie": "^2.0.1",
-    "picoquery": "^2.5.0"
+    "cookie": "^2.0.2",
+    "picoquery": "^3.0.1"
   },
   "engines": {
     "node": ">=24"

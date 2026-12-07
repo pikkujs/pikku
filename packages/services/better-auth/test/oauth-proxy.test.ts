@@ -17,7 +17,10 @@ const makeServices = (
   return {
     logs,
     services: {
-      logger: { info: (m: string) => logs.push(m) } as any,
+      logger: {
+        info: (m: string) => logs.push(m),
+        warn: (m: string) => logs.push(m),
+      } as any,
       secrets: {
         getSecret: async (id: string) => {
           if (!(id in secrets))
@@ -30,20 +33,39 @@ const makeServices = (
   }
 }
 
-const full = () =>
+const SHARED_GOOGLE = {
+  clientId: 'cloud-google-id',
+  clientSecret: 'oauth-proxy',
+}
+const OWN_GITHUB = { clientId: 'own-github', clientSecret: 'own-secret' }
+
+const full = (providers = 'google') =>
   makeServices(
-    {
-      OAUTH_PROXY_SECRET: 'stage-key',
-      GOOGLE_OAUTH: {
-        clientId: 'cloud-google-id',
-        clientSecret: 'oauth-proxy',
-      },
-    },
+    { OAUTH_PROXY_SECRET: 'stage-key' },
     {
       OAUTH_PROXY_URL: PROXY,
-      OAUTH_PROXY_PROVIDERS: 'google',
+      OAUTH_PROXY_PROVIDERS: providers,
       OAUTH_PROXY_KEY_ID: KEY_ID,
     }
+  )
+
+const signInUrl = async (auth: any, provider: string) => {
+  const result = await auth.api.signInSocial({
+    body: { provider, callbackURL: '/app' },
+  })
+  return new URL(result.url!)
+}
+
+const assertNoIdToken = (auth: any) =>
+  assert.rejects(
+    () =>
+      auth.api.signInSocial({
+        body: {
+          provider: 'google',
+          idToken: { token: 'eyJhbGciOiJSUzI1NiJ9.e30.sig' },
+        },
+      }),
+    (error: any) => error?.body?.code === 'ID_TOKEN_NOT_SUPPORTED'
   )
 
 const makeAuth = (
@@ -72,9 +94,7 @@ describe('resolveOAuthProxyConfig', () => {
       productionURL: PROXY,
       secret: 'stage-key',
       keyId: KEY_ID,
-      providers: {
-        google: { clientId: 'cloud-google-id', clientSecret: 'oauth-proxy' },
-      },
+      providers: ['google'],
     })
   })
 
@@ -132,44 +152,31 @@ describe('resolveOAuthProxyConfig', () => {
     )
   })
 
-  test('refuses a provider it does not know', async () => {
+  test('lists the providers without reading their secrets', async () => {
     const { services } = makeServices(
       { OAUTH_PROXY_SECRET: 'k' },
-      { OAUTH_PROXY_URL: PROXY, OAUTH_PROXY_PROVIDERS: 'nope' }
+      { OAUTH_PROXY_URL: PROXY, OAUTH_PROXY_PROVIDERS: ' GitHub, nope ' }
     )
-    await assert.rejects(
-      () => resolveOAuthProxyConfig(services),
-      /"nope" .* is not a known provider/
-    )
-  })
-
-  test('refuses a listed provider with no credentials', async () => {
-    const { services } = makeServices(
-      { OAUTH_PROXY_SECRET: 'k' },
-      { OAUTH_PROXY_URL: PROXY, OAUTH_PROXY_PROVIDERS: 'github' }
-    )
-    await assert.rejects(
-      () => resolveOAuthProxyConfig(services),
-      /github is listed .* GITHUB_OAUTH has no clientId/
-    )
+    const config = await resolveOAuthProxyConfig(services)
+    assert.deepEqual(config?.providers, ['github', 'nope'])
   })
 })
 
 describe('applyOAuthProxy', () => {
   test('returns the same instance when the proxy is not configured', async () => {
     const { services } = makeServices({}, {})
-    const auth = makeAuth()
+    const auth = makeAuth({ github: OWN_GITHUB })
     assert.equal(await applyOAuthProxy(auth, services), auth)
   })
 
-  test('starts a sign-in through the proxy with the key id in state', async () => {
+  test('sends an app provider holding the host placeholder through the proxy', async () => {
     const { services, logs } = full()
-    const auth = await applyOAuthProxy(makeAuth(), services)
+    const auth = await applyOAuthProxy(
+      makeAuth({ google: SHARED_GOOGLE }),
+      services
+    )
 
-    const result = await auth.api.signInSocial({
-      body: { provider: 'google', callbackURL: '/app' },
-    })
-    const url = new URL(result.url!)
+    const url = await signInUrl(auth, 'google')
 
     assert.equal(url.host, 'accounts.google.com')
     assert.equal(url.searchParams.get('client_id'), 'cloud-google-id')
@@ -184,96 +191,235 @@ describe('applyOAuthProxy', () => {
     )
   })
 
-  test('leaves the app its own providers and plugins', async () => {
+  test('never adds a provider the app does not configure', async () => {
     const { services } = full()
+    const auth = makeAuth({ github: OWN_GITHUB })
+    const result = await applyOAuthProxy(auth, services)
+
+    assert.equal(result, auth)
+    assert.equal((result as any).options.socialProviders.google, undefined)
+  })
+
+  test('leaves a provider with the app’s own credentials alone, even when listed', async () => {
+    const { services } = full('google,github')
     const auth = await applyOAuthProxy(
-      makeAuth({
-        github: { clientId: 'own-github', clientSecret: 'own-secret' },
-      }),
+      makeAuth({ github: OWN_GITHUB, google: SHARED_GOOGLE }),
       services
     )
-    const options = (auth as any).options
-    assert.equal(options.socialProviders.github.clientId, 'own-github')
-    assert.equal(options.socialProviders.google.clientId, 'cloud-google-id')
-    assert.equal(options.emailAndPassword.enabled, true)
+
+    const own = await signInUrl(auth, 'github')
+    assert.equal(own.searchParams.get('client_id'), 'own-github')
+    assert.equal(
+      own.searchParams.get('redirect_uri'),
+      'https://stage.example.com/api/auth/callback/github'
+    )
+    assert.ok(!own.searchParams.get('state')!.startsWith(`${KEY_ID}.`))
+
+    const shared = await signInUrl(auth, 'google')
+    assert.equal(
+      shared.searchParams.get('redirect_uri'),
+      `${PROXY}/api/auth/callback/google`
+    )
+  })
+
+  test('tells the two apart on a request over HTTP', async () => {
+    const { services } = full('google,github')
+    const auth = await applyOAuthProxy(
+      makeAuth({ github: OWN_GITHUB, google: SHARED_GOOGLE }),
+      services
+    )
+    const redirectUri = async (provider: string) => {
+      const response = await auth.handler(
+        new Request('https://stage.example.com/api/auth/sign-in/social', {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            origin: 'https://stage.example.com',
+          },
+          body: JSON.stringify({ provider, callbackURL: '/app' }),
+        })
+      )
+      const { url } = (await response.json()) as { url: string }
+      return new URL(url).searchParams.get('redirect_uri')
+    }
+
+    assert.equal(
+      await redirectUri('github'),
+      'https://stage.example.com/api/auth/callback/github'
+    )
+    assert.equal(
+      await redirectUri('google'),
+      `${PROXY}/api/auth/callback/google`
+    )
+  })
+
+  test('accepts a proxy hand-back only for a proxied provider', async () => {
+    const { services } = full('google')
+    const auth = await applyOAuthProxy(
+      makeAuth({ github: OWN_GITHUB, google: SHARED_GOOGLE }),
+      services
+    )
+    const status = async (path: string) =>
+      (
+        await auth.handler(
+          new Request(
+            `https://stage.example.com/api/auth${path}?callbackURL=%2Fapp&profile=sealed`
+          )
+        )
+      ).status
+
+    assert.equal(await status('/callback/github/oauth-proxy'), 404)
+    assert.equal(await status('/oauth-proxy-callback'), 404)
+    assert.notEqual(await status('/callback/google/oauth-proxy'), 404)
+  })
+
+  test('reads a provider the app declares as an async function', async () => {
+    const { services } = full()
+    const auth = await applyOAuthProxy(
+      makeAuth({ google: async () => SHARED_GOOGLE }),
+      services
+    )
+
+    const url = await signInUrl(auth, 'google')
+
+    assert.equal(
+      url.searchParams.get('redirect_uri'),
+      `${PROXY}/api/auth/callback/google`
+    )
   })
 
   test('refuses a raw id token for the shared client', async () => {
     const { services } = full()
-    const auth = await applyOAuthProxy(makeAuth(), services)
-
-    assert.equal(
-      (auth as any).options.socialProviders.google.disableIdTokenSignIn,
-      true
+    const auth = await applyOAuthProxy(
+      makeAuth({ google: SHARED_GOOGLE }),
+      services
     )
+
+    await assertNoIdToken(auth)
+  })
+
+  for (const [name, option] of [
+    ['disableSignUp', { disableSignUp: true }],
+    ['disableImplicitSignUp', { disableImplicitSignUp: true }],
+  ] as const) {
+    test(`does not proxy a provider that sets ${name}, which a hand-back would ignore`, async () => {
+      const { services, logs } = full()
+      const auth = await applyOAuthProxy(
+        makeAuth({ google: { ...SHARED_GOOGLE, ...option } }),
+        services
+      )
+
+      await assert.rejects(() => signInUrl(auth, 'google'))
+      assert.match(logs.join('\n'), new RegExp(`google sets ${name}`))
+    })
+  }
+
+  test('turns off a placeholder provider the stage does not proxy', async () => {
+    const { services } = full('github')
+    const auth = await applyOAuthProxy(
+      makeAuth({ google: SHARED_GOOGLE, github: OWN_GITHUB }),
+      services
+    )
+
     await assert.rejects(
-      () =>
+      () => signInUrl(auth, 'google'),
+      (error: any) => error?.body?.code === 'PROVIDER_NOT_FOUND'
+    )
+    assert.equal(
+      (await signInUrl(auth, 'github')).searchParams.get('client_id'),
+      'own-github'
+    )
+  })
+
+  test('asks a provider declared as a function only once when rebuilding', async () => {
+    const { services } = full()
+    let calls = 0
+    const auth = makeAuth({
+      google: SHARED_GOOGLE,
+      github: async () => {
+        calls++
+        return OWN_GITHUB
+      },
+    })
+    await auth.$context
+    const before = calls
+
+    await (
+      await applyOAuthProxy(auth, services)
+    ).$context
+
+    assert.equal(calls - before, 1)
+  })
+
+  for (const [name, configured] of [
+    ['the stage does not list the provider', () => full('github')],
+    ['the stage turns the proxy off', () => full('none')],
+    ['there is no proxy configuration', () => makeServices({}, {})],
+  ] as const) {
+    test(`refuses a raw id token for the shared client when ${name}`, async () => {
+      const { services } = configured()
+      const auth = await applyOAuthProxy(
+        makeAuth({ google: SHARED_GOOGLE }),
+        services
+      )
+
+      await assert.rejects(() =>
         auth.api.signInSocial({
           body: {
             provider: 'google',
             idToken: { token: 'eyJhbGciOiJSUzI1NiJ9.e30.sig' },
           },
-        }),
-      (error: any) => error?.body?.code === 'ID_TOKEN_NOT_SUPPORTED'
+        })
+      )
+      assert.ok(
+        !(auth as any).options.plugins?.some((p: any) => p.id === 'oauth-proxy')
+      )
+    })
+  }
+
+  test('leaves the app its other options and plugins', async () => {
+    const { services } = full()
+    const auth = await applyOAuthProxy(
+      makeAuth({ google: { ...SHARED_GOOGLE, prompt: 'select_account' } }, [
+        oneTap({ clientId: 'own-google-id' }),
+      ]),
+      services
     )
+    const options = (auth as any).options
+    assert.equal(options.socialProviders.google.prompt, 'select_account')
+    assert.equal(options.emailAndPassword.enabled, true)
+    assert.ok(options.plugins.some((p: any) => p.id === 'one-tap'))
   })
 
   test('omits the key id prefix when none is configured', async () => {
     const { services } = makeServices(
-      {
-        OAUTH_PROXY_SECRET: 'stage-key',
-        GOOGLE_OAUTH: { clientId: 'cloud-google-id', clientSecret: 'x' },
-      },
+      { OAUTH_PROXY_SECRET: 'stage-key' },
       { OAUTH_PROXY_URL: PROXY, OAUTH_PROXY_PROVIDERS: 'google' }
     )
-    const auth = await applyOAuthProxy(makeAuth(), services)
-    const result = await auth.api.signInSocial({
-      body: { provider: 'google', callbackURL: '/app' },
-    })
-    const state = new URL(result.url!).searchParams.get('state')!
-    assert.ok(!state.includes('.'))
+    const auth = await applyOAuthProxy(
+      makeAuth({ google: SHARED_GOOGLE }),
+      services
+    )
+    const url = await signInUrl(auth, 'google')
+    assert.ok(!url.searchParams.get('state')!.includes('.'))
   })
 
   test('refuses a oneTap plugin that would trust the shared Google client', async () => {
-    const { services } = full()
-    await assert.rejects(
-      () => applyOAuthProxy(makeAuth(undefined, [oneTap()]), services),
-      /oneTap plugin would accept Google ID tokens/
-    )
-    await assert.rejects(
-      () =>
-        applyOAuthProxy(
-          makeAuth(undefined, [oneTap({ clientId: 'cloud-google-id' })]),
-          services
-        ),
-      /oneTap plugin/
-    )
-    await assert.rejects(
-      () =>
-        applyOAuthProxy(
-          makeAuth(undefined, [oneTap({ clientId: '' })]),
-          services
-        ),
-      /oneTap plugin/
-    )
-    const auth = await applyOAuthProxy(
-      makeAuth(undefined, [oneTap({ clientId: 'own-google-id' })]),
-      services
-    )
-    assert.ok(
-      (auth as any).options.plugins.some((p: any) => p.id === 'one-tap')
-    )
-  })
-
-  test('refuses a provider the app also configures itself', async () => {
-    const { services } = full()
-    await assert.rejects(
-      () =>
-        applyOAuthProxy(
-          makeAuth({ google: { clientId: 'own', clientSecret: 'own' } }),
-          services
-        ),
-      /google, which the app also configures/
-    )
+    for (const configured of [full(), makeServices({}, {})]) {
+      for (const plugin of [
+        oneTap(),
+        oneTap({ clientId: 'cloud-google-id' }),
+        oneTap({ clientId: '' }),
+      ]) {
+        await assert.rejects(
+          () =>
+            applyOAuthProxy(
+              makeAuth({ google: SHARED_GOOGLE }, [plugin]),
+              configured.services
+            ),
+          /oneTap plugin would accept Google ID tokens/
+        )
+      }
+    }
   })
 })

@@ -44,13 +44,17 @@ const servicesWith = (
   }
 }
 
-const build = (session?: Record<string, unknown>) =>
+const build = (
+  session?: Record<string, unknown>,
+  socialProviders?: Record<string, { clientId: string; clientSecret: string }>
+) =>
   betterAuth({
     secret: SECRET,
     baseURL: 'https://stage.example.com',
     database: memoryAdapter({}),
     emailAndPassword: { enabled: true },
     ...(session ? { session } : {}),
+    ...(socialProviders ? { socialProviders } : {}),
   })
 
 describe('pikkuBetterAuth', () => {
@@ -102,17 +106,17 @@ describe('pikkuBetterAuth', () => {
   test('routes through the OAuth proxy, then defaults the cookie on the proxied instance', async () => {
     markStatelessSessionInUse()
     const { services, logs } = servicesWith(
-      {
-        OAUTH_PROXY_SECRET: 'stage-key',
-        GOOGLE_OAUTH: { clientId: 'cloud-google-id', clientSecret: 'x' },
-      },
+      { OAUTH_PROXY_SECRET: 'stage-key' },
       {
         OAUTH_PROXY_URL: 'https://oauth.example.com',
         OAUTH_PROXY_PROVIDERS: 'google',
         OAUTH_PROXY_KEY_ID: '11111111-1111-4111-8111-111111111111',
       }
     )
-    const original = build({ cookieCache: { enabled: true } })
+    const original = build(
+      { cookieCache: { enabled: true } },
+      { google: { clientId: 'cloud-google-id', clientSecret: 'oauth-proxy' } }
+    )
     const instance = await pikkuBetterAuth(async () => original)(services)
 
     assert.notEqual(instance, original, 'the proxy rebuilds the instance')

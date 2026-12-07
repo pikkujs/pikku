@@ -7,6 +7,7 @@ import type { SecretService } from '../../services/secret-service.js'
 import { ScopedSecretService } from '../../services/scoped-secret-service.js'
 import { ScopedCredentialService } from '../../services/scoped-credential-service.js'
 import { ScopedContentService } from '../../services/scoped-content-service.js'
+import { ScopedCacheService } from '../../services/scoped-cache-service.js'
 import type { CredentialOverrides } from '../credential/credential-overrides.js'
 import type { VariablesService } from '../../services/variables-service.js'
 import type { SendWebhookInput } from '../../services/webhook-service.js'
@@ -170,6 +171,10 @@ const authFromAppServices = () => {
   return auth()
 }
 
+/** A package name as one path or key segment, for an addon wired without a namespace. */
+const addonFolder = (packageName: string): string =>
+  packageName.replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '')
+
 export const getOrCreatePackageSingletonServices = async (
   packageName: string,
   parentServices: CoreSingletonServices,
@@ -249,10 +254,22 @@ export const getOrCreatePackageSingletonServices = async (
       ...existingServices,
       content: new ScopedContentService(
         existingServices.content,
-        addonInstance?.contentBucket ??
-          namespace ??
-          packageName.replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^-+|-+$/g, ''),
+        addonInstance?.contentBucket ?? namespace ?? addonFolder(packageName),
         addonInstance?.contentGrants
+      ),
+    }
+  }
+  if (
+    existingServices.cache &&
+    pikkuState(packageName, 'package', 'requiredParentServices')?.includes(
+      'cache'
+    )
+  ) {
+    existingServices = {
+      ...existingServices,
+      cache: new ScopedCacheService(
+        existingServices.cache,
+        namespace ?? addonFolder(packageName)
       ),
     }
   }

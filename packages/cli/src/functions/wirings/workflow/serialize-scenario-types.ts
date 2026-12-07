@@ -1,3 +1,15 @@
+import { getFileImportRelativePath } from '../../../utils/file-import-path.js'
+
+export type ScenarioBarrelConfig = {
+  scenarioTypesFile: string
+  functionTypesFile: string
+  middlewareTypesFile: string
+  workflowTypesFile: string
+  scenarioStepMapDeclarationFile: string
+  virtualUsersWiringFile: string
+  packageMappings: Record<string, string>
+}
+
 /**
  * The config fields a scenario shares with a workflow.
  *
@@ -30,6 +42,32 @@ const SHARED_CONFIG_FIELDS = `  title?: string
 
 export const sharedWorkflowConfigFields = SHARED_CONFIG_FIELDS
 
+const STUB_SCENARIO_WIRE =
+  'export type TypedScenario<Out = unknown> = never & Out'
+
+export const isScenarioStubBarrel = (source: string): boolean =>
+  source.includes(STUB_SCENARIO_WIRE)
+
+export const serializeProjectScenarioTypes = ({
+  scenarioTypesFile,
+  functionTypesFile,
+  middlewareTypesFile,
+  workflowTypesFile,
+  scenarioStepMapDeclarationFile,
+  virtualUsersWiringFile,
+  packageMappings,
+}: ScenarioBarrelConfig) => {
+  const from = (file: string) =>
+    getFileImportRelativePath(scenarioTypesFile, file, packageMappings)
+  return serializeScenarioTypes(
+    from(functionTypesFile),
+    from(middlewareTypesFile),
+    from(workflowTypesFile),
+    from(scenarioStepMapDeclarationFile),
+    from(virtualUsersWiringFile)
+  )
+}
+
 /**
  * The barrel of a project that declares no scenario, feature or step: nothing
  * to type, and nothing from `@pikku/test` to import, so a project that only
@@ -44,7 +82,7 @@ export const serializeScenarioStubTypes = (virtualUsersImportPath: string) => {
 export type { TypedVirtualUsers }
 
 /** This project declares no scenario, feature or step, so there is no scenario wire. */
-export type TypedScenario<Out = unknown> = never & Out
+${STUB_SCENARIO_WIRE}
 
 export { createCookieJar, readVirtualUserHttpResponse } from '@pikku/core/virtual-user'
 export type { VirtualUserHttpResponse } from '@pikku/core/virtual-user'
