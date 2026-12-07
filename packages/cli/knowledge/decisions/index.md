@@ -137,5 +137,6 @@ A rule that was chosen, and what it rules out.
 - [scenario mutate uses Stryker only as a mutant generator](scenario-mutate-uses-stryker-only-as-a-mutant-generator.md) — Only the instrumenter is a dependency: Stryker's instrumented code breaks the inspector and the full package does not run in the compiled binary, so each mutant is spliced in and run through the real scenario command
 - [validate holds binary files to Git LFS without breaking existing projects](validate-holds-binaries-to-git-lfs.md) — Findings warn on a plain run so an upgrade breaks no CI; an unfetched pointer is an error only in release mode
 - [pikku all builds the project's emails package, renders every email and writes the emails meta](pikku-all-builds-the-emails-package.md) — the emails step runs the package's own build script first in pikku all, renders every sample in every language, fails naming the email and language, writes .pikku/email/pikku-emails-meta.gen.json, and pikku dev runs the package's watch script
+- [Attention calls and variables come from scaffold.attention, not an addon](attention-calls-come-from-a-scaffold.md) — getAttention, refreshAttention and the refresh variables are generated into the project, because attention funcs can come from the app or any addon
 
 <!-- /pikku:knowledge-index -->

@@ -74,7 +74,7 @@ Inside the screen use the Pikku client from `@pikku/react`; the RPC name is `<na
 - the function declares `expose: true` **and** the host's `wireAddon` sets `expose: true` (nothing in an addon is callable over `/rpc` until both opt in);
 - the call carries a session. The host's provider sends the addon name with the call; a signed-out call fails with 401 `MissingSessionError`.
 
-If the addon's *backend* calls another addon (`rpc.invoke('other:fn')`), declare it in the addon's `package.json`
+If the addon's _backend_ calls another addon (`rpc.invoke('other:fn')`), declare it in the addon's `package.json`
 `"pikku": { "uses": { "other": "<package>@^x" } }` and map it in the host's `wireAddon({ uses })` (PKU348/347/355; see `pikku-addon`).
 
 ## Scopes
@@ -127,7 +127,7 @@ export const healthAttention = pikkuAttentionFunc({
 - `score` is 0 to 1 (0 is fine, 1 is on fire). A score outside that range stores "failed" rather than a result.
 - Pikku runs each func as plain function calls, not a workflow: the check, then a store. The latest run is stored per project and widget with `updatedAt`, and no run history is kept. A check that throws stores `failed` (the next tick is the retry), so the host can say "couldn't check".
 - Do not read the screen's full source in the func; use the cheap status function and keep the numbers the decision needs.
-- A host reads the stored result with the admin addon's `getAttention` and refreshes with `refreshAttention` (both take `{ projectKey, widget }`). Nothing is checked at read time.
+- The app sets `scaffold.attention: true` in its `pikku.config.json`. A host then reads the stored result with the generated `getAttention` and refreshes with `refreshAttention` (both take `{ projectKey, widget }`). Nothing is checked at read time.
 
 ## Verify
 
@@ -139,13 +139,13 @@ pikku all          # in the host, after wireAddon: PKU346 if ui: true but no def
 Then build the host and check that the route and nav entry exist. Mechanics are host-specific:
 `references/studio-host.md` covers Pikku Studio's own repository (`pikkustudio-os`), the only host this skill was exercised against.
 
-| Code | Meaning |
-| --- | --- |
+| Code   | Meaning                                                                                  |
+| ------ | ---------------------------------------------------------------------------------------- |
 | PKU345 | a `definePlugin` field is not a literal; `component` must be `() => import('<literal>')` |
-| PKU346 | `wireAddon({ ui: true })` but the package declares no screens |
-| PKU357 | two screens of the addon share a path |
-| PKU358 | a title key is missing from `messages/en.json` |
-| PKU359 | `nav.badge` names no function of the addon |
+| PKU346 | `wireAddon({ ui: true })` but the package declares no screens                            |
+| PKU357 | two screens of the addon share a path                                                    |
+| PKU358 | a title key is missing from `messages/en.json`                                           |
+| PKU359 | `nav.badge` names no function of the addon                                               |
 
 ## Hosts
 

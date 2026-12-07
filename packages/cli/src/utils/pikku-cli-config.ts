@@ -935,7 +935,7 @@ const _getPikkuCLIConfig = async (
       analytics: 'analyticsFile',
       cors: 'corsFile',
       featureFlags: 'featureFlagsFile',
-      attention: 'attentionVariablesFile',
+      attention: 'attentionFunctionsFile',
       otlpRuns: 'otlpRunsFile',
       agent: 'publicAgentFile',
       admin: 'adminFunctionsFile',
@@ -1050,11 +1050,18 @@ const _getPikkuCLIConfig = async (
         'analytics-origin.gen.ts'
       )
     }
-    if (result.scaffold?.attention && !result.attentionVariablesFile) {
-      result.attentionVariablesFile = join(
+    if (result.scaffold?.attention && !result.attentionFunctionsFile) {
+      result.attentionFunctionsFile = join(
         resolvedScaffoldDir,
         'attention',
-        'attention-variables.gen.ts'
+        'attention.gen.ts'
+      )
+    }
+    // Beside the functions: the generated import reaches it as a sibling.
+    if (result.scaffold?.attention && result.attentionFunctionsFile) {
+      result.attentionSchemasFile = join(
+        dirname(result.attentionFunctionsFile),
+        'attention.schemas.gen.ts'
       )
     }
     if (result.scaffold?.featureFlags && !result.featureFlagsFile) {

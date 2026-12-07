@@ -677,11 +677,51 @@ try {
         2
       ),
     () => {
-      expectPasses('pikku all failed with scaffold.attention on')
+      const scaffolded = pikkuAll()
+      if (scaffolded.status !== 0 || scaffolded.output.includes('PKU463')) {
+        fail(
+          'pikku all failed, or left a contract without a schema, with scaffold.attention on',
+          scaffolded.output
+        )
+      }
       const variables = readFileSync(
         join(here, '.pikku/addon/variables/pikku-variables-meta.gen.json'),
         'utf8'
       )
+      const rpcs = readFileSync(
+        join(here, '.pikku/addon/rpc/pikku-rpc-wirings-meta.internal.gen.json'),
+        'utf8'
+      )
+      for (const name of ['getAttention', 'refreshAttention']) {
+        if (!(name in JSON.parse(rpcs))) {
+          fail(`scaffold.attention did not generate ${name}`, rpcs)
+        }
+      }
+      const called = spawnSync(
+        'bun',
+        [
+          '-e',
+          `await import('./.pikku/addon/pikku-bootstrap.gen.ts')
+const { getAttention, refreshAttention } = await import('./src/scaffold/attention/attention.gen.ts')
+const { InMemoryAttentionResultStore } = await import('@pikku/core/attention-func')
+const services = { attentionResults: new InMemoryAttentionResultStore() }
+const input = { projectKey: 'p1', widget: 'health.verdict' }
+const before = await getAttention.func(services, input, {})
+await refreshAttention.func(services, input, { rpc: {} })
+const after = await getAttention.func(services, input, {})
+console.log(JSON.stringify({ before, after: after?.status }))`,
+        ],
+        { cwd: here, encoding: 'utf8' }
+      )
+      if (
+        called.stdout.trim().split('\n').at(-1) !==
+        JSON.stringify({ before: null, after: 'attention' })
+      ) {
+        fail(
+          'the generated getAttention and refreshAttention do not read and refresh',
+          `${called.stdout}${called.stderr}`
+        )
+      }
       for (const id of [
         'ATTENTION_CHECK_TIMEOUT_MS',
         'ATTENTION_REFRESH_CONCURRENCY',
@@ -695,7 +735,9 @@ try {
 } finally {
   rmSync(scaffoldDir, { recursive: true, force: true })
 }
-console.log('✓ scaffold.attention declares the attention refresh variables')
+console.log(
+  '✓ scaffold.attention generates getAttention, refreshAttention and the variables'
+)
 
 const expectAttentionError = (pattern, message) => {
   const result = pikkuAll()

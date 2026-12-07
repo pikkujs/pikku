@@ -76,9 +76,9 @@ const scaffoldFiles = (
   // lock alike, so the one generator is queued for whichever needs it.
   if (config.corsOriginsFile)
     files.push({ file: config.corsOriginsFile, generator: 'pikkuCors' })
-  if (config.scaffold?.attention && config.attentionVariablesFile)
+  if (config.scaffold?.attention && config.attentionFunctionsFile)
     files.push({
-      file: config.attentionVariablesFile,
+      file: config.attentionFunctionsFile,
       generator: 'pikkuAttentionScaffold',
     })
   if (config.scaffold?.featureFlags && config.featureFlagsFile)
