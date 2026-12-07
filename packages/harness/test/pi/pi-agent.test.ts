@@ -465,7 +465,8 @@ describe('piAgent robustness', () => {
 
 describe('piAgent process control', () => {
   test('a quiet stall stops the whole process group', async () => {
-    const t = await setup([{ mode: 'hang', child: true }], { quietMs: 300 })
+    // Quiet long enough for a loaded runner to have started Pi and its child.
+    const t = await setup([{ mode: 'hang', child: true }], { quietMs: 3_000 })
     assert.equal((await t.agent({ attempt: 1 })).outcome, 'failed')
     const stop = t.events.find((e) => e.type === 'stop')
     assert.equal(stop?.type === 'stop' && stop.reason, 'stall')
@@ -501,8 +502,15 @@ describe('piAgent process control', () => {
       quietMs: 0,
       signal: controller.signal,
     })
-    setTimeout(() => controller.abort(), 400)
-    assert.equal((await t.agent({ attempt: 1 })).outcome, 'failed')
+    const run = t.agent({ attempt: 1 })
+    // Aborted once Pi and its child are up, however slowly they start.
+    const deadline = Date.now() + 10_000
+    while (Date.now() < deadline) {
+      if ((await t.pids().catch(() => [])).length === 2) break
+      await new Promise((resolve) => setTimeout(resolve, 20))
+    }
+    controller.abort()
+    assert.equal((await run).outcome, 'failed')
     const stop = t.events.find((e) => e.type === 'stop')
     assert.equal(stop?.type === 'stop' && stop.reason, 'aborted')
     assert.ok(await allDead(await t.pids()))
