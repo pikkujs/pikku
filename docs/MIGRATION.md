@@ -238,7 +238,7 @@ What an app sees:
 
 **What:** a project inspects its own directory, so `srcDirectories` is no longer read: the loader accepts the key and ignores it. Packages are found by a role marker in each package's own `pikku.config.json`, and the root config has no key that lists them. `base` and `addons` are refused by the loader, with a message that points here.
 
-- The root `pikku.config.json` holds every setting: `db`, `scaffold`, `scenarios`, `environments`, `backends`, `frontends`, `clientFiles`, `packageMappings`, `deploy`, `release`, `emailTemplatesDir` and the rest. `db/`, `emails/` and `surface.pikku.json` stay in the root.
+- The root `pikku.config.json` holds every setting: `db`, `scaffold`, `scenarios`, `environments`, `backends`, `frontends`, `clientFiles`, `packageMappings`, `deploy`, `release` and the rest. `db/` and `surface.pikku.json` stay in the root.
 - A package's config is only a role. `"main": true` marks the one package that owns all wirings and services, with a `package.json` name. An addon has the `"addon"` section it already had and nothing else: the name it is called by is whatever each `wireAddon({ name, package })` in the main package chooses, and it may be wired more than once.
 - Discovery reads the `workspaces` of the root `package.json` (the array or the `packages` object, with `!` negations) and takes the members that have a `pikku.config.json`. `node_modules`, `dist`, `build`, `.pikku`, dot-directories and any directory the workspace does not list are never members, so a nested fixture stays out. A member that resolves outside the project root, through a symlink or otherwise, is an error.
 - Zero or one `main` is allowed. A project with no marker is its own main, as before. Two or more is an error naming both. A workspace package config with neither marker is an error, because a package that expected to be built and was silently skipped is worse than a refusal; one with both is an error too. A config that is itself marked (`main` or `addon`) is a package, not a root, and finds nothing.
@@ -616,10 +616,9 @@ A string `disabled` on a wiring (`wireHTTP({ disabled: 'reason', ... })`) now di
 | `layout-config-not-at-root`    | `pikku.config.json` is inside a package (a directory with its own `package.json`) below a workspace root, and that workspace holds no other project                                                                                                                                         |
 | `layout-config-duplicate`      | another file named exactly `pikku.config.json` is below the config (addons, `node_modules` and dot-directories such as `.pikku` are skipped)                                                                                                                                                |
 | `layout-db-in-package`         | the base package has a `db/` and there is none at `<rootDir>/db`                                                                                                                                                                                                                            |
-| `layout-emails-in-package`     | the base package has an `emails/` and there is none at `emailTemplatesDir` (default `emails/` beside the config), or `emailTemplatesDir` points into the package                                                                                                                            |
 | `layout-pikku-import-not-root` | a `#pikku/*` entry in the `paths` of the tsconfig that governs a package (its own or the nearest one above it) or in its `package.json` `imports` points at a `.pikku` other than the one beside `pikku.config.json`, or, in a base with its own config, other than the base's own `.pikku` |
 
-The layout they enforce: `pikku.config.json`, `db/` and `emails/` at the project top level, generated output in `<config dir>/.pikku` (the main package has its own config, so its own `.pikku`, which its `package.json` `imports` name), and the code in the project's `main` package, whatever it is called. To fix a project that moved them into its functions package, move them back to the top level, rewrite the config's paths relative to it, and point `#pikku/*` at `<top level>/.pikku` (for example `"#pikku/*": ["../../.pikku/*/index.ts"]` in `packages/functions/tsconfig.json`).
+The layout they enforce: `pikku.config.json` and `db/` at the project top level, generated output in `<config dir>/.pikku` (the main package has its own config, so its own `.pikku`, which its `package.json` `imports` name), and the code in the project's `main` package, whatever it is called. To fix a project that moved them into its functions package, move them back to the top level, rewrite the config's paths relative to it, and point `#pikku/*` at `<top level>/.pikku` (for example `"#pikku/*": ["../../.pikku/*/index.ts"]` in `packages/functions/tsconfig.json`).
 
 To find the affected projects, run `pikku validate` and look for findings whose id starts with `layout-`.
 
@@ -1348,6 +1347,16 @@ Sessionless agent threads are no longer shared (core 0.12.74 `afef587`). Reading
 ---
 
 ## `@pikku/cli` and `pikku.config.json`
+
+### Emails are written in React; the HTML templates are gone
+
+**What:** `pikku emails` (`generate`, `init`, `catalog`, `add`) and `pikku meta emails` are removed, as are `renderEmail` and the email metadata accessors in `@pikku/core`, the catalogue in `@pikku/code-edit/emails`, and the re-branding of `emails/theme.json` by `pikku ui theme apply`. A config that sets `emailTemplatesDir` is refused.
+
+**Write instead:** a `packages/emails` workspace package of React components built with `react-email` and `@pikku/react-email`, which inlines `className` styles from the project theme at build. Your email service calls the package's render function when it sends, and wraps the transport the runtime passes in: `new TemplateEmailService(existingServices?.emailService ?? new Resend())`, with `"allowShadowedServices": ["emailService"]` in `pikku.config.json`. Written the other way round (`existingServices?.emailService ?? new TemplateEmailService()`), `pikku dev` renders nothing. The `pikku-emails` skill has the whole package.
+
+The CLI no longer ships the ready-made emails of `pikku emails add` (invitation, magic link, password reset, receipt, welcome). A Pikku starter template that has a `packages/emails` holds React versions of them: copy the ones you used. A copy of the template with an `emails/` directory predates this change and still holds HTML.
+
+**To find affected code:** search for `emailTemplatesDir`, `pikku-emails.gen` and `renderEmailTemplate`.
 
 ### Fabric is now Pikku Studio Cloud
 

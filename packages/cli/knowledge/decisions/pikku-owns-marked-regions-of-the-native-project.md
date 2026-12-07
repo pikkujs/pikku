@@ -18,21 +18,21 @@ that no longer matched. That is safe and useless: once someone touched
 
 So the project is split, and pikku and the user never write the same bytes:
 
-| Pikku rewrites every run | The user owns after the first write |
-| --- | --- |
-| `src/pikku.rs` — `pub fn plugins(builder)`, every plugin initialiser, mobile-only ones behind `#[cfg(mobile)]`, and the shell plugin when the server is bundled | `src/lib.rs`, `src/main.rs` — `mod pikku;` and one call to `pikku::plugins(builder)` |
-| `capabilities/pikku.json`; `capabilities/pikku-mobile.json` while a mobile-only plugin is configured (deleted with the last one) | any other `capabilities/*.json` — Tauri merges them all |
-| two regions of `Cargo.toml`: `# pikku:plugins:start` … `end` under `[dependencies]`, and `# pikku:mobile-plugins:start` … `end` under the Android/iOS `[target.…dependencies]` table | the rest of `Cargo.toml` |
-| `identifier`, `productName`, `build.frontendDist` and `bundle.externalBin` in `tauri.conf.json` | every other key in `tauri.conf.json`, the window list included |
-| `ui/index.html`, the placeholder page, only when the server is bundled | |
-| `@tauri-apps/*` entries in the frontend's `package.json` — added when missing, an existing version left alone | the rest of `package.json` |
-| | icons, `Info.ios.plist` after the first write, `.gitignore`, `gen/android`, `gen/apple` |
+| Pikku rewrites every run                                                                                                                                                             | The user owns after the first write                                                     |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------- |
+| `src/pikku.rs` — `pub fn plugins(builder)`, every plugin initialiser, mobile-only ones behind `#[cfg(mobile)]`, and the shell plugin when the server is bundled                      | `src/lib.rs`, `src/main.rs` — `mod pikku;` and one call to `pikku::plugins(builder)`    |
+| `capabilities/pikku.json`; `capabilities/pikku-mobile.json` while a mobile-only plugin is configured (deleted with the last one)                                                     | any other `capabilities/*.json` — Tauri merges them all                                 |
+| two regions of `Cargo.toml`: `# pikku:plugins:start` … `end` under `[dependencies]`, and `# pikku:mobile-plugins:start` … `end` under the Android/iOS `[target.…dependencies]` table | the rest of `Cargo.toml`                                                                |
+| `identifier`, `productName`, `build.frontendDist` and `bundle.externalBin` in `tauri.conf.json`                                                                                      | every other key in `tauri.conf.json`, the window list included                          |
+| `ui/index.html`, the placeholder page, only when the server is bundled                                                                                                               |                                                                                         |
+| `@tauri-apps/*` entries in the frontend's `package.json` — added when missing, an existing version left alone                                                                        | the rest of `package.json`                                                              |
+|                                                                                                                                                                                      | icons, `Info.ios.plist` after the first write, `.gitignore`, `gen/android`, `gen/apple` |
 
 `tauri.conf.json` and `package.json` are JSON, so pikku reads them, sets its own
 keys, and writes the rest back untouched.
 
 `build.frontendDist` carries all three modes. Bundled, it is the relative path
-to the frontend's `dist`. In `url` mode it *is* the URL — Tauri 2 accepts one
+to the frontend's `dist`. In `url` mode it _is_ the URL — Tauri 2 accepts one
 there and loads it as the window's content, so pikku never needs to own a key in
 the window list. With the server bundled it is `ui`, the placeholder page the
 window shows until the sidecar reports its port.

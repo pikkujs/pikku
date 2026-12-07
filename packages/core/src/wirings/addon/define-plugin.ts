@@ -471,6 +471,8 @@ export type DefinePlugin<
  * Import it from `#pikku/screens` to have `source`, `from`, the variants a
  * `copy` words and the message keys checked against the addon's own functions
  * and catalog.
+ *
+ * @example snippet: addonStudioScreens
  */
 export const definePlugin: DefinePlugin = (manifest) =>
   manifest as StudioManifest

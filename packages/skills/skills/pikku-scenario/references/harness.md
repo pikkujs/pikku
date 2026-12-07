@@ -82,6 +82,17 @@ export const buildHarness = pikkuHarness<HarnessGateName>({
 - A harness names gates of its own package: an addon that declares gates
   declares the harness that lists them.
 
+## The agent and what it may change
+
+`agent` takes more than `model`: `prompt` (a markdown file), `skills`, `tools`,
+`extensions`, `mcp` (`{ name: { command, args?, env? } | { url } }`), `env`, and
+`talk: { prompt?, tools? }` for when a person talks to it (read-only unless
+`talk.tools` says otherwise). Paths are relative to the declaring package's root.
+Every value is a literal, or codegen fails with `PKU124`. `writes` on the harness
+lists what the agent's commits may change besides the gates' `writes`; anything
+else is the finding `harness/outside-writes`, which cannot be waived. `writes`
+is a reserved gate name.
+
 ## What codegen writes
 
 `pikku all` writes, under `.pikku/harness/`:

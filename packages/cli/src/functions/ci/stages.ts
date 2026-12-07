@@ -112,8 +112,6 @@ const stageCommand = (stage: CiStage, run: CiRun): CiCommand => {
         ],
         dropDatabaseUrl: true,
       }
-    case 'emails':
-      return { args: ['emails', 'generate'] }
     case 'all':
       return { args: ['all', '--failOnError'] }
     case 'validate':

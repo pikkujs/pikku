@@ -141,8 +141,11 @@ export type PiGateAgentOptions = Omit<
   | 'skills'
   | 'model'
   | 'resumeMessage'
+  | 'forkFrom'
+  | 'steering'
   | 'base'
   | 'signal'
+  | 'approve'
 > & {
   /** Names its Pi sessions, with the agent's name and the attempt: one each. */
   session: string
@@ -194,12 +197,14 @@ export const piGateAgent =
         needsAnswer: async () => false,
         tools: GATE_AGENT_TOOLS,
         skills: [],
+        approve: false,
         // Nothing from the worktree reaches it but what it reads: no AGENTS.md
         // or CLAUDE.md, no prompt templates, no extensions found there.
         extraArgs: [
           '--no-context-files',
           '--no-prompt-templates',
           '--no-extensions',
+          '--no-mcp',
           ...(options.extraArgs ?? []),
         ],
         model: agent.model,

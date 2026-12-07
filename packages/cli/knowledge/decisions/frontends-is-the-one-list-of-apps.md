@@ -1,6 +1,6 @@
 ---
 type: decision
-title: "`frontends` in pikku.config.json is the one list of apps"
+title: '`frontends` in pikku.config.json is the one list of apps'
 description: The top-level `frontend` key is gone; every frontend — served by pikku, deployed by Pikku Studio Cloud, or packaged as a native app — is a named `frontends` entry in pikku.config.json
 tags: [config, frontends, cloud]
 ---
@@ -32,7 +32,7 @@ Now there is one list, in the OSS config:
 - **`cwd`** is the frontend's project directory — where its `package.json` is.
   Relative paths resolve against the config file.
 - **`dist`** is its build output, relative to `cwd`. Pikku reads it and never
-  builds it (see deploy-standalone's *deploy consumes a built frontend*).
+  builds it (see deploy-standalone's _deploy consumes a built frontend_).
 - **`serve`** (optional) mounts `dist` on the pikku server's own origin, which
   is what the old `frontend` key did. Its presence is the whole switch;
   `urlPrefix` defaults to `/` and `spaFallback` to true. Only one entry may set

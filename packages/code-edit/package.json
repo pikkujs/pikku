@@ -6,7 +6,7 @@
     "url": "git+https://github.com/pikkujs/pikku.git",
     "directory": "packages/code-edit"
   },
-  "description": "Surgical edits to developer-owned Pikku source — locates a pikku call with the TypeScript AST, then splices the original text so formatting and comments survive",
+  "description": "Surgical edits to developer-owned Pikku source \u2014 locates a pikku call with the TypeScript AST, then splices the original text so formatting and comments survive",
   "author": "yasser.fadl@gmail.com",
   "license": "AGPL-3.0-only",
   "type": "module",
@@ -27,11 +27,6 @@
       "types": "./dist/workspace-root.d.ts",
       "import": "./dist/workspace-root.js",
       "default": "./dist/workspace-root.js"
-    },
-    "./emails": {
-      "types": "./dist/emails/index.d.ts",
-      "import": "./dist/emails/index.js",
-      "default": "./dist/emails/index.js"
     },
     "./files": {
       "types": "./dist/workspace-files.d.ts",

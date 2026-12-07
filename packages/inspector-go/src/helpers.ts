@@ -148,20 +148,6 @@ export const writeJsxProp = (
   value: JsxPropValue | null
 ): string => callSync('writeJsxProp', { source, line, col, name, value })
 
-/** Edits the inline style classes of the element, throwing an InspectorHelperError named `JsxStyleError` when its className cannot be edited safely. */
-export const writeJsxStyle = (
-  source: string,
-  line: number,
-  col: number,
-  styles: [string, string | null][]
-): string =>
-  callSync('writeJsxStyle', {
-    source,
-    line,
-    col,
-    styles: styles.map(([prop, value]) => ({ prop, value })),
-  })
-
 /** Every `wireRemoteAddon({ package: '<literal>' })` in one file. A `package` that is not a literal, or that does not parse, is skipped: the inspection reports those. */
 export const findWireRemoteAddonSpecs = (
   fileName: string,

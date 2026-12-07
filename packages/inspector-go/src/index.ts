@@ -34,7 +34,6 @@ export {
   readImports,
   findWireRemoteAddonSpecs,
   writeJsxProp,
-  writeJsxStyle,
   scanAsI18nArguments,
   scanAsI18nStubs,
   scanSepArguments,

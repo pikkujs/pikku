@@ -1,0 +1,31 @@
+{
+  "name": "@pikku/example-online-shop-emails",
+  "type": "module",
+  "private": true,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "pikku-react-email build",
+    "tsc": "pikku-react-email compile && tsc --noEmit",
+    "watch": "pikku-react-email watch"
+  },
+  "dependencies": {
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@inlang/paraglide-js": "^2.20.0",
+    "@pikku/react-email": "workspace:*",
+    "@types/node": "^26",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "magic-string": "^0.30.21",
+    "oxc-parser": "^0.161.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.3.4"
+  }
+}

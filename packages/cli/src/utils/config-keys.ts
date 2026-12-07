@@ -101,7 +101,6 @@ const SHAPE: Shape = obj({
     homePath: 'any',
     resetPasswordPath: 'any',
   }),
-  emailTemplatesDir: 'any',
   i18n: obj({ ignore: 'any' }),
   registry: 'any',
   cloud: obj({ projectId: 'any' }),
@@ -260,6 +259,8 @@ const MOVED_TOP_LEVEL: Record<
   addonPackages: 'is derived by the CLI; delete it',
   mainPackage: 'is derived by the CLI; delete it',
   clientAuthFile: UNREAD,
+  emailTemplatesDir:
+    'is no longer a key: HTML email templates are not compiled any more. Write the emails as React components in a packages/emails workspace package built with `@pikku/react-email`, send them through your emailService, then delete this key and the template directory. The `pikku-emails` skill describes the package',
 }
 
 const NESTED_MOVED: Record<string, string> = {

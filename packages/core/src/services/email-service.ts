@@ -49,7 +49,7 @@ export interface SendHTMLEmailInput extends BaseSendEmailInput {
 }
 
 /**
- * An email rendered from a named template compiled by `pikku emails`; the
+ * An email rendered from a named template by the project's email service; the
  * subject comes from the template unless set here.
  */
 export interface SendTemplateEmailInput extends BaseSendEmailInput {

@@ -35,6 +35,7 @@ import {
   type RegistryInvoke,
 } from '../../utils/remote-addon-sync.js'
 import { writeAddonDeclaration } from '../db/addon-declarations.js'
+import { buildEmails } from '../wirings/emails/build-emails.js'
 import { writeAddonCollection } from '../wirings/collections/collection-addon.js'
 import { ensureDbTypes } from '../db/ensure-db-types.js'
 import { COLLECTIONS_FILE } from '../wirings/collections/load-collection-declaration.js'
@@ -113,6 +114,8 @@ const RUN_RECORDS_DIR = 'runs'
 const REMOTE_SDK_DIR = 'remote'
 // Written by a watcher that may outlive the tree it describes.
 const WATCH_STATUS_FILE = 'status.json'
+// Written first by the emails step, before anything else is generated.
+const EMAILS_DIR = 'email'
 // Filtered per-backend trees live beside the shared output.
 const BACKENDS_DIR = 'backends'
 
@@ -122,6 +125,7 @@ const hasGeneratedOutput = (outDir: string): boolean =>
     (entry) =>
       entry !== RUN_RECORDS_DIR &&
       entry !== REMOTE_SDK_DIR &&
+      entry !== EMAILS_DIR &&
       entry !== WATCH_STATUS_FILE &&
       entry !== BACKENDS_DIR
   )
@@ -205,6 +209,24 @@ export const allWorkflow = pikkuWorkflowComplexFunc<void, void>({
       logger.warn(
         'db/schema.gen.ts could not be generated from the migrations; wrote an empty DB until `pikku db migrate` runs'
       )
+    }
+
+    // The project's emails package, built with its own `build` script and
+    // rendered with its samples; what it says about itself goes to .pikku/email.
+    // Addons have none. It runs first, before anything inspects the project: the
+    // functions import the built package, which a clean checkout does not have yet.
+    if (!config.addon) {
+      await workflow.do('Emails', async () => {
+        const meta = await buildEmails({
+          rootDir: config.rootDir,
+          outDir: config.outDir,
+        })
+        if (meta) {
+          logger.debug(
+            `• ${Object.keys(meta.templates).length} emails built from ${meta.package}`
+          )
+        }
+      })
     }
 
     const hasCollection =
@@ -518,7 +540,6 @@ export const allWorkflow = pikkuWorkflowComplexFunc<void, void>({
       workflow.do('Admin functions', 'pikkuAdminFunctions', null),
       workflow.do('Virtual user functions', 'pikkuVirtualUserFunctions', null),
       workflow.do('Events scaffold', 'pikkuEventsScaffold', null),
-      workflow.do('Emails', 'pikkuEmails', null),
       workflow.do('Error types', 'pikkuErrorTypes', null),
       workflow.do('Auth', 'pikkuAuth', {}),
       workflow.do('Secrets', 'pikkuSecrets', null),

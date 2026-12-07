@@ -2,7 +2,7 @@
 //! have no body and are read here. pikkuHarnessGate has one, so addFunctions
 //! reads it as a function and `read_harness_gate` adds its harness fields.
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 
 use tsrs_ast::{self as ast, Node, NodeFlags};
 use tsrs_core::P;
@@ -10,7 +10,7 @@ use tsrs_core::P;
 use super::group_agent::truthy_string;
 use super::{Context, Phase, Registry, Visitor, order};
 use crate::diag::codes;
-use crate::state::{Harness, HarnessAgentMeta, HarnessGateAgentMeta, HarnessGateEntry, HarnessMeta};
+use crate::state::{Harness, HarnessAgentMeta, HarnessGateAgentMeta, HarnessGateEntry, HarnessMcpMeta, HarnessMeta, HarnessTalkMeta};
 use crate::tsutil::{self, file_name_of, node_text, unwrap_as};
 
 pub fn register(r: &mut Registry) {
@@ -56,6 +56,23 @@ fn object_property(obj: P<Node>, name: &str) -> Option<P<Node>> {
     ast::is_object_literal_expression(init).then_some(init)
 }
 
+/// A spread or a computed key.
+fn is_unreadable(property: P<Node>) -> bool {
+    ast::is_spread_assignment(property) || property.name().is_some_and(ast::is_computed_property_name)
+}
+
+/// The value and name of a `name: value` property.
+fn named_property(property: P<Node>) -> Option<(P<Node>, String)> {
+    if !ast::is_property_assignment(property) {
+        return None;
+    }
+    let name = property.name()?;
+    if !ast::is_identifier(name) && !ast::is_string_literal(name) {
+        return None;
+    }
+    Some((unwrap_as(property.initializer()?), name.text().to_string()))
+}
+
 impl Context<'_> {
     /// Go `readHarnessGate`: a pikkuHarnessGate's name, failOn and writes, or
     /// `None` (reported) when one of them is not readable from source.
@@ -70,6 +87,10 @@ impl Context<'_> {
             );
             return None;
         }
+        let label = if name.is_empty() { "Harness gate".to_string() } else { format!("Harness gate '{name}'") };
+        if !self.whole_object(obj, &label) {
+            return None;
+        }
         if name.is_empty() {
             self.log.critical(codes::MISSING_NAME, "Harness gate is missing the required 'name' property.");
             return None;
@@ -80,8 +101,7 @@ impl Context<'_> {
         }
         let fail_on = self.harness_fail_on(obj, &format!("Harness gate '{name}'"))?;
         let mut writes: Vec<String> = DEFAULT_HARNESS_WRITES.iter().map(|s| s.to_string()).collect();
-        if let Some(p) = tsutil::find_property_assignment(obj, "writes") {
-            let init = p.initializer().unwrap();
+        if let Some(init) = self.harness_property(obj, "writes", &label).ok()? {
             match literal_strings(init) {
                 Some(w) => writes = w,
                 None => {
@@ -129,6 +149,9 @@ impl Context<'_> {
         }
         let obj = args[0];
         let label = if callee == HARNESS_GATE_AGENT_WRAPPER { "Harness gate agent" } else { "Harness" };
+        if !self.whole_object(obj, label) {
+            return;
+        }
         let name = tsutil::get_property_value(obj, "name").as_string();
         if name.is_empty() {
             self.log.critical(codes::MISSING_NAME, format!("{label} is missing the required 'name' property."));
@@ -147,14 +170,16 @@ impl Context<'_> {
             return;
         }
 
-        let Some(model) = self.harness_model(object_property(obj, "agent"), &format!("Harness '{name}' has no agent model")) else { return };
+        let Some(agent) = self.harness_agent(object_property(obj, "agent"), &name) else { return };
+        let Ok(writes) = self.harness_strings(obj, "writes", &format!("Harness '{name}'")) else { return };
         let Some(gates) = self.resolve_harness_gates(obj, &name) else { return };
         let meta = HarnessMeta {
             name: name.clone(),
             description: truthy_string(&description),
             harness: true,
-            agent: HarnessAgentMeta { model },
+            agent,
             gates,
+            writes,
             source_file,
             exported_name,
         };
@@ -182,6 +207,142 @@ impl Context<'_> {
         let Some(fail_on) = self.harness_fail_on(obj, &label) else { return };
         let meta = HarnessGateAgentMeta { name: name.clone(), description, harness: true, model, goal, fail_on, source_file, exported_name };
         self.harness_state().gate_agents_meta.set(name, meta);
+    }
+
+    /// Go `harnessAgent`: a harness's model and whatever else of the profile
+    /// it declares, each of which has to be readable from source.
+    fn harness_agent(&mut self, obj: Option<P<Node>>, harness_name: &str) -> Option<HarnessAgentMeta> {
+        let model = self.harness_model(obj, &format!("Harness '{harness_name}' has no agent model"))?;
+        let obj = obj?;
+        let label = format!("Harness '{harness_name}' agent");
+        if !self.whole_object(obj, &label) {
+            return None;
+        }
+        let mut agent = HarnessAgentMeta { model, ..Default::default() };
+        agent.prompt = self.harness_string(obj, "prompt", &label).ok()?;
+        agent.tools = self.harness_string(obj, "tools", &label).ok()?;
+        agent.skills = self.harness_strings(obj, "skills", &label).ok()?;
+        agent.extensions = self.harness_strings(obj, "extensions", &label).ok()?;
+        agent.env = self.harness_string_map(obj, "env", &label).ok()?;
+        if let Some(talk) = self.harness_object(obj, "talk", &label).ok()? {
+            let at = format!("{label} talk");
+            if !self.whole_object(talk, &at) {
+                return None;
+            }
+            agent.talk = Some(HarnessTalkMeta {
+                prompt: self.harness_string(talk, "prompt", &at).ok()?,
+                tools: self.harness_string(talk, "tools", &at).ok()?,
+            });
+        }
+        if let Some(servers) = self.harness_object(obj, "mcp", &label).ok()? {
+            for property in servers.properties() {
+                let Some((server, name)) = named_property(*property).filter(|(value, _)| ast::is_object_literal_expression(*value)) else {
+                    self.not_static(&format!("{label} mcp"), *property);
+                    return None;
+                };
+                let at = format!("{label} mcp server '{name}'");
+                if !self.whole_object(server, &at) {
+                    return None;
+                }
+                let meta = HarnessMcpMeta {
+                    command: self.harness_string(server, "command", &at).ok()?,
+                    url: self.harness_string(server, "url", &at).ok()?,
+                    description: self.harness_string(server, "description", &at).ok()?,
+                    args: self.harness_strings(server, "args", &at).ok()?,
+                    env: self.harness_string_map(server, "env", &at).ok()?,
+                };
+                if meta.command.is_empty() == meta.url.is_empty() {
+                    self.log.critical(codes::INVALID_VALUE, format!("{at} needs either a command or a url."));
+                    return None;
+                }
+                agent.mcp.insert(name, meta);
+            }
+        }
+        Some(agent)
+    }
+
+    /// Go `wholeObject`: refuses an object literal with a spread or a computed
+    /// key, which would otherwise be left out of the meta (a `writes` among them).
+    fn whole_object(&mut self, obj: P<Node>, label: &str) -> bool {
+        for property in obj.properties() {
+            if is_unreadable(*property) {
+                self.not_static(label, *property);
+                return false;
+            }
+        }
+        true
+    }
+
+    fn not_static(&mut self, label: &str, n: P<Node>) {
+        self.log.critical(
+            codes::INVALID_VALUE,
+            format!("{label} is not readable from source: `{}`. Write it as a literal: whoever runs the harness reads it from the meta.", node_text(n)),
+        );
+    }
+
+    /// The value assigned to `name`: `None` when the property is absent, and an
+    /// error (reported) when it is written in a way that cannot be read.
+    fn harness_property(&mut self, obj: P<Node>, name: &str, label: &str) -> Result<Option<P<Node>>, ()> {
+        for property in obj.properties() {
+            let matches = property.name().is_some_and(|n| (ast::is_identifier(n) || ast::is_string_literal(n)) && n.text() == name);
+            if !matches {
+                continue;
+            }
+            return match named_property(*property) {
+                Some((value, _)) => Ok(Some(value)),
+                None => {
+                    self.not_static(&format!("{label} {name}"), *property);
+                    Err(())
+                }
+            };
+        }
+        Ok(None)
+    }
+
+    fn harness_string(&mut self, obj: P<Node>, name: &str, label: &str) -> Result<String, ()> {
+        let Some(value) = self.harness_property(obj, name, label)? else { return Ok(String::new()) };
+        if !ast::is_string_literal(value) && !ast::is_no_substitution_template_literal(value) {
+            self.not_static(&format!("{label} {name}"), value);
+            return Err(());
+        }
+        Ok(value.text().to_string())
+    }
+
+    fn harness_strings(&mut self, obj: P<Node>, name: &str, label: &str) -> Result<Option<Vec<String>>, ()> {
+        let Some(value) = self.harness_property(obj, name, label)? else { return Ok(None) };
+        match literal_strings(value) {
+            Some(list) => Ok(Some(list)),
+            None => {
+                self.not_static(&format!("{label} {name}"), value);
+                Err(())
+            }
+        }
+    }
+
+    fn harness_object(&mut self, obj: P<Node>, name: &str, label: &str) -> Result<Option<P<Node>>, ()> {
+        let Some(value) = self.harness_property(obj, name, label)? else { return Ok(None) };
+        if !ast::is_object_literal_expression(value) {
+            self.not_static(&format!("{label} {name}"), value);
+            return Err(());
+        }
+        Ok(Some(value))
+    }
+
+    fn harness_string_map(&mut self, obj: P<Node>, name: &str, label: &str) -> Result<BTreeMap<String, String>, ()> {
+        let mut out = BTreeMap::new();
+        let Some(value) = self.harness_object(obj, name, label)? else { return Ok(out) };
+        for property in value.properties() {
+            match named_property(*property).filter(|(entry, _)| ast::is_string_literal(*entry)) {
+                Some((entry, key)) => {
+                    out.insert(key, entry.text().to_string());
+                }
+                None => {
+                    self.not_static(&format!("{label} {name}"), *property);
+                    return Err(());
+                }
+            }
+        }
+        Ok(out)
     }
 
     /// The string literal `model` of obj.
@@ -278,7 +439,7 @@ impl Context<'_> {
             if ast::is_property_access_expression(callee) && callee.name().is_some_and(|n| n.text() == "with") {
                 let name = self.harness_gate_reference(callee.expression()?)?;
                 let args = el.arguments();
-                if args.len() != 1 || !ast::is_object_literal_expression(args[0]) {
+                if args.len() != 1 || !ast::is_object_literal_expression(args[0]) || args[0].properties().iter().any(|p| ast::is_spread_assignment(*p)) {
                     return None;
                 }
                 let fail_on = tsutil::get_property_value(args[0], "failOn").as_string();

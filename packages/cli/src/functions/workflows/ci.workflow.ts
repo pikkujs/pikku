@@ -36,17 +36,6 @@ export const ciWorkflow = pikkuWorkflowFunc<CiRun, void>({
         { retries: 0 }
       )
     }
-    if (data.hasEmails) {
-      await workflow.do(
-        'Emails generate',
-        'pikkuCiStep',
-        {
-          stages: ['emails'],
-          run: data,
-        },
-        { retries: 0 }
-      )
-    }
     await workflow.do(
       'All',
       'pikkuCiStep',

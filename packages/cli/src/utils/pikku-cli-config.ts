@@ -1827,13 +1827,6 @@ const _getPikkuCLIConfig = async (
       result.frontends = resolveFrontends(result.frontends, result.configDir)
     }
 
-    if (result.emailTemplatesDir && !isAbsolute(result.emailTemplatesDir)) {
-      result.emailTemplatesDir = join(
-        result.configDir,
-        result.emailTemplatesDir
-      )
-    }
-
     if (result.authFile && !isAbsolute(result.authFile)) {
       result.authFile = join(result.configDir, result.authFile)
     }

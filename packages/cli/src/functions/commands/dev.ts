@@ -8,6 +8,7 @@ import {
   runCodegenChild,
 } from './codegen-child.js'
 import { startDevWatch } from './dev-watch.js'
+import { devEmailRender, startEmailsWatch } from './dev-emails.js'
 import {
   BACKEND_RELOAD_SIGNAL,
   planDev,
@@ -292,11 +293,7 @@ export const dev = pikkuSessionlessFunc<
     // A backend process never watches: its parent runs codegen and signals it.
     const enableWatch = watch !== false && !serveOnly
     const enableHmr = hmr !== false
-    const watchDirectories = [
-      ...new Set(
-        [config.emailTemplatesDir, ...config.sourceDirs].filter(Boolean)
-      ),
-    ] as string[]
+    const watchDirectories = [...new Set(config.sourceDirs.filter(Boolean))]
     // `sharedDir` is the unfiltered tree codegen writes first. A process that
     // serves a named backend loads that backend's own filtered tree instead.
     const sharedDir = resolve(config.rootDir, config.outDir)
@@ -451,6 +448,7 @@ export const dev = pikkuSessionlessFunc<
       writeDevAddress(resolvedRuntimeDir, primaryUrl)
       process.once('exit', () => clearDevAddress(resolvedRuntimeDir))
       if (!(await launchFrontends(primaryUrl, shutdownParent))) return
+      if (enableWatch) startEmailsWatch({ rootDir: config.rootDir, logger })
       if (enableWatch && startupPass) {
         watcher = startDevWatch({
           config,
@@ -619,6 +617,14 @@ export const dev = pikkuSessionlessFunc<
     // rather than the ones baked in at the last codegen. Workflow runs live where
     // `pikku serve` keeps them: in that database when it has their tables.
     await devServerRunner.prepare()
+    // A project whose emails are built with @pikku/react-email has its transport render
+    // them from the build on disk, read again when the watch build rewrote it.
+    const devEmails = await devEmailRender(config.rootDir)
+    const localEmailService = () => {
+      const email = new LocalEmailService()
+      if (devEmails) email.renderTemplate = devEmails as never
+      return test ? spy('emailService', email) : email
+    }
     const baseLocalServices = await createLocalServices(
       userConfig,
       {
@@ -629,9 +635,7 @@ export const dev = pikkuSessionlessFunc<
         ...(telemetry.enabled ? { tracer: telemetry.tracer } : {}),
         ...(vaultSecrets ? { secrets: vaultSecrets } : {}),
         ...(agentRunner ? { agentRunner } : {}),
-        ...(test
-          ? { emailService: spy('emailService', new LocalEmailService()) }
-          : {}),
+        ...(test || devEmails ? { emailService: localEmailService() } : {}),
         metaService: new LocalMetaService(pikkuDir),
         ...(coverageService ? { coverageService } : {}),
         schedulerService: new InMemorySchedulerService(),
@@ -877,6 +881,7 @@ export const dev = pikkuSessionlessFunc<
       })
     }
 
+    if (enableWatch) startEmailsWatch({ rootDir: config.rootDir, logger })
     if (enableWatch && startupPass) {
       watcher = startDevWatch({
         config,

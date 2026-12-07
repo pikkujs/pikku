@@ -44,8 +44,11 @@ const brandApps = (dir: string): BrandApp[] => {
   ].map((f) => ({ slug: basename(f.dir), dir: f.dir }))
 }
 
+const emailBrandOf = (dir: string) =>
+  join(dir, 'packages', 'emails', 'src', 'brand.ts')
+
 export const hasPlaceholderSurface = (dir: string): boolean =>
-  brandApps(dir).length > 0 || existsSync(join(dir, 'emails', 'theme.json'))
+  brandApps(dir).length > 0 || existsSync(emailBrandOf(dir))
 
 export const runPlaceholderBrandChecks = (
   workspaceRoot: string,
@@ -94,11 +97,14 @@ export const runPlaceholderBrandChecks = (
       )
     }
   }
-  const theme = join(workspaceRoot, 'emails', 'theme.json')
-  if (readJson(theme)?.['appName'] === PLACEHOLDER_EMAIL_NAME) {
+  const brand = emailBrandOf(workspaceRoot)
+  const emailName = existsSync(brand)
+    ? /appName\s*=\s*['"`](.*?)['"`]/.exec(readFileSync(brand, 'utf8'))?.[1]
+    : undefined
+  if (emailName === PLACEHOLDER_EMAIL_NAME) {
     add(
       'placeholder-brand-email',
-      theme,
+      brand,
       PLACEHOLDER_EMAIL_NAME,
       "set `appName` to the app's real name — the confirm-address and reset-password emails send from the first signup"
     )

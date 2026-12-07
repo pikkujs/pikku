@@ -24,11 +24,15 @@ import {
 import { HarnessInfraError } from '../../src/engine/finding.js'
 import { gitIn } from '../../src/engine/git.js'
 import {
+  DEFAULT_PI_TOOLS,
   piAgent,
   piSessionId,
   type PiAgentEvent,
   type PiAgentOptions,
 } from '../../src/pi/pi-agent.js'
+import { piSession } from '../../src/pi/pi-session.js'
+import { piProfile } from '../../src/pi/profile.js'
+import { piSteering } from '../../src/pi/steering.js'
 import {
   isProviderAuth,
   isProviderLimit,
@@ -80,6 +84,8 @@ type Call = {
   message: string
   history: string[]
   envKeys: string[]
+  fork: string | null
+  images: string[]
 }
 
 const CHANGE_PROMPT = 'Build #k3x9: add a greeting.'
@@ -969,5 +975,368 @@ describe('piAgent with runHarness', () => {
     assert.deepEqual(second!.history, [CHANGE_PROMPT])
     assert.ok(second!.message.startsWith(result.feedbackHistory[0]!))
     assert.match(second!.message, /eslint\/no-debugger/)
+  })
+})
+
+const chatSession = async (dir: string, said: string) => {
+  const file = join(dir, 'chat.jsonl')
+  await writeFile(
+    file,
+    [
+      { type: 'session', version: 3, id: 'chat', cwd: '/elsewhere' },
+      { type: 'message', message: { role: 'user', content: said } },
+    ]
+      .map((entry) => JSON.stringify(entry))
+      .join('\n') + '\n'
+  )
+  return file
+}
+
+describe('a build that comes out of a conversation', () => {
+  test('the first attempt forks the conversation, a later one resumes the build', async () => {
+    const repo = await throwawayRepo({})
+    const chat = await chatSession(
+      join(repo, '.git'),
+      'make the petals curvier'
+    )
+    const t = await setup([{ mode: 'ok' }, { mode: 'ok' }], { forkFrom: chat })
+    await t.agent({ attempt: 1 })
+    await t.agent({ attempt: 2, feedback: 'fit: fix it' })
+    const [first, second] = await t.calls()
+    assert.equal(first!.fork, chat)
+    assert.deepEqual(first!.history, ['make the petals curvier'])
+    assert.equal(second!.fork, null)
+    assert.deepEqual(second!.history, [
+      'make the petals curvier',
+      CHANGE_PROMPT,
+    ])
+    assert.equal((await readFile(chat, 'utf8')).includes(CHANGE_PROMPT), false)
+  })
+
+  test('a conversation that is not there fails the attempt', async () => {
+    const t = await setup([{ mode: 'ok' }], { forkFrom: '/nowhere/chat.jsonl' })
+    assert.equal((await t.agent({ attempt: 1 })).outcome, 'failed')
+    assert.deepEqual(await t.calls(), [])
+  })
+})
+
+describe('steering a build', () => {
+  test('a message sent while Pi works reaches the running attempt', async () => {
+    const steering = piSteering()
+    const t = await setup([{ mode: 'ok', awaitSteer: true }], {
+      steering,
+      onEvent: (event) => {
+        if (event.type === 'start')
+          setTimeout(() => steering.send('rounder'), 200)
+      },
+    })
+    const result = await t.agent({ attempt: 1 })
+    assert.equal(result.outcome, 'done')
+    assert.equal(result.text, 'heard: rounder')
+    const [call] = await t.calls()
+    assert.equal(call!.message, CHANGE_PROMPT)
+    assert.equal(call!.flags.includes('-p'), false)
+  })
+
+  test('a message sent between attempts is added to the next one', async () => {
+    const steering = piSteering()
+    const t = await setup([{ mode: 'ok' }], { steering })
+    steering.send('use PLA')
+    await t.agent({ attempt: 1 })
+    const [call] = await t.calls()
+    assert.match(call!.message, /The person added since:\n- use PLA$/)
+    assert.deepEqual(steering.take(), [])
+  })
+})
+
+describe('a steer that did not reach the build', () => {
+  test('is kept when the session cannot be opened and goes to the fresh one', async () => {
+    const steering = piSteering()
+    const t = await setup([{ mode: 'ok' }, { mode: 'ok' }, { mode: 'ok' }], {
+      steering,
+    })
+    await t.agent({ attempt: 1 })
+    const [file] = await readdir(t.sessionDir)
+    await appendFile(join(t.sessionDir, file!), '{"type":"corrupt"}\n')
+    steering.send('use PETG')
+    await t.agent({ attempt: 2, feedback: FINDINGS })
+    const calls = await t.calls()
+    assert.match(calls.at(-1)!.message, /The person added since:\n- use PETG$/)
+    assert.deepEqual(steering.take(), [])
+  })
+
+  test('is put back and reported when Pi dies before working on it', async () => {
+    const steering = piSteering()
+    const t = await setup(
+      [{ mode: 'ok', awaitSteer: true, dieOnSteer: true }],
+      {
+        steering,
+        onEvent: (event) => {
+          t.events.push(event)
+          if (event.type === 'start')
+            setTimeout(() => steering.send('rounder'), 200)
+        },
+      }
+    )
+    assert.equal((await t.agent({ attempt: 1 })).outcome, 'failed')
+    assert.deepEqual(
+      t.events.filter((e) => e.type === 'steer-undelivered'),
+      [{ type: 'steer-undelivered', attempt: 1, messages: ['rounder'] }]
+    )
+    assert.deepEqual(steering.take(), ['rounder'])
+  })
+})
+
+describe('a dialog an extension raises', () => {
+  const asked = ['notify', 'select', 'confirm', 'input', 'editor']
+  const said =
+    'answers: ui-select:true ui-confirm:true ui-input:true ui-editor:true'
+
+  test('is cancelled in a steered build', async () => {
+    const t = await setup([{ mode: 'ok', ask: asked }], {
+      steering: piSteering(),
+      quietMs: 5_000,
+      totalMs: 20_000,
+    })
+    assert.equal((await t.agent({ attempt: 1 })).text, said)
+  })
+
+  test('is cancelled in a conversation', async () => {
+    const repo = await throwawayRepo({})
+    const gitDir = join(repo, '.git')
+    await writeFile(
+      join(gitDir, 'script.json'),
+      JSON.stringify([{ mode: 'ok', ask: asked }])
+    )
+    const lines: string[] = []
+    const session = await piSession({
+      worktree: repo,
+      nodePath: NODE,
+      piCli: FAKE_PI,
+      sessionDir: join(gitDir, 'chat'),
+      sessionId: 'asking',
+      provider: 'openai',
+      model: 'gpt-6.2-sol',
+      allowEnv: FAKE_ENV,
+      env: { FAKE_PI_SCRIPT: join(gitDir, 'script.json') },
+      killGraceMs: 300,
+      onLine: (line) => lines.push(line),
+    })
+    await session.send('go')
+    const settled = await Promise.race([
+      session.settled().then(() => true),
+      new Promise((done) => setTimeout(done, 5_000, false)),
+    ])
+    await session.close()
+    assert.equal(settled, true)
+    assert.ok(lines.some((line) => line.includes(said)))
+  })
+})
+
+describe('a conversation that stays open', () => {
+  const open = async (script: Step[], forkFrom?: string) => {
+    const repo = await throwawayRepo({})
+    const gitDir = join(repo, '.git')
+    const log = join(gitDir, 'fake-pi.log')
+    await writeFile(join(gitDir, 'script.json'), JSON.stringify(script))
+    const said: string[] = []
+    const session = await piSession({
+      worktree: repo,
+      nodePath: NODE,
+      piCli: FAKE_PI,
+      sessionDir: join(gitDir, 'chat'),
+      sessionId: 'lamp',
+      ...(forkFrom ? { forkFrom } : {}),
+      provider: 'openai',
+      model: 'gpt-6.2-sol',
+      allowEnv: FAKE_ENV,
+      env: { FAKE_PI_LOG: log, FAKE_PI_SCRIPT: join(gitDir, 'script.json') },
+      killGraceMs: 300,
+      onLine: (line) => said.push(line),
+    })
+    return { session, said }
+  }
+
+  test('sends, steers while Pi works, settles and closes', async () => {
+    const { session, said } = await open([{ mode: 'ok', awaitSteer: true }])
+    assert.equal(await session.send('design a lamp'), 'started')
+    assert.equal(await session.send('make it round'), 'queued')
+    await session.settled()
+    assert.ok(said.some((line) => line.includes('heard: make it round')))
+    await session.close()
+    assert.equal((await session.exited).code, 0)
+    await assert.rejects(session.send('still there?'), HarnessInfraError)
+  })
+
+  test('a Pi that dies refuses what was asked of it', async () => {
+    const { session } = await open([{ mode: 'exit', stderr: 'boom' }])
+    await session.send('hello').catch(() => {})
+    assert.equal((await session.exited).code, 1)
+    await session.settled()
+    await assert.rejects(session.send('again'), /boom/)
+  })
+})
+
+describe('a declared agent', () => {
+  const pack = async () => {
+    const root = await throwawayRepo({
+      'agent/prompt.md': 'You design lamps.',
+      'agent/talk.md': 'You discuss lamps.',
+      'agent/skill/SKILL.md': 'skill',
+      'agent/ext.mjs': 'export default () => {}',
+    })
+    return root
+  }
+  const declared = {
+    model: 'default',
+    prompt: 'agent/prompt.md',
+    skills: ['agent/skill'],
+    tools: 'read,bash,edit,write',
+    extensions: ['agent/ext.mjs'],
+    mcp: { blender: { command: 'uvx', args: ['blender-mcp'] } },
+    env: { DISABLE_TELEMETRY: 'true' },
+    talk: { prompt: 'agent/talk.md' },
+  }
+
+  test('builds with its prompt, skills, extensions and MCP servers', async () => {
+    const root = await pack()
+    const profile = await piProfile({
+      agent: declared,
+      root,
+      mode: 'build',
+      scratch: join(root, '.git', 'agent'),
+    })
+    assert.equal(profile.systemPrompt, 'You design lamps.')
+    assert.equal(profile.tools, 'read,bash,edit,write')
+    assert.deepEqual(profile.skills, [join(root, 'agent/skill')])
+    assert.equal(profile.extraArgs[1], join(root, 'agent/ext.mjs'))
+    assert.match(
+      await readFile(profile.extraArgs[3]!, 'utf8'),
+      /registerMcpServer\("blender", \{"command":"uvx"/
+    )
+  })
+
+  test('talks with its talk prompt and can only read', async () => {
+    const root = await pack()
+    const profile = await piProfile({
+      agent: { ...declared, mcp: undefined },
+      root,
+      mode: 'talk',
+    })
+    assert.equal(profile.systemPrompt, 'You discuss lamps.')
+    assert.equal(profile.tools, 'read,grep,find,ls')
+  })
+
+  test('talking loads nothing the talk did not declare, and trusts nothing in the project', async () => {
+    const root = await pack()
+    const profile = await piProfile({
+      agent: declared,
+      root,
+      mode: 'talk',
+      scratch: join(root, '.git', 'agent'),
+    })
+    assert.equal(profile.approve, false)
+    assert.deepEqual(profile.extraArgs, [
+      '--no-extensions',
+      '--no-mcp',
+      '--no-prompt-templates',
+    ])
+    const gitDir = join(root, '.git')
+    const log = join(gitDir, 'fake-pi.log')
+    const session = await piSession({
+      ...profile,
+      worktree: root,
+      nodePath: NODE,
+      piCli: FAKE_PI,
+      sessionDir: join(gitDir, 'chat'),
+      sessionId: 'talk',
+      provider: 'openai',
+      model: 'gpt-6.2-sol',
+      allowEnv: FAKE_ENV,
+      env: { ...profile.env, FAKE_PI_LOG: log },
+      killGraceMs: 300,
+    })
+    await session.send('hello')
+    await session.settled()
+    await session.close()
+    const call: Call = JSON.parse((await readFile(log, 'utf8')).split('\n')[0]!)
+    assert.ok(call.flags.includes('--no-approve'))
+    assert.ok(!call.flags.includes('--approve'))
+    assert.ok(call.flags.includes('--no-extensions'))
+    assert.ok(call.flags.includes('--no-mcp'))
+    assert.ok(!call.flags.includes('-e'))
+    assert.equal(call.tools, 'read,grep,find,ls')
+  })
+
+  test('a conversation without a profile trusts nothing and has the builder’s default tools', async () => {
+    const repo = await throwawayRepo({})
+    const log = join(repo, '.git', 'fake-pi.log')
+    const session = await piSession({
+      worktree: repo,
+      nodePath: NODE,
+      piCli: FAKE_PI,
+      sessionDir: join(repo, '.git', 'chat'),
+      sessionId: 'plain',
+      provider: 'openai',
+      model: 'gpt-6.2-sol',
+      allowEnv: FAKE_ENV,
+      env: { FAKE_PI_LOG: log },
+      killGraceMs: 300,
+    })
+    await session.send('hello')
+    await session.settled()
+    await session.close()
+    const call: Call = JSON.parse((await readFile(log, 'utf8')).split('\n')[0]!)
+    assert.ok(call.flags.includes('--no-approve'))
+    assert.equal(call.tools, DEFAULT_PI_TOOLS)
+  })
+
+  test('refuses variables that change what runs, and MCP values Pi would execute', async () => {
+    const root = await pack()
+    for (const name of [
+      'PATH',
+      'HOME',
+      'NODE_OPTIONS',
+      'DYLD_INSERT_LIBRARIES',
+    ])
+      await assert.rejects(
+        piProfile({
+          agent: { model: 'm', env: { [name]: '/tmp/x' } },
+          root,
+          mode: 'build',
+        }),
+        new RegExp(name)
+      )
+    await assert.rejects(
+      piProfile({
+        agent: {
+          model: 'm',
+          mcp: { x: { command: 'x', env: { TOKEN: '!cat ~/.ssh/id' } } },
+        },
+        root,
+        mode: 'build',
+        scratch: join(root, '.git', 'agent'),
+      }),
+      /TOKEN/
+    )
+  })
+
+  test('refuses a path out of its package, one that links out, and MCP without scratch', async () => {
+    const root = await pack()
+    await symlink('/etc/hosts', join(root, 'agent/link.md'))
+    for (const prompt of [
+      '../outside.md',
+      '/etc/hosts',
+      'agent/link.md',
+      'agent/none.md',
+    ])
+      await assert.rejects(
+        piProfile({ agent: { model: 'm', prompt }, root, mode: 'build' }),
+        HarnessInfraError
+      )
+    await assert.rejects(
+      piProfile({ agent: declared, root, mode: 'build' }),
+      /no scratch directory/
+    )
   })
 })

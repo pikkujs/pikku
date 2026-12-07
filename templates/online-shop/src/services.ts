@@ -2,7 +2,7 @@ import {
   IncomingWebhookService,
   InMemoryCacheService,
   JsonConsoleLogger,
-  LocalEmailService,
+  TemplateEmailService,
   LocalSecretService,
   LocalVariablesService,
   NoopAuditService,
@@ -16,7 +16,7 @@ import { TypedCacheService } from '#pikku/caches/pikku-caches.gen.js'
 import { CFWorkerSchemaService } from '@pikku/schema-cfworker'
 import { shopAnalyticsIdentity } from './analytics/identity.js'
 import type { Kysely } from 'kysely'
-import { GeneratedTemplateEmailService } from './lib/email-service.js'
+import * as emails from '@pikku/example-online-shop-emails'
 import type { DB } from '#pikku/db/schema.gen.js'
 
 // @snippet start shopServices
@@ -30,11 +30,13 @@ export const createSingletonServices = pikkuServices(
       new TypedSecretService(new LocalSecretService(variables))
     const logger = existingServices?.logger ?? new JsonConsoleLogger()
     const schema = existingServices?.schema ?? new CFWorkerSchemaService(logger)
-    const emailService =
-      existingServices?.emailService ??
-      new GeneratedTemplateEmailService({
-        delegate: new LocalEmailService(),
-      })
+    // What a runtime injects is the transport: `pikku dev` passes one that only
+    // logs, and renders the built emails afresh when they changed. This service
+    // renders the templates and hands the result to it.
+    const emailService = new TemplateEmailService({
+      emails,
+      delegate: existingServices?.emailService,
+    })
     // The durable audit sink. In a deployed stage cloud injects the platform's
     // audit service; locally it falls back to a no-op so nothing is persisted.
     const audit = existingServices?.audit ?? new NoopAuditService()

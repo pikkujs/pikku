@@ -203,7 +203,7 @@ export const LEAF_EDITORIAL: Record<string, LeafEditorial> = {
     step: 'wire it up',
     skill: null,
     summary:
-      'Sends mail through the `emailService` service. Templates live in `emails/`; `pikku emails generate` builds them.',
+      'Sends mail through the `emailService` service. Templated emails are React components in a `packages/emails` package built with `@pikku/react-email`, rendered by the service when it sends.',
   },
   eventhub: {
     step: 'wire it up',

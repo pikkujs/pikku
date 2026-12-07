@@ -9,6 +9,7 @@
     "@pikku/better-auth": "^0.12.67",
     "@pikku/cloudflare": "workspace:*",
     "@pikku/core": "^0.12.166",
+    "@pikku/example-online-shop-emails": "workspace:*",
     "@pikku/fetch": "^0.12.16",
     "@pikku/jose": "^0.12.11",
     "@pikku/kysely": "workspace:^",
@@ -35,7 +36,8 @@
     "build": "pikku all && pikku db migrate && tsc --noEmit",
     "tsc": "tsc --noEmit",
     "pikku": "pikku all && pikku db migrate",
-    "test": "bun test test --pass-with-no-tests"
+    "test": "bun test test --pass-with-no-tests",
+    "emails:build": "bun run --cwd packages/emails build"
   },
   "imports": {
     "#pikku/*.gen.js": "./.pikku/*.gen.ts",

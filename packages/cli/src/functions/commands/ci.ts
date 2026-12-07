@@ -200,8 +200,6 @@ export const pikkuCi = pikkuSessionlessFunc({
           hasDb: DB_DIRS.some((engine) =>
             existsSync(join(rootDir, 'db', engine))
           ),
-          hasEmails:
-            !!config.emailTemplatesDir && existsSync(config.emailTemplatesDir),
           auditBaseline,
           migrationsApplied: !!data.migrationsApplied,
           secretsSet: !!data.secretsSet,

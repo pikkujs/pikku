@@ -1,7 +1,13 @@
 {
   "$schema": "https://raw.githubusercontent.com/pikkujs/pikku/refs/heads/main/packages/cli/cli.schema.json",
   "rootDir": ".",
-  "ignoreFiles": ["bin/**", "tests/**", "packages/web/**", "**/*.test.ts", "**/*.spec.ts"],
+  "ignoreFiles": [
+    "bin/**",
+    "tests/**",
+    "packages/web/**",
+    "**/*.test.ts",
+    "**/*.spec.ts"
+  ],
   "tsconfig": "./tsconfig.json",
   "packageMappings": {
     ".": "@pikku/e2e",
@@ -36,7 +42,6 @@
     },
     "featureFlags": true
   },
-  "emailTemplatesDir": "emails",
   "environments": {
     "local": {
       "backends": {

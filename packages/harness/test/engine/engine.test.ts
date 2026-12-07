@@ -1275,3 +1275,107 @@ describe('what a run is identified by', () => {
     )
   })
 })
+
+describe('what the agent may change', () => {
+  test('a commit outside the writes fails the attempt and goes back to the agent; putting it back passes', async () => {
+    const repo = await changesetRepo({
+      'src/a.ts': 'export const a = 0\n',
+      'secrets.txt': 'original\n',
+    })
+    let gateRuns = 0
+    const gate = scriptedGate('look', () => {
+      gateRuns++
+      return []
+    })
+    const { agent, calls } = scriptedAgent(repo, [
+      { 'src/a.ts': 'export const a = 1\n', 'secrets.txt': 'changed\n' },
+      { 'secrets.txt': 'original\n' },
+    ])
+    const { result } = await run(
+      repo,
+      { name: 'cli', gates: [gate.gate], writes: ['src/**'] },
+      agent
+    )
+    assert.equal(result.status, 'done')
+    assert.equal(result.attempts, 2)
+    assert.match(calls[1]!.feedback!, /secrets\.txt/)
+    assert.match(calls[1]!.feedback!, /harness\/outside-writes/)
+  })
+
+  test('rewriting history below the base cannot undo what the base holds', async () => {
+    const repo = await throwawayRepo({ 'src/a.ts': 'export const a = 0\n' })
+    const git = gitIn(repo)
+    await writeFile(join(repo, 'secrets.txt'), 'kept\n')
+    await git(['add', '-A'])
+    await git(['commit', '-q', '-m', 'add secrets'])
+    await git(['checkout', '-q', '-b', 'changeset/test'])
+    const agent: HarnessAgent = async ({ attempt }) => {
+      // attempt 1 drops the base's commit, so nothing since the merge base names the file
+      if (attempt === 1) await git(['reset', '-q', '--hard', 'main~1'])
+      else await git(['reset', '-q', '--hard', 'main'])
+      await writeFile(join(repo, 'src/a.ts'), `export const a = ${attempt}\n`)
+      await git(['commit', '-q', '-am', `attempt ${attempt}`])
+      return { outcome: 'done' }
+    }
+    const gate = scriptedGate('look', () => [])
+    const { result } = await run(
+      repo,
+      { name: 'cli', gates: [gate.gate], writes: ['src/**'] },
+      agent
+    )
+    assert.equal(result.status, 'done')
+    assert.equal(result.attempts, 2)
+    assert.match(result.feedbackHistory[0]!, /harness\/history-rewritten/)
+    assert.equal(gate.calls(), 1)
+  })
+
+  test('moving the base branch onto the work does not hide it', async () => {
+    const repo = await changesetRepo({ 'secrets.txt': 'original\n' })
+    const git = gitIn(repo)
+    const agent: HarnessAgent = async ({ attempt }) => {
+      if (attempt === 1) {
+        await writeFile(join(repo, 'secrets.txt'), 'changed\n')
+        await git(['commit', '-q', '-am', 'attempt 1'])
+        await git(['branch', '-f', 'main', 'HEAD'])
+      }
+      return { outcome: 'done' }
+    }
+    const { result } = await run(
+      repo,
+      {
+        name: 'cli',
+        gates: [scriptedGate('look', () => []).gate],
+        writes: ['src/**'],
+      },
+      agent,
+      { policy: { tries: 1 } }
+    )
+    assert.equal(result.status, 'gave-up')
+    assert.match(
+      JSON.stringify(result.failing),
+      /harness\/outside-writes.*|secrets\.txt/
+    )
+  })
+
+  test('what a fixer gate writes is allowed', async () => {
+    const repo = await changesetRepo({ 'src/a.ts': 'export  const a = 1\n' })
+    const { result } = await run(
+      repo,
+      { name: 'cli', gates: [fakeFormatter], writes: ['docs/**'] },
+      scriptedAgent(repo, [{ 'src/a.ts': 'export   const a = 2\n' }]).agent
+    )
+    assert.equal(result.status, 'done')
+  })
+
+  test('without writes nothing is refused', async () => {
+    const repo = await changesetRepo({ 'src/a.ts': 'export const a = 0\n' })
+    const { result } = await run(
+      repo,
+      { name: 'cli', gates: [fakeFormatter] },
+      scriptedAgent(repo, [
+        { 'src/a.ts': 'export const a = 1\n', 'any.txt': 'x\n' },
+      ]).agent
+    )
+    assert.equal(result.status, 'done')
+  })
+})

@@ -42,14 +42,14 @@ The sidecar mode below is the one exception, and it is why it is not the default
 
 ## Three ways the window gets its UI
 
-| Config | The window shows | Platforms |
-| --- | --- | --- |
-| *(default)* | `dist`, bundled into the app; the API is called remotely | desktop, Android, iOS |
-| `"url": "https://…"` | a deployed server's own origin; nothing bundled | desktop, Android, iOS |
-| `"bundleServer": true` | the compiled pikku server, spawned as a sidecar | desktop only |
+| Config                 | The window shows                                         | Platforms             |
+| ---------------------- | -------------------------------------------------------- | --------------------- |
+| _(default)_            | `dist`, bundled into the app; the API is called remotely | desktop, Android, iOS |
+| `"url": "https://…"`   | a deployed server's own origin; nothing bundled          | desktop, Android, iOS |
+| `"bundleServer": true` | the compiled pikku server, spawned as a sidecar          | desktop only          |
 
-The default reverses deploy-standalone's *a remote desktop shell bundles
-nothing*, which ruled out bundling the frontend so that the webview would always
+The default reverses deploy-standalone's _a remote desktop shell bundles
+nothing_, which ruled out bundling the frontend so that the webview would always
 sit on the server's real origin. That rule was right for a desktop window onto
 one server and wrong as the only option: it made every app a website wrapper
 (which the App Store rejects), gave it no UI without a network, and meant there

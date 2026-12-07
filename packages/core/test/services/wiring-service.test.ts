@@ -29,16 +29,6 @@ const makeMetaService = (
   getMiddlewareGroupsMeta: async () => ({}),
   getPermissionsGroupsMeta: async () => ({}),
   getAgentsMeta: async () => ({}),
-  getEmailMeta: async () => ({
-    src: '',
-    themeHash: '',
-    templates: {
-      welcome: {
-        variables: ['userName'],
-        locales: { en: { contentHash: 'abc123' } },
-      },
-    },
-  }),
   getSecretsMeta: async () => ({}),
   getCredentialsMeta: async () => ({}),
   getVariablesMeta: async () => ({}),
@@ -46,30 +36,10 @@ const makeMetaService = (
     'order.paid': { event: 'order.paid', title: 'Order paid' },
   }),
   getServicesMeta: async () => ({}),
-  getEmailTemplateAssets: async () => ({
-    theme: {},
-    strings: {},
-    layout: '',
-    partials: {},
-    html: '',
-    subject: '',
-    text: '',
-    missing: [],
-  }),
   ...overrides,
 })
 
 describe('WiringService.readAllMeta', () => {
-  test('returns emailsMeta with templates from getEmailMeta', async () => {
-    const metaService = makeMetaService()
-    const service = new WiringService(metaService as never)
-    const result = await service.readAllMeta()
-
-    assert.ok(result.emailsMeta)
-    assert.ok('templates' in result.emailsMeta)
-    assert.ok('welcome' in (result.emailsMeta.templates ?? {}))
-  })
-
   test('serves each scope tree with where it came from', async () => {
     const scopes = {
       reports: { name: 'reports', origin: { kind: 'app' } },
@@ -83,24 +53,6 @@ describe('WiringService.readAllMeta', () => {
     const result = await service.readAllMeta()
 
     assert.deepEqual(result.scopes, scopes)
-  })
-
-  test('counts emails from emailsMeta.templates', async () => {
-    const metaService = makeMetaService()
-    const service = new WiringService(metaService as never)
-    const result = await service.readAllMeta()
-
-    assert.equal(result.counts.emails, 1)
-  })
-
-  test('returns zero email count when templates is empty', async () => {
-    const metaService = makeMetaService({
-      getEmailMeta: async () => ({ src: '', themeHash: '', templates: {} }),
-    })
-    const service = new WiringService(metaService as never)
-    const result = await service.readAllMeta()
-
-    assert.equal(result.counts.emails, 0)
   })
 
   test('returns declared webhooks and counts them', async () => {

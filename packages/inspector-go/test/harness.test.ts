@@ -89,6 +89,34 @@ for (const engine of availableEngines()) {
       }
     })
 
+    test('a spread in a harness, its agent or a gate is refused, never dropped', async () => {
+      const { state, logger } = await withEngine(engine, inspectFixture)
+      const critical = logger.diagnostics
+        .filter((d) => d.level === 'critical')
+        .map((d) => `${d.code} ${d.message}`)
+      for (const label of [
+        'Harness',
+        "Harness 'spreadAgent' agent",
+        "Harness 'spreadTalk' agent talk",
+        "Harness 'spreadServer' agent mcp server 'x'",
+        "Harness gate 'spreadGate'",
+        "Harness gate 'shorthandWrites' writes",
+      ])
+        assert.ok(
+          critical.some((line) =>
+            line.startsWith(`PKU124 ${label} is not readable from source`)
+          ),
+          `missing: ${label}\n${critical.join('\n')}`
+        )
+      for (const name of [
+        'spreadHarness',
+        'spreadAgent',
+        'spreadTalk',
+        'spreadServer',
+      ])
+        assert.equal(state.harness?.harnessesMeta[name], undefined, name)
+    })
+
     test('a gate is never reported as an unused function', async () => {
       const { state } = await withEngine(engine, inspectFixture)
       const unused = findUnusedFunctions(state).map((u) => u.pikkuFuncId)

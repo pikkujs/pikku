@@ -433,6 +433,7 @@ jobs:
             package-markers,
             admin-content,
             collections,
+            emails,
           ]
     steps:
       - uses: actions/checkout@v7

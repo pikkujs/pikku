@@ -43,7 +43,6 @@ flags; the "Read" column is the skill that teaches the thing, where one does.
 | `audit` / `update`     | Advisories; which `@pikku/*` can move and what peers that needs         | `pikku-meta`                 |
 | `scopes` / `roles`     | Declared authorization scopes; roles from `defineSystemRole`            | `pikku-auth`                 |
 | `knowledge`            | The knowledge base — what this app is, in its users' language           | `pikku-knowledge`            |
-| `emails`               | Email template generation                                               | `pikku-emails`               |
 
 **Shipping, and the CLI itself**
 

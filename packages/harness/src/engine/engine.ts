@@ -33,6 +33,7 @@ import {
 } from './gate.js'
 import { gitIn } from './git.js'
 import {
+  allowedBy,
   guardWrites,
   headOf,
   snapshotTree,
@@ -179,7 +180,7 @@ export type RunHarnessOptions = {
   /** What the checks of an earlier run of this change found: the first message, instead of a plain one. */
   feedback?: string
   /** The declared harness to run: its gates, listed by reference, run in their stages. */
-  harness: Pick<PikkuHarness, 'name' | 'gates'>
+  harness: Pick<PikkuHarness, 'name' | 'gates' | 'writes'>
   policy?: HarnessPolicy
   /** The tools pinned for the run, found once when it starts so a replay uses the same ones. */
   tools?: HarnessTools
@@ -264,7 +265,7 @@ const validate = (
   policy: HarnessPolicy | undefined,
   beforeGates: HarnessBeforeGates | undefined
 ) => {
-  const reserved = [CLEAN_TREE, AGENT]
+  const reserved = [CLEAN_TREE, AGENT, WRITES]
   if (beforeGates) {
     if (reserved.includes(beforeGates.name))
       throw new Error(`Step name ${beforeGates.name} is kept for the engine`)
@@ -402,6 +403,8 @@ const runUntil = async (
 
 /** Not a gate: the check that the agent committed its work, named like one in feedback. */
 const CLEAN_TREE = 'clean-tree'
+/** Not a gate: the check that the agent stayed inside the harness's `writes`. */
+const WRITES = 'writes'
 /** Not a gate: the name an agent infra error is reported under. */
 const AGENT = 'agent'
 
@@ -423,7 +426,6 @@ export const runHarness = async (
 ): Promise<HarnessResult> => {
   const {
     worktree,
-    base,
     commitMessage = fixCommitMessage,
     harness,
     policy,
@@ -505,6 +507,50 @@ export const runHarness = async (
         ? { network: true as const }
         : {}),
     })
+
+  /**
+   * With `writes`, the commit `base` named when the run began, recorded as a step: a base branch the
+   * agent moves during the run changes nothing about what its work is judged against.
+   */
+  let base = options.base
+  try {
+    if (harness.writes)
+      base = await workflow.do(
+        'base',
+        async () =>
+          (
+            await gitIn(
+              worktree,
+              gitBinary
+            )(['rev-parse', '--verify', `${options.base}^{commit}`])
+          ).trim(),
+        { retries: 0 }
+      )
+  } catch (error) {
+    if (!(error instanceof HarnessInfraError)) throw error
+    return {
+      status: 'infra',
+      attempts: 0,
+      feedbackHistory,
+      notes,
+      infra: infraStop('base', error).infra,
+    }
+  }
+
+  /** Whether the work still stands on the base: without that a diff from it says nothing. */
+  const standsOnBase = async () => {
+    try {
+      await gitIn(
+        worktree,
+        gitBinary
+      )(['merge-base', '--is-ancestor', base, 'HEAD'])
+      return true
+    } catch (error) {
+      if (error instanceof HarnessInfraError && error.exitCode === 1)
+        return false
+      throw error
+    }
+  }
 
   /**
    * The tree a stage's write guard compares against, recorded as a step: a gate that a restart runs
@@ -601,6 +647,53 @@ export const runHarness = async (
       if (!atOrAbove(finding.severity, gate.failOn))
         notes.push({ gate: gate.name, attempt, finding })
     if (fails.length) failing.push({ gate: gate.name, findings: fails })
+  }
+
+  /**
+   * What the change's commits touch outside the harness's `writes`. The paths its gates write are
+   * allowed too, since a fixer's commits are part of the change. It cannot be waived.
+   */
+  const outsideWrites = async (attempt: number): Promise<Finding[]> => {
+    if (!harness.writes) return []
+    const allowed = allowedBy([
+      ...harness.writes,
+      ...gates.flatMap((gate) => gate.writes),
+    ])
+    const check = record(
+      `attempt-${attempt}:${WRITES}`,
+      { attempt, gate: WRITES },
+      async (): Promise<Finding[]> => {
+        if (!(await standsOnBase()))
+          return [
+            {
+              severity: 'high',
+              rule: 'harness/history-rewritten',
+              message: `the commit this work started from (${base}) is no longer in the branch's history: bring it back (for example \`git reset --soft ${base}\`) and commit your work on top of it`,
+            },
+          ]
+        return (
+          await gitIn(
+            worktree,
+            gitBinary
+          )(['diff', '--name-only', '--no-renames', '-z', base, 'HEAD'])
+        )
+          .split('\0')
+          .filter((path) => path && !allowed(path))
+          .map((file): Finding => ({
+            file,
+            severity: 'high',
+            rule: 'harness/outside-writes',
+            message: `the change may not touch this path: put it back as it was in ${base} and commit. Allowed: ${harness.writes!.join(', ')}`,
+          }))
+      },
+      (found) => (found.length ? 'fail' : 'ok')
+    )
+    try {
+      return await check
+    } catch (error) {
+      if (error instanceof HarnessInfraError) throw infraStop(WRITES, error)
+      throw error
+    }
   }
 
   const gatesIn = (stage: GateStage) =>
@@ -873,6 +966,7 @@ export const runHarness = async (
     // Gates judge commits: work the agent left uncommitted goes back to it instead.
     let failing: GateFindings[]
     let uncommittedOnly = false
+    let refusedOutside = false
     try {
       let uncommitted: string[]
       try {
@@ -891,9 +985,13 @@ export const runHarness = async (
         throw error
       }
       uncommittedOnly = uncommitted.length > 0
+      const outside = uncommitted.length ? [] : await outsideWrites(attempt)
+      refusedOutside = outside.length > 0
       failing = uncommitted.length
         ? [{ gate: CLEAN_TREE, findings: uncommitted.map(uncommittedFinding) }]
-        : await runGates(attempt)
+        : outside.length
+          ? [{ gate: WRITES, findings: outside }]
+          : await runGates(attempt)
     } catch (error) {
       if (error instanceof Stop)
         return {
@@ -905,7 +1003,8 @@ export const runHarness = async (
         }
       throw error
     }
-    if (failing.length) failing = await askWaivers(attempt, failing)
+    if (failing.length && !refusedOutside)
+      failing = await askWaivers(attempt, failing)
     if (!failing.length && agents.length) {
       try {
         failing = await runAgents(attempt)

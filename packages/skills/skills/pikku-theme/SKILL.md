@@ -89,8 +89,8 @@ pikku ui theme apply --preset quorum --structure monopro
 | `--ink`                                | text colour (`structure.ink`); with `--mode dark`, the text on the dark ground                                           |
 
 Flags are flat scalars, one value each; there is no nested `--colors` object. One call writes the
-theme, makes it active, regenerates `themes/index.ts` (so the running app reloads) and re-brands
-`emails/theme.json`. There is no separate activate step. Re-running with the same preset overwrites
+theme, makes it active and regenerates `themes/index.ts` (so the running app reloads). There is no
+separate activate step. Re-running with the same preset overwrites
 that theme file.
 
 Fine-grained structure tweaks the flags do not cover (a shadow scale, the radius base) are edits to
@@ -178,17 +178,13 @@ The starter templates ship with placeholder names. Replace them before anything 
 `pikku validate` reports each place still using a template's name (the `placeholder-brand` checks):
 `app__name` in the app's `messages/en.json` (the wordmark in the shell and auth screens), the
 `title` / `og:title` / `og:site_name` meta in `src/app-meta.ts` or `__root.tsx`, and `appName` in
-`emails/theme.json`. Update other app-identity strings (tagline, description) at the same time.
+`packages/emails/src/brand.ts`. Update other app-identity strings (tagline, description) at the same time.
 
-**Emails.** `pikku ui theme apply` rewrites `emails/theme.json`
-from the applied theme: neutrals from the scheme (or the `darkSurface` ramp for a dark theme),
-`accent`, `button` from the primary, `buttonText` black or white by luminance, `fonts.body` from
-the brand. It merges, so `appName` and any project keys survive. It cannot know the app's name: set
-`appName` yourself right after the first apply, because confirm-address and reset-password emails
-send from the first signup. Then read `emails/locales/en.json` and fix any line that names the
-template. `pikku emails catalog` lists ready-made emails (invitation, magic-link, password-reset,
-receipt, welcome) and `pikku emails add <name>` copies one in; they use the same theme keys. See
-pikku-emails.
+**Emails.** The `packages/emails` package takes its colours and fonts from the theme's `theme.css`
+when it is built, so rebuild it after applying a theme. It cannot know the app's name: set `appName`
+in `packages/emails/src/brand.ts` right after the first apply, because confirm-address and
+reset-password emails send from the first signup. Then read `packages/emails/messages/en.json` and
+fix any line that names the template. See pikku-emails.
 
 ## Matching an existing design
 

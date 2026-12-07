@@ -4,7 +4,7 @@ name: Pikku checks
 # same order, but as parallel jobs:
 #
 #   prepare    install, project pre-step, `pikku bootstrap`, `pikku db migrate --localOnly` (when db/<engine> exists),
-#              `pikku emails generate` (when the config names an emailTemplatesDir that exists), `pikku all --failOnError`,
+#              `pikku all --failOnError`,
 #              the post-codegen command when given, and `pikku app build`. Everything git ignores except node_modules (.pikku, *.gen.*, dist, frontend build
 #              output) is uploaded as one tarball: upload-artifact drops file modes and skips hidden folders such as .pikku.
 #   validate   `pikku validate`
@@ -121,17 +121,6 @@ jobs:
             env -u DATABASE_URL bunx --bun pikku db migrate --localOnly
           else
             echo "No db/sqlite, db/postgres or db/mysql: skipping"
-          fi
-      - name: Emails generate
-        working-directory: ${{ inputs.working-directory }}
-        env:
-          CI: '1'
-        run: |
-          dir=$(jq -r '.emailTemplatesDir // empty' pikku.config.json 2>/dev/null || true)
-          if [ -n "$dir" ] && [ -d "$dir" ]; then
-            bunx --bun pikku emails generate
-          else
-            echo "No emailTemplatesDir: skipping"
           fi
       - name: All
         working-directory: ${{ inputs.working-directory }}
