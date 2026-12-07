@@ -60,6 +60,10 @@ export class KyselyLeaseService implements LeaseService {
    * because MySQL counts rows changed, not rows matched.
    */
   async acquire(key: string, holder: string, ttlMs: number) {
+    // A sweep (`forgetReleased`) can delete the row between the insert and the
+    // update below. The update then matches nothing and the read-back finds no
+    // row, so this reports the key as taken. That is harmless: a sweep deletes
+    // only released rows of runs that ended, which nothing needs to orchestrate.
     await this.insertIfAbsent(key, holder)
     const now = this.nowMs()
     await this.db
@@ -103,6 +107,44 @@ export class KyselyLeaseService implements LeaseService {
       .where('holder', '=', lease.holder)
       .where('token', '=', lease.token)
       .execute()
+  }
+
+  async forget(lease: Lease) {
+    await this.db
+      .deleteFrom('pikkuLease')
+      .where('key', '=', lease.key)
+      .where('holder', '=', lease.holder)
+      .where('token', '=', lease.token)
+      .where('expiresAt', '<=', this.nowMs())
+      .execute()
+  }
+
+  async forgetReleased(keys: string[]) {
+    if (keys.length === 0) return
+    await this.db
+      .deleteFrom('pikkuLease')
+      .where('key', 'in', keys)
+      .where('expiresAt', '<=', this.nowMs())
+      .execute()
+  }
+
+  /**
+   * Keys in `[prefix, prefix with its last character raised by one)`, a range
+   * on the key index: `key LIKE 'p%'` plus `key > after` has no upper bound.
+   */
+  async listReleased(prefix: string, after: string | undefined, limit: number) {
+    const end =
+      prefix.slice(0, -1) +
+      String.fromCharCode(prefix.charCodeAt(prefix.length - 1) + 1)
+    let query = this.db
+      .selectFrom('pikkuLease')
+      .select('key')
+      .where('key', '>=', prefix)
+      .where('key', '<', end)
+      .where('expiresAt', '<=', this.nowMs())
+    if (after !== undefined) query = query.where('key', '>', after)
+    const rows = await query.orderBy('key').limit(limit).execute()
+    return rows.map((row) => row.key)
   }
 
   async get(key: string) {

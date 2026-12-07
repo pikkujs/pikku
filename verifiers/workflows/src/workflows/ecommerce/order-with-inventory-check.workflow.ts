@@ -3,7 +3,7 @@
  * Demonstrates order creation with inventory validation
  */
 
-import { pikkuWorkflowComplexFunc } from '../../../.pikku/workflow/pikku-workflow-types.gen.js'
+import { pikkuWorkflowComplexFunc } from '#pikku/workflow/pikku-workflow-types.gen.js'
 
 /**
  * Order with inventory check workflow

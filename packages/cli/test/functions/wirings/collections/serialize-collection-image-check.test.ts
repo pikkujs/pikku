@@ -195,4 +195,31 @@ describe('the generated image check', () => {
       /cannot be verified/
     )
   })
+
+  test("refuses a key outside the field's own folder, or one that climbs out of it", async () => {
+    for (const key of [
+      'collections/other/photo/a.png',
+      'collections/a/b/../c/a.png',
+      'a.png',
+    ]) {
+      await assert.rejects(
+        collectionUploaded(
+          {
+            listFilesByPrefix: async () => [key],
+            readFile: async () => assert.fail('nothing to read'),
+          },
+          'site',
+          key,
+          {
+            maxBytes: 10,
+            extensions: { 'image/png': 'png' },
+            prefix: 'collections/a/b/',
+          }
+        ),
+        (error: any) =>
+          error.errors?.[0]?.rule === 'imageMissing' ||
+          /not one this field/.test(error.message)
+      )
+    }
+  })
 })

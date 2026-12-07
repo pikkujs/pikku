@@ -28,14 +28,14 @@
     "@pikku/core": "^0.12.155"
   },
   "devDependencies": {
-    "@types/node": "^26.6.5"
+    "@types/node": "^26.6.11"
   },
   "engines": {
     "node": ">=24"
   },
   "dependencies": {
-    "cron": "^4.4.0",
-    "cron-schedule": "^6.0.0"
+    "cron": "^4.4.2",
+    "cron-schedule": "^8.0.1"
   },
   "exports": {
     ".": {

@@ -3,7 +3,7 @@
  * Demonstrates filter, some, every, and other array predicates
  */
 
-import { pikkuWorkflowFunc } from '../../../.pikku/workflow/pikku-workflow-types.gen.js'
+import { pikkuWorkflowFunc } from '#pikku/workflow/pikku-workflow-types.gen.js'
 
 /**
  * Filter and process workflow

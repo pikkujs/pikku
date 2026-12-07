@@ -22,6 +22,7 @@ import { incomingWebhookSchema } from './incoming-webhook.schema.js'
 import { keySchema } from './key.schema.js'
 import { leaseSchema } from './lease.schema.js'
 import { rateLimitSchema } from './rate-limit.schema.js'
+import { cacheSchema } from './cache.schema.js'
 import { secretSchema } from './secret.schema.js'
 import { sessionSchema } from './session.schema.js'
 import { webhookSchema } from './webhook.schema.js'
@@ -121,6 +122,7 @@ export const pikkuSchemas: PikkuSchema[] = [
   triggerSourceSchema,
   leaseSchema,
   rateLimitSchema,
+  cacheSchema,
   auditSchema,
   analyticsSchema,
   virtualUserSchema,
@@ -138,6 +140,7 @@ export { flagSchema } from './flag.schema.js'
 export { keySchema } from './key.schema.js'
 export { leaseSchema } from './lease.schema.js'
 export { rateLimitSchema } from './rate-limit.schema.js'
+export { cacheSchema } from './cache.schema.js'
 export { triggerSourceSchema } from './trigger-source.schema.js'
 export { incomingWebhookSchema } from './incoming-webhook.schema.js'
 export { scopeSchema } from './scope.schema.js'

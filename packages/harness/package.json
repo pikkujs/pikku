@@ -6,7 +6,7 @@
     "url": "git+https://github.com/pikkujs/pikku.git",
     "directory": "packages/harness"
   },
-  "description": "Harness declarations for Pikku: the gates, gate agents and harnesses the inspector reads. Development-time only, never part of a deployed app",
+  "description": "Harnesses for Pikku: the gate, gate agent and harness declarations the inspector reads, the engine that runs them as a workflow, and a Pi-based builder agent",
   "author": "yasser.fadl@gmail.com",
   "license": "AGPL-3.0-only",
   "type": "module",
@@ -18,6 +18,16 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js",
       "default": "./dist/index.js"
+    },
+    "./engine": {
+      "types": "./dist/engine/index.d.ts",
+      "import": "./dist/engine/index.js",
+      "default": "./dist/engine/index.js"
+    },
+    "./pi": {
+      "types": "./dist/pi/index.d.ts",
+      "import": "./dist/pi/index.js",
+      "default": "./dist/pi/index.js"
     },
     "./package.json": "./package.json"
   },
@@ -33,7 +43,11 @@
     "clean": "rm -rf dist tsconfig.tsbuildinfo"
   },
   "devDependencies": {
-    "@types/node": "^26.6.5"
+    "@pikku/core": "workspace:*",
+    "@pikku/kysely": "workspace:*",
+    "@pikku/kysely-bun-sqlite": "workspace:*",
+    "@types/node": "^26.6.11",
+    "zod": "^4"
   },
   "engines": {
     "node": ">=24"
@@ -41,5 +55,17 @@
   "files": [
     "dist",
     "!dist/**/*.tsbuildinfo"
-  ]
+  ],
+  "peerDependencies": {
+    "@pikku/core": "^0.12.166",
+    "zod": "^4"
+  },
+  "peerDependenciesMeta": {
+    "@pikku/core": {
+      "optional": true
+    },
+    "zod": {
+      "optional": true
+    }
+  }
 }

@@ -2,6 +2,7 @@ import { pikkuSessionlessFunc } from '#pikku/function'
 import { resolveDb, reset, migrateAndCodegen, devSeed } from '../db/local-db.js'
 import { wiredAddons } from '../db/addon-declarations.js'
 import { loadUserConfigForDb } from './db-shared.js'
+import { repairStubScenarioBarrel } from '../../utils/stale-leaves.js'
 
 /**
  * Wipe the dev database, replay every migration, then apply the dev seed.
@@ -49,6 +50,7 @@ export const dbReset = pikkuSessionlessFunc<{ noSeed?: boolean }, void>({
             : 'db reset: cleared non-system Postgres schemas'
     )
 
+    await repairStubScenarioBarrel(logger, config)
     const { migrate, codegen, zod } = await migrateAndCodegen(
       resolved,
       // Reset has just emptied the database, so there are no rows to rewrite.

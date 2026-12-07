@@ -13,6 +13,8 @@ export interface WorkflowStepInput {
 /** The job the workflow orchestrator queue carries: a run to advance. */
 export interface PikkuWorkflowOrchestratorInput {
   runId: string
+  /** Set on the requeue after a lost run lease, so it is never taken for a duplicate. */
+  leaseRetry?: boolean
 }
 
 /** The job that wakes a run when a `sleep` step's duration has passed. */
@@ -43,7 +45,7 @@ export async function pikkuWorkflowWorkerFunc(
 
 export async function pikkuWorkflowOrchestratorFunc(
   _services: Record<string, unknown>,
-  { runId }: PikkuWorkflowOrchestratorInput,
+  { runId, leaseRetry }: PikkuWorkflowOrchestratorInput,
   { rpc }: { rpc: PikkuRPC }
 ): Promise<void> {
   const services = getSingletonServices()
@@ -52,7 +54,11 @@ export async function pikkuWorkflowOrchestratorFunc(
       `Workflow service not initialized: cannot orchestrate workflow for runId ${runId}`
     )
   }
-  await services.workflowService.orchestrateWorkflow(runId, rpc)
+  await (leaseRetry
+    ? services.workflowService.orchestrateWorkflow(runId, rpc, {
+        leaseRetry: true,
+      })
+    : services.workflowService.orchestrateWorkflow(runId, rpc))
 }
 
 export async function pikkuWorkflowSleeperFunc(

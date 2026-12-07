@@ -9,6 +9,7 @@ import {
 } from '../db/local-db.js'
 import { wiredAddons } from '../db/addon-declarations.js'
 import { loadUserConfigForDb } from './db-shared.js'
+import { repairStubScenarioBarrel } from '../../utils/stale-leaves.js'
 
 export const dbMigrate = pikkuSessionlessFunc<
   { localOnly?: boolean; allowDestructive?: boolean },
@@ -35,6 +36,7 @@ export const dbMigrate = pikkuSessionlessFunc<
 
     if (data?.localOnly) assertLocalDatabase(resolved)
 
+    await repairStubScenarioBarrel(logger, config)
     const addons = wiredAddons(await getInspectorState())
     const { migrate, codegen, zod } = await migrateAndCodegen(resolved, {
       allowDestructive: data?.allowDestructive,

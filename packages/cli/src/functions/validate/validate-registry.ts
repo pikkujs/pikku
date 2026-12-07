@@ -1,4 +1,5 @@
 import { runCollectionRoleChecks } from './collection-role-checks.js'
+import { isGitWorkTree, runGitLfsChecks } from './git-lfs-checks.js'
 import { existsSync, readFileSync } from 'node:fs'
 import { readdir } from 'node:fs/promises'
 import { join, relative } from 'node:path'
@@ -72,7 +73,7 @@ export type ProjectChecksHook = (request: {
 }) => Promise<Finding[]>
 
 export type ValidateOptions = {
-  /** Release mode: the project-layout findings are errors, not warnings. */
+  /** Release mode: project-layout findings and unfetched LFS pointers are errors. */
   strict?: boolean
   skipTypecheck?: boolean
   skipDeployChecks?: boolean
@@ -345,6 +346,18 @@ export const CHECKS: ValidateCheck[] = [
     subject: 'addon',
     applies: async ({ dir }) => isAddonPackage(dir),
     run: async ({ dir }) => runAddonPackageChecks(dir),
+  },
+  {
+    id: 'git-lfs',
+    subject: 'Git LFS setup',
+    // Root only, since attributes and the index belong to the repository, and
+    // only inside a work tree: a copied or deployed directory has neither.
+    applies: async ({ dir, label }) =>
+      label === '.' &&
+      (existsSync(join(dir, 'pikku.config.json')) ||
+        (await isAddonPackage(dir))) &&
+      isGitWorkTree(dir),
+    run: async ({ dir }, { strict }) => runGitLfsChecks(dir, { strict }),
   },
   {
     id: 'type-identity',

@@ -261,15 +261,21 @@ export const resolveFrontends = (
     const { serve, ...rest } = frontend
     let resolvedServe: { urlPrefix: string; spaFallback: boolean } | undefined
     if (serve) {
-      const urlPrefix = serve.urlPrefix ?? '/'
+      const options = serve === true ? {} : serve
+      const urlPrefix = options.urlPrefix ?? '/'
       if (!urlPrefix.startsWith('/')) {
         throw new PikkuCLIConfigError(
           `frontends.${name}.serve.urlPrefix must start with "/" — got "${urlPrefix}"`
         )
       }
+      if (frontend.kind === 'ssr' && urlPrefix !== '/') {
+        throw new PikkuCLIConfigError(
+          `frontends.${name}.serve.urlPrefix must be "/" for a frontend of kind "ssr", which renders every unclaimed path — got "${urlPrefix}"`
+        )
+      }
       resolvedServe = {
         urlPrefix: urlPrefix === '/' ? '/' : urlPrefix.replace(/\/+$/, ''),
-        spaFallback: serve.spaFallback ?? true,
+        spaFallback: options.spaFallback ?? true,
       }
       served.push(name)
     }
@@ -1721,6 +1727,15 @@ const _getPikkuCLIConfig = async (
         variablesDir,
         'pikku-variables-meta.gen.json'
       )
+    }
+
+    // Caches (typed wrapper for CacheService)
+    const cachesDir = join(result.outDir, 'caches')
+    if (!result.cachesFile) {
+      result.cachesFile = join(cachesDir, 'pikku-caches.gen.ts')
+    }
+    if (!result.cachesMetaJsonFile) {
+      result.cachesMetaJsonFile = join(cachesDir, 'pikku-caches-meta.gen.json')
     }
 
     const webhooksDir = join(result.outDir, 'webhooks')

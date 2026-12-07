@@ -188,6 +188,29 @@ describe('the content route serves public unsigned and private only signed', () 
     assert.equal(await res?.text(), 'open')
   })
 
+  test('a public picture is served as the picture it is, and a public file of any other kind as a download', async () => {
+    await put('docs', 'p/a.jpg', 'jpg', 'public')
+    await put('docs', 'p/b.PNG', 'png', 'public')
+    await put('docs', 'p/c.html', '<script>1</script>', 'public')
+    const type = async (key: string) => {
+      const res = await get('http://x.test/assets/_public/docs/' + key)
+      assert.equal(res?.headers.get('x-content-type-options'), 'nosniff')
+      return res?.headers.get('content-type')
+    }
+    assert.equal(await type('p/a.jpg'), 'image/jpeg')
+    assert.equal(await type('p/b.PNG'), 'image/png')
+    assert.equal(await type('p/c.html'), 'application/octet-stream')
+  })
+
+  test('a private file is served as a download, whatever its name', async () => {
+    await put('docs', 'p/a.jpg', 'jpg')
+    const url = await content.getDownloadURL({ bucket: 'docs', key: 'p/a.jpg' })
+    assert.equal(
+      (await get(url))?.headers.get('content-type'),
+      'application/octet-stream'
+    )
+  })
+
   test('a private file without a signature is refused', async () => {
     await put('docs', 'a.txt', 'secret')
     const res = await get('http://x.test/assets/docs/a.txt')

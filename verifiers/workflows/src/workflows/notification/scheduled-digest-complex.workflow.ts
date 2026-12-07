@@ -2,7 +2,7 @@
  * Scheduled digest for multiple users workflow
  */
 
-import { pikkuWorkflowComplexFunc } from '../../../.pikku/workflow/pikku-workflow-types.gen.js'
+import { pikkuWorkflowComplexFunc } from '#pikku/workflow/pikku-workflow-types.gen.js'
 
 export const scheduledDigestComplexWorkflow = pikkuWorkflowComplexFunc<
   { userIds: string[]; since: string },

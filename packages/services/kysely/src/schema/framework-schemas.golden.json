@@ -83,6 +83,10 @@
       "rate-limit": [
         "create table \"pikku_rate_limit\" (\"key\" text primary key, \"count\" integer not null, \"reset_at\" bigint not null)"
       ],
+      "cache": [
+        "create table \"pikku_cache\" (\"key\" text primary key, \"value\" text not null, \"expires_at\" bigint not null)",
+        "create index \"idx_pikku_cache_expires_at\" on \"pikku_cache\" (\"expires_at\")"
+      ],
       "audit": [
         "create table \"audit\" (\"audit_id\" text primary key, \"occurred_at\" text not null, \"type\" text not null, \"source\" text default 'auto' not null, \"outcome\" text, \"function_id\" text, \"wire_type\" text, \"trace_id\" text, \"transaction_id\" text, \"query_id\" text, \"user_id\" text, \"org_id\" text, \"pikku_user_id\" text, \"tables\" text, \"changed_cols\" text, \"event\" text, \"old\" text, \"data\" text)",
         "create index \"idx_audit_occurred_at\" on \"audit\" (\"occurred_at\")",
@@ -191,6 +195,10 @@
       "rate-limit": [
         "create table \"app\".\"pikku_rate_limit\" (\"key\" text primary key, \"count\" integer not null, \"reset_at\" bigint not null)"
       ],
+      "cache": [
+        "create table \"app\".\"pikku_cache\" (\"key\" text primary key, \"value\" text not null, \"expires_at\" bigint not null)",
+        "create index \"idx_pikku_cache_expires_at\" on \"app\".\"pikku_cache\" (\"expires_at\")"
+      ],
       "audit": [
         "create table \"app\".\"audit\" (\"audit_id\" text primary key, \"occurred_at\" text not null, \"type\" text not null, \"source\" text default 'auto' not null, \"outcome\" text, \"function_id\" text, \"wire_type\" text, \"trace_id\" text, \"transaction_id\" text, \"query_id\" text, \"user_id\" text, \"org_id\" text, \"pikku_user_id\" text, \"tables\" text, \"changed_cols\" text, \"event\" text, \"old\" text, \"data\" text)",
         "create index \"idx_audit_occurred_at\" on \"app\".\"audit\" (\"occurred_at\")",
@@ -298,6 +306,10 @@
       ],
       "rate-limit": [
         "create table \"pikku_rate_limit\" (\"key\" text primary key, \"count\" integer not null, \"reset_at\" bigint not null)"
+      ],
+      "cache": [
+        "create table \"pikku_cache\" (\"key\" text primary key, \"value\" text not null, \"expires_at\" bigint not null)",
+        "create index \"idx_pikku_cache_expires_at\" on \"pikku_cache\" (\"expires_at\")"
       ],
       "audit": [
         "create table \"audit\" (\"audit_id\" text primary key, \"occurred_at\" text not null, \"type\" text not null, \"source\" text default 'auto' not null, \"outcome\" text, \"function_id\" text, \"wire_type\" text, \"trace_id\" text, \"transaction_id\" text, \"query_id\" text, \"user_id\" text, \"org_id\" text, \"pikku_user_id\" text, \"tables\" text, \"changed_cols\" text, \"event\" text, \"old\" text, \"data\" text)",
@@ -409,6 +421,10 @@
       "rate-limit": [
         "create table \"pikku_rate_limit\" (\"key\" text primary key, \"count\" integer not null, \"reset_at\" bigint not null)"
       ],
+      "cache": [
+        "create table \"pikku_cache\" (\"key\" text primary key, \"value\" text not null, \"expires_at\" bigint not null)",
+        "create index \"idx_pikku_cache_expires_at\" on \"pikku_cache\" (\"expires_at\")"
+      ],
       "audit": [
         "create table \"audit\" (\"audit_id\" text primary key, \"occurred_at\" text not null, \"type\" text not null, \"source\" text default 'auto' not null, \"outcome\" text, \"function_id\" text, \"wire_type\" text, \"trace_id\" text, \"transaction_id\" text, \"query_id\" text, \"user_id\" text, \"org_id\" text, \"pikku_user_id\" text, \"tables\" text, \"changed_cols\" text, \"event\" text, \"old\" text, \"data\" text)",
         "create index \"idx_audit_occurred_at\" on \"audit\" (\"occurred_at\")",
@@ -517,6 +533,10 @@
       "rate-limit": [
         "create table \"app\".\"pikku_rate_limit\" (\"key\" text primary key, \"count\" integer not null, \"reset_at\" bigint not null)"
       ],
+      "cache": [
+        "create table \"app\".\"pikku_cache\" (\"key\" text primary key, \"value\" text not null, \"expires_at\" bigint not null)",
+        "create index \"idx_pikku_cache_expires_at\" on \"app\".\"pikku_cache\" (\"expires_at\")"
+      ],
       "audit": [
         "create table \"app\".\"audit\" (\"audit_id\" text primary key, \"occurred_at\" text not null, \"type\" text not null, \"source\" text default 'auto' not null, \"outcome\" text, \"function_id\" text, \"wire_type\" text, \"trace_id\" text, \"transaction_id\" text, \"query_id\" text, \"user_id\" text, \"org_id\" text, \"pikku_user_id\" text, \"tables\" text, \"changed_cols\" text, \"event\" text, \"old\" text, \"data\" text)",
         "create index \"idx_audit_occurred_at\" on \"app\".\"audit\" (\"occurred_at\")",
@@ -624,6 +644,10 @@
       ],
       "rate-limit": [
         "create table \"pikku_rate_limit\" (\"key\" text primary key, \"count\" integer not null, \"reset_at\" bigint not null)"
+      ],
+      "cache": [
+        "create table \"pikku_cache\" (\"key\" text primary key, \"value\" text not null, \"expires_at\" bigint not null)",
+        "create index \"idx_pikku_cache_expires_at\" on \"pikku_cache\" (\"expires_at\")"
       ],
       "audit": [
         "create table \"audit\" (\"audit_id\" text primary key, \"occurred_at\" text not null, \"type\" text not null, \"source\" text default 'auto' not null, \"outcome\" text, \"function_id\" text, \"wire_type\" text, \"trace_id\" text, \"transaction_id\" text, \"query_id\" text, \"user_id\" text, \"org_id\" text, \"pikku_user_id\" text, \"tables\" text, \"changed_cols\" text, \"event\" text, \"old\" text, \"data\" text)",
@@ -735,6 +759,10 @@
       "rate-limit": [
         "create table `pikku_rate_limit` (`key` varchar(255) primary key, `count` integer not null, `reset_at` bigint not null)"
       ],
+      "cache": [
+        "create table `pikku_cache` (`key` varchar(255) primary key, `value` longtext not null, `expires_at` bigint not null)",
+        "create index `idx_pikku_cache_expires_at` on `pikku_cache` (`expires_at`)"
+      ],
       "audit": [
         "create table `audit` (`audit_id` varchar(255) primary key, `occurred_at` varchar(255) not null, `type` varchar(255) not null, `source` longtext default ('auto') not null, `outcome` longtext, `function_id` longtext, `wire_type` longtext, `trace_id` longtext, `transaction_id` longtext, `query_id` longtext, `user_id` varchar(255), `org_id` longtext, `pikku_user_id` longtext, `tables` longtext, `changed_cols` longtext, `event` longtext, `old` longtext, `data` longtext)",
         "create index `idx_audit_occurred_at` on `audit` (`occurred_at`)",
@@ -843,6 +871,10 @@
       "rate-limit": [
         "create table `app`.`pikku_rate_limit` (`key` varchar(255) primary key, `count` integer not null, `reset_at` bigint not null)"
       ],
+      "cache": [
+        "create table `app`.`pikku_cache` (`key` varchar(255) primary key, `value` longtext not null, `expires_at` bigint not null)",
+        "create index `idx_pikku_cache_expires_at` on `app`.`pikku_cache` (`expires_at`)"
+      ],
       "audit": [
         "create table `app`.`audit` (`audit_id` varchar(255) primary key, `occurred_at` varchar(255) not null, `type` varchar(255) not null, `source` longtext default ('auto') not null, `outcome` longtext, `function_id` longtext, `wire_type` longtext, `trace_id` longtext, `transaction_id` longtext, `query_id` longtext, `user_id` varchar(255), `org_id` longtext, `pikku_user_id` longtext, `tables` longtext, `changed_cols` longtext, `event` longtext, `old` longtext, `data` longtext)",
         "create index `idx_audit_occurred_at` on `app`.`audit` (`occurred_at`)",
@@ -950,6 +982,10 @@
       ],
       "rate-limit": [
         "create table `pikku_rate_limit` (`key` varchar(255) primary key, `count` integer not null, `reset_at` bigint not null)"
+      ],
+      "cache": [
+        "create table `pikku_cache` (`key` varchar(255) primary key, `value` longtext not null, `expires_at` bigint not null)",
+        "create index `idx_pikku_cache_expires_at` on `pikku_cache` (`expires_at`)"
       ],
       "audit": [
         "create table `audit` (`audit_id` varchar(255) primary key, `occurred_at` varchar(255) not null, `type` varchar(255) not null, `source` longtext default ('auto') not null, `outcome` longtext, `function_id` longtext, `wire_type` longtext, `trace_id` longtext, `transaction_id` longtext, `query_id` longtext, `user_id` varchar(255), `org_id` longtext, `pikku_user_id` longtext, `tables` longtext, `changed_cols` longtext, `event` longtext, `old` longtext, `data` longtext)",

@@ -1,5 +1,5 @@
 // Ensure HTTP metadata is loaded before calling wireHTTP
-import '../../.pikku/http/pikku-http-wirings-meta.gen.js'
+import '#pikku/http/pikku-http-wirings-meta.gen.js'
 
 // #1461: a gate registered under another name is still a gate. The inspector
 // used to match the literal identifier `addTagMiddleware`, so both of these

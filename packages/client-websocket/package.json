@@ -35,7 +35,7 @@
     "clean": "rm -rf dist tsconfig.tsbuildinfo"
   },
   "optionalDependencies": {
-    "ws": "^8.22.0"
+    "ws": "^8.23.1"
   },
   "engines": {
     "node": ">=24"

@@ -18,11 +18,11 @@
     "@pikku/queue-pg-boss": "workspace:*",
     "@pikku/redis": "workspace:*",
     "@pikku/schema-cfworker": "workspace:*",
-    "ioredis": "^6.0.0",
-    "kysely": "^0.29.6",
-    "kysely-postgres-js": "^5.0.1",
-    "mysql2": "^3.24.6",
-    "postgres": "^3.4.9",
+    "ioredis": "^6.1.1",
+    "kysely": "^0.29.9",
+    "kysely-postgres-js": "^5.1.0",
+    "mysql2": "^3.26.1",
+    "postgres": "^4.2.0",
     "zod": "^4"
   },
   "devDependencies": {

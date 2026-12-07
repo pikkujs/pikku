@@ -133,6 +133,7 @@ const openSession = async (
     signInPath: env.signInPath,
     browserScenarios: ['pages screenshot'],
     driver: config.scenarios?.browserDriver,
+    root: config.rootDir,
   })
   const session = (await provider.sessionFor(as)) as InstanceType<
     PlaywrightDriver['VirtualUserSession']

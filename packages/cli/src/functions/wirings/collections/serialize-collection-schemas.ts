@@ -18,6 +18,7 @@ import {
   valueSchema,
 } from './collection-columns.js'
 import {
+  columnInput,
   imageFields,
   relationTarget,
   stampedColumn,
@@ -28,7 +29,9 @@ import {
   createFunction,
   deleteFunction,
   getFunction,
+  linksFunction,
   listFunction,
+  optionsFields,
   optionsFunction,
   pascal,
   updateFunction,
@@ -59,21 +62,81 @@ const rowSchema = (
     false
   )
 
-const filterSchema = (collection: CollectionModel): string => {
-  const leaves = collection.list.filter.map((name) => {
-    const column = collection.columns[name]!
-    const operand = operandSchema(column)
-    const operators = filterOperators(column).map((operator) =>
-      operator === 'in'
-        ? `in: z.array(${operand}).min(1).max(100).optional()`
-        : `${operator}: ${operand}.optional()`
-    )
-    return `z.strictObject({ ${name}: z.strictObject({ ${operators.join(', ')} }) })`
+/**
+ * The filter of a list: the conditions on the collection's own columns, in
+ * groups of `and`, `or` and `not`. It refers to itself, so it is written with
+ * getters and an explicit type, and carries an `id`: that is what lets the
+ * JSON schema `$ref` it and the generated client type name it, rather than
+ * unroll it to a fixed depth.
+ */
+const filterSchema = (collection: CollectionModel, name: string): string => {
+  const columns = collection.list.filter.map((column) => {
+    const operand = operandSchema(collection.columns[column]!)
+    const operators = filterOperators(
+      collection.columns[column]!,
+      columnInput(collection, column),
+      collection.basicFilters
+    ).map((operator) => {
+      switch (operator) {
+        case 'in':
+        case 'notIn':
+          return `${operator}: z.array(${operand}).min(1).max(100).optional()`
+        case 'between':
+          return `between: z.tuple([${operand}, ${operand}]).optional()`
+        case 'contains':
+        case 'startsWith':
+          return `${operator}: ${searchSchema}.optional()`
+        case 'isEmpty':
+          return `isEmpty: z.boolean().optional()`
+        default:
+          return `${operator}: ${operand}.optional()`
+      }
+    })
+    return `  ${column}: z.strictObject({ ${operators.join(', ')} }).optional(),`
   })
-  return leaves.length === 1
-    ? leaves[0]!
-    : `z.union([\n  ${leaves.join(',\n  ')},\n])`
+  const group = (key: 'and' | 'or') =>
+    `z.strictObject({ get ${key}() { return z.array(${name}).min(1).max(20) } })`
+  return `type ${name}Leaf = z.infer<typeof ${name}Leaf>
+type ${name} = ${name}Leaf | { and: ${name}[] } | { or: ${name}[] } | { not: ${name} }
+const ${name}Leaf = z.strictObject({
+${columns.join('\n')}
+})
+const ${name}: z.ZodType<${name}> = z
+  .union([
+    ${name}Leaf,
+    ${group('and')},
+    ${group('or')},
+    z.strictObject({ get not() { return ${name} } }),
+  ])
+  .meta({ id: '${name}' })`
 }
+
+/** The image fields a list row carries a key of, so it can carry a picture. */
+export const listedImages = (collection: CollectionModel) =>
+  imageFields(collection).filter((field) =>
+    collection.listColumns.includes(field.name)
+  )
+
+const linksSchemas = (collection: CollectionModel): string[] =>
+  collection.linkedFrom.length > 0
+    ? [
+        `export const ${schemaName(linksFunction(collection.name), 'Input')} = ${object([`id: ${idSchema(collection.columns[collection.primaryKey]!)}`])}`,
+        `export const ${schemaName(linksFunction(collection.name), 'Output')} = ${object(
+          [
+            `linked: z.array(${object(
+              [
+                `collection: z.string().nullable()`,
+                `label: z.string().nullable()`,
+                `field: z.string()`,
+                `count: z.number()`,
+              ],
+              false
+            )})`,
+          ],
+          false
+        )}`,
+      ]
+    : []
 
 const listSchemas = (collection: CollectionModel): string[] => {
   const { name, list, listColumns } = collection
@@ -81,26 +144,29 @@ const listSchemas = (collection: CollectionModel): string[] => {
   const input = [
     `cursor: z.string().regex(/^(0|[1-9]\\d{0,8})$/).optional()`,
     `limit: z.number().int().min(1).max(100).optional()`,
-    ...(list.filter.length
-      ? [`filter: z.union([${filter}, z.array(${filter}).max(20)]).optional()`]
-      : []),
+    ...(list.filter.length ? [`filter: ${filter}.optional()`] : []),
     ...(list.sort.length
       ? [
-          `sort: z.array(z.strictObject({ column: z.enum(${JSON.stringify(list.sort)}), direction: z.enum(['asc', 'desc']) })).max(${list.sort.length}).optional()`,
+          `sort: z.array(z.strictObject({ column: z.enum(${JSON.stringify(list.sort)}), direction: z.enum(['asc', 'desc']) })).max(2).optional()`,
         ]
       : []),
     ...(list.search.length ? [`search: ${searchSchema}.optional()`] : []),
   ]
   return [
     `export const ${rowType(name, 'ListRow')} = ${rowSchema(collection, listColumns)}`,
-    ...(list.filter.length
-      ? [`const ${filter} = ${filterSchema(collection)}`]
-      : []),
+    ...(list.filter.length ? [filterSchema(collection, filter)] : []),
     `export const ${schemaName(listFunction(name), 'Input')} = ${object(input)}`,
     `export const ${schemaName(listFunction(name), 'Output')} = ${object(
       [
         `rows: z.array(${rowType(name, 'ListRow')})`,
         `nextCursor: z.string().nullable()`,
+        ...(listedImages(collection).length
+          ? [
+              `previewUrls: z.record(z.string(), z.record(z.string(), z.string().nullable()))`,
+            ]
+          : []),
+        // An addon's handlers answer a page and whether more follow.
+        `totalCount: z.number().int()${collection.basicFilters ? '.optional()' : ''}`,
       ],
       false
     )}`,
@@ -112,33 +178,33 @@ const fieldFunctionSchemas = (
   model: CollectionsModel,
   collection: CollectionModel
 ): string[] => {
-  if (!collection.create && !collection.edit) return []
   const pair = (fn: string, input: string[], output: string[]) => [
     `export const ${schemaName(fn, 'Input')} = ${object(input)}`,
     `export const ${schemaName(fn, 'Output')} = ${object(output, false)}`,
   ]
-  return collection.fields.flatMap((field) => {
-    if (field.image) {
-      const operations = [
-        ...(collection.create ? ['create'] : []),
-        ...(collection.edit ? ['edit'] : []),
-      ]
-      return pair(
-        uploadFunction(collection.name, field.name),
-        [
-          `for: z.enum(${JSON.stringify(operations)})`,
-          `contentType: z.enum(${JSON.stringify(field.image.accept)})`,
-          `byteLength: z.number().int().min(1).max(${field.image.maxBytes})`,
-        ],
-        [
-          `uploadUrl: z.string()`,
-          `fileKey: z.string()`,
-          `uploadMethod: z.enum(['PUT', 'POST']).optional()`,
-          `uploadHeaders: z.record(z.string(), z.string()).optional()`,
-        ]
+  const operations = [
+    ...(collection.create ? ['create'] : []),
+    ...(collection.edit ? ['edit'] : []),
+  ]
+  const uploads = operations.length
+    ? imageFields(collection).flatMap((field) =>
+        pair(
+          uploadFunction(collection.name, field.name),
+          [
+            `for: z.enum(${JSON.stringify(operations)})`,
+            `contentType: z.enum(${JSON.stringify(field.image.accept)})`,
+            `byteLength: z.number().int().min(1).max(${field.image.maxBytes})`,
+          ],
+          [
+            `uploadUrl: z.string()`,
+            `fileKey: z.string()`,
+            `uploadMethod: z.enum(['PUT', 'POST']).optional()`,
+            `uploadHeaders: z.record(z.string(), z.string()).optional()`,
+          ]
+        )
       )
-    }
-    if (field.input !== 'relation') return []
+    : []
+  const options = optionsFields(collection).flatMap((field) => {
     const target = relationTarget(model, field.target!)
     const key = target.columns[target.primaryKey]!
     return pair(
@@ -153,6 +219,7 @@ const fieldFunctionSchemas = (
       ]
     )
   })
+  return [...uploads, ...options]
 }
 
 const getSchemas = (collection: CollectionModel): string[] => {
@@ -284,6 +351,7 @@ ${model.collections
   .flatMap((collection) => [
     ...listSchemas(collection),
     ...getSchemas(collection),
+    ...linksSchemas(collection),
     ...writeSchemas(collection),
     ...actionSchemas(collection),
     ...fieldFunctionSchemas(model, collection),

@@ -2,7 +2,7 @@
  * Saga with explicit compensation logic workflow
  */
 
-import { pikkuWorkflowFunc } from '../../../.pikku/workflow/pikku-workflow-types.gen.js'
+import { pikkuWorkflowFunc } from '#pikku/workflow/pikku-workflow-types.gen.js'
 
 export const sagaWithCompensationLogicWorkflow = pikkuWorkflowFunc<
   { orderId: string; shouldFail: boolean },
