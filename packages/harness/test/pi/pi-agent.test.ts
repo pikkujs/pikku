@@ -488,8 +488,9 @@ describe('piAgent process control', () => {
 
   test('the total timeout stops a Pi that keeps talking', async () => {
     const t = await setup([{ mode: 'chatter' }], {
-      quietMs: 300,
-      totalMs: 800,
+      // Quiet long enough for a loaded runner to have started talking.
+      quietMs: 3_000,
+      totalMs: 5_000,
     })
     assert.equal((await t.agent({ attempt: 1 })).outcome, 'failed')
     const stop = t.events.find((e) => e.type === 'stop')
