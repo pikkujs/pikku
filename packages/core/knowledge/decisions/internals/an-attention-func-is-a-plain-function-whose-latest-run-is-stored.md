@@ -1,7 +1,7 @@
 ---
 type: decision
 title: An attention func is a plain function whose latest run is stored
-description: A widget says whether it needs a look through pikkuAttentionFunc; each run is a check then a store, as plain function calls, kept per project and widget, and the host reads the stored result
+description: A widget says whether it needs a look through pikkuAttentionFunc; one timer runs the checks that are due as plain function calls and the host reads the stored result
 tags: core, attention, addon
 ---
 
@@ -11,12 +11,16 @@ tags: core, attention, addon
 
 **Why a separate func and not the screen's own source.** A host that opened every screen's full source to find the few that need a look would run as many page loads as there are screens. The func reads the cheap facts and returns a number the host can rank: `score` 0..1, comparable across addons, plus `reason`, `impact` and `since` for the sorts a card cannot express.
 
-**Why not a workflow.** The func reads through the project's usual functions, which fail for ordinary reasons, so the check is tried 3 times, 1s apart, in a plain loop. It was first a persisted workflow (`attention.<widget>`) so each step showed in the run list, but a schedule of `1m` over every project and widget created thousands of runs an hour, and in Pikku Studio a 3 GB SQLite file, for history nobody read. The stored `failed` result is what a person sees. Within one process a scheduled tick skips a (project, widget) whose previous check is still running.
+**Why not a workflow.** It was first a persisted workflow (`attention.<widget>`) so each step showed in the run list, but a schedule of `1m` over every project and widget created thousands of runs an hour, and in Pikku Studio a 3 GB SQLite file, for history nobody read. The stored `failed` result is what a person sees. A check is not retried; the next due tick is the retry.
 
-**Why stored results.** Nothing is checked when a person looks. Every run is stored per project and widget with `updatedAt`, and `getAttention` reads the latest. A check that still fails after its tries stores `failed` with the error, so the host shows "couldn't check" instead of hiding the widget. The store is the `attentionResults` service, with an in-process default.
+**Why stored results.** Nothing is checked when a person looks. Every run is stored per project and widget with `updatedAt`, and `getAttention` reads the latest. A check that fails stores `failed` with the error, so the host shows "couldn't check" instead of hiding the widget. The store is the `attentionResults` service, with an in-process default.
 
-**Why the schedule refreshes only projects that asked.** A func takes a `projectKey`, and the process does not know which projects exist. `refreshAttention` records the project against the widget, and the scheduled task (`attention.<widget>.refresh`, cron derived from `every`) checks each recorded project.
+**Why one timer.** `refreshDueAttention` is the body of a single scheduled task that the app's `scaffold.attention` generates, every minute. `every` is a staleness rule, not a cron of its own, so a project with many widgets has one task, the app's source shows it, and core schedules nothing by itself. A result counts as due 30s early, because it is stamped when the check finishes and a `1m` func would otherwise run every other minute.
 
-**Rejected.** A persisted workflow per check (run history nobody reads, unbounded growth). Cron expressions in `every`: a duration is what the author means, and seconds are refused because a cron cannot express them. Reading `widget` by running the module: `pikku all` reads it from source, so it can name the widget and the plugin before anything runs. Storing nothing and recomputing at read time: that is the cost the func exists to avoid.
+**Why no `overlap: false` on that task.** One slow widget would hold up every other. Instead a (project, widget) in flight is skipped, checks share one concurrency limit per process, and a check that overruns gives its slot back while staying in flight until it settles.
+
+**Why it refreshes only projects that asked.** A func takes a `projectKey`, and the process does not know which projects exist. `refreshAttention` records the project against the widget.
+
+**Rejected.** A persisted workflow per check (run history nobody reads, unbounded growth). A scheduled task per widget, registered by core at runtime. Cron expressions in `every`: a duration is what the author means, and seconds are refused because a cron cannot express them. Reading `widget` by running the module: `pikku all` reads it from source, so it can name the widget and the plugin before anything runs. Storing nothing and recomputing at read time: that is the cost the func exists to avoid.
 
 **Gotcha.** `widget` and `every` are read statically and must be string literals. The CLI reads `*.attention.ts` files itself instead of the inspector, so a declaration outside such a file is refused.

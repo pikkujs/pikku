@@ -30,8 +30,6 @@ const ALLOWED: Record<string, string[]> = {
   agent: ['rpc', 'agent-scorer', 'addon'],
   // A grade is dispatched to a queue.
   'agent-scorer': ['queue'],
-  // An attention func is refreshed by a scheduled task.
-  'attention-func': ['scheduler'],
   // An rpc call is how an installed addon's function is reached, so the runner
   // resolves the addon instance that owns the namespace. `wire.rpc.agent` is
   // deliberately absent: the runner reaches the facade through state, because a

@@ -214,7 +214,7 @@ caller is entitled to assume.
 - [An HTTP trace draws its ids when first read](an-http-trace-draws-its-ids-when-first-read.md) — resolveHTTPTrace returns a trace whose ids are drawn on first read and then stable; the HTTP wire's traceId reads through it
 - [A secretless view of the singleton services is built once](a-secretless-view-of-the-singleton-services-is-built-once.md) — The permission runner reads a cached secretless view per singleton services object and context; per-invocation service objects are never cached
 - [The template email service reads no file and takes the built emails as an argument](the-template-email-service-reads-no-file-and-takes-the-built-emails-as-an-argument.md) — TemplateEmailService renders a template reference with an injected render or emails module and sends through the transport; pikku dev's transport may carry its own renderTemplate, which wins, so the reload lives with the dev tooling and never in core
-- [An attention func is a plain function whose latest run is stored](an-attention-func-is-a-plain-function-whose-latest-run-is-stored.md) — pikkuAttentionFunc runs as a retried check then a store, with no workflow run, kept per project and widget with updatedAt; the host reads the stored result and a failed check is stored as failed
+- [An attention func is a plain function whose latest run is stored](an-attention-func-is-a-plain-function-whose-latest-run-is-stored.md) — A widget says whether it needs a look through pikkuAttentionFunc; one timer runs the checks that are due as plain function calls and the host reads the stored result
 
 <!-- /pikku:knowledge-index -->
 

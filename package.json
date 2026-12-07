@@ -32,6 +32,7 @@
       "verifiers/addon-dependencies/stripe",
       "verifiers/addon-dependencies/billing",
       "verifiers/addon-dependencies/host",
+      "verifiers/pikku-studio/host",
       "benchmarks/http-app",
       "benchmarks/frameworks/shared",
       "benchmarks/frameworks/pikku",

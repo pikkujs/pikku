@@ -1,5 +1,6 @@
 /**
- * The two calls a host reads and refreshes attention with.
+ * The two calls a host reads and refreshes attention with, and the one timer
+ * that keeps what has been asked for fresh.
  *
  * Generated into the project, not shipped in an addon, so any project with
  * attention funcs, its own or its addons', has them without installing one.
@@ -12,8 +13,10 @@ export const serializeAttentionFunctions = (
 import {
   getAttention as readAttention,
   refreshAttention as checkAttention,
+  refreshDueAttention,
 } from '@pikku/core/attention-func'
-import { pikkuFunc } from '${leaf('function')}'
+import { pikkuFunc, pikkuVoidFunc } from '${leaf('function')}'
+import { wireScheduler } from '${leaf('scheduler')}'
 import { AttentionInput, AttentionOutput } from '${schemasSpecifier}'
 
 export const getAttention = pikkuFunc({
@@ -40,5 +43,30 @@ export const refreshAttention = pikkuFunc({
   func: async ({ attentionResults }, data, { rpc, pikkuUserId }) =>
     (await checkAttention({ attentionResults }, { rpc, pikkuUserId }, data)) ??
     null,
+})
+
+export const pikkuAttentionRefresh = pikkuVoidFunc({
+  title: 'Refresh Due Attention',
+  description:
+    'Checks every watched widget whose stored run is older than its attention func’s every.',
+  tags: ['pikku', 'attention'],
+  // Core adds the app's other singleton services for the funcs it runs.
+  func: async (
+    { attentionResults, config, logger, variables },
+    _data,
+    { rpc }
+  ) => {
+    await refreshDueAttention(
+      { attentionResults, config, logger, variables },
+      { rpc }
+    )
+  },
+})
+
+// One timer for all of them, at the finest grain an \`every\` can ask for.
+wireScheduler({
+  name: 'pikkuAttentionRefresh',
+  schedule: '* * * * *',
+  func: pikkuAttentionRefresh,
 })
 `

@@ -968,11 +968,12 @@ export type PikkuCLIInput = {
      */
     featureFlags?: PikkuScaffoldFeature
     /**
-     * The `getAttention` and `refreshAttention` functions a host reads and
-     * refreshes attention with, both exposed and needing a session, and the
+     * Runs attention funcs: one timer that refreshes every watched widget, the
+     * `getAttention` and `refreshAttention` functions (exposed, needing a
+     * session) typed to the declared widget ids, and the
      * `ATTENTION_CHECK_TIMEOUT_MS` and `ATTENTION_REFRESH_CONCURRENCY`
-     * variables. Turn it on in the app, whether its attention funcs are its own
-     * or come from addons.
+     * variables. Without it nothing is scheduled. Turn it on in the app,
+     * whether its attention funcs are its own or come from addons.
      */
     attention?: PikkuScaffoldFeature
     /**
