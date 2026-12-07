@@ -41,6 +41,23 @@ describe('readAttentionFuncs', () => {
     ])
   })
 
+  test('a literal timeout is read, and any other is a problem', () => {
+    const withTimeout = (timeout: string) =>
+      readAttentionFuncs(
+        FILE,
+        source().replace("every: '1m'", `${timeout} every: '1m'`)
+      )
+    assert.equal(withTimeout('timeout: 5_000,').found[0]!.timeout, 5000)
+    assert.match(
+      withTimeout('timeout: LIMIT,').problems[0]!.message,
+      /number literal for timeout/
+    )
+    assert.match(
+      withTimeout('timeout,').problems[0]!.message,
+      /number literal for timeout/
+    )
+  })
+
   test('a widget that is not a string literal is a problem, not a guess', () => {
     const { found, problems } = readAttentionFuncs(
       FILE,

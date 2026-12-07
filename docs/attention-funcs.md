@@ -45,7 +45,7 @@ A score outside 0 to 1 is a failure of the run, not a stored result.
 
 Set `scaffold.attention: true` in the app's `pikku.config.json`. Without it nothing is scheduled, and `pikku all` warns when attention funcs would never run. It is an app setting: an addon only declares attention funcs, and may not turn a scaffold on.
 
-The app gets one scheduled task, `pikkuAttentionRefresh`, every minute, for its own funcs and those of its addons. On each tick, a widget is checked for a project that has asked for it when the stored result is older than the func's `every`, or there is none. A check still running is not started again by a later tick, in the same process. So a func that overruns and ignores `wire.signal` without ever returning is not checked again for that project until the process restarts.
+The app gets one scheduled task, `pikkuAttentionRefresh`, every minute, for its own funcs and those of its addons. On each tick, a widget is checked for a project that has asked for it when the stored result is older than the func's `every`, or there is none. A check still running is not started again by a later tick, in the same process. A timeout stops the waiting, not the func: the abort does not cross `rpc.invoke`. So a func that never returns is not checked again for that project until the process restarts.
 
 Each check is plain function calls, not a workflow, so it leaves no run history: the func runs once and the result is stored. A check that throws or overruns its time is stored as `failed` with the error, so a host can say "couldn't check" instead of hiding the widget. The next due tick is the retry.
 
@@ -79,7 +79,18 @@ interface AttentionResultStore {
 }
 ```
 
-`updatedAt` on each result is how fresh it is; Pikku owns no table for it.
+`updatedAt` on each result is how fresh it is.
+
+With more than one instance or worker, results have to be shared. `@pikku/kysely` has `KyselyAttentionResultStore` (the `pikku_attention` table, written into migrations when `attentionResults` is used), which `pikku dev` and `pikku serve` provide when the project has a database. They do not provide a `leaseService`; give one yourself, such as `KyselyLeaseService`, so two instances never check the same project and widget at once:
+
+```typescript
+attentionResults: new KyselyAttentionResultStore(kysely),
+leaseService: new KyselyLeaseService(kysely),
+```
+
+The timer and `refreshAttention` run each func with `rpc.invoke`, so on one server or many, a func is deployed, bound and given its services like any other function.
+
+The timer has no session. An addon wired with `auth: true` needs one for every call, so its attention funcs are stored `failed` from the timer, as is any func that invokes a function requiring a session.
 
 ## Reading and refreshing
 

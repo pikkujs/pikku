@@ -7,6 +7,7 @@ export type FoundAttentionFunc = {
   exportedName: string
   widget: string
   every: string
+  timeout?: number
 }
 
 /** A declaration that could not be read, or that names something it must not. */
@@ -44,8 +45,8 @@ const literal = (object: string, key: string): string | undefined =>
 
 /**
  * The attention funcs a `*.attention.ts` file declares. `widget` and `every`
- * must be string literals: they are read from source, so the build can name
- * the widget before anything runs.
+ * must be string literals, and a `timeout` a number literal: they are read from
+ * source, so the build can name them before anything runs.
  */
 export const readAttentionFuncs = (
   file: string,
@@ -66,7 +67,22 @@ export const readAttentionFuncs = (
       })
       continue
     }
-    found.push({ file, exportedName, widget, every })
+    const declared = /(?:^|[\s,])timeout\s*(?::([^,]*))?(?=,|\s*$)/.exec(object)
+    const timeout = declared ? Number(declared[1]?.replace(/[\s_]/g, '')) : 0
+    if (declared && !(timeout >= 1)) {
+      problems.push({
+        file,
+        message: `Attention func '${exportedName}' needs a number literal for timeout: it is read from source.`,
+      })
+      continue
+    }
+    found.push({
+      file,
+      exportedName,
+      widget,
+      every,
+      ...(declared ? { timeout } : {}),
+    })
   }
   return { found, problems }
 }
@@ -131,11 +147,12 @@ export const attentionFuncsMeta = (
   Object.fromEntries(
     [...found]
       .sort((a, b) => a.widget.localeCompare(b.widget))
-      .map(({ widget, every, file, exportedName }) => [
+      .map(({ widget, every, timeout, file, exportedName }) => [
         widget,
         {
           widget,
           every,
+          ...(timeout ? { timeout } : {}),
           schedule: attentionSchedule(widget, every),
           sourceFile: file,
           exportedName,

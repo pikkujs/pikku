@@ -14,6 +14,7 @@ import {
   refreshDueAttention,
 } from '../../../src/wirings/attention-func/attention-func-run.js'
 import { InMemoryAttentionResultStore } from '../../../src/wirings/attention-func/attention-func-store.js'
+import { InMemoryLeaseService } from '../../../src/services/in-memory-lease-service.js'
 import type { PikkuAttentionFunc } from '../../../src/wirings/attention-func/attention-func.types.js'
 
 describe('pikkuAttentionFunc', () => {
@@ -291,6 +292,80 @@ describe('an attention func as plain function calls', () => {
     save()
     await Promise.all([first, second])
     assert.equal(calls, 1)
+  })
+
+  test('instances sharing a leaseService do not check the same one at once', async () => {
+    const leases = new InMemoryLeaseService()
+    services().leaseService = leases
+    let calls = 0
+    declare(async () => void calls++)
+    await store.watch('p1', 'health.verdict')
+    const elsewhere = await leases.acquire(
+      'attention:health.verdict:p1',
+      'another-instance',
+      60_000
+    )
+    assert.equal(await tickNow(), 0)
+    assert.equal(calls, 0, 'the other instance holds it')
+    await leases.release(elsewhere!)
+    assert.equal(await tickNow(), 1)
+    assert.equal(
+      await leases.get('attention:health.verdict:p1'),
+      null,
+      'released once stored'
+    )
+  })
+
+  test('a result another instance stored while this one waited is not checked again', async () => {
+    const leases = new InMemoryLeaseService()
+    let calls = 0
+    declare(async () => void calls++)
+    await store.watch('p1', 'health.verdict')
+    const acquire = leases.acquire.bind(leases)
+    leases.acquire = async (...args) => {
+      await store.put({
+        projectKey: 'p1',
+        widget: 'health.verdict',
+        status: 'quiet',
+        updatedAt: new Date(),
+      })
+      return acquire(...args)
+    }
+    services().leaseService = leases
+    assert.equal(await tickNow(), 0)
+    assert.equal(calls, 0)
+  })
+
+  test('a tick and a refresh run the widgets they are given, registry or not', async () => {
+    const seen: string[] = []
+    const widgets = {
+      'far.away': {
+        every: '1m',
+        func: async (_s: unknown, { projectKey }: { projectKey: string }) => {
+          seen.push(projectKey)
+          return { score: 0.3 }
+        },
+      },
+    }
+    await refreshAttention(
+      services(),
+      {},
+      { projectKey: 'p1', widget: 'far.away' },
+      widgets
+    )
+    mock.timers.tick(60_000)
+    assert.equal(await refreshDueAttention(services(), {} as never, widgets), 1)
+    assert.deepEqual(seen, ['p1', 'p1'])
+    assert.equal(
+      (
+        await getAttention(
+          services(),
+          { projectKey: 'p1', widget: 'far.away' },
+          widgets
+        )
+      )?.status,
+      'attention'
+    )
   })
 
   test('a tick checks only what is older than its every', async () => {

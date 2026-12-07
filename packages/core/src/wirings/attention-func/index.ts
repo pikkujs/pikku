@@ -20,5 +20,6 @@ export type {
   AttentionResultStore,
   AttentionScore,
   AttentionStatus,
+  AttentionWidgets,
   PikkuAttentionFunc,
 } from './attention-func.types.js'

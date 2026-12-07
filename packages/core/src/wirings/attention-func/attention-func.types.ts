@@ -29,7 +29,11 @@ export type AttentionFuncBody<Services = any> = (
   data: AttentionFuncInput,
   wire: PikkuWire
 ) =>
-  AttentionScore | void | undefined | Promise<AttentionScore | void | undefined>
+  | AttentionScore
+  | null
+  | void
+  | undefined
+  | Promise<AttentionScore | null | void | undefined>
 
 /** The declaration `pikkuAttentionFunc` returns. */
 export type PikkuAttentionFunc<Services = any> = {
@@ -42,12 +46,23 @@ export type PikkuAttentionFunc<Services = any> = {
   func: AttentionFuncBody<Services>
 }
 
+/**
+ * What runs each widget: its `every`, `timeout` and check. The registry gives
+ * the funcs themselves; the generated scaffold gives an `rpc.invoke` per widget,
+ * so each func can be deployed apart from the timer.
+ */
+export type AttentionWidgets = Record<
+  string,
+  Pick<PikkuAttentionFunc, 'every' | 'timeout' | 'func'>
+>
+
 /** Inspector-free metadata for every attention func, keyed by widget id. */
 export type AttentionFuncMeta = Record<
   string,
   {
     widget: string
     every: string
+    timeout?: number
     /** The cron expression `every` refreshes on. */
     schedule: string
     sourceFile?: string

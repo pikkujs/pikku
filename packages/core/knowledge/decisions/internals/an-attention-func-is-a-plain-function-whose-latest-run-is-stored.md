@@ -15,9 +15,11 @@ tags: core, attention, addon
 
 **Why stored results.** Nothing is checked when a person looks. Every run is stored per project and widget with `updatedAt`, and `getAttention` reads the latest. A check that fails stores `failed` with the error, so the host shows "couldn't check" instead of hiding the widget. The store is the `attentionResults` service, with an in-process default.
 
+**Why the timer is handed its widgets.** The scaffold gives core one `rpc.invoke` per widget, written inside the function bodies, so the deploy planner places and binds each func as it does any other and one server behaves as many do. Without a map core calls the registered funcs in-process, which serves hosts that call it directly. An abort signal does not cross `rpc.invoke`: a timeout stops the waiting, not a func running elsewhere.
+
 **Why one timer.** `refreshDueAttention` is the body of a single scheduled task that the app's `scaffold.attention` generates, every minute. `every` is a staleness rule, not a cron of its own, so a project with many widgets has one task, the app's source shows it, and core schedules nothing by itself. A result counts as due 30s early, because it is stamped when the check finishes and a `1m` func would otherwise run every other minute.
 
-**Why no `overlap: false` on that task.** One slow widget would hold up every other. Instead a (project, widget) in flight is skipped, checks share one concurrency limit per process, and a check that overruns gives its slot back while staying in flight until it settles.
+**Why no `overlap: false` on that task.** One slow widget would hold up every other. Instead a (project, widget) in flight is skipped, checks share one concurrency limit per process, and a check that overruns gives its slot back while staying in flight until it settles. Between instances a `leaseService` does the same, and the stored run is read again under the lease.
 
 **Why it refreshes only projects that asked.** A func takes a `projectKey`, and the process does not know which projects exist. `refreshAttention` records the project against the widget.
 

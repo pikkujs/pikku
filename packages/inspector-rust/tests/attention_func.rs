@@ -1,5 +1,5 @@
-//! An attention func is checked like any function but is not callable by name
-//! and has no contract, as Go's `internal/analyze/attention_func_test.go` says.
+//! An attention func is checked like any function and is invoked by name, with a
+//! declared contract and no exposure, as Go's `internal/analyze/attention_func_test.go` says.
 
 use pikku_inspect::analyze;
 use pikku_inspect::protocol::{Options, Request};
@@ -41,9 +41,10 @@ fn attention_func_is_not_an_rpc() {
 
     let meta = &state["functions"]["meta"]["healthAttention"];
     assert!(meta.is_object(), "no meta for healthAttention");
-    assert!(meta["inputSchemaName"].is_null(), "{meta}");
-    assert!(meta["outputSchemaName"].is_null(), "{meta}");
+    assert_eq!(meta["inputSchemaName"], "HealthAttentionInput", "{meta}");
+    assert_eq!(meta["outputSchemaName"], "HealthAttentionOutput", "{meta}");
     assert_eq!(meta["invokes"][0], "ordinary");
-    assert!(state["rpc"]["internalMeta"]["healthAttention"].is_null());
+    assert_eq!(state["rpc"]["internalMeta"]["healthAttention"], "healthAttention");
+    assert!(state["rpc"]["exposedMeta"]["healthAttention"].is_null());
     assert_eq!(state["rpc"]["internalMeta"]["ordinary"], "ordinary");
 }

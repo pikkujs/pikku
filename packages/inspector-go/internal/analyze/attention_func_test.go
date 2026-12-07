@@ -9,8 +9,8 @@ import (
 	"github.com/pikkujs/pikku/packages/inspector-go/internal/protocol"
 )
 
-// An attention func is checked like any function but is not callable by name and
-// has no contract. The Rust inspector asserts the same in tests/attention_func.rs.
+// An attention func is checked like any function and is invoked by name, with a
+// contract the inspector declares and no exposure. The Rust inspector asserts the same in tests/attention_func.rs.
 const attentionSource = `import { pikkuAttentionFunc, pikkuFunc } from './core.js'
 
 export const healthAttention = pikkuAttentionFunc({
@@ -47,11 +47,14 @@ func TestAttentionFuncMeta(t *testing.T) {
 	if m == nil {
 		t.Fatal("no meta for healthAttention")
 	}
-	if m.InputSchemaName != nil || m.OutputSchemaName != nil {
-		t.Errorf("an attention func has no contract, got input %v output %v", m.InputSchemaName, m.OutputSchemaName)
+	if m.InputSchemaName == nil || *m.InputSchemaName != "HealthAttentionInput" || m.OutputSchemaName == nil {
+		t.Errorf("an attention func has a declared contract, got input %v output %v", m.InputSchemaName, m.OutputSchemaName)
 	}
-	if res.State.RPC.InternalMeta.At("healthAttention") != "" {
-		t.Errorf("healthAttention is registered as an RPC")
+	if res.State.RPC.InternalMeta.At("healthAttention") == "" {
+		t.Errorf("healthAttention cannot be invoked by name")
+	}
+	if res.State.RPC.ExposedMeta.At("healthAttention") != "" {
+		t.Errorf("healthAttention is exposed")
 	}
 	if !slices.Contains(m.Services.Services, "logger") || !slices.Contains(m.Invokes, "ordinary") {
 		t.Errorf("the body is no longer read: services %v, invokes %v", m.Services.Services, m.Invokes)

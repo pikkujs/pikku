@@ -70,7 +70,8 @@ func (s *Context) addFunctions(node *ast.Node) {
 	isScenario := wrapper == "pikkuScenario"
 	isWebhookReceive := wrapper == "pikkuWebhookReceive"
 	isSubscribe := wrapper == "pikkuSubscribeFunc"
-	// Run from the object the app exports, never by name, so it has no contract.
+	// Its contract is fixed, and its types live in @pikku/core where no schema
+	// would be generated for them, so it is declared here.
 	isAttention := wrapper == "pikkuAttentionFunc"
 	if !strings.HasPrefix(wrapper, "pikku") {
 		return
@@ -411,6 +412,8 @@ func (s *Context) addFunctions(node *ast.Node) {
 	}
 	switch {
 	case isAttention:
+		inputNames = []string{capitalized + "Input"}
+		tm.AddCustomType(inputNames[0], "{ projectKey: string }", nil)
 	case inputSchemaRef != nil:
 		inputNames = []string{capitalized + "Input"}
 		s.State.SchemaLookup.Set(inputNames[0], *inputSchemaRef)
@@ -436,6 +439,8 @@ func (s *Context) addFunctions(node *ast.Node) {
 
 	switch {
 	case isAttention:
+		outputNames = []string{capitalized + "Output"}
+		tm.AddCustomType(outputNames[0], "{ score: number; verdict?: unknown; reason?: string; impact?: number; since?: string } | null", nil)
 	case outputSchemaRef != nil:
 		outputNames = []string{capitalized + "Output"}
 		s.State.SchemaLookup.Set(outputNames[0], *outputSchemaRef)
@@ -629,7 +634,7 @@ func (s *Context) addFunctions(node *ast.Node) {
 		wrapper: wrapper, pikkuFuncId: pikkuFuncId, name: name,
 		exportedName: fn.exportedName, explicitName: fn.explicitName,
 		sourceFile: sourceFile, expose: expose, remote: m.Remote != nil && *m.Remote,
-		mcpEnabled: mcpEnabled, notRpc: isScenarioStep || isWebhookReceive || isSubscribe || isAttention || gate != nil, versioned: version != 0,
+		mcpEnabled: mcpEnabled, notRpc: isScenarioStep || isWebhookReceive || isSubscribe || gate != nil, versioned: version != 0,
 	})
 }
 

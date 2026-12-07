@@ -10,7 +10,10 @@
   },
   "devDependencies": {
     "@pikku/cli": "workspace:*",
+    "@pikku/cloudflare": "workspace:*",
     "@pikku/core": "workspace:*",
+    "@pikku/deploy-cloudflare": "workspace:*",
+    "@pikku/schema-cfworker": "workspace:*",
     "@pikku/verifiers-pikku-studio": "workspace:*",
     "@standard-schema/spec": "^1.1.0",
     "@types/node": "^26",

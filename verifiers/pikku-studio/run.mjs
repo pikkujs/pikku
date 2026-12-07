@@ -536,17 +536,17 @@ const healthFunc = addonJson('function/pikku-functions-meta.gen.json')[
   'healthAttention'
 ]
 if (
-  'healthAttention' in internalRPCs ||
-  healthFunc?.inputSchemaName ||
-  healthFunc?.outputSchemaName ||
+  !('healthAttention' in internalRPCs) ||
+  healthFunc?.expose ||
+  healthFunc?.inputSchemaName !== 'HealthAttentionInput' ||
   ok.output.includes('PKU463')
 ) {
   fail(
-    'an attention func was registered as an RPC, or given a contract',
+    'an attention func is not an unexposed RPC with its declared contract',
     JSON.stringify({ internalRPCs, healthFunc }, null, 2)
   )
 }
-console.log('✓ an attention func is not an RPC and has no contract')
+console.log('✓ an attention func is an unexposed RPC with a declared contract')
 
 const attentionIndex = readFileSync(
   join(here, '.pikku', 'addon', 'attention', 'index.ts'),
@@ -683,6 +683,8 @@ expectPasses(
 )
 console.log('✓ an addon that sets scaffold.attention is refused')
 
+// Rebuilt here: the checks above leave the addon's output from a broken fixture.
+expectPasses('the addon did not build before the app was checked')
 const hostDir = join(here, 'host')
 const inHost = (file, args) => {
   const result = spawnSync(file, args, { cwd: hostDir, encoding: 'utf8' })
@@ -733,7 +735,9 @@ const services = { attentionResults, logger: { info() {}, warn() {}, error() {},
 pikkuState(null, 'package', 'singletonServices', services)
 const input = { projectKey: 'p1', widget: 'health.verdict' }
 const before = await getAttention.func(services, input, {})
-await refreshAttention.func(services, input, { rpc: {} })
+const { rpcService } = await import('@pikku/core/rpc')
+const rpc = rpcService.getContextRPCService(services, {})
+await refreshAttention.func(services, input, { rpc })
 await attentionResults.watch('p2', 'health.verdict')
 await runScheduledTask({ name: 'pikkuAttentionRefresh' })
 console.log(JSON.stringify({
@@ -760,6 +764,39 @@ if (
 console.log(
   "✓ the app gets one timer and typed calls that run a wired addon's attention funcs"
 )
+
+// Deployed per unit, the timer is a worker of its own: nothing names the
+// addon's func, so its code has to be pulled in for it.
+const plan = inHost('node', [
+  PIKKU,
+  'deploy',
+  'plan',
+  '--provider',
+  'cloudflare',
+])
+if (plan.status !== 0) fail('the app did not build deploy units', plan.output)
+const deployDir = join(hostDir, '.deploy', 'cloudflare')
+const timerUnit = JSON.parse(
+  readFileSync(join(deployDir, 'deployment-manifest.json'), 'utf8')
+).scheduledTasks.find((task) => task.name === 'pikkuAttentionRefresh')?.unitName
+if (!timerUnit) fail('the deploy plan has no unit for the timer', plan.output)
+const worker = spawnSync(
+  'bun',
+  [
+    '--preload',
+    join(here, 'cloudflare-stub.mjs'),
+    join(here, 'run-worker.mjs'),
+    join(deployDir, 'units', timerUnit, 'bundle.js'),
+  ],
+  { cwd: here, encoding: 'utf8' }
+)
+if (!worker.stdout.includes('RESULT attention')) {
+  fail(
+    "the built timer worker did not run the addon's attention func",
+    `${worker.stdout}${worker.stderr}`
+  )
+}
+console.log("✓ the built timer worker runs a wired addon's attention func")
 
 const expectAttentionError = (pattern, message) => {
   const result = pikkuAll()
