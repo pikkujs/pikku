@@ -1,4 +1,4 @@
-import { defineTables } from '@pikku/core/db'
+import { defineTables } from '#pikku/db'
 import { defineCollections } from '@pikku/core/collections'
 
 /*

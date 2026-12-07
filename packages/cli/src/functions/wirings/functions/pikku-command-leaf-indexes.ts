@@ -5,6 +5,7 @@ import { basename, dirname, join } from 'path'
 import { writeFileInDir } from '../../../utils/file-writer.js'
 import { logCommandInfoAndTime } from '../../../middleware/log-command-info-and-time.js'
 import { serializeLeafIndex } from './serialize-leaf-index.js'
+import { ensureDbLeaf } from '../../db/db-leaf.js'
 
 /**
  * The entry files a wiring's leaf is reached by. An addon never generates
@@ -94,6 +95,11 @@ export const pikkuLeafIndexes = pikkuSessionlessFunc<void, void>({
       )
       written.add(indexFile)
     }
+
+    // `#pikku/db` forwards `@pikku/core/db` and depends on nothing generated.
+    // It is also written before `db/tables.ts` is loaded, so this only keeps
+    // the sweep below from removing an index it did not write.
+    written.add(ensureDbLeaf(config.outDir))
 
     // This command owns the leaf surface outright. An index it did not write is
     // one whose entry file is gone — a wiring the project stopped generating,

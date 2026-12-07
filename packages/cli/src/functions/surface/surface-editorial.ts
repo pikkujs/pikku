@@ -74,6 +74,12 @@ export const LEAF_EDITORIAL: Record<string, LeafEditorial> = {
     summary:
       'Secrets a function can use without ever holding, declared here and resolved by the secrets service at runtime.',
   },
+  db: {
+    step: 'create a function',
+    skill: ['pikku-kysely', 'pikku-addon'],
+    summary:
+      'Declares the tables a project keeps, in `db/tables.ts`: `defineTables` and the column types it takes. `pikku db generate` writes the SQL from the declaration and `pikku db migrate` applies it and regenerates the types.',
+  },
   analytics: {
     step: 'enhance it',
     skill: null,
@@ -336,26 +342,22 @@ export const SURFACE_GUIDES: SurfaceGuide[] = [
     names: ['defineTables', 'tables', 'db/tables.ts', 'requiredType'],
     title: 'declaring tables in db/tables.ts',
     points: [
-      '`defineTables` is imported from `@pikku/kysely`, not from a `#pikku` door, which is why it is no export here. `pikku meta db` says where the project keeps `db/tables.ts` and which tables it already declares.',
-      "One declaration gives the SQL, the types and the column classification. `statements` are `db.schema` calls (tables and indexes only, camelCase); `ctx.key` and `ctx.text` are the dialect's key and text types.",
+      '`defineTables` is imported from `#pikku/db`, the leaf that forwards `@pikku/core/db`. `pikku meta db` says where the project keeps `db/tables.ts` and which tables it already declares.',
+      'One declaration gives the SQL, the types and the column classification: each table is `{ columns }`, and a column carries its `type`, constraints and annotations (`security`, `format`, `kind`).',
       '`pikku db generate` writes the SQL, and only adds: new tables, columns and indexes. `pikku db migrate` applies it and regenerates the types, so a query on the new table type-checks only after `migrate`.',
-      "A foreign key onto a table outside the file (Better Auth's `user`) is named in `requires`, and `requiredType(types, 'user', 'id')` gives the column its type.",
+      'A table your migrations create is declared `declareOnly: true`: typed and annotated from the declaration, with no SQL written for it.',
       'A column named like personal data or a credential (email, phone, token) warns on `migrate` until it has a `security` annotation (`pii`, `secret`). The `pikku-kysely` skill has the full rules.',
     ],
     example: `// db/tables.ts
-import { defineTables } from '@pikku/kysely'
+import { defineTables } from '#pikku/db'
 
 export const tables = defineTables({
-  statements: [
-    (db, _types, ctx) =>
-      db.schema
-        .createTable('invoice')
-        .addColumn('invoiceId', ctx.key, (col) => col.primaryKey())
-        .addColumn('customerEmail', ctx.text, (col) => col.notNull())
-        .addColumn('paidAt', 'timestamp'),
-  ],
-  annotations: {
-    invoice: { customerEmail: { security: 'pii', format: 'email' } },
+  invoice: {
+    columns: {
+      invoiceId: { type: 'key', primaryKey: true },
+      customerEmail: { type: 'text', required: true, security: 'pii', format: 'email' },
+      paidAt: { type: 'timestamp' },
+    },
   },
 })
 // then: pikku db generate && pikku db migrate`,

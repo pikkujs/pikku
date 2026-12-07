@@ -260,7 +260,7 @@ need to know where migrations live.
 
 ```typescript
 // db/tables.ts
-import { defineTables } from '@pikku/core/db'
+import { defineTables } from '#pikku/db'
 
 export const tables = defineTables({
   invoice: {

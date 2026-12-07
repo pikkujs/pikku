@@ -689,7 +689,7 @@ describe('the app creates what its addons declare', () => {
       root,
       `export const tables = { box: { columns: { id: { type: 'key', primaryKey: true } } } }\n`
     )
-    const merged = await loadMergedDeclaration(root, [])
+    const merged = await loadMergedDeclaration(root, join(root, '.pikku'), [])
     assert.deepEqual(Object.keys(merged!.schema.tables), ['box'])
   })
 })

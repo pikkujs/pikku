@@ -1,5 +1,5 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
-import { join, relative } from 'node:path'
+import { basename, join, relative } from 'node:path'
 import type {
   ColumnAnnotation,
   ColumnConstraints,
@@ -13,6 +13,7 @@ import type { ColumnInfo } from './db-introspector.js'
 import { APP_TABLES_SOURCE } from './migration-provenance.js'
 import { ZOD_FORMATS } from './zod-codegen.js'
 import { snakeCase } from './snake-case.js'
+import { ensureDbLeaf } from './db-leaf.js'
 import { typeFamilyOf, type TypeFamily } from './column-family.js'
 
 /** Where a project declares its own tables, relative to its root. */
@@ -284,13 +285,22 @@ export const annotationOf = (
  * table it declares, and every classification on them, as if it were not there.
  */
 export async function loadTableDeclaration(
-  rootDir: string
+  rootDir: string,
+  outDir: string
 ): Promise<LoadedDeclaration | null> {
   if (existsSync(join(rootDir, RETIRED_ANNOTATIONS_FILE))) {
     throw new Error(retiredAnnotationsMessage)
   }
   const file = join(rootDir, TABLES_FILE)
   if (!existsSync(file)) return null
+
+  // `db/tables.ts` imports `defineTables` from `#pikku/db`, and this load is
+  // what writes the rest of the generated tree, so the leaf cannot wait for it.
+  ensureDbLeaf(outDir)
+  // `#pikku/*` keeps resolving into `<rootDir>/.pikku` when `--outDir` sends the
+  // output elsewhere, so the leaf has to be there too.
+  const addon = basename(outDir) === 'addon' ? 'addon' : ''
+  ensureDbLeaf(join(rootDir, '.pikku', addon))
 
   let exported: unknown
   try {
@@ -301,12 +311,12 @@ export async function loadTableDeclaration(
 
   if (isObject(exported) && Array.isArray(exported.statements)) {
     throw new Error(
-      `${TABLES_FILE} exports the old \`defineTables({ statements })\` shape, which is gone: declare each table as \`{ columns }\` with \`defineTables\` from @pikku/core/db, as docs/MIGRATION.md shows.`
+      `${TABLES_FILE} exports the old \`defineTables({ statements })\` shape, which is gone: declare each table as \`{ columns }\` with \`defineTables\` from #pikku/db, as docs/MIGRATION.md shows.`
     )
   }
   if (!isObject(exported)) {
     throw new Error(
-      `${TABLES_FILE} must export \`const ${TABLES_EXPORT} = defineTables({ ... })\`, with \`defineTables\` from @pikku/core/db.`
+      `${TABLES_FILE} must export \`const ${TABLES_EXPORT} = defineTables({ ... })\`, with \`defineTables\` from #pikku/db.`
     )
   }
 

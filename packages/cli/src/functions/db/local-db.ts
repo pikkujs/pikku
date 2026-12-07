@@ -118,6 +118,8 @@ import { snakeCase } from './snake-case.js'
 
 interface ResolvedDbBase {
   rootDir: string
+  /** The generated tree: where the `#pikku/db` forwarder `db/tables.ts` imports is written. */
+  outDir: string
   migrationsDir: string
   schemaFile: string
   coercionFile: string
@@ -263,6 +265,7 @@ export function resolveDb(
     : join(rootDir, '.pikku-runtime')
   const base = (sub: string): ResolvedDbBase => ({
     rootDir,
+    outDir,
     migrationsDir: resolveAgainst(rootDir, sub),
     schemaFile: join(outDir, 'db', 'schema.gen.ts'),
     coercionFile: join(outDir, 'db', 'coercion.gen.ts'),
@@ -751,6 +754,7 @@ export async function migrateAndCodegen(
 
   const declaration = await loadMergedDeclaration(
     resolved.rootDir,
+    resolved.outDir,
     options.addons
   )
 
@@ -2964,7 +2968,11 @@ export async function declaredSqliteConstraintNotice(
   addons: AddonDeclaration[] = []
 ): Promise<string | undefined> {
   if (resolved.dialect !== 'sqlite') return undefined
-  const declaration = await loadMergedDeclaration(resolved.rootDir, addons)
+  const declaration = await loadMergedDeclaration(
+    resolved.rootDir,
+    resolved.outDir,
+    addons
+  )
   if (!declaration) return undefined
   // What the migrations already enforce comes from replaying them, as the
   // declaration is compared with elsewhere.
@@ -2981,7 +2989,7 @@ export async function computeDeclaredTablesDrift(
 ): Promise<DeclaredTablesDrift> {
   const plan = await planDeclaredTables(
     resolved,
-    await loadMergedDeclaration(resolved.rootDir, addons)
+    await loadMergedDeclaration(resolved.rootDir, resolved.outDir, addons)
   )
   return {
     pending: Boolean(plan?.bodies.length || plan?.destructive.length),
@@ -3356,7 +3364,11 @@ export async function generateMigrations(
 ): Promise<GenerateResult> {
   // Read and checked first: a retired or unreadable declaration refuses the
   // whole command, so no source's migration may be written before it does.
-  const declaration = await loadMergedDeclaration(resolved.rootDir, addons)
+  const declaration = await loadMergedDeclaration(
+    resolved.rootDir,
+    resolved.outDir,
+    addons
+  )
   const sources = await schemaSources(
     resolved,
     rootDir,

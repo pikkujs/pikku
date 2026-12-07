@@ -35,12 +35,12 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
  * one over a table the app does not create itself, which an addon may own.
  */
 export const loadCollectionsModel = async (
-  config: Pick<Config, 'rootDir' | 'content'>,
+  config: Pick<Config, 'rootDir' | 'outDir' | 'content'>,
   wired: () => Promise<AddonDeclaration[]>
 ): Promise<CollectionsModel | null> => {
   const declaration = await loadCollectionDeclaration(config.rootDir)
   if (!declaration) return null
-  const loaded = await loadTableDeclaration(config.rootDir)
+  const loaded = await loadTableDeclaration(config.rootDir, config.outDir)
   const from = Object.values(declaration).flatMap((entry) =>
     isRecord(entry) && typeof entry.from === 'string' ? [entry.from] : []
   )

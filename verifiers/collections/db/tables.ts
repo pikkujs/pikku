@@ -1,4 +1,4 @@
-import { defineTables } from '@pikku/core/db'
+import { defineTables } from '#pikku/db'
 
 export const tables = defineTables({
   therapist: {
