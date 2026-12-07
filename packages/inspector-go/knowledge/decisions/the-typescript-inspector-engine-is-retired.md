@@ -49,7 +49,7 @@ decision above: no TypeScript engine, and no silent fallback between engines.
 
 - The source scans and edits `@pikku/code-edit` and `@pikku/n8n-import` used the
   compiler API for are helpers of the binary (`readSyntaxErrors`,
-  `scanMessageUsage`, `readJsxProps`, `writeJsxProp`, `writeJsxStyle`,
+  `scanMessageUsage`, `readJsxProps`, `writeJsxProp`,
   `findPikkuCall`, `readImports`, the `scan*` source checks,
   `findWireRemoteAddonLiterals`), and type-checking is `typeDiagnostics` over a
   long-lived `pikku-inspect serve` (`InspectorSession`).

@@ -1,8 +1,6 @@
 import {
-  InspectorHelperError,
   readJsxProps as readProps,
   writeJsxProp as writeProp,
-  writeJsxStyle as writeStyle,
 } from '@pikku/inspector-go'
 
 export type JsxPropValue = string | number | boolean
@@ -18,23 +16,6 @@ export function readJsxProps(
   const byName: Record<string, JsxPropValue> = {}
   for (const { name, value } of props) byName[name] = value
   return byName
-}
-
-export class JsxStyleError extends Error {}
-
-export function writeJsxStyle(
-  source: string,
-  line: number,
-  col: number,
-  styles: Record<string, string | null>
-): string {
-  try {
-    return writeStyle(source, line, col, Object.entries(styles))
-  } catch (error) {
-    if (error instanceof InspectorHelperError && error.name === 'JsxStyleError')
-      throw new JsxStyleError(error.message)
-    throw error
-  }
 }
 
 /** Sets, replaces or (with null) removes one literal prop; returns the source unchanged when no element starts there. */
