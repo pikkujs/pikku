@@ -130,6 +130,9 @@ export interface PikkuCLICoreOutputFiles {
   // CORS_ORIGINS variable + allowedOrigins helper, beside corsFile. Generated
   // when scaffold.cors or the analytics origin lock needs it.
   corsOriginsFile?: string
+  // Attention refresh variables (derived from scaffold.pikkuDir when
+  // scaffold.attention is enabled).
+  attentionVariablesFile?: string
   // The read wire a client asks for its own flags on (derived from
   // scaffold.pikkuDir when scaffold.featureFlags is enabled).
   // Optional: left undefined when the feature is off, so consumers must guard.
@@ -962,6 +965,13 @@ export type PikkuCLIInput = {
      * the `FeatureFlagStore` behind the admin addon.
      */
     featureFlags?: PikkuScaffoldFeature
+    /**
+     * Declares the variables that tune scheduled attention refreshes,
+     * `ATTENTION_CHECK_TIMEOUT_MS` and `ATTENTION_REFRESH_CONCURRENCY`, so they
+     * are listed and validated. Turn it on in the app, whether its attention
+     * funcs are its own or come from addons.
+     */
+    attention?: PikkuScaffoldFeature
     /**
      * The live runs of this process: `GET /otlp/runs/snapshot` and the SSE
      * stream `GET /otlp/runs/stream`, both requiring the `pikku:otlp:runs`

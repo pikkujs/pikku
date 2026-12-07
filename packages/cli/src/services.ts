@@ -462,6 +462,8 @@ export const createSingletonServices: CreateSingletonServices<
         config.analyticsOriginFile,
         config.corsFile,
         config.corsOriginsFile,
+        // Carries the attention variable definitions.
+        config.attentionVariablesFile,
         // Same for the feature flag read wire.
         config.featureFlagsFile,
         // Same for the live runs routes.

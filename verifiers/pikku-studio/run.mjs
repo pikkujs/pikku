@@ -666,6 +666,37 @@ console.log(
   '✓ workflow queues wire before singleton services exist, without a missing-queue warning (an attention func has no workflow)'
 )
 
+const scaffoldDir = join(here, 'src', 'scaffold')
+try {
+  withFile(
+    join(here, 'pikku.config.json'),
+    (source) =>
+      JSON.stringify(
+        { ...JSON.parse(source), scaffold: { attention: true } },
+        null,
+        2
+      ),
+    () => {
+      expectPasses('pikku all failed with scaffold.attention on')
+      const variables = readFileSync(
+        join(here, '.pikku/addon/variables/pikku-variables-meta.gen.json'),
+        'utf8'
+      )
+      for (const id of [
+        'ATTENTION_CHECK_TIMEOUT_MS',
+        'ATTENTION_REFRESH_CONCURRENCY',
+      ]) {
+        if (!variables.includes(id)) {
+          fail(`scaffold.attention did not declare ${id}`, variables)
+        }
+      }
+    }
+  )
+} finally {
+  rmSync(scaffoldDir, { recursive: true, force: true })
+}
+console.log('✓ scaffold.attention declares the attention refresh variables')
+
 const expectAttentionError = (pattern, message) => {
   const result = pikkuAll()
   if (result.status === 0 || !pattern.test(result.output)) {
