@@ -13,7 +13,8 @@ places far from the cause.
 
 **The step.** `pikku all` runs an `Emails` step first, before anything inspects the project (a clean checkout has no
 built emails, and the functions import them). It does nothing, quietly, when the project has no `packages/emails` or the
-package has no `build` script, and for an addon. Otherwise:
+package has no `build` script, for an addon, and when `packages/emails` is itself an addon (its
+`pikku.config.json` has an `addon` key): an addon about email is not the project's emails. Otherwise:
 
 1. The package's own `build` script runs (`bun run build` under bun, `npm run build` otherwise), so the project's Vite config
    and plugin apply. The CLI does not know how emails are built.

@@ -76,6 +76,16 @@ describe('the emails step of pikku all', () => {
     assert.throws(() => readFileSync(join(outDir, EMAILS_META_FILE)))
   })
 
+  test('does nothing for a packages/emails that is an addon', async () => {
+    const { root, outDir } = project()
+    writeFileSync(
+      join(root, 'packages/emails/pikku.config.json'),
+      JSON.stringify({ addon: { displayName: 'Emails' } })
+    )
+    const build = () => assert.fail('an addon is not built')
+    assert.equal(await buildEmails({ rootDir: root, outDir, build }), undefined)
+  })
+
   test('does nothing for a package that has no build script', async () => {
     const { root, outDir, build } = project({ withBuildScript: false })
     assert.equal(await buildEmails({ rootDir: root, outDir, build }), undefined)

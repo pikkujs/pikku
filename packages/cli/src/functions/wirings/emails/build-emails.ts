@@ -72,13 +72,22 @@ const localesOf = (dir: string, module: EmailsModule): string[] => {
   return ['en']
 }
 
+/** `packages/emails` can also be an addon about email, which is not the project's emails. */
+const isAddon = (dir: string): boolean => {
+  const config = join(dir, 'pikku.config.json')
+  return (
+    existsSync(config) &&
+    Boolean(JSON.parse(readFileSync(config, 'utf8')).addon)
+  )
+}
+
 const why = (error: unknown): string =>
   error instanceof Error ? error.message : String(error)
 
 /**
  * Builds the project's emails package and describes it. A project without a
- * `packages/emails` (or one with no `build` script) has no emails and this does
- * nothing. Otherwise the package's own `build` script runs, so the project's own
+ * `packages/emails` (or one with no `build` script, or one that is an addon) has
+ * no emails and this does nothing. Otherwise the package's own `build` script runs, so the project's own
  * Vite config and plugin apply, and every email is rendered with its sample in
  * every language: one that does not render fails the run, named with its
  * language.
@@ -94,7 +103,7 @@ export const buildEmails = async ({
 }): Promise<EmailsMeta | undefined> => {
   const dir = join(rootDir, EMAILS_PACKAGE)
   const manifestFile = join(dir, 'package.json')
-  if (!existsSync(manifestFile)) return undefined
+  if (!existsSync(manifestFile) || isAddon(dir)) return undefined
   const manifest = JSON.parse(readFileSync(manifestFile, 'utf8'))
   if (!manifest.scripts?.build) return undefined
 
