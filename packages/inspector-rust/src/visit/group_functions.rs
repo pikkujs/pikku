@@ -109,6 +109,8 @@ impl Context<'_> {
         let is_scenario = wrapper == "pikkuScenario";
         let is_webhook_receive = wrapper == "pikkuWebhookReceive";
         let is_subscribe = wrapper == "pikkuSubscribeFunc";
+        // Run from the object the app exports, never by name, so it has no contract.
+        let is_attention = wrapper == "pikkuAttentionFunc";
         if !wrapper.starts_with("pikku") {
             return;
         }
@@ -460,10 +462,11 @@ impl Context<'_> {
         let capitalized = tsutil::func_id_to_type_name(&name);
 
         let mut input_names: Vec<String> = Vec::new();
-        let mut output_names: Vec<String>;
+        let mut output_names: Vec<String> = Vec::new();
         let mut input_types: Vec<P<Type>> = Vec::new();
         let list_config = if is_list_func { self.resolve_list_config(node) } else { None };
-        if input_schema_ref.is_some() {
+        if is_attention {
+        } else if input_schema_ref.is_some() {
             input_names = vec![format!("{capitalized}Input")];
             self.state.schema_lookup.set(input_names[0].clone(), input_schema_ref.clone().unwrap());
             self.types_map().add_custom_type(&input_names[0], "unknown", vec![]);
@@ -489,7 +492,8 @@ impl Context<'_> {
             input_names = vec![];
         }
 
-        if output_schema_ref.is_some() {
+        if is_attention {
+        } else if output_schema_ref.is_some() {
             output_names = vec![format!("{capitalized}Output")];
             self.state.schema_lookup.set(output_names[0].clone(), output_schema_ref.clone().unwrap());
             self.types_map().add_custom_type(&output_names[0], "unknown", vec![]);
@@ -510,8 +514,6 @@ impl Context<'_> {
             let ret = self.checker.get_return_type_of_signature_exported(sig);
             let ret = self.unwrap_promise(ret);
             output_names = self.get_names_and_types("Output", &pikku_func_id, Some(ret)).0;
-        } else {
-            output_names = Vec::new();
         }
         self.record_declared_unknowns(&input_names, &input_types);
         if let Some(output_type) = self.declared_output_type(is_list_func, list_config.as_ref(), &generics, handler) {
@@ -727,7 +729,7 @@ impl Context<'_> {
             expose,
             remote,
             mcp_enabled,
-            not_rpc: is_scenario_step || is_webhook_receive || is_subscribe || gate.is_some(),
+            not_rpc: is_scenario_step || is_webhook_receive || is_subscribe || is_attention || gate.is_some(),
             versioned: version != 0,
         });
     }
