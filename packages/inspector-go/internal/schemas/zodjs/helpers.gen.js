@@ -32,12 +32,26 @@ var union = (parts) => {
   if (texts.length === 1) return tight(texts[0]);
   return loose(texts.join(" | "));
 };
-function zodToTypeText(schema) {
+var idOf = (node) => {
+  const meta = node.meta?.();
+  return typeof meta?.id === "string" && IDENTIFIER.test(meta.id) ? meta.id : void 0;
+};
+function zodToTypeText(schema, aliases = /* @__PURE__ */ new Map()) {
+  const first = printSchema(schema, aliases, /* @__PURE__ */ new Set());
+  return aliases.size === 0 ? first : printSchema(schema, /* @__PURE__ */ new Map(), new Set(aliases.keys()));
+}
+var printSchema = (schema, aliases, named) => {
   const seen = /* @__PURE__ */ new Set();
   let budget = MAX_NODES;
   const print = (node, indent) => {
     if (budget-- <= 0 || !isNode(node)) return tight("any");
-    if (seen.has(node)) return tight("any");
+    const id = idOf(node);
+    if (id !== void 0 && node !== schema && named.has(id)) return tight(id);
+    if (seen.has(node)) {
+      if (id === void 0) return tight("any");
+      aliases.set(id, node);
+      return tight(id);
+    }
     seen.add(node);
     try {
       return printDef(node, indent);
@@ -163,11 +177,12 @@ ${indent}}`
           );
           return `${doc}${inner}${propertyKey(name)}${optional ? "?" : ""}: ${type};`;
         });
-        if (def.catchall) {
+        if (def.catchall && def.catchall._zod?.def?.type !== "never") {
           members.push(
             `${inner}[key: string]: ${print(def.catchall, inner).text};`
           );
         }
+        if (members.length === 0) return tight("{}");
         return tight(`{
 ${members.join("\n")}
 ${indent}}`);
@@ -196,7 +211,7 @@ ${indent}}`);
     return false;
   };
   return print(schema, "").text;
-}
+};
 
 // ../../../src/vendor/find-zod-transform.ts
 var MAX_NODES2 = 1e4;

@@ -232,3 +232,37 @@ describe('materializeFrontend', () => {
     ])
   })
 })
+
+describe('materializeFrontend for a server-rendered build', () => {
+  const tempDirs: string[] = []
+
+  after(() => {
+    for (const dir of tempDirs) {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  test('embeds the client assets and re-exports the server where it was built', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'pikku-fe-ssr-assets-'))
+    tempDirs.push(root)
+    const dist = join(root, 'apps', 'web', 'dist')
+    const unitDir = join(root, '.deploy', 'unit')
+    await mkdir(join(dist, 'client', 'assets'), { recursive: true })
+    await mkdir(join(dist, 'server'), { recursive: true })
+    await mkdir(unitDir, { recursive: true })
+    await writeFile(join(dist, 'client', 'assets', 'app.js'), 'app')
+    await writeFile(join(dist, 'server', 'server.js'), 'export default {}')
+
+    const keys = await materializeFrontend(dist, unitDir, { ssr: true })
+    const manifest = await readFile(
+      join(unitDir, FRONTEND_ASSET_MANIFEST_FILE),
+      'utf-8'
+    )
+
+    assert.deepEqual(keys, ['assets/app.js'])
+    assert.match(
+      manifest,
+      /export \{ default as frontendServer \} from '\.\/\.\.\/\.\.\/apps\/web\/dist\/server\/server\.js'/
+    )
+  })
+})

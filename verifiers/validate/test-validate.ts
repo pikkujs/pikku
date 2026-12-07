@@ -1,7 +1,8 @@
 import { spawnSync } from 'node:child_process'
 import { test } from 'node:test'
 import * as assert from 'node:assert'
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { runValidate } from '@pikku/cli/validate'
 import { newOxlintConfig } from '../../packages/cli/dist/src/functions/validate/oxlint-enable.js'
@@ -39,6 +40,26 @@ test('app code reaching past #pikku into @pikku/core is reported', async () => {
       'service implementations it picks in bootstrap. To keep the import ' +
       'meanwhile, set "lint": { "coreImport": "off" } in pikku.config.json',
   ])
+})
+
+test('a better-auth older than Pikku supports is reported', async () => {
+  const app = join(root, 'apps', 'old-auth')
+  await mkdir(app, { recursive: true })
+  try {
+    await writeFile(
+      join(app, 'package.json'),
+      JSON.stringify({ dependencies: { 'better-auth': '^1.7.28' } })
+    )
+    const { findings } = await runValidate(root)
+    assert.deepStrictEqual(
+      findings
+        .filter((finding) => finding.id === 'better-auth-version-below-min')
+        .map((finding) => finding.severity),
+      ['error']
+    )
+  } finally {
+    await rm(join(root, 'apps'), { recursive: true, force: true })
+  }
 })
 
 test('pikku validate exits non-zero when it reports an error', () => {
@@ -370,4 +391,122 @@ test('lint.strict: a config without the preset is refused with oxlint-strict', a
     assert.equal(strict.length, 1)
     assert.match(strict[0]!.message, /import\/no-cycle/)
   })
+})
+
+/**
+ * Written for the test and removed after it: committed, these would fail the
+ * repository's own `bun run lint`, which lints `verifiers/`.
+ */
+const SILENCED = [
+  '// @ts-ignore',
+  "export const count: number = 'three'",
+  'export const loose = (value: any) => value',
+  '',
+].join('\n')
+const silencedPath = join(root, 'src', 'functions', 'silences-the-checker.ts')
+const blanketPath = join(root, 'src', 'functions', 'blanket-disable.ts')
+const silencedTestPath = join(root, 'src', 'functions', 'silences.test.ts')
+
+const withSilencedApp = async (oxlint: unknown, body: () => Promise<void>) => {
+  await writeFile(oxlintConfigPath, JSON.stringify(oxlint))
+  await writeFile(silencedPath, SILENCED)
+  await writeFile(silencedTestPath, SILENCED)
+  await writeFile(blanketPath, '/* eslint-disable */\nexport {}\n')
+  try {
+    await body()
+  } finally {
+    await rm(oxlintConfigPath, { force: true })
+    await rm(silencedPath, { force: true })
+    await rm(silencedTestPath, { force: true })
+    await rm(blanketPath, { force: true })
+  }
+}
+
+const silencedHits = async () => {
+  const { findings } = await runValidate(root)
+  return findings
+    .filter((finding) =>
+      /ban-ts-comment|no-explicit-any|no-abusive-eslint-disable/.test(
+        finding.id
+      )
+    )
+    .map(
+      (finding) =>
+        `${finding.severity} ${finding.id} ${finding.path.slice(root.length + 1)}`
+    )
+    .sort()
+}
+
+test('@ts-ignore, any and a blanket disable fail validate, in tests too, without lint.strict', async () => {
+  await withSilencedApp(newOxlintConfig(), async () => {
+    assert.deepStrictEqual(await silencedHits(), [
+      'error oxlint-typescript-ban-ts-comment src/functions/silences-the-checker.ts',
+      'error oxlint-typescript-ban-ts-comment src/functions/silences.test.ts',
+      'error oxlint-typescript-no-explicit-any src/functions/silences-the-checker.ts',
+      'error oxlint-typescript-no-explicit-any src/functions/silences.test.ts',
+      'error oxlint-unicorn-no-abusive-eslint-disable src/functions/blanket-disable.ts',
+    ])
+  })
+})
+
+test('a config that drops the unicorn plugin, or lets @ts-ignore through, is refused', async () => {
+  const config = newOxlintConfig() as {
+    plugins: string[]
+    rules: Record<string, unknown>
+  }
+  await withSilencedApp(
+    {
+      ...config,
+      plugins: ['typescript'],
+      rules: {
+        ...config.rules,
+        'typescript/ban-ts-comment': ['error', { 'ts-ignore': false }],
+      },
+    },
+    async () => {
+      const { findings } = await runValidate(root)
+      const missing = findings.filter(
+        (finding) => finding.id === 'oxlint-rule-missing'
+      )
+      assert.equal(missing.length, 1)
+      assert.match(missing[0]!.message, /"unicorn" plugin is not in "plugins"/)
+      assert.match(missing[0]!.message, /"ts-ignore" is false/)
+    }
+  )
+})
+
+test('a binary outside Git LFS is reported, and an unfetched pointer fails a strict run', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'pikku-validate-lfs-'))
+  const lfs = async (strict = false) =>
+    (
+      await runValidate(dir, {
+        strict,
+        skipTypecheck: true,
+        skipDeployChecks: true,
+      })
+    ).findings.filter((finding) => finding.id.startsWith('git-lfs'))
+  const git = (...args: string[]) =>
+    assert.strictEqual(spawnSync('git', args, { cwd: dir }).status, 0)
+  try {
+    await writeFile(join(dir, 'package.json'), '{"name":"lfs-fixture"}')
+    await writeFile(join(dir, 'pikku.config.json'), '{}')
+    await writeFile(join(dir, 'logo.png'), 'image bytes')
+    git('init', '-q')
+    git('add', '-A')
+
+    const raw = await lfs()
+    assert.ok(raw.some((f) => f.id === 'git-lfs-untracked-file'))
+    assert.ok(raw.every((f) => f.severity !== 'error'))
+
+    await writeFile(
+      join(dir, 'logo.png'),
+      `version https://git-lfs.github.com/spec/v1\noid sha256:${'a'.repeat(64)}\nsize 3\n`
+    )
+    const pointer = async (strict: boolean) =>
+      (await lfs(strict)).find((f) => f.id === 'git-lfs-pointer')?.severity
+    assert.strictEqual(await pointer(false), 'warn')
+    assert.strictEqual(await pointer(true), 'error')
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
 })

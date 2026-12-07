@@ -13,6 +13,8 @@ import {
 } from '@pikku/core/services/local-content-request-handler'
 import {
   fetchData,
+  httpRouter,
+  type HTTPMethod,
   PikkuFetchHTTPRequest,
   PikkuFetchHTTPResponse,
 } from '@pikku/core/http'
@@ -21,6 +23,7 @@ import {
   type RunHTTPWiringOptions,
 } from '@pikku/core/http'
 import { logChannels } from '@pikku/core/channel'
+import { PayloadTooLargeError } from '@pikku/core/errors'
 import type { PikkuLocalChannelHandler } from '@pikku/core/channel/local'
 import { runLocalChannel } from '@pikku/core/channel/local'
 import { compileAllSchemas } from '@pikku/core/schema'
@@ -57,6 +60,15 @@ export type BunServerConfig = CoreConfig & {
    */
   idleTimeout?: number
   staticMounts?: StaticMount[]
+  /**
+   * The `fetch` of a server-rendered frontend. It gets every request that no
+   * static mount and no wired route claims.
+   *
+   * `/api` is never handed to it: that is the base URL generated clients call on
+   * a single origin, so an `/api/*` path that is not wired as written is
+   * dispatched to the backend without the prefix.
+   */
+  frontendFetch?: (request: Request) => Response | Promise<Response>
   healthCheckPath?: string
   /**
    * Serve the `LocalContent` upload and asset prefixes. Pass the same config the
@@ -279,10 +291,12 @@ export class PikkuBunServer {
       }),
 
       fetch: async (req, server) => {
+        const backendRequest = this.toBackendRequest(req)
+
         if (req.headers.get('upgrade')?.toLowerCase() === 'websocket') {
           // Bun's parser enforces body framing before this handler runs, so the
           // native body read is safe here (and only here).
-          const pikkuReq = new PikkuFetchHTTPRequest(req, {
+          const pikkuReq = new PikkuFetchHTTPRequest(backendRequest, {
             trustedFraming: true,
             maxBodySize: options.maxBodySize,
           })
@@ -291,7 +305,7 @@ export class PikkuBunServer {
             channelId: crypto.randomUUID(),
             request: pikkuReq,
             response: pikkuRes,
-            route: new URL(req.url).pathname,
+            route: new URL(backendRequest.url).pathname,
           })
           if (!channelHandler) {
             return new Response('Forbidden', { status: 403 })
@@ -303,7 +317,7 @@ export class PikkuBunServer {
 
         if (
           config.healthCheckPath &&
-          new URL(req.url).pathname === config.healthCheckPath
+          new URL(backendRequest.url).pathname === config.healthCheckPath
         ) {
           return new Response('{"ok":true}', {
             headers: { 'content-type': 'application/json' },
@@ -315,12 +329,12 @@ export class PikkuBunServer {
           // document the challenge points at lives outside the endpoint. The
           // path-less one is claimed by every endpoint, so the default answers
           // it rather than whichever sorted first.
-          const pathname = new URL(req.url).pathname
+          const pathname = new URL(backendRequest.url).pathname
           const mount = this.isBareDiscoveryPath?.(pathname)
             ? this.mcpMounts.find((m) => m.isDefault)
             : this.mcpMounts.find((m) => m.ownsPath(pathname))
           if (mount) {
-            return await mount.handler(req)
+            return await mount.handler(backendRequest)
           }
         }
 
@@ -337,9 +351,13 @@ export class PikkuBunServer {
           return staticResponse
         }
 
+        if (config.frontendFetch && this.isFrontendRequest(req)) {
+          return await this.serveFrontend(config.frontendFetch, req)
+        }
+
         // Bun's parser enforces body framing before this handler runs, so the
         // native body read is safe here (and only here).
-        const pikkuReq = new PikkuFetchHTTPRequest(req, {
+        const pikkuReq = new PikkuFetchHTTPRequest(backendRequest, {
           trustedFraming: true,
           maxBodySize: options.maxBodySize,
         })
@@ -414,6 +432,68 @@ export class PikkuBunServer {
     return this.server?.port ?? this.config.port
   }
 
+  private isWired(method: string, pathname: string): boolean {
+    return Boolean(
+      httpRouter.match(method.toLowerCase() as HTTPMethod, pathname)
+    )
+  }
+
+  private isApiPath(pathname: string): boolean {
+    return pathname === '/api' || pathname.startsWith('/api/')
+  }
+
+  private toBackendRequest(req: Request): Request {
+    if (!this.config.frontendFetch) return req
+    const url = new URL(req.url)
+    if (
+      !this.isApiPath(url.pathname) ||
+      this.isWired(req.method, url.pathname)
+    ) {
+      return req
+    }
+    const unprefixed = url.pathname.slice('/api'.length) || '/'
+    if (this.isApiPath(unprefixed)) return req
+    url.pathname = unprefixed
+    return new Request(url, req)
+  }
+
+  private isFrontendRequest(req: Request): boolean {
+    const { pathname } = new URL(req.url)
+    // An unwired OPTIONS is the backend's CORS preflight.
+    return (
+      req.method !== 'OPTIONS' &&
+      !this.isApiPath(pathname) &&
+      !this.isWired(req.method, pathname)
+    )
+  }
+
+  private async withBoundedBody(req: Request): Promise<Request> {
+    if (!req.body) return req
+    const body = await new PikkuFetchHTTPRequest(req, {
+      trustedFraming: true,
+      maxBodySize: this.options.maxBodySize,
+    }).arrayBuffer()
+    return new Request(req, { body })
+  }
+
+  private async serveFrontend(
+    frontendFetch: NonNullable<BunServerConfig['frontendFetch']>,
+    req: Request
+  ): Promise<Response> {
+    try {
+      return await frontendFetch(await this.withBoundedBody(req))
+    } catch (error) {
+      if (error instanceof PayloadTooLargeError) {
+        return new Response('Payload Too Large', { status: 413 })
+      }
+      this.logger.error(
+        `pikku-bun-server: the frontend failed to render ${new URL(req.url).pathname}`,
+        error
+      )
+      return new Response('Internal Server Error', { status: 500 })
+    }
+  }
+
   private matchesPrefix(pathname: string, prefix: string): boolean {
     // A root mount covers the whole tree; the generic test below would match
     // only `/` itself, since nothing starts with `//`.
@@ -435,6 +515,9 @@ export class PikkuBunServer {
       return null
     }
     const pathname = decodeURIComponent(new URL(req.url).pathname)
+    if (this.config.frontendFetch && this.isApiPath(pathname)) {
+      return null
+    }
     return {
       pathname,
       mounts: mounts.filter((mount) =>

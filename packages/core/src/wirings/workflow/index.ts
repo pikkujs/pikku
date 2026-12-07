@@ -65,6 +65,7 @@ export type {
   WorkflowStepInput as WorkflowStepQueueInput,
   PikkuWorkflowOrchestratorInput,
   WorkflowAwaitedStep,
+  WorkflowOrchestrationOptions,
   PikkuWorkflowSleeperInput,
 } from './workflow-queue-workers.js'
 

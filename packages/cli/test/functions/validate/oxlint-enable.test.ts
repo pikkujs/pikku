@@ -121,7 +121,7 @@ describe('mergeOxlintConfig', () => {
     assert.equal(merged.kind, 'merged')
     if (merged.kind !== 'merged') return
     const out = JSON.parse(merged.text)
-    assert.deepEqual(out.plugins, ['react', 'typescript'])
+    assert.deepEqual(out.plugins, ['react', 'typescript', 'unicorn'])
     assert.equal(out.rules['no-console'], 'warn')
     assert.equal(out.rules['typescript/no-misused-promises'], 'error')
     assert.equal(out.rules['typescript/no-floating-promises'], 'error')
@@ -368,6 +368,90 @@ describe('mergeOxlintConfig', () => {
     assert.equal(merged.kind, 'merged')
     if (merged.kind !== 'merged') return
     assert.deepEqual(JSON.parse(merged.text).rules['no-empty'], ['error', {}])
+  })
+
+  test('adds ban-ts-comment, no-explicit-any and no-abusive-eslint-disable, and the unicorn plugin to a plugins list', () => {
+    const merged = mergeOxlintConfig(
+      JSON.stringify({ plugins: ['typescript', 'react'] }),
+      NO_POLICIES
+    )
+    assert.equal(merged.kind, 'merged')
+    if (merged.kind !== 'merged') return
+    const out = JSON.parse(merged.text)
+    assert.deepEqual(out.plugins, ['typescript', 'react', 'unicorn'])
+    assert.equal(out.rules['typescript/ban-ts-comment'], 'error')
+    assert.equal(out.rules['typescript/no-explicit-any'], 'error')
+    assert.equal(out.rules['unicorn/no-abusive-eslint-disable'], 'error')
+  })
+
+  test('drops the options that let @ts-ignore, @ts-nocheck, a bare @ts-expect-error or any rest args through', () => {
+    const merged = mergeOxlintConfig(
+      JSON.stringify({
+        rules: {
+          'typescript/ban-ts-comment': [
+            'error',
+            {
+              'ts-ignore': 'allow-with-description',
+              'ts-nocheck': false,
+              'ts-expect-error': false,
+              minimumDescriptionLength: 10,
+            },
+          ],
+          'typescript/no-explicit-any': [
+            'warn',
+            { ignoreRestArgs: true, fixToUnknown: true },
+          ],
+        },
+      })
+    )
+    assert.equal(merged.kind, 'merged')
+    if (merged.kind !== 'merged') return
+    const { rules } = JSON.parse(merged.text)
+    assert.deepEqual(rules['typescript/ban-ts-comment'], [
+      'error',
+      { minimumDescriptionLength: 10 },
+    ])
+    assert.deepEqual(rules['typescript/no-explicit-any'], [
+      'error',
+      { fixToUnknown: true },
+    ])
+  })
+
+  test('a ban-ts-comment option stricter than the default is kept', () => {
+    const text = mergeOxlintConfig(
+      JSON.stringify({
+        rules: {
+          'typescript/ban-ts-comment': ['error', { 'ts-expect-error': true }],
+        },
+      })
+    )
+    assert.equal(text.kind, 'merged')
+    if (text.kind !== 'merged') return
+    assert.deepEqual(JSON.parse(text.text).rules['typescript/ban-ts-comment'], [
+      'error',
+      { 'ts-expect-error': true },
+    ])
+  })
+
+  test('an override that lets tests use any is reported, not rewritten', () => {
+    const merged = mergeOxlintConfig(
+      JSON.stringify({
+        overrides: [
+          {
+            files: ['**/*.test.ts'],
+            rules: {
+              'typescript/no-explicit-any': 'off',
+              'typescript/ban-ts-comment': ['error', { 'ts-ignore': false }],
+            },
+          },
+        ],
+      })
+    )
+    assert.equal(merged.kind, 'merged')
+    if (merged.kind !== 'merged') return
+    assert.equal(merged.warnings.length, 2)
+    assert.match(merged.warnings[0]!, /lowers typescript\/ban-ts-comment/)
+    assert.match(merged.warnings[1]!, /lowers typescript\/no-explicit-any/)
   })
 
   test('a second run changes nothing, byte for byte', () => {
@@ -648,10 +732,8 @@ describe('strict preset', () => {
     const out = JSON.parse(merged.text)
     assert.equal(out.rules['no-console'], 'error')
     assert.equal(out.rules['no-await-in-loop'], 'warn')
-    assert.deepEqual(out.rules['typescript/no-explicit-any'], [
-      'warn',
-      { ignoreRestArgs: true },
-    ])
+    // required at error, so it is raised and the defeating option removed
+    assert.deepEqual(out.rules['typescript/no-explicit-any'], ['error', {}])
     assert.equal(out.rules['no-shadow'], 'warn')
     assert.equal(out.rules['eqeqeq'], 'error')
     assert.equal(

@@ -1,4 +1,4 @@
-import type { WorkflowAwaitedStep } from '../wirings/workflow/workflow-queue-workers.js'
+import type { WorkflowOrchestrationOptions } from '../wirings/workflow/workflow-queue-workers.js'
 import type { CoreUserSession } from '../types/core.types.js'
 import type { SerializedError } from '../errors/serialized-error.js'
 import type {
@@ -97,7 +97,7 @@ export interface WorkflowService {
   orchestrateWorkflow(
     runId: string,
     rpcService: any,
-    awaitedStep?: WorkflowAwaitedStep
+    options?: WorkflowOrchestrationOptions
   ): Promise<void>
   executeWorkflowSleepCompleted(runId: string, stepId: string): Promise<void>
 

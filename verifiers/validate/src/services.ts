@@ -17,7 +17,6 @@ export const createSingletonServices = pikkuServices(async (config) => {
     logger: new ConsoleLogger(),
     variables,
     secrets: new LocalSecretService(variables),
-    schema: {} as any,
   }
 })
 

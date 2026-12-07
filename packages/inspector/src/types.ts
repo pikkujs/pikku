@@ -24,6 +24,7 @@ import type { CLICommandMeta } from '@pikku/core/cli'
 import type { NodesMeta } from '@pikku/core/node'
 import type { SecretDefinitions } from '@pikku/core/secret'
 import type { KeyPairDefinitions } from '@pikku/core/keypair'
+import type { CacheDefinitions } from '@pikku/core/cache'
 import type { CredentialDefinitions } from '@pikku/core/credential'
 import type { ScopeDefinitions } from '@pikku/core/scope'
 import type { SystemRoleDefinitions } from '@pikku/core/role'
@@ -1048,6 +1049,10 @@ export interface InspectorState {
   }
   keyPairs: {
     definitions: KeyPairDefinitions
+    files: Set<string>
+  }
+  caches: {
+    definitions: CacheDefinitions
     files: Set<string>
   }
   scopes: {

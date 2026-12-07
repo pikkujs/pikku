@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import * as assert from 'node:assert'
 import { readFileSync } from 'node:fs'
-import { readdir, readFile } from 'node:fs/promises'
+import { copyFile, readdir, readFile, rm } from 'node:fs/promises'
 import { spawnSync } from 'node:child_process'
 import { join } from 'node:path'
 import { createRequire } from 'node:module'
@@ -137,6 +137,42 @@ test('a project that declares a step, a scenario and a feature gets a barrel tha
     registration,
     /import \{ addFeature \} from '@pikku\/test\/scenario'/
   )
+})
+
+const farewellSchema = () =>
+  JSON.parse(
+    readFileSync(
+      join(
+        process.cwd(),
+        'with-scenarios/.pikku/scenarios/schemas/schemas/SaysFarewellInput.schema.json'
+      ),
+      'utf8'
+    )
+  )
+
+test('a first run reads the schemas of a step that declares them', () => {
+  assert.deepEqual(farewellSchema().required, ['name'])
+})
+
+test('a project whose generated barrel is still the stub reads its steps on the next run', async () => {
+  const project = join(process.cwd(), 'with-scenarios')
+  const barrel = join(project, '.pikku/scenarios/pikku-scenario-types.gen.ts')
+  await copyFile(
+    join(process.cwd(), '.pikku/scenarios/pikku-scenario-types.gen.ts'),
+    barrel
+  )
+  await rm(join(project, '.pikku/scenarios/schemas'), { recursive: true })
+  const result = spawnSync(
+    process.execPath,
+    [join(process.cwd(), '../../packages/cli/dist/bin/pikku.js')],
+    { encoding: 'utf8', cwd: project, timeout: 300_000 }
+  )
+  assert.equal(result.status, 0, result.stdout + result.stderr)
+  assert.match(
+    await readFile(barrel, 'utf8'),
+    /export function pikkuScenario\b/
+  )
+  assert.deepEqual(farewellSchema().required, ['name'])
 })
 
 test('the test package reaches only the scenario side of a generated project, never the app bootstrap', async () => {

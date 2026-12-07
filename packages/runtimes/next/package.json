@@ -36,21 +36,21 @@
   "peerDependencies": {
     "@pikku/better-auth": "^0.12.57",
     "@pikku/core": "^0.12.144",
-    "better-auth": "^1.7.5",
+    "better-auth": "^1.7.29",
     "next": "^15 || ^16",
     "react-dom": "^18 || ^19"
   },
   "dependencies": {
-    "cookie": "^2.0.1",
+    "cookie": "^2.0.2",
     "eventemitter3": "^5.0.4",
-    "path-to-regexp": "^8.4.2"
+    "path-to-regexp": "^9.0.0"
   },
   "devDependencies": {
     "@pikku/better-auth": "^0.12.57",
     "@pikku/core": "^0.12.144",
     "@types/react": "^19",
-    "better-auth": "^1.7.10",
-    "next": "16.4.2",
+    "better-auth": "^1.7.29",
+    "next": "16.5.0",
     "react": "^19",
     "react-dom": "^19"
   },

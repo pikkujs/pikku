@@ -248,7 +248,7 @@ describe('a pass that lost its run lease writes nothing', () => {
     await assertUntouched(['Closure:1:running'])
     assert.deepEqual(
       h.queue.map((queued) => queued.data),
-      [{ runId }]
+      [{ runId, leaseRetry: true }]
     )
   })
 
@@ -417,7 +417,7 @@ describe('a pass that lost its run lease writes nothing', () => {
       await assertUntouched(['a:1:succeeded'])
       assert.deepEqual(
         h.queue.map((queued) => queued.data),
-        [{ runId }]
+        [{ runId, leaseRetry: true }]
       )
     }
   )
@@ -446,7 +446,7 @@ describe('a pass that lost its run lease writes nothing', () => {
       await assertUntouched(['a:1:pending'])
       assert.deepEqual(
         h.queue.map((queued) => queued.data),
-        [{ runId }]
+        [{ runId, leaseRetry: true }]
       )
     }
   )

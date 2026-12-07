@@ -9,5 +9,6 @@ description: Choices made about the harness declarations package
 <!-- pikku:knowledge-index -->
 
 - [Harness declarations live outside core](harness-declarations-live-outside-core.md) — core never carries code or types that only exist for development-time checking
+- [The engine lives with the declarations](the-engine-lives-with-the-declarations.md) — one package declares harnesses and runs them, with the runtime behind its own entry points
 
 <!-- /pikku:knowledge-index -->

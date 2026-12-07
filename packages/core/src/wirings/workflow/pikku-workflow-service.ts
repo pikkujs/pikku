@@ -102,7 +102,13 @@ import {
   warnStepAttemptsExhausted,
   warnStepRerun,
 } from './workflow-step-claim.js'
-import { holdWorkflowLease, nullWhenStepHeld } from './workflow-run-lease.js'
+import {
+  forgetRunLeases,
+  holdRunLease,
+  holdWorkflowLease,
+  LeaseRetryCoalescer,
+  nullWhenStepHeld,
+} from './workflow-run-lease.js'
 import type { LeaseService } from '../../services/lease-service.js'
 import { runOutput, summarizeRunStatus } from './workflow-run-status.js'
 import { writeRunMirror } from './workflow-run-mirror.js'
@@ -158,7 +164,7 @@ import {
   runClosureStep,
   type ClosureStepHost,
 } from './workflow-closure-step.js'
-import type { WorkflowAwaitedStep } from './workflow-queue-workers.js'
+import type { WorkflowOrchestrationOptions } from './workflow-queue-workers.js'
 import { loadOrCreateStep } from './workflow-load-step.js'
 import { WorkflowRecoveryFinders } from './workflow-recovery-finders.js'
 import { StepWaitWarnings } from './workflow-unwind-wait.js'
@@ -256,6 +262,7 @@ export abstract class PikkuWorkflowService
    * has no competitor to exclude, overrides both locks and passes none.
    */
   protected readonly leaseService?: LeaseService
+  private readonly leaseRetries = new LeaseRetryCoalescer()
 
   /** `false` on a host that gives its steps no abort signal. */
   protected readonly stepSignals: boolean = true
@@ -460,6 +467,7 @@ export abstract class PikkuWorkflowService
     if (WORKFLOW_TERMINAL_STATES.has(status)) {
       this.runExtension?.detachRunContext(id)
       this.releaseContext(id)
+      await forgetRunLeases(this.leaseService, [id])
     }
     return true
   }
@@ -519,7 +527,7 @@ export abstract class PikkuWorkflowService
     id: string,
     fn: (lost?: AbortSignal) => Promise<T>
   ): Promise<T> {
-    return holdWorkflowLease(this, this.leaseService, `workflow-run:${id}`, fn)
+    return holdRunLease(this, this.leaseService, id, fn)
   }
 
   /** `fn` under one step's lease; never waits (see `holdWorkflowLease`). */
@@ -630,7 +638,7 @@ export abstract class PikkuWorkflowService
     runId: string,
     workflowName?: string,
     delay?: number,
-    awaitedStep?: WorkflowAwaitedStep
+    message: WorkflowOrchestrationOptions = {}
   ): Promise<void> {
     await this.addOrchestratorJob(
       runId,
@@ -639,7 +647,7 @@ export abstract class PikkuWorkflowService
         ...this.resolveStepJobOptions(),
         ...(delay !== undefined ? { delay } : {}),
       },
-      awaitedStep
+      message
     )
   }
 
@@ -647,14 +655,14 @@ export abstract class PikkuWorkflowService
     runId: string,
     workflowName: string | undefined,
     options: JobOptions,
-    awaitedStep?: WorkflowAwaitedStep
+    message: WorkflowOrchestrationOptions = {}
   ): Promise<void> {
     const queueService = requireQueueService()
     const run = await this.getRunIdentity(runId)
     workflowName ??= run?.workflow
     await queueService.add(
       this.getOrchestratorQueueName(workflowName),
-      awaitedStep ? { runId, awaitedStep } : { runId },
+      { runId, ...message },
       {
         ...options,
         group: this.getJobGroup(workflowName),
@@ -667,10 +675,10 @@ export abstract class PikkuWorkflowService
   private async wakeLater(
     runId: string,
     delay = RUN_LEASE_RETRY_MS,
-    awaitedStep?: WorkflowAwaitedStep
+    message?: WorkflowOrchestrationOptions
   ): Promise<void> {
     if (!getSingletonServices()?.queueService) return
-    await this.enqueueOrchestration(runId, undefined, delay, awaitedStep)
+    await this.enqueueOrchestration(runId, undefined, delay, message)
   }
 
   /** What a compensation run by recovery, which has no caller, calls through. */
@@ -685,6 +693,7 @@ export abstract class PikkuWorkflowService
     leases: () => this.leaseService,
     listStepStates: (runId) => this.listStepStates(runId),
     withRunLease: (runId, fn) => this.withRunLease(runId, fn),
+    getRun: (runId) => this.getRun(runId),
     findStalledRunIds: (before, limit) => this.findStalledRunIds(before, limit),
     findRunsAwaitingDriver: (...args) => this.findRunsAwaitingDriver(...args),
     getRunStatus: async (runId) => (await this.getRun(runId))?.status,
@@ -770,11 +779,8 @@ export abstract class PikkuWorkflowService
     retryDelay?: number | string,
     workflowName?: string
   ): Promise<void> {
-    await this.addOrchestratorJob(
-      runId,
-      workflowName,
-      retryDelay ? { delay: getDurationInMilliseconds(retryDelay) } : {}
-    )
+    const delay = retryDelay ? getDurationInMilliseconds(retryDelay) : undefined
+    await this.addOrchestratorJob(runId, workflowName, delay ? { delay } : {})
   }
 
   protected async dispatchStep(
@@ -1421,7 +1427,7 @@ export abstract class PikkuWorkflowService
         ),
       invoke: (...args) => this.invokeStepRpc(...args),
       wake: (runId, awaitedStep, delayMs) =>
-        this.wakeLater(runId, delayMs, awaitedStep),
+        this.wakeLater(runId, delayMs, { awaitedStep }),
     }
   }
 
@@ -1488,24 +1494,28 @@ export abstract class PikkuWorkflowService
     )
   }
 
-  /** `awaitedStep` is set on the wake sent for a step whose worker lost it. */
+  /** `options` is the rest of the message: see `PikkuWorkflowOrchestratorInput`. */
   public async orchestrateWorkflow(
     runId: string,
     rpcService: PikkuRPC,
-    awaitedStep?: WorkflowAwaitedStep
+    options: WorkflowOrchestrationOptions = {}
   ): Promise<void> {
     await orchestrateRun(
       {
         runJob: () => this.runWorkflowJob(runId, rpcService),
         requeue: (delay) =>
-          this.enqueueOrchestration(runId, undefined, delay, awaitedStep),
+          this.enqueueOrchestration(runId, undefined, delay, {
+            ...options,
+            leaseRetry: true,
+          }),
+        leaseRetries: this.leaseRetries,
         markFailedUnlessUnwound: (error) =>
           this.markFailedUnlessUnwound(runId, error),
         wakeWhileStepLeased: (step) =>
           wakeWhileStepLeased(this.queuedStepHost, runId, step),
       },
       runId,
-      awaitedStep
+      options
     )
   }
 

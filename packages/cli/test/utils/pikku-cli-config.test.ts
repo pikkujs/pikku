@@ -1020,6 +1020,23 @@ describe('getPikkuCLIConfig', () => {
     })
   })
 
+  test('serve: true serves a frontend with the defaults', async () => {
+    const root = await writeConfig({
+      frontends: {
+        web: { cwd: './web', serve: true },
+        docs: { cwd: './docs', serve: false },
+      },
+    })
+
+    const config = await loadConfig(root)
+
+    assert.deepEqual(config.frontends?.web?.serve, {
+      urlPrefix: '/',
+      spaFallback: true,
+    })
+    assert.equal(config.frontends?.docs?.serve, undefined)
+  })
+
   test('a served frontend urlPrefix keeps no trailing slash', async () => {
     // The mount compares `pathname === prefix || pathname.startsWith(prefix + '/')`,
     // so a stored `/app/` would match nothing at all.
@@ -1038,6 +1055,19 @@ describe('getPikkuCLIConfig', () => {
     })
 
     await rejectsWith(root, /frontends\.web\.serve\.urlPrefix must start with/)
+  })
+
+  test('a served ssr frontend takes no urlPrefix but the root', async () => {
+    const root = await writeConfig({
+      frontends: {
+        web: { cwd: './web', kind: 'ssr', serve: { urlPrefix: '/app' } },
+      },
+    })
+
+    await rejectsWith(
+      root,
+      /frontends\.web\.serve\.urlPrefix must be "\/" for a frontend of kind "ssr"/
+    )
   })
 
   test('a frontend without a cwd is rejected', async () => {

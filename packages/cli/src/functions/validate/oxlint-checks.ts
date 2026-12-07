@@ -20,29 +20,106 @@ import {
  *
  * `no-empty` reports an empty `catch {}`, which turns a real failure into
  * "nothing happened". A comment inside the block is how a deliberate one says so.
+ *
+ * The last three stop the type checker and the linter being switched off from
+ * inside the code: `@ts-ignore` / `@ts-nocheck`, a blanket `eslint-disable` /
+ * `oxlint-disable` naming no rule, and `any`.
  */
 export const OXLINT_REQUIRED_RULES = [
   'typescript/no-misused-promises',
   'typescript/no-floating-promises',
   'no-empty',
+  'typescript/ban-ts-comment',
+  'typescript/no-explicit-any',
+  'unicorn/no-abusive-eslint-disable',
 ] as const
 
 type RequiredRule = (typeof OXLINT_REQUIRED_RULES)[number]
 
+/**
+ * Plugins the required rules come from. oxlint's defaults include both, but a
+ * config that sets `plugins` replaces the defaults, and a rule whose plugin is
+ * missing silently drops out of the resolved config.
+ */
+export const OXLINT_REQUIRED_PLUGINS = ['typescript', 'unicorn'] as const
+
+export const pluginOf = (rule: string): string | undefined =>
+  rule.includes('/') ? rule.split('/')[0] : undefined
+
 /** A rule option that keeps the rule on while switching off the case it is required for. */
+export type DefeatingOption = {
+  option: string
+  defeats: (value: unknown) => boolean
+  consequence: string
+}
+
+/** Removing any of these options restores a default that covers the case. */
 export const DEFEATING_OPTIONS: Partial<
-  Record<RequiredRule, { option: string; value: boolean; consequence: string }>
+  Record<RequiredRule, DefeatingOption[]>
 > = {
-  'typescript/no-misused-promises': {
-    option: 'checksConditionals',
-    value: false,
-    consequence: '`if (!verify(sig))` is not reported',
-  },
-  'no-empty': {
-    option: 'allowEmptyCatch',
-    value: true,
-    consequence: 'an empty `catch {}` is not reported',
-  },
+  'typescript/no-misused-promises': [
+    {
+      option: 'checksConditionals',
+      defeats: (v) => v === false,
+      consequence: '`if (!verify(sig))` is not reported',
+    },
+  ],
+  'no-empty': [
+    {
+      option: 'allowEmptyCatch',
+      defeats: (v) => v === true,
+      consequence: 'an empty `catch {}` is not reported',
+    },
+  ],
+  'typescript/ban-ts-comment': [
+    {
+      option: 'ts-ignore',
+      defeats: (v) => v !== true,
+      consequence: '`// @ts-ignore` is allowed',
+    },
+    {
+      option: 'ts-nocheck',
+      defeats: (v) => v !== true,
+      consequence: '`// @ts-nocheck` is allowed',
+    },
+    {
+      option: 'ts-expect-error',
+      defeats: (v) => v === false,
+      consequence: '`// @ts-expect-error` is allowed without a reason',
+    },
+  ],
+  'typescript/no-explicit-any': [
+    {
+      option: 'ignoreRestArgs',
+      defeats: (v) => v === true,
+      consequence: '`...args: any[]` is not reported',
+    },
+  ],
+}
+
+/** The options of a rule value, flat (a config file) or nested (`--print-config`). */
+export const ruleOptions = (value: unknown): Record<string, unknown>[] =>
+  Array.isArray(value)
+    ? value
+        .slice(1)
+        .flat()
+        .filter(
+          (o): o is Record<string, unknown> =>
+            !!o && typeof o === 'object' && !Array.isArray(o)
+        )
+    : []
+
+/** Each option in `value` that defeats `rule`, with the object holding it. */
+export const defeatingOptionsIn = (
+  rule: string,
+  value: unknown
+): Array<{ holder: Record<string, unknown>; defeat: DefeatingOption }> => {
+  const defeats = DEFEATING_OPTIONS[rule as RequiredRule] ?? []
+  return ruleOptions(value).flatMap((holder) =>
+    defeats
+      .filter((d) => d.option in holder && d.defeats(holder[d.option]))
+      .map((defeat) => ({ holder, defeat }))
+  )
 }
 
 /** A `no-restricted-imports` path: the whole module, or only the named exports. */
@@ -228,7 +305,7 @@ export const OXLINT_STRICT_RULES: Record<string, 'error' | 'warn' | 'off'> = {
   'unicorn/no-process-exit': 'error',
   'no-await-in-loop': 'warn',
   'typescript/no-unsafe-type-assertion': 'warn',
-  'typescript/no-explicit-any': 'warn',
+  'typescript/no-explicit-any': 'error',
   'typescript/no-non-null-assertion': 'warn',
   'no-console': 'warn',
   'typescript/switch-exhaustiveness-check': 'warn',
@@ -747,6 +824,16 @@ const NO_EMPTY_CATCH = [
   'Rethrow it, log it with context, or return something the caller can act on.',
 ].join('\n')
 
+const NO_TS_COMMENT = [
+  'Fix the type error rather than hiding it.',
+  'When a line genuinely cannot type-check (a wrong upstream type), use `// @ts-expect-error -- reason`: it fails once the error is gone, which `@ts-ignore` never does.',
+].join('\n')
+
+const NO_ANY = [
+  'Use the real type, a generic, or `unknown` narrowed where it is read.',
+  'Do NOT "fix" it with `as never`, `as unknown as T` or a disable comment: that hides the same hole.',
+].join('\n')
+
 /** The typed shape of `oxlint --print-config` that these checks read. */
 type ResolvedConfig = {
   plugins?: string[] | null
@@ -773,23 +860,17 @@ export const isError = (value: unknown) => {
  * `--print-config` nests the options one level down (`["deny", [{...}]]`)
  * while a config file holds them flat (`["error", {...}]`); both are read.
  */
-const optionsDisableCoverage = (
-  rule: RequiredRule,
-  value: unknown
-): string | null => {
-  const defeat = DEFEATING_OPTIONS[rule]
-  if (!defeat || !Array.isArray(value)) return null
-  for (const o of value.slice(1).flat()) {
-    if (
-      o &&
-      typeof o === 'object' &&
-      (o as Record<string, unknown>)[defeat.option] === defeat.value
-    ) {
-      return `"${defeat.option}" is ${defeat.value}, so ${defeat.consequence}`
-    }
-  }
-  return null
-}
+const optionsDisableCoverage = (rule: RequiredRule, value: unknown): string[] =>
+  defeatingOptionsIn(rule, value).map(
+    ({ holder, defeat }) =>
+      `"${defeat.option}" is ${JSON.stringify(holder[defeat.option])}, so ${defeat.consequence}`
+  )
+
+const DEFEATING_HINT = Object.entries(DEFEATING_OPTIONS)
+  .flatMap(([rule, defeats]) =>
+    defeats.map((d) => `"${d.option}" (${d.consequence}) on ${rule}`)
+  )
+  .join(', ')
 
 /**
  * Check 1 — oxlint is installed and configured for the rules that matter.
@@ -880,14 +961,13 @@ export const runOxlintSetupChecks = async (
   if (config && resolved) {
     const missing: string[] = []
     const reasons: string[] = []
-    const hasTypescriptPlugin =
-      !resolved.plugins || resolved.plugins.includes('typescript')
     for (const rule of OXLINT_REQUIRED_RULES) {
       const value = resolved.rules?.[rule]
-      if (rule.startsWith('typescript/') && !hasTypescriptPlugin) {
+      const plugin = pluginOf(rule)
+      if (plugin && resolved.plugins && !resolved.plugins.includes(plugin)) {
         missing.push(rule)
         reasons.push(
-          `${rule}: the "typescript" plugin is not in "plugins" (${(resolved.plugins ?? []).join(', ')})`
+          `${rule}: the "${plugin}" plugin is not in "plugins" (${resolved.plugins.join(', ')}), and setting "plugins" replaces oxlint's defaults`
         )
       } else if (!isError(value)) {
         missing.push(rule)
@@ -895,8 +975,7 @@ export const runOxlintSetupChecks = async (
           `${rule}: ${levelOf(value) ? `set to "${levelOf(value)}"` : 'not enabled'}, it must be "error"`
         )
       } else {
-        const why = optionsDisableCoverage(rule, value)
-        if (why) {
+        for (const why of optionsDisableCoverage(rule, value)) {
           missing.push(rule)
           reasons.push(`${rule}: ${why}`)
         }
@@ -910,11 +989,16 @@ export const runOxlintSetupChecks = async (
         ) {
           continue
         }
+        const files = JSON.stringify(override.files ?? [])
         if (level !== undefined && !isError(level)) {
           missing.push(rule)
           reasons.push(
-            `${rule}: an override for ${JSON.stringify(override.files ?? [])} sets it to "${levelOf(level)}"`
+            `${rule}: an override for ${files} sets it to "${levelOf(level)}"`
           )
+        }
+        for (const why of optionsDisableCoverage(rule, level)) {
+          missing.push(rule)
+          reasons.push(`${rule}: in an override for ${files}, ${why}`)
         }
       }
     }
@@ -922,12 +1006,12 @@ export const runOxlintSetupChecks = async (
       findings.push({
         id: 'oxlint-rule-missing',
         severity: 'error',
-        message: `${rel(root, config.file)} does not enforce ${[...new Set(missing)].join(' and ')} at "error" — ${reasons.join('; ')}. Without them a forgotten \`await\` on an async helper (\`if (!verify(sig))\`) or an empty \`catch {}\` is not caught`,
+        message: `${rel(root, config.file)} does not enforce ${[...new Set(missing)].join(' and ')} at "error" — ${reasons.join('; ')}. Without them a forgotten \`await\` on an async helper (\`if (!verify(sig))\`), an empty \`catch {}\`, a \`@ts-ignore\`, a blanket \`oxlint-disable\` or an \`any\` is not caught`,
         path: config.file,
         fixHint: [
           `In ${rel(root, config.file)} (and anything it extends) make sure these are set:`,
           CONFIG_SNIPPET,
-          'Remove any "overrides" entry that sets these rules to "off" or "warn", keep "typescript" in "plugins" if "plugins" is set, and do not pass { "checksConditionals": false } to typescript/no-misused-promises or { "allowEmptyCatch": true } to no-empty.',
+          `Remove any "overrides" entry that sets these rules to "off" or "warn" (test files included), keep ${OXLINT_REQUIRED_PLUGINS.map((p) => `"${p}"`).join(' and ')} in "plugins" if "plugins" is set, and remove these options: ${DEFEATING_HINT}.`,
           ENABLE_HINT,
         ].join('\n'),
       })
@@ -1048,7 +1132,7 @@ export const strictFindings = (
   const plugins = resolved.plugins
   for (const [rule, level] of Object.entries(OXLINT_STRICT_RULES)) {
     if (level === 'off') continue
-    const plugin = rule.includes('/') ? rule.split('/')[0] : undefined
+    const plugin = pluginOf(rule)
     if (plugin && plugins && !plugins.includes(plugin)) {
       reasons.push(`${rule}: the "${plugin}" plugin is not in "plugins"`)
       continue
@@ -1241,6 +1325,13 @@ export const runOxlintRun = async (
       )
     }
     if (rule === 'eslint/no-empty') hints.push(NO_EMPTY_CATCH)
+    if (rule === 'typescript/ban-ts-comment') hints.push(NO_TS_COMMENT)
+    if (rule === 'typescript/no-explicit-any') hints.push(NO_ANY)
+    if (rule === 'unicorn/no-abusive-eslint-disable') {
+      hints.push(
+        'Name the rule and say why: `// oxlint-disable-next-line <rule> -- reason`. A disable that names no rule switches off every rule, the required ones included.'
+      )
+    }
     if (rule === 'eslint/no-await-in-loop') {
       hints.push(
         'Run independent work concurrently with `mapConcurrent(items, fn, { concurrency })` from @pikku/core, or keep the sequence and say why: `// oxlint-disable-next-line no-await-in-loop -- reason`. In a workflow, `for...of` with `workflow.do` is fine (`*.workflow.ts` files are exempt).'

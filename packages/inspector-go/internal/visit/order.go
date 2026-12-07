@@ -47,6 +47,7 @@ const (
 	OrderAddVirtualUsers      = 70
 	OrderAddVariable          = 80
 	OrderAddKeyPair           = 85
+	OrderAddCache             = 87
 	OrderAddHTTPRoute         = 90
 	OrderAddHTTPRoutes        = 100
 	OrderAddSchedule          = 110

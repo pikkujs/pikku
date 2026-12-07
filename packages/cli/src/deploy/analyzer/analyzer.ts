@@ -1360,6 +1360,7 @@ const SERVICE_CAPABILITY_MAP: Record<string, ServiceCapability> = {
   credentialService: 'credential-store',
   credentials: 'credential-store',
   schedulerService: 'scheduler',
+  cache: 'kv',
 }
 
 function mapServiceToRequirement(

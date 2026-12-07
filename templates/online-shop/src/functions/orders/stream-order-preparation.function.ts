@@ -47,11 +47,16 @@ export const streamOrderPreparation = pikkuFunc({
 
     // `channel` is present only when the request arrived on the SSE route.
     if (channel) {
-      channel.send({ status: 'started', picked: 0, total, itemName: null })
+      await channel.send({
+        status: 'started',
+        picked: 0,
+        total,
+        itemName: null,
+      })
       let picked = 0
       for (const line of lines) {
         picked += line.quantity
-        channel.send({
+        await channel.send({
           status: 'picking',
           picked,
           total,

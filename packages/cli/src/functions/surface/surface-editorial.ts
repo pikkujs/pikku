@@ -62,6 +62,12 @@ export const LEAF_EDITORIAL: Record<string, LeafEditorial> = {
     summary:
       'Configuration a function reads through the variables service, declared once so a deployment can be checked for what it is missing.',
   },
+  caches: {
+    step: 'enhance it',
+    skill: 'pikku-services',
+    summary:
+      'Typed, namespaced caches declared with their schema and ttl, so the build can check them and the cache service reads each prefix back as its type.',
+  },
   secrets: {
     step: 'enhance it',
     skill: 'pikku-services',

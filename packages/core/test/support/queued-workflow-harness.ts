@@ -178,7 +178,7 @@ export class QueuedWorkflowHarness {
           await this.ws.orchestrateWorkflow(
             job.data.runId,
             this.rpc as never,
-            job.data.awaitedStep
+            job.data
           )
         }
       } catch {

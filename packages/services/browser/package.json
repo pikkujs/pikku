@@ -39,7 +39,7 @@
     }
   },
   "devDependencies": {
-    "puppeteer-core": "25.14.0"
+    "puppeteer-core": "26.0.0"
   },
   "engines": {
     "node": ">=24"

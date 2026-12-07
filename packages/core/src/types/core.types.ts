@@ -7,6 +7,8 @@ import type { IncomingWebhookService } from '../services/incoming-webhook-servic
 import type { TriggerSourceStore } from '../services/trigger-source-store.js'
 import type { LeaseService } from '../services/lease-service.js'
 import type { RateLimitService } from '../services/rate-limit-service.js'
+import type { CacheService } from '../cache/cache-service.js'
+import type { TypedCacheService } from '../services/typed-cache-service.js'
 import type { Logger, LogLevel } from '../services/logger.js'
 import type { VariablesService } from '../services/variables-service.js'
 import type { SecretService } from '../services/secret-service.js'
@@ -131,6 +133,11 @@ export type CoreConfig<Config extends Record<string, unknown> = {}> = {
     requireAllowedHosts?: boolean
   }
 
+  cache?: {
+    /** Entries `InMemoryCacheService` and `KyselyCacheService` keep (the least recently used, or oldest, go first). Default 10,000. Passed to them by `createSingletonServices`. */
+    maxEntries?: number
+  }
+
   workflow?: Partial<WorkflowServiceConfig>
   webhook?: WebhookServiceConfig
   postgres?: PostgresConfig
@@ -232,6 +239,12 @@ export interface CoreSingletonServices<Config extends CoreConfig = CoreConfig> {
   leaseService?: LeaseService
   /** Counts hits against a limit. Required once a rate limiter is set. */
   rateLimitService?: RateLimitService
+  /**
+   * The caches declared with `defineCache`: the generated `TypedCacheService`
+   * over a backend. There is no default; `services.ts` constructs it, and a
+   * host may inject the backend as `existingServices.cache`.
+   */
+  cache?: CacheService | TypedCacheService<any>
   metaService?: MetaService
   /**
    * Where virtual-user runs are recorded. A run is dispatched and answered for

@@ -125,6 +125,146 @@ for (const engine of ['sqlite', 'postgres'] as Engine[]) {
   )
 }
 
+const BOOKING_GRANTS = {
+  nobody: [],
+  super: ['collections'],
+  bookings: ['collections:booking:read'],
+  therapists: ['collections:therapist:read'],
+  both: ['collections:booking:read', 'collections:therapist:read'],
+  // Holds the scopes, and the therapists' read check says no.
+  stranger: ['collections'],
+}
+
+for (const engine of ['sqlite', 'postgres'] as Engine[]) {
+  describe(
+    `generated relations of a collection that is only read on ${engine}`,
+    { skip: !cliIsBuilt() },
+    () => {
+      let app: CollectionTestApp
+      let built: string | undefined
+      const OPTIONS = 'searchCollectionBookingTherapistIdOptions'
+
+      before(async () => {
+        app = await CollectionTestApp.create(engine)
+        const append = async (path: string, after: string, added: string) => {
+          const source = await app.read(path)
+          assert.ok(source.includes(after), after)
+          await app.write(path, source.replace(after, added + after))
+        }
+        // therapistId names a collection's primary key; offeringSlug names a
+        // column that is not one, and stays a plain value.
+        await append(
+          'db/tables.ts',
+          '  courseApplication: {',
+          `  booking: {
+    columns: {
+      id: { type: 'key', primaryKey: true },
+      label: { type: 'text', required: true },
+      therapistId: { type: 'key', references: 'therapist.id', required: true },
+      offeringSlug: { type: 'string(80)', references: 'offering.slug' },
+    },
+  },
+`
+        )
+        await append(
+          'db/collections.ts',
+          '  courseApplication: {',
+          `  booking: {
+    label: 'Bookings',
+    title: 'label',
+    list: { columns: ['label', 'therapistId'] },
+    detail: ['offeringSlug'],
+  },
+`
+        )
+        const seed = `db/${engine}-dev-seed.sql`
+        await app.write(
+          seed,
+          (await app.read(seed)) +
+            `INSERT INTO booking (id, label, therapist_id, offering_slug) VALUES ('b-1', 'Morning', 't-bo', 'breath');\n`
+        )
+        try {
+          await app.build()
+          await app.grant(BOOKING_GRANTS)
+          await app.start()
+        } catch (error: any) {
+          built = String(error.message)
+        }
+      })
+      after(async () => {
+        await app?.remove()
+      })
+
+      const as = (user: keyof typeof BOOKING_GRANTS): Caller => ({ user })
+      const call = (name: string, data: object, caller: Caller) =>
+        app.rpc(name, data, caller)
+
+      test('the app builds with type checking', () => {
+        assert.equal(built, undefined)
+      })
+
+      test('a linked title needs the read of both collections', async () => {
+        const expected: [keyof typeof BOOKING_GRANTS, number][] = [
+          ['nobody', 403],
+          ['bookings', 403],
+          ['therapists', 403],
+          ['stranger', 403],
+          ['both', 200],
+          ['super', 200],
+        ]
+        for (const [user, wanted] of expected) {
+          assert.equal((await call(OPTIONS, {}, as(user))).status, wanted, user)
+        }
+        assert.equal((await call(OPTIONS, {}, {})).status, 401)
+      })
+
+      test('the ids a row carries answer as their titles', async () => {
+        const list = await call('listCollectionBooking', {}, as('both'))
+        assert.equal(list.status, 200, list.text)
+        const ids = list.body.rows.map((row: any) => row.therapistId)
+        assert.deepEqual(ids, ['t-bo'])
+        const titles = await call(OPTIONS, { ids }, as('both'))
+        assert.equal(titles.status, 200, titles.text)
+        assert.deepEqual(titles.body.rows, [{ id: 't-bo', label: 'Bo' }])
+        assert.equal((await call(OPTIONS, { ids: [] }, as('both'))).status, 422)
+      })
+
+      test('describeCollections offers the lookup to a caller who reads both', async () => {
+        const booking = async (user: keyof typeof BOOKING_GRANTS) => {
+          const answer = await call('describeCollections', {}, as(user))
+          assert.equal(answer.status, 200, answer.text)
+          const found = answer.body.collections.find(
+            (c: any) => c.name === 'booking'
+          )
+          const field = (name: string) =>
+            found.fields.find((f: any) => f.name === name)
+          return [
+            field('therapistId').input,
+            field('therapistId').target,
+            field('therapistId').optionsFunction ?? null,
+            field('offeringSlug').input,
+            field('offeringSlug').optionsFunction ?? null,
+          ]
+        }
+        assert.deepEqual(await booking('both'), [
+          'relation',
+          'therapist',
+          OPTIONS,
+          'text',
+          null,
+        ])
+        assert.deepEqual(await booking('bookings'), [
+          'relation',
+          'therapist',
+          null,
+          'text',
+          null,
+        ])
+      })
+    }
+  )
+}
+
 for (const engine of ['sqlite', 'postgres'] as Engine[]) {
   describe(
     `generated collection relations and images on ${engine}`,
@@ -279,6 +419,17 @@ for (const engine of ['sqlite', 'postgres'] as Engine[]) {
           ]
         }
         assert.deepEqual(await offering('reader'), [['read'], null, null])
+        // Reading both collections is enough to look a linked title up.
+        assert.deepEqual(await offering('both'), [
+          ['read'],
+          null,
+          'searchCollectionOfferingTherapistIdOptions',
+        ])
+        assert.deepEqual(await offering('stranger'), [
+          ['read', 'create', 'edit', 'delete'],
+          UPLOAD,
+          null,
+        ])
         assert.deepEqual(await offering('editor'), [
           ['read', 'edit'],
           UPLOAD,
@@ -651,6 +802,166 @@ for (const engine of ['sqlite', 'postgres'] as Engine[]) {
             `${contentType} cut: ${refused.text}`
           )
         }
+      })
+    }
+  )
+}
+
+for (const engine of ['sqlite', 'postgres'] as Engine[]) {
+  describe(
+    `generated images that a site shows, and the files a record lets go of, on ${engine}`,
+    { skip: !cliIsBuilt() },
+    () => {
+      let app: CollectionTestApp
+
+      before(async () => {
+        app = await CollectionTestApp.create(engine)
+        const edit = async (path: string, after: string, added: string) => {
+          const source = await app.read(path)
+          assert.ok(source.includes(after), after)
+          await app.write(path, source.replace(after, after + added))
+        }
+        // The therapists' page is read by visitors, so their photos are public.
+        await edit(
+          'db/tables.ts',
+          "name: { type: 'text', required: true },",
+          "\n      photoKey: { type: 'text' },"
+        )
+        await edit(
+          'db/collections.ts',
+          "label: 'Therapists',",
+          "\n    publicRead: true,\n    thumbnail: 'photoKey',"
+        )
+        const source = await app.read('db/collections.ts')
+        await app.write(
+          'db/collections.ts',
+          source.replace(
+            'edit: { name: true },',
+            "edit: { name: true, photoKey: { input: 'image', bucket: 'site', accept: ['image/png'], maxBytes: 2000 } },"
+          )
+        )
+        await app.build()
+        await app.grant({ super: ['collections'] })
+        await app.start()
+      })
+      after(async () => {
+        await app?.remove()
+      })
+
+      const ok = async (name: string, data: object) => {
+        const answer = await app.rpc(name, data, { user: 'super' })
+        assert.equal(answer.status, 200, `${name}: ${answer.text}`)
+        return answer.body
+      }
+      const photo = async () => {
+        const upload = await ok('createCollectionTherapistPhotoKeyUpload', {
+          for: 'create',
+          contentType: 'image/png',
+          byteLength: PNG.length,
+        })
+        const sent = await fetch(new URL(upload.uploadUrl, app.url), {
+          method: 'PUT',
+          headers: { 'content-type': 'image/png' },
+          body: new Uint8Array(PNG),
+        })
+        assert.equal(sent.status, 200, await sent.text())
+        return upload.fileKey as string
+      }
+
+      test('a collection visitors read has public links that need no signature', async () => {
+        const key = await photo()
+        const { row } = await ok('createCollectionTherapist', {
+          values: { name: 'Public Ada', photoKey: key },
+        })
+        const { previewUrls } = await ok('getCollectionTherapist', {
+          id: row.id,
+        })
+        const url = new URL(previewUrls.photoKey, app.url)
+        assert.equal(url.search, '', 'a public link carries no signature')
+        const shown = await fetch(url)
+        assert.equal(shown.status, 200)
+        assert.deepEqual(Buffer.from(await shown.arrayBuffer()), PNG)
+      })
+
+      test('a list carries a link for the picture of each row, and none for a row without one', async () => {
+        const key = await photo()
+        const withPhoto = (
+          await ok('createCollectionTherapist', {
+            values: { name: 'Pictured', photoKey: key },
+          })
+        ).row
+        const without = (
+          await ok('createCollectionTherapist', { values: { name: 'Plain' } })
+        ).row
+        const list = await ok('listCollectionTherapist', { limit: 100 })
+        assert.ok(list.previewUrls[withPhoto.id].photoKey)
+        assert.equal(list.previewUrls[without.id].photoKey, null)
+      })
+
+      test('a file another record still names is kept when one lets go of it', async () => {
+        const shared = await photo()
+        const a = (
+          await ok('createCollectionTherapist', {
+            values: { name: 'Owner', photoKey: shared },
+          })
+        ).row
+        const b = (
+          await ok('createCollectionTherapist', {
+            values: { name: 'Borrower', photoKey: shared },
+          })
+        ).row
+        const url = new URL(
+          (await ok('getCollectionTherapist', { id: a.id })).previewUrls
+            .photoKey,
+          app.url
+        )
+        await ok('updateCollectionTherapist', {
+          id: b.id,
+          patch: { photoKey: null },
+        })
+        assert.equal((await fetch(url)).status, 200, 'still held by the owner')
+        await ok('deleteCollectionTherapist', { id: b.id })
+        assert.equal((await fetch(url)).status, 200)
+      })
+
+      test('the file a record lets go of is recorded for a sweep, not deleted', async () => {
+        const first = await photo()
+        const made = (
+          await ok('createCollectionTherapist', {
+            values: { name: 'Swap', photoKey: first },
+          })
+        ).row
+        const link = async () =>
+          new URL(
+            (await ok('getCollectionTherapist', { id: made.id })).previewUrls
+              .photoKey,
+            app.url
+          )
+        const before = await link()
+        assert.equal((await fetch(before)).status, 200)
+        const start = (await app.audited()).length
+        const second = await photo()
+        await ok('updateCollectionTherapist', {
+          id: made.id,
+          patch: { photoKey: second },
+        })
+        // A write that attaches the key meanwhile must not lose its file.
+        assert.equal((await fetch(before)).status, 200, 'not deleted inline')
+        const released = async () => {
+          let events: any[] = []
+          for (let wait = 0; wait < 50 && !events.length; wait++) {
+            await new Promise((resolve) => setTimeout(resolve, 100))
+            events = (await app.audited())
+              .slice(start)
+              .filter((e: any) => e.type === 'collections.image.released')
+          }
+          return events.map((e: any) => e.metadata.key)
+        }
+        assert.deepEqual(await released(), [first])
+        const current = await link()
+        assert.equal((await fetch(current)).status, 200)
+        await ok('deleteCollectionTherapist', { id: made.id })
+        assert.equal((await fetch(current)).status, 200, 'not deleted inline')
       })
     }
   )

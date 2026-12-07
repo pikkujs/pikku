@@ -7,6 +7,7 @@ import { after, describe, test } from 'node:test'
 
 import {
   assertFrontendBuilt,
+  assertSsrFrontendBuilt,
   nativeSidecars,
   servedFrontend,
 } from '../../src/utils/frontend.js'
@@ -52,7 +53,61 @@ describe('assertFrontendBuilt', () => {
   })
 })
 
+describe('assertSsrFrontendBuilt', () => {
+  const tempDirs: string[] = []
+
+  after(() => {
+    for (const dir of tempDirs) {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  const scratch = async () => {
+    const root = await mkdtemp(join(tmpdir(), 'pikku-fe-ssr-'))
+    tempDirs.push(root)
+    await mkdir(join(root, 'client'), { recursive: true })
+    return root
+  }
+
+  test('accepts client assets beside a server entry', async () => {
+    const dir = await scratch()
+    await mkdir(join(dir, 'server'), { recursive: true })
+    await writeFile(join(dir, 'server', 'server.js'), 'export default {}')
+
+    await assertSsrFrontendBuilt(dir)
+  })
+
+  test('names the missing server entry', async () => {
+    const dir = await scratch()
+
+    await assert.rejects(
+      () => assertSsrFrontendBuilt(dir),
+      /server\/server\.js/
+    )
+  })
+})
+
 describe('servedFrontend', () => {
+  test('an ssr frontend is marked as rendered, with no SPA fallback', () => {
+    assert.deepEqual(
+      servedFrontend({
+        web: {
+          cwd: '/p/web',
+          dist: '/p/web/dist',
+          kind: 'ssr',
+          serve: { urlPrefix: '/', spaFallback: true },
+        },
+      }),
+      {
+        name: 'web',
+        dir: '/p/web/dist',
+        urlPrefix: '/',
+        spaFallback: false,
+        ssr: true,
+      }
+    )
+  })
+
   test('picks the frontend that sets serve', () => {
     assert.deepEqual(
       servedFrontend({

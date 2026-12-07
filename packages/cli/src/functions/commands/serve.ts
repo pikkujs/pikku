@@ -45,7 +45,9 @@ import { createEphemeralContentSigningJWT } from '../../server/content-signing-j
 import {
   backendForContent,
   resolveLocalContentConfig,
+  largestImageBytes,
 } from '../../server/local-content-config.js'
+import { loadCollectionDeclaration } from '../wirings/collections/load-collection-declaration.js'
 import { disableDevVirtualUserSignIn } from '../../server/virtual-user-sign-in.js'
 import { applyModelAliasOverride } from '../../utils/model-alias-override.js'
 import { assertBackendToServe } from '../../utils/select-backends.js'
@@ -185,6 +187,9 @@ export const serve = pikkuSessionlessFunc<
       rootDir: config.rootDir,
       runtimeDir: config.runtimeDir,
       server: `http://${hostname}:${resolvedPort}`,
+      imageBytes: largestImageBytes(
+        await loadCollectionDeclaration(config.rootDir).catch(() => null)
+      ),
     })
     const contentSigningJWT = createEphemeralContentSigningJWT()
     const localContent = new LocalContent(

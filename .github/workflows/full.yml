@@ -380,11 +380,14 @@ jobs:
             addon-treeshake,
             addon-workspace,
             addon-dependencies,
+            addon-dist-types,
             analytics,
             analytics-bundle,
+            cache,
             classification,
             column-security-lint,
             gateway,
+            guard,
             middleware-and-permissions,
             treeshaking,
             types,
@@ -428,6 +431,8 @@ jobs:
             virtual-users,
             pikku-studio,
             package-markers,
+            admin-content,
+            collections,
           ]
     steps:
       - uses: actions/checkout@v7
@@ -577,7 +582,7 @@ jobs:
         ports:
           - 6379:6379
       postgres:
-        image: mirror.gcr.io/library/postgres:17
+        image: mirror.gcr.io/library/postgres:18
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: password
@@ -625,7 +630,7 @@ jobs:
     needs: build
     services:
       postgres:
-        image: mirror.gcr.io/library/postgres:17
+        image: mirror.gcr.io/library/postgres:18
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: password
@@ -810,7 +815,7 @@ jobs:
         ports:
           - 6379:6379
       postgres:
-        image: mirror.gcr.io/library/postgres:17
+        image: mirror.gcr.io/library/postgres:18
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: password

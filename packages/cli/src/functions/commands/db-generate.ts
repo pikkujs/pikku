@@ -12,6 +12,7 @@ import { SQLITE_UNENFORCED_RULE } from '../db/sqlite-constraint-notice.js'
 import { askYesNo } from './addon-grants.js'
 import { wiredAddons } from '../db/addon-declarations.js'
 import { loadUserConfigForDb } from './db-shared.js'
+import { repairStubScenarioBarrel } from '../../utils/stale-leaves.js'
 
 /**
  * Whether a person approves the changes that lose data. Asked only on a
@@ -76,6 +77,7 @@ export const dbGenerate = pikkuSessionlessFunc<
       throw new Error('no database configured')
     }
 
+    await repairStubScenarioBarrel(logger, config)
     const state = await getInspectorState()
     const addons = wiredAddons(state)
 

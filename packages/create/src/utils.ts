@@ -493,6 +493,9 @@ export function ensureOxlintSetup(targetPath: string): void {
             'typescript/no-misused-promises': 'error',
             'typescript/no-floating-promises': 'error',
             'no-empty': 'error',
+            'typescript/ban-ts-comment': 'error',
+            'typescript/no-explicit-any': 'error',
+            'unicorn/no-abusive-eslint-disable': 'error',
             ...oxlintPolicyRules(),
           },
           overrides: [oxlintExemptOverride()],
@@ -778,11 +781,11 @@ export async function withNetworkRetry<T>(
 export const STARTER_TEMPLATE_SOURCE = 'gh:pikkujs/starter-template'
 
 /**
- * The starter commit a scaffold downloads unless `--version` names another ref.
- * It is the commit the `recipes/starter-template` submodule pins, and a test
- * holds the two equal.
+ * The starter ref a scaffold downloads unless `--version` names another: always the latest `main` of the starter
+ * repository. The starter is not pinned to a commit, so a new project is made from what the starter is now, never
+ * from a copy that has fallen behind the CLI it installs.
  */
-export const STARTER_TEMPLATE_REF = '34fb324e125bcc5c65b85ac5dc3fd3e4dc8bb7fb'
+export const STARTER_TEMPLATE_REF = 'main'
 
 export class EmptyTemplateError extends Error {
   constructor(source: string) {
