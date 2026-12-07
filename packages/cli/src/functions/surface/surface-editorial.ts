@@ -68,6 +68,12 @@ export const LEAF_EDITORIAL: Record<string, LeafEditorial> = {
     summary:
       'Secrets a function can use without ever holding, declared here and resolved by the secrets service at runtime.',
   },
+  db: {
+    step: 'create a function',
+    skill: 'pikku-kysely',
+    summary:
+      'Declares the tables a project keeps, in `db/tables.ts`: `defineTables` and the column types it takes. `pikku db generate` writes the SQL from the declaration and `pikku db migrate` applies it and regenerates the types.',
+  },
   analytics: {
     step: 'enhance it',
     skill: null,
