@@ -6,7 +6,8 @@ import { isDeployCodegen } from '../../../utils/is-deploy-codegen.js'
 import { siblingSpecifier } from '../cors/pikku-command-cors.js'
 import {
   findProjectAttentionFuncs,
-  installedAttentionWidgets,
+  installedAttentionCalls,
+  type AttentionCall,
 } from './find-attention-funcs.js'
 import { serializeAttentionFunctions } from './serialize-attention-functions.js'
 import { serializeAttentionSchemas } from './serialize-attention-schemas.js'
@@ -19,16 +20,27 @@ export const pikkuAttentionScaffold = pikkuSessionlessFunc<void, boolean>({
 
     const { rpc } = await getInspectorState()
     const { found } = await findProjectAttentionFuncs(config)
-    const widgets = [
-      ...new Set([
-        ...found.map((attention) => attention.widget),
-        ...(await installedAttentionWidgets(
-          config.rootDir,
-          rpc.wireAddonDeclarations.values(),
-          config.attentionFuncMetaJsonFile
-        )),
-      ]),
-    ].sort()
+    // The app's own first: a widget is declared once, so the first one runs it.
+    const byWidget = new Map<string, AttentionCall>()
+    for (const call of [
+      ...found.map(({ widget, every, timeout, exportedName }) => ({
+        widget,
+        every,
+        timeout,
+        rpcName: exportedName,
+      })),
+      ...(await installedAttentionCalls(
+        config.rootDir,
+        rpc.wireAddonDeclarations,
+        config.attentionFuncMetaJsonFile
+      )),
+    ]) {
+      if (!byWidget.has(call.widget)) byWidget.set(call.widget, call)
+    }
+    const calls = [...byWidget.values()].sort((a, b) =>
+      a.widget.localeCompare(b.widget)
+    )
+    const widgets = calls.map((call) => call.widget)
 
     const { attentionFunctionsFile, attentionSchemasFile } = config
     if (
@@ -55,7 +67,8 @@ export const pikkuAttentionScaffold = pikkuSessionlessFunc<void, boolean>({
       attentionFunctionsFile,
       serializeAttentionFunctions(
         (name) => getLeafImportPath(attentionFunctionsFile, name, config),
-        siblingSpecifier(attentionFunctionsFile, attentionSchemasFile)
+        siblingSpecifier(attentionFunctionsFile, attentionSchemasFile),
+        calls
       )
     )
     return true

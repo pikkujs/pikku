@@ -1,11 +1,13 @@
 import { pikkuState } from '../../pikku-state.js'
 import { attentionSettings } from './attention-config.js'
+import type { LeaseService } from '../../services/lease-service.js'
 import type { PikkuWire } from '../../types/core.types.js'
 import { attentionResultStore } from './attention-func-store.js'
 import type {
   AttentionFuncInput,
   AttentionResult,
   AttentionScore,
+  AttentionWidgets,
   PikkuAttentionFunc,
 } from './attention-func.types.js'
 
@@ -30,14 +32,15 @@ const assertScore = (widget: string, value: unknown) => {
  * outside 0..1, throws.
  */
 export const checkAttention = async (
-  attention: PikkuAttentionFunc,
+  widget: string,
+  attention: Pick<PikkuAttentionFunc, 'func'>,
   services: any,
   data: AttentionFuncInput,
   wire: PikkuWire
 ): Promise<AttentionOutcome> => {
   const found = await attention.func(services, data, wire)
   if (found === undefined || found === null) return { status: 'quiet' }
-  assertScore(attention.widget, found)
+  assertScore(widget, found)
   return { status: 'attention', score: found }
 }
 
@@ -60,14 +63,21 @@ export const storeAttention = async (
   return result
 }
 
-const registered = (widget: string) => {
-  const attention = pikkuState(null, 'attention', 'funcs').get(widget)
-  if (!attention) {
+/** The funcs registered in this process. */
+const registeredWidgets = (): AttentionWidgets =>
+  Object.fromEntries(pikkuState(null, 'attention', 'funcs'))
+
+const known = <Entry>(
+  widgets: Record<string, Entry>,
+  widget: string
+): Entry => {
+  const entry = widgets[widget]
+  if (entry === undefined) {
     throw new Error(
-      `No attention func is registered for widget '${widget}'. Declared: ${[...pikkuState(null, 'attention', 'funcs').keys()].join(', ') || 'none'}`
+      `No attention func is registered for widget '${widget}'. Declared: ${Object.keys(widgets).join(', ') || 'none'}`
     )
   }
-  return attention
+  return entry
 }
 
 /**
@@ -76,9 +86,10 @@ const registered = (widget: string) => {
  */
 export const getAttention = async <Widget extends string = string>(
   services: any,
-  input: { projectKey: string; widget: Widget }
+  input: { projectKey: string; widget: Widget },
+  widgets: Record<string, unknown> = registeredWidgets()
 ): Promise<AttentionResult<Widget> | undefined> => {
-  registered(input.widget)
+  known(widgets, input.widget)
   return attentionResultStore(services).get(
     input.projectKey,
     input.widget
@@ -93,6 +104,7 @@ const checkProject = async (
   services: any,
   wire: any,
   widget: string,
+  attention: Pick<PikkuAttentionFunc, 'func'>,
   projectKey: string,
   run: (check: Promise<AttentionOutcome>) => Promise<AttentionOutcome> = (
     check
@@ -101,7 +113,7 @@ const checkProject = async (
   let outcome: AttentionOutcome
   try {
     outcome = await run(
-      checkAttention(registered(widget), services, { projectKey }, wire)
+      checkAttention(widget, attention, services, { projectKey }, wire)
     )
   } catch (error: any) {
     outcome = { status: 'failed', error: error?.message ?? String(error) }
@@ -124,14 +136,19 @@ const appServices = (services: any) => {
 export const refreshAttention = async <Widget extends string = string>(
   services: any,
   wire: { rpc?: PikkuWire['rpc']; pikkuUserId?: string },
-  input: { projectKey: string; widget: Widget }
+  input: { projectKey: string; widget: Widget },
+  widgets: AttentionWidgets = registeredWidgets()
 ): Promise<AttentionResult<Widget> | undefined> => {
-  registered(input.widget)
+  const attention = known(widgets, input.widget)
   const app = appServices(services)
   await attentionResultStore(app).watch(input.projectKey, input.widget)
-  return checkProject(app, wire, input.widget, input.projectKey) as Promise<
-    AttentionResult<Widget>
-  >
+  return checkProject(
+    app,
+    wire,
+    input.widget,
+    attention,
+    input.projectKey
+  ) as Promise<AttentionResult<Widget>>
 }
 
 const UNIT_MS = { m: 60_000, h: 3_600_000, d: 86_400_000 } as const
@@ -152,7 +169,7 @@ const DUE_EARLY_MS = 30_000
 
 /** The most one check may take: its own `timeout`, else `every` capped by the setting. */
 const checkTimeoutMs = (
-  attention: PikkuAttentionFunc,
+  attention: Pick<PikkuAttentionFunc, 'every' | 'timeout'>,
   checkMaxTimeoutMs: number
 ): number => {
   if (typeof attention.timeout === 'number' && attention.timeout >= 1) {
@@ -162,6 +179,49 @@ const checkTimeoutMs = (
     everyMs(attention.every) ?? checkMaxTimeoutMs,
     checkMaxTimeoutMs
   )
+}
+
+/** Whether a stored run is old enough to be checked again, or there is none. */
+const isDue = (last: AttentionResult | undefined, interval: number) =>
+  !last ||
+  Date.now() - new Date(last.updatedAt).getTime() >= interval - DUE_EARLY_MS
+
+/** A lease outlives its check's timeout by this much, to cover storing the result. */
+const LEASE_SLACK_MS = 30_000
+
+/**
+ * Keeps other instances off a (project, widget) while this one checks it, when
+ * the app has a `leaseService`. `undefined` means another instance holds it.
+ * The result may have been stored between this tick reading it and the lease
+ * being free again, so it is read once more under the lease.
+ */
+const claimCheck = async (
+  services: any,
+  projectKey: string,
+  widget: string,
+  interval: number,
+  timeoutMs: number
+): Promise<{ release: () => Promise<void> } | undefined> => {
+  const leases: LeaseService | undefined = services.leaseService
+  if (!leases) return { release: async () => {} }
+  const lease = await leases.acquire(
+    // Printable: Postgres refuses a NUL byte in text. A widget id has no ':'.
+    `attention:${widget}:${projectKey}`,
+    crypto.randomUUID(),
+    Math.min(timeoutMs + LEASE_SLACK_MS, 2_147_483_647)
+  )
+  if (!lease) return undefined
+  const release = () => leases.release(lease)
+  if (
+    !isDue(
+      await attentionResultStore(services).get(projectKey, widget),
+      interval
+    )
+  ) {
+    await release()
+    return undefined
+  }
+  return { release }
 }
 
 /** Checks queued or running in this process, so a later tick does not start them again. */
@@ -191,21 +251,28 @@ const freeSlot = () => {
  */
 const checkDue = async (
   services: any,
-  wire: Pick<PikkuWire, 'rpc'>,
+  wire: Partial<Pick<PikkuWire, 'rpc'>>,
   widget: string,
+  attention: Pick<PikkuAttentionFunc, 'func'>,
   projectKey: string,
   key: string,
-  timeoutMs: number
+  timeoutMs: number,
+  releaseClaim: () => Promise<void>
 ) => {
   const controller = new AbortController()
   let timer: ReturnType<typeof setTimeout> | undefined
   let abandoned: Promise<unknown> | undefined
-  const release = () => void inFlight.delete(key)
+  const release = async () => {
+    inFlight.delete(key)
+    // An unreleased lease only runs out later than it needed to.
+    await releaseClaim().catch(() => {})
+  }
   try {
     await checkProject(
       services,
       { ...wire, signal: controller.signal },
       widget,
+      attention,
       projectKey,
       (check) => {
         return Promise.race([
@@ -227,8 +294,8 @@ const checkDue = async (
     clearTimeout(timer)
     // Only once the result is stored, and for an abandoned check once it
     // settles: released earlier, a later tick would start a second copy.
-    if (abandoned) abandoned.then(release, release)
-    else release()
+    if (abandoned) void abandoned.then(release, release)
+    else await release()
   }
 }
 
@@ -236,11 +303,13 @@ const checkDue = async (
  * The one attention timer's body. For every widget and every project that has
  * asked for it, checks those whose stored run is older than the func's `every`
  * (or that have none yet), at most `refreshConcurrency` at once across the
- * process. Returns how many it checked and stored.
+ * process. With a `leaseService`, instances sharing it never check the same
+ * one at once. Returns how many it checked and stored.
  */
 export const refreshDueAttention = async (
   services: any,
-  wire: Pick<PikkuWire, 'rpc'>
+  wire: Partial<Pick<PikkuWire, 'rpc'>>,
+  widgets: AttentionWidgets = registeredWidgets()
 ): Promise<number> => {
   const app = appServices(services)
   const store = attentionResultStore(app)
@@ -252,30 +321,47 @@ export const refreshDueAttention = async (
     )
   const checks: Array<Promise<number>> = []
 
-  for (const [widget, attention] of pikkuState(null, 'attention', 'funcs')) {
+  for (const [widget, attention] of Object.entries(widgets)) {
     const interval = everyMs(attention.every) ?? 0
     const timeoutMs = checkTimeoutMs(attention, settings.checkMaxTimeoutMs)
     try {
       for (const projectKey of await store.projectKeys(widget)) {
         const key = `${widget}\u0000${projectKey}`
         if (inFlight.has(key)) continue
-        const last = await store.get(projectKey, widget)
-        if (
-          last &&
-          Date.now() - new Date(last.updatedAt).getTime() <
-            interval - DUE_EARLY_MS
-        ) {
-          continue
-        }
+        if (!isDue(await store.get(projectKey, widget), interval)) continue
         if (inFlight.has(key)) continue
         inFlight.add(key)
         checks.push(
           (async () => {
             await takeSlot(settings.refreshConcurrency)
+            let claimed = false
             try {
-              await checkDue(app, wire, widget, projectKey, key, timeoutMs)
+              const claim = await claimCheck(
+                app,
+                projectKey,
+                widget,
+                interval,
+                timeoutMs
+              )
+              if (!claim) {
+                inFlight.delete(key)
+                return 0
+              }
+              claimed = true
+              await checkDue(
+                app,
+                wire,
+                widget,
+                attention,
+                projectKey,
+                key,
+                timeoutMs,
+                claim.release
+              )
               return 1
             } catch (error) {
+              // Once claimed, `checkDue` takes the key out itself.
+              if (!claimed) inFlight.delete(key)
               logFailure(widget, error)
               return 0
             } finally {

@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
+import type { AttentionFuncMeta } from '@pikku/core/attention-func'
 import { findSourceFiles } from '../../../utils/find-source-files.js'
 import { installedPackageDir } from '../../commands/meta-addons.js'
 import {
@@ -35,17 +36,25 @@ export const findProjectAttentionFuncs = async (config: {
   return { found, problems }
 }
 
+/** A widget the app runs, and the name its func is invoked by. */
+export type AttentionCall = {
+  widget: string
+  every: string
+  timeout?: number
+  rpcName: string
+}
+
 /**
- * The widget ids the wired addons declare, read from the attention metadata each
+ * The widgets the wired addons declare, read from the attention metadata each
  * one publishes. A remote addon contributes none: its funcs run on its host.
  */
-export const installedAttentionWidgets = async (
+export const installedAttentionCalls = async (
   rootDir: string,
-  declarations: Iterable<{ package: string; remote?: unknown }>,
+  declarations: Iterable<[string, { package: string; remote?: unknown }]>,
   metaFile: string
-): Promise<string[]> => {
-  const widgets: string[] = []
-  for (const declaration of declarations) {
+): Promise<AttentionCall[]> => {
+  const calls: AttentionCall[] = []
+  for (const [namespace, declaration] of declarations) {
     if (declaration.remote) continue
     const dir = installedPackageDir(rootDir, declaration.package)
     if (!dir) continue
@@ -60,9 +69,18 @@ export const installedAttentionWidgets = async (
         if ((error as NodeJS.ErrnoException).code === 'ENOENT') continue
         throw error
       }
-      widgets.push(...Object.keys(JSON.parse(source).attentionFuncsMeta ?? {}))
+      const meta: AttentionFuncMeta =
+        JSON.parse(source).attentionFuncsMeta ?? {}
+      for (const [widget, declared] of Object.entries(meta)) {
+        calls.push({
+          widget,
+          every: declared.every,
+          timeout: declared.timeout,
+          rpcName: `${namespace}:${declared.exportedName}`,
+        })
+      }
       break
     }
   }
-  return widgets
+  return calls
 }

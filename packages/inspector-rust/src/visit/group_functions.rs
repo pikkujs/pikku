@@ -109,7 +109,8 @@ impl Context<'_> {
         let is_scenario = wrapper == "pikkuScenario";
         let is_webhook_receive = wrapper == "pikkuWebhookReceive";
         let is_subscribe = wrapper == "pikkuSubscribeFunc";
-        // Run from the object the app exports, never by name, so it has no contract.
+        // Its contract is fixed, and its types live in @pikku/core where no schema
+        // would be generated for them, so it is declared here.
         let is_attention = wrapper == "pikkuAttentionFunc";
         if !wrapper.starts_with("pikku") {
             return;
@@ -466,6 +467,8 @@ impl Context<'_> {
         let mut input_types: Vec<P<Type>> = Vec::new();
         let list_config = if is_list_func { self.resolve_list_config(node) } else { None };
         if is_attention {
+            input_names = vec![format!("{capitalized}Input")];
+            self.types_map().add_custom_type(&input_names[0], "{ projectKey: string }", vec![]);
         } else if input_schema_ref.is_some() {
             input_names = vec![format!("{capitalized}Input")];
             self.state.schema_lookup.set(input_names[0].clone(), input_schema_ref.clone().unwrap());
@@ -493,6 +496,12 @@ impl Context<'_> {
         }
 
         if is_attention {
+            output_names = vec![format!("{capitalized}Output")];
+            self.types_map().add_custom_type(
+                &output_names[0],
+                "{ score: number; verdict?: unknown; reason?: string; impact?: number; since?: string } | null",
+                vec![],
+            );
         } else if output_schema_ref.is_some() {
             output_names = vec![format!("{capitalized}Output")];
             self.state.schema_lookup.set(output_names[0].clone(), output_schema_ref.clone().unwrap());
@@ -729,7 +738,7 @@ impl Context<'_> {
             expose,
             remote,
             mcp_enabled,
-            not_rpc: is_scenario_step || is_webhook_receive || is_subscribe || is_attention || gate.is_some(),
+            not_rpc: is_scenario_step || is_webhook_receive || is_subscribe || gate.is_some(),
             versioned: version != 0,
         });
     }

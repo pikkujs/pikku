@@ -396,6 +396,11 @@ export const createLocalServices = async (
           warnLogger
         )
       : undefined) ?? new InMemoryCacheService({ maxEntries: config.cache?.maxEntries })
+  // Shared through the database, so every instance sees which projects asked
+  // for attention; leases keep two of them off the same check.
+  const attentionResults = kysely
+    ? await initOrWarn(new KyselyAttentionResultStore(kysely), 'attentionResults', warnLogger)
+    : undefined
   const analyticsSinks = hostAnalyticsSinks ?? createAnalyticsSinks()
   const analyticsDatabase = kysely
     ? await initOrWarn(new KyselyAnalyticsService(kysely), 'analyticsSinks', warnLogger)
@@ -507,6 +512,7 @@ ${localCLI ? cliOnlyServices : ''}    queueService,
     ...(virtualUserScheduleStore ? { virtualUserScheduleStore } : {}),
     cache,
     ...(featureFlags ? { featureFlags } : {}),
+    ...(attentionResults ? { attentionResults } : {}),
     analyticsSinks,
     ...(kysely ? { kysely } : {}),
     ...hostServices,
@@ -604,6 +610,7 @@ export const serializeLocalServices = ({
   KyselyAgentRunStateService,
   KyselyAgentStorageService,
   KyselyAnalyticsService,
+  KyselyAttentionResultStore,
   KyselyCacheService,
   KyselyFeatureFlagStore,
   KyselyIncomingWebhookService,

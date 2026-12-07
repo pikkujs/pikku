@@ -309,6 +309,18 @@ export interface PikkuRateLimitTable {
   resetAt: number
 }
 
+/** A project that asked for a widget's attention, and its latest check. */
+export interface PikkuAttentionTable {
+  widget: string
+  projectKey: string
+  status: string | null
+  /** JSON text. */
+  score: string | null
+  error: string | null
+  /** Epoch milliseconds on this process's clock. */
+  updatedAt: number | null
+}
+
 /** One cached JSON value and when it expires. */
 export interface PikkuCacheTable {
   key: string
@@ -547,6 +559,7 @@ export interface KyselyPikkuDB {
   pikkuLease: PikkuLeaseTable
   pikkuRateLimit: PikkuRateLimitTable
   pikkuCache: PikkuCacheTable
+  pikkuAttention: PikkuAttentionTable
   pikkuKey: PikkuKeyTable
   channels: ChannelsTable
   channelSubscriptions: ChannelSubscriptionsTable

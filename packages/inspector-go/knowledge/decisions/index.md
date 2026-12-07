@@ -16,6 +16,6 @@ A rule that was chosen, and what it rules out.
 - [Zod schemas convert in QuickJS inside the binary, Node only as a fallback](zod-schemas-convert-in-quickjs.md) — esbuild bundles the schema modules with stubbed package imports and QuickJS runs the real z.toJSONSchema; a schema that touches a stub goes to Node, or is an error without it
 - [A wire* call inside a function is a build error (PKU367)](wirings-are-top-level.md) — One setup-sweep visitor refuses every Pikku wire* call that has an enclosing function, instead of each wire visitor checking for itself
 - [A list function's input schema is generated from ListInput, and generated unknown or never is PKU492](a-list-function-input-schema-is-generated-from-listinput.md) — group_functions reads the real ListInput<F, S> off the pikkuListFunc call and CheckGenerated flags any unknown or never node the source did not declare
-- [An attention func is analysed but is not an RPC and has no contract](an-attention-func-is-not-an-rpc.md) — pikkuAttentionFunc keeps function meta, so its body is checked, but gets no RPC entry and no input or output schema
+- [An attention func is invoked by name, with a contract the inspector declares](an-attention-func-is-invoked-by-name.md) — pikkuAttentionFunc is an internal RPC, never exposed, whose input and output types the inspector writes itself
 
 <!-- /pikku:knowledge-index -->
