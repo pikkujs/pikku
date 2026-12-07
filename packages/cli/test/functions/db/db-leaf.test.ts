@@ -76,6 +76,24 @@ export const tables = defineTables({
     assert.equal(existsSync(dbLeafFile(outDir)), true)
   })
 
+  test('a redirected outDir still loads: the alias keeps pointing at .pikku', async () => {
+    const dir = project()
+    mkdirSync(join(dir, 'db'))
+    writeFileSync(
+      join(dir, 'db', 'tables.ts'),
+      `import { defineTables } from '#pikku/db'
+export const tables = defineTables({
+  item: { columns: { id: { type: 'key', primaryKey: true } } },
+})
+`
+    )
+    const unit = join(dir, 'unit', '.pikku')
+    const loaded = await loadTableDeclaration(dir, unit)
+    assert.deepEqual(Object.keys(loaded!.schema.tables), ['item'])
+    assert.equal(existsSync(dbLeafFile(unit)), true)
+    assert.equal(existsSync(dbLeafFile(join(dir, '.pikku'))), true)
+  })
+
   test('a project with no db/tables.ts gets no leaf from the load', async () => {
     const dir = project()
     assert.equal(await loadTableDeclaration(dir, join(dir, '.pikku')), null)

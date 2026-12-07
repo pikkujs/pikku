@@ -1,5 +1,5 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
-import { join, relative } from 'node:path'
+import { basename, join, relative } from 'node:path'
 import type {
   ColumnAnnotation,
   ColumnConstraints,
@@ -297,6 +297,10 @@ export async function loadTableDeclaration(
   // `db/tables.ts` imports `defineTables` from `#pikku/db`, and this load is
   // what writes the rest of the generated tree, so the leaf cannot wait for it.
   ensureDbLeaf(outDir)
+  // `#pikku/*` keeps resolving into `<rootDir>/.pikku` when `--outDir` sends the
+  // output elsewhere, so the leaf has to be there too.
+  const addon = basename(outDir) === 'addon' ? 'addon' : ''
+  ensureDbLeaf(join(rootDir, '.pikku', addon))
 
   let exported: unknown
   try {

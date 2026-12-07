@@ -70,7 +70,7 @@ export const LEAF_EDITORIAL: Record<string, LeafEditorial> = {
   },
   db: {
     step: 'create a function',
-    skill: 'pikku-kysely',
+    skill: ['pikku-kysely', 'pikku-addon'],
     summary:
       'Declares the tables a project keeps, in `db/tables.ts`: `defineTables` and the column types it takes. `pikku db generate` writes the SQL from the declaration and `pikku db migrate` applies it and regenerates the types.',
   },
