@@ -50,6 +50,7 @@ type ScaffoldGenerator =
   | 'pikkuPublicRPC'
   | 'pikkuAnalytics'
   | 'pikkuCors'
+  | 'pikkuAttentionScaffold'
   | 'pikkuFeatureFlagsScaffold'
   | 'pikkuOtlpRunsScaffold'
   | 'pikkuAdminFunctions'
@@ -75,6 +76,11 @@ const scaffoldFiles = (
   // lock alike, so the one generator is queued for whichever needs it.
   if (config.corsOriginsFile)
     files.push({ file: config.corsOriginsFile, generator: 'pikkuCors' })
+  if (config.scaffold?.attention && config.attentionVariablesFile)
+    files.push({
+      file: config.attentionVariablesFile,
+      generator: 'pikkuAttentionScaffold',
+    })
   if (config.scaffold?.featureFlags && config.featureFlagsFile)
     files.push({
       file: config.featureFlagsFile,
@@ -365,6 +371,13 @@ export const allWorkflow = pikkuWorkflowComplexFunc<void, void>({
           case 'pikkuCors':
             await workflow.do('Scaffold pikkuCors', 'pikkuCors', null)
             break
+          case 'pikkuAttentionScaffold':
+            await workflow.do(
+              'Scaffold pikkuAttentionScaffold',
+              'pikkuAttentionScaffold',
+              null
+            )
+            break
           case 'pikkuFeatureFlagsScaffold':
             await workflow.do(
               'Scaffold pikkuFeatureFlagsScaffold',
@@ -534,6 +547,7 @@ export const allWorkflow = pikkuWorkflowComplexFunc<void, void>({
       workflow.do('Graph wirings', 'pikkuGraphWirings', null),
       workflow.do('Public RPC', 'pikkuPublicRPC', null),
       workflow.do('CORS scaffold', 'pikkuCors', null),
+      workflow.do('Attention scaffold', 'pikkuAttentionScaffold', null),
       workflow.do('Analytics ingest', 'pikkuAnalytics', null),
       workflow.do('Feature flag wire', 'pikkuFeatureFlagsScaffold', null),
       workflow.do('Live runs scaffold', 'pikkuOtlpRunsScaffold', null),

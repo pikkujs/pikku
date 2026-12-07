@@ -24,6 +24,7 @@ const scaffoldFiles = (config: PikkuCLIConfig): (string | undefined)[] => {
     config.analyticsOriginFile,
     config.corsFile,
     config.corsOriginsFile,
+    config.attentionVariablesFile,
     config.featureFlagsFile,
     config.otlpRunsFile,
     config.meshRpcWorkersFile,

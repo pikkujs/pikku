@@ -27,6 +27,7 @@ const SCAFFOLD = obj({
   analytics: 'any',
   cors: 'any',
   featureFlags: 'any',
+  attention: 'any',
   otlpRuns: 'any',
   admin: 'any',
   scenarios: 'any',

@@ -90,7 +90,7 @@ The schedule refreshes the projects that have asked (through `refreshAttention`)
 
 ## Tuning
 
-A scheduled refresh is cut off if it hangs, and checks a few projects at once. None of that is fixed in code: set these variables, set `config.attention`, or leave them for the defaults. The order is variable, then `config.attention`, then default; a blank or out-of-range value counts as unset. The variables are listed in Studio only when `pikku-admin` is installed; without it they and the defaults still apply.
+A scheduled refresh is cut off if it hangs, and checks a few projects at once. None of that is fixed in code: set these variables, set `config.attention`, or leave them for the defaults. The order is variable, then `config.attention`, then default; a blank or out-of-range value counts as unset. Set `scaffold.attention: true` in the app's `pikku.config.json` to declare the variables, so they are listed in Studio and validated; this covers the app's own attention funcs and those of its addons. Without it the variables and defaults still apply.
 
 | Variable                        | Default  | What it does                                                                                 |
 | ------------------------------- | -------- | -------------------------------------------------------------------------------------------- |

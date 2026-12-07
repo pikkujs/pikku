@@ -935,6 +935,7 @@ const _getPikkuCLIConfig = async (
       analytics: 'analyticsFile',
       cors: 'corsFile',
       featureFlags: 'featureFlagsFile',
+      attention: 'attentionVariablesFile',
       otlpRuns: 'otlpRunsFile',
       agent: 'publicAgentFile',
       admin: 'adminFunctionsFile',
@@ -1047,6 +1048,13 @@ const _getPikkuCLIConfig = async (
       result.analyticsOriginFile = join(
         dirname(result.analyticsFile),
         'analytics-origin.gen.ts'
+      )
+    }
+    if (result.scaffold?.attention && !result.attentionVariablesFile) {
+      result.attentionVariablesFile = join(
+        resolvedScaffoldDir,
+        'attention',
+        'attention-variables.gen.ts'
       )
     }
     if (result.scaffold?.featureFlags && !result.featureFlagsFile) {

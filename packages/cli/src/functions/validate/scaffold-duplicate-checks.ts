@@ -72,6 +72,13 @@ export const SCAFFOLD_OUTPUTS: ReadonlyArray<{
     'feature-flags.gen.ts',
     true,
   ],
+  [
+    'attention',
+    'attentionVariablesFile',
+    'attention',
+    'attention-variables.gen.ts',
+    true,
+  ],
   ['otlpRuns', 'otlpRunsFile', 'otlp', 'otlp-runs.gen.ts', true],
   ['agent', 'publicAgentFile', 'agent', 'agent.gen.ts', true],
   ['agent', 'publicAgentSchemasFile', 'agent', 'agent.schemas.gen.ts', false],
