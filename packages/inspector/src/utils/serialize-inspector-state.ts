@@ -237,6 +237,10 @@ export interface SerializableInspectorState {
     definitions: InspectorState['keyPairs']['definitions']
     files: string[]
   }
+  caches: {
+    definitions: InspectorState['caches']['definitions']
+    files: string[]
+  }
   scopes: {
     definitions: InspectorState['scopes']['definitions']
     files: string[]
@@ -498,6 +502,10 @@ export function serializeInspectorState(
       definitions: state.keyPairs.definitions,
       files: Array.from(state.keyPairs.files),
     },
+    caches: {
+      definitions: state.caches.definitions,
+      files: Array.from(state.caches.files),
+    },
     scopes: {
       definitions: state.scopes.definitions,
       files: Array.from(state.scopes.files),
@@ -737,6 +745,10 @@ export function deserializeInspectorState(
     keyPairs: {
       definitions: data.keyPairs?.definitions || [],
       files: new Set(data.keyPairs?.files || []),
+    },
+    caches: {
+      definitions: data.caches?.definitions || [],
+      files: new Set(data.caches?.files || []),
     },
     scopes: {
       definitions: data.scopes?.definitions || [],

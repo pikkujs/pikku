@@ -31,6 +31,7 @@ export type PlatformImports = {
   cfImports: string[]
   needsD1: boolean
   needsQueue: boolean
+  needsCache: boolean
   needsWorkflow: boolean
   needsAgent: boolean
 }
@@ -212,6 +213,10 @@ export class CloudflareProviderAdapter implements ProviderAdapter {
     extraImports: string[] = []
   ): PlatformImports {
     const needsQueue = unit.services.some((s) => s.capability === 'queue')
+    // Matched by name: other services may map to the same `kv` capability.
+    const needsCache = unit.services.some(
+      (s) => s.sourceServiceName === 'cache'
+    )
     const needsWorkflow = unit.services.some(
       (s) => s.capability === 'workflow-state'
     )
@@ -221,6 +226,7 @@ export class CloudflareProviderAdapter implements ProviderAdapter {
 
     const cfImports = [...extraImports]
     if (needsQueue) cfImports.push('CloudflareQueueService')
+    if (needsCache) cfImports.push('CloudflareKVCacheService')
     if (needsAgent)
       cfImports.push(
         'CloudflareAgentStorageService',
@@ -232,6 +238,7 @@ export class CloudflareProviderAdapter implements ProviderAdapter {
       cfImports,
       needsD1: needsAgent,
       needsQueue,
+      needsCache,
       needsWorkflow,
       needsAgent,
     }
@@ -387,6 +394,12 @@ export class CloudflareProviderAdapter implements ProviderAdapter {
       ...(platform.needsQueue
         ? [`import { CloudflareQueueService } from '@pikku/cloudflare/queue'`]
         : []),
+      ...(platform.needsCache
+        ? [
+            `import { CloudflareKVCacheService } from '@pikku/cloudflare/kv-cache'`,
+            `import type { KVNamespace } from '@cloudflare/workers-types'`,
+          ]
+        : []),
       ...(platform.needsD1
         ? [
             `import { ${[
@@ -449,6 +462,12 @@ export class CloudflareProviderAdapter implements ProviderAdapter {
         : []),
       ...(platform.needsQueue
         ? [`import { CloudflareQueueService } from '@pikku/cloudflare/queue'`]
+        : []),
+      ...(platform.needsCache
+        ? [
+            `import { CloudflareKVCacheService } from '@pikku/cloudflare/kv-cache'`,
+            `import type { KVNamespace } from '@cloudflare/workers-types'`,
+          ]
         : []),
       ...(platform.needsD1
         ? [
@@ -543,6 +562,12 @@ export class CloudflareProviderAdapter implements ProviderAdapter {
       `import { CloudflareDeploymentService } from '@pikku/cloudflare/deployment'`,
       ...(platform.needsQueue
         ? [`import { CloudflareQueueService } from '@pikku/cloudflare/queue'`]
+        : []),
+      ...(platform.needsCache
+        ? [
+            `import { CloudflareKVCacheService } from '@pikku/cloudflare/kv-cache'`,
+            `import type { KVNamespace } from '@cloudflare/workers-types'`,
+          ]
         : []),
       ...(platform.needsD1
         ? [
@@ -661,6 +686,11 @@ export class CloudflareProviderAdapter implements ProviderAdapter {
     if (platform.needsQueue) {
       lines.push(`  services.queueService = new CloudflareQueueService(env)`)
     }
+    if (platform.needsCache) {
+      lines.push(
+        `  if (env.KV) services.cache = new CloudflareKVCacheService(env.KV as KVNamespace)`
+      )
+    }
     if (platform.needsWorkflow) {
       lines.push(
         `  if (env.WORKFLOW_DO) {`,
@@ -716,6 +746,11 @@ export class CloudflareProviderAdapter implements ProviderAdapter {
     ]
     if (platform.needsQueue) {
       lines.push(`  services.queueService = new CloudflareQueueService(env)`)
+    }
+    if (platform.needsCache) {
+      lines.push(
+        `  if (env.KV) services.cache = new CloudflareKVCacheService(env.KV as KVNamespace)`
+      )
     }
     if (platform.needsWorkflow) {
       lines.push(

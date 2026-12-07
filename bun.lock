@@ -2246,6 +2246,26 @@
         "tsx": "^4.23.15",
       },
     },
+    "verifiers/cache": {
+      "name": "@pikku/verifiers-cache",
+      "dependencies": {
+        "@pikku/core": "workspace:*",
+        "@pikku/kysely": "workspace:*",
+        "@pikku/redis": "workspace:*",
+        "@pikku/schema-cfworker": "workspace:*",
+        "better-sqlite3": "^13.2.0",
+        "ioredis": "^6.1.1",
+        "kysely": "^0.29.9",
+        "zod": "^4",
+      },
+      "devDependencies": {
+        "@pikku/cli": "workspace:*",
+        "@standard-schema/spec": "^1.1.0",
+        "@types/better-sqlite3": "^9.6.0",
+        "@types/node": "^26",
+        "tsx": "^4.23.15",
+      },
+    },
     "verifiers/ci": {
       "name": "@pikku/verifiers-ci",
       "dependencies": {
@@ -4148,6 +4168,8 @@
     "@pikku/verifiers-binary": ["@pikku/verifiers-binary@workspace:verifiers/binary"],
 
     "@pikku/verifiers-bun-server": ["@pikku/verifiers-bun-server@workspace:verifiers/bun-server"],
+
+    "@pikku/verifiers-cache": ["@pikku/verifiers-cache@workspace:verifiers/cache"],
 
     "@pikku/verifiers-ci": ["@pikku/verifiers-ci@workspace:verifiers/ci"],
 

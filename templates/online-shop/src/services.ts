@@ -1,5 +1,6 @@
 import {
   IncomingWebhookService,
+  InMemoryCacheService,
   JsonConsoleLogger,
   LocalEmailService,
   LocalSecretService,
@@ -11,6 +12,7 @@ import { createAuditedKysely } from '@pikku/kysely'
 import { pikkuServices, pikkuWireServices } from '#pikku/setup'
 import { TypedSecretService } from '#pikku/secrets/pikku-secrets.gen.js'
 import { TypedVariablesService } from '#pikku/variables/pikku-variables.gen.js'
+import { TypedCacheService } from '#pikku/caches/pikku-caches.gen.js'
 import { CFWorkerSchemaService } from '@pikku/schema-cfworker'
 import { shopAnalyticsIdentity } from './analytics/identity.js'
 import type { Kysely } from 'kysely'
@@ -68,6 +70,10 @@ export const createSingletonServices = pikkuServices(
       emailService,
       audit,
       kysely,
+      cache: new TypedCacheService(
+        existingServices?.cache ??
+          new InMemoryCacheService({ maxEntries: config.cache?.maxEntries })
+      ),
       analyticsIdentity: shopAnalyticsIdentity,
       // Constructed once here rather than read per call: the payment provider's
       // credentials belong to service construction, and functions cannot reach

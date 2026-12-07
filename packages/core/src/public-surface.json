@@ -314,6 +314,15 @@
     "mintCookie",
     "randomDigits"
   ],
+  "./cache": [
+    "CACHE_MIN_TTL_SECONDS",
+    "InMemoryCacheService",
+    "assertCacheTtl",
+    "decodeCacheValue",
+    "defineCache",
+    "encodeCacheValue",
+    "validateAndBuildCacheDefinitionsMeta"
+  ],
   "./gateway": ["wireGateway"],
   "./cli": [
     "CLIError",
@@ -443,6 +452,7 @@
     "ConsoleLogger",
     "DEFAULT_WEBHOOK_RETRIES",
     "InMemoryAgentRunStateService",
+    "InMemoryCacheService",
     "InMemoryLeaseService",
     "InMemoryRateLimitService",
     "InMemorySessionStore",
@@ -472,6 +482,7 @@
     "SecretAccessDeniedError",
     "SecretHostNotAllowedError",
     "StubTracker",
+    "TypedCacheService",
     "TypedCredentialService",
     "TypedSecretService",
     "TypedVariablesService",
