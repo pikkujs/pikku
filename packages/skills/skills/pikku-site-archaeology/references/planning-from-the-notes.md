@@ -5,9 +5,21 @@ rules of the `pikku-changes` skill, and these on top:
 
 - The data change stores what `things-kept.md` and `forms.md` say, in the currency and languages `prices-and-languages.md` says,
   and the plan covers every form and page you found. The content the owner changes over time (events, prices and offers,
-  testimonials, articles, sections they update) is records in tables the data change creates (its body names them), seeded
-  with the original's content and read by the pages; never a catalogue written into code. Wording that does not change
-  (menu labels, buttons, footer) stays in the i18n messages.
+  testimonials, articles, sections they update) is records in tables the data change creates (its body names them), read
+  by the pages; never a catalogue written into code. Wording that does not change (menu labels, buttons, footer) stays in
+  the i18n messages.
+- **Each fact lives in one place.** What a page draws as a list (events with their dates and prices, testimonials,
+  articles) is records. Running prose is one text record per page section, edited as text, with its links inside it.
+  Never plan the same date, price, name or link both as a record and inside prose, and never code that swaps record
+  values into captured text. You decide which repeated blocks are such lists, from `content/index.json` and a few of the
+  `content/pages/<id>.json` files; name them, with the pages they come from, in the data change.
+- **Content is imported by a script, never typed and never seeded for development only.** The data change builds the
+  tables and an importer that reads `artifacts/references/<site>/content/` (see the pikku-site-clone skill) and creates
+  the records through the functions the owner area uses; running it twice changes nothing and it never overwrites an
+  edit. Say so in its body, with "Done when" it fills an empty database with every page of `content/index.json` and the
+  listed records. No change writes page text into `db/<engine>-dev-seed.sql`, messages or components, and no change's job
+  is to publish or sync content: each page change shows its own pages from the records.
+- Keep each change small enough to review at once: one that lists "all content, metadata, links and editing" is several.
 - An owner area in the same app: a `frontend` change with `"newPages": ["/admin", ...]` where the signed-in owner lists,
   adds, edits and removes those records and reads what the forms sent. It depends on the data change. Never a separate app.
   Those records, and what the forms sent, use the collection backend, within the limits in `pikku-changes`: the data change

@@ -2172,6 +2172,190 @@ export async function summariseBehaviour(out, root, recs, siblings = []) {
  * Then the pictures are downloaded (unless `opts.pictures === false`). `opts.chromium`: a playwright chromium to launch.
  */
 /**
+ * Runs in the page: what the page says, in the order it says it, as blocks. Only
+ * what a visitor sees (the page's own area, not its header and footer), so the
+ * rebuilt site can keep it as data instead of anyone typing it in again.
+ */
+export function extractContentInPage() {
+  const root = document.querySelector('main') || document.body
+  const SKIP = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'SVG', 'TEMPLATE', 'IFRAME', 'NAV', 'HEADER', 'FOOTER', 'SELECT', 'TEXTAREA'])
+  const hidden = (el) => {
+    if (el.getAttribute('aria-hidden') === 'true' || el.hidden) return true
+    const style = getComputedStyle(el)
+    return style.display === 'none' || style.visibility === 'hidden'
+  }
+  const clean = (text) => text.replace(/[​﻿]/g, '').replace(/\s+/g, ' ').trim()
+  const address = (el) => {
+    const href = el.getAttribute('href')
+    if (!href || href.startsWith('javascript:')) return null
+    try {
+      return new URL(href, document.baseURI).href
+    } catch {
+      return null
+    }
+  }
+  /** An element's words, its links and emphasis kept as Markdown. */
+  const inline = (el) => {
+    let out = ''
+    for (const node of el.childNodes) {
+      if (node.nodeType === 3) out += node.textContent
+      else if (node.nodeType === 1 && !SKIP.has(node.tagName.toUpperCase()) && !hidden(node)) {
+        const tag = node.tagName
+        if (tag === 'BR') out += '\n'
+        else if (tag === 'A' && address(node) && clean(node.textContent)) out += `[${clean(inline(node))}](${address(node)})`
+        else if ((tag === 'STRONG' || tag === 'B') && clean(node.textContent)) out += `**${clean(inline(node))}**`
+        else if ((tag === 'EM' || tag === 'I') && clean(node.textContent)) out += `*${clean(inline(node))}*`
+        else out += inline(node)
+      }
+    }
+    return out
+  }
+  const text = (el) => inline(el).split('\n').map(clean).filter(Boolean).join('\n')
+  const blocks = []
+  const push = (block) => {
+    const last = blocks[blocks.length - 1]
+    if (last && JSON.stringify(last) === JSON.stringify(block)) return
+    blocks.push(block)
+  }
+  const BLOCKS = 'h1,h2,h3,h4,h5,h6,p,ul,ol,div,section,article,figure,blockquote,table,form'
+  const walk = (el) => {
+    const tag = el.tagName.toUpperCase()
+    if (SKIP.has(tag) || hidden(el)) return
+    if (/^H[1-6]$/.test(tag)) {
+      const said = text(el)
+      if (said) push({ type: 'heading', level: Number(tag[1]), text: said })
+      return
+    }
+    if (tag === 'IMG') {
+      const src = el.currentSrc || el.getAttribute('src') || el.getAttribute('data-src')
+      if (src && !src.startsWith('data:')) push({ type: 'image', src: new URL(src, document.baseURI).href, alt: el.alt || '' })
+      return
+    }
+    if (tag === 'UL' || tag === 'OL') {
+      const items = [...el.children].filter((child) => child.tagName === 'LI' && !hidden(child)).map(text).filter(Boolean)
+      if (items.length) push({ type: 'list', ordered: tag === 'OL', items })
+      for (const img of el.querySelectorAll('img')) walk(img)
+      return
+    }
+    if (tag === 'A' && !el.querySelector(BLOCKS)) {
+      const label = clean(el.textContent) || el.getAttribute('aria-label') || ''
+      const url = address(el)
+      for (const img of el.querySelectorAll('img')) walk(img)
+      if (url && label) push({ type: 'link', label: clean(label), url })
+      return
+    }
+    if (tag === 'BUTTON') {
+      const label = clean(el.textContent)
+      if (label) push({ type: 'button', label })
+      return
+    }
+    // A leaf of text: nothing under it is a block of its own.
+    if (!el.querySelector(`${BLOCKS},img,button`)) {
+      const said = text(el)
+      if (said) push({ type: 'text', text: said })
+      return
+    }
+    let loose = ''
+    const flush = () => {
+      const said = loose.split('\n').map(clean).filter(Boolean).join('\n')
+      if (said) push({ type: 'text', text: said })
+      loose = ''
+    }
+    for (const node of el.childNodes) {
+      if (node.nodeType === 3) loose += node.textContent
+      else if (node.nodeType === 1) {
+        flush()
+        walk(node)
+      }
+    }
+    flush()
+  }
+  walk(root)
+  return { language: document.documentElement.lang || '', blocks }
+}
+
+/** A picture's downloaded file, matched by its address, or by its name when a host serves one picture at many sizes. */
+const pictureFileOf = (index) => {
+  const keyOf = (url) => {
+    try {
+      const { host, pathname } = new URL(url)
+      return `${host}${pathname.split('/v1/')[0]}`
+    } catch {
+      return url
+    }
+  }
+  const byKey = new Map()
+  for (const [url, found] of Object.entries(index)) if (found?.file) byKey.set(keyOf(url), found.file)
+  return (src) => index[src]?.file ?? byKey.get(keyOf(src)) ?? null
+}
+
+/**
+ * Writes what each captured page says to `content/pages/<id>.json` (path, title,
+ * description, language and its blocks in order, pictures named by their file)
+ * and lists them in `content/index.json`. Read from the saved HTML with scripts
+ * off, so it can be run again over a capture without visiting the site.
+ */
+export async function writeContent(out, opts = {}) {
+  const read = (name) => {
+    try {
+      return JSON.parse(readFileSync(join(out, name), 'utf8'))
+    } catch {
+      return null
+    }
+  }
+  const fileOf = pictureFileOf(read(join('pictures', 'index.json')) ?? {})
+  const pages = readdirSync(out)
+    .filter((name) => name.endsWith('.html'))
+    .map((name) => name.slice(0, -'.html'.length))
+    .map((id) => ({ id, meta: read(`${id}.json`) }))
+    .filter(({ meta }) => meta?.url)
+    .sort((a, b) => a.id.localeCompare(b.id))
+  const browser = opts.browser ?? (await launch(out, opts.chromium))
+  const dir = join(out, 'content', 'pages')
+  mkdirSync(dir, { recursive: true })
+  const index = []
+  try {
+    const context = await browser.newContext({ javaScriptEnabled: false, viewport: { width: 1440, height: 900 } })
+    for (const { id, meta } of pages) {
+      const page = await context.newPage()
+      const html = readFileSync(join(out, `${id}.html`), 'utf8')
+      // The saved page stands in for the address it came from; only its styles are fetched, to know what is hidden.
+      await page.route('**/*', (route) => {
+        const request = route.request()
+        if (request.url() === meta.url) return route.fulfill({ contentType: 'text/html; charset=utf-8', body: html })
+        return request.resourceType() === 'stylesheet' ? route.continue() : route.abort()
+      })
+      await page.goto(meta.url, { waitUntil: 'load', timeout: 30_000 }).catch(() => {})
+      const found = await page.evaluate(extractContentInPage)
+      await page.close()
+      const blocks = found.blocks.map((block) => (block.type === 'image' ? { ...block, file: fileOf(block.src) } : block))
+      const path = new URL(meta.url).pathname
+      const record = { id, path, url: meta.url, title: meta.title ?? '', description: meta.description ?? '', language: found.language, blocks }
+      writeFileSync(join(dir, `${id}.json`), JSON.stringify(record, null, 1))
+      index.push({
+        id,
+        path,
+        title: record.title,
+        file: `content/pages/${id}.json`,
+        blocks: blocks.length,
+        characters: blocks.reduce((sum, b) => sum + (b.text?.length ?? b.items?.join('').length ?? 0), 0),
+        pictures: blocks.filter((b) => b.type === 'image').length,
+        headings: blocks.filter((b) => b.type === 'heading').slice(0, 8).map((b) => b.text.slice(0, 80)),
+      })
+    }
+    await context.close()
+  } finally {
+    if (!opts.browser) {
+      await browser.close()
+      rmSync(resolve(out, '.browser'), { recursive: true, force: true })
+    }
+  }
+  writeFileSync(join(out, 'content', 'index.json'), JSON.stringify(index, null, 1))
+  writeReferenceManifest(out, index.map((page) => new URL(page.path, pages[0].meta.url).href))
+  return index
+}
+
+/**
  * A capture kept as one of the project's references (`artifacts/references/<id>/`)
  * says what it holds in `reference.json`. A later capture of some pages adds to
  * the pages already listed. A capture written anywhere else (the app's own pages,
@@ -2245,6 +2429,11 @@ export async function capture(out, urls, vps, tiles, jobs = 4, opts = {}) {
   writeFileSync(join(out, 'capture.json'), JSON.stringify(index, null, 1))
   writeReferenceManifest(out, urls)
   const got = opts.pictures === false ? null : await downloadPictures(out, opts)
+  // What the pages say, as data to import; a capture stays whole if this one step fails.
+  if (opts.content !== false)
+    await writeContent(out, opts).catch((error) =>
+      console.error(`content not written: ${error.message}. Run it again with: site_capture.mjs content ${out}`)
+    )
   return { pages: index, pictures: got }
 }
 
@@ -2668,6 +2857,9 @@ if (
       else urls.push(a)
     }
     await capture(out, urls, vps, tiles, jobs)
+  } else if (cmd === 'content') {
+    const index = await writeContent(rest[0])
+    console.log(`content: ${index.length} page(s), ${index.reduce((n, p) => n + p.characters, 0)} characters, in ${join(rest[0], 'content')}`)
   } else if (cmd === 'compare') {
     let only = null,
       width = null

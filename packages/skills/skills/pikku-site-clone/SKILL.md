@@ -42,6 +42,24 @@ its file. Each picture in `<page>.json` has its `file`. Only some pages: `--page
 It needs a browser: `PLAYWRIGHT_CHROMIUM_PATH` (or `PIKKU_CHROMIUM`) names the chrome binary when Playwright has none.
 If the command says there is no browser, use the text-only route at the end.
 
+## What the pages say is data
+
+The capture also writes what each page says to `$REF/content/`: `index.json` lists the pages (path, title, headings,
+how many characters and pictures), and `content/pages/<id>.json` holds one page: path, title, description, language and
+its `blocks` in order (headings, text with its links as Markdown, lists, links, buttons, pictures with their downloaded
+`file`). A capture without that folder gets it, without visiting the site again, from `node $SC content $REF`.
+
+**Nobody types that content, least of all you.** It goes into the app by a script that reads these files:
+
+- Never copy page text into a dev seed (`db/<engine>-dev-seed.sql` fills only a development database, so a published
+  site would be empty), into i18n messages, or into page components. Messages hold only wording the owner never edits:
+  menu labels, buttons, form labels, the footer.
+- The importer is code in the project that reads `$REF/content/` and creates each record through the same functions the
+  owner area uses, with a stable id from the page path and block, so running it again adds only what is missing and never
+  overwrites an edit. It runs once per environment. Pictures it uses go to the app's file storage the same way.
+- Check it by counts (pages, records, pictures) and by opening a few pages, not by reading all the content: reading it
+  costs more than anything else you do and puts mistakes into it.
+
 ## 2. Read it before you build
 
 Read the JSON files. `*.layout.json` says, per page and width, how many sections it has, how many columns
@@ -57,7 +75,9 @@ text it is on, and which pictures run edge to edge. That is the layout; the tile
 - Then style it from the same files: the main background, text colour and accent colours from `coloursByUse` go into the
   project's theme tokens, and the fonts from `fontsByUse` into its theme fonts. Heading sizes keep the original's proportion.
 - Same menu labels in the same order, same titles and descriptions, same headings in the same order with the same copy,
-  the same pictures: copy them from `$REF/pictures/` into the app's public folder and keep their proportions.
+  the same pictures, in their proportions. Titles, copy and the pictures of a page's content come from the records the
+  importer filled from `$REF/content/`; only the frame's own art (logo, icons, backgrounds) is copied into the app's
+  public folder.
 - Pages carry their content in the server-rendered HTML (data loaded on the server, not after the page loads).
 
 ## 4. Compare after every page
