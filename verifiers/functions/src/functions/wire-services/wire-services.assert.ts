@@ -34,6 +34,23 @@ describe('wire services verifier', () => {
     assert.equal(wireServicesBuilt(), before)
   })
 
+  test('an audited function gets the factory’s replacement for a singleton', async () => {
+    const meta = pikkuState(null, 'function', 'meta')
+    for (const [name, route, greeting] of [
+      ['auditedReadsSingletonsOnly', 'audited', 'Audited hello, audit!'],
+      [
+        'auditedThroughConstant',
+        'audited-constant',
+        'Audited hello, constant!',
+      ],
+    ] as const) {
+      assert.equal(meta[name]?.singletonServicesOnly, undefined)
+      const before = wireServicesBuilt()
+      assert.equal(await get(`/wire-services/${route}`), greeting)
+      assert.equal(wireServicesBuilt(), before + 1)
+    }
+  })
+
   test('a function reading a wire service builds them once per call', async () => {
     const before = wireServicesBuilt()
     assert.equal(typeof (await get('/wire-services/wire')), 'string')

@@ -65,8 +65,16 @@ let wireServicesBuildCount = 0
 export const wireServicesBuilt = (): number => wireServicesBuildCount
 
 export const createWireServices = pikkuWireServices(
-  async (_singletonServices, _session) => {
+  async (_singletonServices, wire) => {
     wireServicesBuildCount++
-    return { requestStamp: { id: crypto.randomUUID() } }
+    const requestStamp = { id: crypto.randomUUID() }
+    if (!wire.audit) {
+      return { requestStamp }
+    }
+    // As an audit factory wraps kysely: it replaces a singleton.
+    return {
+      requestStamp,
+      greetingStore: { greet: (name: string) => `Audited hello, ${name}!` },
+    }
   }
 )
