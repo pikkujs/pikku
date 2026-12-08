@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const SCRIPT = fileURLToPath(
-  new URL('../scripts/vendor-schemas.mjs', import.meta.url)
+  new URL('../../scripts/vendor-schemas.mjs', import.meta.url)
 )
 
 const runtimes = [

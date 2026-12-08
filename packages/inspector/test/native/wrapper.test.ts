@@ -7,13 +7,20 @@ import {
   getInitialInspectorState,
   serializeInspectorState,
 } from '@pikku/inspector'
-import { createRecordingLogger, replayDiagnostics } from '../src/diagnostics.js'
-import { InspectorBinaryError, runInspectorBinary } from '../src/run-binary.js'
-import { inspect } from '../src/inspect.js'
+import {
+  createRecordingLogger,
+  replayDiagnostics,
+} from '../../src/native/diagnostics.js'
+import {
+  InspectorBinaryError,
+  runInspectorBinary,
+} from '../../src/native/run-binary.js'
+import { inspect } from '../../src/native/inspect.js'
+import { setInspectorBinary } from '../../src/native/binary.js'
 import {
   INSPECTOR_PROTOCOL_VERSION,
   toAnalysisOptions,
-} from '../src/protocol.js'
+} from '../../src/native/protocol.js'
 
 const dir = mkdtempSync(join(tmpdir(), 'pikku-inspector-go-'))
 
@@ -163,16 +170,14 @@ describe('runInspectorBinary', () => {
 
 describe('inspect', () => {
   test('replays diagnostics and skips finalize when the binary finalized', async () => {
-    const previous = process.env.PIKKU_INSPECTOR_GO_BIN
-    const previousRs = process.env.PIKKU_INSPECTOR_RS_BIN
-    // either engine may be the default; the fake answers for both
-    process.env.PIKKU_INSPECTOR_GO_BIN = process.env.PIKKU_INSPECTOR_RS_BIN =
+    setInspectorBinary(
       fakeBinary(
         'finalized',
         output({
           diagnostics: [{ level: 'warn', code: 'PKU001', message: 'careful' }],
         })
       )
+    )
     try {
       const logger = createRecordingLogger()
       const state = await inspect(logger, ['a.ts'], { rootDir: '/project' })
@@ -184,10 +189,7 @@ describe('inspect', () => {
       assert.equal(state.stats?.projectFiles, 2)
       assert.ok(!('typesLookup' in state) && !('program' in state))
     } finally {
-      if (previous === undefined) delete process.env.PIKKU_INSPECTOR_GO_BIN
-      else process.env.PIKKU_INSPECTOR_GO_BIN = previous
-      if (previousRs === undefined) delete process.env.PIKKU_INSPECTOR_RS_BIN
-      else process.env.PIKKU_INSPECTOR_RS_BIN = previousRs
+      setInspectorBinary(undefined)
     }
   })
 })

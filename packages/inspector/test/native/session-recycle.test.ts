@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { chmodSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { InspectorSession } from '../src/session.js'
+import { InspectorSession } from '../../src/native/session.js'
 
 /** A `serve` that answers with its own pid and asks to be recycled on its second answer. */
 const fakeServe = (): string => {

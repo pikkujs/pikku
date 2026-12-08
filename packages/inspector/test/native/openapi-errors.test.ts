@@ -1,7 +1,7 @@
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { NotFoundError } from '@pikku/core/errors'
-import { withOpenAPIErrors } from '../src/openapi-errors.js'
+import { withOpenAPIErrors } from '../../src/native/openapi-errors.js'
 
 describe('withOpenAPIErrors', () => {
   test('adds the error registry, by class name, when OpenAPI is wanted', () => {

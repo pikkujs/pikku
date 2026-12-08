@@ -1,18 +1,18 @@
 import { after, before, describe, test } from 'node:test'
-import { availableEngines } from './test-engines.js'
-import { setInspectorEngine } from '../src/binary.js'
+import { availableEngines, engineBinary } from './test-engines.js'
+import { setInspectorBinary } from '../../src/native/binary.js'
 import assert from 'node:assert/strict'
-import { findWireRemoteAddonSpecs } from '../src/helpers.js'
+import { findWireRemoteAddonSpecs } from '../../src/native/helpers.js'
 
 const NAME = '@pikkustudio/addon-cloud-api'
 
 for (const engine of availableEngines()) {
   describe(`findWireRemoteAddonSpecs (${engine})`, () => {
     before(() => {
-      setInspectorEngine(engine)
+      setInspectorBinary(engineBinary(engine))
     })
     after(() => {
-      setInspectorEngine('go')
+      setInspectorBinary(undefined)
     })
 
     test('finds each literal with its range and line', () => {

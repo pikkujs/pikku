@@ -1,9 +1,7 @@
 import { join } from 'node:path'
-import { packageDir } from './binary.js'
-import type {
-  InspectorOptions,
-  SerializableInspectorState,
-} from '@pikku/inspector'
+import { sharedPackageDir } from './binary.js'
+import type { InspectorOptions } from '../types.js'
+import type { SerializableInspectorState } from '../utils/serialize-inspector-state.js'
 
 /**
  * The version of the stdin/stdout contract between this package and the
@@ -44,7 +42,7 @@ export type InspectorGoAnalysisOptions = Pick<
 
 /** The Node Zod converter this package ships, the binary's fallback. */
 export const vendorSchemaScript = (): string =>
-  join(packageDir(), 'scripts', 'vendor-schemas.mjs')
+  join(sharedPackageDir(), 'scripts', 'vendor-schemas.mjs')
 
 /** What `pikku-inspect --stdin` reads. */
 export interface InspectorGoInput {

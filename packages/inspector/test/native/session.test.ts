@@ -1,11 +1,11 @@
 import { after, before, describe, test } from 'node:test'
-import { availableEngines } from './test-engines.js'
-import { setInspectorEngine } from '../src/binary.js'
+import { availableEngines, engineBinary } from './test-engines.js'
+import { setInspectorBinary } from '../../src/native/binary.js'
 import assert from 'node:assert/strict'
 import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { InspectorSession } from '../src/session.js'
+import { InspectorSession } from '../../src/native/session.js'
 
 const project = (): string => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'pikku-session-')))
@@ -30,10 +30,10 @@ const project = (): string => {
 for (const engine of availableEngines()) {
   describe(`InspectorSession (${engine})`, () => {
     before(() => {
-      setInspectorEngine(engine)
+      setInspectorBinary(engineBinary(engine))
     })
     after(() => {
-      setInspectorEngine('go')
+      setInspectorBinary(undefined)
     })
 
     test('checks unsaved content, then the saved file, over one process', async () => {

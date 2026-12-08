@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import * as z from 'zod'
-import { findZodTransform } from '../../src/vendor/find-zod-transform.js'
+import { findZodTransform } from '../../../src/native/vendor/find-zod-transform.js'
 
 test('a schema with no transform is reported as clean', () => {
   assert.equal(findZodTransform(z.object({ id: z.string() })), undefined)

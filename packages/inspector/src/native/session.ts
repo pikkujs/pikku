@@ -1,6 +1,6 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import { createInterface } from 'node:readline'
-import { findInspectorBinary } from './binary.js'
+import { getInspectorBinary } from './binary.js'
 import { InspectorHelperError } from './helpers.js'
 
 export type TypeDiagnostic = {
@@ -37,7 +37,7 @@ export class InspectorSession {
   private readonly pending = new Map<number, Pending>()
   private nextId = 1
 
-  constructor(private readonly binary: () => string = findInspectorBinary) {}
+  constructor(private readonly binary: () => string = getInspectorBinary) {}
 
   /** Type-checks one file of the workspace at `root`; `content` stands in for the file on disk when given. */
   typeDiagnostics(

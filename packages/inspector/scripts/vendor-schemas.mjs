@@ -31,13 +31,13 @@ const register =
     : () => () => {}
 const z = await importFromPackage('zod')
 const { zodToTypeText } = await import(
-  pathToFileURL(PACKAGE + '/dist/vendor/zod-to-type-text.js').href
+  pathToFileURL(PACKAGE + '/dist/native/vendor/zod-to-type-text.js').href
 )
 const { findZodTransform } = await import(
-  pathToFileURL(PACKAGE + '/dist/vendor/find-zod-transform.js').href
+  pathToFileURL(PACKAGE + '/dist/native/vendor/find-zod-transform.js').href
 )
 const { declaredUnknownPathsOfZod } = await import(
-  pathToFileURL(PACKAGE + '/dist/vendor/declared-unknown-paths.js').href
+  pathToFileURL(PACKAGE + '/dist/native/vendor/declared-unknown-paths.js').href
 )
 const SCHEMA_TRANSFORM_NOT_SUPPORTED = 'PKU491'
 

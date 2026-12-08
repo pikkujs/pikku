@@ -1,16 +1,13 @@
 export { inspect } from './inspect.js'
 export {
-  findInspectorBinary,
-  executableName,
-  SUPPORTED_PLATFORMS,
+  setInspectorBinary,
+  getInspectorBinary,
+  locateBinary,
+  executableFileName,
+  sharedPackageDir,
   InspectorBinaryNotFoundError,
-  INSPECTOR_ENGINES,
-  ENGINES,
-  isInspectorEngine,
-  setInspectorEngine,
-  getInspectorEngine,
 } from './binary.js'
-export type { FindInspectorBinaryOptions, InspectorEngine } from './binary.js'
+export type { EngineBinarySpec, LocateBinaryOptions } from './binary.js'
 export { runInspectorBinary, InspectorBinaryError } from './run-binary.js'
 export { replayDiagnostics, createRecordingLogger } from './diagnostics.js'
 export { INSPECTOR_PROTOCOL_VERSION, toAnalysisOptions } from './protocol.js'

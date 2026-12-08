@@ -1,10 +1,8 @@
 import { spawn, spawnSync } from 'node:child_process'
-import {
-  parseRemoteAddonPackage,
-  type WireRemoteAddonSpec,
-} from '@pikku/inspector'
-import type { SurfaceEntrypoint } from '@pikku/inspector/surface'
-import { findInspectorBinary } from './binary.js'
+import { parseRemoteAddonPackage } from '../utils/remote-addon-sdk.js'
+import type { WireRemoteAddonSpec } from '../utils/find-wire-remote-addon-specs.js'
+import type { SurfaceEntrypoint } from '../surface/types.js'
+import { getInspectorBinary } from './binary.js'
 
 /**
  * The small read-only helpers the CLI uses outside an inspection, run in the
@@ -43,7 +41,7 @@ const unwrap = <T>(method: string, binary: string, stdout: string): T => {
 }
 
 const callSync = <T>(method: string, params: unknown): T => {
-  const binary = findInspectorBinary()
+  const binary = getInspectorBinary()
   const child = spawnSync(binary, ['helper', method], {
     input: JSON.stringify(params),
     encoding: 'utf8',
@@ -65,7 +63,7 @@ const callSync = <T>(method: string, params: unknown): T => {
 
 const call = <T>(method: string, params: unknown): Promise<T> =>
   new Promise((resolvePromise, reject) => {
-    const binary = findInspectorBinary()
+    const binary = getInspectorBinary()
     const child = spawn(binary, ['helper', method], {
       stdio: ['pipe', 'pipe', 'inherit'],
     })

@@ -1,4 +1,5 @@
-import type { ErrorCode, InspectorLogger } from '@pikku/inspector'
+import type { ErrorCode } from '../error-codes.js'
+import type { InspectorLogger } from '../types.js'
 import type {
   InspectorGoDiagnostic,
   InspectorGoValidationPass,

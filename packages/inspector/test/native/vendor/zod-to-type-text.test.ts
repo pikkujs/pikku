@@ -1,7 +1,7 @@
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { z } from 'zod'
-import { zodToTypeText } from '../../src/vendor/zod-to-type-text.js'
+import { zodToTypeText } from '../../../src/native/vendor/zod-to-type-text.js'
 
 /**
  * The expectations below were taken from what `zodToTs` + `ts.createPrinter()`

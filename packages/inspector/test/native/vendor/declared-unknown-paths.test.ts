@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import * as z from 'zod'
-import { declaredUnknownPathsOfZod } from '../../src/vendor/declared-unknown-paths.js'
+import { declaredUnknownPathsOfZod } from '../../../src/native/vendor/declared-unknown-paths.js'
 
 test('collects the places the schema wrote unknown or any', () => {
   const schema = z.object({

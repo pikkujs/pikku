@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url'
 
 const here = resolvePathForSrc(
   dirname(fileURLToPath(import.meta.url)),
-  '../src'
+  '../../src/native'
 )
 
 const withoutComments = (source: string) =>

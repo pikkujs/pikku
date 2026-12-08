@@ -1,12 +1,12 @@
 import { resolve } from 'node:path'
 import { performance } from 'node:perf_hooks'
-import {
-  deserializeInspectorState,
-  type InspectorLogger,
-  type InspectorOptions,
-  type InspectorState,
-} from '@pikku/inspector'
-import { findInspectorBinary } from './binary.js'
+import { deserializeInspectorState } from '../utils/serialize-inspector-state.js'
+import type {
+  InspectorLogger,
+  InspectorOptions,
+  InspectorState,
+} from '../types.js'
+import { getInspectorBinary } from './binary.js'
 import { runInspectorBinary } from './run-binary.js'
 import { replayDiagnostics } from './diagnostics.js'
 import { toAnalysisOptions, type InspectorGoInput } from './protocol.js'
@@ -27,7 +27,7 @@ export const inspect = async (
     routeFiles: routeFiles.map((file) => resolve(file)),
     options: withOpenAPIErrors(toAnalysisOptions(options)),
   }
-  const output = await runInspectorBinary(findInspectorBinary(), input)
+  const output = await runInspectorBinary(getInspectorBinary(), input)
   replayDiagnostics(logger, output.diagnostics, output.validationPass)
   if (output.error !== undefined || !output.state) {
     throw new Error(output.error ?? 'pikku-inspect returned no state')

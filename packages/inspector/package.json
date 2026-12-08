@@ -6,7 +6,7 @@
     "url": "git+https://github.com/pikkujs/pikku.git",
     "directory": "packages/inspector"
   },
-  "description": "The state Pikku's inspection produces \u2014 its types, serialization and the data helpers the CLI and the native inspector share",
+  "description": "The state Pikku's inspection produces — its types, serialization and the data helpers the CLI and the native inspector share",
   "author": "yasser.fadl@gmail.com",
   "license": "AGPL-3.0-only",
   "type": "module",
@@ -23,16 +23,24 @@
       "import": "./dist/surface/types.js",
       "default": "./dist/surface/types.js"
     },
+    "./native": {
+      "types": "./dist/native/index.d.ts",
+      "import": "./dist/native/index.js",
+      "default": "./dist/native/index.js"
+    },
     "./workflow-graph": {
       "types": "./dist/utils/workflow/graph/index.d.ts",
       "import": "./dist/utils/workflow/graph/index.js",
       "default": "./dist/utils/workflow/graph/index.js"
     },
-    "./package.json": "./package.json"
+    "./package.json": "./package.json",
+    "./protocol/*.json": "./protocol/*.json"
   },
   "files": [
     "dist",
-    "!dist/**/*.tsbuildinfo"
+    "!dist/**/*.tsbuildinfo",
+    "protocol",
+    "scripts/vendor-schemas.mjs"
   ],
   "scripts": {
     "tsc": "tsc",
@@ -47,14 +55,18 @@
   },
   "dependencies": {
     "@openapi-contrib/json-schema-to-openapi-schema": "^4.3.4",
-    "@pikku/harness": "^0.12.1"
+    "@pikku/harness": "^0.12.1",
+    "tsx": "^4.23.15",
+    "zod": "^4.6.7"
   },
   "peerDependencies": {
     "@pikku/core": "^0.12.165"
   },
   "devDependencies": {
     "@pikku/core": "^0.12.165",
-    "@types/node": "^26.6.11"
+    "@types/node": "^26.6.11",
+    "ajv": "^8.20.0",
+    "tinyglobby": "^0.2.17"
   },
   "engines": {
     "node": ">=24"

@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { glob } from 'tinyglobby'
-import type { InspectorOptions } from '@pikku/inspector'
+import type { InspectorOptions } from '../types.js'
 
 // Never a project's own source, whatever `ignoreFiles` names: the CLI skips
 // these directories in every project (SKIP_DIRS).

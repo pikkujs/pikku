@@ -3,12 +3,12 @@ import assert from 'node:assert/strict'
 import { readdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { createRecordingLogger } from '../src/diagnostics.js'
-import { inspect } from '../src/inspect.js'
+import { createRecordingLogger } from '../../src/native/diagnostics.js'
+import { inspect } from '../../src/native/inspect.js'
 import { availableEngines, withEngine } from './test-engines.js'
 
 const root = resolve(
-  fileURLToPath(new URL('../src', import.meta.url)),
+  fileURLToPath(new URL('../../src', import.meta.url)),
   '../../../inspector-parity/fixtures/scenario_virtual_users'
 )
 const files = readdirSync(join(root, 'src'))

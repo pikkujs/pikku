@@ -1,8 +1,14 @@
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readSyntaxErrors } from '../src/helpers.js'
+import { before, after } from 'node:test'
+import { readSyntaxErrors } from '../../src/native/helpers.js'
+import { setInspectorBinary } from '../../src/native/binary.js'
+import { anyEngineBinary } from './test-engines.js'
 
 describe('readSyntaxErrors', () => {
+  before(() => setInspectorBinary(anyEngineBinary()))
+  after(() => setInspectorBinary(undefined))
+
   test('valid TypeScript has no parse errors', () => {
     assert.deepEqual(readSyntaxErrors('async function f(){ return 1 }'), [])
   })
