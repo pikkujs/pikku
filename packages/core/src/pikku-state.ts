@@ -142,6 +142,7 @@ const createEmptyPackageState = (): PikkuPackageState => ({
     toolsMeta: {} as MCPToolMeta,
     prompts: new Map(),
     promptsMeta: {} as MCPPromptMeta,
+    wireNames: undefined,
   },
   agent: {
     agents: new Map(),

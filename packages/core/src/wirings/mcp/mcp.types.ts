@@ -52,6 +52,11 @@ export type MCPResourceMeta = Record<
      * by this key, so each endpoint's manifest lists only its own.
      */
     surface?: string
+    /**
+     * How the name is spelled on the wire, assigned at codegen over the whole
+     * registry. Absent in metadata generated before it was recorded.
+     */
+    wireName?: string
   }
 >
 
@@ -69,6 +74,11 @@ export type MCPToolMeta = Record<
      * by this key, so each endpoint's manifest lists only its own.
      */
     surface?: string
+    /**
+     * How the name is spelled on the wire, assigned at codegen over the whole
+     * registry. Absent in metadata generated before it was recorded.
+     */
+    wireName?: string
   }
 >
 
@@ -91,7 +101,22 @@ export type MCPPromptMeta = Record<
      * by this key, so each endpoint's manifest lists only its own.
      */
     surface?: string
+    /**
+     * How the name is spelled on the wire, assigned at codegen over the whole
+     * registry. Absent in metadata generated before it was recorded.
+     */
+    wireName?: string
   }
+>
+
+/**
+ * Wire name -> registered name for each target type, holding only the targets
+ * whose wire name differs from their registered one. Emitted at codegen next to
+ * the metadata, so a call is resolved without re-deriving the assignment.
+ */
+export type MCPWireNames = Record<
+  'tool' | 'resource' | 'prompt',
+  Record<string, string>
 >
 
 /** The configuration `wireMCPResource` takes. */
