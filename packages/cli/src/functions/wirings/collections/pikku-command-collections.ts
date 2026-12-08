@@ -10,6 +10,8 @@ import {
 } from '../../db/addon-declarations.js'
 import { verifyCollectionHandlers } from './collection-addon.js'
 import { collectionFiles, loadCollectionsModel } from './collection-project.js'
+import { detectDatabaseDialect } from '../../../utils/database-dialect.js'
+import { collectionStampSource } from '../../db/collection-stamp.js'
 import { serializeCollectionFunctions } from './serialize-collection-functions.js'
 import { serializeCollectionRuntime } from './serialize-collection-runtime.js'
 import { serializeCollectionSchemas } from './serialize-collection-schemas.js'
@@ -67,6 +69,14 @@ export const pikkuCollection = pikkuSessionlessFunc<void, boolean>({
           errorLeaf: leaf(files.functions, 'error'),
           schemas: sibling(files.schemas),
           runtime: sibling(files.runtime),
+          stamp: collectionStampSource(
+            config.db?.engine ??
+              (await detectDatabaseDialect(
+                config.rootDir,
+                config.sourceDirs,
+                logger
+              ))
+          ),
           checkModule: (module) => sibling(join(config.rootDir, module)),
         },
         [...schemas.matchAll(/^export const (\w+)/gm)].map((m) => m[1]!)

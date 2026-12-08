@@ -33,6 +33,7 @@ const serialize = (model = build()) =>
       errorLeaf: '#pikku/error',
       schemas: './collections.schemas.gen.js',
       runtime: './collection-runtime.gen.js',
+      stamp: 'new Date().toISOString()',
       checkModule: (module) => `../../../${module.replace(/ts$/, 'js')}`,
     },
     []

@@ -204,6 +204,7 @@ describe("an app's opt-in", () => {
         errorLeaf: '#pikku/error',
         schemas: './s.js',
         runtime: './r.js',
+        stamp: 'new Date().toISOString()',
         checkModule: (module) => module,
       },
       []
