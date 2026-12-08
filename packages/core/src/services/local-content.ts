@@ -1,5 +1,5 @@
 import { createReadStream, createWriteStream, promises } from 'fs'
-import { randomUUID } from 'crypto'
+import { createHmac, randomBytes, randomUUID, timingSafeEqual } from 'crypto'
 import { mkdir, readFile, readdir, rename, rm } from 'fs/promises'
 import { resolve, normalize, sep } from 'path'
 import type {
@@ -16,6 +16,8 @@ import type {
   UploadURLResult,
   WriteFileArgs,
 } from '@pikku/core/services'
+import { getRelativeTimeOffsetFromNow } from '../utils.js'
+import type { RelativeTimeInput } from '../utils.js'
 import { pipeline } from 'stream/promises'
 import { Transform, type Readable } from 'stream'
 
@@ -487,5 +489,65 @@ export class LocalContent implements ContentService {
   private async createDirectoryForFile(path: string): Promise<void> {
     const dir = path.split('/').slice(0, -1).join('/')
     await mkdir(dir, { recursive: true })
+  }
+}
+
+type Envelope = { exp: number; payload: unknown }
+
+/**
+ * A standalone build, `pikku dev` and `pikku serve` construct the local
+ * content service themselves, so they must supply the key its signed asset
+ * URLs are signed and verified with — a project is not required to wire a
+ * JWTService just to serve uploads.
+ *
+ * The key is random and per-process: URLs signed by one process mean nothing
+ * to the next, and the runtime rejects any signature it cannot verify instead
+ * of waving through requests when no key is configured.
+ */
+export const createEphemeralContentSigningJWT = (): JWTService => {
+  const key = randomBytes(32)
+  const sign = (body: string) =>
+    createHmac('sha256', key).update(body).digest('base64url')
+
+  return {
+    encode: async <T>(expiresIn: RelativeTimeInput, payload: T) => {
+      const envelope: Envelope = {
+        exp: getRelativeTimeOffsetFromNow(expiresIn).getTime(),
+        payload,
+      }
+      const body = Buffer.from(JSON.stringify(envelope), 'utf8').toString(
+        'base64url'
+      )
+      return `${body}.${sign(body)}`
+    },
+    decode: async <T>(hash: string, invalidHashError?: Error) => {
+      const invalid = invalidHashError ?? new Error('Invalid content signature')
+      const [body, signature] = hash.split('.')
+      if (!body || !signature) {
+        throw invalid
+      }
+
+      const expected = Buffer.from(sign(body), 'utf8')
+      const actual = Buffer.from(signature, 'utf8')
+      if (
+        expected.length !== actual.length ||
+        !timingSafeEqual(expected, actual)
+      ) {
+        throw invalid
+      }
+
+      let envelope: Envelope
+      try {
+        envelope = JSON.parse(Buffer.from(body, 'base64url').toString('utf8'))
+      } catch {
+        throw invalid
+      }
+
+      if (typeof envelope.exp !== 'number' || Date.now() > envelope.exp) {
+        throw invalid
+      }
+
+      return envelope.payload as T
+    },
   }
 }

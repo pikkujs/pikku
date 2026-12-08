@@ -45,7 +45,6 @@ import {
   VaultSecretService,
   vaultConnectionFromEnv,
 } from '../../utils/vault-secret-service.js'
-import { LocalContent } from '@pikku/core/services/local-content'
 import { InMemorySchedulerService } from '@pikku/schedule'
 import {
   resolveDb,
@@ -87,10 +86,9 @@ import {
   recordDevCodegen,
   writeDevAddress,
 } from './dev-address.js'
-import { createEphemeralContentSigningJWT } from '../../server/content-signing-jwt.js'
 import {
   backendForContent,
-  resolveLocalContentConfig,
+  createLocalContent,
   largestImageBytes,
 } from '../../server/local-content-config.js'
 import { loadCollectionDeclaration } from '../wirings/collections/load-collection-declaration.js'
@@ -551,27 +549,25 @@ export const dev = pikkuSessionlessFunc<
       ? await createKysely(resolvedLocalDb, tracing)
       : undefined
 
-    const localContentConfig = resolveLocalContentConfig({
-      appContent: userConfig.content,
-      rootContent: config.content,
-      backendContent: backendForContent(
-        config.backends,
-        config.backend,
-        'pikku dev'
-      ).content,
-      rootDir: config.rootDir,
-      runtimeDir: config.runtimeDir,
-      server: `http://${hostname}:${resolvedPort}`,
-      imageBytes: largestImageBytes(
-        await loadCollectionDeclaration(config.rootDir).catch(() => null)
-      ),
-    })
-    const contentSigningJWT = createEphemeralContentSigningJWT()
-    const localContent = new LocalContent(
-      localContentConfig,
-      logger,
-      contentSigningJWT
-    )
+    const { localContentConfig, contentSigningJWT, localContent } =
+      createLocalContent(
+        {
+          appContent: userConfig.content,
+          rootContent: config.content,
+          backendContent: backendForContent(
+            config.backends,
+            config.backend,
+            'pikku dev'
+          ).content,
+          rootDir: config.rootDir,
+          runtimeDir: config.runtimeDir,
+          server: `http://${hostname}:${resolvedPort}`,
+          imageBytes: largestImageBytes(
+            await loadCollectionDeclaration(config.rootDir).catch(() => null)
+          ),
+        },
+        logger
+      )
 
     const requiredServices = inspectorState.serviceAggregation.requiredServices
 

@@ -15,6 +15,11 @@ import {
 import { parseCLIFilters } from '../../utils/parse-cli-filters.js'
 import { selectBackends } from '../../utils/select-backends.js'
 import { servedFrontend } from '../../utils/frontend.js'
+import { loadCollectionDeclaration } from '../wirings/collections/load-collection-declaration.js'
+import {
+  largestImageBytes,
+  resolveStandaloneContent,
+} from '../../server/local-content-config.js'
 
 /** One backend, with everything `deploy plan` and `deploy apply` need to build it. */
 export type BackendDeploy = {
@@ -177,11 +182,29 @@ export const backendState = (
     logger as never
   ) as InspectorState
 
-export const buildBackend = (args: {
+/**
+ * Said when the project configures `content` and nothing builds the service:
+ * the provider does not, and no `--platformServices` module can have.
+ */
+export const unsuppliedContentWarning = (
+  provider: Pick<ProviderAdapter, 'name' | 'buildsLocalContent'>,
+  content: unknown,
+  platformServices: readonly string[] | undefined
+): string | undefined =>
+  content && !provider.buildsLocalContent && !platformServices?.length
+    ? `Warning: this project configures \`content\`, and ${provider.name} does not build the content service from it. Nothing else supplies one, so \`!!content\` permissions answer 403 and uploads and assets are not served. Supply \`content\` from a --platformServices module, or deploy with the standalone provider.`
+    : undefined
+
+export const buildBackend = async (args: {
   config: DeployConfig & {
     globalHTTPPrefix?: string
     sourceDirs?: string[]
     db?: { sqliteExtensions?: string[] }
+    content?: Parameters<typeof resolveStandaloneContent>[0]['rootContent']
+    backends?: Record<
+      string,
+      { content?: { uploadUrlPrefix?: string; assetUrlPrefix?: string } }
+    >
     frontends?: Parameters<typeof servedFrontend>[0]
   }
   backend: BackendDeploy
@@ -210,6 +233,21 @@ export const buildBackend = (args: {
     }
   }
   const { resolved } = backend
+  const content = resolveStandaloneContent({
+    rootContent: config.content,
+    backendContent: config.backends?.[backend.name]?.content,
+    imageBytes: config.content
+      ? largestImageBytes(
+          await loadCollectionDeclaration(config.rootDir).catch(() => null)
+        )
+      : 0,
+  })
+  const warning = unsuppliedContentWarning(
+    provider,
+    content,
+    args.platformServices
+  )
+  if (warning) args.logger.info(warning)
   return runBuildPipeline({
     projectDir: config.rootDir,
     projectId: args.projectId,
@@ -227,6 +265,7 @@ export const buildBackend = (args: {
     backendDir: backend.backendDir,
     sourceDirs: config.sourceDirs,
     sqliteExtensions: config.db?.sqliteExtensions,
+    content,
     embed: resolved.embed,
     debugArtifacts: args.debugArtifacts,
     platformServices: args.platformServices,

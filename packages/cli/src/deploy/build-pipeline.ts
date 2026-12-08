@@ -353,6 +353,11 @@ export async function runBuildPipeline(options: {
    * absent.
    */
   sqliteExtensions?: string[]
+  /**
+   * The content the project configures, resolved for this backend. The
+   * standalone entry builds the `content` service from it.
+   */
+  content?: EntryGenerationContext['content']
   /** `deploy.embed` from pikku.config.json: files a standalone binary carries. */
   embed?: Record<string, string>
   /** Emit sourcemaps + per-unit `metafile.json` (debug-only). Default false. */
@@ -467,6 +472,9 @@ export async function runBuildPipeline(options: {
       ) as EntryGenerationContext),
       frontend: frontendMount,
       embedded: embedded.length > 0,
+      ...(options.content && provider.buildsLocalContent
+        ? { content: options.content }
+        : {}),
       version: resolveProjectVersion(projectDir),
       db: await resolveStandaloneDb(
         projectDir,

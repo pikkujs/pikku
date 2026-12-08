@@ -575,6 +575,7 @@
     "LocalContent",
     "PUBLIC_URL_SEGMENT",
     "UploadTooLargeError",
+    "createEphemeralContentSigningJWT",
     "parseContentSizeLimit",
     "parseContentUrlPath",
     "resolveContentRequestTarget",

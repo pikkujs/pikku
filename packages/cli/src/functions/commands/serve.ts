@@ -19,7 +19,6 @@ import {
   VaultSecretService,
   vaultConnectionFromEnv,
 } from '../../utils/vault-secret-service.js'
-import { LocalContent } from '@pikku/core/services/local-content'
 import { InMemorySchedulerService } from '@pikku/schedule'
 import {
   resolveDb,
@@ -41,10 +40,9 @@ import { composeServerLifecycles } from '@pikku/core/internal/platform-services'
 import { resolveFrontendMount } from './serve-frontend.js'
 import { servedFrontend } from '../../utils/frontend.js'
 import { serverReadyLine } from '../../server/server-ready.js'
-import { createEphemeralContentSigningJWT } from '../../server/content-signing-jwt.js'
 import {
   backendForContent,
-  resolveLocalContentConfig,
+  createLocalContent,
   largestImageBytes,
 } from '../../server/local-content-config.js'
 import { loadCollectionDeclaration } from '../wirings/collections/load-collection-declaration.js'
@@ -179,24 +177,25 @@ export const serve = pikkuSessionlessFunc<
       ? await createKysely(resolvedLocalDb, tracing)
       : undefined
 
-    const localContentConfig = resolveLocalContentConfig({
-      appContent: userConfig.content,
-      rootContent: config.content,
-      backendContent: backendForContent(config.backends, backend, 'pikku serve')
-        .content,
-      rootDir: config.rootDir,
-      runtimeDir: config.runtimeDir,
-      server: `http://${hostname}:${resolvedPort}`,
-      imageBytes: largestImageBytes(
-        await loadCollectionDeclaration(config.rootDir).catch(() => null)
-      ),
-    })
-    const contentSigningJWT = createEphemeralContentSigningJWT()
-    const localContent = new LocalContent(
-      localContentConfig,
-      logger,
-      contentSigningJWT
-    )
+    const { localContentConfig, contentSigningJWT, localContent } =
+      createLocalContent(
+        {
+          appContent: userConfig.content,
+          rootContent: config.content,
+          backendContent: backendForContent(
+            config.backends,
+            backend,
+            'pikku serve'
+          ).content,
+          rootDir: config.rootDir,
+          runtimeDir: config.runtimeDir,
+          server: `http://${hostname}:${resolvedPort}`,
+          imageBytes: largestImageBytes(
+            await loadCollectionDeclaration(config.rootDir).catch(() => null)
+          ),
+        },
+        logger
+      )
 
     const requiredServices = inspectorState.serviceAggregation.requiredServices
     const hasAgents = Object.keys(inspectorState.agents.agentsMeta).length > 0

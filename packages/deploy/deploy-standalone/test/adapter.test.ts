@@ -1049,3 +1049,72 @@ describe('StandaloneProviderAdapter redeploy', () => {
     assert.equal(existsSync(join(buildDir, 'app-dist-dist')), false)
   })
 })
+
+describe('StandaloneProviderAdapter content', () => {
+  const withContent = {
+    ...(baseContext as object),
+    content: {
+      uploadUrlPrefix: '/upload',
+      assetUrlPrefix: '/assets',
+      sizeLimit: '5mb',
+    },
+  } as never
+  const generate = (ctx: never) =>
+    new StandaloneProviderAdapter({}).generateEntrySource(ctx)
+
+  test('a project with content gets a LocalContent handed to the app and the server', () => {
+    const source = generate(withContent)
+
+    assert.match(
+      source,
+      /import \{ LocalContent, createEphemeralContentSigningJWT \} from '@pikku\/core\/services\/local-content'/
+    )
+    assert.match(source, /uploadUrlPrefix: "\/upload"/)
+    assert.match(source, /assetUrlPrefix: "\/assets"/)
+    assert.match(source, /sizeLimit: "5mb"/)
+    assert.match(source, /new LocalContent\(__pikkuContentConfig, logger/)
+    assert.match(source, /\n {4}content,\n/)
+    assert.match(source, /content: __pikkuContentConfig/)
+    assert.match(source, /contentSigningJWT: __pikkuContentJWT/)
+  })
+
+  test('files are kept under the data directory, which must be set', () => {
+    const source = generate(withContent)
+
+    assert.match(
+      source,
+      /localFileUploadPath: __pikkuJoin\(__pikkuRequireDataDir\(\), 'content'\)/
+    )
+    assert.match(source, /function __pikkuRequireDataDir\(\)/)
+    assert.match(source, /import \{ join as __pikkuJoin \} from 'node:path'/)
+  })
+
+  test('a platform content service still wins over the local one', () => {
+    const source = generate({
+      ...(withContent as object),
+      platformServices: { importPath: './platform.gen.js' },
+    } as never)
+
+    assert.ok(
+      source.indexOf('    content,\n') <
+        source.indexOf('    ...platformServices,')
+    )
+  })
+
+  test('a project without content builds none', () => {
+    const source = generate(baseContext)
+
+    assert.doesNotMatch(source, /LocalContent/)
+    assert.doesNotMatch(source, /__pikkuRequireDataDir/)
+  })
+
+  test('content with a sqlite database declares the helper once', () => {
+    const source = generate({
+      ...(withContent as object),
+      db: { engine: 'sqlite' },
+    } as never)
+
+    assert.equal(source.match(/function __pikkuRequireDataDir/g)?.length, 1)
+    assert.equal(source.match(/join as __pikkuJoin/g)?.length, 1)
+  })
+})

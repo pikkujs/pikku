@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, test } from 'node:test'
 
 import { LocalContent } from '@pikku/core/services/local-content'
 import { createLocalContentRequestHandler } from '@pikku/core/services/local-content-request-handler'
-import { createEphemeralContentSigningJWT } from '../../src/server/content-signing-jwt.js'
+import { createEphemeralContentSigningJWT } from '@pikku/core/services/local-content'
 
 const ORIGIN = 'http://localhost:4000'
 const logger = {
