@@ -13,13 +13,20 @@ rules of the `pikku-changes` skill, and these on top:
   Never plan the same date, price, name or link both as a record and inside prose, and never code that swaps record
   values into captured text. You decide which repeated blocks are such lists, from `content/index.json` and a few of the
   `content/pages/<id>.json` files; name them, with the pages they come from, in the data change.
-- **Content is imported by a script, never typed and never seeded for development only.** The data change builds the
-  tables and an importer that reads `artifacts/references/<site>/content/` (see the pikku-site-clone skill) and creates
-  the records through the functions the owner area uses; running it twice changes nothing and it never overwrites an
-  edit. Say so in its body, with "Done when" it fills an empty database with every page of `content/index.json` and the
-  listed records. No change writes page text into `db/<engine>-dev-seed.sql`, messages or components, and no change's job
-  is to publish or sync content: each page change shows its own pages from the records.
-- Keep each change small enough to review at once: one that lists "all content, metadata, links and editing" is several.
+- **Content is imported by a script, never typed and never seeded for development only.** The importer reads
+  `artifacts/references/<site>/content/` (see the pikku-site-clone skill) and creates the records through the functions
+  the owner area uses; running it twice changes nothing and it never overwrites an edit. No change writes page text into
+  `db/<engine>-dev-seed.sql`, messages or components (`pikku changes done` refuses it), and no change's job is to publish
+  or sync content.
+- **The data of a clone is more than one change.** The first (`build`, the data change) has the tables, their
+  collections and the `mock: true` signatures, including the function that gives a page its content: nothing else. The
+  importer is the next one (`build`, depending on it), "Done when" it fills an empty database with every page of
+  `content/index.json` and the listed records, and running it again changes nothing. The real body of each public
+  function, and each form with what it saves, is a later change of its own. Keep every change small enough to review at
+  once: one that lists tables, an import and several functions is several changes.
+- **Every page change says where its words come from**: its body names the function from the data change that gives
+  its pages their content, such as "Content: from getPublicSitePage; type no page text into code or messages". The
+  builder of that change reads only its body.
 - An owner area in the same app: a `frontend` change with `"newPages": ["/admin", ...]` where the signed-in owner lists,
   adds, edits and removes those records and reads what the forms sent. It depends on the data change. Never a separate app.
   Those records, and what the forms sent, use the collection backend, within the limits in `pikku-changes`: the data change

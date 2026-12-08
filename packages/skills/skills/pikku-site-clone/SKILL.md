@@ -53,7 +53,9 @@ its `blocks` in order (headings, text with its links as Markdown, lists, links, 
 
 - Never copy page text into a dev seed (`db/<engine>-dev-seed.sql` fills only a development database, so a published
   site would be empty), into i18n messages, or into page components. Messages hold only wording the owner never edits:
-  menu labels, buttons, form labels, the footer.
+  menu labels, buttons, form labels, the footer. `pikku changes done` refuses while a file of the app (outside tests and
+  `.mocks/`) holds a sentence of the original pages.
+- A page you build takes its words from the function its change names, never from your own copy of them.
 - The importer is code in the project that reads `$REF/content/` and creates each record through the same functions the
   owner area uses, with a stable id from the page path and block, so running it again adds only what is missing and never
   overwrites an edit. It runs once per environment. Pictures it uses go to the app's file storage the same way.
