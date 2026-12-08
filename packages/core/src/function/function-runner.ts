@@ -22,6 +22,7 @@ import {
   coerceTopLevelDataFromSchema,
   validateSchema,
 } from '../schema.js'
+import { parseInput } from './parse-input.js'
 import type {
   CoreUserSession,
   PikkuWiringTypes,
@@ -592,6 +593,7 @@ export const runPikkuFunc = async <In = any, Out = any>(
     let actualData = await data()
 
     const inputSchemaName = funcMeta.inputSchemaName
+    let received: Record<string, unknown> | undefined
     if (inputSchemaName) {
       actualData = applyDefaultsFromSchema(
         inputSchemaName,
@@ -599,6 +601,7 @@ export const runPikkuFunc = async <In = any, Out = any>(
         funcPackageName
       )
       if (coerceDataFromSchema) {
+        received = { ...(actualData as Record<string, unknown>) }
         coerceTopLevelDataFromSchema(
           inputSchemaName,
           actualData,
@@ -612,6 +615,11 @@ export const runPikkuFunc = async <In = any, Out = any>(
         actualData,
         funcPackageName
       )
+    }
+    // Before the permissions, so they judge the same data the function gets.
+    const inputSchema = funcConfig.input
+    if (inputSchema?.['~standard']) {
+      actualData = await parseInput(inputSchema, actualData, received)
     }
 
     await runPermissions({
