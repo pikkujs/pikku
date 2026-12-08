@@ -35,6 +35,9 @@ export const setInspectorBinary = (
   configuredBinary = binary
 }
 
+/** Whether `setInspectorBinary` has been called. */
+export const hasInspectorBinary = (): boolean => configuredBinary !== undefined
+
 /** The binary chosen by `setInspectorBinary`. */
 export const getInspectorBinary = (): string => {
   if (configuredBinary === undefined) {
