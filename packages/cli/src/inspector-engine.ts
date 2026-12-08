@@ -1,4 +1,4 @@
-import { setInspectorBinary } from '@pikku/inspector/native'
+import { hasInspectorBinary, setInspectorBinary } from '@pikku/inspector/native'
 
 /** The inspectors that speak the protocol: `go` is `pikku-inspect`, `rs` is `pikku-inspect-rs`. */
 export type InspectorEngine = 'go' | 'rs'
@@ -110,4 +110,12 @@ export const selectInspectorEngine = async (
   if (named(selection.flag)) process.env.PIKKU_INSPECTOR = engine
   setInspectorBinary(await loadInspectorPackage(engine))
   return engine
+}
+
+/**
+ * Selects an engine for a caller that reaches CLI code without running a
+ * `pikku` command, and so never had one selected.
+ */
+export const ensureInspectorEngine = async (): Promise<void> => {
+  if (!hasInspectorBinary()) await selectInspectorEngine({})
 }

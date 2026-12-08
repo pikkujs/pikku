@@ -819,7 +819,7 @@ impl Context<'_> {
 
     /// `registerMCPOutputType` records where the wrapper's MCP response type is
     /// declared, resolved from the wrapper's own declaration.
-    fn register_mcp_output_type(&mut self, wrapper_ident: P<Node>, type_name: &str) -> bool {
+    pub(super) fn register_mcp_output_type(&mut self, wrapper_ident: P<Node>, type_name: &str) -> bool {
         let sym = self.symbol_at(wrapper_ident);
         let Some(sym) = self.resolve_alias(sym) else { return false };
         for d in sym.declarations() {

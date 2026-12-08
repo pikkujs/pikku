@@ -1,12 +1,17 @@
 import { strict as assert } from 'node:assert'
 import { afterEach, describe, test } from 'node:test'
-import { getInspectorBinary } from '@pikku/inspector/native'
+import {
+  getInspectorBinary,
+  hasInspectorBinary,
+  setInspectorBinary,
+} from '@pikku/inspector/native'
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { useNativeInspector } from './native-inspector.js'
 import {
   DEFAULT_ENGINE,
+  ensureInspectorEngine,
   loadInspectorPackage,
   resolveInspectorEngine,
   selectInspectorEngine,
@@ -69,6 +74,19 @@ describe('inspector engine selection', () => {
       assert.equal(getInspectorBinary(), rs)
     } finally {
       process.env = saved
+      await useNativeInspector()
+    }
+  })
+
+  test('ensuring an engine selects one only when none is', async () => {
+    setInspectorBinary('/already/chosen')
+    try {
+      await ensureInspectorEngine()
+      assert.equal(getInspectorBinary(), '/already/chosen')
+      setInspectorBinary(undefined)
+      await ensureInspectorEngine()
+      assert.equal(hasInspectorBinary(), true)
+    } finally {
       await useNativeInspector()
     }
   })

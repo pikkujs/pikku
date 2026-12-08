@@ -1,6 +1,7 @@
 export { inspect } from './inspect.js'
 export {
   setInspectorBinary,
+  hasInspectorBinary,
   getInspectorBinary,
   locateBinary,
   executableFileName,

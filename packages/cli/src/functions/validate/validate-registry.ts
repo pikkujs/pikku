@@ -1,3 +1,4 @@
+import { ensureInspectorEngine } from '../../inspector-engine.js'
 import { runCollectionRoleChecks } from './collection-role-checks.js'
 import { isGitWorkTree, runGitLfsChecks } from './git-lfs-checks.js'
 import { existsSync, readFileSync } from 'node:fs'
@@ -415,6 +416,7 @@ export async function runValidate(
   root: string,
   options: ValidateOptions = {}
 ): Promise<ValidateReport> {
+  await ensureInspectorEngine()
   const plan = await planValidation(root, options)
   const findings: Finding[] = []
   const ran: ValidateReport['ran'] = []
