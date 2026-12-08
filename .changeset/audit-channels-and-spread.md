@@ -5,10 +5,10 @@
 '@pikku/inspector-rs': patch
 ---
 
-Wire services now reach every function that needs them:
+Audited functions now get their wire services:
 
 - An audited function on a channel builds its own wire services, instead of reusing the ones built for the connection, so its database writes are recorded.
-- A function that reads a service `createWireServices` can return now runs the factory, even when that service is also a singleton.
+- A service the factory was handed, such as a singleton, is no longer closed after the call.
 - `audit` set through a spread is now detected.
 
 Run `pikku all` again to update the generated metadata.

@@ -101,7 +101,7 @@ impl Context<'_> {
         let services_map = self.state.wire_services_type_import_map.clone();
         let singleton = self.resolve_core_type(&singleton_map);
         let services = self.resolve_core_type(&services_map);
-        let mut out = ServiceTypes { singleton_services: None, services: None, secret_aliases: vec![], wire_services_returned: vec![] };
+        let mut out = ServiceTypes { singleton_services: None, services: None, secret_aliases: vec![] };
         if let Some(s) = singleton {
             let mut names = self.ts_property_names(s);
             names.sort();
@@ -111,10 +111,6 @@ impl Context<'_> {
         if let Some(s) = services {
             out.services = Some(self.ts_property_names(s));
         }
-        let mut returned = self.state.wire_services_returned.clone();
-        returned.sort();
-        returned.dedup();
-        out.wire_services_returned = returned;
         self.state.service_types = Some(out);
     }
 }
