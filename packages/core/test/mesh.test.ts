@@ -2,7 +2,7 @@ import { describe, test, beforeEach } from 'node:test'
 import assert from 'node:assert'
 import { buildMeshHeaders } from '../src/mesh.js'
 import { pikkuMeshAuthMiddleware } from '../src/middleware/mesh-auth.js'
-import { resetPikkuState } from '../src/pikku-state.js'
+import { pikkuState, resetPikkuState } from '../src/pikku-state.js'
 import { WeakKeyMaterialError } from '../src/errors/errors.js'
 import { createSecretValue } from '../src/classification/secret-value.js'
 
@@ -305,5 +305,24 @@ describe('reading PIKKU_MESH_SECRET', () => {
         ),
       /PIKKU_MESH_SECRET/
     )
+  })
+})
+
+describe('buildMeshHeaders for a deployment service built before the app', () => {
+  const secret = 'b'.repeat(43)
+  const jwt = { encode: async () => 'signed' } as never
+
+  test('signs with the jwt and secrets the app built since', async () => {
+    pikkuState(null, 'package', 'singletonServices', {
+      jwt,
+      secrets: createSecrets(secret),
+    } as never)
+    const headers = await buildMeshHeaders(undefined, undefined, 'greet')
+    assert.equal(headers.authorization, 'Bearer signed')
+  })
+
+  test('sends no token when the app has neither', async () => {
+    const headers = await buildMeshHeaders(undefined, undefined, 'greet')
+    assert.equal(headers.authorization, undefined)
   })
 })
