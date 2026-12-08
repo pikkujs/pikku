@@ -96,6 +96,8 @@ import {
   enableDevVirtualUserSignIn,
   setDevVirtualUserApiUrl,
 } from '../../server/virtual-user-sign-in.js'
+import { DEV_VIRTUAL_USER_SIGN_IN_ENV } from '@pikku/better-auth/constants'
+import { isLoopbackHost, urlHostFor } from '../../utils/bind-address.js'
 import { applyModelAliasOverride } from '../../utils/model-alias-override.js'
 import { resolveProjectVersion } from '../../deploy/build-pipeline.js'
 import { servedFrontend } from '../../utils/frontend.js'
@@ -248,10 +250,19 @@ export const dev = pikkuSessionlessFunc<
     if (devEnvironment) {
       process.env.PIKKU_ENV ??= devEnvironment
     }
-    enableDevVirtualUserSignIn(
-      logger,
-      config.runtimeDir ?? join(config.rootDir, '.pikku-runtime')
-    )
+    // Virtual user sign-in asks for no credentials, so it is only for a server
+    // nothing else can reach.
+    if (isLoopbackHost(host ?? '127.0.0.1')) {
+      enableDevVirtualUserSignIn(
+        logger,
+        config.runtimeDir ?? join(config.rootDir, '.pikku-runtime')
+      )
+    } else {
+      delete process.env[DEV_VIRTUAL_USER_SIGN_IN_ENV]
+      logger.warn(
+        `pikku dev is listening on ${host}: anyone who can reach this machine can use the development server. Virtual user sign-in is off.`
+      )
+    }
     applyModelAliasOverride(logger, model, config.models)
     if (test) {
       process.env.PIKKU_TEST_RUN = 'true'
@@ -284,18 +295,13 @@ export const dev = pikkuSessionlessFunc<
         ? await startCoverageService(logger, config.rootDir)
         : undefined
     const resolvedPort = plan.mode === 'inline' ? plan.port : 0
-    const hostname = 'localhost'
     // Bind on IPv4 loopback explicitly. Under Bun, hostname 'localhost' resolves
     // to IPv6 [::1] only, so a 127.0.0.1 proxy (e.g. the sandbox Caddy) can't
     // reach it. '127.0.0.1' binds IPv4 on both Node and Bun (Node otherwise
     // relies on --dns-result-order=ipv4first for the same effect). `hostname`
-    // stays 'localhost' for the user-facing content URL below.
+    // is what URLs on this machine use to reach what was bound.
     const bindHostname = host ?? '127.0.0.1'
-    if (!bindHostname.startsWith('127.') && bindHostname !== 'localhost') {
-      logger.warn(
-        `pikku dev is listening on ${bindHostname}: anyone who can reach this machine can use the development server.`
-      )
-    }
+    const hostname = urlHostFor(bindHostname)
     // A backend process never watches: its parent runs codegen and signals it.
     const enableWatch = watch !== false && !serveOnly
     const enableHmr = hmr !== false

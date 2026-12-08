@@ -47,6 +47,7 @@ import {
 } from '../../server/local-content-config.js'
 import { loadCollectionDeclaration } from '../wirings/collections/load-collection-declaration.js'
 import { disableDevVirtualUserSignIn } from '../../server/virtual-user-sign-in.js'
+import { isLoopbackHost, urlHostFor } from '../../utils/bind-address.js'
 import { applyModelAliasOverride } from '../../utils/model-alias-override.js'
 import { assertBackendToServe } from '../../utils/select-backends.js'
 import { resolveProjectVersion } from '../../deploy/build-pipeline.js'
@@ -102,8 +103,13 @@ export const serve = pikkuSessionlessFunc<
         }
       : undefined
     const resolvedPort = parseInt(port || '3000', 10)
-    const hostname = 'localhost'
     const bindHostname = host ?? '127.0.0.1'
+    const hostname = urlHostFor(bindHostname)
+    if (!isLoopbackHost(bindHostname)) {
+      logger.warn(
+        `pikku serve is listening on ${bindHostname}: anyone who can reach this machine can use the server.`
+      )
+    }
     const pikkuDir = resolve(config.rootDir, config.outDir)
 
     const stateFile = codegenStateFile()

@@ -13,6 +13,8 @@
  * 4. `--host` moves `pikku dev` and `pikku serve` off 127.0.0.1. 127.0.0.2 is
  *    a second loopback address, so nothing is exposed to the network.
  *    Fail-before: both stay on 127.0.0.1 and 127.0.0.2 never answers.
+ * 5. A `pikku dev` other machines can reach leaves virtual user sign-in off.
+ *    Fail-before: it reports sign-in enabled on 0.0.0.0.
  */
 
 import { execFileSync, spawn } from 'child_process'
@@ -158,6 +160,22 @@ try {
       }
     )
   }
+
+  await attempt('--host 0.0.0.0 leaves virtual user sign-in off', async () => {
+    const output = await bootDev(
+      'node',
+      ['--host', '0.0.0.0', '--port', String(EXPLICIT_PORT)],
+      EXPLICIT_PORT
+    )
+    if (
+      !output.includes('Virtual user sign-in is off') ||
+      output.includes('Virtual user sign-in enabled')
+    ) {
+      throw new Error(
+        `Expected virtual user sign-in to be off. Output:\n${output}`
+      )
+    }
+  })
 
   const oldNode = process.env.OLD_NODE
   if (!oldNode) {
