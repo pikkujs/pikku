@@ -1,4 +1,4 @@
-import { buildMeshHeaders } from '@pikku/core/mesh'
+import { buildMeshHeaders, parseMeshResult } from '@pikku/core/mesh'
 import type {
   DeploymentService,
   DeploymentServiceConfig,
@@ -147,7 +147,7 @@ export class RedisDeploymentService implements DeploymentService {
         `Mesh RPC call to '${funcName}' failed: ${response.status}`
       )
     }
-    return response.json()
+    return parseMeshResult(await response.text())
   }
 
   private async sendHeartbeat(): Promise<void> {

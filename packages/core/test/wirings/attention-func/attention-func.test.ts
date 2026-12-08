@@ -515,14 +515,10 @@ describe('an attention func as plain function calls', () => {
     const kysely = { marker: true }
     services().kysely = kysely
     await settle(
-      refreshAttention(
-        { attentionResults: new InMemoryAttentionResultStore() },
-        { rpc: {} } as never,
-        {
-          projectKey: 'p1',
-          widget: 'health.verdict',
-        }
-      )
+      refreshAttention({}, { rpc: {} } as never, {
+        projectKey: 'p1',
+        widget: 'health.verdict',
+      })
     )
     assert.equal(seen, kysely)
     assert.equal((await store.get('p1', 'health.verdict'))?.status, 'quiet')
@@ -647,5 +643,82 @@ describe('InMemoryAttentionResultStore', () => {
     await store.watch('p1', 'health.verdict')
     assert.deepEqual(await store.list('p1'), [])
     assert.deepEqual(await store.projectKeys('health.verdict'), ['p1'])
+  })
+})
+
+describe('attention against a store of the caller’s own', () => {
+  beforeEach(() => resetPikkuState())
+
+  const widgets = {
+    'own.store': { every: '1m', func: async () => ({ score: 0.2 }) },
+  }
+
+  test('keeps that store over the app’s', async () => {
+    const appStore = new InMemoryAttentionResultStore()
+    const own = new InMemoryAttentionResultStore()
+    pikkuState(null, 'package', 'singletonServices', {
+      attentionResults: appStore,
+    } as never)
+    await refreshAttention(
+      { attentionResults: own },
+      {},
+      { projectKey: 'p1', widget: 'own.store' },
+      widgets
+    )
+    assert.equal((await own.get('p1', 'own.store'))?.status, 'attention')
+    assert.equal(await appStore.get('p1', 'own.store'), undefined)
+  })
+
+  test('refuses a widget id that is only an inherited property', async () => {
+    await assert.rejects(
+      getAttention({}, { projectKey: 'p1', widget: 'toString' }, widgets),
+      /No attention func/
+    )
+  })
+
+  test('one project that cannot be read does not stop the others', async () => {
+    const store = new InMemoryAttentionResultStore()
+    await store.watch('broken', 'own.store')
+    await store.watch('fine', 'own.store')
+    const read = store.get.bind(store)
+    store.get = async (projectKey, widget) => {
+      if (projectKey === 'broken') throw new Error('unreadable')
+      return read(projectKey, widget)
+    }
+    const checked = await refreshDueAttention(
+      { attentionResults: store },
+      {},
+      widgets
+    )
+    assert.equal(checked, 1)
+    assert.equal((await read('fine', 'own.store'))?.status, 'attention')
+  })
+
+  test('gives the lease back when the read under it fails', async () => {
+    const store = new InMemoryAttentionResultStore()
+    await store.watch('p1', 'own.store')
+    let reads = 0
+    store.get = async () => {
+      if (++reads > 1) throw new Error('unreadable')
+      return undefined
+    }
+    const released: unknown[] = []
+    const leaseService = {
+      acquire: async (key: string) => ({ key }),
+      release: async (lease: unknown) => void released.push(lease),
+    }
+    await refreshDueAttention(
+      { attentionResults: store, leaseService },
+      {},
+      widgets
+    )
+    assert.equal(released.length, 1)
+  })
+
+  test('a boolean variable is unset, not 1', async () => {
+    const settings = await attentionSettings({
+      variables: { get: async () => true },
+    })
+    assert.equal(settings.checkMaxTimeoutMs, 5 * 60 * 1000)
   })
 })

@@ -12,7 +12,7 @@
 import type { DeploymentService, DeploymentConfig } from '@pikku/core/services'
 import type { JWTService } from '@pikku/core/services'
 import type { SecretService } from '@pikku/core/services'
-import { buildMeshHeaders } from '@pikku/core/mesh'
+import { buildMeshHeaders, parseMeshResult } from '@pikku/core/mesh'
 
 export class AzureDeploymentService implements DeploymentService {
   private bindings: Map<string, string>
@@ -70,6 +70,6 @@ export class AzureDeploymentService implements DeploymentService {
       )
     }
 
-    return response.json()
+    return parseMeshResult(await response.text())
   }
 }

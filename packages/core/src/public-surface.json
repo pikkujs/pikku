@@ -168,7 +168,7 @@
     "wireHTTP",
     "wireHTTPRoutes"
   ],
-  "./mesh": ["buildMeshHeaders"],
+  "./mesh": ["buildMeshHeaders", "parseMeshResult"],
   "./queue": [
     "QueueJobDiscardedError",
     "QueueJobFailedError",

@@ -2,7 +2,7 @@
 //! declared contract and no exposure, as Go's `internal/analyze/attention_func_test.go` says.
 
 use pikku_inspect::analyze;
-use pikku_inspect::protocol::{Options, Request};
+use pikku_inspect::protocol::{Options, Request, SchemaConfig};
 
 const SOURCE: &str = r#"import { pikkuAttentionFunc, pikkuFunc } from './core.js'
 
@@ -32,11 +32,20 @@ fn attention_func_is_not_an_rpc() {
         options: Options {
             root_dir: root.to_string_lossy().into_owned(),
             tsconfig: root.join("tsconfig.json").to_string_lossy().into_owned(),
+            schema_config: Some(SchemaConfig {
+                tsconfig: root.join("tsconfig.json").to_string_lossy().into_owned(),
+                ..Default::default()
+            }),
             ..Default::default()
         },
         changed_files: vec![],
     };
     let res = analyze::run(&req, None).unwrap_or_else(|e| panic!("{e}"));
+    assert!(
+        !res.diagnostics.iter().any(|d| d.code.as_deref() == Some("PKU492")),
+        "a score-only attention func passes: {:?}",
+        res.diagnostics
+    );
     let state = serde_json::to_value(res.state.as_ref().unwrap()).unwrap();
 
     let meta = &state["functions"]["meta"]["healthAttention"];

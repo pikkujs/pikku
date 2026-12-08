@@ -60,6 +60,18 @@ func (s *Context) declaredUnknownPathsOfType(t *checker.Type) map[string]bool {
 	return found
 }
 
+// declareUnknown marks one path of a schema the inspector writes itself as
+// `unknown` on purpose.
+func (s *Context) declareUnknown(name, path string) {
+	if s.declaredUnknowns == nil {
+		s.declaredUnknowns = map[string]map[string]bool{}
+	}
+	if s.declaredUnknowns[name] == nil {
+		s.declaredUnknowns[name] = map[string]bool{}
+	}
+	s.declaredUnknowns[name][path] = true
+}
+
 // recordDeclaredUnknowns records, against the schema names a function's input
 // or output will be generated under, the places its source says unknown/any.
 func (s *Context) recordDeclaredUnknowns(names []string, types []*checker.Type) {

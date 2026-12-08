@@ -1,6 +1,6 @@
 import { describe, test, beforeEach } from 'node:test'
 import assert from 'node:assert'
-import { buildMeshHeaders } from '../src/mesh.js'
+import { buildMeshHeaders, parseMeshResult } from '../src/mesh.js'
 import { pikkuMeshAuthMiddleware } from '../src/middleware/mesh-auth.js'
 import { pikkuState, resetPikkuState } from '../src/pikku-state.js'
 import { WeakKeyMaterialError } from '../src/errors/errors.js'
@@ -324,5 +324,14 @@ describe('buildMeshHeaders for a deployment service built before the app', () =>
   test('sends no token when the app has neither', async () => {
     const headers = await buildMeshHeaders(undefined, undefined, 'greet')
     assert.equal(headers.authorization, undefined)
+  })
+})
+
+describe('parseMeshResult', () => {
+  test('reads an empty body as a function that returned nothing', () => {
+    assert.equal(parseMeshResult(''), undefined)
+    assert.equal(parseMeshResult(undefined), undefined)
+    assert.deepEqual(parseMeshResult('{"score":1}'), { score: 1 })
+    assert.throws(() => parseMeshResult('<html>'), SyntaxError)
   })
 })

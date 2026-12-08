@@ -12,7 +12,7 @@
 import type { DeploymentService, DeploymentConfig } from '@pikku/core/services'
 import type { JWTService } from '@pikku/core/services'
 import type { SecretService } from '@pikku/core/services'
-import { buildMeshHeaders } from '@pikku/core/mesh'
+import { buildMeshHeaders, parseMeshResult } from '@pikku/core/mesh'
 
 export type CloudflareEnv = Record<string, unknown>
 
@@ -88,10 +88,10 @@ export class CloudflareDeploymentService implements DeploymentService {
       )
     }
 
+    const text = await response.text()
     try {
-      return await response.json()
+      return parseMeshResult(text)
     } catch {
-      const text = await response.text()
       throw new Error(
         `Mesh RPC call to '${funcName}' returned non-JSON response: ${text}`
       )

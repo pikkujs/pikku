@@ -159,3 +159,23 @@ describe('attentionFuncsMeta', () => {
     assert.equal(meta['health.verdict']!.schedule, '*/5 * * * *')
   })
 })
+
+describe('readAttentionFuncs timeout', () => {
+  const declare = (properties: string) =>
+    readAttentionFuncs(
+      FILE,
+      `export const a = pikkuAttentionFunc({ widget: 'health.verdict', every: '1m', ${properties} })`
+    )
+
+  test('reads a quoted property name', () => {
+    const { found, problems } = declare("'timeout': 2000, func: check")
+    assert.deepEqual(problems, [])
+    assert.equal(found[0]?.timeout, 2000)
+  })
+
+  test('does not take a func named timeout for a timeout', () => {
+    const { found, problems } = declare('func: timeout')
+    assert.deepEqual(problems, [])
+    assert.equal(found[0]?.timeout, undefined)
+  })
+})

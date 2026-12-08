@@ -502,6 +502,8 @@ impl Context<'_> {
                 "{ score: number; verdict?: unknown; reason?: string; impact?: number; since?: string } | null",
                 vec![],
             );
+            // `verdict` is `unknown` by contract, not a type left unfollowed.
+            self.declared_unknowns.entry(output_names[0].clone()).or_default().insert(".verdict".to_string());
         } else if output_schema_ref.is_some() {
             output_names = vec![format!("{capitalized}Output")];
             self.state.schema_lookup.set(output_names[0].clone(), output_schema_ref.clone().unwrap());

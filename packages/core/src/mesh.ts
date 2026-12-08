@@ -32,6 +32,13 @@ const readMeshSecret = async (
 }
 
 /**
+ * What a mesh call answered with. A function that returns nothing sends no
+ * body, which is a result and not a broken response.
+ */
+export const parseMeshResult = (body: string | undefined): unknown =>
+  body ? JSON.parse(body) : undefined
+
+/**
  * Authorization headers carrying a JWT-signed session and `traceparent` for
  * `pikkuMeshAuthMiddleware` on the receiving end. Used by every deployment
  * service regardless of transport (HTTP, Lambda Invoke, service bindings).
