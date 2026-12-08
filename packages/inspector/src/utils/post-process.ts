@@ -1113,7 +1113,7 @@ export function validateSchemaReferences(
   if (unresolved.length === 0) return
 
   logger.diagnostic({
-    severity: 'error',
+    severity: 'critical',
     code: ErrorCode.SCHEMA_REFERENCE_UNRESOLVED,
     message:
       `${unresolved.length} function contract${unresolved.length === 1 ? '' : 's'} ` +

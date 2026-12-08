@@ -1197,7 +1197,7 @@
       "message": "MCP prompt 'undescribed' is missing a description."
     },
     {
-      "level": "error",
+      "level": "critical",
       "code": "PKU463",
       "message": "3 function contracts name a schema that was never generated, so calling them fails at runtime with MissingSchemaError: labelledTool.output → 'MCPToolResponse', readNote.output → 'MCPResourceResponse', summarisePrompt.output → 'MCPPromptResponse'. The usual cause is a named type used as the function's input/output that is declared but not exported — export it, or inline the type at the call site."
     },

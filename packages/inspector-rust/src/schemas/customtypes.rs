@@ -164,6 +164,40 @@ pub fn generate_custom_types(tm: &TypesMap) -> (String, Vec<String>) {
     (format!("{}\n\n{}", imports.join("\n"), decls.join("\n")), required.items)
 }
 
+/// What generateCustomTypes leaves out: an import line for each name a schema
+/// is wanted for that is a declared type rather than a custom one.
+///
+/// The schema program is rooted at the virtual file alone, so a declared type
+/// only gets in when something already imported happens to import its file.
+/// That depends on what has been generated so far (an addon's `#pikku/function`
+/// resolves to a barrel that imports every function file only once the barrel
+/// exists), so a cold build found a declared input or output type on its second
+/// pass but not its first, and the first pass reported it missing.
+/// `already_imported` is what generate_custom_types imported. A name whose
+/// unique name differs from its declared one cannot be imported under it.
+pub fn named_type_imports(tm: &TypesMap, names: &[String], already_imported: &[String]) -> String {
+    let mut paths: Vec<String> = Vec::new();
+    let mut by_path: HashMap<String, OrderedSet> = HashMap::new();
+    for name in names {
+        if tm.custom_type(name).is_some() || is_classification_tag(name) || already_imported.contains(name) {
+            continue;
+        }
+        let Ok(meta) = tm.get_type_meta(name) else { continue };
+        let Some(path) = meta.path.filter(|p| !p.is_empty()) else { continue };
+        if meta.original_name != *name || meta.unique_name != *name {
+            continue;
+        }
+        if !by_path.contains_key(&path) {
+            paths.push(path.clone());
+        }
+        by_path.entry(path).or_default().add(name);
+    }
+    paths
+        .iter()
+        .map(|p| format!("import type {{ {} }} from '{}'\n", by_path[p].items.join(", "), p))
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -200,6 +234,19 @@ mod tests {
                     export type Beta = \"Order\" | string";
         assert_eq!(got, want);
         assert_eq!(required, ["User", "Order", "Item"]);
+    }
+
+    #[test]
+    fn named_type_imports_cover_declared_types_once() {
+        let mut tm = TypesMap::new();
+        tm.add_type("AttentionInput", "/p/attention.ts");
+        tm.add_type("AttentionOutput", "/p/attention.ts");
+        tm.add_type("Imported", "/p/other.ts");
+        tm.add_custom_type("InlineInput", "{ a: string }", vec![]);
+        let names: Vec<String> =
+            ["AttentionInput", "InlineInput", "Imported", "AttentionOutput", "Unknown"].iter().map(|s| s.to_string()).collect();
+        let got = named_type_imports(&tm, &names, &["Imported".to_string()]);
+        assert_eq!(got, "import type { AttentionInput, AttentionOutput } from '/p/attention.ts'\n");
     }
 
     #[test]

@@ -1406,7 +1406,7 @@ describe('validateSchemaReferences', () => {
     )
     assert.equal(diagnostics.length, 1)
     assert.equal(diagnostics[0]!.code, ErrorCode.SCHEMA_REFERENCE_UNRESOLVED)
-    assert.equal(diagnostics[0]!.severity, 'error')
+    assert.equal(diagnostics[0]!.severity, 'critical')
     assert.match(
       diagnostics[0]!.message,
       /getStructure\.output → 'StructureSummary'/

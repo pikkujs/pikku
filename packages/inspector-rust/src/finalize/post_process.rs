@@ -154,7 +154,7 @@ pub fn validate_schema_references(log: &mut Logger, st: &State) {
     }
     let plural = |one: &'static str, many: &'static str| if n == 1 { one } else { many };
     log.diagnostic(
-        Level::Error,
+        Level::Critical,
         codes::SCHEMA_REFERENCE_UNRESOLVED,
         format!(
             "{n} function contract{} name{} a schema that was never generated, so calling {} fails at runtime with MissingSchemaError: {}. The usual cause is a named type used as the function's input/output that is declared but not exported \u{2014} export it, or inline the type at the call site.",

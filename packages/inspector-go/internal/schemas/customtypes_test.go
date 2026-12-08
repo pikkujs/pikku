@@ -82,3 +82,20 @@ func TestLocaleSortMatchesNode(t *testing.T) {
 		t.Errorf("got %q\nwant %q", names, want)
 	}
 }
+
+// A declared input/output type is imported by name, once, beside the file's
+// other imports: the schema program is rooted at the virtual file alone, so
+// nothing else brings its file in (PKU463 on a cold build).
+func TestNamedTypeImports(t *testing.T) {
+	tm := typesmap.New()
+	tm.AddType("AttentionInput", "/p/attention.ts")
+	tm.AddType("AttentionOutput", "/p/attention.ts")
+	tm.AddType("Imported", "/p/other.ts")
+	tm.AddCustomType("InlineInput", "{ a: string }", nil)
+
+	got := NamedTypeImports(tm, []string{"AttentionInput", "InlineInput", "Imported", "AttentionOutput", "Unknown"}, []string{"Imported"})
+	want := "import type { AttentionInput, AttentionOutput } from '/p/attention.ts'\n"
+	if got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
