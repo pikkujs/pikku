@@ -63,11 +63,20 @@ export const createSingletonServices = pikkuServices(
  */
 let wireServicesBuildCount = 0
 export const wireServicesBuilt = (): number => wireServicesBuildCount
+export const closedStamps: string[] = []
+
+const createStamp = () => {
+  const id = crypto.randomUUID()
+  return { id, close: () => void closedStamps.push(id) }
+}
 
 export const createWireServices = pikkuWireServices(
-  async (_singletonServices, wire) => {
+  async (singletonServices, wire) => {
     wireServicesBuildCount++
-    const requestStamp = { id: crypto.randomUUID() }
+    // On a channel the connection's own wire services are handed in.
+    const requestStamp =
+      (singletonServices as { requestStamp?: ReturnType<typeof createStamp> })
+        .requestStamp ?? createStamp()
     if (!wire.audit) {
       return { requestStamp }
     }
