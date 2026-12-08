@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -155,7 +156,7 @@ func (s *Context) addFunctions(node *ast.Node) {
 				"callable from outside.", name))
 			return
 		}
-		m.Audit = readAudit(firstArg)
+		m.Audit = s.readAudit(firstArg)
 		m.Telemetry = readTelemetry(firstArg)
 		m.Readonly = tsutil.OrNil(tsutil.GetPropertyValue(firstArg, "readonly").Truthy())
 		mock = s.readFunctionMock(firstArg, name)
@@ -927,30 +928,56 @@ func readTelemetry(config *ast.Node) *TelemetryMeta {
 }
 
 // readAudit reads a function's `audit` config. A value that cannot be read here
-// (a constant, shorthand, a ternary) counts as audited: the runtime resolves the
-// real value, and treating it as off would skip the factory that records writes.
-func readAudit(obj *ast.Node) *AuditMeta {
-	audit := &AuditMeta{Durability: "best-effort"}
+// (a constant, shorthand, a ternary, a spread) counts as audited: the runtime
+// resolves the real value, and treating it as off would skip the factory that
+// records writes.
+func (s *Context) readAudit(obj *ast.Node) *AuditMeta {
+	var audit *AuditMeta
 	for _, p := range obj.Properties() {
+		if ast.IsSpreadAssignment(p) {
+			if s.spreadMayAudit(p.Expression()) {
+				audit = &AuditMeta{Durability: "best-effort"}
+			}
+			continue
+		}
 		if p.Name() == nil || !ast.IsIdentifier(p.Name()) || p.Name().Text() != "audit" {
 			continue
 		}
 		if ast.IsShorthandPropertyAssignment(p) {
-			return audit
+			audit = &AuditMeta{Durability: "best-effort"}
+			continue
 		}
 		if !ast.IsPropertyAssignment(p) {
 			continue
 		}
 		init := tsutil.UnwrapAs(p.Initializer())
 		if init.Kind == ast.KindFalseKeyword || (ast.IsIdentifier(init) && init.Text() == "undefined") {
-			return nil
+			audit = nil
+			continue
 		}
+		audit = &AuditMeta{Durability: "best-effort"}
 		if ast.IsObjectLiteralExpression(init) {
 			if d := tsutil.GetPropertyValue(init, "durability").AsString(); d != "" {
 				audit.Durability = d
 			}
 		}
-		return audit
 	}
-	return nil
+	return audit
+}
+
+// spreadMayAudit: whether the spread value's type has an `audit` that can be on.
+func (s *Context) spreadMayAudit(expr *ast.Node) bool {
+	prop := s.Checker.GetPropertyOfType(s.Checker.GetTypeAtLocation(expr), "audit")
+	if prop == nil {
+		return false
+	}
+	t := s.Checker.GetTypeOfSymbolAtLocation(prop, expr)
+	members := []*checker.Type{t}
+	if t.IsUnion() {
+		members = t.Types()
+	}
+	return slices.ContainsFunc(members, func(m *checker.Type) bool {
+		name := s.Checker.TypeToString(m)
+		return name != "false" && name != "undefined"
+	})
 }

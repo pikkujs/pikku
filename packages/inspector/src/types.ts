@@ -778,6 +778,8 @@ export interface InspectorServiceTypes {
   services: string[] | null
   /** Singleton services that are a `SecretService` under another name. */
   secretAliases: string[]
+  /** Every key a createWireServices factory can return. */
+  wireServicesReturned?: string[]
 }
 
 export interface InspectorState {

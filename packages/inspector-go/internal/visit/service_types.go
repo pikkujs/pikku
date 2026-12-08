@@ -143,5 +143,8 @@ func (s *Context) FinishServiceTypes() {
 		names := state.Strings(s.tsPropertyNames(services))
 		out.Services = &names
 	}
+	returned := slices.Clone(s.State.WireServicesReturned)
+	slices.Sort(returned)
+	out.WireServicesReturned = slices.Compact(returned)
 	s.State.ServiceTypes = out
 }

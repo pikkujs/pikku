@@ -5,6 +5,7 @@ import (
 	"slices"
 
 	"github.com/microsoft/typescript-go/shim/ast"
+	"github.com/microsoft/typescript-go/shim/checker"
 
 	"github.com/pikkujs/pikku/packages/inspector-go/internal/diag"
 	"github.com/pikkujs/pikku/packages/inspector-go/internal/state"
@@ -204,6 +205,27 @@ func extractServicesFromFunction(fn *ast.Node) []string {
 	return services
 }
 
+// returnedServiceNames: every key a factory can return, across all the
+// branches of its return type.
+func (s *Context) returnedServiceNames(fn *ast.Node) []string {
+	sig := s.Checker.GetSignatureFromDeclaration(fn)
+	if sig == nil {
+		return nil
+	}
+	returned := s.unwrapPromise(s.Checker.GetReturnTypeOfSignature(sig))
+	members := []*checker.Type{returned}
+	if returned.IsUnion() {
+		members = returned.Types()
+	}
+	var names []string
+	for _, member := range members {
+		for _, prop := range s.Checker.GetPropertiesOfType(member) {
+			names = append(names, prop.Name)
+		}
+	}
+	return names
+}
+
 // projectServicesRead: the top-level names a pikkuServices factory destructures
 // from its second parameter (`existingServices`), sorted and unique. A
 // parameter that is not a destructuring pattern, or a name that is not a plain
@@ -252,6 +274,7 @@ func (s *Context) addFileWithFactory(node *ast.Node, methods *state.PathToNameAn
 				}
 				if expected == "CreateWireServices" && fn != nil {
 					s.State.WireServicesMeta.Set(variableName, extractServicesFromFunction(fn))
+					s.State.WireServicesReturned = append(s.State.WireServicesReturned, s.returnedServiceNames(fn)...)
 				}
 				if (wrapper == "pikkuAddonServices" || wrapper == "pikkuAddonWireServices") && fn != nil {
 					s.State.AddonServicesFactorySeen = true
@@ -297,6 +320,7 @@ func (s *Context) addFileWithFactory(node *ast.Node, methods *state.PathToNameAn
 	if expected == "CreateWireServices" && withState {
 		if fn := functionNodeOf(node.Initializer()); fn != nil {
 			s.State.WireServicesMeta.Set(variableName, extractServicesFromFunction(fn))
+			s.State.WireServicesReturned = append(s.State.WireServicesReturned, s.returnedServiceNames(fn)...)
 		}
 	}
 }

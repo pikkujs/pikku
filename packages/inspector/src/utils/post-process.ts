@@ -126,9 +126,13 @@ function extractAllServices(state: InspectorState): void {
     state.serviceAggregation.allWireServices = resolved.services
       .filter((name) => !singletonSet.has(name))
       .sort()
+    // A factory that replaces a singleton has to run for its readers too.
     markSingletonServicesOnly(
       state,
-      new Set(state.serviceAggregation.allWireServices)
+      new Set([
+        ...state.serviceAggregation.allWireServices,
+        ...(resolved.wireServicesReturned ?? []),
+      ])
     )
   }
 }

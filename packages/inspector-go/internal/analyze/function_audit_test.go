@@ -24,6 +24,19 @@ export const conditional = pikkuFunc({ audit: flag ? true : false, func: async (
 export const off = pikkuFunc({ audit: false, func: async () => {} })
 export const unset = pikkuFunc({ audit: undefined, func: async () => {} })
 export const plain = pikkuFunc({ func: async () => {} })
+declare const pikkuWireServices: <T>(f: T) => T
+const shared = { audit: true }
+const unrelated = { expose: true }
+const sharedOff = { audit: false as const }
+export const spread = pikkuFunc({ ...shared, func: async () => {} })
+export const spreadUnrelated = pikkuFunc({ ...unrelated, func: async () => {} })
+export const spreadOff = pikkuFunc({ ...sharedOff, func: async () => {} })
+export const spreadOverridden = pikkuFunc({ ...shared, audit: false, func: async () => {} })
+export const createWireServices = pikkuWireServices(async () => {
+  if (flag) return {}
+  if (!flag) return { auditLog: 1 }
+  return { auditLog: 1, kysely: 2 }
+})
 `
 	files := map[string]string{
 		"tsconfig.json": `{"compilerOptions":{"strict":true,"module":"nodenext","target":"esnext"},"include":["*.ts"]}`,
@@ -52,6 +65,18 @@ export const plain = pikkuFunc({ func: async () => {} })
 		"off":         `null`,
 		"unset":       `null`,
 		"plain":       `null`,
+
+		"spread":           bestEffort,
+		"spreadUnrelated":  `null`,
+		"spreadOff":        `null`,
+		"spreadOverridden": `null`,
+	}
+	returned, err := json.Marshal(res.State.ServiceTypes.WireServicesReturned)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(returned) != `["auditLog","kysely"]` {
+		t.Errorf("wireServicesReturned = %s", returned)
 	}
 	for name, expected := range want {
 		meta := res.State.Functions.Meta.At(name)

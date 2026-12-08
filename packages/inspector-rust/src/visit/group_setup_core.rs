@@ -216,6 +216,20 @@ impl Context<'_> {
         self.core_types.push(CoreType { name: type_name.to_string(), sym });
     }
 
+    /// Every key a factory can return, across all the branches of its return
+    /// type.
+    fn returned_service_names(&mut self, f: P<Node>) -> Vec<String> {
+        let sig = self.checker.get_signature_from_declaration_exported(f);
+        let ret = self.checker.get_return_type_of_signature_exported(sig);
+        let returned = self.unwrap_promise(ret);
+        let members = if returned.is_union() { returned.types().to_vec() } else { vec![returned] };
+        let mut names = Vec::new();
+        for member in members {
+            names.extend(self.checker.get_properties_of_type_exported(member).iter().map(|p| p.name().to_string()));
+        }
+        names
+    }
+
     /// `FinishCoreTypeProperties` fills state.coreTypeProperties: each core
     /// interface's property names, sorted: everything later readers take from
     /// those typesLookup entries (they test membership only). Sorted because
@@ -304,6 +318,8 @@ impl Context<'_> {
                             }
                             if expected == "CreateWireServices" {
                                 self.state.wire_services_meta.set(variable_name, extract_services_from_function(f));
+                                let returned = self.returned_service_names(f);
+                                self.state.wire_services_returned.extend(returned);
                             }
                             if wrapper == "pikkuAddonServices" || wrapper == "pikkuAddonWireServices" {
                                 self.state.addon_services_factory_seen = true;
@@ -348,6 +364,8 @@ impl Context<'_> {
         if expected == "CreateWireServices" && with_state {
             if let Some(f) = function_node_of(node.initializer()) {
                 self.state.wire_services_meta.set(variable_name, extract_services_from_function(f));
+                let returned = self.returned_service_names(f);
+                self.state.wire_services_returned.extend(returned);
             }
         }
     }
