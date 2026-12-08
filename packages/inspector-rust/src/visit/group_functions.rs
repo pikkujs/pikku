@@ -209,18 +209,7 @@ impl Context<'_> {
                 );
                 return;
             }
-            if let Some(p) = tsutil::find_property_assignment(first_arg, "audit") {
-                let init = p.initializer().unwrap();
-                if init.kind() == Kind::TrueKeyword {
-                    m.audit = Some(AuditMeta { durability: "best-effort".into() });
-                } else if ast::is_object_literal_expression(init) {
-                    let mut d = tsutil::get_property_value(init, "durability").as_string();
-                    if d.is_empty() {
-                        d = "best-effort".into();
-                    }
-                    m.audit = Some(AuditMeta { durability: d });
-                }
-            }
+            m.audit = read_audit(first_arg);
             m.telemetry = read_telemetry(first_arg);
             m.readonly = or_nil(tsutil::get_property_value(first_arg, "readonly").truthy());
             mock = self.read_function_mock(first_arg, &name);
@@ -1073,6 +1062,36 @@ fn read_telemetry(config: P<Node>) -> Option<TelemetryMeta> {
             value.insert("sample".to_string(), super::util_wire_meta::num_value(sample));
             return Some(TelemetryMeta { spans: serde_json::Value::Object(value) });
         }
+    }
+    None
+}
+
+/// A function's `audit` config. A value that cannot be read here (a constant,
+/// shorthand, a ternary) counts as audited: the runtime resolves the real value,
+/// and treating it as off would skip the factory that records writes.
+fn read_audit(obj: P<Node>) -> Option<AuditMeta> {
+    let mut audit = AuditMeta { durability: "best-effort".into() };
+    for p in obj.properties().iter().copied() {
+        if !p.name().is_some_and(|n| ast::is_identifier(n) && n.text() == "audit") {
+            continue;
+        }
+        if ast::is_shorthand_property_assignment(p) {
+            return Some(audit);
+        }
+        if !ast::is_property_assignment(p) {
+            continue;
+        }
+        let init = tsutil::unwrap_as(tsutil::initializer_of(p));
+        if init.kind() == Kind::FalseKeyword || (ast::is_identifier(init) && init.text() == "undefined") {
+            return None;
+        }
+        if ast::is_object_literal_expression(init) {
+            let d = tsutil::get_property_value(init, "durability").as_string();
+            if !d.is_empty() {
+                audit.durability = d;
+            }
+        }
+        return Some(audit);
     }
     None
 }
