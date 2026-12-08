@@ -41,6 +41,8 @@ export const moveExports = (
   id,
   description,
   transform: (source, file) => {
+    // Most files name none of these modules: skip the parse for them.
+    if (!moves.some((move) => source.includes(move.module))) return source
     const root = parse(
       file.endsWith('.tsx') ? Lang.Tsx : Lang.TypeScript,
       source
