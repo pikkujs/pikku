@@ -102,6 +102,8 @@ const FIELD_SETTINGS: Record<string, string[]> = {
   image: ['input', 'label', 'help', 'bucket', 'accept', 'maxBytes', 'public'],
 }
 const TAGS_SETTINGS = ['input', 'label', 'help', 'maxItems', 'maxLength']
+const INPUT_FORMS =
+  "true to follow the column's type, 'longtext', 'richtext' for Markdown, 'relation', { input: 'money', currency } or { input: 'image', bucket, accept, maxBytes }"
 
 /** The longest an image key gets after `collections/<collection>/<field>/`: a UUID and `.webp`. */
 const IMAGE_KEY_TAIL = 41
@@ -594,7 +596,9 @@ const buildCollection = (
     const kind =
       named === undefined ? 'derived' : typeof named === 'string' ? named : ''
     if (!Object.hasOwn(FIELD_SETTINGS, kind)) {
-      refuse(`edit.${column}: unknown input ${JSON.stringify(named)}`)
+      refuse(
+        `edit.${column}: unknown input ${JSON.stringify(named)} (use ${INPUT_FORMS})`
+      )
       continue
     }
     if ((kind === 'money' || kind === 'image') && typeof raw === 'string') {
