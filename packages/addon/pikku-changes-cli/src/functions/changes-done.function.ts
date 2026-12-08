@@ -11,6 +11,7 @@ import { CloudPreconditionError } from '@pikku/cli/addon-support'
 import { planRefusal } from '../lib/plan-gate.js'
 import { migrationFiles } from '../lib/migration-files.js'
 import { refuseUntilPagesCompared } from '../lib/page-gate.js'
+import { refuseTypedContent } from '../lib/typed-content.js'
 import {
   buildsPages,
   declaredNewPages,
@@ -82,6 +83,11 @@ export const ChangesDone = pikkuSessionlessFunc({
       )
       // Both gates run this CLI, as the runtime that runs it: never one named by the environment.
       const cli = [process.execPath, process.argv[1]!] as const
+      await refuseTypedContent(
+        process.cwd(),
+        (args) => git(args),
+        /^#?\d+$/.test(ref) ? `#${ref.replace(/^#/, '')}` : ref
+      )
       await refuseUntilChecked({
         git: (args) => git(args),
         label: /^#?\d+$/.test(ref) ? `#${ref.replace(/^#/, '')}` : ref,
