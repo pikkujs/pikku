@@ -2516,12 +2516,13 @@ export interface DeclaredTablesPlan {
 const addedColumn = (
   dialect: string,
   definition: string,
-  stamped: boolean
+  stamped: boolean,
+  backfill: string
 ): string =>
   dialect === 'sqlite' && stamped
     ? definition.replace(
         /\bdefault\s+(?:CURRENT_TIMESTAMP\b|\(strftime\([^)]*\)\))/i,
-        `default ${sqliteBackfillDefault()}`
+        `default ${backfill}`
       )
     : definition
 
@@ -2671,7 +2672,7 @@ export async function planDeclaredTables(
               resolved.rootDir,
               ownerOf(table),
               resolved.dialect,
-              (column) => isSystemDate(table, column)
+              (column) => isStamped(table, column)
             ),
           ]
         : []
@@ -2729,6 +2730,8 @@ export async function planDeclaredTables(
     schemaName
   )
 
+  // One instant for the whole run, so created and updated dates backfill alike.
+  const backfill = sqliteBackfillDefault()
   for (const { table, columns } of missingColumns) {
     const { columns: definitions, constraints } = tableDefinitions(
       desired.sql,
@@ -2736,7 +2739,7 @@ export async function planDeclaredTables(
     )
     for (const column of columns) {
       statements.push(
-        `ALTER TABLE ${qualify(table)} ADD COLUMN ${addedColumn(resolved.dialect, definitions.get(column)!, isStamped(table, column))};`
+        `ALTER TABLE ${qualify(table)} ADD COLUMN ${addedColumn(resolved.dialect, definitions.get(column)!, isStamped(table, column), backfill)};`
       )
       for (const constraint of constraints.filter((c) =>
         c.includes(quote(column))

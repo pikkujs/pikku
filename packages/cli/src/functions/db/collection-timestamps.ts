@@ -47,9 +47,15 @@ export const isSqliteBackfillDefault = (value: string): boolean =>
   /^'\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}(\.\d{3}Z)?'$/.test(value.trim())
 
 /** Whether a default is `SQLITE_ISO_NOW`, however SQLite reports its spelling. */
-export const isSqliteIsoNow = (value: string): boolean =>
-  value.replace(/[\s()]/g, '').toLowerCase() ===
-  SQLITE_ISO_NOW.replace(/[\s()]/g, '').toLowerCase()
+export const isSqliteIsoNow = (value: string): boolean => {
+  // Only the function name and 'now' are case-insensitive: %m and %M, %f and %F differ.
+  const spell = (text: string) =>
+    text
+      .replace(/[\s()]/g, '')
+      .replace(/^strftime/i, 'strftime')
+      .replace(/,'now'$/i, ",'now'")
+  return spell(value) === spell(SQLITE_ISO_NOW)
+}
 
 /** `createdAt`, `created_at` and `CreatedAt` are one name. */
 const squash = (name: string) => name.replaceAll('_', '').toLowerCase()

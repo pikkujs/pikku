@@ -42,7 +42,7 @@ version). A package that exports `./collections` is an addon for this purpose.
 
 On SQLite, `ADD COLUMN` refuses a `CURRENT_TIMESTAMP` default. For a table that
 exists, `generate` writes the time of the migration as a literal default, which
-backfills the rows the table has, and the drift check accepts that literal as what
+backfills the rows the table has (with the migration generation time, not the time it is applied), and the drift check accepts that literal as what
 a `now` default becomes there. An insert that omits the column later gets that same
 stale default, so only the generated writes (which always stamp) and a table created
 from scratch have the live one. Postgres takes `now()` and backfills with it.

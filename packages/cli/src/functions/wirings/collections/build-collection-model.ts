@@ -425,7 +425,11 @@ const buildCollection = (
     const column = found[kind]
     if (!column) continue
     const read = readColumn(input.tables, name, column, keys)
-    const fits = read && !read.primaryKey && holdsCollectionTimestamp(read)
+    // An addon's version column keeps whatever text type it always had.
+    const fits =
+      read &&
+      !read.primaryKey &&
+      (input.addon || holdsCollectionTimestamp(read))
     if (!fits) {
       // A table the migrations create keeps whatever it has: a column that
       // cannot hold a date there is no system date, not a mistake to refuse.
