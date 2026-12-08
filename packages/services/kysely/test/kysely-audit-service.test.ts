@@ -64,6 +64,19 @@ test('events sharing a queryId are all kept', async () => {
   assert.equal(events.length, 2)
 })
 
+test('a batch too large for one INSERT is kept whole', async () => {
+  const batch = Array.from({ length: 2500 }, () =>
+    event({ type: 'db.query', occurredAt: '2026-01-01T00:00:00.000Z' })
+  )
+  await service.write(batch)
+
+  const { count } = await db
+    .selectFrom('audit')
+    .select(db.fn.countAll().as('count'))
+    .executeTakeFirstOrThrow()
+  assert.equal(Number(count), 2500)
+})
+
 const seed = () =>
   service.write([
     event({

@@ -277,8 +277,8 @@ class InvocationAuditLog implements AuditLog {
       userIdentity:
         event.userIdentity ?? resolveAuditUserIdentityFromWire(this.wire),
       ...event,
-      // Given here so a sink keys rows on something unique to the event, and a
-      // redelivered batch keeps the same ids. `queryId` repeats between calls.
+      // Given here so a sink keys rows on something unique to the event.
+      // `queryId` repeats between calls.
       eventId: event.eventId ?? globalThis.crypto.randomUUID(),
       occurredAt: new Date().toISOString(),
     }

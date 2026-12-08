@@ -73,10 +73,8 @@ const rowToEvent = (row: Record<string, any>): AuditEvent => {
 const MAX_LIMIT = 200
 const DEFAULT_LIMIT = 50
 
-// No global `crypto` is guaranteed across every runtime, and audit_id is the
-// PK — any collision is dropped by ON CONFLICT DO NOTHING.
-const fallbackId = (): string =>
-  `evt_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`
+/** Keeps one INSERT well under the engines' bound-parameter limits. */
+const ROWS_PER_INSERT = 100
 
 /**
  * Durable {@link AuditService} that persists AuditEvents to an `audit` table
@@ -118,7 +116,7 @@ export class KyselyAuditService implements AuditService {
       const metadata = e.metadata as
         { tables?: unknown; changedColumns?: unknown } | undefined
       return {
-        audit_id: e.eventId ?? fallbackId(),
+        audit_id: e.eventId ?? globalThis.crypto.randomUUID(),
         occurred_at: e.occurredAt ?? new Date().toISOString(),
         type: e.type ?? 'unknown',
         source: e.source ?? 'auto',
@@ -138,10 +136,14 @@ export class KyselyAuditService implements AuditService {
         data: jsonOrNull(e.metadata),
       }
     })
-    await insertOrIgnore(
-      this.db,
-      (this.db as any).insertInto('audit').values(rows)
-    ).execute()
+    for (let start = 0; start < rows.length; start += ROWS_PER_INSERT) {
+      await insertOrIgnore(
+        this.db,
+        (this.db as any)
+          .insertInto('audit')
+          .values(rows.slice(start, start + ROWS_PER_INSERT))
+      ).execute()
+    }
   }
 
   /**
