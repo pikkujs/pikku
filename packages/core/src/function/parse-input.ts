@@ -1,0 +1,85 @@
+import type { StandardSchemaV1 } from '@standard-schema/spec'
+import { UnprocessableContentError } from '../errors/errors.js'
+
+const ISO_DATE_TIME =
+  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})$/
+
+/**
+ * Swaps the value at `path` between a date's two forms, copying along the way.
+ * Returns the data unchanged when the value there is neither.
+ */
+const swapDateForm = (
+  data: any,
+  path: PropertyKey[],
+  received: unknown
+): any => {
+  if (path.length === 0) {
+    if (data instanceof Date) {
+      if (typeof received === 'string') return received
+      return Number.isNaN(data.getTime()) ? data : data.toISOString()
+    }
+    return typeof data === 'string' && ISO_DATE_TIME.test(data)
+      ? new Date(data)
+      : data
+  }
+  if (data === null || typeof data !== 'object') return data
+  const [key, ...rest] = path as [any, ...PropertyKey[]]
+  const swapped = swapDateForm(data[key], rest, (received as any)?.[key])
+  if (swapped === data[key]) return data
+  const copy: any = Array.isArray(data) ? [...data] : { ...data }
+  copy[key] = swapped
+  return copy
+}
+
+const issuePath = (issue: StandardSchemaV1.Issue): PropertyKey[] =>
+  (issue.path ?? []).map((segment) =>
+    typeof segment === 'object' ? segment.key : segment
+  )
+
+/**
+ * Runs a function's own input schema and returns what it parsed. The JSON Schema
+ * check cannot express refinements, coercions or nested defaults, so these only
+ * happen here.
+ *
+ * The JSON Schema describes a date as a `date-time` string whether the schema
+ * wants a string or a `Date`, and text coercion turns some strings into `Date`
+ * before this runs. So each refused field holding one form is retried once with
+ * the other. `received` is the data before coercion.
+ *
+ * @throws {UnprocessableContentError} The schema refused the data.
+ */
+export const parseInput = async (
+  schema: StandardSchemaV1,
+  data: any,
+  received?: Record<string, unknown>
+): Promise<any> => {
+  let input = data
+  let result = await schema['~standard'].validate(input)
+  if (result.issues && (data === undefined || data === null)) {
+    input = {}
+    result = await schema['~standard'].validate(input)
+  }
+  if (!result.issues) return result.value
+
+  const swapped = result.issues.reduce(
+    (current, issue) => swapDateForm(current, issuePath(issue), received),
+    input
+  )
+  if (swapped !== input) {
+    const retried = await schema['~standard'].validate(swapped)
+    if (!retried.issues) return retried.value
+  }
+
+  const problems = result.issues.map((issue) => ({
+    path: issuePath(issue).map(String),
+    message: issue.message,
+  }))
+  throw new UnprocessableContentError(
+    problems
+      .map(({ path, message }) =>
+        path.length > 0 ? `${path.join('.')}: ${message}` : message
+      )
+      .join(', '),
+    problems.map(({ path }) => ({ path, rule: 'invalid' }))
+  )
+}

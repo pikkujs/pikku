@@ -1,3 +1,4 @@
+import { z } from 'zod'
 import { describe, test, beforeEach } from 'node:test'
 import * as assert from 'node:assert'
 import {
@@ -532,6 +533,35 @@ describe('runPikkuFunc - Integration Tests', () => {
 
     assert.equal(handedClosed, 0)
     assert.equal(ownClosed, 1)
+  })
+
+  test('runs the input schema: transforms, refinements and nested defaults', async () => {
+    const input = z.object({
+      name: z.string().trim(),
+      even: z.number().refine((n) => n % 2 === 0, 'must be even'),
+      nested: z.object({ size: z.number().default(3) }),
+    })
+    addTestFunction('parsed', {
+      input,
+      func: async (_services: any, data: any) => data,
+    })
+    const run = (data: unknown) =>
+      runPikkuFunc('rpc', 'parsed', 'parsed', {
+        singletonServices: mockSingletonServices,
+        data: () => data,
+        auth: false,
+        wire: {},
+      })
+
+    assert.deepEqual(await run({ name: ' a ', even: 2, nested: {} }), {
+      name: 'a',
+      even: 2,
+      nested: { size: 3 },
+    })
+    await assert.rejects(run({ name: 'a', even: 3, nested: {} }), {
+      name: 'UnprocessableContentError',
+      message: 'even: must be even',
+    })
   })
 
   test('an rpc from a singletonServicesOnly function builds the callee its own wire services', async () => {
