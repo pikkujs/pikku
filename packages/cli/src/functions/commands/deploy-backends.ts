@@ -241,9 +241,7 @@ export const buildBackend = async (args: {
     rootContent: config.content,
     backendContent: config.backends?.[backend.name]?.content,
     imageBytes: config.content
-      ? largestImageBytes(
-          await loadCollectionDeclaration(config.rootDir).catch(() => null)
-        )
+      ? largestImageBytes(await loadCollectionDeclaration(config.rootDir))
       : 0,
   })
   const warning = unsuppliedContentWarning(

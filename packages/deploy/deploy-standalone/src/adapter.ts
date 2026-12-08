@@ -502,8 +502,14 @@ const shutdownHooksArg = (ctx: EntryGenerationContext): string => {
  */
 const contentLines = (ctx: EntryGenerationContext): string[] => {
   const content = ctx.content!
+  const hosted = ctx.platformServices
   return [
-    `  const __pikkuContentConfig = (config as any).content ?? {`,
+    ...(hosted
+      ? [
+          `  // A host's own content replaces ours, so we build none and mount none.`,
+          `  const __pikkuContentConfig = (platformServices as any).content ? undefined : (config as any).content ?? {`,
+        ]
+      : [`  const __pikkuContentConfig = (config as any).content ?? {`]),
     `    localFileUploadPath: __pikkuJoin(__pikkuRequireDataDir(), 'content'),`,
     `    uploadUrlPrefix: ${JSON.stringify(content.uploadUrlPrefix)},`,
     `    assetUrlPrefix: ${JSON.stringify(content.assetUrlPrefix)},`,
@@ -516,8 +522,8 @@ const contentLines = (ctx: EntryGenerationContext): string[] => {
     `    encode: async (_expiresIn: unknown, payload: unknown) => Buffer.from(JSON.stringify(payload)).toString('base64url'),`,
     `    decode: async (hash: string) => JSON.parse(Buffer.from(hash, 'base64url').toString()),`,
     `  } as any`,
-    `  logger.warn('Content URLs are not signed in this build: anyone who can build a URL can read private files.')`,
-    `  const __pikkuLocalContent = new LocalContent(__pikkuContentConfig, logger, __pikkuContentJWT)`,
+    `  const __pikkuLocalContent = __pikkuContentConfig ? new LocalContent(__pikkuContentConfig, logger, __pikkuContentJWT) : undefined`,
+    `  if (__pikkuLocalContent) logger.warn('Content URLs are not signed in this build: anyone who can build a URL can read private files.')`,
   ]
 }
 
@@ -727,7 +733,11 @@ export class StandaloneProviderAdapter implements ProviderAdapter {
       `    triggerSourceStore,`,
       `    eventHub,`,
       `    eventHubRegistry,`,
-      ...(ctx.content ? [`    content: __pikkuLocalContent,`] : []),
+      ...(ctx.content
+        ? [
+            `    ...(__pikkuLocalContent ? { content: __pikkuLocalContent } : {}),`,
+          ]
+        : []),
       `    ...(__pikkuTelemetry.enabled ? { tracer: __pikkuTelemetry.tracer } : {}),`,
       `    otlpSinks: __pikkuTelemetry.otlpSinks,`,
       `    analyticsSinks: __pikkuAnalyticsSinks,`,
@@ -751,7 +761,7 @@ export class StandaloneProviderAdapter implements ProviderAdapter {
             ``,
           ]
         : []),
-      `  const server = new PikkuBunServer({ ...config, port, hostname${ctx.content ? ', content: __pikkuContentConfig' : ''}${ctx.frontend ? ', staticMounts' : ''}${ctx.frontend?.ssr ? ', frontendFetch: (request: Request) => frontendServer.fetch(request)' : ''} }, logger, { ${ctx.content ? 'contentSigningJWT: __pikkuContentJWT, ' : ''}${ctx.mcpServerOption.replace(/,\s*$/, '')} })`,
+      `  const server = new PikkuBunServer({ ...config, port, hostname${ctx.content ? ', ...(__pikkuContentConfig ? { content: __pikkuContentConfig } : {})' : ''}${ctx.frontend ? ', staticMounts' : ''}${ctx.frontend?.ssr ? ', frontendFetch: (request: Request) => frontendServer.fetch(request)' : ''} }, logger, { ${ctx.content ? 'contentSigningJWT: __pikkuContentJWT, ' : ''}${ctx.mcpServerOption.replace(/,\s*$/, '')} })`,
       `  await server.init()`,
       `  await singletonServices.schedulerService?.start()`,
       `  await singletonServices.triggerService?.start()`,

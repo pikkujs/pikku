@@ -1076,8 +1076,8 @@ describe('StandaloneProviderAdapter content', () => {
       source,
       /new LocalContent\(__pikkuContentConfig, logger, __pikkuContentJWT\)/
     )
-    assert.match(source, /content: __pikkuLocalContent,/)
-    assert.match(source, /content: __pikkuContentConfig/)
+    assert.match(source, /content: __pikkuLocalContent \}/)
+    assert.match(source, /content: __pikkuContentConfig \}/)
   })
 
   test('urls are not signed yet: a stand-in is used, with a warning and a TODO', () => {
@@ -1116,8 +1116,12 @@ describe('StandaloneProviderAdapter content', () => {
       platformServices: { importPath: './platform.gen.js' },
     } as never)
 
+    assert.match(
+      source,
+      /\(platformServices as any\)\.content \? undefined : \(config as any\)\.content/
+    )
     assert.ok(
-      source.indexOf('content: __pikkuLocalContent,') <
+      source.indexOf('{ content: __pikkuLocalContent }') <
         source.indexOf('    ...platformServices,')
     )
   })
