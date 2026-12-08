@@ -189,7 +189,11 @@ impl Context<'_> {
                 m.errors = cm.errors.clone();
             }
             expose = tsutil::get_property_value(first_arg, "expose").truthy();
-            m.remote = or_nil(tsutil::get_property_value(first_arg, "remote").truthy());
+            // An app's attention func is invoked by name from the timer, which a
+            // split deploy builds as another unit. An addon's is bundled with its caller.
+            m.remote = or_nil(
+                tsutil::get_property_value(first_arg, "remote").truthy() || (is_attention && !self.options.is_addon),
+            );
             mcp = tsutil::get_property_value(first_arg, "mcp").truthy();
             let v = tsutil::get_property_value(first_arg, "auth");
             if v.bool.is_some() {

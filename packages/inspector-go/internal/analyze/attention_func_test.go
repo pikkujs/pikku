@@ -60,6 +60,9 @@ func TestAttentionFuncMeta(t *testing.T) {
 	if res.State.RPC.InternalMeta.At("healthAttention") == "" {
 		t.Errorf("healthAttention cannot be invoked by name")
 	}
+	if res.State.RPC.RemoteMeta.At("healthAttention") == "" {
+		t.Errorf("a split deploy cannot call healthAttention")
+	}
 	if res.State.RPC.ExposedMeta.At("healthAttention") != "" {
 		t.Errorf("healthAttention is exposed")
 	}

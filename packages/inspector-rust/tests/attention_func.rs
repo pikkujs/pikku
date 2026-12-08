@@ -55,5 +55,6 @@ fn attention_func_is_not_an_rpc() {
     assert_eq!(meta["invokes"][0], "ordinary");
     assert_eq!(state["rpc"]["internalMeta"]["healthAttention"], "healthAttention");
     assert!(state["rpc"]["exposedMeta"]["healthAttention"].is_null());
+    assert_eq!(state["rpc"]["remoteMeta"]["healthAttention"], "healthAttention");
     assert_eq!(state["rpc"]["internalMeta"]["ordinary"], "ordinary");
 }
