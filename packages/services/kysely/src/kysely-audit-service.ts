@@ -118,7 +118,7 @@ export class KyselyAuditService implements AuditService {
       const metadata = e.metadata as
         { tables?: unknown; changedColumns?: unknown } | undefined
       return {
-        audit_id: e.eventId ?? e.queryId ?? fallbackId(),
+        audit_id: e.eventId ?? fallbackId(),
         occurred_at: e.occurredAt ?? new Date().toISOString(),
         type: e.type ?? 'unknown',
         source: e.source ?? 'auto',

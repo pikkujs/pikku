@@ -51,6 +51,19 @@ beforeEach(async () => {
   service = new KyselyAuditService(db)
 })
 
+test('events sharing a queryId are all kept', async () => {
+  const query = {
+    type: 'db.query',
+    occurredAt: '2026-01-01T00:00:00.000Z',
+    queryId: 'q-1',
+  }
+  await service.write([event(query)])
+  await service.write([event(query)])
+
+  const { events } = await service.query()
+  assert.equal(events.length, 2)
+})
+
 const seed = () =>
   service.write([
     event({
