@@ -25,6 +25,7 @@ export type DevPassthrough = {
   test?: boolean
   model?: string
   hmr?: boolean
+  host?: string
   platformServices?: string[]
 }
 
@@ -84,6 +85,7 @@ export const backendProcessArgs = (
   if (passthrough.test) args.push('--test')
   if (passthrough.model) args.push(`--model=${passthrough.model}`)
   if (passthrough.hmr === false) args.push('--no-hmr')
+  if (passthrough.host) args.push(`--host=${passthrough.host}`)
   for (const module of passthrough.platformServices ?? []) {
     args.push(`--platform-services=${module}`)
   }

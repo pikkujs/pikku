@@ -58,6 +58,7 @@ import { installEventHubDistributor } from '@pikku/core/internal/event-hub'
 export const serve = pikkuSessionlessFunc<
   {
     port?: string
+    host?: string
     model?: string
     backend?: string
     platformServices?: string[]
@@ -74,7 +75,7 @@ export const serve = pikkuSessionlessFunc<
       variables,
       devServerRunner,
     },
-    { port, model, backend, platformServices }
+    { port, host, model, backend, platformServices }
   ) => {
     assertBackendToServe(config)
     disableDevVirtualUserSignIn(logger)
@@ -102,7 +103,7 @@ export const serve = pikkuSessionlessFunc<
       : undefined
     const resolvedPort = parseInt(port || '3000', 10)
     const hostname = 'localhost'
-    const bindHostname = '127.0.0.1'
+    const bindHostname = host ?? '127.0.0.1'
     const pikkuDir = resolve(config.rootDir, config.outDir)
 
     const stateFile = codegenStateFile()

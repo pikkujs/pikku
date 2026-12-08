@@ -1,6 +1,7 @@
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
+  backendProcessArgs,
   planDev,
   startDevBackends,
 } from '../../../src/functions/commands/dev-backends.js'
@@ -192,5 +193,18 @@ describe('startDevBackends', () => {
     const failure = await running.failure
     assert.equal(failure.name, 'web')
     assert.match(failure.reason, /exited/)
+  })
+})
+
+describe('backendProcessArgs --host', () => {
+  test('reaches every backend process, and is absent unless given', () => {
+    assert.ok(
+      backendProcessArgs('api', 3000, { host: '0.0.0.0' }).includes(
+        '--host=0.0.0.0'
+      )
+    )
+    assert.ok(
+      !backendProcessArgs('api', 3000, {}).some((a) => a.startsWith('--host'))
+    )
   })
 })

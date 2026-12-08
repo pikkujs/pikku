@@ -163,6 +163,7 @@ const runFrontendsOnly = async ({
 export const dev = pikkuSessionlessFunc<
   {
     port?: string
+    host?: string
     watch?: boolean
     hmr?: boolean
     coverage?: boolean
@@ -189,6 +190,7 @@ export const dev = pikkuSessionlessFunc<
     },
     {
       port,
+      host,
       watch,
       hmr,
       coverage,
@@ -213,6 +215,7 @@ export const dev = pikkuSessionlessFunc<
         test,
         model,
         hmr,
+        host,
         platformServices,
       },
     })
@@ -287,7 +290,12 @@ export const dev = pikkuSessionlessFunc<
     // reach it. '127.0.0.1' binds IPv4 on both Node and Bun (Node otherwise
     // relies on --dns-result-order=ipv4first for the same effect). `hostname`
     // stays 'localhost' for the user-facing content URL below.
-    const bindHostname = '127.0.0.1'
+    const bindHostname = host ?? '127.0.0.1'
+    if (!bindHostname.startsWith('127.') && bindHostname !== 'localhost') {
+      logger.warn(
+        `pikku dev is listening on ${bindHostname}: anyone who can reach this machine can use the development server.`
+      )
+    }
     // A backend process never watches: its parent runs codegen and signals it.
     const enableWatch = watch !== false && !serveOnly
     const enableHmr = hmr !== false

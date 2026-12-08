@@ -10,6 +10,9 @@
  *    bun: the server reports `pikku-bun-server`. Runs only when OLD_NODE names
  *    such a node binary (CI images carry one Node), and is reported as skipped
  *    otherwise. Fail-before: the old node dies with ERR_UNKNOWN_BUILTIN_MODULE.
+ * 4. `--host` moves `pikku dev` and `pikku serve` off 127.0.0.1. 127.0.0.2 is
+ *    a second loopback address, so nothing is exposed to the network.
+ *    Fail-before: both stay on 127.0.0.1 and 127.0.0.2 never answers.
  */
 
 import { execFileSync, spawn } from 'child_process'
@@ -23,6 +26,7 @@ const PIKKU_BIN = join(REPO_ROOT, 'packages', 'cli', 'dist', 'bin', 'pikku.js')
 const CONFIG = join(FUNCTIONS_DIR, 'pikku.dev-port.config.json')
 const PORT = 4097
 const EXPLICIT_PORT = 4096
+const OTHER_HOST = '127.0.0.2'
 
 // One root config declares every backend and `extends` is gone, so the test
 // config is a copy of the project's own with `environments.local` added.
@@ -55,13 +59,14 @@ const record = (name: string, error?: string) => {
 
 const tail = (output: string) => output.trim().split('\n').slice(-10).join('\n')
 
-/** Boot `pikku dev`, wait for `port` to serve /todos, return its output. */
+/** Boot `pikku <command>`, wait for `port` to serve /todos, return its output. */
 async function bootDev(
   runtime: string,
   args: string[],
-  port: number
+  port: number,
+  { command = 'dev', host = 'localhost' } = {}
 ): Promise<string> {
-  const proc = spawn(runtime, [PIKKU_BIN, 'dev', '-c', CONFIG, ...args], {
+  const proc = spawn(runtime, [PIKKU_BIN, command, '-c', CONFIG, ...args], {
     env: {
       ...process.env,
       BETTER_AUTH_SECRET:
@@ -80,18 +85,22 @@ async function bootDev(
       const timeout = setTimeout(() => {
         clearInterval(interval)
         reject(
-          new Error(`Nothing served :${port} in 90s. Output:\n${tail(output)}`)
+          new Error(
+            `Nothing served ${host}:${port} in 90s. Output:\n${tail(output)}`
+          )
         )
       }, 90_000)
       proc.on('exit', (code) => {
         clearInterval(interval)
         clearTimeout(timeout)
         reject(
-          new Error(`pikku dev exited (code ${code}). Output:\n${tail(output)}`)
+          new Error(
+            `pikku ${command} exited (code ${code}). Output:\n${tail(output)}`
+          )
         )
       })
       const interval = setInterval(() => {
-        fetch(`http://localhost:${port}/todos`)
+        fetch(`http://${host}:${port}/todos`)
           .then((res) => {
             if (!res.ok) return
             clearInterval(interval)
@@ -135,6 +144,20 @@ try {
   await attempt('--port wins over the url', async () => {
     await bootDev('node', ['--port', String(EXPLICIT_PORT)], EXPLICIT_PORT)
   })
+
+  for (const command of ['dev', 'serve']) {
+    await attempt(
+      `pikku ${command} --host listens on that address`,
+      async () => {
+        await bootDev(
+          'node',
+          ['--host', OTHER_HOST, '--port', String(EXPLICIT_PORT)],
+          EXPLICIT_PORT,
+          { command, host: OTHER_HOST }
+        )
+      }
+    )
+  }
 
   const oldNode = process.env.OLD_NODE
   if (!oldNode) {

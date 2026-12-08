@@ -614,6 +614,11 @@ wireCLI({
             "Port for the dev server. Defaults to the port in the local environment's apiUrl, else 3000",
           short: 'p',
         },
+        host: {
+          description:
+            'Address to listen on. Defaults to 127.0.0.1; use 0.0.0.0 to be reachable from other machines or containers',
+          type: 'string',
+        },
         watch: {
           description: 'Watch for file changes and regenerate',
           default: true,
@@ -671,6 +676,11 @@ wireCLI({
           description: 'Port for the server',
           default: '3000',
           short: 'p',
+        },
+        host: {
+          description:
+            'Address to listen on. Defaults to 127.0.0.1; use 0.0.0.0 to be reachable from other machines or containers',
+          type: 'string',
         },
         backend: {
           description:
