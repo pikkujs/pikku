@@ -1,6 +1,9 @@
-import { buildMeshHeaders, parseMeshResult } from '@pikku/core/mesh'
+import {
+  MeshDeploymentService,
+  type MeshRequest,
+  type MeshResponse,
+} from '@pikku/core/mesh'
 import type {
-  DeploymentService,
   DeploymentServiceConfig,
   DeploymentConfig,
 } from '@pikku/core/services'
@@ -17,7 +20,7 @@ interface DeploymentDoc {
   functions: string[]
 }
 
-export class MongoDBDeploymentService implements DeploymentService {
+export class MongoDBDeploymentService extends MeshDeploymentService {
   private initialized = false
   private heartbeatTimer?: ReturnType<typeof setInterval>
   private deploymentConfig?: DeploymentConfig
@@ -28,9 +31,10 @@ export class MongoDBDeploymentService implements DeploymentService {
   constructor(
     config: DeploymentServiceConfig,
     private db: Db,
-    private jwt?: JWTService,
-    private secrets?: SecretService
+    jwt?: JWTService,
+    secrets?: SecretService
   ) {
+    super(jwt, secrets)
     this.heartbeatInterval = config.heartbeatInterval ?? 10000
     this.heartbeatTtl = config.heartbeatTtl ?? 30000
   }
@@ -86,19 +90,10 @@ export class MongoDBDeploymentService implements DeploymentService {
     }
   }
 
-  async invoke(
+  protected async send(
     funcName: string,
-    data: unknown,
-    session?: unknown,
-    traceparent?: string
-  ): Promise<unknown> {
-    const headers = await buildMeshHeaders(
-      this.jwt,
-      this.secrets,
-      funcName,
-      session,
-      traceparent
-    )
+    { path, headers, body }: MeshRequest
+  ): Promise<MeshResponse> {
     const cutoff = new Date(Date.now() - this.heartbeatTtl)
     const result = await this.deployments.findOne(
       { functions: funcName, lastHeartbeat: { $gt: cutoff } },
@@ -107,18 +102,13 @@ export class MongoDBDeploymentService implements DeploymentService {
     if (!result) {
       throw new Error(`No deployment found for function '${funcName}'`)
     }
-    const url = `${result.endpoint}/mesh/rpc/${encodeURIComponent(funcName)}`
-    const response = await fetch(url, {
+
+    const response = await fetch(`${result.endpoint}${path}`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', ...headers },
-      body: JSON.stringify({ data }),
+      headers,
+      body,
     })
-    if (!response.ok) {
-      throw new Error(
-        `Mesh RPC call to '${funcName}' failed: ${response.status}`
-      )
-    }
-    return parseMeshResult(await response.text())
+    return { status: response.status, body: await response.text() }
   }
 
   private async sendHeartbeat(): Promise<void> {

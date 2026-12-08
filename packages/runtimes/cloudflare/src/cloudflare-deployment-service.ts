@@ -9,10 +9,14 @@
  * JWT signed with PIKKU_MESH_SECRET, session encrypted in payload.
  */
 
-import type { DeploymentService, DeploymentConfig } from '@pikku/core/services'
+import type { DeploymentConfig } from '@pikku/core/services'
 import type { JWTService } from '@pikku/core/services'
 import type { SecretService } from '@pikku/core/services'
-import { buildMeshHeaders, parseMeshResult } from '@pikku/core/mesh'
+import {
+  MeshDeploymentService,
+  type MeshRequest,
+  type MeshResponse,
+} from '@pikku/core/mesh'
 
 export type CloudflareEnv = Record<string, unknown>
 
@@ -20,15 +24,16 @@ interface ServiceBinding {
   fetch: (request: Request) => Promise<Response>
 }
 
-export class CloudflareDeploymentService implements DeploymentService {
+export class CloudflareDeploymentService extends MeshDeploymentService {
   private bindings: Map<string, string>
 
   constructor(
     private env: CloudflareEnv,
-    private jwt: JWTService | undefined,
-    private secrets: SecretService,
+    jwt: JWTService | undefined,
+    secrets: SecretService,
     functionBindings: Record<string, string>
   ) {
+    super(jwt, secrets)
     this.bindings = new Map(Object.entries(functionBindings))
   }
 
@@ -36,12 +41,10 @@ export class CloudflareDeploymentService implements DeploymentService {
   async start(_config: DeploymentConfig): Promise<void> {}
   async stop(): Promise<void> {}
 
-  async invoke(
+  protected async send(
     funcName: string,
-    data: unknown,
-    session?: unknown,
-    traceparent?: string
-  ): Promise<unknown> {
+    { path, headers, body }: MeshRequest
+  ): Promise<MeshResponse> {
     const bindingName = this.bindings.get(funcName)
     if (!bindingName) {
       throw new Error(
@@ -57,44 +60,9 @@ export class CloudflareDeploymentService implements DeploymentService {
       )
     }
 
-    const headers = await buildMeshHeaders(
-      this.jwt,
-      this.secrets,
-      funcName,
-      session,
-      traceparent
+    const response = await binding.fetch(
+      new Request(`http://internal${path}`, { method: 'POST', headers, body })
     )
-
-    const request = new Request(
-      `http://internal/mesh/rpc/${encodeURIComponent(funcName)}`,
-      {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({ data }),
-      }
-    )
-
-    const response = await binding.fetch(request)
-
-    if (!response.ok) {
-      let errorBody: string
-      try {
-        errorBody = JSON.stringify(await response.json())
-      } catch {
-        errorBody = await response.text()
-      }
-      throw new Error(
-        `Mesh RPC call to '${funcName}' failed: ${response.status} ${response.statusText}. ${errorBody}`
-      )
-    }
-
-    const text = await response.text()
-    try {
-      return parseMeshResult(text)
-    } catch {
-      throw new Error(
-        `Mesh RPC call to '${funcName}' returned non-JSON response: ${text}`
-      )
-    }
+    return { status: response.status, body: await response.text() }
   }
 }

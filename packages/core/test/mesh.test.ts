@@ -1,6 +1,11 @@
 import { describe, test, beforeEach } from 'node:test'
 import assert from 'node:assert'
-import { buildMeshHeaders, parseMeshResult } from '../src/mesh.js'
+import {
+  buildMeshHeaders,
+  MeshDeploymentService,
+  type MeshRequest,
+  type MeshResponse,
+} from '../src/mesh.js'
 import { pikkuMeshAuthMiddleware } from '../src/middleware/mesh-auth.js'
 import { pikkuState, resetPikkuState } from '../src/pikku-state.js'
 import { WeakKeyMaterialError } from '../src/errors/errors.js'
@@ -308,30 +313,77 @@ describe('reading PIKKU_MESH_SECRET', () => {
   })
 })
 
-describe('buildMeshHeaders for a deployment service built before the app', () => {
-  const secret = 'b'.repeat(43)
+describe('MeshDeploymentService', () => {
   const jwt = { encode: async () => 'signed' } as never
 
+  class TestDeploymentService extends MeshDeploymentService {
+    sent: Array<{ funcName: string; request: MeshRequest }> = []
+    response: MeshResponse = { status: 200, body: '{"score":1}' }
+
+    async init() {}
+    async start() {}
+    async stop() {}
+
+    protected async send(funcName: string, request: MeshRequest) {
+      this.sent.push({ funcName, request })
+      return this.response
+    }
+  }
+
+  const answering = (response: MeshResponse) => {
+    const service = new TestDeploymentService()
+    service.response = response
+    return service
+  }
+
+  test('sends the data to the mesh path of the function', async () => {
+    const service = new TestDeploymentService()
+    assert.deepEqual(await service.invoke('ns:greet', { name: 'a' }), {
+      score: 1,
+    })
+    const [{ funcName, request }] = service.sent
+    assert.equal(funcName, 'ns:greet')
+    assert.equal(request.path, '/mesh/rpc/ns%3Agreet')
+    assert.equal(request.body, '{"data":{"name":"a"}}')
+  })
+
   test('signs with the jwt and secrets the app built since', async () => {
+    const service = new TestDeploymentService()
     pikkuState(null, 'package', 'singletonServices', {
       jwt,
-      secrets: createSecrets(secret),
+      secrets: createSecrets(STRONG_SECRET),
     } as never)
-    const headers = await buildMeshHeaders(undefined, undefined, 'greet')
-    assert.equal(headers.authorization, 'Bearer signed')
+    await service.invoke('greet', {})
+    assert.equal(
+      service.sent[0]!.request.headers.authorization,
+      'Bearer signed'
+    )
   })
 
   test('sends no token when the app has neither', async () => {
-    const headers = await buildMeshHeaders(undefined, undefined, 'greet')
-    assert.equal(headers.authorization, undefined)
+    const service = new TestDeploymentService()
+    await service.invoke('greet', {})
+    assert.equal(service.sent[0]!.request.headers.authorization, undefined)
   })
-})
 
-describe('parseMeshResult', () => {
-  test('reads an empty body as a function that returned nothing', () => {
-    assert.equal(parseMeshResult(''), undefined)
-    assert.equal(parseMeshResult(undefined), undefined)
-    assert.deepEqual(parseMeshResult('{"score":1}'), { score: 1 })
-    assert.throws(() => parseMeshResult('<html>'), SyntaxError)
+  test('reads an empty body as a function that returned nothing', async () => {
+    for (const body of ['', undefined]) {
+      const service = answering({ status: 200, body })
+      assert.equal(await service.invoke('greet', {}), undefined)
+    }
+  })
+
+  test('throws on a refused call', async () => {
+    await assert.rejects(
+      answering({ status: 401, body: 'nope' }).invoke('greet', {}),
+      /Mesh RPC call to 'greet' failed: 401 nope/
+    )
+  })
+
+  test('throws on a reply that is not JSON', async () => {
+    await assert.rejects(
+      answering({ status: 200, body: '<html>' }).invoke('greet', {}),
+      /returned non-JSON response: <html>/
+    )
   })
 })

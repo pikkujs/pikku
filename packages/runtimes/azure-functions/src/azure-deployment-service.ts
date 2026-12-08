@@ -9,19 +9,24 @@
  * JWT signed with PIKKU_MESH_SECRET, session encrypted in payload.
  */
 
-import type { DeploymentService, DeploymentConfig } from '@pikku/core/services'
+import type { DeploymentConfig } from '@pikku/core/services'
 import type { JWTService } from '@pikku/core/services'
 import type { SecretService } from '@pikku/core/services'
-import { buildMeshHeaders, parseMeshResult } from '@pikku/core/mesh'
+import {
+  MeshDeploymentService,
+  type MeshRequest,
+  type MeshResponse,
+} from '@pikku/core/mesh'
 
-export class AzureDeploymentService implements DeploymentService {
+export class AzureDeploymentService extends MeshDeploymentService {
   private bindings: Map<string, string>
 
   constructor(
-    private jwt: JWTService | undefined,
-    private secrets: SecretService,
+    jwt: JWTService | undefined,
+    secrets: SecretService,
     functionBindings: Record<string, string>
   ) {
+    super(jwt, secrets)
     this.bindings = new Map(Object.entries(functionBindings))
   }
 
@@ -29,12 +34,10 @@ export class AzureDeploymentService implements DeploymentService {
   async start(_config: DeploymentConfig): Promise<void> {}
   async stop(): Promise<void> {}
 
-  async invoke(
+  protected async send(
     funcName: string,
-    data: unknown,
-    session?: unknown,
-    traceparent?: string
-  ): Promise<unknown> {
+    { path, headers, body }: MeshRequest
+  ): Promise<MeshResponse> {
     const functionUrl = this.bindings.get(funcName)
     if (!functionUrl) {
       throw new Error(
@@ -43,33 +46,11 @@ export class AzureDeploymentService implements DeploymentService {
       )
     }
 
-    const headers = await buildMeshHeaders(
-      this.jwt,
-      this.secrets,
-      funcName,
-      session,
-      traceparent
-    )
-
-    const url = `${functionUrl}/mesh/rpc/${encodeURIComponent(funcName)}`
-    const response = await fetch(url, {
+    const response = await fetch(`${functionUrl}${path}`, {
       method: 'POST',
       headers,
-      body: JSON.stringify({ data }),
+      body,
     })
-
-    if (!response.ok) {
-      let errorBody: string
-      try {
-        errorBody = JSON.stringify(await response.json())
-      } catch {
-        errorBody = await response.text()
-      }
-      throw new Error(
-        `Mesh RPC call to '${funcName}' failed: ${response.status} ${response.statusText}. ${errorBody}`
-      )
-    }
-
-    return parseMeshResult(await response.text())
+    return { status: response.status, body: await response.text() }
   }
 }
