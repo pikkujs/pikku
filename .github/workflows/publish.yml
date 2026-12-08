@@ -88,7 +88,7 @@ jobs:
           fi
 
   # pikku-inspect-rs for every platform it ships on, built natively on a runner
-  # of each: @pikku/inspector-go publishes it beside pikku-inspect under
+  # of each: @pikku/inspector-rs publishes it under its own
   # prebuilt/. The Publish job below needs all three.
   inspector-rs:
     name: Rust build (pikku-inspect-rs, ${{ matrix.target }})
@@ -120,10 +120,10 @@ jobs:
         run: cargo build --release --locked --manifest-path packages/inspector-rust/Cargo.toml
       - name: Place the binary under its prebuilt/ target
         run: |
-          mkdir -p packages/inspector-go/prebuilt/${{ matrix.target }}
-          cp packages/inspector-rust/target/release/pikku-inspect-rs packages/inspector-go/prebuilt/${{ matrix.target }}/
+          mkdir -p packages/inspector-rust/prebuilt/${{ matrix.target }}
+          cp packages/inspector-rust/target/release/pikku-inspect-rs packages/inspector-rust/prebuilt/${{ matrix.target }}/
       - name: Pack
-        run: tar cf pikku-inspect-rs-${{ matrix.target }}.tar packages/inspector-go/prebuilt/${{ matrix.target }}
+        run: tar cf pikku-inspect-rs-${{ matrix.target }}.tar packages/inspector-rust/prebuilt/${{ matrix.target }}
       - uses: actions/upload-artifact@v7
         with:
           name: pikku-inspect-rs-${{ matrix.target }}
@@ -233,8 +233,9 @@ jobs:
         with:
           bun-version: 1.4.3
       # @pikku/inspector-go ships a pikku-inspect binary for every target under
-      # prebuilt/, which is gitignored: the `inspector-go` jobs build them and
-      # they are unpacked here before `bun run release` publishes it. They are
+      # its prebuilt/, and @pikku/inspector-rs a pikku-inspect-rs under its own;
+      # both are gitignored: the `inspector-go` and `inspector-rs` jobs build
+      # them and they are unpacked here before `bun run release` publishes them. They are
       # checked up front too: its prepublishOnly checks them, but only as npm
       # reaches it, by which time packages before it in the run are already on
       # npm.
@@ -246,7 +247,9 @@ jobs:
       - name: Unpack pikku-inspect and pikku-inspect-rs
         run: for t in pikku-inspect-*.tar; do tar xf "$t" && rm "$t"; done
       - name: Check every target has its binary
-        run: node packages/inspector-go/scripts/check-platform-binary.mjs
+        run: |
+          node packages/inspector-go/scripts/check-platform-binary.mjs
+          node packages/inspector-rust/scripts/check-platform-binary.mjs
       - name: Create Release Pull Request or Publish
         id: changesets
         # v2 because @changesets/cli 3 stopped printing the `New tag:` lines v1
@@ -311,27 +314,35 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           published='${{ steps.changesets.outputs.published-packages }}'
-          version=$(echo "$published" | node -e "
-            const pkgs = JSON.parse(require('fs').readFileSync('/dev/stdin','utf8'));
-            const go = pkgs.find(p => p.name === '@pikku/inspector-go');
-            if (go) process.stdout.write(go.version);
-          ")
-          if [ -z "$version" ]; then
-            echo "@pikku/inspector-go was not published this run — skipping binary upload"
-            exit 0
-          fi
-          tag="@pikku/inspector-go@${version}"
-          assets=$(mktemp -d)
-          for dir in packages/inspector-go/prebuilt/*/; do
-            target=$(basename "$dir")
-            ext=""
-            [[ "$target" == win32-* ]] && ext=".exe"
-            cp "${dir}pikku-inspect${ext}" "$assets/pikku-inspect-${target}${ext}"
-            [ -f "${dir}pikku-inspect-rs" ] && cp "${dir}pikku-inspect-rs" "$assets/pikku-inspect-rs-${target}"
-          done
-          (cd "$assets" && sha256sum pikku-inspect-* > SHA256SUMS)
-          echo "Uploading pikku-inspect binaries for $tag"
-          gh release upload "$tag" "$assets"/* --clobber
+          version_of() {
+            echo "$published" | node -e "
+              const pkgs = JSON.parse(require('fs').readFileSync('/dev/stdin','utf8'));
+              const p = pkgs.find(p => p.name === process.argv[1]);
+              if (p) process.stdout.write(p.version);
+            " "$1"
+          }
+          # One package per engine, each with its own binaries and release tag.
+          upload() {
+            name="$1"; dir="$2"; exe="$3"
+            version=$(version_of "$name")
+            if [ -z "$version" ]; then
+              echo "$name was not published this run — skipping binary upload"
+              return 0
+            fi
+            tag="${name}@${version}"
+            assets=$(mktemp -d)
+            for d in "packages/${dir}/prebuilt"/*/; do
+              target=$(basename "$d")
+              ext=""
+              [[ "$target" == win32-* ]] && ext=".exe"
+              cp "${d}${exe}${ext}" "$assets/${exe}-${target}${ext}"
+            done
+            (cd "$assets" && sha256sum ${exe}-* > SHA256SUMS)
+            echo "Uploading ${exe} binaries for $tag"
+            gh release upload "$tag" "$assets"/* --clobber
+          }
+          upload @pikku/inspector-go inspector-go pikku-inspect
+          upload @pikku/inspector-rs inspector-rust pikku-inspect-rs
       - name: Update Homebrew tap
         if: steps.upload-binaries.outputs.cli_version != ''
         shell: bash

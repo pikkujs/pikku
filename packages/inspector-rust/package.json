@@ -1,0 +1,43 @@
+{
+  "name": "@pikku/inspector-rs",
+  "version": "0.0.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/pikkujs/pikku.git",
+    "directory": "packages/inspector-rust"
+  },
+  "description": "The Rust inspector engine for Pikku: the prebuilt pikku-inspect-rs binaries (built on tsrs) and a loader that says where this platform's one is",
+  "author": "yasser.fadl@gmail.com",
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "module": "dist/index.js",
+  "main": "dist/index.js",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "prebuilt",
+    "LICENSE"
+  ],
+  "scripts": {
+    "tsc": "tsc",
+    "build": "rm -rf dist tsconfig.tsbuildinfo && tsc -b",
+    "check:binaries": "node scripts/check-platform-binary.mjs",
+    "test": "bash run-tests.sh",
+    "prepublishOnly": "bun run build && node scripts/check-platform-binary.mjs"
+  },
+  "dependencies": {
+    "@pikku/inspector": "^0.12.126"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11"
+  },
+  "engines": {
+    "node": ">=24"
+  }
+}

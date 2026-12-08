@@ -202,6 +202,9 @@ packages/inspector-go/prebuilt/
 
 # pikku-inspect-rs built by cargo
 packages/inspector-rust/target/
+packages/inspector-rust/bin/
+# the pikku-inspect-rs binaries, built in CI by the inspector-rs-build job
+packages/inspector-rust/prebuilt/
 
 # pikku ci verifier fixtures, removed by the suite
 verifiers/ci/.fixture-*

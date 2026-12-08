@@ -204,16 +204,16 @@ jobs:
         run: cargo build --release --locked --manifest-path packages/inspector-rust/Cargo.toml
       - name: Place the binary where the TypeScript wrapper looks
         run: |
-          mkdir -p packages/inspector-go/prebuilt/${{ matrix.target }}
-          cp packages/inspector-rust/target/release/pikku-inspect-rs packages/inspector-go/prebuilt/${{ matrix.target }}/
+          mkdir -p packages/inspector-rust/prebuilt/${{ matrix.target }}
+          cp packages/inspector-rust/target/release/pikku-inspect-rs packages/inspector-rust/prebuilt/${{ matrix.target }}/
       - name: Smoke-test the binary
         run: |
           out=$(printf '%s' '{"fileName":"a.ts","content":"export * from \"./b.js\""}' \
-            | packages/inspector-go/prebuilt/${{ matrix.target }}/pikku-inspect-rs helper readModuleSpecifiers)
+            | packages/inspector-rust/prebuilt/${{ matrix.target }}/pikku-inspect-rs helper readModuleSpecifiers)
           echo "$out"
           [ "$out" = '{"result":["./b.js"]}' ]
       - name: Pack
-        run: tar cf pikku-inspect-rs-${{ matrix.target }}.tar packages/inspector-go/prebuilt/${{ matrix.target }}
+        run: tar cf pikku-inspect-rs-${{ matrix.target }}.tar packages/inspector-rust/prebuilt/${{ matrix.target }}
       - uses: actions/upload-artifact@v7
         with:
           name: pikku-inspect-rs-${{ matrix.target }}
@@ -254,7 +254,7 @@ jobs:
         run: |
           bun inspector-parity/scripts/parity.ts \
             "$PWD/packages/inspector-go/bin/pikku-inspect" \
-            "$PWD/packages/inspector-go/bin/pikku-inspect-rs" \
+            "$PWD/packages/inspector-rust/bin/pikku-inspect-rs" \
             --out "$RUNNER_TEMP/parity"
       - name: Check the committed Go goldens against Go
         if: ${{ !cancelled() }}
@@ -284,7 +284,7 @@ jobs:
         run: |
           bun inspector-parity/scripts/parity.ts \
             "$PWD/packages/inspector-go/bin/pikku-inspect" \
-            "$PWD/packages/inspector-go/bin/pikku-inspect-rs" \
+            "$PWD/packages/inspector-rust/bin/pikku-inspect-rs" \
             --schemas --out "$RUNNER_TEMP/parity-schemas"
       - name: Upload the scoreboard
         if: always()
@@ -393,7 +393,7 @@ jobs:
           templates: 'false'
       - name: Check the compiled pikku runs scenario mutate
         env:
-          PIKKU_INSPECTOR_RS_BIN: ${{ github.workspace }}/packages/inspector-go/bin/pikku-inspect-rs
+          PIKKU_INSPECTOR_RS_BIN: ${{ github.workspace }}/packages/inspector-rust/bin/pikku-inspect-rs
         run: node scripts/check-cli-binary-mutants.mjs
 
   # The real-engine half of the column-constraint work: check names that must
