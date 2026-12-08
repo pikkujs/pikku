@@ -29,6 +29,9 @@ export const spreadUnion = pikkuFunc({ ...either, func: async () => {} })
 const durableShared = { audit: { durability: 'transactional' as const } }
 export const spreadDurable = pikkuFunc({ ...durableShared, func: async () => {} })
 export const durableThenOn = pikkuFunc({ ...durableShared, ...shared, func: async () => {} })
+declare const maybe: { audit?: { durability: 'transactional' } }
+export const onThenMaybeDurable = pikkuFunc({ audit: true, ...maybe, func: async () => {} })
+export const maybeDurable = pikkuFunc({ ...maybe, func: async () => {} })
 ";
 
 #[test]
@@ -75,6 +78,8 @@ fn function_audit_reaches_meta() {
         ("spreadUnion", best_effort),
         ("spreadDurable", r#"{"durability":"transactional"}"#),
         ("durableThenOn", best_effort),
+        ("onThenMaybeDurable", best_effort),
+        ("maybeDurable", r#"{"durability":"transactional"}"#),
     ];
     for (name, expected) in want {
         let meta = state.functions.meta.get(name).unwrap_or_else(|| {

@@ -39,6 +39,9 @@ export const spreadUnion = pikkuFunc({ ...either, func: async () => {} })
 const durableShared = { audit: { durability: 'transactional' as const } }
 export const spreadDurable = pikkuFunc({ ...durableShared, func: async () => {} })
 export const durableThenOn = pikkuFunc({ ...durableShared, ...shared, func: async () => {} })
+declare const maybe: { audit?: { durability: 'transactional' } }
+export const onThenMaybeDurable = pikkuFunc({ audit: true, ...maybe, func: async () => {} })
+export const maybeDurable = pikkuFunc({ ...maybe, func: async () => {} })
 `
 	files := map[string]string{
 		"tsconfig.json": `{"compilerOptions":{"strict":true,"module":"nodenext","target":"esnext"},"include":["*.ts"]}`,
@@ -68,15 +71,17 @@ export const durableThenOn = pikkuFunc({ ...durableShared, ...shared, func: asyn
 		"unset":       `null`,
 		"plain":       `null`,
 
-		"spread":           bestEffort,
-		"spreadUnrelated":  `null`,
-		"spreadOff":        `null`,
-		"spreadOverridden": `null`,
-		"spreadAny":        bestEffort,
-		"onThenOff":        `null`,
-		"spreadUnion":      bestEffort,
-		"spreadDurable":    `{"durability":"transactional"}`,
-		"durableThenOn":    bestEffort,
+		"spread":             bestEffort,
+		"spreadUnrelated":    `null`,
+		"spreadOff":          `null`,
+		"spreadOverridden":   `null`,
+		"spreadAny":          bestEffort,
+		"onThenOff":          `null`,
+		"spreadUnion":        bestEffort,
+		"spreadDurable":      `{"durability":"transactional"}`,
+		"durableThenOn":      bestEffort,
+		"onThenMaybeDurable": bestEffort,
+		"maybeDurable":       `{"durability":"transactional"}`,
 	}
 	for name, expected := range want {
 		meta := res.State.Functions.Meta.At(name)

@@ -1138,7 +1138,8 @@ impl Context<'_> {
         if durabilities.is_empty() {
             return if always_set { None } else { before };
         }
-        if durabilities.contains(&"best-effort") { on("best-effort") } else { on("transactional") }
+        let kept_best_effort = !always_set && before.is_some_and(|a| a.durability == "best-effort");
+        if kept_best_effort || durabilities.contains(&"best-effort") { on("best-effort") } else { on("transactional") }
     }
 
     fn audit_durability(&mut self, config: P<Type>, expr: P<Node>) -> &'static str {
