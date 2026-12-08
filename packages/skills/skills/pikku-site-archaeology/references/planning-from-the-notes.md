@@ -26,7 +26,8 @@ rules of the `pikku-changes` skill, and these on top:
   once: one that lists tables, an import and several functions is several changes.
 - **Every page change says where its words come from**: its body names the function from the data change that gives
   its pages their content, such as "Content: from getPublicSitePage; type no page text into code or messages". The
-  builder of that change reads only its body.
+  builder of that change reads only its body. A page change also depends on the importer and on the change that gives
+  that function its real body: a page cannot be compared with the original while it shows fixtures.
 - An owner area in the same app: a `frontend` change with `"newPages": ["/admin", ...]` where the signed-in owner lists,
   adds, edits and removes those records and reads what the forms sent. It depends on the data change. Never a separate app.
   Those records, and what the forms sent, use the collection backend, within the limits in `pikku-changes`: the data change
