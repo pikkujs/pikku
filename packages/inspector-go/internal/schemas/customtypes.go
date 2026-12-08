@@ -181,3 +181,46 @@ func GenerateCustomTypes(tm *typesmap.TypesMap) (string, []string) {
 	}
 	return strings.Join(imports, "\n") + "\n\n" + strings.Join(decls, "\n"), required.items
 }
+
+// NamedTypeImports is what generateCustomTypes leaves out: an import line for
+// each name a schema is wanted for that is a declared type rather than a custom
+// one, which `import type` brings into the schema program.
+//
+// The program is rooted at the virtual file alone, so a declared type only gets
+// in when something already imported happens to import its file. Which things
+// do depends on what has been generated so far (an addon's `#pikku/function`
+// resolves to a barrel that imports every function file only once that barrel
+// exists), so a cold build found a declared input or output type on its second
+// pass but not its first, and the first pass was the one that reported it
+// missing. alreadyImported is the names generateCustomTypes imported, which are
+// not imported again. A name whose unique name differs from its declared one
+// (two types sharing it) cannot be imported under it and is left out.
+func NamedTypeImports(tm *typesmap.TypesMap, names, alreadyImported []string) string {
+	done := map[string]bool{}
+	for _, n := range alreadyImported {
+		done[n] = true
+	}
+	var paths []string
+	byPath := map[string]*orderedSet{}
+	for _, name := range names {
+		if _, custom := tm.CustomType(name); custom || classificationTag[name] || done[name] {
+			continue
+		}
+		meta, err := tm.GetTypeMeta(name)
+		if err != nil || meta.Path == nil || *meta.Path == "" || meta.OriginalName != name || meta.UniqueName != name {
+			continue
+		}
+		set := byPath[*meta.Path]
+		if set == nil {
+			set = &orderedSet{}
+			byPath[*meta.Path] = set
+			paths = append(paths, *meta.Path)
+		}
+		set.add(name)
+	}
+	var b strings.Builder
+	for _, p := range paths {
+		b.WriteString("import type { " + strings.Join(byPath[p].items, ", ") + " } from '" + p + "'\n")
+	}
+	return b.String()
+}
