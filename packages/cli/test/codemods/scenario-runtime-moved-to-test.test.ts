@@ -34,6 +34,28 @@ const note = '@pikku/core/scenario'
     assert.equal(run(source), source)
   })
 
+  test('leaves a string inside an exported declaration alone', () => {
+    const source = `export const moves = { '@pikku/core/scenario': 'x' }
+export const name = '@pikku/core/scenario'
+export function f() {
+  return ['@pikku/core/scenario/coverage', load('@pikku/core/scenario')]
+}
+export default '@pikku/core/scenario'
+`
+    assert.equal(run(source), source)
+  })
+
+  test('moves an export-all and a type-position import', () => {
+    assert.equal(
+      run(`export * from '@pikku/core/scenario'
+type A = typeof import('@pikku/core/scenario')
+`),
+      `export * from '@pikku/test/scenario'
+type A = typeof import('@pikku/test/scenario')
+`
+    )
+  })
+
   test('is safe to run again', () => {
     const once = run(`import { a } from '@pikku/core/scenario'\n`)
     assert.equal(run(once), once)

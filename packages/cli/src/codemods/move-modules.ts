@@ -26,14 +26,27 @@ export const moveModules = (
           rule: {
             kind: 'string_fragment',
             regex: `^${from.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')}$`,
+            // The specifier itself, not any string an export happens to hold.
             inside: {
-              stopBy: 'end',
+              kind: 'string',
               any: [
-                { kind: 'import_statement' },
-                { kind: 'export_statement' },
                 {
-                  kind: 'call_expression',
-                  has: { field: 'function', kind: 'import' },
+                  inside: {
+                    field: 'source',
+                    any: [
+                      { kind: 'import_statement' },
+                      { kind: 'export_statement' },
+                    ],
+                  },
+                },
+                {
+                  inside: {
+                    kind: 'arguments',
+                    inside: {
+                      kind: 'call_expression',
+                      has: { field: 'function', kind: 'import' },
+                    },
+                  },
                 },
               ],
             },
