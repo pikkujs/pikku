@@ -11,7 +11,7 @@ import {
 import { verifyCollectionHandlers } from './collection-addon.js'
 import { collectionFiles, loadCollectionsModel } from './collection-project.js'
 import { detectDatabaseDialect } from '../../../utils/database-dialect.js'
-import { collectionStampSource } from '../../db/collection-stamp.js'
+import { collectionStampSource } from '../../../utils/db/collection-stamp.js'
 import { serializeCollectionFunctions } from './serialize-collection-functions.js'
 import { serializeCollectionRuntime } from './serialize-collection-runtime.js'
 import { serializeCollectionSchemas } from './serialize-collection-schemas.js'

@@ -1,6 +1,6 @@
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { collectionStampSource } from '../../../src/functions/db/collection-stamp.js'
+import { collectionStampSource } from '../../../src/utils/db/collection-stamp.js'
 
 describe('what a collection write stamps its dates with', () => {
   test('MySQL takes its own clock, not ISO text ending in Z', () => {
