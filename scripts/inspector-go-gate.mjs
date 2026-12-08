@@ -10,6 +10,8 @@ import { execFileSync } from 'node:child_process'
 
 const GO_PATHS = [
   /^packages\/inspector-go\//,
+  // the Go side embeds the Zod helpers and speaks the protocol defined here
+  /^packages\/inspector\/(src\/native|protocol|scripts)\//,
   /^\.github\/workflows\/develop\.yml$/,
   /^scripts\/inspector-go-gate\.mjs$/,
 ]

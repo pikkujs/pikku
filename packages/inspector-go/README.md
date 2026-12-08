@@ -1,16 +1,21 @@
 # @pikku/inspector-go
 
-Native inspector for Pikku. It runs analysis and finalize in a binary and hands
-`@pikku/cli` a plain-data state. Two engines speak the same protocol and are
-shipped in this package under `prebuilt/<platform>-<arch>/`:
+The Go inspector engine for Pikku: the `pikku-inspect` binary (built on
+typescript-go), prebuilt for darwin-arm64, linux-x64, linux-arm64 and win32-x64
+under `prebuilt/<platform>-<arch>/`, and a loader.
 
-- `pikku-inspect` (Go, on typescript-go): the reference.
-- `pikku-inspect-rs` (Rust, on tsrs; `packages/inspector-rust`): selectable, for
-  linux-x64, linux-arm64 and darwin-arm64.
+```ts
+import { binaryPath } from '@pikku/inspector-go'
+import { setInspectorBinary } from '@pikku/inspector/native'
 
-Select with `PIKKU_INSPECTOR=go|rs`, `pikku ... --inspector rs`, or
-`"inspector"` in `pikku.config.json`; the CLI chooses (the default is `rs`,
-`DEFAULT_ENGINE` in `packages/cli/src/inspector-engine.ts`) and tells this
-package through `setInspectorEngine`. Used on its own, the package runs Go. Point `PIKKU_INSPECTOR_GO_BIN` / `PIKKU_INSPECTOR_RS_BIN` at a
-binary you built to override the packaged one. Lookup per engine: its variable,
+setInspectorBinary(binaryPath())
+```
+
+This package knows nothing about the Rust engine (`@pikku/inspector-rs`) and
+never chooses between them. The protocol, the wrapper around the binary
+(`inspect`, `InspectorSession`, the helpers) and the state types live in
+`@pikku/inspector` (`@pikku/inspector/native`); the CLI picks the engine (the
+default is `rs`; `PIKKU_INSPECTOR=go|rs`, `--inspector`, or `"inspector"` in
+`pikku.config.json`) and loads only that package. Point `PIKKU_INSPECTOR_GO_BIN`
+at a binary you built to override the packaged one. Lookup: that variable,
 `prebuilt/<platform>-<arch>/`, `bin/`, then beside the running executable.
