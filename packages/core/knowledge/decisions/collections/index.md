@@ -16,4 +16,6 @@ description: Rules about what core holds of the collection backend and how its f
 - [A refused collection write names the field, and a refused delete names what uses the record](a-refused-collection-write-names-the-field-and-a-delete-names-what-uses-the-record.md) — The 422 and 409 answers carry a payload a screen can word; the message stays for logs
 - [A list filters and sorts by the type of each column, on every readable column by default](a-list-filters-and-sorts-by-the-type-of-each-column.md) — list.filter and list.sort default to every readable column except personal data and secrets, the operators come from the column's type, and a list row holds every readable column
 
+- [Every collection has a created and an updated date, and it is not opt-in](every-collection-has-a-created-and-an-updated-date.md) — The CLI adds created-at and updated-at columns to each collection table, the generated writes stamp them, and a caller never writes them
+
 <!-- /pikku:knowledge-index -->

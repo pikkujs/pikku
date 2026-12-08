@@ -212,13 +212,27 @@ export interface CollectionShape<Column extends string> {
   actions?: Record<string, CollectionActionDeclaration<Column>>
 }
 
+/**
+ * The system fields every collection has: when a record was created and when
+ * it was last updated. The CLI adds the columns and the generated create and
+ * update functions stamp them, so a caller never writes them.
+ */
+export type CollectionTimestampKind = 'createdAt' | 'updatedAt'
+
+/** The column that holds each, by the name the table gives it. */
+export type CollectionTimestamps = Partial<
+  Record<CollectionTimestampKind, string>
+>
+
 /** One collection over the table whose columns are `Columns`. The key order of `edit` is the form order. */
 export type CollectionDeclaration<Columns = Record<string, unknown>> =
   string extends keyof Columns
     ? CollectionShape<string> & {
         edit?: Record<string, CollectionFieldDeclaration>
       }
-    : CollectionShape<ShownColumns<Columns>> & {
+    : // The created and updated dates are on every collection's table, whether
+      // or not the table declares them, so a list may name them.
+      CollectionShape<ShownColumns<Columns> | CollectionTimestampKind> & {
         edit?: {
           [Name in EditableColumns<Columns>]?: FieldFor<
             Columns[Name & keyof Columns]
@@ -322,6 +336,11 @@ export interface CollectionFieldDescription {
   filterable?: CollectionFilterOperator[]
   /** A list request may sort by this field. */
   sortable?: boolean
+  /**
+   * The server stamps it, and nobody writes it: the created date or the
+   * updated date every collection has.
+   */
+  system?: 'createdAt' | 'updatedAt'
 }
 
 /** What a list filter leaf compares a column with: `{ <column>: { <operator>: <value> } }`. */
@@ -357,6 +376,8 @@ export interface CollectionDescription {
   /** The addon that ships the collection, absent for the app's own. */
   from?: string
   primaryKey: string
+  /** The columns that hold the created and the updated date. */
+  timestamps: CollectionTimestamps
   title: string
   thumbnail?: string
   badge?: string

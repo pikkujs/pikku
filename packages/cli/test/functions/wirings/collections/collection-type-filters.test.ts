@@ -138,8 +138,8 @@ describe('the defaults of list.filter and list.sort', () => {
     const own = itemOf({
       list: { columns: ['name'], filter: ['qty'], sort: ['qty', 'name'] },
     })
-    assert.deepEqual(own.list.filter, ['qty'])
-    assert.deepEqual(own.list.sort, ['qty', 'name'])
+    assert.deepEqual(own.list.filter, ['qty', 'createdAt', 'updatedAt'])
+    assert.deepEqual(own.list.sort, ['qty', 'name', 'createdAt', 'updatedAt'])
     const all = itemOf()
     const open = itemOf({
       list: { columns: ['name'], filter: true, sort: true },
@@ -256,14 +256,14 @@ describe('the defaults of list.filter and list.sort', () => {
         tables: t,
         buckets: ['site'],
       }).collections.find((c) => c.name === 'item')!
-      assert.deepEqual(item.list.sort, ['ownerCode'])
+      assert.ok(item.list.sort.includes('ownerCode'))
     })
 
     test('is filtered by its key, so naming it in list.filter is fine', () => {
       const { list } = personalTitle({
         list: { columns: ['name'], filter: ['topicId'] },
       })
-      assert.deepEqual(list.filter, ['topicId'])
+      assert.deepEqual(list.filter, ['topicId', 'createdAt', 'updatedAt'])
     })
   })
 

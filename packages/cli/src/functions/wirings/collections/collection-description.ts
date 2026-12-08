@@ -8,6 +8,10 @@ import type {
   CollectionFilterOperator,
   CollectionSystemFieldDescription,
 } from '@pikku/core/collections'
+import {
+  collectionTimestampKinds,
+  collectionTimestampLabels,
+} from '../../db/collection-timestamps.js'
 import type {
   CollectionColumn,
   CollectionsModel,
@@ -83,9 +87,14 @@ const describeField = (
   const optionsField = optionsFields(collection).find(
     (relation) => relation.name === column.name
   )
+  const system = collectionTimestampKinds.find(
+    (kind) => collection.timestamps[kind] === column.name && !collection.from
+  )
   return {
     name: column.name,
-    label: field?.label ?? defaultLabel(column.name, input),
+    label: system
+      ? collectionTimestampLabels[system]
+      : (field?.label ?? defaultLabel(column.name, input)),
     input: plainReference ? 'text' : input,
     editable: field !== undefined,
     required: Boolean(
@@ -110,6 +119,7 @@ const describeField = (
       : undefined,
     untrusted: collection.submitted.includes(column.name) || undefined,
     ...behaviour(collection, column.name),
+    system,
   }
 }
 
@@ -148,6 +158,7 @@ const describeCollection = (
     label: collection.label,
     from: collection.from?.name,
     primaryKey: collection.primaryKey,
+    timestamps: collection.from ? {} : collection.timestamps,
     title: collection.title,
     thumbnail: collection.thumbnail,
     badge: collection.badge,

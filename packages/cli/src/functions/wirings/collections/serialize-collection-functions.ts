@@ -58,6 +58,8 @@ export interface CollectionImportPaths {
   errorLeaf: string
   schemas: string
   runtime: string
+  /** What a write stamps its created and updated dates with, as source. */
+  stamp: string
   /** The path the generated file imports an app check's module by. */
   checkModule: (module: string) => string
 }
@@ -104,6 +106,17 @@ const timeSelects = (collection: CollectionModel, columns: string[]) =>
     .filter((column) => isTime(collection, column))
     .map((column) => `.select(collectionText('${column}'))`)
     .join('')
+
+/** The date columns a write stamps: a create sets both, an update the updated date. */
+const stampedColumns = (
+  collection: CollectionModel,
+  operation: 'create' | 'update'
+): string[] => {
+  const { createdAt, updatedAt } = collection.timestamps
+  return [operation === 'create' ? createdAt : undefined, updatedAt].filter(
+    (column): column is string => column !== undefined
+  )
+}
 
 /** Where a sort looks: the column, or the title of the record a relation links. */
 const sortSpec = (model: CollectionsModel, collection: CollectionModel) =>
@@ -358,17 +371,16 @@ const fieldNames = (collection: CollectionModel): string =>
 const createSource = (
   model: CollectionsModel,
   collection: CollectionModel,
-  alias: Alias
+  alias: Alias,
+  stampSource: string
 ): string => {
   const { name, primaryKey, columns, fields } = collection
   const keyed = isServerFilledKey(columns[primaryKey]!)
-  const version = stampedColumn(collection)
+  const stamped = stampedColumns(collection, 'create')
   const values = [
     ...(keyed ? [`${primaryKey}: id,`] : []),
     ...fields.map((field) => assignment(collection, field.name, 'values')),
-    ...(version && !version.hasDefault
-      ? [`${version.name}: new Date().toISOString(),`]
-      : []),
+    ...stamped.map((column) => `${column}: stamp,`),
   ]
     .map((line) => `          ${line}`)
     .join('\n')
@@ -377,14 +389,18 @@ const createSource = (
         .values({
 ${values}
         })`
+  const stamp = stamped.length
+    ? `    const stamp = ${stampSource}
+`
+    : ''
   const body = keyed
-    ? `    const id = crypto.randomUUID()
+    ? `${stamp}    const id = crypto.randomUUID()
     await collectionWrite('create', () =>
       ${insert}
         .execute(),
       ${fieldNames(collection)}
     )`
-    : `    const { ${primaryKey}: id } = await collectionWrite('create', () =>
+    : `${stamp}    const { ${primaryKey}: id } = await collectionWrite('create', () =>
       ${insert}
         .returning('${primaryKey}')
         .executeTakeFirstOrThrow(),
@@ -445,15 +461,16 @@ const dropReplaced = (collection: CollectionModel): string =>
 const updateSource = (
   model: CollectionsModel,
   collection: CollectionModel,
-  alias: Alias
+  alias: Alias,
+  stamp: string
 ): string => {
   const { name, primaryKey, fields } = collection
   const version = stampedColumn(collection)
   const set = [
     ...fields.map((field) => assignment(collection, field.name, 'patch')),
-    ...(version && !version.hasOnUpdate
-      ? [`${version.name}: new Date().toISOString(),`]
-      : []),
+    ...stampedColumns(collection, 'update').map(
+      (column) => `${column}: ${stamp},`
+    ),
   ]
     .map((line) => `        ${line}`)
     .join('\n')
@@ -833,7 +850,8 @@ const writeHolds = (collection: CollectionModel) => [
 const collectionSource = (
   model: CollectionsModel,
   collection: CollectionModel,
-  alias: Alias
+  alias: Alias,
+  stamp: string
 ): string =>
   [
     constants(model, collection),
@@ -843,8 +861,10 @@ const collectionSource = (
     ...(collection.linkedFrom.length > 0
       ? [linksSource(model, collection, alias)]
       : []),
-    ...(collection.create ? [createSource(model, collection, alias)] : []),
-    ...(collection.edit ? [updateSource(model, collection, alias)] : []),
+    ...(collection.create
+      ? [createSource(model, collection, alias, stamp)]
+      : []),
+    ...(collection.edit ? [updateSource(model, collection, alias, stamp)] : []),
     ...(collection.delete ? [deleteSource(collection, alias)] : []),
     ...(collection.create || collection.edit
       ? imageFields(collection).map((field) =>
@@ -881,7 +901,7 @@ export const serializeCollectionFunctions = (
             writeHolds(c),
             alias
           )
-        : collectionSource(model, c, alias)
+        : collectionSource(model, c, alias, paths.stamp)
     ),
     describeSource(model, alias),
   ].join('\n\n')

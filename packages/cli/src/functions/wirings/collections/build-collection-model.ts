@@ -7,8 +7,15 @@ import {
   collectionListSettings,
   type CollectionImageType,
   type CollectionInputKind,
+  type CollectionTimestamps,
 } from '@pikku/core/collections'
 import type { TablesDeclaration } from '@pikku/core/db'
+import {
+  collectionTimestampKinds,
+  collectionTimestampLabels,
+  findCollectionTimestamps,
+  holdsCollectionTimestamp,
+} from '../../db/collection-timestamps.js'
 import type {
   CollectionCheck,
   CollectionColumn,
@@ -231,30 +238,21 @@ export const isServerFilledKey = (column: CollectionColumn): boolean =>
   (column.family === 'uuid' ||
     (column.family === 'text' && (column.maxLength ?? 36) >= 36))
 
-/** The column that versions a record for concurrent edits, when a table has one. */
-export const versionColumn = (
-  columns: Record<string, CollectionColumn>
-): CollectionColumn | undefined => {
-  const column = columns.updatedAt
-  return column &&
-    !column.primaryKey &&
-    (column.family === 'timestamp' || column.family === 'text')
-    ? column
-    : undefined
-}
-
 /**
- * The version column the server stamps on each write, which is also what an
+ * The updated-at column the server stamps on each write, which is also what an
  * update compares so two editors cannot silently overwrite each other.
  */
 export const stampedColumn = (
-  collection: Pick<CollectionModel, 'columns' | 'edit' | 'fields'>
+  collection: Pick<
+    CollectionModel,
+    'columns' | 'edit' | 'fields' | 'timestamps'
+  >
 ): CollectionColumn | undefined => {
-  const version = versionColumn(collection.columns)
-  return version &&
+  const name = collection.timestamps.updatedAt
+  return name &&
     collection.edit &&
-    !collection.fields.some((field) => field.name === version.name)
-    ? version
+    !collection.fields.some((field) => field.name === name)
+    ? collection.columns[name]
     : undefined
 }
 
@@ -384,29 +382,95 @@ const buildCollection = (
     return true
   }
 
+  // `createdAt` and `updatedAt` name the system dates whichever way the
+  // table spells the column (`created_at`), so a list reads the same on both.
+  const dateName = (column: unknown): unknown =>
+    typeof column === 'string' &&
+    !input.addon &&
+    !Object.hasOwn(table.columns, column) &&
+    (column === 'createdAt' || column === 'updatedAt')
+      ? (timestamps[column] ?? column)
+      : column
+
   const columnList = (value: unknown, where: string): string[] => {
     if (value === undefined) return []
     if (!Array.isArray(value)) {
       refuse(`${where} must be a list of columns`)
       return []
     }
-    if (new Set(value).size !== value.length) {
+    const named = value.map(dateName)
+    // Checked on the names the table has, so `createdAt` and `created_at` are
+    // the one column named twice.
+    if (new Set(named).size !== named.length) {
       refuse(`${where} names a column twice`)
     }
-    return value.filter((column): column is string => use(column, where))
+    return named.filter((column): column is string => use(column, where))
   }
 
   if (typeof entry.label !== 'string' || !entry.label.trim()) {
     refuse(`'label' must be a non-empty string`)
   }
   use(primaryKey, 'the primary key')
+
+  // The created and updated dates every collection has, under the names the
+  // table gives them. An addon's handlers write their own tables, so only the
+  // version column they always had is read there.
+  const timestamps: CollectionTimestamps = {}
+  const found = input.addon
+    ? Object.hasOwn(table.columns, 'updatedAt')
+      ? { updatedAt: 'updatedAt' }
+      : {}
+    : findCollectionTimestamps(Object.keys(table.columns))
+  for (const kind of collectionTimestampKinds) {
+    const column = found[kind]
+    if (!column) continue
+    const read = readColumn(input.tables, name, column, keys)
+    // An addon's version column keeps whatever text type it always had.
+    const fits =
+      read &&
+      !read.primaryKey &&
+      (input.addon || holdsCollectionTimestamp(read))
+    if (!fits) {
+      // A table the migrations create keeps whatever it has: a column that
+      // cannot hold a date there is no system date, not a mistake to refuse.
+      if (!input.addon && table.declareOnly !== true) {
+        refuse(
+          `'${column}' is the ${collectionTimestampLabels[kind].toLowerCase()} of every collection, so it must be a timestamp column (it is ${read?.type ?? 'unreadable'}). Rename it, or change its type`
+        )
+      }
+      continue
+    }
+    if (use(column, collectionTimestampLabels[kind].toLowerCase())) {
+      timestamps[kind] = column
+    }
+  }
+  const stamped = Object.values(timestamps)
   const title = use(entry.title, 'title') ? (entry.title as string) : primaryKey
   const optional = (value: unknown, where: string) =>
     value !== undefined && use(value, where) ? value : undefined
   const thumbnail = optional(entry.thumbnail, 'thumbnail')
   const badge = optional(entry.badge, 'badge')
 
-  const listEntry = isRecord(entry.list) ? entry.list : {}
+  const declaredList = isRecord(entry.list) ? entry.list : {}
+  // The settings read the names the table has.
+  const listEntry: Record<string, unknown> = {
+    ...declaredList,
+    ...(Array.isArray(declaredList.filter)
+      ? { filter: declaredList.filter.map(dateName) }
+      : {}),
+    ...(Array.isArray(declaredList.sort)
+      ? { sort: declaredList.sort.map(dateName) }
+      : {}),
+    ...(Array.isArray(declaredList.initialSort)
+      ? {
+          initialSort: declaredList.initialSort.map((item: unknown) =>
+            isRecord(item)
+              ? { ...item, column: dateName(item.column) }
+              : dateName(item)
+          ),
+        }
+      : {}),
+  }
   if (!isRecord(entry.list)) refuse(`'list' must say which columns it shows`)
   unknown(listEntry, LIST_SETTINGS, 'list setting')
   // An addon's handlers filter by what they were written for. A collection
@@ -538,6 +602,8 @@ const buildCollection = (
       continue
     }
     unknown(settings, FIELD_SETTINGS[kind]!, `edit.${column} setting`)
+    // The server stamps them: a caller never writes a created or updated date.
+    if (!input.addon && stamped.includes(column)) continue
     if (!use(column, 'edit')) continue
     const declared = columns[column]!
     if (declared.primaryKey) {
@@ -782,23 +848,20 @@ const buildCollection = (
     }
   }
 
-  const version = versionColumn(
-    Object.hasOwn(table.columns, 'updatedAt')
-      ? {
-          updatedAt: readColumn(input.tables, name, 'updatedAt', keys)!,
-        }
-      : {}
+  const versioned = Boolean(
+    timestamps.updatedAt &&
+    editable.length > 0 &&
+    (!input.addon || !editable.includes(timestamps.updatedAt))
   )
-  const versioned =
-    version && editable.length > 0 && !editable.includes('updatedAt')
-      ? use('updatedAt', 'the version column')
-      : false
 
   const currencyColumn = (field: CollectionModelField) =>
     field.currency && 'column' in field.currency ? [field.currency.column] : []
   const unique = (names: (string | undefined)[]) => [
     ...new Set(names.filter((n): n is string => n !== undefined)),
   ]
+  // The dates are in every row, so a list that filters and sorts by every
+  // readable column does so by them too.
+  const systemDates = input.addon ? [] : stamped
   const shownColumns = unique([
     primaryKey,
     ...list.columns,
@@ -817,7 +880,8 @@ const buildCollection = (
     ...detail,
     ...submitted,
     ...actions.flatMap((action) => action.input),
-    versioned ? 'updatedAt' : undefined,
+    ...systemDates,
+    versioned ? timestamps.updatedAt : undefined,
   ])
   const pii = Array.isArray(entry.pii) ? (entry.pii as unknown[]) : []
   if (entry.pii !== undefined && !Array.isArray(entry.pii)) {
@@ -842,7 +906,7 @@ const buildCollection = (
         return [column]
       })
     : []
-  const listColumns = unique([...shownColumns, ...unseen])
+  const listColumns = unique([...shownColumns, ...unseen, ...systemDates])
   list.available = listColumns
   const inputOf = (column: string) =>
     fields.find((field) => field.name === column)?.input
@@ -899,26 +963,31 @@ const buildCollection = (
         .filter((name) => !listColumns.includes(name) && isPersonal(name))
         .map((name) => ({ name, personal: true })),
     ],
-    { addon: !defaulted }
+    { addon: !defaulted, system: systemDates }
   )
   for (const problem of settings.problems) refuse(problem)
   list.filter = settings.filter
   list.sort = settings.sort
   list.initialSort = settings.initialSort
-  const system = (['createdAt', 'updatedAt'] as const).flatMap((column) =>
-    Object.hasOwn(table.columns, column) &&
-    readColumn(input.tables, name, column, keys)?.family === 'timestamp'
+  const system = collectionTimestampKinds.flatMap((kind) => {
+    const column =
+      timestamps[kind] ??
+      (Object.hasOwn(table.columns, kind) &&
+      readColumn(input.tables, name, kind, keys)?.family === 'timestamp'
+        ? kind
+        : undefined)
+    return column
       ? [
           {
             name: column,
             kind:
-              column === 'createdAt'
+              kind === 'createdAt'
                 ? ('created' as const)
                 : ('updated' as const),
           },
         ]
       : []
-  )
+  })
 
   for (const column of readColumns) {
     if (columns[column]?.security === 'pii' && !pii.includes(column)) {
@@ -939,7 +1008,13 @@ const buildCollection = (
       if (!required) continue
       if (editable.includes(column)) continue
       if (declared && isServerFilledKey(declared)) continue
-      if (versioned && column === 'updatedAt') continue
+      // Create stamps both dates.
+      if (
+        input.addon
+          ? versioned && column === timestamps.updatedAt
+          : stamped.includes(column)
+      )
+        continue
       refuse(
         `create is on, but nothing fills the required column '${column}': put it in 'edit' or give it a default in db/tables.ts`
       )
@@ -950,6 +1025,7 @@ const buildCollection = (
     name,
     label: String(entry.label),
     columns,
+    timestamps: input.addon && !versioned ? {} : timestamps,
     primaryKey,
     title,
     thumbnail,

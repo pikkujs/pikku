@@ -456,6 +456,36 @@ describe('the list settings', () => {
     })
   })
 
+  test('system dates are added to a named list, but not to []', () => {
+    const dated = [
+      ...available,
+      { name: 'createdAt', personal: false, input: 'text' as const },
+      { name: 'updatedAt', personal: false, input: 'text' as const },
+    ]
+    const system = ['createdAt', 'updatedAt']
+    const named = collectionListSettings(
+      {
+        filter: ['name'],
+        sort: ['name', 'createdAt'],
+        initialSort: [{ column: 'updatedAt', direction: 'desc' }],
+      },
+      dated,
+      { system }
+    )
+    assert.deepEqual(named.problems, [])
+    assert.deepEqual(named.filter, ['name', 'createdAt', 'updatedAt'])
+    assert.deepEqual(named.sort, ['name', 'createdAt', 'updatedAt'])
+    assert.deepEqual(named.initialSort, [
+      { column: 'updatedAt', direction: 'desc' },
+    ])
+    const none = collectionListSettings({ filter: [], sort: [] }, dated, {
+      system,
+    })
+    assert.deepEqual([none.filter, none.sort], [[], []])
+    const all = collectionListSettings({}, dated, { system })
+    assert.ok(all.sort.includes('createdAt'))
+  })
+
   test('false is a problem', () => {
     const { problems } = collectionListSettings({ sort: false }, available)
     assert.match(problems.join(), /list\.sort cannot be false/)

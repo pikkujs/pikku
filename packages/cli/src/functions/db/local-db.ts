@@ -113,6 +113,11 @@ import {
 import { PostgresIntrospector } from './postgres/postgres-introspector.js'
 import type { UserConfigShape } from '../commands/db-shared.js'
 import { snakeCase } from './snake-case.js'
+import {
+  collectionTimestampKind,
+  findCollectionTimestamps,
+  sqliteBackfillDefault,
+} from './collection-timestamps.js'
 
 // ─── Resolved DB descriptors ─────────────────────────────────────────────────
 
@@ -755,7 +760,8 @@ export async function migrateAndCodegen(
   const declaration = await loadMergedDeclaration(
     resolved.rootDir,
     resolved.outDir,
-    options.addons
+    options.addons,
+    { dialect: resolved.dialect }
   )
 
   // Codegen reads the sidecar, so it is written first.
@@ -2498,6 +2504,29 @@ export interface DeclaredTablesPlan {
 }
 
 /**
+ * The definition of a collection date column added to a table that exists.
+ * SQLite refuses a non-constant default there (`CURRENT_TIMESTAMP`, or the ISO
+ * expression a collection date has in a new table), so the rows the table has
+ * take the time of this migration as a literal, which is also how the column is
+ * backfilled. Only the created and updated dates of a collection table get this;
+ * any other column keeps its definition (and sqlite's refusal, if it has one).
+ * The column keeps that default for an insert that leaves it out; the collections
+ * functions always stamp it, and a table created from scratch has the real one.
+ */
+const addedColumn = (
+  dialect: string,
+  definition: string,
+  stamped: boolean,
+  backfill: string
+): string =>
+  dialect === 'sqlite' && stamped
+    ? definition.replace(
+        /\bdefault\s+(?:CURRENT_TIMESTAMP\b|\(strftime\([^)]*\)\))/i,
+        `default ${backfill}`
+      )
+    : definition
+
+/**
  * Bring the declaration and the migrations into line.
  *
  * The same delta `generateMigrations` writes for every other source, with one
@@ -2608,6 +2637,20 @@ export async function planDeclaredTables(
   }
 
   const ownerOf = (table: string) => declaration.owners?.[table] ?? TABLES_FILE
+  // The created and updated dates of the tables that back a collection: the
+  // column a table has as its system date, not another spelling beside it.
+  const collectionTables = new Set(declaration.collectionTables ?? [])
+  const isSystemDate = (table: string, column: string): boolean => {
+    const kind = collectionTimestampKind(column)
+    const columns = desired.tables.get(table)
+    return (
+      kind !== undefined &&
+      columns !== undefined &&
+      findCollectionTimestamps(columns.keys())[kind] === column
+    )
+  }
+  const isStamped = (table: string, column: string): boolean =>
+    collectionTables.has(table) && isSystemDate(table, column)
   for (const source of otherSources) {
     for (const table of tables.filter((t) => source.desired.tables.has(t))) {
       refusals.push(
@@ -2627,7 +2670,9 @@ export async function planDeclaredTables(
               actual,
               resolved.migrationsDir,
               resolved.rootDir,
-              ownerOf(table)
+              ownerOf(table),
+              resolved.dialect,
+              (column) => isStamped(table, column)
             ),
           ]
         : []
@@ -2685,6 +2730,8 @@ export async function planDeclaredTables(
     schemaName
   )
 
+  // One instant for the whole run, so created and updated dates backfill alike.
+  const backfill = sqliteBackfillDefault()
   for (const { table, columns } of missingColumns) {
     const { columns: definitions, constraints } = tableDefinitions(
       desired.sql,
@@ -2692,7 +2739,7 @@ export async function planDeclaredTables(
     )
     for (const column of columns) {
       statements.push(
-        `ALTER TABLE ${qualify(table)} ADD COLUMN ${definitions.get(column)};`
+        `ALTER TABLE ${qualify(table)} ADD COLUMN ${addedColumn(resolved.dialect, definitions.get(column)!, isStamped(table, column), backfill)};`
       )
       for (const constraint of constraints.filter((c) =>
         c.includes(quote(column))
@@ -2971,7 +3018,8 @@ export async function declaredSqliteConstraintNotice(
   const declaration = await loadMergedDeclaration(
     resolved.rootDir,
     resolved.outDir,
-    addons
+    addons,
+    { dialect: resolved.dialect }
   )
   if (!declaration) return undefined
   // What the migrations already enforce comes from replaying them, as the
@@ -2989,7 +3037,9 @@ export async function computeDeclaredTablesDrift(
 ): Promise<DeclaredTablesDrift> {
   const plan = await planDeclaredTables(
     resolved,
-    await loadMergedDeclaration(resolved.rootDir, resolved.outDir, addons)
+    await loadMergedDeclaration(resolved.rootDir, resolved.outDir, addons, {
+      dialect: resolved.dialect,
+    })
   )
   return {
     pending: Boolean(plan?.bodies.length || plan?.destructive.length),
@@ -3367,7 +3417,8 @@ export async function generateMigrations(
   const declaration = await loadMergedDeclaration(
     resolved.rootDir,
     resolved.outDir,
-    addons
+    addons,
+    { dialect: resolved.dialect }
   )
   const sources = await schemaSources(
     resolved,

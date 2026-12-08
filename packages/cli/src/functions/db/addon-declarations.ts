@@ -293,6 +293,7 @@ export function mergeDeclarations(
     renames,
     renamedTables,
     owners: attributed,
+    collectionTables: app?.collectionTables,
   }
 }
 
@@ -300,10 +301,11 @@ export function mergeDeclarations(
 export async function loadMergedDeclaration(
   rootDir: string,
   outDir: string,
-  addons: AddonDeclaration[] = []
+  addons: AddonDeclaration[] = [],
+  options: { dialect?: string } = {}
 ): Promise<LoadedDeclaration | null> {
   return mergeDeclarations(
-    await loadTableDeclaration(rootDir, outDir),
+    await loadTableDeclaration(rootDir, outDir, options),
     addonDeclarations(rootDir, addons)
   )
 }
