@@ -30,6 +30,18 @@ describe('unsuppliedContentWarning', () => {
     )
   })
 
+  test('a backend whose functions never require content is not warned', () => {
+    assert.equal(
+      unsuppliedContentWarning(
+        { name: 'cloudflare' },
+        content,
+        undefined,
+        false
+      ),
+      undefined
+    )
+  })
+
   test('a project with no content is not warned', () => {
     assert.equal(
       unsuppliedContentWarning({ name: 'cloudflare' }, undefined, undefined),

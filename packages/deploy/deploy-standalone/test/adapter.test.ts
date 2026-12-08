@@ -1073,30 +1073,69 @@ describe('StandaloneProviderAdapter content', () => {
     assert.match(source, /assetUrlPrefix: "\/assets"/)
     assert.match(source, /sizeLimit: "5mb"/)
     assert.match(source, /new LocalContent\(__pikkuContentConfig, logger/)
-    assert.match(source, /\n {4}content,\n/)
+    assert.match(source, /content: __pikkuLocalContent/)
     assert.match(source, /content: __pikkuContentConfig/)
     assert.match(source, /contentSigningJWT: __pikkuContentJWT/)
   })
 
-  test('files are kept under the data directory, which must be set', () => {
+  test('files are kept under the data directory', () => {
     const source = generate(withContent)
 
     assert.match(
       source,
-      /localFileUploadPath: __pikkuJoin\(__pikkuRequireDataDir\(\), 'content'\)/
+      /const __pikkuContentRoot = process\.env\.PIKKU_DATA_DIR\n/
     )
-    assert.match(source, /function __pikkuRequireDataDir\(\)/)
-    assert.match(source, /import \{ join as __pikkuJoin \} from 'node:path'/)
+    assert.match(
+      source,
+      /localFileUploadPath: __pikkuJoin\(__pikkuContentRoot, 'content'\)/
+    )
   })
 
-  test('a platform content service still wins over the local one', () => {
+  test('without a data directory the app still boots, warned that content is unavailable', () => {
+    const source = generate(withContent)
+
+    assert.doesNotMatch(source, /__pikkuRequireDataDir/)
+    assert.match(
+      source,
+      /logger\.warn\('This build configures content but has nowhere/
+    )
+  })
+
+  test('a sqlite build keeps content beside PIKKU_DATABASE_FILE when only that is set', () => {
+    const source = generate({
+      ...(withContent as object),
+      db: { engine: 'sqlite' },
+    } as never)
+
+    assert.match(
+      source,
+      /PIKKU_DATA_DIR \?\? \(process\.env\.PIKKU_DATABASE_FILE \? __pikkuDirname\(process\.env\.PIKKU_DATABASE_FILE\)/
+    )
+    assert.equal(source.match(/join as __pikkuJoin/g)?.length, 1)
+  })
+
+  test('a postgres build does not read the sqlite file variable for content', () => {
+    const source = generate({
+      ...(withContent as object),
+      db: { engine: 'postgres' },
+    } as never)
+
+    assert.doesNotMatch(source, /__pikkuContentRoot = .*PIKKU_DATABASE_FILE/)
+  })
+
+  test('a platform content service is used instead of building a local one', () => {
     const source = generate({
       ...(withContent as object),
       platformServices: { importPath: './platform.gen.js' },
     } as never)
 
+    assert.match(source, /if \(!\(platformServices as any\)\.content\) \{/)
     assert.ok(
-      source.indexOf('    content,\n') <
+      source.indexOf('const platformServices') <
+        source.indexOf('__pikkuContentRoot')
+    )
+    assert.ok(
+      source.indexOf('{ content: __pikkuLocalContent }') <
         source.indexOf('    ...platformServices,')
     )
   })
@@ -1105,16 +1144,6 @@ describe('StandaloneProviderAdapter content', () => {
     const source = generate(baseContext)
 
     assert.doesNotMatch(source, /LocalContent/)
-    assert.doesNotMatch(source, /__pikkuRequireDataDir/)
-  })
-
-  test('content with a sqlite database declares the helper once', () => {
-    const source = generate({
-      ...(withContent as object),
-      db: { engine: 'sqlite' },
-    } as never)
-
-    assert.equal(source.match(/function __pikkuRequireDataDir/g)?.length, 1)
-    assert.equal(source.match(/join as __pikkuJoin/g)?.length, 1)
+    assert.doesNotMatch(source, /__pikkuContent/)
   })
 })

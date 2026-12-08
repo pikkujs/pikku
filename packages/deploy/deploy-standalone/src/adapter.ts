@@ -495,26 +495,39 @@ const shutdownHooksArg = (ctx: EntryGenerationContext): string => {
 /**
  * The local content service a project that configures `content` gets, the same
  * one `pikku dev` builds, so its `!!content` permissions can answer.
+ *
+ * Built only when no host module supplies `content` (a `--platformServices`
+ * module's own wins, so local routes would be inert), and only when a
+ * directory is named for the files: beside the SQLite file, or under
+ * `PIKKU_DATA_DIR`. An app with neither never had one, so it still boots and is
+ * told why content is unavailable rather than being refused.
  */
-const contentLines = (
-  content: NonNullable<EntryGenerationContext['content']>
-): string[] => [
-  `  // Files live beside the database, in the directory the operator keeps across releases.`,
-  `  const __pikkuContentConfig = {`,
-  `    localFileUploadPath: __pikkuJoin(__pikkuRequireDataDir(), 'content'),`,
-  `    uploadUrlPrefix: ${JSON.stringify(content.uploadUrlPrefix)},`,
-  `    assetUrlPrefix: ${JSON.stringify(content.assetUrlPrefix)},`,
-  ...(content.sizeLimit
-    ? [`    sizeLimit: ${JSON.stringify(content.sizeLimit)},`]
-    : []),
-  `  }`,
-  `  const __pikkuContentJWT = createEphemeralContentSigningJWT()`,
-  `  const content = new LocalContent(__pikkuContentConfig, logger, __pikkuContentJWT)`,
-]
-
-/** The entry reads `PIKKU_DATA_DIR` for the SQLite file and for stored content. */
-const needsDataDir = (ctx: EntryGenerationContext): boolean =>
-  ctx.db?.engine === 'sqlite' || ctx.content !== undefined
+const contentLines = (ctx: EntryGenerationContext): string[] => {
+  const content = ctx.content!
+  const sqlite = ctx.db?.engine === 'sqlite'
+  return [
+    `  let __pikkuContentConfig: any`,
+    `  let __pikkuContentJWT: any`,
+    `  let __pikkuLocalContent: LocalContent | undefined`,
+    `  if (!${ctx.platformServices ? '(platformServices as any).content' : 'false'}) {`,
+    `    const __pikkuContentRoot = process.env.${DATA_DIR_VAR}${sqlite ? ` ?? (process.env.${DATABASE_FILE_VAR} ? __pikkuDirname(process.env.${DATABASE_FILE_VAR}) : undefined)` : ''}`,
+    `    if (!__pikkuContentRoot) {`,
+    `      logger.warn('This build configures content but has nowhere to keep files, so the content service is unavailable. Set ${DATA_DIR_VAR} to a writable directory that survives a release swap.')`,
+    `    } else {`,
+    `      __pikkuContentConfig = {`,
+    `        localFileUploadPath: __pikkuJoin(__pikkuContentRoot, 'content'),`,
+    `        uploadUrlPrefix: ${JSON.stringify(content.uploadUrlPrefix)},`,
+    `        assetUrlPrefix: ${JSON.stringify(content.assetUrlPrefix)},`,
+    ...(content.sizeLimit
+      ? [`        sizeLimit: ${JSON.stringify(content.sizeLimit)},`]
+      : []),
+    `      }`,
+    `      __pikkuContentJWT = createEphemeralContentSigningJWT()`,
+    `      __pikkuLocalContent = new LocalContent(__pikkuContentConfig, logger, __pikkuContentJWT)`,
+    `    }`,
+    `  }`,
+  ]
+}
 
 /**
  * Fails with the variable's name rather than whatever SQLite says about a path
@@ -665,7 +678,9 @@ export class StandaloneProviderAdapter implements ProviderAdapter {
             `import { dirname as __pikkuDirname, join as __pikkuJoin } from 'node:path'`,
           ]
         : ctx.content
-          ? [`import { join as __pikkuJoin } from 'node:path'`]
+          ? [
+              `import { dirname as __pikkuDirname, join as __pikkuJoin } from 'node:path'`,
+            ]
           : []),
       ...(ctx.content
         ? [
@@ -708,8 +723,8 @@ export class StandaloneProviderAdapter implements ProviderAdapter {
       ...workflowServiceLines(ctx.db),
       ...triggerSourceStoreLines(ctx.db !== undefined),
       ...commandDispatchLines(ctx),
-      ...(ctx.content ? contentLines(ctx.content) : []),
       ...this.platformServicesCallLines(ctx),
+      ...(ctx.content ? contentLines(ctx) : []),
       `  const __pikkuAnalyticsSinks = createAnalyticsSinks()`,
       `  const singletonServices = await ${ctx.servicesVar}(config, {`,
       `    logger,`,
@@ -722,7 +737,11 @@ export class StandaloneProviderAdapter implements ProviderAdapter {
       `    triggerSourceStore,`,
       `    eventHub,`,
       `    eventHubRegistry,`,
-      ...(ctx.content ? [`    content,`] : []),
+      ...(ctx.content
+        ? [
+            `    ...(__pikkuLocalContent ? { content: __pikkuLocalContent } : {}),`,
+          ]
+        : []),
       `    ...(__pikkuTelemetry.enabled ? { tracer: __pikkuTelemetry.tracer } : {}),`,
       `    otlpSinks: __pikkuTelemetry.otlpSinks,`,
       `    analyticsSinks: __pikkuAnalyticsSinks,`,
@@ -746,7 +765,7 @@ export class StandaloneProviderAdapter implements ProviderAdapter {
             ``,
           ]
         : []),
-      `  const server = new PikkuBunServer({ ...config, port, hostname${ctx.content ? ', content: __pikkuContentConfig' : ''}${ctx.frontend ? ', staticMounts' : ''}${ctx.frontend?.ssr ? ', frontendFetch: (request: Request) => frontendServer.fetch(request)' : ''} }, logger, { ${ctx.content ? 'contentSigningJWT: __pikkuContentJWT, ' : ''}${ctx.mcpServerOption.replace(/,\s*$/, '')} })`,
+      `  const server = new PikkuBunServer({ ...config, port, hostname${ctx.content ? ', ...(__pikkuContentConfig ? { content: __pikkuContentConfig } : {})' : ''}${ctx.frontend ? ', staticMounts' : ''}${ctx.frontend?.ssr ? ', frontendFetch: (request: Request) => frontendServer.fetch(request)' : ''} }, logger, { ${ctx.content ? 'contentSigningJWT: __pikkuContentJWT, ' : ''}${ctx.mcpServerOption.replace(/,\s*$/, '')} })`,
       `  await server.init()`,
       `  await singletonServices.schedulerService?.start()`,
       `  await singletonServices.triggerService?.start()`,
@@ -763,7 +782,7 @@ export class StandaloneProviderAdapter implements ProviderAdapter {
       `  process.exit(1)`,
       `})`,
       ``,
-      ...(needsDataDir(ctx) ? [...dataDirHelperLines(), ``] : []),
+      ...(ctx.db?.engine === 'sqlite' ? [...dataDirHelperLines(), ``] : []),
     ].join('\n')
   }
 

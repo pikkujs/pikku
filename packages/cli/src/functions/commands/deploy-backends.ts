@@ -189,10 +189,14 @@ export const backendState = (
 export const unsuppliedContentWarning = (
   provider: Pick<ProviderAdapter, 'name' | 'buildsLocalContent'>,
   content: unknown,
-  platformServices: readonly string[] | undefined
+  platformServices: readonly string[] | undefined,
+  required = true
 ): string | undefined =>
-  content && !provider.buildsLocalContent && !platformServices?.length
-    ? `Warning: this project configures \`content\`, and ${provider.name} does not build the content service from it. Nothing else supplies one, so \`!!content\` permissions answer 403 and uploads and assets are not served. Supply \`content\` from a --platformServices module, or deploy with the standalone provider.`
+  content &&
+  required &&
+  !provider.buildsLocalContent &&
+  !platformServices?.length
+    ? `This project configures \`content\`, and ${provider.name} does not build the content service from it. Unless createSingletonServices builds its own, \`!!content\` permissions answer 403 and uploads and assets are not served. Supply \`content\` from a --platformServices module, or deploy with the standalone provider.`
     : undefined
 
 export const buildBackend = async (args: {
@@ -245,9 +249,10 @@ export const buildBackend = async (args: {
   const warning = unsuppliedContentWarning(
     provider,
     content,
-    args.platformServices
+    args.platformServices,
+    args.inspectorState.serviceAggregation.requiredServices.has('content')
   )
-  if (warning) args.logger.info(warning)
+  if (warning) args.logger.warn(warning)
   return runBuildPipeline({
     projectDir: config.rootDir,
     projectId: args.projectId,
