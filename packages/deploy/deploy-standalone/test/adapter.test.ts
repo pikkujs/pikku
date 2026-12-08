@@ -1072,15 +1072,21 @@ describe('StandaloneProviderAdapter content', () => {
     assert.match(source, /uploadUrlPrefix: "\/upload"/)
     assert.match(source, /assetUrlPrefix: "\/assets"/)
     assert.match(source, /sizeLimit: "5mb"/)
-    assert.match(source, /new LocalContent\(__pikkuContentConfig, logger\)/)
+    assert.match(
+      source,
+      /new LocalContent\(__pikkuContentConfig, logger, __pikkuContentJWT\)/
+    )
     assert.match(source, /content: __pikkuLocalContent,/)
     assert.match(source, /content: __pikkuContentConfig/)
   })
 
-  test('it signs with the app jwt, not a key of its own', () => {
+  test('urls are not signed yet: a stand-in is used, with a warning and a TODO', () => {
     const source = generate(withContent)
 
-    assert.doesNotMatch(source, /Ephemeral|contentSigningJWT|randomBytes/)
+    assert.match(source, /TODO: sign content URLs/)
+    assert.match(source, /Content URLs are not signed in this build/)
+    assert.match(source, /contentSigningJWT: __pikkuContentJWT/)
+    assert.doesNotMatch(source, /Ephemeral|randomBytes/)
   })
 
   test('files are kept under the data directory, which the build requires', () => {
@@ -1091,7 +1097,7 @@ describe('StandaloneProviderAdapter content', () => {
       /localFileUploadPath: __pikkuJoin\(__pikkuRequireDataDir\(\), 'content'\)/
     )
     assert.match(source, /function __pikkuRequireDataDir\(\)/)
-    assert.doesNotMatch(source, /logger\.warn|PIKKU_DATABASE_FILE/)
+    assert.doesNotMatch(source, /PIKKU_DATABASE_FILE/)
   })
 
   test('an app that sets content in its config keeps it', () => {

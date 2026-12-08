@@ -1,4 +1,3 @@
-import { getSingletonServices } from '../pikku-state.js'
 import { createReadStream, createWriteStream, promises } from 'fs'
 import { randomUUID } from 'crypto'
 import { mkdir, readFile, readdir, rename, rm } from 'fs/promises'
@@ -227,29 +226,24 @@ export const streamUploadToFile = async (
 /**
  * A {@link ContentService} that stores files on local disk, for development and
  * single-server deployments. Private and public files live in separate
- * directories; URLs for private files are signed with the given `JWTService`,
- * or with the app's own `jwt` when none is given, and checked by {@link createLocalContentRequestHandler}, and upload URLs
+ * directories; URLs for private files are signed with the given `JWTService`
+ * and checked by {@link createLocalContentRequestHandler}, and upload URLs
  * expire after 15 minutes. Keys that would escape the content root are
  * rejected.
  *
- * @throws Error when it signs a URL and neither a `JWTService` nor `jwt` exists
+ * @throws Error from the constructor when no `JWTService` is given
  */
 export class LocalContent implements ContentService {
   constructor(
     private config: LocalContentConfig,
     private logger: Logger,
-    private jwt?: JWTService
-  ) {}
-
-  /** The service given to the constructor, else the app's own `jwt`. */
-  private signer(): JWTService {
-    const jwt = this.jwt ?? getSingletonServices().jwt
+    private jwt: JWTService
+  ) {
     if (!jwt) {
       throw new Error(
-        'LocalContent signs asset URLs with a JWTService: pass one, or provide `jwt` in the singleton services.'
+        'LocalContent requires a JWTService: without one it cannot sign asset URLs, and unsigned URLs cannot be verified.'
       )
     }
-    return jwt
   }
 
   private safePath(
@@ -311,7 +305,7 @@ export class LocalContent implements ContentService {
     if (dateGreaterThan) {
       payload.notBefore = dateGreaterThan.getTime()
     }
-    const signature = await this.signer().encode(
+    const signature = await this.jwt.encode(
       { value: expiresInSeconds, unit: 'second' },
       payload
     )

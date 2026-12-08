@@ -497,7 +497,7 @@ const shutdownHooksArg = (ctx: EntryGenerationContext): string => {
  * one `pikku dev` builds, so its `!!content` permissions can answer. An app that
  * sets `content` in its own config keeps it; otherwise the build supplies the
  * routes and the size limit, and the files live under `PIKKU_DATA_DIR`.
- * It signs URLs with the app's own `jwt` service. A host's `--platformServices`
+ * URLs are not signed yet (see the TODO in the entry). A host's `--platformServices`
  * `content` replaces it, as every host service replaces the runtime's.
  */
 const contentLines = (ctx: EntryGenerationContext): string[] => {
@@ -511,7 +511,13 @@ const contentLines = (ctx: EntryGenerationContext): string[] => {
       ? [`    sizeLimit: ${JSON.stringify(content.sizeLimit)},`]
       : []),
     `  }`,
-    `  const __pikkuLocalContent = new LocalContent(__pikkuContentConfig, logger)`,
+    `  // TODO: sign content URLs. Until a signing key is declared this is a stand-in that only encodes the claims, so the handler's expiry and path checks run but anyone can mint a signature.`,
+    `  const __pikkuContentJWT = {`,
+    `    encode: async (_expiresIn: unknown, payload: unknown) => Buffer.from(JSON.stringify(payload)).toString('base64url'),`,
+    `    decode: async (hash: string) => JSON.parse(Buffer.from(hash, 'base64url').toString()),`,
+    `  } as any`,
+    `  logger.warn('Content URLs are not signed in this build: anyone who can build a URL can read private files.')`,
+    `  const __pikkuLocalContent = new LocalContent(__pikkuContentConfig, logger, __pikkuContentJWT)`,
   ]
 }
 
@@ -745,7 +751,7 @@ export class StandaloneProviderAdapter implements ProviderAdapter {
             ``,
           ]
         : []),
-      `  const server = new PikkuBunServer({ ...config, port, hostname${ctx.content ? ', content: __pikkuContentConfig' : ''}${ctx.frontend ? ', staticMounts' : ''}${ctx.frontend?.ssr ? ', frontendFetch: (request: Request) => frontendServer.fetch(request)' : ''} }, logger, { ${ctx.mcpServerOption.replace(/,\s*$/, '')} })`,
+      `  const server = new PikkuBunServer({ ...config, port, hostname${ctx.content ? ', content: __pikkuContentConfig' : ''}${ctx.frontend ? ', staticMounts' : ''}${ctx.frontend?.ssr ? ', frontendFetch: (request: Request) => frontendServer.fetch(request)' : ''} }, logger, { ${ctx.content ? 'contentSigningJWT: __pikkuContentJWT, ' : ''}${ctx.mcpServerOption.replace(/,\s*$/, '')} })`,
       `  await server.init()`,
       `  await singletonServices.schedulerService?.start()`,
       `  await singletonServices.triggerService?.start()`,

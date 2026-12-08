@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict'
-import { setSingletonServices } from '../../src/pikku-state.js'
 import { describe, test } from 'node:test'
 
 import {
@@ -158,51 +157,18 @@ describe('LocalContent signing', () => {
     assert.equal(getPayload()?.path, '/assets/avatars/user-1.png')
   })
 
-  test('signs with the app jwt when none was given', async () => {
-    const calls: unknown[] = []
-    setSingletonServices({
-      jwt: {
-        encode: async (_expiresIn: unknown, payload: unknown) => {
-          calls.push(payload)
-          return 'app-signature'
-        },
-        decode: async () => ({}),
-      },
-    } as any)
-    const content = new LocalContent(
-      {
-        localFileUploadPath: '/tmp/uploads',
-        uploadUrlPrefix: '/reaper',
-        assetUrlPrefix: '/assets',
-      },
-      createLogger()
-    )
-
-    const url = await content.signURL({
-      url: 'http://localhost:3000/assets/avatars/user-1.png',
-      dateLessThan: new Date(Date.now() + 60_000),
-    })
-
-    assert.match(url, /signature=app-signature/)
-    assert.equal(calls.length, 1)
-  })
-
-  test('refuses to sign when neither a JWT service nor the app jwt exists', async () => {
-    setSingletonServices({} as any)
-    const content = new LocalContent(
-      {
-        localFileUploadPath: '/tmp/uploads',
-        uploadUrlPrefix: '/reaper',
-        assetUrlPrefix: '/assets',
-      },
-      createLogger()
-    )
-
-    await assert.rejects(
-      content.signURL({
-        url: 'http://localhost:3000/assets/avatars/user-1.png',
-        dateLessThan: new Date(Date.now() + 60_000),
-      }),
+  test('refuses to construct without a JWT service', () => {
+    assert.throws(
+      () =>
+        new LocalContent(
+          {
+            localFileUploadPath: '/tmp/uploads',
+            uploadUrlPrefix: '/reaper',
+            assetUrlPrefix: '/assets',
+          },
+          createLogger(),
+          undefined as any
+        ),
       /JWTService/
     )
   })
