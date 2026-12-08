@@ -75,6 +75,25 @@ const pathKey = (path: PropertyKey[]): string =>
   JSON.stringify(path.map(String))
 
 /**
+ * The sets of paths worth converting: everything refused, then each union branch
+ * on its own, since branches can want opposite forms.
+ */
+const conversions = (
+  issues: ReadonlyArray<StandardSchemaV1.Issue>
+): PropertyKey[][][] => {
+  const outsideUnions = failingPaths(
+    issues.filter((issue) => !(issue as UnionIssue).errors?.length)
+  )
+  const perBranch = issues.flatMap((issue) =>
+    ((issue as UnionIssue).errors ?? []).map((branch) => [
+      ...outsideUnions,
+      ...failingPaths(branch, issuePath(issue)),
+    ])
+  )
+  return [failingPaths(issues), ...perBranch]
+}
+
+/**
  * Runs a function's own input schema and returns what it parsed. The JSON Schema
  * check cannot express refinements, coercions or nested defaults, so these only
  * happen here.
@@ -99,25 +118,26 @@ export const parseInput = async (
   }
   if (!result.issues) return result.value
 
-  // Once per path: swapping a second time would undo the first.
-  const paths = new Map(
-    failingPaths(result.issues).map((path) => [pathKey(path), path])
-  )
-  const swapped = [...paths.values()].reduce(
-    (current, path) => swapDateForm(current, path, received),
-    input
-  )
   let issues = result.issues
-  if (swapped !== input) {
+  for (const [attempt, candidate] of conversions(result.issues).entries()) {
+    // Once per path: swapping a second time would undo the first.
+    const paths = new Map(candidate.map((path) => [pathKey(path), path]))
+    const swapped = [...paths.values()].reduce(
+      (current, path) => swapDateForm(current, path, received),
+      input
+    )
+    if (swapped === input) continue
     const retried = await schema['~standard'].validate(swapped)
     if (!retried.issues) return retried.value
-    // What is still refused, worded as it was for the data that was sent.
-    const sent = new Map(
-      result.issues.map((issue) => [pathKey(issuePath(issue)), issue])
-    )
-    issues = retried.issues.map(
-      (issue) => sent.get(pathKey(issuePath(issue))) ?? issue
-    )
+    if (attempt === 0) {
+      // What is still refused, worded as it was for the data that was sent.
+      const sent = new Map(
+        result.issues.map((issue) => [pathKey(issuePath(issue)), issue])
+      )
+      issues = retried.issues.map(
+        (issue) => sent.get(pathKey(issuePath(issue))) ?? issue
+      )
+    }
   }
 
   const problems = issues.map((issue) => ({

@@ -61,6 +61,21 @@ describe('parseInput', () => {
     })
   })
 
+  test('converts for one union branch when branches want opposite forms', async () => {
+    const schema = z.object({
+      choice: z.union([
+        z.object({ a: z.date(), b: z.iso.datetime() }),
+        z.object({ a: z.iso.datetime(), b: z.date() }),
+      ]),
+    })
+    assert.deepEqual(
+      await parseInput(schema, { choice: { a: text, b: text } }),
+      {
+        choice: { a: new Date(text), b: text },
+      }
+    )
+  })
+
   test('reports only what is still refused after converting dates', async () => {
     await assert.rejects(
       parseInput(z.object({ at: z.date(), n: z.number() }), {
