@@ -1,4 +1,4 @@
-import { findPikkuCall as findCall, readImports } from '@pikku/inspector-go'
+import { findPikkuCall as findCall, readImports } from '@pikku/inspector/native'
 import { readFile, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 

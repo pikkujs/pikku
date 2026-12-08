@@ -89,7 +89,7 @@ async function importOne(
   // other command run needs.
   const { parseN8n, generateWorkflowFromN8n } =
     await import('@pikku/n8n-import')
-  const { readSyntaxErrors } = await import('@pikku/inspector-go')
+  const { readSyntaxErrors } = await import('@pikku/inspector/native')
   let parsed
   try {
     parsed = parseN8n(raw, nameHint, {

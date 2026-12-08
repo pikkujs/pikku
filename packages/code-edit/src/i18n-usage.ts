@@ -1,4 +1,4 @@
-import { scanMessageUsage as scan } from '@pikku/inspector-go'
+import { scanMessageUsage as scan } from '@pikku/inspector/native'
 
 export type MessageSite = { file: string; line: number; text: string }
 

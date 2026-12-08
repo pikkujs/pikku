@@ -8,7 +8,7 @@ on every Pikku project under `templates/`, `recipes/` and `verifiers/`.
 ```bash
 bun install --ignore-scripts
 (cd packages/core && bun run build)           # openapi-errors.ts imports @pikku/core/state
-(cd packages/inspector-go && ../../node_modules/.bin/tsc -b)  # dist/vendor, needed by schema runs
+(cd packages/inspector && ../../node_modules/.bin/tsc -b)  # dist/native/vendor, needed by schema runs
 ```
 
 ## Scoreboard
@@ -21,7 +21,7 @@ bun inspector-parity/scripts/parity.ts <goBin> <rsBin> \
 
 - Projects: every directory with a `pikku.config.json` (node_modules/dist/dot dirs skipped), 64 at the time of writing.
   `--projects` is comma-separated; each entry is a substring or a `*` glob of the repo-relative path.
-- Request: `projectInput` from `inspector-go/src/test-project-input.ts`, then `toAnalysisOptions` and
+- Request: `projectInput` from `inspector/src/native/test-project-input.ts`, then `toAnalysisOptions` and
   `withOpenAPIErrors`, exactly what `inspect()` sends. `--schemas` keeps `schemaConfig` (the expensive part:
   about 35 s sequential for Go vs 8 s without). Without it schemas are not generated on either side.
   `recipes/*` that `extends` another config inherit its `rootDir` and so send identical requests; that is `projectInput`'s behaviour.

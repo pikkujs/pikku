@@ -1,8 +1,13 @@
 import { strict as assert } from 'node:assert'
 import { afterEach, describe, test } from 'node:test'
-import { getInspectorEngine } from '@pikku/inspector-go'
+import { getInspectorBinary } from '@pikku/inspector/native'
+import { mkdtempSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { useNativeInspector } from './native-inspector.js'
 import {
   DEFAULT_ENGINE,
+  loadInspectorPackage,
   resolveInspectorEngine,
   selectInspectorEngine,
 } from '../src/inspector-engine.js'
@@ -45,14 +50,52 @@ describe('inspector engine selection', () => {
     })
   }
 
-  test('selecting tells the inspector package, and --inspector reaches children', () => {
-    delete process.env.PIKKU_INSPECTOR
-    selectInspectorEngine({ flag: 'go' })
-    assert.equal(getInspectorEngine(), 'go')
-    assert.equal(process.env.PIKKU_INSPECTOR, 'go')
-    delete process.env.PIKKU_INSPECTOR
-    selectInspectorEngine({})
-    assert.equal(getInspectorEngine(), 'rs')
+  test('selecting loads that engine and tells the inspector package how to find its binary, and --inspector reaches children', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'pikku-engine-bins-'))
+    const go = join(dir, 'go')
+    const rs = join(dir, 'rs')
+    writeFileSync(go, '')
+    writeFileSync(rs, '')
+    const saved = { ...process.env }
+    process.env.PIKKU_INSPECTOR_GO_BIN = go
+    process.env.PIKKU_INSPECTOR_RS_BIN = rs
+    try {
+      delete process.env.PIKKU_INSPECTOR
+      await selectInspectorEngine({ flag: 'go' })
+      assert.equal(getInspectorBinary(), go)
+      assert.equal(process.env.PIKKU_INSPECTOR, 'go')
+      delete process.env.PIKKU_INSPECTOR
+      await selectInspectorEngine({ env: {} })
+      assert.equal(getInspectorBinary(), rs)
+    } finally {
+      process.env = saved
+      await useNativeInspector()
+    }
+  })
+
+  test('imports only the chosen engine, and names the package to install when it is missing', async () => {
+    const loaded: string[] = []
+    const importers = {
+      go: async () => {
+        loaded.push('go')
+        return { binaryPath: () => '/go' }
+      },
+      rs: async () => {
+        loaded.push('rs')
+        const error: any = new Error(
+          "Cannot find package '@pikku/inspector-rs' imported from /x"
+        )
+        error.code = 'ERR_MODULE_NOT_FOUND'
+        throw error
+      },
+    }
+    assert.equal((await loadInspectorPackage('go', importers))(), '/go')
+    assert.deepEqual(loaded, ['go'])
+    await assert.rejects(
+      loadInspectorPackage('rs', importers),
+      /@pikku\/inspector-rs, which is not installed/
+    )
+    assert.deepEqual(loaded, ['go', 'rs'])
   })
 
   test('refuses an unknown engine, naming where it came from', () => {

@@ -371,7 +371,7 @@ const collectRemoteAddonEntries = async (
   for (const path of files.sort()) {
     const text = readFileSync(path, 'utf-8')
     if (!text.includes('wireRemoteAddon')) continue
-    const { findWireRemoteAddonSpecs } = await import('@pikku/inspector-go')
+    const { findWireRemoteAddonSpecs } = await import('@pikku/inspector/native')
     for (const spec of findWireRemoteAddonSpecs(path, text)) {
       if (!spec.range) continue
       found.push({
