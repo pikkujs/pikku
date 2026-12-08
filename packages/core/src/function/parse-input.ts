@@ -24,11 +24,29 @@ const swapDateForm = (
   }
   if (data === null || typeof data !== 'object') return data
   const [key, ...rest] = path as [any, ...PropertyKey[]]
-  const swapped = swapDateForm(data[key], rest, (received as any)?.[key])
+  const swapped = swapDateForm(
+    data[key],
+    rest,
+    (received as Record<PropertyKey, unknown> | undefined)?.[key]
+  )
   if (swapped === data[key]) return data
   const copy: any = Array.isArray(data) ? [...data] : { ...data }
   copy[key] = swapped
   return copy
+}
+
+/**
+ * The coerced data with each date still in the text it arrived as, which is what
+ * the JSON Schema describes.
+ */
+export const withTextDates = (
+  data: any,
+  received?: Record<string, unknown>
+): any => {
+  const dates = Object.entries(received ?? {}).filter(
+    ([key, value]) => typeof value === 'string' && data[key] instanceof Date
+  )
+  return dates.length > 0 ? { ...data, ...Object.fromEntries(dates) } : data
 }
 
 const issuePath = (issue: StandardSchemaV1.Issue): PropertyKey[] =>

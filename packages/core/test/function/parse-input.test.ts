@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
 import { z } from 'zod'
-import { parseInput } from '../../src/function/parse-input.js'
+import { parseInput, withTextDates } from '../../src/function/parse-input.js'
 
 describe('parseInput', () => {
   const text = '2026-01-02T03:04:05.000Z'
@@ -66,6 +66,17 @@ describe('parseInput', () => {
         ])
         return true
       }
+    )
+  })
+})
+
+describe('withTextDates', () => {
+  test('puts back only the text coercion turned into a Date', () => {
+    const at = '2026-01-02T03:04:05.000Z'
+    const own = new Date(at)
+    assert.deepEqual(
+      withTextDates({ at: new Date(at), own, n: 2 }, { at, own, n: '2' }),
+      { at, own, n: 2 }
     )
   })
 })

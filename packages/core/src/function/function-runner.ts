@@ -22,7 +22,7 @@ import {
   coerceTopLevelDataFromSchema,
   validateSchema,
 } from '../schema.js'
-import { parseInput } from './parse-input.js'
+import { parseInput, withTextDates } from './parse-input.js'
 import type {
   CoreUserSession,
   PikkuWiringTypes,
@@ -612,7 +612,7 @@ export const runPikkuFunc = async <In = any, Out = any>(
         resolvedSingletonServices.logger,
         resolvedSingletonServices.schema,
         inputSchemaName,
-        actualData,
+        withTextDates(actualData, received),
         funcPackageName
       )
     }
