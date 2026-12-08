@@ -55,7 +55,7 @@ export const resolveInspectorEngine = ({
   return DEFAULT_ENGINE
 }
 
-type EnginePackage = { binaryPath: () => string }
+export type EnginePackage = { binaryPath: () => string }
 
 // One literal specifier per engine, so a bundler sees both packages while only
 // the chosen one is ever imported.
@@ -74,13 +74,14 @@ const isMissingPackage = (error: unknown, name: string): boolean => {
 }
 
 /**
- * Loads only the chosen engine's package and returns where its binary is. The
- * package is an optional install: when it is missing, say which one to add.
+ * Loads only the chosen engine's package and returns its `binaryPath`, which
+ * looks for the binary when called. The package is an optional install: when it
+ * is missing, say which one to add.
  */
-export const loadInspectorBinary = async (
+export const loadInspectorPackage = async (
   engine: InspectorEngine,
   importers: Record<InspectorEngine, () => Promise<EnginePackage>> = IMPORTERS
-): Promise<string> => {
+): Promise<() => string> => {
   const name = ENGINE_PACKAGES[engine]
   let loaded: EnginePackage
   try {
@@ -94,7 +95,7 @@ export const loadInspectorBinary = async (
     }
     throw error
   }
-  return loaded.binaryPath()
+  return loaded.binaryPath
 }
 
 /**
@@ -107,6 +108,6 @@ export const selectInspectorEngine = async (
   const engine = resolveInspectorEngine(selection)
   // Exported so codegen child processes resolve the same engine.
   if (named(selection.flag)) process.env.PIKKU_INSPECTOR = engine
-  setInspectorBinary(await loadInspectorBinary(engine))
+  setInspectorBinary(await loadInspectorPackage(engine))
   return engine
 }

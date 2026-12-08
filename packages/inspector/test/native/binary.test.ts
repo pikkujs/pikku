@@ -123,3 +123,17 @@ describe('setInspectorBinary', () => {
     setInspectorBinary(undefined)
   })
 })
+
+describe('setInspectorBinary with a function', () => {
+  test('looks for the binary only when one is needed', () => {
+    let calls = 0
+    setInspectorBinary(() => {
+      calls++
+      return '/found'
+    })
+    assert.equal(calls, 0)
+    assert.equal(getInspectorBinary(), '/found')
+    assert.equal(calls, 1)
+    setInspectorBinary(undefined)
+  })
+})

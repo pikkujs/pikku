@@ -25,6 +25,6 @@ export const availableEngines = (): InspectorEngine[] =>
 
 /** `before`/`after` bodies that configure `engine`'s binary for the inspector package. */
 export const engineEnv = (engine: InspectorEngine) => ({
-  select: () => setInspectorBinary(BINARIES[engine]()),
-  restore: () => setInspectorBinary(goBinary()),
+  select: () => setInspectorBinary(() => BINARIES[engine]()),
+  restore: () => setInspectorBinary(() => goBinary()),
 })

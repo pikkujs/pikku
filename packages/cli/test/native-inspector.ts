@@ -1,6 +1,6 @@
 import { setInspectorBinary } from '@pikku/inspector/native'
 import {
-  loadInspectorBinary,
+  loadInspectorPackage,
   type InspectorEngine,
 } from '../src/inspector-engine.js'
 
@@ -12,5 +12,5 @@ export const useNativeInspector = async (
   engine: InspectorEngine = (process.env
     .PIKKU_TEST_INSPECTOR as InspectorEngine) || 'go'
 ): Promise<void> => {
-  setInspectorBinary(await loadInspectorBinary(engine))
+  setInspectorBinary(await loadInspectorPackage(engine))
 }

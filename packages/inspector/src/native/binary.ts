@@ -22,11 +22,17 @@ export class InspectorBinaryNotFoundError extends Error {
   }
 }
 
-let configuredBinary: string | undefined
+let configuredBinary: string | (() => string) | undefined
 
-/** Chooses the binary the inspection, helpers and sessions run. */
-export const setInspectorBinary = (path: string | undefined): void => {
-  configuredBinary = path
+/**
+ * Chooses the binary the inspection, helpers and sessions run: a path, or a
+ * function that finds one, called each time a binary is needed. A command that
+ * never runs the binary then never looks for it.
+ */
+export const setInspectorBinary = (
+  binary: string | (() => string) | undefined
+): void => {
+  configuredBinary = binary
 }
 
 /** The binary chosen by `setInspectorBinary`. */
@@ -38,7 +44,9 @@ export const getInspectorBinary = (): string => {
         'binaryPath() to setInspectorBinary().'
     )
   }
-  return configuredBinary
+  return typeof configuredBinary === 'function'
+    ? configuredBinary()
+    : configuredBinary
 }
 
 /**
