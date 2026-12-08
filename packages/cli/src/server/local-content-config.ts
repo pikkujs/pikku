@@ -3,9 +3,9 @@ import type { Logger } from '@pikku/core/services'
 import type { LocalContentConfig } from '@pikku/core/services/local-content'
 import {
   LocalContent,
-  createEphemeralContentSigningJWT,
   parseContentSizeLimit,
 } from '@pikku/core/services/local-content'
+import { createEphemeralContentSigningJWT } from './content-signing-jwt.js'
 import type { PikkuCLIInput } from '../../types/config.js'
 
 /**

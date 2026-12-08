@@ -1,5 +1,6 @@
+import { getSingletonServices } from '../pikku-state.js'
 import { createReadStream, createWriteStream, promises } from 'fs'
-import { createHmac, randomBytes, randomUUID, timingSafeEqual } from 'crypto'
+import { randomUUID } from 'crypto'
 import { mkdir, readFile, readdir, rename, rm } from 'fs/promises'
 import { resolve, normalize, sep } from 'path'
 import type {
@@ -16,8 +17,6 @@ import type {
   UploadURLResult,
   WriteFileArgs,
 } from '@pikku/core/services'
-import { getRelativeTimeOffsetFromNow } from '../utils.js'
-import type { RelativeTimeInput } from '../utils.js'
 import { pipeline } from 'stream/promises'
 import { Transform, type Readable } from 'stream'
 
@@ -228,24 +227,29 @@ export const streamUploadToFile = async (
 /**
  * A {@link ContentService} that stores files on local disk, for development and
  * single-server deployments. Private and public files live in separate
- * directories; URLs for private files are signed with the given `JWTService`
- * and checked by {@link createLocalContentRequestHandler}, and upload URLs
+ * directories; URLs for private files are signed with the given `JWTService`,
+ * or with the app's own `jwt` when none is given, and checked by {@link createLocalContentRequestHandler}, and upload URLs
  * expire after 15 minutes. Keys that would escape the content root are
  * rejected.
  *
- * @throws Error from the constructor when no `JWTService` is given
+ * @throws Error when it signs a URL and neither a `JWTService` nor `jwt` exists
  */
 export class LocalContent implements ContentService {
   constructor(
     private config: LocalContentConfig,
     private logger: Logger,
-    private jwt: JWTService
-  ) {
+    private jwt?: JWTService
+  ) {}
+
+  /** The service given to the constructor, else the app's own `jwt`. */
+  private signer(): JWTService {
+    const jwt = this.jwt ?? getSingletonServices().jwt
     if (!jwt) {
       throw new Error(
-        'LocalContent requires a JWTService: without one it cannot sign asset URLs, and unsigned URLs cannot be verified.'
+        'LocalContent signs asset URLs with a JWTService: pass one, or provide `jwt` in the singleton services.'
       )
     }
+    return jwt
   }
 
   private safePath(
@@ -307,7 +311,7 @@ export class LocalContent implements ContentService {
     if (dateGreaterThan) {
       payload.notBefore = dateGreaterThan.getTime()
     }
-    const signature = await this.jwt.encode(
+    const signature = await this.signer().encode(
       { value: expiresInSeconds, unit: 'second' },
       payload
     )
@@ -489,65 +493,5 @@ export class LocalContent implements ContentService {
   private async createDirectoryForFile(path: string): Promise<void> {
     const dir = path.split('/').slice(0, -1).join('/')
     await mkdir(dir, { recursive: true })
-  }
-}
-
-type Envelope = { exp: number; payload: unknown }
-
-/**
- * A standalone build, `pikku dev` and `pikku serve` construct the local
- * content service themselves, so they must supply the key its signed asset
- * URLs are signed and verified with — a project is not required to wire a
- * JWTService just to serve uploads.
- *
- * The key is random and per-process: URLs signed by one process mean nothing
- * to the next, and the runtime rejects any signature it cannot verify instead
- * of waving through requests when no key is configured.
- */
-export const createEphemeralContentSigningJWT = (): JWTService => {
-  const key = randomBytes(32)
-  const sign = (body: string) =>
-    createHmac('sha256', key).update(body).digest('base64url')
-
-  return {
-    encode: async <T>(expiresIn: RelativeTimeInput, payload: T) => {
-      const envelope: Envelope = {
-        exp: getRelativeTimeOffsetFromNow(expiresIn).getTime(),
-        payload,
-      }
-      const body = Buffer.from(JSON.stringify(envelope), 'utf8').toString(
-        'base64url'
-      )
-      return `${body}.${sign(body)}`
-    },
-    decode: async <T>(hash: string, invalidHashError?: Error) => {
-      const invalid = invalidHashError ?? new Error('Invalid content signature')
-      const [body, signature] = hash.split('.')
-      if (!body || !signature) {
-        throw invalid
-      }
-
-      const expected = Buffer.from(sign(body), 'utf8')
-      const actual = Buffer.from(signature, 'utf8')
-      if (
-        expected.length !== actual.length ||
-        !timingSafeEqual(expected, actual)
-      ) {
-        throw invalid
-      }
-
-      let envelope: Envelope
-      try {
-        envelope = JSON.parse(Buffer.from(body, 'base64url').toString('utf8'))
-      } catch {
-        throw invalid
-      }
-
-      if (typeof envelope.exp !== 'number' || Date.now() > envelope.exp) {
-        throw invalid
-      }
-
-      return envelope.payload as T
-    },
   }
 }

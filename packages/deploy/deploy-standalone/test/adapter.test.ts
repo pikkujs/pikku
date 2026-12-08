@@ -1067,75 +1067,41 @@ describe('StandaloneProviderAdapter content', () => {
 
     assert.match(
       source,
-      /import \{ LocalContent, createEphemeralContentSigningJWT \} from '@pikku\/core\/services\/local-content'/
+      /import \{ LocalContent \} from '@pikku\/core\/services\/local-content'/
     )
     assert.match(source, /uploadUrlPrefix: "\/upload"/)
     assert.match(source, /assetUrlPrefix: "\/assets"/)
     assert.match(source, /sizeLimit: "5mb"/)
-    assert.match(source, /new LocalContent\(__pikkuContentConfig, logger/)
-    assert.match(source, /content: __pikkuLocalContent/)
+    assert.match(source, /new LocalContent\(__pikkuContentConfig, logger\)/)
+    assert.match(source, /content: __pikkuLocalContent,/)
     assert.match(source, /content: __pikkuContentConfig/)
-    assert.match(source, /contentSigningJWT: __pikkuContentJWT/)
   })
 
-  test('files are kept under the data directory', () => {
+  test('it signs with the app jwt, not a key of its own', () => {
+    const source = generate(withContent)
+
+    assert.doesNotMatch(source, /Ephemeral|contentSigningJWT|randomBytes/)
+  })
+
+  test('files are kept under the data directory, which the build requires', () => {
     const source = generate(withContent)
 
     assert.match(
       source,
-      /const __pikkuContentRoot = process\.env\.PIKKU_DATA_DIR\n/
+      /localFileUploadPath: __pikkuJoin\(__pikkuRequireDataDir\(\), 'content'\)/
     )
-    assert.match(
-      source,
-      /localFileUploadPath: __pikkuJoin\(__pikkuContentRoot, 'content'\)/
-    )
+    assert.match(source, /function __pikkuRequireDataDir\(\)/)
+    assert.doesNotMatch(source, /logger\.warn|PIKKU_DATABASE_FILE/)
   })
 
-  test('without a data directory the app still boots, warned that content is unavailable', () => {
-    const source = generate(withContent)
-
-    assert.doesNotMatch(source, /__pikkuRequireDataDir/)
-    assert.match(
-      source,
-      /logger\.warn\('This build configures content but has nowhere/
-    )
-  })
-
-  test('a sqlite build keeps content beside PIKKU_DATABASE_FILE when only that is set', () => {
-    const source = generate({
-      ...(withContent as object),
-      db: { engine: 'sqlite' },
-    } as never)
-
-    assert.match(
-      source,
-      /PIKKU_DATA_DIR \?\? \(process\.env\.PIKKU_DATABASE_FILE \? __pikkuDirname\(process\.env\.PIKKU_DATABASE_FILE\)/
-    )
-    assert.equal(source.match(/join as __pikkuJoin/g)?.length, 1)
-  })
-
-  test('a postgres build does not read the sqlite file variable for content', () => {
-    const source = generate({
-      ...(withContent as object),
-      db: { engine: 'postgres' },
-    } as never)
-
-    assert.doesNotMatch(source, /__pikkuContentRoot = .*PIKKU_DATABASE_FILE/)
-  })
-
-  test('a platform content service is used instead of building a local one', () => {
+  test('a host platform content service replaces the local one', () => {
     const source = generate({
       ...(withContent as object),
       platformServices: { importPath: './platform.gen.js' },
     } as never)
 
-    assert.match(source, /if \(!\(platformServices as any\)\.content\) \{/)
     assert.ok(
-      source.indexOf('const platformServices') <
-        source.indexOf('__pikkuContentRoot')
-    )
-    assert.ok(
-      source.indexOf('{ content: __pikkuLocalContent }') <
+      source.indexOf('content: __pikkuLocalContent,') <
         source.indexOf('    ...platformServices,')
     )
   })
