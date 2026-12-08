@@ -35,7 +35,11 @@ fn extract_all_services(st: &mut State) {
         wire.sort();
         st.service_aggregation.all_wire_services = wire.clone();
         // A factory that replaces a singleton has to run for its readers too.
-        let wire_set: HashSet<String> = wire.into_iter().chain(resolved.wire_services_returned.iter().cloned()).collect();
+        let mut wire_set: HashSet<String> = wire.into_iter().chain(resolved.wire_services_returned.iter().cloned()).collect();
+        // "*": the factory's keys could not be read.
+        if wire_set.contains("*") {
+            wire_set.extend(st.service_aggregation.all_singleton_services.iter().cloned());
+        }
         mark_singleton_services_only(st, &wire_set);
     }
 }

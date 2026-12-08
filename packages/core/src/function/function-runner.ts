@@ -760,7 +760,19 @@ export const runPikkuFunc = async <In = any, Out = any>(
       await invocationAuditLog?.close()
       await invocationAnalytics?.close()
       if (wireServices && Object.keys(wireServices).length > 0) {
-        await closeWireServices(resolvedSingletonServices.logger, wireServices)
+        // A factory may pass through what it was handed, which outlives this
+        // call: a singleton, or on a channel the connection's own services.
+        const handed = new Set<unknown>(
+          Object.values(resolvedSingletonServices)
+        )
+        await closeWireServices(
+          resolvedSingletonServices.logger,
+          Object.fromEntries(
+            Object.entries(wireServices).filter(
+              ([, service]) => !handed.has(service)
+            )
+          )
+        )
       }
     }
   }

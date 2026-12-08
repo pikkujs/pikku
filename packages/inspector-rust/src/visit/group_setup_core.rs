@@ -2,6 +2,7 @@
 //! add/add-file-with-factory.ts.
 
 use tsrs_ast::{self as ast, Node, Symbol};
+use tsrs_checker::TypeFlags;
 use tsrs_core::P;
 
 use super::order;
@@ -216,18 +217,45 @@ impl Context<'_> {
         self.core_types.push(CoreType { name: type_name.to_string(), sym });
     }
 
-    /// Every key a factory can return, across all the branches of its return
-    /// type.
-    fn returned_service_names(&mut self, f: P<Node>) -> Vec<String> {
-        let sig = self.checker.get_signature_from_declaration_exported(f);
-        let ret = self.checker.get_return_type_of_signature_exported(sig);
-        let returned = self.unwrap_promise(ret);
-        let members = if returned.is_union() { returned.types().to_vec() } else { vec![returned] };
+    /// Every key a factory can return. Each return is read on its own, because
+    /// the combined return type drops keys that only some branches add, and a
+    /// declared return type can omit them.
+    fn returned_service_names(&mut self, f: Option<P<Node>>) -> Vec<String> {
+        let Some(body) = f.and_then(|f| f.body()) else { return vec![ANY_SERVICE.into()] };
+        let mut returns = Vec::new();
+        if ast::is_block(body) {
+            collect_returns(body, &mut returns);
+        } else {
+            returns.push(body);
+        }
         let mut names = Vec::new();
-        for member in members {
-            names.extend(self.checker.get_properties_of_type_exported(member).iter().map(|p| p.name().to_string()));
+        for expr in returns {
+            self.read_returned_names(expr, &mut names);
         }
         names
+    }
+
+    fn read_returned_names(&mut self, expr: P<Node>, names: &mut Vec<String>) {
+        if ast::is_parenthesized_expression(expr) || ast::is_await_expression(expr) {
+            return self.read_returned_names(expr.expression().unwrap(), names);
+        }
+        if ast::is_conditional_expression(expr) {
+            let c = expr.as_conditional_expression();
+            self.read_returned_names(c.when_true(), names);
+            return self.read_returned_names(c.when_false(), names);
+        }
+        let t = self.checker.get_type_at_location(expr);
+        let t = self.unwrap_promise(t);
+        let members = if t.is_union() { t.types().to_vec() } else { vec![t] };
+        for member in members {
+            if member.flags().intersects(TypeFlags::Any | TypeFlags::Unknown)
+                || !self.checker.get_index_infos_of_type_exported(member).is_empty()
+            {
+                names.push(ANY_SERVICE.into());
+                continue;
+            }
+            names.extend(self.checker.get_properties_of_type_exported(member).iter().map(|p| p.name().to_string()));
+        }
     }
 
     /// `FinishCoreTypeProperties` fills state.coreTypeProperties: each core
@@ -312,13 +340,16 @@ impl Context<'_> {
                     );
                     if with_state && !init.arguments().is_empty() {
                         let f = function_node_of(Some(init.arguments()[0]));
+                        if expected == "CreateWireServices" && f.is_none() {
+                            self.state.wire_services_returned.push(ANY_SERVICE.into());
+                        }
                         if let Some(f) = f {
                             if wrapper == "pikkuServices" {
                                 self.state.project_services_read = project_services_read(f);
                             }
                             if expected == "CreateWireServices" {
                                 self.state.wire_services_meta.set(variable_name, extract_services_from_function(f));
-                                let returned = self.returned_service_names(f);
+                                let returned = self.returned_service_names(Some(f));
                                 self.state.wire_services_returned.extend(returned);
                             }
                             if wrapper == "pikkuAddonServices" || wrapper == "pikkuAddonWireServices" {
@@ -362,8 +393,11 @@ impl Context<'_> {
             },
         );
         if expected == "CreateWireServices" && with_state {
-            if let Some(f) = function_node_of(node.initializer()) {
+            let f = function_node_of(node.initializer());
+            if let Some(f) = f {
                 self.state.wire_services_meta.set(variable_name, extract_services_from_function(f));
+            }
+            if node.initializer().is_some() {
                 let returned = self.returned_service_names(f);
                 self.state.wire_services_returned.extend(returned);
             }
@@ -489,6 +523,24 @@ fn extract_returned_services(f: P<Node>) -> Vec<String> {
         false
     });
     returned
+}
+
+/// Stands for a factory whose returned keys cannot be read: any singleton may be
+/// replaced.
+const ANY_SERVICE: &str = "*";
+
+fn collect_returns(node: P<Node>, out: &mut Vec<P<Node>>) {
+    node.for_each_child(&mut |n| {
+        if !(ast::is_function_declaration(n) || ast::is_function_expression(n) || ast::is_arrow_function(n) || ast::is_method_declaration(n)) {
+            if ast::is_return_statement(n)
+                && let Some(e) = n.expression()
+            {
+                out.push(e);
+            }
+            collect_returns(n, out);
+        }
+        false
+    });
 }
 
 #[allow(dead_code)]

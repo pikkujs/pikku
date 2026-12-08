@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 
 use sha2::{Digest, Sha256};
 use tsrs_ast::{self as ast, Kind, Node, SymbolFlags};
-use tsrs_checker::Type;
+use tsrs_checker::{Type, TypeFlags};
 use tsrs_core::P;
 
 use super::group_functions_node::NodeConfig;
@@ -1111,6 +1111,9 @@ impl Context<'_> {
     /// Whether the spread value's type has an `audit` that can be on.
     fn spread_may_audit(&mut self, expr: P<Node>) -> bool {
         let spread = self.checker.get_type_at_location(expr);
+        if spread.flags().intersects(TypeFlags::Any) {
+            return true;
+        }
         let Some(prop) = self.checker.get_property_of_type_exported(spread, "audit") else { return false };
         let Some(t) = self.checker.get_type_of_symbol_at_location(prop, Some(expr)) else { return false };
         let members = if t.is_union() { t.types().to_vec() } else { vec![t] };

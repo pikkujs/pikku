@@ -205,24 +205,65 @@ func extractServicesFromFunction(fn *ast.Node) []string {
 	return services
 }
 
-// returnedServiceNames: every key a factory can return, across all the
-// branches of its return type.
+// anyService stands for a factory whose returned keys cannot be read: any
+// singleton may be replaced.
+const anyService = "*"
+
+// returnedServiceNames: every key a factory can return. Each return is read on
+// its own, because the combined return type drops keys that only some branches
+// add, and a declared return type can omit them.
 func (s *Context) returnedServiceNames(fn *ast.Node) []string {
-	sig := s.Checker.GetSignatureFromDeclaration(fn)
-	if sig == nil {
-		return nil
-	}
-	returned := s.unwrapPromise(s.Checker.GetReturnTypeOfSignature(sig))
-	members := []*checker.Type{returned}
-	if returned.IsUnion() {
-		members = returned.Types()
+	if fn == nil {
+		return []string{anyService}
 	}
 	var names []string
-	for _, member := range members {
-		for _, prop := range s.Checker.GetPropertiesOfType(member) {
-			names = append(names, prop.Name)
+	var read func(expr *ast.Node)
+	read = func(expr *ast.Node) {
+		switch {
+		case ast.IsParenthesizedExpression(expr), ast.IsAwaitExpression(expr):
+			read(expr.Expression())
+			return
+		case ast.IsConditionalExpression(expr):
+			read(expr.AsConditionalExpression().WhenTrue)
+			read(expr.AsConditionalExpression().WhenFalse)
+			return
+		}
+		t := s.unwrapPromise(s.Checker.GetTypeAtLocation(expr))
+		members := []*checker.Type{t}
+		if t.IsUnion() {
+			members = t.Types()
+		}
+		for _, member := range members {
+			if member.Flags()&(checker.TypeFlagsAny|checker.TypeFlagsUnknown) != 0 ||
+				len(s.Checker.GetIndexInfosOfType(member)) > 0 {
+				names = append(names, anyService)
+				continue
+			}
+			for _, prop := range s.Checker.GetPropertiesOfType(member) {
+				names = append(names, prop.Name)
+			}
 		}
 	}
+	body := fn.Body()
+	if body == nil {
+		return []string{anyService}
+	}
+	if !ast.IsBlock(body) {
+		read(body)
+		return names
+	}
+	var visit func(n *ast.Node) bool
+	visit = func(n *ast.Node) bool {
+		if ast.IsFunctionLike(n) {
+			return false
+		}
+		if ast.IsReturnStatement(n) && n.Expression() != nil {
+			read(n.Expression())
+		}
+		n.ForEachChild(visit)
+		return false
+	}
+	body.ForEachChild(visit)
 	return names
 }
 
@@ -269,6 +310,9 @@ func (s *Context) addFileWithFactory(node *ast.Node, methods *state.PathToNameAn
 			})
 			if withState && len(init.Arguments()) > 0 {
 				fn := functionNodeOf(init.Arguments()[0])
+				if expected == "CreateWireServices" && fn == nil {
+					s.State.WireServicesReturned = append(s.State.WireServicesReturned, anyService)
+				}
 				if wrapper == "pikkuServices" && fn != nil {
 					s.State.ProjectServicesRead = projectServicesRead(fn)
 				}
@@ -318,8 +362,11 @@ func (s *Context) addFileWithFactory(node *ast.Node, methods *state.PathToNameAn
 		TypePath: declarationPath(s.Checker.GetSymbolAtLocation(ident)),
 	})
 	if expected == "CreateWireServices" && withState {
-		if fn := functionNodeOf(node.Initializer()); fn != nil {
+		fn := functionNodeOf(node.Initializer())
+		if fn != nil {
 			s.State.WireServicesMeta.Set(variableName, extractServicesFromFunction(fn))
+		}
+		if node.Initializer() != nil {
 			s.State.WireServicesReturned = append(s.State.WireServicesReturned, s.returnedServiceNames(fn)...)
 		}
 	}
