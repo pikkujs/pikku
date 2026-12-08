@@ -90,6 +90,8 @@ leaseService: new KyselyLeaseService(kysely),
 
 The timer and `refreshAttention` run each func with `rpc.invoke`, so on one server or many, a func is deployed, bound and given its services like any other function.
 
+A deploy of more than one unit can put an app's own attention func in a unit of its own. The inspector marks it `remote`, and the app needs `scaffold.meshRpc` so that unit serves the call. An addon's funcs are bundled with the timer.
+
 The timer has no session. An addon wired with `auth: true` needs one for every call, so its attention funcs are stored `failed` from the timer, as is any func that invokes a function requiring a session.
 
 ## Reading and refreshing

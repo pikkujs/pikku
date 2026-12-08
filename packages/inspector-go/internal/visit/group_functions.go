@@ -138,7 +138,9 @@ func (s *Context) addFunctions(node *ast.Node) {
 			m.Errors = cm.errors
 		}
 		expose = tsutil.GetPropertyValue(firstArg, "expose").Truthy()
-		m.Remote = tsutil.OrNil(tsutil.GetPropertyValue(firstArg, "remote").Truthy())
+		// An app's attention func is invoked by name from the timer, which a
+		// split deploy builds as another unit. An addon's is bundled with its caller.
+		m.Remote = tsutil.OrNil(tsutil.GetPropertyValue(firstArg, "remote").Truthy() || (isAttention && !s.Options.IsAddon))
 		mcp = tsutil.GetPropertyValue(firstArg, "mcp").Truthy()
 		if v := tsutil.GetPropertyValue(firstArg, "auth"); v.Bool != nil {
 			m.Auth = v.Bool
