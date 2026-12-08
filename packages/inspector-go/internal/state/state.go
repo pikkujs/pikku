@@ -26,7 +26,6 @@ type State struct {
 	SingletonServicesFactories     PathToNameAndType `json:"singletonServicesFactories"`
 	WireServicesFactories          PathToNameAndType `json:"wireServicesFactories"`
 	WireServicesMeta               Map[Strings]      `json:"wireServicesMeta"`
-	WireServicesReturned           Strings           `json:"-"`
 	AddonRequiredParentServices    Strings           `json:"addonRequiredParentServices"`
 	// AddonRequiredParentServicesByNamespace is the same list per wired addon,
 	// which PKU368 needs to blame a function only for what its own addon takes
@@ -363,9 +362,6 @@ type ServiceTypes struct {
 	// Services is unfiltered, in property order; nil when unresolved.
 	Services      *Strings `json:"services"`
 	SecretAliases Strings  `json:"secretAliases"`
-	// WireServicesReturned is sorted: every key a createWireServices factory
-	// can return, including those that replace a singleton.
-	WireServicesReturned Strings `json:"wireServicesReturned,omitempty"`
 }
 
 type ResolvedIOType struct {

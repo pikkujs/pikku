@@ -37,8 +37,6 @@ pub struct State {
     pub singleton_services_factories: PathToNameAndType,
     pub wire_services_factories: PathToNameAndType,
     pub wire_services_meta: Map<Strings>,
-    #[serde(skip)]
-    pub wire_services_returned: Strings,
     pub addon_required_parent_services: Strings,
     pub addon_created_services: Strings,
     pub addon_services_factory_seen: bool,
@@ -394,10 +392,6 @@ pub struct ServiceTypes {
     /// Unfiltered, in property order; `None` when unresolved.
     pub services: Option<Strings>,
     pub secret_aliases: Strings,
-    /// Sorted: every key a createWireServices factory can return, including
-    /// those that replace a singleton.
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub wire_services_returned: Strings,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
