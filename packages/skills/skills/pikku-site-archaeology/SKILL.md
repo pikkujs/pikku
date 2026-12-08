@@ -54,6 +54,11 @@ there is no browser, fetch each page with `curl -sL` and read the text.
 - What the owner changes over time: events and their dates, prices and offers, testimonials, articles, sections they
   update. That is content the rebuilt site keeps in its database, not text fixed in a page.
 
+The capture writes what each page says to `artifacts/references/<site>/content/` (`index.json` lists the pages). When
+that folder is missing, make it before you read: `node <the pikku-site-clone skill's folder>/scripts/site_capture.mjs
+content artifacts/references/<site>`. It is the content the rebuilt site imports: you need only enough of it to see which
+blocks are lists the owner changes.
+
 ## 3. Write it down
 
 Write plain notes in `knowledge/site/` (follow the pikku-knowledge skill for the note format) and run
