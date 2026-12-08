@@ -1,0 +1,92 @@
+import { describe, test } from 'node:test'
+import assert from 'node:assert/strict'
+import { codemods } from '../../src/codemods/index.js'
+
+const run = (source: string) =>
+  codemods.reduce((text, codemod) => codemod.transform(text, 'a.ts'), source)
+
+describe('codemods in order, over what addons ship', () => {
+  test('splits the in-memory services out of the services import', () => {
+    assert.equal(
+      run(
+        `import { InMemoryQueueService, LocalGatewayService, SecretService } from '@pikku/core/services'\n`
+      ),
+      `import { SecretService } from '@pikku/core/services'
+import { InMemoryQueueService } from '@pikku/core/services/in-memory-queue'
+import { LocalGatewayService } from '@pikku/core/services/local-gateway'
+`
+    )
+  })
+
+  test('drops no statement when everything in it moved, and keeps type imports type', () => {
+    assert.equal(
+      run(
+        `import type { InMemoryWorkflowService } from '@pikku/core/services';`
+      ),
+      `import type { InMemoryWorkflowService } from '@pikku/core/services/in-memory-workflow';`
+    )
+  })
+
+  test('renames the virtual user client and its uses', () => {
+    assert.equal(
+      run(`import type { ScenarioVirtualUser } from '@pikku/core/services'
+export const f = (u: ScenarioVirtualUser) => u
+`),
+      `import type { VirtualUserClient } from '@pikku/core/services'
+export const f = (u: VirtualUserClient) => u
+`
+    )
+  })
+
+  test('an alias keeps the local name', () => {
+    assert.equal(
+      run(
+        `import { readScenarioHttpResponse as read } from '@pikku/core/virtual-user'\nread()\n`
+      ),
+      `import { readVirtualUserHttpResponse as read } from '@pikku/core/virtual-user'\nread()\n`
+    )
+  })
+
+  test('the old scenario import splits: the cookie jar stays in core, the rest goes to test', () => {
+    assert.equal(
+      run(
+        `import { createCookieJar, PikkuScenarioWire } from '@pikku/core/scenario'\n`
+      ),
+      `import { PikkuScenarioWire } from '@pikku/test/scenario'
+import { createCookieJar } from '@pikku/core/virtual-user'
+`
+    )
+  })
+
+  test('ScenarioHttpResponse from the old scenario module is the virtual user response', () => {
+    assert.equal(
+      run(
+        `import type { ScenarioHttpResponse } from '@pikku/core/scenario'\nlet r: ScenarioHttpResponse\n`
+      ),
+      `import type { VirtualUserHttpResponse } from '@pikku/core/virtual-user'\nlet r: VirtualUserHttpResponse\n`
+    )
+  })
+
+  test('the json helpers and the analytics sink follow their exports, in export-from too', () => {
+    assert.equal(
+      run(`export { postScenarioJson, readScenarioHttpResponse } from '@pikku/core/virtual-user'
+export type { AnalyticsSink } from '@pikku/core/analytics'
+`),
+      `export { readVirtualUserHttpResponse } from '@pikku/core/virtual-user'
+export { postScenarioJson } from '@pikku/test/scenario'
+export type { AnalyticsEventSink } from '@pikku/core/analytics'
+`
+    )
+  })
+
+  test('leaves current code alone, and a second run changes nothing', () => {
+    const current = `import { SecretService } from '@pikku/core/services'
+import type { VirtualUserClient } from '@pikku/core/services'
+`
+    assert.equal(run(current), current)
+    const once = run(
+      `import { postScenarioJson } from '@pikku/core/virtual-user'\n`
+    )
+    assert.equal(run(once), once)
+  })
+})

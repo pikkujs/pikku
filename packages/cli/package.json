@@ -6,7 +6,7 @@
     "url": "git+https://github.com/pikkujs/pikku.git",
     "directory": "packages/cli"
   },
-  "description": "Pikku CLI — code generation, dev server, migrations and deployment",
+  "description": "Pikku CLI \u2014 code generation, dev server, migrations and deployment",
   "author": "yasser.fadl@gmail.com",
   "license": "AGPL-3.0-only",
   "imports": {
@@ -34,6 +34,7 @@
   "dependencies": {
     "@ai-sdk/openai": "^4.0.128",
     "@ai-sdk/openai-compatible": "^3.0.98",
+    "@ast-grep/napi": "^0.51.3",
     "@electric-sql/pglite": "0.6.1",
     "@electric-sql/pglite-pgvector": "0.1.1",
     "@faker-js/faker": "^10.6.0",

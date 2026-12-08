@@ -478,9 +478,14 @@ wireCLI({
       description:
         'Report which @pikku/* dependencies can be updated, and the peers those updates need. Reports only until --update is passed',
       options: {
+        codemods: {
+          description:
+            'Rewrite your source for breaking changes the update brings (an import that moved). --no-codemods skips them; without --update they only report',
+          default: true,
+        },
         update: {
           description:
-            'Write the new ranges into every package.json covered by the run. Without it, update only reports',
+            'Write the new ranges into every package.json covered by the run, and the codemods into your source. Without it, update only reports',
           default: false,
         },
         updatePeers: {
