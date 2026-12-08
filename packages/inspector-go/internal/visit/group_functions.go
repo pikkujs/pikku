@@ -155,18 +155,7 @@ func (s *Context) addFunctions(node *ast.Node) {
 				"callable from outside.", name))
 			return
 		}
-		if p := tsutil.FindPropertyAssignment(firstArg, "audit"); p != nil {
-			init := p.Initializer()
-			if init.Kind == ast.KindTrueKeyword {
-				m.Audit = &AuditMeta{Durability: "best-effort"}
-			} else if ast.IsObjectLiteralExpression(init) {
-				d := tsutil.GetPropertyValue(init, "durability").AsString()
-				if d == "" {
-					d = "best-effort"
-				}
-				m.Audit = &AuditMeta{Durability: d}
-			}
-		}
+		m.Audit = readAudit(firstArg)
 		m.Telemetry = readTelemetry(firstArg)
 		m.Readonly = tsutil.OrNil(tsutil.GetPropertyValue(firstArg, "readonly").Truthy())
 		mock = s.readFunctionMock(firstArg, name)
@@ -933,6 +922,35 @@ func readTelemetry(config *ast.Node) *TelemetryMeta {
 		if sample.Num != nil && *sample.Num >= 0 && *sample.Num <= 1 {
 			return &TelemetryMeta{Spans: map[string]float64{"sample": *sample.Num}}
 		}
+	}
+	return nil
+}
+
+// readAudit reads a function's `audit` config. A value that cannot be read here
+// (a constant, shorthand, a ternary) counts as audited: the runtime resolves the
+// real value, and treating it as off would skip the factory that records writes.
+func readAudit(obj *ast.Node) *AuditMeta {
+	audit := &AuditMeta{Durability: "best-effort"}
+	for _, p := range obj.Properties() {
+		if p.Name() == nil || !ast.IsIdentifier(p.Name()) || p.Name().Text() != "audit" {
+			continue
+		}
+		if ast.IsShorthandPropertyAssignment(p) {
+			return audit
+		}
+		if !ast.IsPropertyAssignment(p) {
+			continue
+		}
+		init := tsutil.UnwrapAs(p.Initializer())
+		if init.Kind == ast.KindFalseKeyword || (ast.IsIdentifier(init) && init.Text() == "undefined") {
+			return nil
+		}
+		if ast.IsObjectLiteralExpression(init) {
+			if d := tsutil.GetPropertyValue(init, "durability").AsString(); d != "" {
+				audit.Durability = d
+			}
+		}
+		return audit
 	}
 	return nil
 }
