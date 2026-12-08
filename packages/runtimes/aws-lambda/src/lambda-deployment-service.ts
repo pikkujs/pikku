@@ -10,20 +10,25 @@
  */
 
 import { LambdaClient, InvokeCommand } from '@aws-sdk/client-lambda'
-import type { DeploymentService, DeploymentConfig } from '@pikku/core/services'
+import type { DeploymentConfig } from '@pikku/core/services'
 import type { JWTService } from '@pikku/core/services'
 import type { SecretService } from '@pikku/core/services'
-import { buildMeshHeaders, parseMeshResult } from '@pikku/core/mesh'
+import {
+  MeshDeploymentService,
+  type MeshRequest,
+  type MeshResponse,
+} from '@pikku/core/mesh'
 
-export class LambdaDeploymentService implements DeploymentService {
+export class LambdaDeploymentService extends MeshDeploymentService {
   private client: LambdaClient
   private bindings: Map<string, string>
 
   constructor(
-    private jwt: JWTService | undefined,
-    private secrets: SecretService,
+    jwt: JWTService | undefined,
+    secrets: SecretService,
     functionBindings: Record<string, string>
   ) {
+    super(jwt, secrets)
     this.client = new LambdaClient({})
     this.bindings = new Map(Object.entries(functionBindings))
   }
@@ -32,12 +37,10 @@ export class LambdaDeploymentService implements DeploymentService {
   async start(_config: DeploymentConfig): Promise<void> {}
   async stop(): Promise<void> {}
 
-  async invoke(
+  protected async send(
     funcName: string,
-    data: unknown,
-    session?: unknown,
-    traceparent?: string
-  ): Promise<unknown> {
+    { path, headers, body }: MeshRequest
+  ): Promise<MeshResponse> {
     const lambdaFunctionName = this.bindings.get(funcName)
     if (!lambdaFunctionName) {
       throw new Error(
@@ -46,33 +49,24 @@ export class LambdaDeploymentService implements DeploymentService {
       )
     }
 
-    const headers = await buildMeshHeaders(
-      this.jwt,
-      this.secrets,
-      funcName,
-      session,
-      traceparent
-    )
-
     // Build an API Gateway v2 event for the target Lambda
-    const rpcPath = `/mesh/rpc/${encodeURIComponent(funcName)}`
     const apiGatewayEvent = {
       httpMethod: 'POST',
-      path: rpcPath,
+      path,
       headers,
-      body: JSON.stringify({ data }),
+      body,
       isBase64Encoded: false,
       queryStringParameters: null,
       pathParameters: null,
       stageVariables: null,
       requestContext: {
         httpMethod: 'POST',
-        path: rpcPath,
+        path,
         stage: 'prod',
         requestId: crypto.randomUUID(),
         identity: {},
       },
-      resource: rpcPath,
+      resource: path,
     }
 
     const response = await this.client.send(
@@ -96,20 +90,7 @@ export class LambdaDeploymentService implements DeploymentService {
     }
 
     // The Lambda returns an API Gateway response shape
-    const lambdaResult = JSON.parse(new TextDecoder().decode(response.Payload))
-
-    if (lambdaResult.statusCode && lambdaResult.statusCode >= 400) {
-      throw new Error(
-        `Mesh RPC call to '${funcName}' failed: ${lambdaResult.statusCode} ${lambdaResult.body}`
-      )
-    }
-
-    // Parse the body from the API Gateway response
-    const body = lambdaResult.body
-    try {
-      return parseMeshResult(body)
-    } catch {
-      return body
-    }
+    const result = JSON.parse(new TextDecoder().decode(response.Payload))
+    return { status: result.statusCode ?? 200, body: result.body }
   }
 }
