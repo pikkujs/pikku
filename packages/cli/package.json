@@ -49,8 +49,8 @@
     "@pikku/fetch": "^0.12.16",
     "@pikku/harness": "^0.12.1",
     "@pikku/inspector": "^0.12.126",
+    "@pikku/inspector-rs": "^0.0.0",
     "@pikku/jose": "^0.12.11",
-    "@pikku/inspector-go": "^0.12.21",
     "@pikku/knowledge": "^0.12.23",
     "@pikku/kysely": "^0.13.48",
     "@pikku/kysely-mysql": "^0.12.31",
@@ -91,6 +91,7 @@
     "zod": "^4.6.7"
   },
   "peerDependencies": {
+    "@pikku/inspector-go": "^0.12.21",
     "@pikku/playwright": "^0.12.91",
     "@pikku/ws": "^0.12.12",
     "better-auth": "^1.7.29",
@@ -99,6 +100,7 @@
   "devDependencies": {
     "@pikku/addon-changes-cli": "workspace:*",
     "@pikku/addon-cloud-cli": "workspace:*",
+    "@pikku/inspector-go": "^0.12.21",
     "@pikku/playwright": "^0.12.91",
     "@pikku/ws": "^0.12.12",
     "@playwright/test": "^1.65.2",
@@ -170,6 +172,9 @@
       "optional": true
     },
     "ws": {
+      "optional": true
+    },
+    "@pikku/inspector-go": {
       "optional": true
     }
   }

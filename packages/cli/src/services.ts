@@ -35,7 +35,7 @@ import {
   getInitialInspectorState,
   ErrorCode,
 } from '@pikku/inspector'
-import { inspect as inspectWithGo } from '@pikku/inspector-go'
+import { inspect as inspectNative } from '@pikku/inspector/native'
 import { selectInspectorEngine } from './inspector-engine.js'
 import { findSourceFiles } from './utils/find-source-files.js'
 import { checkAddonsWired } from './utils/project-packages.js'
@@ -257,7 +257,7 @@ export const createConfig: CreateConfig<
       ({} as PikkuCLIConfig))
     : await getPikkuCLIConfig(logger, data.config, [], true, data.outDir)
 
-  selectInspectorEngine({
+  await selectInspectorEngine({
     flag: (data as any).inspector,
     config: (cliConfig as any).inspector,
   })
@@ -493,7 +493,7 @@ export const createSingletonServices: CreateSingletonServices<
       const inspectStart = Date.now()
       unfilteredStateIsSetupOnly = setupOnly
       const tsGenerationAtInspect = getTsWriteGeneration()
-      unfilteredState = await inspectWithGo(logger, wiringFiles, {
+      unfilteredState = await inspectNative(logger, wiringFiles, {
         setupOnly,
         rootDir,
         baseDir: config.mainPackage?.dir,

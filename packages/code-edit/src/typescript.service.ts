@@ -1,5 +1,5 @@
 import { resolve } from 'node:path'
-import { InspectorSession } from '@pikku/inspector-go'
+import { InspectorSession } from '@pikku/inspector/native'
 import { resolveWorkspacePath } from './workspace-path.js'
 
 export type TypeDiagnostic = {

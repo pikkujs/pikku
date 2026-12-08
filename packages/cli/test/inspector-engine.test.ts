@@ -1,8 +1,11 @@
 import { strict as assert } from 'node:assert'
 import { afterEach, describe, test } from 'node:test'
-import { getInspectorEngine } from '@pikku/inspector-go'
+import { getInspectorBinary } from '@pikku/inspector/native'
+import { binaryPath as goBinary } from '@pikku/inspector-go'
+import { binaryPath as rsBinary } from '@pikku/inspector-rs'
 import {
   DEFAULT_ENGINE,
+  loadInspectorBinary,
   resolveInspectorEngine,
   selectInspectorEngine,
 } from '../src/inspector-engine.js'
@@ -45,14 +48,39 @@ describe('inspector engine selection', () => {
     })
   }
 
-  test('selecting tells the inspector package, and --inspector reaches children', () => {
+  test('selecting loads that engine and tells the inspector package its binary, and --inspector reaches children', async () => {
     delete process.env.PIKKU_INSPECTOR
-    selectInspectorEngine({ flag: 'go' })
-    assert.equal(getInspectorEngine(), 'go')
+    await selectInspectorEngine({ flag: 'go' })
+    assert.equal(getInspectorBinary(), goBinary())
     assert.equal(process.env.PIKKU_INSPECTOR, 'go')
     delete process.env.PIKKU_INSPECTOR
-    selectInspectorEngine({})
-    assert.equal(getInspectorEngine(), 'rs')
+    await selectInspectorEngine({ env: {} })
+    assert.equal(getInspectorBinary(), rsBinary())
+  })
+
+  test('imports only the chosen engine, and names the package to install when it is missing', async () => {
+    const loaded: string[] = []
+    const importers = {
+      go: async () => {
+        loaded.push('go')
+        return { binaryPath: () => '/go' }
+      },
+      rs: async () => {
+        loaded.push('rs')
+        const error: any = new Error(
+          "Cannot find package '@pikku/inspector-rs' imported from /x"
+        )
+        error.code = 'ERR_MODULE_NOT_FOUND'
+        throw error
+      },
+    }
+    assert.equal(await loadInspectorBinary('go', importers), '/go')
+    assert.deepEqual(loaded, ['go'])
+    await assert.rejects(
+      loadInspectorBinary('rs', importers),
+      /@pikku\/inspector-rs, which is not installed/
+    )
+    assert.deepEqual(loaded, ['go', 'rs'])
   })
 
   test('refuses an unknown engine, naming where it came from', () => {

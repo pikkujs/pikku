@@ -1,7 +1,7 @@
 import {
   readJsxProps as readProps,
   writeJsxProp as writeProp,
-} from '@pikku/inspector-go'
+} from '@pikku/inspector/native'
 
 export type JsxPropValue = string | number | boolean
 

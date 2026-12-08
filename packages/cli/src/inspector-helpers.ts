@@ -1,4 +1,4 @@
-import * as go from '@pikku/inspector-go'
+import * as go from '@pikku/inspector/native'
 
 /**
  * The read-only source helpers the CLI runs outside an inspection, answered by
