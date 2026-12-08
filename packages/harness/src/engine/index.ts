@@ -86,3 +86,10 @@ export {
   type HarnessStatus,
   type RunHarnessOptions,
 } from './engine.js'
+export {
+  parseReferenceManifest,
+  readReferences,
+  REFERENCE_ID,
+  REFERENCE_MANIFEST,
+  REFERENCES_DIR,
+} from './references.js'

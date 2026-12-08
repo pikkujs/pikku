@@ -5,6 +5,7 @@ import type {
   PikkuHarnessGate,
   PikkuHarnessGateAgent,
 } from './harness.types.js'
+import type { PikkuHarnessReference } from './reference.types.js'
 
 const withFailOn =
   (name: string): HarnessGateReference['with'] =>
@@ -74,3 +75,15 @@ export const pikkuHarnessGateAgent = (config: {
 export const pikkuHarness = <GateName extends string = string>(
   config: PikkuHarness<GateName>
 ): PikkuHarness<GateName> => config
+
+/**
+ * A kind of source: how it is gathered, how it is planned from, and how the
+ * build is checked against it. A harness runner uses it; the inspector does not
+ * read it.
+ *
+ * @experimental
+ * @internal
+ */
+export const pikkuHarnessReference = <Input = any, Services = any>(
+  config: PikkuHarnessReference<Input, Services>
+): PikkuHarnessReference<Input, Services> => config

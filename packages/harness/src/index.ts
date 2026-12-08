@@ -2,6 +2,7 @@ export {
   pikkuHarness,
   pikkuHarnessGate,
   pikkuHarnessGateAgent,
+  pikkuHarnessReference,
 } from './harness.js'
 export type {
   HarnessAgentDeclaration,
@@ -21,3 +22,9 @@ export type {
 } from './harness.types.js'
 export { isHarnessFunction } from './meta.js'
 export type { HarnessFunctionMeta } from './meta.js'
+export type {
+  PikkuHarnessReference,
+  PikkuReferenceGather,
+  PikkuReferenceGatherWire,
+  ReferenceManifest,
+} from './reference.types.js'
