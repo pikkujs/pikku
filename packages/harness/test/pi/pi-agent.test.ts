@@ -446,6 +446,25 @@ describe('piAgent robustness', () => {
     assert.equal(stop?.type === 'stop' && stop.reason, 'timeout')
   })
 
+  test('left-over image files are not attached, and evidence is capped', async () => {
+    const t = await setup([{ mode: 'ok' }, { mode: 'ok' }])
+    const names = Array.from({ length: 12 }, (_, i) => `shot-${i}.png`)
+    for (const name of [...names, 'left.jpg'])
+      await writeFile(join(t.repo, name), 'png')
+    await t.agent({ attempt: 1 })
+    await t.agent({
+      attempt: 2,
+      feedback: [
+        '- left.jpg [high] harness/uncommitted: uncommitted changes: commit them',
+        `- pages: see ${names.join(' ')}`,
+      ].join('\n'),
+    })
+    assert.deepEqual(
+      (await t.calls()).at(-1)!.files,
+      names.slice(0, 8).map((name) => join(t.repo, name))
+    )
+  })
+
   test('a linked image that points out of the worktree is not attached', async () => {
     const t = await setup([{ mode: 'ok' }, { mode: 'ok' }])
     await t.agent({ attempt: 1 })

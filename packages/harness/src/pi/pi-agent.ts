@@ -195,6 +195,10 @@ const SESSION_UNLOADABLE: readonly RegExp[] = [
 const IMAGE =
   /(?:^|[\s(`'"])((?:[\w.-]+\/|\/)*[\w.-]+\.(?:png|jpe?g|gif|webp))(?=$|[\s)`'",:;])/gim
 
+/** A finding that the file itself is left over: it is not a picture to look at. */
+const ABOUT_THE_FILE = /harness\/uncommitted/
+const MOST_IMAGES = 8
+
 /** Pi's session ids: alphanumeric, `.`, `_`, `-`, starting and ending alphanumeric. */
 export const piSessionId = (name: string, epoch: string): string => {
   const raw = `${name}-${epoch}`
@@ -232,7 +236,7 @@ export const sessionFiles = async (dir: string, id: string, cwd: string) => {
   return found
 }
 
-/** Image paths the feedback names that exist inside the worktree, as absolute paths. */
+/** Pictures the feedback shows as evidence that exist inside the worktree, as absolute paths. */
 const imagesIn = async (feedback: string, worktree: string) => {
   const found = new Set<string>()
   const within = (root: string, path: string) => {
@@ -242,7 +246,12 @@ const imagesIn = async (feedback: string, worktree: string) => {
     )
   }
   const root = await realpath(worktree)
-  for (const [, path] of feedback.matchAll(IMAGE)) {
+  const evidence = feedback
+    .split('\n')
+    .filter((line) => !ABOUT_THE_FILE.test(line))
+    .join('\n')
+  for (const [, path] of evidence.matchAll(IMAGE)) {
+    if (found.size === MOST_IMAGES) break
     const absolute = resolve(worktree, path!)
     if (!within(resolve(worktree), absolute)) continue
     try {
