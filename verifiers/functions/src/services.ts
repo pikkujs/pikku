@@ -1,6 +1,11 @@
 import { pikkuConfig, pikkuServices, pikkuWireServices } from '#pikku/setup'
 import type { JWTService } from '@pikku/core/services'
-import { LocalSecretService, LocalVariablesService } from '@pikku/core/services'
+import {
+  createInvocationAudit,
+  LocalSecretService,
+  LocalVariablesService,
+} from '@pikku/core/services'
+import type { AuditEvent } from '@pikku/core/services'
 import { CustomLogger } from './services/custom-logger.service.js'
 import { CFWorkerSchemaService } from '@pikku/schema-cfworker'
 import type { RequiredSingletonServices } from '#pikku/pikku-services.gen.js'
@@ -63,6 +68,7 @@ export const createSingletonServices = pikkuServices(
  */
 let wireServicesBuildCount = 0
 export const wireServicesBuilt = (): number => wireServicesBuildCount
+export const auditEvents: AuditEvent[] = []
 
 export const createWireServices = pikkuWireServices(
   async (_singletonServices, wire) => {
@@ -74,6 +80,10 @@ export const createWireServices = pikkuWireServices(
     // As an audit factory wraps kysely: it replaces a singleton.
     return {
       requestStamp,
+      auditLog: createInvocationAudit(
+        { audit: async (event) => void auditEvents.push(event) },
+        wire
+      ),
       greetingStore: { greet: (name: string) => `Audited hello, ${name}!` },
     }
   }

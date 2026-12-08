@@ -2,6 +2,7 @@ import { wireHTTP } from '#pikku/http'
 import {
   auditedReadsSingletonsOnly,
   auditedThroughConstant,
+  auditedWrites,
   readsSingletonsOnly,
   readsWireService,
 } from './wire-services.functions.js'
@@ -32,4 +33,11 @@ wireHTTP({
   method: 'get',
   route: '/wire-services/audited-constant',
   func: auditedThroughConstant,
+})
+
+wireHTTP({
+  auth: false,
+  method: 'get',
+  route: '/wire-services/audited-writes',
+  func: auditedWrites,
 })
