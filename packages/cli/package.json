@@ -49,7 +49,7 @@
     "@pikku/fetch": "^0.12.16",
     "@pikku/harness": "^0.12.1",
     "@pikku/inspector": "^0.12.126",
-    "@pikku/inspector-rs": "^0.0.0",
+    "@pikku/inspector-rs": "^0.12.0",
     "@pikku/jose": "^0.12.11",
     "@pikku/knowledge": "^0.12.23",
     "@pikku/kysely": "^0.13.48",
