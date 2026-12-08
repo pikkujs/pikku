@@ -14,6 +14,7 @@ const book = (guests: number) =>
         starts: '2026-01-02T00:00:00.000Z',
         stay: { ends: '2026-01-05T00:00:00.000Z' },
         requested: '2026-01-01T00:00:00.000Z',
+        extras: {},
         guests,
       }),
     })
@@ -31,6 +32,7 @@ describe('input schema verifier', () => {
     assert.deepEqual(await response.json(), {
       nights: 3,
       requested: '2026-01-01T00:00:00.000Z',
+      cots: 1,
     })
   })
 

@@ -54,6 +54,26 @@ const issuePath = (issue: StandardSchemaV1.Issue): PropertyKey[] =>
     typeof segment === 'object' ? segment.key : segment
   )
 
+type UnionIssue = StandardSchemaV1.Issue & {
+  errors?: StandardSchemaV1.Issue[][]
+}
+
+/** Every refused path, including those a union keeps inside its branches. */
+const failingPaths = (
+  issues: ReadonlyArray<StandardSchemaV1.Issue>,
+  prefix: PropertyKey[] = []
+): PropertyKey[][] =>
+  issues.flatMap((issue) => {
+    const path = [...prefix, ...issuePath(issue)]
+    const branches = (issue as UnionIssue).errors
+    return Array.isArray(branches) && branches.length > 0
+      ? branches.flatMap((branch) => failingPaths(branch, path))
+      : [path]
+  })
+
+const pathKey = (path: PropertyKey[]): string =>
+  JSON.stringify(path.map(String))
+
 /**
  * Runs a function's own input schema and returns what it parsed. The JSON Schema
  * check cannot express refinements, coercions or nested defaults, so these only
@@ -79,16 +99,28 @@ export const parseInput = async (
   }
   if (!result.issues) return result.value
 
-  const swapped = result.issues.reduce(
-    (current, issue) => swapDateForm(current, issuePath(issue), received),
+  // Once per path: swapping a second time would undo the first.
+  const paths = new Map(
+    failingPaths(result.issues).map((path) => [pathKey(path), path])
+  )
+  const swapped = [...paths.values()].reduce(
+    (current, path) => swapDateForm(current, path, received),
     input
   )
+  let issues = result.issues
   if (swapped !== input) {
     const retried = await schema['~standard'].validate(swapped)
     if (!retried.issues) return retried.value
+    // What is still refused, worded as it was for the data that was sent.
+    const sent = new Map(
+      result.issues.map((issue) => [pathKey(issuePath(issue)), issue])
+    )
+    issues = retried.issues.map(
+      (issue) => sent.get(pathKey(issuePath(issue))) ?? issue
+    )
   }
 
-  const problems = result.issues.map((issue) => ({
+  const problems = issues.map((issue) => ({
     path: issuePath(issue).map(String),
     message: issue.message,
   }))

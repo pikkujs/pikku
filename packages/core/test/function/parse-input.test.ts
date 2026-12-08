@@ -42,6 +42,40 @@ describe('parseInput', () => {
     })
   })
 
+  test('converts a date once, and inside a union', async () => {
+    const both = z.intersection(
+      z.object({ at: z.date() }),
+      z.object({ at: z.date() })
+    )
+    assert.deepEqual(await parseInput(both, { at: text }), {
+      at: new Date(text),
+    })
+    const either = z.object({
+      choice: z.union([
+        z.object({ at: z.date() }),
+        z.object({ other: z.number() }),
+      ]),
+    })
+    assert.deepEqual(await parseInput(either, { choice: { at: text } }), {
+      choice: { at: new Date(text) },
+    })
+  })
+
+  test('reports only what is still refused after converting dates', async () => {
+    await assert.rejects(
+      parseInput(z.object({ at: z.date(), n: z.number() }), {
+        at: text,
+        n: 'x',
+      }),
+      (error: any) => {
+        assert.deepEqual(error.payload.fields, [
+          { path: ['n'], rule: 'invalid' },
+        ])
+        return true
+      }
+    )
+  })
+
   test('does not read other strings as dates', async () => {
     await assert.rejects(parseInput(z.object({ at: z.date() }), { at: '1' }), {
       name: 'UnprocessableContentError',

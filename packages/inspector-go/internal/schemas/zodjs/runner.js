@@ -91,6 +91,26 @@ const findStub = (value, registry) => {
 
 const SCHEMA_TRANSFORM_NOT_SUPPORTED = 'PKU491'
 
+// A field with a default may be left out, at any depth.
+const NOT_SCHEMAS = new Set(['default', 'const', 'enum', 'examples'])
+const SCHEMA_MAPS = new Set(['properties', 'patternProperties', '$defs'])
+
+function relaxDefaulted(node) {
+  if (!node || typeof node !== 'object') return
+  if (Array.isArray(node)) return node.forEach(relaxDefaulted)
+  if (node.required && node.properties) {
+    node.required = node.required.filter((fieldName) => {
+      const prop = node.properties[fieldName]
+      return prop && prop.default === undefined
+    })
+    if (node.required.length === 0) delete node.required
+  }
+  for (const [key, value] of Object.entries(node)) {
+    if (SCHEMA_MAPS.has(key)) Object.values(value).forEach(relaxDefaulted)
+    else if (!NOT_SCHEMAS.has(key)) relaxDefaulted(value)
+  }
+}
+
 const message = (e) => (e instanceof Error ? e.message : String(e))
 
 export const run = ({ z, zodToTypeText, findZodTransform, declaredUnknownPathsOfZod, files, lookup }) => {
@@ -117,13 +137,7 @@ export const run = ({ z, zodToTypeText, findZodTransform, declaredUnknownPathsOf
         }
       },
     })
-    if (schema.required && schema.properties) {
-      schema.required = schema.required.filter((fieldName) => {
-        const prop = schema.properties[fieldName]
-        return prop && prop.default === undefined
-      })
-      if (schema.required.length === 0) delete schema.required
-    }
+    relaxDefaulted(schema)
     // A schema that refers to itself and has an id is declared as a type of
     // that name, converted like any other schema.
     const aliases = new Map()
