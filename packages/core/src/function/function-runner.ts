@@ -369,11 +369,16 @@ export const runPikkuFunc = async <In = any, Out = any>(
   const packageCreateWireServices = funcPackageName
     ? pikkuState(funcPackageName, 'package', 'factories')?.createWireServices
     : undefined
-  const reusedWireServices = packageCreateWireServices
-    ? undefined
-    : providedWireServices
   const resolvedCreateWireServices =
     packageCreateWireServices ?? createWireServices ?? getCreateWireServices()
+  const resolvedAuditConfig = resolveAuditConfig(funcConfig.audit)
+  // Provided wire services were built once for a channel connection, with no
+  // audit on its wire, so an audited function builds its own.
+  const reusedWireServices =
+    packageCreateWireServices ||
+    (resolvedAuditConfig && resolvedCreateWireServices)
+      ? undefined
+      : providedWireServices
 
   const allChannelMiddleware = combineChannelMiddleware(wireType, wireId, {
     wireInheritedChannelMiddleware: inheritedChannelMiddleware,
@@ -440,7 +445,6 @@ export const runPikkuFunc = async <In = any, Out = any>(
     )
   }
 
-  const resolvedAuditConfig = resolveAuditConfig(funcConfig.audit)
   const invocationWire = resolvedWire as PikkuWire
   // A wire no runner gave a trace is the root of one.
   const rootTrace = !invocationWire.trace

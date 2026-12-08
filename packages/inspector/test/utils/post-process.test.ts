@@ -1637,3 +1637,24 @@ describe('aggregateRequiredServices — audited functions', () => {
     assert.equal(meta.plain.singletonServicesOnly, true)
   })
 })
+
+describe('aggregateRequiredServices — a factory that replaces a singleton', () => {
+  test('a reader of a service the factory returns is not marked', () => {
+    const meta: Record<string, any> = {
+      reads: { services: { optimized: true, services: ['kysely'] } },
+      other: { services: { optimized: true, services: ['logger'] } },
+    }
+    const state = makeState({ functionsMeta: meta })
+    state.serviceTypes = {
+      singletonServices: ['kysely', 'logger'],
+      services: ['kysely', 'logger'],
+      secretAliases: [],
+      wireServicesReturned: ['kysely'],
+    }
+
+    aggregateRequiredServices(state)
+
+    assert.equal(meta.reads.singletonServicesOnly, undefined)
+    assert.equal(meta.other.singletonServicesOnly, true)
+  })
+})

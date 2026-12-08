@@ -513,6 +513,32 @@ describe('runPikkuFunc - Integration Tests', () => {
     assert.equal(built, 1)
   })
 
+  // A channel builds wire services once per connection, with no audit on the wire.
+  test('an audited function builds its own wire services instead of reusing a connection’s', async () => {
+    addTestFunction('auditedMessage', {
+      audit: true,
+      func: async (services: any) => services.builtFor,
+    })
+    addTestFunction('plainMessage', {
+      func: async (services: any) => services.builtFor,
+    })
+    const connectionServices = { builtFor: 'connection' }
+    const run = (name: string) =>
+      runPikkuFunc('channel', name, name, {
+        singletonServices: { ...mockSingletonServices, ...connectionServices },
+        wireServices: connectionServices,
+        createWireServices: async (_singletons: any, wire: any) => ({
+          builtFor: wire.audit ? 'audited call' : 'call',
+        }),
+        data: () => ({}),
+        auth: false,
+        wire: {},
+      })
+
+    assert.equal(await run('auditedMessage'), 'audited call')
+    assert.equal(await run('plainMessage'), 'connection')
+  })
+
   test('an rpc from a singletonServicesOnly function builds the callee its own wire services', async () => {
     pikkuState(null, 'package', 'factories', {
       createWireServices: async (_singletons: any, wire: any) => ({

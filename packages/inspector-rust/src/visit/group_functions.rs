@@ -209,7 +209,7 @@ impl Context<'_> {
                 );
                 return;
             }
-            m.audit = read_audit(first_arg);
+            m.audit = self.read_audit(first_arg);
             m.telemetry = read_telemetry(first_arg);
             m.readonly = or_nil(tsutil::get_property_value(first_arg, "readonly").truthy());
             mock = self.read_function_mock(first_arg, &name);
@@ -1066,32 +1066,57 @@ fn read_telemetry(config: P<Node>) -> Option<TelemetryMeta> {
     None
 }
 
-/// A function's `audit` config. A value that cannot be read here (a constant,
-/// shorthand, a ternary) counts as audited: the runtime resolves the real value,
-/// and treating it as off would skip the factory that records writes.
-fn read_audit(obj: P<Node>) -> Option<AuditMeta> {
-    let mut audit = AuditMeta { durability: "best-effort".into() };
-    for p in obj.properties().iter().copied() {
-        if !p.name().is_some_and(|n| ast::is_identifier(n) && n.text() == "audit") {
-            continue;
-        }
-        if ast::is_shorthand_property_assignment(p) {
-            return Some(audit);
-        }
-        if !ast::is_property_assignment(p) {
-            continue;
-        }
-        let init = tsutil::unwrap_as(tsutil::initializer_of(p));
-        if init.kind() == Kind::FalseKeyword || (ast::is_identifier(init) && init.text() == "undefined") {
-            return None;
-        }
-        if ast::is_object_literal_expression(init) {
-            let d = tsutil::get_property_value(init, "durability").as_string();
-            if !d.is_empty() {
-                audit.durability = d;
+impl Context<'_> {
+    /// A function's `audit` config. A value that cannot be read here (a
+    /// constant, shorthand, a ternary, a spread) counts as audited: the runtime
+    /// resolves the real value, and treating it as off would skip the factory
+    /// that records writes.
+    fn read_audit(&mut self, obj: P<Node>) -> Option<AuditMeta> {
+        let on = || AuditMeta { durability: "best-effort".into() };
+        let mut audit = None;
+        for p in obj.properties().iter().copied() {
+            if ast::is_spread_assignment(p) {
+                if self.spread_may_audit(p.expression().unwrap()) {
+                    audit = Some(on());
+                }
+                continue;
             }
+            if !p.name().is_some_and(|n| ast::is_identifier(n) && n.text() == "audit") {
+                continue;
+            }
+            if ast::is_shorthand_property_assignment(p) {
+                audit = Some(on());
+                continue;
+            }
+            if !ast::is_property_assignment(p) {
+                continue;
+            }
+            let init = tsutil::unwrap_as(tsutil::initializer_of(p));
+            if init.kind() == Kind::FalseKeyword || (ast::is_identifier(init) && init.text() == "undefined") {
+                audit = None;
+                continue;
+            }
+            let mut config = on();
+            if ast::is_object_literal_expression(init) {
+                let d = tsutil::get_property_value(init, "durability").as_string();
+                if !d.is_empty() {
+                    config.durability = d;
+                }
+            }
+            audit = Some(config);
         }
-        return Some(audit);
+        audit
     }
-    None
+
+    /// Whether the spread value's type has an `audit` that can be on.
+    fn spread_may_audit(&mut self, expr: P<Node>) -> bool {
+        let spread = self.checker.get_type_at_location(expr);
+        let Some(prop) = self.checker.get_property_of_type_exported(spread, "audit") else { return false };
+        let Some(t) = self.checker.get_type_of_symbol_at_location(prop, Some(expr)) else { return false };
+        let members = if t.is_union() { t.types().to_vec() } else { vec![t] };
+        members.into_iter().any(|m| {
+            let name = self.type_to_string(m);
+            name != "false" && name != "undefined"
+        })
+    }
 }
