@@ -1,6 +1,6 @@
 {
   "name": "@pikku/addon-altcha",
-  "version": "0.0.1",
+  "version": "0.0.2",
   "description": "ALTCHA proof-of-work captcha for Pikku — a signed single-use challenge and a verify that refuses reuse and expiry, as ordinary RPCs",
   "license": "MIT",
   "repository": {
@@ -37,11 +37,11 @@
     "clean": "rm -rf dist tsconfig.tsbuildinfo"
   },
   "dependencies": {
-    "@pikku/kysely": "^0.13.47",
+    "@pikku/kysely": "^0.13.49",
     "altcha-lib": "^2.10.0"
   },
   "devDependencies": {
-    "@pikku/cli": "^0.12.215",
+    "@pikku/cli": "^0.12.222",
     "@pikku/core": "*",
     "@pikku/kysely-bun-sqlite": "*",
     "@standard-schema/spec": "^1.1.0",
@@ -49,7 +49,7 @@
     "zod": "^4"
   },
   "peerDependencies": {
-    "@pikku/core": "^0.12.161",
+    "@pikku/core": "^0.12.167",
     "kysely": "^0.29.0",
     "zod": "^4"
   }

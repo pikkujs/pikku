@@ -14,8 +14,8 @@
     "test:queue": "npx tsx client/queue-worker.ts"
   },
   "dependencies": {
-    "@pikku/core": "^0.12.166",
-    "@pikku/queue-pg-boss": "^0.12.15",
+    "@pikku/core": "^0.12.167",
+    "@pikku/queue-pg-boss": "^0.12.16",
     "tslib": "^2.9.1",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2"
