@@ -29,7 +29,26 @@ export interface Site {
   map: Record<string, string>
 }
 
-/** Each `artifacts/references/<site>/` holding at least one `<id>-<width>` screenshot. */
+const readJson = (file: string): { kind?: unknown } | null => {
+  try {
+    return JSON.parse(readFileSync(file, 'utf8'))
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Whether a folder under `artifacts/references/` holds a website. Its
+ * `reference.json` says so. Without one it is taken as a website, as every
+ * capture was before manifests, unless it is a Claude artifact's capture.
+ */
+const isWebsiteReference = (dir: string): boolean => {
+  const manifest = readJson(join(dir, 'reference.json'))
+  if (manifest) return manifest.kind === 'website'
+  return readJson(join(dir, 'artifact.json'))?.kind !== 'claude-artifact'
+}
+
+/** Each website reference holding at least one `<id>-<width>` screenshot. */
 export function readSites(
   top: string,
   readReference: (dir: string) => ReferenceShot[]
@@ -39,7 +58,7 @@ export function readSites(
   const sites: Site[] = []
   for (const name of readdirSync(root).sort()) {
     const dir = join(root, name)
-    if (!statSync(dir).isDirectory()) continue
+    if (!statSync(dir).isDirectory() || !isWebsiteReference(dir)) continue
     let shots: ReferenceShot[]
     try {
       shots = readReference(dir)
@@ -57,15 +76,17 @@ export function readSites(
 }
 
 /**
- * A project rebuilding an existing site: it has a folder under
- * `artifacts/references/` or the archaeology notes `knowledge/site/index.md`.
+ * A project rebuilding an existing site: it has a website reference or the
+ * archaeology notes `knowledge/site/index.md`.
  */
 export function isCloneProject(top: string): boolean {
   if (existsSync(join(top, SITE_NOTES))) return true
   const root = join(top, REFERENCES_DIR)
   try {
-    return readdirSync(root).some((name) =>
-      statSync(join(root, name)).isDirectory()
+    return readdirSync(root).some(
+      (name) =>
+        statSync(join(root, name)).isDirectory() &&
+        isWebsiteReference(join(root, name))
     )
   } catch {
     return false

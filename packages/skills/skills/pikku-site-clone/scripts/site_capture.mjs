@@ -34,7 +34,7 @@ import {
   statSync,
 } from 'node:fs'
 import { execFileSync } from 'node:child_process'
-import { basename, extname, join, resolve } from 'node:path'
+import { basename, dirname, extname, join, resolve } from 'node:path'
 import { createHash } from 'node:crypto'
 import { tmpdir } from 'node:os'
 import { createRequire } from 'node:module'
@@ -2171,6 +2171,40 @@ export async function summariseBehaviour(out, root, recs, siblings = []) {
  * because it is quick and the plan is written from it, then the screenshots and layout at each width.
  * Then the pictures are downloaded (unless `opts.pictures === false`). `opts.chromium`: a playwright chromium to launch.
  */
+/**
+ * A capture kept as one of the project's references (`artifacts/references/<id>/`)
+ * says what it holds in `reference.json`. A later capture of some pages adds to
+ * the pages already listed. A capture written anywhere else (the app's own pages,
+ * to compare with) is not a reference and gets none.
+ */
+export function writeReferenceManifest(out, urls, at = new Date()) {
+  const dir = resolve(out)
+  if (basename(dirname(dir)) !== 'references' || !urls.length) return
+  const file = join(dir, 'reference.json')
+  let before = {}
+  try {
+    before = JSON.parse(readFileSync(file, 'utf8'))
+  } catch {}
+  const addresses = urls.map((u) => new URL(u.split('|')[0]))
+  const parts = new Set(Array.isArray(before.parts) ? before.parts : [])
+  for (const address of addresses) parts.add(`page:${address.pathname}`)
+  writeFileSync(
+    file,
+    JSON.stringify(
+      {
+        version: 1,
+        id: basename(dir),
+        kind: 'website',
+        input: before.input ?? { url: `${addresses[0].origin}/` },
+        source: { at: at.toISOString() },
+        parts: [...parts].sort(),
+      },
+      null,
+      1
+    )
+  )
+}
+
 export async function capture(out, urls, vps, tiles, jobs = 4, opts = {}) {
   mkdirSync(out, { recursive: true })
   // a page given that would change a cart or order on the live site is never opened
@@ -2209,6 +2243,7 @@ export async function capture(out, urls, vps, tiles, jobs = 4, opts = {}) {
   // the browser's profile, caches and sockets are not part of the reference: left here they are committed with it
   rmSync(resolve(out, '.browser'), { recursive: true, force: true })
   writeFileSync(join(out, 'capture.json'), JSON.stringify(index, null, 1))
+  writeReferenceManifest(out, urls)
   const got = opts.pictures === false ? null : await downloadPictures(out, opts)
   return { pages: index, pictures: got }
 }
