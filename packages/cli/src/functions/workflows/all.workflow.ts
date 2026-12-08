@@ -7,6 +7,7 @@ import {
   unresolvedSchemaReferences,
 } from '@pikku/inspector'
 import { pikkuWorkflowComplexFunc } from '#pikku/workflow/pikku-workflow-types.gen.js'
+import { assertNoPendingCodemods } from '../../codemods/assert-no-pending-codemods.js'
 import { assertSingleCoreVersion } from '../../utils/assert-single-core-version.js'
 import { checkAddonDependencyVersions } from '../../utils/addon-dependencies.js'
 import { warnOnSplitTypeIdentity } from '../validate/type-identity-checks.js'
@@ -147,6 +148,8 @@ export const allWorkflow = pikkuWorkflowComplexFunc<void, void>({
     // Preflight: a split @pikku/core install silently breaks wiring registration
     // (workflows/RPCs "disappear"), so refuse to codegen against it.
     await assertSingleCoreVersion(config.rootDir, logger)
+    // Preflight: imports a codemod would move break codegen further down.
+    await assertNoPendingCodemods(config)
     // Preflight: a linked dependency at a skewed version can exhaust the heap
     // during the typecheck below, and an OOM aborts before anything can explain
     // it. Say it now or never.
