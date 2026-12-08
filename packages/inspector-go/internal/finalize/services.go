@@ -81,6 +81,12 @@ func extractAllServices(st *state.State) {
 		// A factory that replaces a singleton has to run for its readers too.
 		for _, s := range resolved.WireServicesReturned {
 			wireSet[s] = true
+			// "*": the factory's keys could not be read.
+			if s == "*" {
+				for _, name := range agg.AllSingletonServices {
+					wireSet[name] = true
+				}
+			}
 		}
 		markSingletonServicesOnly(st, wireSet)
 	}

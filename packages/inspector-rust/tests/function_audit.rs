@@ -27,6 +27,17 @@ export const createWireServices = pikkuWireServices(async () => {
   if (!flag) return { auditLog: 1 }
   return { auditLog: 1, kysely: 2 }
 })
+declare const loose: any
+declare const named: any
+declare function untyped(): Record<string, unknown>
+export const spreadAny = pikkuFunc({ ...loose, func: async () => {} })
+export const branchWires = pikkuWireServices(async (): Promise<object> => {
+  const base = { analyticsLog: 1 }
+  if (flag) return base
+  return { ...base, mailer: 2 }
+})
+export const namedWires = pikkuWireServices(named)
+export const recordWires = pikkuWireServices(async () => untyped())
 ";
 
 #[test]
@@ -68,9 +79,10 @@ fn function_audit_reaches_meta() {
         ("spreadUnrelated", "null"),
         ("spreadOff", "null"),
         ("spreadOverridden", "null"),
+        ("spreadAny", best_effort),
     ];
     let returned = &state.service_types.as_ref().unwrap().wire_services_returned;
-    assert_eq!(returned, &["auditLog", "kysely"]);
+    assert_eq!(returned, &["*", "analyticsLog", "auditLog", "kysely", "mailer"]);
     for (name, expected) in want {
         let meta = state.functions.meta.get(name).unwrap_or_else(|| {
             panic!("no function meta for {name}; diagnostics: {:?}", res.diagnostics)

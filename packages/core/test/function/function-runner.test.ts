@@ -539,6 +539,27 @@ describe('runPikkuFunc - Integration Tests', () => {
     assert.equal(await run('plainMessage'), 'connection')
   })
 
+  test('does not close a service the factory was handed', async () => {
+    let handedClosed = 0
+    let ownClosed = 0
+    const connection = { close: async () => void handedClosed++ }
+    addTestFunction('passThrough', { func: async () => 'ok' })
+
+    await runPikkuFunc('channel', 'passThrough', 'passThrough', {
+      singletonServices: { ...mockSingletonServices, connection } as any,
+      createWireServices: async (singletons: any) => ({
+        connection: singletons.connection,
+        own: { close: async () => void ownClosed++ },
+      }),
+      data: () => ({}),
+      auth: false,
+      wire: {},
+    })
+
+    assert.equal(handedClosed, 0)
+    assert.equal(ownClosed, 1)
+  })
+
   test('an rpc from a singletonServicesOnly function builds the callee its own wire services', async () => {
     pikkuState(null, 'package', 'factories', {
       createWireServices: async (_singletons: any, wire: any) => ({

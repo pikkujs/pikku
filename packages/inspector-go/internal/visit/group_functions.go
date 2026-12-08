@@ -967,7 +967,11 @@ func (s *Context) readAudit(obj *ast.Node) *AuditMeta {
 
 // spreadMayAudit: whether the spread value's type has an `audit` that can be on.
 func (s *Context) spreadMayAudit(expr *ast.Node) bool {
-	prop := s.Checker.GetPropertyOfType(s.Checker.GetTypeAtLocation(expr), "audit")
+	spread := s.Checker.GetTypeAtLocation(expr)
+	if spread.Flags()&checker.TypeFlagsAny != 0 {
+		return true
+	}
+	prop := s.Checker.GetPropertyOfType(spread, "audit")
 	if prop == nil {
 		return false
 	}

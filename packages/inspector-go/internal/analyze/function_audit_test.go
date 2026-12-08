@@ -37,6 +37,17 @@ export const createWireServices = pikkuWireServices(async () => {
   if (!flag) return { auditLog: 1 }
   return { auditLog: 1, kysely: 2 }
 })
+declare const loose: any
+declare const named: any
+declare function untyped(): Record<string, unknown>
+export const spreadAny = pikkuFunc({ ...loose, func: async () => {} })
+export const branchWires = pikkuWireServices(async (): Promise<object> => {
+  const base = { analyticsLog: 1 }
+  if (flag) return base
+  return { ...base, mailer: 2 }
+})
+export const namedWires = pikkuWireServices(named)
+export const recordWires = pikkuWireServices(async () => untyped())
 `
 	files := map[string]string{
 		"tsconfig.json": `{"compilerOptions":{"strict":true,"module":"nodenext","target":"esnext"},"include":["*.ts"]}`,
@@ -70,12 +81,13 @@ export const createWireServices = pikkuWireServices(async () => {
 		"spreadUnrelated":  `null`,
 		"spreadOff":        `null`,
 		"spreadOverridden": `null`,
+		"spreadAny":        bestEffort,
 	}
 	returned, err := json.Marshal(res.State.ServiceTypes.WireServicesReturned)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if string(returned) != `["auditLog","kysely"]` {
+	if string(returned) != `["*","analyticsLog","auditLog","kysely","mailer"]` {
 		t.Errorf("wireServicesReturned = %s", returned)
 	}
 	for name, expected := range want {
