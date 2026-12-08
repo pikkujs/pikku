@@ -828,7 +828,7 @@
         "react-email": "6.11.19",
       },
       "devDependencies": {
-        "@inlang/paraglide-js": "^2.20.0",
+        "@inlang/paraglide-js": "^2.29.3",
         "@types/html-to-text": "^9.0.4",
         "@types/node": "^24",
         "@types/react": "^19",
@@ -839,7 +839,7 @@
         "vite": "^7.0.0",
       },
       "peerDependencies": {
-        "@inlang/paraglide-js": "^2.20.0",
+        "@inlang/paraglide-js": "^2.29.3",
         "@types/react": "^19",
         "magic-string": "^0.30.21",
         "oxc-parser": "^0.161.0",
@@ -2020,7 +2020,7 @@
         "react-dom": "^19.3.1",
       },
       "devDependencies": {
-        "@inlang/paraglide-js": "^2.20.0",
+        "@inlang/paraglide-js": "^2.29.3",
         "@pikku/react-email": "workspace:*",
         "@types/node": "^26",
         "@types/react": "^19",
@@ -2071,7 +2071,7 @@
         "react-dom": "^19.3.1",
       },
       "devDependencies": {
-        "@inlang/paraglide-js": "^2.20.0",
+        "@inlang/paraglide-js": "^2.29.3",
         "@pikku/react-email": "workspace:*",
         "@types/node": "^26",
         "@types/react": "^19",
