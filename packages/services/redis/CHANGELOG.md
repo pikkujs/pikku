@@ -1,3 +1,29 @@
+## 0.12.29
+
+### Patch Changes
+
+- aaa22ea: Adds a typed cache. `defineCache({ prefix, schema, ttl })` from `@pikku/core/cache` is a declaration the inspector checks at build time; `pikku` generates a `TypedCacheService` from every declaration, so `cache.get('prefix', key)`, `cache.set('prefix', key, value)` and `cache.del('prefix', key)` are typed and use the declared ttl. There is no in-process fallback: `createSingletonServices` constructs the typed service over a backend. A `CacheService` ttl is whole seconds with a 60 second minimum on every backend; a shorter one is refused, never rounded up. `InMemoryCacheService` and `KyselyCacheService` (each taking a `maxEntries` option, which `pikku dev` fills from `config.cache.maxEntries`), `RedisCacheService` and `CloudflareKVCacheService` back it; the Kysely one sweeps expired rows every minute. `pikku dev` uses the Kysely cache when the project has a database and an in-memory one otherwise, and a Cloudflare unit that destructures `cache` gets a KV-backed one.
+- 4443455: Update dependencies to their latest versions. The packages that use better-auth now require 1.7.29 or newer. `pikku validate` reports an error for a project on an older better-auth. `pikku db` no longer wraps the database it hands the auth factory to silence Better Auth's schema check, which 1.7.29 runs on first use.
+- 82b3c3e: `@pikku/core/mesh` has a new `MeshDeploymentService` base class, which signs a call and reads the reply so a deployment service only implements `send`. All the built-in services use it, so they now fail the same way: the error carries the status and body of a refused call, and a reply that is not JSON throws (Lambda used to return it as a string). `buildMeshHeaders` signs only with the `jwt` and `secrets` it is passed.
+- 31f0f30: A remote `rpc.invoke` of a function that returns nothing now resolves to `undefined`. The response has no body, which the deployment services rejected as a failed call (or, on Lambda, returned as an empty string).
+- fd86157: A workflow wake-up that loses the run lease no longer requeues itself once per duplicate. Duplicates arriving before the one pending retry is due fold into it (`LeaseRetryCoalescer`, which also prunes entries whose retry never came back), so a run's retry loop stays at one job. A run that reaches a final status, by a leased pass or by cancel or recovery, has its released lease row deleted (new optional `LeaseService.forget`, `forgetReleased` and `listReleased`, implemented for in-memory and Kysely; Redis also deletes the token counter), and the workflow recovery pass sweeps released `workflow-run:` rows of finished or missing runs a batch at a time. `holdLease` takes an options object with an `afterRelease` hook (a number is still the ttl), and its closing renewal is retried when it throws, so a transient store error no longer reads as a lost lease.
+- Updated dependencies [b6537c1]
+- Updated dependencies [1f7bcb9]
+- Updated dependencies [aaa22ea]
+- Updated dependencies [59a6219]
+- Updated dependencies [e212b3e]
+- Updated dependencies [4443455]
+- Updated dependencies [659bddc]
+- Updated dependencies [5612afc]
+- Updated dependencies [d290fa8]
+- Updated dependencies [5e8129e]
+- Updated dependencies [a1667b5]
+- Updated dependencies [82b3c3e]
+- Updated dependencies [31f0f30]
+- Updated dependencies [258146e]
+- Updated dependencies [fd86157]
+  - @pikku/core@0.12.167
+
 ## 0.12.28
 
 ### Patch Changes

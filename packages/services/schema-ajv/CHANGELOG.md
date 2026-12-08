@@ -1,3 +1,43 @@
+## 0.12.9
+
+### Patch Changes
+
+- 59a6219: Collections: a refused write says which value, a delete says what still uses the record, and images can be public. The schema services (ajv and cfworker) report every problem, not the first, and an `UnprocessableContentError` now carries `payload.fields` with each value's path, the rule it broke and the limit it crossed. Core's `FieldRule` holds only the schema rules and `invalid`; the rules only collections break, and the shape of their `ConflictError` payload, are `CollectionFieldRule`, `CollectionFieldProblem`, `CollectionConflictPayload` and `CollectionLinkCount` in `@pikku/core/collections`. Generated collection writes answer the same way for a link to a record that is gone (`linkGone`), an image that is missing, the wrong type, too big or broken, a patch that changes nothing, and a unique value that is taken (a `ConflictError` naming the field). A required text column refuses the empty and the blank, also when it sets its own `minLength`. The schema services keep a failure no named rule covers (`maxItems`, `not`) as `invalid`, and cfworker reads a limit behind a `$ref`. A delete of a record other tables point at answers `ConflictError` with `payload.linked` (collection, label, field, count; the first two are null where the caller may not read that collection); `describeCollections` adds `linkedFrom` and a `functions.links` read that counts them (only collections the caller may read, so a zero count does not promise the delete). A record that points at itself does not block its own delete. A collection with `publicRead: true` gives its image fields public links that do not expire (an image field may say `public` itself, and it must be true or false; images already stored stay private when a collection switches to public); lists carry `previewUrls`; a replaced or deleted image file is not deleted by the write: its key is recorded in the audit log as `collections.image.released` (when the app has one) for a later sweep to re-check and remove, because checking that no row names a key and deleting it cannot be one step, and a write that attaches the key in between would lose its file (the sweep itself is not built yet); and `pikku dev` and `pikku serve` raise the upload size limit to the largest image `maxBytes`. A relation, money or image field with no label of its own drops the ending that says how it is stored (`pageId` is Page, `amountMinor` is Amount, `imageUrl` is Image), so an existing app's generated labels change when it regenerates.
+- e212b3e: Collections: a list filters and sorts by the type of each column. New filter operators `contains` (text, email, url; at most 200 characters, with `%`, `_` and the escape character taken as plain text), `startsWith` (text), `isEmpty` (a missing value, and an empty text), `between` (inclusive, either order), `not` and `notIn` (both keep a row with no value); `in` and `notIn` take up to 100 values and a sort up to 2 columns. `list.filter` and `list.sort` are `true` (or left out) for every readable column that has behaviour (never a `pii`, secret, hashed, sealed or json column, which also fail the build when named; a long text, rich text and a picture only filter by `isEmpty`, rich text and a picture do not sort), or a list of columns, which is then all that may be filtered or sorted. `false` is refused with a message pointing to `true` or a list (a build that said `false` now fails; say `true` or name the columns). A relation column sorts by the title of the record it links, so it is left out of the default sort when that title is `pii` or secret, and naming it in `list.sort` or `list.initialSort` fails the build. `list.search` refuses a `pii` column. New `list.initialSort`: the order a list opens in when a request gives no sort, up to 2 entries, each a column or `{ column, direction: 'asc' | 'desc' }` and each allowed by `list.sort` (a request that sends `sort: []` gets primary-key order). An addon's own collection is not defaulted: it must name its columns (`true` fails the build there) and refuses `list.initialSort`; an addon's handlers keep the operators they know. `list.filter` and `list.sort` may name any column a row holds, not only those in `list.columns`.
+
+  Migration: a collection that said `filter: false` or `sort: false` now fails the build; say `filter: []` / `sort: []` to allow none, or leave it out for every column.
+
+  The `filter` of a list request is one object over the collection's own columns, and `and`, `or` and `not` nest it: `{ or: [{ and: [{ price: { gt: 50 } }, { bounceRate: { gt: 40 } }] }, { and: [{ price: { lt: 50 } }, { bounceRate: { gt: 20 } }] }] }`. An object of columns holds every condition in it; a group is never mixed with a column key and never empty; a bare array is not a filter. A filter nests groups up to 3 deep and holds 20 conditions, 100 values and text of 200 characters. A column named `and`, `or` or `not` fails the build when it is filterable. `not` is the complement: a row with no value is one it brings back. An addon's handler gets the tree as `query.filter` (the former `query.conditions` list is gone). The generated client type of a filter is a named recursive alias (`CollectionItemFilter`), and the request's JSON schema refers to it with `$ref`; `zodToTypeText` in `@pikku/inspector-go` prints a zod schema that refers to itself and has an `id` (`.meta({ id })`) as a type of that name rather than `any`, and prints a strict object without the `[key: string]: never` that forbade its keys.
+
+  A list row carries every readable, non-secret, non-`pii` column, so an existing app's list responses and generated list schemas gain fields; `list.columns` stays the set shown by default. `describeCollections` is additive: `list.available`, `list.initialSort`, per field `filterable` (operator names) and `sortable`, and `system` (the primary key as 'Reference number' and `createdAt` / `updatedAt` columns of a timestamp type).
+
+  Text sorts without regard to case, with numbers inside it by value ("Lesson 2" before "Lesson 10"), a number or time by value, a missing value last in both directions, a relation by the title of the record it links, and the primary key last. SQLite builds the key with a recursive query, Postgres with a regular expression (no ICU collation needed), other engines by length then text.
+
+  The generated list functions also answer `totalCount` (the rows matching the filter and search, whatever the page), so their output is the shape of `ListOutput` that the generated infinite-query hook detects. `nextCursor` stays an offset into the same query. An addon's list may leave `totalCount` out.
+
+  The filter, sort and page logic is no longer written into each project's `collection-runtime.gen.ts`: `@pikku/core/collections` now exports `collectionFilterTree`, `collectionFilterOperators`, `collectionListDefaults`, `collectionPage` and the other helpers, and the new `@pikku/core/collections/sql` entry exports the Kysely SQL for a filter and a sort (`collectionWhere`, `collectionSort`). `kysely` is an optional peer dependency of `@pikku/core`, needed only for that entry. The generated runtime re-exports them, so generated functions are unchanged.
+
+  On MySQL, the text sort and the `contains`, `startsWith` and `isEmpty` filters cast to `CHAR`, the one string type MySQL accepts; Postgres and SQLite keep `TEXT`. A column named in a collection's `pii` that `list.columns` does not show is no longer added to the rows a list reads, and a reference to a column that is not another collection's primary key is a plain value, so a personal title behind it does not refuse its sort.
+
+  `AjvSchemaService` compiles a schema that declares JSON Schema 2020-12, which is every schema made from zod, with Ajv's 2020-12 validator, and the draft-07 schemas made from TypeScript types with the draft-07 one as before. A zod input schema used to fail to compile under it (the 2020-12 `$schema` and `prefixItems` were refused).
+
+- Updated dependencies [b6537c1]
+- Updated dependencies [1f7bcb9]
+- Updated dependencies [aaa22ea]
+- Updated dependencies [59a6219]
+- Updated dependencies [e212b3e]
+- Updated dependencies [4443455]
+- Updated dependencies [659bddc]
+- Updated dependencies [5612afc]
+- Updated dependencies [d290fa8]
+- Updated dependencies [5e8129e]
+- Updated dependencies [a1667b5]
+- Updated dependencies [82b3c3e]
+- Updated dependencies [31f0f30]
+- Updated dependencies [258146e]
+- Updated dependencies [fd86157]
+  - @pikku/core@0.12.167
+
 ## 0.12.8
 
 ### Patch Changes

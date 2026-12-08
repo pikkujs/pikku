@@ -1,5 +1,32 @@
 # @pikku/deploy
 
+## 0.12.26
+
+### Patch Changes
+
+- 4443455: Update dependencies to their latest versions. The packages that use better-auth now require 1.7.29 or newer. `pikku validate` reports an error for a project on an older better-auth. `pikku db` no longer wraps the database it hands the auth factory to silence Better Auth's schema check, which 1.7.29 runs on first use.
+- f84edd6: A `--provider standalone` build now gives the app a `content` service when the project configures `content`: a `LocalContent` with the upload and asset routes and the size limit the build resolved. Before, the compiled app had no `content`, so its `!!content` permissions answered 403. Files are kept in a `content` directory under `PIKKU_DATA_DIR`, which the artifact now requires at boot, naming it when it is missing. URLs are not signed yet in this build: a stand-in only encodes the claims, so the handler's expiry and path checks run but anyone can mint a signature, and the artifact warns at boot (TODO: a declared signing key). A `--platformServices` module's own `content` replaces the local one. A build for a provider that does not build the content service, with no `--platformServices` module, warns when a function requires `content` that nothing may supply it. `pikku dev` and `pikku serve` share one `createLocalContent` and keep their per-process signing key in the CLI.
+- 203e23c: Standalone deploys a server-rendered frontend. A `kind: "ssr"` frontend that sets `serve` is compiled into the binary: `dist/client/` is embedded, and every request no asset or wired route claims goes to the `fetch(request)` of the default export of `dist/server/server.js`, as TanStack Start builds it. `/api/*` stays the backend's, and a path not wired under `/api` is dispatched without the prefix. `PikkuBunServer` takes the handler as `frontendFetch`. Such a frontend can ship in a native app with `bundleServer`. Its `serve.urlPrefix` must be `/`, and `bundleServer` without `serve` is refused. A standalone redeploy no longer builds from the previous run's `-dist` output.
+
+  `frontends.<name>.serve` also takes `true`, the same as `{}`.
+
+- Updated dependencies [b6537c1]
+- Updated dependencies [1f7bcb9]
+- Updated dependencies [aaa22ea]
+- Updated dependencies [59a6219]
+- Updated dependencies [e212b3e]
+- Updated dependencies [4443455]
+- Updated dependencies [659bddc]
+- Updated dependencies [5612afc]
+- Updated dependencies [d290fa8]
+- Updated dependencies [5e8129e]
+- Updated dependencies [a1667b5]
+- Updated dependencies [82b3c3e]
+- Updated dependencies [31f0f30]
+- Updated dependencies [258146e]
+- Updated dependencies [fd86157]
+  - @pikku/core@0.12.167
+
 ## 0.12.25
 
 ### Patch Changes

@@ -1,6 +1,6 @@
 {
   "name": "@pikku/inspector-go",
-  "version": "0.12.21",
+  "version": "0.12.22",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/pikkujs/pikku.git",
@@ -38,7 +38,7 @@
     "prepublishOnly": "bun run build && node scripts/check-platform-binary.mjs"
   },
   "dependencies": {
-    "@pikku/inspector": "^0.12.126"
+    "@pikku/inspector": "^0.12.127"
   },
   "devDependencies": {
     "@types/node": "^26.6.11"
