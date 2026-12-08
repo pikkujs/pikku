@@ -1617,3 +1617,23 @@ describe('aggregateRequiredServices — webhook sources', () => {
     )
   })
 })
+
+describe('aggregateRequiredServices — audited functions', () => {
+  test('an audited function is not marked singletonServicesOnly', () => {
+    const services = { optimized: true, services: ['kysely'] }
+    const meta: Record<string, any> = {
+      audited: { services, audit: { durability: 'best-effort' } },
+      plain: { services },
+    }
+    const state = makeState({ functionsMeta: meta })
+    state.serviceTypes = {
+      singletonServices: ['kysely'],
+      services: ['kysely'],
+    }
+
+    aggregateRequiredServices(state)
+
+    assert.equal(meta.audited.singletonServicesOnly, undefined)
+    assert.equal(meta.plain.singletonServicesOnly, true)
+  })
+})
