@@ -209,6 +209,20 @@ ${SHARED_CONFIG_FIELDS}
 }
 
 /**
+ * The scenario-only config fields of the non-schema overload, so
+ * \`pikkuScenario<In, Out>({ ... })\` accepts the same \`before\` / \`after\` /
+ * \`skip\` as the schema form.
+ */
+type PikkuScenarioLifecycleConfig<In, Out> = {
+  /** Runs before the scenario body; see the schema form. */
+  before?: PikkuFunctionScenario<In, void, Out>
+  /** Always runs after the scenario body; see the schema form. */
+  after?: PikkuFunctionScenario<In, void, Out>
+  /** Why this scenario is held out of a default run; see the schema form. */
+  skip?: string
+}
+
+/**
  * A scenario lifecycle hook: the scenario's own \`(services, data, wire)\`
  * signature with its result discarded. \`OutputSchema\` types
  * \`scenario.context\` while the return type stays \`void\`.
@@ -253,7 +267,8 @@ export function pikkuScenario<In, Out = unknown>(
   /** The function body: \`async (services, data, wire) => output\`. */
   func:
     | PikkuFunctionScenario<In, Out>
-    | PikkuFunctionConfig<In, Out, 'scenario' | 'virtualUsers', PikkuFunctionScenario<In, Out>>
+    | (PikkuFunctionConfig<In, Out, 'scenario' | 'virtualUsers', PikkuFunctionScenario<In, Out>> &
+        PikkuScenarioLifecycleConfig<In, Out>)
 ): PikkuFunctionConfig<In, Out, 'scenario' | 'virtualUsers'>
 export function pikkuScenario(func: any) {
   return typeof func === 'function' ? { func } : func

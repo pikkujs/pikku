@@ -41,6 +41,21 @@ const hookTypes = (): string => {
   return source.slice(start, end).replace(/\\`/g, '`').replace(/\\\$/g, '$')
 }
 
+/** The scenario-only config fields of the generic (non-schema) overload. */
+const lifecycleTypes = (): string => {
+  const source = readFileSync(
+    join(
+      HERE,
+      '../../../../src/functions/wirings/workflow/serialize-scenario-types.ts'
+    ),
+    'utf-8'
+  )
+  const start = source.indexOf('type PikkuScenarioLifecycleConfig')
+  const end = source.indexOf('/**\n * A scenario lifecycle hook:')
+  assert.ok(start > 0 && end > start, 'lifecycle block not found')
+  return source.slice(start, end).replace(/\\`/g, '`').replace(/\\\$/g, '$')
+}
+
 const PRELUDE = `
 type StandardSchemaV1 = { readonly '~standard': unknown }
 type InferSchemaOutput<S> = S extends { readonly __out?: infer O } ? O : unknown
@@ -63,6 +78,7 @@ type PikkuFunctionScenario<In = unknown, Out = never, Ctx = Out> = (
   wire: ScenarioWire<Ctx>
 ) => Promise<Out>
 
+${lifecycleTypes()}
 ${hookTypes()}
 `
 
@@ -177,6 +193,24 @@ describe('pikkuScenarioHook', () => {
             scenario.context.projectId = 'p_1'
           }
         )
+      `),
+      []
+    )
+  })
+
+  test('the generic overload config accepts skip, before and after', () => {
+    assert.deepEqual(
+      typeErrors(`
+        const config: PikkuScenarioLifecycleConfig<{ name: string }, { id: string }> = {
+          skip: 'needs a live Stripe account',
+          before: async (_services, data) => {
+            void data.name
+          },
+          after: async (_services, _data, { scenario }) => {
+            void scenario.context.id
+          },
+        }
+        void config
       `),
       []
     )
