@@ -136,8 +136,12 @@ export const assertFrontendSupported = (
 ): void => {
   const support = provider.frontends
   if (!support || !support.kinds.includes(frontend.kind)) {
+    const supported =
+      support && support.kinds.length > 0
+        ? `it supports: ${support.kinds.join(', ')}`
+        : 'it hosts no frontends'
     throw new Error(
-      `Frontend '${frontend.name}' (kind ${frontend.kind}) cannot deploy to provider '${provider.name}': no ${frontend.kind} frontend support. Set frontends.${frontend.name}.deploy.provider to a provider that supports it, or deploy: false.`
+      `Frontend '${frontend.name}' (kind ${frontend.kind}) cannot deploy to provider '${provider.name}': no ${frontend.kind} frontend support (${supported}). Set frontends.${frontend.name}.deploy.provider to a provider that supports ${frontend.kind}, or deploy: false.`
     )
   }
   if (frontend.embedded) {
