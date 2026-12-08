@@ -935,9 +935,7 @@ func (s *Context) readAudit(obj *ast.Node) *AuditMeta {
 	var audit *AuditMeta
 	for _, p := range obj.Properties() {
 		if ast.IsSpreadAssignment(p) {
-			if s.spreadMayAudit(p.Expression()) {
-				audit = &AuditMeta{Durability: "best-effort"}
-			}
+			audit = s.spreadAudit(p.Expression(), audit)
 			continue
 		}
 		if p.Name() == nil || !ast.IsIdentifier(p.Name()) || p.Name().Text() != "audit" {
@@ -965,23 +963,54 @@ func (s *Context) readAudit(obj *ast.Node) *AuditMeta {
 	return audit
 }
 
-// spreadMayAudit: whether the spread value's type has an `audit` that can be on.
-func (s *Context) spreadMayAudit(expr *ast.Node) bool {
+// spreadAudit is the `audit` config after spreading expr over `before`, read
+// from the spread value's type: on if any shape of it can switch audit on, off if
+// every shape sets it to off, otherwise unchanged.
+func (s *Context) spreadAudit(expr *ast.Node, before *AuditMeta) *AuditMeta {
 	spread := s.Checker.GetTypeAtLocation(expr)
 	if spread.Flags()&checker.TypeFlagsAny != 0 {
-		return true
+		return &AuditMeta{Durability: "best-effort"}
 	}
-	prop := s.Checker.GetPropertyOfType(spread, "audit")
-	if prop == nil {
-		return false
+	alwaysSet := true
+	var durabilities []string
+	for _, shape := range unionMembers(spread) {
+		prop := s.Checker.GetPropertyOfType(shape, "audit")
+		if prop == nil {
+			alwaysSet = false
+			continue
+		}
+		if prop.Flags&ast.SymbolFlagsOptional != 0 {
+			alwaysSet = false
+		}
+		for _, value := range unionMembers(s.Checker.GetTypeOfSymbolAtLocation(prop, expr)) {
+			if name := s.Checker.TypeToString(value); name != "false" && name != "undefined" {
+				durabilities = append(durabilities, s.auditDurability(value, expr))
+			}
+		}
 	}
-	t := s.Checker.GetTypeOfSymbolAtLocation(prop, expr)
-	members := []*checker.Type{t}
+	if len(durabilities) == 0 {
+		if alwaysSet {
+			return nil
+		}
+		return before
+	}
+	if slices.Contains(durabilities, "best-effort") {
+		return &AuditMeta{Durability: "best-effort"}
+	}
+	return &AuditMeta{Durability: "transactional"}
+}
+
+func (s *Context) auditDurability(config *checker.Type, expr *ast.Node) string {
+	prop := s.Checker.GetPropertyOfType(config, "durability")
+	if prop != nil && s.Checker.TypeToString(s.Checker.GetTypeOfSymbolAtLocation(prop, expr)) == `"transactional"` {
+		return "transactional"
+	}
+	return "best-effort"
+}
+
+func unionMembers(t *checker.Type) []*checker.Type {
 	if t.IsUnion() {
-		members = t.Types()
+		return t.Types()
 	}
-	return slices.ContainsFunc(members, func(m *checker.Type) bool {
-		name := s.Checker.TypeToString(m)
-		return name != "false" && name != "undefined"
-	})
+	return []*checker.Type{t}
 }

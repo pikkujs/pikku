@@ -23,5 +23,5 @@ export interface SingletonServices extends CoreSingletonServices<Config> {
 }
 
 export interface Services extends CoreServices<SingletonServices> {
-  requestStamp: { id: string }
+  requestStamp: { id: string; close?: () => void }
 }

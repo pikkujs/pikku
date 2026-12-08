@@ -33,6 +33,12 @@ export const spreadOff = pikkuFunc({ ...sharedOff, func: async () => {} })
 export const spreadOverridden = pikkuFunc({ ...shared, audit: false, func: async () => {} })
 declare const loose: any
 export const spreadAny = pikkuFunc({ ...loose, func: async () => {} })
+export const onThenOff = pikkuFunc({ ...shared, ...sharedOff, func: async () => {} })
+declare const either: { audit: true } | { expose: true }
+export const spreadUnion = pikkuFunc({ ...either, func: async () => {} })
+const durableShared = { audit: { durability: 'transactional' as const } }
+export const spreadDurable = pikkuFunc({ ...durableShared, func: async () => {} })
+export const durableThenOn = pikkuFunc({ ...durableShared, ...shared, func: async () => {} })
 `
 	files := map[string]string{
 		"tsconfig.json": `{"compilerOptions":{"strict":true,"module":"nodenext","target":"esnext"},"include":["*.ts"]}`,
@@ -67,6 +73,10 @@ export const spreadAny = pikkuFunc({ ...loose, func: async () => {} })
 		"spreadOff":        `null`,
 		"spreadOverridden": `null`,
 		"spreadAny":        bestEffort,
+		"onThenOff":        `null`,
+		"spreadUnion":      bestEffort,
+		"spreadDurable":    `{"durability":"transactional"}`,
+		"durableThenOn":    bestEffort,
 	}
 	for name, expected := range want {
 		meta := res.State.Functions.Meta.At(name)

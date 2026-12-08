@@ -1076,9 +1076,7 @@ impl Context<'_> {
         let mut audit = None;
         for p in obj.properties().iter().copied() {
             if ast::is_spread_assignment(p) {
-                if self.spread_may_audit(p.expression().unwrap()) {
-                    audit = Some(on());
-                }
+                audit = self.spread_audit(p.expression().unwrap(), audit);
                 continue;
             }
             if !p.name().is_some_and(|n| ast::is_identifier(n) && n.text() == "audit") {
@@ -1108,18 +1106,49 @@ impl Context<'_> {
         audit
     }
 
-    /// Whether the spread value's type has an `audit` that can be on.
-    fn spread_may_audit(&mut self, expr: P<Node>) -> bool {
+    /// The `audit` config after spreading `expr` over `before`, read from the
+    /// spread value's type: on if any shape of it can switch audit on, off if
+    /// every shape sets it to off, otherwise unchanged.
+    fn spread_audit(&mut self, expr: P<Node>, before: Option<AuditMeta>) -> Option<AuditMeta> {
+        let on = |durability: &str| Some(AuditMeta { durability: durability.into() });
         let spread = self.checker.get_type_at_location(expr);
         if spread.flags().intersects(TypeFlags::Any) {
-            return true;
+            return on("best-effort");
         }
-        let Some(prop) = self.checker.get_property_of_type_exported(spread, "audit") else { return false };
-        let Some(t) = self.checker.get_type_of_symbol_at_location(prop, Some(expr)) else { return false };
-        let members = if t.is_union() { t.types().to_vec() } else { vec![t] };
-        members.into_iter().any(|m| {
-            let name = self.type_to_string(m);
-            name != "false" && name != "undefined"
-        })
+        let mut always_set = true;
+        let mut durabilities = Vec::new();
+        let shapes = if spread.is_union() { spread.types().to_vec() } else { vec![spread] };
+        for shape in shapes {
+            let Some(prop) = self.checker.get_property_of_type_exported(shape, "audit") else {
+                always_set = false;
+                continue;
+            };
+            if prop.flags().intersects(SymbolFlags::Optional) {
+                always_set = false;
+            }
+            let Some(t) = self.checker.get_type_of_symbol_at_location(prop, Some(expr)) else { continue };
+            let values = if t.is_union() { t.types().to_vec() } else { vec![t] };
+            for value in values {
+                let name = self.type_to_string(value);
+                if name != "false" && name != "undefined" {
+                    durabilities.push(self.audit_durability(value, expr));
+                }
+            }
+        }
+        if durabilities.is_empty() {
+            return if always_set { None } else { before };
+        }
+        if durabilities.contains(&"best-effort") { on("best-effort") } else { on("transactional") }
+    }
+
+    fn audit_durability(&mut self, config: P<Type>, expr: P<Node>) -> &'static str {
+        let durability = self
+            .checker
+            .get_property_of_type_exported(config, "durability")
+            .and_then(|prop| self.checker.get_type_of_symbol_at_location(prop, Some(expr)));
+        match durability {
+            Some(t) if self.type_to_string(t) == "\"transactional\"" => "transactional",
+            _ => "best-effort",
+        }
     }
 }
