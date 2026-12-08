@@ -4,6 +4,7 @@ import {
   backendForContent,
   largestImageBytes,
   resolveLocalContentConfig,
+  resolveStandaloneContent,
 } from '../../src/server/local-content-config.js'
 
 const base = {
@@ -121,5 +122,38 @@ describe('the size limit and image fields', () => {
       5000000
     )
     assert.equal(largestImageBytes(null), 0)
+  })
+})
+
+describe('resolveStandaloneContent', () => {
+  test('a project with no content block gets none', () => {
+    assert.equal(
+      resolveStandaloneContent({
+        rootContent: undefined,
+        backendContent: undefined,
+      }),
+      undefined
+    )
+  })
+
+  test('the routes come from the backend and the limit from the root', () => {
+    assert.deepEqual(
+      resolveStandaloneContent({
+        rootContent: { buckets: ['docs'], sizeLimit: '10mb' },
+        backendContent: { uploadUrlPrefix: '/up' },
+      }),
+      { uploadUrlPrefix: '/up', assetUrlPrefix: '/assets', sizeLimit: '10mb' }
+    )
+  })
+
+  test('the limit widens to hold the largest collection image', () => {
+    assert.equal(
+      resolveStandaloneContent({
+        rootContent: { buckets: ['docs'] },
+        backendContent: undefined,
+        imageBytes: 5_000_000,
+      })?.sizeLimit,
+      '5000000b'
+    )
   })
 })

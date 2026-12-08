@@ -1049,3 +1049,87 @@ describe('StandaloneProviderAdapter redeploy', () => {
     assert.equal(existsSync(join(buildDir, 'app-dist-dist')), false)
   })
 })
+
+describe('StandaloneProviderAdapter content', () => {
+  const withContent = {
+    ...(baseContext as object),
+    content: {
+      uploadUrlPrefix: '/upload',
+      assetUrlPrefix: '/assets',
+      sizeLimit: '5mb',
+    },
+  } as never
+  const generate = (ctx: never) =>
+    new StandaloneProviderAdapter({}).generateEntrySource(ctx)
+
+  test('a project with content gets a LocalContent handed to the app and the server', () => {
+    const source = generate(withContent)
+
+    assert.match(
+      source,
+      /import \{ LocalContent \} from '@pikku\/core\/services\/local-content'/
+    )
+    assert.match(source, /uploadUrlPrefix: "\/upload"/)
+    assert.match(source, /assetUrlPrefix: "\/assets"/)
+    assert.match(source, /sizeLimit: "5mb"/)
+    assert.match(
+      source,
+      /new LocalContent\(__pikkuContentConfig, logger, __pikkuContentJWT\)/
+    )
+    assert.match(source, /content: __pikkuLocalContent \}/)
+    assert.match(source, /content: __pikkuContentConfig \}/)
+  })
+
+  test('urls are not signed yet: a stand-in is used, with a warning and a TODO', () => {
+    const source = generate(withContent)
+
+    assert.match(source, /TODO: sign content URLs/)
+    assert.match(source, /Content URLs are not signed in this build/)
+    assert.match(source, /contentSigningJWT: __pikkuContentJWT/)
+    assert.doesNotMatch(source, /Ephemeral|randomBytes/)
+  })
+
+  test('files are kept under the data directory, which the build requires', () => {
+    const source = generate(withContent)
+
+    assert.match(
+      source,
+      /localFileUploadPath: __pikkuJoin\(__pikkuRequireDataDir\(\), 'content'\)/
+    )
+    assert.match(source, /function __pikkuRequireDataDir\(\)/)
+    assert.doesNotMatch(source, /PIKKU_DATABASE_FILE/)
+  })
+
+  test('an app that sets content in its config keeps it', () => {
+    const source = generate(withContent)
+
+    assert.ok(
+      source.includes(
+        'const __pikkuContentConfig = (config as any).content ?? {'
+      )
+    )
+  })
+
+  test('a host platform content service replaces the local one', () => {
+    const source = generate({
+      ...(withContent as object),
+      platformServices: { importPath: './platform.gen.js' },
+    } as never)
+
+    assert.match(
+      source,
+      /\(platformServices as any\)\.content \? undefined : \(config as any\)\.content/
+    )
+    assert.ok(
+      source.indexOf('{ content: __pikkuLocalContent }') <
+        source.indexOf('    ...platformServices,')
+    )
+  })
+
+  test('a project without content builds none', () => {
+    const source = generate(baseContext)
+
+    assert.doesNotMatch(source, /LocalContent/)
+    assert.doesNotMatch(source, /__pikkuContent/)
+  })
+})

@@ -1,6 +1,11 @@
 import { join, resolve } from 'node:path'
+import type { Logger } from '@pikku/core/services'
 import type { LocalContentConfig } from '@pikku/core/services/local-content'
-import { parseContentSizeLimit } from '@pikku/core/services/local-content'
+import {
+  LocalContent,
+  parseContentSizeLimit,
+} from '@pikku/core/services/local-content'
+import { createEphemeralContentSigningJWT } from './content-signing-jwt.js'
 import type { PikkuCLIInput } from '../../types/config.js'
 
 /**
@@ -66,6 +71,51 @@ export const resolveLocalContentConfig = ({
     server,
     sizeLimit: widenedSizeLimit(settings.sizeLimit, imageBytes),
   }
+}
+
+/**
+ * What a standalone build decides about content: the routes and the size
+ * limit, or undefined when the project configures no `content`. Where files are
+ * kept is not decided here — a compiled artifact keeps them under the data
+ * directory its host names, like the database.
+ */
+export const resolveStandaloneContent = (input: {
+  rootContent: RootContent | undefined
+  backendContent: BackendContent | undefined
+  imageBytes?: number
+}) => {
+  if (!input.rootContent) return undefined
+  const { uploadUrlPrefix, assetUrlPrefix, sizeLimit } =
+    resolveLocalContentConfig({
+      appContent: undefined,
+      rootDir: '',
+      runtimeDir: undefined,
+      server: '',
+      ...input,
+    })
+  return {
+    uploadUrlPrefix,
+    assetUrlPrefix,
+    ...(sizeLimit ? { sizeLimit } : {}),
+  }
+}
+
+/**
+ * The content service `pikku dev` and `pikku serve` hand the app, with the
+ * config the HTTP server serves it from and the key its signed URLs use.
+ */
+export const createLocalContent = (
+  input: Parameters<typeof resolveLocalContentConfig>[0],
+  logger: Logger
+) => {
+  const localContentConfig = resolveLocalContentConfig(input)
+  const contentSigningJWT = createEphemeralContentSigningJWT()
+  const localContent = new LocalContent(
+    localContentConfig,
+    logger,
+    contentSigningJWT
+  )
+  return { localContentConfig, contentSigningJWT, localContent }
 }
 
 /** The limit, raised to hold the largest picture a collection takes. */
