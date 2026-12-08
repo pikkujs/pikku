@@ -1094,6 +1094,16 @@ describe('StandaloneProviderAdapter content', () => {
     assert.doesNotMatch(source, /logger\.warn|PIKKU_DATABASE_FILE/)
   })
 
+  test('an app that sets content in its config keeps it', () => {
+    const source = generate(withContent)
+
+    assert.ok(
+      source.includes(
+        'const __pikkuContentConfig = (config as any).content ?? {'
+      )
+    )
+  })
+
   test('a host platform content service replaces the local one', () => {
     const source = generate({
       ...(withContent as object),

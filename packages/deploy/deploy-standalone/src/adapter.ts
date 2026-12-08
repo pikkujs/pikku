@@ -494,15 +494,16 @@ const shutdownHooksArg = (ctx: EntryGenerationContext): string => {
 
 /**
  * The local content service a project that configures `content` gets, the same
- * one `pikku dev` builds, so its `!!content` permissions can answer. The build
- * decides the routes and the size limit; the files live under `PIKKU_DATA_DIR`.
+ * one `pikku dev` builds, so its `!!content` permissions can answer. An app that
+ * sets `content` in its own config keeps it; otherwise the build supplies the
+ * routes and the size limit, and the files live under `PIKKU_DATA_DIR`.
  * It signs URLs with the app's own `jwt` service. A host's `--platformServices`
  * `content` replaces it, as every host service replaces the runtime's.
  */
 const contentLines = (ctx: EntryGenerationContext): string[] => {
   const content = ctx.content!
   return [
-    `  const __pikkuContentConfig = {`,
+    `  const __pikkuContentConfig = (config as any).content ?? {`,
     `    localFileUploadPath: __pikkuJoin(__pikkuRequireDataDir(), 'content'),`,
     `    uploadUrlPrefix: ${JSON.stringify(content.uploadUrlPrefix)},`,
     `    assetUrlPrefix: ${JSON.stringify(content.assetUrlPrefix)},`,
