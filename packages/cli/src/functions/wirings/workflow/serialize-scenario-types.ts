@@ -174,6 +174,36 @@ export type PikkuFunctionScenario<
   Ctx = Out
 > = PikkuFunctionSessionless<In, Out, 'scenario' | 'virtualUsers', WiredServices, Ctx>
 
+/**
+ * The lifecycle fields every scenario config shares, whichever overload
+ * declares it: \`before\` / \`after\` hooks and \`skip\`. \`Out\` types
+ * \`scenario.context\` inside the hooks.
+ */
+type PikkuScenarioLifecycleConfig<In, Out> = {
+  /**
+   * Runs before the scenario body. Same signature as \`func\`, but its return
+   * value is discarded — a hook is setup, not a step, so it is never recorded
+   * on the ladder. Throwing skips the body and fails the run; \`after\` still
+   * runs.
+   */
+  before?: PikkuFunctionScenario<In, void, Out>
+  /**
+   * Always runs after the scenario body, in a \`finally\`, whether it passed or
+   * failed. Throwing fails a run that would otherwise have passed; on an
+   * already-failed run it attaches as the \`cause\` and never replaces the
+   * original error. Reads \`scenario.context\` for whatever the body managed to
+   * record before it stopped.
+   */
+  after?: PikkuFunctionScenario<In, void, Out>
+  /**
+   * Why this scenario is held out of a default run, stated where the scenario
+   * is. The scenario still appears in the plan and is reported as skipped
+   * rather than quietly omitted; naming it directly with \`--flows\` runs it
+   * anyway.
+   */
+  skip?: string
+}
+
 type PikkuScenarioConfigWithSchema<
   InputSchema extends StandardSchemaV1 | undefined = undefined,
   OutputSchema extends StandardSchemaV1 | undefined = undefined
@@ -184,43 +214,10 @@ ${SHARED_CONFIG_FIELDS}
     InputSchema extends StandardSchemaV1 ? InferSchemaOutput<InputSchema> : unknown,
     OutputSchema extends StandardSchemaV1 ? InferSchemaOutput<OutputSchema> : unknown
   >
-  /**
-   * Runs before the scenario body. Same signature as \`func\`, but its return
-   * value is discarded — a hook is setup, not a step, so it is never recorded
-   * on the ladder. Throwing skips the body and fails the run; \`after\` still
-   * runs.
-   */
-  before?: PikkuScenarioHook<InputSchema, OutputSchema>
-  /**
-   * Always runs after the scenario body, in a \`finally\`, whether it passed or
-   * failed. Throwing fails a run that would otherwise have passed; on an
-   * already-failed run it attaches as the \`cause\` and never replaces the
-   * original error. Reads \`scenario.context\` for whatever the body managed to
-   * record before it stopped.
-   */
-  after?: PikkuScenarioHook<InputSchema, OutputSchema>
-  /**
-   * Why this scenario is held out of a default run, stated where the scenario
-   * is. The scenario still appears in the plan and is reported as skipped
-   * rather than quietly omitted; naming it directly with \`--flows\` runs it
-   * anyway.
-   */
-  skip?: string
-}
-
-/**
- * The scenario-only config fields of the non-schema overload, so
- * \`pikkuScenario<In, Out>({ ... })\` accepts the same \`before\` / \`after\` /
- * \`skip\` as the schema form.
- */
-type PikkuScenarioLifecycleConfig<In, Out> = {
-  /** Runs before the scenario body; see the schema form. */
-  before?: PikkuFunctionScenario<In, void, Out>
-  /** Always runs after the scenario body; see the schema form. */
-  after?: PikkuFunctionScenario<In, void, Out>
-  /** Why this scenario is held out of a default run; see the schema form. */
-  skip?: string
-}
+} & PikkuScenarioLifecycleConfig<
+  InputSchema extends StandardSchemaV1 ? InferSchemaOutput<InputSchema> : unknown,
+  OutputSchema extends StandardSchemaV1 ? InferSchemaOutput<OutputSchema> : unknown
+>
 
 /**
  * A scenario lifecycle hook: the scenario's own \`(services, data, wire)\`

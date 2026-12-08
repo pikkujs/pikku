@@ -41,8 +41,8 @@ const hookTypes = (): string => {
   return source.slice(start, end).replace(/\\`/g, '`').replace(/\\\$/g, '$')
 }
 
-/** The scenario-only config fields of the generic (non-schema) overload. */
-const lifecycleTypes = (): string => {
+/** A slice of the serializer source, un-escaped back to its emitted form. */
+const emitted = (from: string, to: string): string => {
   const source = readFileSync(
     join(
       HERE,
@@ -50,11 +50,22 @@ const lifecycleTypes = (): string => {
     ),
     'utf-8'
   )
-  const start = source.indexOf('type PikkuScenarioLifecycleConfig')
-  const end = source.indexOf('/**\n * A scenario lifecycle hook:')
-  assert.ok(start > 0 && end > start, 'lifecycle block not found')
+  const start = source.indexOf(from)
+  const end = source.indexOf(to, start)
+  assert.ok(start > 0 && end > start, `block not found: ${from}`)
   return source.slice(start, end).replace(/\\`/g, '`').replace(/\\\$/g, '$')
 }
+
+/** The lifecycle fields every scenario config shares. */
+const lifecycleTypes = (): string =>
+  emitted('/**\n * The lifecycle fields', 'type PikkuScenarioConfigWithSchema<')
+
+/** The generic (non-schema) overload and its implementation, as emitted. */
+const genericOverload = (): string =>
+  emitted(
+    'export function pikkuScenario<In, Out = unknown>(',
+    "return typeof func === 'function' ? { func } : func\n}"
+  ) + "return typeof func === 'function' ? { func } : func\n}"
 
 const PRELUDE = `
 type StandardSchemaV1 = { readonly '~standard': unknown }
@@ -78,8 +89,16 @@ type PikkuFunctionScenario<In = unknown, Out = never, Ctx = Out> = (
   wire: ScenarioWire<Ctx>
 ) => Promise<Out>
 
+type PikkuFunctionConfig<In, Out, _Wires, Func = (...args: any[]) => unknown> = {
+  func: Func
+  title?: string
+  __in?: In
+  __out?: Out
+}
+
 ${lifecycleTypes()}
 ${hookTypes()}
+${genericOverload()}
 `
 
 const typeErrors = (body: string): string[] => {
@@ -198,10 +217,10 @@ describe('pikkuScenarioHook', () => {
     )
   })
 
-  test('the generic overload config accepts skip, before and after', () => {
+  test('the generic pikkuScenario overload accepts skip, before and after', () => {
     assert.deepEqual(
       typeErrors(`
-        const config: PikkuScenarioLifecycleConfig<{ name: string }, { id: string }> = {
+        export const scenario = pikkuScenario<{ name: string }, { id: string }>({
           skip: 'needs a live Stripe account',
           before: async (_services, data) => {
             void data.name
@@ -209,10 +228,40 @@ describe('pikkuScenarioHook', () => {
           after: async (_services, _data, { scenario }) => {
             void scenario.context.id
           },
-        }
-        void config
+          func: async (_services, data) => ({ id: data.name }),
+        })
+        void scenario
       `),
       []
+    )
+  })
+
+  test('the generic overload still rejects a field it does not declare', () => {
+    const errors = typeErrors(`
+      export const scenario = pikkuScenario<{ name: string }, { id: string }>({
+        skepp: 'typo',
+        func: async (_services, data) => ({ id: data.name }),
+      })
+    `)
+    assert.ok(
+      errors.some((e) => e.includes('skepp')),
+      errors.join(' | ')
+    )
+  })
+
+  test('the lifecycle fields type hooks against the scenario input and output', () => {
+    const errors = typeErrors(`
+      const config: PikkuScenarioLifecycleConfig<{ name: string }, { id: string }> = {
+        skip: 'held out',
+        before: async (_services, data) => {
+          void data.nmae
+        },
+      }
+      void config
+    `)
+    assert.ok(
+      errors.some((e) => e.includes('nmae')),
+      errors.join(' | ')
     )
   })
 })
