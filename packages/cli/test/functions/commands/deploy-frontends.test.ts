@@ -114,7 +114,7 @@ describe('assertFrontendSupported', () => {
       () => assertFrontendSupported(frontend('ssr', false), standalone),
       {
         message:
-          "Frontend 'web' (kind ssr) cannot deploy to provider 'standalone': no ssr frontend support. Set frontends.web.deploy.provider to a provider that supports it, or deploy: false.",
+          "Frontend 'web' (kind ssr) cannot deploy to provider 'standalone': no ssr frontend support (it supports: spa, static). Set frontends.web.deploy.provider to a provider that supports ssr, or deploy: false.",
       }
     )
   })
@@ -125,7 +125,7 @@ describe('assertFrontendSupported', () => {
         assertFrontendSupported(frontend('spa', true), {
           name: 'cloudflare',
         } as never),
-      /no spa frontend support/
+      /no spa frontend support \(it hosts no frontends\)/
     )
   })
 
