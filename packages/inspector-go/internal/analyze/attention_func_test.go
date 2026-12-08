@@ -6,6 +6,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/pikkujs/pikku/packages/inspector-go/internal/diag"
 	"github.com/pikkujs/pikku/packages/inspector-go/internal/protocol"
 )
 
@@ -39,9 +40,15 @@ func TestAttentionFuncMeta(t *testing.T) {
 	root, files := classificationRequest(t, dir)
 	res, err := Run(protocol.Request{RouteFiles: files, Options: protocol.Options{
 		RootDir: root, Tsconfig: root + "/tsconfig.json",
+		SchemaConfig: &protocol.SchemaConfig{Tsconfig: root + "/tsconfig.json"},
 	}}, nil)
 	if err != nil {
 		t.Fatal(err)
+	}
+	for _, d := range res.Diagnostics {
+		if d.Code == diag.GeneratedSchemaHasUnknown {
+			t.Errorf("a score-only attention func passes: %s", d.Message)
+		}
 	}
 	m := res.State.Functions.Meta.At("healthAttention")
 	if m == nil {

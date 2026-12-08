@@ -441,6 +441,7 @@ func (s *Context) addFunctions(node *ast.Node) {
 	case isAttention:
 		outputNames = []string{capitalized + "Output"}
 		tm.AddCustomType(outputNames[0], "{ score: number; verdict?: unknown; reason?: string; impact?: number; since?: string } | null", nil)
+		s.declareUnknown(outputNames[0], ".verdict")
 	case outputSchemaRef != nil:
 		outputNames = []string{capitalized + "Output"}
 		s.State.SchemaLookup.Set(outputNames[0], *outputSchemaRef)

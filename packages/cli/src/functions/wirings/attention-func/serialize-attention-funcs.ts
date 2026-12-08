@@ -67,8 +67,10 @@ export const readAttentionFuncs = (
       })
       continue
     }
-    const declared = /(?:^|[\s,])timeout\s*(?::([^,]*))?(?=,|\s*$)/.exec(object)
-    const timeout = declared ? Number(declared[1]?.replace(/[\s_]/g, '')) : 0
+    // A property position only: `func: timeout` declares no timeout.
+    const declared =
+      /(?:^|,)\s*(['"]?)timeout\1\s*(?::([^,]*))?(?=,|\s*$)/.exec(object)
+    const timeout = declared ? Number(declared[2]?.replace(/[\s_]/g, '')) : 0
     if (declared && !(timeout >= 1)) {
       problems.push({
         file,

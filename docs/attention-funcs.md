@@ -81,7 +81,7 @@ interface AttentionResultStore {
 
 `updatedAt` on each result is how fresh it is.
 
-With more than one instance or worker, results have to be shared. `@pikku/kysely` has `KyselyAttentionResultStore` (the `pikku_attention` table, written into migrations when `attentionResults` is used), which `pikku dev` and `pikku serve` provide when the project has a database. They do not provide a `leaseService`; give one yourself, such as `KyselyLeaseService`, so two instances never check the same project and widget at once:
+With more than one instance or worker, results have to be shared. `@pikku/kysely` has `KyselyAttentionResultStore` (the `pikku_attention` table, written into migrations when `attentionResults` is used), which `pikku dev` and `pikku serve` provide when the project has a database. They do not provide a `leaseService`; give one yourself, such as `KyselyLeaseService`, so two instances' timers do not check the same project and widget at once, unless a check outlives its lease (its timeout plus 30 seconds):
 
 ```typescript
 attentionResults: new KyselyAttentionResultStore(kysely),
@@ -103,7 +103,7 @@ The same `scaffold.attention` generates both as exposed functions the host calls
 
 ## Tuning
 
-A check is cut off if it hangs, and only a few run at once across the process. None of that is fixed in code: set these variables, set `config.attention`, or leave them for the defaults. The order is variable, then `config.attention`, then default; a blank or out-of-range value counts as unset. `scaffold.attention` declares the variables, so they are listed in Studio and validated.
+A check on the timer is cut off if it hangs, and only a few run at once across the process. Neither applies to `refreshAttention`: it waits for the func, and takes no slot or lease. None of that is fixed in code: set these variables, set `config.attention`, or leave them for the defaults. The order is variable, then `config.attention`, then default; a blank or out-of-range value counts as unset. `scaffold.attention` declares the variables, so they are listed in Studio and validated.
 
 | Variable                        | Default  | What it does                                                                     |
 | ------------------------------- | -------- | -------------------------------------------------------------------------------- |

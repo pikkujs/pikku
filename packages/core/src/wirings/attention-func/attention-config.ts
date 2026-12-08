@@ -1,6 +1,9 @@
 /** How attention checks run. Every field is optional in `config.attention`. */
 export type AttentionConfig = {
-  /** The most one check on the timer may take, in milliseconds, whatever `every` says. */
+  /**
+   * The most one check on the timer may take, in milliseconds, whatever `every`
+   * says. A func that declares its own `timeout` uses that instead.
+   */
   checkMaxTimeoutMs: number
   /** How many checks the timer runs at once. */
   refreshConcurrency: number
@@ -49,12 +52,12 @@ export const attentionSettings = async (
     } catch {
       // An unreadable store counts as unset.
     }
+    // Only numbers and numeric text: `true` would otherwise read as 1.
     const candidates = [
-      variable === undefined ||
-      variable === null ||
-      (typeof variable === 'string' && variable.trim() === '')
-        ? undefined
-        : Number(variable),
+      typeof variable === 'number' ||
+      (typeof variable === 'string' && variable.trim() !== '')
+        ? Number(variable)
+        : undefined,
       fromConfig[key],
     ]
     for (const candidate of candidates) {

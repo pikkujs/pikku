@@ -71,7 +71,7 @@ const known = <Entry>(
   widgets: Record<string, Entry>,
   widget: string
 ): Entry => {
-  const entry = widgets[widget]
+  const entry = Object.hasOwn(widgets, widget) ? widgets[widget] : undefined
   if (entry === undefined) {
     throw new Error(
       `No attention func is registered for widget '${widget}'. Declared: ${Object.keys(widgets).join(', ') || 'none'}`
@@ -124,7 +124,9 @@ const checkProject = async (
 /** The app's services, as the scheduler runs with them, over the ones the caller holds. */
 const appServices = (services: any) => {
   const app = pikkuState(null, 'package', 'singletonServices')
-  return app ? { ...services, ...app } : services
+  if (!app) return services
+  const { attentionResults } = services
+  return { ...services, ...app, ...(attentionResults && { attentionResults }) }
 }
 
 /**
@@ -212,16 +214,17 @@ const claimCheck = async (
   )
   if (!lease) return undefined
   const release = () => leases.release(lease)
-  if (
-    !isDue(
+  let due = false
+  try {
+    due = isDue(
       await attentionResultStore(services).get(projectKey, widget),
       interval
     )
-  ) {
-    await release()
-    return undefined
+  } finally {
+    // A lease nobody will check under is given back, read failure included.
+    if (!due) await release()
   }
-  return { release }
+  return due ? { release } : undefined
 }
 
 /** Checks queued or running in this process, so a later tick does not start them again. */
@@ -328,9 +331,19 @@ export const refreshDueAttention = async (
       for (const projectKey of await store.projectKeys(widget)) {
         const key = `${widget}\u0000${projectKey}`
         if (inFlight.has(key)) continue
-        if (!isDue(await store.get(projectKey, widget), interval)) continue
-        if (inFlight.has(key)) continue
+        // Taken before the read, so an overlapping tick cannot act on the same
+        // stale run.
         inFlight.add(key)
+        let due = false
+        try {
+          due = isDue(await store.get(projectKey, widget), interval)
+        } catch (error) {
+          logFailure(widget, error)
+        }
+        if (!due) {
+          inFlight.delete(key)
+          continue
+        }
         checks.push(
           (async () => {
             await takeSlot(settings.refreshConcurrency)
