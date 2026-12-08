@@ -7,6 +7,7 @@ import { PikkuFetchHTTPResponse } from '@pikku/core/http'
 import { runLocalChannel } from '@pikku/core/channel/local'
 import { pikkuState } from '@pikku/core/state'
 import {
+  auditedStoresClosed,
   closedStamps,
   createConfig,
   createSingletonServices,
@@ -86,11 +87,13 @@ describe('wire services verifier', () => {
     assert.equal((await send('plain')).stamp, plain.stamp)
     assert.equal(wireServicesBuilt(), built)
 
+    const closed = auditedStoresClosed()
     for (const calls of [1, 2]) {
       const audited = await send('audited')
       assert.equal(audited.greeting, 'Audited hello, channel!')
       assert.equal(audited.stamp, plain.stamp)
       assert.equal(wireServicesBuilt(), built + calls)
+      assert.equal(auditedStoresClosed(), closed + calls)
     }
     assert.ok(!closedStamps.includes(plain.stamp))
 

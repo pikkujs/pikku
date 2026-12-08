@@ -994,6 +994,9 @@ func (s *Context) spreadAudit(expr *ast.Node, before *AuditMeta) *AuditMeta {
 		}
 		return before
 	}
+	if !alwaysSet && before != nil {
+		durabilities = append(durabilities, before.Durability)
+	}
 	if slices.Contains(durabilities, "best-effort") {
 		return &AuditMeta{Durability: "best-effort"}
 	}

@@ -64,6 +64,8 @@ export const createSingletonServices = pikkuServices(
 let wireServicesBuildCount = 0
 export const wireServicesBuilt = (): number => wireServicesBuildCount
 export const closedStamps: string[] = []
+let auditedStoreCloseCount = 0
+export const auditedStoresClosed = (): number => auditedStoreCloseCount
 
 const createStamp = () => {
   const id = crypto.randomUUID()
@@ -83,7 +85,10 @@ export const createWireServices = pikkuWireServices(
     // As an audit factory wraps kysely: it replaces a singleton.
     return {
       requestStamp,
-      greetingStore: { greet: (name: string) => `Audited hello, ${name}!` },
+      greetingStore: {
+        greet: (name: string) => `Audited hello, ${name}!`,
+        close: () => void auditedStoreCloseCount++,
+      },
     }
   }
 )
