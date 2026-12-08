@@ -2555,6 +2555,20 @@
         "@types/node": "^26",
       },
     },
+    "verifiers/deploy-mesh": {
+      "name": "@pikku/verifiers-deploy-mesh",
+      "devDependencies": {
+        "@pikku/cli": "workspace:*",
+        "@pikku/cloudflare": "workspace:*",
+        "@pikku/core": "workspace:*",
+        "@pikku/deploy-cloudflare": "workspace:*",
+        "@pikku/jose": "workspace:*",
+        "@pikku/schema-cfworker": "workspace:*",
+        "@standard-schema/spec": "^1.1.0",
+        "@types/node": "^26",
+        "zod": "^4",
+      },
+    },
     "verifiers/deploy-serverless": {
       "name": "@pikku/verifiers-deploy-serverless",
       "devDependencies": {
@@ -4398,6 +4412,8 @@
     "@pikku/verifiers-deploy-cloudflare": ["@pikku/verifiers-deploy-cloudflare@workspace:verifiers/deploy-cloudflare"],
 
     "@pikku/verifiers-deploy-grouping": ["@pikku/verifiers-deploy-grouping@workspace:verifiers/deploy-grouping"],
+
+    "@pikku/verifiers-deploy-mesh": ["@pikku/verifiers-deploy-mesh@workspace:verifiers/deploy-mesh"],
 
     "@pikku/verifiers-deploy-serverless": ["@pikku/verifiers-deploy-serverless@workspace:verifiers/deploy-serverless"],
 

@@ -5,6 +5,7 @@ import { defineCollections } from '@pikku/core/collections'
  * Outside `db/`, so `pikku all` generates no collections functions for the shop: the
  * shop's tsconfig still compiles it.
  */
+// @snippet start tablesDeclaration
 const tables = defineTables({
   article: {
     columns: {
@@ -16,6 +17,7 @@ const tables = defineTables({
     },
   },
 })
+// @snippet end tablesDeclaration
 
 // @snippet start collectionsDeclaration
 export const collections = defineCollections<typeof tables>()({

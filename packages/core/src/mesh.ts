@@ -1,3 +1,4 @@
+import { pikkuState } from './pikku-state.js'
 import type { JWTService } from './services/jwt-service.js'
 import type { SecretService } from './services/secret-service.js'
 import {
@@ -34,6 +35,10 @@ const readMeshSecret = async (
  * Authorization headers carrying a JWT-signed session and `traceparent` for
  * `pikkuMeshAuthMiddleware` on the receiving end. Used by every deployment
  * service regardless of transport (HTTP, Lambda Invoke, service bindings).
+ *
+ * A `jwt` or `secrets` the deployment service was not given is taken from the
+ * app's singleton services at the time of the call: a deploy entry builds its
+ * deployment service before the app has built either.
  */
 export async function buildMeshHeaders(
   jwt: JWTService | undefined,
@@ -47,9 +52,11 @@ export async function buildMeshHeaders(
     ...(traceparent && { traceparent }),
   }
 
-  const secret = await readMeshSecret(secrets)
+  const app = pikkuState(null, 'package', 'singletonServices')
+  const signer = jwt ?? app?.jwt
+  const secret = await readMeshSecret(secrets ?? app?.secrets)
 
-  if (secret && jwt) {
+  if (secret && signer) {
     assertStrongKeyMaterial('PIKKU_MESH_SECRET', secret)
     const sessionEnc = session
       ? await encryptWithKeyMaterial(
@@ -61,7 +68,7 @@ export async function buildMeshHeaders(
           }
         )
       : undefined
-    const token = await jwt.encode(
+    const token = await signer.encode(
       { value: 5, unit: 'minute' },
       {
         aud: 'pikku-mesh',
