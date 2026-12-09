@@ -1,6 +1,6 @@
 {
   "name": "@pikku/bun-server",
-  "version": "0.12.18",
+  "version": "0.12.19",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/pikkujs/pikku.git",
@@ -26,8 +26,8 @@
     "clean": "rm -rf dist tsconfig.tsbuildinfo"
   },
   "peerDependencies": {
-    "@pikku/core": "^0.12.159",
-    "@pikku/modelcontextprotocol": "^0.12.18"
+    "@pikku/core": "^0.12.167",
+    "@pikku/modelcontextprotocol": "^0.12.20"
   },
   "peerDependenciesMeta": {
     "@pikku/modelcontextprotocol": {
@@ -35,8 +35,8 @@
     }
   },
   "devDependencies": {
-    "@pikku/core": "^0.12.159",
-    "@pikku/modelcontextprotocol": "^0.12.18",
+    "@pikku/core": "^0.12.167",
+    "@pikku/modelcontextprotocol": "^0.12.20",
     "@types/bun": "^1.4.5"
   },
   "engines": {
