@@ -9,6 +9,7 @@ export class ExpressPikkuHTTPResponse implements PikkuHTTPResponse {
   #ended = false
   #streaming = false
   #headersFlushed = false
+  #answered = false
 
   constructor(private res: ExpressResponse) {}
 
@@ -16,7 +17,16 @@ export class ExpressPikkuHTTPResponse implements PikkuHTTPResponse {
     return this.#statusCode
   }
 
+  /**
+   * Whether Pikku wrote a response. Headers alone do not count: a request Pikku
+   * does not handle can pass through middleware that sets some.
+   */
+  public get answered(): boolean {
+    return this.#answered
+  }
+
   public status(code: number): this {
+    this.#answered = true
     this.#statusCode = code
     return this
   }
@@ -45,17 +55,20 @@ export class ExpressPikkuHTTPResponse implements PikkuHTTPResponse {
   }
 
   public json(data: unknown): this {
+    this.#answered = true
     this.#body = JSON.stringify(data)
     this.header('Content-Type', 'application/json')
     return this
   }
 
   public send(data: any): this {
+    this.#answered = true
     this.#body = data
     return this
   }
 
   public arrayBuffer(data: any): this {
+    this.#answered = true
     if (this.#streaming) {
       this.#flushHeadersOnce()
       this.res.write(
@@ -78,12 +91,14 @@ export class ExpressPikkuHTTPResponse implements PikkuHTTPResponse {
         'Invalid redirect location: must be a relative path or absolute URL'
       )
     }
+    this.#answered = true
     this.#statusCode = status
     this.header('Location', location)
     return this
   }
 
   public close(): void {
+    this.#answered = true
     this.flush()
     if (!this.#ended) {
       this.#ended = true
@@ -109,6 +124,7 @@ export class ExpressPikkuHTTPResponse implements PikkuHTTPResponse {
   }
 
   public setMode(_mode: 'stream'): void {
+    this.#answered = true
     this.#streaming = true
   }
 
