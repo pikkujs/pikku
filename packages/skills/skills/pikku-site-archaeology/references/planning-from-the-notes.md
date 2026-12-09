@@ -16,7 +16,8 @@ rules of the `pikku-changes` skill, and these on top:
 - **Content is imported by a script, never typed and never seeded for development only.** The importer is
   `artifacts/references/<site>/import.ts`, next to the content it reads (see the pikku-site-clone skill). It takes the
   app's base URL, creates each record through the API the owner area uses (create if missing, skip on conflict, never
-  update, so a rerun changes nothing and never overwrites an edit) and uploads photos to file storage. No app code or
+  update, so a rerun changes nothing and never overwrites an edit; the data change gives each content table a unique
+  `slug` from page path and block, because a create takes no id and only a unique key can conflict) and uploads photos to file storage. No app code or
   config names it. No change writes page text into
   `db/<engine>-dev-seed.sql`, messages or components (`pikku changes done` refuses it), and no change's job is to publish
   or sync content.
