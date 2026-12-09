@@ -133,7 +133,7 @@ the dependency was dropped from the ~100 workspaces that only ever needed a
 compiler binary.
 
 No workspace package depends on TypeScript 6 at runtime. The compiler API is
-reached only through the `pikku-inspect` binary (`@pikku/inspector-go`), which
+reached only through the `pikku-inspect` binary (`@pikku/inspector-go`, or `@pikku/inspector-rs`), which
 is built on typescript-go: the inspector's analysis, `code-edit`'s source scans
 and edits and type-checking, and `n8n-import`'s syntax check are all helpers
 of that binary, and `@pikku/inspector`, `@pikku/code-edit` and
@@ -154,7 +154,7 @@ API.
 
 **The binary owns the compiler API.** Anything that has to parse or
 type-check TypeScript belongs in `packages/inspector-go` as a helper
-(`internal/helpers`, with a wrapper in `src/helpers.ts`), rather than in the
+(`internal/helpers`, with a wrapper in `packages/inspector/src/native/helpers.ts`), rather than in the
 package that wants the answer. There is no second engine and no TypeScript
 reference to diff against; see
 `packages/inspector-go/knowledge/decisions/the-typescript-inspector-engine-is-retired.md`.

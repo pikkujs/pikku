@@ -188,6 +188,15 @@ const PIKKU_MIN_VERSIONS: Record<string, string> = {
   '@pikku/cloudflare': '0.12.20',
 }
 
+// Better Auth is first-class in Pikku, so the oldest supported release is
+// Pikku's to state, not each project's to choose.
+const BETTER_AUTH_MIN_VERSION = '1.7.29'
+
+const VERSION_FLOORS: Record<string, string> = {
+  ...PIKKU_MIN_VERSIONS,
+  'better-auth': BETTER_AUTH_MIN_VERSION,
+}
+
 type Semver = [number, number, number]
 
 // Pull major.minor.patch from a spec, ignoring range prefixes (^ ~ >=),
@@ -473,8 +482,8 @@ export async function runProjectChecks(
     )
   }
 
-  // ── @pikku/* minimum versions ──────────────────────────────────────────
-  // Scan every workspace manifest for @pikku/* deps below the required floor.
+  // ── minimum versions ───────────────────────────────────────────────────
+  // Scan every workspace manifest for deps below the required floor.
   // A stale @pikku/cli hangs `pikku dev`; a stale @pikku/core duplicates
   // pikkuState and 404s every route — both are hard blockers, so error.
   {
@@ -508,7 +517,7 @@ export async function runProjectChecks(
         ...m.peerDependencies,
       }
       for (const [pkg, spec] of Object.entries(deps)) {
-        if (!pkg.startsWith('@pikku/') || !(pkg in PIKKU_MIN_VERSIONS)) continue
+        if (!(pkg in VERSION_FLOORS)) continue
         if (typeof spec !== 'string') continue
         const version = parseSemver(spec) ?? (await installedSemver(root, pkg))
         if (!version) continue
@@ -520,12 +529,15 @@ export async function runProjectChecks(
     }
 
     for (const [pkg, seen] of lowestByPkg) {
-      const floorStr = PIKKU_MIN_VERSIONS[pkg]
+      const floorStr = VERSION_FLOORS[pkg]
       const floor = parseSemver(floorStr)
       if (floor && semverLt(seen.version, floor)) {
+        const isBetterAuth = pkg === 'better-auth'
         e(
-          `pikku-version-below-min-${pkg.replace(/[@/]/g, '-')}`,
-          `${pkg} is ${seen.version.join('.')} (spec "${seen.spec}") — Pikku Studio Cloud requires >= ${floorStr}`,
+          isBetterAuth
+            ? 'better-auth-version-below-min'
+            : `pikku-version-below-min-${pkg.replace(/[@/]/g, '-')}`,
+          `${pkg} is ${seen.version.join('.')} (spec "${seen.spec}") — ${isBetterAuth ? 'Pikku supports' : 'Pikku Studio Cloud requires'} >= ${floorStr}`,
           seen.manifest,
           lines(
             `Bump ${pkg} to ^${floorStr} (or newer) and reinstall:`,

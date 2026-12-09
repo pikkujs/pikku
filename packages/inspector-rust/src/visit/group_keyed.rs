@@ -12,7 +12,7 @@ use super::util_shared::{JsObject, definition_call, strs_value};
 use super::{Context, Phase, Registry, Visitor, order};
 use crate::diag::codes;
 use crate::state::{Record, SchemaRef};
-use crate::tsutil::{self, file_name_of, source_file_of};
+use crate::tsutil::{self, file_name_of, node_text, source_file_of};
 
 /// add-keyed-wiring.ts `KeyedWiringConfig`; the target is where it records.
 #[derive(Clone, Copy)]
@@ -67,6 +67,12 @@ pub fn register(r: &mut Registry) {
         order: order::ADD_KEY_PAIR,
         visit: |c, n| c.visit_key_pair(n),
     });
+    r.register(Visitor {
+        name: "addCache",
+        phase: Phase::Routes,
+        order: order::ADD_CACHE,
+        visit: |c, n| c.visit_cache(n),
+    });
 }
 
 /// Go `keyPairFields`: the properties of defineKeyPair that reach the state, in
@@ -87,6 +93,44 @@ fn valid_duration(v: &str) -> bool {
 fn duration_re() -> Regex {
     Regex::new(r"^([0-9]+)(ms|milliseconds?|s|sec|seconds?|m|min|minutes?|h|hour|hours?|d|day|days?|w|week|weeks?|y|year|years?)$")
         .unwrap()
+}
+
+fn cache_prefix_re() -> Regex {
+    Regex::new(r"^[A-Za-z0-9._-]+$").unwrap()
+}
+
+/// Go `cacheMinTTLSeconds`: CACHE_MIN_TTL_SECONDS in @pikku/core/cache.
+const CACHE_MIN_TTL_SECONDS: i64 = 60;
+
+/// Go `maxSafeInteger`: Number.MAX_SAFE_INTEGER.
+const MAX_SAFE_INTEGER: i64 = 9007199254740991;
+
+/// Go `durationUnitSeconds`: parseDurationString's units in seconds; 0 marks milliseconds.
+fn duration_unit_seconds(unit: &str) -> i64 {
+    match unit {
+        "ms" | "millisecond" | "milliseconds" => 0,
+        "s" | "sec" | "second" | "seconds" => 1,
+        "m" | "min" | "minute" | "minutes" => 60,
+        "h" | "hour" | "hours" => 60 * 60,
+        "d" | "day" | "days" => 60 * 60 * 24,
+        "w" | "week" | "weeks" => 60 * 60 * 24 * 7,
+        _ => 31557600,
+    }
+}
+
+/// Go `durationSeconds`: a duration string in whole seconds; `None` when it is
+/// not one, is not a whole number of seconds or does not fit.
+fn duration_seconds(v: &str) -> Option<i64> {
+    let caps = duration_re().captures(v)?;
+    let n: i64 = caps[1].parse().ok()?;
+    let unit = duration_unit_seconds(&caps[2]);
+    if unit == 0 {
+        return if n % 1000 == 0 { Some(n / 1000) } else { None };
+    }
+    if n > MAX_SAFE_INTEGER / unit {
+        return None;
+    }
+    Some(n * unit)
 }
 
 impl Context<'_> {
@@ -215,6 +259,109 @@ impl Context<'_> {
         }
         o.set_str("sourceFile", &source_file);
         self.state.key_pairs.definitions.push(o.raw());
+    }
+
+    /// Go `visitCache`: `defineCache({...})` with its ttl normalised to seconds.
+    fn visit_cache(&mut self, node: P<Node>) {
+        let Some(obj) = definition_call(node, "defineCache") else { return };
+        if let Some(p) = tsutil::find_property_assignment(obj, "prefix") {
+            let init = p.initializer().unwrap();
+            if !ast::is_string_literal(init) && !ast::is_no_substitution_template_literal(init) {
+                self.log.critical(
+                    codes::NON_LITERAL_WIRE_NAME,
+                    format!(
+                        "Cache has a non-literal 'prefix': `{}`. The inspector reads it statically from source, so inline the literal instead, e.g. prefix: 'categories'.",
+                        node_text(init)
+                    ),
+                );
+                return;
+            }
+        }
+        let prefix = tsutil::get_property_value(obj, "prefix");
+        if !prefix.truthy() {
+            self.log.critical(codes::MISSING_NAME, "Cache is missing the required 'prefix' property.".to_string());
+            return;
+        }
+        let prefix_value = prefix.as_string();
+        let label = format!("Cache '{prefix_value}'");
+        if !cache_prefix_re().is_match(&prefix_value) {
+            self.log.critical(codes::INVALID_VALUE, format!("{label} has an invalid 'prefix': it may only hold letters, digits, '.', '_' and '-'."));
+            return;
+        }
+        let (schema_ident, schema_file) = self.schema_property(obj);
+        let Some(schema_ident) = schema_ident.filter(|_| !schema_file.is_empty()) else {
+            self.log.critical(codes::MISSING_NAME, format!("{label} is missing the required 'schema' property or schema is not a variable reference."));
+            return;
+        };
+        let Some(ttl) = self.cache_ttl(obj, &label) else { return };
+
+        let source_file = file_name_of(node).to_string();
+        self.state.caches.files.add(source_file.clone());
+
+        let vendor = self.detect_schema_vendor_or_error(schema_ident, &label, &schema_file);
+        if vendor.is_empty() {
+            return;
+        }
+        let lookup_name = format!("CacheSchema_{prefix_value}");
+        if let Some(prev) = self.state.schema_lookup.get(&lookup_name) {
+            if prev.variable_name != schema_ident.text() || prev.source_file != schema_file {
+                let msg = format!(
+                    "{label} is declared with different schemas: '{}' in {} and '{}' in {}. Caches sharing a prefix must use the same schema.",
+                    prev.variable_name,
+                    prev.source_file,
+                    schema_ident.text(),
+                    schema_file
+                );
+                self.log.critical(codes::INVALID_VALUE, msg);
+                return;
+            }
+        }
+        self.state.schema_lookup.set(
+            lookup_name.clone(),
+            SchemaRef { variable_name: schema_ident.text().to_string(), source_file: schema_file, vendor },
+        );
+
+        let mut o = JsObject::new();
+        o.set_str("prefix", &prefix_value);
+        o.set("ttl", Some(Value::from(ttl)));
+        o.set_str("schema", &lookup_name);
+        o.set("description", or_undefined(&tsutil::get_property_value(obj, "description")));
+        o.set_str("sourceFile", &source_file);
+        self.state.caches.definitions.push(o.raw());
+    }
+
+    /// Go `cacheTTL`: `ttl`, a duration literal or a whole number of seconds,
+    /// as seconds of at least CACHE_MIN_TTL_SECONDS.
+    fn cache_ttl(&mut self, obj: P<Node>, label: &str) -> Option<i64> {
+        let Some(p) = tsutil::find_property_assignment(obj, "ttl") else {
+            self.log.critical(codes::MISSING_NAME, format!("{label} is missing the required 'ttl' property."));
+            return None;
+        };
+        let init = p.initializer().unwrap();
+        let seconds = if ast::is_string_literal(init) || ast::is_no_substitution_template_literal(init) {
+            let Some(v) = duration_seconds(init.text()) else {
+                self.log.critical(codes::INVALID_VALUE, format!("{label} has an invalid 'ttl': '{}'. Use a duration like '5min' or '1hour', or a whole number of seconds.", init.text()));
+                return None;
+            };
+            v
+        } else if ast::is_numeric_literal(init) {
+            let f = tsutil::get_property_value(obj, "ttl").num;
+            match f {
+                Some(f) if f == f.trunc() && f <= MAX_SAFE_INTEGER as f64 => f as i64,
+                _ => {
+                    self.log.critical(codes::INVALID_VALUE, format!("{label} has an invalid 'ttl': {}. A number is a whole number of seconds.", init.text()));
+                    return None;
+                }
+            }
+        } else {
+            self.log.critical(codes::INVALID_VALUE, format!("{label} has a non-literal 'ttl': `{}`. Inline a duration like '5min' or a whole number of seconds.", node_text(init)));
+            return None;
+        };
+        if seconds < CACHE_MIN_TTL_SECONDS {
+            self.log.critical(codes::INVALID_VALUE, format!("{label} has a 'ttl' of {seconds} seconds. The shortest a cache entry may live is {CACHE_MIN_TTL_SECONDS} seconds."));
+            return None;
+        }
+        Some(seconds)
     }
 
     /// `visitCredential` ports add-credential.ts.

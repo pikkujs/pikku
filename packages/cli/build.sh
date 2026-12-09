@@ -300,6 +300,14 @@ if [ -n "$binary_targets" ]; then
   # Skipping would look like success and publish a release without its binaries.
   command -v bun >/dev/null 2>&1 || { echo "bun is required to compile the CLI binaries" >&2; exit 1; }
 
+  # bun embeds the codemod engine's native module for a target only when that
+  # platform's package is installed, and an install keeps just this machine's.
+  # Without the others a cross-compiled binary has no engine and `pikku update`
+  # fails there at the first codemod.
+  if [ "$PIKKU_CLI_BINARIES" = all ]; then
+    (cd ../.. && bun install --frozen-lockfile --os='*' --cpu='*')
+  fi
+
   echo "Building native CLI binaries ($PIKKU_CLI_BINARIES)..."
   mkdir -p release/binaries
 

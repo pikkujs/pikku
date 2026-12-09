@@ -2,7 +2,7 @@
  * Find and process first match workflow
  */
 
-import { pikkuWorkflowFunc } from '../../../.pikku/workflow/pikku-workflow-types.gen.js'
+import { pikkuWorkflowFunc } from '#pikku/workflow/pikku-workflow-types.gen.js'
 
 export const findFirstMatchWorkflow = pikkuWorkflowFunc<
   { candidates: Array<{ id: string; score: number; available: boolean }> },

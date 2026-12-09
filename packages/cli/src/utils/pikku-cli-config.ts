@@ -28,6 +28,7 @@ import {
   defaultScaffoldDir,
 } from './project-packages.js'
 import { PikkuCLIConfigError } from './pikku-cli-config-error.js'
+import { assertAddonScaffoldsNothing } from './assert-addon-scaffolds-nothing.js'
 import { assertKnownConfigKeys } from './config-keys.js'
 import { assertContentConfig } from './content-buckets.js'
 import { normalizeEnvironments } from './normalize-environments.js'
@@ -261,15 +262,21 @@ export const resolveFrontends = (
     const { serve, ...rest } = frontend
     let resolvedServe: { urlPrefix: string; spaFallback: boolean } | undefined
     if (serve) {
-      const urlPrefix = serve.urlPrefix ?? '/'
+      const options = serve === true ? {} : serve
+      const urlPrefix = options.urlPrefix ?? '/'
       if (!urlPrefix.startsWith('/')) {
         throw new PikkuCLIConfigError(
           `frontends.${name}.serve.urlPrefix must start with "/" — got "${urlPrefix}"`
         )
       }
+      if (frontend.kind === 'ssr' && urlPrefix !== '/') {
+        throw new PikkuCLIConfigError(
+          `frontends.${name}.serve.urlPrefix must be "/" for a frontend of kind "ssr", which renders every unclaimed path — got "${urlPrefix}"`
+        )
+      }
       resolvedServe = {
         urlPrefix: urlPrefix === '/' ? '/' : urlPrefix.replace(/\/+$/, ''),
-        spaFallback: serve.spaFallback ?? true,
+        spaFallback: options.spaFallback ?? true,
       }
       served.push(name)
     }
@@ -513,6 +520,7 @@ const assertBackendsDeclared = (
   assertMetaLocaleNotSpelledLocale(config)
   assertKnownConfigKeys(config, file)
   assertContentConfig(config, file)
+  assertAddonScaffoldsNothing(config, file)
 
   // An addon is a package other projects wire, not a server; it builds no backend.
   // A main or addon package of a root project is run for that root,
@@ -929,6 +937,7 @@ const _getPikkuCLIConfig = async (
       analytics: 'analyticsFile',
       cors: 'corsFile',
       featureFlags: 'featureFlagsFile',
+      attention: 'attentionFunctionsFile',
       otlpRuns: 'otlpRunsFile',
       agent: 'publicAgentFile',
       admin: 'adminFunctionsFile',
@@ -1041,6 +1050,20 @@ const _getPikkuCLIConfig = async (
       result.analyticsOriginFile = join(
         dirname(result.analyticsFile),
         'analytics-origin.gen.ts'
+      )
+    }
+    if (result.scaffold?.attention && !result.attentionFunctionsFile) {
+      result.attentionFunctionsFile = join(
+        resolvedScaffoldDir,
+        'attention',
+        'attention.gen.ts'
+      )
+    }
+    // Beside the functions: the generated import reaches it as a sibling.
+    if (result.scaffold?.attention && result.attentionFunctionsFile) {
+      result.attentionSchemasFile = join(
+        dirname(result.attentionFunctionsFile),
+        'attention.schemas.gen.ts'
       )
     }
     if (result.scaffold?.featureFlags && !result.featureFlagsFile) {
@@ -1723,6 +1746,15 @@ const _getPikkuCLIConfig = async (
       )
     }
 
+    // Caches (typed wrapper for CacheService)
+    const cachesDir = join(result.outDir, 'caches')
+    if (!result.cachesFile) {
+      result.cachesFile = join(cachesDir, 'pikku-caches.gen.ts')
+    }
+    if (!result.cachesMetaJsonFile) {
+      result.cachesMetaJsonFile = join(cachesDir, 'pikku-caches-meta.gen.json')
+    }
+
     const webhooksDir = join(result.outDir, 'webhooks')
     if (!result.outgoingWebhooksFile) {
       result.outgoingWebhooksFile = join(
@@ -1810,13 +1842,6 @@ const _getPikkuCLIConfig = async (
 
     if (result.frontends) {
       result.frontends = resolveFrontends(result.frontends, result.configDir)
-    }
-
-    if (result.emailTemplatesDir && !isAbsolute(result.emailTemplatesDir)) {
-      result.emailTemplatesDir = join(
-        result.configDir,
-        result.emailTemplatesDir
-      )
     }
 
     if (result.authFile && !isAbsolute(result.authFile)) {

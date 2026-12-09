@@ -83,14 +83,16 @@ func extractAllServices(st *state.State) {
 }
 
 // markSingletonServicesOnly marks the functions that never read a wire
-// service, so the runner can skip createWireServices for them.
+// service, so the runner can skip createWireServices for them. An audited
+// function is never marked: the factory may wrap a singleton, such as kysely,
+// to record its writes.
 func markSingletonServicesOnly(st *state.State, wireServices map[string]bool) {
 	st.Functions.Meta.Each(func(_ string, meta *state.FunctionMeta) {
 		if meta == nil {
 			return
 		}
 		usesWire := slices.ContainsFunc(meta.Services.Services, func(s string) bool { return wireServices[s] })
-		if meta.Services.Optimized && !usesWire {
+		if meta.Services.Optimized && !usesWire && meta.Audit == nil {
 			t := true
 			meta.SingletonServicesOnly = &t
 		} else {

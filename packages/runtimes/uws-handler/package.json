@@ -1,6 +1,6 @@
 {
   "name": "@pikku/uws-handler",
-  "version": "0.12.13",
+  "version": "0.12.14",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/pikkujs/pikku.git",
@@ -32,7 +32,7 @@
     "clean": "rm -rf dist tsconfig.tsbuildinfo"
   },
   "peerDependencies": {
-    "@pikku/core": "^0.12.159",
+    "@pikku/core": "^0.12.167",
     "uWebSockets.js": "*"
   },
   "peerDependenciesMeta": {
@@ -41,8 +41,8 @@
     }
   },
   "dependencies": {
-    "cookie": "^2.0.1",
-    "picoquery": "^2.5.0"
+    "cookie": "^2.0.2",
+    "picoquery": "^3.0.1"
   },
   "engines": {
     "node": ">=24"

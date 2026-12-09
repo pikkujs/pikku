@@ -133,7 +133,7 @@ export const wireWorkflowQueueWorkers = ({
 /**
  * Mirrors the inspector, which generates a `wf-orchestrator-*` queue for every
  * workflow graph with nodes except a scenario. A workflow registered at runtime
- * (an attention func's refresh) has no nodes and runs on the shared queue.
+ * has no nodes and runs on the shared queue.
  */
 const hasGeneratedOrchestratorQueue = (meta: WorkflowRuntimeMeta): boolean =>
   !!meta.nodes && meta.source !== 'scenario'

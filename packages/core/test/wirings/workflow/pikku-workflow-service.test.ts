@@ -133,7 +133,7 @@ describe('pikku-workflow-service per-workflow queue warning', () => {
 
   test('does not warn for workflows the inspector gives no queue: runtime-registered ones and scenarios', () => {
     const warnings = setup([
-      { name: 'attention.health.verdict' },
+      { name: 'runtime.registered' },
       { ...graphWorkflow('signupScenario'), source: 'scenario' },
     ])
 

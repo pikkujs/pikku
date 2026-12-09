@@ -11,7 +11,9 @@ import {
   resolveVirtualUserSignIn,
 } from '@pikku/better-auth'
 
+import { fillMissing } from '../../src/functions/commands/dev-env.js'
 import {
+  closeDevVirtualUserSignIn,
   disableDevVirtualUserSignIn,
   enableDevVirtualUserSignIn,
   setDevVirtualUserApiUrl,
@@ -134,5 +136,17 @@ describe('pikku serve refusing virtual user sign-in', () => {
     disableDevVirtualUserSignIn(recordingLogger() as any)
 
     assert.equal(resolveVirtualUserSignIn().enabled, true)
+  })
+})
+
+describe('pikku dev reachable from other machines', () => {
+  beforeEach(clearEnv)
+  afterEach(clearEnv)
+
+  test('a .env merged later cannot reopen sign-in', () => {
+    closeDevVirtualUserSignIn()
+    fillMissing(process.env, { [DEV_VIRTUAL_USER_SIGN_IN_ENV]: 'true' })
+
+    assert.equal(resolveVirtualUserSignIn().enabled, false)
   })
 })

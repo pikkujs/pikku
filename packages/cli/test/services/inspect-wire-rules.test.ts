@@ -4,7 +4,7 @@ import { cp, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { inspect } from '@pikku/inspector-go'
+import { inspect } from '@pikku/inspector/native'
 import { CLILogger } from '../../src/services/cli-logger.service.js'
 
 /**

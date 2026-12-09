@@ -1,6 +1,6 @@
 {
   "name": "@pikku/cloudflare",
-  "version": "0.12.37",
+  "version": "0.12.38",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/pikkujs/pikku.git",
@@ -33,6 +33,7 @@
     "./mcp": "./dist/mcp-handler.js",
     "./env": "./dist/env.js",
     "./queue": "./dist/cloudflare-queue-service.js",
+    "./kv-cache": "./dist/cloudflare-kv-cache-service.js",
     "./d1": "./dist/cloudflare-d1-services.js",
     "./deployment": "./dist/cloudflare-deployment-service.js",
     "./websocket": "./dist/cloudflare-hibernation-websocket-server.js",
@@ -47,24 +48,24 @@
     "kysely-d1": "^0.4.0"
   },
   "peerDependencies": {
-    "@pikku/core": "^0.12.165",
-    "@pikku/kysely": "^0.13.48",
+    "@pikku/core": "^0.12.167",
+    "@pikku/kysely": "^0.13.49",
     "kysely": "^0.29.0",
-    "@pikku/modelcontextprotocol": "^0.12.19"
+    "@pikku/modelcontextprotocol": "^0.12.20"
   },
   "devDependencies": {
     "@cloudflare/vitest-pool-workers": "^0.23.0",
-    "@cloudflare/workers-types": "^5.20261016.1",
-    "@pikku/core": "^0.12.165",
-    "@pikku/kysely": "^0.13.48",
-    "@pikku/modelcontextprotocol": "^0.12.19",
-    "@pikku/test": "^0.12.1",
+    "@cloudflare/workers-types": "^5.20261201.1",
+    "@pikku/core": "^0.12.167",
+    "@pikku/kysely": "^0.13.49",
+    "@pikku/modelcontextprotocol": "^0.12.20",
+    "@pikku/test": "^0.12.2",
     "@types/better-sqlite3": "^9.6.0",
     "@vitest/runner": "^4.1.12",
-    "@vitest/snapshot": "^4.1.12",
-    "better-sqlite3": "^13.0.3",
-    "kysely": "^0.29.6",
-    "vitest": "^4.1.12"
+    "@vitest/snapshot": "^5.1.2",
+    "better-sqlite3": "^13.2.0",
+    "kysely": "^0.29.9",
+    "vitest": "^5.1.2"
   },
   "engines": {
     "node": ">=24"

@@ -8,7 +8,7 @@ file, what it declares, and the commands.
 
 ```ts
 // db/tables.ts
-import { defineTables } from '@pikku/core/db'
+import { defineTables } from '#pikku/db'
 
 export const tables = defineTables({
   invoice: {

@@ -1,6 +1,9 @@
-import { buildMeshHeaders } from '@pikku/core/mesh'
+import {
+  MeshDeploymentService,
+  type MeshRequest,
+  type MeshResponse,
+} from '@pikku/core/mesh'
 import type {
-  DeploymentService,
   DeploymentServiceConfig,
   DeploymentConfig,
 } from '@pikku/core/services'
@@ -9,7 +12,7 @@ import type { SecretService } from '@pikku/core/services'
 import { getAllFunctionNames } from '@pikku/core/function'
 import { Redis, type RedisOptions } from 'ioredis'
 
-export class RedisDeploymentService implements DeploymentService {
+export class RedisDeploymentService extends MeshDeploymentService {
   private redis: Redis
   private keyPrefix: string
   private ownsConnection: boolean
@@ -22,9 +25,10 @@ export class RedisDeploymentService implements DeploymentService {
     config: DeploymentServiceConfig,
     connectionOrConfig: Redis | RedisOptions | string,
     keyPrefix = 'pikku',
-    private jwt?: JWTService,
-    private secrets?: SecretService
+    jwt?: JWTService,
+    secrets?: SecretService
   ) {
+    super(jwt, secrets)
     this.heartbeatInterval = config.heartbeatInterval ?? 10000
     this.heartbeatTtl = config.heartbeatTtl ?? 30000
     this.keyPrefix = keyPrefix
@@ -104,19 +108,10 @@ export class RedisDeploymentService implements DeploymentService {
     }
   }
 
-  async invoke(
+  protected async send(
     funcName: string,
-    data: unknown,
-    session?: unknown,
-    traceparent?: string
-  ): Promise<unknown> {
-    const headers = await buildMeshHeaders(
-      this.jwt,
-      this.secrets,
-      funcName,
-      session,
-      traceparent
-    )
+    { path, headers, body }: MeshRequest
+  ): Promise<MeshResponse> {
     const indexKey = this.functionsIndexKey(funcName)
     const now = Date.now()
 
@@ -136,18 +131,12 @@ export class RedisDeploymentService implements DeploymentService {
       throw new Error(`No deployment found for function '${funcName}'`)
     }
 
-    const url = `${endpoint}/mesh/rpc/${encodeURIComponent(funcName)}`
-    const response = await fetch(url, {
+    const response = await fetch(`${endpoint}${path}`, {
       method: 'POST',
       headers,
-      body: JSON.stringify({ data }),
+      body,
     })
-    if (!response.ok) {
-      throw new Error(
-        `Mesh RPC call to '${funcName}' failed: ${response.status}`
-      )
-    }
-    return response.json()
+    return { status: response.status, body: await response.text() }
   }
 
   private async sendHeartbeat(): Promise<void> {

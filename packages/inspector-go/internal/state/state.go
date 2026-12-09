@@ -63,6 +63,7 @@ type State struct {
 	SurfaceUsage          Record[*Record[*SurfaceUsage]] `json:"surfaceUsage"`
 	Credentials           Definitions                    `json:"credentials"`
 	KeyPairs              Definitions                    `json:"keyPairs"`
+	Caches                Definitions                    `json:"caches"`
 	Scopes                Scopes                         `json:"scopes"`
 	SystemRoles           Definitions                    `json:"systemRoles"`
 	FeatureFlags          Definitions                    `json:"featureFlags"`
@@ -217,12 +218,35 @@ type HarnessMeta struct {
 	Harness      bool               `json:"harness"`
 	Agent        HarnessAgentMeta   `json:"agent"`
 	Gates        []HarnessGateEntry `json:"gates"`
+	Writes       *[]string          `json:"writes,omitempty"`
 	SourceFile   string             `json:"sourceFile"`
 	ExportedName string             `json:"exportedName,omitempty"`
 }
 
 type HarnessAgentMeta struct {
-	Model string `json:"model"`
+	Model      string                     `json:"model"`
+	Prompt     string                     `json:"prompt,omitempty"`
+	Skills     *[]string                  `json:"skills,omitempty"`
+	Tools      string                     `json:"tools,omitempty"`
+	Extensions *[]string                  `json:"extensions,omitempty"`
+	MCP        map[string]*HarnessMCPMeta `json:"mcp,omitempty"`
+	Env        map[string]string          `json:"env,omitempty"`
+	Talk       *HarnessTalkMeta           `json:"talk,omitempty"`
+}
+
+// HarnessMCPMeta is one MCP server of a harness's agent: a command or a URL.
+type HarnessMCPMeta struct {
+	Command     string            `json:"command,omitempty"`
+	Args        *[]string         `json:"args,omitempty"`
+	Env         map[string]string `json:"env,omitempty"`
+	URL         string            `json:"url,omitempty"`
+	Description string            `json:"description,omitempty"`
+}
+
+// HarnessTalkMeta is what differs when a person talks to a harness's agent.
+type HarnessTalkMeta struct {
+	Prompt string `json:"prompt,omitempty"`
+	Tools  string `json:"tools,omitempty"`
 }
 
 // HarnessGateEntry is one entry of a harness's gate list; FailOn is set only

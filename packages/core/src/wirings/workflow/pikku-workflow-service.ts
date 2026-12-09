@@ -102,8 +102,11 @@ import {
   warnStepRerun,
 } from './workflow-step-claim.js'
 import {
+  forgetRunLeases,
   holdWorkflowLease,
+  holdRunLease,
   isRunLeaseError,
+  LeaseRetryCoalescer,
   nullWhenStepHeld,
 } from './workflow-run-lease.js'
 import type { LeaseService } from '../../services/lease-service.js'
@@ -204,6 +207,7 @@ export abstract class PikkuWorkflowService implements WorkflowService {
    * has no competitor to exclude, overrides both locks and passes none.
    */
   protected readonly leaseService?: LeaseService
+  private readonly leaseRetries = new LeaseRetryCoalescer()
 
   protected readonly queueStrategy: 'per-workflow' | 'shared-groups'
   protected readonly queueConcurrency: number
@@ -374,6 +378,7 @@ export abstract class PikkuWorkflowService implements WorkflowService {
     if (WORKFLOW_TERMINAL_STATES.has(status)) {
       this.runExtension?.detachRunContext(id)
       this.releaseContext(id)
+      await forgetRunLeases(this.leaseService, [id])
     }
   }
 
@@ -542,7 +547,7 @@ export abstract class PikkuWorkflowService implements WorkflowService {
 
   /** One orchestration pass under the run's lease; never waits (see `holdWorkflowLease`). */
   async withRunLease<T>(id: string, fn: () => Promise<T>): Promise<T> {
-    return holdWorkflowLease(this, this.leaseService, `workflow-run:${id}`, fn)
+    return holdRunLease(this, this.leaseService, id, fn)
   }
 
   /** `fn` under one step's lease; never waits (see `holdWorkflowLease`). */
@@ -661,31 +666,21 @@ export abstract class PikkuWorkflowService implements WorkflowService {
     runId: string,
     workflowName?: string
   ): Promise<void> {
-    await this.enqueueOrchestration(runId, workflowName)
-  }
-
-  private async enqueueOrchestration(
-    runId: string,
-    workflowName?: string,
-    delay?: number
-  ): Promise<void> {
-    await this.addOrchestratorJob(runId, workflowName, {
-      ...this.resolveStepJobOptions(),
-      ...(delay !== undefined ? { delay } : {}),
-    })
+    await this.addOrchestratorJob(runId, workflowName)
   }
 
   private async addOrchestratorJob(
     runId: string,
     workflowName: string | undefined,
-    options: JobOptions
+    options: JobOptions = this.resolveStepJobOptions(),
+    leaseRetry?: boolean
   ): Promise<void> {
     const queueService = requireQueueService()
     const run = await this.getRunIdentity(runId)
     workflowName ??= run?.workflow
     await queueService.add(
       this.getOrchestratorQueueName(workflowName),
-      { runId },
+      { runId, ...(leaseRetry ? { leaseRetry: true } : {}) },
       {
         ...options,
         group: this.getJobGroup(workflowName),
@@ -739,6 +734,7 @@ export abstract class PikkuWorkflowService implements WorkflowService {
     leases: () => this.leaseService,
     listStepStates: (runId) => this.listStepStates(runId),
     withRunLease: (runId, fn) => this.withRunLease(runId, fn),
+    getRun: (runId) => this.getRun(runId),
     findStalledRunIds: (before, limit) => this.findStalledRunIds(before, limit),
     findUndispatchedSteps: this.findUndispatchedSteps.bind(this),
     findScheduledSteps: this.findScheduledSteps.bind(this),
@@ -810,11 +806,8 @@ export abstract class PikkuWorkflowService implements WorkflowService {
     retryDelay?: number | string,
     workflowName?: string
   ): Promise<void> {
-    await this.addOrchestratorJob(
-      runId,
-      workflowName,
-      retryDelay ? { delay: getDurationInMilliseconds(retryDelay) } : {}
-    )
+    const delay = retryDelay ? getDurationInMilliseconds(retryDelay) : undefined
+    await this.addOrchestratorJob(runId, workflowName, delay ? { delay } : {})
   }
 
   protected async dispatchStep(
@@ -1481,11 +1474,14 @@ export abstract class PikkuWorkflowService implements WorkflowService {
 
   public async orchestrateWorkflow(
     runId: string,
-    rpcService: PikkuRPC
+    rpcService: PikkuRPC,
+    options: { leaseRetry?: boolean } = {}
   ): Promise<void> {
     try {
       await this.runWorkflowJob(runId, rpcService)
+      this.leaseRetries.clear(runId)
     } catch (error: any) {
+      if (!isRunLeaseError(error)) this.leaseRetries.clear(runId)
       if (
         error.name === 'WorkflowAsyncException' ||
         error.name === 'WorkflowCancelledException' ||
@@ -1494,16 +1490,21 @@ export abstract class PikkuWorkflowService implements WorkflowService {
         return
       }
 
-      // Another orchestrator holds the run. Its pass may already have read the
-      // state this message was sent to report, so the message cannot simply be
-      // dropped — and handing it back to the queue spends the retry budget the
-      // queue keeps for real failures, which a long pass exhausts. Wake the run
-      // again once the holder has had time to finish.
+      // The holder may have missed this news: wake the run again once it is
+      // done, not via the queue's retries (see the coalescer).
       if (isRunLeaseError(error)) {
-        getSingletonServices()!.logger.info(
-          `Workflow run ${runId} is being orchestrated elsewhere; waking it again in ${RUN_LEASE_RETRY_MS}ms`
+        await this.leaseRetries.requeueOnce(
+          () =>
+            this.addOrchestratorJob(
+              runId,
+              undefined,
+              { ...this.resolveStepJobOptions(), delay: RUN_LEASE_RETRY_MS },
+              true
+            ),
+          runId,
+          undefined,
+          options.leaseRetry
         )
-        await this.enqueueOrchestration(runId, undefined, RUN_LEASE_RETRY_MS)
         return
       }
 
@@ -1806,7 +1807,10 @@ export abstract class PikkuWorkflowService implements WorkflowService {
     try {
       const run = await this.getRun(runId)
       if (!run?.workflow) return
-      await this.enqueueOrchestration(runId, run.workflow, delay)
+      await this.addOrchestratorJob(runId, run.workflow, {
+        ...this.resolveStepJobOptions(),
+        delay,
+      })
     } catch (error) {
       this.logger?.warn(
         `Failed to schedule approval expiry wake for run ${runId}; expiry will still resolve on the next replay`,

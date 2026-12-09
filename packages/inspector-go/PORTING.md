@@ -266,7 +266,7 @@ standalone helpers (`collectSurface`, `readJsxLiteralText`,
 `readModuleSpecifiers`, `readTsconfigOutDir`, `scanFrontend`, `scanHooks`) and
 the source helpers `@pikku/code-edit` and `@pikku/n8n-import` call instead of
 the TypeScript compiler API (`readSyntaxErrors`, `scanMessageUsage`,
-`readJsxProps`, `writeJsxProp`, `writeJsxStyle`, `findPikkuCall`,
+`readJsxProps`, `writeJsxProp`, `findPikkuCall`,
 `readImports`, `typeDiagnostics`, `scanAsI18nArguments`, `scanAsI18nStubs`,
 `scanSepArguments`, `scanJsxLiteralText`, `scanJsxLiteralProps`,
 `scanStringLiteralCopy`).

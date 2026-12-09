@@ -3,7 +3,7 @@
  * Demonstrates archiving multiple projects sequentially
  */
 
-import { pikkuWorkflowComplexFunc } from '../../../.pikku/workflow/pikku-workflow-types.gen.js'
+import { pikkuWorkflowComplexFunc } from '#pikku/workflow/pikku-workflow-types.gen.js'
 
 /**
  * Bulk project archive workflow

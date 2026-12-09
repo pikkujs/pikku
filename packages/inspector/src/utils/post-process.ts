@@ -137,7 +137,8 @@ function extractAllServices(state: InspectorState): void {
  * Marks the functions that never read a wire service, so the runner can skip
  * `createWireServices` for them. Only called once the `Services` type has
  * resolved: an unresolved type yields no wire services, which would otherwise
- * mark every function.
+ * mark every function. An audited function is never marked: the factory may wrap
+ * a singleton, such as kysely, to record its writes.
  */
 function markSingletonServicesOnly(
   state: InspectorState,
@@ -146,6 +147,7 @@ function markSingletonServicesOnly(
   for (const meta of Object.values(state.functions.meta)) {
     if (
       meta.services?.optimized &&
+      !meta.audit &&
       !meta.services.services.some((name) => wireServices.has(name))
     ) {
       meta.singletonServicesOnly = true
@@ -1113,7 +1115,7 @@ export function validateSchemaReferences(
   if (unresolved.length === 0) return
 
   logger.diagnostic({
-    severity: 'error',
+    severity: 'critical',
     code: ErrorCode.SCHEMA_REFERENCE_UNRESOLVED,
     message:
       `${unresolved.length} function contract${unresolved.length === 1 ? '' : 's'} ` +

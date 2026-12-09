@@ -12,14 +12,14 @@
     "start": "wrangler dev"
   },
   "dependencies": {
-    "@pikku/cloudflare": "^0.12.37",
-    "@pikku/core": "^0.12.166"
+    "@pikku/cloudflare": "^0.12.38",
+    "@pikku/core": "^0.12.167"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "^5.20261016.1",
+    "@cloudflare/workers-types": "^5.20261201.1",
     "@standard-schema/spec": "^1.1.0",
     "@types/node": "^26",
     "typescript": "^7.0.2",
-    "wrangler": "^4.151.1"
+    "wrangler": "^4.170.0"
   }
 }

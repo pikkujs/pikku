@@ -3,6 +3,14 @@ import * as assert from 'node:assert'
 import { readdir, readFile } from 'node:fs/promises'
 import { join, relative, sep } from 'node:path'
 import { createRequire } from 'node:module'
+import { execFileSync } from 'node:child_process'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { InMemoryWorkflowService } from '@pikku/core/services/in-memory-workflow'
+import { pikkuState } from '@pikku/core/state'
+import { addWorkflow } from '@pikku/core/workflow'
+import { HARNESS_RUN, runHarness } from '@pikku/harness/engine'
+import { verifierRunnableHarness } from './src/functions/build.harness.js'
 
 const out = join(process.cwd(), '.pikku')
 const read = (path: string) => readFile(join(out, path), 'utf8')
@@ -22,6 +30,13 @@ test('harness declarations imported from @pikku/harness are read', async () => {
     meta.gateAgentsMeta.verifierReviewer.goal,
     'The change adds no unused code'
   )
+  assert.deepEqual(meta.harnessesMeta.verifierHarness.agent, {
+    model: 'default',
+    prompt: 'agent/prompt.md',
+    mcp: { blender: { command: 'uvx', args: ['blender-mcp'] } },
+    talk: { tools: 'read' },
+  })
+  assert.deepEqual(meta.harnessesMeta.verifierHarness.writes, ['src/**'])
   assert.equal(meta.gatesMeta.verifierTypesGate.harness, true)
   assert.deepEqual(meta.gatesMeta.verifierTypesGate.writes, [])
 })
@@ -63,4 +78,84 @@ test('core no longer ships a harness entry point', () => {
     () => require.resolve('@pikku/core/harness'),
     /ERR_PACKAGE_PATH_NOT_EXPORTED|not defined by "exports"|Cannot find/
   )
+})
+
+test('the engine runs a declared harness as a workflow until its gates pass', async () => {
+  const worktree = await mkdtemp(join(tmpdir(), 'pikku-harness-verifier-'))
+  const git = (...args: string[]) =>
+    execFileSync('git', args, { cwd: worktree, encoding: 'utf8' })
+  const commit = async (file: string) => {
+    await writeFile(join(worktree, file), file)
+    git('add', '-A')
+    git('commit', '-q', '-m', file)
+  }
+  try {
+    git('init', '-q', '-b', 'main')
+    git('config', 'user.name', 'Verifier')
+    git('config', 'user.email', 'verifier@example.invalid')
+    git('config', 'commit.gpgsign', 'false')
+    await commit('README.md')
+    git('checkout', '-q', '-b', 'work')
+
+    const name = 'verifierHarnessRun'
+    const service = new InMemoryWorkflowService()
+    pikkuState(null, 'package', 'singletonServices', {
+      logger: { error() {}, info() {}, warn() {}, debug() {} },
+      workflowService: service,
+    } as never)
+    pikkuState(null, 'workflows', 'meta')[name] = {
+      name,
+      pikkuFuncId: name,
+      source: 'complex',
+      graphHash: `${name}-hash`,
+    } as never
+    pikkuState(null, 'function', 'meta')[name] = {
+      name,
+      sessionless: true,
+      permissions: [],
+    } as never
+    const reviews: string[] = []
+    let done = 0
+    addWorkflow(name, {
+      func: async (_services: unknown, _data: unknown, { workflow }: any) =>
+        runHarness({
+          worktree,
+          base: 'main',
+          harness: verifierRunnableHarness,
+          services: {},
+          workflow,
+          agent: async ({ attempt }) => {
+            await commit(`attempt-${attempt}`)
+            return { outcome: 'done' }
+          },
+          gateAgent: async (reviewer, { attempt }) => {
+            reviews.push(reviewer.name)
+            return attempt === 1
+              ? [{ severity: reviewer.failOn, message: 'dead code' }]
+              : []
+          },
+          markDone: async () => {
+            done++
+          },
+        }),
+    } as never)
+    let runId = ''
+    await service.startWorkflow(
+      name,
+      {},
+      { type: HARNESS_RUN },
+      undefined as never,
+      { inline: true, onRunCreated: (id) => void (runId = id) }
+    )
+    const output = (await service.getRun(runId))!.output as {
+      status: string
+      attempts: number
+    }
+    assert.equal(output.status, 'done')
+    assert.equal(output.attempts, 2)
+    assert.deepEqual(reviews, ['verifierReviewer', 'verifierReviewer'])
+    assert.equal(done, 1)
+  } finally {
+    await rm(worktree, { recursive: true, force: true })
+  }
 })

@@ -1,24 +1,16 @@
-//! Port of `jsxprops.go`: `readJsxProps`, `writeJsxProp`, `writeJsxStyle`.
+//! Port of `jsxprops.go`: `readJsxProps`, `writeJsxProp`.
 
-use regex::Regex;
 use serde_json::Value;
-use std::sync::OnceLock;
 use tsrs_ast::{
-    Kind, Node, is_call_expression, is_identifier, is_jsx_attribute, is_jsx_expression, is_jsx_opening_element,
+    Kind, Node, is_identifier, is_jsx_attribute, is_jsx_expression, is_jsx_opening_element,
     is_jsx_self_closing_element, is_numeric_literal, is_string_literal, is_no_substitution_template_literal,
 };
 use tsrs_core::{P, ScriptKind};
 
 use super::NodeLit;
-use super::{end, for_each_child, is_string_literal_like, js_trim, js_whitespace_run, parse, start};
+use super::{end, for_each_child, parse, start};
 use crate::jsjson::format_number;
 use crate::tsutil::utf16_offset;
-
-/// Raised when an element's className cannot be edited safely.
-#[derive(Debug)]
-pub struct JsxStyleError {
-    pub message: String,
-}
 
 /// A prop value `writeJsxProp` takes: a string, a number or a boolean.
 #[derive(Clone, Debug, PartialEq)]
@@ -28,12 +20,6 @@ pub enum PropValue {
     Bool(bool),
     /// Any other JSON value: Go's attrText falls through to the bare name.
     Other,
-}
-
-#[derive(Clone)]
-pub struct StyleEntry {
-    pub prop: String,
-    pub value: Option<String>,
 }
 
 fn parse_tsx(source: &str) -> P<tsrs_ast::SourceFile> {
@@ -160,56 +146,6 @@ pub fn read_jsx_props(source: &str, line: i64, col: i64) -> Option<Vec<(String, 
     Some(props)
 }
 
-fn style_token_re() -> &'static Regex {
-    static R: OnceLock<Regex> = OnceLock::new();
-    R.get_or_init(|| Regex::new(r"^\[([a-z-]+):(.+)\]!$").unwrap())
-}
-
-fn kebab(prop: &str) -> String {
-    let mut b = String::new();
-    for r in prop.chars() {
-        if r.is_ascii_uppercase() {
-            b.push('-');
-            b.push(r.to_ascii_lowercase());
-        } else {
-            b.push(r);
-        }
-    }
-    b
-}
-
-fn restyle(classes: &str, styles: &[StyleEntry]) -> String {
-    let props: Vec<String> = styles.iter().map(|s| kebab(&s.prop)).collect();
-    let mut kept: Vec<String> = Vec::new();
-    for token in js_whitespace_run().split(classes) {
-        let matched = style_token_re().captures(token).map(|m| m[1].to_string());
-        if !token.is_empty() && !(matched.is_some_and(|m| props.contains(&m))) {
-            kept.push(token.to_string());
-        }
-    }
-    for s in styles {
-        let Some(v) = &s.value else { continue };
-        if js_trim(v).is_empty() {
-            continue;
-        }
-        let value = js_whitespace_run().replace_all(js_trim(v), "_");
-        kept.push(format!("[{}:{}]!", kebab(&s.prop), value));
-    }
-    kept.join(" ")
-}
-
-fn only_style_tokens(text: &str) -> bool {
-    let trimmed = js_trim(text);
-    if trimmed.is_empty() {
-        return false;
-    }
-    js_whitespace_run().split(trimmed).all(|t| style_token_re().is_match(t))
-}
-
-fn quoted(text: &str) -> String {
-    format!("\"{}\"", js_quote(text))
-}
-
 fn find_attr(element: P<Node>, name: &str) -> Option<P<Node>> {
     jsx_attributes(element)
         .iter()
@@ -223,66 +159,6 @@ fn jsx_type_arguments(element: P<Node>) -> Option<P<tsrs_ast::NodeList>> {
     } else {
         element.as_jsx_self_closing_element().type_arguments()
     }
-}
-
-/// `writeJsxStyle`.
-pub fn write_jsx_style(source: &str, line: i64, col: i64, styles: &[StyleEntry]) -> Result<String, JsxStyleError> {
-    let sf = parse_tsx(source);
-    let Some(element) = find_opening_element(sf, line, col) else { return Ok(source.to_string()) };
-    let attr = find_attr(element, "className");
-    // value: "" when no attribute; Go keeps `value, _ = literalValue(attr)` (nil on failure)
-    let value: Option<Value> = match attr {
-        None => Some(Value::String(String::new())),
-        Some(a) => literal_value(a),
-    };
-    if let Some(Value::String(current)) = &value {
-        let next = restyle(current, styles);
-        if &next == current {
-            return Ok(source.to_string());
-        }
-        let prop = if next.is_empty() { None } else { Some(PropValue::Str(next)) };
-        return Ok(write_jsx_prop(source, line, col, "className", prop.as_ref()));
-    }
-    let mut expr = None;
-    if let Some(a) = attr {
-        if let Some(init) = a.as_jsx_attribute().initializer {
-            if is_jsx_expression(init) {
-                expr = init.expression();
-            }
-        }
-    }
-    let err = || JsxStyleError { message: "This element builds its className in a way that cannot be edited safely".into() };
-    let Some(expr) = expr else { return Err(err()) };
-    if !is_call_expression(expr) || !is_identifier(expr.expression().unwrap()) || expr.expression().unwrap().text() != "cn" {
-        return Err(err());
-    }
-    let args = expr.as_call_expression().arguments;
-    let nodes = args.nodes();
-    let last = nodes.last().copied();
-    let prev = if nodes.len() > 1 { Some(nodes[nodes.len() - 2]) } else { None };
-    if let Some(last) = last {
-        if is_string_literal_like(Some(last)) && only_style_tokens(last.text()) {
-            let next = restyle(last.text(), styles);
-            if !next.is_empty() {
-                return Ok(format!("{}{}{}", &source[..start(last, sf)], quoted(&next), &source[end(last)..]));
-            }
-            if let Some(prev) = prev {
-                return Ok(format!("{}{}", &source[..end(prev)], &source[end(last)..]));
-            }
-            return Ok(format!("{}{}", &source[..args.pos().expect_source("args") as usize], &source[args.end().expect_source("args") as usize..]));
-        }
-    }
-    let added = restyle("", styles);
-    if added.is_empty() {
-        return Ok(source.to_string());
-    }
-    let mut at = args.end().expect_source("args") as usize;
-    let mut sep = "";
-    if let Some(last) = last {
-        at = end(last);
-        sep = ", ";
-    }
-    Ok(format!("{}{}{}{}", &source[..at], sep, quoted(&added), &source[at..]))
 }
 
 /// `writeJsxProp`; `value` `None` removes the prop.

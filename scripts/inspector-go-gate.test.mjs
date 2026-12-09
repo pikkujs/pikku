@@ -11,6 +11,8 @@ test('the package and what drives the job are what count', () => {
   assert.equal(touchesGo(['packages/inspector-go/go.mod']), true)
   assert.equal(touchesGo(['.github/workflows/develop.yml']), true)
   assert.equal(touchesGo(['scripts/inspector-go-gate.mjs']), true)
+  assert.equal(touchesGo(['packages/inspector/src/native/protocol.ts']), true)
+  assert.equal(touchesGo(['packages/inspector/src/types.ts']), false)
   assert.equal(touchesGo(['packages/inspector/src/types.ts']), false)
   assert.equal(touchesGo(['packages/core/src/index.ts']), false)
   assert.equal(touchesGo([]), false)

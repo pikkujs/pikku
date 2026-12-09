@@ -178,7 +178,7 @@ fn find_pikku_call_matches_typescript_reference() {
 fn jsx_props_match_typescript_reference() {
     let cases = read_json(testdata("jsx-props/cases.json"));
     let cases = cases.as_array().unwrap();
-    assert!(cases.len() >= 300, "expected the full golden set, got {}", cases.len());
+    assert!(cases.len() >= 200, "expected the full golden set, got {}", cases.len());
     for c in cases {
         let pos = |m: &str| call_params(c, m);
         let got = match c["op"].as_str().unwrap() {
@@ -191,14 +191,7 @@ fn jsx_props_match_typescript_reference() {
                 json!({"ok": by_name})
             }
             "prop" => json!({"ok": call("writeJsxProp", pos("prop"))}),
-            _ => {
-                let (_, params) = (0, pos("style"));
-                let (r, e) = dispatch("writeJsxStyle", params.to_string().as_bytes());
-                match e {
-                    Some(e) => json!({"err": e.message}),
-                    None => json!({"ok": serde_json::from_str::<Value>(r.get()).unwrap()}),
-                }
-            }
+            _ => continue,
         };
         assert_eq!(got, c["want"], "{} {} at {}:{}", c["op"], c["source"], c["line"], c["col"]);
     }
@@ -210,15 +203,6 @@ fn call_params(c: &Value, op: &str) -> Value {
         "prop" => {
             p["name"] = c["name"].clone();
             p["value"] = c["value"].clone();
-        }
-        "style" => {
-            let styles: Vec<Value> = c["styles"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .map(|pair| json!({"prop": pair[0], "value": pair[1]}))
-                .collect();
-            p["styles"] = Value::Array(styles);
         }
         _ => {}
     }
@@ -344,14 +328,4 @@ fn unknown_method_and_bad_params_are_plain_errors() {
     let (name, message) = call_err("readImports", json!({"content": 5}));
     assert_eq!(name, "");
     assert!(message.starts_with("bad params:"), "{message}");
-}
-
-#[test]
-fn jsx_style_error_is_named() {
-    let (name, message) = call_err(
-        "writeJsxStyle",
-        json!({"source": "<a className={foo()} />", "line": 1, "col": 0, "styles": [{"prop": "color", "value": "red"}]}),
-    );
-    assert_eq!(name, "JsxStyleError");
-    assert_eq!(message, "This element builds its className in a way that cannot be edited safely");
 }

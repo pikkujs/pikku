@@ -1,5 +1,6 @@
 import type { QueueService } from '@pikku/core/queue'
 import type { JWTService } from '@pikku/core/services'
+import type { AuditLog } from '@pikku/core/services'
 import type {
   CoreConfig,
   CoreServices,
@@ -23,5 +24,6 @@ export interface SingletonServices extends CoreSingletonServices<Config> {
 }
 
 export interface Services extends CoreServices<SingletonServices> {
-  requestStamp: { id: string }
+  requestStamp: { id: string; close?: () => void }
+  auditLog?: AuditLog
 }

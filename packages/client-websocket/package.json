@@ -1,6 +1,6 @@
 {
   "name": "@pikku/websocket",
-  "version": "0.12.7",
+  "version": "0.12.8",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/pikkujs/pikku.git",
@@ -35,7 +35,7 @@
     "clean": "rm -rf dist tsconfig.tsbuildinfo"
   },
   "optionalDependencies": {
-    "ws": "^8.22.0"
+    "ws": "^8.23.1"
   },
   "engines": {
     "node": ">=24"

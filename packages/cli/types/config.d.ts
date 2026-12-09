@@ -130,6 +130,11 @@ export interface PikkuCLICoreOutputFiles {
   // CORS_ORIGINS variable + allowedOrigins helper, beside corsFile. Generated
   // when scaffold.cors or the analytics origin lock needs it.
   corsOriginsFile?: string
+  // getAttention and refreshAttention (derived from scaffold.pikkuDir when
+  // scaffold.attention is enabled).
+  attentionFunctionsFile?: string
+  // Their schemas and the refresh variables, beside attentionFunctionsFile.
+  attentionSchemasFile?: string
   // The read wire a client asks for its own flags on (derived from
   // scaffold.pikkuDir when scaffold.featureFlags is enabled).
   // Optional: left undefined when the feature is off, so consumers must guard.
@@ -386,6 +391,12 @@ export interface PikkuCLICoreOutputFiles {
   // Variables metadata JSON
   variablesMetaJsonFile: string
 
+  // Caches (generated CachesMap and TypedCacheService)
+  cachesFile: string
+
+  // Caches metadata JSON
+  cachesMetaJsonFile: string
+
   outgoingWebhooksFile: string
 
   outgoingWebhooksMetaJsonFile: string
@@ -463,17 +474,20 @@ export type PikkuFrontendInput = {
    * share a host and cookies stay first-party. `pikku dev` deliberately
    * ignores it — a frontend dev server owns that job and proxies its API
    * calls back to pikku, which is what makes HMR work. At most one frontend
-   * may set it.
+   * may set it. `true` serves it at the root; an object changes how, and `kind`
+   * already says what is served.
    */
-  serve?: {
-    /** Where the frontend is mounted. Defaults to `/`. */
-    urlPrefix?: string
-    /**
-     * Serve `index.html` for a path under the prefix that no route and no
-     * file claimed, so the client-side router can handle it. Defaults to true.
-     */
-    spaFallback?: boolean
-  }
+  serve?:
+    | boolean
+    | {
+        /** Where the frontend is mounted. Defaults to `/`. */
+        urlPrefix?: string
+        /**
+         * Serve `index.html` for a path under the prefix that no route and no
+         * file claimed, so the client-side router can handle it. Defaults to true.
+         */
+        spaFallback?: boolean
+      }
   native?: PikkuNativeInput
 }
 
@@ -646,9 +660,6 @@ export type PikkuCLIInput = {
     /** Where the emailed password-reset link lands. Default `/auth/reset-password`. */
     resetPasswordPath?: string
   }
-
-  /** Directory containing email templates, locales, partials, and theme.json. */
-  emailTemplatesDir?: string
 
   /** Settings for the i18n checks `pikku validate` runs. */
   i18n?: {
@@ -957,6 +968,15 @@ export type PikkuCLIInput = {
      */
     featureFlags?: PikkuScaffoldFeature
     /**
+     * Runs attention funcs: one timer that refreshes every watched widget, the
+     * `getAttention` and `refreshAttention` functions (exposed, needing a
+     * session) typed to the declared widget ids, and the
+     * `ATTENTION_CHECK_TIMEOUT_MS` and `ATTENTION_REFRESH_CONCURRENCY`
+     * variables. Without it nothing is scheduled. Turn it on in the app,
+     * whether its attention funcs are its own or come from addons.
+     */
+    attention?: PikkuScaffoldFeature
+    /**
      * The live runs of this process: `GET /otlp/runs/snapshot` and the SSE
      * stream `GET /otlp/runs/stream`, both requiring the `pikku:otlp:runs`
      * scope and answering 404 unless the process started the feed. The scaffold
@@ -1072,11 +1092,13 @@ export type PikkuCLIInput = {
      * `typescript/no-floating-promises`, `no-misused-promises`,
      * `await-thenable`, `only-throw-error`, `eqeqeq`, `no-new-func`,
      * `no-throw-literal`, `prefer-promise-reject-errors`, `ban-ts-comment`,
-     * `consistent-type-imports`, `import/no-cycle` and
+     * `no-explicit-any`, `consistent-type-imports`, `import/no-cycle` and
      * `unicorn/no-process-exit`; at least `warn` `no-await-in-loop`,
-     * `typescript/no-unsafe-type-assertion`, `no-explicit-any`,
-     * `no-non-null-assertion`, `no-console`, `switch-exhaustiveness-check`
-     * and `no-shadow`. `pikku enable oxlint --strict` writes the rules and
+     * `typescript/no-unsafe-type-assertion`, `no-non-null-assertion`,
+     * `no-console`, `switch-exhaustiveness-check` and `no-shadow`. Without it
+     * validate still requires `no-misused-promises`, `no-floating-promises`,
+     * `no-empty`, `ban-ts-comment`, `no-explicit-any` and
+     * `unicorn/no-abusive-eslint-disable` at `error`. `pikku enable oxlint --strict` writes the rules and
      * sets this key. Defaults to false.
      */
     strict?: boolean
@@ -1302,7 +1324,7 @@ export type PikkuClientSdkFiles = {
  * Everything the loader resolves on top of `PikkuCLIInput`: generated-file
  * paths, CLI flags that leak into the config object, and derived values.
  */
-export type PikkuCLIConfig = Omit<PikkuCLIInput, 'environments'> &
+export type PikkuCLIConfig = Omit<PikkuCLIInput, 'environments' | 'frontends'> &
   PikkuCLICoreOutputFiles & {
     environments?: Record<string, PikkuEnvironment>
     clientFiles?: PikkuClientSdkFiles

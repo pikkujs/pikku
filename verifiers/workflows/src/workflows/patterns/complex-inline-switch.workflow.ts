@@ -3,7 +3,7 @@
  * Verifies that inline functions work inside switch/case control flow.
  */
 
-import { pikkuWorkflowComplexFunc } from '../../../.pikku/workflow/pikku-workflow-types.gen.js'
+import { pikkuWorkflowComplexFunc } from '#pikku/workflow/pikku-workflow-types.gen.js'
 
 export const complexInlineSwitchWorkflow = pikkuWorkflowComplexFunc<
   { action: string; email: string },

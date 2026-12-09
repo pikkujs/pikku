@@ -52,3 +52,11 @@ export const disableDevVirtualUserSignIn = (logger: Logger): void => {
   }
   delete process.env[DEV_VIRTUAL_USER_SIGN_IN_ENV]
 }
+
+/**
+ * Shut dev sign-in for this run. Set rather than deleted: `.env` is merged in
+ * later and fills whatever is absent.
+ */
+export const closeDevVirtualUserSignIn = (): void => {
+  process.env[DEV_VIRTUAL_USER_SIGN_IN_ENV] = 'false'
+}

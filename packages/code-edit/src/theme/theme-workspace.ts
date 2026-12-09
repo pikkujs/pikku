@@ -3,7 +3,6 @@ import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { composeTheme, type ThemeInput } from './compose.js'
 import { themeContrast, themeToCss, type ContrastCheck } from './css.js'
-import { applyEmailTheme } from './email-theme.js'
 import {
   THEME_ID_RE,
   type Density,
@@ -62,10 +61,7 @@ export class ThemeWorkspace {
   readonly packageDir: string
   private themesDir: string
 
-  constructor(
-    private workspaceRoot: string,
-    packageDir = THEME_PACKAGE_DIR
-  ) {
+  constructor(workspaceRoot: string, packageDir = THEME_PACKAGE_DIR) {
     this.packageDir = join(workspaceRoot, packageDir)
     this.themesDir = join(this.packageDir, 'themes')
   }
@@ -133,13 +129,10 @@ export class ThemeWorkspace {
     return this.setActive(activeId)
   }
 
-  /** Writes a composed theme under its id, makes it active, and re-brands the project's emails. */
-  async apply(
-    input: ThemeInput
-  ): Promise<{
+  /** Writes a composed theme under its id and makes it active. */
+  async apply(input: ThemeInput): Promise<{
     id: string
     theme: Theme
-    emails: boolean
     contrast: ContrastCheck[]
   }> {
     const { id, theme } = composeTheme(input)
@@ -149,7 +142,6 @@ export class ThemeWorkspace {
     return {
       id,
       theme,
-      emails: applyEmailTheme(this.workspaceRoot, theme),
       contrast: themeContrast(theme),
     }
   }

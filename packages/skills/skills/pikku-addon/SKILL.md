@@ -85,7 +85,7 @@ Discover first (`pikku meta … --json`, `pikku info functions --verbose`, `pikk
 
 An addon may **ship** tables. It must never **create** them: it runs inside the consumer, against the consumer's database, so a boot-time `CREATE TABLE` puts a second authority on a schema the consumer's migrations own. It declares instead, and the consumer's `pikku db generate` creates them with its own.
 
-- Declare them in the addon's `db/tables.ts`, with `defineTables` from `@pikku/core/db`: the same columns, constraints and annotations an app uses. No SQL per dialect, and no database is needed to publish.
+- Declare them in the addon's `db/tables.ts`, with `defineTables` from `#pikku/addon/db` (the addon's generated tree is `.pikku/addon`): the same columns, constraints and annotations an app uses. No SQL per dialect, and no database is needed to publish.
 - **Every table name starts with the name the consumer wires the addon under**, snake-cased (`wireAddon({ name: 'labels' })` owns `labelsLabel`, which is `labels_label`). `pikku db generate` refuses an addon table without its prefix, and a table name declared twice (by the app and an addon, or by two addons).
 - `declareOnly` is refused in an addon: an addon creates what it declares. A reference to a table the consumer owns (`user.id`) is allowed.
 - `pikku all` publishes the declaration as plain JSON in `<outDir>/db/pikku-db-meta.gen.json` on every build, and writes `{}` when the addon has no tables, because a consumer reads an absent file as a package that cannot say. (`pikku db export` writes the same file on demand.) An addon that still ships `db/postgres|sqlite|mysql` SQL and no `db/tables.ts` fails the export, in one line.

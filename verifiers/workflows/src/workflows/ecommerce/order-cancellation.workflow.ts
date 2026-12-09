@@ -3,7 +3,7 @@
  * Demonstrates order cancellation with refund and inventory release
  */
 
-import { pikkuWorkflowFunc } from '../../../.pikku/workflow/pikku-workflow-types.gen.js'
+import { pikkuWorkflowFunc } from '#pikku/workflow/pikku-workflow-types.gen.js'
 
 /**
  * Order cancellation workflow: get order, refund payment, release inventory

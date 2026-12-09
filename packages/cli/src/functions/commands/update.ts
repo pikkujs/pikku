@@ -6,6 +6,7 @@ import semver from 'semver'
 import { pikkuSessionlessFunc } from '#pikku/function'
 import { checkLockedSdk, readAddonsLock } from '@pikku/inspector'
 import { findSourceFiles } from '../../utils/find-source-files.js'
+import { runCodemods, type CodemodChange } from '../../codemods/run-codemods.js'
 import type {
   RegistryInvoke,
   ResolveSdk,
@@ -69,7 +70,9 @@ export type UpdateResult = {
   entries: UpdateEntry[]
   peers: PeerFinding[]
   applied: boolean
-  /** package.json files rewritten by `--update`, relative to the project root. Source files are never written. */
+  /** Source files the codemods rewrite (or would, until `--update`), relative to the project root. */
+  codemods: CodemodChange[]
+  /** package.json files rewritten by `--update`, relative to the project root. */
   written: string[]
   installed: boolean
   summary: {
@@ -84,6 +87,7 @@ export type UpdateResult = {
 }
 
 export type UpdateInput = {
+  codemods?: boolean
   update?: boolean
   updatePeers?: boolean
   install?: boolean
@@ -371,7 +375,7 @@ const collectRemoteAddonEntries = async (
   for (const path of files.sort()) {
     const text = readFileSync(path, 'utf-8')
     if (!text.includes('wireRemoteAddon')) continue
-    const { findWireRemoteAddonSpecs } = await import('@pikku/inspector-go')
+    const { findWireRemoteAddonSpecs } = await import('@pikku/inspector/native')
     for (const spec of findWireRemoteAddonSpecs(path, text)) {
       if (!spec.range) continue
       found.push({
@@ -722,6 +726,7 @@ export const runUpdate = async ({
     entries,
     peers,
     applied: apply,
+    codemods: [],
     written,
     installed: ranInstall,
     summary: {
@@ -739,9 +744,10 @@ export const runUpdate = async ({
 export const pikkuUpdate = pikkuSessionlessFunc<UpdateInput, UpdateResult>({
   func: async ({ config }, input, { rpc }) => {
     const updatePeers = input?.updatePeers === true
-    return runUpdate({
+    const apply = input?.update === true || updatePeers
+    const result = await runUpdate({
       rootDir: config.rootDir,
-      apply: input?.update === true || updatePeers,
+      apply,
       updatePeers,
       install: input?.install !== false,
       tag: input?.tag || 'latest',
@@ -757,5 +763,15 @@ export const pikkuUpdate = pikkuSessionlessFunc<UpdateInput, UpdateResult>({
           (rpc.invoke as RegistryInvoke)('registry:resolveSdk', request),
       },
     })
+    const codemods =
+      input?.codemods === false
+        ? []
+        : await runCodemods({
+            rootDir: config.rootDir,
+            sourceDirs: config.sourceDirs,
+            ignoreFiles: config.ignoreFiles,
+            write: apply,
+          })
+    return { ...result, codemods }
   },
 })

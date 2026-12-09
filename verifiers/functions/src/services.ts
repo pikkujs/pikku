@@ -1,6 +1,11 @@
 import { pikkuConfig, pikkuServices, pikkuWireServices } from '#pikku/setup'
 import type { JWTService } from '@pikku/core/services'
-import { LocalSecretService, LocalVariablesService } from '@pikku/core/services'
+import {
+  createInvocationAudit,
+  LocalSecretService,
+  LocalVariablesService,
+} from '@pikku/core/services'
+import type { AuditEvent } from '@pikku/core/services'
 import { CustomLogger } from './services/custom-logger.service.js'
 import { CFWorkerSchemaService } from '@pikku/schema-cfworker'
 import type { RequiredSingletonServices } from '#pikku/pikku-services.gen.js'
@@ -63,10 +68,37 @@ export const createSingletonServices = pikkuServices(
  */
 let wireServicesBuildCount = 0
 export const wireServicesBuilt = (): number => wireServicesBuildCount
+export const closedStamps: string[] = []
+let auditedStoreCloseCount = 0
+export const auditedStoresClosed = (): number => auditedStoreCloseCount
+
+const createStamp = () => {
+  const id = crypto.randomUUID()
+  return { id, close: () => void closedStamps.push(id) }
+}
+export const auditEvents: AuditEvent[] = []
 
 export const createWireServices = pikkuWireServices(
-  async (_singletonServices, _session) => {
+  async (singletonServices, wire) => {
     wireServicesBuildCount++
-    return { requestStamp: { id: crypto.randomUUID() } }
+    // On a channel the connection's own wire services are handed in.
+    const requestStamp =
+      (singletonServices as { requestStamp?: ReturnType<typeof createStamp> })
+        .requestStamp ?? createStamp()
+    if (!wire.audit) {
+      return { requestStamp }
+    }
+    // As an audit factory wraps kysely: it replaces a singleton.
+    return {
+      requestStamp,
+      greetingStore: {
+        greet: (name: string) => `Audited hello, ${name}!`,
+        close: () => void auditedStoreCloseCount++,
+      },
+      auditLog: createInvocationAudit(
+        { audit: async (event) => void auditEvents.push(event) },
+        wire
+      ),
+    }
   }
 )

@@ -13,14 +13,14 @@
     "dev": "bun --watch src/start.ts"
   },
   "dependencies": {
-    "@pikku/bun-server": "^0.12.18",
-    "@pikku/core": "^0.12.166",
-    "@pikku/schedule": "^0.12.13",
-    "tslib": "^2.8.1",
+    "@pikku/bun-server": "^0.12.19",
+    "@pikku/core": "^0.12.167",
+    "@pikku/schedule": "^0.12.14",
+    "tslib": "^2.9.1",
     "typescript": "^7.0.2"
   },
   "devDependencies": {
     "@standard-schema/spec": "^1.1.0",
-    "@types/bun": "^1.4.3"
+    "@types/bun": "^1.4.5"
   }
 }

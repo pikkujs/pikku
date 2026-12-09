@@ -3,11 +3,11 @@
   "type": "module",
   "private": true,
   "dependencies": {
-    "@cfworker/json-schema": "^4.1.1",
+    "@cfworker/json-schema": "^4.1.7",
     "@pikku/kysely": "workspace:*",
     "@pikku/kysely-node-sqlite": "workspace:*",
-    "better-auth": "1.7.7",
-    "kysely": "0.29.6",
+    "better-auth": "1.7.29",
+    "kysely": "0.29.9",
     "zod": "^4"
   }
 }

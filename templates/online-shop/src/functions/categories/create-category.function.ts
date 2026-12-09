@@ -29,12 +29,13 @@ export const createCategory = pikkuFunc({
   scopes: ['catalogue:write'],
   input: CreateCategoryInput,
   output: CreateCategoryOutput,
-  func: async ({ kysely }, { name, slug, description }) => {
+  func: async ({ cache, kysely }, { name, slug, description }) => {
     const categoryId = randomUUID()
     await kysely
       .insertInto('category')
       .values({ categoryId, name, slug, description: description ?? null })
       .execute()
+    await cache.del('categories', 'all')
     return { categoryId, name, slug }
   },
 })

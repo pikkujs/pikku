@@ -25,6 +25,20 @@ export const verifierReviewer = pikkuHarnessGateAgent({
 export const verifierHarness = pikkuHarness<HarnessGateName>({
   name: 'verifierHarness',
   description: 'Builds one changeset',
-  agent: { model: 'default' },
+  agent: {
+    model: 'default',
+    prompt: 'agent/prompt.md',
+    mcp: { blender: { command: 'uvx', args: ['blender-mcp'] } },
+    talk: { tools: 'read' },
+  },
+  writes: ['src/**'],
   gates: [verifierTypesGate, verifierReviewer.with({ failOn: 'medium' })],
+})
+
+/** An engine runs gates listed by reference, with the `failOn` they declare. */
+export const verifierRunnableHarness = pikkuHarness<HarnessGateName>({
+  name: 'verifierRunnableHarness',
+  description: 'Builds one changeset, runnable by the engine',
+  agent: { model: 'default' },
+  gates: [verifierTypesGate, verifierReviewer],
 })

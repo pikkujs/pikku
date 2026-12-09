@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 
 use sha2::{Digest, Sha256};
 use tsrs_ast::{self as ast, Kind, Node, SymbolFlags};
-use tsrs_checker::Type;
+use tsrs_checker::{Type, TypeFlags};
 use tsrs_core::P;
 
 use super::group_functions_node::NodeConfig;
@@ -109,6 +109,9 @@ impl Context<'_> {
         let is_scenario = wrapper == "pikkuScenario";
         let is_webhook_receive = wrapper == "pikkuWebhookReceive";
         let is_subscribe = wrapper == "pikkuSubscribeFunc";
+        // Its contract is fixed, and its types live in @pikku/core where no schema
+        // would be generated for them, so it is declared here.
+        let is_attention = wrapper == "pikkuAttentionFunc";
         if !wrapper.starts_with("pikku") {
             return;
         }
@@ -186,7 +189,11 @@ impl Context<'_> {
                 m.errors = cm.errors.clone();
             }
             expose = tsutil::get_property_value(first_arg, "expose").truthy();
-            m.remote = or_nil(tsutil::get_property_value(first_arg, "remote").truthy());
+            // An app's attention func is invoked by name from the timer, which a
+            // split deploy builds as another unit. An addon's is bundled with its caller.
+            m.remote = or_nil(
+                tsutil::get_property_value(first_arg, "remote").truthy() || (is_attention && !self.options.is_addon),
+            );
             mcp = tsutil::get_property_value(first_arg, "mcp").truthy();
             let v = tsutil::get_property_value(first_arg, "auth");
             if v.bool.is_some() {
@@ -202,18 +209,7 @@ impl Context<'_> {
                 );
                 return;
             }
-            if let Some(p) = tsutil::find_property_assignment(first_arg, "audit") {
-                let init = p.initializer().unwrap();
-                if init.kind() == Kind::TrueKeyword {
-                    m.audit = Some(AuditMeta { durability: "best-effort".into() });
-                } else if ast::is_object_literal_expression(init) {
-                    let mut d = tsutil::get_property_value(init, "durability").as_string();
-                    if d.is_empty() {
-                        d = "best-effort".into();
-                    }
-                    m.audit = Some(AuditMeta { durability: d });
-                }
-            }
+            m.audit = self.read_audit(first_arg);
             m.telemetry = read_telemetry(first_arg);
             m.readonly = or_nil(tsutil::get_property_value(first_arg, "readonly").truthy());
             mock = self.read_function_mock(first_arg, &name);
@@ -460,10 +456,13 @@ impl Context<'_> {
         let capitalized = tsutil::func_id_to_type_name(&name);
 
         let mut input_names: Vec<String> = Vec::new();
-        let mut output_names: Vec<String>;
+        let mut output_names: Vec<String> = Vec::new();
         let mut input_types: Vec<P<Type>> = Vec::new();
         let list_config = if is_list_func { self.resolve_list_config(node) } else { None };
-        if input_schema_ref.is_some() {
+        if is_attention {
+            input_names = vec![format!("{capitalized}Input")];
+            self.types_map().add_custom_type(&input_names[0], "{ projectKey: string }", vec![]);
+        } else if input_schema_ref.is_some() {
             input_names = vec![format!("{capitalized}Input")];
             self.state.schema_lookup.set(input_names[0].clone(), input_schema_ref.clone().unwrap());
             self.types_map().add_custom_type(&input_names[0], "unknown", vec![]);
@@ -489,7 +488,16 @@ impl Context<'_> {
             input_names = vec![];
         }
 
-        if output_schema_ref.is_some() {
+        if is_attention {
+            output_names = vec![format!("{capitalized}Output")];
+            self.types_map().add_custom_type(
+                &output_names[0],
+                "{ score: number; verdict?: unknown; reason?: string; impact?: number; since?: string } | null",
+                vec![],
+            );
+            // `verdict` is `unknown` by contract, not a type left unfollowed.
+            self.declared_unknowns.entry(output_names[0].clone()).or_default().insert(".verdict".to_string());
+        } else if output_schema_ref.is_some() {
             output_names = vec![format!("{capitalized}Output")];
             self.state.schema_lookup.set(output_names[0].clone(), output_schema_ref.clone().unwrap());
             self.types_map().add_custom_type(&output_names[0], "unknown", vec![]);
@@ -510,8 +518,6 @@ impl Context<'_> {
             let ret = self.checker.get_return_type_of_signature_exported(sig);
             let ret = self.unwrap_promise(ret);
             output_names = self.get_names_and_types("Output", &pikku_func_id, Some(ret)).0;
-        } else {
-            output_names = Vec::new();
         }
         self.record_declared_unknowns(&input_names, &input_types);
         if let Some(output_type) = self.declared_output_type(is_list_func, list_config.as_ref(), &generics, handler) {
@@ -802,7 +808,7 @@ impl Context<'_> {
 
     /// `registerMCPOutputType` records where the wrapper's MCP response type is
     /// declared, resolved from the wrapper's own declaration.
-    fn register_mcp_output_type(&mut self, wrapper_ident: P<Node>, type_name: &str) -> bool {
+    pub(super) fn register_mcp_output_type(&mut self, wrapper_ident: P<Node>, type_name: &str) -> bool {
         let sym = self.symbol_at(wrapper_ident);
         let Some(sym) = self.resolve_alias(sym) else { return false };
         for d in sym.declarations() {
@@ -1058,4 +1064,92 @@ fn read_telemetry(config: P<Node>) -> Option<TelemetryMeta> {
         }
     }
     None
+}
+
+impl Context<'_> {
+    /// A function's `audit` config. A value that cannot be read here (a
+    /// constant, shorthand, a ternary, a spread) counts as audited: the runtime
+    /// resolves the real value, and treating it as off would skip the factory
+    /// that records writes.
+    fn read_audit(&mut self, obj: P<Node>) -> Option<AuditMeta> {
+        let on = || AuditMeta { durability: "best-effort".into() };
+        let mut audit = None;
+        for p in obj.properties().iter().copied() {
+            if ast::is_spread_assignment(p) {
+                audit = self.spread_audit(p.expression().unwrap(), audit);
+                continue;
+            }
+            if !p.name().is_some_and(|n| ast::is_identifier(n) && n.text() == "audit") {
+                continue;
+            }
+            if ast::is_shorthand_property_assignment(p) {
+                audit = Some(on());
+                continue;
+            }
+            if !ast::is_property_assignment(p) {
+                continue;
+            }
+            let init = tsutil::unwrap_as(tsutil::initializer_of(p));
+            if init.kind() == Kind::FalseKeyword || (ast::is_identifier(init) && init.text() == "undefined") {
+                audit = None;
+                continue;
+            }
+            let mut config = on();
+            if ast::is_object_literal_expression(init) {
+                let d = tsutil::get_property_value(init, "durability").as_string();
+                if !d.is_empty() {
+                    config.durability = d;
+                }
+            }
+            audit = Some(config);
+        }
+        audit
+    }
+
+    /// The `audit` config after spreading `expr` over `before`, read from the
+    /// spread value's type: on if any shape of it can switch audit on, off if
+    /// every shape sets it to off, otherwise unchanged.
+    fn spread_audit(&mut self, expr: P<Node>, before: Option<AuditMeta>) -> Option<AuditMeta> {
+        let on = |durability: &str| Some(AuditMeta { durability: durability.into() });
+        let spread = self.checker.get_type_at_location(expr);
+        if spread.flags().intersects(TypeFlags::Any) {
+            return on("best-effort");
+        }
+        let mut always_set = true;
+        let mut durabilities = Vec::new();
+        let shapes = if spread.is_union() { spread.types().to_vec() } else { vec![spread] };
+        for shape in shapes {
+            let Some(prop) = self.checker.get_property_of_type_exported(shape, "audit") else {
+                always_set = false;
+                continue;
+            };
+            if prop.flags().intersects(SymbolFlags::Optional) {
+                always_set = false;
+            }
+            let Some(t) = self.checker.get_type_of_symbol_at_location(prop, Some(expr)) else { continue };
+            let values = if t.is_union() { t.types().to_vec() } else { vec![t] };
+            for value in values {
+                let name = self.type_to_string(value);
+                if name != "false" && name != "undefined" {
+                    durabilities.push(self.audit_durability(value, expr));
+                }
+            }
+        }
+        if durabilities.is_empty() {
+            return if always_set { None } else { before };
+        }
+        let kept_best_effort = !always_set && before.is_some_and(|a| a.durability == "best-effort");
+        if kept_best_effort || durabilities.contains(&"best-effort") { on("best-effort") } else { on("transactional") }
+    }
+
+    fn audit_durability(&mut self, config: P<Type>, expr: P<Node>) -> &'static str {
+        let durability = self
+            .checker
+            .get_property_of_type_exported(config, "durability")
+            .and_then(|prop| self.checker.get_type_of_symbol_at_location(prop, Some(expr)));
+        match durability {
+            Some(t) if self.type_to_string(t) == "\"transactional\"" => "transactional",
+            _ => "best-effort",
+        }
+    }
 }

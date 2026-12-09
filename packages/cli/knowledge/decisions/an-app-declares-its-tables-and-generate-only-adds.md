@@ -8,7 +8,11 @@ tags: cli, db, migrations, safety
 # An app declares its tables in db/tables.ts and generate adds, renames on request, and drops only with approval
 
 `db/tables.ts` exports `tables`, a `TablesDeclaration` written with `defineTables`
-from `@pikku/core/db`. Its presence is the opt-in. It is the same plain declaration
+imported from `#pikku/db`, the generated leaf that forwards `@pikku/core/db`
+(`#pikku/addon/db` in an addon). The forwarder depends on nothing generated and
+`loadTableDeclaration` writes it before it loads the file, because the CLI loads
+`db/tables.ts` to produce the rest of `.pikku`, on a clone with none. `@pikku/core/db`
+is not an allowed core import. Its presence is the opt-in. It is the same plain declaration
 the framework's own `PikkuSchema`s hold, so there is one vocabulary for tables, and
 it is data: the console and agents can read it without running Kysely. The
 annotations sit on the columns, so a table's shape and its classification are

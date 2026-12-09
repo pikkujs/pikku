@@ -12,16 +12,19 @@ import {
 import { tmpdir } from 'node:os'
 import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { projectInput } from '../../packages/inspector-go/src/test-project-input.ts'
-import { toAnalysisOptions } from '../../packages/inspector-go/src/protocol.ts'
-import { withOpenAPIErrors } from '../../packages/inspector-go/src/openapi-errors.ts'
+import { projectInput } from '../../packages/inspector/src/native/test-project-input.ts'
+import { toAnalysisOptions } from '../../packages/inspector/src/native/protocol.ts'
+import { withOpenAPIErrors } from '../../packages/inspector/src/native/openapi-errors.ts'
 
 export const REPO_ROOT = resolve(
   dirname(fileURLToPath(import.meta.url)),
   '../..'
 )
 export const DEFAULT_OUT = join(tmpdir(), 'inspector-parity')
-export const DEFAULT_GO = join(REPO_ROOT, 'packages/inspector-go/bin/pikku-inspect')
+export const DEFAULT_GO = join(
+  REPO_ROOT,
+  'packages/inspector-go/bin/pikku-inspect'
+)
 export const ROOTS = ['templates', 'recipes', 'verifiers']
 
 export type Mode = 'inspect' | 'finalize'
@@ -53,9 +56,14 @@ export const discoverProjects = (): string[] => {
 
 /** Every tracked pikku.config.json in the repo (the full corpus: packages, e2e, ... as well as the 64). */
 export const discoverTracked = (): string[] =>
-  spawnSync('git', ['-C', REPO_ROOT, 'ls-files', '*pikku.config.json'], { encoding: 'utf8' })
+  spawnSync('git', ['-C', REPO_ROOT, 'ls-files', '*pikku.config.json'], {
+    encoding: 'utf8',
+  })
     .stdout.split('\n')
-    .filter((f) => f && (f === 'pikku.config.json' || f.endsWith('/pikku.config.json')))
+    .filter(
+      (f) =>
+        f && (f === 'pikku.config.json' || f.endsWith('/pikku.config.json'))
+    )
     .map((f) => resolve(REPO_ROOT, dirname(f)))
     .sort()
 
@@ -71,7 +79,7 @@ export const filterProjects = (all: string[], spec?: string): string[] => {
   return all.filter((d) => patterns.some((re) => re.test(projectName(d))))
 }
 
-/** The Request `pikku all` would send (see inspector-go/src/inspect.ts). */
+/** The Request `pikku all` would send (see inspector/src/native/inspect.ts). */
 export const buildRequest = async (
   projectDir: string,
   withSchemas: boolean
@@ -350,7 +358,8 @@ export const leafDiffs = (
   return { count, first }
 }
 
-export type KeyStatus = 'identical' | 'different' | 'missing-in-rust' | 'extra-in-rust'
+export type KeyStatus =
+  'identical' | 'different' | 'missing-in-rust' | 'extra-in-rust'
 
 export interface KeyReport {
   status: KeyStatus
@@ -389,7 +398,12 @@ export const structuralDiff = (
     } else if (JSON.stringify(g.get(key)) === JSON.stringify(r.get(key))) {
       report[key] = { status: 'identical', leafDiffs: 0, first: [] }
     } else {
-      const d = leafDiffs(g.get(key), r.get(key), '/' + key.replace('.', '/'), cap)
+      const d = leafDiffs(
+        g.get(key),
+        r.get(key),
+        '/' + key.replace('.', '/'),
+        cap
+      )
       report[key] = {
         status: 'different',
         leafDiffs: d.count,

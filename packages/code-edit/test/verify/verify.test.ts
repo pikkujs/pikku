@@ -47,6 +47,27 @@ const explain = (output: string, scope: 'backend' | 'frontend') =>
   )
 
 describe('tsc rules', () => {
+  test('a missing generated route tree and paraglide output name the step to run, once each', () => {
+    const found = explain(
+      [
+        `/p/src/router.tsx(2,28): error TS2307: Cannot find module './routeTree.gen' or its corresponding type declarations.`,
+        `/p/src/routes/__root.tsx(4,28): error TS2307: Cannot find module '../routeTree.gen' or its corresponding type declarations.`,
+        `/p/src/a.tsx(1,20): error TS2307: Cannot find module '@/paraglide/messages' or its corresponding type declarations.`,
+        `/p/src/b.tsx(1,20): error TS2307: Cannot find module '@/paraglide/messages' or its corresponding type declarations.`,
+        `/p/src/c.tsx(1,20): error TS2307: Cannot find module 'left-pad' or its corresponding type declarations.`,
+      ].join('\n'),
+      'frontend'
+    )
+    const byId = (id: string) => found.filter((f) => f.id === id)
+    assert.equal(found.length, 3)
+    assert.match(byId('generated-route-tree-missing')[0]!.hint!, /pikku check/)
+    assert.match(
+      byId('generated-paraglide-missing')[0]!.hint!,
+      /paraglide-js compile/
+    )
+    assert.equal(byId('typecheck')[0]!.hint, undefined)
+  })
+
   test('an unknown RPC name is named as such', () => {
     const [f] = explain(
       `/p/src/a.tsx(3,20): error TS2345: Argument of type '"listThings"' is not assignable to parameter of type 'keyof FlattenedRPCMap'.`,

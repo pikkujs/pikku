@@ -46,6 +46,33 @@ describe('audit-service', () => {
   })
 })
 
+describe('audit event ids', () => {
+  test('are unique across invocations that reuse a queryId', async () => {
+    const seen: Array<string | undefined> = []
+    const service: AuditService = {
+      async audit(event) {
+        seen.push(event.eventId)
+      },
+    }
+    for (const eventId of [undefined, undefined, 'given']) {
+      const audit = createInvocationAudit(service, {
+        audit: { durability: 'best-effort' },
+      } as any)
+      await audit.write({
+        type: 'db.query',
+        source: 'auto',
+        queryId: 'q-1',
+        eventId,
+      })
+      await audit.close()
+    }
+
+    assert.equal(new Set(seen).size, 3)
+    assert.ok(seen[0] && seen[1])
+    assert.equal(seen[2], 'given')
+  })
+})
+
 describe('AuditService.verify', () => {
   test('is optional: NoopAuditService and a bare sink leave it absent', () => {
     const bare: AuditService = { async audit() {} }

@@ -7,6 +7,7 @@ import {
   unresolvedSchemaReferences,
 } from '@pikku/inspector'
 import { pikkuWorkflowComplexFunc } from '#pikku/workflow/pikku-workflow-types.gen.js'
+import { assertNoPendingCodemods } from '../../codemods/assert-no-pending-codemods.js'
 import { assertSingleCoreVersion } from '../../utils/assert-single-core-version.js'
 import { checkAddonDependencyVersions } from '../../utils/addon-dependencies.js'
 import { warnOnSplitTypeIdentity } from '../validate/type-identity-checks.js'
@@ -35,6 +36,7 @@ import {
   type RegistryInvoke,
 } from '../../utils/remote-addon-sync.js'
 import { writeAddonDeclaration } from '../db/addon-declarations.js'
+import { buildEmails } from '../wirings/emails/build-emails.js'
 import { writeAddonCollection } from '../wirings/collections/collection-addon.js'
 import { ensureDbTypes } from '../db/ensure-db-types.js'
 import { COLLECTIONS_FILE } from '../wirings/collections/load-collection-declaration.js'
@@ -49,6 +51,7 @@ type ScaffoldGenerator =
   | 'pikkuPublicRPC'
   | 'pikkuAnalytics'
   | 'pikkuCors'
+  | 'pikkuAttentionScaffold'
   | 'pikkuFeatureFlagsScaffold'
   | 'pikkuOtlpRunsScaffold'
   | 'pikkuAdminFunctions'
@@ -74,6 +77,11 @@ const scaffoldFiles = (
   // lock alike, so the one generator is queued for whichever needs it.
   if (config.corsOriginsFile)
     files.push({ file: config.corsOriginsFile, generator: 'pikkuCors' })
+  if (config.scaffold?.attention && config.attentionFunctionsFile)
+    files.push({
+      file: config.attentionFunctionsFile,
+      generator: 'pikkuAttentionScaffold',
+    })
   if (config.scaffold?.featureFlags && config.featureFlagsFile)
     files.push({
       file: config.featureFlagsFile,
@@ -113,6 +121,8 @@ const RUN_RECORDS_DIR = 'runs'
 const REMOTE_SDK_DIR = 'remote'
 // Written by a watcher that may outlive the tree it describes.
 const WATCH_STATUS_FILE = 'status.json'
+// Written first by the emails step, before anything else is generated.
+const EMAILS_DIR = 'email'
 // Filtered per-backend trees live beside the shared output.
 const BACKENDS_DIR = 'backends'
 
@@ -122,6 +132,7 @@ const hasGeneratedOutput = (outDir: string): boolean =>
     (entry) =>
       entry !== RUN_RECORDS_DIR &&
       entry !== REMOTE_SDK_DIR &&
+      entry !== EMAILS_DIR &&
       entry !== WATCH_STATUS_FILE &&
       entry !== BACKENDS_DIR
   )
@@ -137,6 +148,8 @@ export const allWorkflow = pikkuWorkflowComplexFunc<void, void>({
     // Preflight: a split @pikku/core install silently breaks wiring registration
     // (workflows/RPCs "disappear"), so refuse to codegen against it.
     await assertSingleCoreVersion(config.rootDir, logger)
+    // Preflight: imports a codemod would move break codegen further down.
+    await assertNoPendingCodemods(config)
     // Preflight: a linked dependency at a skewed version can exhaust the heap
     // during the typecheck below, and an OOM aborts before anything can explain
     // it. Say it now or never.
@@ -205,6 +218,24 @@ export const allWorkflow = pikkuWorkflowComplexFunc<void, void>({
       logger.warn(
         'db/schema.gen.ts could not be generated from the migrations; wrote an empty DB until `pikku db migrate` runs'
       )
+    }
+
+    // The project's emails package, built with its own `build` script and
+    // rendered with its samples; what it says about itself goes to .pikku/email.
+    // Addons have none. It runs first, before anything inspects the project: the
+    // functions import the built package, which a clean checkout does not have yet.
+    if (!config.addon) {
+      await workflow.do('Emails', async () => {
+        const meta = await buildEmails({
+          rootDir: config.rootDir,
+          outDir: config.outDir,
+        })
+        if (meta) {
+          logger.debug(
+            `• ${Object.keys(meta.templates).length} emails built from ${meta.package}`
+          )
+        }
+      })
     }
 
     const hasCollection =
@@ -297,6 +328,7 @@ export const allWorkflow = pikkuWorkflowComplexFunc<void, void>({
         'pikkuVariableDefinitionTypes',
         null
       )
+      await workflow.do('Bootstrap caches', 'pikkuCaches', { bootstrap: true })
       await workflow.do('Bootstrap CLI types', 'pikkuCLITypes', {
         bootstrap: true,
       })
@@ -341,6 +373,13 @@ export const allWorkflow = pikkuWorkflowComplexFunc<void, void>({
             break
           case 'pikkuCors':
             await workflow.do('Scaffold pikkuCors', 'pikkuCors', null)
+            break
+          case 'pikkuAttentionScaffold':
+            await workflow.do(
+              'Scaffold pikkuAttentionScaffold',
+              'pikkuAttentionScaffold',
+              null
+            )
             break
           case 'pikkuFeatureFlagsScaffold':
             await workflow.do(
@@ -511,13 +550,13 @@ export const allWorkflow = pikkuWorkflowComplexFunc<void, void>({
       workflow.do('Graph wirings', 'pikkuGraphWirings', null),
       workflow.do('Public RPC', 'pikkuPublicRPC', null),
       workflow.do('CORS scaffold', 'pikkuCors', null),
+      workflow.do('Attention scaffold', 'pikkuAttentionScaffold', null),
       workflow.do('Analytics ingest', 'pikkuAnalytics', null),
       workflow.do('Feature flag wire', 'pikkuFeatureFlagsScaffold', null),
       workflow.do('Live runs scaffold', 'pikkuOtlpRunsScaffold', null),
       workflow.do('Admin functions', 'pikkuAdminFunctions', null),
       workflow.do('Virtual user functions', 'pikkuVirtualUserFunctions', null),
       workflow.do('Events scaffold', 'pikkuEventsScaffold', null),
-      workflow.do('Emails', 'pikkuEmails', null),
       workflow.do('Error types', 'pikkuErrorTypes', null),
       workflow.do('Auth', 'pikkuAuth', {}),
       workflow.do('Secrets', 'pikkuSecrets', null),
@@ -528,6 +567,7 @@ export const allWorkflow = pikkuWorkflowComplexFunc<void, void>({
       workflow.do('Flags', 'pikkuFlags', {}),
       workflow.do('VirtualUsers', 'pikkuVirtualUsers', {}),
       workflow.do('Variables', 'pikkuVariables', null),
+      workflow.do('Caches', 'pikkuCaches', {}),
       workflow.do('Outgoing webhooks', 'pikkuOutgoingWebhooks', null),
       workflow.do('Addon types', 'pikkuAddonTypes', {}),
       workflow.do('Screens', 'pikkuScreens', null),

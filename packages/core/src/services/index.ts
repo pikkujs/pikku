@@ -9,8 +9,20 @@ export {
 export { TypedSecretService } from './typed-secret-service.js'
 export { PikkuCredentialWireService } from './credential-wire-service.js'
 export { TypedVariablesService } from './typed-variables-service.js'
+export { TypedCacheService } from './typed-cache-service.js'
+export { InMemoryCacheService } from '../cache/in-memory-cache-service.js'
+export type { CacheService } from '../cache/cache-service.js'
 export { LocalSecretService } from './local-secrets.js'
 export { LocalEmailService } from './local-email-service.js'
+export {
+  TemplateEmailService,
+  type RenderedEmail,
+  type TemplateEmailInput,
+  type TemplateEmailServiceOptions,
+  type TemplateRender,
+  type TemplateRenderingEmailService,
+  type TypedEmailService,
+} from './template-email-service.js'
 export { LocalCredentialService } from './local-credential-service.js'
 export { LocalVariablesService } from './local-variables.js'
 export { ConsoleLogger, JsonConsoleLogger } from './logger-console.js'
@@ -83,14 +95,6 @@ export type {
   SendTextEmailInput,
 } from './email-service.js'
 export {
-  renderEmail,
-  type EmailAssets,
-  type EmailTemplateAssets,
-  type EmailTemplateHashes,
-  type RenderEmailRequest,
-  type RenderedEmailResult,
-} from './email-template.js'
-export {
   DEFAULT_WEBHOOK_RETRIES,
   PIKKU_OUTGOING_WEBHOOK_QUEUE_NAME,
   WebhookService,
@@ -161,6 +165,7 @@ export type { CredentialService } from './credential-service.js'
 export { TypedCredentialService } from './typed-credential-service.js'
 export type { CredentialMetaInfo } from './typed-credential-service.js'
 export type { VariableMeta } from './typed-variables-service.js'
+export type { CacheEntryTypes, CacheMeta } from './typed-cache-service.js'
 export type { MetaService } from './meta-service.js'
 export type { SessionStore } from './session-store.js'
 export type { ScopeService, Role } from './scope-service.js'
@@ -200,8 +205,6 @@ export type {
   PermissionMeta,
   AgentsMeta,
   AgentMeta,
-  EmailsMeta,
-  EmailTemplateMeta,
 } from './meta-service.js'
 export type {
   CoverageService,

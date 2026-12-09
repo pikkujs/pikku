@@ -30,8 +30,6 @@ const ALLOWED: Record<string, string[]> = {
   agent: ['rpc', 'agent-scorer', 'addon'],
   // A grade is dispatched to a queue.
   'agent-scorer': ['queue'],
-  // An attention func runs as a workflow, refreshed by a scheduled task.
-  'attention-func': ['workflow', 'scheduler'],
   // An rpc call is how an installed addon's function is reached, so the runner
   // resolves the addon instance that owns the namespace. `wire.rpc.agent` is
   // deliberately absent: the runner reaches the facade through state, because a
@@ -75,10 +73,13 @@ const KNOWN_AREA_CYCLES = [
 
 /**
  * How many modules `@pikku/core/services` may load. It was 102 before 0.13. The
- * last one in the budget is `runtime-caches.ts`, which `pikku-state.ts` imports
- * so that `resetPikkuState()` can empty the caches built from the registry.
+ * last ones in the budget are `runtime-caches.ts`, which `pikku-state.ts`
+ * imports so that `resetPikkuState()` can empty the caches built from the
+ * registry, and the cache backend an app picks in bootstrap
+ * (`InMemoryCacheService`, with `cache-service.ts` and `cache-max-entries.ts`)
+ * plus `typed-cache-service.ts`, the base of the generated `TypedCacheService`.
  */
-const SERVICES_MODULE_BUDGET = 48
+const SERVICES_MODULE_BUDGET = 52
 
 const sourceFiles = (directory: string): string[] =>
   readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {

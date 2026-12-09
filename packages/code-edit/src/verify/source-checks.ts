@@ -7,7 +7,7 @@ import {
   scanJsxLiteralText,
   scanSepArguments,
   scanStringLiteralCopy,
-} from '@pikku/inspector-go'
+} from '@pikku/inspector/native'
 
 const SKIP_DIRS = new Set([
   'node_modules',

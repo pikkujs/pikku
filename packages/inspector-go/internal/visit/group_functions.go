@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -70,6 +71,9 @@ func (s *Context) addFunctions(node *ast.Node) {
 	isScenario := wrapper == "pikkuScenario"
 	isWebhookReceive := wrapper == "pikkuWebhookReceive"
 	isSubscribe := wrapper == "pikkuSubscribeFunc"
+	// Its contract is fixed, and its types live in @pikku/core where no schema
+	// would be generated for them, so it is declared here.
+	isAttention := wrapper == "pikkuAttentionFunc"
 	if !strings.HasPrefix(wrapper, "pikku") {
 		return
 	}
@@ -135,7 +139,9 @@ func (s *Context) addFunctions(node *ast.Node) {
 			m.Errors = cm.errors
 		}
 		expose = tsutil.GetPropertyValue(firstArg, "expose").Truthy()
-		m.Remote = tsutil.OrNil(tsutil.GetPropertyValue(firstArg, "remote").Truthy())
+		// An app's attention func is invoked by name from the timer, which a
+		// split deploy builds as another unit. An addon's is bundled with its caller.
+		m.Remote = tsutil.OrNil(tsutil.GetPropertyValue(firstArg, "remote").Truthy() || (isAttention && !s.Options.IsAddon))
 		mcp = tsutil.GetPropertyValue(firstArg, "mcp").Truthy()
 		if v := tsutil.GetPropertyValue(firstArg, "auth"); v.Bool != nil {
 			m.Auth = v.Bool
@@ -150,18 +156,7 @@ func (s *Context) addFunctions(node *ast.Node) {
 				"callable from outside.", name))
 			return
 		}
-		if p := tsutil.FindPropertyAssignment(firstArg, "audit"); p != nil {
-			init := p.Initializer()
-			if init.Kind == ast.KindTrueKeyword {
-				m.Audit = &AuditMeta{Durability: "best-effort"}
-			} else if ast.IsObjectLiteralExpression(init) {
-				d := tsutil.GetPropertyValue(init, "durability").AsString()
-				if d == "" {
-					d = "best-effort"
-				}
-				m.Audit = &AuditMeta{Durability: d}
-			}
-		}
+		m.Audit = s.readAudit(firstArg)
 		m.Telemetry = readTelemetry(firstArg)
 		m.Readonly = tsutil.OrNil(tsutil.GetPropertyValue(firstArg, "readonly").Truthy())
 		mock = s.readFunctionMock(firstArg, name)
@@ -408,6 +403,9 @@ func (s *Context) addFunctions(node *ast.Node) {
 		listConfig = s.resolveListConfig(node)
 	}
 	switch {
+	case isAttention:
+		inputNames = []string{capitalized + "Input"}
+		tm.AddCustomType(inputNames[0], "{ projectKey: string }", nil)
 	case inputSchemaRef != nil:
 		inputNames = []string{capitalized + "Input"}
 		s.State.SchemaLookup.Set(inputNames[0], *inputSchemaRef)
@@ -432,6 +430,10 @@ func (s *Context) addFunctions(node *ast.Node) {
 	}
 
 	switch {
+	case isAttention:
+		outputNames = []string{capitalized + "Output"}
+		tm.AddCustomType(outputNames[0], "{ score: number; verdict?: unknown; reason?: string; impact?: number; since?: string } | null", nil)
+		s.declareUnknown(outputNames[0], ".verdict")
 	case outputSchemaRef != nil:
 		outputNames = []string{capitalized + "Output"}
 		s.State.SchemaLookup.Set(outputNames[0], *outputSchemaRef)
@@ -923,4 +925,95 @@ func readTelemetry(config *ast.Node) *TelemetryMeta {
 		}
 	}
 	return nil
+}
+
+// readAudit reads a function's `audit` config. A value that cannot be read here
+// (a constant, shorthand, a ternary, a spread) counts as audited: the runtime
+// resolves the real value, and treating it as off would skip the factory that
+// records writes.
+func (s *Context) readAudit(obj *ast.Node) *AuditMeta {
+	var audit *AuditMeta
+	for _, p := range obj.Properties() {
+		if ast.IsSpreadAssignment(p) {
+			audit = s.spreadAudit(p.Expression(), audit)
+			continue
+		}
+		if p.Name() == nil || !ast.IsIdentifier(p.Name()) || p.Name().Text() != "audit" {
+			continue
+		}
+		if ast.IsShorthandPropertyAssignment(p) {
+			audit = &AuditMeta{Durability: "best-effort"}
+			continue
+		}
+		if !ast.IsPropertyAssignment(p) {
+			continue
+		}
+		init := tsutil.UnwrapAs(p.Initializer())
+		if init.Kind == ast.KindFalseKeyword || (ast.IsIdentifier(init) && init.Text() == "undefined") {
+			audit = nil
+			continue
+		}
+		audit = &AuditMeta{Durability: "best-effort"}
+		if ast.IsObjectLiteralExpression(init) {
+			if d := tsutil.GetPropertyValue(init, "durability").AsString(); d != "" {
+				audit.Durability = d
+			}
+		}
+	}
+	return audit
+}
+
+// spreadAudit is the `audit` config after spreading expr over `before`, read
+// from the spread value's type: on if any shape of it can switch audit on, off if
+// every shape sets it to off, otherwise unchanged.
+func (s *Context) spreadAudit(expr *ast.Node, before *AuditMeta) *AuditMeta {
+	spread := s.Checker.GetTypeAtLocation(expr)
+	if spread.Flags()&checker.TypeFlagsAny != 0 {
+		return &AuditMeta{Durability: "best-effort"}
+	}
+	alwaysSet := true
+	var durabilities []string
+	for _, shape := range unionMembers(spread) {
+		prop := s.Checker.GetPropertyOfType(shape, "audit")
+		if prop == nil {
+			alwaysSet = false
+			continue
+		}
+		if prop.Flags&ast.SymbolFlagsOptional != 0 {
+			alwaysSet = false
+		}
+		for _, value := range unionMembers(s.Checker.GetTypeOfSymbolAtLocation(prop, expr)) {
+			if name := s.Checker.TypeToString(value); name != "false" && name != "undefined" {
+				durabilities = append(durabilities, s.auditDurability(value, expr))
+			}
+		}
+	}
+	if len(durabilities) == 0 {
+		if alwaysSet {
+			return nil
+		}
+		return before
+	}
+	if !alwaysSet && before != nil {
+		durabilities = append(durabilities, before.Durability)
+	}
+	if slices.Contains(durabilities, "best-effort") {
+		return &AuditMeta{Durability: "best-effort"}
+	}
+	return &AuditMeta{Durability: "transactional"}
+}
+
+func (s *Context) auditDurability(config *checker.Type, expr *ast.Node) string {
+	prop := s.Checker.GetPropertyOfType(config, "durability")
+	if prop != nil && s.Checker.TypeToString(s.Checker.GetTypeOfSymbolAtLocation(prop, expr)) == `"transactional"` {
+		return "transactional"
+	}
+	return "best-effort"
+}
+
+func unionMembers(t *checker.Type) []*checker.Type {
+	if t.IsUnion() {
+		return t.Types()
+	}
+	return []*checker.Type{t}
 }

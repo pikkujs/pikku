@@ -82,7 +82,7 @@ describe('declareOnly must be a boolean', () => {
       join(root, 'db', 'tables.ts'),
       `export const tables = { item: { declareOnly: ${declareOnly}, columns: { id: { type: 'key', primaryKey: true } } } }\n`
     )
-    return loadTableDeclaration(root)
+    return loadTableDeclaration(root, join(root, '.pikku'))
   }
 
   test("declareOnly: 'true' is refused, not read as managed", async () => {

@@ -2,9 +2,14 @@ import assert from 'node:assert/strict'
 import { before, describe, test } from 'node:test'
 
 import '../../../.pikku/pikku-bootstrap.gen.js'
-import { fetch } from '@pikku/core/http'
+import { fetch, PikkuFetchHTTPRequest } from '@pikku/core/http'
+import { PikkuFetchHTTPResponse } from '@pikku/core/http'
+import { runLocalChannel } from '@pikku/core/channel/local'
 import { pikkuState } from '@pikku/core/state'
 import {
+  auditedStoresClosed,
+  closedStamps,
+  auditEvents,
   createConfig,
   createSingletonServices,
   wireServicesBuilt,
@@ -32,6 +37,84 @@ describe('wire services verifier', () => {
     const before = wireServicesBuilt()
     assert.equal(await get('/wire-services/singletons-only'), 'singleton')
     assert.equal(wireServicesBuilt(), before)
+  })
+
+  test('an audited function gets the factory’s replacement for a singleton', async () => {
+    const meta = pikkuState(null, 'function', 'meta')
+    for (const [name, route, greeting] of [
+      ['auditedReadsSingletonsOnly', 'audited', 'Audited hello, audit!'],
+      [
+        'auditedThroughConstant',
+        'audited-constant',
+        'Audited hello, constant!',
+      ],
+      ['auditedThroughSpread', 'audited-spread', 'Audited hello, spread!'],
+    ] as const) {
+      assert.equal(meta[name]?.singletonServicesOnly, undefined)
+      const before = wireServicesBuilt()
+      assert.equal(await get(`/wire-services/${route}`), greeting)
+      assert.equal(wireServicesBuilt(), before + 1)
+    }
+  })
+
+  test('an audited channel message builds its own wire services', async () => {
+    const sent: Array<{ greeting: string; stamp: string }> = []
+    const channel = await runLocalChannel({
+      channelId: crypto.randomUUID(),
+      request: new PikkuFetchHTTPRequest(
+        new Request('http://localhost/wire-services/channel')
+      ),
+      response: new PikkuFetchHTTPResponse(),
+      route: '/wire-services/channel',
+    })
+    assert.ok(channel)
+    channel.registerOnSend((message) => {
+      sent.push(
+        (typeof message === 'string' ? JSON.parse(message) : message) as {
+          greeting: string
+          stamp: string
+        }
+      )
+    })
+    await channel.open()
+    const send = async (action: string) => {
+      await channel.message(JSON.stringify({ action }))
+      return sent[sent.length - 1]!
+    }
+
+    const plain = await send('plain')
+    assert.match(plain.greeting, /^Hello from store/)
+    const built = wireServicesBuilt()
+    assert.equal((await send('plain')).stamp, plain.stamp)
+    assert.equal(wireServicesBuilt(), built)
+
+    const closed = auditedStoresClosed()
+    for (const calls of [1, 2]) {
+      const audited = await send('audited')
+      assert.equal(audited.greeting, 'Audited hello, channel!')
+      assert.equal(audited.stamp, plain.stamp)
+      assert.equal(wireServicesBuilt(), built + calls)
+      assert.equal(auditedStoresClosed(), closed + calls)
+    }
+    assert.ok(!closedStamps.includes(plain.stamp))
+
+    await channel.close()
+    assert.equal(closedStamps.filter((id) => id === plain.stamp).length, 1)
+  })
+
+  test('wire services a call built itself are closed after it', async () => {
+    const stamp = (await get('/wire-services/wire')) as string
+    assert.ok(closedStamps.includes(stamp))
+  })
+
+  test('every audit event gets its own id', async () => {
+    const before = auditEvents.length
+    await get('/wire-services/audited-writes')
+    await get('/wire-services/audited-writes')
+    const ids = auditEvents.slice(before).map((event) => event.eventId)
+    assert.equal(ids.length, 2)
+    assert.ok(ids.every(Boolean))
+    assert.equal(new Set(ids).size, 2)
   })
 
   test('a function reading a wire service builds them once per call', async () => {

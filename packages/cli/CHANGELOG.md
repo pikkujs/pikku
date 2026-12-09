@@ -1,3 +1,145 @@
+## 0.12.222
+
+### Patch Changes
+
+- 25e1377: An addon's `pikku.config.json` can no longer turn a `scaffold` feature on: a scaffold generates wiring, which belongs to the app that installs the addon. Folder settings such as `scaffold.pikkuDir`, and `false`, are still accepted.
+- b6537c1: Attention works across instances and per-unit deploys. The generated timer and `refreshAttention` run each attention func with `rpc.invoke`, so an attention func is an unexposed RPC again, with a `{ projectKey }` input and score output the inspector declares. An app's own attention func is `remote`, so a split deploy with `scaffold.meshRpc` can route to it. A `timeout` must be a number literal. `@pikku/kysely` gains `KyselyAttentionResultStore` on a new `pikku_attention` table, provided by `pikku dev` and `pikku serve` when there is a database. With a `leaseService`, timer checks on different instances do not overlap for the same project and widget unless a check outlives its lease. A manual refresh takes no lease.
+- 1f7bcb9: Attention funcs run as plain function calls instead of persisted workflow runs, so a `1m` schedule no longer creates thousands of workflow runs an hour. A check is stored as its result, or `failed` when it throws or, on the timer, overruns, and no run history is kept.
+
+  **Action needed:** set `scaffold.attention: true` in the app's `pikku.config.json`, or attention funcs never run. It generates one timer (`pikkuAttentionRefresh`, every minute) that checks what is older than each func's `every`, `getAttention` and `refreshAttention` with `widget` typed to the declared ids, and the `ATTENTION_CHECK_TIMEOUT_MS` and `ATTENTION_REFRESH_CONCURRENCY` variables. Registering a func no longer schedules anything.
+
+  `getAttention` and `refreshAttention` are no longer functions of the admin addon: call them without the `admin:` prefix. `refreshAttention` no longer needs the `workflowService` and runs with the app's services. A func can set its own `timeout`.
+
+- 346ce08: `pikku bootstrap`, and `pikku all` on a project with no generated output, write the full `#pikku/scenarios` barrel wherever `@pikku/test` is installed. Bootstrap has inspected nothing, so it wrote the stub even for a project with scenario steps, and the first inspection then failed to import them (`does not provide an export named 'pikkuScenarioStep'`).
+
+  `pikku all` and the `pikku db` commands that inspect also replace a stub barrel left by an earlier run, when a source file names a scenario, step or feature definer (such as a project's first step), before the inspection imports it. A standalone `pikku bootstrap` leaves the full barrel in place even for a project with no scenarios, until the next `pikku all` writes the stub back.
+
+- aaa22ea: Adds a typed cache. `defineCache({ prefix, schema, ttl })` from `@pikku/core/cache` is a declaration the inspector checks at build time; `pikku` generates a `TypedCacheService` from every declaration, so `cache.get('prefix', key)`, `cache.set('prefix', key, value)` and `cache.del('prefix', key)` are typed and use the declared ttl. There is no in-process fallback: `createSingletonServices` constructs the typed service over a backend. A `CacheService` ttl is whole seconds with a 60 second minimum on every backend; a shorter one is refused, never rounded up. `InMemoryCacheService` and `KyselyCacheService` (each taking a `maxEntries` option, which `pikku dev` fills from `config.cache.maxEntries`), `RedisCacheService` and `CloudflareKVCacheService` back it; the Kysely one sweeps expired rows every minute. `pikku dev` uses the Kysely cache when the project has a database and an in-memory one otherwise, and a Cloudflare unit that destructures `cache` gets a KV-backed one.
+- 8dc3d59: The CLI imports only the inspector engine it picked (`--inspector`, then `PIKKU_INSPECTOR`, then the `inspector` config key, then `rs`) and hands that engine's binary to `@pikku/inspector`. `@pikku/inspector-rs`, the default, is a dependency of the CLI; `@pikku/inspector-go` is now an optional peer, so add it to use `--inspector go`. When the chosen package is missing the CLI stops and names the package to install. `PIKKU_INSPECTOR_GO_BIN` and `PIKKU_INSPECTOR_RS_BIN` still override the binary.
+- 59a6219: Collections: a refused write says which value, a delete says what still uses the record, and images can be public. The schema services (ajv and cfworker) report every problem, not the first, and an `UnprocessableContentError` now carries `payload.fields` with each value's path, the rule it broke and the limit it crossed. Core's `FieldRule` holds only the schema rules and `invalid`; the rules only collections break, and the shape of their `ConflictError` payload, are `CollectionFieldRule`, `CollectionFieldProblem`, `CollectionConflictPayload` and `CollectionLinkCount` in `@pikku/core/collections`. Generated collection writes answer the same way for a link to a record that is gone (`linkGone`), an image that is missing, the wrong type, too big or broken, a patch that changes nothing, and a unique value that is taken (a `ConflictError` naming the field). A required text column refuses the empty and the blank, also when it sets its own `minLength`. The schema services keep a failure no named rule covers (`maxItems`, `not`) as `invalid`, and cfworker reads a limit behind a `$ref`. A delete of a record other tables point at answers `ConflictError` with `payload.linked` (collection, label, field, count; the first two are null where the caller may not read that collection); `describeCollections` adds `linkedFrom` and a `functions.links` read that counts them (only collections the caller may read, so a zero count does not promise the delete). A record that points at itself does not block its own delete. A collection with `publicRead: true` gives its image fields public links that do not expire (an image field may say `public` itself, and it must be true or false; images already stored stay private when a collection switches to public); lists carry `previewUrls`; a replaced or deleted image file is not deleted by the write: its key is recorded in the audit log as `collections.image.released` (when the app has one) for a later sweep to re-check and remove, because checking that no row names a key and deleting it cannot be one step, and a write that attaches the key in between would lose its file (the sweep itself is not built yet); and `pikku dev` and `pikku serve` raise the upload size limit to the largest image `maxBytes`. A relation, money or image field with no label of its own drops the ending that says how it is stored (`pageId` is Page, `amountMinor` is Amount, `imageUrl` is Image), so an existing app's generated labels change when it regenerates.
+- 16809b6: Collections: a reader can look up a linked record's title. `describeCollections` now offers a relation's `searchCollection<Collection><Field>Options` to any caller who reads both collections, not only to writers, and a column a collection reads (list, detail, title, badge or submitted) that references another of the app's collections by its primary key is a relation for reading, with the same options function even on a read-only collection. A collection that writes gets one too for a reference it reads and does not edit, so an existing app gains new exposed read-only `searchCollection…Options` functions when it regenerates. A read relation whose options name another function already has stays a plain value, so no read column fails a build.
+- e212b3e: Collections: a list filters and sorts by the type of each column. New filter operators `contains` (text, email, url; at most 200 characters, with `%`, `_` and the escape character taken as plain text), `startsWith` (text), `isEmpty` (a missing value, and an empty text), `between` (inclusive, either order), `not` and `notIn` (both keep a row with no value); `in` and `notIn` take up to 100 values and a sort up to 2 columns. `list.filter` and `list.sort` are `true` (or left out) for every readable column that has behaviour (never a `pii`, secret, hashed, sealed or json column, which also fail the build when named; a long text, rich text and a picture only filter by `isEmpty`, rich text and a picture do not sort), or a list of columns, which is then all that may be filtered or sorted. `false` is refused with a message pointing to `true` or a list (a build that said `false` now fails; say `true` or name the columns). A relation column sorts by the title of the record it links, so it is left out of the default sort when that title is `pii` or secret, and naming it in `list.sort` or `list.initialSort` fails the build. `list.search` refuses a `pii` column. New `list.initialSort`: the order a list opens in when a request gives no sort, up to 2 entries, each a column or `{ column, direction: 'asc' | 'desc' }` and each allowed by `list.sort` (a request that sends `sort: []` gets primary-key order). An addon's own collection is not defaulted: it must name its columns (`true` fails the build there) and refuses `list.initialSort`; an addon's handlers keep the operators they know. `list.filter` and `list.sort` may name any column a row holds, not only those in `list.columns`.
+
+  Migration: a collection that said `filter: false` or `sort: false` now fails the build; say `filter: []` / `sort: []` to allow none, or leave it out for every column.
+
+  The `filter` of a list request is one object over the collection's own columns, and `and`, `or` and `not` nest it: `{ or: [{ and: [{ price: { gt: 50 } }, { bounceRate: { gt: 40 } }] }, { and: [{ price: { lt: 50 } }, { bounceRate: { gt: 20 } }] }] }`. An object of columns holds every condition in it; a group is never mixed with a column key and never empty; a bare array is not a filter. A filter nests groups up to 3 deep and holds 20 conditions, 100 values and text of 200 characters. A column named `and`, `or` or `not` fails the build when it is filterable. `not` is the complement: a row with no value is one it brings back. An addon's handler gets the tree as `query.filter` (the former `query.conditions` list is gone). The generated client type of a filter is a named recursive alias (`CollectionItemFilter`), and the request's JSON schema refers to it with `$ref`; `zodToTypeText` in `@pikku/inspector-go` prints a zod schema that refers to itself and has an `id` (`.meta({ id })`) as a type of that name rather than `any`, and prints a strict object without the `[key: string]: never` that forbade its keys.
+
+  A list row carries every readable, non-secret, non-`pii` column, so an existing app's list responses and generated list schemas gain fields; `list.columns` stays the set shown by default. `describeCollections` is additive: `list.available`, `list.initialSort`, per field `filterable` (operator names) and `sortable`, and `system` (the primary key as 'Reference number' and `createdAt` / `updatedAt` columns of a timestamp type).
+
+  Text sorts without regard to case, with numbers inside it by value ("Lesson 2" before "Lesson 10"), a number or time by value, a missing value last in both directions, a relation by the title of the record it links, and the primary key last. SQLite builds the key with a recursive query, Postgres with a regular expression (no ICU collation needed), other engines by length then text.
+
+  The generated list functions also answer `totalCount` (the rows matching the filter and search, whatever the page), so their output is the shape of `ListOutput` that the generated infinite-query hook detects. `nextCursor` stays an offset into the same query. An addon's list may leave `totalCount` out.
+
+  The filter, sort and page logic is no longer written into each project's `collection-runtime.gen.ts`: `@pikku/core/collections` now exports `collectionFilterTree`, `collectionFilterOperators`, `collectionListDefaults`, `collectionPage` and the other helpers, and the new `@pikku/core/collections/sql` entry exports the Kysely SQL for a filter and a sort (`collectionWhere`, `collectionSort`). `kysely` is an optional peer dependency of `@pikku/core`, needed only for that entry. The generated runtime re-exports them, so generated functions are unchanged.
+
+  On MySQL, the text sort and the `contains`, `startsWith` and `isEmpty` filters cast to `CHAR`, the one string type MySQL accepts; Postgres and SQLite keep `TEXT`. A column named in a collection's `pii` that `list.columns` does not show is no longer added to the rows a list reads, and a reference to a column that is not another collection's primary key is a plain value, so a personal title behind it does not refuse its sort.
+
+  `AjvSchemaService` compiles a schema that declares JSON Schema 2020-12, which is every schema made from zod, with Ajv's 2020-12 validator, and the draft-07 schemas made from TypeScript types with the draft-07 one as before. A zod input schema used to fail to compile under it (the 2020-12 `$schema` and `prefixItems` were refused).
+
+- 5eb6060: Collections: every collection always has a created date and an updated date. Breaking: a column an app-owned collection table already has as `createdAt` or `updatedAt` (under any casing) must now be a timestamp, or text of at least 24 characters, and `pikku db generate` and the collections build refuse it otherwise; a `declareOnly` table whose column cannot hold a date simply has no system date. `pikku db generate` adds `createdAt` and `updatedAt` columns (timestamp, not null, database default now) to each table that backs a collection, reusing a column the table already declares under any casing instead of adding a duplicate. An existing table gets an additive migration, and its rows are backfilled with the time the migration was generated. The generated create sets both, the generated update sets the updated date, and neither is in a collection's inputs. `describeCollections` offers them as read-only system fields (`system`, labelled "Created date" and "Updated date", plus a `timestamps` map on the collection), and every row carries them, so a list always filters and sorts by them: with `list.sort` or `list.filter` left out or `true` like any readable column, and with an explicit list they are added to it (`list.initialSort` may name them too). Only `[]` means none, dates included. An addon's collections are unchanged. A `declareOnly` table and an addon's collections are not changed. On SQLite a new collection table's dates default to ISO 8601 text, with the same expression in the update trigger, so every stored value sorts as text; and since it refuses a non-constant default on `ADD COLUMN`, `generate` now writes the migration time as a literal default for a column with a `now` default added to a table that exists (an insert that omits the column keeps that literal), where it used to write SQL that failed to apply. A column a SQLite table already declares with `default: { now: true }` or `onUpdate: { now: true }` also takes the ISO expression, so rows it fills from now on are ISO text; rows already stored keep their old `YYYY-MM-DD HH:MM:SS` format, which every reader accepts. `pikku db generate` stops with a clear error when `db/collections.ts` does not load. Adding the columns, recognising a date column and stamping it are all build work in the CLI: the generated writes set the dates inline as ISO 8601 UTC text and call nothing in `@pikku/core` for them. On MySQL the generated writes stamp the dates with the database clock (`utc_timestamp(3)`), not ISO text ending in `Z`, which MySQL does not document; that choice lives in `utils/db/mysql/collection-stamp.ts`, not in the generator.
+- 067d877: `db/tables.ts` imports `defineTables`, `ColumnAnnotation`, `TableAnnotations` and the declaration types from the generated `#pikku/db` leaf (`#pikku/addon/db` in an addon) instead of `@pikku/core/db`. The CLI writes `.pikku/db/index.ts`, a forwarder of `@pikku/core/db`, in `pikku all` and before every command that loads `db/tables.ts` (`db generate`, `db codegen`, `db migrate`, `db export`, `meta db`), so it exists on a fresh clone with no `.pikku`. `pikku validate`'s `core-import` check now says `Import the same names from '#pikku/db'` (`'#pikku/addon/db'` in an addon) for the old import. See docs/MIGRATION.md.
+- 4443455: Update dependencies to their latest versions. The packages that use better-auth now require 1.7.29 or newer. `pikku validate` reports an error for a project on an older better-auth. `pikku db` no longer wraps the database it hands the auth factory to silence Better Auth's schema check, which 1.7.29 runs on first use.
+- b5dc644: `pikku deploy plan` and `apply` now say which frontend kinds the chosen provider supports when a frontend's kind is not one of them (or that the provider hosts no frontends), so the error names what to change instead of only what is missing.
+- 659bddc: `pikku doc content` prints the worked upload again: the topic had been hidden by the door of the same name. `definePlugin` carries an example.
+- 5612afc: `@pikku/core/services` has `TemplateEmailService`, the typed email service every project that sends templated emails used to copy: it renders a template reference with the built emails module it is given (core reads no file and knows no renderer) and sends through the transport; `TypedEmailService<Ref>` types a project's `emailService`. `LocalEmailService` can carry a `renderTemplate`, which `pikku dev` sets from `@pikku/react-email/dev` so an edited email shows on the next send without a restart. `@pikku/react-email` is build-only and ships the rest of what projects copied: `emailsViteConfig({ theme })` from `/vite`, and `pikku-react-email build | compile | watch`.
+- d290fa8: Breaking: the HTML email templates are gone. Emails are React components in a `packages/emails` package built with `@pikku/react-email`, and the project's email service renders them when it sends.
+
+  Removed: `pikku emails generate`, `init`, `catalog` and `add`, `pikku meta emails`, the `layout-emails-in-package` finding, `renderEmail` and its types, `MetaService.getEmailMeta` and `getEmailTemplateAssets`, `emailsMeta` and the email count in `WiringService.readAllMeta`, `@pikku/code-edit/emails`, `CodeEditService.updateEmailTemplate` and the re-branding of `emails/theme.json` when a theme is applied. A `pikku.config.json` that sets `emailTemplatesDir` is refused with what to do instead. The `placeholder-brand-email` check now reads `packages/emails/src/brand.ts`.
+
+- 858cbd5: The `transactional-email` and `workflow` examples write React emails in `packages/emails` instead of the removed HTML
+  templates.
+- 9455d14: `@pikku/harness` now runs harnesses as well as declaring them.
+  `@pikku/harness/engine` holds `runHarness` and the helpers gates use, and
+  `@pikku/harness/pi` the Pi builder and gate agent. Declaring stays free of
+  dependencies; running needs `@pikku/core` and `zod`. The tool runner, findings
+  and redaction behind `@pikku/cli/addon-support/changes` now come from
+  `@pikku/harness/engine`.
+- 5e8129e: The generated MCP metadata records each tool, resource and prompt's `wireName`, and the generated meta module sets an index from wire name back to registered name, so the runtime no longer works the names out on every call. Re-run `pikku` after upgrading. Until then the runtime derives the names itself, as it did before.
+- 859e759: `pikku validate` now rejects an app source file that imports a generated `.pikku` folder by relative path (`../../.pikku/db/zod.gen.js`). The folder is git-ignored, so such an import type-checks where codegen has run and breaks on a clean checkout; import it through `#pikku/...` instead.
+
+  The check reads static imports and `export ... from`; a dynamic `import()` is not scanned yet, because the inspector's specifier reader (`packages/inspector-go`) does not return it.
+
+- 9a0b51a: `renamedFrom` on a table now also renames its NOT NULL constraints, which Postgres 18 names `<table>_<column>_not_null`. Before, the table moved but those names kept the old table's name, so the schema differed from a fresh create. The rename is written the same way whichever database generated the migration, and guarded so it does nothing on Postgres 17 and older, where a NOT NULL has no name. MySQL and SQLite are unchanged.
+- 96bcdaf: `pikku all` builds a project's `packages/emails` with the package's own `build` script, renders every email with its `samples` in every language (a failure names the email and the language) and writes `.pikku/email/pikku-emails-meta.gen.json`: the emails, the keys of their sample data and the subject in each language. `pikku dev` runs the package's `watch` script beside the app, and `@pikku/react-email` ships `pikku-react-email watch` for it, so a project needs no dev or prebuild script of its own. The `pikku examples` emails register a sample.
+- 3c598f4: `pikku all` now stops, before generating anything, when your source still imports something a codemod would move or rename, and names the files and `pikku update --update` as the fix. Generated `*.gen.ts` files are not checked, since `pikku all` writes them again.
+- 87ff9f8: `pikkuScenario<In, Out>({ skip, before, after })` no longer fails with TS2353. The generic overload of the generated scenario types now accepts the same `skip`, `before` and `after` as the schema overload.
+- f84edd6: A `--provider standalone` build now gives the app a `content` service when the project configures `content`: a `LocalContent` with the upload and asset routes and the size limit the build resolved. Before, the compiled app had no `content`, so its `!!content` permissions answered 403. Files are kept in a `content` directory under `PIKKU_DATA_DIR`, which the artifact now requires at boot, naming it when it is missing. URLs are not signed yet in this build: a stand-in only encodes the claims, so the handler's expiry and path checks run but anyone can mint a signature, and the artifact warns at boot (TODO: a declared signing key). A `--platformServices` module's own `content` replaces the local one. A build for a provider that does not build the content service, with no `--platformServices` module, warns when a function requires `content` that nothing may supply it. `pikku dev` and `pikku serve` share one `createLocalContent` and keep their per-process signing key in the CLI.
+- 203e23c: Standalone deploys a server-rendered frontend. A `kind: "ssr"` frontend that sets `serve` is compiled into the binary: `dist/client/` is embedded, and every request no asset or wired route claims goes to the `fetch(request)` of the default export of `dist/server/server.js`, as TanStack Start builds it. `/api/*` stays the backend's, and a path not wired under `/api` is dispatched without the prefix. `PikkuBunServer` takes the handler as `frontendFetch`. Such a frontend can ship in a native app with `bundleServer`. Its `serve.urlPrefix` must be `/`, and `bundleServer` without `serve` is refused. A standalone redeploy no longer builds from the previous run's `-dist` output.
+
+  `frontends.<name>.serve` also takes `true`, the same as `{}`.
+
+- 0062145: `pikku update` now rewrites your source for breaking changes, with codemods. They run on every `pikku update`, report what they would change, and write it with `--update` (`--no-codemods` skips them). A codemod rewrites only what still has the old shape, so running it again does nothing, and `pikku update` keeps no record of which ones have run. The first moves the scenario runtime imports from `@pikku/core/scenario`, `@pikku/core/scenario/coverage` and `@pikku/core/services/file-scenario-run-store` to `@pikku/test/scenario`, `@pikku/test/scenario/coverage` and `@pikku/test/scenario/run-store`; add `@pikku/test` as a dev dependency yourself. Five more cover what the published addons' generated files import and core no longer exports: the in-memory queue, workflow, trigger and local gateway services have their own `@pikku/core/services/…` subpaths, the `Scenario…` virtual user names are `VirtualUser…` (`ScenarioVirtualUser` is `VirtualUserClient`), `postScenarioJson` is in `@pikku/test/scenario`, `createCookieJar` stays in `@pikku/core/virtual-user`, and `AnalyticsSink` is `AnalyticsEventSink`. Run over the 20 published `@pikku/addon-*` packages' generated files, they leave no type error against current core. Codemods read your source with `@ast-grep/napi`, which the standalone `pikku` binaries embed per platform.
+- 594b7d2: `pikku validate` checks Git LFS: binary files outside LFS or committed as plain content, missing setup, and unfetched pointer files. All are warnings or notes on a plain run, so an upgrade fails no build; an unfetched pointer is an error with `--strict`, and `validate.rules` changes any of them.
+- 29ebd71: `runValidate` from `@pikku/cli/validate` works when called from your own code again. It failed with `InspectorBinaryNotFoundError`, because only `pikku` commands chose an inspector engine. It now chooses one when none is set, from `PIKKU_INSPECTOR` or the default.
+- a1d8689: `pikku validate` now requires three more oxlint rules at `error` in every project, not only with `lint.strict`: `typescript/ban-ts-comment` (no `@ts-ignore` / `@ts-nocheck`, and `@ts-expect-error` only with a reason), `typescript/no-explicit-any`, and `unicorn/no-abusive-eslint-disable` (no `eslint-disable` / `oxlint-disable` comment that names no rule). A config without them reports `oxlint-rule-missing`, as does one that keeps a rule on with an option that lets the case through (`ts-ignore`/`ts-nocheck` other than `true`, `ts-expect-error: false`, `ignoreRestArgs: true`), an `overrides` entry that lowers one for any files (tests included), or a `plugins` list without `unicorn` (setting `plugins` replaces oxlint's defaults, and the rule silently drops out). Each use in the source is reported as `oxlint-typescript-ban-ts-comment`, `oxlint-typescript-no-explicit-any` or `oxlint-unicorn-no-abusive-eslint-disable`; generated output stays excluded. `pikku enable oxlint` and `create-pikku` write the rules and the plugin and remove the defeating options. The strict preset's `typescript/no-explicit-any` moves from `warn` to `error`. Existing apps: run `pikku enable oxlint`, then fix what `pikku validate` lists.
+- Updated dependencies [4221f42]
+- Updated dependencies [b6537c1]
+- Updated dependencies [1f7bcb9]
+- Updated dependencies [c85dd4f]
+- Updated dependencies [aaa22ea]
+- Updated dependencies [8dc3d59]
+- Updated dependencies [59a6219]
+- Updated dependencies [16809b6]
+- Updated dependencies [e212b3e]
+- Updated dependencies [5eb6060]
+- Updated dependencies [067d877]
+- Updated dependencies [4443455]
+- Updated dependencies [659bddc]
+- Updated dependencies [920e3db]
+- Updated dependencies [5612afc]
+- Updated dependencies [05e8160]
+- Updated dependencies [d290fa8]
+- Updated dependencies [12d4c83]
+- Updated dependencies [acccccf]
+- Updated dependencies [eee9de1]
+- Updated dependencies [ca4cffb]
+- Updated dependencies [9455d14]
+- Updated dependencies [e998bc6]
+- Updated dependencies [035b284]
+- Updated dependencies [8dc3d59]
+- Updated dependencies [8dc3d59]
+- Updated dependencies [8dc3d59]
+- Updated dependencies [29ebd71]
+- Updated dependencies [5e8129e]
+- Updated dependencies [a1667b5]
+- Updated dependencies [82b3c3e]
+- Updated dependencies [31f0f30]
+- Updated dependencies [c6e5c00]
+- Updated dependencies [96bcdaf]
+- Updated dependencies [55134eb]
+- Updated dependencies [32bc486]
+- Updated dependencies [ef9ec16]
+- Updated dependencies [55134eb]
+- Updated dependencies [f84edd6]
+- Updated dependencies [203e23c]
+- Updated dependencies [258146e]
+- Updated dependencies [7b1bdd3]
+- Updated dependencies [29ebd71]
+- Updated dependencies [a1d8689]
+- Updated dependencies [fd86157]
+  - @pikku/inspector-go@0.12.22
+  - @pikku/core@0.12.167
+  - @pikku/kysely@0.13.49
+  - @pikku/skills@0.12.83
+  - @pikku/inspector@0.12.127
+  - @pikku/inspector-rs@0.12.1
+  - @pikku/deploy-cloudflare@0.12.26
+  - @pikku/test@0.12.2
+  - @pikku/code-edit@0.12.15
+  - @pikku/better-auth@0.12.68
+  - @pikku/deploy@0.12.26
+  - @pikku/jose@0.12.12
+  - @pikku/kysely-mysql@0.12.32
+  - @pikku/kysely-postgres@0.12.34
+  - @pikku/kysely-sqlite@0.12.21
+  - @pikku/queue-nats@0.12.10
+  - @pikku/schedule@0.12.14
+  - @pikku/websocket@0.12.8
+  - @pikku/ws@0.12.13
+  - @pikku/harness@0.12.2
+  - @pikku/deploy-standalone@0.12.37
+  - @pikku/bun-server@0.12.19
+
 ## 0.12.221
 
 ### Patch Changes
