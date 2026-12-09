@@ -13,9 +13,11 @@ rules of the `pikku-changes` skill, and these on top:
   Never plan the same date, price, name or link both as a record and inside prose, and never code that swaps record
   values into captured text. You decide which repeated blocks are such lists, from `content/index.json` and a few of the
   `content/pages/<id>.json` files; name them, with the pages they come from, in the data change.
-- **Content is imported by a script, never typed and never seeded for development only.** The importer reads
-  `artifacts/references/<site>/content/` (see the pikku-site-clone skill) and creates the records through the functions
-  the owner area uses; running it twice changes nothing and it never overwrites an edit. No change writes page text into
+- **Content is imported by a script, never typed and never seeded for development only.** The importer is
+  `artifacts/references/<site>/import.ts`, next to the content it reads (see the pikku-site-clone skill). It takes the
+  app's base URL, creates each record through the API the owner area uses (create if missing, skip on conflict, never
+  update, so a rerun changes nothing and never overwrites an edit) and uploads photos to file storage. No app code or
+  config names it. No change writes page text into
   `db/<engine>-dev-seed.sql`, messages or components (`pikku changes done` refuses it), and no change's job is to publish
   or sync content.
 - **The data of a clone is more than one change.** The first (`build`, the data change) has the tables, their
