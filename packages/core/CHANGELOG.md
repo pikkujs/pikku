@@ -1,3 +1,17 @@
+## 0.12.168
+
+### Patch Changes
+
+- ea76001: Audited functions now get their wire services:
+
+  - On a channel, an audited route or lifecycle function builds its own wire services for the call, instead of reusing the ones built once for the connection, so its database writes are recorded. Other routes keep the connection's.
+  - A service the factory was handed, such as a singleton, is no longer closed after the call.
+  - `audit` set through a spread is now detected.
+
+  Run `pikku all` again to update the generated metadata.
+
+- 225d384: Audit records are no longer silently dropped. `KyselyAuditService` used the query id (`q-1`, `q-2`…) as the row id, which repeats on every call, so later rows were ignored as duplicates. Every event written through an audit log now gets its own `eventId`, unless the caller supplies one. Large batches are now inserted in chunks instead of failing whole. Records already dropped cannot be recovered.
+
 ## 0.12.167
 
 ### Patch Changes

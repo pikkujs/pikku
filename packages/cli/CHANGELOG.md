@@ -1,3 +1,16 @@
+## 0.12.223
+
+### Patch Changes
+
+- 1cbc79b: `pikku dev` and `pikku serve` accept `--host`, so they can be reached from another machine or container. The default stays `127.0.0.1`.
+- Updated dependencies [ea76001]
+- Updated dependencies [225d384]
+  - @pikku/core@0.12.168
+  - @pikku/inspector@0.12.128
+  - @pikku/inspector-go@0.12.23
+  - @pikku/inspector-rs@0.12.2
+  - @pikku/kysely@0.13.50
+
 ## 0.12.222
 
 ### Patch Changes

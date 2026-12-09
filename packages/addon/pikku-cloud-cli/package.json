@@ -45,10 +45,10 @@
     "test": "bun test --parallel ./test"
   },
   "peerDependencies": {
-    "@pikku/core": "^0.12.167",
+    "@pikku/core": "^0.12.168",
     "@pikku/jose": "^0.12.12",
     "zod": "^4",
-    "@pikku/cli": "^0.12.222",
+    "@pikku/cli": "^0.12.223",
     "@pikku/addon-changes-cli": "^0.12.2"
   },
   "dependencies": {
