@@ -415,12 +415,15 @@ describe('isolatedCompare / ownBackend', () => {
           await new Promise((r) => setTimeout(r, 50))
         assert.match(
           readFileSync(join(dir, 'seen'), 'utf8'),
-          /^http:\/\/localhost:\d+ api (\d+) http:\/\/localhost:\d+$/
+          /^http:\/\/localhost:\d+ api 48 http:\/\/localhost:\d+$/
         )
         assert.match(
           served.apiNote ?? '',
           /after the backend started failed[\s\S]*no owner/
         )
+        assert.strictEqual(served.afterStart?.ran, true)
+        assert.strictEqual(served.afterStart?.failures.length, 1)
+        assert.match(served.afterStart!.failures[0]!, /no owner/)
       } finally {
         await served.stop()
       }
