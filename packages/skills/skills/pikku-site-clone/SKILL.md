@@ -46,7 +46,7 @@ If the command says there is no browser, use the text-only route at the end.
 
 The capture also writes what each page says to `$REF/content/`: `index.json` lists the pages (path, title, headings,
 how many characters and pictures), and `content/pages/<id>.json` holds one page: path, title, description, language and
-its `blocks` in order (headings, text with its links as Markdown, lists, links, buttons, pictures with their downloaded
+its `blocks` in order (headings `{type:"heading",text}`, paragraphs `{type:"markdown",markdown}` with their links as Markdown, lists, links, buttons, pictures with their downloaded
 `file`). A capture without that folder gets it, without visiting the site again, from `node $SC content $REF`.
 
 **Nobody types that content, least of all you.** It goes into the app by a script that reads these files:

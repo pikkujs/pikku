@@ -44,9 +44,13 @@ export function capturedSentences(top: string): string[] {
     for (const name of readdirSync(pages).filter((n) => n.endsWith('.json'))) {
       const { blocks = [] } = JSON.parse(
         readFileSync(join(pages, name), 'utf8')
-      ) as { blocks?: { text?: string; items?: string[] }[] }
+      ) as { blocks?: { text?: string; markdown?: string; items?: string[] }[] }
       for (const block of blocks)
-        for (const text of [block.text, ...(block.items ?? [])]) {
+        for (const text of [
+          block.text,
+          block.markdown,
+          ...(block.items ?? []),
+        ]) {
           const run = plain(text ?? '')
           if (run.length >= SENTENCE) found.add(run.slice(0, SENTENCE))
         }
