@@ -1,5 +1,6 @@
 import { createServer } from 'node:net'
 import { resolve } from 'node:path'
+import { randomBytes } from 'node:crypto'
 import { spawn as nodeSpawn, type ChildProcess } from 'node:child_process'
 import type { spawn } from 'node:child_process'
 import {
@@ -128,37 +129,45 @@ export const spawnGroup = (
   return { child, stop }
 }
 
-/** Runs a command to its end; resolves with the tail of its output when it fails, else null. */
+/** Runs a command to its end; resolves with the tail of its output when it fails, else null. Its whole process group is killed at the timeout. */
 const runOnce = (
   command: string[],
   cwd: string,
   spawnImpl: typeof nodeSpawn,
-  timeoutMs = 120_000
+  timeoutMs = 120_000,
+  env: NodeJS.ProcessEnv = {}
 ): Promise<string | null> =>
   new Promise((done) => {
     const [cmd, ...args] = command
     let tail = ''
     const child = spawnImpl(cmd!, args, {
       cwd,
-      env: { ...process.env, PIKKU_NO_LOGO: '1' },
+      env: { ...process.env, PIKKU_NO_LOGO: '1', ...env },
       stdio: ['ignore', 'pipe', 'pipe'],
+      detached: true,
     })
     const keep = (d: unknown) => (tail = (tail + String(d)).slice(-800))
     child.stdout?.on('data', keep)
     child.stderr?.on('data', keep)
-    const timer = setTimeout(() => child.kill('SIGKILL'), timeoutMs)
+    const killGroup = () => {
+      try {
+        if (child.pid) process.kill(-child.pid, 'SIGKILL')
+      } catch {}
+    }
+    const timer = setTimeout(() => {
+      tail += `\nstopped after ${Math.round(timeoutMs / 1000)}s`
+      killGroup()
+    }, timeoutMs)
     child.once('error', (error) => (clearTimeout(timer), done(error.message)))
-    child.once(
-      'close',
-      (code) => (
-        clearTimeout(timer),
-        done(
-          code === 0
-            ? null
-            : tail.trim().split('\n').slice(-6).join('\n') || `exit ${code}`
-        )
+    child.once('exit', (code) => {
+      clearTimeout(timer)
+      killGroup()
+      done(
+        code === 0
+          ? null
+          : tail.trim().split('\n').slice(-6).join('\n') || `exit ${code}`
       )
-    )
+    })
   })
 
 /** The frontend whose directory is `appDir`, among those with a dev command. */
@@ -234,6 +243,8 @@ export const serveFrontend = async ({
     const apiPort = await freePort()
     const tail: string[] = []
     const command = [...backend.command, '--port', String(apiPort)]
+    // a session for the importers: the dev backend grants the studio session to this header and nothing else
+    const studioToken = randomBytes(24).toString('hex')
     const migrateFailed = backend.migrate
       ? await runOnce(
           backend.migrate,
@@ -250,7 +261,11 @@ export const serveFrontend = async ({
       command,
       {
         cwd: backend.cwd,
-        env: { ...process.env, PIKKU_NO_LOGO: '1' },
+        env: {
+          ...process.env,
+          PIKKU_NO_LOGO: '1',
+          PIKKU_STUDIO_TOKEN: studioToken,
+        },
         write: (line) => {
           tail.push(line)
           if (tail.length > 20) tail.shift()
@@ -269,19 +284,26 @@ export const serveFrontend = async ({
         fetchImpl,
       })
       ownBackend = group
+      const failures: string[] = []
       for (const command of backend.imports ?? []) {
         write(`Importing content (${command.slice(1).join(' ')})...`)
         const failed = await runOnce(
           [...command, `http://localhost:${apiPort}`],
           backend.cwd,
           (spawnImpl ?? nodeSpawn) as typeof nodeSpawn,
-          600_000
+          180_000,
+          {
+            PIKKU_STUDIO_TOKEN: studioToken,
+            PIKKU_API_URL: `http://localhost:${apiPort}`,
+          }
         )
         if (failed) {
           write(`${command.slice(1).join(' ')} failed: ${failed}`)
-          isolateNote = `The content import ${command.slice(1).join(' ')} failed, so pages that load content were photographed without all of it:\n${failed}`
+          failures.push(`${command.slice(1).join(' ')}:\n${failed}`)
         }
       }
+      if (failures.length)
+        isolateNote = `A content import failed, so pages that load content were photographed without all of it:\n${failures.join('\n')}`
     } catch (error) {
       await group.stop()
       // never another checkout's API: pages that load data go without it
