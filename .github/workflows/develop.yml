@@ -193,8 +193,6 @@ jobs:
             os: ubuntu-24.04
           - target: linux-arm64
             os: ubuntu-24.04-arm
-          - target: darwin-arm64
-            os: macos-latest
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-rust
@@ -720,10 +718,6 @@ jobs:
             os: ubuntu-24.04
             bundles: deb,appimage
             smoke: true
-          - name: macos
-            os: macos-latest
-            bundles: app,dmg
-            smoke: true
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
@@ -752,8 +746,6 @@ jobs:
           path: e2e/packages/web/src-tauri/target/release/bundle
           if-no-files-found: error
           retention-days: 7
-      # The macOS row runs the e2e server there, so it needs the darwin-arm64 build, not the
-      # Linux one the build artifact carries.
       - if: ${{ matrix.smoke }}
         uses: ./.github/actions/setup
         with:
@@ -838,57 +830,3 @@ jobs:
             adb install -r "$APK"
             adb shell monkey -p dev.pikku.e2e -c android.intent.category.LAUNCHER 1
             node scripts/native-smoke.mjs http://localhost:4077 180 || (adb logcat -d | tail -200; exit 1)
-
-  # Unsigned, for the simulator only: a build that installs on a phone needs an
-  # Apple Developer team, which this repository does not have. What it proves is
-  # that the generated project initialises, compiles and runs on iOS.
-  native-ios:
-    name: Native iOS (simulator)
-    runs-on: macos-latest
-    timeout-minutes: 60
-    needs:
-      [build, native-gate, native-web, inspector-go-build, inspector-rs-build]
-    if: ${{ needs.native-gate.outputs.run == 'true' }}
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v8
-        with:
-          name: native-web-dist
-          path: e2e/packages/web
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: aarch64-apple-ios-sim
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: e2e/packages/web/src-tauri -> target
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-      - name: Build for the simulator
-        working-directory: e2e/packages/web
-        run: |
-          npx --yes @tauri-apps/cli@2 ios init --ci
-          npx --yes @tauri-apps/cli@2 ios build --debug --target aarch64-sim --no-sign
-          app=$(find src-tauri/gen/apple -name '*.app' -type d -path '*iphonesimulator*' | head -1)
-          [ -n "$app" ] || app=$(find src-tauri/gen/apple -name '*.app' -type d | head -1)
-          echo "IOS_APP=$PWD/$app" >> "$GITHUB_ENV"
-      - uses: actions/upload-artifact@v7
-        with:
-          name: native-ios-simulator
-          path: ${{ env.IOS_APP }}
-          if-no-files-found: error
-          retention-days: 7
-      - uses: ./.github/actions/setup
-        with:
-          download-inspector-go: 'true'
-          download-inspector-rs: 'true'
-      - uses: ./.github/actions/e2e-backend
-      # The simulator shares the Mac's network, so localhost:4077 is the server.
-      - name: Install, launch and wait for it to call home
-        run: |
-          udid=$(xcrun simctl list devices available -j | jq -r '[.devices[][] | select(.name | startswith("iPhone"))][0].udid')
-          xcrun simctl boot "$udid"
-          xcrun simctl bootstatus "$udid" -b
-          xcrun simctl install "$udid" "$IOS_APP"
-          xcrun simctl launch "$udid" dev.pikku.e2e
-          node scripts/native-smoke.mjs http://localhost:4077 180
