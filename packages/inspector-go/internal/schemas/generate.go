@@ -158,7 +158,7 @@ func generatorConfig(additionalProperties bool) *config.Config {
 func generateTSSchemas(log *diag.Logger, cfg Config, st *state.State, covered map[string]bool, cache *program.Cache) state.Record[state.Raw] {
 	var schemas state.Record[state.Raw]
 	tm := st.Functions.TypesMap
-	content, _ := GenerateCustomTypes(tm)
+	content, imported := GenerateCustomTypes(tm)
 
 	names := SchemaNames(st, cfg.SchemasFromTypes)
 	var uncovered []string
@@ -170,6 +170,7 @@ func generateTSSchemas(log *diag.Logger, cfg Config, st *state.State, covered ma
 	if len(uncovered) == 0 {
 		return schemas
 	}
+	content = NamedTypeImports(tm, uncovered, imported) + content
 	sample := uncovered[:min(3, len(uncovered))]
 	more := ""
 	if len(uncovered) > 3 {

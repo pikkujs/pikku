@@ -493,6 +493,41 @@ const shutdownHooksArg = (ctx: EntryGenerationContext): string => {
 }
 
 /**
+ * The local content service a project that configures `content` gets, the same
+ * one `pikku dev` builds, so its `!!content` permissions can answer. An app that
+ * sets `content` in its own config keeps it; otherwise the build supplies the
+ * routes and the size limit, and the files live under `PIKKU_DATA_DIR`.
+ * URLs are not signed yet (see the TODO in the entry). A host's `--platformServices`
+ * `content` replaces it, as every host service replaces the runtime's.
+ */
+const contentLines = (ctx: EntryGenerationContext): string[] => {
+  const content = ctx.content!
+  const hosted = ctx.platformServices
+  return [
+    ...(hosted
+      ? [
+          `  // A host's own content replaces ours, so we build none and mount none.`,
+          `  const __pikkuContentConfig = (platformServices as any).content ? undefined : (config as any).content ?? {`,
+        ]
+      : [`  const __pikkuContentConfig = (config as any).content ?? {`]),
+    `    localFileUploadPath: __pikkuJoin(__pikkuRequireDataDir(), 'content'),`,
+    `    uploadUrlPrefix: ${JSON.stringify(content.uploadUrlPrefix)},`,
+    `    assetUrlPrefix: ${JSON.stringify(content.assetUrlPrefix)},`,
+    ...(content.sizeLimit
+      ? [`    sizeLimit: ${JSON.stringify(content.sizeLimit)},`]
+      : []),
+    `  }`,
+    `  // TODO: sign content URLs. Until a signing key is declared this is a stand-in that only encodes the claims, so the handler's expiry and path checks run but anyone can mint a signature.`,
+    `  const __pikkuContentJWT = {`,
+    `    encode: async (_expiresIn: unknown, payload: unknown) => Buffer.from(JSON.stringify(payload)).toString('base64url'),`,
+    `    decode: async (hash: string) => JSON.parse(Buffer.from(hash, 'base64url').toString()),`,
+    `  } as any`,
+    `  const __pikkuLocalContent = __pikkuContentConfig ? new LocalContent(__pikkuContentConfig, logger, __pikkuContentJWT) : undefined`,
+    `  if (__pikkuLocalContent) logger.warn('Content URLs are not signed in this build: anyone who can build a URL can read private files.')`,
+  ]
+}
+
+/**
  * Fails with the variable's name rather than whatever SQLite says about a path
  * of `undefined/pikku.db`, which is the error an operator would otherwise have
  * to work backwards from.
@@ -502,7 +537,7 @@ const dataDirHelperLines = (): string[] => [
   `  const dir = process.env.${DATA_DIR_VAR}`,
   `  if (!dir) {`,
   `    throw new Error(`,
-  `      'This build bundles a SQLite database, so it needs somewhere to keep it. Set ${DATA_DIR_VAR} to a writable directory that survives a release swap, or set ${DATABASE_FILE_VAR} to the database file itself.'`,
+  `      'This build needs somewhere to keep its files. Set ${DATA_DIR_VAR} to a writable directory that survives a release swap.'`,
   `    )`,
   `  }`,
   `  return dir`,
@@ -560,11 +595,12 @@ export class StandaloneProviderAdapter implements ProviderAdapter {
   readonly deployDirName = 'standalone'
   readonly singleUnit = true
   readonly frontends = {
-    kinds: ['spa', 'static'],
+    kinds: ['spa', 'static', 'ssr'],
     embedded: true,
   } as const
   readonly supportedRuntimes = ['bun'] as const
   readonly bundlesSqliteLibrary = true
+  readonly buildsLocalContent = true
   private readonly port: number
   readonly nativeSidecars: ReadonlyArray<{ name: string; dir: string }>
 
@@ -626,7 +662,9 @@ export class StandaloneProviderAdapter implements ProviderAdapter {
       `import { PikkuBunServer } from '@pikku/bun-server'`,
       `import { installEventHubDistributor } from '@pikku/core/internal/event-hub'`,
       ...(ctx.frontend
-        ? [`import { frontendAssets } from '${STANDALONE_FRONTEND_MANIFEST}'`]
+        ? [
+            `import { frontendAssets${ctx.frontend.ssr ? ', frontendServer' : ''} } from '${STANDALONE_FRONTEND_MANIFEST}'`,
+          ]
         : []),
       ...(ctx.embedded
         ? [
@@ -637,6 +675,13 @@ export class StandaloneProviderAdapter implements ProviderAdapter {
         ? [
             `import { dirname as __pikkuDirname, join as __pikkuJoin } from 'node:path'`,
           ]
+        : ctx.content
+          ? [
+              `import { dirname as __pikkuDirname, join as __pikkuJoin } from 'node:path'`,
+            ]
+          : []),
+      ...(ctx.content
+        ? [`import { LocalContent } from '@pikku/core/services/local-content'`]
         : []),
       ...(ctx.db ? dbImportLines(ctx.db) : []),
       ...(ctx.lifecycle ? lifecycleImportLines(ctx.lifecycle) : []),
@@ -675,6 +720,7 @@ export class StandaloneProviderAdapter implements ProviderAdapter {
       ...triggerSourceStoreLines(ctx.db !== undefined),
       ...commandDispatchLines(ctx),
       ...this.platformServicesCallLines(ctx),
+      ...(ctx.content ? contentLines(ctx) : []),
       `  const __pikkuAnalyticsSinks = createAnalyticsSinks()`,
       `  const singletonServices = await ${ctx.servicesVar}(config, {`,
       `    logger,`,
@@ -687,6 +733,11 @@ export class StandaloneProviderAdapter implements ProviderAdapter {
       `    triggerSourceStore,`,
       `    eventHub,`,
       `    eventHubRegistry,`,
+      ...(ctx.content
+        ? [
+            `    ...(__pikkuLocalContent ? { content: __pikkuLocalContent } : {}),`,
+          ]
+        : []),
       `    ...(__pikkuTelemetry.enabled ? { tracer: __pikkuTelemetry.tracer } : {}),`,
       `    otlpSinks: __pikkuTelemetry.otlpSinks,`,
       `    analyticsSinks: __pikkuAnalyticsSinks,`,
@@ -710,7 +761,7 @@ export class StandaloneProviderAdapter implements ProviderAdapter {
             ``,
           ]
         : []),
-      `  const server = new PikkuBunServer({ ...config, port, hostname${ctx.frontend ? ', staticMounts' : ''} }, logger, { ${ctx.mcpServerOption.replace(/,\s*$/, '')} })`,
+      `  const server = new PikkuBunServer({ ...config, port, hostname${ctx.content ? ', ...(__pikkuContentConfig ? { content: __pikkuContentConfig } : {})' : ''}${ctx.frontend ? ', staticMounts' : ''}${ctx.frontend?.ssr ? ', frontendFetch: (request: Request) => frontendServer.fetch(request)' : ''} }, logger, { ${ctx.content ? 'contentSigningJWT: __pikkuContentJWT, ' : ''}${ctx.mcpServerOption.replace(/,\s*$/, '')} })`,
       `  await server.init()`,
       `  await singletonServices.schedulerService?.start()`,
       `  await singletonServices.triggerService?.start()`,
@@ -727,7 +778,9 @@ export class StandaloneProviderAdapter implements ProviderAdapter {
       `  process.exit(1)`,
       `})`,
       ``,
-      ...(ctx.db?.engine === 'sqlite' ? [...dataDirHelperLines(), ``] : []),
+      ...(ctx.db?.engine === 'sqlite' || ctx.content
+        ? [...dataDirHelperLines(), ``]
+        : []),
     ].join('\n')
   }
 
@@ -786,8 +839,14 @@ export class StandaloneProviderAdapter implements ProviderAdapter {
 
     // Find the unit dir with the bundle
     const entries = await readdir(buildDir)
+    // An earlier run's `<unit>-dist` output sits beside the unit with its own bundle.js.
     const unitDirName = entries.find(
-      (e) => !e.startsWith('.') && existsSync(join(buildDir, e, 'bundle.js'))
+      (e) =>
+        !e.startsWith('.') &&
+        !(
+          e.endsWith('-dist') && entries.includes(e.slice(0, -'-dist'.length))
+        ) &&
+        existsSync(join(buildDir, e, 'bundle.js'))
     )
     if (!unitDirName) {
       return {

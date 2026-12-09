@@ -1,6 +1,6 @@
 {
   "$schema": "https://raw.githubusercontent.com/oxc-project/oxc/main/npm/oxlint/configuration_schema.json",
-  "plugins": ["typescript"],
+  "plugins": ["typescript", "unicorn"],
   "env": {
     "es2022": true
   },
@@ -8,6 +8,9 @@
     "typescript/no-misused-promises": "error",
     "typescript/no-floating-promises": "error",
     "no-empty": "error",
+    "typescript/ban-ts-comment": "error",
+    "typescript/no-explicit-any": "error",
+    "unicorn/no-abusive-eslint-disable": "error",
     "no-restricted-imports": [
       "error",
       {

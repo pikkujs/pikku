@@ -473,16 +473,18 @@ describe('compiling messages', () => {
   })
 
   test('the timeout is shared by every frontend, not given to each', async () => {
+    // one fits the budget and two do not, with room for a script to start on a
+    // machine running the whole suite
     const slow = {
-      paraglide: 'node -e "setTimeout(() => {}, 1500)"',
+      paraglide: 'node -e "setTimeout(() => {}, 3000)"',
     }
     const started = Date.now()
     const problems = await compileMessages(
       [frontend(slow), frontend(slow)],
-      2000
+      5000
     )
     assert.equal(problems.length, 1)
-    assert.ok(Date.now() - started < 2800)
+    assert.ok(Date.now() - started < 5800)
   })
 
   test('a failing script is reported with its output', async () => {

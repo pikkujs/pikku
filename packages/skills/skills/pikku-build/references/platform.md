@@ -161,10 +161,10 @@ the code to stop being English: identifiers are English in every project, and
 the language of `description`/`title`/`template` is `metaLocale` in
 `pikku.config.json`. The app workflow's §1a covers it.
 
-### Emails — `pikku-emails`
+### Emails — `pikku-emails`, `pikku-react-email`
 
-Templates in `emails/`, rendered and sent through the injected `email` service,
-localised like every other string. The base workflow asks for one; **a showcase
+React components in `packages/emails`, rendered and sent through the injected `email`
+service, localised like every other string. The base workflow asks for one; **a showcase
 sends three** — a welcome, a transactional confirmation, and one sent from a
 schedule or queue rather than a request, because that is the interesting path.
 
@@ -239,5 +239,5 @@ built.
 
 - Base workflow: the app workflow, which this file adds to
 - Per-surface skills: `pikku-workflow`, `pikku-wiring`, `pikku-agent`,
-  `pikku-i18n`, `pikku-emails`,
+  `pikku-i18n`, `pikku-emails`, `pikku-react-email`,
   `pikku-meta`, `pikku-addon`, `pikku-auth`, `pikku-services`

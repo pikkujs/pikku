@@ -1,5 +1,11 @@
 import { join, resolve } from 'node:path'
+import type { Logger } from '@pikku/core/services'
 import type { LocalContentConfig } from '@pikku/core/services/local-content'
+import {
+  LocalContent,
+  parseContentSizeLimit,
+} from '@pikku/core/services/local-content'
+import { createEphemeralContentSigningJWT } from './content-signing-jwt.js'
 import type { PikkuCLIInput } from '../../types/config.js'
 
 /**
@@ -30,6 +36,7 @@ export const resolveLocalContentConfig = ({
   rootDir,
   runtimeDir,
   server,
+  imageBytes = 0,
 }: {
   appContent: ContentSettings | undefined
   rootContent: RootContent | undefined
@@ -37,6 +44,8 @@ export const resolveLocalContentConfig = ({
   rootDir: string
   runtimeDir: string | undefined
   server: string
+  /** The largest `maxBytes` of a collection's image field: an upload of that size has to fit. */
+  imageBytes?: number
 }): LocalContentConfig => {
   // An app key left undefined must not wipe out the project's value.
   const settings: ContentSettings = {
@@ -60,8 +69,87 @@ export const resolveLocalContentConfig = ({
     uploadUrlPrefix: settings.uploadUrlPrefix ?? '/upload',
     assetUrlPrefix: settings.assetUrlPrefix ?? '/assets',
     server,
-    sizeLimit: settings.sizeLimit,
+    sizeLimit: widenedSizeLimit(settings.sizeLimit, imageBytes),
   }
+}
+
+/**
+ * What a standalone build decides about content: the routes and the size
+ * limit, or undefined when the project configures no `content`. Where files are
+ * kept is not decided here — a compiled artifact keeps them under the data
+ * directory its host names, like the database.
+ */
+export const resolveStandaloneContent = (input: {
+  rootContent: RootContent | undefined
+  backendContent: BackendContent | undefined
+  imageBytes?: number
+}) => {
+  if (!input.rootContent) return undefined
+  const { uploadUrlPrefix, assetUrlPrefix, sizeLimit } =
+    resolveLocalContentConfig({
+      appContent: undefined,
+      rootDir: '',
+      runtimeDir: undefined,
+      server: '',
+      ...input,
+    })
+  return {
+    uploadUrlPrefix,
+    assetUrlPrefix,
+    ...(sizeLimit ? { sizeLimit } : {}),
+  }
+}
+
+/**
+ * The content service `pikku dev` and `pikku serve` hand the app, with the
+ * config the HTTP server serves it from and the key its signed URLs use.
+ */
+export const createLocalContent = (
+  input: Parameters<typeof resolveLocalContentConfig>[0],
+  logger: Logger
+) => {
+  const localContentConfig = resolveLocalContentConfig(input)
+  const contentSigningJWT = createEphemeralContentSigningJWT()
+  const localContent = new LocalContent(
+    localContentConfig,
+    logger,
+    contentSigningJWT
+  )
+  return { localContentConfig, contentSigningJWT, localContent }
+}
+
+/** The limit, raised to hold the largest picture a collection takes. */
+const widenedSizeLimit = (
+  sizeLimit: string | undefined,
+  imageBytes: number
+): string | undefined => {
+  const current = parseContentSizeLimit(sizeLimit ?? '1mb')
+  return imageBytes > current ? `${imageBytes}b` : sizeLimit
+}
+
+/**
+ * The most a collection's image field takes, read from the raw declaration in
+ * \`db/collections.ts\`. Zero when it declares no image field.
+ */
+export const largestImageBytes = (
+  declaration: Record<string, unknown> | null
+): number => {
+  let largest = 0
+  for (const entry of Object.values(declaration ?? {})) {
+    const edit = (entry as { edit?: unknown } | null)?.edit
+    for (const field of Object.values(
+      edit && typeof edit === 'object' ? edit : {}
+    )) {
+      const { input, maxBytes } = (field ?? {}) as {
+        input?: unknown
+        maxBytes?: unknown
+      }
+      if (input === 'image' && Number.isInteger(maxBytes)) {
+        largest = Math.max(largest, maxBytes as number)
+      }
+    }
+  }
+  return largest
 }
 
 /**

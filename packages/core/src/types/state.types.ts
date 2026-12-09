@@ -30,6 +30,7 @@ import type {
   MCPToolMeta,
   CoreMCPPrompt,
   MCPPromptMeta,
+  MCPWireNames,
 } from '../wirings/mcp/mcp.types.js'
 import type {
   CoreAgent,
@@ -197,6 +198,8 @@ export interface PikkuPackageState {
     toolsMeta: MCPToolMeta
     prompts: Map<string, CoreMCPPrompt>
     promptsMeta: MCPPromptMeta
+    /** Absent when the generated metadata predates codegen recording it. */
+    wireNames: MCPWireNames | undefined
   }
   attention: {
     funcs: Map<string, PikkuAttentionFunc>

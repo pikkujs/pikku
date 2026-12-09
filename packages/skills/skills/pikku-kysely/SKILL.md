@@ -260,7 +260,7 @@ need to know where migrations live.
 
 ```typescript
 // db/tables.ts
-import { defineTables } from '@pikku/core/db'
+import { defineTables } from '#pikku/db'
 
 export const tables = defineTables({
   invoice: {
@@ -494,6 +494,7 @@ variant to reach for, you import them from `@pikku/kysely` whatever the engine:
 | ---------------------------- | ------------------------------------------------------------------- |
 | `KyselySessionStore`         | Persisted user sessions                                             |
 | `KyselyScopeService`         | Scope and role storage                                              |
+| `KyselyCacheService`         | Cache entries, ttl in seconds; sweeps expired rows every minute     |
 | `KyselyWebhookService`       | Outgoing webhook deliveries + attempt history (see `pikku-webhook`) |
 | `KyselyCredentialService`    | Encrypted third-party credentials                                   |
 | `KyselyAgentRunStateService` | AI run state (also implemented by AIStorage)                        |

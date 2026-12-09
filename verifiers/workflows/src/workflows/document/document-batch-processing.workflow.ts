@@ -3,7 +3,7 @@
  * Demonstrates processing multiple documents
  */
 
-import { pikkuWorkflowFunc } from '../../../.pikku/workflow/pikku-workflow-types.gen.js'
+import { pikkuWorkflowFunc } from '#pikku/workflow/pikku-workflow-types.gen.js'
 
 /**
  * Batch document processing workflow: get many, process each, generate report

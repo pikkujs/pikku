@@ -2,7 +2,7 @@
  * Nested loop with conditional break workflow
  */
 
-import { pikkuWorkflowComplexFunc } from '../../../.pikku/workflow/pikku-workflow-types.gen.js'
+import { pikkuWorkflowComplexFunc } from '#pikku/workflow/pikku-workflow-types.gen.js'
 
 export const nestedLoopWithConditionWorkflow = pikkuWorkflowComplexFunc<
   { userIds: string[]; maxComments: number },

@@ -32,6 +32,22 @@ and serving them from `/upload` and `/assets`. **You never construct these in
 The optional `content` block in `pikku.config.json` only overrides that
 service's paths and size limit; omitting it does not disable it.
 
+## Cache
+
+`defineCache({ prefix, schema, ttl })` (from `#pikku/caches`) declares a
+typed cache; it is a no-op the build reads. `ttl` is a duration or whole
+seconds, at least 60. `pikku` generates `TypedCacheService`
+(`.pikku/caches/pikku-caches.gen.ts`); construct it in `createSingletonServices`
+as `new TypedCacheService(existingServices?.cache ?? new InMemoryCacheService({ maxEntries: config.cache?.maxEntries }))`
+(`InMemoryCacheService` from `@pikku/core/services`; `maxEntries` defaults to
+10,000)
+and declare `cache: TypedCacheService` in `SingletonServices`. Functions
+destructure `{ cache }` and call `cache.get('prefix', key)`,
+`cache.set('prefix', key, value)` and `cache.del('prefix', key)`. There is no
+in-process default. Back it with `RedisCacheService`,
+`CloudflareKVCacheService` or `KyselyCacheService`. Every entry expires. See
+`docs/cache.md`.
+
 ## Pick the reference
 
 | You are…                                                                     | Read                                                         |
@@ -54,12 +70,12 @@ service's paths and size limit; omitting it does not disable it.
   `pikku validate` reports each of them through the app's oxlint, so a
   function that needs one has the wrong shape:
 
-  | Instead of                                                                             | Use                                                                    | `lint` key                |
-  | -------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- | ------------------------- |
-  | `fs`, `node:fs`, `fs/promises`, `fs-extra`                                             | the `content` service (keyed, project-scoped, signed reads and writes) | `enforceContentService`   |
+  | Instead of                                                                                                 | Use                                                                    | `lint` key                |
+  | ---------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- | ------------------------- |
+  | `fs`, `node:fs`, `fs/promises`, `fs-extra`                                                                 | the `content` service (keyed, project-scoped, signed reads and writes) | `enforceContentService`   |
   | `process.env` (also `{ ...process.env }`, `const { env } = process`, `globalThis`/`global`/`self`.process) | `variables` for values, `secrets` for secrets                          | `enforceVariablesService` |
-  | `child_process`, `execa`, `cross-spawn`, `shelljs`, `Bun.spawn`, `Bun.$`               | the Supervisor, which owns the process and its output                  | `enforceSupervisor`       |
-  | `process.argv`, `Bun.argv`, `Deno.args`, `commander`, `yargs`, `minimist`, `parseArgs` | a `pikku` CLI command, which receives typed input                      | `enforceCliCommands`      |
+  | `child_process`, `execa`, `cross-spawn`, `shelljs`, `Bun.spawn`, `Bun.$`                                   | the Supervisor, which owns the process and its output                  | `enforceSupervisor`       |
+  | `process.argv`, `Bun.argv`, `Deno.args`, `commander`, `yargs`, `minimist`, `parseArgs`                     | a `pikku` CLI command, which receives typed input                      | `enforceCliCommands`      |
 
   Opting out: `start.ts`, `server.ts`, `**/bin/**`, `**/scripts/**` and tests are already
   exempt by the `overrides` entry `pikku enable oxlint` writes. One line
@@ -68,6 +84,14 @@ no-restricted-properties -- why`. These rules apply to apps and addons, not libr
   project that is a library or tool (a CLI, a harness that edits a checkout) sets the key to `"off"` in `pikku.config.json`.
   Do not exempt a services directory: the factory is where a service gets its
   value, and it reads `variables` like everything else.
+
+- **No `any`, `@ts-ignore`, `@ts-nocheck` or rule-less disable comment.**
+  `pikku validate` requires `typescript/no-explicit-any`,
+  `typescript/ban-ts-comment` and `unicorn/no-abusive-eslint-disable` at
+  `error` in every project, tests included. Use the real type, a generic or
+  `unknown` narrowed where it is read (`catch (e)`, not `catch (e: any)`), never
+  `as never` or `as unknown as T`. A line that genuinely cannot type-check takes
+  `// @ts-expect-error -- reason`; a lint exemption names its rule.
 
 - **No `await` in a loop in app code (strict mode).** With `lint.strict` on
   (`pikku enable oxlint --strict`) `no-await-in-loop` warns. Use

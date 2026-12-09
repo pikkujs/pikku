@@ -64,6 +64,13 @@
       "rules": {
         "no-restricted-imports": "off"
       }
+    },
+    {
+      "files": ["packages/**/src/**/*.ts", "packages/**/src/**/*.tsx"],
+      "rules": {
+        "pikku/no-exported-constants": "warn"
+      }
     }
-  ]
+  ],
+  "jsPlugins": ["./scripts/oxlint/pikku-plugin.mjs"]
 }

@@ -163,7 +163,7 @@ export const collectRemoteAddonSdkSpecs = async (config: {
   }
   if (candidates.length === 0) return []
   // The scan runs in the pikku-inspect binary; only spawn it when a file mentions the wiring.
-  const { findWireRemoteAddonSpecs } = await import('@pikku/inspector-go')
+  const { findWireRemoteAddonSpecs } = await import('@pikku/inspector/native')
   const byName = new Map<string, RemoteAddonSdkSpec>()
   for (const { file, text } of candidates.sort((a, b) =>
     a.file.localeCompare(b.file)

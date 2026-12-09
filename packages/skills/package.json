@@ -1,6 +1,6 @@
 {
   "name": "@pikku/skills",
-  "version": "0.12.82",
+  "version": "0.12.83",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/pikkujs/pikku.git",
@@ -34,7 +34,7 @@
     "!dist/**/*.tsbuildinfo"
   ],
   "devDependencies": {
-    "@types/node": "^26.6.5",
+    "@types/node": "^26.6.11",
     "yaml": "^2.9.1"
   },
   "engines": {

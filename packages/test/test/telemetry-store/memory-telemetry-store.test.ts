@@ -23,6 +23,7 @@ const readOnly: TelemetryStore = {
   functionMetrics: (s, q) => backing.functionMetrics(s, q),
   wireTypes: (s, q) => backing.wireTypes(s, q),
   wireRuns: (s, q) => backing.wireRuns(s, q),
+  rootSpans: (s, q) => backing.rootSpans(s, q),
   tail: (s, c, q) => backing.tail(s, c, q),
 }
 conformance(readOnly, {

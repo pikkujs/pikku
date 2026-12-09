@@ -56,8 +56,8 @@ runs:
       run: |
         start=$SECONDS
         cargo build --release --locked --manifest-path packages/inspector-rust/Cargo.toml
-        mkdir -p packages/inspector-go/bin
-        cp packages/inspector-rust/target/release/pikku-inspect-rs packages/inspector-go/bin/
+        mkdir -p packages/inspector-rust/bin
+        cp packages/inspector-rust/target/release/pikku-inspect-rs packages/inspector-rust/bin/
         echo "::notice::⏱ Build pikku-inspect-rs: $((SECONDS - start))s"
     - name: Build packages
       shell: bash

@@ -135,52 +135,6 @@ export interface PermissionsGroupsMeta {
   definitions: Record<string, PermissionDefinitionMeta>
 }
 
-/**
- * Content hashes of one email template in one locale, used to tell when a
- * template changed.
- */
-export interface EmailTemplateLocaleMeta {
-  contentHash: string
-  htmlHash: string
-  subjectHash: string
-  textHash: string
-}
-
-/**
- * Generated metadata for one email template: the variables it reads, which
- * parts it has, and its locales.
- */
-export interface EmailTemplateMeta {
-  variables: string[]
-  hasHtml: boolean
-  hasSubject: boolean
-  hasText: boolean
-  locales: Record<string, EmailTemplateLocaleMeta>
-}
-
-/** Generated metadata for every email template. */
-export interface EmailsMeta {
-  src: string
-  themeHash: string
-  templates: Record<string, EmailTemplateMeta>
-}
-
-/**
- * The raw sources of one email template in one locale, as read from disk for
- * previewing. `missing` names the required parts (`theme`, `locale`, `html`,
- * `subject`, `text`) that were not found.
- */
-export interface EmailTemplateAssets {
-  theme: Record<string, unknown>
-  strings: Record<string, unknown>
-  layout: string
-  partials: Record<string, string>
-  html: string
-  subject: string
-  text: string
-  missing: string[]
-}
-
 /** Every `relativePath` below is relative to the `.pikku` root directory. */
 export interface MetaService {
   /** Undefined for remote/non-local implementations. */
@@ -259,11 +213,6 @@ export interface MetaService {
   getVariablesMeta(): Promise<VariableDefinitionsMeta>
   getOutgoingWebhooksMeta(): Promise<OutgoingWebhooksMeta>
   getWebhookSourcesMeta(): Promise<WebhookSourcesMeta>
-  getEmailMeta(): Promise<EmailsMeta>
-  getEmailTemplateAssets(
-    templateName: string,
-    locale: string
-  ): Promise<EmailTemplateAssets>
   getServicesMeta(): Promise<ServicesMetaRecord>
 
   getSchema(schemaName: string): Promise<JSONSchema7 | null>
@@ -769,86 +718,6 @@ export class LocalMetaService implements MetaService {
     )
     this.webhookSourcesMetaCache = content ? JSON.parse(content) : {}
     return this.webhookSourcesMetaCache!
-  }
-
-  async getEmailMeta(): Promise<EmailsMeta> {
-    // knowledge: decisions/internals/email-meta-is-read-uncached-because-codegen-rewrites-it-mid-session.md
-    const content = await this.readFile('email/pikku-emails-meta.gen.json')
-    return content
-      ? JSON.parse(content)
-      : {
-          src: '',
-          themeHash: '',
-          templates: {},
-        }
-  }
-
-  async getEmailTemplateAssets(
-    templateName: string,
-    locale: string
-  ): Promise<EmailTemplateAssets> {
-    const emailsMeta = await this.getEmailMeta()
-    if (!emailsMeta.src) {
-      throw new Error(
-        'No generated email metadata found. Run `pikku emails generate`.'
-      )
-    }
-
-    // knowledge: decisions/internals/generated-src-paths-in-pikku-meta-are-absolute.md
-    const baseDir = emailsMeta.src
-    const readEmailFile = async (rel: string): Promise<string | null> => {
-      try {
-        return await readFile(join(baseDir, rel), 'utf-8')
-      } catch {
-        return null
-      }
-    }
-    const [
-      themeRaw,
-      localeRaw,
-      layoutRaw,
-      footerRaw,
-      templateHtml,
-      templateSubject,
-      templateText,
-    ] = await Promise.all([
-      readEmailFile('theme.json'),
-      readEmailFile(`locales/${locale}.json`),
-      readEmailFile('partials/layout.html'),
-      readEmailFile('partials/footer.html'),
-      readEmailFile(`templates/${templateName}.html`),
-      readEmailFile(`templates/${templateName}.subject.txt`),
-      readEmailFile(`templates/${templateName}.text.txt`),
-    ])
-
-    const missing = [
-      ...(themeRaw ? [] : ['theme']),
-      ...(localeRaw ? [] : ['locale']),
-      ...(templateHtml ? [] : ['html']),
-      ...(templateSubject ? [] : ['subject']),
-      ...(templateText ? [] : ['text']),
-    ]
-
-    if (missing.length > 0) {
-      console.warn(
-        `[email-assets] pid=${process.pid} template=${templateName} locale=${locale} baseDir=${baseDir} missing=${missing.join(',')}`
-      )
-    }
-
-    return {
-      theme: themeRaw ? (JSON.parse(themeRaw) as Record<string, unknown>) : {},
-      strings: localeRaw
-        ? (JSON.parse(localeRaw) as Record<string, unknown>)
-        : {},
-      layout: layoutRaw ?? '',
-      partials: {
-        footer: footerRaw ?? '',
-      },
-      html: templateHtml ?? '',
-      subject: templateSubject ?? '',
-      text: templateText ?? '',
-      missing,
-    }
   }
 
   async getServicesMeta(): Promise<ServicesMetaRecord> {

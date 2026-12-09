@@ -204,16 +204,16 @@ jobs:
         run: cargo build --release --locked --manifest-path packages/inspector-rust/Cargo.toml
       - name: Place the binary where the TypeScript wrapper looks
         run: |
-          mkdir -p packages/inspector-go/prebuilt/${{ matrix.target }}
-          cp packages/inspector-rust/target/release/pikku-inspect-rs packages/inspector-go/prebuilt/${{ matrix.target }}/
+          mkdir -p packages/inspector-rust/prebuilt/${{ matrix.target }}
+          cp packages/inspector-rust/target/release/pikku-inspect-rs packages/inspector-rust/prebuilt/${{ matrix.target }}/
       - name: Smoke-test the binary
         run: |
           out=$(printf '%s' '{"fileName":"a.ts","content":"export * from \"./b.js\""}' \
-            | packages/inspector-go/prebuilt/${{ matrix.target }}/pikku-inspect-rs helper readModuleSpecifiers)
+            | packages/inspector-rust/prebuilt/${{ matrix.target }}/pikku-inspect-rs helper readModuleSpecifiers)
           echo "$out"
           [ "$out" = '{"result":["./b.js"]}' ]
       - name: Pack
-        run: tar cf pikku-inspect-rs-${{ matrix.target }}.tar packages/inspector-go/prebuilt/${{ matrix.target }}
+        run: tar cf pikku-inspect-rs-${{ matrix.target }}.tar packages/inspector-rust/prebuilt/${{ matrix.target }}
       - uses: actions/upload-artifact@v7
         with:
           name: pikku-inspect-rs-${{ matrix.target }}
@@ -254,7 +254,7 @@ jobs:
         run: |
           bun inspector-parity/scripts/parity.ts \
             "$PWD/packages/inspector-go/bin/pikku-inspect" \
-            "$PWD/packages/inspector-go/bin/pikku-inspect-rs" \
+            "$PWD/packages/inspector-rust/bin/pikku-inspect-rs" \
             --out "$RUNNER_TEMP/parity"
       - name: Check the committed Go goldens against Go
         if: ${{ !cancelled() }}
@@ -284,7 +284,7 @@ jobs:
         run: |
           bun inspector-parity/scripts/parity.ts \
             "$PWD/packages/inspector-go/bin/pikku-inspect" \
-            "$PWD/packages/inspector-go/bin/pikku-inspect-rs" \
+            "$PWD/packages/inspector-rust/bin/pikku-inspect-rs" \
             --schemas --out "$RUNNER_TEMP/parity-schemas"
       - name: Upload the scoreboard
         if: always()
@@ -393,7 +393,7 @@ jobs:
           templates: 'false'
       - name: Check the compiled pikku runs scenario mutate
         env:
-          PIKKU_INSPECTOR_RS_BIN: ${{ github.workspace }}/packages/inspector-go/bin/pikku-inspect-rs
+          PIKKU_INSPECTOR_RS_BIN: ${{ github.workspace }}/packages/inspector-rust/bin/pikku-inspect-rs
         run: node scripts/check-cli-binary-mutants.mjs
 
   # The real-engine half of the column-constraint work: check names that must
@@ -410,7 +410,7 @@ jobs:
     needs: build
     services:
       postgres:
-        image: mirror.gcr.io/library/postgres:17
+        image: mirror.gcr.io/library/postgres:18
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: password
@@ -484,14 +484,26 @@ jobs:
       - uses: ./.github/actions/setup
       - run: bash scripts/cli-bunx-smoke.sh
 
-  # Two runners. The sequential one holds what cannot share a machine: the CLI
-  # suite spawns subprocesses with 120s timeouts and writes fixtures inside
-  # packages/cli that the core suite walks, and the database suites. The rest
-  # run package-parallel on the other.
+  # Three runners. The CLI suite spawns subprocesses with 120s timeouts and
+  # writes fixtures inside packages/cli that the core suite walks, so it gets a
+  # machine to itself (about 5 min). The addon and database suites need
+  # exclusive databases and run one after another on a second (about 5 min).
+  # Everything else runs package-parallel on the third. One job holding all of
+  # it took 11-13 min against a 15 min limit, and a slow runner tipped it over.
   unit-tests:
     name: Unit Tests (sequential)
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 25
+    needs: build
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+      - run: bun run --filter @pikku/cli --sequential test
+
+  unit-tests-database:
+    name: Unit Tests (database)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
     needs: build
     steps:
       - uses: actions/checkout@v7
@@ -515,7 +527,7 @@ jobs:
           echo "NATS did not become ready" >&2
           docker logs pikku-nats >&2 || true
           exit 1
-      - run: bun run --filter @pikku/cli --filter @pikku/addon-changes-cli --filter @pikku/addon-cloud-cli --filter @pikku/kysely-postgres --filter @pikku/kysely --filter @pikku/mongodb --filter @pikku/queue-nats --filter @pikku/deploy-standalone --sequential test
+      - run: bun run --filter @pikku/addon-changes-cli --filter @pikku/addon-cloud-cli --filter @pikku/kysely-postgres --filter @pikku/kysely --filter @pikku/mongodb --filter @pikku/queue-nats --filter @pikku/deploy-standalone --sequential test
         env:
           NATS_TEST_URL: nats://127.0.0.1:4222
 

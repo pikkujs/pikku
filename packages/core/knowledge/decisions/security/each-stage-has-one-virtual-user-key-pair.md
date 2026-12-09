@@ -7,11 +7,11 @@ tags: services
 
 # Each stage has one virtual user key pair, and the app holds only the public half
 
-| Environment | Private key held by | Public key reaches the app as |
-| --- | --- | --- |
-| `pikku dev` | Generated on first start into `<runtimeDir>/virtual-user/signing.key` (mode 0600, a `.gitignore` of `*` beside it); the CLI reads it there | `process.env.VIRTUAL_USER_VERIFY_KEY`, set before services are built |
-| Pikku Studio Cloud stage | Pikku Studio Cloud's backend, one pair per stage | the stage variable `VIRTUAL_USER_VERIFY_KEY`, set by Pikku Studio Cloud |
-| Open source deploy | The deployer's machine, as `VIRTUAL_USER_SIGNING_KEY` in the environment of whoever runs the CLI | the variable `VIRTUAL_USER_VERIFY_KEY`, set by the deployer |
+| Environment              | Private key held by                                                                                                                        | Public key reaches the app as                                           |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------- |
+| `pikku dev`              | Generated on first start into `<runtimeDir>/virtual-user/signing.key` (mode 0600, a `.gitignore` of `*` beside it); the CLI reads it there | `process.env.VIRTUAL_USER_VERIFY_KEY`, set before services are built    |
+| Pikku Studio Cloud stage | Pikku Studio Cloud's backend, one pair per stage                                                                                           | the stage variable `VIRTUAL_USER_VERIFY_KEY`, set by Pikku Studio Cloud |
+| Open source deploy       | The deployer's machine, as `VIRTUAL_USER_SIGNING_KEY` in the environment of whoever runs the CLI                                           | the variable `VIRTUAL_USER_VERIFY_KEY`, set by the deployer             |
 
 The app reads it with `variables.get('VIRTUAL_USER_VERIFY_KEY')`: the SPKI DER, base64
 on one line (a PEM is also accepted). A stage without it registers no statement

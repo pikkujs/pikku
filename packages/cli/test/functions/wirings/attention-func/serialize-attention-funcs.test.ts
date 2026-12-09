@@ -41,6 +41,23 @@ describe('readAttentionFuncs', () => {
     ])
   })
 
+  test('a literal timeout is read, and any other is a problem', () => {
+    const withTimeout = (timeout: string) =>
+      readAttentionFuncs(
+        FILE,
+        source().replace("every: '1m'", `${timeout} every: '1m'`)
+      )
+    assert.equal(withTimeout('timeout: 5_000,').found[0]!.timeout, 5000)
+    assert.match(
+      withTimeout('timeout: LIMIT,').problems[0]!.message,
+      /number literal for timeout/
+    )
+    assert.match(
+      withTimeout('timeout,').problems[0]!.message,
+      /number literal for timeout/
+    )
+  })
+
   test('a widget that is not a string literal is a problem, not a guess', () => {
     const { found, problems } = readAttentionFuncs(
       FILE,
@@ -140,5 +157,25 @@ describe('attentionFuncsMeta', () => {
       { file: FILE, exportedName: 'a', widget: 'health.verdict', every: '5m' },
     ])
     assert.equal(meta['health.verdict']!.schedule, '*/5 * * * *')
+  })
+})
+
+describe('readAttentionFuncs timeout', () => {
+  const declare = (properties: string) =>
+    readAttentionFuncs(
+      FILE,
+      `export const a = pikkuAttentionFunc({ widget: 'health.verdict', every: '1m', ${properties} })`
+    )
+
+  test('reads a quoted property name', () => {
+    const { found, problems } = declare("'timeout': 2000, func: check")
+    assert.deepEqual(problems, [])
+    assert.equal(found[0]?.timeout, 2000)
+  })
+
+  test('does not take a func named timeout for a timeout', () => {
+    const { found, problems } = declare('func: timeout')
+    assert.deepEqual(problems, [])
+    assert.equal(found[0]?.timeout, undefined)
   })
 })

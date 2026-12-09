@@ -1,6 +1,9 @@
-import { buildMeshHeaders } from '@pikku/core/mesh'
+import {
+  MeshDeploymentService,
+  type MeshRequest,
+  type MeshResponse,
+} from '@pikku/core/mesh'
 import type {
-  DeploymentService,
   DeploymentServiceConfig,
   DeploymentConfig,
 } from '@pikku/core/services'
@@ -13,7 +16,7 @@ import { requirePikkuSchema } from './schema/index.js'
 import { upsert } from './kysely-upsert.js'
 import { deploymentSchema } from './schema/deployment.schema.js'
 
-export class KyselyDeploymentService implements DeploymentService {
+export class KyselyDeploymentService extends MeshDeploymentService {
   private initialized = false
   private heartbeatTimer?: ReturnType<typeof setInterval>
   private deploymentConfig?: DeploymentConfig
@@ -23,9 +26,10 @@ export class KyselyDeploymentService implements DeploymentService {
   constructor(
     config: DeploymentServiceConfig,
     protected db: Kysely<KyselyPikkuDB>,
-    private jwt?: JWTService,
-    private secrets?: SecretService
+    jwt?: JWTService,
+    secrets?: SecretService
   ) {
+    super(jwt, secrets)
     this.heartbeatInterval = config.heartbeatInterval ?? 10000
     this.heartbeatTtl = config.heartbeatTtl ?? 30000
   }
@@ -90,22 +94,11 @@ export class KyselyDeploymentService implements DeploymentService {
     }
   }
 
-  async invoke(
+  protected async send(
     funcName: string,
-    data: unknown,
-    session?: unknown,
-    traceparent?: string
-  ): Promise<unknown> {
-    const headers = await buildMeshHeaders(
-      this.jwt,
-      this.secrets,
-      funcName,
-      session,
-      traceparent
-    )
-    const ttlMs = this.heartbeatTtl
-    const cutoff = new Date(Date.now() - ttlMs)
-
+    { path, headers, body }: MeshRequest
+  ): Promise<MeshResponse> {
+    const cutoff = new Date(Date.now() - this.heartbeatTtl)
     const result = await this.db
       .selectFrom('pikkuDeployments as d')
       .innerJoin(
@@ -124,24 +117,12 @@ export class KyselyDeploymentService implements DeploymentService {
       throw new Error(`No deployment found for function '${funcName}'`)
     }
 
-    const endpoint = result[0].endpoint
-    const url = `${endpoint}/mesh/rpc/${encodeURIComponent(funcName)}`
-    const response = await fetch(url, {
+    const response = await fetch(`${result[0].endpoint}${path}`, {
       method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        ...headers,
-      },
-      body: JSON.stringify({ data }),
+      headers,
+      body,
     })
-
-    if (!response.ok) {
-      throw new Error(
-        `Mesh RPC call to '${funcName}' failed: ${response.status}`
-      )
-    }
-
-    return response.json()
+    return { status: response.status, body: await response.text() }
   }
 
   private async sendHeartbeat(): Promise<void> {

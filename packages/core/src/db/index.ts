@@ -271,6 +271,8 @@ export type TablesDeclaration = Record<string, TableDeclaration>
 /**
  * Declare an app's tables. Returns the declaration unchanged; it exists so the
  * object is checked against the vocabulary where it is written.
+ *
+ * @example snippet: tablesDeclaration
  */
 export const defineTables = <const T extends TablesDeclaration>(tables: T): T =>
   tables

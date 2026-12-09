@@ -2,13 +2,17 @@ import type { WorkflowService } from '@pikku/core/workflow'
 import { pikkuVoidFunc } from '#pikku/function'
 import { withCodegenLock } from '../../utils/codegen-lock.js'
 import { computeMetaDiff, readMetaSnapshot } from '../../utils/meta-diff.js'
-import { repairStaleLeaves } from '../../utils/stale-leaves.js'
+import {
+  repairStaleLeaves,
+  repairStubScenarioBarrel,
+} from '../../utils/stale-leaves.js'
 
 export const all = pikkuVoidFunc({
   remote: true,
   func: async ({ workflowService, logger, config }, _data, { rpc }) => {
     await withCodegenLock(logger, config.outDir, async () => {
       await repairStaleLeaves(logger, config)
+      await repairStubScenarioBarrel(logger, config)
 
       // --diff: snapshot the meta BEFORE codegen overwrites it, so we can report
       // exactly what this run changes. Cheap (a few small JSON reads), skipped

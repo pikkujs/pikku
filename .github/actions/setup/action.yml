@@ -18,7 +18,7 @@ inputs:
   download-inspector-rs:
     description: >-
       Download this runner's pikku-inspect-rs binary from the inspector-rs-build
-      job into inspector-go's prebuilt/ (the Rust inspector engine, selected
+      job into inspector-rust's prebuilt/ (the Rust inspector engine, selected
       with PIKKU_INSPECTOR=rs). Such a job must also need inspector-rs-build.
     default: 'false'
 

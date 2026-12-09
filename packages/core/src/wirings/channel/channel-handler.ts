@@ -14,6 +14,7 @@ import { handleChannelRPCResponse } from './channel-host-rpc.js'
 import type { SessionService } from '../../services/user-session-service.js'
 import { createMiddlewareSessionWireProps } from '../../services/user-session-service.js'
 import { childTraceWire } from '../../trace.js'
+import { reusableWireServices } from './channel-common.js'
 import {
   getEventHubDistributor,
   getSubscribeMeta,
@@ -145,7 +146,11 @@ export const processMessageHandlers = (
 
     const result = await runPikkuFunc('channel', cacheKey, pikkuFuncId, {
       singletonServices: services,
-      wireServices,
+      wireServices: reusableWireServices(
+        pikkuFuncId,
+        packageName,
+        wireServices
+      ),
       data: () => data,
       inheritedMiddleware,
       wireMiddleware,

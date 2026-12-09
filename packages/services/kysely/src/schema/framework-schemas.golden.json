@@ -83,6 +83,10 @@
       "rate-limit": [
         "create table \"pikku_rate_limit\" (\"key\" text primary key, \"count\" integer not null, \"reset_at\" bigint not null)"
       ],
+      "cache": [
+        "create table \"pikku_cache\" (\"key\" text primary key, \"value\" text not null, \"expires_at\" bigint not null)",
+        "create index \"idx_pikku_cache_expires_at\" on \"pikku_cache\" (\"expires_at\")"
+      ],
       "audit": [
         "create table \"audit\" (\"audit_id\" text primary key, \"occurred_at\" text not null, \"type\" text not null, \"source\" text default 'auto' not null, \"outcome\" text, \"function_id\" text, \"wire_type\" text, \"trace_id\" text, \"transaction_id\" text, \"query_id\" text, \"user_id\" text, \"org_id\" text, \"pikku_user_id\" text, \"tables\" text, \"changed_cols\" text, \"event\" text, \"old\" text, \"data\" text)",
         "create index \"idx_audit_occurred_at\" on \"audit\" (\"occurred_at\")",
@@ -106,6 +110,10 @@
       ],
       "key": [
         "create table \"pikku_key\" (\"kid\" text primary key, \"name\" text not null, \"scope_key\" text not null, \"version\" integer not null, \"algorithm\" text not null, \"purpose\" text not null, \"public_key\" text, \"status\" text not null, \"created_at\" text not null, \"activated_at\" text, \"published_at\" text, \"verify_until\" text, \"retired_at\" text, \"custody\" text not null, \"private_ref\" text, \"private_wrapped\" text, \"metadata\" text, \"rev\" integer default 0 not null, \"active_slot\" integer, \"pending_slot\" integer, constraint \"pikku_key_name_scope_key_version_key\" unique (\"name\", \"scope_key\", \"version\"), constraint \"pikku_key_active_slot_key\" unique (\"name\", \"scope_key\", \"active_slot\"), constraint \"pikku_key_pending_slot_key\" unique (\"name\", \"scope_key\", \"pending_slot\"))"
+      ],
+      "attention": [
+        "create table \"pikku_attention\" (\"widget\" text not null, \"project_key\" text not null, \"status\" text, \"score\" text, \"error\" text, \"updated_at\" bigint, constraint \"pikku_attention_pk\" primary key (\"widget\", \"project_key\"))",
+        "create index \"idx_pikku_attention_project_key\" on \"pikku_attention\" (\"project_key\")"
       ]
     },
     "app": {
@@ -191,6 +199,10 @@
       "rate-limit": [
         "create table \"app\".\"pikku_rate_limit\" (\"key\" text primary key, \"count\" integer not null, \"reset_at\" bigint not null)"
       ],
+      "cache": [
+        "create table \"app\".\"pikku_cache\" (\"key\" text primary key, \"value\" text not null, \"expires_at\" bigint not null)",
+        "create index \"idx_pikku_cache_expires_at\" on \"app\".\"pikku_cache\" (\"expires_at\")"
+      ],
       "audit": [
         "create table \"app\".\"audit\" (\"audit_id\" text primary key, \"occurred_at\" text not null, \"type\" text not null, \"source\" text default 'auto' not null, \"outcome\" text, \"function_id\" text, \"wire_type\" text, \"trace_id\" text, \"transaction_id\" text, \"query_id\" text, \"user_id\" text, \"org_id\" text, \"pikku_user_id\" text, \"tables\" text, \"changed_cols\" text, \"event\" text, \"old\" text, \"data\" text)",
         "create index \"idx_audit_occurred_at\" on \"app\".\"audit\" (\"occurred_at\")",
@@ -214,6 +226,10 @@
       ],
       "key": [
         "create table \"app\".\"pikku_key\" (\"kid\" text primary key, \"name\" text not null, \"scope_key\" text not null, \"version\" integer not null, \"algorithm\" text not null, \"purpose\" text not null, \"public_key\" text, \"status\" text not null, \"created_at\" text not null, \"activated_at\" text, \"published_at\" text, \"verify_until\" text, \"retired_at\" text, \"custody\" text not null, \"private_ref\" text, \"private_wrapped\" text, \"metadata\" text, \"rev\" integer default 0 not null, \"active_slot\" integer, \"pending_slot\" integer, constraint \"pikku_key_name_scope_key_version_key\" unique (\"name\", \"scope_key\", \"version\"), constraint \"pikku_key_active_slot_key\" unique (\"name\", \"scope_key\", \"active_slot\"), constraint \"pikku_key_pending_slot_key\" unique (\"name\", \"scope_key\", \"pending_slot\"))"
+      ],
+      "attention": [
+        "create table \"app\".\"pikku_attention\" (\"widget\" text not null, \"project_key\" text not null, \"status\" text, \"score\" text, \"error\" text, \"updated_at\" bigint, constraint \"pikku_attention_pk\" primary key (\"widget\", \"project_key\"))",
+        "create index \"idx_pikku_attention_project_key\" on \"app\".\"pikku_attention\" (\"project_key\")"
       ]
     },
     "users": {
@@ -299,6 +315,10 @@
       "rate-limit": [
         "create table \"pikku_rate_limit\" (\"key\" text primary key, \"count\" integer not null, \"reset_at\" bigint not null)"
       ],
+      "cache": [
+        "create table \"pikku_cache\" (\"key\" text primary key, \"value\" text not null, \"expires_at\" bigint not null)",
+        "create index \"idx_pikku_cache_expires_at\" on \"pikku_cache\" (\"expires_at\")"
+      ],
       "audit": [
         "create table \"audit\" (\"audit_id\" text primary key, \"occurred_at\" text not null, \"type\" text not null, \"source\" text default 'auto' not null, \"outcome\" text, \"function_id\" text, \"wire_type\" text, \"trace_id\" text, \"transaction_id\" text, \"query_id\" text, \"user_id\" text, \"org_id\" text, \"pikku_user_id\" text, \"tables\" text, \"changed_cols\" text, \"event\" text, \"old\" text, \"data\" text)",
         "create index \"idx_audit_occurred_at\" on \"audit\" (\"occurred_at\")",
@@ -322,6 +342,10 @@
       ],
       "key": [
         "create table \"pikku_key\" (\"kid\" text primary key, \"name\" text not null, \"scope_key\" text not null, \"version\" integer not null, \"algorithm\" text not null, \"purpose\" text not null, \"public_key\" text, \"status\" text not null, \"created_at\" text not null, \"activated_at\" text, \"published_at\" text, \"verify_until\" text, \"retired_at\" text, \"custody\" text not null, \"private_ref\" text, \"private_wrapped\" text, \"metadata\" text, \"rev\" integer default 0 not null, \"active_slot\" integer, \"pending_slot\" integer, constraint \"pikku_key_name_scope_key_version_key\" unique (\"name\", \"scope_key\", \"version\"), constraint \"pikku_key_active_slot_key\" unique (\"name\", \"scope_key\", \"active_slot\"), constraint \"pikku_key_pending_slot_key\" unique (\"name\", \"scope_key\", \"pending_slot\"))"
+      ],
+      "attention": [
+        "create table \"pikku_attention\" (\"widget\" text not null, \"project_key\" text not null, \"status\" text, \"score\" text, \"error\" text, \"updated_at\" bigint, constraint \"pikku_attention_pk\" primary key (\"widget\", \"project_key\"))",
+        "create index \"idx_pikku_attention_project_key\" on \"pikku_attention\" (\"project_key\")"
       ]
     }
   },
@@ -409,6 +433,10 @@
       "rate-limit": [
         "create table \"pikku_rate_limit\" (\"key\" text primary key, \"count\" integer not null, \"reset_at\" bigint not null)"
       ],
+      "cache": [
+        "create table \"pikku_cache\" (\"key\" text primary key, \"value\" text not null, \"expires_at\" bigint not null)",
+        "create index \"idx_pikku_cache_expires_at\" on \"pikku_cache\" (\"expires_at\")"
+      ],
       "audit": [
         "create table \"audit\" (\"audit_id\" text primary key, \"occurred_at\" text not null, \"type\" text not null, \"source\" text default 'auto' not null, \"outcome\" text, \"function_id\" text, \"wire_type\" text, \"trace_id\" text, \"transaction_id\" text, \"query_id\" text, \"user_id\" text, \"org_id\" text, \"pikku_user_id\" text, \"tables\" text, \"changed_cols\" text, \"event\" text, \"old\" text, \"data\" text)",
         "create index \"idx_audit_occurred_at\" on \"audit\" (\"occurred_at\")",
@@ -432,6 +460,10 @@
       ],
       "key": [
         "create table \"pikku_key\" (\"kid\" text primary key, \"name\" text not null, \"scope_key\" text not null, \"version\" integer not null, \"algorithm\" text not null, \"purpose\" text not null, \"public_key\" text, \"status\" text not null, \"created_at\" text not null, \"activated_at\" text, \"published_at\" text, \"verify_until\" text, \"retired_at\" text, \"custody\" text not null, \"private_ref\" text, \"private_wrapped\" text, \"metadata\" jsonb, \"rev\" integer default 0 not null, \"active_slot\" integer, \"pending_slot\" integer, constraint \"pikku_key_name_scope_key_version_key\" unique (\"name\", \"scope_key\", \"version\"), constraint \"pikku_key_active_slot_key\" unique (\"name\", \"scope_key\", \"active_slot\"), constraint \"pikku_key_pending_slot_key\" unique (\"name\", \"scope_key\", \"pending_slot\"))"
+      ],
+      "attention": [
+        "create table \"pikku_attention\" (\"widget\" text not null, \"project_key\" text not null, \"status\" text, \"score\" text, \"error\" text, \"updated_at\" bigint, constraint \"pikku_attention_pk\" primary key (\"widget\", \"project_key\"))",
+        "create index \"idx_pikku_attention_project_key\" on \"pikku_attention\" (\"project_key\")"
       ]
     },
     "app": {
@@ -517,6 +549,10 @@
       "rate-limit": [
         "create table \"app\".\"pikku_rate_limit\" (\"key\" text primary key, \"count\" integer not null, \"reset_at\" bigint not null)"
       ],
+      "cache": [
+        "create table \"app\".\"pikku_cache\" (\"key\" text primary key, \"value\" text not null, \"expires_at\" bigint not null)",
+        "create index \"idx_pikku_cache_expires_at\" on \"app\".\"pikku_cache\" (\"expires_at\")"
+      ],
       "audit": [
         "create table \"app\".\"audit\" (\"audit_id\" text primary key, \"occurred_at\" text not null, \"type\" text not null, \"source\" text default 'auto' not null, \"outcome\" text, \"function_id\" text, \"wire_type\" text, \"trace_id\" text, \"transaction_id\" text, \"query_id\" text, \"user_id\" text, \"org_id\" text, \"pikku_user_id\" text, \"tables\" text, \"changed_cols\" text, \"event\" text, \"old\" text, \"data\" text)",
         "create index \"idx_audit_occurred_at\" on \"app\".\"audit\" (\"occurred_at\")",
@@ -540,6 +576,10 @@
       ],
       "key": [
         "create table \"app\".\"pikku_key\" (\"kid\" text primary key, \"name\" text not null, \"scope_key\" text not null, \"version\" integer not null, \"algorithm\" text not null, \"purpose\" text not null, \"public_key\" text, \"status\" text not null, \"created_at\" text not null, \"activated_at\" text, \"published_at\" text, \"verify_until\" text, \"retired_at\" text, \"custody\" text not null, \"private_ref\" text, \"private_wrapped\" text, \"metadata\" jsonb, \"rev\" integer default 0 not null, \"active_slot\" integer, \"pending_slot\" integer, constraint \"pikku_key_name_scope_key_version_key\" unique (\"name\", \"scope_key\", \"version\"), constraint \"pikku_key_active_slot_key\" unique (\"name\", \"scope_key\", \"active_slot\"), constraint \"pikku_key_pending_slot_key\" unique (\"name\", \"scope_key\", \"pending_slot\"))"
+      ],
+      "attention": [
+        "create table \"app\".\"pikku_attention\" (\"widget\" text not null, \"project_key\" text not null, \"status\" text, \"score\" text, \"error\" text, \"updated_at\" bigint, constraint \"pikku_attention_pk\" primary key (\"widget\", \"project_key\"))",
+        "create index \"idx_pikku_attention_project_key\" on \"app\".\"pikku_attention\" (\"project_key\")"
       ]
     },
     "users": {
@@ -625,6 +665,10 @@
       "rate-limit": [
         "create table \"pikku_rate_limit\" (\"key\" text primary key, \"count\" integer not null, \"reset_at\" bigint not null)"
       ],
+      "cache": [
+        "create table \"pikku_cache\" (\"key\" text primary key, \"value\" text not null, \"expires_at\" bigint not null)",
+        "create index \"idx_pikku_cache_expires_at\" on \"pikku_cache\" (\"expires_at\")"
+      ],
       "audit": [
         "create table \"audit\" (\"audit_id\" text primary key, \"occurred_at\" text not null, \"type\" text not null, \"source\" text default 'auto' not null, \"outcome\" text, \"function_id\" text, \"wire_type\" text, \"trace_id\" text, \"transaction_id\" text, \"query_id\" text, \"user_id\" text, \"org_id\" text, \"pikku_user_id\" text, \"tables\" text, \"changed_cols\" text, \"event\" text, \"old\" text, \"data\" text)",
         "create index \"idx_audit_occurred_at\" on \"audit\" (\"occurred_at\")",
@@ -648,6 +692,10 @@
       ],
       "key": [
         "create table \"pikku_key\" (\"kid\" text primary key, \"name\" text not null, \"scope_key\" text not null, \"version\" integer not null, \"algorithm\" text not null, \"purpose\" text not null, \"public_key\" text, \"status\" text not null, \"created_at\" text not null, \"activated_at\" text, \"published_at\" text, \"verify_until\" text, \"retired_at\" text, \"custody\" text not null, \"private_ref\" text, \"private_wrapped\" text, \"metadata\" jsonb, \"rev\" integer default 0 not null, \"active_slot\" integer, \"pending_slot\" integer, constraint \"pikku_key_name_scope_key_version_key\" unique (\"name\", \"scope_key\", \"version\"), constraint \"pikku_key_active_slot_key\" unique (\"name\", \"scope_key\", \"active_slot\"), constraint \"pikku_key_pending_slot_key\" unique (\"name\", \"scope_key\", \"pending_slot\"))"
+      ],
+      "attention": [
+        "create table \"pikku_attention\" (\"widget\" text not null, \"project_key\" text not null, \"status\" text, \"score\" text, \"error\" text, \"updated_at\" bigint, constraint \"pikku_attention_pk\" primary key (\"widget\", \"project_key\"))",
+        "create index \"idx_pikku_attention_project_key\" on \"pikku_attention\" (\"project_key\")"
       ]
     }
   },
@@ -735,6 +783,10 @@
       "rate-limit": [
         "create table `pikku_rate_limit` (`key` varchar(255) primary key, `count` integer not null, `reset_at` bigint not null)"
       ],
+      "cache": [
+        "create table `pikku_cache` (`key` varchar(255) primary key, `value` longtext not null, `expires_at` bigint not null)",
+        "create index `idx_pikku_cache_expires_at` on `pikku_cache` (`expires_at`)"
+      ],
       "audit": [
         "create table `audit` (`audit_id` varchar(255) primary key, `occurred_at` varchar(255) not null, `type` varchar(255) not null, `source` longtext default ('auto') not null, `outcome` longtext, `function_id` longtext, `wire_type` longtext, `trace_id` longtext, `transaction_id` longtext, `query_id` longtext, `user_id` varchar(255), `org_id` longtext, `pikku_user_id` longtext, `tables` longtext, `changed_cols` longtext, `event` longtext, `old` longtext, `data` longtext)",
         "create index `idx_audit_occurred_at` on `audit` (`occurred_at`)",
@@ -758,6 +810,10 @@
       ],
       "key": [
         "create table `pikku_key` (`kid` varchar(255) primary key, `name` varchar(255) not null, `scope_key` varchar(255) not null, `version` integer not null, `algorithm` longtext not null, `purpose` longtext not null, `public_key` longtext, `status` longtext not null, `created_at` longtext not null, `activated_at` longtext, `published_at` longtext, `verify_until` longtext, `retired_at` longtext, `custody` longtext not null, `private_ref` longtext, `private_wrapped` longtext, `metadata` json, `rev` integer default 0 not null, `active_slot` integer, `pending_slot` integer, constraint `pikku_key_name_scope_key_version_key` unique (`name`, `scope_key`, `version`), constraint `pikku_key_active_slot_key` unique (`name`, `scope_key`, `active_slot`), constraint `pikku_key_pending_slot_key` unique (`name`, `scope_key`, `pending_slot`))"
+      ],
+      "attention": [
+        "create table `pikku_attention` (`widget` varchar(255) not null, `project_key` varchar(255) not null, `status` longtext, `score` longtext, `error` longtext, `updated_at` bigint, constraint `pikku_attention_pk` primary key (`widget`, `project_key`))",
+        "create index `idx_pikku_attention_project_key` on `pikku_attention` (`project_key`)"
       ]
     },
     "app": {
@@ -843,6 +899,10 @@
       "rate-limit": [
         "create table `app`.`pikku_rate_limit` (`key` varchar(255) primary key, `count` integer not null, `reset_at` bigint not null)"
       ],
+      "cache": [
+        "create table `app`.`pikku_cache` (`key` varchar(255) primary key, `value` longtext not null, `expires_at` bigint not null)",
+        "create index `idx_pikku_cache_expires_at` on `app`.`pikku_cache` (`expires_at`)"
+      ],
       "audit": [
         "create table `app`.`audit` (`audit_id` varchar(255) primary key, `occurred_at` varchar(255) not null, `type` varchar(255) not null, `source` longtext default ('auto') not null, `outcome` longtext, `function_id` longtext, `wire_type` longtext, `trace_id` longtext, `transaction_id` longtext, `query_id` longtext, `user_id` varchar(255), `org_id` longtext, `pikku_user_id` longtext, `tables` longtext, `changed_cols` longtext, `event` longtext, `old` longtext, `data` longtext)",
         "create index `idx_audit_occurred_at` on `app`.`audit` (`occurred_at`)",
@@ -866,6 +926,10 @@
       ],
       "key": [
         "create table `app`.`pikku_key` (`kid` varchar(255) primary key, `name` varchar(255) not null, `scope_key` varchar(255) not null, `version` integer not null, `algorithm` longtext not null, `purpose` longtext not null, `public_key` longtext, `status` longtext not null, `created_at` longtext not null, `activated_at` longtext, `published_at` longtext, `verify_until` longtext, `retired_at` longtext, `custody` longtext not null, `private_ref` longtext, `private_wrapped` longtext, `metadata` json, `rev` integer default 0 not null, `active_slot` integer, `pending_slot` integer, constraint `pikku_key_name_scope_key_version_key` unique (`name`, `scope_key`, `version`), constraint `pikku_key_active_slot_key` unique (`name`, `scope_key`, `active_slot`), constraint `pikku_key_pending_slot_key` unique (`name`, `scope_key`, `pending_slot`))"
+      ],
+      "attention": [
+        "create table `app`.`pikku_attention` (`widget` varchar(255) not null, `project_key` varchar(255) not null, `status` longtext, `score` longtext, `error` longtext, `updated_at` bigint, constraint `pikku_attention_pk` primary key (`widget`, `project_key`))",
+        "create index `idx_pikku_attention_project_key` on `app`.`pikku_attention` (`project_key`)"
       ]
     },
     "users": {
@@ -951,6 +1015,10 @@
       "rate-limit": [
         "create table `pikku_rate_limit` (`key` varchar(255) primary key, `count` integer not null, `reset_at` bigint not null)"
       ],
+      "cache": [
+        "create table `pikku_cache` (`key` varchar(255) primary key, `value` longtext not null, `expires_at` bigint not null)",
+        "create index `idx_pikku_cache_expires_at` on `pikku_cache` (`expires_at`)"
+      ],
       "audit": [
         "create table `audit` (`audit_id` varchar(255) primary key, `occurred_at` varchar(255) not null, `type` varchar(255) not null, `source` longtext default ('auto') not null, `outcome` longtext, `function_id` longtext, `wire_type` longtext, `trace_id` longtext, `transaction_id` longtext, `query_id` longtext, `user_id` varchar(255), `org_id` longtext, `pikku_user_id` longtext, `tables` longtext, `changed_cols` longtext, `event` longtext, `old` longtext, `data` longtext)",
         "create index `idx_audit_occurred_at` on `audit` (`occurred_at`)",
@@ -974,6 +1042,10 @@
       ],
       "key": [
         "create table `pikku_key` (`kid` varchar(255) primary key, `name` varchar(255) not null, `scope_key` varchar(255) not null, `version` integer not null, `algorithm` longtext not null, `purpose` longtext not null, `public_key` longtext, `status` longtext not null, `created_at` longtext not null, `activated_at` longtext, `published_at` longtext, `verify_until` longtext, `retired_at` longtext, `custody` longtext not null, `private_ref` longtext, `private_wrapped` longtext, `metadata` json, `rev` integer default 0 not null, `active_slot` integer, `pending_slot` integer, constraint `pikku_key_name_scope_key_version_key` unique (`name`, `scope_key`, `version`), constraint `pikku_key_active_slot_key` unique (`name`, `scope_key`, `active_slot`), constraint `pikku_key_pending_slot_key` unique (`name`, `scope_key`, `pending_slot`))"
+      ],
+      "attention": [
+        "create table `pikku_attention` (`widget` varchar(255) not null, `project_key` varchar(255) not null, `status` longtext, `score` longtext, `error` longtext, `updated_at` bigint, constraint `pikku_attention_pk` primary key (`widget`, `project_key`))",
+        "create index `idx_pikku_attention_project_key` on `pikku_attention` (`project_key`)"
       ]
     }
   }

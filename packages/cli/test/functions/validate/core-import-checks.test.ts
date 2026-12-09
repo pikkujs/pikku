@@ -229,4 +229,40 @@ describe('core import checks', () => {
     const hints = (await runCoreImportChecks(root)).map((f) => f.fixHint)
     assert.deepEqual(hints, ["Import the same names from '#pikku/addon/error'"])
   })
+
+  test('points @pikku/core/db at the db leaf, and an addon at its own', async () => {
+    const app = await project()
+    await write(
+      app,
+      'db/tables.ts',
+      `import { defineTables } from '@pikku/core/db'\n` +
+        `import type { ColumnAnnotation } from '@pikku/core/db'\n`
+    )
+    const hints = (await runCoreImportChecks(app)).map((f) => f.fixHint)
+    assert.deepEqual(hints, [
+      "Import the same names from '#pikku/db'",
+      "Import the same names from '#pikku/db'",
+    ])
+
+    const addon = await project('{ "addon": { "displayName": "X" } }\n')
+    await write(
+      addon,
+      'db/tables.ts',
+      `import { defineTables } from '@pikku/core/db'\n`
+    )
+    assert.deepEqual(
+      (await runCoreImportChecks(addon)).map((f) => f.fixHint),
+      ["Import the same names from '#pikku/addon/db'"]
+    )
+  })
+
+  test('accepts defineTables imported from the db leaf', async () => {
+    const root = await project()
+    await write(
+      root,
+      'db/tables.ts',
+      `import { defineTables } from '#pikku/db'\n`
+    )
+    assert.deepEqual(await runCoreImportChecks(root), [])
+  })
 })

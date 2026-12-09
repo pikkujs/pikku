@@ -4,6 +4,9 @@ export {
   pikkuHarnessGateAgent,
 } from './harness.js'
 export type {
+  HarnessAgentDeclaration,
+  HarnessAgentProfile,
+  HarnessMcpServer,
   HarnessCliOutput,
   HarnessFinding,
   HarnessGateAgentsMeta,

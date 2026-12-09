@@ -134,6 +134,7 @@ export {
   OAUTH_PROXY_KEY_ID_VARIABLE,
   OAUTH_PROXY_PROVIDERS_VARIABLE,
   OAUTH_PROXY_PROVIDER_IDS,
+  OAUTH_PROXY_PLACEHOLDER_CLIENT_SECRET,
 } from './oauth-proxy.js'
 export type { OAuthProxyConfig } from './oauth-proxy.js'
 export { PROVIDER_REGISTRY } from './provider-registry.js'

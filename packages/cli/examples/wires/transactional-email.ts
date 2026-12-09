@@ -1,10 +1,43 @@
 //~ name: transactional-email
-//~ title: Themed transactional email (template + locale + send call)
-//~ when: The app sends an email — welcome, confirmation, digest, notification. Pass the EMAIL as the entity (`--entity order-confirmation`) and it writes the Handlebars template plus the sending function, both already named for it. TWO THINGS ARE STILL YOURS. (1) Add the matching key to `emails/locales/en.json` — camelCase of the template name, with `subject` and `preview` REQUIRED, plus every `{{t.<key>.*}}` the template reads; that file already exists so the scaffold will not touch it. (2) Run pikku-verify afterwards — ANY change under `emails/` has to regenerate the typed template map before the `name:` you pass to `emailService.send` type-checks. Theme every colour with `{{theme.colors.*}}` (never a literal), and add a CTA button ONLY if you already hold a real ABSOLUTE url to point it at — emails cannot use relative links, there is no ambient app URL to hunt for, and a heading + body email is complete without one.
+//~ title: Themed transactional email (React component + send call)
+//~ when: The app sends an email — welcome, confirmation, digest, notification. Pass the EMAIL as the entity (`--entity order-confirmation`) and it writes the React email in packages/emails plus the sending function, both already named for it. Registering the email is still yours (see the steps). Build the emails package and run pikku-verify afterwards, before the `name:` you pass to `emailService.send` type-checks. Style with theme classes (never a literal colour), and add a Button ONLY if you already hold a real ABSOLUTE url to point it at — emails cannot use relative links.
 //~ entity: welcomeEmail
+//~ steps:
+//~ The project needs a `packages/emails` package; the pikku-emails skill shows how to set one up.
+//~ 1. In `packages/emails/src/types.ts` add to `EmailTemplates`:
+//~      'welcome-email': { firstName: string }
+//~ 2. In `packages/emails/src/index.ts` register it:
+//~      import * as welcomeEmail from './welcome-email.js'
+//~      'welcome-email': {
+//~        body: (data) => createElement(welcomeEmail.WelcomeEmail, data),
+//~        subject: welcomeEmail.subject,
+//~      },
+//~ 3. In `packages/emails/src/samples.ts` add made-up data for it (never a real person's):
+//~      'welcome-email': { firstName: 'Sam' }
+//~ 4. Run pikku-verify: it builds the emails package and renders every email with its sample.
 
-// ===== FILE: emails/templates/welcome-email.html =====
-//~ include: _welcome-email.partial.html
+// ===== FILE: packages/emails/src/welcome-email.tsx =====
+//~ Wording that has to be translated moves into `messages/<locale>.json` (pikku-emails skill).
+//~ `className` must be a literal string: the build turns it into inline styles from the theme.
+import { Body, Container, Head, Heading, Html, Preview, Text } from '@pikku/react-email'
+import type { EmailTemplates } from './types.js'
+
+export const subject = () => 'A message for you'
+
+export const WelcomeEmail = ({ firstName }: EmailTemplates['welcome-email']) => (
+  <Html lang="en">
+    <Head />
+    <Body className="m-0 bg-background font-sans text-foreground">
+      <Preview>A message for you</Preview>
+      <Container className="mx-auto max-w-[560px] px-4 py-8">
+        <Heading className="m-0 mb-4 text-2xl text-foreground">Hello {firstName}</Heading>
+        <Text className="m-0 text-base leading-7 text-muted-foreground">
+          Say what happened and what to do next.
+        </Text>
+      </Container>
+    </Body>
+  </Html>
+)
 
 // ===== FILE: packages/functions/src/functions/send-welcome-email.function.ts =====
 import { z } from 'zod'
@@ -26,8 +59,8 @@ export const sendWelcomeEmail = pikkuSessionlessFunc({
   func: async ({ emailService }, input) => {
     await emailService.send({
       to: input.email,
-      //~ `name` is typed against emails/templates/ — a red squiggle here means
-      //~ pikku-verify has not regenerated the template map yet.
+      //~ `name` and `data` are typed against packages/emails — a red squiggle here means
+      //~ the email is not registered yet, or the emails package has not been rebuilt.
       template: {
         name: 'welcome-email',
         data: { firstName: input.firstName },

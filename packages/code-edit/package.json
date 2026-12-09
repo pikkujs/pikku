@@ -1,6 +1,6 @@
 {
   "name": "@pikku/code-edit",
-  "version": "0.12.14",
+  "version": "0.12.15",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/pikkujs/pikku.git",
@@ -27,11 +27,6 @@
       "types": "./dist/workspace-root.d.ts",
       "import": "./dist/workspace-root.js",
       "default": "./dist/workspace-root.js"
-    },
-    "./emails": {
-      "types": "./dist/emails/index.d.ts",
-      "import": "./dist/emails/index.js",
-      "default": "./dist/emails/index.js"
     },
     "./files": {
       "types": "./dist/workspace-files.d.ts",
@@ -89,10 +84,12 @@
     "clean": "rm -rf dist tsconfig.tsbuildinfo"
   },
   "dependencies": {
-    "@pikku/inspector-go": "^0.12.16"
+    "@pikku/inspector": "^0.12.127"
   },
   "devDependencies": {
-    "@types/node": "^26.6.5"
+    "@pikku/inspector-go": "^0.12.22",
+    "@pikku/inspector-rs": "^0.12.1",
+    "@types/node": "^26.6.11"
   },
   "engines": {
     "node": ">=24"

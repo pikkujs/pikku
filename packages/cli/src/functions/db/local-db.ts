@@ -113,11 +113,18 @@ import {
 import { PostgresIntrospector } from './postgres/postgres-introspector.js'
 import type { UserConfigShape } from '../commands/db-shared.js'
 import { snakeCase } from './snake-case.js'
+import {
+  collectionTimestampKind,
+  findCollectionTimestamps,
+  sqliteBackfillDefault,
+} from './collection-timestamps.js'
 
 // ─── Resolved DB descriptors ─────────────────────────────────────────────────
 
 interface ResolvedDbBase {
   rootDir: string
+  /** The generated tree: where the `#pikku/db` forwarder `db/tables.ts` imports is written. */
+  outDir: string
   migrationsDir: string
   schemaFile: string
   coercionFile: string
@@ -263,6 +270,7 @@ export function resolveDb(
     : join(rootDir, '.pikku-runtime')
   const base = (sub: string): ResolvedDbBase => ({
     rootDir,
+    outDir,
     migrationsDir: resolveAgainst(rootDir, sub),
     schemaFile: join(outDir, 'db', 'schema.gen.ts'),
     coercionFile: join(outDir, 'db', 'coercion.gen.ts'),
@@ -751,7 +759,9 @@ export async function migrateAndCodegen(
 
   const declaration = await loadMergedDeclaration(
     resolved.rootDir,
-    options.addons
+    resolved.outDir,
+    options.addons,
+    { dialect: resolved.dialect }
   )
 
   // Codegen reads the sidecar, so it is written first.
@@ -2394,6 +2404,43 @@ async function coveredForeignKeyNames(
   }
 }
 
+/**
+ * The named NOT NULL constraints each table holds after the migrations, by table
+ * and column. Postgres 18 stores them as named constraints; older servers have
+ * none, so this is empty. Read per table, because the same name can belong to
+ * different tables (`a_b(c)` and `a(b_c)` both hold `a_b_c_not_null`).
+ */
+async function coveredNotNulls(
+  resolved: ResolvedDb
+): Promise<Map<string, Map<string, string>>> {
+  const out = new Map<string, Map<string, string>>()
+  if (resolved.dialect !== 'postgres') return out
+  return withScratchPostgresDatabase(resolved, async (client) => {
+    await migrate(
+      new PostgresMigrationExecutor(client),
+      resolved.migrationsDir,
+      REPLAY
+    )
+    const { rows } = await client.query(
+      `select c.relname as "table", a.attname as "column", k.conname as name
+       from pg_constraint k
+       join pg_class c on c.oid = k.conrelid
+       join pg_attribute a on a.attrelid = k.conrelid and a.attnum = k.conkey[1]
+       where k.contype = 'n'`
+    )
+    for (const row of rows as {
+      table: string
+      column: string
+      name: string
+    }[]) {
+      const columns = out.get(row.table) ?? new Map<string, string>()
+      columns.set(row.column, row.name)
+      out.set(row.table, columns)
+    }
+    return out
+  })
+}
+
 /** The statements for every table rename still to be written, with what they keep. */
 async function tableRenameStatementsFor(
   resolved: ResolvedDb,
@@ -2412,6 +2459,7 @@ async function tableRenameStatementsFor(
       (await coveredUpdateRules(resolved)).triggers.map((t) => t.name)
     ),
     foreignKeys: await coveredForeignKeyNames(resolved),
+    notNulls: await coveredNotNulls(resolved),
   }
   const declared = Object.fromEntries(
     Object.entries(declaration.schema.tables).map(([name, table]) => [
@@ -2454,6 +2502,29 @@ export interface DeclaredTablesPlan {
   /** What the migration changes about constraints that exist, and why: a stale check dropped, a changed bound. */
   notes?: string[]
 }
+
+/**
+ * The definition of a collection date column added to a table that exists.
+ * SQLite refuses a non-constant default there (`CURRENT_TIMESTAMP`, or the ISO
+ * expression a collection date has in a new table), so the rows the table has
+ * take the time of this migration as a literal, which is also how the column is
+ * backfilled. Only the created and updated dates of a collection table get this;
+ * any other column keeps its definition (and sqlite's refusal, if it has one).
+ * The column keeps that default for an insert that leaves it out; the collections
+ * functions always stamp it, and a table created from scratch has the real one.
+ */
+const addedColumn = (
+  dialect: string,
+  definition: string,
+  stamped: boolean,
+  backfill: string
+): string =>
+  dialect === 'sqlite' && stamped
+    ? definition.replace(
+        /\bdefault\s+(?:CURRENT_TIMESTAMP\b|\(strftime\([^)]*\)\))/i,
+        `default ${backfill}`
+      )
+    : definition
 
 /**
  * Bring the declaration and the migrations into line.
@@ -2566,6 +2637,20 @@ export async function planDeclaredTables(
   }
 
   const ownerOf = (table: string) => declaration.owners?.[table] ?? TABLES_FILE
+  // The created and updated dates of the tables that back a collection: the
+  // column a table has as its system date, not another spelling beside it.
+  const collectionTables = new Set(declaration.collectionTables ?? [])
+  const isSystemDate = (table: string, column: string): boolean => {
+    const kind = collectionTimestampKind(column)
+    const columns = desired.tables.get(table)
+    return (
+      kind !== undefined &&
+      columns !== undefined &&
+      findCollectionTimestamps(columns.keys())[kind] === column
+    )
+  }
+  const isStamped = (table: string, column: string): boolean =>
+    collectionTables.has(table) && isSystemDate(table, column)
   for (const source of otherSources) {
     for (const table of tables.filter((t) => source.desired.tables.has(t))) {
       refusals.push(
@@ -2585,7 +2670,9 @@ export async function planDeclaredTables(
               actual,
               resolved.migrationsDir,
               resolved.rootDir,
-              ownerOf(table)
+              ownerOf(table),
+              resolved.dialect,
+              (column) => isStamped(table, column)
             ),
           ]
         : []
@@ -2643,6 +2730,8 @@ export async function planDeclaredTables(
     schemaName
   )
 
+  // One instant for the whole run, so created and updated dates backfill alike.
+  const backfill = sqliteBackfillDefault()
   for (const { table, columns } of missingColumns) {
     const { columns: definitions, constraints } = tableDefinitions(
       desired.sql,
@@ -2650,7 +2739,7 @@ export async function planDeclaredTables(
     )
     for (const column of columns) {
       statements.push(
-        `ALTER TABLE ${qualify(table)} ADD COLUMN ${definitions.get(column)};`
+        `ALTER TABLE ${qualify(table)} ADD COLUMN ${addedColumn(resolved.dialect, definitions.get(column)!, isStamped(table, column), backfill)};`
       )
       for (const constraint of constraints.filter((c) =>
         c.includes(quote(column))
@@ -2926,7 +3015,12 @@ export async function declaredSqliteConstraintNotice(
   addons: AddonDeclaration[] = []
 ): Promise<string | undefined> {
   if (resolved.dialect !== 'sqlite') return undefined
-  const declaration = await loadMergedDeclaration(resolved.rootDir, addons)
+  const declaration = await loadMergedDeclaration(
+    resolved.rootDir,
+    resolved.outDir,
+    addons,
+    { dialect: resolved.dialect }
+  )
   if (!declaration) return undefined
   // What the migrations already enforce comes from replaying them, as the
   // declaration is compared with elsewhere.
@@ -2943,7 +3037,9 @@ export async function computeDeclaredTablesDrift(
 ): Promise<DeclaredTablesDrift> {
   const plan = await planDeclaredTables(
     resolved,
-    await loadMergedDeclaration(resolved.rootDir, addons)
+    await loadMergedDeclaration(resolved.rootDir, resolved.outDir, addons, {
+      dialect: resolved.dialect,
+    })
   )
   return {
     pending: Boolean(plan?.bodies.length || plan?.destructive.length),
@@ -3318,7 +3414,12 @@ export async function generateMigrations(
 ): Promise<GenerateResult> {
   // Read and checked first: a retired or unreadable declaration refuses the
   // whole command, so no source's migration may be written before it does.
-  const declaration = await loadMergedDeclaration(resolved.rootDir, addons)
+  const declaration = await loadMergedDeclaration(
+    resolved.rootDir,
+    resolved.outDir,
+    addons,
+    { dialect: resolved.dialect }
+  )
   const sources = await schemaSources(
     resolved,
     rootDir,

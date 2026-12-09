@@ -3,7 +3,7 @@
  * Demonstrates cleaning up pending tasks before archiving
  */
 
-import { pikkuWorkflowComplexFunc } from '../../../.pikku/workflow/pikku-workflow-types.gen.js'
+import { pikkuWorkflowComplexFunc } from '#pikku/workflow/pikku-workflow-types.gen.js'
 
 /**
  * Project cleanup before archive workflow

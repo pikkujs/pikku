@@ -45,7 +45,7 @@ bunx --bun pikku ci -p standalone --deploy   # and apply that plan, without rebu
 ```
 
 It runs bootstrap, `db migrate` (local databases only, regenerating the db types),
-`emails generate`, `all --failOnError`, `validate`, `audit --failOn high`, the
+`all --failOnError`, `validate`, `audit --failOn high`, the
 root `test` script, then the app builds, and stops at the first failed step
 with a non-zero exit. It never prompts.
 
@@ -149,10 +149,25 @@ prefix, everything else under `/api/*` reaches the pikku server unprefixed. Get
 this wrong and sign-in fails on one app only, which is a miserable thing to debug.
 
 To serve one frontend from the pikku server's own origin instead — one binary,
-one hostname, first-party cookies — give its `frontends` entry `"serve": {}`
+one hostname, first-party cookies — give its `frontends` entry `"serve": true`
 (`urlPrefix` defaults to `/`, `spaFallback` to true). `pikku serve`, `pikku dev`
 and a standalone deploy then mount its built `dist`. `pikku app build` makes it, so
 build the frontend first. Only one entry may set `serve`.
+
+A `kind: "ssr"` frontend with `"serve": true` deploys through `standalone` only
+(`pikku serve` refuses it). The binary renders it in process: `dist/client/` is
+embedded, and every request no asset or wired route claims goes to the
+`fetch(request)` of the default export of `dist/server/server.js`, which is what
+TanStack Start builds. `/api` stays the backend's: `/api/*` reaches a route wired
+under `/api` as written, and any other one without the prefix. A proxy in front
+of the binary must forward `/api` untouched. Because every backend route also
+answers under `/api`, a proxy rule matching raw paths has to cover both forms. A
+method no route is wired for on a backend path is rendered by the frontend. The
+`serve.urlPrefix` of an ssr frontend must be `/`.
+
+Do not build the SSR origin from the `Host` header, which the client chooses. The
+generated `rpc.gen.ts` derives it from the request, so pin `Host` in a proxy
+before exposing the binary to untrusted clients.
 
 To ship an app as a desktop or Android app, read the native-app reference (see SKILL.md).
 
@@ -166,6 +181,17 @@ bunx --bun pikku scenario run local --spawn --coverage
 bunx --bun pikku scenario run local --spawn --run browser
 bun run build                     # every frontend workspace, type-checked
 ```
+
+`validate` also holds binary files to Git LFS (images, video, audio, 3D and
+print files, documents, fonts, archives, compiled code, databases and model
+weights; text such as SVG stays in git). It judges the files git holds. An
+unfetched LFS pointer warns, and is an error with `--strict` (`git lfs pull`,
+and in CI check out with `lfs: true`). A binary outside LFS, one committed as
+plain content, or a repository without `git lfs install` is a warning; missing
+`.gitattributes` rules for types the project does not hold yet are `info`.
+Nothing rewrites history. `validate.rules` in `pikku.config.json` changes any
+`git-lfs-*` severity, and `-filter` on a path in `.gitattributes` keeps that
+file in git on purpose.
 
 Keep `--coverage` on the release run even though you have been reading it per
 changeset (§7a). Each of those readings only covered the functions that

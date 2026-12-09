@@ -40,13 +40,14 @@ fn extract_all_services(st: &mut State) {
 }
 
 /// Marks the functions that never read a wire service, so the runner can skip
-/// createWireServices for them.
+/// createWireServices for them. An audited function is never marked: the factory
+/// may wrap a singleton, such as kysely, to record its writes.
 fn mark_singleton_services_only(st: &mut State, wire_services: &HashSet<String>) {
     let keys: Vec<String> = st.functions.meta.keys().into_iter().map(String::from).collect();
     for k in keys {
         let meta = st.functions.meta.get_mut(&k).unwrap();
         let uses_wire = meta.services.services.iter().any(|s| wire_services.contains(s));
-        meta.singleton_services_only = if meta.services.optimized && !uses_wire { Some(true) } else { None };
+        meta.singleton_services_only = if meta.services.optimized && !uses_wire && meta.audit.is_none() { Some(true) } else { None };
     }
 }
 
@@ -365,4 +366,26 @@ pub fn aggregate_required_services(st: &mut State) {
     }
 
     st.service_aggregation.required_services = required;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::state::{AuditMeta, FunctionMeta};
+
+    #[test]
+    fn audited_function_keeps_its_wire_services() {
+        let mut st = State::default();
+        let mut audited = FunctionMeta::default();
+        audited.services = ServicesMeta { optimized: true, services: vec!["kysely".into()] };
+        let plain = audited.clone();
+        audited.audit = Some(AuditMeta { durability: "best-effort".into() });
+        st.functions.meta.set("audited", audited);
+        st.functions.meta.set("plain", plain);
+
+        mark_singleton_services_only(&mut st, &HashSet::new());
+
+        assert_eq!(st.functions.meta.get_mut("audited").unwrap().singleton_services_only, None);
+        assert_eq!(st.functions.meta.get_mut("plain").unwrap().singleton_services_only, Some(true));
+    }
 }

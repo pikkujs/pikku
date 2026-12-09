@@ -6,8 +6,6 @@ import { dirname, join } from 'node:path'
 import {
   dbColumnRows,
   dbTableRows,
-  emailLocales,
-  emailRows,
   formatCompactContext,
   formatMetaMatches,
   formatMetaRows,
@@ -155,39 +153,6 @@ describe('screenRows', () => {
       rpcsReachedFrom(join(app, 'src/components/Row.tsx'), app),
       ['admin:closeTest', 'listTests']
     )
-  })
-})
-
-describe('emails', () => {
-  const root = project({
-    'emails/templates/invite.html': '<p>{{ name }} {{t.body}}</p>',
-    'emails/templates/invite.subject.txt': 'Hello {{name}}',
-    'emails/templates/bye.html': '<p>bye</p>',
-    'emails/locales/en.json': '{}',
-    'emails/locales/de.json': '{}',
-  })
-
-  test('groups a template with its parts and collects its data', () => {
-    assert.deepEqual(emailRows(join(root, 'emails'), root), [
-      {
-        kind: 'email',
-        name: 'bye',
-        detail: undefined,
-        source: 'emails/templates/bye.html',
-      },
-      {
-        kind: 'email',
-        name: 'invite',
-        detail: 'name, t.body',
-        source: 'emails/templates/invite.html',
-      },
-    ])
-  })
-
-  test('reads the locales and tolerates a project with no emails', () => {
-    assert.deepEqual(emailLocales(join(root, 'emails')), ['de', 'en'])
-    assert.deepEqual(emailRows(join(root, 'none'), root), [])
-    assert.deepEqual(emailLocales(join(root, 'none')), [])
   })
 })
 
@@ -389,7 +354,6 @@ describe('formatting', () => {
       wires: { http: 3, queue: 0 },
       tables: ['patient'],
       screens: [],
-      emails: [],
     })
     const lines = map.split('\n')
     assert.equal(lines.length, 7)

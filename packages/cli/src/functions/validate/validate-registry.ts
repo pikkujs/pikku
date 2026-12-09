@@ -1,4 +1,6 @@
+import { ensureInspectorEngine } from '../../inspector-engine.js'
 import { runCollectionRoleChecks } from './collection-role-checks.js'
+import { isGitWorkTree, runGitLfsChecks } from './git-lfs-checks.js'
 import { existsSync, readFileSync } from 'node:fs'
 import { readdir } from 'node:fs/promises'
 import { join, relative } from 'node:path'
@@ -72,7 +74,7 @@ export type ProjectChecksHook = (request: {
 }) => Promise<Finding[]>
 
 export type ValidateOptions = {
-  /** Release mode: the project-layout findings are errors, not warnings. */
+  /** Release mode: project-layout findings and unfetched LFS pointers are errors. */
   strict?: boolean
   skipTypecheck?: boolean
   skipDeployChecks?: boolean
@@ -207,8 +209,8 @@ export const CHECKS: ValidateCheck[] = [
   {
     id: 'project-layout',
     subject: 'project layout',
-    // Every app project: one pikku.config.json at the top level, db/ and
-    // emails/ beside it, and #pikku/* resolving to <config dir>/.pikku.
+    // Every app project: one pikku.config.json at the top level, db/ beside it,
+    // and #pikku/* resolving to <config dir>/.pikku.
     applies: async ({ dir }) => isAppProject(dir),
     run: async ({ dir }, options) =>
       runProjectLayoutChecks(dir, { strict: options.strict }),
@@ -347,6 +349,18 @@ export const CHECKS: ValidateCheck[] = [
     run: async ({ dir }) => runAddonPackageChecks(dir),
   },
   {
+    id: 'git-lfs',
+    subject: 'Git LFS setup',
+    // Root only, since attributes and the index belong to the repository, and
+    // only inside a work tree: a copied or deployed directory has neither.
+    applies: async ({ dir, label }) =>
+      label === '.' &&
+      (existsSync(join(dir, 'pikku.config.json')) ||
+        (await isAddonPackage(dir))) &&
+      isGitWorkTree(dir),
+    run: async ({ dir }, { strict }) => runGitLfsChecks(dir, { strict }),
+  },
+  {
     id: 'type-identity',
     subject: 'shared dependency versions',
     // Root of an installed tree only. A linked or skewed dependency is a
@@ -402,6 +416,7 @@ export async function runValidate(
   root: string,
   options: ValidateOptions = {}
 ): Promise<ValidateReport> {
+  await ensureInspectorEngine()
   const plan = await planValidation(root, options)
   const findings: Finding[] = []
   const ran: ValidateReport['ran'] = []

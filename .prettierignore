@@ -18,3 +18,8 @@ packages/cli/examples/
 # Fixture inputs for the Go scanners: their exact bytes (CRLF, lone CR, BOM, U+2028,
 # invalid UTF-8, deliberately unformatted source) are what the goldens were built from.
 packages/inspector-go/testdata/
+
+# paraglide output of the example email packages
+templates/*/packages/emails/src/paraglide/
+templates/*/packages/emails/project.inlang/*
+!templates/*/packages/emails/project.inlang/settings.json

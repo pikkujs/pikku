@@ -582,6 +582,36 @@ describe('project checks', () => {
     })
   })
 
+  describe('better-auth floor', () => {
+    const findingsFor = async (spec: string) => {
+      const tmp = await makeTmp()
+      try {
+        await makeValidProject(tmp)
+        await mkdir(join(tmp, 'apps', 'web'), { recursive: true })
+        await writeJson(join(tmp, 'apps', 'web', 'package.json'), {
+          dependencies: { 'better-auth': spec },
+        })
+        const result = await runValidate(tmp)
+        return result.findings.filter(
+          (f) => f.id === 'better-auth-version-below-min'
+        )
+      } finally {
+        await rm(tmp, { recursive: true, force: true })
+      }
+    }
+
+    test('1.7.28 → error', async () => {
+      const [finding] = await findingsFor('^1.7.28')
+      assert.strictEqual(finding?.severity, 'error')
+      assert.match(finding!.message, /Pikku supports >= 1\.7\.29/)
+    })
+
+    test('1.7.29 and newer → no finding', async () => {
+      assert.deepStrictEqual(await findingsFor('^1.7.29'), [])
+      assert.deepStrictEqual(await findingsFor('1.8.0'), [])
+    })
+  })
+
   describe('root package.json', () => {
     test('missing @pikku/core → error', async () => {
       const tmp = await makeTmp()

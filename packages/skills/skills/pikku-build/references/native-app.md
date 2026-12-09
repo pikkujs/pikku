@@ -88,9 +88,9 @@ Android), so the API is on another origin:
 `bundleServer` pays none of it either, and is the offline, single-machine option.
 Neither `url` nor `bundleServer` can be combined with the other.
 
-**A `kind: "ssr"` frontend cannot be bundled.** There is no server in the app to
-render it, so `init` refuses and asks you to build it as a static SPA or use
-`--url`.
+**A `kind: "ssr"` frontend has no static build to bundle**, so in the default
+mode `init` refuses. Set `"serve": true` on it and use `--bundle-server`, so the
+sidecar renders it (see the ship reference), or use `--url`.
 
 ## What pikku owns and what you own
 

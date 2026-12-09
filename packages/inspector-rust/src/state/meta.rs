@@ -19,6 +19,7 @@
 //! * `json:"-"` scratch fields           -> `#[serde(skip)]`
 
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use serde_json::{Map as JsonMap, Value};
 use std::ops::{Deref, DerefMut};
 
@@ -929,6 +930,8 @@ pub struct HarnessMeta {
     pub harness: bool,
     pub agent: HarnessAgentMeta,
     pub gates: Vec<HarnessGateEntry>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub writes: Option<Vec<String>>,
     pub source_file: String,
     #[serde(default, skip_serializing_if = "is_empty_str")]
     pub exported_name: String,
@@ -938,6 +941,46 @@ pub struct HarnessMeta {
 #[serde(default)]
 pub struct HarnessAgentMeta {
     pub model: String,
+    #[serde(default, skip_serializing_if = "is_empty_str")]
+    pub prompt: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub skills: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "is_empty_str")]
+    pub tools: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub extensions: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub mcp: BTreeMap<String, HarnessMcpMeta>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub env: BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub talk: Option<HarnessTalkMeta>,
+}
+
+/// One MCP server of a harness's agent: a command or a URL.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct HarnessMcpMeta {
+    #[serde(default, skip_serializing_if = "is_empty_str")]
+    pub command: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub args: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub env: BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "is_empty_str")]
+    pub url: String,
+    #[serde(default, skip_serializing_if = "is_empty_str")]
+    pub description: String,
+}
+
+/// What differs when a person talks to a harness's agent.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct HarnessTalkMeta {
+    #[serde(default, skip_serializing_if = "is_empty_str")]
+    pub prompt: String,
+    #[serde(default, skip_serializing_if = "is_empty_str")]
+    pub tools: String,
 }
 
 /// One entry of a harness's gate list; `fail_on` is set only when the entry

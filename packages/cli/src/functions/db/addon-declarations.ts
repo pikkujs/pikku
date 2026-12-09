@@ -84,7 +84,7 @@ export async function writeAddonDeclaration(
   rootDir: string,
   outDir: string
 ): Promise<{ file: string; tables: string[] }> {
-  const declaration = await loadTableDeclaration(rootDir)
+  const declaration = await loadTableDeclaration(rootDir, outDir)
   if (!declaration) {
     const legacy = LEGACY_DIRS.filter((d) => existsSync(join(rootDir, 'db', d)))
     if (legacy.length > 0) {
@@ -293,16 +293,19 @@ export function mergeDeclarations(
     renames,
     renamedTables,
     owners: attributed,
+    collectionTables: app?.collectionTables,
   }
 }
 
 /** `db/tables.ts` merged with what the wired addons declare: what every db command works from. */
 export async function loadMergedDeclaration(
   rootDir: string,
-  addons: AddonDeclaration[] = []
+  outDir: string,
+  addons: AddonDeclaration[] = [],
+  options: { dialect?: string } = {}
 ): Promise<LoadedDeclaration | null> {
   return mergeDeclarations(
-    await loadTableDeclaration(rootDir),
+    await loadTableDeclaration(rootDir, outDir, options),
     addonDeclarations(rootDir, addons)
   )
 }

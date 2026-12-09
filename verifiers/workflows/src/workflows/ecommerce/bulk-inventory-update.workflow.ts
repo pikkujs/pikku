@@ -3,7 +3,7 @@
  * Demonstrates updating multiple inventory items
  */
 
-import { pikkuWorkflowFunc } from '../../../.pikku/workflow/pikku-workflow-types.gen.js'
+import { pikkuWorkflowFunc } from '#pikku/workflow/pikku-workflow-types.gen.js'
 
 /**
  * Bulk inventory update workflow

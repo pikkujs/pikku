@@ -3,7 +3,7 @@
  * Demonstrates automatic restocking with approval flow
  */
 
-import { pikkuWorkflowFunc } from '../../../.pikku/workflow/pikku-workflow-types.gen.js'
+import { pikkuWorkflowFunc } from '#pikku/workflow/pikku-workflow-types.gen.js'
 
 /**
  * Automatic restock with approval workflow

@@ -1,6 +1,6 @@
 {
   "name": "@pikku/ws",
-  "version": "0.12.12",
+  "version": "0.12.13",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/pikkujs/pikku.git",
@@ -24,7 +24,7 @@
     "clean": "rm -rf dist tsconfig.tsbuildinfo"
   },
   "peerDependencies": {
-    "@pikku/core": "^0.12.159",
+    "@pikku/core": "^0.12.167",
     "ws": "^8.18.0"
   },
   "devDependencies": {
@@ -34,7 +34,7 @@
     "node": ">=24"
   },
   "dependencies": {
-    "cookie": "^2.0.1"
+    "cookie": "^2.0.2"
   },
   "exports": {
     ".": "./dist/index.js",

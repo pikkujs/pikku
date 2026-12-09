@@ -1,7 +1,9 @@
 package visit
 
 import (
+	"math"
 	"regexp"
+	"strconv"
 
 	"github.com/microsoft/typescript-go/shim/ast"
 
@@ -359,4 +361,158 @@ func generateOption(obj *ast.Node) map[string]any {
 		return nil
 	}
 	return map[string]any{"size": *size.Num}
+}
+
+func init() {
+	Register(Visitor{Name: "addCache", Phase: PhaseRoutes, Order: OrderAddCache, Visit: (*Context).visitCache})
+}
+
+var cachePrefixRe = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
+
+// cacheMinTTLSeconds is CACHE_MIN_TTL_SECONDS in @pikku/core/cache.
+const cacheMinTTLSeconds = 60
+
+// maxSafeInteger is Number.MAX_SAFE_INTEGER: a ttl past it is not a whole number in JS.
+const maxSafeInteger = 9007199254740991
+
+// durationUnitSeconds is parseDurationString's units in seconds; 0 marks milliseconds.
+func durationUnitSeconds(unit string) int64 {
+	switch unit {
+	case "ms", "millisecond", "milliseconds":
+		return 0
+	case "s", "sec", "second", "seconds":
+		return 1
+	case "m", "min", "minute", "minutes":
+		return 60
+	case "h", "hour", "hours":
+		return 60 * 60
+	case "d", "day", "days":
+		return 60 * 60 * 24
+	case "w", "week", "weeks":
+		return 60 * 60 * 24 * 7
+	}
+	return 31557600
+}
+
+// durationSeconds is a duration string in whole seconds; false when it is not
+// one, is not a whole number of seconds or does not fit.
+func durationSeconds(v string) (int64, bool) {
+	m := durationRe.FindStringSubmatch(v)
+	if m == nil {
+		return 0, false
+	}
+	n, err := strconv.ParseInt(m[1], 10, 64)
+	if err != nil {
+		return 0, false
+	}
+	unit := durationUnitSeconds(m[2])
+	if unit == 0 {
+		if n%1000 != 0 {
+			return 0, false
+		}
+		return n / 1000, true
+	}
+	if n > maxSafeInteger/unit {
+		return 0, false
+	}
+	return n * unit, true
+}
+
+// visitCache records `defineCache({...})` with its ttl normalised to seconds.
+// The build refuses what the runtime would: a ttl under a minute, which no
+// backend accepts.
+func (s *Context) visitCache(node *ast.Node) {
+	obj := definitionCall(node, "defineCache")
+	if obj == nil {
+		return
+	}
+	if p := tsutil.FindPropertyAssignment(obj, "prefix"); p != nil {
+		if init := p.Initializer(); !ast.IsStringLiteral(init) && !ast.IsNoSubstitutionTemplateLiteral(init) {
+			s.Log.Critical(diag.NonLiteralWireName, "Cache has a non-literal 'prefix': `"+tsutil.NodeText(init)+
+				"`. The inspector reads it statically from source, so inline the literal instead, e.g. prefix: 'categories'.")
+			return
+		}
+	}
+	prefix := tsutil.GetPropertyValue(obj, "prefix")
+	if !prefix.Truthy() {
+		s.Log.Critical(diag.MissingName, "Cache is missing the required 'prefix' property.")
+		return
+	}
+	prefixValue := prefix.AsString()
+	label := "Cache '" + prefixValue + "'"
+	if !cachePrefixRe.MatchString(prefixValue) {
+		s.Log.Critical(diag.InvalidValue, label+" has an invalid 'prefix': it may only hold letters, digits, '.', '_' and '-'.")
+		return
+	}
+	schemaIdent, schemaFile := s.schemaProperty(obj)
+	if schemaIdent == nil || schemaFile == "" {
+		s.Log.Critical(diag.MissingName, label+" is missing the required 'schema' property or schema is not a variable reference.")
+		return
+	}
+	ttl, ok := s.cacheTTL(obj, label)
+	if !ok {
+		return
+	}
+
+	sourceFile := ast.GetSourceFileOfNode(node).FileName()
+	s.State.Caches.Files.Add(sourceFile)
+
+	vendor := s.detectSchemaVendorOrError(schemaIdent, label, schemaFile)
+	if vendor == "" {
+		return
+	}
+	lookupName := "CacheSchema_" + prefixValue
+	if prev, ok := s.State.SchemaLookup.Get(lookupName); ok && (prev.VariableName != schemaIdent.Text() || prev.SourceFile != schemaFile) {
+		s.Log.Critical(diag.InvalidValue, label+" is declared with different schemas: '"+prev.VariableName+"' in "+prev.SourceFile+
+			" and '"+schemaIdent.Text()+"' in "+schemaFile+". Caches sharing a prefix must use the same schema.")
+		return
+	}
+	s.State.SchemaLookup.Set(lookupName, state.SchemaRef{VariableName: schemaIdent.Text(), SourceFile: schemaFile, Vendor: vendor})
+
+	var o jsObject
+	o.set("prefix", prefixValue)
+	o.set("ttl", ttl)
+	o.set("schema", lookupName)
+	o.set("description", orUndefined(tsutil.GetPropertyValue(obj, "description")))
+	o.set("sourceFile", sourceFile)
+	s.State.Caches.Definitions = append(s.State.Caches.Definitions, o.raw())
+}
+
+// cacheTTL reads `ttl`, a duration literal or a whole number of seconds, as
+// seconds of at least cacheMinTTLSeconds.
+func (s *Context) cacheTTL(obj *ast.Node, label string) (int64, bool) {
+	p := tsutil.FindPropertyAssignment(obj, "ttl")
+	if p == nil {
+		s.Log.Critical(diag.MissingName, label+" is missing the required 'ttl' property.")
+		return 0, false
+	}
+	init := p.Initializer()
+	var seconds int64
+	switch {
+	case ast.IsStringLiteral(init) || ast.IsNoSubstitutionTemplateLiteral(init):
+		v, ok := durationSeconds(init.Text())
+		if !ok {
+			s.Log.Critical(diag.InvalidValue, label+" has an invalid 'ttl': '"+init.Text()+
+				"'. Use a duration like '5min' or '1hour', or a whole number of seconds.")
+			return 0, false
+		}
+		seconds = v
+	case ast.IsNumericLiteral(init):
+		f := tsutil.GetPropertyValue(obj, "ttl").Num
+		if f == nil || *f != math.Trunc(*f) || *f > maxSafeInteger {
+			s.Log.Critical(diag.InvalidValue, label+" has an invalid 'ttl': "+init.Text()+". A number is a whole number of seconds.")
+			return 0, false
+		}
+		seconds = int64(*f)
+	default:
+		s.Log.Critical(diag.InvalidValue, label+" has a non-literal 'ttl': `"+tsutil.NodeText(init)+
+			"`. Inline a duration like '5min' or a whole number of seconds.")
+		return 0, false
+	}
+	if seconds < cacheMinTTLSeconds {
+		s.Log.Critical(diag.InvalidValue, label+" has a 'ttl' of "+strconv.FormatInt(seconds, 10)+
+			" seconds. The shortest a cache entry may live is "+strconv.Itoa(cacheMinTTLSeconds)+" seconds.")
+		return 0, false
+	}
+	return seconds, true
 }

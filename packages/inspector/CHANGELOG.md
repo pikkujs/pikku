@@ -1,3 +1,33 @@
+## 0.12.127
+
+### Patch Changes
+
+- c85dd4f: Functions with `audit: true` now always run `createWireServices`. A function that read only singleton services was marked `singletonServicesOnly`, so a factory that wraps `kysely` for auditing was skipped and its database writes were not recorded. Run `pikku all` again to update the generated metadata.
+- 8dc3d59: The native-inspector wrapper now lives here, under `@pikku/inspector/native`: `inspect`, `InspectorSession`, the source helpers, the wire protocol (with its JSON Schemas at `@pikku/inspector/protocol/*.json`) and the Zod converter script. It never picks an engine: the caller hands it a binary with `setInspectorBinary(path)`, and `locateBinary` is the lookup (environment variable, `prebuilt/`, `bin/`, beside the executable) an engine package uses to say where its binary is. Getting the types no longer needs `@pikku/inspector-go`.
+- 55134eb: PKU463 (a function contract names a schema that was never generated) is now a critical diagnostic, so `pikku all` exits nonzero instead of printing an error and finishing. Calling such a function throws `MissingSchemaError` at runtime, so the build is where it has to stop.
+- 29ebd71: `runValidate` from `@pikku/cli/validate` works when called from your own code again. It failed with `InspectorBinaryNotFoundError`, because only `pikku` commands chose an inspector engine. It now chooses one when none is set, from `PIKKU_INSPECTOR` or the default.
+- Updated dependencies [b6537c1]
+- Updated dependencies [1f7bcb9]
+- Updated dependencies [aaa22ea]
+- Updated dependencies [59a6219]
+- Updated dependencies [e212b3e]
+- Updated dependencies [5eb6060]
+- Updated dependencies [4443455]
+- Updated dependencies [659bddc]
+- Updated dependencies [5612afc]
+- Updated dependencies [d290fa8]
+- Updated dependencies [ca4cffb]
+- Updated dependencies [9455d14]
+- Updated dependencies [e998bc6]
+- Updated dependencies [5e8129e]
+- Updated dependencies [a1667b5]
+- Updated dependencies [82b3c3e]
+- Updated dependencies [31f0f30]
+- Updated dependencies [258146e]
+- Updated dependencies [fd86157]
+  - @pikku/core@0.12.167
+  - @pikku/harness@0.12.2
+
 ## 0.12.126
 
 ### Patch Changes

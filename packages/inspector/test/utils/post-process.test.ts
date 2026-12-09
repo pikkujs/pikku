@@ -1406,7 +1406,7 @@ describe('validateSchemaReferences', () => {
     )
     assert.equal(diagnostics.length, 1)
     assert.equal(diagnostics[0]!.code, ErrorCode.SCHEMA_REFERENCE_UNRESOLVED)
-    assert.equal(diagnostics[0]!.severity, 'error')
+    assert.equal(diagnostics[0]!.severity, 'critical')
     assert.match(
       diagnostics[0]!.message,
       /getStructure\.output → 'StructureSummary'/
@@ -1615,5 +1615,25 @@ describe('aggregateRequiredServices — webhook sources', () => {
     assert.ok(
       !state.serviceAggregation.requiredServices.has('incomingWebhookService')
     )
+  })
+})
+
+describe('aggregateRequiredServices — audited functions', () => {
+  test('an audited function is not marked singletonServicesOnly', () => {
+    const services = { optimized: true, services: ['kysely'] }
+    const meta: Record<string, any> = {
+      audited: { services, audit: { durability: 'best-effort' } },
+      plain: { services },
+    }
+    const state = makeState({ functionsMeta: meta })
+    state.serviceTypes = {
+      singletonServices: ['kysely'],
+      services: ['kysely'],
+    }
+
+    aggregateRequiredServices(state)
+
+    assert.equal(meta.audited.singletonServicesOnly, undefined)
+    assert.equal(meta.plain.singletonServicesOnly, true)
   })
 })

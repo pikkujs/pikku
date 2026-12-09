@@ -2,7 +2,7 @@
 // Installs @pikku/cli the way a user does — `bun install` from a registry —
 // and checks that the native engine's binary for this platform came with it.
 //
-// The branch's @pikku/cli, @pikku/inspector, @pikku/inspector-go and every
+// The branch's @pikku/cli, @pikku/inspector, @pikku/inspector-go, @pikku/inspector-rs and every
 // workspace package they depend on are packed with `npm pack` (what
 // `changeset publish` ships) at a prerelease version, served by a local
 // registry that proxies everything else to npm, and installed into an empty
@@ -65,7 +65,12 @@ for (const group of WORKSPACE_GROUPS) {
     if (!m.private) workspaceDirs.set(m.name, `${group}/${entry.name}`)
   }
 }
-const reached = ['packages/cli', 'packages/inspector', 'packages/inspector-go']
+const reached = [
+  'packages/cli',
+  'packages/inspector',
+  'packages/inspector-go',
+  'packages/inspector-rust',
+]
 for (let i = 0; i < reached.length; i++) {
   const m = JSON.parse(
     readFileSync(join(repo, reached[i], 'package.json'), 'utf8')
@@ -203,7 +208,12 @@ const smoke = async (linker) => {
       name: 'install-smoke',
       private: true,
       type: 'module',
-      dependencies: { '@pikku/cli': versions['@pikku/cli'] },
+      // The CLI brings the default engine (@pikku/inspector-rs); the Go one is
+      // an optional peer, so the project asks for it.
+      dependencies: {
+        '@pikku/cli': versions['@pikku/cli'],
+        '@pikku/inspector-go': versions['@pikku/inspector-go'],
+      },
     })
   )
   // Not spawnSync: the registry is served from this process's event loop.
@@ -226,8 +236,7 @@ const smoke = async (linker) => {
   )
   const goDir = realpathSync(join(dirname(goEntry), '..'))
   const missing = built.filter(
-    (target) =>
-      !existsSync(join(goDir, 'prebuilt', target, executable[target]))
+    (target) => !existsSync(join(goDir, 'prebuilt', target, executable[target]))
   )
   if (missing.length > 0) {
     fail(
@@ -235,8 +244,8 @@ const smoke = async (linker) => {
     )
   }
 
-  const { findInspectorBinary } = await import(pathToFileURL(goEntry).href)
-  const binary = findInspectorBinary({})
+  const { binaryPath } = await import(pathToFileURL(goEntry).href)
+  const binary = binaryPath({})
   const want = join(goDir, 'prebuilt', host, executableName(process.platform))
   if (realpathSync(binary) !== want) {
     fail(`[${linker}] the CLI's inspector-go found ${binary}, want ${want}`)
@@ -250,6 +259,29 @@ const smoke = async (linker) => {
   })
   if (run.stdout.trim() !== '{"result":["./b.js"]}') {
     fail(`[${linker}] ${binary} answered: ${run.stdout}${run.stderr}`)
+  }
+
+  // The default engine arrives with the CLI itself.
+  const rsEntry = createRequire(join(cli, 'package.json')).resolve(
+    '@pikku/inspector-rs'
+  )
+  const rsDir = realpathSync(join(dirname(rsEntry), '..'))
+  if (existsSync(join(rsDir, 'prebuilt', host, 'pikku-inspect-rs'))) {
+    const rs = (await import(pathToFileURL(rsEntry).href)).binaryPath({})
+    const rsRun = spawnSync(rs, ['helper', 'readModuleSpecifiers'], {
+      input: JSON.stringify({
+        fileName: 'a.ts',
+        content: 'export * from "./b.js"',
+      }),
+      encoding: 'utf8',
+    })
+    if (rsRun.stdout.trim() !== '{"result":["./b.js"]}') {
+      fail(`[${linker}] ${rs} answered: ${rsRun.stdout}${rsRun.stderr}`)
+    }
+  } else {
+    fail(
+      `[${linker}] @pikku/inspector-rs was installed without prebuilt/${host}`
+    )
   }
 
   const help = spawnSync(

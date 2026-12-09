@@ -9,6 +9,7 @@ import {
 import { SQLITE_UNENFORCED_RULE } from '../db/sqlite-constraint-notice.js'
 import { wiredAddons } from '../db/addon-declarations.js'
 import { loadUserConfigForDb } from './db-shared.js'
+import { repairStubScenarioBarrel } from '../../utils/stale-leaves.js'
 
 /**
  * Report how the configured database differs from the schema its migrations
@@ -41,6 +42,7 @@ export const dbCheck = pikkuSessionlessFunc<{}, void>({
       throw new Error('no database configured')
     }
 
+    await repairStubScenarioBarrel(logger, config)
     const addons = wiredAddons(await getInspectorState())
     const drift = await computeSchemaDrift(
       resolved,

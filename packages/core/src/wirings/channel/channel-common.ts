@@ -20,6 +20,22 @@ import {
   wrapChannelWithMiddleware,
 } from '../../channel-middleware-runner.js'
 import { childTraceWire, type TraceContext } from '../../trace.js'
+import { pikkuState } from '../../pikku-state.js'
+
+/**
+ * The connection's wire services were built once at open, with no `audit` on
+ * the wire, so an audited function's database writes would go unrecorded (or
+ * under no function). An audited function is given none, and the runner builds
+ * its own for that call; every other function keeps the connection's.
+ */
+export const reusableWireServices = (
+  pikkuFuncId: string,
+  packageName: string | null | undefined,
+  wireServices: Record<string, unknown> | undefined
+): Record<string, unknown> | undefined =>
+  pikkuState(packageName ?? null, 'function', 'meta')[pikkuFuncId]?.audit
+    ? undefined
+    : wireServices
 
 export const runChannelLifecycleWithMiddleware = async ({
   channelConfig,
@@ -89,7 +105,11 @@ export const runChannelLifecycleWithMiddleware = async ({
   const runLifecycle = async () => {
     return await runPikkuFunc('channel', channelConfig.name, meta.pikkuFuncId, {
       singletonServices: services,
-      wireServices,
+      wireServices: reusableWireServices(
+        meta.pikkuFuncId,
+        meta.packageName,
+        wireServices
+      ),
       data: () => data,
       wire,
       sessionService: userSession,

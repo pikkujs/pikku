@@ -1,17 +1,13 @@
-import { readFile } from 'node:fs/promises'
 import { pikkuSessionlessFunc } from '#pikku/function'
 import { ErrorCode } from '@pikku/inspector'
 import { writeFileInDir } from '../../../utils/file-writer.js'
-import { findSourceFiles } from '../../../utils/find-source-files.js'
 import { getFileImportRelativePath } from '../../../utils/file-import-path.js'
 import { logCommandInfoAndTime } from '../../../middleware/log-command-info-and-time.js'
 import {
   attentionFuncsMeta,
   checkAttentionFuncs,
-  readAttentionFuncs,
-  type AttentionFuncProblem,
-  type FoundAttentionFunc,
 } from './serialize-attention-funcs.js'
+import { findProjectAttentionFuncs } from './find-attention-funcs.js'
 
 export const pikkuAttentionFuncs = pikkuSessionlessFunc<
   void,
@@ -25,26 +21,9 @@ export const pikkuAttentionFuncs = pikkuSessionlessFunc<
       packageMappings,
       schema,
       addonName,
-      rootDir,
-      sourceDirs,
-      ignoreFiles,
     } = config
 
-    const files = await findSourceFiles(
-      rootDir,
-      sourceDirs,
-      ignoreFiles ?? [],
-      '**/*.ts'
-    )
-    const found: FoundAttentionFunc[] = []
-    const problems: AttentionFuncProblem[] = []
-    for (const file of files) {
-      const source = await readFile(file, 'utf8')
-      if (!source.includes('pikkuAttentionFunc')) continue
-      const read = readAttentionFuncs(file, source)
-      found.push(...read.found)
-      problems.push(...read.problems)
-    }
+    const { found, problems } = await findProjectAttentionFuncs(config)
     if (found.length === 0 && problems.length === 0) return undefined
 
     const { studio } = await getInspectorState()

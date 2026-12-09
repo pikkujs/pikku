@@ -59,7 +59,7 @@ export const writeAddonCollection = async (
     if (existsSync(file)) rmSync(file)
     return []
   }
-  const tables = await loadTableDeclaration(rootDir)
+  const tables = await loadTableDeclaration(rootDir, outDir)
   const model = buildCollectionsModel({
     declaration,
     tables: tables?.schema.tables ?? {},

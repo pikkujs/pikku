@@ -1,5 +1,5 @@
 // Ensure HTTP metadata is loaded before calling wireHTTP
-import '../../.pikku/http/pikku-http-wirings-meta.gen.js'
+import '#pikku/http/pikku-http-wirings-meta.gen.js'
 
 import { wireHTTP } from '#pikku/http'
 import { globallyDenied } from './globally-denied.function.js'

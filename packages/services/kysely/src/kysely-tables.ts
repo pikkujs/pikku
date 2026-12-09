@@ -309,6 +309,27 @@ export interface PikkuRateLimitTable {
   resetAt: number
 }
 
+/** A project that asked for a widget's attention, and its latest check. */
+export interface PikkuAttentionTable {
+  widget: string
+  projectKey: string
+  status: string | null
+  /** JSON text. */
+  score: string | null
+  error: string | null
+  /** Epoch milliseconds on this process's clock. */
+  updatedAt: number | null
+}
+
+/** One cached JSON value and when it expires. */
+export interface PikkuCacheTable {
+  key: string
+  /** JSON text. */
+  value: string
+  /** Epoch milliseconds on this process's clock. */
+  expiresAt: number
+}
+
 /** One key version in the ledger `KyselyKeyStore` keeps. Timestamps are ISO 8601 text. */
 export interface PikkuKeyTable {
   kid: string
@@ -537,6 +558,8 @@ export interface KyselyPikkuDB {
   pikkuTriggerSource: PikkuTriggerSourceTable
   pikkuLease: PikkuLeaseTable
   pikkuRateLimit: PikkuRateLimitTable
+  pikkuCache: PikkuCacheTable
+  pikkuAttention: PikkuAttentionTable
   pikkuKey: PikkuKeyTable
   channels: ChannelsTable
   channelSubscriptions: ChannelSubscriptionsTable

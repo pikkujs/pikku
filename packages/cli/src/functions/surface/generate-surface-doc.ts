@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url'
 import { getCLIVersion } from '../../utils/get-cli-version.js'
 import { buildSurfaceDoc } from './build-surface-doc.js'
 import { collectSnippets } from './collect-snippets.js'
+import { selectInspectorEngine } from '../../inspector-engine.js'
 
 /**
  * Build-time entry point: `@pikku/cli` ships the surface doc, so it is computed
@@ -55,6 +56,8 @@ const addConfigSnippets = async (
 }
 
 const main = async (argv: string[]): Promise<void> => {
+  // A standalone script, not a `pikku` command: it picks its own engine.
+  await selectInspectorEngine({})
   const args = parseArgs(argv)
   const { app, addon, out, snippets: snippetsDir } = args
   const snippetsOut = args['snippets-out']

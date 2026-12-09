@@ -45,7 +45,6 @@ const ciRun = (overrides: Partial<CiRun> = {}): CiRun => ({
   deploy: false,
   runTests: true,
   hasDb: false,
-  hasEmails: false,
   migrationsApplied: false,
   secretsSet: false,
   skipDeployChecks: false,

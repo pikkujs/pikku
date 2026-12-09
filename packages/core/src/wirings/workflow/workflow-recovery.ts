@@ -16,7 +16,7 @@ import {
   SCHEDULED_STEP_PAGE_SIZE,
   SLEEP_WAKE_GRACE_MS,
 } from './workflow-constants.js'
-import { isRunLeaseError } from './workflow-run-lease.js'
+import { isRunLeaseError, sweepRunLeases } from './workflow-run-lease.js'
 import type {
   StepState,
   WorkflowRecoveryOptions,
@@ -370,6 +370,7 @@ export type WorkflowRecoveryHost = {
   leases: () => LeaseService | undefined
   listStepStates: (runId: string) => Promise<StepState[] | null>
   withRunLease: (runId: string, fn: () => Promise<void>) => Promise<void>
+  getRun: (runId: string) => Promise<{ status: string } | null>
   findStalledRunIds: (before: Date, limit: number) => Promise<string[]>
   findUndispatchedSteps: (
     before: Date,
@@ -401,6 +402,8 @@ export class WorkflowRecovery {
   private readonly backoff = new RedispatchBackoff()
   private timer: ReturnType<typeof setInterval> | undefined
   private sweeping = false
+  /** Where the last lease-row sweep stopped, for the next to resume after. */
+  private leaseSweepAfter: string | undefined
 
   constructor(private readonly host: WorkflowRecoveryHost) {}
 
@@ -506,6 +509,7 @@ export class WorkflowRecovery {
       const { redispatched } = await this.relayUndispatchedSteps({
         undispatchedAfterMs,
       })
+      await this.sweepRunLeaseRows()
       const { woken, rearmed } = scheduled
       if (
         woken.length +
@@ -527,6 +531,33 @@ export class WorkflowRecovery {
       await holdLease(leases, 'workflow-recovery', pass)
     } catch (error) {
       if (!(error instanceof LeaseTakenError)) throw error
+    }
+  }
+
+  /**
+   * Released `workflow-run:` rows of runs that are over or gone are deleted:
+   * a pass deletes its own on the way out, but a crash or a cancel can leave
+   * one behind. Best effort, so it never fails the pass.
+   */
+  private async sweepRunLeaseRows(): Promise<void> {
+    try {
+      const { forgotten, next } = await sweepRunLeases(
+        this.host.leases(),
+        async (runId) => (await this.host.getRun(runId))?.status,
+        this.leaseSweepAfter
+      )
+      this.leaseSweepAfter = next
+      if (forgotten > 0) {
+        this.logger?.info(
+          `Workflow recovery: ${forgotten} lease rows of finished runs deleted`
+        )
+      }
+    } catch (error) {
+      this.logger?.warn(
+        `Workflow recovery could not sweep lease rows: ${
+          error instanceof Error ? error.message : String(error)
+        }`
+      )
     }
   }
 

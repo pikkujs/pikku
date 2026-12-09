@@ -12,7 +12,7 @@ import { rpcService } from '@pikku/core/rpc'
 import '../../.pikku/pikku-bootstrap.gen.js'
 // Scenarios are not in the main bootstrap by design — a server must never
 // import a step body — so a test that runs one has to opt in explicitly.
-import '../../.pikku/pikku-bootstrap-scenarios.gen.js'
+import '#pikku/pikku-bootstrap-scenarios.gen.js'
 import { createSingletonServices } from '../services.js'
 import { createConfig } from '../config.js'
 import {
@@ -108,8 +108,7 @@ describe('pikkuScenario verification', () => {
   })
 
   test('codegen: defineVirtualUsers generates the typed registry, addresses and all', async () => {
-    const gen =
-      await import('../../.pikku/scenarios/pikku-virtual-users.gen.js')
+    const gen = await import('#pikku/scenarios/pikku-virtual-users.gen.js')
     assert.deepEqual(Object.keys(gen.virtualUserConfigs).sort(), [
       'customer',
       'ops',

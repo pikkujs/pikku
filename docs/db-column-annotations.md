@@ -14,7 +14,7 @@ another package owns, is declared `declareOnly: true`: it carries its types and
 annotations, and no SQL is generated for it.
 
 ```ts
-import { defineTables } from '@pikku/core/db'
+import { defineTables } from '#pikku/db'
 
 export const tables = defineTables({
   user: {
@@ -273,7 +273,7 @@ Example: `kind: 'bigint'` typing a column as `bigint` + `z.bigint()`.
    loop (as `uuid` is excluded).
 2. **`annotation-parser.ts` — `loadAnnotations()`**: add `'bigint'` to the
    `ann.kind === …` acceptance list. Add it to the `kind` union on
-   `ColumnAnnotation` in `@pikku/core/db` and to `ALLOWED_VALUES.kind` in
+   `ColumnAnnotation` in `@pikku/core/db` (re-exported to apps as `#pikku/db`) and to `ALLOWED_VALUES.kind` in
    `table-declaration.ts`, so a column may declare it.
 3. **`db-codegen.ts`**:
    - `selectBase()` / `insertBase()`: map the kind to its TS base (`'bigint'`).

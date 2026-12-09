@@ -1,20 +1,19 @@
+import type { TypedEmailService } from '@pikku/core/services'
+import type { EmailTemplateRef } from '@pikku/example-online-shop-emails'
 import type {
   CoreServices,
   CoreSingletonServices,
   CoreConfig,
   CoreUserSession,
 } from '@pikku/core/types'
-import type {
-  AuditLog,
-  ContentService,
-  EmailService,
-} from '@pikku/core/services'
+import type { AuditLog, ContentService } from '@pikku/core/services'
 import type { AnalyticsLog } from '#pikku/analytics'
 import type { AnalyticsEvent } from './scaffold/analytics/analytics.gen.js'
 import type { Kysely } from 'kysely'
 import type { DB } from '#pikku/db/schema.gen.js'
 import type { TypedSecretService } from '../.pikku/secrets/pikku-secrets.gen.js'
 import type { TypedVariablesService } from '../.pikku/variables/pikku-variables.gen.js'
+import type { TypedCacheService } from '#pikku/caches/pikku-caches.gen.js'
 import type { auth } from './auth.js'
 import type { ContentBucket } from '../.pikku/backends/api/content-buckets.gen.js'
 
@@ -37,6 +36,8 @@ export interface SingletonServices extends CoreSingletonServices<Config> {
   variables: TypedVariablesService
   secrets: TypedSecretService
   kysely: Kysely<DB>
+  // The caches declared with defineCache, typed by prefix (categories-cache.ts).
+  cache: TypedCacheService
   // Lazy Better Auth factory, injected by the generated pikkuServices wrapper.
   // MUST be the factory shape `() => Promise<AuthInstance>` to satisfy
   // CoreSingletonServices['auth'] — call it (`await services.auth()`) to get
@@ -45,7 +46,7 @@ export interface SingletonServices extends CoreSingletonServices<Config> {
   // Always constructed in services.ts, so declare it REQUIRED here — it is
   // optional in CoreSingletonServices, which otherwise makes every emailService
   // use read as possibly-undefined and forces needless `!`/guards in functions.
-  emailService: EmailService
+  emailService: TypedEmailService<EmailTemplateRef>
   // Per-invocation audit log, ALWAYS returned from createWireServices (see
   // services.ts) so general activity logging is available in every function —
   // `await auditLog.write({ type, source: 'explicit', metadata })`. Declared

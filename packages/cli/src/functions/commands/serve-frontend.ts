@@ -15,6 +15,11 @@ import {
 export async function resolveFrontendMount(
   frontend: ServedFrontend
 ): Promise<StaticMount> {
+  if (frontend.ssr) {
+    throw new Error(
+      `Frontend '${frontend.name}' is server-rendered (kind: "ssr"), which this server cannot render — \`pikku deploy\` with the standalone provider embeds it. Run its own server here, or drop "serve".`
+    )
+  }
   await assertFrontendBuilt(frontend.dir)
 
   return {

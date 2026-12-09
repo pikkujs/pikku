@@ -55,6 +55,11 @@ export interface EntryGenerationContext {
   frontend?: {
     urlPrefix: string
     spaFallback: boolean
+    /**
+     * The frontend renders on the server: the asset manifest also exports
+     * `frontendServer`, whose `fetch(request)` answers every unclaimed request.
+     */
+    ssr?: boolean
   }
   /**
    * The project's own version, for the artifact to report as its own.
@@ -113,6 +118,23 @@ export interface EntryGenerationContext {
      * `sqlite-extensions.gen.js`. Absent everywhere else.
      */
     sqliteLibrary?: string
+  }
+
+  /**
+   * The local content service the generated entry has to build for itself, or
+   * undefined when the project configures no `content`.
+   *
+   * `pikku dev` and `pikku serve` hand the app a `LocalContent`; a standalone
+   * artifact is its own runtime, so without this its `content` service is
+   * absent and every `!!content` permission answers 403. Only what the build
+   * decides travels: the routes and the size limit. Where files are kept is
+   * the artifact's host's business, as with the database.
+   */
+  content?: {
+    uploadUrlPrefix: string
+    assetUrlPrefix: string
+    /** The most one upload may hold, such as `10mb`. Absent for the service's default. */
+    sizeLimit?: string
   }
 
   /**
@@ -212,6 +234,14 @@ export interface ProviderAdapter {
    *   `wireQueue(...)` user code are unaffected.
    */
   readonly workflowQueues?: boolean
+
+  /**
+   * Whether the generated entry builds the `content` service from
+   * `EntryGenerationContext.content`. A provider that does not leaves it to
+   * `--platformServices`, and the build says so when a project configures
+   * `content` and neither supplies it.
+   */
+  readonly buildsLocalContent?: boolean
 
   /**
    * Whether a serverless unit's bootstrap defers its addons' function and
