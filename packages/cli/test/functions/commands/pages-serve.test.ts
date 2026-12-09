@@ -364,38 +364,21 @@ describe('isolatedCompare / ownBackend', () => {
     assert.equal(ownBackend({ rootDir: '/p' }, '/bin/pikku.js'), null)
   })
 
-  test("the backend is given the references' importers, in name order, found from a package up to the project root", () => {
-    const dir = mkdtempSync(join(tmpdir(), 'imports-'))
-    try {
-      for (const name of ['b.test', 'a.test'])
-        mkdirSync(join(dir, 'artifacts', 'references', name), {
-          recursive: true,
-        })
-      for (const file of ['b.test/import.ts', 'a.test/import.ts'])
-        writeFileSync(join(dir, 'artifacts', 'references', file), '')
-      mkdirSync(join(dir, 'artifacts', 'references', 'c.test'))
-      mkdirSync(join(dir, 'packages', 'functions'), { recursive: true })
-      const backend = ownBackend(
-        {
-          configDir: join(dir, 'packages', 'functions'),
-          rootDir: dir,
-          backends: { api: {} },
-        },
-        '/bin/pikku.js'
-      )
-      assert.deepEqual(
-        backend?.imports?.map((c) => c[1]!.slice(dir.length)),
-        [
-          '/artifacts/references/a.test/import.ts',
-          '/artifacts/references/b.test/import.ts',
-        ]
-      )
-    } finally {
-      rmSync(dir, { recursive: true, force: true })
-    }
+  test('the backend carries the commands it is given to run after it starts, and none by default', () => {
+    const none = ownBackend(
+      { rootDir: '/p', backends: { api: {} } },
+      '/bin/pikku.js'
+    )
+    assert.equal(none?.afterStart, undefined)
+    const some = ownBackend(
+      { rootDir: '/p', backends: { api: {} } },
+      '/bin/pikku.js',
+      ['one', 'two']
+    )
+    assert.deepEqual(some?.afterStart, ['one', 'two'])
   })
 
-  test('isolated with imports: each runs after the backend answers, with its address; a failing one is said in the note', async () => {
+  test('isolated with afterStart: each runs after the backend answers, with its address; a failing one is said in the note', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'import-run-'))
     const grandchild =
       "const p=+process.argv[1];require('http').createServer((q,s)=>s.end('api')).listen(p,'127.0.0.1');setInterval(()=>{},1000)"
@@ -403,7 +386,7 @@ describe('isolatedCompare / ownBackend', () => {
     const frontendScript =
       "const a=process.argv;const p=+a[a.lastIndexOf('--port')+1];require('http').createServer((q,s)=>s.end('x')).listen(p,'127.0.0.1');setInterval(()=>{},1000)"
     // answers only if the backend is already up: the import is run after it
-    const ok = `const u=process.argv.at(-1);fetch(u).then(r=>r.text()).then(t=>require('fs').writeFileSync(${JSON.stringify(join(dir, 'seen'))},u+' '+t+' '+(process.env.PIKKU_STUDIO_TOKEN||'').length+' '+process.env.PIKKU_API_URL))`
+    const ok = `const u=process.env.PIKKU_API_URL;fetch(u).then(r=>r.text()).then(t=>require('fs').writeFileSync(${JSON.stringify(join(dir, 'seen'))},u+' '+t+' '+(process.env.PIKKU_STUDIO_TOKEN||'').length+' '+process.env.PIKKU_API_URL))`
     const bad = "console.error('no owner');process.exit(2)"
     const app = await listen(200)
     try {
@@ -421,9 +404,9 @@ describe('isolatedCompare / ownBackend', () => {
         backend: {
           cwd: process.cwd(),
           command: [process.execPath, '-e', backendScript, '--'],
-          imports: [
-            [process.execPath, '-e', ok, '--'],
-            [process.execPath, '-e', bad, '--'],
+          afterStart: [
+            `${JSON.stringify(process.execPath)} -e ${JSON.stringify(ok)}`,
+            `${JSON.stringify(process.execPath)} -e ${JSON.stringify(bad)}`,
           ],
         },
       })
@@ -436,7 +419,7 @@ describe('isolatedCompare / ownBackend', () => {
         )
         assert.match(
           served.apiNote ?? '',
-          /content import failed[\s\S]*no owner/
+          /after the backend started failed[\s\S]*no owner/
         )
       } finally {
         await served.stop()

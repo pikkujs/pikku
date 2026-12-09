@@ -573,6 +573,39 @@ describe('the page gate for a builder (PIKKU_CHANGES_BUILDER=1)', () => {
     assert.deepStrictEqual(outcome, { kind: 'pass', pages: ['/about'] })
   })
 
+  test("done hands the references' importers to the compare, in name order", async () => {
+    const dir = project()
+    write(join(dir, 'artifacts/references/zeta.test/import.ts'), '')
+    write(join(dir, 'artifacts/references/example.com/import.ts'), '')
+    const calls: Array<{ afterStart?: string[] }> = []
+    await checkPageGate({
+      git: fakeGit(dir, ABOUT),
+      cwd: dir,
+      cli,
+      env: BUILDER,
+      compare: comparing(allAbout, calls),
+    })
+    assert.strictEqual(calls[0]?.afterStart?.length, 2)
+    assert.match(
+      calls[0]!.afterStart![0]!,
+      /example\.com\/import\.ts" "\$PIKKU_API_URL"$/
+    )
+    assert.match(calls[0]!.afterStart![1]!, /zeta\.test\/import\.ts"/)
+  })
+
+  test('a project with no importer hands the compare none', async () => {
+    const dir = project()
+    const calls: Array<{ afterStart?: string[] }> = []
+    await checkPageGate({
+      git: fakeGit(dir, ABOUT),
+      cwd: dir,
+      cli,
+      env: BUILDER,
+      compare: comparing(allAbout, calls),
+    })
+    assert.deepStrictEqual(calls[0]?.afterStart, [])
+  })
+
   test('done runs the compare itself; a report written by hand is not read', async () => {
     const dir = project()
     // a forged report: at HEAD, clean, every page within the limit

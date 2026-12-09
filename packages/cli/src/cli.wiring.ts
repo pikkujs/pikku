@@ -1775,6 +1775,11 @@ wireCLI({
                     "Which of the environment's backends --as signs in to. Optional when it has only one",
                   type: 'string',
                 },
+                afterStart: {
+                  description:
+                    "Shell commands, one per line, run in order once this tree's own backend answers (only where the compare starts one), each with PIKKU_API_URL and PIKKU_STUDIO_TOKEN set. For what the pages need in the app before they are photographed",
+                  type: 'string',
+                },
               },
             }),
           },
