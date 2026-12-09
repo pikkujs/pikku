@@ -30,7 +30,7 @@ const project = (files: Record<string, string>, kind = 'website') => {
     'artifacts/references/a.test/content/pages/index.json': JSON.stringify({
       blocks: [
         { type: 'heading', text: 'Circle' },
-        { type: 'text', text: SENTENCE },
+        { type: 'markdown', markdown: SENTENCE },
       ],
     }),
     ...files,

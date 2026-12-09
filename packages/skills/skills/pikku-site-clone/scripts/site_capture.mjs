@@ -2252,13 +2252,13 @@ export function extractContentInPage() {
     // A leaf of text: nothing under it is a block of its own.
     if (!el.querySelector(`${BLOCKS},img,button`)) {
       const said = text(el)
-      if (said) push({ type: 'text', text: said })
+      if (said) push({ type: 'markdown', markdown: said })
       return
     }
     let loose = ''
     const flush = () => {
       const said = loose.split('\n').map(clean).filter(Boolean).join('\n')
-      if (said) push({ type: 'text', text: said })
+      if (said) push({ type: 'markdown', markdown: said })
       loose = ''
     }
     for (const node of el.childNodes) {
@@ -2338,7 +2338,7 @@ export async function writeContent(out, opts = {}) {
         title: record.title,
         file: `content/pages/${id}.json`,
         blocks: blocks.length,
-        characters: blocks.reduce((sum, b) => sum + (b.text?.length ?? b.items?.join('').length ?? 0), 0),
+        characters: blocks.reduce((sum, b) => sum + (b.markdown?.length ?? b.text?.length ?? b.items?.join('').length ?? 0), 0),
         pictures: blocks.filter((b) => b.type === 'image').length,
         headings: blocks.filter((b) => b.type === 'heading').slice(0, 8).map((b) => b.text.slice(0, 80)),
       })
