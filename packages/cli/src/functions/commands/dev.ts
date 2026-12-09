@@ -436,6 +436,7 @@ export const dev = pikkuSessionlessFunc<
           processes: plan.processes,
           cwd: config.rootDir,
           write: (line) => console.log(line),
+          host: bindHostname,
         })
       } catch (error) {
         logger.error(error instanceof Error ? error.message : String(error))

@@ -1,5 +1,6 @@
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
+import { createServer } from 'node:net'
 import {
   backendProcessArgs,
   planDev,
@@ -167,6 +168,25 @@ describe('startDevBackends', () => {
     await running.stop()
     assert.ok(lines.includes('[web  ] reloaded'), lines.join('|'))
     assert.ok(lines.includes('[admin] reloaded'), lines.join('|'))
+  })
+
+  test('a port taken on another address does not stop a --host start', async () => {
+    const taken = createServer()
+    await new Promise<void>((done) => taken.listen(47105, '127.0.0.1', done))
+    try {
+      const running = await startDevBackends({
+        processes: [{ name: 'web', port: 47105, args: [] }],
+        cwd: process.cwd(),
+        write: () => {},
+        host: '127.0.0.2',
+        command: script(
+          `console.log(${JSON.stringify(SERVER_READY_MARKER)});setInterval(()=>{},1000)`
+        ),
+      })
+      await running.stop()
+    } finally {
+      taken.close()
+    }
   })
 
   test('a backend that dies before it is ready fails the start', async () => {
