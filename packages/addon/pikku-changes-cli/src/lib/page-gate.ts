@@ -18,6 +18,7 @@ import {
   isCloneProject,
   readSites,
   REFERENCES_DIR,
+  referenceImporters,
   referenceProblem,
   touchedPages,
   type Site,
@@ -90,6 +91,8 @@ export type CompareRun = (args: {
   app: string
   ids: string[]
   out: string
+  /** Shell commands for the compare to run once its backend answers: the references' importers. */
+  afterStart?: string[]
 }) => Promise<{ code: number; output: string }>
 
 /** `pikku ui pages compare`; a run that could not finish says why in its output. */
@@ -101,6 +104,7 @@ const runCompare: CompareRun = async ({
   app,
   ids,
   out,
+  afterStart = [],
 }) => {
   try {
     await runCli(
@@ -117,6 +121,7 @@ const runCompare: CompareRun = async ({
         ids.join(','),
         '--out',
         out,
+        ...(afterStart.length ? ['--after-start', afterStart.join('\n')] : []),
       ],
       {
         cwd,
@@ -485,6 +490,7 @@ export async function checkPageGate({
         app,
         ids,
         out,
+        afterStart: referenceImporters(top),
       })
       let report: Report | null = null
       try {

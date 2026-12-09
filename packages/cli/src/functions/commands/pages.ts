@@ -1,11 +1,5 @@
-import {
-  existsSync,
-  mkdirSync,
-  readdirSync,
-  readFileSync,
-  writeFileSync,
-} from 'node:fs'
-import { basename, dirname, join, relative, resolve } from 'node:path'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { basename, join, relative, resolve } from 'node:path'
 import type { z } from 'zod'
 import type * as PlaywrightModule from '@pikku/playwright'
 import { pikkuSessionlessFunc } from '#pikku/function'
@@ -307,7 +301,8 @@ export const ownBackend = (
     rootDir: string
     backends?: Record<string, unknown>
   },
-  bin: string | undefined = process.env.PIKKU_CLI_BIN || process.argv[1]
+  bin: string | undefined = process.env.PIKKU_CLI_BIN || process.argv[1],
+  afterStart?: string[]
 ): OwnBackend | null => {
   const names = Object.keys(config.backends ?? {})
   if (!names.length || !bin) return null
@@ -324,27 +319,8 @@ export const ownBackend = (
       '--no-hmr',
     ],
     migrate: [process.execPath, bin, 'db', 'migrate'],
-    imports: referenceImports(config.configDir ?? config.rootDir),
+    ...(afterStart?.length ? { afterStart } : {}),
   }
-}
-
-/**
- * The references' content importers, `artifacts/references/<name>/import.ts`,
- * in name order: each is run as `bun import.ts <api url>` with `PIKKU_STUDIO_TOKEN` and `PIKKU_API_URL` set once the backend
- * answers, so the compare photographs pages that have their content.
- */
-export const referenceImports = (from: string): string[][] => {
-  // the config may sit in a package (packages/functions); the references are at the project's root
-  for (let dir = resolve(from), i = 0; i < 5; i++, dir = dirname(dir)) {
-    const references = join(dir, 'artifacts', 'references')
-    if (!existsSync(references)) continue
-    return readdirSync(references)
-      .sort()
-      .map((name) => join(references, name, 'import.ts'))
-      .filter((file) => existsSync(file))
-      .map((file) => [process.versions.bun ? process.execPath : 'bun', file])
-  }
-  return []
 }
 
 /** A linked worktree (`git worktree add`), not the main checkout. */
@@ -520,6 +496,7 @@ export const pagesCompare = pikkuSessionlessFunc({
       as,
       environment = 'local',
       backend,
+      afterStart,
     }
   ) => {
     const refDir = resolve(reference)
@@ -627,7 +604,14 @@ export const pagesCompare = pikkuSessionlessFunc({
           // in a parallel loop's changeset worktree the configured ports may
           // be serving another checkout's code: start this tree's own servers
           isolate: await isolatedCompare(frontend.cwd),
-          backend: ownBackend(config),
+          backend: ownBackend(
+            config,
+            undefined,
+            afterStart
+              ?.split('\n')
+              .map((c) => c.trim())
+              .filter(Boolean)
+          ),
           apiUrl: apiPort ? `http://localhost:${apiPort}` : undefined,
           envFor: (f) =>
             frontendEnv(

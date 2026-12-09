@@ -39,8 +39,12 @@ export type OwnBackend = {
   cwd: string
   command: string[]
   migrate?: string[]
-  /** Run in order once the backend answers, the API's address appended: fills it with content. */
-  imports?: string[][]
+  /**
+   * Shell commands run in order once the backend answers, each with
+   * PIKKU_API_URL and PIKKU_STUDIO_TOKEN set: whatever the caller needs in the
+   * app before it is photographed. The CLI does not know what they do.
+   */
+  afterStart?: string[]
 }
 
 /** A port nothing is listening on right now. */
@@ -243,7 +247,7 @@ export const serveFrontend = async ({
     const apiPort = await freePort()
     const tail: string[] = []
     const command = [...backend.command, '--port', String(apiPort)]
-    // a session for the importers: the dev backend grants the studio session to this header and nothing else
+    // a session for those commands: the dev backend grants the studio session to this header and nothing else
     const studioToken = randomBytes(24).toString('hex')
     const migrateFailed = backend.migrate
       ? await runOnce(
@@ -285,10 +289,10 @@ export const serveFrontend = async ({
       })
       ownBackend = group
       const failures: string[] = []
-      for (const command of backend.imports ?? []) {
-        write(`Importing content (${command.slice(1).join(' ')})...`)
+      for (const command of backend.afterStart ?? []) {
+        write(`Running ${command}...`)
         const failed = await runOnce(
-          [...command, `http://localhost:${apiPort}`],
+          ['sh', '-c', command],
           backend.cwd,
           (spawnImpl ?? nodeSpawn) as typeof nodeSpawn,
           180_000,
@@ -298,12 +302,12 @@ export const serveFrontend = async ({
           }
         )
         if (failed) {
-          write(`${command.slice(1).join(' ')} failed: ${failed}`)
-          failures.push(`${command.slice(1).join(' ')}:\n${failed}`)
+          write(`${command} failed: ${failed}`)
+          failures.push(`${command}:\n${failed}`)
         }
       }
       if (failures.length)
-        isolateNote = `A content import failed, so pages that load content were photographed without all of it:\n${failures.join('\n')}`
+        isolateNote = `A command run after the backend started failed, so pages were photographed without what it sets up:\n${failures.join('\n')}`
     } catch (error) {
       await group.stop()
       // never another checkout's API: pages that load data go without it

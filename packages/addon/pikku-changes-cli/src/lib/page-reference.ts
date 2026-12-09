@@ -49,6 +49,26 @@ export const isWebsiteReference = (dir: string): boolean => {
   return readJson(join(dir, 'artifact.json'))?.kind !== 'claude-artifact'
 }
 
+/**
+ * The shell commands that run each reference's importer,
+ * `artifacts/references/<name>/import.ts`, in name order, with bun. They run
+ * once the compare's backend answers and read the app's address from
+ * `PIKKU_API_URL` (also passed as the last argument). The CLI only runs them.
+ */
+export function referenceImporters(top: string): string[] {
+  const root = join(top, REFERENCES_DIR)
+  if (!existsSync(root)) return []
+  const bun = process.versions.bun ? process.execPath : 'bun'
+  return readdirSync(root)
+    .sort()
+    .map((name) => join(root, name, 'import.ts'))
+    .filter((file) => existsSync(file))
+    .map(
+      (file) =>
+        `${JSON.stringify(bun)} ${JSON.stringify(file)} "$PIKKU_API_URL"`
+    )
+}
+
 /** Each website reference holding at least one `<id>-<width>` screenshot. */
 export function readSites(
   top: string,

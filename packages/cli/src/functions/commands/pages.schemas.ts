@@ -49,6 +49,7 @@ export const PagesCompareInput = z.object({
   as: z.string().optional(),
   environment: z.string().optional(),
   backend: z.string().optional(),
+  afterStart: z.string().optional(),
 })
 const SectionDiff = z.object({ match: z.number(), notes: z.array(z.string()) })
 export const PagesCompareRow = z.object({
