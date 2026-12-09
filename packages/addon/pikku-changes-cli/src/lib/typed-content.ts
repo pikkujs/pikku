@@ -1,7 +1,11 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { CloudPreconditionError } from '@pikku/cli/addon-support'
-import { isCloneProject, REFERENCES_DIR } from './page-reference.js'
+import {
+  isCloneProject,
+  isWebsiteReference,
+  REFERENCES_DIR,
+} from './page-reference.js'
 import type { Git } from './page-gate.js'
 
 /**
@@ -14,6 +18,8 @@ import type { Git } from './page-gate.js'
 
 /** Shorter runs are headings, labels and stock phrases, which code may repeat. */
 const SENTENCE = 80
+/** A copy is a run of this many words, wherever in the text it starts. */
+const WORDS = 12
 const SOURCE = /\.(tsx?|jsx?|json|sql|md|html|ya?ml)$/
 /** Fixtures and tests may quote the site: neither is what the app shows. */
 const FIXTURE =
@@ -25,47 +31,83 @@ export interface TypedContent {
   text: string
 }
 
+const ENTITIES: Record<string, string> = {
+  apos: "'",
+  rsquo: "'",
+  lsquo: "'",
+  quot: '"',
+  amp: '&',
+  nbsp: ' ',
+}
+
+/** Words only: no markup, entities, escapes, links, case or punctuation. */
 const plain = (text: string): string =>
   text
+    .replace(/\\u([0-9a-f]{4})/gi, (_, hex) =>
+      String.fromCharCode(parseInt(hex, 16))
+    )
+    .replace(/&#x([0-9a-f]+);/gi, (_, hex) =>
+      String.fromCodePoint(parseInt(hex, 16))
+    )
+    .replace(/&#(\d+);/g, (_, digits) => String.fromCodePoint(Number(digits)))
+    .replace(/&([a-z]+);/gi, (all, name) => ENTITIES[name.toLowerCase()] ?? ' ')
+    .replace(/<[^>]*>/g, ' ')
     .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
     .replace(/\\[nrt]/g, ' ')
     .toLowerCase()
     .replace(/[^\p{L}\p{N}]+/gu, ' ')
     .trim()
 
-/** The openings of every sentence-long run of text the captured pages hold. */
-export function capturedSentences(top: string): string[] {
+const windows = (words: string[]): string[] => {
+  const out: string[] = []
+  for (let i = 0; i + WORDS <= words.length; i++)
+    out.push(words.slice(i, i + WORDS).join(' '))
+  return out
+}
+
+const readBlocks = (
+  file: string
+): { text?: unknown; markdown?: unknown; items?: unknown }[] => {
+  try {
+    const { blocks } = JSON.parse(readFileSync(file, 'utf8'))
+    return Array.isArray(blocks) ? blocks : []
+  } catch {
+    return []
+  }
+}
+
+/** Every run of 12 words in the sentence-long text the captured pages hold. */
+export function capturedSentences(top: string): Set<string> {
   const references = join(top, REFERENCES_DIR)
-  if (!existsSync(references)) return []
   const found = new Set<string>()
+  if (!existsSync(references)) return found
   for (const reference of readdirSync(references)) {
-    const pages = join(references, reference, 'content', 'pages')
-    if (!existsSync(pages)) continue
-    for (const name of readdirSync(pages).filter((n) => n.endsWith('.json'))) {
-      const { blocks = [] } = JSON.parse(
-        readFileSync(join(pages, name), 'utf8')
-      ) as { blocks?: { text?: string; markdown?: string; items?: string[] }[] }
-      for (const block of blocks)
+    const dir = join(references, reference)
+    const pages = join(dir, 'content', 'pages')
+    if (!existsSync(pages) || !isWebsiteReference(dir)) continue
+    for (const name of readdirSync(pages).filter((n) => n.endsWith('.json')))
+      for (const block of readBlocks(join(pages, name)))
         for (const text of [
           block.text,
           block.markdown,
-          ...(block.items ?? []),
+          ...(Array.isArray(block.items) ? block.items : []),
         ]) {
-          const run = plain(text ?? '')
-          if (run.length >= SENTENCE) found.add(run.slice(0, SENTENCE))
+          if (typeof text !== 'string') continue
+          const run = plain(text)
+          if (run.length >= SENTENCE)
+            for (const window of windows(run.split(' '))) found.add(window)
         }
-    }
   }
-  return [...found]
+  return found
 }
 
-/** The committed files of the app that hold a captured sentence, one hit each. */
+/** The tracked files of the app that hold captured text, one hit each. */
 export async function typedContent(
   top: string,
   git: Git
 ): Promise<TypedContent[]> {
   const sentences = capturedSentences(top)
-  if (!sentences.length) return []
+  if (!sentences.size) return []
   const files = (
     await git(['-C', top, 'ls-files', '-z', '--', 'apps', 'packages', 'db'])
   )
@@ -75,8 +117,9 @@ export async function typedContent(
   for (const file of files) {
     const path = join(top, file)
     if (!existsSync(path) || statSync(path).size > MAX_FILE) continue
-    const source = plain(readFileSync(path, 'utf8'))
-    const text = sentences.find((sentence) => source.includes(sentence))
+    const text = windows(plain(readFileSync(path, 'utf8')).split(' ')).find(
+      (window) => sentences.has(window)
+    )
     if (text) hits.push({ file, text })
   }
   return hits
@@ -96,6 +139,6 @@ export async function refuseTypedContent(
     .map((hit) => `  ${hit.file}: "${hit.text}…"`)
     .join('\n')
   throw new CloudPreconditionError(
-    `${label} is not done: ${hits.length} file(s) hold text of the original pages.\n${named}\nPage text is data: import it from ${REFERENCES_DIR}/<site>/content/ with a script, through the functions the owner area uses, and have the pages read the records. Remove the typed copy, commit, then run done again.`
+    `${label} is not done: ${hits.length} file(s) hold text of the original pages.\n${named}\nPage text is data: import it from ${REFERENCES_DIR}/<site>/content/ with a script, through the functions the owner area uses, and have the pages read the records. Remove the typed copy, then run done again.`
   )
 }

@@ -73,4 +73,55 @@ describe("the original's text typed into a clone", () => {
     const root = project({ 'apps/app/src/a.ts': `// ${SPOKEN}` }, 'codebase')
     await refuseTypedContent(root, git, '#3')
   })
+
+  test('is found through markup, entities, escapes and a missing opening', async () => {
+    const root = project({
+      'apps/app/a.tsx': `<p>${SPOKEN.replace('circle', '<strong>circle</strong>').replace("don't", 'don&apos;t')}</p>`,
+      'apps/app/b.json': JSON.stringify({ t: SPOKEN }).replace(
+        /’|'/g,
+        '\\u2019'
+      ),
+      'apps/app/c.md': SPOKEN.replace(/^Come as you are: /, ''),
+    })
+    assert.deepEqual(
+      (await typedContent(root, git)).map((hit) => hit.file).sort(),
+      ['apps/app/a.tsx', 'apps/app/b.json', 'apps/app/c.md']
+    )
+  })
+
+  test('survives a malformed page file and a block that is not text', async () => {
+    const root = project({
+      'artifacts/references/a.test/content/pages/bad.json': '{ nope',
+      'artifacts/references/a.test/content/pages/odd.json': JSON.stringify({
+        blocks: [{ type: 'list', items: [1, null, { x: 1 }] }, { markdown: 7 }],
+      }),
+      'apps/app/a.ts': `// ${SPOKEN}`,
+    })
+    assert.equal((await typedContent(root, git)).length, 1)
+  })
+
+  test('reads only website references, and a manifest naming no kind is one', async () => {
+    const other = project({
+      'artifacts/references/b.test/reference.json': JSON.stringify({
+        kind: 'claude-artifact',
+      }),
+      'artifacts/references/b.test/content/pages/x.json': JSON.stringify({
+        blocks: [
+          {
+            type: 'markdown',
+            markdown:
+              'An unrelated sentence long enough to count as a captured run of the artifact page here.',
+          },
+        ],
+      }),
+      'apps/app/a.ts':
+        '// An unrelated sentence long enough to count as a captured run of the artifact page here.',
+    })
+    await refuseTypedContent(other, git, '#3')
+    const bare = project({
+      'apps/app/a.ts': `// ${SPOKEN}`,
+      'artifacts/references/a.test/reference.json': '{}',
+    })
+    await assert.rejects(refuseTypedContent(bare, git, '#3'), /not done/)
+  })
 })
