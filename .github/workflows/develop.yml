@@ -484,14 +484,26 @@ jobs:
       - uses: ./.github/actions/setup
       - run: bash scripts/cli-bunx-smoke.sh
 
-  # Two runners. The sequential one holds what cannot share a machine: the CLI
-  # suite spawns subprocesses with 120s timeouts and writes fixtures inside
-  # packages/cli that the core suite walks, and the database suites. The rest
-  # run package-parallel on the other.
+  # Three runners. The CLI suite spawns subprocesses with 120s timeouts and
+  # writes fixtures inside packages/cli that the core suite walks, so it gets a
+  # machine to itself (about 5 min). The addon and database suites need
+  # exclusive databases and run one after another on a second (about 5 min).
+  # Everything else runs package-parallel on the third. One job holding all of
+  # it took 11-13 min against a 15 min limit, and a slow runner tipped it over.
   unit-tests:
     name: Unit Tests (sequential)
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 25
+    needs: build
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+      - run: bun run --filter @pikku/cli --sequential test
+
+  unit-tests-database:
+    name: Unit Tests (database)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
     needs: build
     steps:
       - uses: actions/checkout@v7
@@ -515,7 +527,7 @@ jobs:
           echo "NATS did not become ready" >&2
           docker logs pikku-nats >&2 || true
           exit 1
-      - run: bun run --filter @pikku/cli --filter @pikku/addon-changes-cli --filter @pikku/addon-cloud-cli --filter @pikku/kysely-postgres --filter @pikku/kysely --filter @pikku/mongodb --filter @pikku/queue-nats --filter @pikku/deploy-standalone --sequential test
+      - run: bun run --filter @pikku/addon-changes-cli --filter @pikku/addon-cloud-cli --filter @pikku/kysely-postgres --filter @pikku/kysely --filter @pikku/mongodb --filter @pikku/queue-nats --filter @pikku/deploy-standalone --sequential test
         env:
           NATS_TEST_URL: nats://127.0.0.1:4222
 

@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 
 use sha2::{Digest, Sha256};
 use tsrs_ast::{self as ast, Kind, Node, SymbolFlags};
-use tsrs_checker::Type;
+use tsrs_checker::{Type, TypeFlags};
 use tsrs_core::P;
 
 use super::group_functions_node::NodeConfig;
@@ -209,7 +209,7 @@ impl Context<'_> {
                 );
                 return;
             }
-            m.audit = read_audit(first_arg);
+            m.audit = self.read_audit(first_arg);
             m.telemetry = read_telemetry(first_arg);
             m.readonly = or_nil(tsutil::get_property_value(first_arg, "readonly").truthy());
             mock = self.read_function_mock(first_arg, &name);
@@ -1066,32 +1066,90 @@ fn read_telemetry(config: P<Node>) -> Option<TelemetryMeta> {
     None
 }
 
-/// A function's `audit` config. A value that cannot be read here (a constant,
-/// shorthand, a ternary) counts as audited: the runtime resolves the real value,
-/// and treating it as off would skip the factory that records writes.
-fn read_audit(obj: P<Node>) -> Option<AuditMeta> {
-    let mut audit = AuditMeta { durability: "best-effort".into() };
-    for p in obj.properties().iter().copied() {
-        if !p.name().is_some_and(|n| ast::is_identifier(n) && n.text() == "audit") {
-            continue;
+impl Context<'_> {
+    /// A function's `audit` config. A value that cannot be read here (a
+    /// constant, shorthand, a ternary, a spread) counts as audited: the runtime
+    /// resolves the real value, and treating it as off would skip the factory
+    /// that records writes.
+    fn read_audit(&mut self, obj: P<Node>) -> Option<AuditMeta> {
+        let on = || AuditMeta { durability: "best-effort".into() };
+        let mut audit = None;
+        for p in obj.properties().iter().copied() {
+            if ast::is_spread_assignment(p) {
+                audit = self.spread_audit(p.expression().unwrap(), audit);
+                continue;
+            }
+            if !p.name().is_some_and(|n| ast::is_identifier(n) && n.text() == "audit") {
+                continue;
+            }
+            if ast::is_shorthand_property_assignment(p) {
+                audit = Some(on());
+                continue;
+            }
+            if !ast::is_property_assignment(p) {
+                continue;
+            }
+            let init = tsutil::unwrap_as(tsutil::initializer_of(p));
+            if init.kind() == Kind::FalseKeyword || (ast::is_identifier(init) && init.text() == "undefined") {
+                audit = None;
+                continue;
+            }
+            let mut config = on();
+            if ast::is_object_literal_expression(init) {
+                let d = tsutil::get_property_value(init, "durability").as_string();
+                if !d.is_empty() {
+                    config.durability = d;
+                }
+            }
+            audit = Some(config);
         }
-        if ast::is_shorthand_property_assignment(p) {
-            return Some(audit);
+        audit
+    }
+
+    /// The `audit` config after spreading `expr` over `before`, read from the
+    /// spread value's type: on if any shape of it can switch audit on, off if
+    /// every shape sets it to off, otherwise unchanged.
+    fn spread_audit(&mut self, expr: P<Node>, before: Option<AuditMeta>) -> Option<AuditMeta> {
+        let on = |durability: &str| Some(AuditMeta { durability: durability.into() });
+        let spread = self.checker.get_type_at_location(expr);
+        if spread.flags().intersects(TypeFlags::Any) {
+            return on("best-effort");
         }
-        if !ast::is_property_assignment(p) {
-            continue;
-        }
-        let init = tsutil::unwrap_as(tsutil::initializer_of(p));
-        if init.kind() == Kind::FalseKeyword || (ast::is_identifier(init) && init.text() == "undefined") {
-            return None;
-        }
-        if ast::is_object_literal_expression(init) {
-            let d = tsutil::get_property_value(init, "durability").as_string();
-            if !d.is_empty() {
-                audit.durability = d;
+        let mut always_set = true;
+        let mut durabilities = Vec::new();
+        let shapes = if spread.is_union() { spread.types().to_vec() } else { vec![spread] };
+        for shape in shapes {
+            let Some(prop) = self.checker.get_property_of_type_exported(shape, "audit") else {
+                always_set = false;
+                continue;
+            };
+            if prop.flags().intersects(SymbolFlags::Optional) {
+                always_set = false;
+            }
+            let Some(t) = self.checker.get_type_of_symbol_at_location(prop, Some(expr)) else { continue };
+            let values = if t.is_union() { t.types().to_vec() } else { vec![t] };
+            for value in values {
+                let name = self.type_to_string(value);
+                if name != "false" && name != "undefined" {
+                    durabilities.push(self.audit_durability(value, expr));
+                }
             }
         }
-        return Some(audit);
+        if durabilities.is_empty() {
+            return if always_set { None } else { before };
+        }
+        let kept_best_effort = !always_set && before.is_some_and(|a| a.durability == "best-effort");
+        if kept_best_effort || durabilities.contains(&"best-effort") { on("best-effort") } else { on("transactional") }
     }
-    None
+
+    fn audit_durability(&mut self, config: P<Type>, expr: P<Node>) -> &'static str {
+        let durability = self
+            .checker
+            .get_property_of_type_exported(config, "durability")
+            .and_then(|prop| self.checker.get_type_of_symbol_at_location(prop, Some(expr)));
+        match durability {
+            Some(t) if self.type_to_string(t) == "\"transactional\"" => "transactional",
+            _ => "best-effort",
+        }
+    }
 }

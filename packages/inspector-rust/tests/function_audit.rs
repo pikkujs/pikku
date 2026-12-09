@@ -14,6 +14,24 @@ export const conditional = pikkuFunc({ audit: flag ? true : false, func: async (
 export const off = pikkuFunc({ audit: false, func: async () => {} })
 export const unset = pikkuFunc({ audit: undefined, func: async () => {} })
 export const plain = pikkuFunc({ func: async () => {} })
+const shared = { audit: true }
+const unrelated = { expose: true }
+const sharedOff = { audit: false as const }
+export const spread = pikkuFunc({ ...shared, func: async () => {} })
+export const spreadUnrelated = pikkuFunc({ ...unrelated, func: async () => {} })
+export const spreadOff = pikkuFunc({ ...sharedOff, func: async () => {} })
+export const spreadOverridden = pikkuFunc({ ...shared, audit: false, func: async () => {} })
+declare const loose: any
+export const spreadAny = pikkuFunc({ ...loose, func: async () => {} })
+export const onThenOff = pikkuFunc({ ...shared, ...sharedOff, func: async () => {} })
+declare const either: { audit: true } | { expose: true }
+export const spreadUnion = pikkuFunc({ ...either, func: async () => {} })
+const durableShared = { audit: { durability: 'transactional' as const } }
+export const spreadDurable = pikkuFunc({ ...durableShared, func: async () => {} })
+export const durableThenOn = pikkuFunc({ ...durableShared, ...shared, func: async () => {} })
+declare const maybe: { audit?: { durability: 'transactional' } }
+export const onThenMaybeDurable = pikkuFunc({ audit: true, ...maybe, func: async () => {} })
+export const maybeDurable = pikkuFunc({ ...maybe, func: async () => {} })
 ";
 
 #[test]
@@ -51,6 +69,17 @@ fn function_audit_reaches_meta() {
         ("off", "null"),
         ("unset", "null"),
         ("plain", "null"),
+        ("spread", best_effort),
+        ("spreadUnrelated", "null"),
+        ("spreadOff", "null"),
+        ("spreadOverridden", "null"),
+        ("spreadAny", best_effort),
+        ("onThenOff", "null"),
+        ("spreadUnion", best_effort),
+        ("spreadDurable", r#"{"durability":"transactional"}"#),
+        ("durableThenOn", best_effort),
+        ("onThenMaybeDurable", best_effort),
+        ("maybeDurable", r#"{"durability":"transactional"}"#),
     ];
     for (name, expected) in want {
         let meta = state.functions.meta.get(name).unwrap_or_else(|| {
