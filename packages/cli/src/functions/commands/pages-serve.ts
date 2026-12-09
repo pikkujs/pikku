@@ -69,6 +69,8 @@ export type Served = {
   command: string | null
   /** Set when the API the frontend proxies to did not answer. */
   apiNote: string | null
+  /** With OwnBackend.afterStart: whether those commands ran, and the output of each that failed. */
+  afterStart?: { ran: boolean; failures: string[] }
   stop: () => void | Promise<void>
 }
 
@@ -243,6 +245,7 @@ export const serveFrontend = async ({
 }): Promise<Served> => {
   let ownBackend: Group | null = null
   let isolateNote: string | null = null
+  let afterStart: Served['afterStart']
   if (isolate && backend) {
     const apiPort = await freePort()
     const tail: string[] = []
@@ -306,6 +309,7 @@ export const serveFrontend = async ({
           failures.push(`${command}:\n${failed}`)
         }
       }
+      if (backend.afterStart?.length) afterStart = { ran: true, failures }
       if (failures.length)
         isolateNote = `A command run after the backend started failed, so pages were photographed without what it sets up:\n${failures.join('\n')}`
     } catch (error) {
@@ -339,7 +343,14 @@ export const serveFrontend = async ({
     !isolate &&
     (await answersOk(`${baseUrl}${frontend.healthPath}`, fetchImpl))
   )
-    return { baseUrl, started: false, command: null, apiNote, stop: () => {} }
+    return {
+      baseUrl,
+      started: false,
+      command: null,
+      apiNote,
+      afterStart,
+      stop: () => {},
+    }
   const command = frontend.command.join(' ')
   write(
     `Starting ${frontend.name} (${command}) on port ${frontend.port} for the compare...`
@@ -379,6 +390,7 @@ export const serveFrontend = async ({
       ? `${command} (API: this tree's backend at ${apiUrl})`
       : command,
     apiNote,
+    afterStart,
     stop: async () => {
       await stopFrontend()
       await ownBackend?.stop()

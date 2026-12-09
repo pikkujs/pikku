@@ -68,12 +68,11 @@ stylesheets still load from the site, so a capture of a page that hides text wit
   `slug` field is also a skip. Never update, so running it again adds only what is missing and never overwrites an edit.
   Any other answer than 2xx or that 409 makes the script print it and exit non-zero (a script that logs an error and
   exits 0 hides it). Nothing in the app's code or config names the script or the reference.
-  Signing in: `pikku ui pages compare` and the checks start the backend with `PIKKU_STUDIO_TOKEN` set and give the same
-  value, and `PIKKU_API_URL`, to the script: send the header `x-pikku-studio: $PIKKU_STUDIO_TOKEN` with every call. Run
-  it yourself the same way: `PIKKU_STUDIO_TOKEN=<32+ random characters> pikku dev --serveOnly` in one shell, the script
-  with the same token in another. Against a published site there is no such token: sign in as the owner.
-  Run it once per environment (the compare's server, dev, the published site), and run it against a real database
-  before you commit: it prints the counts.
+  Signing in: `pikku changes done` runs every importer itself, against an empty app of this tree's own, and gives the
+  script `PIKKU_STUDIO_TOKEN` and `PIKKU_API_URL`: send the header `x-pikku-studio: $PIKKU_STUDIO_TOKEN` with every call.
+  Do not start a server to try it: a change that edits an importer is refused by `done` when the importer fails, with its
+  output. Against a published site there is no such token: sign in as the owner.
+  Run it once per environment (dev, the published site). It prints how many records it created and how many it skipped.
 - Check it by counts (pages, records, pictures) and by opening a few pages, not by reading all the content: reading it
   costs more than anything else you do and puts mistakes into it.
 

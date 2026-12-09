@@ -58,16 +58,20 @@ export const isWebsiteReference = (dir: string): boolean => {
 export function referenceImporters(top: string): string[] {
   const root = join(top, REFERENCES_DIR)
   if (!existsSync(root)) return []
-  const bun = process.versions.bun ? process.execPath : 'bun'
+  const quote = (text: string) => `'${text.replace(/'/g, `'\\''`)}'`
+  // a compiled pikku is a bun binary too: only a runtime that is bun itself runs a script
+  const bun = basename(process.execPath).startsWith('bun')
+    ? process.execPath
+    : 'bun'
   return readdirSync(root)
     .sort()
     .map((name) => join(root, name, 'import.ts'))
     .filter((file) => existsSync(file))
-    .map(
-      (file) =>
-        `${JSON.stringify(bun)} ${JSON.stringify(file)} "$PIKKU_API_URL"`
-    )
+    .map((file) => `${quote(bun)} ${quote(file)} "$PIKKU_API_URL"`)
 }
+
+/** A change that touches a reference's importer is held to it running, whatever pages it names. */
+export const IMPORTER_FILE = /^artifacts\/references\/[^/]+\/import\.ts$/
 
 /** Each website reference holding at least one `<id>-<width>` screenshot. */
 export function readSites(

@@ -1777,7 +1777,7 @@ wireCLI({
                 },
                 afterStart: {
                   description:
-                    "Shell commands, one per line, run in order once this tree's own backend answers (only where the compare starts one), each with PIKKU_API_URL and PIKKU_STUDIO_TOKEN set. For what the pages need in the app before they are photographed",
+                    "Shell commands, one per line, run in order once this tree's own backend answers (only where the compare starts one: PIKKU_CHANGES_PARALLEL=1 in a linked worktree, with a backend in pikku.config.json; report.json says whether they ran), each with PIKKU_API_URL and PIKKU_STUDIO_TOKEN set. For what the pages need in the app before they are photographed",
                   type: 'string',
                 },
               },

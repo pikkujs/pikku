@@ -499,6 +499,10 @@ export const pagesCompare = pikkuSessionlessFunc({
       afterStart,
     }
   ) => {
+    const commands = (afterStart ?? '')
+      .split('\n')
+      .map((command) => command.trim())
+      .filter(Boolean)
     const refDir = resolve(reference)
     let shots = readReference(refDir)
     // A page is named by its reference id (index, about) or by its route (/, /about), as a change's `Pages:` line writes it.
@@ -604,14 +608,7 @@ export const pagesCompare = pikkuSessionlessFunc({
           // in a parallel loop's changeset worktree the configured ports may
           // be serving another checkout's code: start this tree's own servers
           isolate: await isolatedCompare(frontend.cwd),
-          backend: ownBackend(
-            config,
-            undefined,
-            afterStart
-              ?.split('\n')
-              .map((c) => c.trim())
-              .filter(Boolean)
-          ),
+          backend: ownBackend(config, undefined, commands),
           apiUrl: apiPort ? `http://localhost:${apiPort}` : undefined,
           envFor: (f) =>
             frontendEnv(
@@ -762,6 +759,9 @@ export const pagesCompare = pikkuSessionlessFunc({
             command: served.command,
             apiNote: served.apiNote,
           }
+        : null,
+      afterStart: commands.length
+        ? (served?.afterStart ?? { ran: false, failures: [] })
         : null,
       reference: rel(refDir),
       dir: rel(dir),
