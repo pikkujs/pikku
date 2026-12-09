@@ -14,7 +14,7 @@ type DepsPkg = {
  * The Postgres driver Pikku's own services and the standalone deploy use is
  * postgres.js (`postgres`, through `kysely-postgres-js`). A project that
  * builds its pool with node-postgres (`pg`) ends up with two drivers in one
- * process, with different pool, timeout and type-parsing behaviour.
+ * process.
  */
 export function runPostgresDriverChecks(
   packages: { path: string; pkg: DepsPkg }[]
@@ -32,7 +32,7 @@ export function runPostgresDriverChecks(
       id: 'postgres-driver-node-postgres',
       severity: 'error',
       message:
-        'This package depends on `pg` (node-postgres), but Pikku uses postgres.js — two Postgres drivers in one process pool and parse types differently',
+        'This package depends on `pg` (node-postgres), but Pikku uses postgres.js. Use one Postgres driver per project.',
       path,
       fixHint:
         'Replace `pg` with `postgres` and `kysely-postgres-js` (new Kysely({ dialect: new PostgresJSDialect({ postgres: postgres(url) }) })), or take the connection from the singleton services',
