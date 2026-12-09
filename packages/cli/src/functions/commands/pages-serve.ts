@@ -34,7 +34,13 @@ import type { Env } from './dev-env.js'
  * `migrate` runs first: a worktree's dev database starts empty (it is not in
  * git), and the backend refuses to start on a schema it does not have.
  */
-export type OwnBackend = { cwd: string; command: string[]; migrate?: string[] }
+export type OwnBackend = {
+  cwd: string
+  command: string[]
+  migrate?: string[]
+  /** Run in order once the backend answers, the API's address appended: fills it with content. */
+  imports?: string[][]
+}
 
 /** A port nothing is listening on right now. */
 export const findFreePort = (): Promise<number> =>
@@ -263,6 +269,19 @@ export const serveFrontend = async ({
         fetchImpl,
       })
       ownBackend = group
+      for (const command of backend.imports ?? []) {
+        write(`Importing content (${command.slice(1).join(' ')})...`)
+        const failed = await runOnce(
+          [...command, `http://localhost:${apiPort}`],
+          backend.cwd,
+          (spawnImpl ?? nodeSpawn) as typeof nodeSpawn,
+          600_000
+        )
+        if (failed) {
+          write(`${command.slice(1).join(' ')} failed: ${failed}`)
+          isolateNote = `The content import ${command.slice(1).join(' ')} failed, so pages that load content were photographed without all of it:\n${failed}`
+        }
+      }
     } catch (error) {
       await group.stop()
       // never another checkout's API: pages that load data go without it
