@@ -1,6 +1,11 @@
 import { pikkuConfig, pikkuServices, pikkuWireServices } from '#pikku/setup'
 import type { JWTService } from '@pikku/core/services'
-import { LocalSecretService, LocalVariablesService } from '@pikku/core/services'
+import {
+  createInvocationAudit,
+  LocalSecretService,
+  LocalVariablesService,
+} from '@pikku/core/services'
+import type { AuditEvent } from '@pikku/core/services'
 import { CustomLogger } from './services/custom-logger.service.js'
 import { CFWorkerSchemaService } from '@pikku/schema-cfworker'
 import type { RequiredSingletonServices } from '#pikku/pikku-services.gen.js'
@@ -71,6 +76,7 @@ const createStamp = () => {
   const id = crypto.randomUUID()
   return { id, close: () => void closedStamps.push(id) }
 }
+export const auditEvents: AuditEvent[] = []
 
 export const createWireServices = pikkuWireServices(
   async (singletonServices, wire) => {
@@ -89,6 +95,10 @@ export const createWireServices = pikkuWireServices(
         greet: (name: string) => `Audited hello, ${name}!`,
         close: () => void auditedStoreCloseCount++,
       },
+      auditLog: createInvocationAudit(
+        { audit: async (event) => void auditEvents.push(event) },
+        wire
+      ),
     }
   }
 )

@@ -9,6 +9,7 @@ import { pikkuState } from '@pikku/core/state'
 import {
   auditedStoresClosed,
   closedStamps,
+  auditEvents,
   createConfig,
   createSingletonServices,
   wireServicesBuilt,
@@ -104,6 +105,16 @@ describe('wire services verifier', () => {
   test('wire services a call built itself are closed after it', async () => {
     const stamp = (await get('/wire-services/wire')) as string
     assert.ok(closedStamps.includes(stamp))
+  })
+
+  test('every audit event gets its own id', async () => {
+    const before = auditEvents.length
+    await get('/wire-services/audited-writes')
+    await get('/wire-services/audited-writes')
+    const ids = auditEvents.slice(before).map((event) => event.eventId)
+    assert.equal(ids.length, 2)
+    assert.ok(ids.every(Boolean))
+    assert.equal(new Set(ids).size, 2)
   })
 
   test('a function reading a wire service builds them once per call', async () => {

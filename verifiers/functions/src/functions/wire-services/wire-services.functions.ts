@@ -46,3 +46,12 @@ export const channelAudited = pikkuSessionlessFunc<void, Stamped>({
     stamp: requestStamp.id,
   }),
 })
+
+export const auditedWrites = pikkuSessionlessFunc<void, string>({
+  audit: true,
+  func: async ({ auditLog }) => {
+    // A query id repeats between calls, as the audited database's does.
+    await auditLog?.write({ type: 'verified', source: 'auto', queryId: 'q-1' })
+    return 'written'
+  },
+})

@@ -6,6 +6,7 @@ import {
   auditedThroughSpread,
   channelAudited,
   channelPlain,
+  auditedWrites,
   readsSingletonsOnly,
   readsWireService,
 } from './wire-services.functions.js'
@@ -55,4 +56,11 @@ wireChannel({
       audited: channelAudited,
     },
   },
+})
+
+wireHTTP({
+  auth: false,
+  method: 'get',
+  route: '/wire-services/audited-writes',
+  func: auditedWrites,
 })
