@@ -39,12 +39,13 @@ const readJson = (file: string): { kind?: unknown } | null => {
 
 /**
  * Whether a folder under `artifacts/references/` holds a website. Its
- * `reference.json` says so. Without one it is taken as a website, as every
- * capture was before manifests, unless it is a Claude artifact's capture.
+ * `reference.json` says so. Without one (or with one that names no kind) it
+ * is taken as a website, as every capture was before manifests, unless it is
+ * a Claude artifact's capture.
  */
-const isWebsiteReference = (dir: string): boolean => {
+export const isWebsiteReference = (dir: string): boolean => {
   const manifest = readJson(join(dir, 'reference.json'))
-  if (manifest) return manifest.kind === 'website'
+  if (typeof manifest?.kind === 'string') return manifest.kind === 'website'
   return readJson(join(dir, 'artifact.json'))?.kind !== 'claude-artifact'
 }
 
