@@ -7,7 +7,7 @@
 
 Audited functions now get their wire services:
 
-- An audited function on a channel builds its own wire services, instead of reusing the ones built for the connection, so its database writes are recorded.
+- On a channel, an audited route or lifecycle function builds its own wire services for the call, instead of reusing the ones built once for the connection, so its database writes are recorded. Other routes keep the connection's.
 - A service the factory was handed, such as a singleton, is no longer closed after the call.
 - `audit` set through a spread is now detected.
 
