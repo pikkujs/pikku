@@ -68,7 +68,7 @@
     "@modelcontextprotocol/client": "2.4.0",
     "@pikku/cli": "workspace:*",
     "@pikku/playwright": "workspace:*",
-    "@pikku/test": "^0.12.1",
+    "@pikku/test": "^0.12.2",
     "@pikku/ws": "workspace:*",
     "@playwright/test": "^1.65.2",
     "@standard-schema/spec": "^1.1.0",

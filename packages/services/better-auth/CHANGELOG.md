@@ -1,5 +1,33 @@
 # @pikku/better-auth
 
+## 0.12.68
+
+### Patch Changes
+
+- 4443455: Update dependencies to their latest versions. The packages that use better-auth now require 1.7.29 or newer. `pikku validate` reports an error for a project on an older better-auth. `pikku db` no longer wraps the database it hands the auth factory to silence Better Auth's schema check, which 1.7.29 runs on first use.
+- c6e5c00: An app that configures a sign-in provider now works on a stage whose host proxies it. A provider in `socialProviders` holding the host's placeholder client secret (`oauth-proxy`, exported as `OAUTH_PROXY_PLACEHOLDER_CLIENT_SECRET`) and listed in `OAUTH_PROXY_PROVIDERS` signs in through the proxy; before, this failed with "which the app also configures". A provider with your own credentials is left alone, even when listed.
+
+  **Breaking:** the proxy no longer adds providers the app does not configure. `OAuthProxyConfig.providers` is now the list of provider ids, and `resolveOAuthProxyConfig` no longer reads their secrets or refuses unknown ids. A proxied provider asks for your scopes, so a host that allows only identity scopes refuses wider ones, and the host reads the profile, so `mapProfileToUser` and `getUserInfo` overrides do not apply. A provider that sets `disableSignUp` or `disableImplicitSignUp` is not proxied, and a placeholder provider that is not proxied is turned off.
+
+- Updated dependencies [b6537c1]
+- Updated dependencies [1f7bcb9]
+- Updated dependencies [aaa22ea]
+- Updated dependencies [59a6219]
+- Updated dependencies [e212b3e]
+- Updated dependencies [5eb6060]
+- Updated dependencies [4443455]
+- Updated dependencies [659bddc]
+- Updated dependencies [5612afc]
+- Updated dependencies [d290fa8]
+- Updated dependencies [5e8129e]
+- Updated dependencies [a1667b5]
+- Updated dependencies [82b3c3e]
+- Updated dependencies [31f0f30]
+- Updated dependencies [258146e]
+- Updated dependencies [fd86157]
+  - @pikku/core@0.12.167
+  - @pikku/jose@0.12.12
+
 ## 0.12.67
 
 ### Patch Changes

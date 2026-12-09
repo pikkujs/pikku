@@ -1,6 +1,6 @@
 {
   "name": "@pikku/better-auth",
-  "version": "0.12.67",
+  "version": "0.12.68",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/pikkujs/pikku.git",
@@ -30,10 +30,10 @@
     "prepublishOnly": "bun run build"
   },
   "dependencies": {
-    "@pikku/jose": "^0.12.11"
+    "@pikku/jose": "^0.12.12"
   },
   "peerDependencies": {
-    "@pikku/core": "^0.12.166",
+    "@pikku/core": "^0.12.167",
     "better-auth": "^1.7.29",
     "zod": "^4",
     "vite": "^5 || ^6 || ^7"
