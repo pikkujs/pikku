@@ -47,6 +47,11 @@ import {
 } from '../../server/local-content-config.js'
 import { loadCollectionDeclaration } from '../wirings/collections/load-collection-declaration.js'
 import { disableDevVirtualUserSignIn } from '../../server/virtual-user-sign-in.js'
+import {
+  isLoopbackHost,
+  resolveBindHost,
+  urlHostFor,
+} from '../../utils/bind-address.js'
 import { applyModelAliasOverride } from '../../utils/model-alias-override.js'
 import { assertBackendToServe } from '../../utils/select-backends.js'
 import { resolveProjectVersion } from '../../deploy/build-pipeline.js'
@@ -58,6 +63,7 @@ import { installEventHubDistributor } from '@pikku/core/internal/event-hub'
 export const serve = pikkuSessionlessFunc<
   {
     port?: string
+    host?: string
     model?: string
     backend?: string
     platformServices?: string[]
@@ -74,7 +80,7 @@ export const serve = pikkuSessionlessFunc<
       variables,
       devServerRunner,
     },
-    { port, model, backend, platformServices }
+    { port, host, model, backend, platformServices }
   ) => {
     assertBackendToServe(config)
     disableDevVirtualUserSignIn(logger)
@@ -101,8 +107,13 @@ export const serve = pikkuSessionlessFunc<
         }
       : undefined
     const resolvedPort = parseInt(port || '3000', 10)
-    const hostname = 'localhost'
-    const bindHostname = '127.0.0.1'
+    const bindHostname = resolveBindHost(host)
+    const hostname = urlHostFor(bindHostname)
+    if (!isLoopbackHost(bindHostname)) {
+      logger.warn(
+        `pikku serve is listening on ${bindHostname}: anyone who can reach this machine can use the server.`
+      )
+    }
     const pikkuDir = resolve(config.rootDir, config.outDir)
 
     const stateFile = codegenStateFile()

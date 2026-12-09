@@ -93,9 +93,15 @@ import {
 } from '../../server/local-content-config.js'
 import { loadCollectionDeclaration } from '../wirings/collections/load-collection-declaration.js'
 import {
+  closeDevVirtualUserSignIn,
   enableDevVirtualUserSignIn,
   setDevVirtualUserApiUrl,
 } from '../../server/virtual-user-sign-in.js'
+import {
+  isLoopbackHost,
+  resolveBindHost,
+  urlHostFor,
+} from '../../utils/bind-address.js'
 import { applyModelAliasOverride } from '../../utils/model-alias-override.js'
 import { resolveProjectVersion } from '../../deploy/build-pipeline.js'
 import { servedFrontend } from '../../utils/frontend.js'
@@ -163,6 +169,7 @@ const runFrontendsOnly = async ({
 export const dev = pikkuSessionlessFunc<
   {
     port?: string
+    host?: string
     watch?: boolean
     hmr?: boolean
     coverage?: boolean
@@ -189,6 +196,7 @@ export const dev = pikkuSessionlessFunc<
     },
     {
       port,
+      host,
       watch,
       hmr,
       coverage,
@@ -201,6 +209,7 @@ export const dev = pikkuSessionlessFunc<
       platformServices,
     }
   ) => {
+    const bindHostname = resolveBindHost(host)
     // Which backends this process carries is settled before anything starts, so
     // a bad --backend or a missing dev.port fails in a second, not after codegen.
     const plan = planDev(config, {
@@ -213,6 +222,7 @@ export const dev = pikkuSessionlessFunc<
         test,
         model,
         hmr,
+        host,
         platformServices,
       },
     })
@@ -245,10 +255,19 @@ export const dev = pikkuSessionlessFunc<
     if (devEnvironment) {
       process.env.PIKKU_ENV ??= devEnvironment
     }
-    enableDevVirtualUserSignIn(
-      logger,
-      config.runtimeDir ?? join(config.rootDir, '.pikku-runtime')
-    )
+    // Virtual user sign-in asks for no credentials, so it is only for a server
+    // nothing else can reach.
+    if (isLoopbackHost(bindHostname)) {
+      enableDevVirtualUserSignIn(
+        logger,
+        config.runtimeDir ?? join(config.rootDir, '.pikku-runtime')
+      )
+    } else {
+      closeDevVirtualUserSignIn()
+      logger.warn(
+        `pikku dev is listening on ${bindHostname}: anyone who can reach this machine can use the development server. Virtual user sign-in is off.`
+      )
+    }
     applyModelAliasOverride(logger, model, config.models)
     if (test) {
       process.env.PIKKU_TEST_RUN = 'true'
@@ -281,13 +300,12 @@ export const dev = pikkuSessionlessFunc<
         ? await startCoverageService(logger, config.rootDir)
         : undefined
     const resolvedPort = plan.mode === 'inline' ? plan.port : 0
-    const hostname = 'localhost'
     // Bind on IPv4 loopback explicitly. Under Bun, hostname 'localhost' resolves
     // to IPv6 [::1] only, so a 127.0.0.1 proxy (e.g. the sandbox Caddy) can't
     // reach it. '127.0.0.1' binds IPv4 on both Node and Bun (Node otherwise
     // relies on --dns-result-order=ipv4first for the same effect). `hostname`
-    // stays 'localhost' for the user-facing content URL below.
-    const bindHostname = '127.0.0.1'
+    // is what URLs on this machine use to reach what was bound.
+    const hostname = urlHostFor(bindHostname)
     // A backend process never watches: its parent runs codegen and signals it.
     const enableWatch = watch !== false && !serveOnly
     const enableHmr = hmr !== false
@@ -418,6 +436,7 @@ export const dev = pikkuSessionlessFunc<
           processes: plan.processes,
           cwd: config.rootDir,
           write: (line) => console.log(line),
+          host: bindHostname,
         })
       } catch (error) {
         logger.error(error instanceof Error ? error.message : String(error))

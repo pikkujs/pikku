@@ -25,6 +25,7 @@ export type DevPassthrough = {
   test?: boolean
   model?: string
   hmr?: boolean
+  host?: string
   platformServices?: string[]
 }
 
@@ -84,6 +85,7 @@ export const backendProcessArgs = (
   if (passthrough.test) args.push('--test')
   if (passthrough.model) args.push(`--model=${passthrough.model}`)
   if (passthrough.hmr === false) args.push('--no-hmr')
+  if (passthrough.host) args.push(`--host=${passthrough.host}`)
   for (const module of passthrough.platformServices ?? []) {
     args.push(`--platform-services=${module}`)
   }
@@ -160,6 +162,8 @@ export type StartBackendsOptions = {
   cwd: string
   env?: NodeJS.ProcessEnv
   write: (line: string) => void
+  /** The address the backends bind, where a taken port is looked for. */
+  host?: string
   readyTimeoutMs?: number
   spawnImpl?: typeof spawn
   /** Defaults to this CLI. */
@@ -176,11 +180,12 @@ export const startDevBackends = async ({
   cwd,
   env,
   write,
+  host,
   readyTimeoutMs,
   spawnImpl = spawn,
   command = selfCommand(),
 }: StartBackendsOptions): Promise<RunningBackends> => {
-  for (const { port } of processes) await assertPortFree(port)
+  for (const { port } of processes) await assertPortFree(port, host)
   const width = Math.max(0, ...processes.map((p) => p.name.length))
   const children: ChildProcess[] = []
   let stopped = false
