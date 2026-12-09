@@ -56,9 +56,12 @@ its `blocks` in order (headings, text with its links as Markdown, lists, links, 
   menu labels, buttons, form labels, the footer. `pikku changes done` refuses while a file of the app (outside tests and
   `.mocks/`) holds a sentence of the original pages.
 - A page you build takes its words from the function its change names, never from your own copy of them.
-- The importer is code in the project that reads `$REF/content/` and creates each record through the same functions the
-  owner area uses, with a stable id from the page path and block, so running it again adds only what is missing and never
-  overwrites an edit. It runs once per environment. Pictures it uses go to the app's file storage the same way.
+- The importer is `$REF/import.ts`, a script beside the content it reads. It takes the app's base URL and, for each
+  page, block and picture, calls the API the owner area uses to create it with a stable id from the page path and block:
+  create if missing, skip when it already exists (a conflict), never update, so running it again adds only what is
+  missing and never overwrites an edit. Pictures go to the app's file storage through the file API, never into the app's
+  source. Nothing in the app's code or config names the script or the reference. Run it once per environment (the
+  compare's server, dev, the published site), and run it against a real database before you commit: it prints the counts.
 - Check it by counts (pages, records, pictures) and by opening a few pages, not by reading all the content: reading it
   costs more than anything else you do and puts mistakes into it.
 
