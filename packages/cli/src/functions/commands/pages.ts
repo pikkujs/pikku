@@ -1,5 +1,11 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { basename, join, relative, resolve } from 'node:path'
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  writeFileSync,
+} from 'node:fs'
+import { basename, dirname, join, relative, resolve } from 'node:path'
 import type { z } from 'zod'
 import type * as PlaywrightModule from '@pikku/playwright'
 import { pikkuSessionlessFunc } from '#pikku/function'
@@ -318,7 +324,27 @@ export const ownBackend = (
       '--no-hmr',
     ],
     migrate: [process.execPath, bin, 'db', 'migrate'],
+    imports: referenceImports(config.configDir ?? config.rootDir),
   }
+}
+
+/**
+ * The references' content importers, `artifacts/references/<name>/import.ts`,
+ * in name order: each is run as `bun import.ts <api url>` once the backend
+ * answers, so the compare photographs pages that have their content.
+ */
+export const referenceImports = (from: string): string[][] => {
+  // the config may sit in a package (packages/functions); the references are at the project's root
+  for (let dir = resolve(from), i = 0; i < 5; i++, dir = dirname(dir)) {
+    const references = join(dir, 'artifacts', 'references')
+    if (!existsSync(references)) continue
+    return readdirSync(references)
+      .sort()
+      .map((name) => join(references, name, 'import.ts'))
+      .filter((file) => existsSync(file))
+      .map((file) => ['bun', file])
+  }
+  return []
 }
 
 /** A linked worktree (`git worktree add`), not the main checkout. */

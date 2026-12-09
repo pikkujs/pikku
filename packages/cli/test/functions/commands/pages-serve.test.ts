@@ -3,7 +3,14 @@ import assert from 'node:assert/strict'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
@@ -355,5 +362,88 @@ describe('isolatedCompare / ownBackend', () => {
     )
     assert.deepEqual(two?.command.slice(2, 5), ['dev', '--backend', 'api'])
     assert.equal(ownBackend({ rootDir: '/p' }, '/bin/pikku.js'), null)
+  })
+
+  test("the backend is given the references' importers, in name order, found from a package up to the project root", () => {
+    const dir = mkdtempSync(join(tmpdir(), 'imports-'))
+    try {
+      for (const name of ['b.test', 'a.test'])
+        mkdirSync(join(dir, 'artifacts', 'references', name), {
+          recursive: true,
+        })
+      for (const file of ['b.test/import.ts', 'a.test/import.ts'])
+        writeFileSync(join(dir, 'artifacts', 'references', file), '')
+      mkdirSync(join(dir, 'artifacts', 'references', 'c.test'))
+      mkdirSync(join(dir, 'packages', 'functions'), { recursive: true })
+      const backend = ownBackend(
+        {
+          configDir: join(dir, 'packages', 'functions'),
+          rootDir: dir,
+          backends: { api: {} },
+        },
+        '/bin/pikku.js'
+      )
+      assert.deepEqual(
+        backend?.imports?.map((c) => c[1]!.slice(dir.length)),
+        [
+          '/artifacts/references/a.test/import.ts',
+          '/artifacts/references/b.test/import.ts',
+        ]
+      )
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  test('isolated with imports: each runs after the backend answers, with its address; a failing one is said in the note', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'import-run-'))
+    const grandchild =
+      "const p=+process.argv[1];require('http').createServer((q,s)=>s.end('api')).listen(p,'127.0.0.1');setInterval(()=>{},1000)"
+    const backendScript = `const a=process.argv;const p=a[a.lastIndexOf('--port')+1];require('child_process').spawn(process.execPath,['-e',${JSON.stringify(grandchild)},p],{stdio:'inherit'});setInterval(()=>{},1000)`
+    const frontendScript =
+      "const a=process.argv;const p=+a[a.lastIndexOf('--port')+1];require('http').createServer((q,s)=>s.end('x')).listen(p,'127.0.0.1');setInterval(()=>{},1000)"
+    // answers only if the backend is already up: the import is run after it
+    const ok = `const u=process.argv.at(-1);fetch(u).then(r=>r.text()).then(t=>require('fs').writeFileSync(${JSON.stringify(join(dir, 'seen'))},u+' '+t))`
+    const bad = "console.error('no owner');process.exit(2)"
+    const app = await listen(200)
+    try {
+      const served = await serveFrontend({
+        frontend: frontend(app.port, [
+          process.execPath,
+          '-e',
+          frontendScript,
+          '--',
+        ]),
+        envFor: () => ({ ...process.env }),
+        write: () => {},
+        healthTimeoutMs: 15_000,
+        isolate: true,
+        backend: {
+          cwd: process.cwd(),
+          command: [process.execPath, '-e', backendScript, '--'],
+          imports: [
+            [process.execPath, '-e', ok, '--'],
+            [process.execPath, '-e', bad, '--'],
+          ],
+        },
+      })
+      try {
+        for (let i = 0; i < 40 && !existsSync(join(dir, 'seen')); i++)
+          await new Promise((r) => setTimeout(r, 50))
+        assert.match(
+          readFileSync(join(dir, 'seen'), 'utf8'),
+          /^http:\/\/localhost:\d+ api$/
+        )
+        assert.match(
+          served.apiNote ?? '',
+          /content import .* failed[\s\S]*no owner/
+        )
+      } finally {
+        await served.stop()
+      }
+    } finally {
+      await close(app.server)
+      rmSync(dir, { recursive: true, force: true })
+    }
   })
 })
