@@ -28,14 +28,23 @@ import {
   ensureOxlintSetup,
   withStagingDir,
   wranglerChanges,
-  STARTER_TEMPLATE_REF,
-  STARTER_TEMPLATE_SOURCE,
 } from './utils.js'
+import {
+  defaultTemplate,
+  RECIPES,
+  resolveChoice,
+  TEMPLATES,
+  UnknownChoiceError,
+  type Recipe,
+  type Template,
+} from './catalog.js'
+import { stripTemplateDir, TemplateStripError } from './strip.js'
 import {
   assertBunAvailable,
   installDependencies,
   runStep,
   SetupError,
+  shopNextSteps,
   starterNextSteps,
   starterPackageManager,
 } from './setup-steps.js'
@@ -43,153 +52,17 @@ import { program } from 'commander'
 import fs, { unlinkSync, writeFileSync } from 'fs'
 
 const BASE_URL = 'gh:pikkujs/pikku/recipes'
-const DEFAULT_TEMPLATE = 'starter-template'
 const DEFAULT_PROJECT_NAME = 'my-app'
 const DEFAULT_PIKKUSTUDIO_APP = 'app'
 
 const packageManagers = ['npm', 'yarn', 'pnpm', 'bun'] as const
-
-const templates = [
-  {
-    template: 'aws-lambda',
-    description: 'An aws-lambda template for HTTP and Scheduled tasks',
-    supports: ['http', 'scheduled'],
-  },
-  {
-    template: 'aws-lambda-websocket',
-    description: 'A Serverless WebSocket template',
-    supports: ['channel'],
-  },
-  {
-    template: 'cloudflare-websocket',
-    description: 'A Cloudflare Workers WebSocket template',
-    supports: ['channel', 'http'],
-  },
-  {
-    template: 'bullmq',
-    description: 'A BullMQ Redis-based queue template',
-    supports: ['queue'],
-  },
-  {
-    template: 'cloudflare-websocket',
-    description: 'A Cloudflare Websocket template',
-    supports: ['channel'],
-  },
-  {
-    template: 'cloudflare-workers',
-    description: 'A Cloudflare Workers template',
-    supports: ['http', 'scheduled'],
-  },
-  {
-    template: 'express',
-    description: 'An Express template',
-    supports: ['http', 'scheduled', 'sse'],
-  },
-  {
-    template: 'express-middleware',
-    description: 'An Express Middleware template',
-    supports: ['http', 'scheduled', 'sse'],
-  },
-  {
-    template: 'fastify',
-    description: 'A Fastify template',
-    supports: ['http', 'sse'],
-  },
-  {
-    template: 'fastify-plugin',
-    description: 'A Fastify Plugin template',
-    supports: ['http', 'sse'],
-  },
-  {
-    template: 'mcp-server',
-    description: 'A Model Context Protocol server template',
-    supports: ['mcp'],
-  },
-  {
-    template: 'nextjs',
-    description: 'A Nextjs helloworld template',
-    supports: ['http', 'fullstack'],
-  },
-  {
-    template: 'nextjs-full',
-    description: 'A Nextjs simple book application',
-    supports: ['http', 'fullstack'],
-  },
-  {
-    template: 'tanstack',
-    description: 'A TanStack Start frontend served by pikku from one origin',
-    supports: ['http', 'fullstack'],
-  },
-  {
-    template: 'pg-boss',
-    description: 'A PostgreSQL-based queue template using pg-boss',
-    supports: ['queue'],
-  },
-  {
-    template: 'bun',
-    description: 'A Bun (Bun.serve) template',
-    supports: ['http', 'channel', 'scheduled'],
-  },
-  {
-    template: 'uws',
-    description: 'A uWebSockets.js template',
-    supports: ['http', 'channel', 'scheduled'],
-  },
-  {
-    template: 'ws',
-    description: 'A ws template',
-    supports: ['http', 'channel', 'scheduled'],
-  },
-  {
-    template: 'cli',
-    description: 'A CLI application template',
-    supports: ['cli'],
-  },
-  {
-    template: 'mesh-rpc-pg',
-    description:
-      'A two-server mesh RPC template with PostgreSQL deployment discovery',
-    supports: ['http', 'mesh-rpc'],
-  },
-  {
-    template: 'mesh-rpc-redis',
-    description:
-      'A two-server mesh RPC template with Redis deployment discovery',
-    supports: ['http', 'mesh-rpc'],
-  },
-  {
-    template: 'workflows-pg-boss',
-    description: 'A PostgreSQL pg-boss based workflow template',
-    supports: ['http', 'workflows'],
-  },
-  {
-    template: 'workflows-bullmq',
-    description: 'A BullMQ Redis-based workflow template',
-    supports: ['http', 'workflows'],
-  },
-  {
-    template: 'ai-postgres',
-    description: 'An AI agent template with PostgreSQL storage',
-    supports: ['http', 'sse'],
-  },
-  {
-    template: 'gateway-whatsapp',
-    description: 'A WhatsApp gateway template using Baileys (listener)',
-    supports: [],
-  },
-  {
-    template: 'starter-template',
-    description:
-      'The opinionated Pikku Studio starter — backend + SDK + frontend scaffolds + pikkuScenario e2e',
-    supports: ['http', 'fullstack'],
-  },
-] as const
 
 type PackageManager = (typeof packageManagers)[number]
 
 interface CliOptions {
   name: string
   template: string
+  bun?: boolean
   version: string
   install: boolean
   skipInstall?: boolean
@@ -201,7 +74,14 @@ interface CliOptions {
 
 // 🏗 Add CLI Flags with Commander.js
 program
-  .option('-t, --template <template>', 'Template to use')
+  .option(
+    '-t, --template <template>',
+    `Full app to create (${TEMPLATES.map((t) => t.name).join(', ')}); a recipe name is also accepted`
+  )
+  .option(
+    '-r, --recipe <recipe>',
+    'Recipe to create: only the parts needed to run Pikku in one place (express, aws-lambda, bullmq, ...)'
+  )
   .option('-v, --version <version>', 'Version')
   .option('-n, --name <name>', 'Project name')
   .option('-i, --install', 'Install dependencies')
@@ -220,7 +100,7 @@ program
 
 const cliOptions = program.opts()
 
-async function setupTemplate(cliOptions: CliOptions) {
+async function setupRecipe(cliOptions: CliOptions, recipe: Recipe) {
   const { version, name: projectPath, packageManager, template } = cliOptions
   const targetPath = path.join(process.cwd(), projectPath)
   const name = projectPath.split('/').pop()!
@@ -232,9 +112,7 @@ async function setupTemplate(cliOptions: CliOptions) {
   const spinner = createSpinner('Downloading template...').start()
 
   try {
-    // Get supported features for the selected template
-    const selectedTemplate = templates.find((t) => t.template === template)
-    const supportedFeatures = (selectedTemplate?.supports || []) as string[]
+    const supportedFeatures = [...recipe.supports]
 
     await withStagingDir(targetPath, async (stagingDir) => {
       // Download both templates, with optional version (branch/tag)
@@ -319,7 +197,11 @@ async function downloadWithRetry(
   )
 }
 
-async function cloneRepo(cliOptions: CliOptions, repository: string) {
+async function cloneRepo(
+  cliOptions: CliOptions,
+  repository: string,
+  prepare?: (templatePath: string) => void
+) {
   const { version, name } = cliOptions
   const targetPath = path.join(process.cwd(), name)
   const source = `${repository}#${version}`
@@ -330,6 +212,7 @@ async function cloneRepo(cliOptions: CliOptions, repository: string) {
     await withStagingDir(targetPath, async (stagingDir) => {
       const templatePath = path.join(stagingDir, 'template')
       await downloadWithRetry(source, templatePath, spinner)
+      prepare?.(templatePath)
       mergeDirectories(templatePath, targetPath)
     })
 
@@ -347,30 +230,60 @@ async function cloneRepo(cliOptions: CliOptions, repository: string) {
     spinner.success()
   } catch (e) {
     spinner.error()
-    console.log(
-      chalk.red(`Failed to download templates: ${(e as Error).message}`)
-    )
+    if (e instanceof TemplateStripError) {
+      console.log(
+        chalk.red(
+          `The template's website-only content could not be removed, so no project was created.\n${e.message}`
+        )
+      )
+    } else {
+      console.log(
+        chalk.red(`Failed to download templates: ${(e as Error).message}`)
+      )
+    }
     process.exit(1)
   }
 
   return targetPath
 }
 
-async function setupRepo(cliOptions: CliOptions, repoName: string) {
-  const { name } = cliOptions
-  const targetPath = await cloneRepo(cliOptions, `gh:pikkujs/${repoName}`)
-
-  await installDependencies(targetPath, cliOptions)
-
-  console.log(chalk.green('\n✅ Project setup complete!'))
-  console.log(`Run the following command to get started:\n`)
-  console.log(chalk.bold(`cd ${name}`))
+/**
+ * Asks what to create: a full app (template) or the parts needed to run Pikku
+ * in one place (recipe), then which one.
+ */
+async function pickChoice(): Promise<Template | Recipe> {
+  const kind = await select({
+    message: 'What would you like to create?',
+    choices: [
+      {
+        name: 'A full app (template)',
+        value: 'template' as const,
+        description: TEMPLATES.map((t) => t.name).join(', '),
+      },
+      {
+        name: 'Pikku in a runtime (recipe)',
+        value: 'recipe' as const,
+        description:
+          'express, fastify, aws-lambda, cloudflare-workers, bullmq, ...',
+      },
+    ],
+  })
+  const entries: readonly (Template | Recipe)[] =
+    kind === 'template' ? TEMPLATES : RECIPES
+  return select({
+    message:
+      kind === 'template'
+        ? 'Which template would you like to use?'
+        : 'Which recipe would you like to use?',
+    choices: entries.map((entry) => ({
+      name: entry.name,
+      value: entry,
+      description: entry.description,
+    })),
+  })
 }
 
 async function run() {
-  const requestedTemplate =
-    cliOptions.template === 'cloud' ? 'starter-template' : cliOptions.template
-
   console.log(chalk.hex('#a863ee').bold(logo))
   console.log(
     chalk.hex('#a863ee').bold('Welcome to the Pikku Project Generator!\n')
@@ -385,68 +298,69 @@ async function run() {
         })
       : DEFAULT_PROJECT_NAME)
 
-  const template: (typeof templates)[number]['template'] =
-    requestedTemplate ||
-    (cliOptions.variations
-      ? await select({
-          message: 'Which template would you like to to use?',
-          choices: templates.map(({ template, description }) => ({
-            name: template,
-            value: template,
-            description,
-          })),
-        })
-      : DEFAULT_TEMPLATE)
+  let choice: Template | Recipe
+  try {
+    choice =
+      resolveChoice({
+        template: cliOptions.template,
+        recipe: cliOptions.recipe,
+      }) ?? (cliOptions.variations ? await pickChoice() : defaultTemplate())
+  } catch (error) {
+    if (error instanceof UnknownChoiceError) {
+      throw new SetupError(error.message)
+    }
+    throw error
+  }
+  const bunTemplate = choice.kind === 'template' && choice.bun
 
   const version =
-    cliOptions.version ||
-    (template === 'starter-template' ? STARTER_TEMPLATE_REF : 'main')
+    cliOptions.version || (choice.kind === 'template' ? choice.ref : 'main')
 
-  const packageManager =
-    template === 'starter-template'
-      ? starterPackageManager(cliOptions)
-      : cliOptions.packageManager ||
-        (cliOptions.variations
-          ? await select({
-              message: 'Which package manager do you want to use?',
-              choices: [
-                {
-                  name: 'npm',
-                  value: 'npm',
-                  description: 'npm is the most popular package manager',
-                },
-                {
-                  name: 'yarn',
-                  value: 'yarn',
-                  description: 'yarn is what pikku usually uses',
-                },
-                {
-                  name: 'bun',
-                  value: 'bun',
-                  description: 'bun support is still experimental',
-                },
-                new Separator(),
-                {
-                  name: 'pnpm',
-                  value: 'pnpm',
-                  disabled: '(pnpm is not available)',
-                },
-              ],
-            })
-          : template === 'bun'
-            ? 'bun'
-            : 'npm')
+  const packageManager = bunTemplate
+    ? starterPackageManager(cliOptions, choice.name)
+    : cliOptions.packageManager ||
+      (cliOptions.variations
+        ? await select({
+            message: 'Which package manager do you want to use?',
+            choices: [
+              {
+                name: 'npm',
+                value: 'npm',
+                description: 'npm is the most popular package manager',
+              },
+              {
+                name: 'yarn',
+                value: 'yarn',
+                description: 'yarn is what pikku usually uses',
+              },
+              {
+                name: 'bun',
+                value: 'bun',
+                description: 'bun support is still experimental',
+              },
+              new Separator(),
+              {
+                name: 'pnpm',
+                value: 'pnpm',
+                disabled: '(pnpm is not available)',
+              },
+            ],
+          })
+        : choice.name === 'bun'
+          ? 'bun'
+          : 'npm')
 
   const install =
     !cliOptions.skipInstall && (cliOptions.install || !cliOptions.variations)
 
-  if (template === 'starter-template' && install) {
-    assertBunAvailable()
+  if (bunTemplate && install) {
+    assertBunAvailable(undefined, choice.name)
   }
 
   const selectedOptions: CliOptions = {
     name,
-    template,
+    template: choice.name,
+    bun: bunTemplate,
     version,
     install,
     packageManager,
@@ -455,13 +369,50 @@ async function run() {
     frontend: cliOptions.frontend,
   }
 
-  if (template === 'nextjs-full') {
-    await setupRepo(selectedOptions, 'nextjs-app-starter')
-  } else if (template === 'starter-template') {
-    await setupCloud(selectedOptions)
+  if (choice.kind === 'recipe') {
+    await setupRecipe(selectedOptions, choice)
+  } else if (choice.name === 'starter') {
+    await setupCloud(selectedOptions, choice)
   } else {
-    await setupTemplate(selectedOptions)
+    await setupFullTemplate(selectedOptions, choice)
   }
+}
+
+/**
+ * Downloads a full app from its own repository and, when the template asks for
+ * it, removes the content that exists only for the website (see strip.ts).
+ */
+async function setupFullTemplate(cliOptions: CliOptions, template: Template) {
+  const { name } = cliOptions
+  const targetPath = await cloneRepo(
+    cliOptions,
+    template.source,
+    template.strip
+      ? (templatePath) => {
+          const { removed, edited, removedScripts } =
+            stripTemplateDir(templatePath)
+          console.log(
+            chalk.green(
+              `\nRemoved website-only content: ${removed.length} file(s), @snippet markers in ${edited.length} file(s), ${removedScripts.length} package.json script(s).`
+            )
+          )
+        }
+      : undefined
+  )
+
+  await installDependencies(targetPath, cliOptions)
+
+  console.log(chalk.green('\n✅ Project setup complete!'))
+  console.log(
+    `Run the following command${template.bun ? 's' : ''} to get started:\n`
+  )
+  console.log(
+    chalk.bold(
+      template.name === 'online-shop'
+        ? shopNextSteps(name, cliOptions.install).join('\n')
+        : `cd ${name}`
+    )
+  )
 }
 
 // Pretty labels for apps the starter ships. Anything missing from this map
@@ -470,11 +421,11 @@ const cloudAppLabels: Record<string, string> = {
   app: 'React + Vite + Tailwind + shadcn',
 }
 
-async function setupCloud(cliOptions: CliOptions) {
+async function setupCloud(cliOptions: CliOptions, template: Template) {
   // Clone the starter first so the picker reflects whatever apps the
   // template *actually* ships — avoids drift between this CLI and the
   // template repo when new scaffolds are added.
-  const targetPath = await cloneRepo(cliOptions, STARTER_TEMPLATE_SOURCE)
+  const targetPath = await cloneRepo(cliOptions, template.source)
   const appsDir = path.join(targetPath, 'apps')
 
   if (!fs.existsSync(appsDir)) {
