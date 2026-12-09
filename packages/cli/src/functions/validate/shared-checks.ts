@@ -19,6 +19,10 @@ import {
   runWebsocketDepsChecks,
 } from './websocket-deps-checks.js'
 import {
+  readProjectPackages,
+  runPostgresDriverChecks,
+} from './postgres-driver-checks.js'
+import {
   findViteConfigs,
   readViteConfig,
   runDevProxyChecks,
@@ -1039,6 +1043,8 @@ export async function runSharedProjectChecks(
 
   // ── server bootstrap ───────────────────────────────────────────────────
   findings.push(...(await runBootstrapChecks(root, rootPkg, pikkuConfig)))
+
+  findings.push(...runPostgresDriverChecks(await readProjectPackages(root)))
 
   findings.push(
     ...runWebsocketDepsChecks({
