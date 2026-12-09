@@ -330,7 +330,7 @@ export const ownBackend = (
 
 /**
  * The references' content importers, `artifacts/references/<name>/import.ts`,
- * in name order: each is run as `bun import.ts <api url>` once the backend
+ * in name order: each is run as `bun import.ts <api url>` with `PIKKU_STUDIO_TOKEN` and `PIKKU_API_URL` set once the backend
  * answers, so the compare photographs pages that have their content.
  */
 export const referenceImports = (from: string): string[][] => {
@@ -342,7 +342,7 @@ export const referenceImports = (from: string): string[][] => {
       .sort()
       .map((name) => join(references, name, 'import.ts'))
       .filter((file) => existsSync(file))
-      .map((file) => ['bun', file])
+      .map((file) => [process.versions.bun ? process.execPath : 'bun', file])
   }
   return []
 }

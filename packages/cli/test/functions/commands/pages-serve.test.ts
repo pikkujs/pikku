@@ -403,7 +403,7 @@ describe('isolatedCompare / ownBackend', () => {
     const frontendScript =
       "const a=process.argv;const p=+a[a.lastIndexOf('--port')+1];require('http').createServer((q,s)=>s.end('x')).listen(p,'127.0.0.1');setInterval(()=>{},1000)"
     // answers only if the backend is already up: the import is run after it
-    const ok = `const u=process.argv.at(-1);fetch(u).then(r=>r.text()).then(t=>require('fs').writeFileSync(${JSON.stringify(join(dir, 'seen'))},u+' '+t))`
+    const ok = `const u=process.argv.at(-1);fetch(u).then(r=>r.text()).then(t=>require('fs').writeFileSync(${JSON.stringify(join(dir, 'seen'))},u+' '+t+' '+(process.env.PIKKU_STUDIO_TOKEN||'').length+' '+process.env.PIKKU_API_URL))`
     const bad = "console.error('no owner');process.exit(2)"
     const app = await listen(200)
     try {
@@ -432,11 +432,11 @@ describe('isolatedCompare / ownBackend', () => {
           await new Promise((r) => setTimeout(r, 50))
         assert.match(
           readFileSync(join(dir, 'seen'), 'utf8'),
-          /^http:\/\/localhost:\d+ api$/
+          /^http:\/\/localhost:\d+ api (\d+) http:\/\/localhost:\d+$/
         )
         assert.match(
           served.apiNote ?? '',
-          /content import .* failed[\s\S]*no owner/
+          /content import failed[\s\S]*no owner/
         )
       } finally {
         await served.stop()

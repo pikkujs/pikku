@@ -58,14 +58,22 @@ stylesheets still load from the site, so a capture of a page that hides text wit
   `fixtures/` and `*.test.*`/`*.spec.*`) holds a run of 12 words of the original pages, even through markup or entities.
   The capture leaves out headers, footers, menus (also built from `role=banner|contentinfo|navigation`) and form labels, because that wording belongs in messages.
 - A page you build takes its words from the function its change names, never from your own copy of them.
-- The importer is `$REF/import.ts`, a script beside the content it reads. It takes the app's base URL and, for each
-  page, block and picture, calls the API the owner area uses to create it. The generated create takes no id from the
-  caller, so every content table has a `slug` column (`unique`, built from the page path and block, such as
-  `about/2`): a second create of the same slug answers 409 `taken` and the importer moves on (for a table without a
-  natural key, list with a filter first). Create if missing, skip on conflict, never update, so running it again adds only what is
-  missing and never overwrites an edit. Pictures go to the app's file storage through the file API, never into the app's
-  source. Nothing in the app's code or config names the script or the reference. Run it once per environment (the
-  compare's server, dev, the published site), and run it against a real database before you commit: it prints the counts.
+- The importer is `$REF/import.ts`, a script beside the content it reads (find `content/` from `import.meta.dir`, not from
+  the working directory). It takes the app's base URL as its last argument and, for each page, block and picture, calls
+  the API the owner area uses. The generated create takes no id from the caller, so every content table has a `slug`
+  column (`unique`, built from the page path and block, such as `about/2`) and the importer first looks the record up by
+  slug (`listCollection<Table>` with a filter on `slug`; leave it filterable). If it exists it moves on; otherwise it
+  uploads the record's photo (the image field's `createCollection<Table><Field>Upload` gives an `uploadUrl` and a
+  `fileKey`, never a copy in the app's source) and creates the record. A create that still answers 409 `taken` for the
+  `slug` field is also a skip. Never update, so running it again adds only what is missing and never overwrites an edit.
+  Any other answer than 2xx or that 409 makes the script print it and exit non-zero (a script that logs an error and
+  exits 0 hides it). Nothing in the app's code or config names the script or the reference.
+  Signing in: `pikku ui pages compare` and the checks start the backend with `PIKKU_STUDIO_TOKEN` set and give the same
+  value, and `PIKKU_API_URL`, to the script: send the header `x-pikku-studio: $PIKKU_STUDIO_TOKEN` with every call. Run
+  it yourself the same way: `PIKKU_STUDIO_TOKEN=<32+ random characters> pikku dev --serveOnly` in one shell, the script
+  with the same token in another. Against a published site there is no such token: sign in as the owner.
+  Run it once per environment (the compare's server, dev, the published site), and run it against a real database
+  before you commit: it prints the counts.
 - Check it by counts (pages, records, pictures) and by opening a few pages, not by reading all the content: reading it
   costs more than anything else you do and puts mistakes into it.
 
