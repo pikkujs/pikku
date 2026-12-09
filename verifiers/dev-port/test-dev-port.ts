@@ -15,6 +15,7 @@
  *    Fail-before: both stay on 127.0.0.1 and 127.0.0.2 never answers.
  * 5. A `pikku dev` other machines can reach leaves virtual user sign-in off.
  *    Fail-before: it reports sign-in enabled on 0.0.0.0.
+ * 6. An empty `--host=` is refused. Fail-before: it is bound as given.
  */
 
 import { execFileSync, spawn } from 'child_process'
@@ -174,6 +175,20 @@ try {
       throw new Error(
         `Expected virtual user sign-in to be off. Output:\n${output}`
       )
+    }
+  })
+
+  await attempt('an empty --host is refused', async () => {
+    const error = await bootDev(
+      'node',
+      ['--host=', '--port', String(EXPLICIT_PORT)],
+      EXPLICIT_PORT
+    ).then(
+      () => 'it served',
+      (e: Error) => e.message
+    )
+    if (!error.includes('--host needs an address')) {
+      throw new Error(`Expected --host= to be refused, got: ${error}`)
     }
   })
 

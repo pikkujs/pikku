@@ -93,11 +93,15 @@ import {
 } from '../../server/local-content-config.js'
 import { loadCollectionDeclaration } from '../wirings/collections/load-collection-declaration.js'
 import {
+  closeDevVirtualUserSignIn,
   enableDevVirtualUserSignIn,
   setDevVirtualUserApiUrl,
 } from '../../server/virtual-user-sign-in.js'
-import { DEV_VIRTUAL_USER_SIGN_IN_ENV } from '@pikku/better-auth/constants'
-import { isLoopbackHost, urlHostFor } from '../../utils/bind-address.js'
+import {
+  isLoopbackHost,
+  resolveBindHost,
+  urlHostFor,
+} from '../../utils/bind-address.js'
 import { applyModelAliasOverride } from '../../utils/model-alias-override.js'
 import { resolveProjectVersion } from '../../deploy/build-pipeline.js'
 import { servedFrontend } from '../../utils/frontend.js'
@@ -205,6 +209,7 @@ export const dev = pikkuSessionlessFunc<
       platformServices,
     }
   ) => {
+    const bindHostname = resolveBindHost(host)
     // Which backends this process carries is settled before anything starts, so
     // a bad --backend or a missing dev.port fails in a second, not after codegen.
     const plan = planDev(config, {
@@ -252,15 +257,15 @@ export const dev = pikkuSessionlessFunc<
     }
     // Virtual user sign-in asks for no credentials, so it is only for a server
     // nothing else can reach.
-    if (isLoopbackHost(host ?? '127.0.0.1')) {
+    if (isLoopbackHost(bindHostname)) {
       enableDevVirtualUserSignIn(
         logger,
         config.runtimeDir ?? join(config.rootDir, '.pikku-runtime')
       )
     } else {
-      delete process.env[DEV_VIRTUAL_USER_SIGN_IN_ENV]
+      closeDevVirtualUserSignIn()
       logger.warn(
-        `pikku dev is listening on ${host}: anyone who can reach this machine can use the development server. Virtual user sign-in is off.`
+        `pikku dev is listening on ${bindHostname}: anyone who can reach this machine can use the development server. Virtual user sign-in is off.`
       )
     }
     applyModelAliasOverride(logger, model, config.models)
@@ -300,7 +305,6 @@ export const dev = pikkuSessionlessFunc<
     // reach it. '127.0.0.1' binds IPv4 on both Node and Bun (Node otherwise
     // relies on --dns-result-order=ipv4first for the same effect). `hostname`
     // is what URLs on this machine use to reach what was bound.
-    const bindHostname = host ?? '127.0.0.1'
     const hostname = urlHostFor(bindHostname)
     // A backend process never watches: its parent runs codegen and signals it.
     const enableWatch = watch !== false && !serveOnly
