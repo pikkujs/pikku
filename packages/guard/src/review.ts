@@ -1,5 +1,5 @@
 import type { AgentRunnerService } from '@pikku/core/services'
-import { getSingletonServices } from '@pikku/core/state'
+import { getSingletonServices } from '@pikku/core/internal/state'
 import {
   reviewText,
   scrub,

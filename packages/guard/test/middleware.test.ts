@@ -6,7 +6,7 @@ import {
   LocalVariablesService,
   type AgentRunnerService,
 } from '@pikku/core/services'
-import { setSingletonServices } from '@pikku/core/state'
+import { setSingletonServices } from '@pikku/core/internal/state'
 import { guardAgentMiddleware, review } from '../src/index.js'
 
 const variables = new LocalVariablesService()
