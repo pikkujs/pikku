@@ -121,7 +121,7 @@ describe('the starter template source', () => {
       'config',
       '--file',
       '.gitmodules',
-      'submodule.recipes/starter-template.url'
+      'submodule.templates/starter.url'
     )
     assert.equal(
       url,
