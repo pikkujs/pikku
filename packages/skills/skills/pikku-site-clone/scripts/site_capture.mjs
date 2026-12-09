@@ -2179,6 +2179,8 @@ export async function summariseBehaviour(out, root, recs, siblings = []) {
 export function extractContentInPage() {
   const root = document.querySelector('main') || document.body
   const SKIP = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'SVG', 'TEMPLATE', 'IFRAME', 'NAV', 'HEADER', 'FOOTER', 'SELECT', 'TEXTAREA'])
+  // A header, footer or menu built from divs, and the labels of a form, are the frame's wording (messages), not page content.
+  const chrome = (el) => ['banner', 'contentinfo', 'navigation'].includes(el.getAttribute('role') || '') || el.tagName.toUpperCase() === 'LABEL'
   const hidden = (el) => {
     if (el.getAttribute('aria-hidden') === 'true' || el.hidden) return true
     const style = getComputedStyle(el)
@@ -2220,7 +2222,7 @@ export function extractContentInPage() {
   const BLOCKS = 'h1,h2,h3,h4,h5,h6,p,ul,ol,div,section,article,figure,blockquote,table,form'
   const walk = (el) => {
     const tag = el.tagName.toUpperCase()
-    if (SKIP.has(tag) || hidden(el)) return
+    if (SKIP.has(tag) || chrome(el) || hidden(el)) return
     if (/^H[1-6]$/.test(tag)) {
       const said = text(el)
       if (said) push({ type: 'heading', level: Number(tag[1]), text: said })
@@ -2328,6 +2330,10 @@ export async function writeContent(out, opts = {}) {
       await page.goto(meta.url, { waitUntil: 'load', timeout: 30_000 }).catch(() => {})
       const found = await page.evaluate(extractContentInPage)
       await page.close()
+      const rendered = Array.isArray(meta.text) ? meta.text.join(' ') : String(meta.text ?? '')
+      const saidHere = found.blocks.reduce((sum, b) => sum + (b.markdown?.length ?? b.text?.length ?? b.items?.join('').length ?? 0), 0)
+      if (saidHere < 200 && rendered.length > 1000)
+        console.warn(`content: ${id} has ${saidHere} characters of text in its saved HTML but ${rendered.length} on the rendered page; the site builds this page with scripts, so its content/ is incomplete`)
       const blocks = found.blocks.map((block) => (block.type === 'image' ? { ...block, file: fileOf(block.src) } : block))
       const path = new URL(meta.url).pathname
       const record = { id, path, url: meta.url, title: meta.title ?? '', description: meta.description ?? '', language: found.language, blocks }

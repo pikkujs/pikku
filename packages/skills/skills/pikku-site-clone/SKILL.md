@@ -47,18 +47,22 @@ If the command says there is no browser, use the text-only route at the end.
 The capture also writes what each page says to `$REF/content/`: `index.json` lists the pages (path, title, headings,
 how many characters and pictures), and `content/pages/<id>.json` holds one page: path, title, description, language and
 its `blocks` in order (headings `{type:"heading",text}`, paragraphs `{type:"markdown",markdown}` with their links as Markdown, lists, links, buttons, pictures with their downloaded
-`file`). A capture without that folder gets it, without visiting the site again, from `node $SC content $REF`.
+`file`). A capture without that folder gets it from the saved HTML, with scripts off, by `node $SC content $REF` (the original's
+stylesheets still load from the site, so a capture of a page that hides text with scripts may keep that text).
 
 **Nobody types that content, least of all you.** It goes into the app by a script that reads these files:
 
 - Never copy page text into a dev seed (`db/<engine>-dev-seed.sql` fills only a development database, so a published
   site would be empty), into i18n messages, or into page components. Messages hold only wording the owner never edits:
-  menu labels, buttons, form labels, the footer. `pikku changes done` refuses while a file of the app (outside tests and
-  `.mocks/`) holds a sentence of the original pages.
+  menu labels, buttons, form labels, the footer. `pikku changes done` refuses while a file under `apps/`, `packages/` or `db/` (outside `.mocks/`, `__mocks__/`, `test/`,
+  `fixtures/` and `*.test.*`/`*.spec.*`) holds a run of 12 words of the original pages, even through markup or entities.
+  The capture leaves out headers, footers, menus (also built from `role=banner|contentinfo|navigation`) and form labels, because that wording belongs in messages.
 - A page you build takes its words from the function its change names, never from your own copy of them.
 - The importer is `$REF/import.ts`, a script beside the content it reads. It takes the app's base URL and, for each
-  page, block and picture, calls the API the owner area uses to create it with a stable id from the page path and block:
-  create if missing, skip when it already exists (a conflict), never update, so running it again adds only what is
+  page, block and picture, calls the API the owner area uses to create it. The generated create takes no id from the
+  caller, so every content table has a `slug` column (`unique`, built from the page path and block, such as
+  `about/2`): a second create of the same slug answers 409 `taken` and the importer moves on (for a table without a
+  natural key, list with a filter first). Create if missing, skip on conflict, never update, so running it again adds only what is
   missing and never overwrites an edit. Pictures go to the app's file storage through the file API, never into the app's
   source. Nothing in the app's code or config names the script or the reference. Run it once per environment (the
   compare's server, dev, the published site), and run it against a real database before you commit: it prints the counts.
