@@ -29,6 +29,7 @@ fn reference(dir: &Path, name: &str, file: &str, variable: &str) -> VendorRef {
             source_file: dir.join(file).to_string_lossy().into_owned(),
             vendor: "zod".into(),
             role: String::new(),
+            open_objects: Vec::new(),
         },
     }
 }
