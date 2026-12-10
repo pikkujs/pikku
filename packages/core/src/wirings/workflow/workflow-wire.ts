@@ -74,7 +74,7 @@ export const buildWorkflowWire = (
     return await steps.inlineStep(stepName, rpcNameOrFn, dataOrOptions)
   },
 
-  sleep: async (stepName: string, duration: string | number) => {
+  sleep: async (stepName: string, duration: string) => {
     steps.verifyStepName(stepName)
     await steps.sleepStep(stepName, getDurationInMilliseconds(duration))
   },

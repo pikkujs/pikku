@@ -21,6 +21,7 @@
     "test/wirings/agent/agent-middleware.types.test.ts",
     "test/wirings/webhook/define-outgoing-webhook.test.ts",
     "test/platform-services.types.test.ts",
-    "test/collections/define-collections.types.test.ts"
+    "test/collections/define-collections.types.test.ts",
+    "test/wirings/workflow/workflow-sleep.types.test.ts"
   ]
 }

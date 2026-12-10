@@ -264,7 +264,7 @@ describe('a workflow run keeps one trace', () => {
       } as never)
       h.register('a', h.ok())
       h.defineDsl('flow', async (w) => {
-        await w.sleep('Nap', 1000)
+        await w.sleep('Nap', '1s')
         await w.do('A', 'a', {})
       })
       const runId = await h.start('flow', {}, wire)

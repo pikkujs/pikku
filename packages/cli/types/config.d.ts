@@ -842,11 +842,6 @@ export type PikkuCLIInput = {
     >
   }
 
-  workflows?: {
-    orchestratorQueue?: string
-    workerQueue?: string
-  }
-
   /**
    * The targets a run can point at, by name. Not under `scenarios` — a scenario
    * suite is one thing that runs against an environment, and a virtual user is
