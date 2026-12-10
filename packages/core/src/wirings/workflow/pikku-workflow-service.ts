@@ -71,10 +71,10 @@ import {
   WorkflowStepSupersededError,
 } from './workflow-errors.js'
 import type {
-  RunContext,
   WorkflowRunEngine,
   WorkflowRunExtension,
 } from './workflow-run-engine.types.js'
+import { RunContexts } from './workflow-run-contexts.js'
 import { resolveWorkflowMeta } from './workflow-meta-resolver.js'
 import { storeWorkflowVersion } from './workflow-version-store.js'
 import {
@@ -151,43 +151,7 @@ import {
 export abstract class PikkuWorkflowService implements WorkflowService {
   private runExtension?: WorkflowRunExtension
 
-  private runContexts = new Map<string, RunContext>()
-
-  private contextFor(runId: string): RunContext {
-    let context = this.runContexts.get(runId)
-    if (!context) {
-      context = { activeExecutions: 0, ordinals: new Map() }
-      this.runContexts.set(runId, context)
-    }
-    return context
-  }
-
-  private releaseContext(runId: string): void {
-    const context = this.runContexts.get(runId)
-    if (!context) return
-    if (context.activeExecutions > 0) return
-    this.runContexts.delete(runId)
-  }
-
-  private enterExecution(runId: string): RunContext {
-    const context = this.contextFor(runId)
-    context.activeExecutions++
-    return context
-  }
-
-  private exitExecution(runId: string): void {
-    const context = this.runContexts.get(runId)
-    if (!context) return
-    if (context.activeExecutions > 0) {
-      context.activeExecutions--
-    }
-    if (context.activeExecutions === 0) {
-      context.replay = undefined
-      context.ordinals = new Map()
-      context.lastStep = undefined
-    }
-    this.releaseContext(runId)
-  }
+  private readonly runContexts = new RunContexts()
 
   /** Undefined until singleton services exist: the constructor wires queues before they do. */
   protected get logger() {
@@ -266,14 +230,14 @@ export abstract class PikkuWorkflowService implements WorkflowService {
   }
 
   public registerInlineRun(runId: string): void {
-    this.contextFor(runId).inline = true
+    this.runContexts.contextFor(runId).inline = true
   }
 
   public unregisterInlineRun(runId: string): void {
     const context = this.runContexts.get(runId)
     if (!context) return
     context.inline = undefined
-    this.releaseContext(runId)
+    this.runContexts.release(runId)
   }
 
   public async registerWorkflowVersions(): Promise<void> {
@@ -377,7 +341,7 @@ export abstract class PikkuWorkflowService implements WorkflowService {
     )
     if (WORKFLOW_TERMINAL_STATES.has(status)) {
       this.runExtension?.detachRunContext(id)
-      this.releaseContext(id)
+      this.runContexts.release(id)
       await forgetRunLeases(this.leaseService, [id])
     }
   }
@@ -1058,7 +1022,7 @@ export abstract class PikkuWorkflowService implements WorkflowService {
   }
 
   private async beginReplay(runId: string): Promise<void> {
-    const context = this.enterExecution(runId)
+    const context = this.runContexts.enter(runId)
     context.ordinals = new Map()
     context.lastStep = undefined
     context.replay = {}
@@ -1069,7 +1033,7 @@ export abstract class PikkuWorkflowService implements WorkflowService {
   }
 
   private endReplay(runId: string): void {
-    this.exitExecution(runId)
+    this.runContexts.exit(runId)
   }
 
   private async loadOrCreateStep(
@@ -1141,7 +1105,7 @@ export abstract class PikkuWorkflowService implements WorkflowService {
   }
 
   private nextStepKey(runId: string, logicalStepName: string): string {
-    const context = this.contextFor(runId)
+    const context = this.runContexts.contextFor(runId)
     const ordinal = context.ordinals.get(logicalStepName) ?? 0
     context.ordinals.set(logicalStepName, ordinal + 1)
     const stepName =
@@ -1302,7 +1266,7 @@ export abstract class PikkuWorkflowService implements WorkflowService {
     data: any,
     rpcService: PikkuRPC
   ): Promise<void> {
-    this.enterExecution(runId)
+    this.runContexts.enter(runId)
     try {
       await this.executeWorkflowStepInner(
         runId,
@@ -1316,7 +1280,7 @@ export abstract class PikkuWorkflowService implements WorkflowService {
       if (!(error instanceof WorkflowStepSupersededError)) throw error
       this.logger?.warn(error.message)
     } finally {
-      this.exitExecution(runId)
+      this.runContexts.exit(runId)
     }
   }
 
