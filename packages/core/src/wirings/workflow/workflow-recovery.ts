@@ -16,6 +16,7 @@ import {
   SCHEDULED_STEP_PAGE_SIZE,
   SLEEP_WAKE_GRACE_MS,
 } from './workflow-constants.js'
+import type { ChildWaitingStep } from './workflow-child-recovery.js'
 import { isRunLeaseError, sweepRunLeases } from './workflow-run-lease.js'
 import type {
   StepState,
@@ -168,6 +169,51 @@ export const sweepStalledRuns = async (
         `Failed to resume stalled workflow run ${runId}: ${detail}`
     ),
   }
+}
+
+/**
+ * Settle parent steps whose child run is over, and resume their runs.
+ *
+ * A step `running` on a child counts as in flight everywhere else, so the
+ * stalled-run sweep never reaches a parent whose child settled without telling
+ * it; replay would not either, as it reads that step as still waiting.
+ */
+export const sweepSettledChildren = async (
+  findChildWaitingSteps: (
+    before: Date,
+    limit: number
+  ) => Promise<ChildWaitingStep[]>,
+  backoff: RedispatchBackoff,
+  options: { stalledAfterMs?: number; limit?: number } | undefined,
+  deps: {
+    tell: (step: ChildWaitingStep) => Promise<boolean>
+    logger?: Logger
+  }
+): Promise<{ told: string[] }> => {
+  const before = new Date(
+    Date.now() - (options?.stalledAfterMs ?? DEFAULT_STALLED_RUN_MS)
+  )
+  const steps = await findChildWaitingSteps(
+    before,
+    options?.limit ?? DEFAULT_STALLED_RUN_LIMIT
+  )
+
+  const told: string[] = []
+  const now = Date.now()
+  for (const step of steps) {
+    if (!backoff.isEligible(step.runId, now)) continue
+    backoff.note(step.runId, now)
+    try {
+      if (await deps.tell(step)) told.push(step.runId)
+    } catch (err) {
+      deps.logger?.error(
+        `Failed to settle step '${step.stepName}' of workflow run ${step.runId} from its child ${step.childRunId}: ${
+          err instanceof Error ? err.message : String(err)
+        }`
+      )
+    }
+  }
+  return { told }
 }
 
 /**
@@ -380,6 +426,11 @@ export type WorkflowRecoveryHost = {
     limit: number,
     offset: number
   ) => Promise<ScheduledStep[]>
+  findChildWaitingSteps: (
+    before: Date,
+    limit: number
+  ) => Promise<ChildWaitingStep[]>
+  tellParentOfSettledChild: (step: ChildWaitingStep) => Promise<boolean>
   resumeWorkflow: (runId: string) => Promise<void>
   wakeSleep: (runId: string, stepId: string) => Promise<void>
   rearmSleep: (
@@ -501,6 +552,28 @@ export class WorkflowRecovery {
           logger: this.logger,
         }
       )
+      const { told } = await sweepSettledChildren(
+        host.findChildWaitingSteps,
+        this.backoff,
+        {
+          stalledAfterMs: startup
+            ? 0
+            : (options.stalledAfterMs ?? DEFAULT_RECOVERY_STALLED_MS),
+        },
+        {
+          // Under the run's lease, as every other write recovery makes to a
+          // run is: a pass working the run is the one to see its child end.
+          tell: async (step) => {
+            let settled = false
+            await this.driveUnlessOwned(step.runId, async () => {
+              settled = await host.tellParentOfSettledChild(step)
+              if (settled) await host.resumeWorkflow(step.runId)
+            })
+            return settled
+          },
+          logger: this.logger,
+        }
+      )
       const { resumed } = await this.recoverStalledRuns({
         stalledAfterMs: startup
           ? 0
@@ -516,11 +589,12 @@ export class WorkflowRecovery {
           rearmed.length +
           scheduled.redispatched.length +
           resumed.length +
+          told.length +
           redispatched.length >
         0
       ) {
         this.logger?.info(
-          `Workflow recovery: ${woken.length} sleeps woken, ${rearmed.length} re-armed, ${scheduled.redispatched.length} steps re-dispatched, ${resumed.length} stalled runs and ${redispatched.length} undispatched runs resumed`
+          `Workflow recovery: ${woken.length} sleeps woken, ${rearmed.length} re-armed, ${scheduled.redispatched.length} steps re-dispatched, ${resumed.length} stalled runs, ${told.length} parents of settled children and ${redispatched.length} undispatched runs resumed`
         )
       }
     }

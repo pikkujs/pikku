@@ -93,6 +93,10 @@ import {
   recordApprovalDecision,
   type ApprovalStore,
 } from './workflow-approval.js'
+import {
+  tellParentOfSettledChild,
+  type ChildWaitingStep,
+} from './workflow-child-recovery.js'
 import { auditApprovalDecision } from './workflow-approval-audit.js'
 import { recordSuspension, suspendStepNameFor } from './workflow-suspend.js'
 import {
@@ -687,6 +691,17 @@ export abstract class PikkuWorkflowService implements WorkflowService {
   }
 
   /**
+   * Steps `running` on a child run, untouched since before `before`. Returns
+   * nothing by default, for a store that cannot express the query.
+   */
+  protected async findChildWaitingSteps(
+    _before: Date,
+    _limit: number
+  ): Promise<ChildWaitingStep[]> {
+    return []
+  }
+
+  /**
    * Steps parked on `scheduled` on a live run, oldest first, a page at a time.
    * Returns nothing by default, for a store whose runs die with the process.
    */
@@ -705,6 +720,8 @@ export abstract class PikkuWorkflowService implements WorkflowService {
     findStalledRunIds: (before, limit) => this.findStalledRunIds(before, limit),
     findUndispatchedSteps: this.findUndispatchedSteps.bind(this),
     findScheduledSteps: this.findScheduledSteps.bind(this),
+    findChildWaitingSteps: this.findChildWaitingSteps.bind(this),
+    tellParentOfSettledChild: (step) => tellParentOfSettledChild(this, step),
     resumeWorkflow: (runId) => this.resumeWorkflow(runId),
     wakeSleep: this.executeWorkflowSleepCompleted.bind(this),
     rearmSleep: this.scheduleSleep.bind(this),

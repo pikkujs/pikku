@@ -1,3 +1,4 @@
+import type { ChildWaitingStep } from './workflow-child-recovery.js'
 import { PikkuWorkflowService } from './pikku-workflow-service.js'
 import { isExpectedError } from '../../errors/error-handler.js'
 import { isStepLeaseLive } from './workflow-constants.js'
@@ -368,6 +369,27 @@ export class InMemoryWorkflowService
       }
     }
     return undispatched
+  }
+
+  protected async findChildWaitingSteps(
+    before: Date,
+    limit: number
+  ): Promise<ChildWaitingStep[]> {
+    const waiting: ChildWaitingStep[] = []
+    for (const [key, step] of this.steps) {
+      if (step.status !== 'running' || !step.childRunId) continue
+      if (step.updatedAt > before) continue
+      const split = key.indexOf(':')
+      const runId = key.slice(0, split)
+      if (this.runs.get(runId)?.status !== 'running') continue
+      waiting.push({
+        runId,
+        stepName: key.slice(split + 1),
+        childRunId: step.childRunId,
+      })
+      if (waiting.length >= limit) break
+    }
+    return waiting
   }
 
   protected async findStalledRunIds(
