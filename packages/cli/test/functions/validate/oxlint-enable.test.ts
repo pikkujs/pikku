@@ -203,6 +203,7 @@ describe('mergeOxlintConfig', () => {
           '**/server.ts',
           '**/bin/**',
           '**/scripts/**',
+          '**/artifacts/**',
           '**/*.test.ts',
           '**/*.test.tsx',
           '**/*.spec.ts',
