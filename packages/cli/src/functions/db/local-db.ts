@@ -943,6 +943,48 @@ export async function devSeed(resolved: ResolvedDb): Promise<DevSeedResult> {
   return { applied: true, bytes: Buffer.byteLength(sql) }
 }
 
+/**
+ * The first table that holds a row, or undefined when the database is empty.
+ * The migration tracking table does not count: it has rows from the first
+ * migration on.
+ */
+export async function firstTableWithRows(
+  resolved: ResolvedDb
+): Promise<string | undefined> {
+  const tables = [...(await introspectSchema(resolved)).keys()].filter(
+    (t) => t.split('.').pop() !== 'sql_migrations'
+  )
+  const quote = (t: string) =>
+    t
+      .split('.')
+      .map((part) =>
+        resolved.dialect === 'mysql' ? `\`${part}\`` : `"${part}"`
+      )
+      .join('.')
+  if (resolved.dialect === 'sqlite') {
+    const db = await openSqlite(resolved, resolved.dbFile)
+    try {
+      return tables.find(
+        (t) => db.prepare(`SELECT 1 FROM ${quote(t)} LIMIT 1`).get() != null
+      )
+    } finally {
+      db.close()
+    }
+  }
+  const find = async (client: {
+    query: (sql: string) => Promise<{ rows: unknown[] }>
+  }) => {
+    for (const t of tables) {
+      const { rows } = await client.query(`SELECT 1 FROM ${quote(t)} LIMIT 1`)
+      if (rows.length) return t
+    }
+    return undefined
+  }
+  return resolved.dialect === 'mysql'
+    ? withMysqlClient(resolved, find)
+    : withPostgresClient(resolved, find)
+}
+
 export async function reset(
   resolved: ResolvedDb,
   rootDir: string

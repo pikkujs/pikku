@@ -27,6 +27,7 @@ import {
   parseDatabaseUrl,
   migrateAndCodegen,
   devSeed as runDevSeed,
+  firstTableWithRows,
   reset as runReset,
   createKysely,
 } from '../../../src/functions/db/local-db.js'
@@ -310,6 +311,15 @@ test('dev-seed applies db/sqlite-dev-seed.sql once migrate has run', async () =>
   } finally {
     db.close()
   }
+})
+
+test('a migrated database with no rows counts as empty, a seeded one names its table', async () => {
+  const resolved = resolveDb({ sqliteDb: '.pikku-runtime/dev.db' }, root, root)!
+  await migrateAndCodegen(resolved)
+  assert.equal(await firstTableWithRows(resolved), undefined)
+
+  await runDevSeed(resolved)
+  assert.equal(await firstTableWithRows(resolved), 'todos')
 })
 
 test('the dev seed refuses to run under NODE_ENV=production', async () => {
