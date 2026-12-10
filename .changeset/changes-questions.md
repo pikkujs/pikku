@@ -1,5 +1,5 @@
 ---
-'@pikku/addon-changes-cli': patch
+'@pikku/cli': patch
 ---
 
 `pikku changes` has project-level questions:
