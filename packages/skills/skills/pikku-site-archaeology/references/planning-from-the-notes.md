@@ -12,10 +12,12 @@ rules of the `pikku-changes` skill, and these on top:
   articles) is records. Running prose is one text record per page section, edited as text, with its links inside it.
   Never plan the same date, price, name or link both as a record and inside prose, and never code that swaps record
   values into captured text. You decide which repeated blocks are such lists, from `content/index.json` and a few of the
-  `content/pages/<id>.json` files; name them, with the pages they come from, in the data change.
+  `content/pages/<id>.json` files; name them, with the pages they come from, in the data change. Where one page holds
+  listings of different kinds side by side (the same event at two venues, a festival beside regular dates), say in the
+  change whether they are separate records and which field tells them apart, so the importer never merges them.
 - **Content is imported by a script, never typed and never seeded for development only.** The importer is
   `artifacts/references/<site>/import.ts`, next to the content it reads (see the pikku-site-clone skill). It takes the
-  app's base URL, creates each record through the API the owner area uses (create if missing, skip on conflict, never
+  app's base URL from `PIKKU_API_URL`, creates each record through the API the owner area uses (create if missing, skip on conflict, never
   update, so a rerun changes nothing and never overwrites an edit; the data change gives each content table a unique
   `slug` from page path and block, because a create takes no id and only a unique key can conflict) and uploads photos to file storage. No app code or
   config names it. No change writes page text into

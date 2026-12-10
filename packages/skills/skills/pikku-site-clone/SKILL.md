@@ -59,7 +59,7 @@ stylesheets still load from the site, so a capture of a page that hides text wit
   The capture leaves out headers, footers, menus (also built from `role=banner|contentinfo|navigation`) and form labels, because that wording belongs in messages.
 - A page you build takes its words from the function its change names, never from your own copy of them.
 - The importer is `$REF/import.ts`, a script beside the content it reads (find `content/` from `import.meta.dir`, not from
-  the working directory). It takes the app's base URL as its last argument and, for each page, block and picture, calls
+  the working directory). It reads the app's base URL from `PIKKU_API_URL` (a published site's address goes in the same variable) and, for each page, block and picture, calls
   the API the owner area uses. The generated create takes no id from the caller, so every content table has a `slug`
   column (`unique`, built from the page path and block, such as `about/2`) and the importer first looks the record up by
   slug (`listCollection<Table>` with a filter on `slug`; leave it filterable). If it exists it moves on; otherwise it
