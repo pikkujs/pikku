@@ -229,7 +229,7 @@ const DEFAULT_WAIVE: Omit<WorkflowApprovalOptions, 'schema'> = {
 }
 /** A person's answer to a waiver: `waive: false` keeps the finding failing. */
 const WAIVE_DECISION = z.object({ waive: z.boolean() })
-const ANSWER = z.object({ answer: z.string() })
+const ANSWER = z.object({ answer: z.string().min(1) })
 
 const isGate = (entry: unknown): entry is PikkuHarnessGate =>
   typeof entry === 'object' &&
@@ -294,7 +294,7 @@ const validate = (
       throw new Error(`Gate name ${gate.name} is kept for the engine`)
     names.add(gate.name)
   }
-  const tries = policy?.tries ?? DEFAULT_TRIES
+  const tries = policy?.tries ?? harness.policy?.tries ?? DEFAULT_TRIES
   if (!Number.isInteger(tries) || tries < 1)
     throw new Error(`Harness ${harness.name} needs tries of 1 or more`)
 }
@@ -462,7 +462,7 @@ export const runHarness = async (
       `runHarness runs only in a harness run: start the workflow with the wire { type: '${HARNESS_RUN}' }, not '${run.wire?.type}'`
     )
   const changeId = options.changeId ?? run.id
-  const tries = policy?.tries ?? DEFAULT_TRIES
+  const tries = policy?.tries ?? harness.policy?.tries ?? DEFAULT_TRIES
   const stopOnRepeat = policy?.stopOnRepeat ?? true
   const feedbackMaxChars = policy?.feedbackMaxChars ?? 6000
   const scratchRoot =
@@ -670,7 +670,7 @@ export const runHarness = async (
     if (!harness.writes) return []
     const allowed = allowedBy([
       ...harness.writes,
-      ...[...gates, ...late].flatMap((gate) => gate.writes),
+      ...gates.flatMap((gate) => gate.writes),
     ])
     const check = record(
       `attempt-${attempt}:${WRITES}`,
@@ -1011,10 +1011,10 @@ export const runHarness = async (
     }
     if (outcome === 'needs-answer' && policy?.ask) {
       const answer = await askQuestion(attempt, said, policy.ask)
-      if (answer !== undefined) {
+      if (answer?.trim()) {
         asked++
         previousKey = undefined
-        feedback = `The person answered:\n${answer}`
+        feedback = `The person answered:\n${redact(answer).slice(0, feedbackMaxChars)}`
         feedbackHistory.push(feedback)
         continue
       }

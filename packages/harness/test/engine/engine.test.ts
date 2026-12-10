@@ -1441,10 +1441,10 @@ describe('afterGates', () => {
       name: 'writer',
       description: 'writes a file',
       failOn: 'high',
-      writes: ['out/**'],
       afterGates: true,
       func: async (_services, _data, { gate }) => {
-        await writeFile(join(gate.worktree, 'stray.txt'), 'x')
+        await mkdir(join(gate.worktree, 'out'), { recursive: true })
+        await writeFile(join(gate.worktree, 'out', 'x'), 'x')
         return []
       },
     })
@@ -1455,6 +1455,21 @@ describe('afterGates', () => {
     )
     assert.equal(result.status, 'infra')
     assert.equal(result.infra?.gate, 'writer')
+  })
+})
+
+describe('a harness declares its tries', () => {
+  test('harness.policy.tries is used when the caller gives none', async () => {
+    const repo = await changesetRepo()
+    const failing = scriptedGate('lint', (call) => [finding(`problem ${call}`)])
+    const agent = scriptedAgent(repo, [{}, {}, {}, {}, {}]).agent
+    const { result } = await run(
+      repo,
+      { name: 'declared', gates: [failing.gate], policy: { tries: 2 } },
+      agent
+    )
+    assert.equal(result.status, 'gave-up')
+    assert.equal(result.attempts, 2)
   })
 })
 
@@ -1554,6 +1569,47 @@ describe('policy.ask', () => {
     assert.equal(result.attempts, 1)
     assert.equal(calls.length, 1)
     assert.equal(doneCalls(), 0)
+  })
+
+  test('an answer is redacted and capped before the agent reads it', async () => {
+    const { agent, calls } = asking()
+    const { run } = await askedRun(
+      scriptedGate('lint', () => []),
+      { tries: 2, ask: ASK, feedbackMaxChars: 40 },
+      agent
+    )
+    await run.run()
+    const token = 'ghp_' + 'a'.repeat(36)
+    await run.service.approveStep(
+      run.runId,
+      'attempt-1:ask: Which colour? Blue or red',
+      { answer: `use ${token} then ${'x'.repeat(200)}` },
+      { userId: 'starter' } as never
+    )
+    await run.replay()
+    await run.output()
+    const feedback = calls[1]!.feedback!
+    assert.ok(!feedback.includes(token))
+    assert.ok(feedback.length <= 'The person answered:\n'.length + 40)
+  })
+
+  test('an empty answer is no answer: the run ends needs-answer and the agent is not run again', async () => {
+    const { agent, calls } = asking()
+    const { run } = await askedRun(
+      scriptedGate('lint', () => []),
+      { tries: 2, ask: ASK },
+      agent
+    )
+    await run.run()
+    await run.service.approveStep(
+      run.runId,
+      'attempt-1:ask: Which colour? Blue or red',
+      { answer: '   ' },
+      { userId: 'starter' } as never
+    )
+    await run.replay()
+    assert.equal((await run.output()).status, 'needs-answer')
+    assert.equal(calls.length, 1)
   })
 
   test('without policy.ask needs-answer ends the run', async () => {

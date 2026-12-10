@@ -41,11 +41,17 @@ export const pikkuHarnessGate = <Services = any>(config: {
   workflowTimeout?: string
   /** The check. Returns its findings; an empty list passes. */
   func: PikkuHarnessGate<Services>['func']
-}): PikkuHarnessGate<Services> => ({
-  ...config,
-  writes: config.writes ?? ['.pikku/**'],
-  with: withFailOn(config.name),
-})
+}): PikkuHarnessGate<Services> => {
+  if (config.afterGates && config.writes?.length)
+    throw new Error(
+      `Gate ${config.name} runs after the others and cannot declare writes`
+    )
+  return {
+    ...config,
+    writes: config.writes ?? (config.afterGates ? [] : ['.pikku/**']),
+    with: withFailOn(config.name),
+  }
+}
 
 /**
  * A gate decided by a model that reads the change with `goal`. Read by the
