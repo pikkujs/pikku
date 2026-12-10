@@ -200,6 +200,49 @@ describe('KyselyWorkflowService — step transition round-trips', () => {
   }
 })
 
+describe('KyselyWorkflowService — a new attempt is not the old attempt’s child', () => {
+  test('a retry after a failure starts with no child run', async () => {
+    const runId = await seedRun()
+    const step = await service.insertStepState(runId, 's1', 'child-flow', {})
+    await service.setStepChildRunId(step.stepId, 'first-attempt-child')
+    await service.setStepError(step.stepId, new Error('child failed'))
+
+    await service.createRetryAttempt(step.stepId, 'pending')
+
+    assert.equal(
+      (await service.getStepState(runId, 's1')).childRunId,
+      undefined,
+      'the retry would be taken for a step that is already waiting on a child'
+    )
+  })
+
+  test('taking a step back from a lapsed lease starts with no child run', async () => {
+    const runId = await seedRun()
+    const step = await service.insertStepState(runId, 's1', 'rpc.fn', {})
+    await (service as any).claimStepForExecution(runId, 's1', 'rpc.fn', -1_000)
+    await service.setStepChildRunId(step.stepId, 'dead-worker-child')
+
+    await (service as any).claimStepForExecution(runId, 's1', 'rpc.fn', 60_000)
+
+    assert.equal(
+      (await service.getStepState(runId, 's1')).childRunId,
+      undefined
+    )
+  })
+
+  test('a step that is only waiting keeps its child run', async () => {
+    const runId = await seedRun()
+    const step = await service.insertStepState(runId, 's1', 'child-flow', {})
+    await service.setStepChildRunId(step.stepId, 'child-run')
+    await service.setStepResult(step.stepId, 'done')
+
+    assert.equal(
+      (await service.getStepState(runId, 's1')).childRunId,
+      'child-run'
+    )
+  })
+})
+
 describe('KyselyWorkflowService — a step read carries its child run', () => {
   test('getStepState returns the child run a step was linked to', async () => {
     const runId = await seedRun()

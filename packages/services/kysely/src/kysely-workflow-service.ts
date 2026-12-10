@@ -477,6 +477,7 @@ export class KyselyWorkflowService extends PikkuWorkflowService {
         status,
         result: null,
         error: null,
+        childRunId: null,
         currentAttempt: attempt,
         updatedAt: new Date(),
       })
@@ -655,6 +656,7 @@ export class KyselyWorkflowService extends PikkuWorkflowService {
           status: 'running',
           result: null,
           error: null,
+          childRunId: null,
           currentAttempt: attempt,
           leaseExpiresAt: leaseUntil(now, leaseMs),
           updatedAt: new Date(),
