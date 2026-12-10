@@ -1,0 +1,200 @@
+{
+ "id": "women-s-circle",
+ "url": "https://www.wildwomanreborn.com/women-s-circle",
+ "status": 200,
+ "redirects": [],
+ "headers": {
+  "server": "cloudflare",
+  "strict-transport-security": "max-age=31556952",
+  "cache-control": "public,max-age=0,must-revalidate",
+  "link": "<https://static.parastorage.com/>; rel=preconnect; crossorigin, <https://static.parastorage.com/>; rel=preconnect, <https://static.wixstatic.com/>; rel=preconnect; crossorigin, <https://static.wixstatic.com/>; rel=preconnect, <https://siteassets.parastorage.com>; rel=preconnect; crossorigin"
+ },
+ "setsCookies": [
+  "ssr-caching",
+  "client-session-bind",
+  "server-session-bind",
+  "__cf_bm"
+ ],
+ "lang": "en",
+ "fonts": [
+  "helvetica-w01-light 400 normal",
+  "montserrat 400 normal",
+  "montserrat 700 normal",
+  "playfair-display-v2 700 normal",
+  "playfair-display-v2 400 normal",
+  "helvetica-w01-bold 400 normal",
+  "helvetica-w01-roman 400 normal"
+ ],
+ "media": [],
+ "forms": [],
+ "motion": [
+  {
+   "example": "div.uZIV9d",
+   "transition": "all 0.3s ease",
+   "count": 6
+  },
+  {
+   "example": "p#comp-k0xulqjf0label.wGxoBM",
+   "transition": "color 0.4s ease",
+   "count": 15
+  },
+  {
+   "example": "div#comp-m6gidpj6.N8MGzv._v6ohL",
+   "animation": "motion-fadeIn, motion-expandIn 1.2s, 1.2s 1, 1",
+   "count": 1
+  },
+  {
+   "example": "div.twJknM.wixui-button",
+   "transition": "border-color, background-color 0.4s, 0.4s ease, ease",
+   "count": 9
+  }
+ ],
+ "storage": {
+  "local": [
+   "fedops.logger.sessionId"
+  ],
+  "session": [
+   "mpaSessionId"
+  ]
+ },
+ "paymentLinks": [],
+ "siblingLinks": [],
+ "downloads": [],
+ "languageLinks": [
+  {
+   "text": "",
+   "hreflang": "x-default",
+   "href": "https://www.wildwomanreborn.com/women-s-circle"
+  },
+  {
+   "text": "",
+   "hreflang": "en-gb",
+   "href": "https://www.wildwomanreborn.com/women-s-circle"
+  }
+ ],
+ "cookies": [
+  {
+   "name": "ssr-caching",
+   "domain": "www.wildwomanreborn.com",
+   "session": false,
+   "httpOnly": false
+  },
+  {
+   "name": "server-session-bind",
+   "domain": "www.wildwomanreborn.com",
+   "session": true,
+   "httpOnly": true
+  },
+  {
+   "name": "__cf_bm",
+   "domain": ".www.wildwomanreborn.com",
+   "session": false,
+   "httpOnly": true
+  },
+  {
+   "name": "XSRF-TOKEN",
+   "domain": ".www.wildwomanreborn.com",
+   "session": true,
+   "httpOnly": false
+  },
+  {
+   "name": "hs",
+   "domain": ".www.wildwomanreborn.com",
+   "session": true,
+   "httpOnly": true
+  },
+  {
+   "name": "svSession",
+   "domain": ".www.wildwomanreborn.com",
+   "session": false,
+   "httpOnly": true
+  },
+  {
+   "name": "consent-policy",
+   "domain": ".wildwomanreborn.com",
+   "session": false,
+   "httpOnly": false
+  },
+  {
+   "name": "bSession",
+   "domain": ".www.wildwomanreborn.com",
+   "session": false,
+   "httpOnly": false
+  }
+ ],
+ "accessibility": "- region \"top of page\"\n- button \"Skip to Main Content\"\n- banner:\n  - img \"Wild Woman Reborn Logo\"\n  - paragraph:\n    - link \"Wild Woman\":\n      - /url: https://www.wildwomanreborn.com\n  - paragraph:\n    - link \"Reborn\":\n      - /url: https://www.wildwomanreborn.com\n  - list \"Social Bar\":\n    - listitem:\n      - link \"Threads\":\n        - /url: https://www.threads.com/@wild_woman_reborn\n        - img \"Threads\"\n    - listitem:\n      - link \"Instagram\":\n        - /url: https://www.instagram.com/wild_woman_reborn\n        - img \"Instagram\"\n    - listitem:\n      - link \"Facebook\":\n        - /url: https://www.facebook.com/WildWomanReborn\n        - img \"Facebook\"\n  - navigation \"Site\":\n    - list:\n      - listitem:\n        - link \"Home\":\n          - /url: https://www.wildwomanreborn.com\n          - paragraph: Home\n      - listitem:\n        - link \"Coaching\":\n          - /url: https://www.wildwomanreborn.com/coaching\n          - paragraph: Coaching\n      - listitem:\n        - link \"Events\":\n          - /url: https://www.wildwomanreborn.com/events\n          - paragraph: Events\n        - button \"More Events pages\":\n          - img\n      - listitem:\n        - link \"Online\":\n          - /url: https://www.wildwomanreborn.com/cources\n          - paragraph: Online\n      - listitem:\n        - link \"About\":\n          - /url: https://www.wildwomanreborn.com/about\n          - paragraph: About\n- main:\n  - img \"Calm indoor space set up for a women’s circle with floor mats, candles, and a central focal point for group gathering\"\n  - heading \"Embodiment Circle\" [level=1]\n  - paragraph: \"Step into a sacred, supportive space for those living in a female sexed body—women and anyone with female physiology — who feel called to explore the feminine within. This circle honours the lived experience of the female body: its cycles, rhythms, sensations, emotional landscapes, and deep inner wisdom.\"\n  - paragraph\n  - paragraph: The Wild Woman’s Circle is a heart-centered journey of reconnection, designed to nourish your body, mind, and spirit through practices rooted in feminine embodiment.\n  - paragraph\n  - heading \"The circle experience includes:\" [level=5]\n  - paragraph: \"Changing Themes: Each gathering explores a new theme to inspire growth, reflection, and empowerment.\"\n  - paragraph: \"Movement & Flow: Gentle, intuitive movement or breathwork to awaken your body and connect with your inner knowing.\"\n  - paragraph: \"Positive Touch & Support: Experience the power of consensual, affirming touch in a supportive space.\"\n  - paragraph: \"Authenticity: Joy, laughter, tears, softness, fierceness—whatever is true for you is welcome here.\"\n  - paragraph: \"Safety: A grounded, confidential, trauma-informed container held with clear agreements, respect, and personal responsibility.\"\n  - paragraph\n  - paragraph: Celebrate the beauty of life, the wisdom of your body, and the unique journey of the feminine. This is more than a gathering—it is a homecoming to yourself and the wild, unapologetic feminine within.\n  - paragraph\n  - heading \"Capacity:\" [level=5]\n  - paragraph: Spaces are limited to 12\n  - paragraph\n  - heading \"Language:\" [level=5]\n  - paragraph: English\n  - paragraph\n  - heading \"Room and material cost:\" [level=5]\n  - paragraph: The exchange is €30 when you reserve your place. If you need a different exchange, please reach out - your presence matters more.\n  - paragraph\n  - 'heading \"Location: MITTI for your skin&soul, Scharnhorststraße 8, 10115 Berlin\" [level=5]':\n    - text: \"Location: MITTI for your skin&soul,\"\n    - link \"Scharnhorststraße 8, 10115 Berlin\":\n      - /url: https://www.google.com/maps/place/MITTI+for+your+skin%26soul/@52.5335464,13.3713358,565m/data=!3m2!1e3!4b1!4m6!3m5!1s0x47a8517ae3380e41:0xf8fbf223ac4c9be2!8m2!3d52.5335464!4d13.3713358!16s%2Fg%2F11q1ww2nb3!5m1!1e2?entry=ttu&g_ep=EgoyMDI1MDIxOS4xIKXMDSoASAFQAw%3D%3D\n  - paragraph\n  - heading \"What to bring:\" [level=5]\n  - paragraph: A water bottle, journal and a pen\n  - paragraph: Dress preferably in layers and wear something comfy you love that you can move in\n  - paragraph\n  - heading \"Dates:\" [level=5]\n  - paragraph: As close as possible to the new moon each month\n  - paragraph: New dates for 2026 coming soon.\n  - paragraph: 19:00 - 21:00. Please arrive for 18:50.\n  - paragraph\n  - paragraph\n  - img \"A Circle Agreement Manifesto outlining shared values of consent, presence, respect, and embodied responsibility for safe and\"\n- contentinfo:\n  - paragraph: Wild Woman Reborn\n  - button \"Coaching\"\n  - button \"Events\"\n  - button \"Courses\"\n  - button \"Women's Circle\"\n  - button \"About\"\n  - img \"Wild Woman Reborn Logo\"\n  - paragraph:\n    - link \"Joanna\":\n      - /url: https://www.wildwomanreborn.com\n  - paragraph: Bauer-Savage\n  - paragraph: Contact\n  - paragraph: Joanna Bauer-Savage\n  - paragraph:\n    - text: \"Email:\"\n    - link \"joanna@wildwomanreborn.com\":\n      - /url: mailto:joanna@wildwomanreborn.com\n  - paragraph: Legal\n  - link \"Impressum\":\n    - /url: https://www.wildwomanreborn.com/impressum\n  - link \"Terms of Use\":\n    - /url: https://www.wildwomanreborn.com/terms\n  - link \"Privacy Policy\":\n    - /url: https://www.wildwomanreborn.com/privacy-policy\n  - link \"Medical Disclaimer\":\n    - /url: https://www.wildwomanreborn.com/medical-disclaimer\n  - paragraph:\n    - 'link \"Link to medical website: https://joannabauersavage.com\"':\n      - /url: https://joannabauersavage.com\n  - paragraph\n  - paragraph: © 2026 Wild Woman Reborn. All rights reserved.\n- region \"bottom of page\"",
+ "interactions": [],
+ "actions": [],
+ "submits": [],
+ "frames": [],
+ "hosts": {
+  "www.wildwomanreborn.com": {
+   "requests": 7,
+   "types": {
+    "document": 1,
+    "script": 1,
+    "fetch": 2,
+    "xhr": 3
+   },
+   "thirdParty": false,
+   "page": true
+  },
+  "static.wixstatic.com": {
+   "requests": 6,
+   "types": {
+    "image": 6
+   },
+   "thirdParty": true,
+   "page": true
+  },
+  "static.parastorage.com": {
+   "requests": 131,
+   "types": {
+    "font": 6,
+    "script": 96,
+    "other": 9,
+    "fetch": 20
+   },
+   "thirdParty": true,
+   "page": true
+  },
+  "frog.wix.com": {
+   "requests": 12,
+   "types": {
+    "ping": 9,
+    "image": 1,
+    "fetch": 2
+   },
+   "thirdParty": true,
+   "page": true
+  },
+  "panorama.wixapps.net": {
+   "requests": 6,
+   "types": {
+    "ping": 3,
+    "fetch": 3
+   },
+   "thirdParty": true,
+   "page": true
+  },
+  "siteassets.parastorage.com": {
+   "requests": 10,
+   "types": {
+    "other": 4,
+    "fetch": 6
+   },
+   "thirdParty": true,
+   "page": true
+  },
+  "browser.sentry-cdn.com": {
+   "requests": 2,
+   "types": {
+    "script": 2
+   },
+   "thirdParty": true,
+   "page": true
+  }
+ },
+ "console": [],
+ "scriptErrors": []
+}

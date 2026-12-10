@@ -1,0 +1,12 @@
+---
+type: note
+title: Applications and registration
+---
+
+# Applications and registration
+
+- `/application-wwr-course`: Required first and last names (text), email (email), phone (telephone with country-code picker), city/time zone (text), a field labelled Short answer (text) and motivation (long text). The page marks previous work together (Yes/No checkboxes) and English proficiency (dropdown) as required. The dropdown offers Yes; I’m not sure; and No, I would be interested in future offerings in German. Empty Submit shows inline errors and a prompt to choose an option. No valid submission was made; receipt wording was not seen. The page promises a personal email to arrange a free, non-binding Zoom call.
+- `/events-2-old`: The linked Shapeshifter application is the owner's Google Form. It requires email, first name, last name, Wheel of Consent familiarity (know it very well; familiar with the essentials; unfamiliar but have done other consent work; know little about consent), temple experience, ability to respect boundaries, conscious sexuality training, relevant trauma/mental health/psychiatric-medication information, agreement to attend sober (Yes, I agree / No) and where the applicant heard about the event. The experience, boundaries, training and sensitive answer are long text; referral is short text. Required fields were visible; no valid submission or receipt was seen. The introduction promises a confirmation and payment link by email after review. The Google sign-in and reCAPTCHA are service controls, not applicant answers.
+- `/coaching` and `/lifecoaching`: TidyCal opens a Berlin-time calendar and time choices for a free 15-minute discovery call. Fields after choosing a time and the receipt were not seen. `/webinar-registration` links to a separate TidyCal booking for Wechselkraft; its fields and receipt were not seen.
+- The ticket pages send visitors to external checkout. Shadows of Desire showed contact and billing fields, a country selector, and card and PayPal choices on ThriveCart. No orders were placed. Eventbrite's Magdalena and Forces of Attraction pages reported ended events. Ängsbacka sells its own festival tickets.
+- `/women-s-circle`, `/confirmation-women-s-circle`, `/newsletter-submission`, `/reviews` and `/about-5`: No local booking, signup, review or contact form was seen on these pages. Preserve the observed pages and links without assuming an unseen entry flow.

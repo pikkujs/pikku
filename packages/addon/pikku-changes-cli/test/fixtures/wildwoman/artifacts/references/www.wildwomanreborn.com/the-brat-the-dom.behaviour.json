@@ -1,0 +1,219 @@
+{
+ "id": "the-brat-the-dom",
+ "url": "https://www.wildwomanreborn.com/the-brat-the-dom",
+ "status": 200,
+ "redirects": [],
+ "headers": {
+  "server": "cloudflare",
+  "strict-transport-security": "max-age=31556952",
+  "cache-control": "public,max-age=0,must-revalidate",
+  "link": "<https://static.parastorage.com/>; rel=preconnect; crossorigin, <https://static.parastorage.com/>; rel=preconnect, <https://static.wixstatic.com/>; rel=preconnect; crossorigin, <https://static.wixstatic.com/>; rel=preconnect, <https://siteassets.parastorage.com>; rel=preconnect; crossorigin"
+ },
+ "setsCookies": [
+  "ssr-caching",
+  "client-session-bind",
+  "server-session-bind",
+  "__cf_bm"
+ ],
+ "lang": "en",
+ "fonts": [
+  "avenir-lt-w01_35-light1475496 400 normal",
+  "helvetica-w01-light 400 normal",
+  "montserrat 400 normal",
+  "montserrat 700 normal",
+  "playfair-display-v2 700 normal",
+  "playfair-display-v2 400 normal"
+ ],
+ "media": [],
+ "forms": [],
+ "motion": [
+  {
+   "example": "div.uZIV9d",
+   "transition": "all 0.3s ease",
+   "count": 6
+  },
+  {
+   "example": "p#comp-k0xulqjf0label.wGxoBM",
+   "transition": "color 0.4s ease",
+   "count": 15
+  },
+  {
+   "example": "a.StylableButton2545352419__root.StylableButton2545352419__forcedColorsBackground",
+   "transition": "all, visibility 0.2s, 0s ease, ease",
+   "count": 4
+  },
+  {
+   "example": "div.twJknM.wixui-button",
+   "transition": "border-color, background-color 0.4s, 0.4s ease, ease",
+   "count": 9
+  }
+ ],
+ "storage": {
+  "local": [
+   "fedops.logger.sessionId"
+  ],
+  "session": [
+   "mpaSessionId"
+  ]
+ },
+ "paymentLinks": [
+  {
+   "host": "joannabauersavage.thrivecart.com",
+   "href": "https://joannabauersavage.thrivecart.com/brat-and-the-dom/",
+   "text": "Tickets"
+  }
+ ],
+ "siblingLinks": [],
+ "downloads": [],
+ "languageLinks": [
+  {
+   "text": "",
+   "hreflang": "x-default",
+   "href": "https://www.wildwomanreborn.com/the-brat-the-dom"
+  },
+  {
+   "text": "",
+   "hreflang": "en-gb",
+   "href": "https://www.wildwomanreborn.com/the-brat-the-dom"
+  }
+ ],
+ "cookies": [
+  {
+   "name": "ssr-caching",
+   "domain": "www.wildwomanreborn.com",
+   "session": false,
+   "httpOnly": false
+  },
+  {
+   "name": "server-session-bind",
+   "domain": "www.wildwomanreborn.com",
+   "session": true,
+   "httpOnly": true
+  },
+  {
+   "name": "__cf_bm",
+   "domain": ".www.wildwomanreborn.com",
+   "session": false,
+   "httpOnly": true
+  },
+  {
+   "name": "XSRF-TOKEN",
+   "domain": ".www.wildwomanreborn.com",
+   "session": true,
+   "httpOnly": false
+  },
+  {
+   "name": "hs",
+   "domain": ".www.wildwomanreborn.com",
+   "session": true,
+   "httpOnly": true
+  },
+  {
+   "name": "svSession",
+   "domain": ".www.wildwomanreborn.com",
+   "session": false,
+   "httpOnly": true
+  },
+  {
+   "name": "consent-policy",
+   "domain": ".wildwomanreborn.com",
+   "session": false,
+   "httpOnly": false
+  },
+  {
+   "name": "bSession",
+   "domain": ".www.wildwomanreborn.com",
+   "session": false,
+   "httpOnly": false
+  }
+ ],
+ "accessibility": "- region \"top of page\"\n- button \"Skip to Main Content\"\n- banner:\n  - img \"Wild Woman Reborn Logo\"\n  - paragraph:\n    - link \"Wild Woman\":\n      - /url: https://www.wildwomanreborn.com\n  - paragraph:\n    - link \"Reborn\":\n      - /url: https://www.wildwomanreborn.com\n  - list \"Social Bar\":\n    - listitem:\n      - link \"Threads\":\n        - /url: https://www.threads.com/@wild_woman_reborn\n        - img \"Threads\"\n    - listitem:\n      - link \"Instagram\":\n        - /url: https://www.instagram.com/wild_woman_reborn\n        - img \"Instagram\"\n    - listitem:\n      - link \"Facebook\":\n        - /url: https://www.facebook.com/WildWomanReborn\n        - img \"Facebook\"\n  - navigation \"Site\":\n    - list:\n      - listitem:\n        - link \"Home\":\n          - /url: https://www.wildwomanreborn.com\n          - paragraph: Home\n      - listitem:\n        - link \"Coaching\":\n          - /url: https://www.wildwomanreborn.com/coaching\n          - paragraph: Coaching\n      - listitem:\n        - link \"Events\":\n          - /url: https://www.wildwomanreborn.com/events\n          - paragraph: Events\n        - button \"More Events pages\":\n          - img\n      - listitem:\n        - link \"Online\":\n          - /url: https://www.wildwomanreborn.com/cources\n          - paragraph: Online\n      - listitem:\n        - link \"About\":\n          - /url: https://www.wildwomanreborn.com/about\n          - paragraph: About\n- main:\n  - img \"ChatGPT Image Jun 29, 2026, 04_25_19 PM.png\"\n  - heading \"The Brat & The Dom\" [level=2]\n  - heading \"A guided workshop-temple hybrid for brats, doms, testing, teasing, containment and chosen surrender\" [level=5]\n  - paragraph: There is a part of us that does not surrender easily.\n  - paragraph: And there is a part of us that wants to hold what will not surrender.\n  - paragraph: The part that tests. The part that teases.\n  - paragraph: \"The part that asks: Are you really here? Can you hold me? What happens if I push?\"\n  - paragraph\n  - paragraph: And the part that answers. That stays present. That meets the resistance without collapsing, reacting or disappearing.\n  - paragraph\n  - paragraph: This is the dance between the brat and the dom.\n  - paragraph\n  - paragraph: And a brat is not someone being difficult for the sake of it.\n  - paragraph: The brat is the part of us that wants connection — deeply — but is wary, and tests before it trusts. It is the spark of resistance, play, provocation and edge that asks to be met with presence, clarity and grounded power. On the flip side, if you are not a brat, why do you not test? Not push the boundaries?\n  - paragraph\n  - paragraph: The dom is not someone who controls for the sake of it either.\n  - paragraph: The dom is the part of us that wants to hold space — steadily, consciously, without ego or force. The part that can stay present when pushed, and meet resistance with clarity rather than reaction.\n  - paragraph\n  - paragraph: When both are truly met — something else becomes possible.\n  - paragraph: Testing becomes connection. Resistance becomes chosen surrender. Control becomes trust.\n  - paragraph\n  - paragraph: This evening is an exploration of that doorway.\n  - paragraph\n  - paragraph: Not dominance and submission as fixed identities. Not gendered roles. Not performance. Not pretending.\n  - paragraph: The living, relational dance between power, play, containment, tenderness, authority, resistance and surrender.\n  - paragraph\n  - paragraph: Two parallel workshops\n  - paragraph\n  - paragraph: This evening runs as two simultaneous tracks — one for brats, one for doms. You choose your path when you book.\n  - paragraph\n  - heading \"For the Brats — held by Joanna\" [level=4]\n  - paragraph: This space is for those who feel the pull of their bratty, resistant, teasing, testing, playful or hard-to-surrender parts. Or paradoxically for those of you who are complicit, don't test or push back.\n  - paragraph\n  - paragraph: Together we'll explore what lives underneath brat energy — what it protects, what it wants, what it fears, and what it needs in order to soften.\n  - paragraph: This is not about being broken in or forced to submit.\n  - paragraph: It is about meeting the part of you that does not give in easily or that does what it is told — and discovering what becomes possible when that part is held with enough presence, clarity and care.\n  - paragraph\n  - heading \"For the Doms — held by Roja\" [level=4]\n  - paragraph: Roja is a professional BDSM femdom and brat tamer. She will hold a parallel space for those drawn to dominance, containment and grounded authority.\n  - paragraph: This space is for people curious about what it means to hold power consciously — not through ego, force or performance, but through presence, attunement, consent and responsibility.\n  - paragraph: You will explore how to meet brat energy without collapsing, reacting, overpowering or withdrawing.\n  - paragraph\n  - paragraph: Then we meet\n  - paragraph\n  - paragraph: After the separate workshops, both groups come together for guided relational exploration and temple practice.\n  - paragraph\n  - paragraph: This will be a held, structured, consent-based space. There will be invitations. There will be choice. There will be no pressure to do anything that does not feel right for you.\n  - paragraph\n  - paragraph: About this space\n  - paragraph: This is a non-binary space. All genders, bodies and identities are welcome.\n  - paragraph: This is also a non-penetrative space. The focus is not relating as performance — it is presence, power, play, nervous system, consent, relational intelligence and embodied exploration.\n  - paragraph\n  - paragraph: Is this for you?\n  - paragraph: This space is for people with previous experience in consent-based relating.\n  - paragraph: You don't need to be an expert — but this is NOT a beginner space for those completely new to boundaries, consent or relational exploration.\n  - paragraph: If you're unsure whether this is right for you, please reach out before booking.\n  ",
+ "interactions": [],
+ "actions": [
+  {
+   "text": "Tickets",
+   "href": "https://joannabauersavage.thrivecart.com/brat-and-the-dom/",
+   "step": {
+    "url": "https://joannabauersavage.thrivecart.com/brat-and-the-dom/",
+    "title": "",
+    "heading": "",
+    "text": "Sorry this event is sold out. Join my Telegram group https://t.me/+5bB3e1GxVQUzMzYy to keep up to date, get special offers and hope to see you at one soon! Joanna",
+    "choices": [],
+    "forms": [],
+    "frames": []
+   }
+  }
+ ],
+ "submits": [],
+ "frames": [],
+ "hosts": {
+  "www.wildwomanreborn.com": {
+   "requests": 7,
+   "types": {
+    "document": 1,
+    "script": 1,
+    "fetch": 2,
+    "xhr": 3
+   },
+   "thirdParty": false,
+   "page": true
+  },
+  "static.wixstatic.com": {
+   "requests": 5,
+   "types": {
+    "image": 5
+   },
+   "thirdParty": true,
+   "page": true
+  },
+  "frog.wix.com": {
+   "requests": 12,
+   "types": {
+    "ping": 9,
+    "image": 1,
+    "fetch": 2
+   },
+   "thirdParty": true,
+   "page": true
+  },
+  "panorama.wixapps.net": {
+   "requests": 7,
+   "types": {
+    "ping": 4,
+    "fetch": 3
+   },
+   "thirdParty": true,
+   "page": true
+  },
+  "siteassets.parastorage.com": {
+   "requests": 10,
+   "types": {
+    "other": 4,
+    "fetch": 6
+   },
+   "thirdParty": true,
+   "page": true
+  },
+  "static.parastorage.com": {
+   "requests": 127,
+   "types": {
+    "font": 5,
+    "script": 93,
+    "other": 9,
+    "fetch": 20
+   },
+   "thirdParty": true,
+   "page": true
+  },
+  "browser.sentry-cdn.com": {
+   "requests": 2,
+   "types": {
+    "script": 2
+   },
+   "thirdParty": true,
+   "page": true
+  }
+ },
+ "console": [],
+ "scriptErrors": []
+}

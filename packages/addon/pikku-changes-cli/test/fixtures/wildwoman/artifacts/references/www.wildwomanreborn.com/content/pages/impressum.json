@@ -1,0 +1,23 @@
+{
+ "id": "impressum",
+ "path": "/impressum",
+ "url": "https://www.wildwomanreborn.com/impressum",
+ "title": "Impressum | Wild Woman Reborn",
+ "description": "Legal notice (Impressum) with provider identification, contact details, and information in accordance with German legal requirements.",
+ "language": "en",
+ "blocks": [
+  {
+   "type": "heading",
+   "level": 2,
+   "text": "Impressum"
+  },
+  {
+   "type": "markdown",
+   "markdown": "Joanna Bauer-Savage\nWild Woman Reborn\n10115 Berlin"
+  },
+  {
+   "type": "markdown",
+   "markdown": "E-Mail: [joanna@wildwomanreborn.com](mailto:joanna@wildwomanreborn.com)\nUmsatzsteuerbefreit (Kleinunternehmerregelung)\nWir sind zur Teilnahme an einem Streitbeilegungsverfahren vor einer Verbraucherschlichtungsstelle weder verpflichtet noch bereit."
+  }
+ ]
+}

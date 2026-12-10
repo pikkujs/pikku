@@ -1,0 +1,110 @@
+{
+ "id": "reviews",
+ "path": "/reviews",
+ "url": "https://www.wildwomanreborn.com/reviews",
+ "title": "Reviews | Wild Woman Reborn",
+ "description": "",
+ "language": "en",
+ "blocks": [
+  {
+   "type": "heading",
+   "level": 1,
+   "text": "Reviews"
+  },
+  {
+   "type": "markdown",
+   "markdown": "If something we’ve explored together has touched you, supported you, challenged you, or stayed with you, I’d be deeply grateful if you shared your experience."
+  },
+  {
+   "type": "markdown",
+   "markdown": "Reviews help other people discover these spaces and decide whether they’re right for them."
+  },
+  {
+   "type": "markdown",
+   "markdown": "✨ Read what others have shared [here](https://share.google/VKBY2I4I52W9CMtsh)"
+  },
+  {
+   "type": "markdown",
+   "markdown": "Leave a Review"
+  },
+  {
+   "type": "markdown",
+   "markdown": "👉 Google [here](https://g.page/r/CR53eo0v5E7kEAE/review)"
+  },
+  {
+   "type": "markdown",
+   "markdown": "You can leave a review anonymously."
+  },
+  {
+   "type": "heading",
+   "level": 3,
+   "text": "How to Leave a Google Review Anonymously"
+  },
+  {
+   "type": "markdown",
+   "markdown": "Google requires a display name, but it does not have to be your real one."
+  },
+  {
+   "type": "list",
+   "ordered": true,
+   "items": [
+    "Open the Google review link above.",
+    "Before posting, click your profile picture in the top right corner.",
+    "Click Manage your Google Account.",
+    "Go to Personal info.",
+    "Change your displayed name to a pseudonym, for example Jo B.",
+    "Remove or change your profile photo if it identifies you.",
+    "Go back to the review page and post your review.",
+    "Afterwards, you can change your name and photo back if you like."
+   ]
+  },
+  {
+   "type": "markdown",
+   "markdown": "For extra privacy, you can also create a separate Google account just for reviews. It takes two minutes."
+  },
+  {
+   "type": "heading",
+   "level": 3,
+   "text": "Not Sure What to Write?"
+  },
+  {
+   "type": "markdown",
+   "markdown": "A few honest sentences are enough."
+  },
+  {
+   "type": "markdown",
+   "markdown": "You might share:"
+  },
+  {
+   "type": "list",
+   "ordered": false,
+   "items": [
+    "What kind of experience it was (e.g. workshop, coaching, temple)",
+    "What stood out for you",
+    "What shifted or became clearer",
+    "How the space felt",
+    "Who you would recommend it to"
+   ]
+  },
+  {
+   "type": "markdown",
+   "markdown": "There is no need to make it perfect. Your honest words are what land."
+  },
+  {
+   "type": "markdown",
+   "markdown": "Authentic is better than polished."
+  },
+  {
+   "type": "markdown",
+   "markdown": "If you’d rather share feedback privately, you’re welcome to message me directly. With your permission, I may be able to use your words anonymously as a testimonial."
+  },
+  {
+   "type": "markdown",
+   "markdown": "Thank you for helping these spaces reach the people who are looking for them."
+  },
+  {
+   "type": "markdown",
+   "markdown": "With gratitude,\nJoanna"
+  }
+ ]
+}

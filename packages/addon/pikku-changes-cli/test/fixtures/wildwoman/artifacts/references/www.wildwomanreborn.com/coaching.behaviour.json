@@ -1,0 +1,251 @@
+{
+ "id": "coaching",
+ "url": "https://www.wildwomanreborn.com/coaching",
+ "status": 200,
+ "redirects": [],
+ "headers": {
+  "server": "cloudflare",
+  "strict-transport-security": "max-age=31556952",
+  "cache-control": "public,max-age=0,must-revalidate",
+  "link": "<https://static.parastorage.com/>; rel=preconnect; crossorigin, <https://static.parastorage.com/>; rel=preconnect, <https://static.wixstatic.com/>; rel=preconnect; crossorigin, <https://static.wixstatic.com/>; rel=preconnect, <https://siteassets.parastorage.com>; rel=preconnect; crossorigin"
+ },
+ "setsCookies": [
+  "ssr-caching",
+  "client-session-bind",
+  "server-session-bind",
+  "__cf_bm"
+ ],
+ "lang": "en",
+ "fonts": [
+  "helvetica-w01-light 400 normal",
+  "montserrat 400 normal",
+  "montserrat 400 italic",
+  "montserrat 700 normal",
+  "playfair-display-v2 700 normal",
+  "playfair-display-v2 400 normal",
+  "playfair-display-v2 500 normal"
+ ],
+ "media": [],
+ "forms": [],
+ "motion": [
+  {
+   "example": "div.uZIV9d",
+   "transition": "all 0.3s ease",
+   "count": 6
+  },
+  {
+   "example": "p#comp-k0xulqjf0label.wGxoBM",
+   "transition": "color 0.4s ease",
+   "count": 18
+  },
+  {
+   "example": "a.twJknM.wixui-button",
+   "transition": "border-color, background-color 0.4s, 0.4s ease, ease",
+   "count": 12
+  }
+ ],
+ "storage": {
+  "local": [
+   "fedops.logger.sessionId"
+  ],
+  "session": [
+   "mpaSessionId"
+  ]
+ },
+ "paymentLinks": [],
+ "siblingLinks": [],
+ "downloads": [],
+ "languageLinks": [
+  {
+   "text": "",
+   "hreflang": "x-default",
+   "href": "https://www.wildwomanreborn.com/coaching"
+  },
+  {
+   "text": "",
+   "hreflang": "en-gb",
+   "href": "https://www.wildwomanreborn.com/coaching"
+  }
+ ],
+ "cookies": [
+  {
+   "name": "ssr-caching",
+   "domain": "www.wildwomanreborn.com",
+   "session": false,
+   "httpOnly": false
+  },
+  {
+   "name": "server-session-bind",
+   "domain": "www.wildwomanreborn.com",
+   "session": true,
+   "httpOnly": true
+  },
+  {
+   "name": "__cf_bm",
+   "domain": ".www.wildwomanreborn.com",
+   "session": false,
+   "httpOnly": true
+  },
+  {
+   "name": "XSRF-TOKEN",
+   "domain": ".www.wildwomanreborn.com",
+   "session": true,
+   "httpOnly": false
+  },
+  {
+   "name": "hs",
+   "domain": ".www.wildwomanreborn.com",
+   "session": true,
+   "httpOnly": true
+  },
+  {
+   "name": "svSession",
+   "domain": ".www.wildwomanreborn.com",
+   "session": false,
+   "httpOnly": true
+  },
+  {
+   "name": "consent-policy",
+   "domain": ".wildwomanreborn.com",
+   "session": false,
+   "httpOnly": false
+  },
+  {
+   "name": "bSession",
+   "domain": ".www.wildwomanreborn.com",
+   "session": false,
+   "httpOnly": false
+  }
+ ],
+ "accessibility": "- region \"top of page\"\n- button \"Skip to Main Content\"\n- banner:\n  - img \"Wild Woman Reborn Logo\"\n  - paragraph:\n    - link \"Wild Woman\":\n      - /url: https://www.wildwomanreborn.com\n  - paragraph:\n    - link \"Reborn\":\n      - /url: https://www.wildwomanreborn.com\n  - list \"Social Bar\":\n    - listitem:\n      - link \"Threads\":\n        - /url: https://www.threads.com/@wild_woman_reborn\n        - img \"Threads\"\n    - listitem:\n      - link \"Instagram\":\n        - /url: https://www.instagram.com/wild_woman_reborn\n        - img \"Instagram\"\n    - listitem:\n      - link \"Facebook\":\n        - /url: https://www.facebook.com/WildWomanReborn\n        - img \"Facebook\"\n  - navigation \"Site\":\n    - list:\n      - listitem:\n        - link \"Home\":\n          - /url: https://www.wildwomanreborn.com\n          - paragraph: Home\n      - listitem:\n        - link \"Coaching\":\n          - /url: https://www.wildwomanreborn.com/coaching\n          - paragraph: Coaching\n      - listitem:\n        - link \"Events\":\n          - /url: https://www.wildwomanreborn.com/events\n          - paragraph: Events\n        - button \"More Events pages\":\n          - img\n      - listitem:\n        - link \"Online\":\n          - /url: https://www.wildwomanreborn.com/cources\n          - paragraph: Online\n      - listitem:\n        - link \"About\":\n          - /url: https://www.wildwomanreborn.com/about\n          - paragraph: About\n- main:\n  - img \"Copy of joanna_portrait_edt-8494.jpg\"\n  - paragraph: A space to pause, understand what is unfolding, and move forward with intention.\n  - heading \"My Coaching Style\" [level=1]\n  - heading \"A grounded space for clarity, insight, and change.\" [level=6]\n  - paragraph\n  - paragraph: My coaching offers a structured and supportive container where you can explore what matters most — while staying oriented toward the change you want to create.\n  - paragraph\n  - paragraph: You bring the intention.\n  - paragraph: Together, we clarify direction, uncover patterns, and move toward practical outcomes that feel aligned and sustainable.\n  - paragraph\n  - paragraph: This work is simple in structure — and often deeper than expected.\n  - link \"Book Discovery Call\":\n    - /url: https://tidycal.com/joanna5/discoverycall\n  - heading \"How We Work Together\" [level=2]\n  - paragraph: Some clients come seeking deep reflection.\n  - paragraph: Others arrive ready for momentum and tangible results.\n  - paragraph: Both are welcome here.\n  - img \"Animas ATC Monochrome.png\"\n  - paragraph: Each session begins by defining your focus and the direction you want to explore. From there, we explore what is present — thoughts, beliefs, emotions, or patterns — and translate insight into meaningful next steps.\n  - paragraph\n  - paragraph: \"Clients often work with me to:\"\n  - list:\n    - listitem:\n      - paragraph: navigate life transitions with greater clarity\n    - listitem:\n      - paragraph: receive support while navigating new or challenging health conditions\n    - listitem:\n      - paragraph: end or transition out of relationships\n    - listitem:\n      - paragraph: explore conscious sexuality, polyamory and being non-binary\n    - listitem:\n      - paragraph: navigate spirituality and spiritual awakenings\n    - listitem:\n      - paragraph: process near death experiences, death and dying\n    - listitem:\n      - paragraph: understand recurring patterns or inner conflicts\n    - listitem:\n      - paragraph: meet shadow aspects with curiosity rather than avoidance\n    - listitem:\n      - paragraph: reconnect with authenticity, vitality, and direction\n    - listitem:\n      - paragraph: leave with grounded insights and actions they can actually implement\n  - paragraph\n  - paragraph: This work is about understanding what is asking for change — and choosing how you want to move forward.\n  - paragraph\n  - paragraph\n  - heading \"What you can expect\" [level=1]\n  - heading \"Pause. Orient. Move forward with greater awareness:\" [level=6]\n  - paragraph\n  - list:\n    - listitem:\n      - paragraph: in a warm, confidential space for honest exploration\n    - listitem:\n      - paragraph: with clear structure and grounded support\n    - listitem:\n      - paragraph: through precise questions that shift perspective\n    - listitem:\n      - paragraph: through reflection, being witnessed, and conscious action\n  - paragraph: It’s your journey — and I’m here to support you with presence, clarity, and honest inquiry.\n  - link \"Book Discovery Call\":\n    - /url: https://tidycal.com/joanna5/discoverycall\n  - img \"vialevo-compass-5063085_1280.jpg\"\n  - heading \"Pricing\" [level=2]\n  - heading \"Sliding-scale options to support accessibility\" [level=3]\n  - paragraph: I aim to keep my work accessible and inclusive. Pricing is offered on a sliding scale based on net income—please choose what feels fair and workable for you.\n  - paragraph\n  - paragraph: Income ranges apply per individual; if you share finances, use your combined average income as a guide.\n  - paragraph: If cost is a barrier, feel free to reach out—payment plans or individual arrangements are possible.\n  - paragraph\n  - paragraph: All prices are final. In line with §19 of the German VAT Act (small business regulation), VAT is not charged.\n  - heading \"Sliding Scale – Individual Sessions\" [level=3]\n  - paragraph\n  - paragraph: Net monthly income (€)\n  - paragraph\n  - paragraph: under €1,000 under €1,500 under €2,500 under €3,500 over €3,500\n  - paragraph: 60 Min.\n  - paragraph\n  - paragraph: €70\n  - paragraph: €85\n  - paragraph\n  - paragraph: €95\n  - paragraph\n  - paragraph: €120\n  - paragraph\n  - paragraph: €150\n  - paragraph: In between-session email communication is reserved for scheduling and administrative matters.\n  - heading \"“The secret to change is to focus all your energy, not on fighting the old, but building the new.” Socrates\" [level=2]\n  - paragraph: Sometimes this work naturally moves into exploring the deeper patterns that shape how we relate, choose, and respond — this is where archetypal work begins",
+ "interactions": [],
+ "actions": [
+  {
+   "text": "Book Discovery Call",
+   "href": "https://tidycal.com/joanna5/discoverycall",
+   "step": {
+    "url": "https://tidycal.com/joanna5/discoverycall",
+    "title": "15 Minute Discovery Call With Joanna - Joanna Savage Wild Woman Reborn",
+    "heading": "15 Minute Discovery Call With Joanna",
+    "text": "Tuesday, December 15th, 2026 Joanna Bauer-Savage 15 Minute Discovery Call With Joanna 15 minutes Discovery Call You’re welcome to book a 15-minute discovery call as a gentle first meeting. This is a space to: ask any questions you may have share briefly what’s bringing you here (no need for details) get a sense of what coaching is — and what it isn’t feel into whether working together is a good fit touch on possible next steps, if it feels right No preparation needed, unless you want to — a general sense is enough. This conversation is free of charge. If you can’t find a time that works for you, you’re welcome to email me at joanna@wildwomanreborn.com. If you need to cancel or reschedule, please do so at least 24 hours in advance. Show mutual availability (+01:00) CET - Berlin December SUN MON TUE WED THU FRI SAT 29 30 DEC 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 JAN 1 2 3 4 5 6 7 8 9 Tuesday 15th 16:00 16:20 16:40 POWERED BY",
+    "choices": [
+     "Joanna Bauer-Savage",
+     "Show mutual availability",
+     "Previous month",
+     "Next month",
+     "29",
+     "30",
+     "DEC 1",
+     "2",
+     "3",
+     "4",
+     "5",
+     "6",
+     "7",
+     "8",
+     "9",
+     "10",
+     "11",
+     "12",
+     "13",
+     "14",
+     "15",
+     "16",
+     "17",
+     "18",
+     "19",
+     "20",
+     "21",
+     "22",
+     "23",
+     "24",
+     "25",
+     "26",
+     "27",
+     "28",
+     "31",
+     "JAN 1",
+     "16:00",
+     "16:20",
+     "16:40",
+     "POWERED BY"
+    ],
+    "forms": [],
+    "frames": []
+   }
+  }
+ ],
+ "submits": [],
+ "frames": [],
+ "hosts": {
+  "www.wildwomanreborn.com": {
+   "requests": 7,
+   "types": {
+    "document": 1,
+    "script": 1,
+    "fetch": 2,
+    "xhr": 3
+   },
+   "thirdParty": false,
+   "page": true
+  },
+  "static.wixstatic.com": {
+   "requests": 14,
+   "types": {
+    "image": 13,
+    "fetch": 1
+   },
+   "thirdParty": true,
+   "page": true
+  },
+  "frog.wix.com": {
+   "requests": 12,
+   "types": {
+    "ping": 9,
+    "image": 1,
+    "fetch": 2
+   },
+   "thirdParty": true,
+   "page": true
+  },
+  "panorama.wixapps.net": {
+   "requests": 6,
+   "types": {
+    "ping": 3,
+    "fetch": 3
+   },
+   "thirdParty": true,
+   "page": true
+  },
+  "siteassets.parastorage.com": {
+   "requests": 10,
+   "types": {
+    "other": 4,
+    "fetch": 6
+   },
+   "thirdParty": true,
+   "page": true
+  },
+  "static.parastorage.com": {
+   "requests": 134,
+   "types": {
+    "font": 5,
+    "script": 99,
+    "other": 9,
+    "fetch": 21
+   },
+   "thirdParty": true,
+   "page": true
+  },
+  "browser.sentry-cdn.com": {
+   "requests": 2,
+   "types": {
+    "script": 2
+   },
+   "thirdParty": true,
+   "page": true
+  }
+ },
+ "console": [],
+ "scriptErrors": []
+}

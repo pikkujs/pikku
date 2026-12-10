@@ -1,0 +1,211 @@
+{
+ "id": "hedonism",
+ "url": "https://www.wildwomanreborn.com/hedonism",
+ "status": 200,
+ "redirects": [],
+ "headers": {
+  "server": "cloudflare",
+  "strict-transport-security": "max-age=31556952",
+  "cache-control": "public,max-age=0,must-revalidate",
+  "link": "<https://static.parastorage.com/>; rel=preconnect; crossorigin, <https://static.parastorage.com/>; rel=preconnect, <https://static.wixstatic.com/>; rel=preconnect; crossorigin, <https://static.wixstatic.com/>; rel=preconnect, <https://siteassets.parastorage.com>; rel=preconnect; crossorigin"
+ },
+ "setsCookies": [
+  "ssr-caching",
+  "client-session-bind",
+  "server-session-bind",
+  "__cf_bm"
+ ],
+ "lang": "en",
+ "fonts": [
+  "helvetica-w01-light 400 normal",
+  "montserrat 400 normal",
+  "montserrat 700 normal",
+  "playfair-display-v2 400 normal"
+ ],
+ "media": [],
+ "forms": [],
+ "motion": [
+  {
+   "example": "div.uZIV9d",
+   "transition": "all 0.3s ease",
+   "count": 6
+  },
+  {
+   "example": "p#comp-k0xulqjf0label.wGxoBM",
+   "transition": "color 0.4s ease",
+   "count": 15
+  },
+  {
+   "example": "div.twJknM.wixui-button",
+   "transition": "border-color, background-color 0.4s, 0.4s ease, ease",
+   "count": 9
+  }
+ ],
+ "storage": {
+  "local": [
+   "fedops.logger.sessionId"
+  ],
+  "session": [
+   "mpaSessionId"
+  ]
+ },
+ "paymentLinks": [],
+ "siblingLinks": [],
+ "downloads": [],
+ "languageLinks": [
+  {
+   "text": "",
+   "hreflang": "x-default",
+   "href": "https://www.wildwomanreborn.com/hedonism"
+  },
+  {
+   "text": "",
+   "hreflang": "en-gb",
+   "href": "https://www.wildwomanreborn.com/hedonism"
+  }
+ ],
+ "cookies": [
+  {
+   "name": "ssr-caching",
+   "domain": "www.wildwomanreborn.com",
+   "session": false,
+   "httpOnly": false
+  },
+  {
+   "name": "server-session-bind",
+   "domain": "www.wildwomanreborn.com",
+   "session": true,
+   "httpOnly": true
+  },
+  {
+   "name": "__cf_bm",
+   "domain": ".www.wildwomanreborn.com",
+   "session": false,
+   "httpOnly": true
+  },
+  {
+   "name": "XSRF-TOKEN",
+   "domain": ".www.wildwomanreborn.com",
+   "session": true,
+   "httpOnly": false
+  },
+  {
+   "name": "hs",
+   "domain": ".www.wildwomanreborn.com",
+   "session": true,
+   "httpOnly": true
+  },
+  {
+   "name": "svSession",
+   "domain": ".www.wildwomanreborn.com",
+   "session": false,
+   "httpOnly": true
+  },
+  {
+   "name": "consent-policy",
+   "domain": ".wildwomanreborn.com",
+   "session": false,
+   "httpOnly": false
+  },
+  {
+   "name": "bSession",
+   "domain": ".www.wildwomanreborn.com",
+   "session": false,
+   "httpOnly": false
+  }
+ ],
+ "accessibility": "- region \"top of page\"\n- button \"Skip to Main Content\"\n- banner:\n  - img \"Wild Woman Reborn Logo\"\n  - paragraph:\n    - link \"Wild Woman\":\n      - /url: https://www.wildwomanreborn.com\n  - paragraph:\n    - link \"Reborn\":\n      - /url: https://www.wildwomanreborn.com\n  - list \"Social Bar\":\n    - listitem:\n      - link \"Threads\":\n        - /url: https://www.threads.com/@wild_woman_reborn\n        - img \"Threads\"\n    - listitem:\n      - link \"Instagram\":\n        - /url: https://www.instagram.com/wild_woman_reborn\n        - img \"Instagram\"\n    - listitem:\n      - link \"Facebook\":\n        - /url: https://www.facebook.com/WildWomanReborn\n        - img \"Facebook\"\n  - navigation \"Site\":\n    - list:\n      - listitem:\n        - link \"Home\":\n          - /url: https://www.wildwomanreborn.com\n          - paragraph: Home\n      - listitem:\n        - link \"Coaching\":\n          - /url: https://www.wildwomanreborn.com/coaching\n          - paragraph: Coaching\n      - listitem:\n        - link \"Events\":\n          - /url: https://www.wildwomanreborn.com/events\n          - paragraph: Events\n        - button \"More Events pages\":\n          - img\n      - listitem:\n        - link \"Online\":\n          - /url: https://www.wildwomanreborn.com/cources\n          - paragraph: Online\n      - listitem:\n        - link \"About\":\n          - /url: https://www.wildwomanreborn.com/about\n          - paragraph: About\n- main:\n  - img \"Temple of Hedonism event poster with symbolic classical temple artwork\"\n  - heading \"Temple of Hedonism\" [level=2]\n  - paragraph: The invitation of the hedonist is to be fully present in the moment to experience and celebrate the beauty of the world through the senses which is only possible because you are incarnated in a human body.\n  - paragraph\n  - list:\n    - listitem:\n      - paragraph: How easy is it for you to feel your aliveness and experience joy and pleasure without stimulants or other means of escapism?\n    - listitem:\n      - paragraph: Do you come up against challenges to relinquish control and fully surrender to receive or allow yourself to experience joy and pleasure?\n    - listitem:\n      - paragraph: Or do you have a tendency to seek spiritual transcendence in a shadowy or addictive way that may be harmful to yourself or others, seeking a fast track to states of bliss?\n    - listitem:\n      - paragraph: Or perhaps you have very little sense of the archetypal energy of the hedonist and are curious to experience and learn more?\n  - paragraph\n  - paragraph: Archetypal work offers a powerful framework for understanding behaviour, patterns, and inner dynamics beyond the purely personal. It allows new perspectives to emerge — supporting growth, self-awareness, and more conscious choices.\n  - paragraph\n  - paragraph: In this advanced temple, we work with the Wheel of Consent through structured sensory practices and embodied exercises. You will explore different relational quadrants, refine awareness of boundaries and desire, and engage with the Hedonist archetype in a balanced and conscious way.\n  - paragraph\n  - paragraph: This is an advanced, non-penetrative space. The focus is not on sex, but on presence, sensual awareness, and conscious exploration within clear consent frameworks. Prior experience with consent-based spaces is recommended, as we will not revisit foundational teachings in depth.\n  - paragraph\n  - paragraph: If you resonate — whether through curiosity or personal experience with the archetype — please complete the application form and purchase your ticket using the links below.\n  - paragraph\n  - paragraph: We look forward to welcoming you into a space of depth, exploration, and embodied discovery.\n  - paragraph\n  - paragraph: Advanced Temple\n  - paragraph: Sunday 4.5.2025,\n  - paragraph: 18.00 - 22.00 at WAMOS, Berlin.\n  - paragraph: Tickets 50 Euro.\n  - paragraph: Facilitated in English.\n  - paragraph\n  - paragraph: If you still want to come and have financial hardship, please get in touch.\n  - paragraph: \"Facilitators:\"\n  - paragraph\n  - paragraph: Joanna Bauer-Savage\n  - paragraph: Joanna is a wild woman, explorer, rebel, mother, lover, creatrix and medicine woman. Her passion is to inspire and support others on their unique journeys of transformation and healing. She is a pioneer in integrating spirituality, conscious sexuality, and a trauma-informed approach into modern medicine — in her work as both a coach and a medical doctor practicing integrative medicine. She envisions integrative medicine as an evolving, sustainable model of healthcare — one that empowers individuals to take an active and leading role in their health and well-being by honouring the interconnectedness of body, mind, and spirit while also acknowledging relationships with broader systems and the external environment.\n  - paragraph:\n    - link:\n      - /url: https://wildwomanreborn.com\n  - paragraph\n  - paragraph: Pavla Araudo\n  - paragraph: Pavla is the founder of Soul Sofa, a space dedicated to personal transformation and living from the soul. As a Somatic Experiencing practitioner she offers Sofa Sessions (touch therapy and tender holding), and Temple Foundations, a program exploring conscious sensuality and intimacy in groups. Pavla encourages individuals to follow the rhythms of nature, to move slow, delve deeply, and to create new narratives for themselves.\n  - paragraph\n  - paragraph:\n    - link \"www.soul-sofa.com\":\n      - /url: https://www.soul-sofa.com\n- contentinfo:\n  - paragraph: Wild Woman Reborn\n  - button \"Coaching\"\n  - button \"Events\"\n  - button \"Courses\"\n  - button \"Women's Circle\"\n  - button \"About\"\n  - img \"Wild Woman Reborn Logo\"\n  - paragraph:\n    - link \"Joanna\":\n      - /url: https://www.wildwomanreborn.com\n  - paragraph: Bauer-Savage\n  - paragraph: Contact\n  - paragraph: Joanna Bauer-Savage\n  - paragraph:\n    - text: \"Email:\"\n    - link \"joanna@wildwomanreborn.com\":\n      - /url: mailto:joanna@wildwomanreborn.com\n  - paragraph: Legal\n  - link \"Impressum\":\n    - /url: https://ww",
+ "interactions": [
+  {
+   "kind": "hover",
+   "what": "a \"Reborn\"",
+   "changes": {}
+  },
+  {
+   "kind": "hover",
+   "what": "a \"Instagram\"",
+   "changes": {}
+  },
+  {
+   "kind": "open",
+   "what": "a \"Events\"",
+   "navigatesTo": "https://www.wildwomanreborn.com/events",
+   "changes": {}
+  }
+ ],
+ "actions": [],
+ "submits": [],
+ "frames": [],
+ "hosts": {
+  "www.wildwomanreborn.com": {
+   "requests": 19,
+   "types": {
+    "document": 4,
+    "script": 3,
+    "fetch": 5,
+    "xhr": 5,
+    "other": 2
+   },
+   "thirdParty": false,
+   "page": true
+  },
+  "static.wixstatic.com": {
+   "requests": 22,
+   "types": {
+    "image": 21,
+    "fetch": 1
+   },
+   "thirdParty": true,
+   "page": true
+  },
+  "frog.wix.com": {
+   "requests": 29,
+   "types": {
+    "ping": 23,
+    "image": 3,
+    "fetch": 3
+   },
+   "thirdParty": true,
+   "page": true
+  },
+  "panorama.wixapps.net": {
+   "requests": 19,
+   "types": {
+    "ping": 11,
+    "fetch": 8
+   },
+   "thirdParty": true,
+   "page": true
+  },
+  "static.parastorage.com": {
+   "requests": 383,
+   "types": {
+    "font": 17,
+    "script": 288,
+    "other": 26,
+    "fetch": 52
+   },
+   "thirdParty": true,
+   "page": true
+  },
+  "siteassets.parastorage.com": {
+   "requests": 30,
+   "types": {
+    "other": 12,
+    "fetch": 18
+   },
+   "thirdParty": true,
+   "page": true
+  },
+  "browser.sentry-cdn.com": {
+   "requests": 7,
+   "types": {
+    "script": 7
+   },
+   "thirdParty": true,
+   "page": true
+  }
+ },
+ "console": [],
+ "scriptErrors": []
+}

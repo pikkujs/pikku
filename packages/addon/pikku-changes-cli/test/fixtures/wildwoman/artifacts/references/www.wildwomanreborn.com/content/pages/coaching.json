@@ -1,0 +1,387 @@
+{
+ "id": "coaching",
+ "path": "/coaching",
+ "url": "https://www.wildwomanreborn.com/coaching",
+ "title": "Coaching | Wild Woman Reborn",
+ "description": "Experience transformative life coaching for personal growth, spiritual alignment, and conscious sexuality. Book a free discovery call for transformational coaching in Berlin or via Zoom.",
+ "language": "en",
+ "blocks": [
+  {
+   "type": "image",
+   "src": "https://static.wixstatic.com/media/d95602_cc866df5196644a180fd72189982cad6~mv2.jpg/v1/fill/w_98,h_141,al_c,q_80,usm_0.66_1.00_0.01,blur_2,enc_avif,quality_auto/d95602_cc866df5196644a180fd72189982cad6~mv2.jpg",
+   "alt": "Copy of joanna_portrait_edt-8494.jpg",
+   "file": "pictures/d95602_cc866df5196644a180fd72189982cad6-mv2-6dbcc679.jpg"
+  },
+  {
+   "type": "markdown",
+   "markdown": "A space to pause, understand what is unfolding, and move forward with intention."
+  },
+  {
+   "type": "heading",
+   "level": 1,
+   "text": "My Coaching Style"
+  },
+  {
+   "type": "heading",
+   "level": 6,
+   "text": "A grounded space for clarity, insight, and change."
+  },
+  {
+   "type": "markdown",
+   "markdown": "My coaching offers a structured and supportive container where you can explore what matters most — while staying oriented toward the change you want to create."
+  },
+  {
+   "type": "markdown",
+   "markdown": "You bring the intention."
+  },
+  {
+   "type": "markdown",
+   "markdown": "Together, we clarify direction, uncover patterns, and move toward practical outcomes that feel aligned and sustainable."
+  },
+  {
+   "type": "markdown",
+   "markdown": "This work is simple in structure — and often deeper than expected."
+  },
+  {
+   "type": "markdown",
+   "markdown": "[Book Discovery Call](https://tidycal.com/joanna5/discoverycall)"
+  },
+  {
+   "type": "heading",
+   "level": 2,
+   "text": "How We Work Together"
+  },
+  {
+   "type": "markdown",
+   "markdown": "Some clients come seeking deep reflection."
+  },
+  {
+   "type": "markdown",
+   "markdown": "Others arrive ready for momentum and tangible results."
+  },
+  {
+   "type": "markdown",
+   "markdown": "Both are welcome here."
+  },
+  {
+   "type": "image",
+   "src": "https://static.wixstatic.com/media/d95602_5f6e7a2c0e344383af0c8a049443e783~mv2.png/v1/fill/w_321,h_185,al_c,q_85,usm_0.66_1.00_0.01,enc_avif,quality_auto/Animas%20ATC%20Monochrome.png",
+   "alt": "Animas ATC Monochrome.png",
+   "file": "pictures/d95602_5f6e7a2c0e344383af0c8a049443e783-mv2-b10aa9ff.png"
+  },
+  {
+   "type": "markdown",
+   "markdown": "Each session begins by defining your focus and the direction you want to explore. From there, we explore what is present — thoughts, beliefs, emotions, or patterns — and translate insight into meaningful next steps."
+  },
+  {
+   "type": "markdown",
+   "markdown": "Clients often work with me to:"
+  },
+  {
+   "type": "list",
+   "ordered": false,
+   "items": [
+    "navigate life transitions with greater clarity",
+    "receive support while navigating new or challenging health conditions",
+    "end or transition out of relationships",
+    "explore conscious sexuality, polyamory and being non-binary",
+    "navigate spirituality and spiritual awakenings",
+    "process near death experiences, death and dying",
+    "understand recurring patterns or inner conflicts",
+    "meet shadow aspects with curiosity rather than avoidance",
+    "reconnect with authenticity, vitality, and direction",
+    "leave with grounded insights and actions they can actually implement"
+   ]
+  },
+  {
+   "type": "markdown",
+   "markdown": "This work is about understanding what is asking for change — and choosing how you want to move forward."
+  },
+  {
+   "type": "heading",
+   "level": 1,
+   "text": "What you can expect"
+  },
+  {
+   "type": "heading",
+   "level": 6,
+   "text": "Pause. Orient. Move forward with greater awareness:"
+  },
+  {
+   "type": "list",
+   "ordered": false,
+   "items": [
+    "in a warm, confidential space for honest exploration",
+    "with clear structure and grounded support",
+    "through precise questions that shift perspective",
+    "through reflection, being witnessed, and conscious action"
+   ]
+  },
+  {
+   "type": "markdown",
+   "markdown": "It’s your journey — and I’m here to support you with presence, clarity, and honest inquiry."
+  },
+  {
+   "type": "markdown",
+   "markdown": "[Book Discovery Call](https://tidycal.com/joanna5/discoverycall)"
+  },
+  {
+   "type": "image",
+   "src": "https://static.wixstatic.com/media/d95602_c4aff7aa3cde4719ac89f023ae8921ff~mv2.jpg/v1/fill/w_98,h_147,al_c,q_80,usm_0.66_1.00_0.01,blur_2,enc_avif,quality_auto/d95602_c4aff7aa3cde4719ac89f023ae8921ff~mv2.jpg",
+   "alt": "vialevo-compass-5063085_1280.jpg",
+   "file": "pictures/d95602_c4aff7aa3cde4719ac89f023ae8921ff-mv2-18640461.jpg"
+  },
+  {
+   "type": "heading",
+   "level": 2,
+   "text": "Pricing"
+  },
+  {
+   "type": "heading",
+   "level": 3,
+   "text": "Sliding-scale options to support accessibility"
+  },
+  {
+   "type": "markdown",
+   "markdown": "I aim to keep my work accessible and inclusive. Pricing is offered on a sliding scale based on net income—please choose what feels fair and workable for you."
+  },
+  {
+   "type": "markdown",
+   "markdown": "Income ranges apply per individual; if you share finances, use your combined average income as a guide."
+  },
+  {
+   "type": "markdown",
+   "markdown": "If cost is a barrier, feel free to reach out—payment plans or individual arrangements are possible."
+  },
+  {
+   "type": "markdown",
+   "markdown": "All prices are final. In line with §19 of the German VAT Act (small business regulation), VAT is not charged."
+  },
+  {
+   "type": "heading",
+   "level": 3,
+   "text": "Sliding Scale – Individual Sessions"
+  },
+  {
+   "type": "markdown",
+   "markdown": "Net monthly income (€)"
+  },
+  {
+   "type": "markdown",
+   "markdown": "under €1,000\nunder €1,500\nunder €2,500\nunder €3,500\nover €3,500"
+  },
+  {
+   "type": "markdown",
+   "markdown": "60 Min."
+  },
+  {
+   "type": "markdown",
+   "markdown": "€70"
+  },
+  {
+   "type": "markdown",
+   "markdown": "€85"
+  },
+  {
+   "type": "markdown",
+   "markdown": "€95"
+  },
+  {
+   "type": "markdown",
+   "markdown": "€120"
+  },
+  {
+   "type": "markdown",
+   "markdown": "€150"
+  },
+  {
+   "type": "markdown",
+   "markdown": "In between-session email communication is reserved for scheduling and administrative matters."
+  },
+  {
+   "type": "heading",
+   "level": 2,
+   "text": "“The secret to change is to focus all your energy,\nnot on fighting the old, but building the new.”\nSocrates"
+  },
+  {
+   "type": "markdown",
+   "markdown": "Sometimes this work naturally moves into exploring the deeper patterns that shape how we relate, choose, and respond — this is where archetypal work begins."
+  },
+  {
+   "type": "heading",
+   "level": 2,
+   "text": "Working with Archetypes"
+  },
+  {
+   "type": "heading",
+   "level": 5,
+   "text": "A practical way to understand the patterns shaping how you think, relate, and make choices."
+  },
+  {
+   "type": "markdown",
+   "markdown": "Archetypes are not labels or fixed identities.\nThey are recurring inner patterns — ways of responding that develop through experience, belief, and adaptation."
+  },
+  {
+   "type": "markdown",
+   "markdown": "You may recognise them as:"
+  },
+  {
+   "type": "list",
+   "ordered": false,
+   "items": [
+    "the part of you that takes responsibility or holds control",
+    "the part that adapts, questions, or shapeshifts",
+    "the part that seeks pleasure, truth, or freedom",
+    "the part that protects, withdraws, or disrupts"
+   ]
+  },
+  {
+   "type": "markdown",
+   "markdown": "The work is not about becoming someone else."
+  },
+  {
+   "type": "markdown",
+   "markdown": "It is about seeing what is already active — and learning to relate to it consciously."
+  },
+  {
+   "type": "image",
+   "src": "https://static.wixstatic.com/media/d95602_faea52e05a18439295444b57f72d165f~mv2.png/v1/fill/w_33,h_33,al_c,q_85,usm_0.66_1.00_0.01,blur_2,enc_avif,quality_auto/d95602_faea52e05a18439295444b57f72d165f~mv2.png",
+   "alt": "Achteypalwheel.png",
+   "file": "pictures/d95602_faea52e05a18439295444b57f72d165f-mv2-48ba5845.png"
+  },
+  {
+   "type": "heading",
+   "level": 2,
+   "text": "Your Personal Archetype Wheel"
+  },
+  {
+   "type": "markdown",
+   "markdown": "Together, we map your Archetype Wheel — a clear framework that shows how different inner forces influence your relationships, decisions, and sense of self."
+  },
+  {
+   "type": "markdown",
+   "markdown": "Some archetypes feel familiar.\nOthers may be overused, hidden, or quietly shaping your behaviour."
+  },
+  {
+   "type": "markdown",
+   "markdown": "When these patterns become visible, something often shifts.\nWhat once felt confusing begins to make sense."
+  },
+  {
+   "type": "image",
+   "src": "https://static.wixstatic.com/media/d95602_faea52e05a18439295444b57f72d165f~mv2.png/v1/fill/w_123,h_123,al_c,q_85,usm_0.66_1.00_0.01,blur_2,enc_avif,quality_auto/d95602_faea52e05a18439295444b57f72d165f~mv2.png",
+   "alt": "Achteypalwheel.png",
+   "file": "pictures/d95602_faea52e05a18439295444b57f72d165f-mv2-48ba5845.png"
+  },
+  {
+   "type": "heading",
+   "level": 2,
+   "text": "Why Work Archetypally"
+  },
+  {
+   "type": "markdown",
+   "markdown": "Often, people already understand their patterns — they can describe them clearly — yet still find themselves repeating the same dynamics in relationships, work, or moments of pressure."
+  },
+  {
+   "type": "markdown",
+   "markdown": "You might recognise yourself:"
+  },
+  {
+   "type": "list",
+   "ordered": false,
+   "items": [
+    "adapting quickly to others or shifting roles depending on the environment",
+    "taking on responsibility until resentment or exhaustion sets in",
+    "craving intensity or freedom — and then pulling back when it feels too much",
+    "questioning structures while still searching for belonging",
+    "moving between closeness and distance in ways that feel hard to explain"
+   ]
+  },
+  {
+   "type": "markdown",
+   "markdown": "Archetypal work brings these dynamics into focus."
+  },
+  {
+   "type": "markdown",
+   "markdown": "It helps you see which parts step forward in different situations, what they are trying to protect or express, and where another energy may be needed."
+  },
+  {
+   "type": "heading",
+   "level": 1,
+   "text": "How We Work"
+  },
+  {
+   "type": "markdown",
+   "markdown": "Across a series of 60-minute sessions, we:"
+  },
+  {
+   "type": "list",
+   "ordered": false,
+   "items": [
+    "identify your Archetype Wheel",
+    "explore light and shadow expressions",
+    "recognise recurring beliefs and relational dynamics",
+    "translate insight into grounded, practical steps"
+   ]
+  },
+  {
+   "type": "markdown",
+   "markdown": "The pace is steady and focused — supporting insight that can actually be integrated into daily life."
+  },
+  {
+   "type": "heading",
+   "level": 2,
+   "text": "Is This Work for You?"
+  },
+  {
+   "type": "markdown",
+   "markdown": "You may feel drawn to archetype coaching if you want to:"
+  },
+  {
+   "type": "list",
+   "ordered": false,
+   "items": [
+    "understand recurring inner or relational patterns",
+    "move through transition with more clarity",
+    "reconnect with creativity, vitality, or direction",
+    "explore identity and growth from a wider perspective"
+   ]
+  },
+  {
+   "type": "markdown",
+   "markdown": "This work is not about fixing you."
+  },
+  {
+   "type": "markdown",
+   "markdown": "It is about recognising the intelligence already present — and learning to work with it consciously."
+  },
+  {
+   "type": "heading",
+   "level": 2,
+   "text": "Begin the Conversation"
+  },
+  {
+   "type": "markdown",
+   "markdown": "If this way of working resonates, the first step is a short discovery call."
+  },
+  {
+   "type": "markdown",
+   "markdown": "It gives us space to clarify where you are, what’s asking for attention, and whether archetypal coaching feels aligned for you."
+  },
+  {
+   "type": "markdown",
+   "markdown": "Book a 15-minute discovery call to explore working together."
+  },
+  {
+   "type": "markdown",
+   "markdown": "[Book Discovery Call](https://tidycal.com/joanna5/discoverycall)"
+  },
+  {
+   "type": "markdown",
+   "markdown": "⚕️ Medical Disclaimer"
+  },
+  {
+   "type": "markdown",
+   "markdown": "Coaching sessions are not a substitute for medical or psychological treatment and do not include diagnosis or medical advice."
+  }
+ ]
+}

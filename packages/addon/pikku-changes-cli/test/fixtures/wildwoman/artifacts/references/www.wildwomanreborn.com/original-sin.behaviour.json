@@ -1,0 +1,203 @@
+{
+ "id": "original-sin",
+ "url": "https://www.wildwomanreborn.com/original-sin",
+ "status": 200,
+ "redirects": [],
+ "headers": {
+  "server": "cloudflare",
+  "strict-transport-security": "max-age=31556952",
+  "cache-control": "public,max-age=0,must-revalidate",
+  "link": "<https://static.parastorage.com/>; rel=preconnect; crossorigin, <https://static.parastorage.com/>; rel=preconnect, <https://static.wixstatic.com/>; rel=preconnect; crossorigin, <https://static.wixstatic.com/>; rel=preconnect, <https://siteassets.parastorage.com>; rel=preconnect; crossorigin"
+ },
+ "setsCookies": [
+  "ssr-caching",
+  "client-session-bind",
+  "server-session-bind",
+  "__cf_bm"
+ ],
+ "lang": "en",
+ "fonts": [
+  "helvetica-w01-light 400 normal",
+  "montserrat 400 normal",
+  "montserrat 700 normal",
+  "playfair-display-v2 400 normal"
+ ],
+ "media": [],
+ "forms": [],
+ "motion": [
+  {
+   "example": "div.uZIV9d",
+   "transition": "all 0.3s ease",
+   "count": 6
+  },
+  {
+   "example": "p#comp-k0xulqjf0label.wGxoBM",
+   "transition": "color 0.4s ease",
+   "count": 15
+  },
+  {
+   "example": "div.twJknM.wixui-button",
+   "transition": "border-color, background-color 0.4s, 0.4s ease, ease",
+   "count": 9
+  }
+ ],
+ "storage": {
+  "local": [
+   "fedops.logger.sessionId"
+  ],
+  "session": [
+   "mpaSessionId"
+  ]
+ },
+ "paymentLinks": [
+  {
+   "host": "buy.stripe.com",
+   "href": "https://buy.stripe.com/8x2aEX8ed2iC12p4OY24006",
+   "text": "here."
+  },
+  {
+   "host": "buy.stripe.com",
+   "href": "https://buy.stripe.com/cNi00jfGF5uO4eBgxG24001",
+   "text": "here"
+  }
+ ],
+ "siblingLinks": [],
+ "downloads": [],
+ "languageLinks": [
+  {
+   "text": "",
+   "hreflang": "x-default",
+   "href": "https://www.wildwomanreborn.com/original-sin"
+  },
+  {
+   "text": "",
+   "hreflang": "en-gb",
+   "href": "https://www.wildwomanreborn.com/original-sin"
+  }
+ ],
+ "cookies": [
+  {
+   "name": "ssr-caching",
+   "domain": "www.wildwomanreborn.com",
+   "session": false,
+   "httpOnly": false
+  },
+  {
+   "name": "server-session-bind",
+   "domain": "www.wildwomanreborn.com",
+   "session": true,
+   "httpOnly": true
+  },
+  {
+   "name": "__cf_bm",
+   "domain": ".www.wildwomanreborn.com",
+   "session": false,
+   "httpOnly": true
+  },
+  {
+   "name": "XSRF-TOKEN",
+   "domain": ".www.wildwomanreborn.com",
+   "session": true,
+   "httpOnly": false
+  },
+  {
+   "name": "hs",
+   "domain": ".www.wildwomanreborn.com",
+   "session": true,
+   "httpOnly": true
+  },
+  {
+   "name": "svSession",
+   "domain": ".www.wildwomanreborn.com",
+   "session": false,
+   "httpOnly": true
+  },
+  {
+   "name": "consent-policy",
+   "domain": ".wildwomanreborn.com",
+   "session": false,
+   "httpOnly": false
+  },
+  {
+   "name": "bSession",
+   "domain": ".www.wildwomanreborn.com",
+   "session": false,
+   "httpOnly": false
+  }
+ ],
+ "accessibility": "- region \"top of page\"\n- button \"Skip to Main Content\"\n- banner:\n  - img \"Wild Woman Reborn Logo\"\n  - paragraph:\n    - link \"Wild Woman\":\n      - /url: https://www.wildwomanreborn.com\n  - paragraph:\n    - link \"Reborn\":\n      - /url: https://www.wildwomanreborn.com\n  - list \"Social Bar\":\n    - listitem:\n      - link \"Threads\":\n        - /url: https://www.threads.com/@wild_woman_reborn\n        - img \"Threads\"\n    - listitem:\n      - link \"Instagram\":\n        - /url: https://www.instagram.com/wild_woman_reborn\n        - img \"Instagram\"\n    - listitem:\n      - link \"Facebook\":\n        - /url: https://www.facebook.com/WildWomanReborn\n        - img \"Facebook\"\n  - navigation \"Site\":\n    - list:\n      - listitem:\n        - link \"Home\":\n          - /url: https://www.wildwomanreborn.com\n          - paragraph: Home\n      - listitem:\n        - link \"Coaching\":\n          - /url: https://www.wildwomanreborn.com/coaching\n          - paragraph: Coaching\n      - listitem:\n        - link \"Events\":\n          - /url: https://www.wildwomanreborn.com/events\n          - paragraph: Events\n        - button \"More Events pages\":\n          - img\n      - listitem:\n        - link \"Online\":\n          - /url: https://www.wildwomanreborn.com/cources\n          - paragraph: Online\n      - listitem:\n        - link \"About\":\n          - /url: https://www.wildwomanreborn.com/about\n          - paragraph: About\n- main:\n  - img \"Banner Final Original Sin.jpeg\"\n  - heading \"Original Sin\" [level=2]\n  - heading [level=2]\n  - heading \"A slow descent into matter, pleasure, and your erotic core\" [level=5]\n  - paragraph\n  - paragraph: I am excited to be collaborating with Jelke adn Simon to bring you this beautiful offering. We will be drawing on our backgrounds in conscious sexuality, body work, medicine and psychology with our passion for working with the transpersonal and archetypes to bring you an offer that offers potential for deep personal transformation.*\n  - paragraph\n  - paragraph: What if the body was never the place you were meant to escape from?\n  - paragraph: What if pleasure was not something to earn, control, or consume, but a doorway into deeper presence?\n  - paragraph: \"For generations, the body has carried stories of shame, separation, purity, and prohibition. We have learned to distrust desire, to discipline sensation, to rise above our instincts rather than listen to them. And yet beneath these inherited stories lives something older: a primal intelligence that knows how to receive, soften, surrender, feel, and come alive.\"\n  - paragraph: Original Sin is an invitation to descend.\n  - paragraph: Not into something dark in the sense of wrong, but into the fertile darkness of the body itself—the place where seeds germinate, where transformation begins, where the known dissolves and something more instinctual can emerge.\n  - paragraph: In the first part of this hybrid experience, we will explore the art of pleasure.\n  - paragraph: \"Through sensory awareness, embodied practices, reflection, relational exercises, and playful exploration, we will investigate what allows pleasure to become safer, slower, fuller, and more available in the body. Rather than chasing intensity, we will learn to notice the subtle language of sensation: the places that open, the places that contract, the impulses that want to move, and the boundaries that ask to be respected.\"\n  - paragraph: We will explore how safety can become the ground of pleasure, how presence can deepen sensation, and how choice and consent allow the body to become a place of curiosity.\n  - paragraph: From there, we cross the threshold into Temple.\n  - paragraph\n  - paragraph: Our guides are the figures of the Dark Feminine—the archetypal descent of Persephone and the untamed sovereignty of Lilith.\n  - paragraph\n  - paragraph: Persephone knows the mystery of going down.\n  - paragraph: She leaves the familiar world and enters the underworld, not to remain lost there, but to become someone who can belong to both worlds. Her descent is an initiation into depth, instinct, mystery, and the wisdom of what cannot be understood from the surface.\n  - paragraph: Lilith carries another kind of medicine.\n  - paragraph: She refuses exile from her own desire. She represents the part of the feminine that cannot be domesticated into obedience—the instinctual, sensual, sovereign force that knows its own boundaries and does not apologize for its aliveness.\n  - paragraph\n  - paragraph: \"Between them lies the territory we will enter: the erotic core.\"\n  - paragraph\n  - paragraph: Not sexuality as performance. Not pleasure as consumption. Not surrender as giving yourself away.\n  - paragraph: But eros as a powerful life force.\n  - paragraph\n  - paragraph: We will play with polarity. We will explore softness and wildness. Receiving and choosing. Surrender and sovereignty. The innocent and the forbidden. The part of us that longs to be held—and the part that longs to be completely free.\n  - paragraph: In the Temple, the invitation is not to become someone else.\n  - paragraph\n  - paragraph: To let the body become a place of discovery.\n  - paragraph: And perhaps, somewhere in the darkness, to encounter the ancient knowing that there was never anything wrong with being fully alive.\n  - paragraph: \"This hybrid workshop–temple includes:\"\n  - list:\n    - listitem:\n      - paragraph: An exploration of pleasure as embodied presence and life force\n    - listitem:\n      - paragraph: Practices for expanding sensory awareness and capacity for pleasure\n    - listitem:\n      - paragraph: Embodied exercises for slowing down, receiving, and listening to the body\n    - listitem:\n      - paragraph: Exploration of consent, boundaries, choice, and relational safety\n    - listitem:\n      - paragraph: Playful inquiry into polarity, desire, softness, wildness, and sovereignty\n    - listitem:\n      - paragraph: Archetypal exploration through Persephone and Lilith\n    - listitem:\n      - paragraph: A guided Temple journ",
+ "interactions": [],
+ "actions": [],
+ "submits": [],
+ "frames": [],
+ "hosts": {
+  "www.wildwomanreborn.com": {
+   "requests": 7,
+   "types": {
+    "document": 1,
+    "script": 1,
+    "fetch": 2,
+    "xhr": 3
+   },
+   "thirdParty": false,
+   "page": true
+  },
+  "static.wixstatic.com": {
+   "requests": 5,
+   "types": {
+    "image": 5
+   },
+   "thirdParty": true,
+   "page": true
+  },
+  "static.parastorage.com": {
+   "requests": 126,
+   "types": {
+    "font": 4,
+    "script": 93,
+    "other": 9,
+    "fetch": 20
+   },
+   "thirdParty": true,
+   "page": true
+  },
+  "frog.wix.com": {
+   "requests": 12,
+   "types": {
+    "ping": 9,
+    "image": 1,
+    "fetch": 2
+   },
+   "thirdParty": true,
+   "page": true
+  },
+  "panorama.wixapps.net": {
+   "requests": 6,
+   "types": {
+    "ping": 3,
+    "fetch": 3
+   },
+   "thirdParty": true,
+   "page": true
+  },
+  "siteassets.parastorage.com": {
+   "requests": 10,
+   "types": {
+    "other": 4,
+    "fetch": 6
+   },
+   "thirdParty": true,
+   "page": true
+  },
+  "browser.sentry-cdn.com": {
+   "requests": 2,
+   "types": {
+    "script": 2
+   },
+   "thirdParty": true,
+   "page": true
+  }
+ },
+ "console": [],
+ "scriptErrors": []
+}

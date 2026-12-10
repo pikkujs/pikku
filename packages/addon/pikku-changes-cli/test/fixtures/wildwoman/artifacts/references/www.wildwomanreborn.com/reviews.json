@@ -1,0 +1,145 @@
+{
+ "id": "reviews",
+ "url": "https://www.wildwomanreborn.com/reviews",
+ "title": "Reviews | Wild Woman Reborn",
+ "description": "",
+ "menu": [
+  "Home",
+  "Coaching",
+  "Events",
+  "Before You Die",
+  "Return of the Shapeshifter 2026",
+  "Pelvis Synergy",
+  "The Wild God Within",
+  "Original Sin",
+  "The Brat & The Dom",
+  "The Trickster Temple",
+  "The Brat & The Dom - SWITCH",
+  "Online",
+  "About"
+ ],
+ "headings": [
+  {
+   "level": 1,
+   "text": "Reviews",
+   "size": 56
+  },
+  {
+   "level": 3,
+   "text": "How to Leave a Google Review Anonymously",
+   "size": 22
+  },
+  {
+   "level": 3,
+   "text": "​",
+   "size": 22
+  },
+  {
+   "level": 3,
+   "text": "Not Sure What to Write?",
+   "size": 22
+  }
+ ],
+ "text": "Skip to Main Content Wild Woman Reborn Home Coaching Events Online About Reviews If something we’ve explored together has touched you, supported you, challenged you, or stayed with you, I’d be deeply grateful if you shared your experience. ​ Reviews help other people discover these spaces and decide whether they’re right for them. ​ ✨ Read what others have shared here ​ ​ Leave a Review 👉 Google here ​ You can leave a review anonymously. How to Leave a Google Review Anonymously ​ Google requires a display name, but it does not have to be your real one. ​ Open the Google review link above. Before posting, click your profile picture in the top right corner. Click Manage your Google Account. Go to Personal info. Change your displayed name to a pseudonym, for example Jo B. Remove or change your profile photo if it identifies you. Go back to the review page and post your review. Afterwards, you can change your name and photo back if you like. For extra privacy, you can also create a separate Google account just for reviews. It takes two minutes. ​ Not Sure What to Write? A few honest sentences are enough. ​ You might share: What kind of experience it was (e.g. workshop, coaching, temple) What stood out for you What shifted or became clearer How the space felt Who you would recommend it to​ ​ There is no need to make it perfect. Your honest words are what land. ​ ​Authentic is better than polished. ​ If you’d rather share feedback privately, you’re welcome to message me directly. With your permission, I may be able to use your words anonymously as a testimonial. ​ Thank you for helping these spaces reach the people who are looking for them. ​ With gratitude, Joanna ​ Wild Woman Reborn Coaching Events Courses Women's Circle About Joanna Bauer-Savage Contact Joanna Bauer-Savage Email: joanna@wildwomanreborn.com Legal Impressum Terms of Use Privacy Policy Medical Disclaimer Link to medical website: https://joannabauersavage.com © 2026 Wild Woman Reborn. All rights reserved.",
+ "coloursByUse": [
+  [
+   "rgb(0, 0, 0)",
+   396
+  ],
+  [
+   "rgb(255, 255, 255)",
+   316
+  ],
+  [
+   "rgba(255, 255, 255, 0.8)",
+   200
+  ],
+  [
+   "rgb(46, 46, 46)",
+   183
+  ],
+  [
+   "rgb(174, 26, 44)",
+   118
+  ],
+  [
+   "rgb(0, 0, 238)",
+   62
+  ],
+  [
+   "rgb(185, 160, 106)",
+   20
+  ],
+  [
+   "rgb(17, 109, 255)",
+   2
+  ],
+  [
+   "rgb(31, 31, 31)",
+   2
+  ],
+  [
+   "rgba(151, 151, 151, 0)",
+   1
+  ]
+ ],
+ "fontsByUse": [
+  [
+   "montserrat",
+   73
+  ],
+  [
+   "arial",
+   30
+  ],
+  [
+   "playfair-display-v2",
+   4
+  ],
+  [
+   "helvetica",
+   1
+  ],
+  [
+   "helvetica-w01-light",
+   1
+  ]
+ ],
+ "breakpoints": [
+  [
+   "max-width 750px",
+   8
+  ],
+  [
+   "max-width 375px",
+   5
+  ],
+  [
+   "max-width 420px",
+   2
+  ],
+  [
+   "min-width 750px",
+   1
+  ],
+  [
+   "min-width 376px",
+   1
+  ]
+ ],
+ "bodyBackground": "rgba(0, 0, 0, 0)",
+ "pictures": [
+  {
+   "src": "https://static.wixstatic.com/media/d95602_64a9ff8d19584cc698f52c546e33d94b~mv2.png/v1/fill/w_62,h_62,al_c,q_85,usm_0.66_1.00_0.01,enc_avif,quality_auto/a%20red%20circle%20with%20white%20filling_edited_edited_edited_edited.png",
+   "file": "pictures/d95602_64a9ff8d19584cc698f52c546e33d94b-mv2-c99b460f.png"
+  },
+  {
+   "src": "https://static.wixstatic.com/media/d95602_64a9ff8d19584cc698f52c546e33d94b~mv2.png/v1/fill/w_120,h_112,al_c,q_85,usm_0.66_1.00_0.01,enc_avif,quality_auto/a%20red%20circle%20with%20white%20filling_edited_edited_edited_edited.png",
+   "file": "pictures/d95602_64a9ff8d19584cc698f52c546e33d94b-mv2-03d5a34f.png"
+  },
+  {
+   "src": "https://static.wixstatic.com/media/d95602_64a9ff8d19584cc698f52c546e33d94b~mv2.png/v1/fill/w_124,h_124,al_c,q_85,usm_0.66_1.00_0.01,enc_avif,quality_auto/a%20red%20circle%20with%20white%20filling_edited_edited_edited_edited.png",
+   "file": "pictures/d95602_64a9ff8d19584cc698f52c546e33d94b-mv2-6f40b5df.png"
+  }
+ ]
+}
