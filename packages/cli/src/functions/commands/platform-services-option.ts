@@ -1,5 +1,6 @@
 import { existsSync, readFileSync, realpathSync } from 'node:fs'
 import { createRequire } from 'node:module'
+import { buildSync } from 'esbuild'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { PikkuError } from '@pikku/core/errors'
 import type { PlatformServicesModule } from '@pikku/core/lifecycle'
@@ -72,6 +73,36 @@ const coreSeenFrom = (
 }
 
 /**
+ * Whether a bundle of `file` takes code from `dir`. A module that imports
+ * `@pikku/core` for its types alone (Studio's inbox module) can sit where a
+ * different copy resolves and still bundle none of it: what counts is what the
+ * bundler pulls in, not what could be resolved. A module that does not bundle
+ * is taken to (the refusal stands).
+ */
+// knowledge: decisions/a-host-module-is-refused-for-the-core-it-bundles-not-the-core-it-could-resolve.md
+const bundlesFrom = (file: string, dir: string): boolean => {
+  try {
+    const absWorkingDir = dirname(file)
+    const { metafile } = buildSync({
+      entryPoints: [file],
+      absWorkingDir,
+      bundle: true,
+      write: false,
+      metafile: true,
+      platform: 'node',
+      format: 'esm',
+      logLevel: 'silent',
+    })
+    return Object.keys(metafile!.inputs).some((input) => {
+      const path = realFile(resolve(absWorkingDir, input))
+      return path === dir || path.startsWith(`${dir}/`)
+    })
+  } catch {
+    return true
+  }
+}
+
+/**
  * Refuses what would build a broken bundle: a project whose `@pikku/core`
  * predates the runtime the generated entry imports, and a module whose own
  * imports reach a second copy of `@pikku/core` (registries survive on
@@ -97,7 +128,11 @@ const assertOneUsableCore = (
   }
   for (const { specifier, path } of modules) {
     const moduleCore = coreSeenFrom(path)
-    if (moduleCore && moduleCore.dir !== projectCore.dir) {
+    if (
+      moduleCore &&
+      moduleCore.dir !== projectCore.dir &&
+      bundlesFrom(path, moduleCore.dir)
+    ) {
       throw new PikkuPlatformServicesOptionError(
         `--platformServices '${specifier}' would bundle a second copy of @pikku/core (${moduleCore.version} at ${moduleCore.dir}) beside the project's (${projectCore.version} at ${projectCore.dir}). Add the package to the project's own dependencies so it resolves the project's copy.`
       )

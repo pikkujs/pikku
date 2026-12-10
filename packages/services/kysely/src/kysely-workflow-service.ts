@@ -110,9 +110,10 @@ export class KyselyWorkflowService extends PikkuWorkflowService {
     options?: {
       deterministic?: boolean
       plannedSteps?: WorkflowPlannedStep[]
+      runId?: string
     }
   ): Promise<string> {
-    const id = crypto.randomUUID()
+    const id = options?.runId ?? crypto.randomUUID()
     await this.db
       .insertInto('workflowRuns')
       .values({

@@ -11,12 +11,12 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import type { Logger } from '@pikku/core/services'
 
 /**
- * Names the lock file the running `pikku all` holds. The passes it starts over
- * an addon or the main package inherit it: a pass whose output directory is the
- * one its parent holds (the main package's, since the root writes its tree there
- * too) is part of that run, and waiting on its parent would wait for itself.
+ * Set by a `pikku all` on the child passes it runs over its own packages: the
+ * pid of the run that holds the lock on their behalf. A root project's main
+ * package writes into the root's output directory, so its pass meets the
+ * root's lock, and waiting on it would wait on its own parent (DEV-247, #2624).
  */
-const LOCK_HELD_ENV = 'PIKKU_CODEGEN_LOCK_HELD'
+export const CODEGEN_LOCK_PARENT_ENV = 'PIKKU_CODEGEN_LOCK_PARENT'
 
 const POLL_MS = 200
 const WAIT_MS = 5 * 60_000
@@ -74,7 +74,6 @@ export const withCodegenLock = async <T>(
   work: () => Promise<T>
 ): Promise<T> => {
   const file = lockFileFor(outDir)
-  if (process.env[LOCK_HELD_ENV] === file) return work()
   mkdirSync(dirname(file), { recursive: true })
   const deadline = Date.now() + WAIT_MS
   let waiting = false
@@ -86,7 +85,12 @@ export const withCodegenLock = async <T>(
       if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error
     }
     const holder = readHolder(file)
-    if (holder === process.pid) return work()
+    if (
+      holder === process.pid ||
+      (holder && String(holder) === process.env[CODEGEN_LOCK_PARENT_ENV])
+    ) {
+      return work()
+    }
     if (holder === undefined) {
       rmSync(file, { force: true })
       continue
@@ -100,13 +104,9 @@ export const withCodegenLock = async <T>(
     }
     await sleep(POLL_MS)
   }
-  const before = process.env[LOCK_HELD_ENV]
-  process.env[LOCK_HELD_ENV] = file
   try {
     return await work()
   } finally {
-    if (before === undefined) delete process.env[LOCK_HELD_ENV]
-    else process.env[LOCK_HELD_ENV] = before
     rmSync(file, { force: true })
   }
 }

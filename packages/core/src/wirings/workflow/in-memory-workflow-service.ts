@@ -63,9 +63,10 @@ export class InMemoryWorkflowService
     options?: {
       deterministic?: boolean
       plannedSteps?: WorkflowPlannedStep[]
+      runId?: string
     }
   ): Promise<string> {
-    const runId = globalThis.crypto.randomUUID()
+    const runId = options?.runId ?? globalThis.crypto.randomUUID()
     const now = new Date()
 
     const run: WorkflowRun = {

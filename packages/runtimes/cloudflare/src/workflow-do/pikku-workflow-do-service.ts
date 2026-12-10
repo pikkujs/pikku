@@ -105,9 +105,10 @@ export class PikkuWorkflowDoService<
     options?: {
       deterministic?: boolean
       plannedSteps?: WorkflowPlannedStep[]
+      runId?: string
     }
   ): Promise<string> {
-    const id = wire?.id ?? this.ownRunId
+    const id = options?.runId ?? wire?.id ?? this.ownRunId
     if (id !== this.ownRunId) {
       throw new Error(
         `PikkuWorkflowDoService is bound to runId=${this.ownRunId}; cannot create run with id=${id}`
