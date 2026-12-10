@@ -185,6 +185,25 @@ receives the `variables` the module returns. In `pikku dev`, `pikku serve` and
 standalone, the database is set up from the config before the module runs, so
 `createConfig` does not see them.
 
+## Naming a provider from the host
+
+A host that owns a provider (a hosting platform's private build of a deploy
+adapter) does not have to edit the project to use it. `--providerModules
+<provider>=<package or path>` on `pikku deploy plan`, `pikku deploy apply` and
+`pikku ci` lays that module over `deploy.providers` for the run, so
+`-p cloudflare` loads the host's module and the project's `package.json` and
+`pikku.config.json` stay as committed. A path is read from the project root;
+under `pikku ci` a path outside the project stays absolute and one inside it
+moves into the worktree, as `--platformServices` does. Repeat the flag for
+several providers. `pikku ci` needs `-p` with it.
+
+```bash
+pikku ci -p cloudflare --providerModules cloudflare=/opt/host/deploy-cloudflare/dist/index.js
+```
+
+The module is imported from where it lives, so its own dependencies resolve
+from its own `node_modules`.
+
 ## Providers (adapter authors)
 
 A provider whose target needs its own services names a module:

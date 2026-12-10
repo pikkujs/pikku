@@ -11,6 +11,7 @@ import {
 import type { ResolvedDb } from '../db/local-db.js'
 import type { CiRun, CiStage } from './schemas.js'
 import { isPathSpecifier } from '../commands/platform-services-option.js'
+import { splitProviderModule } from '../commands/provider-modules-option.js'
 
 /**
  * `path` with every symlink in it resolved, as far as it exists: a file that is
@@ -92,6 +93,10 @@ export type CiCommand = {
 
 const stageCommand = (stage: CiStage, run: CiRun): CiCommand => {
   const provider = run.provider ? ['-p', run.provider] : []
+  const providerModules = run.providerModules.flatMap((module) => [
+    '--providerModules',
+    module,
+  ])
   switch (stage) {
     case 'install':
       return { command: 'bun', args: ['install', '--frozen-lockfile'] }
@@ -146,6 +151,7 @@ const stageCommand = (stage: CiStage, run: CiRun): CiCommand => {
           ...provider,
           '--resultFile',
           planResultFile(run),
+          ...providerModules,
           ...run.platformServices.flatMap((module) => [
             '--platformServices',
             module,
@@ -158,6 +164,7 @@ const stageCommand = (stage: CiStage, run: CiRun): CiCommand => {
           'deploy',
           'apply',
           ...provider,
+          ...providerModules,
           '--fromPlan',
           '--resultFile',
           applyResultFile(run),
@@ -178,13 +185,34 @@ export const ciPlatformServices = (
   rootDir: string,
   moved: (path: string) => string
 ): string[] =>
-  (modules ?? []).map((module) => {
-    if (!isPathSpecifier(module)) return module
-    const path = resolve(rootDir, module)
-    const inside = relative(rootDir, path)
-    const outside =
-      inside === '..' || inside.startsWith(`..${sep}`) || isAbsolute(inside)
-    return outside ? path : moved(path)
+  (modules ?? []).map((module) => ciModulePath(module, rootDir, moved))
+
+const ciModulePath = (
+  module: string,
+  rootDir: string,
+  moved: (path: string) => string
+): string => {
+  if (!isPathSpecifier(module)) return module
+  const path = resolve(rootDir, module)
+  const inside = relative(rootDir, path)
+  const outside =
+    inside === '..' || inside.startsWith(`..${sep}`) || isAbsolute(inside)
+  return outside ? path : moved(path)
+}
+
+/**
+ * The host's `--providerModules` entries for the plan and apply stages, with
+ * the module of each handled as `ciPlatformServices` handles a platform
+ * services module.
+ */
+export const ciProviderModules = (
+  entries: readonly string[] | undefined,
+  rootDir: string,
+  moved: (path: string) => string
+): string[] =>
+  (entries ?? []).map((entry) => {
+    const { name, module } = splitProviderModule(entry)
+    return `${name}=${ciModulePath(module, rootDir, moved)}`
   })
 
 /** Every child pikku reads the same config as the run, not one it finds itself. */

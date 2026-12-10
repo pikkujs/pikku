@@ -20,6 +20,8 @@ import {
   resolveBuildPlatformServices,
 } from './platform-services-option.js'
 import { platformServicesPerBackend } from '../../deploy/platform-services.js'
+import { isPathSpecifier } from './platform-services-option.js'
+import { resolveProviderModules } from './provider-modules-option.js'
 import { resolveEsmOnlyEntry } from '../../utils/resolve-esm-entry.js'
 import {
   assertFrontendSupported,
@@ -235,15 +237,20 @@ export async function resolveProvider(
     nativeSidecars?: Array<{ name: string; dir: string }>
     /** Resolved `--platformServices` modules, for a provider that takes them. */
     platformServices?: readonly string[]
+    /** Resolved `--providerModules` modules, laid over `deploy.providers`. */
+    providerModules?: Readonly<Record<string, string>>
   }
 ): Promise<ProviderAdapter> {
   const name = providerName ?? DEFAULT_DEPLOY_PROVIDER
 
-  const providers = config?.deploy?.providers ?? {
-    cloudflare: '@pikku/deploy-cloudflare',
-    serverless: '@pikku/deploy-serverless',
-    azure: '@pikku/deploy-azure',
-    standalone: '@pikku/deploy-standalone',
+  const providers = {
+    ...(config?.deploy?.providers ?? {
+      cloudflare: '@pikku/deploy-cloudflare',
+      serverless: '@pikku/deploy-serverless',
+      azure: '@pikku/deploy-azure',
+      standalone: '@pikku/deploy-standalone',
+    }),
+    ...options?.providerModules,
   }
 
   const packageName = providers[name]
@@ -256,13 +263,14 @@ export async function resolveProvider(
   const adapterExportName =
     name.charAt(0).toUpperCase() + name.slice(1) + 'ProviderAdapter'
 
+  const { providerModules: _providerModules, ...adapterOptions } = options ?? {}
   try {
     const mod = await importProviderPackage(packageName, options?.projectDir)
     if (typeof mod.createAdapter === 'function') {
-      return mod.createAdapter(options)
+      return mod.createAdapter(adapterOptions)
     }
     if (typeof mod[adapterExportName] === 'function') {
-      return new mod[adapterExportName](options)
+      return new mod[adapterExportName](adapterOptions)
     }
     throw new Error(
       `Deploy provider '${packageName}' does not export createAdapter() or ${adapterExportName}`
@@ -273,6 +281,11 @@ export async function resolveProvider(
       err?.code === 'ERR_MODULE_NOT_FOUND' ||
       err?.code === 'MODULE_NOT_FOUND'
     ) {
+      if (isPathSpecifier(packageName)) {
+        throw new Error(
+          `Deploy provider module '${packageName}' could not be loaded: ${err.message}`
+        )
+      }
       throw new Error(
         `Deploy provider '${packageName}' is not installed. Add ${packageName} to this project's dependencies.`
       )
@@ -387,6 +400,7 @@ export const deployApply = pikkuSessionlessFunc<
     resultFile?: string
     debugArtifacts?: boolean
     platformServices?: string[]
+    providerModules?: string[]
   },
   void
 >({
@@ -402,6 +416,10 @@ export const deployApply = pikkuSessionlessFunc<
       ? []
       : resolveBuildPlatformServices(data?.platformServices, projectDir)
     await assertPlatformServicesExports(platformServices)
+    const providerModules = resolveProviderModules(
+      data?.providerModules,
+      projectDir
+    )
     const backends = planBackendDeploys(config, {
       backend: data?.backend,
       provider: data?.provider,
@@ -423,6 +441,7 @@ export const deployApply = pikkuSessionlessFunc<
         projectDir,
         nativeSidecars: nativeSidecars(config.frontends),
         platformServices,
+        providerModules,
       })
       assertRuntime(provider, data?.runtime)
       providers.set(backend.name, provider)
@@ -444,6 +463,7 @@ export const deployApply = pikkuSessionlessFunc<
         (await resolveProvider(config, frontend.providerName, {
           projectDir,
           nativeSidecars: nativeSidecars(config.frontends),
+          providerModules,
         }))
       assertFrontendSupported(frontend, provider)
       frontendProviders.set(frontend.name, provider)
