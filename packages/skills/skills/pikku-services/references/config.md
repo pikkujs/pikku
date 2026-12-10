@@ -82,13 +82,17 @@ const apiKey = services.variables.get('API_KEY')
 
 ### Local Development Services
 
-```typescript
-import { LocalSecretService, LocalVariablesService } from '@pikku/core/services'
+Every runtime passes `variables` (a `LocalVariablesService` over
+`process.env` when the host has none) and `secrets` (a `LocalSecretService`
+over those variables), so `pikkuServices` builds neither; doing so is PKU726.
 
-const createSingletonServices = pikkuServices(async (config) => ({
-  secrets: new LocalSecretService(), // Reads from .env or local files
-  variables: new LocalVariablesService(), // Reads from environment
-}))
+```typescript
+const createSingletonServices = pikkuServices(
+  async (config, { variables, secrets }) => ({
+    config,
+    billing: new BillingClient(await secrets.getSecret('BILLING_KEY')),
+  })
+)
 ```
 
 ### Usage Patterns

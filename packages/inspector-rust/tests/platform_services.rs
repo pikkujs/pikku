@@ -10,6 +10,8 @@ interface CoreSingletonServices {
   logger: any
   variables: any
   secrets: any
+  schema?: any
+  jwt?: any
   content?: any
   queueService?: any
   cache?: any
@@ -17,8 +19,6 @@ interface CoreSingletonServices {
 }
 export interface SingletonServices extends CoreSingletonServices {
   todoStore: any
-  schema?: any
-  jwt?: any
 }
 declare class LocalVariablesService {}
 declare class S3Content { constructor(...args: any[]) }
@@ -131,6 +131,35 @@ fn platform_services_flagged() {
 export const createSingletonServices = pikkuServices(async (config) => ({ content }))",
             "content",
         ),
+        (
+            "a_logger",
+            "export const createSingletonServices = pikkuServices(async (config, existingServices) => ({
+  logger: { info() {} },
+}))",
+            "logger",
+        ),
+        (
+            "variables_over_a_fallback",
+            "export const createSingletonServices = pikkuServices(async (config, existingServices) => {
+  const variables = existingServices?.variables ?? new LocalVariablesService()
+  return { variables }
+})",
+            "variables",
+        ),
+        (
+            "secrets_over_the_variables",
+            "export const createSingletonServices = pikkuServices(async (config, existingServices) => ({
+  secrets: new S3Content(existingServices.variables),
+}))",
+            "secrets",
+        ),
+        (
+            "a_schema",
+            "export const createSingletonServices = pikkuServices(async (config, existingServices) => ({
+  schema: new S3Content(existingServices.logger),
+}))",
+            "schema",
+        ),
     ];
     for (name, factory, key) in cases {
         let got = pku726(name, factory);
@@ -155,6 +184,22 @@ fn platform_services_message_matches_go() {
     assert_eq!(
         got,
         ["'createSingletonServices' at services.ts:26 returns 'queueService' as `existingServices?.queueService ?? new S3Content()`, which the app builds. 'queueService' is a CoreSingletonServices interface, so it comes from the platform layer (a pikkuPlatformServices module the host passes), never from pikkuServices, and that holds for a fallback (`existingServices.queueService ?? new ...`) too. Return the host's own (`queueService: existingServices.queueService`), or wrap it (`new Wrapper(existingServices.queueService)`), and move the construction into a platform services module."]
+    );
+}
+
+/// Go `TestPlatformServicesConfig`: config is the factory's own first
+/// parameter, so anything else returned under it replaces the runtime's.
+#[test]
+fn platform_services_config() {
+    let got = pku726(
+        "config",
+        "export const createSingletonServices = pikkuServices(async (config, existingServices) => ({
+  config: { ...config, extra: 1 },
+}))",
+    );
+    assert_eq!(
+        got,
+        ["'createSingletonServices' at services.ts:25 returns 'config' as `{ ...config, extra: 1 }`, which the app builds. The runtime built the config with createConfig and passes it as the factory's first parameter: return that parameter (`config`), and put anything else in createConfig."]
     );
 }
 
@@ -208,11 +253,20 @@ fn platform_services_allowed() {
 }))",
         ),
         (
-            "services_the_app_builds",
-            "export const createSingletonServices = pikkuServices(async (config, existingServices) => {
-  const variables = existingServices?.variables ?? new LocalVariablesService()
-  return { config, variables, logger: { info() {} }, secrets: new S3Content(), schema: new S3Content(), jwt: new S3Content() }
-})",
+            "the_hosts_core_services_wrapped",
+            "export const createSingletonServices = pikkuServices(async (config, existingServices) => ({
+  config,
+  variables: new TypedCacheService(existingServices.variables),
+  secrets: new TypedCacheService(existingServices.secrets),
+  logger: existingServices.logger,
+  schema: existingServices.schema,
+}))",
+        ),
+        (
+            "a_jwt_the_app_builds",
+            "export const createSingletonServices = pikkuServices(async (config, existingServices) => ({
+  jwt: new S3Content(existingServices.secrets),
+}))",
         ),
         (
             "addon_factory",

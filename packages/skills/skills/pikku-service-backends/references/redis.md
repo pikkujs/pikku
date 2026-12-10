@@ -102,25 +102,28 @@ export const createPlatformServices = pikkuPlatformServices(async (env) => {
   const workflowService = new RedisWorkflowService(env.REDIS_URL!, {
     leaseService,
   })
-  return { leaseService, workflowService }
+  return {
+    logger: new PinoLogger(),
+    secrets: new RedisSecretService(env.REDIS_URL!, {
+      key: env.KEK_PASSPHRASE!,
+    }),
+    leaseService,
+    workflowService,
+  }
 })
 
-// services.ts: what the app still builds
+// services.ts: the app's own stores
 export const createSingletonServices = pikkuServices(
   async (config, existingServices) => ({
     config,
-    logger: existingServices?.logger ?? new PinoLogger(),
     channelStore: new RedisChannelStore(config.redisUrl),
-    secrets:
-      existingServices?.secrets ??
-      new RedisSecretService(config.redisUrl, { key: config.kekPassphrase }),
   })
 )
 ```
 
-`leaseService` and `workflowService` are `CoreSingletonServices` keys, so
-building them in `pikkuServices` is PKU726. `channelStore` has no core key and
-`secrets` is one the app still builds.
+`logger`, `secrets`, `leaseService` and `workflowService` are
+`CoreSingletonServices` keys, so building them in `pikkuServices` is PKU726.
+`channelStore` has no core key.
 
 ## `RedisCacheService`
 

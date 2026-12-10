@@ -97,14 +97,13 @@ with no `kid` at all falls back to the current signing key.
 ### With Pikku Services
 
 ```typescript
-const createSingletonServices = pikkuServices(async (config) => {
-  const logger = new ConsoleLogger()
+const createSingletonServices = pikkuServices(async (config, { logger }) => {
   const jwt = new JoseJWTService(
     async () => [{ id: 'my-key', value: config.jwtSecret }],
     logger
   )
   await jwt.init()
-  return { config, logger, jwt }
+  return { config, jwt }
 })
 ```
 

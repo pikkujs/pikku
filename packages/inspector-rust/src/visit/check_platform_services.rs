@@ -15,10 +15,12 @@ use super::util_shared::literal_key_name;
 use crate::diag::{Level, codes};
 use crate::tsutil::{self, first_decl, node_text, param_at};
 
-/// Go `appBuiltCoreServices`: the CoreSingletonServices the app still builds:
-/// no runtime supplies them under `pikku dev` and `pikku serve`, so an app that
-/// only passed them through would start without them.
-const APP_BUILT_CORE_SERVICES: [&str; 6] = ["config", "logger", "variables", "secrets", "schema", "jwt"];
+/// Go `appBuiltCoreServices`: the CoreSingletonServices the app still builds.
+/// Every runtime hands the factory a logger, variables, secrets and (with a
+/// schema package installed) a schema service, filled in by the generated
+/// pikkuServices wrapper when the host passed none, and config is the factory's
+/// own first parameter. jwt has no default: its signing keys are the app's.
+const APP_BUILT_CORE_SERVICES: [&str; 1] = ["jwt"];
 
 /// Go `appServicesFactory`.
 #[derive(Clone)]
@@ -214,6 +216,19 @@ impl Context<'_> {
                     continue;
                 }
                 let pos = self.node_position(p);
+                if key == "config" {
+                    self.log.diagnostic(
+                        Level::Error,
+                        codes::CORE_SERVICE_NOT_FROM_PLATFORM,
+                        format!(
+                            "'{}' at {} returns 'config' as `{}`, which the app builds. The runtime built the config with createConfig and passes it as the factory's first parameter: return that parameter (`config`), and put anything else in createConfig.",
+                            f.variable,
+                            pos,
+                            snippet(value),
+                        ),
+                    );
+                    continue;
+                }
                 self.log.diagnostic(
                     Level::Error,
                     codes::CORE_SERVICE_NOT_FROM_PLATFORM,

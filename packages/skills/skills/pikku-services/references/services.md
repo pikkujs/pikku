@@ -21,21 +21,21 @@ pikku info tags --verbose        # Understand project organization
 
 ```typescript
 import { pikkuServices } from '#pikku/setup'
-import { ConsoleLogger } from '@pikku/core/services'
 import { JoseJWTService } from '@pikku/jose'
 
 export const createSingletonServices = pikkuServices(
-  async (config, existingServices?) => {
+  async (config, existingServices) => {
     // config: your CoreConfig object
-    // existingServices: optional, for chaining factories
-    const logger = new ConsoleLogger()
+    // existingServices: what the runtime built — always a logger, variables
+    // and secrets, and schema when a schema package is installed
+    const { logger } = existingServices
     const database = new DatabasePool(config.database)
     await database.connect()
     const jwt = new JoseJWTService(
       async () => [{ id: 'my-key', value: config.jwtSecret }],
       logger
     )
-    return { config, logger, database, jwt, books: new BookService() }
+    return { config, database, jwt, books: new BookService() }
   }
 )
 ```
@@ -238,9 +238,7 @@ Use the generated manifest to conditionally import heavy dependencies — only t
 ```typescript
 import { requiredSingletonServices } from '.pikku/pikku-services.gen.js'
 
-const createSingletonServices = pikkuServices(async (config) => {
-  const logger = new ConsoleLogger()
-
+const createSingletonServices = pikkuServices(async (config, { logger }) => {
   let jwt: JWTService | undefined
   if (requiredSingletonServices.jwt) {
     const { JoseJWTService } = await import('@pikku/jose')
@@ -252,7 +250,7 @@ const createSingletonServices = pikkuServices(async (config) => {
     database = await createDatabase(config.databaseUrl)
   }
 
-  return { config, logger, jwt, database }
+  return { config, jwt, database }
 })
 ```
 
@@ -284,7 +282,6 @@ what makes the split real.
 ```typescript
 // services.ts
 import { pikkuServices, pikkuWireServices } from '#pikku/setup'
-import { ConsoleLogger } from '@pikku/core/services'
 import { JoseJWTService } from '@pikku/jose'
 
 // Custom service
@@ -306,21 +303,19 @@ class TodoStore {
   }
 }
 
-export const createSingletonServices = pikkuServices(async (config) => {
-  const logger = new ConsoleLogger()
-  const jwt = new JoseJWTService(
-    async () => [{ id: 'my-key', value: config.jwtSecret }],
-    logger
-  )
-  return {
-    config,
-    logger,
-    jwt,
-    secrets: new LocalSecretService(),
-    variables: new LocalVariablesService(),
-    todoStore: new TodoStore(),
+export const createSingletonServices = pikkuServices(
+  async (config, existingServices) => {
+    const jwt = new JoseJWTService(
+      async () => [{ id: 'my-key', value: config.jwtSecret }],
+      existingServices.logger
+    )
+    return {
+      config,
+      jwt,
+      todoStore: new TodoStore(),
+    }
   }
-})
+)
 
 export const createWireServices = pikkuWireServices(
   async (singletonServices, wire) => ({

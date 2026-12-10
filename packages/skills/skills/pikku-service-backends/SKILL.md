@@ -52,12 +52,15 @@ replaces it. The app may also wrap the host's own service for a key
 builds, and a fallback counts: `existingServices?.content ?? new S3Content(...)`
 is still the app choosing a backend. Addon factories are not checked.
 
-Exempt, because no runtime passes them under `pikku dev` and `pikku serve`:
-`config`, `logger`, `variables`, `secrets`, `schema`, `jwt`. So a secret backend
-(`AWSSecrets`, `RedisSecretService`, `MongoDBSecretService`) and a schema
-service (`AjvSchemaService`, `CFWorkerSchemaService`) are still constructed in
-`pikkuServices`. Stores with no core key (`channelStore`, a `PikkuMongoDB`
-handle) are the app's own and stay there too.
+`logger`, `variables`, `secrets` and `schema` are core keys like the rest:
+every runtime passes them, building a console logger, `process.env` variables,
+secrets over those variables and the installed schema package's service when
+the host did not. So a secret backend (`AWSSecrets`, `RedisSecretService`,
+`MongoDBSecretService`), a logger (`PinoLogger`) and a schema service the
+project wants instead of the default go in the platform services module.
+`config` is the factory's first parameter. Only `jwt` is still built in
+`pikkuServices`: its signing keys are the app's. Stores with no core key
+(`channelStore`, a `PikkuMongoDB` handle) are the app's own and stay there too.
 
 There is no config key for choosing a backend: the host picks the module. A
 deployed build gets the host's content, queue or cache backend, or none.

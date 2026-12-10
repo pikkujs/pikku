@@ -17,19 +17,11 @@ receive the host's environment.
 
 ```ts
 export const createSingletonServices = pikkuServices(
-  async (config, existingServices) => {
-    const variables = existingServices?.variables ?? new LocalVariablesService()
-    const secrets =
-      existingServices?.secrets ?? new LocalSecretService(variables)
-    return {
-      config,
-      variables,
-      secrets,
-      logger: existingServices?.logger ?? new ConsoleLogger(),
-      queueService: existingServices?.queueService,
-      todoStore: new TodoStore(),
-    }
-  }
+  async (config, existingServices) => ({
+    config,
+    queueService: existingServices.queueService,
+    todoStore: new TodoStore(existingServices.logger),
+  })
 )
 
 export const createWireServices = pikkuWireServices(
@@ -42,6 +34,16 @@ export const createWireServices = pikkuWireServices(
 `existingServices` holds what the runtime built before your app, including
 whatever the platform layer returned. Order and dependencies are the order of
 your code.
+
+It always holds a `logger`, `variables` and `secrets`, and a `schema` when the
+project has `@pikku/schema-cfworker` or `@pikku/schema-ajv`. The generated
+`pikkuServices` builds any the host did not pass: a console logger, the
+variables of `process.env`, secrets read from those variables, and the schema
+package's service. Every entry (`pikku dev`, `pikku serve`, a deployed unit, a
+`start.ts` of your own) calls the factory through it, so the factory hands them
+on rather than building them. Wrap the host's to type them:
+`new TypedVariablesService(existingServices.variables)`. The services come back
+to the runtime whether or not the factory returns them.
 
 Teardown is the service's own `stop()` on the value you return.
 `stopSingletonServices` calls it in reverse of the order services were built,
@@ -70,9 +72,16 @@ instance, a wrapper around a different service, and a fallback such as
 flagged too: it is the app choosing a backend, just only when the host did not.
 The backend belongs in a [platform services module](#host-platform-services).
 
-Six keys are exempt, because no runtime passes them under `pikku dev` and
-`pikku serve`, so the app still builds them, with a fallback to the host's:
-`config`, `logger`, `variables`, `secrets`, `schema` and `jwt`.
+`config`, `logger`, `variables`, `secrets` and `schema` are no exception: the
+runtime passes all of them (see above). `config` is the factory's first
+parameter, so return that parameter; a different object is `PKU726` too, and
+belongs in `createConfig`.
+
+`jwt` is the one key the app still builds. No runtime has a default for it: the
+signing keys are the app's (which secrets, which key ids, rotation), and an
+invented one would sign tokens no other instance accepts. Build it over the
+host's secrets, `new JoseJWTService(() => keysFrom(existingServices.secrets))`,
+or have a platform services module return one.
 
 Addon factories (`pikkuAddonServices`) are not checked. The check reads the
 returned object literals, the objects spread into them, and the locals they

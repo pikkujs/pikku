@@ -104,12 +104,15 @@ export const createPlatformServices = pikkuPlatformServices(
 // services.ts: the app's own stores
 export const createSingletonServices = pikkuServices(
   async (config, existingServices) => {
-    const logger = existingServices?.logger ?? new PinoLogger()
-    const mongo = new PikkuMongoDB(logger, config.mongoUri, 'myapp')
+    const mongo = new PikkuMongoDB(
+      existingServices.logger,
+      config.mongoUri,
+      'myapp'
+    )
     await mongo.init()
     const channelStore = new MongoDBChannelStore(mongo.db)
     await channelStore.init()
-    return { config, logger, database: mongo, channelStore }
+    return { config, database: mongo, channelStore }
   }
 )
 ```

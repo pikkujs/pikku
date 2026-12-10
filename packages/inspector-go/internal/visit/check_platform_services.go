@@ -16,16 +16,13 @@ import (
 // CoreSingletonServices it constructs, fallbacks included, belongs in the
 // platform layer (pikkuPlatformServices). Addon factories are not checked.
 
-// appBuiltCoreServices are the CoreSingletonServices the app still builds:
-// no runtime supplies them under `pikku dev` and `pikku serve`, so an app that
-// only passed them through would start without them.
+// appBuiltCoreServices are the CoreSingletonServices the app still builds.
+// Every runtime hands the factory a logger, variables, secrets and (with a
+// schema package installed) a schema service, filled in by the generated
+// pikkuServices wrapper when the host passed none, and config is the factory's
+// own first parameter. jwt has no default: its signing keys are the app's.
 var appBuiltCoreServices = map[string]bool{
-	"config":    true,
-	"logger":    true,
-	"variables": true,
-	"secrets":   true,
-	"schema":    true,
-	"jwt":       true,
+	"jwt": true,
 }
 
 type appServicesFactory struct {
@@ -117,6 +114,12 @@ func (s *Context) checkAppServicesFactory(f appServicesFactory, keys map[string]
 				value = p
 			}
 			if r.passThrough(key) {
+				continue
+			}
+			if key == "config" {
+				s.Log.Diagnostic(diag.Error, diag.CoreServiceNotFromPlatform, fmt.Sprintf(
+					"'%s' at %s returns 'config' as `%s`, which the app builds. The runtime built the config with createConfig and passes it as the factory's first parameter: return that parameter (`config`), and put anything else in createConfig.",
+					f.variable, s.nodePosition(p), snippet(value)))
 				continue
 			}
 			s.Log.Diagnostic(diag.Error, diag.CoreServiceNotFromPlatform, fmt.Sprintf(

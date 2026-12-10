@@ -13,6 +13,8 @@ interface CoreSingletonServices {
   logger: any
   variables: any
   secrets: any
+  schema?: any
+  jwt?: any
   content?: any
   queueService?: any
   cache?: any
@@ -20,8 +22,6 @@ interface CoreSingletonServices {
 }
 export interface SingletonServices extends CoreSingletonServices {
   todoStore: any
-  schema?: any
-  jwt?: any
 }
 declare class LocalVariablesService {}
 declare class S3Content { constructor(...args: any[]) }
@@ -84,6 +84,19 @@ func TestPlatformServicesFlagged(t *testing.T) {
 }))`, "content"},
 		{"module level", `const content = { read() {} }
 export const createSingletonServices = pikkuServices(async (config) => ({ content }))`, "content"},
+		{"a logger", `export const createSingletonServices = pikkuServices(async (config, existingServices) => ({
+  logger: { info() {} },
+}))`, "logger"},
+		{"variables over a fallback", `export const createSingletonServices = pikkuServices(async (config, existingServices) => {
+  const variables = existingServices?.variables ?? new LocalVariablesService()
+  return { variables }
+})`, "variables"},
+		{"secrets over the variables", `export const createSingletonServices = pikkuServices(async (config, existingServices) => ({
+  secrets: new S3Content(existingServices.variables),
+}))`, "secrets"},
+		{"a schema", `export const createSingletonServices = pikkuServices(async (config, existingServices) => ({
+  schema: new S3Content(existingServices.logger),
+}))`, "schema"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -106,6 +119,18 @@ func TestPlatformServicesMessage(t *testing.T) {
   return { config, queueService }
 })`)
 	want := "'createSingletonServices' at services.ts:26 returns 'queueService' as `existingServices?.queueService ?? new S3Content()`, which the app builds. 'queueService' is a CoreSingletonServices interface, so it comes from the platform layer (a pikkuPlatformServices module the host passes), never from pikkuServices, and that holds for a fallback (`existingServices.queueService ?? new ...`) too. Return the host's own (`queueService: existingServices.queueService`), or wrap it (`new Wrapper(existingServices.queueService)`), and move the construction into a platform services module."
+	if len(got) != 1 || got[0] != want {
+		t.Errorf("got %q\nwant %q", got, want)
+	}
+}
+
+// config is the factory's own first parameter, so anything else returned under
+// it replaces the config the runtime built.
+func TestPlatformServicesConfig(t *testing.T) {
+	got := pku726(t, `export const createSingletonServices = pikkuServices(async (config, existingServices) => ({
+  config: { ...config, extra: 1 },
+}))`)
+	want := "'createSingletonServices' at services.ts:25 returns 'config' as `{ ...config, extra: 1 }`, which the app builds. The runtime built the config with createConfig and passes it as the factory's first parameter: return that parameter (`config`), and put anything else in createConfig."
 	if len(got) != 1 || got[0] != want {
 		t.Errorf("got %q\nwant %q", got, want)
 	}
@@ -141,10 +166,16 @@ func TestPlatformServicesAllowed(t *testing.T) {
   content: undefined,
   queueService: existingServices?.queueService ? existingServices.queueService : undefined,
 }))`,
-		"services the app builds": `export const createSingletonServices = pikkuServices(async (config, existingServices) => {
-  const variables = existingServices?.variables ?? new LocalVariablesService()
-  return { config, variables, logger: { info() {} }, secrets: new S3Content(), schema: new S3Content(), jwt: new S3Content() }
-})`,
+		"the host's core services, wrapped": `export const createSingletonServices = pikkuServices(async (config, existingServices) => ({
+  config,
+  variables: new TypedCacheService(existingServices.variables),
+  secrets: new TypedCacheService(existingServices.secrets),
+  logger: existingServices.logger,
+  schema: existingServices.schema,
+}))`,
+		"a jwt the app builds": `export const createSingletonServices = pikkuServices(async (config, existingServices) => ({
+  jwt: new S3Content(existingServices.secrets),
+}))`,
 		"addon factory": `export const createSingletonServices = pikkuAddonServices(async (config, existingServices) => ({
   content: new S3Content(),
   variables: existingServices?.variables ?? new LocalVariablesService(),
