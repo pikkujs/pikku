@@ -187,7 +187,7 @@ export type RunHarnessOptions = {
   /** What the checks of an earlier run of this change found: the first message, instead of a plain one. */
   feedback?: string
   /** The declared harness to run: its gates, listed by reference, run in their stages. */
-  harness: Pick<PikkuHarness, 'name' | 'gates' | 'writes'>
+  harness: Pick<PikkuHarness, 'name' | 'gates' | 'writes' | 'policy'>
   policy?: HarnessPolicy
   /** The tools pinned for the run, found once when it starts so a replay uses the same ones. */
   tools?: HarnessTools
