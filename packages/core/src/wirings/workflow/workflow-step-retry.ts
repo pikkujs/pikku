@@ -1,4 +1,5 @@
 import { getDurationInMilliseconds } from '../../time-utils.js'
+import { takeBackFailedStep } from './workflow-step-claim.js'
 import type { StepState, WorkflowStepOptions } from './workflow.types.js'
 
 /** What running a step's retries in-process needs from the workflow service. */
@@ -30,7 +31,7 @@ export const runInlineRetryLoop = async (
   onError?: (error: any) => Promise<void>,
   beforeAttempt?: () => Promise<void>
 ): Promise<any> => {
-  let currentStepState = stepState
+  let currentStepState = await takeBackFailedStep(store, stepState)
   while (true) {
     await beforeAttempt?.()
     let result: any

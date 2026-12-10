@@ -97,6 +97,9 @@ import { auditApprovalDecision } from './workflow-approval-audit.js'
 import { recordSuspension, suspendStepNameFor } from './workflow-suspend.js'
 import {
   claimStepByReadThenWrite,
+  failedStepError,
+  leaseAttemptsExhausted,
+  takeBackFailedStep,
   takeBackLostInlineStep,
   warnStepAttemptsExhausted,
   warnStepRerun,
@@ -1578,14 +1581,12 @@ export abstract class PikkuWorkflowService implements WorkflowService {
     }
 
     if (stepState.status === 'failed') {
-      const error = new Error(
-        stepState.error?.message ||
-          `Step '${stepName}' failed after exhausting all retries`
-      )
-      if (stepState.error) {
-        Object.assign(error, stepState.error)
-      }
-      throw error
+      const retriedHere =
+        !leaseAttemptsExhausted(stepState) &&
+        (await stepDispatchTarget(rpcName, stepName, () =>
+          this.isInline(runId)
+        )) === 'inline'
+      if (!retriedHere) throw failedStepError(stepState, stepName)
     }
 
     if (stepState.status === 'scheduled') {
@@ -1704,7 +1705,7 @@ export abstract class PikkuWorkflowService implements WorkflowService {
         () => this.throwIfRunStopped(runId)
       )
     } else {
-      let currentStepState = stepState
+      let currentStepState = await takeBackFailedStep(this, stepState)
       try {
         await this.setStepRunning(currentStepState.stepId)
         const result = await fn()

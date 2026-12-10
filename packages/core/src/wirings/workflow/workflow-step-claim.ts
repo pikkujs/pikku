@@ -95,6 +95,19 @@ export const leaseAttemptsExhausted = (stepState: StepState): boolean =>
   stepState.attemptCount >= (stepState.retries ?? DEFAULT_STEP_RETRIES) + 1
 
 /**
+ * A step retry is an error write and then a new attempt, and a pass that dies
+ * between them leaves the attempt `failed` with attempts left. Whoever runs the
+ * step next finishes the retry, as the pass that died would have.
+ */
+export const takeBackFailedStep = async (
+  store: Pick<StepClaimStore, 'createRetryAttempt'>,
+  stepState: StepState
+): Promise<StepState> =>
+  stepState.status === 'failed' && !leaseAttemptsExhausted(stepState)
+    ? store.createRetryAttempt(stepState.stepId, 'pending')
+    : stepState
+
+/**
  * A pass holds its run's lease for as long as it works a step inline, so one
  * that meets its own step already `running` is looking at a pass that died
  * mid-step. Running it again is a new attempt, counted as one so a step that
@@ -203,4 +216,19 @@ export const claimStepByReadThenWrite = async (
     await store.refreshStepLease(stepState.stepId, leaseMs)
   }
   return stepState
+}
+
+/** The error a `failed` step raises in the run that replays it. */
+export const failedStepError = (
+  stepState: StepState,
+  stepName: string
+): Error => {
+  const error = new Error(
+    stepState.error?.message ||
+      `Step '${stepName}' failed after exhausting all retries`
+  )
+  if (stepState.error) {
+    Object.assign(error, stepState.error)
+  }
+  return error
 }
