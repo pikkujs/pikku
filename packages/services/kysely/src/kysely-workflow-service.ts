@@ -44,6 +44,7 @@ const STEP_STATE_COLUMNS = [
   // engine's hottest query off a table that grows for the life of the run.
   'currentAttempt',
   'leaseExpiresAt',
+  'childRunId',
   'createdAt',
   'updatedAt',
 ] as const
@@ -68,6 +69,7 @@ const toStepState = (row: StepStateRow): StepState => ({
     row.leaseExpiresAt != null
       ? new Date(Number(row.leaseExpiresAt))
       : undefined,
+  childRunId: row.childRunId ?? undefined,
   createdAt: new Date(row.createdAt),
   updatedAt: new Date(row.updatedAt),
 })

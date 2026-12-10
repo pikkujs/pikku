@@ -200,6 +200,42 @@ describe('KyselyWorkflowService — step transition round-trips', () => {
   }
 })
 
+describe('KyselyWorkflowService — a step read carries its child run', () => {
+  test('getStepState returns the child run a step was linked to', async () => {
+    const runId = await seedRun()
+    const step = await service.insertStepState(runId, 's1', 'child-flow', {})
+    await service.setStepChildRunId(step.stepId, 'child-run')
+
+    assert.equal(
+      (await service.getStepState(runId, 's1')).childRunId,
+      'child-run'
+    )
+  })
+
+  test('the whole-run read returns it too, so a replay snapshot cannot drift', async () => {
+    const runId = await seedRun()
+    const step = await service.insertStepState(runId, 's1', 'child-flow', {})
+    await service.setStepChildRunId(step.stepId, 'child-run')
+
+    const steps = (await service.listStepStates(runId)) ?? []
+
+    assert.equal(
+      steps.find((candidate) => candidate.stepName === 's1')?.childRunId,
+      'child-run'
+    )
+  })
+
+  test('a step with no child has none', async () => {
+    const runId = await seedRun()
+    await service.insertStepState(runId, 's1', 'rpc.fn', {})
+
+    assert.equal(
+      (await service.getStepState(runId, 's1')).childRunId,
+      undefined
+    )
+  })
+})
+
 describe('KyselyWorkflowService — step transitions stay consistent', () => {
   test('setStepResult writes the step row and its history row together', async () => {
     const runId = await seedRun()
