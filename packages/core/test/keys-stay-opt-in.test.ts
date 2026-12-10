@@ -95,26 +95,6 @@ describe('@pikku/core/keys is reachable only through its own subpaths', () => {
     assert.deepEqual(offenders, [])
   })
 
-  test('bundling the root entry pulls in no keys module', async () => {
-    assert.equal(pkg.exports['.'], './dist/bootstrap-compat/root.js')
-    const result = await build({
-      entryPoints: [sourceOf(pkg.exports['.']!)],
-      bundle: true,
-      write: false,
-      metafile: true,
-      platform: 'neutral',
-      format: 'esm',
-      logLevel: 'silent',
-      packages: 'external',
-    })
-    const inputs = Object.keys(result.metafile.inputs)
-    assert.ok(inputs.length >= 1, 'the root bundle resolved no module')
-    assert.deepEqual(
-      inputs.filter((input) => insideKeys(resolve(packageRoot, input))),
-      []
-    )
-  })
-
   test('@pikku/core/keys has zero dependencies: its bundle imports nothing external, not jose and not a node: module', async () => {
     const result = await build({
       entryPoints: [sourceOf(pkg.exports['./keys']!)],

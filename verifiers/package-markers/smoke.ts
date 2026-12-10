@@ -1,5 +1,5 @@
 import { fetch } from '@pikku/core/http'
-import { setSingletonServices } from '@pikku/core/state'
+import { setSingletonServices } from '@pikku/core/internal/state'
 import {
   createConfig,
   createSingletonServices,

@@ -1,5 +1,4 @@
 {
-  ".": [],
   "./types": [],
   "./middleware": [
     "ADDON_HEADER",
@@ -84,12 +83,6 @@
     "template",
     "uuidv5"
   ],
-  "./workflow/timeline": [
-    "buildRunTimeline",
-    "reconstructFinalState",
-    "reconstructStateAt"
-  ],
-  "./workflow/types": [],
   "./virtual-user/conversation": ["runConversation"],
   "./virtual-user": [
     "APP_SCOPE_ROOT",
@@ -339,7 +332,6 @@
     "wantsStackTrace",
     "wireCLI"
   ],
-  "./cli/command-parser": ["generateCommandHelp", "parseCLIArguments"],
   "./cli/channel": [
     "executeCLIViaChannel",
     "executeRawCLIViaChannel",
@@ -624,16 +616,7 @@
     "verifyPublicKeySignature",
     "verifySpkiSignature"
   ],
-  "./state": [
-    "addPackageServiceFactories",
-    "getAllPackageStates",
-    "getCreateWireServices",
-    "getSingletonServices",
-    "initializePikkuState",
-    "pikkuState",
-    "resetPikkuState",
-    "setSingletonServices"
-  ],
+  "./state": ["pikkuState", "resetPikkuState"],
   "./classification": [
     "DEFAULT_KEY_ID",
     "REDACTED",

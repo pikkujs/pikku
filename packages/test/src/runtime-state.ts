@@ -1,4 +1,4 @@
-import { getAllPackageStates } from '@pikku/core/state'
+import { getAllPackageStates } from '@pikku/core/internal/state'
 import { resetFeatures } from './scenario/feature.js'
 
 /**

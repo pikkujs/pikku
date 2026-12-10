@@ -6,11 +6,8 @@ import { join } from 'node:path'
 import { wireChannel } from '@pikku/core/channel'
 import { addFunction } from '@pikku/core/function'
 import { httpRouter, wireHTTP } from '@pikku/core/http'
-import {
-  pikkuState,
-  resetPikkuState,
-  setSingletonServices,
-} from '@pikku/core/state'
+import { pikkuState, resetPikkuState } from '@pikku/core/state'
+import { setSingletonServices } from '@pikku/core/internal/state'
 import type { Logger } from '@pikku/core/services'
 import { PikkuBunServer } from '../src/pikku-bun-server.js'
 

@@ -7,7 +7,7 @@ import {
   resetFeatures,
   resolveFeatureScenarios,
 } from '../../src/scenario/feature.js'
-import type { CoreFeature, CoreWorkflow } from '@pikku/core/workflow/types'
+import type { CoreFeature, CoreWorkflow } from '@pikku/core/workflow'
 
 const scenario = (tags: string[] = []) =>
   ({ tags, func: async () => ({}) }) as any

@@ -9,7 +9,7 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { setSingletonServices } from '@pikku/core/state'
+import { setSingletonServices } from '@pikku/core/internal/state'
 import { resetPikkuState } from '@pikku/core/state'
 import { LocalContent } from '@pikku/core/services/local-content'
 import type { JWTService, Logger } from '@pikku/core/services'

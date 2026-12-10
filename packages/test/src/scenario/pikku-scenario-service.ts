@@ -1,10 +1,10 @@
 import { runPikkuFunc } from '@pikku/core/function'
 import { runTraceWire } from '@pikku/core/workflow'
+import { pikkuState } from '@pikku/core/state'
 import {
   getSingletonServices,
   getCreateWireServices,
-  pikkuState,
-} from '@pikku/core/state'
+} from '@pikku/core/internal/state'
 import { getDurationInMilliseconds, closeWireServices } from '@pikku/core/utils'
 import { PikkuError, addError } from '@pikku/core/errors'
 import { InMemoryWorkflowService } from '@pikku/core/services/in-memory-workflow'
@@ -32,7 +32,7 @@ import type {
   WorkflowExpectServiceOptions,
   WorkflowQueueOptions,
   WorkflowStepOptions,
-} from '@pikku/core/workflow/types'
+} from '@pikku/core/workflow'
 import type {
   PikkuScenarioWire,
   ScenarioFunctionConfig,

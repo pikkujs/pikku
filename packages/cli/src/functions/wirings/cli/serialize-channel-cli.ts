@@ -118,11 +118,8 @@ import { ${hasAddonFuncs ? 'ref, ' : ''}pikkuSessionlessFunc } from '${functionT
 import { pikkuMiddleware } from '${middlewareTypesPath}'
 import { generateCommandHelp } from '@pikku/core/cli'
 import { handleRawCLI, type RawCLIFrame } from '@pikku/core/cli/channel'
-import {
-  pikkuState,
-  getSingletonServices,
-  getCreateWireServices,
-} from '@pikku/core/state'
+import { pikkuState } from '@pikku/core/state'
+import { getSingletonServices, getCreateWireServices } from '@pikku/core/internal/state'
 ${imports}
 
 // Middleware to close the channel after CLI command completes

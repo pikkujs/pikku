@@ -1,6 +1,6 @@
 import { describe, test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
-import { setSingletonServices } from '@pikku/core/state'
+import { setSingletonServices } from '@pikku/core/internal/state'
 import { resetPikkuState } from '@pikku/core/state'
 import type { Logger } from '@pikku/core/services'
 import { pikkuState } from '@pikku/core/state'

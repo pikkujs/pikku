@@ -17,7 +17,8 @@ import {
   resolveFeatureScenarios,
   SCENARIO_SURFACES,
 } from '@pikku/test/scenario'
-import { pikkuState, getAllPackageStates } from '@pikku/core/state'
+import { pikkuState } from '@pikku/core/state'
+import { getAllPackageStates } from '@pikku/core/internal/state'
 import type { PikkuRPC } from '@pikku/core/rpc'
 import type { CoreWorkflow } from '@pikku/core/workflow'
 import type { CoreFeature } from '@pikku/test/scenario'
