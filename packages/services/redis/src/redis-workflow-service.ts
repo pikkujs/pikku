@@ -275,6 +275,12 @@ export class RedisWorkflowService extends PikkuWorkflowService {
 
     const key = this.runKey(id)
 
+    // A caller-chosen id may already be a run; never write over it. Claiming
+    // the field is atomic, where checking `exists` first is not.
+    if (options?.runId && !(await this.redis.hsetnx(key, 'id', id))) {
+      throw new Error(`Workflow run ${id} already exists`)
+    }
+
     await this.redis.hmset(
       key,
       'id',
