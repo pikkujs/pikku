@@ -7,6 +7,7 @@ import {
   rmSync,
   readFileSync,
   existsSync,
+  symlinkSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { createRequire } from 'node:module'
@@ -323,6 +324,13 @@ test('a migrated database with no rows counts as empty, a seeded one names its t
   assert.equal(await firstTableWithRows(resolved), 'todos')
 })
 
+const SEEDABLE = ['pages', 'blocks', 'users', 'photos', 'notes', 'note_lines']
+const seed = (
+  resolved: Parameters<typeof seedFromFolder>[0],
+  dir: string,
+  content?: NonNullable<Parameters<typeof seedFromFolder>[2]>['content']
+) => seedFromFolder(resolved, dir, { tables: SEEDABLE, content })
+
 describe('seedFromFolder on Postgres', () => {
   test('writes parents first, resolves refs, and a second run adds nothing', async () => {
     usePostgresProject({
@@ -349,9 +357,9 @@ CREATE TABLE blocks (id SERIAL PRIMARY KEY, slug TEXT NOT NULL UNIQUE, page_id I
       join(dir, 'pages.json'),
       JSON.stringify([{ slug: 'about', title: 'About' }])
     )
-    const first = await seedFromFolder(resolved, dir)
+    const first = await seed(resolved, dir)
     assert.deepEqual(first.created, { blocks: 1, pages: 1 })
-    const again = await seedFromFolder(resolved, dir)
+    const again = await seed(resolved, dir)
     assert.deepEqual(again.skipped, { blocks: 1, pages: 1 })
     assert.equal(await firstTableWithRows(resolved), 'blocks')
   })
@@ -404,9 +412,9 @@ describe('seedFromFolder', () => {
       },
     ])
     write(dir, 'pages', [{ slug: 'about', title: 'About' }])
-    const first = await seedFromFolder(resolved, dir)
+    const first = await seed(resolved, dir)
     assert.deepEqual(first.created, { blocks: 1, pages: 1 })
-    const again = await seedFromFolder(resolved, dir)
+    const again = await seed(resolved, dir)
     assert.deepEqual(again.created, { blocks: 0, pages: 0 })
     assert.deepEqual(again.skipped, { blocks: 1, pages: 1 })
     const db = runtime.open(resolved.dbFile)
@@ -430,7 +438,7 @@ describe('seedFromFolder', () => {
     ])
     write(dir, 'users', [{ name: 'root' }])
     await assert.rejects(
-      () => seedFromFolder(resolved, dir),
+      () => seed(resolved, dir),
       (err: Error) => {
         assert.match(err.message, /nothing written/)
         assert.match(err.message, /no column "nope"/)
@@ -463,7 +471,7 @@ describe('seedFromFolder', () => {
       },
     ])
     const copied: { bucket: string; key: string; from: string }[] = []
-    await seedFromFolder(resolved, dir, {
+    await seed(resolved, dir, {
       copyFile: async (a) => {
         copied.push({ bucket: a.bucket, key: a.key, from: a.fromAbsolutePath })
         return true
@@ -502,7 +510,7 @@ describe('seedFromFolder', () => {
       { slug: 'c', image_key: pic('pictures/none.jpg') },
     ])
     await assert.rejects(
-      () => seedFromFolder(resolved, dir, { copyFile: async () => true }),
+      () => seed(resolved, dir, { copyFile: async () => true }),
       (err: Error) => {
         assert.match(err.message, /\.\.\/secret\.txt is outside the folder/)
         assert.match(err.message, /\/etc\/passwd is outside the folder/)
@@ -511,10 +519,7 @@ describe('seedFromFolder', () => {
       }
     )
     write(dir, 'photos', [{ slug: 'a', image_key: pic('x.jpg') }])
-    await assert.rejects(
-      () => seedFromFolder(resolved, dir),
-      /no content service/
-    )
+    await assert.rejects(() => seed(resolved, dir), /no content service/)
   })
 
   test('gives a text primary key an id when the table has no default for it', async () => {
@@ -527,7 +532,7 @@ describe('seedFromFolder', () => {
     write(dir, 'note_lines', [
       { slug: 'n/0', note_id: { ref: 'notes', slug: 'n' } },
     ])
-    await seedFromFolder(resolved, dir)
+    await seed(resolved, dir)
     const check = runtime.open(resolved.dbFile)
     try {
       const row = check
@@ -543,11 +548,129 @@ describe('seedFromFolder', () => {
     }
   })
 
+  test('refuses a table not named in tables, and a slug or bucket that climbs out of its key', async () => {
+    const { resolved, dir, runtime } = await setup()
+    const db = runtime.open(resolved.dbFile)
+    db.exec(
+      'CREATE TABLE photos (id INTEGER PRIMARY KEY, slug TEXT NOT NULL UNIQUE, image_key TEXT)'
+    )
+    db.close()
+    write(dir, 'users', [{ name: 'root' }])
+    await assert.rejects(
+      () => seedFromFolder(resolved, dir, { tables: ['pages'] }),
+      /"users" is not one of the tables this seed may write \(pages\)/
+    )
+    rmSync(join(dir, 'users.json'))
+    mkdirSync(join(dir, 'pictures'), { recursive: true })
+    writeFileSync(join(dir, 'pictures', 'a.jpg'), 'jpg')
+    write(dir, 'photos', [
+      { slug: '../../uploads/avatar', title: 'x' },
+      {
+        slug: 'ok',
+        image_key: {
+          file: 'pictures/a.jpg',
+          bucket: '../other',
+          visibility: 'public',
+        },
+      },
+    ])
+    await assert.rejects(
+      () => seed(resolved, dir, { copyFile: async () => true }),
+      (err: Error) => {
+        assert.match(
+          err.message,
+          /slug "\.\.\/\.\.\/uploads\/avatar" is not a plain name/
+        )
+        assert.match(err.message, /needs a plain bucket name/)
+        return true
+      }
+    )
+  })
+
+  test('a picture that is a symlink out of the folder is refused before anything is copied', async () => {
+    const { resolved, dir, runtime } = await setup()
+    const db = runtime.open(resolved.dbFile)
+    db.exec(
+      'CREATE TABLE photos (id INTEGER PRIMARY KEY, slug TEXT NOT NULL UNIQUE, image_key TEXT)'
+    )
+    db.close()
+    mkdirSync(join(dir, 'pictures'), { recursive: true })
+    writeFileSync(join(root, 'outside.txt'), 'secret')
+    symlinkSync(join(root, 'outside.txt'), join(dir, 'pictures', 'link.jpg'))
+    writeFileSync(join(dir, 'pictures', 'good.jpg'), 'jpg')
+    const pic = (file: string) => ({
+      file,
+      bucket: 'site',
+      visibility: 'public',
+    })
+    write(dir, 'photos', [
+      { slug: 'a', image_key: pic('pictures/good.jpg') },
+      { slug: 'b', image_key: pic('pictures/link.jpg') },
+    ])
+    const copied: string[] = []
+    await assert.rejects(
+      () =>
+        seed(resolved, dir, {
+          copyFile: async (a) => {
+            copied.push(a.key)
+            return true
+          },
+        }),
+      /link\.jpg leads outside the folder/
+    )
+    assert.deepEqual(copied, [])
+  })
+
+  test('pictures stored for a transaction that rolls back are removed again', async () => {
+    const { resolved, dir, runtime } = await setup()
+    const db = runtime.open(resolved.dbFile)
+    db.exec(
+      'CREATE TABLE photos (id INTEGER PRIMARY KEY, slug TEXT NOT NULL UNIQUE, image_key TEXT NOT NULL, other TEXT NOT NULL)'
+    )
+    db.close()
+    mkdirSync(join(dir, 'pictures'), { recursive: true })
+    writeFileSync(join(dir, 'pictures', 'a.jpg'), 'jpg')
+    // the second record has no `other`, which is NOT NULL: the insert fails after the first picture was stored
+    write(dir, 'photos', [
+      {
+        slug: 'a',
+        other: 'x',
+        image_key: {
+          file: 'pictures/a.jpg',
+          bucket: 'site',
+          visibility: 'public',
+        },
+      },
+      {
+        slug: 'b',
+        image_key: {
+          file: 'pictures/a.jpg',
+          bucket: 'site',
+          visibility: 'public',
+        },
+      },
+    ])
+    const stored: string[] = []
+    const removed: string[] = []
+    await assert.rejects(() =>
+      seedFromFolder(resolved, dir, {
+        tables: ['photos'],
+        content: {
+          copyFile: async (a) => (stored.push(a.key), true),
+          deleteFile: async (a) => (removed.push(a.key), true),
+        },
+      })
+    )
+    assert.deepEqual(removed.sort(), stored.sort())
+    assert.ok(stored.length >= 1)
+    assert.equal(count(runtime, resolved.dbFile, 'photos'), 0)
+  })
+
   test('refuses tables that refer to each other in a cycle', async () => {
     const { resolved, dir } = await setup()
     write(dir, 'pages', [{ slug: 'a', title: { ref: 'blocks', slug: 'b' } }])
     write(dir, 'blocks', [{ slug: 'b', page_id: { ref: 'pages', slug: 'a' } }])
-    await assert.rejects(() => seedFromFolder(resolved, dir), /cycle/)
+    await assert.rejects(() => seed(resolved, dir), /cycle/)
   })
 
   test('refuses under NODE_ENV=production', async () => {
@@ -556,10 +679,7 @@ describe('seedFromFolder', () => {
     const previous = process.env.NODE_ENV
     process.env.NODE_ENV = 'production'
     try {
-      await assert.rejects(
-        () => seedFromFolder(resolved, dir),
-        /NODE_ENV=production/
-      )
+      await assert.rejects(() => seed(resolved, dir), /NODE_ENV=production/)
     } finally {
       if (previous === undefined) delete process.env.NODE_ENV
       else process.env.NODE_ENV = previous

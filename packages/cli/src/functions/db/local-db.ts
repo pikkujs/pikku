@@ -18,6 +18,7 @@ import {
   dirname,
   join,
   extname,
+  sep,
 } from 'node:path'
 import type { ContentService } from '@pikku/core/services'
 import { createRequire } from 'node:module'
@@ -1017,8 +1018,14 @@ export interface SeedFromResult {
 export async function seedFromFolder(
   resolved: ResolvedDb,
   dir: string,
-  content?: Pick<ContentService, 'copyFile'>
+  options: {
+    /** The tables a seed may write: a file for any other table is refused. */
+    tables: string[]
+    content?: Pick<ContentService, 'copyFile'> &
+      Partial<Pick<ContentService, 'deleteFile'>>
+  }
 ): Promise<SeedFromResult> {
+  const { content } = options
   if (process.env.NODE_ENV === 'production') {
     throw new Error(
       `pikku db seed refused: NODE_ENV=production. Seed data only runs in dev.`
@@ -1026,7 +1033,7 @@ export async function seedFromFolder(
   }
   const schema = await introspectSchema(resolved)
   const files = readSeedFolder(dir)
-  const plan = planSeed(schema, files, dir)
+  const plan = planSeed(schema, files, dir, options.tables)
   if (
     !content &&
     [...files.values()].some((records) =>
@@ -1066,6 +1073,11 @@ export async function seedFromFolder(
   const apply = async (sql: Sql) => {
     const result: SeedFromResult = { created: {}, skipped: {} }
     const ids = new Map<string, unknown>()
+    const copied: {
+      bucket: string
+      key: string
+      visibility: 'public' | 'private'
+    }[] = []
     const tableOfFile = new Map(plan.order.map((e) => [e.file, e.table]))
     const pkOf = (table: string) =>
       [...schema.get(table)!.values()].find((c) => c.pk)?.name
@@ -1121,7 +1133,11 @@ export async function seedFromFolder(
               const key = `seed/${table}/${slug}/${name}${extname(value.file)}`
               const real = realpathSync(insideFolder(dir, value.file)!)
               const inside = relative(realpathSync(dir), real)
-              if (inside.startsWith('..') || isAbsolute(inside))
+              if (
+                inside === '..' ||
+                inside.startsWith(`..${sep}`) ||
+                isAbsolute(inside)
+              )
                 throw new Error(
                   `${table}/${slug}: ${value.file} leads outside the folder`
                 )
@@ -1135,6 +1151,11 @@ export async function seedFromFolder(
                 throw new Error(
                   `${table}/${slug}: could not store ${value.file}`
                 )
+              copied.push({
+                bucket: value.bucket,
+                key,
+                visibility: value.visibility,
+              })
               values.push(key)
               continue
             }
@@ -1153,7 +1174,10 @@ export async function seedFromFolder(
       }
       await sql.exec('COMMIT')
     } catch (error) {
-      await sql.exec('ROLLBACK')
+      await sql.exec('ROLLBACK').catch(() => {})
+      // Pictures stored for records that were not written are removed again.
+      for (const file of copied)
+        await content?.deleteFile?.(file).catch(() => false)
       throw error
     }
     return result

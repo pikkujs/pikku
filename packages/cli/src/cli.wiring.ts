@@ -888,6 +888,11 @@ wireCLI({
                 'A folder of <table>.json files, each an array of records with a unique slug; a field set to { "ref": "<table>", "slug": "<slug>" } takes that record\'s id',
               type: 'string',
             },
+            tables: {
+              description:
+                'With --from: the tables the folder may write, comma separated. A file for any other table is refused',
+              type: 'string',
+            },
           },
         }),
         audit: pikkuCLICommand({

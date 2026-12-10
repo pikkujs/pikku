@@ -23,9 +23,12 @@ import {
  * path skips records whose slug exists, so it also runs on a database that
  * already has rows.
  */
-export const dbSeed = pikkuSessionlessFunc<{ from?: string }, void>({
+export const dbSeed = pikkuSessionlessFunc<
+  { from?: string; tables?: string },
+  void
+>({
   remote: true,
-  func: async ({ logger, config }, { from }) => {
+  func: async ({ logger, config }, { from, tables }) => {
     if (process.env.NODE_ENV === 'production') {
       logger.error(
         'pikku db seed refused: NODE_ENV=production. This command only runs in dev.'
@@ -54,6 +57,16 @@ export const dbSeed = pikkuSessionlessFunc<{ from?: string }, void>({
       throw new Error(message)
     }
     if (from) {
+      const allowed = (tables ?? '')
+        .split(',')
+        .map((t) => t.trim())
+        .filter(Boolean)
+      if (!allowed.length) {
+        const message =
+          'pikku db seed --from needs --tables <table,table>: the tables the folder may write. A folder is data and does not choose where it goes.'
+        logger.error(message)
+        throw new Error(message)
+      }
       // The same local storage `pikku dev` hands the app, so a picture lands
       // where the running app will read it.
       const { localContent } = createLocalContent(
@@ -74,7 +87,7 @@ export const dbSeed = pikkuSessionlessFunc<{ from?: string }, void>({
       const out = await seedFromFolder(
         resolved,
         resolve(config.rootDir, from),
-        localContent
+        { tables: allowed, content: localContent }
       )
       for (const file of Object.keys(out.created))
         logger.info(

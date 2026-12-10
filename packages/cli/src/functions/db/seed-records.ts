@@ -1,6 +1,23 @@
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
-import { isAbsolute, join, relative, resolve } from 'node:path'
+import {
+  existsSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  statSync,
+} from 'node:fs'
+import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 import type { ColumnInfo } from './db-introspector.js'
+
+const MAX_FILE_BYTES = 50_000_000
+
+/** A slug or bucket ends up in a stored key: no climbing out, no backslash, no absolute path. */
+export const isSafeSegment = (value: string): boolean =>
+  value.length > 0 &&
+  value.length <= 200 &&
+  !value.includes('\0') &&
+  !value.includes('\\') &&
+  !value.startsWith('/') &&
+  !value.split('/').some((part) => part === '..' || part === '.')
 
 export type SeedRef = { ref: string; slug: string }
 /** A picture in the folder; the column is set to the key it is stored under. */
@@ -24,7 +41,8 @@ export const insideFolder = (dir: string, file: string): string | undefined => {
   if (isAbsolute(file) || file.includes('\0')) return undefined
   const path = resolve(dir, file)
   const rel = relative(resolve(dir), path)
-  return rel && !rel.startsWith('..') && !isAbsolute(rel) ? path : undefined
+  const leaves = rel === '..' || rel.startsWith(`..${sep}`)
+  return rel && !leaves && !isAbsolute(rel) ? path : undefined
 }
 
 export interface SeedPlan {
@@ -46,6 +64,8 @@ export function readSeedFolder(dir: string): SeedFiles {
   const files: SeedFiles = new Map()
   for (const name of readdirSync(dir).sort()) {
     if (!name.endsWith('.json')) continue
+    if (statSync(join(dir, name)).size > MAX_FILE_BYTES)
+      throw new Error(`${name}: larger than ${MAX_FILE_BYTES / 1_000_000} MB`)
     const parsed: unknown = JSON.parse(readFileSync(join(dir, name), 'utf8'))
     if (
       !Array.isArray(parsed) ||
@@ -67,7 +87,8 @@ export function readSeedFolder(dir: string): SeedFiles {
 export function planSeed(
   schema: SeedSchema,
   files: SeedFiles,
-  dir: string
+  dir: string,
+  tables: string[]
 ): SeedPlan {
   const errors: string[] = []
   const tableOf = new Map<string, string>()
@@ -75,7 +96,11 @@ export function planSeed(
     const matches = [...schema.keys()].filter(
       (t) => t === file || t.endsWith(`.${file}`)
     )
-    if (matches.length === 1) tableOf.set(file, matches[0])
+    if (matches.length === 1 && !tables.includes(matches[0].split('.').pop()!))
+      errors.push(
+        `${file}.json: "${matches[0]}" is not one of the tables this seed may write (${tables.join(', ') || 'none named'})`
+      )
+    else if (matches.length === 1) tableOf.set(file, matches[0])
     else if (matches.length === 0)
       errors.push(`${file}.json: the database has no table "${file}"`)
     else
@@ -102,6 +127,10 @@ export function planSeed(
       const where = `${file}.json[${i}]`
       if (typeof record.slug !== 'string' || !record.slug)
         errors.push(`${where}: slug is missing`)
+      else if (!isSafeSegment(record.slug))
+        errors.push(
+          `${where}: slug "${record.slug}" is not a plain name (no .., backslash or leading /)`
+        )
       else if (slugs.get(file)!.has(record.slug))
         errors.push(`${where}: slug "${record.slug}" appears twice`)
       else slugs.get(file)!.add(record.slug)
@@ -121,8 +150,23 @@ export function planSeed(
             )
           else if (!existsSync(path))
             errors.push(`${where}: ${field}: ${value.file} does not exist`)
-          if (!value.bucket)
-            errors.push(`${where}: ${field}: a picture needs a bucket`)
+          if (!value.bucket || !isSafeSegment(value.bucket))
+            errors.push(
+              `${where}: ${field}: a picture needs a plain bucket name`
+            )
+          else if (path) {
+            try {
+              const real = relative(realpathSync(dir), realpathSync(path))
+              if (
+                real === '..' ||
+                real.startsWith(`..${sep}`) ||
+                isAbsolute(real)
+              )
+                errors.push(
+                  `${where}: ${field}: ${value.file} leads outside the folder`
+                )
+            } catch {}
+          }
           if (value.visibility !== 'public' && value.visibility !== 'private')
             errors.push(
               `${where}: ${field}: visibility must be "public" or "private"`
