@@ -1,0 +1,229 @@
+//! Port of Go `analyze/platform_services_test.go`: PKU726.
+
+use pikku_inspect::analyze;
+use pikku_inspect::diag::Level;
+use pikku_inspect::protocol::{Options, Request};
+
+const TYPES: &str = "import { pikkuServices, pikkuAddonServices } from '#pikku'
+interface CoreSingletonServices {
+  config: any
+  logger: any
+  variables: any
+  secrets: any
+  content?: any
+  queueService?: any
+  cache?: any
+  emailService?: any
+}
+export interface SingletonServices extends CoreSingletonServices {
+  todoStore: any
+  schema?: any
+  jwt?: any
+}
+declare class LocalVariablesService {}
+declare class S3Content { constructor(...args: any[]) }
+declare class TypedCacheService { constructor(backend: any) }
+declare class InMemoryCacheService {}
+declare class TemplateEmailService { constructor(options: { delegate: any }) }
+declare class TodoStore {}
+";
+
+fn pku726(case: &str, factory: &str) -> Vec<String> {
+    let dir = std::env::temp_dir().join(format!("pikku-inspect-rs-pku726-{}-{case}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("tsconfig.json"),
+        r#"{"compilerOptions":{"strict":true,"module":"nodenext","target":"esnext"},"include":["*.ts"]}"#,
+    )
+    .unwrap();
+    std::fs::write(dir.join("services.ts"), format!("{TYPES}\n{factory}")).unwrap();
+    let dir = dir.canonicalize().unwrap();
+    let req = Request {
+        route_files: vec![dir.join("services.ts").to_string_lossy().to_string()],
+        options: Options {
+            tsconfig: dir.join("tsconfig.json").to_string_lossy().to_string(),
+            root_dir: dir.to_string_lossy().to_string(),
+            ..Default::default()
+        },
+        changed_files: vec![],
+    };
+    let res = analyze::run(&req, None).unwrap();
+    let _ = std::fs::remove_dir_all(&dir);
+    res.diagnostics
+        .iter()
+        .filter(|d| d.code.as_deref() == Some("PKU726"))
+        .map(|d| {
+            assert_eq!(d.level, Level::Error, "PKU726 is an error");
+            d.message.clone()
+        })
+        .collect()
+}
+
+#[test]
+fn platform_services_flagged() {
+    let cases = [
+        (
+            "constructed",
+            "export const createSingletonServices = pikkuServices(async (config) => ({
+  config,
+  content: new S3Content({ bucket: 'b' }),
+}))",
+            "content",
+        ),
+        (
+            "through_a_local",
+            "export const createSingletonServices = pikkuServices(async (config, existingServices) => {
+  const content = new S3Content()
+  return { config, content }
+})",
+            "content",
+        ),
+        (
+            "fallback",
+            "export const createSingletonServices = pikkuServices(async (config, existingServices) => {
+  const queueService = existingServices?.queueService ?? new S3Content()
+  return { config, queueService }
+})",
+            "queueService",
+        ),
+        (
+            "fallback_inline",
+            "export const createSingletonServices = pikkuServices(async (config, existingServices) => ({
+  content: existingServices?.content || new S3Content(),
+}))",
+            "content",
+        ),
+        (
+            "spread",
+            "export const createSingletonServices = pikkuServices(async (config, existingServices) => ({
+  ...existingServices,
+  ...(existingServices?.queueService ? { content: new S3Content(existingServices.queueService) } : {}),
+}))",
+            "content",
+        ),
+        (
+            "reassigned",
+            "export const createSingletonServices = pikkuServices(async (config, existingServices) => {
+  let queueService = existingServices?.queueService
+  if (!queueService) queueService = new S3Content()
+  return { queueService }
+})",
+            "queueService",
+        ),
+        (
+            "wrapper_over_a_fallback",
+            "export const createSingletonServices = pikkuServices(async (config, existingServices) => ({
+  cache: new TypedCacheService(existingServices?.cache ?? new InMemoryCacheService()),
+}))",
+            "cache",
+        ),
+        (
+            "wrapper_of_another_service",
+            "export const createSingletonServices = pikkuServices(async (config, existingServices) => ({
+  content: new S3Content(existingServices.logger),
+}))",
+            "content",
+        ),
+        (
+            "module_level",
+            "const content = { read() {} }
+export const createSingletonServices = pikkuServices(async (config) => ({ content }))",
+            "content",
+        ),
+    ];
+    for (name, factory, key) in cases {
+        let got = pku726(name, factory);
+        assert_eq!(got.len(), 1, "{name}: want one PKU726, got {got:?}");
+        assert!(
+            got[0].contains(&format!("returns '{key}'")) && got[0].contains("pikkuPlatformServices"),
+            "{name}: message = {}",
+            got[0]
+        );
+    }
+}
+
+#[test]
+fn platform_services_message_matches_go() {
+    let got = pku726(
+        "message",
+        "export const createSingletonServices = pikkuServices(async (config, existingServices) => {
+  const queueService = existingServices?.queueService ?? new S3Content()
+  return { config, queueService }
+})",
+    );
+    assert_eq!(
+        got,
+        ["'createSingletonServices' at services.ts:26 returns 'queueService' as `existingServices?.queueService ?? new S3Content()`, which the app builds. 'queueService' is a CoreSingletonServices interface, so it comes from the platform layer (a pikkuPlatformServices module the host passes), never from pikkuServices, and that holds for a fallback (`existingServices.queueService ?? new ...`) too. Return the host's own (`queueService: existingServices.queueService`), or wrap it (`new Wrapper(existingServices.queueService)`), and move the construction into a platform services module."]
+    );
+}
+
+#[test]
+fn platform_services_allowed() {
+    let cases = [
+        (
+            "own_services_only",
+            "export const createSingletonServices = pikkuServices(async (config) => ({
+  config,
+  todoStore: new TodoStore(),
+}))",
+        ),
+        (
+            "pass_through",
+            "export const createSingletonServices = pikkuServices(async (config, existingServices) => ({
+  config,
+  content: existingServices.content,
+  queueService: existingServices?.queueService,
+  logger: existingServices!.logger,
+  secrets: existingServices['secrets'],
+}))",
+        ),
+        (
+            "destructured",
+            "export const createSingletonServices = pikkuServices(async (config, { content, variables: vars }) => ({
+  content,
+  variables: vars,
+}))",
+        ),
+        (
+            "destructured_in_the_body",
+            "export const createSingletonServices = pikkuServices(async (config, existingServices) => {
+  const { content } = existingServices ?? {}
+  const variables = existingServices?.variables
+  return { content, variables, ...existingServices }
+})",
+        ),
+        (
+            "wrapper_of_the_same_service",
+            "export const createSingletonServices = pikkuServices(async (config, existingServices) => ({
+  cache: new TypedCacheService(existingServices.cache),
+  emailService: new TemplateEmailService({ delegate: existingServices?.emailService }),
+}))",
+        ),
+        (
+            "nothing",
+            "export const createSingletonServices = pikkuServices(async (config, existingServices) => ({
+  content: undefined,
+  queueService: existingServices?.queueService ? existingServices.queueService : undefined,
+}))",
+        ),
+        (
+            "services_the_app_builds",
+            "export const createSingletonServices = pikkuServices(async (config, existingServices) => {
+  const variables = existingServices?.variables ?? new LocalVariablesService()
+  return { config, variables, logger: { info() {} }, secrets: new S3Content(), schema: new S3Content(), jwt: new S3Content() }
+})",
+        ),
+        (
+            "addon_factory",
+            "export const createSingletonServices = pikkuAddonServices(async (config, existingServices) => ({
+  content: new S3Content(),
+  variables: existingServices?.variables ?? new LocalVariablesService(),
+}))",
+        ),
+    ];
+    for (name, factory) in cases {
+        let got = pku726(name, factory);
+        assert!(got.is_empty(), "{name}: want no PKU726, got {got:?}");
+    }
+}

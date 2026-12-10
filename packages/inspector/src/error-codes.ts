@@ -163,6 +163,9 @@ export enum ErrorCode {
   SPLIT_TYPE_IDENTITY = 'PKU719',
   SINGLETON_SERVICES_TYPE_UNRESOLVED = 'PKU724',
 
+  // Service factory errors
+  CORE_SERVICE_NOT_FROM_PLATFORM = 'PKU726',
+
   // Data classification errors
   PII_IN_OUTPUT = 'PKU910',
 

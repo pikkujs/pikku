@@ -249,6 +249,7 @@ func (s *Context) addFileWithFactory(node *ast.Node, methods *state.PathToNameAn
 				fn := functionNodeOf(init.Arguments()[0])
 				if wrapper == "pikkuServices" && fn != nil {
 					s.State.ProjectServicesRead = projectServicesRead(fn)
+					s.recordAppServicesFactory(variableName, fn)
 				}
 				if expected == "CreateWireServices" && fn != nil {
 					s.State.WireServicesMeta.Set(variableName, extractServicesFromFunction(fn))

@@ -102,6 +102,43 @@ test('the service implementations bootstrap picks are not reported', async () =>
   )
 })
 
+test('pikku all reports an internal service the app builds (PKU726)', async () => {
+  const servicesPath = join(root, 'src', 'services.ts')
+  const original = await readFile(servicesPath, 'utf8')
+  const pikkuAll = () =>
+    spawnSync(
+      'node',
+      [join(root, '../../packages/cli/dist/bin/pikku.js'), 'all'],
+      {
+        cwd: root,
+        encoding: 'utf8',
+        maxBuffer: 256 * 1024 * 1024,
+      }
+    )
+  const reported = (run: ReturnType<typeof pikkuAll>) =>
+    `${run.stdout}\n${run.stderr}`.includes('[PKU726]')
+  try {
+    assert.ok(!reported(pikkuAll()), 'the bootstrap services are exempt')
+    await writeFile(
+      servicesPath,
+      original
+        .replace(
+          'LocalSecretService,',
+          'LocalSecretService,\n  InMemoryCacheService,'
+        )
+        .replace(
+          'secrets: new LocalSecretService(variables),',
+          'secrets: new LocalSecretService(variables),\n    cache: new InMemoryCacheService(),'
+        )
+    )
+    const run = pikkuAll()
+    assert.ok(reported(run), `${run.stdout}\n${run.stderr}`)
+    assert.ok(`${run.stdout}\n${run.stderr}`.includes("returns 'cache'"))
+  } finally {
+    await writeFile(servicesPath, original)
+  }
+})
+
 test('the lint key lowers the severity', async () => {
   await withConfig(
     {
