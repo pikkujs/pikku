@@ -1,7 +1,7 @@
 ---
 type: decision
 title: An app's pikkuServices does not build an internal service (PKU726)
-description: A CoreSingletonServices key the app's factory returns must be the host's value or a wrapper of it; six keys no runtime passes in dev are exempt, and addon factories are not checked
+description: A CoreSingletonServices key the app's factory returns must be the host's value or a wrapper of it; only jwt is exempt, and addon factories are not checked
 tags: [inspector-go, inspector-rust, services, platform-services, diagnostics]
 ---
 
@@ -40,16 +40,28 @@ because: The fallback is the app choosing a backend, only for the hosts that
 ```
 
 ```decision
-chosen: Exempt config, logger, variables, secrets, schema and jwt.
+chosen: Exempt jwt only.
 rules-out:
-  - Flagging every CoreSingletonServices key
-because: No runtime passes variables, secrets, schema or jwt under `pikku dev`
-  and `pikku serve`, and the Cloudflare entry passes no logger, so an app that
-  only handed them on would start without them. Measured on this repository on
-  2026-12-10: 57 of 58 app factories build logger, 54 build variables and
-  secrets, 42 build schema. Dropping a key from the list needs a runtime that
-  passes it first.
+  - Exempting config, logger, variables, secrets and schema (the first cut, 2026-12-10)
+  - A default jwt with an invented or ephemeral signing key
+because: The generated pikkuServices wrapper now builds logger, variables,
+  secrets and (with @pikku/schema-cfworker or @pikku/schema-ajv resolvable)
+  schema for any host that did not pass them (withCoreServiceDefaults in
+  @pikku/core/internal/platform-services), and every entry calls the app's
+  factory through that wrapper, so no runtime leaves them out. config is the
+  factory's first parameter; returning that parameter passes, anything else
+  under the key is reported with its own message. jwt's keys are the app's
+  (which secrets, key ids, rotation); an invented key would sign tokens no
+  other instance or restart accepts. A host that wants to own it returns jwt
+  from a platform services module.
 ```
+
+The first cut exempted all six because, measured on 2026-12-10, `pikku dev`
+and `pikku serve` passed only a logger (and secrets with Vault), the Cloudflare
+runtime path passed variables and secrets but no logger, and Next, the CLI
+runner and the webhook sources entry passed nothing. The defaults were put in
+the generated wrapper rather than in each entry because the wrapper is the one
+place all of them, and a hand-written `start.ts`, go through.
 
 ```decision
 chosen: Check pikkuServices only; pikkuAddonServices and pikkuAddonWireServices are exempt.

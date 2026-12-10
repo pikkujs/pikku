@@ -110,8 +110,9 @@ import { AWSSecrets } from '@pikku/aws-services'
 const secrets = new AWSSecrets({ awsRegion: 'eu-west-2' })
 ```
 
-`secrets` is one of the services the app still builds, so this goes in
-`pikkuServices`, as `existingServices?.secrets ?? new AWSSecrets(...)`.
+`secrets` is a core key, so this goes in the platform services module
+(`createPlatformServices` returns `{ secrets: new AWSSecrets(...) }`), and
+`pikkuServices` reads `existingServices.secrets`.
 
 `AWSConfig` has one field, `awsRegion` — there is no credentials option; the
 SDK's default provider chain (instance role, env, profile) supplies those.

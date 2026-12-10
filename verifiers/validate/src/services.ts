@@ -1,23 +1,15 @@
 import { pikkuConfig, pikkuServices, pikkuWireServices } from '#pikku/setup'
-import {
-  ConsoleLogger,
-  LocalVariablesService,
-  LocalSecretService,
-} from '@pikku/core/services'
+import { TypedVariablesService } from '@pikku/core/services'
 
 export const createConfig = pikkuConfig(async () => {
   return {}
 })
 
-export const createSingletonServices = pikkuServices(async (config) => {
-  const variables = new LocalVariablesService()
-
-  return {
+export const createSingletonServices = pikkuServices(
+  async (config, existingServices) => ({
     config,
-    logger: new ConsoleLogger(),
-    variables,
-    secrets: new LocalSecretService(variables),
-  }
-})
+    variables: new TypedVariablesService(existingServices.variables, {}),
+  })
+)
 
 export const createWireServices = pikkuWireServices(async () => ({}))

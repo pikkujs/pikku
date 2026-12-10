@@ -102,7 +102,7 @@ test('the service implementations bootstrap picks are not reported', async () =>
   )
 })
 
-test('pikku all reports an internal service the app builds (PKU726)', async () => {
+test('pikku all reports a core service the app builds (PKU726)', async () => {
   const servicesPath = join(root, 'src', 'services.ts')
   const original = await readFile(servicesPath, 'utf8')
   const pikkuAll = () =>
@@ -115,25 +115,28 @@ test('pikku all reports an internal service the app builds (PKU726)', async () =
         maxBuffer: 256 * 1024 * 1024,
       }
     )
-  const reported = (run: ReturnType<typeof pikkuAll>) =>
-    `${run.stdout}\n${run.stderr}`.includes('[PKU726]')
+  const output = (run: ReturnType<typeof pikkuAll>) =>
+    `${run.stdout}\n${run.stderr}`
   try {
-    assert.ok(!reported(pikkuAll()), 'the bootstrap services are exempt')
+    assert.ok(
+      !output(pikkuAll()).includes('[PKU726]'),
+      'a factory that hands on the host services is not reported'
+    )
     await writeFile(
       servicesPath,
       original
         .replace(
-          'LocalSecretService,',
-          'LocalSecretService,\n  InMemoryCacheService,'
+          'TypedVariablesService }',
+          'TypedVariablesService, ConsoleLogger, InMemoryCacheService }'
         )
         .replace(
-          'secrets: new LocalSecretService(variables),',
-          'secrets: new LocalSecretService(variables),\n    cache: new InMemoryCacheService(),'
+          '    config,\n',
+          '    config,\n    logger: new ConsoleLogger(),\n    cache: new InMemoryCacheService(),\n'
         )
     )
-    const run = pikkuAll()
-    assert.ok(reported(run), `${run.stdout}\n${run.stderr}`)
-    assert.ok(`${run.stdout}\n${run.stderr}`.includes("returns 'cache'"))
+    const run = output(pikkuAll())
+    assert.ok(run.includes("returns 'cache'"), run)
+    assert.ok(run.includes("returns 'logger'"), run)
   } finally {
     await writeFile(servicesPath, original)
   }
@@ -566,4 +569,12 @@ test('a binary outside Git LFS is reported, and an unfetched pointer fails a str
   } finally {
     await rm(dir, { recursive: true, force: true })
   }
+})
+
+test('the factory receives a logger, variables and secrets when no host passes them', async () => {
+  const { createSingletonServices } = await import('./src/services.js')
+  const services = await createSingletonServices({}, {})
+  assert.strictEqual(typeof services.logger.info, 'function')
+  assert.strictEqual(typeof services.variables.get, 'function')
+  assert.strictEqual(typeof services.secrets.getSecret, 'function')
 })
