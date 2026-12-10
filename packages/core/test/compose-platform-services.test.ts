@@ -3,7 +3,11 @@ import assert from 'node:assert'
 import {
   composePlatformServices,
   composeServerLifecycles,
+  withCoreServiceDefaults,
 } from '../src/compose-platform-services.js'
+import { ConsoleLogger } from '../src/services/logger-console.js'
+import { LocalVariablesService } from '../src/services/local-variables.js'
+import { LocalSecretService } from '../src/services/local-secrets.js'
 
 describe('composePlatformServices', () => {
   const quiet = () => {
@@ -286,5 +290,52 @@ describe('composeServerLifecycles', () => {
       'h2:beforeStop',
       'h1:beforeStop',
     ])
+  })
+})
+
+describe('withCoreServiceDefaults', () => {
+  test('builds a logger, variables and secrets the host did not pass', async () => {
+    const services = withCoreServiceDefaults({})
+    assert.ok(services.logger instanceof ConsoleLogger)
+    assert.ok(services.variables instanceof LocalVariablesService)
+    assert.ok(services.secrets instanceof LocalSecretService)
+    assert.strictEqual(services.schema, undefined)
+  })
+
+  test('reads secrets through the variables the host passed', async () => {
+    const variables = new LocalVariablesService({ API_KEY: 'k' })
+    const services = withCoreServiceDefaults({ variables })
+    assert.strictEqual(services.variables, variables)
+    assert.strictEqual(
+      (await services.secrets.getSecret('API_KEY')).reveal(),
+      'k'
+    )
+  })
+
+  test('keeps every service the host passed', () => {
+    const host = {
+      logger: new ConsoleLogger(),
+      variables: new LocalVariablesService({}),
+      secrets: new LocalSecretService(),
+      schema: {} as any,
+      cache: 'host-cache' as any,
+    }
+    const services = withCoreServiceDefaults(host, () => {
+      throw new Error('not built when the host passed one')
+    })
+    for (const key of Object.keys(host) as (keyof typeof host)[]) {
+      assert.strictEqual(services[key], host[key])
+    }
+  })
+
+  test('builds the schema service over the logger it settled on', () => {
+    const logger = new ConsoleLogger()
+    const built: unknown[] = []
+    const services = withCoreServiceDefaults({ logger }, (l) => {
+      built.push(l)
+      return { tag: 'schema' } as any
+    })
+    assert.deepStrictEqual(built, [logger])
+    assert.deepStrictEqual(services.schema, { tag: 'schema' })
   })
 })

@@ -5,7 +5,7 @@ import { serializeSetupTypes } from '../../../../src/functions/wirings/setup/ser
 const emit = (
   configTypeName?: string,
   allowShadowedServices?: string[],
-  options?: { addon?: boolean }
+  options?: Parameters<typeof serializeSetupTypes>[5]
 ) =>
   serializeSetupTypes(
     '../function/pikku-function-types.gen.js',
@@ -108,5 +108,62 @@ describe('serializeSetupTypes', () => {
 
     assert.doesNotMatch(content, /pikkuServerLifecycle/)
     assert.doesNotMatch(content, /ServerLifecycle/)
+  })
+
+  // Every runtime hands the factory a logger, variables and secrets, so an app
+  // takes them from existingServices rather than building its own (PKU726).
+  test('fills in the core services the host did not pass', () => {
+    const content = emit('Config')
+
+    assert.match(
+      content,
+      /const existingServices = __withCoreServiceDefaults\(hostServices\)/
+    )
+    assert.match(
+      content,
+      /existingServices: Omit<Partial<SingletonServices>, keyof CoreServiceDefaults> & CoreServiceDefaults/
+    )
+    assert.doesNotMatch(content, /__DefaultSchemaService/)
+  })
+
+  test('builds the default schema service from the schema package it found', () => {
+    const content = emit('Config', undefined, {
+      schemaService: {
+        name: 'CFWorkerSchemaService',
+        from: '@pikku/schema-cfworker',
+      },
+    })
+
+    assert.match(
+      content,
+      /import \{ CFWorkerSchemaService as __DefaultSchemaService \} from '@pikku\/schema-cfworker'/
+    )
+    assert.match(
+      content,
+      /__withCoreServiceDefaults\(hostServices, \(logger\) => new __DefaultSchemaService\(logger\)\)/
+    )
+    assert.match(
+      content,
+      /& CoreServiceDefaults & Required<Pick<CoreServiceDefaults, 'schema'>>\) =>/
+    )
+  })
+
+  // A default the app replaces is not the host's, so it is not worth a warning.
+  test('warns only about what the host itself passed', () => {
+    assert.match(
+      emit('Config'),
+      /\(hostServices as any\)\[name\] !== undefined &&/
+    )
+  })
+
+  // \`new TypedVariablesService(existingServices.variables)\` keeps the host's
+  // service inside it, which is what PKU726 asks for, so it is no replacement.
+  test('does not warn about a wrapper of the host service', () => {
+    const content = emit('Config')
+    assert.match(
+      content,
+      /!__wraps\(\(createdServices as any\)\[name\], \(hostServices as any\)\[name\]\)/
+    )
+    assert.match(content, /Object\.values\(created\)\.includes\(host\)/)
   })
 })

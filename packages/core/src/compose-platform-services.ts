@@ -5,6 +5,10 @@
  * from `@pikku/core/lifecycle`; only the runtime composes them.
  */
 import type { Logger } from './services/logger.js'
+import { ConsoleLogger } from './services/logger-console.js'
+import { LocalVariablesService } from './services/local-variables.js'
+import { LocalSecretService } from './services/local-secrets.js'
+import type { SchemaService } from './services/schema-service.js'
 import type {
   CoreSingletonServices,
   ServerLifecycle,
@@ -13,6 +17,51 @@ import type {
   PlatformServicesContext,
   PlatformServicesModule,
 } from './lifecycle.js'
+
+/**
+ * The core services every runtime hands an app's `pikkuServices` factory,
+ * filled in by the generated wrapper when the host passed none. `schema` is
+ * there only when the project has a schema package the wrapper can build one
+ * from.
+ */
+export type CoreServiceDefaults = Pick<
+  CoreSingletonServices,
+  'logger' | 'variables' | 'secrets' | 'schema'
+>
+
+/**
+ * Fills in the core services a host did not pass: a console logger, the
+ * variables of `process.env`, secrets read from those variables and, given
+ * `createSchema`, a schema service. A service the host passed is kept as is.
+ */
+export function withCoreServiceDefaults<
+  Existing extends Partial<CoreSingletonServices>,
+>(
+  existing: Existing,
+  createSchema: (logger: Logger) => SchemaService
+): Omit<Existing, keyof CoreServiceDefaults> & Required<CoreServiceDefaults>
+export function withCoreServiceDefaults<
+  Existing extends Partial<CoreSingletonServices>,
+>(
+  existing: Existing,
+  createSchema?: (logger: Logger) => SchemaService
+): Omit<Existing, keyof CoreServiceDefaults> & CoreServiceDefaults
+export function withCoreServiceDefaults(
+  existing: Partial<CoreSingletonServices>,
+  createSchema?: (logger: Logger) => SchemaService
+): CoreServiceDefaults {
+  const logger = existing.logger ?? new ConsoleLogger()
+  const variables = existing.variables ?? new LocalVariablesService()
+  const secrets = existing.secrets ?? new LocalSecretService(variables)
+  const schema = existing.schema ?? createSchema?.(logger)
+  return {
+    ...existing,
+    logger,
+    variables,
+    secrets,
+    ...(schema ? { schema } : {}),
+  }
+}
 
 /** A platform services module and the name a warning or an error calls it by. */
 export interface NamedPlatformServicesModule {
