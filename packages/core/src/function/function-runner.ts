@@ -285,6 +285,8 @@ export const runPikkuFunc = async <In = any, Out = any>(
   let funcConfig = funcMap.get(funcName)
   const allMeta = pikkuState(packageName, 'function', 'meta')
   let funcMeta = allMeta[funcName]
+  // A compensation gets the input its forward step already accepted.
+  let compensating = false
 
   if ((!funcConfig || !funcMeta) && isCompensationStepName(funcName)) {
     const forwardName = forwardStepName(funcName)
@@ -293,6 +295,7 @@ export const runPikkuFunc = async <In = any, Out = any>(
     if (forward?.compensate && forwardMeta) {
       const { compensate, ...rest } = forward
       funcConfig = { ...rest, func: compensate } as typeof forward
+      compensating = true
       funcMeta = {
         ...forwardMeta,
         pikkuFuncId: funcName,
@@ -599,7 +602,11 @@ export const runPikkuFunc = async <In = any, Out = any>(
     // permissions judge the parsed data, so this runs before them.
     const inputSchema = funcConfig.input
     if (inputSchema?.['~standard']) {
-      actualData = await parseInput(inputSchema, actualData)
+      // Its refinements may hold only until the forward step has run (an id
+      // that must be unused), so compensation does not judge the input again.
+      if (!compensating) {
+        actualData = await parseInput(inputSchema, actualData)
+      }
     } else {
       const inputSchemaName = funcMeta.inputSchemaName
       if (inputSchemaName) {

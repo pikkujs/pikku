@@ -43,19 +43,30 @@ const { declaredUnknownPathsOfZod } = await import(
 const NOT_SCHEMAS = new Set(['default', 'const', 'enum', 'examples'])
 const SCHEMA_MAPS = new Set(['properties', 'patternProperties', '$defs'])
 
-function relaxDefaulted(node) {
+// A property that is only a `$ref` (an id'd schema Zod pulled into `$defs`) has
+// the default of what it refers to.
+function hasDefault(prop, root) {
+  for (let hops = 0; prop && typeof prop === 'object' && hops < 10; hops++) {
+    if (prop.default !== undefined) return true
+    const ref = typeof prop.$ref === 'string' ? /^#\/\$defs\/(.+)$/.exec(prop.$ref) : null
+    prop = ref ? root.$defs?.[ref[1]] : undefined
+  }
+  return false
+}
+
+function relaxDefaulted(node, root = node) {
   if (!node || typeof node !== 'object') return
-  if (Array.isArray(node)) return node.forEach(relaxDefaulted)
+  if (Array.isArray(node)) return node.forEach((n) => relaxDefaulted(n, root))
   if (node.required && node.properties) {
     node.required = node.required.filter((fieldName) => {
       const prop = node.properties[fieldName]
-      return prop && prop.default === undefined
+      return prop && !hasDefault(prop, root)
     })
     if (node.required.length === 0) delete node.required
   }
   for (const [key, value] of Object.entries(node)) {
-    if (SCHEMA_MAPS.has(key)) Object.values(value).forEach(relaxDefaulted)
-    else if (!NOT_SCHEMAS.has(key)) relaxDefaulted(value)
+    if (SCHEMA_MAPS.has(key)) Object.values(value).forEach((n) => relaxDefaulted(n, root))
+    else if (!NOT_SCHEMAS.has(key)) relaxDefaulted(value, root)
   }
 }
 

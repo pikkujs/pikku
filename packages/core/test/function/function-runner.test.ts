@@ -2087,6 +2087,31 @@ describe('runPikkuFunc - inline compensate', () => {
     assert.deepEqual(seen, [{ data: { amount: 5 }, compensatingFor }])
   })
 
+  test('a compensation does not judge the forward input by its refinements again', async () => {
+    const reserved = new Set<string>()
+    const input = z
+      .object({ id: z.string() })
+      .refine((v) => !reserved.has(v.id))
+    const seen: string[] = []
+    addTestFunction('reserve', {
+      input,
+      func: async (_s: any, data: any) => {
+        reserved.add(data.id)
+        return {}
+      },
+      compensate: async (_s: any, data: any) => {
+        seen.push(data.id)
+        return { released: true }
+      },
+    })
+    await run('reserve', { id: 'a' })
+    await assert.rejects(run('reserve', { id: 'a' }))
+    assert.deepEqual(await run('reserve:compensate', { id: 'a' }), {
+      released: true,
+    })
+    assert.deepEqual(seen, ['a'])
+  })
+
   test('the forward function still runs as itself', async () => {
     addTestFunction('charge', {
       func: async () => 'forward',

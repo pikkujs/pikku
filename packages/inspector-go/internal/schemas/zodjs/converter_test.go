@@ -291,3 +291,27 @@ func TestReportsDatesAndOpenObjectsForTheRoleToJudge(t *testing.T) {
 		}
 	}
 }
+
+func TestAFieldWhoseDefaultIsInAReferencedSchemaMayBeLeftOut(t *testing.T) {
+	dir := fixture(t)
+	res, err := converter(dir, nil).Convert(context.Background(), []schemas.VendorRef{ref(dir, "NestedInput", "defaults.ts", "Nested")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Errors) != 0 {
+		t.Fatal(res.Errors)
+	}
+	var got struct {
+		Properties struct {
+			Nested struct {
+				Required []string `json:"required"`
+			} `json:"nested"`
+		} `json:"properties"`
+	}
+	if err := json.Unmarshal(res.Schemas[0].Schema, &got); err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Properties.Nested.Required) != 0 {
+		t.Errorf("count has a default through $ref, so it is not required: %s", res.Schemas[0].Schema)
+	}
+}
