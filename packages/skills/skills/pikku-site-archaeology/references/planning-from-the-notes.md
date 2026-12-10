@@ -17,26 +17,28 @@ rules of the `pikku-changes` skill, and these on top:
   change whether they are separate records and which field tells them apart, so the seed never merges them.
 - **Content is seeded from the capture, never typed and never seeded for development only.** The capture writes
   `artifacts/references/<site>/seed/` (`site_page.json`, `site_block.json`, `pictures/`; the columns are in the
-  pikku-site-clone skill), and `pikku db seed --from artifacts/references/<site>/seed` loads it (a record whose `slug`
+  pikku-site-clone skill), and `pikku db seed --from artifacts/references/<site>/seed --tables site_page,site_block` loads it (a record whose `slug`
   exists is skipped, never updated, so a rerun changes nothing and never overwrites an edit). No script, no app code
   and no config names it. No change writes page text into
   `db/<engine>-dev-seed.sql`, messages or components (`pikku changes done` refuses it), and no change's job is to publish
   or sync content.
 - **The data of a clone is more than one change.** The first (`build`, the data change) has the `site_page` and
   `site_block` tables, any other tables and their collections, and the `mock: true` signatures, including the function
-  that gives a page its content: nothing else. "Done when" `pikku db seed --from artifacts/references/<site>/seed` fills
+  that gives a page its content: nothing else. "Done when" `pikku db seed --from artifacts/references/<site>/seed --tables site_page,site_block` fills
   an empty database with every page of `content/index.json`, and running it again changes nothing. The real body of each public
   function, and each form with what it saves, is a later change of its own. Keep every change small enough to review at
   once: one that lists tables, a seed and several functions is several changes.
-- **A clone is a few templates, not one change per page.** The pages of `pages.txt` are `site_page` records and their
-  words and pictures are `site_block` records, so one route renders any of them (for example `/$slug`: the page, its
-  blocks in `position` order, one component per block type). Plan one `frontend` change for that block-rendering route;
-  its `"pages"` are at most five captured routes that differ most in layout (a plain text page, one with pictures, one
-  long one), and its body says the compare is then run on every other page of `pages.txt` and every mismatch is fixed in
-  the template, not in a page of its own. A page gets a change of its own only when its layout is one no block renderer
-  can draw from the records (the home page, an event page with its sections, a form page), and then it is a layout
-  that every page of that kind shares, named by its pattern and count. A plan with one change per group of pages
-  ("Rebuild About and Reviews", "Rebuild the Shapeshifter events") has missed this: 36 pages are about six changes.
+- **A clone is a few templates, not one change per page.** The pages of `pages.txt` are `site_page` records; a `page`'s
+  words and pictures are `site_block` records and a `document`'s text is its `markdown`, so one route renders any of them
+  (for example `/$slug`: the page, its blocks in `position` order, one component per block type, or the Markdown of a
+  document, generated statically at build time). Plan one `frontend` change for that route. Its `"pages"` are the few
+  captured routes that differ most in layout (a plain text page, one with pictures, a document), and its body says the
+  compare is run on every other page of `pages.txt` and every mismatch is fixed in the template, not in a page of its
+  own. `pikku changes done` compares only the pages a change lists, so this is the builder's own check of the rest. A page
+  gets a change of its own only when its layout is one no block renderer can draw from the records (the home page, an
+  event page with its sections, a form page), and then it is a layout that every page of that kind shares, named by its
+  pattern and count. A plan with one change per group of pages ("Rebuild About and Reviews", "Rebuild the Shapeshifter
+  events") has missed this: the pages are a handful of templates beside the data, frame, function and form changes.
 - **Every change that renders pages says where its words come from**: its body names the function from the data change that gives
   its pages their content, such as "Content: from getPublicSitePage; type no page text into code or messages". The
   builder of that change reads only its body. Every change that lists `"pages"`, the frame change too,
@@ -126,7 +128,7 @@ rules of the `pikku-changes` skill, and these on top:
 - Every `frontend` change lists the pages it builds in `"pages"`, as route paths: `"pages": ["/", "/about"]`. At most 5 pages per
   change, and each page in one change only: the one that finishes it. `pikku changes done` compares exactly those pages with the original and refuses until each one matches.
 - Pages that share a template are one change, not one change each: every product page of a shop, every collection, every article,
-  every event. Write one change for the template, list two or three of its routes as `"pages"` to check it on, and name every
+  every event. Write one change for the template, list a few of its routes as `"pages"` to check it on, and name every
   route that follows it in the body (language versions too): each page of `pages.txt` is named by its path in some change.
   A template the capture sampled (`templates.json`: its pattern, how many pages and the few captured) is named by its
   pattern and count, such as `/event-info/*` (548 pages), with its captured routes; its pages are records, not routes

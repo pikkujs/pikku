@@ -2393,34 +2393,68 @@ export function writeSeed(out, index) {
   }
   const pages = []
   const blocks = []
+  let documents = 0
   for (const entry of index) {
     const page = JSON.parse(readFileSync(join(out, entry.file), 'utf8'))
-    pages.push({
+    let forms = 0
+    try {
+      forms = (JSON.parse(readFileSync(join(out, `${page.id}.behaviour.json`), 'utf8')).forms ?? []).length
+    } catch {}
+    const record = {
       slug: page.id,
       path: page.path,
       title: page.title,
       description: page.description,
       language: page.language,
       url: page.url,
-    })
+      kind: 'page',
+    }
+    pages.push(record)
+    if (isDocument(page.blocks, forms)) {
+      // Long running text (terms, privacy, a disclaimer): one Markdown text, not a row per paragraph.
+      record.kind = 'document'
+      record.markdown = blocksToMarkdown(page.blocks)
+      documents++
+      continue
+    }
     page.blocks.forEach((block, position) => {
-      const record = { slug: `${page.id}/${position}`, page_id: { ref: 'site_page', slug: page.id }, position, type: block.type }
-      if (block.type === 'heading') Object.assign(record, { level: block.level, text: block.text })
-      else if (block.type === 'markdown') record.text = block.markdown
-      else if (block.type === 'list') Object.assign(record, { ordered: block.ordered, items: JSON.stringify(block.items) })
-      else if (block.type === 'link' || block.type === 'button') Object.assign(record, { text: block.label, href: block.url })
+      const row = { slug: `${page.id}/${position}`, page_id: { ref: 'site_page', slug: page.id }, position, type: block.type }
+      if (block.type === 'heading') Object.assign(row, { level: block.level, text: block.text })
+      else if (block.type === 'markdown') row.text = block.markdown
+      else if (block.type === 'list') Object.assign(row, { ordered: block.ordered, items: JSON.stringify(block.items) })
+      else if (block.type === 'link' || block.type === 'button') Object.assign(row, { text: block.label, href: block.url })
       else if (block.type === 'image') {
-        record.alt = block.alt
+        row.alt = block.alt
         const file = place(block.file)
-        if (file) record.image_key = { file, bucket: 'site', visibility: 'public' }
-        else record.href = block.src
+        if (file) row.image_key = { file, bucket: 'site', visibility: 'public' }
+        else row.href = block.src
       }
-      blocks.push(record)
+      blocks.push(row)
     })
   }
   writeFileSync(join(seed, 'site_page.json'), JSON.stringify(pages, null, 1))
   writeFileSync(join(seed, 'site_block.json'), JSON.stringify(blocks, null, 1))
-  return { pages: pages.length, blocks: blocks.length, pictures: placed.size }
+  return { pages: pages.length, documents, blocks: blocks.length, pictures: placed.size }
+}
+
+/** Long text and nothing else: no picture, no form, paragraphs that average 120 characters or more. */
+export function isDocument(blocks, forms = 0) {
+  if (forms || blocks.length < 3) return false
+  if (blocks.some((b) => !['heading', 'markdown', 'list', 'link'].includes(b.type))) return false
+  const paragraphs = blocks.filter((b) => b.type === 'markdown')
+  const chars = paragraphs.reduce((sum, b) => sum + b.markdown.length, 0)
+  return paragraphs.length > 0 && chars >= 300 && chars / paragraphs.length >= 120
+}
+
+export function blocksToMarkdown(blocks) {
+  return blocks
+    .map((b) => {
+      if (b.type === 'heading') return `${'#'.repeat(Math.min(Math.max(b.level || 2, 1), 6))} ${b.text}`
+      if (b.type === 'list') return b.items.map((item, i) => (b.ordered ? `${i + 1}. ${item}` : `- ${item}`)).join('\n')
+      if (b.type === 'link') return `[${b.label}](${b.url})`
+      return b.markdown
+    })
+    .join('\n\n')
 }
 
 /**
