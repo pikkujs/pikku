@@ -205,6 +205,15 @@ export const changesCommands = defineCLICommands({
         description:
           'The pages (route paths) it builds, comma separated, e.g. /,/about: written as its Pages: line, which done compares with the original (at most 5 in a site rebuilt from an original)',
       },
+      checked: {
+        description:
+          'With --plan: the evidence and the shape of the plan were already checked, so only its structure is checked here',
+        type: 'boolean',
+      },
+      planId: {
+        description:
+          'With --plan: the id of the run the plan comes from. Each body ends with a Plan-Id line, and filing the same id again files only the changes not filed yet',
+      },
       apiUrl: { description: 'Override the API URL for this call' },
     },
   }),

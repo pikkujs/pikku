@@ -4,7 +4,12 @@ import { isAbsolute, join } from 'node:path'
 import { z } from 'zod'
 import { pikkuSessionlessFunc } from '#pikku/addon/function'
 import { CloudPreconditionError } from '@pikku/cli/addon-support'
-import { changesContext, idList, nonBlank } from '../lib/changes.js'
+import {
+  changesContext,
+  idList,
+  nonBlank,
+  requireProjectId,
+} from '../lib/changes.js'
 import { dim, safe } from '@pikku/cli/addon-support'
 import type { CreateChangeOutput } from '../lib/types.js'
 import { LOCAL_PROJECT_ID } from '../lib/changes-local.js'
@@ -19,6 +24,7 @@ import {
   type PlannedChange,
 } from '../lib/change-plan.js'
 import { isCloneProject } from '../lib/page-reference.js'
+import { LIST_CHANGES_MAX } from '../lib/list-limit.js'
 import { evidenceProblems } from '../lib/plan-evidence.js'
 import { configuredPlanReviewer, planProblems } from '../lib/plan-shape.js'
 import { git } from '@pikku/cli/addon-support'
@@ -38,6 +44,8 @@ export const ChangesFileInput = z.object({
   waitsOn: z.array(z.string()).optional(),
   backlog: z.boolean().optional(),
   pages: z.string().optional(),
+  checked: z.boolean().optional(),
+  planId: z.string().optional(),
 })
 
 /**
@@ -78,6 +86,10 @@ export const ChangesFile = pikkuSessionlessFunc({
   output: ChangesFileOutput,
   func: async (_services, input) => {
     if (input.plan !== undefined) return await filePlan(input)
+    if (input.checked !== undefined || input.planId !== undefined)
+      throw new CloudPreconditionError(
+        '--checked and --plan-id go with --plan.'
+      )
     if (input.body && input.bodyFile)
       throw new CloudPreconditionError('Pass --body or --body-file, not both.')
 
@@ -182,10 +194,43 @@ export async function checkPlanShape(
   rmSync(marker, { force: true })
 }
 
+const planIdLine = (planId: string, ref: string) => `Plan-Id: ${planId}/${ref}`
+
+/**
+ * The changes an earlier call of `--plan-id <planId>` already filed, by plan ref, found by the `Plan-Id:` line that
+ * call put at the end of each body. Done and dismissed changes count: they were filed.
+ */
+async function filedUnder(
+  rpc: Awaited<ReturnType<typeof changesContext>>['rpc'],
+  projectId: string,
+  planId: string
+): Promise<Map<string, CreateChangeOutput['change']>> {
+  const { changes } = await rpc.invoke('listChanges', {
+    projectId: requireProjectId(projectId),
+    includeDone: true,
+    limit: LIST_CHANGES_MAX,
+  })
+  const prefix = planIdLine(planId, '')
+  const filed = new Map<string, CreateChangeOutput['change']>()
+  for (const change of changes) {
+    const line = change.body
+      ?.split('\n')
+      .find((text) => text.startsWith(prefix))
+    if (line) filed.set(line.slice(prefix.length).trim(), change)
+  }
+  return filed
+}
+
 /**
  * `--plan` files every change of a plan in one call, or none: the plan is
  * checked whole before the first change is written, and each `dependsOn` ref
  * becomes the real id of a change filed earlier in the same call.
+ *
+ * `--checked` says the evidence and the shape were checked before (the intake
+ * gates did), so only the structure is checked here. `--plan-id` marks each
+ * body with the run it came from, and a repeat of the same id (a replay, or a
+ * call that died halfway) files only what is not filed yet, the earlier
+ * changes standing in for their refs.
  */
 async function filePlan(
   input: z.infer<typeof ChangesFileInput>
@@ -205,6 +250,10 @@ async function filePlan(
     throw new CloudPreconditionError(
       `--plan files the whole plan from its JSON; drop ${single.map((k) => `--${k.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}`).join(', ')}.`
     )
+  const planId =
+    input.planId === undefined
+      ? undefined
+      : nonBlank(input.planId, 'Give --plan-id the id of the run.')
   const source = input.plan === '-' ? 'stdin' : input.plan!
   const text =
     input.plan === '-' ? await readStdin() : await readPlanFile(input.plan!)
@@ -213,7 +262,7 @@ async function filePlan(
     .catch(() => process.cwd())
   const clone = isCloneProject(top)
   const plan = validatePlan(parsePlanText(text, source), { clone })
-  if (clone) {
+  if (clone && !input.checked) {
     await checkEvidence(plan, top)
     await checkPlanShape(plan, top)
   }
@@ -225,11 +274,22 @@ async function filePlan(
     )
   const ids = new Map<string, string>()
   const filed: Array<{ ref: string; change: CreateChangeOutput['change'] }> = []
+  const before = planId
+    ? await filedUnder(rpc, projectId, planId)
+    : new Map<string, CreateChangeOutput['change']>()
   for (const planned of filingOrder(plan)) {
+    const already = before.get(planned.ref)
+    if (already) {
+      ids.set(planned.ref, already.changeId)
+      filed.push({ ref: planned.ref, change: already })
+      continue
+    }
     const filing = {
       stageId: input.stageId ?? 'local',
       title: planned.title,
-      body: bodyWithPages(planned),
+      body: planId
+        ? `${bodyWithPages(planned)}\n\n${planIdLine(planId, planned.ref)}`
+        : bodyWithPages(planned),
       route: input.route,
       locale: input.locale,
       specialist: planned.specialist,
