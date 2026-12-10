@@ -84,6 +84,7 @@ import {
 } from './sqlite/sqlite-extensions.js'
 import { wipeSqlite } from './sqlite/sqlite-wipe.js'
 import { devSeed as runDevSeed, type DevSeedResult } from './sqlite/dev-seed.js'
+import { isSeedRef, planSeed, readSeedFolder } from './seed-records.js'
 import { PostgresMigrationExecutor } from '@pikku/migrator-sql/postgres'
 import { createPGliteKysely } from './postgres/pglite-kysely.js'
 import {
@@ -983,6 +984,150 @@ export async function firstTableWithRows(
   return resolved.dialect === 'mysql'
     ? withMysqlClient(resolved, find)
     : withPostgresClient(resolved, find)
+}
+
+export interface SeedFromResult {
+  created: Record<string, number>
+  skipped: Record<string, number>
+}
+
+/**
+ * Checks `dir` (one `<table>.json` of records per table) against the database's
+ * schema and, when it holds, writes the records in dependency order, in one
+ * transaction. A record whose `slug` already exists is skipped, never updated.
+ * A field set to `{ ref, slug }` takes the id of that record in the table it
+ * names.
+ */
+export async function seedFromFolder(
+  resolved: ResolvedDb,
+  dir: string
+): Promise<SeedFromResult> {
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error(
+      `pikku db seed refused: NODE_ENV=production. Seed data only runs in dev.`
+    )
+  }
+  const schema = await introspectSchema(resolved)
+  const plan = planSeed(schema, readSeedFolder(dir))
+  if (plan.errors.length) {
+    throw new Error(
+      `pikku db seed --from ${dir} found ${plan.errors.length} problem${plan.errors.length > 1 ? 's' : ''}, nothing written:\n- ${plan.errors.join('\n- ')}`
+    )
+  }
+  const quote = (name: string) =>
+    name
+      .split('.')
+      .map((part) =>
+        resolved.dialect === 'mysql' ? `\`${part}\`` : `"${part}"`
+      )
+      .join('.')
+  const marker = (n: number) =>
+    resolved.dialect === 'postgres' ? `$${n}` : '?'
+  const toDriver = (value: unknown) =>
+    typeof value === 'boolean' && resolved.dialect !== 'postgres'
+      ? value
+        ? 1
+        : 0
+      : value !== null && typeof value === 'object'
+        ? JSON.stringify(value)
+        : value
+  type Sql = {
+    all: (sql: string, params: unknown[]) => Promise<Record<string, unknown>[]>
+    run: (sql: string, params: unknown[]) => Promise<void>
+    exec: (sql: string) => Promise<void>
+  }
+  const apply = async (sql: Sql) => {
+    const result: SeedFromResult = { created: {}, skipped: {} }
+    const ids = new Map<string, unknown>()
+    const tableOfFile = new Map(plan.order.map((e) => [e.file, e.table]))
+    const pkOf = (table: string) =>
+      [...schema.get(table)!.values()].find((c) => c.pk)?.name
+    const idOf = async (file: string, slug: string) => {
+      const key = `${file}/${slug}`
+      if (ids.has(key)) return ids.get(key)
+      const table = tableOfFile.get(file)!
+      const pk = pkOf(table)
+      if (!pk)
+        throw new Error(
+          `${table} has no primary key, so ${key} cannot be referred to`
+        )
+      const rows = await sql.all(
+        `SELECT ${quote(pk)} AS id FROM ${quote(table)} WHERE ${quote('slug')} = ${marker(1)}`,
+        [slug]
+      )
+      if (!rows.length) throw new Error(`${key} does not exist`)
+      ids.set(key, rows[0].id)
+      return rows[0].id
+    }
+    await sql.exec('BEGIN')
+    try {
+      for (const { file, table, records } of plan.order) {
+        result.created[file] = 0
+        result.skipped[file] = 0
+        for (const record of records) {
+          const slug = record.slug as string
+          const exists = await sql.all(
+            `SELECT 1 AS one FROM ${quote(table)} WHERE ${quote('slug')} = ${marker(1)}`,
+            [slug]
+          )
+          if (exists.length) {
+            result.skipped[file]++
+            continue
+          }
+          const names = Object.keys(record)
+          const values: unknown[] = []
+          for (const name of names) {
+            const value = record[name]
+            values.push(
+              isSeedRef(value)
+                ? await idOf(value.ref, value.slug)
+                : toDriver(value)
+            )
+          }
+          await sql.run(
+            `INSERT INTO ${quote(table)} (${names.map(quote).join(', ')}) VALUES (${names.map((_, i) => marker(i + 1)).join(', ')})`,
+            values
+          )
+          result.created[file]++
+        }
+      }
+      await sql.exec('COMMIT')
+    } catch (error) {
+      await sql.exec('ROLLBACK')
+      throw error
+    }
+    return result
+  }
+  if (resolved.dialect === 'sqlite') {
+    const db = await openSqlite(resolved, resolved.dbFile)
+    try {
+      return await apply({
+        all: async (q, p) =>
+          db.prepare(q).all(...p) as Record<string, unknown>[],
+        run: async (q, p) => {
+          db.prepare(q).run(...p)
+        },
+        exec: async (q) => db.exec(q),
+      })
+    } finally {
+      db.close()
+    }
+  }
+  const viaClient = (client: {
+    query: (sql: string, params?: unknown[]) => Promise<{ rows: unknown[] }>
+  }): Sql => ({
+    all: async (q, p) =>
+      (await client.query(q, p)).rows as Record<string, unknown>[],
+    run: async (q, p) => {
+      await client.query(q, p)
+    },
+    exec: async (q) => {
+      await client.query(q)
+    },
+  })
+  return resolved.dialect === 'mysql'
+    ? withMysqlClient(resolved, (c) => apply(viaClient(c)))
+    : withPostgresClient(resolved, (c) => apply(viaClient(c)))
 }
 
 export async function reset(

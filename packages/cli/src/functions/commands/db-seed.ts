@@ -1,5 +1,11 @@
+import { resolve } from 'node:path'
 import { pikkuSessionlessFunc } from '#pikku/function'
-import { resolveDb, devSeed, firstTableWithRows } from '../db/local-db.js'
+import {
+  resolveDb,
+  devSeed,
+  firstTableWithRows,
+  seedFromFolder,
+} from '../db/local-db.js'
 import { loadUserConfigForDb } from './db-shared.js'
 
 /**
@@ -7,10 +13,14 @@ import { loadUserConfigForDb } from './db-shared.js'
  * without wiping it. Only an empty database is seeded: the file is plain
  * `INSERT`s, so a second run would duplicate or fail. `pikku db reset` is the
  * way back to empty.
+ *
+ * `--from <folder>` seeds records instead: one `<table>.json` per table. That
+ * path skips records whose slug exists, so it also runs on a database that
+ * already has rows.
  */
-export const dbSeed = pikkuSessionlessFunc<void, void>({
+export const dbSeed = pikkuSessionlessFunc<{ from?: string }, void>({
   remote: true,
-  func: async ({ logger, config }) => {
+  func: async ({ logger, config }, { from }) => {
     if (process.env.NODE_ENV === 'production') {
       logger.error(
         'pikku db seed refused: NODE_ENV=production. This command only runs in dev.'
@@ -32,11 +42,19 @@ export const dbSeed = pikkuSessionlessFunc<void, void>({
       )
       throw new Error('no database configured')
     }
-    const filled = await firstTableWithRows(resolved)
+    const filled = from ? undefined : await firstTableWithRows(resolved)
     if (filled) {
       const message = `pikku db seed refused: ${filled} already has rows. Seeding only works on an empty database; run pikku db reset to start again.`
       logger.error(message)
       throw new Error(message)
+    }
+    if (from) {
+      const out = await seedFromFolder(resolved, resolve(config.rootDir, from))
+      for (const file of Object.keys(out.created))
+        logger.info(
+          `db seed: ${file}: ${out.created[file]} created, ${out.skipped[file]} skipped`
+        )
+      return
     }
     const result = await devSeed(resolved)
     logger.info(

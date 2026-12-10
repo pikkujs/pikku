@@ -881,7 +881,14 @@ wireCLI({
         seed: pikkuCLICommand({
           func: dbSeed,
           description:
-            'Apply db/<engine>-dev-seed.sql to the current database. Only an empty database is seeded; use pikku db reset to start again. Dev only — it refuses to run in production',
+            'Apply db/<engine>-dev-seed.sql to the current database. Only an empty database is seeded; use pikku db reset to start again. With --from <folder> it writes the records in <table>.json files instead, skipping slugs that already exist. Dev only — it refuses to run in production',
+          options: {
+            from: {
+              description:
+                'A folder of <table>.json files, each an array of records with a unique slug; a field set to { "ref": "<table>", "slug": "<slug>" } takes that record\'s id',
+              type: 'string',
+            },
+          },
         }),
         audit: pikkuCLICommand({
           func: dbAudit,

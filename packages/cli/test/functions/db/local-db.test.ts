@@ -28,6 +28,7 @@ import {
   migrateAndCodegen,
   devSeed as runDevSeed,
   firstTableWithRows,
+  seedFromFolder,
   reset as runReset,
   createKysely,
 } from '../../../src/functions/db/local-db.js'
@@ -320,6 +321,116 @@ test('a migrated database with no rows counts as empty, a seeded one names its t
 
   await runDevSeed(resolved)
   assert.equal(await firstTableWithRows(resolved), 'todos')
+})
+
+describe('seedFromFolder', () => {
+  const setup = async () => {
+    const resolved = resolveDb(
+      { sqliteDb: '.pikku-runtime/dev.db' },
+      root,
+      root
+    )!
+    await migrateAndCodegen(resolved)
+    const runtime = await loadSqliteRuntime()
+    const db = runtime.open(resolved.dbFile)
+    db.exec(`CREATE TABLE pages (id INTEGER PRIMARY KEY, slug TEXT NOT NULL UNIQUE, title TEXT);
+      CREATE TABLE blocks (id INTEGER PRIMARY KEY, slug TEXT NOT NULL UNIQUE, page_id INTEGER NOT NULL, position INTEGER, body TEXT);
+      CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT)`)
+    db.close()
+    const dir = join(root, 'seed')
+    mkdirSync(dir, { recursive: true })
+    return { resolved, dir, runtime }
+  }
+  const write = (dir: string, name: string, data: unknown) =>
+    writeFileSync(join(dir, `${name}.json`), JSON.stringify(data))
+  const count = (
+    runtime: Awaited<ReturnType<typeof loadSqliteRuntime>>,
+    file: string,
+    table: string
+  ) => {
+    const db = runtime.open(file)
+    try {
+      return (
+        db.prepare(`SELECT COUNT(*) AS c FROM ${table}`).get() as { c: number }
+      ).c
+    } finally {
+      db.close()
+    }
+  }
+
+  test('writes parents first, resolves refs, and a second run adds nothing', async () => {
+    const { resolved, dir, runtime } = await setup()
+    // blocks.json sorts before pages.json, but needs the page id
+    write(dir, 'blocks', [
+      {
+        slug: 'about/0',
+        page_id: { ref: 'pages', slug: 'about' },
+        position: 0,
+        body: 'x',
+      },
+    ])
+    write(dir, 'pages', [{ slug: 'about', title: 'About' }])
+    const first = await seedFromFolder(resolved, dir)
+    assert.deepEqual(first.created, { blocks: 1, pages: 1 })
+    const again = await seedFromFolder(resolved, dir)
+    assert.deepEqual(again.created, { blocks: 0, pages: 0 })
+    assert.deepEqual(again.skipped, { blocks: 1, pages: 1 })
+    const db = runtime.open(resolved.dbFile)
+    try {
+      const row = db
+        .prepare(
+          'SELECT page_id AS p, (SELECT id FROM pages) AS id FROM blocks'
+        )
+        .get() as { p: number; id: number }
+      assert.equal(row.p, row.id)
+    } finally {
+      db.close()
+    }
+  })
+
+  test('refuses, writing nothing, a missing column, a missing slug, a dangling ref and a table without slug', async () => {
+    const { resolved, dir, runtime } = await setup()
+    write(dir, 'pages', [{ slug: 'a', nope: 1 }, { title: 'no slug' }])
+    write(dir, 'blocks', [
+      { slug: 'b', page_id: { ref: 'pages', slug: 'ghost' } },
+    ])
+    write(dir, 'users', [{ name: 'root' }])
+    await assert.rejects(
+      () => seedFromFolder(resolved, dir),
+      (err: Error) => {
+        assert.match(err.message, /nothing written/)
+        assert.match(err.message, /no column "nope"/)
+        assert.match(err.message, /slug is missing/)
+        assert.match(err.message, /pages\/ghost, which is not in pages\.json/)
+        assert.match(err.message, /"users" has no slug column/)
+        return true
+      }
+    )
+    assert.equal(count(runtime, resolved.dbFile, 'pages'), 0)
+  })
+
+  test('refuses tables that refer to each other in a cycle', async () => {
+    const { resolved, dir } = await setup()
+    write(dir, 'pages', [{ slug: 'a', title: { ref: 'blocks', slug: 'b' } }])
+    write(dir, 'blocks', [{ slug: 'b', page_id: { ref: 'pages', slug: 'a' } }])
+    await assert.rejects(() => seedFromFolder(resolved, dir), /cycle/)
+  })
+
+  test('refuses under NODE_ENV=production', async () => {
+    const { resolved, dir } = await setup()
+    write(dir, 'pages', [{ slug: 'a' }])
+    const previous = process.env.NODE_ENV
+    process.env.NODE_ENV = 'production'
+    try {
+      await assert.rejects(
+        () => seedFromFolder(resolved, dir),
+        /NODE_ENV=production/
+      )
+    } finally {
+      if (previous === undefined) delete process.env.NODE_ENV
+      else process.env.NODE_ENV = previous
+    }
+  })
 })
 
 test('the dev seed refuses to run under NODE_ENV=production', async () => {
