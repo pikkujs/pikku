@@ -145,9 +145,10 @@ export class MongoDBWorkflowService extends PikkuWorkflowService {
     options?: {
       deterministic?: boolean
       plannedSteps?: WorkflowPlannedStep[]
+      runId?: string
     }
   ): Promise<string> {
-    const id = crypto.randomUUID()
+    const id = options?.runId ?? crypto.randomUUID()
     const now = new Date()
 
     await this.runs.insertOne({
