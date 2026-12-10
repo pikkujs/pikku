@@ -8,6 +8,7 @@ import {
   runCodegenChild,
 } from './codegen-child.js'
 import { startDevWatch } from './dev-watch.js'
+import { partitionScenarioFunctions } from '../wirings/scenarios/scenario-partition.js'
 import { devEmailRender, startEmailsWatch } from './dev-emails.js'
 import {
   BACKEND_RELOAD_SIGNAL,
@@ -879,8 +880,23 @@ export const dev = pikkuSessionlessFunc<
       // inspect the whole project a SECOND time); a backend process did not,
       // so it inspects again.
       if (freshInspection) invalidateInspectorState()
-      const { rpc } = await getInspectorState(freshInspection)
+      const { rpc, functions } = await getInspectorState(freshInspection)
       reconcileAddonRegistry(rpc.wireAddonDeclarations.keys(), logger)
+      // The reloader learns of a change from its own file watcher, which can
+      // miss one (fs.watch under load) or see it only after this pass. Then
+      // codegen lists a new function the process never imported, and every
+      // call answers "Function not found" until a restart. Whatever codegen
+      // registers (pikku-functions.gen.ts) and the process lacks is imported now.
+      const imported = await devReloader?.importMissing(
+        [
+          ...partitionScenarioFunctions(rpc.internalFiles, functions.meta).app,
+        ].filter(([id]) => id in functions.meta)
+      )
+      if (imported?.length) {
+        logger.info(
+          `Loaded functions the reload missed: ${imported.join(', ')}`
+        )
+      }
     }
 
     if (serveOnly) {
