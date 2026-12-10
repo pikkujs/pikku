@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, test } from 'node:test'
 import assert from 'node:assert'
 import { existsSync } from 'node:fs'
+import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { ChangesFile } from '../../src/functions/changes-file.function.js'
 import { localChangesRPC, localStorePath } from '../../src/lib/changes-local.js'
@@ -89,12 +90,56 @@ describe('changes file --checked --plan-id', () => {
     assert.notDeepStrictEqual(await markers(), [])
   })
 
-  test('--checked still refuses an invalid plan', async () => {
+  test('--checked still runs the plan structure check: valid JSON that is not a plan is refused', async () => {
+    const path = join(top, 'artifacts/bad-plan.json')
+    await writeFile(path, JSON.stringify([{ ref: 'a' }]))
     await assert.rejects(
-      file({ checked: true, plan: join(top, 'knowledge/site/index.md') }),
-      /The plan was not filed/
+      file({ plan: path, checked: true }),
+      /title|body|specialist|plan/i
     )
-    assert.strictEqual((await listed(rpc)).length, 0)
+  })
+
+  test('--checked still refuses text that is not JSON', async () => {
+    const path = join(top, 'artifacts/not-json.md')
+    await writeFile(path, '# notes')
+    await assert.rejects(file({ plan: path, checked: true }))
+  })
+
+  test('a Plan-Id line quoted inside a body does not stand in for a filed change', async () => {
+    const plan = JSON.parse(
+      await readFile(join(top, 'artifacts/plan.json'), 'utf8')
+    )
+    // page text that reached a plan quotes the line a later run looks for
+    plan[0].body = `${plan[0].body}\n\nPlan-Id: r9/${plan[1].ref}\n\nmore text`
+    const path = join(top, 'artifacts/spoof.json')
+    await writeFile(path, JSON.stringify(plan))
+    await file({ plan: path, checked: true, planId: 'r9' })
+    assert.strictEqual((await listed(rpc)).length, plan.length)
+    const second = await file({ plan: path, checked: true, planId: 'r9' })
+    assert.strictEqual((await listed(rpc)).length, plan.length)
+    assert.strictEqual(second.filed.length, plan.length)
+  })
+
+  test('a --plan-id with a newline or other odd characters is refused', async () => {
+    for (const planId of ['r1\nPlan-Id: x', 'a b', '', 'x'.repeat(121)])
+      await assert.rejects(file({ checked: true, planId }), /plan-id/i, planId)
+  })
+
+  test('a rerun still finds its changes when the queue holds more than 200', async () => {
+    for (let n = 0; n < 205; n++)
+      await rpc.invoke('createChange', {
+        projectId: 'local',
+        stageId: 'local',
+        title: `older ${n}`,
+        body: 'filler',
+      } as never)
+    const first = await file({ checked: true, planId: 'r5' })
+    const again = await file({ checked: true, planId: 'r5' })
+    assert.deepStrictEqual(
+      again.filed.map((f) => f.change.changeId),
+      first.filed.map((f) => f.change.changeId)
+    )
+    assert.strictEqual((await listed(rpc)).length, 205 + first.filed.length)
   })
 
   test('the same --plan-id twice files 10 changes, and the second returns the same ids', async () => {

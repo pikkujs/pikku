@@ -29,7 +29,7 @@ reference exists.
 mkdir -p $REF && pikku ui pages capture https://the-site.example/ --out $REF > $REF/capture.log 2>&1 &   # slow: a minute or two per page; carry on reading
 ```
 
-It finds every page (robots.txt, the sitemaps, then same-site links) and writes the list to `$REF/pages.txt`. That list
+It finds every page (robots.txt, the sitemaps, then same-site links) and writes the list to `$REF/pages.txt`. What the sitemaps listed goes to `$REF/sitemap.txt`, so a check can tell a page list that lost pages from one that never had them. That list
 is your to-do list. First it writes `$REF/behaviour.json` (what the site relies on and does: outside hosts, forms and
 their fields, menus that open, hover, focus and scroll states, transitions; per page in `<page>.behaviour.json`, with
 pictures before and after an opener in `$REF/interactions/`): build those behaviours too. Then, for every page, it writes into `$REF/`: `<page>.html` (as served), `<page>.json` (title,

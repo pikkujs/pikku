@@ -24,15 +24,32 @@ const rules = (findings: Array<{ rule?: string }>) =>
   findings.map((finding) => finding.rule)
 
 describe('captureDataProblems', () => {
-  test('the real capture has no high finding and one thin page', async () => {
+  test('the real capture has no high finding, and the short page is not judged by its text ratio', async () => {
     const findings = captureDataProblems(await siteOf())
     assert.deepStrictEqual(
       findings.filter((finding) => finding.severity === 'high'),
       []
     )
-    const thin = findings.filter((finding) => finding.rule === 'thin-blocks')
+    // circle-agreement keeps 0.15 of its captured text, but 351 of its 414 characters are the site's menu, header and
+    // footer, which the blocks leave out: under 1000 characters the ratio says nothing.
+    assert.deepStrictEqual(
+      findings.filter((finding) => finding.rule === 'thin-blocks'),
+      []
+    )
+  })
+
+  test('a long page whose blocks lost most of its text is a thin-blocks finding', async () => {
+    const site = await siteOf()
+    edit(join(site, 'seed/site_block.json'), (blocks) => {
+      for (const block of blocks)
+        if (block.page_id.slug === 'about' && block.text)
+          block.text = block.text.slice(0, 3)
+    })
+    const thin = captureDataProblems(site).filter(
+      (finding) => finding.rule === 'thin-blocks'
+    )
     assert.strictEqual(thin.length, 1)
-    assert.match(thin[0]!.message, /circle-agreement/)
+    assert.match(thin[0]!.message, /Page "about"/)
     assert.strictEqual(thin[0]!.severity, 'medium')
   })
 
@@ -122,11 +139,40 @@ describe('captureDataProblems', () => {
       assert.ok(rules(captureDataProblems(site)).includes('picture'))
     })
 
+    test('real formats are accepted: AVIF, ICO, BMP, and an SVG that starts with a doctype or a comment', async () => {
+      const formats: Buffer[] = [
+        Buffer.concat([Buffer.from([0, 0, 0, 0x1c]), Buffer.from('ftypavif')]),
+        Buffer.from([0, 0, 1, 0, 1, 0]),
+        Buffer.from('BM....'),
+        Buffer.from('<!-- logo --><svg xmlns="http://www.w3.org/2000/svg"/>'),
+        Buffer.from('<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"><svg/>'),
+      ]
+      for (const bytes of formats) {
+        const site = await siteOf()
+        writeFileSync(join(site, 'seed', first(site)), bytes)
+        assert.ok(
+          !rules(captureDataProblems(site)).includes('picture'),
+          bytes.toString('latin1').slice(0, 20)
+        )
+      }
+    })
+
     test('one missing', async () => {
       const site = await siteOf()
       rmSync(join(site, 'seed', first(site)))
       assert.ok(rules(captureDataProblems(site)).includes('picture'))
     })
+  })
+
+  test('a line of pages.txt that is not an address, and a null row in the seed, are findings and not crashes', async () => {
+    const site = await siteOf()
+    writeFileSync(
+      join(site, 'pages.txt'),
+      `${readFileSync(join(site, 'pages.txt'), 'utf8')}not a url\n`
+    )
+    edit(join(site, 'seed/site_block.json'), (blocks) => blocks.push(null))
+    const found = rules(captureDataProblems(site))
+    assert.ok(found.includes('pages-list'))
   })
 
   test('a page of a template that was not sampled is not expected', async () => {
@@ -226,7 +272,8 @@ describe('captureDataProblems', () => {
     const more = captureDataProblems(site).find(
       (f) => f.rule === 'sitemap-count'
     )
-    assert.strictEqual(more?.severity, 'high')
+    // a sitemap also lists dead addresses, which the capture rightly drops: it never fails the gate
+    assert.strictEqual(more?.severity, 'medium')
   })
 
   test('a capture without capture.json is a finding', async () => {
@@ -238,7 +285,7 @@ describe('captureDataProblems', () => {
     const site = await siteOf({ drop: ['about-390.jpg', 'capture.json'] })
     edit(join(site, 'seed/site_page.json'), (pages) => pages.push(pages[0]))
     const messages = captureDataProblems(site).map((f) => f.message)
-    assert.ok(messages.length > 3)
+    assert.ok(messages.length >= 3)
     for (const message of messages)
       assert.doesNotMatch(message, /faithful|verified content/i)
   })

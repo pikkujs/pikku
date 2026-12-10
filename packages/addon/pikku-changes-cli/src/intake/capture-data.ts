@@ -27,10 +27,18 @@ const MAGIC: Array<(head: Buffer) => boolean> = [
   (head) => head.subarray(0, 4).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47])),
   (head) => head.subarray(0, 4).toString('latin1') === 'GIF8',
   (head) => head.subarray(0, 4).toString('latin1') === 'RIFF',
-  (head) => /^\s*<(svg|\?xml)/i.test(head.toString('utf8')),
+  (head) => head.subarray(0, 2).toString('latin1') === 'BM',
+  (head) => head.subarray(0, 4).equals(Buffer.from([0, 0, 1, 0])),
+  (head) => head.subarray(4, 8).toString('latin1') === 'ftyp',
+  (head) =>
+    /^\s*(?:<!--[\s\S]*?-->\s*)*<(?:svg\b|\?xml|!doctype svg)/i.test(
+      head.toString('utf8')
+    ),
 ]
 
 const DEFAULT_MIN_TEXT_RATIO = 0.2
+/** The captured page's text includes its menu, header and footer, which the blocks leave out: a short page proves nothing. */
+const MIN_RENDERED_TEXT = 1000
 
 type Row = Record<string, unknown>
 
@@ -44,13 +52,22 @@ const readJson = (file: string): unknown => {
 
 const readRows = (file: string): Row[] | undefined => {
   const rows = readJson(file)
-  return Array.isArray(rows) ? (rows as Row[]) : undefined
+  return Array.isArray(rows)
+    ? (rows as unknown[]).filter(
+        (row): row is Row =>
+          typeof row === 'object' && row !== null && !Array.isArray(row)
+      )
+    : undefined
 }
 
 /** A page's id as the capture names its files: its path with `/` as `__`, `index` for the root. */
-const idOf = (url: string): string => {
-  const path = new URL(url).pathname.replace(/^\/+|\/+$/g, '')
-  return path ? path.replace(/\//g, '__') : 'index'
+const idOf = (url: string): string | undefined => {
+  try {
+    const path = new URL(url).pathname.replace(/^\/+|\/+$/g, '')
+    return path ? path.replace(/\//g, '__') : 'index'
+  } catch {
+    return undefined
+  }
 }
 
 const lines = (file: string): string[] | undefined => {
@@ -83,6 +100,7 @@ const unsampled = (dir: string, urls: string[]): Set<string> => {
         )
       })
       .map(idOf)
+      .filter((id): id is string => id !== undefined)
   )
 }
 
@@ -113,7 +131,7 @@ const slugOf = (ref: unknown): string | undefined =>
     : undefined
 
 const hasImageBytes = (file: string): boolean => {
-  const head = Buffer.alloc(16)
+  const head = Buffer.alloc(512)
   const fd = openSync(file, 'r')
   try {
     const read = readSync(fd, head, 0, head.length, 0)
@@ -149,7 +167,14 @@ export function captureDataProblems(
     )
     return found
   }
-  const ids = urls.map(idOf)
+  const ids = urls.map(idOf).filter((id): id is string => id !== undefined)
+  if (ids.length < urls.length)
+    add(
+      'pages-list',
+      `pages.txt has ${urls.length - ids.length} line(s) that are not addresses.`,
+      'medium',
+      'pages.txt'
+    )
 
   const capture = readJson(join(dir, 'capture.json'))
   if (!Array.isArray(capture))
@@ -299,7 +324,7 @@ export function captureDataProblems(
       }
       const said = (readJson(join(dir, `${id}.json`)) as Row | undefined)?.text
       const length = typeof said === 'string' ? said.length : 0
-      const ratio = length ? blockText(rows) / length : 1
+      const ratio = length >= MIN_RENDERED_TEXT ? blockText(rows) / length : 1
       if (ratio < (o.minTextRatio ?? DEFAULT_MIN_TEXT_RATIO))
         add(
           'thin-blocks',
@@ -321,8 +346,8 @@ export function captureDataProblems(
   else if (sitemap.length > urls.length)
     add(
       'sitemap-count',
-      `sitemap.txt lists ${sitemap.length} pages and pages.txt ${urls.length}: the capture lost pages.`,
-      'high',
+      `sitemap.txt lists ${sitemap.length} pages and pages.txt ${urls.length}: the capture may have lost pages (a sitemap also lists dead addresses).`,
+      'medium',
       'sitemap.txt'
     )
 
