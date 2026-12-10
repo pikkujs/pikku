@@ -1,0 +1,134 @@
+[
+ {
+  "ref": "c1",
+  "title": "Keep Wild Woman Reborn’s pages and applications here",
+  "body": "Declare sitePage and siteBlock with the exact capture seed shape from the site-clone guide, and owner collections for both. Load all 36 captured pages from artifacts/references/www.wildwomanreborn.com/seed using pikku db seed --from artifacts/references/www.wildwomanreborn.com/seed --tables site_page,site_block; no dev-only seed, handwritten copy or live Wix reads. Decision: dates, offers, prices, coaching rates and testimonials stay editable in their captured blocks; do not make a second catalogue or infer missing prices. Create private, read-only owner collections for courseApplication and shapeshifterApplication; submission fields below are their columns, with id and receivedAt added. Grant Shapeshifter collection access under its own narrowly scoped owner permission. Declare with mock: true and synthetic fixtures: getPublicSitePage({slug:string}) -> {page:{slug,path,title,description,language,kind,markdown?},blocks:ordered siteBlock[]} | null; submitCourseApplication({firstName,lastName,email,phoneCountryCode,phoneNumber,cityTimeZone,shortAnswer,workedWithJoannaYes:boolean,workedWithJoannaNo:boolean,englishParticipation:'yes'|'unsure'|'german-interest',motivation}) -> {received:true}; submitShapeshifterApplication({email,firstName,lastName,wheelOfConsent:'very-well'|'essential-aspects'|'other-consent-work'|'unfamiliar',templeExperience,boundaries,trainingAndWork,relevantSafetyHistory,soberAgreement:boolean,heardAboutEvent}) -> {received:true}. Other fields are strings. Existing sign-in and generated collection operations are not mocks. Decision: no inferred member area, subscriber list, booking ledger or payment records. Record unknown historical imports and domain cutover as follow-ups, not site features. Done when you can load all 36 pages into an empty database, rerun without changing an edit, and tell the two kinds of applications apart in the owner collections.\nEvidence:\n- Content, events, rates and reviews: page:index, page:events, page:events-2-old, page:coaching, page:cources, page:reviews, note:things-kept.md\n- Course fields: behaviour:forms[0].fields, page:application-wwr-course\n- Shapeshifter fields and sensitivity: behaviour:actions, https://forms.gle/SkX8pN9eAGP5Q86k6\n- Confirmation-only journeys: page:newsletter-submission, page:confirmation-women-s-circle",
+  "specialist": "build",
+  "dependsOn": []
+ },
+ {
+  "ref": "c2",
+  "title": "Read the original page content from Wild Woman Reborn",
+  "body": "Replace the getPublicSitePage mock with a public read by slug, ordered blocks and document Markdown; return not found for an unknown slug and no private fields. Resolve pictures through locally stored keys and use same-site routes for original internal links. Decision: no runtime fallback to Wix images or fonts; use a local replacement for uncaptured or unlicensed assets. Done when you can open a page or document with its text and images available without reaching the old site.\nEvidence:\n- Content and images: page:about, page:index, page:privacy-policy, behaviour:outsideHosts.static.wixstatic.com",
+  "specialist": "build",
+  "dependsOn": [
+   "c1"
+  ]
+ },
+ {
+  "ref": "c3",
+  "title": "Recreate the Wild Woman Reborn home, header and footer",
+  "body": "Recreate the logo, Home / Coaching / Events / Online / About navigation, Events submenu, mobile menu, skip link, footer, spacing, focus states and responsive theme from the capture. Use the site’s branding instead of starter wording, and let / open the public home rather than owner sign-in. Content: from getPublicSitePage wherever the frame renders page content. Decision: replace Wix hosting and static.wixstatic.com, static.parastorage.com, siteassets.parastorage.com and video.wixstatic.com with local assets; remove frog.wix.com and panorama.wixapps.net telemetry and browser.sentry-cdn.com and sentry-next.wixpress.com reporting, cookies and tracking banner. Serve permitted fonts locally and respect reduced motion. Keep Threads, Instagram, Facebook and the separate medical website as direct outbound references, not embedded services. Recreate the home’s opening image and introduction, offerings, testimonial layout and community invitation at phone, laptop and wide widths. Telegram remains an outbound link; do not invent an image-click action the capture could not confirm. Done when you can land on Wild Woman Reborn, navigate to coaching, events or online offerings and load the home without third-party requests.\nEvidence:\n- Branding, navigation, footer and linked profiles: page:index, page:hedonism, behaviour:interactions\n- Home sections and Telegram: page:index\n- Runtime dependencies: behaviour:outsideHosts, behaviour:media, behaviour:motion, note:outside-services.md",
+  "specialist": "frontend",
+  "dependsOn": [
+   "c1",
+   "c2"
+  ],
+  "pages": [
+   "/"
+  ]
+ },
+ {
+  "ref": "c4",
+  "title": "Restore coaching, online offerings, background and policies",
+  "body": "Use a server-rendered, responsive block template with styled layouts for /about, /about-3, /about-5, /coaching, /lifecoaching, /coaching-with-archetypes, /cources, /reviews, /circle-agreement, /women-s-circle, /confirmation-women-s-circle, /webinar-registration, /pelvis-synergy and /newsletter-submission. Preserve the observed coaching alias. Serve /impressum as captured and prerender /terms, /privacy-policy and /medical-disclaimer from document Markdown. Content: from getPublicSitePage; keep the German workshop in German and use English elsewhere. Decision: keep the current TidyCal links as outbound only until the replacement booking rules and later screens are confirmed; do not copy availability or invent bookings. Keep the separately hosted Google Docs Values Tool linked from /newsletter-submission until a local copy is supplied. Keep ordinary external references and credits (Joanna’s medical site, Google reviews and Maps, Animas, ICF, Awakening Women, the original social and legal links) as outbound links, never embeds. Keep the ThriveCart Pelvis Synergy link as requested. Do not infer newsletter signup or circle booking from the confirmation pages. Compare every listed page at 390, 1440 and 1920, and fix differences in the common templates. Done when you can find the original information, navigate to the course application, and open the retained links from the matching pages.\nEvidence:\n- Coaching, background, offering and legal layouts: page:about, page:about-3, page:about-5, page:coaching, page:lifecoaching, page:coaching-with-archetypes, page:cources, page:reviews, page:circle-agreement, page:women-s-circle, page:confirmation-women-s-circle, page:webinar-registration, page:pelvis-synergy, page:newsletter-submission, page:impressum, page:terms, page:privacy-policy, page:medical-disclaimer\n- Booking handoffs, download reference and payment: behaviour:actions, behaviour:payments, behaviour:redirects, https://tidycal.com/joanna5/wechselkraft-mit-archetypen-durch-die-wechseljahren",
+  "specialist": "frontend",
+  "dependsOn": [
+   "c1",
+   "c2",
+   "c3"
+  ],
+  "pages": [
+   "/about",
+   "/coaching",
+   "/cources",
+   "/privacy-policy",
+   "/webinar-registration"
+  ]
+ },
+ {
+  "ref": "c5",
+  "title": "Save Unleash Yourself applications privately",
+  "body": "Implement submitCourseApplication against its collection: validate required fields and the expected choices server-side, normalize the phone country code and number, protect the public form from spam without outside scripts, and return a receipt only after saving. No application values in logs or analytics. Decision: Joanna follows up by email herself, as the original promises; no automated email or booking is assumed. Done when you can send a valid application once and Joanna can read it privately while incomplete entries are rejected.\nEvidence:\n- Form fields, validation and stated follow-up: behaviour:forms[0], page:application-wwr-course",
+  "specialist": "build",
+  "dependsOn": [
+   "c1"
+  ]
+ },
+ {
+  "ref": "c6",
+  "title": "Bring the Unleash Yourself application onto the site",
+  "body": "Recreate the application linked from /cources. Content: from getPublicSitePage for the page copy, and submitCourseApplication for submitting. Require first name and last name (text), email (email), phone (phone and country-code picker), city/time zone (text), Short answer (text), previous work with Joanna (Yes/No checkbox group), English confirmation (dropdown: Yes, I’m not sure, No/I’m interested in future German offerings) and motivation (long text). Show inline missing or invalid field feedback and preserve entered values when a submit fails. After save, show the original thank-you and set the expectation that Joanna will follow up by email for a free call. Done when you can open both pickers, see helpful feedback, and get a thank-you after a valid submission without leaving Wild Woman Reborn.\nEvidence:\n- Course form and receipt copy: page:application-wwr-course, page:cources, behaviour:forms[0], behaviour:interactions",
+  "specialist": "frontend",
+  "dependsOn": [
+   "c1",
+   "c2",
+   "c3",
+   "c5"
+  ],
+  "pages": [
+   "/application-wwr-course"
+  ]
+ },
+ {
+  "ref": "c7",
+  "title": "Keep Shapeshifter applications confidential",
+  "body": "Implement submitShapeshifterApplication with the declared required fields and choices, server-side validation and first-party spam protection. Save before returning a receipt; only the separately authorised owner can read these answers. Never include sensitive answers in emails, logs, analytics or public responses. Decision: Joanna reviews and replies personally with the payment link when appropriate; do not auto-approve, charge or assume existing Google responses move. Retention and wider access were not established and need confirmation before admitting real submissions. Done when you can send an application privately and only Joanna with the separate access can open it.\nEvidence:\n- Hosted application fields, sensitive question and email after review: behaviour:actions, https://forms.gle/SkX8pN9eAGP5Q86k6",
+  "specialist": "build",
+  "dependsOn": [
+   "c1"
+  ]
+ },
+ {
+  "ref": "c8",
+  "title": "Apply for The Shapeshifter without Google Forms",
+  "body": "Replace the verified Google Forms flow at /the-shapeshifter/apply without Google login or reCAPTCHA. Content: from getPublicSitePage for the event introduction and submitShapeshifterApplication for submitting. Require email, first name and last name; Wheel of Consent familiarity (very well, know the essentials, not heard of it but other consent work, or not much knowledge); long answers on temple experience, honouring boundaries, conscious sexuality training or work, and relevant trauma, mental health or psychiatric medication history; sober attendance choice (Yes, I agree / No); and where the applicant heard about the event (text). Keep incomplete answers in the form while explaining missing fields. Decision: show a neutral receipt and explain that Joanna reviews before sending a payment link; the original successful receipt was not seen. Done when you can submit the same questions on Wild Woman Reborn and know that sending is not acceptance or payment.\nEvidence:\n- Hosted form fields, options, instructions and reCAPTCHA: behaviour:actions, https://forms.gle/SkX8pN9eAGP5Q86k6\n- Event context and entry points: page:events-2-old, page:the-shapeshifter",
+  "specialist": "frontend",
+  "dependsOn": [
+   "c1",
+   "c2",
+   "c3",
+   "c7"
+  ],
+  "newPages": [
+   "/the-shapeshifter/apply"
+  ]
+ },
+ {
+  "ref": "c9",
+  "title": "Restore the event calendar and event pages",
+  "body": "Recreate the current and archived listings at /events and /events-2-old and share responsive event detail patterns across /shadows-of-desire, /hedonism, /original-sin, /the-brat-the-dom, /alchemy-of-union, /being-enough, /beforeyoudie, /pre-and-perimenopause-workshop, /the-wild-god-within, /returnoftheshapeshifter, /the-brat-the-dom-switch, /temple-of-lilith, /the-trickster-temple and /the-shapeshifter. Content: from getPublicSitePage, preserving event distinctions, dates, locations, prices, art and link targets. Decision: keep the existing Eventbrite, ThriveCart and Stripe payment links, as the owner chose; do not embed checkouts, capture payment data, invent replacements or present past or sold-out events as bookable. Keep Ängsbacka’s festival ticket link as an external organiser’s listing. Telegram, Google reviews, Linktree, YouTube and collaborators’ links (Soul Sofa, Founders Coach, Simon Reuter, Miss Jaiya) remain outbound references, never embedded dependencies. Route the verified Shapeshifter Google Form link to the new private-submission application; its detail page’s mismatched destination is not proof of a second form. Link the matching application from that detail page and do not infer a separate flow. Compare every route listed here at 390, 1440 and 1920 and fix differences in the shared templates. Done when you can browse current and older events, see their original details and reach the correct ticket or application destination.\nEvidence:\n- Event listing and detail layouts: page:events, page:events-2-old, page:shadows-of-desire, page:hedonism, page:original-sin, page:the-brat-the-dom, page:alchemy-of-union, page:being-enough, page:beforeyoudie, page:pre-and-perimenopause-workshop, page:the-wild-god-within, page:returnoftheshapeshifter, page:the-brat-the-dom-switch, page:temple-of-lilith, page:the-trickster-temple, page:the-shapeshifter\n- Existing payments, organiser links and hosted application: behaviour:payments, behaviour:actions, https://www.angsbacka.com/product/sexsibility-festival/",
+  "specialist": "frontend",
+  "dependsOn": [
+   "c1",
+   "c2",
+   "c3",
+   "c8"
+  ],
+  "pages": [
+   "/events",
+   "/events-2-old",
+   "/shadows-of-desire",
+   "/original-sin",
+   "/returnoftheshapeshifter"
+  ]
+ },
+ {
+  "ref": "c10",
+  "title": "Give Joanna a private place to update pages and read applications",
+  "body": "Use the existing sign-in and generated collection operations for the owner area. Let Joanna edit captured pages and their ordered blocks, and list and open the two application types without editing or manually creating submissions. Keep Shapeshifter answers separately scoped, and prevent indexing and public access. Decision: do not allow deletion where it affects related content; no new roles beyond the separate access the owner needs. Done when you can sign in as Joanna, update an event block, and privately read applications, while public visitors cannot see either list.\nEvidence:\n- Editable content and form intake: page:events, page:application-wwr-course, behaviour:actions, note:things-kept.md",
+  "specialist": "frontend",
+  "dependsOn": [
+   "c1",
+   "c3",
+   "c5",
+   "c7"
+  ],
+  "newPages": [
+   "/admin",
+   "/admin/pages",
+   "/admin/course-applications",
+   "/admin/shapeshifter-applications"
+  ]
+ }
+]

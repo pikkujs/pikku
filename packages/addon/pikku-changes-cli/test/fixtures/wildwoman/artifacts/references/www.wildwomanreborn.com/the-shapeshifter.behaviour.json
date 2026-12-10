@@ -1,0 +1,193 @@
+{
+ "id": "the-shapeshifter",
+ "url": "https://www.wildwomanreborn.com/the-shapeshifter",
+ "status": 200,
+ "redirects": [],
+ "headers": {
+  "server": "cloudflare",
+  "strict-transport-security": "max-age=31556952",
+  "cache-control": "public,max-age=0,must-revalidate",
+  "link": "<https://static.parastorage.com/>; rel=preconnect; crossorigin, <https://static.parastorage.com/>; rel=preconnect, <https://static.wixstatic.com/>; rel=preconnect; crossorigin, <https://static.wixstatic.com/>; rel=preconnect, <https://siteassets.parastorage.com>; rel=preconnect; crossorigin"
+ },
+ "setsCookies": [
+  "ssr-caching",
+  "client-session-bind",
+  "server-session-bind",
+  "__cf_bm"
+ ],
+ "lang": "en",
+ "fonts": [
+  "helvetica-w01-light 400 normal",
+  "montserrat 400 normal",
+  "montserrat 700 normal",
+  "playfair-display-v2 700 normal",
+  "playfair-display-v2 400 normal"
+ ],
+ "media": [],
+ "forms": [],
+ "motion": [
+  {
+   "example": "div.uZIV9d",
+   "transition": "all 0.3s ease",
+   "count": 6
+  },
+  {
+   "example": "p#comp-k0xulqjf0label.wGxoBM",
+   "transition": "color 0.4s ease",
+   "count": 15
+  },
+  {
+   "example": "div.twJknM.wixui-button",
+   "transition": "border-color, background-color 0.4s, 0.4s ease, ease",
+   "count": 9
+  }
+ ],
+ "storage": {
+  "local": [
+   "fedops.logger.sessionId"
+  ],
+  "session": [
+   "mpaSessionId"
+  ]
+ },
+ "paymentLinks": [],
+ "siblingLinks": [],
+ "downloads": [],
+ "languageLinks": [
+  {
+   "text": "",
+   "hreflang": "x-default",
+   "href": "https://www.wildwomanreborn.com/the-shapeshifter"
+  },
+  {
+   "text": "",
+   "hreflang": "en-gb",
+   "href": "https://www.wildwomanreborn.com/the-shapeshifter"
+  }
+ ],
+ "cookies": [
+  {
+   "name": "ssr-caching",
+   "domain": "www.wildwomanreborn.com",
+   "session": false,
+   "httpOnly": false
+  },
+  {
+   "name": "server-session-bind",
+   "domain": "www.wildwomanreborn.com",
+   "session": true,
+   "httpOnly": true
+  },
+  {
+   "name": "__cf_bm",
+   "domain": ".www.wildwomanreborn.com",
+   "session": false,
+   "httpOnly": true
+  },
+  {
+   "name": "XSRF-TOKEN",
+   "domain": ".www.wildwomanreborn.com",
+   "session": true,
+   "httpOnly": false
+  },
+  {
+   "name": "hs",
+   "domain": ".www.wildwomanreborn.com",
+   "session": true,
+   "httpOnly": true
+  },
+  {
+   "name": "svSession",
+   "domain": ".www.wildwomanreborn.com",
+   "session": false,
+   "httpOnly": true
+  },
+  {
+   "name": "consent-policy",
+   "domain": ".wildwomanreborn.com",
+   "session": false,
+   "httpOnly": false
+  },
+  {
+   "name": "bSession",
+   "domain": ".www.wildwomanreborn.com",
+   "session": false,
+   "httpOnly": false
+  }
+ ],
+ "accessibility": "- region \"top of page\"\n- button \"Skip to Main Content\"\n- banner:\n  - img \"Wild Woman Reborn Logo\"\n  - paragraph:\n    - link \"Wild Woman\":\n      - /url: https://www.wildwomanreborn.com\n  - paragraph:\n    - link \"Reborn\":\n      - /url: https://www.wildwomanreborn.com\n  - list \"Social Bar\":\n    - listitem:\n      - link \"Threads\":\n        - /url: https://www.threads.com/@wild_woman_reborn\n        - img \"Threads\"\n    - listitem:\n      - link \"Instagram\":\n        - /url: https://www.instagram.com/wild_woman_reborn\n        - img \"Instagram\"\n    - listitem:\n      - link \"Facebook\":\n        - /url: https://www.facebook.com/WildWomanReborn\n        - img \"Facebook\"\n  - navigation \"Site\":\n    - list:\n      - listitem:\n        - link \"Home\":\n          - /url: https://www.wildwomanreborn.com\n          - paragraph: Home\n      - listitem:\n        - link \"Coaching\":\n          - /url: https://www.wildwomanreborn.com/coaching\n          - paragraph: Coaching\n      - listitem:\n        - link \"Events\":\n          - /url: https://www.wildwomanreborn.com/events\n          - paragraph: Events\n        - button \"More Events pages\":\n          - img\n      - listitem:\n        - link \"Online\":\n          - /url: https://www.wildwomanreborn.com/cources\n          - paragraph: Online\n      - listitem:\n        - link \"About\":\n          - /url: https://www.wildwomanreborn.com/about\n          - paragraph: About\n- main:\n  - img \"Image of a woman shapeshifting as a wolf\"\n  - heading \"THE SHAPESHIFTER\" [level=2]\n  - heading \"A Hybrid Workshop & Temple Journey\" [level=3]\n  - paragraph\n  - paragraph: The Shapeshifter knows how to become what the moment asks. They adapt, seduce, mirror, disrupt, dissolve identities. They are playful, magnetic, creative, free.\n  - paragraph\n  - paragraph: And… they can lose themselves. Hide behind masks. Never fully land.\n  - paragraph\n  - paragraph: On Sunday 25.01.26, at Wamos in Kreuzberg, we enter a deep exploration of the Shapeshifter archetype — to meet both its liberating brilliance and its hidden shadows, and to reclaim choice instead of compulsion.\n  - paragraph: This is not about becoming someone else. It’s about remembering how many selves already live inside you.\n  - paragraph\n  - heading \"THE ARCHETYPE\" [level=3]\n  - heading [level=3]\n  - 'heading \"✦ THE SHAPESHIFTER: LIGHT & SHADOW ✦\" [level=6]'\n  - heading [level=6]\n  - paragraph: LIGHT ✨ Fluid identity & creative freedom ✨ Sensitivity, attunement, erotic intelligence ✨ The ability to adapt, soften, transform & play ✨ Crossing borders — relational, erotic, emotional — with curiosity ✨ Liberation from rigid roles, stories, and self-definitions\n  - paragraph\n  - paragraph: SHADOW ⚡ People-pleasing & self-erasure ⚡ Shifting to be desired, safe, or validated ⚡ Manipulation (subtle or unconscious) ⚡ Fear of commitment, depth, or being seen as one thing ⚡ Losing track of one’s own truth, boundaries, or body\n  - paragraph\n  - paragraph: \"In this workshop temple hybrid, we explore: Where does the Shapeshifter live through you? When does it serve your freedom — and when does it quietly cost you intimacy, clarity, or rest?\"\n  - paragraph\n  - paragraph: \"-----\"\n  - paragraph\n  - heading \"FLOW\" [level=3]\n  - heading [level=3]\n  - heading \"✦ THE JOURNEY ✦\" [level=3]\n  - heading [level=4]\n  - paragraph: Part I. Archetypal Workshop (Embodied + Reflective) A guided exploration of where, how, and why you shapeshift. Through inquiry, sensation, and relational awareness we learn how to consciously play with this archetype — instead of being run by it.\n  - paragraph\n  - paragraph: Part II. An Edgy Guided Experiential Group Space A carefully facilitated, consent-informed group experience for people with experience in these spaces. Invitation-based. Layered. Optional at every step. You choose how you engage, how far you go, how you shapeshift.\n  - paragraph: Music by Maury 111\n  - paragraph\n  - paragraph: Part III. Free-Flow Temple The structure dissolves. Presence, desire, curiosity, stillness, movement — all are welcome. A playground for conscious shapeshifting — or choosing not to shift at all.\n  - paragraph: Music by Maury 111\n  - paragraph\n  - heading \"CONTAINER\" [level=3]\n  - heading [level=4]\n  - paragraph: • Non-penetrative advanced event • Open to all 🌈 • Consent and Trauma informed space • Clear communication, self-responsibility, and somatic awareness are expected • Witnessing, resting, and opting out are always welcome\n  - paragraph\n  - paragraph: Wear whatever feels good for you, and feel free to bring costumes, layers, or accessories you’d like to play or experiment with.\n  - paragraph\n  - paragraph: Please bring a blindfold, a water bottle, and a journal with a pen for reflections.\n  - paragraph\n  - heading \"What an Advanced Temple Space Means\" [level=5]\n  - paragraph: An advanced temple space is a container for people who already have some experience with embodied work, intimacy practices, or conscious community spaces. It’s not about being perfect — it’s about having enough grounding, self-awareness, and emotional maturity to move through a deeper journey with care for yourself and for others.\n  - paragraph: In this space, we move beyond the basics of consent, boundaries, and emotional regulation.\n  - paragraph\n  - paragraph: \"Participants are expected to:\"\n  - paragraph: • Hold themselves — to notice their own edges, tend to their nervous system, and ask for what they need. • Hold others with respect — to honour boundaries, have a good understanding and practice of consent and stay sensitive to the impact we have on the group. • Navigate intensity with presence — knowing when to soften, when to pause, and when to step back. • Communicate clearly — especially around touch, desires, limits, and emotional processes. • Take responsibility for their experience — while also contributing to a safe, consensual, and supportive atmosphere.\n  - paragraph\n  - paragraph: An advanced temple is a co-created field. It requires each of us to show up with ",
+ "interactions": [],
+ "actions": [],
+ "submits": [],
+ "frames": [],
+ "hosts": {
+  "www.wildwomanreborn.com": {
+   "requests": 7,
+   "types": {
+    "document": 1,
+    "script": 1,
+    "fetch": 2,
+    "xhr": 3
+   },
+   "thirdParty": false,
+   "page": true
+  },
+  "static.wixstatic.com": {
+   "requests": 5,
+   "types": {
+    "image": 5
+   },
+   "thirdParty": true,
+   "page": true
+  },
+  "frog.wix.com": {
+   "requests": 12,
+   "types": {
+    "ping": 9,
+    "image": 1,
+    "fetch": 2
+   },
+   "thirdParty": true,
+   "page": true
+  },
+  "panorama.wixapps.net": {
+   "requests": 7,
+   "types": {
+    "ping": 4,
+    "fetch": 3
+   },
+   "thirdParty": true,
+   "page": true
+  },
+  "siteassets.parastorage.com": {
+   "requests": 10,
+   "types": {
+    "other": 4,
+    "fetch": 6
+   },
+   "thirdParty": true,
+   "page": true
+  },
+  "browser.sentry-cdn.com": {
+   "requests": 2,
+   "types": {
+    "script": 2
+   },
+   "thirdParty": true,
+   "page": true
+  },
+  "static.parastorage.com": {
+   "requests": 125,
+   "types": {
+    "script": 92,
+    "font": 4,
+    "other": 9,
+    "fetch": 20
+   },
+   "thirdParty": true,
+   "page": true
+  }
+ },
+ "console": [],
+ "scriptErrors": []
+}

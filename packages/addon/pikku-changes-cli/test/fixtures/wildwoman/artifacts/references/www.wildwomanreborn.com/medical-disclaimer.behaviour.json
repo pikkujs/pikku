@@ -1,0 +1,193 @@
+{
+ "id": "medical-disclaimer",
+ "url": "https://www.wildwomanreborn.com/medical-disclaimer",
+ "status": 200,
+ "redirects": [],
+ "headers": {
+  "server": "cloudflare",
+  "strict-transport-security": "max-age=31556952",
+  "cache-control": "public,max-age=0,must-revalidate",
+  "link": "<https://static.parastorage.com/>; rel=preconnect; crossorigin, <https://static.parastorage.com/>; rel=preconnect, <https://static.wixstatic.com/>; rel=preconnect; crossorigin, <https://static.wixstatic.com/>; rel=preconnect, <https://siteassets.parastorage.com>; rel=preconnect; crossorigin"
+ },
+ "setsCookies": [
+  "ssr-caching",
+  "client-session-bind",
+  "server-session-bind",
+  "__cf_bm"
+ ],
+ "lang": "en",
+ "fonts": [
+  "helvetica-w01-light 400 normal",
+  "montserrat 400 normal",
+  "montserrat 700 normal",
+  "playfair-display-v2 700 normal",
+  "playfair-display-v2 400 normal"
+ ],
+ "media": [],
+ "forms": [],
+ "motion": [
+  {
+   "example": "div.uZIV9d",
+   "transition": "all 0.3s ease",
+   "count": 6
+  },
+  {
+   "example": "p#comp-k0xulqjf0label.wGxoBM",
+   "transition": "color 0.4s ease",
+   "count": 15
+  },
+  {
+   "example": "div.twJknM.wixui-button",
+   "transition": "border-color, background-color 0.4s, 0.4s ease, ease",
+   "count": 9
+  }
+ ],
+ "storage": {
+  "local": [
+   "fedops.logger.sessionId"
+  ],
+  "session": [
+   "mpaSessionId"
+  ]
+ },
+ "paymentLinks": [],
+ "siblingLinks": [],
+ "downloads": [],
+ "languageLinks": [
+  {
+   "text": "",
+   "hreflang": "x-default",
+   "href": "https://www.wildwomanreborn.com/medical-disclaimer"
+  },
+  {
+   "text": "",
+   "hreflang": "en-gb",
+   "href": "https://www.wildwomanreborn.com/medical-disclaimer"
+  }
+ ],
+ "cookies": [
+  {
+   "name": "ssr-caching",
+   "domain": "www.wildwomanreborn.com",
+   "session": false,
+   "httpOnly": false
+  },
+  {
+   "name": "server-session-bind",
+   "domain": "www.wildwomanreborn.com",
+   "session": true,
+   "httpOnly": true
+  },
+  {
+   "name": "__cf_bm",
+   "domain": ".www.wildwomanreborn.com",
+   "session": false,
+   "httpOnly": true
+  },
+  {
+   "name": "XSRF-TOKEN",
+   "domain": ".www.wildwomanreborn.com",
+   "session": true,
+   "httpOnly": false
+  },
+  {
+   "name": "hs",
+   "domain": ".www.wildwomanreborn.com",
+   "session": true,
+   "httpOnly": true
+  },
+  {
+   "name": "svSession",
+   "domain": ".www.wildwomanreborn.com",
+   "session": false,
+   "httpOnly": true
+  },
+  {
+   "name": "consent-policy",
+   "domain": ".wildwomanreborn.com",
+   "session": false,
+   "httpOnly": false
+  },
+  {
+   "name": "bSession",
+   "domain": ".www.wildwomanreborn.com",
+   "session": false,
+   "httpOnly": false
+  }
+ ],
+ "accessibility": "- region \"top of page\"\n- button \"Skip to Main Content\"\n- banner:\n  - img \"Wild Woman Reborn Logo\"\n  - paragraph:\n    - link \"Wild Woman\":\n      - /url: https://www.wildwomanreborn.com\n  - paragraph:\n    - link \"Reborn\":\n      - /url: https://www.wildwomanreborn.com\n  - list \"Social Bar\":\n    - listitem:\n      - link \"Threads\":\n        - /url: https://www.threads.com/@wild_woman_reborn\n        - img \"Threads\"\n    - listitem:\n      - link \"Instagram\":\n        - /url: https://www.instagram.com/wild_woman_reborn\n        - img \"Instagram\"\n    - listitem:\n      - link \"Facebook\":\n        - /url: https://www.facebook.com/WildWomanReborn\n        - img \"Facebook\"\n  - navigation \"Site\":\n    - list:\n      - listitem:\n        - link \"Home\":\n          - /url: https://www.wildwomanreborn.com\n          - paragraph: Home\n      - listitem:\n        - link \"Coaching\":\n          - /url: https://www.wildwomanreborn.com/coaching\n          - paragraph: Coaching\n      - listitem:\n        - link \"Events\":\n          - /url: https://www.wildwomanreborn.com/events\n          - paragraph: Events\n        - button \"More Events pages\":\n          - img\n      - listitem:\n        - link \"Online\":\n          - /url: https://www.wildwomanreborn.com/cources\n          - paragraph: Online\n      - listitem:\n        - link \"About\":\n          - /url: https://www.wildwomanreborn.com/about\n          - paragraph: About\n- main:\n  - heading \"Medical Disclaimer\" [level=1]\n  - paragraph: Although I am a registered medical doctor in Germany, the offerings of Wild Woman Reborn are completely separate from my medical work and take place outside of a medical treatment context.\n  - paragraph\n  - paragraph: Coaching, workshops, courses, and group spaces offered through Wild Woman Reborn are intended for educational, reflective, and personal development purposes only. They do not constitute medical, psychiatric, or psychotherapeutic diagnosis, treatment, or advice.\n  - paragraph: My work within Wild Woman Reborn does not replace consultation with a qualified medical doctor, psychotherapist, or other licensed healthcare professional. If you have concerns regarding your physical or mental health, please seek support from an appropriately qualified provider.\n  - paragraph\n  - paragraph: Participation in all offerings is voluntary and undertaken at your own responsibility. Each participant remains responsible for their own wellbeing, choices, and actions.\n  - paragraph: In the event of a medical or mental health emergency, please contact local emergency services or a qualified healthcare professional immediately.\n  - paragraph\n- contentinfo:\n  - paragraph: Wild Woman Reborn\n  - button \"Coaching\"\n  - button \"Events\"\n  - button \"Courses\"\n  - button \"Women's Circle\"\n  - button \"About\"\n  - img \"Wild Woman Reborn Logo\"\n  - paragraph:\n    - link \"Joanna\":\n      - /url: https://www.wildwomanreborn.com\n  - paragraph: Bauer-Savage\n  - paragraph: Contact\n  - paragraph: Joanna Bauer-Savage\n  - paragraph:\n    - text: \"Email:\"\n    - link \"joanna@wildwomanreborn.com\":\n      - /url: mailto:joanna@wildwomanreborn.com\n  - paragraph: Legal\n  - link \"Impressum\":\n    - /url: https://www.wildwomanreborn.com/impressum\n  - link \"Terms of Use\":\n    - /url: https://www.wildwomanreborn.com/terms\n  - link \"Privacy Policy\":\n    - /url: https://www.wildwomanreborn.com/privacy-policy\n  - link \"Medical Disclaimer\":\n    - /url: https://www.wildwomanreborn.com/medical-disclaimer\n  - paragraph:\n    - 'link \"Link to medical website: https://joannabauersavage.com\"':\n      - /url: https://joannabauersavage.com\n  - paragraph\n  - paragraph: © 2026 Wild Woman Reborn. All rights reserved.\n- region \"bottom of page\"",
+ "interactions": [],
+ "actions": [],
+ "submits": [],
+ "frames": [],
+ "hosts": {
+  "www.wildwomanreborn.com": {
+   "requests": 7,
+   "types": {
+    "document": 1,
+    "script": 1,
+    "fetch": 2,
+    "xhr": 3
+   },
+   "thirdParty": false,
+   "page": true
+  },
+  "static.wixstatic.com": {
+   "requests": 4,
+   "types": {
+    "image": 4
+   },
+   "thirdParty": true,
+   "page": true
+  },
+  "static.parastorage.com": {
+   "requests": 125,
+   "types": {
+    "font": 4,
+    "script": 92,
+    "other": 9,
+    "fetch": 20
+   },
+   "thirdParty": true,
+   "page": true
+  },
+  "frog.wix.com": {
+   "requests": 12,
+   "types": {
+    "ping": 9,
+    "image": 1,
+    "fetch": 2
+   },
+   "thirdParty": true,
+   "page": true
+  },
+  "panorama.wixapps.net": {
+   "requests": 6,
+   "types": {
+    "ping": 3,
+    "fetch": 3
+   },
+   "thirdParty": true,
+   "page": true
+  },
+  "siteassets.parastorage.com": {
+   "requests": 10,
+   "types": {
+    "other": 4,
+    "fetch": 6
+   },
+   "thirdParty": true,
+   "page": true
+  },
+  "browser.sentry-cdn.com": {
+   "requests": 2,
+   "types": {
+    "script": 2
+   },
+   "thirdParty": true,
+   "page": true
+  }
+ },
+ "console": [],
+ "scriptErrors": []
+}

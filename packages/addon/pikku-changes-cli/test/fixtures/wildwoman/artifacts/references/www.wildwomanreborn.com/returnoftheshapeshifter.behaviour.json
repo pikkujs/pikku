@@ -1,0 +1,200 @@
+{
+ "id": "returnoftheshapeshifter",
+ "url": "https://www.wildwomanreborn.com/returnoftheshapeshifter",
+ "status": 200,
+ "redirects": [],
+ "headers": {
+  "server": "cloudflare",
+  "strict-transport-security": "max-age=31556952",
+  "cache-control": "public,max-age=0,must-revalidate",
+  "link": "<https://static.parastorage.com/>; rel=preconnect; crossorigin, <https://static.parastorage.com/>; rel=preconnect, <https://static.wixstatic.com/>; rel=preconnect; crossorigin, <https://static.wixstatic.com/>; rel=preconnect, <https://siteassets.parastorage.com>; rel=preconnect; crossorigin"
+ },
+ "setsCookies": [
+  "ssr-caching",
+  "client-session-bind",
+  "server-session-bind",
+  "__cf_bm"
+ ],
+ "lang": "en",
+ "fonts": [
+  "helvetica-w01-light 400 normal",
+  "montserrat 400 normal",
+  "montserrat 700 normal",
+  "montserrat 700 italic",
+  "playfair-display-v2 700 normal",
+  "playfair-display-v2 400 normal"
+ ],
+ "media": [],
+ "forms": [],
+ "motion": [
+  {
+   "example": "div.uZIV9d",
+   "transition": "all 0.3s ease",
+   "count": 6
+  },
+  {
+   "example": "p#comp-k0xulqjf0label.wGxoBM",
+   "transition": "color 0.4s ease",
+   "count": 15
+  },
+  {
+   "example": "div.twJknM.wixui-button",
+   "transition": "border-color, background-color 0.4s, 0.4s ease, ease",
+   "count": 9
+  }
+ ],
+ "storage": {
+  "local": [
+   "fedops.logger.sessionId"
+  ],
+  "session": [
+   "mpaSessionId"
+  ]
+ },
+ "paymentLinks": [
+  {
+   "host": "joannabauersavage.thrivecart.com",
+   "href": "https://joannabauersavage.thrivecart.com/return-of-the-shapeshifter/",
+   "text": "Tickets"
+  }
+ ],
+ "siblingLinks": [],
+ "downloads": [],
+ "languageLinks": [
+  {
+   "text": "",
+   "hreflang": "x-default",
+   "href": "https://www.wildwomanreborn.com/returnoftheshapeshifter"
+  },
+  {
+   "text": "",
+   "hreflang": "en-gb",
+   "href": "https://www.wildwomanreborn.com/returnoftheshapeshifter"
+  }
+ ],
+ "cookies": [
+  {
+   "name": "ssr-caching",
+   "domain": "www.wildwomanreborn.com",
+   "session": false,
+   "httpOnly": false
+  },
+  {
+   "name": "server-session-bind",
+   "domain": "www.wildwomanreborn.com",
+   "session": true,
+   "httpOnly": true
+  },
+  {
+   "name": "__cf_bm",
+   "domain": ".www.wildwomanreborn.com",
+   "session": false,
+   "httpOnly": true
+  },
+  {
+   "name": "XSRF-TOKEN",
+   "domain": ".www.wildwomanreborn.com",
+   "session": true,
+   "httpOnly": false
+  },
+  {
+   "name": "hs",
+   "domain": ".www.wildwomanreborn.com",
+   "session": true,
+   "httpOnly": true
+  },
+  {
+   "name": "svSession",
+   "domain": ".www.wildwomanreborn.com",
+   "session": false,
+   "httpOnly": true
+  },
+  {
+   "name": "consent-policy",
+   "domain": ".wildwomanreborn.com",
+   "session": false,
+   "httpOnly": false
+  },
+  {
+   "name": "bSession",
+   "domain": ".www.wildwomanreborn.com",
+   "session": false,
+   "httpOnly": false
+  }
+ ],
+ "accessibility": "- region \"top of page\"\n- button \"Skip to Main Content\"\n- banner:\n  - img \"Wild Woman Reborn Logo\"\n  - paragraph:\n    - link \"Wild Woman\":\n      - /url: https://www.wildwomanreborn.com\n  - paragraph:\n    - link \"Reborn\":\n      - /url: https://www.wildwomanreborn.com\n  - list \"Social Bar\":\n    - listitem:\n      - link \"Threads\":\n        - /url: https://www.threads.com/@wild_woman_reborn\n        - img \"Threads\"\n    - listitem:\n      - link \"Instagram\":\n        - /url: https://www.instagram.com/wild_woman_reborn\n        - img \"Instagram\"\n    - listitem:\n      - link \"Facebook\":\n        - /url: https://www.facebook.com/WildWomanReborn\n        - img \"Facebook\"\n  - navigation \"Site\":\n    - list:\n      - listitem:\n        - link \"Home\":\n          - /url: https://www.wildwomanreborn.com\n          - paragraph: Home\n      - listitem:\n        - link \"Coaching\":\n          - /url: https://www.wildwomanreborn.com/coaching\n          - paragraph: Coaching\n      - listitem:\n        - link \"Events\":\n          - /url: https://www.wildwomanreborn.com/events\n          - paragraph: Events\n        - button \"More Events pages\":\n          - img\n      - listitem:\n        - link \"Online\":\n          - /url: https://www.wildwomanreborn.com/cources\n          - paragraph: Online\n      - listitem:\n        - link \"About\":\n          - /url: https://www.wildwomanreborn.com/about\n          - paragraph: About\n- main:\n  - heading \"Return of the Shapeshifter\" [level=1]\n  - img \"correct RoSS square TEMPLE.png\"\n  - paragraph: A guided intentional temple for shapeshifters and curious souls who want to know themselves more deeply\n  - paragraph\n  - paragraph: 8 October 2026 | WAMOS Berlin 19:00–23:00\n  - paragraph: Doors open 18:45 We start at 19:00 sharp.\n  - paragraph\n  - paragraph: What parts of you have never been invited out to play?\n  - paragraph\n  - paragraph: The ones that have been waiting for a space like this.\n  - paragraph\n  - paragraph: The ones that don’t want to be met the way you are usually met — but in a completely different way.\n  - paragraph\n  - paragraph: The shapeshifter is a playful energy. A transpersonal force that reminds us we are not fixed — that we contain multitudes, can try things on, step into different versions of ourselves, see through different eyes, and step back out again.\n  - paragraph\n  - paragraph: \"It offers something rare: permission.\"\n  - paragraph\n  - paragraph: Permission to be curious. To explore. To inhabit an aspect of yourself you may never have even known existed.\n  - paragraph\n  - paragraph:\n    - text: Return of the Shapeshifter is a guided, non-penetrative temple inspired by\n    - link \"Jaiya's Erotic Blueprints\":\n      - /url: https://missjaiya.com/\n    - text: — energetic, sensual, sexual and kinky — and how we meet ourselves and others across the full range of erotic connection.\n  - paragraph\n  - paragraph: We will move and explore each blueprint together, supported emotionally and somatically by carefully choreographed music from Maury111.\n  - paragraph\n  - paragraph: You may discover where you feel most at home. Where you light up unexpectedly. Where you have been limiting yourself without knowing it. Where something new wants to come alive. This is not about performing or getting it right.\n  - paragraph\n  - paragraph: \"Every person is unique. And when two people meet with openness, attunement and a willingness to try something new, something else can emerge: a connection that neither of them could have predicted. A dance that belongs only to them. It is about checking in with yourself — what feels good, what feels true, what you actually want — and then daring to meet someone from that place. Honouring your own needs, desires and limits while remaining genuinely curious about theirs.\"\n  - paragraph\n  - paragraph: That is the art of the shapeshifter.\n  - paragraph\n  - paragraph: Flexible without being formless. Attuned without disappearing. Present enough to co-create something that has never existed before. Learning to read someone, to meet them in their own erotic language, to adapt and respond while staying rooted in themselves and without losing or abandoning yourself in the process.\n  - paragraph\n  - paragraph:\n    - text: Secure your place →\n    - link \"Tickets\":\n      - /url: https://joannabauersavage.thrivecart.com/return-of-the-shapeshifter/\n  - paragraph\n  - paragraph: This space is non-binary and non-penetrative.\n  - paragraph\n  - paragraph: It is for people who already have experience with consent, conscious touch, or sex-positive spaces. We won't be covering the basics, so please only come if you feel comfortable navigating these spaces with care, awareness and responsibility.\n  - paragraph\n  - paragraph:\n    - text: Not sure if this is right for you? Contact me first on\n    - link \"joanna@wildwomanreborn.com\":\n      - /url: mailto:joanna@wildwomanreborn.com\n  - paragraph: Need a different exchange or a low-income ticket? Email me before booking.\n  - paragraph\n  - paragraph:\n    - text: Still not sure? Read what past participants have said →\n    - link \"Google reviews\":\n      - /url: https://share.google/oMG1wq1iGZXdebjHO\n  - paragraph\n  - paragraph:\n    - text: 🔥\n    - link \"Telegram:\":\n      - /url: https://t.me/+5bB3e1GxVQUzMzYy\n    - text: for insightful pre-event build up & new event releases\n- contentinfo:\n  - paragraph: Wild Woman Reborn\n  - button \"Coaching\"\n  - button \"Events\"\n  - button \"Courses\"\n  - button \"Women's Circle\"\n  - button \"About\"\n  - img \"Wild Woman Reborn Logo\"\n  - paragraph:\n    - link \"Joanna\":\n      - /url: https://www.wildwomanreborn.com\n  - paragraph: Bauer-Savage\n  - paragraph: Contact\n  - paragraph: Joanna Bauer-Savage\n  - paragraph:\n    - text: \"Email:\"\n    - link \"joanna@wildwomanreborn.com\":\n      - /url: mailto:joanna@wildwomanreborn.com\n  - paragraph: Legal\n  - link \"Impressum\":\n    - /url: https://www.wildwomanreborn.com/impressum\n  - link \"Terms of Use\":\n    - /url: https://www.wildwomanreborn.com/terms\n  - link \"Privacy Po",
+ "interactions": [],
+ "actions": [],
+ "submits": [],
+ "frames": [],
+ "hosts": {
+  "www.wildwomanreborn.com": {
+   "requests": 7,
+   "types": {
+    "document": 1,
+    "script": 1,
+    "fetch": 2,
+    "xhr": 3
+   },
+   "thirdParty": false,
+   "page": true
+  },
+  "static.wixstatic.com": {
+   "requests": 5,
+   "types": {
+    "image": 5
+   },
+   "thirdParty": true,
+   "page": true
+  },
+  "static.parastorage.com": {
+   "requests": 126,
+   "types": {
+    "font": 5,
+    "script": 92,
+    "other": 9,
+    "fetch": 20
+   },
+   "thirdParty": true,
+   "page": true
+  },
+  "frog.wix.com": {
+   "requests": 12,
+   "types": {
+    "ping": 9,
+    "image": 1,
+    "fetch": 2
+   },
+   "thirdParty": true,
+   "page": true
+  },
+  "panorama.wixapps.net": {
+   "requests": 7,
+   "types": {
+    "ping": 4,
+    "fetch": 3
+   },
+   "thirdParty": true,
+   "page": true
+  },
+  "siteassets.parastorage.com": {
+   "requests": 10,
+   "types": {
+    "other": 4,
+    "fetch": 6
+   },
+   "thirdParty": true,
+   "page": true
+  },
+  "browser.sentry-cdn.com": {
+   "requests": 2,
+   "types": {
+    "script": 2
+   },
+   "thirdParty": true,
+   "page": true
+  }
+ },
+ "console": [],
+ "scriptErrors": []
+}

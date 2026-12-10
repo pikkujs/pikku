@@ -1,0 +1,427 @@
+{
+ "id": "application-wwr-course",
+ "url": "https://www.wildwomanreborn.com/application-wwr-course",
+ "status": 200,
+ "redirects": [],
+ "headers": {
+  "server": "cloudflare",
+  "strict-transport-security": "max-age=31556952",
+  "cache-control": "public,max-age=0,must-revalidate",
+  "link": "<https://static.parastorage.com/>; rel=preconnect; crossorigin, <https://static.parastorage.com/>; rel=preconnect, <https://static.wixstatic.com/>; rel=preconnect; crossorigin, <https://static.wixstatic.com/>; rel=preconnect, <https://siteassets.parastorage.com>; rel=preconnect; crossorigin"
+ },
+ "setsCookies": [
+  "ssr-caching",
+  "client-session-bind",
+  "server-session-bind",
+  "__cf_bm"
+ ],
+ "lang": "en",
+ "fonts": [
+  "helvetica-w01-light 400 normal",
+  "montserrat 400 normal",
+  "montserrat 700 normal",
+  "playfair-display-v2 700 normal",
+  "playfair-display-v2 400 normal",
+  "helvetica-w01-roman 400 normal"
+ ],
+ "media": [],
+ "forms": [
+  {
+   "index": 0,
+   "selector": "form#form-784fbe55-7dbb-45f0-90c3-cc7da01d4630",
+   "action": "",
+   "method": "",
+   "fields": [
+    {
+     "tag": "input",
+     "type": "text",
+     "name": "",
+     "label": "First name",
+     "required": true,
+     "autocomplete": "given-name"
+    },
+    {
+     "tag": "input",
+     "type": "text",
+     "name": "",
+     "label": "Last name",
+     "required": true,
+     "autocomplete": "family-name"
+    },
+    {
+     "tag": "input",
+     "type": "email",
+     "name": "",
+     "label": "Email",
+     "required": true,
+     "autocomplete": "email"
+    },
+    {
+     "tag": "input",
+     "type": "phone",
+     "name": "",
+     "label": "Phone. Phone",
+     "required": true,
+     "autocomplete": "tel",
+     "inputmode": "tel",
+     "beside": [
+      "Phone. Phone. Select a country code"
+     ]
+    },
+    {
+     "tag": "input",
+     "type": "text",
+     "name": "",
+     "label": "City/Time Zone",
+     "required": true,
+     "autocomplete": "street-address"
+    },
+    {
+     "tag": "input",
+     "type": "text",
+     "name": "",
+     "label": "Short answer",
+     "required": true
+    },
+    {
+     "tag": "input",
+     "type": "checkbox",
+     "name": "Have you worked with me before",
+     "label": "Yes",
+     "required": false
+    },
+    {
+     "tag": "input",
+     "type": "checkbox",
+     "name": "Have you worked with me before",
+     "label": "No",
+     "required": false
+    },
+    {
+     "tag": "button",
+     "type": "button",
+     "name": "",
+     "label": "This course is held in English. Please confirm your English is at a level that you can fully participate in the course.",
+     "required": false
+    },
+    {
+     "tag": "textarea",
+     "type": "",
+     "name": "",
+     "label": "What is drawing you to this work? ",
+     "required": true
+    }
+   ],
+   "submit": "Submit"
+  }
+ ],
+ "motion": [
+  {
+   "example": "div.uZIV9d",
+   "transition": "all 0.3s ease",
+   "count": 6
+  },
+  {
+   "example": "p#comp-k0xulqjf0label.wGxoBM",
+   "transition": "color 0.4s ease",
+   "count": 15
+  },
+  {
+   "example": "div.sbSf9lT.s__83ZV08",
+   "transition": "background-color, border-color, border-width, border-radius 0.2s, 0.2s, 0.2s, 0.2s linear, linear, linear, linear",
+   "count": 2
+  },
+  {
+   "example": "span.swQcdFl",
+   "transition": "border-color, border-width, border-radius 0.2s, 0.2s, 0.2s linear, linear, linear",
+   "count": 2
+  },
+  {
+   "example": "div.sWxB8IK",
+   "transition": "color 0.2s linear",
+   "count": 2
+  },
+  {
+   "example": "button#label-for-id_-20401.sSDugAA.sCHd9ym",
+   "transition": "background-color, border-color, color, border-width 0.2s, 0.2s, 0.2s, 0.2s ease-in-out, ease-in-out, ease-in-out, ease-in-out",
+   "count": 2
+  },
+  {
+   "example": "svg",
+   "transition": "color 0.2s ease-in-out",
+   "count": 1
+  },
+  {
+   "example": "div",
+   "transition": "opacity 0.35s ease-in-out",
+   "count": 1
+  },
+  {
+   "example": "div.twJknM.wixui-button",
+   "transition": "border-color, background-color 0.4s, 0.4s ease, ease",
+   "count": 9
+  }
+ ],
+ "storage": {
+  "local": [
+   "fedops.logger.sessionId"
+  ],
+  "session": [
+   "mpaSessionId"
+  ]
+ },
+ "paymentLinks": [],
+ "siblingLinks": [],
+ "downloads": [],
+ "languageLinks": [
+  {
+   "text": "",
+   "hreflang": "x-default",
+   "href": "https://www.wildwomanreborn.com/application-wwr-course"
+  },
+  {
+   "text": "",
+   "hreflang": "en-gb",
+   "href": "https://www.wildwomanreborn.com/application-wwr-course"
+  }
+ ],
+ "cookies": [
+  {
+   "name": "ssr-caching",
+   "domain": "www.wildwomanreborn.com",
+   "session": false,
+   "httpOnly": false
+  },
+  {
+   "name": "server-session-bind",
+   "domain": "www.wildwomanreborn.com",
+   "session": true,
+   "httpOnly": true
+  },
+  {
+   "name": "__cf_bm",
+   "domain": ".www.wildwomanreborn.com",
+   "session": false,
+   "httpOnly": true
+  },
+  {
+   "name": "XSRF-TOKEN",
+   "domain": ".www.wildwomanreborn.com",
+   "session": true,
+   "httpOnly": false
+  },
+  {
+   "name": "hs",
+   "domain": ".www.wildwomanreborn.com",
+   "session": true,
+   "httpOnly": true
+  },
+  {
+   "name": "svSession",
+   "domain": ".www.wildwomanreborn.com",
+   "session": false,
+   "httpOnly": true
+  },
+  {
+   "name": "consent-policy",
+   "domain": ".wildwomanreborn.com",
+   "session": false,
+   "httpOnly": false
+  },
+  {
+   "name": "bSession",
+   "domain": ".www.wildwomanreborn.com",
+   "session": false,
+   "httpOnly": false
+  }
+ ],
+ "accessibility": "- region \"top of page\"\n- button \"Skip to Main Content\"\n- banner:\n  - img \"Wild Woman Reborn Logo\"\n  - paragraph:\n    - link \"Wild Woman\":\n      - /url: https://www.wildwomanreborn.com\n  - paragraph:\n    - link \"Reborn\":\n      - /url: https://www.wildwomanreborn.com\n  - list \"Social Bar\":\n    - listitem:\n      - link \"Threads\":\n        - /url: https://www.threads.com/@wild_woman_reborn\n        - img \"Threads\"\n    - listitem:\n      - link \"Instagram\":\n        - /url: https://www.instagram.com/wild_woman_reborn\n        - img \"Instagram\"\n    - listitem:\n      - link \"Facebook\":\n        - /url: https://www.facebook.com/WildWomanReborn\n        - img \"Facebook\"\n  - navigation \"Site\":\n    - list:\n      - listitem:\n        - link \"Home\":\n          - /url: https://www.wildwomanreborn.com\n          - paragraph: Home\n      - listitem:\n        - link \"Coaching\":\n          - /url: https://www.wildwomanreborn.com/coaching\n          - paragraph: Coaching\n      - listitem:\n        - link \"Events\":\n          - /url: https://www.wildwomanreborn.com/events\n          - paragraph: Events\n        - button \"More Events pages\":\n          - img\n      - listitem:\n        - link \"Online\":\n          - /url: https://www.wildwomanreborn.com/cources\n          - paragraph: Online\n      - listitem:\n        - link \"About\":\n          - /url: https://www.wildwomanreborn.com/about\n          - paragraph: About\n- main:\n  - 'heading \"Application Form: Wild Woman Reborn Unleash Yourself\" [level=3]'\n  - paragraph: I am excited that you are interested in journeying together in the Wild Woman Reborn Unleash Yourself Course!\n  - paragraph\n  - paragraph: This is my absolute favourite course and a culmination of the most potent tools and wisdom I have learnt and gathered over the years. I cannot wait to journey and share with you.\n  - paragraph\n  - paragraph: We will be creating a container for deep transformation and the formation of lifelong friendships with a small group of highly aligned women.\n  - paragraph\n  - paragraph: Please complete the form below. I will then get in touch with you per email to organise a free and non-binding zoom call to get to know you better, tell you more about the course, answer any questions and see if it's a good fit.\n  - form \"Application for WWR Unleash Yourself\":\n    - group:\n      - text: First name\n      - textbox \"First name\"\n      - text: Last name\n      - textbox \"Last name\"\n      - text: Email\n      - textbox \"Email\"\n      - text: Phone\n      - button \"Phone. Phone. Select a country code\":\n        - img\n        - img\n      - textbox \"Phone. Phone\"\n      - text: City/Time Zone\n      - textbox \"City/Time Zone\"\n      - text: Short answer\n      - textbox \"Short answer\"\n      - text: Have you worked with me before\n      - group \"Have you worked with me before\":\n        - checkbox \"Yes\"\n        - text: \"Yes\"\n        - checkbox \"No\"\n        - text: \"No\"\n      - text: This course is held in English. Please confirm your English is at a level that you can fully participate in the course.\n      - combobox \"This course is held in English. Please confirm your English is at a level that you can fully participate in the course.\":\n        - img\n      - text: What is drawing you to this work?\n      - textbox \"What is drawing you to this work?\":\n        - /placeholder: \"\"\n      - button \"Submit\"\n      - status\n      - alert\n- contentinfo:\n  - paragraph: Wild Woman Reborn\n  - button \"Coaching\"\n  - button \"Events\"\n  - button \"Courses\"\n  - button \"Women's Circle\"\n  - button \"About\"\n  - img \"Wild Woman Reborn Logo\"\n  - paragraph:\n    - link \"Joanna\":\n      - /url: https://www.wildwomanreborn.com\n  - paragraph: Bauer-Savage\n  - paragraph: Contact\n  - paragraph: Joanna Bauer-Savage\n  - paragraph:\n    - text: \"Email:\"\n    - link \"joanna@wildwomanreborn.com\":\n      - /url: mailto:joanna@wildwomanreborn.com\n  - paragraph: Legal\n  - link \"Impressum\":\n    - /url: https://www.wildwomanreborn.com/impressum\n  - link \"Terms of Use\":\n    - /url: https://www.wildwomanreborn.com/terms\n  - link \"Privacy Policy\":\n    - /url: https://www.wildwomanreborn.com/privacy-policy\n  - link \"Medical Disclaimer\":\n    - /url: https://www.wildwomanreborn.com/medical-disclaimer\n  - paragraph:\n    - 'link \"Link to medical website: https://joannabauersavage.com\"':\n      - /url: https://joannabauersavage.com\n  - paragraph\n  - paragraph: © 2026 Wild Woman Reborn. All rights reserved.\n- region \"bottom of page\"",
+ "interactions": [
+  {
+   "kind": "focus",
+   "what": "input \"First name\"",
+   "changes": {}
+  },
+  {
+   "kind": "focus",
+   "what": "input \"Last name\"",
+   "changes": {}
+  },
+  {
+   "kind": "open",
+   "what": "button \"Phone. Phone. Select a country code\"",
+   "expanded": "false",
+   "textAdded": 19,
+   "pictures": [
+    "interactions/application-wwr-course-open-9-before.jpg",
+    "interactions/application-wwr-course-open-9-after.jpg"
+   ],
+   "changes": {
+    "opacity": [
+     "1",
+     "0.7"
+    ]
+   }
+  },
+  {
+   "kind": "open",
+   "what": "button \"This course is held in English. Please confirm your English \"",
+   "expanded": "false",
+   "textAdded": 22,
+   "pictures": [
+    "interactions/application-wwr-course-open-10-before.jpg",
+    "interactions/application-wwr-course-open-10-after.jpg"
+   ],
+   "changes": {
+    "color": [
+     "rgb(255, 255, 255)",
+     "rgb(46, 46, 46)"
+    ],
+    "boxShadow": [
+     "rgb(255, 255, 255) 0px 0px 0px 0px",
+     "rgb(46, 46, 46) 0px 0px 0px 0px"
+    ],
+    "borderColor": [
+     "rgba(46, 46, 46, 0.6)",
+     "rgb(46, 46, 46)"
+    ],
+    "outlineColor": [
+     "rgb(255, 255, 255)",
+     "rgb(46, 46, 46)"
+    ]
+   }
+  }
+ ],
+ "actions": [],
+ "submits": [
+  {
+   "index": 0,
+   "submitted": true,
+   "wouldSend": [
+    {
+     "method": "POST",
+     "host": "frog.wix.com",
+     "path": "/forms-platform-uou",
+     "contentType": "text/plain;charset=UTF-8",
+     "fields": [
+      "dt",
+      "e",
+      "g"
+     ]
+    }
+   ],
+   "invalid": [
+    {
+     "name": "form-field-input-dc64b03f-6779-4f7f-d135-390c28437bc6-comp-m7n5g6ku-",
+     "message": "Please fill out this field."
+    },
+    {
+     "name": "form-field-input-d6473dd5-c6a4-4747-401a-93b21e482345-comp-m7n5g6ku-",
+     "message": "Please fill out this field."
+    },
+    {
+     "name": "form-field-input-aabef008-80f1-4373-bc70-c9db2bc96a37-comp-m7n5g6ku-",
+     "message": "Please fill out this field."
+    },
+    {
+     "name": "form-field-input-0b396639-65bf-4c5e-f0c3-2814dc65a780-comp-m7n5g6ku-",
+     "message": "Please fill out this field."
+    },
+    {
+     "name": "form-field-input-f15762c2-d5f8-4488-41c0-08c35a7a9c9f-comp-m7n5g6ku-",
+     "message": "Please fill out this field."
+    },
+    {
+     "name": "form-field-input-5912c273-c33b-48fe-dc3e-5a0fa6ac2c06-comp-m7n5g6ku-",
+     "message": "Please fill out this field."
+    },
+    {
+     "name": "form-field-input-aa72427b-a19e-460f-7679-6dbd84b875ae-comp-m7n5g6ku-",
+     "message": "Please fill out this field."
+    }
+   ],
+   "messages": [
+    "Enter a first name.",
+    "Enter a last name.",
+    "Enter a phone number.",
+    "Choose an option.",
+    "Submit"
+   ],
+   "validation": "in the page"
+  }
+ ],
+ "frames": [],
+ "hosts": {
+  "www.wildwomanreborn.com": {
+   "requests": 7,
+   "types": {
+    "document": 1,
+    "script": 1,
+    "fetch": 2,
+    "xhr": 3
+   },
+   "thirdParty": false,
+   "page": true
+  },
+  "static.parastorage.com": {
+   "requests": 144,
+   "types": {
+    "script": 109,
+    "font": 5,
+    "other": 9,
+    "fetch": 21
+   },
+   "thirdParty": true,
+   "page": true
+  },
+  "static.wixstatic.com": {
+   "requests": 4,
+   "types": {
+    "image": 4
+   },
+   "thirdParty": true,
+   "page": true
+  },
+  "frog.wix.com": {
+   "requests": 17,
+   "types": {
+    "ping": 14,
+    "image": 1,
+    "fetch": 2
+   },
+   "thirdParty": true,
+   "page": true
+  },
+  "panorama.wixapps.net": {
+   "requests": 10,
+   "types": {
+    "ping": 5,
+    "fetch": 5
+   },
+   "thirdParty": true,
+   "page": true
+  },
+  "siteassets.parastorage.com": {
+   "requests": 10,
+   "types": {
+    "other": 4,
+    "fetch": 6
+   },
+   "thirdParty": true,
+   "page": true
+  },
+  "browser.sentry-cdn.com": {
+   "requests": 2,
+   "types": {
+    "script": 2
+   },
+   "thirdParty": true,
+   "page": true
+  }
+ },
+ "console": [
+  "warning: react-i18next:: It seems you are still using the old wait option, you may migrate to the new useSuspense behaviour.",
+  "error: Failed to load resource: net::ERR_FAILED"
+ ],
+ "scriptErrors": []
+}

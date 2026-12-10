@@ -1,0 +1,126 @@
+{
+ "id": "medical-disclaimer",
+ "url": "https://www.wildwomanreborn.com/medical-disclaimer",
+ "title": "Medical Disclaimer | Wild Woman Reborn",
+ "description": "",
+ "menu": [
+  "Home",
+  "Coaching",
+  "Events",
+  "Before You Die",
+  "Return of the Shapeshifter 2026",
+  "Pelvis Synergy",
+  "The Wild God Within",
+  "Original Sin",
+  "The Brat & The Dom",
+  "The Trickster Temple",
+  "The Brat & The Dom - SWITCH",
+  "Online",
+  "About"
+ ],
+ "headings": [
+  {
+   "level": 1,
+   "text": "Medical Disclaimer",
+   "size": 56
+  }
+ ],
+ "text": "Skip to Main Content Wild Woman Reborn Home Coaching Events Online About Medical Disclaimer Although I am a registered medical doctor in Germany, the offerings of Wild Woman Reborn are completely separate from my medical work and take place outside of a medical treatment context. ​ Coaching, workshops, courses, and group spaces offered through Wild Woman Reborn are intended for educational, reflective, and personal development purposes only. They do not constitute medical, psychiatric, or psychotherapeutic diagnosis, treatment, or advice. My work within Wild Woman Reborn does not replace consultation with a qualified medical doctor, psychotherapist, or other licensed healthcare professional. If you have concerns regarding your physical or mental health, please seek support from an appropriately qualified provider. ​ Participation in all offerings is voluntary and undertaken at your own responsibility. Each participant remains responsible for their own wellbeing, choices, and actions. In the event of a medical or mental health emergency, please contact local emergency services or a qualified healthcare professional immediately. ​ Wild Woman Reborn Coaching Events Courses Women's Circle About Joanna Bauer-Savage Contact Joanna Bauer-Savage Email: joanna@wildwomanreborn.com Legal Impressum Terms of Use Privacy Policy Medical Disclaimer Link to medical website: https://joannabauersavage.com © 2026 Wild Woman Reborn. All rights reserved.",
+ "coloursByUse": [
+  [
+   "rgb(0, 0, 0)",
+   372
+  ],
+  [
+   "rgb(255, 255, 255)",
+   298
+  ],
+  [
+   "rgb(174, 26, 44)",
+   108
+  ],
+  [
+   "rgb(0, 0, 238)",
+   62
+  ],
+  [
+   "rgb(46, 46, 46)",
+   51
+  ],
+  [
+   "rgb(185, 160, 106)",
+   16
+  ],
+  [
+   "rgb(17, 109, 255)",
+   2
+  ],
+  [
+   "rgba(151, 151, 151, 0)",
+   1
+  ],
+  [
+   "rgba(255, 255, 255, 0.8)",
+   0
+  ]
+ ],
+ "fontsByUse": [
+  [
+   "montserrat",
+   40
+  ],
+  [
+   "arial",
+   30
+  ],
+  [
+   "helvetica",
+   1
+  ],
+  [
+   "playfair-display-v2",
+   1
+  ],
+  [
+   "helvetica-w01-light",
+   1
+  ]
+ ],
+ "breakpoints": [
+  [
+   "max-width 750px",
+   8
+  ],
+  [
+   "max-width 375px",
+   5
+  ],
+  [
+   "max-width 420px",
+   2
+  ],
+  [
+   "min-width 750px",
+   1
+  ],
+  [
+   "min-width 376px",
+   1
+  ]
+ ],
+ "bodyBackground": "rgba(0, 0, 0, 0)",
+ "pictures": [
+  {
+   "src": "https://static.wixstatic.com/media/d95602_64a9ff8d19584cc698f52c546e33d94b~mv2.png/v1/fill/w_62,h_62,al_c,q_85,usm_0.66_1.00_0.01,enc_avif,quality_auto/a%20red%20circle%20with%20white%20filling_edited_edited_edited_edited.png",
+   "file": "pictures/d95602_64a9ff8d19584cc698f52c546e33d94b-mv2-c99b460f.png"
+  },
+  {
+   "src": "https://static.wixstatic.com/media/d95602_64a9ff8d19584cc698f52c546e33d94b~mv2.png/v1/fill/w_120,h_112,al_c,q_85,usm_0.66_1.00_0.01,enc_avif,quality_auto/a%20red%20circle%20with%20white%20filling_edited_edited_edited_edited.png",
+   "file": "pictures/d95602_64a9ff8d19584cc698f52c546e33d94b-mv2-03d5a34f.png"
+  },
+  {
+   "src": "https://static.wixstatic.com/media/d95602_64a9ff8d19584cc698f52c546e33d94b~mv2.png/v1/fill/w_124,h_124,al_c,q_85,usm_0.66_1.00_0.01,enc_avif,quality_auto/a%20red%20circle%20with%20white%20filling_edited_edited_edited_edited.png",
+   "file": "pictures/d95602_64a9ff8d19584cc698f52c546e33d94b-mv2-6f40b5df.png"
+  }
+ ]
+}

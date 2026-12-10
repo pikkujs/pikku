@@ -1,0 +1,232 @@
+[
+ {
+  "ref": "c1",
+  "title": "Keep Wild Woman Reborn content and applications here",
+  "body": "Use the capture-compatible site_page and site_block tables and owner collections for their editable fields. Keep sections, photos, event editions, offers, prices and links as ordered editable blocks, not duplicated in code; distinguish event occurrences by the captured date, venue and source page. Keep private, read-only owner collections for course_application (first and last name, email, phone and country code, city/time zone, short answer, previous-work answers, English confirmation, motivation, submission time) and shapeshifter_application (first and last name, email, consent familiarity, temple experience, boundaries, training, sensitive safety answer, sober-attendance answer, referral, submission time). Declare mock: true with representative fixtures: getPublicSitePage({slug:string}) -> {page:{slug,path,title,description,language},blocks:[{slug,position,type,level,text,href,alt,ordered,items,imageUrl}]} or null; submitCourseApplication({firstName,lastName,email,phone,countryCode,cityTimeZone,shortAnswer,previousWorkAnswers,englishConfirmation,motivation}) -> {received:true}; submitShapeshifterApplication({firstName,lastName,email,consentFamiliarity,templeExperience,boundaries,training,safetyAnswer,soberAttendance,referral}) -> {received:true}. Use generated collection functions for owner screens. Decision: exclude the unedited Wix demo at /about-5. Historic private records, access and retention policy, and the domain and email cutover were not visible. Done when you can load every in-scope page and image from the capture seed and repeat the import without duplicates or overwritten edits.\nEvidence:\n- Content and editable offers: page:index, page:events, page:events-2-old, page:coaching, page:cources, page:women-s-circle\n- Course and Shapeshifter application records: behaviour:forms, behaviour:actions\n- Demo exclusion from the original site study: note:index.md\n\nOpen question: this evidence did not check out against the capture when the plan was filed:\n- change 1 (\"data\"): \"- Demo exclusion from the original site study: note:index.md\" rests on a note alone; cite the captured page, behaviour.json key or captured URL it comes from.",
+  "specialist": "build",
+  "dependsOn": []
+ },
+ {
+  "ref": "c2",
+  "title": "Read the editable records",
+  "body": "Implement the read-only content RPC declared in data: look up the slug, return ordered records and same-origin image URLs, and exclude all private records. Decision: serve media locally where available and reusable, not from remote asset hosts. Done when you can retrieve the original words and images from local records.\nEvidence:\n- Local media and original sources: behaviour:outsideHosts.static.wixstatic.com, behaviour:media",
+  "specialist": "build",
+  "dependsOn": [
+   "c1"
+  ]
+ },
+ {
+  "ref": "c3",
+  "title": "Rebuild the Wild Woman Reborn home page and shared navigation",
+  "body": "Replace the starter branding and root login redirect with the public Wild Woman Reborn frame. Match the home page introduction, imagery, calls to action and the recorded header, footer, Events submenu, phone navigation, keyboard focus, hover transitions, logo and typography. Content: server-render from getPublicSitePage; only fixed navigation and footer labels belong in messages. Serve usable licensed fonts and brand art locally, with local fallbacks. Decision: replace Wix hosting and static.parastorage.com and siteassets.parastorage.com delivery; remove frog.wix.com, panorama.wixapps.net, browser.sentry-cdn.com and sentry-next.wixpress.com traffic, Wix scripts and cookies. Keep ordinary social and reference links, not embeds. Done when you can navigate from the home address on phone and desktop without seeing a starter login or loading Wix scripts.\nEvidence:\n- Menu, social links and footer: page:index, page:about\n- Navigation and transitions: behaviour:interactions, behaviour:motion\n- Outside hosts and fonts: behaviour:outsideHosts, behaviour:fonts",
+  "specialist": "frontend",
+  "dependsOn": [
+   "c1",
+   "c2"
+  ],
+  "pages": [
+   "/"
+  ]
+ },
+ {
+  "ref": "c4",
+  "title": "Rebuild About and Reviews",
+  "body": "Match the original portrait and biography sections, qualifications, reviews guidance and calls to action. Content: server-render from getPublicSitePage; type no page text into code or messages. Decision: keep Google Reviews, accreditation and other credited links as outbound references, not embedded feeds. Done when you can open and compare both pages at the captured phone and desktop widths.\nEvidence:\n- Pages and outbound references: page:about, page:reviews",
+  "specialist": "frontend",
+  "dependsOn": [
+   "c1",
+   "c2",
+   "c3"
+  ],
+  "pages": [
+   "/about",
+   "/reviews"
+  ]
+ },
+ {
+  "ref": "c5",
+  "title": "Rebuild Coaching, Life Coaching and Coaching with Archetypes",
+  "body": "Match the original coaching pages, offers and sliding-scale pricing. Content: server-render from getPublicSitePage. Decision: keep the TidyCal discovery-call destination as an outbound link, not an embed, until availability rules and the steps after choosing a time can be carried over. Done when you can compare the coaching pages and open the existing free 15-minute discovery calendar.\nEvidence:\n- Coaching content and pricing: page:coaching, page:lifecoaching, page:coaching-with-archetypes\n- Discovery calendar: behaviour:actions",
+  "specialist": "frontend",
+  "dependsOn": [
+   "c1",
+   "c2",
+   "c3"
+  ],
+  "pages": [
+   "/coaching",
+   "/lifecoaching",
+   "/coaching-with-archetypes"
+  ]
+ },
+ {
+  "ref": "c6",
+  "title": "Save Unleash Yourself course applications privately",
+  "body": "Implement submitCourseApplication through a workflow that validates and stores the captured answers privately without Wix. Allow only the owner to read them; add first-party spam controls. Decision: show an on-site receipt; Joanna follows up by email herself as the page promises. A successful Wix receipt and the English dropdown choices were not seen; preserve only the visible confirmation requirement rather than inventing choices. Done when you can submit a valid application and it appears in the owner's private list.\nEvidence:\n- Required inputs, country picker and validation: behaviour:forms\n- Email follow-up: page:application-wwr-course",
+  "specialist": "build",
+  "dependsOn": [
+   "c1"
+  ]
+ },
+ {
+  "ref": "c7",
+  "title": "Keep Shapeshifter applications confidential",
+  "body": "Implement submitShapeshifterApplication through a workflow with protected storage and first-party spam controls. Require the captured fields and choices. Restrict reads to the owner; never put the safety answer in public responses, logs, email or review notifications. Decision: show a neutral on-site receipt and leave Joanna's review and subsequent confirmation and existing payment-link email as a private follow-up by Joanna, with no automatic acceptance or charging. Retention and historical migration remain unconfirmed. Done when you can send an application and only the owner can read its answers.\nEvidence:\n- Google-hosted application, fields and post-review email promise: behaviour:actions, page:events-2-old",
+  "specialist": "build",
+  "dependsOn": [
+   "c1"
+  ]
+ },
+ {
+  "ref": "c8",
+  "title": "Let visitors apply for The Shapeshifter on this site",
+  "body": "Replace the owner's Google Form with a local form linked from the original application call to action. Content: getPublicSitePage supplies the parent event content. Collect required email, first and last names, a four-option Wheel of Consent familiarity choice (knows it well; understands essentials; other consent-based work; knows little about consent), required long answers about temple experience, boundaries, training and relevant trauma, mental health or psychiatric medication for safety, required sober attendance Yes, I agree / No, and required text for where they heard about the event. Use submitShapeshifterApplication, show missing-answer errors and a private-submission receipt. Decision: no Google sign-in or reCAPTCHA; explain that Joanna reviews applications and follows up privately. Done when you can apply without leaving the site.\nEvidence:\n- Shapeshifter form fields and choices: behaviour:actions\n- Original application link: page:events-2-old",
+  "specialist": "frontend",
+  "dependsOn": [
+   "c1",
+   "c2",
+   "c3",
+   "c7"
+  ],
+  "newPages": [
+   "/the-shapeshifter/apply"
+  ]
+ },
+ {
+  "ref": "c9",
+  "title": "Rebuild the event listings and advanced-workshop guide",
+  "body": "Match the current and older listing layouts and What Advanced Means guide, with captured cards, dates, pictures and links. Content: server-render from getPublicSitePage. Link the Shapeshifter application locally. Decision: keep existing Eventbrite and ThriveCart checkout links for now, per the owner; keep Ängsbacka's own festival link as an outbound destination. Do not embed any checkout or make ended listings look available. Done when you can browse and compare each page and reach the same working ticket destinations or the new local application.\nEvidence:\n- Listings, dates and guide: page:events, page:events-2-old, page:about-3\n- Ticket links and application: behaviour:payments, behaviour:actions",
+  "specialist": "frontend",
+  "dependsOn": [
+   "c1",
+   "c2",
+   "c3",
+   "c8"
+  ],
+  "pages": [
+   "/events",
+   "/events-2-old",
+   "/about-3"
+  ]
+ },
+ {
+  "ref": "c10",
+  "title": "Rebuild the Temple of Lilith, Original Sin and related events",
+  "body": "Recreate the captured event detail layouts, posters, dates, price and attendance wording. Content: server-render from getPublicSitePage. Decision: keep the existing Eventbrite and direct Stripe links, including free reservations where offered; do not load checkout scripts. Done when you can compare the five events across the captured widths and still reach their original ticket destinations.\nEvidence:\n- Details and links: page:beforeyoudie, page:hedonism, page:original-sin, page:the-wild-god-within, page:temple-of-lilith\n- Existing payment destinations: behaviour:payments",
+  "specialist": "frontend",
+  "dependsOn": [
+   "c1",
+   "c2",
+   "c3"
+  ],
+  "pages": [
+   "/beforeyoudie",
+   "/hedonism",
+   "/original-sin",
+   "/the-wild-god-within",
+   "/temple-of-lilith"
+  ]
+ },
+ {
+  "ref": "c11",
+  "title": "Rebuild the Shapeshifter, Brat and Dom, and Trickster events",
+  "body": "Recreate each captured event layout and its own dates, art and participation details. Content: server-render from getPublicSitePage. Decision: keep existing ThriveCart ticket links and Telegram links as outbound links only; preserve sold-out wording and link any original Shapeshifter application call to action to the local form. Done when you can compare all five pages and go to the right ticket or application destination.\nEvidence:\n- Event editions and links: page:the-brat-the-dom, page:the-brat-the-dom-switch, page:the-trickster-temple, page:returnoftheshapeshifter, page:the-shapeshifter\n- Checkout and sold-out states: behaviour:payments, behaviour:actions",
+  "specialist": "frontend",
+  "dependsOn": [
+   "c1",
+   "c2",
+   "c3",
+   "c8"
+  ],
+  "pages": [
+   "/the-brat-the-dom",
+   "/the-brat-the-dom-switch",
+   "/the-trickster-temple",
+   "/returnoftheshapeshifter",
+   "/the-shapeshifter"
+  ]
+ },
+ {
+  "ref": "c12",
+  "title": "Rebuild Shadows of Desire, Pelvis Synergy and the other workshop pages",
+  "body": "Match the five workshop reference pages with their original sections, posters, details and calls to action. Content: server-render from getPublicSitePage. Decision: retain existing ThriveCart and Eventbrite destinations as links only and do not claim a broken or ended checkout can take payment. Done when you can compare all five pages on phone and desktop and follow the captured registration links.\nEvidence:\n- Workshop content and registration links: page:shadows-of-desire, page:alchemy-of-union, page:being-enough, page:pelvis-synergy, page:pre-and-perimenopause-workshop\n- Checkout and unavailable destination: behaviour:payments, behaviour:actions",
+  "specialist": "frontend",
+  "dependsOn": [
+   "c1",
+   "c2",
+   "c3"
+  ],
+  "pages": [
+   "/shadows-of-desire",
+   "/alchemy-of-union",
+   "/being-enough",
+   "/pelvis-synergy",
+   "/pre-and-perimenopause-workshop"
+  ]
+ },
+ {
+  "ref": "c13",
+  "title": "Rebuild the Women’s Circle, its agreement and confirmation",
+  "body": "Match the Circle details, €30 wording, agreement and booking instructions. Content: server-render from getPublicSitePage. Decision: keep Google Maps, Awakening Women and contact destinations as plain links; no active Circle booking form or trigger for the confirmation was visible, so do not invent one. Done when you can find the Circle information and open its original agreement and confirmation addresses.\nEvidence:\n- Circle, agreement, cost and booking instructions: page:women-s-circle, page:circle-agreement, page:confirmation-women-s-circle",
+  "specialist": "frontend",
+  "dependsOn": [
+   "c1",
+   "c2",
+   "c3"
+  ],
+  "pages": [
+   "/women-s-circle",
+   "/circle-agreement",
+   "/confirmation-women-s-circle"
+  ]
+ },
+ {
+  "ref": "c14",
+  "title": "Rebuild Online, course applications and Wechselkraft",
+  "body": "Match Online at /cources, the application and its pricing context, the German Wechselkraft page and its Previous/Next slideshow, and the newsletter thank-you page. Content: server-render from getPublicSitePage. Connect Submit to submitCourseApplication: required first and last name text, email, phone with country-code picker, city/time zone text, Short answer text, English participation confirmation, and motivation textarea; optional Yes/No previous-work checkboxes. Match the captured missing-name, phone and choice feedback and show an on-site receipt. Decision: keep the TidyCal workshop and Values Tool Google Doc as outbound links only; no new newsletter signup or recurring checkout was observed. Done when you can apply locally, use the slideshow and reach the original referenced destinations.\nEvidence:\n- Online pages, pricing, slideshow and thank-you: page:cources, page:application-wwr-course, page:webinar-registration, page:newsletter-submission\n- Course fields, validation and linked steps: behaviour:forms, behaviour:interactions, behaviour:actions",
+  "specialist": "frontend",
+  "dependsOn": [
+   "c1",
+   "c2",
+   "c3",
+   "c6"
+  ],
+  "pages": [
+   "/cources",
+   "/application-wwr-course",
+   "/webinar-registration",
+   "/newsletter-submission"
+  ]
+ },
+ {
+  "ref": "c15",
+  "title": "Keep the legal notice, terms, privacy policy and medical disclaimer",
+  "body": "Rebuild the captured legal pages and their footer links. Content: server-render from getPublicSitePage; preserve legal wording and keep external legal references as links. Decision: flag outdated Wix or data-handling references for Joanna's review; do not rewrite legal commitments or add services named only in policy text. Done when you can reach and compare each legal page from the public site.\nEvidence:\n- Legal pages and footer links: page:impressum, page:terms, page:privacy-policy, page:medical-disclaimer, page:index",
+  "specialist": "frontend",
+  "dependsOn": [
+   "c1",
+   "c2",
+   "c3"
+  ],
+  "pages": [
+   "/impressum",
+   "/terms",
+   "/privacy-policy",
+   "/medical-disclaimer"
+  ]
+ },
+ {
+  "ref": "c16",
+  "title": "Give Joanna a private place to update pages and read applications",
+  "body": "In the same app, give the signed-in owner access to edit public page blocks, images and offers and to read both sets of applications through the generated collection functions. Give only the owner the specific collection permissions; do not make visitor answers editable or public. Decision: keep the sensitive answers in private detail views, not list previews or exports. Done when you can update a public page and read incoming applications after signing in, and neither feature is accessible to a visitor.\nEvidence:\n- Owner-managed pages and offers: page:events, page:coaching, page:cources\n- Private submissions to review: behaviour:forms, behaviour:actions",
+  "specialist": "frontend",
+  "dependsOn": [
+   "c1"
+  ],
+  "newPages": [
+   "/admin",
+   "/admin/pages",
+   "/admin/applications"
+  ]
+ }
+]

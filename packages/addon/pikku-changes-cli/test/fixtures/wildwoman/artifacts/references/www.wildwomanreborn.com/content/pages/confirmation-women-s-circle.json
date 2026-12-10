@@ -1,0 +1,47 @@
+{
+ "id": "confirmation-women-s-circle",
+ "path": "/confirmation-women-s-circle",
+ "url": "https://www.wildwomanreborn.com/confirmation-women-s-circle",
+ "title": "Confirmation Women's Circle | Wild Woman Reborn",
+ "description": "Booking confirmation for the women’s circle with event details, next steps, and practical preparation information.",
+ "language": "en",
+ "blocks": [
+  {
+   "type": "heading",
+   "level": 3,
+   "text": "Booking Confirmation\nWomen's Circle"
+  },
+  {
+   "type": "markdown",
+   "markdown": "Thank you for booking your space at the women's circle."
+  },
+  {
+   "type": "markdown",
+   "markdown": "Your payment is non-refundable and is a contribution to fixed room costs and materials."
+  },
+  {
+   "type": "markdown",
+   "markdown": "If you cannot make it, please message me on Whats App (preferable) or text on +49 1575 3060 416."
+  },
+  {
+   "type": "markdown",
+   "markdown": "Come as you are!"
+  },
+  {
+   "type": "markdown",
+   "markdown": "I recommend wearing comfy clothes you can move in!"
+  },
+  {
+   "type": "markdown",
+   "markdown": "Bring a water bottle notebook and pen."
+  },
+  {
+   "type": "markdown",
+   "markdown": "Warm socks are also good."
+  },
+  {
+   "type": "markdown",
+   "markdown": "Warmly, Joanna"
+  }
+ ]
+}

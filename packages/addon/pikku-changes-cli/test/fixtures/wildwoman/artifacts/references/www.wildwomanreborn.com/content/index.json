@@ -1,0 +1,540 @@
+[
+ {
+  "id": "about",
+  "path": "/about",
+  "title": "About | Wild Woman Reborn",
+  "file": "content/pages/about.json",
+  "blocks": 61,
+  "characters": 5438,
+  "pictures": 8,
+  "headings": [
+   "About Me",
+   "Integrative Medical Doctor",
+   "Coach & Group Facilitator",
+   "Founder of Wild Woman Reborn",
+   "Mother",
+   "Making Sense of Complexity",
+   "Qualifications & Trainings",
+   "Let's Get\nSocial"
+  ]
+ },
+ {
+  "id": "about-3",
+  "path": "/about-3",
+  "title": "Advanced space | Wild Woman Reborn",
+  "file": "content/pages/about-3.json",
+  "blocks": 9,
+  "characters": 1297,
+  "pictures": 2,
+  "headings": [
+   "What “Advanced” Means in My Workshop–Temple Hybrids"
+  ]
+ },
+ {
+  "id": "about-5",
+  "path": "/about-5",
+  "title": "Philosophy | Wild Woman Reborn",
+  "file": "content/pages/about-5.json",
+  "blocks": 13,
+  "characters": 1323,
+  "pictures": 5,
+  "headings": [
+   "Hello",
+   "My Story",
+   "Contact"
+  ]
+ },
+ {
+  "id": "alchemy-of-union",
+  "path": "/alchemy-of-union",
+  "title": "Alchemy of Union | Wild Woman Reborn",
+  "file": "content/pages/alchemy-of-union.json",
+  "blocks": 39,
+  "characters": 5333,
+  "pictures": 1,
+  "headings": [
+   "The Alchemy of Union: Embodying the Masculine and Feminine Within",
+   "A Workshop–Temple Hybrid",
+   "About the Experience",
+   "The Journey: Workshop & Temple",
+   "🌀 The Workshop (2:00 PM – 7:00 PM)",
+   "🔥 The Temple (8:30 PM – 10:30 PM)",
+   "🌙 Flow",
+   "🧘‍♀️ What to Bring"
+  ]
+ },
+ {
+  "id": "application-wwr-course",
+  "path": "/application-wwr-course",
+  "title": "Application WWR Course | Wild Woman Reborn",
+  "file": "content/pages/application-wwr-course.json",
+  "blocks": 15,
+  "characters": 945,
+  "pictures": 0,
+  "headings": [
+   "Application Form:\nWild Woman Reborn Unleash Yourself"
+  ]
+ },
+ {
+  "id": "beforeyoudie",
+  "path": "/beforeyoudie",
+  "title": "Before You Die | Wild Woman Reborn",
+  "file": "content/pages/beforeyoudie.json",
+  "blocks": 24,
+  "characters": 2072,
+  "pictures": 1,
+  "headings": [
+   "BEFORE YOU DIE",
+   "A symbolic death temple journey"
+  ]
+ },
+ {
+  "id": "being-enough",
+  "path": "/being-enough",
+  "title": "Being Enough | Wild Woman Reborn",
+  "file": "content/pages/being-enough.json",
+  "blocks": 22,
+  "characters": 2188,
+  "pictures": 1,
+  "headings": [
+   "Being Enough: The Shift from Doing to Being",
+   "About the Workshop",
+   "What to Expect",
+   "Practical Details",
+   "⚕️ Disclaimer"
+  ]
+ },
+ {
+  "id": "circle-agreement",
+  "path": "/circle-agreement",
+  "title": "Circle Agreement | Wild Woman Reborn",
+  "file": "content/pages/circle-agreement.json",
+  "blocks": 2,
+  "characters": 62,
+  "pictures": 1,
+  "headings": []
+ },
+ {
+  "id": "coaching",
+  "path": "/coaching",
+  "title": "Coaching | Wild Woman Reborn",
+  "file": "content/pages/coaching.json",
+  "blocks": 77,
+  "characters": 6036,
+  "pictures": 5,
+  "headings": [
+   "My Coaching Style",
+   "A grounded space for clarity, insight, and change.",
+   "How We Work Together",
+   "What you can expect",
+   "Pause. Orient. Move forward with greater awareness:",
+   "Pricing",
+   "Sliding-scale options to support accessibility",
+   "Sliding Scale – Individual Sessions"
+  ]
+ },
+ {
+  "id": "coaching-with-archetypes",
+  "path": "/coaching-with-archetypes",
+  "title": "Coaching with Archetypes | Wild Woman Reborn",
+  "file": "content/pages/coaching-with-archetypes.json",
+  "blocks": 45,
+  "characters": 5124,
+  "pictures": 1,
+  "headings": [
+   "Coaching with Archetypes",
+   "What is your personal Archetype Wheel?",
+   "Why this approach goes deeper and creates lasting change",
+   "This work is especially supportive if you want to:",
+   "What you’ll take with you",
+   "If you’ve ever wondered why the same themes keep returning, this is for you."
+  ]
+ },
+ {
+  "id": "confirmation-women-s-circle",
+  "path": "/confirmation-women-s-circle",
+  "title": "Confirmation Women's Circle | Wild Woman Reborn",
+  "file": "content/pages/confirmation-women-s-circle.json",
+  "blocks": 9,
+  "characters": 416,
+  "pictures": 0,
+  "headings": [
+   "Booking Confirmation\nWomen's Circle"
+  ]
+ },
+ {
+  "id": "cources",
+  "path": "/cources",
+  "title": "Online | Wild Woman Reborn",
+  "file": "content/pages/cources.json",
+  "blocks": 21,
+  "characters": 2017,
+  "pictures": 1,
+  "headings": [
+   "Online",
+   "Unleash Yourself"
+  ]
+ },
+ {
+  "id": "events",
+  "path": "/events",
+  "title": "Events | Wild Woman Reborn",
+  "file": "content/pages/events.json",
+  "blocks": 218,
+  "characters": 24295,
+  "pictures": 7,
+  "headings": [
+   "Events",
+   "Upcoming Events",
+   "There’s a lot coming up over the next few months — from death and erotic archety",
+   "My events may be for you if…",
+   "BEFORE YOU DIE",
+   "A symbolic death temple journey",
+   "Return of the Shapeshifter",
+   "Temple journey supported by music from [Maury111](https://linktr.ee/maury111)"
+  ]
+ },
+ {
+  "id": "events-2-old",
+  "path": "/events-2-old",
+  "title": "Events old | Wild Woman Reborn",
+  "file": "content/pages/events-2-old.json",
+  "blocks": 79,
+  "characters": 4920,
+  "pictures": 10,
+  "headings": [
+   "Upcoming Events",
+   "MAGDALENA",
+   "Shadows of Desire",
+   "The Archetypal Slut · Slave · Servant · Vampire",
+   "A Two-Part Journey",
+   "The Alchemy of Union: Embodying the Masculine and Feminine Within",
+   "Past Events",
+   "THE SHAPESHIFTER"
+  ]
+ },
+ {
+  "id": "hedonism",
+  "path": "/hedonism",
+  "title": "Temple of Hedonism | Wild Woman Reborn",
+  "file": "content/pages/hedonism.json",
+  "blocks": 21,
+  "characters": 3251,
+  "pictures": 1,
+  "headings": [
+   "Temple of Hedonism"
+  ]
+ },
+ {
+  "id": "impressum",
+  "path": "/impressum",
+  "title": "Impressum | Wild Woman Reborn",
+  "file": "content/pages/impressum.json",
+  "blocks": 3,
+  "characters": 307,
+  "pictures": 0,
+  "headings": [
+   "Impressum"
+  ]
+ },
+ {
+  "id": "index",
+  "path": "/",
+  "title": "Wild Woman Reborn | Coaching, Workshops & Courses",
+  "file": "content/pages/index.json",
+  "blocks": 50,
+  "characters": 2747,
+  "pictures": 8,
+  "headings": [
+   "Becoming who you really are",
+   "You may recognise yourself here",
+   "For those navigating complexity",
+   "Whatever is present is welcome",
+   "I'm honoured you're here",
+   "I'm Joanna",
+   "Events",
+   "Online"
+  ]
+ },
+ {
+  "id": "lifecoaching",
+  "path": "/lifecoaching",
+  "title": "Coaching | Wild Woman Reborn",
+  "file": "content/pages/lifecoaching.json",
+  "blocks": 77,
+  "characters": 6036,
+  "pictures": 5,
+  "headings": [
+   "My Coaching Style",
+   "A grounded space for clarity, insight, and change.",
+   "How We Work Together",
+   "What you can expect",
+   "Pause. Orient. Move forward with greater awareness:",
+   "Pricing",
+   "Sliding-scale options to support accessibility",
+   "Sliding Scale – Individual Sessions"
+  ]
+ },
+ {
+  "id": "medical-disclaimer",
+  "path": "/medical-disclaimer",
+  "title": "Medical Disclaimer | Wild Woman Reborn",
+  "file": "content/pages/medical-disclaimer.json",
+  "blocks": 6,
+  "characters": 1062,
+  "pictures": 0,
+  "headings": [
+   "Medical Disclaimer"
+  ]
+ },
+ {
+  "id": "newsletter-submission",
+  "path": "/newsletter-submission",
+  "title": "Newsletter Submission | Wild Woman Reborn",
+  "file": "content/pages/newsletter-submission.json",
+  "blocks": 3,
+  "characters": 213,
+  "pictures": 0,
+  "headings": []
+ },
+ {
+  "id": "original-sin",
+  "path": "/original-sin",
+  "title": "Original Sin | Wild Woman Reborn",
+  "file": "content/pages/original-sin.json",
+  "blocks": 34,
+  "characters": 5049,
+  "pictures": 1,
+  "headings": [
+   "Original Sin",
+   "A slow descent into matter, pleasure, and your erotic core"
+  ]
+ },
+ {
+  "id": "pelvis-synergy",
+  "path": "/pelvis-synergy",
+  "title": "Pelvis Synergy | Wild Woman Reborn",
+  "file": "content/pages/pelvis-synergy.json",
+  "blocks": 19,
+  "characters": 1616,
+  "pictures": 1,
+  "headings": [
+   "Are you feeling out of sync with your body?\nFrustrated by pain, recurrent infect",
+   "What you will experience in Pelvis Synergy..."
+  ]
+ },
+ {
+  "id": "pre-and-perimenopause-workshop",
+  "path": "/pre-and-perimenopause-workshop",
+  "title": "Pre- and Perimenopause Workshop | Wild Woman Reborn",
+  "file": "content/pages/pre-and-perimenopause-workshop.json",
+  "blocks": 23,
+  "characters": 2246,
+  "pictures": 2,
+  "headings": [
+   "Embracing the Change",
+   "A Holistic Workshop on Pre- & Perimenopause"
+  ]
+ },
+ {
+  "id": "privacy-policy",
+  "path": "/privacy-policy",
+  "title": "Privacy Policy | Wild Woman Reborn",
+  "file": "content/pages/privacy-policy.json",
+  "blocks": 157,
+  "characters": 36102,
+  "pictures": 0,
+  "headings": [
+   "Privacy Policy",
+   "Data Protection Declaration",
+   "1) Information on the Collection of Personal Data and Contact Details of the Con",
+   "2) Data Collection When You Visit Our Website",
+   "3) Hosting & Content Delivery Network",
+   "4) Cookies",
+   "5) Contacting Us",
+   "6) Data Processing When Opening a Customer Account and for Contract Processing"
+  ]
+ },
+ {
+  "id": "returnoftheshapeshifter",
+  "path": "/returnoftheshapeshifter",
+  "title": "Return of the Shapeshifter 2026 | Wild Woman Reborn",
+  "file": "content/pages/returnoftheshapeshifter.json",
+  "blocks": 24,
+  "characters": 3024,
+  "pictures": 1,
+  "headings": [
+   "Return of the Shapeshifter"
+  ]
+ },
+ {
+  "id": "reviews",
+  "path": "/reviews",
+  "title": "Reviews | Wild Woman Reborn",
+  "file": "content/pages/reviews.json",
+  "blocks": 20,
+  "characters": 1640,
+  "pictures": 0,
+  "headings": [
+   "Reviews",
+   "How to Leave a Google Review Anonymously",
+   "Not Sure What to Write?"
+  ]
+ },
+ {
+  "id": "shadows-of-desire",
+  "path": "/shadows-of-desire",
+  "title": "Shadows of Desire | Wild Woman Reborn",
+  "file": "content/pages/shadows-of-desire.json",
+  "blocks": 27,
+  "characters": 2067,
+  "pictures": 1,
+  "headings": [
+   "Shadows of Desire",
+   "The Archetypal:",
+   "Slut · Slave · Servant · Vampire",
+   "A Two-Part Journey"
+  ]
+ },
+ {
+  "id": "temple-of-lilith",
+  "path": "/temple-of-lilith",
+  "title": "Temple of Lilith | Wild Woman Reborn",
+  "file": "content/pages/temple-of-lilith.json",
+  "blocks": 25,
+  "characters": 1851,
+  "pictures": 1,
+  "headings": []
+ },
+ {
+  "id": "terms",
+  "path": "/terms",
+  "title": "Terms of Use | Wild Woman Reborn",
+  "file": "content/pages/terms.json",
+  "blocks": 99,
+  "characters": 21697,
+  "pictures": 0,
+  "headings": [
+   "Terms of Use",
+   "General Terms and Conditions",
+   "Table of Contents",
+   "1) Scope of Application",
+   "2) Conclusion of the Contract",
+   "3) Right to Cancel",
+   "4) Prices and Payment Conditions",
+   "5) Shipment and Delivery Conditions"
+  ]
+ },
+ {
+  "id": "the-brat-the-dom",
+  "path": "/the-brat-the-dom",
+  "title": "The Brat & The Dom | Wild Woman Reborn",
+  "file": "content/pages/the-brat-the-dom.json",
+  "blocks": 48,
+  "characters": 4400,
+  "pictures": 1,
+  "headings": [
+   "The Brat & The Dom",
+   "A guided workshop-temple hybrid for brats, doms, testing, teasing, containment a",
+   "For the Brats — held by Joanna",
+   "For the Doms — held by Roja"
+  ]
+ },
+ {
+  "id": "the-brat-the-dom-switch",
+  "path": "/the-brat-the-dom-switch",
+  "title": "The Brat & The Dom - SWITCH | Wild Woman Reborn",
+  "file": "content/pages/the-brat-the-dom-switch.json",
+  "blocks": 19,
+  "characters": 3128,
+  "pictures": 1,
+  "headings": [
+   "The Brat & the Dom: SWITCH",
+   "ROUND TWO\nOPTION TO SWITCH SIDES\nA NEW FULL-DAY IMMERSION"
+  ]
+ },
+ {
+  "id": "the-shapeshifter",
+  "path": "/the-shapeshifter",
+  "title": "The Shapeshifter | Wild Woman Reborn",
+  "file": "content/pages/the-shapeshifter.json",
+  "blocks": 40,
+  "characters": 5099,
+  "pictures": 1,
+  "headings": [
+   "THE SHAPESHIFTER",
+   "A Hybrid Workshop & Temple Journey",
+   "THE ARCHETYPE",
+   "✦ THE SHAPESHIFTER: LIGHT & SHADOW ✦",
+   "FLOW",
+   "✦ THE JOURNEY ✦",
+   "CONTAINER",
+   "What an Advanced Temple Space Means"
+  ]
+ },
+ {
+  "id": "the-trickster-temple",
+  "path": "/the-trickster-temple",
+  "title": "The Trickster Temple | Wild Woman Reborn",
+  "file": "content/pages/the-trickster-temple.json",
+  "blocks": 16,
+  "characters": 1561,
+  "pictures": 3,
+  "headings": [
+   "The Trickster Temple",
+   "A mostly wordless temple of music, attunement & provocation",
+   "Sunday, 14 March 2027 · WAMOS, Berlin\nDoors open at 18:15 · Doors Close 18:30\nEv"
+  ]
+ },
+ {
+  "id": "the-wild-god-within",
+  "path": "/the-wild-god-within",
+  "title": "The Wild God Within | Wild Woman Reborn",
+  "file": "content/pages/the-wild-god-within.json",
+  "blocks": 20,
+  "characters": 3331,
+  "pictures": 1,
+  "headings": [
+   "The Wild God Within",
+   "A Dionysian Temple on compulsive behaviour, Surrender, and Ecstatic Living"
+  ]
+ },
+ {
+  "id": "webinar-registration",
+  "path": "/webinar-registration",
+  "title": "Wechselkraft Workshop | Wild Woman Reborn",
+  "file": "content/pages/webinar-registration.json",
+  "blocks": 17,
+  "characters": 1164,
+  "pictures": 3,
+  "headings": [
+   "Wechselkraft",
+   "Entdecke weibliche Archetypen – für neue Kraft und Klarheit auf deinem Weg durch",
+   "Jeder Archetyp lebt in dir und führt dich mit Anmut und Stärke durch die Zyklen ",
+   "Workshop mit\nJoanna Bauer-Savage\nLife Coach & Integrative Medizinerin",
+   "Die Jungfrau",
+   "Die Jungfrau in dir erinnert dich daran, dass Neugier und Neubeginn jederzeit mö",
+   "In diesem Workshop wirst du ...",
+   "Ich möchte am Workshop teilnehmen...."
+  ]
+ },
+ {
+  "id": "women-s-circle",
+  "path": "/women-s-circle",
+  "title": "Circles | Wild Woman Reborn",
+  "file": "content/pages/women-s-circle.json",
+  "blocks": 26,
+  "characters": 2044,
+  "pictures": 2,
+  "headings": [
+   "Embodiment Circle",
+   "The circle experience includes:",
+   "Capacity:",
+   "Language:",
+   "Room and material cost:",
+   "Location: MITTI for your skin&soul, [Scharnhorststraße 8, 10115 Berlin](https://",
+   "What to bring:",
+   "Dates:"
+  ]
+ }
+]

@@ -1,0 +1,2204 @@
+{
+ "site": "https://www.wildwomanreborn.com",
+ "robots": "#\n#   ____        _   _           _             _\n#  / __ \\      | | (_)         (_)           | |\n# | |  | |_ __ | |_ _ _ __ ___  _ _______  __| |\n# | |  | | '_ \\| __| | '_ ` _ \\| |_  / _ \\/ _` |\n# | |__| | |_) | |_| | | | | | | |/ /  __/ (_| |\n#  \\____/| .__/ \\__|_|_| |_| |_|_/___\\___|\\__,_|\n#        | |                                     \n#        |_|                                     \n#\n#              by Webcrafted Germany (partially)\n#\n   \n\n\n\n#robots.txt - wildwomanreborn.com\n\nUser-agent: *\nDisallow: /wp-admin/\nAllow: /wp-admin/admin-ajax.php\n\nSitemap: https://www.wildwomanreborn.com/sitemap.xml\nSitemap: https://www.wildwomanreborn.com/de_de-sitemap.xml\n\n#Block Search Indexing\nUser-agent: *\nDisallow: /?s= \nDisallow: /search\n \n#Block Trackbacks\nUser-agent: *\nDisallow: /trackback\nDisallow: /*trackback\nDisallow: /*trackback*\nDisallow: /*/trackback\n \n#RSS Feed Blocking\nUser-agent: *\nAllow: /feed/$ \nDisallow: /feed/ \nDisallow: /comments/feed/\nDisallow: /*/feed/$ \nDisallow: /*/feed/rss/$ \nDisallow: /*/trackback/$ \nDisallow: /*/*/feed/$ \nDisallow: /*/*/feed/rss/$ \nDisallow: /*/*/trackback/$ \nDisallow: /*/*/*/feed/$ \nDisallow: /*/*/*/feed/rss/$ \nDisallow: /*/*/*/trackback/$ \n \n#Bad Bots & Crawlers Blocking\nUser-agent: MSIECrawler\nDisallow: / \nUser-agent: WebCopier \nDisallow: / \nUser-agent: HTTrack \nDisallow: / \nUser-agent: Microsoft.URL.Control \nDisallow: / \nUser-agent: libwww \nDisallow: / \nUser-agent: Orthogaffe \nDisallow: / \nUser-agent: UbiCrawler \nDisallow: / \nUser-agent: DOC \nDisallow: / \nUser-agent: Zao \nDisallow: / \nUser-agent: sitecheck.internetseer.com \nDisallow: / \nUser-agent: Zealbot \nDisallow: / \nUser-agent: MSIECrawler \nDisallow: / \nUser-agent: SiteSnagger \nDisallow: / \nUser-agent: WebStripper \nDisallow: / \nUser-agent: WebCopier \nDisallow: / \nUser-agent: Fetch \nDisallow: / \nUser-agent: Offline Explorer \nDisallow: / \nUser-agent: Teleport \nDisallow: / \nUser-agent: TeleportPro \nDisallow: / \nUser-agent: WebZIP \nDisallow: / \nUser-agent: linko \nDisallow: / \nUser-agent: HTTrack \nDisallow: / \nUser-agent: Xenu \nDisallow: / \nUser-agent: larbin \nDisallow: / \nUser-agent: ZyBORG \nDisallow: / \nUser-agent: Download Ninja \nDisallow: / \nUser-agent: wget \nDisallow: / \nUser-agent: grub-client \nDisallow: / \nUser-agent: k2spider \nDisallow: / \nUser-agent: NPBot \nDisallow: / \nUser-agent: WebReaper \nDisallow: /\n\nUser-Agent: Googlebot\nAllow: /*.css$\nAllow: /*.js$",
+ "sitemaps": [
+  "https://www.wildwomanreborn.com/sitemap.xml",
+  "https://www.wildwomanreborn.com/de_de-sitemap.xml"
+ ],
+ "outsideHosts": {
+  "static.wixstatic.com": {
+   "pages": [
+    "about",
+    "events-2-old",
+    "shadows-of-desire",
+    "hedonism",
+    "events",
+    "and 31 more"
+   ],
+   "types": {
+    "image": 284,
+    "fetch": 4
+   }
+  },
+  "frog.wix.com": {
+   "pages": [
+    "about",
+    "events-2-old",
+    "shadows-of-desire",
+    "hedonism",
+    "events",
+    "and 31 more"
+   ],
+   "types": {
+    "ping": 338,
+    "image": 38,
+    "fetch": 76
+   }
+  },
+  "panorama.wixapps.net": {
+   "pages": [
+    "about",
+    "events-2-old",
+    "shadows-of-desire",
+    "hedonism",
+    "events",
+    "and 31 more"
+   ],
+   "types": {
+    "ping": 140,
+    "fetch": 122
+   }
+  },
+  "static.parastorage.com": {
+   "pages": [
+    "about",
+    "events-2-old",
+    "shadows-of-desire",
+    "hedonism",
+    "events",
+    "and 31 more"
+   ],
+   "types": {
+    "font": 183,
+    "script": 3579,
+    "other": 346,
+    "fetch": 764
+   }
+  },
+  "siteassets.parastorage.com": {
+   "pages": [
+    "about",
+    "events-2-old",
+    "shadows-of-desire",
+    "hedonism",
+    "events",
+    "and 31 more"
+   ],
+   "types": {
+    "other": 152,
+    "fetch": 228
+   }
+  },
+  "browser.sentry-cdn.com": {
+   "pages": [
+    "about",
+    "events-2-old",
+    "shadows-of-desire",
+    "hedonism",
+    "events",
+    "and 31 more"
+   ],
+   "types": {
+    "script": 77
+   }
+  },
+  "sentry-next.wixpress.com": {
+   "pages": [
+    "index"
+   ],
+   "types": {
+    "fetch": 1
+   }
+  }
+ },
+ "forms": [
+  {
+   "page": "application-wwr-course",
+   "index": 0,
+   "selector": "form#form-784fbe55-7dbb-45f0-90c3-cc7da01d4630",
+   "action": "",
+   "method": "",
+   "fields": [
+    {
+     "tag": "input",
+     "type": "text",
+     "name": "",
+     "label": "First name",
+     "required": true,
+     "autocomplete": "given-name"
+    },
+    {
+     "tag": "input",
+     "type": "text",
+     "name": "",
+     "label": "Last name",
+     "required": true,
+     "autocomplete": "family-name"
+    },
+    {
+     "tag": "input",
+     "type": "email",
+     "name": "",
+     "label": "Email",
+     "required": true,
+     "autocomplete": "email"
+    },
+    {
+     "tag": "input",
+     "type": "phone",
+     "name": "",
+     "label": "Phone. Phone",
+     "required": true,
+     "autocomplete": "tel",
+     "inputmode": "tel",
+     "beside": [
+      "Phone. Phone. Select a country code"
+     ]
+    },
+    {
+     "tag": "input",
+     "type": "text",
+     "name": "",
+     "label": "City/Time Zone",
+     "required": true,
+     "autocomplete": "street-address"
+    },
+    {
+     "tag": "input",
+     "type": "text",
+     "name": "",
+     "label": "Short answer",
+     "required": true
+    },
+    {
+     "tag": "input",
+     "type": "checkbox",
+     "name": "Have you worked with me before",
+     "label": "Yes",
+     "required": false
+    },
+    {
+     "tag": "input",
+     "type": "checkbox",
+     "name": "Have you worked with me before",
+     "label": "No",
+     "required": false
+    },
+    {
+     "tag": "button",
+     "type": "button",
+     "name": "",
+     "label": "This course is held in English. Please confirm your English is at a level that you can fully participate in the course.",
+     "required": false
+    },
+    {
+     "tag": "textarea",
+     "type": "",
+     "name": "",
+     "label": "What is drawing you to this work? ",
+     "required": true
+    }
+   ],
+   "submit": {
+    "label": "Submit",
+    "index": 0,
+    "submitted": true,
+    "wouldSend": [
+     {
+      "method": "POST",
+      "host": "frog.wix.com",
+      "path": "/forms-platform-uou",
+      "contentType": "text/plain;charset=UTF-8",
+      "fields": [
+       "dt",
+       "e",
+       "g"
+      ]
+     }
+    ],
+    "invalid": [
+     {
+      "name": "form-field-input-dc64b03f-6779-4f7f-d135-390c28437bc6-comp-m7n5g6ku-",
+      "message": "Please fill out this field."
+     },
+     {
+      "name": "form-field-input-d6473dd5-c6a4-4747-401a-93b21e482345-comp-m7n5g6ku-",
+      "message": "Please fill out this field."
+     },
+     {
+      "name": "form-field-input-aabef008-80f1-4373-bc70-c9db2bc96a37-comp-m7n5g6ku-",
+      "message": "Please fill out this field."
+     },
+     {
+      "name": "form-field-input-0b396639-65bf-4c5e-f0c3-2814dc65a780-comp-m7n5g6ku-",
+      "message": "Please fill out this field."
+     },
+     {
+      "name": "form-field-input-f15762c2-d5f8-4488-41c0-08c35a7a9c9f-comp-m7n5g6ku-",
+      "message": "Please fill out this field."
+     },
+     {
+      "name": "form-field-input-5912c273-c33b-48fe-dc3e-5a0fa6ac2c06-comp-m7n5g6ku-",
+      "message": "Please fill out this field."
+     },
+     {
+      "name": "form-field-input-aa72427b-a19e-460f-7679-6dbd84b875ae-comp-m7n5g6ku-",
+      "message": "Please fill out this field."
+     }
+    ],
+    "messages": [
+     "Enter a first name.",
+     "Enter a last name.",
+     "Enter a phone number.",
+     "Choose an option.",
+     "Submit"
+    ],
+    "validation": "in the page"
+   },
+   "pages": [
+    "application-wwr-course"
+   ]
+  }
+ ],
+ "cookies": [
+  {
+   "name": "ssr-caching",
+   "domain": "www.wildwomanreborn.com",
+   "session": false,
+   "httpOnly": false
+  },
+  {
+   "name": "server-session-bind",
+   "domain": "www.wildwomanreborn.com",
+   "session": true,
+   "httpOnly": true
+  },
+  {
+   "name": "__cf_bm",
+   "domain": ".www.wildwomanreborn.com",
+   "session": false,
+   "httpOnly": true
+  },
+  {
+   "name": "XSRF-TOKEN",
+   "domain": ".www.wildwomanreborn.com",
+   "session": true,
+   "httpOnly": false
+  },
+  {
+   "name": "hs",
+   "domain": ".www.wildwomanreborn.com",
+   "session": true,
+   "httpOnly": true
+  },
+  {
+   "name": "svSession",
+   "domain": ".www.wildwomanreborn.com",
+   "session": false,
+   "httpOnly": true
+  },
+  {
+   "name": "consent-policy",
+   "domain": ".wildwomanreborn.com",
+   "session": false,
+   "httpOnly": false
+  },
+  {
+   "name": "bSession",
+   "domain": ".www.wildwomanreborn.com",
+   "session": false,
+   "httpOnly": false
+  }
+ ],
+ "fonts": [
+  "avenir-lt-w01_35-light1475496 400 normal",
+  "helvetica-w01-light 400 normal",
+  "montserrat 400 normal",
+  "montserrat 700 normal",
+  "playfair-display-v2 700 normal",
+  "playfair-display-v2 400 normal",
+  "helvetica-w01-bold 400 normal",
+  "montserrat 700 italic",
+  "poppins-semibold 400 normal",
+  "montserrat 400 italic",
+  "playfair-display-v2 500 normal",
+  "playfairdisplay-bold 400 normal",
+  "playfair-display-v2 700 italic",
+  "helvetica-w01-roman 400 normal",
+  "playfair display 400 normal",
+  "playfair display 700 normal",
+  "patrick hand 400 normal"
+ ],
+ "media": [
+  "video https://video.wixstatic.com/video/d95602_5b63fc49e8b04a3b8698076fbb716e2c/720p/mp4/file.mp4"
+ ],
+ "languageLinks": [
+  {
+   "text": "",
+   "hreflang": "en-gb",
+   "href": "https://www.wildwomanreborn.com/about"
+  },
+  {
+   "text": "",
+   "hreflang": "en-gb",
+   "href": "https://www.wildwomanreborn.com/events-2-old"
+  },
+  {
+   "text": "",
+   "hreflang": "en-gb",
+   "href": "https://www.wildwomanreborn.com/shadows-of-desire"
+  },
+  {
+   "text": "",
+   "hreflang": "en-gb",
+   "href": "https://www.wildwomanreborn.com/hedonism"
+  },
+  {
+   "text": "",
+   "hreflang": "en-gb",
+   "href": "https://www.wildwomanreborn.com/events"
+  },
+  {
+   "text": "",
+   "hreflang": "en-gb",
+   "href": "https://www.wildwomanreborn.com/original-sin"
+  },
+  {
+   "text": "",
+   "hreflang": "en-gb",
+   "href": "https://www.wildwomanreborn.com/the-brat-the-dom"
+  },
+  {
+   "text": "",
+   "hreflang": "en-gb",
+   "href": "https://www.wildwomanreborn.com/alchemy-of-union"
+  },
+  {
+   "text": "",
+   "hreflang": "en-gb",
+   "href": "https://www.wildwomanreborn.com/being-enough"
+  },
+  {
+   "text": "",
+   "hreflang": "en-gb",
+   "href": "https://www.wildwomanreborn.com/about-3"
+  },
+  {
+   "text": "",
+   "hreflang": "en-gb",
+   "href": "https://www.wildwomanreborn.com/impressum"
+  },
+  {
+   "text": "",
+   "hreflang": "en-gb",
+   "href": "https://www.wildwomanreborn.com/beforeyoudie"
+  },
+  {
+   "text": "",
+   "hreflang": "en-gb",
+   "href": "https://www.wildwomanreborn.com/pre-and-perimenopause-workshop"
+  },
+  {
+   "text": "",
+   "hreflang": "en-gb",
+   "href": "https://www.wildwomanreborn.com/the-wild-god-within"
+  },
+  {
+   "text": "",
+   "hreflang": "en-gb",
+   "href": "https://www.wildwomanreborn.com/returnoftheshapeshifter"
+  },
+  {
+   "text": "",
+   "hreflang": "en-gb",
+   "href": "https://www.wildwomanreborn.com/coaching"
+  },
+  {
+   "text": "",
+   "hreflang": "en-gb",
+   "href": "https://www.wildwomanreborn.com/cources"
+  },
+  {
+   "text": "",
+   "hreflang": "en-gb",
+   "href": "https://www.wildwomanreborn.com/terms"
+  },
+  {
+   "text": "",
+   "hreflang": "en-gb",
+   "href": "https://www.wildwomanreborn.com/"
+  },
+  {
+   "text": "",
+   "hreflang": "en-gb",
+   "href": "https://www.wildwomanreborn.com/the-brat-the-dom-switch"
+  },
+  {
+   "text": "",
+   "hreflang": "en-gb",
+   "href": "https://www.wildwomanreborn.com/reviews"
+  },
+  {
+   "text": "",
+   "hreflang": "en-gb",
+   "href": "https://www.wildwomanreborn.com/circle-agreement"
+  },
+  {
+   "text": "",
+   "hreflang": "en-gb",
+   "href": "https://www.wildwomanreborn.com/temple-of-lilith"
+  },
+  {
+   "text": "",
+   "hreflang": "en-gb",
+   "href": "https://www.wildwomanreborn.com/the-trickster-temple"
+  },
+  {
+   "text": "",
+   "hreflang": "en-gb",
+   "href": "https://www.wildwomanreborn.com/women-s-circle"
+  },
+  {
+   "text": "",
+   "hreflang": "en-gb",
+   "href": "https://www.wildwomanreborn.com/about-5"
+  },
+  {
+   "text": "",
+   "hreflang": "en-gb",
+   "href": "https://www.wildwomanreborn.com/webinar-registration"
+  },
+  {
+   "text": "",
+   "hreflang": "en-gb",
+   "href": "https://www.wildwomanreborn.com/pelvis-synergy"
+  },
+  {
+   "text": "",
+   "hreflang": "en-gb",
+   "href": "https://www.wildwomanreborn.com/confirmation-women-s-circle"
+  },
+  {
+   "text": "",
+   "hreflang": "en-gb",
+   "href": "https://www.wildwomanreborn.com/privacy-policy"
+  },
+  {
+   "text": "",
+   "hreflang": "en-gb",
+   "href": "https://www.wildwomanreborn.com/medical-disclaimer"
+  },
+  {
+   "text": "",
+   "hreflang": "en-gb",
+   "href": "https://www.wildwomanreborn.com/newsletter-submission"
+  },
+  {
+   "text": "",
+   "hreflang": "en-gb",
+   "href": "https://www.wildwomanreborn.com/coaching-with-archetypes"
+  },
+  {
+   "text": "",
+   "hreflang": "en-gb",
+   "href": "https://www.wildwomanreborn.com/application-wwr-course"
+  },
+  {
+   "text": "",
+   "hreflang": "en-gb",
+   "href": "https://www.wildwomanreborn.com/the-shapeshifter"
+  }
+ ],
+ "downloads": [],
+ "siblings": [],
+ "payments": [
+  {
+   "provider": "Eventbrite",
+   "hosts": [],
+   "links": [
+    {
+     "href": "https://magdalena_berlin.eventbrite.de/",
+     "text": "Tickets"
+    },
+    {
+     "href": "https://thealchemyofunion_embodyingthemasculineandfemininewithin.eventbrite.de/",
+     "text": "Tickets"
+    },
+    {
+     "href": "https://www.eventbrite.de/e/the-alchemy-of-union-embodying-the-masculine-and-feminine-within-tickets-1979727673765",
+     "text": "https://TheAlchemyofUnion_EmbodyingtheMasculineandFeminineWi"
+    },
+    {
+     "href": "https://www.eventbrite.de/e/forces-of-attraction-tickets-1754642315399?utm-campaign=social&utm-content=attendeeshare&utm-medium=discovery&utm-term=listing&utm-source=cp&aff=ebdsshcopyurl",
+     "text": "Tickets"
+    },
+    {
+     "href": "https://beforeyoudie.eventbrite.de/",
+     "text": "Tickets"
+    }
+   ],
+   "pages": [
+    "events-2-old",
+    "events",
+    "alchemy-of-union",
+    "being-enough",
+    "beforeyoudie",
+    "pre-and-perimenopause-workshop"
+   ]
+  },
+  {
+   "provider": "ThriveCart",
+   "hosts": [],
+   "links": [
+    {
+     "href": "https://joannabauersavage.thrivecart.com/shadows-of-desire/",
+     "text": "here"
+    },
+    {
+     "href": "https://joannabauersavage.thrivecart.com/pelvissynergy/",
+     "text": "https://joannabauersavage.thrivecart.com/pelvissynergy/"
+    },
+    {
+     "href": "https://joannabauersavage.thrivecart.com/return-of-the-shapeshifter/",
+     "text": "Tickets"
+    },
+    {
+     "href": "https://joannabauersavage.thrivecart.com/brat-and-the-dom/",
+     "text": "Tickets"
+    },
+    {
+     "href": "https://joannabauersavage.thrivecart.com/sexandbeyondtickets/",
+     "text": ""
+    }
+   ],
+   "pages": [
+    "events-2-old",
+    "shadows-of-desire",
+    "events",
+    "the-brat-the-dom",
+    "returnoftheshapeshifter",
+    "the-brat-the-dom-switch"
+   ]
+  },
+  {
+   "provider": "Stripe",
+   "hosts": [],
+   "links": [
+    {
+     "href": "https://buy.stripe.com/8x2aEX8ed2iC12p4OY24006",
+     "text": "here."
+    },
+    {
+     "href": "https://buy.stripe.com/cNi00jfGF5uO4eBgxG24001",
+     "text": "here"
+    },
+    {
+     "href": "https://buy.stripe.com/6oU7sL2TTg9s4eB4OY24000",
+     "text": "here"
+    },
+    {
+     "href": "https://stripe.com/",
+     "text": ""
+    }
+   ],
+   "pages": [
+    "original-sin",
+    "the-wild-god-within",
+    "terms"
+   ]
+  }
+ ],
+ "actions": [
+  {
+   "page": "events-2-old",
+   "text": "Tickets",
+   "href": "https://magdalena_berlin.eventbrite.de/",
+   "step": {
+    "url": "https://www.eventbrite.de/e/magdalena-tickets-1977493180335?aff=oddtdtcreator",
+    "title": "Magdalena Tickets, Sunday, March 8  •  7 PM - 10 PM | Eventbrite",
+    "heading": "Magdalena",
+    "text": "Eventbrite Search events Search events autocomplete Updates Find Events Create Events Help Center Find my tickets Sign in Share Like EVENT ENDED Magdalena Sunday, March 8 • 7 PM - 10 PM · Wamos - Veranstaltungszentrum This event has ended. Tickets are no longer available. View all event details Joanna Bauer-Savage 38 followers Follow organizer From this organizer Similar events Tue, December 15 • 5:00 PM Magic Tuesday At The Herbarium Tattoo THE HERBARIUM - TATTOO & MAGIC • Berlin SALES END SOON Free Get tickets Fri, May 7 • 7:00 PM MAGIC with Kate Shela Dock 11 Eden • Berlin From €22.49 Get tickets Tue, December 22 • 8:00 PM Men's Embodiment Group Berlin Urban Healing Unit • Berlin From €17.17 Get tickets Fri, October 1 • 10:00 AM Leadership Embodiment Festival Berlin 2027 Beach Mitte • Berlin From €1,200 Get tickets Sat, December 12 • 10:00 AM Lösen & Verbinden: Ein Tages-Retreat voller Rituale und Magie RHEA - Kollektiv für mentale Gesundheit und Wohlbefinden • Berlin SALES END SOON From €99 Get tickets Wed, January 13 • 6:00 PM Copy of Women's Support Group Storkower Str. 158 • Berlin Free Get tickets Explore more events Similar event Magic Tuesday At The Herbarium Tattoo Tue, December 15 • 5:00 PM · Free Free Get tickets Still looking for the right event? Explore all events in Berlin and filter by date, category, and more to find the perfect fit. Germany Events Berlin Events Things to do in Berlin Berlin classes Berlin Other classes Use Eventbrite How it Works Pricing Ev",
+    "choices": [
+     "Eventbrite",
+     "Search events",
+     "autocomplete",
+     "Updates",
+     "Find Events",
+     "Create Events",
+     "Find my tickets",
+     "Sign in",
+     "Share",
+     "Like",
+     "View all event details",
+     "Joanna Bauer-Savage",
+     "Follow organizer",
+     "Tue, December 15 • 5:00 PM Magic Tuesday At The Herbarium Tattoo THE HERBARIUM - TATTOO & MAGIC • Be",
+     "Fri, May 7 • 7:00 PM MAGIC with Kate Shela Dock 11 Eden • Berlin From €22.49 Get tickets",
+     "Tue, December 22 • 8:00 PM Men's Embodiment Group Berlin Urban Healing Unit • Berlin From €17.17 Get",
+     "Fri, October 1 • 10:00 AM Leadership Embodiment Festival Berlin 2027 Beach Mitte • Berlin From €1,20",
+     "Sat, December 12 • 10:00 AM Lösen & Verbinden: Ein Tages-Retreat voller Rituale und Magie RHEA - Kol",
+     "Wed, January 13 • 6:00 PM Copy of Women's Support Group Storkower Str. 158 • Berlin Free Get tickets",
+     "Explore more events",
+     "Similar event Magic Tuesday At The Herbarium Tattoo Tue, December 15 • 5:00 PM · Free",
+     "Get tickets",
+     "Germany Events",
+     "Berlin Events",
+     "Things to do in Berlin",
+     "Berlin classes",
+     "Berlin Other classes",
+     "How it Works",
+     "Pricing",
+     "Event Blog",
+     "Conference Management Software",
+     "Eventbrite + Yoga",
+     "Nonprofits & Fundraisers",
+     "Sell Tickets",
+     "Event Management & Planning",
+     "Online Event Registration",
+     "Online RSVP",
+     "Music Venues & Promoters",
+     "Event Equipment & Staffing",
+     "Eventbrite Sales Number"
+    ],
+    "forms": [
+     {
+      "selector": "form.SearchInput-module-scss-module__hpC2BW__searchInput--header",
+      "action": "",
+      "method": "",
+      "fields": [
+       {
+        "tag": "input",
+        "type": "search",
+        "name": "search-autocomplete-input",
+        "label": "Search events",
+        "required": false,
+        "autocomplete": "off"
+       }
+      ],
+      "submit": null
+     }
+    ],
+    "frames": []
+   }
+  },
+  {
+   "page": "events-2-old",
+   "text": "https://forms.gle/SkX8pN9eAGP5Q86k6",
+   "href": "https://forms.gle/SkX8pN9eAGP5Q86k6",
+   "step": {
+    "url": "https://docs.google.com/forms/d/e/1FAIpQLSecB8uHoX8k26XkBqCeKIgn9Sk_IuvHUL_5g-dxR2Xngpb9Rw/viewform",
+    "title": "The Shapeshifter",
+    "heading": "",
+    "text": "The Shapeshifter Workshop–Temple Hybrid This is a shape-shifting space of presence, choice, and embodied awareness. Please complete the application form so we can consciously co-create a clear, consent-based container together. This is an advanced space. Participants are expected to self-regulate, hold their own boundaries with clarity, and respect the boundaries of others. Once your request is reviewed, you’ll receive a confirmation and the payment link by email. If you have questions, or would like to strengthen your consent skills before joining, you’re welcome to reach out at : joanna@wildwomanreborn.com In Google anmelden, um den Fortschritt zu speichern. Weitere Informationen * Gibt eine erforderliche Frage an E-Mail-Adresse * Ihre E-Mail-Adresse Your first name: * Meine Antwort Your last name: * Meine Antwort Do you know the Wheel of Consent? (This does not exclude participation) * Yes, very well I have come across it and understand the essential aspects I have never heard of it but have done other consent based work I don't know much about consent What experience do you have in temple spaces * Meine Antwort How well do you feel you are able to honour your boundaries and respect those of others? * Meine Antwort What conscious sexuality trainings or work have you done? * Meine Antwort For safety and support reasons, please share any relevant history of trauma, mental health conditions, or use of psychiatric medication. All information is held confidentially and does not",
+    "choices": [
+     "In Google anmelden",
+     "Weitere Informationen",
+     "Yes, very well",
+     "I have come across it and understand the essential aspects",
+     "I have never heard of it but have done other consent based work",
+     "I don't know much about consent",
+     "Yes, I agree",
+     "No",
+     "Senden",
+     "Alle Eingaben löschen",
+     "Bericht",
+     "Formulare",
+     "Hilfe und Feedback"
+    ],
+    "forms": [
+     {
+      "selector": "form#mG61Hd",
+      "action": "https://docs.google.com/forms/d/e/1FAIpQLSecB8uHoX8k26XkBqCeKIgn9Sk_IuvHUL_5g-dxR2Xngpb9Rw/formResponse",
+      "method": "post",
+      "fields": [
+       {
+        "tag": "input",
+        "type": "email",
+        "name": "",
+        "label": "Ihre E-Mail-Adresse",
+        "required": true,
+        "autocomplete": "email"
+       },
+       {
+        "tag": "input",
+        "type": "text",
+        "name": "",
+        "label": "Your first name: * ",
+        "required": true,
+        "autocomplete": "off"
+       },
+       {
+        "tag": "input",
+        "type": "text",
+        "name": "",
+        "label": "Your last name: * ",
+        "required": true,
+        "autocomplete": "off"
+       },
+       {
+        "tag": "div",
+        "type": "radiogroup",
+        "name": "",
+        "label": "Do you know the Wheel of Consent? (This does not exclude participation) * ",
+        "required": true
+       },
+       {
+        "tag": "textarea",
+        "type": "",
+        "name": "",
+        "label": "Meine Antwort",
+        "required": true
+       },
+       {
+        "tag": "textarea",
+        "type": "",
+        "name": "",
+        "label": "Meine Antwort",
+        "required": true
+       },
+       {
+        "tag": "textarea",
+        "type": "",
+        "name": "",
+        "label": "Meine Antwort",
+        "required": true
+       },
+       {
+        "tag": "textarea",
+        "type": "",
+        "name": "",
+        "label": "Meine Antwort",
+        "required": true
+       },
+       {
+        "tag": "div",
+        "type": "radiogroup",
+        "name": "",
+        "label": "This is a sober event. Please confirm that you agree to attend sober. * ",
+        "required": true
+       },
+       {
+        "tag": "input",
+        "type": "text",
+        "name": "",
+        "label": "Where specifically did you find out about this event? * ",
+        "required": true,
+        "autocomplete": "off"
+       },
+       {
+        "tag": "textarea",
+        "type": "",
+        "name": "g-recaptcha-response",
+        "label": "g-recaptcha-response",
+        "required": false
+       }
+      ],
+      "submit": "Alle Eingaben löschen"
+     }
+    ],
+    "frames": [
+     "https://www.google.com/recaptcha/api2/anchor?ar=1&k=6LcJMyUUAAAAABOakew3hdiQ0dU8a21s-POW69KQ&co=aHR0cHM6Ly9kb2NzLmdvb2dsZS5jb206NDQz&hl=en&v=iIMlVqyIGPIhVKfa-y7tyNNN&size=invisible&badge=inline&anchor",
+     "https://www.google.com/recaptcha/api2/bframe?hl=en&v=iIMlVqyIGPIhVKfa-y7tyNNN&k=6LcJMyUUAAAAABOakew3hdiQ0dU8a21s-POW69KQ&bft=0dAFcWeA73LxRAuW5yAzJthQFWakfEUXCxIoDKqc9uQrFjT83zHaeMh7U5HbLwVAMB0KltPGTUY"
+    ]
+   }
+  },
+  {
+   "page": "events-2-old",
+   "text": "Tickets",
+   "href": "https://www.eventbrite.de/e/forces-of-attraction-tickets-1754642315399?utm-campaign=social&utm-content=attendeeshare&utm-medium=discovery&utm-term=listing&utm-source=cp&aff=ebdsshcopyurl",
+   "step": {
+    "url": "https://www.eventbrite.de/e/forces-of-attraction-tickets-1754642315399?utm-campaign=social&utm-content=attendeeshare&utm-medium=discovery&utm-term=listing&utm-source=cp&aff=ebdsshcopyurl",
+    "title": "Forces of Attraction Tickets, Sunday, October 26, 2025  •  6:30 PM - 10 PM | Eventbrite",
+    "heading": "Forces of Attraction",
+    "text": "Eventbrite Search events Search events autocomplete Updates Find Events Create Events Help Center Find my tickets Sign in EVENT ENDED Share this event Forces of Attraction by Joanna Bauer-Savage 38 followers 8 events 1y hosting 70 total attendees Follow Wamos - Veranstaltungszentrum Berlin, BE Sunday, October 26, 2025 • 6:30 PM - 10 PM View all event details Still looking for the right event? Explore all events in Berlin and filter by date, category, and more to find the perfect fit. Germany Events Berlin Events Things to do in Berlin Berlin classes Berlin Other classes Sales ended Sun, Oct 26, 2025 • 6:30 PM Explore similar events Use Eventbrite How it Works Pricing Event Blog Plan Events Conference Management Software Eventbrite + Yoga Nonprofits & Fundraisers Sell Tickets Event Management & Planning Online Event Registration Online RSVP Music Venues & Promoters Event Equipment & Staffing Eventbrite Sales Number Find Events Browse Online Events Get the Eventbrite App Connect With Us Report this event Help Center Terms Privacy CA Privacy Notice Accessibility Community Guidelines Privacy PreferencesDo Not Sell or Share My Personal InformationPrivacy © 2026 Eventbrite",
+    "choices": [
+     "Eventbrite",
+     "Search events",
+     "autocomplete",
+     "Updates",
+     "Find Events",
+     "Create Events",
+     "Find my tickets",
+     "Sign in",
+     "Share this event",
+     "Like event",
+     "Joanna Bauer-Savage",
+     "Follow",
+     "Wamos - Veranstaltungszentrum Berlin, BE",
+     "View all event details",
+     "Germany Events",
+     "Berlin Events",
+     "Things to do in Berlin",
+     "Berlin classes",
+     "Berlin Other classes",
+     "Explore similar events",
+     "How it Works",
+     "Pricing",
+     "Event Blog",
+     "Conference Management Software",
+     "Eventbrite + Yoga",
+     "Nonprofits & Fundraisers",
+     "Sell Tickets",
+     "Event Management & Planning",
+     "Online Event Registration",
+     "Online RSVP",
+     "Music Venues & Promoters",
+     "Event Equipment & Staffing",
+     "Eventbrite Sales Number",
+     "Browse Online Events",
+     "Get the Eventbrite App",
+     "Report this event",
+     "Help Center",
+     "Terms",
+     "Privacy",
+     "CA Privacy Notice"
+    ],
+    "forms": [
+     {
+      "selector": "form.SearchInput-module-scss-module__hpC2BW__searchInput--header",
+      "action": "",
+      "method": "",
+      "fields": [
+       {
+        "tag": "input",
+        "type": "search",
+        "name": "search-autocomplete-input",
+        "label": "Search events",
+        "required": false,
+        "autocomplete": "off"
+       }
+      ],
+      "submit": null
+     }
+    ],
+    "frames": []
+   }
+  },
+  {
+   "page": "shadows-of-desire",
+   "text": "Register here",
+   "href": "https://joannabauersavage.thrivecart.com/shadows-of-desire/",
+   "step": {
+    "url": "https://joannabauersavage.thrivecart.com/shadows-of-desire/",
+    "title": "Shadows of Desire » Powered by ThriveCart",
+    "heading": "Contact information",
+    "text": "Contact information Your name Your email address Billing address Your street address Your city ZIP United States United Kingdom Canada France Germany Spain Italy Ireland Australia New Zealand ----------- Afghanistan Aland Islands Albania Algeria American Samoa Andorra Angola Anguilla Antarctica Antigua and Barbuda Argentina Armenia Aruba Austria Azerbaijan Bahamas Bahrain Bangladesh Barbados Belarus Belgium Belize Benin Bermuda Bhutan Bolivia Bonaire, Saint Eustatius and Saba Bosnia and Herzegovina Botswana Bouvet Island Brazil British Indian Ocean Territory British Virgin Islands Brunei Bulgaria Burkina Faso Burundi Cambodia Cameroon Cape Verde Cayman Islands Central African Republic Chad Chile China Christmas Island Cocos Islands Colombia Comoros Cook Islands Costa Rica Croatia Cuba Curacao Cyprus Czech Republic Democratic Republic of the Congo Denmark Djibouti Dominica Dominican Republic East Timor Ecuador Egypt El Salvador Equatorial Guinea Eritrea Estonia Ethiopia Falkland Islands Faroe Islands Fiji Finland French Guiana French Polynesia French Southern Territories Gabon Gambia Georgia Ghana Gibraltar Greece Greenland Grenada Guadeloupe Guam Guatemala Guernsey Guinea Guinea-Bissau Guyana Haiti Heard Island and McDonald Islands Honduras Hong Kong Hungary Iceland India Indonesia Iran Iraq Isle of Man Israel Ivory Coast Jamaica Japan Jersey Jordan Kazakhstan Kenya Kiribati Kosovo Kuwait Kyrgyzstan Laos Latvia Lebanon Lesotho Liberia Libya Liechtenstein Lithuania Luxembourg ",
+    "choices": [
+     "Your name",
+     "Your email address",
+     "Your street address",
+     "Your city",
+     "ZIP",
+     "State/region",
+     "Credit card",
+     "PayPal",
+     "Complete Order",
+     "Privacy Policy",
+     "Terms of Service"
+    ],
+    "forms": [
+     {
+      "selector": "form.pure-form.pure-form-rows",
+      "action": "",
+      "method": "",
+      "fields": [
+       {
+        "tag": "input",
+        "type": "text",
+        "name": "customer.name",
+        "label": "Your name",
+        "required": false
+       },
+       {
+        "tag": "input",
+        "type": "text",
+        "name": "",
+        "label": "Your first name",
+        "required": false
+       },
+       {
+        "tag": "input",
+        "type": "text",
+        "name": "",
+        "label": "Your last name",
+        "required": false
+       },
+       {
+        "tag": "input",
+        "type": "email",
+        "name": "customer.email",
+        "label": "Your email address",
+        "required": false
+       },
+       {
+        "tag": "input",
+        "type": "email",
+        "name": "",
+        "label": "Verify your email address",
+        "required": false
+       },
+       {
+        "tag": "input",
+        "type": "text",
+        "name": "",
+        "label": "Your business name",
+        "required": false
+       },
+       {
+        "tag": "input",
+        "type": "text",
+        "name": "",
+        "label": "Your business name",
+        "required": false
+       },
+       {
+        "tag": "input",
+        "type": "text",
+        "name": "",
+        "label": "",
+        "required": false
+       },
+       {
+        "tag": "input",
+        "type": "text",
+        "name": "",
+        "label": "",
+        "required": false
+       },
+       {
+        "tag": "input",
+        "type": "text",
+        "name": "",
+        "label": "Phone no.",
+        "required": false
+       },
+       {
+        "tag": "input",
+        "type": "text",
+        "name": "",
+        "label": "Phone no.",
+        "required": false
+       },
+       {
+        "tag": "input",
+        "type": "text",
+        "name": "customer.address.line1",
+        "label": "Your street address",
+        "required": false
+       },
+       {
+        "tag": "input",
+        "type": "text",
+        "name": "customer.address.city",
+        "label": "Your city",
+        "required": false
+       },
+       {
+        "tag": "input",
+        "type": "text",
+        "name": "customer.address.zip",
+        "label": "ZIP",
+        "required": false
+       },
+       {
+        "tag": "select",
+        "type": "",
+        "name": "customer.address.country",
+        "label": "customer.address.country",
+        "required": false,
+        "options": [
+         "United States",
+         "United Kingdom",
+         "Canada",
+         "France",
+         "Germany",
+         "Spain",
+         "Italy",
+         "Ireland",
+         "Australia",
+         "New Zealand",
+         "-----------",
+         "Afghanistan"
+        ]
+       },
+       {
+        "tag": "input",
+        "type": "text",
+        "name": "customer.address.state",
+        "label": "State/region",
+        "required": false,
+        "beside": [
+         "United States United Kingdom Canada France Germany Spain Italy Ireland Australia New Zealand ----------- Afghanistan Aland Islands Albania Algeria American Samoa Andorra Angola Anguilla Antarctica Antigua and Barbuda Argentina Armenia Aruba Austria Azerbaijan Bahamas Bahrain Bangladesh Barbados Belarus Belgium Belize Benin Bermuda Bhutan Bolivia Bonaire, Saint Eustatius and Saba Bosnia and Herzegovina Botswana Bouvet Island Brazil British Indian Ocean Territory British Virgin Islands Brunei Bulgaria Burkina Faso Burundi Cambodia Cameroon Cape Verde Cayman Islands Central African Republic Chad Chile China Christmas Island Cocos Islands Colombia Comoros Cook Islands Costa Rica Croatia Cuba Curacao Cyprus Czech Republic Democratic Republic of the Congo Denmark Djibouti Dominica Dominican Republic East Timor Ecuador Egypt El Salvador Equatorial Guinea Eritrea Estonia Ethiopia Falkland Islands Faroe Islands Fiji Finland French Guiana French Polynesia French Southern Territories Gabon Gambia Georgia Ghana Gibraltar Greece Greenland Grenada Guadeloupe Guam Guatemala Guernsey Guinea Guinea-Bissau Guyana Haiti Heard Island and McDonald Islands Honduras Hong Kong Hungary Iceland India Indonesia Iran Iraq Isle of Man Israel Ivory Coast Jamaica Japan Jersey Jordan Kazakhstan Kenya Kiribati Kosovo Kuwait Kyrgyzstan Laos Latvia Lebanon Lesotho Liberia Libya Liechtenstein Lithuania Luxembourg Macao Macedonia Madagascar Malawi Malaysia Maldives Mali Malta Marshall Islands Martinique Mauritania Mauritius Mayotte Mexico Micronesia Moldova Monaco Mongolia Montenegro Montserrat Morocco Mozambique Myanmar Namibia Nauru Nepal Netherlands New Caledonia Nicaragua Niger Nigeria Niue Norfolk Island North Korea Northern Mariana Islands Norway Oman Pakistan Palau Palestinian Territory Panama Papua New Guinea Paraguay Peru Philippines Pitcairn Poland Portugal Puerto Rico Qatar Republic of the Congo Reunion Romania Russia Rwanda Saint Barthelemy Saint Helena Saint Kitts and Nevis Saint Lucia Saint Martin Saint Pierre and Miquelon Saint Vincent and the Grenadines Samoa San Marino Sao Tome and Principe Saudi Arabia Senegal Serbia Seychelles Sierra Leone Singapore Sint Maarten Slovakia Slovenia Solomon Islands Somalia South Africa South Georgia and the South Sandwich Islands South Korea South Sudan Sri Lanka Sudan Suriname Svalbard and Jan Mayen Swaziland Sweden Switzerland Syria Taiwan Tajikistan Tanzania Thailand Togo Tokelau Tonga Trinidad and Tobago Tunisia Turkmenistan Turks and Caicos Islands Tuvalu Türkiye U.S. Virgin Islands Uganda Ukraine United Arab Emirates United States Minor Outlying Islands Uruguay Uzbekistan Vanuatu Vatican Venezuela Vietnam Wallis and Futuna Western Sahara Yemen Zambia Zimbabwe"
+        ]
+       },
+       {
+        "tag": "input",
+        "type": "text",
+        "name": "",
+        "label": "ZIP",
+        "required": false
+       },
+       {
+        "tag": "select",
+        "type": "",
+        "name": "",
+        "label": "",
+        "required": false,
+        "options": [
+         "United States",
+         "United Kingdom",
+         "Canada",
+         "France",
+         "Germany",
+         "Spain",
+         "Italy",
+         "Ireland",
+         "Australia",
+         "New Zealand",
+         "-----------",
+         "Afghanistan"
+        ]
+       },
+       {
+        "tag": "input",
+        "type": "text",
+        "name": "",
+        "label": "State/region",
+        "required": false,
+        "beside": [
+         "United StatesUnited KingdomCanadaFranceGermanySpainItalyIrelandAustraliaNew Zealand-----------AfghanistanAland IslandsAlbaniaAlgeriaAmerican SamoaAndorraAngolaAnguillaAntarcticaAntigua and BarbudaArgentinaArmeniaArubaAustriaAzerbaijanBahamasBahrainBangladeshBarbadosBelarusBelgiumBelizeBeninBermudaBhutanBoliviaBonaire, Saint Eustatius and Saba Bosnia and HerzegovinaBotswanaBouvet IslandBrazilBritish Indian Ocean TerritoryBritish Virgin IslandsBruneiBulgariaBurkina FasoBurundiCambodiaCameroonCape VerdeCayman IslandsCentral African RepublicChadChileChinaChristmas IslandCocos IslandsColombiaComorosCook IslandsCosta RicaCroatiaCubaCuracaoCyprusCzech RepublicDemocratic Republic of the CongoDenmarkDjiboutiDominicaDominican RepublicEast TimorEcuadorEgyptEl SalvadorEquatorial GuineaEritreaEstoniaEthiopiaFalkland IslandsFaroe IslandsFijiFinlandFrench GuianaFrench PolynesiaFrench Southern TerritoriesGabonGambiaGeorgiaGhanaGibraltarGreeceGreenlandGrenadaGuadeloupeGuamGuatemalaGuernseyGuineaGuinea-BissauGuyanaHaitiHeard Island and McDonald IslandsHondurasHong KongHungaryIcelandIndiaIndonesiaIranIraqIsle of ManIsraelIvory CoastJamaicaJapanJerseyJordanKazakhstanKenyaKiribatiKosovoKuwaitKyrgyzstanLaosLatviaLebanonLesothoLiberiaLibyaLiechtensteinLithuaniaLuxembourgMacaoMacedoniaMadagascarMalawiMalaysiaMaldivesMaliMaltaMarshall IslandsMartiniqueMauritaniaMauritiusMayotteMexicoMicronesiaMoldovaMonacoMongoliaMontenegroMontserratMoroccoMozambiqueMyanmarNamibiaNauruNepalNetherlandsNew CaledoniaNicaraguaNigerNigeriaNiueNorfolk IslandNorth KoreaNorthern Mariana IslandsNorwayOmanPakistanPalauPalestinian TerritoryPanamaPapua New GuineaParaguayPeruPhilippinesPitcairnPolandPortugalPuerto RicoQatarRepublic of the CongoReunionRomaniaRussiaRwandaSaint BarthelemySaint HelenaSaint Kitts and NevisSaint LuciaSaint MartinSaint Pierre and MiquelonSaint Vincent and the GrenadinesSamoaSan MarinoSao Tome and PrincipeSaudi ArabiaSenegalSerbiaSeychellesSierra LeoneSingaporeSint MaartenSlovakiaSloveniaSolomon IslandsSomaliaSouth AfricaSouth Georgia and the South Sandwich IslandsSouth KoreaSouth SudanSri LankaSudanSurinameSvalbard and Jan MayenSwazilandSwedenSwitzerlandSyriaTaiwanTajikistanTanzaniaThailandTogoTokelauTongaTrinidad and TobagoTunisiaTurkmenistanTurks and Caicos IslandsTuvaluTürkiyeU.S. Virgin IslandsUgandaUkraineUnited Arab EmiratesUnited States Minor Outlying IslandsUruguayUzbekistanVanuatuVaticanVenezuelaVietnamWallis and FutunaWestern SaharaYemenZambiaZimbabwe"
+        ]
+       },
+       {
+        "tag": "input",
+        "type": "text",
+        "name": "",
+        "label": "ZIP",
+        "required": false,
+        "beside": [
+         "United StatesUnited KingdomCanadaFranceGermanySpainItalyIrelandAustraliaNew Zealand-----------AfghanistanAland IslandsAlbaniaAlgeriaAmerican SamoaAndorraAngolaAnguillaAntarcticaAntigua and BarbudaArgentinaArmeniaArubaAustriaAzerbaijanBahamasBahrainBangladeshBarbadosBelarusBelgiumBelizeBeninBermudaBhutanBoliviaBonaire, Saint Eustatius and Saba Bosnia and HerzegovinaBotswanaBouvet IslandBrazilBritish Indian Ocean TerritoryBritish Virgin IslandsBruneiBulgariaBurkina FasoBurundiCambodiaCameroonCape VerdeCayman IslandsCentral African RepublicChadChileChinaChristmas IslandCocos IslandsColombiaComorosCook IslandsCosta RicaCroatiaCubaCuracaoCyprusCzech RepublicDemocratic Republic of the CongoDenmarkDjiboutiDominicaDominican RepublicEast TimorEcuadorEgyptEl SalvadorEquatorial GuineaEritreaEstoniaEthiopiaFalkland IslandsFaroe IslandsFijiFinlandFrench GuianaFrench PolynesiaFrench Southern TerritoriesGabonGambiaGeorgiaGhanaGibraltarGreeceGreenlandGrenadaGuadeloupeGuamGuatemalaGuernseyGuineaGuinea-BissauGuyanaHaitiHeard Island and McDonald IslandsHondurasHong KongHungaryIcelandIndiaIndonesiaIranIraqIsle of ManIsraelIvory CoastJamaicaJapanJerseyJordanKazakhstanKenyaKiribatiKosovoKuwaitKyrgyzstanLaosLatviaLebanonLesothoLiberiaLibyaLiechtensteinLithuaniaLuxembourgMacaoMacedoniaMadagascarMalawiMalaysiaMaldivesMaliMaltaMarshall IslandsMartiniqueMauritaniaMauritiusMayotteMexicoMicronesiaMoldovaMonacoMongoliaMontenegroMontserratMoroccoMozambiqueMyanmarNamibiaNauruNepalNetherlandsNew CaledoniaNicaraguaNigerNigeriaNiueNorfolk IslandNorth KoreaNorthern Mariana IslandsNorwayOmanPakistanPalauPalestinian TerritoryPanamaPapua New GuineaParaguayPeruPhilippinesPitcairnPolandPortugalPuerto RicoQatarRepublic of the CongoReunionRomaniaRussiaRwandaSaint BarthelemySaint HelenaSaint Kitts and NevisSaint LuciaSaint MartinSaint Pierre and MiquelonSaint Vincent and the GrenadinesSamoaSan MarinoSao Tome and PrincipeSaudi ArabiaSenegalSerbiaSeychellesSierra LeoneSingaporeSint MaartenSlovakiaSloveniaSolomon IslandsSomaliaSouth AfricaSouth Georgia and the South Sandwich IslandsSouth KoreaSouth SudanSri LankaSudanSurinameSvalbard and Jan MayenSwazilandSwedenSwitzerlandSyriaTaiwanTajikistanTanzaniaThailandTogoTokelauTongaTrinidad and TobagoTunisiaTurkmenistanTurks and Caicos IslandsTuvaluTürkiyeU.S. Virgin IslandsUgandaUkraineUnited Arab EmiratesUnited States Minor Outlying IslandsUruguayUzbekistanVanuatuVaticanVenezuelaVietnamWallis and FutunaWestern SaharaYemenZambiaZimbabwe"
+        ]
+       },
+       {
+        "tag": "select",
+        "type": "",
+        "name": "",
+        "label": "",
+        "required": false,
+        "options": [
+         "United States",
+         "United Kingdom",
+         "Canada",
+         "France",
+         "Germany",
+         "Spain",
+         "Italy",
+         "Ireland",
+         "Australia",
+         "New Zealand",
+         "-----------",
+         "Afghanistan"
+        ]
+       },
+       {
+        "tag": "input",
+        "type": "text",
+        "name": "",
+        "label": "EU VAT number (Optional)",
+        "required": false,
+        "beside": [
+         "Apply"
+        ]
+       },
+       {
+        "tag": "input",
+        "type": "checkbox",
+        "name": "",
+        "label": "",
+        "required": false
+       },
+       {
+        "tag": "input",
+        "type": "checkbox",
+        "name": "",
+        "label": "",
+        "required": false
+       },
+       {
+        "tag": "input",
+        "type": "checkbox",
+        "name": "",
+        "label": "",
+        "required": false
+       }
+      ],
+      "submit": null
+     },
+     {
+      "selector": "form.pure-form.form",
+      "action": "",
+      "method": "",
+      "fields": [],
+      "submit": null
+     }
+    ],
+    "frames": [
+     "https://js.stripe.com/v3/controller-with-preconnect-b2175b0be9a2976323bd24afdb771c88.html#__shared_params__[version]=v3&__shared_params__[light_experiment_assignments]=%7B%22token%22%3A%2275e504b8-cd3",
+     "https://js.stripe.com/v3/payment-request-inner-google-pay-b2bfd9fa638292252b99ef04baa5d3b2.html#__shared_params__[version]=v3&__shared_params__[light_experiment_assignments]=%7B%22token%22%3A%2275e504",
+     "https://js.stripe.com/v3/elements-inner-accessory-target-67afc51b96af6e4419a3918741f62eec.html#__shared_params__[version]=v3&__shared_params__[light_experiment_assignments]=%7B%22token%22%3A%2275e504b",
+     "https://www.recaptcha.net/recaptcha/api2/anchor?ar=1&k=6Ld3SYEtAAAAAIMGVwgmy3-SmbI9pt6JQ8R7mpYX&co=aHR0cHM6Ly9qb2FubmFiYXVlcnNhdmFnZS50aHJpdmVjYXJ0LmNvbTo0NDM.&hl=en&v=iIMlVqyIGPIhVKfa-y7tyNNN&size=in",
+     "https://pay.google.com/gp/p/ui/payframe?origin=https%3A%2F%2Fjs.stripe.com&mid=&expids=106894904%2C107076318%2C106943270%2C106943272%2C107012411%2C107082944%2C106971063%2C106908372%2C106846844%2C10694",
+     "https://js.stripe.com/v3/m-outer-0edadf75b42c6ef7240c043f3272f3f9.html#url=https%3A%2F%2Fjoannabauersavage.thrivecart.com%2Fshadows-of-desire%2F&title=Shadows%20of%20Desire%20%C2%BB%20Powered%20by%20T"
+    ]
+   }
+  },
+  {
+   "page": "events",
+   "text": "Tickets",
+   "href": "https://www.angsbacka.com/product/sexsibility-festival/",
+   "step": {
+    "url": "https://www.angsbacka.com/product/sexsibility-festival/",
+    "title": "Sexsibility Festival - Ängsbacka",
+    "heading": "SEXSIBILITY FESTIVAL",
+    "text": "Accessibility UPCOMING AT ÄNGSBACKA VOLUNTEERING YOUTH BECOME A MEMBER ABOUT ÄNGSBACKA HOLY TREE CONTACT SEXSIBILITY FESTIVAL Inspiring days focused on intimacy, sexuality, consent, healing, and empowerment. August 3 – August 8, 2027 Book your ticket(s) WELCOME TO SEXSIBILITY We all have the capacity to experience love, pleasure, inner peace and ecstasy. Sometimes we just need to practise a little bit more to get there. And along the way maybe get some support and inspiration from other people. We believe that our world would be a better place if more people would access these states of being. We are happy to invite you to an intimate festival focused on intimacy, sexuality, consent, healing, and empowerment. Which can support you to have deeper experiences, heal emotional wounds and motivate you to change, if that is what you want. We want to create a better world together and enjoy life while doing that. We believe that this is the best foundation for sustainability, development and harmony. Find out more about the intention of the Sexsibility Festival THE SEXSIBILITY EXPERIENCE We offer workshops in Sexuality, Tantra, Taoism, Shamanism, playfulness, spiritual healing and many other things. Workshops are held by facilitators and Sexsibility coaches who been with us for a long time, but we also have new facilitators every year. Besides inspiring workshops, you will have a lot of opportunities to explore your sexuality, dance, sing, meet with new friends and be part of a shar",
+    "choices": [
+     "Accessibility",
+     "UPCOMING AT ÄNGSBACKA",
+     "VOLUNTEERING",
+     "YOUTH",
+     "BECOME A MEMBER",
+     "ABOUT ÄNGSBACKA",
+     "HOLY TREE",
+     "CONTACT",
+     "SEXSIBILITY FESTIVAL",
+     "Book your ticket(s)",
+     "Find out more about the intention of the Sexsibility Festival",
+     "bit.ly/sexsibility-en-include-people",
+     "agreements",
+     "How you as a participant can include people",
+     "More information about Sexsibility Festival",
+     "Practical Information",
+     "contact page",
+     "Subscribe",
+     "About Ängsbacka",
+     "Upcoming events",
+     "Volunteering",
+     "Work with Us",
+     "Become a Member",
+     "Booking Policy",
+     "General Policies & Guidelines",
+     "Contact Us"
+    ],
+    "forms": [
+     {
+      "selector": "form",
+      "action": "",
+      "method": "post",
+      "fields": [
+       {
+        "tag": "input",
+        "type": "text",
+        "name": "et_pb_signup_firstname",
+        "label": "First Name",
+        "required": false
+       },
+       {
+        "tag": "input",
+        "type": "text",
+        "name": "et_pb_signup_lastname",
+        "label": "Last Name",
+        "required": false
+       },
+       {
+        "tag": "input",
+        "type": "text",
+        "name": "et_pb_signup_email",
+        "label": "Email",
+        "required": false
+       }
+      ],
+      "submit": null
+     }
+    ],
+    "frames": []
+   }
+  },
+  {
+   "page": "events",
+   "text": "Tickets",
+   "href": "https://joannabauersavage.thrivecart.com/return-of-the-shapeshifter/",
+   "step": {
+    "url": "https://joannabauersavage.thrivecart.com/return-of-the-shapeshifter/",
+    "title": "Return of the Shapeshifter » Powered by ThriveCart",
+    "heading": "Contact information",
+    "text": "Return of the Shapeshifter 01Customer 02Payment Contact information Your name Your email address Verify your email address Billing address Your street address Your city ZIP United States United Kingdom Canada France Germany Spain Italy Ireland Australia New Zealand ----------- Afghanistan Aland Islands Albania Algeria American Samoa Andorra Angola Anguilla Antarctica Antigua and Barbuda Argentina Armenia Aruba Austria Azerbaijan Bahamas Bahrain Bangladesh Barbados Belarus Belgium Belize Benin Bermuda Bhutan Bolivia Bonaire, Saint Eustatius and Saba Bosnia and Herzegovina Botswana Bouvet Island Brazil British Indian Ocean Territory British Virgin Islands Brunei Bulgaria Burkina Faso Burundi Cambodia Cameroon Cape Verde Cayman Islands Central African Republic Chad Chile China Christmas Island Cocos Islands Colombia Comoros Cook Islands Costa Rica Croatia Cuba Curacao Cyprus Czech Republic Democratic Republic of the Congo Denmark Djibouti Dominica Dominican Republic East Timor Ecuador Egypt El Salvador Equatorial Guinea Eritrea Estonia Ethiopia Falkland Islands Faroe Islands Fiji Finland French Guiana French Polynesia French Southern Territories Gabon Gambia Georgia Ghana Gibraltar Greece Greenland Grenada Guadeloupe Guam Guatemala Guernsey Guinea Guinea-Bissau Guyana Haiti Heard Island and McDonald Islands Honduras Hong Kong Hungary Iceland India Indonesia Iran Iraq Isle of Man Israel Ivory Coast Jamaica Japan Jersey Jordan Kazakhstan Kenya Kiribati Kosovo Kuwait Kyrgyzstan Lao",
+    "choices": [
+     "Your name",
+     "Your email address",
+     "Verify your email address",
+     "Your street address",
+     "Your city",
+     "ZIP",
+     "State/region",
+     "Continue",
+     "Have a coupon code?",
+     "Apply",
+     "Privacy Policy",
+     "Terms of Service"
+    ],
+    "forms": [
+     {
+      "selector": "form.pure-form.pure-form-rows",
+      "action": "",
+      "method": "",
+      "fields": [
+       {
+        "tag": "input",
+        "type": "text",
+        "name": "customer.name",
+        "label": "Your name",
+        "required": false
+       },
+       {
+        "tag": "input",
+        "type": "text",
+        "name": "",
+        "label": "Your first name",
+        "required": false
+       },
+       {
+        "tag": "input",
+        "type": "text",
+        "name": "",
+        "label": "Your last name",
+        "required": false
+       },
+       {
+        "tag": "input",
+        "type": "email",
+        "name": "customer.email",
+        "label": "Your email address",
+        "required": false
+       },
+       {
+        "tag": "input",
+        "type": "email",
+        "name": "customer.emailverify",
+        "label": "Verify your email address",
+        "required": false
+       },
+       {
+        "tag": "input",
+        "type": "text",
+        "name": "",
+        "label": "Your business name",
+        "required": false
+       },
+       {
+        "tag": "input",
+        "type": "text",
+        "name": "",
+        "label": "Your business name",
+        "required": false
+       },
+       {
+        "tag": "input",
+        "type": "text",
+        "name": "",
+        "label": "",
+        "required": false
+       },
+       {
+        "tag": "input",
+        "type": "text",
+        "name": "",
+        "label": "",
+        "required": false
+       },
+       {
+        "tag": "input",
+        "type": "text",
+        "name": "",
+        "label": "Phone no.",
+        "required": false
+       },
+       {
+        "tag": "input",
+        "type": "text",
+        "name": "",
+        "label": "Phone no.",
+        "required": false
+       },
+       {
+        "tag": "input",
+        "type": "text",
+        "name": "customer.address.line1",
+        "label": "Your street address",
+        "required": false
+       },
+       {
+        "tag": "input",
+        "type": "text",
+        "name": "customer.address.city",
+        "label": "Your city",
+        "required": false
+       },
+       {
+        "tag": "input",
+        "type": "text",
+        "name": "customer.address.zip",
+        "label": "ZIP",
+        "required": false
+       },
+       {
+        "tag": "select",
+        "type": "",
+        "name": "customer.address.country",
+        "label": "customer.address.country",
+        "required": false,
+        "options": [
+         "United States",
+         "United Kingdom",
+         "Canada",
+         "France",
+         "Germany",
+         "Spain",
+         "Italy",
+         "Ireland",
+         "Australia",
+         "New Zealand",
+         "-----------",
+         "Afghanistan"
+        ]
+       },
+       {
+        "tag": "input",
+        "type": "text",
+        "name": "customer.address.state",
+        "label": "State/region",
+        "required": false,
+        "beside": [
+         "United States United Kingdom Canada France Germany Spain Italy Ireland Australia New Zealand ----------- Afghanistan Aland Islands Albania Algeria American Samoa Andorra Angola Anguilla Antarctica Antigua and Barbuda Argentina Armenia Aruba Austria Azerbaijan Bahamas Bahrain Bangladesh Barbados Belarus Belgium Belize Benin Bermuda Bhutan Bolivia Bonaire, Saint Eustatius and Saba Bosnia and Herzegovina Botswana Bouvet Island Brazil British Indian Ocean Territory British Virgin Islands Brunei Bulgaria Burkina Faso Burundi Cambodia Cameroon Cape Verde Cayman Islands Central African Republic Chad Chile China Christmas Island Cocos Islands Colombia Comoros Cook Islands Costa Rica Croatia Cuba Curacao Cyprus Czech Republic Democratic Republic of the Congo Denmark Djibouti Dominica Dominican Republic East Timor Ecuador Egypt El Salvador Equatorial Guinea Eritrea Estonia Ethiopia Falkland Islands Faroe Islands Fiji Finland French Guiana French Polynesia French Southern Territories Gabon Gambia Georgia Ghana Gibraltar Greece Greenland Grenada Guadeloupe Guam Guatemala Guernsey Guinea Guinea-Bissau Guyana Haiti Heard Island and McDonald Islands Honduras Hong Kong Hungary Iceland India Indonesia Iran Iraq Isle of Man Israel Ivory Coast Jamaica Japan Jersey Jordan Kazakhstan Kenya Kiribati Kosovo Kuwait Kyrgyzstan Laos Latvia Lebanon Lesotho Liberia Libya Liechtenstein Lithuania Luxembourg Macao Macedonia Madagascar Malawi Malaysia Maldives Mali Malta Marshall Islands Martinique Mauritania Mauritius Mayotte Mexico Micronesia Moldova Monaco Mongolia Montenegro Montserrat Morocco Mozambique Myanmar Namibia Nauru Nepal Netherlands New Caledonia Nicaragua Niger Nigeria Niue Norfolk Island North Korea Northern Mariana Islands Norway Oman Pakistan Palau Palestinian Territory Panama Papua New Guinea Paraguay Peru Philippines Pitcairn Poland Portugal Puerto Rico Qatar Republic of the Congo Reunion Romania Russia Rwanda Saint Barthelemy Saint Helena Saint Kitts and Nevis Saint Lucia Saint Martin Saint Pierre and Miquelon Saint Vincent and the Grenadines Samoa San Marino Sao Tome and Principe Saudi Arabia Senegal Serbia Seychelles Sierra Leone Singapore Sint Maarten Slovakia Slovenia Solomon Islands Somalia South Africa South Georgia and the South Sandwich Islands South Korea South Sudan Sri Lanka Sudan Suriname Svalbard and Jan Mayen Swaziland Sweden Switzerland Syria Taiwan Tajikistan Tanzania Thailand Togo Tokelau Tonga Trinidad and Tobago Tunisia Turkmenistan Turks and Caicos Islands Tuvalu Türkiye U.S. Virgin Islands Uganda Ukraine United Arab Emirates United States Minor Outlying Islands Uruguay Uzbekistan Vanuatu Vatican Venezuela Vietnam Wallis and Futuna Western Sahara Yemen Zambia Zimbabwe"
+        ]
+       },
+       {
+        "tag": "input",
+        "type": "text",
+        "name": "",
+        "label": "ZIP",
+        "required": false
+       },
+       {
+        "tag": "select",
+        "type": "",
+        "name": "",
+        "label": "",
+        "required": false,
+        "options": [
+         "United States",
+         "United Kingdom",
+         "Canada",
+         "France",
+         "Germany",
+         "Spain",
+         "Italy",
+         "Ireland",
+         "Australia",
+         "New Zealand",
+         "-----------",
+         "Afghanistan"
+        ]
+       },
+       {
+        "tag": "input",
+        "type": "text",
+        "name": "",
+        "label": "State/region",
+        "required": false,
+        "beside": [
+         "United StatesUnited KingdomCanadaFranceGermanySpainItalyIrelandAustraliaNew Zealand-----------AfghanistanAland IslandsAlbaniaAlgeriaAmerican SamoaAndorraAngolaAnguillaAntarcticaAntigua and BarbudaArgentinaArmeniaArubaAustriaAzerbaijanBahamasBahrainBangladeshBarbadosBelarusBelgiumBelizeBeninBermudaBhutanBoliviaBonaire, Saint Eustatius and Saba Bosnia and HerzegovinaBotswanaBouvet IslandBrazilBritish Indian Ocean TerritoryBritish Virgin IslandsBruneiBulgariaBurkina FasoBurundiCambodiaCameroonCape VerdeCayman IslandsCentral African RepublicChadChileChinaChristmas IslandCocos IslandsColombiaComorosCook IslandsCosta RicaCroatiaCubaCuracaoCyprusCzech RepublicDemocratic Republic of the CongoDenmarkDjiboutiDominicaDominican RepublicEast TimorEcuadorEgyptEl SalvadorEquatorial GuineaEritreaEstoniaEthiopiaFalkland IslandsFaroe IslandsFijiFinlandFrench GuianaFrench PolynesiaFrench Southern TerritoriesGabonGambiaGeorgiaGhanaGibraltarGreeceGreenlandGrenadaGuadeloupeGuamGuatemalaGuernseyGuineaGuinea-BissauGuyanaHaitiHeard Island and McDonald IslandsHondurasHong KongHungaryIcelandIndiaIndonesiaIranIraqIsle of ManIsraelIvory CoastJamaicaJapanJerseyJordanKazakhstanKenyaKiribatiKosovoKuwaitKyrgyzstanLaosLatviaLebanonLesothoLiberiaLibyaLiechtensteinLithuaniaLuxembourgMacaoMacedoniaMadagascarMalawiMalaysiaMaldivesMaliMaltaMarshall IslandsMartiniqueMauritaniaMauritiusMayotteMexicoMicronesiaMoldovaMonacoMongoliaMontenegroMontserratMoroccoMozambiqueMyanmarNamibiaNauruNepalNetherlandsNew CaledoniaNicaraguaNigerNigeriaNiueNorfolk IslandNorth KoreaNorthern Mariana IslandsNorwayOmanPakistanPalauPalestinian TerritoryPanamaPapua New GuineaParaguayPeruPhilippinesPitcairnPolandPortugalPuerto RicoQatarRepublic of the CongoReunionRomaniaRussiaRwandaSaint BarthelemySaint HelenaSaint Kitts and NevisSaint LuciaSaint MartinSaint Pierre and MiquelonSaint Vincent and the GrenadinesSamoaSan MarinoSao Tome and PrincipeSaudi ArabiaSenegalSerbiaSeychellesSierra LeoneSingaporeSint MaartenSlovakiaSloveniaSolomon IslandsSomaliaSouth AfricaSouth Georgia and the South Sandwich IslandsSouth KoreaSouth SudanSri LankaSudanSurinameSvalbard and Jan MayenSwazilandSwedenSwitzerlandSyriaTaiwanTajikistanTanzaniaThailandTogoTokelauTongaTrinidad and TobagoTunisiaTurkmenistanTurks and Caicos IslandsTuvaluTürkiyeU.S. Virgin IslandsUgandaUkraineUnited Arab EmiratesUnited States Minor Outlying IslandsUruguayUzbekistanVanuatuVaticanVenezuelaVietnamWallis and FutunaWestern SaharaYemenZambiaZimbabwe"
+        ]
+       },
+       {
+        "tag": "input",
+        "type": "text",
+        "name": "",
+        "label": "ZIP",
+        "required": false,
+        "beside": [
+         "United StatesUnited KingdomCanadaFranceGermanySpainItalyIrelandAustraliaNew Zealand-----------AfghanistanAland IslandsAlbaniaAlgeriaAmerican SamoaAndorraAngolaAnguillaAntarcticaAntigua and BarbudaArgentinaArmeniaArubaAustriaAzerbaijanBahamasBahrainBangladeshBarbadosBelarusBelgiumBelizeBeninBermudaBhutanBoliviaBonaire, Saint Eustatius and Saba Bosnia and HerzegovinaBotswanaBouvet IslandBrazilBritish Indian Ocean TerritoryBritish Virgin IslandsBruneiBulgariaBurkina FasoBurundiCambodiaCameroonCape VerdeCayman IslandsCentral African RepublicChadChileChinaChristmas IslandCocos IslandsColombiaComorosCook IslandsCosta RicaCroatiaCubaCuracaoCyprusCzech RepublicDemocratic Republic of the CongoDenmarkDjiboutiDominicaDominican RepublicEast TimorEcuadorEgyptEl SalvadorEquatorial GuineaEritreaEstoniaEthiopiaFalkland IslandsFaroe IslandsFijiFinlandFrench GuianaFrench PolynesiaFrench Southern TerritoriesGabonGambiaGeorgiaGhanaGibraltarGreeceGreenlandGrenadaGuadeloupeGuamGuatemalaGuernseyGuineaGuinea-BissauGuyanaHaitiHeard Island and McDonald IslandsHondurasHong KongHungaryIcelandIndiaIndonesiaIranIraqIsle of ManIsraelIvory CoastJamaicaJapanJerseyJordanKazakhstanKenyaKiribatiKosovoKuwaitKyrgyzstanLaosLatviaLebanonLesothoLiberiaLibyaLiechtensteinLithuaniaLuxembourgMacaoMacedoniaMadagascarMalawiMalaysiaMaldivesMaliMaltaMarshall IslandsMartiniqueMauritaniaMauritiusMayotteMexicoMicronesiaMoldovaMonacoMongoliaMontenegroMontserratMoroccoMozambiqueMyanmarNamibiaNauruNepalNetherlandsNew CaledoniaNicaraguaNigerNigeriaNiueNorfolk IslandNorth KoreaNorthern Mariana IslandsNorwayOmanPakistanPalauPalestinian TerritoryPanamaPapua New GuineaParaguayPeruPhilippinesPitcairnPolandPortugalPuerto RicoQatarRepublic of the CongoReunionRomaniaRussiaRwandaSaint BarthelemySaint HelenaSaint Kitts and NevisSaint LuciaSaint MartinSaint Pierre and MiquelonSaint Vincent and the GrenadinesSamoaSan MarinoSao Tome and PrincipeSaudi ArabiaSenegalSerbiaSeychellesSierra LeoneSingaporeSint MaartenSlovakiaSloveniaSolomon IslandsSomaliaSouth AfricaSouth Georgia and the South Sandwich IslandsSouth KoreaSouth SudanSri LankaSudanSurinameSvalbard and Jan MayenSwazilandSwedenSwitzerlandSyriaTaiwanTajikistanTanzaniaThailandTogoTokelauTongaTrinidad and TobagoTunisiaTurkmenistanTurks and Caicos IslandsTuvaluTürkiyeU.S. Virgin IslandsUgandaUkraineUnited Arab EmiratesUnited States Minor Outlying IslandsUruguayUzbekistanVanuatuVaticanVenezuelaVietnamWallis and FutunaWestern SaharaYemenZambiaZimbabwe"
+        ]
+       },
+       {
+        "tag": "select",
+        "type": "",
+        "name": "",
+        "label": "",
+        "required": false,
+        "options": [
+         "United States",
+         "United Kingdom",
+         "Canada",
+         "France",
+         "Germany",
+         "Spain",
+         "Italy",
+         "Ireland",
+         "Australia",
+         "New Zealand",
+         "-----------",
+         "Afghanistan"
+        ]
+       },
+       {
+        "tag": "input",
+        "type": "text",
+        "name": "",
+        "label": "EU VAT number (Optional)",
+        "required": false,
+        "beside": [
+         "Apply"
+        ]
+       },
+       {
+        "tag": "input",
+        "type": "checkbox",
+        "name": "",
+        "label": "",
+        "required": false
+       },
+       {
+        "tag": "input",
+        "type": "checkbox",
+        "name": "",
+        "label": "",
+        "required": false
+       },
+       {
+        "tag": "input",
+        "type": "checkbox",
+        "name": "",
+        "label": "",
+        "required": false
+       }
+      ],
+      "submit": null
+     },
+     {
+      "selector": "form#form-pyop.pure-form",
+      "action": "",
+      "method": "",
+      "fields": [
+       {
+        "tag": "input",
+        "type": "number",
+        "name": "",
+        "label": "0",
+        "required": false,
+        "min": "0"
+       }
+      ],
+      "submit": null
+     },
+     {
+      "selector": "form.pure-form.form",
+      "action": "",
+      "method": "",
+      "fields": [],
+      "submit": null
+     },
+     {
+      "selector": "form.externalfield.coupon",
+      "action": "",
+      "method": "",
+      "fields": [
+       {
+        "tag": "input",
+        "type": "text",
+        "name": "",
+        "label": "Coupon code",
+        "required": false,
+        "beside": [
+         "Apply"
+        ]
+       }
+      ],
+      "submit": "Apply"
+     }
+    ],
+    "frames": [
+     "https://js.stripe.com/v3/controller-with-preconnect-b2175b0be9a2976323bd24afdb771c88.html#__shared_params__[version]=v3&__shared_params__[light_experiment_assignments]=%7B%22token%22%3A%223205c091-26e",
+     "https://js.stripe.com/v3/payment-request-inner-google-pay-b2bfd9fa638292252b99ef04baa5d3b2.html#__shared_params__[version]=v3&__shared_params__[light_experiment_assignments]=%7B%22token%22%3A%223205c0",
+     "https://js.stripe.com/v3/elements-inner-accessory-target-67afc51b96af6e4419a3918741f62eec.html#__shared_params__[version]=v3&__shared_params__[light_experiment_assignments]=%7B%22token%22%3A%223205c09",
+     "https://www.recaptcha.net/recaptcha/api2/anchor?ar=1&k=6Ld3SYEtAAAAAIMGVwgmy3-SmbI9pt6JQ8R7mpYX&co=aHR0cHM6Ly9qb2FubmFiYXVlcnNhdmFnZS50aHJpdmVjYXJ0LmNvbTo0NDM.&hl=en&v=iIMlVqyIGPIhVKfa-y7tyNNN&size=in",
+     "https://pay.google.com/gp/p/ui/payframe?origin=https%3A%2F%2Fjs.stripe.com&mid=&expids=106894903%2C107076318%2C106943270%2C106943272%2C107012411%2C107082944%2C106971063%2C106908372%2C106846844%2C10694",
+     "https://www.paypal.com/smart/buttons?style.label=buynow&style.layout=vertical&style.color=gold&style.shape=rect&style.tagline=false&style.menuPlacement=below&style.shouldApplyRebrandedStyles=false&sty"
+    ]
+   }
+  },
+  {
+   "page": "the-brat-the-dom",
+   "text": "Tickets",
+   "href": "https://joannabauersavage.thrivecart.com/brat-and-the-dom/",
+   "step": {
+    "url": "https://joannabauersavage.thrivecart.com/brat-and-the-dom/",
+    "title": "",
+    "heading": "",
+    "text": "Sorry this event is sold out. Join my Telegram group https://t.me/+5bB3e1GxVQUzMzYy to keep up to date, get special offers and hope to see you at one soon! Joanna",
+    "choices": [],
+    "forms": [],
+    "frames": []
+   }
+  },
+  {
+   "page": "pre-and-perimenopause-workshop",
+   "text": "Reserve your space here",
+   "href": "https://www.eventbrite.de/e/embracing-change-tickets-1338496552219?utm-campaign=social&utm-content=attendeeshare&utm-medium=discovery&utm-term=listing&utm-source=cp&aff=ebdsshcopyurl",
+   "step": {
+    "url": "https://www.eventbrite.de/e/embracing-change-tickets-1338496552219?utm-campaign=social&utm-content=attendeeshare&utm-medium=discovery&utm-term=listing&utm-source=cp&aff=ebdsshcopyurl",
+    "title": "Da ist leider etwas schiefgegangen.",
+    "heading": "Da ist leider etwas schiefgegangen.",
+    "text": "Eventbrite Nach Events suchen Nach Events suchen autocomplete Aktualisierungen Nach Events suchen Events erstellen Hilfe-Center Meine Tickets abrufen Anmelden Da ist leider etwas schiefgegangen. Wir können nicht finden, wonach du gesucht hast, aber wir haben andere Events, die dir gefallen könnten. Weitere Events entdecken Eventbrite Verwenden So geht's Preise Event-Blog Events Planen Konferenzmanagement-Software Eventbrite + Yoga Gemeinnützige und Spendenaktionen Tickets verkaufen Eventmanagement und -planung Online-Registrierung für Events Online-Teilnahmebestätigung Orte und Veranstalter für Musikevents Ausstattung und Personal für Events Eventbrite-Verkaufsnummer Nach Events Suchen Online-Events durchsuchen Hol dir die Eventbrite-App Mit Uns Verbinden Dieses Event melden Hilfe-Center Nutzungsbedingungen Datenschutz Datenschutzhinweis für Kalifornien Barrierefreiheit Community-Richtlinien DatenschutzeinstellungenIch möchte nicht, dass meine personenbezogenen Daten verkauft oder weitergegeben werdenDatenschutz © 2026 Eventbrite",
+    "choices": [
+     "Eventbrite",
+     "Nach Events suchen",
+     "autocomplete",
+     "Aktualisierungen",
+     "Events erstellen",
+     "Meine Tickets abrufen",
+     "Anmelden",
+     "Weitere Events entdecken",
+     "So geht's",
+     "Preise",
+     "Event-Blog",
+     "Konferenzmanagement-Software",
+     "Eventbrite + Yoga",
+     "Gemeinnützige und Spendenaktionen",
+     "Tickets verkaufen",
+     "Eventmanagement und -planung",
+     "Online-Registrierung für Events",
+     "Online-Teilnahmebestätigung",
+     "Orte und Veranstalter für Musikevents",
+     "Ausstattung und Personal für Events",
+     "Eventbrite-Verkaufsnummer",
+     "Online-Events durchsuchen",
+     "Hol dir die Eventbrite-App",
+     "Dieses Event melden",
+     "Hilfe-Center",
+     "Nutzungsbedingungen",
+     "Datenschutz",
+     "Datenschutzhinweis für Kalifornien",
+     "Barrierefreiheit",
+     "Community-Richtlinien",
+     "Datenschutzeinstellungen",
+     "Ich möchte nicht, dass meine personenbezogenen Daten verkauft oder weitergegeben werden",
+     "Eventbrite homepage"
+    ],
+    "forms": [
+     {
+      "selector": "form.SearchInput-module-scss-module__hpC2BW__searchInput--header",
+      "action": "",
+      "method": "",
+      "fields": [
+       {
+        "tag": "input",
+        "type": "search",
+        "name": "search-autocomplete-input",
+        "label": "Nach Events suchen",
+        "required": false,
+        "autocomplete": "off"
+       }
+      ],
+      "submit": null
+     }
+    ],
+    "frames": []
+   }
+  },
+  {
+   "page": "coaching",
+   "text": "Book Discovery Call",
+   "href": "https://tidycal.com/joanna5/discoverycall",
+   "step": {
+    "url": "https://tidycal.com/joanna5/discoverycall",
+    "title": "15 Minute Discovery Call With Joanna - Joanna Savage Wild Woman Reborn",
+    "heading": "15 Minute Discovery Call With Joanna",
+    "text": "Tuesday, December 15th, 2026 Joanna Bauer-Savage 15 Minute Discovery Call With Joanna 15 minutes Discovery Call You’re welcome to book a 15-minute discovery call as a gentle first meeting. This is a space to: ask any questions you may have share briefly what’s bringing you here (no need for details) get a sense of what coaching is — and what it isn’t feel into whether working together is a good fit touch on possible next steps, if it feels right No preparation needed, unless you want to — a general sense is enough. This conversation is free of charge. If you can’t find a time that works for you, you’re welcome to email me at joanna@wildwomanreborn.com. If you need to cancel or reschedule, please do so at least 24 hours in advance. Show mutual availability (+01:00) CET - Berlin December SUN MON TUE WED THU FRI SAT 29 30 DEC 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 JAN 1 2 3 4 5 6 7 8 9 Tuesday 15th 16:00 16:20 16:40 POWERED BY",
+    "choices": [
+     "Joanna Bauer-Savage",
+     "Show mutual availability",
+     "Previous month",
+     "Next month",
+     "29",
+     "30",
+     "DEC 1",
+     "2",
+     "3",
+     "4",
+     "5",
+     "6",
+     "7",
+     "8",
+     "9",
+     "10",
+     "11",
+     "12",
+     "13",
+     "14",
+     "15",
+     "16",
+     "17",
+     "18",
+     "19",
+     "20",
+     "21",
+     "22",
+     "23",
+     "24",
+     "25",
+     "26",
+     "27",
+     "28",
+     "31",
+     "JAN 1",
+     "16:00",
+     "16:20",
+     "16:40",
+     "POWERED BY"
+    ],
+    "forms": [],
+    "frames": []
+   }
+  },
+  {
+   "page": "cources",
+   "text": "Apply Here",
+   "href": "https://www.wildwomanreborn.com/application-wwr-course",
+   "step": {
+    "url": "https://www.wildwomanreborn.com/application-wwr-course",
+    "title": "Application WWR Course | Wild Woman Reborn",
+    "heading": "Application Form: Wild Woman Reborn Unleash Yourself",
+    "text": "Skip to Main Content Wild Woman Reborn Home Coaching Events Online About Application Form: Wild Woman Reborn Unleash Yourself I am excited that you are interested in journeying together in the Wild Woman Reborn Unleash Yourself Course! This is my absolute favourite course and a culmination of the most potent tools and wisdom I have learnt and gathered over the years. I cannot wait to journey and share with you. We will be creating a container for deep transformation and the formation of lifelong friendships with a small group of highly aligned women. ​ Please complete the form below. I will then get in touch with you per email to organise a free and non-binding zoom call to get to know you better, tell you more about the course, answer any questions and see if it's a good fit. First name* Last name* Email* Phone* City/Time Zone* Short answer* Have you worked with me before* Yes No This course is held in English. Please confirm your English is at a level that you can fully participate in the course.* What is drawing you to this work? * Submit Wild Woman Reborn Coaching Events Courses Women's Circle About Joanna Bauer-Savage Contact Joanna Bauer-Savage Email: joanna@wildwomanreborn.com Legal Impressum Terms of Use Privacy Policy Medical Disclaimer Link to medical website: https://joannabauersavage.com © 2026 Wild Woman Reborn. All rights reserved. We use cookies on our website to see how you interact with it. By accepting, you agree to our use of such cookies.Privacy Policy Set",
+    "choices": [
+     "Wild Woman",
+     "Reborn",
+     "Threads",
+     "Instagram",
+     "Facebook",
+     "Home",
+     "Coaching",
+     "Events",
+     "More Events pages",
+     "Online",
+     "About",
+     "First name*",
+     "Last name*",
+     "Email*",
+     "Phone*",
+     "Phone. Phone. Select a country code",
+     "City/Time Zone*",
+     "Short answer*",
+     "Yes",
+     "No",
+     "This course is held in English. Please confirm your English is at a level that you can fully partici",
+     "What is drawing you to this work? *",
+     "Submit",
+     "Courses",
+     "Women's Circle",
+     "Joanna",
+     "joanna@wildwomanreborn.com",
+     "Impressum",
+     "Terms of Use",
+     "Privacy Policy",
+     "Medical Disclaimer",
+     "Link to medical website: https://joannabauersavage.com",
+     "Settings",
+     "Decline All",
+     "Accept",
+     "Close"
+    ],
+    "forms": [
+     {
+      "selector": "form#form-784fbe55-7dbb-45f0-90c3-cc7da01d4630",
+      "action": "",
+      "method": "",
+      "fields": [
+       {
+        "tag": "input",
+        "type": "text",
+        "name": "",
+        "label": "First name",
+        "required": true,
+        "autocomplete": "given-name"
+       },
+       {
+        "tag": "input",
+        "type": "text",
+        "name": "",
+        "label": "Last name",
+        "required": true,
+        "autocomplete": "family-name"
+       },
+       {
+        "tag": "input",
+        "type": "email",
+        "name": "",
+        "label": "Email",
+        "required": true,
+        "autocomplete": "email"
+       },
+       {
+        "tag": "input",
+        "type": "phone",
+        "name": "",
+        "label": "Phone. Phone",
+        "required": true,
+        "autocomplete": "tel",
+        "inputmode": "tel",
+        "beside": [
+         "Phone. Phone. Select a country code"
+        ]
+       },
+       {
+        "tag": "input",
+        "type": "text",
+        "name": "",
+        "label": "City/Time Zone",
+        "required": true,
+        "autocomplete": "street-address"
+       },
+       {
+        "tag": "input",
+        "type": "text",
+        "name": "",
+        "label": "Short answer",
+        "required": true
+       },
+       {
+        "tag": "input",
+        "type": "checkbox",
+        "name": "Have you worked with me before",
+        "label": "Yes",
+        "required": false
+       },
+       {
+        "tag": "input",
+        "type": "checkbox",
+        "name": "Have you worked with me before",
+        "label": "No",
+        "required": false
+       },
+       {
+        "tag": "button",
+        "type": "button",
+        "name": "",
+        "label": "This course is held in English. Please confirm your English is at a level that you can fully participate in the course.",
+        "required": false
+       },
+       {
+        "tag": "textarea",
+        "type": "",
+        "name": "",
+        "label": "What is drawing you to this work? ",
+        "required": true
+       }
+      ],
+      "submit": "Submit"
+     }
+    ],
+    "frames": []
+   }
+  },
+  {
+   "page": "the-brat-the-dom-switch",
+   "text": "Tickets",
+   "href": "https://joannabauersavage.thrivecart.com/the-brat-and-the-dom-switch/",
+   "step": {
+    "url": "https://joannabauersavage.thrivecart.com/the-brat-and-the-dom-switch/",
+    "title": "",
+    "heading": "",
+    "text": "Wild Woman Reborn The Brat & The Dom: SWITCH Contact information Billing address United States United Kingdom Canada France Germany Spain Italy Ireland Australia New Zealand ----------- Afghanistan Aland Islands Albania Algeria American Samoa Andorra Angola Anguilla Antarctica Antigua and Barbuda Argentina Armenia Aruba Australia Austria Azerbaijan Bahamas Bahrain Bangladesh Barbados Belarus Belgium Belize Benin Bermuda Bhutan Bolivia Bonaire, Saint Eustatius and Saba Bosnia and Herzegovina Botswana Bouvet Island Brazil British Indian Ocean Territory British Virgin Islands Brunei Bulgaria Burkina Faso Burundi Cambodia Cameroon Canada Cape Verde Cayman Islands Central African Republic Chad Chile China Christmas Island Cocos Islands Colombia Comoros Cook Islands Costa Rica Croatia Cuba Curacao Cyprus Czech Republic Democratic Republic of the Congo Denmark Djibouti Dominica Dominican Republic East Timor Ecuador Egypt El Salvador Equatorial Guinea Eritrea Estonia Ethiopia Falkland Islands Faroe Islands Fiji Finland France French Guiana French Polynesia French Southern Territories Gabon Gambia Georgia Germany Ghana Gibraltar Greece Greenland Grenada Guadeloupe Guam Guatemala Guernsey Guinea Guinea-Bissau Guyana Haiti Heard Island and McDonald Islands Honduras Hong Kong Hungary Iceland India Indonesia Iran Iraq Ireland Isle of Man Israel Italy Ivory Coast Jamaica Japan Jersey Jordan Kazakhstan Kenya Kiribati Kosovo Kuwait Kyrgyzstan Laos Latvia Lebanon Lesotho Liberia Libya Liechte",
+    "choices": [
+     "Selected",
+     "Credit card",
+     "PayPal",
+     "Have a coupon code?",
+     "Pay with Card"
+    ],
+    "forms": [
+     {
+      "selector": "form",
+      "action": "",
+      "method": "",
+      "fields": [
+       {
+        "tag": "input",
+        "type": "checkbox",
+        "name": "active",
+        "label": "Have a coupon code?",
+        "required": false
+       },
+       {
+        "tag": "input",
+        "type": "text",
+        "name": "coupon",
+        "label": "Coupon code",
+        "required": false
+       }
+      ],
+      "submit": null
+     }
+    ],
+    "frames": [
+     "https://js.stripe.com/v3/controller-with-preconnect-b2175b0be9a2976323bd24afdb771c88.html#__shared_params__[version]=v3&__shared_params__[light_experiment_assignments]=%7B%22token%22%3A%22390ec427-a1a",
+     "https://js.stripe.com/v3/payment-request-inner-google-pay-b2bfd9fa638292252b99ef04baa5d3b2.html#__shared_params__[version]=v3&__shared_params__[light_experiment_assignments]=%7B%22token%22%3A%22390ec4",
+     "https://js.stripe.com/v3/elements-inner-accessory-target-67afc51b96af6e4419a3918741f62eec.html#__shared_params__[version]=v3&__shared_params__[light_experiment_assignments]=%7B%22token%22%3A%22390ec42",
+     "https://pay.google.com/gp/p/ui/payframe?origin=https%3A%2F%2Fjs.stripe.com&mid=&expids=106894903%2C107076318%2C106943270%2C106943272%2C107012411%2C107082944%2C106971063%2C106908372%2C106846844%2C10694",
+     "https://js.stripe.com/v3/m-outer-0edadf75b42c6ef7240c043f3272f3f9.html#url=https%3A%2F%2Fjoannabauersavage.thrivecart.com%2Fthe-brat-and-the-dom-switch%2F&title=&referrer=&muid=NA&sid=NA&version=6&pre",
+     "https://m.stripe.network/inner.html#url=https%3A%2F%2Fjoannabauersavage.thrivecart.com%2Fthe-brat-and-the-dom-switch%2F&title=&referrer=&muid=NA&sid=NA&version=6&preview=false&__shared_params__[versio"
+    ]
+   }
+  },
+  {
+   "page": "the-trickster-temple",
+   "text": "Tickets",
+   "href": "https://joannabauersavage.thrivecart.com/the-trickster-temple/",
+   "step": {
+    "url": "https://joannabauersavage.thrivecart.com/the-trickster-temple/",
+    "title": "",
+    "heading": "",
+    "text": "Wild Woman Reborn The Trickster Temple Contact information Billing address United States United Kingdom Canada France Germany Spain Italy Ireland Australia New Zealand ----------- Afghanistan Aland Islands Albania Algeria American Samoa Andorra Angola Anguilla Antarctica Antigua and Barbuda Argentina Armenia Aruba Australia Austria Azerbaijan Bahamas Bahrain Bangladesh Barbados Belarus Belgium Belize Benin Bermuda Bhutan Bolivia Bonaire, Saint Eustatius and Saba Bosnia and Herzegovina Botswana Bouvet Island Brazil British Indian Ocean Territory British Virgin Islands Brunei Bulgaria Burkina Faso Burundi Cambodia Cameroon Canada Cape Verde Cayman Islands Central African Republic Chad Chile China Christmas Island Cocos Islands Colombia Comoros Cook Islands Costa Rica Croatia Cuba Curacao Cyprus Czech Republic Democratic Republic of the Congo Denmark Djibouti Dominica Dominican Republic East Timor Ecuador Egypt El Salvador Equatorial Guinea Eritrea Estonia Ethiopia Falkland Islands Faroe Islands Fiji Finland France French Guiana French Polynesia French Southern Territories Gabon Gambia Georgia Germany Ghana Gibraltar Greece Greenland Grenada Guadeloupe Guam Guatemala Guernsey Guinea Guinea-Bissau Guyana Haiti Heard Island and McDonald Islands Honduras Hong Kong Hungary Iceland India Indonesia Iran Iraq Ireland Isle of Man Israel Italy Ivory Coast Jamaica Japan Jersey Jordan Kazakhstan Kenya Kiribati Kosovo Kuwait Kyrgyzstan Laos Latvia Lebanon Lesotho Liberia Libya Liechtenstein",
+    "choices": [
+     "Selected",
+     "Select",
+     "Credit card",
+     "PayPal",
+     "Pay with Card"
+    ],
+    "forms": [
+     {
+      "selector": "div.checkout-widget-component__content-col",
+      "action": "",
+      "method": "",
+      "fields": [
+       {
+        "tag": "input",
+        "type": "text",
+        "name": "customer.name",
+        "label": "Your name",
+        "required": false
+       },
+       {
+        "tag": "input",
+        "type": "email",
+        "name": "customer.email",
+        "label": "Your email address",
+        "required": false
+       },
+       {
+        "tag": "input",
+        "type": "text",
+        "name": "customer.address.line1",
+        "label": "Your street address",
+        "required": false
+       },
+       {
+        "tag": "input",
+        "type": "text",
+        "name": "customer.address.city",
+        "label": "Your city",
+        "required": false
+       },
+       {
+        "tag": "input",
+        "type": "text",
+        "name": "customer.address.zip",
+        "label": "ZIP",
+        "required": false
+       },
+       {
+        "tag": "select",
+        "type": "",
+        "name": "customer.address.country",
+        "label": "customer.address.country",
+        "required": false,
+        "options": [
+         "United States",
+         "United Kingdom",
+         "Canada",
+         "France",
+         "Germany",
+         "Spain",
+         "Italy",
+         "Ireland",
+         "Australia",
+         "New Zealand",
+         "-----------",
+         "Afghanistan"
+        ]
+       },
+       {
+        "tag": "input",
+        "type": "text",
+        "name": "customer.address.state",
+        "label": "State/region",
+        "required": false
+       },
+       {
+        "tag": "ul",
+        "type": "radiogroup",
+        "name": "",
+        "label": "",
+        "required": false,
+        "beside": [
+         "Selected",
+         "Select",
+         "Select"
+        ]
+       }
+      ],
+      "submit": "Pay with Card"
+     }
+    ],
+    "frames": [
+     "https://js.stripe.com/v3/controller-with-preconnect-b2175b0be9a2976323bd24afdb771c88.html#__shared_params__[version]=v3&__shared_params__[light_experiment_assignments]=%7B%22token%22%3A%22e6cbdc3e-e86",
+     "https://js.stripe.com/v3/payment-request-inner-google-pay-b2bfd9fa638292252b99ef04baa5d3b2.html#__shared_params__[version]=v3&__shared_params__[light_experiment_assignments]=%7B%22token%22%3A%22e6cbdc",
+     "https://js.stripe.com/v3/elements-inner-accessory-target-67afc51b96af6e4419a3918741f62eec.html#__shared_params__[version]=v3&__shared_params__[light_experiment_assignments]=%7B%22token%22%3A%22e6cbdc3",
+     "https://pay.google.com/gp/p/ui/payframe?origin=https%3A%2F%2Fjs.stripe.com&mid=&expids=106894903%2C107076318%2C106943270%2C106943272%2C107012411%2C107082944%2C106971063%2C106908372%2C106846844%2C10694",
+     "https://js.stripe.com/v3/m-outer-0edadf75b42c6ef7240c043f3272f3f9.html#url=https%3A%2F%2Fjoannabauersavage.thrivecart.com%2Fthe-trickster-temple%2F&title=&referrer=&muid=NA&sid=NA&version=6&preview=fa",
+     "https://m.stripe.network/inner.html#url=https%3A%2F%2Fjoannabauersavage.thrivecart.com%2Fthe-trickster-temple%2F&title=&referrer=&muid=NA&sid=NA&version=6&preview=false&__shared_params__[version]=v3"
+    ]
+   }
+  },
+  {
+   "page": "newsletter-submission",
+   "text": "HERE",
+   "href": "https://docs.google.com/document/d/1f-muuEAH2boCo_sry3MNsLRbbDJA3xQdNhaVLHBWE8U/edit?usp=sharing",
+   "step": {
+    "url": "https://docs.google.com/document/d/1f-muuEAH2boCo_sry3MNsLRbbDJA3xQdNhaVLHBWE8U/edit?tab=t.0",
+    "title": "Values Tool - Google Docs",
+    "heading": "",
+    "text": "Values Tool Bearbeitungszugriff anfordern Teilen Anmelden DateiBearbeitenAnsichtToolsHilfe Dokumenttabs Tab 1 Überschriften, die Sie dem Dokument hinzufügen, werden hier angezeigt. Screenreader-Unterstützung aktivieren Drücken Sie zum Aktivieren des Screenreaders ⌘+Wahltaste+Z. Informationen zu Tastaturkürzeln erhalten Sie, indem Sie ⌘Schrägstrich drücken. Banner ausgeblendet",
+    "choices": [
+     "Google Docs-Startbildschirm",
+     "Dokumentstatus: In Google Drive gespeichert.",
+     "Bearbeitungszugriff anfordern",
+     "Teilen",
+     "Aktionen für die schnelle Freigabe",
+     "Anmelden",
+     "Tabs und Gliederungen ausblenden",
+     "Zurück",
+     "Tab-Optionen",
+     "Screenreader-Unterstützung aktivieren"
+    ],
+    "forms": [
+     {
+      "selector": "div.docs-title-outer.docs-title-inline-rename",
+      "action": "",
+      "method": "",
+      "fields": [
+       {
+        "tag": "input",
+        "type": "text",
+        "name": "",
+        "label": "Values Tool",
+        "required": false,
+        "autocomplete": "off"
+       },
+       {
+        "tag": "div",
+        "type": "checkbox",
+        "name": "",
+        "label": "Stern",
+        "required": false,
+        "beside": [
+         "Sicherheitseinschränkungen",
+         "Details",
+         "Dokumentstatus: In Google Drive gespeichert."
+        ]
+       }
+      ],
+      "submit": ""
+     }
+    ],
+    "frames": [
+     "https://accounts.google.com/ServiceLogin?passive=1209600&continue=https://docs.google.com/drivesharing/clientmodel?id%3D1f-muuEAH2boCo_sry3MNsLRbbDJA3xQdNhaVLHBWE8U%26foreignService%3Dkix%26authuser%3",
+     "https://contacts.google.com/widget/hovercard/v/2?theme=light&origin=https%3A%2F%2Fdocs.google.com&usegapi=1&jsh=m%3B%2F_%2Fscs%2Fabc-static%2F_%2Fjs%2Fk%3Dgapi.lb.en.smUXTMp7CeY.O%2Fd%3D1%2Frs%3DAHpOo"
+    ]
+   }
+  }
+ ],
+ "interactions": [
+  {
+   "page": "hedonism",
+   "kind": "open",
+   "what": "a \"Events\"",
+   "navigatesTo": "https://www.wildwomanreborn.com/events",
+   "changes": {}
+  },
+  {
+   "page": "index",
+   "kind": "open",
+   "what": "div \"image\"",
+   "error": "click: Timeout 3000ms exceeded."
+  },
+  {
+   "page": "application-wwr-course",
+   "kind": "open",
+   "what": "button \"Phone. Phone. Select a country code\"",
+   "expanded": "false",
+   "textAdded": 19,
+   "pictures": [
+    "interactions/application-wwr-course-open-9-before.jpg",
+    "interactions/application-wwr-course-open-9-after.jpg"
+   ],
+   "changes": {
+    "opacity": [
+     "1",
+     "0.7"
+    ]
+   }
+  },
+  {
+   "page": "application-wwr-course",
+   "kind": "open",
+   "what": "button \"This course is held in English. Please confirm your English \"",
+   "expanded": "false",
+   "textAdded": 22,
+   "pictures": [
+    "interactions/application-wwr-course-open-10-before.jpg",
+    "interactions/application-wwr-course-open-10-after.jpg"
+   ],
+   "changes": {
+    "color": [
+     "rgb(255, 255, 255)",
+     "rgb(46, 46, 46)"
+    ],
+    "boxShadow": [
+     "rgb(255, 255, 255) 0px 0px 0px 0px",
+     "rgb(46, 46, 46) 0px 0px 0px 0px"
+    ],
+    "borderColor": [
+     "rgba(46, 46, 46, 0.6)",
+     "rgb(46, 46, 46)"
+    ],
+    "outlineColor": [
+     "rgb(255, 255, 255)",
+     "rgb(46, 46, 46)"
+    ]
+   }
+  }
+ ],
+ "motion": [
+  {
+   "example": "div.uZIV9d",
+   "transition": "all 0.3s ease",
+   "count": 6
+  },
+  {
+   "example": "p#comp-k0xulqjf0label.wGxoBM",
+   "transition": "color 0.4s ease",
+   "count": 18
+  },
+  {
+   "example": "a.StylableButton2545352419__root.StylableButton2545352419__forcedColorsBackground",
+   "transition": "all, visibility 0.2s, 0s ease, ease",
+   "count": 16
+  },
+  {
+   "example": "a.twJknM.wixui-button",
+   "transition": "border-color, background-color 0.4s, 0.4s ease, ease",
+   "count": 12
+  },
+  {
+   "example": "div#comp-mduwgylv.W4V2qg.comp-mduwgylv",
+   "transition": "all, visibility 0.4s, 0s ease-in-out, ease",
+   "count": 3
+  },
+  {
+   "example": "div#pgicb63c297982c42bb8444d2c5527569bf_0.gallery-item-container.item-container-regular",
+   "transition": "opacity 0.2s ease",
+   "count": 8
+  },
+  {
+   "example": "div.gxfE2f.SaKXSA",
+   "transition": "background-color 0.2s ease",
+   "count": 2
+  },
+  {
+   "example": "div.R3T5fG.sSRlWp",
+   "transition": "opacity, visibility 0.2s, 0.2s ease, ease",
+   "count": 2
+  },
+  {
+   "example": "div.PK6KmO",
+   "transition": "transform 0.1s cubic-bezier(0, 0, 0.2, 1)",
+   "count": 3
+  },
+  {
+   "example": "div.eVHV0E.Y5Hgwh",
+   "transition": "width 0.2s ease",
+   "count": 2
+  },
+  {
+   "example": "div.c7wdfB",
+   "transition": "opacity, width 0.2s, 0.2s ease, ease",
+   "count": 1
+  },
+  {
+   "example": "button.E0oc0L.f6aTAZ",
+   "transition": "transform 0.2s ease",
+   "count": 4
+  },
+  {
+   "example": "div.rlGMfj.wPvFJc",
+   "animation": "xQS541 1s infinite",
+   "count": 1
+  },
+  {
+   "example": "div#comp-m6gidpj6.N8MGzv._v6ohL",
+   "animation": "motion-fadeIn, motion-expandIn 1.2s, 1.2s 1, 1",
+   "count": 1
+  },
+  {
+   "example": "div#comp-mkwjax2f1.N8MGzv._v6ohL",
+   "animation": "motion-fadeIn 1.2s 1",
+   "count": 5
+  },
+  {
+   "example": "div.gallery-item-hover.fullscreen-enabled",
+   "transition": "filter, opacity 0.4s, 0.4s ease, ease",
+   "count": 8
+  },
+  {
+   "example": "div.sbSf9lT.s__83ZV08",
+   "transition": "background-color, border-color, border-width, border-radius 0.2s, 0.2s, 0.2s, 0.2s linear, linear, linear, linear",
+   "count": 2
+  },
+  {
+   "example": "span.swQcdFl",
+   "transition": "border-color, border-width, border-radius 0.2s, 0.2s, 0.2s linear, linear, linear",
+   "count": 2
+  },
+  {
+   "example": "div.sWxB8IK",
+   "transition": "color 0.2s linear",
+   "count": 2
+  },
+  {
+   "example": "button#label-for-id_-20401.sSDugAA.sCHd9ym",
+   "transition": "background-color, border-color, color, border-width 0.2s, 0.2s, 0.2s, 0.2s ease-in-out, ease-in-out, ease-in-out, ease-in-out",
+   "count": 2
+  },
+  {
+   "example": "svg",
+   "transition": "color 0.2s ease-in-out",
+   "count": 1
+  },
+  {
+   "example": "div",
+   "transition": "opacity 0.35s ease-in-out",
+   "count": 1
+  }
+ ],
+ "frames": [],
+ "scriptErrors": [],
+ "redirects": [
+  {
+   "page": "lifecoaching",
+   "from": [
+    "https://www.wildwomanreborn.com/lifecoaching"
+   ]
+  }
+ ]
+}

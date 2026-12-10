@@ -60,6 +60,8 @@ const UA =
 
 // ---------------------------------------------------------------- pages
 const BUSY = new Set([429, 503])
+/** The pages the last `pages()` call found in the site's sitemap(s), for `capture` to write as sitemap.txt. */
+let sitemapListed = []
 /** The site's page list: sitemap(s), then same-site links, on the host the address lands on (a bare domain that moves to www). */
 export async function pages(root) {
   let landed = root
@@ -74,7 +76,8 @@ export async function pages(root) {
   } catch {}
   const base = new URL(landed).origin
   const seen = new Set(),
-    out = []
+    out = [],
+    inSitemap = new Set()
   // a shop's cart and checkout links start an order when opened: never a page to capture (CHANGES_STATE)
   // a CMS's own machinery (its API, feeds, uploads and admin) and files of any kind are not pages
   const MACHINERY =
@@ -97,6 +100,7 @@ export async function pages(root) {
           seen.add(k)
           out.push(k)
         }
+        return k
       }
     } catch {}
   }
@@ -136,9 +140,14 @@ export async function pages(root) {
     // a sitemap index may name its parts with a query (a shop's `sitemap_products_1.xml?from=1&amp;to=9`)
     for (const l of x.matchAll(/<loc>\s*([^<\s]+)\s*<\/loc>/g)) {
       const loc = l[1].replace(/&amp;/g, '&')
-      ;(/\.xml(\?|$)/i.test(loc) ? maps : { push: add }).push(loc)
+      if (/\.xml(\?|$)/i.test(loc)) maps.push(loc)
+      else {
+        const listed = add(loc)
+        if (listed) inSitemap.add(listed)
+      }
     }
   }
+  sitemapListed = [...inSitemap]
   // the sitemap is the list; internal links catch what it misses. Only what answers with HTML is a page: a feed, an API
   // answer, a redirect off the site or a download linked from a page is not captured as one.
   // Eight at a time: the page list is what the capture writes first, and a site of a hundred links is read in seconds.
@@ -2529,6 +2538,9 @@ export async function capture(out, urls, vps, tiles, jobs = 4, opts = {}) {
   // the browser's profile, caches and sockets are not part of the reference: left here they are committed with it
   rmSync(resolve(out, '.browser'), { recursive: true, force: true })
   writeFileSync(join(out, 'capture.json'), JSON.stringify(index, null, 1))
+  // what the sitemap listed, so a check can tell a page list that lost pages from one that never had them
+  if (sitemapListed.length)
+    writeFileSync(join(out, 'sitemap.txt'), `${sitemapListed.join('\n')}\n`)
   writeReferenceManifest(out, urls)
   const got = opts.pictures === false ? null : await downloadPictures(out, opts)
   // What the pages say, as data to import; a capture stays whole if this one step fails.
