@@ -25,6 +25,7 @@ import { resolveProviderModules } from './provider-modules-option.js'
 import { resolveEsmOnlyEntry } from '../../utils/resolve-esm-entry.js'
 import {
   assertFrontendSupported,
+  embedWhereProviderOnlyEmbeds,
   backendState,
   buildBackend,
   NOTHING_TO_DEPLOY,
@@ -32,6 +33,7 @@ import {
   planFrontendDeploys,
   resultFileFor,
   type BackendDeploy,
+  type FrontendDeploy,
 } from './deploy-backends.js'
 
 // A bundler reads anything not starting with `./` or `../` as a bare package
@@ -451,21 +453,28 @@ export const deployApply = pikkuSessionlessFunc<
       platformServices,
       logger
     )
-    const frontends = planFrontendDeploys(
+    const frontends: FrontendDeploy[] = []
+    const frontendProviders = new Map<string, ProviderAdapter>()
+    for (const planned of planFrontendDeploys(
       config,
       { provider: data?.provider },
       backends
-    )
-    const frontendProviders = new Map<string, ProviderAdapter>()
-    for (const frontend of frontends) {
+    )) {
       const provider =
-        [...providers.values()].find((p) => p.name === frontend.providerName) ??
-        (await resolveProvider(config, frontend.providerName, {
+        [...providers.values()].find((p) => p.name === planned.providerName) ??
+        (await resolveProvider(config, planned.providerName, {
           projectDir,
           nativeSidecars: nativeSidecars(config.frontends),
           providerModules,
         }))
+      const frontend = embedWhereProviderOnlyEmbeds(
+        planned,
+        provider,
+        config.frontends,
+        logger
+      )
       assertFrontendSupported(frontend, provider)
+      frontends.push(frontend)
       frontendProviders.set(frontend.name, provider)
     }
     const unfilteredState = fromPlan ? undefined : await getInspectorState(true)

@@ -19,6 +19,7 @@ import { platformServicesPerBackend } from '../../deploy/platform-services.js'
 import { resolveProviderModules } from './provider-modules-option.js'
 import {
   assertFrontendSupported,
+  embedWhereProviderOnlyEmbeds,
   backendState,
   buildBackend,
   NOTHING_TO_DEPLOY,
@@ -131,7 +132,15 @@ export const deployPlan = pikkuSessionlessFunc<
           projectDir,
           providerModules,
         }))
-      assertFrontendSupported(frontend, provider)
+      assertFrontendSupported(
+        embedWhereProviderOnlyEmbeds(
+          frontend,
+          provider,
+          config.frontends,
+          logger
+        ),
+        provider
+      )
     }
     const unfilteredState = await getInspectorState(true)
     const projectId = await resolveProjectId(projectDir)

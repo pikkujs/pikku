@@ -5,7 +5,10 @@ import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { after, test } from 'node:test'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { withCodegenLock } from '../../src/utils/codegen-lock.js'
+import {
+  CODEGEN_LOCK_PARENT_ENV,
+  withCodegenLock,
+} from '../../src/utils/codegen-lock.js'
 
 const logger = { info() {} } as any
 
@@ -73,4 +76,23 @@ test('other output directories do not wait', async () => {
   await withCodegenLock(logger, outDir(), async () => {})
   holder.kill('SIGKILL')
   await withCodegenLock(logger, dir, async () => {})
+})
+
+test('a pass its parent run started works inside the parent lock instead of waiting on it', async () => {
+  const dir = outDir()
+  const parent = sleeper()
+  holdLock(dir, parent.pid)
+  process.env[CODEGEN_LOCK_PARENT_ENV] = String(parent.pid)
+  try {
+    const ran = await Promise.race([
+      withCodegenLock(logger, dir, async () => true),
+      sleep(2000).then(() => false),
+    ])
+    assert.equal(ran, true)
+    // The lock is the parent's: the pass leaves it in place.
+    assert.equal(existsSync(lockOf(dir)), true)
+  } finally {
+    delete process.env[CODEGEN_LOCK_PARENT_ENV]
+    parent.kill()
+  }
 })

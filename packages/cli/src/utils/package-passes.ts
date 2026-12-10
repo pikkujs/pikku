@@ -3,6 +3,7 @@ import {
   resolvePikkuCli,
 } from '../deploy/codegen/per-unit-codegen.js'
 import { ROOT_CONFIG_ENV } from './project-packages.js'
+import { CODEGEN_LOCK_PARENT_ENV } from './codegen-lock.js'
 
 /**
  * A pass over an addon or the main package is its own `pikku all` or `pikku bootstrap`,
@@ -80,6 +81,8 @@ export const runPikkuPackagePasses = async (
         timeoutMs: 0,
         env: {
           [PACKAGE_PASS_ENV]: '1',
+          // The pass runs inside this run's lock: it must not wait on it.
+          [CODEGEN_LOCK_PARENT_ENV]: String(process.pid),
           ...(pkg.rootConfig && { [ROOT_CONFIG_ENV]: pkg.rootConfig }),
         },
       })

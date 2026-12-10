@@ -132,6 +132,45 @@ export const planFrontendDeploys = (
 }
 
 /**
+ * A provider that hosts frontends only inside a backend's bundle (standalone:
+ * one binary, no `deployFrontend`) takes a frontend that does not set `serve`
+ * by embedding it, as if it set `serve: {}`. Without this the starter's own
+ * frontend (`kind: "ssr"`, `deploy: true`, no `serve`, deployed on its own to
+ * Cloudflare) stopped every standalone build, so a project made from it could
+ * not pass `pikku ci -p standalone` (DEV-247).
+ *
+ * Only when no frontend already sets `serve`: a pikku server serves one
+ * frontend, and the one the project chose wins. The resolved config is updated
+ * too, because the backend build embeds whatever `servedFrontend` names.
+ */
+// knowledge: decisions/an-embed-only-provider-embeds-a-frontend-that-sets-no-serve.md
+export const embedWhereProviderOnlyEmbeds = (
+  frontend: FrontendDeploy,
+  provider: ProviderAdapter,
+  frontends: FrontendsConfig['frontends'],
+  logger?: Pick<Logger, 'info'>
+): FrontendDeploy => {
+  const support = provider.frontends
+  if (
+    frontend.embedded ||
+    !support?.embedded ||
+    !support.kinds.includes(frontend.kind) ||
+    typeof provider.deployFrontend === 'function'
+  ) {
+    return frontend
+  }
+  const config = frontends?.[frontend.name]
+  if (!config || Object.values(frontends ?? {}).some((f) => f?.serve)) {
+    return frontend
+  }
+  config.serve = { urlPrefix: '/', spaFallback: frontend.kind !== 'ssr' }
+  logger?.info(
+    `Frontend '${frontend.name}' is embedded in the backend's bundle: provider '${provider.name}' hosts frontends only that way.`
+  )
+  return { ...frontend, embedded: true }
+}
+
+/**
  * Throws unless the provider can host this frontend. Runs before any build so a
  * deploy that cannot ship a frontend fails with nothing built.
  */
