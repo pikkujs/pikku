@@ -16,6 +16,7 @@ import { join } from 'node:path'
 import {
   ciEnv,
   ciPlatformServices,
+  ciProviderModules,
   ciStageCommand,
   CI_AUDIT_THRESHOLD,
   worktreeOwnsDatabase,
@@ -49,6 +50,7 @@ const ciRun = (overrides: Partial<CiRun> = {}): CiRun => ({
   secretsSet: false,
   skipDeployChecks: false,
   platformServices: [],
+  providerModules: [],
   stateDir: join(dir, 'state'),
   configFile: join(dir, 'pikku.config.json'),
   outDir: join(dir, '.pikku'),
@@ -296,6 +298,50 @@ describe('ciStageCommand', () => {
     ])
     assert.ok(!apply.includes('--platformServices'))
     assert.equal(plan.at(-1), `--config=${run.configFile}`)
+  })
+
+  test('the host provider modules reach the plan and apply stages, before --fromPlan', () => {
+    const run = ciRun({
+      provider: 'cloudflare',
+      providerModules: ['cloudflare=/opt/host/deploy-cloudflare/index.js'],
+    })
+    const plan = ciStageCommand('plan', run).args
+    const apply = ciStageCommand('apply', run).args
+    for (const args of [plan, apply]) {
+      const at = args.indexOf('--providerModules')
+      assert.ok(at > 0)
+      assert.equal(
+        args[at + 1],
+        'cloudflare=/opt/host/deploy-cloudflare/index.js'
+      )
+    }
+    assert.ok(apply.indexOf('--providerModules') < apply.indexOf('--fromPlan'))
+    assert.ok(!ciStageCommand('audit', run).args.includes('--providerModules'))
+  })
+
+  test('a provider module outside the project stays absolute, one inside moves into the worktree, a package is kept', () => {
+    const moved = (path: string) => path.replace('/project', '/wt/project')
+    assert.deepEqual(
+      ciProviderModules(
+        [
+          'cloudflare=/opt/host/index.js',
+          'azure=./src/deploy-azure.js',
+          'standalone=@vendor/deploy-standalone',
+        ],
+        '/project',
+        moved
+      ),
+      [
+        'cloudflare=/opt/host/index.js',
+        'azure=/wt/project/src/deploy-azure.js',
+        'standalone=@vendor/deploy-standalone',
+      ]
+    )
+    assert.deepEqual(ciProviderModules(undefined, '/project', moved), [])
+    assert.throws(
+      () => ciProviderModules(['cloudflare'], '/project', moved),
+      /must be <provider>=<package or path>/
+    )
   })
 
   test('a host path outside the project stays absolute, one inside moves into the worktree, a package is kept', () => {

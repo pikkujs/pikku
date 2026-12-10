@@ -16,6 +16,7 @@ import {
   resolveBuildPlatformServices,
 } from './platform-services-option.js'
 import { platformServicesPerBackend } from '../../deploy/platform-services.js'
+import { resolveProviderModules } from './provider-modules-option.js'
 import {
   assertFrontendSupported,
   embedWhereProviderOnlyEmbeds,
@@ -77,6 +78,7 @@ export const deployPlan = pikkuSessionlessFunc<
     backend?: string
     debugArtifacts?: boolean
     platformServices?: string[]
+    providerModules?: string[]
   },
   void
 >({
@@ -87,6 +89,10 @@ export const deployPlan = pikkuSessionlessFunc<
       projectDir
     )
     await assertPlatformServicesExports(platformServices)
+    const providerModules = resolveProviderModules(
+      data?.providerModules,
+      projectDir
+    )
     const backends = planBackendDeploys(config, {
       backend: data?.backend,
       provider: data?.provider,
@@ -106,6 +112,7 @@ export const deployPlan = pikkuSessionlessFunc<
       const provider = await resolveProvider(config, backend.providerName, {
         projectDir,
         platformServices,
+        providerModules,
       })
       providers.set(backend.name, provider)
     }
@@ -121,7 +128,10 @@ export const deployPlan = pikkuSessionlessFunc<
     )) {
       const provider =
         [...providers.values()].find((p) => p.name === frontend.providerName) ??
-        (await resolveProvider(config, frontend.providerName, { projectDir }))
+        (await resolveProvider(config, frontend.providerName, {
+          projectDir,
+          providerModules,
+        }))
       assertFrontendSupported(
         embedWhereProviderOnlyEmbeds(
           frontend,

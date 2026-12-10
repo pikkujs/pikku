@@ -267,9 +267,10 @@ export class RedisWorkflowService extends PikkuWorkflowService {
     options?: {
       deterministic?: boolean
       plannedSteps?: WorkflowPlannedStep[]
+      runId?: string
     }
   ): Promise<string> {
-    const id = randomUUID()
+    const id = options?.runId ?? randomUUID()
     const now = Date.now()
 
     const key = this.runKey(id)

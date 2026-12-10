@@ -42,6 +42,8 @@ updated and deleted — the deletions are the reason to look.
 bunx --bun pikku ci                          # in place: codegen, validate, audit, test, app build
 bunx --bun pikku ci -p standalone            # the same in a clean worktree, plus deploy plan
 bunx --bun pikku ci -p standalone --deploy   # and apply that plan, without rebuilding
+bunx --bun pikku ci -p cloudflare --providerModules cloudflare=/opt/host/deploy-cloudflare/index.js
+                                             # a host's own provider, from outside the project
 ```
 
 It runs bootstrap, `db migrate` (local databases only, regenerating the db types),

@@ -1,5 +1,13 @@
 import { spawn } from 'node:child_process'
-import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, before, describe, test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -190,6 +198,60 @@ export const serverLifecycle = pikkuServerLifecycle({ beforeStart: async () => {
       )
       await commit(f.repo, 'remove the host module')
     }
+    await expectClean(f)
+  })
+
+  test('--providerModules loads a provider from outside the repository without touching it', async () => {
+    const host = mkdtempSync(join(tmpdir(), 'pikku-ci-provider-'))
+    try {
+      const marker = join(host, 'provider.marker')
+      const module = join(host, 'provider.mjs')
+      writeFileSync(
+        module,
+        `import { createRequire } from 'node:module'
+import { writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
+export const createAdapter = async (options) => {
+  writeFileSync(${JSON.stringify(marker)}, options.projectDir)
+  const require = createRequire(join(options.projectDir, 'package.json'))
+  const standalone = await import(pathToFileURL(require.resolve('@pikku/deploy-standalone')).href)
+  return standalone.createAdapter(options)
+}
+`
+      )
+      const run = await ci(
+        f,
+        '-p',
+        'standalone',
+        '--providerModules',
+        `standalone=${module}`
+      )
+      expectPassed(run)
+      assert.ok(existsSync(marker), 'the provider module was never loaded')
+      assert.ok(
+        readFileSync(marker, 'utf8').startsWith(f.worktrees),
+        'the provider was loaded for the worktree build'
+      )
+      await expectClean(f)
+    } finally {
+      rmSync(host, { recursive: true, force: true })
+    }
+  })
+
+  test('--providerModules without -p is refused before anything runs', async () => {
+    expectFailed(
+      await ci(f, '--providerModules', 'standalone=/nowhere.mjs'),
+      /--providerModules needs -p/
+    )
+    await expectClean(f)
+  })
+
+  test('--providerModules refuses an entry that is not <provider>=<module>', async () => {
+    expectFailed(
+      await ci(f, '-p', 'standalone', '--providerModules', 'standalone'),
+      /must be <provider>=<package or path>/
+    )
     await expectClean(f)
   })
 

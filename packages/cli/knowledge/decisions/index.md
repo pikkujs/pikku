@@ -142,4 +142,5 @@ A rule that was chosen, and what it rules out.
 - [Attention runs from scaffold.attention in the app, not from an addon](attention-calls-come-from-a-scaffold.md) — The one timer, getAttention, refreshAttention and the variables are generated into the app, because attention funcs can come from the app or any addon
 - [An addon turns no scaffold feature on](an-addon-turns-no-scaffold-on.md) — A config with "addon" is refused when a scaffold feature is enabled, because a scaffold generates wiring and an addon may not wire
 
+- [A host names a deploy provider with --providerModules, never by editing the project](a-host-names-a-deploy-provider-with-providermodules.md) — deploy plan, deploy apply and ci take --providerModules <provider>=<module>, laid over deploy.providers for the run, so a host's private provider loads without touching the project's package.json or config
 <!-- /pikku:knowledge-index -->
