@@ -243,11 +243,16 @@ const isGateAgent = (entry: unknown): entry is PikkuHarnessGateAgent =>
 const gatesOf = (
   harness: RunHarnessOptions['harness'],
   runner: HarnessGateAgentRunner | undefined
-): { gates: PikkuHarnessGate[]; agents: PikkuHarnessGateAgent[] } => {
+): {
+  gates: PikkuHarnessGate[]
+  late: PikkuHarnessGate[]
+  agents: PikkuHarnessGateAgent[]
+} => {
   const gates: PikkuHarnessGate[] = []
+  const late: PikkuHarnessGate[] = []
   const agents: PikkuHarnessGateAgent[] = []
   for (const entry of harness.gates) {
-    if (isGate(entry)) gates.push(entry)
+    if (isGate(entry)) (entry.afterGates ? late : gates).push(entry)
     else if (isGateAgent(entry) && runner) agents.push(entry)
     else
       throw new Error(
@@ -256,7 +261,7 @@ const gatesOf = (
           : `Harness ${harness.name} lists ${typeof entry === 'string' ? entry : entry.name} by name, with an override or as a gate agent; the engine runs gates listed by reference`
       )
   }
-  return { gates, agents }
+  return { gates, late, agents }
 }
 
 const validate = (
@@ -441,8 +446,8 @@ export const runHarness = async (
     beforeGates,
     gateAgent,
   } = options
-  const { gates, agents } = gatesOf(harness, gateAgent)
-  validate(harness, [...gates, ...agents], policy, beforeGates)
+  const { gates, late, agents } = gatesOf(harness, gateAgent)
+  validate(harness, [...gates, ...late, ...agents], policy, beforeGates)
   const run = await workflow.getRun()
   if (run.wire?.type !== HARNESS_RUN)
     throw new Error(
@@ -579,7 +584,7 @@ export const runHarness = async (
     attempt: number,
     before: GuardBaseline,
     writes: string[],
-    stage: GateStage | 'recheck' = stageOf(gate)
+    stage: GateStage | 'recheck' | 'late' = stageOf(gate)
   ): Promise<GateOutcome> => {
     const scratch = join(scratchRoot, gate.name)
     await mkdir(scratch, { recursive: true })
@@ -657,7 +662,7 @@ export const runHarness = async (
     if (!harness.writes) return []
     const allowed = allowedBy([
       ...harness.writes,
-      ...gates.flatMap((gate) => gate.writes),
+      ...[...gates, ...late].flatMap((gate) => gate.writes),
     ])
     const check = record(
       `attempt-${attempt}:${WRITES}`,
@@ -701,7 +706,10 @@ export const runHarness = async (
 
   const waivable = (gate: string, { rule }: Finding) =>
     rule !== undefined &&
-    (gates.find((g) => g.name === gate)?.waivable?.includes(rule) ?? false)
+    ([...gates, ...late]
+      .find((g) => g.name === gate)
+      ?.waivable?.includes(rule) ??
+      false)
 
   /**
    * When every failing finding of an attempt is of a rule its gate lets a person waive, the run
@@ -876,6 +884,23 @@ export const runHarness = async (
   }
 
   /**
+   * The `afterGates` gates of an attempt every other gate passed (or whose findings a person
+   * waived), one at a time in the order listed. Returns what the first failing one found.
+   */
+  const runLate = async (attempt: number): Promise<GateFindings[]> => {
+    const failing: GateFindings[] = []
+    for (const gate of late) {
+      const before = await snapshot(
+        `attempt-${attempt}:snapshot:late:${gate.name}`
+      )
+      const { findings } = await runGate(gate, attempt, before, [], 'late')
+      judge(gate, attempt, findings, failing)
+      if (failing.length) break
+    }
+    return failing
+  }
+
+  /**
    * The gate agents of an attempt every gate passed (or whose findings a person
    * waived): a model is the costly judge, and the builder hears the cheap
    * findings first. Returns what they fail.
@@ -1005,9 +1030,10 @@ export const runHarness = async (
     }
     if (failing.length && !refusedOutside)
       failing = await askWaivers(attempt, failing)
-    if (!failing.length && agents.length) {
+    if (!failing.length && (late.length || agents.length)) {
       try {
-        failing = await runAgents(attempt)
+        failing = await runLate(attempt)
+        if (!failing.length) failing = await runAgents(attempt)
       } catch (error) {
         if (error instanceof Stop)
           return {

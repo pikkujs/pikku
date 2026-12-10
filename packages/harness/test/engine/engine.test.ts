@@ -1379,3 +1379,81 @@ describe('what the agent may change', () => {
     assert.equal(result.status, 'done')
   })
 })
+
+describe('afterGates', () => {
+  const later = (
+    name: string,
+    findings: (call: number) => Finding[],
+    log?: string[]
+  ) =>
+    scriptedGate(
+      name,
+      (call) => {
+        log?.push(name)
+        return findings(call)
+      },
+      { afterGates: true }
+    )
+
+  test('an after-gates gate is skipped when a gate fails', async () => {
+    const repo = await changesetRepo()
+    const cheap = scriptedGate('cheap', (call) =>
+      call === 1 ? [finding('broken')] : []
+    )
+    const review = later('review', () => [])
+    const { result, steps } = await run(
+      repo,
+      { name: 'late', gates: [review.gate, cheap.gate] },
+      scriptedAgent(repo, []).agent
+    )
+    assert.equal(result.status, 'done')
+    assert.equal(result.attempts, 2)
+    assert.equal(cheap.calls(), 2)
+    assert.equal(review.calls(), 1)
+    assert.deepEqual(
+      steps.map((step) => step.stepName).filter((name) => /late/.test(name)),
+      ['attempt-2:snapshot:late:review', 'attempt-2:late:review']
+    )
+  })
+
+  test('after-gates gates run in order, stop at the first failure', async () => {
+    const repo = await changesetRepo()
+    const log: string[] = []
+    const first = later(
+      'first',
+      (call) => (call === 1 ? [finding('no')] : []),
+      log
+    )
+    const second = later('second', () => [], log)
+    const { result } = await run(
+      repo,
+      { name: 'late', gates: [first.gate, second.gate] },
+      scriptedAgent(repo, []).agent
+    )
+    assert.equal(result.status, 'done')
+    assert.deepEqual(log, ['first', 'first', 'second'])
+    assert.match(result.feedbackHistory[0]!, /first \(1\):/)
+  })
+
+  test('an after-gates gate that writes fails the write guard', async () => {
+    const repo = await changesetRepo()
+    const writer = pikkuHarnessGate({
+      name: 'writer',
+      description: 'writes a file',
+      failOn: 'high',
+      writes: ['out/**'],
+      afterGates: true,
+      func: async (_services, _data, { gate }) => {
+        await writeFile(join(gate.worktree, 'stray.txt'), 'x')
+        return []
+      },
+    })
+    const { result } = await run(
+      repo,
+      { name: 'late', gates: [writer] },
+      scriptedAgent(repo, []).agent
+    )
+    assert.equal(result.status, 'infra')
+    assert.equal(result.infra?.gate, 'writer')
+  })
+})
