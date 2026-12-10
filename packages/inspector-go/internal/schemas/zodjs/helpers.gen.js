@@ -206,7 +206,8 @@ ${indent}}`);
   const isOptional = (node) => {
     const def = node._zod.def;
     if (def.type === "optional") return true;
-    if (def.type === "default" || def.type === "prefault") return side === "input";
+    if (def.type === "default" || def.type === "prefault")
+      return side === "input";
     if (def.type === "nonoptional") return false;
     if (def.innerType && isNode(def.innerType)) return isOptional(def.innerType);
     return false;
