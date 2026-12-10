@@ -457,6 +457,59 @@ describe('KyselyWorkflowService — crash recovery queries', () => {
     )
   })
 
+  describe('a step waiting on a sub-workflow', () => {
+    const waitingOn = async (
+      settle?: (childRunId: string) => Promise<void>
+    ) => {
+      const parentRunId = await seedRun('parent')
+      const childRunId = await seedRun('child')
+      const { stepId } = await service.insertStepState(
+        parentRunId,
+        'Child',
+        'child',
+        {}
+      )
+      await service.setStepRunning(stepId)
+      await service.setStepChildRunId(stepId, childRunId)
+      await settle?.(childRunId)
+      return parentRunId
+    }
+    const stalled = () => (service as any).findStalledRunIds(longAgo(), 10)
+
+    for (const status of [
+      'completed',
+      'failed',
+      'cancelled',
+      'compensated',
+      'compensation_failed',
+    ] as const) {
+      test(`a ${status} sub-workflow no longer holds its parent out of the sweep`, async () => {
+        const parentRunId = await waitingOn((childRunId) =>
+          service.updateRunStatus(childRunId, status)
+        )
+
+        assert.ok(
+          (await stalled()).includes(parentRunId),
+          'the parent waits forever on a sub-workflow that is over'
+        )
+      })
+    }
+
+    test('a sub-workflow still running does', async () => {
+      const parentRunId = await waitingOn()
+
+      assert.ok(!(await stalled()).includes(parentRunId))
+    })
+
+    test('a sub-workflow being unwound does', async () => {
+      const parentRunId = await waitingOn((childRunId) =>
+        service.updateRunStatus(childRunId, 'compensating')
+      )
+
+      assert.ok(!(await stalled()).includes(parentRunId))
+    })
+  })
+
   test('scheduled steps come back from live runs only, oldest first, by the page', async () => {
     const live = await seedRun()
     const first = await service.insertStepState(live, 'Sleep', null, {
