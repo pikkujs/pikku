@@ -91,21 +91,30 @@ const idOf = (node: ZodNode): string | undefined => {
  * (`.meta({ id })`) it prints as that name everywhere but at the root, and is
  * recorded in `aliases` for the caller to declare as a type of that name;
  * without one the cycle prints as `any` rather than recursing forever.
+ *
+ * `side` is which type of the schema is printed. `input` is what a caller
+ * writes, where a field with a default may be left out. `output` is what the
+ * schema returns, where that field is always there: a function's result, and
+ * so what a workflow step hands back.
  */
+export type ZodTypeSide = 'input' | 'output'
+
 export function zodToTypeText(
   schema: unknown,
-  aliases: Map<string, unknown> = new Map()
+  aliases: Map<string, unknown> = new Map(),
+  side: ZodTypeSide = 'input'
 ): string {
-  const first = printSchema(schema, aliases, new Set())
+  const first = printSchema(schema, aliases, new Set(), side)
   return aliases.size === 0
     ? first
-    : printSchema(schema, new Map(), new Set(aliases.keys()))
+    : printSchema(schema, new Map(), new Set(aliases.keys()), side)
 }
 
 const printSchema = (
   schema: unknown,
   aliases: Map<string, unknown>,
-  named: Set<string>
+  named: Set<string>,
+  side: ZodTypeSide
 ): string => {
   const seen = new Set<unknown>()
   let budget = MAX_NODES
@@ -287,6 +296,7 @@ const printSchema = (
         // pipe — every wrapper Zod spells `innerType`, and a pipe's input is the
         // shape a caller writes.
         if (def.innerType) return print(def.innerType, indent)
+        if (side === 'output' && def.out) return print(def.out, indent)
         if (def.in) return print(def.in, indent)
         return tight('any')
     }
@@ -295,7 +305,7 @@ const printSchema = (
   /**
    * Whether a property may be omitted.
    *
-   * `.default()` counts. `processZodSchema` strips every defaulted field out of
+   * `.default()` counts on the input side. `processZodSchema` strips every defaulted field out of
    * the JSON Schema's `required`, because a caller who omits one gets the
    * default rather than a validation error — so the text has to say the same
    * thing the validator does.
@@ -303,7 +313,9 @@ const printSchema = (
   const isOptional = (node: ZodNode): boolean => {
     const def = node._zod!.def!
     if (def.type === 'optional') return true
-    if (def.type === 'default' || def.type === 'prefault') return true
+    // A default fills the field in, so only a caller may leave it out.
+    if (def.type === 'default' || def.type === 'prefault')
+      return side === 'input'
     if (def.type === 'nonoptional') return false
     if (def.innerType && isNode(def.innerType)) return isOptional(def.innerType)
     return false

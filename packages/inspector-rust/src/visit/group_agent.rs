@@ -226,7 +226,10 @@ impl Context<'_> {
                 cap.push_str(&prop_name[1..]);
                 let schema_name = format!("{capitalized}{cap}");
                 if ast::is_identifier(init) {
-                    let Some(r) = self.resolve_schema_ref(init, &format!("AI agent '{name_value}' {prop_name}")) else { continue };
+                    let Some(mut r) = self.resolve_schema_ref(init, &format!("AI agent '{name_value}' {prop_name}")) else { continue };
+                    if prop_name == "output" {
+                        r.role = "output".into();
+                    }
                     self.state.schema_lookup.set(schema_name.clone(), r);
                     self.types_map().add_custom_type(&schema_name, "unknown", vec![]);
                     if prop_name == "input" {

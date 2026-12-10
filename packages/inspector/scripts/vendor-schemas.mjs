@@ -33,12 +33,43 @@ const z = await importFromPackage('zod')
 const { zodToTypeText } = await import(
   pathToFileURL(PACKAGE + '/dist/native/vendor/zod-to-type-text.js').href
 )
-const { findZodTransform } = await import(
+const { findZodTransform, findZodDates, findZodOpenObjects } = await import(
   pathToFileURL(PACKAGE + '/dist/native/vendor/find-zod-transform.js').href
 )
 const { declaredUnknownPathsOfZod } = await import(
   pathToFileURL(PACKAGE + '/dist/native/vendor/declared-unknown-paths.js').href
 )
+// A field with a default may be left out, at any depth.
+const NOT_SCHEMAS = new Set(['default', 'const', 'enum', 'examples'])
+const SCHEMA_MAPS = new Set(['properties', 'patternProperties', '$defs'])
+
+// A property that is only a `$ref` (an id'd schema Zod pulled into `$defs`) has
+// the default of what it refers to.
+function hasDefault(prop, root) {
+  for (let hops = 0; prop && typeof prop === 'object' && hops < 10; hops++) {
+    if (prop.default !== undefined) return true
+    const ref = typeof prop.$ref === 'string' ? /^#\/\$defs\/(.+)$/.exec(prop.$ref) : null
+    prop = ref ? root.$defs?.[ref[1]] : undefined
+  }
+  return false
+}
+
+function relaxDefaulted(node, root = node) {
+  if (!node || typeof node !== 'object') return
+  if (Array.isArray(node)) return node.forEach((n) => relaxDefaulted(n, root))
+  if (node.required && node.properties) {
+    node.required = node.required.filter((fieldName) => {
+      const prop = node.properties[fieldName]
+      return prop && !hasDefault(prop, root)
+    })
+    if (node.required.length === 0) delete node.required
+  }
+  for (const [key, value] of Object.entries(node)) {
+    if (SCHEMA_MAPS.has(key)) Object.values(value).forEach((n) => relaxDefaulted(n, root))
+    else if (!NOT_SCHEMAS.has(key)) relaxDefaulted(value, root)
+  }
+}
+
 const SCHEMA_TRANSFORM_NOT_SUPPORTED = 'PKU491'
 
 const schemaRuntimeFile = (sourceFile) => {
@@ -48,7 +79,7 @@ const schemaRuntimeFile = (sourceFile) => {
   return existsSync(emitted) ? emitted : sourceFile
 }
 
-function processZodSchema(schemaName, zodSchema, schemas) {
+function processZodSchema(schemaName, zodSchema, schemas, side = 'input') {
   const transformPath = findZodTransform(zodSchema)
   if (transformPath !== undefined) {
     const where = transformPath === '' ? 'the schema itself' : transformPath
@@ -61,6 +92,7 @@ function processZodSchema(schemaName, zodSchema, schemas) {
         'function, or move it to the output type.'
     )
   }
+
   const schema = z.toJSONSchema(zodSchema, {
     unrepresentable: 'any',
     override: ({ zodSchema, jsonSchema }) => {
@@ -70,13 +102,7 @@ function processZodSchema(schemaName, zodSchema, schemas) {
       }
     },
   })
-  if (schema.required && schema.properties) {
-    schema.required = schema.required.filter((fieldName) => {
-      const prop = schema.properties[fieldName]
-      return prop && prop.default === undefined
-    })
-    if (schema.required.length === 0) delete schema.required
-  }
+  relaxDefaulted(schema)
   // A schema that refers to itself and has an id is declared as a type of
   // that name, converted like any other schema.
   const aliases = new Map()
@@ -84,13 +110,17 @@ function processZodSchema(schemaName, zodSchema, schemas) {
     schemaName,
     {
       schema,
-      typeText: zodToTypeText(zodSchema, aliases),
+      typeText: zodToTypeText(zodSchema, aliases, side),
       declaredUnknowns: [...declaredUnknownPathsOfZod(zodSchema)],
+        // Findings, not errors: whether they are one depends on the schema's
+        // role (an input or an output) and the project's settings.
+        dates: findZodDates(zodSchema),
+        openObjects: findZodOpenObjects(zodSchema),
     },
   ])
   for (const [id, node] of aliases) {
     if (id !== schemaName && !schemas.some(([name]) => name === id)) {
-      processZodSchema(id, node, schemas)
+      processZodSchema(id, node, schemas, side)
     }
   }
 }
@@ -129,7 +159,7 @@ for (const [schemaName, ref] of schemaLookup) {
     continue
   }
   try {
-    processZodSchema(schemaName, zodSchema, schemas)
+    processZodSchema(schemaName, zodSchema, schemas, ref.role === 'output' ? 'output' : 'input')
   } catch (e) {
     errors.push(
       `Could not convert Zod schema '${schemaName}': ${e instanceof Error ? e.message : e}`
@@ -149,7 +179,7 @@ for (const [schemaName, ref] of fallback) {
       )
       continue
     }
-    processZodSchema(schemaName, zodSchema, schemas)
+    processZodSchema(schemaName, zodSchema, schemas, ref.role === 'output' ? 'output' : 'input')
   } catch (e) {
     errors.push(
       `Could not convert Zod schema '${schemaName}': ${e instanceof Error ? e.message : e}`

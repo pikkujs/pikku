@@ -309,6 +309,7 @@ Every key in `pikku.config.json` must be a key of the CLI input type (`packages/
 - `outDir`: removed. Generated files always go to `.pikku/` beside `pikku.config.json`.
 - `dev`: removed at the top level. `dev.port` is `backends.<name>.dev.port`; `dev.db` and `dev.contributors` are gone.
 - `entrypoint`, `showcase`, `fabric`, `node`, `rpc`, `frontend`, `verboseMeta`: nothing read them; delete.
+- `workflows` (`orchestratorQueue`, `workerQueue`), at the top level or under a backend: nothing read it; delete. The workflow queue names are `config.workflow` (`orchestratorQueueName`, `stepWorkerQueueName`) in the app's own config.
 - `supportsImportAttributes` at the top level is `schema.supportsImportAttributes`. `nextHTTPFile` and `nextBackendFile` at the top level are `clientFiles.*`.
 - `security`, `tsc`, `diff`, `tags`, `wires` and the other flags that leaked into configs: delete (a filter is `backends.<name>.filter`).
 - Any `*File`, `*Dir` or `*Directory` generated path (`scenarioSchemaDirectory`, `workflowRoutesFile`): generated, not configurable. `authFile`, `authTypesFile` and `authMetaJsonFile` stay real keys.
@@ -738,7 +739,7 @@ Four lint keys are on by default at `error`. They apply to Pikku apps and addons
 
 Several keys share `no-restricted-imports` and `no-restricted-properties`; there is one value for each rule in the config, holding every entry (every `paths` entry in the one options object, one object per restricted property). A path restricted only for other names (`{ "name": "node:util", "importNames": ["promisify"] }`) does not count for `parseArgs`. A rule shared by keys at different levels runs at the stricter level.
 
-When a rule is missing or below the key's level, validate reports `oxlint-enforce-content-service`, `oxlint-enforce-variables-service`, `oxlint-enforce-supervisor` or `oxlint-enforce-cli-commands`; each use in the source is reported as the oxlint finding (`oxlint-eslint-no-restricted-imports`, `oxlint-eslint-no-restricted-properties`, `oxlint-typescript-no-require-imports`). `pikku enable oxlint` and `create-pikku` write an `overrides` entry that turns the policy rules off for `**/start.ts`, `**/server.ts`, `**/bin/**`, `**/scripts/**`, `*.test.*` and `*.spec.*`. There is no exemption for services directories. Exempt one line with a plain oxlint comment, which works in `.ts` and `.tsx` and for each of these rules:
+When a rule is missing or below the key's level, validate reports `oxlint-enforce-content-service`, `oxlint-enforce-variables-service`, `oxlint-enforce-supervisor` or `oxlint-enforce-cli-commands`; each use in the source is reported as the oxlint finding (`oxlint-eslint-no-restricted-imports`, `oxlint-eslint-no-restricted-properties`, `oxlint-typescript-no-require-imports`). `pikku enable oxlint` and `create-pikku` write an `overrides` entry that turns the policy rules off for `**/start.ts`, `**/server.ts`, `**/bin/**`, `**/scripts/**`, `**/artifacts/**`, `*.test.*` and `*.spec.*`. There is no exemption for services directories. Exempt one line with a plain oxlint comment, which works in `.ts` and `.tsx` and for each of these rules:
 
 ```ts
 // oxlint-disable-next-line no-restricted-properties -- bootstrap reads the port before services exist
@@ -1594,7 +1595,7 @@ Created by `pikku db generate`:
 - the `audit` and `virtual-user` tables, which used to be created at boot;
 - the removal of `user.role` and `session.impersonatedBy` once `admin()` is dropped, and the `banned`, `banReason` and `banExpires` columns that `pikkuBan()` adds.
 
-`templates/online-shop/db/sqlite/` and `recipes/starter-template/db/sqlite/` contain the rename migrations as they were applied to those projects.
+`templates/online-shop/db/sqlite/` and `templates/starter/db/sqlite/` contain the rename migrations as they were applied to those projects.
 
 ### Declaring tables in `db/tables.ts`
 

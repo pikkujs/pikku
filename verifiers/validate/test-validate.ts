@@ -62,6 +62,26 @@ test('a better-auth older than Pikku supports is reported', async () => {
   }
 })
 
+test('a package that depends on node-postgres is reported', async () => {
+  const app = join(root, 'apps', 'node-postgres')
+  await mkdir(app, { recursive: true })
+  try {
+    await writeFile(
+      join(app, 'package.json'),
+      JSON.stringify({ dependencies: { pg: '^8.0.0' } })
+    )
+    const { findings } = await runValidate(root)
+    assert.deepStrictEqual(
+      findings
+        .filter((finding) => finding.id === 'postgres-driver-node-postgres')
+        .map((finding) => finding.severity),
+      ['error']
+    )
+  } finally {
+    await rm(join(root, 'apps'), { recursive: true, force: true })
+  }
+})
+
 test('pikku validate exits non-zero when it reports an error', () => {
   const run = spawnSync(
     'node',

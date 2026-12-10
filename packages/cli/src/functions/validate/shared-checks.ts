@@ -19,6 +19,10 @@ import {
   runWebsocketDepsChecks,
 } from './websocket-deps-checks.js'
 import {
+  readProjectPackages,
+  runPostgresDriverChecks,
+} from './postgres-driver-checks.js'
+import {
   findViteConfigs,
   readViteConfig,
   runDevProxyChecks,
@@ -825,7 +829,7 @@ export async function runSharedProjectChecks(
             'Import the type only, then load the package when you build the service:',
             `  const mod = await import('${module}')`,
             '  if (mod.SomeExport) { ... }',
-            'See recipes/starter-template/packages/functions/src/services.ts for the shape.'
+            'See templates/starter/packages/functions/src/services.ts for the shape.'
           )
         )
       }
@@ -1039,6 +1043,8 @@ export async function runSharedProjectChecks(
 
   // ── server bootstrap ───────────────────────────────────────────────────
   findings.push(...(await runBootstrapChecks(root, rootPkg, pikkuConfig)))
+
+  findings.push(...runPostgresDriverChecks(await readProjectPackages(root)))
 
   findings.push(
     ...runWebsocketDepsChecks({

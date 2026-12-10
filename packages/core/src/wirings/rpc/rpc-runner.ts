@@ -810,14 +810,16 @@ export class ContextAwareRPCService {
     const parentRunId = this.wire.workflowStep?.runId ?? this.wire.graph?.runId
     const traceparent = options?.wire?.traceparent ?? this.traceparent
     const wire = {
-      ...(options?.wire ?? {
-        type: this.wire.wireType ?? 'unknown',
-        id: this.wire.wireId,
-        ...(parentRunId ? { parentRunId } : {}),
-        ...(this.wire.pikkuUserId
-          ? { pikkuUserId: this.wire.pikkuUserId }
-          : {}),
-      }),
+      ...(options?.wire
+        ? { ...(parentRunId ? { parentRunId } : {}), ...options.wire }
+        : {
+            type: this.wire.wireType ?? 'unknown',
+            id: this.wire.wireId,
+            ...(parentRunId ? { parentRunId } : {}),
+            ...(this.wire.pikkuUserId
+              ? { pikkuUserId: this.wire.pikkuUserId }
+              : {}),
+          }),
       ...(traceparent ? { traceparent } : {}),
     }
     return this.services.workflowService.startWorkflow(

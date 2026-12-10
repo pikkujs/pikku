@@ -231,3 +231,87 @@ func TestDeclaresASchemaThatRefersToItselfAsAType(t *testing.T) {
 		t.Fatalf("the type refers to itself by name:\n%s", text)
 	}
 }
+
+func TestAnOutputSchemaPrintsWhatIsReturned(t *testing.T) {
+	dir := fixture(t)
+	output := ref(dir, "StepOutput", "defaults.ts", "Defaulted")
+	output.SchemaRef.Role = "output"
+	res, err := converter(dir, nil).Convert(context.Background(), []schemas.VendorRef{
+		ref(dir, "StepInput", "defaults.ts", "Defaulted"),
+		output,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Errors) != 0 {
+		t.Fatal(res.Errors)
+	}
+	text := map[string]string{}
+	for _, s := range res.Schemas {
+		text[s.Name] = s.TypeText
+	}
+	if !strings.Contains(text["StepInput"], "retries?: number | undefined") {
+		t.Errorf("an input may leave a defaulted field out: %q", text["StepInput"])
+	}
+	if !strings.Contains(text["StepOutput"], "retries: number;") || strings.Contains(text["StepOutput"], "retries?") {
+		t.Errorf("an output always has it: %q", text["StepOutput"])
+	}
+}
+
+func TestReportsDatesAndOpenObjectsForTheRoleToJudge(t *testing.T) {
+	dir := fixture(t)
+	res, err := converter(dir, nil).Convert(context.Background(), []schemas.VendorRef{
+		ref(dir, "PlainInput", "dates.ts", "Plain"),
+		ref(dir, "NestedInput", "dates.ts", "Nested"),
+		ref(dir, "CoercedInput", "dates.ts", "Coerced"),
+		ref(dir, "StrictInput", "dates.ts", "Strict"),
+		ref(dir, "LooseInput", "dates.ts", "Loose"),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Errors) != 0 {
+		t.Fatalf("a finding is not an error here: %q", res.Errors)
+	}
+	got := map[string][2][]string{}
+	for _, s := range res.Schemas {
+		got[s.Name] = [2][]string{s.Dates, s.OpenObjects}
+	}
+	want := map[string][2][]string{
+		"PlainInput":   {{".at"}, {""}},
+		"NestedInput":  {{".stay.ends"}, {"", ".stay"}},
+		"CoercedInput": {nil, {""}},
+		"StrictInput":  {nil, nil},
+		"LooseInput":   {nil, {""}},
+	}
+	same := func(a, b []string) bool { return len(a) == len(b) && (len(a) == 0 || reflect.DeepEqual(a, b)) }
+	for name, w := range want {
+		if g := got[name]; !same(g[0], w[0]) || !same(g[1], w[1]) {
+			t.Errorf("%s: dates/open %q, want %q", name, got[name], w)
+		}
+	}
+}
+
+func TestAFieldWhoseDefaultIsInAReferencedSchemaMayBeLeftOut(t *testing.T) {
+	dir := fixture(t)
+	res, err := converter(dir, nil).Convert(context.Background(), []schemas.VendorRef{ref(dir, "NestedInput", "defaults.ts", "Nested")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Errors) != 0 {
+		t.Fatal(res.Errors)
+	}
+	var got struct {
+		Properties struct {
+			Nested struct {
+				Required []string `json:"required"`
+			} `json:"nested"`
+		} `json:"properties"`
+	}
+	if err := json.Unmarshal(res.Schemas[0].Schema, &got); err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Properties.Nested.Required) != 0 {
+		t.Errorf("count has a default through $ref, so it is not required: %s", res.Schemas[0].Schema)
+	}
+}

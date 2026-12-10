@@ -942,6 +942,52 @@ describe('ContextAwareRPCService.startWorkflow', () => {
       },
     ])
   })
+
+  describe('an explicit options.wire', () => {
+    const startFromStep = async (options?: {
+      wire: { type: string; id?: string; parentRunId?: string }
+    }) => {
+      const calls: unknown[][] = []
+      const service = new ContextAwareRPCService(
+        createServices({
+          workflowService: {
+            startWorkflow: async (...args: unknown[]) => {
+              calls.push(args)
+              return { runId: 'run-1' }
+            },
+          },
+        }),
+        {
+          wireType: 'rpc',
+          wireId: 'rpc-1',
+          workflowStep: { runId: 'parent-run-1' },
+        } as never,
+        {}
+      )
+      await service.startWorkflow('workflowA', {}, options)
+      return calls[0]?.[2]
+    }
+
+    test("still names the calling step's run as the parent", async () => {
+      const wire = await startFromStep({
+        wire: { type: 'owner', id: 'owner-1' },
+      })
+
+      assert.deepEqual(wire, {
+        type: 'owner',
+        id: 'owner-1',
+        parentRunId: 'parent-run-1',
+      })
+    })
+
+    test('keeps a parentRunId it names itself', async () => {
+      const wire = await startFromStep({
+        wire: { type: 'owner', parentRunId: 'chosen-run' },
+      })
+
+      assert.deepEqual(wire, { type: 'owner', parentRunId: 'chosen-run' })
+    })
+  })
 })
 
 describe('ContextAwareRPCService.mesh', () => {

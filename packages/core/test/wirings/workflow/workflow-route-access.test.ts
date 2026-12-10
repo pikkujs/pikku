@@ -11,7 +11,7 @@ import {
   resetPikkuState,
   setSingletonServices,
 } from '../../../src/pikku-state.js'
-import { addSchema } from '../../../src/schema.js'
+import { addSchema } from '../../../src/schema/index.js'
 import { InMemorySessionStore } from '../../../src/services/in-memory-session-store.js'
 import { rpcService } from '../../../src/wirings/rpc/rpc-runner.js'
 import { InMemoryWorkflowService } from '../../../src/wirings/workflow/in-memory-workflow-service.js'

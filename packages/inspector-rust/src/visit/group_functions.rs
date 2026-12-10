@@ -499,7 +499,9 @@ impl Context<'_> {
             self.declared_unknowns.entry(output_names[0].clone()).or_default().insert(".verdict".to_string());
         } else if output_schema_ref.is_some() {
             output_names = vec![format!("{capitalized}Output")];
-            self.state.schema_lookup.set(output_names[0].clone(), output_schema_ref.clone().unwrap());
+            let mut output_ref = output_schema_ref.clone().unwrap();
+            output_ref.role = "output".into();
+            self.state.schema_lookup.set(output_names[0].clone(), output_ref);
             self.types_map().add_custom_type(&output_names[0], "unknown", vec![]);
         } else if let (true, Some(Some(out))) = (is_list_func, list_config.as_ref().map(|l| l.output)) {
             output_names = vec![format!("{capitalized}Output")];

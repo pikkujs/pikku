@@ -51,8 +51,13 @@ const skipped = new Set([
   // Inspector engine fixtures (`packages/inspector-go/testdata`): projects
   // written to exercise the inspector, deprecated imports included.
   'testdata',
-  'starter-template',
 ])
+
+/**
+ * The starter is a submodule from its own repository. Skipped by path, so a
+ * directory merely named `starter` elsewhere is still scanned.
+ */
+const skippedProjects = new Set([join(repoRoot, 'templates', 'starter')])
 
 /** A verifier's scratch project, left behind by a run that did not clean up. */
 const isScratchProject = (entry: string) => entry.startsWith('.tmp-')
@@ -76,6 +81,7 @@ const findProjects = (dir: string, out: string[] = []): string[] => {
   for (const entry of unlessGone(() => readdirSync(dir)) ?? []) {
     if (skipped.has(entry) || isScratchProject(entry)) continue
     const path = join(dir, entry)
+    if (skippedProjects.has(path)) continue
     if (!unlessGone(() => statSync(path).isDirectory())) continue
     if (existsSync(join(path, 'pikku.config.json'))) out.push(path)
     findProjects(path, out)

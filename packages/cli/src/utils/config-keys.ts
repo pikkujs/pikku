@@ -69,6 +69,7 @@ const SHAPE: Shape = obj({
   // loader accepts the key and reads nothing from it.
   srcDirectories: 'any',
   ignoreFiles: 'any',
+  strictObjects: 'any',
   packageMappings: 'any',
   addon: obj({
     categories: 'any',
@@ -144,7 +145,6 @@ const SHAPE: Shape = obj({
     sqliteExtensions: 'any',
   }),
   cli: obj({ entrypoints: 'any' }),
-  workflows: obj({ orchestratorQueue: 'any', workerQueue: 'any' }),
   // Entries are checked by `normalizeEnvironments`, which knows the shapes.
   environments: 'any',
   scenarios: obj({
@@ -203,6 +203,7 @@ const SDK_HOME = '.pikku/sdk/<backend>/exposed/'
 const FLAG = (name: string) =>
   `is the \`--${name}\` flag of the CLI, not a config key; delete it`
 const UNREAD = 'is not read by anything; delete it'
+const WORKFLOWS_UNREAD = `${UNREAD}. The workflow queue names are \`config.workflow\` (orchestratorQueueName, stepWorkerQueueName) in the app's own config`
 
 /**
  * Keys that used to be accepted at the top level, and what to say about each.
@@ -260,6 +261,7 @@ const MOVED_TOP_LEVEL: Record<
   addonPackages: 'is derived by the CLI; delete it',
   mainPackage: 'is derived by the CLI; delete it',
   clientAuthFile: UNREAD,
+  workflows: WORKFLOWS_UNREAD,
   emailTemplatesDir:
     'is no longer a key: HTML email templates are not compiled any more. Write the emails as React components in a packages/emails workspace package built with `@pikku/react-email`, send them through your emailService, then delete this key and the template directory. The `pikku-emails` skill describes the package',
 }
@@ -281,7 +283,7 @@ const NESTED_MOVED: Record<string, string> = {
   'backends.*.content.sizeLimit':
     'lives in the root `content` block (content.sizeLimit): the limit is shared by every backend, which only choose their buckets',
   'backends.*.openapi': 'is the top-level openAPI block',
-  'backends.*.workflows': 'is the top-level workflows block',
+  'backends.*.workflows': WORKFLOWS_UNREAD,
   'backends.*.globalHTTPPrefix': 'is the top-level globalHTTPPrefix',
 }
 

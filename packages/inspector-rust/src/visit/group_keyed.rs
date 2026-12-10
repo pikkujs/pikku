@@ -211,7 +211,7 @@ impl Context<'_> {
         let lookup_name = format!("{}_{}", cfg.schema_prefix, name_value);
         self.state.schema_lookup.set(
             lookup_name.clone(),
-            SchemaRef { variable_name: schema_ident.text().to_string(), source_file: schema_file, vendor },
+            SchemaRef { variable_name: schema_ident.text().to_string(), source_file: schema_file, vendor, role: String::new(), open_objects: Vec::new() },
         );
 
         let mut o = JsObject::new();
@@ -318,7 +318,7 @@ impl Context<'_> {
         }
         self.state.schema_lookup.set(
             lookup_name.clone(),
-            SchemaRef { variable_name: schema_ident.text().to_string(), source_file: schema_file, vendor },
+            SchemaRef { variable_name: schema_ident.text().to_string(), source_file: schema_file, vendor, role: String::new(), open_objects: Vec::new() },
         );
 
         let mut o = JsObject::new();
@@ -425,7 +425,7 @@ impl Context<'_> {
                 let n = format!("CredentialSchema_{name_value}");
                 self.state.schema_lookup.set(
                     n.clone(),
-                    SchemaRef { variable_name: ident.text().to_string(), source_file: schema_file, vendor },
+                    SchemaRef { variable_name: ident.text().to_string(), source_file: schema_file, vendor, role: String::new(), open_objects: Vec::new() },
                 );
                 lookup_name = Some(n);
             }

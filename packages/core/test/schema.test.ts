@@ -7,7 +7,7 @@ import {
   coerceTopLevelDataFromSchema,
   validateSchema,
   compileAllSchemas,
-} from '../src/schema.js'
+} from '../src/schema/index.js'
 import { resetPikkuState } from '../src/pikku-state.js'
 
 describe('Schema', () => {

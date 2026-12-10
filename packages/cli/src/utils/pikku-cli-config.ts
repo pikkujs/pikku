@@ -650,7 +650,9 @@ const _getPikkuCLIConfig = async (
         config,
         `${configDir}/pikku.config.json`
       ),
-      outDir: join(mainPass?.mainDir ?? configDir, '.pikku'),
+      // One generated tree per project: the main package's when it has one,
+      // for the root run and the main pass alike.
+      outDir: join(mainPackage?.dir ?? configDir, '.pikku'),
       configDir,
       configPath: configFile,
       packageMappings: config.packageMappings || {},

@@ -43,7 +43,7 @@ func TestCheckGeneratedHonoursDeclaredUnknowns(t *testing.T) {
 	st.Functions.Meta.Set("fn", &state.FunctionMeta{PikkuFuncId: "fn", Outputs: []string{"FnOutput"}})
 	st.Schemas.Set("FnOutput", state.Raw(`{"type":"object","properties":{"free":{},"gone":{"not":{}}}}`))
 	log := &diag.Logger{}
-	CheckGenerated(log, st, map[string]map[string]bool{"FnOutput": {".free": true, ".gone": true}})
+	CheckGenerated(log, st, map[string]map[string]bool{"FnOutput": {".free": true, ".gone": true}}, nil, false)
 	entries := log.Entries()
 	if len(entries) != 1 || entries[0].Code != diag.GeneratedSchemaHasUnknown || entries[0].Level != diag.Error {
 		t.Fatalf("got %+v, want one PKU492 error for the never hole", entries)
@@ -51,5 +51,40 @@ func TestCheckGeneratedHonoursDeclaredUnknowns(t *testing.T) {
 	want := "'fn' output schema 'FnOutput' admits nothing (never) at '.gone'"
 	if got := entries[0].Message; len(got) < len(want) || got[:len(want)] != want {
 		t.Errorf("message = %q", got)
+	}
+}
+
+// A z.date() or an open object is judged by the schema's role: an input is an
+// error, an output of the same shape is not, and strictObjects gates the second.
+func TestCheckGeneratedJudgesDatesAndOpenObjectsByRole(t *testing.T) {
+	findings := map[string]VendorFindings{
+		"FnInput":  {Dates: []string{".at"}, OpenObjects: []string{"", ".stay"}},
+		"FnOutput": {Dates: []string{".at"}, OpenObjects: []string{""}},
+	}
+	run := func(strict bool) []diag.Diagnostic {
+		st := state.New("/p")
+		tm := st.Functions.TypesMap
+		tm.AddCustomType("FnInput", "x", nil)
+		tm.AddCustomType("FnOutput", "x", nil)
+		st.Functions.Meta.Set("fn", &state.FunctionMeta{PikkuFuncId: "fn", Inputs: []string{"FnInput"}, Outputs: []string{"FnOutput"}})
+		st.Schemas.Set("FnInput", state.Raw(`{"type":"object"}`))
+		st.Schemas.Set("FnOutput", state.Raw(`{"type":"object"}`))
+		log := &diag.Logger{}
+		CheckGenerated(log, st, nil, findings, strict)
+		return log.Entries()
+	}
+	codes := func(es []diag.Diagnostic) []diag.Code {
+		var out []diag.Code
+		for _, e := range es {
+			out = append(out, e.Code)
+		}
+		return out
+	}
+	if got := codes(run(false)); !reflect.DeepEqual(got, []diag.Code{diag.SchemaDateNotSupported}) {
+		t.Errorf("strictObjects off: %v, want only the input's date", got)
+	}
+	want := []diag.Code{diag.SchemaDateNotSupported, diag.SchemaObjectNotStrict, diag.SchemaObjectNotStrict}
+	if got := codes(run(true)); !reflect.DeepEqual(got, want) {
+		t.Errorf("strictObjects on: %v, want %v: the output's date and object are not judged", got, want)
 	}
 }

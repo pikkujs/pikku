@@ -24,6 +24,7 @@ import {
   runPlaceholderBrandChecks,
 } from './placeholder-brand-checks.js'
 import { runOxlintRun, runOxlintSetupChecks } from './oxlint-checks.js'
+import { hasAppStyles, runStylingChecks } from './styling-checks.js'
 import { runPikkuBarrelChecks } from './pikku-barrel-checks.js'
 import { runScaffoldDuplicateChecks } from './scaffold-duplicate-checks.js'
 import { runSharedProjectChecks } from './shared-checks.js'
@@ -301,6 +302,12 @@ export const CHECKS: ValidateCheck[] = [
     subject: 'template names left in the brand',
     applies: async ({ dir }) => isAppProject(dir) && hasPlaceholderSurface(dir),
     run: async ({ dir }) => runPlaceholderBrandChecks(dir),
+  },
+  {
+    id: 'app-custom-css',
+    subject: 'app styling (Tailwind classes, no stylesheets of its own)',
+    applies: async ({ dir }) => isAppProject(dir) && hasAppStyles(dir),
+    run: async ({ dir }) => runStylingChecks(dir),
   },
   {
     id: 'pikku-barrel',

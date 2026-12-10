@@ -135,11 +135,12 @@ fn run_inner(
 
     if let Some(sc) = req.options.schema_config.as_ref().filter(|_| !setup_only) {
         let cfg = crate::schemas::config_from_protocol(sc, &st.root_dir);
-        match crate::schemas::generate_all(log, &cfg, &mut st, cache, Some(&mut declared)) {
+        let mut findings = std::collections::HashMap::new();
+        match crate::schemas::generate_all(log, &cfg, &mut st, cache, Some(&mut declared), Some(&mut findings)) {
             Ok(out) => st.schemas = out,
             Err(message) => return Err(RunError::Failure(Failure { message, diagnostics: log.entries() })),
         }
-        crate::schemas::check_generated(log, &st, &declared);
+        crate::schemas::check_generated(log, &mut st, &declared, &findings, sc.strict_objects);
     }
 
     Ok(Response {

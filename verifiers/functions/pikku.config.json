@@ -22,5 +22,6 @@
         "wirePath": "src/functions/cli/my-cli-channel.gen.ts"
       }
     }
-  }
+  },
+  "strictObjects": true
 }

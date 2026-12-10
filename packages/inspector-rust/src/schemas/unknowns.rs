@@ -4,7 +4,8 @@ use std::collections::{HashMap, HashSet};
 
 use serde_json::{Map, Value};
 
-use crate::diag::codes::GENERATED_SCHEMA_HAS_UNKNOWN;
+use super::vendor::VendorFindings;
+use crate::diag::codes::{GENERATED_SCHEMA_HAS_UNKNOWN, SCHEMA_DATE_NOT_SUPPORTED, SCHEMA_OBJECT_NOT_STRICT};
 use crate::diag::{Level, Logger};
 use crate::state::State;
 use crate::state::raw::Raw;
@@ -137,7 +138,14 @@ fn path_unescape(s: &str) -> Option<String> {
 /// generator could not follow, and the schema validating the wire is looser
 /// than the TypeScript the caller sees. `declared` maps a schema name to the
 /// paths its source wrote as unknown/any.
-pub fn check_generated(log: &mut Logger, st: &State, declared: &HashMap<String, HashSet<String>>) {
+pub fn check_generated(
+    log: &mut Logger,
+    st: &mut State,
+    declared: &HashMap<String, HashSet<String>>,
+    findings: &HashMap<String, VendorFindings>,
+    strict_objects: bool,
+) {
+    let mut open: Vec<(String, String, Vec<String>)> = Vec::new();
     let tm = &st.functions.types_map;
     for (_, fm) in st.functions.meta.iter() {
         for (label, names) in [("input", &fm.inputs), ("output", &fm.outputs)] {
@@ -147,6 +155,12 @@ pub fn check_generated(log: &mut Logger, st: &State, declared: &HashMap<String, 
                     continue;
                 }
                 let Some(schema) = st.schemas.get(&schema_name) else { continue };
+                if label == "input" {
+                    if let Some(f) = findings.get(&schema_name) {
+                        check_input_findings(log, &fm.pikku_func_id, &schema_name, f, strict_objects);
+                        open.push((type_name.clone(), schema_name.clone(), f.open_objects.clone()));
+                    }
+                }
                 for hole in find_schema_holes(schema) {
                     if hole.kind == "unknown" && declared.get(&schema_name).is_some_and(|p| p.contains(&hole.path)) {
                         continue;
@@ -165,5 +179,47 @@ pub fn check_generated(log: &mut Logger, st: &State, declared: &HashMap<String, 
                 }
             }
         }
+    }
+    for (type_name, schema_name, paths) in open {
+        for key in [&type_name, &schema_name] {
+            if let Some(r) = st.schema_lookup.get_mut(key) {
+                r.open_objects = paths;
+                break;
+            }
+        }
+    }
+}
+
+/// A z.date() can only be fed text over JSON, which it refuses. An object that is
+/// not z.strictObject lets a malformed request through, when the project asks for
+/// strict objects.
+fn check_input_findings(log: &mut Logger, func_id: &str, schema_name: &str, f: &VendorFindings, strict_objects: bool) {
+    let at = |path: &String| if path.is_empty() { "the schema itself".to_string() } else { path.clone() };
+    for path in &f.dates {
+        log.diagnostic(
+            Level::Error,
+            SCHEMA_DATE_NOT_SUPPORTED,
+            format!(
+                "'{func_id}' input schema '{schema_name}' contains a z.date() at {}. \
+                 An input arrives as JSON, text or argv, none of which carry a Date, so a z.date() can only be fed a string, which it refuses. \
+                 Use z.coerce.date(), which reads an ISO string and hands the function a Date.",
+                at(path)
+            ),
+        );
+    }
+    if !strict_objects {
+        return;
+    }
+    for path in &f.open_objects {
+        log.diagnostic(
+            Level::Error,
+            SCHEMA_OBJECT_NOT_STRICT,
+            format!(
+                "'{func_id}' input schema '{schema_name}' has an object at {} that is not z.strictObject. \
+                 strictObjects is on, so an input must refuse keys it does not declare. \
+                 Use z.strictObject(...), or run `pikku update --update` to rewrite them.",
+                at(path)
+            ),
+        );
     }
 }

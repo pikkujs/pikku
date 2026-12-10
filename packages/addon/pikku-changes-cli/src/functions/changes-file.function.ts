@@ -34,6 +34,7 @@ export const ChangesFileInput = z.object({
   locale: z.string().optional(),
   specialist: z.enum(SPECIALISTS).optional(),
   dependsOn: z.array(z.string()).optional(),
+  waitsOn: z.array(z.string()).optional(),
   backlog: z.boolean().optional(),
   pages: z.string().optional(),
 })
@@ -101,6 +102,7 @@ export const ChangesFile = pikkuSessionlessFunc({
       locale: input.locale,
       specialist: input.specialist,
       dependsOn: idList(input.dependsOn),
+      waitsOn: idList(input.waitsOn),
       backlog:
         input.backlog || builderFilesToBacklog(projectId) ? true : undefined,
     }
@@ -152,7 +154,15 @@ async function filePlan(
   input: z.infer<typeof ChangesFileInput>
 ): Promise<z.infer<typeof ChangesFileOutput>> {
   const single = (
-    ['title', 'body', 'bodyFile', 'specialist', 'dependsOn', 'pages'] as const
+    [
+      'title',
+      'body',
+      'bodyFile',
+      'specialist',
+      'dependsOn',
+      'waitsOn',
+      'pages',
+    ] as const
   ).filter((key) => input[key] !== undefined)
   if (single.length)
     throw new CloudPreconditionError(
@@ -186,6 +196,7 @@ async function filePlan(
       dependsOn: planned.dependsOn.length
         ? planned.dependsOn.map((ref) => ids.get(ref)!)
         : undefined,
+      waitsOn: planned.waitsOn.length ? planned.waitsOn : undefined,
       backlog:
         input.backlog || builderFilesToBacklog(projectId) ? true : undefined,
     }
@@ -265,13 +276,20 @@ export const renderChangesFile = (
 ): void => {
   if (filed) {
     for (const { ref, change } of filed) {
-      const tagged = change as { dependsOn?: string[]; specialist?: string }
+      const tagged = change as {
+        dependsOn?: string[]
+        waitsOn?: string[]
+        specialist?: string
+      }
       const deps = tagged.dependsOn ?? []
       const after = deps.length
         ? `  (after ${deps.map((id) => `#${safe(filed.find((f) => f.change.changeId === id)?.change.shortId ?? id)}`).join(', ')})`
         : ''
+      const asks = tagged.waitsOn?.length
+        ? `  (waits on ${tagged.waitsOn.map(safe).join(', ')})`
+        : ''
       console.log(
-        `Filed #${safe(change.shortId)}  ${safe(ref)}  ${safe(tagged.specialist ?? '')}  ${safe(change.title)}${after}`
+        `Filed #${safe(change.shortId)}  ${safe(ref)}  ${safe(tagged.specialist ?? '')}  ${safe(change.title)}${after}${asks}`
       )
     }
     if (

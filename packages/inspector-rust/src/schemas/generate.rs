@@ -6,7 +6,7 @@ use std::time::Duration;
 use super::customtypes::{generate_custom_types, named_type_imports};
 use super::names::{is_primitive, primitive_type_to_schema, schema_names};
 use super::program::{create_schema_program, virtual_file_path};
-use super::vendor::{ConvertError, VendorRef, VendorSchema, VendorSchemaConverter};
+use super::vendor::{ConvertError, VendorFindings, VendorRef, VendorSchema, VendorSchemaConverter};
 use crate::diag::Logger;
 use crate::diag::codes::SCHEMA_GENERATION_ERROR;
 use crate::program::Cache;
@@ -42,8 +42,17 @@ pub fn generate_all(
     st: &mut State,
     cache: Option<&Cache>,
     declared_unknowns: Option<&mut HashMap<String, HashSet<String>>>,
+    findings: Option<&mut HashMap<String, VendorFindings>>,
 ) -> Result<Record<Raw>, String> {
     let vendor_schemas = generate_vendor_schemas(log, cfg.vendor.as_deref(), st)?;
+    if let Some(findings) = findings {
+        for s in &vendor_schemas {
+            findings.insert(
+                s.name.clone(),
+                VendorFindings { dates: s.dates.clone(), open_objects: s.open_objects.clone() },
+            );
+        }
+    }
     if let Some(declared) = declared_unknowns {
         for s in &vendor_schemas {
             let paths = declared.entry(s.name.clone()).or_default();

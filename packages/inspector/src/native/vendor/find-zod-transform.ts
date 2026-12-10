@@ -32,15 +32,45 @@ const isNode = (value: unknown): value is ZodNode =>
  * is none.
  */
 export function findZodTransform(schema: unknown): string | undefined {
+  return collectZodNodes(schema, (def) => def.type === 'transform', true)[0]
+}
+
+/**
+ * The paths of every `z.date()` in a schema. JSON has no date, so one in a
+ * function's `input` can only be fed text, which it refuses; `z.coerce.date()`
+ * reads the text. A coercing date is not reported.
+ */
+export function findZodDates(schema: unknown): string[] {
+  return collectZodNodes(schema, (def) => def.type === 'date' && !def.coerce)
+}
+
+/**
+ * The paths of every object that is not `z.strictObject`: one that strips
+ * unknown keys (`z.object`) or keeps them (`z.looseObject`).
+ */
+export function findZodOpenObjects(schema: unknown): string[] {
+  return collectZodNodes(
+    schema,
+    (def) => def.type === 'object' && def.catchall?._zod?.def?.type !== 'never'
+  )
+}
+
+function collectZodNodes(
+  schema: unknown,
+  matches: (def: Record<string, any>) => boolean,
+  firstOnly = false
+): string[] {
   const seen = new Set<unknown>()
+  const found: string[] = []
   let budget = MAX_NODES
 
-  const walk = (node: unknown, path: string): string | undefined => {
-    if (budget-- <= 0 || !isNode(node) || seen.has(node)) return undefined
+  const walk = (node: unknown, path: string): void => {
+    if (budget-- <= 0 || !isNode(node) || seen.has(node)) return
+    if (firstOnly && found.length > 0) return
     seen.add(node)
 
     const def = node._zod!.def!
-    if (def.type === 'transform') return path
+    if (matches(def)) found.push(path)
 
     const children: Array<[unknown, string]> = []
     switch (def.type) {
@@ -92,12 +122,9 @@ export function findZodTransform(schema: unknown): string | undefined {
         }
     }
 
-    for (const [child, childPath] of children) {
-      const found = walk(child, childPath)
-      if (found !== undefined) return found
-    }
-    return undefined
+    for (const [child, childPath] of children) walk(child, childPath)
   }
 
-  return walk(schema, '')
+  walk(schema, '')
+  return found
 }
