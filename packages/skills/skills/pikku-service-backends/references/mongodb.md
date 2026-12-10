@@ -33,17 +33,17 @@ await mongo.close()
 
 ## Available services
 
-| Service | Interface | Purpose |
-| --- | --- | --- |
-| `MongoDBChannelStore` | `ChannelStore` | WebSocket channel state persistence |
-| `MongoDBEventHubStore` | `EventHubStore` | Event hub state persistence |
-| `MongoDBWorkflowService` | `PikkuWorkflowService` | Workflow definition storage |
-| `MongoDBWorkflowRunService` | `WorkflowRunService` | Workflow execution tracking |
-| `MongoDBDeploymentService` | `DeploymentService` | Deployment state management |
-| `MongoDBAgentStorageService` | `AgentStorageService`, `AgentRunStateService` | AI conversation/run storage |
-| `MongoDBAgentRunService` | `AgentRunService` | Agent execution tracking |
-| `MongoDBSecretService` | `SecretService` | Encrypted secret storage (envelope encryption) |
-| `MongoDBSessionStore` | `SessionStore` | Persisted user sessions |
+| Service                      | Interface                                     | Purpose                                        |
+| ---------------------------- | --------------------------------------------- | ---------------------------------------------- |
+| `MongoDBChannelStore`        | `ChannelStore`                                | WebSocket channel state persistence            |
+| `MongoDBEventHubStore`       | `EventHubStore`                               | Event hub state persistence                    |
+| `MongoDBWorkflowService`     | `PikkuWorkflowService`                        | Workflow definition storage                    |
+| `MongoDBWorkflowRunService`  | `WorkflowRunService`                          | Workflow execution tracking                    |
+| `MongoDBDeploymentService`   | `DeploymentService`                           | Deployment state management                    |
+| `MongoDBAgentStorageService` | `AgentStorageService`, `AgentRunStateService` | AI conversation/run storage                    |
+| `MongoDBAgentRunService`     | `AgentRunService`                             | Agent execution tracking                       |
+| `MongoDBSecretService`       | `SecretService`                               | Encrypted secret storage (envelope encryption) |
+| `MongoDBSessionStore`        | `SessionStore`                                | Persisted user sessions                        |
 
 All of them take a `Db` in the constructor and have an `init()` method that
 creates the collections and indexes. **Await it** — a service used without it
@@ -81,31 +81,42 @@ import {
   MongoDBWorkflowService,
 } from '@pikku/mongodb'
 import { RedisLeaseService } from '@pikku/redis'
+import { pikkuPlatformServices } from '@pikku/core/lifecycle'
 
-const createSingletonServices = pikkuServices(async (config) => {
-  const logger = new PinoLogger()
-  const mongo = new PikkuMongoDB(logger, config.mongoUri, 'myapp')
-  await mongo.init()
-
-  const channelStore = new MongoDBChannelStore(mongo.db)
-  await channelStore.init()
-
-  const leaseService = new RedisLeaseService(config.redisUrl)
-  const workflowService = new MongoDBWorkflowService(mongo.db, {
-    leaseService,
-  })
-  await workflowService.init()
-
-  return {
-    config,
-    logger,
-    database: mongo,
-    channelStore,
-    leaseService,
-    workflowService,
+// platform-services.ts, named by the host: the core services
+export const createPlatformServices = pikkuPlatformServices(
+  async (env, services) => {
+    const mongo = new PikkuMongoDB(
+      services.logger ?? new ConsoleLogger(),
+      env.MONGO_URI!,
+      'myapp'
+    )
+    await mongo.init()
+    const leaseService = new RedisLeaseService(env.REDIS_URL!)
+    const workflowService = new MongoDBWorkflowService(mongo.db, {
+      leaseService,
+    })
+    await workflowService.init()
+    return { leaseService, workflowService }
   }
-})
+)
+
+// services.ts: the app's own stores
+export const createSingletonServices = pikkuServices(
+  async (config, existingServices) => {
+    const logger = existingServices?.logger ?? new PinoLogger()
+    const mongo = new PikkuMongoDB(logger, config.mongoUri, 'myapp')
+    await mongo.init()
+    const channelStore = new MongoDBChannelStore(mongo.db)
+    await channelStore.init()
+    return { config, logger, database: mongo, channelStore }
+  }
+)
 ```
+
+`leaseService` and `workflowService` are `CoreSingletonServices` keys, so
+building them in `pikkuServices` is PKU726. The platform module and the app
+each open their own connection.
 
 `MongoDBWorkflowService` requires a `leaseService` to lock runs and steps, and
 `@pikku/mongodb` ships none — pair it with Redis, a Kysely lease service, or

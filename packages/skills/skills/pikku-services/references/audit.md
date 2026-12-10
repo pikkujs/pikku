@@ -12,7 +12,7 @@
 
 ## Mental model — two layers
 
-- **`audit` (singleton `AuditService`)** — the durable **sink**. Write-only: `audit(event)` + optional `write(batch)`. Defaults to `NoopAuditService` (discards). Swap in a real sink to persist (see Sinks).
+- **`audit` (singleton `AuditService`)** — the durable **sink**. Write-only: `audit(event)` + optional `write(batch)`. It comes from the host's platform services module (`NoopAuditService` discards). A real sink persists (see Sinks).
 - **`auditLog` (wire service `AuditLog`)** — a per-invocation **buffer** built from the sink via `createInvocationAudit(audit, wire)`. `auditLog.write(input)` enriches each event with `functionId`, `wireType`, `traceId`, `occurredAt`, and `userIdentity` (from the wire session) automatically, then flushes to the sink when the invocation ends.
 
 An event only persists when the function opts in with **`audit: true`** — otherwise `auditLog` is a no-op that warns once per invocation, naming the function that dropped the write.
@@ -22,13 +22,12 @@ An event only persists when the function opts in with **`audit: true`** — othe
 ## Wiring (services.ts)
 
 ```typescript
-import { NoopAuditService, createInvocationAudit } from '@pikku/core/services'
+import { createInvocationAudit } from '@pikku/core/services'
 
 export const createSingletonServices = pikkuServices(
   async (config, existing) => {
-    // Prod platforms may inject a queue-backed sink as existing.audit.
-    const audit = existing?.audit ?? new NoopAuditService()
-    return { ...existing, config, /* ... */ audit }
+    // The sink is the host's: a platform services module returns `audit`.
+    return { ...existing, config /* ... */ }
   }
 )
 
@@ -48,6 +47,11 @@ the wire happens to carry a logger, which is how a missing `audit: true` goes
 unnoticed.
 
 `audit` and `auditLog` are already declared on `CoreSingletonServices` / `CoreServices`, so no type change is needed to inject them.
+
+`audit` is a `CoreSingletonServices` key, so the sink comes from the platform
+layer: building one in `pikkuServices`, a `existing?.audit ?? new
+NoopAuditService()` fallback included, is PKU726. With no sink from the host,
+there is no `audit` and the wire factory above returns no `auditLog`.
 
 ## Recording events — explicit domain events (default)
 

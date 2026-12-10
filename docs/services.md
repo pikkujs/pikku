@@ -21,9 +21,14 @@ export const createSingletonServices = pikkuServices(
     const variables = existingServices?.variables ?? new LocalVariablesService()
     const secrets =
       existingServices?.secrets ?? new LocalSecretService(variables)
-    const queueService =
-      existingServices?.queueService ?? (await makeQueue(secrets))
-    return { config, variables, secrets, queueService }
+    return {
+      config,
+      variables,
+      secrets,
+      logger: existingServices?.logger ?? new ConsoleLogger(),
+      queueService: existingServices?.queueService,
+      todoStore: new TodoStore(),
+    }
   }
 )
 
@@ -45,6 +50,33 @@ addon packages first. Work to do once the server is up belongs in
 
 A service whose settings are missing at startup should throw. Do not fall back to
 a stub.
+
+### Internal services come from the platform
+
+A key of `CoreSingletonServices` (`content`, `queueService`, `kysely`,
+`cache`, `eventHub`, `workflowService`, `emailService` and the rest) is an
+interface Pikku itself calls. The app's `pikkuServices` does not build one:
+
+- Hand on the host's: `queueService: existingServices?.queueService`, a name
+  destructured from `existingServices`, or `undefined`.
+- Or wrap the host's own service for that key:
+  `cache: new TypedCacheService(existingServices.cache)`,
+  `emailService: new TemplateEmailService({ emails, delegate: existingServices?.emailService })`.
+- Add services of the app's own (`todoStore` above) freely.
+
+Anything else is `PKU726`, an error: `new S3Content(...)`, a module-level
+instance, a wrapper around a different service, and a fallback such as
+`existingServices?.queueService ?? new InMemoryQueueService()`. The fallback is
+flagged too: it is the app choosing a backend, just only when the host did not.
+The backend belongs in a [platform services module](#host-platform-services).
+
+Six keys are exempt, because no runtime passes them under `pikku dev` and
+`pikku serve`, so the app still builds them, with a fallback to the host's:
+`config`, `logger`, `variables`, `secrets`, `schema` and `jwt`.
+
+Addon factories (`pikkuAddonServices`) are not checked. The check reads the
+returned object literals, the objects spread into them, and the locals they
+name; a value it cannot trace to `existingServices` counts as built.
 
 ## Host platform services
 
@@ -73,7 +105,8 @@ bindings.
   what you provide.
 - The app receives the result as `existingServices`. If the app returns its own
   service for one of those keys, the app's wins and `pikkuServices` logs a
-  warning.
+  warning. For an internal service, building one is `PKU726` at codegen (see
+  above).
 - `requiredServices` says what to construct.
 - Teardown is each service's `stop()`.
 - It is host code and reads the whole `env`. An addon's services never do.
@@ -116,7 +149,9 @@ export const serverLifecycle = pikkuServerLifecycle({
 - `pikku dev` and `pikku serve`: whoever starts the command passes
   `--platform-services <module>`, repeatable, the same way. A module may not
   replace `kysely` when the project has a `db` section.
-- There is no config key: the host chooses, not the project.
+- There is no config key: the host chooses, not the project. An app cannot
+  pick a content, queue or cache backend for a deployed build itself; it gets
+  the host's, or none.
 
 **Which backends get them.** Each backend whose provider takes the host's
 modules (`standalone`) gets them. A backend on any other provider is built
@@ -218,4 +253,4 @@ and parsed JSON values it does under `pikku dev`. See
 
 ## Cache
 
-`cache` is the generated `TypedCacheService` over a backend, typed by the caches declared with `defineCache`. There is no in-process default: construct it in `createSingletonServices` over `InMemoryCacheService`, Redis, Cloudflare KV or your database. Every ttl is whole seconds, at least 60; see [`cache.md`](./cache.md).
+`cache` is the generated `TypedCacheService` over a backend, typed by the caches declared with `defineCache`. The app wraps the host's backend, `new TypedCacheService(existingServices.cache)`; building the backend itself (`InMemoryCacheService`, Redis, Cloudflare KV) is `PKU726`. `pikku dev` passes one; a deployed build has one only when a platform services module returns it. Every ttl is whole seconds, at least 60; see [`cache.md`](./cache.md).

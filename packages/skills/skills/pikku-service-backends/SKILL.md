@@ -16,6 +16,52 @@ you swap one for another.
 behind the interface. For uploading and reading files through `content`, use
 `pikku-content`.
 
+## Where a backend is constructed
+
+A service under a `CoreSingletonServices` key (`content`, `queueService`,
+`cache`, `workflowService`, `leaseService`, `sessionStore`, `kysely`,
+`emailService`, …) is an interface Pikku calls, and its backend comes from the
+**platform layer**: a module exporting `createPlatformServices`, built with
+`pikkuPlatformServices` from `@pikku/core/lifecycle`, that the host passes
+(`--platform-services <module>` to `pikku dev`, `pikku serve`, `pikku deploy
+plan` or `pikku ci`, or a deploy provider's `platformServicesModule`).
+
+```typescript
+// platform-services.ts, named by the host
+import { pikkuPlatformServices } from '@pikku/core/lifecycle'
+import { ConsoleLogger } from '@pikku/core/services'
+import { S3Content } from '@pikku/aws-services'
+
+export const createPlatformServices = pikkuPlatformServices(
+  async (env, services) => ({
+    content: new S3Content(
+      { bucketName: env.S3_BUCKET!, region: env.AWS_REGION! },
+      services.logger ?? new ConsoleLogger(),
+      { keyPairId: env.CF_KEY_PAIR_ID!, privateKey: env.CF_PRIVATE_KEY! }
+    ),
+  })
+)
+```
+
+The app's `pikkuServices` receives it as `existingServices.content` and needs
+no line for it: whatever the host passed is in the services unless the app
+replaces it. The app may also wrap the host's own service for a key
+(`cache: new TypedCacheService(existingServices.cache)`).
+
+`pikku all` reports `PKU726` (an error) for a core key the app's `pikkuServices`
+builds, and a fallback counts: `existingServices?.content ?? new S3Content(...)`
+is still the app choosing a backend. Addon factories are not checked.
+
+Exempt, because no runtime passes them under `pikku dev` and `pikku serve`:
+`config`, `logger`, `variables`, `secrets`, `schema`, `jwt`. So a secret backend
+(`AWSSecrets`, `RedisSecretService`, `MongoDBSecretService`) and a schema
+service (`AjvSchemaService`, `CFWorkerSchemaService`) are still constructed in
+`pikkuServices`. Stores with no core key (`channelStore`, a `PikkuMongoDB`
+handle) are the app's own and stay there too.
+
+There is no config key for choosing a backend: the host picks the module. A
+deployed build gets the host's content, queue or cache backend, or none.
+
 ## Pick a backend
 
 | Interface                                              | Backends                                                   | Package                                                 |

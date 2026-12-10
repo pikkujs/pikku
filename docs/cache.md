@@ -35,17 +35,15 @@ The build refuses a declaration whose prefix is not an inline literal of letters
 
 ## The `cache` service
 
-There is no default: `createSingletonServices` constructs the typed service over a backend, and a host may inject the backend as `existingServices.cache`.
+`createSingletonServices` wraps the backend the host passes as `existingServices.cache` in the typed service:
 
 ```typescript
-import { InMemoryCacheService } from '@pikku/core/services'
 import { TypedCacheService } from '#pikku/caches/pikku-caches.gen.js'
 
-cache: new TypedCacheService(
-  existingServices?.cache ??
-    new InMemoryCacheService({ maxEntries: config.cache?.maxEntries })
-),
+cache: new TypedCacheService(existingServices.cache),
 ```
+
+The backend is the host's. Building one in `createSingletonServices`, a fallback such as `existingServices?.cache ?? new InMemoryCacheService()` included, is `PKU726` (see [services.md](./services.md#internal-services-come-from-the-platform)). A deployed build has a backend only when a platform services module returns `cache`.
 
 and in `application-types.d.ts`, `cache: TypedCacheService` on `SingletonServices`.
 
@@ -55,7 +53,7 @@ Every backend takes a ttl in whole seconds and refuses one under 60 (`CACHE_MIN_
 
 `pikku dev` injects the Kysely cache when the project has a database, and an in-memory one otherwise.
 
-Set `cache` in `createSingletonServices` for anything shared:
+For anything shared, the platform services module returns one of:
 
 | Backend                    | Use it when                                     |
 | -------------------------- | ----------------------------------------------- |
