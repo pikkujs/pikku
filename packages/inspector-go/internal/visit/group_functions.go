@@ -436,7 +436,9 @@ func (s *Context) addFunctions(node *ast.Node) {
 		s.declareUnknown(outputNames[0], ".verdict")
 	case outputSchemaRef != nil:
 		outputNames = []string{capitalized + "Output"}
-		s.State.SchemaLookup.Set(outputNames[0], *outputSchemaRef)
+		outputRef := *outputSchemaRef
+		outputRef.Role = "output"
+		s.State.SchemaLookup.Set(outputNames[0], outputRef)
 		tm.AddCustomType(outputNames[0], "unknown", nil)
 	case isListFunc && listConfig != nil && listConfig.output != nil:
 		outputNames = []string{capitalized + "Output"}

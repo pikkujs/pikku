@@ -281,6 +281,9 @@ type SchemaRef struct {
 	VariableName string `json:"variableName"`
 	SourceFile   string `json:"sourceFile"`
 	Vendor       string `json:"vendor,omitempty"`
+	// Role is "output" for a schema that types what a function returns, where a
+	// field with a default is always there. Empty is an input.
+	Role string `json:"role,omitempty"`
 }
 
 // SecretUsage is extract-secret-usage.ts's per-file result.

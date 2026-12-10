@@ -43,7 +43,7 @@ impl Context<'_> {
         if vendor.is_empty() {
             return None;
         }
-        Some(SchemaRef { variable_name: ident.text().to_string(), source_file: source_file.to_string(), vendor })
+        Some(SchemaRef { variable_name: ident.text().to_string(), source_file: source_file.to_string(), vendor, role: String::new() })
     }
 
     /// `detectSchemaVendor` ports utils/detect-schema-vendor.ts: trace the type

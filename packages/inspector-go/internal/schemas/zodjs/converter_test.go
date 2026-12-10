@@ -231,3 +231,29 @@ func TestDeclaresASchemaThatRefersToItselfAsAType(t *testing.T) {
 		t.Fatalf("the type refers to itself by name:\n%s", text)
 	}
 }
+
+func TestAnOutputSchemaPrintsWhatIsReturned(t *testing.T) {
+	dir := fixture(t)
+	output := ref(dir, "StepOutput", "defaults.ts", "Defaulted")
+	output.SchemaRef.Role = "output"
+	res, err := converter(dir, nil).Convert(context.Background(), []schemas.VendorRef{
+		ref(dir, "StepInput", "defaults.ts", "Defaulted"),
+		output,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Errors) != 0 {
+		t.Fatal(res.Errors)
+	}
+	text := map[string]string{}
+	for _, s := range res.Schemas {
+		text[s.Name] = s.TypeText
+	}
+	if !strings.Contains(text["StepInput"], "retries?: number | undefined") {
+		t.Errorf("an input may leave a defaulted field out: %q", text["StepInput"])
+	}
+	if !strings.Contains(text["StepOutput"], "retries: number;") || strings.Contains(text["StepOutput"], "retries?") {
+		t.Errorf("an output always has it: %q", text["StepOutput"])
+	}
+}

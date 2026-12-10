@@ -121,6 +121,8 @@ export interface SchemaRef {
   variableName: string
   sourceFile: string
   vendor?: SchemaVendor
+  /** `output` for a schema that types what a function returns; empty is an input. */
+  role?: 'output'
 }
 
 export interface InspectorFunctionState {

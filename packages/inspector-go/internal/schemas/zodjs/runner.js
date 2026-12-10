@@ -95,7 +95,7 @@ const message = (e) => (e instanceof Error ? e.message : String(e))
 
 export const run = ({ z, zodToTypeText, findZodTransform, declaredUnknownPathsOfZod, files, lookup }) => {
   // processZodSchema from vendor-schemas.mjs, unchanged.
-  function processZodSchema(schemaName, zodSchema, schemas) {
+  function processZodSchema(schemaName, zodSchema, schemas, side = 'input') {
     const transformPath = findZodTransform(zodSchema)
     if (transformPath !== undefined) {
       const where = transformPath === '' ? 'the schema itself' : transformPath
@@ -131,13 +131,13 @@ export const run = ({ z, zodToTypeText, findZodTransform, declaredUnknownPathsOf
       schemaName,
       {
         schema,
-        typeText: zodToTypeText(zodSchema, aliases),
+        typeText: zodToTypeText(zodSchema, aliases, side),
         declaredUnknowns: [...declaredUnknownPathsOfZod(zodSchema)],
       },
     ])
     for (const [id, node] of aliases) {
       if (id !== schemaName && !schemas.some(([name]) => name === id)) {
-        processZodSchema(id, node, schemas)
+        processZodSchema(id, node, schemas, side)
       }
     }
   }
@@ -178,7 +178,7 @@ export const run = ({ z, zodToTypeText, findZodTransform, declaredUnknownPathsOf
       continue
     }
     try {
-      processZodSchema(schemaName, zodSchema, schemas)
+      processZodSchema(schemaName, zodSchema, schemas, ref.role === 'output' ? 'output' : 'input')
     } catch (e) {
       errors.push(`Could not convert Zod schema '${schemaName}': ${message(e)}`)
     }

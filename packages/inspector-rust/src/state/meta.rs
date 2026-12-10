@@ -566,6 +566,10 @@ pub struct SchemaRef {
     pub source_file: String,
     #[serde(default, skip_serializing_if = "is_empty_str")]
     pub vendor: String,
+    /// `output` for a schema that types what a function returns, where a field with a
+    /// default is always there. Empty is an input.
+    #[serde(default, skip_serializing_if = "is_empty_str")]
+    pub role: String,
 }
 
 /// extract-secret-usage.ts's per-file result.
