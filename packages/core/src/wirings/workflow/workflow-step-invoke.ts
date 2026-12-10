@@ -140,6 +140,7 @@ export const runQueuedStep = async (
         startWorkflow: (...args) => service.startWorkflow(...args),
         setStepChildRunId: (...args) => service.setStepChildRunId(...args),
         getRun: (id) => service.getRun(id),
+        getRunSteps: (id) => service.getRunSteps(id),
       },
       runId,
       stepState.stepId,
@@ -189,6 +190,8 @@ export const runInlineStepAttempt = async (
       {
         startWorkflow: (...args) => service.startWorkflow(...args),
         setStepChildRunId: (...args) => service.setStepChildRunId(...args),
+        getRun: (id) => service.getRun(id),
+        getRunSteps: (id) => service.getRunSteps(id),
         awaitRunEnd: awaitChildRun,
       },
       runId,
