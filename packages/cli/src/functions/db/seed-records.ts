@@ -1,11 +1,31 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
-import { join } from 'node:path'
+import { isAbsolute, join, relative, resolve } from 'node:path'
 import type { ColumnInfo } from './db-introspector.js'
 
 export type SeedRef = { ref: string; slug: string }
+/** A picture in the folder; the column is set to the key it is stored under. */
+export type SeedFile = {
+  file: string
+  bucket: string
+  visibility: 'public' | 'private'
+}
 export type SeedRecord = Record<string, unknown>
 export type SeedFiles = Map<string, SeedRecord[]>
 export type SeedSchema = Map<string, Map<string, ColumnInfo>>
+
+export const isSeedFile = (value: unknown): value is SeedFile =>
+  typeof value === 'object' &&
+  value !== null &&
+  typeof (value as SeedFile).file === 'string' &&
+  typeof (value as SeedFile).bucket === 'string'
+
+/** The absolute path of a folder's file, or undefined when it leaves the folder. */
+export const insideFolder = (dir: string, file: string): string | undefined => {
+  if (isAbsolute(file) || file.includes('\0')) return undefined
+  const path = resolve(dir, file)
+  const rel = relative(resolve(dir), path)
+  return rel && !rel.startsWith('..') && !isAbsolute(rel) ? path : undefined
+}
 
 export interface SeedPlan {
   /** Tables in the order they are written: a table a record refers to comes first. */
@@ -44,7 +64,11 @@ export function readSeedFolder(dir: string): SeedFiles {
  * and works out the order to write them in. Nothing is written when `errors`
  * is not empty.
  */
-export function planSeed(schema: SeedSchema, files: SeedFiles): SeedPlan {
+export function planSeed(
+  schema: SeedSchema,
+  files: SeedFiles,
+  dir: string
+): SeedPlan {
   const errors: string[] = []
   const tableOf = new Map<string, string>()
   for (const file of files.keys()) {
@@ -89,6 +113,21 @@ export function planSeed(schema: SeedSchema, files: SeedFiles): SeedPlan {
         }
         if (column.generated)
           errors.push(`${where}: "${field}" is generated and cannot be set`)
+        if (isSeedFile(value)) {
+          const path = insideFolder(dir, value.file)
+          if (!path)
+            errors.push(
+              `${where}: ${field}: ${value.file} is outside the folder`
+            )
+          else if (!existsSync(path))
+            errors.push(`${where}: ${field}: ${value.file} does not exist`)
+          if (!value.bucket)
+            errors.push(`${where}: ${field}: a picture needs a bucket`)
+          if (value.visibility !== 'public' && value.visibility !== 'private')
+            errors.push(
+              `${where}: ${field}: visibility must be "public" or "private"`
+            )
+        }
         if (isSeedRef(value)) {
           if (!files.has(value.ref))
             errors.push(

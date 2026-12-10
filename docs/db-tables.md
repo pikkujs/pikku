@@ -512,6 +512,26 @@ check. A `tsType` of `number` over a column that reads as a string is an error
 that names the fix. `pikku meta db` lists these tables
 apart from the generated ones.
 
+## Seeding a development database
+
+`pikku db seed` applies `db/<engine>-dev-seed.sql` to the current database. It only seeds an empty database (the migration tracking table does not count), and `pikku db reset` runs the same seed after wiping. Both refuse under `NODE_ENV=production`.
+
+`pikku db seed --from <folder>` seeds records from data instead. The folder holds one `<table>.json` per table, each an array of records, and nothing in it is executed:
+
+```json
+// pages.json
+[{ "slug": "about", "title": "About" }]
+// blocks.json
+[{ "slug": "about/0", "page_id": { "ref": "pages", "slug": "about" }, "position": 0 }]
+// photos.json: a picture in the folder, stored through the same local storage `pikku dev` uses
+[{ "slug": "hero", "image_key": { "file": "pictures/hero.jpg", "bucket": "site", "visibility": "public" } }]
+```
+
+- Every table needs a `slug` column; a record whose slug already exists is skipped and never updated, so the command can run again.
+- `{ "ref", "slug" }` takes the id of that record; the table it names is written first, and a cycle is an error.
+- `{ "file", "bucket", "visibility" }` copies the picture into the app's local content directory and sets the column to the stored key (`seed/<table>/<slug>/<column>.<ext>`). The path has to stay inside the folder.
+- The whole folder is checked against the schema before anything is written (unknown table or column, generated column, missing or repeated slug, a ref that names nothing). Any problem and nothing is written. Everything is written in one transaction.
+
 ## Annotations
 
 The annotation fields on a column (`security`, `form`, `keyId`,

@@ -7,6 +7,10 @@ import {
   seedFromFolder,
 } from '../db/local-db.js'
 import { loadUserConfigForDb } from './db-shared.js'
+import {
+  backendForContent,
+  createLocalContent,
+} from '../../server/local-content-config.js'
 
 /**
  * Apply the dev seed (`db/<engine>-dev-seed.sql`) to the current database,
@@ -49,7 +53,28 @@ export const dbSeed = pikkuSessionlessFunc<{ from?: string }, void>({
       throw new Error(message)
     }
     if (from) {
-      const out = await seedFromFolder(resolved, resolve(config.rootDir, from))
+      // The same local storage `pikku dev` hands the app, so a picture lands
+      // where the running app will read it.
+      const { localContent } = createLocalContent(
+        {
+          appContent: userConfig.content,
+          rootContent: config.content,
+          backendContent: backendForContent(
+            config.backends,
+            config.backend,
+            'pikku db seed'
+          ).content,
+          rootDir: config.rootDir,
+          runtimeDir: config.runtimeDir,
+          server: '',
+        },
+        logger
+      )
+      const out = await seedFromFolder(
+        resolved,
+        resolve(config.rootDir, from),
+        localContent
+      )
       for (const file of Object.keys(out.created))
         logger.info(
           `db seed: ${file}: ${out.created[file]} created, ${out.skipped[file]} skipped`

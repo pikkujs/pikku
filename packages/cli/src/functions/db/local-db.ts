@@ -7,9 +7,18 @@ import {
   writeFileSync,
   readFileSync,
   readdirSync,
+  realpathSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { resolve, isAbsolute, relative, dirname, join } from 'node:path'
+import {
+  resolve,
+  isAbsolute,
+  relative,
+  dirname,
+  join,
+  extname,
+} from 'node:path'
+import type { ContentService } from '@pikku/core/services'
 import { createRequire } from 'node:module'
 import { pathToFileURL } from 'node:url'
 import { CamelCasePlugin, Kysely, PostgresDialect, sql } from 'kysely'
@@ -84,7 +93,13 @@ import {
 } from './sqlite/sqlite-extensions.js'
 import { wipeSqlite } from './sqlite/sqlite-wipe.js'
 import { devSeed as runDevSeed, type DevSeedResult } from './sqlite/dev-seed.js'
-import { isSeedRef, planSeed, readSeedFolder } from './seed-records.js'
+import {
+  insideFolder,
+  isSeedFile,
+  isSeedRef,
+  planSeed,
+  readSeedFolder,
+} from './seed-records.js'
 import { PostgresMigrationExecutor } from '@pikku/migrator-sql/postgres'
 import { createPGliteKysely } from './postgres/pglite-kysely.js'
 import {
@@ -1000,7 +1015,8 @@ export interface SeedFromResult {
  */
 export async function seedFromFolder(
   resolved: ResolvedDb,
-  dir: string
+  dir: string,
+  content?: Pick<ContentService, 'copyFile'>
 ): Promise<SeedFromResult> {
   if (process.env.NODE_ENV === 'production') {
     throw new Error(
@@ -1008,7 +1024,17 @@ export async function seedFromFolder(
     )
   }
   const schema = await introspectSchema(resolved)
-  const plan = planSeed(schema, readSeedFolder(dir))
+  const files = readSeedFolder(dir)
+  const plan = planSeed(schema, files, dir)
+  if (
+    !content &&
+    [...files.values()].some((records) =>
+      records.some((r) => Object.values(r).some(isSeedFile))
+    )
+  )
+    plan.errors.push(
+      'a record names a picture file, but there is no content service to store it in'
+    )
   if (plan.errors.length) {
     throw new Error(
       `pikku db seed --from ${dir} found ${plan.errors.length} problem${plan.errors.length > 1 ? 's' : ''}, nothing written:\n- ${plan.errors.join('\n- ')}`
@@ -1078,6 +1104,27 @@ export async function seedFromFolder(
           const values: unknown[] = []
           for (const name of names) {
             const value = record[name]
+            if (isSeedFile(value)) {
+              const key = `seed/${table}/${slug}/${name}${extname(value.file)}`
+              const real = realpathSync(insideFolder(dir, value.file)!)
+              const inside = relative(realpathSync(dir), real)
+              if (inside.startsWith('..') || isAbsolute(inside))
+                throw new Error(
+                  `${table}/${slug}: ${value.file} leads outside the folder`
+                )
+              const stored = await content!.copyFile({
+                bucket: value.bucket,
+                key,
+                visibility: value.visibility,
+                fromAbsolutePath: real,
+              })
+              if (!stored)
+                throw new Error(
+                  `${table}/${slug}: could not store ${value.file}`
+                )
+              values.push(key)
+              continue
+            }
             values.push(
               isSeedRef(value)
                 ? await idOf(value.ref, value.slug)
