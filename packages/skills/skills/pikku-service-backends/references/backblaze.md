@@ -32,19 +32,25 @@ Because `writeFile` drains the whole stream into a `Buffer` before uploading
 (B2's upload endpoint needs a SHA-1 and a content length up front), large uploads
 should go through `getUploadURL` and be sent by the client directly.
 
+`content` comes from the host's platform services module, not `pikkuServices`
+(building it there is PKU726):
+
 ```typescript
-const createSingletonServices = pikkuServices(async (config) => {
-  const logger = new PinoLogger()
-  const content = new B2Content(
-    {
-      applicationKeyId: config.b2KeyId,
-      applicationKey: config.b2AppKey,
-      bucketId: config.b2BucketId,
-    },
-    logger
-  )
-  return { config, logger, content }
-})
+import { pikkuPlatformServices } from '@pikku/core/lifecycle'
+import { ConsoleLogger } from '@pikku/core/services'
+
+export const createPlatformServices = pikkuPlatformServices(
+  async (env, services) => ({
+    content: new B2Content(
+      {
+        applicationKeyId: env.B2_KEY_ID!,
+        applicationKey: env.B2_APP_KEY!,
+        bucketId: env.B2_BUCKET_ID!,
+      },
+      services.logger ?? new ConsoleLogger()
+    ),
+  })
+)
 ```
 
 ```typescript

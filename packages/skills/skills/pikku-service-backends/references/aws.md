@@ -46,16 +46,22 @@ field is doing two jobs.
 Presigned upload URLs expire after a fixed **3600s**, not configurable through
 the service.
 
+`content` comes from the host's platform services module, not `pikkuServices`
+(building it there is PKU726; see the skill's "Where a backend is constructed"):
+
 ```typescript
-const createSingletonServices = pikkuServices(async (config) => {
-  const logger = new PinoLogger()
-  const content = new S3Content(
-    { bucketName: config.s3Bucket, region: config.awsRegion },
-    logger,
-    { keyPairId: config.cfKeyPairId, privateKey: config.cfPrivateKey }
-  )
-  return { config, logger, content }
-})
+import { pikkuPlatformServices } from '@pikku/core/lifecycle'
+import { ConsoleLogger } from '@pikku/core/services'
+
+export const createPlatformServices = pikkuPlatformServices(
+  async (env, services) => ({
+    content: new S3Content(
+      { bucketName: env.S3_BUCKET!, region: env.AWS_REGION! },
+      services.logger ?? new ConsoleLogger(),
+      { keyPairId: env.CF_KEY_PAIR_ID!, privateKey: env.CF_PRIVATE_KEY! }
+    ),
+  })
+)
 ```
 
 ## `SQSQueueService` — QueueService
@@ -85,14 +91,15 @@ Constraints inherited from SQS, enforced in `add`:
 - `data` is `JSON.stringify`d, which is where a `Date` or a `Map` quietly
   degrades.
 
+Return it as `queueService` from the host's platform services module:
+
 ```typescript
-const createSingletonServices = pikkuServices(async (config) => {
-  const queue = new SQSQueueService({
-    region: config.awsRegion,
-    queueUrlPrefix: config.sqsUrlPrefix,
-  })
-  return { config, queue }
-})
+export const createPlatformServices = pikkuPlatformServices(async (env) => ({
+  queueService: new SQSQueueService({
+    region: env.AWS_REGION!,
+    queueUrlPrefix: env.SQS_URL_PREFIX!,
+  }),
+}))
 ```
 
 ## `AWSSecrets` — SecretService
@@ -102,6 +109,9 @@ import { AWSSecrets } from '@pikku/aws-services'
 
 const secrets = new AWSSecrets({ awsRegion: 'eu-west-2' })
 ```
+
+`secrets` is one of the services the app still builds, so this goes in
+`pikkuServices`, as `existingServices?.secrets ?? new AWSSecrets(...)`.
 
 `AWSConfig` has one field, `awsRegion` — there is no credentials option; the
 SDK's default provider chain (instance role, env, profile) supplies those.
