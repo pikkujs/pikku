@@ -286,7 +286,7 @@ type SchemaRef struct {
 	Role string `json:"role,omitempty"`
 	// OpenObjects are the paths of the objects in this schema that are not
 	// z.strictObject, set when the schema is a function's input. What
-	// `pikku strict-objects` rewrites.
+	// `pikku update --update` rewrites.
 	OpenObjects []string `json:"openObjects,omitempty"`
 }
 

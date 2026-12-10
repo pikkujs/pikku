@@ -217,7 +217,7 @@ fn check_input_findings(log: &mut Logger, func_id: &str, schema_name: &str, f: &
             format!(
                 "'{func_id}' input schema '{schema_name}' has an object at {} that is not z.strictObject. \
                  strictObjects is on, so an input must refuse keys it does not declare. \
-                 Use z.strictObject(...), or run `pikku strict-objects --write` to rewrite them.",
+                 Use z.strictObject(...), or run `pikku update --update` to rewrite them.",
                 at(path)
             ),
         );

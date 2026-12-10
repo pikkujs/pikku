@@ -207,7 +207,7 @@ func checkInputFindings(log *diag.Logger, funcID, schemaName string, f VendorFin
 		log.Diagnostic(diag.Error, diag.SchemaObjectNotStrict, fmt.Sprintf(
 			"'%s' input schema '%s' has an object at %s that is not z.strictObject. "+
 				"strictObjects is on, so an input must refuse keys it does not declare. "+
-				"Use z.strictObject(...), or run `pikku strict-objects --write` to rewrite them.",
+				"Use z.strictObject(...), or run `pikku update --update` to rewrite them.",
 			funcID, schemaName, where))
 	}
 }

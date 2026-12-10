@@ -125,7 +125,7 @@ export interface SchemaRef {
   role?: 'output'
   /**
    * The paths of the objects that are not `z.strictObject`, set when the schema
-   * is a function's input. What `pikku strict-objects` rewrites.
+   * is a function's input. What `pikku update --update` rewrites.
    */
   openObjects?: string[]
 }

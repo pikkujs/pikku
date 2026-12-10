@@ -145,10 +145,6 @@ import { pikkuVersionsCheck } from './functions/commands/versions-check.js'
 import { pikkuVersionsUpdate } from './functions/commands/versions-update.js'
 import { pikkuUpdate } from './functions/commands/update.js'
 import { renderUpdate } from './functions/commands/update-render.js'
-import {
-  pikkuStrictObjects,
-  renderStrictObjects,
-} from './functions/commands/strict-objects.js'
 import { pikkuNewFunction } from './functions/commands/new-function.js'
 import { pikkuNewWiring } from './functions/commands/new-wiring.js'
 import { pikkuNewMiddleware } from './functions/commands/new-middleware.js'
@@ -509,18 +505,6 @@ wireCLI({
         registry: {
           description:
             'Registry to read versions from (default: npm_config_registry, else https://registry.npmjs.org)',
-        },
-      },
-    }),
-    'strict-objects': pikkuCLICommand({
-      func: pikkuStrictObjects,
-      render: renderStrictObjects,
-      description:
-        'Rewrite z.object to z.strictObject in the function input schemas the inspector found holding one, so an input refuses keys it does not declare. Reports only until --write is passed',
-      options: {
-        write: {
-          description: 'Write the rewritten source. Without it, only report',
-          default: false,
         },
       },
     }),

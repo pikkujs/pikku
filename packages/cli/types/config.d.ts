@@ -529,7 +529,7 @@ export type PikkuCLIInput = {
   /**
    * Fail the build (PKU494) when a function's Zod `input` holds an object other
    * than `z.strictObject`, so a request carrying keys the schema does not declare is
-   * refused instead of having them dropped. Default false. `pikku strict-objects`
+   * refused instead of having them dropped. Default false. `pikku update --update`
    * rewrites `z.object` in the input schemas the inspector found holding one.
    */
   strictObjects?: boolean

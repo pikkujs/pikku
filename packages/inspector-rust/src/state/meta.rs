@@ -571,7 +571,7 @@ pub struct SchemaRef {
     #[serde(default, skip_serializing_if = "is_empty_str")]
     pub role: String,
     /// The paths of the objects that are not z.strictObject, set when the schema is a
-    /// function's input. What `pikku strict-objects` rewrites.
+    /// function's input. What `pikku update --update` rewrites.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub open_objects: Vec<String>,
 }
