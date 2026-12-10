@@ -92,7 +92,7 @@ const generatedImports = (file: string) => {
  * dependency on the functions template — which makes a bare specifier a legal
  * imports target — it has no alias mechanism and keeps the relative path.
  */
-const withoutAlias = new Set(['bun', 'starter-template'])
+const withoutAlias = new Set(['bun'])
 
 describe('templates ship the #pikku alias', () => {
   test('no template reaches generated output through a relative path', () => {

@@ -806,6 +806,24 @@ jobs:
       - name: Test
         run: cd templates/${{ matrix.example }} && bun run test
 
+  # The online shop as `create-pikku --template online-shop` makes it: downloaded
+  # from pikkujs/template-online-shop, stripped of its website-only content,
+  # then installed from npm, built, type-checked and tested. It skips with a
+  # notice while any @pikku/* package it depends on is unpublished (today
+  # @pikku/react-email).
+  online-shop-template:
+    name: Template (online-shop, created)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    needs: build
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+      - name: Create, install, build and test the online shop
+        run: ./scripts/test-online-shop-template.sh
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
   templates:
     name: Templates (${{ matrix.version }}, ${{ matrix.template }}, ${{ matrix.package-manager }})
     runs-on: ubuntu-24.04

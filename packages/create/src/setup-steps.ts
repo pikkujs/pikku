@@ -40,31 +40,37 @@ export function runStep(
   throw new SetupError(`\`${step}\` ${reason} in ${cwd}. ${consequence}`)
 }
 
-export function assertBunAvailable(run: RunCommand = spawnSync): void {
+export function assertBunAvailable(
+  run: RunCommand = spawnSync,
+  template = 'starter'
+): void {
   const { status, error } = run('bun', ['--version'], { stdio: 'ignore' })
   if (error || status !== 0) {
     throw new SetupError(
-      'The starter template uses Bun, and `bun` could not be run. Install it from https://bun.sh and run this again, or pass --skip-install to only create the files.'
+      `The ${template} template uses Bun, and \`bun\` could not be run. Install it from https://bun.sh and run this again, or pass --skip-install to only create the files.`
     )
   }
 }
 
-/** The starter is a Bun workspace, so any other package manager is refused. */
-export function starterPackageManager({
-  packageManager,
-  yarnLink,
-}: {
-  packageManager?: string
-  yarnLink?: string
-}): 'bun' {
+/** A full template is a Bun workspace, so any other package manager is refused. */
+export function starterPackageManager(
+  {
+    packageManager,
+    yarnLink,
+  }: {
+    packageManager?: string
+    yarnLink?: string
+  },
+  template = 'starter'
+): 'bun' {
   if (packageManager && packageManager !== 'bun') {
     throw new SetupError(
-      `The starter template uses Bun, so --package-manager ${packageManager} is not supported. Omit --package-manager (or pass bun), or choose another --template.`
+      `The ${template} template uses Bun, so --package-manager ${packageManager} is not supported. Omit --package-manager (or pass bun), or choose another --template.`
     )
   }
   if (yarnLink) {
     throw new SetupError(
-      'The starter template uses Bun, so --yarn-link is not supported. Omit --yarn-link, or choose another --template.'
+      `The ${template} template uses Bun, so --yarn-link is not supported. Omit --yarn-link, or choose another --template.`
     )
   }
   return 'bun'
@@ -81,8 +87,20 @@ export function starterNextSteps(name: string, installed: boolean): string[] {
   ]
 }
 
+/** The online shop ships its migrations, so its database is only migrated. */
+export function shopNextSteps(name: string, installed: boolean): string[] {
+  return [
+    `cd ${name}`,
+    ...(installed ? [] : ['bun install', 'bun run prebuild']),
+    'bunx --bun pikku db migrate',
+    'bun run dev',
+  ]
+}
+
 export type InstallOptions = {
   template: string
+  /** A Bun workspace template (starter, online-shop): codegen runs through bun x. */
+  bun?: boolean
   packageManager: string
   install: boolean
   yarnLink?: string
@@ -90,7 +108,7 @@ export type InstallOptions = {
 
 export async function installDependencies(
   targetPath: string,
-  { packageManager, install, yarnLink, template }: InstallOptions,
+  { packageManager, install, yarnLink, template, bun }: InstallOptions,
   run: RunCommand = spawnSync
 ) {
   if (!install) return
@@ -138,13 +156,12 @@ export async function installDependencies(
   }
 
   console.log(chalk.blue('🦎 Running pikku...'))
-  // The starter has no `pikku` script. `--bun` runs the CLI on Bun despite its
+  // The Bun templates have no `pikku` script. `--bun` runs the CLI on Bun despite its
   // node shebang, and `--no-install` keeps bunx from fetching a registry
   // package called `pikku` when the project's own CLI is missing.
-  const codegen: [string, string[]] =
-    template === 'starter-template'
-      ? ['bun', ['x', '--bun', '--no-install', 'pikku', '--silent']]
-      : [packageManager, ['pikku', '--silent']]
+  const codegen: [string, string[]] = bun
+    ? ['bun', ['x', '--bun', '--no-install', 'pikku', '--silent']]
+    : [packageManager, ['pikku', '--silent']]
   step(...codegen)
 
   if (template === 'cli') {

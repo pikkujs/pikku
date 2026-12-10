@@ -829,7 +829,7 @@ export async function runSharedProjectChecks(
             'Import the type only, then load the package when you build the service:',
             `  const mod = await import('${module}')`,
             '  if (mod.SomeExport) { ... }',
-            'See recipes/starter-template/packages/functions/src/services.ts for the shape.'
+            'See templates/starter/packages/functions/src/services.ts for the shape.'
           )
         )
       }

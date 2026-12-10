@@ -61,9 +61,9 @@ A TypeScript framework that normalizes the different ways you interact with Node
 A bun workspace monorepo with strict TypeScript and Husky pre-commit hooks:
 
 - `packages/` — the Pikku packages
-- `recipes/` — runtime templates
+- `templates/` — full apps: `starter` (submodule of `pikkujs/starter-template`, the default for `create-pikku`), `field-service`, and `online-shop`, the doc snippet source
+- `recipes/` — only the parts needed to run Pikku in a particular place (express, aws-lambda, bullmq, …)
 - `verifiers/` — verifier suites (see Testing)
-- `templates/` — running applications CI compiles; `online-shop` is the doc snippet source
 - `e2e/` — end-to-end project
 - `benchmarks/`, `docs/`, `scripts/`
 

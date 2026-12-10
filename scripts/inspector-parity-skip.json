@@ -1,6 +1,6 @@
 [
   {
-    "project": "recipes/starter-template",
+    "project": "templates/starter",
     "reason": "not a workspace package (excluded in the root package.json), so its dependencies are not installed in the monorepo"
   },
   {
