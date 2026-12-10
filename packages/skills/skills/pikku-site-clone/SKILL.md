@@ -101,6 +101,11 @@ text it is on, and which pictures run edge to edge. That is the layout; the tile
 
 ## 3. Build the layout first, then the style
 
+Pages are drawn from `site_page` and `site_block` records, so build one route that renders any page's blocks (the
+page, its blocks in `position` order, one component per block type) and a layout of its own only for a page kind that
+the blocks cannot draw (the home page, an event page, a form). Compare every captured page through those templates and fix
+the template where a page differs; do not write a component per page.
+
 - For each page, start from its `layout.json` at 1440 and 390 (and 1920): sections in the same order, the same number of
   columns per section (rows of side-by-side blocks, not one long column), each picture in the same place with the same
   proportions and the same side of its text. Build that with grid or flex rows and columns that collapse where the
