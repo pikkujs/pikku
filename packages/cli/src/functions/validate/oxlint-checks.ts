@@ -264,6 +264,7 @@ export const OXLINT_BOOTSTRAP_FILES = [
   '**/server.ts',
   '**/bin/**',
   '**/scripts/**',
+  '**/artifacts/**',
 ]
 
 export const OXLINT_EXEMPT_FILES = [
