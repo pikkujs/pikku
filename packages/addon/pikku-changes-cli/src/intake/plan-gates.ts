@@ -87,42 +87,37 @@ const onPlan =
     return check(read.plan, worktree).map((message) => finding(rule, message))
   }
 
-const gate = (
-  name: string,
-  description: string,
-  func: (worktree: string) => HarnessFinding[]
-) =>
-  pikkuHarnessGate({
-    name,
-    description,
-    failOn: 'high',
-    writes: [],
-    func: async (_services, _data, { gate }) => func(gate.worktree),
-  })
-
 /** The plan is a valid plan: its structure, dependencies, specialists and pages. Generic. */
-export const planStructureGate = gate(
-  'plan-structure',
-  'The plan file is a valid plan',
-  (worktree) => {
-    const read = readPlan(worktree)
+export const planStructureGate = pikkuHarnessGate({
+  name: 'plan-structure',
+  description: 'The plan file is a valid plan',
+  failOn: 'high',
+  writes: [],
+  func: async (_services, _data, { gate }) => {
+    const read = readPlan(gate.worktree)
     return 'findings' in read ? read.findings : []
-  }
-)
+  },
+})
 
 /** Every citation in the plan's evidence is in the capture. A website's. */
-export const planEvidenceGate = gate(
-  'plan-evidence',
-  "The plan's evidence is in the capture",
-  onPlan('plan/evidence', evidenceProblems)
-)
+export const planEvidenceGate = pikkuHarnessGate({
+  name: 'plan-evidence',
+  description: "The plan's evidence is in the capture",
+  failOn: 'high',
+  writes: [],
+  func: async (_services, _data, { gate }) =>
+    onPlan('plan/evidence', evidenceProblems)(gate.worktree),
+})
 
 /** The plan has the shape the planning rules ask for, as far as code can check. A website's. */
-export const planShapeGate = gate(
-  'plan-shape',
-  'The plan follows the planning rules code can check',
-  onPlan('plan/shape', planShapeProblems)
-)
+export const planShapeGate = pikkuHarnessGate({
+  name: 'plan-shape',
+  description: 'The plan follows the planning rules code can check',
+  failOn: 'high',
+  writes: [],
+  func: async (_services, _data, { gate }) =>
+    onPlan('plan/shape', planShapeProblems)(gate.worktree),
+})
 
 /** A model reads the plan against the planning rules, after the cheap gates. A website's. */
 export const websitePlanReviewGate: PikkuHarnessGate<{
