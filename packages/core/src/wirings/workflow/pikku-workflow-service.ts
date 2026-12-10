@@ -1154,12 +1154,26 @@ export abstract class PikkuWorkflowService implements WorkflowService {
     runId: string,
     rpcService: PikkuRPC
   ): Promise<void> {
-    await this.beginReplay(runId)
-    try {
-      await this.runWorkflowJobInner(runId, rpcService)
-    } finally {
-      this.endReplay(runId)
-    }
+    await this.runWorkflowJobInner(runId, rpcService)
+  }
+
+  /**
+   * A pass's replay state is the run's, shared by every pass in this process,
+   * so it is begun only once the pass holds the run lease: a pass the lease
+   * turns away must not reset the numbering of the one that holds it.
+   */
+  private withReplayUnderRunLease<T>(
+    runId: string,
+    fn: () => Promise<T>
+  ): Promise<T> {
+    return this.withRunLease(runId, async () => {
+      await this.beginReplay(runId)
+      try {
+        return await fn()
+      } finally {
+        this.endReplay(runId)
+      }
+    })
   }
 
   private async runWorkflowJobInner(
@@ -1174,7 +1188,7 @@ export abstract class PikkuWorkflowService implements WorkflowService {
 
     if (run.status === 'compensating') {
       const host = createUnwindHost(this.compensationApi(rpcService))
-      await this.withRunLease(runId, () => driveUnwind(host, runId))
+      await this.withReplayUnderRunLease(runId, () => driveUnwind(host, runId))
       return
     }
 
@@ -1187,7 +1201,7 @@ export abstract class PikkuWorkflowService implements WorkflowService {
       workflowMeta?.graphHash &&
       run.graphHash !== workflowMeta.graphHash
     ) {
-      await this.withRunLease(runId, () =>
+      await this.withReplayUnderRunLease(runId, () =>
         runVersionMismatchFallback(this, run, workflowMeta, rpcService)
       )
       return
@@ -1197,7 +1211,7 @@ export abstract class PikkuWorkflowService implements WorkflowService {
       // Two passes over one graph each plan from the state they read, so both
       // can fire the same next node; the run lease keeps them one at a time,
       // exactly as it does for a DSL run's replay.
-      await this.withRunLease(runId, async () => {
+      await this.withReplayUnderRunLease(runId, async () => {
         await continueGraph(this, runId, run.workflow, undefined, rpcService)
         const updatedRun = await this.getRun(runId)
         if (updatedRun?.status === 'completed') {
@@ -1224,7 +1238,7 @@ export abstract class PikkuWorkflowService implements WorkflowService {
       throw new WorkflowNotFoundError(run.workflow)
     }
 
-    await this.withRunLease(runId, () =>
+    await this.withReplayUnderRunLease(runId, () =>
       runDslWorkflowPass(
         {
           workflowWire: (addonNs) =>
