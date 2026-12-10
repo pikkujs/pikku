@@ -13,6 +13,9 @@ import { CloudPreconditionError } from '@pikku/cli/addon-support'
 import { httpStatus } from './http-status.js'
 import { LIST_CHANGES_MAX } from './list-limit.js'
 import type { ChangeEvents } from './change-events.js'
+import { blockedIds } from './questions.js'
+
+type WaitingChange = { changeId: string; waitsOn?: string[] | null }
 
 type Change = BoardChange
 type Group = BoardGroup
@@ -55,12 +58,14 @@ export const HELD_MARGIN_MS = 1_000
  */
 export function claimable(
   { changes, groups }: BoardList,
-  now: number
+  now: number,
+  blocked: ReadonlySet<string> = new Set()
 ): Change[] {
   const byId = new Map(groups.map((group) => [group.groupId, group]))
   return changes.filter(
     (change) =>
       !change.held &&
+      !blocked.has(change.changeId) &&
       !change.awaitingApproval &&
       pickableStatus(change.status) &&
       !liveLease(change.groupId ? byId.get(change.groupId) : undefined, now)
@@ -183,7 +188,11 @@ export async function waitForNext(
       if (soonest !== null)
         wait = Math.min(wait, soonest - clock.now() + HELD_MARGIN_MS)
 
-      const changes = claimable(list, clock.now())
+      const changes = claimable(
+        list,
+        clock.now(),
+        await blockedIds(rpc, list.changes as WaitingChange[])
+      )
       const answers = await answered(
         rpc,
         awaitingReview(list, options.claimedBy)
