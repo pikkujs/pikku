@@ -49,6 +49,15 @@ const STEP_STATE_COLUMNS = [
   'updatedAt',
 ] as const
 
+/** The statuses core's `WORKFLOW_TERMINAL_STATES` names: a run that cannot move again. */
+const SETTLED_RUN_STATUSES: WorkflowStatus[] = [
+  'completed',
+  'failed',
+  'cancelled',
+  'compensated',
+  'compensation_failed',
+]
+
 type StepStateRow = Selection<
   KyselyPikkuDB,
   'workflowStep',
@@ -917,12 +926,25 @@ export class KyselyWorkflowService extends PikkuWorkflowService {
                   // A `running` step counts as in flight only while someone
                   // still holds it. A lapsed lease is a dispatch that died, and
                   // a null one with no child run is a step worked inside a pass,
-                  // which the run's lease answers for, not this query.
+                  // which the run's lease answers for, not this query. A step
+                  // on a sub-workflow that has settled holds nothing: replay
+                  // gives it that outcome, but only once something resumes it.
                   eb.and([
                     eb('s.status', '=', 'running'),
                     eb.or([
                       eb('s.leaseExpiresAt', '>', this.nowMs()),
-                      eb('s.childRunId', 'is not', null),
+                      eb.and([
+                        eb('s.childRunId', 'is not', null),
+                        eb.not(
+                          eb.exists(
+                            eb
+                              .selectFrom('workflowRuns as c')
+                              .select('c.workflowRunId')
+                              .whereRef('c.workflowRunId', '=', 's.childRunId')
+                              .where('c.status', 'in', SETTLED_RUN_STATUSES)
+                          )
+                        ),
+                      ]),
                     ]),
                   ]),
                 ])
