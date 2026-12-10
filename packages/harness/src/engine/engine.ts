@@ -56,6 +56,13 @@ export type HarnessPolicy = {
    * Defaults to a signed-in user who did not start the run, within a day.
    */
   waive?: Omit<WorkflowApprovalOptions, 'schema'>
+  /**
+   * Who may answer the agent's question, and how long the run waits for them. With it, a turn that
+   * ends as `needs-answer` parks the run on an approval; the answer becomes the next turn's feedback and
+   * the turn does not count against `tries`. Expired, the run ends as `needs-answer`. Without it, a
+   * question ends the run.
+   */
+  ask?: Omit<WorkflowApprovalOptions, 'schema'>
 }
 
 /** What a workflow run is started with to be a harness run: `{ type: HARNESS_RUN }` as its wire. */
@@ -222,6 +229,7 @@ const DEFAULT_WAIVE: Omit<WorkflowApprovalOptions, 'schema'> = {
 }
 /** A person's answer to a waiver: `waive: false` keeps the finding failing. */
 const WAIVE_DECISION = z.object({ waive: z.boolean() })
+const ANSWER = z.object({ answer: z.string() })
 
 const isGate = (entry: unknown): entry is PikkuHarnessGate =>
   typeof entry === 'object' &&
@@ -762,6 +770,19 @@ export const runHarness = async (
     return kept
   }
 
+  /** The agent's question as one approval; the answer, or undefined when it expired unanswered. */
+  const askQuestion = async (
+    attempt: number,
+    question: string | undefined,
+    ask: Omit<WorkflowApprovalOptions, 'schema'>
+  ): Promise<string | undefined> => {
+    const outcome = await workflow.approval(
+      `attempt-${attempt}:ask: ${redact((question ?? '').replace(/\s+/g, ' ').trim()).slice(0, 200)}`,
+      { ...ask, schema: ANSWER }
+    )
+    return outcome.status === 'decided' ? outcome.data.answer : undefined
+  }
+
   /** The host's work before the gates of an attempt; its findings go to the agent in place of the gates'. */
   const runBeforeGates = async (attempt: number): Promise<Finding[]> => {
     if (!beforeGates) return []
@@ -958,10 +979,13 @@ export const runHarness = async (
   let feedback = options.feedback
   /** 1 once a turn was sent back unjudged for uncommitted work; only one turn is ever free. */
   let unjudged = 0
+  /** Turns that ended on a question a person answered: they do not count against `tries`. */
+  let asked = 0
   for (let attempt = 1; ; attempt++) {
     let outcome: AgentOutcome
+    let said: string | undefined
     try {
-      ;({ outcome } = await record(
+      ;({ outcome, text: said } = await record(
         `attempt-${attempt}:agent`,
         { attempt },
         () =>
@@ -984,6 +1008,16 @@ export const runHarness = async (
           infra: infraStop(AGENT, error).infra,
         }
       throw error
+    }
+    if (outcome === 'needs-answer' && policy?.ask) {
+      const answer = await askQuestion(attempt, said, policy.ask)
+      if (answer !== undefined) {
+        asked++
+        previousKey = undefined
+        feedback = `The person answered:\n${answer}`
+        feedbackHistory.push(feedback)
+        continue
+      }
     }
     if (outcome !== 'done')
       return { status: outcome, attempts: attempt, feedbackHistory, notes }
@@ -1071,7 +1105,7 @@ export const runHarness = async (
     const stop: HarnessStatus | undefined =
       stopOnRepeat && key === previousKey
         ? 'repeated'
-        : attempt >= tries + unjudged
+        : attempt >= tries + unjudged + asked
           ? 'gave-up'
           : undefined
     if (stop)

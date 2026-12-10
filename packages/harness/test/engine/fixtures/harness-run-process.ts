@@ -5,6 +5,7 @@
  *
  *   RUN_DIR=<dir> RUN_INPUT=<json> bun harness-run-process.ts            starts a run
  *   RUN_DIR=<dir> RUN_ID=<id> bun harness-run-process.ts                 drives that run again
+ *   RUN_DIR=<dir> RUN_ID=<id> ANSWER=<text> bun harness-run-process.ts   answers its question, then drives it
  *
  * It prints `run <id>` once the run exists and `output <json>` when it ends. Every effect is a line
  * of `<dir>/ledger.jsonl`, and each one checks the ledger or the repo first, since a step a kill
@@ -72,7 +73,10 @@ const SCRIPTS: Record<string, Record<string, string>[]> = {
     { 'src/a.ts': 'export  const  a  =  1\ndebugger\n' },
     { 'src/a.ts': 'export const a = 2;\n' },
   ],
+  // attempt 1 asks a question and writes nothing
+  'ask-then-clean': [{}, { 'src/a.ts': 'export const a = 2;\n' }],
 }
+const QUESTION = 'Which colour?'
 
 /** Squeezes runs of spaces in src/a.ts through the fake CLI. */
 const fakeFormatterGate = pikkuHarnessGate({
@@ -123,6 +127,8 @@ const agent = async (input: RunInput, attempt: number) => {
   const { name, holds } = parseScript(input.script)
   const edits = SCRIPTS[name]![attempt - 1]
   if (!edits) return { outcome: 'failed' as const }
+  if (name === 'ask-then-clean' && attempt === 1)
+    return { outcome: 'needs-answer' as const, text: QUESTION }
   const subject = `feat(agent): #${input.shortId} attempt ${attempt}`
   const git = gitIn(input.worktree)
   if (!(await git(['log', '--format=%s'])).split('\n').includes(subject)) {
@@ -182,7 +188,12 @@ addWorkflow(WORKFLOW, {
       commitMessage: ({ gate, message }) =>
         `style(${gate}): #${input.shortId} ${message}\n`,
       harness: restartHarness,
-      policy: { tries: input.tries },
+      policy: {
+        tries: input.tries,
+        ...(parseScript(input.script).name === 'ask-then-clean'
+          ? { ask: { approvers: 'not-initiator' as const, expiry: '1d' } }
+          : {}),
+      },
       tools,
       services: {},
       agent: ({ attempt }) => agent(input, attempt),
@@ -199,6 +210,13 @@ const NO_RPC = undefined as never
 let runId = process.env.RUN_ID
 if (runId) {
   console.log(`run ${runId}`)
+  if (process.env.ANSWER)
+    await service.approveStep(
+      runId,
+      `attempt-1:ask: ${QUESTION}`,
+      { answer: process.env.ANSWER },
+      { userId: 'reviewer' } as never
+    )
   await service.runWorkflowJob(runId, NO_RPC)
 } else {
   await service.startWorkflow(
