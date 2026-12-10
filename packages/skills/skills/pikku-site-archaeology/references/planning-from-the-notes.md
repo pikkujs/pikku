@@ -22,12 +22,20 @@ rules of the `pikku-changes` skill, and these on top:
   and no config names it. No change writes page text into
   `db/<engine>-dev-seed.sql`, messages or components (`pikku changes done` refuses it), and no change's job is to publish
   or sync content.
-- **The data of a clone is more than one change.** The first (`build`, the data change) has the `site_page` and
-  `site_block` tables, any other tables and their collections, and the `mock: true` signatures, including the function
-  that gives a page its content: nothing else. "Done when" `pikku db seed --from artifacts/references/<site>/seed --tables site_page,site_block` fills
-  an empty database with every page of `content/index.json`, and running it again changes nothing. The real body of each public
-  function, and each form with what it saves, is a later change of its own. Keep every change small enough to review at
-  once: one that lists tables, a seed and several functions is several changes.
+- **The data of a clone is more than one change.** Two, side by side, neither depending on the other:
+  1. **The site's content**: the `sitePage` and `siteBlock` tables, their owner collections and the `mock: true`
+     signature of the function that gives a page its content (`getPublicSitePage`). "Done when"
+     `pikku db seed --from artifacts/references/<site>/seed --tables site_page,site_block` fills an empty database with
+     every page of `content/index.json`, and running it again changes nothing.
+  2. **What visitors send**: one table per form, its read-only owner collections (separate scopes for sensitive
+     answers) and the `mock: true` signature of each `submit...` function.
+
+  The real body of each public function, and each form with what it saves, is a later change of its own. Keep every
+  change small enough to review at once: one that lists tables, a seed and several functions is several changes.
+- **A table the capture gives no seed for is not planned.** The capture fills `site_page` and `site_block` and nothing
+  else, and no change types content in. Events with their dates, coaching rates, testimonials, placement records and
+  other repeated facts stay `site_block` rows (list or Markdown blocks) until a seed exists for them; name them in an
+  "Open question: ..." in the content change, never as tables of their own.
 - **A clone is a few templates, not one change per page.** The pages of `pages.txt` are `site_page` records; a `page`'s
   words and pictures are `site_block` records and a `document`'s text is its `markdown`, so one route renders any of them
   (for example `/$slug`: the page, its blocks in `position` order, one component per block type, or the Markdown of a
