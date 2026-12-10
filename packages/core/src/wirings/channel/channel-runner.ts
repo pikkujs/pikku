@@ -2,7 +2,10 @@ import { NotFoundError } from '../../errors/errors.js'
 import { addFunction } from '../../function/function-runner.js'
 import type { CorePikkuFunctionConfig } from '../../function/functions.types.js'
 import { pikkuState, getSingletonServices } from '../../pikku-state.js'
-import { coerceTopLevelDataFromSchema, validateSchema } from '../../schema.js'
+import {
+  coerceTopLevelDataFromSchema,
+  validateSchema,
+} from '../../schema/index.js'
 import type { SessionService } from '../../services/user-session-service.js'
 import { httpRouter } from '../http/routers/http-router.js'
 import type {

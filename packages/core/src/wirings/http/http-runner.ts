@@ -66,7 +66,7 @@ import {
   subscribeChannelToTopic,
 } from '../channel/event-hub/runtime.js'
 import { DEFAULT_SSE_HEARTBEAT_MS } from '../channel/event-hub/event-hub-distributor.js'
-import { validateSchema } from '../../schema.js'
+import { validateSchema } from '../../schema/index.js'
 import { runMiddleware } from '../../middleware-runner.js'
 
 function extractHeadersFromRequest(

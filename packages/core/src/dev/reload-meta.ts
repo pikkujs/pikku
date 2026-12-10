@@ -2,7 +2,7 @@ import { readdir, readFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 
 import { pikkuState } from '../pikku-state.js'
-import { addSchema, compileAllSchemas } from '../schema.js'
+import { addSchema, compileAllSchemas } from '../schema/index.js'
 import { clearMiddlewareCache } from '../middleware-runner.js'
 import { clearPermissionsCache } from '../permissions.js'
 import { clearChannelMiddlewareCache } from '../channel-middleware-runner.js'

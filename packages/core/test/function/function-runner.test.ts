@@ -9,7 +9,7 @@ import {
 } from '../../src/function/function-runner.js'
 import { addGlobalPermission } from '../../src/permissions.js'
 import { addTagMiddleware } from '../../src/middleware-runner.js'
-import { addSchema } from '../../src/schema.js'
+import { addSchema } from '../../src/schema/index.js'
 import { resetPikkuState, pikkuState } from '../../src/pikku-state.js'
 import type { CoreServices } from '../../src/types/core.types.js'
 import type { CorePikkuMiddleware } from '../../src/middleware/middleware.types.js'

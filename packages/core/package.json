@@ -103,7 +103,7 @@
     "./utils": "./dist/utils.js",
     "./telemetry-store": "./dist/telemetry-store/index.js",
     "./lifecycle": "./dist/lifecycle.js",
-    "./schema": "./dist/schema.js",
+    "./schema": "./dist/schema/index.js",
     "./db": "./dist/db/index.js",
     "./collections": "./dist/collections/index.js",
     "./collections/sql": "./dist/collections/sql.js",

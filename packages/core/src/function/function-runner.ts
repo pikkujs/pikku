@@ -21,8 +21,8 @@ import {
   applyDefaultsFromSchema,
   coerceTopLevelDataFromSchema,
   validateSchema,
-} from '../schema.js'
-import { parseInput } from './parse-input.js'
+} from '../schema/index.js'
+import { parseInput } from '../schema/parse-input.js'
 import type {
   CoreUserSession,
   PikkuWiringTypes,

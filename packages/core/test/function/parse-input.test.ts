@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
 import { z } from 'zod'
-import { parseInput } from '../../src/function/parse-input.js'
+import { parseInput } from '../../src/schema/parse-input.js'
 
 describe('parseInput', () => {
   test('returns what the schema parsed', async () => {

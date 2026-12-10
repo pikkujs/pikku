@@ -1,6 +1,6 @@
 import type { StandardSchemaV1 } from '@standard-schema/spec'
 import { UnprocessableContentError } from '../errors/errors.js'
-import { toFieldProblem } from '../utils/standard-schema-issues.js'
+import { toFieldProblem } from './standard-schema-issues.js'
 
 /**
  * Runs a function's own input schema and returns what it parsed. The JSON Schema

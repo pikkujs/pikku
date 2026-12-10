@@ -10,7 +10,7 @@ import {
   clearMiddlewareCache,
 } from '../../../src/middleware-runner.js'
 import { pikkuState, resetPikkuState } from '../../../src/pikku-state.js'
-import { addSchema } from '../../../src/schema.js'
+import { addSchema } from '../../../src/schema/index.js'
 import { addFunction } from '../../../src/function/function-runner.js'
 import { addGlobalRateLimiter } from '../../../src/rate-limit/rate-limit-runner.js'
 import { InMemoryRateLimitService } from '../../../src/services/in-memory-rate-limit-service.js'
