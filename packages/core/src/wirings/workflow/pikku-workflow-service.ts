@@ -261,6 +261,8 @@ export abstract class PikkuWorkflowService implements WorkflowService {
     options?: {
       deterministic?: boolean
       plannedSteps?: WorkflowPlannedStep[]
+      /** A caller-chosen run id, so starting the same run twice is one run. */
+      runId?: string
     }
   ): Promise<string> {
     wire = withRunTrace(wire)
@@ -297,6 +299,8 @@ export abstract class PikkuWorkflowService implements WorkflowService {
     options?: {
       deterministic?: boolean
       plannedSteps?: WorkflowPlannedStep[]
+      /** A caller-chosen run id, so starting the same run twice is one run. */
+      runId?: string
     }
   ): Promise<string>
 
@@ -857,8 +861,13 @@ export abstract class PikkuWorkflowService implements WorkflowService {
       startNode?: string
       virtualUsers?: VirtualUserClients
       onRunCreated?: (runId: string) => void
+      /** Start the run under this id; if it already exists, that run is the answer. */
+      runId?: string
     }
   ): Promise<{ runId: string }> {
+    if (options?.runId && (await this.getRun(options.runId))) {
+      return { runId: options.runId }
+    }
     wire = {
       ...wire,
       traceparent: wire?.traceparent ?? rpcService?.traceparent,
@@ -899,7 +908,8 @@ export abstract class PikkuWorkflowService implements WorkflowService {
         options?.startNode,
         wire,
         workflowMeta,
-        options?.onRunCreated
+        options?.onRunCreated,
+        options?.runId
       )
     }
 
@@ -925,6 +935,7 @@ export abstract class PikkuWorkflowService implements WorkflowService {
       {
         deterministic: workflowMeta.deterministic,
         plannedSteps: workflowMeta.plannedSteps,
+        runId: options?.runId,
       }
     )
 

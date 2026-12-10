@@ -1395,7 +1395,8 @@ export async function runWorkflowGraph(
   startNode?: string,
   wire?: WorkflowRunWire,
   overrideMeta?: WorkflowRuntimeMeta,
-  onRunCreated?: (runId: string) => void
+  onRunCreated?: (runId: string) => void,
+  fixedRunId?: string
 ): Promise<{ runId: string }> {
   const meta = overrideMeta ?? getWorkflowMeta(graphName)
   if (!meta?.nodes) {
@@ -1444,6 +1445,7 @@ export async function runWorkflowGraph(
     {
       deterministic: meta.deterministic,
       plannedSteps: meta.plannedSteps,
+      runId: fixedRunId,
     }
   )
 

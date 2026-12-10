@@ -842,3 +842,47 @@ describe('KyselyWorkflowService — claiming a step for execution', () => {
     assert.equal(claims.filter((c) => c !== null).length, 1)
   })
 })
+
+describe('a run created under a caller-chosen id', () => {
+  test('is stored under that id', async () => {
+    const id = await service.createRun(
+      'wf',
+      {},
+      false,
+      'hash1',
+      { type: 'test' },
+      {
+        runId: 'chosen-id',
+      }
+    )
+    assert.equal(id, 'chosen-id')
+    assert.equal((await service.getRun('chosen-id'))?.workflow, 'wf')
+  })
+
+  test('a second create under the same id is refused, not a second row', async () => {
+    await service.createRun(
+      'wf',
+      {},
+      false,
+      'hash1',
+      { type: 'test' },
+      {
+        runId: 'chosen-id',
+      }
+    )
+    await assert.rejects(
+      service.createRun(
+        'wf',
+        {},
+        false,
+        'hash1',
+        { type: 'test' },
+        {
+          runId: 'chosen-id',
+        }
+      )
+    )
+    const rows = await db.selectFrom('workflowRuns').selectAll().execute()
+    assert.equal(rows.length, 1)
+  })
+})
