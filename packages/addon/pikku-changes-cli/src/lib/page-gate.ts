@@ -15,11 +15,9 @@ import {
 import {
   DEFAULT_THRESHOLD,
   embeddedScreenshots,
-  IMPORTER_FILE,
   isCloneProject,
   readSites,
   REFERENCES_DIR,
-  referenceImporters,
   referenceProblem,
   touchedPages,
   type Site,
@@ -92,8 +90,6 @@ export type CompareRun = (args: {
   app: string
   ids: string[]
   out: string
-  /** Shell commands for the compare to run once its backend answers: the references' importers. */
-  afterStart?: string[]
 }) => Promise<{ code: number; output: string }>
 
 /** `pikku ui pages compare`; a run that could not finish says why in its output. */
@@ -105,7 +101,6 @@ const runCompare: CompareRun = async ({
   app,
   ids,
   out,
-  afterStart = [],
 }) => {
   try {
     await runCli(
@@ -122,14 +117,13 @@ const runCompare: CompareRun = async ({
         ids.join(','),
         '--out',
         out,
-        ...(afterStart.length ? ['--after-start', afterStart.join('\n')] : []),
       ],
       {
         cwd,
         binary,
         parse: () => [],
         okCodes: [0],
-        timeoutMs: 900_000 + afterStart.length * 180_000,
+        timeoutMs: 900_000,
         env: definedEnv(env),
       }
     )
@@ -172,15 +166,7 @@ interface Report {
   dirty?: boolean | null
   generatedAt?: string
   rows?: CompareRow[]
-  /** What the commands handed to the compare (the importers) did, when it was given any. */
-  afterStart?: { ran: boolean; failures: string[] } | null
 }
-
-/** A refusal when the importers handed to the compare ran and failed; a page cannot be judged on content that did not come in. */
-const importerFailure = (report: Report, label: string): string | null =>
-  report.afterStart?.failures.length
-    ? `${label}: an importer (artifacts/references/<site>/import.ts) failed against an empty app, so the pages cannot be judged and the content does not come in. Fix the importer, commit, and run done again.\n\n${report.afterStart.failures.join('\n\n')}`
-    : null
 
 /** Each `artifacts/references/<site>/` holding at least one `<id>-<width>` screenshot. */
 export function referenceSites(top: string): Site[] {
@@ -379,38 +365,6 @@ export async function checkPageGate({
       kind: 'refuse',
       message: `${label} names pages (${declared.join(', ')}), and no frontend page was found under ${workspaceRoot} to compare them on.`,
     }
-  // a change that edits an importer runs it, through the compare of one page of the original
-  const importerTouched = files.some((file) => IMPORTER_FILE.test(file))
-  if (!touched.length && builder && clone && importerTouched) {
-    const site = sites[0]
-    const app = pages[0]?.app
-    if (site?.shots[0] && app) {
-      const out = defaultCompareDir(workspaceRoot, app)
-      const path = join(out, 'report.json')
-      rmSync(path, { force: true })
-      const { output } = await compare({
-        cwd: configDir,
-        cli,
-        env,
-        reference: site.dir,
-        app,
-        ids: [site.shots[0].id],
-        out,
-        afterStart: referenceImporters(top),
-      })
-      let report: Report | null = null
-      try {
-        report = JSON.parse(readFileSync(path, 'utf8'))
-      } catch {}
-      if (!report)
-        return {
-          kind: 'refuse',
-          message: `${label} changes an importer, and the compare that runs it wrote no report.\n\n${output.trim().split('\n').slice(-20).join('\n')}`,
-        }
-      const importer = importerFailure(report, label)
-      if (importer) return { kind: 'refuse', message: importer }
-    }
-  }
   if (!touched.length)
     return {
       kind: 'skip',
@@ -531,7 +485,6 @@ export async function checkPageGate({
         app,
         ids,
         out,
-        afterStart: referenceImporters(top),
       })
       let report: Report | null = null
       try {
@@ -550,8 +503,6 @@ export async function checkPageGate({
           message: `${label}: done ran \`pikku ui pages compare\` for ${ids.join(', ')} and it wrote no report, so the pages cannot be judged. Fix what it says below, commit, and run done again.\n\n${tail}`,
         }
       }
-      const importer = importerFailure(report, label)
-      if (importer) return { kind: 'refuse', message: importer }
       ran.set(app, { path, report })
     }
     const report = readReport(app)

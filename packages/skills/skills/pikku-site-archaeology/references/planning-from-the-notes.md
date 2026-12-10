@@ -14,25 +14,24 @@ rules of the `pikku-changes` skill, and these on top:
   values into captured text. You decide which repeated blocks are such lists, from `content/index.json` and a few of the
   `content/pages/<id>.json` files; name them, with the pages they come from, in the data change. Where one page holds
   listings of different kinds side by side (the same event at two venues, a festival beside regular dates), say in the
-  change whether they are separate records and which field tells them apart, so the importer never merges them.
-- **Content is imported by a script, never typed and never seeded for development only.** The importer is
-  `artifacts/references/<site>/import.ts`, next to the content it reads (see the pikku-site-clone skill). It takes the
-  app's base URL from `PIKKU_API_URL`, creates each record through the API the owner area uses (create if missing, skip on conflict, never
-  update, so a rerun changes nothing and never overwrites an edit; the data change gives each content table a unique
-  `slug` from page path and block, because a create takes no id and only a unique key can conflict) and uploads photos to file storage. No app code or
-  config names it. No change writes page text into
+  change whether they are separate records and which field tells them apart, so the seed never merges them.
+- **Content is seeded from the capture, never typed and never seeded for development only.** The capture writes
+  `artifacts/references/<site>/seed/` (`site_page.json`, `site_block.json`, `pictures/`; the columns are in the
+  pikku-site-clone skill), and `pikku db seed --from artifacts/references/<site>/seed` loads it (a record whose `slug`
+  exists is skipped, never updated, so a rerun changes nothing and never overwrites an edit). No script, no app code
+  and no config names it. No change writes page text into
   `db/<engine>-dev-seed.sql`, messages or components (`pikku changes done` refuses it), and no change's job is to publish
   or sync content.
-- **The data of a clone is more than one change.** The first (`build`, the data change) has the tables, their
-  collections and the `mock: true` signatures, including the function that gives a page its content: nothing else. The
-  importer is the next one (`build`, depending on it), "Done when" it fills an empty database with every page of
-  `content/index.json` and the listed records, and running it again changes nothing. The real body of each public
+- **The data of a clone is more than one change.** The first (`build`, the data change) has the `site_page` and
+  `site_block` tables, any other tables and their collections, and the `mock: true` signatures, including the function
+  that gives a page its content: nothing else. "Done when" `pikku db seed --from artifacts/references/<site>/seed` fills
+  an empty database with every page of `content/index.json`, and running it again changes nothing. The real body of each public
   function, and each form with what it saves, is a later change of its own. Keep every change small enough to review at
-  once: one that lists tables, an import and several functions is several changes.
+  once: one that lists tables, a seed and several functions is several changes.
 - **Every page change says where its words come from**: its body names the function from the data change that gives
   its pages their content, such as "Content: from getPublicSitePage; type no page text into code or messages". The
   builder of that change reads only its body. Every change that lists `"pages"`, the frame change too,
-  depends on the importer and on the change that gives that function its real body: the compare runs a server where a
+  depends on the data change and on the change that gives that function its real body: the compare runs a server where a
   `mock: true` function answers an error, so such a page cannot even be photographed.
 - An owner area in the same app: a `frontend` change with `"newPages": ["/admin", ...]` where the signed-in owner lists,
   adds, edits and removes those records and reads what the forms sent. It depends on the data change. Never a separate app.

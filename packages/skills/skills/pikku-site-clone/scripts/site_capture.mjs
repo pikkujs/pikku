@@ -32,6 +32,8 @@ import {
   readdirSync,
   rmSync,
   statSync,
+  linkSync,
+  copyFileSync,
 } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { basename, dirname, extname, join, resolve } from 'node:path'
@@ -2357,8 +2359,68 @@ export async function writeContent(out, opts = {}) {
     }
   }
   writeFileSync(join(out, 'content', 'index.json'), JSON.stringify(index, null, 1))
+  writeSeed(out, index)
   writeReferenceManifest(out, index.map((page) => new URL(page.path, pages[0].meta.url).href))
   return index
+}
+
+/**
+ * The records `pikku db seed --from <ref>/seed` writes: `site_page.json` and
+ * `site_block.json`, built from `content/`. The app declares those two tables
+ * (the columns are in the pikku-site-clone skill); the seed folder is data, nothing
+ * in it runs. Pictures sit in `seed/pictures/` (hard links to `pictures/`, or copies)
+ * because a record's picture has to be inside the folder it is seeded from.
+ */
+export function writeSeed(out, index) {
+  const seed = join(out, 'seed')
+  rmSync(seed, { recursive: true, force: true })
+  mkdirSync(join(seed, 'pictures'), { recursive: true })
+  const placed = new Set()
+  const place = (file) => {
+    if (!file) return null
+    const name = basename(file)
+    if (!placed.has(name)) {
+      const from = join(out, 'pictures', name)
+      if (!existsSync(from)) return null
+      try {
+        linkSync(from, join(seed, 'pictures', name))
+      } catch {
+        copyFileSync(from, join(seed, 'pictures', name))
+      }
+      placed.add(name)
+    }
+    return `pictures/${name}`
+  }
+  const pages = []
+  const blocks = []
+  for (const entry of index) {
+    const page = JSON.parse(readFileSync(join(out, entry.file), 'utf8'))
+    pages.push({
+      slug: page.id,
+      path: page.path,
+      title: page.title,
+      description: page.description,
+      language: page.language,
+      url: page.url,
+    })
+    page.blocks.forEach((block, position) => {
+      const record = { slug: `${page.id}/${position}`, page_id: { ref: 'site_page', slug: page.id }, position, type: block.type }
+      if (block.type === 'heading') Object.assign(record, { level: block.level, text: block.text })
+      else if (block.type === 'markdown') record.text = block.markdown
+      else if (block.type === 'list') Object.assign(record, { ordered: block.ordered, items: JSON.stringify(block.items) })
+      else if (block.type === 'link' || block.type === 'button') Object.assign(record, { text: block.label, href: block.url })
+      else if (block.type === 'image') {
+        record.alt = block.alt
+        const file = place(block.file)
+        if (file) record.image_key = { file, bucket: 'site', visibility: 'public' }
+        else record.href = block.src
+      }
+      blocks.push(record)
+    })
+  }
+  writeFileSync(join(seed, 'site_page.json'), JSON.stringify(pages, null, 1))
+  writeFileSync(join(seed, 'site_block.json'), JSON.stringify(blocks, null, 1))
+  return { pages: pages.length, blocks: blocks.length, pictures: placed.size }
 }
 
 /**

@@ -56,7 +56,7 @@ there is no browser, fetch each page with `curl -sL` and read the text.
 
 The capture writes what each page says to `artifacts/references/<site>/content/` (`index.json` lists the pages). When
 that folder is missing, make it before you read: `node <the pikku-site-clone skill's folder>/scripts/site_capture.mjs
-content artifacts/references/<site>`. It is the content the rebuilt site imports: you need only enough of it to see which
+content artifacts/references/<site>`. It is the content the rebuilt site is seeded with: you need only enough of it to see which
 blocks are lists the owner changes.
 
 ## 3. Write it down

@@ -49,7 +49,6 @@ export const PagesCompareInput = z.object({
   as: z.string().optional(),
   environment: z.string().optional(),
   backend: z.string().optional(),
-  afterStart: z.string().optional(),
 })
 const SectionDiff = z.object({ match: z.number(), notes: z.array(z.string()) })
 export const PagesCompareRow = z.object({
@@ -91,11 +90,6 @@ export const PagesCompareOutput = z.object({
   gitSha: z.string().nullable(),
   dirty: z.boolean().nullable(),
   generatedAt: z.string(),
-  /** With --after-start: whether the commands ran (they need the compare's own backend), and the output of each that failed. */
-  afterStart: z
-    .object({ ran: z.boolean(), failures: z.array(z.string()) })
-    .nullable()
-    .optional(),
   sectionsNote: z.string().nullable(),
   stylesNote: z.string().nullable().optional(),
   rows: z.array(PagesCompareRow),
