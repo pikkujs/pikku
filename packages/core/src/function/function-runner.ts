@@ -22,7 +22,7 @@ import {
   coerceTopLevelDataFromSchema,
   validateSchema,
 } from '../schema.js'
-import { parseInput, withTextDates } from './parse-input.js'
+import { parseInput } from './parse-input.js'
 import type {
   CoreUserSession,
   PikkuWiringTypes,
@@ -593,7 +593,10 @@ export const runPikkuFunc = async <In = any, Out = any>(
     let actualData = await data()
 
     const inputSchemaName = funcMeta.inputSchemaName
-    let received: Record<string, unknown> | undefined
+    // The data as the schemas judge it: a date that coercion turned into a
+    // `Date` goes back to the text it arrived as, which is what the generated
+    // JSON Schema describes. How a schema reads that text is its own business.
+    let schemaData = actualData
     if (inputSchemaName) {
       actualData = applyDefaultsFromSchema(
         inputSchemaName,
@@ -601,25 +604,37 @@ export const runPikkuFunc = async <In = any, Out = any>(
         funcPackageName
       )
       if (coerceDataFromSchema) {
-        received = { ...(actualData as Record<string, unknown>) }
+        const received = { ...(actualData as Record<string, unknown>) }
         coerceTopLevelDataFromSchema(
           inputSchemaName,
           actualData,
           funcPackageName
         )
+        schemaData = {
+          ...(actualData as Record<string, unknown>),
+          ...Object.fromEntries(
+            Object.entries(received).filter(
+              ([key, value]) =>
+                typeof value === 'string' &&
+                (actualData as Record<string, unknown>)[key] instanceof Date
+            )
+          ),
+        }
+      } else {
+        schemaData = actualData
       }
       await validateSchema(
         resolvedSingletonServices.logger,
         resolvedSingletonServices.schema,
         inputSchemaName,
-        withTextDates(actualData, received),
+        schemaData,
         funcPackageName
       )
     }
     // Before the permissions, so they judge the same data the function gets.
     const inputSchema = funcConfig.input
     if (inputSchema?.['~standard']) {
-      actualData = await parseInput(inputSchema, actualData, received)
+      actualData = await parseInput(inputSchema, schemaData)
     }
 
     await runPermissions({

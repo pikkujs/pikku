@@ -2,8 +2,8 @@ import { z } from 'zod'
 import { pikkuSessionlessFunc } from '#pikku/function'
 
 export const BookingInput = z.object({
-  starts: z.date(),
-  stay: z.object({ ends: z.date() }),
+  starts: z.coerce.date(),
+  stay: z.object({ ends: z.coerce.date() }),
   requested: z.iso.datetime(),
   extras: z.object({ cots: z.number().default(1) }),
   guests: z.number().refine((n) => n % 2 === 0, 'guests must be even'),

@@ -10,9 +10,7 @@ A function's `input` schema now runs after the generated JSON Schema check, so r
 This can change behaviour:
 
 - Input the schema refuses, for example by a refinement, is now rejected with a 422.
-- The function and its permissions receive the parsed value. A `z.date()` field accepts an ISO date-time string and arrives as a `Date`.
+- The function and its permissions receive the parsed value. A schema decides how a date is read: use `z.coerce.date()` to take an ISO string, since `z.date()` wants a real `Date`.
 - Async refinements run before permissions are checked.
-
-Also fixes a top-level `date-time` field being refused with a 422 over HTTP, because it was turned into a `Date` before the JSON Schema check.
 
 The generated JSON Schema no longer requires a nested field that has a default, as it already did not for a top-level one.
