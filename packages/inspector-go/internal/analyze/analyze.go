@@ -99,12 +99,14 @@ func Run(req protocol.Request, cache *program.Cache) (resp *protocol.Response, e
 			declared = map[string]map[string]bool{}
 		}
 		cfg.DeclaredUnknowns = declared
+		cfg.Findings = map[string]schemas.VendorFindings{}
+		cfg.StrictObjects = sc.StrictObjects
 		out, err := schemas.GenerateAll(log, cfg, st, cache)
 		if err != nil {
 			return nil, &protocol.Failure{Message: err.Error(), Diagnostics: log.Entries()}
 		}
 		st.Schemas = out
-		schemas.CheckGenerated(log, st, declared)
+		schemas.CheckGenerated(log, st, declared, cfg.Findings, cfg.StrictObjects)
 	}
 
 	var mem runtime.MemStats

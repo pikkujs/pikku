@@ -570,6 +570,10 @@ pub struct SchemaRef {
     /// default is always there. Empty is an input.
     #[serde(default, skip_serializing_if = "is_empty_str")]
     pub role: String,
+    /// The paths of the objects that are not z.strictObject, set when the schema is a
+    /// function's input. What `pikku update --update` rewrites.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub open_objects: Vec<String>,
 }
 
 /// extract-secret-usage.ts's per-file result.

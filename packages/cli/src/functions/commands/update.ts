@@ -7,6 +7,7 @@ import { pikkuSessionlessFunc } from '#pikku/function'
 import { checkLockedSdk, readAddonsLock } from '@pikku/inspector'
 import { findSourceFiles } from '../../utils/find-source-files.js'
 import { runCodemods, type CodemodChange } from '../../codemods/run-codemods.js'
+import { strictObjectChanges } from '../../utils/strict-object-changes.js'
 import type {
   RegistryInvoke,
   ResolveSdk,
@@ -742,7 +743,7 @@ export const runUpdate = async ({
 }
 
 export const pikkuUpdate = pikkuSessionlessFunc<UpdateInput, UpdateResult>({
-  func: async ({ config }, input, { rpc }) => {
+  func: async ({ config, getInspectorState }, input, { rpc }) => {
     const updatePeers = input?.updatePeers === true
     const apply = input?.update === true || updatePeers
     const result = await runUpdate({
@@ -772,6 +773,17 @@ export const pikkuUpdate = pikkuSessionlessFunc<UpdateInput, UpdateResult>({
             ignoreFiles: config.ignoreFiles,
             write: apply,
           })
+    // Needs what the inspector found, so it is not in the list that runs on
+    // text alone; it is on when the project asks for strict objects.
+    if (input?.codemods !== false && config.strictObjects) {
+      codemods.push(
+        ...(await strictObjectChanges({
+          rootDir: config.rootDir,
+          getInspectorState,
+          write: apply,
+        }))
+      )
+    }
     return { ...result, codemods }
   },
 })

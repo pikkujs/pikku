@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 
 import { pikkuState, resetPikkuState } from '../../src/pikku-state.js'
-import { getSchema } from '../../src/schema.js'
+import { getSchema } from '../../src/schema/index.js'
 import { wireAddon } from '../../src/wirings/addon/wire-addon.js'
 import {
   reloadGeneratedMeta,

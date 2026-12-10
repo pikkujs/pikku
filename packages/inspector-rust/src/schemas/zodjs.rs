@@ -79,7 +79,17 @@ impl VendorSchemaConverter for ZodjsConverter {
                 .and_then(Value::as_array)
                 .map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_string)).collect())
                 .unwrap_or_default();
-            converted.insert(name.clone(), VendorSchema { name, schema: Raw::of(schema), type_text, declared_unknowns });
+            let strings = |key: &str| -> Vec<String> {
+                body.get(key)
+                    .and_then(Value::as_array)
+                    .map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_string)).collect())
+                    .unwrap_or_default()
+            };
+            let (dates, open_objects) = (strings("dates"), strings("openObjects"));
+            converted.insert(
+                name.clone(),
+                VendorSchema { name, schema: Raw::of(schema), type_text, declared_unknowns, dates, open_objects },
+            );
         }
         let mut res = VendorResult { schemas: Vec::new(), errors: out.errors };
         let reasons: HashMap<&str, &str> = out.fallback.iter().map(|(a, b)| (a.as_str(), b.as_str())).collect();
@@ -180,7 +190,7 @@ fn entry_source(refs: &[VendorRef]) -> Result<String, ConvertError> {
     Ok(format!(
         "import * as z from 'zod'\n\
          import {{ createStub, run }} from '{RUNNER_MODULE}'\n\
-         import {{ zodToTypeText, findZodTransform, declaredUnknownPathsOfZod }} from '{HELPERS_MODULE}'\n\
+         import {{ zodToTypeText, findZodTransform, findZodDates, findZodOpenObjects, declaredUnknownPathsOfZod }} from '{HELPERS_MODULE}'\n\
          if (!globalThis.Intl) globalThis.Intl = createStub('Intl')\n\
          const FILES = [{}]\n\
          const loaded = new Map()\n\
@@ -191,7 +201,7 @@ fn entry_source(refs: &[VendorRef]) -> Result<String, ConvertError> {
          \x20 }}\n\
          }}\n\
          const LOOKUP = [{}]\n\
-         globalThis.__pikkuResult = JSON.stringify({{ ...run({{ z, zodToTypeText, findZodTransform, declaredUnknownPathsOfZod,\n\
+         globalThis.__pikkuResult = JSON.stringify({{ ...run({{ z, zodToTypeText, findZodTransform, findZodDates, findZodOpenObjects, declaredUnknownPathsOfZod,\n\
          \x20 files: FILES.slice(0, loaded.size).map((file) => ({{ file, load: () => {{ const r = loaded.get(file); if (r.failed) throw r.failed; return r.module }} }})),\n\
          \x20 lookup: LOOKUP.filter(([, , index]) => index < loaded.size) }}),\n\
          \x20 unreached: LOOKUP.filter(([, , index]) => index >= loaded.size).map(([name]) => name) }})\n",

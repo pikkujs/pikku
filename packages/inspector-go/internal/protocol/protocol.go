@@ -67,6 +67,9 @@ type SchemaConfig struct {
 	SchemasFromTypes []string        `json:"schemasFromTypes,omitempty"`
 	Schema           json.RawMessage `json:"schema,omitempty"`
 	CacheDir         string          `json:"cacheDir,omitempty"`
+	// StrictObjects makes a function input that holds a Zod object other than
+	// z.strictObject an error (PKU494).
+	StrictObjects bool `json:"strictObjects,omitempty"`
 	// VendorScript is the Node script that converts the Zod (vendor) schemas
 	// QuickJS cannot, scripts/vendor-schemas.mjs or its published copy.
 	// Without it those schemas are errors.

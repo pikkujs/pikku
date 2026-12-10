@@ -123,6 +123,11 @@ export interface SchemaRef {
   vendor?: SchemaVendor
   /** `output` for a schema that types what a function returns; empty is an input. */
   role?: 'output'
+  /**
+   * The paths of the objects that are not `z.strictObject`, set when the schema
+   * is a function's input. What `pikku update --update` rewrites.
+   */
+  openObjects?: string[]
 }
 
 export interface InspectorFunctionState {
@@ -422,6 +427,8 @@ export type InspectorOptions = Partial<{
     tsconfig: string
     schemasFromTypes?: string[]
     schema?: { additionalProperties?: boolean }
+    /** Refuse a function input holding a Zod object that is not `z.strictObject` (PKU494). */
+    strictObjects?: boolean
     /**
      * Directory for the on-disk TS-schema cache. When set, generated TS schemas
      * are persisted here keyed by a hash of the custom-types content, so a warm

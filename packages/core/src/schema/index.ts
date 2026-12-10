@@ -1,10 +1,10 @@
-import type { Logger } from './services/logger.js'
-import type { SchemaService } from './services/schema-service.js'
+import type { Logger } from '../services/logger.js'
+import type { SchemaService } from '../services/schema-service.js'
 import {
   MissingSchemaError,
   UnprocessableContentError,
-} from './errors/errors.js'
-import { pikkuState, getAllPackageStates } from './pikku-state.js'
+} from '../errors/errors.js'
+import { pikkuState, getAllPackageStates } from '../pikku-state.js'
 
 const schemaKey = (name: string, packageName: string | null): string =>
   packageName ? `${packageName}:${name}` : name

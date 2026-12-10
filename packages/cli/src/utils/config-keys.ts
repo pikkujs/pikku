@@ -69,6 +69,7 @@ const SHAPE: Shape = obj({
   // loader accepts the key and reads nothing from it.
   srcDirectories: 'any',
   ignoreFiles: 'any',
+  strictObjects: 'any',
   packageMappings: 'any',
   addon: obj({
     categories: 'any',

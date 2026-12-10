@@ -40,7 +40,7 @@ export interface AppUser {
   assert.match(out, /email: z\.string\(\)\.nullable\(\),/)
   assert.match(out, /age: z\.number\(\)\.nullable\(\),/)
   assert.match(out, /active: z\.boolean\(\),/)
-  assert.match(out, /createdAt: z\.date\(\),/)
+  assert.match(out, /createdAt: z\.coerce\.date\(\),/)
   // No column should degrade to unknown for the classified form.
   assert.doesNotMatch(out, /z\.unknown\(\)/)
 })
@@ -190,7 +190,7 @@ export interface Item {
     }
   )
   assert.match(out, /kind: z\.enum\(\['a', 'b'\]\),/)
-  assert.match(out, /at: z\.date\(\),/)
+  assert.match(out, /at: z\.coerce\.date\(\),/)
   assert.match(out, /tags: z\.array\(z\.string\(\)\),/)
 })
 
