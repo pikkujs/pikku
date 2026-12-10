@@ -20,6 +20,7 @@ export type {
   PikkuHarnessGateAgent,
   PikkuHarnessGateWire,
 } from './harness.types.js'
+export { intakeHarness, planReviewGate } from './intake.js'
 export { isHarnessFunction } from './meta.js'
 export type { HarnessFunctionMeta } from './meta.js'
 export type {
