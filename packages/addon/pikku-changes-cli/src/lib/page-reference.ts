@@ -49,30 +49,6 @@ export const isWebsiteReference = (dir: string): boolean => {
   return readJson(join(dir, 'artifact.json'))?.kind !== 'claude-artifact'
 }
 
-/**
- * The shell commands that run each reference's importer,
- * `artifacts/references/<name>/import.ts`, in name order, with bun. They run
- * once the compare's backend answers and read the app's address from
- * `PIKKU_API_URL` (also passed as the last argument). The CLI only runs them.
- */
-export function referenceImporters(top: string): string[] {
-  const root = join(top, REFERENCES_DIR)
-  if (!existsSync(root)) return []
-  const quote = (text: string) => `'${text.replace(/'/g, `'\\''`)}'`
-  // a compiled pikku is a bun binary too: only a runtime that is bun itself runs a script
-  const bun = basename(process.execPath).startsWith('bun')
-    ? process.execPath
-    : 'bun'
-  return readdirSync(root)
-    .sort()
-    .map((name) => join(root, name, 'import.ts'))
-    .filter((file) => existsSync(file))
-    .map((file) => `${quote(bun)} ${quote(file)} "$PIKKU_API_URL"`)
-}
-
-/** A change that touches a reference's importer is held to it running, whatever pages it names. */
-export const IMPORTER_FILE = /^artifacts\/references\/[^/]+\/import\.ts$/
-
 /** Each website reference holding at least one `<id>-<width>` screenshot. */
 export function readSites(
   top: string,

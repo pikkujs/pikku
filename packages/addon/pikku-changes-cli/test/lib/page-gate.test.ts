@@ -1,13 +1,6 @@
 import { describe, test } from 'node:test'
 import assert from 'node:assert'
-import {
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  realpathSync,
-  writeFileSync,
-} from 'node:fs'
-import { execFileSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import {
@@ -16,7 +9,6 @@ import {
   touchedFiles,
   type Git,
 } from '../../src/lib/page-gate.js'
-import { referenceImporters } from '../../src/lib/page-reference.js'
 
 /** A CLI that is never run: the tests stub the compare or read a report. */
 const cli = [process.execPath, 'pikku'] as const
@@ -579,115 +571,6 @@ describe('the page gate for a builder (PIKKU_CHANGES_BUILDER=1)', () => {
       compare: comparing(allAbout),
     })
     assert.deepStrictEqual(outcome, { kind: 'pass', pages: ['/about'] })
-  })
-
-  test("done hands the references' importers to the compare, in name order", async () => {
-    const dir = project()
-    write(join(dir, 'artifacts/references/zeta.test/import.ts'), '')
-    write(join(dir, 'artifacts/references/example.com/import.ts'), '')
-    const calls: Array<{ afterStart?: string[] }> = []
-    await checkPageGate({
-      git: fakeGit(dir, ABOUT),
-      cwd: dir,
-      cli,
-      env: BUILDER,
-      compare: comparing(allAbout, calls),
-    })
-    assert.strictEqual(calls[0]?.afterStart?.length, 2)
-    assert.match(
-      calls[0]!.afterStart![0]!,
-      /example\.com\/import\.ts' "\$PIKKU_API_URL"$/
-    )
-    assert.match(calls[0]!.afterStart![1]!, /zeta\.test\/import\.ts'/)
-  })
-
-  test('the importer command survives a path with spaces, quotes and shell characters', () => {
-    const dir = project()
-    const odd = "my site $(echo x) `echo y` it's"
-    write(
-      join(dir, 'artifacts/references', odd, 'import.ts'),
-      "await Bun.write(process.env.SEEN!, process.argv.at(-1) + ' ' + import.meta.dir)"
-    )
-    const command = referenceImporters(dir).find((c) => c.includes('it'))!
-    const seen = join(dir, 'seen')
-    execFileSync('sh', ['-c', command], {
-      env: { ...process.env, PIKKU_API_URL: 'http://localhost:1', SEEN: seen },
-    })
-    assert.strictEqual(
-      readFileSync(seen, 'utf8'),
-      `http://localhost:1 ${join(dir, 'artifacts/references', odd)}`
-    )
-  })
-
-  const failed = (extra: object) => async (args: { out: string }) => {
-    write(
-      join(args.out, 'report.json'),
-      JSON.stringify({
-        gitSha: HEAD,
-        dirty: false,
-        generatedAt: new Date().toISOString(),
-        rows: allAbout,
-        ...extra,
-      })
-    )
-    return { code: 0, output: '' }
-  }
-
-  test('an importer that failed refuses done, and says to fix the importer', async () => {
-    const dir = project()
-    const outcome = await checkPageGate({
-      git: fakeGit(dir, ABOUT),
-      cwd: dir,
-      cli,
-      env: BUILDER,
-      compare: failed({
-        afterStart: { ran: true, failures: ['bun import.ts:\nno owner'] },
-      }),
-    })
-    assert.strictEqual(outcome.kind, 'refuse')
-    assert.match(
-      (outcome as { message: string }).message,
-      /importer[\s\S]*no owner/
-    )
-  })
-
-  test('a change that only edits an importer runs the compare and is refused when it fails', async () => {
-    const dir = project()
-    write(join(dir, 'artifacts/references/example.com/import.ts'), '')
-    const calls: unknown[] = []
-    const git = fakeGit(dir, ['artifacts/references/example.com/import.ts'])
-    const bad = failed({ afterStart: { ran: true, failures: ['x:\nboom'] } })
-    const outcome = await checkPageGate({
-      git,
-      cwd: dir,
-      cli,
-      env: BUILDER,
-      compare: async (args) => (calls.push(args), bad(args)),
-    })
-    assert.strictEqual(calls.length, 1)
-    assert.strictEqual(outcome.kind, 'refuse')
-    assert.match((outcome as { message: string }).message, /boom/)
-    const fine = await checkPageGate({
-      git,
-      cwd: dir,
-      cli,
-      env: BUILDER,
-      compare: failed({ afterStart: { ran: true, failures: [] } }),
-    })
-    assert.strictEqual(fine.kind, 'skip')
-  })
-
-  test('a project with no importer hands the compare none', async () => {
-    const dir = project()
-    const calls: Array<{ afterStart?: string[] }> = []
-    await checkPageGate({
-      git: fakeGit(dir, ABOUT),
-      cwd: dir,
-      cli,
-      env: BUILDER,
-      compare: comparing(allAbout, calls),
-    })
-    assert.deepStrictEqual(calls[0]?.afterStart, [])
   })
 
   test('done runs the compare itself; a report written by hand is not read', async () => {

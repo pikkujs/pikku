@@ -50,7 +50,10 @@ its `blocks` in order (headings `{type:"heading",text}`, paragraphs `{type:"mark
 `file`). A capture without that folder gets it from the saved HTML, with scripts off, by `node $SC content $REF` (the original's
 stylesheets still load from the site, so a capture of a page that hides text with scripts may keep that text).
 
-**Nobody types that content, least of all you.** It goes into the app by a script that reads these files:
+From `content/` the capture also writes **`$REF/seed/`**: `site_page.json`, `site_block.json` and `pictures/`, in the
+shape of the two tables below. It is data. Nothing in it runs, and nobody edits it.
+
+**Nobody types that content, least of all you.** It goes into the app with one command, `pikku db seed --from $REF/seed`:
 
 - Never copy page text into a dev seed (`db/<engine>-dev-seed.sql` fills only a development database, so a published
   site would be empty), into i18n messages, or into page components. Messages hold only wording the owner never edits:
@@ -58,21 +61,35 @@ stylesheets still load from the site, so a capture of a page that hides text wit
   `fixtures/` and `*.test.*`/`*.spec.*`) holds a run of 12 words of the original pages, even through markup or entities.
   The capture leaves out headers, footers, menus (also built from `role=banner|contentinfo|navigation`) and form labels, because that wording belongs in messages.
 - A page you build takes its words from the function its change names, never from your own copy of them.
-- The importer is `$REF/import.ts`, a script beside the content it reads (find `content/` from `import.meta.dir`, not from
-  the working directory). It reads the app's base URL from `PIKKU_API_URL` (a published site's address goes in the same variable) and, for each page, block and picture, calls
-  the API the owner area uses. The generated create takes no id from the caller, so every content table has a `slug`
-  column (`unique`, built from the page path and block, such as `about/2`) and the importer first looks the record up by
-  slug (`listCollection<Table>` with a filter on `slug`; leave it filterable). If it exists it moves on; otherwise it
-  uploads the record's photo (the image field's `createCollection<Table><Field>Upload` gives an `uploadUrl` and a
-  `fileKey`, never a copy in the app's source) and creates the record. A create that still answers 409 `taken` for the
-  `slug` field is also a skip. Never update, so running it again adds only what is missing and never overwrites an edit.
-  Any other answer than 2xx or that 409 makes the script print it and exit non-zero (a script that logs an error and
-  exits 0 hides it). Nothing in the app's code or config names the script or the reference.
-  Signing in: `pikku changes done` runs every importer itself, against an empty app of this tree's own, and gives the
-  script `PIKKU_STUDIO_TOKEN` and `PIKKU_API_URL`: send the header `x-pikku-studio: $PIKKU_STUDIO_TOKEN` with every call.
-  Do not start a server to try it: a change that edits an importer is refused by `done` when the importer fails, with its
-  output. Against a published site there is no such token: sign in as the owner.
-  Run it once per environment (dev, the published site). It prints how many records it created and how many it skipped.
+- The data change declares exactly these two tables in `db/tables.ts` (column names are the database's, snake case;
+  declare `page` as a reference to `site_page` and `imageKey` as text). Do not add a column the seed does not fill and
+  do not rename one: the seed names them.
+
+  | `site_page` | |
+  |---|---|
+  | `slug` (unique, text) | the page id, such as `about` |
+  | `path`, `title`, `description`, `language`, `url` | text |
+
+  | `site_block` | |
+  |---|---|
+  | `slug` (unique, text) | `<page id>/<position>`, such as `about/2` |
+  | `page_id` | reference to `site_page` |
+  | `position` | integer, the order on the page |
+  | `type` | text: `heading`, `markdown`, `list`, `link`, `button` or `image` |
+  | `level` | integer, a heading's level |
+  | `text` | a heading's words, a paragraph as Markdown, a link's or button's label |
+  | `href` | a link's or button's address; an image the capture could not download |
+  | `alt` | an image's description |
+  | `ordered` | boolean, a numbered list |
+  | `items` | text holding a JSON array of strings, a list's entries |
+  | `image_key` | text: the stored key of a downloaded picture (bucket `site`, public) |
+
+  The function that gives a page its content reads `site_page` by `slug` and its `site_block` rows by `position`.
+  Facts that repeat (events, prices) stay blocks for now; the owner edits them as blocks.
+- Do not write a script to load it, and do not start a server to try it. Seeding is `pikku db seed --from $REF/seed`
+  (development, against an empty or already seeded database: a record whose `slug` exists is skipped, never updated, so it
+  can run again). `pikku dev` and `pikku db reset` followed by the same command give the same content. A published site
+  is not seeded from here.
 - Check it by counts (pages, records, pictures) and by opening a few pages, not by reading all the content: reading it
   costs more than anything else you do and puts mistakes into it.
 
@@ -92,7 +109,7 @@ text it is on, and which pictures run edge to edge. That is the layout; the tile
   project's theme tokens, and the fonts from `fontsByUse` into its theme fonts. Heading sizes keep the original's proportion.
 - Same menu labels in the same order, same titles and descriptions, same headings in the same order with the same copy,
   the same pictures, in their proportions. Titles, copy and the pictures of a page's content come from the records the
-  importer filled from `$REF/content/`; only the frame's own art (logo, icons, backgrounds) is copied into the app's
+  seed filled from `$REF/seed/`; only the frame's own art (logo, icons, backgrounds) is copied into the app's
   public folder.
 - Pages carry their content in the server-rendered HTML (data loaded on the server, not after the page loads).
 

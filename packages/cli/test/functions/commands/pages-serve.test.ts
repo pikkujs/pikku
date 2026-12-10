@@ -3,14 +3,7 @@ import assert from 'node:assert/strict'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { execFileSync } from 'node:child_process'
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
@@ -362,74 +355,5 @@ describe('isolatedCompare / ownBackend', () => {
     )
     assert.deepEqual(two?.command.slice(2, 5), ['dev', '--backend', 'api'])
     assert.equal(ownBackend({ rootDir: '/p' }, '/bin/pikku.js'), null)
-  })
-
-  test('the backend carries the commands it is given to run after it starts, and none by default', () => {
-    const none = ownBackend(
-      { rootDir: '/p', backends: { api: {} } },
-      '/bin/pikku.js'
-    )
-    assert.equal(none?.afterStart, undefined)
-    const some = ownBackend(
-      { rootDir: '/p', backends: { api: {} } },
-      '/bin/pikku.js',
-      ['one', 'two']
-    )
-    assert.deepEqual(some?.afterStart, ['one', 'two'])
-  })
-
-  test('isolated with afterStart: each runs after the backend answers, with its address; a failing one is said in the note', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'import-run-'))
-    const grandchild =
-      "const p=+process.argv[1];require('http').createServer((q,s)=>s.end('api')).listen(p,'127.0.0.1');setInterval(()=>{},1000)"
-    const backendScript = `const a=process.argv;const p=a[a.lastIndexOf('--port')+1];require('child_process').spawn(process.execPath,['-e',${JSON.stringify(grandchild)},p],{stdio:'inherit'});setInterval(()=>{},1000)`
-    const frontendScript =
-      "const a=process.argv;const p=+a[a.lastIndexOf('--port')+1];require('http').createServer((q,s)=>s.end('x')).listen(p,'127.0.0.1');setInterval(()=>{},1000)"
-    // answers only if the backend is already up: the import is run after it
-    const ok = `const u=process.env.PIKKU_API_URL;fetch(u).then(r=>r.text()).then(t=>require('fs').writeFileSync(${JSON.stringify(join(dir, 'seen'))},u+' '+t+' '+(process.env.PIKKU_STUDIO_TOKEN||'').length+' '+process.env.PIKKU_API_URL))`
-    const bad = "console.error('no owner');process.exit(2)"
-    const app = await listen(200)
-    try {
-      const served = await serveFrontend({
-        frontend: frontend(app.port, [
-          process.execPath,
-          '-e',
-          frontendScript,
-          '--',
-        ]),
-        envFor: () => ({ ...process.env }),
-        write: () => {},
-        healthTimeoutMs: 15_000,
-        isolate: true,
-        backend: {
-          cwd: process.cwd(),
-          command: [process.execPath, '-e', backendScript, '--'],
-          afterStart: [
-            `${JSON.stringify(process.execPath)} -e ${JSON.stringify(ok)}`,
-            `${JSON.stringify(process.execPath)} -e ${JSON.stringify(bad)}`,
-          ],
-        },
-      })
-      try {
-        for (let i = 0; i < 40 && !existsSync(join(dir, 'seen')); i++)
-          await new Promise((r) => setTimeout(r, 50))
-        assert.match(
-          readFileSync(join(dir, 'seen'), 'utf8'),
-          /^http:\/\/localhost:\d+ api 48 http:\/\/localhost:\d+$/
-        )
-        assert.match(
-          served.apiNote ?? '',
-          /after the backend started failed[\s\S]*no owner/
-        )
-        assert.strictEqual(served.afterStart?.ran, true)
-        assert.strictEqual(served.afterStart?.failures.length, 1)
-        assert.match(served.afterStart!.failures[0]!, /no owner/)
-      } finally {
-        await served.stop()
-      }
-    } finally {
-      await close(app.server)
-      rmSync(dir, { recursive: true, force: true })
-    }
   })
 })
