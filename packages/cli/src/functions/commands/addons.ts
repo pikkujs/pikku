@@ -20,6 +20,8 @@ import {
   registryAuthMode,
 } from './openapi-registry.js'
 import { registryUrl } from '../../utils/remote-addon-sync.js'
+import { currentCliInvocation } from '../../utils/cli-invocation.js'
+import { removeAddon } from './addon-remove.js'
 
 export type AddonSource =
   | { kind: 'spec'; spec: string }
@@ -52,6 +54,34 @@ export function addonSource(
   }
   if (isRegistryOpenAPIName(arg)) return { kind: 'registry', name: arg }
   return { kind: 'package', packageName: addonPackageName(arg) }
+}
+
+/** A package name, optionally with an exact version or tag (`@1.2.0`, `@next`). */
+const NPM_NAME =
+  /^(@[a-z0-9-~][a-z0-9-._~]*\/)?[a-z0-9-~][a-z0-9-._~]*(@[A-Za-z0-9.+-]+)?$/
+
+/**
+ * Runs `<package manager> <command> <packages>`. On Windows the managers are
+ * `.cmd` shims, which only run through a shell, so the names are checked to be
+ * plain npm package names first: nothing in them reaches the shell as syntax.
+ */
+export function runPackageManager(
+  packageManager: string,
+  command: 'add' | 'remove',
+  packageNames: string[],
+  cwd: string
+): boolean {
+  const windows = process.platform === 'win32'
+  if (windows && !packageNames.every((name) => NPM_NAME.test(name))) {
+    return false
+  }
+  return (
+    spawnSync(packageManager, [command, ...packageNames], {
+      cwd,
+      stdio: 'inherit',
+      shell: windows,
+    }).status === 0
+  )
 }
 
 export function addonPackageName(name: string): string {
@@ -278,11 +308,9 @@ export const pikkuAddonsAdd = pikkuSessionlessFunc<
         process.exit(1)
       }
       logger.info(`${packageManager} add ${packageName} (${packageDir})`)
-      const added = spawnSync(packageManager, ['add', packageName], {
-        cwd: packageDir,
-        stdio: 'inherit',
-      })
-      if (added.status !== 0) {
+      if (
+        !runPackageManager(packageManager, 'add', [packageName], packageDir)
+      ) {
         logger.error(`${packageManager} add ${packageName} failed`)
         process.exit(1)
       }
@@ -338,10 +366,7 @@ export const pikkuAddonsAdd = pikkuSessionlessFunc<
     const undo = () => {
       for (const file of wroteFiles) rmSync(file, { force: true })
       if (addedPackages.length) {
-        spawnSync(packageManager, ['remove', ...addedPackages], {
-          cwd: packageDir,
-          stdio: 'inherit',
-        })
+        runPackageManager(packageManager, 'remove', addedPackages, packageDir)
       }
     }
     if (missing.length) {
@@ -372,6 +397,57 @@ export const pikkuAddonsAdd = pikkuSessionlessFunc<
           ? 'Nothing was installed.'
           : 'This gives add-ons access to other add-ons. Nothing was installed. Re-run with --yes to allow it.'
       )
+      process.exit(1)
+    }
+  },
+})
+
+export const pikkuAddonsRemove = pikkuSessionlessFunc<{ name: string }, void>({
+  func: async ({ logger, config }, input) => {
+    const root: string = config.rootDir
+    const srcDir = join(config.mainPackage?.dir ?? root, 'src')
+    if (config.addon || !existsSync(join(root, 'pikku.config.json'))) {
+      logger.error(
+        'pikku addons remove runs inside a pikku app (a pikku.config.json that is not an addon)'
+      )
+      process.exit(1)
+    }
+    if (!input.name) {
+      logger.error(
+        'Name the add-on to remove, for example: pikku addons remove stripe'
+      )
+      process.exit(1)
+    }
+    const packageDir = owningPackageDir(srcDir, root) ?? root
+    const { packageManager } = findInstallRoot(packageDir)
+    if (packageManager === 'unknown') {
+      logger.error(`Could not tell which package manager owns ${packageDir}`)
+      process.exit(1)
+    }
+    const addonsDir = existsSync(join(srcDir, 'addons'))
+      ? join(srcDir, 'addons')
+      : srcDir
+    const result = removeAddon({
+      arg: input.name,
+      addonsDir,
+      packageDirs: [...new Set([packageDir, root])],
+      removeDependency: (packageName, dir) => {
+        logger.info(`${packageManager} remove ${packageName} (${dir})`)
+        return runPackageManager(packageManager, 'remove', [packageName], dir)
+      },
+      regenerate: () => {
+        const cli = currentCliInvocation()
+        return (
+          spawnSync(cli.command, [...cli.args, 'all'], {
+            cwd: root,
+            stdio: 'inherit',
+          }).status === 0
+        )
+      },
+      log: (line) => logger.info(line),
+    })
+    if (!result.ok) {
+      logger.error(result.reason)
       process.exit(1)
     }
   },
