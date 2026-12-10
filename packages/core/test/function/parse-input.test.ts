@@ -84,4 +84,20 @@ describe('parseInput', () => {
     await assert.rejects(parseInput(schema, { max: 2 }), /max below min/)
     assert.deepEqual(await parseInput(schema, { max: 9 }), { min: 5, max: 9 })
   })
+
+  test('a missing value is required whatever the message says', async () => {
+    const refused = await parseInput(
+      z.object({
+        a: z.string({ error: 'Name needed' }),
+        d: z.coerce.date(),
+        l: z.array(z.string()).min(2),
+      }),
+      { l: ['x'] }
+    ).catch((error) => error)
+    assert.deepEqual(refused.payload.fields, [
+      { path: ['a'], rule: 'required' },
+      { path: ['d'], rule: 'required' },
+      { path: ['l'], rule: 'minLength', limit: 2 },
+    ])
+  })
 })
