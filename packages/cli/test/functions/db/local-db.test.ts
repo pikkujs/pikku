@@ -517,6 +517,32 @@ describe('seedFromFolder', () => {
     )
   })
 
+  test('gives a text primary key an id when the table has no default for it', async () => {
+    const { resolved, dir, runtime } = await setup()
+    const db = runtime.open(resolved.dbFile)
+    db.exec(`CREATE TABLE notes (id TEXT PRIMARY KEY, slug TEXT NOT NULL UNIQUE);
+      CREATE TABLE note_lines (id TEXT PRIMARY KEY, slug TEXT NOT NULL UNIQUE, note_id TEXT NOT NULL REFERENCES notes(id))`)
+    db.close()
+    write(dir, 'notes', [{ slug: 'n' }])
+    write(dir, 'note_lines', [
+      { slug: 'n/0', note_id: { ref: 'notes', slug: 'n' } },
+    ])
+    await seedFromFolder(resolved, dir)
+    const check = runtime.open(resolved.dbFile)
+    try {
+      const row = check
+        .prepare(
+          'SELECT n.id AS nid, l.id AS lid, l.note_id AS ref FROM notes n JOIN note_lines l ON l.note_id = n.id'
+        )
+        .get() as { nid: string; lid: string; ref: string }
+      assert.match(row.nid, /^[0-9a-f-]{36}$/)
+      assert.match(row.lid, /^[0-9a-f-]{36}$/)
+      assert.equal(row.ref, row.nid)
+    } finally {
+      check.close()
+    }
+  })
+
   test('refuses tables that refer to each other in a cycle', async () => {
     const { resolved, dir } = await setup()
     write(dir, 'pages', [{ slug: 'a', title: { ref: 'blocks', slug: 'b' } }])

@@ -10,6 +10,7 @@ import {
   realpathSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
+import { randomUUID } from 'node:crypto'
 import {
   resolve,
   isAbsolute,
@@ -1102,7 +1103,19 @@ export async function seedFromFolder(
           }
           const names = Object.keys(record)
           const values: unknown[] = []
-          for (const name of names) {
+          // A text key has no default in the database: the app's own code gives
+          // it one, so the seed does too. A numeric key counts up by itself.
+          const key = [...schema.get(table)!.values()].find((c) => c.pk)
+          if (
+            key &&
+            !(key.name in record) &&
+            key.defaultValue == null &&
+            /char|text|uuid/i.test(key.type)
+          ) {
+            names.unshift(key.name)
+            values.push(randomUUID())
+          }
+          for (const name of Object.keys(record)) {
             const value = record[name]
             if (isSeedFile(value)) {
               const key = `seed/${table}/${slug}/${name}${extname(value.file)}`
