@@ -4,11 +4,11 @@ import { pikkuSessionlessFunc } from '#pikku/function'
 // Runs on every call, not once when the schema is read.
 let references = 0
 
-export const BookingInput = z.object({
+export const BookingInput = z.strictObject({
   starts: z.coerce.date(),
-  stay: z.object({ ends: z.coerce.date() }),
+  stay: z.strictObject({ ends: z.coerce.date() }),
   requested: z.iso.datetime(),
-  extras: z.object({ cots: z.number().default(1) }),
+  extras: z.strictObject({ cots: z.number().default(1) }),
   reference: z.string().default(() => `ref-${++references}`),
   guests: z.number().refine((n) => n % 2 === 0, 'guests must be even'),
 })
@@ -32,7 +32,7 @@ export const book = pikkuSessionlessFunc({
 })
 
 // A query string carries text: the schema says which of it is a number.
-export const CountInput = z.object({
+export const CountInput = z.strictObject({
   n: z.coerce.number(),
   plain: z.number().optional(),
 })

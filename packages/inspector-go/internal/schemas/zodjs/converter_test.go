@@ -258,23 +258,36 @@ func TestAnOutputSchemaPrintsWhatIsReturned(t *testing.T) {
 	}
 }
 
-func TestAnInputZDateIsRefusedAndACoercedOneIsNot(t *testing.T) {
+func TestReportsDatesAndOpenObjectsForTheRoleToJudge(t *testing.T) {
 	dir := fixture(t)
 	res, err := converter(dir, nil).Convert(context.Background(), []schemas.VendorRef{
 		ref(dir, "PlainInput", "dates.ts", "Plain"),
 		ref(dir, "NestedInput", "dates.ts", "Nested"),
 		ref(dir, "CoercedInput", "dates.ts", "Coerced"),
-		ref(dir, "PlainOutput", "dates.ts", "Plain"),
+		ref(dir, "StrictInput", "dates.ts", "Strict"),
+		ref(dir, "LooseInput", "dates.ts", "Loose"),
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(res.Errors) != 2 ||
-		!strings.Contains(res.Errors[0], "[PKU493] 'PlainInput' contains a z.date() at .at") ||
-		!strings.Contains(res.Errors[1], "[PKU493] 'NestedInput' contains a z.date() at .stay.ends") {
-		t.Fatalf("errors: %q", res.Errors)
+	if len(res.Errors) != 0 {
+		t.Fatalf("a finding is not an error here: %q", res.Errors)
 	}
-	if got := names(res); !reflect.DeepEqual(got, []string{"CoercedInput", "PlainOutput"}) {
-		t.Errorf("schemas %v: a coerced date and an output date convert", got)
+	got := map[string][2][]string{}
+	for _, s := range res.Schemas {
+		got[s.Name] = [2][]string{s.Dates, s.OpenObjects}
+	}
+	want := map[string][2][]string{
+		"PlainInput":   {{".at"}, {""}},
+		"NestedInput":  {{".stay.ends"}, {"", ".stay"}},
+		"CoercedInput": {nil, {""}},
+		"StrictInput":  {nil, nil},
+		"LooseInput":   {nil, {""}},
+	}
+	same := func(a, b []string) bool { return len(a) == len(b) && (len(a) == 0 || reflect.DeepEqual(a, b)) }
+	for name, w := range want {
+		if g := got[name]; !same(g[0], w[0]) || !same(g[1], w[1]) {
+			t.Errorf("%s: dates/open %q, want %q", name, got[name], w)
+		}
 	}
 }

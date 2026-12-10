@@ -520,6 +520,7 @@ export const createSingletonServices: CreateSingletonServices<
               tsconfig: config.tsconfig,
               schemasFromTypes: config.schemasFromTypes,
               schema: config.schema,
+              strictObjects: !!config.strictObjects,
               // Persist generated TS schemas under node_modules/.cache (gitignored
               // by convention) so a warm `pikku all` with unchanged function types
               // skips ts-json-schema-generator — the largest cold-run cost.

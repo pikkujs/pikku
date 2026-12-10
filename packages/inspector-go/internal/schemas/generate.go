@@ -39,6 +39,18 @@ type Config struct {
 	// DeclaredUnknowns maps a schema name to the paths its source wrote as
 	// unknown/any. GenerateAll adds the Zod schemas' paths to it.
 	DeclaredUnknowns map[string]map[string]bool
+	// Findings collects what the Zod converter found in each schema, by name.
+	// GenerateAll fills it; CheckGenerated turns it into diagnostics.
+	Findings map[string]VendorFindings
+	// StrictObjects makes every object in a function's input a diagnostic
+	// unless it is z.strictObject.
+	StrictObjects bool
+}
+
+// VendorFindings is what a converted schema holds that matters by its role.
+type VendorFindings struct {
+	Dates       []string
+	OpenObjects []string
 }
 
 // GenerateAll is generateAllSchemas. Like the TS it adds each converted Zod
@@ -64,6 +76,9 @@ func GenerateAll(log *diag.Logger, cfg Config, st *state.State, cache *program.C
 	covered := map[string]bool{}
 	for _, s := range vendorSchemas {
 		covered[s.Name] = true
+		if cfg.Findings != nil {
+			cfg.Findings[s.Name] = VendorFindings{Dates: s.Dates, OpenObjects: s.OpenObjects}
+		}
 	}
 
 	tsSchemas := generateTSSchemas(log, cfg, st, covered, cache)

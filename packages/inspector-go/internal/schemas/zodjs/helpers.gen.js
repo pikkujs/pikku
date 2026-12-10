@@ -218,19 +218,27 @@ ${indent}}`);
 var MAX_NODES2 = 1e4;
 var isNode2 = (value) => typeof value === "object" && value !== null && typeof value._zod?.def?.type === "string";
 function findZodTransform(schema) {
-  return findZodNode(schema, (def) => def.type === "transform");
+  return collectZodNodes(schema, (def) => def.type === "transform", true)[0];
 }
-function findZodDate(schema) {
-  return findZodNode(schema, (def) => def.type === "date" && !def.coerce);
+function findZodDates(schema) {
+  return collectZodNodes(schema, (def) => def.type === "date" && !def.coerce);
 }
-function findZodNode(schema, matches) {
+function findZodOpenObjects(schema) {
+  return collectZodNodes(
+    schema,
+    (def) => def.type === "object" && def.catchall?._zod?.def?.type !== "never"
+  );
+}
+function collectZodNodes(schema, matches, firstOnly = false) {
   const seen = /* @__PURE__ */ new Set();
+  const found = [];
   let budget = MAX_NODES2;
   const walk = (node, path) => {
-    if (budget-- <= 0 || !isNode2(node) || seen.has(node)) return void 0;
+    if (budget-- <= 0 || !isNode2(node) || seen.has(node)) return;
+    if (firstOnly && found.length > 0) return;
     seen.add(node);
     const def = node._zod.def;
-    if (matches(def)) return path;
+    if (matches(def)) found.push(path);
     const children = [];
     switch (def.type) {
       case "object":
@@ -276,13 +284,10 @@ function findZodNode(schema, matches) {
           }
         }
     }
-    for (const [child, childPath] of children) {
-      const found = walk(child, childPath);
-      if (found !== void 0) return found;
-    }
-    return void 0;
+    for (const [child, childPath] of children) walk(child, childPath);
   };
-  return walk(schema, "");
+  walk(schema, "");
+  return found;
 }
 
 // ../../../../inspector/src/native/vendor/declared-unknown-paths.ts
@@ -337,7 +342,8 @@ var declaredUnknownPathsOfZod = (zodSchema) => {
 };
 export {
   declaredUnknownPathsOfZod,
-  findZodDate,
+  findZodDates,
+  findZodOpenObjects,
   findZodTransform,
   zodToTypeText
 };

@@ -422,6 +422,8 @@ export type InspectorOptions = Partial<{
     tsconfig: string
     schemasFromTypes?: string[]
     schema?: { additionalProperties?: boolean }
+    /** Refuse a function input holding a Zod object that is not `z.strictObject` (PKU494). */
+    strictObjects?: boolean
     /**
      * Directory for the on-disk TS-schema cache. When set, generated TS schemas
      * are persisted here keyed by a hash of the custom-types content, so a warm

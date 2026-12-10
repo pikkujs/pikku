@@ -348,3 +348,28 @@ fn an_output_schema_prints_what_is_returned() {
     assert!(text("StepOutput").contains("retries: number;"), "{}", text("StepOutput"));
 }
 
+#[test]
+fn reports_dates_and_open_objects_for_the_role_to_judge() {
+    let Some(dir) = fixture() else { return };
+    let res = convert(
+        &dir,
+        &[
+            reference(&dir, "PlainInput", "dates.ts", "Plain"),
+            reference(&dir, "NestedInput", "dates.ts", "Nested"),
+            reference(&dir, "CoercedInput", "dates.ts", "Coerced"),
+            reference(&dir, "StrictInput", "dates.ts", "Strict"),
+            reference(&dir, "LooseInput", "dates.ts", "Loose"),
+        ],
+    );
+    assert!(res.errors.is_empty(), "a finding is not an error here: {:?}", res.errors);
+    let found = |name: &str| {
+        let s = res.schemas.iter().find(|s| s.name == name).unwrap();
+        (s.dates.clone(), s.open_objects.clone())
+    };
+    let strings = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+    assert_eq!(found("PlainInput"), (strings(&[".at"]), strings(&[""])));
+    assert_eq!(found("NestedInput"), (strings(&[".stay.ends"]), strings(&["", ".stay"])));
+    assert_eq!(found("CoercedInput"), (strings(&[]), strings(&[""])));
+    assert_eq!(found("StrictInput"), (strings(&[]), strings(&[])));
+    assert_eq!(found("LooseInput"), (strings(&[]), strings(&[""])));
+}

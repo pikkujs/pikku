@@ -525,6 +525,14 @@ export type PikkuCLIInput = {
    */
   main?: boolean
   ignoreFiles?: string[]
+
+  /**
+   * Fail the build (PKU494) when a function's Zod `input` holds an object other
+   * than `z.strictObject`, so a request carrying keys the schema does not declare is
+   * refused instead of having them dropped. Default false. `pikku strict-objects`
+   * rewrites `z.object` in exported input schemas.
+   */
+  strictObjects?: boolean
   packageMappings: Record<string, string>
   addon?:
     | boolean

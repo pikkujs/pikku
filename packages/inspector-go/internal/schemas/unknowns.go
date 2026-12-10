@@ -122,7 +122,7 @@ func FindSchemaHoles(schema state.Raw) []Hole {
 // is a type the generator could not follow, and the schema validating the wire
 // is looser than the TypeScript the caller sees. declared maps a schema name to
 // the paths its source wrote as unknown/any.
-func CheckGenerated(log *diag.Logger, st *state.State, declared map[string]map[string]bool) {
+func CheckGenerated(log *diag.Logger, st *state.State, declared map[string]map[string]bool, findings map[string]VendorFindings, strictObjects bool) {
 	tm := st.Functions.TypesMap
 	st.Functions.Meta.Each(func(_ string, fm *state.FunctionMeta) {
 		if fm == nil {
@@ -140,6 +140,9 @@ func CheckGenerated(log *diag.Logger, st *state.State, declared map[string]map[s
 				schema, ok := st.Schemas.Get(schemaName)
 				if !ok {
 					continue
+				}
+				if side.label == "input" {
+					checkInputFindings(log, fm.PikkuFuncId, schemaName, findings[schemaName], strictObjects)
 				}
 				for _, hole := range FindSchemaHoles(schema) {
 					if hole.Kind == "unknown" && declared[schemaName][hole.Path] {
@@ -167,4 +170,36 @@ func sortedKeys(m map[string]any) []string {
 	}
 	sort.Strings(keys)
 	return keys
+}
+
+// checkInputFindings reports what a Zod schema may not hold when it is a
+// function's input. A z.date() can only be fed text over JSON, which it
+// refuses. An object that is not z.strictObject lets a malformed request
+// through, when the project asks for strict objects.
+func checkInputFindings(log *diag.Logger, funcID, schemaName string, f VendorFindings, strictObjects bool) {
+	for _, path := range f.Dates {
+		where := path
+		if where == "" {
+			where = "the schema itself"
+		}
+		log.Diagnostic(diag.Error, diag.SchemaDateNotSupported, fmt.Sprintf(
+			"'%s' input schema '%s' contains a z.date() at %s. "+
+				"An input arrives as JSON, text or argv, none of which carry a Date, so a z.date() can only be fed a string, which it refuses. "+
+				"Use z.coerce.date(), which reads an ISO string and hands the function a Date.",
+			funcID, schemaName, where))
+	}
+	if !strictObjects {
+		return
+	}
+	for _, path := range f.OpenObjects {
+		where := path
+		if where == "" {
+			where = "the schema itself"
+		}
+		log.Diagnostic(diag.Error, diag.SchemaObjectNotStrict, fmt.Sprintf(
+			"'%s' input schema '%s' has an object at %s that is not z.strictObject. "+
+				"strictObjects is on, so an input must refuse keys it does not declare. "+
+				"Use z.strictObject(...), or run `pikku strict-objects --write` to rewrite them.",
+			funcID, schemaName, where))
+	}
 }

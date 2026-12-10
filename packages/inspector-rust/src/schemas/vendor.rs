@@ -30,6 +30,18 @@ pub struct VendorSchema {
     pub type_text: String,
     /// The paths at which the Zod schema itself says z.unknown() or z.any().
     pub declared_unknowns: Vec<String>,
+    /// Where the schema holds a z.date() and an object that is not z.strictObject.
+    /// Findings: whether they are an error depends on the schema's role and the
+    /// project's settings.
+    pub dates: Vec<String>,
+    pub open_objects: Vec<String>,
+}
+
+/// What a converted schema holds that matters by its role.
+#[derive(Default, Clone, Debug)]
+pub struct VendorFindings {
+    pub dates: Vec<String>,
+    pub open_objects: Vec<String>,
 }
 
 /// generateZodSchemas' outcome: the schemas converted, in processing order,

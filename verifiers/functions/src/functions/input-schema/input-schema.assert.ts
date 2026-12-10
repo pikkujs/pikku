@@ -42,6 +42,31 @@ describe('input schema verifier', () => {
     )
   })
 
+  test('a key the strict schema does not declare is refused, at any depth', async () => {
+    const send = (body: Record<string, unknown>) =>
+      fetch(
+        new Request('http://localhost/input-schema/book', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            starts: '2026-01-02T00:00:00.000Z',
+            stay: { ends: '2026-01-05T00:00:00.000Z' },
+            requested: '2026-01-01T00:00:00.000Z',
+            extras: {},
+            guests: 2,
+            ...body,
+          }),
+        })
+      )
+    assert.equal((await send({})).status, 200)
+    assert.equal((await send({ surprise: 1 })).status, 422)
+    const nested = await send({
+      stay: { ends: '2026-01-05T00:00:00.000Z', x: 1 },
+    })
+    assert.equal(nested.status, 422)
+    assert.match(await nested.text(), /stay/)
+  })
+
   test('a default that is a function runs on every call', async () => {
     const [a, b] = await Promise.all([book(2), book(2)])
     assert.notEqual((await a.json()).reference, (await b.json()).reference)

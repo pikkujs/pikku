@@ -113,7 +113,7 @@ function relaxDefaulted(node) {
 
 const message = (e) => (e instanceof Error ? e.message : String(e))
 
-export const run = ({ z, zodToTypeText, findZodTransform, findZodDate, declaredUnknownPathsOfZod, files, lookup }) => {
+export const run = ({ z, zodToTypeText, findZodTransform, findZodDates, findZodOpenObjects, declaredUnknownPathsOfZod, files, lookup }) => {
   // processZodSchema from vendor-schemas.mjs, unchanged.
   function processZodSchema(schemaName, zodSchema, schemas, side = 'input') {
     const transformPath = findZodTransform(zodSchema)
@@ -129,16 +129,6 @@ export const run = ({ z, zodToTypeText, findZodTransform, findZodDate, declaredU
       )
     }
 
-    const datePath = schemaName.endsWith('Input') ? findZodDate(zodSchema) : undefined
-    if (datePath !== undefined) {
-      const where = datePath === '' ? 'the schema itself' : datePath
-      throw new Error(
-        `[PKU493] '${schemaName}' contains a z.date() at ${where}.\n` +
-          'An input arrives as JSON, text or argv, none of which carry a Date, ' +
-          'so a z.date() can only be fed a string, which it refuses.\n' +
-          'Use z.coerce.date(), which reads an ISO string and hands the function a Date.'
-      )
-    }
     const schema = z.toJSONSchema(zodSchema, {
       unrepresentable: 'any',
       override: ({ zodSchema, jsonSchema }) => {
@@ -158,6 +148,10 @@ export const run = ({ z, zodToTypeText, findZodTransform, findZodDate, declaredU
         schema,
         typeText: zodToTypeText(zodSchema, aliases, side),
         declaredUnknowns: [...declaredUnknownPathsOfZod(zodSchema)],
+        // Findings, not errors: whether they are one depends on the schema's
+        // role (an input or an output) and the project's settings.
+        dates: findZodDates(zodSchema),
+        openObjects: findZodOpenObjects(zodSchema),
       },
     ])
     for (const [id, node] of aliases) {
