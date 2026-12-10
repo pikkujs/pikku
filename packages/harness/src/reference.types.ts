@@ -65,4 +65,6 @@ export type PikkuHarnessReference<Input = any, Services = any> = {
    * Without one, nothing may claim the source was replicated.
    */
   compare?: PikkuHarnessGate<Services> | PikkuHarnessGateAgent
+  /** Gates an intake harness adds when a snapshot of this kind is attached: the plan must pass them. */
+  intake?: { gates: PikkuHarnessGate[] }
 }
