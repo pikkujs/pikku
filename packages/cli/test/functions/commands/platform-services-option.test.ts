@@ -249,13 +249,35 @@ describe('resolveBuildPlatformServices', () => {
       host,
       { name: '@host/b', type: 'module', exports: { '.': './b.js' } },
       {
-        'b.js': '',
+        'b.js':
+          "import { lifecycle } from '@pikku/core/lifecycle'\nexport const createPlatformServices = () => lifecycle\n",
       }
     )
     fakeCore(join(host, 'node_modules', '@pikku', 'core'), '0.12.100')
+    writeFileSync(
+      join(host, 'node_modules', '@pikku', 'core', 'lifecycle.js'),
+      'export const lifecycle = {}\n'
+    )
     assert.throws(
       () => resolveBuildPlatformServices(['@host/b'], root),
       /second copy of @pikku\/core/
+    )
+  })
+
+  // Studio's inbox module: another copy of core resolves from where it sits,
+  // but it imports core for types alone, so a bundle of it carries none.
+  test('a module that resolves another @pikku/core but imports it for types alone is accepted', () => {
+    fakeCore(join(root, 'node_modules', '@pikku', 'core'), '0.12.200')
+    const host = join(root, 'elsewhere')
+    mkdirSync(host, { recursive: true })
+    writeFileSync(
+      join(host, 'inbox.ts'),
+      "import type { EmailService } from '@pikku/core/lifecycle'\nexport const createPlatformServices = (): { emailService?: EmailService } => ({})\n"
+    )
+    fakeCore(join(host, 'node_modules', '@pikku', 'core'), '0.12.100')
+    assert.deepEqual(
+      resolveBuildPlatformServices(['./elsewhere/inbox.ts'], root),
+      [join(host, 'inbox.ts')]
     )
   })
 
