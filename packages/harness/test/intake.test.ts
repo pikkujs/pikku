@@ -115,6 +115,19 @@ describe('intakeHarness', () => {
     )
   })
 
+  test('a gate that writes into the capture is refused', () => {
+    assert.throws(
+      () =>
+        build({
+          gates: [gate('fixer', { writes: ['artifacts/references/**'] })],
+        }),
+      /Gate fixer of harness intake declares writes to artifacts\/references\/\*\*/
+    )
+    assert.doesNotThrow(() =>
+      build({ gates: [gate('notes', { writes: ['knowledge/**'] })] })
+    )
+  })
+
   test('the declared policy is carried', () => {
     assert.deepEqual(build({ policy: { tries: 4 } }).policy, { tries: 4 })
     assert.equal(build({}).policy, undefined)

@@ -60,6 +60,29 @@ describe('pikkuHarnessGate', () => {
     assert.deepEqual(format.writes, ['**/*.{ts,tsx}'])
   })
 
+  test('a gate that runs after the others cannot declare writes', () => {
+    const late = pikkuHarnessGate({
+      name: 'late',
+      description: 'reads only',
+      failOn: 'high',
+      afterGates: true,
+      func: async () => [],
+    })
+    assert.deepEqual(late.writes, [])
+    assert.throws(
+      () =>
+        pikkuHarnessGate({
+          name: 'late',
+          description: 'x',
+          failOn: 'high',
+          afterGates: true,
+          writes: ['out/**'],
+          func: async () => [],
+        }),
+      /runs after the others and cannot declare writes/
+    )
+  })
+
   test('with() overrides failOn for one harness and leaves the gate alone', () => {
     assert.deepEqual(check.with({ failOn: 'low' }), {
       name: 'check',

@@ -70,10 +70,16 @@ export const intakeHarness = (o: {
     ),
   ]
   const names = new Set<string>()
-  for (const { name } of gates) {
+  const mayWrite = new Set(['.pikku/**', ...INTAKE_WRITES])
+  for (const { name, writes } of gates) {
     if (names.has(name))
       throw new Error(`Harness ${o.name} has two gates named ${name}`)
     names.add(name)
+    const stray = writes.find((path) => !mayWrite.has(path))
+    if (stray)
+      throw new Error(
+        `Gate ${name} of harness ${o.name} declares writes to ${stray}: an intake gate may change only ${[...mayWrite].join(', ')}`
+      )
   }
   return pikkuHarness({
     name: o.name,
