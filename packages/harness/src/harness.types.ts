@@ -78,6 +78,11 @@ export type PikkuHarnessGate<Services = any> = HarnessGateReference & {
   writes: string[]
   /** Rules of this gate's findings a person may waive; the builder never can. */
   waivable?: string[]
+  /**
+   * Runs only once every other gate passed, one at a time in the order listed, and stops at the
+   * first failure: for a gate that is costly, such as one a model decides.
+   */
+  afterGates?: boolean
   workflowRetries?: number
   workflowTimeout?: string
   func: (
@@ -152,6 +157,11 @@ export type PikkuHarness<GateName extends string = string> = {
    * write. A change anywhere else fails the attempt. Without it nothing is refused.
    */
   writes?: string[]
+  /** What the harness declares about its own run; whoever runs it may override it. */
+  policy?: {
+    /** Agent turns before the run gives up. */
+    tries?: number
+  }
 }
 
 /** Inspector-generated metadata for every harness, keyed by name. */

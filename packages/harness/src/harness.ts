@@ -33,6 +33,8 @@ export const pikkuHarnessGate = <Services = any>(config: {
   writes?: string[]
   /** Rules of this gate's findings a person may waive; the builder never can. */
   waivable?: string[]
+  /** Runs only after every other gate passed, one at a time, stopping at the first failure. */
+  afterGates?: boolean
   /** Extra runs after the gate could not answer. */
   workflowRetries?: number
   /** Longest one run may take (e.g. '30s', '5m'). */
