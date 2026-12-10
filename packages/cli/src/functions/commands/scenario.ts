@@ -46,7 +46,7 @@ import {
   resolveStatementMint,
   runtimeDirOf,
 } from '../../utils/virtual-user-signer.js'
-import { spawnDevServer } from '../../server/spawn-dev-server.js'
+import { pickSpawnPort, spawnDevServer } from '../../server/spawn-dev-server.js'
 import {
   checkGuideCoverage,
   featureEvidence,
@@ -252,8 +252,27 @@ export const scenarioRun = pikkuSessionlessFunc<
     }
 
     if (spawn) {
-      const { hostname } = new URL(env.apiUrl)
-      const resolvedPort = apiUrlPort(env.apiUrl)
+      const target = new URL(env.apiUrl)
+      const { hostname } = target
+      const configuredPort = apiUrlPort(env.apiUrl)
+      // knowledge: decisions/scenario-spawn-takes-a-free-port-when-the-configured-one-is-busy.md
+      const resolvedPort = await pickSpawnPort({
+        port: configuredPort,
+        host: hostname,
+        // A port named on the command line is the one asked for: kept, or the
+        // clear error. One from the config is a default.
+        fixed: apiUrl !== undefined || !target.port,
+      })
+      if (resolvedPort !== configuredPort) {
+        target.port = String(resolvedPort)
+        const moved = env.apiUrl.endsWith('/')
+          ? target.toString()
+          : target.toString().replace(/\/$/, '')
+        logger.info(
+          `Port ${configuredPort} of '${environment}' is in use; this run's server takes ${resolvedPort} instead (${moved})`
+        )
+        env.apiUrl = moved
+      }
       logger.info(`Starting a server for '${environment}' on ${env.apiUrl}`)
       const server = await spawnDevServer({
         cwd: config.rootDir,
@@ -266,6 +285,10 @@ export const scenarioRun = pikkuSessionlessFunc<
           Object.keys(config.backends ?? {}).length > 1
             ? env.backend
             : undefined,
+        // Only a run with a frontend to drive starts the frontends: an API run
+        // has no use for them, and one whose fixed port is taken (7104) would
+        // stop the whole server before the first scenario.
+        frontends: env.appUrl !== undefined || env.appUrls !== undefined,
         env: { API_URL: env.apiUrl },
         onOutput: (text) => process.stdout.write(text),
       })
