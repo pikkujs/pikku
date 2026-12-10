@@ -58,51 +58,51 @@ describe('the run id of a step’s sub-workflow', () => {
     ).stepId
   })
 
-  const key = () => `${parentRunId}:Child:child`
+  const key = () => `${parentRunId}~Child~child`
 
   test('is the same every time it is asked, so a repeated start finds the first', async () => {
     const first = await childRunIdForStep(service, parentRunId, stepId)
     const again = await childRunIdForStep(service, parentRunId, stepId)
     assert.equal(first, again)
-    assert.equal(first, `${key()}:1`)
+    assert.equal(first, `${key()}~1`)
   })
 
   test('a sub-workflow that is running is reused', async () => {
-    await makeChild(`${key()}:1`)
+    await makeChild(`${key()}~1`)
     assert.equal(
       await childRunIdForStep(service, parentRunId, stepId),
-      `${key()}:1`
+      `${key()}~1`
     )
   })
 
   test('a sub-workflow that completed is reused', async () => {
-    await makeChild(`${key()}:1`, 'completed')
+    await makeChild(`${key()}~1`, 'completed')
     assert.equal(
       await childRunIdForStep(service, parentRunId, stepId),
-      `${key()}:1`
+      `${key()}~1`
     )
   })
 
   test('a sub-workflow that failed gets a new one for the next attempt', async () => {
-    await makeChild(`${key()}:1`, 'failed')
+    await makeChild(`${key()}~1`, 'failed')
     assert.equal(
       await childRunIdForStep(service, parentRunId, stepId),
-      `${key()}:2`
+      `${key()}~2`
     )
   })
 
   test('only the latest attempt decides', async () => {
-    await makeChild(`${key()}:1`, 'failed')
-    await makeChild(`${key()}:2`)
+    await makeChild(`${key()}~1`, 'failed')
+    await makeChild(`${key()}~2`)
     assert.equal(
       await childRunIdForStep(service, parentRunId, stepId),
-      `${key()}:2`
+      `${key()}~2`
     )
   })
 
   test('a start cut off before the link was recorded adopts the sub-workflow it made', async () => {
     // The first start created the sub-workflow and died before recording it.
-    await makeChild(`${key()}:1`)
+    await makeChild(`${key()}~1`)
     const api = {
       startWorkflow: (...args: Parameters<typeof service.startWorkflow>) =>
         service.startWorkflow(...args),
@@ -127,13 +127,47 @@ describe('the run id of a step’s sub-workflow', () => {
 
     assert.equal(
       (await service.getStepState(parentRunId, 'Child')).childRunId,
-      `${key()}:1`
+      `${key()}~1`
     )
     assert.equal(
       (await service.listRuns()).filter((r) => r.workflow === 'childFlow')
         .length,
       1,
       'a second sub-workflow was started'
+    )
+  })
+
+  test('has no colon, which stores read as the end of the run id', async () => {
+    const id = await childRunIdForStep(service, parentRunId, stepId)
+    assert.equal(id.includes(':'), false)
+  })
+
+  test('a step of the sub-workflow that is retried keeps its history under the sub-workflow', async () => {
+    const childId = await childRunIdForStep(service, parentRunId, stepId)
+    await makeChild(childId)
+    const step = await service.insertStepState(
+      childId,
+      'Work',
+      'work',
+      {},
+      {
+        retries: 1,
+      }
+    )
+    await service.setStepError(step.stepId, new Error('first try'))
+    await service.createRetryAttempt(step.stepId, 'pending')
+
+    const history = await service.getRunHistory(childId)
+    assert.equal(
+      history.filter((h) => h.stepName === 'Work').length >= 2,
+      true,
+      'the retry was recorded against another run'
+    )
+    assert.equal(
+      (await service.getRunHistory(parentRunId)).some(
+        (h) => h.stepName === 'Work'
+      ),
+      false
     )
   })
 })
