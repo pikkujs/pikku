@@ -1,7 +1,4 @@
 import {
-  ConsoleLogger,
-  LocalSecretService,
-  LocalVariablesService,
   LocalCredentialService,
   InMemorySessionStore,
   isTestRun,
@@ -16,7 +13,6 @@ import { pikkuServices } from '#pikku/setup'
 import { pikkuState } from '@pikku/core/state'
 import { BetterAuthCredentialService } from '@pikku/better-auth'
 import { CREDENTIAL_OAUTH2_CONFIGS } from '#pikku/credentials/pikku-credentials.gen.js'
-import { CFWorkerSchemaService } from '@pikku/schema-cfworker'
 import { VercelAgentRunner } from '@pikku/ai-vercel'
 import { createDeepInfra } from '@pikku/ai-deepinfra'
 import { JoseJWTService } from '@pikku/jose'
@@ -54,27 +50,23 @@ const sqliteFileExists = (path: string): Promise<boolean> =>
 export const createSingletonServices = pikkuServices(
   async (
     config,
-    { variables, secrets, metaService, emailService, analyticsSinks: hostSinks }
+    {
+      variables,
+      secrets,
+      logger,
+      schema,
+      metaService,
+      emailService,
+      analyticsSinks: hostSinks,
+    }
   ) => {
-    const logger = new ConsoleLogger()
-
     if (config.logLevel) {
       logger.setLevel(config.logLevel)
-    }
-
-    if (!variables) {
-      variables = new LocalVariablesService()
-    }
-
-    if (!secrets) {
-      secrets = new LocalSecretService(variables)
     }
 
     if (requiredSingletonServices.metaService && metaService === undefined) {
       metaService = new PikkuMetaService()
     }
-
-    const schema = new CFWorkerSchemaService(logger)
 
     // The deterministic agent suite replaces the provider rather than the
     // runner, so every code path under test — tool loop, streaming, memory,

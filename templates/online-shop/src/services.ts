@@ -1,10 +1,7 @@
 import {
   IncomingWebhookService,
   InMemoryCacheService,
-  JsonConsoleLogger,
   TemplateEmailService,
-  LocalSecretService,
-  LocalVariablesService,
   NoopAuditService,
   createInvocationAudit,
 } from '@pikku/core/services'
@@ -13,7 +10,6 @@ import { pikkuServices, pikkuWireServices } from '#pikku/setup'
 import { TypedSecretService } from '#pikku/secrets/pikku-secrets.gen.js'
 import { TypedVariablesService } from '#pikku/variables/pikku-variables.gen.js'
 import { TypedCacheService } from '#pikku/caches/pikku-caches.gen.js'
-import { CFWorkerSchemaService } from '@pikku/schema-cfworker'
 import { shopAnalyticsIdentity } from './analytics/identity.js'
 import type { Kysely } from 'kysely'
 import * as emails from '@pikku/example-online-shop-emails'
@@ -22,14 +18,9 @@ import type { DB } from '#pikku/db/schema.gen.js'
 // @snippet start shopServices
 export const createSingletonServices = pikkuServices(
   async (config, existingServices) => {
-    const variables =
-      existingServices?.variables ??
-      new TypedVariablesService(new LocalVariablesService())
-    const secrets =
-      existingServices?.secrets ??
-      new TypedSecretService(new LocalSecretService(variables))
-    const logger = existingServices?.logger ?? new JsonConsoleLogger()
-    const schema = existingServices?.schema ?? new CFWorkerSchemaService(logger)
+    const variables = new TypedVariablesService(existingServices.variables)
+    const secrets = new TypedSecretService(existingServices.secrets)
+    const { logger, schema } = existingServices
     // What a runtime injects is the transport: `pikku dev` passes one that only
     // logs, and renders the built emails afresh when they changed. This service
     // renders the templates and hands the result to it.

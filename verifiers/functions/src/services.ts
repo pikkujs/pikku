@@ -1,13 +1,8 @@
 import { pikkuConfig, pikkuServices, pikkuWireServices } from '#pikku/setup'
 import type { JWTService } from '@pikku/core/services'
-import {
-  createInvocationAudit,
-  LocalSecretService,
-  LocalVariablesService,
-} from '@pikku/core/services'
+import { createInvocationAudit } from '@pikku/core/services'
 import type { AuditEvent } from '@pikku/core/services'
 import { CustomLogger } from './services/custom-logger.service.js'
-import { CFWorkerSchemaService } from '@pikku/schema-cfworker'
 import type { RequiredSingletonServices } from '#pikku/pikku-services.gen.js'
 import { requiredSingletonServices } from '#pikku/pikku-services.gen.js'
 
@@ -24,12 +19,8 @@ export const createSingletonServices = pikkuServices(
     config,
     existingServices
   ): Promise<Partial<Omit<RequiredSingletonServices, 'auth'>>> => {
-    const variables = existingServices?.variables || new LocalVariablesService()
-    const secrets =
-      existingServices?.secrets || new LocalSecretService(variables)
+    const { variables, secrets, schema } = existingServices
     const logger = new CustomLogger()
-
-    const schema = new CFWorkerSchemaService(logger)
 
     // Only create JWT service if it's actually needed
     let jwt: JWTService | undefined

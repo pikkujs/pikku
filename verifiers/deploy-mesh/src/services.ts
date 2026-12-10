@@ -1,4 +1,3 @@
-import { ConsoleLogger, LocalSecretService } from '@pikku/core/services'
 import { JoseJWTService } from '@pikku/jose'
 import { pikkuConfig, pikkuServices } from '#pikku/setup'
 
@@ -8,10 +7,7 @@ export const createConfig = pikkuConfig(async () => ({}))
 // is what an app does and what the mesh signature depends on.
 export const createSingletonServices = pikkuServices(
   async (config, existingServices) => {
-    const logger = new ConsoleLogger()
-    const secrets =
-      existingServices?.secrets ??
-      new LocalSecretService(existingServices!.variables!)
+    const { logger, secrets } = existingServices
     const jwt = new JoseJWTService(
       async () => [
         { id: 'mesh', value: (await secrets.getSecret('JWT_KEY')).reveal() },

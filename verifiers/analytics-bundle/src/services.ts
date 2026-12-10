@@ -1,15 +1,9 @@
 import { pikkuConfig, pikkuServices, pikkuWireServices } from '#pikku/setup'
 import {
-  ConsoleLogger,
-  LocalSecretService,
-  LocalVariablesService,
-} from '@pikku/core/services'
-import {
   getDeclaredAnalyticsEvents,
   type AnalyticsEventSink,
   type AnalyticsRecord,
 } from '@pikku/core/analytics'
-import { CFWorkerSchemaService } from '@pikku/schema-cfworker'
 import type { RequiredSingletonServices } from '#pikku/pikku-services.gen.js'
 
 export const delivered: AnalyticsRecord[] = []
@@ -26,11 +20,7 @@ export const createConfig = pikkuConfig(async () => ({}))
  */
 export const createSingletonServices = pikkuServices(
   async (config, existingServices): Promise<RequiredSingletonServices> => {
-    const variables = existingServices?.variables || new LocalVariablesService()
-    const secrets =
-      existingServices?.secrets || new LocalSecretService(variables)
-    const logger = existingServices?.logger || new ConsoleLogger()
-    const schema = new CFWorkerSchemaService(logger)
+    const { variables, secrets, logger, schema } = existingServices
 
     existingServices!.analyticsSinks!.add(
       warehouse,

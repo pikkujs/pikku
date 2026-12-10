@@ -1,10 +1,4 @@
 import { pikkuServices, pikkuWireServices } from '#pikku/setup'
-import {
-  ConsoleLogger,
-  LocalSecretService,
-  LocalVariablesService,
-} from '@pikku/core/services'
-import { CFWorkerSchemaService } from '@pikku/schema-cfworker'
 import Database from 'better-sqlite3'
 import { Kysely, MysqlDialect, SqliteDialect } from 'kysely'
 import { PostgresJSDialect } from 'kysely-postgres-js'
@@ -48,11 +42,7 @@ const openDatabase = (config: {
 
 export const createSingletonServices = pikkuServices(
   async (config, existingServices) => {
-    const variables = existingServices?.variables ?? new LocalVariablesService()
-    const secrets =
-      existingServices?.secrets ?? new LocalSecretService(variables)
-    const logger = new ConsoleLogger()
-    const schema = new CFWorkerSchemaService(logger)
+    const { variables, secrets, logger, schema } = existingServices
     const kysely = openDatabase(config)
 
     await secrets.setSecret(

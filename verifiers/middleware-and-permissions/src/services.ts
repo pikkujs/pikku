@@ -1,9 +1,5 @@
 import { pikkuConfig, pikkuServices, pikkuWireServices } from '#pikku/setup'
-import {
-  LocalVariablesService,
-  LocalSecretService,
-  LogLevel,
-} from '@pikku/core/services'
+import { LogLevel } from '@pikku/core/services'
 import { CustomLogger } from './services/custom-logger.service.js'
 
 export const createConfig = pikkuConfig(async () => {
@@ -12,19 +8,20 @@ export const createConfig = pikkuConfig(async () => {
   }
 })
 
-export const createSingletonServices = pikkuServices(async (config) => {
-  const logger = new CustomLogger()
-  const variables = new LocalVariablesService()
+export const createSingletonServices = pikkuServices(
+  async (config, existingServices) => {
+    const logger = new CustomLogger()
 
-  return {
-    variables,
-    config,
-    logger,
-    secrets: new LocalSecretService(variables),
-    greetingStore: { greet: (name: string) => `Hello from store, ${name}!` },
-    auditSink: { record: () => {} },
+    return {
+      variables: existingServices.variables,
+      config,
+      logger,
+      secrets: existingServices.secrets,
+      greetingStore: { greet: (name: string) => `Hello from store, ${name}!` },
+      auditSink: { record: () => {} },
+    }
   }
-})
+)
 
 export const createWireServices = pikkuWireServices(
   async (_services, _session) => {

@@ -1,19 +1,13 @@
 import { pikkuConfig, pikkuServices, pikkuWireServices } from '#pikku/setup'
 import { buildMeshHeaders } from '@pikku/core/mesh'
 import { fetch } from '@pikku/core/http'
-import {
-  ConsoleLogger,
-  InMemoryLeaseService,
-  LocalSecretService,
-  LocalVariablesService,
-} from '@pikku/core/services'
+import { InMemoryLeaseService } from '@pikku/core/services'
 import type { DeploymentService } from '@pikku/core/services'
 import { InMemoryQueueService } from '@pikku/core/services/in-memory-queue'
 import { InMemoryWorkflowService } from '@pikku/core/services/in-memory-workflow'
 import { RecordingTracer } from '@pikku/test'
 import { JoseJWTService } from '@pikku/jose'
 import { InMemorySchedulerService } from '@pikku/schedule'
-import { CFWorkerSchemaService } from '@pikku/schema-cfworker'
 import type { RequiredSingletonServices } from '#pikku/pikku-services.gen.js'
 
 export const SIGNING_KEY = 'tracing-verifier-signing-key'
@@ -25,11 +19,8 @@ export const createConfig = pikkuConfig(async () => ({}))
 
 export const createSingletonServices = pikkuServices(
   async (config, existingServices): Promise<RequiredSingletonServices> => {
-    const variables = existingServices?.variables || new LocalVariablesService()
-    const secrets =
-      existingServices?.secrets || new LocalSecretService(variables)
-    const logger = existingServices?.logger || new ConsoleLogger()
-    const schema = new CFWorkerSchemaService(logger)
+    const { variables, secrets, logger } = existingServices
+    const schema = existingServices.schema
     const jwt = new JoseJWTService(
       async () => [{ id: 'tracing', value: SIGNING_KEY }],
       logger

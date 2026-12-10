@@ -1,11 +1,5 @@
 import { pikkuServices, pikkuWireServices } from '#pikku/setup'
 import type { JWTService } from '@pikku/core/services'
-import {
-  ConsoleLogger,
-  LocalSecretService,
-  LocalVariablesService,
-} from '@pikku/core/services'
-import { CFWorkerSchemaService } from '@pikku/schema-cfworker'
 import { requiredSingletonServices } from '#pikku/pikku-services.gen.js'
 
 /**
@@ -14,12 +8,7 @@ import { requiredSingletonServices } from '#pikku/pikku-services.gen.js'
  */
 export const createSingletonServices = pikkuServices(
   async (config, existingServices) => {
-    const variables = existingServices?.variables || new LocalVariablesService()
-    const secrets =
-      existingServices?.secrets || new LocalSecretService(variables)
-    const logger = new ConsoleLogger()
-
-    const schema = new CFWorkerSchemaService(logger)
+    const { variables, secrets, logger, schema } = existingServices
 
     // Only create JWT service if it's actually needed
     let jwt: JWTService | undefined
