@@ -65,7 +65,7 @@ export function planShapeProblems(
 
 /** What a reviewer model is asked, with the planning rules as its checklist. */
 export const PLAN_REVIEW_QUESTION =
-  'You review a plan of changes for rebuilding a website, against these rules only; list each violation as one line naming the change, or answer with an empty list. (1) A clone is a few templates, not one change per page or group of pages. (2) No table is planned that the capture gives no seed for; repeated facts stay site_block rows. (3) A function signature is declared in the same change as the table it writes, and the content change declares only the read function. (4) Each fact lives in one place. (5) No change types page text into code, messages or a dev seed. Report only violations of these rules.'
+  'You review a plan of changes for rebuilding a website, against these rules only; list each violation as one line naming the change. (1) A clone is a few templates, not one change per page or group of pages. (2) No table is planned that the capture gives no seed for; repeated facts stay site_block rows. (3) A function signature is declared in the same change as the table it writes, and the content change declares only the read function. (4) Each fact lives in one place. (5) No change types page text into code, messages or a dev seed. Report only violations of these rules.'
 
 /** The plan as the reviewer reads it: one block per change, with its specialist and body. */
 export const planReviewContext = (plan: PlannedChange[]): string =>

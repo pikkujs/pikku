@@ -5,6 +5,7 @@ import { pikkuHarnessReference } from '@pikku/harness'
 import {
   HarnessInfraError,
   parseReferenceManifest,
+  redact,
 } from '@pikku/harness/engine'
 import { captureDataGate } from './capture-data.js'
 import {
@@ -37,6 +38,17 @@ export const websiteReference = pikkuHarnessReference<
   },
   skill: 'pikku-site-archaeology',
   gather: async ({ pikkuBinary }, { url, pages }, { reference }) => {
+    if (!/^https?:\/\/[^\s]+$/.test(url))
+      throw new HarnessInfraError(
+        'precondition',
+        'A website to capture is an http or https address'
+      )
+    if (pages?.some((page) => !page.startsWith('/') || page.includes(',')))
+      throw new HarnessInfraError(
+        'precondition',
+        'The pages to capture are paths that start with / and hold no comma'
+      )
+    const startedAt = Date.now()
     const args = [
       'ui',
       'pages',
@@ -48,39 +60,57 @@ export const websiteReference = pikkuHarnessReference<
     ]
     let stderr = ''
     const exit = await new Promise<number | null>((resolve, reject) => {
+      // Its own process group: the capture starts a browser, and stopping the run has to stop that too.
       const child = spawn(pikkuBinary, args, {
-        signal: reference.signal,
+        detached: true,
         stdio: ['ignore', 'ignore', 'pipe'],
       })
+      const stop = () => {
+        try {
+          process.kill(-child.pid!, 'SIGTERM')
+        } catch {}
+      }
+      if (reference.signal.aborted) stop()
+      else reference.signal.addEventListener('abort', stop, { once: true })
       child.stderr.on('data', (chunk: Buffer) => {
         stderr = (stderr + chunk.toString()).slice(-STDERR_TAIL)
       })
       child.once('error', (error) =>
         reject(
-          reference.signal.aborted
-            ? new HarnessInfraError('aborted', 'The capture was stopped')
-            : new HarnessInfraError(
-                'missing-binary',
-                `Could not run ${pikkuBinary}: ${error.message}`
-              )
+          new HarnessInfraError(
+            'missing-binary',
+            `Could not run ${pikkuBinary}: ${error.message}`
+          )
         )
       )
-      child.once('close', resolve)
+      child.once('close', (code) => {
+        reference.signal.removeEventListener('abort', stop)
+        if (reference.signal.aborted)
+          reject(new HarnessInfraError('aborted', 'The capture was stopped'))
+        else resolve(code)
+      })
     })
     if (exit !== 0)
       throw new HarnessInfraError(
         'exit-code',
         `The capture of ${url} exited with ${exit}`,
-        { output: stderr, exitCode: exit ?? undefined }
+        { output: redact(stderr), exitCode: exit ?? undefined }
       )
-    const manifest = parseReferenceManifest(
-      readFileSync(join(reference.out, 'reference.json'), 'utf8'),
-      reference.id
-    )
-    if (!manifest)
+    let text: string
+    try {
+      text = readFileSync(join(reference.out, 'reference.json'), 'utf8')
+    } catch {
       throw new HarnessInfraError(
         'unparseable',
-        `The capture of ${url} left no usable reference.json`
+        `The capture of ${url} left no reference.json`
+      )
+    }
+    const manifest = parseReferenceManifest(text, reference.id)
+    // A manifest from an earlier capture is not the answer to this one.
+    if (!manifest || Date.parse(manifest.source.at) < startedAt - 1000)
+      throw new HarnessInfraError(
+        'unparseable',
+        `The capture of ${url} left no usable, new reference.json`
       )
     return manifest
   },

@@ -3,10 +3,12 @@ import assert from 'node:assert'
 import {
   chmodSync,
   existsSync,
+  mkdirSync,
   mkdtempSync,
   rmSync,
   writeFileSync,
 } from 'node:fs'
+import { execFile } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { websiteReference } from '../../src/intake/website-reference.js'
@@ -36,7 +38,7 @@ const MANIFEST = (id: string) =>
     id,
     kind: 'website',
     input: { url: 'https://example.com/' },
-    source: { at: '2026-12-10T00:00:00.000Z' },
+    source: { at: new Date().toISOString() },
     parts: ['page:/'],
   })
 
@@ -99,6 +101,51 @@ describe('websiteReference.gather', () => {
     )
   })
 
+  test('an address that is not http(s), and pages that are not paths, are refused before anything runs', async () => {
+    const dir = folder()
+    const bin = fakePikku(dir, 'exit 0')
+    const gather = websiteReference.gather as Function
+    for (const url of ['--help', 'file:///etc/passwd', '-h', 'ftp://x.test/'])
+      await assert.rejects(
+        gather({ pikkuBinary: bin }, { url }, wire(join(dir, 'x'), 'x')),
+        (e: any) => e.kind === 'precondition',
+        url
+      )
+    for (const pages of [['--out=/etc'], ['/a,/b']])
+      await assert.rejects(
+        gather(
+          { pikkuBinary: bin },
+          { url: 'https://example.com/', pages },
+          wire(join(dir, 'x'), 'x')
+        ),
+        (e: any) => e.kind === 'precondition'
+      )
+    assert.ok(!existsSync(join(dir, 'args.txt')))
+  })
+
+  test('a reference.json left by an earlier capture is not the answer to this one', async () => {
+    const dir = folder()
+    const out = join(dir, 'example.com')
+    mkdirSync(out, { recursive: true })
+    writeFileSync(
+      join(out, 'reference.json'),
+      MANIFEST('example.com').replace(
+        /"at":"[^"]*"/,
+        '"at":"2020-01-01T00:00:00.000Z"'
+      )
+    )
+    const bin = fakePikku(dir, 'exit 0')
+    const gather = websiteReference.gather as Function
+    await assert.rejects(
+      gather(
+        { pikkuBinary: bin },
+        { url: 'https://example.com/' },
+        wire(out, 'example.com')
+      ),
+      (e: any) => e.kind === 'unparseable'
+    )
+  })
+
   test('abort stops the capture', async () => {
     const dir = folder()
     const out = join(dir, 'example.com')
@@ -116,6 +163,12 @@ describe('websiteReference.gather', () => {
     controller.abort()
     await assert.rejects(running, (error: any) => error.kind === 'aborted')
     assert.ok(Date.now() - started < 10_000)
+    // the whole group is gone, not only the shell: nothing is left sleeping
+    await new Promise((r) => setTimeout(r, 200))
+    const left = await new Promise<string>((resolve) =>
+      execFile('pgrep', ['-f', `${dir}/pikku`], (_e, out) => resolve(out))
+    )
+    assert.strictEqual(left.trim(), '')
   })
 
   test('the website reference carries the gates that check the capture and the plan', () => {
