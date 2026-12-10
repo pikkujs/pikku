@@ -118,7 +118,11 @@ type Driven = {
 }
 
 /** A driver process: a new run when `input` is given, otherwise run `runId` again. */
-const drive = (env: { RUN_INPUT?: string; RUN_ID?: string }): Driven => {
+const drive = (env: {
+  RUN_INPUT?: string
+  RUN_ID?: string
+  ANSWER?: string
+}): Driven => {
   const child = spawn(process.execPath, [DRIVER], {
     env: { ...process.env, RUN_DIR: dir, ...env },
     stdio: ['ignore', 'pipe', 'inherit'],
@@ -282,4 +286,23 @@ test('killed after the fix commit, before its step is recorded, the run ends as 
     1,
     'the gate after the commit ran once'
   )
+})
+
+test("a run suspended on a question resumes after restart without re-running attempt 1's agent", async () => {
+  const changeId = 'c-ask'
+  const repo = throwawayRepo(changeId)
+  const first = start(changeId, repo, 'ask-then-clean')
+  const runId = await first.runId
+  const parked = await first.end
+  assert.equal(parked.status, 'suspended')
+  assert.equal(count(`agent:1:${changeId}`), 1)
+  assert.equal(count(`agent:2:${changeId}`), 0)
+  const output = await finished(drive({ RUN_ID: runId, ANSWER: 'Blue' }))
+  assert.equal(output.status, 'done')
+  assert.equal(output.attempts, 2)
+  assert.deepEqual(output.feedbackHistory, ['The person answered:\nBlue'])
+  assert.equal(count(`agent:1:${changeId}`), 1, 'attempt 1 did not run again')
+  assert.equal(count(`agent:2:${changeId}`), 1)
+  assert.equal(count(`done:${changeId}`), 1, 'markDone effects')
+  assert.equal(git(repo, ['status', '--porcelain', '-uall']), '')
 })

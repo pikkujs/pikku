@@ -1457,3 +1457,116 @@ describe('afterGates', () => {
     assert.equal(result.infra?.gate, 'writer')
   })
 })
+
+describe('policy.ask', () => {
+  const ASK = { approvers: 'owner', expiry: '1d' } as const
+
+  /** An agent that asks on its first turn and is done on every other. */
+  const asking = () => {
+    const calls: { attempt: number; feedback?: string }[] = []
+    const agent: HarnessAgent = async (input) => {
+      calls.push(input)
+      return input.attempt === 1
+        ? { outcome: 'needs-answer', text: 'Which colour?\nBlue or red' }
+        : { outcome: 'done' }
+    }
+    return { agent, calls }
+  }
+
+  const askedRun = async (
+    gate: ReturnType<typeof scriptedGate>,
+    policy: HarnessPolicy,
+    agent: HarnessAgent
+  ) => {
+    const repo = await changesetRepo()
+    let doneCalls = 0
+    const run = await workflowRun(
+      (workflow) =>
+        runHarness({
+          worktree: repo,
+          base: 'main',
+          ...ids,
+          ...pinned,
+          harness: { name: 'ask', gates: [gate.gate] },
+          policy,
+          agent,
+          workflow,
+          markDone: async () => {
+            doneCalls++
+          },
+        }),
+      { type: HARNESS_RUN, pikkuUserId: 'starter' }
+    )
+    return { run, doneCalls: () => doneCalls }
+  }
+
+  const pending = async (run: Awaited<ReturnType<typeof workflowRun>>) =>
+    (await run.service.getRunSteps(run.runId))
+      .filter((step) => step.status === 'running')
+      .map((step) => step.stepName.replace(/^__workflow_approval:/, ''))
+
+  test('needs-answer with policy.ask waits on an approval and resumes with the answer', async () => {
+    const { agent, calls } = asking()
+    const gate = scriptedGate('lint', (call) =>
+      call === 1 ? [finding('real problem')] : []
+    )
+    const { run, doneCalls } = await askedRun(
+      gate,
+      { tries: 2, ask: ASK },
+      agent
+    )
+    assert.equal((await run.run()).status, 'suspended')
+    assert.deepEqual(await pending(run), [
+      'attempt-1:ask: Which colour? Blue or red',
+    ])
+    assert.equal(calls.length, 1)
+    await run.service.approveStep(
+      run.runId,
+      'attempt-1:ask: Which colour? Blue or red',
+      { answer: 'Blue' },
+      { userId: 'starter' } as never
+    )
+    await run.replay()
+    const result = await run.output()
+    assert.equal(calls.length, 3)
+    assert.equal(calls[1]!.feedback, 'The person answered:\nBlue')
+    // the question did not use a try: attempt 2 failed a gate and attempt 3 still ran
+    assert.equal(result.status, 'done')
+    assert.equal(result.attempts, 3)
+    assert.equal(result.feedbackHistory[0], 'The person answered:\nBlue')
+    assert.match(result.feedbackHistory[1]!, /real problem/)
+    assert.equal(gate.calls(), 2)
+    assert.equal(doneCalls(), 1)
+  })
+
+  test('an unanswered question that expires ends the run as needs-answer', async () => {
+    const { agent, calls } = asking()
+    const { run, doneCalls } = await askedRun(
+      scriptedGate('lint', () => []),
+      { ask: { approvers: 'owner', expiry: 200 } },
+      agent
+    )
+    assert.equal((await run.run()).status, 'suspended')
+    await new Promise((done) => setTimeout(done, 300))
+    await run.replay()
+    const result = await run.output()
+    assert.equal(result.status, 'needs-answer')
+    assert.equal(result.attempts, 1)
+    assert.equal(calls.length, 1)
+    assert.equal(doneCalls(), 0)
+  })
+
+  test('without policy.ask needs-answer ends the run', async () => {
+    const { agent, calls } = asking()
+    const { run } = await askedRun(
+      scriptedGate('lint', () => []),
+      {},
+      agent
+    )
+    const result = await run.output()
+    assert.equal(result.status, 'needs-answer')
+    assert.equal(result.attempts, 1)
+    assert.equal(calls.length, 1)
+    assert.deepEqual(await pending(run), [])
+  })
+})
