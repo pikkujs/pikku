@@ -240,6 +240,7 @@ export const serve = pikkuSessionlessFunc<
         otlpSinks: telemetry.otlpSinks,
         analyticsSinks,
         logger: telemetry.enabled ? telemetry.logger : new ConsoleLogger(),
+        variables,
         ...(telemetry.enabled ? { tracer: telemetry.tracer } : {}),
         ...(vaultSecrets ? { secrets: vaultSecrets } : {}),
         ...(agentRunner ? { agentRunner } : {}),
