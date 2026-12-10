@@ -181,6 +181,10 @@ export const CONFIG_FREE_COMMANDS = new Set([
   'changes.ready',
   'changes.run',
   'changes.next',
+  'changes.question',
+  'changes.question.add',
+  'changes.question.list',
+  'changes.question.answer',
 ])
 
 /**
