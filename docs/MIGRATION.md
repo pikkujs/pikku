@@ -309,6 +309,7 @@ Every key in `pikku.config.json` must be a key of the CLI input type (`packages/
 - `outDir`: removed. Generated files always go to `.pikku/` beside `pikku.config.json`.
 - `dev`: removed at the top level. `dev.port` is `backends.<name>.dev.port`; `dev.db` and `dev.contributors` are gone.
 - `entrypoint`, `showcase`, `fabric`, `node`, `rpc`, `frontend`, `verboseMeta`: nothing read them; delete.
+- `workflows` (`orchestratorQueue`, `workerQueue`), at the top level or under a backend: nothing read it; delete. The workflow queue names are `config.workflow` (`orchestratorQueueName`, `stepWorkerQueueName`) in the app's own config.
 - `supportsImportAttributes` at the top level is `schema.supportsImportAttributes`. `nextHTTPFile` and `nextBackendFile` at the top level are `clientFiles.*`.
 - `security`, `tsc`, `diff`, `tags`, `wires` and the other flags that leaked into configs: delete (a filter is `backends.<name>.filter`).
 - Any `*File`, `*Dir` or `*Directory` generated path (`scenarioSchemaDirectory`, `workflowRoutesFile`): generated, not configurable. `authFile`, `authTypesFile` and `authMetaJsonFile` stay real keys.

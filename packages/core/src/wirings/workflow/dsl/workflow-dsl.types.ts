@@ -399,7 +399,7 @@ export interface SleepStepMeta {
   /** Cache key (stepName from workflow.sleep) */
   stepName: string
   /** Sleep duration */
-  duration: string | number
+  duration: string
   /**
    * Source text of a duration only known at runtime (e.g. a loop variable).
    * The closure evaluates it, so it is legal DSL; it is kept separate from
