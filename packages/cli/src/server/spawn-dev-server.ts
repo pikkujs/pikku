@@ -1,6 +1,6 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import { appendFileSync } from 'node:fs'
-import { connect } from 'node:net'
+import { connect, createServer } from 'node:net'
 
 import { SERVER_READY_MARKER } from './server-ready.js'
 import {
@@ -44,6 +44,48 @@ export const assertPortFree = (
     socket.on('error', () => settle())
     socket.on('timeout', () => settle())
   })
+
+/** A port nothing listens on, handed out by the OS. */
+export const findFreePort = (host = '127.0.0.1'): Promise<number> =>
+  new Promise((resolve, reject) => {
+    const server = createServer()
+    server.once('error', reject)
+    server.listen(0, host, () => {
+      const address = server.address()
+      server.close(() =>
+        typeof address === 'object' && address
+          ? resolve(address.port)
+          : reject(new Error('The OS did not hand out a port'))
+      )
+    })
+  })
+
+/**
+ * The port a spawned server takes: `port` when it is free; when it is taken, a
+ * free one, unless the caller named `port` explicitly (`fixed`), which keeps
+ * the clear error of {@link assertPortFree}.
+ *
+ * A configured environment's port (`ci` on 4020, say) is a default, not a
+ * contract: the run spawns its own server and points itself at it, so a busy
+ * port, or a second run on the same machine, need not stop it.
+ */
+export const pickSpawnPort = async ({
+  port,
+  host = '127.0.0.1',
+  fixed = false,
+}: {
+  port: number
+  host?: string
+  fixed?: boolean
+}): Promise<number> => {
+  try {
+    await assertPortFree(port, host)
+    return port
+  } catch (error) {
+    if (fixed) throw error
+    return findFreePort(host)
+  }
+}
 
 export interface ReadyBarrier {
   /** Feed a chunk of the child's output. */
@@ -120,6 +162,12 @@ export interface SpawnDevServerOptions {
   coverage?: boolean
   /** Serve only this backend; needed when the project declares several. */
   backend?: string
+  /**
+   * Start the project's frontend dev servers too. Off passes `--no-frontends`:
+   * a run that drives only the API has no use for them, and a frontend whose
+   * fixed port is taken would stop the whole server.
+   */
+  frontends?: boolean
   /** Passed through as `--test`, which sets PIKKU_TEST_RUN for isTestRun(). */
   test?: boolean
   env?: NodeJS.ProcessEnv
@@ -142,6 +190,7 @@ export const spawnDevServer = async (
     hostname = '127.0.0.1',
     coverage,
     backend,
+    frontends = true,
     test = true,
     env,
     onOutput = (text) => process.stdout.write(text),
@@ -152,6 +201,7 @@ export const spawnDevServer = async (
 
   const args = [...cli.args, 'dev', '--port', String(port)]
   if (backend) args.push('--backend', backend)
+  if (!frontends) args.push('--no-frontends')
   if (coverage) args.push('--coverage')
   if (test) args.push('--test')
 

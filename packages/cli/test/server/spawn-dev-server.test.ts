@@ -15,6 +15,7 @@ import { join } from 'node:path'
 import {
   assertPortFree,
   createReadyBarrier,
+  pickSpawnPort,
   spawnDevServer,
 } from '../../src/server/spawn-dev-server.js'
 import {
@@ -48,6 +49,35 @@ test('an occupied port is rejected by name', async () => {
   try {
     await assert.rejects(
       () => assertPortFree(port),
+      (error: Error) => error.message.includes(`Port ${port} is already in use`)
+    )
+  } finally {
+    await close()
+  }
+})
+
+test('a configured port that is free is the one a spawned server takes', async () => {
+  const { port, close } = await listenOnFreePort()
+  await close()
+  assert.equal(await pickSpawnPort({ port }), port)
+})
+
+test('a configured port that is taken moves the spawned server to a free one', async () => {
+  const { port, close } = await listenOnFreePort()
+  try {
+    const picked = await pickSpawnPort({ port })
+    assert.notEqual(picked, port)
+    await assertPortFree(picked)
+  } finally {
+    await close()
+  }
+})
+
+test('a port asked for explicitly is kept, and a taken one still fails by name', async () => {
+  const { port, close } = await listenOnFreePort()
+  try {
+    await assert.rejects(
+      () => pickSpawnPort({ port, fixed: true }),
       (error: Error) => error.message.includes(`Port ${port} is already in use`)
     )
   } finally {
@@ -109,7 +139,8 @@ const withSpawnedServer = async (
   run: (
     server: Awaited<ReturnType<typeof spawnDevServer>>,
     isAlive: () => boolean
-  ) => Promise<void>
+  ) => Promise<void>,
+  { frontends }: { frontends?: boolean } = {}
 ) => {
   const dir = mkdtempSync(join(tmpdir(), 'spawn-dev-server-'))
   const pidFile = join(dir, 'pid')
@@ -128,6 +159,7 @@ const withSpawnedServer = async (
     port,
     cli: { command: pikku, args: ['--self'] },
     onOutput: () => {},
+    ...(frontends === undefined ? {} : { frontends }),
   })
   let pid = 0
   try {
@@ -136,7 +168,10 @@ const withSpawnedServer = async (
       return pid > 0
     })
     const args = readFileSync(argsFile, 'utf8').trim()
-    assert.equal(args, `--self dev --port ${port} --test`)
+    assert.equal(
+      args,
+      `--self dev --port ${port}${frontends === false ? ' --no-frontends' : ''} --test`
+    )
     await run(server, () => {
       try {
         process.kill(pid, 0)
@@ -165,6 +200,10 @@ const waitFor = async (condition: () => boolean, timeoutMs = 5_000) => {
 // `process.once('exit', server.stop)` calls it with the exit code. Read as a
 // signal, a clean exit's 0 only asks whether the group is alive, so the server
 // outlived every passing run and held its port against the next.
+test('a server spawned without frontends is told so', async () => {
+  await withSpawnedServer(async () => {}, { frontends: false })
+})
+
 test('stop used as an exit listener still stops the server', async () => {
   await withSpawnedServer(async (server, isAlive) => {
     const exitListener: (code: number) => void = server.stop
