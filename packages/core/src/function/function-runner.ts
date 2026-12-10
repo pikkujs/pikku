@@ -596,7 +596,7 @@ export const runPikkuFunc = async <In = any, Out = any>(
     // The data as the schemas judge it: a date that coercion turned into a
     // `Date` goes back to the text it arrived as, which is what the generated
     // JSON Schema describes. How a schema reads that text is its own business.
-    let schemaData = actualData
+    let schemaData: any = actualData
     if (inputSchemaName) {
       actualData = applyDefaultsFromSchema(
         inputSchemaName,
