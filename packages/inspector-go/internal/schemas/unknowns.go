@@ -142,7 +142,15 @@ func CheckGenerated(log *diag.Logger, st *state.State, declared map[string]map[s
 					continue
 				}
 				if side.label == "input" {
-					checkInputFindings(log, fm.PikkuFuncId, schemaName, findings[schemaName], strictObjects)
+					f := findings[schemaName]
+					checkInputFindings(log, fm.PikkuFuncId, schemaName, f, strictObjects)
+					for _, key := range []string{typeName, schemaName} {
+						if ref, ok := st.SchemaLookup.Get(key); ok {
+							ref.OpenObjects = f.OpenObjects
+							st.SchemaLookup.Set(key, ref)
+							break
+						}
+					}
 				}
 				for _, hole := range FindSchemaHoles(schema) {
 					if hole.Kind == "unknown" && declared[schemaName][hole.Path] {

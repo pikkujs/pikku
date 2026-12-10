@@ -516,7 +516,7 @@ wireCLI({
       func: pikkuStrictObjects,
       render: renderStrictObjects,
       description:
-        'Rewrite z.object to z.strictObject in exported input schemas, so an input refuses keys it does not declare. Reports only until --write is passed',
+        'Rewrite z.object to z.strictObject in the function input schemas the inspector found holding one, so an input refuses keys it does not declare. Reports only until --write is passed',
       options: {
         write: {
           description: 'Write the rewritten source. Without it, only report',

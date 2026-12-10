@@ -284,6 +284,10 @@ type SchemaRef struct {
 	// Role is "output" for a schema that types what a function returns, where a
 	// field with a default is always there. Empty is an input.
 	Role string `json:"role,omitempty"`
+	// OpenObjects are the paths of the objects in this schema that are not
+	// z.strictObject, set when the schema is a function's input. What
+	// `pikku strict-objects` rewrites.
+	OpenObjects []string `json:"openObjects,omitempty"`
 }
 
 // SecretUsage is extract-secret-usage.ts's per-file result.

@@ -140,11 +140,12 @@ fn path_unescape(s: &str) -> Option<String> {
 /// paths its source wrote as unknown/any.
 pub fn check_generated(
     log: &mut Logger,
-    st: &State,
+    st: &mut State,
     declared: &HashMap<String, HashSet<String>>,
     findings: &HashMap<String, VendorFindings>,
     strict_objects: bool,
 ) {
+    let mut open: Vec<(String, String, Vec<String>)> = Vec::new();
     let tm = &st.functions.types_map;
     for (_, fm) in st.functions.meta.iter() {
         for (label, names) in [("input", &fm.inputs), ("output", &fm.outputs)] {
@@ -157,6 +158,7 @@ pub fn check_generated(
                 if label == "input" {
                     if let Some(f) = findings.get(&schema_name) {
                         check_input_findings(log, &fm.pikku_func_id, &schema_name, f, strict_objects);
+                        open.push((type_name.clone(), schema_name.clone(), f.open_objects.clone()));
                     }
                 }
                 for hole in find_schema_holes(schema) {
@@ -175,6 +177,14 @@ pub fn check_generated(
                         ),
                     );
                 }
+            }
+        }
+    }
+    for (type_name, schema_name, paths) in open {
+        for key in [&type_name, &schema_name] {
+            if let Some(r) = st.schema_lookup.get_mut(key) {
+                r.open_objects = paths;
+                break;
             }
         }
     }

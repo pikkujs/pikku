@@ -1,5 +1,3 @@
-import type { Codemod } from './types.js'
-
 /**
  * Where an exported `…Input` schema declaration ends: the first newline at
  * bracket depth 0 that is not followed by a chained call (`.refine(...)`).
@@ -26,32 +24,24 @@ const declarationEnd = (source: string, from: number): number => {
 }
 
 /**
- * `z.object(` becomes `z.strictObject(` inside every exported schema with `input`
- * in its name (`BookInput`, `greetInputSchema`), which is how a function's input
- * is named. Outputs and schemas
- * named otherwise are left alone, and `z.looseObject` stays as written: it is a
- * choice. What this misses, `strictObjects` reports (PKU494).
+ * `z.object(` becomes `z.strictObject(` inside the declaration of `variable`,
+ * the input schema the inspector found holding objects that are not strict.
+ * The inspector says which schema and where, so nothing is guessed from a name.
+ * Safe to run again, and `z.looseObject` stays as written: it is a choice.
  */
-export const strictObjects: Codemod = {
-  id: 'strict-objects',
-  description:
-    'Rewrite z.object to z.strictObject in exported input schemas, so an input refuses keys it does not declare.',
-  transform: (source) => {
-    if (!/\bz\s*\.object\(/.test(source)) return source
-    const declaration = /\bexport\s+const\s+\w*[Ii]nput\w*\b[^=\n]*=/g
-    let out = ''
-    let cursor = 0
-    for (let match; (match = declaration.exec(source));) {
-      const start = match.index + match[0].length
-      const end = declarationEnd(source, start)
-      out +=
-        source.slice(cursor, start) +
-        source
-          .slice(start, end)
-          .replace(/\bz(\s*)\.object\(/g, 'z$1.strictObject(')
-      cursor = end
-      declaration.lastIndex = end
-    }
-    return out + source.slice(cursor)
-  },
+export const strictenSchema = (source: string, variable: string): string => {
+  const declaration = new RegExp(
+    `\\bconst\\s+${variable.replace(/[$]/g, '\\$')}\\b[^=\\n]*=`
+  )
+  const match = declaration.exec(source)
+  if (!match) return source
+  const start = match.index + match[0].length
+  const end = declarationEnd(source, start)
+  return (
+    source.slice(0, start) +
+    source
+      .slice(start, end)
+      .replace(/\bz(\s*)\.object\(/g, 'z$1.strictObject(') +
+    source.slice(end)
+  )
 }

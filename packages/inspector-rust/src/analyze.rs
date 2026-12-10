@@ -140,7 +140,7 @@ fn run_inner(
             Ok(out) => st.schemas = out,
             Err(message) => return Err(RunError::Failure(Failure { message, diagnostics: log.entries() })),
         }
-        crate::schemas::check_generated(log, &st, &declared, &findings, sc.strict_objects);
+        crate::schemas::check_generated(log, &mut st, &declared, &findings, sc.strict_objects);
     }
 
     Ok(Response {

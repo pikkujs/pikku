@@ -123,6 +123,11 @@ export interface SchemaRef {
   vendor?: SchemaVendor
   /** `output` for a schema that types what a function returns; empty is an input. */
   role?: 'output'
+  /**
+   * The paths of the objects that are not `z.strictObject`, set when the schema
+   * is a function's input. What `pikku strict-objects` rewrites.
+   */
+  openObjects?: string[]
 }
 
 export interface InspectorFunctionState {
