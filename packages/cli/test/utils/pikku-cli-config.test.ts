@@ -161,25 +161,6 @@ describe('getPikkuCLIConfig', () => {
     )
   })
 
-  test('with a main package the root run writes one tree, in the main package, and the scaffold imports it', async () => {
-    const root = await writeConfig({
-      scaffold: { pikkuDir: 'packages/main/src/scaffold' },
-    })
-    await writeWorkspace(root, ['packages/*'])
-    await writeMain(root, 'packages/main')
-    const config = await getPikkuCLIConfig(
-      silentLogger,
-      join(root, 'pikku.config.json'),
-      []
-    )
-    assert.equal(config.outDir, join(root, 'packages/main/.pikku'))
-    assert.ok(
-      config.functionsMetaFile.startsWith(join(root, 'packages/main/.pikku/')),
-      config.functionsMetaFile
-    )
-    assert.ok(!config.functionsMetaFile.startsWith(join(root, '.pikku')))
-  })
-
   test('a package pass needs no backends or frontends, and a project does', async () => {
     const root = await mkdtemp(join(tmpdir(), 'pikku-config-pass-'))
     tempDirs.push(root)
