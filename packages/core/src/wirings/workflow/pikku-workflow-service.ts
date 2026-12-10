@@ -93,6 +93,7 @@ import {
   recordApprovalDecision,
   type ApprovalStore,
 } from './workflow-approval.js'
+import { settleStepFromChild } from './workflow-child-step-settle.js'
 import { auditApprovalDecision } from './workflow-approval-audit.js'
 import { recordSuspension, suspendStepNameFor } from './workflow-suspend.js'
 import {
@@ -1558,7 +1559,7 @@ export abstract class PikkuWorkflowService implements WorkflowService {
       retryDelay: stepOptions?.retryDelay,
       virtualUser: stepOptions?.virtualUser,
     }
-    const stepState = await this.loadOrCreateStep(runId, stepName, async () => {
+    let stepState = await this.loadOrCreateStep(runId, stepName, async () => {
       if (stepOptions?.compensate === false) {
         await this.updateRunState(
           runId,
@@ -1575,6 +1576,7 @@ export abstract class PikkuWorkflowService implements WorkflowService {
         fromStepName
       )
     })
+    stepState = await settleStepFromChild(this, runId, stepName, stepState)
 
     if (stepState.status === 'succeeded') {
       return stepState.result
