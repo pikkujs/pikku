@@ -1606,18 +1606,15 @@ export abstract class PikkuWorkflowService implements WorkflowService {
       throw new WorkflowAsyncException(runId, stepName)
     }
 
-    // Its sub-workflow is still going and tells this run when it settles;
-    // dispatching the step again would start a second one.
-    if (
-      stepState.status === 'running' &&
-      stepState.childRunId &&
-      !(await this.isInline(runId))
-    ) {
-      throw new WorkflowAsyncException(runId, stepName)
-    }
-
+    // Held by another worker, or its sub-workflow is still going and tells
+    // this run when it settles (dispatching again would start a second one).
     const lease = runningStepLease(stepState)
-    if (lease === 'held') {
+    if (
+      lease === 'held' ||
+      (stepState.status === 'running' &&
+        stepState.childRunId &&
+        !(await this.isInline(runId)))
+    ) {
       throw new WorkflowAsyncException(runId, stepName)
     }
 
