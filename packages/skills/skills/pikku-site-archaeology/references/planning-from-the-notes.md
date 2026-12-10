@@ -30,6 +30,10 @@ rules of the `pikku-changes` skill, and these on top:
   2. **What visitors send**: one table per form, its read-only owner collections (separate scopes for sensitive
      answers) and the `mock: true` signature of each `submit...` function.
 
+  **A function's signature is declared in the same change as the table it writes**, with the form's fields written once
+  (the table's columns are the fields; the signature takes them). The content change declares only `getPublicSitePage`:
+  it never lists a form's fields, and the forms change never refers to another change's signatures.
+
   The real body of each public function, and each form with what it saves, is a later change of its own. Keep every
   change small enough to review at once: one that lists tables, a seed and several functions is several changes.
 - **A table the capture gives no seed for is not planned.** The capture fills `site_page` and `site_block` and nothing
