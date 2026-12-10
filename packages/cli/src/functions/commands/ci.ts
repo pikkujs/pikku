@@ -17,6 +17,7 @@ import { assertCloudflareDeployReady } from '../ci/deploy-guard.js'
 import {
   ciEnv,
   ciPlatformServices,
+  ciProviderModules,
   ciStageCommand,
   planResultFile,
 } from '../ci/stages.js'
@@ -127,6 +128,12 @@ export const pikkuCi = pikkuSessionlessFunc({
       )
     }
 
+    if (data.providerModules?.length && !data.provider) {
+      throw new PikkuCiFailedError(
+        '--providerModules needs -p <provider>: without it pikku ci plans no build to load a provider for.'
+      )
+    }
+
     const scripts = readJson(join(rootDir, 'package.json'))?.scripts
     if (!data.skipTests && !scripts?.test) {
       throw new PikkuCiFailedError(
@@ -206,6 +213,11 @@ export const pikkuCi = pikkuSessionlessFunc({
           skipDeployChecks: !!data.skipDeployChecks,
           platformServices: ciPlatformServices(
             data.platformServices,
+            rootDir,
+            moved
+          ),
+          providerModules: ciProviderModules(
+            data.providerModules,
             rootDir,
             moved
           ),

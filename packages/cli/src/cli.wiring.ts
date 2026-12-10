@@ -451,6 +451,11 @@ wireCLI({
             "Set by a host: a platform services module (package or path) whose createPlatformServices runs over the services the build provides, and whose serverLifecycle runs around the app's. Repeat it to stack modules: they run in the order given. Refused by a provider that names its own modules",
           type: 'string[]',
         },
+        providerModules: {
+          description:
+            'Set by a host: <provider>=<package or path>, a deploy provider laid over deploy.providers for this run, so a provider the project does not install can be used without editing its files. A path is read from the project root. Repeat it for several providers',
+          type: 'string[]',
+        },
       },
     }),
     audit: pikkuCLICommand({
@@ -2397,6 +2402,11 @@ wireCLI({
                 "Set by a host: a platform services module (package or path) whose createPlatformServices runs over the services the build provides, and whose serverLifecycle runs around the app's. Repeat it to stack modules: they run in the order given. Refused by a provider that names its own modules",
               type: 'string[]',
             },
+            providerModules: {
+              description:
+                'Set by a host: <provider>=<package or path>, a deploy provider laid over deploy.providers for this run, so a provider the project does not install can be used without editing its files. A path is read from the project root. Repeat it for several providers',
+              type: 'string[]',
+            },
           },
         }),
         apply: pikkuCLICommand({
@@ -2428,6 +2438,11 @@ wireCLI({
             platformServices: {
               description:
                 "Set by a host: a platform services module (package or path) whose createPlatformServices runs over the services the build provides, and whose serverLifecycle runs around the app's. Only a build reads it, so it has no effect with --fromPlan. Repeat it to stack modules: they run in the order given. Refused by a provider that names its own modules",
+              type: 'string[]',
+            },
+            providerModules: {
+              description:
+                'Set by a host: <provider>=<package or path>, a deploy provider laid over deploy.providers for this run, so a provider the project does not install can be used without editing its files. A path is read from the project root. Repeat it for several providers',
               type: 'string[]',
             },
           },

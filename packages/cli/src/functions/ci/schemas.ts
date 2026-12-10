@@ -17,6 +17,7 @@ export const CiInput = z.object({
   skipDeployChecks: z.boolean().optional(),
   allowDestructive: z.boolean().optional(),
   platformServices: z.array(z.string()).optional(),
+  providerModules: z.array(z.string()).optional(),
 })
 export type CiInput = z.infer<typeof CiInput>
 
@@ -41,6 +42,13 @@ export const CiRun = z.object({
    * own install.
    */
   platformServices: z.array(z.string()),
+  /**
+   * The host's `--providerModules` entries (`<provider>=<module>`), handed to the
+   * plan and apply stages with the module made absolute the way
+   * `platformServices` are, so a provider installed beside the host is found
+   * from inside the worktree and the project's own files stay untouched.
+   */
+  providerModules: z.array(z.string()),
   /** Holds the result files. Outside `dir`, so it survives a removed worktree. */
   stateDir: z.string(),
   /** Project paths as `dir` sees them. */
