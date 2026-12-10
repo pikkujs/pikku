@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   pikkuHarnessGate,
@@ -7,6 +7,7 @@ import {
   type PikkuHarnessGate,
 } from '@pikku/harness'
 import type { PlanReview } from '@pikku/harness/pi'
+import { HarnessInfraError } from '@pikku/harness/engine'
 import {
   validatePlan,
   parsePlanText,
@@ -22,6 +23,7 @@ import {
 
 /** Where the intake agent writes its plan; the gates read it from the checkout they run in. */
 export const PLAN_FILE = 'artifacts/plan.json'
+const MAX_PLAN_BYTES = 500_000
 
 const finding = (rule: string, message: string): HarnessFinding => ({
   file: PLAN_FILE,
@@ -41,6 +43,15 @@ const readPlan = (worktree: string): Read => {
         finding(
           'plan/structure',
           `${PLAN_FILE} is missing: write the plan there`
+        ),
+      ],
+    }
+  if (statSync(path).size > MAX_PLAN_BYTES)
+    return {
+      findings: [
+        finding(
+          'plan/structure',
+          `${PLAN_FILE} is larger than ${MAX_PLAN_BYTES / 1000} KB: a plan is a list of changes, not the content`
         ),
       ],
     }
@@ -121,6 +132,11 @@ export const websitePlanReviewGate: PikkuHarnessGate<{
   question: PLAN_REVIEW_QUESTION,
   context: async (worktree) => {
     const read = readPlan(worktree)
-    return 'plan' in read ? planReviewContext(read.plan) : ''
+    if ('findings' in read)
+      throw new HarnessInfraError(
+        'precondition',
+        `There is no valid plan for the reviewer to read (${read.findings[0]!.message}): run the plan-structure gate before it`
+      )
+    return planReviewContext(read.plan)
   },
 })

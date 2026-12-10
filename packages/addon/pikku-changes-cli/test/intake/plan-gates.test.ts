@@ -9,6 +9,7 @@ import {
   planEvidenceGate,
   planShapeGate,
   planStructureGate,
+  websitePlanReviewGate,
 } from '../../src/intake/plan-gates.js'
 import { websiteReference } from '../../src/intake/website-reference.js'
 import { gitIn, removeThrowaways } from '../lib/test-support.js'
@@ -57,6 +58,26 @@ describe('the plan gates over the four plans the planner filed', () => {
     const findings = await findingsOf(planEvidenceGate, top)
     assert.ok(findings.length >= 1)
     assert.ok(findings.every((f) => f.rule === 'plan/evidence'))
+  })
+
+  test('the reviewer gate stops, and does not pass, when there is no valid plan to read', async () => {
+    const top = await wildwomanProject('b83b2adb')
+    rmSync(join(top, 'artifacts/plan.json'))
+    await assert.rejects(
+      websitePlanReviewGate.func(
+        { planReview: async () => [] } as never,
+        undefined as never,
+        { gate: { worktree: top } } as never
+      ),
+      (e: any) => e.kind === 'precondition'
+    )
+  })
+
+  test('a plan file that is too large is a finding and is not read', async () => {
+    const top = await wildwomanProject('b83b2adb')
+    writeFileSync(join(top, 'artifacts/plan.json'), ' '.repeat(600_000))
+    const findings = await findingsOf(planStructureGate, top)
+    assert.match(findings[0]!.message, /larger than/)
   })
 
   test('a missing plan file is a finding', async () => {
