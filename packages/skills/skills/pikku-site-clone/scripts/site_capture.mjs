@@ -64,6 +64,7 @@ const BUSY = new Set([429, 503])
 let sitemapListed = []
 /** The site's page list: sitemap(s), then same-site links, on the host the address lands on (a bare domain that moves to www). */
 export async function pages(root) {
+  sitemapListed = []
   let landed = root
   try {
     landed =
@@ -2541,6 +2542,7 @@ export async function capture(out, urls, vps, tiles, jobs = 4, opts = {}) {
   // what the sitemap listed, so a check can tell a page list that lost pages from one that never had them
   if (sitemapListed.length)
     writeFileSync(join(out, 'sitemap.txt'), `${sitemapListed.join('\n')}\n`)
+  else rmSync(join(out, 'sitemap.txt'), { force: true })
   writeReferenceManifest(out, urls)
   const got = opts.pictures === false ? null : await downloadPictures(out, opts)
   // What the pages say, as data to import; a capture stays whole if this one step fails.

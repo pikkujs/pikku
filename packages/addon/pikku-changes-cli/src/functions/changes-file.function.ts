@@ -24,7 +24,6 @@ import {
   type PlannedChange,
 } from '../lib/change-plan.js'
 import { isCloneProject } from '../lib/page-reference.js'
-import { LIST_CHANGES_MAX } from '../lib/list-limit.js'
 import { evidenceProblems } from '../lib/plan-evidence.js'
 import { configuredPlanReviewer, planProblems } from '../lib/plan-shape.js'
 import { git } from '@pikku/cli/addon-support'
@@ -196,6 +195,14 @@ export async function checkPlanShape(
 
 const planIdLine = (planId: string, ref: string) => `Plan-Id: ${planId}/${ref}`
 
+const plainPlanId = (planId: string): string => {
+  if (!/^[A-Za-z0-9._:-]{1,120}$/.test(planId))
+    throw new CloudPreconditionError(
+      '--plan-id is letters, digits, and . _ : - only (at most 120 characters).'
+    )
+  return planId
+}
+
 /**
  * The changes an earlier call of `--plan-id <planId>` already filed, by plan ref, found by the `Plan-Id:` line that
  * call put at the end of each body. Done and dismissed changes count: they were filed.
@@ -208,15 +215,14 @@ async function filedUnder(
   const { changes } = await rpc.invoke('listChanges', {
     projectId: requireProjectId(projectId),
     includeDone: true,
-    limit: LIST_CHANGES_MAX,
   })
   const prefix = planIdLine(planId, '')
   const filed = new Map<string, CreateChangeOutput['change']>()
   for (const change of changes) {
-    const line = change.body
-      ?.split('\n')
-      .find((text) => text.startsWith(prefix))
-    if (line) filed.set(line.slice(prefix.length).trim(), change)
+    // Only the last line counts: a body that quotes a Plan-Id line (page text can reach a plan) is not that plan's change.
+    const line = change.body?.trimEnd().split('\n').at(-1)
+    if (line?.startsWith(prefix))
+      filed.set(line.slice(prefix.length).trim(), change)
   }
   return filed
 }
@@ -253,7 +259,7 @@ async function filePlan(
   const planId =
     input.planId === undefined
       ? undefined
-      : nonBlank(input.planId, 'Give --plan-id the id of the run.')
+      : plainPlanId(nonBlank(input.planId, 'Give --plan-id the id of the run.'))
   const source = input.plan === '-' ? 'stdin' : input.plan!
   const text =
     input.plan === '-' ? await readStdin() : await readPlanFile(input.plan!)
