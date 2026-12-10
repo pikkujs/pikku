@@ -592,49 +592,37 @@ export const runPikkuFunc = async <In = any, Out = any>(
 
     let actualData = await data()
 
-    const inputSchemaName = funcMeta.inputSchemaName
-    // The data as the schemas judge it: a date that coercion turned into a
-    // `Date` goes back to the text it arrived as, which is what the generated
-    // JSON Schema describes. How a schema reads that text is its own business.
-    let schemaData: any = actualData
-    if (inputSchemaName) {
-      actualData = applyDefaultsFromSchema(
-        inputSchemaName,
-        actualData,
-        funcPackageName
-      )
-      if (coerceDataFromSchema) {
-        const received = { ...(actualData as Record<string, unknown>) }
-        coerceTopLevelDataFromSchema(
+    // A function with its own input schema (Zod or any Standard Schema) is
+    // judged by that schema alone: it applies its defaults, coerces what it
+    // declares coercible and runs its refinements, the same on every transport.
+    // The generated JSON Schema stays for the contract (OpenAPI, clients). The
+    // permissions judge the parsed data, so this runs before them.
+    const inputSchema = funcConfig.input
+    if (inputSchema?.['~standard']) {
+      actualData = await parseInput(inputSchema, actualData)
+    } else {
+      const inputSchemaName = funcMeta.inputSchemaName
+      if (inputSchemaName) {
+        actualData = applyDefaultsFromSchema(
           inputSchemaName,
           actualData,
           funcPackageName
         )
-        schemaData = {
-          ...(actualData as Record<string, unknown>),
-          ...Object.fromEntries(
-            Object.entries(received).filter(
-              ([key, value]) =>
-                typeof value === 'string' &&
-                (actualData as Record<string, unknown>)[key] instanceof Date
-            )
-          ),
+        if (coerceDataFromSchema) {
+          coerceTopLevelDataFromSchema(
+            inputSchemaName,
+            actualData,
+            funcPackageName
+          )
         }
-      } else {
-        schemaData = actualData
+        await validateSchema(
+          resolvedSingletonServices.logger,
+          resolvedSingletonServices.schema,
+          inputSchemaName,
+          actualData,
+          funcPackageName
+        )
       }
-      await validateSchema(
-        resolvedSingletonServices.logger,
-        resolvedSingletonServices.schema,
-        inputSchemaName,
-        schemaData,
-        funcPackageName
-      )
-    }
-    // Before the permissions, so they judge the same data the function gets.
-    const inputSchema = funcConfig.input
-    if (inputSchema?.['~standard']) {
-      actualData = await parseInput(inputSchema, schemaData)
     }
 
     await runPermissions({

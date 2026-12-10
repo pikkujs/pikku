@@ -29,11 +29,34 @@ describe('input schema verifier', () => {
   test('date strings reach a function as what its schema declares', async () => {
     const response = await book(2)
     assert.equal(response.status, 200)
-    assert.deepEqual(await response.json(), {
-      nights: 3,
-      requested: '2026-01-01T00:00:00.000Z',
-      cots: 1,
-    })
+    const body = await response.json()
+    assert.match(body.reference, /^ref-\d+$/)
+    assert.deepEqual(
+      { ...body, reference: undefined },
+      {
+        nights: 3,
+        requested: '2026-01-01T00:00:00.000Z',
+        cots: 1,
+        reference: undefined,
+      }
+    )
+  })
+
+  test('a default that is a function runs on every call', async () => {
+    const [a, b] = await Promise.all([book(2), book(2)])
+    assert.notEqual((await a.json()).reference, (await b.json()).reference)
+  })
+
+  test('text from a query string is read as the schema says', async () => {
+    const ok = await fetch(
+      new Request('http://localhost/input-schema/count?n=21')
+    )
+    assert.deepEqual(await ok.json(), { doubled: 42 })
+    const refused = await fetch(
+      new Request('http://localhost/input-schema/count?n=21&plain=3')
+    )
+    assert.equal(refused.status, 422)
+    assert.match(await refused.text(), /plain/)
   })
 
   test('a refinement the JSON Schema cannot express is enforced', async () => {

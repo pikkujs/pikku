@@ -257,3 +257,24 @@ func TestAnOutputSchemaPrintsWhatIsReturned(t *testing.T) {
 		t.Errorf("an output always has it: %q", text["StepOutput"])
 	}
 }
+
+func TestAnInputZDateIsRefusedAndACoercedOneIsNot(t *testing.T) {
+	dir := fixture(t)
+	res, err := converter(dir, nil).Convert(context.Background(), []schemas.VendorRef{
+		ref(dir, "PlainInput", "dates.ts", "Plain"),
+		ref(dir, "NestedInput", "dates.ts", "Nested"),
+		ref(dir, "CoercedInput", "dates.ts", "Coerced"),
+		ref(dir, "PlainOutput", "dates.ts", "Plain"),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Errors) != 2 ||
+		!strings.Contains(res.Errors[0], "[PKU493] 'PlainInput' contains a z.date() at .at") ||
+		!strings.Contains(res.Errors[1], "[PKU493] 'NestedInput' contains a z.date() at .stay.ends") {
+		t.Fatalf("errors: %q", res.Errors)
+	}
+	if got := names(res); !reflect.DeepEqual(got, []string{"CoercedInput", "PlainOutput"}) {
+		t.Errorf("schemas %v: a coerced date and an output date convert", got)
+	}
+}

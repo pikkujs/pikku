@@ -32,6 +32,23 @@ const isNode = (value: unknown): value is ZodNode =>
  * is none.
  */
 export function findZodTransform(schema: unknown): string | undefined {
+  return findZodNode(schema, (def) => def.type === 'transform')
+}
+
+/**
+ * The path to the first `z.date()` inside a schema, or `undefined`. JSON has no
+ * date, so a `z.date()` in a function's `input` can only be fed text, which it
+ * refuses; `z.coerce.date()` is the schema that reads the text. A coercing date
+ * is not reported.
+ */
+export function findZodDate(schema: unknown): string | undefined {
+  return findZodNode(schema, (def) => def.type === 'date' && !def.coerce)
+}
+
+function findZodNode(
+  schema: unknown,
+  matches: (def: Record<string, any>) => boolean
+): string | undefined {
   const seen = new Set<unknown>()
   let budget = MAX_NODES
 
@@ -40,7 +57,7 @@ export function findZodTransform(schema: unknown): string | undefined {
     seen.add(node)
 
     const def = node._zod!.def!
-    if (def.type === 'transform') return path
+    if (matches(def)) return path
 
     const children: Array<[unknown, string]> = []
     switch (def.type) {

@@ -101,6 +101,7 @@ const (
 	SchemaAndWiringColocated          Code = "PKU490"
 	SchemaTransformNotSupported       Code = "PKU491"
 	GeneratedSchemaHasUnknown         Code = "PKU492"
+	SchemaDateNotSupported            Code = "PKU493"
 	ServicesNotDestructured           Code = "PKU410"
 	WiresNotDestructured              Code = "PKU411"
 	FunctionDynamicImport             Code = "PKU498"

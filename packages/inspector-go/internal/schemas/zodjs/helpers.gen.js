@@ -218,13 +218,19 @@ ${indent}}`);
 var MAX_NODES2 = 1e4;
 var isNode2 = (value) => typeof value === "object" && value !== null && typeof value._zod?.def?.type === "string";
 function findZodTransform(schema) {
+  return findZodNode(schema, (def) => def.type === "transform");
+}
+function findZodDate(schema) {
+  return findZodNode(schema, (def) => def.type === "date" && !def.coerce);
+}
+function findZodNode(schema, matches) {
   const seen = /* @__PURE__ */ new Set();
   let budget = MAX_NODES2;
   const walk = (node, path) => {
     if (budget-- <= 0 || !isNode2(node) || seen.has(node)) return void 0;
     seen.add(node);
     const def = node._zod.def;
-    if (def.type === "transform") return path;
+    if (matches(def)) return path;
     const children = [];
     switch (def.type) {
       case "object":
@@ -331,6 +337,7 @@ var declaredUnknownPathsOfZod = (zodSchema) => {
 };
 export {
   declaredUnknownPathsOfZod,
+  findZodDate,
   findZodTransform,
   zodToTypeText
 };

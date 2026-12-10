@@ -217,9 +217,9 @@ func (c Converter) bundle(refs []schemas.VendorRef) (string, error) {
 		lookup = append(lookup, fmt.Sprintf("[%s, %s, %d]", quote(ref.Name), r, i))
 	}
 	entry := "import * as z from 'zod'\n" +
-		"import { zodToTypeText, findZodTransform, declaredUnknownPathsOfZod } from '" + helpersModule + "'\n" +
+		"import { zodToTypeText, findZodTransform, findZodDate, declaredUnknownPathsOfZod } from '" + helpersModule + "'\n" +
 		"import { run } from '" + runnerModule + "'\n" +
-		"globalThis.__pikkuResult = JSON.stringify(run({ z, zodToTypeText, findZodTransform, declaredUnknownPathsOfZod,\n" +
+		"globalThis.__pikkuResult = JSON.stringify(run({ z, zodToTypeText, findZodTransform, findZodDate, declaredUnknownPathsOfZod,\n" +
 		"  files: [" + strings.Join(files, ",\n") + "],\n" +
 		"  lookup: [" + strings.Join(lookup, ",\n") + "] }))\n"
 

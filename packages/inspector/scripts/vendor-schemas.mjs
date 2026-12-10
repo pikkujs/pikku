@@ -33,7 +33,7 @@ const z = await importFromPackage('zod')
 const { zodToTypeText } = await import(
   pathToFileURL(PACKAGE + '/dist/native/vendor/zod-to-type-text.js').href
 )
-const { findZodTransform } = await import(
+const { findZodTransform, findZodDate } = await import(
   pathToFileURL(PACKAGE + '/dist/native/vendor/find-zod-transform.js').href
 )
 const { declaredUnknownPathsOfZod } = await import(
@@ -79,6 +79,17 @@ function processZodSchema(schemaName, zodSchema, schemas, side = 'input') {
         'JSON Schema or in the generated TypeScript.\n' +
         'Validate with the plain schema and apply the transform inside the ' +
         'function, or move it to the output type.'
+    )
+  }
+
+  const datePath = schemaName.endsWith('Input') ? findZodDate(zodSchema) : undefined
+  if (datePath !== undefined) {
+    const where = datePath === '' ? 'the schema itself' : datePath
+    throw new Error(
+      `[PKU493] '${schemaName}' contains a z.date() at ${where}.\n` +
+        'An input arrives as JSON, text or argv, none of which carry a Date, ' +
+        'so a z.date() can only be fed a string, which it refuses.\n' +
+        'Use z.coerce.date(), which reads an ISO string and hands the function a Date.'
     )
   }
   const schema = z.toJSONSchema(zodSchema, {

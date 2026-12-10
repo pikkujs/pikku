@@ -113,7 +113,7 @@ function relaxDefaulted(node) {
 
 const message = (e) => (e instanceof Error ? e.message : String(e))
 
-export const run = ({ z, zodToTypeText, findZodTransform, declaredUnknownPathsOfZod, files, lookup }) => {
+export const run = ({ z, zodToTypeText, findZodTransform, findZodDate, declaredUnknownPathsOfZod, files, lookup }) => {
   // processZodSchema from vendor-schemas.mjs, unchanged.
   function processZodSchema(schemaName, zodSchema, schemas, side = 'input') {
     const transformPath = findZodTransform(zodSchema)
@@ -126,6 +126,17 @@ export const run = ({ z, zodToTypeText, findZodTransform, declaredUnknownPathsOf
           'JSON Schema or in the generated TypeScript.\n' +
           'Validate with the plain schema and apply the transform inside the ' +
           'function, or move it to the output type.'
+      )
+    }
+
+    const datePath = schemaName.endsWith('Input') ? findZodDate(zodSchema) : undefined
+    if (datePath !== undefined) {
+      const where = datePath === '' ? 'the schema itself' : datePath
+      throw new Error(
+        `[PKU493] '${schemaName}' contains a z.date() at ${where}.\n` +
+          'An input arrives as JSON, text or argv, none of which carry a Date, ' +
+          'so a z.date() can only be fed a string, which it refuses.\n' +
+          'Use z.coerce.date(), which reads an ISO string and hands the function a Date.'
       )
     }
     const schema = z.toJSONSchema(zodSchema, {

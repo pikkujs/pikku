@@ -564,6 +564,36 @@ describe('runPikkuFunc - Integration Tests', () => {
     })
   })
 
+  test('the input schema alone judges the data: defaults run per call, text is not coerced for it', async () => {
+    let n = 0
+    const input = z.object({
+      id: z.string().default(() => `id-${++n}`),
+      count: z.number(),
+      when: z.coerce.date(),
+    })
+    addTestFunction('judged', {
+      input,
+      func: async (_services: any, data: any) => data,
+    })
+    const run = (data: unknown, wireType: any = 'http') =>
+      runPikkuFunc(wireType, 'judged', 'judged', {
+        singletonServices: mockSingletonServices,
+        data: () => data,
+        coerceDataFromSchema: true,
+        auth: false,
+        wire: {},
+      })
+
+    const a = await run({ count: 1, when: '2026-01-02T00:00:00Z' })
+    const b = await run({ count: 1, when: '2026-01-02T00:00:00Z' })
+    assert.deepEqual([a.id, b.id], ['id-1', 'id-2'])
+    assert.ok(a.when instanceof Date)
+    // A query string carries text: a plain z.number() refuses it, z.coerce.number() is what takes it.
+    await assert.rejects(run({ count: '1', when: '2026-01-02T00:00:00Z' }), {
+      name: 'UnprocessableContentError',
+    })
+  })
+
   test('an rpc from a singletonServicesOnly function builds the callee its own wire services', async () => {
     pikkuState(null, 'package', 'factories', {
       createWireServices: async (_singletons: any, wire: any) => ({
