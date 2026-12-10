@@ -53,7 +53,7 @@ stylesheets still load from the site, so a capture of a page that hides text wit
 From `content/` the capture also writes **`$REF/seed/`**: `site_page.json`, `site_block.json` and `pictures/`, in the
 shape of the two tables below. It is data. Nothing in it runs, and nobody edits it.
 
-**Nobody types that content, least of all you.** It goes into the app with one command, `pikku db seed --from $REF/seed`:
+**Nobody types that content, least of all you.** It goes into the app with one command, `pikku db seed --from $REF/seed --tables site_page,site_block` (`--tables` names the only tables the folder may write):
 
 - Never copy page text into a dev seed (`db/<engine>-dev-seed.sql` fills only a development database, so a published
   site would be empty), into i18n messages, or into page components. Messages hold only wording the owner never edits:
@@ -61,19 +61,21 @@ shape of the two tables below. It is data. Nothing in it runs, and nobody edits 
   `fixtures/` and `*.test.*`/`*.spec.*`) holds a run of 12 words of the original pages, even through markup or entities.
   The capture leaves out headers, footers, menus (also built from `role=banner|contentinfo|navigation`) and form labels, because that wording belongs in messages.
 - A page you build takes its words from the function its change names, never from your own copy of them.
-- The data change declares exactly these two tables in `db/tables.ts` (column names are the database's, snake case;
-  declare `page` as a reference to `site_page` and `imageKey` as text). Do not add a column the seed does not fill and
-  do not rename one: the seed names them.
+- The data change declares exactly these two tables in `db/tables.ts`, named `sitePage` and `siteBlock`. Their DB
+  tables and columns are the snake case of the keys (`site_page`, `site_block`, `page_id`, `image_key`), and the seed
+  files use the DB names. Declare the keys as written below; do not rename or add one the seed does not fill.
 
-  | `site_page` | |
+  | `sitePage` (`site_page`) | |
   |---|---|
   | `slug` (unique, text) | the page id, such as `about` |
   | `path`, `title`, `description`, `language`, `url` | text |
+  | `kind` | text: `page` (its blocks are rows of `siteBlock`) or `document` (long running text: terms, privacy, a disclaimer) |
+  | `markdown` | text, optional: a `document` page's whole text as Markdown |
 
-  | `site_block` | |
+  | `siteBlock` (`site_block`) | |
   |---|---|
   | `slug` (unique, text) | `<page id>/<position>`, such as `about/2` |
-  | `page_id` | reference to `site_page` |
+  | `pageId` | reference to `sitePage.id` (the column is `page_id`) |
   | `position` | integer, the order on the page |
   | `type` | text: `heading`, `markdown`, `list`, `link`, `button` or `image` |
   | `level` | integer, a heading's level |
@@ -82,11 +84,12 @@ shape of the two tables below. It is data. Nothing in it runs, and nobody edits 
   | `alt` | an image's description |
   | `ordered` | boolean, a numbered list |
   | `items` | text holding a JSON array of strings, a list's entries |
-  | `image_key` | text: the stored key of a downloaded picture (bucket `site`, public) |
+  | `imageKey` | text (the column is `image_key`): the stored key of a downloaded picture (bucket `site`, public) |
 
-  The function that gives a page its content reads `site_page` by `slug` and its `site_block` rows by `position`.
-  Facts that repeat (events, prices) stay blocks for now; the owner edits them as blocks.
-- Do not write a script to load it, and do not start a server to try it. Seeding is `pikku db seed --from $REF/seed`
+  The function that gives a page its content reads `sitePage` by `slug` and, for a `page`, its `siteBlock` rows by
+  `position`; for a `document` it returns `markdown`. A `document` page is drawn from that text by a Markdown
+  component and is generated statically at build time (prerendered), not fetched in the browser; no `siteBlock` row exists for it.
+- Do not write a script to load it, and do not start a server to try it. Seeding is `pikku db seed --from $REF/seed --tables site_page,site_block`
   (development, against an empty or already seeded database: a record whose `slug` exists is skipped, never updated, so it
   can run again). `pikku dev` and `pikku db reset` followed by the same command give the same content. A published site
   is not seeded from here.
