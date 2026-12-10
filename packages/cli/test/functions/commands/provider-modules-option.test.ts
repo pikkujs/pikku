@@ -8,7 +8,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, relative } from 'node:path'
 
 import { resolveProvider } from '../../../src/functions/commands/deploy-apply.js'
 import {
@@ -54,24 +54,40 @@ describe('--providerModules', () => {
     }
   })
 
-  test('reads a relative path from the project root and keeps a package as given', () => {
-    assert.deepEqual(
-      resolveProviderModules(
-        ['cloudflare=../host/index.js', 'azure=@vendor/deploy-azure'],
-        '/work/project'
-      ),
-      {
-        cloudflare: '/work/host/index.js',
-        azure: '@vendor/deploy-azure',
-      }
-    )
+  test('reads a relative path from the project root and keeps a package as given', async () => {
+    await withDirs(async (project, host) => {
+      writeFileSync(join(host, 'index.js'), '')
+      assert.deepEqual(
+        resolveProviderModules(
+          [
+            `cloudflare=${relative(project, join(host, 'index.js'))}`,
+            'azure=@vendor/deploy-azure',
+          ],
+          project
+        ),
+        {
+          cloudflare: join(host, 'index.js'),
+          azure: '@vendor/deploy-azure',
+        }
+      )
+    })
     assert.deepEqual(resolveProviderModules(undefined, '/work/project'), {})
+  })
+
+  test('refuses a path that does not exist, naming it', () => {
+    assert.throws(
+      () => resolveProviderModules(['cloudflare=/opt/hots/index.js'], '/p'),
+      /\/opt\/hots\/index\.js does not exist/
+    )
   })
 
   test('refuses the same provider twice', () => {
     assert.throws(
       () =>
-        resolveProviderModules(['cloudflare=/a.js', 'cloudflare=/b.js'], '/p'),
+        resolveProviderModules(
+          ['cloudflare=@a/one', 'cloudflare=@b/two'],
+          '/p'
+        ),
       /names 'cloudflare' twice/
     )
   })
@@ -118,7 +134,10 @@ describe('--providerModules', () => {
       )
       const config = {
         deploy: {
-          providers: { cloudflare: '@pikku/not-installed', fake: 'x' },
+          providers: {
+            cloudflare: '@pikku/not-installed',
+            fake: join(host, 'other.js'),
+          },
         },
       }
 
@@ -128,13 +147,11 @@ describe('--providerModules', () => {
       })
       assert.equal(overridden.name, 'from-host')
 
-      await assert.rejects(
-        resolveProvider(config, 'fake', {
-          projectDir: project,
-          providerModules: { cloudflare: join(host, 'index.js') },
-        }),
-        /fake|Cannot find|not installed/
-      )
+      const kept: any = await resolveProvider(config, 'fake', {
+        projectDir: project,
+        providerModules: { cloudflare: join(host, 'index.js') },
+      })
+      assert.equal(kept.name, 'other-from-host')
     })
   })
 

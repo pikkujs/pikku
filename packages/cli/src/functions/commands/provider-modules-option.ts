@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { PikkuError } from '@pikku/core/errors'
 import { isPathSpecifier } from './platform-services-option.js'
@@ -42,7 +43,17 @@ export const resolveProviderModules = (
         `--providerModules names '${name}' twice.`
       )
     }
-    modules[name] = isPathSpecifier(module) ? resolve(rootDir, module) : module
+    if (!isPathSpecifier(module)) {
+      modules[name] = module
+      continue
+    }
+    const path = resolve(rootDir, module)
+    if (!existsSync(path)) {
+      throw new PikkuProviderModulesOptionError(
+        `--providerModules ${name}=${module}: ${path} does not exist.`
+      )
+    }
+    modules[name] = path
   }
   return modules
 }

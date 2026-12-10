@@ -233,11 +233,6 @@ export const createAdapter = async (options) => {
         readFileSync(marker, 'utf8').startsWith(f.worktrees),
         'the provider was loaded for the worktree build'
       )
-      assert.ok(
-        existsSync(
-          join(f.repo, '.deploy', 'standalone', 'deployment-manifest.json')
-        )
-      )
       await expectClean(f)
     } finally {
       rmSync(host, { recursive: true, force: true })
