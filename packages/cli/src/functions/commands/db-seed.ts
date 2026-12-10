@@ -10,6 +10,7 @@ import { loadUserConfigForDb } from './db-shared.js'
 import {
   backendForContent,
   createLocalContent,
+  type ContentSettings,
 } from '../../server/local-content-config.js'
 
 /**
@@ -57,7 +58,7 @@ export const dbSeed = pikkuSessionlessFunc<{ from?: string }, void>({
       // where the running app will read it.
       const { localContent } = createLocalContent(
         {
-          appContent: userConfig.content,
+          appContent: userConfig.content as ContentSettings | undefined,
           rootContent: config.content,
           backendContent: backendForContent(
             config.backends,
