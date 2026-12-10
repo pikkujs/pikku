@@ -144,4 +144,30 @@ describe('replaying a parent whose sub-workflow already settled', () => {
     )
     assert.notEqual((await service.getRun(parentRunId))?.status, 'completed')
   })
+
+  test('a sub-workflow still running is waited for, not started or dispatched again', async () => {
+    const queued: unknown[] = []
+    pikkuState(null, 'package', 'singletonServices', {
+      logger: silentLogger,
+      queueService: {
+        add: async (...args: unknown[]) => {
+          queued.push(args)
+          return 'job'
+        },
+      },
+    } as any)
+    const { parentRunId, childRunId } = await parentWaitingOnSubWorkflow(
+      service,
+      async () => {}
+    )
+
+    await service.runWorkflowJob(parentRunId, rpc as any).catch(() => {})
+
+    const step = await service.getStepState(parentRunId, 'Child')
+    assert.equal(step.status, 'running', 'the step was re-armed')
+    assert.equal(step.childRunId, childRunId)
+    assert.deepEqual(queued, [], 'the step was dispatched again')
+    assert.equal((await service.listRuns()).length, 2)
+    assert.deepEqual(invoked, [])
+  })
 })
