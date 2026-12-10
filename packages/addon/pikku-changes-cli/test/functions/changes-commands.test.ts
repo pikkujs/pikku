@@ -683,11 +683,23 @@ describe('changes shot', () => {
 
 describe('changes show', () => {
   test('looks a short id up on the server, not by listing the project', async () => {
-    const { name, data } = await sent(() =>
-      ChangesShow.func({} as any, { changeId: '243' } as any)
-    )
-    assert.strictEqual(name, 'getChange')
-    assert.deepStrictEqual(data, { changeId: '243', projectId: 'proj_linked' })
+    const before = respond
+    respond = (name) =>
+      name === 'getChange'
+        ? { change: { changeId: '243', waitsOn: [] }, thread: [] }
+        : { ok: true }
+    try {
+      const { name, data } = await sent(() =>
+        ChangesShow.func({} as any, { changeId: '243' } as any)
+      )
+      assert.strictEqual(name, 'getChange')
+      assert.deepStrictEqual(data, {
+        changeId: '243',
+        projectId: 'proj_linked',
+      })
+    } finally {
+      respond = before
+    }
   })
 })
 
