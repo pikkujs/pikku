@@ -13,7 +13,7 @@ import { afterEach, describe, test } from 'node:test'
 import {
   customClassesOf,
   runStylingChecks,
-  staticInlineStyles,
+  inlineStyles,
 } from '../../../src/functions/validate/styling-checks.js'
 
 const roots: string[] = []
@@ -49,16 +49,17 @@ describe('validate and app styling', () => {
       { 'globals.css': entry, 'site.css': '.hero { color: red }' },
       '<p style={{ color: "red" }} />'
     )
-    assert.deepStrictEqual(runStylingChecks(repo), [])
+    const first = runStylingChecks(repo)
+    assert.deepStrictEqual(
+      first.map((f) => f.path.endsWith('Page.tsx')),
+      [true]
+    )
     const baseline = JSON.parse(
       readFileSync(join(repo, 'styling-baseline.json'), 'utf8')
     )
     assert.deepStrictEqual(Object.keys(baseline.stylesheets), [
       'apps/app/src/styles/site.css',
     ])
-    assert.deepStrictEqual(baseline.inlineStyles, {
-      'apps/app/src/Page.tsx': 1,
-    })
   })
 
   test('a new stylesheet, a module and a new class are refused', () => {
@@ -109,16 +110,14 @@ describe('validate and app styling', () => {
     )
   })
 
-  test('a new literal style prop is refused, a computed one is not', () => {
-    const { repo, dir } = app({ 'globals.css': entry })
-    runStylingChecks(repo)
-    writeFileSync(
-      join(dir, 'src', 'Page.tsx'),
-      '<p style={{ marginTop: 24 }} /><i style={{ width: `${p}%` }} /><b style={{ "--w": "3px", height: h }} />'
+  test('every style prop is refused, whatever its value', () => {
+    const { repo } = app(
+      { 'globals.css': entry },
+      '<p style={{ marginTop: 24 }} /><i style={{ width: `${p}%` }} />'
     )
     const findings = runStylingChecks(repo)
     assert.strictEqual(findings.length, 1)
-    assert.match(findings[0].message, /1 new style prop/)
+    assert.match(findings[0].message, /2 style props/)
   })
 
   test('classes inside @theme and @layer base do not count, and nothing is written for a clean app', () => {
@@ -128,11 +127,7 @@ describe('validate and app styling', () => {
       ),
       []
     )
-    assert.strictEqual(
-      staticInlineStyles('<p style={{ fontFamily: "a, b" }} />'),
-      1
-    )
-    assert.strictEqual(staticInlineStyles('<p style={{ "--x": 1 }} />'), 0)
+    assert.strictEqual(inlineStyles('<p style={{ "--x": 1 }} />'), 1)
     const { repo } = app({ 'globals.css': entry })
     assert.deepStrictEqual(runStylingChecks(repo), [])
     assert.ok(existsSync(join(repo, 'styling-baseline.json')))

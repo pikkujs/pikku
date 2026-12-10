@@ -47,22 +47,9 @@ const sourceFilesIn = (dir: string): string[] => {
   })
 }
 
-const STATIC_PROP =
-  /(['"]?[\w-]+['"]?)\s*:\s*(?:'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"|-?\d+(?:\.\d+)?)\s*(?:,|$)/g
-
-/** How many `style={{ ... }}` props hold a literal value that a Tailwind class (`mt-[24px]`) could carry. Custom properties and computed values are fine. */
-export const staticInlineStyles = (source: string): number => {
-  let count = 0
-  for (const m of source.matchAll(/\bstyle=\{\{([^{}]*)\}\}/g)) {
-    const body = m[1]
-    if (body.includes('${') || body.includes('`')) continue
-    const hit = [...body.matchAll(STATIC_PROP)].some(
-      (p) => !p[1].replace(/['"]/g, '').startsWith('--')
-    )
-    if (hit) count++
-  }
-  return count
-}
+/** How many `style={{ ... }}` props a source file has. */
+export const inlineStyles = (source: string): number =>
+  [...source.matchAll(/\bstyle=\{\{/g)].length
 
 /** True for a stylesheet that is the Tailwind entry: it imports tailwindcss, so its theme and base layer are allowed. */
 const importsTailwind = (css: string) =>
@@ -124,20 +111,17 @@ const stripBlocks = (text: string, open: RegExp): string => {
 const WHOLE = '(the whole stylesheet)'
 const BASELINE_FILE = 'styling-baseline.json'
 
-type Baseline = {
-  stylesheets: Record<string, string[]>
-  inlineStyles: Record<string, number>
-}
+type Baseline = { stylesheets: Record<string, string[]> }
 
 /**
  * An app styles with Tailwind classes on its elements; its theme values live in the theme (`@theme`). A stylesheet of
- * its own, a class selector, an `@utility` class or a `style` prop with a literal value hides the design from the
+ * its own, a class selector, an `@utility` class or a `style` prop hides the design from the
  * design panel, which reads the classes of an element. What an app already has is frozen in `styling-baseline.json`
  * at the workspace root (written on the first run, and rewritten smaller as it is converted); anything beyond it fails.
  */
 export const runStylingChecks = (workspaceRoot: string): ValidateFinding[] => {
   const stylesheets: Baseline['stylesheets'] = {}
-  const inlineStyles: Baseline['inlineStyles'] = {}
+  const inline: Record<string, number> = {}
   for (const frontend of findFrontends(workspaceRoot)) {
     const src = join(frontend.dir, 'src')
     for (const file of cssFilesIn(src)) {
@@ -146,24 +130,23 @@ export const runStylingChecks = (workspaceRoot: string): ValidateFinding[] => {
       stylesheets[where] = importsTailwind(css) ? customClassesOf(css) : [WHOLE]
     }
     for (const file of sourceFilesIn(src)) {
-      const n = staticInlineStyles(readFileSync(file, 'utf8'))
-      if (n) inlineStyles[posix(relative(workspaceRoot, file))] = n
+      const n = inlineStyles(readFileSync(file, 'utf8'))
+      if (n) inline[posix(relative(workspaceRoot, file))] = n
     }
   }
   const path = join(workspaceRoot, BASELINE_FILE)
-  const current: Baseline = { stylesheets: {}, inlineStyles }
+  const current: Baseline = { stylesheets: {} }
   for (const [file, classes] of Object.entries(stylesheets))
     if (classes.length) current.stylesheets[file] = classes
-  if (!existsSync(path)) {
-    writeFileSync(path, JSON.stringify(current, null, 2) + '\n')
-    return []
-  }
-  let baseline: Baseline
-  try {
-    baseline = JSON.parse(readFileSync(path, 'utf8')) as Baseline
-  } catch {
-    baseline = { stylesheets: {}, inlineStyles: {} }
-  }
+  const fresh = !existsSync(path)
+  if (fresh) writeFileSync(path, JSON.stringify(current, null, 2) + '\n')
+  let baseline: Baseline = { stylesheets: {} }
+  if (!fresh)
+    try {
+      baseline = JSON.parse(readFileSync(path, 'utf8')) as Baseline
+    } catch {
+      baseline = { stylesheets: {} }
+    }
   const findings: ValidateFinding[] = []
   const fail = (file: string, message: string, fixHint: string) =>
     findings.push({
@@ -173,7 +156,9 @@ export const runStylingChecks = (workspaceRoot: string): ValidateFinding[] => {
       path: join(workspaceRoot, file),
       fixHint,
     })
-  for (const [file, classes] of Object.entries(current.stylesheets)) {
+  for (const [file, classes] of Object.entries(
+    fresh ? {} : current.stylesheets
+  )) {
     const known = new Set(baseline.stylesheets?.[file] ?? [])
     const added = classes.filter((c) => !known.has(c))
     if (!added.length) continue
@@ -185,25 +170,18 @@ export const runStylingChecks = (workspaceRoot: string): ValidateFinding[] => {
       'Put the utilities in className and the shared colours, fonts and sizes in the theme (@theme in the Tailwind entry stylesheet). Only @theme tokens, @font-face and @layer base element resets belong in a stylesheet.'
     )
   }
-  for (const [file, n] of Object.entries(current.inlineStyles)) {
-    const allowed = baseline.inlineStyles?.[file] ?? 0
-    if (n > allowed)
-      fail(
-        file,
-        `${file}: ${n - allowed} new style prop${n - allowed > 1 ? 's' : ''} with literal values. Apps style with Tailwind classes on the element`,
-        'Use classes with arbitrary values (mt-[24px], text-[#a3132f]). A style prop is for values computed at run time or a custom property (style={{ "--w": value }} with w-[var(--w)]).'
-      )
-  }
-  const shrank =
-    Object.keys(baseline.stylesheets ?? {}).some(
-      (f) =>
-        !(f in current.stylesheets) ||
-        current.stylesheets[f].length < baseline.stylesheets[f].length
-    ) ||
-    Object.entries(baseline.inlineStyles ?? {}).some(
-      ([f, n]) => (current.inlineStyles[f] ?? 0) < n
+  for (const [file, n] of Object.entries(inline))
+    fail(
+      file,
+      `${file}: ${n} style prop${n > 1 ? 's' : ''}. Apps style with Tailwind classes on the element`,
+      'Use classes, with arbitrary values for fixed ones (mt-[24px], text-[#a3132f]). For a value known only at run time, switch a class on a data attribute (data-[state=open]:w-full) or put it in the theme.'
     )
-  if (!findings.length && shrank)
+  const shrank = Object.keys(baseline.stylesheets ?? {}).some(
+    (f) =>
+      !(f in current.stylesheets) ||
+      current.stylesheets[f].length < baseline.stylesheets[f].length
+  )
+  if (!fresh && !findings.length && shrank)
     writeFileSync(path, JSON.stringify(current, null, 2) + '\n')
   return findings
 }
