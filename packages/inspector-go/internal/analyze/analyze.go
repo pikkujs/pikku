@@ -77,6 +77,7 @@ func Run(req protocol.Request, cache *program.Cache) (resp *protocol.Response, e
 
 	ctx.FinishCoreTypeProperties()
 	ctx.FinishServiceTypes()
+	ctx.CheckPlatformServices()
 
 	stats := protocol.Stats{
 		Files:          len(req.RouteFiles),

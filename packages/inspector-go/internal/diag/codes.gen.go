@@ -108,6 +108,7 @@ const (
 	CoreVersionSkew                   Code = "PKU718"
 	SplitTypeIdentity                 Code = "PKU719"
 	SingletonServicesTypeUnresolved   Code = "PKU724"
+	CoreServiceNotFromPlatform        Code = "PKU726"
 	PiiInOutput                       Code = "PKU910"
 	AddonWiringNotAllowed             Code = "PKU920"
 	AddonContractHandlersNotAllowed   Code = "PKU921"

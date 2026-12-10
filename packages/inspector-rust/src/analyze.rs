@@ -114,6 +114,7 @@ fn run_inner(
 
         ctx.finish_core_type_properties();
         ctx.finish_service_types();
+        ctx.check_platform_services();
         declared = std::mem::take(&mut ctx.declared_unknowns);
     }
 

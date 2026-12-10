@@ -72,6 +72,8 @@ type Context struct {
 	// disabledIndex caches disabledByLocalName (check_disabled.go).
 	disabledIndex map[string][]*state.DisabledFunctionMeta
 	coreTypes     []coreType
+	// appServicesFactories are the project's pikkuServices factories, for PKU726.
+	appServicesFactories []appServicesFactory
 
 	// cliConfigTypeWarned is add-cli.ts's module-level configTypeWarningShown.
 	cliConfigTypeWarned bool

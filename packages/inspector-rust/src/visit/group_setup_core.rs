@@ -301,6 +301,7 @@ impl Context<'_> {
                         if let Some(f) = f {
                             if wrapper == "pikkuServices" {
                                 self.state.project_services_read = project_services_read(f);
+                                self.record_app_services_factory(variable_name, f);
                             }
                             if expected == "CreateWireServices" {
                                 self.state.wire_services_meta.set(variable_name, extract_services_from_function(f));
