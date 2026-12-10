@@ -105,6 +105,9 @@ func (s *Context) addAgent(node *ast.Node) {
 				if ref == nil {
 					continue
 				}
+				if propName == "output" {
+					ref.Role = "output"
+				}
 				s.State.SchemaLookup.Set(schemaName, *ref)
 				tm.AddCustomType(schemaName, "unknown", nil)
 				n := schemaName

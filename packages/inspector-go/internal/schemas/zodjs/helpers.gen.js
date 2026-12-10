@@ -36,11 +36,11 @@ var idOf = (node) => {
   const meta = node.meta?.();
   return typeof meta?.id === "string" && IDENTIFIER.test(meta.id) ? meta.id : void 0;
 };
-function zodToTypeText(schema, aliases = /* @__PURE__ */ new Map()) {
-  const first = printSchema(schema, aliases, /* @__PURE__ */ new Set());
-  return aliases.size === 0 ? first : printSchema(schema, /* @__PURE__ */ new Map(), new Set(aliases.keys()));
+function zodToTypeText(schema, aliases = /* @__PURE__ */ new Map(), side = "input") {
+  const first = printSchema(schema, aliases, /* @__PURE__ */ new Set(), side);
+  return aliases.size === 0 ? first : printSchema(schema, /* @__PURE__ */ new Map(), new Set(aliases.keys()), side);
 }
-var printSchema = (schema, aliases, named) => {
+var printSchema = (schema, aliases, named, side) => {
   const seen = /* @__PURE__ */ new Set();
   let budget = MAX_NODES;
   const print = (node, indent) => {
@@ -198,6 +198,7 @@ ${indent}}`);
       }
       default:
         if (def.innerType) return print(def.innerType, indent);
+        if (side === "output" && def.out) return print(def.out, indent);
         if (def.in) return print(def.in, indent);
         return tight("any");
     }
@@ -205,7 +206,7 @@ ${indent}}`);
   const isOptional = (node) => {
     const def = node._zod.def;
     if (def.type === "optional") return true;
-    if (def.type === "default" || def.type === "prefault") return true;
+    if (def.type === "default" || def.type === "prefault") return side === "input";
     if (def.type === "nonoptional") return false;
     if (def.innerType && isNode(def.innerType)) return isOptional(def.innerType);
     return false;

@@ -28,6 +28,7 @@ fn reference(dir: &Path, name: &str, file: &str, variable: &str) -> VendorRef {
             variable_name: variable.into(),
             source_file: dir.join(file).to_string_lossy().into_owned(),
             vendor: "zod".into(),
+            role: String::new(),
         },
     }
 }
@@ -334,3 +335,16 @@ fn a_module_that_uses_intl_converts_unless_a_schema_is_built_from_it() {
     assert_eq!(res.errors.len(), 1, "{:?}", res.errors);
     assert!(res.errors[0].contains("ZoneInput") && res.errors[0].contains("Intl"), "{}", res.errors[0]);
 }
+
+#[test]
+fn an_output_schema_prints_what_is_returned() {
+    let Some(dir) = fixture() else { return };
+    let mut output = reference(&dir, "StepOutput", "defaults.ts", "Defaulted");
+    output.schema_ref.role = "output".into();
+    let res = convert(&dir, &[reference(&dir, "StepInput", "defaults.ts", "Defaulted"), output]);
+    assert!(res.errors.is_empty(), "{:?}", res.errors);
+    let text = |name: &str| res.schemas.iter().find(|s| s.name == name).unwrap().type_text.clone();
+    assert!(text("StepInput").contains("retries?: number | undefined"), "{}", text("StepInput"));
+    assert!(text("StepOutput").contains("retries: number;"), "{}", text("StepOutput"));
+}
+

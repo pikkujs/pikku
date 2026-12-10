@@ -300,4 +300,30 @@ describe('zodToTypeText', () => {
   test('prints an empty object', () => {
     assert.equal(zodToTypeText(z.object({})), '{}')
   })
+
+  describe('the side of the schema it prints', () => {
+    const schema = z.object({
+      id: z.string(),
+      retries: z.number().default(3),
+      mode: z.string().prefault('a'),
+      note: z.string().optional(),
+      nested: z.object({ size: z.number().default(1) }),
+    })
+
+    test('the input side is what a caller writes: a defaulted field may be left out', () => {
+      const text = zodToTypeText(schema)
+      assert.match(text, /retries\?: number \| undefined;/)
+      assert.match(text, /mode\?: string \| undefined;/)
+      assert.equal(text, zodToTypeText(schema, new Map(), 'input'))
+    })
+
+    test('the output side is what the schema returns: a defaulted field is there', () => {
+      const text = zodToTypeText(schema, new Map(), 'output')
+      assert.match(text, /\bretries: number;/)
+      assert.match(text, /\bmode: string;/)
+      assert.match(text, /\bsize: number;/)
+      assert.match(text, /note\?: string \| undefined;/)
+      assert.match(text, /\bid: string;/)
+    })
+  })
 })
