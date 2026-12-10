@@ -94,4 +94,32 @@ describe('two passes over one run in one process', () => {
       'the second pass reset the first pass numbering, so its second Step replayed the first'
     )
   })
+  test('a pass reads the run fresh, not from the replay a worker still in this process holds', async () => {
+    let ran = false
+    registerFlow(async (_services, _data, wire) => {
+      await wire.workflow.do('New', async () => {
+        ran = true
+        return 'done'
+      })
+    })
+    const service = new LeasedWorkflowService(new InMemoryLeaseService())
+    const runId = await service.createRun('flow', {}, false, 'flow-hash', {
+      type: 'test',
+    })
+    await service.updateRunStatus(runId, 'running')
+
+    // A queued step worker in this process holds the run's context, with the
+    // run it read while the run was still running.
+    const context = (service as any).runContexts.enter(runId)
+    context.replay = { run: { ...(await service.getRun(runId))! } }
+    await service.updateRunStatus(runId, 'cancelled')
+
+    await service.runWorkflowJob(runId, {} as any).catch(() => {})
+
+    assert.equal(
+      ran,
+      false,
+      'the pass routed on a cancelled run it read as running'
+    )
+  })
 })

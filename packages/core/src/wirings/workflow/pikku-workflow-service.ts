@@ -1144,7 +1144,9 @@ export abstract class PikkuWorkflowService implements WorkflowService {
     runId: string,
     rpcService: PikkuRPC
   ): Promise<void> {
-    const run = await this.getRunIdentity(runId)
+    // Read, not the replay's copy: a worker in this process may still hold the
+    // run's context with the status it saw before the run was stopped.
+    const run = await this.getRun(runId)
     if (!run) {
       throw new WorkflowRunNotFoundError(runId)
     }
