@@ -8,6 +8,7 @@ import { pikkuSessionlessFunc } from '#pikku/addon/function'
 import { changesContext } from '../lib/context.js'
 import { board, statuses } from '../lib/changes-board.js'
 import { claimable } from '../lib/changes-next.js'
+import { blockedIds } from '../lib/questions.js'
 import { CloudPreconditionError } from '@pikku/cli/addon-support'
 import { openKnowledgeGaps } from '../lib/knowledge-gaps.js'
 import { planOnBranch } from '../lib/plan-gate.js'
@@ -167,7 +168,11 @@ export async function pick(
     return idle(
       `A changeset is running: ${running.map((g) => g.title).join(', ')}`
     )
-  const open = claimable(list, now)
+  const open = claimable(
+    list,
+    now,
+    await blockedIds(rpc, list.changes as Array<{ changeId: string }>)
+  )
   const everything = open.some(
     (c) => (c as { dependsOn?: string[] }).dependsOn?.length
   )
@@ -212,7 +217,9 @@ export async function pick(
     ? ordered
     : unblocked.filter((c) => specialistOf(c) === specialist)
   if (open.length && !unblocked.length)
-    return idle('Every open change is waiting on another change')
+    return idle(
+      'Every open change is waiting on another change or on an open question'
+    )
   if (!ready.length) {
     if (running.length) return idle('Nothing to do')
     const bump = await takeBump(root, await localStorePath())

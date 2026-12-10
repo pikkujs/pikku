@@ -95,6 +95,20 @@ Projected subagents (`pikku skills install --agent pi`) inline their skill
 | `pikku-architect` | plans one changeset when the judge asks for it |
 | `pikku-build` | builds one changeset: a commit per change, then `done` |
 
+## Questions
+
+Some things only the site owner can decide: the payment provider, who reads sensitive
+answers, whether to build a member area. These are project-level questions in the same
+queue, filed with `pikku changes question add` and listed with `question list`. A change
+names the questions it waits on (`file --waits-on`, or `waitsOn` in a plan), and `show`
+prints them with the answer, or `open` for one not answered yet.
+
+A question with a `--recommended` answer never blocks: builders proceed on it and cite its
+id in `done --note`. Only an open question with no recommended answer holds its changes
+back from `next` and `claim`. A person answers in Studio; the CLI has no way to answer.
+Against a backend without questions, `question list` is empty and `question add --waits-on`
+posts an "Open question:" line on that change's thread.
+
 ## Plans and gaps
 
 A changeset that creates or alters a table, or has 6 or more changes, needs a plan; for

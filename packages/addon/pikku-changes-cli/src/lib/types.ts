@@ -534,7 +534,54 @@ export type ReplyToChangeOutput = {
   }
 }
 
+/** A project-level question only the site owner can answer. */
+export type Question = {
+  id: string
+  text: string
+  recommended?: string | undefined
+  options?: string[] | undefined
+  answer?: string | undefined
+  answeredBy?: string | undefined
+  answeredAt?: Date | undefined
+  createdAt: Date
+}
+export type AskQuestionInput = {
+  projectId?: string | undefined
+  /** A short kebab slug; derived from the text when left out. */
+  id?: string | undefined
+  text: string
+  recommended?: string | undefined
+  options?: string[] | undefined
+  /** Changes (2, #2 or uuid) that wait on this question. */
+  waitsOn?: string[] | undefined
+}
+export type AskQuestionOutput = {
+  question: Question
+  /** Every question still open, so the caller can spot near-duplicates. */
+  open: Question[]
+}
+export type ListQuestionsInput = {
+  projectId?: string | undefined
+  status?: ('open' | 'answered' | 'all') | undefined
+  /** Only the questions this change waits on. */
+  changeId?: string | undefined
+}
+export type ListQuestionsOutput = { questions: Question[] }
+export type AnswerQuestionInput = {
+  projectId?: string | undefined
+  id: string
+  answer: string
+  /** `person:<name>`, set by a Studio person session. Anything else is refused. */
+  answeredBy: string
+  /** Needed to overwrite an answer already given. */
+  replace?: boolean | undefined
+}
+export type AnswerQuestionOutput = { question: Question }
+
 export type ChangesRpcMap = {
+  askQuestion: { input: AskQuestionInput; output: AskQuestionOutput }
+  listQuestions: { input: ListQuestionsInput; output: ListQuestionsOutput }
+  answerQuestion: { input: AnswerQuestionInput; output: AnswerQuestionOutput }
   askChangeQuestion: {
     input: AskChangeQuestionInput
     output: AskChangeQuestionOutput

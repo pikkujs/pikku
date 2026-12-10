@@ -25,6 +25,14 @@ import {
   renderChangesAsk,
 } from './functions/changes-ask.function.js'
 import {
+  ChangesQuestionAdd,
+  ChangesQuestionAnswer,
+  ChangesQuestionList,
+  renderChangesQuestionAdd,
+  renderChangesQuestionAnswer,
+  renderChangesQuestionList,
+} from './functions/changes-question.function.js'
+import {
   ChangesShot,
   renderChangesShot,
 } from './functions/changes-shot.function.js'
@@ -184,6 +192,10 @@ export const changesCommands = defineCLICommands({
         description:
           'Changes that must be done before this one runs, repeatable — 2, #2 or the uuid',
       },
+      waitsOn: {
+        description:
+          'Question ids (pikku changes question add) this change waits on, repeatable. It is held back only while a question is open with no recommended answer',
+      },
       backlog: {
         description:
           'Track it without anyone picking it up — claim, next and wait skip it until `pikku changes ready`',
@@ -273,6 +285,68 @@ export const changesCommands = defineCLICommands({
       apiUrl: { description: 'Override the API URL for this call' },
     },
   }),
+  question: {
+    description:
+      'Questions only the site owner can answer: file one with a recommended answer and carry on; a person answers it in Studio',
+    subcommands: {
+      add: pikkuCLICommand({
+        func: ChangesQuestionAdd,
+        render: renderChangesQuestionAdd,
+        description:
+          'File a project-level question. A change waiting on it is held back only while it is open and has no --recommended answer',
+        options: {
+          text: {
+            description:
+              'The decision, in the site owner’s vocabulary. Name the choices with --option',
+            short: 'q',
+          },
+          id: {
+            description:
+              'A short kebab slug, e.g. payment-provider (derived from the text when left out)',
+          },
+          recommended: {
+            description:
+              'The answer you will build on if nobody answers. Always give one; without it the changes waiting on the question cannot be built',
+          },
+          option: {
+            description: 'A choice the person can click, repeatable',
+            type: 'string[]',
+          },
+          waitsOn: {
+            description:
+              'Changes that wait on this question, repeatable — 2, #2 or the uuid',
+            type: 'string[]',
+          },
+          apiUrl: { description: 'Override the API URL for this call' },
+        },
+      }),
+      list: pikkuCLICommand({
+        func: ChangesQuestionList,
+        render: renderChangesQuestionList,
+        description:
+          'List questions (open by default). Empty on a project that keeps none',
+        options: {
+          status: {
+            description: 'open (default), answered or all',
+            choices: ['open', 'answered', 'all'],
+          },
+          changeId: {
+            description: 'Only the questions this change waits on',
+          },
+          apiUrl: { description: 'Override the API URL for this call' },
+        },
+      }),
+      answer: pikkuCLICommand({
+        parameters: '[id]',
+        func: ChangesQuestionAnswer,
+        render: renderChangesQuestionAnswer,
+        description: 'Not available here: answers come from a person in Studio',
+        options: {
+          id: { description: 'The question' },
+        },
+      }),
+    },
+  },
   reply: pikkuCLICommand({
     func: ChangesReply,
     render: renderChangesReply,
