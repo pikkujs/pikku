@@ -1,5 +1,5 @@
 import { existsSync, readdirSync } from 'fs'
-import { join, relative } from 'path'
+import { join, relative, resolve } from 'path'
 import { loadUserConfigForDb } from '../commands/db-shared.js'
 import {
   ErrorCode,
@@ -1008,6 +1008,10 @@ export const allWorkflow = pikkuWorkflowComplexFunc<void, void>({
           const state = await getInspectorState(false, false, false, true)
           const result = await generateBackendCodegen({
             projectDir: config.configDir,
+            // Where `pikku dev` and the deploy commands read them. For a root
+            // project the main package's outDir is not <configDir>/.pikku, and
+            // a tree written there stopped every standalone plan (#2624).
+            outRoot: join(resolve(config.rootDir, config.outDir), 'backends'),
             backends: selected,
             contentBuckets: Object.fromEntries(
               selected.map((name) => [name, backendBuckets(config, name)])

@@ -10,6 +10,14 @@ import { dirname, join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import type { Logger } from '@pikku/core/services'
 
+/**
+ * Set by a `pikku all` on the child passes it runs over its own packages: the
+ * pid of the run that holds the lock on their behalf. A root project's main
+ * package writes into the root's output directory, so its pass meets the
+ * root's lock, and waiting on it would wait on its own parent (DEV-247, #2624).
+ */
+export const CODEGEN_LOCK_PARENT_ENV = 'PIKKU_CODEGEN_LOCK_PARENT'
+
 const POLL_MS = 200
 const WAIT_MS = 5 * 60_000
 
@@ -77,7 +85,12 @@ export const withCodegenLock = async <T>(
       if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error
     }
     const holder = readHolder(file)
-    if (holder === process.pid) return work()
+    if (
+      holder === process.pid ||
+      (holder && String(holder) === process.env[CODEGEN_LOCK_PARENT_ENV])
+    ) {
+      return work()
+    }
     if (holder === undefined) {
       rmSync(file, { force: true })
       continue

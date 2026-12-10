@@ -7,6 +7,7 @@ import { pathToFileURL } from 'node:url'
 
 import {
   assertFrontendSupported,
+  embedWhereProviderOnlyEmbeds,
   planBackendDeploys,
   planFrontendDeploys,
 } from '../../../src/functions/commands/deploy-backends.js'
@@ -138,6 +139,86 @@ describe('assertFrontendSupported', () => {
       ...standalone,
       deployFrontend: async () => {},
     } as never)
+  })
+})
+
+describe('embedWhereProviderOnlyEmbeds', () => {
+  const ssrStandalone = {
+    name: 'standalone',
+    frontends: { kinds: ['spa', 'static', 'ssr'], embedded: true },
+  } as never
+  const frontend = (kind = 'ssr') =>
+    ({
+      name: 'app',
+      kind,
+      embedded: false,
+      providerName: 'standalone',
+      dir: '',
+    }) as never
+
+  test("the starter's ssr frontend, with no serve, is embedded in a standalone build", () => {
+    const frontends: Record<string, { kind?: string; serve?: unknown }> = {
+      app: { kind: 'ssr' },
+    }
+    const planned = embedWhereProviderOnlyEmbeds(
+      frontend(),
+      ssrStandalone,
+      frontends as never
+    )
+    assert.equal(planned.embedded, true)
+    assert.deepEqual(frontends.app!.serve, {
+      urlPrefix: '/',
+      spaFallback: false,
+    })
+    assertFrontendSupported(planned, ssrStandalone)
+  })
+
+  test('a spa keeps its fallback to index.html', () => {
+    const frontends: Record<string, { serve?: unknown }> = { app: {} }
+    embedWhereProviderOnlyEmbeds(
+      frontend('spa'),
+      ssrStandalone,
+      frontends as never
+    )
+    assert.deepEqual(frontends.app!.serve, {
+      urlPrefix: '/',
+      spaFallback: true,
+    })
+  })
+
+  test('a provider that deploys frontends itself, or a kind it does not host, is left alone', () => {
+    const frontends: Record<string, { serve?: unknown }> = { app: {} }
+    const deploys = {
+      ...(ssrStandalone as object),
+      deployFrontend: async () => {},
+    } as never
+    assert.equal(
+      embedWhereProviderOnlyEmbeds(frontend(), deploys, frontends as never)
+        .embedded,
+      false
+    )
+    assert.equal(
+      embedWhereProviderOnlyEmbeds(frontend(), standalone, frontends as never)
+        .embedded,
+      false
+    )
+    assert.equal(frontends.app!.serve, undefined)
+  })
+
+  test('a frontend the project already serves wins: a second one is not embedded', () => {
+    const frontends: Record<string, { serve?: unknown }> = {
+      app: {},
+      docs: { serve: { urlPrefix: '/docs', spaFallback: true } },
+    }
+    assert.equal(
+      embedWhereProviderOnlyEmbeds(
+        frontend(),
+        ssrStandalone,
+        frontends as never
+      ).embedded,
+      false
+    )
+    assert.equal(frontends.app!.serve, undefined)
   })
 })
 
