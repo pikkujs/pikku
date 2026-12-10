@@ -1,10 +1,4 @@
-import {
-  ConsoleLogger,
-  TemplateEmailService,
-  LocalSecretService,
-  LocalVariablesService,
-} from '@pikku/core/services'
-import { CFWorkerSchemaService } from '@pikku/schema-cfworker'
+import { TemplateEmailService } from '@pikku/core/services'
 import { pikkuConfig, pikkuServices, pikkuWireServices } from '#pikku/setup'
 import * as emails from '@pikku/verifiers-emails-package'
 
@@ -12,10 +6,7 @@ export const createConfig = pikkuConfig(async () => ({}))
 
 export const createSingletonServices = pikkuServices(
   async (config, existingServices) => {
-    const variables = existingServices?.variables ?? new LocalVariablesService()
-    const secrets =
-      existingServices?.secrets ?? new LocalSecretService(variables)
-    const logger = existingServices?.logger ?? new ConsoleLogger()
+    const { variables, secrets, logger, schema } = existingServices
     const emailService = new TemplateEmailService({
       emails,
       delegate: existingServices?.emailService,
@@ -25,7 +16,7 @@ export const createSingletonServices = pikkuServices(
       variables,
       secrets,
       logger,
-      schema: existingServices?.schema ?? new CFWorkerSchemaService(logger),
+      schema,
       emailService,
     }
   }
