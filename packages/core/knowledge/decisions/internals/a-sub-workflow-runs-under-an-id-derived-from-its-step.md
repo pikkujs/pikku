@@ -1,6 +1,6 @@
 # A sub-workflow runs under an id derived from its step
 
-The id is `<parentRunId>:<stepName>:child:<n>`. `childRunIdForStep` probes
+The id is `<parentRunId>~<stepName>~child~<n>` (no colons: stores split step keys on them). `childRunIdForStep` probes
 n = 1, 2, ... until it finds no run, and returns the latest existing one if it
 is running or completed (a failed, cancelled or compensated one is not reused),
 else the next number. All four child-start sites (DSL inline and queued, graph
