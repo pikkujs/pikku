@@ -10,6 +10,14 @@ import { dirname, join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import type { Logger } from '@pikku/core/services'
 
+/**
+ * Names the lock file the running `pikku all` holds. The passes it starts over
+ * an addon or the main package inherit it: a pass whose output directory is the
+ * one its parent holds (the main package's, since the root writes its tree there
+ * too) is part of that run, and waiting on its parent would wait for itself.
+ */
+const LOCK_HELD_ENV = 'PIKKU_CODEGEN_LOCK_HELD'
+
 const POLL_MS = 200
 const WAIT_MS = 5 * 60_000
 
@@ -66,6 +74,7 @@ export const withCodegenLock = async <T>(
   work: () => Promise<T>
 ): Promise<T> => {
   const file = lockFileFor(outDir)
+  if (process.env[LOCK_HELD_ENV] === file) return work()
   mkdirSync(dirname(file), { recursive: true })
   const deadline = Date.now() + WAIT_MS
   let waiting = false
@@ -91,9 +100,13 @@ export const withCodegenLock = async <T>(
     }
     await sleep(POLL_MS)
   }
+  const before = process.env[LOCK_HELD_ENV]
+  process.env[LOCK_HELD_ENV] = file
   try {
     return await work()
   } finally {
+    if (before === undefined) delete process.env[LOCK_HELD_ENV]
+    else process.env[LOCK_HELD_ENV] = before
     rmSync(file, { force: true })
   }
 }

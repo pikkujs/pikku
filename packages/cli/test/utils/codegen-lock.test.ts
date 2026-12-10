@@ -74,3 +74,30 @@ test('other output directories do not wait', async () => {
   holder.kill('SIGKILL')
   await withCodegenLock(logger, dir, async () => {})
 })
+
+test('a pass its parent started on the parent output directory does not wait for the parent', async () => {
+  const dir = outDir()
+  let inChild: string | undefined
+  await withCodegenLock(logger, dir, async () => {
+    inChild = process.env.PIKKU_CODEGEN_LOCK_HELD
+  })
+  assert.equal(inChild, lockOf(dir), 'the held lock is named for the passes')
+  assert.equal(
+    process.env.PIKKU_CODEGEN_LOCK_HELD,
+    undefined,
+    'and cleared afterwards'
+  )
+
+  // The child's side: another process holds the lock and names it as its own.
+  const parent = sleeper()
+  try {
+    holdLock(dir, parent.pid)
+    process.env.PIKKU_CODEGEN_LOCK_HELD = lockOf(dir)
+    const result = await withCodegenLock(logger, dir, async () => 'ran')
+    assert.equal(result, 'ran')
+    assert.equal(existsSync(lockOf(dir)), true, 'the parent keeps its lock')
+  } finally {
+    delete process.env.PIKKU_CODEGEN_LOCK_HELD
+    parent.kill()
+  }
+})
