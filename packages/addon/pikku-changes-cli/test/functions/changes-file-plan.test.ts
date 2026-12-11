@@ -192,6 +192,20 @@ describe('changes file --checked --plan-id', () => {
     assert.strictEqual((await listed(rpc)).length, 10)
   })
 
+  test('PIKKU_CHANGES_NO_FILE refuses every filing, and files nothing', async () => {
+    process.env.PIKKU_CHANGES_NO_FILE = '1'
+    try {
+      await assert.rejects(file({ checked: true }), /Filing is done for you/)
+      await assert.rejects(
+        ChangesFile.func({} as never, { title: 'one change' } as never),
+        /Filing is done for you/
+      )
+    } finally {
+      delete process.env.PIKKU_CHANGES_NO_FILE
+    }
+    assert.strictEqual((await listed(rpc)).length, 0)
+  })
+
   test('--checked and --plan-id are refused without --plan', async () => {
     await assert.rejects(
       ChangesFile.func({} as never, { title: 'x', checked: true } as never),
