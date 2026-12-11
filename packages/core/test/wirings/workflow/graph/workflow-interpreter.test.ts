@@ -4,6 +4,8 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { runCompiledWorkflow } from '../../../../src/wirings/workflow/graph/workflow-interpreter.js'
+import { addWorkflowApprovalSchema } from '../../../../src/wirings/workflow/workflow-approval-schemas.js'
+import { resetPikkuState } from '../../../../src/pikku-state.js'
 
 const FIXTURE = join(
   import.meta.dirname,
@@ -213,6 +215,65 @@ describe('control flow', () => {
       name: 'TimeoutError',
       message: 'after 3s',
     })
+  })
+})
+
+describe('approval gates', () => {
+  const decision = {
+    '~standard': {
+      version: 1,
+      vendor: 'test',
+      validate: (v: unknown) => ({ value: v }),
+    },
+  } as const
+  const gate = (extra: Record<string, unknown> = {}) => ({
+    g: {
+      nodeId: 'g',
+      flow: 'approval',
+      stepNameExpr: ['tpl', 'Sign off ', ['data', 'id'], ''],
+      schemaKey: 'src/gate#Decision',
+      approversExpr: 'not-initiator',
+      expiryExpr: ['data', 'expiry'],
+      outputVar: 'answer',
+      next: 'r',
+      ...extra,
+    },
+    r: { nodeId: 'r', flow: 'return', outputExpr: ['step', 'answer'] },
+  })
+
+  test('the gate gets the registered schema and its evaluated options', async () => {
+    resetPikkuState()
+    addWorkflowApprovalSchema('src/gate#Decision', decision as any)
+    const seen: unknown[] = []
+    const { wire } = recordingWire()
+    wire.approval = async (reason: string, options: any) => {
+      seen.push([reason, options])
+      return { status: 'decided', data: { ok: true } }
+    }
+    const result = await runCompiledWorkflow(
+      { name: 'gate', nodes: gate(), entryNodeIds: ['g'] },
+      { id: 'q1', expiry: '3d' },
+      wire
+    )
+    assert.deepEqual(result, { status: 'decided', data: { ok: true } })
+    assert.deepEqual(seen, [
+      [
+        'Sign off q1',
+        { schema: decision, approvers: 'not-initiator', expiry: '3d' },
+      ],
+    ])
+  })
+
+  test('a gate whose schema was never registered is refused', async () => {
+    resetPikkuState()
+    await assert.rejects(
+      runCompiledWorkflow(
+        { name: 'gate', nodes: gate(), entryNodeIds: ['g'] },
+        { id: 'q1' },
+        recordingWire().wire
+      ),
+      /approval schema 'src\/gate#Decision' is not registered/
+    )
   })
 })
 

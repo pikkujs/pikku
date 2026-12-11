@@ -41,16 +41,8 @@ export interface DslPassDeps {
   failOrUnwind: (error: Error) => Promise<'unwinding' | 'finished' | 'failed'>
 }
 
-/**
- * A DSL workflow runs from its compiled graph. An approval gate still runs
- * the TypeScript body, because its schema is a value only the body holds.
- */
 const runsFromGraph = (workflowMeta: RunLifecycleContext['workflowMeta']) =>
-  workflowMeta?.source === 'dsl' &&
-  !!workflowMeta.nodes &&
-  !Object.values(workflowMeta.nodes).some(
-    (node: any) => node?.flow === 'approval'
-  )
+  workflowMeta?.source === 'dsl' && !!workflowMeta.nodes
 
 export const runDslWorkflowPass = async (
   deps: DslPassDeps,
@@ -106,7 +98,7 @@ export const runDslWorkflowPass = async (
     const result = runsFromGraph(workflowMeta)
       ? await runPikkuFuncWithBody(
           (_services, data, funcWire) =>
-            runCompiledWorkflow(workflowMeta, data, funcWire.workflow),
+            runCompiledWorkflow(workflowMeta, data, funcWire.workflow, pkgName),
           ...args
         )
       : await runPikkuFunc(...args)

@@ -40,8 +40,12 @@ A parallel body is one step per item. Assignments after it (`count++`,
 step finished. JavaScript would apply them in completion order, which no run
 can rely on.
 
-## Not yet
+## Approval gates
 
-An approval gate's schema is a Standard Schema value only the TypeScript
-body holds, so a workflow with an approval node still runs its body
-(`runsFromGraph` in `workflow-dsl-pass.ts`) until the schema is compiled.
+An approval's schema is a Standard Schema value, which a graph cannot hold.
+The schema must be an exported module-level const. The inspector writes its
+key (`<module path>#<exported name>`) on the approval node as `schemaKey`, and
+generated code imports it and calls `addWorkflowApprovalSchema(key, schema)`.
+The interpreter then validates with the real schema, so refinements and
+transforms apply exactly as they do for a function's own input schema
+(`function-runner.ts`). A JSON Schema copy was rejected for that reason.
