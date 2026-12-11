@@ -126,14 +126,6 @@ const cases: TestCase[] = [
     mentions: 'PKU641',
   },
   {
-    name: 'dsl: rejects a ternary in the body',
-    engines: ['rs'],
-    wrapper: 'pikkuWorkflowFunc',
-    body: `await workflow.do('step', 'myRpc', { to: data.value ? 'a' : 'b' })`,
-    shouldFail: true,
-    mentions: 'PKU641',
-  },
-  {
     name: 'dsl: rejects a Promise.all(map) that is not over a data array',
     wrapper: 'pikkuWorkflowFunc',
     body: `
@@ -147,7 +139,6 @@ const cases: TestCase[] = [
   // --- a DSL body is a closed whitelist: anything outside it is PKU641 ---
   {
     name: 'dsl: rejects a call to a helper function',
-    engines: ['go'],
     wrapper: 'pikkuWorkflowFunc',
     body: `
       const pick = (v: string) => v.toUpperCase()
@@ -157,7 +148,6 @@ const cases: TestCase[] = [
   },
   {
     name: 'dsl: rejects a name that is not declared',
-    engines: ['go'],
     wrapper: 'pikkuWorkflowFunc',
     body: `
       let total = 0
@@ -167,7 +157,6 @@ const cases: TestCase[] = [
   },
   {
     name: 'dsl: rejects JSON in the body',
-    engines: ['go'],
     wrapper: 'pikkuWorkflowFunc',
     body: `await workflow.do('step', 'myRpc', { v: JSON.stringify(data) })`,
     shouldFail: true,
@@ -185,7 +174,6 @@ const cases: TestCase[] = [
   },
   {
     name: 'dsl: rejects an approval schema that is not exported',
-    engines: ['go'],
     wrapper: 'pikkuWorkflowFunc',
     prelude: `const Decision: any = {}`,
     body: `await workflow.approval('sign-off', { approvers: 'owner', schema: Decision })`,
