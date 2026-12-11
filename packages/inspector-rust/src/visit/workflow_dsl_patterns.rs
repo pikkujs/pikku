@@ -48,6 +48,9 @@ pub fn is_scenario_expectation_call(call: P<Node>) -> bool {
 pub fn is_workflow_expect_eventually_call(call: P<Node>) -> bool {
     wire_method(call) == "expectEventually"
 }
+pub fn is_workflow_wait_for_call(call: P<Node>) -> bool {
+    wire_method(call) == "waitFor"
+}
 pub fn is_workflow_sleep_call(call: P<Node>) -> bool {
     wire_method(call) == "sleep"
 }
@@ -275,7 +278,7 @@ pub fn get_source_text(n: P<Node>) -> String {
 
 /// `ts.SyntaxKind[kind]`: the enum's reverse mapping, where a marker alias
 /// declared later (FirstStatement, LastStatement) wins.
-fn syntax_kind_name(k: Kind) -> String {
+pub(super) fn syntax_kind_name(k: Kind) -> String {
     match k {
         Kind::VariableStatement => "FirstStatement".to_string(),
         Kind::DebuggerStatement => "LastStatement".to_string(),
@@ -283,13 +286,14 @@ fn syntax_kind_name(k: Kind) -> String {
     }
 }
 
-fn is_dsl_allowed_statement(n: P<Node>) -> bool {
+pub(super) fn is_dsl_allowed_statement(n: P<Node>) -> bool {
     matches!(
         n.kind(),
         Kind::VariableStatement
             | Kind::ExpressionStatement
             | Kind::IfStatement
             | Kind::SwitchStatement
+            | Kind::TryStatement
             | Kind::ForOfStatement
             | Kind::ReturnStatement
             | Kind::ThrowStatement
@@ -369,7 +373,7 @@ fn visit_awaited(n: P<Node>, parent_is_await: bool, inside_promise_all: bool, er
     }
     if ast::is_call_expression(n) {
         let m = wire_method(n);
-        if m == "do" || m == "sleep" {
+        if m == "do" || m == "sleep" || m == "waitFor" {
             if !parent_is_await && !inside_promise_all {
                 errs.push(format!("workflow.{m}() must be awaited"));
             }

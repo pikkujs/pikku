@@ -87,12 +87,12 @@ export const onboard = pikkuWorkflowFunc({
     );
     let want = concat!(
         r#"{"pikkuFuncId":"onboard","name":"onboard","steps":["#,
-        r#"{"type":"rpc","stepName":"create user","rpcName":"createUser","outputVar":"user","inputs":{"email":{"from":"input","path":"email"},"res":{"from":"literal","value":"r1"}}},"#,
-        r#"{"type":"branch","branches":[{"condition":{"type":"and","conditions":[{"type":"simple","expression":"user.active"},{"type":"simple","expression":"data.notify"}]},"steps":[{"type":"rpc","stepName":"notify","rpcName":"sendEmail","inputs":{"to":{"from":"outputVar","name":"user","path":"email"}},"options":{"retries":3}}]}],"elseSteps":[{"type":"sleep","stepName":"wait","duration":"1h"}]},"#,
-        r#"{"type":"parallel","children":[{"type":"rpc","stepName":"a","rpcName":"stepA","outputVar":"a","inputs":"passthrough"},{"type":"rpc","stepName":"b","rpcName":"stepB","outputVar":"b","inputs":{"msg":{"from":"template","parts":["hi ",""],"expressions":[{"from":"input","path":"name"}]}}}]},"#,
-        r#"{"type":"fanout","sourceVar":"data.ids","itemVar":"id","mode":"sequential","body":[{"type":"rpc","stepName":"per id","rpcName":"handleId","inputs":{"id":{"from":"item","path":"id"}}},{"type":"sleep","stepName":"gap","duration":500}],"timeBetween":"500ms"},"#,
-        r#"{"type":"set","variable":"attempts","value":2},"#,
-        r#"{"type":"return","outputs":{"user":{"from":"outputVar","name":"user"},"a":{"from":"outputVar","name":"a"}}}"#,
+        r#"{"type":"rpc","stepName":"create user","stepNameExpr":"create user","rpcName":"createUser","outputVar":"user","inputs":{"email":{"from":"input","path":"email"},"res":{"from":"literal","value":"r1"}},"inputExpr":["obj",["email",["data","email"]],["res","r1"]]},"#,
+        r#"{"type":"branch","branches":[{"condition":{"type":"and","conditions":[{"type":"simple","expression":"user.active"},{"type":"simple","expression":"data.notify"}]},"conditionExpr":["&&",["step","user","active"],["data","notify"]],"steps":[{"type":"rpc","stepName":"notify","stepNameExpr":"notify","rpcName":"sendEmail","inputs":{"to":{"from":"outputVar","name":"user","path":"email"}},"inputExpr":["obj",["to",["step","user","email"]]],"options":{"retries":3}}]}],"elseSteps":[{"type":"sleep","stepName":"wait","duration":"1h","stepNameExpr":"wait"}]},"#,
+        r#"{"type":"parallel","children":[{"type":"rpc","stepName":"a","stepNameExpr":"a","rpcName":"stepA","outputVar":"a","inputs":"passthrough","inputExpr":["data"]},{"type":"rpc","stepName":"b","stepNameExpr":"b","rpcName":"stepB","outputVar":"b","inputs":{"msg":{"from":"template","parts":["hi ",""],"expressions":[{"from":"input","path":"name"}]}},"inputExpr":["obj",["msg",["tpl","hi ",["data","name"],""]]]}]},"#,
+        r#"{"type":"fanout","sourceVar":"data.ids","itemVar":"id","mode":"sequential","body":[{"type":"rpc","stepName":"per id","stepNameExpr":"per id","rpcName":"handleId","inputs":{"id":{"from":"item","path":"id"}},"inputExpr":["obj",["id",["item","id"]]]},{"type":"sleep","stepName":"gap","duration":500,"stepNameExpr":"gap"}],"timeBetween":"500ms","sourceExpr":["data","ids"]},"#,
+        r#"{"type":"set","variable":"attempts","value":2,"expr":2},"#,
+        r#"{"type":"return","outputs":{"user":{"from":"outputVar","name":"user"},"a":{"from":"outputVar","name":"a"}},"outputExpr":["obj",["user",["step","user"]],["a",["step","a"]]]}"#,
         r#"],"context":{"attempts":{"type":"number","default":0}},"dsl":true,"title":"Onboard","expose":null,"auth":null}"#,
     );
     assert_eq!(meta_json(&res, "onboard"), want);
@@ -173,7 +173,6 @@ export const okWf = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: a
         "Workflow 'forEachWf' does not conform to DSL workflow rules:\n- The forEach call",
         "Workflow 'reduceWf' does not conform to DSL workflow rules:\n- The reduce call",
         "Workflow 'mapWf' does not conform to DSL workflow rules:\n- The map call",
-        "Workflow 'ternaryWf' does not conform to DSL workflow rules:\n- The ternary expression",
         "Workflow 'fanoutWf' does not conform to DSL workflow rules:\n- The parallel fanout",
         "not a computed expression",
         "Workflow 'emptyFanoutWf' does not conform to DSL workflow rules:\n- The parallel fanout",
@@ -182,6 +181,9 @@ export const okWf = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: a
         assert!(got.contains(want), "missing diagnostic {want:?} in:\n{got}");
     }
     assert!(!got.contains("Workflow 'okWf'"), "for-of, Promise.all(map) and a pure map must stay valid:\n{got}");
+    assert!(!got.contains("Workflow 'ternaryWf'"), "a ternary is an expression tree, not a refusal:\n{got}");
+    let m = meta_json(&res, "ternaryWf");
+    assert!(m.contains(r#"["?:",["data","vip"],"vip","std"]"#), "ternary not compiled to a ?: tree: {m}");
 }
 
 #[test]
@@ -208,7 +210,6 @@ export const okWf = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: a
   const r = await workflow.do('a', 'stepA', data)
   await workflow.sleep('nap', '1h')
   await Promise.all([workflow.do('b', 'stepB', r), workflow.do('c', 'stepC', r)])
-  const fixed = new Date(0)
 })
 export const complexWf = pikkuWorkflowComplexFunc(async ({}: any, data: any, { workflow }: any) => {
   await helper()
@@ -284,12 +285,11 @@ export const review = pikkuWorkflowGraph({
     assert!(st.rpc.invoked_functions.has("writeAudit"), "graph nodes are invoked functions");
 }
 
-/// A wide DSL / complex / scenario / graph fixture whose expected output is
-/// the Go inspector's own end-to-end output (`inspector-parity/fixtures/workflow_edge/golden.json`,
+/// A DSL / complex / scenario / graph fixture whose expected output is the Go
+/// inspector's own end-to-end output (`inspector-parity/fixtures/<name>/golden.json`,
 /// key order included; analysis then finalize, as `--stdin` runs).
-#[test]
-fn workflow_edge_fixture_matches_go() {
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../inspector-parity/fixtures/workflow_edge").canonicalize().unwrap();
+fn workflow_fixture_matches_go(name: &str) {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../inspector-parity/fixtures").join(name).canonicalize().unwrap();
     let root = dir.to_string_lossy().to_string();
     let req = Request {
         route_files: vec![dir.join("wf.ts").to_string_lossy().to_string()],
@@ -316,6 +316,23 @@ fn workflow_edge_fixture_matches_go() {
         .filter(|d| matches!(d.code.as_deref(), Some("PKU641" | "PKU643" | "PKU675" | "PKU679")))
         .collect();
     assert_eq!(enc(&diags), text(&golden["diagnostics"]), "diagnostics");
+}
+
+#[test]
+fn workflow_edge_fixture_matches_go() {
+    workflow_fixture_matches_go("workflow_edge");
+}
+
+/// The closed whitelist: every PKU641 message of the spec validator.
+#[test]
+fn workflow_spec_fixture_matches_go() {
+    workflow_fixture_matches_go("workflow_spec");
+}
+
+/// Every step field that carries an expression tree.
+#[test]
+fn workflow_expr_fixture_matches_go() {
+    workflow_fixture_matches_go("workflow_expr");
 }
 
 mod erased {
@@ -392,4 +409,192 @@ export const signedIn = pikkuWorkflowFunc({
     assert_eq!(opened.sessionless, Some(true), "auth: false on a workflow should be sessionless");
     let signed_in = state.functions.meta.get("signedIn").expect("signedIn function meta");
     assert_ne!(signed_in.sessionless, Some(true), "auth unset on a workflow must need a session, as on any function");
+}
+
+/// Go `TestDSLWorkflowSpecAllowed`: everything the closed whitelist lets through.
+#[test]
+fn dsl_workflow_spec_allowed() {
+    let res = run_project(
+        "spec-allowed",
+        r#"
+export const Decision: any = {}
+const POLL = 'p'
+const LABELS = { a: 'x', b: ['y', 1, null, true] }
+export const everything = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
+  let total = 0
+  let names: string[] = []
+  let cfg = { a: { b: 1 } }
+  const first = await workflow.do('first', 'rpcFirst', { id: data.id, label: LABELS.a, poll: POLL })
+  total = first.count + 1
+  total += 2
+  total -= 1
+  total++
+  names.push(first.name)
+  cfg.a.b = total
+  const ids = data.items.map((i: any) => i.id)
+  const live = data.items.filter((i: any) => i.active && !i.gone)
+  const label = `${first.name.trim().toLowerCase()}-${String(total)}-${Number(data.n)}`
+  const keys = Object.keys(data.map)
+  const rounded = Math.round(Math.min(Math.max(total, 1), 5) / 2)
+  const fallback = data.x ?? 'none'
+  const merged = { ...first, extra: [...names, 'z'], label }
+  if (data.vip && first.ok) {
+    await workflow.do('vip', 'rpcVip', { rounded, fallback, merged, keys, ids, live })
+  } else {
+    await workflow.suspend('wait')
+  }
+  switch (data.kind) {
+    case 'a':
+      await workflow.do('sa', 'rpcA', {})
+      break
+    default:
+      await workflow.do('sd', 'rpcD', {})
+  }
+  for (const item of data.items) {
+    await workflow.do('seq', 'rpcSeq', { item, n: item.n + 1 })
+  }
+  await Promise.all(data.items.map(async (it: any) => { await workflow.do('par', 'rpcPar', { id: it.id }) }))
+  const gate = await workflow.approval('ok?', { approvers: 'admin', schema: Decision })
+  return { total, gate, undef: undefined }
+})
+export const caught = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
+  if (data.bad) {
+    throw new WorkflowCancelledException('stop')
+  }
+})
+export const complex = pikkuWorkflowComplexFunc(async ({ logger }: any, data: any, { workflow }: any) => {
+  await workflow.do('inline', async () => typeof data.x, { description: 'x' })
+  for (let i = 0; i < 3; i++) {
+    await workflow.do('loop', 'rpcLoop', { i })
+  }
+})
+"#,
+        true,
+    );
+    let got = diagnostics_text(&res);
+    for name in ["everything", "caught", "complex"] {
+        assert!(!got.contains(&format!("Workflow '{name}'")), "{name} must stay valid:\n{got}");
+    }
+}
+
+/// Go `TestDSLWorkflowBoundApproval`.
+#[test]
+fn dsl_workflow_bound_approval() {
+    let res = run_project(
+        "bound-approval",
+        r#"
+export const Decision: any = {}
+export const gated = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
+  const decision = await workflow.approval('Manager sign-off', { schema: Decision, approvers: 'not-initiator', approverScope: 'tests:approve' })
+  if (decision.status === 'expired') {
+    return { outcome: 'expired' }
+  }
+  return { outcome: 'ok' }
+})
+"#,
+        false,
+    );
+    let got = meta_json(&res, "gated");
+    for want in [
+        r#"{"type":"approval","reason":"Manager sign-off","outputVar":"decision","schemaKey":"wf#Decision","schemaImport":{"file":"wf.ts","name":"Decision"},"approvers":"not-initiator","approverScope":"tests:approve","stepNameExpr":"Manager sign-off","approversExpr":"not-initiator","approverScopeExpr":"tests:approve"}"#,
+        r#""type":"branch""#,
+        r#""conditionExpr":["===",["step","decision","status"],"expired"]"#,
+    ] {
+        assert!(got.contains(want), "missing {want} in {got}");
+    }
+}
+
+/// Go `TestDSLWorkflowApprovalSchema`: the schema is an exported module-level
+/// const, resolved through the checker, possibly from another module.
+#[test]
+fn dsl_workflow_approval_schema() {
+    let dir = std::env::temp_dir().join(format!("pikku-inspect-rs-wf-{}-approval-schema", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("tsconfig.json"),
+        r#"{"compilerOptions":{"strict":true,"module":"nodenext","target":"esnext"},"include":["*.ts"]}"#,
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("schemas.ts"),
+        "export const Decision: any = {}
+const Hidden: any = {}
+export { Hidden as Renamed }
+export let Mutable: any = {}
+",
+    )
+    .unwrap();
+    let mut wf = String::from(PRELUDE);
+    wf.push_str(
+        r#"
+import { Decision as Imported, Renamed } from './schemas.js'
+export const Local: any = {}
+const Private: any = {}
+let Loose: any = {}
+const gate = (schema: string) => schema
+export const okLocal = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
+  await workflow.approval('a', { approvers: 'owner', schema: Local })
+})
+export const okImported = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
+  await workflow.approval('a', { approvers: 'owner', schema: Imported })
+})
+export const okRenamed = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
+  await workflow.approval('a', { approvers: 'owner', schema: Renamed })
+})
+export const notExported = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
+  await workflow.approval('a', { approvers: 'owner', schema: Private })
+})
+export const inline = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
+  await workflow.approval('a', { approvers: 'owner', schema: { parse: (x: any) => x } })
+})
+export const letSchema = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
+  await workflow.approval('a', { approvers: 'owner', schema: Loose })
+})
+export const unknownOption = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
+  await workflow.approval('a', { approvers: 'owner', timeout: 5 })
+})
+export const policy = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
+  await workflow.approval('a', { approvers: 'owner', approverScope: data.scope, schema: Local })
+})
+export const noSchema = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
+  await workflow.approval('a', { approvers: 'owner' })
+})
+"#,
+    );
+    std::fs::write(dir.join("wf.ts"), wf).unwrap();
+    let dir = dir.canonicalize().unwrap();
+    let req = Request {
+        route_files: vec![dir.join("wf.ts").to_string_lossy().to_string()],
+        options: Options {
+            tsconfig: dir.join("tsconfig.json").to_string_lossy().to_string(),
+            root_dir: dir.to_string_lossy().to_string(),
+            ..Default::default()
+        },
+        changed_files: vec![],
+    };
+    let res = analyze::run(&req, None).unwrap();
+    let _ = std::fs::remove_dir_all(&dir);
+    let got = diagnostics_text(&res);
+    for (name, want) in [
+        ("okLocal", r#""schemaKey":"wf#Local","schemaImport":{"file":"wf.ts","name":"Local"}"#),
+        ("okImported", r#""schemaKey":"schemas#Decision","schemaImport":{"file":"schemas.ts","name":"Decision"}"#),
+        ("okRenamed", r#""schemaKey":"schemas#Renamed","schemaImport":{"file":"schemas.ts","name":"Renamed"}"#),
+        ("policy", r#""approverScopeExpr":["data","scope"]"#),
+    ] {
+        assert!(!got.contains(&format!("Workflow '{name}' does not conform")), "{name} was refused:\n{got}");
+        let m = meta_json(&res, name);
+        assert!(m.contains(want), "{name}: want {want} in {m}");
+    }
+    for (name, schema) in [("notExported", "Private"), ("inline", "{ parse: (x: any) => x }"), ("letSchema", "Loose")] {
+        let want = format!(
+            "Workflow '{name}' does not conform to DSL workflow rules:\n- The approval schema '{schema}' must be an exported module-level const so the compiled workflow can import it, e.g. `export const Decision = z.object({{...}})`."
+        );
+        assert!(got.contains(&want), "{name}: want {want:?} in:\n{got}");
+    }
+    assert!(
+        got.contains("Workflow 'noSchema' does not conform to DSL workflow rules:\n- The approval 'a' has no schema."),
+        "approval without schema not refused:\n{got}"
+    );
+    assert!(got.contains("The approval option 'timeout' is not part of the DSL"), "unknown option not refused:\n{got}");
 }
