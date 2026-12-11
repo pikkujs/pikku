@@ -387,6 +387,36 @@
       ]
      },
      {
+      "type": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "data.late"
+        },
+        "conditionExpr": [
+         "data",
+         "late"
+        ],
+        "steps": [
+         {
+          "type": "fail",
+          "errorName": "Error",
+          "messageExpr": [
+           "tpl",
+           "timed out after ",
+           [
+            "state",
+            "attempts"
+           ],
+           ""
+          ]
+         }
+        ]
+       }
+      ]
+     },
+     {
       "type": "sleep",
       "stepName": "Cool off",
       "duration": "",
@@ -416,6 +446,7 @@
          ""
         ],
         "rpcName": "emailSend",
+        "outputVar": "sent",
         "inputs": {
          "to": {
           "from": "item",
@@ -437,7 +468,35 @@
       "sourceExpr": [
        "data",
        "recipients"
-      ]
+      ],
+      "resultVar": "sent",
+      "after": [
+       {
+        "type": "set",
+        "variable": "itemsCancelled",
+        "expr": [
+         "arr",
+         [
+          "...",
+          [
+           "state",
+           "itemsCancelled"
+          ]
+         ],
+         [
+          "step",
+          "sent",
+          "id"
+         ]
+        ]
+       }
+      ],
+      "itemResultExpr": [
+       "step",
+       "sent",
+       "id"
+      ],
+      "outputVar": "notified"
      },
      {
       "type": "return",
@@ -449,6 +508,10 @@
        "itemsCancelled": {
         "from": "stateVar",
         "name": "itemsCancelled"
+       },
+       "notified": {
+        "from": "outputVar",
+        "name": "notified"
        },
        "done": {
         "from": "expression",
@@ -469,6 +532,13 @@
         [
          "state",
          "itemsCancelled"
+        ]
+       ],
+       [
+        "notified",
+        [
+         "step",
+         "notified"
         ]
        ],
        [
@@ -867,14 +937,14 @@
         "entry": "Process partial refund"
        }
       ],
-      "next": "Cool off"
+      "next": "step_6"
      },
      "Process partial refund": {
       "nodeId": "Process partial refund",
       "rpcName": "paymentRefund",
       "stepName": "Process partial refund",
       "stepNameExpr": "Process partial refund",
-      "next": "Cool off",
+      "next": "step_6",
       "input": {
        "paymentId": {
         "$template": {
@@ -943,6 +1013,38 @@
       ],
       "stepHash": "99a174b2b730"
      },
+     "step_6": {
+      "nodeId": "step_6",
+      "flow": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "data.late"
+        },
+        "conditionExpr": [
+         "data",
+         "late"
+        ],
+        "entry": "step_6_branch0_0"
+       }
+      ],
+      "next": "Cool off"
+     },
+     "step_6_branch0_0": {
+      "nodeId": "step_6_branch0_0",
+      "flow": "fail",
+      "errorName": "Error",
+      "messageExpr": [
+       "tpl",
+       "timed out after ",
+       [
+        "state",
+        "attempts"
+       ],
+       ""
+      ]
+     },
      "Cool off": {
       "nodeId": "Cool off",
       "flow": "sleep",
@@ -954,10 +1056,10 @@
        "coolOff"
       ],
       "stepNameExpr": "Cool off",
-      "next": "step_7"
+      "next": "step_8"
      },
-     "step_7": {
-      "nodeId": "step_7",
+     "step_8": {
+      "nodeId": "step_8",
       "flow": "fanout",
       "sourceVar": "data.recipients",
       "itemVar": "to",
@@ -967,7 +1069,36 @@
        "data",
        "recipients"
       ],
-      "next": "step_8"
+      "outputVar": "notified",
+      "resultVar": "sent",
+      "itemResultExpr": [
+       "step",
+       "sent",
+       "id"
+      ],
+      "after": [
+       {
+        "nodeId": "step_8_after0",
+        "flow": "set",
+        "variable": "itemsCancelled",
+        "expr": [
+         "arr",
+         [
+          "...",
+          [
+           "state",
+           "itemsCancelled"
+          ]
+         ],
+         [
+          "step",
+          "sent",
+          "id"
+         ]
+        ]
+       }
+      ],
+      "next": "step_9"
      },
      "Notify ${to}": {
       "nodeId": "Notify ${to}",
@@ -998,10 +1129,11 @@
         ]
        ]
       ],
+      "outputVar": "sent",
       "stepHash": "ec16801f1b53"
      },
-     "step_8": {
-      "nodeId": "step_8",
+     "step_9": {
+      "nodeId": "step_9",
       "flow": "return",
       "outputs": {
        "refundAmount": {
@@ -1011,6 +1143,10 @@
        "itemsCancelled": {
         "from": "stateVar",
         "name": "itemsCancelled"
+       },
+       "notified": {
+        "from": "outputVar",
+        "name": "notified"
        },
        "done": {
         "from": "expression",
@@ -1031,6 +1167,13 @@
         [
          "state",
          "itemsCancelled"
+        ]
+       ],
+       [
+        "notified",
+        [
+         "step",
+         "notified"
         ]
        ],
        [
@@ -1057,7 +1200,7 @@
     "entryNodeIds": [
      "Get order"
     ],
-    "graphHash": "f814e77a6628",
+    "graphHash": "184940b19371",
     "deterministic": false
    }
   },
