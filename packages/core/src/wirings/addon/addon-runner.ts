@@ -5,6 +5,7 @@ import type {
 } from '../../types/core.types.js'
 import type { SecretService } from '../../services/secret-service.js'
 import { ScopedSecretService } from '../../services/scoped-secret-service.js'
+import { ScopedVariablesService } from '../../services/scoped-variables-service.js'
 import { ScopedCredentialService } from '../../services/scoped-credential-service.js'
 import { ScopedContentService } from '../../services/scoped-content-service.js'
 import { ScopedCacheService } from '../../services/scoped-cache-service.js'
@@ -21,8 +22,12 @@ export type AddonInstance = {
   secretGrants?: string[]
   /** Set by the consuming app: credentials it lends this instance, as the addon names them. */
   credentialGrants?: string[]
+  /** Set by the consuming app: variables it lends this instance, as the addon names them. */
+  variableGrants?: string[]
   /** Set by the consuming app to opt this instance out of secret scoping. */
   globalSecrets?: string
+  /** Set by the consuming app to opt this instance out of variable scoping. */
+  globalVariables?: string
   /** Set by the consuming app to opt this instance out of credential scoping. */
   globalCredentials?: string
   /** Set by the consuming app: the folder of the content store this instance owns. */
@@ -227,6 +232,19 @@ export const getOrCreatePackageSingletonServices = async (
           pikkuState(packageName, 'package', 'declaredSecrets'),
           addonInstance?.secretGrants,
           addonInstance?.secretOverrides
+        )
+      ),
+    }
+  }
+  if (!addonInstance?.globalVariables && existingServices.variables) {
+    existingServices = {
+      ...existingServices,
+      variables: new ScopedVariablesService(
+        existingServices.variables,
+        allowedNames(
+          pikkuState(packageName, 'package', 'declaredVariables'),
+          addonInstance?.variableGrants,
+          addonInstance?.variableOverrides
         )
       ),
     }

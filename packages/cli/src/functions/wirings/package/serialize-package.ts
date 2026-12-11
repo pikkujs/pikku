@@ -21,7 +21,8 @@ export const serializePackageFactories = (
   packageMappings: Record<string, string> = {},
   credentialsMeta?: Record<string, CredentialMetaForPackage>,
   requiredParentServices?: string[],
-  declaredSecrets?: string[]
+  declaredSecrets?: string[],
+  declaredVariables?: string[]
 ) => {
   const imports: string[] = [
     `import { pikkuState } from '@pikku/core/state'`,
@@ -84,10 +85,14 @@ export const serializePackageFactories = (
     ? `\npikkuState('${packageName}', 'package', 'declaredSecrets', ${JSON.stringify(declaredSecrets)})\n`
     : ''
 
+  const declaredVariablesLine = declaredVariables
+    ? `\npikkuState('${packageName}', 'package', 'declaredVariables', ${JSON.stringify(declaredVariables)})\n`
+    : ''
+
   return `${imports.join('\n')}
 
 pikkuState('${packageName}', 'package', 'factories', {
 ${factoryEntries.join('\n')}
 })
-${credentialsLine}${requiredParentServicesLine}${declaredSecretsLine}`
+${credentialsLine}${requiredParentServicesLine}${declaredSecretsLine}${declaredVariablesLine}`
 }

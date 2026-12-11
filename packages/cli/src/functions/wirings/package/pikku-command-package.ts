@@ -91,7 +91,10 @@ export const pikkuPackage = pikkuSessionlessFunc<void, boolean | undefined>({
       packageMappings,
       Object.keys(credentialsMeta).length > 0 ? credentialsMeta : undefined,
       state.addonRequiredParentServices,
-      [...declaredSecrets].sort()
+      [...declaredSecrets].sort(),
+      [
+        ...new Set(state.variables.definitions.map((d) => d.variableId)),
+      ].sort()
     )
 
     if (!content) {
