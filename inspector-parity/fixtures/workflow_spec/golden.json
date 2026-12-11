@@ -8,6 +8,7 @@
      {
       "type": "rpc",
       "stepName": "first",
+      "stepNameExpr": "first",
       "rpcName": "rpcFirst",
       "outputVar": "first",
       "inputs": {
@@ -23,12 +24,161 @@
         "from": "literal",
         "value": 10
        }
-      }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "id",
+        [
+         "data",
+         "id"
+        ]
+       ],
+       [
+        "label",
+        [
+         "get",
+         [
+          "obj",
+          [
+           "a",
+           "x"
+          ],
+          [
+           "b",
+           [
+            "arr",
+            "y",
+            1,
+            null,
+            true
+           ]
+          ]
+         ],
+         "a"
+        ]
+       ],
+       [
+        "poll",
+        "p"
+       ],
+       [
+        "max",
+        10
+       ]
+      ]
      },
      {
       "type": "set",
       "variable": "total",
-      "expression": "first.count + 1"
+      "expression": "first.count + 1",
+      "expr": [
+       "+",
+       [
+        "step",
+        "first",
+        "count"
+       ],
+       1
+      ]
+     },
+     {
+      "type": "set",
+      "variable": "total",
+      "expr": [
+       "+",
+       [
+        "state",
+        "total"
+       ],
+       2
+      ]
+     },
+     {
+      "type": "set",
+      "variable": "total",
+      "expr": [
+       "-",
+       [
+        "state",
+        "total"
+       ],
+       1
+      ]
+     },
+     {
+      "type": "set",
+      "variable": "total",
+      "expr": [
+       "+",
+       [
+        "state",
+        "total"
+       ],
+       1
+      ]
+     },
+     {
+      "type": "set",
+      "variable": "names",
+      "expr": [
+       "arr",
+       [
+        "...",
+        [
+         "state",
+         "names"
+        ]
+       ],
+       [
+        "step",
+        "first",
+        "name"
+       ]
+      ]
+     },
+     {
+      "type": "set",
+      "variable": "cfg",
+      "expr": [
+       "assoc",
+       [
+        "state",
+        "cfg"
+       ],
+       [
+        "a",
+        "b"
+       ],
+       [
+        "state",
+        "total"
+       ]
+      ]
+     },
+     {
+      "type": "set",
+      "variable": "ids",
+      "expression": "data.items.map((i: any) => i.id)",
+      "expr": [
+       "call",
+       "map",
+       [
+        "data",
+        "items"
+       ],
+       [
+        "lambda",
+        [
+         "i"
+        ],
+        [
+         "item",
+         "i",
+         "id"
+        ]
+       ]
+      ]
      },
      {
       "type": "filter",
@@ -47,7 +197,37 @@
         }
        ]
       },
-      "outputVar": "live"
+      "outputVar": "live",
+      "expr": [
+       "call",
+       "filter",
+       [
+        "data",
+        "items"
+       ],
+       [
+        "lambda",
+        [
+         "i"
+        ],
+        [
+         "&&",
+         [
+          "item",
+          "i",
+          "active"
+         ],
+         [
+          "!",
+          [
+           "item",
+           "i",
+           "gone"
+          ]
+         ]
+        ]
+       ]
+      ]
      },
      {
       "type": "arrayPredicate",
@@ -58,7 +238,26 @@
        "type": "simple",
        "expression": "i.ok"
       },
-      "outputVar": "any1"
+      "outputVar": "any1",
+      "expr": [
+       "call",
+       "some",
+       [
+        "data",
+        "items"
+       ],
+       [
+        "lambda",
+        [
+         "i"
+        ],
+        [
+         "item",
+         "i",
+         "ok"
+        ]
+       ]
+      ]
      },
      {
       "type": "arrayPredicate",
@@ -69,7 +268,223 @@
        "type": "simple",
        "expression": "i.ok"
       },
-      "outputVar": "all1"
+      "outputVar": "all1",
+      "expr": [
+       "call",
+       "every",
+       [
+        "data",
+        "items"
+       ],
+       [
+        "lambda",
+        [
+         "i"
+        ],
+        [
+         "item",
+         "i",
+         "ok"
+        ]
+       ]
+      ]
+     },
+     {
+      "type": "set",
+      "variable": "found",
+      "expression": "data.items.find((i: any) => i.id === first.id)",
+      "expr": [
+       "call",
+       "find",
+       [
+        "data",
+        "items"
+       ],
+       [
+        "lambda",
+        [
+         "i"
+        ],
+        [
+         "===",
+         [
+          "item",
+          "i",
+          "id"
+         ],
+         [
+          "step",
+          "first",
+          "id"
+         ]
+        ]
+       ]
+      ]
+     },
+     {
+      "type": "set",
+      "variable": "label",
+      "expression": "`${first.name.trim().toLowerCase()}-${String(total)}-${Number(data.n)}`",
+      "expr": [
+       "tpl",
+       "",
+       [
+        "call",
+        "toLowerCase",
+        [
+         "call",
+         "trim",
+         [
+          "step",
+          "first",
+          "name"
+         ]
+        ]
+       ],
+       "-",
+       [
+        "fn",
+        "String",
+        [
+         "state",
+         "total"
+        ]
+       ],
+       "-",
+       [
+        "fn",
+        "Number",
+        [
+         "data",
+         "n"
+        ]
+       ],
+       ""
+      ]
+     },
+     {
+      "type": "set",
+      "variable": "keys",
+      "expression": "Object.keys(data.map)",
+      "expr": [
+       "fn",
+       "Object.keys",
+       [
+        "data",
+        "map"
+       ]
+      ]
+     },
+     {
+      "type": "set",
+      "variable": "rounded",
+      "expression": "Math.round(Math.min(Math.max(total, 1), 5) / 2)",
+      "expr": [
+       "fn",
+       "Math.round",
+       [
+        "/",
+        [
+         "fn",
+         "Math.min",
+         [
+          "fn",
+          "Math.max",
+          [
+           "state",
+           "total"
+          ],
+          1
+         ],
+         5
+        ],
+        2
+       ]
+      ]
+     },
+     {
+      "type": "set",
+      "variable": "flag",
+      "expression": "data.kind === 'a' || (data.kind !== 'b' && total >= 3)",
+      "expr": [
+       "||",
+       [
+        "===",
+        [
+         "data",
+         "kind"
+        ],
+        "a"
+       ],
+       [
+        "&&",
+        [
+         "!==",
+         [
+          "data",
+          "kind"
+         ],
+         "b"
+        ],
+        [
+         ">=",
+         [
+          "state",
+          "total"
+         ],
+         3
+        ]
+       ]
+      ]
+     },
+     {
+      "type": "set",
+      "variable": "fallback",
+      "expression": "data.x ?? 'none'",
+      "expr": [
+       "??",
+       [
+        "data",
+        "x"
+       ],
+       "none"
+      ]
+     },
+     {
+      "type": "set",
+      "variable": "merged",
+      "expression": "{ ...first, extra: [...names, 'z'], label }",
+      "expr": [
+       "obj",
+       [
+        "...",
+        [
+         "step",
+         "first"
+        ]
+       ],
+       [
+        "extra",
+        [
+         "arr",
+         [
+          "...",
+          [
+           "state",
+           "names"
+          ]
+         ],
+         "z"
+        ]
+       ],
+       [
+        "label",
+        [
+         "state",
+         "label"
+        ]
+       ]
+      ]
      },
      {
       "type": "branch",
@@ -88,31 +503,44 @@
           }
          ]
         },
+        "conditionExpr": [
+         "&&",
+         [
+          "data",
+          "vip"
+         ],
+         [
+          "step",
+          "first",
+          "ok"
+         ]
+        ],
         "steps": [
          {
           "type": "rpc",
           "stepName": "vip",
+          "stepNameExpr": "vip",
           "rpcName": "rpcVip",
           "inputs": {
            "rounded": {
-            "from": "input",
-            "path": "rounded"
+            "from": "stateVar",
+            "name": "rounded"
            },
            "fallback": {
-            "from": "input",
-            "path": "fallback"
+            "from": "stateVar",
+            "name": "fallback"
            },
            "merged": {
-            "from": "input",
-            "path": "merged"
+            "from": "stateVar",
+            "name": "merged"
            },
            "keys": {
-            "from": "input",
-            "path": "keys"
+            "from": "stateVar",
+            "name": "keys"
            },
            "ids": {
-            "from": "input",
-            "path": "ids"
+            "from": "stateVar",
+            "name": "ids"
            },
            "live": {
             "from": "outputVar",
@@ -127,14 +555,87 @@
             "name": "all1"
            },
            "found": {
-            "from": "input",
-            "path": "found"
+            "from": "stateVar",
+            "name": "found"
            },
            "flag": {
-            "from": "input",
-            "path": "flag"
+            "from": "stateVar",
+            "name": "flag"
            }
-          }
+          },
+          "inputExpr": [
+           "obj",
+           [
+            "rounded",
+            [
+             "state",
+             "rounded"
+            ]
+           ],
+           [
+            "fallback",
+            [
+             "state",
+             "fallback"
+            ]
+           ],
+           [
+            "merged",
+            [
+             "state",
+             "merged"
+            ]
+           ],
+           [
+            "keys",
+            [
+             "state",
+             "keys"
+            ]
+           ],
+           [
+            "ids",
+            [
+             "state",
+             "ids"
+            ]
+           ],
+           [
+            "live",
+            [
+             "step",
+             "live"
+            ]
+           ],
+           [
+            "any1",
+            [
+             "step",
+             "any1"
+            ]
+           ],
+           [
+            "all1",
+            [
+             "step",
+             "all1"
+            ]
+           ],
+           [
+            "found",
+            [
+             "state",
+             "found"
+            ]
+           ],
+           [
+            "flag",
+            [
+             "state",
+             "flag"
+            ]
+           ]
+          ]
          }
         ]
        },
@@ -143,11 +644,16 @@
          "type": "simple",
          "expression": "data.other"
         },
+        "conditionExpr": [
+         "data",
+         "other"
+        ],
         "steps": [
          {
           "type": "sleep",
           "stepName": "nap",
-          "duration": "1h"
+          "duration": "1h",
+          "stepNameExpr": "nap"
          }
         ]
        }
@@ -155,13 +661,18 @@
       "elseSteps": [
        {
         "type": "suspend",
-        "reason": "wait"
+        "reason": "wait",
+        "stepNameExpr": "wait"
        }
       ]
      },
      {
       "type": "switch",
       "expression": "data.kind",
+      "expr": [
+       "data",
+       "kind"
+      ],
       "cases": [
        {
         "value": "a",
@@ -169,7 +680,11 @@
          {
           "type": "rpc",
           "stepName": "sa",
-          "rpcName": "rpcA"
+          "stepNameExpr": "sa",
+          "rpcName": "rpcA",
+          "inputExpr": [
+           "obj"
+          ]
          }
         ]
        },
@@ -179,7 +694,8 @@
          {
           "type": "set",
           "variable": "total",
-          "value": 1
+          "value": 1,
+          "expr": 1
          }
         ]
        }
@@ -188,7 +704,11 @@
        {
         "type": "rpc",
         "stepName": "sd",
-        "rpcName": "rpcD"
+        "stepNameExpr": "sd",
+        "rpcName": "rpcD",
+        "inputExpr": [
+         "obj"
+        ]
        }
       ]
      },
@@ -201,14 +721,41 @@
        {
         "type": "rpc",
         "stepName": "seq",
+        "stepNameExpr": "seq",
         "rpcName": "rpcSeq",
         "inputs": {
          "item": {
           "from": "item",
           "path": "item"
          }
-        }
+        },
+        "inputExpr": [
+         "obj",
+         [
+          "item",
+          [
+           "item",
+           "item"
+          ]
+         ],
+         [
+          "n",
+          [
+           "+",
+           [
+            "item",
+            "item",
+            "n"
+           ],
+           1
+          ]
+         ]
+        ]
        }
+      ],
+      "sourceExpr": [
+       "data",
+       "items"
       ]
      },
      {
@@ -217,16 +764,24 @@
        {
         "type": "rpc",
         "stepName": "a",
+        "stepNameExpr": "a",
         "rpcName": "ra",
         "outputVar": "a",
-        "inputs": "passthrough"
+        "inputs": "passthrough",
+        "inputExpr": [
+         "data"
+        ]
        },
        {
         "type": "rpc",
         "stepName": "b",
+        "stepNameExpr": "b",
         "rpcName": "rb",
         "outputVar": "b",
-        "inputs": "passthrough"
+        "inputs": "passthrough",
+        "inputExpr": [
+         "data"
+        ]
        }
       ]
      },
@@ -239,25 +794,44 @@
        {
         "type": "rpc",
         "stepName": "par",
+        "stepNameExpr": "par",
         "rpcName": "rpcPar",
         "inputs": {
          "id": {
           "from": "item",
           "path": "id"
          }
-        }
+        },
+        "inputExpr": [
+         "obj",
+         [
+          "id",
+          [
+           "item",
+           "it",
+           "id"
+          ]
+         ]
+        ]
        }
+      ],
+      "sourceExpr": [
+       "data",
+       "items"
       ]
      },
      {
       "type": "approval",
       "reason": "ok?",
       "outputVar": "gate",
-      "approvers": "admin"
+      "approvers": "admin",
+      "stepNameExpr": "ok?",
+      "approversExpr": "admin"
      },
      {
       "type": "milestone",
-      "name": "done"
+      "name": "done",
+      "stepNameExpr": "done"
      },
      {
       "type": "return",
@@ -282,7 +856,44 @@
         "from": "expression",
         "expression": "undefined"
        }
-      }
+      },
+      "outputExpr": [
+       "obj",
+       [
+        "total",
+        [
+         "state",
+         "total"
+        ]
+       ],
+       [
+        "a",
+        [
+         "step",
+         "a"
+        ]
+       ],
+       [
+        "b",
+        [
+         "step",
+         "b"
+        ]
+       ],
+       [
+        "gate",
+        [
+         "step",
+         "gate"
+        ]
+       ],
+       [
+        "undef",
+        [
+         "undef"
+        ]
+       ]
+      ]
      }
     ],
     "context": {
@@ -317,6 +928,10 @@
          "type": "simple",
          "expression": "data.bad"
         },
+        "conditionExpr": [
+         "data",
+         "bad"
+        ],
         "steps": [
          {
           "type": "cancel",
@@ -329,7 +944,11 @@
      {
       "type": "rpc",
       "stepName": "a",
-      "rpcName": "rpcA"
+      "stepNameExpr": "a",
+      "rpcName": "rpcA",
+      "inputExpr": [
+       "obj"
+      ]
      }
     ],
     "dsl": true
@@ -683,6 +1302,7 @@
       "nodeId": "first",
       "rpcName": "rpcFirst",
       "stepName": "first",
+      "stepNameExpr": "first",
       "next": "step_1",
       "input": {
        "id": {
@@ -692,6 +1312,48 @@
        "poll": "p",
        "max": 10
       },
+      "inputExpr": [
+       "obj",
+       [
+        "id",
+        [
+         "data",
+         "id"
+        ]
+       ],
+       [
+        "label",
+        [
+         "get",
+         [
+          "obj",
+          [
+           "a",
+           "x"
+          ],
+          [
+           "b",
+           [
+            "arr",
+            "y",
+            1,
+            null,
+            true
+           ]
+          ]
+         ],
+         "a"
+        ]
+       ],
+       [
+        "poll",
+        "p"
+       ],
+       [
+        "max",
+        10
+       ]
+      ],
       "outputVar": "first",
       "stepHash": "d7dd8d895538"
      },
@@ -700,10 +1362,129 @@
       "flow": "set",
       "variable": "total",
       "expression": "first.count + 1",
+      "expr": [
+       "+",
+       [
+        "step",
+        "first",
+        "count"
+       ],
+       1
+      ],
       "next": "step_2"
      },
      "step_2": {
       "nodeId": "step_2",
+      "flow": "set",
+      "variable": "total",
+      "expr": [
+       "+",
+       [
+        "state",
+        "total"
+       ],
+       2
+      ],
+      "next": "step_3"
+     },
+     "step_3": {
+      "nodeId": "step_3",
+      "flow": "set",
+      "variable": "total",
+      "expr": [
+       "-",
+       [
+        "state",
+        "total"
+       ],
+       1
+      ],
+      "next": "step_4"
+     },
+     "step_4": {
+      "nodeId": "step_4",
+      "flow": "set",
+      "variable": "total",
+      "expr": [
+       "+",
+       [
+        "state",
+        "total"
+       ],
+       1
+      ],
+      "next": "step_5"
+     },
+     "step_5": {
+      "nodeId": "step_5",
+      "flow": "set",
+      "variable": "names",
+      "expr": [
+       "arr",
+       [
+        "...",
+        [
+         "state",
+         "names"
+        ]
+       ],
+       [
+        "step",
+        "first",
+        "name"
+       ]
+      ],
+      "next": "step_6"
+     },
+     "step_6": {
+      "nodeId": "step_6",
+      "flow": "set",
+      "variable": "cfg",
+      "expr": [
+       "assoc",
+       [
+        "state",
+        "cfg"
+       ],
+       [
+        "a",
+        "b"
+       ],
+       [
+        "state",
+        "total"
+       ]
+      ],
+      "next": "step_7"
+     },
+     "step_7": {
+      "nodeId": "step_7",
+      "flow": "set",
+      "variable": "ids",
+      "expression": "data.items.map((i: any) => i.id)",
+      "expr": [
+       "call",
+       "map",
+       [
+        "data",
+        "items"
+       ],
+       [
+        "lambda",
+        [
+         "i"
+        ],
+        [
+         "item",
+         "i",
+         "id"
+        ]
+       ]
+      ],
+      "next": "step_8"
+     },
+     "step_8": {
+      "nodeId": "step_8",
       "flow": "filter",
       "sourceVar": "data.items",
       "itemVar": "i",
@@ -721,10 +1502,40 @@
        ]
       },
       "outputVar": "live",
-      "next": "step_3"
+      "expr": [
+       "call",
+       "filter",
+       [
+        "data",
+        "items"
+       ],
+       [
+        "lambda",
+        [
+         "i"
+        ],
+        [
+         "&&",
+         [
+          "item",
+          "i",
+          "active"
+         ],
+         [
+          "!",
+          [
+           "item",
+           "i",
+           "gone"
+          ]
+         ]
+        ]
+       ]
+      ],
+      "next": "step_9"
      },
-     "step_3": {
-      "nodeId": "step_3",
+     "step_9": {
+      "nodeId": "step_9",
       "flow": "arrayPredicate",
       "mode": "some",
       "sourceVar": "data.items",
@@ -734,10 +1545,29 @@
        "expression": "i.ok"
       },
       "outputVar": "any1",
-      "next": "step_4"
+      "expr": [
+       "call",
+       "some",
+       [
+        "data",
+        "items"
+       ],
+       [
+        "lambda",
+        [
+         "i"
+        ],
+        [
+         "item",
+         "i",
+         "ok"
+        ]
+       ]
+      ],
+      "next": "step_10"
      },
-     "step_4": {
-      "nodeId": "step_4",
+     "step_10": {
+      "nodeId": "step_10",
       "flow": "arrayPredicate",
       "mode": "every",
       "sourceVar": "data.items",
@@ -747,10 +1577,240 @@
        "expression": "i.ok"
       },
       "outputVar": "all1",
-      "next": "step_5"
+      "expr": [
+       "call",
+       "every",
+       [
+        "data",
+        "items"
+       ],
+       [
+        "lambda",
+        [
+         "i"
+        ],
+        [
+         "item",
+         "i",
+         "ok"
+        ]
+       ]
+      ],
+      "next": "step_11"
      },
-     "step_5": {
-      "nodeId": "step_5",
+     "step_11": {
+      "nodeId": "step_11",
+      "flow": "set",
+      "variable": "found",
+      "expression": "data.items.find((i: any) => i.id === first.id)",
+      "expr": [
+       "call",
+       "find",
+       [
+        "data",
+        "items"
+       ],
+       [
+        "lambda",
+        [
+         "i"
+        ],
+        [
+         "===",
+         [
+          "item",
+          "i",
+          "id"
+         ],
+         [
+          "step",
+          "first",
+          "id"
+         ]
+        ]
+       ]
+      ],
+      "next": "step_12"
+     },
+     "step_12": {
+      "nodeId": "step_12",
+      "flow": "set",
+      "variable": "label",
+      "expression": "`${first.name.trim().toLowerCase()}-${String(total)}-${Number(data.n)}`",
+      "expr": [
+       "tpl",
+       "",
+       [
+        "call",
+        "toLowerCase",
+        [
+         "call",
+         "trim",
+         [
+          "step",
+          "first",
+          "name"
+         ]
+        ]
+       ],
+       "-",
+       [
+        "fn",
+        "String",
+        [
+         "state",
+         "total"
+        ]
+       ],
+       "-",
+       [
+        "fn",
+        "Number",
+        [
+         "data",
+         "n"
+        ]
+       ],
+       ""
+      ],
+      "next": "step_13"
+     },
+     "step_13": {
+      "nodeId": "step_13",
+      "flow": "set",
+      "variable": "keys",
+      "expression": "Object.keys(data.map)",
+      "expr": [
+       "fn",
+       "Object.keys",
+       [
+        "data",
+        "map"
+       ]
+      ],
+      "next": "step_14"
+     },
+     "step_14": {
+      "nodeId": "step_14",
+      "flow": "set",
+      "variable": "rounded",
+      "expression": "Math.round(Math.min(Math.max(total, 1), 5) / 2)",
+      "expr": [
+       "fn",
+       "Math.round",
+       [
+        "/",
+        [
+         "fn",
+         "Math.min",
+         [
+          "fn",
+          "Math.max",
+          [
+           "state",
+           "total"
+          ],
+          1
+         ],
+         5
+        ],
+        2
+       ]
+      ],
+      "next": "step_15"
+     },
+     "step_15": {
+      "nodeId": "step_15",
+      "flow": "set",
+      "variable": "flag",
+      "expression": "data.kind === 'a' || (data.kind !== 'b' && total >= 3)",
+      "expr": [
+       "||",
+       [
+        "===",
+        [
+         "data",
+         "kind"
+        ],
+        "a"
+       ],
+       [
+        "&&",
+        [
+         "!==",
+         [
+          "data",
+          "kind"
+         ],
+         "b"
+        ],
+        [
+         ">=",
+         [
+          "state",
+          "total"
+         ],
+         3
+        ]
+       ]
+      ],
+      "next": "step_16"
+     },
+     "step_16": {
+      "nodeId": "step_16",
+      "flow": "set",
+      "variable": "fallback",
+      "expression": "data.x ?? 'none'",
+      "expr": [
+       "??",
+       [
+        "data",
+        "x"
+       ],
+       "none"
+      ],
+      "next": "step_17"
+     },
+     "step_17": {
+      "nodeId": "step_17",
+      "flow": "set",
+      "variable": "merged",
+      "expression": "{ ...first, extra: [...names, 'z'], label }",
+      "expr": [
+       "obj",
+       [
+        "...",
+        [
+         "step",
+         "first"
+        ]
+       ],
+       [
+        "extra",
+        [
+         "arr",
+         [
+          "...",
+          [
+           "state",
+           "names"
+          ]
+         ],
+         "z"
+        ]
+       ],
+       [
+        "label",
+        [
+         "state",
+         "label"
+        ]
+       ]
+      ],
+      "next": "step_18"
+     },
+     "step_18": {
+      "nodeId": "step_18",
       "flow": "branch",
       "branches": [
        {
@@ -767,6 +1827,18 @@
           }
          ]
         },
+        "conditionExpr": [
+         "&&",
+         [
+          "data",
+          "vip"
+         ],
+         [
+          "step",
+          "first",
+          "ok"
+         ]
+        ],
         "entry": "vip"
        },
        {
@@ -774,37 +1846,37 @@
          "type": "simple",
          "expression": "data.other"
         },
+        "conditionExpr": [
+         "data",
+         "other"
+        ],
         "entry": "nap"
        }
       ],
-      "elseEntry": "step_5_else_0",
-      "next": "step_6"
+      "elseEntry": "step_18_else_0",
+      "next": "step_19"
      },
      "vip": {
       "nodeId": "vip",
       "rpcName": "rpcVip",
       "stepName": "vip",
-      "next": "step_6",
+      "stepNameExpr": "vip",
+      "next": "step_19",
       "input": {
        "rounded": {
-        "$ref": "trigger",
-        "path": "rounded"
+        "$state": "rounded"
        },
        "fallback": {
-        "$ref": "trigger",
-        "path": "fallback"
+        "$state": "fallback"
        },
        "merged": {
-        "$ref": "trigger",
-        "path": "merged"
+        "$state": "merged"
        },
        "keys": {
-        "$ref": "trigger",
-        "path": "keys"
+        "$state": "keys"
        },
        "ids": {
-        "$ref": "trigger",
-        "path": "ids"
+        "$state": "ids"
        },
        "live": {
         "$ref": "live"
@@ -816,14 +1888,85 @@
         "$ref": "all1"
        },
        "found": {
-        "$ref": "trigger",
-        "path": "found"
+        "$state": "found"
        },
        "flag": {
-        "$ref": "trigger",
-        "path": "flag"
+        "$state": "flag"
        }
       },
+      "inputExpr": [
+       "obj",
+       [
+        "rounded",
+        [
+         "state",
+         "rounded"
+        ]
+       ],
+       [
+        "fallback",
+        [
+         "state",
+         "fallback"
+        ]
+       ],
+       [
+        "merged",
+        [
+         "state",
+         "merged"
+        ]
+       ],
+       [
+        "keys",
+        [
+         "state",
+         "keys"
+        ]
+       ],
+       [
+        "ids",
+        [
+         "state",
+         "ids"
+        ]
+       ],
+       [
+        "live",
+        [
+         "step",
+         "live"
+        ]
+       ],
+       [
+        "any1",
+        [
+         "step",
+         "any1"
+        ]
+       ],
+       [
+        "all1",
+        [
+         "step",
+         "all1"
+        ]
+       ],
+       [
+        "found",
+        [
+         "state",
+         "found"
+        ]
+       ],
+       [
+        "flag",
+        [
+         "state",
+         "flag"
+        ]
+       ]
+      ],
       "stepHash": "8ba989ae555c"
      },
      "nap": {
@@ -831,18 +1974,24 @@
       "flow": "sleep",
       "stepName": "nap",
       "duration": "1h",
-      "next": "step_6"
+      "stepNameExpr": "nap",
+      "next": "step_19"
      },
-     "step_5_else_0": {
-      "nodeId": "step_5_else_0",
+     "step_18_else_0": {
+      "nodeId": "step_18_else_0",
       "flow": "suspend",
       "reason": "wait",
-      "next": "step_6"
+      "stepNameExpr": "wait",
+      "next": "step_19"
      },
-     "step_6": {
-      "nodeId": "step_6",
+     "step_19": {
+      "nodeId": "step_19",
       "flow": "switch",
       "expression": "data.kind",
+      "expr": [
+       "data",
+       "kind"
+      ],
       "cases": [
        {
         "value": "a",
@@ -850,73 +1999,113 @@
        },
        {
         "value": 1,
-        "entry": "step_6_case1_0"
+        "entry": "step_19_case1_0"
        }
       ],
       "defaultEntry": "sd",
-      "next": "step_7"
+      "next": "step_20"
      },
      "sa": {
       "nodeId": "sa",
       "rpcName": "rpcA",
       "stepName": "sa",
-      "next": "step_7",
+      "stepNameExpr": "sa",
+      "next": "step_20",
+      "inputExpr": [
+       "obj"
+      ],
       "stepHash": "32f867df4c1c"
      },
-     "step_6_case1_0": {
-      "nodeId": "step_6_case1_0",
+     "step_19_case1_0": {
+      "nodeId": "step_19_case1_0",
       "flow": "set",
       "variable": "total",
       "value": 1,
-      "next": "step_7"
+      "expr": 1,
+      "next": "step_20"
      },
      "sd": {
       "nodeId": "sd",
       "rpcName": "rpcD",
       "stepName": "sd",
-      "next": "step_7",
+      "stepNameExpr": "sd",
+      "next": "step_20",
+      "inputExpr": [
+       "obj"
+      ],
       "stepHash": "a064619ec37e"
      },
-     "step_7": {
-      "nodeId": "step_7",
+     "step_20": {
+      "nodeId": "step_20",
       "flow": "fanout",
       "sourceVar": "data.items",
       "itemVar": "item",
       "mode": "sequential",
       "childEntry": "seq",
-      "next": "step_8"
+      "sourceExpr": [
+       "data",
+       "items"
+      ],
+      "next": "step_21"
      },
      "seq": {
       "nodeId": "seq",
       "rpcName": "rpcSeq",
       "stepName": "seq",
+      "stepNameExpr": "seq",
       "input": {
        "item": {
         "$ref": "$item",
         "path": "item"
        }
       },
+      "inputExpr": [
+       "obj",
+       [
+        "item",
+        [
+         "item",
+         "item"
+        ]
+       ],
+       [
+        "n",
+        [
+         "+",
+         [
+          "item",
+          "item",
+          "n"
+         ],
+         1
+        ]
+       ]
+      ],
       "stepHash": "532ee976ed0a"
      },
-     "step_8": {
-      "nodeId": "step_8",
+     "step_21": {
+      "nodeId": "step_21",
       "flow": "parallel",
       "children": [
        "a",
        "b"
       ],
-      "next": "step_9"
+      "next": "step_22"
      },
      "a": {
       "nodeId": "a",
       "rpcName": "ra",
       "stepName": "a",
+      "stepNameExpr": "a",
       "next": "b",
       "input": {
        "$passthrough": {
         "$ref": "trigger"
        }
       },
+      "inputExpr": [
+       "data"
+      ],
       "outputVar": "a",
       "stepHash": "bfc622d4a6d4"
      },
@@ -924,50 +2113,73 @@
       "nodeId": "b",
       "rpcName": "rb",
       "stepName": "b",
+      "stepNameExpr": "b",
       "input": {
        "$passthrough": {
         "$ref": "trigger"
        }
       },
+      "inputExpr": [
+       "data"
+      ],
       "outputVar": "b",
       "stepHash": "1f867faa1c89"
      },
-     "step_9": {
-      "nodeId": "step_9",
+     "step_22": {
+      "nodeId": "step_22",
       "flow": "fanout",
       "sourceVar": "data.items",
       "itemVar": "it",
       "mode": "parallel",
       "childEntry": "par",
-      "next": "step_10"
+      "sourceExpr": [
+       "data",
+       "items"
+      ],
+      "next": "step_23"
      },
      "par": {
       "nodeId": "par",
       "rpcName": "rpcPar",
       "stepName": "par",
+      "stepNameExpr": "par",
       "input": {
        "id": {
         "$ref": "$item",
         "path": "id"
        }
       },
+      "inputExpr": [
+       "obj",
+       [
+        "id",
+        [
+         "item",
+         "it",
+         "id"
+        ]
+       ]
+      ],
       "stepHash": "d6fdb29152a4"
      },
-     "step_10": {
-      "nodeId": "step_10",
+     "step_23": {
+      "nodeId": "step_23",
       "flow": "approval",
       "reason": "ok?",
       "outputVar": "gate",
-      "next": "step_11"
+      "stepNameExpr": "ok?",
+      "approversExpr": "admin",
+      "next": "step_24"
      },
-     "step_11": {
-      "nodeId": "step_11",
+     "step_24": {
+      "nodeId": "step_24",
       "flow": "milestone",
       "reason": "done",
-      "next": "step_12"
+      "stepNameExpr": "done",
+      "next": "step_25"
      },
-     "step_12": {
-      "nodeId": "step_12",
+     "step_25": {
+      "nodeId": "step_25",
       "flow": "return",
       "outputs": {
        "total": {
@@ -990,13 +2202,50 @@
         "from": "expression",
         "expression": "undefined"
        }
-      }
+      },
+      "outputExpr": [
+       "obj",
+       [
+        "total",
+        [
+         "state",
+         "total"
+        ]
+       ],
+       [
+        "a",
+        [
+         "step",
+         "a"
+        ]
+       ],
+       [
+        "b",
+        [
+         "step",
+         "b"
+        ]
+       ],
+       [
+        "gate",
+        [
+         "step",
+         "gate"
+        ]
+       ],
+       [
+        "undef",
+        [
+         "undef"
+        ]
+       ]
+      ]
      }
     },
     "entryNodeIds": [
      "first"
     ],
-    "graphHash": "82e4944ed148",
+    "graphHash": "00eeb8851ac1",
     "deterministic": false
    },
    "okThrowError": {
@@ -1013,6 +2262,10 @@
          "type": "simple",
          "expression": "data.bad"
         },
+        "conditionExpr": [
+         "data",
+         "bad"
+        ],
         "entry": "step_0_branch0_0"
        }
       ],
@@ -1027,13 +2280,17 @@
       "nodeId": "a",
       "rpcName": "rpcA",
       "stepName": "a",
+      "stepNameExpr": "a",
+      "inputExpr": [
+       "obj"
+      ],
       "stepHash": "bfc622d4a6d4"
      }
     },
     "entryNodeIds": [
      "step_0"
     ],
-    "graphHash": "36da01c4a8c7",
+    "graphHash": "bc586f206233",
     "deterministic": false,
     "plannedSteps": [
      {
@@ -1160,7 +2417,7 @@
   {
    "level": "critical",
    "code": "PKU641",
-   "message": "Workflow 'rejForOfExisting' does not conform to DSL workflow rules:\n- The for-of loop 'for (i of data.items) {\n      await workflow.do('a', 'rpcA',' can't be expressed in a DSL workflow — its iterable must be a data array (an identifier or field like 'data.items'), not a computed/inline iterable such as '[...Array(n).keys()]'. Use pikkuWorkflowComplexFunc for a control-flow/counting loop, or iterate over a real input array."
+   "message": "Workflow 'rejForOfExisting' does not conform to DSL workflow rules:\n- The for-of loop 'for (i of data.items) {\n      await workflow.do('a', 'rpcA',' can't be expressed in a DSL workflow \u2014 its iterable must be a data array (an identifier or field like 'data.items'), not a computed/inline iterable such as '[...Array(n).keys()]'. Use pikkuWorkflowComplexFunc for a control-flow/counting loop, or iterate over a real input array."
   },
   {
    "level": "critical",
