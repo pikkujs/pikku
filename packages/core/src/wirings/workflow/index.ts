@@ -120,6 +120,10 @@ export type {
 } from './workflow.types.js'
 export type { ScenarioStepMeta } from './dsl/workflow-dsl.types.js'
 export type {
+  WorkflowWaitForOptions,
+  WorkflowWaitForResult,
+} from './dsl/workflow-dsl.types.js'
+export type {
   FeatureMeta,
   FeatureMetaEntry,
   FeaturesMeta,

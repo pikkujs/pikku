@@ -44,9 +44,23 @@ const TREE_FIELDS = [
   'messageExpr',
   'itemResultExpr',
   'approverScopeExpr',
+  'everyExpr',
+  'timeoutExpr',
 ]
 
 const validated = new WeakSet<object>()
+
+const validateLambda = (tree: unknown): void => {
+  if (
+    !Array.isArray(tree) ||
+    tree[0] !== 'lambda' ||
+    !Array.isArray(tree[1]) ||
+    !tree[1].every((p) => typeof p === 'string')
+  ) {
+    throw new Error('Workflow expression: a condition must be a lambda')
+  }
+  validateExpression(tree[2])
+}
 
 const validateGraph = (workflow: CompiledWorkflow): Nodes => {
   const nodes = workflow.nodes
@@ -60,6 +74,7 @@ const validateGraph = (workflow: CompiledWorkflow): Nodes => {
     }
     for (const b of node.branches ?? []) validateExpression(b.conditionExpr)
     for (const a of node.after ?? []) validateExpression(a.expr)
+    if (node.untilExpr !== undefined) validateLambda(node.untilExpr)
   }
   validated.add(nodes)
   return nodes
@@ -211,6 +226,20 @@ export const runCompiledWorkflow = async (
           name(node, item, node.reason),
           options
         )
+        if (node.outputVar) step[node.outputVar] = result
+        return node.next
+      }
+      case 'waitFor': {
+        const [, params, body] = node.untilExpr as [string, string[], unknown]
+        const result = await wire.waitFor(name(node, item, node.stepName), {
+          check: node.checkRpc,
+          input:
+            node.inputExpr !== undefined ? ev(node.inputExpr, item) : undefined,
+          until: (value: unknown) =>
+            Boolean(ev(body, { ...item, [params[0] ?? '_']: value })),
+          every: ev(node.everyExpr, item) as string | number,
+          timeout: ev(node.timeoutExpr, item) as string | number,
+        })
         if (node.outputVar) step[node.outputVar] = result
         return node.next
       }

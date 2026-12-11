@@ -277,6 +277,67 @@ describe('approval gates', () => {
   })
 })
 
+describe('waitFor', () => {
+  const nodes = {
+    w: {
+      nodeId: 'w',
+      flow: 'waitFor',
+      stepNameExpr: ['tpl', 'Wait for ', ['data', 'id'], ''],
+      checkRpc: 'checkHost',
+      inputExpr: ['obj', ['id', ['data', 'id']]],
+      untilExpr: [
+        'lambda',
+        ['r'],
+        ['===', ['item', 'r', 'state'], ['data', 'want']],
+      ],
+      everyExpr: ['data', 'every'],
+      timeoutExpr: '1m',
+      outputVar: 'w',
+      next: 'r',
+    },
+    r: { nodeId: 'r', flow: 'return', outputExpr: ['step', 'w', 'attempts'] },
+  }
+
+  test('passes the evaluated options and a working until to the wire', async () => {
+    const { wire } = recordingWire()
+    const seen: any[] = []
+    wire.waitFor = async (name: string, options: any) => {
+      seen.push({ name, ...options, until: undefined })
+      const attempts = [{ state: 'pending' }, { state: 'ready' }]
+      const hit = attempts.findIndex((a) => options.until(a))
+      return { timedOut: hit === -1, result: attempts[hit], attempts: hit + 1 }
+    }
+    const result = await runCompiledWorkflow(
+      { name: 'wait', nodes, entryNodeIds: ['w'] },
+      { id: 'h1', want: 'ready', every: '5s' },
+      wire
+    )
+    assert.equal(result, 2)
+    assert.deepEqual(seen, [
+      {
+        name: 'Wait for h1',
+        check: 'checkHost',
+        input: { id: 'h1' },
+        until: undefined,
+        every: '5s',
+        timeout: '1m',
+      },
+    ])
+  })
+
+  test('a condition that is not a lambda is refused before anything runs', async () => {
+    const bad = { ...nodes, w: { ...nodes.w, untilExpr: ['data', 'x'] } }
+    await assert.rejects(
+      runCompiledWorkflow(
+        { name: 'wait', nodes: bad, entryNodeIds: ['w'] },
+        {},
+        recordingWire().wire
+      ),
+      /a condition must be a lambda/
+    )
+  })
+})
+
 describe('the interpreter refuses what it cannot run', () => {
   test('a graph with no nodes', async () => {
     await assert.rejects(
