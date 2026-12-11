@@ -3,7 +3,15 @@ import type {
   WorkflowApprovalOptions,
 } from '../dsl/workflow-dsl.types.js'
 import { getWorkflowApprovalSchema } from '../workflow-approval-schemas.js'
-import { WorkflowCancelledException } from '../workflow-errors.js'
+import {
+  WorkflowAsyncException,
+  WorkflowCancelledException,
+  WorkflowDispatchException,
+  WorkflowStepFunctionMismatchError,
+  WorkflowStepLeaseExpiredError,
+  WorkflowStepSupersededError,
+  WorkflowSuspendedException,
+} from '../workflow-errors.js'
 import {
   evaluateExpression,
   validateExpression,
@@ -31,6 +39,25 @@ export type CompiledWorkflow = {
 class Returned {
   constructor(readonly value: unknown) {}
 }
+
+const CONTROL_FLOW = [
+  Returned,
+  WorkflowAsyncException,
+  WorkflowCancelledException,
+  WorkflowSuspendedException,
+  WorkflowDispatchException,
+  WorkflowStepSupersededError,
+  WorkflowStepFunctionMismatchError,
+  WorkflowStepLeaseExpiredError,
+]
+
+/**
+ * What a `catch` may not see: how the run pauses, suspends, stops or ends,
+ * rather than a failure of the workflow's own work.
+ */
+const isControlFlow = (error: unknown): boolean =>
+  CONTROL_FLOW.some((type) => error instanceof type) ||
+  (error instanceof Error && error.name === 'ChildWorkflowStartedException')
 
 const TREE_FIELDS = [
   'expr',
@@ -241,6 +268,30 @@ export const runCompiledWorkflow = async (
           timeout: ev(node.timeoutExpr, item) as string | number,
         })
         if (node.outputVar) step[node.outputVar] = result
+        return node.next
+      }
+      case 'try': {
+        try {
+          await runChain(node.tryEntry, item)
+        } catch (error) {
+          if (isControlFlow(error)) throw error
+          const caught = error as {
+            name?: string
+            message?: string
+            code?: string
+          }
+          const inner = node.errorVar
+            ? {
+                ...item,
+                [node.errorVar]: {
+                  name: caught?.name,
+                  message: caught?.message,
+                  code: caught?.code,
+                },
+              }
+            : item
+          await runChain(node.catchEntry, inner)
+        }
         return node.next
       }
       case 'return':

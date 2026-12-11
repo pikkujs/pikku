@@ -6,6 +6,10 @@ import { join } from 'node:path'
 import { runCompiledWorkflow } from '../../../../src/wirings/workflow/graph/workflow-interpreter.js'
 import { addWorkflowApprovalSchema } from '../../../../src/wirings/workflow/workflow-approval-schemas.js'
 import { resetPikkuState } from '../../../../src/pikku-state.js'
+import {
+  WorkflowAsyncException,
+  WorkflowSuspendedException,
+} from '../../../../src/wirings/workflow/workflow-errors.js'
 
 const FIXTURE = join(
   import.meta.dirname,
@@ -334,6 +338,151 @@ describe('waitFor', () => {
         recordingWire().wire
       ),
       /a condition must be a lambda/
+    )
+  })
+})
+
+describe('try/catch', () => {
+  const graph = (failWith: (name: string) => unknown) => {
+    const { wire, calls } = recordingWire()
+    wire.do = async (name: string, rpcName: string, input: unknown) => {
+      calls.push(['do', name, rpcName, input])
+      const error = failWith(name)
+      if (error) throw error
+      return { ok: name }
+    }
+    const nodes = {
+      t: {
+        nodeId: 't',
+        flow: 'try',
+        tryEntry: 'risky',
+        catchEntry: 'report',
+        errorVar: 'e',
+        next: 'after',
+      },
+      risky: {
+        nodeId: 'risky',
+        rpcName: 'charge',
+        stepNameExpr: 'Charge',
+        inputExpr: ['obj'],
+        next: 'more',
+      },
+      more: { nodeId: 'more', rpcName: 'more', stepNameExpr: 'More' },
+      report: {
+        nodeId: 'report',
+        rpcName: 'email',
+        stepNameExpr: 'Report',
+        inputExpr: [
+          'obj',
+          ['why', ['item', 'e', 'message']],
+          ['kind', ['item', 'e', 'name']],
+        ],
+      },
+      after: { nodeId: 'after', flow: 'return', outputExpr: 'done' },
+    }
+    for (const [id, n] of Object.entries(nodes)) {
+      if (id !== 't' && id !== 'after' && id !== 'report')
+        (n as any).next ??= 'after'
+    }
+    ;(nodes.report as any).next = 'after'
+    return {
+      calls,
+      run: () =>
+        runCompiledWorkflow(
+          { name: 'tc', nodes, entryNodeIds: ['t'] },
+          {},
+          wire
+        ),
+    }
+  }
+
+  test('a failing step jumps to the catch with the error bound, then continues', async () => {
+    const declined = Object.assign(new Error('declined'), {
+      name: 'PaymentError',
+    })
+    const { run, calls } = graph((name) =>
+      name === 'Charge' ? declined : undefined
+    )
+    assert.equal(await run(), 'done')
+    assert.deepEqual(calls, [
+      ['do', 'Charge', 'charge', {}],
+      ['do', 'Report', 'email', { why: 'declined', kind: 'PaymentError' }],
+    ])
+  })
+
+  test('no failure skips the catch', async () => {
+    const { run, calls } = graph(() => undefined)
+    assert.equal(await run(), 'done')
+    assert.deepEqual(
+      calls.map((c) => c[1]),
+      ['Charge', 'More']
+    )
+  })
+
+  test('a pause, a suspension or a cancellation is not caught', async () => {
+    for (const control of [
+      new WorkflowAsyncException('run-1', 'Charge'),
+      new WorkflowSuspendedException('run-1', 'waiting'),
+    ]) {
+      const { run, calls } = graph((name) =>
+        name === 'Charge' ? control : undefined
+      )
+      await assert.rejects(run(), (e: unknown) => e === control)
+      assert.deepEqual(
+        calls.map((c) => c[1]),
+        ['Charge']
+      )
+    }
+  })
+
+  test('a return inside the try is not caught', async () => {
+    const { wire } = recordingWire()
+    const nodes = {
+      t: {
+        nodeId: 't',
+        flow: 'try',
+        tryEntry: 'r',
+        catchEntry: 'c',
+        next: 'n',
+      },
+      r: { nodeId: 'r', flow: 'return', outputExpr: 'early' },
+      c: { nodeId: 'c', flow: 'return', outputExpr: 'caught' },
+      n: { nodeId: 'n', flow: 'return', outputExpr: 'late' },
+    }
+    assert.equal(
+      await runCompiledWorkflow(
+        { name: 'r', nodes, entryNodeIds: ['t'] },
+        {},
+        wire
+      ),
+      'early'
+    )
+  })
+
+  test('an error thrown in the catch fails the run', async () => {
+    const { wire } = recordingWire()
+    wire.do = async () => {
+      throw new Error('boom')
+    }
+    const nodes = {
+      t: {
+        nodeId: 't',
+        flow: 'try',
+        tryEntry: 'a',
+        catchEntry: 'f',
+        errorVar: 'e',
+      },
+      a: { nodeId: 'a', rpcName: 'x', stepNameExpr: 'A' },
+      f: {
+        nodeId: 'f',
+        flow: 'fail',
+        errorName: 'Error',
+        messageExpr: ['tpl', 'gave up: ', ['item', 'e', 'message'], ''],
+      },
+    }
+    await assert.rejects(
+      runCompiledWorkflow({ name: 'f', nodes, entryNodeIds: ['t'] }, {}, wire),
+      { message: 'gave up: boom' }
     )
   })
 })

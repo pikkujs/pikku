@@ -49,3 +49,17 @@ generated code imports it and calls `addWorkflowApprovalSchema(key, schema)`.
 The interpreter then validates with the real schema, so refinements and
 transforms apply exactly as they do for a function's own input schema
 (`function-runner.ts`). A JSON Schema copy was rejected for that reason.
+
+## try/catch
+
+A `try` node runs its try chain and, on an error, its catch chain with the
+error bound as `{ name, message, code }` under the catch variable. It catches
+what JavaScript would: a step that failed after its retries, a `fail` node, an
+expression error. It never catches how the run pauses, suspends, stops or
+ends (`WorkflowAsyncException`, `WorkflowSuspendedException`,
+`WorkflowCancelledException`, `WorkflowDispatchException`, lease and
+supersede errors, a child-run start, a `return`); those pass straight
+through. A failed step's error is rebuilt from the stored step on replay, so
+the catch sees the same fields on every pass. Because the catch is ordinary
+interpreter control flow over wire calls, it needs nothing from the graph
+runner's `recover`.
