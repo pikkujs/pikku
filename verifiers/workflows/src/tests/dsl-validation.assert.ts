@@ -16,8 +16,12 @@ const PIKKU_BIN = join(
   '../../../../packages/cli/dist/bin/pikku.js'
 )
 
+type Engine = 'go' | 'rs'
+
 interface TestCase {
   name: string
+  /** The inspector engines this case runs under; both unless it says otherwise. */
+  engines?: Engine[]
   wrapper: 'pikkuWorkflowFunc' | 'pikkuWorkflowComplexFunc'
   body: string
   shouldFail: boolean
@@ -137,6 +141,36 @@ const cases: TestCase[] = [
     mentions: 'PKU641',
   },
 
+  // --- a DSL body is a closed whitelist: anything outside it is PKU641 ---
+  {
+    name: 'dsl: rejects a call to a helper function',
+    engines: ['go'],
+    wrapper: 'pikkuWorkflowFunc',
+    body: `
+      const pick = (v: string) => v.toUpperCase()
+      await workflow.do('step', 'myRpc', { v: pick(data.value) })`,
+    shouldFail: true,
+    mentions: 'PKU641',
+  },
+  {
+    name: 'dsl: rejects a name that is not declared',
+    engines: ['go'],
+    wrapper: 'pikkuWorkflowFunc',
+    body: `
+      let total = 0
+      await workflow.do('step', 'myRpc', { total, limit: maxRefund })`,
+    shouldFail: true,
+    mentions: 'PKU641',
+  },
+  {
+    name: 'dsl: rejects JSON in the body',
+    engines: ['go'],
+    wrapper: 'pikkuWorkflowFunc',
+    body: `await workflow.do('step', 'myRpc', { v: JSON.stringify(data) })`,
+    shouldFail: true,
+    mentions: 'PKU641',
+  },
+
   // --- approval gates must say who answers them ---
   {
     name: 'dsl: rejects an approval with no approvers',
@@ -218,10 +252,14 @@ export const testWorkflow = ${testCase.wrapper}<{ value: string }, unknown>({
   }
 }
 
-function runPikku(dir: string): { exitCode: number; output: string } {
+function runPikku(
+  dir: string,
+  engine: Engine
+): { exitCode: number; output: string } {
   try {
     const output = execFileSync('node', [PIKKU_BIN], {
       cwd: dir,
+      env: { ...process.env, PIKKU_INSPECTOR: engine },
       stdio: 'pipe',
       timeout: 30_000,
     })
@@ -236,33 +274,35 @@ function runPikku(dir: string): { exitCode: number; output: string } {
 
 describe('DSL validation verifier', () => {
   for (const testCase of cases) {
-    test(testCase.name, async () => {
-      const project = await createTestProject(testCase)
-      try {
-        const { exitCode, output } = runPikku(project.dir)
+    for (const engine of testCase.engines ?? (['go', 'rs'] as const)) {
+      test(`${testCase.name} (${engine})`, async () => {
+        const project = await createTestProject(testCase)
+        try {
+          const { exitCode, output } = runPikku(project.dir, engine)
 
-        if (testCase.shouldFail) {
-          assert.notEqual(
-            exitCode,
-            0,
-            `Expected pikku to fail for "${testCase.name}" but it succeeded.\nOutput: ${output}`
-          )
-          if (testCase.mentions) {
-            assert.ok(
-              output.includes(testCase.mentions),
-              `Expected "${testCase.name}" to fail with ${testCase.mentions}.\nOutput: ${output}`
+          if (testCase.shouldFail) {
+            assert.notEqual(
+              exitCode,
+              0,
+              `Expected pikku to fail for "${testCase.name}" but it succeeded.\nOutput: ${output}`
+            )
+            if (testCase.mentions) {
+              assert.ok(
+                output.includes(testCase.mentions),
+                `Expected "${testCase.name}" to fail with ${testCase.mentions}.\nOutput: ${output}`
+              )
+            }
+          } else {
+            assert.equal(
+              exitCode,
+              0,
+              `Expected pikku to succeed for "${testCase.name}" but it failed with exit code ${exitCode}.\nOutput: ${output}`
             )
           }
-        } else {
-          assert.equal(
-            exitCode,
-            0,
-            `Expected pikku to succeed for "${testCase.name}" but it failed with exit code ${exitCode}.\nOutput: ${output}`
-          )
+        } finally {
+          await project.remove()
         }
-      } finally {
-        await project.remove()
-      }
-    })
+      })
+    }
   }
 })

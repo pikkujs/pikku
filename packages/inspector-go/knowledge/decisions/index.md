@@ -19,3 +19,4 @@ A rule that was chosen, and what it rules out.
 - [An attention func is invoked by name, with a contract the inspector declares](an-attention-func-is-invoked-by-name.md) — pikkuAttentionFunc is an internal RPC, never exposed, whose input and output types the inspector writes itself
 
 <!-- /pikku:knowledge-index -->
+- [A DSL workflow body is a closed whitelist; anything outside it is PKU641](a-dsl-workflow-is-a-closed-whitelist.md) — pikkuWorkflowFunc bodies may contain only the statements, expressions and helpers of the workflow DSL spec; everything else fails the build with a hint instead of being dropped or guessed
