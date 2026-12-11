@@ -1,7 +1,4 @@
-import {
-  pikkuWorkflowComplexFunc,
-  pikkuWorkflowFunc,
-} from '#pikku/workflow/pikku-workflow-types.gen.js'
+import { pikkuWorkflowFunc } from '#pikku/workflow/pikku-workflow-types.gen.js'
 import { pikkuSessionlessFunc } from '#pikku/function'
 
 // Pikku function to create a user profile
@@ -18,10 +15,13 @@ export const createUserProfile = pikkuSessionlessFunc<
   }
 })
 
-// Helper function to generate welcome message (used inline in workflow)
-function generateWelcomeMessage(email: string): string {
-  return `Welcome ${email}! Your onboarding is in progress.`
-}
+// Pikku function to generate the welcome message
+export const generateWelcomeMessage = pikkuSessionlessFunc<
+  { email: string },
+  { message: string }
+>(async (_services, data) => ({
+  message: `Welcome ${data.email}! Your onboarding is in progress.`,
+}))
 
 // Pikku function to send email (simulated)
 export const sendEmail = pikkuSessionlessFunc<
@@ -41,7 +41,7 @@ export const sendEmail = pikkuSessionlessFunc<
 /**
  * User onboarding workflow with email and profile setup
  */
-export const onboardingWorkflow = pikkuWorkflowComplexFunc<
+export const onboardingWorkflow = pikkuWorkflowFunc<
   { email: string; userId: string },
   { userId: string; email: string }
 >({
@@ -54,10 +54,11 @@ export const onboardingWorkflow = pikkuWorkflowComplexFunc<
       data
     )
 
-    // Step 2: Generate welcome message (inline - executes immediately with caching)
+    // Step 2: Generate welcome message
     const welcomeMessage = await workflow.do(
       'Generate personalized welcome message',
-      async () => generateWelcomeMessage(user.email)
+      'generateWelcomeMessage',
+      { email: user.email }
     )
 
     // Step 3: Sleep for 5 seconds
@@ -67,7 +68,7 @@ export const onboardingWorkflow = pikkuWorkflowComplexFunc<
     await workflow.do('Send welcome email to user', 'sendEmail', {
       to: data.email,
       subject: 'Welcome!',
-      body: welcomeMessage,
+      body: welcomeMessage.message,
     })
 
     return {
