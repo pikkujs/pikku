@@ -8,6 +8,7 @@
      {
       "type": "rpc",
       "stepName": "s1",
+      "stepNameExpr": "s1",
       "rpcName": "rpcOne",
       "outputVar": "r1",
       "inputs": {
@@ -75,8 +76,8 @@
           "path": "y"
          },
          {
-          "from": "input",
-          "path": "count"
+          "from": "stateVar",
+          "name": "count"
          }
         ]
        },
@@ -84,14 +85,114 @@
         "from": "literal",
         "value": "p"
        }
-      }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "a",
+        [
+         "data",
+         "a"
+        ]
+       ],
+       [
+        "list",
+        [
+         "arr",
+         "a",
+         "b"
+        ]
+       ],
+       [
+        "obj",
+        [
+         "obj",
+         [
+          "x",
+          1
+         ],
+         [
+          "y",
+          "two"
+         ],
+         [
+          "z",
+          [
+           "arr",
+           1,
+           2,
+           null,
+           true
+          ]
+         ]
+        ]
+       ],
+       [
+        "n",
+        16
+       ],
+       [
+        "lit",
+        "z"
+       ],
+       [
+        "arr",
+        [
+         "arr",
+         [
+          "data",
+          "q"
+         ],
+         3
+        ]
+       ],
+       [
+        "nested",
+        [
+         "obj",
+         [
+          "k",
+          [
+           "data",
+           "k"
+          ]
+         ]
+        ]
+       ],
+       [
+        "tpl",
+        [
+         "tpl",
+         "x",
+         [
+          "data",
+          "y"
+         ],
+         "z",
+         [
+          "state",
+          "count"
+         ],
+         ""
+        ]
+       ],
+       [
+        "plain",
+        "p"
+       ]
+      ]
      },
      {
       "type": "rpc",
       "stepName": "s2",
+      "stepNameExpr": "s2",
       "rpcName": "rpcTwo",
       "outputVar": "r2",
       "inputs": "passthrough",
+      "inputExpr": [
+       "step",
+       "r1"
+      ],
       "options": {
        "retries": 2,
        "retryDelay": "5s",
@@ -116,7 +217,37 @@
         }
        ]
       },
-      "outputVar": "active"
+      "outputVar": "active",
+      "expr": [
+       "call",
+       "filter",
+       [
+        "data",
+        "users"
+       ],
+       [
+        "lambda",
+        [
+         "u"
+        ],
+        [
+         "&&",
+         [
+          "item",
+          "u",
+          "active"
+         ],
+         [
+          "!",
+          [
+           "item",
+           "u",
+           "gone"
+          ]
+         ]
+        ]
+       ]
+      ]
      },
      {
       "type": "arrayPredicate",
@@ -127,7 +258,26 @@
        "type": "simple",
        "expression": "u.ok"
       },
-      "outputVar": "any1"
+      "outputVar": "any1",
+      "expr": [
+       "call",
+       "some",
+       [
+        "data",
+        "users"
+       ],
+       [
+        "lambda",
+        [
+         "u"
+        ],
+        [
+         "item",
+         "u",
+         "ok"
+        ]
+       ]
+      ]
      },
      {
       "type": "arrayPredicate",
@@ -147,11 +297,42 @@
         }
        ]
       },
-      "outputVar": "all1"
+      "outputVar": "all1",
+      "expr": [
+       "call",
+       "every",
+       [
+        "data",
+        "users"
+       ],
+       [
+        "lambda",
+        [
+         "u"
+        ],
+        [
+         "||",
+         [
+          "item",
+          "u",
+          "ok"
+         ],
+         [
+          "item",
+          "u",
+          "fine"
+         ]
+        ]
+       ]
+      ]
      },
      {
       "type": "switch",
       "expression": "data.kind",
+      "expr": [
+       "data",
+       "kind"
+      ],
       "cases": [
        {
         "value": "a",
@@ -159,6 +340,7 @@
          {
           "type": "rpc",
           "stepName": "sa",
+          "stepNameExpr": "sa",
           "rpcName": "rpcA",
           "inputs": {
            "v": {
@@ -166,7 +348,18 @@
             "name": "r1",
             "path": "id"
            }
-          }
+          },
+          "inputExpr": [
+           "obj",
+           [
+            "v",
+            [
+             "step",
+             "r1",
+             "id"
+            ]
+           ]
+          ]
          }
         ]
        },
@@ -176,7 +369,8 @@
          {
           "type": "set",
           "variable": "count",
-          "value": 1
+          "value": 1,
+          "expr": 1
          }
         ]
        }
@@ -185,7 +379,11 @@
        {
         "type": "rpc",
         "stepName": "sd",
-        "rpcName": "rpcD"
+        "stepNameExpr": "sd",
+        "rpcName": "rpcD",
+        "inputExpr": [
+         "obj"
+        ]
        }
       ]
      },
@@ -197,10 +395,15 @@
          "type": "simple",
          "expression": "data.x"
         },
+        "conditionExpr": [
+         "data",
+         "x"
+        ],
         "steps": [
          {
           "type": "suspend",
-          "reason": "wait here"
+          "reason": "wait here",
+          "stepNameExpr": "wait here"
          }
         ]
        },
@@ -209,10 +412,15 @@
          "type": "simple",
          "expression": "data.y"
         },
+        "conditionExpr": [
+         "data",
+         "y"
+        ],
         "steps": [
          {
           "type": "milestone",
-          "name": "m1"
+          "name": "m1",
+          "stepNameExpr": "m1"
          }
         ]
        }
@@ -221,7 +429,8 @@
        {
         "type": "sleep",
         "stepName": "z",
-        "duration": "2m"
+        "duration": "2m",
+        "stepNameExpr": "z"
        }
       ]
      },
@@ -231,7 +440,10 @@
       "outputVar": "approval",
       "expiry": "1d",
       "approvers": "admin",
-      "approverScope": "ops"
+      "approverScope": "ops",
+      "stepNameExpr": "ok?",
+      "approversExpr": "admin",
+      "expiryExpr": "1d"
      },
      {
       "type": "fanout",
@@ -242,6 +454,7 @@
        {
         "type": "rpc",
         "stepName": "each",
+        "stepNameExpr": "each",
         "rpcName": "rpcEach",
         "outputVar": "q",
         "inputs": {
@@ -250,16 +463,33 @@
           "path": "id"
          },
          "c": {
-          "from": "input",
-          "path": "count"
+          "from": "stateVar",
+          "name": "count"
          }
-        }
-       },
-       {
-        "type": "sleep",
-        "stepName": "pause",
-        "duration": 10
+        },
+        "inputExpr": [
+         "obj",
+         [
+          "id",
+          [
+           "item",
+           "it",
+           "id"
+          ]
+         ],
+         [
+          "c",
+          [
+           "state",
+           "count"
+          ]
+         ]
+        ]
        }
+      ],
+      "sourceExpr": [
+       "data",
+       "items"
       ]
      },
      {
@@ -271,31 +501,79 @@
        {
         "type": "rpc",
         "stepName": "seq",
+        "stepNameExpr": "seq",
         "rpcName": "rpcSeq",
         "inputs": {
          "u": {
           "from": "item",
           "path": "u"
          }
-        }
+        },
+        "inputExpr": [
+         "obj",
+         [
+          "u",
+          [
+           "item",
+           "u"
+          ]
+         ]
+        ]
+       },
+       {
+        "type": "branch",
+        "branches": [
+         {
+          "condition": {
+           "type": "simple",
+           "expression": "u.ok"
+          },
+          "conditionExpr": [
+           "item",
+           "u",
+           "ok"
+          ],
+          "steps": [
+           {
+            "type": "sleep",
+            "stepName": "g",
+            "duration": 7,
+            "stepNameExpr": "g"
+           }
+          ]
+         }
+        ]
        }
       ],
-      "timeBetween": "7ms"
+      "timeBetween": "7ms",
+      "sourceExpr": [
+       "data",
+       "users"
+      ]
      },
      {
       "type": "set",
       "variable": "name",
-      "value": "y"
+      "value": "y",
+      "expr": "y"
      },
      {
       "type": "set",
       "variable": "flag",
-      "expression": "data.f"
+      "expression": "data.f",
+      "expr": [
+       "data",
+       "f"
+      ]
      },
      {
       "type": "set",
       "variable": "count",
-      "expression": "data.cnt"
+      "expression": "data.cnt",
+      "expr": [
+       "data",
+       "cnt"
+      ]
      },
      {
       "type": "branch",
@@ -305,6 +583,10 @@
          "type": "simple",
          "expression": "data.cancel"
         },
+        "conditionExpr": [
+         "data",
+         "cancel"
+        ],
         "steps": [
          {
           "type": "cancel",
@@ -351,6 +633,71 @@
         "expression": "data.a + 1"
        }
       },
+      "outputExpr": [
+       "obj",
+       [
+        "r1",
+        [
+         "step",
+         "r1"
+        ]
+       ],
+       [
+        "n",
+        [
+         "step",
+         "r2",
+         "name"
+        ]
+       ],
+       [
+        "count",
+        [
+         "state",
+         "count"
+        ]
+       ],
+       [
+        "name",
+        [
+         "state",
+         "name"
+        ]
+       ],
+       [
+        "lit",
+        5
+       ],
+       [
+        "d",
+        [
+         "data",
+         "zzz"
+        ]
+       ],
+       [
+        "tpl",
+        "a"
+       ],
+       [
+        "ex",
+        [
+         "+",
+         [
+          "data",
+          "a"
+         ],
+         1
+        ]
+       ],
+       [
+        "...",
+        [
+         "step",
+         "r1"
+        ]
+       ]
+      ],
       "spread": [
        "r1"
       ]
@@ -406,16 +753,24 @@
        {
         "type": "rpc",
         "stepName": "a",
+        "stepNameExpr": "a",
         "rpcName": "ra",
         "outputVar": "a",
-        "inputs": "passthrough"
+        "inputs": "passthrough",
+        "inputExpr": [
+         "data"
+        ]
        },
        {
         "type": "rpc",
         "stepName": "b",
+        "stepNameExpr": "b",
         "rpcName": "rb",
         "outputVar": "b",
-        "inputs": "passthrough"
+        "inputs": "passthrough",
+        "inputExpr": [
+         "data"
+        ]
        }
       ]
      },
@@ -423,6 +778,10 @@
       "type": "return",
       "outputs": {},
       "spread": [
+       "a"
+      ],
+      "outputExpr": [
+       "step",
        "a"
       ]
      }
@@ -436,8 +795,12 @@
      {
       "type": "rpc",
       "stepName": "s",
+      "stepNameExpr": "s",
       "rpcName": "rr",
-      "outputVar": "r"
+      "outputVar": "r",
+      "inputExpr": [
+       "obj"
+      ]
      },
      {
       "type": "inline",
@@ -454,12 +817,22 @@
      {
       "type": "sleep",
       "stepName": "z${data.x}",
-      "duration": 0
+      "duration": 0,
+      "stepNameExpr": [
+       "tpl",
+       "z",
+       [
+        "data",
+        "x"
+       ],
+       ""
+      ]
      },
      {
       "type": "sleep",
       "stepName": "y",
-      "duration": "abc"
+      "duration": "abc",
+      "stepNameExpr": "y"
      }
     ],
     "dsl": false
@@ -471,6 +844,7 @@
      {
       "type": "scenarioStep",
       "stepName": "g1",
+      "stepNameExpr": "g1",
       "stepFunc": "giveFn",
       "phase": "given",
       "outputVar": "g",
@@ -480,25 +854,45 @@
         "value": 1
        }
       },
+      "inputExpr": [
+       "obj",
+       [
+        "a",
+        1
+       ]
+      ],
       "virtualUser": "alice"
      },
      {
       "type": "scenarioStep",
       "stepName": "w1",
+      "stepNameExpr": "w1",
       "stepFunc": "whenFn",
       "phase": "when",
-      "inputs": "passthrough"
+      "inputs": "passthrough",
+      "inputExpr": [
+       "step",
+       "g"
+      ]
      },
      {
       "type": "scenarioStep",
       "stepName": "t1",
+      "stepNameExpr": "t1",
       "stepFunc": "thenFn",
-      "phase": "then"
+      "phase": "then",
+      "inputExpr": [
+       "obj"
+      ]
      },
      {
       "type": "rpc",
       "stepName": "ee",
+      "stepNameExpr": "ee",
       "rpcName": "eeFn",
+      "inputExpr": [
+       "obj"
+      ],
       "virtualUser": "carol",
       "expectEventually": true
      }
@@ -740,6 +1134,7 @@
       "nodeId": "s1",
       "rpcName": "rpcOne",
       "stepName": "s1",
+      "stepNameExpr": "s1",
       "next": "s2",
       "input": {
        "a": {
@@ -788,14 +1183,108 @@
            "path": "y"
           },
           {
-           "$ref": "trigger",
-           "path": "count"
+           "$state": "count"
           }
          ]
         }
        },
        "plain": "p"
       },
+      "inputExpr": [
+       "obj",
+       [
+        "a",
+        [
+         "data",
+         "a"
+        ]
+       ],
+       [
+        "list",
+        [
+         "arr",
+         "a",
+         "b"
+        ]
+       ],
+       [
+        "obj",
+        [
+         "obj",
+         [
+          "x",
+          1
+         ],
+         [
+          "y",
+          "two"
+         ],
+         [
+          "z",
+          [
+           "arr",
+           1,
+           2,
+           null,
+           true
+          ]
+         ]
+        ]
+       ],
+       [
+        "n",
+        16
+       ],
+       [
+        "lit",
+        "z"
+       ],
+       [
+        "arr",
+        [
+         "arr",
+         [
+          "data",
+          "q"
+         ],
+         3
+        ]
+       ],
+       [
+        "nested",
+        [
+         "obj",
+         [
+          "k",
+          [
+           "data",
+           "k"
+          ]
+         ]
+        ]
+       ],
+       [
+        "tpl",
+        [
+         "tpl",
+         "x",
+         [
+          "data",
+          "y"
+         ],
+         "z",
+         [
+          "state",
+          "count"
+         ],
+         ""
+        ]
+       ],
+       [
+        "plain",
+        "p"
+       ]
+      ],
       "outputVar": "r1",
       "stepHash": "ab13d3d4ad38"
      },
@@ -803,6 +1292,7 @@
       "nodeId": "s2",
       "rpcName": "rpcTwo",
       "stepName": "s2",
+      "stepNameExpr": "s2",
       "next": "step_2",
       "virtualUser": "bob",
       "input": {
@@ -810,6 +1300,10 @@
         "$ref": "trigger"
        }
       },
+      "inputExpr": [
+       "step",
+       "r1"
+      ],
       "outputVar": "r2",
       "options": {
        "retries": 2,
@@ -836,6 +1330,36 @@
        ]
       },
       "outputVar": "active",
+      "expr": [
+       "call",
+       "filter",
+       [
+        "data",
+        "users"
+       ],
+       [
+        "lambda",
+        [
+         "u"
+        ],
+        [
+         "&&",
+         [
+          "item",
+          "u",
+          "active"
+         ],
+         [
+          "!",
+          [
+           "item",
+           "u",
+           "gone"
+          ]
+         ]
+        ]
+       ]
+      ],
       "next": "step_3"
      },
      "step_3": {
@@ -849,6 +1373,25 @@
        "expression": "u.ok"
       },
       "outputVar": "any1",
+      "expr": [
+       "call",
+       "some",
+       [
+        "data",
+        "users"
+       ],
+       [
+        "lambda",
+        [
+         "u"
+        ],
+        [
+         "item",
+         "u",
+         "ok"
+        ]
+       ]
+      ],
       "next": "step_4"
      },
      "step_4": {
@@ -871,12 +1414,43 @@
        ]
       },
       "outputVar": "all1",
+      "expr": [
+       "call",
+       "every",
+       [
+        "data",
+        "users"
+       ],
+       [
+        "lambda",
+        [
+         "u"
+        ],
+        [
+         "||",
+         [
+          "item",
+          "u",
+          "ok"
+         ],
+         [
+          "item",
+          "u",
+          "fine"
+         ]
+        ]
+       ]
+      ],
       "next": "step_5"
      },
      "step_5": {
       "nodeId": "step_5",
       "flow": "switch",
       "expression": "data.kind",
+      "expr": [
+       "data",
+       "kind"
+      ],
       "cases": [
        {
         "value": "a",
@@ -894,6 +1468,7 @@
       "nodeId": "sa",
       "rpcName": "rpcA",
       "stepName": "sa",
+      "stepNameExpr": "sa",
       "next": "step_6",
       "input": {
        "v": {
@@ -901,6 +1476,17 @@
         "path": "id"
        }
       },
+      "inputExpr": [
+       "obj",
+       [
+        "v",
+        [
+         "step",
+         "r1",
+         "id"
+        ]
+       ]
+      ],
       "stepHash": "32f867df4c1c"
      },
      "step_5_case1_0": {
@@ -908,13 +1494,18 @@
       "flow": "set",
       "variable": "count",
       "value": 1,
+      "expr": 1,
       "next": "step_6"
      },
      "sd": {
       "nodeId": "sd",
       "rpcName": "rpcD",
       "stepName": "sd",
+      "stepNameExpr": "sd",
       "next": "step_6",
+      "inputExpr": [
+       "obj"
+      ],
       "stepHash": "a064619ec37e"
      },
      "step_6": {
@@ -926,6 +1517,10 @@
          "type": "simple",
          "expression": "data.x"
         },
+        "conditionExpr": [
+         "data",
+         "x"
+        ],
         "entry": "step_6_branch0_0"
        },
        {
@@ -933,6 +1528,10 @@
          "type": "simple",
          "expression": "data.y"
         },
+        "conditionExpr": [
+         "data",
+         "y"
+        ],
         "entry": "step_6_branch1_0"
        }
       ],
@@ -943,12 +1542,14 @@
       "nodeId": "step_6_branch0_0",
       "flow": "suspend",
       "reason": "wait here",
+      "stepNameExpr": "wait here",
       "next": "step_7"
      },
      "step_6_branch1_0": {
       "nodeId": "step_6_branch1_0",
       "flow": "milestone",
       "reason": "m1",
+      "stepNameExpr": "m1",
       "next": "step_7"
      },
      "z": {
@@ -956,6 +1557,7 @@
       "flow": "sleep",
       "stepName": "z",
       "duration": "2m",
+      "stepNameExpr": "z",
       "next": "step_7"
      },
      "step_7": {
@@ -964,6 +1566,9 @@
       "reason": "ok?",
       "outputVar": "approval",
       "expiry": "1d",
+      "stepNameExpr": "ok?",
+      "approversExpr": "admin",
+      "expiryExpr": "1d",
       "next": "step_8"
      },
      "step_8": {
@@ -973,31 +1578,46 @@
       "itemVar": "it",
       "mode": "parallel",
       "childEntry": "each",
+      "sourceExpr": [
+       "data",
+       "items"
+      ],
       "next": "step_9"
      },
      "each": {
       "nodeId": "each",
       "rpcName": "rpcEach",
       "stepName": "each",
-      "next": "pause",
+      "stepNameExpr": "each",
       "input": {
        "id": {
         "$ref": "$item",
         "path": "id"
        },
        "c": {
-        "$ref": "trigger",
-        "path": "count"
+        "$state": "count"
        }
       },
+      "inputExpr": [
+       "obj",
+       [
+        "id",
+        [
+         "item",
+         "it",
+         "id"
+        ]
+       ],
+       [
+        "c",
+        [
+         "state",
+         "count"
+        ]
+       ]
+      ],
       "outputVar": "q",
       "stepHash": "02d88dc3ab0d"
-     },
-     "pause": {
-      "nodeId": "pause",
-      "flow": "sleep",
-      "stepName": "pause",
-      "duration": 10
      },
      "step_9": {
       "nodeId": "step_9",
@@ -1007,25 +1627,67 @@
       "mode": "sequential",
       "childEntry": "seq",
       "timeBetween": "7ms",
+      "sourceExpr": [
+       "data",
+       "users"
+      ],
       "next": "step_10"
      },
      "seq": {
       "nodeId": "seq",
       "rpcName": "rpcSeq",
       "stepName": "seq",
+      "stepNameExpr": "seq",
+      "next": "step_9_item_1",
       "input": {
        "u": {
         "$ref": "$item",
         "path": "u"
        }
       },
+      "inputExpr": [
+       "obj",
+       [
+        "u",
+        [
+         "item",
+         "u"
+        ]
+       ]
+      ],
       "stepHash": "532ee976ed0a"
+     },
+     "step_9_item_1": {
+      "nodeId": "step_9_item_1",
+      "flow": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "u.ok"
+        },
+        "conditionExpr": [
+         "item",
+         "u",
+         "ok"
+        ],
+        "entry": "g"
+       }
+      ]
+     },
+     "g": {
+      "nodeId": "g",
+      "flow": "sleep",
+      "stepName": "g",
+      "duration": 7,
+      "stepNameExpr": "g"
      },
      "step_10": {
       "nodeId": "step_10",
       "flow": "set",
       "variable": "name",
       "value": "y",
+      "expr": "y",
       "next": "step_11"
      },
      "step_11": {
@@ -1033,6 +1695,10 @@
       "flow": "set",
       "variable": "flag",
       "expression": "data.f",
+      "expr": [
+       "data",
+       "f"
+      ],
       "next": "step_12"
      },
      "step_12": {
@@ -1040,6 +1706,10 @@
       "flow": "set",
       "variable": "count",
       "expression": "data.cnt",
+      "expr": [
+       "data",
+       "cnt"
+      ],
       "next": "step_13"
      },
      "step_13": {
@@ -1051,6 +1721,10 @@
          "type": "simple",
          "expression": "data.cancel"
         },
+        "conditionExpr": [
+         "data",
+         "cancel"
+        ],
         "entry": "step_13_branch0_0"
        }
       ],
@@ -1101,13 +1775,78 @@
       },
       "spread": [
        "r1"
+      ],
+      "outputExpr": [
+       "obj",
+       [
+        "r1",
+        [
+         "step",
+         "r1"
+        ]
+       ],
+       [
+        "n",
+        [
+         "step",
+         "r2",
+         "name"
+        ]
+       ],
+       [
+        "count",
+        [
+         "state",
+         "count"
+        ]
+       ],
+       [
+        "name",
+        [
+         "state",
+         "name"
+        ]
+       ],
+       [
+        "lit",
+        5
+       ],
+       [
+        "d",
+        [
+         "data",
+         "zzz"
+        ]
+       ],
+       [
+        "tpl",
+        "a"
+       ],
+       [
+        "ex",
+        [
+         "+",
+         [
+          "data",
+          "a"
+         ],
+         1
+        ]
+       ],
+       [
+        "...",
+        [
+         "step",
+         "r1"
+        ]
+       ]
       ]
      }
     },
     "entryNodeIds": [
      "s1"
     ],
-    "graphHash": "6514e1ac3410",
+    "graphHash": "47192330e508",
     "deterministic": false
    },
    "wfB": {
@@ -1128,12 +1867,16 @@
       "nodeId": "a",
       "rpcName": "ra",
       "stepName": "a",
+      "stepNameExpr": "a",
       "next": "b",
       "input": {
        "$passthrough": {
         "$ref": "trigger"
        }
       },
+      "inputExpr": [
+       "data"
+      ],
       "outputVar": "a",
       "stepHash": "bfc622d4a6d4"
      },
@@ -1141,11 +1884,15 @@
       "nodeId": "b",
       "rpcName": "rb",
       "stepName": "b",
+      "stepNameExpr": "b",
       "input": {
        "$passthrough": {
         "$ref": "trigger"
        }
       },
+      "inputExpr": [
+       "data"
+      ],
       "outputVar": "b",
       "stepHash": "1f867faa1c89"
      },
@@ -1155,13 +1902,17 @@
       "outputs": {},
       "spread": [
        "a"
+      ],
+      "outputExpr": [
+       "step",
+       "a"
       ]
      }
     },
     "entryNodeIds": [
      "step_0"
     ],
-    "graphHash": "f9f1df8cd2e8",
+    "graphHash": "3bfda9dac1cb",
     "deterministic": true,
     "plannedSteps": [
      {
@@ -1181,7 +1932,11 @@
       "nodeId": "s",
       "rpcName": "rr",
       "stepName": "s",
+      "stepNameExpr": "s",
       "next": "inl",
+      "inputExpr": [
+       "obj"
+      ],
       "outputVar": "r",
       "stepHash": "05d8bd490f04"
      },
@@ -1200,19 +1955,29 @@
       "flow": "sleep",
       "stepName": "z${data.x}",
       "duration": 0,
+      "stepNameExpr": [
+       "tpl",
+       "z",
+       [
+        "data",
+        "x"
+       ],
+       ""
+      ],
       "next": "y"
      },
      "y": {
       "nodeId": "y",
       "flow": "sleep",
       "stepName": "y",
-      "duration": "abc"
+      "duration": "abc",
+      "stepNameExpr": "y"
      }
     },
     "entryNodeIds": [
      "s"
     ],
-    "graphHash": "94db543edcbb"
+    "graphHash": "5a0b4d262419"
    },
    "scn": {
     "name": "scn",
@@ -1229,11 +1994,19 @@
       "rpcName": "giveFn",
       "stepName": "g1",
       "scenarioStepPhase": "given",
+      "stepNameExpr": "g1",
       "next": "w1",
       "virtualUser": "alice",
       "input": {
        "a": 1
       },
+      "inputExpr": [
+       "obj",
+       [
+        "a",
+        1
+       ]
+      ],
       "outputVar": "g",
       "stepHash": "5d3b23b7d7bc"
      },
@@ -1242,12 +2015,17 @@
       "rpcName": "whenFn",
       "stepName": "w1",
       "scenarioStepPhase": "when",
+      "stepNameExpr": "w1",
       "next": "t1",
       "input": {
        "$passthrough": {
         "$ref": "trigger"
        }
       },
+      "inputExpr": [
+       "step",
+       "g"
+      ],
       "stepHash": "d2a9f6068a76"
      },
      "t1": {
@@ -1255,22 +2033,30 @@
       "rpcName": "thenFn",
       "stepName": "t1",
       "scenarioStepPhase": "then",
+      "stepNameExpr": "t1",
       "next": "ee",
+      "inputExpr": [
+       "obj"
+      ],
       "stepHash": "fc2637b32d53"
      },
      "ee": {
       "nodeId": "ee",
       "rpcName": "eeFn",
       "stepName": "ee",
+      "stepNameExpr": "ee",
       "virtualUser": "carol",
       "expectEventually": true,
+      "inputExpr": [
+       "obj"
+      ],
       "stepHash": "9aeb6a4710e0"
      }
     },
     "entryNodeIds": [
      "g1"
     ],
-    "graphHash": "52166c9478bc"
+    "graphHash": "6575a5d9e4d2"
    }
   },
   "graphFiles": [
@@ -1310,7 +2096,7 @@
   {
    "level": "critical",
    "code": "PKU641",
-   "message": "Workflow 'wfC' does not conform to DSL workflow rules:\n- The for-of loop 'for (const i of [1,2,3]) { await workflow.do('x', 'y', {}) }' can't be expressed in a DSL workflow — its iterable must be a data array (an identifier or field like 'data.items'), not a computed/inline iterable such as '[...Array(n).keys()]'. Use pikkuWorkflowComplexFunc for a control-flow/counting loop, or iterate over a real input array.\n- Destructuring a step result is not supported in DSL workflows. Assign it to a variable first (e.g. `const result = await workflow.do(...)`) and read its properties.\n- Variable declaration 'inner' inside block is not supported in DSL workflows. Move all let/const declarations to the top level.\n- A single declaration statement may only declare one variable in DSL workflows. Split 'let a1 = 1, b1 = 2' into separate statements."
+   "message": "Workflow 'wfC' does not conform to DSL workflow rules:\n- The for-of loop 'for (const i of [1,2,3]) { await workflow.do('x', 'y', {}) }' can't be expressed in a DSL workflow \u2014 its iterable must be a data array (an identifier or field like 'data.items'), not a computed/inline iterable such as '[...Array(n).keys()]'. Use pikkuWorkflowComplexFunc for a control-flow/counting loop, or iterate over a real input array.\n- Destructuring a step result is not supported in DSL workflows. Assign it to a variable first (e.g. `const result = await workflow.do(...)`) and read its properties.\n- Variable declaration 'inner' inside block is not supported in DSL workflows. Move all let/const declarations to the top level.\n- A single declaration statement may only declare one variable in DSL workflows. Split 'let a1 = 1, b1 = 2' into separate statements."
   },
   {
    "level": "critical",

@@ -1,0 +1,1075 @@
+{
+ "workflows": {
+  "meta": {
+   "partialCancellation": {
+    "pikkuFuncId": "partialCancellation",
+    "name": "partialCancellation",
+    "steps": [
+     {
+      "type": "rpc",
+      "stepName": "Get order",
+      "stepNameExpr": "Get order",
+      "rpcName": "orderGet",
+      "outputVar": "order",
+      "inputs": {
+       "orderId": {
+        "from": "input",
+        "path": "orderId"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "orderId",
+        [
+         "data",
+         "orderId"
+        ]
+       ]
+      ]
+     },
+     {
+      "type": "filter",
+      "sourceVar": "order.items",
+      "itemVar": "item",
+      "condition": {
+       "type": "simple",
+       "expression": "data.itemsToCancel.includes(item.productId)"
+      },
+      "outputVar": "cancelledItems",
+      "expr": [
+       "call",
+       "filter",
+       [
+        "step",
+        "order",
+        "items"
+       ],
+       [
+        "lambda",
+        [
+         "item"
+        ],
+        [
+         "call",
+         "includes",
+         [
+          "data",
+          "itemsToCancel"
+         ],
+         [
+          "item",
+          "item",
+          "productId"
+         ]
+        ]
+       ]
+      ]
+     },
+     {
+      "type": "set",
+      "variable": "tax",
+      "expression": "order.total * 0.2",
+      "expr": [
+       "*",
+       [
+        "step",
+        "order",
+        "total"
+       ],
+       0.2
+      ]
+     },
+     {
+      "type": "set",
+      "variable": "summary",
+      "expression": "{ id: data.orderId, tax }",
+      "expr": [
+       "obj",
+       [
+        "id",
+        [
+         "data",
+         "orderId"
+        ]
+       ],
+       [
+        "tax",
+        [
+         "state",
+         "tax"
+        ]
+       ]
+      ]
+     },
+     {
+      "type": "fanout",
+      "sourceVar": "cancelledItems",
+      "itemVar": "item",
+      "mode": "sequential",
+      "body": [
+       {
+        "type": "set",
+        "variable": "refundAmount",
+        "expr": [
+         "+",
+         [
+          "state",
+          "refundAmount"
+         ],
+         [
+          "*",
+          [
+           "item",
+           "item",
+           "price"
+          ],
+          [
+           "item",
+           "item",
+           "quantity"
+          ]
+         ]
+        ]
+       },
+       {
+        "type": "set",
+        "variable": "itemsCancelled",
+        "expr": [
+         "arr",
+         [
+          "...",
+          [
+           "state",
+           "itemsCancelled"
+          ]
+         ],
+         [
+          "item",
+          "item",
+          "productId"
+         ]
+        ]
+       },
+       {
+        "type": "set",
+        "variable": "attempts",
+        "expr": [
+         "+",
+         [
+          "state",
+          "attempts"
+         ],
+         1
+        ]
+       },
+       {
+        "type": "branch",
+        "branches": [
+         {
+          "condition": {
+           "type": "simple",
+           "expression": "item.restock"
+          },
+          "conditionExpr": [
+           "item",
+           "item",
+           "restock"
+          ],
+          "steps": [
+           {
+            "type": "rpc",
+            "stepName": "Release ${item.productId}",
+            "stepNameExpr": [
+             "tpl",
+             "Release ",
+             [
+              "item",
+              "item",
+              "productId"
+             ],
+             ""
+            ],
+            "rpcName": "inventoryRelease",
+            "inputs": {
+             "reservationId": {
+              "from": "template",
+              "parts": [
+               "res-",
+               "-",
+               ""
+              ],
+              "expressions": [
+               {
+                "from": "input",
+                "path": "orderId"
+               },
+               {
+                "from": "item",
+                "path": "productId"
+               }
+              ]
+             }
+            },
+            "inputExpr": [
+             "obj",
+             [
+              "reservationId",
+              [
+               "tpl",
+               "res-",
+               [
+                "data",
+                "orderId"
+               ],
+               "-",
+               [
+                "item",
+                "item",
+                "productId"
+               ],
+               ""
+              ]
+             ]
+            ]
+           }
+          ]
+         }
+        ],
+        "elseSteps": [
+         {
+          "type": "set",
+          "variable": "summary",
+          "expr": [
+           "assoc",
+           [
+            "state",
+            "summary"
+           ],
+           [
+            "id"
+           ],
+           [
+            "item",
+            "item",
+            "productId"
+           ]
+          ]
+         }
+        ]
+       },
+       {
+        "type": "fanout",
+        "sourceVar": "item.units",
+        "itemVar": "unit",
+        "mode": "sequential",
+        "body": [
+         {
+          "type": "set",
+          "variable": "refundAmount",
+          "expr": [
+           "-",
+           [
+            "state",
+            "refundAmount"
+           ],
+           [
+            "item",
+            "unit",
+            "fee"
+           ]
+          ]
+         }
+        ],
+        "sourceExpr": [
+         "item",
+         "item",
+         "units"
+        ]
+       }
+      ],
+      "sourceExpr": [
+       "step",
+       "cancelledItems"
+      ]
+     },
+     {
+      "type": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "refundAmount > 0"
+        },
+        "conditionExpr": [
+         ">",
+         [
+          "state",
+          "refundAmount"
+         ],
+         0
+        ],
+        "steps": [
+         {
+          "type": "rpc",
+          "stepName": "Process partial refund",
+          "stepNameExpr": "Process partial refund",
+          "rpcName": "paymentRefund",
+          "inputs": {
+           "paymentId": {
+            "from": "template",
+            "parts": [
+             "payment-",
+             ""
+            ],
+            "expressions": [
+             {
+              "from": "input",
+              "path": "orderId"
+             }
+            ]
+           },
+           "amount": {
+            "from": "stateVar",
+            "name": "refundAmount"
+           },
+           "reason": {
+            "from": "input",
+            "path": "reason"
+           }
+          },
+          "inputExpr": [
+           "obj",
+           [
+            "paymentId",
+            [
+             "tpl",
+             "payment-",
+             [
+              "data",
+              "orderId"
+             ],
+             ""
+            ]
+           ],
+           [
+            "amount",
+            [
+             "state",
+             "refundAmount"
+            ]
+           ],
+           [
+            "reason",
+            [
+             "data",
+             "reason"
+            ]
+           ],
+           [
+            "net",
+            [
+             "-",
+             [
+              "state",
+              "refundAmount"
+             ],
+             [
+              "state",
+              "tax"
+             ]
+            ]
+           ]
+          ]
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "sleep",
+      "stepName": "Cool off",
+      "duration": "",
+      "expression": "data.coolOff",
+      "durationExpr": [
+       "data",
+       "coolOff"
+      ],
+      "stepNameExpr": "Cool off"
+     },
+     {
+      "type": "fanout",
+      "sourceVar": "data.recipients",
+      "itemVar": "to",
+      "mode": "parallel",
+      "body": [
+       {
+        "type": "rpc",
+        "stepName": "Notify ${to}",
+        "stepNameExpr": [
+         "tpl",
+         "Notify ",
+         [
+          "item",
+          "to"
+         ],
+         ""
+        ],
+        "rpcName": "emailSend",
+        "inputs": {
+         "to": {
+          "from": "item",
+          "path": "to"
+         }
+        },
+        "inputExpr": [
+         "obj",
+         [
+          "to",
+          [
+           "item",
+           "to"
+          ]
+         ]
+        ]
+       }
+      ],
+      "sourceExpr": [
+       "data",
+       "recipients"
+      ]
+     },
+     {
+      "type": "return",
+      "outputs": {
+       "refundAmount": {
+        "from": "stateVar",
+        "name": "refundAmount"
+       },
+       "itemsCancelled": {
+        "from": "stateVar",
+        "name": "itemsCancelled"
+       },
+       "done": {
+        "from": "expression",
+        "expression": "refundAmount > 0 && data.notify"
+       }
+      },
+      "outputExpr": [
+       "obj",
+       [
+        "refundAmount",
+        [
+         "state",
+         "refundAmount"
+        ]
+       ],
+       [
+        "itemsCancelled",
+        [
+         "state",
+         "itemsCancelled"
+        ]
+       ],
+       [
+        "done",
+        [
+         "&&",
+         [
+          ">",
+          [
+           "state",
+           "refundAmount"
+          ],
+          0
+         ],
+         [
+          "data",
+          "notify"
+         ]
+        ]
+       ]
+      ]
+     }
+    ],
+    "context": {
+     "itemsCancelled": {
+      "type": "array",
+      "default": []
+     },
+     "refundAmount": {
+      "type": "number",
+      "default": 0
+     },
+     "attempts": {
+      "type": "number",
+      "default": 0
+     }
+    },
+    "dsl": true
+   }
+  },
+  "files": [
+   [
+    "partialCancellation",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "partialCancellation"
+    }
+   ]
+  ],
+  "graphMeta": {
+   "partialCancellation": {
+    "name": "partialCancellation",
+    "pikkuFuncId": "partialCancellation",
+    "source": "dsl",
+    "context": {
+     "itemsCancelled": {
+      "type": "array",
+      "default": []
+     },
+     "refundAmount": {
+      "type": "number",
+      "default": 0
+     },
+     "attempts": {
+      "type": "number",
+      "default": 0
+     }
+    },
+    "nodes": {
+     "Get order": {
+      "nodeId": "Get order",
+      "rpcName": "orderGet",
+      "stepName": "Get order",
+      "stepNameExpr": "Get order",
+      "next": "step_1",
+      "input": {
+       "orderId": {
+        "$ref": "trigger",
+        "path": "orderId"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "orderId",
+        [
+         "data",
+         "orderId"
+        ]
+       ]
+      ],
+      "outputVar": "order",
+      "stepHash": "02a4465996e9"
+     },
+     "step_1": {
+      "nodeId": "step_1",
+      "flow": "filter",
+      "sourceVar": "order.items",
+      "itemVar": "item",
+      "condition": {
+       "type": "simple",
+       "expression": "data.itemsToCancel.includes(item.productId)"
+      },
+      "outputVar": "cancelledItems",
+      "expr": [
+       "call",
+       "filter",
+       [
+        "step",
+        "order",
+        "items"
+       ],
+       [
+        "lambda",
+        [
+         "item"
+        ],
+        [
+         "call",
+         "includes",
+         [
+          "data",
+          "itemsToCancel"
+         ],
+         [
+          "item",
+          "item",
+          "productId"
+         ]
+        ]
+       ]
+      ],
+      "next": "step_2"
+     },
+     "step_2": {
+      "nodeId": "step_2",
+      "flow": "set",
+      "variable": "tax",
+      "expression": "order.total * 0.2",
+      "expr": [
+       "*",
+       [
+        "step",
+        "order",
+        "total"
+       ],
+       0.2
+      ],
+      "next": "step_3"
+     },
+     "step_3": {
+      "nodeId": "step_3",
+      "flow": "set",
+      "variable": "summary",
+      "expression": "{ id: data.orderId, tax }",
+      "expr": [
+       "obj",
+       [
+        "id",
+        [
+         "data",
+         "orderId"
+        ]
+       ],
+       [
+        "tax",
+        [
+         "state",
+         "tax"
+        ]
+       ]
+      ],
+      "next": "step_4"
+     },
+     "step_4": {
+      "nodeId": "step_4",
+      "flow": "fanout",
+      "sourceVar": "cancelledItems",
+      "itemVar": "item",
+      "mode": "sequential",
+      "childEntry": "step_4_item_0",
+      "sourceExpr": [
+       "step",
+       "cancelledItems"
+      ],
+      "next": "step_5"
+     },
+     "step_4_item_0": {
+      "nodeId": "step_4_item_0",
+      "flow": "set",
+      "variable": "refundAmount",
+      "expr": [
+       "+",
+       [
+        "state",
+        "refundAmount"
+       ],
+       [
+        "*",
+        [
+         "item",
+         "item",
+         "price"
+        ],
+        [
+         "item",
+         "item",
+         "quantity"
+        ]
+       ]
+      ],
+      "next": "step_4_item_1"
+     },
+     "step_4_item_1": {
+      "nodeId": "step_4_item_1",
+      "flow": "set",
+      "variable": "itemsCancelled",
+      "expr": [
+       "arr",
+       [
+        "...",
+        [
+         "state",
+         "itemsCancelled"
+        ]
+       ],
+       [
+        "item",
+        "item",
+        "productId"
+       ]
+      ],
+      "next": "step_4_item_2"
+     },
+     "step_4_item_2": {
+      "nodeId": "step_4_item_2",
+      "flow": "set",
+      "variable": "attempts",
+      "expr": [
+       "+",
+       [
+        "state",
+        "attempts"
+       ],
+       1
+      ],
+      "next": "step_4_item_3"
+     },
+     "step_4_item_3": {
+      "nodeId": "step_4_item_3",
+      "flow": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "item.restock"
+        },
+        "conditionExpr": [
+         "item",
+         "item",
+         "restock"
+        ],
+        "entry": "Release ${item.productId}"
+       }
+      ],
+      "elseEntry": "step_4_item_3_else_0",
+      "next": "step_4_item_4"
+     },
+     "Release ${item.productId}": {
+      "nodeId": "Release ${item.productId}",
+      "rpcName": "inventoryRelease",
+      "stepName": "Release ${item.productId}",
+      "stepNameExpr": [
+       "tpl",
+       "Release ",
+       [
+        "item",
+        "item",
+        "productId"
+       ],
+       ""
+      ],
+      "next": "step_4_item_4",
+      "input": {
+       "reservationId": {
+        "$template": {
+         "parts": [
+          "res-",
+          "-",
+          ""
+         ],
+         "expressions": [
+          {
+           "$ref": "trigger",
+           "path": "orderId"
+          },
+          {
+           "$ref": "$item",
+           "path": "productId"
+          }
+         ]
+        }
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "reservationId",
+        [
+         "tpl",
+         "res-",
+         [
+          "data",
+          "orderId"
+         ],
+         "-",
+         [
+          "item",
+          "item",
+          "productId"
+         ],
+         ""
+        ]
+       ]
+      ],
+      "stepHash": "112bb0368fae"
+     },
+     "step_4_item_3_else_0": {
+      "nodeId": "step_4_item_3_else_0",
+      "flow": "set",
+      "variable": "summary",
+      "expr": [
+       "assoc",
+       [
+        "state",
+        "summary"
+       ],
+       [
+        "id"
+       ],
+       [
+        "item",
+        "item",
+        "productId"
+       ]
+      ],
+      "next": "step_4_item_4"
+     },
+     "step_4_item_4": {
+      "nodeId": "step_4_item_4",
+      "flow": "fanout",
+      "sourceVar": "item.units",
+      "itemVar": "unit",
+      "mode": "sequential",
+      "childEntry": "step_4_item_4_item_0",
+      "sourceExpr": [
+       "item",
+       "item",
+       "units"
+      ]
+     },
+     "step_4_item_4_item_0": {
+      "nodeId": "step_4_item_4_item_0",
+      "flow": "set",
+      "variable": "refundAmount",
+      "expr": [
+       "-",
+       [
+        "state",
+        "refundAmount"
+       ],
+       [
+        "item",
+        "unit",
+        "fee"
+       ]
+      ]
+     },
+     "step_5": {
+      "nodeId": "step_5",
+      "flow": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "refundAmount > 0"
+        },
+        "conditionExpr": [
+         ">",
+         [
+          "state",
+          "refundAmount"
+         ],
+         0
+        ],
+        "entry": "Process partial refund"
+       }
+      ],
+      "next": "Cool off"
+     },
+     "Process partial refund": {
+      "nodeId": "Process partial refund",
+      "rpcName": "paymentRefund",
+      "stepName": "Process partial refund",
+      "stepNameExpr": "Process partial refund",
+      "next": "Cool off",
+      "input": {
+       "paymentId": {
+        "$template": {
+         "parts": [
+          "payment-",
+          ""
+         ],
+         "expressions": [
+          {
+           "$ref": "trigger",
+           "path": "orderId"
+          }
+         ]
+        }
+       },
+       "amount": {
+        "$state": "refundAmount"
+       },
+       "reason": {
+        "$ref": "trigger",
+        "path": "reason"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "paymentId",
+        [
+         "tpl",
+         "payment-",
+         [
+          "data",
+          "orderId"
+         ],
+         ""
+        ]
+       ],
+       [
+        "amount",
+        [
+         "state",
+         "refundAmount"
+        ]
+       ],
+       [
+        "reason",
+        [
+         "data",
+         "reason"
+        ]
+       ],
+       [
+        "net",
+        [
+         "-",
+         [
+          "state",
+          "refundAmount"
+         ],
+         [
+          "state",
+          "tax"
+         ]
+        ]
+       ]
+      ],
+      "stepHash": "99a174b2b730"
+     },
+     "Cool off": {
+      "nodeId": "Cool off",
+      "flow": "sleep",
+      "stepName": "Cool off",
+      "duration": "",
+      "expression": "data.coolOff",
+      "durationExpr": [
+       "data",
+       "coolOff"
+      ],
+      "stepNameExpr": "Cool off",
+      "next": "step_7"
+     },
+     "step_7": {
+      "nodeId": "step_7",
+      "flow": "fanout",
+      "sourceVar": "data.recipients",
+      "itemVar": "to",
+      "mode": "parallel",
+      "childEntry": "Notify ${to}",
+      "sourceExpr": [
+       "data",
+       "recipients"
+      ],
+      "next": "step_8"
+     },
+     "Notify ${to}": {
+      "nodeId": "Notify ${to}",
+      "rpcName": "emailSend",
+      "stepName": "Notify ${to}",
+      "stepNameExpr": [
+       "tpl",
+       "Notify ",
+       [
+        "item",
+        "to"
+       ],
+       ""
+      ],
+      "input": {
+       "to": {
+        "$ref": "$item",
+        "path": "to"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        [
+         "item",
+         "to"
+        ]
+       ]
+      ],
+      "stepHash": "ec16801f1b53"
+     },
+     "step_8": {
+      "nodeId": "step_8",
+      "flow": "return",
+      "outputs": {
+       "refundAmount": {
+        "from": "stateVar",
+        "name": "refundAmount"
+       },
+       "itemsCancelled": {
+        "from": "stateVar",
+        "name": "itemsCancelled"
+       },
+       "done": {
+        "from": "expression",
+        "expression": "refundAmount > 0 && data.notify"
+       }
+      },
+      "outputExpr": [
+       "obj",
+       [
+        "refundAmount",
+        [
+         "state",
+         "refundAmount"
+        ]
+       ],
+       [
+        "itemsCancelled",
+        [
+         "state",
+         "itemsCancelled"
+        ]
+       ],
+       [
+        "done",
+        [
+         "&&",
+         [
+          ">",
+          [
+           "state",
+           "refundAmount"
+          ],
+          0
+         ],
+         [
+          "data",
+          "notify"
+         ]
+        ]
+       ]
+      ]
+     }
+    },
+    "entryNodeIds": [
+     "Get order"
+    ],
+    "graphHash": "f814e77a6628",
+    "deterministic": false
+   }
+  },
+  "graphFiles": [],
+  "featureFiles": [],
+  "invokedWorkflows": []
+ },
+ "invokedFunctions": [
+  "orderGet",
+  "inventoryRelease",
+  "paymentRefund",
+  "emailSend"
+ ],
+ "diagnostics": []
+}

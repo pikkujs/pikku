@@ -26,7 +26,7 @@ export const wfA = pikkuWorkflowFunc({
     }
     if (data.x) { await workflow.suspend('wait here') } else if (data.y) { await workflow.milestone('m1') } else await workflow.sleep('z', '2m')
     const approval = await workflow.approval('ok?', { expiry: '1d', approvers: 'admin', approverScope: 'ops' })
-    await Promise.all(data.items.map(async (it: any) => { const q = await workflow.do('each', 'rpcEach', { id: it.id, c: count }); await workflow.sleep('pause', 10) }))
+    await Promise.all(data.items.map(async (it: any) => { const q = await workflow.do('each', 'rpcEach', { id: it.id, c: count }) }))
     for (const u of data.users) { await workflow.do('seq', 'rpcSeq', { u }); if (u.ok) { await workflow.sleep('g', 7) } }
     name = 'y'
     flag = data.f
