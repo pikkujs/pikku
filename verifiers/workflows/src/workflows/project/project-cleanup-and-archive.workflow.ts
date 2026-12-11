@@ -3,17 +3,15 @@
  * Demonstrates cleaning up pending tasks before archiving
  */
 
-import { pikkuWorkflowComplexFunc } from '#pikku/workflow/pikku-workflow-types.gen.js'
+import { pikkuWorkflowFunc } from '#pikku/workflow/pikku-workflow-types.gen.js'
 
 /**
  * Project cleanup before archive workflow
  *
- * Uses pikkuWorkflowComplexFunc because:
- * - Filter callback to find pending tasks based on runtime status
- * - Dynamic for-of loop over filtered results
- * - Loop iteration count depends on runtime data
+ * Filters the tasks to the pending ones, then loops over the result. The
+ * iteration count depends on runtime data.
  */
-export const projectCleanupAndArchiveWorkflow = pikkuWorkflowComplexFunc<
+export const projectCleanupAndArchiveWorkflow = pikkuWorkflowFunc<
   { projectId: string; completePendingTasks: boolean },
   { archivedAt: string; tasksCompleted: number }
 >({
@@ -28,8 +26,9 @@ export const projectCleanupAndArchiveWorkflow = pikkuWorkflowComplexFunc<
 
     // Step 2: Complete pending tasks if requested
     let tasksCompleted = 0
+    let pendingTasks: typeof tasks.tasks = []
     if (data.completePendingTasks) {
-      const pendingTasks = tasks.tasks.filter((t) => t.status === 'pending')
+      pendingTasks = tasks.tasks.filter((t) => t.status === 'pending')
       for (const task of pendingTasks) {
         await workflow.do(`Complete task ${task.id}`, 'taskUpdate', {
           taskId: task.id,

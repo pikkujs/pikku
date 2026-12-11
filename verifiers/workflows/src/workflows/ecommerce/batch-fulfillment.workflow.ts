@@ -3,12 +3,12 @@
  * Demonstrates fulfilling multiple orders in sequence
  */
 
-import { pikkuWorkflowComplexFunc } from '#pikku/workflow/pikku-workflow-types.gen.js'
+import { pikkuWorkflowFunc } from '#pikku/workflow/pikku-workflow-types.gen.js'
 
 /**
  * Batch fulfillment workflow
  */
-export const batchFulfillmentWorkflow = pikkuWorkflowComplexFunc<
+export const batchFulfillmentWorkflow = pikkuWorkflowFunc<
   { orderIds: string[]; carrier: string },
   { fulfilledOrders: string[]; failedOrders: string[] }
 >({
@@ -18,6 +18,8 @@ export const batchFulfillmentWorkflow = pikkuWorkflowComplexFunc<
   func: async (_services, data, { workflow }) => {
     const fulfilledOrders: string[] = []
     const failedOrders: string[] = []
+    let canFulfill = true
+    let check
 
     for (const orderId of data.orderIds) {
       // Get order
@@ -26,16 +28,18 @@ export const batchFulfillmentWorkflow = pikkuWorkflowComplexFunc<
       })
 
       // Check if order can be fulfilled
-      let canFulfill = true
+      // Stop checking inventory once one item is short
+      canFulfill = true
       for (const item of order.items) {
-        const check = await workflow.do(
-          `Check inventory for ${item.productId} (order ${orderId})`,
-          'inventoryCheck',
-          { productId: item.productId }
-        )
-        if (check.available < item.quantity) {
-          canFulfill = false
-          break
+        if (canFulfill) {
+          check = await workflow.do(
+            `Check inventory for ${item.productId} (order ${orderId})`,
+            'inventoryCheck',
+            { productId: item.productId }
+          )
+          if (check.available < item.quantity) {
+            canFulfill = false
+          }
         }
       }
 

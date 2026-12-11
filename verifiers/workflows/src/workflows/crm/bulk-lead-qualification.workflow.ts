@@ -2,9 +2,9 @@
  * Bulk lead qualification workflow
  */
 
-import { pikkuWorkflowComplexFunc } from '#pikku/workflow/pikku-workflow-types.gen.js'
+import { pikkuWorkflowFunc } from '#pikku/workflow/pikku-workflow-types.gen.js'
 
-export const bulkLeadQualificationWorkflow = pikkuWorkflowComplexFunc<
+export const bulkLeadQualificationWorkflow = pikkuWorkflowFunc<
   { leadIds: string[]; minimumScore: number },
   { qualified: string[]; rejected: string[] }
 >({

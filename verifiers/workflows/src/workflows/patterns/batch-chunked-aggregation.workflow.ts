@@ -1,14 +1,13 @@
 /**
  * Batch aggregation with chunking workflow
  *
- * Note: Uses pikkuWorkflowComplexFunc because Promise.all(chunk.map(...)) pattern
- * is not supported by DSL static analysis. DSL only supports direct workflow.do()
- * calls inside for-of loops, not nested parallel patterns.
+ * Processes each chunk in parallel with Promise.all(chunk.map(...)), one step
+ * per document, then pauses between chunks.
  */
 
-import { pikkuWorkflowComplexFunc } from '#pikku/workflow/pikku-workflow-types.gen.js'
+import { pikkuWorkflowFunc } from '#pikku/workflow/pikku-workflow-types.gen.js'
 
-export const batchChunkedAggregationWorkflow = pikkuWorkflowComplexFunc<
+export const batchChunkedAggregationWorkflow = pikkuWorkflowFunc<
   { documentChunks: string[][] },
   { totalProcessed: number; chunks: number }
 >({

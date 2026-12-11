@@ -4,14 +4,14 @@
  */
 
 import {
-  pikkuWorkflowComplexFunc,
+  pikkuWorkflowFunc,
   WorkflowCancelledException,
 } from '#pikku/workflow/pikku-workflow-types.gen.js'
 
 /**
  * Order fulfillment workflow: get order, check inventory, create shipment
  */
-export const orderFulfillmentWorkflow = pikkuWorkflowComplexFunc<
+export const orderFulfillmentWorkflow = pikkuWorkflowFunc<
   { orderId: string; carrier: string },
   { shipmentId: string; trackingNumber: string; status: string }
 >({

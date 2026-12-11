@@ -2,9 +2,9 @@
  * Bulk contact enrichment workflow
  */
 
-import { pikkuWorkflowComplexFunc } from '#pikku/workflow/pikku-workflow-types.gen.js'
+import { pikkuWorkflowFunc } from '#pikku/workflow/pikku-workflow-types.gen.js'
 
-export const bulkContactEnrichmentWorkflow = pikkuWorkflowComplexFunc<
+export const bulkContactEnrichmentWorkflow = pikkuWorkflowFunc<
   { contactIds: string[] },
   { enrichedCount: number; failedCount: number }
 >({

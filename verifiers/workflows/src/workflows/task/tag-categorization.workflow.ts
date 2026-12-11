@@ -3,12 +3,12 @@
  * Demonstrates categorizing tasks using tags
  */
 
-import { pikkuWorkflowComplexFunc } from '#pikku/workflow/pikku-workflow-types.gen.js'
+import { pikkuWorkflowFunc } from '#pikku/workflow/pikku-workflow-types.gen.js'
 
 /**
  * Tag-based task categorization workflow
  */
-export const tagCategorizationWorkflow = pikkuWorkflowComplexFunc<
+export const tagCategorizationWorkflow = pikkuWorkflowFunc<
   {
     tasks: Array<{
       title: string
@@ -23,6 +23,7 @@ export const tagCategorizationWorkflow = pikkuWorkflowComplexFunc<
   tags: ['task'],
   func: async (_services, data, { workflow }) => {
     const categorizedTasks: Array<{ taskId: string; tags: string[] }> = []
+    let tags: string[] = []
 
     for (const taskData of data.tasks) {
       // Create task
@@ -34,7 +35,7 @@ export const tagCategorizationWorkflow = pikkuWorkflowComplexFunc<
         }
       )
 
-      const tags: string[] = []
+      tags = []
 
       // Add priority tag
       await workflow.do(
