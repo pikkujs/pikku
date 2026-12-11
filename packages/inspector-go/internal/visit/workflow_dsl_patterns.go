@@ -202,6 +202,9 @@ func getSourceText(n *ast.Node) string { return strings.TrimSpace(tsutil.NodeTex
 
 type dslValidationError struct {
 	message string
+	// derived marks an error the extractor reports about something the
+	// validators already refuse; it is dropped when they have said so.
+	derived bool
 }
 
 // syntaxKindName is `ts.SyntaxKind[kind]`: the enum's reverse mapping, where

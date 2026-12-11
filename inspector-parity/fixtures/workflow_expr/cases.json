@@ -1,0 +1,1032 @@
+{
+ "scope": {
+  "data": {
+   "order": {
+    "total": 120,
+    "items": [
+     {
+      "id": "a",
+      "price": 10,
+      "qty": 2,
+      "active": true
+     },
+     {
+      "id": "b",
+      "price": 5,
+      "qty": 1,
+      "active": false
+     }
+    ]
+   },
+   "name": "  Ada ",
+   "vip": true,
+   "n": "42",
+   "x": null,
+   "tags": [
+    "red",
+    "blue"
+   ],
+   "map": {
+    "k1": 1,
+    "k2": 2
+   },
+   "kind": "a"
+  },
+  "state": {
+   "total": 3,
+   "names": [
+    "x"
+   ],
+   "cfg": {
+    "a": {
+     "b": 1
+    }
+   },
+   "label": "L"
+  },
+  "step": {
+   "order": {
+    "id": "o1",
+    "items": [
+     {
+      "id": "a",
+      "price": 10
+     }
+    ],
+    "count": 2
+   }
+  },
+  "item": {
+   "item": {
+    "id": "z",
+    "price": 7,
+    "quantity": 3
+   }
+  }
+ },
+ "kinds": {
+  "data": "the input parameter",
+  "state": [
+   "total",
+   "names",
+   "cfg",
+   "label"
+  ],
+  "step": [
+   "order"
+  ],
+  "item": [
+   "item"
+  ]
+ },
+ "cases": [
+  {
+   "source": "data.order.total",
+   "tree": [
+    "data",
+    "order",
+    "total"
+   ]
+  },
+  {
+   "source": "data",
+   "tree": [
+    "data"
+   ]
+  },
+  {
+   "source": "total",
+   "tree": [
+    "state",
+    "total"
+   ]
+  },
+  {
+   "source": "order.items",
+   "tree": [
+    "step",
+    "order",
+    "items"
+   ]
+  },
+  {
+   "source": "item.price",
+   "tree": [
+    "item",
+    "item",
+    "price"
+   ]
+  },
+  {
+   "source": "data.order.items[0].price",
+   "tree": [
+    "data",
+    "order",
+    "items",
+    0,
+    "price"
+   ]
+  },
+  {
+   "source": "data.tags[1]",
+   "tree": [
+    "data",
+    "tags",
+    1
+   ]
+  },
+  {
+   "source": "data.order.items.length",
+   "tree": [
+    "data",
+    "order",
+    "items",
+    "length"
+   ]
+  },
+  {
+   "source": "names.length",
+   "tree": [
+    "state",
+    "names",
+    "length"
+   ]
+  },
+  {
+   "source": "total + 1",
+   "tree": [
+    "+",
+    [
+     "state",
+     "total"
+    ],
+    1
+   ]
+  },
+  {
+   "source": "total - 1",
+   "tree": [
+    "-",
+    [
+     "state",
+     "total"
+    ],
+    1
+   ]
+  },
+  {
+   "source": "total * item.quantity",
+   "tree": [
+    "*",
+    [
+     "state",
+     "total"
+    ],
+    [
+     "item",
+     "item",
+     "quantity"
+    ]
+   ]
+  },
+  {
+   "source": "data.order.total / 4",
+   "tree": [
+    "/",
+    [
+     "data",
+     "order",
+     "total"
+    ],
+    4
+   ]
+  },
+  {
+   "source": "data.order.total % 7",
+   "tree": [
+    "%",
+    [
+     "data",
+     "order",
+     "total"
+    ],
+    7
+   ]
+  },
+  {
+   "source": "item.price * item.quantity + total",
+   "tree": [
+    "+",
+    [
+     "*",
+     [
+      "item",
+      "item",
+      "price"
+     ],
+     [
+      "item",
+      "item",
+      "quantity"
+     ]
+    ],
+    [
+     "state",
+     "total"
+    ]
+   ]
+  },
+  {
+   "source": "'a' + total",
+   "tree": [
+    "+",
+    "a",
+    [
+     "state",
+     "total"
+    ]
+   ]
+  },
+  {
+   "source": "-total",
+   "tree": [
+    "neg",
+    [
+     "state",
+     "total"
+    ]
+   ]
+  },
+  {
+   "source": "+data.n",
+   "tree": [
+    "pos",
+    [
+     "data",
+     "n"
+    ]
+   ]
+  },
+  {
+   "source": "!data.vip",
+   "tree": [
+    "!",
+    [
+     "data",
+     "vip"
+    ]
+   ]
+  },
+  {
+   "source": "total === 3",
+   "tree": [
+    "===",
+    [
+     "state",
+     "total"
+    ],
+    3
+   ]
+  },
+  {
+   "source": "total !== 3",
+   "tree": [
+    "!==",
+    [
+     "state",
+     "total"
+    ],
+    3
+   ]
+  },
+  {
+   "source": "total == '3'",
+   "tree": [
+    "==",
+    [
+     "state",
+     "total"
+    ],
+    "3"
+   ]
+  },
+  {
+   "source": "total != 4",
+   "tree": [
+    "!=",
+    [
+     "state",
+     "total"
+    ],
+    4
+   ]
+  },
+  {
+   "source": "total < 4",
+   "tree": [
+    "<",
+    [
+     "state",
+     "total"
+    ],
+    4
+   ]
+  },
+  {
+   "source": "total <= 3",
+   "tree": [
+    "<=",
+    [
+     "state",
+     "total"
+    ],
+    3
+   ]
+  },
+  {
+   "source": "total > 4",
+   "tree": [
+    ">",
+    [
+     "state",
+     "total"
+    ],
+    4
+   ]
+  },
+  {
+   "source": "total >= 3",
+   "tree": [
+    ">=",
+    [
+     "state",
+     "total"
+    ],
+    3
+   ]
+  },
+  {
+   "source": "data.vip && total > 1",
+   "tree": [
+    "&&",
+    [
+     "data",
+     "vip"
+    ],
+    [
+     ">",
+     [
+      "state",
+      "total"
+     ],
+     1
+    ]
+   ]
+  },
+  {
+   "source": "data.x || 'none'",
+   "tree": [
+    "||",
+    [
+     "data",
+     "x"
+    ],
+    "none"
+   ]
+  },
+  {
+   "source": "data.x ?? 'fallback'",
+   "tree": [
+    "??",
+    [
+     "data",
+     "x"
+    ],
+    "fallback"
+   ]
+  },
+  {
+   "source": "data.vip ? 'gold' : 'std'",
+   "tree": [
+    "?:",
+    [
+     "data",
+     "vip"
+    ],
+    "gold",
+    "std"
+   ]
+  },
+  {
+   "source": "data.x?.y",
+   "tree": [
+    "get?",
+    [
+     "data",
+     "x"
+    ],
+    "y"
+   ]
+  },
+  {
+   "source": "data.order?.total",
+   "tree": [
+    "get?",
+    [
+     "data",
+     "order"
+    ],
+    "total"
+   ]
+  },
+  {
+   "source": "data.x?.y.z",
+   "tree": [
+    "get",
+    [
+     "get?",
+     [
+      "data",
+      "x"
+     ],
+     "y"
+    ],
+    "z"
+   ]
+  },
+  {
+   "source": "`id-${order.id}-${total}`",
+   "tree": [
+    "tpl",
+    "id-",
+    [
+     "step",
+     "order",
+     "id"
+    ],
+    "-",
+    [
+     "state",
+     "total"
+    ],
+    ""
+   ]
+  },
+  {
+   "source": "`plain`",
+   "tree": "plain"
+  },
+  {
+   "source": "[1, total, ...names]",
+   "tree": [
+    "arr",
+    1,
+    [
+     "state",
+     "total"
+    ],
+    [
+     "...",
+     [
+      "state",
+      "names"
+     ]
+    ]
+   ]
+  },
+  {
+   "source": "{ a: 1, b: total, ...order }",
+   "tree": [
+    "obj",
+    [
+     "a",
+     1
+    ],
+    [
+     "b",
+     [
+      "state",
+      "total"
+     ]
+    ],
+    [
+     "...",
+     [
+      "step",
+      "order"
+     ]
+    ]
+   ]
+  },
+  {
+   "source": "{ total, label }",
+   "tree": [
+    "obj",
+    [
+     "total",
+     [
+      "state",
+      "total"
+     ]
+    ],
+    [
+     "label",
+     [
+      "state",
+      "label"
+     ]
+    ]
+   ]
+  },
+  {
+   "source": "data.tags.includes('red')",
+   "tree": [
+    "call",
+    "includes",
+    [
+     "data",
+     "tags"
+    ],
+    "red"
+   ]
+  },
+  {
+   "source": "data.name.trim().toLowerCase()",
+   "tree": [
+    "call",
+    "toLowerCase",
+    [
+     "call",
+     "trim",
+     [
+      "data",
+      "name"
+     ]
+    ]
+   ]
+  },
+  {
+   "source": "data.name.startsWith('  A')",
+   "tree": [
+    "call",
+    "startsWith",
+    [
+     "data",
+     "name"
+    ],
+    "  A"
+   ]
+  },
+  {
+   "source": "names.join(',')",
+   "tree": [
+    "call",
+    "join",
+    [
+     "state",
+     "names"
+    ],
+    ","
+   ]
+  },
+  {
+   "source": "data.tags.slice(0, 1)",
+   "tree": [
+    "call",
+    "slice",
+    [
+     "data",
+     "tags"
+    ],
+    0,
+    1
+   ]
+  },
+  {
+   "source": "'a,b'.split(',')",
+   "tree": [
+    "call",
+    "split",
+    "a,b",
+    ","
+   ]
+  },
+  {
+   "source": "data.order.total.toFixed(2)",
+   "tree": [
+    "call",
+    "toFixed",
+    [
+     "data",
+     "order",
+     "total"
+    ],
+    2
+   ]
+  },
+  {
+   "source": "data.name.toUpperCase()",
+   "tree": [
+    "call",
+    "toUpperCase",
+    [
+     "data",
+     "name"
+    ]
+   ]
+  },
+  {
+   "source": "data.tags[0].endsWith('d')",
+   "tree": [
+    "call",
+    "endsWith",
+    [
+     "data",
+     "tags",
+     0
+    ],
+    "d"
+   ]
+  },
+  {
+   "source": "String(total)",
+   "tree": [
+    "fn",
+    "String",
+    [
+     "state",
+     "total"
+    ]
+   ]
+  },
+  {
+   "source": "Number(data.n)",
+   "tree": [
+    "fn",
+    "Number",
+    [
+     "data",
+     "n"
+    ]
+   ]
+  },
+  {
+   "source": "Object.keys(data.map)",
+   "tree": [
+    "fn",
+    "Object.keys",
+    [
+     "data",
+     "map"
+    ]
+   ]
+  },
+  {
+   "source": "Object.values(data.map)",
+   "tree": [
+    "fn",
+    "Object.values",
+    [
+     "data",
+     "map"
+    ]
+   ]
+  },
+  {
+   "source": "Object.entries(data.map)",
+   "tree": [
+    "fn",
+    "Object.entries",
+    [
+     "data",
+     "map"
+    ]
+   ]
+  },
+  {
+   "source": "Math.max(total, 10)",
+   "tree": [
+    "fn",
+    "Math.max",
+    [
+     "state",
+     "total"
+    ],
+    10
+   ]
+  },
+  {
+   "source": "Math.min(total, 1)",
+   "tree": [
+    "fn",
+    "Math.min",
+    [
+     "state",
+     "total"
+    ],
+    1
+   ]
+  },
+  {
+   "source": "Math.round(2.5)",
+   "tree": [
+    "fn",
+    "Math.round",
+    2.5
+   ]
+  },
+  {
+   "source": "Math.floor(2.7)",
+   "tree": [
+    "fn",
+    "Math.floor",
+    2.7
+   ]
+  },
+  {
+   "source": "Math.ceil(2.1)",
+   "tree": [
+    "fn",
+    "Math.ceil",
+    2.1
+   ]
+  },
+  {
+   "source": "Math.abs(-total)",
+   "tree": [
+    "fn",
+    "Math.abs",
+    [
+     "neg",
+     [
+      "state",
+      "total"
+     ]
+    ]
+   ]
+  },
+  {
+   "source": "data.order.items.map((i) => i.id)",
+   "tree": [
+    "call",
+    "map",
+    [
+     "data",
+     "order",
+     "items"
+    ],
+    [
+     "lambda",
+     [
+      "i"
+     ],
+     [
+      "item",
+      "i",
+      "id"
+     ]
+    ]
+   ]
+  },
+  {
+   "source": "data.order.items.filter((i) => i.active && i.price > 1)",
+   "tree": [
+    "call",
+    "filter",
+    [
+     "data",
+     "order",
+     "items"
+    ],
+    [
+     "lambda",
+     [
+      "i"
+     ],
+     [
+      "&&",
+      [
+       "item",
+       "i",
+       "active"
+      ],
+      [
+       ">",
+       [
+        "item",
+        "i",
+        "price"
+       ],
+       1
+      ]
+     ]
+    ]
+   ]
+  },
+  {
+   "source": "data.order.items.some((i) => i.active)",
+   "tree": [
+    "call",
+    "some",
+    [
+     "data",
+     "order",
+     "items"
+    ],
+    [
+     "lambda",
+     [
+      "i"
+     ],
+     [
+      "item",
+      "i",
+      "active"
+     ]
+    ]
+   ]
+  },
+  {
+   "source": "data.order.items.every((i) => i.price > 1)",
+   "tree": [
+    "call",
+    "every",
+    [
+     "data",
+     "order",
+     "items"
+    ],
+    [
+     "lambda",
+     [
+      "i"
+     ],
+     [
+      ">",
+      [
+       "item",
+       "i",
+       "price"
+      ],
+      1
+     ]
+    ]
+   ]
+  },
+  {
+   "source": "data.order.items.find((i) => i.id === 'b')",
+   "tree": [
+    "call",
+    "find",
+    [
+     "data",
+     "order",
+     "items"
+    ],
+    [
+     "lambda",
+     [
+      "i"
+     ],
+     [
+      "===",
+      [
+       "item",
+       "i",
+       "id"
+      ],
+      "b"
+     ]
+    ]
+   ]
+  },
+  {
+   "source": "data.order.items.reduce((sum, i) => sum + i.price * i.qty, 0)",
+   "tree": [
+    "call",
+    "reduce",
+    [
+     "data",
+     "order",
+     "items"
+    ],
+    [
+     "lambda",
+     [
+      "sum",
+      "i"
+     ],
+     [
+      "+",
+      [
+       "item",
+       "sum"
+      ],
+      [
+       "*",
+       [
+        "item",
+        "i",
+        "price"
+       ],
+       [
+        "item",
+        "i",
+        "qty"
+       ]
+      ]
+     ]
+    ],
+    0
+   ]
+  },
+  {
+   "source": "data.order.items.map((i) => ({ id: i.id, cost: i.price * i.qty }))",
+   "tree": [
+    "call",
+    "map",
+    [
+     "data",
+     "order",
+     "items"
+    ],
+    [
+     "lambda",
+     [
+      "i"
+     ],
+     [
+      "obj",
+      [
+       "id",
+       [
+        "item",
+        "i",
+        "id"
+       ]
+      ],
+      [
+       "cost",
+       [
+        "*",
+        [
+         "item",
+         "i",
+         "price"
+        ],
+        [
+         "item",
+         "i",
+         "qty"
+        ]
+       ]
+      ]
+     ]
+    ]
+   ]
+  },
+  {
+   "source": "data.order.items.filter((i) => i.active).map((i) => i.id).join('|')",
+   "tree": [
+    "call",
+    "join",
+    [
+     "call",
+     "map",
+     [
+      "call",
+      "filter",
+      [
+       "data",
+       "order",
+       "items"
+      ],
+      [
+       "lambda",
+       [
+        "i"
+       ],
+       [
+        "item",
+        "i",
+        "active"
+       ]
+      ]
+     ],
+     [
+      "lambda",
+      [
+       "i"
+      ],
+      [
+       "item",
+       "i",
+       "id"
+      ]
+     ]
+    ],
+    "|"
+   ]
+  }
+ ]
+}

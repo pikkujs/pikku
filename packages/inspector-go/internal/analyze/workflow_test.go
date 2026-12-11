@@ -76,12 +76,12 @@ export const onboard = pikkuWorkflowFunc({
 `, false)
 	got := workflowMeta(t, res, "onboard")
 	want := `{"pikkuFuncId":"onboard","name":"onboard","steps":[` +
-		`{"type":"rpc","stepName":"create user","rpcName":"createUser","outputVar":"user","inputs":{"email":{"from":"input","path":"email"},"res":{"from":"literal","value":"r1"}}},` +
-		`{"type":"branch","branches":[{"condition":{"type":"and","conditions":[{"type":"simple","expression":"user.active"},{"type":"simple","expression":"data.notify"}]},"steps":[{"type":"rpc","stepName":"notify","rpcName":"sendEmail","inputs":{"to":{"from":"outputVar","name":"user","path":"email"}},"options":{"retries":3}}]}],"elseSteps":[{"type":"sleep","stepName":"wait","duration":"1h"}]},` +
-		`{"type":"parallel","children":[{"type":"rpc","stepName":"a","rpcName":"stepA","outputVar":"a","inputs":"passthrough"},{"type":"rpc","stepName":"b","rpcName":"stepB","outputVar":"b","inputs":{"msg":{"from":"template","parts":["hi ",""],"expressions":[{"from":"input","path":"name"}]}}}]},` +
-		`{"type":"fanout","sourceVar":"data.ids","itemVar":"id","mode":"sequential","body":[{"type":"rpc","stepName":"per id","rpcName":"handleId","inputs":{"id":{"from":"item","path":"id"}}},{"type":"sleep","stepName":"gap","duration":500}],"timeBetween":"500ms"},` +
-		`{"type":"set","variable":"attempts","value":2},` +
-		`{"type":"return","outputs":{"user":{"from":"outputVar","name":"user"},"a":{"from":"outputVar","name":"a"}}}` +
+		`{"type":"rpc","stepName":"create user","stepNameExpr":"create user","rpcName":"createUser","outputVar":"user","inputs":{"email":{"from":"input","path":"email"},"res":{"from":"literal","value":"r1"}},"inputExpr":["obj",["email",["data","email"]],["res","r1"]]},` +
+		`{"type":"branch","branches":[{"condition":{"type":"and","conditions":[{"type":"simple","expression":"user.active"},{"type":"simple","expression":"data.notify"}]},"conditionExpr":["&&",["step","user","active"],["data","notify"]],"steps":[{"type":"rpc","stepName":"notify","stepNameExpr":"notify","rpcName":"sendEmail","inputs":{"to":{"from":"outputVar","name":"user","path":"email"}},"inputExpr":["obj",["to",["step","user","email"]]],"options":{"retries":3}}]}],"elseSteps":[{"type":"sleep","stepName":"wait","duration":"1h","stepNameExpr":"wait"}]},` +
+		`{"type":"parallel","children":[{"type":"rpc","stepName":"a","stepNameExpr":"a","rpcName":"stepA","outputVar":"a","inputs":"passthrough","inputExpr":["data"]},{"type":"rpc","stepName":"b","stepNameExpr":"b","rpcName":"stepB","outputVar":"b","inputs":{"msg":{"from":"template","parts":["hi ",""],"expressions":[{"from":"input","path":"name"}]}},"inputExpr":["obj",["msg",["tpl","hi ",["data","name"],""]]]}]},` +
+		`{"type":"fanout","sourceVar":"data.ids","itemVar":"id","mode":"sequential","body":[{"type":"rpc","stepName":"per id","stepNameExpr":"per id","rpcName":"handleId","inputs":{"id":{"from":"item","path":"id"}},"inputExpr":["obj",["id",["item","id"]]]},{"type":"sleep","stepName":"gap","duration":500,"stepNameExpr":"gap"}],"timeBetween":"500ms","sourceExpr":["data","ids"]},` +
+		`{"type":"set","variable":"attempts","value":2,"expr":2},` +
+		`{"type":"return","outputs":{"user":{"from":"outputVar","name":"user"},"a":{"from":"outputVar","name":"a"}},"outputExpr":["obj",["user",["step","user"]],["a",["step","a"]]]}` +
 		`],"context":{"attempts":{"type":"number","default":0}},"dsl":true,"title":"Onboard","expose":null,"auth":null}`
 	if got != want {
 		t.Errorf("meta mismatch\n got: %s\nwant: %s", got, want)
@@ -479,7 +479,7 @@ export const destructured = pikkuWorkflowFunc(async ({}: any, data: any, { workf
 `, false)
 	got := workflowMeta(t, res, "gated")
 	for _, want := range []string{
-		`{"type":"approval","reason":"Manager sign-off","outputVar":"decision","approvers":"not-initiator","approverScope":"tests:approve"}`,
+		`{"type":"approval","reason":"Manager sign-off","outputVar":"decision","approvers":"not-initiator","approverScope":"tests:approve","stepNameExpr":"Manager sign-off","approversExpr":"not-initiator"}`,
 		`"type":"branch"`,
 		`{"from":"outputVar","name":"decision","path":"status"}`,
 	} {
