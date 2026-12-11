@@ -3,6 +3,7 @@ declare const pikkuWorkflowComplexFunc: any
 declare const pikkuWorkflowGraph: any
 declare const pikkuScenario: any
 declare class WorkflowCancelledException { constructor(reason: string) }
+export const EdgeDecision = { '~standard': { version: 1, vendor: 'edge', validate: (v: unknown) => ({ value: v }) } }
 const LIST = ['a', 'b']
 const OBJ = { x: 1, y: 'two', z: [1, 2, null, true] }
 const NUM = 0x10
@@ -25,7 +26,7 @@ export const wfA = pikkuWorkflowFunc({
       default: await workflow.do('sd', 'rpcD', {})
     }
     if (data.x) { await workflow.suspend('wait here') } else if (data.y) { await workflow.milestone('m1') } else await workflow.sleep('z', '2m')
-    const approval = await workflow.approval('ok?', { expiry: '1d', approvers: 'admin', approverScope: 'ops' })
+    const approval = await workflow.approval('ok?', { expiry: '1d', approvers: 'admin', approverScope: 'ops', schema: EdgeDecision })
     await Promise.all(data.items.map(async (it: any) => { const q = await workflow.do('each', 'rpcEach', { id: it.id, c: count }) }))
     for (const u of data.users) { await workflow.do('seq', 'rpcSeq', { u }); if (u.ok) { await workflow.sleep('g', 7) } }
     name = 'y'
