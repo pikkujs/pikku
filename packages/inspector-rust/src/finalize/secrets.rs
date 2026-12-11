@@ -111,7 +111,7 @@ pub fn validate_secret_usage(log: &mut Logger, st: &State) {
                 Level::Warn,
                 codes::SECRET_NOT_DECLARED,
                 format!(
-                    "{relative_file} reads {}, which no defineSecret declares. Declare it so it is validated at deploy time and shown to whoever has to provision it.",
+                    "{relative_file} reads {}, which no defineSecret declares. Declare it so it is validated at deploy time and shown to whoever has to provision it. An addon cannot read a secret it has not declared; the app has to lend it with secretGrants.",
                     quote_each(&undeclared).join(", ")
                 ),
             );
