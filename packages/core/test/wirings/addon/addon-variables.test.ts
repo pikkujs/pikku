@@ -1,0 +1,98 @@
+import { beforeEach, describe, test } from 'node:test'
+import assert from 'node:assert/strict'
+
+import { pikkuState, resetPikkuState } from '../../../src/pikku-state.js'
+import { getOrCreatePackageSingletonServices } from '../../../src/wirings/addon/addon-runner.js'
+import { wireAddon } from '../../../src/wirings/addon/wire-addon.js'
+import type { VariablesService } from '../../../src/services/variables-service.js'
+import type { CoreSingletonServices } from '../../../src/types/core.types.js'
+
+const ADDON_PACKAGE = '@addon/example'
+
+const createVariables = (): VariablesService => {
+  const env: Record<string, string> = {
+    ADDON_URL: 'https://addon',
+    HOST_SECRET: 'hunter2',
+  }
+  return {
+    get: (name: string) => env[name] as never,
+    getVariables: (names: string[]) =>
+      Object.fromEntries(names.map((n) => [n, env[n]])) as never,
+    getAll: () => ({ ...env }),
+    set: (name: string, value: unknown) => {
+      env[name] = String(value)
+    },
+    has: (name: string) => name in env,
+    delete: (name: string) => {
+      delete env[name]
+    },
+  }
+}
+
+const variablesHandedToAddon = async (
+  namespace: string
+): Promise<VariablesService> => {
+  const services = (await getOrCreatePackageSingletonServices(
+    ADDON_PACKAGE,
+    { config: {}, variables: createVariables() } as CoreSingletonServices,
+    pikkuState(null, 'addons', 'packages').get(namespace) as never
+  )) as any
+  return services.variablesSeenByAddon
+}
+
+describe('addon variables are scoped to what the addon declared', () => {
+  beforeEach(() => {
+    resetPikkuState()
+    pikkuState(ADDON_PACKAGE, 'package', 'factories', {
+      createSingletonServices: (async (_config: unknown, parent: any) => ({
+        ...parent,
+        variablesSeenByAddon: parent.variables,
+      })) as never,
+    })
+    pikkuState(ADDON_PACKAGE, 'package', 'declaredVariables', ['ADDON_URL'])
+  })
+
+  test('a declared variable is readable and nothing else is', async () => {
+    wireAddon({ name: 'example', package: ADDON_PACKAGE })
+    const variables = await variablesHandedToAddon('example')
+
+    assert.equal(await variables.get('ADDON_URL'), 'https://addon')
+    assert.throws(() => variables.get('HOST_SECRET'), /Access denied/)
+    assert.throws(() => variables.has('HOST_SECRET'), /Access denied/)
+    assert.throws(
+      () => variables.getVariables(['ADDON_URL', 'HOST_SECRET']),
+      /Access denied/
+    )
+    assert.deepEqual(await variables.getAll(), { ADDON_URL: 'https://addon' })
+  })
+
+  test('writes are refused', async () => {
+    wireAddon({ name: 'example', package: ADDON_PACKAGE })
+    const variables = await variablesHandedToAddon('example')
+
+    assert.throws(() => variables.set('ADDON_URL', 'x'), /not allowed/)
+    assert.throws(() => variables.delete('ADDON_URL'), /not allowed/)
+  })
+
+  test('a grant lends one more variable', async () => {
+    wireAddon({
+      name: 'example',
+      package: ADDON_PACKAGE,
+      variableGrants: ['HOST_SECRET'],
+    })
+    const variables = await variablesHandedToAddon('example')
+
+    assert.equal(await variables.get('HOST_SECRET'), 'hunter2')
+  })
+
+  test('globalVariables hands over the whole service', async () => {
+    wireAddon({
+      name: 'example',
+      package: ADDON_PACKAGE,
+      globalVariables: 'needs everything',
+    })
+    const variables = await variablesHandedToAddon('example')
+
+    assert.equal(await variables.get('HOST_SECRET'), 'hunter2')
+  })
+})

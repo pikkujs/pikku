@@ -119,6 +119,8 @@ export interface PikkuPackageState {
         secretOverrides?: Record<string, string>
         /** Per-instance name-aliases: logical name the addon reads -> actual project variable name */
         variableOverrides?: Record<string, string>
+        variableGrants?: string[]
+        globalVariables?: string
         /** Per-instance name-aliases: logical name the addon reads -> actual project credential name */
         credentialOverrides?: CredentialOverrides
         /** Secrets the host lends this instance, named as the addon reads them */
@@ -277,6 +279,9 @@ export interface PikkuPackageState {
      *  what the package declares and is seen to read. `null` when the package
      *  was never analysed, which scopes it to nothing. */
     declaredSecrets: string[] | null
+    /** The variables this package may read, emitted by the CLI from what it
+     *  declares. `null` when never analysed, which scopes it to nothing. */
+    declaredVariables: string[] | null
     /** The event hub distributor, held by the runtime and never handed to a
      *  function: they get `services.eventHub`, publish only. Set by the host
      *  through `@pikku/core/internal/event-hub`. */
