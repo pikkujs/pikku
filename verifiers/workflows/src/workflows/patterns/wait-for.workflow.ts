@@ -9,6 +9,7 @@ export const waitForPlacementWorkflow = pikkuWorkflowFunc<
   { hostId: string; attempts: number }
 >({
   title: 'Wait For Placement',
+  auth: false,
   tags: ['patterns'],
   func: async (_services, data, { workflow }) => {
     const w = await workflow.waitFor('Wait for placement', {
