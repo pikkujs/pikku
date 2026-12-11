@@ -52,6 +52,16 @@ const recordingWire = (calls: Call[], results: unknown[]) => ({
   milestone: async (name: string) => {
     calls.push(['milestone', name])
   },
+  approval: async (reason: string, options: any) => {
+    calls.push([
+      'approval',
+      reason,
+      options.approvers ?? null,
+      options.expiry ?? null,
+      typeof options.schema?.['~standard']?.validate,
+    ])
+    return { status: 'decided', data: { approve: true } }
+  },
 })
 
 const replayingWire = (calls: Call[], recorded: Call[], results: unknown[]) => {
@@ -95,6 +105,16 @@ const replayingWire = (calls: Call[], recorded: Call[], results: unknown[]) => {
     milestone: async (name: string) => {
       calls.push(['milestone', name])
     },
+    approval: async (reason: string, options: any) => {
+      calls.push([
+        'approval',
+        reason,
+        options.approvers ?? null,
+        options.expiry ?? null,
+        typeof options.schema?.['~standard']?.validate,
+      ])
+      return { status: 'decided', data: { approve: true } }
+    },
   }
 }
 
@@ -117,14 +137,20 @@ const pinVersions = (body: Outcome, graph: Outcome): Outcome => ({
   }),
 })
 
+/**
+ * Workflows the queue runners leave out (an approval gate waits for a person,
+ * which those runners would read as a timeout) but which this comparison can
+ * answer itself.
+ */
+const inputs: Record<string, unknown> = {
+  ...workflowTestData,
+  approvalGateWorkflow: { title: 'Ship it' },
+}
+
 const dslWorkflows = (): Array<[string, any]> => {
   const meta = pikkuState(null, 'workflows', 'meta') as Record<string, any>
   return Object.entries(meta).filter(
-    ([name, m]) =>
-      m.source === 'dsl' &&
-      m.nodes &&
-      workflowTestData[name] !== undefined &&
-      !Object.values(m.nodes).some((n: any) => n.flow === 'approval')
+    ([name, m]) => m.source === 'dsl' && m.nodes && inputs[name] !== undefined
   )
 }
 
@@ -146,7 +172,7 @@ describe('compiled graph vs TypeScript body', () => {
       const funcs = pikkuState(null, 'function', 'functions')
       const body = funcs.get(meta.pikkuFuncId)?.func
       assert.ok(body, `no registered body for ${name}`)
-      const input = workflowTestData[name]
+      const input = inputs[name]
 
       const bodyCalls: Call[] = []
       const results: unknown[] = []
@@ -181,15 +207,17 @@ describe('a DSL workflow run by the workflow service runs from its compiled grap
     rpc = rpcService.getContextRPCService(singletonServices as any, {}, false)
   })
 
-  const withoutSleeps = dslWorkflows().filter(
+  const runnable = dslWorkflows().filter(
     ([, meta]) =>
-      !Object.values(meta.nodes).some((n: any) => n.flow === 'sleep')
+      !Object.values(meta.nodes).some(
+        (n: any) => n.flow === 'sleep' || n.flow === 'approval'
+      )
   )
-  for (const [name] of withoutSleeps) {
+  for (const [name] of runnable) {
     test(name, async () => {
       const { runId } = await workflowService.startWorkflow(
         name,
-        structuredClone(workflowTestData[name]),
+        structuredClone(inputs[name]),
         { type: 'test' } as any,
         rpc,
         { inline: true }

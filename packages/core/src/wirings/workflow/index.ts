@@ -48,6 +48,7 @@ export {
 export type { RunTimeline, ReconstructedRunState } from './run-timeline.js'
 
 export { addWorkflow } from './dsl/workflow-runner.js'
+export { addWorkflowApprovalSchema } from './workflow-approval-schemas.js'
 
 export { template, type TemplateString } from './graph/template.js'
 export {

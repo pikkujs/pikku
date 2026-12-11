@@ -1,4 +1,8 @@
-import type { PikkuWorkflowWire } from '../dsl/workflow-dsl.types.js'
+import type {
+  PikkuWorkflowWire,
+  WorkflowApprovalOptions,
+} from '../dsl/workflow-dsl.types.js'
+import { getWorkflowApprovalSchema } from '../workflow-approval-schemas.js'
 import { WorkflowCancelledException } from '../workflow-errors.js'
 import {
   evaluateExpression,
@@ -39,6 +43,7 @@ const TREE_FIELDS = [
   'expiryExpr',
   'messageExpr',
   'itemResultExpr',
+  'approverScopeExpr',
 ]
 
 const validated = new WeakSet<object>()
@@ -71,7 +76,8 @@ const initialState = (workflow: CompiledWorkflow): Record<string, unknown> => {
 export const runCompiledWorkflow = async (
   workflow: CompiledWorkflow,
   data: unknown,
-  wire: PikkuWorkflowWire
+  wire: PikkuWorkflowWire,
+  packageName: string | null = null
 ): Promise<unknown> => {
   const nodes = validateGraph(workflow)
   const state = initialState(workflow)
@@ -178,10 +184,36 @@ export const runCompiledWorkflow = async (
       case 'milestone':
         await wire.milestone(name(node, item, node.reason))
         return node.next
-      case 'approval':
-        throw new Error(
-          `Workflow '${workflow.name}': approval gates run from the TypeScript body until their schema is compiled`
+      case 'approval': {
+        const schema = getWorkflowApprovalSchema(node.schemaKey, packageName)
+        if (!schema) {
+          throw new Error(
+            `Workflow '${workflow.name}': approval schema '${node.schemaKey}' is not registered`
+          )
+        }
+        const optional = (field: string) =>
+          node[field] !== undefined ? ev(node[field], item) : undefined
+        const options: WorkflowApprovalOptions = {
+          schema,
+          approvers: optional(
+            'approversExpr'
+          ) as WorkflowApprovalOptions['approvers'],
+          approverScope: optional('approverScopeExpr') as string | undefined,
+          expiry: (optional('expiryExpr') ??
+            node.expiry) as WorkflowApprovalOptions['expiry'],
+        }
+        for (const key of Object.keys(options) as Array<
+          keyof WorkflowApprovalOptions
+        >) {
+          if (options[key] === undefined) delete options[key]
+        }
+        const result = await wire.approval(
+          name(node, item, node.reason),
+          options
         )
+        if (node.outputVar) step[node.outputVar] = result
+        return node.next
+      }
       case 'return':
         throw new Returned(
           node.outputExpr !== undefined ? ev(node.outputExpr, item) : undefined

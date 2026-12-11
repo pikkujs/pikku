@@ -126,6 +126,7 @@ const createEmptyPackageState = (): PikkuPackageState => ({
   workflows: {
     registrations: new Map(),
     meta: {},
+    approvalSchemas: new Map(),
   },
   trigger: {
     functions: new Map(),

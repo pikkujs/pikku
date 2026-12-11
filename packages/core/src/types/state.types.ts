@@ -1,3 +1,4 @@
+import type { StandardSchemaV1 } from '@standard-schema/spec'
 import type { EventHubDistributor } from '../wirings/channel/event-hub/event-hub-distributor.js'
 import type {
   CoreTriggerWebhookSource,
@@ -184,6 +185,7 @@ export interface PikkuPackageState {
   workflows: {
     registrations: Map<string, CoreWorkflow>
     meta: WorkflowsRuntimeMeta
+    approvalSchemas: Map<string, StandardSchemaV1>
   }
   trigger: {
     functions: Map<string, CorePikkuTriggerFunctionConfig<any, any>>

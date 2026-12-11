@@ -68,6 +68,7 @@
     "WorkflowStepSupersededError",
     "WorkflowSuspendedException",
     "addWorkflow",
+    "addWorkflowApprovalSchema",
     "assertWorkflowRunOwner",
     "buildRunTimeline",
     "checkWorkflowRunAccess",
