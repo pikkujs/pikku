@@ -20,3 +20,4 @@ A rule that was chosen, and what it rules out.
 - [An app's pikkuServices does not build an internal service (PKU726)](internal-services-come-from-the-platform.md) — A CoreSingletonServices key the app's factory returns must be the host's value or a wrapper of it; only jwt is exempt, and addon factories are not checked
 
 <!-- /pikku:knowledge-index -->
+- [A DSL workflow body is a closed whitelist; anything outside it is PKU641](a-dsl-workflow-is-a-closed-whitelist.md) — pikkuWorkflowFunc bodies may contain only the statements, expressions and helpers of the workflow DSL spec; everything else fails the build with a hint instead of being dropped or guessed
