@@ -223,6 +223,40 @@ export type WorkflowWireApproval = <TSchema extends StandardSchemaV1>(
 ) => Promise<ApprovalOutcome<StandardSchemaV1.InferOutput<TSchema>>>
 
 /**
+ * Options for workflow.waitFor(): call `check` every `every` until `until`
+ * holds for its result, for at most `timeout`.
+ */
+export interface WorkflowWaitForOptions<TResult = any, TInput = any> {
+  /** The RPC called on each attempt. */
+  check: string
+  input?: TInput
+  /** Whether the wait is over, judged on one attempt's result. */
+  until: (result: TResult) => boolean
+  /** Time between attempts, e.g. '15s'. */
+  every: string | number
+  /** Longest wait, e.g. '20m'. Attempts are made at 0, every, 2 x every, ... up to it. */
+  timeout: string | number
+}
+
+/** How a wait ended. A timeout is a result, not an error, so the caller decides what it means. */
+export interface WorkflowWaitForResult<TResult = any> {
+  timedOut: boolean
+  /** The last attempt's result (the one that satisfied `until`, unless timed out). */
+  result: TResult
+  attempts: number
+}
+
+/**
+ * Type signature for workflow.waitFor(). Each attempt is a step named
+ * `<name> #<n>` and each pause a durable sleep `<name> #<n> wait`, so nothing
+ * holds a worker and a crash resumes at the attempt it reached.
+ */
+export type WorkflowWireWaitFor = <TResult = any, TInput = any>(
+  name: string,
+  options: WorkflowWaitForOptions<TResult, TInput>
+) => Promise<WorkflowWaitForResult<TResult>>
+
+/**
  * Input source for step arguments in DSL workflows
  */
 export type InputSource =
@@ -622,4 +656,5 @@ export interface PikkuWorkflowWire {
 
   /** Suspend workflow until a human records a decision against this gate */
   approval: WorkflowWireApproval
+  waitFor: WorkflowWireWaitFor
 }
