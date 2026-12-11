@@ -26,9 +26,8 @@ export const projectCleanupAndArchiveWorkflow = pikkuWorkflowFunc<
 
     // Step 2: Complete pending tasks if requested
     let tasksCompleted = 0
-    let pendingTasks: typeof tasks.tasks = []
     if (data.completePendingTasks) {
-      pendingTasks = tasks.tasks.filter((t) => t.status === 'pending')
+      const pendingTasks = tasks.tasks.filter((t) => t.status === 'pending')
       for (const task of pendingTasks) {
         await workflow.do(`Complete task ${task.id}`, 'taskUpdate', {
           taskId: task.id,

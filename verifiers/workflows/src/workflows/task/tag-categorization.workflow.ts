@@ -23,7 +23,6 @@ export const tagCategorizationWorkflow = pikkuWorkflowFunc<
   tags: ['task'],
   func: async (_services, data, { workflow }) => {
     const categorizedTasks: Array<{ taskId: string; tags: string[] }> = []
-    let tags: string[] = []
 
     for (const taskData of data.tasks) {
       // Create task
@@ -35,7 +34,7 @@ export const tagCategorizationWorkflow = pikkuWorkflowFunc<
         }
       )
 
-      tags = []
+      const tags: string[] = []
 
       // Add priority tag
       await workflow.do(
