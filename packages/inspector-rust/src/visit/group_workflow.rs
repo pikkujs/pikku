@@ -62,6 +62,10 @@ fn child_step_lists(step: &JsObj) -> Vec<Vec<&JsObj>> {
             }
             out.push(step.steps("defaultSteps"));
         }
+        "try" => {
+            out.push(step.steps("trySteps"));
+            out.push(step.steps("catchSteps"));
+        }
         "fanout" => out.push(step.steps("body")),
         "parallel" => out.push(step.steps("children")),
         _ => {}
@@ -88,6 +92,12 @@ fn collect_invoked_rpcs(steps: &[&JsObj], rpcs: &mut Set) {
         let t = st.str("type").unwrap_or("");
         if t == "rpc" {
             if let Some(n) = st.str("rpcName").filter(|n| !n.is_empty()) {
+                rpcs.add(n);
+            }
+            continue;
+        }
+        if t == "waitFor" {
+            if let Some(n) = st.str("checkRpc").filter(|n| !n.is_empty()) {
                 rpcs.add(n);
             }
             continue;

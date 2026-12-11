@@ -182,6 +182,10 @@ fn visit_steps(log: &mut Logger, st: &mut State, phases: &mut OrderedSet, workfl
                 }
                 visit_steps(log, st, phases, workflow_name, &step.get("defaultSteps"));
             }
+            "try" => {
+                visit_steps(log, st, phases, workflow_name, &step.get("trySteps"));
+                visit_steps(log, st, phases, workflow_name, &step.get("catchSteps"));
+            }
             "fanout" => visit_steps(log, st, phases, workflow_name, &step.get("body")),
             "parallel" => visit_steps(log, st, phases, workflow_name, &step.get("children")),
             _ => {}

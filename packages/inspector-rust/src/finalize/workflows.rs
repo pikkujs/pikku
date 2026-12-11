@@ -48,7 +48,7 @@ pub fn validate_workflow_graph_addons(log: &mut Logger, st: &State) {
 }
 
 fn is_durable_flow(f: &str) -> bool {
-    matches!(f, "sleep" | "suspend" | "approval" | "parallel" | "fanout")
+    matches!(f, "sleep" | "suspend" | "approval" | "parallel" | "fanout" | "waitFor")
 }
 
 pub fn validate_single_step_workflows(log: &mut Logger, st: &State) {
