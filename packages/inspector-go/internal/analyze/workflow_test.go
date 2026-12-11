@@ -307,7 +307,7 @@ let counter = 1
 
 func TestDSLWorkflowSpecAllowed(t *testing.T) {
 	res := runWorkflowProject(t, `
-declare const Decision: any
+export const Decision: any = {}
 const POLL = 'p'
 const LABELS = { a: 'x', b: ['y', 1, null, true] }
 export const everything = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
@@ -462,8 +462,9 @@ export const signedIn = pikkuWorkflowFunc({
 
 func TestDSLWorkflowBoundApproval(t *testing.T) {
 	res := runWorkflowProject(t, `
+export const Decision: any = {}
 export const gated = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
-  const decision = await workflow.approval('Manager sign-off', { schema: data.schema, approvers: 'not-initiator', approverScope: 'tests:approve' })
+  const decision = await workflow.approval('Manager sign-off', { schema: Decision, approvers: 'not-initiator', approverScope: 'tests:approve' })
   if (decision.status === 'expired') {
     return { outcome: 'expired' }
   }
@@ -471,15 +472,15 @@ export const gated = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: 
 })
 export const reassigned = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
   let decision = null
-  decision = await workflow.approval('Second sign-off', { schema: data.schema })
+  decision = await workflow.approval('Second sign-off', { schema: Decision })
 })
 export const destructured = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
-  const { status } = await workflow.approval('Third sign-off', { schema: data.schema })
+  const { status } = await workflow.approval('Third sign-off', { schema: Decision })
 })
 `, false)
 	got := workflowMeta(t, res, "gated")
 	for _, want := range []string{
-		`{"type":"approval","reason":"Manager sign-off","outputVar":"decision","approvers":"not-initiator","approverScope":"tests:approve","stepNameExpr":"Manager sign-off","approversExpr":"not-initiator"}`,
+		`{"type":"approval","reason":"Manager sign-off","outputVar":"decision","schemaKey":"wf#Decision","schemaImport":{"file":"wf.ts","name":"Decision"},"approvers":"not-initiator","approverScope":"tests:approve","stepNameExpr":"Manager sign-off","approversExpr":"not-initiator","approverScopeExpr":"tests:approve"}`,
 		`"type":"branch"`,
 		`{"from":"outputVar","name":"decision","path":"status"}`,
 	} {
@@ -542,5 +543,83 @@ export const review = pikkuWorkflowGraph({
 	}
 	if !res.State.RPC.InvokedFunctions.Has("writeAudit") {
 		t.Error("graph nodes are invoked functions")
+	}
+}
+
+func TestDSLWorkflowApprovalSchema(t *testing.T) {
+	dir := t.TempDir()
+	files := map[string]string{
+		"tsconfig.json": `{"compilerOptions":{"strict":true,"module":"nodenext","target":"esnext"},"include":["*.ts"]}`,
+		"schemas.ts": `export const Decision: any = {}
+const Hidden: any = {}
+export { Hidden as Renamed }
+export let Mutable: any = {}
+`,
+		"wf.ts": workflowPrelude + `
+import { Decision as Imported, Renamed } from './schemas.js'
+export const Local: any = {}
+const Private: any = {}
+let Loose: any = {}
+const gate = (schema: string) => schema
+export const okLocal = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
+  await workflow.approval('a', { approvers: 'owner', schema: Local })
+})
+export const okImported = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
+  await workflow.approval('a', { approvers: 'owner', schema: Imported })
+})
+export const okRenamed = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
+  await workflow.approval('a', { approvers: 'owner', schema: Renamed })
+})
+export const notExported = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
+  await workflow.approval('a', { approvers: 'owner', schema: Private })
+})
+export const inline = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
+  await workflow.approval('a', { approvers: 'owner', schema: { parse: (x: any) => x } })
+})
+export const letSchema = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
+  await workflow.approval('a', { approvers: 'owner', schema: Loose })
+})
+export const unknownOption = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
+  await workflow.approval('a', { approvers: 'owner', timeout: 5 })
+})
+export const policy = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
+  await workflow.approval('a', { approvers: 'owner', userId: data.id, scopes: ['x'] })
+})
+`,
+	}
+	for name, text := range files {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	res, err := Run(protocol.Request{RouteFiles: []string{filepath.Join(dir, "wf.ts")}, Options: protocol.Options{Tsconfig: filepath.Join(dir, "tsconfig.json"), RootDir: dir}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := diagnosticsText(res)
+	for name, want := range map[string]string{
+		"okLocal":    `"schemaKey":"wf#Local","schemaImport":{"file":"wf.ts","name":"Local"}`,
+		"okImported": `"schemaKey":"schemas#Decision","schemaImport":{"file":"schemas.ts","name":"Decision"}`,
+		"okRenamed":  `"schemaKey":"schemas#Renamed","schemaImport":{"file":"schemas.ts","name":"Renamed"}`,
+		"policy":     `"userIdExpr"`,
+	} {
+		if strings.Contains(got, "Workflow '"+name+"' does not conform") {
+			t.Errorf("%s was refused:\n%s", name, got)
+			continue
+		}
+		if m := workflowMeta(t, res, name); !strings.Contains(m, want) {
+			t.Errorf("%s: want %s in %s", name, want, m)
+		}
+	}
+	for name, schema := range map[string]string{
+		"notExported": "Private", "inline": "{ parse: (x: any) => x }", "letSchema": "Loose",
+	} {
+		want := "Workflow '" + name + "' does not conform to DSL workflow rules:\n- The approval schema '" + schema + "' must be an exported module-level const so the compiled workflow can import it, e.g. `export const Decision = z.object({...})`."
+		if !strings.Contains(got, want) {
+			t.Errorf("%s: want %q in:\n%s", name, want, got)
+		}
+	}
+	if !strings.Contains(got, "The approval option 'timeout' is not part of the DSL") {
+		t.Errorf("unknown option not refused:\n%s", got)
 	}
 }

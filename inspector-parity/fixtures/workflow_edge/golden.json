@@ -443,7 +443,8 @@
       "approverScope": "ops",
       "stepNameExpr": "ok?",
       "approversExpr": "admin",
-      "expiryExpr": "1d"
+      "expiryExpr": "1d",
+      "approverScopeExpr": "ops"
      },
      {
       "type": "fanout",
@@ -1570,6 +1571,7 @@
       "stepNameExpr": "ok?",
       "approversExpr": "admin",
       "expiryExpr": "1d",
+      "approverScopeExpr": "ops",
       "next": "step_8"
      },
      "step_8": {
@@ -1848,7 +1850,7 @@
     "entryNodeIds": [
      "s1"
     ],
-    "graphHash": "d1afed24d1f8",
+    "graphHash": "442928cca0c4",
     "deterministic": false
    },
    "wfB": {

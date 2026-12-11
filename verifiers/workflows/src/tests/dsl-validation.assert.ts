@@ -23,6 +23,8 @@ interface TestCase {
   /** The inspector engines this case runs under; both unless it says otherwise. */
   engines?: Engine[]
   wrapper: 'pikkuWorkflowFunc' | 'pikkuWorkflowComplexFunc'
+  /** Module-level code written between the imports and the workflow. */
+  prelude?: string
   body: string
   shouldFail: boolean
   /** The diagnostic that has to be the reason it failed. */
@@ -175,9 +177,19 @@ const cases: TestCase[] = [
   {
     name: 'dsl: rejects an approval with no approvers',
     wrapper: 'pikkuWorkflowFunc',
-    body: `await workflow.approval('sign-off', { schema: data as any })`,
+    prelude: `export const Decision: any = {}`,
+    body: `await workflow.approval('sign-off', { schema: Decision })`,
     shouldFail: true,
     mentions: 'PKU645',
+  },
+  {
+    name: 'dsl: rejects an approval schema that is not exported',
+    engines: ['go'],
+    wrapper: 'pikkuWorkflowFunc',
+    prelude: `const Decision: any = {}`,
+    body: `await workflow.approval('sign-off', { approvers: 'owner', schema: Decision })`,
+    shouldFail: true,
+    mentions: 'PKU641',
   },
   {
     name: 'complex: rejects an approval with no approvers',
@@ -235,6 +247,7 @@ async function createTestProject(testCase: TestCase): Promise<TestProject> {
 
   const workflowCode = `
 import { ${testCase.wrapper} } from '../.pikku/workflow/pikku-workflow-types.gen.js'
+${testCase.prelude ?? ''}
 
 export const testWorkflow = ${testCase.wrapper}<{ value: string }, unknown>({
   func: async (_services, data, { workflow }) => {

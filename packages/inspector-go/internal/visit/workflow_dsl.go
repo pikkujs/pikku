@@ -2,6 +2,7 @@ package visit
 
 import (
 	"fmt"
+	"path/filepath"
 	"strings"
 
 	"github.com/microsoft/typescript-go/shim/ast"
@@ -718,8 +719,13 @@ func (c *dslCtx) extractMilestoneStep(call *ast.Node) *jsObj {
 	return newObj("type", "milestone", "name", name, "stepNameExpr", c.exprTree(args[0]))
 }
 
-// extractApprovalStep: the approval policy (expiry, approvers, approverScope)
-// is read from the literal options; `schema` is a runtime value and is left out.
+var approvalOptionKeys = map[string]bool{
+	"schema": true, "approvers": true, "expiry": true, "approverScope": true, "userId": true, "scopes": true,
+}
+
+// extractApprovalStep: the approval policy is read from the literal options.
+// `schema` must be an exported module-level const, which the compiled workflow
+// refers to by `schemaKey` and generated code imports as `schemaImport`.
 func (c *dslCtx) extractApprovalStep(call *ast.Node, outputVar string) *jsObj {
 	args := call.Arguments()
 	if len(args) < 1 {
@@ -731,40 +737,132 @@ func (c *dslCtx) extractApprovalStep(call *ast.Node, outputVar string) *jsObj {
 		return nil
 	}
 	step := newObj("type", "approval", "reason", reason)
-	var expiryExpr, approversExpr any = jsUndefined, jsUndefined
+	var expiryExpr, approversExpr = any(jsUndefined), any(jsUndefined)
+	extra := map[string]any{}
 	if outputVar != "" {
 		step.Set("outputVar", outputVar)
 	}
 	if len(args) > 1 && ast.IsObjectLiteralExpression(args[1]) {
 		for _, p := range args[1].Properties() {
+			if ast.IsShorthandPropertyAssignment(p) && p.Name().Text() == "schema" {
+				c.approvalSchema(step, p.Name())
+				continue
+			}
+			if !ast.IsPropertyAssignment(p) && !ast.IsShorthandPropertyAssignment(p) {
+				continue
+			}
+			nameNode := p.Name()
+			key := nameNode.Text()
+			if !ast.IsIdentifier(nameNode) && !ast.IsStringLiteral(nameNode) {
+				key = tsutil.NodeText(nameNode)
+			}
+			if !approvalOptionKeys[key] {
+				if c.strict {
+					c.addError("The approval option '" + key + "' is not part of the DSL. Use schema, approvers, expiry, approverScope, userId or scopes.")
+				}
+				continue
+			}
 			if !ast.IsPropertyAssignment(p) {
 				continue
 			}
-			name := tsutil.NodeText(p.Name())
 			init := p.Initializer()
-			if name == "expiry" {
+			switch key {
+			case "schema":
+				c.approvalSchema(step, init)
+			case "expiry":
 				expiryExpr = c.exprTree(init)
 				if ast.IsNumericLiteral(init) {
 					step.Set("expiry", jsNumber(init.Text()))
 				} else if ast.IsStringLiteral(init) {
 					step.Set("expiry", init.Text())
 				}
-			}
-			if name == "approvers" {
+			case "approvers":
 				approversExpr = c.exprTree(init)
-			}
-			if name == "approvers" && ast.IsStringLiteral(init) {
-				step.Set("approvers", init.Text())
-			}
-			if name == "approverScope" && ast.IsStringLiteral(init) {
-				step.Set("approverScope", init.Text())
+				if ast.IsStringLiteral(init) {
+					step.Set("approvers", init.Text())
+				}
+			case "approverScope":
+				extra[key] = c.exprTree(init)
+				if ast.IsStringLiteral(init) {
+					step.Set("approverScope", init.Text())
+				}
+			default:
+				extra[key] = c.exprTree(init)
 			}
 		}
 	}
 	step.Set("stepNameExpr", c.exprTree(args[0]))
 	step.Set("approversExpr", approversExpr)
 	step.Set("expiryExpr", expiryExpr)
+	for _, k := range []string{"approverScope", "userId", "scopes"} {
+		if e, ok := extra[k]; ok {
+			step.Set(k+"Expr", e)
+		}
+	}
 	return step
+}
+
+// approvalSchema records where the schema value lives: the module-level const
+// it names, exported, so generated code can import it.
+func (c *dslCtx) approvalSchema(step *jsObj, expr *ast.Node) {
+	key, file, name, ok := c.resolveApprovalSchema(expr)
+	if !ok {
+		if c.strict {
+			c.addError("The approval schema '" + getSourceText(expr) + "' must be an exported module-level const so the compiled workflow can import it, e.g. `export const Decision = z.object({...})`.")
+		}
+		return
+	}
+	step.Set("schemaKey", key)
+	step.Set("schemaImport", newObj("file", file, "name", name))
+}
+
+func (c *dslCtx) resolveApprovalSchema(expr *ast.Node) (key, file, name string, ok bool) {
+	for expr != nil && (ast.IsParenthesizedExpression(expr) || ast.IsAsExpression(expr) || ast.IsSatisfiesExpression(expr) || ast.IsNonNullExpression(expr)) {
+		expr = expr.Expression()
+	}
+	if expr == nil || !ast.IsIdentifier(expr) {
+		return
+	}
+	chk := c.s.Checker
+	sym := c.s.resolveAlias(chk.GetSymbolAtLocation(expr))
+	decl := tsutil.FirstDecl(sym)
+	if decl == nil || !ast.IsVariableDeclaration(decl) || !ast.IsIdentifier(decl.Name()) {
+		return
+	}
+	list := decl.Parent
+	if list == nil || !ast.IsVariableDeclarationList(list) || list.Flags&ast.NodeFlagsConst == 0 {
+		return
+	}
+	stmt := list.Parent
+	if stmt == nil || !ast.IsVariableStatement(stmt) || stmt.Parent == nil || !ast.IsSourceFile(stmt.Parent) {
+		return
+	}
+	sf := stmt.Parent.AsSourceFile()
+	modSym := chk.GetSymbolAtLocation(sf.AsNode())
+	if modSym == nil {
+		modSym = sf.AsNode().Symbol()
+	}
+	if modSym == nil {
+		return
+	}
+	declSym := chk.GetSymbolAtLocation(decl.Name())
+	for _, exp := range chk.GetExportsOfModule(modSym) {
+		if c.s.resolveAlias(exp) == declSym {
+			name = exp.Name
+			break
+		}
+	}
+	if name == "" || name == "default" {
+		return
+	}
+	rel, err := filepath.Rel(c.s.RootDir, sf.FileName())
+	if err != nil || strings.HasPrefix(rel, "..") || strings.Contains(rel, "node_modules") {
+		return
+	}
+	rel = filepath.ToSlash(rel)
+	file = rel
+	key = strings.TrimSuffix(rel, filepath.Ext(rel)) + "#" + name
+	return key, file, name, true
 }
 
 func extractThrowCancel(stmt *ast.Node) *jsObj {

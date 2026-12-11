@@ -7,7 +7,8 @@ export const serializeWorkflowRegistration = (
   workflowFiles: Map<string, { path: string; exportedName: string }>,
   _graphFiles: Map<string, { path: string; exportedName: string }>,
   packageMappings: Record<string, string>,
-  packageName?: string
+  packageName?: string,
+  approvalSchemasImportPath?: string
 ) => {
   const lines: string[] = []
   const hasWorkflows = workflowNames.length > 0
@@ -19,6 +20,10 @@ export const serializeWorkflowRegistration = (
 
   if (hasWorkflows) {
     lines.push(`import '${metaImportPath}'`)
+  }
+
+  if (approvalSchemasImportPath) {
+    lines.push(`import '${approvalSchemasImportPath}'`)
   }
 
   const sortedWorkflows = Array.from(workflowFiles.entries()).sort((a, b) =>
