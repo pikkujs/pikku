@@ -5,7 +5,7 @@
 import { z } from 'zod'
 import { pikkuWorkflowFunc } from '#pikku/workflow/pikku-workflow-types.gen.js'
 
-const TaskDecision = z.object({ approve: z.boolean() })
+export const TaskDecision = z.object({ approve: z.boolean() })
 
 export const approvalGateWorkflow = pikkuWorkflowFunc<
   { title: string },

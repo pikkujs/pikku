@@ -4,7 +4,7 @@ declare class WorkflowCancelledException {
   constructor(reason: string)
 }
 declare function helper(x?: any): any
-declare const Decision: any
+export const Decision: any = {}
 declare const RATE: number
 declare class Thing {
   constructor(m: string)

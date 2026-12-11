@@ -1,7 +1,7 @@
 import { pikkuWorkflowFunc } from '#pikku/workflow/pikku-workflow-types.gen.js'
 import { z } from 'zod'
 
-const managerDecision = z.object({
+export const managerDecision = z.object({
   approved: z.boolean(),
   reviewer: z.string(),
 })

@@ -181,7 +181,9 @@ func convertStepToNode(step *Object, index int, steps []*Object, prefix string) 
 	case "approval":
 		return []*Object{Obj("nodeId", nodeId, "flow", "approval", "reason", step.Get("reason"),
 			"outputVar", step.Get("outputVar"), "expiry", step.Get("expiry"), "stepNameExpr", step.Get("stepNameExpr"),
-			"approversExpr", step.Get("approversExpr"), "expiryExpr", step.Get("expiryExpr"), "next", next)}
+			"approversExpr", step.Get("approversExpr"), "expiryExpr", step.Get("expiryExpr"),
+			"approverScopeExpr", step.Get("approverScopeExpr"), "userIdExpr", step.Get("userIdExpr"), "scopesExpr", step.Get("scopesExpr"),
+			"schemaKey", step.Get("schemaKey"), "next", next)}
 
 	case "inline":
 		return []*Object{Obj("nodeId", nodeId, "flow", "inline", "description", step.Get("description"), "next", next)}

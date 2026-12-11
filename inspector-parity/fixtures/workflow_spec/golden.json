@@ -825,6 +825,11 @@
       "reason": "ok?",
       "outputVar": "gate",
       "approvers": "admin",
+      "schemaKey": "wf#Decision",
+      "schemaImport": {
+       "file": "wf.ts",
+       "name": "Decision"
+      },
       "stepNameExpr": "ok?",
       "approversExpr": "admin"
      },
@@ -2169,6 +2174,7 @@
       "outputVar": "gate",
       "stepNameExpr": "ok?",
       "approversExpr": "admin",
+      "schemaKey": "wf#Decision",
       "next": "step_24"
      },
      "step_24": {
@@ -2245,7 +2251,7 @@
     "entryNodeIds": [
      "first"
     ],
-    "graphHash": "00eeb8851ac1",
+    "graphHash": "b356d949bc75",
     "deterministic": false
    },
    "okThrowError": {

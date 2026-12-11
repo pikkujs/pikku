@@ -19,6 +19,10 @@ import { serializeScenarioStepMap } from './serialize-scenario-step-map.js'
 import { serializeWorkflowBootstrapMap } from './serialize-workflow-bootstrap-map.js'
 import { serializeWorkflowMeta } from './serialize-workflow-meta.js'
 import {
+  collectApprovalSchemas,
+  serializeWorkflowApprovalSchemas,
+} from './serialize-workflow-approval-schemas.js'
+import {
   declaresScenarios,
   needsFullScenarioBarrel,
   partitionScenarioWorkflows,
@@ -181,6 +185,23 @@ export const pikkuWorkflow = pikkuSessionlessFunc<
       packageMappings
     )
 
+    const approvalSchemasFile = join(
+      dirname(workflowsWiringFile),
+      'workflow-approval-schemas.gen.ts'
+    )
+    const approvalSchemas = collectApprovalSchemas(workflows.meta, appNames)
+    await writeFileInDir(
+      logger,
+      approvalSchemasFile,
+      serializeWorkflowApprovalSchemas(
+        approvalSchemasFile,
+        config.rootDir,
+        approvalSchemas,
+        packageMappings,
+        config.addonName
+      )
+    )
+
     await writeFileInDir(
       logger,
       workflowsWiringFile,
@@ -191,7 +212,14 @@ export const pikkuWorkflow = pikkuSessionlessFunc<
         appFiles,
         workflows.graphFiles,
         packageMappings,
-        config.addonName
+        config.addonName,
+        approvalSchemas.size > 0
+          ? getFileImportRelativePath(
+              workflowsWiringFile,
+              approvalSchemasFile,
+              packageMappings
+            )
+          : undefined
       )
     )
 

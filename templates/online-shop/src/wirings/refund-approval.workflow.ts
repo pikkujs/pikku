@@ -9,7 +9,7 @@ import { pikkuWorkflowFunc } from '#pikku/workflow/pikku-workflow-types.gen.js'
  * it is checked on replay, and a payload that fails it reopens the gate.
  * Saying no is an answer like any other, so `approve` lives in the schema.
  */
-const RefundDecision = z.object({
+export const RefundDecision = z.object({
   approve: z.boolean(),
   note: z.string().max(500).optional(),
 })
