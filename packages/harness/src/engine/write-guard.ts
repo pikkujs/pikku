@@ -1,3 +1,5 @@
+import { lstat } from 'node:fs/promises'
+import { join } from 'node:path'
 import { HarnessInfraError } from './finding.js'
 import { gitIn } from './git.js'
 
@@ -66,6 +68,40 @@ const porcelainPaths = (porcelain: string): Map<string, string> => {
   return entries
 }
 
+/**
+ * The hash of each file that is still there. A file `git status` listed can be gone by the time it is hashed (a temporary
+ * file of an editor, a formatter or a dev server in the checkout), and `git hash-object` then fails the whole call: the
+ * files that vanished are left out, as deleted ones are, and the rest are hashed again.
+ */
+export const hashFiles = async (
+  worktree: string,
+  paths: string[],
+  git: ReturnType<typeof gitIn>
+): Promise<Map<string, string>> => {
+  for (let attempt = 1; ; attempt++) {
+    const there: string[] = []
+    for (const path of paths)
+      if (
+        await lstat(join(worktree, path)).then(
+          () => true,
+          () => false
+        )
+      )
+        there.push(path)
+    if (!there.length) return new Map()
+    try {
+      const hashes = (
+        await git(['hash-object', '--stdin-paths'], `${there.join('\n')}\n`)
+      )
+        .trim()
+        .split('\n')
+      return new Map(there.map((path, i) => [path, hashes[i]!]))
+    } catch (error) {
+      if (attempt >= 3) throw error
+    }
+  }
+}
+
 /** Taken before a gate runs and again after; ignored files are not part of it. */
 export const snapshotTree = async (
   worktree: string,
@@ -80,12 +116,7 @@ export const snapshotTree = async (
     const status = entries.get(path)!
     return !status.includes('D') && status[1] !== '<' && !path.endsWith('/')
   })
-  const hashes = present.length
-    ? (await git(['hash-object', '--stdin-paths'], `${present.join('\n')}\n`))
-        .trim()
-        .split('\n')
-    : []
-  const byPath = new Map(present.map((path, i) => [path, hashes[i]!]))
+  const byPath = await hashFiles(worktree, present, git)
   const snapshot: TreeSnapshot = new Map()
   for (const [path, status] of entries)
     snapshot.set(path, `${status} ${byPath.get(path) ?? 'deleted'}`)

@@ -7,6 +7,7 @@ import { gitIn } from '../../src/engine/git.js'
 import {
   globToRegExp,
   guardWrites,
+  hashFiles,
   snapshotTree,
 } from '../../src/engine/write-guard.js'
 import { removeThrowaways, throwawayRepo } from './test-support.js'
@@ -106,5 +107,36 @@ describe('guardWrites', () => {
       guardWrites({ worktree: repo, before, gate: 'check' }),
       /a\.txt, b\.txt/
     )
+  })
+})
+
+describe('hashFiles', () => {
+  test('a file that vanished after `git status` listed it is left out, and the others are still hashed', async () => {
+    const repo = await throwawayRepo()
+    await writeFile(join(repo, 'kept.txt'), 'kept\n')
+    const hashes = await hashFiles(
+      repo,
+      ['kept.txt', 'temp-file-that-is-gone.tmp'],
+      gitIn(repo)
+    )
+    assert.deepEqual([...hashes.keys()], ['kept.txt'])
+    assert.match(hashes.get('kept.txt')!, /^[0-9a-f]{40}$/)
+  })
+
+  test('a snapshot with an untracked file that disappears between the listing and the hashing still answers', async () => {
+    const repo = await throwawayRepo()
+    await writeFile(join(repo, 'stays.txt'), 'stays\n')
+    await writeFile(join(repo, 'goes.tmp'), 'goes\n')
+    const git = gitIn(repo)
+    // `git status` is what lists the files; delete one just before the hash call, as a dev server would
+    const racing = ((args: string[], input?: string) => {
+      if (args[0] === 'hash-object')
+        return rm(join(repo, 'goes.tmp'), { force: true }).then(() =>
+          git(args, input)
+        )
+      return git(args, input)
+    }) as typeof git
+    const hashes = await hashFiles(repo, ['stays.txt', 'goes.tmp'], racing)
+    assert.deepEqual([...hashes.keys()], ['stays.txt'])
   })
 })
