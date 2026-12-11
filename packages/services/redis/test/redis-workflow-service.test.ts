@@ -155,3 +155,35 @@ describe('RedisWorkflowService locks on the lease service it is given', () => {
     assert.equal((await ws.getStepState(runId, 'charge')).status, 'pending')
   })
 })
+
+describe('a run created under a caller-chosen id in redis', () => {
+  test('a second create leaves the existing run untouched', async () => {
+    const id = await ws.createRun(
+      'flow',
+      { first: true },
+      false,
+      'hash',
+      { type: 'test' } as any,
+      { runId: 'chosen-id' }
+    )
+    assert.equal(id, 'chosen-id')
+    await ws.updateRunStatus('chosen-id', 'completed', 'done')
+
+    await assert.rejects(
+      ws.createRun(
+        'flow',
+        { second: true },
+        false,
+        'hash',
+        { type: 'test' } as any,
+        {
+          runId: 'chosen-id',
+        }
+      )
+    )
+
+    const run = await ws.getRun('chosen-id')
+    assert.equal(run?.status, 'completed')
+    assert.deepEqual(run?.input, { first: true })
+  })
+})
