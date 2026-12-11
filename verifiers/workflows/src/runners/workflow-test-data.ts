@@ -4,6 +4,14 @@
  */
 
 export const workflowTestData: Record<string, any> = {
+  expressionHelpersWorkflow: {
+    owner: 'owner@example.com',
+    vip: false,
+    lines: [
+      { sku: 'a-1', price: 40, qty: 2 },
+      { sku: 'b-2', price: 25, qty: 1 },
+    ],
+  },
   // CRM workflows
   bulkContactEnrichmentWorkflow: {
     contactIds: ['contact-1', 'contact-2', 'contact-3'],

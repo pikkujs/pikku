@@ -163,7 +163,6 @@ export const okWf = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: a
 		"Workflow 'forEachWf' does not conform to DSL workflow rules:\n- The forEach call",
 		"Workflow 'reduceWf' does not conform to DSL workflow rules:\n- The reduce call",
 		"Workflow 'mapWf' does not conform to DSL workflow rules:\n- The map call",
-		"Workflow 'ternaryWf' does not conform to DSL workflow rules:\n- The ternary expression",
 		"Workflow 'fanoutWf' does not conform to DSL workflow rules:\n- The parallel fanout",
 		"not a computed expression",
 		"Workflow 'emptyFanoutWf' does not conform to DSL workflow rules:\n- The parallel fanout",
@@ -175,6 +174,12 @@ export const okWf = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: a
 	}
 	if strings.Contains(got, "Workflow 'okWf'") {
 		t.Errorf("for-of, Promise.all(map) and a pure map must stay valid:\n%s", got)
+	}
+	if strings.Contains(got, "Workflow 'ternaryWf'") {
+		t.Errorf("a ternary is an expression tree, not a refusal:\n%s", got)
+	}
+	if m := workflowMeta(t, res, "ternaryWf"); !strings.Contains(m, `["?:",["data","vip"],"vip","std"]`) {
+		t.Errorf("ternary not compiled to a ?: tree: %s", m)
 	}
 }
 

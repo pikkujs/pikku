@@ -51,12 +51,12 @@ because: A whitelist has no long tail. An author, human or AI, learns one rule:
   `Object.keys/values/entries`, `Math.min/max/round/floor/ceil/abs`, and
   `.map/.filter/.some/.every/.find/.reduce` with a single-expression arrow.
 
-## What the first change does and does not do
+## How it got here
 
-The first change (DEV-258) only adds errors. Constructs on the list that the
-extractor cannot represent yet (ternary, `reduce`, assignments as `set` nodes,
-`try`/`catch`) keep today's behaviour until expression trees land: some stay
-rejected, and `+=`/`.push` are still dropped from the compiled graph. DSL runs
-still execute by replaying the body, so the dropped parts only affect the
-compiled graph (the UI, and the version-mismatch fallback). Complex workflows
-and scenarios are not checked.
+The first change (DEV-258) only added errors and kept the older refusals of
+constructs the extractor could not represent yet. Expression trees, assignments
+as `set` nodes, `try`/`catch` and declarations inside blocks came next, and the
+last of the older refusals, the ternary, was lifted once trees could hold it.
+What stays refused from before: `forEach`, and a `map` or `reduce` that calls a
+step or stands as a statement (a loop belongs in `for..of` or a parallel
+`Promise.all`). Complex workflows and scenarios are not checked.
