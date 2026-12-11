@@ -3,9 +3,9 @@
  * Demonstrates notification escalation with retries
  */
 
-import { pikkuWorkflowComplexFunc } from '#pikku/workflow/pikku-workflow-types.gen.js'
+import { pikkuWorkflowFunc } from '#pikku/workflow/pikku-workflow-types.gen.js'
 
-export const escalationChainWorkflow = pikkuWorkflowComplexFunc<
+export const escalationChainWorkflow = pikkuWorkflowFunc<
   {
     alertTitle: string
     alertMessage: string

@@ -2,9 +2,9 @@
  * Urgent alert workflow with parallel escalation
  */
 
-import { pikkuWorkflowComplexFunc } from '#pikku/workflow/pikku-workflow-types.gen.js'
+import { pikkuWorkflowFunc } from '#pikku/workflow/pikku-workflow-types.gen.js'
 
-export const urgentAlertWorkflow = pikkuWorkflowComplexFunc<
+export const urgentAlertWorkflow = pikkuWorkflowFunc<
   { alertTitle: string; alertMessage: string; oncallUserIds: string[] },
   { notifiedCount: number }
 >({
@@ -12,27 +12,32 @@ export const urgentAlertWorkflow = pikkuWorkflowComplexFunc<
   title: 'Urgent Alert',
   tags: ['notification'],
   func: async (_services, data, { workflow }) => {
-    // Notify all on-call users simultaneously
+    // Notify all on-call users simultaneously, one channel at a time
     await Promise.all(
-      data.oncallUserIds.map(async (userId) => {
-        // Send all channels in parallel for each user
-        await Promise.all([
-          workflow.do(`Email ${userId}`, 'notifyEmail', {
-            userId,
-            subject: `[URGENT] ${data.alertTitle}`,
-            body: data.alertMessage,
-          }),
-          workflow.do(`SMS ${userId}`, 'notifySMS', {
-            userId,
-            message: `URGENT: ${data.alertTitle}`,
-          }),
-          workflow.do(`Push ${userId}`, 'notifyPush', {
-            userId,
-            title: `URGENT: ${data.alertTitle}`,
-            body: data.alertMessage,
-          }),
-        ])
-      })
+      data.oncallUserIds.map((userId) =>
+        workflow.do(`Email ${userId}`, 'notifyEmail', {
+          userId,
+          subject: `[URGENT] ${data.alertTitle}`,
+          body: data.alertMessage,
+        })
+      )
+    )
+    await Promise.all(
+      data.oncallUserIds.map((userId) =>
+        workflow.do(`SMS ${userId}`, 'notifySMS', {
+          userId,
+          message: `URGENT: ${data.alertTitle}`,
+        })
+      )
+    )
+    await Promise.all(
+      data.oncallUserIds.map((userId) =>
+        workflow.do(`Push ${userId}`, 'notifyPush', {
+          userId,
+          title: `URGENT: ${data.alertTitle}`,
+          body: data.alertMessage,
+        })
+      )
     )
 
     // Notify ops channel

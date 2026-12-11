@@ -2,9 +2,9 @@
  * Multi-level approval workflow
  */
 
-import { pikkuWorkflowComplexFunc } from '#pikku/workflow/pikku-workflow-types.gen.js'
+import { pikkuWorkflowFunc } from '#pikku/workflow/pikku-workflow-types.gen.js'
 
-export const multiLevelApprovalWorkflow = pikkuWorkflowComplexFunc<
+export const multiLevelApprovalWorkflow = pikkuWorkflowFunc<
   {
     documentId: string
     approvalLevels: Array<{ level: number; approverId: string }>

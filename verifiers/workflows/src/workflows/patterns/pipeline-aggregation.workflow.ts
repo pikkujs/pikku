@@ -2,9 +2,9 @@
  * Pipeline aggregation workflow
  */
 
-import { pikkuWorkflowComplexFunc } from '#pikku/workflow/pikku-workflow-types.gen.js'
+import { pikkuWorkflowFunc } from '#pikku/workflow/pikku-workflow-types.gen.js'
 
-export const pipelineAggregationWorkflow = pikkuWorkflowComplexFunc<
+export const pipelineAggregationWorkflow = pikkuWorkflowFunc<
   { leadIds: string[] },
   {
     totalLeads: number

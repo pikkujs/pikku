@@ -3,17 +3,15 @@
  * Demonstrates order creation with inventory validation
  */
 
-import { pikkuWorkflowComplexFunc } from '#pikku/workflow/pikku-workflow-types.gen.js'
+import { pikkuWorkflowFunc } from '#pikku/workflow/pikku-workflow-types.gen.js'
 
 /**
  * Order with inventory check workflow
  *
- * Uses pikkuWorkflowComplexFunc because:
- * - Dynamic iteration over data.items array with Promise.all
- * - Filter callback to determine unavailable items
- * - Loop iteration count depends on runtime data
+ * Checks every item in parallel, collects the ones that are short, and only
+ * creates and reserves the order when everything is available.
  */
-export const orderWithInventoryCheckWorkflow = pikkuWorkflowComplexFunc<
+export const orderWithInventoryCheckWorkflow = pikkuWorkflowFunc<
   {
     customerId: string
     items: Array<{ productId: string; quantity: number; price: number }>
@@ -27,6 +25,8 @@ export const orderWithInventoryCheckWorkflow = pikkuWorkflowComplexFunc<
     let orderId = ''
     let allItemsAvailable = false
     const unavailableItems: string[] = []
+    let checkedItem
+    let order
 
     // Step 1: Check inventory for all items in parallel
     const inventoryChecks = await Promise.all(
@@ -43,11 +43,10 @@ export const orderWithInventoryCheckWorkflow = pikkuWorkflowComplexFunc<
     )
 
     // Step 2: Determine unavailable items
-    for (let i = 0; i < data.items.length; i++) {
-      const item = data.items[i]
-      const check = inventoryChecks[i]
-      if (item && check && check.available < item.quantity) {
-        unavailableItems.push(item.productId)
+    for (const check of inventoryChecks) {
+      checkedItem = data.items.find((i) => i.productId === check.productId)
+      if (checkedItem && check.available < checkedItem.quantity) {
+        unavailableItems.push(checkedItem.productId)
       }
     }
 
@@ -55,7 +54,7 @@ export const orderWithInventoryCheckWorkflow = pikkuWorkflowComplexFunc<
 
     // Step 3: Create order only if all items available
     if (allItemsAvailable) {
-      const order = await workflow.do('Create order', 'orderCreate', {
+      order = await workflow.do('Create order', 'orderCreate', {
         customerId: data.customerId,
         items: data.items,
       })
@@ -71,7 +70,7 @@ export const orderWithInventoryCheckWorkflow = pikkuWorkflowComplexFunc<
               {
                 productId: item.productId,
                 quantity: item.quantity,
-                orderId: order.id,
+                orderId,
               }
             )
         )

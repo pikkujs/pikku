@@ -2,9 +2,9 @@
  * Nested loop with conditional break workflow
  */
 
-import { pikkuWorkflowComplexFunc } from '#pikku/workflow/pikku-workflow-types.gen.js'
+import { pikkuWorkflowFunc } from '#pikku/workflow/pikku-workflow-types.gen.js'
 
-export const nestedLoopWithConditionWorkflow = pikkuWorkflowComplexFunc<
+export const nestedLoopWithConditionWorkflow = pikkuWorkflowFunc<
   { userIds: string[]; maxComments: number },
   { usersProcessed: number; totalComments: number }
 >({
@@ -14,43 +14,43 @@ export const nestedLoopWithConditionWorkflow = pikkuWorkflowComplexFunc<
   func: async (_services, data, { workflow }) => {
     let usersProcessed = 0
     let totalComments = 0
+    let limitReached = false
+    let tasks
+    let comments
 
-    // Outer loop: users
+    // Outer loop: users (skipped once the comment limit is reached)
     for (const userId of data.userIds) {
-      await workflow.do(`Get user ${userId}`, 'userGet', {
-        userId,
-      })
+      if (!limitReached) {
+        await workflow.do(`Get user ${userId}`, 'userGet', {
+          userId,
+        })
 
-      // Get user's tasks
-      const tasks = await workflow.do(`Get tasks for ${userId}`, 'taskList', {
-        limit: 5,
-      })
+        // Get user's tasks
+        tasks = await workflow.do(`Get tasks for ${userId}`, 'taskList', {
+          limit: 5,
+        })
 
-      // Inner loop: tasks
-      for (const task of tasks.tasks) {
-        // Innermost: get comments
-        const comments = await workflow.do(
-          `Get comments for ${task.id}`,
-          'taskCommentList',
-          {
-            taskId: task.id,
+        // Inner loop: tasks (skipped once the comment limit is reached)
+        for (const task of tasks.tasks) {
+          if (!limitReached) {
+            // Innermost: get comments
+            comments = await workflow.do(
+              `Get comments for ${task.id}`,
+              'taskCommentList',
+              {
+                taskId: task.id,
+              }
+            )
+
+            totalComments += comments.comments.length
+
+            if (totalComments >= data.maxComments) {
+              limitReached = true
+            }
           }
-        )
-
-        totalComments += comments.comments.length
-
-        // Conditional check
-        if (totalComments >= data.maxComments) {
-          // Note: In DSL workflows, we can't break, but we can skip remaining iterations
-          // This is a simplified version
-          break
         }
-      }
 
-      usersProcessed++
-
-      if (totalComments >= data.maxComments) {
-        break
+        usersProcessed++
       }
     }
 
