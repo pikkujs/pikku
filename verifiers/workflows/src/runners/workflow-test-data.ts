@@ -441,6 +441,11 @@ export const workflowTestData: Record<string, any> = {
   // Wait workflows
   waitForPlacementWorkflow: { key: 'placement-1' },
 
+  // Try/catch workflows
+  tryCatchRecoveryWorkflow: {
+    items: [{ id: 'a1' }, { id: 'bad2' }, { id: 'a3' }],
+  },
+
   // Versioned workflows
   versionedItemWorkflow: { itemId: 'item-123' },
 
