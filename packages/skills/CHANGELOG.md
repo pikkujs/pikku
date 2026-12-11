@@ -1,5 +1,12 @@
 # @pikku/skills
 
+## 0.12.84
+
+### Patch Changes
+
+- 9b65367: The `pikku-changes` skill says when to file a project question (only what the capture cannot tell and a person must decide), to always give a recommended answer, to cite the question id in `done --note` when building on one, and that only a person answers.
+- 968ded4: fix(workflow): `pikku.config.json` refuses the `workflows` block nothing read, and `workflow.sleep` takes a duration string only (the skill no longer says milliseconds)
+
 ## 0.12.83
 
 ### Patch Changes

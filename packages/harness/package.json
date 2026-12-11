@@ -57,7 +57,7 @@
     "!dist/**/*.tsbuildinfo"
   ],
   "peerDependencies": {
-    "@pikku/core": "^0.12.167",
+    "@pikku/core": "^0.12.168",
     "zod": "^4"
   },
   "peerDependenciesMeta": {

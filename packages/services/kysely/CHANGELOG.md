@@ -1,3 +1,27 @@
+## 0.13.50
+
+### Patch Changes
+
+- 225d384: Audit records are no longer silently dropped. `KyselyAuditService` used the query id (`q-1`, `q-2`…) as the row id, which repeats on every call, so later rows were ignored as duplicates. Every event written through an audit log now gets its own `eventId`, unless the caller supplies one. Large batches are now inserted in chunks instead of failing whole. Records already dropped cannot be recovered.
+- 17f44bb: fix(kysely): a new step attempt starts with no child run, rather than the previous attempt's
+- 3e60d3d: fix(kysely): a parent whose step waits on a sub-workflow that has settled is no longer held out of the stalled-run sweep
+- 3b0bef4: fix(kysely): a step read carries the child run the step was linked to
+- 4359160: feat(workflow): a run can be started under a caller-chosen id, and starting the same id again returns that run instead of creating a second one
+- Updated dependencies [ea76001]
+- Updated dependencies [225d384]
+- Updated dependencies [866800f]
+- Updated dependencies [984aa01]
+- Updated dependencies [8100875]
+- Updated dependencies [ce936a4]
+- Updated dependencies [5614852]
+- Updated dependencies [968ded4]
+- Updated dependencies [5988f1a]
+- Updated dependencies [40dff36]
+- Updated dependencies [cc87e19]
+- Updated dependencies [4359160]
+- Updated dependencies [dfe6dc6]
+  - @pikku/core@0.12.168
+
 ## 0.13.49
 
 ### Patch Changes

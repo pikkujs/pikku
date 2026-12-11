@@ -1,3 +1,27 @@
+## 0.12.39
+
+### Patch Changes
+
+- 4359160: feat(workflow): a run can be started under a caller-chosen id, and starting the same id again returns that run instead of creating a second one
+- Updated dependencies [ea76001]
+- Updated dependencies [225d384]
+- Updated dependencies [866800f]
+- Updated dependencies [984aa01]
+- Updated dependencies [17f44bb]
+- Updated dependencies [3e60d3d]
+- Updated dependencies [3b0bef4]
+- Updated dependencies [8100875]
+- Updated dependencies [ce936a4]
+- Updated dependencies [5614852]
+- Updated dependencies [968ded4]
+- Updated dependencies [5988f1a]
+- Updated dependencies [40dff36]
+- Updated dependencies [cc87e19]
+- Updated dependencies [4359160]
+- Updated dependencies [dfe6dc6]
+  - @pikku/core@0.12.168
+  - @pikku/kysely@0.13.50
+
 ## 0.12.38
 
 ### Patch Changes

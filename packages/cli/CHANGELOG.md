@@ -1,3 +1,74 @@
+## 0.12.223
+
+### Patch Changes
+
+- 9b65367: `pikku changes` has project-level questions:
+
+  - `pikku changes question add|list` file and list questions only the site owner can answer; a change names the questions it waits on with `file --waits-on` (or `waitsOn` in a `--plan`), and `show` prints them with the answer or `open`.
+  - A change is held back by `next`, `wait` and `claim` only while a question it waits on is open and has no `--recommended` answer.
+  - Only a person answers, in Studio, through the `answerQuestion` RPC; `pikku changes question answer` refuses.
+  - Against a backend without the question methods, `question list` is empty and `question add --waits-on` posts an "Open question:" line on the change.
+
+- 78c2f4e: A project made from the starter passes `pikku ci -p standalone` again:
+
+  - `pikku all` in a root project no longer hangs: the main package's pass waited on its parent's codegen lock.
+  - A root project's per-backend trees are written to the main package's `.pikku/backends`, where `pikku dev` and `pikku deploy` read them; `deploy plan` stopped with "`.pikku/backends/api` does not exist".
+  - A frontend that sets no `serve`, deploying through a provider that can only embed frontends (standalone), is embedded in the backend's bundle instead of failing the plan, so the starter's SSR frontend builds into the standalone binary.
+
+- ed1c51f: `pikku db seed` applies `db/<engine>-dev-seed.sql` to the current database. It only seeds an empty database (the migration tracking table does not count) and refuses in production.
+- 984aa01: `pikku dev` no longer answers "Function not found" for a new function after it regenerated `.pikku`. The hot reloader's file watcher can miss a change (recursive `fs.watch` on macOS, or a busy machine), so the function was listed but never imported until a restart. After each codegen pass the dev server now imports every function codegen registers that the process has not loaded (`importMissing` on the reloader handle).
+- 1cbc79b: `pikku dev` and `pikku serve` accept `--host`, so they can be reached from another machine or container. The default stays `127.0.0.1`.
+- 8e13d2f: `pikku enable oxlint` and `create-pikku` now exempt `**/artifacts/**` from the code-policy rules, like `**/scripts/**`. The reference importers a website clone keeps under `artifacts/references/<site>/import.ts` are standalone programs that read the app's address from the environment and their content from disk, so they need `process.env` and file access. Projects already created add the entry to the exemption in their `.oxlintrc.json`.
+- 02b3c2c: In a project with a `main` package, every command now writes the one generated tree into `<main>/.pikku`. The root run used to write a second, full tree at `<root>/.pikku`, and the scaffold imported that one instead of the main package's. Callers no longer need `-o` or a root `.pikku` ignore.
+- 8bdcec5: `--platform-services` no longer refuses a module that imports `@pikku/core` for its types alone just because another copy of core resolves from where the module sits. A module is refused only when a bundle of it would actually include a second `@pikku/core`. Pikku Studio's inbox module was refused this way, so a project Studio started on CLI 0.12.221 or later could not run `pikku dev`.
+- 16a89f6: `pikku deploy plan`, `pikku deploy apply` and `pikku ci` take `--providerModules <provider>=<package or path>`, which lays a deploy provider over `deploy.providers` for the run. A host with its own provider no longer has to edit the project's `package.json` and `pikku.config.json` to use it, which `pikku ci -p` could not allow on its clean worktree. Repeat the flag for several providers; `pikku ci` needs `-p` with it.
+- 8100875: A function's `input` schema now runs, and it is the only thing that judges the input. Before, only the generated JSON Schema was checked, so refinements, coercions and nested defaults were skipped.
+
+  For a function with a Zod `input`, Pikku no longer fills defaults, coerces text or checks the JSON Schema itself. The schema does all of it, the same way for every function call (HTTP, CLI, queues, RPC). A channel's opening data is not a function input and keeps its JSON Schema check. Functions typed with plain TypeScript keep the old path.
+
+  This can change behaviour:
+
+  - Input the schema refuses is rejected with a 422, naming the rule (`required`, `type`, `minimum`, `minLength`, `format`, `enum`, ...).
+  - `.default(() => ...)` runs on every call, at any depth, instead of once at build time.
+  - The function and its permissions receive the parsed value, and refinements see the defaulted data. Async refinements run before permissions are checked.
+  - Text from a query string or argv is no longer turned into numbers, dates or arrays for you. Use `z.coerce.number()` and `z.coerce.date()`. A comma-separated list is no longer split for you, and `z.preprocess` is not available (it is a transform, PKU491). Take a string and split it in the function. `z.coerce.boolean()` reads `"false"` as `true`.
+  - An object schema decides what happens to keys it does not declare. `z.object` drops them, where the JSON Schema check used to refuse them with a 422. Use `z.strictObject` to refuse them, or set `"strictObjects": true` in `pikku.config.json`: the build then fails (PKU494) for any function input that holds an object that is not `z.strictObject`, and `pikku update --update` rewrites `z.object` in those input schemas for you.
+  - An async refinement now runs before permissions, so a refinement that looks something up answers a caller who has a session but no permission.
+  - `z.date()` anywhere in a function's `input` is a build error (PKU493): JSON carries no `Date`, so it can only refuse the text it is sent. Use `z.coerce.date()`. A `z.date()` in an output is unchanged. Generated database schemas now use `z.coerce.date()`.
+
+  The generated JSON Schema (OpenAPI, clients) no longer requires a nested field that has a default, as it already did not for a top-level one.
+
+- 2959be8: `pikku scenario run --spawn` no longer stops on a busy port. When the environment's port (the starter's `ci` on 4020) is taken, the spawned server takes a free one and the run points at it; a port given with `--api-url` still fails clearly. The spawned server starts the project's frontends only when the environment names an app URL, so an API-only run no longer dies because the frontend's port (7104) is in use.
+- 4189182: The starter template now lives at `templates/starter` in the monorepo; `pikku validate` points at that path when it names the starter as the reference shape.
+- 010ec07: `pikku validate` now errors when a package depends on `pg` (node-postgres). Pikku's services and the standalone deploy use postgres.js, so a project should use one Postgres driver.
+- f15ebdb: `pikku validate` refuses a stylesheet of an app that does not import Tailwind, and hand-written class selectors or `@utility` classes in the Tailwind entry (`app-custom-css`). Apps style with Tailwind classes on the element; the design panel reads those classes.
+- c394249: Fix the classification verifier to expect `z.coerce.date()` for date columns, as #2648 changed the generator to emit.
+- 968ded4: fix(workflow): `pikku.config.json` refuses the `workflows` block nothing read, and `workflow.sleep` takes a duration string only (the skill no longer says milliseconds)
+- Updated dependencies [ea76001]
+- Updated dependencies [225d384]
+- Updated dependencies [9b65367]
+- Updated dependencies [866800f]
+- Updated dependencies [984aa01]
+- Updated dependencies [17f44bb]
+- Updated dependencies [3e60d3d]
+- Updated dependencies [3b0bef4]
+- Updated dependencies [8100875]
+- Updated dependencies [ce936a4]
+- Updated dependencies [5614852]
+- Updated dependencies [968ded4]
+- Updated dependencies [5988f1a]
+- Updated dependencies [40dff36]
+- Updated dependencies [cc87e19]
+- Updated dependencies [4359160]
+- Updated dependencies [dfe6dc6]
+- Updated dependencies [87d34ce]
+  - @pikku/core@0.12.168
+  - @pikku/inspector@0.12.128
+  - @pikku/inspector-go@0.12.23
+  - @pikku/inspector-rs@0.12.2
+  - @pikku/kysely@0.13.50
+  - @pikku/skills@0.12.84
+
 ## 0.12.222
 
 ### Patch Changes
