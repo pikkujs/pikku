@@ -368,6 +368,24 @@ func (sc *specChecker) stmt(s *ast.Node, last bool) {
 			}
 			sc.block(stmts)
 		}
+	case ast.IsTryStatement(s):
+		ts := s.AsTryStatement()
+		if ts.FinallyBlock != nil {
+			sc.add("try/finally is not supported in DSL workflows. Put the cleanup in both the try and the catch, or in a step function.")
+		}
+		sc.block(ts.TryBlock.Statements())
+		if ts.CatchClause != nil {
+			cc := ts.CatchClause.AsCatchClause()
+			sc.push()
+			if decl := cc.VariableDeclaration; decl != nil {
+				if !ast.IsIdentifier(decl.Name()) {
+					sc.add("The catch binding '" + specText(decl.Name()) + "' is not allowed in DSL workflows. Bind the error to one name, as in 'catch (e)', and read its fields from that.")
+				}
+				sc.declare(decl.Name())
+			}
+			sc.block(cc.Block.Statements())
+			sc.pop()
+		}
 	case ast.IsForOfStatement(s):
 		fs := s.AsForInOrOfStatement()
 		if fs.AwaitModifier != nil {

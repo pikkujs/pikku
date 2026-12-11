@@ -737,6 +737,188 @@
      }
     ],
     "dsl": true
+   },
+   "chargeWithRecovery": {
+    "pikkuFuncId": "chargeWithRecovery",
+    "name": "chargeWithRecovery",
+    "steps": [
+     {
+      "type": "fanout",
+      "sourceVar": "data.items",
+      "itemVar": "item",
+      "mode": "sequential",
+      "body": [
+       {
+        "type": "try",
+        "trySteps": [
+         {
+          "type": "rpc",
+          "stepName": "Charge ${item.id}",
+          "stepNameExpr": [
+           "tpl",
+           "Charge ",
+           [
+            "item",
+            "item",
+            "id"
+           ],
+           ""
+          ],
+          "rpcName": "emailSend",
+          "inputs": {
+           "to": {
+            "from": "item",
+            "path": "id"
+           }
+          },
+          "inputExpr": [
+           "obj",
+           [
+            "to",
+            [
+             "item",
+             "item",
+             "id"
+            ]
+           ]
+          ]
+         }
+        ],
+        "catchSteps": [
+         {
+          "type": "rpc",
+          "stepName": "Report ${item.id}",
+          "stepNameExpr": [
+           "tpl",
+           "Report ",
+           [
+            "item",
+            "item",
+            "id"
+           ],
+           ""
+          ],
+          "rpcName": "emailSend",
+          "inputs": {
+           "to": {
+            "from": "item",
+            "path": "id"
+           },
+           "body": {
+            "from": "item",
+            "path": "message"
+           }
+          },
+          "inputExpr": [
+           "obj",
+           [
+            "to",
+            [
+             "item",
+             "item",
+             "id"
+            ]
+           ],
+           [
+            "body",
+            [
+             "item",
+             "e",
+             "message"
+            ]
+           ]
+          ]
+         },
+         {
+          "type": "set",
+          "variable": "failed",
+          "expr": [
+           "arr",
+           [
+            "...",
+            [
+             "state",
+             "failed"
+            ]
+           ],
+           [
+            "item",
+            "item",
+            "id"
+           ]
+          ]
+         }
+        ],
+        "errorVar": "e"
+       }
+      ],
+      "sourceExpr": [
+       "data",
+       "items"
+      ]
+     },
+     {
+      "type": "try",
+      "trySteps": [
+       {
+        "type": "rpc",
+        "stepName": "Close",
+        "stepNameExpr": "Close",
+        "rpcName": "emailSend",
+        "inputs": {
+         "to": {
+          "from": "input",
+          "path": "owner"
+         }
+        },
+        "inputExpr": [
+         "obj",
+         [
+          "to",
+          [
+           "data",
+           "owner"
+          ]
+         ]
+        ]
+       }
+      ],
+      "catchSteps": [
+       {
+        "type": "sleep",
+        "stepName": "Back off",
+        "duration": "1m",
+        "stepNameExpr": "Back off"
+       }
+      ]
+     },
+     {
+      "type": "return",
+      "outputs": {
+       "failed": {
+        "from": "stateVar",
+        "name": "failed"
+       }
+      },
+      "outputExpr": [
+       "obj",
+       [
+        "failed",
+        [
+         "state",
+         "failed"
+        ]
+       ]
+      ]
+     }
+    ],
+    "context": {
+     "failed": {
+      "type": "array",
+      "default": []
+     }
+    },
+    "dsl": true
    }
   },
   "files": [
@@ -752,6 +934,13 @@
     {
      "path": "<root>/wf.ts",
      "exportedName": "waitForHost"
+    }
+   ],
+   [
+    "chargeWithRecovery",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "chargeWithRecovery"
     }
    ]
   ],
@@ -1540,6 +1729,202 @@
      "Wait for host"
     ],
     "graphHash": "2b26bc66ade9",
+    "deterministic": false
+   },
+   "chargeWithRecovery": {
+    "name": "chargeWithRecovery",
+    "pikkuFuncId": "chargeWithRecovery",
+    "source": "dsl",
+    "context": {
+     "failed": {
+      "type": "array",
+      "default": []
+     }
+    },
+    "nodes": {
+     "step_0": {
+      "nodeId": "step_0",
+      "flow": "fanout",
+      "sourceVar": "data.items",
+      "itemVar": "item",
+      "mode": "sequential",
+      "childEntry": "step_0_item_0",
+      "sourceExpr": [
+       "data",
+       "items"
+      ],
+      "next": "step_1"
+     },
+     "step_0_item_0": {
+      "nodeId": "step_0_item_0",
+      "flow": "try",
+      "tryEntry": "Charge ${item.id}",
+      "catchEntry": "Report ${item.id}",
+      "errorVar": "e"
+     },
+     "Charge ${item.id}": {
+      "nodeId": "Charge ${item.id}",
+      "rpcName": "emailSend",
+      "stepName": "Charge ${item.id}",
+      "stepNameExpr": [
+       "tpl",
+       "Charge ",
+       [
+        "item",
+        "item",
+        "id"
+       ],
+       ""
+      ],
+      "input": {
+       "to": {
+        "$ref": "$item",
+        "path": "id"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        [
+         "item",
+         "item",
+         "id"
+        ]
+       ]
+      ],
+      "stepHash": "0da4075ac737"
+     },
+     "Report ${item.id}": {
+      "nodeId": "Report ${item.id}",
+      "rpcName": "emailSend",
+      "stepName": "Report ${item.id}",
+      "stepNameExpr": [
+       "tpl",
+       "Report ",
+       [
+        "item",
+        "item",
+        "id"
+       ],
+       ""
+      ],
+      "next": "step_0_item_0_catch_1",
+      "input": {
+       "to": {
+        "$ref": "$item",
+        "path": "id"
+       },
+       "body": {
+        "$ref": "$item",
+        "path": "message"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        [
+         "item",
+         "item",
+         "id"
+        ]
+       ],
+       [
+        "body",
+        [
+         "item",
+         "e",
+         "message"
+        ]
+       ]
+      ],
+      "stepHash": "86bb00a40f6e"
+     },
+     "step_0_item_0_catch_1": {
+      "nodeId": "step_0_item_0_catch_1",
+      "flow": "set",
+      "variable": "failed",
+      "expr": [
+       "arr",
+       [
+        "...",
+        [
+         "state",
+         "failed"
+        ]
+       ],
+       [
+        "item",
+        "item",
+        "id"
+       ]
+      ]
+     },
+     "step_1": {
+      "nodeId": "step_1",
+      "flow": "try",
+      "tryEntry": "Close",
+      "catchEntry": "Back off",
+      "next": "step_2"
+     },
+     "Close": {
+      "nodeId": "Close",
+      "rpcName": "emailSend",
+      "stepName": "Close",
+      "stepNameExpr": "Close",
+      "next": "step_2",
+      "input": {
+       "to": {
+        "$ref": "trigger",
+        "path": "owner"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        [
+         "data",
+         "owner"
+        ]
+       ]
+      ],
+      "stepHash": "1efc3ba6799c"
+     },
+     "Back off": {
+      "nodeId": "Back off",
+      "flow": "sleep",
+      "stepName": "Back off",
+      "duration": "1m",
+      "stepNameExpr": "Back off",
+      "next": "step_2"
+     },
+     "step_2": {
+      "nodeId": "step_2",
+      "flow": "return",
+      "outputs": {
+       "failed": {
+        "from": "stateVar",
+        "name": "failed"
+       }
+      },
+      "outputExpr": [
+       "obj",
+       [
+        "failed",
+        [
+         "state",
+         "failed"
+        ]
+       ]
+      ]
+     }
+    },
+    "entryNodeIds": [
+     "step_0"
+    ],
+    "graphHash": "249d96b8af3a",
     "deterministic": false
    }
   },

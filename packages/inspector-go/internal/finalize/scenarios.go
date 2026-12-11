@@ -42,6 +42,8 @@ type stepMeta struct {
 		Steps []stepMeta `json:"steps"`
 	} `json:"cases"`
 	DefaultSteps []stepMeta `json:"defaultSteps"`
+	TrySteps     []stepMeta `json:"trySteps"`
+	CatchSteps   []stepMeta `json:"catchSteps"`
 	Body         []stepMeta `json:"body"`
 	Children     []stepMeta `json:"children"`
 }
@@ -175,6 +177,9 @@ func validateScenarioSteps(log *diag.Logger, st *state.State) {
 				if step.DefaultSteps != nil {
 					visit(workflowName, step.DefaultSteps)
 				}
+			case "try":
+				visit(workflowName, step.TrySteps)
+				visit(workflowName, step.CatchSteps)
 			case "fanout":
 				visit(workflowName, step.Body)
 			case "parallel":

@@ -217,6 +217,21 @@ func convertStepToNode(step *Object, index int, steps []*Object, prefix string) 
 		node := Obj("nodeId", nodeId, "flow", "branch", "branches", branches, "elseEntry", elseEntry, "next", next)
 		return append(append([]*Object{node}, branchNodes...), elseNodes...)
 
+	case "try":
+		tryNodes := convertStepsToNodes(stepsOf(step.Get("trySteps")), nodeId+"_try")
+		catchNodes := convertStepsToNodes(stepsOf(step.Get("catchSteps")), nodeId+"_catch")
+		linkToNext(tryNodes, next)
+		linkToNext(catchNodes, next)
+		var tryEntry, catchEntry any = Undefined, Undefined
+		if len(tryNodes) > 0 {
+			tryEntry = tryNodes[0].Get("nodeId")
+		}
+		if len(catchNodes) > 0 {
+			catchEntry = catchNodes[0].Get("nodeId")
+		}
+		node := Obj("nodeId", nodeId, "flow", "try", "tryEntry", tryEntry, "catchEntry", catchEntry, "errorVar", step.Get("errorVar"), "next", next)
+		return append(append([]*Object{node}, tryNodes...), catchNodes...)
+
 	case "switch":
 		var caseNodes []*Object
 		cases := []any{}
@@ -394,6 +409,10 @@ func containsLoop(steps []*Object) bool {
 			if Truthy(s.Get("elseSteps")) && containsLoop(stepsOf(s.Get("elseSteps"))) {
 				return true
 			}
+		case "try":
+			if containsLoop(stepsOf(s.Get("trySteps"))) || containsLoop(stepsOf(s.Get("catchSteps"))) {
+				return true
+			}
 		case "switch":
 			for _, c := range stepsOf(s.Get("cases")) {
 				if containsLoop(stepsOf(c.Get("steps"))) {
@@ -410,7 +429,7 @@ func containsLoop(steps []*Object) bool {
 
 func containsConditional(steps []*Object) bool {
 	for _, s := range steps {
-		if t := s.Get("type"); t == "branch" || t == "switch" {
+		if t := s.Get("type"); t == "branch" || t == "switch" || t == "try" {
 			return true
 		}
 	}
@@ -458,6 +477,9 @@ func collectNamedSteps(steps []*Object) []any {
 			if Truthy(s.Get("elseSteps")) {
 				planned = append(planned, collectNamedSteps(stepsOf(s.Get("elseSteps")))...)
 			}
+		case "try":
+			planned = append(planned, collectNamedSteps(stepsOf(s.Get("trySteps")))...)
+			planned = append(planned, collectNamedSteps(stepsOf(s.Get("catchSteps")))...)
 		case "switch":
 			for _, c := range stepsOf(s.Get("cases")) {
 				planned = append(planned, collectNamedSteps(stepsOf(c.Get("steps")))...)

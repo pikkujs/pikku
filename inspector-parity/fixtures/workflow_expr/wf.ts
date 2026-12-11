@@ -79,3 +79,23 @@ export const waitForHost = pikkuWorkflowFunc(
     return { hostId: placed.result.hostId, attempts: placed.attempts }
   }
 )
+
+export const chargeWithRecovery = pikkuWorkflowFunc(
+  async (_services, data: any, { workflow }) => {
+    let failed: string[] = []
+    for (const item of data.items) {
+      try {
+        await workflow.do(`Charge ${item.id}`, 'emailSend', { to: item.id })
+      } catch (e) {
+        await workflow.do(`Report ${item.id}`, 'emailSend', { to: item.id, body: e.message })
+        failed.push(item.id)
+      }
+    }
+    try {
+      await workflow.do('Close', 'emailSend', { to: data.owner })
+    } catch {
+      await workflow.sleep('Back off', '1m')
+    }
+    return { failed }
+  }
+)

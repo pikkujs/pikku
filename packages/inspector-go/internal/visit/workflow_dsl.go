@@ -268,6 +268,8 @@ func (c *dslCtx) extractStep(stmt *ast.Node) *jsObj {
 		return c.extractBranch(stmt)
 	case ast.IsSwitchStatement(stmt):
 		return c.extractSwitch(stmt)
+	case ast.IsTryStatement(stmt):
+		return c.extractTry(stmt)
 	case ast.IsForOfStatement(stmt):
 		reason := ""
 		fanout := c.extractSequentialFanout(stmt, &reason)
@@ -998,6 +1000,34 @@ func (c *dslCtx) extractBranch(stmt *ast.Node) *jsObj {
 		}
 	}
 	return newObj("type", "branch", "branches", branches, "elseSteps", elseSteps)
+}
+
+func (c *dslCtx) extractTry(stmt *ast.Node) *jsObj {
+	ts := stmt.AsTryStatement()
+	if ts.FinallyBlock != nil || ts.CatchClause == nil {
+		return nil
+	}
+	trySteps := c.extractSteps(ts.TryBlock, true)
+	cc := ts.CatchClause.AsCatchClause()
+	var errorVar any = jsUndefined
+	if decl := cc.VariableDeclaration; decl != nil {
+		if !ast.IsIdentifier(decl.Name()) {
+			return nil
+		}
+		name := decl.Name().Text()
+		errorVar = name
+		prev, had := c.loopVars[name]
+		c.loopVars[name] = true
+		defer func() {
+			if had {
+				c.loopVars[name] = prev
+			} else {
+				delete(c.loopVars, name)
+			}
+		}()
+	}
+	catchSteps := c.extractSteps(cc.Block, true)
+	return newObj("type", "try", "trySteps", trySteps, "catchSteps", catchSteps, "errorVar", errorVar)
 }
 
 func (c *dslCtx) extractStepsFromStatement(stmt *ast.Node) []*jsObj {

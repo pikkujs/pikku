@@ -64,6 +64,8 @@ func childStepLists(step *jsObj) [][]*jsObj {
 			out = append(out, c.Steps("steps"))
 		}
 		out = append(out, step.Steps("defaultSteps"))
+	case "try":
+		out = append(out, step.Steps("trySteps"), step.Steps("catchSteps"))
 	case "fanout":
 		out = append(out, step.Steps("body"))
 	case "parallel":
