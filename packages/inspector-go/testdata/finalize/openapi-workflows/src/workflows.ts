@@ -11,7 +11,7 @@ export const restockWorkflow = pikkuWorkflowFunc<
       itemId: data.itemId,
     })
     if (!check.ok) {
-      await workflow.cancel('price not ok')
+      throw new WorkflowCancelledException('price not ok')
     }
     if (data.urgent) {
       await workflow.sleep('Wait a bit', '5s')

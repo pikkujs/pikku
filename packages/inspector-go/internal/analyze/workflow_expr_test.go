@@ -230,3 +230,75 @@ func TestDSLWorkflowParallelIndexParameter(t *testing.T) {
 		`"inputExpr":["obj",["id",["item","it","id"]],["at",["item","index"]]]`,
 	)
 }
+
+func TestDSLWorkflowParallelBodyAfterSets(t *testing.T) {
+	res := runWorkflowProject(t, `
+export const collect = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
+  const ids: string[] = []
+  let count = 0
+  await Promise.all(data.items.map(async (it: any) => {
+    const task = await workflow.do('create', 'taskCreate', { title: it.title })
+    ids.push(task.id)
+    count++
+    return task
+  }))
+})
+export const branchy = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
+  await Promise.all(data.items.map(async (it: any) => {
+    await workflow.do('a', 'rpcA', {})
+    if (it.x) { await workflow.do('b', 'rpcB', {}) }
+  }))
+})
+`, false)
+	wantAll(t, workflowMeta(t, res, "collect"),
+		`"resultVar":"task"`,
+		`"after":[{"type":"set","variable":"ids","expr":["arr",["...",["state","ids"]],["step","task","id"]]},{"type":"set","variable":"count","expr":["+",["state","count"],1]}]`,
+	)
+	wantAll(t, diagnosticsText(res), "Workflow 'branchy' does not conform", "has more than one step")
+}
+
+func TestDSLWorkflowFailStep(t *testing.T) {
+	res := runWorkflowProject(t, "export const fails = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {\n"+
+		"  if (data.late) {\n"+
+		"    throw new Error(`timed out after ${data.n}`)\n"+
+		"  }\n"+
+		"  if (data.stop) {\n"+
+		"    throw new WorkflowCancelledException('stop')\n"+
+		"  }\n"+
+		"  if (data.bare) {\n"+
+		"    throw new TypeError()\n"+
+		"  }\n"+
+		"})\n"+
+		"export const cancelCall = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {\n"+
+		"  await workflow.cancel('no')\n"+
+		"})\n", false)
+	got := diagnosticsText(res)
+	wantAll(t, got, "The call 'workflow.cancel('no')' is not a workflow step")
+	wantAll(t, workflowMeta(t, res, "fails"),
+		`{"type":"fail","errorName":"Error","messageExpr":["tpl","timed out after ",["data","n"],""]}`,
+		`{"type":"cancel","reason":"stop"}`,
+		`{"type":"fail","errorName":"TypeError"}`,
+	)
+}
+
+func TestDSLWorkflowBoundParallelResults(t *testing.T) {
+	res := runWorkflowProject(t, `
+export const bound = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
+  const results = await Promise.all(data.items.map(async (it: any) => {
+    const r = await workflow.do('a', 'rpcA', { id: it.id })
+    return r.value + 1
+  }))
+  const all = await Promise.all([workflow.do('x', 'rpcX', {}), workflow.do('y', 'rpcY', {})])
+  await workflow.do('use', 'rpcUse', { results, all })
+})
+`, false)
+	if text := diagnosticsText(res); text != "" {
+		t.Fatalf("diagnostics:\n%s", text)
+	}
+	wantAll(t, workflowMeta(t, res, "bound"),
+		`"outputVar":"results"`,
+		`"itemResultExpr":["+",["step","r","value"],1]`,
+		`"outputVar":"all"`,
+		`"inputExpr":["obj",["results",["step","results"]],["all",["step","all"]]]`,
+	)
+}

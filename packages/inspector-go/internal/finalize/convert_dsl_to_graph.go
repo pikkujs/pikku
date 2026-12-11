@@ -21,7 +21,7 @@ func makeNodeId(step *Object, index int, prefix string) string {
 func isTerminalFlow(node *Object) bool {
 	if node.Has("flow") {
 		f := node.Get("flow")
-		return f == "cancel" || f == "return"
+		return f == "cancel" || f == "return" || f == "fail"
 	}
 	return false
 }
@@ -246,7 +246,7 @@ func convertStepToNode(step *Object, index int, steps []*Object, prefix string) 
 				childNodes = append(childNodes, cs...)
 			}
 		}
-		node := Obj("nodeId", nodeId, "flow", "parallel", "children", entries, "next", next)
+		node := Obj("nodeId", nodeId, "flow", "parallel", "children", entries, "outputVar", step.Get("outputVar"), "next", next)
 		return append([]*Object{node}, childNodes...)
 
 	case "fanout":
@@ -261,7 +261,7 @@ func convertStepToNode(step *Object, index int, steps []*Object, prefix string) 
 		}
 		node := Obj("nodeId", nodeId, "flow", "fanout", "sourceVar", step.Get("sourceVar"),
 			"itemVar", step.Get("itemVar"), "mode", step.Get("mode"), "childEntry", childEntry,
-			"timeBetween", step.Get("timeBetween"), "sourceExpr", step.Get("sourceExpr"), "indexVar", step.Get("indexVar"), "next", next)
+			"timeBetween", step.Get("timeBetween"), "sourceExpr", step.Get("sourceExpr"), "indexVar", step.Get("indexVar"), "outputVar", step.Get("outputVar"), "resultVar", step.Get("resultVar"), "itemResultExpr", step.Get("itemResultExpr"), "after", convertAfter(step, nodeId), "next", next)
 		return append([]*Object{node}, childNodes...)
 
 	case "filter":
@@ -276,6 +276,9 @@ func convertStepToNode(step *Object, index int, steps []*Object, prefix string) 
 
 	case "return":
 		return []*Object{Obj("nodeId", nodeId, "flow", "return", "outputs", step.Get("outputs"), "spread", step.Get("spread"), "outputExpr", step.Get("outputExpr"))}
+
+	case "fail":
+		return []*Object{Obj("nodeId", nodeId, "flow", "fail", "errorName", step.Get("errorName"), "messageExpr", step.Get("messageExpr"))}
 
 	case "cancel":
 		return []*Object{Obj("nodeId", nodeId, "flow", "cancel", "reason", step.Get("reason"))}
@@ -442,4 +445,18 @@ func collectNamedSteps(steps []*Object) []any {
 		}
 	}
 	return planned
+}
+
+// convertAfter turns the set statements that follow a parallel body's step
+// into set nodes without links: the runtime applies them once per item.
+func convertAfter(step *Object, nodeId string) any {
+	after := stepsOf(step.Get("after"))
+	if len(after) == 0 {
+		return Undefined
+	}
+	out := make([]any, len(after))
+	for i, a := range after {
+		out[i] = Obj("nodeId", nodeId+"_after"+strconv.Itoa(i), "flow", "set", "variable", a.Get("variable"), "expr", a.Get("expr"))
+	}
+	return out
 }

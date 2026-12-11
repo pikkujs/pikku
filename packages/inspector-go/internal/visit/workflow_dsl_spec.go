@@ -161,7 +161,7 @@ func (sc *specChecker) block(stmts []*ast.Node) {
 	sc.pop()
 }
 
-var specWorkflowMethods = map[string]bool{"do": true, "sleep": true, "suspend": true, "milestone": true, "approval": true, "cancel": true}
+var specWorkflowMethods = map[string]bool{"do": true, "sleep": true, "suspend": true, "milestone": true, "approval": true}
 var specScenarioMethods = map[string]bool{"given": true, "when": true, "then": true, "expectService": true, "expectError": true, "expectEventually": true, "expectScore": true}
 var specArrayHelpers = map[string]bool{"map": true, "filter": true, "some": true, "every": true, "find": true, "reduce": true}
 var specPureMethods = map[string]bool{"includes": true, "startsWith": true, "endsWith": true, "join": true, "slice": true, "split": true, "trim": true, "toLowerCase": true, "toUpperCase": true, "toFixed": true}
@@ -214,7 +214,7 @@ func (sc *specChecker) stepCall(e *ast.Node) {
 	call := specUnwrapCall(e)
 	m := specStepCall(e)
 	if strings.HasPrefix(m, "unknown:") {
-		sc.add("The call '" + specText(call) + "' is not a workflow step: workflow." + m[len("unknown:"):] + " is not part of the DSL (do, sleep, suspend, milestone, approval, cancel).")
+		sc.add("The call '" + specText(call) + "' is not a workflow step: workflow." + m[len("unknown:"):] + " is not part of the DSL (do, sleep, suspend, milestone, approval).")
 	}
 	for _, a := range call.Arguments() {
 		if tsutil.IsFunctionLike(a) {

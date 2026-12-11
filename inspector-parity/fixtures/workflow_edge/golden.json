@@ -490,7 +490,8 @@
       "sourceExpr": [
        "data",
        "items"
-      ]
+      ],
+      "resultVar": "q"
      },
      {
       "type": "fanout",
@@ -1582,6 +1583,7 @@
        "data",
        "items"
       ],
+      "resultVar": "q",
       "next": "step_9"
      },
      "each": {
@@ -1846,7 +1848,7 @@
     "entryNodeIds": [
      "s1"
     ],
-    "graphHash": "47192330e508",
+    "graphHash": "d1afed24d1f8",
     "deterministic": false
    },
    "wfB": {

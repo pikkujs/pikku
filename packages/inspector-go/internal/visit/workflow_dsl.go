@@ -283,7 +283,10 @@ func (c *dslCtx) extractStep(stmt *ast.Node) *jsObj {
 	case ast.IsReturnStatement(stmt):
 		return c.extractReturn(stmt)
 	case ast.IsThrowStatement(stmt):
-		return extractThrowCancel(stmt)
+		if st := extractThrowCancel(stmt); st != nil || !c.strict {
+			return st
+		}
+		return c.extractFail(stmt)
 	}
 	return nil
 }
@@ -362,6 +365,7 @@ func (c *dslCtx) extractVariableDeclaration(stmt *ast.Node) *jsObj {
 			if step != nil {
 				c.touchType(decl)
 				c.outputVars[varName] = true
+				step.Set("outputVar", varName)
 				return step
 			}
 		}
@@ -489,11 +493,19 @@ func (c *dslCtx) extractExpressionStatement(stmt *ast.Node) *jsObj {
 		}
 		return step
 	}
-	if isParallelFanout(call) {
-		return c.extractParallelFanout(call)
-	}
-	if isParallelGroup(call) {
-		return c.extractParallelGroup(call)
+	if isParallelFanout(call) || isParallelGroup(call) {
+		var step *jsObj
+		if isParallelFanout(call) {
+			step = c.extractParallelFanout(call)
+		} else {
+			step = c.extractParallelGroup(call)
+		}
+		if step != nil && hasOutput && outputVar != "" {
+			c.touchType(expr)
+			c.outputVars[outputVar] = true
+			step.Set("outputVar", outputVar)
+		}
+		return step
 	}
 	return nil
 }
@@ -1055,26 +1067,49 @@ func (c *dslCtx) matchParallelFanout(call *ast.Node) (*jsObj, string) {
 		indexVar = params[1].Name().Text()
 	}
 	body := []*jsObj{}
+	after := []*jsObj{}
+	var resultVar, itemResult any = jsUndefined, jsUndefined
 	errsBefore := len(*c.errors)
 	fb := mapFn.Body()
 	if ast.IsBlock(fb) {
-		declared := ""
-		extra := false
+		bad := false
+		returned := false
 		for _, stmt := range fb.Statements() {
-			if child.extractFanoutBodyStep(stmt, &body) {
-				if ast.IsVariableStatement(stmt) {
-					_, decls := declarations(stmt)
-					declared = decls[0].Name().Text()
+			if !c.strict {
+				child.extractFanoutBodyStep(stmt, &body)
+				continue
+			}
+			if returned {
+				bad = true
+				continue
+			}
+			if len(body) == 0 {
+				if child.extractFanoutBodyStep(stmt, &body) {
+					if ast.IsVariableStatement(stmt) {
+						_, decls := declarations(stmt)
+						resultVar = decls[0].Name().Text()
+					}
+					continue
+				}
+				bad = true
+				continue
+			}
+			switch {
+			case ast.IsReturnStatement(stmt) && (stmt.Expression() == nil || !containsWorkflowCall(stmt.Expression())):
+				returned = true
+				if stmt.Expression() != nil {
+					itemResult = child.exprTree(stmt.Expression())
 				}
 				continue
+			case ast.IsExpressionStatement(stmt):
+				if st, ok := child.extractStateUpdate(stmt.Expression()); ok {
+					after = append(after, st)
+					continue
+				}
 			}
-			if ast.IsReturnStatement(stmt) && declared != "" && stmt.Expression() != nil &&
-				ast.IsIdentifier(specStrip(stmt.Expression())) && specStrip(stmt.Expression()).Text() == declared {
-				continue
-			}
-			extra = true
+			bad = true
 		}
-		if c.strict && (extra || len(body) > 1) && len(body) > 0 && len(*c.errors) == errsBefore {
+		if c.strict && (bad || len(body) > 1) && len(body) > 0 && len(*c.errors) == errsBefore {
 			c.addParallelBodyError(fb)
 		}
 	} else if doCall := callOf(fb); doCall != nil {
@@ -1095,7 +1130,8 @@ func (c *dslCtx) matchParallelFanout(call *ast.Node) (*jsObj, string) {
 		return nil, "the map callback contains no 'workflow.do' call the DSL can model. Use pikkuWorkflowComplexFunc for work that is not a flat list of steps."
 	}
 	return newObj("type", "fanout", "sourceVar", sourceVar, "itemVar", itemVar, "mode", "parallel", "body", body,
-		"sourceExpr", c.exprTree(mapCall.Expression().Expression()), "indexVar", indexVar), ""
+		"sourceExpr", c.exprTree(mapCall.Expression().Expression()), "indexVar", indexVar,
+		"resultVar", resultVar, "after", orUndef(after, len(after) > 0), "itemResultExpr", itemResult), ""
 }
 
 func (c *dslCtx) extractParallelGroup(call *ast.Node) *jsObj {
@@ -1560,4 +1596,17 @@ func withoutDerived(errs []dslValidationError) []dslValidationError {
 		}
 	}
 	return kept
+}
+
+// extractFail is `throw new Name(message)`: the run fails with that error.
+func (c *dslCtx) extractFail(stmt *ast.Node) *jsObj {
+	expr := specStrip(stmt.Expression())
+	if expr == nil || !ast.IsNewExpression(expr) || !ast.IsIdentifier(expr.Expression()) {
+		return nil
+	}
+	var messageExpr any = jsUndefined
+	if l := expr.AsNewExpression().Arguments; l != nil && len(l.Nodes) > 0 {
+		messageExpr = c.exprTree(l.Nodes[0])
+	}
+	return newObj("type", "fail", "errorName", expr.Expression().Text(), "messageExpr", messageExpr)
 }

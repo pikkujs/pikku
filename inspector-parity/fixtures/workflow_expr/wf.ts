@@ -36,15 +36,21 @@ export const partialCancellation = pikkuWorkflowFunc(
         net: refundAmount - tax,
       })
     }
+    if (data.late) {
+      throw new Error(`timed out after ${attempts}`)
+    }
     await workflow.sleep('Cool off', data.coolOff)
-    await Promise.all(
+    const notified = await Promise.all(
       data.recipients.map(async (to: string) => {
-        await workflow.do(`Notify ${to}`, 'emailSend', { to })
+        const sent = await workflow.do(`Notify ${to}`, 'emailSend', { to })
+        itemsCancelled.push(sent.id)
+        return sent.id
       })
     )
     return {
       refundAmount,
       itemsCancelled,
+      notified,
       done: refundAmount > 0 && data.notify,
     }
   }
