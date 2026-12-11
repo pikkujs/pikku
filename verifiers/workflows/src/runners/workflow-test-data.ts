@@ -438,6 +438,9 @@ export const workflowTestData: Record<string, any> = {
     tagsToRemove: ['draft'],
   },
 
+  // Wait workflows
+  waitForPlacementWorkflow: { key: 'placement-1' },
+
   // Versioned workflows
   versionedItemWorkflow: { itemId: 'item-123' },
 
