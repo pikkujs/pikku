@@ -2,16 +2,6 @@ import { appendFileSync, existsSync, readFileSync, renameSync } from 'node:fs'
 import type { Kysely, KyselyPlugin } from 'kysely'
 import type { DB } from '#pikku/db/schema.gen.js'
 import { pikkuServices, pikkuWireServices } from '#pikku/setup'
-import type { ScopeService } from '@pikku/core/services'
-
-/** Test only: each user's grants, read from a file the test rewrites. */
-const grantsOf = async (userId: string): Promise<string[]> => {
-  const grants = JSON.parse(readFileSync('grants.json', 'utf8'))
-  return grants[userId] ?? []
-}
-
-const record = (event: unknown) =>
-  appendFileSync('audit.jsonl', `${JSON.stringify(event)}\n`)
 
 /**
  * Test only: when the test leaves a record's id in `interleave`, another
@@ -50,13 +40,10 @@ export const createSingletonServices = pikkuServices(
     return {
       ...existingServices,
       config,
-      // Test only: the audit trail, in a file the test reads.
-      audit: { audit: async (event) => record(event) },
       kysely: (existingServices!.kysely! as Kysely<DB>)
         .withPlugin(interleaved(existingServices!.kysely! as Kysely<DB>))
         .withPlugin(addonQueries),
       content: existingServices!.content!,
-      scopeService: { resolveScopes: grantsOf } as unknown as ScopeService,
     }
   }
 )
