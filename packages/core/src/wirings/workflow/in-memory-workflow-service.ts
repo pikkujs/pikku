@@ -2,6 +2,8 @@ import { PikkuWorkflowService } from './pikku-workflow-service.js'
 import { isExpectedError } from '../../errors/error-handler.js'
 import { isStepLeaseLive } from './workflow-constants.js'
 import { WorkflowStepSupersededError } from './workflow-errors.js'
+import { getSingletonServices } from '../../pikku-state.js'
+import type { PikkuRPC } from '../rpc/rpc-types.js'
 import type { SerializedError } from '../../errors/serialized-error.js'
 import type {
   WorkflowPlannedStep,
@@ -40,6 +42,36 @@ export class InMemoryWorkflowService
   }
 
   private sleepTimers = new Set<ReturnType<typeof setTimeout>>()
+  private runRpc = new Map<string, PikkuRPC>()
+
+  override async startWorkflow<I>(
+    ...[name, input, wire, rpcService, options]: Parameters<
+      PikkuWorkflowService['startWorkflow']
+    >
+  ): Promise<{ runId: string }> {
+    return super.startWorkflow<I>(name, input as I, wire, rpcService, {
+      ...options,
+      onRunCreated: (runId) => {
+        this.runRpc.set(runId, rpcService)
+        options?.onRunCreated?.(runId)
+      },
+    })
+  }
+
+  /**
+   * With no queue there is nobody to hand the run to, so a sleep's or an
+   * approval's wake-up continues the run here, with the RPC it started with.
+   */
+  override async resumeWorkflow(
+    runId: string,
+    workflowName?: string
+  ): Promise<void> {
+    const rpcService = this.runRpc.get(runId)
+    if (getSingletonServices()?.queueService || !rpcService) {
+      return super.resumeWorkflow(runId, workflowName)
+    }
+    await this.orchestrateWorkflow(runId, rpcService)
+  }
   private runs = new Map<string, WorkflowRun>()
   private steps = new Map<string, StepState>() // keyed by `${runId}:${stepName}`
   private stepData = new Map<string, InternalStepData>() // keyed by stepId

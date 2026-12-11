@@ -209,9 +209,7 @@ describe('a DSL workflow run by the workflow service runs from its compiled grap
 
   const runnable = dslWorkflows().filter(
     ([, meta]) =>
-      !Object.values(meta.nodes).some(
-        (n: any) => n.flow === 'sleep' || n.flow === 'approval'
-      )
+      !Object.values(meta.nodes).some((n: any) => n.flow === 'approval')
   )
   for (const [name] of runnable) {
     test(name, async () => {

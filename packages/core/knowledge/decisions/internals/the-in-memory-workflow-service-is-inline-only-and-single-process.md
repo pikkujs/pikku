@@ -25,3 +25,17 @@ locking here, and running this service anywhere a second process or a queue
 worker could touch the same run. A deployment that needs either wants a
 persistent `WorkflowService` implementation instead; there is nothing to fix in
 this one.
+
+## A wake-up continues the run in-process
+
+A sleep's timer and an approval's answer both end in `resumeWorkflow`, which
+the base service turns into an orchestrator job on the queue. With no queue
+that threw "QueueService not configured" inside the timer callback, the error
+was only logged, and the run stayed `running` forever. Every sleeping inline
+run stalled.
+
+The service now remembers the RPC each run was started with (`startWorkflow`)
+and, when no queue service is registered, `resumeWorkflow` calls
+`orchestrateWorkflow` with it directly. With a queue service registered, the
+base behaviour is unchanged. The remembered RPCs are never released, the same
+unbounded-memory price as the rest of this service's state.
