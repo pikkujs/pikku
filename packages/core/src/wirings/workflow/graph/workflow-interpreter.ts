@@ -1,0 +1,252 @@
+import type { PikkuWorkflowWire } from '../dsl/workflow-dsl.types.js'
+import { WorkflowCancelledException } from '../workflow-errors.js'
+import {
+  evaluateExpression,
+  validateExpression,
+  type ExpressionScope,
+} from './workflow-expression.js'
+
+/**
+ * Runs a DSL workflow from its compiled graph instead of its TypeScript body.
+ * Every effect goes through the same workflow wire the body would have used,
+ * so step memoisation, queued steps, child runs and suspension behave as they
+ * always have; the graph only decides which wire calls happen, in what order,
+ * with what values.
+ */
+
+type Node = Record<string, any>
+type Nodes = Record<string, Node>
+
+export type CompiledWorkflow = {
+  name: string
+  nodes?: Nodes
+  entryNodeIds?: string[]
+  context?: Record<string, { default?: unknown }>
+}
+
+class Returned {
+  constructor(readonly value: unknown) {}
+}
+
+const TREE_FIELDS = [
+  'expr',
+  'inputExpr',
+  'stepNameExpr',
+  'durationExpr',
+  'outputExpr',
+  'sourceExpr',
+  'approversExpr',
+  'expiryExpr',
+  'messageExpr',
+  'itemResultExpr',
+]
+
+const validated = new WeakSet<object>()
+
+const validateGraph = (workflow: CompiledWorkflow): Nodes => {
+  const nodes = workflow.nodes
+  if (!nodes || !workflow.entryNodeIds?.length) {
+    throw new Error(`Workflow '${workflow.name}' has no compiled graph`)
+  }
+  if (validated.has(nodes)) return nodes
+  for (const node of Object.values(nodes)) {
+    for (const field of TREE_FIELDS) {
+      if (node[field] !== undefined) validateExpression(node[field])
+    }
+    for (const b of node.branches ?? []) validateExpression(b.conditionExpr)
+    for (const a of node.after ?? []) validateExpression(a.expr)
+  }
+  validated.add(nodes)
+  return nodes
+}
+
+const initialState = (workflow: CompiledWorkflow): Record<string, unknown> => {
+  const state: Record<string, unknown> = {}
+  for (const [name, v] of Object.entries(workflow.context ?? {})) {
+    state[name] = structuredClone(v?.default)
+  }
+  return state
+}
+
+export const runCompiledWorkflow = async (
+  workflow: CompiledWorkflow,
+  data: unknown,
+  wire: PikkuWorkflowWire
+): Promise<unknown> => {
+  const nodes = validateGraph(workflow)
+  const state = initialState(workflow)
+  const step: Record<string, unknown> = {}
+
+  const scopeFor = (item: Record<string, unknown>): ExpressionScope => ({
+    data,
+    state,
+    step,
+    item,
+  })
+  const ev = (tree: unknown, item: Record<string, unknown>) =>
+    evaluateExpression(tree, scopeFor(item))
+  const name = (node: Node, item: Record<string, unknown>, fallback: string) =>
+    String(
+      node.stepNameExpr !== undefined ? ev(node.stepNameExpr, item) : fallback
+    )
+
+  const runRpc = async (node: Node, item: Record<string, unknown>) => {
+    const input =
+      node.inputExpr !== undefined ? ev(node.inputExpr, item) : undefined
+    const options = node.options
+      ? { retries: node.options.retries, retryDelay: node.options.retryDelay }
+      : undefined
+    return wire.do(
+      name(node, item, node.stepName),
+      node.rpcName,
+      input,
+      options
+    )
+  }
+
+  const runChain = async (
+    start: string | undefined,
+    item: Record<string, unknown>
+  ): Promise<void> => {
+    let id = start
+    while (id) {
+      const node = nodes[id]
+      if (!node)
+        throw new Error(`Workflow '${workflow.name}': unknown node '${id}'`)
+      id = await runNode(node, item)
+    }
+  }
+
+  const runNode = async (
+    node: Node,
+    item: Record<string, unknown>
+  ): Promise<string | undefined> => {
+    if (node.rpcName) {
+      const result = await runRpc(node, item)
+      if (node.outputVar) step[node.outputVar] = result
+      return node.next
+    }
+    switch (node.flow) {
+      case 'set':
+        state[node.variable] =
+          node.expr !== undefined
+            ? ev(node.expr, item)
+            : structuredClone(node.value)
+        return node.next
+      case 'filter':
+      case 'arrayPredicate':
+        step[node.outputVar] = ev(node.expr, item)
+        return node.next
+      case 'branch': {
+        for (const b of node.branches ?? []) {
+          if (ev(b.conditionExpr, item)) return b.entry
+        }
+        return node.elseEntry ?? node.next
+      }
+      case 'switch': {
+        const value = ev(node.expr, item)
+        const hit = (node.cases ?? []).find((c: Node) => c.value === value)
+        return hit ? hit.entry : (node.defaultEntry ?? node.next)
+      }
+      case 'fanout':
+        await runFanout(node, item)
+        return node.next
+      case 'parallel': {
+        const results = await Promise.all(
+          (node.children as string[]).map((childId) =>
+            runRpc(nodes[childId]!, item).then((r) => {
+              const child = nodes[childId]!
+              if (child.outputVar) step[child.outputVar] = r
+              return r
+            })
+          )
+        )
+        if (node.outputVar) step[node.outputVar] = results
+        return node.next
+      }
+      case 'sleep': {
+        const duration =
+          node.durationExpr !== undefined
+            ? ev(node.durationExpr, item)
+            : node.duration
+        await wire.sleep(name(node, item, node.stepName), duration as string)
+        return node.next
+      }
+      case 'suspend':
+        await wire.suspend(name(node, item, node.reason))
+        return node.next
+      case 'milestone':
+        await wire.milestone(name(node, item, node.reason))
+        return node.next
+      case 'approval':
+        throw new Error(
+          `Workflow '${workflow.name}': approval gates run from the TypeScript body until their schema is compiled`
+        )
+      case 'return':
+        throw new Returned(
+          node.outputExpr !== undefined ? ev(node.outputExpr, item) : undefined
+        )
+      case 'cancel':
+        throw new WorkflowCancelledException(wire.runId, node.reason)
+      case 'fail': {
+        const message =
+          node.messageExpr !== undefined
+            ? String(ev(node.messageExpr, item))
+            : undefined
+        const error = new Error(message)
+        if (node.errorName) error.name = node.errorName
+        throw error
+      }
+    }
+    throw new Error(
+      `Workflow '${workflow.name}': node '${node.nodeId}' has no runtime meaning (${node.flow})`
+    )
+  }
+
+  const runFanout = async (node: Node, outer: Record<string, unknown>) => {
+    const source = ev(node.sourceExpr, outer)
+    if (!Array.isArray(source)) {
+      throw new TypeError(
+        `Workflow '${workflow.name}': loop '${node.nodeId}' needs an array, got ${typeof source}`
+      )
+    }
+    const itemScope = (value: unknown, index: number) => {
+      const inner = { ...outer, [node.itemVar]: value }
+      if (node.indexVar) inner[node.indexVar] = index
+      return inner
+    }
+    if (node.mode === 'sequential') {
+      for (let i = 0; i < source.length; i++) {
+        await runChain(node.childEntry, itemScope(source[i], i))
+      }
+      return
+    }
+    const body = nodes[node.childEntry]
+    if (!body?.rpcName) {
+      throw new Error(
+        `Workflow '${workflow.name}': parallel loop '${node.nodeId}' must run one step per item`
+      )
+    }
+    const results = await Promise.all(
+      source.map((value, i) => runRpc(body, itemScope(value, i)))
+    )
+    const perItem = results.map((result, i) => {
+      const inner = itemScope(source[i], i)
+      if (node.resultVar) step[node.resultVar] = result
+      for (const set of node.after ?? [])
+        state[set.variable] = ev(set.expr, inner)
+      return node.itemResultExpr !== undefined
+        ? ev(node.itemResultExpr, inner)
+        : result
+    })
+    if (node.outputVar) step[node.outputVar] = perItem
+  }
+
+  try {
+    await runChain(workflow.entryNodeIds![0], {})
+    return undefined
+  } catch (e) {
+    if (e instanceof Returned) return e.value
+    throw e
+  }
+}

@@ -1,0 +1,47 @@
+---
+type: decision
+title: A DSL workflow runs its compiled graph through the workflow wire
+description: runDslWorkflowPass runs runCompiledWorkflow in place of the TypeScript body; the interpreter only decides which workflow.do/sleep/suspend/milestone calls happen, so memoisation, queued steps, child runs and leases are unchanged
+tags: workflow
+---
+
+# A DSL workflow runs its compiled graph through the workflow wire
+
+Decided 2026-12-11 (DEV-258). The goal is one execution model: the runtime
+runs compiled graphs and knows nothing of how a workflow was written.
+
+`runDslWorkflowPass` calls `runPikkuFuncWithBody` with
+`runCompiledWorkflow` (`graph/workflow-interpreter.ts`) as the body, so the
+session, permissions, middleware and input schema still apply exactly as for
+`runPikkuFunc`. The interpreter walks the compiled nodes and makes the same
+wire calls the TypeScript body would have made: `workflow.do` for rpc nodes,
+`sleep`, `suspend`, `milestone`. Variables (`state`) and step results
+(`step`) live in memory for the pass and are recomputed on every replay from
+the memoised step results, so nothing new is stored.
+
+```decision
+chosen: An interpreter on the existing workflow wire. Later, pikkuWorkflowGraph
+  moves onto the same interpreter and graph-runner.ts is deleted.
+rules-out:
+  - Teaching graph-runner.ts loops, variables and runner-level sleep: new
+    runtime semantics that would each need to be built and proven
+  - Lowering DSL into graph-runner primitives at compile time: loop bodies and
+    nested loops do not map onto per-node forEach
+because: The wire already owns durability (step memoisation, queued steps,
+  child runs, leases, recovery). Driving it from the graph changes which calls
+  happen, never how a call behaves, and a replay walks the graph over memoised
+  results with no user code.
+```
+
+## Parallel loops
+
+A parallel body is one step per item. Assignments after it (`count++`,
+`ids.push(r.id)`) are applied once per item **in item order** after every
+step finished. JavaScript would apply them in completion order, which no run
+can rely on.
+
+## Not yet
+
+An approval gate's schema is a Standard Schema value only the TypeScript
+body holds, so a workflow with an approval node still runs its body
+(`runsFromGraph` in `workflow-dsl-pass.ts`) until the schema is compiled.

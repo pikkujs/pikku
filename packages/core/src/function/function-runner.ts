@@ -199,6 +199,29 @@ export const getAllFunctionNames = (): string[] => {
   return functions
 }
 
+type FunctionBody = (services: any, data: any, wire: any) => Promise<any>
+
+const bodyOverrides = new WeakMap<object, FunctionBody>()
+
+/**
+ * Runs a registered function through the full pipeline (session,
+ * permissions, middleware, schema), but with `body` in place of the
+ * function's own body. A DSL workflow runs its compiled graph this way, so
+ * everything around the body stays exactly what `runPikkuFunc` does.
+ */
+export const runPikkuFuncWithBody = async <In = any, Out = any>(
+  body: FunctionBody,
+  ...args: Parameters<typeof runPikkuFunc<In, Out>>
+): Promise<Out> => {
+  const wire = args[3].wire
+  bodyOverrides.set(wire, body)
+  try {
+    return await runPikkuFunc<In, Out>(...args)
+  } finally {
+    bodyOverrides.delete(wire)
+  }
+}
+
 /**
  * Runs one registered function the way every wiring does. Each transport's
  * runner (HTTP, channel, queue, scheduler, RPC, MCP, CLI, workflow, agent)
@@ -761,7 +784,7 @@ export const runPikkuFunc = async <In = any, Out = any>(
       if (openSpan) recordFunctionSpanIdentity(openSpan)
       const functionStartedAt = performance.now()
       try {
-        return await funcConfig.func(
+        return await (bodyOverrides.get(wire) ?? funcConfig.func)(
           withoutSecrets(services, 'a pikku function'),
           actualData,
           invocationWire

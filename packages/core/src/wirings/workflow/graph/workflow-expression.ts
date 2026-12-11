@@ -218,7 +218,7 @@ const readProperty = (obj: any, key: unknown): unknown => {
   }
   if (typeof obj !== 'object') return undefined
   return Object.prototype.hasOwnProperty.call(obj, key as PropertyKey)
-    ? obj[key as any]
+    ? (obj as Record<PropertyKey, unknown>)[key as PropertyKey]
     : undefined
 }
 
@@ -419,9 +419,24 @@ export const evaluateExpression = (
     if (ARRAY_HELPERS.has(method)) {
       if (!Array.isArray(target)) notAFunction(method)
       const fn = lambda(rest[0], items)
-      if (method === 'reduce')
-        return target.reduce(fn as any, value(rest[1], items))
-      return (target as any)[method](fn)
+      const list: unknown[] = target
+      switch (method) {
+        case 'reduce':
+          return list.reduce(
+            (acc, el, i) => fn(acc, el, i, list),
+            value(rest[1], items)
+          )
+        case 'map':
+          return list.map((el, i) => fn(el, i, list))
+        case 'filter':
+          return list.filter((el, i) => fn(el, i, list))
+        case 'some':
+          return list.some((el, i) => fn(el, i, list))
+        case 'every':
+          return list.every((el, i) => fn(el, i, list))
+        default:
+          return list.find((el, i) => fn(el, i, list))
+      }
     }
     const argValues = rest.map((a) => value(a, items))
     const isString = typeof target === 'string'
