@@ -1,0 +1,209 @@
+/**
+ * Runs every DSL workflow twice: once through its TypeScript body against the
+ * real functions, recording each workflow call and its result, then once from
+ * its compiled graph, replaying those results. Both runs must make the same
+ * calls, in the same order, with the same inputs, and end the same way.
+ */
+
+import assert from 'node:assert/strict'
+import { test, describe, before } from 'node:test'
+import { pikkuState } from '@pikku/core/state'
+import { rpcService } from '@pikku/core/rpc'
+import { InMemoryWorkflowService } from '@pikku/core/services/in-memory-workflow'
+import { runCompiledWorkflow } from '../../../../packages/core/src/wirings/workflow/graph/workflow-interpreter.js'
+
+import '../../.pikku/pikku-bootstrap.gen.js'
+import { createSingletonServices } from '../services.js'
+import { createConfig } from '../config.js'
+import { workflowTestData } from '../runners/workflow-test-data.js'
+
+type Call = unknown[]
+type Outcome = { calls: Call[]; result?: unknown; error?: string }
+
+const settle = async (
+  calls: Call[],
+  run: () => Promise<unknown>
+): Promise<Outcome> => {
+  try {
+    return { calls, result: await run() }
+  } catch (e: any) {
+    return { calls, error: `${e?.name}: ${e?.message}` }
+  }
+}
+
+let rpc: any
+
+const recordingWire = (calls: Call[], results: unknown[]) => ({
+  runId: 'compiled-vs-body',
+  do: async (name: string, rpcName: string, input: unknown, options?: any) => {
+    calls.push(['do', name, rpcName, input ?? null, options?.retries ?? null])
+    const slot = results.length
+    results.push(undefined)
+    const result = await rpc.invoke(rpcName, input)
+    results[slot] = structuredClone(result)
+    return result
+  },
+  sleep: async (name: string, duration: unknown) => {
+    calls.push(['sleep', name, duration])
+  },
+  suspend: async (reason: string) => {
+    calls.push(['suspend', reason])
+  },
+  milestone: async (name: string) => {
+    calls.push(['milestone', name])
+  },
+})
+
+const replayingWire = (calls: Call[], recorded: Call[], results: unknown[]) => {
+  let next = 0
+  return {
+    runId: 'compiled-vs-body',
+    do: async (
+      name: string,
+      rpcName: string,
+      input: unknown,
+      options?: any
+    ) => {
+      const call = [
+        'do',
+        name,
+        rpcName,
+        input ?? null,
+        options?.retries ?? null,
+      ]
+      calls.push(call)
+      const index = recorded
+        .filter((c) => c[0] === 'do')
+        .findIndex(
+          (c, i) =>
+            i >= next &&
+            JSON.stringify(
+              pinVersions({ calls: [c] }, { calls: [call] }).calls[0]
+            ) === JSON.stringify(call)
+        )
+      if (index === -1)
+        throw new Error(`call not made by the body: ${JSON.stringify(call)}`)
+      next = index + 1
+      return structuredClone(results[index])
+    },
+    sleep: async (name: string, duration: unknown) => {
+      calls.push(['sleep', name, duration])
+    },
+    suspend: async (reason: string) => {
+      calls.push(['suspend', reason])
+    },
+    milestone: async (name: string) => {
+      calls.push(['milestone', name])
+    },
+  }
+}
+
+/**
+ * The compiler resolves an unversioned rpc name to the version that is
+ * current at build time (`processItem` -> `processItem@v2`), which is what
+ * the body's unversioned call resolves to on the same deploy.
+ */
+const pinVersions = (body: Outcome, graph: Outcome): Outcome => ({
+  ...body,
+  calls: body.calls.map((call, i) => {
+    const pinned = graph.calls[i]?.[2]
+    return call[0] === 'do' &&
+      typeof pinned === 'string' &&
+      typeof call[2] === 'string' &&
+      !call[2].includes('@') &&
+      pinned.startsWith(`${call[2]}@`)
+      ? [call[0], call[1], pinned, ...call.slice(3)]
+      : call
+  }),
+})
+
+const dslWorkflows = (): Array<[string, any]> => {
+  const meta = pikkuState(null, 'workflows', 'meta') as Record<string, any>
+  return Object.entries(meta).filter(
+    ([name, m]) =>
+      m.source === 'dsl' &&
+      m.nodes &&
+      workflowTestData[name] !== undefined &&
+      !Object.values(m.nodes).some((n: any) => n.flow === 'approval')
+  )
+}
+
+describe('compiled graph vs TypeScript body', () => {
+  before(async () => {
+    const config = await createConfig()
+    const singletonServices = await createSingletonServices(config, {
+      workflowService: new InMemoryWorkflowService(),
+    })
+    rpc = rpcService.getContextRPCService(singletonServices as any, {}, false)
+  })
+
+  test('there are DSL workflows to compare', () => {
+    assert.ok(dslWorkflows().length > 30, `found ${dslWorkflows().length}`)
+  })
+
+  for (const [name, meta] of dslWorkflows()) {
+    test(name, async () => {
+      const funcs = pikkuState(null, 'function', 'functions')
+      const body = funcs.get(meta.pikkuFuncId)?.func
+      assert.ok(body, `no registered body for ${name}`)
+      const input = workflowTestData[name]
+
+      const bodyCalls: Call[] = []
+      const results: unknown[] = []
+      const fromBody = await settle(bodyCalls, () =>
+        body({}, structuredClone(input), {
+          workflow: recordingWire(bodyCalls, results),
+        })
+      )
+
+      const graphCalls: Call[] = []
+      const fromGraph = await settle(graphCalls, () =>
+        runCompiledWorkflow(
+          meta,
+          structuredClone(input),
+          replayingWire(graphCalls, bodyCalls, results) as any
+        )
+      )
+
+      assert.deepEqual(pinVersions(fromBody, fromGraph), fromGraph)
+    })
+  }
+})
+
+describe('a DSL workflow run by the workflow service runs from its compiled graph', () => {
+  let workflowService: InMemoryWorkflowService
+  before(async () => {
+    workflowService = new InMemoryWorkflowService()
+    const config = await createConfig()
+    const singletonServices = await createSingletonServices(config, {
+      workflowService,
+    })
+    rpc = rpcService.getContextRPCService(singletonServices as any, {}, false)
+  })
+
+  const withoutSleeps = dslWorkflows().filter(
+    ([, meta]) =>
+      !Object.values(meta.nodes).some((n: any) => n.flow === 'sleep')
+  )
+  for (const [name] of withoutSleeps) {
+    test(name, async () => {
+      const { runId } = await workflowService.startWorkflow(
+        name,
+        structuredClone(workflowTestData[name]),
+        { type: 'test' } as any,
+        rpc,
+        { inline: true }
+      )
+      let run = await workflowService.getRun(runId)
+      const deadline = Date.now() + 20_000
+      while (run && run.status === 'running' && Date.now() < deadline) {
+        await new Promise((resolve) => setTimeout(resolve, 50))
+        run = await workflowService.getRun(runId)
+      }
+      assert.ok(
+        ['completed', 'cancelled', 'suspended'].includes(run!.status),
+        `${name} ended ${run!.status}: ${run!.error?.message ?? ''}`
+      )
+    })
+  }
+})
