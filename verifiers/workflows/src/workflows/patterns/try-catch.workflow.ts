@@ -28,7 +28,7 @@ export const tryCatchRecoveryWorkflow = pikkuWorkflowFunc<
         await workflow.do(`Report ${item.id}`, 'emailSend', {
           to: 'billing@example.com',
           subject: 'Charge failed',
-          body: e.message,
+          body: (e as Error).message,
         })
         failed.push(item.id)
       }
