@@ -271,7 +271,7 @@ let counter = 1
 		{"objectMethod", `const o = { f() { return 1 } }`, "is not allowed in DSL workflows: only 'key: value', shorthand and spread members. Move the function into a step function."},
 		{"blockArrow", `const ids = data.items.map((i: any) => { const x = i.id; return x })`, "The array call 'data.items.map((i: any) => { const x = i.id; return x })' is not allowed in DSL workflows: it needs an inline arrow function whose body is a single expression. Compute it inside a step function."},
 		{"functionValue", `const f = (x: any) => x`, "The function '(x: any) => x' is not allowed in DSL workflows outside an array helper. Move it into a step function."},
-		{"unknownWorkflowMethod", `await workflow.waitFor('a', {})`, "The call 'workflow.waitFor('a', {})' is not a workflow step: workflow.waitFor is not part of the DSL (do, sleep, suspend, milestone, approval)."},
+		{"unknownWorkflowMethod", `await workflow.poll('a', {})`, "The call 'workflow.poll('a', {})' is not a workflow step: workflow.poll is not part of the DSL (do, sleep, suspend, milestone, approval, waitFor)."},
 		{"stepInExpression", `const id = (await workflow.do('a', 'rpcA', {})).id`, "inside an expression is not allowed in DSL workflows. Await steps in a statement of their own."},
 		{"promiseAllOther", `await Promise.all(data.promises)`, "The Promise.all call 'Promise.all(data.promises)' is not allowed in DSL workflows: its argument must be a list of steps or array.map(...) over a data array."},
 		{"mathValue", `const f = Math.PI`, "The value 'Math.PI' is not allowed in DSL workflows: only Math.min, max, round, floor, ceil and abs can be used. Compute it inside a step function."},

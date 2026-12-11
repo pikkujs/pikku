@@ -161,7 +161,7 @@ func (sc *specChecker) block(stmts []*ast.Node) {
 	sc.pop()
 }
 
-var specWorkflowMethods = map[string]bool{"do": true, "sleep": true, "suspend": true, "milestone": true, "approval": true}
+var specWorkflowMethods = map[string]bool{"do": true, "sleep": true, "suspend": true, "milestone": true, "approval": true, "waitFor": true}
 var specScenarioMethods = map[string]bool{"given": true, "when": true, "then": true, "expectService": true, "expectError": true, "expectEventually": true, "expectScore": true}
 var specArrayHelpers = map[string]bool{"map": true, "filter": true, "some": true, "every": true, "find": true, "reduce": true}
 var specPureMethods = map[string]bool{"includes": true, "startsWith": true, "endsWith": true, "join": true, "slice": true, "split": true, "trim": true, "toLowerCase": true, "toUpperCase": true, "toFixed": true}
@@ -214,7 +214,11 @@ func (sc *specChecker) stepCall(e *ast.Node) {
 	call := specUnwrapCall(e)
 	m := specStepCall(e)
 	if strings.HasPrefix(m, "unknown:") {
-		sc.add("The call '" + specText(call) + "' is not a workflow step: workflow." + m[len("unknown:"):] + " is not part of the DSL (do, sleep, suspend, milestone, approval).")
+		sc.add("The call '" + specText(call) + "' is not a workflow step: workflow." + m[len("unknown:"):] + " is not part of the DSL (do, sleep, suspend, milestone, approval, waitFor).")
+	}
+	if m == "waitFor" {
+		sc.waitFor(call)
+		return
 	}
 	for _, a := range call.Arguments() {
 		if tsutil.IsFunctionLike(a) {
@@ -233,6 +237,78 @@ func (sc *specChecker) stepCall(e *ast.Node) {
 		}
 		sc.expr(a)
 	}
+}
+
+// waitFor checks workflow.waitFor(name, { check, input, until, every, timeout }).
+// The until arrow is allowed here and nowhere else outside an array helper.
+func (sc *specChecker) waitFor(call *ast.Node) {
+	args := call.Arguments()
+	if len(args) != 2 || !ast.IsObjectLiteralExpression(specStrip(args[1])) {
+		sc.add("The call '" + specText(call) + "' is not a valid waitFor: it takes a step name and an options object, as in workflow.waitFor('Wait for host', { check: 'checkHost', until: (r) => r.ready, every: '15s', timeout: '20m' }).")
+		for _, a := range args {
+			if !tsutil.IsFunctionLike(a) {
+				sc.expr(a)
+			}
+		}
+		return
+	}
+	sc.expr(args[0])
+	seen := map[string]bool{}
+	for _, p := range specStrip(args[1]).Properties() {
+		if !ast.IsPropertyAssignment(p) && !ast.IsShorthandPropertyAssignment(p) {
+			sc.add("The waitFor option '" + specText(p) + "' is not part of the DSL. Use check, input, until, every or timeout.")
+			continue
+		}
+		nameNode := p.Name()
+		key := nameNode.Text()
+		if !ast.IsIdentifier(nameNode) && !ast.IsStringLiteral(nameNode) {
+			key = tsutil.NodeText(nameNode)
+		}
+		if !waitForOptionKeys[key] {
+			sc.add("The waitFor option '" + key + "' is not part of the DSL. Use check, input, until, every or timeout.")
+			continue
+		}
+		seen[key] = true
+		if ast.IsShorthandPropertyAssignment(p) {
+			sc.name(nameNode)
+			continue
+		}
+		init := p.Initializer()
+		switch key {
+		case "check":
+			if !ast.IsStringLiteral(specStrip(init)) {
+				sc.add("The waitFor check '" + specText(init) + "' is not a string literal. Name the RPC to poll as a literal, for example check: 'checkHost'.")
+			}
+		case "until":
+			sc.waitForUntil(init)
+		default:
+			sc.expr(init)
+		}
+	}
+	for _, key := range []string{"check", "until", "every", "timeout"} {
+		if !seen[key] {
+			sc.add("The waitFor option '" + key + "' is missing. waitFor needs check, until, every and timeout.")
+		}
+	}
+}
+
+func (sc *specChecker) waitForUntil(init *ast.Node) {
+	fn := specStrip(init)
+	if !ast.IsArrowFunction(fn) {
+		sc.add("The waitFor until '" + specText(init) + "' must be an inline arrow function over the check result, such as (r) => r.ready.")
+		return
+	}
+	body := fn.Body()
+	if ast.IsBlock(body) {
+		sc.add("The waitFor until '" + specText(fn) + "' needs a body that is a single expression, such as (r) => r.ready, not a block.")
+		return
+	}
+	sc.push()
+	for _, p := range fn.Parameters() {
+		sc.declare(p.Name())
+	}
+	sc.expr(body)
+	sc.pop()
 }
 
 func specIsAssignmentOperator(k ast.Kind) bool {

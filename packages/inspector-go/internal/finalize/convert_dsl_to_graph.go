@@ -151,6 +151,12 @@ func convertStepToNode(step *Object, index int, steps []*Object, prefix string) 
 		}
 		return []*Object{node}
 
+	case "waitFor":
+		node := Obj("nodeId", nodeId, "flow", "waitFor", "stepName", step.Get("stepName"), "stepNameExpr", step.Get("stepNameExpr"),
+			"checkRpc", step.Get("checkRpc"), "inputExpr", step.Get("inputExpr"), "untilExpr", step.Get("untilExpr"),
+			"everyExpr", step.Get("everyExpr"), "timeoutExpr", step.Get("timeoutExpr"), "outputVar", step.Get("outputVar"), "next", next)
+		return []*Object{node}
+
 	case "scenarioStep":
 		node := Obj("nodeId", nodeId, "rpcName", step.Get("stepFunc"), "stepName", step.Get("stepName"),
 			"scenarioStepPhase", step.Get("phase"), "stepNameExpr", step.Get("stepNameExpr"), "next", next)
@@ -377,7 +383,7 @@ func DeriveWorkflowPlan(steps []*Object) (bool, []any) {
 func containsLoop(steps []*Object) bool {
 	for _, s := range steps {
 		switch s.Get("type") {
-		case "fanout":
+		case "fanout", "waitFor":
 			return true
 		case "branch":
 			for _, b := range stepsOf(s.Get("branches")) {
@@ -430,7 +436,7 @@ func collectNamedSteps(steps []*Object) []any {
 	planned := []any{}
 	for _, s := range steps {
 		switch s.Get("type") {
-		case "rpc", "inline", "sleep":
+		case "rpc", "inline", "sleep", "waitFor":
 			planned = append(planned, Obj("stepName", s.Get("stepName")))
 		case "suspend":
 			r := TemplateString(s.Get("reason"))

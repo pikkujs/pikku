@@ -577,6 +577,166 @@
      }
     },
     "dsl": true
+   },
+   "waitForHost": {
+    "pikkuFuncId": "waitForHost",
+    "name": "waitForHost",
+    "steps": [
+     {
+      "type": "waitFor",
+      "stepName": "Wait for host",
+      "stepNameExpr": "Wait for host",
+      "checkRpc": "checkBuildHostCapacity",
+      "inputExpr": [
+       "obj",
+       [
+        "projectId",
+        [
+         "data",
+         "projectId"
+        ]
+       ]
+      ],
+      "untilExpr": [
+       "lambda",
+       [
+        "r"
+       ],
+       [
+        "&&",
+        [
+         "item",
+         "r",
+         "placed"
+        ],
+        [
+         ">=",
+         [
+          "item",
+          "r",
+          "free"
+         ],
+         [
+          "data",
+          "needed"
+         ]
+        ]
+       ]
+      ],
+      "everyExpr": "15s",
+      "timeoutExpr": "20m",
+      "outputVar": "placed"
+     },
+     {
+      "type": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "placed.timedOut"
+        },
+        "conditionExpr": [
+         "step",
+         "placed",
+         "timedOut"
+        ],
+        "steps": [
+         {
+          "type": "fail",
+          "errorName": "Error",
+          "messageExpr": [
+           "tpl",
+           "no host after ",
+           [
+            "step",
+            "placed",
+            "attempts"
+           ],
+           " checks"
+          ]
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "fanout",
+      "sourceVar": "data.extraIds",
+      "itemVar": "id",
+      "mode": "sequential",
+      "body": [
+       {
+        "type": "waitFor",
+        "stepName": "Wait for ${id}",
+        "stepNameExpr": [
+         "tpl",
+         "Wait for ",
+         [
+          "item",
+          "id"
+         ],
+         ""
+        ],
+        "checkRpc": "checkBuildHostCapacity",
+        "untilExpr": [
+         "lambda",
+         [
+          "r"
+         ],
+         [
+          "item",
+          "r",
+          "placed"
+         ]
+        ],
+        "everyExpr": 1000,
+        "timeoutExpr": [
+         "data",
+         "limit"
+        ]
+       }
+      ],
+      "sourceExpr": [
+       "data",
+       "extraIds"
+      ]
+     },
+     {
+      "type": "return",
+      "outputs": {
+       "hostId": {
+        "from": "expression",
+        "expression": "placed.result.hostId"
+       },
+       "attempts": {
+        "from": "outputVar",
+        "name": "placed",
+        "path": "attempts"
+       }
+      },
+      "outputExpr": [
+       "obj",
+       [
+        "hostId",
+        [
+         "step",
+         "placed",
+         "result",
+         "hostId"
+        ]
+       ],
+       [
+        "attempts",
+        [
+         "step",
+         "placed",
+         "attempts"
+        ]
+       ]
+      ]
+     }
+    ],
+    "dsl": true
    }
   },
   "files": [
@@ -585,6 +745,13 @@
     {
      "path": "<root>/wf.ts",
      "exportedName": "partialCancellation"
+    }
+   ],
+   [
+    "waitForHost",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "waitForHost"
     }
    ]
   ],
@@ -1202,6 +1369,178 @@
     ],
     "graphHash": "184940b19371",
     "deterministic": false
+   },
+   "waitForHost": {
+    "name": "waitForHost",
+    "pikkuFuncId": "waitForHost",
+    "source": "dsl",
+    "nodes": {
+     "Wait for host": {
+      "nodeId": "Wait for host",
+      "flow": "waitFor",
+      "stepName": "Wait for host",
+      "stepNameExpr": "Wait for host",
+      "checkRpc": "checkBuildHostCapacity",
+      "inputExpr": [
+       "obj",
+       [
+        "projectId",
+        [
+         "data",
+         "projectId"
+        ]
+       ]
+      ],
+      "untilExpr": [
+       "lambda",
+       [
+        "r"
+       ],
+       [
+        "&&",
+        [
+         "item",
+         "r",
+         "placed"
+        ],
+        [
+         ">=",
+         [
+          "item",
+          "r",
+          "free"
+         ],
+         [
+          "data",
+          "needed"
+         ]
+        ]
+       ]
+      ],
+      "everyExpr": "15s",
+      "timeoutExpr": "20m",
+      "outputVar": "placed",
+      "next": "step_1"
+     },
+     "step_1": {
+      "nodeId": "step_1",
+      "flow": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "placed.timedOut"
+        },
+        "conditionExpr": [
+         "step",
+         "placed",
+         "timedOut"
+        ],
+        "entry": "step_1_branch0_0"
+       }
+      ],
+      "next": "step_2"
+     },
+     "step_1_branch0_0": {
+      "nodeId": "step_1_branch0_0",
+      "flow": "fail",
+      "errorName": "Error",
+      "messageExpr": [
+       "tpl",
+       "no host after ",
+       [
+        "step",
+        "placed",
+        "attempts"
+       ],
+       " checks"
+      ]
+     },
+     "step_2": {
+      "nodeId": "step_2",
+      "flow": "fanout",
+      "sourceVar": "data.extraIds",
+      "itemVar": "id",
+      "mode": "sequential",
+      "childEntry": "Wait for ${id}",
+      "sourceExpr": [
+       "data",
+       "extraIds"
+      ],
+      "next": "step_3"
+     },
+     "Wait for ${id}": {
+      "nodeId": "Wait for ${id}",
+      "flow": "waitFor",
+      "stepName": "Wait for ${id}",
+      "stepNameExpr": [
+       "tpl",
+       "Wait for ",
+       [
+        "item",
+        "id"
+       ],
+       ""
+      ],
+      "checkRpc": "checkBuildHostCapacity",
+      "untilExpr": [
+       "lambda",
+       [
+        "r"
+       ],
+       [
+        "item",
+        "r",
+        "placed"
+       ]
+      ],
+      "everyExpr": 1000,
+      "timeoutExpr": [
+       "data",
+       "limit"
+      ]
+     },
+     "step_3": {
+      "nodeId": "step_3",
+      "flow": "return",
+      "outputs": {
+       "hostId": {
+        "from": "expression",
+        "expression": "placed.result.hostId"
+       },
+       "attempts": {
+        "from": "outputVar",
+        "name": "placed",
+        "path": "attempts"
+       }
+      },
+      "outputExpr": [
+       "obj",
+       [
+        "hostId",
+        [
+         "step",
+         "placed",
+         "result",
+         "hostId"
+        ]
+       ],
+       [
+        "attempts",
+        [
+         "step",
+         "placed",
+         "attempts"
+        ]
+       ]
+      ]
+     }
+    },
+    "entryNodeIds": [
+     "Wait for host"
+    ],
+    "graphHash": "2b26bc66ade9",
+    "deterministic": false
    }
   },
   "graphFiles": [],
@@ -1212,7 +1551,8 @@
   "orderGet",
   "inventoryRelease",
   "paymentRefund",
-  "emailSend"
+  "emailSend",
+  "checkBuildHostCapacity"
  ],
  "diagnostics": []
 }
