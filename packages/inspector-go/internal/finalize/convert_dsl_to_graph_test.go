@@ -51,3 +51,57 @@ func TestConvertDslToGraphWaitFor(t *testing.T) {
 		t.Errorf("planned steps %v", got)
 	}
 }
+
+func TestConvertDslToGraphTry(t *testing.T) {
+	rpc := func(name string) *Object { return Obj("type", "rpc", "stepName", name, "rpcName", name) }
+	loop := Obj("type", "fanout", "mode", "sequential", "itemVar", "m", "sourceVar", "data.ids", "body", []any{rpc("Notify")})
+	meta := Obj("steps", []any{
+		Obj("type", "try", "errorVar", "e",
+			"trySteps", []any{rpc("Charge"), rpc("Confirm")},
+			"catchSteps", []any{rpc("Recover"), loop}),
+		rpc("After"),
+	})
+	nodes := AsObject(ConvertDslToGraph("w", meta).Get("nodes"))
+	try := AsObject(nodes.Get("step_0"))
+	if try == nil {
+		t.Fatalf("no try node in %v", nodes.Keys())
+	}
+	want := `{"catchEntry":"Recover","errorVar":"e","flow":"try","next":"After","nodeId":"step_0","tryEntry":"Charge"}`
+	if got := CanonicalJSON(try); got != want {
+		t.Errorf("node\n got: %s\nwant: %s", got, want)
+	}
+	next := func(id string) any { return AsObject(nodes.Get(id)).Get("next") }
+	if next("Charge") != "Confirm" || next("Confirm") != "After" {
+		t.Errorf("the try chain must run Charge, Confirm, After, got %v %v", next("Charge"), next("Confirm"))
+	}
+	if next("Recover") != "step_0_catch_1" {
+		t.Errorf("Recover must run the loop, got %v", next("Recover"))
+	}
+	if next("step_0_catch_1") != "After" {
+		t.Errorf("a catch ending in a loop must link the loop to After, got %v", next("step_0_catch_1"))
+	}
+	if Truthy(next("Notify")) {
+		t.Errorf("the loop body must not continue past the loop, got %v", next("Notify"))
+	}
+}
+
+func TestConvertDslToGraphTryEmptyBlocks(t *testing.T) {
+	meta := Obj("steps", []any{
+		Obj("type", "try", "trySteps", []any{}, "catchSteps", []any{}),
+		Obj("type", "rpc", "stepName", "After", "rpcName", "after"),
+	})
+	node := AsObject(AsObject(ConvertDslToGraph("w", meta).Get("nodes")).Get("step_0"))
+	if got, want := CanonicalJSON(node), `{"flow":"try","next":"After","nodeId":"step_0"}`; got != want {
+		t.Errorf("node\n got: %s\nwant: %s", got, want)
+	}
+}
+
+func TestDeriveWorkflowPlanTry(t *testing.T) {
+	steps := []*Object{Obj("type", "try",
+		"trySteps", []any{Obj("type", "rpc", "stepName", "Charge")},
+		"catchSteps", []any{Obj("type", "rpc", "stepName", "Recover")})}
+	det, planned := DeriveWorkflowPlan(steps)
+	if det || len(planned) != 2 {
+		t.Errorf("a try is not deterministic and plans both blocks, got %v %v", det, planned)
+	}
+}

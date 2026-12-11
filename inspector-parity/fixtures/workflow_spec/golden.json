@@ -2408,7 +2408,7 @@
   {
    "level": "critical",
    "code": "PKU641",
-   "message": "Workflow 'rejCaseTry' does not conform to DSL workflow rules:\n- The statement 'try {\n          await workflow.do('a', 'rpcA', {})\n        }' is not allowed in DSL workflows. Move it into a step function."
+   "message": "Workflow 'rejCaseTry' does not conform to DSL workflow rules:\n- try/finally is not supported in DSL workflows. Put the cleanup in both the try and the catch, or in a step function."
   },
   {
    "level": "critical",

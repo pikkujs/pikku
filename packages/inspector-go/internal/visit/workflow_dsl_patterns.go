@@ -223,7 +223,7 @@ func syntaxKindName(k ast.Kind) string {
 func isDslAllowedStatement(n *ast.Node) bool {
 	switch n.Kind {
 	case ast.KindVariableStatement, ast.KindExpressionStatement, ast.KindIfStatement,
-		ast.KindSwitchStatement, ast.KindForOfStatement, ast.KindReturnStatement, ast.KindThrowStatement:
+		ast.KindSwitchStatement, ast.KindTryStatement, ast.KindForOfStatement, ast.KindReturnStatement, ast.KindThrowStatement:
 		return true
 	}
 	return false

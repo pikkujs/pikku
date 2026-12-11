@@ -86,7 +86,7 @@ export const wfG = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: an
   const x = await workflow.do('i', dyn, {})
   await workflow.do('k', 'kk', {}, { compensate: true })
   let a1 = 1, b1 = 2
-  try { } catch (e) {}
+  debugger
 })
 export const wfH = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
   const [q, w] = await Promise.all([workflow.do('a', 'ra', data)])

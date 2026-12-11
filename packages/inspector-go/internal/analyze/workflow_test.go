@@ -246,7 +246,12 @@ let counter = 1
 		{"breakMidCase", `switch (data.k) { case 'a': break; await workflow.do('a', 'rpcA', {}) }`, "The statement 'break;' is not allowed in DSL workflows: break and continue are only allowed at the end of a switch case. Filter the array first, or use if/else."},
 		{"continueBare", `for (const i of data.items) continue`, "The statement 'continue' is not allowed in DSL workflows"},
 		{"caseNotLiteral", `switch (data.k) { case data.other: await workflow.do('a', 'rpcA', {}); break }`, "The switch case 'data.other' is not a literal: DSL switch cases must be string, number or boolean literals. Compare against a literal, or use if/else."},
-		{"caseTry", `switch (data.k) { case 'a': try { await workflow.do('a', 'rpcA', {}) } finally { } break }`, "is not allowed in DSL workflows. Move it into a step function."},
+		{"caseTry", `switch (data.k) { case 'a': try { await workflow.do('a', 'rpcA', {}) } finally { } break }`, "try/finally is not supported in DSL workflows. Put the cleanup in both the try and the catch, or in a step function."},
+		{"tryFinally", `try { await workflow.do('a', 'rpcA', {}) } catch (e) { await workflow.do('b', 'rpcB', {}) } finally { await workflow.do('c', 'rpcC', {}) }`, "try/finally is not supported in DSL workflows. Put the cleanup in both the try and the catch, or in a step function."},
+		{"tryDestructured", `try { await workflow.do('a', 'rpcA', {}) } catch ({ message }) { await workflow.do('b', 'rpcB', { m: message }) }`, "The catch binding '{ message }' is not allowed in DSL workflows."},
+		{"catchVarOutside", `try { await workflow.do('a', 'rpcA', {}) } catch (e) { await workflow.do('b', 'rpcB', {}) }
+  await workflow.do('c', 'rpcC', { m: e.message })`, "The name 'e' is not defined in this DSL workflow"},
+		{"tryDeclaration", `try { const x = 1 } catch { await workflow.do('b', 'rpcB', {}) }`, "Variable declaration 'x' inside block is not supported in DSL workflows."},
 		{"forAwait", `for await (const i of data.stream) { await workflow.do('a', 'rpcA', i) }`, "The for await loop 'for await (const i of data.stream) { await workflow.do('a', ' is not allowed in DSL workflows"},
 		{"typeof", `await workflow.do('a', 'rpcA', { t: typeof data.x })`, "The expression 'typeof data.x' uses 'typeof', which is not allowed in DSL workflows. Compute the value inside a step function."},
 		{"in", `const h = 'k' in data.o`, "uses 'in', which is not allowed in DSL workflows"},
