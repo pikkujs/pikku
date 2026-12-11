@@ -95,6 +95,12 @@ func collectInvokedRPCs(steps []*jsObj, rpcs *state.Set) {
 			}
 			continue
 		}
+		if t == "waitFor" {
+			if n, _ := st.Str("checkRpc"); n != "" {
+				rpcs.Add(n)
+			}
+			continue
+		}
 		if t == "scenarioStep" {
 			if n, _ := st.Str("stepFunc"); n != "" {
 				rpcs.Add(n)

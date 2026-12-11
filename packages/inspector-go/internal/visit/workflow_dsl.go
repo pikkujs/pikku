@@ -356,6 +356,13 @@ func (c *dslCtx) extractVariableDeclaration(stmt *ast.Node) *jsObj {
 				return step
 			}
 		}
+		if isWorkflowWaitForCall(call) {
+			if step := c.extractWaitForStep(call, varName); step != nil {
+				c.touchType(decl)
+				c.outputVars[varName] = true
+				return step
+			}
+		}
 		if isParallelFanout(call) || isParallelGroup(call) {
 			var step *jsObj
 			if isParallelFanout(call) {
@@ -423,7 +430,7 @@ func (c *dslCtx) extractDestructuredDeclaration(decl *ast.Node) *jsObj {
 		}
 	}
 	call := awaitedCall(init)
-	if call == nil || !(isWorkflowDoCall(call) || isWorkflowApprovalCall(call) || isScenarioStepCall(call) || isParallelGroup(call) || isParallelFanout(call)) {
+	if call == nil || !(isWorkflowDoCall(call) || isWorkflowWaitForCall(call) || isWorkflowApprovalCall(call) || isScenarioStepCall(call) || isParallelGroup(call) || isParallelFanout(call)) {
 		return nil
 	}
 	c.addError("Destructuring a step result is not supported in DSL workflows. Assign it to a variable first (e.g. `const result = await workflow.do(...)`) and read its properties.")
@@ -446,7 +453,7 @@ func (c *dslCtx) extractExpressionStatement(stmt *ast.Node) *jsObj {
 			hasOutput = true
 			if c.contextVars.Has(outputVar) {
 				rhsCall := awaitedCall(be.Right)
-				if rhsCall == nil || !(isWorkflowDoCall(rhsCall) || isWorkflowApprovalCall(rhsCall)) {
+				if rhsCall == nil || !(isWorkflowDoCall(rhsCall) || isWorkflowWaitForCall(rhsCall) || isWorkflowApprovalCall(rhsCall)) {
 					if lit, ok := extractLiteralValue(be.Right); ok {
 						return newObj("type", "set", "variable", outputVar, "value", lit, "expr", c.exprTree(be.Right))
 					}
@@ -471,6 +478,14 @@ func (c *dslCtx) extractExpressionStatement(stmt *ast.Node) *jsObj {
 		default:
 			step = c.extractRpcStep(call, ov)
 		}
+		if hasOutput && outputVar != "" && step != nil {
+			c.touchType(expr)
+			c.outputVars[outputVar] = true
+		}
+		return step
+	}
+	if isWorkflowWaitForCall(call) {
+		step := c.extractWaitForStep(call, ov)
 		if hasOutput && outputVar != "" && step != nil {
 			c.touchType(expr)
 			c.outputVars[outputVar] = true
@@ -558,6 +573,68 @@ func (c *dslCtx) extractRpcStep(call *ast.Node, outputVar any) *jsObj {
 	}
 	c.addError("Failed to extract RPC step: " + errMessage(err))
 	return nil
+}
+
+var waitForOptionKeys = map[string]bool{"check": true, "input": true, "until": true, "every": true, "timeout": true}
+
+// extractWaitForStep reads a workflow.waitFor call. A malformed call is
+// reported by validateDslSpec, so it yields no step and no error of its own.
+func (c *dslCtx) extractWaitForStep(call *ast.Node, outputVar any) *jsObj {
+	args := call.Arguments()
+	if len(args) != 2 || !ast.IsObjectLiteralExpression(args[1]) {
+		return nil
+	}
+	stepName, err := c.stringLiteral(args[0])
+	if err != nil {
+		c.addError("Failed to extract waitFor step: " + errMessage(err))
+		return nil
+	}
+	var checkRpc string
+	var inputExpr, untilExpr, everyExpr, timeoutExpr any = jsUndefined, jsUndefined, jsUndefined, jsUndefined
+	seen := map[string]bool{}
+	for _, p := range args[1].Properties() {
+		if !ast.IsPropertyAssignment(p) || !(ast.IsIdentifier(p.Name()) || ast.IsStringLiteral(p.Name())) {
+			return nil
+		}
+		key := p.Name().Text()
+		init := p.Initializer()
+		seen[key] = true
+		switch key {
+		case "check":
+			v, err := c.stringLiteral(init)
+			if err != nil {
+				return nil
+			}
+			checkRpc = v
+		case "input":
+			inputExpr = c.exprTree(init)
+		case "until":
+			if !ast.IsArrowFunction(specStrip(init)) {
+				return nil
+			}
+			untilExpr = c.lambdaTree(init)
+		case "every":
+			everyExpr = c.exprTree(init)
+		case "timeout":
+			timeoutExpr = c.exprTree(init)
+		default:
+			return nil
+		}
+	}
+	if !seen["check"] || !seen["until"] || !seen["every"] || !seen["timeout"] {
+		return nil
+	}
+	return newObj(
+		"type", "waitFor",
+		"stepName", stepName,
+		"stepNameExpr", c.exprTree(args[0]),
+		"checkRpc", checkRpc,
+		"inputExpr", inputExpr,
+		"untilExpr", untilExpr,
+		"everyExpr", everyExpr,
+		"timeoutExpr", timeoutExpr,
+		"outputVar", outputVar,
+	)
 }
 
 func (c *dslCtx) extractScenarioStep(call *ast.Node, outputVar any) *jsObj {
@@ -1059,7 +1136,7 @@ func (c *dslCtx) extractFanoutBodyStep(stmt *ast.Node, body *[]*jsObj) bool {
 		}
 		decl := decls[0]
 		call := awaitedCall(decl.Initializer())
-		if call == nil || (!isWorkflowDoCall(call) && !isScenarioStepCall(call)) {
+		if call == nil || (!isWorkflowDoCall(call) && !isScenarioStepCall(call) && !isWorkflowWaitForCall(call)) {
 			return false
 		}
 		var varName any = jsUndefined
@@ -1069,6 +1146,8 @@ func (c *dslCtx) extractFanoutBodyStep(stmt *ast.Node, body *[]*jsObj) bool {
 		var step *jsObj
 		if isScenarioStepCall(call) {
 			step = c.extractScenarioStep(call, varName)
+		} else if isWorkflowWaitForCall(call) {
+			step = c.extractWaitForStep(call, varName)
 		} else {
 			step = c.extractRpcStep(call, varName)
 		}
@@ -1105,6 +1184,8 @@ func (c *dslCtx) extractFanoutBodyStep(stmt *ast.Node, body *[]*jsObj) bool {
 		st = c.extractScenarioStep(call, jsUndefined)
 	case isWorkflowDoCall(call):
 		st = c.extractRpcStep(call, jsUndefined)
+	case isWorkflowWaitForCall(call):
+		st = c.extractWaitForStep(call, jsUndefined)
 	}
 	if st == nil {
 		return false
@@ -1223,6 +1304,17 @@ func (c *dslCtx) matchParallelFanout(call *ast.Node) (*jsObj, string) {
 			if st := child.extractRpcStep(doCall, jsUndefined); st != nil {
 				body = append(body, st)
 			}
+		} else if isWorkflowWaitForCall(doCall) {
+			if st := child.extractWaitForStep(doCall, jsUndefined); st != nil {
+				body = append(body, st)
+			}
+		}
+	}
+	for _, st := range body {
+		if t, _ := st.Str("type"); t == "waitFor" {
+			c.addError("The parallel loop body '" + utf16Prefix(getSourceText(fb), 60) + "' calls workflow.waitFor, which is not supported inside a parallel loop. " +
+				"Use a sequential for..of loop, or move the wait into a child workflow and call it once per item.")
+			return nil, ""
 		}
 	}
 	if len(*c.errors) != errsBefore {

@@ -320,7 +320,7 @@ export const rejFunctionValue = pikkuWorkflowFunc(
 )
 export const rejUnknownWorkflowMethod = pikkuWorkflowFunc(
   async ({}: any, data: any, { workflow }: any) => {
-    await workflow.waitFor('a', {})
+    await workflow.poll('a', {})
   }
 )
 export const rejStepInExpression = pikkuWorkflowFunc(

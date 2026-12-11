@@ -2523,7 +2523,7 @@
   {
    "level": "critical",
    "code": "PKU641",
-   "message": "Workflow 'rejUnknownWorkflowMethod' does not conform to DSL workflow rules:\n- The call 'workflow.waitFor('a', {})' is not a workflow step: workflow.waitFor is not part of the DSL (do, sleep, suspend, milestone, approval)."
+   "message": "Workflow 'rejUnknownWorkflowMethod' does not conform to DSL workflow rules:\n- The call 'workflow.poll('a', {})' is not a workflow step: workflow.poll is not part of the DSL (do, sleep, suspend, milestone, approval, waitFor)."
   },
   {
    "level": "critical",

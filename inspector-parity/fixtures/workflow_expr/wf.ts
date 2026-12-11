@@ -55,3 +55,27 @@ export const partialCancellation = pikkuWorkflowFunc(
     }
   }
 )
+
+export const waitForHost = pikkuWorkflowFunc(
+  async (_services, data: any, { workflow }) => {
+    const placed = await workflow.waitFor('Wait for host', {
+      check: 'checkBuildHostCapacity',
+      input: { projectId: data.projectId },
+      until: (r) => r.placed && r.free >= data.needed,
+      every: '15s',
+      timeout: '20m',
+    })
+    if (placed.timedOut) {
+      throw new Error(`no host after ${placed.attempts} checks`)
+    }
+    for (const id of data.extraIds) {
+      await workflow.waitFor(`Wait for ${id}`, {
+        check: 'checkBuildHostCapacity',
+        until: (r) => r.placed,
+        every: 1000,
+        timeout: data.limit,
+      })
+    }
+    return { hostId: placed.result.hostId, attempts: placed.attempts }
+  }
+)

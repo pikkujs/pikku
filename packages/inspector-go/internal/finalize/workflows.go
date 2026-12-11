@@ -52,7 +52,7 @@ func validateWorkflowGraphAddons(log *diag.Logger, st *state.State) {
 	})
 }
 
-var durableFlows = map[string]bool{"sleep": true, "suspend": true, "approval": true, "parallel": true, "fanout": true}
+var durableFlows = map[string]bool{"sleep": true, "suspend": true, "approval": true, "parallel": true, "fanout": true, "waitFor": true}
 
 func validateSingleStepWorkflows(log *diag.Logger, st *state.State) {
 	st.Workflows.GraphMeta.Each(func(name string, r state.Raw) {

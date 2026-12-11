@@ -55,6 +55,7 @@ func isScenarioExpectationCall(call *ast.Node) bool {
 func isWorkflowExpectEventuallyCall(call *ast.Node) bool {
 	return wireMethod(call) == "expectEventually"
 }
+func isWorkflowWaitForCall(call *ast.Node) bool   { return wireMethod(call) == "waitFor" }
 func isWorkflowSleepCall(call *ast.Node) bool     { return wireMethod(call) == "sleep" }
 func isWorkflowSuspendCall(call *ast.Node) bool   { return wireMethod(call) == "suspend" }
 func isWorkflowMilestoneCall(call *ast.Node) bool { return wireMethod(call) == "milestone" }
@@ -411,7 +412,7 @@ func validateAwaitedCalls(root *ast.Node) []dslValidationError {
 			return
 		}
 		if ast.IsCallExpression(n) {
-			if m := wireMethod(n); m == "do" || m == "sleep" {
+			if m := wireMethod(n); m == "do" || m == "sleep" || m == "waitFor" {
 				if !parentIsAwait && !insidePromiseAll {
 					errs = append(errs, dslValidationError{message: "workflow." + m + "() must be awaited"})
 				}

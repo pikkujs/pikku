@@ -343,6 +343,32 @@ func (c *exprCompiler) lambda(arg *ast.Node) any {
 	return []any{"lambda", params, body}
 }
 
+// lambdaTree compiles an inline single-expression arrow into a lambda tree.
+func (c *dslCtx) lambdaTree(n *ast.Node) any {
+	tree, err := compileLambda(dslExprEnv{c}, n)
+	if err != nil {
+		if c.strict {
+			c.addDerivedError(err.Error())
+		}
+		return jsUndefined
+	}
+	return tree
+}
+
+func compileLambda(env exprEnv, n *ast.Node) (tree any, err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			e, ok := r.(exprError)
+			if !ok {
+				panic(r)
+			}
+			tree, err = nil, e
+		}
+	}()
+	c := &exprCompiler{env: env}
+	return c.lambda(n), nil
+}
+
 // literalTree turns a literal value as extractLiteralValue returns it into a
 // tree.
 func literalTree(v any) any {
