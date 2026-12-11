@@ -105,3 +105,27 @@ func TestDeriveWorkflowPlanTry(t *testing.T) {
 		t.Errorf("a try is not deterministic and plans both blocks, got %v %v", det, planned)
 	}
 }
+
+func TestConvertDslToGraphParallelBodyArmsHaveNoNext(t *testing.T) {
+	rpc := func(name string) *Object { return Obj("type", "rpc", "stepName", name, "rpcName", name) }
+	pick := Obj("type", "switch", "expression", "ch", "expr", []any{"item", "ch"},
+		"cases", []any{
+			Obj("value", "a", "steps", []any{rpc("A")}),
+			Obj("value", "b", "steps", []any{}),
+			Obj("value", "c", "steps", []any{rpc("C")}),
+		}, "defaultSteps", []any{rpc("D")})
+	meta := Obj("steps", []any{
+		Obj("type", "fanout", "mode", "parallel", "itemVar", "ch", "sourceVar", "data.chs", "body", []any{pick}),
+		rpc("After"),
+	})
+	nodes := AsObject(ConvertDslToGraph("w", meta).Get("nodes"))
+	fan := AsObject(nodes.Get("step_0"))
+	if fan.Get("childEntry") != "step_0_item_0" {
+		t.Fatalf("childEntry must be the switch node, got %v", fan.Get("childEntry"))
+	}
+	for _, id := range []string{"A", "C", "D"} {
+		if n := AsObject(nodes.Get(id)); n == nil || Truthy(n.Get("next")) {
+			t.Errorf("arm %s must exist and have no next, got %v", id, n)
+		}
+	}
+}

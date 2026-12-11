@@ -318,16 +318,15 @@ func (c *dslCtx) extractVariableDeclaration(stmt *ast.Node) *jsObj {
 	}
 	varName := decl.Name().Text()
 	init := decl.Initializer()
-	if c.depth > 0 {
-		c.addError("Variable declaration '" + varName + "' inside block is not supported in DSL workflows. Move all let/const declarations to the top level.")
-		return nil
-	}
 	if init == nil {
 		c.stateVars[varName] = true
 		*c.declared++
 		return nil
 	}
-	if lit, ok := extractLiteralValue(init); ok {
+	if lit, ok := extractLiteralValue(init); ok && c.depth > 0 {
+		c.stateVars[varName] = true
+		return newObj("type", "set", "variable", varName, "value", lit, "expr", c.exprTree(init))
+	} else if ok {
 		t := c.s.Checker.GetTypeAtLocation(decl)
 		c.contextVars.Set(varName, dslContextVar{typ: c.s.inferSimpleType(t), def: lit})
 		c.stateVars[varName] = true
@@ -1304,6 +1303,17 @@ func (c *dslCtx) matchParallelFanout(call *ast.Node) (*jsObj, string) {
 					}
 					continue
 				}
+				if ast.IsIfStatement(stmt) || ast.IsSwitchStatement(stmt) {
+					picked, name, ok := child.extractFanoutArms(stmt)
+					if ok {
+						body = append(body, picked)
+						resultVar = name
+						continue
+					}
+					if len(*c.errors) == errsBefore {
+						c.addParallelBodyError(fb)
+					}
+				}
 				bad = true
 				continue
 			}
@@ -1340,7 +1350,7 @@ func (c *dslCtx) matchParallelFanout(call *ast.Node) (*jsObj, string) {
 			}
 		}
 	}
-	for _, st := range body {
+	for _, st := range fanoutBodySteps(body) {
 		if t, _ := st.Str("type"); t == "waitFor" {
 			c.addError("The parallel loop body '" + utf16Prefix(getSourceText(fb), 60) + "' calls workflow.waitFor, which is not supported inside a parallel loop. " +
 				"Use a sequential for..of loop, or move the wait into a child workflow and call it once per item.")
@@ -1356,6 +1366,123 @@ func (c *dslCtx) matchParallelFanout(call *ast.Node) (*jsObj, string) {
 	return newObj("type", "fanout", "sourceVar", sourceVar, "itemVar", itemVar, "mode", "parallel", "body", body,
 		"sourceExpr", c.exprTree(mapCall.Expression().Expression()), "indexVar", indexVar,
 		"resultVar", resultVar, "after", orUndef(after, len(after) > 0), "itemResultExpr", itemResult), ""
+}
+
+// fanoutBodySteps flattens the arms of a parallel body that picks its step with
+// a branch or switch.
+func fanoutBodySteps(body []*jsObj) []*jsObj {
+	out := []*jsObj{}
+	for _, st := range body {
+		switch t, _ := st.Str("type"); t {
+		case "branch":
+			for _, b := range st.Steps("branches") {
+				out = append(out, b.Steps("steps")...)
+			}
+			out = append(out, st.Steps("elseSteps")...)
+		case "switch":
+			for _, cs := range st.Steps("cases") {
+				out = append(out, cs.Steps("steps")...)
+			}
+			out = append(out, st.Steps("defaultSteps")...)
+		default:
+			out = append(out, st)
+		}
+	}
+	return out
+}
+
+// fanoutArm extracts one arm of a parallel body's if/switch: nothing, or one
+// step optionally bound to a const. bound is the name the step result binds.
+func (c *dslCtx) fanoutArm(stmts []*ast.Node, isSwitch bool) (steps []*jsObj, bound string, ok bool) {
+	steps = []*jsObj{}
+	for _, stmt := range stmts {
+		if ast.IsBlock(stmt) {
+			inner, name, innerOk := c.fanoutArm(stmt.Statements(), isSwitch)
+			if !innerOk || len(steps)+len(inner) > 1 {
+				return nil, "", false
+			}
+			steps, bound = append(steps, inner...), name
+			continue
+		}
+		if isSwitch && ast.IsBreakStatement(stmt) {
+			break
+		}
+		if len(steps) > 0 || !c.extractFanoutBodyStep(stmt, &steps) {
+			return nil, "", false
+		}
+		if ast.IsVariableStatement(stmt) {
+			_, decls := declarations(stmt)
+			if ast.IsIdentifier(decls[0].Name()) {
+				bound = decls[0].Name().Text()
+			}
+		}
+	}
+	return steps, bound, true
+}
+
+// extractFanoutArms is a parallel body whose one step is picked by an if/else
+// or a switch: every arm holds one step or nothing.
+func (c *dslCtx) extractFanoutArms(stmt *ast.Node) (*jsObj, any, bool) {
+	var bound any = jsUndefined
+	errsBefore := len(*c.errors)
+	armOf := func(stmts []*ast.Node, isSwitch bool) ([]*jsObj, bool) {
+		steps, name, ok := c.fanoutArm(stmts, isSwitch)
+		if !ok {
+			return nil, false
+		}
+		if name != "" {
+			if prev, has := bound.(string); has && prev != name {
+				c.addError("The parallel loop body '" + utf16Prefix(getSourceText(stmt), 60) + "' binds the step result to '" + prev + "' in one arm and '" + name +
+					"' in another: a parallel body has one result, so every arm that binds it must use the same name.")
+				return nil, false
+			}
+			bound = name
+		}
+		return steps, true
+	}
+	if ast.IsSwitchStatement(stmt) {
+		ss := stmt.AsSwitchStatement()
+		cases := []*jsObj{}
+		var defaultSteps any = jsUndefined
+		for _, clause := range ss.CaseBlock.AsCaseBlock().Clauses.Nodes {
+			cl := clause.AsCaseOrDefaultClause()
+			steps, ok := armOf(cl.Statements.Nodes, true)
+			if !ok {
+				return nil, nil, false
+			}
+			if clause.Kind == ast.KindCaseClause {
+				value, expr := extractCaseValue(cl.Expression)
+				cases = append(cases, newObj("value", value, "expression", expr, "steps", steps))
+			} else {
+				defaultSteps = steps
+			}
+		}
+		return newObj("type", "switch", "expression", getSourceText(ss.Expression), "expr", c.exprTree(ss.Expression), "cases", cases, "defaultSteps", defaultSteps), bound, len(*c.errors) == errsBefore
+	}
+	branches := []*jsObj{}
+	var elseSteps any = jsUndefined
+	for current := stmt; current != nil; {
+		is := current.AsIfStatement()
+		steps, ok := armOf([]*ast.Node{is.ThenStatement}, false)
+		if !ok || len(steps) == 0 {
+			return nil, nil, false
+		}
+		branches = append(branches, newObj("condition", parseCondition(is.Expression), "conditionExpr", c.exprTree(is.Expression), "steps", steps))
+		switch {
+		case is.ElseStatement == nil:
+			current = nil
+		case ast.IsIfStatement(is.ElseStatement):
+			current = is.ElseStatement
+		default:
+			steps, ok := armOf([]*ast.Node{is.ElseStatement}, false)
+			if !ok {
+				return nil, nil, false
+			}
+			elseSteps = steps
+			current = nil
+		}
+	}
+	return newObj("type", "branch", "branches", branches, "elseSteps", elseSteps), bound, len(*c.errors) == errsBefore
 }
 
 func (c *dslCtx) extractParallelGroup(call *ast.Node) *jsObj {

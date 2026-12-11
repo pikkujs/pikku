@@ -37,13 +37,29 @@ chains fold into the reference path.
 
 ## Rules worth knowing
 
-- A literal `let x = 1` stays a context variable (a default, no node); a
-  non-literal `const x = e` is a set node. A bare `let x` registers the
-  variable and emits nothing.
+- At the top level a literal `let x = 1` stays a context variable (a default,
+  no node); a non-literal `const x = e` is a set node. A bare `let x` registers
+  the variable and emits nothing.
+- A declaration inside a block (if/else, switch case, for..of, try/catch)
+  compiles like the top-level one, except that a literal becomes a set node
+  too (`value` and `expr`), never a context default: the declaration runs each
+  time the block runs, so a `let n = 0` in a loop body resets per iteration.
+  A step result bound in a block is an output variable as usual, and two
+  sibling blocks may declare the same name: it is one variable, and the blocks
+  run one at a time.
 - Expression trees and the new statement rewrites are produced for
   pikkuWorkflowFunc only; a failed tree is an error there and an absent field in
   complex workflows and scenarios.
 - When the whitelist validator already reports a statement, the extractor's own
   report of it is dropped, so a mistake is named once.
 - A parallel `Promise.all(items.map(...))` body is one step per item; more than
-  one step, or any other statement, is PKU641.
+  one step, or any other statement, is PKU641. The one step may be picked by an
+  `if/else if/else` or a `switch` that is the first statement of the body, as
+  long as every arm holds exactly one step (optionally bound to a const) or
+  nothing. The fanout's `childEntry` is then the branch or switch node, its arm
+  entries are single rpc nodes with no `next`, and an item no arm matches runs
+  no step. Arms that bind a result must bind the same name (it becomes the
+  fanout's `resultVar`), otherwise PKU641. The `after` sets and an optional
+  `return` follow the branch, as they follow a single step. An empty `if` arm
+  is refused (a dropped arm would let the next condition match); an empty
+  switch case is fine.

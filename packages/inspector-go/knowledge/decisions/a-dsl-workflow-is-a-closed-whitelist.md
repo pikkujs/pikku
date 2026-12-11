@@ -38,8 +38,11 @@ because: A whitelist has no long tail. An author, human or AI, learns one rule:
   `approval`, `cancel`), `const`/`let` (one per statement), assignment
   (`=`, `+=`, `-=`, `++`, `--`, `arr.push(e)`, `obj.a = e` on a declared
   variable), `if`/`else`, `switch` with literal cases, `for..of`,
-  `Promise.all(items.map(async item => {...}))`, `return`, `throw`,
-  `try`/`catch` without `finally`.
+  `Promise.all(items.map(async item => {...}))` (one step per item, which may be
+  picked by an if/else or switch whose arms each hold one step), `return`,
+  `throw`, `try`/`catch` without `finally`. `const`/`let` declarations are
+  allowed inside if/else, switch cases, for..of bodies and try/catch blocks,
+  scoped to the block.
 - **Expressions:** literals, names, `a.b`, `a?.b`, `a[i]`, arithmetic,
   comparison, `&& || ! ??`, ternary, template strings, array and object
   literals, spread, `.length`.
