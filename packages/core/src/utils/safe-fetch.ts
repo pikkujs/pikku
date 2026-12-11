@@ -10,7 +10,11 @@ import {
 } from './host-match.js'
 import { isIpLiteral, parseIPv4Octets, parseIPv6Groups } from './ip-literal.js'
 
-export { hostMatches, validateHostPattern } from './host-match.js'
+export {
+  hostMatches,
+  setDefaultHostResolver,
+  validateHostPattern,
+} from './host-match.js'
 export type { HostPatternValidation } from './host-match.js'
 
 /**
