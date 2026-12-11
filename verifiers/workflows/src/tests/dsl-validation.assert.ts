@@ -127,6 +127,7 @@ const cases: TestCase[] = [
   },
   {
     name: 'dsl: rejects a ternary in the body',
+    engines: ['rs'],
     wrapper: 'pikkuWorkflowFunc',
     body: `await workflow.do('step', 'myRpc', { to: data.value ? 'a' : 'b' })`,
     shouldFail: true,

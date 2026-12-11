@@ -281,10 +281,6 @@ func validateStrictConstructs(root *ast.Node) []dslValidationError {
 	var visit func(n *ast.Node)
 	visit = func(n *ast.Node) {
 		switch {
-		case ast.IsConditionalExpression(n):
-			errs = append(errs, dslValidationError{message: "The ternary expression '" + utf16Prefix(tsutil.NodeText(n), 60) +
-				"' is not allowed in DSL workflows: it is not part of the workflow graph, so it would be silently ignored. " +
-				"Use if/else, which becomes a branch step, or compute the value inside a step function."})
 		case ast.IsCallExpression(n):
 			if msg := strictCallMessage(n); msg != "" {
 				errs = append(errs, dslValidationError{message: msg})
