@@ -1,0 +1,486 @@
+//! The single-step extractors of Go `visit/workflow_dsl.go`: rpc, waitFor,
+//! scenario and inline steps, sleep, suspend, milestone, approval, try and fail.
+
+use tsrs_ast::{self as ast, Kind, Node};
+use tsrs_core::P;
+
+use super::workflow_dsl::{Dsl, extract_number_literal};
+use super::workflow_dsl_patterns::*;
+use super::workflow_dsl_spec::strip;
+use super::workflow_jsobj::{Js, JsObj, jo};
+use crate::tsutil::{self, node_text};
+
+const APPROVAL_OPTION_KEYS: [&str; 4] = ["schema", "approvers", "expiry", "approverScope"];
+
+impl Dsl<'_, '_> {
+    /// `outputVar` is a string or undefined.
+    pub(super) fn extract_rpc_step(&mut self, call: P<Node>, output_var: Js) -> Option<JsObj> {
+        let args = call.arguments();
+        if args.len() < 2 {
+            return None;
+        }
+        let r = (|| -> Result<JsObj, &'static str> {
+            let step_name = self.string_literal(args[0])?;
+            let rpc_name = self.string_literal(args[1])?;
+            let (mut inputs, mut input_expr) = (Js::Undef, Js::Undef);
+            if args.len() >= 3 {
+                inputs = self.extract_input_sources(args[2]);
+                input_expr = self.expr_tree(args[2]);
+            }
+            let expect_eventually = is_workflow_expect_eventually_call(call);
+            let options_index = if expect_eventually { 4 } else { 3 };
+            let options_arg = args.get(options_index).copied();
+            let options = match options_arg {
+                Some(o) if ast::is_object_literal_expression(o) => self.extract_step_options(o),
+                _ => Js::Undef,
+            };
+            Ok(jo!(
+                "type" => "rpc",
+                "stepName" => step_name,
+                "stepNameExpr" => self.expr_tree(args[0]),
+                "rpcName" => rpc_name,
+                "outputVar" => output_var,
+                "inputs" => inputs,
+                "inputExpr" => input_expr,
+                "options" => options,
+                "virtualUser" => extract_virtual_user_from_options(options_arg),
+                "expectEventually" => if expect_eventually { Js::Bool(true) } else { Js::Undef },
+            ))
+        })();
+        match r {
+            Ok(o) => Some(o),
+            Err(e) => {
+                self.add_error(format!("Failed to extract RPC step: {e}"));
+                None
+            }
+        }
+    }
+
+    /// Reads a workflow.waitFor call. A malformed call is reported by
+    /// validate_dsl_spec, so it yields no step and no error of its own.
+    pub(super) fn extract_wait_for_step(&mut self, call: P<Node>, output_var: Js) -> Option<JsObj> {
+        let args = call.arguments();
+        if args.len() != 2 || !ast::is_object_literal_expression(args[1]) {
+            return None;
+        }
+        let step_name = match self.string_literal(args[0]) {
+            Ok(v) => v,
+            Err(e) => {
+                self.add_error(format!("Failed to extract waitFor step: {e}"));
+                return None;
+            }
+        };
+        let mut check_rpc = String::new();
+        let (mut input_expr, mut until_expr, mut every_expr, mut timeout_expr) = (Js::Undef, Js::Undef, Js::Undef, Js::Undef);
+        let mut seen: Vec<String> = vec![];
+        for p in args[1].properties() {
+            let p = *p;
+            let name = p.name();
+            if !ast::is_property_assignment(p) || !name.is_some_and(|n| ast::is_identifier(n) || ast::is_string_literal(n)) {
+                return None;
+            }
+            let key = name.unwrap().text();
+            let init = p.initializer().unwrap();
+            seen.push(key.to_string());
+            match key {
+                "check" => check_rpc = self.string_literal(init).ok()?,
+                "input" => input_expr = self.expr_tree(init),
+                "until" => {
+                    if !ast::is_arrow_function(strip(init)) {
+                        return None;
+                    }
+                    until_expr = self.lambda_tree(init);
+                }
+                "every" => every_expr = self.expr_tree(init),
+                "timeout" => timeout_expr = self.expr_tree(init),
+                _ => return None,
+            }
+        }
+        for k in ["check", "until", "every", "timeout"] {
+            if !seen.iter().any(|s| s == k) {
+                return None;
+            }
+        }
+        Some(jo!(
+            "type" => "waitFor",
+            "stepName" => step_name,
+            "stepNameExpr" => self.expr_tree(args[0]),
+            "checkRpc" => check_rpc,
+            "inputExpr" => input_expr,
+            "untilExpr" => until_expr,
+            "everyExpr" => every_expr,
+            "timeoutExpr" => timeout_expr,
+            "outputVar" => output_var,
+        ))
+    }
+
+    pub(super) fn extract_scenario_step(&mut self, call: P<Node>, output_var: Js) -> Option<JsObj> {
+        let phase = scenario_step_phase(call);
+        if phase.is_empty() {
+            return None;
+        }
+        let args = call.arguments();
+        if args.len() < 2 {
+            return None;
+        }
+        let step_name = match self.string_literal(args[0]) {
+            Ok(v) => v,
+            Err(e) => {
+                self.add_error(format!("Failed to extract scenario step: {e}"));
+                return None;
+            }
+        };
+        let step_func = self.string_literal(args[1]).unwrap_or_else(|_| DYNAMIC_SCENARIO_STEP_TARGET.to_string());
+        let (mut inputs, mut input_expr) = (Js::Undef, Js::Undef);
+        if args.len() >= 3 {
+            inputs = self.extract_input_sources(args[2]);
+            input_expr = self.expr_tree(args[2]);
+        }
+        let options_arg = args.get(3).copied();
+        let options = match options_arg {
+            Some(o) if ast::is_object_literal_expression(o) => self.extract_step_options(o),
+            _ => Js::Undef,
+        };
+        Some(jo!(
+            "type" => "scenarioStep",
+            "stepName" => step_name,
+            "stepNameExpr" => self.expr_tree(args[0]),
+            "stepFunc" => step_func,
+            "phase" => phase,
+            "outputVar" => output_var,
+            "inputs" => inputs,
+            "inputExpr" => input_expr,
+            "options" => options,
+            "virtualUser" => extract_virtual_user_from_options(options_arg),
+        ))
+    }
+
+    pub(super) fn extract_inline_step(&mut self, call: P<Node>) -> Option<JsObj> {
+        let args = call.arguments();
+        if args.len() < 2 {
+            return None;
+        }
+        let step_name = match self.string_literal(args[0]) {
+            Ok(v) => v,
+            Err(e) => {
+                self.add_error(format!("Failed to extract inline step: {e}"));
+                return None;
+            }
+        };
+        let mut options = Js::Undef;
+        if args.len() >= 3 {
+            let opt = args[args.len() - 1];
+            if ast::is_object_literal_expression(opt) {
+                options = self.extract_step_options(opt);
+            }
+        }
+        Some(jo!("type" => "inline", "stepName" => step_name, "options" => options))
+    }
+
+    fn extract_step_options(&mut self, obj: P<Node>) -> Js {
+        let mut options = JsObj::new();
+        for p in obj.properties() {
+            if !ast::is_property_assignment(*p) || !p.name().is_some_and(ast::is_identifier) {
+                continue;
+            }
+            let init = p.initializer().unwrap();
+            match p.name().unwrap().text() {
+                "retries" => {
+                    if let Some(v) = extract_number_literal(init) {
+                        options.set("retries", v);
+                    }
+                }
+                "retryDelay" => {
+                    if ast::is_string_literal(init) {
+                        options.set("retryDelay", init.text());
+                    } else if let Some(v) = extract_number_literal(init) {
+                        options.set("retryDelay", v);
+                    }
+                }
+                "compensate" => {
+                    if init.kind() == Kind::FalseKeyword {
+                        options.set("compensate", false);
+                    } else {
+                        self.add_error("compensate on a call site can only be `false`: a step's compensation is declared on the function itself.");
+                    }
+                }
+                "description" => {
+                    if let Ok(v) = self.string_literal(init) {
+                        options.set("description", v);
+                    }
+                }
+                _ => {}
+            }
+        }
+        if options.defined_len() == 0 { Js::Undef } else { Js::Obj(options) }
+    }
+
+    pub(super) fn extract_sleep_step(&mut self, call: P<Node>) -> Option<JsObj> {
+        let args = call.arguments();
+        if args.len() < 2 {
+            return None;
+        }
+        let step_name = match self.string_literal(args[0]) {
+            Ok(v) => v,
+            Err(e) => {
+                self.add_error(format!("Failed to extract sleep step: {e}"));
+                return None;
+            }
+        };
+        let duration = if let Some(v) = extract_number_literal(args[1]) {
+            Js::Num(v)
+        } else if let Ok(v) = self.string_literal(args[1]) {
+            Js::Str(v)
+        } else {
+            return Some(jo!(
+                "type" => "sleep",
+                "stepName" => step_name,
+                "duration" => "",
+                "expression" => node_text(args[1]),
+                "durationExpr" => self.expr_tree(args[1]),
+                "stepNameExpr" => self.expr_tree(args[0])
+            ));
+        };
+        Some(jo!("type" => "sleep", "stepName" => step_name, "duration" => duration, "stepNameExpr" => self.expr_tree(args[0])))
+    }
+
+    pub(super) fn extract_suspend_step(&mut self, call: P<Node>) -> Option<JsObj> {
+        let args = call.arguments();
+        if args.is_empty() {
+            return None;
+        }
+        match self.string_literal(args[0]) {
+            Ok(reason) => Some(jo!("type" => "suspend", "reason" => reason, "stepNameExpr" => self.expr_tree(args[0]))),
+            Err(e) => {
+                self.add_error(format!("Failed to extract suspend step: {e}"));
+                None
+            }
+        }
+    }
+
+    pub(super) fn extract_milestone_step(&mut self, call: P<Node>) -> Option<JsObj> {
+        let args = call.arguments();
+        if args.is_empty() {
+            return None;
+        }
+        match self.string_literal(args[0]) {
+            Ok(name) => Some(jo!("type" => "milestone", "name" => name, "stepNameExpr" => self.expr_tree(args[0]))),
+            Err(e) => {
+                self.add_error(format!("Failed to extract milestone step: {e}"));
+                None
+            }
+        }
+    }
+
+    /// The approval policy is read from the literal options. `schema` must be
+    /// an exported module-level const, which the compiled workflow refers to by
+    /// `schemaKey` and generated code imports as `schemaImport`.
+    pub(super) fn extract_approval_step(&mut self, call: P<Node>, output_var: &str) -> Option<JsObj> {
+        let args = call.arguments();
+        if args.is_empty() {
+            return None;
+        }
+        let reason = match self.string_literal(args[0]) {
+            Ok(v) => v,
+            Err(e) => {
+                self.add_error(format!("Failed to extract approval step: {e}"));
+                return None;
+            }
+        };
+        let mut step = jo!("type" => "approval", "reason" => reason.clone());
+        let (mut expiry_expr, mut approvers_expr) = (Js::Undef, Js::Undef);
+        let mut approver_scope_expr: Option<Js> = None;
+        let mut has_schema = false;
+        if !output_var.is_empty() {
+            step.set("outputVar", output_var);
+        }
+        if args.len() > 1 && ast::is_object_literal_expression(args[1]) {
+            for p in args[1].properties() {
+                let p = *p;
+                if ast::is_shorthand_property_assignment(p) && p.name().unwrap().text() == "schema" {
+                    has_schema = true;
+                    self.approval_schema(&mut step, p.name().unwrap());
+                    continue;
+                }
+                if !ast::is_property_assignment(p) && !ast::is_shorthand_property_assignment(p) {
+                    continue;
+                }
+                let name_node = p.name().unwrap();
+                let key = if ast::is_identifier(name_node) || ast::is_string_literal(name_node) {
+                    name_node.text().to_string()
+                } else {
+                    node_text(name_node).to_string()
+                };
+                if !APPROVAL_OPTION_KEYS.contains(&key.as_str()) {
+                    if self.strict {
+                        self.add_error(format!("The approval option '{key}' is not part of the DSL. Use schema, approvers, expiry or approverScope."));
+                    }
+                    continue;
+                }
+                if !ast::is_property_assignment(p) {
+                    continue;
+                }
+                let init = p.initializer().unwrap();
+                match key.as_str() {
+                    "schema" => {
+                        has_schema = true;
+                        self.approval_schema(&mut step, init);
+                    }
+                    "expiry" => {
+                        expiry_expr = self.expr_tree(init);
+                        if ast::is_numeric_literal(init) {
+                            step.set("expiry", super::workflow_jsobj::js_number(init.text()));
+                        } else if ast::is_string_literal(init) {
+                            step.set("expiry", init.text());
+                        }
+                    }
+                    "approvers" => {
+                        approvers_expr = self.expr_tree(init);
+                        if ast::is_string_literal(init) {
+                            step.set("approvers", init.text());
+                        }
+                    }
+                    _ => {
+                        approver_scope_expr = Some(self.expr_tree(init));
+                        if ast::is_string_literal(init) {
+                            step.set("approverScope", init.text());
+                        }
+                    }
+                }
+            }
+        }
+        let name_expr = self.expr_tree(args[0]);
+        step.set("stepNameExpr", name_expr);
+        step.set("approversExpr", approvers_expr);
+        step.set("expiryExpr", expiry_expr);
+        if let Some(e) = approver_scope_expr {
+            step.set("approverScopeExpr", e);
+        }
+        if self.strict && !has_schema {
+            self.add_error(format!(
+                "The approval '{reason}' has no schema. Pass an exported module-level const, e.g. `schema: Decision` with `export const Decision = z.object({{...}})`."
+            ));
+        }
+        Some(step)
+    }
+
+    /// Records where the schema value lives: the module-level const it names,
+    /// exported, so generated code can import it.
+    fn approval_schema(&mut self, step: &mut JsObj, expr: P<Node>) {
+        match self.resolve_approval_schema(expr) {
+            None => {
+                if self.strict {
+                    self.add_error(format!(
+                        "The approval schema '{}' must be an exported module-level const so the compiled workflow can import it, e.g. `export const Decision = z.object({{...}})`.",
+                        get_source_text(expr)
+                    ));
+                }
+            }
+            Some((key, file, name)) => {
+                step.set("schemaKey", key);
+                step.set("schemaImport", jo!("file" => file, "name" => name));
+            }
+        }
+    }
+
+    /// `(key, file, name)` of the exported module-level const `expr` names.
+    fn resolve_approval_schema(&mut self, expr: P<Node>) -> Option<(String, String, String)> {
+        let mut e = expr;
+        while ast::is_parenthesized_expression(e)
+            || e.kind() == Kind::AsExpression
+            || ast::is_satisfies_expression(e)
+            || ast::is_non_null_expression(e)
+        {
+            e = e.expression()?;
+        }
+        if !ast::is_identifier(e) {
+            return None;
+        }
+        let sym = self.s.symbol_at(e);
+        let sym = self.s.resolve_alias(sym);
+        let decl = tsutil::first_decl(sym)?;
+        if !ast::is_variable_declaration(decl) || !decl.name().is_some_and(ast::is_identifier) {
+            return None;
+        }
+        let list = decl.parent()?;
+        if !ast::is_variable_declaration_list(list) || !list.flags().intersects(ast::NodeFlags::Const) {
+            return None;
+        }
+        let stmt = list.parent()?;
+        if !ast::is_variable_statement(stmt) || !stmt.parent().is_some_and(ast::is_source_file) {
+            return None;
+        }
+        let sf = tsutil::source_file_of(stmt);
+        let mut mod_sym = self.s.checker.get_symbol_at_location_exported(sf.as_node());
+        if mod_sym.is_none() {
+            mod_sym = sf.as_node().symbol();
+        }
+        let mod_sym = mod_sym?;
+        let decl_sym = self.s.checker.get_symbol_at_location_exported(decl.name().unwrap());
+        let mut name = String::new();
+        for exp in self.s.checker.get_exports_of_module_exported(mod_sym) {
+            if self.s.resolve_alias(Some(exp)) == decl_sym {
+                name = tsutil::symbol_name(exp);
+                break;
+            }
+        }
+        if name.is_empty() || name == "default" {
+            return None;
+        }
+        let root = self.s.root_dir.trim_end_matches('/');
+        let rel = sf.file_name().strip_prefix(root)?.strip_prefix('/')?.to_string();
+        if rel.starts_with("..") || rel.contains("node_modules") {
+            return None;
+        }
+        let last_elem = rel.rfind('/').map_or(0, |i| i + 1);
+        let stem = match rel[last_elem..].rfind('.') {
+            Some(i) => rel[..last_elem + i].to_string(),
+            None => rel.clone(),
+        };
+        Some((format!("{stem}#{name}"), rel, name))
+    }
+
+    pub(super) fn extract_try(&mut self, stmt: P<Node>) -> Option<JsObj> {
+        let ts = stmt.as_try_statement();
+        let catch = ts.catch_clause();
+        if ts.finally_block().is_some() || catch.is_none() {
+            return None;
+        }
+        let try_steps = self.extract_steps(ts.try_block(), true);
+        let cc = catch.unwrap().as_catch_clause();
+        let mut error_var = Js::Undef;
+        let mut added: Option<String> = None;
+        if let Some(decl) = cc.variable_declaration() {
+            let name = decl.name().unwrap();
+            if !ast::is_identifier(name) {
+                return None;
+            }
+            let name = name.text().to_string();
+            error_var = Js::from(name.as_str());
+            if !self.scope.loop_vars.contains(&name) {
+                self.scope.loop_vars.insert(name.clone());
+                added = Some(name);
+            }
+        }
+        let catch_steps = self.extract_steps(cc.block(), true);
+        if let Some(name) = added {
+            self.scope.loop_vars.remove(&name);
+        }
+        Some(jo!("type" => "try", "trySteps" => try_steps, "catchSteps" => catch_steps, "errorVar" => error_var))
+    }
+
+    /// `throw new Name(message)`: the run fails with that error.
+    pub(super) fn extract_fail(&mut self, stmt: P<Node>) -> Option<JsObj> {
+        let expr = strip(stmt.expression()?);
+        if !ast::is_new_expression(expr) || !expr.expression().is_some_and(ast::is_identifier) {
+            return None;
+        }
+        let mut message_expr = Js::Undef;
+        if let Some(l) = expr.as_new_expression().arguments() {
+            if let Some(first) = l.nodes().first() {
+                message_expr = self.expr_tree(*first);
+            }
+        }
+        Some(jo!("type" => "fail", "errorName" => expr.expression().unwrap().text(), "messageExpr" => message_expr))
+    }
+}
