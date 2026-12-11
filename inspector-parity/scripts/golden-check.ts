@@ -2,15 +2,16 @@
 /**
  * Keeps the committed Go goldens honest.
  *
- *   bun golden-check.ts [goBin] [--update] [--only addon-load,trigger_feature,harness,workflow_edge,live_scopes]
+ *   bun golden-check.ts [goBin] [--update] [--only addon-load,trigger_feature,harness,workflow_edge,workflow_spec,live_scopes]
  *
- * The Rust cargo tests compare against five committed files, each a slice of
+ * The Rust cargo tests compare against six committed files, each a slice of
  * what the Go inspector prints for a small fixture:
  *
  *   fixtures/addon-load/go.golden.json        tests/addons_checks.rs
  *   fixtures/trigger_feature/expected.go.json tests/trigger_feature_fixture.rs
  *   fixtures/harness/expected.go.json         tests/harness_fixture.rs
  *   fixtures/workflow_edge/golden.json        tests/workflow_fixtures.rs
+ *   fixtures/workflow_spec/golden.json        tests/workflow_fixtures.rs
  *   fixtures/live_scopes/expected.json        tests/live_scopes_fixture.rs
  *
  * Go is the reference, so a golden that no longer matches Go is stale. This
@@ -128,6 +129,35 @@ const srcFixture = (name: string): Spec => ({
   },
 })
 
+/** A workflow fixture whose `wf.ts` Go analyses with complex workflows allowed. */
+const workflowFixture = (name: string): Spec => ({
+  name,
+  golden: join(FIXTURES, name, 'golden.json'),
+  placeholder: '<root>',
+  finalize: true,
+  prepare() {
+    const root = join(FIXTURES, name)
+    return {
+      root,
+      routeFiles: [join(root, 'wf.ts')],
+      options: {
+        rootDir: root,
+        tsconfig: join(root, 'tsconfig.json'),
+        allow: { complexWorkflows: true },
+      },
+    }
+  },
+  slice(go) {
+    return {
+      workflows: go.state?.workflows,
+      invokedFunctions: go.state?.rpc?.invokedFunctions,
+      diagnostics: (go.diagnostics ?? []).filter(
+        codeIn(['PKU641', 'PKU643', 'PKU675', 'PKU679'])
+      ),
+    }
+  },
+})
+
 const SPECS: Spec[] = [
   {
     name: 'addon-load',
@@ -203,33 +233,8 @@ const SPECS: Spec[] = [
       }
     },
   },
-  {
-    name: 'workflow_edge',
-    golden: join(FIXTURES, 'workflow_edge/golden.json'),
-    placeholder: '<root>',
-    finalize: true,
-    prepare() {
-      const root = join(FIXTURES, 'workflow_edge')
-      return {
-        root,
-        routeFiles: [join(root, 'wf.ts')],
-        options: {
-          rootDir: root,
-          tsconfig: join(root, 'tsconfig.json'),
-          allow: { complexWorkflows: true },
-        },
-      }
-    },
-    slice(go) {
-      return {
-        workflows: go.state?.workflows,
-        invokedFunctions: go.state?.rpc?.invokedFunctions,
-        diagnostics: (go.diagnostics ?? []).filter(
-          codeIn(['PKU641', 'PKU643', 'PKU675', 'PKU679'])
-        ),
-      }
-    },
-  },
+  workflowFixture('workflow_edge'),
+  workflowFixture('workflow_spec'),
 ]
 
 /** One-space indent, no final newline, non-ASCII as \uXXXX: byte-for-byte what is committed. */

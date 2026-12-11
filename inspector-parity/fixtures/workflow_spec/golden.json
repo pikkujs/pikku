@@ -1,0 +1,1286 @@
+{
+ "workflows": {
+  "meta": {
+   "okEverything": {
+    "pikkuFuncId": "okEverything",
+    "name": "okEverything",
+    "steps": [
+     {
+      "type": "rpc",
+      "stepName": "first",
+      "rpcName": "rpcFirst",
+      "outputVar": "first",
+      "inputs": {
+       "id": {
+        "from": "input",
+        "path": "id"
+       },
+       "poll": {
+        "from": "literal",
+        "value": "p"
+       },
+       "max": {
+        "from": "literal",
+        "value": 10
+       }
+      }
+     },
+     {
+      "type": "set",
+      "variable": "total",
+      "expression": "first.count + 1"
+     },
+     {
+      "type": "filter",
+      "sourceVar": "data.items",
+      "itemVar": "i",
+      "condition": {
+       "type": "and",
+       "conditions": [
+        {
+         "type": "simple",
+         "expression": "i.active"
+        },
+        {
+         "type": "simple",
+         "expression": "!i.gone"
+        }
+       ]
+      },
+      "outputVar": "live"
+     },
+     {
+      "type": "arrayPredicate",
+      "mode": "some",
+      "sourceVar": "data.items",
+      "itemVar": "i",
+      "condition": {
+       "type": "simple",
+       "expression": "i.ok"
+      },
+      "outputVar": "any1"
+     },
+     {
+      "type": "arrayPredicate",
+      "mode": "every",
+      "sourceVar": "data.items",
+      "itemVar": "i",
+      "condition": {
+       "type": "simple",
+       "expression": "i.ok"
+      },
+      "outputVar": "all1"
+     },
+     {
+      "type": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "and",
+         "conditions": [
+          {
+           "type": "simple",
+           "expression": "data.vip"
+          },
+          {
+           "type": "simple",
+           "expression": "first.ok"
+          }
+         ]
+        },
+        "steps": [
+         {
+          "type": "rpc",
+          "stepName": "vip",
+          "rpcName": "rpcVip",
+          "inputs": {
+           "rounded": {
+            "from": "input",
+            "path": "rounded"
+           },
+           "fallback": {
+            "from": "input",
+            "path": "fallback"
+           },
+           "merged": {
+            "from": "input",
+            "path": "merged"
+           },
+           "keys": {
+            "from": "input",
+            "path": "keys"
+           },
+           "ids": {
+            "from": "input",
+            "path": "ids"
+           },
+           "live": {
+            "from": "outputVar",
+            "name": "live"
+           },
+           "any1": {
+            "from": "outputVar",
+            "name": "any1"
+           },
+           "all1": {
+            "from": "outputVar",
+            "name": "all1"
+           },
+           "found": {
+            "from": "input",
+            "path": "found"
+           },
+           "flag": {
+            "from": "input",
+            "path": "flag"
+           }
+          }
+         }
+        ]
+       },
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "data.other"
+        },
+        "steps": [
+         {
+          "type": "sleep",
+          "stepName": "nap",
+          "duration": "1h"
+         }
+        ]
+       }
+      ],
+      "elseSteps": [
+       {
+        "type": "suspend",
+        "reason": "wait"
+       }
+      ]
+     },
+     {
+      "type": "switch",
+      "expression": "data.kind",
+      "cases": [
+       {
+        "value": "a",
+        "steps": [
+         {
+          "type": "rpc",
+          "stepName": "sa",
+          "rpcName": "rpcA"
+         }
+        ]
+       },
+       {
+        "value": 1,
+        "steps": [
+         {
+          "type": "set",
+          "variable": "total",
+          "value": 1
+         }
+        ]
+       }
+      ],
+      "defaultSteps": [
+       {
+        "type": "rpc",
+        "stepName": "sd",
+        "rpcName": "rpcD"
+       }
+      ]
+     },
+     {
+      "type": "fanout",
+      "sourceVar": "data.items",
+      "itemVar": "item",
+      "mode": "sequential",
+      "body": [
+       {
+        "type": "rpc",
+        "stepName": "seq",
+        "rpcName": "rpcSeq",
+        "inputs": {
+         "item": {
+          "from": "item",
+          "path": "item"
+         }
+        }
+       }
+      ]
+     },
+     {
+      "type": "parallel",
+      "children": [
+       {
+        "type": "rpc",
+        "stepName": "a",
+        "rpcName": "ra",
+        "outputVar": "a",
+        "inputs": "passthrough"
+       },
+       {
+        "type": "rpc",
+        "stepName": "b",
+        "rpcName": "rb",
+        "outputVar": "b",
+        "inputs": "passthrough"
+       }
+      ]
+     },
+     {
+      "type": "fanout",
+      "sourceVar": "data.items",
+      "itemVar": "it",
+      "mode": "parallel",
+      "body": [
+       {
+        "type": "rpc",
+        "stepName": "par",
+        "rpcName": "rpcPar",
+        "inputs": {
+         "id": {
+          "from": "item",
+          "path": "id"
+         }
+        }
+       }
+      ]
+     },
+     {
+      "type": "approval",
+      "reason": "ok?",
+      "outputVar": "gate",
+      "approvers": "admin"
+     },
+     {
+      "type": "milestone",
+      "name": "done"
+     },
+     {
+      "type": "return",
+      "outputs": {
+       "total": {
+        "from": "stateVar",
+        "name": "total"
+       },
+       "a": {
+        "from": "outputVar",
+        "name": "a"
+       },
+       "b": {
+        "from": "outputVar",
+        "name": "b"
+       },
+       "gate": {
+        "from": "outputVar",
+        "name": "gate"
+       },
+       "undef": {
+        "from": "expression",
+        "expression": "undefined"
+       }
+      }
+     }
+    ],
+    "context": {
+     "total": {
+      "type": "number",
+      "default": 0
+     },
+     "names": {
+      "type": "array",
+      "default": []
+     },
+     "cfg": {
+      "type": "object",
+      "default": {
+       "a": {
+        "b": 1
+       }
+      }
+     }
+    },
+    "dsl": true
+   },
+   "okThrowError": {
+    "pikkuFuncId": "okThrowError",
+    "name": "okThrowError",
+    "steps": [
+     {
+      "type": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "data.bad"
+        },
+        "steps": [
+         {
+          "type": "cancel",
+          "reason": "stop"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "rpc",
+      "stepName": "a",
+      "rpcName": "rpcA"
+     }
+    ],
+    "dsl": true
+   },
+   "okComplex": {
+    "pikkuFuncId": "okComplex",
+    "name": "okComplex",
+    "steps": [
+     {
+      "type": "inline",
+      "stepName": "inline",
+      "description": "<dynamic>"
+     },
+     {
+      "type": "rpc",
+      "stepName": "loop",
+      "rpcName": "rpcLoop"
+     }
+    ],
+    "dsl": false
+   }
+  },
+  "files": [
+   [
+    "okEverything",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "okEverything"
+    }
+   ],
+   [
+    "rejUnknownName",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "rejUnknownName"
+    }
+   ],
+   [
+    "rejNonLiteralConst",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "rejNonLiteralConst"
+    }
+   ],
+   [
+    "rejModuleLet",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "rejModuleLet"
+    }
+   ],
+   [
+    "rejHelperCall",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "rejHelperCall"
+    }
+   ],
+   [
+    "rejJson",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "rejJson"
+    }
+   ],
+   [
+    "rejMethod",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "rejMethod"
+    }
+   ],
+   [
+    "rejNew",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "rejNew"
+    }
+   ],
+   [
+    "rejExpressionStatement",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "rejExpressionStatement"
+    }
+   ],
+   [
+    "rejBreakInLoop",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "rejBreakInLoop"
+    }
+   ],
+   [
+    "rejContinueBare",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "rejContinueBare"
+    }
+   ],
+   [
+    "rejBreakMidCase",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "rejBreakMidCase"
+    }
+   ],
+   [
+    "rejCaseNotLiteral",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "rejCaseNotLiteral"
+    }
+   ],
+   [
+    "rejCaseTry",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "rejCaseTry"
+    }
+   ],
+   [
+    "rejFunctionDeclaration",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "rejFunctionDeclaration"
+    }
+   ],
+   [
+    "rejForAwait",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "rejForAwait"
+    }
+   ],
+   [
+    "rejForOfExisting",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "rejForOfExisting"
+    }
+   ],
+   [
+    "rejTypeof",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "rejTypeof"
+    }
+   ],
+   [
+    "rejIn",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "rejIn"
+    }
+   ],
+   [
+    "rejInstanceof",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "rejInstanceof"
+    }
+   ],
+   [
+    "rejDelete",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "rejDelete"
+    }
+   ],
+   [
+    "rejVoid",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "rejVoid"
+    }
+   ],
+   [
+    "rejBitwise",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "rejBitwise"
+    }
+   ],
+   [
+    "rejPower",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "rejPower"
+    }
+   ],
+   [
+    "rejAssignOp",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "rejAssignOp"
+    }
+   ],
+   [
+    "rejIncrementInExpression",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "rejIncrementInExpression"
+    }
+   ],
+   [
+    "rejAssignmentInExpression",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "rejAssignmentInExpression"
+    }
+   ],
+   [
+    "rejElementAssignment",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "rejElementAssignment"
+    }
+   ],
+   [
+    "rejUndeclaredAssignment",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "rejUndeclaredAssignment"
+    }
+   ],
+   [
+    "rejRegex",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "rejRegex"
+    }
+   ],
+   [
+    "rejTaggedTemplate",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "rejTaggedTemplate"
+    }
+   ],
+   [
+    "rejComputedKey",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "rejComputedKey"
+    }
+   ],
+   [
+    "rejObjectMethod",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "rejObjectMethod"
+    }
+   ],
+   [
+    "rejServices",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "rejServices"
+    }
+   ],
+   [
+    "rejBlockArrow",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "rejBlockArrow"
+    }
+   ],
+   [
+    "rejFunctionValue",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "rejFunctionValue"
+    }
+   ],
+   [
+    "rejUnknownWorkflowMethod",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "rejUnknownWorkflowMethod"
+    }
+   ],
+   [
+    "rejStepInExpression",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "rejStepInExpression"
+    }
+   ],
+   [
+    "rejPromiseAllOther",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "rejPromiseAllOther"
+    }
+   ],
+   [
+    "rejMathValue",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "rejMathValue"
+    }
+   ],
+   [
+    "rejThrowPlain",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "rejThrowPlain"
+    }
+   ],
+   [
+    "okThrowError",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "okThrowError"
+    }
+   ],
+   [
+    "okComplex",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "okComplex"
+    }
+   ]
+  ],
+  "graphMeta": {
+   "okEverything": {
+    "name": "okEverything",
+    "pikkuFuncId": "okEverything",
+    "source": "dsl",
+    "context": {
+     "total": {
+      "type": "number",
+      "default": 0
+     },
+     "names": {
+      "type": "array",
+      "default": []
+     },
+     "cfg": {
+      "type": "object",
+      "default": {
+       "a": {
+        "b": 1
+       }
+      }
+     }
+    },
+    "nodes": {
+     "first": {
+      "nodeId": "first",
+      "rpcName": "rpcFirst",
+      "stepName": "first",
+      "next": "step_1",
+      "input": {
+       "id": {
+        "$ref": "trigger",
+        "path": "id"
+       },
+       "poll": "p",
+       "max": 10
+      },
+      "outputVar": "first",
+      "stepHash": "d7dd8d895538"
+     },
+     "step_1": {
+      "nodeId": "step_1",
+      "flow": "set",
+      "variable": "total",
+      "expression": "first.count + 1",
+      "next": "step_2"
+     },
+     "step_2": {
+      "nodeId": "step_2",
+      "flow": "filter",
+      "sourceVar": "data.items",
+      "itemVar": "i",
+      "condition": {
+       "type": "and",
+       "conditions": [
+        {
+         "type": "simple",
+         "expression": "i.active"
+        },
+        {
+         "type": "simple",
+         "expression": "!i.gone"
+        }
+       ]
+      },
+      "outputVar": "live",
+      "next": "step_3"
+     },
+     "step_3": {
+      "nodeId": "step_3",
+      "flow": "arrayPredicate",
+      "mode": "some",
+      "sourceVar": "data.items",
+      "itemVar": "i",
+      "condition": {
+       "type": "simple",
+       "expression": "i.ok"
+      },
+      "outputVar": "any1",
+      "next": "step_4"
+     },
+     "step_4": {
+      "nodeId": "step_4",
+      "flow": "arrayPredicate",
+      "mode": "every",
+      "sourceVar": "data.items",
+      "itemVar": "i",
+      "condition": {
+       "type": "simple",
+       "expression": "i.ok"
+      },
+      "outputVar": "all1",
+      "next": "step_5"
+     },
+     "step_5": {
+      "nodeId": "step_5",
+      "flow": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "and",
+         "conditions": [
+          {
+           "type": "simple",
+           "expression": "data.vip"
+          },
+          {
+           "type": "simple",
+           "expression": "first.ok"
+          }
+         ]
+        },
+        "entry": "vip"
+       },
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "data.other"
+        },
+        "entry": "nap"
+       }
+      ],
+      "elseEntry": "step_5_else_0",
+      "next": "step_6"
+     },
+     "vip": {
+      "nodeId": "vip",
+      "rpcName": "rpcVip",
+      "stepName": "vip",
+      "next": "step_6",
+      "input": {
+       "rounded": {
+        "$ref": "trigger",
+        "path": "rounded"
+       },
+       "fallback": {
+        "$ref": "trigger",
+        "path": "fallback"
+       },
+       "merged": {
+        "$ref": "trigger",
+        "path": "merged"
+       },
+       "keys": {
+        "$ref": "trigger",
+        "path": "keys"
+       },
+       "ids": {
+        "$ref": "trigger",
+        "path": "ids"
+       },
+       "live": {
+        "$ref": "live"
+       },
+       "any1": {
+        "$ref": "any1"
+       },
+       "all1": {
+        "$ref": "all1"
+       },
+       "found": {
+        "$ref": "trigger",
+        "path": "found"
+       },
+       "flag": {
+        "$ref": "trigger",
+        "path": "flag"
+       }
+      },
+      "stepHash": "8ba989ae555c"
+     },
+     "nap": {
+      "nodeId": "nap",
+      "flow": "sleep",
+      "stepName": "nap",
+      "duration": "1h",
+      "next": "step_6"
+     },
+     "step_5_else_0": {
+      "nodeId": "step_5_else_0",
+      "flow": "suspend",
+      "reason": "wait",
+      "next": "step_6"
+     },
+     "step_6": {
+      "nodeId": "step_6",
+      "flow": "switch",
+      "expression": "data.kind",
+      "cases": [
+       {
+        "value": "a",
+        "entry": "sa"
+       },
+       {
+        "value": 1,
+        "entry": "step_6_case1_0"
+       }
+      ],
+      "defaultEntry": "sd",
+      "next": "step_7"
+     },
+     "sa": {
+      "nodeId": "sa",
+      "rpcName": "rpcA",
+      "stepName": "sa",
+      "next": "step_7",
+      "stepHash": "32f867df4c1c"
+     },
+     "step_6_case1_0": {
+      "nodeId": "step_6_case1_0",
+      "flow": "set",
+      "variable": "total",
+      "value": 1,
+      "next": "step_7"
+     },
+     "sd": {
+      "nodeId": "sd",
+      "rpcName": "rpcD",
+      "stepName": "sd",
+      "next": "step_7",
+      "stepHash": "a064619ec37e"
+     },
+     "step_7": {
+      "nodeId": "step_7",
+      "flow": "fanout",
+      "sourceVar": "data.items",
+      "itemVar": "item",
+      "mode": "sequential",
+      "childEntry": "seq",
+      "next": "step_8"
+     },
+     "seq": {
+      "nodeId": "seq",
+      "rpcName": "rpcSeq",
+      "stepName": "seq",
+      "input": {
+       "item": {
+        "$ref": "$item",
+        "path": "item"
+       }
+      },
+      "stepHash": "532ee976ed0a"
+     },
+     "step_8": {
+      "nodeId": "step_8",
+      "flow": "parallel",
+      "children": [
+       "a",
+       "b"
+      ],
+      "next": "step_9"
+     },
+     "a": {
+      "nodeId": "a",
+      "rpcName": "ra",
+      "stepName": "a",
+      "next": "b",
+      "input": {
+       "$passthrough": {
+        "$ref": "trigger"
+       }
+      },
+      "outputVar": "a",
+      "stepHash": "bfc622d4a6d4"
+     },
+     "b": {
+      "nodeId": "b",
+      "rpcName": "rb",
+      "stepName": "b",
+      "input": {
+       "$passthrough": {
+        "$ref": "trigger"
+       }
+      },
+      "outputVar": "b",
+      "stepHash": "1f867faa1c89"
+     },
+     "step_9": {
+      "nodeId": "step_9",
+      "flow": "fanout",
+      "sourceVar": "data.items",
+      "itemVar": "it",
+      "mode": "parallel",
+      "childEntry": "par",
+      "next": "step_10"
+     },
+     "par": {
+      "nodeId": "par",
+      "rpcName": "rpcPar",
+      "stepName": "par",
+      "input": {
+       "id": {
+        "$ref": "$item",
+        "path": "id"
+       }
+      },
+      "stepHash": "d6fdb29152a4"
+     },
+     "step_10": {
+      "nodeId": "step_10",
+      "flow": "approval",
+      "reason": "ok?",
+      "outputVar": "gate",
+      "next": "step_11"
+     },
+     "step_11": {
+      "nodeId": "step_11",
+      "flow": "milestone",
+      "reason": "done",
+      "next": "step_12"
+     },
+     "step_12": {
+      "nodeId": "step_12",
+      "flow": "return",
+      "outputs": {
+       "total": {
+        "from": "stateVar",
+        "name": "total"
+       },
+       "a": {
+        "from": "outputVar",
+        "name": "a"
+       },
+       "b": {
+        "from": "outputVar",
+        "name": "b"
+       },
+       "gate": {
+        "from": "outputVar",
+        "name": "gate"
+       },
+       "undef": {
+        "from": "expression",
+        "expression": "undefined"
+       }
+      }
+     }
+    },
+    "entryNodeIds": [
+     "first"
+    ],
+    "graphHash": "82e4944ed148",
+    "deterministic": false
+   },
+   "okThrowError": {
+    "name": "okThrowError",
+    "pikkuFuncId": "okThrowError",
+    "source": "dsl",
+    "nodes": {
+     "step_0": {
+      "nodeId": "step_0",
+      "flow": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "data.bad"
+        },
+        "entry": "step_0_branch0_0"
+       }
+      ],
+      "next": "a"
+     },
+     "step_0_branch0_0": {
+      "nodeId": "step_0_branch0_0",
+      "flow": "cancel",
+      "reason": "stop"
+     },
+     "a": {
+      "nodeId": "a",
+      "rpcName": "rpcA",
+      "stepName": "a",
+      "stepHash": "bfc622d4a6d4"
+     }
+    },
+    "entryNodeIds": [
+     "step_0"
+    ],
+    "graphHash": "36da01c4a8c7",
+    "deterministic": false,
+    "plannedSteps": [
+     {
+      "stepName": "a"
+     }
+    ]
+   },
+   "okComplex": {
+    "name": "okComplex",
+    "pikkuFuncId": "okComplex",
+    "source": "complex",
+    "nodes": {
+     "inline": {
+      "nodeId": "inline",
+      "flow": "inline",
+      "description": "<dynamic>",
+      "next": "loop"
+     },
+     "loop": {
+      "nodeId": "loop",
+      "rpcName": "rpcLoop",
+      "stepName": "loop",
+      "stepHash": "7e64918050a6"
+     }
+    },
+    "entryNodeIds": [
+     "inline"
+    ],
+    "graphHash": "f459ff67adb8"
+   }
+  },
+  "graphFiles": [],
+  "featureFiles": [],
+  "invokedWorkflows": []
+ },
+ "invokedFunctions": [
+  "rpcFirst",
+  "rpcVip",
+  "rpcA",
+  "rpcD",
+  "rpcSeq",
+  "ra",
+  "rb",
+  "rpcPar",
+  "rpcB",
+  "rpcLoop"
+ ],
+ "diagnostics": [
+  {
+   "level": "critical",
+   "code": "PKU641",
+   "message": "Workflow 'rejUnknownName' does not conform to DSL workflow rules:\n- The name 'refundAmount' is not defined in this DSL workflow: it would be read as an input field of the same name. Declare it in the workflow with const/let, or read it from the input or a step result."
+  },
+  {
+   "level": "critical",
+   "code": "PKU641",
+   "message": "Workflow 'rejNonLiteralConst' does not conform to DSL workflow rules:\n- The module-level value 'computed' is not a literal const, so the workflow graph cannot read it. Use a const with a literal value, or compute it inside a step function and pass the result on."
+  },
+  {
+   "level": "critical",
+   "code": "PKU641",
+   "message": "Workflow 'rejModuleLet' does not conform to DSL workflow rules:\n- The module-level value 'counter' is not a literal const, so the workflow graph cannot read it. Use a const with a literal value, or compute it inside a step function and pass the result on."
+  },
+  {
+   "level": "critical",
+   "code": "PKU641",
+   "message": "Workflow 'rejHelperCall' does not conform to DSL workflow rules:\n- The call 'helper(data.id)' is not allowed in DSL workflows: only workflow steps, array helpers with an inline arrow and a fixed set of pure methods can be called. Move it into a step function."
+  },
+  {
+   "level": "critical",
+   "code": "PKU641",
+   "message": "Workflow 'rejJson' does not conform to DSL workflow rules:\n- The call 'JSON.stringify(data)' is not allowed in DSL workflows: only workflow steps, array helpers with an inline arrow and a fixed set of pure methods can be called. Move it into a step function."
+  },
+  {
+   "level": "critical",
+   "code": "PKU641",
+   "message": "Workflow 'rejMethod' does not conform to DSL workflow rules:\n- The call 'data.name.padStart(3)' is not allowed in DSL workflows: only workflow steps, array helpers with an inline arrow and a fixed set of pure methods can be called. Move it into a step function."
+  },
+  {
+   "level": "critical",
+   "code": "PKU641",
+   "message": "Workflow 'rejNew' does not conform to DSL workflow rules:\n- The expression 'new Set(data.ids)' is not allowed in DSL workflows: objects cannot be created in the workflow body. Create the value inside a step function."
+  },
+  {
+   "level": "critical",
+   "code": "PKU641",
+   "message": "Workflow 'rejExpressionStatement' does not conform to DSL workflow rules:\n- The statement 'console.log(data.id)' is not a workflow step, an assignment, ++/--, push or Promise.all, so it is not part of the graph. Move it into a step function."
+  },
+  {
+   "level": "critical",
+   "code": "PKU641",
+   "message": "Workflow 'rejBreakInLoop' does not conform to DSL workflow rules:\n- Statement type 'BreakStatement' is not allowed in DSL workflows. Allowed: const/let, if/else, switch/case, for..of, return, throw, and workflow calls. If this should be supported, please report the node type: BreakStatement"
+  },
+  {
+   "level": "critical",
+   "code": "PKU641",
+   "message": "Workflow 'rejContinueBare' does not conform to DSL workflow rules:\n- The statement 'continue' is not allowed in DSL workflows: break and continue are only allowed at the end of a switch case. Filter the array first, or use if/else."
+  },
+  {
+   "level": "critical",
+   "code": "PKU641",
+   "message": "Workflow 'rejBreakMidCase' does not conform to DSL workflow rules:\n- The statement 'break' is not allowed in DSL workflows: break and continue are only allowed at the end of a switch case. Filter the array first, or use if/else."
+  },
+  {
+   "level": "critical",
+   "code": "PKU641",
+   "message": "Workflow 'rejCaseNotLiteral' does not conform to DSL workflow rules:\n- The switch case 'data.other' is not a literal: DSL switch cases must be string, number or boolean literals. Compare against a literal, or use if/else."
+  },
+  {
+   "level": "critical",
+   "code": "PKU641",
+   "message": "Workflow 'rejCaseTry' does not conform to DSL workflow rules:\n- The statement 'try {\n          await workflow.do('a', 'rpcA', {})\n        }' is not allowed in DSL workflows. Move it into a step function."
+  },
+  {
+   "level": "critical",
+   "code": "PKU641",
+   "message": "Workflow 'rejFunctionDeclaration' does not conform to DSL workflow rules:\n- The statement 'function inner() {\n          return 1\n        }' is not allowed in DSL workflows. Move it into a step function."
+  },
+  {
+   "level": "critical",
+   "code": "PKU641",
+   "message": "Workflow 'rejForAwait' does not conform to DSL workflow rules:\n- The for await loop 'for await (const i of data.stream) {\n      await workflow.do' is not allowed in DSL workflows. Loop over a data array with for..of, or move the stream into a step function."
+  },
+  {
+   "level": "critical",
+   "code": "PKU641",
+   "message": "Workflow 'rejForOfExisting' does not conform to DSL workflow rules:\n- The for-of loop 'for (i of data.items) {\n      await workflow.do('a', 'rpcA',' can't be expressed in a DSL workflow — its iterable must be a data array (an identifier or field like 'data.items'), not a computed/inline iterable such as '[...Array(n).keys()]'. Use pikkuWorkflowComplexFunc for a control-flow/counting loop, or iterate over a real input array."
+  },
+  {
+   "level": "critical",
+   "code": "PKU641",
+   "message": "Workflow 'rejTypeof' does not conform to DSL workflow rules:\n- The expression 'typeof data.x' uses 'typeof', which is not allowed in DSL workflows. Compute the value inside a step function."
+  },
+  {
+   "level": "critical",
+   "code": "PKU641",
+   "message": "Workflow 'rejIn' does not conform to DSL workflow rules:\n- The expression ''k' in data.o' uses 'in', which is not allowed in DSL workflows. Compute the value inside a step function."
+  },
+  {
+   "level": "critical",
+   "code": "PKU641",
+   "message": "Workflow 'rejInstanceof' does not conform to DSL workflow rules:\n- The expression 'data.o instanceof Array' uses 'instanceof', which is not allowed in DSL workflows. Compute the value inside a step function.\n- The name 'Array' is not defined in this DSL workflow: it would be read as an input field of the same name. Declare it in the workflow with const/let, or read it from the input or a step result."
+  },
+  {
+   "level": "critical",
+   "code": "PKU641",
+   "message": "Workflow 'rejDelete' does not conform to DSL workflow rules:\n- The expression 'delete o.a' uses 'delete', which is not allowed in DSL workflows. Compute the value inside a step function."
+  },
+  {
+   "level": "critical",
+   "code": "PKU641",
+   "message": "Workflow 'rejVoid' does not conform to DSL workflow rules:\n- The expression 'void 0' uses 'void', which is not allowed in DSL workflows. Compute the value inside a step function."
+  },
+  {
+   "level": "critical",
+   "code": "PKU641",
+   "message": "Workflow 'rejBitwise' does not conform to DSL workflow rules:\n- The expression 'data.a | data.b' uses '|', which is not allowed in DSL workflows. Compute the value inside a step function.\n- The expression '~data.a' uses '~', which is not allowed in DSL workflows. Compute the value inside a step function."
+  },
+  {
+   "level": "critical",
+   "code": "PKU641",
+   "message": "Workflow 'rejPower' does not conform to DSL workflow rules:\n- The expression 'data.a ** 2' uses '**', which is not allowed in DSL workflows. Compute the value inside a step function."
+  },
+  {
+   "level": "critical",
+   "code": "PKU641",
+   "message": "Workflow 'rejAssignOp' does not conform to DSL workflow rules:\n- The assignment 'n *= 2' uses '*=': only =, += and -= are allowed in DSL workflows. Write it out, for example 'n = n * 2'."
+  },
+  {
+   "level": "critical",
+   "code": "PKU641",
+   "message": "Workflow 'rejIncrementInExpression' does not conform to DSL workflow rules:\n- The expression 'n++' increments or decrements inside another expression, which is not allowed in DSL workflows. Use a statement of its own ('n++' or 'n += 1')."
+  },
+  {
+   "level": "critical",
+   "code": "PKU641",
+   "message": "Workflow 'rejAssignmentInExpression' does not conform to DSL workflow rules:\n- The assignment 'n = 2' is inside another expression, which is not allowed in DSL workflows. Make it a statement of its own."
+  },
+  {
+   "level": "critical",
+   "code": "PKU641",
+   "message": "Workflow 'rejElementAssignment' does not conform to DSL workflow rules:\n- The assignment 'arr[0] = 5' writes to an element or computed target, which is not allowed in DSL workflows. Assign to a variable or a property path ('obj.a.b = ...') instead."
+  },
+  {
+   "level": "critical",
+   "code": "PKU641",
+   "message": "Workflow 'rejUndeclaredAssignment' does not conform to DSL workflow rules:\n- The assignment 'ghost = 5' writes to a name that is not declared in this workflow. Declare it with let first."
+  },
+  {
+   "level": "critical",
+   "code": "PKU641",
+   "message": "Workflow 'rejRegex' does not conform to DSL workflow rules:\n- The regular expression '/ab+c/' is not allowed in DSL workflows. Move the matching into a step function."
+  },
+  {
+   "level": "critical",
+   "code": "PKU641",
+   "message": "Workflow 'rejTaggedTemplate' does not conform to DSL workflow rules:\n- The tagged template 'data.tag`x${data.y}`' is not allowed in DSL workflows. Use a plain template string, or a step function."
+  },
+  {
+   "level": "critical",
+   "code": "PKU641",
+   "message": "Workflow 'rejComputedKey' does not conform to DSL workflow rules:\n- The computed object key '[data.k]' is not allowed in DSL workflows. Use a fixed key."
+  },
+  {
+   "level": "critical",
+   "code": "PKU641",
+   "message": "Workflow 'rejObjectMethod' does not conform to DSL workflow rules:\n- The object member 'f() {\n        return 1\n      }' is not allowed in DSL workflows: only 'key: value', shorthand and spread members. Move the function into a step function."
+  },
+  {
+   "level": "critical",
+   "code": "PKU641",
+   "message": "Workflow 'rejServices' does not conform to DSL workflow rules:\n- The services parameter '{ logger }' cannot be used in a DSL workflow body. Call the service from a step function instead."
+  },
+  {
+   "level": "critical",
+   "code": "PKU641",
+   "message": "Workflow 'rejBlockArrow' does not conform to DSL workflow rules:\n- The array call 'data.items.map((i: any) => {\n      const x = i.id\n      retu' is not allowed in DSL workflows: it needs an inline arrow function whose body is a single expression. Compute it inside a step function."
+  },
+  {
+   "level": "critical",
+   "code": "PKU641",
+   "message": "Workflow 'rejFunctionValue' does not conform to DSL workflow rules:\n- The function '(x: any) => x' is not allowed in DSL workflows outside an array helper. Move it into a step function."
+  },
+  {
+   "level": "critical",
+   "code": "PKU641",
+   "message": "Workflow 'rejUnknownWorkflowMethod' does not conform to DSL workflow rules:\n- The call 'workflow.waitFor('a', {})' is not a workflow step: workflow.waitFor is not part of the DSL (do, sleep, suspend, milestone, approval, cancel)."
+  },
+  {
+   "level": "critical",
+   "code": "PKU641",
+   "message": "Workflow 'rejStepInExpression' does not conform to DSL workflow rules:\n- The await 'await workflow.do('a', 'rpcA', {})' inside an expression is not allowed in DSL workflows. Await steps in a statement of their own."
+  },
+  {
+   "level": "critical",
+   "code": "PKU641",
+   "message": "Workflow 'rejPromiseAllOther' does not conform to DSL workflow rules:\n- The Promise.all call 'Promise.all(data.promises)' is not allowed in DSL workflows: its argument must be a list of steps or array.map(...) over a data array."
+  },
+  {
+   "level": "critical",
+   "code": "PKU641",
+   "message": "Workflow 'rejMathValue' does not conform to DSL workflow rules:\n- The value 'Math.PI' is not allowed in DSL workflows: only Math.min, max, round, floor, ceil and abs can be used. Compute it inside a step function."
+  },
+  {
+   "level": "critical",
+   "code": "PKU641",
+   "message": "Workflow 'rejThrowPlain' does not conform to DSL workflow rules:\n- The throw 'throw new Thing('x')' is not allowed in DSL workflows: throw an error such as 'new Error(...)' or 'new WorkflowCancelledException(...)'."
+  }
+ ]
+}

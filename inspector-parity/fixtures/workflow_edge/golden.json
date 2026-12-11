@@ -179,16 +179,6 @@
           "value": 1
          }
         ]
-       },
-       {
-        "expression": "data.other",
-        "steps": [
-         {
-          "type": "sleep",
-          "stepName": "sl",
-          "duration": 100
-         }
-        ]
        }
       ],
       "defaultSteps": [
@@ -895,10 +885,6 @@
        {
         "value": 1,
         "entry": "step_5_case1_0"
-       },
-       {
-        "expression": "data.other",
-        "entry": "sl"
        }
       ],
       "defaultEntry": "sd",
@@ -922,13 +908,6 @@
       "flow": "set",
       "variable": "count",
       "value": 1,
-      "next": "step_6"
-     },
-     "sl": {
-      "nodeId": "sl",
-      "flow": "sleep",
-      "stepName": "sl",
-      "duration": 100,
       "next": "step_6"
      },
      "sd": {
@@ -1128,7 +1107,7 @@
     "entryNodeIds": [
      "s1"
     ],
-    "graphHash": "e62591c7d4cd",
+    "graphHash": "6514e1ac3410",
     "deterministic": false
    },
    "wfB": {
@@ -1346,7 +1325,7 @@
   {
    "level": "critical",
    "code": "PKU641",
-   "message": "Workflow 'wfG' does not conform to DSL workflow rules:\n- Statement type 'TryStatement' is not allowed in DSL workflows. Allowed: const/let, if/else, switch/case, for..of, return, throw, and workflow calls. If this should be supported, please report the node type: TryStatement"
+   "message": "Workflow 'wfG' does not conform to DSL workflow rules:\n- Statement type 'TryStatement' is not allowed in DSL workflows. Allowed: const/let, if/else, switch/case, for..of, return, throw, and workflow calls. If this should be supported, please report the node type: TryStatement\n- The statement 'console.log(u)' is not a workflow step, an assignment, ++/--, push or Promise.all, so it is not part of the graph. Move it into a step function.\n- The name 'dyn' is not defined in this DSL workflow: it would be read as an input field of the same name. Declare it in the workflow with const/let, or read it from the input or a step result."
   },
   {
    "level": "critical",
