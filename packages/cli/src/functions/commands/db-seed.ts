@@ -1,0 +1,105 @@
+import { resolve } from 'node:path'
+import { pikkuSessionlessFunc } from '#pikku/function'
+import {
+  resolveDb,
+  devSeed,
+  firstTableWithRows,
+  seedFromFolder,
+} from '../db/local-db.js'
+import { loadUserConfigForDb } from './db-shared.js'
+import {
+  backendForContent,
+  createLocalContent,
+  type ContentSettings,
+} from '../../server/local-content-config.js'
+
+/**
+ * Apply the dev seed (`db/<engine>-dev-seed.sql`) to the current database,
+ * without wiping it. Only an empty database is seeded: the file is plain
+ * `INSERT`s, so a second run would duplicate or fail. `pikku db reset` is the
+ * way back to empty.
+ *
+ * `--from <folder>` seeds records instead: one `<table>.json` per table. That
+ * path skips records whose slug exists, so it also runs on a database that
+ * already has rows.
+ */
+export const dbSeed = pikkuSessionlessFunc<
+  { from?: string; tables?: string },
+  void
+>({
+  remote: true,
+  func: async ({ logger, config }, { from, tables }) => {
+    if (process.env.NODE_ENV === 'production') {
+      logger.error(
+        'pikku db seed refused: NODE_ENV=production. This command only runs in dev.'
+      )
+      throw new Error('pikku db seed refused: NODE_ENV=production')
+    }
+    const userConfig = await loadUserConfigForDb({ config, logger })
+    if (!userConfig) return
+    const resolved = resolveDb(
+      userConfig,
+      config.rootDir,
+      config.outDir,
+      config.runtimeDir,
+      config.db
+    )
+    if (!resolved) {
+      logger.error(
+        'pikku db seed: no database configured — set sqliteDb, postgresUrl or mysqlUrl in your createConfig.'
+      )
+      throw new Error('no database configured')
+    }
+    const filled = from ? undefined : await firstTableWithRows(resolved)
+    if (filled) {
+      const message = `pikku db seed refused: ${filled} already has rows. Seeding only works on an empty database; run pikku db reset to start again.`
+      logger.error(message)
+      throw new Error(message)
+    }
+    if (from) {
+      const allowed = (tables ?? '')
+        .split(',')
+        .map((t) => t.trim())
+        .filter(Boolean)
+      if (!allowed.length) {
+        const message =
+          'pikku db seed --from needs --tables <table,table>: the tables the folder may write. A folder is data and does not choose where it goes.'
+        logger.error(message)
+        throw new Error(message)
+      }
+      // The same local storage `pikku dev` hands the app, so a picture lands
+      // where the running app will read it.
+      const { localContent } = createLocalContent(
+        {
+          appContent: userConfig.content as ContentSettings | undefined,
+          rootContent: config.content,
+          backendContent: backendForContent(
+            config.backends,
+            config.backend,
+            'pikku db seed'
+          ).content,
+          rootDir: config.rootDir,
+          runtimeDir: config.runtimeDir,
+          server: '',
+        },
+        logger
+      )
+      const out = await seedFromFolder(
+        resolved,
+        resolve(config.rootDir, from),
+        { tables: allowed, content: localContent }
+      )
+      for (const file of Object.keys(out.created))
+        logger.info(
+          `db seed: ${file}: ${out.created[file]} created, ${out.skipped[file]} skipped`
+        )
+      return
+    }
+    const result = await devSeed(resolved)
+    logger.info(
+      result.applied
+        ? `db seed: seeded ${resolved.devSeedFile} (${result.bytes} bytes)`
+        : `db seed: no dev seed applied (${resolved.devSeedFile} not found)`
+    )
+  },
+})

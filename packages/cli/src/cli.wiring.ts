@@ -31,6 +31,7 @@ import { dbCheck } from './functions/commands/db-check.js'
 import { dbBaseline } from './functions/commands/db-baseline.js'
 import { dbExport } from './functions/commands/db-export.js'
 import { dbReset } from './functions/commands/db-reset.js'
+import { dbSeed } from './functions/commands/db-seed.js'
 import { dbAudit } from './functions/commands/db-audit.js'
 import { scopesAudit } from './functions/commands/scopes-audit.js'
 import { scopesPrune } from './functions/commands/scopes-prune.js'
@@ -874,6 +875,23 @@ wireCLI({
               description:
                 'Stop after migrating, leaving the database empty. For working on an empty-state or onboarding flow the test data would hide',
               default: false,
+            },
+          },
+        }),
+        seed: pikkuCLICommand({
+          func: dbSeed,
+          description:
+            'Apply db/<engine>-dev-seed.sql to the current database. Only an empty database is seeded; use pikku db reset to start again. With --from <folder> it writes the records in <table>.json files instead, skipping slugs that already exist. Dev only — it refuses to run in production',
+          options: {
+            from: {
+              description:
+                'A folder of <table>.json files, each an array of records with a unique slug; a field set to { "ref": "<table>", "slug": "<slug>" } takes that record\'s id',
+              type: 'string',
+            },
+            tables: {
+              description:
+                'With --from: the tables the folder may write, comma separated. A file for any other table is refused',
+              type: 'string',
             },
           },
         }),

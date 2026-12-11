@@ -7,6 +7,7 @@ import {
   rmSync,
   readFileSync,
   existsSync,
+  symlinkSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { createRequire } from 'node:module'
@@ -27,6 +28,8 @@ import {
   parseDatabaseUrl,
   migrateAndCodegen,
   devSeed as runDevSeed,
+  firstTableWithRows,
+  seedFromFolder,
   reset as runReset,
   createKysely,
 } from '../../../src/functions/db/local-db.js'
@@ -310,6 +313,378 @@ test('dev-seed applies db/sqlite-dev-seed.sql once migrate has run', async () =>
   } finally {
     db.close()
   }
+})
+
+test('a migrated database with no rows counts as empty, a seeded one names its table', async () => {
+  const resolved = resolveDb({ sqliteDb: '.pikku-runtime/dev.db' }, root, root)!
+  await migrateAndCodegen(resolved)
+  assert.equal(await firstTableWithRows(resolved), undefined)
+
+  await runDevSeed(resolved)
+  assert.equal(await firstTableWithRows(resolved), 'todos')
+})
+
+const SEEDABLE = ['pages', 'blocks', 'users', 'photos', 'notes', 'note_lines']
+const seed = (
+  resolved: Parameters<typeof seedFromFolder>[0],
+  dir: string,
+  content?: NonNullable<Parameters<typeof seedFromFolder>[2]>['content']
+) => seedFromFolder(resolved, dir, { tables: SEEDABLE, content })
+
+describe('seedFromFolder on Postgres', () => {
+  test('writes parents first, resolves refs, and a second run adds nothing', async () => {
+    usePostgresProject({
+      migrationSql: `CREATE TABLE pages (id SERIAL PRIMARY KEY, slug TEXT NOT NULL UNIQUE, title TEXT);
+CREATE TABLE blocks (id SERIAL PRIMARY KEY, slug TEXT NOT NULL UNIQUE, page_id INTEGER NOT NULL REFERENCES pages(id), published BOOLEAN, body TEXT);
+`,
+    })
+    const resolved = resolveDb({}, root, root)!
+    await migrateAndCodegen(resolved)
+    const dir = join(root, 'seed')
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(
+      join(dir, 'blocks.json'),
+      JSON.stringify([
+        {
+          slug: 'about/0',
+          page_id: { ref: 'pages', slug: 'about' },
+          published: true,
+          body: 'x',
+        },
+      ])
+    )
+    writeFileSync(
+      join(dir, 'pages.json'),
+      JSON.stringify([{ slug: 'about', title: 'About' }])
+    )
+    const first = await seed(resolved, dir)
+    assert.deepEqual(first.created, { blocks: 1, pages: 1 })
+    const again = await seed(resolved, dir)
+    assert.deepEqual(again.skipped, { blocks: 1, pages: 1 })
+    assert.equal(await firstTableWithRows(resolved), 'blocks')
+  })
+})
+
+describe('seedFromFolder', () => {
+  const setup = async () => {
+    const resolved = resolveDb(
+      { sqliteDb: '.pikku-runtime/dev.db' },
+      root,
+      root
+    )!
+    await migrateAndCodegen(resolved)
+    const runtime = await loadSqliteRuntime()
+    const db = runtime.open(resolved.dbFile)
+    db.exec(`CREATE TABLE pages (id INTEGER PRIMARY KEY, slug TEXT NOT NULL UNIQUE, title TEXT);
+      CREATE TABLE blocks (id INTEGER PRIMARY KEY, slug TEXT NOT NULL UNIQUE, page_id INTEGER NOT NULL, position INTEGER, body TEXT);
+      CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT)`)
+    db.close()
+    const dir = join(root, 'seed')
+    mkdirSync(dir, { recursive: true })
+    return { resolved, dir, runtime }
+  }
+  const write = (dir: string, name: string, data: unknown) =>
+    writeFileSync(join(dir, `${name}.json`), JSON.stringify(data))
+  const count = (
+    runtime: Awaited<ReturnType<typeof loadSqliteRuntime>>,
+    file: string,
+    table: string
+  ) => {
+    const db = runtime.open(file)
+    try {
+      return (
+        db.prepare(`SELECT COUNT(*) AS c FROM ${table}`).get() as { c: number }
+      ).c
+    } finally {
+      db.close()
+    }
+  }
+
+  test('writes parents first, resolves refs, and a second run adds nothing', async () => {
+    const { resolved, dir, runtime } = await setup()
+    // blocks.json sorts before pages.json, but needs the page id
+    write(dir, 'blocks', [
+      {
+        slug: 'about/0',
+        page_id: { ref: 'pages', slug: 'about' },
+        position: 0,
+        body: 'x',
+      },
+    ])
+    write(dir, 'pages', [{ slug: 'about', title: 'About' }])
+    const first = await seed(resolved, dir)
+    assert.deepEqual(first.created, { blocks: 1, pages: 1 })
+    const again = await seed(resolved, dir)
+    assert.deepEqual(again.created, { blocks: 0, pages: 0 })
+    assert.deepEqual(again.skipped, { blocks: 1, pages: 1 })
+    const db = runtime.open(resolved.dbFile)
+    try {
+      const row = db
+        .prepare(
+          'SELECT page_id AS p, (SELECT id FROM pages) AS id FROM blocks'
+        )
+        .get() as { p: number; id: number }
+      assert.equal(row.p, row.id)
+    } finally {
+      db.close()
+    }
+  })
+
+  test('refuses, writing nothing, a missing column, a missing slug, a dangling ref and a table without slug', async () => {
+    const { resolved, dir, runtime } = await setup()
+    write(dir, 'pages', [{ slug: 'a', nope: 1 }, { title: 'no slug' }])
+    write(dir, 'blocks', [
+      { slug: 'b', page_id: { ref: 'pages', slug: 'ghost' } },
+    ])
+    write(dir, 'users', [{ name: 'root' }])
+    await assert.rejects(
+      () => seed(resolved, dir),
+      (err: Error) => {
+        assert.match(err.message, /nothing written/)
+        assert.match(err.message, /no column "nope"/)
+        assert.match(err.message, /slug is missing/)
+        assert.match(err.message, /pages\/ghost, which is not in pages\.json/)
+        assert.match(err.message, /"users" has no slug column/)
+        return true
+      }
+    )
+    assert.equal(count(runtime, resolved.dbFile, 'pages'), 0)
+  })
+
+  test('stores a picture through the content service and sets the column to its key', async () => {
+    const { resolved, dir, runtime } = await setup()
+    const db = runtime.open(resolved.dbFile)
+    db.exec(
+      'CREATE TABLE photos (id INTEGER PRIMARY KEY, slug TEXT NOT NULL UNIQUE, image_key TEXT)'
+    )
+    db.close()
+    mkdirSync(join(dir, 'pictures'), { recursive: true })
+    writeFileSync(join(dir, 'pictures', 'a.jpg'), 'jpg')
+    write(dir, 'photos', [
+      {
+        slug: 'a',
+        image_key: {
+          file: 'pictures/a.jpg',
+          bucket: 'site',
+          visibility: 'public',
+        },
+      },
+    ])
+    const copied: { bucket: string; key: string; from: string }[] = []
+    await seed(resolved, dir, {
+      copyFile: async (a) => {
+        copied.push({ bucket: a.bucket, key: a.key, from: a.fromAbsolutePath })
+        return true
+      },
+    })
+    assert.equal(copied.length, 1)
+    assert.equal(copied[0].key, 'seed/photos/a/image_key.jpg')
+    assert.equal(readFileSync(copied[0].from, 'utf8'), 'jpg')
+    const check = runtime.open(resolved.dbFile)
+    try {
+      const row = check.prepare('SELECT image_key AS k FROM photos').get() as {
+        k: string
+      }
+      assert.equal(row.k, 'seed/photos/a/image_key.jpg')
+    } finally {
+      check.close()
+    }
+  })
+
+  test('refuses a picture outside the folder, a missing one, and one with no content service', async () => {
+    const { resolved, dir, runtime } = await setup()
+    const db = runtime.open(resolved.dbFile)
+    db.exec(
+      'CREATE TABLE photos (id INTEGER PRIMARY KEY, slug TEXT NOT NULL UNIQUE, image_key TEXT)'
+    )
+    db.close()
+    writeFileSync(join(root, 'secret.txt'), 'x')
+    const pic = (file: string) => ({
+      file,
+      bucket: 'site',
+      visibility: 'public',
+    })
+    write(dir, 'photos', [
+      { slug: 'a', image_key: pic('../secret.txt') },
+      { slug: 'b', image_key: pic('/etc/passwd') },
+      { slug: 'c', image_key: pic('pictures/none.jpg') },
+    ])
+    await assert.rejects(
+      () => seed(resolved, dir, { copyFile: async () => true }),
+      (err: Error) => {
+        assert.match(err.message, /\.\.\/secret\.txt is outside the folder/)
+        assert.match(err.message, /\/etc\/passwd is outside the folder/)
+        assert.match(err.message, /pictures\/none\.jpg does not exist/)
+        return true
+      }
+    )
+    write(dir, 'photos', [{ slug: 'a', image_key: pic('x.jpg') }])
+    await assert.rejects(() => seed(resolved, dir), /no content service/)
+  })
+
+  test('gives a text primary key an id when the table has no default for it', async () => {
+    const { resolved, dir, runtime } = await setup()
+    const db = runtime.open(resolved.dbFile)
+    db.exec(`CREATE TABLE notes (id TEXT PRIMARY KEY, slug TEXT NOT NULL UNIQUE);
+      CREATE TABLE note_lines (id TEXT PRIMARY KEY, slug TEXT NOT NULL UNIQUE, note_id TEXT NOT NULL REFERENCES notes(id))`)
+    db.close()
+    write(dir, 'notes', [{ slug: 'n' }])
+    write(dir, 'note_lines', [
+      { slug: 'n/0', note_id: { ref: 'notes', slug: 'n' } },
+    ])
+    await seed(resolved, dir)
+    const check = runtime.open(resolved.dbFile)
+    try {
+      const row = check
+        .prepare(
+          'SELECT n.id AS nid, l.id AS lid, l.note_id AS ref FROM notes n JOIN note_lines l ON l.note_id = n.id'
+        )
+        .get() as { nid: string; lid: string; ref: string }
+      assert.match(row.nid, /^[0-9a-f-]{36}$/)
+      assert.match(row.lid, /^[0-9a-f-]{36}$/)
+      assert.equal(row.ref, row.nid)
+    } finally {
+      check.close()
+    }
+  })
+
+  test('refuses a table not named in tables, and a slug or bucket that climbs out of its key', async () => {
+    const { resolved, dir, runtime } = await setup()
+    const db = runtime.open(resolved.dbFile)
+    db.exec(
+      'CREATE TABLE photos (id INTEGER PRIMARY KEY, slug TEXT NOT NULL UNIQUE, image_key TEXT)'
+    )
+    db.close()
+    write(dir, 'users', [{ name: 'root' }])
+    await assert.rejects(
+      () => seedFromFolder(resolved, dir, { tables: ['pages'] }),
+      /"users" is not one of the tables this seed may write \(pages\)/
+    )
+    rmSync(join(dir, 'users.json'))
+    mkdirSync(join(dir, 'pictures'), { recursive: true })
+    writeFileSync(join(dir, 'pictures', 'a.jpg'), 'jpg')
+    write(dir, 'photos', [
+      { slug: '../../uploads/avatar', title: 'x' },
+      {
+        slug: 'ok',
+        image_key: {
+          file: 'pictures/a.jpg',
+          bucket: '../other',
+          visibility: 'public',
+        },
+      },
+    ])
+    await assert.rejects(
+      () => seed(resolved, dir, { copyFile: async () => true }),
+      (err: Error) => {
+        assert.match(
+          err.message,
+          /slug "\.\.\/\.\.\/uploads\/avatar" is not a plain name/
+        )
+        assert.match(err.message, /needs a plain bucket name/)
+        return true
+      }
+    )
+  })
+
+  test('a picture that is a symlink out of the folder is refused before anything is copied', async () => {
+    const { resolved, dir, runtime } = await setup()
+    const db = runtime.open(resolved.dbFile)
+    db.exec(
+      'CREATE TABLE photos (id INTEGER PRIMARY KEY, slug TEXT NOT NULL UNIQUE, image_key TEXT)'
+    )
+    db.close()
+    mkdirSync(join(dir, 'pictures'), { recursive: true })
+    writeFileSync(join(root, 'outside.txt'), 'secret')
+    symlinkSync(join(root, 'outside.txt'), join(dir, 'pictures', 'link.jpg'))
+    writeFileSync(join(dir, 'pictures', 'good.jpg'), 'jpg')
+    const pic = (file: string) => ({
+      file,
+      bucket: 'site',
+      visibility: 'public',
+    })
+    write(dir, 'photos', [
+      { slug: 'a', image_key: pic('pictures/good.jpg') },
+      { slug: 'b', image_key: pic('pictures/link.jpg') },
+    ])
+    const copied: string[] = []
+    await assert.rejects(
+      () =>
+        seed(resolved, dir, {
+          copyFile: async (a) => {
+            copied.push(a.key)
+            return true
+          },
+        }),
+      /link\.jpg leads outside the folder/
+    )
+    assert.deepEqual(copied, [])
+  })
+
+  test('pictures stored for a transaction that rolls back are removed again', async () => {
+    const { resolved, dir, runtime } = await setup()
+    const db = runtime.open(resolved.dbFile)
+    db.exec(
+      'CREATE TABLE photos (id INTEGER PRIMARY KEY, slug TEXT NOT NULL UNIQUE, image_key TEXT NOT NULL, other TEXT NOT NULL)'
+    )
+    db.close()
+    mkdirSync(join(dir, 'pictures'), { recursive: true })
+    writeFileSync(join(dir, 'pictures', 'a.jpg'), 'jpg')
+    // the second record has no `other`, which is NOT NULL: the insert fails after the first picture was stored
+    write(dir, 'photos', [
+      {
+        slug: 'a',
+        other: 'x',
+        image_key: {
+          file: 'pictures/a.jpg',
+          bucket: 'site',
+          visibility: 'public',
+        },
+      },
+      {
+        slug: 'b',
+        image_key: {
+          file: 'pictures/a.jpg',
+          bucket: 'site',
+          visibility: 'public',
+        },
+      },
+    ])
+    const stored: string[] = []
+    const removed: string[] = []
+    await assert.rejects(() =>
+      seedFromFolder(resolved, dir, {
+        tables: ['photos'],
+        content: {
+          copyFile: async (a) => (stored.push(a.key), true),
+          deleteFile: async (a) => (removed.push(a.key), true),
+        },
+      })
+    )
+    assert.deepEqual(removed.sort(), stored.sort())
+    assert.ok(stored.length >= 1)
+    assert.equal(count(runtime, resolved.dbFile, 'photos'), 0)
+  })
+
+  test('refuses tables that refer to each other in a cycle', async () => {
+    const { resolved, dir } = await setup()
+    write(dir, 'pages', [{ slug: 'a', title: { ref: 'blocks', slug: 'b' } }])
+    write(dir, 'blocks', [{ slug: 'b', page_id: { ref: 'pages', slug: 'a' } }])
+    await assert.rejects(() => seed(resolved, dir), /cycle/)
+  })
+
+  test('refuses under NODE_ENV=production', async () => {
+    const { resolved, dir } = await setup()
+    write(dir, 'pages', [{ slug: 'a' }])
+    const previous = process.env.NODE_ENV
+    process.env.NODE_ENV = 'production'
+    try {
+      await assert.rejects(() => seed(resolved, dir), /NODE_ENV=production/)
+    } finally {
+      if (previous === undefined) delete process.env.NODE_ENV
+      else process.env.NODE_ENV = previous
+    }
+  })
 })
 
 test('the dev seed refuses to run under NODE_ENV=production', async () => {
