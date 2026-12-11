@@ -187,7 +187,7 @@ func validateSecretUsage(log *diag.Logger, st *state.State) {
 		}
 		if len(undeclared) > 0 {
 			log.Diagnostic(diag.Warn, diag.SecretNotDeclared,
-				relativeFile+" reads "+strings.Join(quoteEach(undeclared), ", ")+", which no defineSecret declares. Declare it so it is validated at deploy time and shown to whoever has to provision it.")
+				relativeFile+" reads "+strings.Join(quoteEach(undeclared), ", ")+", which no defineSecret declares. Declare it so it is validated at deploy time and shown to whoever has to provision it. An addon cannot read a secret it has not declared; the app has to lend it with secretGrants.")
 		}
 		if len(usage.Dynamic) > 0 {
 			log.Diagnostic(diag.Warn, diag.SecretKeyNotStatic,

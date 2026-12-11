@@ -851,7 +851,7 @@
     {
       "level": "warn",
       "code": "PKU951",
-      "message": "src/secrets.ts reads 'A', 'B', 'STRIPE_KEY', 'TEMPLATE_KEY', which no defineSecret declares. Declare it so it is validated at deploy time and shown to whoever has to provision it."
+      "message": "src/secrets.ts reads 'A', 'B', 'STRIPE_KEY', 'TEMPLATE_KEY', which no defineSecret declares. Declare it so it is validated at deploy time and shown to whoever has to provision it. An addon cannot read a secret it has not declared; the app has to lend it with secretGrants."
     },
     {
       "level": "warn",
@@ -861,7 +861,7 @@
     {
       "level": "warn",
       "code": "PKU951",
-      "message": "src/sub/usage.ts reads 'SUB_KEY', which no defineSecret declares. Declare it so it is validated at deploy time and shown to whoever has to provision it."
+      "message": "src/sub/usage.ts reads 'SUB_KEY', which no defineSecret declares. Declare it so it is validated at deploy time and shown to whoever has to provision it. An addon cannot read a secret it has not declared; the app has to lend it with secretGrants."
     }
   ],
   "validationPass": {
