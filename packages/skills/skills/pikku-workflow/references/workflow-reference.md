@@ -83,7 +83,7 @@ export const approval = pikkuWorkflowFunc({
 
 ## Approval gates: enforcement and record
 
-`workflow.approval` options are `schema` (a value, not a generic), `expiry`, `approvers` (`'any' | 'owner' | 'not-initiator'`) and `approverScope`. `WorkflowStepOptions` on `workflow.do` are the ones listed at the top of this file. Neither type, nor `WorkflowRunService`, is printed by `pikku doc`.
+`workflow.approval` options are `schema` (a value, not a generic, and an exported module-level const so the compiled workflow can import it), `expiry`, `approvers` (`'any' | 'owner' | 'not-initiator'`) and `approverScope`; any other option is PKU641. `WorkflowStepOptions` on `workflow.do` are the ones listed at the top of this file. Neither type, nor `WorkflowRunService`, is printed by `pikku doc`.
 
 `approvers` and `approverScope` are enforced in two phases, because a decision can legitimately arrive before the run has reached the gate:
 
@@ -101,6 +101,27 @@ if (signOff.status === 'decided') {
 ```
 
 That record is deleted with the run (`deleteRun` cascades to steps and history), and a _refused_ attempt never reaches a step. So every answer is also written to the audit sink as `workflow.approval.decided`, with `outcome: 'success' | 'denied'`, the decider under `userIdentity`, and the run, reason and refusal in `metadata`. Wire an `audit` service to keep it; a project without one records nothing and is otherwise unaffected. Two limits: the event carries who answered and when, not the decision payload, so it cannot show afterwards whether the expense was approved or declined; and `success` is recorded before the answer is schema-validated, so an invalid answer can be logged as `success` while the gate stays open. When an audit trail needs the settled decision, write it yourself (in the answering function) to a record that outlives the run.
+
+## Waiting with a deadline
+
+`workflow.waitFor(name, { check, input, until, every, timeout })` calls the `check` function as step `<name> #1`, `#2`, ... until `until(result)` holds, sleeping `<name> #n wait` between attempts. The number of attempts is `floor(timeout / every) + 1`, fixed by the options, so a replay makes exactly the same attempts and never calls `check` again for one that already ran. It resolves to `{ timedOut, result, attempts }` and does not throw on a timeout:
+
+```typescript
+const w = await workflow.waitFor('Wait for placement', {
+  check: 'checkPlacement',
+  input: { key: data.key },
+  until: (r) => r.placed,
+  every: '15s',
+  timeout: '20m',
+})
+if (w.timedOut) {
+  await workflow.do('Release the claim', 'releasePlacement', { key: data.key })
+  throw new Error('No placement before the timeout')
+}
+return { hostId: w.result.hostId }
+```
+
+`check` is a string literal (an RPC name) and `until` a one-expression arrow. A wait inside a parallel loop body is PKU641: use a sequential loop, or a child workflow per item.
 
 ## Tracing
 
