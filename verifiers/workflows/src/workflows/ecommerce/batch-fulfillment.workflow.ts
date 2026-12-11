@@ -18,8 +18,6 @@ export const batchFulfillmentWorkflow = pikkuWorkflowFunc<
   func: async (_services, data, { workflow }) => {
     const fulfilledOrders: string[] = []
     const failedOrders: string[] = []
-    let canFulfill = true
-    let check
 
     for (const orderId of data.orderIds) {
       // Get order
@@ -29,10 +27,10 @@ export const batchFulfillmentWorkflow = pikkuWorkflowFunc<
 
       // Check if order can be fulfilled
       // Stop checking inventory once one item is short
-      canFulfill = true
+      let canFulfill = true
       for (const item of order.items) {
         if (canFulfill) {
-          check = await workflow.do(
+          const check = await workflow.do(
             `Check inventory for ${item.productId} (order ${orderId})`,
             'inventoryCheck',
             { productId: item.productId }

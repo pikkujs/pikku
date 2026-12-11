@@ -15,8 +15,6 @@ export const nestedLoopWithConditionWorkflow = pikkuWorkflowFunc<
     let usersProcessed = 0
     let totalComments = 0
     let limitReached = false
-    let tasks
-    let comments
 
     // Outer loop: users (skipped once the comment limit is reached)
     for (const userId of data.userIds) {
@@ -26,7 +24,7 @@ export const nestedLoopWithConditionWorkflow = pikkuWorkflowFunc<
         })
 
         // Get user's tasks
-        tasks = await workflow.do(`Get tasks for ${userId}`, 'taskList', {
+        const tasks = await workflow.do(`Get tasks for ${userId}`, 'taskList', {
           limit: 5,
         })
 
@@ -34,7 +32,7 @@ export const nestedLoopWithConditionWorkflow = pikkuWorkflowFunc<
         for (const task of tasks.tasks) {
           if (!limitReached) {
             // Innermost: get comments
-            comments = await workflow.do(
+            const comments = await workflow.do(
               `Get comments for ${task.id}`,
               'taskCommentList',
               {

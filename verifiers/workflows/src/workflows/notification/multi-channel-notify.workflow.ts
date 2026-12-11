@@ -21,43 +21,40 @@ export const multiChannelNotifyWorkflow = pikkuWorkflowFunc<
     const sentChannels: string[] = []
     const failedChannels: string[] = []
 
-    // Send one notification per channel, in order
-    for (const channel of data.channels) {
-      switch (channel) {
-        case 'email':
-          await workflow.do('Send email', 'notifyEmail', {
-            userId: data.userId,
-            subject: data.title,
-            body: data.message,
-          })
-          sentChannels.push('email')
-          break
-        case 'sms':
-          await workflow.do('Send SMS', 'notifySMS', {
-            userId: data.userId,
-            message: `${data.title}: ${data.message}`,
-          })
-          sentChannels.push('sms')
-          break
-        case 'push':
-          await workflow.do('Send push', 'notifyPush', {
-            userId: data.userId,
-            title: data.title,
-            body: data.message,
-          })
-          sentChannels.push('push')
-          break
-        case 'slack':
-          await workflow.do('Send Slack', 'notifySlack', {
-            channel: '#notifications',
-            message: `${data.title}: ${data.message}`,
-          })
-          sentChannels.push('slack')
-          break
-        default:
-          failedChannels.push(channel)
-      }
-    }
+    // Send notifications in parallel
+    await Promise.all(
+      data.channels.map(async (channel) => {
+        switch (channel) {
+          case 'email':
+            await workflow.do('Send email', 'notifyEmail', {
+              userId: data.userId,
+              subject: data.title,
+              body: data.message,
+            })
+            break
+          case 'sms':
+            await workflow.do('Send SMS', 'notifySMS', {
+              userId: data.userId,
+              message: `${data.title}: ${data.message}`,
+            })
+            break
+          case 'push':
+            await workflow.do('Send push', 'notifyPush', {
+              userId: data.userId,
+              title: data.title,
+              body: data.message,
+            })
+            break
+          case 'slack':
+            await workflow.do('Send Slack', 'notifySlack', {
+              channel: '#notifications',
+              message: `${data.title}: ${data.message}`,
+            })
+            break
+        }
+        sentChannels.push(channel)
+      })
+    )
 
     return { sentChannels, failedChannels }
   },

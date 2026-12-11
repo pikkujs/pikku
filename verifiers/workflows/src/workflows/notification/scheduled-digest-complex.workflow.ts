@@ -14,7 +14,6 @@ export const scheduledDigestComplexWorkflow = pikkuWorkflowFunc<
   func: async (_services, data, { workflow }) => {
     let sentCount = 0
     let skippedCount = 0
-    let formatted
 
     for (const userId of data.userIds) {
       // Collect digest
@@ -31,10 +30,14 @@ export const scheduledDigestComplexWorkflow = pikkuWorkflowFunc<
         skippedCount++
       } else {
         // Format
-        formatted = await workflow.do(`Format for ${userId}`, 'digestFormat', {
-          items: digest.items,
-          format: 'html',
-        })
+        const formatted = await workflow.do(
+          `Format for ${userId}`,
+          'digestFormat',
+          {
+            items: digest.items,
+            format: 'html',
+          }
+        )
 
         // Send
         await workflow.do(`Send to ${userId}`, 'emailSend', {
