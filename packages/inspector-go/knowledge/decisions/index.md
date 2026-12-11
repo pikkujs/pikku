@@ -21,3 +21,4 @@ A rule that was chosen, and what it rules out.
 
 <!-- /pikku:knowledge-index -->
 - [A DSL workflow body is a closed whitelist; anything outside it is PKU641](a-dsl-workflow-is-a-closed-whitelist.md) — pikkuWorkflowFunc bodies may contain only the statements, expressions and helpers of the workflow DSL spec; everything else fails the build with a hint instead of being dropped or guessed
+- [A DSL workflow compiles every expression to a tree, and every statement to a step or an error](a-dsl-workflow-compiles-to-expression-trees.md) — conditions, inputs, set values, names and durations become expression trees beside the old fields; an unrepresentable statement is PKU641, never dropped

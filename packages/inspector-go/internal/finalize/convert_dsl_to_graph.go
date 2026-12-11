@@ -73,6 +73,12 @@ func convertInputs(node, step *Object) {
 	node.Set("input", in)
 }
 
+func convertInputExpr(node, step *Object) {
+	if e := step.Get("inputExpr"); Truthy(e) {
+		node.Set("inputExpr", e)
+	}
+}
+
 func nodeID(n *Object) string { return TemplateString(n.Get("nodeId")) }
 
 func stepsOf(v any) []*Object {
@@ -109,7 +115,7 @@ func convertStepToNode(step *Object, index int, steps []*Object, prefix string) 
 
 	switch step.Get("type") {
 	case "rpc":
-		node := Obj("nodeId", nodeId, "rpcName", step.Get("rpcName"), "stepName", step.Get("stepName"), "next", next)
+		node := Obj("nodeId", nodeId, "rpcName", step.Get("rpcName"), "stepName", step.Get("stepName"), "stepNameExpr", step.Get("stepNameExpr"), "next", next)
 		if Truthy(step.Get("virtualUser")) {
 			node.Set("virtualUser", step.Get("virtualUser"))
 		}
@@ -117,6 +123,7 @@ func convertStepToNode(step *Object, index int, steps []*Object, prefix string) 
 			node.Set("expectEventually", true)
 		}
 		convertInputs(node, step)
+		convertInputExpr(node, step)
 		if Truthy(step.Get("outputVar")) {
 			node.Set("outputVar", step.Get("outputVar"))
 		}
@@ -131,11 +138,12 @@ func convertStepToNode(step *Object, index int, steps []*Object, prefix string) 
 
 	case "scenarioStep":
 		node := Obj("nodeId", nodeId, "rpcName", step.Get("stepFunc"), "stepName", step.Get("stepName"),
-			"scenarioStepPhase", step.Get("phase"), "next", next)
+			"scenarioStepPhase", step.Get("phase"), "stepNameExpr", step.Get("stepNameExpr"), "next", next)
 		if Truthy(step.Get("virtualUser")) {
 			node.Set("virtualUser", step.Get("virtualUser"))
 		}
 		convertInputs(node, step)
+		convertInputExpr(node, step)
 		if Truthy(step.Get("outputVar")) {
 			node.Set("outputVar", step.Get("outputVar"))
 		}
@@ -147,17 +155,18 @@ func convertStepToNode(step *Object, index int, steps []*Object, prefix string) 
 
 	case "sleep":
 		return []*Object{Obj("nodeId", nodeId, "flow", "sleep", "stepName", step.Get("stepName"),
-			"duration", step.Get("duration"), "expression", step.Get("expression"), "next", next)}
+			"duration", step.Get("duration"), "expression", step.Get("expression"), "durationExpr", step.Get("durationExpr"), "stepNameExpr", step.Get("stepNameExpr"), "next", next)}
 
 	case "suspend":
-		return []*Object{Obj("nodeId", nodeId, "flow", "suspend", "reason", step.Get("reason"), "next", next)}
+		return []*Object{Obj("nodeId", nodeId, "flow", "suspend", "reason", step.Get("reason"), "stepNameExpr", step.Get("stepNameExpr"), "next", next)}
 
 	case "milestone":
-		return []*Object{Obj("nodeId", nodeId, "flow", "milestone", "reason", step.Get("name"), "next", next)}
+		return []*Object{Obj("nodeId", nodeId, "flow", "milestone", "reason", step.Get("name"), "stepNameExpr", step.Get("stepNameExpr"), "next", next)}
 
 	case "approval":
 		return []*Object{Obj("nodeId", nodeId, "flow", "approval", "reason", step.Get("reason"),
-			"outputVar", step.Get("outputVar"), "expiry", step.Get("expiry"), "next", next)}
+			"outputVar", step.Get("outputVar"), "expiry", step.Get("expiry"), "stepNameExpr", step.Get("stepNameExpr"),
+			"approversExpr", step.Get("approversExpr"), "expiryExpr", step.Get("expiryExpr"), "next", next)}
 
 	case "inline":
 		return []*Object{Obj("nodeId", nodeId, "flow", "inline", "description", step.Get("description"), "next", next)}
@@ -168,7 +177,7 @@ func convertStepToNode(step *Object, index int, steps []*Object, prefix string) 
 		for i, b := range stepsOf(step.Get("branches")) {
 			bs := convertStepsToNodes(stepsOf(b.Get("steps")), nodeId+"_branch"+strconv.Itoa(i))
 			if len(bs) > 0 {
-				branches = append(branches, Obj("condition", b.Get("condition"), "entry", bs[0].Get("nodeId")))
+				branches = append(branches, Obj("condition", b.Get("condition"), "conditionExpr", b.Get("conditionExpr"), "entry", bs[0].Get("nodeId")))
 				linkToNext(bs, next)
 				branchNodes = append(branchNodes, bs...)
 			}
@@ -222,7 +231,7 @@ func convertStepToNode(step *Object, index int, steps []*Object, prefix string) 
 				cases = append(cases, p.Clone().Set("entry", trailing))
 			}
 		}
-		node := Obj("nodeId", nodeId, "flow", "switch", "expression", step.Get("expression"),
+		node := Obj("nodeId", nodeId, "flow", "switch", "expression", step.Get("expression"), "expr", step.Get("expr"),
 			"cases", cases, "defaultEntry", defaultEntry, "next", next)
 		return append([]*Object{node}, caseNodes...)
 
@@ -252,28 +261,28 @@ func convertStepToNode(step *Object, index int, steps []*Object, prefix string) 
 		}
 		node := Obj("nodeId", nodeId, "flow", "fanout", "sourceVar", step.Get("sourceVar"),
 			"itemVar", step.Get("itemVar"), "mode", step.Get("mode"), "childEntry", childEntry,
-			"timeBetween", step.Get("timeBetween"), "next", next)
+			"timeBetween", step.Get("timeBetween"), "sourceExpr", step.Get("sourceExpr"), "indexVar", step.Get("indexVar"), "next", next)
 		return append([]*Object{node}, childNodes...)
 
 	case "filter":
 		return []*Object{Obj("nodeId", nodeId, "flow", "filter", "sourceVar", step.Get("sourceVar"),
 			"itemVar", step.Get("itemVar"), "condition", step.Get("condition"),
-			"outputVar", step.Get("outputVar"), "next", next)}
+			"outputVar", step.Get("outputVar"), "expr", step.Get("expr"), "next", next)}
 
 	case "arrayPredicate":
 		return []*Object{Obj("nodeId", nodeId, "flow", "arrayPredicate", "mode", step.Get("mode"),
 			"sourceVar", step.Get("sourceVar"), "itemVar", step.Get("itemVar"),
-			"condition", step.Get("condition"), "outputVar", step.Get("outputVar"), "next", next)}
+			"condition", step.Get("condition"), "outputVar", step.Get("outputVar"), "expr", step.Get("expr"), "next", next)}
 
 	case "return":
-		return []*Object{Obj("nodeId", nodeId, "flow", "return", "outputs", step.Get("outputs"), "spread", step.Get("spread"))}
+		return []*Object{Obj("nodeId", nodeId, "flow", "return", "outputs", step.Get("outputs"), "spread", step.Get("spread"), "outputExpr", step.Get("outputExpr"))}
 
 	case "cancel":
 		return []*Object{Obj("nodeId", nodeId, "flow", "cancel", "reason", step.Get("reason"))}
 
 	case "set":
 		return []*Object{Obj("nodeId", nodeId, "flow", "set", "variable", step.Get("variable"),
-			"value", step.Get("value"), "expression", step.Get("expression"), "next", next)}
+			"value", step.Get("value"), "expression", step.Get("expression"), "expr", step.Get("expr"), "next", next)}
 	}
 	return nil
 }
