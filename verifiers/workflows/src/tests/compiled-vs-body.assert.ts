@@ -10,7 +10,7 @@ import { test, describe, before } from 'node:test'
 import { pikkuState } from '@pikku/core/state'
 import { rpcService } from '@pikku/core/rpc'
 import { InMemoryWorkflowService } from '@pikku/core/services/in-memory-workflow'
-import { runCompiledWorkflow } from '../../../../packages/core/src/wirings/workflow/graph/workflow-interpreter.js'
+import { runCompiledWorkflow } from '../../../../packages/core/dist/wirings/workflow/graph/workflow-interpreter.js'
 
 import '../../.pikku/pikku-bootstrap.gen.js'
 import { createSingletonServices } from '../services.js'
