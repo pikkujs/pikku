@@ -148,17 +148,19 @@ func (s *Context) extractDSLWorkflow(funcNode *ast.Node, allowInline bool) (res 
 	}
 	body := arrow.Body()
 	pe := validateNoDisallowedPatterns(body, allowInline)
+	var spec []dslValidationError
 	if !allowInline {
 		pe = append(pe, validateStrictConstructs(body)...)
+		spec = validateDslSpec(arrow)
 	}
 	if len(pe) > 0 {
-		return dslResult{reason: formatValidationErrors(pe)}
+		return dslResult{reason: formatValidationErrors(append(pe, spec...))}
 	}
 	if ae := validateAwaitedCalls(body); len(ae) > 0 {
-		return dslResult{reason: formatValidationErrors(ae)}
+		return dslResult{reason: formatValidationErrors(append(ae, spec...))}
 	}
 	steps := ctx.extractSteps(body, false)
-	if len(errs) > 0 {
+	if errs = append(errs, spec...); len(errs) > 0 {
 		return dslResult{reason: formatValidationErrors(errs)}
 	}
 	res = dslResult{ok: true, steps: steps, context: jsUndefined, asserts: jsUndefined}

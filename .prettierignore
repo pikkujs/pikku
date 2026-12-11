@@ -23,3 +23,6 @@ packages/inspector-go/testdata/
 templates/*/packages/emails/src/paraglide/
 templates/*/packages/emails/project.inlang/*
 !templates/*/packages/emails/project.inlang/settings.json
+
+# Parity fixtures: the Go goldens quote the exact source text of the workflows in them.
+inspector-parity/fixtures/

@@ -22,7 +22,6 @@ export const wfA = pikkuWorkflowFunc({
     switch (data.kind) {
       case 'a': await workflow.do('sa', 'rpcA', { v: r1.id }); break
       case 1: count = 1; break
-      case data.other: await workflow.sleep('sl', 100); break
       default: await workflow.do('sd', 'rpcD', {})
     }
     if (data.x) { await workflow.suspend('wait here') } else if (data.y) { await workflow.milestone('m1') } else await workflow.sleep('z', '2m')

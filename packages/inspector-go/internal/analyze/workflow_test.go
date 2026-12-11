@@ -199,7 +199,6 @@ export const okWf = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: a
   const r = await workflow.do('a', 'stepA', data)
   await workflow.sleep('nap', '1h')
   await Promise.all([workflow.do('b', 'stepB', r), workflow.do('c', 'stepC', r)])
-  const fixed = new Date(0)
 })
 export const complexWf = pikkuWorkflowComplexFunc(async ({}: any, data: any, { workflow }: any) => {
   await helper()
@@ -220,6 +219,148 @@ export const complexWf = pikkuWorkflowComplexFunc(async ({}: any, data: any, { w
 		}
 	}
 	for _, name := range []string{"okWf", "complexWf"} {
+		if strings.Contains(got, "Workflow '"+name+"'") {
+			t.Errorf("%s must stay valid:\n%s", name, got)
+		}
+	}
+}
+
+func TestDSLWorkflowSpecRefusals(t *testing.T) {
+	prelude := `
+declare function helper(x?: any): any
+declare const Decision: any
+class Thing { constructor(m: string) {} }
+const computed = Math.max(1, 2)
+let counter = 1
+`
+	cases := []struct{ name, body, want string }{
+		{"unknownName", `await workflow.do('a', 'rpcA', { amount: refundAmount })`, "The name 'refundAmount' is not defined in this DSL workflow: it would be read as an input field of the same name. Declare it in the workflow with const/let, or read it from the input or a step result."},
+		{"nonLiteralConst", `await workflow.do('a', 'rpcA', { amount: computed })`, "The module-level value 'computed' is not a literal const, so the workflow graph cannot read it. Use a const with a literal value, or compute it inside a step function and pass the result on."},
+		{"moduleLet", `await workflow.do('a', 'rpcA', { n: counter })`, "The module-level value 'counter' is not a literal const"},
+		{"helperCall", `const x = helper(data.id)`, "The call 'helper(data.id)' is not allowed in DSL workflows: only workflow steps, array helpers with an inline arrow and a fixed set of pure methods can be called. Move it into a step function."},
+		{"json", `const s = JSON.stringify(data)`, "The call 'JSON.stringify(data)' is not allowed in DSL workflows"},
+		{"method", `const s = data.name.padStart(3)`, "The call 'data.name.padStart(3)' is not allowed in DSL workflows"},
+		{"newExpression", `const s = new Set(data.ids)`, "The expression 'new Set(data.ids)' is not allowed in DSL workflows: objects cannot be created in the workflow body. Create the value inside a step function."},
+		{"throwPlain", `if (data.bad) { throw new Other('x') }`, "The throw 'throw new Other('x')' is not allowed in DSL workflows: throw an error such as 'new Error(...)' or 'new WorkflowCancelledException(...)'."},
+		{"expressionStatement", `console.log(data.id)`, "The statement 'console.log(data.id)' is not a workflow step, an assignment, ++/--, push or Promise.all, so it is not part of the graph. Move it into a step function."},
+		{"breakMidCase", `switch (data.k) { case 'a': break; await workflow.do('a', 'rpcA', {}) }`, "The statement 'break;' is not allowed in DSL workflows: break and continue are only allowed at the end of a switch case. Filter the array first, or use if/else."},
+		{"continueBare", `for (const i of data.items) continue`, "The statement 'continue' is not allowed in DSL workflows"},
+		{"caseNotLiteral", `switch (data.k) { case data.other: await workflow.do('a', 'rpcA', {}); break }`, "The switch case 'data.other' is not a literal: DSL switch cases must be string, number or boolean literals. Compare against a literal, or use if/else."},
+		{"caseTry", `switch (data.k) { case 'a': try { await workflow.do('a', 'rpcA', {}) } finally { } break }`, "is not allowed in DSL workflows. Move it into a step function."},
+		{"forAwait", `for await (const i of data.stream) { await workflow.do('a', 'rpcA', i) }`, "The for await loop 'for await (const i of data.stream) { await workflow.do('a', ' is not allowed in DSL workflows"},
+		{"typeof", `await workflow.do('a', 'rpcA', { t: typeof data.x })`, "The expression 'typeof data.x' uses 'typeof', which is not allowed in DSL workflows. Compute the value inside a step function."},
+		{"in", `const h = 'k' in data.o`, "uses 'in', which is not allowed in DSL workflows"},
+		{"instanceof", `const h = data.o instanceof Array`, "uses 'instanceof', which is not allowed in DSL workflows"},
+		{"delete", `let o = { a: 1 }
+  const d = delete o.a`, "uses 'delete', which is not allowed in DSL workflows"},
+		{"void", `const v = void 0`, "uses 'void', which is not allowed in DSL workflows"},
+		{"bitwise", `const b = data.a | data.b`, "The expression 'data.a | data.b' uses '|', which is not allowed in DSL workflows"},
+		{"power", `const p = data.a ** 2`, "uses '**', which is not allowed in DSL workflows"},
+		{"assignOp", `let n = 1
+  n *= 2`, "The assignment 'n *= 2' uses '*=': only =, += and -= are allowed in DSL workflows. Write it out, for example 'n = n * 2'."},
+		{"incrementInExpression", `let n = 1
+  const m = n++`, "The expression 'n++' increments or decrements inside another expression, which is not allowed in DSL workflows. Use a statement of its own ('n++' or 'n += 1')."},
+		{"assignmentInExpression", `let n = 1
+  const m = (n = 2)`, "The assignment 'n = 2' is inside another expression, which is not allowed in DSL workflows. Make it a statement of its own."},
+		{"elementAssignment", `let arr = [1, 2]
+  arr[0] = 5`, "The assignment 'arr[0] = 5' writes to an element or computed target, which is not allowed in DSL workflows. Assign to a variable or a property path ('obj.a.b = ...') instead."},
+		{"undeclaredAssignment", `ghost = 5`, "The assignment 'ghost = 5' writes to a name that is not declared in this workflow. Declare it with let first."},
+		{"regex", `const r = /ab+c/`, "The regular expression '/ab+c/' is not allowed in DSL workflows. Move the matching into a step function."},
+		{"taggedTemplate", "const t = data.tag`x${data.y}`", "is not allowed in DSL workflows. Use a plain template string, or a step function."},
+		{"computedKey", `const o = { [data.k]: 1 }`, "The computed object key '[data.k]' is not allowed in DSL workflows. Use a fixed key."},
+		{"objectMethod", `const o = { f() { return 1 } }`, "is not allowed in DSL workflows: only 'key: value', shorthand and spread members. Move the function into a step function."},
+		{"blockArrow", `const ids = data.items.map((i: any) => { const x = i.id; return x })`, "The array call 'data.items.map((i: any) => { const x = i.id; return x })' is not allowed in DSL workflows: it needs an inline arrow function whose body is a single expression. Compute it inside a step function."},
+		{"functionValue", `const f = (x: any) => x`, "The function '(x: any) => x' is not allowed in DSL workflows outside an array helper. Move it into a step function."},
+		{"unknownWorkflowMethod", `await workflow.waitFor('a', {})`, "The call 'workflow.waitFor('a', {})' is not a workflow step: workflow.waitFor is not part of the DSL (do, sleep, suspend, milestone, approval, cancel)."},
+		{"stepInExpression", `const id = (await workflow.do('a', 'rpcA', {})).id`, "inside an expression is not allowed in DSL workflows. Await steps in a statement of their own."},
+		{"promiseAllOther", `await Promise.all(data.promises)`, "The Promise.all call 'Promise.all(data.promises)' is not allowed in DSL workflows: its argument must be a list of steps or array.map(...) over a data array."},
+		{"mathValue", `const f = Math.PI`, "The value 'Math.PI' is not allowed in DSL workflows: only Math.min, max, round, floor, ceil and abs can be used. Compute it inside a step function."},
+	}
+	var src strings.Builder
+	src.WriteString(prelude)
+	for _, c := range cases {
+		src.WriteString("export const " + c.name + "Wf = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {\n  " + c.body + "\n})\n")
+	}
+	src.WriteString("export const services = pikkuWorkflowFunc(async ({ logger }: any, data: any, { workflow }: any) => {\n  await workflow.do('a', 'rpcA', {})\n})\n")
+	res := runWorkflowProject(t, src.String(), false)
+	got := diagnosticsText(res)
+	for _, c := range cases {
+		header := "Workflow '" + c.name + "Wf' does not conform to DSL workflow rules:\n"
+		i := strings.Index(got, header)
+		if i < 0 {
+			t.Errorf("%s: no PKU641 diagnostic in:\n%s", c.name, got)
+			continue
+		}
+		end := strings.Index(got[i+len(header):], "\nPKU")
+		block := got[i:]
+		if end >= 0 {
+			block = got[i : i+len(header)+end]
+		}
+		if !strings.Contains(block, c.want) {
+			t.Errorf("%s: want %q in:\n%s", c.name, c.want, block)
+		}
+	}
+	if want := "Workflow 'services' does not conform to DSL workflow rules:\n- The services parameter '{ logger }' cannot be used in a DSL workflow body. Call the service from a step function instead."; !strings.Contains(got, want) {
+		t.Errorf("services: want %q in:\n%s", want, got)
+	}
+}
+
+func TestDSLWorkflowSpecAllowed(t *testing.T) {
+	res := runWorkflowProject(t, `
+declare const Decision: any
+const POLL = 'p'
+const LABELS = { a: 'x', b: ['y', 1, null, true] }
+export const everything = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
+  let total = 0
+  let names: string[] = []
+  let cfg = { a: { b: 1 } }
+  const first = await workflow.do('first', 'rpcFirst', { id: data.id, label: LABELS.a, poll: POLL })
+  total = first.count + 1
+  total += 2
+  total -= 1
+  total++
+  names.push(first.name)
+  cfg.a.b = total
+  const ids = data.items.map((i: any) => i.id)
+  const live = data.items.filter((i: any) => i.active && !i.gone)
+  const label = `+"`${first.name.trim().toLowerCase()}-${String(total)}-${Number(data.n)}`"+`
+  const keys = Object.keys(data.map)
+  const rounded = Math.round(Math.min(Math.max(total, 1), 5) / 2)
+  const fallback = data.x ?? 'none'
+  const merged = { ...first, extra: [...names, 'z'], label }
+  if (data.vip && first.ok) {
+    await workflow.do('vip', 'rpcVip', { rounded, fallback, merged, keys, ids, live })
+  } else {
+    await workflow.suspend('wait')
+  }
+  switch (data.kind) {
+    case 'a':
+      await workflow.do('sa', 'rpcA', {})
+      break
+    default:
+      await workflow.do('sd', 'rpcD', {})
+  }
+  for (const item of data.items) {
+    await workflow.do('seq', 'rpcSeq', { item, n: item.n + 1 })
+  }
+  await Promise.all(data.items.map(async (it: any) => { await workflow.do('par', 'rpcPar', { id: it.id }) }))
+  const gate = await workflow.approval('ok?', { approvers: 'admin', schema: Decision })
+  return { total, gate, undef: undefined }
+})
+export const caught = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
+  if (data.bad) {
+    throw new WorkflowCancelledException('stop')
+  }
+})
+export const complex = pikkuWorkflowComplexFunc(async ({ logger }: any, data: any, { workflow }: any) => {
+  await workflow.do('inline', async () => typeof data.x, { description: 'x' })
+  for (let i = 0; i < 3; i++) {
+    await workflow.do('loop', 'rpcLoop', { i })
+  }
+})
+`, true)
+	got := diagnosticsText(res)
+	for _, name := range []string{"everything", "caught", "complex"} {
 		if strings.Contains(got, "Workflow '"+name+"'") {
 			t.Errorf("%s must stay valid:\n%s", name, got)
 		}
