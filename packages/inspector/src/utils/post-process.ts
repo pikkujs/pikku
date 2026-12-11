@@ -1634,7 +1634,7 @@ export function validateSecretUsage(
       logger.diagnostic({
         severity: 'warn',
         code: ErrorCode.SECRET_NOT_DECLARED,
-        message: `${relativeFile} reads ${undeclared.map((k) => `'${k}'`).join(', ')}, which no defineSecret declares. Declare it so it is validated at deploy time and shown to whoever has to provision it.`,
+        message: `${relativeFile} reads ${undeclared.map((k) => `'${k}'`).join(', ')}, which no defineSecret declares. Declare it so it is validated at deploy time and shown to whoever has to provision it. An addon cannot read a secret it has not declared; the app has to lend it with secretGrants.`,
       })
     }
     if (usage.dynamic.length > 0) {
