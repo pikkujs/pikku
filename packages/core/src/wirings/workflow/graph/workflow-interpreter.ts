@@ -152,6 +152,21 @@ export const runCompiledWorkflow = async (
     )
   }
 
+  const chooseArm = (
+    node: Node,
+    item: Record<string, unknown>
+  ): string | undefined => {
+    if (node.flow === 'branch') {
+      for (const b of node.branches ?? []) {
+        if (ev(b.conditionExpr, item)) return b.entry
+      }
+      return node.elseEntry
+    }
+    const value = ev(node.expr, item)
+    const hit = (node.cases ?? []).find((c: Node) => c.value === value)
+    return hit ? hit.entry : node.defaultEntry
+  }
+
   const runChain = async (
     start: string | undefined,
     item: Record<string, unknown>
@@ -185,17 +200,9 @@ export const runCompiledWorkflow = async (
       case 'arrayPredicate':
         step[node.outputVar] = ev(node.expr, item)
         return node.next
-      case 'branch': {
-        for (const b of node.branches ?? []) {
-          if (ev(b.conditionExpr, item)) return b.entry
-        }
-        return node.elseEntry ?? node.next
-      }
-      case 'switch': {
-        const value = ev(node.expr, item)
-        const hit = (node.cases ?? []).find((c: Node) => c.value === value)
-        return hit ? hit.entry : (node.defaultEntry ?? node.next)
-      }
+      case 'branch':
+      case 'switch':
+        return chooseArm(node, item) ?? node.next
       case 'fanout':
         await runFanout(node, item)
         return node.next
@@ -333,14 +340,25 @@ export const runCompiledWorkflow = async (
       }
       return
     }
-    const body = nodes[node.childEntry]
-    if (!body?.rpcName) {
-      throw new Error(
-        `Workflow '${workflow.name}': parallel loop '${node.nodeId}' must run one step per item`
-      )
+    const stepFor = (inner: Record<string, unknown>): Node | undefined => {
+      const body = nodes[node.childEntry]
+      const chosen =
+        body?.flow === 'branch' || body?.flow === 'switch'
+          ? nodes[chooseArm(body, inner) ?? '']
+          : body
+      if (chosen && !chosen.rpcName) {
+        throw new Error(
+          `Workflow '${workflow.name}': parallel loop '${node.nodeId}' must run one step per item`
+        )
+      }
+      return chosen
     }
     const results = await Promise.all(
-      source.map((value, i) => runRpc(body, itemScope(value, i)))
+      source.map((value, i) => {
+        const inner = itemScope(value, i)
+        const chosen = stepFor(inner)
+        return chosen ? runRpc(chosen, inner) : undefined
+      })
     )
     const perItem = results.map((result, i) => {
       const inner = itemScope(source[i], i)
