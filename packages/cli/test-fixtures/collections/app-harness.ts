@@ -322,7 +322,16 @@ export class CollectionTestApp {
     this.url = `http://127.0.0.1:${port}`
     await this.serve(
       'node',
-      [cli, 'dev', '--no-watch', '--no-frontends', '--port', String(port)],
+      [
+        cli,
+        'dev',
+        '--no-watch',
+        '--no-frontends',
+        '--port',
+        String(port),
+        '--platform-services',
+        './src/platform.ts',
+      ],
       this.env
     )
   }
@@ -367,7 +376,14 @@ export class CollectionTestApp {
       join(packageRoot, '../services/kysely-bun-sqlite'),
       join(this.dir, 'node_modules/@pikku/kysely-bun-sqlite')
     )
-    await this.pikkuOk('deploy', 'plan', '--provider', 'standalone')
+    await this.pikkuOk(
+      'deploy',
+      'plan',
+      '--provider',
+      'standalone',
+      '--platform-services',
+      './src/platform.ts'
+    )
     return join(this.dir, '.deploy/standalone/collection-test-app/bundle.js')
   }
 
