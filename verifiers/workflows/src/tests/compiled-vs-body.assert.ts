@@ -71,8 +71,16 @@ const recordingWire = (calls: Call[], results: unknown[]) => {
       calls.push(['do', name, rpcName, input ?? null, options?.retries ?? null])
       const slot = results.length
       results.push(undefined)
-      const result = await rpc.invoke(rpcName, input)
-      results[slot] = structuredClone(result)
+      let result: unknown
+      try {
+        result = await rpc.invoke(rpcName, input)
+      } catch (error: any) {
+        results[slot] = {
+          failed: { name: error?.name, message: error?.message },
+        }
+        throw error
+      }
+      results[slot] = { value: structuredClone(result) }
       return result
     },
     sleep: async (name: string, duration: unknown) => {
@@ -129,7 +137,16 @@ const replayingWire = (calls: Call[], recorded: Call[], results: unknown[]) => {
       if (index === -1)
         throw new Error(`call not made by the body: ${JSON.stringify(call)}`)
       next = index + 1
-      return structuredClone(results[index])
+      const entry = results[index] as {
+        value?: unknown
+        failed?: { name: string; message: string }
+      }
+      if (entry.failed) {
+        throw Object.assign(new Error(entry.failed.message), {
+          name: entry.failed.name,
+        })
+      }
+      return structuredClone(entry.value)
     },
     sleep: async (name: string, duration: unknown) => {
       calls.push(['sleep', name, duration])
