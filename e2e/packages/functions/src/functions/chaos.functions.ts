@@ -103,6 +103,48 @@ const performEffect = async (
 }
 
 /**
+ * Plan a fan-out of `shards` independent shards: one entry per zero-based
+ * index with the delay and failure settings its `chaosStep` should get. A DSL
+ * workflow body cannot build the list or branch per item, so it asks this
+ * step. It records no effect, so it never shows up in the ledger.
+ */
+export const chaosShardPlan = pikkuSessionlessFunc<
+  {
+    shards: number
+    poisonShard?: number
+    shardDelayMs?: number
+    slowShards?: number[]
+    slowShardDelayMs?: number
+  },
+  {
+    shards: Array<{
+      index: number
+      delayMs?: number
+      delayAttemptsBelow?: number
+      failAlways: boolean
+    }>
+  }
+>({
+  description: 'Plan the shards of a fan-out, with per-shard delay and failure',
+  func: async (_services, data) => ({
+    shards: Array.from({ length: Math.max(0, data.shards) }, (_, index) =>
+      data.slowShards?.includes(index)
+        ? {
+            index,
+            delayMs: data.slowShardDelayMs,
+            delayAttemptsBelow: 2,
+            failAlways: index === data.poisonShard,
+          }
+        : {
+            index,
+            delayMs: data.shardDelayMs,
+            failAlways: index === data.poisonShard,
+          }
+    ),
+  }),
+})
+
+/**
  * The single configurable work step every chaos workflow is built from.
  *
  * One function rather than a family of near-identical ones: the interesting

@@ -1,4 +1,4 @@
-import { pikkuWorkflowComplexFunc } from '#pikku/workflow/pikku-workflow-types.gen.js'
+import { pikkuWorkflowFunc } from '#pikku/workflow/pikku-workflow-types.gen.js'
 
 /**
  * A batch of independent shards run concurrently, where one shard is rigged to
@@ -10,7 +10,7 @@ import { pikkuWorkflowComplexFunc } from '#pikku/workflow/pikku-workflow-types.g
  * retried. Concurrency is where step bookkeeping is most likely to race, so
  * the ledger — not the return value — is the thing worth asserting on.
  */
-export const chaosFanoutWorkflow = pikkuWorkflowComplexFunc<
+export const chaosFanoutWorkflow = pikkuWorkflowFunc<
   {
     batchId: string
     shards: number
@@ -28,20 +28,25 @@ export const chaosFanoutWorkflow = pikkuWorkflowComplexFunc<
   auth: false,
   expose: true,
   func: async ({}, data, { workflow }) => {
-    const indexes = Array.from({ length: data.shards }, (_, i) => i)
+    const plan = await workflow.do('Plan shards', 'chaosShardPlan', {
+      shards: data.shards,
+      poisonShard: data.poisonShard,
+      shardDelayMs: data.shardDelayMs,
+      slowShards: data.slowShards,
+      slowShardDelayMs: data.slowShardDelayMs,
+    })
 
     const results = await Promise.all(
-      indexes.map((index) =>
+      plan.shards.map((shard) =>
         workflow.do(
-          `Process shard ${index}`,
+          `Process shard ${shard.index}`,
           'chaosStep',
           {
-            key: `shard:${data.batchId}:${index}`,
-            ...(data.slowShards?.includes(index)
-              ? { delayMs: data.slowShardDelayMs, delayAttemptsBelow: 2 }
-              : { delayMs: data.shardDelayMs }),
-            failAlways: index === data.poisonShard,
-            echo: `${data.batchId}/${index}`,
+            key: `shard:${data.batchId}:${shard.index}`,
+            delayMs: shard.delayMs,
+            delayAttemptsBelow: shard.delayAttemptsBelow,
+            failAlways: shard.failAlways,
+            echo: `${data.batchId}/${shard.index}`,
           },
           { retries: data.shardRetries, retryDelay: '1s' }
         )
