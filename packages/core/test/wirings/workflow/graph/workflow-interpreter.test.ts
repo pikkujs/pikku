@@ -487,6 +487,74 @@ describe('try/catch', () => {
   })
 })
 
+describe('a parallel loop whose body picks its step', () => {
+  const nodes = {
+    p: {
+      nodeId: 'p',
+      flow: 'fanout',
+      mode: 'parallel',
+      itemVar: 'c',
+      sourceExpr: ['data', 'channels'],
+      childEntry: 's',
+      after: [
+        {
+          nodeId: 'a',
+          flow: 'set',
+          variable: 'n',
+          expr: ['+', ['state', 'n'], 1],
+        },
+      ],
+      next: 'r',
+    },
+    s: {
+      nodeId: 's',
+      flow: 'switch',
+      expr: ['item', 'c'],
+      cases: [
+        { value: 'email', entry: 'email' },
+        { value: 'sms', entry: 'sms' },
+      ],
+      next: undefined,
+    },
+    email: {
+      nodeId: 'email',
+      rpcName: 'sendEmail',
+      stepNameExpr: 'Email',
+      inputExpr: ['obj'],
+    },
+    sms: {
+      nodeId: 'sms',
+      rpcName: 'sendSms',
+      stepNameExpr: 'Sms',
+      inputExpr: ['obj'],
+    },
+    r: { nodeId: 'r', flow: 'return', outputExpr: ['state', 'n'] },
+  }
+
+  test('each item runs the step its arm picks, in parallel, and an unmatched item runs none', async () => {
+    const { wire, calls } = recordingWire()
+    const result = await runCompiledWorkflow(
+      {
+        name: 'pick',
+        nodes,
+        entryNodeIds: ['p'],
+        context: { n: { default: 0 } },
+      },
+      { channels: ['email', 'fax', 'sms'] },
+      wire
+    )
+    assert.deepEqual(
+      calls.map((c) => c[2]),
+      ['sendEmail', 'sendSms']
+    )
+    assert.equal(
+      result,
+      3,
+      'the after-assignments run once per item, matched or not'
+    )
+  })
+})
+
 describe('the interpreter refuses what it cannot run', () => {
   test('a graph with no nodes', async () => {
     await assert.rejects(
