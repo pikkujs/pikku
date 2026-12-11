@@ -94,15 +94,30 @@ func stepsOf(v any) []*Object {
 	return out
 }
 
-// linkToNext sets `next` on the last node of a sub-sequence, unless it has
-// one or is terminal.
+// linkToNext sets `next` on the last top-level node of a sub-sequence,
+// unless it has one or is terminal. The top-level nodes are the chain of
+// `next` links from the first node; a loop's or branch's own children follow
+// it in the slice but are not on that chain.
 func linkToNext(nodes []*Object, next any) {
 	if !Truthy(next) || len(nodes) == 0 {
 		return
 	}
-	last := nodes[len(nodes)-1]
-	if !Truthy(last.Get("next")) && !isTerminalFlow(last) {
-		last.Set("next", next)
+	byID := make(map[string]*Object, len(nodes))
+	for _, n := range nodes {
+		byID[nodeID(n)] = n
+	}
+	tail := nodes[0]
+	seen := map[string]bool{nodeID(tail): true}
+	for {
+		id, ok := tail.Get("next").(string)
+		if !ok || byID[id] == nil || seen[id] {
+			break
+		}
+		seen[id] = true
+		tail = byID[id]
+	}
+	if !Truthy(tail.Get("next")) && !isTerminalFlow(tail) {
+		tail.Set("next", next)
 	}
 }
 
