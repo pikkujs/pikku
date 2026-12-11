@@ -441,6 +441,11 @@
       "expiry": "1d",
       "approvers": "admin",
       "approverScope": "ops",
+      "schemaKey": "wf#EdgeDecision",
+      "schemaImport": {
+       "file": "wf.ts",
+       "name": "EdgeDecision"
+      },
       "stepNameExpr": "ok?",
       "approversExpr": "admin",
       "expiryExpr": "1d",
@@ -1572,6 +1577,7 @@
       "approversExpr": "admin",
       "expiryExpr": "1d",
       "approverScopeExpr": "ops",
+      "schemaKey": "wf#EdgeDecision",
       "next": "step_8"
      },
      "step_8": {
@@ -1850,7 +1856,7 @@
     "entryNodeIds": [
      "s1"
     ],
-    "graphHash": "442928cca0c4",
+    "graphHash": "1d3862b69821",
     "deterministic": false
    },
    "wfB": {

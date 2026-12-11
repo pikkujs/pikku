@@ -129,8 +129,9 @@ func TestDSLWorkflowTemplatedStepNameInLoop(t *testing.T) {
 
 func TestDSLWorkflowApprovalExpressions(t *testing.T) {
 	res := runWorkflowProject(t, `
+export const Decision = { '~standard': { version: 1, vendor: 'x', validate: (v: unknown) => ({ value: v }) } }
 export const gate = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
-  await workflow.approval('ok?', { approvers: data.who, expiry: '1d' })
+  await workflow.approval('ok?', { approvers: data.who, expiry: '1d', schema: Decision })
 })
 `, false)
 	wantAll(t, workflowMeta(t, res, "gate"),

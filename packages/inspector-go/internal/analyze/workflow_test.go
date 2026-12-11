@@ -583,7 +583,10 @@ export const unknownOption = pikkuWorkflowFunc(async ({}: any, data: any, { work
   await workflow.approval('a', { approvers: 'owner', timeout: 5 })
 })
 export const policy = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
-  await workflow.approval('a', { approvers: 'owner', userId: data.id, scopes: ['x'] })
+  await workflow.approval('a', { approvers: 'owner', approverScope: data.scope, schema: Local })
+})
+export const noSchema = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
+  await workflow.approval('a', { approvers: 'owner' })
 })
 `,
 	}
@@ -601,7 +604,7 @@ export const policy = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }:
 		"okLocal":    `"schemaKey":"wf#Local","schemaImport":{"file":"wf.ts","name":"Local"}`,
 		"okImported": `"schemaKey":"schemas#Decision","schemaImport":{"file":"schemas.ts","name":"Decision"}`,
 		"okRenamed":  `"schemaKey":"schemas#Renamed","schemaImport":{"file":"schemas.ts","name":"Renamed"}`,
-		"policy":     `"userIdExpr"`,
+		"policy":     `"approverScopeExpr":["data","scope"]`,
 	} {
 		if strings.Contains(got, "Workflow '"+name+"' does not conform") {
 			t.Errorf("%s was refused:\n%s", name, got)
@@ -618,6 +621,9 @@ export const policy = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }:
 		if !strings.Contains(got, want) {
 			t.Errorf("%s: want %q in:\n%s", name, want, got)
 		}
+	}
+	if !strings.Contains(got, "Workflow 'noSchema' does not conform to DSL workflow rules:\n- The approval 'a' has no schema.") {
+		t.Errorf("approval without schema not refused:\n%s", got)
 	}
 	if !strings.Contains(got, "The approval option 'timeout' is not part of the DSL") {
 		t.Errorf("unknown option not refused:\n%s", got)

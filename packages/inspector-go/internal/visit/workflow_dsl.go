@@ -720,7 +720,7 @@ func (c *dslCtx) extractMilestoneStep(call *ast.Node) *jsObj {
 }
 
 var approvalOptionKeys = map[string]bool{
-	"schema": true, "approvers": true, "expiry": true, "approverScope": true, "userId": true, "scopes": true,
+	"schema": true, "approvers": true, "expiry": true, "approverScope": true,
 }
 
 // extractApprovalStep: the approval policy is read from the literal options.
@@ -739,12 +739,14 @@ func (c *dslCtx) extractApprovalStep(call *ast.Node, outputVar string) *jsObj {
 	step := newObj("type", "approval", "reason", reason)
 	var expiryExpr, approversExpr = any(jsUndefined), any(jsUndefined)
 	extra := map[string]any{}
+	hasSchema := false
 	if outputVar != "" {
 		step.Set("outputVar", outputVar)
 	}
 	if len(args) > 1 && ast.IsObjectLiteralExpression(args[1]) {
 		for _, p := range args[1].Properties() {
 			if ast.IsShorthandPropertyAssignment(p) && p.Name().Text() == "schema" {
+				hasSchema = true
 				c.approvalSchema(step, p.Name())
 				continue
 			}
@@ -758,7 +760,7 @@ func (c *dslCtx) extractApprovalStep(call *ast.Node, outputVar string) *jsObj {
 			}
 			if !approvalOptionKeys[key] {
 				if c.strict {
-					c.addError("The approval option '" + key + "' is not part of the DSL. Use schema, approvers, expiry, approverScope, userId or scopes.")
+					c.addError("The approval option '" + key + "' is not part of the DSL. Use schema, approvers, expiry or approverScope.")
 				}
 				continue
 			}
@@ -768,6 +770,7 @@ func (c *dslCtx) extractApprovalStep(call *ast.Node, outputVar string) *jsObj {
 			init := p.Initializer()
 			switch key {
 			case "schema":
+				hasSchema = true
 				c.approvalSchema(step, init)
 			case "expiry":
 				expiryExpr = c.exprTree(init)
@@ -794,10 +797,11 @@ func (c *dslCtx) extractApprovalStep(call *ast.Node, outputVar string) *jsObj {
 	step.Set("stepNameExpr", c.exprTree(args[0]))
 	step.Set("approversExpr", approversExpr)
 	step.Set("expiryExpr", expiryExpr)
-	for _, k := range []string{"approverScope", "userId", "scopes"} {
-		if e, ok := extra[k]; ok {
-			step.Set(k+"Expr", e)
-		}
+	if e, ok := extra["approverScope"]; ok {
+		step.Set("approverScopeExpr", e)
+	}
+	if c.strict && !hasSchema {
+		c.addError("The approval '" + reason + "' has no schema. Pass an exported module-level const, e.g. `schema: Decision` with `export const Decision = z.object({...})`.")
 	}
 	return step
 }
