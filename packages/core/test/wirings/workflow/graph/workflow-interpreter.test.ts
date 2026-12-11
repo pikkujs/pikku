@@ -1,0 +1,269 @@
+import { describe, test } from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+
+import { runCompiledWorkflow } from '../../../../src/wirings/workflow/graph/workflow-interpreter.js'
+
+const FIXTURE = join(
+  import.meta.dirname,
+  '../../../../../../inspector-parity/fixtures/workflow_expr'
+)
+
+const golden = JSON.parse(readFileSync(join(FIXTURE, 'golden.json'), 'utf8'))
+const graphs: Record<string, any> = golden.workflows.graphMeta
+
+;(globalThis as any).pikkuWorkflowFunc = (func: unknown) => func
+const bodies: Record<string, Function> = await import(join(FIXTURE, 'wf.ts'))
+
+type Call = unknown[]
+
+const fakeOutputs = (rpcName: string, input: any): unknown => {
+  switch (rpcName) {
+    case 'orderGet':
+      return {
+        id: input.orderId,
+        total: 200,
+        items: [
+          {
+            productId: 'p1',
+            price: 10,
+            quantity: 2,
+            restock: true,
+            units: [{ fee: 1 }],
+          },
+          { productId: 'p2', price: 5, quantity: 1, restock: false, units: [] },
+          {
+            productId: 'p3',
+            price: 7,
+            quantity: 3,
+            restock: true,
+            units: [{ fee: 2 }, { fee: 3 }],
+          },
+        ],
+      }
+    case 'emailSend':
+      return { id: `mail-${input.to}` }
+    default:
+      return { ok: true, rpcName }
+  }
+}
+
+const recordingWire = () => {
+  const calls: Call[] = []
+  const wire: any = {
+    runId: 'run-1',
+    do: async (
+      name: string,
+      rpcName: string,
+      input: unknown,
+      options?: unknown
+    ) => {
+      calls.push(['do', name, rpcName, input, options ?? null])
+      return structuredClone(fakeOutputs(rpcName, input))
+    },
+    sleep: async (name: string, duration: unknown) => {
+      calls.push(['sleep', name, duration])
+    },
+    suspend: async (reason: string) => {
+      calls.push(['suspend', reason])
+    },
+    milestone: async (name: string) => {
+      calls.push(['milestone', name])
+    },
+    approval: async (reason: string, options: any) => {
+      calls.push([
+        'approval',
+        reason,
+        options.approvers ?? null,
+        options.expiry ?? null,
+      ])
+      return { approved: true }
+    },
+  }
+  return { calls, wire }
+}
+
+const runBoth = async (name: string, data: unknown) => {
+  const settle = async (fn: () => Promise<unknown>) => {
+    try {
+      return { result: await fn() }
+    } catch (e: any) {
+      return { error: `${e.name}: ${e.message}` }
+    }
+  }
+  const body = recordingWire()
+  const fromBody = await settle(() =>
+    (bodies[name] as any)({}, structuredClone(data), { workflow: body.wire })
+  )
+  const graph = recordingWire()
+  const fromGraph = await settle(() =>
+    runCompiledWorkflow(graphs[name], structuredClone(data), graph.wire)
+  )
+  return {
+    body: { calls: body.calls, ...fromBody },
+    graph: { calls: graph.calls, ...fromGraph },
+  }
+}
+
+const baseInput = {
+  orderId: 'o1',
+  itemsToCancel: ['p1', 'p2', 'p3'],
+  reason: 'changed mind',
+  notify: true,
+  late: false,
+  coolOff: '1m',
+  recipients: ['a@x', 'b@x'],
+}
+
+describe('a DSL workflow run from its compiled graph makes the same wire calls as its body', () => {
+  const inputs: Array<[string, unknown]> = [
+    ['every item cancelled', baseInput],
+    ['one item cancelled', { ...baseInput, itemsToCancel: ['p2'] }],
+    ['nothing cancelled', { ...baseInput, itemsToCancel: [], notify: false }],
+    ['the late path throws', { ...baseInput, late: true }],
+    ['no recipients', { ...baseInput, recipients: [] }],
+  ]
+  for (const [label, data] of inputs) {
+    test(`partialCancellation: ${label}`, async () => {
+      const { body, graph } = await runBoth('partialCancellation', data)
+      assert.deepEqual(graph, body)
+    })
+  }
+
+  test('the refund is the accumulated amount, not an input field', async () => {
+    const { graph } = await runBoth('partialCancellation', baseInput)
+    const refund = graph.calls.find((c) => c[2] === 'paymentRefund')!
+    assert.equal((refund[3] as any).amount, 20 - 1 + 5 + 21 - 5)
+  })
+})
+
+describe('control flow', () => {
+  const run = (nodes: Record<string, any>, data: unknown) =>
+    runCompiledWorkflow(
+      { name: 'cf', nodes, entryNodeIds: [Object.keys(nodes)[0]!] },
+      data,
+      recordingWire().wire
+    )
+  const ret = (id: string, value: unknown) => ({
+    nodeId: id,
+    flow: 'return',
+    outputExpr: value,
+  })
+
+  test('a branch takes the first true condition, else the else entry', async () => {
+    const nodes = {
+      b: {
+        nodeId: 'b',
+        flow: 'branch',
+        branches: [
+          { conditionExpr: ['>', ['data', 'n'], 10], entry: 'big' },
+          { conditionExpr: ['>', ['data', 'n'], 5], entry: 'mid' },
+        ],
+        elseEntry: 'small',
+        next: 'after',
+      },
+      big: ret('big', 'big'),
+      mid: ret('mid', 'mid'),
+      small: ret('small', 'small'),
+      after: ret('after', 'after'),
+    }
+    assert.equal(await run(nodes, { n: 20 }), 'big')
+    assert.equal(await run(nodes, { n: 7 }), 'mid')
+    assert.equal(await run(nodes, { n: 1 }), 'small')
+    const noElse = { ...nodes, b: { ...nodes.b, elseEntry: undefined } }
+    assert.equal(await run(noElse, { n: 1 }), 'after')
+  })
+
+  test('a switch matches a case by strict equality, else the default', async () => {
+    const nodes = {
+      s: {
+        nodeId: 's',
+        flow: 'switch',
+        expr: ['data', 'kind'],
+        cases: [
+          { value: 'a', entry: 'isA' },
+          { value: 1, entry: 'isOne' },
+        ],
+        defaultEntry: 'other',
+        next: 'after',
+      },
+      isA: ret('isA', 'a'),
+      isOne: ret('isOne', 'one'),
+      other: ret('other', 'other'),
+      after: ret('after', 'after'),
+    }
+    assert.equal(await run(nodes, { kind: 'a' }), 'a')
+    assert.equal(await run(nodes, { kind: 1 }), 'one')
+    assert.equal(await run(nodes, { kind: '1' }), 'other')
+    const noDefault = { ...nodes, s: { ...nodes.s, defaultEntry: undefined } }
+    assert.equal(await run(noDefault, { kind: 'z' }), 'after')
+  })
+
+  test('a fail node throws the named error with its message', async () => {
+    const nodes = {
+      f: {
+        nodeId: 'f',
+        flow: 'fail',
+        errorName: 'TimeoutError',
+        messageExpr: ['tpl', 'after ', ['data', 'n'], 's'],
+      },
+    }
+    await assert.rejects(run(nodes, { n: 3 }), {
+      name: 'TimeoutError',
+      message: 'after 3s',
+    })
+  })
+})
+
+describe('the interpreter refuses what it cannot run', () => {
+  test('a graph with no nodes', async () => {
+    await assert.rejects(
+      runCompiledWorkflow({ name: 'empty' }, {}, recordingWire().wire),
+      /has no compiled graph/
+    )
+  })
+
+  test('a tampered expression is refused before anything runs', async () => {
+    const { wire, calls } = recordingWire()
+    const nodes = {
+      a: {
+        nodeId: 'a',
+        rpcName: 'x',
+        stepNameExpr: 'a',
+        inputExpr: ['eval', 'boom'],
+      },
+    }
+    await assert.rejects(
+      runCompiledWorkflow(
+        { name: 'bad', nodes, entryNodeIds: ['a'] },
+        {},
+        wire
+      ),
+      /unknown expression operator 'eval'/
+    )
+    assert.deepEqual(calls, [])
+  })
+
+  test('a loop over something that is not an array', async () => {
+    const nodes = {
+      l: {
+        nodeId: 'l',
+        flow: 'fanout',
+        mode: 'sequential',
+        itemVar: 'i',
+        sourceExpr: ['data', 'n'],
+        childEntry: 'b',
+      },
+      b: { nodeId: 'b', flow: 'set', variable: 'x', expr: 1 },
+    }
+    await assert.rejects(
+      runCompiledWorkflow(
+        { name: 'loop', nodes, entryNodeIds: ['l'] },
+        { n: 3 },
+        recordingWire().wire
+      ),
+      /needs an array/
+    )
+  })
+})

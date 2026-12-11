@@ -1,4 +1,8 @@
-import { runPikkuFunc } from '../../function/function-runner.js'
+import {
+  runPikkuFunc,
+  runPikkuFuncWithBody,
+} from '../../function/function-runner.js'
+import { runCompiledWorkflow } from './graph/workflow-interpreter.js'
 import { runTraceWire } from './workflow-run-trace.js'
 import { assertRunSessionStore } from './workflow-graph-session.js'
 import {
@@ -36,6 +40,17 @@ export interface DslPassDeps {
   onChildFailed: (error: Error) => Promise<void>
   failOrUnwind: (error: Error) => Promise<'unwinding' | 'finished' | 'failed'>
 }
+
+/**
+ * A DSL workflow runs from its compiled graph. An approval gate still runs
+ * the TypeScript body, because its schema is a value only the body holds.
+ */
+const runsFromGraph = (workflowMeta: RunLifecycleContext['workflowMeta']) =>
+  workflowMeta?.source === 'dsl' &&
+  !!workflowMeta.nodes &&
+  !Object.values(workflowMeta.nodes).some(
+    (node: any) => node?.flow === 'approval'
+  )
 
 export const runDslWorkflowPass = async (
   deps: DslPassDeps,
@@ -76,7 +91,7 @@ export const runDslWorkflowPass = async (
   try {
     await deps.extension?.onBeforeRunFunc(lifecycle)
 
-    const result = await runPikkuFunc(
+    const args = [
       'workflow',
       workflowMeta.name,
       workflowMeta.pikkuFuncId,
@@ -86,8 +101,15 @@ export const runDslWorkflowPass = async (
         createWireServices: getCreateWireServices(),
         data: () => run.input,
         packageName: pkgName ?? undefined,
-      }
-    )
+      },
+    ] as const
+    const result = runsFromGraph(workflowMeta)
+      ? await runPikkuFuncWithBody(
+          (_services, data, funcWire) =>
+            runCompiledWorkflow(workflowMeta, data, funcWire.workflow),
+          ...args
+        )
+      : await runPikkuFunc(...args)
 
     // The run has been in the hands of its steps, and an inline one never went
     // back through the queue, so what it was told is only known by rereading.
