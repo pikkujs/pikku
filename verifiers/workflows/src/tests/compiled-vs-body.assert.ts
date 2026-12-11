@@ -33,40 +33,75 @@ const settle = async (
 
 let rpc: any
 
-const recordingWire = (calls: Call[], results: unknown[]) => ({
-  runId: 'compiled-vs-body',
-  do: async (name: string, rpcName: string, input: unknown, options?: any) => {
-    calls.push(['do', name, rpcName, input ?? null, options?.retries ?? null])
-    const slot = results.length
-    results.push(undefined)
-    const result = await rpc.invoke(rpcName, input)
-    results[slot] = structuredClone(result)
-    return result
-  },
-  sleep: async (name: string, duration: unknown) => {
-    calls.push(['sleep', name, duration])
-  },
-  suspend: async (reason: string) => {
-    calls.push(['suspend', reason])
-  },
-  milestone: async (name: string) => {
-    calls.push(['milestone', name])
-  },
-  approval: async (reason: string, options: any) => {
+/**
+ * The same attempt-and-pause pattern as workflow.waitFor, through the test
+ * wire's own do and sleep, so both runs record every attempt.
+ */
+const waitForThrough =
+  (wire: { do: Function; sleep: Function }, calls: Call[]) =>
+  async (name: string, options: any) => {
     calls.push([
-      'approval',
-      reason,
-      options.approvers ?? null,
-      options.expiry ?? null,
-      typeof options.schema?.['~standard']?.validate,
+      'waitFor',
+      name,
+      options.check,
+      options.input ?? null,
+      options.every,
+      options.timeout,
     ])
-    return { status: 'decided', data: { approve: true } }
-  },
-})
+    const every = options.every
+    const attempts = 3
+    let result: any
+    for (let n = 1; n <= attempts; n++) {
+      result = await wire.do(`${name} #${n}`, options.check, options.input)
+      if (options.until(result)) return { timedOut: false, result, attempts: n }
+      if (n < attempts) await wire.sleep(`${name} #${n} wait`, every)
+    }
+    return { timedOut: true, result, attempts }
+  }
+
+const recordingWire = (calls: Call[], results: unknown[]) => {
+  const wire: any = {
+    runId: 'compiled-vs-body',
+    do: async (
+      name: string,
+      rpcName: string,
+      input: unknown,
+      options?: any
+    ) => {
+      calls.push(['do', name, rpcName, input ?? null, options?.retries ?? null])
+      const slot = results.length
+      results.push(undefined)
+      const result = await rpc.invoke(rpcName, input)
+      results[slot] = structuredClone(result)
+      return result
+    },
+    sleep: async (name: string, duration: unknown) => {
+      calls.push(['sleep', name, duration])
+    },
+    suspend: async (reason: string) => {
+      calls.push(['suspend', reason])
+    },
+    milestone: async (name: string) => {
+      calls.push(['milestone', name])
+    },
+    approval: async (reason: string, options: any) => {
+      calls.push([
+        'approval',
+        reason,
+        options.approvers ?? null,
+        options.expiry ?? null,
+        typeof options.schema?.['~standard']?.validate,
+      ])
+      return { status: 'decided', data: { approve: true } }
+    },
+  }
+  wire.waitFor = waitForThrough(wire, calls)
+  return wire
+}
 
 const replayingWire = (calls: Call[], recorded: Call[], results: unknown[]) => {
   let next = 0
-  return {
+  const wire: any = {
     runId: 'compiled-vs-body',
     do: async (
       name: string,
@@ -116,6 +151,8 @@ const replayingWire = (calls: Call[], recorded: Call[], results: unknown[]) => {
       return { status: 'decided', data: { approve: true } }
     },
   }
+  wire.waitFor = waitForThrough(wire, calls)
+  return wire
 }
 
 /**
