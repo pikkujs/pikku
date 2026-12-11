@@ -99,3 +99,62 @@ export const chargeWithRecovery = pikkuWorkflowFunc(
     return { failed }
   }
 )
+
+export const blockDeclarations = pikkuWorkflowFunc(
+  async (_services, data: any, { workflow }) => {
+    let total = 0
+    for (const item of data.items) {
+      let tries = 0
+      const label = `item ${item.id}`
+      const sent = await workflow.do(`Send ${item.id}`, 'emailSend', { to: item.id, body: label })
+      tries += 1
+      total += tries
+      if (sent.ok) {
+        const receipt = await workflow.do(`Receipt ${item.id}`, 'emailSend', { to: item.id })
+        total += receipt.count
+      } else {
+        const receipt = await workflow.do(`Retry ${item.id}`, 'emailSend', { to: item.id })
+        total += receipt.count
+      }
+    }
+    try {
+      const closing = await workflow.do('Close', 'emailSend', { to: data.owner })
+      total += closing.count
+    } catch (e) {
+      const fallback = await workflow.do('Fallback', 'emailSend', { to: data.owner, body: e.message })
+      total += fallback.count
+    }
+    return { total }
+  }
+)
+
+export const parallelArms = pikkuWorkflowFunc(
+  async (_services, data: any, { workflow }) => {
+    let handled = 0
+    await Promise.all(
+      data.channels.map(async (channel: string) => {
+        switch (channel) {
+          case 'email':
+            await workflow.do('Email', 'emailSend', { to: data.owner })
+            break
+          case 'sms':
+            const sms = await workflow.do('SMS', 'emailSend', { to: data.owner, body: 'sms' })
+            break
+          default:
+            break
+        }
+        handled += 1
+      })
+    )
+    await Promise.all(
+      data.items.map(async (item: any) => {
+        if (item.big) {
+          const sent = await workflow.do(`Big ${item.id}`, 'emailSend', { to: item.id })
+        } else if (item.small) {
+          const sent = await workflow.do(`Small ${item.id}`, 'emailSend', { to: item.id })
+        }
+      })
+    )
+    return { handled }
+  }
+)

@@ -919,6 +919,601 @@
      }
     },
     "dsl": true
+   },
+   "blockDeclarations": {
+    "pikkuFuncId": "blockDeclarations",
+    "name": "blockDeclarations",
+    "steps": [
+     {
+      "type": "fanout",
+      "sourceVar": "data.items",
+      "itemVar": "item",
+      "mode": "sequential",
+      "body": [
+       {
+        "type": "set",
+        "variable": "tries",
+        "value": 0,
+        "expr": 0
+       },
+       {
+        "type": "set",
+        "variable": "label",
+        "expression": "`item ${item.id}`",
+        "expr": [
+         "tpl",
+         "item ",
+         [
+          "item",
+          "item",
+          "id"
+         ],
+         ""
+        ]
+       },
+       {
+        "type": "rpc",
+        "stepName": "Send ${item.id}",
+        "stepNameExpr": [
+         "tpl",
+         "Send ",
+         [
+          "item",
+          "item",
+          "id"
+         ],
+         ""
+        ],
+        "rpcName": "emailSend",
+        "outputVar": "sent",
+        "inputs": {
+         "to": {
+          "from": "item",
+          "path": "id"
+         },
+         "body": {
+          "from": "stateVar",
+          "name": "label"
+         }
+        },
+        "inputExpr": [
+         "obj",
+         [
+          "to",
+          [
+           "item",
+           "item",
+           "id"
+          ]
+         ],
+         [
+          "body",
+          [
+           "state",
+           "label"
+          ]
+         ]
+        ]
+       },
+       {
+        "type": "set",
+        "variable": "tries",
+        "expr": [
+         "+",
+         [
+          "state",
+          "tries"
+         ],
+         1
+        ]
+       },
+       {
+        "type": "set",
+        "variable": "total",
+        "expr": [
+         "+",
+         [
+          "state",
+          "total"
+         ],
+         [
+          "state",
+          "tries"
+         ]
+        ]
+       },
+       {
+        "type": "branch",
+        "branches": [
+         {
+          "condition": {
+           "type": "simple",
+           "expression": "sent.ok"
+          },
+          "conditionExpr": [
+           "step",
+           "sent",
+           "ok"
+          ],
+          "steps": [
+           {
+            "type": "rpc",
+            "stepName": "Receipt ${item.id}",
+            "stepNameExpr": [
+             "tpl",
+             "Receipt ",
+             [
+              "item",
+              "item",
+              "id"
+             ],
+             ""
+            ],
+            "rpcName": "emailSend",
+            "outputVar": "receipt",
+            "inputs": {
+             "to": {
+              "from": "item",
+              "path": "id"
+             }
+            },
+            "inputExpr": [
+             "obj",
+             [
+              "to",
+              [
+               "item",
+               "item",
+               "id"
+              ]
+             ]
+            ]
+           },
+           {
+            "type": "set",
+            "variable": "total",
+            "expr": [
+             "+",
+             [
+              "state",
+              "total"
+             ],
+             [
+              "step",
+              "receipt",
+              "count"
+             ]
+            ]
+           }
+          ]
+         }
+        ],
+        "elseSteps": [
+         {
+          "type": "rpc",
+          "stepName": "Retry ${item.id}",
+          "stepNameExpr": [
+           "tpl",
+           "Retry ",
+           [
+            "item",
+            "item",
+            "id"
+           ],
+           ""
+          ],
+          "rpcName": "emailSend",
+          "outputVar": "receipt",
+          "inputs": {
+           "to": {
+            "from": "item",
+            "path": "id"
+           }
+          },
+          "inputExpr": [
+           "obj",
+           [
+            "to",
+            [
+             "item",
+             "item",
+             "id"
+            ]
+           ]
+          ]
+         },
+         {
+          "type": "set",
+          "variable": "total",
+          "expr": [
+           "+",
+           [
+            "state",
+            "total"
+           ],
+           [
+            "step",
+            "receipt",
+            "count"
+           ]
+          ]
+         }
+        ]
+       }
+      ],
+      "sourceExpr": [
+       "data",
+       "items"
+      ]
+     },
+     {
+      "type": "try",
+      "trySteps": [
+       {
+        "type": "rpc",
+        "stepName": "Close",
+        "stepNameExpr": "Close",
+        "rpcName": "emailSend",
+        "outputVar": "closing",
+        "inputs": {
+         "to": {
+          "from": "input",
+          "path": "owner"
+         }
+        },
+        "inputExpr": [
+         "obj",
+         [
+          "to",
+          [
+           "data",
+           "owner"
+          ]
+         ]
+        ]
+       },
+       {
+        "type": "set",
+        "variable": "total",
+        "expr": [
+         "+",
+         [
+          "state",
+          "total"
+         ],
+         [
+          "step",
+          "closing",
+          "count"
+         ]
+        ]
+       }
+      ],
+      "catchSteps": [
+       {
+        "type": "rpc",
+        "stepName": "Fallback",
+        "stepNameExpr": "Fallback",
+        "rpcName": "emailSend",
+        "outputVar": "fallback",
+        "inputs": {
+         "to": {
+          "from": "input",
+          "path": "owner"
+         },
+         "body": {
+          "from": "item",
+          "path": "message"
+         }
+        },
+        "inputExpr": [
+         "obj",
+         [
+          "to",
+          [
+           "data",
+           "owner"
+          ]
+         ],
+         [
+          "body",
+          [
+           "item",
+           "e",
+           "message"
+          ]
+         ]
+        ]
+       },
+       {
+        "type": "set",
+        "variable": "total",
+        "expr": [
+         "+",
+         [
+          "state",
+          "total"
+         ],
+         [
+          "step",
+          "fallback",
+          "count"
+         ]
+        ]
+       }
+      ],
+      "errorVar": "e"
+     },
+     {
+      "type": "return",
+      "outputs": {
+       "total": {
+        "from": "stateVar",
+        "name": "total"
+       }
+      },
+      "outputExpr": [
+       "obj",
+       [
+        "total",
+        [
+         "state",
+         "total"
+        ]
+       ]
+      ]
+     }
+    ],
+    "context": {
+     "total": {
+      "type": "number",
+      "default": 0
+     }
+    },
+    "dsl": true
+   },
+   "parallelArms": {
+    "pikkuFuncId": "parallelArms",
+    "name": "parallelArms",
+    "steps": [
+     {
+      "type": "fanout",
+      "sourceVar": "data.channels",
+      "itemVar": "channel",
+      "mode": "parallel",
+      "body": [
+       {
+        "type": "switch",
+        "expression": "channel",
+        "expr": [
+         "item",
+         "channel"
+        ],
+        "cases": [
+         {
+          "value": "email",
+          "steps": [
+           {
+            "type": "rpc",
+            "stepName": "Email",
+            "stepNameExpr": "Email",
+            "rpcName": "emailSend",
+            "inputs": {
+             "to": {
+              "from": "input",
+              "path": "owner"
+             }
+            },
+            "inputExpr": [
+             "obj",
+             [
+              "to",
+              [
+               "data",
+               "owner"
+              ]
+             ]
+            ]
+           }
+          ]
+         },
+         {
+          "value": "sms",
+          "steps": [
+           {
+            "type": "rpc",
+            "stepName": "SMS",
+            "stepNameExpr": "SMS",
+            "rpcName": "emailSend",
+            "outputVar": "sms",
+            "inputs": {
+             "to": {
+              "from": "input",
+              "path": "owner"
+             },
+             "body": {
+              "from": "literal",
+              "value": "sms"
+             }
+            },
+            "inputExpr": [
+             "obj",
+             [
+              "to",
+              [
+               "data",
+               "owner"
+              ]
+             ],
+             [
+              "body",
+              "sms"
+             ]
+            ]
+           }
+          ]
+         }
+        ],
+        "defaultSteps": []
+       }
+      ],
+      "sourceExpr": [
+       "data",
+       "channels"
+      ],
+      "resultVar": "sms",
+      "after": [
+       {
+        "type": "set",
+        "variable": "handled",
+        "expr": [
+         "+",
+         [
+          "state",
+          "handled"
+         ],
+         1
+        ]
+       }
+      ]
+     },
+     {
+      "type": "fanout",
+      "sourceVar": "data.items",
+      "itemVar": "item",
+      "mode": "parallel",
+      "body": [
+       {
+        "type": "branch",
+        "branches": [
+         {
+          "condition": {
+           "type": "simple",
+           "expression": "item.big"
+          },
+          "conditionExpr": [
+           "item",
+           "item",
+           "big"
+          ],
+          "steps": [
+           {
+            "type": "rpc",
+            "stepName": "Big ${item.id}",
+            "stepNameExpr": [
+             "tpl",
+             "Big ",
+             [
+              "item",
+              "item",
+              "id"
+             ],
+             ""
+            ],
+            "rpcName": "emailSend",
+            "outputVar": "sent",
+            "inputs": {
+             "to": {
+              "from": "item",
+              "path": "id"
+             }
+            },
+            "inputExpr": [
+             "obj",
+             [
+              "to",
+              [
+               "item",
+               "item",
+               "id"
+              ]
+             ]
+            ]
+           }
+          ]
+         },
+         {
+          "condition": {
+           "type": "simple",
+           "expression": "item.small"
+          },
+          "conditionExpr": [
+           "item",
+           "item",
+           "small"
+          ],
+          "steps": [
+           {
+            "type": "rpc",
+            "stepName": "Small ${item.id}",
+            "stepNameExpr": [
+             "tpl",
+             "Small ",
+             [
+              "item",
+              "item",
+              "id"
+             ],
+             ""
+            ],
+            "rpcName": "emailSend",
+            "outputVar": "sent",
+            "inputs": {
+             "to": {
+              "from": "item",
+              "path": "id"
+             }
+            },
+            "inputExpr": [
+             "obj",
+             [
+              "to",
+              [
+               "item",
+               "item",
+               "id"
+              ]
+             ]
+            ]
+           }
+          ]
+         }
+        ]
+       }
+      ],
+      "sourceExpr": [
+       "data",
+       "items"
+      ],
+      "resultVar": "sent"
+     },
+     {
+      "type": "return",
+      "outputs": {
+       "handled": {
+        "from": "stateVar",
+        "name": "handled"
+       }
+      },
+      "outputExpr": [
+       "obj",
+       [
+        "handled",
+        [
+         "state",
+         "handled"
+        ]
+       ]
+      ]
+     }
+    ],
+    "context": {
+     "handled": {
+      "type": "number",
+      "default": 0
+     }
+    },
+    "dsl": true
    }
   },
   "files": [
@@ -941,6 +1536,20 @@
     {
      "path": "<root>/wf.ts",
      "exportedName": "chargeWithRecovery"
+    }
+   ],
+   [
+    "blockDeclarations",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "blockDeclarations"
+    }
+   ],
+   [
+    "parallelArms",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "parallelArms"
     }
    ]
   ],
@@ -1925,6 +2534,637 @@
      "step_0"
     ],
     "graphHash": "249d96b8af3a",
+    "deterministic": false
+   },
+   "blockDeclarations": {
+    "name": "blockDeclarations",
+    "pikkuFuncId": "blockDeclarations",
+    "source": "dsl",
+    "context": {
+     "total": {
+      "type": "number",
+      "default": 0
+     }
+    },
+    "nodes": {
+     "step_0": {
+      "nodeId": "step_0",
+      "flow": "fanout",
+      "sourceVar": "data.items",
+      "itemVar": "item",
+      "mode": "sequential",
+      "childEntry": "step_0_item_0",
+      "sourceExpr": [
+       "data",
+       "items"
+      ],
+      "next": "step_1"
+     },
+     "step_0_item_0": {
+      "nodeId": "step_0_item_0",
+      "flow": "set",
+      "variable": "tries",
+      "value": 0,
+      "expr": 0,
+      "next": "step_0_item_1"
+     },
+     "step_0_item_1": {
+      "nodeId": "step_0_item_1",
+      "flow": "set",
+      "variable": "label",
+      "expression": "`item ${item.id}`",
+      "expr": [
+       "tpl",
+       "item ",
+       [
+        "item",
+        "item",
+        "id"
+       ],
+       ""
+      ],
+      "next": "Send ${item.id}"
+     },
+     "Send ${item.id}": {
+      "nodeId": "Send ${item.id}",
+      "rpcName": "emailSend",
+      "stepName": "Send ${item.id}",
+      "stepNameExpr": [
+       "tpl",
+       "Send ",
+       [
+        "item",
+        "item",
+        "id"
+       ],
+       ""
+      ],
+      "next": "step_0_item_3",
+      "input": {
+       "to": {
+        "$ref": "$item",
+        "path": "id"
+       },
+       "body": {
+        "$state": "label"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        [
+         "item",
+         "item",
+         "id"
+        ]
+       ],
+       [
+        "body",
+        [
+         "state",
+         "label"
+        ]
+       ]
+      ],
+      "outputVar": "sent",
+      "stepHash": "4a889dab0049"
+     },
+     "step_0_item_3": {
+      "nodeId": "step_0_item_3",
+      "flow": "set",
+      "variable": "tries",
+      "expr": [
+       "+",
+       [
+        "state",
+        "tries"
+       ],
+       1
+      ],
+      "next": "step_0_item_4"
+     },
+     "step_0_item_4": {
+      "nodeId": "step_0_item_4",
+      "flow": "set",
+      "variable": "total",
+      "expr": [
+       "+",
+       [
+        "state",
+        "total"
+       ],
+       [
+        "state",
+        "tries"
+       ]
+      ],
+      "next": "step_0_item_5"
+     },
+     "step_0_item_5": {
+      "nodeId": "step_0_item_5",
+      "flow": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "sent.ok"
+        },
+        "conditionExpr": [
+         "step",
+         "sent",
+         "ok"
+        ],
+        "entry": "Receipt ${item.id}"
+       }
+      ],
+      "elseEntry": "Retry ${item.id}"
+     },
+     "Receipt ${item.id}": {
+      "nodeId": "Receipt ${item.id}",
+      "rpcName": "emailSend",
+      "stepName": "Receipt ${item.id}",
+      "stepNameExpr": [
+       "tpl",
+       "Receipt ",
+       [
+        "item",
+        "item",
+        "id"
+       ],
+       ""
+      ],
+      "next": "step_0_item_5_branch0_1",
+      "input": {
+       "to": {
+        "$ref": "$item",
+        "path": "id"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        [
+         "item",
+         "item",
+         "id"
+        ]
+       ]
+      ],
+      "outputVar": "receipt",
+      "stepHash": "026127898220"
+     },
+     "step_0_item_5_branch0_1": {
+      "nodeId": "step_0_item_5_branch0_1",
+      "flow": "set",
+      "variable": "total",
+      "expr": [
+       "+",
+       [
+        "state",
+        "total"
+       ],
+       [
+        "step",
+        "receipt",
+        "count"
+       ]
+      ]
+     },
+     "Retry ${item.id}": {
+      "nodeId": "Retry ${item.id}",
+      "rpcName": "emailSend",
+      "stepName": "Retry ${item.id}",
+      "stepNameExpr": [
+       "tpl",
+       "Retry ",
+       [
+        "item",
+        "item",
+        "id"
+       ],
+       ""
+      ],
+      "next": "step_0_item_5_else_1",
+      "input": {
+       "to": {
+        "$ref": "$item",
+        "path": "id"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        [
+         "item",
+         "item",
+         "id"
+        ]
+       ]
+      ],
+      "outputVar": "receipt",
+      "stepHash": "043af99d06c2"
+     },
+     "step_0_item_5_else_1": {
+      "nodeId": "step_0_item_5_else_1",
+      "flow": "set",
+      "variable": "total",
+      "expr": [
+       "+",
+       [
+        "state",
+        "total"
+       ],
+       [
+        "step",
+        "receipt",
+        "count"
+       ]
+      ]
+     },
+     "step_1": {
+      "nodeId": "step_1",
+      "flow": "try",
+      "tryEntry": "Close",
+      "catchEntry": "Fallback",
+      "errorVar": "e",
+      "next": "step_2"
+     },
+     "Close": {
+      "nodeId": "Close",
+      "rpcName": "emailSend",
+      "stepName": "Close",
+      "stepNameExpr": "Close",
+      "next": "step_1_try_1",
+      "input": {
+       "to": {
+        "$ref": "trigger",
+        "path": "owner"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        [
+         "data",
+         "owner"
+        ]
+       ]
+      ],
+      "outputVar": "closing",
+      "stepHash": "1efc3ba6799c"
+     },
+     "step_1_try_1": {
+      "nodeId": "step_1_try_1",
+      "flow": "set",
+      "variable": "total",
+      "expr": [
+       "+",
+       [
+        "state",
+        "total"
+       ],
+       [
+        "step",
+        "closing",
+        "count"
+       ]
+      ],
+      "next": "step_2"
+     },
+     "Fallback": {
+      "nodeId": "Fallback",
+      "rpcName": "emailSend",
+      "stepName": "Fallback",
+      "stepNameExpr": "Fallback",
+      "next": "step_1_catch_1",
+      "input": {
+       "to": {
+        "$ref": "trigger",
+        "path": "owner"
+       },
+       "body": {
+        "$ref": "$item",
+        "path": "message"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        [
+         "data",
+         "owner"
+        ]
+       ],
+       [
+        "body",
+        [
+         "item",
+         "e",
+         "message"
+        ]
+       ]
+      ],
+      "outputVar": "fallback",
+      "stepHash": "4e1c08124643"
+     },
+     "step_1_catch_1": {
+      "nodeId": "step_1_catch_1",
+      "flow": "set",
+      "variable": "total",
+      "expr": [
+       "+",
+       [
+        "state",
+        "total"
+       ],
+       [
+        "step",
+        "fallback",
+        "count"
+       ]
+      ],
+      "next": "step_2"
+     },
+     "step_2": {
+      "nodeId": "step_2",
+      "flow": "return",
+      "outputs": {
+       "total": {
+        "from": "stateVar",
+        "name": "total"
+       }
+      },
+      "outputExpr": [
+       "obj",
+       [
+        "total",
+        [
+         "state",
+         "total"
+        ]
+       ]
+      ]
+     }
+    },
+    "entryNodeIds": [
+     "step_0"
+    ],
+    "graphHash": "b2cf8162b7b5",
+    "deterministic": false
+   },
+   "parallelArms": {
+    "name": "parallelArms",
+    "pikkuFuncId": "parallelArms",
+    "source": "dsl",
+    "context": {
+     "handled": {
+      "type": "number",
+      "default": 0
+     }
+    },
+    "nodes": {
+     "step_0": {
+      "nodeId": "step_0",
+      "flow": "fanout",
+      "sourceVar": "data.channels",
+      "itemVar": "channel",
+      "mode": "parallel",
+      "childEntry": "step_0_item_0",
+      "sourceExpr": [
+       "data",
+       "channels"
+      ],
+      "resultVar": "sms",
+      "after": [
+       {
+        "nodeId": "step_0_after0",
+        "flow": "set",
+        "variable": "handled",
+        "expr": [
+         "+",
+         [
+          "state",
+          "handled"
+         ],
+         1
+        ]
+       }
+      ],
+      "next": "step_1"
+     },
+     "step_0_item_0": {
+      "nodeId": "step_0_item_0",
+      "flow": "switch",
+      "expression": "channel",
+      "expr": [
+       "item",
+       "channel"
+      ],
+      "cases": [
+       {
+        "value": "email",
+        "entry": "Email"
+       },
+       {
+        "value": "sms",
+        "entry": "SMS"
+       }
+      ]
+     },
+     "Email": {
+      "nodeId": "Email",
+      "rpcName": "emailSend",
+      "stepName": "Email",
+      "stepNameExpr": "Email",
+      "input": {
+       "to": {
+        "$ref": "trigger",
+        "path": "owner"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        [
+         "data",
+         "owner"
+        ]
+       ]
+      ],
+      "stepHash": "17507dcf8457"
+     },
+     "SMS": {
+      "nodeId": "SMS",
+      "rpcName": "emailSend",
+      "stepName": "SMS",
+      "stepNameExpr": "SMS",
+      "input": {
+       "to": {
+        "$ref": "trigger",
+        "path": "owner"
+       },
+       "body": "sms"
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        [
+         "data",
+         "owner"
+        ]
+       ],
+       [
+        "body",
+        "sms"
+       ]
+      ],
+      "outputVar": "sms",
+      "stepHash": "1ed592ee5e0a"
+     },
+     "step_1": {
+      "nodeId": "step_1",
+      "flow": "fanout",
+      "sourceVar": "data.items",
+      "itemVar": "item",
+      "mode": "parallel",
+      "childEntry": "step_1_item_0",
+      "sourceExpr": [
+       "data",
+       "items"
+      ],
+      "resultVar": "sent",
+      "next": "step_2"
+     },
+     "step_1_item_0": {
+      "nodeId": "step_1_item_0",
+      "flow": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "item.big"
+        },
+        "conditionExpr": [
+         "item",
+         "item",
+         "big"
+        ],
+        "entry": "Big ${item.id}"
+       },
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "item.small"
+        },
+        "conditionExpr": [
+         "item",
+         "item",
+         "small"
+        ],
+        "entry": "Small ${item.id}"
+       }
+      ]
+     },
+     "Big ${item.id}": {
+      "nodeId": "Big ${item.id}",
+      "rpcName": "emailSend",
+      "stepName": "Big ${item.id}",
+      "stepNameExpr": [
+       "tpl",
+       "Big ",
+       [
+        "item",
+        "item",
+        "id"
+       ],
+       ""
+      ],
+      "input": {
+       "to": {
+        "$ref": "$item",
+        "path": "id"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        [
+         "item",
+         "item",
+         "id"
+        ]
+       ]
+      ],
+      "outputVar": "sent",
+      "stepHash": "6ce286dd12e5"
+     },
+     "Small ${item.id}": {
+      "nodeId": "Small ${item.id}",
+      "rpcName": "emailSend",
+      "stepName": "Small ${item.id}",
+      "stepNameExpr": [
+       "tpl",
+       "Small ",
+       [
+        "item",
+        "item",
+        "id"
+       ],
+       ""
+      ],
+      "input": {
+       "to": {
+        "$ref": "$item",
+        "path": "id"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        [
+         "item",
+         "item",
+         "id"
+        ]
+       ]
+      ],
+      "outputVar": "sent",
+      "stepHash": "104c89359342"
+     },
+     "step_2": {
+      "nodeId": "step_2",
+      "flow": "return",
+      "outputs": {
+       "handled": {
+        "from": "stateVar",
+        "name": "handled"
+       }
+      },
+      "outputExpr": [
+       "obj",
+       [
+        "handled",
+        [
+         "state",
+         "handled"
+        ]
+       ]
+      ]
+     }
+    },
+    "entryNodeIds": [
+     "step_0"
+    ],
+    "graphHash": "240c7340c24e",
     "deterministic": false
    }
   },
