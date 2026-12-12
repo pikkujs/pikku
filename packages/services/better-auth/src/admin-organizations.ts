@@ -1,3 +1,4 @@
+import { callAuthApi } from './auth-errors.js'
 import {
   BadRequestError,
   ConflictError,
@@ -31,6 +32,32 @@ const context = async (auth: AuthGetter) => {
   return ctx
 }
 
+/** The role that owns an organization: the plugin's `creatorRole`, `owner` by default. */
+const ownerRole = (ctx: any): string => orgOptions(ctx).creatorRole ?? 'owner'
+
+/** The roles an organization can hand out: the built-in three plus any the plugin was given. */
+const knownRoles = (ctx: any): Set<string> =>
+  new Set([
+    'owner',
+    'admin',
+    'member',
+    ...Object.keys(orgOptions(ctx).roles ?? {}),
+  ])
+
+const assertRoles = (ctx: any, role: string) => {
+  const unknown = role
+    .split(',')
+    .map((r) => r.trim())
+    .filter((r) => !knownRoles(ctx).has(r))
+  if (!role.trim() || unknown.length) {
+    throw new BadRequestError(
+      unknown.length
+        ? `Unknown role: ${unknown.join(', ')}. This organization has: ${[...knownRoles(ctx)].join(', ')}`
+        : 'A role is required'
+    )
+  }
+}
+
 const orgOptions = (ctx: any): any =>
   (ctx.options?.plugins ?? []).find((p: any) => p?.id === 'organization')
     ?.options ?? {}
@@ -49,11 +76,14 @@ const requireOrganization = async (ctx: any, organizationId: string) => {
   return org
 }
 
+/** What better-auth enforces when `membershipLimit` is not configured. */
+const BETTER_AUTH_MEMBER_LIMIT = 100
+
 /** The effective limit for one organization: its own, else the plugin's number or function. */
 export const effectiveMemberLimit = async (
   ctx: any,
   organization: any
-): Promise<number | null> => {
+): Promise<number> => {
   const own = readOrganizationMemberLimit(organization.metadata)
   if (own !== null) {
     return own
@@ -64,20 +94,20 @@ export const effectiveMemberLimit = async (
   }
   if (typeof configured === 'function') {
     const value = await configured(undefined, organization)
-    return typeof value === 'number' ? value : null
+    return typeof value === 'number' ? value : BETTER_AUTH_MEMBER_LIMIT
   }
-  return null
+  return BETTER_AUTH_MEMBER_LIMIT
 }
 
 /** The limit organizations without their own get, if the plugin was configured with one. */
-export const defaultMemberLimit = (ctx: any): number | null => {
+export const defaultMemberLimit = (ctx: any): number => {
   const configured = orgOptions(ctx).membershipLimit
   if (typeof configured === 'number') {
     return configured
   }
   return typeof configured?.defaultLimit === 'number'
     ? configured.defaultLimit
-    : null
+    : BETTER_AUTH_MEMBER_LIMIT
 }
 
 /** Creates an organization owned by `ownerId`, through the plugin so its owner member and defaults are made. */
@@ -92,11 +122,12 @@ export const createAuthOrganization = async (
   if (await one(ctx, 'organization', 'slug', slug)) {
     throw new ConflictError('That slug is taken')
   }
-  const created = await (
-    await auth!()
-  ).api.createOrganization({
-    body: { name, slug, userId: ownerId },
-  } as any)
+  const instance = await auth!()
+  const created = await callAuthApi(() =>
+    instance.api.createOrganization({
+      body: { name, slug, userId: ownerId },
+    } as any)
+  )
   return (created as any).id
 }
 
@@ -105,7 +136,7 @@ const lastOwnerGuard = async (
   organizationId: string,
   member: any
 ) => {
-  if (!String(member.role).split(',').includes('owner')) {
+  if (!String(member.role).split(',').includes(ownerRole(ctx))) {
     return
   }
   const members = await ctx.adapter.findMany({
@@ -114,7 +145,7 @@ const lastOwnerGuard = async (
     limit: 10000,
   })
   const owners = members.filter((m: any) =>
-    String(m.role).split(',').includes('owner')
+    String(m.role).split(',').includes(ownerRole(ctx))
   )
   if (owners.length <= 1) {
     throw new ConflictError('An organization needs at least one owner')
@@ -145,11 +176,9 @@ export const setAuthOrganizationMemberRole = async (
   }: { organizationId: string; userId: string; role: string }
 ): Promise<void> => {
   const ctx = await context(auth)
-  if (!role.trim()) {
-    throw new BadRequestError('A role is required')
-  }
+  assertRoles(ctx, role)
   const member = await findMember(ctx, organizationId, userId)
-  if (!role.split(',').includes('owner')) {
+  if (!role.split(',').includes(ownerRole(ctx))) {
     await lastOwnerGuard(ctx, organizationId, member)
   }
   await ctx.adapter.update({
@@ -258,6 +287,10 @@ export const inviteToAuthOrganization = async (
   }: { organizationId: string; email: string; role: string; teamId?: string }
 ): Promise<{ invitationId: string; emailSent: boolean }> => {
   const ctx = await context(auth)
+  assertRoles(ctx, role)
+  if (teamId) {
+    requireTeams(ctx)
+  }
   const organization = await requireOrganization(ctx, organizationId)
   const normalized = email.trim().toLowerCase()
   const members = await ctx.adapter.findMany({
@@ -267,7 +300,7 @@ export const inviteToAuthOrganization = async (
     sortBy: { field: 'createdAt', direction: 'asc' },
   })
   const limit = await effectiveMemberLimit(ctx, organization)
-  if (limit !== null && members.length >= limit) {
+  if (members.length >= limit) {
     throw new ConflictError(
       `${organization.name} is full: it already has ${members.length} of ${limit} members`
     )
@@ -291,8 +324,9 @@ export const inviteToAuthOrganization = async (
     }
   }
   const owner =
-    members.find((m: any) => String(m.role).split(',').includes('owner')) ??
-    members[0]
+    members.find((m: any) =>
+      String(m.role).split(',').includes(ownerRole(ctx))
+    ) ?? members[0]
   if (!owner) {
     throw new BadRequestError(
       'The organization has no members to send the invitation from'
@@ -476,15 +510,57 @@ export const addAuthTeamMember = async (
   if (already) {
     return
   }
-  await ctx.adapter.create({
-    model: 'teamMember',
-    data: {
-      teamId,
-      userId,
-      membershipKey: await membershipKey(teamId, userId),
-      createdAt: new Date(),
-    },
-  })
+  const configured = orgOptions(ctx).teams?.maximumMembersPerTeam
+  const maximum =
+    typeof configured === 'function'
+      ? await configured({ teamId, organizationId: team.organizationId })
+      : configured
+  const full = async () =>
+    typeof maximum === 'number' &&
+    (await count(ctx, 'teamMember', [{ field: 'teamId', value: teamId }])) >=
+      maximum
+  if (await full()) {
+    throw new ConflictError('That team is full')
+  }
+  try {
+    await ctx.adapter.create({
+      model: 'teamMember',
+      data: {
+        teamId,
+        userId,
+        membershipKey: await membershipKey(teamId, userId),
+        createdAt: new Date(),
+      },
+    })
+  } catch (error) {
+    // A concurrent add of the same person hits the unique key: they are in, which is the goal.
+    if (
+      await count(ctx, 'teamMember', [
+        { field: 'teamId', value: teamId },
+        { field: 'userId', value: userId },
+      ])
+    ) {
+      return
+    }
+    throw error
+  }
+  // Two adds racing past the check above can overshoot; the later one backs out.
+  if (typeof maximum === 'number') {
+    const total = await count(ctx, 'teamMember', [
+      { field: 'teamId', value: teamId },
+    ])
+    if (total > maximum) {
+      await ctx.adapter.deleteMany({
+        model: 'teamMember',
+        where: [
+          { field: 'teamId', value: teamId },
+          { field: 'userId', value: userId },
+        ],
+      })
+      await syncTeamCount(ctx, teamId)
+      throw new ConflictError('That team is full')
+    }
+  }
   await syncTeamCount(ctx, teamId)
 }
 

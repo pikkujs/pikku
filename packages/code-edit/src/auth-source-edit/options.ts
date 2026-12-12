@@ -58,7 +58,13 @@ export const AUTH_PLUGIN_OPTIONS: Record<string, AuthOption[]> = {
       choices: ['owner', 'admin'],
     },
     { path: 'invitationExpiresIn', kind: 'seconds', default: 172800, min: 1 },
-    { path: 'membershipLimit', kind: 'number', default: 100, min: 1 },
+    {
+      path: 'membershipLimit',
+      kind: 'number',
+      default: 100,
+      min: 1,
+      template: 'organizationMemberLimit({ default: $value })',
+    },
   ],
   'api-key': [
     {

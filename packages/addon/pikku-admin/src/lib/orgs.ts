@@ -1,4 +1,4 @@
-import { effectiveMemberLimit, defaultMemberLimit } from '@pikku/better-auth'
+import { effectiveMemberLimit } from '@pikku/better-auth'
 import { pluginIds, safeFindMany, toIso } from './people.js'
 
 export const orgContext = async (auth: any) => {
@@ -93,7 +93,6 @@ export const organizationCore = (
 
 export const limitsFor = async (ctx: any, org: any) => {
   const effective = await effectiveMemberLimit(ctx, org)
-  const fallback = defaultMemberLimit(ctx)
   let own = false
   try {
     const raw =

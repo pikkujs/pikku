@@ -89,7 +89,6 @@ export const getSignInSetup = pikkuFunc({
       const org = pluginOptions(ctx, 'organization') ?? {}
       organizations = {
         teams: Boolean(org.teams?.enabled),
-        defaultMemberLimit: policy.organizations?.defaultMemberLimit,
       }
     }
 

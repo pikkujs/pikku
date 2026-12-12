@@ -13,6 +13,11 @@ import {
 const fixture = (name: string) =>
   readFileSync(new URL(`./fixtures/${name}.txt`, import.meta.url), 'utf8')
 
+/** Every edited output must still be valid TypeScript. */
+const parses = (source: string) => {
+  new Bun.Transpiler({ loader: 'ts' }).transformSync(source)
+}
+
 const probe = fixture('probe-auth.ts')
 const starter = fixture('starter-auth.ts')
 
@@ -190,55 +195,71 @@ export const auth = pikkuBetterAuth(async ({ secrets }) => {
 })
 
 describe('setAuthPluginOption', () => {
-  test('changes an existing option, idempotently', () => {
+  test('sets a known setting with a plain value, idempotently', () => {
     const first = ok(
       setAuthPluginOption(
         probe,
         'twoFactor',
-        ['accountLockout'],
-        '{ enabled: true, maxFailedAttempts: 3, durationSeconds: 60 }'
+        'accountLockout.maxFailedAttempts',
+        3
       )
     )
     assert.equal(first.changed, true)
     assert.match(first.source, /maxFailedAttempts: 3/)
-    const second = ok(
+    const again = ok(
       setAuthPluginOption(
         first.source,
         'twoFactor',
-        'accountLockout',
-        '{ enabled: true, maxFailedAttempts: 3, durationSeconds: 60 }'
+        ['accountLockout', 'maxFailedAttempts'],
+        3
       )
     )
-    assert.equal(second.changed, false)
+    assert.equal(again.changed, false)
   })
 
-  test('adds a missing option, including nested ones', () => {
+  test('fills a template setting from the recipe', () => {
     const r = ok(
-      setAuthPluginOption(probe, 'organization', ['membershipLimit'], '25')
+      setAuthPluginOption(probe, 'organization', 'membershipLimit', 25)
     )
-    assert.match(r.source, /membershipLimit: 25/)
-    const nested = ok(
-      setAuthPluginOption(probe, 'twoFactor', ['otpOptions', 'digits'], '8')
+    assert.match(
+      r.source,
+      /membershipLimit: organizationMemberLimit\(\{ default: 25 \}\)/
     )
-    assert.match(nested.source, /digits: 8/)
-    assert.deepEqual(names(nested.source), names(probe))
+    const again = ok(
+      setAuthPluginOption(r.source, 'organization', 'membershipLimit', 40)
+    )
+    assert.match(again.source, /organizationMemberLimit\(\{ default: 40 \}\)/)
+    const read: any = readAuthOptions(
+      again.source,
+      { plugin: 'organization' },
+      ['membershipLimit']
+    )
+    assert.equal(read.values.membershipLimit.value, 40)
+    parses(again.source)
   })
 
-  test('fills in the options of a plugin called with none', () => {
-    const r = ok(setAuthPluginOption(probe, 'pikkuBan', ['message'], "'Nope'"))
-    assert.match(r.source, /pikkuBan\(\{ message: 'Nope' \}\)/)
-  })
-
-  test('refuses options that are not an object literal, and unknown plugins', () => {
-    const source = `export const auth = pikkuBetterAuth(async () => betterAuth({ plugins: [ organization(opts) ] }))`
-    const r: any = setAuthPluginOption(
-      source,
-      'organization',
-      ['membershipLimit'],
-      '5'
+  test('refuses what is not a known setting, and names that are not names', () => {
+    const unknown: any = setAuthPluginOption(
+      probe,
+      'twoFactor',
+      'otpOptions.digits',
+      8
     )
-    assert.equal(r.reason, 'options-not-object')
-    const none: any = setAuthPluginOption(source, 'jwt', ['x'], '1')
+    assert.equal(unknown.reason, 'unknown-option')
+    const injected: any = setAuthPluginOption(
+      probe,
+      'twoFactor',
+      'issuer: (process.exit(), 1), x',
+      'a'
+    )
+    assert.equal(injected.reason, 'unknown-option')
+    const injectedCore: any = setAuthOptions(
+      probe,
+      {},
+      { 'rateLimit.max, evil': 1 }
+    )
+    assert.equal(injectedCore.reason, 'unknown-option')
+    const none: any = setAuthPluginOption(starter, 'passkey', 'rpName', 'x')
     assert.equal(none.reason, 'not-found')
   })
 })
@@ -312,13 +333,16 @@ describe('readAuthOptions and setAuthOptions', () => {
 
   test('changes a plugin option and creates one on a plugin called with none', () => {
     const r: any = setAuthPluginTarget()
-    assert.match(r.source, /membershipLimit: 25/)
+    assert.match(
+      r.source,
+      /membershipLimit: organizationMemberLimit\(\{ default: 25 \}\)/
+    )
     const ban: any = setAuthOptions(
       probe,
       { plugin: 'pikkuBan' },
       { message: 'Nope' }
     )
-    assert.match(ban.source, /pikkuBan\(\{ message: 'Nope' \}\)/)
+    assert.equal(ban.reason, 'unknown-option')
     const lock: any = setAuthOptions(
       probe,
       { plugin: 'twoFactor' },
@@ -354,8 +378,8 @@ describe('readAuthOptions and setAuthOptions', () => {
     const inner: any = setAuthOptions(source, {}, { 'session.expiresIn': 5 })
     assert.equal(inner.reason, 'options-not-object')
     const noPlugin: any = setAuthOptions(
-      probe,
-      { plugin: 'passkeyX' },
+      starter,
+      { plugin: 'passkey' },
       { rpName: 'x' }
     )
     assert.equal(noPlugin.reason, 'not-found')
@@ -372,5 +396,68 @@ describe('readAuthOptions and setAuthOptions', () => {
       read(r.source, {}, ['trustedOrigins']).trustedOrigins.value,
       ['https://a.example', "https://b's.example"]
     )
+  })
+})
+
+describe('edits keep the file valid', () => {
+  test('a trailing comment after the last entry keeps its comma before the comment', () => {
+    const source = `export const a = pikkuBetterAuth(async () => betterAuth({
+  plugins: [
+    username() // keep me
+  ],
+}))
+`
+    const on = ok(setAuthPlugin(source, AUTH_PLUGIN_RECIPES['bearer'], true))
+    assert.match(on.source, /username\(\),? \/\/ keep me/)
+    assert.ok(!on.source.includes('// keep me,'))
+    parses(on.source)
+    assert.deepEqual(names(on.source), ['username', 'bearer'])
+  })
+
+  test('strings with line separators and carriage returns are escaped', () => {
+    const value = "a\r\nb\u2028c\u2029d'e\\f"
+    const r: any = setAuthOptions(
+      probe,
+      { plugin: 'twoFactor' },
+      { issuer: value }
+    )
+    assert.equal(r.ok, true, JSON.stringify(r))
+    parses(r.source)
+    const back: any = readAuthOptions(r.source, { plugin: 'twoFactor' }, [
+      'issuer',
+    ])
+    assert.equal(back.values.issuer.value, value)
+  })
+
+  test('every on, off and option edit of the probe file still parses', () => {
+    for (const recipe of Object.values(AUTH_PLUGIN_RECIPES)) {
+      const off = ok(setAuthPlugin(probe, recipe, false))
+      parses(off.source)
+      parses(ok(setAuthPlugin(off.source, recipe, true)).source)
+      parses(ok(setAuthPlugin(starter, recipe, true)).source)
+    }
+    parses(
+      (
+        setAuthOptions(
+          probe,
+          {},
+          { 'session.expiresIn': 5, 'rateLimit.max': 9 }
+        ) as any
+      ).source
+    )
+  })
+
+  test('turning a plugin off removes every duplicate entry', () => {
+    const source = `export const a = pikkuBetterAuth(async () => betterAuth({
+  plugins: [
+    bearer(),
+    username(),
+    bearer(),
+  ],
+}))
+`
+    const off = ok(setAuthPlugin(source, AUTH_PLUGIN_RECIPES['bearer'], false))
+    assert.deepEqual(names(off.source), ['username'])
+    parses(off.source)
   })
 })

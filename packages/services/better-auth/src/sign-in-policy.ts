@@ -14,7 +14,6 @@ export type TwoFactorRequirement = 'none' | 'everyone' | { roles: string[] }
 /** An application's sign-in policy. */
 export interface SignInPolicy {
   twoFactor: { required: TwoFactorRequirement }
-  organizations?: { defaultMemberLimit?: number }
 }
 
 /** The policy of an application that has set none: nothing is required. */
@@ -67,23 +66,6 @@ export const validateSignInPolicy = (input: unknown): SignInPolicy => {
         isRecord(twoFactor) ? twoFactor.required : undefined
       ),
     },
-  }
-  const organizations = input.organizations
-  if (organizations !== undefined) {
-    if (!isRecord(organizations)) {
-      throw new BadRequestError('organizations must be an object')
-    }
-    const limit = organizations.defaultMemberLimit
-    if (limit !== undefined) {
-      if (typeof limit !== 'number' || !Number.isInteger(limit) || limit < 1) {
-        throw new BadRequestError(
-          'organizations.defaultMemberLimit must be a positive whole number'
-        )
-      }
-      policy.organizations = { defaultMemberLimit: limit }
-    } else {
-      policy.organizations = {}
-    }
   }
   return policy
 }

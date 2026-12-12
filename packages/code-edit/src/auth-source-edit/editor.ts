@@ -1,9 +1,12 @@
+import { AUTH_PLUGIN_RECIPES } from './recipes.js'
+import { CORE_AUTH_SECTIONS, type AuthOption } from './options.js'
+
 /*
  * A source editor for the `pikkuBetterAuth(...)` file: turns a better-auth
  * plugin on or off, or changes one plugin option, as a deterministic text edit.
  *
  * Dependency-free on purpose (no better-auth, no TypeScript compiler): it is
- * loaded from `@pikku/better-auth/source-edit` by tools that only have the
+ * loaded from `@pikku/code-edit/auth-source-edit` by tools that only have the
  * project's installed copy. It scans tokens — strings, template literals,
  * comments and regular expressions are skipped, brackets are matched — rather
  * than running a regex over the file, and refuses with a precise reason when the
@@ -18,6 +21,7 @@ export type EditFailureReason =
   | 'spread-entry'
   | 'options-not-object'
   | 'not-literal'
+  | 'unknown-option'
   | 'no-services-param'
   | 'not-found'
 
@@ -748,11 +752,17 @@ export const setAuthPlugin = (
       const rest = source.slice(at, eol === -1 ? source.length : eol)
       if (/^\s*(\/\/.*)?$/.test(rest) && eol !== -1 && eol < arrayClose)
         at = eol
-      edits.push({
-        start: at,
-        end: at,
-        text: `${hasComma ? '' : ','}\n${indent}${call},`,
-      })
+      if (!hasComma && at !== last.end) {
+        // The comma belongs right after the entry, not after its trailing comment.
+        edits.push({ start: last.end, end: last.end, text: ',' })
+        edits.push({ start: at, end: at, text: `\n${indent}${call},` })
+      } else {
+        edits.push({
+          start: at,
+          end: at,
+          text: `${hasComma ? '' : ','}\n${indent}${call},`,
+        })
+      }
     } else {
       edits.push({
         start: located.arrayOpen + 1,
@@ -767,6 +777,8 @@ export const setAuthPlugin = (
   }
 
   if (!present) return { ok: true, source, changed: false }
+  // More than one entry of the same plugin: take them out one at a time (each pass re-reads the file).
+  const rest = entries.filter((e) => e.factory === recipe.factory).length - 1
   // Remove the entry with its leading comments (and the line it sits on).
   let start = present.segmentStart
   // A comment on the previous element's line belongs to that element.
@@ -816,92 +828,10 @@ export const setAuthPlugin = (
       })
     }
   }
-  return { ok: true, source: applyEdits(after, importEdits), changed: true }
-}
-
-/**
- * Sets one option of a plugin's options object, e.g.
- * `setAuthPluginOption(src, 'twoFactor', ['accountLockout'], '{ enabled: true }')`.
- * Idempotent; refuses when the plugin's options are not an object literal.
- */
-export const setAuthPluginOption = (
-  source: string,
-  factory: string,
-  path: string | string[],
-  valueSource: string
-): SetAuthPluginResult => {
-  const segments = Array.isArray(path) ? path : path.split('.')
-  const located = locate(source)
-  if ('ok' in located) return located
-  const entries = entriesOf(source, located)
-  if ('ok' in entries) return entries
-  const entry = entries.find((e) => e.factory === factory)
-  if (!entry)
-    return fail(
-      'not-found',
-      `No \`${factory}(...)\` entry in the plugins array.`
-    )
-  const { code } = located
-  const callOpen = source.indexOf('(', entry.start)
-  const callClose = matchClose(source, code, callOpen)
-  const argStart = skipSpace(source, code, callOpen + 1)
-  if (argStart >= callClose) {
-    // No options yet: create the object.
-    const text = nest(segments, valueSource)
-    return {
-      ok: true,
-      source: source.slice(0, callOpen + 1) + text + source.slice(callClose),
-      changed: true,
-    }
-  }
-  if (source[argStart] !== '{') {
-    return fail(
-      'options-not-object',
-      `The options of \`${factory}(...)\` are not an object literal, so an option cannot be set in place.`
-    )
-  }
-  let open = argStart
-  let close = matchClose(source, code, open)
-  for (let depth = 0; depth < segments.length; depth++) {
-    const name = segments[depth]
-    const last = depth === segments.length - 1
-    const prop = findProperty(source, code, open, close, name)
-    if (!prop) {
-      const value = last
-        ? valueSource
-        : nest(segments.slice(depth + 1), valueSource)
-      return {
-        ok: true,
-        source: insertProperty(source, code, open, close, `${name}: ${value}`),
-        changed: true,
-      }
-    }
-    if (last) {
-      const current = source.slice(
-        skipSpace(source, code, prop.valueStart),
-        prop.valueEnd
-      )
-      if (current.trim() === valueSource.trim())
-        return { ok: true, source, changed: false }
-      const from = skipSpace(source, code, prop.valueStart)
-      return {
-        ok: true,
-        source:
-          source.slice(0, from) + valueSource + source.slice(prop.valueEnd),
-        changed: true,
-      }
-    }
-    const valueOpen = skipSpace(source, code, prop.valueStart)
-    if (source[valueOpen] !== '{') {
-      return fail(
-        'options-not-object',
-        `\`${segments.slice(0, depth + 1).join('.')}\` is not an object literal, so \`${segments.slice(depth + 1).join('.')}\` cannot be set inside it.`
-      )
-    }
-    open = valueOpen
-    close = matchClose(source, code, open)
-  }
-  return fail('not-found', 'Nothing to set.')
+  const result = applyEdits(after, importEdits)
+  return rest > 0
+    ? setAuthPlugin(result, recipe, false)
+    : { ok: true, source: result, changed: true }
 }
 
 const nest = (segments: string[], value: string): string =>
@@ -1001,7 +931,17 @@ const parseLiteral = (text: string): unknown => {
   const str =
     /^'((?:[^'\\\n]|\\.)*)'$/.exec(t) ?? /^"((?:[^"\\\n]|\\.)*)"$/.exec(t)
   if (str) {
-    return str[1].replace(/\\(.)/g, '$1')
+    return str[1].replace(/\\(u[0-9a-fA-F]{4}|.)/g, (_, c: string) =>
+      c.length === 5
+        ? String.fromCharCode(parseInt(c.slice(1), 16))
+        : c === 'n'
+          ? '\n'
+          : c === 'r'
+            ? '\r'
+            : c === 't'
+              ? '\t'
+              : c
+    )
   }
   if (t.startsWith('[') && t.endsWith(']')) {
     const code = codeMask(t)
@@ -1018,6 +958,16 @@ const parseLiteral = (text: string): unknown => {
   return NOT_LITERAL
 }
 
+const ESCAPES: Record<string, string> = {
+  '\\': '\\\\',
+  "'": "\\'",
+  '\n': '\\n',
+  '\r': '\\r',
+  '\t': '\\t',
+  '\u2028': '\\u2028',
+  '\u2029': '\\u2029',
+}
+
 /** Source text for a value: numbers, booleans, null, strings and arrays of those. */
 const toLiteral = (value: unknown): string | undefined => {
   if (value === null) return 'null'
@@ -1025,7 +975,7 @@ const toLiteral = (value: unknown): string | undefined => {
     return Number.isFinite(value) ? String(value) : undefined
   if (typeof value === 'boolean') return String(value)
   if (typeof value === 'string')
-    return `'${value.replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/\n/g, '\\n')}'`
+    return `'${value.replace(/[\\'\n\r\t\u2028\u2029]/g, (c) => ESCAPES[c])}'`
   if (Array.isArray(value)) {
     const parts = value.map(toLiteral)
     return parts.every((p) => p !== undefined)
@@ -1072,8 +1022,14 @@ export const readAuthOptions = (
       const text = source.slice(from, prop.valueEnd)
       if (depth === segments.length - 1) {
         const parsed = parseLiteral(text)
-        result =
-          parsed === NOT_LITERAL
+        const templated = optionFor(target, path)?.template
+          ? templateMatcher(optionFor(target, path)!.template!).exec(
+              text.trim()
+            )
+          : null
+        result = templated
+          ? { set: true, value: Number(templated[1]), source: text }
+          : parsed === NOT_LITERAL
             ? { set: true, source: text }
             : { set: true, value: parsed }
         break
@@ -1155,26 +1111,96 @@ export const setAuthOptions = (
 ): SetAuthOptionsResult => {
   let current = source
   for (const [path, value] of Object.entries(changes)) {
-    const step = setOne(current, target, splitPath(path), value)
+    const segments = splitPath(path)
+    const bad = segments.find((segment) => !/^[A-Za-z_$][\w$]*$/.test(segment))
+    if (bad !== undefined) {
+      return fail(
+        'unknown-option',
+        `\`${path}\` is not an option path (\`${bad}\` is not a name).`
+      )
+    }
+    const option = optionFor(target, path)
+    if (!option) {
+      return fail(
+        'unknown-option',
+        target.plugin
+          ? `\`${path}\` is not a setting of \`${target.plugin}\` that can be changed here.`
+          : `\`${path}\` is not a better-auth setting that can be changed here.`
+      )
+    }
+    const step = setOne(current, target, segments, value, option)
     if (!step.ok) return step
     current = step.source
   }
   return { ok: true, source: current, changed: current !== source }
 }
 
+/** The known setting for a path: a plugin's (by its factory name) or one of better-auth's own. */
+const optionFor = (
+  target: OptionTarget,
+  path: string
+): AuthOption | undefined => {
+  if (target.plugin) {
+    const recipe = Object.values(AUTH_PLUGIN_RECIPES).find(
+      (r) => r.factory === target.plugin
+    )
+    return recipe?.options.find((o) => o.path === path)
+  }
+  return CORE_AUTH_SECTIONS.flatMap((section) => section.options).find(
+    (o) => o.path === path
+  )
+}
+
+/** A regex matching what a `template` option looks like once written, capturing the number. */
+const templateMatcher = (template: string): RegExp =>
+  new RegExp(
+    '^' +
+      template
+        .replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+        .replace('\\$value', '(-?\\d+(?:\\.\\d+)?)')
+        .replace(/\s+/g, '\\s*') +
+      '$'
+  )
+
+/**
+ * Sets one option of a plugin, by a setting this package knows (see the
+ * recipes' `options`). The value is a plain value, written as a literal, or put
+ * into the option's `template` (`organizationMemberLimit({ default: $value })`)
+ * when it has one. `undefined` removes it. Idempotent.
+ */
+export const setAuthPluginOption = (
+  source: string,
+  factory: string,
+  path: string | string[],
+  value: unknown
+): SetAuthOptionsResult =>
+  setAuthOptions(
+    source,
+    { plugin: factory },
+    { [Array.isArray(path) ? path.join('.') : path]: value }
+  )
+
 const setOne = (
   source: string,
   target: OptionTarget,
   segments: string[],
-  value: unknown
+  value: unknown,
+  option?: AuthOption
 ): SetAuthOptionsResult => {
-  const literal = value === undefined ? undefined : toLiteral(value)
-  if (value !== undefined && literal === undefined) {
+  const plain = value === undefined ? undefined : toLiteral(value)
+  if (value !== undefined && plain === undefined) {
     return fail(
       'not-literal',
       `\`${segments.join('.')}\` was given a value that cannot be written as a literal.`
     )
   }
+  const matcher = option?.template
+    ? templateMatcher(option.template)
+    : undefined
+  const literal =
+    plain !== undefined && option?.template
+      ? option.template.replace('$value', plain)
+      : plain
   const spot = spotFor(source, target)
   if ('ok' in spot) return spot
   if (spot.kind === 'empty-call') {
@@ -1224,7 +1250,7 @@ const setOne = (
       skipSpace(source, code, leaf.prop!.valueStart),
       leaf.prop!.valueEnd
     )
-    if (parseLiteral(text) === NOT_LITERAL) {
+    if (parseLiteral(text) === NOT_LITERAL && !matcher?.test(text.trim())) {
       return fail(
         'not-literal',
         `\`${segments.join('.')}\` is set to code (\`${text.slice(0, 60)}\`), not a plain value, so it is left alone.`
@@ -1264,13 +1290,16 @@ const setOne = (
     const from = skipSpace(source, code, leaf.valueStart)
     const text = source.slice(from, leaf.valueEnd)
     const parsed = parseLiteral(text)
-    if (parsed === NOT_LITERAL) {
+    if (parsed === NOT_LITERAL && !matcher?.test(text.trim())) {
       return fail(
         'not-literal',
         `\`${segments.join('.')}\` is set to code (\`${text.slice(0, 60)}\`), not a plain value, so it is left alone.`
       )
     }
-    if (toLiteral(parsed) === literal)
+    if (
+      text.trim() === literal ||
+      (parsed !== NOT_LITERAL && toLiteral(parsed) === literal)
+    )
       return { ok: true, source, changed: false }
     return {
       ok: true,

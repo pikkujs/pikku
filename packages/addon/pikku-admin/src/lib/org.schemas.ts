@@ -36,7 +36,7 @@ export const ListOrganizationsOutput = z.object({
     nearLimit: z.number(),
     invitesWaiting: z.number(),
   }),
-  defaultMemberLimit: z.number().nullable(),
+  defaultMemberLimit: z.number(),
   teamsEnabled: z.boolean(),
 })
 
@@ -70,9 +70,9 @@ export const GetOrganizationOutput = z.object({
       inviter: Person.optional(),
     })
   ),
-  memberLimit: z.number().nullable(),
+  memberLimit: z.number(),
   memberLimitIsDefault: z.boolean(),
-  defaultMemberLimit: z.number().nullable(),
+  defaultMemberLimit: z.number(),
 })
 
 export const CreateOrganizationInput = z.object({

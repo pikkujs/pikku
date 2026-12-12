@@ -32,7 +32,12 @@ test('serializeAdminFunctions exempts the addon from secret, credential and cont
   const call = out.match(/wireAddon\(\{[\s\S]*?\n\}\)/)
   assert.ok(call)
 
-  for (const field of ['globalSecrets', 'globalCredentials', 'globalContent']) {
+  for (const field of [
+    'globalSecrets',
+    'globalVariables',
+    'globalCredentials',
+    'globalContent',
+  ]) {
     const reason = call[0].match(new RegExp(`${field}:\\s*'([^']+)'`))
     assert.ok(reason, `${field} is set`)
     assert.ok(reason[1].length > 20, `${field} has a reason`)

@@ -32,32 +32,22 @@ describe('parseSignInPolicy', () => {
 })
 
 describe('validateSignInPolicy', () => {
-  test('refuses a bad requirement or member limit', () => {
+  test('refuses a bad requirement', () => {
     assert.throws(() =>
       validateSignInPolicy({ twoFactor: { required: 'some' } })
     )
     assert.throws(() =>
       validateSignInPolicy({ twoFactor: { required: { roles: [1] } } })
     )
-    assert.throws(() =>
-      validateSignInPolicy({
-        twoFactor: { required: 'none' },
-        organizations: { defaultMemberLimit: 0 },
-      })
-    )
     assert.throws(() => validateSignInPolicy('x'))
   })
 
-  test('dedupes roles and keeps the member limit', () => {
+  test('dedupes roles', () => {
     assert.deepEqual(
       validateSignInPolicy({
         twoFactor: { required: { roles: ['a', 'a', 'b'] } },
-        organizations: { defaultMemberLimit: 25 },
       }),
-      {
-        twoFactor: { required: { roles: ['a', 'b'] } },
-        organizations: { defaultMemberLimit: 25 },
-      }
+      { twoFactor: { required: { roles: ['a', 'b'] } } }
     )
   })
 })
