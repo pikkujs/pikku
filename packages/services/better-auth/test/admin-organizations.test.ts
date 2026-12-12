@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
 import {
+  addAuthOrganizationMember,
   addAuthTeamMember,
+  deleteAuthOrganization,
+  deleteAuthTeam,
   cancelAuthInvitation,
   createAuthTeam,
   inviteToAuthOrganization,
@@ -322,5 +325,100 @@ describe('organizations', () => {
       (e) => names(e) === 'ConflictError'
     )
     assert.equal(tables.invitation.length, 0)
+  })
+})
+
+describe('deleting and adding directly', () => {
+  test('deleting an organization takes its members, teams, team memberships and invitations', async () => {
+    const { auth, tables } = setup()
+    const teamId = await createAuthTeam(auth, {
+      organizationId: 'org',
+      name: 'Ops',
+    })
+    await addAuthTeamMember(auth, { teamId, userId: 'pia' })
+    await inviteToAuthOrganization(auth, {
+      organizationId: 'org',
+      email: 'n@x.example',
+      role: 'member',
+    })
+    await deleteAuthOrganization(auth, 'org')
+    for (const model of [
+      'organization',
+      'member',
+      'team',
+      'teamMember',
+      'invitation',
+    ]) {
+      assert.equal(tables[model].length, 0, model)
+    }
+    assert.equal(tables.user.length, 3)
+    await assert.rejects(
+      deleteAuthOrganization(auth, 'org'),
+      (e) => names(e) === 'NotFoundError'
+    )
+  })
+
+  test('adding a member checks the role, existing members and the limit', async () => {
+    const { auth, tables } = setup()
+    await addAuthOrganizationMember(auth, {
+      organizationId: 'org',
+      userId: 'out',
+      role: 'admin',
+    })
+    assert.equal(tables.member.at(-1)!.role, 'admin')
+    await assert.rejects(
+      addAuthOrganizationMember(auth, {
+        organizationId: 'org',
+        userId: 'out',
+        role: 'member',
+      }),
+      (e) => names(e) === 'ConflictError'
+    )
+    await assert.rejects(
+      addAuthOrganizationMember(auth, {
+        organizationId: 'org',
+        userId: 'ghost',
+        role: 'member',
+      }),
+      (e) => names(e) === 'NotFoundError'
+    )
+    await tables.member.splice(2)
+    await assert.rejects(
+      addAuthOrganizationMember(auth, {
+        organizationId: 'org',
+        userId: 'out',
+        role: 'wizard',
+      }),
+      (e) => names(e) === 'BadRequestError'
+    )
+    await setAuthOrganizationMemberLimit(auth, {
+      organizationId: 'org',
+      limit: 2,
+    })
+    await assert.rejects(
+      addAuthOrganizationMember(auth, {
+        organizationId: 'org',
+        userId: 'out',
+        role: 'member',
+      }),
+      /is full/
+    )
+  })
+
+  test('deleting a team keeps its people in the organization', async () => {
+    const { auth, tables } = setup()
+    const teamId = await createAuthTeam(auth, {
+      organizationId: 'org',
+      name: 'Ops',
+    })
+    await addAuthTeamMember(auth, { teamId, userId: 'pia' })
+    await deleteAuthTeam(auth, teamId)
+    assert.equal(tables.team.length, 0)
+    assert.equal(tables.teamMember.length, 0)
+    assert.equal(tables.member.length, 2)
+    await assert.rejects(
+      deleteAuthTeam(auth, teamId),
+      (e) => names(e) === 'NotFoundError'
+    )
   })
 })

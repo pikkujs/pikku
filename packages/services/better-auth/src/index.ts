@@ -171,7 +171,10 @@ export {
   readOrganizationMemberLimit,
 } from './organization-member-limit.js'
 export {
+  addAuthOrganizationMember,
   addAuthTeamMember,
+  deleteAuthOrganization,
+  deleteAuthTeam,
   cancelAuthInvitation,
   createAuthOrganization,
   createAuthTeam,
