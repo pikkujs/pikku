@@ -436,7 +436,7 @@ fn workflow_fixture_matches_go(name: &str) {
     let diags: Vec<_> = res
         .diagnostics
         .iter()
-        .filter(|d| matches!(d.code.as_deref(), Some("PKU641" | "PKU643" | "PKU646" | "PKU675" | "PKU679")))
+        .filter(|d| matches!(d.code.as_deref(), Some("PKU124" | "PKU641" | "PKU643" | "PKU646" | "PKU675" | "PKU679")))
         .collect();
     assert_eq!(enc(&diags), text(&golden["diagnostics"]), "diagnostics");
 }

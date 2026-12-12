@@ -57,7 +57,7 @@ pub fn validate_dsl_node_ids(log: &mut Logger, st: &State) {
         }
         let scenario = meta.get("scenario").truthy();
         // Only a scenario has a run extension whose wire methods a graph may call.
-        if !scenario && contains_wire_call(&super::convert_dsl_to_graph::steps_of(&meta.get("steps"))) {
+        if !scenario && !calls_only_harness(&meta) && contains_wire_call(&super::convert_dsl_to_graph::steps_of(&meta.get("steps"))) {
             log.critical(
                 codes::INVALID_DSL_WORKFLOW,
                 format!("Workflow '{name}' does not conform to DSL workflow rules:\n- a workflow cannot call wire methods; only a scenario can"),
@@ -81,7 +81,7 @@ pub fn validate_dsl_node_ids(log: &mut Logger, st: &State) {
 }
 
 fn is_durable_flow(f: &str) -> bool {
-    matches!(f, "sleep" | "suspend" | "approval" | "parallel" | "fanout" | "waitFor")
+    matches!(f, "sleep" | "suspend" | "approval" | "parallel" | "fanout" | "waitFor" | "wireCall")
 }
 
 pub fn validate_single_step_workflows(log: &mut Logger, st: &State) {
@@ -185,6 +185,13 @@ mod tests {
         assert_eq!(flagged.len(), 1, "{flagged:?}");
         assert!(flagged[0].starts_with("Workflow 'oneStep'"), "{flagged:?}");
     }
+}
+
+/// The workflow is a harness workflow, whose one wire call is `runHarness`. Only
+/// the harness API compiles to a wire call besides a scenario.
+fn calls_only_harness(meta: &V) -> bool {
+    let methods = meta.get("wireMethods").items();
+    methods.len() == 1 && methods[0].is_str("runHarness")
 }
 
 /// A step, at any depth, carries a wireCall.

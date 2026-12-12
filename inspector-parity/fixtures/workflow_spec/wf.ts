@@ -1,5 +1,6 @@
 declare const pikkuWorkflowFunc: any
 declare const pikkuWorkflowComplexFunc: any
+declare const pikkuHarnessWorkflowFunc: any
 declare class WorkflowCancelledException {
   constructor(reason: string)
 }
@@ -361,3 +362,11 @@ export const removedComplex = pikkuWorkflowComplexFunc(
     })
   }
 )
+export const harnessRun = pikkuHarnessWorkflowFunc({
+  harness: 'build',
+  title: 'Build',
+  auth: false,
+})
+export const harnessRunWithoutHarness = pikkuHarnessWorkflowFunc({
+  title: 'Build',
+})

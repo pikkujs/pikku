@@ -955,6 +955,32 @@
       ]
      }
     ]
+   },
+   "harnessRun": {
+    "pikkuFuncId": "harnessRun",
+    "name": "harnessRun",
+    "steps": [
+     {
+      "type": "harnessRun",
+      "stepName": "Run the harness",
+      "returns": true,
+      "wireCall": {
+       "method": "runHarness",
+       "args": [
+        "build",
+        [
+         "data"
+        ]
+       ]
+      }
+     }
+    ],
+    "title": "Build",
+    "expose": null,
+    "auth": false,
+    "wireMethods": [
+     "runHarness"
+    ]
    }
   },
   "files": [
@@ -1250,6 +1276,20 @@
     {
      "path": "<root>/wf.ts",
      "exportedName": "okThrowError"
+    }
+   ],
+   [
+    "harnessRun",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "harnessRun"
+    }
+   ],
+   [
+    "harnessRunWithoutHarness",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "harnessRunWithoutHarness"
     }
    ]
   ],
@@ -2277,6 +2317,36 @@
       "stepName": "a"
      }
     ]
+   },
+   "harnessRun": {
+    "name": "harnessRun",
+    "pikkuFuncId": "harnessRun",
+    "source": "dsl",
+    "title": "Build",
+    "auth": false,
+    "wireMethods": [
+     "runHarness"
+    ],
+    "nodes": {
+     "Run the harness": {
+      "nodeId": "Run the harness",
+      "flow": "wireCall",
+      "method": "runHarness",
+      "stepName": "Run the harness",
+      "args": [
+       "build",
+       [
+        "data"
+       ]
+      ],
+      "returns": true
+     }
+    },
+    "entryNodeIds": [
+     "Run the harness"
+    ],
+    "graphHash": "d2b363ad8e3b",
+    "deterministic": true
    }
   },
   "graphFiles": [],
@@ -2499,6 +2569,11 @@
    "level": "critical",
    "code": "PKU643",
    "message": "'pikkuWorkflowComplexFunc' has been removed: a workflow runs only from its compiled graph, so its body can no longer run as arbitrary code. Write it with pikkuWorkflowFunc and the step DSL, moving each inline workflow.do closure into a pikku function that the step calls by name, or declare it with pikkuWorkflowGraph. See docs/MIGRATION.md (pikkuWorkflowComplexFunc removed)."
+  },
+  {
+   "level": "critical",
+   "code": "PKU124",
+   "message": "Harness workflow 'harnessRunWithoutHarness' does not say which harness it runs. Set `harness` to the pikkuHarness constant it runs, or to the harness's name as a string."
   }
  ]
 }

@@ -67,7 +67,7 @@ func validateDslNodeIds(log *diag.Logger, st *state.State) {
 		}
 		scenario := Truthy(meta.Get("scenario"))
 		// Only a scenario has a run extension whose wire methods a graph may call.
-		if !scenario && containsWireCall(stepsOf(meta.Get("steps"))) {
+		if !scenario && !callsOnlyHarness(meta) && containsWireCall(stepsOf(meta.Get("steps"))) {
 			log.Critical(diag.InvalidDslWorkflow, "Workflow '"+name+"' does not conform to DSL workflow rules:\n- a workflow cannot call wire methods; only a scenario can")
 		}
 		for _, id := range DuplicateNodeIDs(meta) {
@@ -81,7 +81,7 @@ func validateDslNodeIds(log *diag.Logger, st *state.State) {
 	})
 }
 
-var durableFlows = map[string]bool{"sleep": true, "suspend": true, "approval": true, "parallel": true, "fanout": true, "waitFor": true}
+var durableFlows = map[string]bool{"sleep": true, "suspend": true, "approval": true, "parallel": true, "fanout": true, "waitFor": true, "wireCall": true}
 
 func validateSingleStepWorkflows(log *diag.Logger, st *state.State) {
 	st.Workflows.GraphMeta.Each(func(name string, r state.Raw) {
@@ -164,6 +164,13 @@ func validateSchemaWiringSeparation(log *diag.Logger, st *state.State) {
 				"These must be in separate files because the CLI imports schema files at runtime, which triggers wiring side-effects that crash without server context. "+
 				"Move the route/wiring definitions to a dedicated wiring file.")
 	}
+}
+
+// callsOnlyHarness: the workflow is a harness workflow, whose one wire call is
+// `runHarness`. Only the harness API compiles to a wire call besides a scenario.
+func callsOnlyHarness(meta *Object) bool {
+	methods, _ := meta.Get("wireMethods").([]any)
+	return len(methods) == 1 && methods[0] == "runHarness"
 }
 
 // containsWireCall: a step, at any depth, carries a wireCall.

@@ -21,6 +21,11 @@ fn removed_complex_workflow_message(callee: &str) -> String {
     )
 }
 
+/// Declares a workflow that runs a harness: its graph is one wireCall to
+/// `runHarness`, a wire method the harness package's run extension provides. It
+/// has no body, so nothing else compiles.
+pub const HARNESS_WORKFLOW_WRAPPER: &str = "pikkuHarnessWorkflowFunc";
+
 pub fn register(r: &mut Registry) {
     r.register(Visitor {
         name: "addWorkflow",
@@ -222,6 +227,36 @@ impl Context<'_> {
         });
     }
 
+    /// The one step of a harness workflow: `runHarness(name, data)`, whose
+    /// result is the run's output. The harness is named by a string or by the
+    /// pikkuHarness constant it was declared with.
+    fn harness_run_step(&mut self, config: P<Node>, workflow_name: &str) -> Option<JsObj> {
+        let mut name = String::new();
+        if ast::is_object_literal_expression(config) {
+            if let Some(p) = tsutil::find_property_assignment(config, "harness") {
+                let prop = tsutil::unwrap_as(p.initializer().unwrap());
+                if ast::is_string_literal(prop) {
+                    name = prop.text().to_string();
+                } else if ast::is_identifier(prop) {
+                    if let Some(decl) = self.pikku_call_declaration(prop, &["pikkuHarness"]) {
+                        name = super::group_agent::string_property_of_first_arg(decl, "name").unwrap_or_default();
+                    }
+                }
+            }
+        }
+        if name.is_empty() {
+            self.log.critical(
+                codes::INVALID_VALUE,
+                format!(
+                    "Harness workflow '{workflow_name}' does not say which harness it runs. Set `harness` to the pikkuHarness constant it runs, or to the harness's name as a string."
+                ),
+            );
+            return None;
+        }
+        let wire_call = jo!("method" => "runHarness", "args" => Js::Arr(vec![Js::from(name.as_str()), Js::Arr(vec![Js::from("data")])]), "options" => Js::Undef);
+        Some(jo!("type" => "harnessRun", "stepName" => "Run the harness", "returns" => true, "wireCall" => wire_call))
+    }
+
     pub fn add_workflow(&mut self, node: P<Node>) {
         if !ast::is_call_expression(node) || !node.expression().is_some_and(ast::is_identifier) {
             return;
@@ -234,6 +269,7 @@ impl Context<'_> {
                 return;
             }
             "pikkuScenario" => "scenario",
+            HARNESS_WORKFLOW_WRAPPER => "harness",
             _ => return,
         };
         let args = node.arguments();
@@ -281,22 +317,29 @@ impl Context<'_> {
             }
         }
 
-        if ast::is_object_literal_expression(first_arg) && func_node == first_arg {
+        let is_harness = wrapper == "harness";
+        if !is_harness && ast::is_object_literal_expression(first_arg) && func_node == first_arg {
             self.log.critical(codes::MISSING_FUNC, format!("No valid 'func' property for workflow '{workflow_name}'."));
             return;
         }
-        let Some(resolved_func) = resolved_func else {
-            self.log.critical(codes::MISSING_FUNC, format!("Could not resolve workflow function for '{workflow_name}'."));
-            return;
+        let resolved_func = match (resolved_func, is_harness) {
+            (Some(f), _) => Some(f),
+            (None, true) => None,
+            (None, false) => {
+                self.log.critical(codes::MISSING_FUNC, format!("Could not resolve workflow function for '{workflow_name}'."));
+                return;
+            }
         };
-        if wrapper != "scenario" && contains_expect_eventually_call(resolved_func) {
-            self.log.critical(
-                codes::EXPECT_EVENTUALLY_SCENARIO_ONLY,
-                format!(
-                    "Workflow '{workflow_name}' calls workflow.expectEventually(), which is only available in scenarios (pikkuScenario). Move it into a scenario, or drive the assertion outside the workflow."
-                ),
-            );
-            return;
+        if let Some(resolved_func) = resolved_func.filter(|_| wrapper != "scenario" && !is_harness) {
+            if contains_expect_eventually_call(resolved_func) {
+                self.log.critical(
+                    codes::EXPECT_EVENTUALLY_SCENARIO_ONLY,
+                    format!(
+                        "Workflow '{workflow_name}' calls workflow.expectEventually(), which is only available in scenarios (pikkuScenario). Move it into a scenario, or drive the assertion outside the workflow."
+                    ),
+                );
+                return;
+            }
         }
 
         if !fn_name.exported_name.is_empty() {
@@ -306,62 +349,68 @@ impl Context<'_> {
             );
         }
 
-        if wrapper != "scenario" {
-            self.check_approvals_declare_approvers(resolved_func, &workflow_name);
-        }
-
         let mut steps: Vec<JsObj> = vec![];
         let (mut context, mut asserts) = (Js::Undef, Js::Undef);
 
-        let result: DslResult = self.extract_dsl_workflow(node, wrapper == "scenario");
-        // A DSL workflow that failed to extract is already refused (PKU641) for
-        // the same reason; a scenario that failed is refused below.
-        if wrapper != "dsl" || result.ok {
-            self.check_step_rpc_names(resolved_func, &workflow_name);
-        }
-        let mut reason = if result.reason.is_empty() { "Unknown error".to_string() } else { result.reason.clone() };
-        if wrapper == "scenario" {
-            reason = super::workflow_dsl_spec::scenario_reason(&reason);
-        }
-        if result.ok {
-            steps = result.steps;
-            context = result.context;
-            asserts = result.asserts;
-            let refs: Vec<&JsObj> = steps.iter().collect();
-            let mut rpcs = Set::new();
-            collect_invoked_rpcs(&refs, &mut rpcs);
-            for r in rpcs.values() {
-                self.state.rpc.invoked_functions.add(r);
-            }
+        if is_harness {
+            let Some(step) = self.harness_run_step(first_arg, &workflow_name) else { return };
+            steps.push(step);
         } else {
-            match wrapper {
-                "dsl" => {
-                    self.get_workflow_invocations(resolved_func, &mut steps);
-                    self.log.critical(
-                        codes::INVALID_DSL_WORKFLOW,
-                        format!("Workflow '{workflow_name}' does not conform to DSL workflow rules:\n{reason}"),
-                    );
-                    return;
-                }
-                "scenario" => {
-                    self.log.critical(
-                        codes::SCENARIO_NOT_EXTRACTABLE,
-                        format!(
-                            "Scenario '{workflow_name}' could not be compiled to a graph, so it cannot run:\n{reason}"
-                        ),
-                    );
-                    return;
-                }
-                _ => unreachable!("a workflow wrapper is dsl or scenario"),
+            let resolved_func = resolved_func.expect("a workflow other than a harness one has a function");
+            if wrapper != "scenario" {
+                self.check_approvals_declare_approvers(resolved_func, &workflow_name);
             }
-        }
 
-        if wrapper != "dsl" {
-            if !steps.is_empty() {
-                let mut sink = vec![];
-                self.get_workflow_invocations(resolved_func, &mut sink);
+            let result: DslResult = self.extract_dsl_workflow(node, wrapper == "scenario");
+            // A DSL workflow that failed to extract is already refused (PKU641) for
+            // the same reason; a scenario that failed is refused below.
+            if wrapper != "dsl" || result.ok {
+                self.check_step_rpc_names(resolved_func, &workflow_name);
+            }
+            let mut reason = if result.reason.is_empty() { "Unknown error".to_string() } else { result.reason.clone() };
+            if wrapper == "scenario" {
+                reason = super::workflow_dsl_spec::scenario_reason(&reason);
+            }
+            if result.ok {
+                steps = result.steps;
+                context = result.context;
+                asserts = result.asserts;
+                let refs: Vec<&JsObj> = steps.iter().collect();
+                let mut rpcs = Set::new();
+                collect_invoked_rpcs(&refs, &mut rpcs);
+                for r in rpcs.values() {
+                    self.state.rpc.invoked_functions.add(r);
+                }
             } else {
-                self.get_workflow_invocations(resolved_func, &mut steps);
+                match wrapper {
+                    "dsl" => {
+                        self.get_workflow_invocations(resolved_func, &mut steps);
+                        self.log.critical(
+                            codes::INVALID_DSL_WORKFLOW,
+                            format!("Workflow '{workflow_name}' does not conform to DSL workflow rules:\n{reason}"),
+                        );
+                        return;
+                    }
+                    "scenario" => {
+                        self.log.critical(
+                            codes::SCENARIO_NOT_EXTRACTABLE,
+                            format!(
+                                "Scenario '{workflow_name}' could not be compiled to a graph, so it cannot run:\n{reason}"
+                            ),
+                        );
+                        return;
+                    }
+                    _ => unreachable!("a workflow wrapper is dsl or scenario"),
+                }
+            }
+
+            if wrapper != "dsl" {
+                if !steps.is_empty() {
+                    let mut sink = vec![];
+                    self.get_workflow_invocations(resolved_func, &mut sink);
+                } else {
+                    self.get_workflow_invocations(resolved_func, &mut steps);
+                }
             }
         }
 
@@ -375,7 +424,7 @@ impl Context<'_> {
         }
 
         let mut wire_methods = std::collections::BTreeSet::new();
-        if wrapper == "scenario" {
+        if wrapper == "scenario" || is_harness {
             let refs: Vec<&JsObj> = steps.iter().collect();
             collect_wire_methods(&refs, &mut wire_methods);
         }
