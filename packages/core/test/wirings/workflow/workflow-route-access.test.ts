@@ -1,4 +1,5 @@
 import { describe, test, beforeEach } from 'node:test'
+import { invokeStepRpc } from '../../../src/wirings/workflow/workflow-step-invoke.js'
 import assert from 'node:assert/strict'
 import {
   ForbiddenError,
@@ -318,7 +319,8 @@ describe('a run loads its owner session every time it executes', () => {
     await ws.insertStepState(runId, 'step', 'stepOne', {})
     const stepState = await ws.getStepState(runId, 'step')
     let wire: any
-    await (ws as any).invokeStepRpc(
+    await invokeStepRpc(
+      ws,
       runId,
       'step',
       stepState,
