@@ -35,7 +35,7 @@ func isFunctionHelper(name string) bool {
 }
 
 func isWorkflowWrapper(name string) bool {
-	return name == "pikkuWorkflowFunc"
+	return name == "pikkuWorkflowFunc" || name == harnessWorkflowWrapper
 }
 
 var validVarName = regexp.MustCompile(`^[a-zA-Z_$][a-zA-Z0-9_$]*$`)
@@ -307,11 +307,18 @@ func (s *Context) addFunctions(node *ast.Node) {
 		// or the generics, and everything read off the handler is left empty.
 		handler = nil
 	} else if !tsutil.IsFunctionLike(handler) {
-		s.State.Functions.Meta.Set(pikkuFuncId, &FunctionMeta{
+		minimal := &FunctionMeta{
 			PikkuFuncId: pikkuFuncId, FunctionType: "user", Name: name,
 			Services: ServicesMeta{Optimized: false, Services: []string{}},
 			Inputs:   []string{}, Outputs: []string{},
-		})
+		}
+		// A harness workflow has no body: like any workflow, only an explicit
+		// `auth: false` opens it.
+		if wrapper == harnessWorkflowWrapper {
+			minimal.Auth = m.Auth
+			minimal.Sessionless = tsutil.BoolPtr(m.Auth != nil && !*m.Auth)
+		}
+		s.State.Functions.Meta.Set(pikkuFuncId, minimal)
 		return
 	}
 

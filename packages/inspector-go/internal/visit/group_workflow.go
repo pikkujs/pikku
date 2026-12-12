@@ -207,6 +207,8 @@ func (s *Context) addWorkflow(node *ast.Node) {
 		return
 	case "pikkuScenario":
 		wrapper = "scenario"
+	case harnessWorkflowWrapper:
+		wrapper = "harness"
 	default:
 		return
 	}
@@ -253,15 +255,16 @@ func (s *Context) addWorkflow(node *ast.Node) {
 		}
 	}
 
-	if ast.IsObjectLiteralExpression(firstArg) && (funcNode == nil || funcNode == firstArg) {
+	isHarness := wrapper == "harness"
+	if !isHarness && ast.IsObjectLiteralExpression(firstArg) && (funcNode == nil || funcNode == firstArg) {
 		s.Log.Critical(diag.MissingFunc, fmt.Sprintf("No valid 'func' property for workflow '%s'.", workflowName))
 		return
 	}
-	if resolvedFunc == nil {
+	if !isHarness && resolvedFunc == nil {
 		s.Log.Critical(diag.MissingFunc, fmt.Sprintf("Could not resolve workflow function for '%s'.", workflowName))
 		return
 	}
-	if wrapper != "scenario" && containsExpectEventuallyCall(resolvedFunc) {
+	if !isHarness && wrapper != "scenario" && containsExpectEventuallyCall(resolvedFunc) {
 		s.Log.Critical(diag.ExpectEventuallyScenarioOnly, fmt.Sprintf(
 			"Workflow '%s' calls workflow.expectEventually(), which is only available in scenarios (pikkuScenario). Move it into a scenario, or drive the assertion outside the workflow.",
 			workflowName))
@@ -274,57 +277,66 @@ func (s *Context) addWorkflow(node *ast.Node) {
 		})
 	}
 
-	if wrapper != "scenario" {
+	if !isHarness && wrapper != "scenario" {
 		s.checkApprovalsDeclareApprovers(resolvedFunc, workflowName)
 	}
 
 	steps := []*jsObj{}
 	var context, asserts any = jsUndefined, jsUndefined
 
-	result := s.extractDSLWorkflow(node, wrapper == "scenario")
-	// A DSL workflow that failed to extract is already refused (PKU641) for the
-	// same reason; a scenario that failed is refused below (PKU680 family).
-	if wrapper != "dsl" || result.ok {
-		s.checkStepRpcNames(resolvedFunc, workflowName)
-	}
-	reason := result.reason
-	if reason == "" {
-		reason = "Unknown error"
-	}
-	if wrapper == "scenario" {
-		reason = scenarioReason(reason)
-	}
-	if result.ok {
-		steps = result.steps
-		context = result.context
-		asserts = result.asserts
-		var rpcs state.Set
-		collectInvokedRPCs(steps, &rpcs)
-		for _, r := range rpcs.Values() {
-			s.State.RPC.InvokedFunctions.Add(r)
+	if isHarness {
+		step, ok := s.harnessRunStep(firstArg, workflowName)
+		if !ok {
+			return
 		}
+		steps = append(steps, step)
 	} else {
-		switch wrapper {
-		case "dsl":
-			s.getWorkflowInvocations(resolvedFunc, &steps)
-			s.Log.Critical(diag.InvalidDslWorkflow, fmt.Sprintf(
-				"Workflow '%s' does not conform to DSL workflow rules:\n%s", workflowName, reason))
-			return
-		case "scenario":
-			s.Log.Critical(diag.ScenarioNotExtractable, fmt.Sprintf(
-				"Scenario '%s' could not be compiled to a graph, so it cannot run:\n%s",
-				workflowName, reason))
-			return
+		result := s.extractDSLWorkflow(node, wrapper == "scenario")
+		// A DSL workflow that failed to extract is already refused (PKU641) for the
+		// same reason; a scenario that failed is refused below (PKU680 family).
+		if wrapper != "dsl" || result.ok {
+			s.checkStepRpcNames(resolvedFunc, workflowName)
 		}
-	}
-
-	if wrapper != "dsl" {
-		if len(steps) > 0 {
-			sink := []*jsObj{}
-			s.getWorkflowInvocations(resolvedFunc, &sink)
+		reason := result.reason
+		if reason == "" {
+			reason = "Unknown error"
+		}
+		if wrapper == "scenario" {
+			reason = scenarioReason(reason)
+		}
+		if result.ok {
+			steps = result.steps
+			context = result.context
+			asserts = result.asserts
+			var rpcs state.Set
+			collectInvokedRPCs(steps, &rpcs)
+			for _, r := range rpcs.Values() {
+				s.State.RPC.InvokedFunctions.Add(r)
+			}
 		} else {
-			s.getWorkflowInvocations(resolvedFunc, &steps)
+			switch wrapper {
+			case "dsl":
+				s.getWorkflowInvocations(resolvedFunc, &steps)
+				s.Log.Critical(diag.InvalidDslWorkflow, fmt.Sprintf(
+					"Workflow '%s' does not conform to DSL workflow rules:\n%s", workflowName, reason))
+				return
+			case "scenario":
+				s.Log.Critical(diag.ScenarioNotExtractable, fmt.Sprintf(
+					"Scenario '%s' could not be compiled to a graph, so it cannot run:\n%s",
+					workflowName, reason))
+				return
+			}
 		}
+
+		if wrapper != "dsl" {
+			if len(steps) > 0 {
+				sink := []*jsObj{}
+				s.getWorkflowInvocations(resolvedFunc, &sink)
+			} else {
+				s.getWorkflowInvocations(resolvedFunc, &steps)
+			}
+		}
+
 	}
 
 	var virtualUsers []string
@@ -337,7 +349,7 @@ func (s *Context) addWorkflow(node *ast.Node) {
 	}
 
 	var wireMethods any = jsUndefined
-	if wrapper == "scenario" {
+	if wrapper == "scenario" || isHarness {
 		used := map[string]bool{}
 		collectWireMethods(steps, used)
 		if len(used) > 0 {
@@ -496,4 +508,43 @@ func (s *Context) checkStepRpcNames(fn *ast.Node, workflowName string) {
 			"• Workflow '%s' calls %s(%s) with an rpc name the inspector cannot read. The step would be missing from the workflow graph, so it cannot be replayed, migrated or found by `pikku graph`. Use a string literal or a const of one.",
 			workflowName, tsutil.NodeText(pa), tsutil.NodeText(arg)))
 	})
+}
+
+// harnessWorkflowWrapper declares a workflow that runs a harness: its graph is
+// one wireCall to `runHarness`, a wire method the harness package's run
+// extension provides. It has no body, so nothing else compiles.
+const harnessWorkflowWrapper = "pikkuHarnessWorkflowFunc"
+
+// harnessWireCall is the wireCall of a harness workflow. The harness API is the
+// only thing besides a scenario that compiles to one, and it has the one method.
+func harnessWireCall(harness string) *jsObj {
+	return newObj("method", "runHarness", "args", []any{harness, []any{"data"}}, "options", jsUndefined)
+}
+
+// harnessRunStep is the one step of a harness workflow: `runHarness(name, data)`,
+// whose result is the run's output. The harness is named by a string or by the
+// pikkuHarness constant it was declared with.
+func (s *Context) harnessRunStep(config *ast.Node, workflowName string) (*jsObj, bool) {
+	name := ""
+	if ast.IsObjectLiteralExpression(config) {
+		if p := tsutil.FindPropertyAssignment(config, "harness"); p != nil {
+			prop := tsutil.UnwrapAs(p.Initializer())
+			if ast.IsStringLiteral(prop) {
+				name = prop.Text()
+			} else if ast.IsIdentifier(prop) {
+				if decl := s.pikkuCallDeclaration(prop, harnessWrapper); decl != nil {
+					name, _ = stringPropertyOfFirstArg(decl, "name")
+				}
+			}
+		}
+	}
+	if name == "" {
+		s.Log.Critical(diag.InvalidValue, fmt.Sprintf(
+			"Harness workflow '%s' does not say which harness it runs. Set `harness` to the pikkuHarness constant it runs, or to the harness's name as a string.",
+			workflowName))
+		return nil, false
+	}
+	step := newObj("type", "harnessRun", "stepName", "Run the harness", "returns", true,
+		"wireCall", harnessWireCall(name))
+	return step, true
 }

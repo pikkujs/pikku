@@ -9,6 +9,7 @@ use tsrs_core::P;
 
 use super::group_functions_node::NodeConfig;
 use super::group_harness::HARNESS_GATE_WRAPPER;
+use super::group_workflow::HARNESS_WORKFLOW_WRAPPER;
 use super::util_props::extract_used_wires;
 use super::{Context, Phase, Registry, Visitor, order};
 use crate::diag::{Level, codes};
@@ -56,7 +57,7 @@ pub fn is_function_helper(name: &str) -> bool {
 }
 
 fn is_workflow_wrapper(name: &str) -> bool {
-    name == "pikkuWorkflowFunc"
+    name == "pikkuWorkflowFunc" || name == HARNESS_WORKFLOW_WRAPPER
 }
 
 /// Go `channelConnRe`: `(?i)ChannelConnection`.
@@ -381,6 +382,12 @@ impl Context<'_> {
             stub.services = ServicesMeta { optimized: false, services: vec![] };
             stub.inputs = vec![];
             stub.outputs = vec![];
+            // A harness workflow has no body: like any workflow, only an
+            // explicit `auth: false` opens it.
+            if wrapper == HARNESS_WORKFLOW_WRAPPER {
+                stub.auth = m.auth;
+                stub.sessionless = Some(m.auth == Some(false));
+            }
             self.state.functions.meta.set(pikku_func_id, stub);
             return;
         }

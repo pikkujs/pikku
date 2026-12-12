@@ -442,7 +442,7 @@ impl Context<'_> {
 
     /// Resolves an identifier (through an import) to its `const x = <callee>(...)`
     /// declaration when callee is one of callees.
-    fn pikku_call_declaration(&mut self, ident: P<Node>, callees: &[&str]) -> Option<P<Node>> {
+    pub(super) fn pikku_call_declaration(&mut self, ident: P<Node>, callees: &[&str]) -> Option<P<Node>> {
         let s = self.symbol_at(ident);
         let sym = self.resolve_alias(s)?;
         let decl = symbol_decl(sym)?;
@@ -572,7 +572,7 @@ impl Context<'_> {
 
 /// The string-literal `<name>` of the declaration initializer's first
 /// object-literal argument.
-fn string_property_of_first_arg(decl: P<Node>, name: &str) -> Option<String> {
+pub(super) fn string_property_of_first_arg(decl: P<Node>, name: &str) -> Option<String> {
     let args = decl.initializer().unwrap().arguments();
     if args.is_empty() || !ast::is_object_literal_expression(args[0]) {
         return None;
