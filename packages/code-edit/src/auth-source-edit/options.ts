@@ -1,5 +1,5 @@
 /**
- * The settings Studio-like tools can change, by plugin and for better-auth
+ * The settings that tools editing the auth file can change, by plugin and for better-auth
  * itself: option paths, kinds, defaults (better-auth 1.7.30's) and limits. No
  * wording lives here; every path was checked against better-auth's types.
  */

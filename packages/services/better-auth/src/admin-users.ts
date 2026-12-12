@@ -1,6 +1,7 @@
 import {
   BadRequestError,
   ConflictError,
+  InternalServerError,
   NotFoundError,
   NotImplementedError,
 } from '@pikku/core/errors'
@@ -548,7 +549,7 @@ export const createAuthMachineUser = async (
       : {}),
   })
   if (!user) {
-    throw new Error('Failed to create machine user')
+    throw new InternalServerError('Failed to create machine user')
   }
   return user.id
 }

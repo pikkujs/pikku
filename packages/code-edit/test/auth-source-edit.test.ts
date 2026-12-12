@@ -603,3 +603,59 @@ describe('organization teams.enabled', () => {
     assert.equal(read.values['teams.enabled'].value, true)
   })
 })
+
+describe('template imports and number limits', () => {
+  test('setting the template option back to its default lets go of the import', () => {
+    const on = ok(
+      setAuthOptions(probe, { plugin: 'organization' }, { membershipLimit: 30 })
+    )
+    assert.match(on.source, /organizationMemberLimit/)
+    const off = ok(
+      setAuthOptions(
+        on.source,
+        { plugin: 'organization' },
+        { membershipLimit: undefined }
+      )
+    )
+    assert.ok(!off.source.includes('organizationMemberLimit'))
+    parses(off.source)
+  })
+
+  test('a number too big to be written as a plain literal is refused', () => {
+    const r: any = setAuthOptions(probe, {}, { 'rateLimit.max': 1e21 })
+    assert.equal(r.reason, 'invalid-value')
+  })
+
+  test('a name already imported as a type is not declared twice', () => {
+    const typeOnly = `import type { organizationMemberLimit } from '@pikku/better-auth'
+export const a = pikkuBetterAuth(async () => betterAuth({
+  plugins: [
+    organization({ teams: { enabled: true } }),
+  ],
+}))
+`
+    const r = ok(
+      setAuthOptions(
+        typeOnly,
+        { plugin: 'organization' },
+        { membershipLimit: 5 }
+      )
+    )
+    assert.equal((r.source.match(/organizationMemberLimit/g) ?? []).length, 2) // the import and the call
+    assert.ok(!/import type/.test(r.source))
+    parses(r.source)
+    const inline = `import { type organizationMemberLimit, pikkuBan } from '@pikku/better-auth'
+export const a = pikkuBetterAuth(async () => betterAuth({
+  plugins: [
+    organization({}),
+  ],
+}))
+`
+    const r2 = ok(
+      setAuthOptions(inline, { plugin: 'organization' }, { membershipLimit: 5 })
+    )
+    assert.ok(!/type organizationMemberLimit/.test(r2.source))
+    assert.equal((r2.source.match(/organizationMemberLimit/g) ?? []).length, 2)
+    parses(r2.source)
+  })
+})

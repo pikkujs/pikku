@@ -342,4 +342,70 @@ describe('OAuth apps', () => {
       (e) => name(e) === 'BadRequestError'
     )
   })
+
+  test('rotating stores the secret encrypted when the plugin says so, and it decrypts back', async () => {
+    const { symmetricDecrypt } = await import('better-auth/crypto')
+    const { auth, tables, context } = fakeAuth(
+      {
+        user: [],
+        oauthClient: [{ id: 'c', clientId: 'cid', clientSecret: 'x' }],
+      },
+      {
+        plugins: ['oauth-provider'],
+        pluginOptions: {
+          'oauth-provider': {
+            storeClientSecret: 'encrypted',
+            disableJwtPlugin: true,
+          },
+        },
+      }
+    )
+    ;(context as any).secretConfig = 'test-secret'
+    const secret = await rotateAuthOAuthClientSecret(auth, 'cid')
+    assert.equal(
+      await symmetricDecrypt({
+        key: 'test-secret',
+        data: tables.oauthClient[0].clientSecret,
+      }),
+      secret
+    )
+  })
+
+  test('rotating refuses a trusted app and one that authenticates with none', async () => {
+    const { auth, tables } = fakeAuth(
+      {
+        user: [],
+        oauthClient: [{ id: 'c', clientId: 'cid', clientSecret: 'x' }],
+      },
+      {
+        plugins: ['oauth-provider'],
+        pluginOptions: {
+          'oauth-provider': { cachedTrustedClients: new Set(['cid']) },
+        },
+      }
+    )
+    await assert.rejects(
+      rotateAuthOAuthClientSecret(auth, 'cid'),
+      (e) => name(e) === 'BadRequestError'
+    )
+    const none = fakeAuth(
+      {
+        user: [],
+        oauthClient: [
+          {
+            id: 'c',
+            clientId: 'cid',
+            clientSecret: 'x',
+            tokenEndpointAuthMethod: 'none',
+          },
+        ],
+      },
+      { plugins: ['oauth-provider'] }
+    )
+    await assert.rejects(
+      rotateAuthOAuthClientSecret(none.auth, 'cid'),
+      (e) => name(e) === 'BadRequestError'
+    )
+    assert.equal(tables.oauthClient[0].clientSecret, 'x')
+  })
 })

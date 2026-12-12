@@ -82,6 +82,30 @@ created) or `MAIL_FAILED` (422, the account is kept and no role is granted).
 `admin:audit:read` needs an audit sink that can be read back. Both report their
 absence rather than failing.
 
+## People, organizations and apps
+
+Beyond the user directory, the addon administers who signs in and how. Each
+function answers empty (or a 501 naming what is missing) when the better-auth
+plugin behind it is not installed.
+
+- **Users** (`admin:users:*`): `listUsers` (kind, last sign-in, two-step state,
+  filters, counts), `getUser`, `revokeUserSession`, `unlockUserTwoFactor`,
+  `resetUserTwoFactor`, `createUserApiKey`, `revokeUserApiKey`,
+  `createMachineUser`, `setMachineUserOwner`.
+- **Sign-in** (`admin:signin:*`): `getSignInSetup`, `setSignInPolicy` (who must
+  use two-step, kept in the `PIKKU_SIGN_IN_POLICY` variable).
+- **Organizations** (`admin:orgs:read` / `admin:orgs:manage`):
+  `listOrganizations`, `getOrganization`, `createOrganization`,
+  `deleteOrganization`, `addOrganizationMember`, `setOrganizationMemberRole`,
+  `removeOrganizationMember`, `inviteToOrganization`, `cancelInvitation`,
+  `resendInvitation`, `setOrganizationMemberLimit`, `createTeam`, `getTeam`,
+  `deleteTeam`, `addTeamMember`, `removeTeamMember`. Organization deletion,
+  member and team changes are made directly in the database, not through the
+  plugin's endpoints, so the plugin's `organizationHooks` do not run for them.
+- **Apps** (`admin:apps:read` / `admin:apps:manage`): `listOAuthClients`,
+  `rotateOAuthClientSecret`, `revokeOAuthClientTokens`,
+  `setOAuthClientDisabled`, `setOAuthClientOwner`.
+
 ## Docs
 
 https://pikku.dev/docs

@@ -587,7 +587,10 @@ const renderNamed = (names: string[], multiline: boolean) =>
     : `{ ${names.join(', ')} }`
 
 const localName = (specifier: string) =>
-  (specifier.split(/\s+as\s+/)[1] ?? specifier).trim()
+  (
+    specifier.replace(/^type\s+/, '').split(/\s+as\s+/)[1] ??
+    specifier.replace(/^type\s+/, '')
+  ).trim()
 
 /** Count of code occurrences of `name` outside import declarations. */
 const usesOf = (
@@ -625,14 +628,50 @@ const addImportEdits = (
   const decls = importDecls(source, code)
   const fresh: string[] = []
   for (const wanted of imports) {
+    // A name already imported as a type only would be declared twice: move it out of the type import.
+    const typeDecl = decls.find(
+      (d) => d.from === wanted.from && d.typeOnly && d.named
+    )
+    if (typeDecl?.named) {
+      const clash = (n: string) =>
+        wanted.names.some((w) => localName(w) === localName(n))
+      const keep = typeDecl.named.names.filter((n) => !clash(n))
+      if (keep.length !== typeDecl.named.names.length) {
+        if (keep.length === 0) {
+          const eolAt = source.indexOf('\n', typeDecl.end)
+          edits.push({
+            start: lineStart(source, typeDecl.start),
+            end: eolAt === -1 ? source.length : eolAt + 1,
+            text: '',
+          })
+        } else {
+          edits.push({
+            start: typeDecl.named.start,
+            end: typeDecl.named.end,
+            text: renderNamed(keep, typeDecl.named.multiline),
+          })
+        }
+      }
+    }
     const existing = decls.find(
       (d) => d.from === wanted.from && !d.typeOnly && d.named
     )
     if (existing?.named) {
-      const have = new Set(existing.named.names.map(localName))
+      const wantedLocal = new Set(wanted.names.map(localName))
+      // An inline `type X` specifier of a name we need as a value becomes plain `X`.
+      const current = existing.named.names.map((n) =>
+        /^type\s+/.test(n) && wantedLocal.has(localName(n))
+          ? n.replace(/^type\s+/, '')
+          : n
+      )
+      const have = new Set(current.map(localName))
       const missing = wanted.names.filter((n) => !have.has(localName(n)))
-      if (missing.length === 0) continue
-      const names = [...existing.named.names, ...missing]
+      if (
+        missing.length === 0 &&
+        current.every((n, i) => n === existing.named!.names[i])
+      )
+        continue
+      const names = [...current, ...missing]
       edits.push({
         start: existing.named.start,
         end: existing.named.end,
@@ -712,6 +751,43 @@ const addServiceEdits = (
 
 export type SetAuthPluginResult =
   { ok: true; source: string; changed: boolean } | EditFailure
+
+/** Takes out the imported names in `imports` that nothing in the file uses any more. */
+const pruneImports = (
+  after: string,
+  imports: EditableRecipe['imports']
+): string => {
+  const afterCode = codeMask(after)
+  const decls = importDecls(after, afterCode)
+  const importEdits: Edit[] = []
+  for (const wanted of imports) {
+    const decl = decls.find(
+      (d) => d.from === wanted.from && !d.typeOnly && d.named
+    )
+    if (!decl?.named) continue
+    const keep = decl.named.names.filter((specifier) => {
+      const name = localName(specifier)
+      const mine = wanted.names.some((n) => localName(n) === name)
+      return !mine || usesOf(after, afterCode, name, decls) > 0
+    })
+    if (keep.length === decl.named.names.length) continue
+    if (keep.length === 0) {
+      const eolAt = after.indexOf('\n', decl.end)
+      importEdits.push({
+        start: lineStart(after, decl.start),
+        end: eolAt === -1 ? after.length : eolAt + 1,
+        text: '',
+      })
+    } else {
+      importEdits.push({
+        start: decl.named.start,
+        end: decl.named.end,
+        text: renderNamed(keep, decl.named.multiline),
+      })
+    }
+  }
+  return applyEdits(after, importEdits)
+}
 
 /**
  * Turns a plugin on or off in the `pikkuBetterAuth` file.
@@ -801,36 +877,7 @@ export const setAuthPlugin = (
   const edits: Edit[] = [{ start, end, text: '' }]
   // Last element without a trailing comma: drop the previous comma's dangling state is harmless; keep it.
   const after = applyEdits(source, edits)
-  const afterCode = codeMask(after)
-  const decls = importDecls(after, afterCode)
-  const importEdits: Edit[] = []
-  for (const wanted of recipe.imports) {
-    const decl = decls.find(
-      (d) => d.from === wanted.from && !d.typeOnly && d.named
-    )
-    if (!decl?.named) continue
-    const keep = decl.named.names.filter((specifier) => {
-      const name = localName(specifier)
-      const mine = wanted.names.some((n) => localName(n) === name)
-      return !mine || usesOf(after, afterCode, name, decls) > 0
-    })
-    if (keep.length === decl.named.names.length) continue
-    if (keep.length === 0) {
-      const eolAt = after.indexOf('\n', decl.end)
-      importEdits.push({
-        start: lineStart(after, decl.start),
-        end: eolAt === -1 ? after.length : eolAt + 1,
-        text: '',
-      })
-    } else {
-      importEdits.push({
-        start: decl.named.start,
-        end: decl.named.end,
-        text: renderNamed(keep, decl.named.multiline),
-      })
-    }
-  }
-  const result = applyEdits(after, importEdits)
+  const result = pruneImports(after, recipe.imports)
   return rest > 0
     ? setAuthPlugin(result, recipe, false)
     : { ok: true, source: result, changed: true }
@@ -1138,6 +1185,10 @@ export const setAuthOptions = (
     const step = setOne(current, target, segments, value, option)
     if (!step.ok) return step
     current = step.source
+    // A template that no longer appears lets go of its import.
+    if (step.changed && value === undefined && option.imports?.length) {
+      current = pruneImports(current, option.imports)
+    }
     // A template that calls something needs it imported.
     if (step.changed && value !== undefined && option.imports?.length) {
       current = applyEdits(
@@ -1157,7 +1208,7 @@ const invalidValue = (
   switch (option.kind) {
     case 'number':
     case 'seconds':
-      if (typeof value !== 'number' || !Number.isInteger(value)) {
+      if (typeof value !== 'number' || !Number.isSafeInteger(value)) {
         return 'must be a whole number'
       }
       if (option.min !== undefined && value < option.min) {

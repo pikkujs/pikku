@@ -3,6 +3,7 @@ import { describe, test } from 'node:test'
 import { createMachineUser } from '../../src/functions/create-machine-user.function.js'
 import { createUserApiKey } from '../../src/functions/create-user-api-key.function.js'
 import { listUsers } from '../../src/functions/list-users.function.js'
+import { variableSet } from '../../src/functions/variable-set.function.js'
 import { setSignInPolicy } from '../../src/functions/set-sign-in-policy.function.js'
 
 const run = (
@@ -355,5 +356,29 @@ describe('setSignInPolicy', () => {
       ),
       (e: any) => name(e) === 'BadRequestError'
     )
+  })
+})
+
+describe('variableSet and the sign-in policy', () => {
+  test('the policy variable is only set through setSignInPolicy', async () => {
+    const stored: Record<string, unknown> = {}
+    const variables = {
+      set: async (k: string, v: unknown) => void (stored[k] = v),
+    }
+    await assert.rejects(
+      run(
+        variableSet,
+        { variables },
+        { variableId: 'PIKKU_SIGN_IN_POLICY', value: 'junk' },
+        ['admin:variables:write']
+      ),
+      (e: any) =>
+        name(e) === 'BadRequestError' && /setSignInPolicy/.test(e.message)
+    )
+    assert.deepEqual(stored, {})
+    await run(variableSet, { variables }, { variableId: 'OTHER', value: 1 }, [
+      'admin:variables:write',
+    ])
+    assert.equal(stored.OTHER, 1)
   })
 })
