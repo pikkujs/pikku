@@ -102,6 +102,12 @@ fn collect_invoked_rpcs(steps: &[&JsObj], rpcs: &mut Set) {
             }
             continue;
         }
+        if t == "expectError" {
+            if let Some(n) = st.str("rpcName").filter(|n| !n.is_empty()) {
+                rpcs.add(n);
+            }
+            continue;
+        }
         if t == "scenarioStep" {
             if let Some(n) = st.str("stepFunc").filter(|n| !n.is_empty()) {
                 rpcs.add(n);
@@ -332,13 +338,16 @@ impl Context<'_> {
         let mut steps: Vec<JsObj> = vec![];
         let (mut context, mut dsl, mut asserts) = (Js::Undef, Js::Undef, Js::Undef);
 
-        let result: DslResult = self.extract_dsl_workflow(node, wrapper != "dsl");
+        let result: DslResult = self.extract_dsl_workflow(node, wrapper == "complex", wrapper == "scenario");
         // A DSL workflow that failed to extract is already refused (PKU641) for
         // the same reason; every other wrapper would drop the step without a word.
         if wrapper != "dsl" || result.ok {
             self.check_step_rpc_names(resolved_func, &workflow_name);
         }
-        let reason = if result.reason.is_empty() { "Unknown error".to_string() } else { result.reason.clone() };
+        let mut reason = if result.reason.is_empty() { "Unknown error".to_string() } else { result.reason.clone() };
+        if wrapper == "scenario" {
+            reason = super::workflow_dsl_spec::scenario_reason(&reason);
+        }
         if result.ok {
             steps = result.steps;
             context = result.context;
@@ -377,7 +386,7 @@ impl Context<'_> {
                     self.log.critical(
                         codes::SCENARIO_NOT_EXTRACTABLE,
                         format!(
-                            "Scenario '{workflow_name}' could not be extracted, so none of its steps were recorded and it would run as an empty scenario:\n{reason}"
+                            "Scenario '{workflow_name}' could not be compiled to a graph, so it cannot run:\n{reason}"
                         ),
                     );
                     return;

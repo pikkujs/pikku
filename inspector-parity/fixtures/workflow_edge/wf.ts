@@ -61,8 +61,8 @@ export const scn = pikkuScenario({
     const g = await scenario.given('g1', 'giveFn', { a: 1 }, { virtualUser: virtualUsers['alice'] })
     await scenario.when('w1', 'whenFn', g)
     await scenario.then('t1', 'thenFn', {})
-    await scenario.expectEventually('ee', 'eeFn', {}, {}, { virtualUser: virtualUsers.carol })
-    await scenario.expectService('svc')
+    await scenario.expectEventually('ee', 'eeFn', {}, (o: any) => o.ok, { virtualUser: virtualUsers.carol })
+    await scenario.expectService('svc', 'emailService.send')
   },
 })
 export const g1 = pikkuWorkflowGraph({

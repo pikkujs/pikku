@@ -113,9 +113,9 @@ export const rejHelperCall = pikkuWorkflowFunc(
     await workflow.do('a', 'rpcA', { x })
   }
 )
-export const rejJson = pikkuWorkflowFunc(
+export const rejJsonParse = pikkuWorkflowFunc(
   async ({}: any, data: any, { workflow }: any) => {
-    await workflow.do('a', 'rpcA', { body: JSON.stringify(data) })
+    await workflow.do('a', 'rpcA', { body: JSON.parse(data.text) })
   }
 )
 export const rejMethod = pikkuWorkflowFunc(

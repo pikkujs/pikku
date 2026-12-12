@@ -16,6 +16,7 @@ const KIND_DATA: &str = "data";
 const KIND_STATE: &str = "state";
 const KIND_STEP: &str = "step";
 const KIND_ITEM: &str = "item";
+const KIND_VU: &str = "vu";
 
 /// `exprError`: the expression and why it has no tree.
 pub(super) struct ExprError {
@@ -66,7 +67,8 @@ fn binary_op(k: Kind) -> Option<&'static str> {
 const STRING_METHODS: [&str; 10] =
     ["includes", "startsWith", "endsWith", "join", "slice", "split", "trim", "toLowerCase", "toUpperCase", "toFixed"];
 const ARRAY_HELPERS: [&str; 5] = ["map", "filter", "some", "every", "find"];
-const GLOBAL_FNS: [&str; 9] = [
+const GLOBAL_FNS: [&str; 10] = [
+    "JSON.stringify",
     "Object.keys",
     "Object.values",
     "Object.entries",
@@ -93,7 +95,14 @@ struct DslEnv<'d, 'c, 'a>(&'d mut Dsl<'c, 'a>);
 impl ExprEnv for DslEnv<'_, '_, '_> {
     fn name_kind(&self, name: &str) -> &'static str {
         let d = &*self.0;
-        if d.scope.loop_vars.contains(name) {
+        if d.scenario
+            && name == "virtualUsers"
+            && !d.scope.loop_vars.contains(name)
+            && !d.scope.output_vars.contains(name)
+            && !d.is_state_var(name)
+        {
+            KIND_VU
+        } else if d.scope.loop_vars.contains(name) {
             KIND_ITEM
         } else if d.scope.output_vars.contains(name) {
             KIND_STEP
@@ -144,7 +153,7 @@ fn compile_lambda<E: ExprEnv>(env: &mut E, n: P<Node>) -> R {
 
 fn is_ref_node(t: &Js) -> bool {
     let Js::Arr(arr) = t else { return false };
-    matches!(arr.first(), Some(Js::Str(s)) if matches!(s.as_str(), KIND_DATA | KIND_STATE | KIND_STEP | KIND_ITEM))
+    matches!(arr.first(), Some(Js::Str(s)) if matches!(s.as_str(), KIND_DATA | KIND_STATE | KIND_STEP | KIND_ITEM | KIND_VU))
 }
 
 impl<E: ExprEnv> ExprCompiler<'_, E> {
@@ -247,6 +256,7 @@ impl<E: ExprEnv> ExprCompiler<'_, E> {
             return Ok(op(KIND_ITEM, vec![Js::from(name)]));
         }
         match self.name_kind(name) {
+            KIND_VU => return Ok(Js::Arr(vec![Js::from(KIND_VU)])),
             KIND_DATA => return Ok(Js::Arr(vec![Js::from(KIND_DATA)])),
             "" => {}
             k => return Ok(op(k, vec![Js::from(name)])),
@@ -332,7 +342,7 @@ impl<E: ExprEnv> ExprCompiler<'_, E> {
         let args = n.arguments();
         if ast::is_identifier(callee) {
             let name = callee.text();
-            if (name == "String" || name == "Number") && self.name_kind(name).is_empty() && !self.is_local(name) {
+            if (name == "String" || name == "Number" || name == "Boolean") && self.name_kind(name).is_empty() && !self.is_local(name) {
                 return self.fn_call(n, name, args);
             }
             return fail(n, "calls a function the workflow expression format does not have");
@@ -346,13 +356,16 @@ impl<E: ExprEnv> ExprCompiler<'_, E> {
         let method = callee.name().unwrap().text();
         let recv = strip(callee.expression().unwrap());
         if ast::is_identifier(recv)
-            && (recv.text() == "Math" || recv.text() == "Object")
+            && (recv.text() == "Math" || recv.text() == "Object" || recv.text() == "JSON")
             && !self.is_local(recv.text())
             && self.name_kind(recv.text()).is_empty()
         {
             let full = format!("{}.{method}", recv.text());
             if !GLOBAL_FNS.contains(&full.as_str()) {
                 return fail(n, &format!("calls {full}, which the workflow expression format does not have"));
+            }
+            if full == "JSON.stringify" && args.len() != 1 {
+                return fail(n, "calls JSON.stringify with a replacer or spacing, which the workflow expression format does not have");
             }
             return self.fn_call(n, &full, args);
         }
@@ -417,7 +430,7 @@ impl<E: ExprEnv> ExprCompiler<'_, E> {
 }
 
 /// `assignTarget`: splits `x` or `x.a.b` into the variable and its property path.
-fn assign_target(n: P<Node>) -> Option<(String, Vec<String>)> {
+pub(super) fn assign_target(n: P<Node>) -> Option<(String, Vec<String>)> {
     let n = strip(n);
     if ast::is_identifier(n) {
         return Some((n.text().to_string(), vec![]));

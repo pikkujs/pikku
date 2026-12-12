@@ -901,7 +901,24 @@
        "obj"
       ],
       "virtualUser": "carol",
-      "expectEventually": true
+      "expectEventually": true,
+      "predicateExpr": [
+       "lambda",
+       [
+        "o"
+       ],
+       [
+        "item",
+        "o",
+        "ok"
+       ]
+      ]
+     },
+     {
+      "type": "expectService",
+      "stepName": "svc",
+      "stepNameExpr": "svc",
+      "serviceMethod": "emailService.send"
      }
     ],
     "dsl": false,
@@ -2177,18 +2194,37 @@
       "rpcName": "eeFn",
       "stepName": "ee",
       "stepNameExpr": "ee",
+      "next": "svc",
       "virtualUser": "carol",
       "expectEventually": true,
+      "predicateExpr": [
+       "lambda",
+       [
+        "o"
+       ],
+       [
+        "item",
+        "o",
+        "ok"
+       ]
+      ],
       "inputExpr": [
        "obj"
       ],
       "stepHash": "9aeb6a4710e0"
+     },
+     "svc": {
+      "nodeId": "svc",
+      "flow": "expectService",
+      "stepName": "svc",
+      "stepNameExpr": "svc",
+      "serviceMethod": "emailService.send"
      }
     },
     "entryNodeIds": [
      "g1"
     ],
-    "graphHash": "6575a5d9e4d2"
+    "graphHash": "5f1f2d7c5f51"
    },
    "wfF": {
     "name": "wfF",

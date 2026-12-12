@@ -132,6 +132,32 @@ fn link_chain(by_id: &std::collections::HashMap<String, &V>, start: &V, next: &V
     }
 }
 
+/// The node of an expectError, expectService or expectScore step: the name,
+/// who runs it, and the one literal that says what it targets.
+fn scenario_node(nid: &V, flow: &str, step: &V, next: &V, target_key: &str, target: V) -> V {
+    let node = V::of(vec![
+        ("nodeId", nid.clone()),
+        ("flow", V::str(flow)),
+        ("stepName", step.get("stepName")),
+        ("stepNameExpr", step.get("stepNameExpr")),
+        (target_key, target),
+        ("next", next.clone()),
+    ]);
+    if step.get("virtualUser").truthy() {
+        node.set("virtualUser", step.get("virtualUser"));
+    }
+    node
+}
+
+fn set_if_truthy(node: &V, step: &V, keys: &[&str]) {
+    for k in keys {
+        let v = step.get(k);
+        if v.truthy() {
+            node.set(k, v);
+        }
+    }
+}
+
 fn convert_step_to_node(step: &V, index: usize, steps: &[V], prefix: &str) -> Vec<V> {
     let node_id_s = make_node_id(step, index, prefix);
     let nid = V::str(&node_id_s);
@@ -152,6 +178,11 @@ fn convert_step_to_node(step: &V, index: usize, steps: &[V], prefix: &str) -> Ve
             }
             if g("expectEventually").truthy() {
                 node.set("expectEventually", V::Bool(true));
+                for k in ["predicateExpr", "withinExpr", "intervalExpr"] {
+                    if g(k).truthy() {
+                        node.set(k, g(k));
+                    }
+                }
             }
             if g("returns").truthy() {
                 node.set("returns", V::Bool(true));
@@ -202,10 +233,44 @@ fn convert_step_to_node(step: &V, index: usize, steps: &[V], prefix: &str) -> Ve
             }
             let opts = g("options");
             if opts.truthy() {
-                node.set("options", V::of(vec![("retries", opts.get("retries")), ("retryDelay", opts.get("retryDelay"))]));
+                let options = V::of(vec![("retries", opts.get("retries")), ("retryDelay", opts.get("retryDelay"))]);
+                if opts.get("description").truthy() {
+                    options.set("description", opts.get("description"));
+                }
+                node.set("options", options);
             }
             vec![node]
         }
+        "expectError" => {
+            let node = scenario_node(&nid, "expectError", step, &next, "targetRpc", g("rpcName"));
+            convert_inputs(&node, step);
+            convert_input_expr(&node, step);
+            set_if_truthy(&node, step, &["matchesExpr", "outputVar"]);
+            vec![node]
+        }
+        "expectService" => {
+            let node = scenario_node(&nid, "expectService", step, &next, "serviceMethod", g("serviceMethod"));
+            set_if_truthy(&node, step, &["calledWithExpr", "timesExpr"]);
+            vec![node]
+        }
+        "expectScore" => {
+            let node = scenario_node(&nid, "expectScore", step, &next, "scorer", g("scorer"));
+            set_if_truthy(&node, step, &["runIdExpr", "atLeastExpr", "atMostExpr", "referenceExpr", "outputVar"]);
+            vec![node]
+        }
+        "runScheduledTask" => vec![V::of(vec![
+            ("nodeId", nid),
+            ("flow", V::str("runScheduledTask")),
+            ("taskExpr", g("taskExpr")),
+            ("next", next),
+        ])],
+        "scenarioContext" => vec![V::of(vec![
+            ("nodeId", nid),
+            ("flow", V::str("scenarioContext")),
+            ("path", g("path")),
+            ("expr", g("expr")),
+            ("next", next),
+        ])],
         "sleep" => vec![V::of(vec![
             ("nodeId", nid),
             ("flow", V::str("sleep")),

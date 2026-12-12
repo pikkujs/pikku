@@ -1,0 +1,1112 @@
+{
+ "workflows": {
+  "meta": {
+   "everyCall": {
+    "pikkuFuncId": "everyCall",
+    "name": "everyCall",
+    "steps": [
+     {
+      "type": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "or",
+         "conditions": [
+          {
+           "type": "simple",
+           "expression": "!virtualUsers?.shopper"
+          },
+          {
+           "type": "simple",
+           "expression": "!virtualUsers?.admin"
+          }
+         ]
+        },
+        "conditionExpr": [
+         "||",
+         [
+          "!",
+          [
+           "get?",
+           [
+            "vu"
+           ],
+           "shopper"
+          ]
+         ],
+         [
+          "!",
+          [
+           "get?",
+           [
+            "vu"
+           ],
+           "admin"
+          ]
+         ]
+        ],
+        "steps": [
+         {
+          "type": "fail",
+          "errorName": "Error",
+          "messageExpr": "needs the shopper and admin virtual users"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "rpc",
+      "stepName": "places an order",
+      "stepNameExpr": "places an order",
+      "rpcName": "placeOrder",
+      "outputVar": "order",
+      "inputs": {
+       "sku": {
+        "from": "input",
+        "path": "sku"
+       },
+       "n": {
+        "from": "literal",
+        "value": 2
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "sku",
+        [
+         "data",
+         "sku"
+        ]
+       ],
+       [
+        "n",
+        2
+       ]
+      ],
+      "options": {
+       "retries": 1
+      },
+      "virtualUser": "shopper"
+     },
+     {
+      "type": "scenarioStep",
+      "stepName": "has a basket",
+      "stepNameExpr": "has a basket",
+      "stepFunc": "hasABasket",
+      "phase": "given",
+      "outputVar": "basket",
+      "inputs": {
+       "orderId": {
+        "from": "outputVar",
+        "name": "order",
+        "path": "id"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "orderId",
+        [
+         "step",
+         "order",
+         "id"
+        ]
+       ]
+      ],
+      "options": {
+       "description": "owns a basket"
+      },
+      "virtualUser": "shopper"
+     },
+     {
+      "type": "scenarioStep",
+      "stepName": "pays",
+      "stepNameExpr": "pays",
+      "stepFunc": "pays",
+      "phase": "when",
+      "inputs": {
+       "orderId": {
+        "from": "outputVar",
+        "name": "order",
+        "path": "id"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "orderId",
+        [
+         "step",
+         "order",
+         "id"
+        ]
+       ]
+      ],
+      "virtualUser": "shopper"
+     },
+     {
+      "type": "rpc",
+      "stepName": "the order settles",
+      "stepNameExpr": "the order settles",
+      "rpcName": "getOrder",
+      "outputVar": "settled",
+      "inputs": {
+       "id": {
+        "from": "outputVar",
+        "name": "order",
+        "path": "id"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "id",
+        [
+         "step",
+         "order",
+         "id"
+        ]
+       ]
+      ],
+      "virtualUser": "admin",
+      "expectEventually": true,
+      "predicateExpr": [
+       "lambda",
+       [
+        "o"
+       ],
+       [
+        "&&",
+        [
+         "===",
+         [
+          "item",
+          "o",
+          "status"
+         ],
+         "paid"
+        ],
+        [
+         "fn",
+         "Boolean",
+         [
+          "item",
+          "o",
+          "status"
+         ]
+        ]
+       ]
+      ],
+      "withinExpr": "5s",
+      "intervalExpr": 50
+     },
+     {
+      "type": "expectError",
+      "stepName": "refuses a bad sku",
+      "stepNameExpr": "refuses a bad sku",
+      "virtualUser": "shopper",
+      "rpcName": "placeOrder",
+      "inputs": {
+       "sku": {
+        "from": "literal",
+        "value": ""
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "sku",
+        ""
+       ]
+      ],
+      "matchesExpr": "sku",
+      "outputVar": "message"
+     },
+     {
+      "type": "expectService",
+      "stepName": "sends the email",
+      "stepNameExpr": "sends the email",
+      "virtualUser": "admin",
+      "serviceMethod": "emailService.send",
+      "calledWithExpr": [
+       "obj",
+       [
+        "to",
+        "a@b.c"
+       ]
+      ],
+      "timesExpr": 1
+     },
+     {
+      "type": "expectScore",
+      "stepName": "answers briefly",
+      "stepNameExpr": "answers briefly",
+      "virtualUser": "support",
+      "runIdExpr": [
+       "step",
+       "order",
+       "runId"
+      ],
+      "scorer": "brevity",
+      "atLeastExpr": 0.8,
+      "atMostExpr": 1,
+      "outputVar": "grade"
+     },
+     {
+      "type": "runScheduledTask",
+      "taskExpr": "sweepOrders"
+     },
+     {
+      "type": "scenarioContext",
+      "path": [
+       "orderId"
+      ],
+      "expr": [
+       "step",
+       "order",
+       "id"
+      ]
+     },
+     {
+      "type": "fanout",
+      "sourceVar": "data.skus",
+      "itemVar": "sku",
+      "mode": "sequential",
+      "body": [
+       {
+        "type": "scenarioStep",
+        "stepName": "sees ${sku}",
+        "stepNameExpr": [
+         "tpl",
+         "sees ",
+         [
+          "item",
+          "sku"
+         ],
+         ""
+        ],
+        "stepFunc": "seesItem",
+        "phase": "then",
+        "inputs": {
+         "sku": {
+          "from": "item",
+          "path": "sku"
+         }
+        },
+        "inputExpr": [
+         "obj",
+         [
+          "sku",
+          [
+           "item",
+           "sku"
+          ]
+         ]
+        ],
+        "virtualUser": "shopper"
+       }
+      ],
+      "sourceExpr": [
+       "data",
+       "skus"
+      ]
+     },
+     {
+      "type": "scenarioStep",
+      "stepName": "order is paid",
+      "stepNameExpr": "order is paid",
+      "stepFunc": "seesOrderPaid",
+      "phase": "then",
+      "inputs": {
+       "id": {
+        "from": "outputVar",
+        "name": "order",
+        "path": "id"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "id",
+        [
+         "step",
+         "order",
+         "id"
+        ]
+       ],
+       [
+        "basket",
+        [
+         "fn",
+         "JSON.stringify",
+         [
+          "step",
+          "basket"
+         ]
+        ]
+       ]
+      ],
+      "virtualUser": "shopper"
+     },
+     {
+      "type": "return",
+      "outputs": {
+       "id": {
+        "from": "outputVar",
+        "name": "order",
+        "path": "id"
+       },
+       "status": {
+        "from": "outputVar",
+        "name": "settled",
+        "path": "status"
+       },
+       "message": {
+        "from": "outputVar",
+        "name": "message"
+       },
+       "score": {
+        "from": "outputVar",
+        "name": "grade",
+        "path": "score"
+       }
+      },
+      "outputExpr": [
+       "obj",
+       [
+        "id",
+        [
+         "step",
+         "order",
+         "id"
+        ]
+       ],
+       [
+        "status",
+        [
+         "step",
+         "settled",
+         "status"
+        ]
+       ],
+       [
+        "message",
+        [
+         "step",
+         "message"
+        ]
+       ],
+       [
+        "score",
+        [
+         "step",
+         "grade",
+         "score"
+        ]
+       ]
+      ]
+     }
+    ],
+    "dsl": false,
+    "title": "Every scenario call",
+    "tags": [
+     "scenario"
+    ],
+    "expose": null,
+    "auth": null,
+    "scenario": true,
+    "asserts": true,
+    "virtualUsers": [
+     "shopper",
+     "admin",
+     "support"
+    ]
+   },
+   "refusal": {
+    "pikkuFuncId": "refusal",
+    "name": "refusal",
+    "steps": [
+     {
+      "type": "try",
+      "trySteps": [
+       {
+        "type": "rpc",
+        "stepName": "call",
+        "stepNameExpr": "call",
+        "rpcName": "rpcCall",
+        "inputExpr": [
+         "obj"
+        ]
+       }
+      ],
+      "catchSteps": [
+       {
+        "type": "set",
+        "variable": "status",
+        "expression": "e.status ?? 0",
+        "expr": [
+         "??",
+         [
+          "item",
+          "e",
+          "status"
+         ],
+         0
+        ]
+       }
+      ],
+      "errorVar": "e"
+     },
+     {
+      "type": "return",
+      "outputs": {
+       "status": {
+        "from": "stateVar",
+        "name": "status"
+       },
+       "shown": {
+        "from": "expression",
+        "expression": "JSON.stringify({ status })"
+       },
+       "flag": {
+        "from": "expression",
+        "expression": "Boolean(status)"
+       }
+      },
+      "outputExpr": [
+       "obj",
+       [
+        "status",
+        [
+         "state",
+         "status"
+        ]
+       ],
+       [
+        "shown",
+        [
+         "fn",
+         "JSON.stringify",
+         [
+          "obj",
+          [
+           "status",
+           [
+            "state",
+            "status"
+           ]
+          ]
+         ]
+        ]
+       ],
+       [
+        "flag",
+        [
+         "fn",
+         "Boolean",
+         [
+          "state",
+          "status"
+         ]
+        ]
+       ]
+      ]
+     }
+    ],
+    "context": {
+     "status": {
+      "type": "number",
+      "default": 0
+     }
+    },
+    "dsl": true
+   }
+  },
+  "files": [
+   [
+    "everyCall",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "everyCall"
+    }
+   ],
+   [
+    "refusal",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "refusal"
+    }
+   ]
+  ],
+  "graphMeta": {
+   "everyCall": {
+    "name": "everyCall",
+    "pikkuFuncId": "everyCall",
+    "source": "scenario",
+    "scenario": true,
+    "title": "Every scenario call",
+    "tags": [
+     "scenario"
+    ],
+    "virtualUsers": [
+     "shopper",
+     "admin",
+     "support"
+    ],
+    "nodes": {
+     "step_0": {
+      "nodeId": "step_0",
+      "flow": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "or",
+         "conditions": [
+          {
+           "type": "simple",
+           "expression": "!virtualUsers?.shopper"
+          },
+          {
+           "type": "simple",
+           "expression": "!virtualUsers?.admin"
+          }
+         ]
+        },
+        "conditionExpr": [
+         "||",
+         [
+          "!",
+          [
+           "get?",
+           [
+            "vu"
+           ],
+           "shopper"
+          ]
+         ],
+         [
+          "!",
+          [
+           "get?",
+           [
+            "vu"
+           ],
+           "admin"
+          ]
+         ]
+        ],
+        "entry": "step_0_branch0_0"
+       }
+      ],
+      "next": "places an order"
+     },
+     "step_0_branch0_0": {
+      "nodeId": "step_0_branch0_0",
+      "flow": "fail",
+      "errorName": "Error",
+      "messageExpr": "needs the shopper and admin virtual users"
+     },
+     "places an order": {
+      "nodeId": "places an order",
+      "rpcName": "placeOrder",
+      "stepName": "places an order",
+      "stepNameExpr": "places an order",
+      "next": "has a basket",
+      "virtualUser": "shopper",
+      "input": {
+       "sku": {
+        "$ref": "trigger",
+        "path": "sku"
+       },
+       "n": 2
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "sku",
+        [
+         "data",
+         "sku"
+        ]
+       ],
+       [
+        "n",
+        2
+       ]
+      ],
+      "outputVar": "order",
+      "options": {
+       "retries": 1
+      },
+      "stepHash": "6f43f6b62a7d"
+     },
+     "has a basket": {
+      "nodeId": "has a basket",
+      "rpcName": "hasABasket",
+      "stepName": "has a basket",
+      "scenarioStepPhase": "given",
+      "stepNameExpr": "has a basket",
+      "next": "pays",
+      "virtualUser": "shopper",
+      "input": {
+       "orderId": {
+        "$ref": "order",
+        "path": "id"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "orderId",
+        [
+         "step",
+         "order",
+         "id"
+        ]
+       ]
+      ],
+      "outputVar": "basket",
+      "options": {
+       "description": "owns a basket"
+      },
+      "stepHash": "86f1afd507cc"
+     },
+     "pays": {
+      "nodeId": "pays",
+      "rpcName": "pays",
+      "stepName": "pays",
+      "scenarioStepPhase": "when",
+      "stepNameExpr": "pays",
+      "next": "the order settles",
+      "virtualUser": "shopper",
+      "input": {
+       "orderId": {
+        "$ref": "order",
+        "path": "id"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "orderId",
+        [
+         "step",
+         "order",
+         "id"
+        ]
+       ]
+      ],
+      "stepHash": "1fd74bc2771a"
+     },
+     "the order settles": {
+      "nodeId": "the order settles",
+      "rpcName": "getOrder",
+      "stepName": "the order settles",
+      "stepNameExpr": "the order settles",
+      "next": "refuses a bad sku",
+      "virtualUser": "admin",
+      "expectEventually": true,
+      "predicateExpr": [
+       "lambda",
+       [
+        "o"
+       ],
+       [
+        "&&",
+        [
+         "===",
+         [
+          "item",
+          "o",
+          "status"
+         ],
+         "paid"
+        ],
+        [
+         "fn",
+         "Boolean",
+         [
+          "item",
+          "o",
+          "status"
+         ]
+        ]
+       ]
+      ],
+      "withinExpr": "5s",
+      "intervalExpr": 50,
+      "input": {
+       "id": {
+        "$ref": "order",
+        "path": "id"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "id",
+        [
+         "step",
+         "order",
+         "id"
+        ]
+       ]
+      ],
+      "outputVar": "settled",
+      "stepHash": "5ddc211f893b"
+     },
+     "refuses a bad sku": {
+      "nodeId": "refuses a bad sku",
+      "flow": "expectError",
+      "stepName": "refuses a bad sku",
+      "stepNameExpr": "refuses a bad sku",
+      "targetRpc": "placeOrder",
+      "next": "sends the email",
+      "virtualUser": "shopper",
+      "input": {
+       "sku": ""
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "sku",
+        ""
+       ]
+      ],
+      "matchesExpr": "sku",
+      "outputVar": "message"
+     },
+     "sends the email": {
+      "nodeId": "sends the email",
+      "flow": "expectService",
+      "stepName": "sends the email",
+      "stepNameExpr": "sends the email",
+      "serviceMethod": "emailService.send",
+      "next": "answers briefly",
+      "virtualUser": "admin",
+      "calledWithExpr": [
+       "obj",
+       [
+        "to",
+        "a@b.c"
+       ]
+      ],
+      "timesExpr": 1
+     },
+     "answers briefly": {
+      "nodeId": "answers briefly",
+      "flow": "expectScore",
+      "stepName": "answers briefly",
+      "stepNameExpr": "answers briefly",
+      "scorer": "brevity",
+      "next": "step_8",
+      "virtualUser": "support",
+      "runIdExpr": [
+       "step",
+       "order",
+       "runId"
+      ],
+      "atLeastExpr": 0.8,
+      "atMostExpr": 1,
+      "outputVar": "grade"
+     },
+     "step_8": {
+      "nodeId": "step_8",
+      "flow": "runScheduledTask",
+      "taskExpr": "sweepOrders",
+      "next": "step_9"
+     },
+     "step_9": {
+      "nodeId": "step_9",
+      "flow": "scenarioContext",
+      "path": [
+       "orderId"
+      ],
+      "expr": [
+       "step",
+       "order",
+       "id"
+      ],
+      "next": "step_10"
+     },
+     "step_10": {
+      "nodeId": "step_10",
+      "flow": "fanout",
+      "sourceVar": "data.skus",
+      "itemVar": "sku",
+      "mode": "sequential",
+      "childEntry": "sees ${sku}",
+      "sourceExpr": [
+       "data",
+       "skus"
+      ],
+      "next": "order is paid"
+     },
+     "sees ${sku}": {
+      "nodeId": "sees ${sku}",
+      "rpcName": "seesItem",
+      "stepName": "sees ${sku}",
+      "scenarioStepPhase": "then",
+      "stepNameExpr": [
+       "tpl",
+       "sees ",
+       [
+        "item",
+        "sku"
+       ],
+       ""
+      ],
+      "virtualUser": "shopper",
+      "input": {
+       "sku": {
+        "$ref": "$item",
+        "path": "sku"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "sku",
+        [
+         "item",
+         "sku"
+        ]
+       ]
+      ],
+      "stepHash": "fb2a7883ca84"
+     },
+     "order is paid": {
+      "nodeId": "order is paid",
+      "rpcName": "seesOrderPaid",
+      "stepName": "order is paid",
+      "scenarioStepPhase": "then",
+      "stepNameExpr": "order is paid",
+      "next": "step_12",
+      "virtualUser": "shopper",
+      "input": {
+       "id": {
+        "$ref": "order",
+        "path": "id"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "id",
+        [
+         "step",
+         "order",
+         "id"
+        ]
+       ],
+       [
+        "basket",
+        [
+         "fn",
+         "JSON.stringify",
+         [
+          "step",
+          "basket"
+         ]
+        ]
+       ]
+      ],
+      "stepHash": "a550ff7f7625"
+     },
+     "step_12": {
+      "nodeId": "step_12",
+      "flow": "return",
+      "outputs": {
+       "id": {
+        "from": "outputVar",
+        "name": "order",
+        "path": "id"
+       },
+       "status": {
+        "from": "outputVar",
+        "name": "settled",
+        "path": "status"
+       },
+       "message": {
+        "from": "outputVar",
+        "name": "message"
+       },
+       "score": {
+        "from": "outputVar",
+        "name": "grade",
+        "path": "score"
+       }
+      },
+      "outputExpr": [
+       "obj",
+       [
+        "id",
+        [
+         "step",
+         "order",
+         "id"
+        ]
+       ],
+       [
+        "status",
+        [
+         "step",
+         "settled",
+         "status"
+        ]
+       ],
+       [
+        "message",
+        [
+         "step",
+         "message"
+        ]
+       ],
+       [
+        "score",
+        [
+         "step",
+         "grade",
+         "score"
+        ]
+       ]
+      ]
+     }
+    },
+    "entryNodeIds": [
+     "step_0"
+    ],
+    "graphHash": "85fc313f7e6e"
+   },
+   "refusal": {
+    "name": "refusal",
+    "pikkuFuncId": "refusal",
+    "source": "dsl",
+    "context": {
+     "status": {
+      "type": "number",
+      "default": 0
+     }
+    },
+    "nodes": {
+     "step_0": {
+      "nodeId": "step_0",
+      "flow": "try",
+      "tryEntry": "call",
+      "catchEntry": "step_0_catch_0",
+      "errorVar": "e",
+      "next": "step_1"
+     },
+     "call": {
+      "nodeId": "call",
+      "rpcName": "rpcCall",
+      "stepName": "call",
+      "stepNameExpr": "call",
+      "next": "step_1",
+      "inputExpr": [
+       "obj"
+      ],
+      "stepHash": "96244e3c979c"
+     },
+     "step_0_catch_0": {
+      "nodeId": "step_0_catch_0",
+      "flow": "set",
+      "variable": "status",
+      "expression": "e.status ?? 0",
+      "expr": [
+       "??",
+       [
+        "item",
+        "e",
+        "status"
+       ],
+       0
+      ],
+      "next": "step_1"
+     },
+     "step_1": {
+      "nodeId": "step_1",
+      "flow": "return",
+      "outputs": {
+       "status": {
+        "from": "stateVar",
+        "name": "status"
+       },
+       "shown": {
+        "from": "expression",
+        "expression": "JSON.stringify({ status })"
+       },
+       "flag": {
+        "from": "expression",
+        "expression": "Boolean(status)"
+       }
+      },
+      "outputExpr": [
+       "obj",
+       [
+        "status",
+        [
+         "state",
+         "status"
+        ]
+       ],
+       [
+        "shown",
+        [
+         "fn",
+         "JSON.stringify",
+         [
+          "obj",
+          [
+           "status",
+           [
+            "state",
+            "status"
+           ]
+          ]
+         ]
+        ]
+       ],
+       [
+        "flag",
+        [
+         "fn",
+         "Boolean",
+         [
+          "state",
+          "status"
+         ]
+        ]
+       ]
+      ]
+     }
+    },
+    "entryNodeIds": [
+     "step_0"
+    ],
+    "graphHash": "e5f68a41eb6a",
+    "deterministic": false,
+    "plannedSteps": [
+     {
+      "stepName": "call"
+     }
+    ]
+   }
+  },
+  "graphFiles": [],
+  "featureFiles": [],
+  "invokedWorkflows": []
+ },
+ "invokedFunctions": [
+  "placeOrder",
+  "hasABasket",
+  "pays",
+  "getOrder",
+  "seesItem",
+  "seesOrderPaid",
+  "rpcCall"
+ ],
+ "diagnostics": []
+}

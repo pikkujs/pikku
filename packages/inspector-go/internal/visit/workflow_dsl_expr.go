@@ -17,6 +17,7 @@ const (
 	exprKindState = "state"
 	exprKindStep  = "step"
 	exprKindItem  = "item"
+	exprKindVU    = "vu"
 )
 
 // exprEnv answers what a name stands for outside the lambdas of the
@@ -94,7 +95,7 @@ var exprStringMethods = map[string]bool{
 var exprArrayHelpers = map[string]bool{"map": true, "filter": true, "some": true, "every": true, "find": true}
 
 var exprGlobalFns = map[string]bool{
-	"Object.keys": true, "Object.values": true, "Object.entries": true,
+	"Object.keys": true, "Object.values": true, "Object.entries": true, "JSON.stringify": true,
 	"Math.min": true, "Math.max": true, "Math.round": true, "Math.floor": true, "Math.ceil": true, "Math.abs": true,
 }
 
@@ -166,6 +167,8 @@ func (c *exprCompiler) ident(n *ast.Node) any {
 		return []any{exprKindItem, name}
 	}
 	switch c.env.nameKind(name) {
+	case exprKindVU:
+		return []any{exprKindVU}
 	case exprKindData:
 		return []any{exprKindData}
 	case exprKindState, exprKindStep, exprKindItem:
@@ -187,7 +190,7 @@ func isRefNode(t any) bool {
 		return false
 	}
 	op, _ := arr[0].(string)
-	return op == exprKindData || op == exprKindState || op == exprKindStep || op == exprKindItem
+	return op == exprKindData || op == exprKindState || op == exprKindStep || op == exprKindItem || op == exprKindVU
 }
 
 func (c *exprCompiler) member(n *ast.Node) any {
@@ -270,7 +273,7 @@ func (c *exprCompiler) call(n *ast.Node) any {
 	callee := specStrip(n.Expression())
 	args := n.Arguments()
 	if ast.IsIdentifier(callee) {
-		if name := callee.Text(); (name == "String" || name == "Number") && c.env.nameKind(name) == "" && !c.isLocal(name) {
+		if name := callee.Text(); (name == "String" || name == "Number" || name == "Boolean") && c.env.nameKind(name) == "" && !c.isLocal(name) {
 			return c.fnCall(n, name, args)
 		}
 		c.fail(n, "calls a function the workflow expression format does not have")
@@ -283,10 +286,13 @@ func (c *exprCompiler) call(n *ast.Node) any {
 	}
 	method := callee.Name().Text()
 	recv := specStrip(callee.Expression())
-	if ast.IsIdentifier(recv) && (recv.Text() == "Math" || recv.Text() == "Object") && !c.isLocal(recv.Text()) && c.env.nameKind(recv.Text()) == "" {
+	if ast.IsIdentifier(recv) && (recv.Text() == "Math" || recv.Text() == "Object" || recv.Text() == "JSON") && !c.isLocal(recv.Text()) && c.env.nameKind(recv.Text()) == "" {
 		full := recv.Text() + "." + method
 		if !exprGlobalFns[full] {
 			c.fail(n, "calls "+full+", which the workflow expression format does not have")
+		}
+		if full == "JSON.stringify" && len(args) != 1 {
+			c.fail(n, "calls JSON.stringify with a replacer or spacing, which the workflow expression format does not have")
 		}
 		return c.fnCall(n, full, args)
 	}
@@ -433,6 +439,8 @@ type dslExprEnv struct{ c *dslCtx }
 
 func (e dslExprEnv) nameKind(name string) string {
 	switch {
+	case e.c.scenario && name == "virtualUsers" && !e.c.loopVars[name] && !e.c.outputVars[name] && !e.c.isStateVar(name):
+		return exprKindVU
 	case e.c.loopVars[name]:
 		return exprKindItem
 	case e.c.outputVars[name]:

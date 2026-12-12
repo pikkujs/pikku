@@ -39,6 +39,7 @@ type dslCtx struct {
 	declared       *int
 	depth          int
 	strict         bool // pikkuWorkflowFunc: unrecognized constructs are errors, not dropped
+	scenario       bool // pikkuScenario: the body is compiled under the DSL rules, plus the scenario calls
 	stepSites      map[string]dslStepSite
 }
 
@@ -162,7 +163,7 @@ func hasScenarioExpectation(body *ast.Node) bool {
 	return found
 }
 
-func (s *Context) extractDSLWorkflow(funcNode *ast.Node, allowInline bool) (res dslResult) {
+func (s *Context) extractDSLWorkflow(funcNode *ast.Node, allowInline, scenario bool) (res dslResult) {
 	defer func() {
 		if r := recover(); r != nil {
 			res = dslResult{reason: fmt.Sprint(r)}
@@ -191,6 +192,7 @@ func (s *Context) extractDSLWorkflow(funcNode *ast.Node, allowInline bool) (res 
 		stateVars:      map[string]bool{},
 		declared:       new(int),
 		strict:         !allowInline,
+		scenario:       scenario,
 		stepSites:      map[string]dslStepSite{},
 	}
 	body := arrow.Body()
@@ -198,7 +200,7 @@ func (s *Context) extractDSLWorkflow(funcNode *ast.Node, allowInline bool) (res 
 	var spec []dslValidationError
 	if !allowInline {
 		pe = append(pe, validateStrictConstructs(body)...)
-		spec = validateDslSpec(arrow)
+		spec = validateDslSpec(arrow, scenario)
 	}
 	if len(pe) > 0 {
 		return dslResult{reason: formatValidationErrors(append(pe, spec...))}
@@ -281,19 +283,11 @@ func (c *dslCtx) extractSteps(body *ast.Node, incrementDepth bool) []*jsObj {
 func (c *dslCtx) extractChecked(stmt *ast.Node) *jsObj {
 	errsBefore, declaredBefore := len(*c.errors), *c.declared
 	st := c.extractStep(stmt)
-	if st == nil && c.strict && len(*c.errors) == errsBefore && *c.declared == declaredBefore && !isScenarioExpectationStatement(stmt) {
+	if st == nil && c.strict && len(*c.errors) == errsBefore && *c.declared == declaredBefore {
 		c.addDerivedError("The statement '" + describeStatement(stmt) + "' is not represented in the workflow graph, so it would be silently dropped. " +
 			"Move it into a step function, or express it as a step, an assignment, a loop or a branch.")
 	}
 	return st
-}
-
-func isScenarioExpectationStatement(stmt *ast.Node) bool {
-	if !ast.IsExpressionStatement(stmt) {
-		return false
-	}
-	call := awaitedCall(specStrip(stmt.Expression()))
-	return call != nil && isScenarioExpectationCall(call) && !isWorkflowExpectEventuallyCall(call)
 }
 
 func (c *dslCtx) extractStep(stmt *ast.Node) *jsObj {
@@ -351,6 +345,11 @@ func (c *dslCtx) extractVariableDeclaration(stmt *ast.Node) *jsObj {
 		return nil
 	}
 	decl := decls[0]
+	if c.scenario && (isVirtualUsersDestructure(decl) || (ast.IsIdentifier(decl.Name()) && virtualUserKeyOf(decl.Initializer()) != "")) {
+		// A name for a virtual user: `{ virtualUser: x }` resolves it to its id.
+		*c.declared++
+		return nil
+	}
 	if !ast.IsIdentifier(decl.Name()) {
 		return c.extractDestructuredDeclaration(decl)
 	}
@@ -372,6 +371,13 @@ func (c *dslCtx) extractVariableDeclaration(stmt *ast.Node) *jsObj {
 		return nil
 	}
 	if call := awaitedCall(init); call != nil {
+		if c.scenario && isScenarioExpectStep(call) != "" {
+			if step := c.extractScenarioExpect(call, varName); step != nil {
+				c.touchType(decl)
+				c.outputVars[varName] = true
+				return step
+			}
+		}
 		if isWorkflowDoCall(call) || isScenarioStepCall(call) {
 			var step *jsObj
 			switch {
@@ -478,6 +484,9 @@ func (c *dslCtx) extractDestructuredDeclaration(decl *ast.Node) *jsObj {
 
 func (c *dslCtx) extractExpressionStatement(stmt *ast.Node) *jsObj {
 	expr := stmt.Expression()
+	if st, ok := c.extractScenarioContextWrite(expr); ok {
+		return st
+	}
 	if c.strict {
 		if st, ok := c.extractStateUpdate(expr); ok {
 			return st
@@ -507,6 +516,17 @@ func (c *dslCtx) extractExpressionStatement(stmt *ast.Node) *jsObj {
 		return nil
 	}
 	ov := orUndef(outputVar, hasOutput)
+	if c.scenario && isScenarioRunScheduledTask(call) {
+		return c.extractRunScheduledTask(call)
+	}
+	if c.scenario && isScenarioExpectStep(call) != "" {
+		step := c.extractScenarioExpect(call, ov)
+		if hasOutput && outputVar != "" && step != nil {
+			c.touchType(expr)
+			c.outputVars[outputVar] = true
+		}
+		return step
+	}
 	if isWorkflowDoCall(call) || isScenarioStepCall(call) {
 		var step *jsObj
 		switch {
@@ -597,6 +617,17 @@ func (c *dslCtx) extractRpcStep(call *ast.Node, outputVar any) *jsObj {
 			if optionsArg != nil && ast.IsObjectLiteralExpression(optionsArg) {
 				options = c.extractStepOptions(optionsArg)
 			}
+			var predicateExpr, withinExpr, intervalExpr any = jsUndefined, jsUndefined, jsUndefined
+			if c.scenario {
+				scenarioOpts := c.scenarioOptions(call, wireMethod(call))
+				optionsArg = scenarioOpts
+				if expectEventually {
+					if len(args) > 3 {
+						predicateExpr = c.lambdaTree(args[3])
+					}
+					withinExpr, intervalExpr = c.optionExpr(scenarioOpts, "within"), c.optionExpr(scenarioOpts, "interval")
+				}
+			}
 			return newObj(
 				"type", "rpc",
 				"stepName", stepName,
@@ -606,8 +637,11 @@ func (c *dslCtx) extractRpcStep(call *ast.Node, outputVar any) *jsObj {
 				"inputs", inputs,
 				"inputExpr", inputExpr,
 				"options", options,
-				"virtualUser", extractVirtualUserFromOptions(optionsArg),
+				"virtualUser", c.virtualUserOption(optionsArg),
 				"expectEventually", orUndef(true, expectEventually),
+				"predicateExpr", predicateExpr,
+				"withinExpr", withinExpr,
+				"intervalExpr", intervalExpr,
 			)
 		}
 	}
@@ -710,6 +744,9 @@ func (c *dslCtx) extractScenarioStep(call *ast.Node, outputVar any) *jsObj {
 	if optionsArg != nil && ast.IsObjectLiteralExpression(optionsArg) {
 		options = c.extractStepOptions(optionsArg)
 	}
+	if c.scenario {
+		optionsArg = c.scenarioOptions(call, phase)
+	}
 	return newObj(
 		"type", "scenarioStep",
 		"stepName", stepName,
@@ -720,7 +757,7 @@ func (c *dslCtx) extractScenarioStep(call *ast.Node, outputVar any) *jsObj {
 		"inputs", inputs,
 		"inputExpr", inputExpr,
 		"options", options,
-		"virtualUser", extractVirtualUserFromOptions(optionsArg),
+		"virtualUser", c.virtualUserOption(optionsArg),
 	)
 }
 

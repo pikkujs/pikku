@@ -10,7 +10,8 @@ import (
 	"github.com/pikkujs/pikku/packages/inspector-go/internal/protocol"
 )
 
-const workflowPrelude = `declare const pikkuWorkflowFunc: any
+const workflowPrelude = `declare const pikkuScenario: any
+declare const pikkuWorkflowFunc: any
 declare const pikkuWorkflowComplexFunc: any
 declare const pikkuWorkflowGraph: any
 declare class WorkflowCancelledException { constructor(reason: string) }
@@ -243,7 +244,8 @@ let counter = 1
 		{"nonLiteralConst", `await workflow.do('a', 'rpcA', { amount: computed })`, "The module-level value 'computed' is not a literal const, so the workflow graph cannot read it. Use a const with a literal value, or compute it inside a step function and pass the result on."},
 		{"moduleLet", `await workflow.do('a', 'rpcA', { n: counter })`, "The module-level value 'counter' is not a literal const"},
 		{"helperCall", `const x = helper(data.id)`, "The call 'helper(data.id)' is not allowed in DSL workflows: only workflow steps, array helpers with an inline arrow and a fixed set of pure methods can be called. Move it into a step function."},
-		{"json", `const s = JSON.stringify(data)`, "The call 'JSON.stringify(data)' is not allowed in DSL workflows"},
+		{"json", `const s = JSON.parse(data.text)`, "The call 'JSON.parse(data.text)' is not allowed in DSL workflows"},
+		{"jsonReplacer", `const s = JSON.stringify(data, null, 2)`, "The call 'JSON.stringify(data, null, 2)' is not allowed in DSL workflows"},
 		{"method", `const s = data.name.padStart(3)`, "The call 'data.name.padStart(3)' is not allowed in DSL workflows"},
 		{"newExpression", `const s = new Set(data.ids)`, "The expression 'new Set(data.ids)' is not allowed in DSL workflows: objects cannot be created in the workflow body. Create the value inside a step function."},
 		{"throwPlain", `if (data.bad) { throw new Other('x') }`, "The throw 'throw new Other('x')' is not allowed in DSL workflows: throw an error such as 'new Error(...)' or 'new WorkflowCancelledException(...)'."},
@@ -336,9 +338,11 @@ export const everything = pikkuWorkflowFunc(async ({}: any, data: any, { workflo
   const keys = Object.keys(data.map)
   const rounded = Math.round(Math.min(Math.max(total, 1), 5) / 2)
   const fallback = data.x ?? 'none'
+  const asText = JSON.stringify(first)
+  const present = Boolean(data.x)
   const merged = { ...first, extra: [...names, 'z'], label }
   if (data.vip && first.ok) {
-    await workflow.do('vip', 'rpcVip', { rounded, fallback, merged, keys, ids, live })
+    await workflow.do('vip', 'rpcVip', { rounded, fallback, merged, keys, ids, live, asText, present })
   } else {
     await workflow.suspend('wait')
   }
@@ -776,5 +780,112 @@ export const ok = pikkuWorkflowGraph({
 		if d.Code == diag.InvalidGraphWorkflow {
 			t.Errorf("unexpected %s", d.Message)
 		}
+	}
+}
+
+func scenarioFunc(body string) string {
+	return "pikkuScenario({ title: 't', func: async (_services: any, data: any, { scenario, virtualUsers }: any) => {\n" + body + "\n} })"
+}
+
+func TestScenarioCompilesToAGraph(t *testing.T) {
+	res := runWorkflowProject(t, `
+export const ladder = `+scenarioFunc(`
+  if (!virtualUsers?.shopper) {
+    throw new Error('needs shopper')
+  }
+  const shopper = virtualUsers.shopper
+  const { admin } = virtualUsers
+  const order = await scenario.do('places an order', 'placeOrder', { sku: data.sku }, { virtualUser: shopper })
+  const settled = await scenario.expectEventually('order settles', 'getOrder', { id: order.id }, (o: any) => o.status === 'paid', { virtualUser: admin, within: '5s', interval: 50 })
+  const message = await scenario.expectError('refuses a bad sku', 'placeOrder', { sku: '' }, { virtualUser: shopper })
+  await scenario.expectService('sends the email', 'email.send', { virtualUser: admin, calledWith: { to: 'a@b.c' }, times: 1 })
+  const grade = await scenario.expectScore('answers well', order.runId, 'brevity', { atLeast: 0.8, virtualUser: admin })
+  await scenario.runScheduledTask('sweep')
+  scenario.context.orderId = order.id
+  await scenario.then('order is paid', 'seesOrderPaid', { id: order.id }, { virtualUser: shopper })
+  return { id: order.id, status: settled.status, message, score: grade.score }
+`)+`
+`, false)
+	if got := diagnosticsText(res); strings.Contains(got, "PKU") {
+		t.Fatalf("scenario must compile:\n%s", got)
+	}
+	g := workflowMeta(t, res, "ladder")
+	for _, want := range []string{
+		`"scenario":true`,
+		`"type":"expectError"`, `"rpcName":"placeOrder"`,
+		`"type":"expectService"`, `"serviceMethod":"email.send"`, `"calledWithExpr":["obj",["to","a@b.c"]]`, `"timesExpr":1`,
+		`"type":"expectScore"`, `"scorer":"brevity"`, `"atLeastExpr":0.8`,
+		`"type":"runScheduledTask"`, `"taskExpr":"sweep"`,
+		`"type":"scenarioContext"`, `"path":["orderId"]`,
+		`"expectEventually":true`, `"predicateExpr":["lambda",["o"],["===",["item","o","status"],"paid"]]`,
+		`"withinExpr":"5s"`, `"intervalExpr":50`,
+		`"type":"scenarioStep"`, `"phase":"then"`,
+		`"virtualUser":"shopper"`, `"virtualUser":"admin"`,
+		`["get?",["vu"],"shopper"]`,
+	} {
+		if !strings.Contains(g, want) {
+			t.Errorf("steps lack %s:\n%s", want, g)
+		}
+	}
+}
+
+func TestScenarioRefusals(t *testing.T) {
+	cases := []struct{ name, body, want string }{
+		{"logger", `logger.debug('starting')`, "logs from a scenario body"},
+		{"inlineClosure", `await scenario.do('probe', async () => ({ status: 1 }))`, "An inline scenario.do closure is not allowed in a scenario. Move it into a pikkuScenarioStep"},
+		{"bareInvoke", `await virtualUsers.shopper.invoke('getJob', { id: data.id })`, "Move it into a pikkuScenarioStep and call it with scenario.given/when/then."},
+		{"converse", `await virtualUsers.shopper.converse({ task: 'x' })`, "Move it into a pikkuScenarioStep"},
+		{"dateNow", `const stamp = Date.now()`, "Date.now() is not allowed"},
+		{"jsonParse", `const parsed = JSON.parse(data.text)`, "'JSON.parse(data.text)' is not allowed in DSL workflows"},
+		{"unknownOption", `await scenario.do('a', 'rpcA', {}, { virtualUser: virtualUsers.shopper, timeout: 5 })`, "The option 'timeout: 5' of 'do' is not part of the scenario DSL"},
+		{"unnamedVirtualUser", `const [first] = Object.values(virtualUsers)
+  await scenario.do('a', 'rpcA', {}, { virtualUser: first })`, "The virtualUser 'first' is not a virtual user the graph can name"},
+		{"expectEventuallyBlock", `await scenario.expectEventually('a', 'rpcA', {}, (o: any) => { return o.ok }, { virtualUser: virtualUsers.shopper })`, "The expectEventually predicate"},
+		{"expectErrorRegex", `await scenario.expectError('a', 'rpcA', {}, { matches: /bad/ })`, "regular expression"},
+	}
+	var src strings.Builder
+	for _, c := range cases {
+		src.WriteString("export const " + c.name + "Sc = " + scenarioFunc(c.body) + "\n")
+	}
+	src.WriteString("export const servicesSc = pikkuScenario({ title: 't', func: async ({ logger }: any, data: any, { scenario, virtualUsers }: any) => {\n  await scenario.do('a', 'rpcA', {}, { virtualUser: virtualUsers.shopper })\n} })\n")
+	res := runWorkflowProject(t, src.String(), false)
+	got := diagnosticsText(res)
+	for _, c := range cases {
+		header := "Scenario '" + c.name + "Sc' could not be compiled to a graph, so it cannot run:\n"
+		i := strings.Index(got, header)
+		if i < 0 {
+			t.Errorf("%s: no PKU679 diagnostic in:\n%s", c.name, got)
+			continue
+		}
+		block := got[i:]
+		if end := strings.Index(block[len(header):], "\nPKU"); end >= 0 {
+			block = block[:len(header)+end]
+		}
+		if !strings.Contains(block, c.want) {
+			t.Errorf("%s: want %q in:\n%s", c.name, c.want, block)
+		}
+	}
+	if want := "The services parameter '{ logger }' cannot be used in a scenario body: a scenario takes no services."; !strings.Contains(got, want) {
+		t.Errorf("services: want %q in:\n%s", want, got)
+	}
+}
+
+func TestDSLCatchBindingReadsStatus(t *testing.T) {
+	res := runWorkflowProject(t, `
+export const refused = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
+  let status = 0
+  try {
+    await workflow.do('call', 'rpcCall', {})
+  } catch (e) {
+    status = e.status ?? 0
+  }
+  return { status }
+})
+`, false)
+	if got := diagnosticsText(res); strings.Contains(got, "PKU") {
+		t.Fatalf("a catch binding's status must read:\n%s", got)
+	}
+	if raw := workflowMeta(t, res, "refused"); !strings.Contains(raw, `["??",["item","e","status"],0]`) {
+		t.Errorf("the catch binding's status is not read from the error:\n%s", raw)
 	}
 }

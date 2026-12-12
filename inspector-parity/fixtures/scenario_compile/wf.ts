@@ -1,0 +1,48 @@
+declare const pikkuScenario: any
+declare const pikkuWorkflowFunc: any
+
+// A scenario body compiles under the DSL rules. Every scenario call has a node:
+// given/when/then, do, expectEventually (with its predicate), expectError,
+// expectService, expectScore, runScheduledTask, and writes to scenario.context.
+export const everyCall = pikkuScenario({
+  title: 'Every scenario call',
+  tags: ['scenario'],
+  func: async (_services: any, data: any, { scenario, virtualUsers }: any) => {
+    if (!virtualUsers?.shopper || !virtualUsers?.admin) {
+      throw new Error('needs the shopper and admin virtual users')
+    }
+    const shopper = virtualUsers.shopper
+    const { admin, support: agent } = virtualUsers
+    const order = await scenario.do('places an order', 'placeOrder', { sku: data.sku, n: 2 }, { virtualUser: shopper, retries: 1 })
+    const basket = await scenario.given('has a basket', 'hasABasket', { orderId: order.id }, { virtualUser: shopper, description: 'owns a basket' })
+    await scenario.when('pays', 'pays', { orderId: order.id }, { virtualUser: shopper })
+    const settled = await scenario.expectEventually(
+      'the order settles',
+      'getOrder',
+      { id: order.id },
+      (o: { status: string }) => o.status === 'paid' && Boolean(o.status),
+      { virtualUser: admin, within: '5s', interval: 50 }
+    )
+    const message = await scenario.expectError('refuses a bad sku', 'placeOrder', { sku: '' }, { virtualUser: shopper, matches: 'sku' })
+    await scenario.expectService('sends the email', 'emailService.send', { virtualUser: admin, calledWith: { to: 'a@b.c' }, times: 1 })
+    const grade = await scenario.expectScore('answers briefly', order.runId, 'brevity', { atLeast: 0.8, atMost: 1, virtualUser: agent })
+    await scenario.runScheduledTask('sweepOrders')
+    scenario.context.orderId = order.id
+    for (const sku of data.skus) {
+      await scenario.then(`sees ${sku}`, 'seesItem', { sku }, { virtualUser: shopper })
+    }
+    await scenario.then('order is paid', 'seesOrderPaid', { id: order.id, basket: JSON.stringify(basket) }, { virtualUser: shopper })
+    return { id: order.id, status: settled.status, message, score: grade.score }
+  },
+})
+
+// The catch binding carries `status` as well as name, message and code.
+export const refusal = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
+  let status = 0
+  try {
+    await workflow.do('call', 'rpcCall', {})
+  } catch (e) {
+    status = e.status ?? 0
+  }
+  return { status, shown: JSON.stringify({ status }), flag: Boolean(status) }
+})

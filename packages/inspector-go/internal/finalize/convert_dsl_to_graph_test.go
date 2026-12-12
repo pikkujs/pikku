@@ -400,5 +400,36 @@ func TestDuplicateNodeIDsFindsAStepNamedLikeAGeneratedId(t *testing.T) {
 	}
 	if got := DuplicateNodeIDs(Obj("steps", []any{ifStep(rpcStep("X")), rpcStep("After")})); len(got) != 0 {
 		t.Errorf("no duplicates expected, got %v", got)
+
+func TestConvertDslToGraphScenarioCalls(t *testing.T) {
+	meta := Obj("scenario", true, "steps", []any{
+		Obj("type", "rpc", "stepName", "Settles", "rpcName", "getOrder", "virtualUser", "admin", "expectEventually", true,
+			"predicateExpr", []any{"lambda", []any{"o"}, []any{"item", "o", "ok"}}, "withinExpr", "5s", "intervalExpr", 50.0),
+		Obj("type", "expectError", "stepName", "Refuses", "rpcName", "placeOrder", "virtualUser", "shopper", "matchesExpr", "bad", "outputVar", "message"),
+		Obj("type", "expectService", "stepName", "Emails", "serviceMethod", "email.send", "calledWithExpr", []any{"obj"}, "timesExpr", 1.0),
+		Obj("type", "expectScore", "stepName", "Grades", "scorer", "brevity", "runIdExpr", []any{"step", "r", "id"}, "atLeastExpr", 0.8, "outputVar", "grade"),
+		Obj("type", "runScheduledTask", "taskExpr", "sweep"),
+		Obj("type", "scenarioContext", "path", []any{"orderId"}, "expr", []any{"step", "r", "id"}),
+		Obj("type", "scenarioStep", "stepName", "Sees", "stepFunc", "seesIt", "phase", "then", "virtualUser", "shopper",
+			"options", Obj("description", "sees it", "retries", 2.0)),
+	})
+	nodes := AsObject(ConvertDslToGraph("s", meta).Get("nodes"))
+	for id, want := range map[string]string{
+		"Settles": `{"expectEventually":true,"intervalExpr":50,"next":"Refuses","nodeId":"Settles","predicateExpr":["lambda",["o"],["item","o","ok"]],"rpcName":"getOrder","stepName":"Settles","virtualUser":"admin","withinExpr":"5s"}`,
+		"Refuses": `{"flow":"expectError","matchesExpr":"bad","next":"Emails","nodeId":"Refuses","outputVar":"message","stepName":"Refuses","targetRpc":"placeOrder","virtualUser":"shopper"}`,
+		"Emails":  `{"calledWithExpr":["obj"],"flow":"expectService","next":"Grades","nodeId":"Emails","serviceMethod":"email.send","stepName":"Emails","timesExpr":1}`,
+		"Grades":  `{"atLeastExpr":0.8,"flow":"expectScore","next":"step_4","nodeId":"Grades","outputVar":"grade","runIdExpr":["step","r","id"],"scorer":"brevity","stepName":"Grades"}`,
+		"step_4":  `{"flow":"runScheduledTask","next":"step_5","nodeId":"step_4","taskExpr":"sweep"}`,
+		"step_5":  `{"expr":["step","r","id"],"flow":"scenarioContext","next":"Sees","nodeId":"step_5","path":["orderId"]}`,
+		"Sees":    `{"nodeId":"Sees","options":{"description":"sees it","retries":2},"rpcName":"seesIt","scenarioStepPhase":"then","stepName":"Sees","virtualUser":"shopper"}`,
+	} {
+		node := AsObject(nodes.Get(id))
+		if node == nil {
+			t.Errorf("no node %s in %v", id, nodes.Keys())
+			continue
+		}
+		if got := CanonicalJSON(node); got != want {
+			t.Errorf("node %s\n got: %s\nwant: %s", id, got, want)
+		}
 	}
 }

@@ -47,7 +47,7 @@ because: A whitelist has no long tail. An author, human or AI, learns one rule:
   comparison, `&& || ! ??`, ternary, template strings, array and object
   literals, spread, `.length`.
 - **Helpers:** `.includes .startsWith .endsWith .join .slice .split .trim
-  .toLowerCase .toUpperCase .toFixed`, `String()`, `Number()`,
+.toLowerCase .toUpperCase .toFixed`, `String()`, `Number()`,
   `Object.keys/values/entries`, `Math.min/max/round/floor/ceil/abs`, and
   `.map/.filter/.some/.every/.find/.reduce` with a single-expression arrow.
 
@@ -59,4 +59,5 @@ as `set` nodes, `try`/`catch` and declarations inside blocks came next, and the
 last of the older refusals, the ternary, was lifted once trees could hold it.
 What stays refused from before: `forEach`, and a `map` or `reduce` that calls a
 step or stands as a statement (a loop belongs in `for..of` or a parallel
-`Promise.all`). Complex workflows and scenarios are not checked.
+`Promise.all`). Complex workflows are not checked. Scenarios are, since
+[[a-scenario-compiles-under-the-dsl-rules]].

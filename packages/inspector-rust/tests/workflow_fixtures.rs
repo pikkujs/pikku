@@ -4,7 +4,8 @@
 use pikku_inspect::analyze;
 use pikku_inspect::protocol::{Allow, Options, Request, Response};
 
-const PRELUDE: &str = "declare const pikkuWorkflowFunc: any
+const PRELUDE: &str = "declare const pikkuScenario: any
+declare const pikkuWorkflowFunc: any
 declare const pikkuWorkflowComplexFunc: any
 declare const pikkuWorkflowGraph: any
 declare class WorkflowCancelledException { constructor(reason: string) }
@@ -471,6 +472,18 @@ fn workflow_graph_rules_fixture_matches_go() {
     workflow_fixture_matches_go("workflow_graph_rules");
 }
 
+/// A scenario body compiled under the DSL rules: every scenario call has a step.
+#[test]
+fn scenario_compile_fixture_matches_go() {
+    workflow_fixture_matches_go("scenario_compile");
+}
+
+/// A scenario refused: logging, inline closures, bare virtual user calls and the rest, PKU679.
+#[test]
+fn scenario_spec_fixture_matches_go() {
+    workflow_fixture_matches_go("scenario_spec");
+}
+
 /// The closed whitelist: every PKU641 message of the spec validator.
 #[test]
 fn workflow_spec_fixture_matches_go() {
@@ -777,6 +790,127 @@ export const parallelMap = pikkuWorkflowFunc(async ({}: any, data: any, { workfl
   await Promise.all(data.ids.map(async (id: string) => {
     await workflow.do('Fan out', 'stepA', { id })
   }))
+
+fn scenario_func(body: &str) -> String {
+    format!(
+        "pikkuScenario({{ title: 't', func: async (_services: any, data: any, {{ scenario, virtualUsers }}: any) => {{\n{body}\n}} }})"
+    )
+}
+
+/// Go `TestScenarioCompilesToAGraph`.
+#[test]
+fn scenario_compiles_to_a_graph() {
+    let src = format!(
+        "export const ladder = {}\n",
+        scenario_func(
+            "
+  if (!virtualUsers?.shopper) {
+    throw new Error('needs shopper')
+  }
+  const shopper = virtualUsers.shopper
+  const { admin } = virtualUsers
+  const order = await scenario.do('places an order', 'placeOrder', { sku: data.sku }, { virtualUser: shopper })
+  const settled = await scenario.expectEventually('order settles', 'getOrder', { id: order.id }, (o: any) => o.status === 'paid', { virtualUser: admin, within: '5s', interval: 50 })
+  const message = await scenario.expectError('refuses a bad sku', 'placeOrder', { sku: '' }, { virtualUser: shopper })
+  await scenario.expectService('sends the email', 'email.send', { virtualUser: admin, calledWith: { to: 'a@b.c' }, times: 1 })
+  const grade = await scenario.expectScore('answers well', order.runId, 'brevity', { atLeast: 0.8, virtualUser: admin })
+  await scenario.runScheduledTask('sweep')
+  scenario.context.orderId = order.id
+  await scenario.then('order is paid', 'seesOrderPaid', { id: order.id }, { virtualUser: shopper })
+  return { id: order.id, status: settled.status, message, score: grade.score }
+"
+        )
+    );
+    let res = run_project("scenario-compiles", &src, false);
+    let text = diagnostics_text(&res);
+    assert!(!text.contains("PKU"), "scenario must compile:\n{text}");
+    let g = meta_json(&res, "ladder");
+    for want in [
+        r#""scenario":true"#,
+        r#""type":"expectError""#,
+        r#""rpcName":"placeOrder""#,
+        r#""type":"expectService""#,
+        r#""serviceMethod":"email.send""#,
+        r#""calledWithExpr":["obj",["to","a@b.c"]]"#,
+        r#""timesExpr":1"#,
+        r#""type":"expectScore""#,
+        r#""scorer":"brevity""#,
+        r#""atLeastExpr":0.8"#,
+        r#""type":"runScheduledTask""#,
+        r#""taskExpr":"sweep""#,
+        r#""type":"scenarioContext""#,
+        r#""path":["orderId"]"#,
+        r#""expectEventually":true"#,
+        r#""predicateExpr":["lambda",["o"],["===",["item","o","status"],"paid"]]"#,
+        r#""withinExpr":"5s""#,
+        r#""intervalExpr":50"#,
+        r#""type":"scenarioStep""#,
+        r#""virtualUser":"shopper""#,
+        r#""virtualUser":"admin""#,
+        r#"["get?",["vu"],"shopper"]"#,
+    ] {
+        assert!(g.contains(want), "steps lack {want}:\n{g}");
+    }
+}
+
+/// Go `TestScenarioRefusals`.
+#[test]
+fn scenario_refusals() {
+    let cases: [(&str, &str, &str); 10] = [
+        ("logger", "logger.debug('starting')", "logs from a scenario body"),
+        ("inlineClosure", "await scenario.do('probe', async () => ({ status: 1 }))", "An inline scenario.do closure is not allowed in a scenario. Move it into a pikkuScenarioStep"),
+        ("bareInvoke", "await virtualUsers.shopper.invoke('getJob', { id: data.id })", "Move it into a pikkuScenarioStep and call it with scenario.given/when/then."),
+        ("converse", "await virtualUsers.shopper.converse({ task: 'x' })", "Move it into a pikkuScenarioStep"),
+        ("dateNow", "const stamp = Date.now()", "Date.now() is not allowed"),
+        ("jsonParse", "const parsed = JSON.parse(data.text)", "'JSON.parse(data.text)' is not allowed in DSL workflows"),
+        ("unknownOption", "await scenario.do('a', 'rpcA', {}, { virtualUser: virtualUsers.shopper, timeout: 5 })", "The option 'timeout: 5' of 'do' is not part of the scenario DSL"),
+        (
+            "unnamedVirtualUser",
+            "const [first] = Object.values(virtualUsers)\n  await scenario.do('a', 'rpcA', {}, { virtualUser: first })",
+            "The virtualUser 'first' is not a virtual user the graph can name",
+        ),
+        (
+            "expectEventuallyBlock",
+            "await scenario.expectEventually('a', 'rpcA', {}, (o: any) => { return o.ok }, { virtualUser: virtualUsers.shopper })",
+            "The expectEventually predicate",
+        ),
+        ("expectErrorRegex", "await scenario.expectError('a', 'rpcA', {}, { matches: /bad/ })", "regular expression"),
+    ];
+    let mut src = String::new();
+    for (name, body, _) in &cases {
+        src.push_str(&format!("export const {name}Sc = {}\n", scenario_func(body)));
+    }
+    src.push_str("export const servicesSc = pikkuScenario({ title: 't', func: async ({ logger }: any, data: any, { scenario, virtualUsers }: any) => {\n  await scenario.do('a', 'rpcA', {}, { virtualUser: virtualUsers.shopper })\n} })\n");
+    let res = run_project("scenario-refusals", &src, false);
+    let got = diagnostics_text(&res);
+    for (name, _, want) in cases {
+        let header = format!("Scenario '{name}Sc' could not be compiled to a graph, so it cannot run:\n");
+        let Some(i) = got.find(&header) else { panic!("{name}: no PKU679 diagnostic in:\n{got}") };
+        let block = &got[i..];
+        let block = match block[header.len()..].find("\nPKU") {
+            Some(end) => &block[..header.len() + end],
+            None => block,
+        };
+        assert!(block.contains(want), "{name}: want {want:?} in:\n{block}");
+    }
+    let want = "The services parameter '{ logger }' cannot be used in a scenario body: a scenario takes no services.";
+    assert!(got.contains(want), "services: want {want:?} in:\n{got}");
+}
+
+/// Go `TestDSLCatchBindingReadsStatus`.
+#[test]
+fn dsl_catch_binding_reads_status() {
+    let res = run_project(
+        "catch-status",
+        "
+export const refused = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
+  let status = 0
+  try {
+    await workflow.do('call', 'rpcCall', {})
+  } catch (e) {
+    status = e.status ?? 0
+  }
+  return { status }
 })
 ",
         false,
@@ -853,4 +987,9 @@ export const named = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: 
     for ok in ["fine", "named"] {
         assert!(!got.contains(&format!("Workflow '{ok}'")), "{ok} is valid, got:\n{got}");
     }
+
+    let text = diagnostics_text(&res);
+    assert!(!text.contains("PKU"), "a catch binding's status must read:\n{text}");
+    let raw = meta_json(&res, "refused");
+    assert!(raw.contains(r#"["??",["item","e","status"],0]"#), "{raw}");
 }
