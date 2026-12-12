@@ -11,7 +11,11 @@
  * the property worth pinning: the gate is the flag an app author already writes.
  */
 import { pikkuFeature, pikkuScenario } from '#pikku/scenario'
-import { GUEST_USER } from '../../../../src/auth-fixtures.js'
+
+// The seeded guest, GUEST_USER in src/auth-fixtures.ts. A scenario body reads
+// only literal consts, so the two fields it needs are written out here.
+const GUEST_EMAIL = 'guest@e2e.test'
+const GUEST_PASSWORD = 'guest-password'
 
 const PUBLIC_TOOL = 'mcpPublicCatalogue'
 const PRIVATE_TOOL = 'mcpWhoAmITool'
@@ -95,7 +99,7 @@ export const mcpPrivateToolRunsWithATokenScenario = pikkuScenario<
     const signIn = await scenario.given(
       'a signed-in bearer token',
       'takesBearerTokenForMcp',
-      { email: GUEST_USER.email, password: GUEST_USER.password }
+      { email: GUEST_EMAIL, password: GUEST_PASSWORD }
     )
     const call = await scenario.when(
       'the client calls the private tool with it',

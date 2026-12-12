@@ -109,8 +109,8 @@ export const agentClientRunThenApproveScenario = pikkuScenario<
       equals: 'suspended',
     })
     await scenario.then('sees the pending call', 'expectsClientValue', {
-      actual: run.pendingApprovals.map(({ toolName }) =>
-        toolName.endsWith('addTodo')
+      actual: run.pendingApprovals.map((call) =>
+        call.toolName.endsWith('addTodo')
       ),
       equals: [true],
     })

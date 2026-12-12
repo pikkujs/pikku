@@ -10,7 +10,6 @@
  */
 import { pikkuFeature, pikkuScenario } from '#pikku/scenario'
 
-const IMPERSONATE_HEADER = 'x-pikku-impersonate-user-id'
 const SCOPE = 'admin:impersonate'
 
 export const impersonationScopedCallerRunsAsTargetScenario = pikkuScenario<
@@ -32,7 +31,7 @@ export const impersonationScopedCallerRunsAsTargetScenario = pikkuScenario<
       'invokesRpcRaw',
       {
         rpcName: 'whoAmI',
-        headers: { [IMPERSONATE_HEADER]: guest.userId },
+        headers: { 'x-pikku-impersonate-user-id': guest.userId },
       },
       { virtualUser: virtualUsers.admin }
     )
@@ -71,7 +70,7 @@ export const impersonationForgedHeaderIsIgnoredScenario = pikkuScenario<
       'invokesRpcRaw',
       {
         rpcName: 'whoAmI',
-        headers: { [IMPERSONATE_HEADER]: admin.userId },
+        headers: { 'x-pikku-impersonate-user-id': admin.userId },
       },
       { virtualUser: virtualUsers.guest }
     )
@@ -119,7 +118,10 @@ export const impersonationScopeIsTheGateScenario = pikkuScenario<
     const before = await scenario.when(
       'the guest forges the header',
       'invokesRpcRaw',
-      { rpcName: 'whoAmI', headers: { [IMPERSONATE_HEADER]: admin.userId } },
+      {
+        rpcName: 'whoAmI',
+        headers: { 'x-pikku-impersonate-user-id': admin.userId },
+      },
       { virtualUser: virtualUsers.guest }
     )
     await scenario.then(
@@ -138,7 +140,10 @@ export const impersonationScopeIsTheGateScenario = pikkuScenario<
     const granted = await scenario.when(
       'the guest impersonates the admin',
       'invokesRpcRaw',
-      { rpcName: 'whoAmI', headers: { [IMPERSONATE_HEADER]: admin.userId } },
+      {
+        rpcName: 'whoAmI',
+        headers: { 'x-pikku-impersonate-user-id': admin.userId },
+      },
       { virtualUser: virtualUsers.guest }
     )
     await scenario.then(
@@ -157,7 +162,10 @@ export const impersonationScopeIsTheGateScenario = pikkuScenario<
     const revoked = await scenario.when(
       'the guest tries once more',
       'invokesRpcRaw',
-      { rpcName: 'whoAmI', headers: { [IMPERSONATE_HEADER]: admin.userId } },
+      {
+        rpcName: 'whoAmI',
+        headers: { 'x-pikku-impersonate-user-id': admin.userId },
+      },
       { virtualUser: virtualUsers.guest }
     )
     await scenario.then(

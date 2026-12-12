@@ -454,6 +454,8 @@ export const workflowTestData: Record<string, any> = {
     items: [{ id: 'a1' }, { id: 'bad2' }, { id: 'a3' }],
   },
 
+  statusCatchWorkflow: { code: 403 },
+
   // Versioned workflows
   versionedItemWorkflow: { itemId: 'item-123' },
 

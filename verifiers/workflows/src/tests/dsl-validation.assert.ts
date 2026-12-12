@@ -156,9 +156,16 @@ const cases: TestCase[] = [
     mentions: 'PKU641',
   },
   {
-    name: 'dsl: rejects JSON in the body',
+    name: 'dsl: rejects JSON.parse in the body',
     wrapper: 'pikkuWorkflowFunc',
-    body: `await workflow.do('step', 'myRpc', { v: JSON.stringify(data) })`,
+    body: `await workflow.do('step', 'myRpc', { v: JSON.parse(data.value) })`,
+    shouldFail: true,
+    mentions: 'PKU641',
+  },
+  {
+    name: 'dsl: rejects JSON.stringify with a replacer',
+    wrapper: 'pikkuWorkflowFunc',
+    body: `await workflow.do('step', 'myRpc', { v: JSON.stringify(data, null, 2) })`,
     shouldFail: true,
     mentions: 'PKU641',
   },

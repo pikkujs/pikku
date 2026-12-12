@@ -11,7 +11,7 @@ export const dispatcherPutsWorkOnAVan = pikkuScenario({
   description:
     'Raise a job against a customer, assign it, and watch the technician close it.',
   tags: ['dispatch'],
-  func: async ({ logger }, _input, { scenario, virtualUsers }) => {
+  func: async (_services, _input, { scenario, virtualUsers }) => {
     if (!virtualUsers?.dana || !virtualUsers?.theo) {
       throw new Error(
         'dispatcherPutsWorkOnAVan needs the `dana` and `theo` virtual users — run via `pikku scenario run`'
@@ -100,9 +100,6 @@ export const dispatcherPutsWorkOnAVan = pikkuScenario({
       throw new Error('The visit Theo logged is not on the job')
     }
 
-    logger.info(
-      `Scenario job ${job.jobId} closed with ${settled.visits.length} visit(s)`
-    )
     return { jobId: job.jobId, visits: settled.visits.length }
   },
 })
@@ -147,14 +144,12 @@ export const anotherCompanyCannotSeeTheBoard = pikkuScenario({
       throw new Error('A Northwind job appeared on the Southgate board')
     }
 
-    const refused = await scenario.do('Maya asks for it by id', async () => {
-      try {
-        await maya.invoke('getJob', { jobId: target.jobId })
-        return { status: 0 }
-      } catch (error) {
-        return { status: (error as { status?: number }).status ?? 0 }
-      }
-    })
+    const refused = await scenario.when(
+      'asks for it by id',
+      'asksForAJobById',
+      { jobId: target.jobId },
+      { virtualUser: maya }
+    )
 
     // 404, not 403. A 403 would confirm the id names a real job, which turns
     // "can I read their work" into "can I enumerate their job ids".
@@ -197,19 +192,11 @@ export const customerSeesOnlyTheirOwnWork = pikkuScenario({
       }
     )
 
-    const refused = await scenario.do(
-      'Casey tries to raise a job',
-      async () => {
-        try {
-          await casey.invoke('raiseJob', {
-            customerId: 'cus_harrow',
-            title: 'Should never be created',
-          })
-          return { status: 0 }
-        } catch (error) {
-          return { status: (error as { status?: number }).status ?? 0 }
-        }
-      }
+    const refused = await scenario.when(
+      'tries to raise a job',
+      'triesToRaiseAJob',
+      { customerId: 'cus_harrow', title: 'Should never be created' },
+      { virtualUser: casey }
     )
 
     if (refused.status !== 403) {

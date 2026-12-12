@@ -23,23 +23,14 @@ export const sessionHealthScenario = pikkuScenario<
 >({
   title: 'Session health (scenario)',
   tags: ['scenario'],
-  func: async ({ logger }, _input, { scenario, virtualUsers }) => {
-    // Virtual user-AGNOSTIC on purpose: use whatever virtual user the app defines (the starter's
-    // `visitor`, or your first role virtual user once you replace it). Never reference a
-    // specific virtual user by name here — that is what forces an edit when the virtual user set
-    // changes, and the fix is a robust scenario, not a renamed one.
-    const [virtualUser] = Object.values(virtualUsers ?? {})
-    if (!virtualUser) {
-      throw new Error(
-        'sessionHealthScenario needs at least one run virtual user — run via `pikku scenario run <environment>`'
-      )
-    }
-    logger.debug('session-health scenario starting')
-    const session = await scenario.do(
-      'a virtual user signs in and reads their session',
-      'getSession',
-      {},
-      { virtualUser }
+  func: async (_services, _input, { scenario }) => {
+    // Virtual user-AGNOSTIC on purpose: the step picks whatever virtual user the app defines
+    // (the starter's `visitor`, or your first role virtual user once you replace it). Never
+    // reference a specific virtual user by name here — that is what forces an edit when the
+    // virtual user set changes, and the fix is a robust scenario, not a renamed one.
+    const session = await scenario.then(
+      'reads their own session',
+      'readsOwnSession'
     )
     return { email: session.email, userId: session.userId }
   },

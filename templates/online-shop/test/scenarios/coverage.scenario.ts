@@ -18,14 +18,14 @@ export const everyFunctionRuns = pikkuScenario<void, { checked: number }>({
   description:
     'Invokes each callable function once, so an uncallable one fails loudly',
   tags: ['scenario', 'coverage'],
-  func: async ({ logger }, _data, { scenario, virtualUsers }) => {
-    if (!virtualUsers?.alex) {
+  func: async (_services, _data, { scenario, virtualUsers }) => {
+    if (!virtualUsers?.alex || !virtualUsers?.shopper) {
       throw new Error(
-        'needs the `alex` virtual user (admin) — run via `pikku scenario run <environment>`'
+        'needs the `alex` (admin) and `shopper` virtual users — run via `pikku scenario run <environment>`'
       )
     }
     const admin = virtualUsers.alex
-    const shopper = virtualUsers.shopper ?? virtualUsers.alex
+    const shopper = virtualUsers.shopper
 
     const session = await scenario.do(
       'reads the session',
@@ -37,7 +37,11 @@ export const everyFunctionRuns = pikkuScenario<void, { checked: number }>({
     // A unique suffix per run: this scenario executes once per surface, and the
     // second pass collided on the catalogue's unique slug index. The session id
     // is stable across both passes, so it has to be the clock.
-    const stamp = String(Date.now()).slice(-8)
+    const minted = await scenario.given(
+      'mints a unique suffix',
+      'mintsAUniqueSuffix'
+    )
+    const stamp = minted.suffix
 
     const category = await scenario.do(
       'creates a category',
@@ -228,11 +232,6 @@ export const everyFunctionRuns = pikkuScenario<void, { checked: number }>({
       { virtualUser: virtualUsers.alex }
     )
 
-    logger.info({
-      event: 'coverage_pass',
-      user: session.email,
-      checkout: JSON.stringify(checkout),
-    })
     return { checked: 12 }
   },
 })

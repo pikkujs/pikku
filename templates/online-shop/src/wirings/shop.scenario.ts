@@ -9,7 +9,7 @@ export const shopperBuysAnItem = pikkuScenario({
   title: 'Shopper buys an item',
   description: 'Browse the catalogue, fill a basket and pay for an order.',
   tags: ['checkout'],
-  func: async ({ logger }, _input, { scenario, virtualUsers }) => {
+  func: async (_services, _input, { scenario, virtualUsers }) => {
     if (!virtualUsers?.shopper) {
       throw new Error(
         'shopperBuysAnItem needs the `shopper` virtual user — run via `pikku scenario run`'
@@ -74,9 +74,6 @@ export const shopperBuysAnItem = pikkuScenario({
       { virtualUser: shopper, within: '30s', interval: 500 }
     )
 
-    logger.info(
-      `Scenario order ${order.orderId} paid: ${order.totalCents} cents`
-    )
     return { orderId: order.orderId, totalCents: order.totalCents }
   },
 })
@@ -113,7 +110,7 @@ export const shopperAsksTheAssistant = pikkuScenario({
   title: 'Shopper gets help from the assistant',
   description: 'The shop assistant finds a product and adds it to the basket.',
   tags: ['agents'],
-  func: async ({ logger }, _input, { scenario, virtualUsers }) => {
+  func: async (_services, _input, { scenario, virtualUsers }) => {
     if (!virtualUsers?.shopper) {
       throw new Error(
         'shopperAsksTheAssistant needs the `shopper` virtual user — run via `pikku scenario run`'
@@ -122,22 +119,14 @@ export const shopperAsksTheAssistant = pikkuScenario({
     const shopper = virtualUsers.shopper
 
     // @snippet start converseSteps
-    const verdict = await scenario.do(
-      'Shopper chats to the assistant',
-      async () =>
-        shopper.converse({
-          agent: 'shopAssistant',
-          task: 'Find a coffee mug in the shop and add one to my basket.',
-          evaluate:
-            'The assistant found a mug and confirmed it is in the basket.',
-        })
+    await scenario.when(
+      'chats to the assistant',
+      'asksTheAssistantForAMug',
+      undefined,
+      { virtualUser: shopper }
     )
-    if (!verdict.passed) {
-      logger.error(verdict.transcript.join('\n'))
-      throw new Error(`Assistant flow failed: ${verdict.reasoning}`)
-    }
 
-    // The verdict is the virtual user's judgement — follow up with a deterministic
+    // The step failed unless the virtual user judged the task met — follow up with a deterministic
     // check through the same virtual user.
     const basket = await scenario.do(
       'Basket really has the mug',
