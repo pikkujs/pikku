@@ -10,7 +10,7 @@ import { CLILogger } from '../../src/services/cli-logger.service.js'
 /**
  * The real inspector against the real logger: a computed rpc name (PKU941), a
  * wire handed to another function (PKU942), a computed workflow step name
- * (PKU943) and a call to something that does not exist (PKU944) block the
+ * (PKU641) and a call to something that does not exist (PKU944) block the
  * build, with no flag needed. The fixture is the one both inspectors are tested
  * against.
  */
@@ -42,7 +42,9 @@ describe('inspector — the wire stays bound to the function', () => {
       )
       assert.equal(logger.hasCriticalErrors(), true)
       const codes = codesOf(logger)
-      for (const c of ['PKU941', 'PKU942', 'PKU943', 'PKU944']) {
+      // A computed step name is refused whole by the DSL (PKU641), so PKU943
+      // is not repeated for it.
+      for (const c of ['PKU641', 'PKU941', 'PKU942', 'PKU944']) {
         assert.ok(codes.includes(c), `${c} missing from ${codes.join(',')}`)
       }
     } finally {
