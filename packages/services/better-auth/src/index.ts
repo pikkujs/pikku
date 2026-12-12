@@ -178,6 +178,7 @@ export {
   defaultMemberLimit,
   effectiveMemberLimit,
   inviteToAuthOrganization,
+  organizationOwnerRole,
   removeAuthOrganizationMember,
   removeAuthTeamMember,
   resendAuthInvitation,

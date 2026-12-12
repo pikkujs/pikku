@@ -1,4 +1,4 @@
-import { callAuthApi } from './auth-errors.js'
+import { symmetricEncrypt } from 'better-auth/crypto'
 import {
   BadRequestError,
   NotFoundError,
@@ -40,74 +40,68 @@ const findClient = async (ctx: any, clientId: string) => {
   return client
 }
 
+/** SHA-256 as base64url without padding: how oauth-provider hashes a client secret. */
+const hashSecret = async (value: string): Promise<string> => {
+  const digest = new Uint8Array(
+    await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value))
+  )
+  return btoa(String.fromCharCode(...digest))
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=+$/, '')
+}
+
+const RANDOM = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ'
+
+const randomSecret = (length = 32) => {
+  const bytes = crypto.getRandomValues(new Uint8Array(length))
+  return Array.from(bytes, (byte) => RANDOM[byte % RANDOM.length]).join('')
+}
+
 /**
  * Gives an app a new secret and returns it once; the old one stops working.
  *
- * Goes through the plugin's own `rotateClientSecret`, which only the app's
- * owner may call, so a short session is made for the owner and used as a bearer
- * token (the `bearer()` plugin must be wired) and removed again straight after.
+ * The secret is written straight to the client row, stored the way the
+ * oauth-provider plugin was configured to store one (`storeClientSecret`:
+ * hashed by default, encrypted, or the host's own hash or encrypt function),
+ * with its configured generator and prefix. No session is borrowed, so no
+ * session hook runs and a paused owner makes no difference.
  */
 export const rotateAuthOAuthClientSecret = async (
   auth: AuthGetter,
   clientId: string
 ): Promise<string> => {
-  const { instance, ctx } = await context(auth)
+  const { ctx } = await context(auth)
   const client = await findClient(ctx, clientId)
   if (!client.clientSecret) {
     throw new BadRequestError('That app has no secret (it is a public client)')
   }
-  if (!client.userId) {
+  const opts: any =
+    (ctx.options?.plugins ?? []).find((p: any) => p?.id === 'oauth-provider')
+      ?.options ?? {}
+  const secret: string = opts.generateClientSecret?.() || randomSecret()
+  const method =
+    opts.storeClientSecret ?? (opts.disableJwtPlugin ? 'encrypted' : 'hashed')
+  let stored: string
+  if (method === 'hashed') {
+    stored = await hashSecret(secret)
+  } else if (method === 'encrypted') {
+    stored = await symmetricEncrypt({ key: ctx.secretConfig, data: secret })
+  } else if (typeof method === 'object' && 'hash' in method) {
+    stored = await method.hash(secret)
+  } else if (typeof method === 'object' && 'encrypt' in method) {
+    stored = await method.encrypt(secret)
+  } else {
     throw new BadRequestError(
-      'That app has no owner, and only its owner can rotate its secret: set an owner first'
+      'This app stores client secrets in a way that cannot be rotated here'
     )
   }
-  if (!(ctx.options?.plugins ?? []).some((p: any) => p?.id === 'bearer')) {
-    throw new NotImplementedError(
-      'Rotating a secret requires the bearer() plugin to be wired into better-auth'
-    )
-  }
-  let session: any
-  try {
-    session = await ctx.internalAdapter.createSession(client.userId)
-  } catch (error: any) {
-    throw new BadRequestError(
-      `A session cannot be made for the app's owner (${error?.message ?? 'refused'}); give the app another owner first`
-    )
-  }
-  try {
-    // The bearer plugin may insist on a signed token, so sign it the way it checks.
-    const bearer = encodeURIComponent(
-      `${session.token}.${await sign(ctx.secret, session.token)}`
-    )
-    const rotated: any = await callAuthApi(() =>
-      (instance.api as any).rotateClientSecret({
-        headers: new Headers({ authorization: `Bearer ${bearer}` }),
-        body: { client_id: clientId },
-      })
-    )
-    const secret = rotated?.client_secret ?? rotated?.clientSecret
-    if (!secret) {
-      throw new Error('better-auth did not return a new secret')
-    }
-    return secret
-  } finally {
-    await ctx.internalAdapter.deleteSession(session.token)
-  }
-}
-
-/** HMAC-SHA256 as padded base64, how a signed session cookie is signed. */
-const sign = async (secret: string, value: string): Promise<string> => {
-  const key = await crypto.subtle.importKey(
-    'raw',
-    new TextEncoder().encode(secret),
-    { name: 'HMAC', hash: 'SHA-256' },
-    false,
-    ['sign']
-  )
-  const bytes = new Uint8Array(
-    await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(value))
-  )
-  return btoa(String.fromCharCode(...bytes))
+  await ctx.adapter.update({
+    model: 'oauthClient',
+    where: [{ field: 'clientId', value: clientId }],
+    update: { clientSecret: stored, updatedAt: new Date() },
+  })
+  return `${opts.prefix?.clientSecret ?? ''}${secret}`
 }
 
 /** Revokes every live access and refresh token of an app. Returns how many were live. */

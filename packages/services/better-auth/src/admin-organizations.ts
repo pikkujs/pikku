@@ -33,7 +33,8 @@ const context = async (auth: AuthGetter) => {
 }
 
 /** The role that owns an organization: the plugin's `creatorRole`, `owner` by default. */
-const ownerRole = (ctx: any): string => orgOptions(ctx).creatorRole ?? 'owner'
+export const organizationOwnerRole = (ctx: any): string =>
+  orgOptions(ctx).creatorRole ?? 'owner'
 
 /** The roles an organization can hand out: the built-in three plus any the plugin was given. */
 const knownRoles = (ctx: any): Set<string> =>
@@ -93,8 +94,18 @@ export const effectiveMemberLimit = async (
     return configured
   }
   if (typeof configured === 'function') {
-    const value = await configured(undefined, organization)
-    return typeof value === 'number' ? value : BETTER_AUTH_MEMBER_LIMIT
+    // better-auth hands the host's callback the signed-in user; there is none
+    // here, so a callback that needs one cannot answer: report the plugin's
+    // default (or 100) rather than fail the whole listing.
+    try {
+      const value = await configured(undefined, organization)
+      if (typeof value === 'number') return value
+    } catch {
+      // fall through
+    }
+    return typeof configured.defaultLimit === 'number'
+      ? configured.defaultLimit
+      : BETTER_AUTH_MEMBER_LIMIT
   }
   return BETTER_AUTH_MEMBER_LIMIT
 }
@@ -136,7 +147,12 @@ const lastOwnerGuard = async (
   organizationId: string,
   member: any
 ) => {
-  if (!String(member.role).split(',').includes(ownerRole(ctx))) {
+  if (
+    !String(member.role)
+      .split(',')
+      .map((r) => r.trim())
+      .includes(organizationOwnerRole(ctx))
+  ) {
     return
   }
   const members = await ctx.adapter.findMany({
@@ -145,7 +161,10 @@ const lastOwnerGuard = async (
     limit: 10000,
   })
   const owners = members.filter((m: any) =>
-    String(m.role).split(',').includes(ownerRole(ctx))
+    String(m.role)
+      .split(',')
+      .map((r) => r.trim())
+      .includes(organizationOwnerRole(ctx))
   )
   if (owners.length <= 1) {
     throw new ConflictError('An organization needs at least one owner')
@@ -178,7 +197,12 @@ export const setAuthOrganizationMemberRole = async (
   const ctx = await context(auth)
   assertRoles(ctx, role)
   const member = await findMember(ctx, organizationId, userId)
-  if (!role.split(',').includes(ownerRole(ctx))) {
+  if (
+    !role
+      .split(',')
+      .map((r) => r.trim())
+      .includes(organizationOwnerRole(ctx))
+  ) {
     await lastOwnerGuard(ctx, organizationId, member)
   }
   await ctx.adapter.update({
@@ -322,10 +346,21 @@ export const inviteToAuthOrganization = async (
     if (!team || team.organizationId !== organizationId) {
       throw new BadRequestError('That team is not in this organization')
     }
+    const maximum = await teamMaximum(ctx, teamId, organizationId)
+    if (
+      typeof maximum === 'number' &&
+      (await count(ctx, 'teamMember', [{ field: 'teamId', value: teamId }])) >=
+        maximum
+    ) {
+      throw new ConflictError('That team is full')
+    }
   }
   const owner =
     members.find((m: any) =>
-      String(m.role).split(',').includes(ownerRole(ctx))
+      String(m.role)
+        .split(',')
+        .map((r) => r.trim())
+        .includes(organizationOwnerRole(ctx))
     ) ?? members[0]
   if (!owner) {
     throw new BadRequestError(
@@ -438,6 +473,24 @@ export const setAuthOrganizationMemberLimit = async (
   })
 }
 
+/** The most people a team may hold, or undefined when the plugin sets none (or its callback needs a session we do not have). */
+const teamMaximum = async (
+  ctx: any,
+  teamId: string,
+  organizationId: string
+) => {
+  const configured = orgOptions(ctx).teams?.maximumMembersPerTeam
+  if (typeof configured === 'function') {
+    try {
+      const value = await configured({ teamId, organizationId })
+      return typeof value === 'number' ? value : undefined
+    } catch {
+      return undefined
+    }
+  }
+  return typeof configured === 'number' ? configured : undefined
+}
+
 const requireTeams = (ctx: any) => {
   if (!orgOptions(ctx).teams?.enabled) {
     throw new NotImplementedError(
@@ -510,11 +563,7 @@ export const addAuthTeamMember = async (
   if (already) {
     return
   }
-  const configured = orgOptions(ctx).teams?.maximumMembersPerTeam
-  const maximum =
-    typeof configured === 'function'
-      ? await configured({ teamId, organizationId: team.organizationId })
-      : configured
+  const maximum = await teamMaximum(ctx, teamId, team.organizationId)
   const full = async () =>
     typeof maximum === 'number' &&
     (await count(ctx, 'teamMember', [{ field: 'teamId', value: teamId }])) >=

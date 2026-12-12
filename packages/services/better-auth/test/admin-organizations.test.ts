@@ -283,4 +283,44 @@ describe('organizations', () => {
       (e) => names(e) === 'BadRequestError'
     )
   })
+
+  test('a membershipLimit callback that needs a signed-in user falls back instead of failing', async () => {
+    const fn: any = async (user: any) => user.id.length
+    fn.defaultLimit = 12
+    const { context } = setup({ org: { membershipLimit: fn } })
+    const { effectiveMemberLimit } =
+      await import('../src/admin-organizations.js')
+    assert.equal(await effectiveMemberLimit(context, { metadata: null }), 12)
+  })
+
+  test('roles with spaces around the commas are understood', async () => {
+    const { auth, tables } = setup()
+    tables.member[0].role = 'admin, owner'
+    await assert.rejects(
+      removeAuthOrganizationMember(auth, {
+        organizationId: 'org',
+        userId: 'pia',
+      }),
+      (e) => names(e) === 'ConflictError'
+    )
+  })
+
+  test('an invitation into a full team is refused', async () => {
+    const { auth, tables } = setup({ teams: { maximumMembersPerTeam: 1 } })
+    const teamId = await createAuthTeam(auth, {
+      organizationId: 'org',
+      name: 'Ops',
+    })
+    await addAuthTeamMember(auth, { teamId, userId: 'pia' })
+    await assert.rejects(
+      inviteToAuthOrganization(auth, {
+        organizationId: 'org',
+        email: 'z@x.example',
+        role: 'member',
+        teamId,
+      }),
+      (e) => names(e) === 'ConflictError'
+    )
+    assert.equal(tables.invitation.length, 0)
+  })
 })

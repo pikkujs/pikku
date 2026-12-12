@@ -22,6 +22,7 @@ export type EditFailureReason =
   | 'options-not-object'
   | 'not-literal'
   | 'unknown-option'
+  | 'invalid-value'
   | 'no-services-param'
   | 'not-found'
 
@@ -795,7 +796,8 @@ export const setAuthPlugin = (
   }
   let end = present.comma === -1 ? present.end : present.comma + 1
   const eol = source.indexOf('\n', end)
-  if (eol !== -1 && /^\s*$/.test(source.slice(end, eol))) end = eol + 1
+  // A comment on the entry's own line goes with it.
+  if (eol !== -1 && /^\s*(\/\/.*)?$/.test(source.slice(end, eol))) end = eol + 1
   const edits: Edit[] = [{ start, end, text: '' }]
   // Last element without a trailing comma: drop the previous comma's dangling state is harmless; keep it.
   const after = applyEdits(source, edits)
@@ -1128,11 +1130,56 @@ export const setAuthOptions = (
           : `\`${path}\` is not a better-auth setting that can be changed here.`
       )
     }
+    const invalid =
+      value === undefined ? undefined : invalidValue(option, value)
+    if (invalid) {
+      return fail('invalid-value', `\`${path}\` ${invalid}.`)
+    }
     const step = setOne(current, target, segments, value, option)
     if (!step.ok) return step
     current = step.source
+    // A template that calls something needs it imported.
+    if (step.changed && value !== undefined && option.imports?.length) {
+      current = applyEdits(
+        current,
+        addImportEdits(current, codeMask(current), option.imports)
+      )
+    }
   }
   return { ok: true, source: current, changed: current !== source }
+}
+
+/** Why a value does not suit a setting, or undefined when it does. */
+const invalidValue = (
+  option: AuthOption,
+  value: unknown
+): string | undefined => {
+  switch (option.kind) {
+    case 'number':
+    case 'seconds':
+      if (typeof value !== 'number' || !Number.isInteger(value)) {
+        return 'must be a whole number'
+      }
+      if (option.min !== undefined && value < option.min) {
+        return `must be at least ${option.min}`
+      }
+      if (option.max !== undefined && value > option.max) {
+        return `must be at most ${option.max}`
+      }
+      return undefined
+    case 'boolean':
+      return typeof value === 'boolean' ? undefined : 'must be true or false'
+    case 'string':
+      return typeof value === 'string' ? undefined : 'must be text'
+    case 'strings':
+      return Array.isArray(value) && value.every((v) => typeof v === 'string')
+        ? undefined
+        : 'must be a list of text'
+    case 'choice':
+      return typeof value === 'string' && option.choices?.includes(value)
+        ? undefined
+        : `must be one of ${(option.choices ?? []).join(', ')}`
+  }
 }
 
 /** The known setting for a path: a plugin's (by its factory name) or one of better-auth's own. */
@@ -1199,7 +1246,7 @@ const setOne = (
     : undefined
   const literal =
     plain !== undefined && option?.template
-      ? option.template.replace('$value', plain)
+      ? option.template.replace('$value', () => plain)
       : plain
   const spot = spotFor(source, target)
   if ('ok' in spot) return spot

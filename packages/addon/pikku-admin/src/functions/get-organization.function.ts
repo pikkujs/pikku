@@ -7,6 +7,7 @@ import {
 } from '../lib/org.schemas.js'
 import {
   firstOwners,
+  ownerRoleOf,
   lastSignedIn,
   limitsFor,
   orgContext,
@@ -72,7 +73,7 @@ export const getOrganization = pikkuFunc({
       ctx,
       members.map((m) => m.userId)
     )
-    const owner = firstOwners(members).get(org.id)
+    const owner = firstOwners(members, ownerRoleOf(ctx)).get(org.id)
     return {
       organization: organizationCore(org, owner, users),
       members: members.map((m) => {

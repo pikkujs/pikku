@@ -6,7 +6,10 @@ export function findWorkspaceRoot(projectRoot: string): string {
   let dir = projectRoot
   while (true) {
     try {
-      if (JSON.parse(readFileSync(join(dir, 'package.json'), 'utf-8')).workspaces) return dir
+      if (
+        JSON.parse(readFileSync(join(dir, 'package.json'), 'utf-8')).workspaces
+      )
+        return dir
     } catch {}
     const parent = dirname(dir)
     if (parent === dir) return projectRoot
