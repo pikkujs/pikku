@@ -300,10 +300,10 @@ pub(super) fn is_dsl_allowed_statement(n: P<Node>) -> bool {
     )
 }
 
-fn visit_block(block: P<Node>, allow_inline: bool, errs: &mut Vec<String>) {
+fn visit_block(block: P<Node>, errs: &mut Vec<String>) {
     for stmt in block.statements() {
         if is_dsl_allowed_statement(*stmt) {
-            visit_pattern_node(*stmt, allow_inline, errs);
+            visit_pattern_node(*stmt, errs);
             continue;
         }
         let name = syntax_kind_name(stmt.kind());
@@ -313,10 +313,7 @@ fn visit_block(block: P<Node>, allow_inline: bool, errs: &mut Vec<String>) {
     }
 }
 
-fn visit_pattern_node(n: P<Node>, allow_inline: bool, errs: &mut Vec<String>) {
-    if allow_inline && (ast::is_arrow_function(n) || ast::is_function_expression(n)) {
-        return;
-    }
+fn visit_pattern_node(n: P<Node>, errs: &mut Vec<String>) {
     match n.kind() {
         Kind::WhileStatement | Kind::DoStatement => {
             errs.push("while and do-while loops are not allowed in DSL workflows".to_string());
@@ -328,29 +325,29 @@ fn visit_pattern_node(n: P<Node>, allow_inline: bool, errs: &mut Vec<String>) {
         }
         _ => {}
     }
-    if !allow_inline && ast::is_call_expression(n) && wire_method(n) == "do" {
+    if ast::is_call_expression(n) && wire_method(n) == "do" {
         let args = n.arguments();
         if args.len() > 1 && tsutil::is_function_like(args[1]) {
             errs.push(
-                "Inline workflow.do with function argument is not allowed in DSL workflows. Use pikkuWorkflowComplexFunc instead."
+                "Inline workflow.do with function argument is not allowed in DSL workflows. Move the function into a pikku function and call it by name."
                     .to_string(),
             );
             return;
         }
     }
     if ast::is_block(n) {
-        visit_block(n, allow_inline, errs);
+        visit_block(n, errs);
     } else {
         n.for_each_child(&mut |c| {
-            visit_pattern_node(c, allow_inline, errs);
+            visit_pattern_node(c, errs);
             false
         });
     }
 }
 
-pub fn validate_no_disallowed_patterns(root: P<Node>, allow_inline: bool) -> Vec<String> {
+pub fn validate_no_disallowed_patterns(root: P<Node>) -> Vec<String> {
     let mut errs = Vec::new();
-    visit_pattern_node(root, allow_inline, &mut errs);
+    visit_pattern_node(root, &mut errs);
     errs
 }
 

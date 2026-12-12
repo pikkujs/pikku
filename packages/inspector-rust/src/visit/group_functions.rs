@@ -56,7 +56,7 @@ pub fn is_function_helper(name: &str) -> bool {
 }
 
 fn is_workflow_wrapper(name: &str) -> bool {
-    name == "pikkuWorkflowFunc" || name == "pikkuWorkflowComplexFunc"
+    name == "pikkuWorkflowFunc"
 }
 
 /// Go `channelConnRe`: `(?i)ChannelConnection`.
@@ -101,7 +101,8 @@ impl Context<'_> {
         }
         let expression = node.expression().unwrap();
         let wrapper = self.resolve_callee_name(node, &is_function_helper);
-        if wrapper.is_empty() {
+        // Refused by add_workflow (PKU643); it is not a function to register.
+        if wrapper.is_empty() || wrapper == "pikkuWorkflowComplexFunc" {
             return;
         }
         let scenario_step_kind_v = scenario_step_kind(&wrapper);

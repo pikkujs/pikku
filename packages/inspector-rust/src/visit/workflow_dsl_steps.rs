@@ -201,29 +201,6 @@ impl Dsl<'_, '_> {
         Some(step)
     }
 
-    pub(super) fn extract_inline_step(&mut self, call: P<Node>) -> Option<JsObj> {
-        let args = call.arguments();
-        if args.len() < 2 {
-            return None;
-        }
-        let step_name = match self.string_literal(args[0]) {
-            Ok(v) => v,
-            Err(e) => {
-                self.add_error(format!("Failed to extract inline step: {e}"));
-                return None;
-            }
-        };
-        self.claim_step_name(call, &step_name);
-        let mut options = Js::Undef;
-        if args.len() >= 3 {
-            let opt = args[args.len() - 1];
-            if ast::is_object_literal_expression(opt) {
-                options = self.extract_step_options(opt);
-            }
-        }
-        Some(jo!("type" => "inline", "stepName" => step_name, "options" => options))
-    }
-
     fn extract_step_options(&mut self, obj: P<Node>) -> Js {
         let mut options = JsObj::new();
         for p in obj.properties() {

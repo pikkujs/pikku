@@ -66,13 +66,12 @@ function reasonToLabel(reason: string): string {
   return reason.replace(/[-_]/g, ' ').replace(/^(.)/, (c) => c.toUpperCase())
 }
 
-/** Flatten named steps (rpc/inline/sleep/parallel children) in source order. */
+/** Flatten named steps (rpc/sleep/parallel children) in source order. */
 function collectNamedSteps(steps: WorkflowStepMeta[]): WorkflowPlannedStep[] {
   const planned: WorkflowPlannedStep[] = []
   for (const step of steps) {
     switch (step.type) {
       case 'rpc':
-      case 'inline':
       case 'sleep':
         planned.push({ stepName: step.stepName })
         break

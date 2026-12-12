@@ -31,7 +31,7 @@ export const updates = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }
   const doubled = total * 2
   await workflow.do('use', 'rpcUse', { total, doubled, id: data.id })
 })
-`, false)
+`)
 	if text := diagnosticsText(res); text != "" {
 		t.Fatalf("diagnostics:\n%s", text)
 	}
@@ -61,7 +61,7 @@ export const kinds = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: 
     await workflow.do('line', 'lineAdd', { item, seen, order, first: data.first, limit: LIMIT, tags: TAGS, price: item.price })
   }
 })
-`, false)
+`)
 	if text := diagnosticsText(res); text != "" {
 		t.Fatalf("diagnostics:\n%s", text)
 	}
@@ -90,7 +90,7 @@ export const loop = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: a
   }
   await workflow.do('refund', 'pay', { amount: refund })
 })
-`, false)
+`)
 	got := workflowMeta(t, res, "loop")
 	if strings.Contains(got, "PKU") {
 		t.Fatalf("unexpected: %s", got)
@@ -114,7 +114,7 @@ func TestDSLWorkflowTemplatedStepNameInLoop(t *testing.T) {
 		"  }\n"+
 		"  await workflow.suspend(`wait ${data.id}`)\n"+
 		"  await workflow.milestone('done')\n"+
-		"})\n", false)
+		"})\n")
 	if text := diagnosticsText(res); text != "" {
 		t.Fatalf("diagnostics:\n%s", text)
 	}
@@ -133,7 +133,7 @@ export const Decision = { '~standard': { version: 1, vendor: 'x', validate: (v: 
 export const gate = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
   await workflow.approval('ok?', { approvers: data.who, expiry: '1d', schema: Decision })
 })
-`, false)
+`)
 	wantAll(t, workflowMeta(t, res, "gate"),
 		`"stepNameExpr":"ok?"`, `"approversExpr":["data","who"]`, `"expiryExpr":"1d"`)
 }
@@ -151,7 +151,7 @@ export const out = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: an
   }
   return data.total + 1
 })
-`, false)
+`)
 	wantAll(t, workflowMeta(t, res, "out"),
 		`"expr":["data","kind"]`,
 		`{"type":"return","outputs":{},"outputExpr":["+",["data","total"],1]}`,
@@ -169,7 +169,7 @@ export const lostReturn = pikkuWorkflowFunc(async ({}: any, data: any, { workflo
   await workflow.do('a', 'rpcA', {})
   return
 })
-`, false)
+`)
 	got := diagnosticsText(res)
 	wantAll(t, got,
 		"Workflow 'lost' does not conform to DSL workflow rules:",
@@ -202,7 +202,7 @@ export const oneStep = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }
 export const arrowStep = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
   await Promise.all(data.items.map((it: any) => workflow.do('a', 'rpcA', { id: it.id })))
 })
-`, false)
+`)
 	got := diagnosticsText(res)
 	for _, name := range []string{"twoSteps", "stepAndSet"} {
 		wantAll(t, got, "Workflow '"+name+"' does not conform to DSL workflow rules:")
@@ -221,7 +221,7 @@ func TestDSLWorkflowParallelIndexParameter(t *testing.T) {
 		"  await Promise.all(data.items.map(async (it: any, index: number) => {\n"+
 		"    await workflow.do(`Create ${index + 1}`, 'rpcA', { id: it.id, at: index })\n"+
 		"  }))\n"+
-		"})\n", false)
+		"})\n")
 	if text := diagnosticsText(res); text != "" {
 		t.Fatalf("diagnostics:\n%s", text)
 	}
@@ -250,7 +250,7 @@ export const branchy = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }
     if (it.x) { await workflow.do('b', 'rpcB', {}) }
   }))
 })
-`, false)
+`)
 	wantAll(t, workflowMeta(t, res, "collect"),
 		`"resultVar":"task"`,
 		`"after":[{"type":"set","variable":"ids","expr":["arr",["...",["state","ids"]],["step","task","id"]]},{"type":"set","variable":"count","expr":["+",["state","count"],1]}]`,
@@ -272,7 +272,7 @@ func TestDSLWorkflowFailStep(t *testing.T) {
 		"})\n"+
 		"export const cancelCall = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {\n"+
 		"  await workflow.cancel('no')\n"+
-		"})\n", false)
+		"})\n")
 	got := diagnosticsText(res)
 	wantAll(t, got, "The call 'workflow.cancel('no')' is not a workflow step")
 	wantAll(t, workflowMeta(t, res, "fails"),
@@ -292,7 +292,7 @@ export const bound = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: 
   const all = await Promise.all([workflow.do('x', 'rpcX', {}), workflow.do('y', 'rpcY', {})])
   await workflow.do('use', 'rpcUse', { results, all })
 })
-`, false)
+`)
 	if text := diagnosticsText(res); text != "" {
 		t.Fatalf("diagnostics:\n%s", text)
 	}
@@ -310,6 +310,6 @@ export const passOn = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }:
   await workflow.do('first', 'rpcA', data)
   return await workflow.do('last', 'rpcB', data)
 })
-`, false)
+`)
 	wantAll(t, workflowMeta(t, res, "passOn"), `"stepName":"last"`, `"returns":true`)
 }

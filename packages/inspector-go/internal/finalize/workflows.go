@@ -66,9 +66,6 @@ func validateDslNodeIds(log *diag.Logger, st *state.State) {
 			return
 		}
 		scenario := Truthy(meta.Get("scenario"))
-		if !scenario && meta.Get("dsl") == false {
-			return
-		}
 		// Only a scenario has a run extension whose wire methods a graph may call.
 		if !scenario && containsWireCall(stepsOf(meta.Get("steps"))) {
 			log.Critical(diag.InvalidDslWorkflow, "Workflow '"+name+"' does not conform to DSL workflow rules:\n- a workflow cannot call wire methods; only a scenario can")
@@ -89,9 +86,7 @@ var durableFlows = map[string]bool{"sleep": true, "suspend": true, "approval": t
 func validateSingleStepWorkflows(log *diag.Logger, st *state.State) {
 	st.Workflows.GraphMeta.Each(func(name string, r state.Raw) {
 		g := decode[graphMeta](r)
-		// A complex workflow's inline steps are not in its graph (a harness run records every gate
-		// and agent turn as one), so its nodes say nothing about what it buys.
-		if g.Source == "scenario" || g.Source == "complex" {
+		if g.Source == "scenario" {
 			return
 		}
 		file := ""

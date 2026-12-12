@@ -833,14 +833,6 @@ function nodeToCode(
         }
         break
 
-      case 'inline':
-        lines.push(
-          `${indent}// Inline step: ${flowNode.stepName || 'Dynamic code'}`
-        )
-        lines.push(`${indent}// ${flowNode.description || '<dynamic code>'}`)
-        lines.push('')
-        break
-
       case 'set':
         // Generate variable assignment: varName = value
         const setVar = flowNode.variable

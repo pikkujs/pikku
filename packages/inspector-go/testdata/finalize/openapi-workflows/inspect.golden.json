@@ -1788,7 +1788,6 @@
               ]
             }
           ],
-          "dsl": true,
           "description": "Restock an item",
           "expose": true,
           "auth": null

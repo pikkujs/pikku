@@ -56,9 +56,6 @@ pub fn validate_dsl_node_ids(log: &mut Logger, st: &State) {
             continue;
         }
         let scenario = meta.get("scenario").truthy();
-        if !scenario && matches!(meta.get("dsl"), V::Bool(false)) {
-            continue;
-        }
         // Only a scenario has a run extension whose wire methods a graph may call.
         if !scenario && contains_wire_call(&super::convert_dsl_to_graph::steps_of(&meta.get("steps"))) {
             log.critical(
@@ -90,9 +87,7 @@ fn is_durable_flow(f: &str) -> bool {
 pub fn validate_single_step_workflows(log: &mut Logger, st: &State) {
     for (name, r) in st.workflows.graph_meta.iter() {
         let g = jv(r);
-        // A complex workflow's inline steps are not in its graph (a harness run records every gate
-        // and agent turn as one), so its nodes say nothing about what it buys.
-        if g.get("source").is_str("scenario") || g.get("source").is_str("complex") {
+        if g.get("source").is_str("scenario") {
             continue;
         }
         let mut file = String::new();
@@ -166,12 +161,12 @@ mod tests {
     use super::*;
     use crate::state::{FileExport, Raw};
 
-    /// A DSL workflow of one RPC step is told it buys nothing; a complex workflow, whose inline
-    /// steps (a harness run's gates and agent turns) are not in its graph, is not.
+    /// A DSL workflow of one RPC step is told it buys nothing; a scenario, whose steps are the
+    /// thing under test, is not.
     #[test]
-    fn single_step_skips_complex_workflows() {
+    fn single_step_skips_scenarios() {
         let mut st = State::new("/r");
-        for (name, source) in [("oneStep", "dsl"), ("harnessRun", "complex")] {
+        for (name, source) in [("oneStep", "dsl"), ("oneStepScenario", "scenario")] {
             let graph = serde_json::json!({
                 "name": name, "pikkuFuncId": name, "source": source,
                 "nodes": { "a": { "rpcName": "doIt" } }

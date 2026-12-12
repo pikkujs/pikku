@@ -7,12 +7,10 @@ const rpc = (stepName: string, rpcName = 'rpc.fn'): WorkflowStepMeta =>
   ({ type: 'rpc', stepName, rpcName }) as WorkflowStepMeta
 const sleep = (stepName: string): WorkflowStepMeta =>
   ({ type: 'sleep', stepName }) as WorkflowStepMeta
-const inline = (stepName: string): WorkflowStepMeta =>
-  ({ type: 'inline', stepName }) as WorkflowStepMeta
 
 describe('deriveWorkflowPlan', () => {
   test('linear workflow is deterministic with every step listed in order', () => {
-    const plan = deriveWorkflowPlan([rpc('a'), sleep('b'), inline('c')])
+    const plan = deriveWorkflowPlan([rpc('a'), sleep('b'), rpc('c')])
     assert.equal(plan.deterministic, true)
     assert.deepEqual(plan.plannedSteps, [
       { stepName: 'a' },

@@ -103,7 +103,6 @@ export type FlowType =
   | 'branch'
   | 'parallel'
   | 'fanout'
-  | 'inline'
   | 'switch'
   | 'filter'
   | 'arrayPredicate'
@@ -202,11 +201,10 @@ export const isFlowNode = (node: SerializedGraphNode): node is FlowNode =>
 /**
  * Workflow source type
  * - 'dsl': Pure DSL workflow (pikkuWorkflowFunc) - can be round-tripped to code
- * - 'complex': Complex workflow (pikkuWorkflowComplexFunc) - contains inline steps, not serializable
  * - 'graph': Graph-based workflow (pikkuWorkflowGraph)
- * - 'scenario': Scenario (pikkuScenario) - complex workflow whose steps run as virtual users
+ * - 'scenario': Scenario (pikkuScenario) - a workflow whose steps run as virtual users
  */
-export type WorkflowSourceType = 'dsl' | 'complex' | 'graph' | 'scenario'
+export type WorkflowSourceType = 'dsl' | 'graph' | 'scenario'
 
 /**
  * Serialized workflow graph - the canonical JSON format

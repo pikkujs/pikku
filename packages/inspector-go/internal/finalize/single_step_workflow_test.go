@@ -8,14 +8,13 @@ import (
 	"github.com/pikkujs/pikku/packages/inspector-go/internal/state"
 )
 
-// A DSL workflow of one RPC step is told it buys nothing; a complex workflow,
-// whose inline steps (a harness run's gates and agent turns) are not in its
-// graph, is not.
-func TestSingleStepWorkflowSkipsComplexWorkflows(t *testing.T) {
+// A DSL workflow of one RPC step is told it buys nothing; a scenario, whose
+// steps are the thing under test, is not.
+func TestSingleStepWorkflowSkipsScenarios(t *testing.T) {
 	st := &state.State{}
 	st.Workflows.GraphMeta = *state.NewRecord[state.Raw]()
 	st.Workflows.Files = *state.NewMap[state.FileExport]()
-	for name, source := range map[string]string{"oneStep": "dsl", "harnessRun": "complex"} {
+	for name, source := range map[string]string{"oneStep": "dsl", "oneStepScenario": "scenario"} {
 		st.Workflows.GraphMeta.Set(name, state.Raw(`{"name":"`+name+`","pikkuFuncId":"`+name+`","source":"`+source+`","nodes":{"a":{"rpcName":"doIt"}}}`))
 		st.Workflows.Files.Set(name, state.FileExport{Path: "src/" + name + ".ts", ExportedName: name})
 	}

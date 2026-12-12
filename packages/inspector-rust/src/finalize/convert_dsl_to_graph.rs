@@ -244,7 +244,6 @@ fn convert_step_to_node_inner(step: &V, index: usize, steps: &[V], prefix: &str)
             ("schemaKey", g("schemaKey")),
             ("next", next),
         ])],
-        "inline" => vec![V::of(vec![("nodeId", nid), ("flow", V::str("inline")), ("description", g("description")), ("next", next)])],
         "branch" => {
             let mut branch_nodes: Vec<V> = Vec::new();
             let branches = V::arr(vec![]);
@@ -480,8 +479,6 @@ pub fn convert_dsl_to_graph(name: &str, meta: &V) -> V {
     }
     let source = if meta.get("scenario").truthy() {
         "scenario"
-    } else if matches!(meta.get("dsl"), V::Bool(false)) {
-        "complex"
     } else {
         "dsl"
     };
@@ -568,7 +565,7 @@ fn collect_named_steps(steps: &[V]) -> Vec<V> {
     let mut planned = Vec::new();
     for s in steps {
         match s.get("type").as_str().unwrap_or("") {
-            "rpc" | "inline" | "sleep" | "waitFor" => planned.push(V::of(vec![("stepName", s.get("stepName"))])),
+            "rpc" | "sleep" | "waitFor" => planned.push(V::of(vec![("stepName", s.get("stepName"))])),
             "suspend" => {
                 let r = s.get("reason").template_string();
                 planned.push(V::of(vec![("stepName", V::str(format!("__workflow_suspend:{r}"))), ("displayName", V::str(reason_to_label(&r)))]));

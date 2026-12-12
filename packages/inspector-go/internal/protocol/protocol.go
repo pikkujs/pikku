@@ -57,7 +57,6 @@ type Options struct {
 
 // Allow mirrors the `allow` block of pikku.config.json.
 type Allow struct {
-	ComplexWorkflows  bool `json:"complexWorkflows,omitempty"`
 	PermissionsInBody bool `json:"permissionsInBody,omitempty"`
 }
 

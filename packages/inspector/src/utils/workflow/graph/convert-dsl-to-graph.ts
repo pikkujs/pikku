@@ -211,16 +211,6 @@ function convertStepToNode(
       return [node]
     }
 
-    case 'inline': {
-      const node: FlowNode = {
-        nodeId,
-        flow: 'inline',
-        description: step.description,
-        next: nextNodeId,
-      }
-      return [node]
-    }
-
     case 'branch': {
       // Convert all branch conditions (if/else-if chain)
       const branchNodes: SerializedGraphNode[] = []
@@ -500,15 +490,8 @@ export function convertDslToGraph(
 
   const entryNodeIds = nodes.length > 0 ? [nodes[0].nodeId] : []
 
-  // Determine source type:
-  // - scenario: complex workflow whose steps run as virtual users (scenario)
-  // - dsl === true: pure DSL workflow, can be serialized
-  // - dsl === false: complex workflow with inline steps, not serializable
-  const source = meta.scenario
-    ? 'scenario'
-    : meta.dsl === false
-      ? 'complex'
-      : 'dsl'
+  // A scenario runs its steps as virtual users; anything else here is a DSL workflow.
+  const source = meta.scenario ? 'scenario' : 'dsl'
 
   return {
     name: workflowName,

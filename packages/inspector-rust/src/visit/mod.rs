@@ -149,8 +149,6 @@ pub struct Types {
 #[derive(Clone, Debug, Default)]
 pub struct Options {
     pub setup_only: bool,
-    /// options.allow.complexWorkflows.
-    pub allow_complex_workflows: bool,
     /// options.allow.permissionsInBody.
     pub allow_permissions_in_body: bool,
     /// options.classificationCheck (`pikku all --security`).

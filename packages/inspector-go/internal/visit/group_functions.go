@@ -35,7 +35,7 @@ func isFunctionHelper(name string) bool {
 }
 
 func isWorkflowWrapper(name string) bool {
-	return name == "pikkuWorkflowFunc" || name == "pikkuWorkflowComplexFunc"
+	return name == "pikkuWorkflowFunc"
 }
 
 var validVarName = regexp.MustCompile(`^[a-zA-Z_$][a-zA-Z0-9_$]*$`)
@@ -64,7 +64,8 @@ func (s *Context) addFunctions(node *ast.Node) {
 	}
 	expression := node.Expression()
 	wrapper := s.resolveCalleeName(node, isFunctionHelper)
-	if wrapper == "" {
+	// Refused by addWorkflow (PKU643); it is not a function to register.
+	if wrapper == "" || wrapper == "pikkuWorkflowComplexFunc" {
 		return
 	}
 	scenarioStepKind, isScenarioStep := scenarioStepKinds[wrapper]

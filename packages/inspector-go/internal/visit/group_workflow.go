@@ -89,20 +89,6 @@ func collectWireMethods(steps []*jsObj, methods map[string]bool) {
 	}
 }
 
-func hasInlineSteps(steps []*jsObj) bool {
-	for _, st := range steps {
-		if t, _ := st.Str("type"); t == "inline" {
-			return true
-		}
-		for _, l := range childStepLists(st) {
-			if hasInlineSteps(l) {
-				return true
-			}
-		}
-	}
-	return false
-}
-
 func collectInvokedRPCs(steps []*jsObj, rpcs *state.Set) {
 	for _, st := range steps {
 		t, _ := st.Str("type")
@@ -158,15 +144,6 @@ func (s *Context) getWorkflowInvocations(n *ast.Node, steps *[]*jsObj) {
 							"virtualUser", extractVirtualUserFromOptions(optionsArg)))
 						s.State.RPC.InvokedFunctions.Add(rpcName)
 					}
-				} else if ast.IsArrowFunction(args[1]) || ast.IsFunctionExpression(args[1]) || ast.IsFunctionDeclaration(args[1]) {
-					description := s.extractOptionsDescription(optionsArg)
-					if stepName == "" {
-						stepName = "<dynamic>"
-					}
-					if description == "" {
-						description = "<dynamic>"
-					}
-					*steps = append(*steps, newObj("type", "inline", "stepName", stepName, "description", description))
 				}
 			case name == "expectEventually" && len(args) >= 4:
 				stepName := s.extractStepName(args[0])
@@ -208,17 +185,12 @@ func (s *Context) getWorkflowInvocations(n *ast.Node, steps *[]*jsObj) {
 	})
 }
 
-// extractOptionsDescription is extract-node-value.ts extractDescription.
-func (s *Context) extractOptionsDescription(opt *ast.Node) string {
-	if opt == nil || !ast.IsObjectLiteralExpression(opt) {
-		return ""
-	}
-	if p := tsutil.FindPropertyAssignment(opt, "description"); p != nil {
-		if v, err := s.extractStringLiteral(p.Initializer()); err == nil {
-			return v
-		}
-	}
-	return ""
+// removedComplexWorkflowMessage is PKU643 for a call to pikkuWorkflowComplexFunc,
+// which no longer exists: a workflow runs only from its compiled graph.
+func removedComplexWorkflowMessage(callee string) string {
+	return "'" + callee + "' has been removed: a workflow runs only from its compiled graph, so its body can no longer run as arbitrary code. " +
+		"Write it with pikkuWorkflowFunc and the step DSL, moving each inline workflow.do closure into a pikku function that the step calls by name, " +
+		"or declare it with pikkuWorkflowGraph. See docs/MIGRATION.md (pikkuWorkflowComplexFunc removed)."
 }
 
 func (s *Context) addWorkflow(node *ast.Node) {
@@ -231,16 +203,8 @@ func (s *Context) addWorkflow(node *ast.Node) {
 	case "pikkuWorkflowFunc":
 		wrapper = "dsl"
 	case "pikkuWorkflowComplexFunc":
-		if !s.Options.AllowComplexWorkflows {
-			s.Log.Critical(diag.ComplexWorkflowNotAllowed,
-				"'"+callee+"' is used here, but this project has not enabled complex workflows. "+
-					"Their inline steps cannot be serialized, so they are absent from the workflow graph and "+
-					"cannot be replayed or migrated across a definition change. Express the workflow with "+
-					"pikkuWorkflowFunc and the step DSL, or set `allow: { complexWorkflows: true }` in "+
-					"pikku.config.json if the project accepts that trade.")
-			return
-		}
-		wrapper = "complex"
+		s.Log.Critical(diag.ComplexWorkflowNotAllowed, removedComplexWorkflowMessage(callee))
+		return
 	case "pikkuScenario":
 		wrapper = "scenario"
 	default:
@@ -315,11 +279,11 @@ func (s *Context) addWorkflow(node *ast.Node) {
 	}
 
 	steps := []*jsObj{}
-	var context, dsl, asserts any = jsUndefined, jsUndefined, jsUndefined
+	var context, asserts any = jsUndefined, jsUndefined
 
-	result := s.extractDSLWorkflow(node, wrapper == "complex", wrapper == "scenario")
+	result := s.extractDSLWorkflow(node, wrapper == "scenario")
 	// A DSL workflow that failed to extract is already refused (PKU641) for the
-	// same reason; every other wrapper would drop the step without a word.
+	// same reason; a scenario that failed is refused below (PKU680 family).
 	if wrapper != "dsl" || result.ok {
 		s.checkStepRpcNames(resolvedFunc, workflowName)
 	}
@@ -334,17 +298,6 @@ func (s *Context) addWorkflow(node *ast.Node) {
 		steps = result.steps
 		context = result.context
 		asserts = result.asserts
-		if hasInlineSteps(steps) {
-			if wrapper == "dsl" {
-				s.Log.Critical(diag.InvalidDslWorkflow, fmt.Sprintf(
-					"Workflow '%s' uses pikkuWorkflowFunc but contains inline steps which are not allowed in DSL workflows. Use pikkuWorkflowComplexFunc instead.",
-					workflowName))
-				return
-			}
-			dsl = false
-		} else {
-			dsl = wrapper == "dsl"
-		}
 		var rpcs state.Set
 		collectInvokedRPCs(steps, &rpcs)
 		for _, r := range rpcs.Values() {
@@ -362,9 +315,6 @@ func (s *Context) addWorkflow(node *ast.Node) {
 				"Scenario '%s' could not be compiled to a graph, so it cannot run:\n%s",
 				workflowName, reason))
 			return
-		default:
-			s.Log.Debugf("Workflow '%s' could not be extracted as DSL workflow: %s. Falling back to basic extraction.", workflowName, reason)
-			dsl = false
 		}
 	}
 
@@ -405,7 +355,6 @@ func (s *Context) addWorkflow(node *ast.Node) {
 		"name", workflowName,
 		"steps", steps,
 		"context", context,
-		"dsl", dsl,
 		"title", title,
 		"summary", summary,
 		"description", description,
@@ -424,7 +373,7 @@ func (s *Context) addWorkflow(node *ast.Node) {
 
 // checkApprovalsDeclareApprovers refuses a workflow.approval() that does not say
 // who answers it. Walked over the source rather than the extracted steps, so a
-// complex workflow the DSL cannot model is held to the same rule. A spread or a
+// body the DSL cannot model is held to the same rule. A spread or a
 // variable as the options cannot be read, and is refused rather than assumed.
 func (s *Context) checkApprovalsDeclareApprovers(fn *ast.Node, workflowName string) {
 	var visit func(n *ast.Node) bool

@@ -50,7 +50,7 @@ export const siblings = pikkuWorkflowFunc(async ({}: any, data: any, { workflow 
     await workflow.do('d', 'rpcD', { v: x.v })
   }
 })
-`, false)
+`)
 	if text := diagnosticsText(res); text != "" {
 		t.Fatalf("diagnostics:\n%s", text)
 	}
@@ -130,7 +130,7 @@ export const otherNames = pikkuWorkflowFunc(async ({}: any, data: any, { workflo
     }
   }))
 })
-`, false)
+`)
 	got := diagnosticsText(res)
 	for _, name := range []string{"twoInArm", "loopInArm", "otherNames"} {
 		wantAll(t, got, "Workflow '"+name+"' does not conform")

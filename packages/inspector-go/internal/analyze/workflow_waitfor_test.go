@@ -37,7 +37,7 @@ export const looped = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }:
     await workflow.waitFor('Extra', { check: 'checkHost', until: (r: any) => r.ok, every: '1s', timeout: '1m' })
   }
 })
-`, false)
+`)
 	if text := diagnosticsText(res); text != "" {
 		t.Fatalf("diagnostics:\n%s", text)
 	}
@@ -75,7 +75,7 @@ func TestDSLWorkflowWaitForRefusals(t *testing.T) {
 	for _, c := range cases {
 		src.WriteString("export const " + c.name + "Wf = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {\n  " + c.body + "\n})\n")
 	}
-	got := diagnosticsText(runWorkflowProject(t, src.String(), false))
+	got := diagnosticsText(runWorkflowProject(t, src.String()))
 	for _, c := range cases {
 		header := "Workflow '" + c.name + "Wf' does not conform to DSL workflow rules:\n"
 		i := strings.Index(got, header)

@@ -803,7 +803,6 @@
               ]
             }
           ],
-          "dsl": true,
           "expose": null,
           "auth": null
         }
