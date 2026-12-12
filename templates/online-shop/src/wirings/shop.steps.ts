@@ -28,3 +28,16 @@ export const asksTheAssistantForAMug = pikkuScenarioStep<
   },
 })
 // @snippet end converseStep
+
+export const basketHoldsAnItem = pikkuScenarioStep<{ itemCount: number }, void>(
+  {
+    name: 'basketHoldsAnItem',
+    description: 'fails when the basket is empty',
+    template: 'has {itemCount} item(s) in the basket',
+    default: async (_services, { itemCount }) => {
+      if (itemCount === 0) {
+        throw new Error('Assistant claimed success but the basket is empty')
+      }
+    },
+  }
+)

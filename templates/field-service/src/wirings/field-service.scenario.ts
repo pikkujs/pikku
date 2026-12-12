@@ -153,11 +153,10 @@ export const anotherCompanyCannotSeeTheBoard = pikkuScenario({
 
     // 404, not 403. A 403 would confirm the id names a real job, which turns
     // "can I read their work" into "can I enumerate their job ids".
-    if (refused.status !== 404) {
-      throw new Error(
-        `Expected 404 for another tenant's job, got ${refused.status}`
-      )
-    }
+    await scenario.then('is answered with a 404', 'isAnsweredWith', {
+      status: refused.status,
+      expected: 404,
+    })
 
     return { refusedWith: refused.status }
   },
@@ -199,11 +198,10 @@ export const customerSeesOnlyTheirOwnWork = pikkuScenario({
       { virtualUser: casey }
     )
 
-    if (refused.status !== 403) {
-      throw new Error(
-        `Expected 403 when a customer contact writes, got ${refused.status}`
-      )
-    }
+    await scenario.then('is answered with a 403', 'isAnsweredWith', {
+      status: refused.status,
+      expected: 403,
+    })
 
     return { refusedWith: refused.status }
   },
