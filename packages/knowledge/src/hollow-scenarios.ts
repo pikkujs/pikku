@@ -29,11 +29,41 @@ const metaDirs = (cwd: string): string[] =>
 /** Steps that only move the browser. Landing somewhere is not evidence of doing anything. */
 const NAVIGATION_STEPS = new Set(['opensPage'])
 
+/**
+ * A scenario's graph node as codegen writes it: every call a scenario makes is a
+ * `wireCall` of the scenario API — `given`/`when`/`then` with `[stepName, stepFunc,
+ * input]`, or an assertion or effect of its own.
+ */
 type ScenarioNode = {
-  rpcName?: string
-  scenarioStepPhase?: string
-  input?: Record<string, unknown>
+  flow?: string
+  method?: string
+  args?: unknown[]
   next?: string
+}
+
+const phaseOf = (node: ScenarioNode): string | undefined =>
+  node.flow === 'wireCall' &&
+  (node.method === 'given' || node.method === 'when' || node.method === 'then')
+    ? node.method
+    : undefined
+
+/** The registered step a `given`/`when`/`then` runs: its second argument. */
+const stepFuncOf = (node: ScenarioNode): string | undefined =>
+  phaseOf(node) && typeof node.args?.[1] === 'string' ? node.args[1] : undefined
+
+/** A string literal the call passes as `key` of its input (`["obj", [key, "…"]]`), if it does. */
+const inputStringOf = (node: ScenarioNode, key: string): string | undefined => {
+  const input = node.args?.[2]
+  if (!Array.isArray(input) || input[0] !== 'obj') return undefined
+  for (const entry of input.slice(1)) {
+    if (
+      Array.isArray(entry) &&
+      entry[0] === key &&
+      typeof entry[1] === 'string'
+    )
+      return entry[1]
+  }
+  return undefined
 }
 type ScenarioMeta = {
   name?: string
@@ -85,7 +115,7 @@ function orderedNodes(meta: ScenarioMeta): ScenarioNode[] {
 export function classifyScenario(meta: ScenarioMeta): ScenarioDepth {
   if (meta.source !== 'scenario') return 'not-judged'
   const nodes = orderedNodes(meta)
-  const acting = nodes.filter((node) => node.scenarioStepPhase === 'when')
+  const acting = nodes.filter((node) => phaseOf(node) === 'when')
   if (acting.length === 0) return 'not-judged'
 
   const opened = new Set<string>()
@@ -93,15 +123,16 @@ export function classifyScenario(meta: ScenarioMeta): ScenarioDepth {
   let beyondReachability = 0
 
   for (const node of nodes) {
-    if (node.rpcName && NAVIGATION_STEPS.has(node.rpcName)) {
-      const path = node.input?.['path']
+    const func = stepFuncOf(node)
+    if (func && NAVIGATION_STEPS.has(func)) {
+      const path = inputStringOf(node, 'path')
       if (typeof path === 'string') opened.add(normalisePath(path))
     }
-    if (node.scenarioStepPhase !== 'then') continue
+    if (phaseOf(node) !== 'then') continue
     assertions += 1
-    const path = node.input?.['path']
+    const path = inputStringOf(node, 'path')
     const restatesOpenedPage =
-      node.rpcName === 'restsOnPath' &&
+      func === 'restsOnPath' &&
       typeof path === 'string' &&
       opened.has(normalisePath(path))
     if (!restatesOpenedPage) beyondReachability += 1
@@ -111,9 +142,10 @@ export function classifyScenario(meta: ScenarioMeta): ScenarioDepth {
   if (beyondReachability > 0) return 'asserts'
   // Only meaningful when navigation is ALSO all it did — a scenario that submits a form and
   // then checks it stayed put has driven real work, whatever its assertion looks like.
-  const onlyNavigated = acting.every(
-    (node) => node.rpcName && NAVIGATION_STEPS.has(node.rpcName)
-  )
+  const onlyNavigated = acting.every((node) => {
+    const func = stepFuncOf(node)
+    return func !== undefined && NAVIGATION_STEPS.has(func)
+  })
   return onlyNavigated ? 'reachability-only' : 'asserts'
 }
 

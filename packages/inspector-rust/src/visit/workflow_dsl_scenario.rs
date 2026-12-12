@@ -345,18 +345,14 @@ impl Dsl<'_, '_> {
             "expectError" => {
                 let rpc = self.scenario_string_arg(call, 1, "RPC name")?;
                 step.set("rpcName", Js::from(rpc.as_str()));
-                let inputs = self.extract_input_sources(args[2]);
-                step.set("inputs", inputs);
                 vec![name_expr, Js::from(rpc), self.expr_tree(args[2])]
             }
             "expectService" => {
                 let sm = self.scenario_string_arg(call, 1, "service method")?;
-                step.set("serviceMethod", Js::from(sm.as_str()));
                 vec![name_expr, Js::from(sm)]
             }
             _ => {
                 let scorer = self.scenario_string_arg(call, 2, "scorer name")?;
-                step.set("scorer", Js::from(scorer.as_str()));
                 vec![name_expr, self.expr_tree(args[1]), Js::from(scorer)]
             }
         };
@@ -396,6 +392,6 @@ impl Dsl<'_, '_> {
         let mut tree = vec![Js::from("arr")];
         tree.extend(rest.iter().map(|p| Js::from(p.as_str())));
         let value = self.expr_tree(be.right());
-        Some(jo!("type" => "scenarioContext", "path" => rest, "wireCall" => wire_call("setContext", vec![Js::Arr(tree), value], Js::Undef)))
+        Some(jo!("type" => "scenarioContext", "wireCall" => wire_call("setContext", vec![Js::Arr(tree), value], Js::Undef)))
     }
 }

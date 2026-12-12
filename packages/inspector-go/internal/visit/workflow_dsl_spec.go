@@ -869,6 +869,7 @@ func scenarioReason(reason string) string {
 			"An inline scenario.do closure is not allowed in a scenario. Move it into a pikkuScenarioStep and call it with scenario.given/when/then."},
 		{"Use pikkuWorkflowComplexFunc for a control-flow/counting loop, or iterate over a real input array.",
 			"Iterate over a real input array."},
+		{"Use pikkuWorkflowComplexFunc for work that is not a flat list of steps.", "Move other work into a pikkuScenarioStep."},
 		{replayHint, " Move it into a pikkuScenarioStep and call it with scenario.given/when/then."},
 	} {
 		reason = strings.ReplaceAll(reason, r[0], r[1])

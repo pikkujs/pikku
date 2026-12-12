@@ -244,6 +244,15 @@ const dslRpcSteps = (
   return out
 }
 
+/** The wire methods of a scenario whose second argument is a function it drives. */
+const DRIVING_WIRE_METHODS = new Set([
+  'do',
+  'given',
+  'when',
+  'then',
+  'expectEventually',
+])
+
 /** Function nodes of every workflow, from the graph form, falling back to the DSL steps. */
 const workflowSteps = (
   state: GraphState,
@@ -254,9 +263,15 @@ const workflowSteps = (
     workflowName
   )
   if (graph?.nodes) {
-    return Object.entries(graph.nodes)
-      .filter(([, n]) => typeof n?.rpcName === 'string')
-      .map(([nodeId, n]) => ({ step: n.stepName ?? nodeId, id: n.rpcName }))
+    return Object.entries(graph.nodes).flatMap(([nodeId, n]) => {
+      // A scenario's calls of the functions it drives are `wireCall` nodes:
+      // `[stepName, functionId, …]`.
+      const id =
+        n?.flow === 'wireCall' && DRIVING_WIRE_METHODS.has(n.method)
+          ? n.args?.[1]
+          : n?.rpcName
+      return typeof id === 'string' ? [{ step: n.stepName ?? nodeId, id }] : []
+    })
   }
   const wf = getFrom<{ steps?: unknown }>(state.workflows?.meta, workflowName)
   return dslRpcSteps(wf?.steps)

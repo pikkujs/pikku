@@ -93,8 +93,16 @@ describe('readScenarioCoverage', () => {
       name: 'todoScenario',
       source: 'scenario',
       nodes: {
-        open: { rpcName: 'opensPage', input: { path: '/todos/' } },
-        create: { rpcName: 'createTodo' },
+        open: {
+          flow: 'wireCall',
+          method: 'when',
+          args: ['opens', 'opensPage', ['obj', ['path', '/todos/']]],
+        },
+        create: {
+          flow: 'wireCall',
+          method: 'do',
+          args: ['creates', 'createTodo', ['obj']],
+        },
       },
     })
   })

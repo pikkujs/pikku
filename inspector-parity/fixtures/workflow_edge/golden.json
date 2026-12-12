@@ -976,7 +976,6 @@
      {
       "type": "expectService",
       "stepName": "svc",
-      "serviceMethod": "emailService.send",
       "wireCall": {
        "method": "expectService",
        "args": [
@@ -1512,7 +1511,6 @@
       "stepName": "s2",
       "stepNameExpr": "s2",
       "next": "step_2",
-      "virtualUser": "bob",
       "input": {
        "$passthrough": {
         "$ref": "trigger"
@@ -2067,7 +2065,7 @@
     "entryNodeIds": [
      "s1"
     ],
-    "graphHash": "1d3862b69821",
+    "graphHash": "2351becc009a",
     "deterministic": false
    },
    "wfB": {

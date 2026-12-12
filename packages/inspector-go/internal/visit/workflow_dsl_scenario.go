@@ -326,21 +326,18 @@ func (c *dslCtx) extractScenarioExpect(call *ast.Node, outputVar any) *jsObj {
 			return nil
 		}
 		step.Set("rpcName", rpc)
-		step.Set("inputs", c.extractInputSources(args[2]))
 		wireArgs = []any{nameExpr, rpc, c.exprTree(args[2])}
 	case "expectService":
 		sm, ok := c.scenarioStringArg(call, 1, "service method")
 		if !ok {
 			return nil
 		}
-		step.Set("serviceMethod", sm)
 		wireArgs = []any{nameExpr, sm}
 	case "expectScore":
 		scorer, ok := c.scenarioStringArg(call, 2, "scorer name")
 		if !ok {
 			return nil
 		}
-		step.Set("scorer", scorer)
 		wireArgs = []any{nameExpr, c.exprTree(args[1]), scorer}
 	}
 	if method != "expectService" {
@@ -375,5 +372,5 @@ func (c *dslCtx) extractScenarioContextWrite(expr *ast.Node) (*jsObj, bool) {
 	}
 	tree := []any{"arr"}
 	tree = append(tree, path[1:]...)
-	return newObj("type", "scenarioContext", "path", path[1:], "wireCall", wireCall("setContext", []any{tree, c.exprTree(be.Right)}, jsUndefined)), true
+	return newObj("type", "scenarioContext", "wireCall", wireCall("setContext", []any{tree, c.exprTree(be.Right)}, jsUndefined)), true
 }

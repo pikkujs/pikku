@@ -60,3 +60,15 @@ export const falsyOptions = pikkuScenario({
     await scenario.expectScore('is graded low', run.runId, 'brevity', { virtualUser, atLeast: 0, atMost: 0, reference: '' })
   },
 })
+
+// `return await` makes the call's result the scenario's output.
+export const returnsADo = pikkuScenario({
+  func: async (_services: any, data: any, { scenario, virtualUsers }: any) => {
+    return await scenario.do('reads', 'getOrder', { id: data.id }, { virtualUser: virtualUsers.shopper })
+  },
+})
+export const returnsEventually = pikkuScenario({
+  func: async (_services: any, data: any, { scenario, virtualUsers }: any) => {
+    return await scenario.expectEventually('settles', 'getOrder', { id: data.id }, (o: any) => o.done, { virtualUser: virtualUsers.shopper })
+  },
+})

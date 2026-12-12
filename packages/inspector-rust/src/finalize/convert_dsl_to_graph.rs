@@ -150,6 +150,7 @@ fn convert_step_to_node(step: &V, index: usize, steps: &[V], prefix: &str) -> Ve
             ("args", wire_call.get("args")),
             ("options", wire_call.get("options")),
             ("outputVar", g("outputVar")),
+            ("returns", if g("returns").truthy() { V::Bool(true) } else { V::Undef }),
             ("next", next),
         ])];
     }
@@ -163,12 +164,6 @@ fn convert_step_to_node(step: &V, index: usize, steps: &[V], prefix: &str) -> Ve
                 ("stepNameExpr", g("stepNameExpr")),
                 ("next", next),
             ]);
-            if g("virtualUser").truthy() {
-                node.set("virtualUser", g("virtualUser"));
-            }
-            if g("expectEventually").truthy() {
-                node.set("expectEventually", V::Bool(true));
-            }
             if g("returns").truthy() {
                 node.set("returns", V::Bool(true));
             }
@@ -199,29 +194,6 @@ fn convert_step_to_node(step: &V, index: usize, steps: &[V], prefix: &str) -> Ve
             ("outputVar", g("outputVar")),
             ("next", next),
         ])],
-        "scenarioStep" => {
-            let node = V::of(vec![
-                ("nodeId", nid),
-                ("rpcName", g("stepFunc")),
-                ("stepName", g("stepName")),
-                ("scenarioStepPhase", g("phase")),
-                ("stepNameExpr", g("stepNameExpr")),
-                ("next", next),
-            ]);
-            if g("virtualUser").truthy() {
-                node.set("virtualUser", g("virtualUser"));
-            }
-            convert_inputs(&node, step);
-            convert_input_expr(&node, step);
-            if g("outputVar").truthy() {
-                node.set("outputVar", g("outputVar"));
-            }
-            let opts = g("options");
-            if opts.truthy() {
-                node.set("options", V::of(vec![("retries", opts.get("retries")), ("retryDelay", opts.get("retryDelay"))]));
-            }
-            vec![node]
-        }
         "sleep" => vec![V::of(vec![
             ("nodeId", nid),
             ("flow", V::str("sleep")),

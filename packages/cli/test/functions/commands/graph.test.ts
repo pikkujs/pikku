@@ -181,6 +181,39 @@ describe('buildFunctionGraph', () => {
     )
   })
 
+  test('a scenario names the functions it drives through its wire calls', () => {
+    const scenarioState = {
+      ...state,
+      workflows: {
+        ...state.workflows,
+        graphMeta: {
+          nightly: {
+            nodes: {
+              c: {
+                nodeId: 'c',
+                flow: 'wireCall',
+                method: 'do',
+                stepName: 'drive',
+                args: ['drive', 'listTodos', ['obj']],
+              },
+              d: {
+                nodeId: 'd',
+                flow: 'wireCall',
+                method: 'setContext',
+                args: [['arr', 'a'], 'not-a-function'],
+              },
+            },
+          },
+        },
+      },
+    } as unknown as GraphState
+    const w = buildFunctionGraph(scenarioState, 'nightlyBody')
+    assert.deepEqual(
+      w.callees.workflowSteps.map((s) => [s.step, s.id]),
+      [['drive', 'listTodos']]
+    )
+  })
+
   test('carries no unresolved or not-recorded section', () => {
     assert.equal('unresolved' in g, false)
     assert.doesNotMatch(

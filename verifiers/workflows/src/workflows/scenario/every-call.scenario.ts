@@ -53,3 +53,23 @@ export const everyCallScenario = pikkuScenario<
     return { status: settled.status, refusal, score: grade.score }
   },
 })
+
+/** `return await scenario.do(...)` makes the call's result the scenario's output. */
+export const returnsCallScenario = pikkuScenario<
+  { orderId: string },
+  { id: string }
+>({
+  title: 'Returns a call (scenario)',
+  tags: ['scenario', 'compiled'],
+  func: async (_services, data, { scenario, virtualUsers }) => {
+    if (!virtualUsers?.customer) {
+      throw new Error('returnsCallScenario needs the customer virtual user')
+    }
+    return await scenario.do(
+      'customer fetches the order',
+      'orderGet',
+      { orderId: data.orderId },
+      { virtualUser: virtualUsers.customer }
+    )
+  },
+})

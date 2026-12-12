@@ -12,6 +12,8 @@ export type ExpressionScope = {
   item: Record<string, unknown>
   /** The run's wire, read by `["wire", "prop", …]`: what a wire extension exposes. */
   wire?: unknown
+  /** The wire properties the run's extension declared readable. */
+  wireReadable?: readonly string[]
 }
 
 const MAX_DEPTH = 64
@@ -262,7 +264,8 @@ const notAFunction = (method: string): never => {
 /** Evaluates a validated tree against the run's values. */
 export const evaluateExpression = (
   tree: unknown,
-  scope: ExpressionScope
+  scope: ExpressionScope,
+  items: Record<string, unknown> = {}
 ): unknown => {
   let steps = 0
 
@@ -297,13 +300,29 @@ export const evaluateExpression = (
     switch (op) {
       case 'undef':
         return undefined
-      case 'lambda':
-        // A wire call's argument: a predicate the wire method calls back.
-        return lambda(node, items)
+      case 'lambda': {
+        // A wire call's argument: a predicate the wire method calls back, as
+        // often as it likes, so each call is its own evaluation and budget.
+        const [, params, body] = node as [string, string[], unknown]
+        return (...callArgs: unknown[]) => {
+          const inner: Record<string, unknown> = { ...items }
+          params.forEach((p, i) => defineData(inner, p, callArgs[i]))
+          return evaluateExpression(body, scope, inner)
+        }
+      }
       case 'data':
         return readPath(scope.data, args)
-      case 'wire':
-        return readPath(scope.wire, args)
+      case 'wire': {
+        const [prop, ...path] = args
+        if (typeof prop !== 'string' || !scope.wireReadable?.includes(prop)) {
+          fail(`the wire property '${String(prop)}' is not readable`)
+        }
+        const read = readPath(readProperty(scope.wire, prop), path)
+        if (typeof read === 'function') {
+          fail(`the wire property '${String(prop)}' is not a value`)
+        }
+        return read
+      }
       case 'state':
       case 'step':
       case 'item': {
@@ -459,7 +478,7 @@ export const evaluateExpression = (
     return target[method](...argValues)
   }
 
-  return value(tree, {})
+  return value(tree, items)
 }
 
 const describeType = (v: unknown) =>

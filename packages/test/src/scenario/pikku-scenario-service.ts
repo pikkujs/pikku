@@ -9,6 +9,7 @@ import { getDurationInMilliseconds, closeWireServices } from '@pikku/core/utils'
 import { PikkuError, addError } from '@pikku/core/errors'
 import { InMemoryWorkflowService } from '@pikku/core/services/in-memory-workflow'
 import { runScheduledTask } from '@pikku/core/scheduler'
+import type { WireExtensionDeclaration } from '@pikku/core/workflow'
 import type {
   RunLifecycleContext,
   WorkflowRunEngine,
@@ -54,6 +55,20 @@ type PikkuRawWire = Parameters<WorkflowRunExtension['decorateRunWire']>[0]
  *
  * A caller that genuinely wants attempts still asks for them.
  */
+/** The wire methods a compiled scenario may call: the scenario API. */
+const SCENARIO_WIRE_METHODS = [
+  'do',
+  'given',
+  'when',
+  'then',
+  'expectEventually',
+  'expectError',
+  'expectService',
+  'expectScore',
+  'runScheduledTask',
+  'setContext',
+] as const
+
 /** Where each wire method a compiled scenario calls takes its options. */
 const OPTIONS_AT: Record<string, number> = {
   do: 3,
@@ -66,12 +81,22 @@ const OPTIONS_AT: Record<string, number> = {
   expectScore: 3,
 }
 
+const FORBIDDEN_CONTEXT_KEYS = new Set([
+  '__proto__',
+  'constructor',
+  'prototype',
+])
+
 /** Sets `path` on the context. A path through a missing value throws, as `scenario.context.a.b = x` did. */
 export const writeContext = (
   context: Record<string, unknown>,
   path: string[],
   value: unknown
 ): void => {
+  const forbidden = path.find((key) => FORBIDDEN_CONTEXT_KEYS.has(key))
+  if (forbidden !== undefined) {
+    throw new TypeError(`The context key '${forbidden}' is not allowed`)
+  }
   let cursor: Record<string, unknown> = context
   path.slice(0, -1).forEach((key, i) => {
     const next = cursor[key]
@@ -755,8 +780,12 @@ export class PikkuScenarioService implements WorkflowRunExtension {
       runId: string
       rpcService: any
       addonNamespace?: string | null
+      workflowMeta?: { source?: string } | null
     }
-  ): void {
+  ): WireExtensionDeclaration | void {
+    // Only a scenario's wire carries the scenario API; a workflow's stays a
+    // workflow's.
+    if (context.workflowMeta?.source !== 'scenario') return
     const { name, runId, rpcService, addonNamespace } = context
     const workflowWire = wire as PikkuScenarioWire
     const scenarioStepContext = (): ScenarioStepContext => ({
@@ -984,8 +1013,19 @@ export class PikkuScenarioService implements WorkflowRunExtension {
           options
         ),
 
+      // One recorded step, like given/when/then: a resumed run replays its
+      // result instead of firing the task again.
       runScheduledTask: async (taskName: string) => {
-        await runScheduledTask({ name: taskName })
+        const stepName = `Run scheduled task ${taskName}`
+        this.engine.verifyStepName(stepName)
+        await this.engine.inlineStep(
+          runId,
+          stepName,
+          async () => {
+            await runScheduledTask({ name: taskName })
+          },
+          assertionStep()
+        )
       },
 
       /**
@@ -1029,6 +1069,11 @@ export class PikkuScenarioService implements WorkflowRunExtension {
         }
         return inner.apply(workflowWire, args)
       }
+    }
+
+    return {
+      methods: [...SCENARIO_WIRE_METHODS],
+      readable: ['virtualUsers'],
     }
   }
 

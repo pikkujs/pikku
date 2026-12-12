@@ -12,12 +12,23 @@ type Node = {
   next?: string
 }
 
+/** The graph node codegen writes for a call of the scenario API: a `wireCall`. */
+const wireCall = (step: Node) => ({
+  flow: 'wireCall',
+  method: step.scenarioStepPhase,
+  args: [
+    `${step.rpcName} step`,
+    step.rpcName,
+    ['obj', ...Object.entries(step.input ?? {}).map(([k, v]) => [k, v])],
+  ],
+})
+
 /** Build a linear scenario meta the way codegen writes one: nodes chained by `next`. */
 const scenario = (name: string, steps: Node[]) => {
-  const nodes: Record<string, Node> = {}
+  const nodes: Record<string, unknown> = {}
   steps.forEach((step, index) => {
     nodes[`n${index}`] = {
-      ...step,
+      ...wireCall(step),
       ...(steps[index + 1] ? { next: `n${index + 1}` } : {}),
     }
   })
@@ -147,7 +158,10 @@ test('a rest assertion before the page is opened is a real assertion', () => {
       name: 'outOfOrder',
       source: 'scenario',
       entryNodeIds: ['a'],
-      nodes: { a: { ...restsOn('/app'), next: 'b' }, b: opens('/app') },
+      nodes: {
+        a: { ...wireCall(restsOn('/app')), next: 'b' },
+        b: wireCall(opens('/app')),
+      },
     }),
     'asserts'
   )
@@ -188,4 +202,30 @@ test('reads every scenario in the generated meta dir, skipping the verbose twin'
 // which is not evidence that the app proves nothing.
 test('missing meta reports nothing rather than blocking', () => {
   assert.equal(scenarioDepths(mkdtempSync(join(tmpdir(), 'empty-'))).size, 0)
+})
+
+// The generated graph itself, from the parity fixture the Go and Rust inspectors are held to:
+// a scenario's `then` is a wireCall, so a scenario with an acting step and an assertion is judged.
+test('reads the graph the compilers write, not a hand-built one', async () => {
+  const { readFileSync } = await import('node:fs')
+  const golden = JSON.parse(
+    readFileSync(
+      join(
+        import.meta.dirname,
+        '../../../inspector-parity/fixtures/scenario_compile/golden.json'
+      ),
+      'utf8'
+    )
+  )
+  const graph = golden.workflows.graphMeta.everyCall
+  assert.equal(classifyScenario(graph), 'asserts')
+  const withoutAssertions = {
+    ...graph,
+    nodes: Object.fromEntries(
+      Object.entries(graph.nodes).filter(
+        ([, node]) => (node as { method?: string }).method !== 'then'
+      )
+    ),
+  }
+  assert.equal(classifyScenario(withoutAssertions), 'no-assertion')
 })
