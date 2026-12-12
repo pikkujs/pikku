@@ -35,6 +35,19 @@ impl Dsl<'_, '_> {
                 Some(o) if ast::is_object_literal_expression(o) => self.extract_step_options(o),
                 _ => Js::Undef,
             };
+            let (mut predicate_expr, mut within_expr, mut interval_expr) = (Js::Undef, Js::Undef, Js::Undef);
+            let mut options_arg = options_arg;
+            if self.scenario {
+                let scenario_opts = self.scenario_options(call, wire_method(call));
+                options_arg = scenario_opts;
+                if expect_eventually {
+                    if args.len() > 3 {
+                        predicate_expr = self.lambda_tree(args[3]);
+                    }
+                    within_expr = self.option_expr(scenario_opts, "within");
+                    interval_expr = self.option_expr(scenario_opts, "interval");
+                }
+            }
             Ok(jo!(
                 "type" => "rpc",
                 "stepName" => step_name,
@@ -44,8 +57,11 @@ impl Dsl<'_, '_> {
                 "inputs" => inputs,
                 "inputExpr" => input_expr,
                 "options" => options,
-                "virtualUser" => extract_virtual_user_from_options(options_arg),
+                "virtualUser" => self.virtual_user_option(options_arg),
                 "expectEventually" => if expect_eventually { Js::Bool(true) } else { Js::Undef },
+                "predicateExpr" => predicate_expr,
+                "withinExpr" => within_expr,
+                "intervalExpr" => interval_expr,
             ))
         })();
         match r {
@@ -144,6 +160,10 @@ impl Dsl<'_, '_> {
             Some(o) if ast::is_object_literal_expression(o) => self.extract_step_options(o),
             _ => Js::Undef,
         };
+        let mut options_arg = options_arg;
+        if self.scenario {
+            options_arg = self.scenario_options(call, phase);
+        }
         Some(jo!(
             "type" => "scenarioStep",
             "stepName" => step_name,
@@ -154,7 +174,7 @@ impl Dsl<'_, '_> {
             "inputs" => inputs,
             "inputExpr" => input_expr,
             "options" => options,
-            "virtualUser" => extract_virtual_user_from_options(options_arg),
+            "virtualUser" => self.virtual_user_option(options_arg),
         ))
     }
 

@@ -48,8 +48,8 @@ chains fold into the reference path.
   sibling blocks may declare the same name: it is one variable, and the blocks
   run one at a time.
 - Expression trees and the new statement rewrites are produced for
-  pikkuWorkflowFunc only; a failed tree is an error there and an absent field in
-  complex workflows and scenarios.
+  pikkuWorkflowFunc and pikkuScenario; a failed tree is an error there and an
+  absent field in complex workflows.
 - When the whitelist validator already reports a statement, the extractor's own
   report of it is dropped, so a mistake is named once.
 - A parallel `Promise.all(items.map(...))` body is one step per item; more than

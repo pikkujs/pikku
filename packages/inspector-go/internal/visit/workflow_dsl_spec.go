@@ -12,15 +12,17 @@ import (
 // of the workflow DSL. It reports what the other validators and the extractor
 // do not already refuse: an unknown name, a call outside the allowed set, an
 // operator, statement or object member the graph cannot hold.
-func validateDslSpec(fn *ast.Node) []dslValidationError {
+func validateDslSpec(fn *ast.Node, scenario bool) []dslValidationError {
 	sf := ast.GetSourceFileOfNode(fn)
 	names, literals := specModuleNames(sf)
-	sc := &specChecker{moduleNames: names, literalConsts: literals}
+	sc := &specChecker{moduleNames: names, literalConsts: literals, scenario: scenario}
 	sc.push()
 	for i, p := range fn.Parameters() {
 		switch {
 		case i == 0:
-			if ast.IsObjectBindingPattern(p.Name()) && len(p.Name().Elements()) > 0 {
+			if scenario && ast.IsObjectBindingPattern(p.Name()) && len(p.Name().Elements()) > 0 {
+				sc.add("The services parameter '" + specText(p.Name()) + "' cannot be used in a scenario body: a scenario takes no services. Logging and any other effect belong in a pikkuScenarioStep, or the scenario reads a step's result instead.")
+			} else if ast.IsObjectBindingPattern(p.Name()) && len(p.Name().Elements()) > 0 {
 				sc.add("The services parameter '" + specText(p.Name()) + "' cannot be used in a DSL workflow body. Call the service from a step function instead.")
 			}
 		default:
@@ -43,6 +45,7 @@ type specChecker struct {
 	scopes        []map[string]bool
 	moduleNames   map[string]bool
 	literalConsts map[string]bool
+	scenario      bool
 }
 
 func (sc *specChecker) add(msg string) { sc.errs = append(sc.errs, dslValidationError{message: msg}) }
@@ -162,7 +165,7 @@ func (sc *specChecker) block(stmts []*ast.Node) {
 }
 
 var specWorkflowMethods = map[string]bool{"do": true, "sleep": true, "suspend": true, "milestone": true, "approval": true, "waitFor": true}
-var specScenarioMethods = map[string]bool{"given": true, "when": true, "then": true, "expectService": true, "expectError": true, "expectEventually": true, "expectScore": true}
+var specScenarioMethods = map[string]bool{"do": true, "runScheduledTask": true, "given": true, "when": true, "then": true, "expectService": true, "expectError": true, "expectEventually": true, "expectScore": true}
 var specArrayHelpers = map[string]bool{"map": true, "filter": true, "some": true, "every": true, "find": true, "reduce": true}
 var specPureMethods = map[string]bool{"includes": true, "startsWith": true, "endsWith": true, "join": true, "slice": true, "split": true, "trim": true, "toLowerCase": true, "toUpperCase": true, "toFixed": true}
 var specMathFns = map[string]bool{"min": true, "max": true, "round": true, "floor": true, "ceil": true, "abs": true}
@@ -219,6 +222,9 @@ func (sc *specChecker) stepCall(e *ast.Node) {
 	if m == "waitFor" {
 		sc.waitFor(call)
 		return
+	}
+	if m == "expectEventually" && len(call.Arguments()) > 3 {
+		sc.predicate("expectEventually", call.Arguments()[3])
 	}
 	for _, a := range call.Arguments() {
 		if tsutil.IsFunctionLike(a) {
@@ -290,6 +296,22 @@ func (sc *specChecker) waitFor(call *ast.Node) {
 			sc.add("The waitFor option '" + key + "' is missing. waitFor needs check, until, every and timeout.")
 		}
 	}
+}
+
+// predicate checks the arrow an expectEventually polls with: a single
+// expression over the call's result, like a waitFor until.
+func (sc *specChecker) predicate(what string, init *ast.Node) {
+	fn := specStrip(init)
+	if !ast.IsArrowFunction(fn) || ast.IsBlock(fn.Body()) {
+		sc.add("The " + what + " predicate '" + specText(init) + "' must be an inline arrow function with a single expression body, such as (out) => out.ready.")
+		return
+	}
+	sc.push()
+	for _, p := range fn.Parameters() {
+		sc.declare(p.Name())
+	}
+	sc.expr(fn.Body())
+	sc.pop()
 }
 
 func (sc *specChecker) waitForUntil(init *ast.Node) {
@@ -457,6 +479,10 @@ func (sc *specChecker) throwExpr(s *ast.Node) {
 
 func (sc *specChecker) expressionStatement(s *ast.Node) {
 	e := specStrip(s.Expression())
+	if sc.scenario && isLoggerCall(e) {
+		sc.add("The statement '" + specText(s) + "' logs from a scenario body, which is not part of the graph. Logging belongs in a pikkuScenarioStep, or the scenario reads a step's result instead.")
+		return
+	}
 	switch {
 	case specStepCall(e) != "":
 		sc.stepCall(e)
@@ -749,7 +775,13 @@ func (sc *specChecker) call(e *ast.Node) {
 				}
 				sc.args(e)
 				return
-			case "JSON", "Array", "Number", "String", "Boolean", "Promise", "console":
+			case "JSON":
+				if m != "stringify" || len(e.Arguments()) != 1 {
+					report()
+				}
+				sc.args(e)
+				return
+			case "Array", "Number", "String", "Boolean", "Promise", "console":
 				report()
 				sc.args(e)
 				return
@@ -794,7 +826,7 @@ func (sc *specChecker) call(e *ast.Node) {
 		return
 	}
 	if ast.IsIdentifier(c) {
-		if n := c.Text(); n != "String" && n != "Number" {
+		if n := c.Text(); n != "String" && n != "Number" && n != "Boolean" {
 			report()
 		}
 		sc.args(e)
@@ -808,4 +840,30 @@ func firstArg(call *ast.Node) *ast.Node {
 		return a[0]
 	}
 	return nil
+}
+
+// isLoggerCall: `logger.<m>(...)`, the one effect a scenario body used to be
+// able to take from its services.
+func isLoggerCall(e *ast.Node) bool {
+	if !ast.IsCallExpression(e) {
+		return false
+	}
+	c := specStrip(e.Expression())
+	return ast.IsPropertyAccessExpression(c) && ast.IsIdentifier(specStrip(c.Expression())) && specStrip(c.Expression()).Text() == "logger"
+}
+
+// scenarioReason words the refusals of a scenario body for a scenario author:
+// the DSL messages point a workflow author at pikkuWorkflowComplexFunc or a
+// step function, and a scenario's step function is a pikkuScenarioStep.
+func scenarioReason(reason string) string {
+	for _, r := range [][2]string{
+		{"Inline workflow.do with function argument is not allowed in DSL workflows. Use pikkuWorkflowComplexFunc instead.",
+			"An inline scenario.do closure is not allowed in a scenario. Move it into a pikkuScenarioStep and call it with scenario.given/when/then."},
+		{"Use pikkuWorkflowComplexFunc for a control-flow/counting loop, or iterate over a real input array.",
+			"Iterate over a real input array."},
+		{replayHint, " Move it into a pikkuScenarioStep and call it with scenario.given/when/then."},
+	} {
+		reason = strings.ReplaceAll(reason, r[0], r[1])
+	}
+	return reason
 }

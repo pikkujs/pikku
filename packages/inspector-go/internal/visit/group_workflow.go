@@ -103,6 +103,12 @@ func collectInvokedRPCs(steps []*jsObj, rpcs *state.Set) {
 			}
 			continue
 		}
+		if t == "expectError" {
+			if n, _ := st.Str("rpcName"); n != "" {
+				rpcs.Add(n)
+			}
+			continue
+		}
 		if t == "scenarioStep" {
 			if n, _ := st.Str("stepFunc"); n != "" {
 				rpcs.Add(n)
@@ -296,7 +302,7 @@ func (s *Context) addWorkflow(node *ast.Node) {
 	steps := []*jsObj{}
 	var context, dsl, asserts any = jsUndefined, jsUndefined, jsUndefined
 
-	result := s.extractDSLWorkflow(node, wrapper != "dsl")
+	result := s.extractDSLWorkflow(node, wrapper == "complex", wrapper == "scenario")
 	// A DSL workflow that failed to extract is already refused (PKU641) for the
 	// same reason; every other wrapper would drop the step without a word.
 	if wrapper != "dsl" || result.ok {
@@ -305,6 +311,9 @@ func (s *Context) addWorkflow(node *ast.Node) {
 	reason := result.reason
 	if reason == "" {
 		reason = "Unknown error"
+	}
+	if wrapper == "scenario" {
+		reason = scenarioReason(reason)
 	}
 	if result.ok {
 		steps = result.steps
@@ -335,7 +344,7 @@ func (s *Context) addWorkflow(node *ast.Node) {
 			return
 		case "scenario":
 			s.Log.Critical(diag.ScenarioNotExtractable, fmt.Sprintf(
-				"Scenario '%s' could not be extracted, so none of its steps were recorded and it would run as an empty scenario:\n%s",
+				"Scenario '%s' could not be compiled to a graph, so it cannot run:\n%s",
 				workflowName, reason))
 			return
 		default:

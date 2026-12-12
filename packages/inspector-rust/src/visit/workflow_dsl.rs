@@ -10,6 +10,7 @@ use tsrs_core::P;
 use super::Context;
 use super::workflow_dsl_expr::describe_statement;
 use super::workflow_dsl_patterns::*;
+use super::workflow_dsl_scenario::{is_scenario_expect_step, is_scenario_run_scheduled_task};
 use super::workflow_dsl_spec::{strip, validate_dsl_spec};
 use super::workflow_jsobj::{Js, JsObj, jo, js_number, utf16_prefix};
 use crate::state::Map;
@@ -49,6 +50,9 @@ pub(super) struct Dsl<'c, 'a> {
     pub(super) strict: bool,
     /// Where each step name was first used: a name is its graph node id.
     pub(super) step_sites: std::collections::HashMap<String, (u32, usize)>,
+
+    /// pikkuScenario: the body is compiled under the DSL rules, plus the scenario calls.
+    pub(super) scenario: bool,
 }
 
 /// Go `dslResult`.
@@ -66,14 +70,6 @@ impl DslResult {
     fn failed(reason: impl Into<String>) -> DslResult {
         DslResult { ok: false, steps: vec![], context: Js::Undef, asserts: Js::Undef, reason: reason.into() }
     }
-}
-
-fn is_scenario_expectation_statement(stmt: P<Node>) -> bool {
-    if !ast::is_expression_statement(stmt) {
-        return false;
-    }
-    let call = awaited_call(Some(strip(stmt.expression().unwrap())));
-    call.is_some_and(|c| is_scenario_expectation_call(c) && !is_workflow_expect_eventually_call(c))
 }
 
 /// A function the walk must not step into because nothing says it runs
@@ -147,7 +143,7 @@ fn find_workflow_function(n: P<Node>) -> Option<P<Node>> {
 
 impl Context<'_> {
     /// `extractDSLWorkflow`.
-    pub fn extract_dsl_workflow(&mut self, func_node: P<Node>, allow_inline: bool) -> DslResult {
+    pub fn extract_dsl_workflow(&mut self, func_node: P<Node>, allow_inline: bool, scenario: bool) -> DslResult {
         let Some(arrow) = find_workflow_function(func_node) else {
             return DslResult::failed("Could not find async arrow function in workflow definition");
         };
@@ -175,12 +171,14 @@ impl Context<'_> {
             },
             strict: !allow_inline,
             step_sites: Default::default(),
+
+            scenario,
         };
         let mut pe = validate_no_disallowed_patterns(body, allow_inline);
         let mut spec = vec![];
         if !allow_inline {
             pe.extend(validate_strict_constructs(body));
-            spec = validate_dsl_spec(arrow);
+            spec = validate_dsl_spec(arrow, scenario);
         }
         if !pe.is_empty() {
             pe.extend(spec);
@@ -378,7 +376,7 @@ pub(super) fn strict_call_message(call: P<Node>) -> Option<String> {
     })
 }
 
-const REPLAY_HINT: &str = " The body runs again on every replay, so the value would differ each time. Do it inside a step function and pass the result on.";
+pub(super) const REPLAY_HINT: &str = " The body runs again on every replay, so the value would differ each time. Do it inside a step function and pass the result on.";
 
 /// Date.now(), new Date(), Math.random() and crypto.randomUUID() (also a bare
 /// randomUUID()) return a different value each time the body replays.
@@ -619,7 +617,6 @@ impl Dsl<'_, '_> {
             && self.strict
             && self.errors.len() == errs_before
             && self.declared == declared_before
-            && !is_scenario_expectation_statement(stmt)
         {
             self.add_derived_error(format!(
                 "The statement '{}' is not represented in the workflow graph, so it would be silently dropped. Move it into a step function, or express it as a step, an assignment, a loop or a branch.",
@@ -687,6 +684,14 @@ impl Dsl<'_, '_> {
             return None;
         }
         let decl = decls[0];
+        if self.scenario
+            && (is_virtual_users_destructure(decl)
+                || (ast::is_identifier(decl.name().unwrap()) && !virtual_user_key_of(decl.initializer()).is_empty()))
+        {
+            // A name for a virtual user: `{ virtualUser: x }` resolves it to its id.
+            self.declared += 1;
+            return None;
+        }
         if !ast::is_identifier(decl.name().unwrap()) {
             return self.extract_destructured_declaration(decl);
         }
@@ -709,6 +714,14 @@ impl Dsl<'_, '_> {
             return None;
         }
         if let Some(call) = awaited_call(Some(init)) {
+            if self.scenario && !is_scenario_expect_step(call).is_empty() {
+                let step = self.extract_scenario_expect(call, Js::from(var_name.as_str()));
+                if step.is_some() {
+                    self.touch_type(decl);
+                    self.scope.output_vars.insert(var_name);
+                    return step;
+                }
+            }
             if is_workflow_do_call(call) || is_scenario_step_call(call) {
                 let step = if is_scenario_step_call(call) {
                     self.extract_scenario_step(call, Js::from(var_name.as_str()))
@@ -829,6 +842,9 @@ impl Dsl<'_, '_> {
 
     fn extract_expression_statement(&mut self, stmt: P<Node>) -> Option<JsObj> {
         let mut expr = stmt.expression().unwrap();
+        if let Some(st) = self.extract_scenario_context_write(expr) {
+            return Some(st);
+        }
         if self.strict {
             if let Some(st) = self.extract_state_update(expr) {
                 return Some(st);
@@ -857,6 +873,17 @@ impl Dsl<'_, '_> {
         }
         let call = awaited_call(Some(expr))?;
         let ov = if has_output { Js::from(output_var.as_str()) } else { Js::Undef };
+        if self.scenario && is_scenario_run_scheduled_task(call) {
+            return self.extract_run_scheduled_task(call);
+        }
+        if self.scenario && !is_scenario_expect_step(call).is_empty() {
+            let step = self.extract_scenario_expect(call, ov);
+            if has_output && !output_var.is_empty() && step.is_some() {
+                self.touch_type(expr);
+                self.scope.output_vars.insert(output_var);
+            }
+            return step;
+        }
         if is_workflow_do_call(call) || is_scenario_step_call(call) {
             let step = if is_scenario_step_call(call) {
                 self.extract_scenario_step(call, ov)

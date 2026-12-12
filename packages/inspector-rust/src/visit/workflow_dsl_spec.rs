@@ -14,14 +14,16 @@ use crate::tsutil::{self, node_text};
 /// Checks a pikkuWorkflowFunc body. It reports what the other validators and
 /// the extractor do not already refuse: an unknown name, a call outside the
 /// allowed set, an operator, statement or object member the graph cannot hold.
-pub fn validate_dsl_spec(func: P<Node>) -> Vec<String> {
+pub fn validate_dsl_spec(func: P<Node>, scenario: bool) -> Vec<String> {
     let (names, literals) = ast::get_source_file_of_node(Some(func)).map(module_names).unwrap_or_default();
-    let mut sc = Checker { errs: vec![], scopes: vec![], module_names: names, literal_consts: literals };
+    let mut sc = Checker { errs: vec![], scopes: vec![], module_names: names, literal_consts: literals, scenario };
     sc.push();
     for (i, p) in func.parameters().iter().enumerate() {
         let name = p.name().unwrap();
         if i == 0 {
-            if ast::is_object_binding_pattern(name) && !name.elements().is_empty() {
+            if scenario && ast::is_object_binding_pattern(name) && !name.elements().is_empty() {
+                sc.add(format!("The services parameter '{}' cannot be used in a scenario body: a scenario takes no services. Logging and any other effect belong in a pikkuScenarioStep, or the scenario reads a step's result instead.", text(name)));
+            } else if ast::is_object_binding_pattern(name) && !name.elements().is_empty() {
                 sc.add(format!("The services parameter '{}' cannot be used in a DSL workflow body. Call the service from a step function instead.", text(name)));
             }
         } else {
@@ -117,7 +119,7 @@ fn module_names(sf: P<ast::SourceFile>) -> (HashSet<String>, HashSet<String>) {
 }
 
 const WORKFLOW_METHODS: [&str; 6] = ["do", "sleep", "suspend", "milestone", "approval", "waitFor"];
-const SCENARIO_METHODS: [&str; 7] = ["given", "when", "then", "expectService", "expectError", "expectEventually", "expectScore"];
+const SCENARIO_METHODS: [&str; 9] = ["do", "runScheduledTask", "given", "when", "then", "expectService", "expectError", "expectEventually", "expectScore"];
 const ARRAY_HELPERS: [&str; 6] = ["map", "filter", "some", "every", "find", "reduce"];
 const PURE_METHODS: [&str; 10] = ["includes", "startsWith", "endsWith", "join", "slice", "split", "trim", "toLowerCase", "toUpperCase", "toFixed"];
 const MATH_FNS: [&str; 6] = ["min", "max", "round", "floor", "ceil", "abs"];
@@ -197,6 +199,7 @@ struct Checker {
     scopes: Vec<HashSet<String>>,
     module_names: HashSet<String>,
     literal_consts: HashSet<String>,
+    scenario: bool,
 }
 
 impl Checker {
@@ -245,6 +248,9 @@ impl Checker {
         }
         if m == "waitFor" {
             return self.wait_for(call);
+        }
+        if m == "expectEventually" && call.arguments().len() > 3 {
+            self.predicate("expectEventually", call.arguments()[3]);
         }
         for a in call.arguments() {
             let a = *a;
@@ -324,6 +330,25 @@ impl Checker {
                 self.add(format!("The waitFor option '{key}' is missing. waitFor needs check, until, every and timeout."));
             }
         }
+    }
+
+    /// The arrow an expectEventually polls with: a single expression over the
+    /// call's result, like a waitFor until.
+    fn predicate(&mut self, what: &str, init: P<Node>) {
+        let f = strip(init);
+        if !ast::is_arrow_function(f) || ast::is_block(f.body().unwrap()) {
+            self.add(format!(
+                "The {what} predicate '{}' must be an inline arrow function with a single expression body, such as (out) => out.ready.",
+                text(init)
+            ));
+            return;
+        }
+        self.push();
+        for p in f.parameters() {
+            self.declare(p.name());
+        }
+        self.expr(f.body().unwrap());
+        self.pop();
     }
 
     fn wait_for_until(&mut self, init: P<Node>) {
@@ -499,6 +524,13 @@ impl Checker {
 
     fn expression_statement(&mut self, s: P<Node>) {
         let e = strip(s.expression().unwrap());
+        if self.scenario && is_logger_call(e) {
+            self.add(format!(
+                "The statement '{}' logs from a scenario body, which is not part of the graph. Logging belongs in a pikkuScenarioStep, or the scenario reads a step's result instead.",
+                text(s)
+            ));
+            return;
+        }
         if !step_call(e).is_empty() {
             return self.step_call(e);
         }
@@ -807,7 +839,13 @@ impl Checker {
                         }
                         return self.args(e);
                     }
-                    "Date" | "JSON" | "Array" | "Number" | "String" | "Boolean" | "Promise" | "console" => {
+                    "JSON" => {
+                        if m != "stringify" || e.arguments().len() != 1 {
+                            call_message(self);
+                        }
+                        return self.args(e);
+                    }
+                    "Date" | "Array" | "Number" | "String" | "Boolean" | "Promise" | "console" => {
                         call_message(self);
                         return self.args(e);
                     }
@@ -853,11 +891,44 @@ impl Checker {
             return self.args(e);
         }
         if ast::is_identifier(c) {
-            if !matches!(c.text(), "String" | "Number") {
+            if !matches!(c.text(), "String" | "Number" | "Boolean") {
                 call_message(self);
             }
             return self.args(e);
         }
         call_message(self);
     }
+}
+
+/// `logger.<m>(...)`, the one effect a scenario body used to be able to take
+/// from its services.
+fn is_logger_call(e: P<Node>) -> bool {
+    if !ast::is_call_expression(e) {
+        return false;
+    }
+    let c = strip(e.expression().unwrap());
+    ast::is_property_access_expression(c) && {
+        let recv = strip(c.expression().unwrap());
+        ast::is_identifier(recv) && recv.text() == "logger"
+    }
+}
+
+/// Words the refusals of a scenario body for a scenario author: the DSL
+/// messages point a workflow author at pikkuWorkflowComplexFunc or a step
+/// function, and a scenario's step function is a pikkuScenarioStep.
+pub(super) fn scenario_reason(reason: &str) -> String {
+    use super::workflow_dsl::REPLAY_HINT;
+    [
+        (
+            "Inline workflow.do with function argument is not allowed in DSL workflows. Use pikkuWorkflowComplexFunc instead.",
+            "An inline scenario.do closure is not allowed in a scenario. Move it into a pikkuScenarioStep and call it with scenario.given/when/then.",
+        ),
+        (
+            "Use pikkuWorkflowComplexFunc for a control-flow/counting loop, or iterate over a real input array.",
+            "Iterate over a real input array.",
+        ),
+        (REPLAY_HINT, " Move it into a pikkuScenarioStep and call it with scenario.given/when/then."),
+    ]
+    .iter()
+    .fold(reason.to_string(), |acc, (from, to)| acc.replace(from, to))
 }

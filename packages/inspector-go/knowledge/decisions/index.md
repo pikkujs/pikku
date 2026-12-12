@@ -20,7 +20,10 @@ A rule that was chosen, and what it rules out.
 - [An app's pikkuServices does not build an internal service (PKU726)](internal-services-come-from-the-platform.md) — A CoreSingletonServices key the app's factory returns must be the host's value or a wrapper of it; only jwt is exempt, and addon factories are not checked
 
 <!-- /pikku:knowledge-index -->
+
 - [A DSL workflow body is a closed whitelist; anything outside it is PKU641](a-dsl-workflow-is-a-closed-whitelist.md) — pikkuWorkflowFunc bodies may contain only the statements, expressions and helpers of the workflow DSL spec; everything else fails the build with a hint instead of being dropped or guessed
 - [A graph workflow's nodes and config are closed too; anything the extractor cannot read is PKU646](a-graph-workflow-config-is-closed-too.md) — pikkuWorkflowGraph is read against a fixed set of keys, options and value shapes; whatever the extractor cannot represent fails the build with PKU646 instead of being skipped
 - [A DSL workflow compiles every expression to a tree, and every statement to a step or an error](a-dsl-workflow-compiles-to-expression-trees.md) — conditions, inputs, set values, names and durations become expression trees beside the old fields; an unrepresentable statement is PKU641, never dropped
 - [A DSL workflow never compiles into a graph that stops early](a-dsl-workflow-never-compiles-into-a-shorter-run.md) — A trailing if, switch or try links every arm to the continuation, and two call sites sharing a step name are PKU641, because either one ends the run silently
+
+- [A scenario body compiles under the DSL rules, plus the scenario calls; what it cannot convert is PKU679](a-scenario-compiles-under-the-dsl-rules.md) — pikkuScenario goes through the same strict extractor and whitelist as pikkuWorkflowFunc, with the scenario wire's calls as extra steps, so the runtime runs only the graph and a scenario takes no services

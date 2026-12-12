@@ -89,6 +89,7 @@ pub mod util_wire_meta;
 pub mod workflow_dsl;
 pub mod workflow_dsl_expr;
 pub mod workflow_dsl_fanout;
+pub mod workflow_dsl_scenario;
 pub mod workflow_dsl_spec;
 pub mod workflow_dsl_steps;
 pub mod workflow_dsl_patterns;
