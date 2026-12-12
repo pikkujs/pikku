@@ -1,4 +1,9 @@
 import { pikkuFunc } from '#pikku/addon/function'
+import {
+  assertRoleExists,
+  assertScopesDeclared,
+  requireScopeService,
+} from '../lib/scope-checks.js'
 
 export const scopeSetRoleScopes = pikkuFunc<
   { name: string; scopes: string[] },
@@ -11,6 +16,9 @@ export const scopeSetRoleScopes = pikkuFunc<
   expose: true,
   scopes: ['admin:scopes:manage'],
   func: async ({ scopeService }, { name, scopes }) => {
+    requireScopeService(scopeService)
+    await assertRoleExists(scopeService, name)
+    await assertScopesDeclared(scopeService, scopes)
     await scopeService.setRoleScopes(name, scopes)
     return { success: true }
   },

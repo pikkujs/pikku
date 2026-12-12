@@ -1,4 +1,9 @@
 import { pikkuFunc } from '#pikku/addon/function'
+import { ConflictError } from '@pikku/core/errors'
+import {
+  assertScopesDeclared,
+  requireScopeService,
+} from '../lib/scope-checks.js'
 
 export const scopeCreateRole = pikkuFunc<
   { name: string; description?: string; scopes: string[] },
@@ -10,8 +15,13 @@ export const scopeCreateRole = pikkuFunc<
   expose: true,
   scopes: ['admin:scopes:manage'],
   func: async ({ scopeService }, { name, description, scopes }) => {
-    // An undeclared scope is rejected by the pikku_scopes foreign key, so the
-    // database is the one enforcing the vocabulary — not this function.
+    requireScopeService(scopeService)
+    // The database would refuse an undeclared scope with a foreign key error,
+    // which a caller sees as a 500, so the vocabulary is checked here first.
+    await assertScopesDeclared(scopeService, scopes ?? [])
+    if ((await scopeService.listRoles()).some((r) => r.name === name)) {
+      throw new ConflictError(`A role named ${name} already exists`)
+    }
     await scopeService.createRole({ name, description, scopes })
     return { success: true }
   },

@@ -406,7 +406,7 @@ describe('deleting and adding directly', () => {
   })
 
   test('deleting a team keeps its people in the organization', async () => {
-    const { auth, tables } = setup()
+    const { auth, tables } = setup({ teams: { allowRemovingAllTeams: true } })
     const teamId = await createAuthTeam(auth, {
       organizationId: 'org',
       name: 'Ops',

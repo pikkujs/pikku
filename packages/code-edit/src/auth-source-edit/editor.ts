@@ -581,6 +581,26 @@ const importDecls = (source: string, code: boolean[]): ImportDecl[] => {
   return decls
 }
 
+/**
+ * The range that removes one import statement: its own text, plus the whole
+ * line when nothing else is on it, so a neighbour on the same line survives.
+ */
+const statementRange = (source: string, decl: ImportDecl) => {
+  const lineBegin = lineStart(source, decl.start)
+  const eolAt = source.indexOf('\n', decl.end)
+  const lineEnd = eolAt === -1 ? source.length : eolAt
+  const alone =
+    source.slice(lineBegin, decl.start).trim() === '' &&
+    source.slice(decl.end, lineEnd).trim() === ''
+  if (alone) {
+    return { start: lineBegin, end: eolAt === -1 ? source.length : eolAt + 1 }
+  }
+  // Something else shares the line: take the statement and the space after it.
+  let end = decl.end
+  while (source[end] === ' ' || source[end] === '\t') end++
+  return { start: decl.start, end }
+}
+
 const renderNamed = (names: string[], multiline: boolean) =>
   multiline
     ? `{\n${names.map((n) => `  ${n},`).join('\n')}\n}`
@@ -638,12 +658,7 @@ const addImportEdits = (
       const keep = typeDecl.named.names.filter((n) => !clash(n))
       if (keep.length !== typeDecl.named.names.length) {
         if (keep.length === 0) {
-          const eolAt = source.indexOf('\n', typeDecl.end)
-          edits.push({
-            start: lineStart(source, typeDecl.start),
-            end: eolAt === -1 ? source.length : eolAt + 1,
-            text: '',
-          })
+          edits.push({ ...statementRange(source, typeDecl), text: '' })
         } else {
           edits.push({
             start: typeDecl.named.start,
@@ -772,12 +787,7 @@ const pruneImports = (
     })
     if (keep.length === decl.named.names.length) continue
     if (keep.length === 0) {
-      const eolAt = after.indexOf('\n', decl.end)
-      importEdits.push({
-        start: lineStart(after, decl.start),
-        end: eolAt === -1 ? after.length : eolAt + 1,
-        text: '',
-      })
+      importEdits.push({ ...statementRange(after, decl), text: '' })
     } else {
       importEdits.push({
         start: decl.named.start,
