@@ -55,6 +55,10 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
+    "./source-edit": {
+      "types": "./dist/source-edit.d.ts",
+      "import": "./dist/source-edit.js"
+    },
     "./constants": {
       "types": "./dist/constants.d.ts",
       "import": "./dist/constants.js"

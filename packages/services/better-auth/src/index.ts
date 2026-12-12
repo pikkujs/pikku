@@ -166,3 +166,27 @@ export { PROVIDER_REGISTRY } from './provider-registry.js'
 export type { AuthProvider, AuthProviderDef } from './provider-registry.js'
 export { pluginDisplayName } from './plugin-registry.js'
 export type { AuthPluginDef } from './plugin-registry.js'
+export { AUTH_PLUGIN_RECIPES } from './auth-plugin-recipes.js'
+export { AUTH_PLUGIN_OPTIONS, CORE_AUTH_SECTIONS } from './auth-options.js'
+export type { AuthOption, AuthCoreSection } from './auth-options.js'
+export { AUTH_PLUGIN_COPY } from './auth-plugin-copy.js'
+export type { AuthPluginCopy } from './auth-plugin-copy.js'
+export type { AuthPluginRecipe } from './auth-plugin-recipes.js'
+export {
+  authPluginsIn,
+  readAuthOptions,
+  setAuthOptions,
+  setAuthPlugin,
+  setAuthPluginOption,
+} from './auth-source-edit.js'
+export type {
+  AuthPluginsIn,
+  EditFailure,
+  EditFailureReason,
+  EditableRecipe,
+  OptionTarget,
+  OptionValue,
+  ReadAuthOptionsResult,
+  SetAuthOptionsResult,
+  SetAuthPluginResult,
+} from './auth-source-edit.js'
