@@ -145,9 +145,9 @@ in-app features don't.
   hard error (PKU573).
 - **HTTP method by intent (when you wire HTTP).** Reads → `GET`. Writes →
   `POST`/`PUT`/`PATCH`/`DELETE` per REST conventions.
-- **Workflows.** Prefer `pikkuWorkflowGraph` (DSL) over
-  `pikkuWorkflowComplexFunc`. `mode: 'inline'` is sync; `'distributed'` is
-  queue-dispatched.
+- **Workflows.** Write `pikkuWorkflowFunc` (the step DSL); work it cannot
+  express goes into a pikku function called as a step. `mode: 'inline'` is
+  sync; `'distributed'` is queue-dispatched.
 - **Auth checks belong on the function or wiring**, not in function bodies.
   Use the `permissions` field with a `pikkuPermission` factory.
 - **Throw typed errors** from `#pikku/error` — `NotFoundError`,

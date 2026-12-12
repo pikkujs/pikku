@@ -51,6 +51,38 @@ Version numbers in brackets are the release of the named package that shipped th
 
 Two additions apply to every DSL workflow too: a `catch (e)` binding now carries `e.status` next to `name`, `message` and `code`, and `Boolean(x)` and `JSON.stringify(x)` (one argument) are allowed in a body. `scenario.expectEventually`, `expectError`, `expectService`, `expectScore`, `runScheduledTask` and `scenario.context.x = …` compile as calls, so their options must be an object literal with the documented keys, and `expectEventually`'s predicate an inline single-expression arrow. To find affected scenarios, run `pikku all`: each refused scenario is reported once, with its construct.
 
+### `pikkuWorkflowComplexFunc` is removed; every workflow runs from its compiled graph (`PKU643`)
+
+A "complex" workflow was a `pikkuWorkflowComplexFunc` whose TypeScript body ran as arbitrary code, with `workflow.do('name', async () => …)` closures as steps. Its steps were not all in the workflow graph, so it could not be replayed against a changed definition, migrated, or shown in the console. It is gone. A workflow is now one of:
+
+- `pikkuWorkflowFunc`, a body of the step DSL that compiles to a graph;
+- `pikkuWorkflowGraph`, a graph written as data;
+- `pikkuScenario`, which compiles to a graph too.
+
+The runtime runs only the compiled graph. A workflow whose generated meta has no graph fails when it starts, naming the workflow and telling you to rerun `pikku`. A call to `pikkuWorkflowComplexFunc` fails `pikku all` with `PKU643` (the code that used to say complex workflows were not allowed), and the generated types no longer export it. `allow.complexWorkflows` is gone from `pikku.config.json`: the loader refuses it, naming this entry, so delete the key.
+
+Also removed: the inline form of `workflow.do` (`workflow.do(name, fn)`, typed as `WorkflowWireDoInline`), the `InlineStepMeta` step type, the `'inline'` graph flow, the `'complex'` workflow source, and the `dsl` field of workflow meta. A run that was started on a complex version and is resumed after the definition changed fails with `VERSION_CONFLICT`.
+
+| In a complex workflow                                                              | Write instead                                                                                                                |
+| ---------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `workflow.do('name', async () => { … })`                                           | a `pikkuSessionlessFunc` holding the body, called with `workflow.do('name', 'functionName', input)`                          |
+| `const x = await workflow.do('name', async () => data.items.length)`               | a step function that takes the items and returns the length, or read `data.items.length` where it is used                    |
+| `while`, `do`, `for (;;)`, a counting loop                                         | `for (const x of data.items)` over a real array, or a step function that does the looping and returns its result              |
+| `if` on a value computed from several steps with `Date`, `Math`, `crypto`          | compute it in a step function (a step records its result, so replay sees the same value)                                     |
+| `await someHelper(…)` or `rpc.invoke(…)` in the body                               | a step: `await workflow.do('name', 'functionName', …)`                                                                       |
+| `try { … } catch { … }` around untyped work                                        | `compensate` on the function, or a `catch` around steps, which carries `e.status`, `name`, `message` and `code`              |
+| reshaping results with helpers that are not in the DSL whitelist                   | a step function that reshapes them                                                                                           |
+| a loop of agent turns or git calls driven from the body (a harness run)            | not expressible in the DSL: `runHarness` now takes a wire from a run extension (see below)                                   |
+
+Steps to migrate:
+
+1. Change the import and the wrapper to `pikkuWorkflowFunc`; the config keys (`input`, `output`, `auth`, `expose`, `tags`) are the same.
+2. Move each inline closure into a `pikkuSessionlessFunc` in the same package and call it by name.
+3. Run `pikku all` and read `PKU641`: it names each construct the graph cannot hold and what to write instead.
+4. Run `pikku meta workflows get <name>` to read the compiled steps.
+
+`@pikku/harness`'s `runHarness` records each gate and agent turn as an inline step of a running workflow, so it relied on workflow bodies that run as code. Its `workflow` option is now a `HarnessWorkflowWire` (a wire whose `do` takes a closure), which a workflow's own wire is not. A host has to provide it: a run extension on the workflow service that records the closure as an inline step. Nothing in this repository ships that host yet; the harness tests carry one.
+
 ### The test kit moved from `@pikku/core` to `@pikku/test`
 
 `@pikku/core/testing` and `@pikku/core/telemetry-store/testing` are gone, and core no longer carries the service conformance suites, `RecordingTracer`, the OTLP decoders, `MemoryTelemetryStore` or `clearPikkuRuntimeState`. They live in the MIT-licensed `@pikku/test` package, which takes `@pikku/core` as a peer dependency. Install it as a dev dependency and change the import:
@@ -732,7 +764,7 @@ The body of a `pikkuWorkflowFunc` is analysed into a graph, but it runs again on
 
 The same check rejects what replay would repeat: `Date.now()`, `new Date()` with no arguments, `Math.random()`, `crypto.randomUUID()` (and a bare `randomUUID()`), and `await` of any call that is not a workflow call, such as `await rpc.invoke(...)` or `await someHelper()`. Move the work into a step function and call it with `workflow.do`; `await rpc.invoke('x', input)` becomes `await workflow.do('Step name', 'x', input)`. An id built from `Date.now()` should come from the workflow's own data.
 
-`pikkuWorkflowComplexFunc` and scenarios run the body as written and are not checked. To find affected workflows, run `pikku all` and read `PKU641`. There is no opt-out.
+Scenarios are held to the same rules. To find affected workflows, run `pikku all` and read `PKU641`. There is no opt-out.
 
 ### A `pikkuWorkflowGraph` the compiler cannot read fails the build
 
@@ -1249,10 +1281,10 @@ Sessionless agent threads are no longer shared (core 0.12.74 `afef587`). Reading
 
 - **`addMiddleware` is gone** (core 0.12.98 `80eb5c0`). Use `addTagMiddleware` or `addGlobalMiddleware`. The inspector matches the call by name, so a leftover `addMiddleware(...)` compiled and registered nothing.
 - **`scopes` are gone from `pikkuSessionlessFunc`** (core 0.12.75 `dd19aa7`). A scope check always fails when there is no session, so the field could never pass.
-- **`selfAuthenticated` is now `permissionsInBody`**, and it has to be allowed in `pikku.config.json`. `pikkuWorkflowComplexFunc` needs the same opt-in (otherwise PKU576 and PKU643):
+- **`selfAuthenticated` is now `permissionsInBody`**, and it has to be allowed in `pikku.config.json`. (`pikkuWorkflowComplexFunc` needed a second opt-in, `complexWorkflows`, until it was removed; see [`pikkuWorkflowComplexFunc` is removed](#pikkuworkflowcomplexfunc-is-removed-every-workflow-runs-from-its-compiled-graph-pku643).)
 
   ```json
-  { "allow": { "permissionsInBody": true, "complexWorkflows": true } }
+  { "allow": { "permissionsInBody": true } }
   ```
 
 - **`wireGateway` takes no `permissions`.** Gateway handlers now go through the function runner, so their own `auth`, `scopes` and `permissions` apply. `CoreWorkflow` lost its unused `permissions` field (core 0.12.66 `b501612`).
@@ -1445,7 +1477,7 @@ The generated local services (`pikku serve`, `pikku dev`, a generated local CLI)
 
 ### `pikku.config.json`
 
-- **`allow`**: `permissionsInBody` and `complexWorkflows` have to be listed here before they can be used (see [Authorization](#authorization-function-scoped-permissions-opt-in-escape-hatches)).
+- **`allow`**: `permissionsInBody` has to be listed here before it can be used (see [Authorization](#authorization-function-scoped-permissions-opt-in-escape-hatches)).
 - **`scaffold.<feature>`** is `boolean | { path?: string }` (cli 0.12.108 `8d6a6bc`, 0.12.111 `c858555`). The `auth` key and the `'auth'`/`'no-auth'` strings are refused at load. A feature that was `{ "auth": false }` becomes `true`.
 - **`locale` → `metaLocale`** (cli 0.12.126 `967d1de`).
 - **`clientFiles.startServerFnsFile` → `clientFiles.tanstackStartFile`** (`2783d93c6`).
