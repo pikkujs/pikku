@@ -80,6 +80,7 @@ func Run(log *diag.Logger, st *state.State, opts Options) error {
 		validateSchemaWiringSeparation(log, st)
 		validateWorkflowGraphAddons(log, st)
 		validateSingleStepWorkflows(log, st)
+		validateDslNodeIds(log, st)
 		validateScenarioServices(log, st)
 		validateScenarioSteps(log, st)
 		validateScenarioFeatures(log, st)

@@ -600,3 +600,80 @@ fn loop_ending_an_if_arm_keeps_its_body_open() {
     let steps = [if_json(&[rpc_json("Lead"), if_json(&[lp], None)], None), rpc_json("After")];
     assert_eq!(nexts(&steps, &["step_0_branch0_1_branch0_0", "Notify"]), ["After", ""]);
 }
+
+fn case_json(value: &str, breaks: bool, steps: &[String]) -> String {
+    let breaks = if breaks { r#","breaks":true"# } else { "" };
+    format!(r#"{{"value":"{value}","steps":[{}]{breaks}}}"#, steps.join(","))
+}
+
+fn switch_of(cases: &[String]) -> String {
+    format!(r#"{{"type":"switch","expression":"data.k","cases":[{}]}}"#, cases.join(","))
+}
+
+fn graph_of(steps: &[String]) -> V {
+    let meta = parse(&format!(r#"{{"steps":[{}]}}"#, steps.join(",")));
+    convert_dsl_to_graph::convert_dsl_to_graph("w", &meta).get("nodes")
+}
+
+fn case_entries(steps: &[String]) -> Vec<String> {
+    graph_of(steps).get("step_0").get("cases").items().iter().map(|c| c.get("entry").as_str().unwrap_or("").to_string()).collect()
+}
+
+#[test]
+fn empty_if_arm_goes_to_the_continuation() {
+    let empty = r#"{"condition":{"type":"simple","expression":"data.a"},"steps":[]}"#;
+    let steps = [format!(r#"{{"type":"branch","branches":[{empty}],"elseSteps":[{}]}}"#, rpc_json("ElseX")), rpc_json("After")];
+    let nodes = graph_of(&steps);
+    let branch = nodes.get("step_0");
+    assert!(!branch.get("branches").items()[0].get("entry").truthy());
+    assert_eq!(branch.get("next").as_str(), Some("After"));
+    assert_eq!(branch.get("elseEntry").as_str(), Some("ElseX"));
+    assert_eq!(nexts(&steps, &["ElseX"]), ["After"]);
+}
+
+#[test]
+fn empty_else_if_arm_keeps_its_place() {
+    let cond = r#"{"type":"simple","expression":"data.a"}"#;
+    let steps = [
+        format!(
+            r#"{{"type":"branch","branches":[{{"condition":{cond},"steps":[{}]}},{{"condition":{cond},"steps":[]}}],"elseSteps":[{}]}}"#,
+            rpc_json("A"),
+            rpc_json("C")
+        ),
+        rpc_json("After"),
+    ];
+    let arms = graph_of(&steps).get("step_0").get("branches").items();
+    assert_eq!(arms.len(), 2);
+    assert_eq!(arms[0].get("entry").as_str(), Some("A"));
+    assert!(!arms[1].get("entry").truthy());
+}
+
+#[test]
+fn break_only_case_goes_to_the_continuation() {
+    let steps = [switch_of(&[case_json("a", true, &[]), case_json("b", true, &[rpc_json("B")])]), rpc_json("After")];
+    assert_eq!(case_entries(&steps), ["", "B"]);
+    assert_eq!(nexts(&steps, &["B"]), ["After"]);
+}
+
+#[test]
+fn stacked_labels_still_fall_through() {
+    let steps = [switch_of(&[case_json("a", false, &[]), case_json("b", false, &[rpc_json("B")])]), rpc_json("After")];
+    assert_eq!(case_entries(&steps), ["B", "B"]);
+}
+
+#[test]
+fn labels_before_a_break_only_case_do_nothing() {
+    let steps = [
+        switch_of(&[case_json("a", false, &[]), case_json("b", true, &[]), case_json("c", true, &[rpc_json("C")])]),
+        rpc_json("After"),
+    ];
+    assert_eq!(case_entries(&steps), ["", "", "C"]);
+}
+
+#[test]
+fn duplicate_node_ids_finds_a_step_named_like_a_generated_id() {
+    let meta = parse(&format!(r#"{{"steps":[{},{},{}]}}"#, rpc_json("step_1"), if_json(&[rpc_json("X")], None), rpc_json("After")));
+    assert_eq!(convert_dsl_to_graph::duplicate_node_ids(&meta), ["step_1"]);
+    let ok = parse(&format!(r#"{{"steps":[{},{}]}}"#, if_json(&[rpc_json("X")], None), rpc_json("After")));
+    assert!(convert_dsl_to_graph::duplicate_node_ids(&ok).is_empty());
+}

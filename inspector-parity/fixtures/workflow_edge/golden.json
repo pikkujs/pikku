@@ -1089,6 +1089,27 @@
      "path": "<root>/wf.ts",
      "exportedName": "wfSameSiteInLoop"
     }
+   ],
+   [
+    "wfSwitchFallsThrough",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "wfSwitchFallsThrough"
+    }
+   ],
+   [
+    "wfSwitchDefaultFirst",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "wfSwitchDefaultFirst"
+    }
+   ],
+   [
+    "wfStepNamedLikeANodeId",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "wfStepNamedLikeANodeId"
+    }
    ]
   ],
   "graphMeta": {
@@ -2332,12 +2353,27 @@
   {
    "level": "critical",
    "code": "PKU641",
-   "message": "Workflow 'wfDuplicateArms' does not conform to DSL workflow rules:\n- step name 'Leaf subpath entries' is used by more than one workflow.do (line 100 and line 102); step names must be unique"
+   "message": "Workflow 'wfDuplicateArms' does not conform to DSL workflow rules:\n- step name 'Leaf subpath entries' is used by more than one step (line 100 and line 102); step names must be unique"
   },
   {
    "level": "critical",
    "code": "PKU641",
-   "message": "Workflow 'wfDuplicateSequential' does not conform to DSL workflow rules:\n- step name 'Twice' is used by more than one workflow.do (line 106 and line 107); step names must be unique"
+   "message": "Workflow 'wfDuplicateSequential' does not conform to DSL workflow rules:\n- step name 'Twice' is used by more than one step (line 106 and line 107); step names must be unique"
+  },
+  {
+   "level": "critical",
+   "code": "PKU641",
+   "message": "Workflow 'wfSwitchFallsThrough' does not conform to DSL workflow rules:\n- The switch clause 'case 'a'' falls through into the next clause, which DSL workflows do not run. End it with break, return or throw, or stack the labels with no statements between them."
+  },
+  {
+   "level": "critical",
+   "code": "PKU641",
+   "message": "Workflow 'wfSwitchDefaultFirst' does not conform to DSL workflow rules:\n- The switch default clause must be the last clause of 'switch (data.k) {\n    case 'a':\n    default:\n      await wor'. Move it to the end."
+  },
+  {
+   "level": "critical",
+   "code": "PKU641",
+   "message": "Workflow 'wfStepNamedLikeANodeId' does not conform to DSL workflow rules:\n- step name 'step_1' looks like a node id the compiler generates (step_<n>, step_<n>_branch<n>_<n>, ...); choose another name"
   }
  ]
 }

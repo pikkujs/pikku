@@ -355,8 +355,22 @@ func (sc *specChecker) stmt(s *ast.Node, last bool) {
 	case ast.IsSwitchStatement(s):
 		ss := s.AsSwitchStatement()
 		sc.expr(ss.Expression)
-		for _, clause := range ss.CaseBlock.AsCaseBlock().Clauses.Nodes {
+		clauses := ss.CaseBlock.AsCaseBlock().Clauses.Nodes
+		for i, clause := range clauses {
 			cl := clause.AsCaseOrDefaultClause()
+			if clause.Kind == ast.KindDefaultClause && i < len(clauses)-1 {
+				sc.add("The switch default clause must be the last clause of '" + specText(s) + "'. Move it to the end.")
+			}
+			if n := len(cl.Statements.Nodes); n > 0 && i < len(clauses)-1 {
+				last := cl.Statements.Nodes[n-1]
+				if !ast.IsBreakStatement(last) && !ast.IsReturnStatement(last) && !ast.IsThrowStatement(last) {
+					label := "default"
+					if clause.Kind == ast.KindCaseClause {
+						label = "case " + specText(cl.Expression)
+					}
+					sc.add("The switch clause '" + label + "' falls through into the next clause, which DSL workflows do not run. End it with break, return or throw, or stack the labels with no statements between them.")
+				}
+			}
 			if clause.Kind == ast.KindCaseClause {
 				if _, ok := literalScalar(specStrip(cl.Expression)); !ok && !ast.IsNoSubstitutionTemplateLiteral(specStrip(cl.Expression)) {
 					sc.add("The switch case '" + specText(cl.Expression) + "' is not a literal: DSL switch cases must be string, number or boolean literals. Compare against a literal, or use if/else.")

@@ -47,6 +47,23 @@ pub fn validate_workflow_graph_addons(log: &mut Logger, st: &State) {
     }
 }
 
+/// Refuses a DSL workflow whose graph would hold two steps under one node id;
+/// the later node replaces the earlier and its links are lost.
+pub fn validate_dsl_node_ids(log: &mut Logger, st: &State) {
+    for (name, r) in st.workflows.meta.iter() {
+        let meta = jv(r);
+        if !meta.is_obj() || meta.get("scenario").truthy() || matches!(meta.get("dsl"), V::Bool(false)) {
+            continue;
+        }
+        for id in super::convert_dsl_to_graph::duplicate_node_ids(&meta) {
+            log.critical(
+                codes::INVALID_DSL_WORKFLOW,
+                format!("Workflow '{name}' does not conform to DSL workflow rules:\n- graph node id '{id}' is produced by more than one step; every step needs its own id"),
+            );
+        }
+    }
+}
+
 fn is_durable_flow(f: &str) -> bool {
     matches!(f, "sleep" | "suspend" | "approval" | "parallel" | "fanout" | "waitFor")
 }

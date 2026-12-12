@@ -3,6 +3,7 @@ package visit
 import (
 	"fmt"
 	"path/filepath"
+	"regexp"
 	"strings"
 
 	"github.com/microsoft/typescript-go/shim/ast"
@@ -41,6 +42,11 @@ type dslCtx struct {
 	stepSites      map[string]dslStepSite
 }
 
+// generatedNodeID is every id shape convertStepToNode makes for a step with no
+// name: step_<n>, then a nested prefix (branch, else, try, catch, case, default,
+// child, item) and index per level, and the after-sets of a loop body.
+var generatedNodeID = regexp.MustCompile(`^step_[0-9]+(_(branch[0-9]+|else|try|catch|case[0-9]+|default|child|item|after[0-9]+|[0-9]+))*$`)
+
 // dslStepSite is where a step name was first used; a name is its graph node id.
 type dslStepSite struct {
 	start int
@@ -56,13 +62,17 @@ func (c *dslCtx) claimStepName(call *ast.Node, stepName string) {
 	}
 	start := tsutil.NodeStart(call)
 	line := scanner.GetECMALineOfPosition(ast.GetSourceFileOfNode(call), start) + 1
+	if generatedNodeID.MatchString(stepName) {
+		c.addError(fmt.Sprintf("step name '%s' looks like a node id the compiler generates (step_<n>, step_<n>_branch<n>_<n>, ...); choose another name", stepName))
+		return
+	}
 	first, seen := c.stepSites[stepName]
 	if !seen {
 		c.stepSites[stepName] = dslStepSite{start: start, line: line}
 		return
 	}
 	if first.start != start {
-		c.addError(fmt.Sprintf("step name '%s' is used by more than one workflow.do (line %d and line %d); step names must be unique", stepName, first.line, line))
+		c.addError(fmt.Sprintf("step name '%s' is used by more than one step (line %d and line %d); step names must be unique", stepName, first.line, line))
 	}
 }
 
@@ -1082,7 +1092,12 @@ func (c *dslCtx) extractSwitch(stmt *ast.Node) *jsObj {
 		cl := clause.AsCaseOrDefaultClause()
 		if clause.Kind == ast.KindCaseClause {
 			value, expr := extractCaseValue(cl.Expression)
-			cases = append(cases, newObj("value", value, "expression", expr, "steps", c.extractCaseSteps(cl.Statements.Nodes)))
+			steps := c.extractCaseSteps(cl.Statements.Nodes)
+			entry := newObj("value", value, "expression", expr, "steps", steps)
+			if len(steps) == 0 && len(cl.Statements.Nodes) > 0 {
+				entry.Set("breaks", true)
+			}
+			cases = append(cases, entry)
 		} else {
 			defaultSteps = c.extractCaseSteps(cl.Statements.Nodes)
 		}

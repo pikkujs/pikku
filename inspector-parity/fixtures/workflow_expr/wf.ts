@@ -254,3 +254,44 @@ export const deepNestedIf = pikkuWorkflowFunc(
     return await workflow.do('Finish deep', 'emailSend', { to: 'finish' })
   }
 )
+
+export const emptyIfArm = pikkuWorkflowFunc(
+  async ({}: any, data: any, { workflow }: any) => {
+    if (data.a) {
+    } else {
+      await workflow.do('Else X', 'emailSend', { to: 'else' })
+    }
+    return await workflow.do('After empty', 'emailSend', { to: 'after' })
+  }
+)
+
+export const emptyElseIfArm = pikkuWorkflowFunc(
+  async ({}: any, data: any, { workflow }: any) => {
+    if (data.a) {
+      await workflow.do('Arm A', 'emailSend', { to: 'a' })
+    } else if (data.b) {
+    } else {
+      await workflow.do('Arm C', 'emailSend', { to: 'c' })
+    }
+    return await workflow.do('After else-if', 'emailSend', { to: 'after' })
+  }
+)
+
+export const switchBreakOnly = pikkuWorkflowFunc(
+  async ({}: any, data: any, { workflow }: any) => {
+    switch (data.k) {
+      case 'a':
+        break
+      case 'b':
+      case 'c':
+        await workflow.do('B or C', 'emailSend', { to: 'bc' })
+        break
+      case 'd':
+      case 'e':
+        break
+      default:
+        await workflow.do('Other kind', 'emailSend', { to: 'other' })
+    }
+    return await workflow.do('After switch', 'emailSend', { to: 'after' })
+  }
+)

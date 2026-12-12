@@ -383,8 +383,21 @@ impl Checker {
             Kind::SwitchStatement => {
                 let ss = s.as_switch_statement();
                 self.expr(ss.expression());
-                for clause in ss.case_block().as_case_block().clauses().nodes() {
+                let clauses = ss.case_block().as_case_block().clauses().nodes();
+                for (i, clause) in clauses.iter().enumerate() {
                     let cl = clause.as_case_or_default_clause();
+                    if clause.kind() == Kind::DefaultClause && i + 1 < clauses.len() {
+                        self.add(format!("The switch default clause must be the last clause of '{}'. Move it to the end.", text(s)));
+                    }
+                    let clause_stmts = cl.statements().nodes();
+                    if let Some(last) = clause_stmts.last() {
+                        if i + 1 < clauses.len() && !matches!(last.kind(), Kind::BreakStatement | Kind::ReturnStatement | Kind::ThrowStatement) {
+                            let label = if clause.kind() == Kind::CaseClause { format!("case {}", text(cl.expression().unwrap())) } else { "default".to_string() };
+                            self.add(format!(
+                                "The switch clause '{label}' falls through into the next clause, which DSL workflows do not run. End it with break, return or throw, or stack the labels with no statements between them."
+                            ));
+                        }
+                    }
                     if clause.kind() == Kind::CaseClause {
                         let ce = strip(cl.expression().unwrap());
                         if literal_scalar(ce).is_none() && !ast::is_no_substitution_template_literal(ce) {
