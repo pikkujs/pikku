@@ -92,6 +92,62 @@
      "path": "<root>/wf.ts",
      "exportedName": "computedKey"
     }
+   ],
+   [
+    "vuFromData",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "vuFromData"
+    }
+   ],
+   [
+    "vuFromStepOutput",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "vuFromStepOutput"
+    }
+   ],
+   [
+    "vuLookalike",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "vuLookalike"
+    }
+   ],
+   [
+    "vuNested",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "vuNested"
+    }
+   ],
+   [
+    "vuShadowed",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "vuShadowed"
+    }
+   ],
+   [
+    "vuDestructureDefault",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "vuDestructureDefault"
+    }
+   ],
+   [
+    "vuShorthandUnknown",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "vuShorthandUnknown"
+    }
+   ],
+   [
+    "predicateTwoParams",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "predicateTwoParams"
+    }
    ]
   ],
   "graphMeta": {},
@@ -165,6 +221,46 @@
    "level": "critical",
    "code": "PKU679",
    "message": "Scenario 'computedKey' could not be compiled to a graph, so it cannot run:\n- The computed object key '[data.header]' is not allowed in DSL workflows. Use a fixed key."
+  },
+  {
+   "level": "critical",
+   "code": "PKU679",
+   "message": "Scenario 'vuFromData' could not be compiled to a graph, so it cannot run:\n- The virtualUser 'data.alice' is not a virtual user the graph can name. Write virtualUsers.<name>, or a name destructured from virtualUsers."
+  },
+  {
+   "level": "critical",
+   "code": "PKU679",
+   "message": "Scenario 'vuFromStepOutput' could not be compiled to a graph, so it cannot run:\n- The virtualUser 'r.alice' is not a virtual user the graph can name. Write virtualUsers.<name>, or a name destructured from virtualUsers."
+  },
+  {
+   "level": "critical",
+   "code": "PKU679",
+   "message": "Scenario 'vuLookalike' could not be compiled to a graph, so it cannot run:\n- The virtualUser 'virtualUsers2.alice' is not a virtual user the graph can name. Write virtualUsers.<name>, or a name destructured from virtualUsers."
+  },
+  {
+   "level": "critical",
+   "code": "PKU679",
+   "message": "Scenario 'vuNested' could not be compiled to a graph, so it cannot run:\n- The virtualUser 'virtualUsers.alice.friend' is not a virtual user the graph can name. Write virtualUsers.<name>, or a name destructured from virtualUsers."
+  },
+  {
+   "level": "critical",
+   "code": "PKU679",
+   "message": "Scenario 'vuShadowed' could not be compiled to a graph, so it cannot run:\n- The virtualUser 'who' is not a virtual user the graph can name. Write virtualUsers.<name>, or a name destructured from virtualUsers."
+  },
+  {
+   "level": "critical",
+   "code": "PKU679",
+   "message": "Scenario 'vuDestructureDefault' could not be compiled to a graph, so it cannot run:\n- The destructuring '{ admin = virtualUsers.shopper } = virtualUsers' of virtualUsers may only name virtual users: no defaults, rest, nested patterns or computed keys.\n- The virtualUser 'admin' is not a virtual user the graph can name. Write virtualUsers.<name>, or a name destructured from virtualUsers."
+  },
+  {
+   "level": "critical",
+   "code": "PKU679",
+   "message": "Scenario 'vuShorthandUnknown' could not be compiled to a graph, so it cannot run:\n- The virtualUser 'virtualUser' is not a virtual user the graph can name. Write virtualUsers.<name>, or a name destructured from virtualUsers."
+  },
+  {
+   "level": "critical",
+   "code": "PKU679",
+   "message": "Scenario 'predicateTwoParams' could not be compiled to a graph, so it cannot run:\n- The expectEventually predicate '(o: any, extra: any) => o.ok && extra' takes the call's result as its one parameter, such as (out) => out.ready."
   }
  ]
 }

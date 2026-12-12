@@ -57,7 +57,7 @@ export const wfD = pikkuWorkflowComplexFunc(async ({}: any, data: any, { workflo
 })
 export const scn = pikkuScenario({
   name: 'scn', 
-  func: async ({}: any, data: any, { scenario }: any) => {
+  func: async ({}: any, data: any, { scenario, virtualUsers }: any) => {
     const g = await scenario.given('g1', 'giveFn', { a: 1 }, { virtualUser: virtualUsers['alice'] })
     await scenario.when('w1', 'whenFn', g)
     await scenario.then('t1', 'thenFn', {})

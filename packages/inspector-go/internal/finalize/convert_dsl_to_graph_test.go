@@ -433,3 +433,33 @@ func TestConvertDslToGraphScenarioCalls(t *testing.T) {
 		}
 	}
 }
+
+// A literal 0, false, ” or null in an option or an input is a value, not an
+// absent one: `times: 0` means never called and `atLeast: 0` is a bound.
+func TestConvertDslToGraphKeepsFalsyLiterals(t *testing.T) {
+	meta := Obj("scenario", true, "steps", []any{
+		Obj("type", "rpc", "stepName", "Settles", "rpcName", "getOrder", "expectEventually", true,
+			"predicateExpr", []any{"lambda", []any{"o"}, false}, "withinExpr", 0.0, "intervalExpr", 0.0, "inputExpr", 0.0),
+		Obj("type", "expectError", "stepName", "Refuses", "rpcName", "placeOrder", "matchesExpr", "", "inputExpr", nil),
+		Obj("type", "expectService", "stepName", "Never", "serviceMethod", "email.send", "calledWithExpr", nil, "timesExpr", 0.0),
+		Obj("type", "expectScore", "stepName", "Grades", "scorer", "s", "runIdExpr", "r", "atLeastExpr", 0.0, "atMostExpr", 0.0, "referenceExpr", false),
+		Obj("type", "rpc", "stepName", "Plain", "rpcName", "plain", "inputExpr", false),
+	})
+	nodes := AsObject(ConvertDslToGraph("s", meta).Get("nodes"))
+	for id, want := range map[string]string{
+		"Settles": `{"expectEventually":true,"inputExpr":0,"intervalExpr":0,"next":"Refuses","nodeId":"Settles","predicateExpr":["lambda",["o"],false],"rpcName":"getOrder","stepName":"Settles","withinExpr":0}`,
+		"Refuses": `{"flow":"expectError","inputExpr":null,"matchesExpr":"","next":"Never","nodeId":"Refuses","stepName":"Refuses","targetRpc":"placeOrder"}`,
+		"Never":   `{"calledWithExpr":null,"flow":"expectService","next":"Grades","nodeId":"Never","serviceMethod":"email.send","stepName":"Never","timesExpr":0}`,
+		"Grades":  `{"atLeastExpr":0,"atMostExpr":0,"flow":"expectScore","next":"Plain","nodeId":"Grades","referenceExpr":false,"runIdExpr":"r","scorer":"s","stepName":"Grades"}`,
+		"Plain":   `{"inputExpr":false,"nodeId":"Plain","rpcName":"plain","stepName":"Plain"}`,
+	} {
+		node := AsObject(nodes.Get(id))
+		if node == nil {
+			t.Errorf("no node %s in %v", id, nodes.Keys())
+			continue
+		}
+		if got := CanonicalJSON(node); got != want {
+			t.Errorf("node %s\n got: %s\nwant: %s", id, got, want)
+		}
+	}
+}

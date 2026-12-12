@@ -444,10 +444,6 @@ func destructuredVirtualUser(ident *ast.Node) string {
 		if found != "" {
 			return true
 		}
-		if ast.IsVariableDeclaration(n) && ast.IsIdentifier(n.Name()) && n.Name().Text() == name && virtualUserKeyOf(n.Initializer()) != "" {
-			found = virtualUserKeyOf(n.Initializer())
-			return true
-		}
 		if ast.IsVariableDeclaration(n) && ast.IsObjectBindingPattern(n.Name()) && namesVirtualUsers(n.Initializer()) {
 			for _, el := range n.Name().Elements() {
 				if !ast.IsBindingElement(el) || !ast.IsIdentifier(el.Name()) || el.Name().Text() != name {

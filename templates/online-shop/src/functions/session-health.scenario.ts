@@ -12,10 +12,9 @@ import { pikkuScenario } from '#pikku/scenarios'
  * session cookie, authed RPC, and session mapping in one pass — a ready-made
  * health check for staging or production.
  *
- * It is deliberately virtual user-AGNOSTIC: it uses the starter's `visitor` if present,
- * else the first virtual user the app defines. So when you replace the seeded `visitor`
- * with your own role virtual users (admin/operator/…), this keeps working untouched —
- * never edit it just to name a different virtual user.
+ * A scenario body compiles to a graph, so the virtual user is named here and cannot be
+ * picked at run time: it is the seeded `visitor`. When you replace `visitor` with your own
+ * role virtual users (admin/operator/…), name one of them below.
  */
 export const sessionHealthScenario = pikkuScenario<
   void,
@@ -23,14 +22,17 @@ export const sessionHealthScenario = pikkuScenario<
 >({
   title: 'Session health (scenario)',
   tags: ['scenario'],
-  func: async (_services, _input, { scenario }) => {
-    // Virtual user-AGNOSTIC on purpose: the step picks whatever virtual user the app defines
-    // (the starter's `visitor`, or your first role virtual user once you replace it). Never
-    // reference a specific virtual user by name here — that is what forces an edit when the
-    // virtual user set changes, and the fix is a robust scenario, not a renamed one.
-    const session = await scenario.then(
-      'reads their own session',
-      'readsOwnSession'
+  func: async (_services, _input, { scenario, virtualUsers }) => {
+    if (!virtualUsers?.visitor) {
+      throw new Error(
+        'sessionHealthScenario needs the `visitor` virtual user — run via `pikku scenario run <environment>`'
+      )
+    }
+    const session = await scenario.do(
+      'a virtual user signs in and reads their session',
+      'getSession',
+      {},
+      { virtualUser: virtualUsers.visitor }
     )
     return { email: session.email, userId: session.userId }
   },

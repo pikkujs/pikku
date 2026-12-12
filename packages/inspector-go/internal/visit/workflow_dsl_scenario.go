@@ -2,6 +2,8 @@ package visit
 
 import (
 	"github.com/microsoft/typescript-go/shim/ast"
+
+	"github.com/pikkujs/pikku/packages/inspector-go/internal/tsutil"
 )
 
 // The scenario calls a compiled scenario body adds to the workflow DSL:
@@ -60,7 +62,8 @@ func (c *dslCtx) scenarioOptions(call *ast.Node, method string) *ast.Node {
 		allowed[k] = true
 	}
 	for _, p := range opt.Properties() {
-		if !ast.IsPropertyAssignment(p) || !(ast.IsIdentifier(p.Name()) || ast.IsStringLiteral(p.Name())) || !allowed[p.Name().Text()] {
+		shorthandVirtualUser := ast.IsShorthandPropertyAssignment(p) && p.Name().Text() == "virtualUser"
+		if !shorthandVirtualUser && (!ast.IsPropertyAssignment(p) || !(ast.IsIdentifier(p.Name()) || ast.IsStringLiteral(p.Name())) || !allowed[p.Name().Text()]) {
 			c.addError("The option '" + specText(p) + "' of '" + method + "' is not part of the scenario DSL. Use " + joinKeys(scenarioOptionKeys[method]) + ".")
 		}
 	}
@@ -96,18 +99,151 @@ func (c *dslCtx) optionExpr(opt *ast.Node, key string) any {
 }
 
 // virtualUserOption is the name of the virtual user a call runs as. In a
-// scenario a `virtualUser` that is not `virtualUsers.x` or a name taken from
-// it is an error: the call would otherwise run as nobody.
+// scenario a `virtualUser` that is not `virtualUsers.x` (the scenario's own
+// binding) or a name taken from it is an error: the call would otherwise run as
+// nobody, or as whoever a lookalike names.
 func (c *dslCtx) virtualUserOption(opt *ast.Node) any {
-	vu := extractVirtualUserFromOptions(opt)
-	if c.scenario && opt != nil && isUndefined(vu) {
-		for _, p := range opt.Properties() {
-			if ast.IsPropertyAssignment(p) && p.Name().Text() == "virtualUser" {
-				c.addError("The virtualUser '" + specText(p.Initializer()) + "' is not a virtual user the graph can name. Write virtualUsers.<name>, or a name destructured from virtualUsers.")
-			}
+	if !c.scenario {
+		return extractVirtualUserFromOptions(opt)
+	}
+	if opt == nil {
+		return jsUndefined
+	}
+	for _, p := range opt.Properties() {
+		var name string
+		var ok bool
+		var shown string
+		switch {
+		case ast.IsPropertyAssignment(p) && p.Name().Text() == "virtualUser":
+			name, ok = c.virtualUserNameOf(p.Initializer())
+			shown = specText(p.Initializer())
+		case ast.IsShorthandPropertyAssignment(p) && p.Name().Text() == "virtualUser":
+			name, ok = c.virtualUserNameOfSymbol(c.s.Checker.GetShorthandAssignmentValueSymbol(p))
+			shown = "virtualUser"
+		default:
+			continue
+		}
+		if ok {
+			return name
+		}
+		c.addError("The virtualUser '" + shown + "' is not a virtual user the graph can name. Write virtualUsers.<name>, or a name destructured from virtualUsers.")
+	}
+	return jsUndefined
+}
+
+// isContextVirtualUsers: n is the `virtualUsers` the scenario's third
+// parameter binds (`{ scenario, virtualUsers }`), not a lookalike.
+func (c *dslCtx) isContextVirtualUsers(n *ast.Node) bool {
+	n = specStrip(n)
+	if n == nil || !ast.IsIdentifier(n) || c.arrow == nil {
+		return false
+	}
+	decl := bindingDeclaration(c.s.Checker.GetSymbolAtLocation(n))
+	if decl == nil || !ast.IsBindingElement(decl) || decl.AsBindingElement().DotDotDotToken != nil || decl.Initializer() != nil {
+		return false
+	}
+	pattern := decl.Parent
+	if pattern == nil || !ast.IsObjectBindingPattern(pattern) || pattern.Parent == nil || pattern.Parent.Kind != ast.KindParameter {
+		return false
+	}
+	params := c.arrow.Parameters()
+	if pattern.Parent.Parent != c.arrow || len(params) < 3 || params[2] != pattern.Parent {
+		return false
+	}
+	key := decl.Name()
+	if prop := decl.AsBindingElement().PropertyName; prop != nil {
+		key = prop
+	}
+	return (ast.IsIdentifier(key) || ast.IsStringLiteral(key)) && key.Text() == "virtualUsers"
+}
+
+func bindingDeclaration(sym *ast.Symbol) *ast.Node {
+	if sym == nil {
+		return nil
+	}
+	if sym.ValueDeclaration != nil {
+		return sym.ValueDeclaration
+	}
+	return tsutil.FirstDecl(sym)
+}
+
+func isConstList(list *ast.Node) bool {
+	return list != nil && ast.IsVariableDeclarationList(list) && list.Flags&ast.NodeFlagsConst != 0
+}
+
+// virtualUserNameOf resolves a `virtualUser` value to the virtual user's id:
+// `virtualUsers.x`, `virtualUsers['x']`, or a const name taken from them.
+func (c *dslCtx) virtualUserNameOf(init *ast.Node) (string, bool) {
+	init = specStrip(init)
+	switch {
+	case init == nil:
+		return "", false
+	case ast.IsPropertyAccessExpression(init):
+		if c.isContextVirtualUsers(init.Expression()) {
+			return init.Name().Text(), true
+		}
+	case ast.IsElementAccessExpression(init):
+		if arg := init.AsElementAccessExpression().ArgumentExpression; arg != nil && ast.IsStringLiteral(arg) && c.isContextVirtualUsers(init.Expression()) {
+			return arg.Text(), true
+		}
+	case ast.IsIdentifier(init):
+		return c.virtualUserNameOfSymbol(c.s.Checker.GetSymbolAtLocation(init))
+	}
+	return "", false
+}
+
+func (c *dslCtx) virtualUserNameOfSymbol(sym *ast.Symbol) (string, bool) {
+	decl := bindingDeclaration(sym)
+	switch {
+	case decl == nil:
+	case ast.IsVariableDeclaration(decl) && ast.IsIdentifier(decl.Name()) && isConstList(decl.Parent):
+		init := specStrip(decl.Initializer())
+		if init != nil && (ast.IsPropertyAccessExpression(init) || ast.IsElementAccessExpression(init)) {
+			return c.virtualUserNameOf(init)
+		}
+	case ast.IsBindingElement(decl) && ast.IsIdentifier(decl.Name()) && decl.Initializer() == nil && decl.AsBindingElement().DotDotDotToken == nil:
+		pattern := decl.Parent
+		if pattern == nil || !ast.IsObjectBindingPattern(pattern) || pattern.Parent == nil || !ast.IsVariableDeclaration(pattern.Parent) {
+			break
+		}
+		vd := pattern.Parent
+		if !isConstList(vd.Parent) || !c.isContextVirtualUsers(vd.Initializer()) {
+			break
+		}
+		key := decl.Name()
+		if prop := decl.AsBindingElement().PropertyName; prop != nil {
+			key = prop
+		}
+		if ast.IsIdentifier(key) || ast.IsStringLiteral(key) {
+			return key.Text(), true
 		}
 	}
-	return vu
+	return "", false
+}
+
+// isVirtualUserName: a declaration that only names virtual users, so it is not
+// a step and not a workflow variable. A destructuring of virtualUsers that
+// carries a default, a rest, a nested pattern or a computed key is an error.
+func (c *dslCtx) isVirtualUserName(decl *ast.Node) bool {
+	if ast.IsObjectBindingPattern(decl.Name()) && decl.Initializer() != nil && c.isContextVirtualUsers(decl.Initializer()) {
+		for _, el := range decl.Name().Elements() {
+			b := el.AsBindingElement()
+			prop := b.PropertyName
+			if !ast.IsBindingElement(el) || b.DotDotDotToken != nil || el.Initializer() != nil || !ast.IsIdentifier(el.Name()) ||
+				(prop != nil && !ast.IsIdentifier(prop) && !ast.IsStringLiteral(prop)) {
+				c.addError("The destructuring '" + specText(decl) + "' of virtualUsers may only name virtual users: no defaults, rest, nested patterns or computed keys.")
+				break
+			}
+		}
+		return true
+	}
+	if ast.IsIdentifier(decl.Name()) && isConstList(decl.Parent) {
+		if init := specStrip(decl.Initializer()); init != nil && (ast.IsPropertyAccessExpression(init) || ast.IsElementAccessExpression(init)) {
+			_, ok := c.virtualUserNameOf(init)
+			return ok
+		}
+	}
+	return false
 }
 
 func (c *dslCtx) scenarioStringArg(call *ast.Node, i int, what string) (string, bool) {
@@ -202,26 +338,4 @@ func (c *dslCtx) extractScenarioContextWrite(expr *ast.Node) (*jsObj, bool) {
 		return nil, false
 	}
 	return newObj("type", "scenarioContext", "path", path[1:], "expr", c.exprTree(be.Right)), true
-}
-
-// virtualUserKeyOf is "x" for `virtualUsers.x`, `virtualUsers?.x` and
-// `virtualUsers['x']`.
-func virtualUserKeyOf(init *ast.Node) string {
-	init = specStrip(init)
-	switch {
-	case init == nil:
-		return ""
-	case ast.IsPropertyAccessExpression(init) && namesVirtualUsers(init.Expression()) && ast.IsIdentifier(specStrip(init.Expression())):
-		return init.Name().Text()
-	case ast.IsElementAccessExpression(init) && ast.IsIdentifier(specStrip(init.Expression())) && specStrip(init.Expression()).Text() == "virtualUsers":
-		if arg := init.AsElementAccessExpression().ArgumentExpression; arg != nil && ast.IsStringLiteral(arg) {
-			return arg.Text()
-		}
-	}
-	return ""
-}
-
-func isVirtualUsersDestructure(decl *ast.Node) bool {
-	return ast.IsObjectBindingPattern(decl.Name()) && decl.Initializer() != nil &&
-		ast.IsIdentifier(specStrip(decl.Initializer())) && specStrip(decl.Initializer()).Text() == "virtualUsers"
 }

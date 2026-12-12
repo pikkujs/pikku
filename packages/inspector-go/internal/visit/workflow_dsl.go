@@ -38,8 +38,9 @@ type dslCtx struct {
 	stateVars      map[string]bool
 	declared       *int
 	depth          int
-	strict         bool // pikkuWorkflowFunc: unrecognized constructs are errors, not dropped
-	scenario       bool // pikkuScenario: the body is compiled under the DSL rules, plus the scenario calls
+	strict         bool      // pikkuWorkflowFunc: unrecognized constructs are errors, not dropped
+	arrow          *ast.Node // the workflow function itself
+	scenario       bool      // pikkuScenario: the body is compiled under the DSL rules, plus the scenario calls
 	stepSites      map[string]dslStepSite
 }
 
@@ -193,6 +194,7 @@ func (s *Context) extractDSLWorkflow(funcNode *ast.Node, allowInline, scenario b
 		declared:       new(int),
 		strict:         !allowInline,
 		scenario:       scenario,
+		arrow:          arrow,
 		stepSites:      map[string]dslStepSite{},
 	}
 	body := arrow.Body()
@@ -345,7 +347,7 @@ func (c *dslCtx) extractVariableDeclaration(stmt *ast.Node) *jsObj {
 		return nil
 	}
 	decl := decls[0]
-	if c.scenario && (isVirtualUsersDestructure(decl) || (ast.IsIdentifier(decl.Name()) && virtualUserKeyOf(decl.Initializer()) != "")) {
+	if c.scenario && c.isVirtualUserName(decl) {
 		// A name for a virtual user: `{ virtualUser: x }` resolves it to its id.
 		*c.declared++
 		return nil
