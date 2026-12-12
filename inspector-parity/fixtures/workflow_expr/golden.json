@@ -1542,6 +1542,721 @@
      }
     ],
     "dsl": true
+   },
+   "nestedIfContinues": {
+    "pikkuFuncId": "nestedIfContinues",
+    "name": "nestedIfContinues",
+    "steps": [
+     {
+      "type": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "data.agents"
+        },
+        "conditionExpr": [
+         "data",
+         "agents"
+        ],
+        "steps": [
+         {
+          "type": "rpc",
+          "stepName": "Collect agents",
+          "stepNameExpr": "Collect agents",
+          "rpcName": "emailSend",
+          "inputs": {
+           "to": {
+            "from": "literal",
+            "value": "agents"
+           }
+          },
+          "inputExpr": [
+           "obj",
+           [
+            "to",
+            "agents"
+           ]
+          ]
+         },
+         {
+          "type": "branch",
+          "branches": [
+           {
+            "condition": {
+             "type": "simple",
+             "expression": "data.scaffold"
+            },
+            "conditionExpr": [
+             "data",
+             "scaffold"
+            ],
+            "steps": [
+             {
+              "type": "rpc",
+              "stepName": "Scaffold agent",
+              "stepNameExpr": "Scaffold agent",
+              "rpcName": "emailSend",
+              "inputs": {
+               "to": {
+                "from": "literal",
+                "value": "scaffold"
+               }
+              },
+              "inputExpr": [
+               "obj",
+               [
+                "to",
+                "scaffold"
+               ]
+              ]
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "data.scorers"
+        },
+        "conditionExpr": [
+         "data",
+         "scorers"
+        ],
+        "steps": [
+         {
+          "type": "rpc",
+          "stepName": "Collect scorers",
+          "stepNameExpr": "Collect scorers",
+          "rpcName": "emailSend",
+          "inputs": {
+           "to": {
+            "from": "literal",
+            "value": "scorers"
+           }
+          },
+          "inputExpr": [
+           "obj",
+           [
+            "to",
+            "scorers"
+           ]
+          ]
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "rpc",
+      "stepName": "Finish nested",
+      "stepNameExpr": "Finish nested",
+      "rpcName": "emailSend",
+      "inputs": {
+       "to": {
+        "from": "literal",
+        "value": "finish"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        "finish"
+       ]
+      ],
+      "returns": true
+     }
+    ],
+    "dsl": true
+   },
+   "ifInElseContinues": {
+    "pikkuFuncId": "ifInElseContinues",
+    "name": "ifInElseContinues",
+    "steps": [
+     {
+      "type": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "data.agents"
+        },
+        "conditionExpr": [
+         "data",
+         "agents"
+        ],
+        "steps": [
+         {
+          "type": "rpc",
+          "stepName": "Agents path",
+          "stepNameExpr": "Agents path",
+          "rpcName": "emailSend",
+          "inputs": {
+           "to": {
+            "from": "literal",
+            "value": "agents"
+           }
+          },
+          "inputExpr": [
+           "obj",
+           [
+            "to",
+            "agents"
+           ]
+          ]
+         }
+        ]
+       }
+      ],
+      "elseSteps": [
+       {
+        "type": "rpc",
+        "stepName": "Other path",
+        "stepNameExpr": "Other path",
+        "rpcName": "emailSend",
+        "inputs": {
+         "to": {
+          "from": "literal",
+          "value": "other"
+         }
+        },
+        "inputExpr": [
+         "obj",
+         [
+          "to",
+          "other"
+         ]
+        ]
+       },
+       {
+        "type": "branch",
+        "branches": [
+         {
+          "condition": {
+           "type": "simple",
+           "expression": "data.scaffold"
+          },
+          "conditionExpr": [
+           "data",
+           "scaffold"
+          ],
+          "steps": [
+           {
+            "type": "rpc",
+            "stepName": "Else scaffold",
+            "stepNameExpr": "Else scaffold",
+            "rpcName": "emailSend",
+            "inputs": {
+             "to": {
+              "from": "literal",
+              "value": "scaffold"
+             }
+            },
+            "inputExpr": [
+             "obj",
+             [
+              "to",
+              "scaffold"
+             ]
+            ]
+           }
+          ]
+         }
+        ],
+        "elseSteps": [
+         {
+          "type": "rpc",
+          "stepName": "Else no scaffold",
+          "stepNameExpr": "Else no scaffold",
+          "rpcName": "emailSend",
+          "inputs": {
+           "to": {
+            "from": "literal",
+            "value": "none"
+           }
+          },
+          "inputExpr": [
+           "obj",
+           [
+            "to",
+            "none"
+           ]
+          ]
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "rpc",
+      "stepName": "Finish else",
+      "stepNameExpr": "Finish else",
+      "rpcName": "emailSend",
+      "inputs": {
+       "to": {
+        "from": "literal",
+        "value": "finish"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        "finish"
+       ]
+      ],
+      "returns": true
+     }
+    ],
+    "dsl": true
+   },
+   "switchInIfContinues": {
+    "pikkuFuncId": "switchInIfContinues",
+    "name": "switchInIfContinues",
+    "steps": [
+     {
+      "type": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "data.agents"
+        },
+        "conditionExpr": [
+         "data",
+         "agents"
+        ],
+        "steps": [
+         {
+          "type": "rpc",
+          "stepName": "Pick kind",
+          "stepNameExpr": "Pick kind",
+          "rpcName": "emailSend",
+          "inputs": {
+           "to": {
+            "from": "literal",
+            "value": "pick"
+           }
+          },
+          "inputExpr": [
+           "obj",
+           [
+            "to",
+            "pick"
+           ]
+          ]
+         },
+         {
+          "type": "switch",
+          "expression": "data.kind",
+          "expr": [
+           "data",
+           "kind"
+          ],
+          "cases": [
+           {
+            "value": "a",
+            "steps": [
+             {
+              "type": "rpc",
+              "stepName": "Kind A",
+              "stepNameExpr": "Kind A",
+              "rpcName": "emailSend",
+              "inputs": {
+               "to": {
+                "from": "literal",
+                "value": "a"
+               }
+              },
+              "inputExpr": [
+               "obj",
+               [
+                "to",
+                "a"
+               ]
+              ]
+             }
+            ]
+           },
+           {
+            "value": "b",
+            "steps": [
+             {
+              "type": "rpc",
+              "stepName": "Kind B",
+              "stepNameExpr": "Kind B",
+              "rpcName": "emailSend",
+              "inputs": {
+               "to": {
+                "from": "literal",
+                "value": "b"
+               }
+              },
+              "inputExpr": [
+               "obj",
+               [
+                "to",
+                "b"
+               ]
+              ]
+             }
+            ]
+           }
+          ],
+          "defaultSteps": [
+           {
+            "type": "rpc",
+            "stepName": "Kind other",
+            "stepNameExpr": "Kind other",
+            "rpcName": "emailSend",
+            "inputs": {
+             "to": {
+              "from": "literal",
+              "value": "other"
+             }
+            },
+            "inputExpr": [
+             "obj",
+             [
+              "to",
+              "other"
+             ]
+            ]
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "rpc",
+      "stepName": "Finish switch",
+      "stepNameExpr": "Finish switch",
+      "rpcName": "emailSend",
+      "inputs": {
+       "to": {
+        "from": "literal",
+        "value": "finish"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        "finish"
+       ]
+      ],
+      "returns": true
+     }
+    ],
+    "dsl": true
+   },
+   "tryInIfContinues": {
+    "pikkuFuncId": "tryInIfContinues",
+    "name": "tryInIfContinues",
+    "steps": [
+     {
+      "type": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "data.agents"
+        },
+        "conditionExpr": [
+         "data",
+         "agents"
+        ],
+        "steps": [
+         {
+          "type": "rpc",
+          "stepName": "Before try",
+          "stepNameExpr": "Before try",
+          "rpcName": "emailSend",
+          "inputs": {
+           "to": {
+            "from": "literal",
+            "value": "before"
+           }
+          },
+          "inputExpr": [
+           "obj",
+           [
+            "to",
+            "before"
+           ]
+          ]
+         },
+         {
+          "type": "try",
+          "trySteps": [
+           {
+            "type": "rpc",
+            "stepName": "Risky call",
+            "stepNameExpr": "Risky call",
+            "rpcName": "emailSend",
+            "inputs": {
+             "to": {
+              "from": "literal",
+              "value": "risky"
+             }
+            },
+            "inputExpr": [
+             "obj",
+             [
+              "to",
+              "risky"
+             ]
+            ]
+           }
+          ],
+          "catchSteps": [
+           {
+            "type": "rpc",
+            "stepName": "Recover call",
+            "stepNameExpr": "Recover call",
+            "rpcName": "emailSend",
+            "inputs": {
+             "to": {
+              "from": "literal",
+              "value": "recover"
+             }
+            },
+            "inputExpr": [
+             "obj",
+             [
+              "to",
+              "recover"
+             ]
+            ]
+           }
+          ],
+          "errorVar": "e"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "rpc",
+      "stepName": "Finish try",
+      "stepNameExpr": "Finish try",
+      "rpcName": "emailSend",
+      "inputs": {
+       "to": {
+        "from": "literal",
+        "value": "finish"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        "finish"
+       ]
+      ],
+      "returns": true
+     }
+    ],
+    "dsl": true
+   },
+   "tryThenStep": {
+    "pikkuFuncId": "tryThenStep",
+    "name": "tryThenStep",
+    "steps": [
+     {
+      "type": "try",
+      "trySteps": [
+       {
+        "type": "rpc",
+        "stepName": "Charge once",
+        "stepNameExpr": "Charge once",
+        "rpcName": "emailSend",
+        "inputs": {
+         "to": {
+          "from": "literal",
+          "value": "charge"
+         }
+        },
+        "inputExpr": [
+         "obj",
+         [
+          "to",
+          "charge"
+         ]
+        ]
+       }
+      ],
+      "catchSteps": [
+       {
+        "type": "rpc",
+        "stepName": "Report once",
+        "stepNameExpr": "Report once",
+        "rpcName": "emailSend",
+        "inputs": {
+         "to": {
+          "from": "literal",
+          "value": "report"
+         }
+        },
+        "inputExpr": [
+         "obj",
+         [
+          "to",
+          "report"
+         ]
+        ]
+       }
+      ],
+      "errorVar": "e"
+     },
+     {
+      "type": "rpc",
+      "stepName": "After try",
+      "stepNameExpr": "After try",
+      "rpcName": "emailSend",
+      "inputs": {
+       "to": {
+        "from": "literal",
+        "value": "after"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        "after"
+       ]
+      ]
+     },
+     {
+      "type": "rpc",
+      "stepName": "Last step",
+      "stepNameExpr": "Last step",
+      "rpcName": "emailSend",
+      "inputs": {
+       "to": {
+        "from": "literal",
+        "value": "last"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        "last"
+       ]
+      ]
+     }
+    ],
+    "dsl": true
+   },
+   "deepNestedIf": {
+    "pikkuFuncId": "deepNestedIf",
+    "name": "deepNestedIf",
+    "steps": [
+     {
+      "type": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "data.a"
+        },
+        "conditionExpr": [
+         "data",
+         "a"
+        ],
+        "steps": [
+         {
+          "type": "branch",
+          "branches": [
+           {
+            "condition": {
+             "type": "simple",
+             "expression": "data.b"
+            },
+            "conditionExpr": [
+             "data",
+             "b"
+            ],
+            "steps": [
+             {
+              "type": "branch",
+              "branches": [
+               {
+                "condition": {
+                 "type": "simple",
+                 "expression": "data.c"
+                },
+                "conditionExpr": [
+                 "data",
+                 "c"
+                ],
+                "steps": [
+                 {
+                  "type": "rpc",
+                  "stepName": "Innermost",
+                  "stepNameExpr": "Innermost",
+                  "rpcName": "emailSend",
+                  "inputs": {
+                   "to": {
+                    "from": "literal",
+                    "value": "deep"
+                   }
+                  },
+                  "inputExpr": [
+                   "obj",
+                   [
+                    "to",
+                    "deep"
+                   ]
+                  ]
+                 }
+                ]
+               }
+              ]
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "rpc",
+      "stepName": "Finish deep",
+      "stepNameExpr": "Finish deep",
+      "rpcName": "emailSend",
+      "inputs": {
+       "to": {
+        "from": "literal",
+        "value": "finish"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        "finish"
+       ]
+      ],
+      "returns": true
+     }
+    ],
+    "dsl": true
    }
   },
   "files": [
@@ -1585,6 +2300,48 @@
     {
      "path": "<root>/wf.ts",
      "exportedName": "returnsStep"
+    }
+   ],
+   [
+    "nestedIfContinues",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "nestedIfContinues"
+    }
+   ],
+   [
+    "ifInElseContinues",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "ifInElseContinues"
+    }
+   ],
+   [
+    "switchInIfContinues",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "switchInIfContinues"
+    }
+   ],
+   [
+    "tryInIfContinues",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "tryInIfContinues"
+    }
+   ],
+   [
+    "tryThenStep",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "tryThenStep"
+    }
+   ],
+   [
+    "deepNestedIf",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "deepNestedIf"
     }
    ]
   ],
@@ -2517,7 +3274,6 @@
       "rpcName": "emailSend",
       "stepName": "Close",
       "stepNameExpr": "Close",
-      "next": "step_2",
       "input": {
        "to": {
         "$ref": "trigger",
@@ -2541,8 +3297,7 @@
       "flow": "sleep",
       "stepName": "Back off",
       "duration": "1m",
-      "stepNameExpr": "Back off",
-      "next": "step_2"
+      "stepNameExpr": "Back off"
      },
      "step_2": {
       "nodeId": "step_2",
@@ -2568,7 +3323,7 @@
     "entryNodeIds": [
      "step_0"
     ],
-    "graphHash": "249d96b8af3a",
+    "graphHash": "4a593a8aba5e",
     "deterministic": false
    },
    "blockDeclarations": {
@@ -2867,8 +3622,7 @@
         "closing",
         "count"
        ]
-      ],
-      "next": "step_2"
+      ]
      },
      "Fallback": {
       "nodeId": "Fallback",
@@ -2922,8 +3676,7 @@
         "fallback",
         "count"
        ]
-      ],
-      "next": "step_2"
+      ]
      },
      "step_2": {
       "nodeId": "step_2",
@@ -2949,7 +3702,7 @@
     "entryNodeIds": [
      "step_0"
     ],
-    "graphHash": "b2cf8162b7b5",
+    "graphHash": "7d0513ff7352",
     "deterministic": false
    },
    "parallelArms": {
@@ -3251,6 +4004,808 @@
      },
      {
       "stepName": "Confirm"
+     }
+    ]
+   },
+   "nestedIfContinues": {
+    "name": "nestedIfContinues",
+    "pikkuFuncId": "nestedIfContinues",
+    "source": "dsl",
+    "nodes": {
+     "step_0": {
+      "nodeId": "step_0",
+      "flow": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "data.agents"
+        },
+        "conditionExpr": [
+         "data",
+         "agents"
+        ],
+        "entry": "Collect agents"
+       }
+      ],
+      "next": "step_1"
+     },
+     "Collect agents": {
+      "nodeId": "Collect agents",
+      "rpcName": "emailSend",
+      "stepName": "Collect agents",
+      "stepNameExpr": "Collect agents",
+      "next": "step_0_branch0_1",
+      "input": {
+       "to": "agents"
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        "agents"
+       ]
+      ],
+      "stepHash": "ec1859e3e9a7"
+     },
+     "step_0_branch0_1": {
+      "nodeId": "step_0_branch0_1",
+      "flow": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "data.scaffold"
+        },
+        "conditionExpr": [
+         "data",
+         "scaffold"
+        ],
+        "entry": "Scaffold agent"
+       }
+      ],
+      "next": "step_1"
+     },
+     "Scaffold agent": {
+      "nodeId": "Scaffold agent",
+      "rpcName": "emailSend",
+      "stepName": "Scaffold agent",
+      "stepNameExpr": "Scaffold agent",
+      "next": "step_1",
+      "input": {
+       "to": "scaffold"
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        "scaffold"
+       ]
+      ],
+      "stepHash": "f82564fa8dde"
+     },
+     "step_1": {
+      "nodeId": "step_1",
+      "flow": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "data.scorers"
+        },
+        "conditionExpr": [
+         "data",
+         "scorers"
+        ],
+        "entry": "Collect scorers"
+       }
+      ],
+      "next": "Finish nested"
+     },
+     "Collect scorers": {
+      "nodeId": "Collect scorers",
+      "rpcName": "emailSend",
+      "stepName": "Collect scorers",
+      "stepNameExpr": "Collect scorers",
+      "next": "Finish nested",
+      "input": {
+       "to": "scorers"
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        "scorers"
+       ]
+      ],
+      "stepHash": "0796ebb2f4e7"
+     },
+     "Finish nested": {
+      "nodeId": "Finish nested",
+      "rpcName": "emailSend",
+      "stepName": "Finish nested",
+      "stepNameExpr": "Finish nested",
+      "returns": true,
+      "input": {
+       "to": "finish"
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        "finish"
+       ]
+      ],
+      "stepHash": "d6d6843ca82e"
+     }
+    },
+    "entryNodeIds": [
+     "step_0"
+    ],
+    "graphHash": "9b4c35066a2c",
+    "deterministic": false,
+    "plannedSteps": [
+     {
+      "stepName": "Collect agents"
+     },
+     {
+      "stepName": "Scaffold agent"
+     },
+     {
+      "stepName": "Collect scorers"
+     },
+     {
+      "stepName": "Finish nested"
+     }
+    ]
+   },
+   "ifInElseContinues": {
+    "name": "ifInElseContinues",
+    "pikkuFuncId": "ifInElseContinues",
+    "source": "dsl",
+    "nodes": {
+     "step_0": {
+      "nodeId": "step_0",
+      "flow": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "data.agents"
+        },
+        "conditionExpr": [
+         "data",
+         "agents"
+        ],
+        "entry": "Agents path"
+       }
+      ],
+      "elseEntry": "Other path",
+      "next": "Finish else"
+     },
+     "Agents path": {
+      "nodeId": "Agents path",
+      "rpcName": "emailSend",
+      "stepName": "Agents path",
+      "stepNameExpr": "Agents path",
+      "next": "Finish else",
+      "input": {
+       "to": "agents"
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        "agents"
+       ]
+      ],
+      "stepHash": "b7f3bc1a158e"
+     },
+     "Other path": {
+      "nodeId": "Other path",
+      "rpcName": "emailSend",
+      "stepName": "Other path",
+      "stepNameExpr": "Other path",
+      "next": "step_0_else_1",
+      "input": {
+       "to": "other"
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        "other"
+       ]
+      ],
+      "stepHash": "fcfd15afe3a4"
+     },
+     "step_0_else_1": {
+      "nodeId": "step_0_else_1",
+      "flow": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "data.scaffold"
+        },
+        "conditionExpr": [
+         "data",
+         "scaffold"
+        ],
+        "entry": "Else scaffold"
+       }
+      ],
+      "elseEntry": "Else no scaffold",
+      "next": "Finish else"
+     },
+     "Else scaffold": {
+      "nodeId": "Else scaffold",
+      "rpcName": "emailSend",
+      "stepName": "Else scaffold",
+      "stepNameExpr": "Else scaffold",
+      "next": "Finish else",
+      "input": {
+       "to": "scaffold"
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        "scaffold"
+       ]
+      ],
+      "stepHash": "dd43daca3429"
+     },
+     "Else no scaffold": {
+      "nodeId": "Else no scaffold",
+      "rpcName": "emailSend",
+      "stepName": "Else no scaffold",
+      "stepNameExpr": "Else no scaffold",
+      "next": "Finish else",
+      "input": {
+       "to": "none"
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        "none"
+       ]
+      ],
+      "stepHash": "ac8c36643909"
+     },
+     "Finish else": {
+      "nodeId": "Finish else",
+      "rpcName": "emailSend",
+      "stepName": "Finish else",
+      "stepNameExpr": "Finish else",
+      "returns": true,
+      "input": {
+       "to": "finish"
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        "finish"
+       ]
+      ],
+      "stepHash": "735ad6b1a870"
+     }
+    },
+    "entryNodeIds": [
+     "step_0"
+    ],
+    "graphHash": "fa17a4e2ec8f",
+    "deterministic": false,
+    "plannedSteps": [
+     {
+      "stepName": "Agents path"
+     },
+     {
+      "stepName": "Other path"
+     },
+     {
+      "stepName": "Else scaffold"
+     },
+     {
+      "stepName": "Else no scaffold"
+     },
+     {
+      "stepName": "Finish else"
+     }
+    ]
+   },
+   "switchInIfContinues": {
+    "name": "switchInIfContinues",
+    "pikkuFuncId": "switchInIfContinues",
+    "source": "dsl",
+    "nodes": {
+     "step_0": {
+      "nodeId": "step_0",
+      "flow": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "data.agents"
+        },
+        "conditionExpr": [
+         "data",
+         "agents"
+        ],
+        "entry": "Pick kind"
+       }
+      ],
+      "next": "Finish switch"
+     },
+     "Pick kind": {
+      "nodeId": "Pick kind",
+      "rpcName": "emailSend",
+      "stepName": "Pick kind",
+      "stepNameExpr": "Pick kind",
+      "next": "step_0_branch0_1",
+      "input": {
+       "to": "pick"
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        "pick"
+       ]
+      ],
+      "stepHash": "0e010db3ed23"
+     },
+     "step_0_branch0_1": {
+      "nodeId": "step_0_branch0_1",
+      "flow": "switch",
+      "expression": "data.kind",
+      "expr": [
+       "data",
+       "kind"
+      ],
+      "cases": [
+       {
+        "value": "a",
+        "entry": "Kind A"
+       },
+       {
+        "value": "b",
+        "entry": "Kind B"
+       }
+      ],
+      "defaultEntry": "Kind other",
+      "next": "Finish switch"
+     },
+     "Kind A": {
+      "nodeId": "Kind A",
+      "rpcName": "emailSend",
+      "stepName": "Kind A",
+      "stepNameExpr": "Kind A",
+      "next": "Finish switch",
+      "input": {
+       "to": "a"
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        "a"
+       ]
+      ],
+      "stepHash": "af97d2a1e740"
+     },
+     "Kind B": {
+      "nodeId": "Kind B",
+      "rpcName": "emailSend",
+      "stepName": "Kind B",
+      "stepNameExpr": "Kind B",
+      "next": "Finish switch",
+      "input": {
+       "to": "b"
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        "b"
+       ]
+      ],
+      "stepHash": "9c212d37a452"
+     },
+     "Kind other": {
+      "nodeId": "Kind other",
+      "rpcName": "emailSend",
+      "stepName": "Kind other",
+      "stepNameExpr": "Kind other",
+      "next": "Finish switch",
+      "input": {
+       "to": "other"
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        "other"
+       ]
+      ],
+      "stepHash": "8ab66c81ae03"
+     },
+     "Finish switch": {
+      "nodeId": "Finish switch",
+      "rpcName": "emailSend",
+      "stepName": "Finish switch",
+      "stepNameExpr": "Finish switch",
+      "returns": true,
+      "input": {
+       "to": "finish"
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        "finish"
+       ]
+      ],
+      "stepHash": "a6ea3f69743b"
+     }
+    },
+    "entryNodeIds": [
+     "step_0"
+    ],
+    "graphHash": "268cd9b7c07a",
+    "deterministic": false,
+    "plannedSteps": [
+     {
+      "stepName": "Pick kind"
+     },
+     {
+      "stepName": "Kind A"
+     },
+     {
+      "stepName": "Kind B"
+     },
+     {
+      "stepName": "Kind other"
+     },
+     {
+      "stepName": "Finish switch"
+     }
+    ]
+   },
+   "tryInIfContinues": {
+    "name": "tryInIfContinues",
+    "pikkuFuncId": "tryInIfContinues",
+    "source": "dsl",
+    "nodes": {
+     "step_0": {
+      "nodeId": "step_0",
+      "flow": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "data.agents"
+        },
+        "conditionExpr": [
+         "data",
+         "agents"
+        ],
+        "entry": "Before try"
+       }
+      ],
+      "next": "Finish try"
+     },
+     "Before try": {
+      "nodeId": "Before try",
+      "rpcName": "emailSend",
+      "stepName": "Before try",
+      "stepNameExpr": "Before try",
+      "next": "step_0_branch0_1",
+      "input": {
+       "to": "before"
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        "before"
+       ]
+      ],
+      "stepHash": "90fc6e68a0b4"
+     },
+     "step_0_branch0_1": {
+      "nodeId": "step_0_branch0_1",
+      "flow": "try",
+      "tryEntry": "Risky call",
+      "catchEntry": "Recover call",
+      "errorVar": "e",
+      "next": "Finish try"
+     },
+     "Risky call": {
+      "nodeId": "Risky call",
+      "rpcName": "emailSend",
+      "stepName": "Risky call",
+      "stepNameExpr": "Risky call",
+      "input": {
+       "to": "risky"
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        "risky"
+       ]
+      ],
+      "stepHash": "7afbae99f52a"
+     },
+     "Recover call": {
+      "nodeId": "Recover call",
+      "rpcName": "emailSend",
+      "stepName": "Recover call",
+      "stepNameExpr": "Recover call",
+      "input": {
+       "to": "recover"
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        "recover"
+       ]
+      ],
+      "stepHash": "ea302a26a5f3"
+     },
+     "Finish try": {
+      "nodeId": "Finish try",
+      "rpcName": "emailSend",
+      "stepName": "Finish try",
+      "stepNameExpr": "Finish try",
+      "returns": true,
+      "input": {
+       "to": "finish"
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        "finish"
+       ]
+      ],
+      "stepHash": "23e5676ac4a4"
+     }
+    },
+    "entryNodeIds": [
+     "step_0"
+    ],
+    "graphHash": "995e6b683211",
+    "deterministic": false,
+    "plannedSteps": [
+     {
+      "stepName": "Before try"
+     },
+     {
+      "stepName": "Risky call"
+     },
+     {
+      "stepName": "Recover call"
+     },
+     {
+      "stepName": "Finish try"
+     }
+    ]
+   },
+   "tryThenStep": {
+    "name": "tryThenStep",
+    "pikkuFuncId": "tryThenStep",
+    "source": "dsl",
+    "nodes": {
+     "step_0": {
+      "nodeId": "step_0",
+      "flow": "try",
+      "tryEntry": "Charge once",
+      "catchEntry": "Report once",
+      "errorVar": "e",
+      "next": "After try"
+     },
+     "Charge once": {
+      "nodeId": "Charge once",
+      "rpcName": "emailSend",
+      "stepName": "Charge once",
+      "stepNameExpr": "Charge once",
+      "input": {
+       "to": "charge"
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        "charge"
+       ]
+      ],
+      "stepHash": "fc21d9d05391"
+     },
+     "Report once": {
+      "nodeId": "Report once",
+      "rpcName": "emailSend",
+      "stepName": "Report once",
+      "stepNameExpr": "Report once",
+      "input": {
+       "to": "report"
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        "report"
+       ]
+      ],
+      "stepHash": "b2604c8cb11c"
+     },
+     "After try": {
+      "nodeId": "After try",
+      "rpcName": "emailSend",
+      "stepName": "After try",
+      "stepNameExpr": "After try",
+      "next": "Last step",
+      "input": {
+       "to": "after"
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        "after"
+       ]
+      ],
+      "stepHash": "be09e2da56be"
+     },
+     "Last step": {
+      "nodeId": "Last step",
+      "rpcName": "emailSend",
+      "stepName": "Last step",
+      "stepNameExpr": "Last step",
+      "input": {
+       "to": "last"
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        "last"
+       ]
+      ],
+      "stepHash": "d2963df9c4f8"
+     }
+    },
+    "entryNodeIds": [
+     "step_0"
+    ],
+    "graphHash": "0a892c67741b",
+    "deterministic": false,
+    "plannedSteps": [
+     {
+      "stepName": "Charge once"
+     },
+     {
+      "stepName": "Report once"
+     },
+     {
+      "stepName": "After try"
+     },
+     {
+      "stepName": "Last step"
+     }
+    ]
+   },
+   "deepNestedIf": {
+    "name": "deepNestedIf",
+    "pikkuFuncId": "deepNestedIf",
+    "source": "dsl",
+    "nodes": {
+     "step_0": {
+      "nodeId": "step_0",
+      "flow": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "data.a"
+        },
+        "conditionExpr": [
+         "data",
+         "a"
+        ],
+        "entry": "step_0_branch0_0"
+       }
+      ],
+      "next": "Finish deep"
+     },
+     "step_0_branch0_0": {
+      "nodeId": "step_0_branch0_0",
+      "flow": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "data.b"
+        },
+        "conditionExpr": [
+         "data",
+         "b"
+        ],
+        "entry": "step_0_branch0_0_branch0_0"
+       }
+      ],
+      "next": "Finish deep"
+     },
+     "step_0_branch0_0_branch0_0": {
+      "nodeId": "step_0_branch0_0_branch0_0",
+      "flow": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "data.c"
+        },
+        "conditionExpr": [
+         "data",
+         "c"
+        ],
+        "entry": "Innermost"
+       }
+      ],
+      "next": "Finish deep"
+     },
+     "Innermost": {
+      "nodeId": "Innermost",
+      "rpcName": "emailSend",
+      "stepName": "Innermost",
+      "stepNameExpr": "Innermost",
+      "next": "Finish deep",
+      "input": {
+       "to": "deep"
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        "deep"
+       ]
+      ],
+      "stepHash": "f78820e1d6ec"
+     },
+     "Finish deep": {
+      "nodeId": "Finish deep",
+      "rpcName": "emailSend",
+      "stepName": "Finish deep",
+      "stepNameExpr": "Finish deep",
+      "returns": true,
+      "input": {
+       "to": "finish"
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        "finish"
+       ]
+      ],
+      "stepHash": "f37c22974b35"
+     }
+    },
+    "entryNodeIds": [
+     "step_0"
+    ],
+    "graphHash": "d78ca7e0fd4f",
+    "deterministic": false,
+    "plannedSteps": [
+     {
+      "stepName": "Innermost"
+     },
+     {
+      "stepName": "Finish deep"
      }
     ]
    }

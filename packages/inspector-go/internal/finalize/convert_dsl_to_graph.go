@@ -94,10 +94,9 @@ func stepsOf(v any) []*Object {
 	return out
 }
 
-// linkToNext sets `next` on the last top-level node of a sub-sequence,
-// unless it has one or is terminal. The top-level nodes are the chain of
-// `next` links from the first node; a loop's or branch's own children follow
-// it in the slice but are not on that chain.
+// linkToNext continues a sub-sequence to `next`. The sub-sequence's top-level
+// nodes are the chain of `next` links from the first node; a loop's or
+// branch's own children follow it in the slice but are not on that chain.
 func linkToNext(nodes []*Object, next any) {
 	if !Truthy(next) || len(nodes) == 0 {
 		return
@@ -106,7 +105,16 @@ func linkToNext(nodes []*Object, next any) {
 	for _, n := range nodes {
 		byID[nodeID(n)] = n
 	}
-	tail := nodes[0]
+	linkChain(byID, nodes[0], next)
+}
+
+// linkChain sets `next` on the tail of the chain starting at `start`, unless
+// the tail has one or is terminal. A tail that is a branch or switch ends the
+// chain at the construct, so each of its arms continues to `next` as well. A
+// try is not followed: the interpreter runs its blocks as nested chains and
+// then takes the try node's own `next`. Loops and parallel bodies end per item.
+func linkChain(byID map[string]*Object, start *Object, next any) {
+	tail := start
 	seen := map[string]bool{nodeID(tail): true}
 	for {
 		id, ok := tail.Get("next").(string)
@@ -116,8 +124,27 @@ func linkToNext(nodes []*Object, next any) {
 		seen[id] = true
 		tail = byID[id]
 	}
-	if !Truthy(tail.Get("next")) && !isTerminalFlow(tail) {
-		tail.Set("next", next)
+	if Truthy(tail.Get("next")) || isTerminalFlow(tail) {
+		return
+	}
+	tail.Set("next", next)
+	var entries []any
+	switch tail.Get("flow") {
+	case "branch":
+		for _, b := range AsArray(tail.Get("branches")) {
+			entries = append(entries, AsObject(b).Get("entry"))
+		}
+		entries = append(entries, tail.Get("elseEntry"))
+	case "switch":
+		for _, c := range AsArray(tail.Get("cases")) {
+			entries = append(entries, AsObject(c).Get("entry"))
+		}
+		entries = append(entries, tail.Get("defaultEntry"))
+	}
+	for _, e := range entries {
+		if id, ok := e.(string); ok && byID[id] != nil {
+			linkChain(byID, byID[id], next)
+		}
 	}
 }
 
@@ -223,8 +250,6 @@ func convertStepToNode(step *Object, index int, steps []*Object, prefix string) 
 	case "try":
 		tryNodes := convertStepsToNodes(stepsOf(step.Get("trySteps")), nodeId+"_try")
 		catchNodes := convertStepsToNodes(stepsOf(step.Get("catchSteps")), nodeId+"_catch")
-		linkToNext(tryNodes, next)
-		linkToNext(catchNodes, next)
 		var tryEntry, catchEntry any = Undefined, Undefined
 		if len(tryNodes) > 0 {
 			tryEntry = tryNodes[0].Get("nodeId")

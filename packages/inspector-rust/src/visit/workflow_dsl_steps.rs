@@ -21,6 +21,7 @@ impl Dsl<'_, '_> {
         }
         let r = (|| -> Result<JsObj, &'static str> {
             let step_name = self.string_literal(args[0])?;
+            self.claim_step_name(call, &step_name);
             let rpc_name = self.string_literal(args[1])?;
             let (mut inputs, mut input_expr) = (Js::Undef, Js::Undef);
             if args.len() >= 3 {
@@ -70,6 +71,7 @@ impl Dsl<'_, '_> {
                 return None;
             }
         };
+        self.claim_step_name(call, &step_name);
         let mut check_rpc = String::new();
         let (mut input_expr, mut until_expr, mut every_expr, mut timeout_expr) = (Js::Undef, Js::Undef, Js::Undef, Js::Undef);
         let mut seen: Vec<String> = vec![];
@@ -130,6 +132,7 @@ impl Dsl<'_, '_> {
                 return None;
             }
         };
+        self.claim_step_name(call, &step_name);
         let step_func = self.string_literal(args[1]).unwrap_or_else(|_| DYNAMIC_SCENARIO_STEP_TARGET.to_string());
         let (mut inputs, mut input_expr) = (Js::Undef, Js::Undef);
         if args.len() >= 3 {
@@ -167,6 +170,7 @@ impl Dsl<'_, '_> {
                 return None;
             }
         };
+        self.claim_step_name(call, &step_name);
         let mut options = Js::Undef;
         if args.len() >= 3 {
             let opt = args[args.len() - 1];
@@ -227,6 +231,7 @@ impl Dsl<'_, '_> {
                 return None;
             }
         };
+        self.claim_step_name(call, &step_name);
         let duration = if let Some(v) = extract_number_literal(args[1]) {
             Js::Num(v)
         } else if let Ok(v) = self.string_literal(args[1]) {

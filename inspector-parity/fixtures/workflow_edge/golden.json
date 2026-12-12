@@ -947,6 +947,55 @@
      }
     ],
     "dsl": true
+   },
+   "wfSameSiteInLoop": {
+    "pikkuFuncId": "wfSameSiteInLoop",
+    "name": "wfSameSiteInLoop",
+    "steps": [
+     {
+      "type": "fanout",
+      "sourceVar": "data.ids",
+      "itemVar": "id",
+      "mode": "sequential",
+      "body": [
+       {
+        "type": "rpc",
+        "stepName": "Per ${id}",
+        "stepNameExpr": [
+         "tpl",
+         "Per ",
+         [
+          "item",
+          "id"
+         ],
+         ""
+        ],
+        "rpcName": "ra",
+        "inputs": {
+         "id": {
+          "from": "item",
+          "path": "id"
+         }
+        },
+        "inputExpr": [
+         "obj",
+         [
+          "id",
+          [
+           "item",
+           "id"
+          ]
+         ]
+        ]
+       }
+      ],
+      "sourceExpr": [
+       "data",
+       "ids"
+      ]
+     }
+    ],
+    "dsl": true
    }
   },
   "files": [
@@ -1018,6 +1067,27 @@
     {
      "path": "<root>/wf.ts",
      "exportedName": "wfI"
+    }
+   ],
+   [
+    "wfDuplicateArms",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "wfDuplicateArms"
+    }
+   ],
+   [
+    "wfDuplicateSequential",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "wfDuplicateSequential"
+    }
+   ],
+   [
+    "wfSameSiteInLoop",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "wfSameSiteInLoop"
     }
    ]
   ],
@@ -2143,6 +2213,61 @@
       "stepName": "i"
      }
     ]
+   },
+   "wfSameSiteInLoop": {
+    "name": "wfSameSiteInLoop",
+    "pikkuFuncId": "wfSameSiteInLoop",
+    "source": "dsl",
+    "nodes": {
+     "step_0": {
+      "nodeId": "step_0",
+      "flow": "fanout",
+      "sourceVar": "data.ids",
+      "itemVar": "id",
+      "mode": "sequential",
+      "childEntry": "Per ${id}",
+      "sourceExpr": [
+       "data",
+       "ids"
+      ]
+     },
+     "Per ${id}": {
+      "nodeId": "Per ${id}",
+      "rpcName": "ra",
+      "stepName": "Per ${id}",
+      "stepNameExpr": [
+       "tpl",
+       "Per ",
+       [
+        "item",
+        "id"
+       ],
+       ""
+      ],
+      "input": {
+       "id": {
+        "$ref": "$item",
+        "path": "id"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "id",
+        [
+         "item",
+         "id"
+        ]
+       ]
+      ],
+      "stepHash": "ae6f0a48e35a"
+     }
+    },
+    "entryNodeIds": [
+     "step_0"
+    ],
+    "graphHash": "b7e677fc28d3",
+    "deterministic": false
    }
   },
   "graphFiles": [
@@ -2203,6 +2328,16 @@
    "level": "critical",
    "code": "PKU641",
    "message": "Workflow 'wfI' does not conform to DSL workflow rules:\nCould not determine input parameter name"
+  },
+  {
+   "level": "critical",
+   "code": "PKU641",
+   "message": "Workflow 'wfDuplicateArms' does not conform to DSL workflow rules:\n- step name 'Leaf subpath entries' is used by more than one workflow.do (line 100 and line 102); step names must be unique"
+  },
+  {
+   "level": "critical",
+   "code": "PKU641",
+   "message": "Workflow 'wfDuplicateSequential' does not conform to DSL workflow rules:\n- step name 'Twice' is used by more than one workflow.do (line 106 and line 107); step names must be unique"
   }
  ]
 }
