@@ -47,6 +47,16 @@ const TREE_FIELDS = [
   'approverScopeExpr',
   'everyExpr',
   'timeoutExpr',
+  'withinExpr',
+  'intervalExpr',
+  'matchesExpr',
+  'calledWithExpr',
+  'timesExpr',
+  'runIdExpr',
+  'atLeastExpr',
+  'atMostExpr',
+  'referenceExpr',
+  'taskExpr',
 ]
 
 const validated = new WeakSet<object>()
@@ -76,6 +86,7 @@ const validateGraph = (workflow: CompiledWorkflow): Nodes => {
     for (const b of node.branches ?? []) validateExpression(b.conditionExpr)
     for (const a of node.after ?? []) validateExpression(a.expr)
     if (node.untilExpr !== undefined) validateLambda(node.untilExpr)
+    if (node.predicateExpr !== undefined) validateLambda(node.predicateExpr)
   }
   validated.add(nodes)
   return nodes
@@ -89,11 +100,41 @@ const initialState = (workflow: CompiledWorkflow): Record<string, unknown> => {
   return state
 }
 
+/** The scenario calls a compiled scenario makes, on the wire the scenario runtime decorates. */
+type ScenarioCalls = {
+  given: (...args: unknown[]) => Promise<unknown>
+  when: (...args: unknown[]) => Promise<unknown>
+  then: (...args: unknown[]) => Promise<unknown>
+  expectEventually: (...args: unknown[]) => Promise<unknown>
+  expectError: (...args: unknown[]) => Promise<unknown>
+  expectService: (...args: unknown[]) => Promise<unknown>
+  expectScore: (...args: unknown[]) => Promise<unknown>
+  runScheduledTask: (name: string) => Promise<unknown>
+  context: Record<string, unknown>
+}
+
+type VirtualUsers = Record<string, unknown>
+
+const assign = (
+  target: Record<string, unknown>,
+  path: string[],
+  value: unknown
+) => {
+  let cursor: Record<string, unknown> = target
+  for (const key of path.slice(0, -1)) {
+    if (cursor[key] === null || typeof cursor[key] !== 'object')
+      cursor[key] = {}
+    cursor = cursor[key] as Record<string, unknown>
+  }
+  cursor[path[path.length - 1]!] = value
+}
+
 export const runCompiledWorkflow = async (
   workflow: CompiledWorkflow,
   data: unknown,
   wire: PikkuWorkflowWire,
-  packageName: string | null = null
+  packageName: string | null = null,
+  virtualUsers?: VirtualUsers
 ): Promise<unknown> => {
   const nodes = validateGraph(workflow)
   const state = initialState(workflow)
@@ -104,6 +145,7 @@ export const runCompiledWorkflow = async (
     state,
     step,
     item,
+    virtualUsers,
   })
   const ev = (tree: unknown, item: Record<string, unknown>) =>
     evaluateExpression(tree, scopeFor(item))
@@ -112,18 +154,69 @@ export const runCompiledWorkflow = async (
       node.stepNameExpr !== undefined ? ev(node.stepNameExpr, item) : fallback
     )
 
+  const scenario = wire as unknown as ScenarioCalls
+
+  /** The options a scenario call carries: who runs it, and what the call itself takes. */
+  const scenarioOptions = (
+    node: Node,
+    item: Record<string, unknown>,
+    extra: Record<string, unknown> = {}
+  ) => {
+    const options: Record<string, unknown> = { ...extra }
+    if (node.virtualUser) {
+      options.virtualUser = virtualUsers?.[node.virtualUser as string]
+    }
+    if (node.options?.retries !== undefined)
+      options.retries = node.options.retries
+    if (node.options?.retryDelay !== undefined)
+      options.retryDelay = node.options.retryDelay
+    if (node.options?.description !== undefined)
+      options.description = node.options.description
+    for (const [key, field] of [
+      ['within', 'withinExpr'],
+      ['interval', 'intervalExpr'],
+      ['matches', 'matchesExpr'],
+      ['calledWith', 'calledWithExpr'],
+      ['times', 'timesExpr'],
+      ['atLeast', 'atLeastExpr'],
+      ['atMost', 'atMostExpr'],
+      ['reference', 'referenceExpr'],
+    ] as const) {
+      if (node[field] !== undefined) options[key] = ev(node[field], item)
+    }
+    return options
+  }
+
   const runRpc = async (node: Node, item: Record<string, unknown>) => {
     const input =
       node.inputExpr !== undefined ? ev(node.inputExpr, item) : undefined
+    const stepName = name(node, item, node.stepName)
+    if (node.scenarioStepPhase) {
+      return scenario[node.scenarioStepPhase as 'given' | 'when' | 'then'](
+        stepName,
+        node.rpcName,
+        input,
+        scenarioOptions(node, item)
+      )
+    }
+    if (node.expectEventually) {
+      const [, params, body] = node.predicateExpr as [string, string[], unknown]
+      return scenario.expectEventually(
+        stepName,
+        node.rpcName,
+        input,
+        (value: unknown) =>
+          Boolean(ev(body, { ...item, [params[0] ?? '_']: value })),
+        scenarioOptions(node, item)
+      )
+    }
+    if (node.virtualUser) {
+      return wire.do(stepName, node.rpcName, input, scenarioOptions(node, item))
+    }
     const options = node.options
       ? { retries: node.options.retries, retryDelay: node.options.retryDelay }
       : undefined
-    return wire.do(
-      name(node, item, node.stepName),
-      node.rpcName,
-      input,
-      options
-    )
+    return wire.do(stepName, node.rpcName, input, options)
   }
 
   const chooseArm = (
@@ -170,6 +263,39 @@ export const runCompiledWorkflow = async (
           node.expr !== undefined
             ? ev(node.expr, item)
             : structuredClone(node.value)
+        return node.next
+      case 'expectError': {
+        const result = await scenario.expectError(
+          name(node, item, node.stepName),
+          node.targetRpc,
+          node.inputExpr !== undefined ? ev(node.inputExpr, item) : undefined,
+          scenarioOptions(node, item)
+        )
+        if (node.outputVar) step[node.outputVar] = result
+        return node.next
+      }
+      case 'expectService':
+        await scenario.expectService(
+          name(node, item, node.stepName),
+          node.serviceMethod,
+          scenarioOptions(node, item)
+        )
+        return node.next
+      case 'expectScore': {
+        const result = await scenario.expectScore(
+          name(node, item, node.stepName),
+          ev(node.runIdExpr, item),
+          node.scorer,
+          scenarioOptions(node, item)
+        )
+        if (node.outputVar) step[node.outputVar] = result
+        return node.next
+      }
+      case 'runScheduledTask':
+        await scenario.runScheduledTask(ev(node.taskExpr, item) as string)
+        return node.next
+      case 'scenarioContext':
+        assign(scenario.context, node.path as string[], ev(node.expr, item))
         return node.next
       case 'filter':
       case 'arrayPredicate':
@@ -261,6 +387,7 @@ export const runCompiledWorkflow = async (
             name?: string
             message?: string
             code?: string
+            status?: number
           }
           const inner = node.errorVar
             ? {
@@ -269,6 +396,7 @@ export const runCompiledWorkflow = async (
                   name: caught?.name,
                   message: caught?.message,
                   code: caught?.code,
+                  status: caught?.status,
                 },
               }
             : item
