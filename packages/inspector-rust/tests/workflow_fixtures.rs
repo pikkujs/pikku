@@ -321,7 +321,7 @@ export const recovering = pikkuWorkflowGraph({
     a: { next: 'b', recover: 'fallback' },
     b: { next: 'c', recover: 'ignore' },
     c: { next: 'd', recover: ['x', 'y'], compensate: false },
-    d: { onError: 'dead' },
+    d: {},
   },
 })
 ",
@@ -340,6 +340,80 @@ export const recovering = pikkuWorkflowGraph({
         assert!(got.contains(want), "missing {want} in:\n{got}");
     }
     assert!(!got.contains("onError"), "onError leaked into meta: {got}");
+}
+
+#[test]
+fn workflow_graph_refusals() {
+    let cases: [(&str, &str, &str); 27] = [
+        ("spread node", r##"nodes: { ...others, a: 'ra' }"##, r##"- key 'nodes': an entry is a spread, shorthand or method"##),
+        ("shorthand node", r##"nodes: { a }"##, r##"- key 'nodes': an entry is a spread, shorthand or method"##),
+        ("computed node key", r##"nodes: { [dyn]: 'ra' }"##, r##"- key 'nodes': a key is not an identifier"##),
+        ("non literal function", r##"nodes: { a: fn }"##, r##"- node 'a': the function name is not a string literal"##),
+        ("nodes not literal", r##"nodes: shared"##, r##"- key 'nodes': nodes must be an object literal"##),
+        ("config not literal", r##"nodes: { a: 'ra' }, config: shared"##, r##"- key 'config': config must be an object literal"##),
+        ("unknown config node", r##"nodes: { a: 'ra' }, config: { ghost: { next: 'a' } }"##, r##"- node 'ghost', key 'config': config for a node that is not in nodes"##),
+        ("config not object", r##"nodes: { a: 'ra' }, config: { a: opts }"##, r##"- node 'a', key 'config': the config must be an object literal"##),
+        ("config key not identifier", r##"nodes: { a: 'ra' }, config: { a: { ['next']: 'a' } }"##, r##"- node 'a': an option key is not a plain identifier"##),
+        ("onError", r##"nodes: { a: 'ra', b: 'rb' }, config: { a: { onError: 'b' } }"##, r##"- node 'a', key 'onError': onError was removed; use recover instead"##),
+        ("unknown option", r##"nodes: { a: 'ra' }, config: { a: { timeout: 5 } }"##, r##"- node 'a', key 'timeout': unknown option 'timeout'"##),
+        ("compensate true", r##"nodes: { a: 'ra' }, config: { a: { compensate: true } }"##, r##"- node 'a', key 'compensate': compensate only accepts the literal false"##),
+        ("retries", r##"nodes: { a: 'ra' }, config: { a: { retries: n } }"##, r##"- node 'a', key 'retries': retries must be a number literal"##),
+        ("retryDelay", r##"nodes: { a: 'ra' }, config: { a: { retryDelay: d } }"##, r##"- node 'a', key 'retryDelay': retryDelay must be a number or string literal"##),
+        ("mode", r##"nodes: { a: 'ra' }, config: { a: { mode: m } }"##, r##"- node 'a', key 'mode': mode must be a string literal"##),
+        ("notes", r##"nodes: { a: 'ra' }, config: { a: { notes: m } }"##, r##"- node 'a', key 'notes': notes must be a string literal"##),
+        ("next shape", r##"nodes: { a: 'ra' }, config: { a: { next: target } }"##, r##"- node 'a', key 'next': the value must be a node id string"##),
+        ("next array entry", r##"nodes: { a: 'ra' }, config: { a: { next: ['a', x] } }"##, r##"- node 'a', key 'next': every entry of a node id list"##),
+        ("next branch value", r##"nodes: { a: 'ra' }, config: { a: { next: { ok: x } } }"##, r##"- node 'a', key 'next': the target for 'ok'"##),
+        ("recover shape", r##"nodes: { a: 'ra' }, config: { a: { recover: handler } }"##, r##"- node 'a', key 'recover': the value must be a node id string"##),
+        ("input not arrow", r##"nodes: { a: 'ra' }, config: { a: { input: mapping } }"##, r##"- node 'a', key 'input': input must be an arrow function"##),
+        ("input not object", r##"nodes: { a: 'ra' }, config: { a: { input: (ref: any) => mapping } }"##, r##"- node 'a', key 'input': the input arrow function must return an object literal"##),
+        ("input value", r##"nodes: { a: 'ra' }, config: { a: { input: (ref: any) => ({ id: other.id }) } }"##, r##"- node 'a', key 'input.id': the value is not a literal"##),
+        ("input spread", r##"nodes: { a: 'ra' }, config: { a: { input: (ref: any) => ({ ...rest }) } }"##, r##"- node 'a', key 'input': an entry is a spread"##),
+        ("input nested", r##"nodes: { a: 'ra' }, config: { a: { input: (ref: any) => ({ ids: [1, other] }) } }"##, r##"- node 'a', key 'input.ids[1]': the value is not a literal"##),
+        ("forEach", r##"nodes: { a: 'ra' }, config: { a: { forEach: items } }"##, r##"- node 'a', key 'forEach': forEach must be a node id string or an arrow function"##),
+        ("forEach not ref", r##"nodes: { a: 'ra' }, config: { a: { forEach: (ref: any) => [1, 2] } }"##, r##"- node 'a', key 'forEach': forEach must return a ref(...)"##),
+    ];
+    for (i, (name, graph, want)) in cases.iter().enumerate() {
+        let src = format!(
+            "declare const others: any, dyn: string, fn: string, shared: any, opts: any, n: number, d: string, m: string, target: string, x: string, mapping: any, other: any, rest: any, items: any, handler: string\nexport const g = pikkuWorkflowGraph({{ {graph} }})\n"
+        );
+        let res = run_project(&format!("graph-refusal-{i}"), &src, false);
+        let st = res.state.as_ref().unwrap();
+        assert!(st.workflows.graph_meta.get("g").is_none(), "{name}: a refused graph must not be compiled");
+        let d = res
+            .diagnostics
+            .iter()
+            .find(|d| d.code.as_deref() == Some("PKU646"))
+            .unwrap_or_else(|| panic!("{name}: no PKU646 in:\n{}", diagnostics_text(&res)));
+        assert!(
+            d.message.starts_with("Workflow graph 'g' does not conform to graph rules:\n- ") && d.message.contains(want),
+            "{name}: message {:?} lacks {want:?}",
+            d.message
+        );
+        assert!(matches!(d.level, pikku_inspect::diag::Level::Critical), "{name}: level {:?}", d.level);
+    }
+}
+
+#[test]
+fn workflow_graph_without_problems_is_accepted() {
+    let res = run_project(
+        "graph-ok",
+        "
+export const ok = pikkuWorkflowGraph({
+  nodes: { a: 'ra', b: 'rb', c: 'rc' },
+  config: {
+    a: { next: { yes: 'b', no: ['c'] }, recover: 'ignore', compensate: false, mode: 'sequential', retries: 2, retryDelay: '1s', notes: 'n',
+         input: (ref: any, template: any) => ({ id: ref('a', 'id'), t: template('x$0', [ref('a', 'y')]), n: -1, l: [1, 'a', null, true], o: { k: 'v' } }),
+         forEach: (ref: any) => ref('a', 'items') },
+    b: { retryDelay: 100, forEach: 'a' },
+  },
+})
+",
+        false,
+    );
+    let st = res.state.as_ref().unwrap();
+    assert!(st.workflows.graph_meta.get("ok").is_some(), "a valid graph was refused:\n{}", diagnostics_text(&res));
+    assert!(!diagnostics_text(&res).contains("PKU646"), "unexpected PKU646");
 }
 
 /// A DSL / complex / scenario / graph fixture whose expected output is the Go
@@ -370,7 +444,7 @@ fn workflow_fixture_matches_go(name: &str) {
     let diags: Vec<_> = res
         .diagnostics
         .iter()
-        .filter(|d| matches!(d.code.as_deref(), Some("PKU641" | "PKU643" | "PKU675" | "PKU679")))
+        .filter(|d| matches!(d.code.as_deref(), Some("PKU641" | "PKU643" | "PKU646" | "PKU675" | "PKU679")))
         .collect();
     assert_eq!(enc(&diags), text(&golden["diagnostics"]), "diagnostics");
 }
@@ -383,6 +457,11 @@ fn workflow_edge_fixture_matches_go() {
 #[test]
 fn workflow_recover_fixture_matches_go() {
     workflow_fixture_matches_go("workflow_recover");
+}
+
+#[test]
+fn workflow_graph_rules_fixture_matches_go() {
+    workflow_fixture_matches_go("workflow_graph_rules");
 }
 
 /// The closed whitelist: every PKU641 message of the spec validator.

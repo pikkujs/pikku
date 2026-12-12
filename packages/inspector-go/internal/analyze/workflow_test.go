@@ -585,7 +585,7 @@ export const recovering = pikkuWorkflowGraph({
     a: { next: 'b', recover: 'fallback' },
     b: { next: 'c', recover: 'ignore' },
     c: { next: 'd', recover: ['x', 'y'], compensate: false },
-    d: { onError: 'dead' },
+    d: {},
   },
 })
 `, false)
@@ -598,7 +598,6 @@ export const recovering = pikkuWorkflowGraph({
 		`"a":{"nodeId":"a","rpcName":"ra","input":{},"next":"b","recover":"fallback"}`,
 		`"b":{"nodeId":"b","rpcName":"rb","input":{},"next":"c","recover":"ignore"}`,
 		`"c":{"nodeId":"c","rpcName":"rc","input":{},"next":"d","recover":["x","y"],"compensate":false}`,
-		// onError is no longer read: it is neither an alias nor a diagnostic.
 		`"d":{"nodeId":"d","rpcName":"rd","input":{}}`,
 		// recover targets are reached by recovery, not entries.
 		`"entryNodeIds":["a","legacy","dead"]`,
@@ -693,5 +692,82 @@ export const noSchema = pikkuWorkflowFunc(async ({}: any, data: any, { workflow 
 	}
 	if !strings.Contains(got, "The approval option 'timeout' is not part of the DSL") {
 		t.Errorf("unknown option not refused:\n%s", got)
+	}
+}
+
+func TestWorkflowGraphRefusals(t *testing.T) {
+	cases := []struct{ name, graph, want string }{
+		{"spread node", `nodes: { ...others, a: 'ra' }`, "- key 'nodes': an entry is a spread, shorthand or method"},
+		{"shorthand node", `nodes: { a }`, "- key 'nodes': an entry is a spread, shorthand or method"},
+		{"computed node key", `nodes: { [dyn]: 'ra' }`, "- key 'nodes': a key is not an identifier"},
+		{"non literal function", `nodes: { a: fn }`, "- node 'a': the function name is not a string literal"},
+		{"nodes not literal", `nodes: shared`, "- key 'nodes': nodes must be an object literal"},
+		{"config not literal", `nodes: { a: 'ra' }, config: shared`, "- key 'config': config must be an object literal"},
+		{"unknown config node", `nodes: { a: 'ra' }, config: { ghost: { next: 'a' } }`, "- node 'ghost', key 'config': config for a node that is not in nodes"},
+		{"config not object", `nodes: { a: 'ra' }, config: { a: opts }`, "- node 'a', key 'config': the config must be an object literal"},
+		{"config key not identifier", `nodes: { a: 'ra' }, config: { a: { ['next']: 'a' } }`, "- node 'a': an option key is not a plain identifier"},
+		{"onError", `nodes: { a: 'ra', b: 'rb' }, config: { a: { onError: 'b' } }`, "- node 'a', key 'onError': onError was removed; use recover instead"},
+		{"unknown option", `nodes: { a: 'ra' }, config: { a: { timeout: 5 } }`, "- node 'a', key 'timeout': unknown option 'timeout'"},
+		{"compensate true", `nodes: { a: 'ra' }, config: { a: { compensate: true } }`, "- node 'a', key 'compensate': compensate only accepts the literal false"},
+		{"retries", `nodes: { a: 'ra' }, config: { a: { retries: n } }`, "- node 'a', key 'retries': retries must be a number literal"},
+		{"retryDelay", `nodes: { a: 'ra' }, config: { a: { retryDelay: d } }`, "- node 'a', key 'retryDelay': retryDelay must be a number or string literal"},
+		{"mode", `nodes: { a: 'ra' }, config: { a: { mode: m } }`, "- node 'a', key 'mode': mode must be a string literal"},
+		{"notes", `nodes: { a: 'ra' }, config: { a: { notes: m } }`, "- node 'a', key 'notes': notes must be a string literal"},
+		{"next shape", `nodes: { a: 'ra' }, config: { a: { next: target } }`, "- node 'a', key 'next': the value must be a node id string"},
+		{"next array entry", `nodes: { a: 'ra' }, config: { a: { next: ['a', x] } }`, "- node 'a', key 'next': every entry of a node id list"},
+		{"next branch value", `nodes: { a: 'ra' }, config: { a: { next: { ok: x } } }`, "- node 'a', key 'next': the target for 'ok'"},
+		{"recover shape", `nodes: { a: 'ra' }, config: { a: { recover: handler } }`, "- node 'a', key 'recover': the value must be a node id string"},
+		{"input not arrow", `nodes: { a: 'ra' }, config: { a: { input: mapping } }`, "- node 'a', key 'input': input must be an arrow function"},
+		{"input not object", `nodes: { a: 'ra' }, config: { a: { input: (ref: any) => mapping } }`, "- node 'a', key 'input': the input arrow function must return an object literal"},
+		{"input value", `nodes: { a: 'ra' }, config: { a: { input: (ref: any) => ({ id: other.id }) } }`, "- node 'a', key 'input.id': the value is not a literal"},
+		{"input spread", `nodes: { a: 'ra' }, config: { a: { input: (ref: any) => ({ ...rest }) } }`, "- node 'a', key 'input': an entry is a spread"},
+		{"input nested", `nodes: { a: 'ra' }, config: { a: { input: (ref: any) => ({ ids: [1, other] }) } }`, "- node 'a', key 'input.ids[1]': the value is not a literal"},
+		{"forEach", `nodes: { a: 'ra' }, config: { a: { forEach: items } }`, "- node 'a', key 'forEach': forEach must be a node id string or an arrow function"},
+		{"forEach not ref", `nodes: { a: 'ra' }, config: { a: { forEach: (ref: any) => [1, 2] } }`, "- node 'a', key 'forEach': forEach must return a ref(...)"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			res := runWorkflowProject(t, "declare const others: any, dyn: string, fn: string, shared: any, opts: any, n: number, d: string, m: string, target: string, x: string, mapping: any, other: any, rest: any, items: any, handler: string\nexport const g = pikkuWorkflowGraph({ "+c.graph+" })\n", false)
+			if _, ok := res.State.Workflows.GraphMeta.Get("g"); ok {
+				t.Errorf("a refused graph must not be compiled")
+			}
+			var found bool
+			for _, d := range res.Diagnostics {
+				if d.Code == diag.InvalidGraphWorkflow {
+					found = true
+					if !strings.HasPrefix(d.Message, "Workflow graph 'g' does not conform to graph rules:\n- ") || !strings.Contains(d.Message, c.want) {
+						t.Errorf("message %q lacks %q", d.Message, c.want)
+					}
+					if d.Level != diag.Critical {
+						t.Errorf("level %q", d.Level)
+					}
+				}
+			}
+			if !found {
+				t.Errorf("no PKU646 in:\n%s", diagnosticsText(res))
+			}
+		})
+	}
+}
+
+func TestWorkflowGraphWithoutProblemsIsAccepted(t *testing.T) {
+	res := runWorkflowProject(t, `
+export const ok = pikkuWorkflowGraph({
+  nodes: { a: 'ra', b: 'rb', c: 'rc' },
+  config: {
+    a: { next: { yes: 'b', no: ['c'] }, recover: 'ignore', compensate: false, mode: 'sequential', retries: 2, retryDelay: '1s', notes: 'n',
+         input: (ref: any, template: any) => ({ id: ref('a', 'id'), t: template('x$0', [ref('a', 'y')]), n: -1, l: [1, 'a', null, true], o: { k: 'v' } }),
+         forEach: (ref: any) => ref('a', 'items') },
+    b: { retryDelay: 100, forEach: 'a' },
+  },
+})
+`, false)
+	if _, ok := res.State.Workflows.GraphMeta.Get("ok"); !ok {
+		t.Fatalf("a valid graph was refused:\n%s", diagnosticsText(res))
+	}
+	for _, d := range res.Diagnostics {
+		if d.Code == diag.InvalidGraphWorkflow {
+			t.Errorf("unexpected %s", d.Message)
+		}
 	}
 }

@@ -14,6 +14,7 @@
  *   fixtures/workflow_spec/golden.json        tests/workflow_fixtures.rs
  *   fixtures/workflow_expr/golden.json        (Go only until the Rust port)
  *   fixtures/workflow_recover/golden.json     tests/workflow_fixtures.rs
+ *   fixtures/workflow_graph_rules/golden.json tests/workflow_fixtures.rs
  *   fixtures/live_scopes/expected.json        tests/live_scopes_fixture.rs
  *
  * Go is the reference, so a golden that no longer matches Go is stale. This
@@ -154,7 +155,7 @@ const workflowFixture = (name: string): Spec => ({
       workflows: go.state?.workflows,
       invokedFunctions: go.state?.rpc?.invokedFunctions,
       diagnostics: (go.diagnostics ?? []).filter(
-        codeIn(['PKU641', 'PKU643', 'PKU675', 'PKU679'])
+        codeIn(['PKU641', 'PKU643', 'PKU646', 'PKU675', 'PKU679'])
       ),
     }
   },
@@ -239,6 +240,7 @@ const SPECS: Spec[] = [
   workflowFixture('workflow_spec'),
   workflowFixture('workflow_expr'),
   workflowFixture('workflow_recover'),
+  workflowFixture('workflow_graph_rules'),
 ]
 
 /** One-space indent, no final newline, non-ASCII as \uXXXX: byte-for-byte what is committed. */
