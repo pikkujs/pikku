@@ -1060,7 +1060,7 @@ describe('pikku-workflow-service approval', () => {
       async (_services, _data, { workflow }) => {
         const decision = await workflow.approval('Approve invoice', {
           schema: approvalDecisionSchema,
-          expiry: '10ms',
+          expiry: '250ms',
         })
         return { decision }
       }
@@ -1076,7 +1076,7 @@ describe('pikku-workflow-service approval', () => {
 
     await ws.approveStep(runId, 'Approve invoice', { approved: true })
 
-    await new Promise((resolve) => setTimeout(resolve, 25))
+    await new Promise((resolve) => setTimeout(resolve, 400))
     await ws.resumeWorkflow(runId)
     await ws.runWorkflowJob(runId, {})
 
