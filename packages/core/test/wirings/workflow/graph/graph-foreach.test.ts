@@ -599,3 +599,55 @@ describe('graph forEach fanout', () => {
     delete metaState['plainGraph']
   })
 })
+
+describe('graph forEach with recover', () => {
+  test('every failing item runs its own recover instance', async () => {
+    const ws = new InMemoryWorkflowService()
+    const recovered: any[] = []
+    const rpcService = {
+      rpcWithWire: async (rpcName: string, data: any, wire: any) => {
+        if (rpcName === 'listItems') return { rows: [1, 2, 3, 4] }
+        if (rpcName === 'process') {
+          if (data.value % 2 === 0) throw new Error(`item ${data.value} failed`)
+          return { ok: true }
+        }
+        if (rpcName === 'handleFailure') {
+          recovered.push(wire.graph.recoveringFrom.stepName)
+        }
+        return {}
+      },
+    }
+    const metaState = pikkuState(null, 'workflows', 'meta')
+    metaState['fanoutRecover'] = {
+      name: 'fanoutRecover',
+      pikkuFuncId: 'fanoutRecover',
+      source: 'graph',
+      auth: false,
+      entryNodeIds: ['list'],
+      graphHash: 'fanout-recover-hash',
+      nodes: {
+        list: { nodeId: 'list', rpcName: 'listItems', next: 'process' },
+        process: {
+          nodeId: 'process',
+          rpcName: 'process',
+          retries: 0,
+          forEach: { $ref: 'list', path: 'rows' },
+          input: { value: { $ref: '$item' } },
+          recover: 'handle',
+        },
+        handle: { nodeId: 'handle', rpcName: 'handleFailure' },
+      },
+    } as any
+
+    try {
+      const { runId } = await startInline(ws, 'fanoutRecover', {}, rpcService)
+      assert.equal((await ws.getRun(runId))?.status, 'completed')
+      assert.deepEqual(recovered.sort(), ['process[1]', 'process[3]'])
+      const names = (await ws.getStepInstances(runId)).map((i) => i.stepName)
+      assert.ok(names.includes('handle'))
+      assert.ok(names.includes('handle#1'))
+    } finally {
+      delete metaState['fanoutRecover']
+    }
+  })
+})

@@ -206,48 +206,42 @@ describe('a graph node rpc', () => {
 })
 
 describe('recover inside a loop', () => {
-  test(
-    'recovers on every iteration and reaches the finish node',
-    {
-      todo: 'today the run completes after the first recovery: one fallback, finish never runs',
-    },
-    async () => {
-      const h = queuedHarness(async (rpcName, _data, wire) => {
-        if (rpcName === 'work') throw new Error('work failed')
-        if (rpcName === 'fallback') {
-          const state = await wire.graph.getState()
-          const count = ((state.fallbacks as number) ?? 0) + 1
-          await wire.graph.setState('fallbacks', count)
-          wire.graph.branch(count >= 3 ? 'done' : 'again')
-        }
-        return {}
-      })
-      seed(
-        'pinRecoverLoop',
-        {
-          start: node('start', { next: 'work' }),
-          work: node('work', { recover: 'fallback', next: 'finish' }),
-          fallback: node('fallback', {
-            next: { again: 'work', done: 'finish' },
-          }),
-          finish: node('finish'),
-        },
-        ['start']
-      )
-
-      const { runId } = await h.start('pinRecoverLoop')
-      // A failed step throws out of its worker, as it does for a queue's retry
-      // policy to see; the next job is still waiting.
-      for (let i = 0; i < 20 && h.jobs.length; i++) {
-        await h.drain().catch(() => {})
+  test('recovers on every iteration and reaches the finish node', async () => {
+    const h = queuedHarness(async (rpcName, _data, wire) => {
+      if (rpcName === 'work') throw new Error('work failed')
+      if (rpcName === 'fallback') {
+        const state = await wire.graph.getState()
+        const count = ((state.fallbacks as number) ?? 0) + 1
+        await wire.graph.setState('fallbacks', count)
+        wire.graph.branch(count >= 3 ? 'done' : 'again')
       }
+      return {}
+    })
+    seed(
+      'pinRecoverLoop',
+      {
+        start: node('start', { next: 'work' }),
+        work: node('work', { recover: 'fallback', next: 'finish' }),
+        fallback: node('fallback', {
+          next: { again: 'work', done: 'finish' },
+        }),
+        finish: node('finish'),
+      },
+      ['start']
+    )
 
-      const steps = (await h.ws.getRunSteps(runId)).map((s) => s.stepName)
-      assert.equal((await h.ws.getRun(runId))?.status, 'completed')
-      assert.equal(steps.filter((s) => s.startsWith('fallback')).length, 3)
-      assert.ok(steps.includes('finish'), 'the run reaches its finish node')
+    const { runId } = await h.start('pinRecoverLoop')
+    // A failed step throws out of its worker, as it does for a queue's retry
+    // policy to see; the next job is still waiting.
+    for (let i = 0; i < 20 && h.jobs.length; i++) {
+      await h.drain().catch(() => {})
     }
-  )
+
+    const steps = (await h.ws.getRunSteps(runId)).map((s) => s.stepName)
+    assert.equal((await h.ws.getRun(runId))?.status, 'completed')
+    assert.equal(steps.filter((s) => s.startsWith('fallback')).length, 3)
+    assert.ok(steps.includes('finish'), 'the run reaches its finish node')
+  })
 })
 
 describe('a node that can never run', () => {

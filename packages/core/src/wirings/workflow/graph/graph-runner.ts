@@ -407,6 +407,7 @@ async function invokeGraphNodeRpc(
   runId: string,
   stepId: string,
   nodeId: string,
+  instanceKey: string,
   rpcName: string,
   input: any,
   graphName: string
@@ -423,7 +424,7 @@ async function invokeGraphNodeRpc(
       workflowService.updateRunState(runId, name, value),
     getState: () => workflowService.getRunState(runId),
     recoveringFrom: (await workflowService.getRunState(runId))[
-      `${RECOVERING_FROM_STATE_PREFIX}${nodeId}`
+      `${RECOVERING_FROM_STATE_PREFIX}${instanceKey}`
     ] as PikkuGraphWire['recoveringFrom'],
   }
 
@@ -454,7 +455,8 @@ export async function executeGraphStep(
   nodeId: string,
   rpcName: string,
   data: any,
-  graphName: string
+  graphName: string,
+  instanceKey: string = nodeId
 ): Promise<any> {
   try {
     let result: any
@@ -501,6 +503,7 @@ export async function executeGraphStep(
         runId,
         stepId,
         nodeId,
+        instanceKey,
         rpcName,
         data,
         graphName
@@ -603,6 +606,7 @@ async function executeGraphNodeInline(
       runId,
       attempt.stepId,
       nodeId,
+      instanceKey,
       rpcName,
       input,
       graphName
