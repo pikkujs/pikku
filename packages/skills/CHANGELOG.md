@@ -1,5 +1,25 @@
 # @pikku/skills
 
+## 0.12.84
+
+### Patch Changes
+
+- 9b65367: The `pikku-changes` skill says when to file a project question (only what the capture cannot tell and a person must decide), to always give a recommended answer, to cite the question id in `done --note` when building on one, and that only a person answers.
+- 8f4e361: A site capture writes what each page says to `content/` as JSON, then as `seed/` records (`site_page`, `site_block`, pictures), and the clone and planning skills have the app seeded from them with `pikku db seed --from`: no script, never typed in, never a dev seed, each fact in one place.
+- f6b3f79: A website clone's plan splits its data work (tables, then the seed) and every page change names the function its words come from. `pikku changes done` refuses a clone whose app files hold the original pages' text.
+- ae15060: A collection's refused field input now says which forms `edit` accepts, and the build skill lists them.
+- 1bd1a93: `pikku all` now reports PKU726, an error, when an app's `pikkuServices` builds a service behind a `CoreSingletonServices` key (`content`, `queueService`, `cache`, `workflowService`, …). That backend comes from the host's platform services module (`pikkuPlatformServices`). The factory may hand on the host's (`content: existingServices.content`), wrap the host's own service for the key (`new TypedCacheService(existingServices.cache)`), or add services of its own.
+
+  - A fallback is flagged too: `existingServices?.queueService ?? new InMemoryQueueService()` is the app choosing a backend when the host did not.
+  - `logger`, `variables`, `secrets` and `schema` are covered too: every runtime now passes them (the generated `pikkuServices` builds defaults). `config` must be the factory's own `config` parameter. Only `jwt` is exempt: its signing keys are the app's.
+  - Addon factories (`pikkuAddonServices`) are not checked.
+
+  The `pikku-service-backends` and `pikku-services` skills now show content, queue, workflow and lease backends in a platform services module.
+
+- 88b3e8a: The site capture writes `reference.json` into a reference folder, and only a website reference makes a project a website clone: a Claude artifact's capture or a codebase under `artifacts/references/` no longer holds screen changes to the page compare. A capture without a manifest counts as before.
+- 968ded4: fix(workflow): `pikku.config.json` refuses the `workflows` block nothing read, and `workflow.sleep` takes a duration string only (the skill no longer says milliseconds)
+- a01b8e6: The pikku-workflow skill describes the compiled workflow DSL: what a `pikkuWorkflowFunc` body may hold, `workflow.waitFor`, `try`/`catch`, declarations inside blocks, parallel bodies, and that an approval schema is an exported const.
+
 ## 0.12.83
 
 ### Patch Changes

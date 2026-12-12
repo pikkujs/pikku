@@ -8,7 +8,7 @@
     "@pikku/ai-vercel": "workspace:*",
     "@pikku/better-auth": "^0.12.68",
     "@pikku/cloudflare": "workspace:*",
-    "@pikku/core": "^0.12.167",
+    "@pikku/core": "^0.12.168",
     "@pikku/example-online-shop-emails": "workspace:*",
     "@pikku/fetch": "^0.12.16",
     "@pikku/jose": "^0.12.12",
@@ -24,7 +24,7 @@
   },
   "devDependencies": {
     "@modelcontextprotocol/sdk": "1.32.2",
-    "@pikku/cli": "^0.12.222",
+    "@pikku/cli": "^0.12.223",
     "@pikku/deploy-standalone": "workspace:*",
     "@pikku/playwright": "workspace:*",
     "@pikku/test": "^0.12.2",

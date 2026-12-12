@@ -1,6 +1,6 @@
 {
   "name": "@pikku/cloudflare",
-  "version": "0.12.38",
+  "version": "0.12.39",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/pikkujs/pikku.git",
@@ -48,16 +48,16 @@
     "kysely-d1": "^0.4.0"
   },
   "peerDependencies": {
-    "@pikku/core": "^0.12.167",
-    "@pikku/kysely": "^0.13.49",
+    "@pikku/core": "^0.12.168",
+    "@pikku/kysely": "^0.13.50",
     "kysely": "^0.29.0",
     "@pikku/modelcontextprotocol": "^0.12.20"
   },
   "devDependencies": {
     "@cloudflare/vitest-pool-workers": "^0.23.0",
     "@cloudflare/workers-types": "^5.20261201.1",
-    "@pikku/core": "^0.12.167",
-    "@pikku/kysely": "^0.13.49",
+    "@pikku/core": "^0.12.168",
+    "@pikku/kysely": "^0.13.50",
     "@pikku/modelcontextprotocol": "^0.12.20",
     "@pikku/test": "^0.12.2",
     "@types/better-sqlite3": "^9.6.0",
