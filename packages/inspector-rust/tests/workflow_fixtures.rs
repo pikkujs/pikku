@@ -972,7 +972,6 @@ export const wf = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any
   await workflow.do('a', 'a', { previousRole, limit, on, n })
 })
 ",
-        false,
     );
     let got = meta_json(&res, "wf");
     for want in [
@@ -995,7 +994,6 @@ export const wf = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any
   await workflow.do('x', 'rpc', {}, { virtualUser: virtualUsers.bob })
 })
 ",
-        false,
     );
     let got = diagnostics_text(&res);
     let want = "PKU641 Workflow 'wf' does not conform to DSL workflow rules:\n- The step option 'virtualUser' can't be expressed in a DSL workflow";
@@ -1018,7 +1016,6 @@ export const wf = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any
   await workflow.do('b', 'b', { x, n })
 })
 ",
-        false,
     );
     let got = meta_json(&res, "wf");
     for want in [
@@ -1043,7 +1040,6 @@ export const wf = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any
   await workflow.do('b', 'b', { kept })
 })
 ",
-        false,
     );
     let got = diagnostics_text(&res);
     let want = "PKU641 Workflow 'wf' does not conform to DSL workflow rules:\n- The assignment 'kept = data.items' reassigns 'kept', which holds a step result";
@@ -1064,7 +1060,6 @@ export const wf = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any
   await workflow.do('c', 'c', { to: y })
 })
 ",
-        false,
     );
     assert!(!diagnostics_text(&res).contains("PKU641"), "{}", diagnostics_text(&res));
     let got = meta_json(&res, "wf");
