@@ -152,10 +152,10 @@ async function main(): Promise<void> {
     }
   })
 
-  await test('Graph: graphOnboarding completes inline', async () => {
+  await test('Graph: graphShipmentFanout completes inline', async () => {
     const { runId } = await workflowService.startWorkflow(
-      'graphOnboarding',
-      workflowTestData['graphOnboarding'],
+      'graphShipmentFanout',
+      workflowTestData['graphShipmentFanout'],
       { type: 'test' },
       rpc,
       { inline: true }
@@ -179,10 +179,10 @@ async function main(): Promise<void> {
     if (!v1) throw new Error('taskCrudWorkflow version not stored')
 
     const v2 = await workflowService.getWorkflowVersion(
-      'graphOnboarding',
-      meta.graphOnboarding!.graphHash!
+      'graphShipmentFanout',
+      meta.graphShipmentFanout!.graphHash!
     )
-    if (!v2) throw new Error('graphOnboarding version not stored')
+    if (!v2) throw new Error('graphShipmentFanout version not stored')
   })
 
   // ── Phase 3: Workers start workflows (queued, not executed) ────
@@ -191,7 +191,7 @@ async function main(): Promise<void> {
   console.log('\n── Phase 3: Start workflows (queued, pre-deploy) ──')
 
   const savedDslHash = meta.taskCrudWorkflow!.graphHash!
-  const savedGraphHash = meta.graphOnboarding!.graphHash!
+  const savedGraphHash = meta.graphShipmentFanout!.graphHash!
   let dslRunId: string = ''
   let graphRunId: string = ''
 
@@ -209,10 +209,10 @@ async function main(): Promise<void> {
     }
   })
 
-  await test('Graph: graphOnboarding started (queued)', async () => {
+  await test('Graph: graphShipmentFanout started (queued)', async () => {
     const { runId } = await workflowService.startWorkflow(
-      'graphOnboarding',
-      workflowTestData['graphOnboarding'],
+      'graphShipmentFanout',
+      workflowTestData['graphShipmentFanout'],
       { type: 'test' },
       rpc
     )
@@ -225,19 +225,20 @@ async function main(): Promise<void> {
 
   // ── Phase 4: Worker executes graph entry node (pre-deploy) ─────
   //   In production a worker processes the entry node before the
-  //   deploy happens. This gives continueGraph something to
+  //   deploy happens. This gives the graph walker something to
   //   continue from during the fallback.
   console.log('\n── Phase 4: Execute graph entry node (pre-deploy) ──')
 
-  await test('Graph: entry node executed by worker (userCreate)', async () => {
+  await test('Graph: entry node executed by worker (shipmentList)', async () => {
+    await workflowService.orchestrateWorkflow(graphRunId, rpc)
     await workflowService.executeWorkflowStep(
       graphRunId,
-      'node:entry',
-      'userCreate',
-      workflowTestData['graphOnboarding'],
+      'list',
+      'shipmentList',
+      workflowTestData['graphShipmentFanout'],
       rpc
     )
-    const step = await workflowService.getStepState(graphRunId, 'node:entry')
+    const step = await workflowService.getStepState(graphRunId, 'list')
     if (step.status !== 'succeeded') {
       throw new Error(`expected succeeded, got ${step.status}`)
     }
@@ -247,7 +248,7 @@ async function main(): Promise<void> {
   console.log('\n── Phase 5: Deploy v2 (change meta hashes) ──')
 
   meta.taskCrudWorkflow!.graphHash = 'deployed-v2-dsl'
-  meta.graphOnboarding!.graphHash = 'deployed-v2-graph'
+  meta.graphShipmentFanout!.graphHash = 'deployed-v2-graph'
   console.log('  Meta hashes updated to v2 values')
 
   // ── Phase 6: Orchestrator resumes stale runs ───────────────────
@@ -256,28 +257,22 @@ async function main(): Promise<void> {
   //   back to executing from the stored v1 graph definition.
   console.log('\n── Phase 6: Orchestrator resumes stale runs ──')
 
-  await test('DSL version mismatch → falls back to stored graph, queues entry node', async () => {
+  await test('DSL version mismatch → falls back to the stored compiled graph, queues entry node', async () => {
     await workflowService.orchestrateWorkflow(dslRunId, rpc)
-    const step = await workflowService.getStepState(
-      dslRunId,
-      'node:create_task'
-    )
+    const step = await workflowService.getStepState(dslRunId, 'Create task')
     if (!step.stepId) {
       throw new Error(
-        'fallback did not queue create_task — stored version not used'
+        'fallback did not queue Create task — stored version not used'
       )
     }
   })
 
-  await test('Graph version mismatch → falls back to stored graph, queues next node', async () => {
+  await test('Graph version mismatch → falls back to stored graph, queues the fanned nodes', async () => {
     await workflowService.orchestrateWorkflow(graphRunId, rpc)
-    const step = await workflowService.getStepState(
-      graphRunId,
-      'node:sendWelcome'
-    )
+    const step = await workflowService.getStepState(graphRunId, 'label[0]')
     if (!step.stepId) {
       throw new Error(
-        'fallback did not queue sendWelcome — stored version not used'
+        'fallback did not queue label[0] — stored version not used'
       )
     }
   })
@@ -288,13 +283,13 @@ async function main(): Promise<void> {
   console.log('\n── Phase 7: Version not found scenario ──')
 
   await test('Graph version mismatch without stored version → VERSION_NOT_FOUND', async () => {
-    const { runId } = await workflowService.startWorkflow(
-      'graphOnboarding',
-      workflowTestData['graphOnboarding'],
-      { type: 'test' },
-      rpc
+    const runId = await workflowService.createRun(
+      'graphShipmentFanout',
+      workflowTestData['graphShipmentFanout'],
+      false,
+      'completely-unknown-hash',
+      { type: 'test' }
     )
-    meta.graphOnboarding!.graphHash = 'completely-unknown-hash'
     await workflowService.orchestrateWorkflow(runId, rpc)
     const run = await workflowService.getRun(runId)
     if (run?.status !== 'failed') {
@@ -311,7 +306,7 @@ async function main(): Promise<void> {
   console.log('\n── Phase 8: Restore and verify ──')
 
   meta.taskCrudWorkflow!.graphHash = savedDslHash
-  meta.graphOnboarding!.graphHash = savedGraphHash
+  meta.graphShipmentFanout!.graphHash = savedGraphHash
 
   await test('DSL workflow still works after restore', async () => {
     const { runId } = await workflowService.startWorkflow(
@@ -329,8 +324,8 @@ async function main(): Promise<void> {
 
   await test('Graph workflow still works after restore', async () => {
     const { runId } = await workflowService.startWorkflow(
-      'graphOnboarding',
-      workflowTestData['graphOnboarding'],
+      'graphShipmentFanout',
+      workflowTestData['graphShipmentFanout'],
       { type: 'test' },
       rpc,
       { inline: true }

@@ -4,7 +4,7 @@
  */
 export type GraphEngine = 'runner' | 'walker'
 
-let engine: GraphEngine = 'runner'
+let engine: GraphEngine = 'walker'
 
 export const graphEngine = (): GraphEngine => engine
 

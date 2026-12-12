@@ -19,6 +19,7 @@ import type {
   WorkflowRunMirror,
   WorkflowRunStatus,
   WorkflowRunWire,
+  WorkflowRuntimeMeta,
   WorkflowStatus,
   WorkflowVersionStatus,
   WorkflowQueueOptions,
@@ -124,6 +125,7 @@ import type { GraphNodeRef } from './graph/graph-node-wire.js'
 import {
   dslPassBody,
   runWorkflowPass,
+  type PassBody,
   type RunPassDeps,
 } from './workflow-run-pass.js'
 import { graphEngine } from './graph/graph-engine.js'
@@ -145,7 +147,7 @@ import {
   isChildWorkflowRecord,
   type CompensationApi,
 } from './workflow-compensation.js'
-import { runVersionMismatchFallback } from './workflow-version-fallback.js'
+import { resolveVersionFallback } from './workflow-version-fallback.js'
 import {
   WorkflowRecovery,
   type ScheduledStep,
@@ -912,9 +914,7 @@ export abstract class PikkuWorkflowService implements WorkflowService {
           `Workflow graph '${name}': '${options.startNode}' is not a declared entry node`
         )
       }
-      if (graphEngine() === 'walker') {
-        await validateGraphStart(name, workflowMeta, wire, options?.startNode)
-      } else {
+      if (graphEngine() === 'runner') {
         const shouldInline =
           options?.inline || !getSingletonServices()?.queueService
         return runWorkflowGraph(
@@ -930,6 +930,7 @@ export abstract class PikkuWorkflowService implements WorkflowService {
           options?.runId
         )
       }
+      await validateGraphStart(name, workflowMeta, wire, options?.startNode)
     }
 
     const walkerGraph = workflowMeta.source === 'graph'
@@ -1216,9 +1217,18 @@ export abstract class PikkuWorkflowService implements WorkflowService {
       workflowMeta?.graphHash &&
       run.graphHash !== workflowMeta.graphHash
     ) {
-      await this.withReplayUnderRunLease(runId, () =>
-        runVersionMismatchFallback(this, run, workflowMeta, rpcService)
-      )
+      await this.withReplayUnderRunLease(runId, async () => {
+        const started = await resolveVersionFallback(this, run, workflowMeta)
+        if (!started) return
+        await runWorkflowPass(
+          this.passDeps(run, rpcService, false),
+          run,
+          started,
+          undefined,
+          pkgName,
+          this.metaPassBody(run, started, rpcService, pkgName)
+        )
+      })
       return
     }
 
@@ -1230,18 +1240,7 @@ export abstract class PikkuWorkflowService implements WorkflowService {
           workflowMeta,
           undefined,
           pkgName,
-          () =>
-            walkGraph(
-              {
-                service: this,
-                rpcService,
-                settleIfStopped: () => this.settleStoppedRun(runId, rpcService),
-                failOrUnwind: (error) =>
-                  this.failOrUnwind(run, error, rpcService),
-              },
-              run,
-              workflowMeta
-            )
+          this.metaPassBody(run, workflowMeta, rpcService, pkgName)
         )
       )
       return
@@ -1288,6 +1287,27 @@ export abstract class PikkuWorkflowService implements WorkflowService {
         dslPassBody(run, workflowMeta, pkgName)
       )
     )
+  }
+
+  /** What a pass runs for a definition held as meta: the graph walker, or the DSL interpreter on its compiled graph. */
+  private metaPassBody(
+    run: WorkflowRun,
+    meta: WorkflowRuntimeMeta,
+    rpcService: PikkuRPC,
+    pkgName: string | null
+  ): PassBody {
+    if (meta.source !== 'graph') return dslPassBody(run, meta, pkgName)
+    return () =>
+      walkGraph(
+        {
+          service: this,
+          rpcService,
+          settleIfStopped: () => this.settleStoppedRun(run.id, rpcService),
+          failOrUnwind: (error) => this.failOrUnwind(run, error, rpcService),
+        },
+        run,
+        meta
+      )
   }
 
   private passDeps(

@@ -462,4 +462,5 @@ export const workflowTestData: Record<string, any> = {
     email: 'newuser@test.com',
     name: 'New User',
   },
+  graphShipmentFanout: { orderId: 'order-1' },
 }

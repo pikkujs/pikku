@@ -42,7 +42,7 @@ const node = (nodeId: string, rest: Record<string, any> = {}) => ({
 
 beforeEach(() => setGraphEngine('walker'))
 afterEach(() => {
-  setGraphEngine('runner')
+  setGraphEngine('walker')
   while (cleanups.length) cleanups.pop()!()
   pikkuState(null, 'package', 'singletonServices', {
     logger: silentLogger,

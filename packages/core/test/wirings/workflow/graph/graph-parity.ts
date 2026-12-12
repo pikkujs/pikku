@@ -221,7 +221,7 @@ export async function runFixture(
     const snapshot = await snapshotOf(ws, runId, startError, calls)
     return { snapshot, jobsRun }
   } finally {
-    kit.setGraphEngine('runner')
+    kit.setGraphEngine('walker')
     while (touched.length) touched.pop()!()
   }
 }

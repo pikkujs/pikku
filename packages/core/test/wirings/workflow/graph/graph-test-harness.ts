@@ -172,7 +172,7 @@ export function onEachEngine(
   for (const engine of GRAPH_ENGINES) {
     describe(`${name} [${engine}]`, () => {
       beforeEach(() => setGraphEngine(engine))
-      after(() => setGraphEngine('runner'))
+      after(() => setGraphEngine('walker'))
       body(engine)
     })
   }
