@@ -867,7 +867,11 @@ export abstract class PikkuWorkflowService implements WorkflowService {
     }
     const extension = create(engine)
     this.runExtensions.push(extension)
-    this.runExtension = composeRunExtensions(this.runExtensions)
+    // One extension is used as it is, so getRunExtension() answers with it.
+    this.runExtension =
+      this.runExtensions.length === 1
+        ? extension
+        : composeRunExtensions(this.runExtensions)
     return extension
   }
 

@@ -1442,5 +1442,60 @@ export function graphToDslWorkflow(
       'a virtual user named in a step option is not kept on the node'
     )
   }
+  const harness = harnessRunName(graph)
+  if (harness !== undefined) return harnessWorkflowSource(graph, harness)
   return new Emitter(graph, options).emit()
+}
+
+/**
+ * The harness a `pikkuHarnessWorkflowFunc` graph runs: its one node is a
+ * `runHarness(name, data)` wireCall that returns.
+ */
+function harnessRunName(graph: SerializedWorkflowGraph): string | undefined {
+  const nodes = Object.values(graph.nodes) as Node[]
+  if (nodes.length !== 1) return undefined
+  const [node] = nodes
+  if (node.flow !== 'wireCall' || node.method !== 'runHarness') return undefined
+  const args: unknown[] = Array.isArray(node.args) ? node.args : []
+  const [name, input] = args
+  if (
+    typeof name !== 'string' ||
+    JSON.stringify(input) !== JSON.stringify(['data']) ||
+    node.returns !== true
+  ) {
+    throw new GraphToDslError(
+      'a runHarness call must be runHarness(name, data) and return its result'
+    )
+  }
+  return name
+}
+
+function harnessWorkflowSource(
+  graph: SerializedWorkflowGraph,
+  harness: string
+): string {
+  if (!isIdentifier(graph.name)) {
+    throw new GraphToDslError(
+      `the workflow name '${graph.name}' is not an identifier`
+    )
+  }
+  const config = [`  harness: ${quoteString(harness)},`]
+  for (const key of [
+    'title',
+    'description',
+    'tags',
+    'expose',
+    'auth',
+  ] as const) {
+    if (graph[key] !== undefined)
+      config.push(`  ${key}: ${printJsonValue(graph[key])},`)
+  }
+  return [
+    `import { pikkuHarnessWorkflowFunc } from '@pikku/harness'`,
+    '',
+    `export const ${graph.name} = pikkuHarnessWorkflowFunc({`,
+    ...config,
+    '})',
+    '',
+  ].join('\n')
 }
