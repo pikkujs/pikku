@@ -429,23 +429,32 @@ describe('pikku-workflow-service version mismatch fallback', () => {
         source: 'dsl',
         graphHash: oldHash,
         nodes: {
-          nodeA: { nodeId: 'nodeA', rpcName: 'doA' },
+          nodeA: { nodeId: 'nodeA', rpcName: 'doA', stepName: 'nodeA' },
         },
         entryNodeIds: ['nodeA'],
       },
       'dsl'
     )
+    pikkuState(null, 'function', 'meta')[workflowName] = {
+      pikkuFuncId: workflowName,
+      name: workflowName,
+      sessionless: true,
+      permissions: [],
+    } as any
+    pikkuState(null, 'function', 'functions').set(workflowName, {
+      func: async () => ({}),
+    } as any)
     const runId = await ws.createRun(workflowName, {}, false, oldHash, {
       type: 'test',
     })
 
-    await ws.runWorkflowJob(runId, {})
+    await ws.runWorkflowJob(runId, { rpcWithWire: async () => ({}) })
 
     const step = await ws.getStepState(runId, 'nodeA')
     const run = await ws.getRun(runId)
     assert.notEqual(step.stepId, '')
-    assert.equal(step.status, 'pending')
-    assert.equal(run?.status, 'running')
+    assert.equal(step.status, 'succeeded')
+    assert.equal(run?.status, 'completed')
 
     delete metaState[workflowName]
   })

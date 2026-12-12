@@ -1,22 +1,17 @@
-import type { PikkuRPC } from '../rpc/rpc-types.js'
-import { runFromMeta } from './graph/graph-runner.js'
 import type { PikkuWorkflowService } from './pikku-workflow-service.js'
-import type { WorkflowRun } from './workflow.types.js'
+import type { WorkflowRun, WorkflowRuntimeMeta } from './workflow.types.js'
 
 /**
- * Resume a run whose workflow changed since it started. A graph workflow
- * resumes from the version it started on; a complex one, whose inline steps
- * cannot be replayed against a different definition, fails.
+ * The definition a run whose workflow changed since it started resumes on, or
+ * undefined when the run was ended instead. A graph or DSL workflow resumes
+ * from the version it started on; a complex one, whose inline steps cannot be
+ * replayed against a different definition, fails.
  */
-export const runVersionMismatchFallback = async (
+export const resolveVersionFallback = async (
   service: PikkuWorkflowService,
   run: WorkflowRun,
-  currentMeta: { source: string },
-  rpcService: PikkuRPC
-): Promise<void> => {
-  // What can be resumed depends on the version the run started on, not on what
-  // the workflow has since become. The current source only stands in when that
-  // version was never stored.
+  currentMeta: { source: string }
+): Promise<WorkflowRuntimeMeta | undefined> => {
   const version = await service.getWorkflowVersion(run.workflow, run.graphHash!)
   const source = version?.source ?? currentMeta.source
 
@@ -26,7 +21,7 @@ export const runVersionMismatchFallback = async (
       stack: '',
       code: 'VERSION_CONFLICT',
     })
-    return
+    return undefined
   }
 
   if (!version) {
@@ -35,8 +30,17 @@ export const runVersionMismatchFallback = async (
       stack: '',
       code: 'VERSION_NOT_FOUND',
     })
-    return
+    return undefined
   }
 
-  await runFromMeta(service, run.id, version.graph, rpcService)
+  if (version.source === 'dsl' && !version.graph?.nodes) {
+    await service.updateRunStatus(run.id, 'failed', undefined, {
+      message: `Workflow '${run.workflow}' version '${run.graphHash}' has no compiled graph. A workflow that was not compiled cannot be resumed with changed definition.`,
+      stack: '',
+      code: 'VERSION_CONFLICT',
+    })
+    return undefined
+  }
+
+  return { ...version.graph, source: version.source }
 }
