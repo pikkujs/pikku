@@ -632,3 +632,105 @@ export const removeAuthTeamMember = async (
   })
   await syncTeamCount(ctx, teamId)
 }
+
+/**
+ * Deletes an organization with its members, teams, team memberships and
+ * invitations. Done through the adapter in dependency order: the plugin's own
+ * delete endpoint needs the owner's session.
+ */
+export const deleteAuthOrganization = async (
+  auth: AuthGetter,
+  organizationId: string
+): Promise<void> => {
+  const ctx = await context(auth)
+  await requireOrganization(ctx, organizationId)
+  const teams = await ctx.adapter.findMany({
+    model: 'team',
+    where: [{ field: 'organizationId', value: organizationId }],
+    limit: 100000,
+  })
+  if (teams.length) {
+    await ctx.adapter.deleteMany({
+      model: 'teamMember',
+      where: [
+        { field: 'teamId', operator: 'in', value: teams.map((t: any) => t.id) },
+      ],
+    })
+    await ctx.adapter.deleteMany({
+      model: 'team',
+      where: [{ field: 'organizationId', value: organizationId }],
+    })
+  }
+  for (const model of ['invitation', 'member']) {
+    await ctx.adapter.deleteMany({
+      model,
+      where: [{ field: 'organizationId', value: organizationId }],
+    })
+  }
+  await ctx.adapter.delete({
+    model: 'organization',
+    where: [{ field: 'id', value: organizationId }],
+  })
+}
+
+/**
+ * Adds a person straight to an organization, without an invitation: the same
+ * role and member-limit checks as an invitation, and an existing member is a
+ * conflict.
+ */
+export const addAuthOrganizationMember = async (
+  auth: AuthGetter,
+  {
+    organizationId,
+    userId,
+    role,
+  }: { organizationId: string; userId: string; role: string }
+): Promise<void> => {
+  const ctx = await context(auth)
+  assertRoles(ctx, role)
+  const organization = await requireOrganization(ctx, organizationId)
+  if (!(await ctx.internalAdapter.findUserById(userId))) {
+    throw new NotFoundError('User not found')
+  }
+  const members = await count(ctx, 'member', [
+    { field: 'organizationId', value: organizationId },
+  ])
+  if (
+    await count(ctx, 'member', [
+      { field: 'organizationId', value: organizationId },
+      { field: 'userId', value: userId },
+    ])
+  ) {
+    throw new ConflictError('That person is already a member')
+  }
+  const limit = await effectiveMemberLimit(ctx, organization)
+  if (members >= limit) {
+    throw new ConflictError(
+      `${organization.name} is full: it already has ${members} of ${limit} members`
+    )
+  }
+  await ctx.adapter.create({
+    model: 'member',
+    data: { organizationId, userId, role, createdAt: new Date() },
+  })
+}
+
+/** Deletes a team and its memberships. The people stay in the organization. */
+export const deleteAuthTeam = async (
+  auth: AuthGetter,
+  teamId: string
+): Promise<void> => {
+  const ctx = await context(auth)
+  requireTeams(ctx)
+  if (!(await one(ctx, 'team', 'id', teamId))) {
+    throw new NotFoundError('Team not found')
+  }
+  await ctx.adapter.deleteMany({
+    model: 'teamMember',
+    where: [{ field: 'teamId', value: teamId }],
+  })
+  await ctx.adapter.delete({
+    model: 'team',
+    where: [{ field: 'id', value: teamId }],
+  })
+}
