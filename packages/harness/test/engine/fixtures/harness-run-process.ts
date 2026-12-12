@@ -17,7 +17,7 @@ import { dirname, join } from 'node:path'
 import { pikkuHarness, pikkuHarnessGate } from '../../../src/index.js'
 import { InMemoryLeaseService } from '@pikku/core/services'
 import { pikkuState } from '@pikku/core/state'
-import { defineHarnessWorkflow } from '../harness-host.js'
+import { defineHarnessRunWorkflow } from '../harness-host.js'
 import {
   applyPikkuSchemas,
   KyselyWorkflowService,
@@ -161,15 +161,9 @@ pikkuState(null, 'package', 'singletonServices', {
   queueService: { add: async () => {} },
   workflowService: service,
 } as never)
-defineHarnessWorkflow(service, WORKFLOW, async (workflow, input: RunInput) => {
-  const tools = await workflow.do(
-    'Find the tools',
-    async () => ({
-      'fake-cli': FAKE_CLI,
-    }),
-    { retries: 0 }
-  )
-  return runHarness({
+defineHarnessRunWorkflow(service, WORKFLOW, 'restart', ({ input: raw }) => {
+  const input = raw as RunInput
+  return {
     worktree: input.worktree,
     base: 'main',
     changeId: input.changeId,
@@ -182,15 +176,14 @@ defineHarnessWorkflow(service, WORKFLOW, async (workflow, input: RunInput) => {
         ? { ask: { approvers: 'not-initiator' as const, expiry: '1d' } }
         : {}),
     },
-    tools,
+    tools: { 'fake-cli': FAKE_CLI },
     services: {},
     agent: ({ attempt }) => agent(input, attempt),
     markDone: async () => {
       const key = `done:${input.changeId}`
       if (!effects().includes(key)) record(key)
     },
-    workflow,
-  })
+  }
 })
 
 const NO_RPC = undefined as never

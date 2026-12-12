@@ -3,6 +3,7 @@ export {
   pikkuHarnessGate,
   pikkuHarnessGateAgent,
   pikkuHarnessReference,
+  pikkuHarnessWorkflowFunc,
 } from './harness.js'
 export type {
   HarnessAgentDeclaration,

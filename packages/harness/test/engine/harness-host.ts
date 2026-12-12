@@ -5,6 +5,11 @@ import {
   type WorkflowRunExtension,
 } from '@pikku/core/workflow'
 import type { HarnessWorkflowWire } from '../../src/engine/engine.js'
+import {
+  harnessRunExtension,
+  type HarnessRunRequest,
+  type HarnessRunSetup,
+} from '../../src/engine/host.js'
 
 /**
  * A harness run is a workflow whose graph is one `wireCall` to `runHarness`, a
@@ -74,6 +79,45 @@ export const defineHarnessWorkflow = (
       },
       out: { nodeId: 'out', flow: 'return', outputExpr: ['step', 'result'] },
     },
+  } as never
+  pikkuState(null, 'function', 'meta')[name] = {
+    name,
+    sessionless: true,
+    permissions: [],
+  } as never
+  addWorkflow(name, { func: async () => undefined } as never)
+}
+
+/**
+ * A workflow as the compiler writes a `pikkuHarnessWorkflowFunc`: one `wireCall`
+ * to `runHarness`, run through the real run extension, which takes what each run
+ * needs from `setup`.
+ */
+export const defineHarnessRunWorkflow = (
+  service: PikkuWorkflowService,
+  name: string,
+  harness: string,
+  setup: (request: HarnessRunRequest) => HarnessRunSetup
+): void => {
+  service.setRunExtension(harnessRunExtension(setup))
+  pikkuState(null, 'workflows', 'meta')[name] = {
+    name,
+    pikkuFuncId: name,
+    source: 'dsl',
+    auth: false,
+    wireMethods: ['runHarness'],
+    nodes: {
+      'Run the harness': {
+        nodeId: 'Run the harness',
+        flow: 'wireCall',
+        method: 'runHarness',
+        stepName: 'Run the harness',
+        args: [harness, ['data']],
+        returns: true,
+      },
+    },
+    entryNodeIds: ['Run the harness'],
+    graphHash: `${name}-hash`,
   } as never
   pikkuState(null, 'function', 'meta')[name] = {
     name,

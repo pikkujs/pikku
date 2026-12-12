@@ -8,8 +8,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { InMemoryWorkflowService } from '@pikku/core/services/in-memory-workflow'
 import { pikkuState } from '@pikku/core/state'
-import { addWorkflow } from '@pikku/core/workflow'
-import { HARNESS_RUN, runHarness } from '@pikku/harness/engine'
+import { HARNESS_RUN, harnessRunExtension } from '@pikku/harness/engine'
 import { verifierRunnableHarness } from './src/functions/build.harness.js'
 
 const out = join(process.cwd(), '.pikku')
@@ -97,93 +96,42 @@ test('the engine runs a declared harness as a workflow until its gates pass', as
     await commit('README.md')
     git('checkout', '-q', '-b', 'work')
 
+    // The workflow is the compiled one: `pikku` read `pikkuHarnessWorkflowFunc`
+    // into a graph of one call to `runHarness`, and the bootstrap registers it.
+    await import('./.pikku/pikku-bootstrap.gen.js')
     const name = 'verifierHarnessRun'
     const service = new InMemoryWorkflowService()
     pikkuState(null, 'package', 'singletonServices', {
       logger: { error() {}, info() {}, warn() {}, debug() {} },
       workflowService: service,
     } as never)
-    // A harness run is a workflow whose graph is one call to `runBody`, a wire
-    // method this run extension provides: the harness's steps are closures, which
-    // a workflow's own wire does not take, so the extension records them as inline
-    // steps of the run.
     const reviews: string[] = []
     let done = 0
     service.setRunExtension(
-      (engine) =>
-        ({
-          attachRunContext: async () => {},
-          detachRunContext: () => {},
-          decorateRunWire: () => {},
-          decorateWorkflowWire: (workflowWire: any, context: any) => {
-            workflowWire.runBody = () =>
-              runHarness({
-                worktree,
-                base: 'main',
-                harness: verifierRunnableHarness,
-                services: {},
-                workflow: {
-                  getRun: workflowWire.getRun,
-                  approval: workflowWire.approval,
-                  do: async (
-                    stepName: string,
-                    fn: () => unknown,
-                    options: unknown
-                  ) => {
-                    engine.verifyStepName(stepName)
-                    return engine.inlineStep(
-                      context.runId,
-                      stepName,
-                      fn,
-                      options
-                    )
-                  },
-                },
-                agent: async ({ attempt }) => {
-                  await commit(`attempt-${attempt}`)
-                  return { outcome: 'done' }
-                },
-                gateAgent: async (reviewer, { attempt }) => {
-                  reviews.push(reviewer.name)
-                  return attempt === 1
-                    ? [{ severity: reviewer.failOn, message: 'dead code' }]
-                    : []
-                },
-                markDone: async () => {
-                  done++
-                },
-              })
-            return { methods: ['runBody'] }
+      harnessRunExtension(({ harness, input }) => {
+        assert.equal(harness, 'verifierRunnableHarness')
+        assert.deepEqual(input, {})
+        return {
+          worktree,
+          base: 'main',
+          harness: verifierRunnableHarness,
+          services: {},
+          agent: async ({ attempt }) => {
+            await commit(`attempt-${attempt}`)
+            return { outcome: 'done' }
           },
-          onBeforeRunFunc: async () => {},
-          onAfterRunFunc: async () => {},
-        }) as never
+          gateAgent: async (reviewer, { attempt }) => {
+            reviews.push(reviewer.name)
+            return attempt === 1
+              ? [{ severity: reviewer.failOn, message: 'dead code' }]
+              : []
+          },
+          markDone: async () => {
+            done++
+          },
+        }
+      })
     )
-    pikkuState(null, 'workflows', 'meta')[name] = {
-      name,
-      pikkuFuncId: name,
-      source: 'dsl',
-      graphHash: `${name}-hash`,
-      wireMethods: ['runBody'],
-      entryNodeIds: ['run'],
-      nodes: {
-        run: {
-          nodeId: 'run',
-          flow: 'wireCall',
-          method: 'runBody',
-          args: [],
-          outputVar: 'result',
-          next: 'out',
-        },
-        out: { nodeId: 'out', flow: 'return', outputExpr: ['step', 'result'] },
-      },
-    } as never
-    pikkuState(null, 'function', 'meta')[name] = {
-      name,
-      sessionless: true,
-      permissions: [],
-    } as never
-    addWorkflow(name, { func: async () => undefined } as never)
     let runId = ''
     await service.startWorkflow(
       name,
