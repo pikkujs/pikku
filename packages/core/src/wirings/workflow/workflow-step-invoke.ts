@@ -1,0 +1,229 @@
+import { assertRunSessionStore } from './workflow-graph-session.js'
+import { buildWorkflowStepWire } from './workflow-wire.js'
+import { RPCNotFoundError } from '../rpc/rpc-runner.js'
+import { getSingletonServices } from '../../pikku-state.js'
+import { runTraceWire } from './workflow-run-trace.js'
+import { resolveWorkflowMeta } from './workflow-meta-resolver.js'
+import {
+  ChildWorkflowStartedException,
+  executeGraphStep,
+  stripInstanceOrdinal,
+} from './graph/graph-runner.js'
+import {
+  runInlineChildStep,
+  startQueuedChildStep,
+} from './workflow-child-step.js'
+import { compensatingForStep } from './workflow-compensation.js'
+import {
+  DEFAULT_STEP_RETRIES,
+  forwardStepName,
+  isCompensationStepName,
+} from './workflow-constants.js'
+import type { PikkuRPC } from '../rpc/rpc-types.js'
+import type { PikkuWorkflowService } from './pikku-workflow-service.js'
+import type { CompensatingFor } from './dsl/workflow-dsl.types.js'
+import type {
+  StepState,
+  WorkflowRun,
+  WorkflowStepOptions,
+} from './workflow.types.js'
+
+type StepInvoker = Pick<
+  PikkuWorkflowService,
+  | 'getRun'
+  | 'getRunIdentity'
+  | 'getStepState'
+  | 'createWorkflowWire'
+  | 'startWorkflow'
+  | 'setStepChildRunId'
+>
+
+export const invokeStepRpc = async (
+  service: StepInvoker,
+  runId: string,
+  stepName: string,
+  stepState: StepState,
+  rpcName: string,
+  data: any,
+  rpcService: PikkuRPC,
+  knownRun?: WorkflowRun | null,
+  compensatingFor?: CompensatingFor
+): Promise<any> => {
+  const run = knownRun ?? (await service.getRunIdentity(runId))
+  assertRunSessionStore(run?.wire?.pikkuUserId)
+  return rpcService.rpcWithWire(rpcName, data, {
+    ...runTraceWire(run?.wire?.traceparent, {
+      runId,
+      stepId: stepState.stepId,
+    }),
+    ...(run?.wire?.pikkuUserId ? { pikkuUserId: run.wire.pikkuUserId } : {}),
+    ...(compensatingFor
+      ? {
+          workflow: {
+            ...service.createWorkflowWire(
+              run?.workflow ?? '',
+              runId,
+              rpcService
+            ),
+            compensatingFor,
+          },
+        }
+      : {}),
+    workflowStep: buildWorkflowStepWire(runId, stepName, stepState),
+  })
+}
+
+export const graphNodeIdForStep = (
+  nodes: Record<string, unknown> | undefined,
+  stepName: string
+): string | undefined => {
+  if (!nodes) return undefined
+  if (stepName in nodes) return stepName
+  const base = stripInstanceOrdinal(stepName)
+  return base !== stepName && base in nodes ? base : undefined
+}
+
+/** Run a queued step's work: a graph node, a child workflow, or a plain RPC. */
+export const runQueuedStep = async (
+  service: PikkuWorkflowService,
+  runId: string,
+  stepName: string,
+  stepState: StepState,
+  rpcName: string,
+  data: any,
+  rpcService: PikkuRPC,
+  run: WorkflowRun
+): Promise<any> => {
+  const workflowMeta = resolveWorkflowMeta(run.workflow)?.meta
+  const graphNodeId =
+    workflowMeta?.source === 'graph'
+      ? graphNodeIdForStep(workflowMeta.nodes, stepName)
+      : undefined
+  if (graphNodeId) {
+    return executeGraphStep(
+      service,
+      rpcService,
+      runId,
+      stepState.stepId,
+      graphNodeId,
+      workflowMeta!.nodes![graphNodeId].rpcName,
+      data,
+      run.workflow
+    )
+  }
+  if (resolveWorkflowMeta(rpcName)) {
+    return startQueuedChildStep(
+      {
+        startWorkflow: (...args) => service.startWorkflow(...args),
+        setStepChildRunId: (...args) => service.setStepChildRunId(...args),
+        getRun: (id) => service.getRun(id),
+      },
+      runId,
+      stepState.stepId,
+      rpcName,
+      data,
+      rpcService,
+      run.wire
+    )
+  }
+  return invokeStepRpc(
+    service,
+    runId,
+    stepName,
+    stepState,
+    rpcName,
+    data,
+    rpcService,
+    run,
+    isCompensationStepName(stepName)
+      ? compensatingForStep({
+          ...(await service.getStepState(runId, forwardStepName(stepName))),
+          stepName: forwardStepName(stepName),
+        })
+      : undefined
+  )
+}
+
+/** Run one attempt of a step in this process. */
+export const runInlineStepAttempt = async (
+  service: StepInvoker,
+  awaitChildRun: (childRunId: string) => Promise<WorkflowRun>,
+  runId: string,
+  stepName: string,
+  stepState: StepState,
+  rpcName: string,
+  data: any,
+  rpcService: PikkuRPC,
+  stepOptions: WorkflowStepOptions
+): Promise<any> => {
+  if (stepOptions.virtualUser) {
+    return stepOptions.virtualUser.invoke(rpcName, data)
+  }
+  if (resolveWorkflowMeta(rpcName)) {
+    return runInlineChildStep(
+      {
+        startWorkflow: (...args) => service.startWorkflow(...args),
+        setStepChildRunId: (...args) => service.setStepChildRunId(...args),
+        awaitRunEnd: awaitChildRun,
+      },
+      runId,
+      stepState.stepId,
+      rpcName,
+      data,
+      rpcService,
+      (await service.getRunIdentity(runId))?.wire
+    )
+  }
+  return invokeStepRpc(
+    service,
+    runId,
+    stepName,
+    stepState,
+    rpcName,
+    data,
+    rpcService
+  )
+}
+
+type StepFailureHost = Pick<
+  PikkuWorkflowService,
+  'refreshStepLease' | 'setStepError' | 'updateRunStatus' | 'resumeWorkflow'
+>
+
+/** Record a queued step's failure; rethrows unless the step is parked or suspended. */
+export const settleQueuedStepFailure = async (
+  service: StepFailureHost,
+  error: any,
+  runId: string,
+  stepName: string,
+  rpcName: string,
+  stepState: StepState,
+  attempt: number,
+  stopLeaseRefresh: () => Promise<void>
+): Promise<void> => {
+  if (error instanceof ChildWorkflowStartedException) {
+    await stopLeaseRefresh()
+    await service.refreshStepLease(stepState.stepId, null, attempt)
+    getSingletonServices()?.logger?.debug(
+      `Workflow step '${stepName}': child workflow ${error.childRunId} started, waiting for completion`
+    )
+    return
+  }
+
+  await service.setStepError(stepState.stepId, error, attempt)
+
+  if (error instanceof RPCNotFoundError) {
+    await service.updateRunStatus(runId, 'suspended', undefined, {
+      message: `RPC '${rpcName}' not found. Deploy the missing function and resume.`,
+      code: 'RPC_NOT_FOUND',
+    })
+    return
+  }
+
+  const maxAttempts = (stepState.retries ?? DEFAULT_STEP_RETRIES) + 1
+  if (stepState.attemptCount >= maxAttempts) {
+    await service.resumeWorkflow(runId)
+  }
+
+  throw error
+}

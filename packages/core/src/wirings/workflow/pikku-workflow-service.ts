@@ -1,7 +1,6 @@
 import { getSingletonServices, pikkuState } from '../../pikku-state.js'
-import { assertRunSessionStore } from './workflow-graph-session.js'
 import { getDurationInMilliseconds } from '../../time-utils.js'
-import { buildWorkflowStepWire, buildWorkflowWire } from './workflow-wire.js'
+import { buildWorkflowWire } from './workflow-wire.js'
 import type { CoreUserSession } from '../../types/core.types.js'
 import type { SerializedError } from '../../errors/serialized-error.js'
 import type {
@@ -27,13 +26,7 @@ import type {
   WorkflowServiceConfig,
   WorkflowStepOptions,
 } from './workflow.types.js'
-import {
-  ChildWorkflowStartedException,
-  continueGraph,
-  executeGraphStep,
-  runWorkflowGraph,
-  stripInstanceOrdinal,
-} from './graph/graph-runner.js'
+import { continueGraph, runWorkflowGraph } from './graph/graph-runner.js'
 import type { WorkflowService } from '../../services/workflow-service.js'
 import type { VirtualUserClients } from '../../services/virtual-users-service.js'
 import { isExpectedError } from '../../errors/error-handler.js'
@@ -56,8 +49,6 @@ import {
   WORKFLOW_POLL_MIN_MS,
   WORKFLOW_TERMINAL_STATES,
   NO_COMPENSATE_STATE_PREFIX,
-  forwardStepName,
-  isCompensationStepName,
   isRunSettled,
   isRunStopped,
 } from './workflow-constants.js'
@@ -123,17 +114,18 @@ import {
 } from './workflow-step-lease.js'
 import { runInlineRetryLoop } from './workflow-step-retry.js'
 import {
-  runInlineChildStep,
-  startQueuedChildStep,
-} from './workflow-child-step.js'
+  invokeStepRpc,
+  runInlineStepAttempt,
+  settleQueuedStepFailure,
+  runQueuedStep,
+} from './workflow-step-invoke.js'
 import { runDslWorkflowPass } from './workflow-dsl-pass.js'
-import { runLogger, runTraceWire, withRunTrace } from './workflow-run-trace.js'
+import { runLogger, withRunTrace } from './workflow-run-trace.js'
 import {
   childRunFailure,
   settleStoppedRun,
   failRunOrUnwind,
   isUnwound,
-  compensatingForStep,
   cancelAndUnwind,
   createUnwindHost,
   driveUnwind,
@@ -141,7 +133,6 @@ import {
   isChildWorkflowRecord,
   type CompensationApi,
 } from './workflow-compensation.js'
-import type { CompensatingFor } from './dsl/workflow-dsl.types.js'
 import { runVersionMismatchFallback } from './workflow-version-fallback.js'
 import {
   WorkflowRecovery,
@@ -1366,102 +1357,31 @@ export abstract class PikkuWorkflowService implements WorkflowService {
         throw new Error(`Workflow run not found: ${runId}`)
       }
 
-      const workflowMeta = resolveWorkflowMeta(run.workflow)?.meta
-
-      const isGraphWorkflow = workflowMeta?.source === 'graph'
-      let graphNodeId: string | undefined
-      if (isGraphWorkflow && workflowMeta?.nodes) {
-        if (stepName in workflowMeta.nodes) {
-          graphNodeId = stepName
-        } else {
-          const base = stripInstanceOrdinal(stepName)
-          if (base !== stepName && base in workflowMeta.nodes)
-            graphNodeId = base
-        }
-      }
-      if (graphNodeId) {
-        result = await executeGraphStep(
-          this,
-          rpcService,
-          runId,
-          stepState.stepId,
-          graphNodeId,
-          workflowMeta!.nodes![graphNodeId].rpcName,
-          data,
-          run.workflow
-        )
-      } else {
-        if (resolveWorkflowMeta(rpcName)) {
-          result = await startQueuedChildStep(
-            {
-              startWorkflow: (...args) => this.startWorkflow(...args),
-              setStepChildRunId: (...args) => this.setStepChildRunId(...args),
-              getRun: (id) => this.getRun(id),
-            },
-            runId,
-            stepState.stepId,
-            rpcName,
-            data,
-            rpcService,
-            run.wire
-          )
-        } else {
-          result = await this.invokeStepRpc(
-            runId,
-            stepName,
-            stepState,
-            rpcName,
-            data,
-            rpcService,
-            run,
-            isCompensationStepName(stepName)
-              ? compensatingForStep({
-                  ...(await this.getStepState(
-                    runId,
-                    forwardStepName(stepName)
-                  )),
-                  stepName: forwardStepName(stepName),
-                })
-              : undefined
-          )
-        }
-      }
+      result = await runQueuedStep(
+        this,
+        runId,
+        stepName,
+        stepState,
+        rpcName,
+        data,
+        rpcService,
+        run
+      )
 
       await this.setStepResult(stepState.stepId, result, attempt)
 
       await this.resumeWorkflow(runId)
     } catch (error: any) {
-      if (error instanceof ChildWorkflowStartedException) {
-        // The step stays `running` with no worker on it, which is not the same
-        // as abandoned: the child run is what completes it. Releasing the lease
-        // says so, once no renewal in flight can undo it.
-        await stopLeaseRefresh()
-        await this.refreshStepLease(stepState.stepId, null, attempt)
-        this.logger?.debug(
-          `Workflow step '${stepName}': child workflow ${error.childRunId} started, waiting for completion`
-        )
-        return
-      }
-
-      if (error instanceof RPCNotFoundError) {
-        await this.setStepError(stepState.stepId, error, attempt)
-        await this.updateRunStatus(runId, 'suspended', undefined, {
-          message: `RPC '${rpcName}' not found. Deploy the missing function and resume.`,
-          code: 'RPC_NOT_FOUND',
-        })
-        return
-      }
-
-      await this.setStepError(stepState.stepId, error, attempt)
-
-      const maxAttempts = (stepState.retries ?? DEFAULT_STEP_RETRIES) + 1
-      const retriesExhausted = stepState.attemptCount >= maxAttempts
-
-      if (retriesExhausted) {
-        await this.resumeWorkflow(runId)
-      }
-
-      throw error
+      await settleQueuedStepFailure(
+        this,
+        error,
+        runId,
+        stepName,
+        rpcName,
+        stepState,
+        attempt,
+        stopLeaseRefresh
+      )
     } finally {
       await stopLeaseRefresh()
     }
@@ -1519,40 +1439,6 @@ export abstract class PikkuWorkflowService implements WorkflowService {
 
       throw error
     }
-  }
-
-  private async invokeStepRpc(
-    runId: string,
-    stepName: string,
-    stepState: StepState,
-    rpcName: string,
-    data: any,
-    rpcService: PikkuRPC,
-    knownRun?: WorkflowRun | null,
-    compensatingFor?: CompensatingFor
-  ): Promise<any> {
-    const run = knownRun ?? (await this.getRunIdentity(runId))
-    assertRunSessionStore(run?.wire?.pikkuUserId)
-    return rpcService.rpcWithWire(rpcName, data, {
-      ...runTraceWire(run?.wire?.traceparent, {
-        runId,
-        stepId: stepState.stepId,
-      }),
-      ...(run?.wire?.pikkuUserId ? { pikkuUserId: run.wire.pikkuUserId } : {}),
-      ...(compensatingFor
-        ? {
-            workflow: {
-              ...this.createWorkflowWire(
-                run?.workflow ?? '',
-                runId,
-                rpcService
-              ),
-              compensatingFor,
-            },
-          }
-        : {}),
-      workflowStep: buildWorkflowStepWire(runId, stepName, stepState),
-    })
   }
 
   private async rpcStep(
@@ -1644,33 +1530,16 @@ export abstract class PikkuWorkflowService implements WorkflowService {
       retries,
       retryDelay,
       async (currentStepState) => {
-        if (resolvedStepOptions.virtualUser) {
-          return resolvedStepOptions.virtualUser.invoke(rpcName, data)
-        }
-        if (resolveWorkflowMeta(rpcName)) {
-          return runInlineChildStep(
-            {
-              startWorkflow: (...args) => this.startWorkflow(...args),
-              setStepChildRunId: (...args) => this.setStepChildRunId(...args),
-              awaitRunEnd: (id) =>
-                this.awaitRunEnd(id, WORKFLOW_CHILD_POLL_MAX_MS),
-            },
-            runId,
-            currentStepState.stepId,
-            rpcName,
-            data,
-            rpcService,
-            (await this.getRunIdentity(runId))?.wire
-          )
-        }
-
-        return this.invokeStepRpc(
+        return runInlineStepAttempt(
+          this,
+          (id) => this.awaitRunEnd(id, WORKFLOW_CHILD_POLL_MAX_MS),
           runId,
           stepName,
           currentStepState,
           rpcName,
           data,
-          rpcService
+          rpcService,
+          resolvedStepOptions
         )
       },
       async (error) => {
@@ -1914,7 +1783,8 @@ export abstract class PikkuWorkflowService implements WorkflowService {
       setStepError: (id, error) => this.setStepError(id, error),
       runInline: (...args) => runInlineRetryLoop(this, ...args),
       invoke: (runId, stepName, step, rpcName, data, compensatingFor) =>
-        this.invokeStepRpc(
+        invokeStepRpc(
+          this,
           runId,
           stepName,
           step,
