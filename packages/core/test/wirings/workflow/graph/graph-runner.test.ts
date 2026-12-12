@@ -2,18 +2,20 @@ import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 
 import { InMemoryWorkflowService } from '../../../../src/wirings/workflow/in-memory-workflow-service.js'
-import {
-  continueGraph,
-  executeGraphStep,
-  runWorkflowGraph,
-} from '../../../../src/wirings/workflow/graph/graph-runner.js'
+import { startInline } from './graph-test-harness.js'
 import type { WorkflowRuntimeMeta } from '../../../../src/wirings/workflow/workflow.types.js'
 import { pikkuState } from '../../../../src/pikku-state.js'
 import { RPCNotFoundError } from '../../../../src/wirings/rpc/rpc-runner.js'
 import { DEFAULT_STEP_RETRIES } from '../../../../src/wirings/workflow/workflow-constants.js'
 
-describe('graph-runner bugs', () => {
-  test('continueGraph should NOT mark workflow completed while nodes are still running', async () => {
+const registerMeta = (meta: WorkflowRuntimeMeta) => {
+  pikkuState(null, 'workflows', 'meta')[meta.name] = meta
+}
+
+const noRpc = { rpcWithWire: async () => ({}) } as any
+
+describe('graph runs through the public entry points', () => {
+  test('an orchestrator pass should NOT mark workflow completed while nodes are still running', async () => {
     const ws = new InMemoryWorkflowService()
 
     const meta: WorkflowRuntimeMeta = {
@@ -28,6 +30,8 @@ describe('graph-runner bugs', () => {
         b: { nodeId: 'b', rpcName: 'doB' },
       },
     }
+
+    registerMeta(meta)
 
     const runId = await ws.createRun(
       'testPrematureCompletion',
@@ -44,7 +48,7 @@ describe('graph-runner bugs', () => {
     const stepB = await ws.insertStepState(runId, 'b', 'doB', {})
     await ws.setStepRunning(stepB.stepId)
 
-    await continueGraph(ws, runId, 'testPrematureCompletion', meta)
+    await ws.orchestrateWorkflow(runId, noRpc)
 
     const run = await ws.getRun(runId)
     assert.notEqual(
@@ -129,7 +133,7 @@ describe('graph-runner bugs', () => {
     delete metaState['testStartNodeAllowed']
   })
 
-  test('runWorkflowGraph should throw and not create a run for unknown input refs', async () => {
+  test('starting a graph should throw and not create a run for unknown input refs', async () => {
     const ws = new InMemoryWorkflowService()
 
     const metaState = pikkuState(null, 'workflows', 'meta')
@@ -149,7 +153,7 @@ describe('graph-runner bugs', () => {
       },
     }
 
-    await assert.rejects(() => runWorkflowGraph(ws, 'testOrphanedRun', {}), {
+    await assert.rejects(() => startInline(ws, 'testOrphanedRun', {}, noRpc), {
       message: /references unknown node 'someOtherNode' in input/,
     })
 
@@ -163,7 +167,7 @@ describe('graph-runner bugs', () => {
     delete metaState['testOrphanedRun']
   })
 
-  test('runWorkflowGraph should throw and not create a run for unknown next targets', async () => {
+  test('starting a graph should throw and not create a run for unknown next targets', async () => {
     const ws = new InMemoryWorkflowService()
 
     const metaState = pikkuState(null, 'workflows', 'meta')
@@ -180,7 +184,7 @@ describe('graph-runner bugs', () => {
     }
 
     await assert.rejects(
-      () => runWorkflowGraph(ws, 'testUnknownNextTarget', {}),
+      () => startInline(ws, 'testUnknownNextTarget', {}, noRpc),
       {
         message: /routes to unknown node 'missingNode'/,
       }
@@ -196,7 +200,7 @@ describe('graph-runner bugs', () => {
     delete metaState['testUnknownNextTarget']
   })
 
-  test('continueGraph should throw for ambiguous template step remapping', async () => {
+  test('an orchestrator pass should throw for ambiguous template step remapping', async () => {
     const ws = new InMemoryWorkflowService()
 
     const meta: WorkflowRuntimeMeta = {
@@ -213,6 +217,8 @@ describe('graph-runner bugs', () => {
       },
     }
 
+    registerMeta(meta)
+
     const runId = await ws.createRun(
       'testAmbiguousTemplateStepRemap',
       {},
@@ -225,15 +231,12 @@ describe('graph-runner bugs', () => {
     await ws.setStepRunning(step.stepId)
     await ws.setStepResult(step.stepId, { ok: true })
 
-    await assert.rejects(
-      () => continueGraph(ws, runId, 'testAmbiguousTemplateStepRemap', meta),
-      {
-        message: /ambiguous template node match for 'task-123'/i,
-      }
-    )
+    await assert.rejects(() => ws.orchestrateWorkflow(runId, noRpc), {
+      message: /ambiguous template node match for 'task-123'/i,
+    })
   })
 
-  test('continueGraph should throw for ambiguous template branch key remapping', async () => {
+  test('an orchestrator pass should throw for ambiguous template branch key remapping', async () => {
     const ws = new InMemoryWorkflowService()
 
     const meta: WorkflowRuntimeMeta = {
@@ -253,6 +256,8 @@ describe('graph-runner bugs', () => {
       },
     }
 
+    registerMeta(meta)
+
     const runId = await ws.createRun(
       'testAmbiguousTemplateBranchRemap',
       {},
@@ -264,15 +269,12 @@ describe('graph-runner bugs', () => {
     const step = await ws.insertStepState(runId, 'branch-1', 'doBranch', {})
     await ws.setBranchTaken(step.stepId, 'next')
 
-    await assert.rejects(
-      () => continueGraph(ws, runId, 'testAmbiguousTemplateBranchRemap', meta),
-      {
-        message: /ambiguous template branch key match for 'branch-1'/i,
-      }
-    )
+    await assert.rejects(() => ws.orchestrateWorkflow(runId, noRpc), {
+      message: /ambiguous template branch key match for 'branch-1'/i,
+    })
   })
 
-  test('continueGraph should queue converging next node only once', async () => {
+  test('an orchestrator pass should queue converging next node only once', async () => {
     const ws = new InMemoryWorkflowService()
     const queuedNodes: string[] = []
 
@@ -300,6 +302,8 @@ describe('graph-runner bugs', () => {
       },
     }
 
+    registerMeta(meta)
+
     const runId = await ws.createRun(
       'testConvergingNextNode',
       {},
@@ -316,12 +320,12 @@ describe('graph-runner bugs', () => {
     await ws.setStepRunning(stepB.stepId)
     await ws.setStepResult(stepB.stepId, { ok: true })
 
-    await continueGraph(ws, runId, 'testConvergingNextNode', meta)
+    await ws.orchestrateWorkflow(runId, noRpc)
 
     assert.deepEqual(queuedNodes, ['c'])
   })
 
-  test('continueGraph revisits a cyclic node and records the walked path via fromStepName', async () => {
+  test('an orchestrator pass revisits a cyclic node and records the walked path via fromStepName', async () => {
     const ws = new InMemoryWorkflowService()
     const queued: Array<{ stepName: string; fromStepName?: string }> = []
 
@@ -353,6 +357,8 @@ describe('graph-runner bugs', () => {
       },
     }
 
+    registerMeta(meta)
+
     const runId = await ws.createRun(
       'testCyclicGraph',
       {},
@@ -368,10 +374,10 @@ describe('graph-runner bugs', () => {
       await ws.setStepRunning(step.stepId)
       if (branch) await ws.setBranchTaken(step.stepId, branch)
       await ws.setStepResult(step.stepId, { ok: true })
-      await continueGraph(ws, runId, 'testCyclicGraph', meta)
+      await ws.orchestrateWorkflow(runId, noRpc)
     }
 
-    await continueGraph(ws, runId, 'testCyclicGraph', meta)
+    await ws.orchestrateWorkflow(runId, noRpc)
     await advance('start')
     await advance('a', 'retry')
     await advance('b')
@@ -432,12 +438,11 @@ describe('graph-runner bugs', () => {
       },
     }
 
-    await runWorkflowGraph(
+    await startInline(
       ws,
       'testInlineConvergingSingleExecution',
       {},
-      mockRpcService,
-      true
+      mockRpcService
     )
 
     assert.equal(cCalls, 1)
@@ -472,12 +477,11 @@ describe('graph-runner bugs', () => {
 
     let runId: string | undefined
     try {
-      const result = await runWorkflowGraph(
+      const result = await startInline(
         ws,
         'testInlineFailure',
         {},
-        mockRpcService,
-        true
+        mockRpcService
       )
       runId = result.runId
     } catch {
@@ -536,12 +540,11 @@ describe('graph-runner bugs', () => {
       },
     }
 
-    const { runId } = await runWorkflowGraph(
+    const { runId } = await startInline(
       ws,
       'testInlineCyclic',
       {},
-      mockRpcService,
-      true
+      mockRpcService
     )
 
     const run = await ws.getRun(runId)
@@ -640,12 +643,11 @@ describe('graph-runner bugs', () => {
       },
     }
 
-    const { runId } = await runWorkflowGraph(
+    const { runId } = await startInline(
       ws,
       'testInlineRpcMissing',
       {},
-      rpcService,
-      true
+      rpcService
     )
 
     const step = await ws.getStepState(runId, 'a')
@@ -695,7 +697,7 @@ describe('graph-runner bugs', () => {
       },
     }
 
-    await runWorkflowGraph(ws, 'testInlineMetaGraph', {}, mockRpcService, true)
+    await startInline(ws, 'testInlineMetaGraph', {}, mockRpcService)
 
     assert.equal(executed, true, 'RPC should have been executed inline')
     assert.equal(queued, false, 'nothing should have been queued')
@@ -703,7 +705,7 @@ describe('graph-runner bugs', () => {
     delete metaState['testInlineMetaGraph']
   })
 
-  test('executeGraphStep dispatches an agent-name node via the agent-run path and returns its result', async () => {
+  test('executeWorkflowStep dispatches an agent-name node via the agent-run path and records its result', async () => {
     const ws = new InMemoryWorkflowService()
 
     const agentsMeta = pikkuState(null, 'agent', 'agentsMeta')
@@ -735,7 +737,7 @@ describe('graph-runner bugs', () => {
       { type: 'test' }
     )
     const agentInput = { message: 'hi', threadId: 't', resourceId: 'r' }
-    const step = await ws.insertStepState(runId, 'a', 'summarize', agentInput)
+    await ws.insertStepState(runId, 'a', 'summarize', agentInput)
 
     let agentRunCall: { name: string; input: any } | null = null
     const rpcService = {
@@ -754,17 +756,15 @@ describe('graph-runner bugs', () => {
       },
     }
 
-    const result = await executeGraphStep(
-      ws,
-      rpcService,
+    await ws.executeWorkflowStep(
       runId,
-      step.stepId,
       'a',
       'summarize',
       agentInput,
-      'testAgentNode'
+      rpcService as any
     )
 
+    const result = (await ws.getStepState(runId, 'a')).result
     assert.deepEqual(result, { summary: 'done' })
     assert.deepEqual(agentRunCall, { name: 'summarize', input: agentInput })
 
@@ -823,12 +823,11 @@ describe('graph-runner bugs', () => {
       },
     }
 
-    const { runId } = await runWorkflowGraph(
+    const { runId } = await startInline(
       ws,
       'testInlineAgentNode',
       { message: 'x', threadId: 't', resourceId: 'r' },
-      rpcService,
-      true
+      rpcService
     )
 
     const run = await ws.getRun(runId)
@@ -839,7 +838,7 @@ describe('graph-runner bugs', () => {
     delete agentsMeta['classifier']
   })
 
-  test('queueGraphNode forwards node retries to queue attempts and backoff', async () => {
+  test('a queued graph start forwards node retries to queue attempts and backoff', async () => {
     const ws = new InMemoryWorkflowService()
     const enqueued: Array<{ queueName: string; data: any; options: any }> = []
 
@@ -880,16 +879,15 @@ describe('graph-runner bugs', () => {
       },
     }
 
-    const { runId } = await runWorkflowGraph(
-      ws,
-      'testRetries',
-      {},
-      { rpcWithWire: async () => ({}) },
-      false,
-      undefined,
-      undefined,
-      meta
-    )
+    const metaState = pikkuState(null, 'workflows', 'meta')
+    metaState['testRetries'] = meta
+    const startQueued = (name: string, startNode?: string) =>
+      ws.startWorkflow(name, {}, { type: 'test' }, noRpc, {
+        inline: false,
+        startNode,
+      })
+
+    const { runId } = await startQueued('testRetries')
 
     const aJob = enqueued.find((e) => e.data?.stepName === 'a')
     assert.ok(aJob, 'node a should have been enqueued')
@@ -905,32 +903,14 @@ describe('graph-runner bugs', () => {
     assert.equal(stepStateA.retryDelay, 250)
 
     enqueued.length = 0
-    await runWorkflowGraph(
-      ws,
-      'testRetries',
-      {},
-      { rpcWithWire: async () => ({}) },
-      false,
-      'b',
-      undefined,
-      meta
-    )
+    await startQueued('testRetries', 'b')
     const bJob = enqueued.find((e) => e.data?.stepName === 'b')
     assert.ok(bJob, 'node b should have been enqueued')
     assert.equal(bJob!.options?.attempts, 3, 'retries=2 → attempts=3')
     assert.equal(bJob!.options?.backoff, 'exponential')
 
     enqueued.length = 0
-    await runWorkflowGraph(
-      ws,
-      'testRetries',
-      {},
-      { rpcWithWire: async () => ({}) },
-      false,
-      'c',
-      undefined,
-      meta
-    )
+    await startQueued('testRetries', 'c')
     const cJob = enqueued.find((e) => e.data?.stepName === 'c')
     assert.ok(cJob, 'node c should have been enqueued')
     assert.equal(
@@ -943,6 +923,7 @@ describe('graph-runner bugs', () => {
       'exponential',
       'default retries get exponential backoff so they ride out transient outages'
     )
+    delete metaState['testRetries']
   })
 
   test('$item refs pass through resolveSerializedInput unresolved so a fanout node can bind them per-item', async () => {
@@ -982,12 +963,11 @@ describe('graph-runner bugs', () => {
       },
     } as unknown as WorkflowRuntimeMeta
 
-    await runWorkflowGraph(
+    await startInline(
       ws,
       'testItemPassthrough',
       { campaign: 'launch' },
-      mockRpcService,
-      true
+      mockRpcService
     )
 
     assert.deepEqual(

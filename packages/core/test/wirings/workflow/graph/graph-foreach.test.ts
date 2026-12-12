@@ -2,7 +2,7 @@ import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 
 import { InMemoryWorkflowService } from '../../../../src/wirings/workflow/in-memory-workflow-service.js'
-import { runWorkflowGraph } from '../../../../src/wirings/workflow/graph/graph-runner.js'
+import { startInline } from './graph-test-harness.js'
 import { pikkuState } from '../../../../src/pikku-state.js'
 
 const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -44,12 +44,11 @@ describe('graph forEach fanout', () => {
       },
     }
 
-    const { runId } = await runWorkflowGraph(
+    const { runId } = await startInline(
       ws,
       'fanoutParallel',
       {},
-      mockRpcService,
-      true
+      mockRpcService
     )
 
     const run = await ws.getRun(runId)
@@ -102,12 +101,11 @@ describe('graph forEach fanout', () => {
       },
     }
 
-    const { runId } = await runWorkflowGraph(
+    const { runId } = await startInline(
       ws,
       'fanoutWholeItem',
       {},
-      mockRpcService,
-      true
+      mockRpcService
     )
 
     assert.equal((await ws.getRun(runId))?.status, 'completed')
@@ -166,13 +164,7 @@ describe('graph forEach fanout', () => {
       },
     }
 
-    const { runId } = await runWorkflowGraph(
-      ws,
-      'fanoutOrdered',
-      {},
-      mockRpcService,
-      true
-    )
+    const { runId } = await startInline(ws, 'fanoutOrdered', {}, mockRpcService)
 
     assert.equal((await ws.getRun(runId))?.status, 'completed')
     assert.deepEqual(downstreamInput, {
@@ -227,13 +219,7 @@ describe('graph forEach fanout', () => {
       },
     }
 
-    const { runId } = await runWorkflowGraph(
-      ws,
-      'fanoutJoin',
-      {},
-      mockRpcService,
-      true
-    )
+    const { runId } = await startInline(ws, 'fanoutJoin', {}, mockRpcService)
 
     assert.equal((await ws.getRun(runId))?.status, 'completed')
     assert.equal(collectCalls, 1, 'downstream node should run exactly once')
@@ -288,12 +274,11 @@ describe('graph forEach fanout', () => {
       },
     }
 
-    const { runId } = await runWorkflowGraph(
+    const { runId } = await startInline(
       ws,
       'fanoutSequential',
       {},
-      mockRpcService,
-      true
+      mockRpcService
     )
 
     assert.equal((await ws.getRun(runId))?.status, 'completed')
@@ -339,12 +324,11 @@ describe('graph forEach fanout', () => {
       },
     }
 
-    const { runId } = await runWorkflowGraph(
+    const { runId } = await startInline(
       ws,
       'fanoutNotArray',
       {},
-      mockRpcService,
-      true
+      mockRpcService
     )
 
     const run = await ws.getRun(runId)
@@ -411,13 +395,7 @@ describe('graph forEach fanout', () => {
       },
     }
 
-    const { runId } = await runWorkflowGraph(
-      ws,
-      'fanoutChained',
-      {},
-      mockRpcService,
-      true
-    )
+    const { runId } = await startInline(ws, 'fanoutChained', {}, mockRpcService)
 
     assert.equal((await ws.getRun(runId))?.status, 'completed')
     assert.deepEqual(leaves.sort(), ['g1-x', 'g1-y', 'g2-x', 'g2-y'])
@@ -480,13 +458,7 @@ describe('graph forEach fanout', () => {
       },
     }
 
-    const { runId } = await runWorkflowGraph(
-      ws,
-      'fanoutEmpty',
-      {},
-      mockRpcService,
-      true
-    )
+    const { runId } = await startInline(ws, 'fanoutEmpty', {}, mockRpcService)
 
     assert.equal((await ws.getRun(runId))?.status, 'completed')
     assert.deepEqual(downstreamInput, { results: [] })
@@ -526,12 +498,11 @@ describe('graph forEach fanout', () => {
       },
     }
 
-    const { runId } = await runWorkflowGraph(
+    const { runId } = await startInline(
       ws,
       'fanoutTrigger',
       { rows: ['p', 'q'] },
-      mockRpcService,
-      true
+      mockRpcService
     )
 
     assert.equal((await ws.getRun(runId))?.status, 'completed')
@@ -563,12 +534,11 @@ describe('graph forEach fanout', () => {
 
     await assert.rejects(
       () =>
-        runWorkflowGraph(
+        startInline(
           ws,
           'fanoutUnknownSource',
           {},
-          { rpcWithWire: async () => ({}) },
-          true
+          { rpcWithWire: async () => ({}) }
         ),
       /unknown node 'missingNode' in forEach/
     )
@@ -612,13 +582,7 @@ describe('graph forEach fanout', () => {
       },
     }
 
-    const { runId } = await runWorkflowGraph(
-      ws,
-      'plainGraph',
-      {},
-      mockRpcService,
-      true
-    )
+    const { runId } = await startInline(ws, 'plainGraph', {}, mockRpcService)
 
     assert.equal((await ws.getRun(runId))?.status, 'completed')
     assert.deepEqual(seen, [{ who: 'ada', all: [1, 2] }])
