@@ -386,9 +386,13 @@ export const AUTH_PLUGIN_RECIPES: Record<string, AuthPluginRecipe> = {
   }),
   organization: recipe({
     id: 'organization',
-    imports: [{ from: PLUGINS, names: ['organization'] }],
+    imports: [
+      { from: PLUGINS, names: ['organization'] },
+      { from: '@pikku/better-auth', names: ['organizationMemberLimit'] },
+    ],
     call: `organization({
   teams: { enabled: true },
+  membershipLimit: organizationMemberLimit({ default: 100 }),
   sendInvitationEmail: async ({ id, email, organization, inviter }) => {
     await emailService.send({
       to: email,

@@ -1,3 +1,4 @@
+import { NotFoundError, NotImplementedError } from '@pikku/core/errors'
 import { pikkuFunc } from '#pikku/addon/function'
 import { verifyScopes } from '@pikku/core/scope'
 import { countAuthTwoFactorBackupCodes } from '@pikku/better-auth'
@@ -27,7 +28,9 @@ export const getUser = pikkuFunc({
     // Roles and direct scopes are `admin:scopes:read` material.
     verifyScopes(['admin:scopes:read'], session)
     if (!auth) {
-      throw new Error('User management requires better-auth to be wired')
+      throw new NotImplementedError(
+        'User management requires better-auth to be wired'
+      )
     }
     const ctx = await (await auth()).$context
     const features = detectFeatures(ctx)
@@ -39,7 +42,7 @@ export const getUser = pikkuFunc({
       where: [{ field: 'id', value: userId }],
     })
     if (!row) {
-      throw new Error('User not found')
+      throw new NotFoundError('User not found')
     }
 
     const [summary] = await summarize(

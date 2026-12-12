@@ -81,6 +81,8 @@ export const AuthFeatures = z.object({
   lastLoginMethod: z.boolean(),
   oauthProvider: z.boolean(),
   deviceAuthorization: z.boolean(),
+  /** Whether the app has a scope service, so roles and scopes can be read and granted. */
+  scopes: z.boolean(),
 })
 
 export const ListUsersInput = z.object({
@@ -308,6 +310,7 @@ export const AuthOptionSchema = z.object({
     .optional(),
   min: z.number().optional(),
   max: z.number().optional(),
+  template: z.string().optional(),
 })
 
 export const AuthRecipeCopy = z.object({

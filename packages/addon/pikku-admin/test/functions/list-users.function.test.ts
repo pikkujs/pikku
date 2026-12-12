@@ -460,3 +460,36 @@ describe('admin listUsers — people', () => {
     assert.equal(counts.everyone, 1)
   })
 })
+
+describe('admin — typed errors and the scopes feature', () => {
+  test('listUsers says whether the app has a scope service', async () => {
+    const without = await call({ auth: fakeAuth([person('a', 1)]) })
+    assert.equal(without.features.scopes, false)
+    const withScopes = await call({
+      auth: fakeAuth([person('a', 1)]),
+      scopeService: { listRolesForUsers: async () => ({}) },
+    })
+    assert.equal(withScopes.features.scopes, true)
+  })
+
+  test('granting roles without a scope service is a 501, not a 500', async () => {
+    const { createMachineUser } =
+      await import('../../src/functions/create-machine-user.function.js')
+    const { NotImplementedError } = await import('@pikku/core/errors')
+    let thrown: any
+    await assert.rejects(
+      (createMachineUser as any).func(
+        { auth: undefined, scopeService: undefined },
+        { name: 'bot', ownerId: 'u1', roles: ['auditor'] },
+        { session: { scopes: ['*'] } }
+      ),
+      (error: any) => {
+        assert.equal(error.constructor.name, 'NotImplementedError')
+        assert.match(error.message, /no scope service/)
+        thrown = error
+        return true
+      }
+    )
+    assert.ok(thrown instanceof NotImplementedError, 'answers 501')
+  })
+})

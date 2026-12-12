@@ -1,3 +1,4 @@
+import { BadRequestError } from '@pikku/core/errors'
 /**
  * The variable an application's sign-in policy is stored under.
  *
@@ -36,11 +37,13 @@ const parseRequirement = (value: unknown): TwoFactorRequirement => {
       (role): role is string => typeof role === 'string' && role !== ''
     )
     if (roles.length !== value.roles.length) {
-      throw new Error('twoFactor.required.roles must be a list of role names')
+      throw new BadRequestError(
+        'twoFactor.required.roles must be a list of role names'
+      )
     }
     return { roles: [...new Set(roles)] }
   }
-  throw new Error(
+  throw new BadRequestError(
     "twoFactor.required must be 'none', 'everyone' or { roles: string[] }"
   )
 }
@@ -52,11 +55,11 @@ const parseRequirement = (value: unknown): TwoFactorRequirement => {
  */
 export const validateSignInPolicy = (input: unknown): SignInPolicy => {
   if (!isRecord(input)) {
-    throw new Error('The sign-in policy must be an object')
+    throw new BadRequestError('The sign-in policy must be an object')
   }
   const twoFactor = input.twoFactor
   if (twoFactor !== undefined && !isRecord(twoFactor)) {
-    throw new Error('twoFactor must be an object')
+    throw new BadRequestError('twoFactor must be an object')
   }
   const policy: SignInPolicy = {
     twoFactor: {
@@ -68,12 +71,12 @@ export const validateSignInPolicy = (input: unknown): SignInPolicy => {
   const organizations = input.organizations
   if (organizations !== undefined) {
     if (!isRecord(organizations)) {
-      throw new Error('organizations must be an object')
+      throw new BadRequestError('organizations must be an object')
     }
     const limit = organizations.defaultMemberLimit
     if (limit !== undefined) {
       if (typeof limit !== 'number' || !Number.isInteger(limit) || limit < 1) {
-        throw new Error(
+        throw new BadRequestError(
           'organizations.defaultMemberLimit must be a positive whole number'
         )
       }

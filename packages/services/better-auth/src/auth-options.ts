@@ -15,6 +15,13 @@ export interface AuthOption {
   choices?: Array<{ value: string; label: string }>
   min?: number
   max?: number
+  /**
+   * When the option is written as code rather than a bare value, the source
+   * text to write with `$value` standing for the value, through
+   * `setAuthPluginOption`. `readAuthOptions` then reports the source and `value`
+   * is the number found in it.
+   */
+  template?: string
 }
 
 export interface AuthCoreSection {

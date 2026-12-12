@@ -86,7 +86,7 @@ export const listUsers = pikkuFunc({
     { search, limit, offset, includeRoles, filter, includeCounts },
     { session }
   ) => {
-    const noFeatures = detectFeatures({})
+    const noFeatures = { ...detectFeatures({}), scopes: Boolean(scopeService) }
     if (!auth) {
       return { users: [], total: 0, features: noFeatures }
     }
@@ -99,6 +99,7 @@ export const listUsers = pikkuFunc({
 
     const ctx = await (await auth()).$context
     const features = detectFeatures(ctx)
+    const featuresOut = { ...features, scopes: Boolean(scopeService) }
     const policy = await readSignInPolicy(variables)
     const now = Date.now()
     const where: any[] = [
@@ -154,7 +155,11 @@ export const listUsers = pikkuFunc({
         }) as Promise<any[]>,
         ctx.adapter.count({ model: 'user', where }),
       ])
-      return { users: await render(await present(rows)), total, features }
+      return {
+        users: await render(await present(rows)),
+        total,
+        features: featuresOut,
+      }
     }
 
     // A floor under the query: a host with more than SYNTHETIC_CEILING marked
@@ -191,7 +196,7 @@ export const listUsers = pikkuFunc({
       counts: includeCounts
         ? computeCounts(summaries, features, now)
         : undefined,
-      features,
+      features: featuresOut,
     }
   },
 })
