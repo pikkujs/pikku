@@ -113,6 +113,7 @@ import {
   startStepLeaseRefresh,
   stepLeaseMsForQueue,
 } from './workflow-step-lease.js'
+import { composeRunExtensions } from './workflow-run-extensions.js'
 import { runInlineRetryLoop } from './workflow-step-retry.js'
 import {
   invokeStepRpc,
@@ -158,6 +159,7 @@ import {
 /** The workflow engine; subclasses supply storage. Leases serialise runs and step claims over a shared store. */
 export abstract class PikkuWorkflowService implements WorkflowService {
   private runExtension?: WorkflowRunExtension
+  private readonly runExtensions: WorkflowRunExtension[] = []
 
   private readonly runContexts = new RunContexts()
 
@@ -848,7 +850,12 @@ export abstract class PikkuWorkflowService implements WorkflowService {
     return true
   }
 
-  public setRunExtension<T extends WorkflowRunExtension>(
+  /**
+   * Adds a run extension. A service hosts as many as it is given, scenarios and
+   * harness runs among them; each hook runs on every extension in the order
+   * they were added (see `composeRunExtensions`).
+   */
+  public addRunExtension<T extends WorkflowRunExtension>(
     create: (engine: WorkflowRunEngine) => T
   ): T {
     const engine: WorkflowRunEngine = {
@@ -859,8 +866,16 @@ export abstract class PikkuWorkflowService implements WorkflowService {
       getRunTraceparent: this.getRunTraceparent.bind(this),
     }
     const extension = create(engine)
-    this.runExtension = extension
+    this.runExtensions.push(extension)
+    this.runExtension = composeRunExtensions(this.runExtensions)
     return extension
+  }
+
+  /** @deprecated Use `addRunExtension`: this adds too, it no longer replaces. */
+  public setRunExtension<T extends WorkflowRunExtension>(
+    create: (engine: WorkflowRunEngine) => T
+  ): T {
+    return this.addRunExtension(create)
   }
 
   public getRunExtension(): WorkflowRunExtension | undefined {
@@ -1229,16 +1244,23 @@ export abstract class PikkuWorkflowService implements WorkflowService {
       return
     }
 
-    const registrations = pikkuState(pkgName, 'workflows', 'registrations')
-    if (!workflowMeta) {
-      throw new PikkuMissingMetaError(
-        `Missing generated metadata for workflow '${run.workflow}'`
-      )
-    }
-
-    const workflow = registrations.get(resolved?.resolvedName ?? run.workflow)
-    if (!workflow) {
-      throw new WorkflowNotFoundError(run.workflow)
+    // A run whose workflow is gone (removed, renamed, or of a kind that no
+    // longer exists) can never go on: it ends failed, not `running` for ever.
+    const workflow = pikkuState(pkgName, 'workflows', 'registrations').get(
+      resolved?.resolvedName ?? run.workflow
+    )
+    if (!workflowMeta || !workflow) {
+      const error = workflowMeta
+        ? new WorkflowNotFoundError(run.workflow)
+        : new PikkuMissingMetaError(
+            `Missing generated metadata for workflow '${run.workflow}'`
+          )
+      await this.updateRunStatus(runId, 'failed', undefined, {
+        message: error.message,
+        stack: '',
+        code: 'WORKFLOW_NOT_FOUND',
+      })
+      throw error
     }
 
     await this.withReplayUnderRunLease(runId, () =>

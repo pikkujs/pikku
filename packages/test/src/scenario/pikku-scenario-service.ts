@@ -183,7 +183,7 @@ export const createScenarioRunner = (
   scenarioService: PikkuScenarioService
 } => {
   const workflowService = new InMemoryWorkflowService(options)
-  const scenarioService = workflowService.setRunExtension(
+  const scenarioService = workflowService.addRunExtension(
     (engine) => new PikkuScenarioService(engine)
   )
   return { workflowService, scenarioService }
@@ -421,7 +421,7 @@ addError(ScenarioUnwitnessedAssertion, {
  *
  * ```ts
  * const workflowService = new InMemoryWorkflowService()
- * const scenarioService = workflowService.setRunExtension(
+ * const scenarioService = workflowService.addRunExtension(
  *   (engine) => new PikkuScenarioService(engine)
  * )
  * ```

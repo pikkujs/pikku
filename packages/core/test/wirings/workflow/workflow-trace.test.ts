@@ -148,6 +148,19 @@ describe('a workflow run keeps one trace', () => {
         }
       })
 
+      test('the workflow body runs on the trace', async () => {
+        const h = setup()
+        h.register('a', { ...h.ok(), queued })
+        let bodyTrace: any
+        h.defineInlineDsl('seen', async (w, _input, runWire) => {
+          bodyTrace = runWire.trace
+          return w.do('A', async () => 'inline')
+        })
+        await h.start('seen', {}, wire, options)
+        assert.equal(bodyTrace.traceId, TRACE_ID)
+        assert.equal(bodyTrace.parentSpanId, SPAN_ID)
+      })
+
       test('a child workflow inherits the trace', async () => {
         const h = setup()
         h.register('c', { ...h.ok(), queued })

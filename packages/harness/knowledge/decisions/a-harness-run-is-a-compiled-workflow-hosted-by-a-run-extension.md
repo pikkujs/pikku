@@ -42,6 +42,6 @@ already ran as recorded results and goes on from the first one it did not.
 `harness-run-restart.test.ts` kills a run mid-way in a second process and
 resumes it on this host.
 
-The host is the app's: it calls `service.setRunExtension(harnessRunExtension(setup))`
+The host is the app's: it calls `service.addRunExtension(harnessRunExtension(setup))`
 and starts the run with the wire `{ type: HARNESS_RUN }`. `verifiers/harness`
 does this against the graph `pikku` compiled.

@@ -17,26 +17,22 @@ export type Body = (workflow: any, input: any, wire: any) => Promise<any>
 const bodies = new Map<string, Body>()
 /** The wire each run's function was started on, by run id. */
 const runWires = new Map<string, any>()
-const INSTALLED = Symbol('bodyRunnerInstalled')
+const installed = new WeakSet<PikkuWorkflowService>()
 
 const nothing = async () => {}
 
 /** Gives every workflow wire of the service a `runBody` method, beside any extension it already has. */
 const installBodyRunner = (service: PikkuWorkflowService): void => {
-  const existing = service.getRunExtension() as any
-  if (existing?.[INSTALLED]) return
-  service.setRunExtension(() => {
-    const extension = {
-      [INSTALLED]: true,
-      attachRunContext: (...args: any[]) =>
-        existing?.attachRunContext(...args) ?? nothing(),
-      detachRunContext: (...args: any[]) => existing?.detachRunContext(...args),
-      decorateRunWire: (wire: any, context: any) => {
-        existing?.decorateRunWire(wire, context)
+  if (installed.has(service)) return
+  installed.add(service)
+  service.addRunExtension(() => {
+    const extension: WorkflowRunExtension = {
+      attachRunContext: nothing,
+      detachRunContext: () => {},
+      decorateRunWire: (wire, context) => {
         runWires.set(context.runId, wire)
       },
-      decorateWorkflowWire: (workflowWire: any, context: any) => {
-        const inherited = existing?.decorateWorkflowWire(workflowWire, context)
+      decorateWorkflowWire: (workflowWire: any, context) => {
         workflowWire.runBody = async () => {
           const run = await workflowWire.getRun()
           return bodies.get(context.name)!(
@@ -45,17 +41,12 @@ const installBodyRunner = (service: PikkuWorkflowService): void => {
             runWires.get(context.runId)
           )
         }
-        return {
-          ...inherited,
-          methods: [...(inherited?.methods ?? []), 'runBody'],
-        }
+        return { methods: ['runBody'] }
       },
-      onBeforeRunFunc: (...args: any[]) =>
-        existing?.onBeforeRunFunc(...args) ?? nothing(),
-      onAfterRunFunc: (...args: any[]) =>
-        existing?.onAfterRunFunc(...args) ?? nothing(),
+      onBeforeRunFunc: nothing,
+      onAfterRunFunc: nothing,
     }
-    return extension as unknown as WorkflowRunExtension
+    return extension
   })
 }
 

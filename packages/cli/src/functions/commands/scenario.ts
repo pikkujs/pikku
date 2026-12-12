@@ -466,7 +466,7 @@ export const scenarioRun = pikkuSessionlessFunc<
     const skipped = [...quarantined, ...unrunnable]
 
     const workflowService = new InMemoryWorkflowService()
-    const scenarioService = workflowService.setRunExtension(
+    const scenarioService = workflowService.addRunExtension(
       (engine) => new PikkuScenarioService(engine)
     )
     scenarioService.setScenarioEnvironment({

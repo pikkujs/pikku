@@ -21,13 +21,14 @@ type Body = (workflow: HarnessWorkflowWire, input: any) => Promise<any>
 
 const bodies = new Map<string, Body>()
 const nothing = async () => {}
+const hosted = new WeakSet<PikkuWorkflowService>()
 
 /** Gives every workflow wire of the service a `runBody` method, running the registered harness body. */
 const hostHarnessRuns = (service: PikkuWorkflowService) => {
-  if ((service.getRunExtension() as any)?.hostsHarnessRuns) return
-  service.setRunExtension((engine) => {
+  if (hosted.has(service)) return
+  hosted.add(service)
+  service.addRunExtension((engine) => {
     const extension = {
-      hostsHarnessRuns: true,
       attachRunContext: nothing,
       detachRunContext: () => {},
       decorateRunWire: () => {},
@@ -99,7 +100,15 @@ export const defineHarnessRunWorkflow = (
   harness: string,
   setup: (request: HarnessRunRequest) => HarnessRunSetup
 ): void => {
-  service.setRunExtension(harnessRunExtension(setup))
+  service.addRunExtension(harnessRunExtension(setup))
+  registerHarnessWorkflow(name, harness)
+}
+
+/** The graph and registration the compiler gives a `pikkuHarnessWorkflowFunc`, without a host. */
+export const registerHarnessWorkflow = (
+  name: string,
+  harness: string
+): void => {
   pikkuState(null, 'workflows', 'meta')[name] = {
     name,
     pikkuFuncId: name,

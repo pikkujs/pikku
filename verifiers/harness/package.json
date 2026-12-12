@@ -19,6 +19,7 @@
   "devDependencies": {
     "@pikku/cli": "workspace:*",
     "@pikku/harness": "workspace:*",
+    "@pikku/test": "workspace:*",
     "@standard-schema/spec": "^1.1.0",
     "@types/node": "^26",
     "zod": "^4"

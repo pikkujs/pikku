@@ -30,6 +30,15 @@ export const resolveVersionFallback = async (
   const source = version?.source ?? currentMeta.source
   const compiled = (version?.source ?? currentMeta.source) !== 'graph'
 
+  if (source !== 'dsl' && source !== 'graph' && source !== 'scenario') {
+    await service.updateRunStatus(run.id, 'failed', undefined, {
+      message: `Workflow '${run.workflow}' definition changed, and the run started on a '${source}' version, a kind of workflow that no longer exists. It cannot be migrated.`,
+      stack: '',
+      code: 'VERSION_CONFLICT',
+    })
+    return undefined
+  }
+
   if (
     source === 'scenario' ||
     currentMeta.source === 'scenario' ||
@@ -39,15 +48,6 @@ export const resolveVersionFallback = async (
   ) {
     await service.updateRunStatus(run.id, 'failed', undefined, {
       message: `Workflow '${run.workflow}' definition changed. A run on a graph that calls wire methods, or whose node kinds this version does not run, cannot resume on another version of its definition.`,
-      stack: '',
-      code: 'VERSION_CONFLICT',
-    })
-    return undefined
-  }
-
-  if (source !== 'dsl' && source !== 'graph') {
-    await service.updateRunStatus(run.id, 'failed', undefined, {
-      message: `Workflow '${run.workflow}' definition changed, and the run started on a '${source}' version, a kind of workflow that no longer exists. It cannot be migrated.`,
       stack: '',
       code: 'VERSION_CONFLICT',
     })

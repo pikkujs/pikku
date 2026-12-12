@@ -1,6 +1,10 @@
 import type { PikkuWorkflowService } from '../../src/wirings/workflow/pikku-workflow-service.js'
 import { pikkuState, resetPikkuState } from '../../src/pikku-state.js'
 import { defineBodyWorkflow } from './body-workflow.js'
+import {
+  defineInlineBodyWorkflow,
+  type InlineBody,
+} from './inline-body-workflow.js'
 import type { CompensatingFor } from '../../src/wirings/workflow/dsl/workflow-dsl.types.js'
 
 export type Handler = {
@@ -106,6 +110,11 @@ export class QueuedWorkflowHarness {
 
   defineDsl(name: string, body: (workflow: any, input: any) => Promise<any>) {
     defineBodyWorkflow(name, body)
+  }
+
+  /** A body that takes inline steps (`workflow.do(name, closure)`), as a harness run does. */
+  defineInlineDsl(name: string, body: InlineBody) {
+    defineInlineBodyWorkflow(this.ws, name, body)
   }
 
   defineGraph(name: string, entry: string, nodes: Record<string, any>) {

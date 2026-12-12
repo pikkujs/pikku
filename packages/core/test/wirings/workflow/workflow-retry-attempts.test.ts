@@ -52,6 +52,25 @@ describe('`retries: N` is N+1 attempts, inline and queued alike', () => {
         assert.equal(count('do:broken'), attempts)
       })
 
+      test(`${mode} inline function step, retries: ${retries}`, async () => {
+        let calls = 0
+        h.defineInlineDsl('flow', async (w) => {
+          await w.do(
+            'Broken',
+            async () => {
+              calls++
+              throw new Error('boom')
+            },
+            { retries }
+          )
+        })
+
+        const runId = await start('flow', options)
+
+        assert.equal((await h.run(runId)).status, 'failed')
+        assert.equal(calls, attempts)
+      })
+
       test(`${mode} graph node, retries: ${retries}`, async () => {
         h.register('broken', { ...h.boom(), queued })
         h.defineGraph('flow', 'broken', { broken: { retries } })

@@ -100,6 +100,28 @@ describe('workflow version storage', () => {
     assert.equal(run?.status, 'completed')
   })
 
+  test('a run on a stored complex version fails saying that kind no longer exists, even with inline nodes', async () => {
+    const { service, meta } = setup()
+    const runId = await createRun(service, 'hash-1')
+    await service.upsertWorkflowVersion(
+      'flow',
+      'hash-1',
+      {
+        ...v1,
+        source: 'complex',
+        nodes: { a: { nodeId: 'a', flow: 'inline', next: undefined } },
+      } as any,
+      'complex'
+    )
+    meta.flow = v2
+    await service.runWorkflowJob(runId, rpc).catch(() => {})
+
+    const run = await service.getRun(runId)
+    assert.equal(run?.status, 'failed')
+    assert.equal(run?.error?.code, 'VERSION_CONFLICT')
+    assert.match(run?.error?.message ?? '', /no longer exists/)
+  })
+
   test('a run whose graph was never stored cannot resume after a change', async () => {
     const { service, meta } = setup()
     meta.flow = { ...v1, graphHash: 'hash-0' }
