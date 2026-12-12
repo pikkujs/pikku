@@ -26,6 +26,46 @@ pub(super) struct ContextVar {
     def: Js,
 }
 
+/// Gives every variable declaration of the body its own key, so a block-local
+/// name and a later declaration of the same name never share a slot. The first
+/// declaration keeps its name; one whose scope overlaps an earlier declaration
+/// of that name gets `name#2`, `name#3`, ... (Go `dslBindings`).
+#[derive(Default)]
+pub(super) struct Bindings {
+    keys: std::collections::HashMap<P<Node>, String>,
+    by_key: std::collections::HashMap<String, Vec<P<Node>>>,
+}
+
+/// The block (or switch clause) a declaration belongs to.
+fn decl_scope(n: P<Node>) -> P<Node> {
+    let mut p = n.parent();
+    while let Some(x) = p {
+        if ast::is_block(x) || ast::is_source_file(x) || matches!(x.kind(), Kind::CaseClause | Kind::DefaultClause) {
+            return x;
+        }
+        p = x.parent();
+    }
+    n
+}
+
+fn scopes_overlap(a: P<Node>, b: P<Node>) -> bool {
+    fn up(from: P<Node>, to: P<Node>) -> bool {
+        let mut p = Some(from);
+        while let Some(x) = p {
+            if x == to {
+                return true;
+            }
+            p = x.parent();
+        }
+        false
+    }
+    up(a, b) || up(b, a)
+}
+
+fn is_let_declaration(decl: P<Node>) -> bool {
+    decl.parent().is_some_and(|l| l.flags().intersects(ast::NodeFlags::Let))
+}
+
 /// What a fanout body copies: `{ ...context, outputVars: new Map(...), loopVars: ... }`.
 #[derive(Clone)]
 pub(super) struct Scope {
@@ -51,6 +91,8 @@ pub(super) struct Dsl<'c, 'a> {
     pub(super) strict: bool,
     /// Where each step name was first used: a name is its graph node id.
     pub(super) step_sites: std::collections::HashMap<String, (u32, usize)>,
+    /// Where each variable declaration lives.
+    pub(super) bindings: Bindings,
 
     /// pikkuScenario: the body is compiled under the DSL rules, plus the scenario calls.
     pub(super) scenario: bool,
@@ -174,6 +216,7 @@ impl Context<'_> {
             },
             strict: !allow_inline,
             step_sites: Default::default(),
+            bindings: Bindings::default(),
 
             scenario,
             arrow,
@@ -545,13 +588,58 @@ impl Dsl<'_, '_> {
         }
     }
 
-    /// Port of Go `markOutput`: a step result bound to a context variable stays
-    /// a workflow variable; the interpreter writes the result into its state.
     pub(super) fn mark_output(&mut self, name: String) {
-        if self.context_vars.has(&name) {
-            return;
-        }
         self.scope.output_vars.insert(name);
+    }
+
+    /// Port of Go `declKey`: the key of the variable a declaration creates.
+    pub(super) fn decl_key(&mut self, decl: P<Node>) -> String {
+        if let Some(k) = self.bindings.keys.get(&decl) {
+            return k.clone();
+        }
+        let name = decl.name().unwrap().text().to_string();
+        let scope = decl_scope(decl);
+        let mut key = name.clone();
+        let mut n = 2;
+        while self.bindings.by_key.get(&key).is_some_and(|others| others.iter().any(|o| scopes_overlap(scope, *o))) {
+            key = format!("{name}#{n}");
+            n += 1;
+        }
+        self.bindings.by_key.entry(key.clone()).or_default().push(scope);
+        self.bindings.keys.insert(decl, key.clone());
+        key
+    }
+
+    /// Port of Go `keyOf`: the key of the variable an identifier names.
+    pub(super) fn key_of(&mut self, id: P<Node>) -> String {
+        let parent = id.parent();
+        let sym = if parent.is_some_and(|p| ast::is_shorthand_property_assignment(p) && p.name() == Some(id)) {
+            self.s.checker.get_shorthand_assignment_value_symbol(parent)
+        } else {
+            self.s.checker.get_symbol_at_location_exported(id)
+        };
+        if let Some(vd) = sym.and_then(|s| s.value_declaration()) {
+            if let Some(k) = self.bindings.keys.get(&vd) {
+                return k.clone();
+            }
+        }
+        id.text().to_string()
+    }
+
+    /// A variable that lives in the workflow's state.
+    pub(super) fn is_state_bound(&self, key: &str) -> bool {
+        self.state_vars.contains(key) && !self.scope.output_vars.contains(key)
+    }
+
+    /// Port of Go `bindStepOutput`: `outputState` for a variable in state,
+    /// otherwise the step map under `key`.
+    pub(super) fn bind_step_output(&mut self, step: &mut JsObj, key: &str, state_bound: bool) {
+        if state_bound {
+            self.state_vars.insert(key.to_string());
+            step.set("outputState", key);
+        } else {
+            self.mark_output(key.to_string());
+        }
     }
 
     pub(super) fn add_error(&mut self, msg: impl Into<String>) {
@@ -714,9 +802,13 @@ impl Dsl<'_, '_> {
         if !ast::is_identifier(decl.name().unwrap()) {
             return self.extract_destructured_declaration(decl);
         }
-        let var_name = decl.name().unwrap().text().to_string();
+        let var_name = self.decl_key(decl);
         let Some(init) = decl.initializer() else {
-            self.state_vars.insert(var_name);
+            self.state_vars.insert(var_name.clone());
+            if self.scope.depth > 0 {
+                // A fresh `let x` in a body that runs again starts from undefined.
+                return Some(jo!("type" => "set", "variable" => var_name));
+            }
             self.declared += 1;
             return None;
         };
@@ -733,42 +825,47 @@ impl Dsl<'_, '_> {
             return None;
         }
         if let Some(call) = awaited_call(Some(init)) {
+            // A `let` holding a step result is a variable in state, so it can be
+            // reassigned; a `const` stays a step output.
+            let state_bound = is_let_declaration(decl);
+            let ov = if state_bound { Js::Undef } else { Js::from(var_name.as_str()) };
+            let approval_var = if state_bound { "" } else { var_name.as_str() };
             if self.scenario && !is_scenario_expect_step(call).is_empty() {
-                let step = self.extract_scenario_expect(call, Js::from(var_name.as_str()));
-                if step.is_some() {
+                let step = self.extract_scenario_expect(call, ov.clone());
+                if let Some(mut step) = step {
                     self.touch_type(decl);
-                    self.mark_output(var_name);
-                    return step;
+                    self.bind_step_output(&mut step, &var_name, state_bound);
+                    return Some(step);
                 }
             }
             if is_workflow_do_call(call) || is_scenario_step_call(call) {
                 let step = if is_scenario_step_call(call) {
-                    self.extract_scenario_step(call, Js::from(var_name.as_str()))
+                    self.extract_scenario_step(call, ov.clone())
                 } else if is_inline_do_call(call) {
                     self.extract_inline_step(call)
                 } else {
-                    self.extract_rpc_step(call, Js::from(var_name.as_str()))
+                    self.extract_rpc_step(call, ov.clone())
                 };
-                if step.is_some() {
+                if let Some(mut step) = step {
                     self.touch_type(decl);
-                    self.mark_output(var_name);
-                    return step;
+                    self.bind_step_output(&mut step, &var_name, state_bound);
+                    return Some(step);
                 }
             }
             if is_workflow_approval_call(call) {
-                let step = self.extract_approval_step(call, var_name.as_str());
-                if step.is_some() {
+                let step = self.extract_approval_step(call, approval_var);
+                if let Some(mut step) = step {
                     self.touch_type(decl);
-                    self.mark_output(var_name);
-                    return step;
+                    self.bind_step_output(&mut step, &var_name, state_bound);
+                    return Some(step);
                 }
             }
             if is_workflow_wait_for_call(call) {
-                let step = self.extract_wait_for_step(call, Js::from(var_name.as_str()));
-                if step.is_some() {
+                let step = self.extract_wait_for_step(call, ov.clone());
+                if let Some(mut step) = step {
                     self.touch_type(decl);
-                    self.mark_output(var_name);
-                    return step;
+                    self.bind_step_output(&mut step, &var_name, state_bound);
+                    return Some(step);
                 }
             }
             if is_parallel_fanout(call) || is_parallel_group(call) {
@@ -779,8 +876,10 @@ impl Dsl<'_, '_> {
                 };
                 if let Some(mut step) = step {
                     self.touch_type(decl);
-                    self.mark_output(var_name.clone());
-                    step.set("outputVar", var_name.as_str());
+                    self.bind_step_output(&mut step, &var_name, state_bound);
+                    if !state_bound {
+                        step.set("outputVar", var_name.as_str());
+                    }
                     return Some(step);
                 }
             }
@@ -871,11 +970,14 @@ impl Dsl<'_, '_> {
         }
         let mut output_var = String::new();
         let mut has_output = false;
+        // An assignment to a variable in state writes the step result there.
+        let mut state_bound = false;
         if ast::is_binary_expression(expr) && expr.as_binary_expression().operator_token().kind() == Kind::EqualsToken {
             let be = expr.as_binary_expression();
             if ast::is_identifier(be.left()) {
-                output_var = be.left().text().to_string();
+                output_var = self.key_of(be.left());
                 has_output = true;
+                state_bound = self.is_state_bound(&output_var);
                 if self.context_vars.has(&output_var) {
                     let rhs_call = awaited_call(Some(be.right()));
                     if rhs_call.is_none_or(|c| !(is_workflow_do_call(c) || is_workflow_wait_for_call(c) || is_workflow_approval_call(c))) {
@@ -901,37 +1003,43 @@ impl Dsl<'_, '_> {
             }
             return None;
         };
-        let ov = if has_output { Js::from(output_var.as_str()) } else { Js::Undef };
+        let ov = if has_output && !state_bound { Js::from(output_var.as_str()) } else { Js::Undef };
         if self.scenario && is_scenario_run_scheduled_task(call) {
             return self.extract_run_scheduled_task(call);
         }
         if self.scenario && !is_scenario_expect_step(call).is_empty() {
-            let step = self.extract_scenario_expect(call, ov);
-            if has_output && !output_var.is_empty() && step.is_some() {
-                self.touch_type(expr);
-                self.mark_output(output_var);
+            let mut step = self.extract_scenario_expect(call, ov);
+            if has_output && !output_var.is_empty() {
+                if let Some(st) = step.as_mut() {
+                    self.touch_type(expr);
+                    self.bind_step_output(st, &output_var, state_bound);
+                }
             }
             return step;
         }
         if is_workflow_do_call(call) || is_scenario_step_call(call) {
-            let step = if is_scenario_step_call(call) {
+            let mut step = if is_scenario_step_call(call) {
                 self.extract_scenario_step(call, ov)
             } else if is_inline_do_call(call) {
                 self.extract_inline_step(call)
             } else {
                 self.extract_rpc_step(call, ov)
             };
-            if has_output && !output_var.is_empty() && step.is_some() {
-                self.touch_type(expr);
-                self.mark_output(output_var);
+            if has_output && !output_var.is_empty() {
+                if let Some(st) = step.as_mut() {
+                    self.touch_type(expr);
+                    self.bind_step_output(st, &output_var, state_bound);
+                }
             }
             return step;
         }
         if is_workflow_wait_for_call(call) {
-            let step = self.extract_wait_for_step(call, ov);
-            if has_output && !output_var.is_empty() && step.is_some() {
-                self.touch_type(expr);
-                self.mark_output(output_var);
+            let mut step = self.extract_wait_for_step(call, ov);
+            if has_output && !output_var.is_empty() {
+                if let Some(st) = step.as_mut() {
+                    self.touch_type(expr);
+                    self.bind_step_output(st, &output_var, state_bound);
+                }
             }
             return step;
         }
@@ -945,10 +1053,13 @@ impl Dsl<'_, '_> {
             return self.extract_milestone_step(call);
         }
         if is_workflow_approval_call(call) {
-            let step = self.extract_approval_step(call, &output_var);
-            if !output_var.is_empty() && step.is_some() {
-                self.touch_type(expr);
-                self.mark_output(output_var);
+            let approval_var = if state_bound { "" } else { output_var.as_str() };
+            let mut step = self.extract_approval_step(call, approval_var);
+            if !output_var.is_empty() {
+                if let Some(st) = step.as_mut() {
+                    self.touch_type(expr);
+                    self.bind_step_output(st, &output_var, state_bound);
+                }
             }
             return step;
         }
@@ -961,8 +1072,10 @@ impl Dsl<'_, '_> {
             return match step {
                 Some(mut st) if has_output && !output_var.is_empty() => {
                     self.touch_type(expr);
-                    self.mark_output(output_var.clone());
-                    st.set("outputVar", output_var.as_str());
+                    self.bind_step_output(&mut st, &output_var, state_bound);
+                    if !state_bound {
+                        st.set("outputVar", output_var.as_str());
+                    }
                     Some(st)
                 }
                 other => other,

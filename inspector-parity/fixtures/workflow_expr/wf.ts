@@ -327,3 +327,94 @@ export const stepAssignedInLoop = pikkuWorkflowFunc(
     return await workflow.do('After loop', 'emailSend', { to: last })
   }
 )
+
+export const lateDefaultAfterBlockStep = pikkuWorkflowFunc(
+  async ({}: any, data: any, { workflow }: any) => {
+    if (data.go) {
+      const y = await workflow.do('a', 'emailSend', { to: 'a' })
+      await workflow.do('b', 'emailSend', { to: y })
+    }
+    let y: any = 0
+    await workflow.do('c', 'emailSend', { to: y })
+  }
+)
+
+export const lateDefaultAfterBlockLiteral = pikkuWorkflowFunc(
+  async ({}: any, data: any, { workflow }: any) => {
+    if (data.go) {
+      const y = 1
+      await workflow.do('b', 'emailSend', { to: y })
+    }
+    let y: any = 0
+    await workflow.do('c', 'emailSend', { to: y })
+  }
+)
+
+export const nestedDefaultBranch = pikkuWorkflowFunc(
+  async ({}: any, data: any, { workflow }: any) => {
+    if (data.on) {
+      let x: any = 0
+      if (data.go) {
+        x = await workflow.do('a', 'emailSend', { to: 'a' })
+      }
+      await workflow.do('use', 'emailSend', { to: x })
+    }
+  }
+)
+
+export const noInitLiteralThenBranchStep = pikkuWorkflowFunc(
+  async ({}: any, data: any, { workflow }: any) => {
+    let x: any
+    x = 5
+    if (data.go) {
+      x = await workflow.do('a', 'emailSend', { to: 'a' })
+    }
+    await workflow.do('use', 'emailSend', { to: x })
+  }
+)
+
+export const noInitLoopCarry = pikkuWorkflowFunc(
+  async ({}: any, data: any, { workflow }: any) => {
+    let x: any
+    for (const id of data.ids) {
+      await workflow.do(`use ${id}`, 'emailSend', { to: x })
+      x = await workflow.do(`get ${id}`, 'emailSend', { to: id })
+    }
+  }
+)
+
+export const compoundOnStep = pikkuWorkflowFunc(
+  async ({}: any, data: any, { workflow }: any) => {
+    let x = await workflow.do('a', 'count', {})
+    x += 1
+    await workflow.do('use', 'emailSend', { to: x })
+  }
+)
+
+export const incrementOnStep = pikkuWorkflowFunc(
+  async ({}: any, data: any, { workflow }: any) => {
+    let x = await workflow.do('a', 'count', {})
+    x++
+    await workflow.do('use', 'emailSend', { to: x })
+  }
+)
+
+export const lambdaParamShadow = pikkuWorkflowFunc(
+  async ({}: any, data: any, { workflow }: any) => {
+    let x: any = 0
+    await workflow.do('use', 'emailSend', { to: data.ids.map((x: any) => x) })
+    await workflow.do('use2', 'emailSend', { to: x })
+  }
+)
+
+export const nestedLiteralOverLaterDefault = pikkuWorkflowFunc(
+  async ({}: any, data: any, { workflow }: any) => {
+    for (const id of data.ids) {
+      let seen = 0
+      if (data.go) {
+        seen = await workflow.do(`get ${id}`, 'emailSend', { to: id })
+      }
+      await workflow.do(`use ${id}`, 'emailSend', { to: seen })
+    }
+  }
+)

@@ -1,12 +1,12 @@
 //! Port of Go `visit/workflow_dsl_spec.go`: the closed whitelist a
 //! pikkuWorkflowFunc body is checked against.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 
 use tsrs_ast::{self as ast, Kind, Node};
 use tsrs_core::P;
 
-use super::workflow_dsl::{extract_literal_value, awaited_non_workflow_message, contains_workflow_call, literal_scalar, nondeterministic_message, strict_call_message};
+use super::workflow_dsl::{awaited_non_workflow_message, contains_workflow_call, literal_scalar, nondeterministic_message, strict_call_message};
 use super::workflow_dsl_patterns::*;
 use super::workflow_jsobj::utf16_prefix;
 use crate::tsutil::{self, node_text};
@@ -16,7 +16,7 @@ use crate::tsutil::{self, node_text};
 /// allowed set, an operator, statement or object member the graph cannot hold.
 pub fn validate_dsl_spec(func: P<Node>, scenario: bool) -> Vec<String> {
     let (names, literals) = ast::get_source_file_of_node(Some(func)).map(module_names).unwrap_or_default();
-    let mut sc = Checker { errs: vec![], scopes: vec![], module_names: names, literal_consts: literals, scenario, defaults: HashMap::new() };
+    let mut sc = Checker { errs: vec![], scopes: vec![], module_names: names, literal_consts: literals, scenario };
     sc.push();
     for (i, p) in func.parameters().iter().enumerate() {
         let name = p.name().unwrap();
@@ -200,9 +200,6 @@ struct Checker {
     module_names: HashSet<String>,
     literal_consts: HashSet<String>,
     scenario: bool,
-    /// Port of Go `defaults`: workflow variables declared with a literal default
-    /// at the top of the body, with their line.
-    defaults: HashMap<String, u32>,
 }
 
 impl Checker {
@@ -222,10 +219,6 @@ impl Checker {
     fn declare(&mut self, name: Option<P<Node>>) {
         let Some(name) = name else { return };
         if ast::is_identifier(name) {
-            if let Some(line) = self.defaults.get(name.text()).copied().filter(|_| self.scopes.len() > 2) {
-                let n = name.text();
-                self.add(format!("'{n}' shadows the workflow variable '{n}' declared at line {line}; use a different name"));
-            }
             self.scopes.last_mut().unwrap().insert(name.text().to_string());
         } else if ast::is_object_binding_pattern(name) || ast::is_array_binding_pattern(name) {
             for el in name.elements() {
@@ -412,13 +405,6 @@ impl Checker {
                             self.promise_all(init);
                         } else {
                             self.expr(init);
-                        }
-                    }
-                    if self.scopes.len() == 2 && d.name().is_some_and(ast::is_identifier) && d.initializer().is_some_and(|i| extract_literal_value(i).is_some()) {
-                        let nm = d.name().unwrap();
-                        if let Some(sf) = ast::get_source_file_of_node(nm) {
-                            let line = tsrs_scanner::get_ecma_line_of_position(sf.get(), tsutil::node_start(nm) as u32) + 1;
-                            self.defaults.insert(nm.text().to_string(), line as u32);
                         }
                     }
                     self.declare(d.name());

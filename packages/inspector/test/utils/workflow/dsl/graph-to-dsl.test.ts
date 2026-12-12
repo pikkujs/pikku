@@ -459,14 +459,31 @@ describe('graphToDslWorkflow — control flow', () => {
 })
 
 describe('graphToDslWorkflow — variables', () => {
-  test('context variables come first, a const scalar keeps its literal type', () => {
+  test('a step result written to a workflow variable is a let, then an assignment', () => {
+    const out = gen(
+      graph({
+        a: rpc('A', { outputState: 'x', next: 'b' }),
+        b: rpc('B', { outputState: 'x' }),
+      })
+    )
+    assert.equal(
+      out,
+      [
+        "let x = await workflow.do('A', 'AFn', {})",
+        "x = await workflow.do('B', 'BFn', {})",
+      ].join('\n')
+    )
+  })
+
+  test('context variables come first, a scalar keeps its type and an any keeps object', () => {
     const out = gen(
       graph(
         { a: { flow: 'set', variable: 'n', value: 2, expr: 2 } },
         {
           context: {
             n: { type: 'number', default: 0 },
-            label: { type: 'object', default: 'x' },
+            label: { type: 'string', default: 'x' },
+            loose: { type: 'object', default: 0 },
             list: { type: 'array', default: [] },
           },
         }
@@ -474,7 +491,13 @@ describe('graphToDslWorkflow — variables', () => {
     )
     assert.equal(
       out,
-      ['let n = 0', "const label = 'x'", 'let list = []', 'n = 2'].join('\n')
+      [
+        'let n = 0',
+        "let label = 'x'",
+        'let loose: any = 0',
+        'let list = []',
+        'n = 2',
+      ].join('\n')
     )
   })
 

@@ -20,7 +20,11 @@ const FIXTURES = join(REPO_ROOT, 'inspector-parity/fixtures')
  * compiler does not keep on the graph, so no source could be written for it.
  */
 const UNSUPPORTED: Record<string, RegExp> = {
-  wfA: /virtual user named in a step option is not kept on the node/,
+  // A second declaration of a name in an overlapping scope is keyed `name#2`,
+  // which no source spelling reproduces.
+  lateDefaultAfterBlockLiteral: /'y#2' is not an identifier/,
+  lateDefaultAfterBlockStep: /'y#2' is not an identifier/,
+  wfShadowsAWorkflowVariable: /is not an identifier/,
 }
 
 /** Projects that exist to hold workflows the compiler refuses. */

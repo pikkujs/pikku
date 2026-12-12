@@ -42,7 +42,7 @@ export const wf = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any
 	}
 }
 
-func TestDSLStepResultInADefaultedNameIsAWorkflowVariable(t *testing.T) {
+func TestDSLStepResultInALetIsAWorkflowVariable(t *testing.T) {
 	res := runWorkflowProject(t, `
 export const wf = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
   let x: any = 0
@@ -50,73 +50,60 @@ export const wf = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any
     x = await workflow.do('a', 'a', {})
   }
   x = x + 1
-  await workflow.do('b', 'b', { x })
+  let n = await workflow.do('c', 'c', {})
+  n += 1
+  await workflow.do('b', 'b', { x, n })
 })
 `, false)
 	got := workflowMeta(t, res, "wf")
 	for _, want := range []string{
-		`"outputVar":"x"`,
+		`"rpcName":"a","inputExpr":["obj"],"outputState":"x"`,
+		`"rpcName":"c","inputExpr":["obj"],"outputState":"n"`,
 		`{"type":"set","variable":"x","expression":"x + 1","expr":["+",["state","x"],1]}`,
-		`"inputExpr":["obj",["x",["state","x"]]]`,
+		`"inputExpr":["obj",["x",["state","x"]],["n",["state","n"]]]`,
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %s in:\n%s", want, got)
 		}
 	}
-	if strings.Contains(got, `["step","x"]`) {
-		t.Errorf("a defaulted name must not read as a step result:\n%s", got)
+	if strings.Contains(got, `"outputVar"`) || strings.Contains(got, `["step",`) {
+		t.Errorf("a let holds its step result in state, not in a step output:\n%s", got)
 	}
 }
 
-func TestDSLStepResultReassignmentWithoutADefaultIsRefused(t *testing.T) {
+func TestDSLReassigningAStepOutputIsRefused(t *testing.T) {
 	res := runWorkflowProject(t, `
 export const wf = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
-  let x = await workflow.do('a', 'a', {})
-  x = x + 1
-  await workflow.do('b', 'b', { x })
+  let kept = data.items.filter((i: any) => i.on)
+  kept = data.items
+  await workflow.do('b', 'b', { kept })
 })
 `, false)
 	got := diagnosticsText(res)
-	want := "PKU641 Workflow 'wf' does not conform to DSL workflow rules:\n- The assignment 'x = x + 1' reassigns 'x', which holds a step result"
+	want := "PKU641 Workflow 'wf' does not conform to DSL workflow rules:\n- The assignment 'kept = data.items' reassigns 'kept', which holds a step result"
 	if !strings.Contains(got, want) {
 		t.Errorf("missing %q in:\n%s", want, got)
 	}
-	if strings.Count(got, "x = x + 1") != 1 {
-		t.Errorf("the reassignment should be reported once:\n%s", got)
-	}
 }
 
-func TestDSLShadowingAWorkflowVariableIsRefused(t *testing.T) {
+func TestDSLSameNameInOverlappingScopesGetsItsOwnKey(t *testing.T) {
 	res := runWorkflowProject(t, `
 export const wf = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
-  let a = 0
-  let b = 0
-  let c = 0
-  let d = 0
-  let ok = 0
-  if (data.x) {
-    const a = await workflow.do('s1', 'r1', {})
+  if (data.go) {
+    const y = await workflow.do('a', 'a', {})
+    await workflow.do('b', 'b', { to: y })
   }
-  for (const b of data.items) {
-    await workflow.do('s2', 'r2', { b })
-  }
-  try {
-    await workflow.do('s3', 'r3', {})
-  } catch (c) {
-    await workflow.do('s4', 'r4', {})
-  }
-  const names = data.items.filter((d: any) => d.on)
-  const fine = data.items.filter((item: any) => item.on)
-  await workflow.do('s5', 'r5', { names, fine, a, ok })
+  let y: any = 0
+  await workflow.do('c', 'c', { to: y })
 })
 `, false)
-	got := diagnosticsText(res)
-	for _, name := range []string{"a", "b", "c", "d"} {
-		if !strings.Contains(got, "'"+name+"' shadows the workflow variable '"+name+"' declared at line ") {
-			t.Errorf("missing the shadowing error for %s in:\n%s", name, got)
-		}
+	if text := diagnosticsText(res); strings.Contains(text, "PKU641") {
+		t.Fatalf("diagnostics:\n%s", text)
 	}
-	if strings.Contains(got, "'ok' shadows") || strings.Contains(got, "'item' shadows") {
-		t.Errorf("only shadowing names are refused:\n%s", got)
+	got := workflowMeta(t, res, "wf")
+	for _, want := range []string{`"outputVar":"y"`, `"context":{"y#2":{"type":"object","default":0}}`, `"inputExpr":["obj",["to",["state","y#2"]]]`, `"inputExpr":["obj",["to",["step","y"]]]`} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %s in:\n%s", want, got)
+		}
 	}
 }

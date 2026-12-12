@@ -149,14 +149,13 @@ export const runCompiledWorkflow = async (
   const step: Record<string, unknown> = {}
 
   /**
-   * A step result lands in `step`, except for a name the workflow declared with
-   * a default: that stays a workflow variable, so a read after a branch that
-   * skipped the step sees the default and a later write replaces the result.
+   * Where a step's result goes is the node's own say: `outputState` names a
+   * workflow variable, `outputVar` a step result. A graph that names neither
+   * keeps nothing.
    */
-  const bind = (name: string, value: unknown): void => {
-    if (Object.prototype.hasOwnProperty.call(workflow.context ?? {}, name))
-      state[name] = value
-    else step[name] = value
+  const bind = (node: Node, value: unknown): void => {
+    if (node.outputState !== undefined) state[node.outputState] = value
+    else if (node.outputVar) step[node.outputVar] = value
   }
 
   const scopeFor = (item: Record<string, unknown>): ExpressionScope => ({
@@ -243,7 +242,7 @@ export const runCompiledWorkflow = async (
   ): Promise<string | undefined> => {
     if (node.rpcName || node.flow === 'wireCall') {
       const result = await runRpc(node, item)
-      if (node.outputVar) bind(node.outputVar, result)
+      bind(node, result)
       if (node.returns) throw new Returned(result)
       return node.next
     }
@@ -256,7 +255,7 @@ export const runCompiledWorkflow = async (
         return node.next
       case 'filter':
       case 'arrayPredicate':
-        bind(node.outputVar, ev(node.expr, item))
+        step[node.outputVar] = ev(node.expr, item)
         return node.next
       case 'branch':
       case 'switch':
@@ -269,12 +268,12 @@ export const runCompiledWorkflow = async (
           (node.children as string[]).map((childId) =>
             runRpc(nodes[childId]!, item).then((r) => {
               const child = nodes[childId]!
-              if (child.outputVar) bind(child.outputVar, r)
+              bind(child, r)
               return r
             })
           )
         )
-        if (node.outputVar) bind(node.outputVar, results)
+        bind(node, results)
         return node.next
       }
       case 'sleep': {
@@ -318,7 +317,7 @@ export const runCompiledWorkflow = async (
           name(node, item, node.reason),
           options
         )
-        if (node.outputVar) bind(node.outputVar, result)
+        bind(node, result)
         return node.next
       }
       case 'waitFor': {
@@ -332,7 +331,7 @@ export const runCompiledWorkflow = async (
           every: ev(node.everyExpr, item) as string | number,
           timeout: ev(node.timeoutExpr, item) as string | number,
         })
-        if (node.outputVar) bind(node.outputVar, result)
+        bind(node, result)
         return node.next
       }
       case 'try': {
@@ -429,7 +428,7 @@ export const runCompiledWorkflow = async (
         ? ev(node.itemResultExpr, inner)
         : result
     })
-    if (node.outputVar) bind(node.outputVar, perItem)
+    bind(node, perItem)
   }
 
   try {

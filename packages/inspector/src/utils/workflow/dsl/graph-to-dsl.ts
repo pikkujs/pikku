@@ -189,6 +189,7 @@ class Emitter {
     }
     for (const node of Object.values(this.nodes)) {
       take(node.outputVar)
+      take(node.outputState)
       take(node.variable)
       take(node.itemVar)
       take(node.indexVar)
@@ -306,8 +307,13 @@ class Emitter {
     return this.scopes[this.scopes.length - 1]!
   }
 
+  /** Names read before the statement that first assigns them: a value a loop carries from one pass to the next. */
+  private useBeforeDef = new Set<string>()
+
   private declare(name: string, kind: Kind): void {
     this.requireKind(name, kind)
+    if (!this.defScopes.has(name) && this.useScopes.has(name))
+      this.useBeforeDef.add(name)
     const scope = this.currentScope()
     scope.kinds.set(name, kind)
     if (!this.defKinds.has(name)) this.defKinds.set(name, kind)
@@ -402,8 +408,12 @@ class Emitter {
       const escapes = [...uses].some(
         (u) => ![...defs].some((d) => this.withinScope(u, d))
       )
-      if (!inNoDeclaration && !escapes) continue
-      const at = this.commonAncestor([...defs, ...uses])
+      const carried = this.useBeforeDef.has(name)
+      if (!inNoDeclaration && !escapes && !carried) continue
+      let at = this.commonAncestor([...defs, ...uses])
+      // A value carried into a loop body is declared outside the loop, or each
+      // pass would start from undefined.
+      if (carried) at = this.scopeParents.get(at) ?? at
       hoists.set(at, [...(hoists.get(at) ?? []), name])
     }
     return hoists
@@ -430,6 +440,7 @@ class Emitter {
     this.noDeclarationScopes = new Set()
     this.defScopes = new Map()
     this.useScopes = new Map()
+    this.useBeforeDef = new Set()
     this.schemaImports = new Map()
     this.errorImports = new Map()
     this.usesCancel = false
@@ -470,14 +481,8 @@ class Emitter {
         type === 'object' &&
         ['string', 'number', 'boolean'].includes(typeof def)
       ) {
-        // The compiler types a `const` scalar by its literal type, which it
-        // files as 'object'; a `let` would read 'string'/'number'/'boolean'.
-        const reassigned = this.reassigned.has(name)
-        body.push(
-          reassigned
-            ? `${this.pad(2)}let ${name}: any = ${this.printLiteral(def)}`
-            : `${this.pad(2)}const ${name} = ${this.printLiteral(def)}`
-        )
+        // A scalar default typed 'object' came from a variable declared `any`.
+        body.push(`${this.pad(2)}let ${name}: any = ${this.printLiteral(def)}`)
       } else {
         body.push(`${this.pad(2)}let ${name} = ${this.printLiteral(def)}`)
       }
@@ -806,6 +811,9 @@ class Emitter {
   /** `const x = await call`, `x = await call`, `return await call` or `await call`. */
   private bind(node: Node, call: string, returns: boolean): string {
     if (returns) return `return await ${call}`
+    if (typeof node.outputState === 'string' && node.outputState !== '') {
+      return this.bindState(node.outputState, `await ${call}`)
+    }
     const v = node.outputVar
     if (typeof v !== 'string' || v === '') return `await ${call}`
     if (!isIdentifier(v)) {
@@ -1187,6 +1195,14 @@ class Emitter {
     const allBound =
       bound.length > 0 && bound.every((v) => typeof v === 'string')
     const noneBound = bound.every((v) => v === undefined)
+    if (typeof node.outputState === 'string') {
+      if (!noneBound) {
+        throw new GraphToDslError(
+          'a parallel node and its members both bind a result'
+        )
+      }
+      return [this.statement(ind, this.bindState(node.outputState, array))]
+    }
     if (typeof node.outputVar === 'string') {
       if (!noneBound) {
         throw new GraphToDslError(
@@ -1217,6 +1233,21 @@ class Emitter {
       ? 'let'
       : 'const'
     return [this.statement(ind, `${keyword} [${names.join(', ')}] = ${array}`)]
+  }
+
+  /** A result written to a workflow variable: `x = value`, or `let x = value` at its first use. */
+  private bindState(name: string, valueText: string): string {
+    if (!isIdentifier(name)) {
+      throw new GraphToDslError(
+        `the workflow variable '${name}' is not an identifier`
+      )
+    }
+    if (this.isDeclared(name)) {
+      this.assign(name, 'state')
+      return `${name} = ${valueText}`
+    }
+    this.declare(name, 'state')
+    return `let ${name} = ${valueText}`
   }
 
   private bindPlain(name: string, valueText: string): string {
@@ -1365,9 +1396,11 @@ class Emitter {
     ]
     const text = call.join('\n')
     const head =
-      typeof node.outputVar === 'string'
-        ? this.bindPlain(node.outputVar, text)
-        : text
+      typeof node.outputState === 'string'
+        ? this.bindState(node.outputState, text)
+        : typeof node.outputVar === 'string'
+          ? this.bindPlain(node.outputVar, text)
+          : text
     return [`${pad}${head}`]
   }
 }

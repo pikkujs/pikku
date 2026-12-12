@@ -47,7 +47,7 @@ export const looped = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }:
 		`"inputExpr":["obj",["hostId",["step","w","result","hostId"]],["attempts",["step","w","attempts"]]]`,
 	)
 	wantAll(t, workflowMeta(t, res, "unbound"), `"type":"waitFor"`, `"everyExpr":500`, `"timeoutExpr":["data","limit"]`)
-	wantAll(t, workflowMeta(t, res, "assigned"), `"outputVar":"w"`, `["state","w","attempts"]`)
+	wantAll(t, workflowMeta(t, res, "assigned"), `"outputState":"w"`, `["state","w","attempts"]`)
 	looped := workflowMeta(t, res, "looped")
 	wantAll(t, looped, `"type":"fanout"`, `"checkRpc":"checkHost"`, `"inputExpr":["obj",["id",["item","id"]]]`)
 	if strings.Count(looped, `"type":"waitFor"`) != 2 {

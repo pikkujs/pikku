@@ -161,8 +161,28 @@ export const wfShadowsAWorkflowVariable = pikkuWorkflowFunc(async ({}: any, data
   let role = 'member'
   let rows = 0
   let err = 0
-  if (data.x) { const role = await workflow.do('a', 'ra', {}) }
+  if (data.x) { const role = await workflow.do('a', 'ra', {}); await workflow.do('a2', 'ra', { role }) }
   for (const rows of data.items) { await workflow.do('b', 'rb', { rows }) }
-  try { await workflow.do('c', 'rc', {}) } catch (err) { await workflow.do('d', 'rd', {}) }
+  try { await workflow.do('c', 'rc', {}) } catch (err) { await workflow.do('d', 'rd', { err }) }
   const names = data.items.filter((role: any) => role.on)
+  await workflow.do('e', 're', { role, rows, err, names })
+})
+export const wfLetStepResults = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
+  let seen: any
+  let n = await workflow.do('first', 'ra', {})
+  n += 1
+  for (const id of data.ids) {
+    await workflow.do(`use ${id}`, 'rb', { seen })
+    seen = await workflow.do(`get ${id}`, 'rc', { id })
+  }
+  if (data.on) {
+    let inner: any = 0
+    if (data.go) { inner = await workflow.do('inner', 'rd', {}) }
+    await workflow.do('use inner', 're', { inner, n })
+  }
+})
+export const wfStepOutputReassigned = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
+  let kept = data.items.filter((i: any) => i.on)
+  kept = data.items
+  await workflow.do('b', 'rb', { kept })
 })
