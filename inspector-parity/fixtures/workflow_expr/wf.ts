@@ -165,3 +165,92 @@ export const returnsStep = pikkuWorkflowFunc(
     return await workflow.do('Confirm', 'probe', data)
   }
 )
+
+export const nestedIfContinues = pikkuWorkflowFunc(
+  async ({}: any, data: any, { workflow }: any) => {
+    if (data.agents) {
+      await workflow.do('Collect agents', 'emailSend', { to: 'agents' })
+      if (data.scaffold) {
+        await workflow.do('Scaffold agent', 'emailSend', { to: 'scaffold' })
+      }
+    }
+    if (data.scorers) {
+      await workflow.do('Collect scorers', 'emailSend', { to: 'scorers' })
+    }
+    return await workflow.do('Finish nested', 'emailSend', { to: 'finish' })
+  }
+)
+
+export const ifInElseContinues = pikkuWorkflowFunc(
+  async ({}: any, data: any, { workflow }: any) => {
+    if (data.agents) {
+      await workflow.do('Agents path', 'emailSend', { to: 'agents' })
+    } else {
+      await workflow.do('Other path', 'emailSend', { to: 'other' })
+      if (data.scaffold) {
+        await workflow.do('Else scaffold', 'emailSend', { to: 'scaffold' })
+      } else {
+        await workflow.do('Else no scaffold', 'emailSend', { to: 'none' })
+      }
+    }
+    return await workflow.do('Finish else', 'emailSend', { to: 'finish' })
+  }
+)
+
+export const switchInIfContinues = pikkuWorkflowFunc(
+  async ({}: any, data: any, { workflow }: any) => {
+    if (data.agents) {
+      await workflow.do('Pick kind', 'emailSend', { to: 'pick' })
+      switch (data.kind) {
+        case 'a':
+          await workflow.do('Kind A', 'emailSend', { to: 'a' })
+          break
+        case 'b':
+          await workflow.do('Kind B', 'emailSend', { to: 'b' })
+          break
+        default:
+          await workflow.do('Kind other', 'emailSend', { to: 'other' })
+      }
+    }
+    return await workflow.do('Finish switch', 'emailSend', { to: 'finish' })
+  }
+)
+
+export const tryInIfContinues = pikkuWorkflowFunc(
+  async ({}: any, data: any, { workflow }: any) => {
+    if (data.agents) {
+      await workflow.do('Before try', 'emailSend', { to: 'before' })
+      try {
+        await workflow.do('Risky call', 'emailSend', { to: 'risky' })
+      } catch (e) {
+        await workflow.do('Recover call', 'emailSend', { to: 'recover' })
+      }
+    }
+    return await workflow.do('Finish try', 'emailSend', { to: 'finish' })
+  }
+)
+
+export const tryThenStep = pikkuWorkflowFunc(
+  async ({}: any, data: any, { workflow }: any) => {
+    try {
+      await workflow.do('Charge once', 'emailSend', { to: 'charge' })
+    } catch (e) {
+      await workflow.do('Report once', 'emailSend', { to: 'report' })
+    }
+    await workflow.do('After try', 'emailSend', { to: 'after' })
+    await workflow.do('Last step', 'emailSend', { to: 'last' })
+  }
+)
+
+export const deepNestedIf = pikkuWorkflowFunc(
+  async ({}: any, data: any, { workflow }: any) => {
+    if (data.a) {
+      if (data.b) {
+        if (data.c) {
+          await workflow.do('Innermost', 'emailSend', { to: 'deep' })
+        }
+      }
+    }
+    return await workflow.do('Finish deep', 'emailSend', { to: 'finish' })
+  }
+)

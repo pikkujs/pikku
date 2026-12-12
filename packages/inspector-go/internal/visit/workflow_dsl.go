@@ -7,6 +7,7 @@ import (
 
 	"github.com/microsoft/typescript-go/shim/ast"
 	"github.com/microsoft/typescript-go/shim/checker"
+	"github.com/microsoft/typescript-go/shim/scanner"
 
 	"github.com/pikkujs/pikku/packages/inspector-go/internal/jsjson"
 	"github.com/pikkujs/pikku/packages/inspector-go/internal/state"
@@ -37,6 +38,32 @@ type dslCtx struct {
 	declared       *int
 	depth          int
 	strict         bool // pikkuWorkflowFunc: unrecognized constructs are errors, not dropped
+	stepSites      map[string]dslStepSite
+}
+
+// dslStepSite is where a step name was first used; a name is its graph node id.
+type dslStepSite struct {
+	start int
+	line  int
+}
+
+// claimStepName refuses a second call site using a step name the graph already
+// holds a node for. The same call site extracted again, or run once per item
+// of a loop, keeps its one node.
+func (c *dslCtx) claimStepName(call *ast.Node, stepName string) {
+	if !c.strict || stepName == "" {
+		return
+	}
+	start := tsutil.NodeStart(call)
+	line := scanner.GetECMALineOfPosition(ast.GetSourceFileOfNode(call), start) + 1
+	first, seen := c.stepSites[stepName]
+	if !seen {
+		c.stepSites[stepName] = dslStepSite{start: start, line: line}
+		return
+	}
+	if first.start != start {
+		c.addError(fmt.Sprintf("step name '%s' is used by more than one workflow.do (line %d and line %d); step names must be unique", stepName, first.line, line))
+	}
 }
 
 func (c *dslCtx) addError(msg string) {
@@ -154,6 +181,7 @@ func (s *Context) extractDSLWorkflow(funcNode *ast.Node, allowInline bool) (res 
 		stateVars:      map[string]bool{},
 		declared:       new(int),
 		strict:         !allowInline,
+		stepSites:      map[string]dslStepSite{},
 	}
 	body := arrow.Body()
 	pe := validateNoDisallowedPatterns(body, allowInline)
@@ -537,6 +565,7 @@ func (c *dslCtx) extractRpcStep(call *ast.Node, outputVar any) *jsObj {
 	}
 	stepName, err := c.stringLiteral(args[0])
 	if err == nil {
+		c.claimStepName(call, stepName)
 		var rpcName string
 		rpcName, err = c.stringLiteral(args[1])
 		if err == nil {
@@ -590,6 +619,7 @@ func (c *dslCtx) extractWaitForStep(call *ast.Node, outputVar any) *jsObj {
 		c.addError("Failed to extract waitFor step: " + errMessage(err))
 		return nil
 	}
+	c.claimStepName(call, stepName)
 	var checkRpc string
 	var inputExpr, untilExpr, everyExpr, timeoutExpr any = jsUndefined, jsUndefined, jsUndefined, jsUndefined
 	seen := map[string]bool{}
@@ -652,6 +682,7 @@ func (c *dslCtx) extractScenarioStep(call *ast.Node, outputVar any) *jsObj {
 		c.addError("Failed to extract scenario step: " + errMessage(err))
 		return nil
 	}
+	c.claimStepName(call, stepName)
 	stepFunc := dynamicScenarioStepTarget
 	if v, err := c.stringLiteral(args[1]); err == nil {
 		stepFunc = v
@@ -693,6 +724,7 @@ func (c *dslCtx) extractInlineStep(call *ast.Node) *jsObj {
 		c.addError("Failed to extract inline step: " + errMessage(err))
 		return nil
 	}
+	c.claimStepName(call, stepName)
 	var options any = jsUndefined
 	if len(args) >= 3 {
 		if opt := args[len(args)-1]; ast.IsObjectLiteralExpression(opt) {
@@ -760,6 +792,7 @@ func (c *dslCtx) extractSleepStep(call *ast.Node) *jsObj {
 		c.addError("Failed to extract sleep step: " + errMessage(err))
 		return nil
 	}
+	c.claimStepName(call, stepName)
 	var duration any
 	if v, ok := extractNumberLiteral(args[1]); ok {
 		duration = v

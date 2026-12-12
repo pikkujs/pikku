@@ -73,10 +73,9 @@ pub fn steps_of(v: &V) -> Vec<V> {
     v.items().into_iter().map(|x| if x.is_obj() { x } else { V::obj() }).collect()
 }
 
-/// Sets `next` on the last top-level node of a sub-sequence, unless it has
-/// one or is terminal. The top-level nodes are the chain of `next` links from
-/// the first node; a loop's or branch's own children follow it in the slice
-/// but are not on that chain.
+/// Continues a sub-sequence to `next`. The sub-sequence's top-level nodes are
+/// the chain of `next` links from the first node; a loop's or branch's own
+/// children follow it in the slice but are not on that chain.
 fn link_to_next(nodes: &[V], next: &V) {
     if !next.truthy() || nodes.is_empty() {
         return;
@@ -85,7 +84,16 @@ fn link_to_next(nodes: &[V], next: &V) {
     for n in nodes {
         by_id.insert(node_id(n), n);
     }
-    let mut tail = &nodes[0];
+    link_chain(&by_id, &nodes[0], next);
+}
+
+/// Sets `next` on the tail of the chain starting at `start`, unless the tail
+/// has one or is terminal. A tail that is a branch or switch ends the chain at
+/// the construct, so each of its arms continues to `next` as well. A try is not
+/// followed: the interpreter runs its blocks as nested chains and then takes
+/// the try node's own `next`. Loops and parallel bodies end per item.
+fn link_chain(by_id: &std::collections::HashMap<String, &V>, start: &V, next: &V) {
+    let mut tail = start;
     let mut seen = std::collections::HashSet::new();
     seen.insert(node_id(tail));
     loop {
@@ -98,8 +106,29 @@ fn link_to_next(nodes: &[V], next: &V) {
         seen.insert(id.to_string());
         tail = n;
     }
-    if !tail.get("next").truthy() && !is_terminal_flow(tail) {
-        tail.set("next", next.clone());
+    if tail.get("next").truthy() || is_terminal_flow(tail) {
+        return;
+    }
+    tail.set("next", next.clone());
+    let mut entries: Vec<V> = Vec::new();
+    let flow = tail.get("flow");
+    if flow.is_str("branch") {
+        for b in tail.get("branches").items() {
+            entries.push(b.get("entry"));
+        }
+        entries.push(tail.get("elseEntry"));
+    } else if flow.is_str("switch") {
+        for c in tail.get("cases").items() {
+            entries.push(c.get("entry"));
+        }
+        entries.push(tail.get("defaultEntry"));
+    }
+    for e in entries {
+        if let Some(id) = e.as_str() {
+            if let Some(n) = by_id.get(id) {
+                link_chain(by_id, n, next);
+            }
+        }
     }
 }
 
@@ -245,8 +274,6 @@ fn convert_step_to_node(step: &V, index: usize, steps: &[V], prefix: &str) -> Ve
         "try" => {
             let try_nodes = convert_steps_to_nodes(&steps_of(&g("trySteps")), &format!("{node_id_s}_try"));
             let catch_nodes = convert_steps_to_nodes(&steps_of(&g("catchSteps")), &format!("{node_id_s}_catch"));
-            link_to_next(&try_nodes, &next);
-            link_to_next(&catch_nodes, &next);
             let try_entry = if try_nodes.is_empty() { V::Undef } else { try_nodes[0].get("nodeId") };
             let catch_entry = if catch_nodes.is_empty() { V::Undef } else { catch_nodes[0].get("nodeId") };
             let node = V::of(vec![

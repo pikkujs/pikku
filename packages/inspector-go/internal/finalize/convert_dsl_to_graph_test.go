@@ -71,14 +71,14 @@ func TestConvertDslToGraphTry(t *testing.T) {
 		t.Errorf("node\n got: %s\nwant: %s", got, want)
 	}
 	next := func(id string) any { return AsObject(nodes.Get(id)).Get("next") }
-	if next("Charge") != "Confirm" || next("Confirm") != "After" {
-		t.Errorf("the try chain must run Charge, Confirm, After, got %v %v", next("Charge"), next("Confirm"))
+	if next("Charge") != "Confirm" || Truthy(next("Confirm")) {
+		t.Errorf("the try block must end at Confirm, the try node continues to After, got %v %v", next("Charge"), next("Confirm"))
 	}
 	if next("Recover") != "step_0_catch_1" {
 		t.Errorf("Recover must run the loop, got %v", next("Recover"))
 	}
-	if next("step_0_catch_1") != "After" {
-		t.Errorf("a catch ending in a loop must link the loop to After, got %v", next("step_0_catch_1"))
+	if Truthy(next("step_0_catch_1")) {
+		t.Errorf("a catch block must end at its loop, got %v", next("step_0_catch_1"))
 	}
 	if Truthy(next("Notify")) {
 		t.Errorf("the loop body must not continue past the loop, got %v", next("Notify"))
@@ -128,4 +128,168 @@ func TestConvertDslToGraphParallelBodyArmsHaveNoNext(t *testing.T) {
 			t.Errorf("arm %s must exist and have no next, got %v", id, n)
 		}
 	}
+}
+
+func rpcStep(name string) *Object {
+	return Obj("type", "rpc", "stepName", name, "rpcName", name)
+}
+
+func ifStep(steps ...*Object) *Object {
+	return Obj("type", "branch", "branches", []any{
+		Obj("condition", Obj("type", "simple", "expression", "data.go"), "steps", objsToAny(steps)),
+	})
+}
+
+func ifElseStep(thenSteps, elseSteps []*Object) *Object {
+	b := ifStep(thenSteps...)
+	b.Set("elseSteps", objsToAny(elseSteps))
+	return b
+}
+
+func switchStep(caseSteps []*Object, defaultSteps []*Object) *Object {
+	s := Obj("type", "switch", "expression", "data.k", "cases", []any{
+		Obj("value", "a", "steps", objsToAny(caseSteps)),
+	})
+	if defaultSteps != nil {
+		s.Set("defaultSteps", objsToAny(defaultSteps))
+	}
+	return s
+}
+
+func tryStep(trySteps, catchSteps []*Object) *Object {
+	return Obj("type", "try", "trySteps", objsToAny(trySteps), "catchSteps", objsToAny(catchSteps))
+}
+
+func objsToAny(in []*Object) []any {
+	out := make([]any, len(in))
+	for i, o := range in {
+		out[i] = o
+	}
+	return out
+}
+
+func dslNodes(steps ...*Object) *Object {
+	return AsObject(ConvertDslToGraph("w", Obj("steps", objsToAny(steps))).Get("nodes"))
+}
+
+func wantNext(t *testing.T, nodes *Object, id string, want any) {
+	t.Helper()
+	n := AsObject(nodes.Get(id))
+	if n == nil {
+		t.Fatalf("no node %q in %v", id, nodes.Keys())
+	}
+	got := n.Get("next")
+	if want == nil {
+		if Truthy(got) {
+			t.Errorf("%s must not continue, got next=%v", id, got)
+		}
+		return
+	}
+	if got != want {
+		t.Errorf("%s: next = %v, want %v", id, got, want)
+	}
+}
+
+func TestConvertDslToGraphIfEndingInIfLinksTheInnerArms(t *testing.T) {
+	nodes := dslNodes(
+		ifStep(rpcStep("Push"), ifStep(rpcStep("Scaffold"))),
+		rpcStep("After"),
+	)
+	wantNext(t, nodes, "Scaffold", "After")
+	wantNext(t, nodes, "step_0_branch0_1", "After")
+	wantNext(t, nodes, "Push", "step_0_branch0_1")
+}
+
+func TestConvertDslToGraphIfEndingInIfElseLinksEveryArm(t *testing.T) {
+	nodes := dslNodes(
+		ifElseStep(
+			[]*Object{rpcStep("Outer"), ifElseStep([]*Object{rpcStep("InnerThen")}, []*Object{rpcStep("InnerElse")})},
+			[]*Object{rpcStep("OuterElse")},
+		),
+		rpcStep("After"),
+	)
+	wantNext(t, nodes, "InnerThen", "After")
+	wantNext(t, nodes, "InnerElse", "After")
+	wantNext(t, nodes, "OuterElse", "After")
+}
+
+func TestConvertDslToGraphIfInElseLinksTheInnerArms(t *testing.T) {
+	nodes := dslNodes(
+		ifElseStep(
+			[]*Object{rpcStep("Then")},
+			[]*Object{rpcStep("Other"), ifStep(rpcStep("InElse"))},
+		),
+		rpcStep("After"),
+	)
+	wantNext(t, nodes, "Then", "After")
+	wantNext(t, nodes, "InElse", "After")
+}
+
+func TestConvertDslToGraphSwitchEndingAnIfLinksTheCases(t *testing.T) {
+	nodes := dslNodes(
+		ifStep(rpcStep("Lead"), switchStep([]*Object{rpcStep("CaseA")}, []*Object{rpcStep("Fallback")})),
+		rpcStep("After"),
+	)
+	wantNext(t, nodes, "CaseA", "After")
+	wantNext(t, nodes, "Fallback", "After")
+}
+
+func TestConvertDslToGraphIfEndingASwitchCaseLinksTheInnerArms(t *testing.T) {
+	nodes := dslNodes(
+		switchStep([]*Object{rpcStep("CaseA"), ifStep(rpcStep("InCase"))}, nil),
+		rpcStep("After"),
+	)
+	wantNext(t, nodes, "InCase", "After")
+}
+
+func TestConvertDslToGraphTryEndingAnIfContinuesFromTheTryNode(t *testing.T) {
+	nodes := dslNodes(
+		ifStep(rpcStep("Lead"), tryStep([]*Object{rpcStep("Risky")}, []*Object{rpcStep("Recover")})),
+		rpcStep("After"),
+	)
+	wantNext(t, nodes, "step_0_branch0_1", "After")
+	wantNext(t, nodes, "Risky", nil)
+	wantNext(t, nodes, "Recover", nil)
+}
+
+func TestConvertDslToGraphIfInsideATryBlockContinuesWithinTheBlock(t *testing.T) {
+	nodes := dslNodes(
+		tryStep(
+			[]*Object{rpcStep("Risky"), ifStep(rpcStep("InTry"))},
+			[]*Object{rpcStep("Recover")},
+		),
+		rpcStep("After"),
+	)
+	wantNext(t, nodes, "InTry", nil)
+	wantNext(t, nodes, "step_0", "After")
+}
+
+func TestConvertDslToGraphThreeLevelsOfIfLinkTheInnermostArm(t *testing.T) {
+	nodes := dslNodes(
+		ifStep(ifStep(ifStep(rpcStep("Deep")))),
+		rpcStep("After"),
+	)
+	wantNext(t, nodes, "Deep", "After")
+}
+
+func TestConvertDslToGraphTerminalInnerArmsStayTerminal(t *testing.T) {
+	nodes := dslNodes(
+		ifStep(rpcStep("Lead"), ifElseStep(
+			[]*Object{Obj("type", "return", "outputs", Undefined)},
+			[]*Object{rpcStep("Else")},
+		)),
+		rpcStep("After"),
+	)
+	wantNext(t, nodes, "Else", "After")
+	if _, ok := AsObject(nodes.Get("step_0_branch0_1_branch0_0")).Get("next").(string); ok {
+		t.Errorf("a return arm must not continue")
+	}
+}
+
+func TestConvertDslToGraphLoopEndingAnIfArmKeepsItsBodyOpen(t *testing.T) {
+	loop := Obj("type", "fanout", "mode", "sequential", "itemVar", "m", "sourceVar", "data.ids",
+		"body", []any{rpcStep("Notify")})
+	nodes := dslNodes(ifStep(rpcStep("Lead"), ifStep(loop)), rpcStep("After"))
+	wantNext(t, nodes, "step_0_branch0_1_branch0_0", "After")
+	wantNext(t, nodes, "Notify", nil)
 }

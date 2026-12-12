@@ -504,3 +504,99 @@ fn response_marks_the_validation_pass() {
     assert!(res.finalized);
     assert_eq!(res.validation_pass.map(|p| (p.start, p.end)), Some((0, 0)));
 }
+
+fn rpc_json(name: &str) -> String {
+    format!(r#"{{"type":"rpc","stepName":"{name}","rpcName":"{name}"}}"#)
+}
+
+fn if_json(then: &[String], els: Option<&[String]>) -> String {
+    let els = els.map(|e| format!(r#","elseSteps":[{}]"#, e.join(","))).unwrap_or_default();
+    format!(r#"{{"type":"branch","branches":[{{"condition":{{"type":"simple","expression":"data.go"}},"steps":[{}]}}]{els}}}"#, then.join(","))
+}
+
+fn switch_json(case_steps: &[String], default: Option<&[String]>) -> String {
+    let d = default.map(|e| format!(r#","defaultSteps":[{}]"#, e.join(","))).unwrap_or_default();
+    format!(r#"{{"type":"switch","expression":"data.k","cases":[{{"value":"a","steps":[{}]}}]{d}}}"#, case_steps.join(","))
+}
+
+fn try_json(try_steps: &[String], catch_steps: &[String]) -> String {
+    format!(r#"{{"type":"try","trySteps":[{}],"catchSteps":[{}]}}"#, try_steps.join(","), catch_steps.join(","))
+}
+
+/// The `next` of each named node after converting `steps`, "" when it has none.
+fn nexts(steps: &[String], ids: &[&str]) -> Vec<String> {
+    let meta = parse(&format!(r#"{{"steps":[{}]}}"#, steps.join(",")));
+    let graph = convert_dsl_to_graph::convert_dsl_to_graph("w", &meta);
+    let nodes = graph.get("nodes");
+    ids.iter()
+        .map(|id| {
+            let n = nodes.get(id);
+            assert!(n.is_obj(), "no node {id} in {:?}", nodes.keys());
+            n.get("next").as_str().unwrap_or("").to_string()
+        })
+        .collect()
+}
+
+#[test]
+fn if_ending_in_if_links_the_inner_arms() {
+    let steps = [if_json(&[rpc_json("Push"), if_json(&[rpc_json("Scaffold")], None)], None), rpc_json("After")];
+    assert_eq!(nexts(&steps, &["Scaffold", "step_0_branch0_1", "Push"]), ["After", "After", "step_0_branch0_1"]);
+}
+
+#[test]
+fn if_ending_in_if_else_links_every_arm() {
+    let inner = if_json(&[rpc_json("InnerThen")], Some(&[rpc_json("InnerElse")]));
+    let steps = [if_json(&[rpc_json("Outer"), inner], Some(&[rpc_json("OuterElse")])), rpc_json("After")];
+    assert_eq!(nexts(&steps, &["InnerThen", "InnerElse", "OuterElse"]), ["After", "After", "After"]);
+}
+
+#[test]
+fn if_in_else_links_the_inner_arms() {
+    let steps = [if_json(&[rpc_json("Then")], Some(&[rpc_json("Other"), if_json(&[rpc_json("InElse")], None)])), rpc_json("After")];
+    assert_eq!(nexts(&steps, &["Then", "InElse"]), ["After", "After"]);
+}
+
+#[test]
+fn switch_ending_an_if_links_the_cases() {
+    let sw = switch_json(&[rpc_json("CaseA")], Some(&[rpc_json("Fallback")]));
+    let steps = [if_json(&[rpc_json("Lead"), sw], None), rpc_json("After")];
+    assert_eq!(nexts(&steps, &["CaseA", "Fallback"]), ["After", "After"]);
+}
+
+#[test]
+fn if_ending_a_switch_case_links_the_inner_arms() {
+    let steps = [switch_json(&[rpc_json("CaseA"), if_json(&[rpc_json("InCase")], None)], None), rpc_json("After")];
+    assert_eq!(nexts(&steps, &["InCase"]), ["After"]);
+}
+
+#[test]
+fn try_ending_an_if_continues_from_the_try_node() {
+    let steps = [if_json(&[rpc_json("Lead"), try_json(&[rpc_json("Risky")], &[rpc_json("Recover")])], None), rpc_json("After")];
+    assert_eq!(nexts(&steps, &["step_0_branch0_1", "Risky", "Recover"]), ["After", "", ""]);
+}
+
+#[test]
+fn if_inside_a_try_block_continues_within_the_block() {
+    let steps = [try_json(&[rpc_json("Risky"), if_json(&[rpc_json("InTry")], None)], &[rpc_json("Recover")]), rpc_json("After")];
+    assert_eq!(nexts(&steps, &["InTry", "step_0"]), ["", "After"]);
+}
+
+#[test]
+fn three_levels_of_if_link_the_innermost_arm() {
+    let steps = [if_json(&[if_json(&[if_json(&[rpc_json("Deep")], None)], None)], None), rpc_json("After")];
+    assert_eq!(nexts(&steps, &["Deep"]), ["After"]);
+}
+
+#[test]
+fn terminal_inner_arms_stay_terminal() {
+    let inner = if_json(&[r#"{"type":"return"}"#.to_string()], Some(&[rpc_json("Else")]));
+    let steps = [if_json(&[rpc_json("Lead"), inner], None), rpc_json("After")];
+    assert_eq!(nexts(&steps, &["Else", "step_0_branch0_1_branch0_0"]), ["After", ""]);
+}
+
+#[test]
+fn loop_ending_an_if_arm_keeps_its_body_open() {
+    let lp = format!(r#"{{"type":"fanout","mode":"sequential","itemVar":"m","sourceVar":"data.ids","body":[{}]}}"#, rpc_json("Notify"));
+    let steps = [if_json(&[rpc_json("Lead"), if_json(&[lp], None)], None), rpc_json("After")];
+    assert_eq!(nexts(&steps, &["step_0_branch0_1_branch0_0", "Notify"]), ["After", ""]);
+}

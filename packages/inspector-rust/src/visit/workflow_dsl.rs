@@ -47,6 +47,8 @@ pub(super) struct Dsl<'c, 'a> {
     pub(super) scope: Scope,
     /// pikkuWorkflowFunc: unrecognized constructs are errors, not dropped.
     pub(super) strict: bool,
+    /// Where each step name was first used: a name is its graph node id.
+    pub(super) step_sites: std::collections::HashMap<String, (u32, usize)>,
 }
 
 /// Go `dslResult`.
@@ -172,6 +174,7 @@ impl Context<'_> {
                 depth: 0,
             },
             strict: !allow_inline,
+            step_sites: Default::default(),
         };
         let mut pe = validate_no_disallowed_patterns(body, allow_inline);
         let mut spec = vec![];
@@ -504,6 +507,29 @@ pub fn extract_literal_value(expr: P<Node>) -> Option<Js> {
 }
 
 impl Dsl<'_, '_> {
+    /// Refuses a second call site using a step name the graph already holds a
+    /// node for. The same call site extracted again, or run once per item of a
+    /// loop, keeps its one node.
+    pub(super) fn claim_step_name(&mut self, call: P<Node>, step_name: &str) {
+        if !self.strict || step_name.is_empty() {
+            return;
+        }
+        let start = tsutil::node_start(call) as u32;
+        let Some(sf) = ast::get_source_file_of_node(call) else { return };
+        let line = tsrs_scanner::get_ecma_line_of_position(sf.get(), start) + 1;
+        match self.step_sites.get(step_name) {
+            None => {
+                self.step_sites.insert(step_name.to_string(), (start, line));
+            }
+            Some(&(first_start, first_line)) if first_start != start => {
+                self.add_error(format!(
+                    "step name '{step_name}' is used by more than one workflow.do (line {first_line} and line {line}); step names must be unique"
+                ));
+            }
+            Some(_) => {}
+        }
+    }
+
     pub(super) fn add_error(&mut self, msg: impl Into<String>) {
         self.errors.push((msg.into(), false));
     }

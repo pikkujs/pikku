@@ -144,6 +144,95 @@ describe('a DSL workflow run from its compiled graph makes the same wire calls a
   })
 })
 
+describe('a statement after an if that ends in another construct still runs', () => {
+  const names = async (workflow: string, data: unknown) => {
+    const { body, graph } = await runBoth(workflow, data)
+    assert.deepEqual(graph, body)
+    return graph.calls.map((c) => c[1])
+  }
+
+  test('an if ending in an if continues after both', async () => {
+    assert.deepEqual(
+      await names('nestedIfContinues', {
+        agents: true,
+        scaffold: true,
+        scorers: true,
+      }),
+      ['Collect agents', 'Scaffold agent', 'Collect scorers', 'Finish nested']
+    )
+    assert.deepEqual(
+      await names('nestedIfContinues', {
+        agents: true,
+        scaffold: false,
+        scorers: true,
+      }),
+      ['Collect agents', 'Collect scorers', 'Finish nested']
+    )
+    assert.deepEqual(
+      await names('nestedIfContinues', { agents: false, scorers: false }),
+      ['Finish nested']
+    )
+  })
+
+  test('an if/else inside an else continues after both arms', async () => {
+    assert.deepEqual(
+      await names('ifInElseContinues', { agents: false, scaffold: true }),
+      ['Other path', 'Else scaffold', 'Finish else']
+    )
+    assert.deepEqual(
+      await names('ifInElseContinues', { agents: false, scaffold: false }),
+      ['Other path', 'Else no scaffold', 'Finish else']
+    )
+    assert.deepEqual(await names('ifInElseContinues', { agents: true }), [
+      'Agents path',
+      'Finish else',
+    ])
+  })
+
+  test('a switch ending an if continues after every case', async () => {
+    for (const [kind, step] of [
+      ['a', 'Kind A'],
+      ['b', 'Kind B'],
+      ['z', 'Kind other'],
+    ]) {
+      assert.deepEqual(
+        await names('switchInIfContinues', { agents: true, kind }),
+        ['Pick kind', step, 'Finish switch']
+      )
+    }
+    assert.deepEqual(await names('switchInIfContinues', { agents: false }), [
+      'Finish switch',
+    ])
+  })
+
+  test('a try ending an if continues once after the try', async () => {
+    assert.deepEqual(await names('tryInIfContinues', { agents: true }), [
+      'Before try',
+      'Risky call',
+      'Finish try',
+    ])
+  })
+
+  test('a step after a try runs once, not inside the try as well', async () => {
+    assert.deepEqual(await names('tryThenStep', {}), [
+      'Charge once',
+      'After try',
+      'Last step',
+    ])
+  })
+
+  test('three levels of if continue after the innermost', async () => {
+    assert.deepEqual(
+      await names('deepNestedIf', { a: true, b: true, c: true }),
+      ['Innermost', 'Finish deep']
+    )
+    assert.deepEqual(
+      await names('deepNestedIf', { a: true, b: true, c: false }),
+      ['Finish deep']
+    )
+  })
+})
+
 describe('control flow', () => {
   const run = (nodes: Record<string, any>, data: unknown) =>
     runCompiledWorkflow(
@@ -560,10 +649,26 @@ describe('a returned step', () => {
     const { wire } = recordingWire()
     wire.do = async (name: string) => ({ from: name })
     const nodes = {
-      a: { nodeId: 'a', rpcName: 'probe', stepNameExpr: 'Probe', inputExpr: ['data'], next: 'b' },
-      b: { nodeId: 'b', rpcName: 'probe', stepNameExpr: 'Confirm', inputExpr: ['data'], returns: true },
+      a: {
+        nodeId: 'a',
+        rpcName: 'probe',
+        stepNameExpr: 'Probe',
+        inputExpr: ['data'],
+        next: 'b',
+      },
+      b: {
+        nodeId: 'b',
+        rpcName: 'probe',
+        stepNameExpr: 'Confirm',
+        inputExpr: ['data'],
+        returns: true,
+      },
     }
-    const result = await runCompiledWorkflow({ name: 'passOn', nodes, entryNodeIds: ['a'] }, {}, wire)
+    const result = await runCompiledWorkflow(
+      { name: 'passOn', nodes, entryNodeIds: ['a'] },
+      {},
+      wire
+    )
     assert.deepEqual(result, { from: 'Confirm' })
   })
 })

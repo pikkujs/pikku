@@ -95,3 +95,19 @@ export const wfI = pikkuWorkflowFunc(async ({}: any, { workflow }: any) => {
   const z = await workflow.do('a', 'ra', {})
   return { a: z.k, b: workflow.x.y, c: 3 }
 })
+export const wfDuplicateArms = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
+  if (data.a) {
+    await workflow.do('Leaf subpath entries', 'ra', {})
+  } else {
+    await workflow.do('Leaf subpath entries', 'rb', {})
+  }
+})
+export const wfDuplicateSequential = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
+  await workflow.do('Twice', 'ra', {})
+  await workflow.sleep('Twice', '1m')
+})
+export const wfSameSiteInLoop = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
+  for (const id of data.ids) {
+    await workflow.do(`Per ${id}`, 'ra', { id })
+  }
+})

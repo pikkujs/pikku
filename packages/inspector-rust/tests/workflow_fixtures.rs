@@ -746,3 +746,50 @@ export const noSchema = pikkuWorkflowFunc(async ({}: any, data: any, { workflow 
     );
     assert!(got.contains("The approval option 'timeout' is not part of the DSL"), "unknown option not refused:\n{got}");
 }
+
+#[test]
+fn dsl_workflow_duplicate_step_names() {
+    let res = run_project(
+        "dupsteps",
+        "
+export const exclusiveArms = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
+  if (data.a) {
+    await workflow.do('Leaf entries', 'stepA', {})
+  } else {
+    await workflow.do('Leaf entries', 'stepB', {})
+  }
+})
+export const sequential = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
+  await workflow.do('Twice', 'stepA', {})
+  await workflow.do('Twice', 'stepA', {})
+})
+export const sleepVsDo = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
+  await workflow.do('Pause', 'stepA', {})
+  await workflow.sleep('Pause', '1m')
+})
+export const loopSite = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
+  for (const id of data.ids) {
+    await workflow.do('Per item', 'stepA', { id })
+    await workflow.do(`Item ${id}`, 'stepB', { id })
+  }
+})
+export const parallelMap = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
+  await Promise.all(data.ids.map(async (id: string) => {
+    await workflow.do('Fan out', 'stepA', { id })
+  }))
+})
+",
+        false,
+    );
+    let got = diagnostics_text(&res);
+    for want in [
+        "PKU641 Workflow 'exclusiveArms' does not conform to DSL workflow rules:\n- step name 'Leaf entries' is used by more than one workflow.do (line 8 and line 10); step names must be unique",
+        "PKU641 Workflow 'sequential' does not conform to DSL workflow rules:\n- step name 'Twice' is used by more than one workflow.do (line 14 and line 15); step names must be unique",
+        "PKU641 Workflow 'sleepVsDo' does not conform to DSL workflow rules:\n- step name 'Pause' is used by more than one workflow.do (line 18 and line 19); step names must be unique",
+    ] {
+        assert!(got.contains(want), "missing diagnostic {want:?} in:\n{got}");
+    }
+    for name in ["loopSite", "parallelMap"] {
+        assert!(!got.contains(&format!("Workflow '{name}'")), "{name} runs one call site per item and must compile, got:\n{got}");
+    }
+}
