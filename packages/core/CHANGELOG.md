@@ -1,3 +1,31 @@
+## 0.12.169
+
+### Patch Changes
+
+- 7dcc517: `pikkuWorkflowGraph` workflows now run on the same step engine as DSL workflows (the graph walker), and the old graph runner is gone. Behaviour that changes for a graph run:
+
+  - A node that declares no `retries` gets the engine default of 5 retries inline, as it already did queued; before, an inline node ran once.
+  - A join that waits on a branch that was not taken, and a fanned-out node with a recovered item and a `next`, now fail the run with `GRAPH_NODE_BLOCKED` naming the node. Before, the first left the run `running` forever and the second silently skipped its `next`.
+  - A queued run started at a `startNode` stays scoped to that entry node; before, the scope was dropped after the first pass and the other entry nodes fired too.
+  - A run whose workflow changed since it started resumes by the stored version's source: a graph version on the graph walker, a DSL version on the DSL interpreter. A DSL version used to resume through the graph runner, which skipped every flow node.
+  - `recover` now fires for every failing instance, including inside a loop and for each failed item of a fanned-out node, instead of completing the run early.
+  - A step whose RPC is not deployed is marked failed and the run suspended with `RPC_NOT_FOUND`, inline and queued, the same on the walker as it was on the runner.
+  - A graph node's `getState()` no longer returns the engine's internal bookkeeping keys.
+
+- 63a6031: A `pikkuScenario` body now compiles to a graph under the workflow DSL rules, and the runtime runs only that graph. The graph holds each scenario call as one generic `wireCall` node (a wire method name and expression arguments) that core calls without knowing what it does; `@pikku/test` provides the methods, resolves the virtual user a call names, and fails a step whose virtual user the run was not given. Only the scenario API compiles to a `wireCall`, and the scenario's meta lists them as `wireMethods`. `virtualUsers.x` in a guard reads the run's wire. What the compiler cannot convert fails the build with `PKU679`, worded for a scenario author:
+
+  - a scenario takes no services: `{ logger }`, `{ config }` and `logger.*` are refused (`PKU673` now lists every destructured service). Log from a `pikkuScenarioStep`, or assert on a step's result.
+  - an inline `scenario.do(name, async () => …)` closure, and a bare `virtualUsers.x.invoke(…)` or `.converse(…)`, are refused. Move the call into a `pikkuScenarioStep`.
+  - a virtual user that is computed (`virtualUsers.a ?? virtualUsers.b`, `Object.values(virtualUsers)[0]`), `Date.now()`, `JSON.parse`, a module const that is not a literal and a computed object key are refused. A regular expression in `expectError`'s `matches` is refused too: write the text the message must contain. A `virtualUser` must be `virtualUsers.x` of the scenario's own third parameter, or a `const` name taken from it (a lookalike, a value from `data` or a step result, a destructuring default or a shadowed name is refused), and an `expectEventually` or `waitFor` predicate takes one parameter.
+
+  For every DSL workflow, a `catch (e)` binding now carries `e.status` beside `name`, `message` and `code`, and `Boolean(x)` and `JSON.stringify(x)` (one argument) are allowed in a body. The seven scenario examples the CLI scaffolds from no longer log. See the 0.13 migration guide.
+
+  The compilers also stop reading a literal `0`, `false`, `''` or `null` as absent: an `inputExpr` of `0`/`false`/`null`, and the `times`, `atLeast`, `atMost`, `calledWith`, `within`, `interval`, `matches` and `reference` options of a scenario call, now reach the graph (`times: 0` used to read as "called at least once"), and a `description` on a `workflow.do` call reaches its node. The runtime throws, as the body did, for a node that names a virtual user the run was not given and for a `scenario.context` write through a missing value, and a scenario run whose definition changed fails with `VERSION_CONFLICT` instead of resuming without its scenario wire.
+
+  Core calls a scenario's wire methods only when the graph lists them in its `wireMethods`, the run extension declared them (`decorateWorkflowWire` now returns `{ methods, readable }`) and the wire holds them as its own functions; the `["wire", …]` expression root reads only declared properties and never a function; and each call of a lambda argument gets its own evaluation budget. `runScheduledTask` is a recorded step, a `return await scenario.do(...)` returns the call's result, and `@pikku/knowledge`'s hollow-scenario check, `@pikku/test`'s scenario coverage and `pikku graph` read the scenario's `wireCall` nodes.
+
+- 8a61b14: fix(workflow): a sub-workflow runs under an id derived from its step, so a start cut off before its link was recorded is found again instead of started a second time
+
 ## 0.12.168
 
 ### Patch Changes
