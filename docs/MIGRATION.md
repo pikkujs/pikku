@@ -63,16 +63,16 @@ The runtime runs only the compiled graph. A workflow whose generated meta has no
 
 Also removed: the inline form of `workflow.do` (`workflow.do(name, fn)`, typed as `WorkflowWireDoInline`), the `InlineStepMeta` step type, the `'inline'` graph flow, the `'complex'` workflow source, and the `dsl` field of workflow meta. A run that was started on a complex version and is resumed after the definition changed fails with `VERSION_CONFLICT`.
 
-| In a complex workflow                                                              | Write instead                                                                                                                |
-| ---------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| `workflow.do('name', async () => { … })`                                           | a `pikkuSessionlessFunc` holding the body, called with `workflow.do('name', 'functionName', input)`                          |
-| `const x = await workflow.do('name', async () => data.items.length)`               | a step function that takes the items and returns the length, or read `data.items.length` where it is used                    |
-| `while`, `do`, `for (;;)`, a counting loop                                         | `for (const x of data.items)` over a real array, or a step function that does the looping and returns its result              |
-| `if` on a value computed from several steps with `Date`, `Math`, `crypto`          | compute it in a step function (a step records its result, so replay sees the same value)                                     |
-| `await someHelper(…)` or `rpc.invoke(…)` in the body                               | a step: `await workflow.do('name', 'functionName', …)`                                                                       |
-| `try { … } catch { … }` around untyped work                                        | `compensate` on the function, or a `catch` around steps, which carries `e.status`, `name`, `message` and `code`              |
-| reshaping results with helpers that are not in the DSL whitelist                   | a step function that reshapes them                                                                                           |
-| a loop of agent turns or git calls driven from the body (a harness run)            | not expressible in the DSL: `runHarness` now takes a wire from a run extension (see below)                                   |
+| In a complex workflow                                                     | Write instead                                                                                                    |
+| ------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `workflow.do('name', async () => { … })`                                  | a `pikkuSessionlessFunc` holding the body, called with `workflow.do('name', 'functionName', input)`              |
+| `const x = await workflow.do('name', async () => data.items.length)`      | a step function that takes the items and returns the length, or read `data.items.length` where it is used        |
+| `while`, `do`, `for (;;)`, a counting loop                                | `for (const x of data.items)` over a real array, or a step function that does the looping and returns its result |
+| `if` on a value computed from several steps with `Date`, `Math`, `crypto` | compute it in a step function (a step records its result, so replay sees the same value)                         |
+| `await someHelper(…)` or `rpc.invoke(…)` in the body                      | a step: `await workflow.do('name', 'functionName', …)`                                                           |
+| `try { … } catch { … }` around untyped work                               | `compensate` on the function, or a `catch` around steps, which carries `e.status`, `name`, `message` and `code`  |
+| reshaping results with helpers that are not in the DSL whitelist          | a step function that reshapes them                                                                               |
+| a loop of agent turns or git calls driven from the body (a harness run)   | not expressible in the DSL: use `pikkuHarnessWorkflowFunc` and the harness run extension (see below)             |
 
 Steps to migrate:
 
@@ -81,7 +81,7 @@ Steps to migrate:
 3. Run `pikku all` and read `PKU641`: it names each construct the graph cannot hold and what to write instead.
 4. Run `pikku meta workflows get <name>` to read the compiled steps.
 
-`@pikku/harness`'s `runHarness` records each gate and agent turn as an inline step of a running workflow, so it relied on workflow bodies that run as code. Its `workflow` option is now a `HarnessWorkflowWire` (a wire whose `do` takes a closure), which a workflow's own wire is not. A host has to provide it: a run extension on the workflow service that records the closure as an inline step. Nothing in this repository ships that host yet; the harness tests carry one.
+`@pikku/harness`'s `runHarness` records each gate and agent turn as an inline step of a running workflow, so it relied on workflow bodies that run as code. A harness run is now a compiled workflow too. Declare it with `pikkuHarnessWorkflowFunc({ harness: buildHarness })` (it has no body; `harness` is the `pikkuHarness` constant or its name), which `pikku` compiles to a graph of one call to `runHarness`. The app that runs it installs the host once, `workflowService.setRunExtension(harnessRunExtension(setup))` from `@pikku/harness/engine`, where `setup` returns what the run needs (the worktree, the agent, the tools, `markDone`), and starts the workflow with the wire `{ type: HARNESS_RUN }`. `runHarness`'s `workflow` option is a `HarnessWorkflowWire`, which the extension provides; the old complex workflow that called `runHarness` itself is replaced by the two.
 
 ### The test kit moved from `@pikku/core` to `@pikku/test`
 

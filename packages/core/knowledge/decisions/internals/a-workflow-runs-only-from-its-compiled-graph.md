@@ -38,10 +38,13 @@ cannot be resumed on another definition; `resolveVersionFallback` fails it with
 The engine keeps `inlineStep`: `workflow.milestone` is one, and a run extension
 is handed it (`WorkflowRunEngine.inlineStep`). `@pikku/harness`'s `runHarness`
 records every agent turn, gate run and commit as an inline step, so it needs a
-wire whose `do` takes a closure (`HarnessWorkflowWire`). Nothing in the repo
-hosts a harness run any more: the host is a run extension that turns one
-`wireCall` node into `runHarness`, the way the scenario service hosts a
-scenario's steps. The harness tests carry one (`test/engine/harness-host.ts`).
+wire whose `do` takes a closure (`HarnessWorkflowWire`). Its host is a run
+extension, the way the scenario service hosts a scenario's steps: a harness
+workflow compiles to a graph of one `wireCall` to `runHarness`, and
+`harnessRunExtension` adds that method to a wire only when the workflow's graph
+names it in `wireMethods` (core hands an extension the workflow's meta for that,
+and knows nothing of harnesses). See
+`packages/harness/knowledge/decisions/a-harness-run-is-a-compiled-workflow-hosted-by-a-run-extension.md`.
 
 ## Tests
 

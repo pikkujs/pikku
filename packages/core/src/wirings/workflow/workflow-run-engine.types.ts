@@ -69,8 +69,12 @@ export interface WorkflowRunExtension {
       runId: string
       rpcService: any
       addonNamespace?: string | null
-      /** The workflow's compiled meta, when it has any. */
-      workflowMeta?: { source?: string } | null
+      /**
+       * The workflow's compiled meta, when it has any. `wireMethods` lists the
+       * wire methods its graph calls: an extension adds methods to a wire only
+       * for a workflow that names them.
+       */
+      workflowMeta?: { source?: string; wireMethods?: readonly string[] } | null
     }
   ): WireExtensionDeclaration | void
   onBeforeRunFunc(context: RunLifecycleContext): Promise<void>

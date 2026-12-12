@@ -118,40 +118,47 @@ extension raises, as a steered build does.
 
 ## Running
 
-`runHarness` is the body of a workflow run started with the wire
+`runHarness` runs in a workflow run started with the wire
 `{ type: HARNESS_RUN }`. It runs the agent in a git worktree, then the gates, and
 sends failing findings back until an attempt passes, repeats itself or runs out
 of tries. Every agent turn, gate run and commit is a step of the run.
 
 A workflow runs only from its compiled graph, and a workflow's own wire takes a
-named function for a step, never a closure. The `workflow` you pass is a
-`HarnessWorkflowWire`: a wire whose `do` takes a closure and records it as an
-inline step of the run. A run extension on the workflow service provides it, by
-hosting one `wireCall` node of the run's graph (`test/engine/harness-host.ts`
-is one, for tests).
+named function for a step, never a closure. So a harness run is declared, not
+written as a body:
 
 ```typescript
-import { runHarness } from '@pikku/harness/engine'
+import { pikkuHarnessWorkflowFunc } from '@pikku/harness'
+
+export const buildRun = pikkuHarnessWorkflowFunc({ harness: buildHarness })
+```
+
+`pikku` compiles it to a graph of one call to `runHarness`. The app installs the
+run extension on its workflow service, once, and says what each run needs:
+
+```typescript
+import { harnessRunExtension } from '@pikku/harness/engine'
 import { harnessEpoch, piAgent } from '@pikku/harness/pi'
 
-const result = await runHarness({
-  worktree, // a git worktree the work is built in
-  base: 'main', // what its commits are judged against
-  harness: buildHarness,
-  services,
-  workflow, // the wire of the harness run
-  agent: piAgent({
-    worktree,
-    nodePath, // absolute path of node
-    piCli, // absolute path of Pi's cli.js
-    sessionName: 'greeting',
-    epoch: await harnessEpoch(worktree),
-    prompt: 'Add a greeting, commit, and stop.',
-    resolveModel: (alias) => models[alias],
-    needsAnswer: async () => false,
-  }),
-  markDone: async () => {}, // may be called again: key it on runId
-})
+workflowService.setRunExtension(
+  harnessRunExtension(async ({ input }) => ({
+    worktree, // a git worktree the work is built in
+    base: 'main', // what its commits are judged against
+    harness: buildHarness,
+    services,
+    agent: piAgent({
+      worktree,
+      nodePath, // absolute path of node
+      piCli, // absolute path of Pi's cli.js
+      sessionName: 'greeting',
+      epoch: await harnessEpoch(worktree),
+      prompt: 'Add a greeting, commit, and stop.',
+      resolveModel: (alias) => models[alias],
+      needsAnswer: async () => false,
+    }),
+    markDone: async () => {}, // may be called again: key it on runId
+  }))
+)
 ```
 
 - The engine runs gates and gate agents listed by reference. A name or a

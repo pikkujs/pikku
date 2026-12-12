@@ -88,6 +88,12 @@ export {
   type HarnessWorkflowWire,
 } from './engine.js'
 export {
+  harnessRunExtension,
+  RUN_HARNESS_METHOD,
+  type HarnessRunRequest,
+  type HarnessRunSetup,
+} from './host.js'
+export {
   parseReferenceManifest,
   readReferences,
   REFERENCE_ID,

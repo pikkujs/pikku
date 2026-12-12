@@ -4,7 +4,10 @@ import { fileURLToPath } from 'node:url'
 import type { PikkuHarnessGate, PikkuHarnessGateWire } from '../../src/index.js'
 import { InMemoryWorkflowService } from '@pikku/core/services/in-memory-workflow'
 import { pikkuState } from '@pikku/core/state'
-import { defineHarnessWorkflow } from './harness-host.js'
+import {
+  defineHarnessRunWorkflow,
+  defineHarnessWorkflow,
+} from './harness-host.js'
 import {
   HARNESS_RUN,
   runHarness,
@@ -118,10 +121,28 @@ export const workflowRun = async <T>(
   }
 }
 
-/** `runHarness` in a harness run of its own, to its end: its result. */
+/**
+ * `runHarness` in a harness run of its own, to its end: its result. The run is a compiled
+ * harness workflow, hosted by the real run extension.
+ */
 export const harnessRun = async (
   options: Omit<RunHarnessOptions, 'workflow'>
-): Promise<HarnessResult> =>
-  (
-    await workflowRun((workflow) => runHarness({ ...options, workflow }))
-  ).output()
+): Promise<HarnessResult> => {
+  const name = `harnessTest${++workflows}`
+  const service = new InMemoryWorkflowService()
+  pikkuState(null, 'package', 'singletonServices', {
+    logger: { error() {}, info() {}, warn() {}, debug() {} },
+    queueService: { add: async () => {} },
+    sessionStore: { get: async (userId: string) => ({ userId }) },
+    workflowService: service,
+  } as never)
+  defineHarnessRunWorkflow(service, name, 'test', () => options)
+  let runId = ''
+  await service.startWorkflow(name, {}, { type: HARNESS_RUN }, NO_RPC, {
+    inline: true,
+    onRunCreated: (id) => {
+      runId = id
+    },
+  })
+  return (await service.getRun(runId))!.output as HarnessResult
+}
