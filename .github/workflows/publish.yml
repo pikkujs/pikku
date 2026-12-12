@@ -17,6 +17,9 @@ on:
     workflows: ['Full Suite']
     types: [completed]
     branches: [main]
+  # Manual only: runs `oidc-check` below and nothing else, since every other
+  # job requires a `workflow_run` event.
+  workflow_dispatch:
 
 concurrency:
   group: publish-${{ github.ref }}
@@ -179,6 +182,24 @@ jobs:
           name: pikku-inspect-${{ matrix.target }}
           path: pikku-inspect-${{ matrix.target }}.tar
           retention-days: 1
+
+  # Asks npm whether each package could publish from this workflow, without
+  # publishing. It has to live in this file: a trusted publisher names the
+  # workflow file, so the exchange is refused from any other.
+  oidc-check:
+    name: OIDC check
+    runs-on: ubuntu-24.04
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.3
+      - name: Exchange an id-token for every publishable package
+        run: bun scripts/npm-oidc-check.ts
 
   publish:
     name: Publish
