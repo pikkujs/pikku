@@ -64,9 +64,6 @@
       }
     }
   },
-  "allow": {
-    "complexWorkflows": true
-  },
   "backends": {
     "api": {
       "filter": {},

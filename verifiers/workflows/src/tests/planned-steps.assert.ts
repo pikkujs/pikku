@@ -36,7 +36,7 @@ function byName(
 describe('workflow meta — static plannedSteps plan', async () => {
   const corpus = await loadCorpus()
 
-  test('only DSL workflows carry a plan (never complex/graph)', () => {
+  test('only DSL workflows carry a plan (never graph)', () => {
     for (const wf of corpus) {
       if (wf.source !== 'dsl') {
         assert.equal(

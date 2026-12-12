@@ -63,9 +63,6 @@
     "emailDomain": "virtualuser.local",
     "model": "openai/gpt-5.6-luna"
   },
-  "allow": {
-    "complexWorkflows": true
-  },
   "frontends": {
     "web": {
       "cwd": "packages/web",

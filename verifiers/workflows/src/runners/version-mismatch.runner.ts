@@ -11,7 +11,7 @@
  *   3. Deploy v2: meta hashes change
  *   4. Orchestrator resumes stale runs → version mismatch
  *   5. DSL + Graph → fallback to stored graph version
- *   6. Complex → VERSION_CONFLICT (inline steps can't be reproduced)
+ *   6. A run whose stored version is of a kind that no longer exists → VERSION_CONFLICT
  *
  * Usage:
  *   yarn test:version-mismatch            # in-memory (default)

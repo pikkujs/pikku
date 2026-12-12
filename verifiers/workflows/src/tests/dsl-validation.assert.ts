@@ -66,36 +66,9 @@ const cases: TestCase[] = [
     shouldFail: true,
   },
 
-  // --- pikkuWorkflowComplexFunc rejections ---
   {
-    name: 'complex: rejects while loops',
-    wrapper: 'pikkuWorkflowComplexFunc',
-    body: `
-      let i = 0
-      while (i < 3) {
-        await workflow.do('step', 'myRpc', { i })
-        i++
-      }`,
-    shouldFail: true,
-  },
-  {
-    name: 'complex: rejects for-in loops',
-    wrapper: 'pikkuWorkflowComplexFunc',
-    body: `
-      for (const key in data) {
-        await workflow.do('step', 'myRpc', { key })
-      }`,
-    shouldFail: true,
-  },
-  {
-    name: 'complex: rejects unawaited workflow.do',
-    wrapper: 'pikkuWorkflowComplexFunc',
-    body: `workflow.do('step', 'myRpc', data)`,
-    shouldFail: true,
-  },
-  {
-    name: 'complex: rejects do-while loops',
-    wrapper: 'pikkuWorkflowComplexFunc',
+    name: 'dsl: rejects do-while loops',
+    wrapper: 'pikkuWorkflowFunc',
     body: `
       let i = 0
       do {
@@ -206,11 +179,14 @@ const cases: TestCase[] = [
     shouldFail: true,
     mentions: 'PKU641',
   },
+
+  // --- the removed complex workflow wrapper is refused with its migration ---
   {
-    name: 'complex: rejects an approval with no approvers',
+    name: 'removed: pikkuWorkflowComplexFunc is refused',
     wrapper: 'pikkuWorkflowComplexFunc',
-    body: `await workflow.approval('sign-off', { schema: data as any })`,
+    body: `await workflow.do('step', 'myRpc', data)`,
     shouldFail: true,
+    mentions: 'PKU643',
   },
 ]
 
