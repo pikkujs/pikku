@@ -1,5 +1,11 @@
 # @pikku/n8n-import
 
+## 0.0.13
+
+### Patch Changes
+
+- ef703ad: The generated graph config names a node's failure target `recover`, the key `pikkuWorkflowGraph` declares, instead of `onError`.
+
 ## 0.0.12
 
 ### Patch Changes

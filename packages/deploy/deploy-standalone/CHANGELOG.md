@@ -1,5 +1,14 @@
 # @pikku/deploy-standalone
 
+## 0.12.38
+
+### Patch Changes
+
+- 539f88e: A standalone binary is now built with `process.env.NODE_ENV` set to `production`. `bun build` had fixed it as `development` whatever the binary was run with, so an unexpected error reached the client with its message and stack.
+- Updated dependencies [7dcc517]
+- Updated dependencies [8a61b14]
+  - @pikku/core@0.12.169
+
 ## 0.12.37
 
 ### Patch Changes

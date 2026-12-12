@@ -1,5 +1,18 @@
 # @pikku/inspector-go
 
+## 0.12.24
+
+### Patch Changes
+
+- d9c1f53: A DSL workflow no longer stops early at compile-time shapes the graph dropped. An `if`, `switch` or `try` that is the last statement of an `if` arm now continues to the statements after the outer `if`; before, the run ended inside the inner construct. A `try` block no longer runs the statement after it a second time. Two steps (`workflow.do`, `sleep`, `waitFor`, inline) that share a name are now refused with PKU641 ("step name 'X' is used by more than one step ... step names must be unique"), even in exclusive if/else arms, and even in two loops that use the same template name, because the name is the graph node id and the second one replaced the first and ended the run. The same call site run once per item of a loop is unaffected. A step named like a generated node id (`step_1`, `step_0_branch0_1`) is refused too. An empty `if` arm now does nothing instead of running the `else`; a `case 'a': break` does nothing instead of running the next case's steps. A switch clause that has statements but does not end in `break`, `return` or `throw` (implicit fallthrough), and a `default` that is not the last clause, are PKU641. The compiled graph meta changes for workflows with a `try` that is followed by a step, so their `graphHash` changes.
+- ef703ad: A `pikkuWorkflowGraph` node's `recover` (a node id, a list of ids, or `'ignore'`) and `compensate: false` now reach the compiled graph meta. The compilers read `onError` instead, a key `pikkuWorkflowGraph` never declared, so neither made it from source into the meta the runtime reads. The `onError` alias is gone, and, like any unknown config key, it is ignored without a diagnostic: rename it to `recover`. A node reached only by recovery is no longer an entry node. A node key written as a computed string (`['send welcome']: 'emailSend'`) is read as the same key as the quoted form; before, the node was dropped and its predecessors pointed at a node that did not exist. The compiled meta changes for graphs that use these, so their `graphHash` changes.
+- ee7825a: A `pikkuWorkflowGraph` the compiler cannot convert now fails the build with PKU646 instead of being compiled with the unreadable part left out. It refuses a node entry or key that cannot be read, a non-literal function name, a `config` entry for a node that is not in `nodes`, a config that is not an object literal, an unknown option (including the removed `onError`, which names `recover`), and an option value it cannot represent (`compensate` other than `false`, a non-literal `retries`, `retryDelay`, `mode` or `notes`, or a `next`, `recover`, `forEach` or `input` it cannot read). Go and Rust emit the same message.
+
+  It also refuses a `next` or `recover` target that is not a node of the graph, a `template(...)` placeholder with no matching argument, an unknown top-level key, and a graph `name` that is not a string literal.
+
+- Updated dependencies [ee7825a]
+  - @pikku/inspector@0.12.129
+
 ## 0.12.23
 
 ### Patch Changes

@@ -1,3 +1,22 @@
+## 0.12.224
+
+### Patch Changes
+
+- 26f3dca: `pikku all` no longer runs as a `pikkuWorkflowComplexFunc`. `allWorkflow` is a `pikkuWorkflowFunc` whose steps are named functions, with the config and inspector reads that lived in its body moved into `pikkuAll*` step functions. The generated `.pikku` output, the scaffolds and the console output are unchanged.
+- Updated dependencies [d9c1f53]
+- Updated dependencies [ef703ad]
+- Updated dependencies [ee7825a]
+- Updated dependencies [7dcc517]
+- Updated dependencies [ef703ad]
+- Updated dependencies [539f88e]
+- Updated dependencies [8a61b14]
+  - @pikku/inspector-go@0.12.24
+  - @pikku/inspector-rs@0.12.3
+  - @pikku/inspector@0.12.129
+  - @pikku/core@0.12.169
+  - @pikku/n8n-import@0.0.13
+  - @pikku/deploy-standalone@0.12.38
+
 ## 0.12.223
 
 ### Patch Changes
