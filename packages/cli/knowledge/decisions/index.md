@@ -145,4 +145,5 @@ A rule that was chosen, and what it rules out.
 - [An addon turns no scaffold feature on](an-addon-turns-no-scaffold-on.md) — A config with "addon" is refused when a scaffold feature is enabled, because a scaffold generates wiring and an addon may not wire
 
 - [A host names a deploy provider with --providerModules, never by editing the project](a-host-names-a-deploy-provider-with-providermodules.md) — deploy plan, deploy apply and ci take --providerModules <provider>=<module>, laid over deploy.providers for the run, so a host's private provider loads without touching the project's package.json or config
+- [pikku all is a DSL workflow over small step functions](pikku-all-is-a-dsl-workflow-over-small-step-functions.md) — allWorkflow is a pikkuWorkflowFunc, so what the config and the inspector state decide is read by probe steps and the body only branches on their results
 <!-- /pikku:knowledge-index -->
