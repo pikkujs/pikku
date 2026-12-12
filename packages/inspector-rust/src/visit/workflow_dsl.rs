@@ -12,7 +12,7 @@ use super::Context;
 use super::workflow_dsl_expr::describe_statement;
 use super::workflow_dsl_patterns::*;
 use super::workflow_dsl_scenario::{is_const_list, is_scenario_expect_step, is_scenario_run_scheduled_task};
-use super::workflow_dsl_spec::{strip, validate_dsl_spec};
+use super::workflow_dsl_spec::{spec_is_promise_all_shape, spec_step_call, strip, validate_dsl_spec};
 use super::workflow_jsobj::{Js, JsObj, jo, js_number, utf16_prefix};
 use crate::state::Map;
 use crate::tsutil::{self, node_text};
@@ -337,6 +337,9 @@ impl Context<'_> {
         let params = arrow.parameters();
         if params.len() >= 2 {
             let name = params[1].name().unwrap();
+            if params[1].initializer().is_some() {
+                return DslResult::failed(format_validation_errors(&[super::workflow_dsl_exact::input_default_message(params[1])]));
+            }
             if ast::is_identifier(name) {
                 input_param_name = Some(name.text().to_string());
             } else if ast::is_object_binding_pattern(name) && params[1].initializer().is_none() {
@@ -862,6 +865,13 @@ impl Dsl<'_, '_> {
         if ast::is_numeric_literal(n) {
             return Some(js_number(n.text()));
         }
+        if ast::is_prefix_unary_expression(n) {
+            let pu = n.as_prefix_unary_expression();
+            let operand = strip(pu.operand());
+            if pu.operator() == Kind::MinusToken && ast::is_numeric_literal(operand) {
+                return Some(-js_number(operand.text()));
+            }
+        }
         if ast::is_identifier(n) {
             let decl = self.decl_of(n)?;
             if ast::is_variable_declaration(decl) && is_const_list(decl.parent()) {
@@ -1369,6 +1379,20 @@ impl Dsl<'_, '_> {
 
     fn extract_expression_statement(&mut self, stmt: P<Node>) -> Option<JsObj> {
         let mut expr = stmt.expression().unwrap();
+        while ast::is_parenthesized_expression(expr) {
+            expr = expr.expression().unwrap();
+        }
+        if self.strict && ast::is_binary_expression(expr) && ast::is_assignment_operator(expr.as_binary_expression().operator_token().kind()) {
+            let be = expr.as_binary_expression();
+            if !ast::is_identifier(strip(be.left())) && (!spec_step_call(be.right()).is_empty() || spec_is_promise_all_shape(be.right())) {
+                self.add_error(format!(
+                    "The assignment '{}' writes a step result into '{}', which the workflow graph cannot hold: the step would run and the property keep its old value. Bind the result to its own name first (`const result = await workflow.do(...)`) and read that, or assign the name to the property of a let (`cur.x = result`).",
+                    utf16_prefix(node_text(stmt), 60),
+                    utf16_prefix(node_text(be.left()), 40)
+                ));
+                return None;
+            }
+        }
         if let Some(st) = self.extract_scenario_context_write(expr) {
             return Some(st);
         }

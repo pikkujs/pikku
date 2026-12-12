@@ -99,7 +99,6 @@ export const wf = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any
 		"The step option 'retries: data.n' is not a number literal":                    `{ retries: data.n }`,
 		"The step option 'retryDelay: `${data.d}s`' is not a string or number literal": "{ retryDelay: `${data.d}s` }",
 		"The step option 'description: `d${data.e}`' is not a string literal":          "{ description: `d${data.e}` }",
-		"The step option 'retries' is not a 'key: value' member":                       `{ retries }`,
 		"The step option '...data.o' is not a 'key: value' member":                     `{ ...data.o }`,
 		"The step option 'timeout: 5' is not a step option":                            `{ timeout: 5 }`,
 		"The step options 'data.opts' of step 's' are not an object literal":           `data.opts`,
@@ -134,7 +133,16 @@ export const wf = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any
 
 func TestDSLInheritedMemberReadsAreRefused(t *testing.T) {
 	const msg = "a member the value inherits rather than one of its own fields"
-	for _, read := range []string{"r.toUpperCase", "data.toString", "data.s.trim", "r['valueOf']", "data.n.toFixed"} {
+	for _, read := range []string{"r.toUpperCase", "data.toString", "data.s.trim", "r['valueOf']", "data.n.toFixed", "data.items.map"} {
+		expectRefusal(t, `
+type In = { s: string; n: number; items: string[] }
+export const wf = pikkuWorkflowFunc(async ({}: any, data: In, { workflow }: any) => {
+  const r: string = await workflow.do('s', 'f', {})
+  await workflow.do('t', 'g', { u: `+read+` })
+})
+`, "The read '"+read+"' reaches")
+	}
+	for _, read := range []string{"data.toString", "r['valueOf']", "r.hasOwnProperty"} {
 		expectRefusal(t, `
 export const wf = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
   const r = await workflow.do('s', 'f', {})
@@ -144,7 +152,7 @@ export const wf = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any
 	}
 	expectRefusal(t, `
 export const wf = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
-  const { length, toUpperCase } = await workflow.do('s', 'f', {})
+  const { length, toUpperCase } = (await workflow.do('s', 'f', {})) as string
   await workflow.do('t', 'g', { length, toUpperCase })
 })
 `, "reads 'toUpperCase', "+msg)
@@ -161,11 +169,116 @@ func TestDSLDeclaredFieldsNamedLikeMethodsAreRead(t *testing.T) {
 type In = { filter: string; values: number[]; name: string; items: { id: string }[] }
 export const wf = pikkuWorkflowFunc(async ({}: any, data: In, { workflow }: any) => {
   const { filter, values } = data
-  const r = await workflow.do('s', 'f', {})
+  const r: { big: number } = await workflow.do('s', 'f', {})
   await workflow.do('t', 'g', { filter, values, n: data.values.length, u: data.name.toUpperCase(), ids: data.items.map((x) => x.id), big: r.big })
 })
 `, "wf", []string{
 		`["filter",["data","filter"]],["values",["data","values"]],["n",["data","values","length"]]`,
 		`["big",["step","r","big"]]`,
 	})
+}
+
+func TestDSLStepResultIntoAPropertyIsRefused(t *testing.T) {
+	const msg = "which the workflow graph cannot hold: the step would run and the property keep its old value"
+	for _, body := range []string{
+		`data.x = await workflow.do('s1', 'f', {})
+  await workflow.do('s2', 'g', { x: data.x })`,
+		`let cur = { x: 'orig' }
+  if (data.flag) { cur.x = await workflow.do('s1', 'f', {}) }
+  await workflow.do('s2', 'g', { x: cur.x })`,
+		`let cur: any = {}
+  cur['x'] = await workflow.do('s1', 'f', {})
+  await workflow.do('s2', 'g', cur)`,
+	} {
+		expectRefusal(t, `
+export const wf = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
+  `+body+`
+})
+`, msg)
+	}
+	expectMeta(t, `
+export const wf = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
+  let cur = { x: 'orig' }
+  const result = await workflow.do('s1', 'f', {})
+  cur.x = result
+  await workflow.do('s2', 'g', { x: cur.x })
+})
+`, "wf", []string{`"outputVar":"result"`})
+}
+
+func TestDSLInputParameterDefaultIsRefused(t *testing.T) {
+	const msg = "has a default value. A default applies only when the input is undefined"
+	expectRefusal(t, `
+export const wf = pikkuWorkflowFunc(async ({}: any, data: any = { d: 1 }, { workflow }: any) => {
+  await workflow.do('s', 'g', data)
+})
+`, "The input parameter 'data' "+msg)
+	expectRefusal(t, `
+export const wf = pikkuWorkflowFunc(async ({}: any, { a }: any = { a: 1 }, { workflow }: any) => {
+  await workflow.do('s', 'g', { a })
+})
+`, "The input parameter '{ a }' "+msg)
+}
+
+func TestDSLParenthesisedTopLevelInputAssignment(t *testing.T) {
+	expectMeta(t, `
+export const wf = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
+  (data = await workflow.do('s1', 'f', {}))
+  await workflow.do('s2', 'g', { a: data.a })
+})
+`, "wf", []string{`"outputVar":"data"`, `"inputExpr":["obj",["a",["step","data","a"]]]`})
+}
+
+// Off a value typed any only Object.prototype members are refused: an any
+// value is what every step result is before a project's types are generated,
+// and its fields share names with array and string methods.
+func TestDSLInheritedReadsThroughConstKeysAndAny(t *testing.T) {
+	const msg = "a member the value inherits rather than one of its own fields"
+	expectRefusal(t, `
+export const wf = pikkuWorkflowFunc(async ({}: any, data: { s: string }, { workflow }: any) => {
+  const k = 'padEnd'
+  await workflow.do('s', 'f', { x: data.s[k] })
+})
+`, "The read 'data.s[k]' reaches 'padEnd', "+msg)
+	expectMeta(t, `
+export const wf = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
+  const prefs = await workflow.do('s', 'f', {})
+  await workflow.do('t', 'g', { push: prefs.push, m: data.map, q: data.search, t: data.trim })
+})
+`, "wf", []string{`["push",["step","prefs","push"]],["m",["data","map"]],["q",["data","search"]],["t",["data","trim"]]`})
+}
+
+func TestDSLComputedOptionKeysAreRefused(t *testing.T) {
+	const msg = "has a computed key, which the workflow graph cannot read"
+	expectRefusal(t, `
+const K = 'retries'
+export const wf = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
+  await workflow.do('s', 'g', {}, { [K]: 3 })
+  await workflow.sleep('z', '1s')
+})
+`, "The step option '[K]: 3' "+msg)
+	expectRefusal(t, `
+export const Decision = { '~standard': { version: 1, vendor: 'x', validate: (v: unknown) => ({ value: v }) } }
+export const wf = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
+  const r = await workflow.approval('ok', { schema: Decision, approvers: 'any', ['expiry']: '1h' })
+  return r
+})
+`, "The approval option '['expiry']: '1h'' "+msg)
+}
+
+func TestDSLExactOptionSpellings(t *testing.T) {
+	expectMeta(t, `
+const FN = 'f' satisfies string
+export const wf = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
+  const retries = 2
+  await workflow.do('s', FN, {}, { retries, 'retryDelay': '1s', compensate: (false) })
+  await workflow.sleep('z', '1s')
+})
+`, "wf", []string{`"rpcName":"f"`, `"options":{"retries":2,"retryDelay":"1s","compensate":false}`})
+	expectRefusal(t, `
+export const wf = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
+  await workflow.do('s', 'f', {}, { retries: -1 })
+  await workflow.sleep('z', '1s')
+})
+`, "The step option 'retries: -1' is negative")
 }

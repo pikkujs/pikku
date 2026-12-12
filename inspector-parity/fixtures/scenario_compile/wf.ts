@@ -105,3 +105,10 @@ export const letTarget = pikkuScenario({
     await scenario.expectError('fails', `get${data.kind}`, {}, { virtualUser: virtualUsers.shopper })
   },
 })
+const SCENARIO_OPTION = 'virtualUser'
+export const computedOptionKey = pikkuScenario({
+  func: async (_services: any, data: any, { scenario, virtualUsers }: any) => {
+    await scenario.when('places', 'placeOrder', { sku: data.sku }, { [SCENARIO_OPTION]: virtualUsers.shopper })
+    await scenario.then('sees it', 'getOrder', { sku: data.sku }, { virtualUser: virtualUsers.shopper })
+  },
+})

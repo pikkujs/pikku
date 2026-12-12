@@ -39,11 +39,50 @@ const BUILTIN_PROTOTYPE_MEMBERS: &[&str] = &[
     "unshift", "values", "with",
 ];
 
-/// The string and number methods a DSL body may call (Go `specPureMethods`).
-const PURE_METHODS: [&str; 10] = ["includes", "startsWith", "endsWith", "join", "slice", "split", "trim", "toLowerCase", "toUpperCase", "toFixed"];
-
 /// The interfaces that declare the prototypes of the values a workflow holds.
 const BUILTIN_INTERFACES: [&str; 6] = ["Object", "Array", "ReadonlyArray", "String", "Number", "Boolean"];
+
+/// The name of an object member written as an identifier, a string or a
+/// number; `None` for a computed key, which has no fixed name (Go `memberKey`).
+pub(super) fn member_key(name: Option<P<Node>>) -> Option<String> {
+    let n = name?;
+    if ast::is_identifier(n) || ast::is_string_literal(n) || ast::is_numeric_literal(n) || ast::is_no_substitution_template_literal(n) {
+        Some(n.text().to_string())
+    } else {
+        None
+    }
+}
+
+/// `name` is the fixed key `want` (Go `isPropKey`).
+pub(super) fn is_prop_key(name: Option<P<Node>>, want: &str) -> bool {
+    member_key(name).is_some_and(|k| k == want)
+}
+
+/// Refuses an option written with a computed key (Go `computedKeyMessage`).
+pub(super) fn computed_key_message(what: &str, p: P<Node>, example: &str) -> String {
+    format!(
+        "The {what} '{}' has a computed key, which the workflow graph cannot read. Write the option's name, as in {example}.",
+        utf16_prefix(node_text(p), 60)
+    )
+}
+
+/// Refuses a default on the input parameter (Go `inputDefaultMessage`).
+pub(super) fn input_default_message(param: P<Node>) -> String {
+    format!(
+        "The input parameter '{}' has a default value. A default applies only when the input is undefined, which the workflow graph has no exact expression for. Remove the default and handle a missing input where it is read (e.g. `data === undefined ? fallback : data.a`).",
+        utf16_prefix(node_text(param.name().unwrap()), 60)
+    )
+}
+
+/// The expression statement an assignment is, through parentheses, or `None`
+/// when it is part of a larger expression (Go `assignedStatement`).
+fn assigned_statement(assign: P<Node>) -> Option<P<Node>> {
+    let mut p = assign.parent();
+    while let Some(x) = p.filter(|x| ast::is_parenthesized_expression(*x)) {
+        p = x.parent();
+    }
+    p.filter(|x| ast::is_expression_statement(*x))
+}
 
 fn is_inc_dec(k: Kind) -> bool {
     matches!(k, Kind::PlusPlusToken | Kind::MinusMinusToken)
@@ -77,13 +116,10 @@ impl Dsl<'_, '_> {
                 false
             };
             if hit {
-                let stmt = n.parent();
-                let top = stmt.is_some_and(|s| ast::is_expression_statement(s) && s.parent() == Some(body));
+                let stmt = assigned_statement(n);
+                let top = stmt.is_some_and(|s| s.parent() == Some(body));
                 if !top {
-                    let text = match stmt {
-                        Some(s) if ast::is_expression_statement(s) => s,
-                        _ => n,
-                    };
+                    let text = stmt.unwrap_or(n);
                     d.add_error(format!(
                         "The assignment '{}' reassigns the input parameter '{name}' inside an if, a loop, a try or a callback. Whether a later read of '{name}' means the input or the new value is fixed when the workflow compiles, so the graph would read the new value even when this assignment did not run. Bind the new value to its own name (`const result = await workflow.do(...)`), or copy the input into a let first (`let current = {name}`) and reassign that.",
                         utf16_prefix(node_text(text), 60)
@@ -118,9 +154,7 @@ impl Dsl<'_, '_> {
                     refuse(d, n, &name);
                 }
             } else if ast::is_element_access_expression(n) && !is_callee(n) {
-                let arg = strip(n.as_element_access_expression().argument_expression());
-                if ast::is_string_literal(arg) || ast::is_no_substitution_template_literal(arg) {
-                    let name = arg.text().to_string();
+                if let Some(name) = d.exact_string(n.as_element_access_expression().argument_expression()) {
                     let t = d.s.checker.get_type_at_location(n.expression().unwrap());
                     if d.reads_inherited_member(t, &name) {
                         refuse(d, n, &name);
@@ -178,9 +212,6 @@ impl Dsl<'_, '_> {
         let members: Vec<P<Type>> = if t.flags().intersects(TypeFlags::Union) { t.types().to_vec() } else { vec![t] };
         for m in members {
             if m.flags().intersects(TypeFlags::Any | TypeFlags::Unknown) {
-                if PURE_METHODS.contains(&name) {
-                    return true;
-                }
                 continue;
             }
             let Some(prop) = self.s.checker.get_property_of_type_exported(m, name) else { continue };

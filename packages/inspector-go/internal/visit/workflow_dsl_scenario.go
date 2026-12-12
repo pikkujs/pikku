@@ -44,12 +44,14 @@ func (c *dslCtx) scenarioOptionsTree(opt *ast.Node, vu any) any {
 			if !isUndefined(vu) {
 				out = append(out, []any{"virtualUser", vu})
 			}
-		case ast.IsPropertyAssignment(p) && p.Name().Text() == "virtualUser":
+		case ast.IsPropertyAssignment(p) && isPropKey(p.Name(), "virtualUser"):
 			if !isUndefined(vu) {
 				out = append(out, []any{"virtualUser", vu})
 			}
 		case ast.IsPropertyAssignment(p):
-			out = append(out, []any{p.Name().Text(), c.exprTree(p.Initializer())})
+			if key, ok := memberKey(p.Name()); ok {
+				out = append(out, []any{key, c.exprTree(p.Initializer())})
+			}
 		}
 	}
 	return out
@@ -146,7 +148,7 @@ func (c *dslCtx) virtualUserOption(opt *ast.Node) any {
 	if !c.scenario {
 		if opt != nil && ast.IsObjectLiteralExpression(opt) {
 			for _, p := range opt.Properties() {
-				if (ast.IsPropertyAssignment(p) || ast.IsShorthandPropertyAssignment(p)) && p.Name().Text() == "virtualUser" {
+				if (ast.IsPropertyAssignment(p) || ast.IsShorthandPropertyAssignment(p)) && isPropKey(p.Name(), "virtualUser") {
 					c.addError("The step option 'virtualUser' can't be expressed in a DSL workflow: virtual users belong to pikkuScenario, and a graph step would run without it. Move the call into a pikkuScenario.")
 					break
 				}
@@ -162,7 +164,7 @@ func (c *dslCtx) virtualUserOption(opt *ast.Node) any {
 		var ok bool
 		var shown string
 		switch {
-		case ast.IsPropertyAssignment(p) && p.Name().Text() == "virtualUser":
+		case ast.IsPropertyAssignment(p) && isPropKey(p.Name(), "virtualUser"):
 			name, ok = c.virtualUserNameOf(p.Initializer())
 			shown = specText(p.Initializer())
 		case ast.IsShorthandPropertyAssignment(p) && p.Name().Text() == "virtualUser":

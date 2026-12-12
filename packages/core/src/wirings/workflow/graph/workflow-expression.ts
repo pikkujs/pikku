@@ -218,7 +218,8 @@ const readProperty = (obj: any, key: unknown): unknown => {
     return obj.length
   }
   if (typeof obj === 'string') {
-    return typeof key === 'number' || /^\d+$/.test(String(key))
+    // Only a canonical numeric key is an index: 'abc'['01'] is undefined.
+    return typeof key === 'number' || String(Number(key)) === key
       ? obj[Number(key)]
       : undefined
   }

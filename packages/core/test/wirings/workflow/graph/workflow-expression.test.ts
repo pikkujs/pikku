@@ -182,6 +182,9 @@ describe('workflow expressions: safety', () => {
     assert.equal(run(['get', ['obj', ['toString', 1]], 'toString']), 1)
     assert.equal(run(['get', 'abc', 'length']), 3)
     assert.equal(run(['get', 'abc', 1]), 'b')
+    assert.equal(run(['get', 'abc', '1']), 'b')
+    assert.equal(run(['get', 'abc', '01']), undefined)
+    assert.equal(run(['get', 'abc', '1.0']), undefined)
   })
 
   test('__proto__ as an object key is data, not a prototype', () => {

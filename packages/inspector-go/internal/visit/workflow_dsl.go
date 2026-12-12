@@ -299,6 +299,8 @@ func (c *dslCtx) exactNumber(n *ast.Node) (float64, bool) {
 	case n == nil:
 	case ast.IsNumericLiteral(n):
 		return jsNumber(n.Text()), true
+	case ast.IsPrefixUnaryExpression(n) && n.AsPrefixUnaryExpression().Operator == ast.KindMinusToken && ast.IsNumericLiteral(specStrip(n.AsPrefixUnaryExpression().Operand)):
+		return -jsNumber(specStrip(n.AsPrefixUnaryExpression().Operand).Text()), true
 	case ast.IsIdentifier(n):
 		if decl := c.declOf(n); decl != nil && ast.IsVariableDeclaration(decl) && isConstList(decl.Parent) && decl.Initializer() != nil {
 			return c.exactNumber(decl.Initializer())
@@ -370,6 +372,8 @@ func (s *Context) extractDSLWorkflow(funcNode *ast.Node, scenario bool) (res dsl
 	var inputPattern *ast.Node
 	if params := arrow.Parameters(); len(params) >= 2 {
 		switch {
+		case params[1].Initializer() != nil:
+			return dslResult{reason: formatValidationErrors([]dslValidationError{{message: inputDefaultMessage(params[1])}})}
 		case ast.IsIdentifier(params[1].Name()):
 			name := params[1].Name().Text()
 			inputParamName = &name
@@ -990,6 +994,16 @@ func escapeSingleQuoted(s string) string {
 
 func (c *dslCtx) extractExpressionStatement(stmt *ast.Node) *jsObj {
 	expr := stmt.Expression()
+	for ast.IsParenthesizedExpression(expr) {
+		expr = expr.Expression()
+	}
+	if ast.IsBinaryExpression(expr) && specIsAssignmentOperator(expr.AsBinaryExpression().OperatorToken.Kind) && c.strict {
+		be := expr.AsBinaryExpression()
+		if target := specStrip(be.Left); !ast.IsIdentifier(target) && (specStepCall(be.Right) != "" || specIsPromiseAllShape(be.Right)) {
+			c.addError("The assignment '" + utf16Prefix(tsutil.NodeText(stmt), 60) + "' writes a step result into '" + utf16Prefix(tsutil.NodeText(be.Left), 40) + "', which the workflow graph cannot hold: the step would run and the property keep its old value. Bind the result to its own name first (`const result = await workflow.do(...)`) and read that, or assign the name to the property of a let (`cur.x = result`).")
+			return nil
+		}
+	}
 	if st, ok := c.extractScenarioContextWrite(expr); ok {
 		return st
 	}
@@ -1116,13 +1130,13 @@ func (c *dslCtx) extractRpcStep(call *ast.Node, outputVar any) *jsObj {
 	stepName, err := c.stringLiteral(args[0])
 	if err == nil {
 		c.claimStepName(call, stepName)
-		var rpcName string
-		rpcName, err = c.stringLiteral(args[1])
-		if err == nil && c.strict {
-			if _, exact := c.exactString(args[1]); !exact {
-				c.addError("The function name '" + utf16Prefix(tsutil.NodeText(args[1]), 60) + "' of step '" + stepName + "' is not a string literal, so the graph would call the function named by its text rather than by its value. Name the function as a literal (workflow.do('" + stepName + "', 'myFunction', ...)), and branch with if/switch to call a different one.")
-				return nil
-			}
+		rpcName, exactName := c.exactString(args[1])
+		if !exactName {
+			rpcName, err = c.stringLiteral(args[1])
+		}
+		if err == nil && c.strict && !exactName {
+			c.addError("The function name '" + utf16Prefix(tsutil.NodeText(args[1]), 60) + "' of step '" + stepName + "' is not a string literal, so the graph would call the function named by its text rather than by its value. Name the function as a literal (workflow.do('" + stepName + "', 'myFunction', ...)), and branch with if/switch to call a different one.")
+			return nil
 		}
 		if err == nil {
 			var inputs, inputExpr any = jsUndefined, jsUndefined
@@ -1334,14 +1348,26 @@ func (c *dslCtx) extractStepOptions(obj *ast.Node) any {
 		}
 	}
 	for _, p := range obj.Properties() {
-		if !ast.IsPropertyAssignment(p) || !ast.IsIdentifier(p.Name()) {
+		if (ast.IsPropertyAssignment(p) || ast.IsShorthandPropertyAssignment(p)) && ast.IsComputedPropertyName(p.Name()) {
+			if checked {
+				c.addError(computedKeyMessage("step option", p, "{ retries: 3 }"))
+			}
+			continue
+		}
+		if !ast.IsPropertyAssignment(p) && !ast.IsShorthandPropertyAssignment(p) {
 			refuse(p, "is not a 'key: value' member, so the graph would run the step without it. Write each option as key: literal, as in { retries: 3 }.")
 			continue
 		}
-		init := p.Initializer()
-		switch p.Name().Text() {
+		key, _ := memberKey(p.Name())
+		init := p.Name()
+		if ast.IsPropertyAssignment(p) {
+			init = p.Initializer()
+		}
+		switch key {
 		case "retries":
-			if v, ok := c.exactNumber(init); ok {
+			if v, ok := c.exactNumber(init); ok && v < 0 {
+				refuse(p, "is negative. Retries are a count: write zero or more, as in retries: 3.")
+			} else if ok {
 				options.Set("retries", v)
 			} else {
 				refuse(p, "is not a number literal, so the graph would run the step without it. Write the count as a literal, as in retries: 3.")
@@ -1349,13 +1375,15 @@ func (c *dslCtx) extractStepOptions(obj *ast.Node) any {
 		case "retryDelay":
 			if v, ok := c.exactString(init); ok {
 				options.Set("retryDelay", v)
-			} else if v, ok := c.exactNumber(init); ok {
+			} else if v, ok := c.exactNumber(init); ok && v < 0 {
+				refuse(p, "is negative. Write a delay of zero or more, as in retryDelay: '5s'.")
+			} else if ok {
 				options.Set("retryDelay", v)
 			} else {
 				refuse(p, "is not a string or number literal, so the graph would run the step without it. Write the delay as a literal, as in retryDelay: '5s'.")
 			}
 		case "compensate":
-			if init.Kind == ast.KindFalseKeyword {
+			if specStrip(init).Kind == ast.KindFalseKeyword {
 				options.Set("compensate", false)
 			} else {
 				c.addError("compensate on a call site can only be `false`: a step's compensation is declared on the function itself.")
@@ -1465,8 +1493,14 @@ func (c *dslCtx) extractApprovalStep(call *ast.Node, outputVar string) *jsObj {
 				continue
 			}
 			nameNode := p.Name()
-			key := nameNode.Text()
-			if !ast.IsIdentifier(nameNode) && !ast.IsStringLiteral(nameNode) {
+			if ast.IsComputedPropertyName(nameNode) {
+				if c.strict {
+					c.addError(computedKeyMessage("approval option", p, "{ expiry: '48h' }"))
+				}
+				continue
+			}
+			key, ok := memberKey(nameNode)
+			if !ok {
 				key = tsutil.NodeText(nameNode)
 			}
 			if !approvalOptionKeys[key] {

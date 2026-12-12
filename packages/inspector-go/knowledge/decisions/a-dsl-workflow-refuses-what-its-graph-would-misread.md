@@ -112,12 +112,38 @@ built-in prototype: an `Object.prototype` member always; an array, string,
 number or boolean member when the checker resolves the property to a member of
 the lib `Object`/`Array`/`ReadonlyArray`/`String`/`Number`/`Boolean` interface,
 so a field the type declares (`data.filter` on `{ filter: string }`) stays
-readable. Off a value typed `any` only the string and number helpers the DSL
-can call are refused: refusing every array and string member there refused real
-fields such as `item.big` and `data.map`. What the compiler cannot see (a
+readable. Off a value typed `any` only `Object.prototype` members are refused
+(see below for why). What the compiler cannot see (a
 computed key, an `any` value that is a string at run time) the evaluator now
 fails with an error instead of reading `undefined` (`readMember` in
 `workflow-expression.ts`).
+
+A second review added the rest of that ground:
+
+- **A step result assigned into a property** (`data.x = await workflow.do(...)`,
+  `cur.x = await ...`) left the node with no output binding, so later reads saw
+  the old value. It is PKU641: bind the result to a name, then assign the name.
+- **A default on the input parameter** (`data: any = { d: 1 }`) was ignored by
+  the graph. It is PKU641, with the same message for a destructured parameter.
+- **Inherited members off `any`.** Refusing the array and string member names
+  off an `any` value was tried twice (only the callable helpers, then the whole
+  list) and dropped: it is inconsistent with the first and rejects real code
+  with the second, because before a project's types are generated every step
+  result is `any` (`preferences.push`, `data.values.map(...)` in the verifiers,
+  `Object.keys(data.map)` in the round-trip suite were refused). Off `any` only
+  `Object.prototype` members are refused; the evaluator fails any other read
+  that reaches an inherited member, so it is loud, not silent. A `const` key
+  (`data.s[k]`) is resolved to its value for the typed check.
+- **Option keys** are read by `memberKey`: an identifier, string or number key
+  is its name, a computed key is PKU641 in step and approval options, and a
+  scenario's options tree skips it (the scenario refusal already names it). A
+  computed key used to panic the Rust inspector and the Go approval reader.
+  `{ 'retries': 2 }`, `{ retries }` (a const), `compensate: (false)`, a
+  `satisfies` const as a function name and a parenthesised top-level
+  `(data = await ...)` are accepted; a negative `retries` or `retryDelay` is
+  refused as a value no step can have.
+- A string read by a key that is not a canonical index (`'abc'['01']`) is
+  undefined, as in JavaScript.
 
 The e2e `chaosFanoutWorkflow` set `retries: data.shardRetries`, which the graph
 had been dropping; it is `retries: 1` now, the one value its callers relied on.
@@ -130,6 +156,6 @@ rules-out:
   - Keeping the top-level virtualUsers entry for a plain step: it declares a user the node never uses
   - Binding a reassigned input parameter in state like a let: every read of the parameter, its legacy inputs and destructuring would move with it, for a form `let current = data` already expresses
   - Compiling non-literal step options to an expression: the rpc node has no expression for them, and adding one means a new field for the interpreter, the graph walker and graph-to-dsl, for a value that is a literal in every workflow in the repository but one
-  - Refusing every array and string member read off a value typed any: real fields share those names; the evaluator fails such a read at run time instead
+  - Refusing array and string member reads off a value typed any (the callable helpers, or the whole list): every step result is any before types are generated, and real fields share those names; the evaluator fails such a read at run time instead
 because: A compiled graph never behaves differently from the TypeScript body; what cannot be represented fails the build.
 ```
