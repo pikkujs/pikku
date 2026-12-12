@@ -3,7 +3,7 @@ import {
   pikkuWorkflowGraph,
 } from '#pikku/workflow/pikku-workflow-types.gen.js'
 
-// @snippet start workflowComplexFunc
+// @snippet start workflowRefundDsl
 /**
  * One step per order item, written as a for..of loop. Each `workflow.do` is
  * recorded, so a resumed run replays the loop without repeating the work it
@@ -35,7 +35,7 @@ export const refundOrderWorkflow = pikkuWorkflowFunc<
     return { refunded: order.items.length }
   },
 })
-// @snippet end workflowComplexFunc
+// @snippet end workflowRefundDsl
 
 // @snippet start workflowGraph
 /**

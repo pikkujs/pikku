@@ -1072,3 +1072,25 @@ export const wf = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any
         assert!(got.contains(want), "missing {want} in:\n{got}");
     }
 }
+
+/// Go `TestHarnessWorkflowCompilesToOneRunHarnessCall`: a harness workflow has no
+/// body, so it compiles to one wireCall to runHarness that names the harness.
+#[test]
+fn harness_workflow_compiles_to_one_run_harness_call() {
+    let res = run_project(
+        "harness-workflow",
+        "
+declare const pikkuHarnessWorkflowFunc: any
+export const buildRun = pikkuHarnessWorkflowFunc({ harness: 'build', title: 'Build', auth: false })
+export const unnamed = pikkuHarnessWorkflowFunc({ title: 'Build' })
+",
+    );
+    let want = r#"{"pikkuFuncId":"buildRun","name":"buildRun","steps":[{"type":"harnessRun","stepName":"Run the harness","returns":true,"wireCall":{"method":"runHarness","args":["build",["data"]]}}],"title":"Build","expose":null,"auth":false,"wireMethods":["runHarness"]}"#;
+    assert_eq!(meta_json(&res, "buildRun"), want);
+    let state = res.state.as_ref().unwrap();
+    assert_eq!(state.functions.meta.get("buildRun").expect("function meta").sessionless, Some(true));
+    assert!(state.workflows.meta.get("unnamed").is_none(), "a harness workflow that names no harness must not register");
+    let got = diagnostics_text(&res);
+    assert!(got.contains("Harness workflow 'unnamed' does not say which harness it runs"), "missing refusal in:\n{got}");
+    assert!(!got.contains("PKU641"), "a harness workflow is not held to the DSL rules:\n{got}");
+}
