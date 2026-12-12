@@ -24,15 +24,40 @@ export {
   resolvedUserHoldsScopes,
 } from './auth-scopes.js'
 export {
+  countAuthTwoFactorBackupCodes,
+  createAuthMachineUser,
   createAuthUser,
+  createAuthUserApiKey,
   deleteAuthUser,
+  resetAuthUserTwoFactor,
+  revokeAuthUserApiKey,
+  revokeAuthUserSession,
   revokeAuthUserSessions,
   sendAuthUserSignInLink,
+  setAuthMachineUserOwner,
   setAuthUserBanned,
   setAuthUserPassword,
+  unlockAuthUserTwoFactor,
 } from './admin-users.js'
 export type { AuthGetter } from './admin-users.js'
 export { pikkuBan, BAN_PLUGIN_ID } from './ban-plugin.js'
+export {
+  pikkuMachineUser,
+  MACHINE_USER_PLUGIN_ID,
+} from './machine-user-plugin.js'
+export {
+  pikkuTwoFactorPolicy,
+  TWO_FACTOR_POLICY_PLUGIN_ID,
+} from './two-factor-policy-plugin.js'
+export type { TwoFactorPolicyOptions } from './two-factor-policy-plugin.js'
+export {
+  DEFAULT_SIGN_IN_POLICY,
+  SIGN_IN_POLICY_VARIABLE,
+  mustUseTwoFactor,
+  parseSignInPolicy,
+  validateSignInPolicy,
+} from './sign-in-policy.js'
+export type { SignInPolicy, TwoFactorRequirement } from './sign-in-policy.js'
 export type { BanPluginOptions } from './ban-plugin.js'
 export {
   pikkuVirtualUser,

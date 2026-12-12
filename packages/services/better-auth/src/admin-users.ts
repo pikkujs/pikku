@@ -1,3 +1,4 @@
+import { symmetricDecrypt } from 'better-auth/crypto'
 import type { BetterAuthInstance } from './define-auth.js'
 
 /**
@@ -300,4 +301,232 @@ export const sendAuthUserSignInLink = async (
       ...(callbackURL ? { callbackURL } : {}),
     },
   })
+}
+
+const pluginOptions = (ctx: any, id: string): any =>
+  (ctx.options?.plugins ?? []).find((plugin: any) => plugin?.id === id)?.options
+
+const requirePlugin = (ctx: any, id: string, what: string) => {
+  if (!(ctx.options?.plugins ?? []).some((plugin: any) => plugin?.id === id)) {
+    throw new Error(
+      `${what} requires the ${id} plugin to be wired into better-auth`
+    )
+  }
+}
+
+/**
+ * Sign a user out of one device. The session is looked up by id and must belong
+ * to the user, so an id from another account is refused rather than deleted.
+ */
+export const revokeAuthUserSession = async (
+  auth: AuthGetter,
+  { userId, sessionId }: { userId: string; sessionId: string }
+): Promise<void> => {
+  const ctx = await context(auth)
+  const session = await ctx.adapter.findOne({
+    model: 'session',
+    where: [{ field: 'id', value: sessionId }],
+  })
+  if (!session || session.userId !== userId) {
+    throw new Error('Session not found')
+  }
+  await ctx.internalAdapter.deleteSession(session.token)
+}
+
+/**
+ * Clear a user's two-step lockout: the failed-attempt count and the lock
+ * itself, so they can try their code again.
+ */
+export const unlockAuthUserTwoFactor = async (
+  auth: AuthGetter,
+  userId: string
+): Promise<void> => {
+  const ctx = await context(auth)
+  requirePlugin(ctx, 'two-factor', 'Unlocking two-step sign-in')
+  await ctx.adapter.updateMany({
+    model: 'twoFactor',
+    where: [{ field: 'userId', value: userId }],
+    update: { failedVerificationCount: 0, lockedUntil: null },
+  })
+}
+
+/**
+ * Remove a user's two-step setup — secret, backup codes and the lockout with
+ * them — so they set it up again from scratch.
+ */
+export const resetAuthUserTwoFactor = async (
+  auth: AuthGetter,
+  userId: string
+): Promise<void> => {
+  const ctx = await context(auth)
+  requirePlugin(ctx, 'two-factor', 'Resetting two-step sign-in')
+  if (!(await ctx.internalAdapter.findUserById(userId))) {
+    throw new Error('User not found')
+  }
+  await ctx.adapter.deleteMany({
+    model: 'twoFactor',
+    where: [{ field: 'userId', value: userId }],
+  })
+  await ctx.internalAdapter.updateUser(userId, { twoFactorEnabled: false })
+}
+
+/**
+ * How many unused backup codes a user has left, or `undefined` when it cannot
+ * be told (the codes are stored in a form this instance cannot read).
+ */
+export const countAuthTwoFactorBackupCodes = async (
+  ctx: any,
+  backupCodes: unknown
+): Promise<number | undefined> => {
+  if (typeof backupCodes !== 'string' || backupCodes === '') {
+    return undefined
+  }
+  try {
+    const store = pluginOptions(ctx, 'two-factor')?.backupCodeOptions
+      ?.storeBackupCodes
+    let json = backupCodes
+    if (store === undefined || store === 'encrypted') {
+      json = await symmetricDecrypt({
+        key: ctx.secretConfig,
+        data: backupCodes,
+      })
+    } else if (typeof store === 'object' && 'decrypt' in store) {
+      json = await store.decrypt(backupCodes)
+    }
+    const codes = JSON.parse(json)
+    return Array.isArray(codes) ? codes.length : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/**
+ * Create an API key for a user through the api-key plugin's own server API, so
+ * the key is hashed and stored the way the plugin verifies it. The key is
+ * returned once and cannot be read back.
+ */
+export const createAuthUserApiKey = async (
+  auth: AuthGetter,
+  {
+    userId,
+    name,
+    expiresInDays,
+  }: { userId: string; name: string; expiresInDays?: number }
+): Promise<{ id: string; key: string; start?: string }> => {
+  const ctx = await context(auth)
+  requirePlugin(ctx, 'api-key', 'API keys')
+  if (!(await ctx.internalAdapter.findUserById(userId))) {
+    throw new Error('User not found')
+  }
+  const instance = await auth!()
+  const created = await (instance.api as any).createApiKey({
+    body: {
+      userId,
+      name,
+      ...(expiresInDays
+        ? { expiresIn: Math.round(expiresInDays * 86400) }
+        : {}),
+    },
+  })
+  return { id: created.id, key: created.key, start: created.start ?? undefined }
+}
+
+/** Revoke one of a user's API keys. The key must be theirs. */
+export const revokeAuthUserApiKey = async (
+  auth: AuthGetter,
+  { userId, keyId }: { userId: string; keyId: string }
+): Promise<void> => {
+  const ctx = await context(auth)
+  requirePlugin(ctx, 'api-key', 'API keys')
+  const key = await ctx.adapter.findOne({
+    model: 'apikey',
+    where: [{ field: 'id', value: keyId }],
+  })
+  if (!key || key.referenceId !== userId) {
+    throw new Error('API key not found')
+  }
+  await ctx.adapter.delete({
+    model: 'apikey',
+    where: [{ field: 'id', value: keyId }],
+  })
+}
+
+const MACHINE_EMAIL_DOMAIN = 'machine.invalid'
+
+const slugify = (name: string) =>
+  name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 32) || 'machine'
+
+const requireMachineOwner = async (ctx: any, ownerId: string) => {
+  const owner = await ctx.internalAdapter.findUserById(ownerId)
+  if (!owner) {
+    throw new Error('Owner not found')
+  }
+  if (owner.machineUser === true) {
+    throw new Error(
+      'A machine user must be owned by a person, not another machine user'
+    )
+  }
+  return owner
+}
+
+/**
+ * Create a machine user: a user row that is a program, owned by a person. It
+ * has no password and no sessions; its address is synthetic and cannot receive
+ * mail. Requires the `pikkuMachineUser()` plugin.
+ */
+export const createAuthMachineUser = async (
+  auth: AuthGetter,
+  {
+    name,
+    username,
+    ownerId,
+  }: { name: string; username?: string; ownerId: string }
+): Promise<string> => {
+  const ctx = await context(auth)
+  requirePlugin(ctx, 'pikku-machine-user', 'Machine users')
+  await requireMachineOwner(ctx, ownerId)
+  const hasUsername = Boolean(ctx.tables?.user?.fields?.username)
+  if (username && hasUsername) {
+    const taken = await ctx.adapter.findOne({
+      model: 'user',
+      where: [{ field: 'username', value: username.toLowerCase() }],
+    })
+    if (taken) {
+      throw new Error('That username is taken')
+    }
+  }
+  const shortId = crypto.randomUUID().slice(0, 8)
+  const user = await ctx.internalAdapter.createUser({
+    email: `${slugify(name)}-${shortId}@${MACHINE_EMAIL_DOMAIN}`,
+    name,
+    emailVerified: true,
+    machineUser: true,
+    machineOwnerId: ownerId,
+    ...(username && hasUsername
+      ? { username: username.toLowerCase(), displayUsername: username }
+      : {}),
+  })
+  if (!user) {
+    throw new Error('Failed to create machine user')
+  }
+  return user.id
+}
+
+/** Hand a machine user to a different owner. */
+export const setAuthMachineUserOwner = async (
+  auth: AuthGetter,
+  { userId, ownerId }: { userId: string; ownerId: string }
+): Promise<void> => {
+  const ctx = await context(auth)
+  requirePlugin(ctx, 'pikku-machine-user', 'Machine users')
+  const user = await ctx.internalAdapter.findUserById(userId)
+  if (!user || user.machineUser !== true) {
+    throw new Error('Machine user not found')
+  }
+  await requireMachineOwner(ctx, ownerId)
+  await ctx.internalAdapter.updateUser(userId, { machineOwnerId: ownerId })
 }
