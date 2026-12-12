@@ -365,7 +365,7 @@ func (s *Context) extractDSLWorkflow(funcNode *ast.Node, scenario bool) (res dsl
 	}
 	var inputGuard *jsObj
 	if inputPattern != nil {
-		inputGuard = ctx.bindPattern(arrow.Parameters()[1], inputPattern, dslAlias{root: exprKindData}, "input")
+		inputGuard = ctx.bindPattern(arrow.Parameters()[1], inputPattern, dslAlias{root: exprKindData}, "")
 	}
 	body := arrow.Body()
 	pe := validateNoDisallowedPatterns(body)
@@ -682,6 +682,10 @@ func (c *dslCtx) extractDestructuredDeclaration(decl *ast.Node) *jsObj {
 	init = specStrip(init)
 	call := awaitedCall(init)
 	switch {
+	case init != nil && ast.IsIdentifier(init) && c.isInputParamNode(init) && c.inputReassigned():
+		c.refusePattern(decl.Name())
+		c.addError("The destructuring '" + text + "' reads the input parameter '" + init.Text() + "', which this workflow also assigns to. A destructured name reads the field wherever it is used, so it would not follow the new value. Destructure the value you assign instead (`const { a } = await workflow.do(...)`), or stop reassigning '" + init.Text() + "'.")
+		return nil
 	case init != nil && ast.IsIdentifier(init) && c.isInputParamNode(init):
 		return c.bindPattern(decl, decl.Name(), dslAlias{root: exprKindData}, init.Text())
 	case call != nil && (isWorkflowDoCall(call) || isScenarioStepCall(call)):
@@ -717,6 +721,43 @@ func (c *dslCtx) extractDestructuredDeclaration(decl *ast.Node) *jsObj {
 	return nil
 }
 
+// inputReassigned: the body assigns to the input parameter somewhere, with =,
+// a compound assignment, ++ or --.
+func (c *dslCtx) inputReassigned() bool {
+	params := c.arrow.Parameters()
+	if len(params) < 2 || !ast.IsIdentifier(params[1].Name()) {
+		return false
+	}
+	isInput := func(n *ast.Node) bool {
+		n = specStrip(n)
+		return n != nil && ast.IsIdentifier(n) && c.declOf(n) == params[1]
+	}
+	found := false
+	var visit func(n *ast.Node)
+	visit = func(n *ast.Node) {
+		if found {
+			return
+		}
+		switch {
+		case ast.IsBinaryExpression(n) && specIsAssignmentOperator(n.AsBinaryExpression().OperatorToken.Kind) && isInput(n.AsBinaryExpression().Left):
+			found = true
+			return
+		case ast.IsPrefixUnaryExpression(n) && isIncDec(n.AsPrefixUnaryExpression().Operator) && isInput(n.AsPrefixUnaryExpression().Operand):
+			found = true
+			return
+		case ast.IsPostfixUnaryExpression(n) && isIncDec(n.AsPostfixUnaryExpression().Operator) && isInput(n.AsPostfixUnaryExpression().Operand):
+			found = true
+			return
+		}
+		n.ForEachChild(func(ch *ast.Node) bool { visit(ch); return false })
+	}
+	visit(c.arrow.Body())
+	return found
+}
+
+// prototypeKeys are the property names a DSL body may not read.
+var prototypeKeys = map[string]bool{"__proto__": true, "constructor": true, "prototype": true}
+
 // isInputParamNode: id is the workflow's input parameter itself, not a name
 // that shadows it.
 func (c *dslCtx) isInputParamNode(id *ast.Node) bool {
@@ -746,6 +787,9 @@ func (c *dslCtx) checkPattern(owner, pattern *ast.Node) bool {
 			return false
 		case b.PropertyName != nil && !ast.IsIdentifier(b.PropertyName) && !ast.IsStringLiteral(b.PropertyName):
 			c.addError("The destructuring '" + text + "' uses the computed key '" + tsutil.NodeText(b.PropertyName) + "'. Destructure by a fixed property name, or read the value by index (e.g. `data[key]`).")
+			return false
+		case prototypeKeys[patternKey(el)]:
+			c.addError("The destructuring '" + text + "' reads '" + patternKey(el) + "', which reaches the prototype and is not allowed in DSL workflows. Destructure the value's own fields.")
 			return false
 		case isWorkflowWireIdentifier(el.Name()):
 			c.addError("The destructuring '" + text + "' binds '" + el.Name().Text() + "', the name a DSL body calls its steps on. Bind the field to another name (`{ " + el.Name().Text() + ": other }`).")
@@ -803,6 +847,19 @@ func (c *dslCtx) bindPattern(owner, pattern *ast.Node, base dslAlias, label stri
 	return newObj("type", "branch", "branches", branches, "elseSteps", jsUndefined)
 }
 
+// patternKey is the property a binding element reads, or "" for a computed
+// key.
+func patternKey(el *ast.Node) string {
+	key := el.AsBindingElement().PropertyName
+	if key == nil {
+		key = el.Name()
+	}
+	if ast.IsIdentifier(key) || ast.IsStringLiteral(key) {
+		return key.Text()
+	}
+	return ""
+}
+
 func firstPatternProp(pattern *ast.Node) (string, bool) {
 	els := pattern.Elements()
 	if len(els) == 0 {
@@ -820,16 +877,24 @@ func firstPatternProp(pattern *ast.Node) (string, bool) {
 // message is the one V8 gives; prop is the key obj was read by, "" at the top.
 func destructureGuardArm(pattern *ast.Node, obj dslAlias, label, prop string) *jsObj {
 	first, hasFirst := firstPatternProp(pattern)
+	// of names the object: the source's name for it, or, for the input
+	// parameter's own pattern (label ""), V8's description of the value.
+	of := func(head string) []any {
+		if label != "" {
+			return []any{head + label + "' as it is ", obj.tree(), "."}
+		}
+		return []any{head, []any{"?:", []any{"===", obj.tree(), nil}, "object null", "undefined"}, "' as it is ", obj.tree(), "."}
+	}
 	var parts []any
 	switch {
 	case prop == "" && hasFirst:
-		parts = []any{"Cannot destructure property '" + first + "' of '" + label + "' as it is ", obj.tree(), "."}
+		parts = of("Cannot destructure property '" + first + "' of '")
 	case prop == "":
-		parts = []any{"Cannot destructure '" + label + "' as it is ", obj.tree(), "."}
+		parts = of("Cannot destructure '")
 	case hasFirst:
 		parts = []any{"Cannot read properties of ", obj.tree(), " (reading '" + first + "')"}
 	case len(obj.path) == 1:
-		parts = []any{"Cannot destructure property '" + prop + "' of '" + label + "' as it is ", obj.tree(), "."}
+		parts = of("Cannot destructure property '" + prop + "' of '")
 	default:
 		parts = []any{"Cannot read properties of ", obj.tree(), ""}
 	}
@@ -849,16 +914,42 @@ func getSourceTextOfTree(obj dslAlias, label string) string {
 	text := label
 	if obj.root == exprKindStep {
 		text = obj.key
+	} else if text == "" {
+		text = "data"
 	}
 	for _, p := range obj.path {
 		k := p.(string)
 		if identifierName.MatchString(k) {
 			text += "." + k
 		} else {
-			text += "['" + k + "']"
+			text += "['" + escapeSingleQuoted(k) + "']"
 		}
 	}
 	return text
+}
+
+// escapeSingleQuoted escapes s for a single-quoted JavaScript string.
+func escapeSingleQuoted(s string) string {
+	var b strings.Builder
+	for _, r := range s {
+		switch r {
+		case '\\':
+			b.WriteString(`\\`)
+		case '\'':
+			b.WriteString(`\'`)
+		case '\n':
+			b.WriteString(`\n`)
+		case '\r':
+			b.WriteString(`\r`)
+		case '\u2028':
+			b.WriteString(`\u2028`)
+		case '\u2029':
+			b.WriteString(`\u2029`)
+		default:
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
 }
 
 func (c *dslCtx) extractExpressionStatement(stmt *ast.Node) *jsObj {

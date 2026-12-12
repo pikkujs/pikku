@@ -242,3 +242,29 @@ export const wfRunIdAssign = pikkuWorkflowFunc(async ({}: any, data: any, { work
 export const wfWireOtherProp = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
   await workflow.do('use', 'rb', { run: workflow.getRun })
 })
+export const wfDestructReassignedInput = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
+  data = await workflow.do('s0', 'ra', {})
+  const { a } = data
+  await workflow.do('s', 'rb', { a })
+})
+export const wfDestructReassignedInputInIf = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
+  if (data.go) {
+    data = await workflow.do('s0', 'ra', {})
+  }
+  const { a } = data
+  await workflow.do('s', 'rb', { a })
+})
+export const wfDestructPrototype = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
+  const { constructor } = data
+  await workflow.do('s', 'rb', { c: constructor })
+})
+export const wfDestructProtoNested = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
+  const { a: { __proto__: p, prototype: q } } = data
+  await workflow.do('s', 'rb', { p, q })
+})
+export const wfDestructParamPrototype = pikkuWorkflowFunc(async ({}: any, { constructor: c }: any, { workflow }: any) => {
+  await workflow.do('s', 'rb', { c })
+})
+export const wfDestructOddKeys = pikkuWorkflowFunc(async ({}: any, { "it's": a, 'line\nbreak': { b } }: any, { workflow }: any) => {
+  await workflow.do('s', 'rb', { a, b })
+})

@@ -1900,6 +1900,116 @@
       ]
      }
     ]
+   },
+   "wfDestructOddKeys": {
+    "pikkuFuncId": "wfDestructOddKeys",
+    "name": "wfDestructOddKeys",
+    "steps": [
+     {
+      "type": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "data == null"
+        },
+        "conditionExpr": [
+         "==",
+         [
+          "data"
+         ],
+         null
+        ],
+        "steps": [
+         {
+          "type": "fail",
+          "errorName": "TypeError",
+          "messageExpr": [
+           "tpl",
+           "Cannot destructure property 'it's' of '",
+           [
+            "?:",
+            [
+             "===",
+             [
+              "data"
+             ],
+             null
+            ],
+            "object null",
+            "undefined"
+           ],
+           "' as it is ",
+           [
+            "data"
+           ],
+           "."
+          ]
+         }
+        ]
+       },
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "data['line\\nbreak'] == null"
+        },
+        "conditionExpr": [
+         "==",
+         [
+          "data",
+          "line\nbreak"
+         ],
+         null
+        ],
+        "steps": [
+         {
+          "type": "fail",
+          "errorName": "TypeError",
+          "messageExpr": [
+           "tpl",
+           "Cannot read properties of ",
+           [
+            "data",
+            "line\nbreak"
+           ],
+           " (reading 'b')"
+          ]
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "rpc",
+      "stepName": "s",
+      "stepNameExpr": "s",
+      "rpcName": "rb",
+      "inputs": {
+       "a": {
+        "from": "input",
+        "path": "it's"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "a",
+        [
+         "data",
+         "it's"
+        ]
+       ],
+       [
+        "b",
+        [
+         "data",
+         "line\nbreak",
+         "b"
+        ]
+       ]
+      ]
+     }
+    ]
    }
   },
   "files": [
@@ -2167,6 +2277,48 @@
     {
      "path": "<root>/wf.ts",
      "exportedName": "wfWireOtherProp"
+    }
+   ],
+   [
+    "wfDestructReassignedInput",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "wfDestructReassignedInput"
+    }
+   ],
+   [
+    "wfDestructReassignedInputInIf",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "wfDestructReassignedInputInIf"
+    }
+   ],
+   [
+    "wfDestructPrototype",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "wfDestructPrototype"
+    }
+   ],
+   [
+    "wfDestructProtoNested",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "wfDestructProtoNested"
+    }
+   ],
+   [
+    "wfDestructParamPrototype",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "wfDestructParamPrototype"
+    }
+   ],
+   [
+    "wfDestructOddKeys",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "wfDestructOddKeys"
     }
    ]
   ],
@@ -4311,6 +4463,130 @@
       "stepName": "use"
      }
     ]
+   },
+   "wfDestructOddKeys": {
+    "name": "wfDestructOddKeys",
+    "pikkuFuncId": "wfDestructOddKeys",
+    "source": "dsl",
+    "nodes": {
+     "step_0": {
+      "nodeId": "step_0",
+      "flow": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "data == null"
+        },
+        "conditionExpr": [
+         "==",
+         [
+          "data"
+         ],
+         null
+        ],
+        "entry": "step_0_branch0_0"
+       },
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "data['line\\nbreak'] == null"
+        },
+        "conditionExpr": [
+         "==",
+         [
+          "data",
+          "line\nbreak"
+         ],
+         null
+        ],
+        "entry": "step_0_branch1_0"
+       }
+      ],
+      "next": "s"
+     },
+     "step_0_branch0_0": {
+      "nodeId": "step_0_branch0_0",
+      "flow": "fail",
+      "errorName": "TypeError",
+      "messageExpr": [
+       "tpl",
+       "Cannot destructure property 'it's' of '",
+       [
+        "?:",
+        [
+         "===",
+         [
+          "data"
+         ],
+         null
+        ],
+        "object null",
+        "undefined"
+       ],
+       "' as it is ",
+       [
+        "data"
+       ],
+       "."
+      ]
+     },
+     "step_0_branch1_0": {
+      "nodeId": "step_0_branch1_0",
+      "flow": "fail",
+      "errorName": "TypeError",
+      "messageExpr": [
+       "tpl",
+       "Cannot read properties of ",
+       [
+        "data",
+        "line\nbreak"
+       ],
+       " (reading 'b')"
+      ]
+     },
+     "s": {
+      "nodeId": "s",
+      "rpcName": "rb",
+      "stepName": "s",
+      "stepNameExpr": "s",
+      "input": {
+       "a": {
+        "$ref": "trigger",
+        "path": "it's"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "a",
+        [
+         "data",
+         "it's"
+        ]
+       ],
+       [
+        "b",
+        [
+         "data",
+         "line\nbreak",
+         "b"
+        ]
+       ]
+      ],
+      "stepHash": "05d8bd490f04"
+     }
+    },
+    "entryNodeIds": [
+     "step_0"
+    ],
+    "graphHash": "2302b914c877",
+    "deterministic": false,
+    "plannedSteps": [
+     {
+      "stepName": "s"
+     }
+    ]
    }
   },
   "graphFiles": [
@@ -4477,6 +4753,31 @@
    "level": "critical",
    "code": "PKU641",
    "message": "Workflow 'wfWireOtherProp' does not conform to DSL workflow rules:\n- The expression 'workflow' cannot be represented in the workflow graph: it is not a workflow variable, step result, loop item, the input parameter or a literal constant."
+  },
+  {
+   "level": "critical",
+   "code": "PKU641",
+   "message": "Workflow 'wfDestructReassignedInput' does not conform to DSL workflow rules:\n- The destructuring 'const { a } = data' reads the input parameter 'data', which this workflow also assigns to. A destructured name reads the field wherever it is used, so it would not follow the new value. Destructure the value you assign instead (`const { a } = await workflow.do(...)`), or stop reassigning 'data'."
+  },
+  {
+   "level": "critical",
+   "code": "PKU641",
+   "message": "Workflow 'wfDestructReassignedInputInIf' does not conform to DSL workflow rules:\n- The destructuring 'const { a } = data' reads the input parameter 'data', which this workflow also assigns to. A destructured name reads the field wherever it is used, so it would not follow the new value. Destructure the value you assign instead (`const { a } = await workflow.do(...)`), or stop reassigning 'data'."
+  },
+  {
+   "level": "critical",
+   "code": "PKU641",
+   "message": "Workflow 'wfDestructPrototype' does not conform to DSL workflow rules:\n- The destructuring 'const { constructor } = data' reads 'constructor', which reaches the prototype and is not allowed in DSL workflows. Destructure the value's own fields."
+  },
+  {
+   "level": "critical",
+   "code": "PKU641",
+   "message": "Workflow 'wfDestructProtoNested' does not conform to DSL workflow rules:\n- The destructuring 'const { a: { __proto__: p, prototype: q } } = data' reads '__proto__', which reaches the prototype and is not allowed in DSL workflows. Destructure the value's own fields."
+  },
+  {
+   "level": "critical",
+   "code": "PKU641",
+   "message": "Workflow 'wfDestructParamPrototype' does not conform to DSL workflow rules:\n- The destructuring '{ constructor: c }: any' reads 'constructor', which reaches the prototype and is not allowed in DSL workflows. Destructure the value's own fields."
   }
  ]
 }
