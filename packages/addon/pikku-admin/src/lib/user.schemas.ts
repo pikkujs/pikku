@@ -299,56 +299,7 @@ export const SignInPolicy = z.object({
     .optional(),
 })
 
-export const AuthOptionSchema = z.object({
-  path: z.string(),
-  label: z.string(),
-  about: z.string(),
-  kind: z.enum(['number', 'seconds', 'boolean', 'string', 'strings', 'choice']),
-  default: z.unknown(),
-  choices: z
-    .array(z.object({ value: z.string(), label: z.string() }))
-    .optional(),
-  min: z.number().optional(),
-  max: z.number().optional(),
-  template: z.string().optional(),
-})
-
-export const AuthRecipeCopy = z.object({
-  title: z.string(),
-  line: z.string(),
-  about: z.string(),
-  changes: z.object({
-    studio: z.array(z.string()).optional(),
-    tables: z.array(z.string()).optional(),
-    emails: z.array(z.string()).optional(),
-    signIn: z.string().optional(),
-  }),
-  needs: z.object({
-    secrets: z.array(z.string()),
-    plugins: z.array(z.string()),
-  }),
-  before: z.array(z.string()),
-  off: z.array(z.string()),
-  opensToAnyone: z.boolean().optional(),
-  migration: z.boolean(),
-  packages: z.array(z.string()),
-  settings: z.array(z.string()).optional(),
-  options: z.array(AuthOptionSchema),
-})
-
-export const AuthCoreSectionSchema = z.object({
-  id: z.string(),
-  title: z.string(),
-  line: z.string(),
-  about: z.string(),
-  options: z.array(AuthOptionSchema),
-})
-
 export const GetSignInSetupOutput = z.object({
-  /** Copy and settings for every plugin recipe, on or off, by plugin id. */
-  recipes: z.record(z.string(), AuthRecipeCopy),
-  /** better-auth's own settings, in groups. */
-  core: z.array(AuthCoreSectionSchema),
   /** What the live instance resolved for each core setting's path, where it is set. */
   liveValues: z.record(z.string(), z.unknown()),
   /** Every plugin id on the live instance. */
