@@ -20,9 +20,8 @@ import { pikkuScenario } from '#pikku/scenarios'
 export const companyContactLinkScenario = pikkuScenario<void, { companyId: string }>({
   title: 'Company → contact link (scenario)',
   tags: ['scenario'],
-  func: async ({ logger }, _input, { scenario, virtualUsers }) => {
+  func: async (_services, _input, { scenario, virtualUsers }) => {
     if (!virtualUsers?.visitor) throw new Error('needs run virtual users — run via `pikku scenario run <env>`')
-    logger.debug('company/contact link starting')
     //~ 1. create the PARENT — capture its REAL id.
     const company = await scenario.do(
       'create a company',

@@ -19,7 +19,12 @@
  * real password sign-in — which is a thing only a person has.
  */
 import { pikkuFeature, pikkuScenario } from '#pikku/scenario'
-import { TARGET_USER } from '../../../../src/auth-fixtures.js'
+
+// The seeded target of the user-management suite, TARGET_USER in
+// src/auth-fixtures.ts. A scenario body reads only literal consts, so the two
+// fields it needs are written out here.
+const TARGET_EMAIL = 'target@e2e.test'
+const TARGET_PASSWORD = 'target-password'
 
 const LIST = 'admin:listUsers'
 const CREATE = 'admin:createUser'
@@ -45,7 +50,7 @@ export const userAdminUnscopedCannotBanScenario = pikkuScenario<
     const target = await scenario.given(
       'the admin resolves the target',
       'readsUserIdByEmail',
-      { email: TARGET_USER.email },
+      { email: TARGET_EMAIL },
       { virtualUser: virtualUsers.admin }
     )
     const call = await scenario.when(
@@ -75,7 +80,7 @@ export const userAdminUnscopedCannotDeleteScenario = pikkuScenario<
     const target = await scenario.given(
       'the admin resolves the target',
       'readsUserIdByEmail',
-      { email: TARGET_USER.email },
+      { email: TARGET_EMAIL },
       { virtualUser: virtualUsers.admin }
     )
     const call = await scenario.when(
@@ -105,7 +110,7 @@ export const userAdminUnscopedCannotRevokeSessionsScenario = pikkuScenario<
     const target = await scenario.given(
       'the admin resolves the target',
       'readsUserIdByEmail',
-      { email: TARGET_USER.email },
+      { email: TARGET_EMAIL },
       { virtualUser: virtualUsers.admin }
     )
     const call = await scenario.when(
@@ -135,7 +140,7 @@ export const userAdminUnscopedCannotSetPasswordScenario = pikkuScenario<
     const target = await scenario.given(
       'the admin resolves the target',
       'readsUserIdByEmail',
-      { email: TARGET_USER.email },
+      { email: TARGET_EMAIL },
       { virtualUser: virtualUsers.admin }
     )
     const call = await scenario.when(
@@ -173,7 +178,7 @@ export const userAdminScopedBanBlocksSignInScenario = pikkuScenario<
     const target = await scenario.given(
       'the admin resolves the target',
       'readsUserIdByEmail',
-      { email: TARGET_USER.email },
+      { email: TARGET_EMAIL },
       { virtualUser: virtualUsers.admin }
     )
 
@@ -195,7 +200,7 @@ export const userAdminScopedBanBlocksSignInScenario = pikkuScenario<
     const blocked = await scenario.when(
       'the target tries to sign in',
       'attemptsSignIn',
-      { email: TARGET_USER.email, password: TARGET_USER.password }
+      { email: TARGET_EMAIL, password: TARGET_PASSWORD }
     )
     await scenario.then('sees it refused', 'expectsSignIn', {
       attempt: blocked,
@@ -217,7 +222,7 @@ export const userAdminScopedBanBlocksSignInScenario = pikkuScenario<
     const allowed = await scenario.when(
       'the target tries again',
       'attemptsSignIn',
-      { email: TARGET_USER.email, password: TARGET_USER.password }
+      { email: TARGET_EMAIL, password: TARGET_PASSWORD }
     )
     await scenario.then('sees it accepted', 'expectsSignIn', {
       attempt: allowed,
@@ -238,7 +243,7 @@ export const userAdminScopedRevokesSessionsScenario = pikkuScenario<
     const target = await scenario.given(
       'the admin resolves the target',
       'readsUserIdByEmail',
-      { email: TARGET_USER.email },
+      { email: TARGET_EMAIL },
       { virtualUser: virtualUsers.admin }
     )
     const call = await scenario.when(
@@ -272,7 +277,7 @@ export const userAdminListScopeDoesNotConferBanScenario = pikkuScenario<
     const target = await scenario.given(
       'the admin resolves the target',
       'readsUserIdByEmail',
-      { email: TARGET_USER.email },
+      { email: TARGET_EMAIL },
       { virtualUser: virtualUsers.admin }
     )
     const guest = await scenario.given(

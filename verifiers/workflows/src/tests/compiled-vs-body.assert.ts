@@ -76,7 +76,11 @@ const recordingWire = (calls: Call[], results: unknown[]) => {
         result = await rpc.invoke(rpcName, input)
       } catch (error: any) {
         results[slot] = {
-          failed: { name: error?.name, message: error?.message },
+          failed: {
+            name: error?.name,
+            message: error?.message,
+            status: error?.status,
+          },
         }
         throw error
       }
@@ -139,11 +143,12 @@ const replayingWire = (calls: Call[], recorded: Call[], results: unknown[]) => {
       next = index + 1
       const entry = results[index] as {
         value?: unknown
-        failed?: { name: string; message: string }
+        failed?: { name: string; message: string; status?: number }
       }
       if (entry.failed) {
         throw Object.assign(new Error(entry.failed.message), {
           name: entry.failed.name,
+          status: entry.failed.status,
         })
       }
       return structuredClone(entry.value)

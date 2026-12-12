@@ -6,13 +6,12 @@ export const orderHealthScenario = pikkuScenario<
 >({
   title: 'Order health (scenario)',
   tags: ['scenario', 'ecommerce'],
-  func: async ({ logger }, data, { scenario, virtualUsers }) => {
+  func: async (_services, data, { scenario, virtualUsers }) => {
     if (!virtualUsers?.customer || !virtualUsers?.ops) {
       throw new Error(
         'orderHealthScenario needs run virtual users (customer + ops) — pass them via startWorkflow options or `pikku scenario run`'
       )
     }
-    logger.debug(`order-health flow starting for ${data.orderId}`)
 
     const order = await scenario.do(
       'customer fetches the order',
@@ -29,8 +28,7 @@ export const orderHealthScenario = pikkuScenario<
       'ops sees the order settle',
       'orderGet',
       { orderId: data.orderId },
-      (out: { status: string }) =>
-        typeof out.status === 'string' && out.status.length > 0,
+      (out: { status: string }) => Boolean(out.status) && out.status.length > 0,
       { virtualUser: virtualUsers.ops, within: '5s', interval: 25 }
     )
 

@@ -3,13 +3,12 @@ import { pikkuScenario } from '#pikku/scenario'
 export const notificationScenario = pikkuScenario<null, { notified: boolean }>({
   title: 'Notification stubs (scenario)',
   tags: ['scenario', 'stubs'],
-  func: async ({ logger }, _data, { scenario, virtualUsers }) => {
+  func: async (_services, _data, { scenario, virtualUsers }) => {
     if (!virtualUsers?.shopper || !virtualUsers?.support) {
       throw new Error(
         'notificationScenario needs run virtual users (shopper + support) — run via `pikku scenario run <environment>`'
       )
     }
-    logger.debug('notification scenario starting')
 
     await scenario.do(
       'shopper triggers a shipping notification',

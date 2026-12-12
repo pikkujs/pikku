@@ -20,9 +20,8 @@ import { pikkuScenario } from '#pikku/scenarios'
 export const dealPipelineScenario = pikkuScenario<void, { dealId: string }>({
   title: 'Deal pipeline move (scenario)',
   tags: ['scenario'],
-  func: async ({ logger }, _input, { scenario, virtualUsers }) => {
+  func: async (_services, _input, { scenario, virtualUsers }) => {
     if (!virtualUsers?.visitor) throw new Error('needs run virtual users — run via `pikku scenario run <env>`')
-    logger.debug('deal pipeline starting')
     const created = await scenario.do(
       'create a deal',
       'createDeal',

@@ -4,8 +4,6 @@
  */
 import { pikkuFeature, pikkuScenario } from '#pikku/scenario'
 
-const unique = () => globalThis.crypto.randomUUID().slice(0, 8)
-
 export const httpJobWorkflowTraceScenario = pikkuScenario<
   void,
   { completed: true }
@@ -15,7 +13,8 @@ export const httpJobWorkflowTraceScenario = pikkuScenario<
     'HTTP enqueues a job, the job starts a run, and the run retries, sleeps, enqueues a job and starts a child',
   tags: ['scenario', 'workflow', 'trace'],
   func: async (_services, _data, { scenario }) => {
-    const tag = unique()
+    const minted = await scenario.given('mints a unique id', 'mintsUniqueId')
+    const tag = minted.id
     const kicked = await scenario.when(
       'the request enqueues a job',
       'requestsTraceChain',
@@ -48,7 +47,8 @@ export const sagaTraceScenario = pikkuScenario<void, { completed: true }>({
   description: 'The payment step fails for good and compensation runs',
   tags: ['scenario', 'workflow', 'trace'],
   func: async (_services, _data, { scenario }) => {
-    const orderId = unique()
+    const minted = await scenario.given('mints a unique id', 'mintsUniqueId')
+    const orderId = minted.id
     const started = await scenario.when('starts the saga', 'startsWorkflow', {
       workflowName: 'chaosOrderSagaWorkflow',
       input: { orderId, paymentFatal: true },
@@ -82,7 +82,8 @@ export const fanoutTraceScenario = pikkuScenario<void, { completed: true }>({
   description: 'Concurrent shards run and one of them keeps failing',
   tags: ['scenario', 'workflow', 'trace'],
   func: async (_services, _data, { scenario }) => {
-    const batchId = unique()
+    const minted = await scenario.given('mints a unique id', 'mintsUniqueId')
+    const batchId = minted.id
     const started = await scenario.when(
       'starts the fan-out',
       'startsWorkflow',
@@ -113,7 +114,8 @@ export const onboardingTraceScenario = pikkuScenario<void, { completed: true }>(
     description: 'The run sleeps, waits at a gate, and resumes when approved',
     tags: ['scenario', 'workflow', 'trace'],
     func: async (_services, _data, { scenario }) => {
-      const employeeId = unique()
+      const minted = await scenario.given('mints a unique id', 'mintsUniqueId')
+      const employeeId = minted.id
       const started = await scenario.when(
         'starts the onboarding',
         'startsWorkflow',
