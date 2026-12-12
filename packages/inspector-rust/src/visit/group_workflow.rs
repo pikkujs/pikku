@@ -47,6 +47,20 @@ fn contains_expect_eventually_call(n: P<Node>) -> bool {
 
 /// The nested step lists of a branch, switch, fanout or parallel step, in the
 /// order the TS walkers visit them.
+/// Each wire method the steps call, once.
+fn collect_wire_methods(steps: &[&JsObj], methods: &mut std::collections::BTreeSet<String>) {
+    for st in steps {
+        if let Js::Obj(wc) = st.get("wireCall") {
+            if let Some(m) = wc.str("method") {
+                methods.insert(m.to_string());
+            }
+        }
+        for l in child_step_lists(st) {
+            collect_wire_methods(&l, methods);
+        }
+    }
+}
+
 fn child_step_lists(step: &JsObj) -> Vec<Vec<&JsObj>> {
     let mut out = vec![];
     match step.str("type").unwrap_or("") {
@@ -418,6 +432,13 @@ impl Context<'_> {
             }
         }
 
+        let mut wire_methods = std::collections::BTreeSet::new();
+        if wrapper == "scenario" {
+            let refs: Vec<&JsObj> = steps.iter().collect();
+            collect_wire_methods(&refs, &mut wire_methods);
+        }
+        let wire_methods: Js = if wire_methods.is_empty() { Js::Undef } else { Js::from(wire_methods.into_iter().collect::<Vec<String>>()) };
+
         let meta = jo!(
             "pikkuFuncId" => fn_name.pikku_func_id.as_str(),
             "name" => workflow_name.as_str(),
@@ -435,6 +456,7 @@ impl Context<'_> {
             "scenario" => if wrapper == "scenario" { Js::Bool(true) } else { Js::Undef },
             "asserts" => asserts,
             "virtualUsers" => if virtual_users.is_empty() { Js::Undef } else { Js::from(virtual_users) },
+            "wireMethods" => wire_methods,
         );
         self.state.workflows.meta.set(workflow_name, meta.raw());
     }

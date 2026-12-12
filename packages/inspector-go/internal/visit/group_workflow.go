@@ -3,6 +3,7 @@ package visit
 import (
 	"fmt"
 	"path/filepath"
+	"sort"
 	"strings"
 
 	"github.com/microsoft/typescript-go/shim/ast"
@@ -72,6 +73,20 @@ func childStepLists(step *jsObj) [][]*jsObj {
 		out = append(out, step.Steps("children"))
 	}
 	return out
+}
+
+// collectWireMethods lists, sorted, each wire method the steps call.
+func collectWireMethods(steps []*jsObj, methods map[string]bool) {
+	for _, st := range steps {
+		if wc, ok := st.Get("wireCall").(*jsObj); ok {
+			if m, ok := wc.Str("method"); ok {
+				methods[m] = true
+			}
+		}
+		for _, l := range childStepLists(st) {
+			collectWireMethods(l, methods)
+		}
+	}
 }
 
 func hasInlineSteps(steps []*jsObj) bool {
@@ -371,6 +386,20 @@ func (s *Context) addWorkflow(node *ast.Node) {
 		}
 	}
 
+	var wireMethods any = jsUndefined
+	if wrapper == "scenario" {
+		used := map[string]bool{}
+		collectWireMethods(steps, used)
+		if len(used) > 0 {
+			names := make([]string, 0, len(used))
+			for m := range used {
+				names = append(names, m)
+			}
+			sort.Strings(names)
+			wireMethods = names
+		}
+	}
+
 	meta := newObj(
 		"pikkuFuncId", fn.pikkuFuncId,
 		"name", workflowName,
@@ -388,6 +417,7 @@ func (s *Context) addWorkflow(node *ast.Node) {
 		"scenario", orUndef(true, wrapper == "scenario"),
 		"asserts", asserts,
 		"virtualUsers", orUndef(virtualUsers, len(virtualUsers) > 0),
+		"wireMethods", wireMethods,
 	)
 	s.State.Workflows.Meta.Set(workflowName, meta.raw())
 }

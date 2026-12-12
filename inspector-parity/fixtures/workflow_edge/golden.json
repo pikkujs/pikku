@@ -868,7 +868,28 @@
         1
        ]
       ],
-      "virtualUser": "alice"
+      "virtualUser": "alice",
+      "wireCall": {
+       "method": "given",
+       "args": [
+        "g1",
+        "giveFn",
+        [
+         "obj",
+         [
+          "a",
+          1
+         ]
+        ]
+       ],
+       "options": [
+        "obj",
+        [
+         "virtualUser",
+         "alice"
+        ]
+       ]
+      }
      },
      {
       "type": "scenarioStep",
@@ -880,7 +901,18 @@
       "inputExpr": [
        "step",
        "g"
-      ]
+      ],
+      "wireCall": {
+       "method": "when",
+       "args": [
+        "w1",
+        "whenFn",
+        [
+         "step",
+         "g"
+        ]
+       ]
+      }
      },
      {
       "type": "scenarioStep",
@@ -890,7 +922,17 @@
       "phase": "then",
       "inputExpr": [
        "obj"
-      ]
+      ],
+      "wireCall": {
+       "method": "then",
+       "args": [
+        "t1",
+        "thenFn",
+        [
+         "obj"
+        ]
+       ]
+      }
      },
      {
       "type": "rpc",
@@ -902,23 +944,46 @@
       ],
       "virtualUser": "carol",
       "expectEventually": true,
-      "predicateExpr": [
-       "lambda",
-       [
-        "o"
+      "wireCall": {
+       "method": "expectEventually",
+       "args": [
+        "ee",
+        "eeFn",
+        [
+         "obj"
+        ],
+        [
+         "lambda",
+         [
+          "o"
+         ],
+         [
+          "item",
+          "o",
+          "ok"
+         ]
+        ]
        ],
-       [
-        "item",
-        "o",
-        "ok"
+       "options": [
+        "obj",
+        [
+         "virtualUser",
+         "carol"
+        ]
        ]
-      ]
+      }
      },
      {
       "type": "expectService",
       "stepName": "svc",
-      "stepNameExpr": "svc",
-      "serviceMethod": "emailService.send"
+      "serviceMethod": "emailService.send",
+      "wireCall": {
+       "method": "expectService",
+       "args": [
+        "svc",
+        "emailService.send"
+       ]
+      }
      }
     ],
     "dsl": false,
@@ -929,6 +994,13 @@
     "virtualUsers": [
      "alice",
      "carol"
+    ],
+    "wireMethods": [
+     "expectEventually",
+     "expectService",
+     "given",
+     "then",
+     "when"
     ]
    },
    "wfF": {
@@ -1453,8 +1525,7 @@
       "outputVar": "r2",
       "options": {
        "retries": 2,
-       "retryDelay": "5s",
-       "description": "hello"
+       "retryDelay": "5s"
       },
       "stepHash": "a6bd630c6857"
      },
@@ -1996,7 +2067,7 @@
     "entryNodeIds": [
      "s1"
     ],
-    "graphHash": "cb77cf1a8ac6",
+    "graphHash": "1d3862b69821",
     "deterministic": false
    },
    "wfB": {
@@ -2138,94 +2209,116 @@
      "alice",
      "carol"
     ],
+    "wireMethods": [
+     "expectEventually",
+     "expectService",
+     "given",
+     "then",
+     "when"
+    ],
     "nodes": {
      "g1": {
       "nodeId": "g1",
-      "rpcName": "giveFn",
+      "flow": "wireCall",
+      "method": "given",
       "stepName": "g1",
-      "scenarioStepPhase": "given",
-      "stepNameExpr": "g1",
-      "next": "w1",
-      "virtualUser": "alice",
-      "input": {
-       "a": 1
-      },
-      "inputExpr": [
+      "args": [
+       "g1",
+       "giveFn",
+       [
+        "obj",
+        [
+         "a",
+         1
+        ]
+       ]
+      ],
+      "options": [
        "obj",
        [
-        "a",
-        1
+        "virtualUser",
+        "alice"
        ]
       ],
       "outputVar": "g",
-      "stepHash": "5d3b23b7d7bc"
+      "next": "w1"
      },
      "w1": {
       "nodeId": "w1",
-      "rpcName": "whenFn",
+      "flow": "wireCall",
+      "method": "when",
       "stepName": "w1",
-      "scenarioStepPhase": "when",
-      "stepNameExpr": "w1",
-      "next": "t1",
-      "input": {
-       "$passthrough": {
-        "$ref": "trigger"
-       }
-      },
-      "inputExpr": [
-       "step",
-       "g"
+      "args": [
+       "w1",
+       "whenFn",
+       [
+        "step",
+        "g"
+       ]
       ],
-      "stepHash": "d2a9f6068a76"
+      "next": "t1"
      },
      "t1": {
       "nodeId": "t1",
-      "rpcName": "thenFn",
+      "flow": "wireCall",
+      "method": "then",
       "stepName": "t1",
-      "scenarioStepPhase": "then",
-      "stepNameExpr": "t1",
-      "next": "ee",
-      "inputExpr": [
-       "obj"
+      "args": [
+       "t1",
+       "thenFn",
+       [
+        "obj"
+       ]
       ],
-      "stepHash": "fc2637b32d53"
+      "next": "ee"
      },
      "ee": {
       "nodeId": "ee",
-      "rpcName": "eeFn",
+      "flow": "wireCall",
+      "method": "expectEventually",
       "stepName": "ee",
-      "stepNameExpr": "ee",
-      "next": "svc",
-      "virtualUser": "carol",
-      "expectEventually": true,
-      "predicateExpr": [
-       "lambda",
+      "args": [
+       "ee",
+       "eeFn",
        [
-        "o"
+        "obj"
        ],
        [
-        "item",
-        "o",
-        "ok"
+        "lambda",
+        [
+         "o"
+        ],
+        [
+         "item",
+         "o",
+         "ok"
+        ]
        ]
       ],
-      "inputExpr": [
-       "obj"
+      "options": [
+       "obj",
+       [
+        "virtualUser",
+        "carol"
+       ]
       ],
-      "stepHash": "9aeb6a4710e0"
+      "next": "svc"
      },
      "svc": {
       "nodeId": "svc",
-      "flow": "expectService",
+      "flow": "wireCall",
+      "method": "expectService",
       "stepName": "svc",
-      "stepNameExpr": "svc",
-      "serviceMethod": "emailService.send"
+      "args": [
+       "svc",
+       "emailService.send"
+      ]
      }
     },
     "entryNodeIds": [
      "g1"
     ],
-    "graphHash": "5f1f2d7c5f51"
+    "graphHash": "d6fcd62c5aa9"
    },
    "wfF": {
     "name": "wfF",

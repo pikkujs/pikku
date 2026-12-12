@@ -6,6 +6,7 @@ use tsrs_core::P;
 
 use super::workflow_dsl::{Dsl, extract_number_literal};
 use super::workflow_dsl_patterns::*;
+use super::workflow_dsl_scenario::{positional, wire_call};
 use super::workflow_dsl_spec::strip;
 use super::workflow_jsobj::{Js, JsObj, jo};
 use crate::tsutil::{self, node_text};
@@ -35,34 +36,43 @@ impl Dsl<'_, '_> {
                 Some(o) if ast::is_object_literal_expression(o) => self.extract_step_options(o),
                 _ => Js::Undef,
             };
-            let (mut predicate_expr, mut within_expr, mut interval_expr) = (Js::Undef, Js::Undef, Js::Undef);
+            let mut predicate_expr = Js::Undef;
             let mut options_arg = options_arg;
+            let mut options_node = None;
             if self.scenario {
-                let scenario_opts = self.scenario_options(call, wire_method(call));
-                options_arg = scenario_opts;
-                if expect_eventually {
-                    if args.len() > 3 {
-                        predicate_expr = self.lambda_tree(args[3]);
-                    }
-                    within_expr = self.option_expr(scenario_opts, "within");
-                    interval_expr = self.option_expr(scenario_opts, "interval");
+                options_node = self.scenario_options(call, wire_method(call));
+                options_arg = options_node;
+                if expect_eventually && args.len() > 3 {
+                    predicate_expr = self.lambda_tree(args[3]);
                 }
             }
-            Ok(jo!(
+            let name_expr = self.expr_tree(args[0]);
+            let vu = self.virtual_user_option(options_arg);
+            let mut step = jo!(
                 "type" => "rpc",
                 "stepName" => step_name,
-                "stepNameExpr" => self.expr_tree(args[0]),
-                "rpcName" => rpc_name,
+                "stepNameExpr" => name_expr.clone(),
+                "rpcName" => rpc_name.clone(),
                 "outputVar" => output_var,
                 "inputs" => inputs,
-                "inputExpr" => input_expr,
+                "inputExpr" => input_expr.clone(),
                 "options" => options,
-                "virtualUser" => self.virtual_user_option(options_arg),
+                "virtualUser" => vu.clone(),
                 "expectEventually" => if expect_eventually { Js::Bool(true) } else { Js::Undef },
-                "predicateExpr" => predicate_expr,
-                "withinExpr" => within_expr,
-                "intervalExpr" => interval_expr,
-            ))
+            );
+            if self.scenario {
+                let method = wire_method(call);
+                let mut wire_args = vec![name_expr, Js::from(rpc_name.as_str())];
+                if args.len() >= 3 {
+                    wire_args.push(positional(input_expr.clone()));
+                }
+                if expect_eventually {
+                    wire_args = vec![wire_args[0].clone(), wire_args[1].clone(), positional(input_expr), predicate_expr];
+                }
+                let tree = self.scenario_options_tree(options_node, &vu);
+                step.set("wireCall", wire_call(method, wire_args, tree));
+            }
+            Ok(step)
         })();
         match r {
             Ok(o) => Some(o),
@@ -161,21 +171,34 @@ impl Dsl<'_, '_> {
             _ => Js::Undef,
         };
         let mut options_arg = options_arg;
+        let mut options_node = None;
         if self.scenario {
-            options_arg = self.scenario_options(call, phase);
+            options_node = self.scenario_options(call, phase);
+            options_arg = options_node;
         }
-        Some(jo!(
+        let name_expr = self.expr_tree(args[0]);
+        let vu = self.virtual_user_option(options_arg);
+        let mut step = jo!(
             "type" => "scenarioStep",
             "stepName" => step_name,
-            "stepNameExpr" => self.expr_tree(args[0]),
-            "stepFunc" => step_func,
+            "stepNameExpr" => name_expr.clone(),
+            "stepFunc" => step_func.clone(),
             "phase" => phase,
             "outputVar" => output_var,
             "inputs" => inputs,
-            "inputExpr" => input_expr,
+            "inputExpr" => input_expr.clone(),
             "options" => options,
-            "virtualUser" => self.virtual_user_option(options_arg),
-        ))
+            "virtualUser" => vu.clone(),
+        );
+        if self.scenario {
+            let mut wire_args = vec![name_expr, Js::from(step_func.as_str())];
+            if args.len() >= 3 {
+                wire_args.push(positional(input_expr));
+            }
+            let tree = self.scenario_options_tree(options_node, &vu);
+            step.set("wireCall", wire_call(phase, wire_args, tree));
+        }
+        Some(step)
     }
 
     pub(super) fn extract_inline_step(&mut self, call: P<Node>) -> Option<JsObj> {

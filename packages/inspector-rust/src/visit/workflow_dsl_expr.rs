@@ -16,7 +16,7 @@ const KIND_DATA: &str = "data";
 const KIND_STATE: &str = "state";
 const KIND_STEP: &str = "step";
 const KIND_ITEM: &str = "item";
-const KIND_VU: &str = "vu";
+const KIND_WIRE: &str = "wire";
 
 /// `exprError`: the expression and why it has no tree.
 pub(super) struct ExprError {
@@ -101,7 +101,7 @@ impl ExprEnv for DslEnv<'_, '_, '_> {
             && !d.scope.output_vars.contains(name)
             && !d.is_state_var(name)
         {
-            KIND_VU
+            KIND_WIRE
         } else if d.scope.loop_vars.contains(name) {
             KIND_ITEM
         } else if d.scope.output_vars.contains(name) {
@@ -153,7 +153,7 @@ fn compile_lambda<E: ExprEnv>(env: &mut E, n: P<Node>) -> R {
 
 fn is_ref_node(t: &Js) -> bool {
     let Js::Arr(arr) = t else { return false };
-    matches!(arr.first(), Some(Js::Str(s)) if matches!(s.as_str(), KIND_DATA | KIND_STATE | KIND_STEP | KIND_ITEM | KIND_VU))
+    matches!(arr.first(), Some(Js::Str(s)) if matches!(s.as_str(), KIND_DATA | KIND_STATE | KIND_STEP | KIND_ITEM | KIND_WIRE))
 }
 
 impl<E: ExprEnv> ExprCompiler<'_, E> {
@@ -256,7 +256,8 @@ impl<E: ExprEnv> ExprCompiler<'_, E> {
             return Ok(op(KIND_ITEM, vec![Js::from(name)]));
         }
         match self.name_kind(name) {
-            KIND_VU => return Ok(Js::Arr(vec![Js::from(KIND_VU)])),
+            // The scenario's `virtualUsers`: the run's wire carries it.
+            KIND_WIRE => return Ok(Js::Arr(vec![Js::from(KIND_WIRE), Js::from("virtualUsers")])),
             KIND_DATA => return Ok(Js::Arr(vec![Js::from(KIND_DATA)])),
             "" => {}
             k => return Ok(op(k, vec![Js::from(name)])),

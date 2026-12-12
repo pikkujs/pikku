@@ -17,7 +17,7 @@ const (
 	exprKindState = "state"
 	exprKindStep  = "step"
 	exprKindItem  = "item"
-	exprKindVU    = "vu"
+	exprKindWire  = "wire"
 )
 
 // exprEnv answers what a name stands for outside the lambdas of the
@@ -167,8 +167,9 @@ func (c *exprCompiler) ident(n *ast.Node) any {
 		return []any{exprKindItem, name}
 	}
 	switch c.env.nameKind(name) {
-	case exprKindVU:
-		return []any{exprKindVU}
+	case exprKindWire:
+		// The scenario's `virtualUsers`: the run's wire carries it.
+		return []any{exprKindWire, "virtualUsers"}
 	case exprKindData:
 		return []any{exprKindData}
 	case exprKindState, exprKindStep, exprKindItem:
@@ -190,7 +191,7 @@ func isRefNode(t any) bool {
 		return false
 	}
 	op, _ := arr[0].(string)
-	return op == exprKindData || op == exprKindState || op == exprKindStep || op == exprKindItem || op == exprKindVU
+	return op == exprKindData || op == exprKindState || op == exprKindStep || op == exprKindItem || op == exprKindWire
 }
 
 func (c *exprCompiler) member(n *ast.Node) any {
@@ -440,7 +441,7 @@ type dslExprEnv struct{ c *dslCtx }
 func (e dslExprEnv) nameKind(name string) string {
 	switch {
 	case e.c.scenario && name == "virtualUsers" && !e.c.loopVars[name] && !e.c.outputVars[name] && !e.c.isStateVar(name):
-		return exprKindVU
+		return exprKindWire
 	case e.c.loopVars[name]:
 		return exprKindItem
 	case e.c.outputVars[name]:

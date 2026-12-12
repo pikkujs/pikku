@@ -8,8 +8,61 @@ import (
 
 // The scenario calls a compiled scenario body adds to the workflow DSL:
 // expectError, expectService, expectScore, runScheduledTask, and the options
-// `{ virtualUser }` every scenario call takes. They compile to step types of
-// their own, which the interpreter runs through the scenario wire.
+// `{ virtualUser }` every scenario call takes. Each compiles to a step that
+// carries a `wireCall`: the name of a method of the run's wire and its
+// arguments as expression trees. The graph holds them as `wireCall` nodes the
+// interpreter calls without knowing what they do.
+
+// scenarioWireMethods is the allowlist of wire methods a scenario may call: the
+// scenario API. Nothing else compiles to a wireCall.
+var scenarioWireMethods = map[string]bool{
+	"do": true, "given": true, "when": true, "then": true, "expectEventually": true,
+	"expectError": true, "expectService": true, "expectScore": true,
+	"runScheduledTask": true, "setContext": true,
+}
+
+// wireCall is the `wireCall` of a step: `wire[method](...args, options)`. A
+// method outside the allowlist cannot be written by the extractor.
+func wireCall(method string, args []any, options any) *jsObj {
+	if !scenarioWireMethods[method] {
+		panic("wireCall: '" + method + "' is not a scenario wire method")
+	}
+	return newObj("method", method, "args", args, "options", options)
+}
+
+// scenarioOptionsTree is the options of a scenario call as one expression tree:
+// `virtualUser` as the literal name of the virtual user it resolved to, every
+// other option as the tree of its value. Undefined when the call has none.
+func (c *dslCtx) scenarioOptionsTree(opt *ast.Node, vu any) any {
+	if opt == nil || len(opt.Properties()) == 0 {
+		return jsUndefined
+	}
+	out := []any{"obj"}
+	for _, p := range opt.Properties() {
+		switch {
+		case ast.IsShorthandPropertyAssignment(p):
+			if !isUndefined(vu) {
+				out = append(out, []any{"virtualUser", vu})
+			}
+		case ast.IsPropertyAssignment(p) && p.Name().Text() == "virtualUser":
+			if !isUndefined(vu) {
+				out = append(out, []any{"virtualUser", vu})
+			}
+		case ast.IsPropertyAssignment(p):
+			out = append(out, []any{p.Name().Text(), c.exprTree(p.Initializer())})
+		}
+	}
+	return out
+}
+
+// positional keeps an argument's place when a later one is given: an absent
+// input is `undefined`.
+func positional(tree any) any {
+	if isUndefined(tree) {
+		return []any{"undef"}
+	}
+	return tree
+}
 
 // scenarioOptionKeys is the options each scenario call accepts; any other key
 // is refused rather than dropped from the graph.
@@ -83,19 +136,6 @@ func joinKeys(keys []string) string {
 		}
 	}
 	return out
-}
-
-// optionExpr is the expression tree of one option of a scenario call.
-func (c *dslCtx) optionExpr(opt *ast.Node, key string) any {
-	if opt == nil {
-		return jsUndefined
-	}
-	for _, p := range opt.Properties() {
-		if ast.IsPropertyAssignment(p) && p.Name().Text() == key {
-			return c.exprTree(p.Initializer())
-		}
-	}
-	return jsUndefined
 }
 
 // virtualUserOption is the name of the virtual user a call runs as. In a
@@ -276,7 +316,9 @@ func (c *dslCtx) extractScenarioExpect(call *ast.Node, outputVar any) *jsObj {
 		return nil
 	}
 	c.claimStepName(call, stepName)
-	step := newObj("type", method, "stepName", stepName, "stepNameExpr", c.exprTree(args[0]), "virtualUser", vu)
+	nameExpr := c.exprTree(args[0])
+	step := newObj("type", method, "stepName", stepName, "virtualUser", vu)
+	var wireArgs []any
 	switch method {
 	case "expectError":
 		rpc, ok := c.scenarioStringArg(call, 1, "RPC name")
@@ -284,34 +326,27 @@ func (c *dslCtx) extractScenarioExpect(call *ast.Node, outputVar any) *jsObj {
 			return nil
 		}
 		step.Set("rpcName", rpc)
-		if len(args) >= 3 {
-			step.Set("inputs", c.extractInputSources(args[2]))
-			step.Set("inputExpr", c.exprTree(args[2]))
-		}
-		step.Set("matchesExpr", c.optionExpr(opt, "matches"))
+		step.Set("inputs", c.extractInputSources(args[2]))
+		wireArgs = []any{nameExpr, rpc, c.exprTree(args[2])}
 	case "expectService":
 		sm, ok := c.scenarioStringArg(call, 1, "service method")
 		if !ok {
 			return nil
 		}
 		step.Set("serviceMethod", sm)
-		step.Set("calledWithExpr", c.optionExpr(opt, "calledWith"))
-		step.Set("timesExpr", c.optionExpr(opt, "times"))
+		wireArgs = []any{nameExpr, sm}
 	case "expectScore":
 		scorer, ok := c.scenarioStringArg(call, 2, "scorer name")
 		if !ok {
 			return nil
 		}
-		step.Set("runIdExpr", c.exprTree(args[1]))
 		step.Set("scorer", scorer)
-		step.Set("atLeastExpr", c.optionExpr(opt, "atLeast"))
-		step.Set("atMostExpr", c.optionExpr(opt, "atMost"))
-		step.Set("referenceExpr", c.optionExpr(opt, "reference"))
+		wireArgs = []any{nameExpr, c.exprTree(args[1]), scorer}
+	}
+	if method != "expectService" {
 		step.Set("outputVar", outputVar)
 	}
-	if method == "expectError" {
-		step.Set("outputVar", outputVar)
-	}
+	step.Set("wireCall", wireCall(method, wireArgs, c.scenarioOptionsTree(opt, vu)))
 	return step
 }
 
@@ -321,7 +356,7 @@ func (c *dslCtx) extractRunScheduledTask(call *ast.Node) *jsObj {
 		c.addError("scenario.runScheduledTask takes the name of the scheduled task.")
 		return nil
 	}
-	return newObj("type", "runScheduledTask", "taskExpr", c.exprTree(args[0]))
+	return newObj("type", "runScheduledTask", "wireCall", wireCall("runScheduledTask", []any{c.exprTree(args[0])}, jsUndefined))
 }
 
 // extractScenarioContextWrite compiles `scenario.context.<path> = <expr>`.
@@ -338,5 +373,7 @@ func (c *dslCtx) extractScenarioContextWrite(expr *ast.Node) (*jsObj, bool) {
 	if !ok || root != "scenario" || len(path) < 2 || path[0] != "context" {
 		return nil, false
 	}
-	return newObj("type", "scenarioContext", "path", path[1:], "expr", c.exprTree(be.Right)), true
+	tree := []any{"arr"}
+	tree = append(tree, path[1:]...)
+	return newObj("type", "scenarioContext", "path", path[1:], "wireCall", wireCall("setContext", []any{tree, c.exprTree(be.Right)}, jsUndefined)), true
 }

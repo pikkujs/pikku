@@ -54,6 +54,37 @@ type PikkuRawWire = Parameters<WorkflowRunExtension['decorateRunWire']>[0]
  *
  * A caller that genuinely wants attempts still asks for them.
  */
+/** Where each wire method a compiled scenario calls takes its options. */
+const OPTIONS_AT: Record<string, number> = {
+  do: 3,
+  given: 3,
+  when: 3,
+  then: 3,
+  expectEventually: 4,
+  expectError: 3,
+  expectService: 2,
+  expectScore: 3,
+}
+
+/** Sets `path` on the context. A path through a missing value throws, as `scenario.context.a.b = x` did. */
+export const writeContext = (
+  context: Record<string, unknown>,
+  path: string[],
+  value: unknown
+): void => {
+  let cursor: Record<string, unknown> = context
+  path.slice(0, -1).forEach((key, i) => {
+    const next = cursor[key]
+    if (next === null || next === undefined) {
+      throw new TypeError(
+        `Cannot set properties of ${next} (setting '${path[i + 1]}')`
+      )
+    }
+    cursor = next as Record<string, unknown>
+  })
+  cursor[path[path.length - 1]!] = value
+}
+
 const assertionStep = <T extends WorkflowStepOptions>(
   options?: T
 ): T & { retries: number } =>
@@ -956,7 +987,65 @@ export class PikkuScenarioService implements WorkflowRunExtension {
       runScheduledTask: async (taskName: string) => {
         await runScheduledTask({ name: taskName })
       },
-    } satisfies Omit<PikkuScenarioWire, keyof PikkuWorkflowWire>)
+
+      /**
+       * `scenario.context.<path> = value`, as a compiled scenario makes it.
+       * Throws where the body threw: through a value that is not there.
+       */
+      setContext: (path: string[], value: unknown) => {
+        writeContext(this.contextForRun(runId), path, value)
+      },
+    } satisfies Omit<PikkuScenarioWire, keyof PikkuWorkflowWire | 'context'> & {
+      context: unknown
+      setContext: (path: string[], value: unknown) => void
+    })
+
+    // What a compiled scenario reads of the run through its wire: `virtualUsers`.
+    Object.defineProperty(workflowWire, 'virtualUsers', {
+      get: () => this.runVirtualUsers.get(runId),
+      enumerable: false,
+      configurable: true,
+    })
+
+    // A compiled scenario names its virtual user (`{ virtualUser: 'shopper' }`);
+    // the run holds the clients. Retries stay each method's own: given, when,
+    // then and the expectations default to none, `do` keeps the engine's.
+    for (const [method, optionsAt] of Object.entries(OPTIONS_AT)) {
+      const inner = (workflowWire as any)[method] as (
+        ...args: unknown[]
+      ) => unknown
+      ;(workflowWire as any)[method] = (...args: unknown[]) => {
+        const options = args[optionsAt] as { virtualUser?: unknown } | undefined
+        if (typeof options?.virtualUser === 'string') {
+          args[optionsAt] = {
+            ...options,
+            virtualUser: this.requireVirtualUser(
+              runId,
+              name,
+              String(args[0]),
+              options.virtualUser
+            ),
+          }
+        }
+        return inner.apply(workflowWire, args)
+      }
+    }
+  }
+
+  /** The virtual user a run was given under `userName`, or a clear refusal. */
+  private requireVirtualUser(
+    runId: string,
+    workflowName: string,
+    stepName: string,
+    userName: string
+  ): VirtualUserClients[string] {
+    const virtualUser = this.runVirtualUsers.get(runId)?.[userName]
+    if (!virtualUser) {
+      throw new Error(
+        `Scenario '${workflowName}' runs '${stepName}' as virtual user '${userName}', which this run was not given. Run it with \`pikku scenario run <environment>\` and a virtual user of that name.`
+      )
+    }
+    return virtualUser
   }
 
   private async scenarioStep(

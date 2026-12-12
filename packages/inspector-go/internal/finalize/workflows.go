@@ -69,6 +69,10 @@ func validateDslNodeIds(log *diag.Logger, st *state.State) {
 		if !scenario && meta.Get("dsl") == false {
 			return
 		}
+		// Only a scenario has a run extension whose wire methods a graph may call.
+		if !scenario && containsWireCall(stepsOf(meta.Get("steps"))) {
+			log.Critical(diag.InvalidDslWorkflow, "Workflow '"+name+"' does not conform to DSL workflow rules:\n- a workflow cannot call wire methods; only a scenario can")
+		}
 		for _, id := range DuplicateNodeIDs(meta) {
 			// A scenario runs from its graph like a DSL workflow, so a second step under one id loses its links too.
 			if scenario {
@@ -165,4 +169,26 @@ func validateSchemaWiringSeparation(log *diag.Logger, st *state.State) {
 				"These must be in separate files because the CLI imports schema files at runtime, which triggers wiring side-effects that crash without server context. "+
 				"Move the route/wiring definitions to a dedicated wiring file.")
 	}
+}
+
+// containsWireCall: a step, at any depth, carries a wireCall.
+func containsWireCall(steps []*Object) bool {
+	for _, s := range steps {
+		if Truthy(s.Get("wireCall")) {
+			return true
+		}
+		for _, key := range []string{"branches", "cases"} {
+			for _, b := range stepsOf(s.Get(key)) {
+				if containsWireCall(stepsOf(b.Get("steps"))) {
+					return true
+				}
+			}
+		}
+		for _, key := range []string{"elseSteps", "defaultSteps", "trySteps", "catchSteps", "body", "children"} {
+			if containsWireCall(stepsOf(s.Get(key))) {
+				return true
+			}
+		}
+	}
+	return false
 }

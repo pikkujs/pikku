@@ -47,16 +47,6 @@ const TREE_FIELDS = [
   'approverScopeExpr',
   'everyExpr',
   'timeoutExpr',
-  'withinExpr',
-  'intervalExpr',
-  'matchesExpr',
-  'calledWithExpr',
-  'timesExpr',
-  'runIdExpr',
-  'atLeastExpr',
-  'atMostExpr',
-  'referenceExpr',
-  'taskExpr',
 ]
 
 const validated = new WeakSet<object>()
@@ -73,6 +63,24 @@ const validateLambda = (tree: unknown): void => {
   validateExpression(tree[2])
 }
 
+/**
+ * A `wireCall` node calls a method the run's wire extension provides. Its
+ * arguments are expression trees; one may be a lambda (a predicate the method
+ * calls back), which is an expression too and never code.
+ */
+const validateWireCall = (node: Node): void => {
+  if (typeof node.method !== 'string' || FORBIDDEN_METHODS.has(node.method)) {
+    throw new Error(`Workflow expression: wire method '${node.method}'`)
+  }
+  for (const arg of node.args ?? []) {
+    if (Array.isArray(arg) && arg[0] === 'lambda') validateLambda(arg)
+    else validateExpression(arg)
+  }
+  if (node.options !== undefined) validateExpression(node.options)
+}
+
+const FORBIDDEN_METHODS = new Set(['__proto__', 'constructor', 'prototype'])
+
 const validateGraph = (workflow: CompiledWorkflow): Nodes => {
   const nodes = workflow.nodes
   if (!nodes || !workflow.entryNodeIds?.length) {
@@ -86,7 +94,7 @@ const validateGraph = (workflow: CompiledWorkflow): Nodes => {
     for (const b of node.branches ?? []) validateExpression(b.conditionExpr)
     for (const a of node.after ?? []) validateExpression(a.expr)
     if (node.untilExpr !== undefined) validateLambda(node.untilExpr)
-    if (node.predicateExpr !== undefined) validateLambda(node.predicateExpr)
+    if (node.flow === 'wireCall') validateWireCall(node)
   }
   validated.add(nodes)
   return nodes
@@ -100,46 +108,11 @@ const initialState = (workflow: CompiledWorkflow): Record<string, unknown> => {
   return state
 }
 
-/** The scenario calls a compiled scenario makes, on the wire the scenario runtime decorates. */
-type ScenarioCalls = {
-  given: (...args: unknown[]) => Promise<unknown>
-  when: (...args: unknown[]) => Promise<unknown>
-  then: (...args: unknown[]) => Promise<unknown>
-  expectEventually: (...args: unknown[]) => Promise<unknown>
-  expectError: (...args: unknown[]) => Promise<unknown>
-  expectService: (...args: unknown[]) => Promise<unknown>
-  expectScore: (...args: unknown[]) => Promise<unknown>
-  runScheduledTask: (name: string) => Promise<unknown>
-  context: Record<string, unknown>
-}
-
-type VirtualUsers = Record<string, unknown>
-
-const assign = (
-  target: Record<string, unknown>,
-  path: string[],
-  value: unknown
-) => {
-  let cursor: Record<string, unknown> = target
-  path.slice(0, -1).forEach((key, i) => {
-    const next = cursor[key]
-    // The body threw here: a path through a value that is not there is an error.
-    if (next === null || next === undefined) {
-      throw new TypeError(
-        `Cannot set properties of ${next} (setting '${path[i + 1]}')`
-      )
-    }
-    cursor = next as Record<string, unknown>
-  })
-  cursor[path[path.length - 1]!] = value
-}
-
 export const runCompiledWorkflow = async (
   workflow: CompiledWorkflow,
   data: unknown,
   wire: PikkuWorkflowWire,
-  packageName: string | null = null,
-  virtualUsers?: VirtualUsers
+  packageName: string | null = null
 ): Promise<unknown> => {
   const nodes = validateGraph(workflow)
   const state = initialState(workflow)
@@ -150,7 +123,7 @@ export const runCompiledWorkflow = async (
     state,
     step,
     item,
-    virtualUsers,
+    wire,
   })
   const ev = (tree: unknown, item: Record<string, unknown>) =>
     evaluateExpression(tree, scopeFor(item))
@@ -159,77 +132,32 @@ export const runCompiledWorkflow = async (
       node.stepNameExpr !== undefined ? ev(node.stepNameExpr, item) : fallback
     )
 
-  const scenario = wire as unknown as ScenarioCalls
-
-  /** The options a scenario call carries: who runs it, and what the call itself takes. */
-  const scenarioOptions = (
-    node: Node,
-    item: Record<string, unknown>,
-    extra: Record<string, unknown> = {}
-  ) => {
-    const options: Record<string, unknown> = { ...extra }
-    if (node.virtualUser) {
-      const virtualUser = virtualUsers?.[node.virtualUser as string]
-      // Run without it, the call would reach the app in-process and signed in
-      // as nobody: the scenario would pass against a different program.
-      if (!virtualUser) {
-        throw new Error(
-          `Scenario '${workflow.name}' runs '${name(node, item, node.stepName)}' as virtual user '${node.virtualUser}', which this run was not given. Run it with \`pikku scenario run <environment>\` and a virtual user of that name.`
-        )
-      }
-      options.virtualUser = virtualUser
+  /** The run's wire extension adds methods to the wire; a graph may call them by name. */
+  const callWire = async (node: Node, item: Record<string, unknown>) => {
+    const method = (wire as unknown as Record<string, unknown>)[node.method]
+    if (typeof method !== 'function') {
+      throw new Error(
+        `Workflow '${workflow.name}' calls the wire method '${node.method}'${node.stepName ? ` at step '${node.stepName}'` : ''}, which this run's wire does not have`
+      )
     }
-    if (node.options?.retries !== undefined)
-      options.retries = node.options.retries
-    if (node.options?.retryDelay !== undefined)
-      options.retryDelay = node.options.retryDelay
-    if (node.options?.description !== undefined)
-      options.description = node.options.description
-    for (const [key, field] of [
-      ['within', 'withinExpr'],
-      ['interval', 'intervalExpr'],
-      ['matches', 'matchesExpr'],
-      ['calledWith', 'calledWithExpr'],
-      ['times', 'timesExpr'],
-      ['atLeast', 'atLeastExpr'],
-      ['atMost', 'atMostExpr'],
-      ['reference', 'referenceExpr'],
-    ] as const) {
-      if (node[field] !== undefined) options[key] = ev(node[field], item)
-    }
-    return options
+    const args = (node.args ?? []).map((arg: unknown) => ev(arg, item))
+    if (node.options !== undefined) args.push(ev(node.options, item))
+    return method.apply(wire, args)
   }
 
   const runRpc = async (node: Node, item: Record<string, unknown>) => {
+    if (node.flow === 'wireCall') return callWire(node, item)
     const input =
       node.inputExpr !== undefined ? ev(node.inputExpr, item) : undefined
-    const stepName = name(node, item, node.stepName)
-    if (node.scenarioStepPhase) {
-      return scenario[node.scenarioStepPhase as 'given' | 'when' | 'then'](
-        stepName,
-        node.rpcName,
-        input,
-        scenarioOptions(node, item)
-      )
-    }
-    if (node.expectEventually) {
-      const [, params, body] = node.predicateExpr as [string, string[], unknown]
-      return scenario.expectEventually(
-        stepName,
-        node.rpcName,
-        input,
-        (value: unknown) =>
-          Boolean(ev(body, { ...item, [params[0] ?? '_']: value })),
-        scenarioOptions(node, item)
-      )
-    }
-    if (node.virtualUser || node.options?.description !== undefined) {
-      return wire.do(stepName, node.rpcName, input, scenarioOptions(node, item))
-    }
     const options = node.options
       ? { retries: node.options.retries, retryDelay: node.options.retryDelay }
       : undefined
-    return wire.do(stepName, node.rpcName, input, options)
+    return wire.do(
+      name(node, item, node.stepName),
+      node.rpcName,
+      input,
+      options
+    )
   }
 
   const chooseArm = (
@@ -264,7 +192,7 @@ export const runCompiledWorkflow = async (
     node: Node,
     item: Record<string, unknown>
   ): Promise<string | undefined> => {
-    if (node.rpcName) {
+    if (node.rpcName || node.flow === 'wireCall') {
       const result = await runRpc(node, item)
       if (node.outputVar) step[node.outputVar] = result
       if (node.returns) throw new Returned(result)
@@ -276,39 +204,6 @@ export const runCompiledWorkflow = async (
           node.expr !== undefined
             ? ev(node.expr, item)
             : structuredClone(node.value)
-        return node.next
-      case 'expectError': {
-        const result = await scenario.expectError(
-          name(node, item, node.stepName),
-          node.targetRpc,
-          node.inputExpr !== undefined ? ev(node.inputExpr, item) : undefined,
-          scenarioOptions(node, item)
-        )
-        if (node.outputVar) step[node.outputVar] = result
-        return node.next
-      }
-      case 'expectService':
-        await scenario.expectService(
-          name(node, item, node.stepName),
-          node.serviceMethod,
-          scenarioOptions(node, item)
-        )
-        return node.next
-      case 'expectScore': {
-        const result = await scenario.expectScore(
-          name(node, item, node.stepName),
-          ev(node.runIdExpr, item),
-          node.scorer,
-          scenarioOptions(node, item)
-        )
-        if (node.outputVar) step[node.outputVar] = result
-        return node.next
-      }
-      case 'runScheduledTask':
-        await scenario.runScheduledTask(ev(node.taskExpr, item) as string)
-        return node.next
-      case 'scenarioContext':
-        assign(scenario.context, node.path as string[], ev(node.expr, item))
         return node.next
       case 'filter':
       case 'arrayPredicate':
@@ -462,7 +357,7 @@ export const runCompiledWorkflow = async (
         body?.flow === 'branch' || body?.flow === 'switch'
           ? nodes[chooseArm(body, inner) ?? '']
           : body
-      if (chosen && !chosen.rpcName) {
+      if (chosen && !chosen.rpcName && chosen.flow !== 'wireCall') {
         throw new Error(
           `Workflow '${workflow.name}': parallel loop '${node.nodeId}' must run one step per item`
         )
