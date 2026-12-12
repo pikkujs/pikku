@@ -1,5 +1,5 @@
 import { pikkuServices, pikkuWireServices } from '#pikku/setup'
-import type { JWTService } from '@pikku/core/services'
+import { ConsoleLogger, type JWTService } from '@pikku/core/services'
 import { requiredSingletonServices } from '#pikku/pikku-services.gen.js'
 
 /**
@@ -8,7 +8,8 @@ import { requiredSingletonServices } from '#pikku/pikku-services.gen.js'
  */
 export const createSingletonServices = pikkuServices(
   async (config, existingServices) => {
-    const { variables, secrets, logger, schema } = existingServices
+    const { variables, secrets, schema } = existingServices
+    const logger = existingServices.logger ?? new ConsoleLogger()
 
     // Only create JWT service if it's actually needed
     let jwt: JWTService | undefined
