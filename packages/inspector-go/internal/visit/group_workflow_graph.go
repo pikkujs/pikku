@@ -26,11 +26,18 @@ func unwrapAsParen(n *ast.Node) *ast.Node {
 	return n
 }
 
-// graphPropKey is an identifier or string-literal property name, or "".
+// graphPropKey is an identifier or string-literal property name, or "". A
+// computed name holding a plain string (`['send welcome']`) is the same key
+// as the quoted form.
 func graphPropKey(p *ast.Node) (string, bool) {
 	name := p.Name()
 	if ast.IsIdentifier(name) || ast.IsStringLiteral(name) {
 		return name.Text(), true
+	}
+	if ast.IsComputedPropertyName(name) {
+		if e := name.Expression(); ast.IsStringLiteral(e) || ast.IsNoSubstitutionTemplateLiteral(e) {
+			return e.Text(), true
+		}
 	}
 	return "", false
 }

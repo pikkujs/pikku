@@ -555,6 +555,28 @@ export const review = pikkuWorkflowGraph({
 	}
 }
 
+func TestWorkflowGraphComputedStringKeys(t *testing.T) {
+	res := runWorkflowProject(t, `
+export const onboard = pikkuWorkflowGraph({
+  nodes: { entry: 'userCreate', ['send welcome']: 'emailSend' },
+  config: {
+    entry: { next: 'send welcome' },
+    ['send welcome']: { retries: 2 },
+  },
+})
+`, false)
+	raw, ok := res.State.Workflows.GraphMeta.Get("onboard")
+	if !ok {
+		t.Fatalf("no graph meta: %s", diagnosticsText(res))
+	}
+	want := `{"name":"onboard","pikkuFuncId":"onboard","source":"graph","nodes":{` +
+		`"entry":{"nodeId":"entry","rpcName":"userCreate","input":{},"next":"send welcome"},` +
+		`"send welcome":{"nodeId":"send welcome","rpcName":"emailSend","input":{},"retries":2}},"entryNodeIds":["entry"]}`
+	if string(raw) != want {
+		t.Errorf("graph meta mismatch\n got: %s\nwant: %s", raw, want)
+	}
+}
+
 func TestWorkflowGraphRecoverAndCompensate(t *testing.T) {
 	res := runWorkflowProject(t, `
 export const recovering = pikkuWorkflowGraph({
