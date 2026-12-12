@@ -79,6 +79,18 @@ export const rotateAuthOAuthClientSecret = async (
   const opts: any =
     (ctx.options?.plugins ?? []).find((p: any) => p?.id === 'oauth-provider')
       ?.options ?? {}
+  // As upstream's rotation does: a trusted (first-party, config-declared) client
+  // has no stored secret to change, and a public client has no secret at all.
+  if (opts.cachedTrustedClients?.has?.(clientId)) {
+    throw new BadRequestError(
+      "That app is declared in the app's configuration, so its secret cannot be rotated here"
+    )
+  }
+  if (client.tokenEndpointAuthMethod === 'none') {
+    throw new BadRequestError(
+      'That app does not use a secret (it authenticates with none)'
+    )
+  }
   const secret: string = opts.generateClientSecret?.() || randomSecret()
   const method =
     opts.storeClientSecret ?? (opts.disableJwtPlugin ? 'encrypted' : 'hashed')

@@ -2,6 +2,7 @@ import { callAuthApi } from './auth-errors.js'
 import {
   BadRequestError,
   ConflictError,
+  ForbiddenError,
   NotFoundError,
   NotImplementedError,
 } from '@pikku/core/errors'
@@ -228,33 +229,38 @@ export const removeAuthOrganizationMember = async (
   auth: AuthGetter,
   { organizationId, userId }: { organizationId: string; userId: string }
 ): Promise<void> => {
-  const ctx = await context(auth)
-  const member = await findMember(ctx, organizationId, userId)
-  await lastOwnerGuard(ctx, organizationId, member)
-  const teams = await ctx.adapter.findMany({
-    model: 'team',
-    where: [{ field: 'organizationId', value: organizationId }],
-    limit: 10000,
-  })
-  for (const team of teams) {
-    const removed = await count(ctx, 'teamMember', [
-      { field: 'teamId', value: team.id },
-      { field: 'userId', value: userId },
-    ])
-    if (removed) {
-      await ctx.adapter.deleteMany({
-        model: 'teamMember',
-        where: [
+  const base = await context(auth)
+  const member = await findMember(base, organizationId, userId)
+  await lastOwnerGuard(base, organizationId, member)
+  await inTransaction(base, async (ctx) => {
+    // Teams are a table only when the plugin has them on.
+    if (teamsOn(ctx)) {
+      const teams = await ctx.adapter.findMany({
+        model: 'team',
+        where: [{ field: 'organizationId', value: organizationId }],
+        limit: 10000,
+      })
+      for (const team of teams) {
+        const removed = await count(ctx, 'teamMember', [
           { field: 'teamId', value: team.id },
           { field: 'userId', value: userId },
-        ],
-      })
-      await syncTeamCount(ctx, team.id)
+        ])
+        if (removed) {
+          await ctx.adapter.deleteMany({
+            model: 'teamMember',
+            where: [
+              { field: 'teamId', value: team.id },
+              { field: 'userId', value: userId },
+            ],
+          })
+          await syncTeamCount(ctx, team.id)
+        }
+      }
     }
-  }
-  await ctx.adapter.delete({
-    model: 'member',
-    where: [{ field: 'id', value: member.id }],
+    await ctx.adapter.delete({
+      model: 'member',
+      where: [{ field: 'id', value: member.id }],
+    })
   })
 }
 
@@ -382,6 +388,19 @@ export const inviteToAuthOrganization = async (
       ...(teamId ? { teamId } : {}),
     },
   })
+  // Two invitations racing past the check above: the later one backs out.
+  const waitingNow = await count(ctx, 'invitation', [
+    { field: 'organizationId', value: organizationId },
+    { field: 'email', value: normalized },
+    { field: 'status', value: 'pending' },
+  ])
+  if (waitingNow > 1) {
+    await ctx.adapter.delete({
+      model: 'invitation',
+      where: [{ field: 'id', value: invitation.id }],
+    })
+    throw new ConflictError('An invitation to that address is already waiting')
+  }
   const emailSent = await sendInvitationEmail(ctx, invitation, organization)
   return { invitationId: invitation.id, emailSent }
 }
@@ -485,10 +504,45 @@ const teamMaximum = async (
       const value = await configured({ teamId, organizationId })
       return typeof value === 'number' ? value : undefined
     } catch {
-      return undefined
+      // The host's limit depends on who is asking and nobody is signed in
+      // here: not knowing it must not mean there is none.
+      throw new NotImplementedError(
+        "This app's team size limit depends on a signed-in user, so people cannot be added to teams from here"
+      )
     }
   }
   return typeof configured === 'number' ? configured : undefined
+}
+
+const teamsOn = (ctx: any): boolean => Boolean(orgOptions(ctx).teams?.enabled)
+
+/**
+ * Runs `fn` in one transaction when the adapter has them, with a context whose
+ * adapter is the transactional one, so a cascade is all or nothing.
+ */
+const inTransaction = async <T>(
+  ctx: any,
+  fn: (ctx: any) => Promise<T>
+): Promise<T> =>
+  typeof ctx.adapter.transaction === 'function'
+    ? ctx.adapter.transaction((adapter: any) => fn({ ...ctx, adapter }))
+    : fn(ctx)
+
+/** Points sessions that have this organization or team active at nothing, so they do not dangle. */
+const clearActive = async (
+  ctx: any,
+  field: 'activeOrganizationId' | 'activeTeamId',
+  id: string
+) => {
+  try {
+    await ctx.adapter.updateMany({
+      model: 'session',
+      where: [{ field, value: id }],
+      update: { [field]: null },
+    })
+  } catch {
+    // A schema without the column has nothing to clear.
+  }
 }
 
 const requireTeams = (ctx: any) => {
@@ -642,34 +696,51 @@ export const deleteAuthOrganization = async (
   auth: AuthGetter,
   organizationId: string
 ): Promise<void> => {
-  const ctx = await context(auth)
-  await requireOrganization(ctx, organizationId)
-  const teams = await ctx.adapter.findMany({
-    model: 'team',
-    where: [{ field: 'organizationId', value: organizationId }],
-    limit: 100000,
-  })
-  if (teams.length) {
-    await ctx.adapter.deleteMany({
-      model: 'teamMember',
-      where: [
-        { field: 'teamId', operator: 'in', value: teams.map((t: any) => t.id) },
-      ],
-    })
-    await ctx.adapter.deleteMany({
-      model: 'team',
-      where: [{ field: 'organizationId', value: organizationId }],
-    })
+  const base = await context(auth)
+  if (orgOptions(base).disableOrganizationDeletion) {
+    throw new ForbiddenError(
+      'This app does not allow organizations to be deleted'
+    )
   }
-  for (const model of ['invitation', 'member']) {
-    await ctx.adapter.deleteMany({
-      model,
-      where: [{ field: 'organizationId', value: organizationId }],
+  await requireOrganization(base, organizationId)
+  await inTransaction(base, async (ctx) => {
+    if (teamsOn(ctx)) {
+      const teams = await ctx.adapter.findMany({
+        model: 'team',
+        where: [{ field: 'organizationId', value: organizationId }],
+        limit: 100000,
+      })
+      if (teams.length) {
+        await ctx.adapter.deleteMany({
+          model: 'teamMember',
+          where: [
+            {
+              field: 'teamId',
+              operator: 'in',
+              value: teams.map((t: any) => t.id),
+            },
+          ],
+        })
+        await ctx.adapter.deleteMany({
+          model: 'team',
+          where: [{ field: 'organizationId', value: organizationId }],
+        })
+        for (const team of teams) {
+          await clearActive(ctx, 'activeTeamId', team.id)
+        }
+      }
+    }
+    for (const model of ['invitation', 'member']) {
+      await ctx.adapter.deleteMany({
+        model,
+        where: [{ field: 'organizationId', value: organizationId }],
+      })
+    }
+    await clearActive(ctx, 'activeOrganizationId', organizationId)
+    await ctx.adapter.delete({
+      model: 'organization',
+      where: [{ field: 'id', value: organizationId }],
     })
-  }
-  await ctx.adapter.delete({
-    model: 'organization',
-    where: [{ field: 'id', value: organizationId }],
   })
 }
 
@@ -686,32 +757,56 @@ export const addAuthOrganizationMember = async (
     role,
   }: { organizationId: string; userId: string; role: string }
 ): Promise<void> => {
-  const ctx = await context(auth)
-  assertRoles(ctx, role)
-  const organization = await requireOrganization(ctx, organizationId)
-  if (!(await ctx.internalAdapter.findUserById(userId))) {
+  const base = await context(auth)
+  assertRoles(base, role)
+  const organization = await requireOrganization(base, organizationId)
+  if (!(await base.internalAdapter.findUserById(userId))) {
     throw new NotFoundError('User not found')
   }
-  const members = await count(ctx, 'member', [
-    { field: 'organizationId', value: organizationId },
-  ])
-  if (
-    await count(ctx, 'member', [
+  const limit = await effectiveMemberLimit(base, organization)
+  await inTransaction(base, async (ctx) => {
+    if (
+      await count(ctx, 'member', [
+        { field: 'organizationId', value: organizationId },
+        { field: 'userId', value: userId },
+      ])
+    ) {
+      throw new ConflictError('That person is already a member')
+    }
+    const members = await count(ctx, 'member', [
+      { field: 'organizationId', value: organizationId },
+    ])
+    if (members >= limit) {
+      throw new ConflictError(
+        `${organization.name} is full: it already has ${members} of ${limit} members`
+      )
+    }
+    await ctx.adapter.create({
+      model: 'member',
+      data: { organizationId, userId, role, createdAt: new Date() },
+    })
+    // Two adds racing past the checks above can overshoot: the later one backs out.
+    const after = await count(ctx, 'member', [
+      { field: 'organizationId', value: organizationId },
+    ])
+    const same = await count(ctx, 'member', [
       { field: 'organizationId', value: organizationId },
       { field: 'userId', value: userId },
     ])
-  ) {
-    throw new ConflictError('That person is already a member')
-  }
-  const limit = await effectiveMemberLimit(ctx, organization)
-  if (members >= limit) {
-    throw new ConflictError(
-      `${organization.name} is full: it already has ${members} of ${limit} members`
-    )
-  }
-  await ctx.adapter.create({
-    model: 'member',
-    data: { organizationId, userId, role, createdAt: new Date() },
+    if (after > limit || same > 1) {
+      await ctx.adapter.deleteMany({
+        model: 'member',
+        where: [
+          { field: 'organizationId', value: organizationId },
+          { field: 'userId', value: userId },
+        ],
+      })
+      throw new ConflictError(
+        same > 1
+          ? 'That person is already a member'
+          : `${organization.name} is full`
+      )
+    }
   })
 }
 
@@ -720,17 +815,35 @@ export const deleteAuthTeam = async (
   auth: AuthGetter,
   teamId: string
 ): Promise<void> => {
-  const ctx = await context(auth)
-  requireTeams(ctx)
-  if (!(await one(ctx, 'team', 'id', teamId))) {
+  const base = await context(auth)
+  requireTeams(base)
+  const team = await one(base, 'team', 'id', teamId)
+  if (!team) {
     throw new NotFoundError('Team not found')
   }
-  await ctx.adapter.deleteMany({
-    model: 'teamMember',
-    where: [{ field: 'teamId', value: teamId }],
-  })
-  await ctx.adapter.delete({
-    model: 'team',
-    where: [{ field: 'id', value: teamId }],
+  if (orgOptions(base).teams?.allowRemovingAllTeams === false) {
+    const siblings = await count(base, 'team', [
+      { field: 'organizationId', value: team.organizationId },
+    ])
+    if (siblings <= 1) {
+      throw new ConflictError("An organization's last team cannot be deleted")
+    }
+  }
+  await inTransaction(base, async (ctx) => {
+    await ctx.adapter.deleteMany({
+      model: 'teamMember',
+      where: [{ field: 'teamId', value: teamId }],
+    })
+    // An invitation into this team would fail to be accepted: it stays, into no team.
+    await ctx.adapter.updateMany({
+      model: 'invitation',
+      where: [{ field: 'teamId', value: teamId }],
+      update: { teamId: null },
+    })
+    await clearActive(ctx, 'activeTeamId', teamId)
+    await ctx.adapter.delete({
+      model: 'team',
+      where: [{ field: 'id', value: teamId }],
+    })
   })
 }
