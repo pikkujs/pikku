@@ -182,27 +182,48 @@ func (c *dslCtx) virtualUserOption(opt *ast.Node) any {
 // isContextVirtualUsers: n is the `virtualUsers` the scenario's third
 // parameter binds (`{ scenario, virtualUsers }`), not a lookalike.
 func (c *dslCtx) isContextVirtualUsers(n *ast.Node) bool {
+	return c.contextBinding(n) == "virtualUsers"
+}
+
+// isContextWire: n is the run's wire the third parameter binds, `workflow` (or
+// a scenario's `scenario`), under its own name.
+func (c *dslCtx) isContextWire(n *ast.Node) bool {
+	switch c.contextBinding(n) {
+	case "workflow":
+		return ast.IsIdentifier(specStrip(n)) && specStrip(n).Text() == "workflow"
+	case "scenario":
+		return c.scenario && ast.IsIdentifier(specStrip(n)) && specStrip(n).Text() == "scenario"
+	}
+	return false
+}
+
+// contextBinding is the property of the third parameter (`{ workflow }`,
+// `{ scenario, virtualUsers }`) that the identifier n binds, or "".
+func (c *dslCtx) contextBinding(n *ast.Node) string {
 	n = specStrip(n)
 	if n == nil || !ast.IsIdentifier(n) || c.arrow == nil {
-		return false
+		return ""
 	}
 	decl := bindingDeclaration(c.s.Checker.GetSymbolAtLocation(n))
 	if decl == nil || !ast.IsBindingElement(decl) || decl.AsBindingElement().DotDotDotToken != nil || decl.Initializer() != nil {
-		return false
+		return ""
 	}
 	pattern := decl.Parent
 	if pattern == nil || !ast.IsObjectBindingPattern(pattern) || pattern.Parent == nil || pattern.Parent.Kind != ast.KindParameter {
-		return false
+		return ""
 	}
 	params := c.arrow.Parameters()
 	if pattern.Parent.Parent != c.arrow || len(params) < 3 || params[2] != pattern.Parent {
-		return false
+		return ""
 	}
 	key := decl.Name()
 	if prop := decl.AsBindingElement().PropertyName; prop != nil {
 		key = prop
 	}
-	return (ast.IsIdentifier(key) || ast.IsStringLiteral(key)) && key.Text() == "virtualUsers"
+	if !ast.IsIdentifier(key) && !ast.IsStringLiteral(key) {
+		return ""
+	}
+	return key.Text()
 }
 
 func bindingDeclaration(sym *ast.Symbol) *ast.Node {

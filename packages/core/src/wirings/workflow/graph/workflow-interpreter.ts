@@ -52,6 +52,9 @@ const TREE_FIELDS = [
   'timeoutExpr',
 ]
 
+/** What every run's wire carries, extension or not: `workflow.runId` and `workflow.name`. */
+const WIRE_READABLE = ['runId', 'name']
+
 const validated = new WeakSet<object>()
 
 const validateLambda = (tree: unknown): void => {
@@ -185,13 +188,17 @@ export const runCompiledWorkflow = async (
     else if (node.outputVar) step[node.outputVar] = value
   }
 
+  const wireReadable = [
+    ...WIRE_READABLE,
+    ...(getWireExtension(wire)?.readable ?? []),
+  ]
   const scopeFor = (item: Record<string, unknown>): ExpressionScope => ({
     data,
     state,
     step,
     item,
     wire,
-    wireReadable: getWireExtension(wire)?.readable,
+    wireReadable,
   })
   const ev = (tree: unknown, item: Record<string, unknown>) =>
     evaluateExpression(tree, scopeFor(item))

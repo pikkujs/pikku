@@ -72,3 +72,15 @@ export const returnsEventually = pikkuScenario({
     return await scenario.expectEventually('settles', 'getOrder', { id: data.id }, (o: any) => o.done, { virtualUser: virtualUsers.shopper })
   },
 })
+
+// A scenario reads its run's id and name off the wire, and destructures its
+// input and a step result like a workflow does.
+export const runIdAndDestructuring = pikkuScenario({
+  title: 'Run id and destructuring',
+  func: async (_services: any, data: any, { scenario, virtualUsers }: any) => {
+    const { sku, buyer: { note } } = data
+    const { id, total } = await scenario.when('places', 'placeOrder', { sku, note, run: scenario.runId }, { virtualUser: virtualUsers.shopper })
+    await scenario.then('sees it', 'getOrder', { id, total, name: scenario.name }, { virtualUser: virtualUsers.shopper })
+    return { id, runId: scenario.runId }
+  },
+})

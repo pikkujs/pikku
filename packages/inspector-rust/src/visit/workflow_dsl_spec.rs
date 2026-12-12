@@ -821,6 +821,12 @@ impl Checker {
 
     fn call(&mut self, e: P<Node>) {
         let c = strip(e.expression().unwrap());
+        if let Some(prop) = step_call(e).strip_prefix("unknown:").filter(|p| *p == "runId" || *p == "name") {
+            return self.add(format!(
+                "The call '{}' calls workflow.{prop}, which is a value, not a function. Read it without calling it: workflow.{prop}.",
+                text(e)
+            ));
+        }
         if !step_call(e).is_empty() {
             return self.add(format!(
                 "The step call '{}' inside an expression is not allowed in DSL workflows. Assign it to a variable first ('const x = await workflow.do(...)') and use the variable.",

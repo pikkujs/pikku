@@ -33,6 +33,19 @@ describe('printExpression — references', () => {
     assert.throws(() => print(['wire', 'virtualUsers']), /no source form/)
   })
 
+  test("the run's id and name print off the wire object the source names", () => {
+    const on = (wireObject: string) => (tree: unknown) =>
+      printExpression(tree, { dataName: 'data', wireObject })
+    assert.equal(on('workflow')(['wire', 'runId']), 'workflow.runId')
+    assert.equal(on('workflow')(['wire', 'name']), 'workflow.name')
+    assert.equal(
+      on('scenario')(['wire', 'runId', 'length']),
+      'scenario.runId.length'
+    )
+    assert.throws(() => print(['wire', 'runId']), /no source form/)
+    assert.throws(() => on('workflow')(['wire', 'getRun']), /no source form/)
+  })
+
   test('the input parameter prints under the name it is given', () => {
     assert.equal(
       printExpression(['data', 'x'], { dataName: 'input' }),

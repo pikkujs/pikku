@@ -177,3 +177,68 @@ export const wfStepOutputReassigned = pikkuWorkflowFunc(async ({}: any, data: an
   kept = data.items
   await workflow.do('b', 'rb', { kept })
 })
+export const wfDestructNested = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
+  const { a, b: { c: renamed } } = data
+  const { x, y: { z } } = await workflow.do('get', 'ra', { a })
+  await workflow.do('use', 'rb', { renamed, x, z, id: workflow.runId, name: workflow.name })
+})
+export const wfDestructDefault = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
+  const { a = 1 } = data
+  await workflow.do('use', 'rb', { a })
+})
+export const wfDestructRest = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
+  const { a, ...rest } = data
+  await workflow.do('use', 'rb', { a, rest })
+})
+export const wfDestructArray = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
+  const [first] = data.items
+  await workflow.do('use', 'rb', { first })
+})
+export const wfDestructNestedArray = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
+  const { items: [first] } = data
+  await workflow.do('use', 'rb', { first })
+})
+export const wfDestructLet = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
+  let { a } = await workflow.do('get', 'ra', {})
+  await workflow.do('use', 'rb', { a })
+})
+export const wfDestructComputed = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
+  const { a } = data.nested
+  await workflow.do('use', 'rb', { a })
+})
+export const wfDestructComputedKey = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
+  const { [data.k]: v } = data
+  await workflow.do('use', 'rb', { v })
+})
+export const wfDestructWire = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
+  const { runId } = workflow
+  await workflow.do('use', 'rb', { runId })
+})
+export const wfDestructWaitFor = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
+  const { result } = await workflow.waitFor('w', { check: 'rc', until: (r: any) => r.ok, every: '1s', timeout: '1m' })
+  await workflow.do('use', 'rb', { result })
+})
+export const wfDestructParallel = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
+  await Promise.all(data.items.map(async (i: any) => {
+    const { ok } = await workflow.do(`get ${i}`, 'ra', {})
+    return ok
+  }))
+})
+export const wfDestructAssign = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
+  const { a } = data
+  // @ts-ignore
+  a = 2
+  await workflow.do('use', 'rb', { a })
+})
+export const wfDestructParamDefault = pikkuWorkflowFunc(async ({}: any, { a = 1 }: any, { workflow }: any) => {
+  await workflow.do('use', 'rb', { a })
+})
+export const wfRunIdCall = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
+  await workflow.do('use', 'rb', { id: workflow.runId() })
+})
+export const wfRunIdAssign = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
+  workflow.runId = 'x'
+})
+export const wfWireOtherProp = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
+  await workflow.do('use', 'rb', { run: workflow.getRun })
+})

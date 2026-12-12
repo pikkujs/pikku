@@ -30,6 +30,10 @@ type exprEnv interface {
 	key(id *ast.Node) string
 	// moduleConst is the tree of a module-level const with a literal value.
 	moduleConst(id *ast.Node) (any, bool)
+	// alias is the tree a destructured name reads.
+	alias(id *ast.Node) (any, bool)
+	// wireRead is true when obj.prop reads a value the run's wire carries.
+	wireRead(obj *ast.Node, prop string) bool
 }
 
 type exprError struct{ expr, why string }
@@ -69,6 +73,11 @@ func (c *exprCompiler) isLocal(name string) bool {
 		}
 	}
 	return false
+}
+
+func (c *exprCompiler) isAlias(id *ast.Node) bool {
+	_, ok := c.env.alias(id)
+	return ok
 }
 
 var exprBinaryOps = map[ast.Kind]string{
@@ -169,6 +178,9 @@ func (c *exprCompiler) ident(n *ast.Node) any {
 	if c.isLocal(name) {
 		return []any{exprKindItem, name}
 	}
+	if t, ok := c.env.alias(n); ok {
+		return t
+	}
 	key := c.env.key(n)
 	switch c.env.nameKind(key) {
 	case exprKindWire:
@@ -206,6 +218,9 @@ func (c *exprCompiler) member(n *ast.Node) any {
 	if ast.IsPropertyAccessExpression(n) {
 		pa := n.AsPropertyAccessExpression()
 		obj, key, static, optional = n.Expression(), n.Name().Text(), true, pa.QuestionDotToken != nil
+		if wire := specStrip(obj); !optional && ast.IsIdentifier(wire) && !c.isLocal(wire.Text()) && c.env.wireRead(wire, n.Name().Text()) {
+			return []any{exprKindWire, n.Name().Text()}
+		}
 	} else {
 		ea := n.AsElementAccessExpression()
 		obj, optional = n.Expression(), ea.QuestionDotToken != nil
@@ -278,7 +293,7 @@ func (c *exprCompiler) call(n *ast.Node) any {
 	callee := specStrip(n.Expression())
 	args := n.Arguments()
 	if ast.IsIdentifier(callee) {
-		if name := callee.Text(); (name == "String" || name == "Number" || name == "Boolean") && c.env.nameKind(name) == "" && !c.isLocal(name) {
+		if name := callee.Text(); (name == "String" || name == "Number" || name == "Boolean") && c.env.nameKind(name) == "" && !c.isLocal(name) && !c.isAlias(callee) {
 			return c.fnCall(n, name, args)
 		}
 		c.fail(n, "calls a function the workflow expression format does not have")
@@ -291,7 +306,7 @@ func (c *exprCompiler) call(n *ast.Node) any {
 	}
 	method := callee.Name().Text()
 	recv := specStrip(callee.Expression())
-	if ast.IsIdentifier(recv) && (recv.Text() == "Math" || recv.Text() == "Object" || recv.Text() == "JSON") && !c.isLocal(recv.Text()) && c.env.nameKind(recv.Text()) == "" {
+	if ast.IsIdentifier(recv) && (recv.Text() == "Math" || recv.Text() == "Object" || recv.Text() == "JSON") && !c.isLocal(recv.Text()) && c.env.nameKind(recv.Text()) == "" && !c.isAlias(recv) {
 		full := recv.Text() + "." + method
 		if !exprGlobalFns[full] {
 			c.fail(n, "calls "+full+", which the workflow expression format does not have")
@@ -433,8 +448,10 @@ type moduleConstEnv struct {
 	depth int
 }
 
-func (e *moduleConstEnv) nameKind(string) string  { return "" }
-func (e *moduleConstEnv) key(id *ast.Node) string { return id.Text() }
+func (e *moduleConstEnv) nameKind(string) string          { return "" }
+func (e *moduleConstEnv) key(id *ast.Node) string         { return id.Text() }
+func (e *moduleConstEnv) alias(*ast.Node) (any, bool)     { return nil, false }
+func (e *moduleConstEnv) wireRead(*ast.Node, string) bool { return false }
 func (e *moduleConstEnv) moduleConst(id *ast.Node) (any, bool) {
 	return e.ctx.moduleConstTree(id, e.depth)
 }
@@ -460,6 +477,21 @@ func (e dslExprEnv) nameKind(name string) string {
 }
 
 func (e dslExprEnv) key(id *ast.Node) string { return e.c.keyOf(id) }
+
+func (e dslExprEnv) alias(id *ast.Node) (any, bool) {
+	a, ok := e.c.aliasOf(id)
+	if !ok {
+		return nil, false
+	}
+	return a.tree(), true
+}
+
+// wireReadProps are the values every run's wire carries.
+var wireReadProps = map[string]bool{"runId": true, "name": true}
+
+func (e dslExprEnv) wireRead(obj *ast.Node, prop string) bool {
+	return wireReadProps[prop] && e.c.isContextWire(obj)
+}
 
 func (e dslExprEnv) moduleConst(id *ast.Node) (any, bool) { return e.c.moduleConstTree(id, 0) }
 

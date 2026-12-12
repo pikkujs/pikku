@@ -89,7 +89,18 @@ pub(super) trait ExprEnv {
     /// The variable key an identifier names (its text unless the body
     /// declared more than one variable of that name).
     fn key(&mut self, id: P<Node>) -> String;
+    /// The tree a destructured name reads.
+    fn alias(&mut self, _id: P<Node>) -> Option<Js> {
+        None
+    }
+    /// `obj.prop` reads a value the run's wire carries.
+    fn wire_read(&mut self, _obj: P<Node>, _prop: &str) -> bool {
+        false
+    }
 }
+
+/// The values every run's wire carries.
+const WIRE_READ_PROPS: &[&str] = &["runId", "name"];
 
 /// Resolves names inside a DSL workflow body, innermost first: loop items,
 /// step results, workflow variables, the input parameter.
@@ -124,6 +135,14 @@ impl ExprEnv for DslEnv<'_, '_, '_> {
 
     fn key(&mut self, id: P<Node>) -> String {
         self.0.key_of(id)
+    }
+
+    fn alias(&mut self, id: P<Node>) -> Option<Js> {
+        self.0.alias_of(id).map(|a| a.tree())
+    }
+
+    fn wire_read(&mut self, obj: P<Node>, prop: &str) -> bool {
+        WIRE_READ_PROPS.contains(&prop) && self.0.is_context_wire(obj)
     }
 }
 
@@ -266,6 +285,9 @@ impl<E: ExprEnv> ExprCompiler<'_, E> {
         if self.is_local(name) {
             return Ok(op(KIND_ITEM, vec![Js::from(name)]));
         }
+        if let Some(t) = self.env.alias(n) {
+            return Ok(t);
+        }
         let key = self.env.key(n);
         match self.name_kind(&key) {
             // The scenario's `virtualUsers`: the run's wire carries it.
@@ -287,7 +309,13 @@ impl<E: ExprEnv> ExprCompiler<'_, E> {
         let obj = n.expression().unwrap();
         let (key, is_static, optional) = if ast::is_property_access_expression(n) {
             let pa = n.as_property_access_expression();
-            (Js::from(n.name().unwrap().text()), true, pa.question_dot_token().is_some())
+            let optional = pa.question_dot_token().is_some();
+            let prop = n.name().unwrap().text();
+            let wire = strip(obj);
+            if !optional && ast::is_identifier(wire) && !self.is_local(wire.text()) && self.env.wire_read(wire, prop) {
+                return Ok(Js::Arr(vec![Js::from(KIND_WIRE), Js::from(prop)]));
+            }
+            (Js::from(prop), true, optional)
         } else {
             let ea = n.as_element_access_expression();
             let optional = ea.question_dot_token().is_some();
@@ -355,7 +383,7 @@ impl<E: ExprEnv> ExprCompiler<'_, E> {
         let args = n.arguments();
         if ast::is_identifier(callee) {
             let name = callee.text();
-            if (name == "String" || name == "Number" || name == "Boolean") && self.name_kind(name).is_empty() && !self.is_local(name) {
+            if (name == "String" || name == "Number" || name == "Boolean") && self.name_kind(name).is_empty() && !self.is_local(name) && self.env.alias(callee).is_none() {
                 return self.fn_call(n, name, args);
             }
             return fail(n, "calls a function the workflow expression format does not have");
@@ -372,6 +400,7 @@ impl<E: ExprEnv> ExprCompiler<'_, E> {
             && (recv.text() == "Math" || recv.text() == "Object" || recv.text() == "JSON")
             && !self.is_local(recv.text())
             && self.name_kind(recv.text()).is_empty()
+            && self.env.alias(recv).is_none()
         {
             let full = format!("{}.{method}", recv.text());
             if !GLOBAL_FNS.contains(&full.as_str()) {

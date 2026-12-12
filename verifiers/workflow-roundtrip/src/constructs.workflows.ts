@@ -524,3 +524,43 @@ export const keywordKeys = pikkuWorkflowFunc({
     await workflow.do('A', 'a', { null: null, true: true, false: false })
   },
 })
+
+export const destructuredReads = pikkuWorkflowFunc({
+  func: async ({}, data, { workflow }) => {
+    const {
+      orderId,
+      customer: { id: customerId, 'zip-code': zip },
+      lines,
+    } = data
+    const { total, owner } = await workflow.do('Load', 'loadOrder', {
+      orderId,
+    })
+    if (total > 10) {
+      const { receipt } = await workflow.do('Charge', 'charge', {
+        customerId,
+        total,
+        run: workflow.runId,
+      })
+      await workflow.do('Mail', 'mail', { to: owner, receipt, zip })
+    }
+    for (const line of lines) {
+      const { sku } = await workflow.do(`Line ${line.id}`, 'line', {
+        id: line.id,
+        orderId,
+      })
+      await workflow.do(`Ship ${line.id}`, 'ship', { sku, by: workflow.name })
+    }
+    return {
+      orderId,
+      ids: lines.map((l: any) => l.id + customerId),
+      tag: `${workflow.name}:${workflow.runId}`,
+    }
+  },
+})
+
+export const destructuredParameter = pikkuWorkflowFunc({
+  func: async ({}, { orderId, notify: { to } }, { workflow }) => {
+    const { status } = await workflow.do('Status', 'status', { orderId })
+    await workflow.do('Notify', 'notify', { to, status })
+  },
+})
