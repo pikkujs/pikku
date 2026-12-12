@@ -3,7 +3,8 @@ import { pikkuScenarioStep } from '#pikku/scenarios'
 /**
  * A refusal is the thing under test, so these steps report the status the API
  * answered with instead of throwing: `invokeRaw` is `invoke` that hands back
- * `{ status, ok, body }`. The scenario then asserts the status it expects.
+ * `{ status, ok, body }`. The scenario then asserts the status it expects with
+ * `isAnsweredWith`.
  */
 export const asksForAJobById = pikkuScenarioStep<
   { jobId: string },
@@ -33,5 +34,19 @@ export const triesToRaiseAJob = pikkuScenarioStep<
       title,
     })
     return { status }
+  },
+})
+
+export const isAnsweredWith = pikkuScenarioStep<
+  { status: number; expected: number },
+  void
+>({
+  name: 'isAnsweredWith',
+  description: 'fails unless the API answered with the expected status',
+  template: 'is answered with a {expected}',
+  default: async (_services, { status, expected }) => {
+    if (status !== expected) {
+      throw new Error(`Expected a ${expected}, got ${status}`)
+    }
   },
 })

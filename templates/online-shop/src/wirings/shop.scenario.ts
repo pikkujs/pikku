@@ -134,8 +134,9 @@ export const shopperAsksTheAssistant = pikkuScenario({
       {},
       { virtualUser: shopper }
     )
-    if (basket.itemCount === 0)
-      throw new Error('Assistant claimed success but the basket is empty')
+    await scenario.then('basket holds the mug', 'basketHoldsAnItem', {
+      itemCount: basket.itemCount,
+    })
     // @snippet end converseSteps
 
     return { itemCount: basket.itemCount }
