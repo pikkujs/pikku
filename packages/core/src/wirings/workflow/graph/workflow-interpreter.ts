@@ -187,6 +187,7 @@ export const runCompiledWorkflow = async (
     if (node.rpcName) {
       const result = await runRpc(node, item)
       if (node.outputVar) step[node.outputVar] = result
+      if (node.returns) throw new Returned(result)
       return node.next
     }
     switch (node.flow) {

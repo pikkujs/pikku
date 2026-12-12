@@ -124,6 +124,9 @@ fn convert_step_to_node(step: &V, index: usize, steps: &[V], prefix: &str) -> Ve
             if g("expectEventually").truthy() {
                 node.set("expectEventually", V::Bool(true));
             }
+            if g("returns").truthy() {
+                node.set("returns", V::Bool(true));
+            }
             convert_inputs(&node, step);
             convert_input_expr(&node, step);
             if g("outputVar").truthy() {
