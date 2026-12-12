@@ -1074,3 +1074,40 @@ export const wf = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any
     assert!(got.contains(want), "missing {want:?} in:\n{got}");
     assert_eq!(got.matches("x = x + 1").count(), 1, "reported once:\n{got}");
 }
+
+#[test]
+fn dsl_shadowing_a_workflow_variable_is_refused() {
+    let res = run_project(
+        "shadow",
+        "
+export const wf = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
+  let a = 0
+  let b = 0
+  let c = 0
+  let d = 0
+  let ok = 0
+  if (data.x) {
+    const a = await workflow.do('s1', 'r1', {})
+  }
+  for (const b of data.items) {
+    await workflow.do('s2', 'r2', { b })
+  }
+  try {
+    await workflow.do('s3', 'r3', {})
+  } catch (c) {
+    await workflow.do('s4', 'r4', {})
+  }
+  const names = data.items.filter((d: any) => d.on)
+  const fine = data.items.filter((item: any) => item.on)
+  await workflow.do('s5', 'r5', { names, fine, a, ok })
+})
+",
+        false,
+    );
+    let got = diagnostics_text(&res);
+    for name in ["a", "b", "c", "d"] {
+        let want = format!("'{name}' shadows the workflow variable '{name}' declared at line ");
+        assert!(got.contains(&want), "missing {want:?} in:\n{got}");
+    }
+    assert!(!got.contains("'ok' shadows") && !got.contains("'item' shadows"), "only shadowing names:\n{got}");
+}
