@@ -1,6 +1,6 @@
 ---
-'@pikku/addon-admin': minor
-'@pikku/better-auth': minor
+'@pikku/addon-admin': patch
+'@pikku/better-auth': patch
 '@pikku/core': patch
 ---
 
