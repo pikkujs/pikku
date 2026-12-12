@@ -53,6 +53,7 @@ export const AUTH_PLUGIN_OPTIONS: Record<string, AuthOption[]> = {
   ],
   organization: [
     { path: 'allowUserToCreateOrganization', kind: 'boolean', default: true },
+    { path: 'teams.enabled', kind: 'boolean', default: false },
     {
       path: 'creatorRole',
       kind: 'choice',

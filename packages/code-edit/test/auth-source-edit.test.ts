@@ -557,3 +557,49 @@ describe('values, templates and imports', () => {
     parses(off2.source)
   })
 })
+
+describe('organization teams.enabled', () => {
+  test('is a known boolean setting, read from the probe file and written both ways', () => {
+    const read: any = readAuthOptions(probe, { plugin: 'organization' }, [
+      'teams.enabled',
+    ])
+    assert.deepEqual(read.values['teams.enabled'], { set: true, value: true })
+    const off = ok(
+      setAuthPluginOption(probe, 'organization', 'teams.enabled', false)
+    )
+    assert.equal(
+      (
+        readAuthOptions(off.source, { plugin: 'organization' }, [
+          'teams.enabled',
+        ]) as any
+      ).values['teams.enabled'].value,
+      false
+    )
+    parses(off.source)
+    const back = ok(
+      setAuthPluginOption(off.source, 'organization', 'teams.enabled', true)
+    )
+    assert.equal(back.source, probe)
+    assert.equal(
+      (
+        setAuthPluginOption(
+          probe,
+          'organization',
+          'teams.enabled',
+          'yes'
+        ) as any
+      ).reason,
+      'invalid-value'
+    )
+  })
+
+  test('a fresh organization recipe writes teams: { enabled: true }', () => {
+    const on = ok(
+      setAuthPlugin(starter, AUTH_PLUGIN_RECIPES['organization'], true)
+    )
+    const read: any = readAuthOptions(on.source, { plugin: 'organization' }, [
+      'teams.enabled',
+    ])
+    assert.equal(read.values['teams.enabled'].value, true)
+  })
+})
