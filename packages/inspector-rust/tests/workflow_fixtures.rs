@@ -286,6 +286,31 @@ export const review = pikkuWorkflowGraph({
 }
 
 #[test]
+fn workflow_graph_computed_string_keys() {
+    let res = run_project(
+        "graph-computed",
+        "
+export const onboard = pikkuWorkflowGraph({
+  nodes: { entry: 'userCreate', ['send welcome']: 'emailSend' },
+  config: {
+    entry: { next: 'send welcome' },
+    ['send welcome']: { retries: 2 },
+  },
+})
+",
+        false,
+    );
+    let st = res.state.as_ref().unwrap();
+    let raw = st.workflows.graph_meta.get("onboard").unwrap_or_else(|| panic!("no graph meta: {}", diagnostics_text(&res)));
+    let want = concat!(
+        r#"{"name":"onboard","pikkuFuncId":"onboard","source":"graph","nodes":{"#,
+        r#""entry":{"nodeId":"entry","rpcName":"userCreate","input":{},"next":"send welcome"},"#,
+        r#""send welcome":{"nodeId":"send welcome","rpcName":"emailSend","input":{},"retries":2}},"entryNodeIds":["entry"]}"#,
+    );
+    assert_eq!(pikku_inspect::jsjson::to_string(raw).unwrap(), want);
+}
+
+#[test]
 fn workflow_graph_recover_and_compensate() {
     let res = run_project(
         "graph-recover",

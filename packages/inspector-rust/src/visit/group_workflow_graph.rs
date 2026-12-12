@@ -38,6 +38,14 @@ fn graph_prop_key(p: P<Node>) -> Option<&'static str> {
     if ast::is_identifier(name) || ast::is_string_literal(name) {
         return Some(name.text());
     }
+    // A computed name holding a plain string (`['send welcome']`) is the same
+    // key as the quoted form.
+    if ast::is_computed_property_name(name) {
+        let e = name.expression()?;
+        if ast::is_string_literal(e) || ast::is_no_substitution_template_literal(e) {
+            return Some(e.text());
+        }
+    }
     None
 }
 
