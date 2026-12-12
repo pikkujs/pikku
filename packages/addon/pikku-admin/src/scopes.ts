@@ -38,6 +38,42 @@ defineScope({
           remove: { description: 'Delete users and all their data' },
           sessions: { description: "Revoke a user's sessions" },
           password: { description: "Set a user's password" },
+          twoFactor: {
+            description: "Unlock or reset a user's two-step sign-in",
+          },
+          keys: { description: "Create and revoke a user's API keys" },
+          machine: {
+            description: 'Create machine users and set who owns them',
+          },
+        },
+      },
+      orgs: {
+        description: 'Organizations, their members and teams',
+        scopes: {
+          read: {
+            description: 'View organizations, members, teams and invitations',
+          },
+          manage: {
+            description:
+              'Create organizations and teams, change members, invite and set limits',
+          },
+        },
+      },
+      apps: {
+        description: 'OAuth apps that sign in through this application',
+        scopes: {
+          read: { description: 'View OAuth apps, their grants and tokens' },
+          manage: {
+            description:
+              'Rotate secrets, revoke tokens, disable apps and set their owner',
+          },
+        },
+      },
+      signin: {
+        description: 'How people sign in',
+        scopes: {
+          read: { description: 'View the sign-in setup and policy' },
+          manage: { description: 'Change the sign-in policy' },
         },
       },
       secrets: {
