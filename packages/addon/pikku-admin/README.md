@@ -101,7 +101,7 @@ plugin behind it is not installed.
   `resendInvitation`, `setOrganizationMemberLimit`, `createTeam`, `getTeam`,
   `deleteTeam`, `addTeamMember`, `removeTeamMember`. Organization deletion,
   member and team changes are made directly in the database, not through the
-  plugin's endpoints, so the plugin's `organizationHooks` do not run for them.
+  plugin's endpoints, so most of the plugin's `organizationHooks` do not run for them. Those that need no signed-in person do run: `beforeAddMember` / `afterAddMember` (`addOrganizationMember`), `beforeRemoveMember` / `afterRemoveMember` (`removeOrganizationMember`) and `beforeDeleteTeam` / `afterDeleteTeam` (`deleteTeam`, with no `user`). Hooks that need the signed-in person are skipped: the organization delete hooks and the invitation hooks. A `membershipLimit` or `maximumMembersPerTeam` callback that needs the signed-in person makes adds and invites answer 501, rather than treating the limit as unknown.
 - **Apps** (`admin:apps:read` / `admin:apps:manage`): `listOAuthClients`,
   `rotateOAuthClientSecret`, `revokeOAuthClientTokens`,
   `setOAuthClientDisabled`, `setOAuthClientOwner`.

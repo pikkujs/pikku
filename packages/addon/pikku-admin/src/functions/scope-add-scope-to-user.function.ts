@@ -1,4 +1,8 @@
 import { pikkuFunc } from '#pikku/addon/function'
+import {
+  assertScopesDeclared,
+  requireScopeService,
+} from '../lib/scope-checks.js'
 
 export const scopeAddScopeToUser = pikkuFunc<
   { userId: string; scope: string },
@@ -11,6 +15,8 @@ export const scopeAddScopeToUser = pikkuFunc<
   expose: true,
   scopes: ['admin:scopes:manage'],
   func: async ({ scopeService }, { userId, scope }, { session }) => {
+    requireScopeService(scopeService)
+    await assertScopesDeclared(scopeService, [scope])
     await scopeService.addScopeToUser(userId, scope, session?.userId)
     return { success: true }
   },

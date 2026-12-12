@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
 import {
+  setAuthOrganizationMemberLimit,
   addAuthOrganizationMember,
   addAuthTeamMember,
   createAuthOrganization,
@@ -123,28 +124,312 @@ describe('teams on: deleting', () => {
     assert.equal(real.db.session[0].activeTeamId ?? null, null)
   })
 
-  test('the last team stays when the app says so', async () => {
-    const real = await realAuth({ teams: false })
-    const real2 = await realAuth({ teams: true, org: {} })
-    ;(
-      real2.ctx.options.plugins.find((p: any) => p.id === 'organization')
-        .options.teams as any
-    ).allowRemovingAllTeams = false
-    const pia = await real2.makeUser('pia')
-    const organizationId = await createAuthOrganization(real2.auth, {
+  test('with default options the last team cannot be deleted; allowRemovingAllTeams lets it go', async () => {
+    const kept = await realAuth({ teams: true })
+    const pia = await kept.makeUser('pia')
+    const organizationId = await createAuthOrganization(kept.auth, {
       name: 'Org',
       slug: 'org',
       ownerId: pia.id,
     })
-    const teams = real2.db.team
-    const only = teams.length
-      ? teams[0].id
-      : await createAuthTeam(real2.auth, { organizationId, name: 'Only' })
-    while (real2.db.team.length > 1) real2.db.team.pop()
+    const only = kept.db.team[0].id
     await assert.rejects(
-      deleteAuthTeam(real2.auth, only),
+      deleteAuthTeam(kept.auth, only),
       (e) => name(e) === 'ConflictError'
     )
-    void real
+    const open = await realAuth({
+      teams: true,
+      org: { teams: { enabled: true, allowRemovingAllTeams: true } },
+    })
+    const owner = await open.makeUser('pia')
+    await createAuthOrganization(open.auth, {
+      name: 'Org',
+      slug: 'org',
+      ownerId: owner.id,
+    })
+    await deleteAuthTeam(open.auth, open.db.team[0].id)
+    assert.equal(open.db.team.length, 0)
+    void organizationId
+  })
+
+  test('an invitation into several teams keeps the others when one is deleted', async () => {
+    const real = await realAuth({
+      teams: true,
+      org: { teams: { enabled: true, allowRemovingAllTeams: true } },
+    })
+    const pia = await real.makeUser('pia')
+    const organizationId = await createAuthOrganization(real.auth, {
+      name: 'Org',
+      slug: 'org',
+      ownerId: pia.id,
+    })
+    const t1 = await createAuthTeam(real.auth, { organizationId, name: 'A' })
+    const t2 = await createAuthTeam(real.auth, { organizationId, name: 'B' })
+    real.db.invitation.push({
+      id: 'multi',
+      organizationId,
+      email: 'm@x.example',
+      role: 'member',
+      status: 'pending',
+      teamId: `${t1},${t2}`,
+      inviterId: pia.id,
+      expiresAt: new Date(Date.now() + 1e6),
+      createdAt: new Date(),
+    })
+    real.db.invitation.push({
+      id: 'solo',
+      organizationId,
+      email: 's@x.example',
+      role: 'member',
+      status: 'pending',
+      teamId: t1,
+      inviterId: pia.id,
+      expiresAt: new Date(Date.now() + 1e6),
+      createdAt: new Date(),
+    })
+    await deleteAuthTeam(real.auth, t1)
+    assert.equal(real.db.invitation.find((i) => i.id === 'multi')!.teamId, t2)
+    assert.equal(
+      real.db.invitation.find((i) => i.id === 'solo')!.teamId ?? null,
+      null
+    )
+  })
+})
+
+describe('races, hooks and rollback on a real better-auth', () => {
+  test('two adds of the same person leave exactly one row', async () => {
+    const { auth, db, makeUser, ctx } = await realAuth({ teams: false })
+    const pia = await makeUser('pia')
+    const dario = await makeUser('dario')
+    const organizationId = await createAuthOrganization(auth, {
+      name: 'Org',
+      slug: 'org',
+      ownerId: pia.id,
+    })
+    const results = await Promise.allSettled([
+      addAuthOrganizationMember(auth, {
+        organizationId,
+        userId: dario.id,
+        role: 'member',
+      }),
+      addAuthOrganizationMember(auth, {
+        organizationId,
+        userId: dario.id,
+        role: 'member',
+      }),
+    ])
+    assert.equal(results.filter((r) => r.status === 'fulfilled').length, 1)
+    assert.equal(db.member.filter((m) => m.userId === dario.id).length, 1)
+    void ctx
+  })
+
+  test('two adds for the last seat leave one of them, and the seat count holds', async () => {
+    const { auth, db, makeUser, ctx } = await realAuth({ teams: false })
+    const pia = await makeUser('pia')
+    const a = await makeUser('a')
+    const b = await makeUser('b')
+    const organizationId = await createAuthOrganization(auth, {
+      name: 'Org',
+      slug: 'org',
+      ownerId: pia.id,
+    })
+    await setAuthOrganizationMemberLimit(auth, { organizationId, limit: 2 })
+    const results = await Promise.allSettled([
+      addAuthOrganizationMember(auth, {
+        organizationId,
+        userId: a.id,
+        role: 'member',
+      }),
+      addAuthOrganizationMember(auth, {
+        organizationId,
+        userId: b.id,
+        role: 'member',
+      }),
+    ])
+    assert.equal(results.filter((r) => r.status === 'fulfilled').length, 1)
+    assert.equal(db.member.length, 2)
+    void ctx
+  })
+
+  test('two invitations to one address leave exactly one', async () => {
+    const { auth, db, makeUser } = await realAuth({ teams: false })
+    const pia = await makeUser('pia')
+    const organizationId = await createAuthOrganization(auth, {
+      name: 'Org',
+      slug: 'org',
+      ownerId: pia.id,
+    })
+    const results = await Promise.allSettled([
+      inviteToAuthOrganization(auth, {
+        organizationId,
+        email: 'n@x.example',
+        role: 'member',
+      }),
+      inviteToAuthOrganization(auth, {
+        organizationId,
+        email: 'n@x.example',
+        role: 'member',
+      }),
+    ])
+    assert.equal(results.filter((r) => r.status === 'fulfilled').length, 1)
+    assert.equal(db.invitation.length, 1)
+  })
+
+  test('the hooks that need no session run, and a refusing hook stops the change', async () => {
+    const calls: string[] = []
+    const real = await realAuth({
+      teams: true,
+      org: {
+        teams: { enabled: true, allowRemovingAllTeams: true },
+        organizationHooks: {
+          beforeAddMember: async ({ user }: any) => {
+            calls.push(`beforeAdd:${user.name}`)
+            if (user.name === 'blocked') throw new Error('not this one')
+          },
+          afterAddMember: async () => void calls.push('afterAdd'),
+          beforeRemoveMember: async () => void calls.push('beforeRemove'),
+          afterRemoveMember: async () => void calls.push('afterRemove'),
+          beforeDeleteTeam: async () => void calls.push('beforeDeleteTeam'),
+          afterDeleteTeam: async () => void calls.push('afterDeleteTeam'),
+        },
+      },
+    })
+    const pia = await real.makeUser('pia')
+    const dario = await real.makeUser('dario')
+    const blocked = await real.makeUser('blocked')
+    const organizationId = await createAuthOrganization(real.auth, {
+      name: 'Org',
+      slug: 'org',
+      ownerId: pia.id,
+    })
+    calls.length = 0 // the plugin's own hooks ran for the owner
+    await addAuthOrganizationMember(real.auth, {
+      organizationId,
+      userId: dario.id,
+      role: 'member',
+    })
+    await assert.rejects(
+      addAuthOrganizationMember(real.auth, {
+        organizationId,
+        userId: blocked.id,
+        role: 'member',
+      }),
+      /not this one/
+    )
+    assert.ok(!real.db.member.some((m) => m.userId === blocked.id))
+    await removeAuthOrganizationMember(real.auth, {
+      organizationId,
+      userId: dario.id,
+    })
+    await deleteAuthTeam(real.auth, real.db.team[0].id)
+    assert.deepEqual(
+      calls.filter((c) => !c.startsWith('beforeAdd:blocked')),
+      [
+        'beforeAdd:dario',
+        'afterAdd',
+        'beforeRemove',
+        'afterRemove',
+        'beforeDeleteTeam',
+        'afterDeleteTeam',
+      ]
+    )
+  })
+
+  test('a member limit or team size that needs a signed-in user fails closed, but a listing still answers', async () => {
+    const limitFn: any = async (user: any) => user.id.length
+    limitFn.defaultLimit = 7
+    const real = await realAuth({
+      teams: true,
+      org: {
+        membershipLimit: limitFn,
+        teams: {
+          enabled: true,
+          allowRemovingAllTeams: true,
+          maximumMembersPerTeam: async ({ session }: any) =>
+            session.user.id.length,
+        },
+      },
+    })
+    const pia = await real.makeUser('pia')
+    const dario = await real.makeUser('dario')
+    const organizationId = await createAuthOrganization(real.auth, {
+      name: 'Org',
+      slug: 'org',
+      ownerId: pia.id,
+    })
+    await assert.rejects(
+      addAuthOrganizationMember(real.auth, {
+        organizationId,
+        userId: dario.id,
+        role: 'member',
+      }),
+      (e) => name(e) === 'NotImplementedError'
+    )
+    await assert.rejects(
+      inviteToAuthOrganization(real.auth, {
+        organizationId,
+        email: 'z@x.example',
+        role: 'member',
+      }),
+      (e) => name(e) === 'NotImplementedError'
+    )
+    const { effectiveMemberLimit } =
+      await import('../src/admin-organizations.js')
+    assert.equal(await effectiveMemberLimit(real.ctx, { metadata: null }), 7)
+    const teamId = await createAuthTeam(real.auth, {
+      organizationId,
+      name: 'Ops',
+    })
+    await assert.rejects(
+      addAuthTeamMember(real.auth, { teamId, userId: pia.id }),
+      (e) => name(e) === 'NotImplementedError'
+    )
+  })
+
+  test('a failure on the last write of a cascade changes nothing', async () => {
+    const real = await realAuth({ teams: true })
+    const pia = await real.makeUser('pia')
+    const dario = await real.makeUser('dario')
+    const organizationId = await createAuthOrganization(real.auth, {
+      name: 'Org',
+      slug: 'org',
+      ownerId: pia.id,
+    })
+    await addAuthOrganizationMember(real.auth, {
+      organizationId,
+      userId: dario.id,
+      role: 'member',
+    })
+    const before = {
+      member: real.db.member.length,
+      team: real.db.team.length,
+      teamMember: real.db.teamMember.length,
+      organization: real.db.organization.length,
+    }
+    const original = real.ctx.adapter.transaction
+    real.ctx.adapter.transaction = (cb: any) =>
+      original.call(real.ctx.adapter, (trx: any) =>
+        cb({
+          ...trx,
+          delete: async (args: any) => {
+            if (args.model === 'organization') throw new Error('disk full')
+            return trx.delete(args)
+          },
+        })
+      )
+    await assert.rejects(
+      deleteAuthOrganization(real.auth, organizationId),
+      /disk full/
+    )
+    real.ctx.adapter.transaction = original
+    assert.deepEqual(
+      {
+        member: real.db.member.length,
+        team: real.db.team.length,
+        teamMember: real.db.teamMember.length,
+        organization: real.db.organization.length,
+      },
+      before
+    )
   })
 })

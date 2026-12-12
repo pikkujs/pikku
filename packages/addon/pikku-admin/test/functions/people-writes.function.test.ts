@@ -382,3 +382,147 @@ describe('variableSet and the sign-in policy', () => {
     assert.equal(stored.OTHER, 1)
   })
 })
+
+describe('role and scope names are checked before the database sees them', () => {
+  const scopeService = (calls: string[] = []) => ({
+    listRoles: async () => [
+      { name: 'support' },
+      { name: 'old', declared: false },
+    ],
+    listScopes: async () => [
+      { id: 'billing:read' },
+      { id: 'gone', declared: false },
+    ],
+    addUserToRole: async (_u: string, role: string) =>
+      void calls.push(`addRole:${role}`),
+    setRoleScopes: async (n: string) => void calls.push(`setScopes:${n}`),
+    createRole: async (r: any) => void calls.push(`create:${r.name}`),
+    addScopeToUser: async (_u: string, s: string) =>
+      void calls.push(`addScope:${s}`),
+  })
+  const manage = ['admin:scopes:manage']
+
+  test('granting an unknown (or no longer declared) role is a 400, not a foreign key 500', async () => {
+    const { scopeAddUserToRole } =
+      await import('../../src/functions/scope-add-user-to-role.function.js')
+    const calls: string[] = []
+    for (const role of ['nope', 'old']) {
+      await assert.rejects(
+        run(
+          scopeAddUserToRole,
+          { scopeService: scopeService(calls) },
+          { userId: 'u', role },
+          manage
+        ),
+        (e: any) =>
+          name(e) === 'BadRequestError' && /Unknown role/.test(e.message)
+      )
+    }
+    await run(
+      scopeAddUserToRole,
+      { scopeService: scopeService(calls) },
+      { userId: 'u', role: 'support' },
+      manage
+    )
+    assert.deepEqual(calls, ['addRole:support'])
+  })
+
+  test("setting a role's scopes needs the role and the scopes to exist", async () => {
+    const { scopeSetRoleScopes } =
+      await import('../../src/functions/scope-set-role-scopes.function.js')
+    const calls: string[] = []
+    await assert.rejects(
+      run(
+        scopeSetRoleScopes,
+        { scopeService: scopeService(calls) },
+        { name: 'nope', scopes: ['billing:read'] },
+        manage
+      ),
+      (e: any) => name(e) === 'BadRequestError'
+    )
+    await assert.rejects(
+      run(
+        scopeSetRoleScopes,
+        { scopeService: scopeService(calls) },
+        { name: 'support', scopes: ['nonsense'] },
+        manage
+      ),
+      (e: any) =>
+        name(e) === 'BadRequestError' && /Unknown scope/.test(e.message)
+    )
+    await run(
+      scopeSetRoleScopes,
+      { scopeService: scopeService(calls) },
+      { name: 'support', scopes: ['billing:read'] },
+      manage
+    )
+    assert.deepEqual(calls, ['setScopes:support'])
+  })
+
+  test('creating a role checks its scopes and refuses a name that is taken', async () => {
+    const { scopeCreateRole } =
+      await import('../../src/functions/scope-create-role.function.js')
+    const calls: string[] = []
+    await assert.rejects(
+      run(
+        scopeCreateRole,
+        { scopeService: scopeService(calls) },
+        { name: 'new', scopes: ['nonsense'] },
+        manage
+      ),
+      (e: any) => name(e) === 'BadRequestError'
+    )
+    await assert.rejects(
+      run(
+        scopeCreateRole,
+        { scopeService: scopeService(calls) },
+        { name: 'support', scopes: [] },
+        manage
+      ),
+      (e: any) => name(e) === 'ConflictError'
+    )
+    await run(
+      scopeCreateRole,
+      { scopeService: scopeService(calls) },
+      { name: 'new', scopes: ['billing:read'] },
+      manage
+    )
+    assert.deepEqual(calls, ['create:new'])
+  })
+
+  test('granting a scope that is not declared is a 400', async () => {
+    const { scopeAddScopeToUser } =
+      await import('../../src/functions/scope-add-scope-to-user.function.js')
+    const calls: string[] = []
+    await assert.rejects(
+      run(
+        scopeAddScopeToUser,
+        { scopeService: scopeService(calls) },
+        { userId: 'u', scope: 'nonsense' },
+        manage
+      ),
+      (e: any) => name(e) === 'BadRequestError'
+    )
+    await run(
+      scopeAddScopeToUser,
+      { scopeService: scopeService(calls) },
+      { userId: 'u', scope: 'billing:read' },
+      manage
+    )
+    assert.deepEqual(calls, ['addScope:billing:read'])
+  })
+
+  test('without a scope service these are a 501', async () => {
+    const { scopeAddUserToRole } =
+      await import('../../src/functions/scope-add-user-to-role.function.js')
+    await assert.rejects(
+      run(
+        scopeAddUserToRole,
+        { scopeService: undefined },
+        { userId: 'u', role: 'x' },
+        manage
+      ),
+      (e: any) => name(e) === 'NotImplementedError'
+    )
+  })
+})

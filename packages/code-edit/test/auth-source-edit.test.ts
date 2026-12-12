@@ -659,3 +659,30 @@ export const a = pikkuBetterAuth(async () => betterAuth({
     parses(r2.source)
   })
 })
+
+describe('removing an import statement', () => {
+  test('a type-only import is taken out alone, not the import after it on the same line', () => {
+    const source = `import type { organizationMemberLimit } from '@pikku/better-auth'; import { other } from 'x'
+export const a = pikkuBetterAuth(async () => betterAuth({
+  plugins: [
+    organization({ teams: { enabled: true } }),
+  ],
+}))
+`
+    const r = ok(
+      setAuthOptions(source, { plugin: 'organization' }, { membershipLimit: 5 })
+    )
+    assert.ok(r.source.includes("import { other } from 'x'"))
+    assert.ok(!/import type/.test(r.source))
+    parses(r.source)
+    const back = ok(
+      setAuthOptions(
+        r.source,
+        { plugin: 'organization' },
+        { membershipLimit: undefined }
+      )
+    )
+    assert.ok(back.source.includes("import { other } from 'x'"))
+    parses(back.source)
+  })
+})
