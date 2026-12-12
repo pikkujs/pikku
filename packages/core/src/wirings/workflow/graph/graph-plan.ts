@@ -82,6 +82,7 @@ export function closesCycle(
     if (seen.has(cur)) continue
     seen.add(cur)
     for (const next of normalizeNodeTargets(nodes[cur]?.next)) stack.push(next)
+    for (const next of recoverTargets(nodes[cur] ?? {})) stack.push(next)
   }
   return false
 }
@@ -271,7 +272,7 @@ export function planGraphTransitions(
     const isBackEdge =
       edge.fromLogical !== undefined &&
       closesCycle(edge.fromLogical, target, nodes)
-    if (!isBackEdge && visits > 0) {
+    if (!isBackEdge && !edge.recoveringFrom && visits > 0) {
       consumed.add(edgeKey)
       continue
     }

@@ -108,7 +108,8 @@ export const runQueuedStep = async (
       graphNodeId,
       workflowMeta!.nodes![graphNodeId].rpcName,
       data,
-      run.workflow
+      run.workflow,
+      stepName
     )
   }
   if (resolveWorkflowMeta(rpcName)) {
