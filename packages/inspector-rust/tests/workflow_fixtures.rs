@@ -285,6 +285,38 @@ export const review = pikkuWorkflowGraph({
     assert!(st.rpc.invoked_functions.has("writeAudit"), "graph nodes are invoked functions");
 }
 
+#[test]
+fn workflow_graph_recover_and_compensate() {
+    let res = run_project(
+        "graph-recover",
+        "
+export const recovering = pikkuWorkflowGraph({
+  nodes: { a: 'ra', b: 'rb', fallback: 'rf', c: 'rc', d: 'rd', x: 'rx', y: 'ry', legacy: 'rl', dead: 'rdead' },
+  config: {
+    a: { next: 'b', recover: 'fallback' },
+    b: { next: 'c', recover: 'ignore' },
+    c: { next: 'd', recover: ['x', 'y'], compensate: false },
+    d: { onError: 'dead' },
+  },
+})
+",
+        false,
+    );
+    let st = res.state.as_ref().unwrap();
+    let raw = st.workflows.graph_meta.get("recovering").unwrap_or_else(|| panic!("no graph meta: {}", diagnostics_text(&res)));
+    let got = pikku_inspect::jsjson::to_string(raw).unwrap();
+    for want in [
+        r#""a":{"nodeId":"a","rpcName":"ra","input":{},"next":"b","recover":"fallback"}"#,
+        r#""b":{"nodeId":"b","rpcName":"rb","input":{},"next":"c","recover":"ignore"}"#,
+        r#""c":{"nodeId":"c","rpcName":"rc","input":{},"next":"d","recover":["x","y"],"compensate":false}"#,
+        r#""d":{"nodeId":"d","rpcName":"rd","input":{}}"#,
+        r#""entryNodeIds":["a","legacy","dead"]"#,
+    ] {
+        assert!(got.contains(want), "missing {want} in:\n{got}");
+    }
+    assert!(!got.contains("onError"), "onError leaked into meta: {got}");
+}
+
 /// A DSL / complex / scenario / graph fixture whose expected output is the Go
 /// inspector's own end-to-end output (`inspector-parity/fixtures/<name>/golden.json`,
 /// key order included; analysis then finalize, as `--stdin` runs).

@@ -555,6 +555,41 @@ export const review = pikkuWorkflowGraph({
 	}
 }
 
+func TestWorkflowGraphRecoverAndCompensate(t *testing.T) {
+	res := runWorkflowProject(t, `
+export const recovering = pikkuWorkflowGraph({
+  nodes: { a: 'ra', b: 'rb', fallback: 'rf', c: 'rc', d: 'rd', x: 'rx', y: 'ry', legacy: 'rl', dead: 'rdead' },
+  config: {
+    a: { next: 'b', recover: 'fallback' },
+    b: { next: 'c', recover: 'ignore' },
+    c: { next: 'd', recover: ['x', 'y'], compensate: false },
+    d: { onError: 'dead' },
+  },
+})
+`, false)
+	raw, ok := res.State.Workflows.GraphMeta.Get("recovering")
+	if !ok {
+		t.Fatalf("no graph meta: %s", diagnosticsText(res))
+	}
+	got := string(raw)
+	for _, want := range []string{
+		`"a":{"nodeId":"a","rpcName":"ra","input":{},"next":"b","recover":"fallback"}`,
+		`"b":{"nodeId":"b","rpcName":"rb","input":{},"next":"c","recover":"ignore"}`,
+		`"c":{"nodeId":"c","rpcName":"rc","input":{},"next":"d","recover":["x","y"],"compensate":false}`,
+		// onError is no longer read: it is neither an alias nor a diagnostic.
+		`"d":{"nodeId":"d","rpcName":"rd","input":{}}`,
+		// recover targets are reached by recovery, not entries.
+		`"entryNodeIds":["a","legacy","dead"]`,
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %s in:\n%s", want, got)
+		}
+	}
+	if strings.Contains(got, "onError") {
+		t.Errorf("onError leaked into meta: %s", got)
+	}
+}
+
 func TestDSLWorkflowApprovalSchema(t *testing.T) {
 	dir := t.TempDir()
 	files := map[string]string{
