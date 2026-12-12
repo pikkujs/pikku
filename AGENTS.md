@@ -343,7 +343,7 @@ loses the example, because TypeScript reads the leading `@snippet` as a new tag.
 
 ### Function type signatures
 
-`pikkuFunc`, `pikkuSessionlessFunc`, `pikkuWorkflowFunc`, and `pikkuWorkflowComplexFunc` take **either** generics **or** `input`/`output` schemas. Mixing them causes type conflicts and `as any` casts.
+`pikkuFunc`, `pikkuSessionlessFunc` and `pikkuWorkflowFunc` take **either** generics **or** `input`/`output` schemas. Mixing them causes type conflicts and `as any` casts.
 
 ```typescript
 // Schema-based — no generics
