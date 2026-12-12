@@ -25,7 +25,7 @@ export const allWorkflow = pikkuWorkflowFunc<void, void>({
       'pikkuAllProbeBootstrap',
       null
     )
-    await workflow.do('DB types', 'pikkuAllDbTypes', null)
+    await workflow.do('DB types', 'pikkuAllDbTypes', null, { retries: 0 })
 
     // Runs first, before anything inspects the project: the functions import
     // the built emails package, which a clean checkout does not have yet.
@@ -551,7 +551,14 @@ export const allWorkflow = pikkuWorkflowFunc<void, void>({
         workflow.do('Addon CLI', 'pikkuCLI', null),
         workflow.do('Addon webhook sources', 'pikkuWebhookSources', null),
       ])
-      await workflow.do('Addon declarations', 'pikkuAllAddonDeclarations', null)
+      await workflow.do(
+        'Addon declarations',
+        'pikkuAllAddonDeclarations',
+        null,
+        {
+          retries: 0,
+        }
+      )
     }
 
     const hasFunctionRegistrations = await workflow.do(
