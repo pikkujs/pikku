@@ -1050,6 +1050,28 @@ describe('StandaloneProviderAdapter redeploy', () => {
     assert.equal(existsSync(join(buildDir, 'app-dist-dist')), false)
   })
 
+  test('the bundling pass is told to build for production', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'pikku-standalone-define-'))
+    tempDirs.push(dir)
+    await writeFile(join(dir, 'entry.js'), 'console.log(process.env.NODE_ENV)')
+    const define = new StandaloneProviderAdapter({}).getDefine()
+
+    const bundled = execFileSync(
+      'bun',
+      [
+        'build',
+        ...Object.entries(define).flatMap(([name, value]) => [
+          '--define',
+          `${name}=${value}`,
+        ]),
+        join(dir, 'entry.js'),
+      ],
+      { encoding: 'utf-8' }
+    )
+
+    assert.match(bundled, /console\.log\("production"\)/)
+  })
+
   test('the binary reads production whatever it is run with', async () => {
     const buildDir = await mkdtemp(join(tmpdir(), 'pikku-standalone-env-'))
     tempDirs.push(buildDir)

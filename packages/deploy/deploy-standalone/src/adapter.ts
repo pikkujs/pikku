@@ -612,6 +612,16 @@ export class StandaloneProviderAdapter implements ProviderAdapter {
     this.platformServices = options.platformServices ?? []
   }
 
+  /**
+   * `bun build` fixes `process.env.NODE_ENV` as `development` unless told
+   * otherwise, which sends error details to clients. Both the bundling pass
+   * and the compile need the definition, since the first pass has already
+   * replaced the expression by the time the compile runs.
+   */
+  getDefine(): Record<string, string> {
+    return { 'process.env.NODE_ENV': '"production"' }
+  }
+
   /** The modules the host named with `--platformServices`, if any. */
   platformServicesModule(): readonly string[] | undefined {
     return this.platformServices.length > 0 ? this.platformServices : undefined
@@ -938,10 +948,10 @@ export class StandaloneProviderAdapter implements ProviderAdapter {
             ? [`--target=${process.env.PIKKU_COMPILE_TARGET}`]
             : []),
           '--minify',
-          // `bun build` otherwise fixes process.env.NODE_ENV as
-          // `development`, which sends error details to clients.
-          '--define',
-          'process.env.NODE_ENV="production"',
+          ...Object.entries(this.getDefine()).flatMap(([name, value]) => [
+            '--define',
+            `${name}=${value}`,
+          ]),
           `--outfile=${binaryPath}`,
           join(outDir, 'bundle.js'),
         ],
