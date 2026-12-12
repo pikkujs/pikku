@@ -6,6 +6,7 @@ import {
   dslGraphs,
   inspectFixture,
   inspectProject,
+  refusals,
   roundTrip,
   trackedProjects,
   type Graph,
@@ -22,6 +23,11 @@ const UNSUPPORTED: Record<string, RegExp> = {
   wfA: /virtual user named in a step option is not kept on the node/,
 }
 
+/** Projects that exist to hold workflows the compiler refuses. */
+const REFUSES_ON_PURPOSE = ['packages/inspector-go/testdata/']
+
+const refused: string[] = []
+
 const collect = async () => {
   const seen = new Map<string, { origin: string; graph: Graph }>()
   const add = (origin: string, graphs: Graph[]) => {
@@ -33,7 +39,10 @@ const collect = async () => {
   for (const dir of trackedProjects()) {
     const origin = relative(REPO_ROOT, dir) || '.'
     try {
-      add(origin, dslGraphs(await inspectProject(dir)))
+      const inspected = await inspectProject(dir)
+      if (!REFUSES_ON_PURPOSE.some((p) => origin.startsWith(p)))
+        refused.push(...refusals(inspected).map((r) => `${origin}: ${r}`))
+      add(origin, dslGraphs(inspected))
     } catch (e) {
       throw new Error(`could not inspect ${origin}: ${(e as Error).message}`)
     }
@@ -78,6 +87,7 @@ const check = (results: RoundTripResult[]) => {
   )
   for (const r of unsupported) expect(r.detail).toMatch(UNSUPPORTED[r.name]!)
   expect(results.length).toBeGreaterThan(200)
+  expect(refused).toEqual([])
 }
 
 describe('a compiled DSL workflow written back as source compiles to the same graph', () => {

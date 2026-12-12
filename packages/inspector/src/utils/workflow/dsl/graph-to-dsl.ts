@@ -90,9 +90,29 @@ const SUPPORTED_FLOWS = new Set([
   'wireCall',
 ])
 
+type Kind = 'state' | 'step' | 'item'
+
+/** Names the generated source itself relies on; a workflow variable of one would shadow it. */
+const SHADOWED = new Set([
+  'workflow',
+  'scenario',
+  'virtualUsers',
+  'Promise',
+  'pikkuWorkflowFunc',
+  'pikkuScenario',
+  'WorkflowCancelledException',
+  'Error',
+  'String',
+  'Number',
+  'Boolean',
+  'Object',
+  'Math',
+  'JSON',
+])
+
 interface Scope {
   id: number
-  names: Set<string>
+  kinds: Map<string, Kind>
 }
 
 const isExprTree = (v: unknown): v is unknown[] => Array.isArray(v)
@@ -184,6 +204,33 @@ class Emitter {
     return `data${n}`
   }
 
+  private checkRefs(tree: unknown, params: ReadonlySet<string> = new Set()) {
+    if (!Array.isArray(tree)) return
+    if (tree[0] === 'lambda' && Array.isArray(tree[1])) {
+      this.checkRefs(tree[2], new Set([...params, ...(tree[1] as string[])]))
+      return
+    }
+    if (
+      (tree[0] === 'state' || tree[0] === 'step' || tree[0] === 'item') &&
+      typeof tree[1] === 'string'
+    ) {
+      const bound = params.has(tree[1]) ? 'item' : this.kindOf(tree[1])
+      if (bound !== undefined && bound !== tree[0]) {
+        throw new GraphToDslError(
+          `'${tree[1]}' is read as a ${tree[0]} but bound as a ${bound}, and both print as '${tree[1]}'`
+        )
+      }
+    }
+    for (const part of tree) this.checkRefs(part, params)
+  }
+
+  private printOptions() {
+    return {
+      dataName: this.dataName,
+      wireNames: this.graph.source === 'scenario' ? ['virtualUsers'] : [],
+    }
+  }
+
   private trackUses(tree: unknown): void {
     if (!Array.isArray(tree)) return
     if (
@@ -196,9 +243,10 @@ class Emitter {
   }
 
   private expr(tree: unknown, minPrec = 0): string {
+    this.checkRefs(tree)
     this.trackUses(tree)
     try {
-      return printExpression(tree, { dataName: this.dataName }, minPrec)
+      return printExpression(tree, this.printOptions(), minPrec)
     } catch (e) {
       if (e instanceof UnprintableExpressionError)
         throw new GraphToDslError(e.message)
@@ -207,9 +255,10 @@ class Emitter {
   }
 
   private lambda(tree: unknown): string {
+    this.checkRefs(tree)
     this.trackUses(tree)
     try {
-      return printLambda(tree, { dataName: this.dataName })
+      return printLambda(tree, this.printOptions())
     } catch (e) {
       if (e instanceof UnprintableExpressionError)
         throw new GraphToDslError(e.message)
@@ -217,21 +266,60 @@ class Emitter {
     }
   }
 
-  private isDeclared(name: string): boolean {
-    return this.scopes.some((s) => s.names.has(name))
+  private kindOf(name: string): Kind | undefined {
+    for (let i = this.scopes.length - 1; i >= 0; i--) {
+      const kind = this.scopes[i]!.kinds.get(name)
+      if (kind) return kind
+    }
+    return undefined
   }
+
+  private isDeclared(name: string): boolean {
+    return this.kindOf(name) !== undefined
+  }
+
+  /**
+   * A name the compiler first knows as a workflow variable becomes a step
+   * result once a step is assigned to it, and every read after that is a step
+   * read; the reverse, or a read of the other kind, prints the same name for a
+   * different value.
+   */
+  private requireKind(name: string, kind: Kind): void {
+    const bound = this.kindOf(name)
+    if (bound === undefined || bound === kind) return
+    if (bound === 'state' && kind === 'step') {
+      for (let i = this.scopes.length - 1; i >= 0; i--) {
+        if (this.scopes[i]!.kinds.has(name)) {
+          this.scopes[i]!.kinds.set(name, 'step')
+          return
+        }
+      }
+    }
+    throw new GraphToDslError(
+      `'${name}' is used as a ${kind} and bound as a ${bound} in one scope, and both print as '${name}'`
+    )
+  }
+
+  private defKinds = new Map<string, Kind>()
 
   private currentScope(): Scope {
     return this.scopes[this.scopes.length - 1]!
   }
 
-  private declare(name: string): void {
+  private declare(name: string, kind: Kind): void {
+    this.requireKind(name, kind)
     const scope = this.currentScope()
-    scope.names.add(name)
+    scope.kinds.set(name, kind)
+    if (!this.defKinds.has(name)) this.defKinds.set(name, kind)
     this.record(this.defScopes, name, scope.id)
   }
 
-  private assign(name: string): void {
+  private bindItem(name: string): void {
+    this.currentScope().kinds.set(name, 'item')
+  }
+
+  private assign(name: string, kind: Kind): void {
+    this.requireKind(name, kind)
     this.reassigned.add(name)
     this.use(name)
   }
@@ -251,9 +339,10 @@ class Emitter {
     const parent = this.scopes.length > 0 ? this.currentScope().id : undefined
     this.scopeParents.set(id, parent)
     if (noDeclaration) this.noDeclarationScopes.add(id)
-    const scope: Scope = { id, names: new Set() }
+    const scope: Scope = { id, kinds: new Map() }
     this.scopes.push(scope)
-    for (const name of this.hoistAt.get(id) ?? []) scope.names.add(name)
+    for (const name of this.hoistAt.get(id) ?? [])
+      scope.kinds.set(name, this.defKinds.get(name) ?? 'state')
     return scope
   }
 
@@ -349,8 +438,15 @@ class Emitter {
     this.pickDataName()
     this.moduleConstants = []
     const root = this.pushScope()
+    for (const name of this.takenNames) {
+      if (SHADOWED.has(name)) {
+        throw new GraphToDslError(
+          `'${name}' is a name the generated source uses, so a workflow variable of that name would shadow it`
+        )
+      }
+    }
     for (const name of Object.keys(this.graph.context ?? {}))
-      root.names.add(name)
+      root.kinds.set(name, 'state')
     const graph = this.graph
     if (graph.entryNodeIds.length > 1) {
       throw new GraphNotStructuredError(
@@ -476,10 +572,12 @@ class Emitter {
     stop: string | undefined,
     ind: number,
     depth: number,
-    noDeclaration = false
+    noDeclaration = false,
+    items: string[] = []
   ): WalkResult {
     const scope = this.pushScope(noDeclaration)
     try {
+      for (const item of items) this.bindItem(item)
       const walked = this.walk(start, stop, ind, depth)
       return {
         ...walked,
@@ -516,12 +614,20 @@ class Emitter {
         lines.push(...this.emitNode(node, ind, depth))
       } catch (e) {
         if (e instanceof GraphToDslError && e.nodeId === undefined) {
-          throw new GraphToDslError(e.message, nodeId)
+          throw e instanceof GraphNotStructuredError
+            ? new GraphNotStructuredError(e.message, nodeId)
+            : new GraphToDslError(e.message, nodeId)
         }
         throw e
       }
       terminal = TERMINAL_FLOWS.has(node.flow) || node.returns === true
       const next = node.next
+      if (node.returns === true && next !== undefined && next !== stop) {
+        throw new GraphNotStructuredError(
+          'it returns, and a step follows it that could never run',
+          cur
+        )
+      }
       if (next !== undefined && typeof next !== 'string') {
         throw new GraphNotStructuredError(
           'its next is not a single node id (a conditional or parallel edge)',
@@ -708,16 +814,25 @@ class Emitter {
       )
     }
     if (this.isDeclared(v)) {
-      this.assign(v)
+      this.assign(v, 'step')
       return `${v} = await ${call}`
     }
-    this.declare(v)
+    this.declare(v, 'step')
     return `${this.keywordFor(v)} ${v} = await ${call}`
   }
 
   private nameArg(node: Node, literal: unknown): string {
     const tree = node.stepNameExpr
     if (isExprTree(tree)) return this.expr(tree)
+    if (
+      typeof tree === 'string' &&
+      typeof literal === 'string' &&
+      tree !== literal
+    ) {
+      throw new GraphToDslError(
+        `its name expression ('${tree}') is not its name ('${literal}'), and the source can only say one`
+      )
+    }
     if (typeof literal === 'string') return quoteString(literal)
     if (typeof tree === 'string') return quoteString(tree)
     throw new GraphToDslError('it has no name')
@@ -743,6 +858,9 @@ class Emitter {
   }
 
   private sleepCall(node: Node): string {
+    if (!isExprTree(node.durationExpr) && node.duration === undefined) {
+      throw new GraphToDslError('a sleep has no duration')
+    }
     const duration = isExprTree(node.durationExpr)
       ? this.expr(node.durationExpr, 3)
       : this.printLiteral(node.duration)
@@ -793,7 +911,12 @@ class Emitter {
     const name = key.slice(hash + 1)
     const taken = new Set([...this.schemaImports.values()].map((s) => s.local))
     let local = name
-    for (let n = 2; taken.has(local); n++) local = `${name}${n}`
+    for (
+      let n = 2;
+      taken.has(local) || this.takenNames.has(local) || SHADOWED.has(local);
+      n++
+    )
+      local = `${name}${n}`
     const module =
       this.options.schemaImportPath?.({ key, file, name }) ?? `./${file}.js`
     this.schemaImports.set(key, { local, module, name })
@@ -804,6 +927,11 @@ class Emitter {
     const name = node.errorName
     if (typeof name !== 'string' || !isIdentifier(name)) {
       throw new GraphToDslError('a fail node needs an errorName')
+    }
+    if (this.takenNames.has(name) || (SHADOWED.has(name) && name !== 'Error')) {
+      throw new GraphToDslError(
+        `'${name}' is also a workflow variable, so it cannot be thrown as a class`
+      )
     }
     const module = this.options.errorImportPath?.(name)
     if (module !== undefined) this.errorImports.set(name, module)
@@ -825,10 +953,10 @@ class Emitter {
     }
     const text = this.requireExpr(node, 'expr')
     if (this.isDeclared(v)) {
-      this.assign(v)
+      this.assign(v, 'step')
       return [this.statement(ind, `${v} = ${text}`)]
     }
-    this.declare(v)
+    this.declare(v, 'step')
     return [this.statement(ind, `${this.keywordFor(v)} ${v} = ${text}`)]
   }
 
@@ -845,14 +973,23 @@ class Emitter {
     const pad = this.pad(ind)
     const declare = () => {
       if (this.isDeclared(v)) {
-        this.assign(v)
+        this.assign(v, 'state')
       } else {
         lines.push(`${pad}let ${v}`)
-        this.declare(v)
+        this.declare(v, 'state')
       }
     }
 
-    const assoc = printAssocAssignment(expr, v, { dataName: this.dataName })
+    let assoc: string | undefined
+    try {
+      this.checkRefs(expr)
+      this.trackUses(expr)
+      assoc = printAssocAssignment(expr, v, this.printOptions())
+    } catch (e) {
+      if (e instanceof UnprintableExpressionError)
+        throw new GraphToDslError(e.message)
+      throw e
+    }
     if (assoc !== undefined) {
       declare()
       lines.push(`${pad}${assoc}`)
@@ -863,13 +1000,13 @@ class Emitter {
     if (assignsWhole) {
       const text = this.expr(expr)
       if (this.isDeclared(v)) {
-        this.assign(v)
+        this.assign(v, 'state')
         lines.push(`${pad}${v} = ${text}`)
       } else if (depth === 0 && has(node, 'value')) {
         declare()
         lines.push(`${pad}${v} = ${text}`)
       } else {
-        this.declare(v)
+        this.declare(v, 'state')
         lines.push(`${pad}${this.keywordFor(v)} ${v} = ${text}`)
       }
       return lines
@@ -951,23 +1088,37 @@ class Emitter {
       entry !== undefined &&
       (entry === node.defaultEntry ||
         (node.defaultEntry === undefined && entry === node.next))
-    let i = 0
-    while (i < cases.length) {
-      const entry = cases[i]!.entry
-      let j = i
-      while (j < cases.length && cases[j]!.entry === entry) j++
-      const group = cases.slice(i, j)
+    const groups: Node[][] = []
+    for (const c of cases) {
+      const last = groups[groups.length - 1]
+      if (last && last[0]!.entry === c.entry) last.push(c)
+      else groups.push([c])
+    }
+    // A bare label falls into whatever follows it, so it is only the graph's
+    // jump to the default or the continuation when every clause after it is
+    // bare as well.
+    let trailingFrom = groups.length
+    while (trailingFrom > 0 && isTrailing(groups[trailingFrom - 1]![0]!.entry))
+      trailingFrom--
+    for (const [index, group] of groups.entries()) {
+      const entry = group[0]!.entry
       for (const c of group) {
         lines.push(`${pad}  case ${this.printLiteral(c.value)}:`)
       }
-      if (entry === undefined) {
+      if (
+        entry === undefined ||
+        (entry === node.next && index < trailingFrom)
+      ) {
         lines.push(`${pad}    break`)
+      } else if (isTrailing(entry) && index < trailingFrom) {
+        throw new GraphNotStructuredError(
+          'a case shares its body with the default but is followed by another case, so it cannot fall through to it'
+        )
       } else if (!isTrailing(entry)) {
         const body = this.block(entry, node.next, ind + 2, depth + 1, true)
         lines.push(...body.lines)
         if (!body.terminal) lines.push(`${pad}    break`)
       }
-      i = j
     }
     if (node.defaultEntry !== undefined) {
       lines.push(`${pad}  default:`)
@@ -997,7 +1148,14 @@ class Emitter {
     }
     lines.push(`${pad}} catch${binding} {`)
     lines.push(
-      ...this.block(node.catchEntry, undefined, ind + 1, depth + 1).lines
+      ...this.block(
+        node.catchEntry,
+        undefined,
+        ind + 1,
+        depth + 1,
+        false,
+        binding === '' ? [] : [node.errorVar]
+      ).lines
     )
     lines.push(`${pad}}`)
     return lines
@@ -1054,7 +1212,7 @@ class Emitter {
         'a destructured parallel result rebinds a declared name'
       )
     }
-    names.forEach((n) => this.declare(n))
+    names.forEach((n) => this.declare(n, 'step'))
     const keyword = names.some((n) => this.keywordFor(n) === 'let')
       ? 'let'
       : 'const'
@@ -1065,10 +1223,10 @@ class Emitter {
     if (!isIdentifier(name))
       throw new GraphToDslError(`'${name}' is not an identifier`)
     if (this.isDeclared(name)) {
-      this.assign(name)
+      this.assign(name, 'step')
       return `${name} = ${valueText}`
     }
-    this.declare(name)
+    this.declare(name, 'step')
     return `${this.keywordFor(name)} ${name} = ${valueText}`
   }
 
@@ -1093,6 +1251,61 @@ class Emitter {
     return this.requireExpr(node, 'sourceExpr')
   }
 
+  /** A parallel loop body is one step, or an if/switch whose arms are one step each. */
+  private checkParallelBody(node: Node): void {
+    for (const key of ['itemVar', 'indexVar']) {
+      if (node[key] !== undefined && !isIdentifier(node[key])) {
+        throw new GraphToDslError(
+          `the ${key} '${String(node[key])}' is not an identifier`
+        )
+      }
+    }
+    const first = this.nodes[node.childEntry]
+    if (!first) return
+    const steps: Node[] = []
+    const arms = (entries: unknown[]) => {
+      for (const id of entries) {
+        if (typeof id === 'string' && this.nodes[id])
+          steps.push(this.nodes[id]!)
+      }
+    }
+    if (first.flow === 'branch') {
+      arms([
+        ...(first.branches ?? []).map((b: Node) => b.entry),
+        first.elseEntry,
+      ])
+      if (first.next !== undefined) steps.push(first)
+    } else if (first.flow === 'switch') {
+      arms([
+        ...(first.cases ?? []).map((c: Node) => c.entry),
+        first.defaultEntry,
+      ])
+      if (first.next !== undefined) steps.push(first)
+    } else {
+      steps.push(first)
+    }
+    for (const step of steps) {
+      if (step.next !== undefined) {
+        throw new GraphToDslError(
+          'a parallel loop body runs only its first step, and this one has more after it',
+          step.nodeId
+        )
+      }
+    }
+    const bound = new Set(
+      steps.map((step) => step.outputVar).filter((v) => v !== undefined)
+    )
+    const expected = node.resultVar === undefined ? [] : [node.resultVar]
+    if (
+      bound.size !== expected.length ||
+      [...bound].some((v) => !expected.includes(v))
+    ) {
+      throw new GraphToDslError(
+        `the loop's resultVar (${String(node.resultVar)}) is not the name its step binds (${[...bound].join(', ') || 'none'})`
+      )
+    }
+  }
+
   private fanout(node: Node, ind: number, depth: number): string[] {
     const pad = this.pad(ind)
     const itemVar = node.itemVar
@@ -1101,7 +1314,14 @@ class Emitter {
     }
     const source = this.loopSource(node)
     if (node.mode === 'sequential') {
-      const body = this.block(node.childEntry, undefined, ind + 1, depth + 1)
+      const body = this.block(
+        node.childEntry,
+        undefined,
+        ind + 1,
+        depth + 1,
+        false,
+        [itemVar]
+      )
       return [
         `${pad}for (const ${itemVar} of ${source}) {`,
         ...body.lines,
@@ -1115,9 +1335,12 @@ class Emitter {
       typeof node.indexVar === 'string'
         ? `${itemVar}, ${node.indexVar}`
         : itemVar
+    this.checkParallelBody(node)
     const scope = this.pushScope()
     const inner: string[] = []
     try {
+      this.bindItem(itemVar)
+      if (typeof node.indexVar === 'string') this.bindItem(node.indexVar)
       inner.push(...this.hoistLines(scope, ind + 1))
       inner.push(
         ...this.walk(node.childEntry, undefined, ind + 1, depth + 1).lines

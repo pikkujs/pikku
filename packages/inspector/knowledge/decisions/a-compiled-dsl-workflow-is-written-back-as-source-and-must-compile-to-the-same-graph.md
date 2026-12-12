@@ -99,6 +99,24 @@ once these are dropped, each of which is source text or a hash of it:
 - `inline` steps (complex workflows) and hand-built or n8n graphs: the first
   is an error, the second falls back to `pikkuWorkflowGraph`.
 
+## Refusals for graphs that are not compiler output
+
+A hand-built or edited graph throws rather than print code that means something
+else: a switch label that would fall into a later case, one name bound in two
+namespaces (`state`, `step`, `item`, lambda parameters all print as a bare
+name), a name that shadows what the source relies on (`workflow`, `Promise`, the
+wrapper, the schema imports), a `wire` root other than a scenario's
+`virtualUsers`, a step name that differs from its name expression, a parallel
+loop body of more than one step or a `resultVar` its step does not bind, a sleep
+with no duration, and a step after a `return`. A workflow variable a step result
+is later assigned to (`let x = false` then `x = await workflow.do(…)`) is the one
+name the compiler legitimately reads as `state` and then as `step`.
+
+The generated source is meant to be recompiled, not run natively: the
+expression evaluator and JavaScript differ on `?.b.includes` of an undefined
+value, `__proto__` keys in an object literal, and `v++` or `push` on a value
+that is not a number or array or is aliased.
+
 ## Found by it
 
 A `const` context variable with a scalar literal (`const n = 5`) is recorded as

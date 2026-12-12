@@ -14,6 +14,8 @@ export class UnprintableExpressionError extends Error {
 export interface PrintExpressionOptions {
   /** The name the workflow's input parameter is printed as. */
   dataName: string
+  /** The `["wire", prop]` roots this source may print: only a scenario's `virtualUsers`. */
+  wireNames?: readonly string[]
 }
 
 const IDENTIFIER = /^[A-Za-z_$][A-Za-z0-9_$]*$/
@@ -56,7 +58,18 @@ const REFS = new Set(['data', 'state', 'step', 'item', 'wire'])
 
 const isNode = (v: unknown): v is unknown[] => Array.isArray(v)
 
-export const isIdentifier = (name: string): boolean => IDENTIFIER.test(name)
+const RESERVED = new Set(
+  (
+    'break case catch class const continue debugger default delete do else enum export extends ' +
+    'false finally for function if import in instanceof new null return super switch this throw ' +
+    'true try typeof var void while with yield let static implements interface package private ' +
+    'protected public await async undefined arguments eval of'
+  ).split(' ')
+)
+
+/** A name a variable, workflow or parameter can have in the source. */
+export const isIdentifier = (name: string): boolean =>
+  IDENTIFIER.test(name) && !RESERVED.has(name)
 
 export const quoteString = (value: string): string => {
   const singles = value.split("'").length - 1
@@ -125,7 +138,7 @@ export const printJsonValue = (value: unknown): string => {
 }
 
 const requireName = (name: unknown, what: string): string => {
-  if (typeof name !== 'string' || !IDENTIFIER.test(name)) {
+  if (typeof name !== 'string' || !isIdentifier(name)) {
     throw new UnprintableExpressionError(
       `${what} '${String(name)}' is not a valid identifier`
     )
@@ -199,6 +212,11 @@ const print = (tree: unknown, options: PrintExpressionOptions): Printed => {
       path = args
     } else {
       root = requireName(args[0], `the ${op} name`)
+      if (op === 'wire' && !options.wireNames?.includes(root)) {
+        throw new UnprintableExpressionError(
+          `the wire property '${root}' has no source form here`
+        )
+      }
       path = args.slice(1)
     }
     return {
@@ -289,11 +307,12 @@ const print = (tree: unknown, options: PrintExpressionOptions): Printed => {
       const [key, value] = entry
       if (key === '...') return `...${sub(value, PREC.ternary)}`
       const valueText = sub(value, PREC.ternary)
-      if (
-        typeof key === 'string' &&
-        IDENTIFIER.test(key) &&
-        valueText === key
-      ) {
+      const namesItself =
+        isNode(value) &&
+        value.length === 2 &&
+        (value[0] === 'state' || value[0] === 'step' || value[0] === 'item') &&
+        value[1] === key
+      if (typeof key === 'string' && isIdentifier(key) && namesItself) {
         return key
       }
       return `${printPropertyKey(String(key))}: ${valueText}`
@@ -303,7 +322,12 @@ const print = (tree: unknown, options: PrintExpressionOptions): Printed => {
 
   if (op === 'call') {
     const [method, target, ...rest] = args
-    const name = requireName(method, 'the method')
+    if (typeof method !== 'string' || !IDENTIFIER.test(method)) {
+      throw new UnprintableExpressionError(
+        `the method '${String(method)}' is not a name`
+      )
+    }
+    const name = method
     const targetText = sub(target, PREC.member)
     const targetParens =
       typeof target === 'number' && !isNegativeLiteral(target)
