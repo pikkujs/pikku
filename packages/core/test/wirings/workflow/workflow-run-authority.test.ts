@@ -1,9 +1,8 @@
-import { describe, test } from 'node:test'
+import { afterEach, beforeEach, describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 
 import { InMemoryWorkflowService } from '../../../src/wirings/workflow/in-memory-workflow-service.js'
 import { pikkuState } from '../../../src/pikku-state.js'
-import { runWorkflowGraph } from '../../../src/wirings/workflow/graph/graph-runner.js'
 import { assertWorkflowRunOwner } from '../../../src/wirings/workflow/workflow-run-ownership.js'
 import { WorkflowStepFunctionMismatchError } from '../../../src/wirings/workflow/workflow-errors.js'
 import { ForbiddenError } from '../../../src/errors/errors.js'
@@ -38,22 +37,29 @@ describe('a graph run starts at an entry node the graph declared', () => {
     },
   }
 
+  beforeEach(() => {
+    pikkuState(null, 'workflows', 'meta')['payout'] = meta as any
+  })
+  afterEach(() => {
+    delete pikkuState(null, 'workflows', 'meta')['payout']
+  })
+
+  const start = (ws: InMemoryWorkflowService, startNode: string) =>
+    ws.startWorkflow(
+      'payout',
+      {},
+      { type: 'test' },
+      { rpcWithWire: async () => ({}) } as any,
+      { inline: true, startNode }
+    )
+
   test('a startNode outside entryNodeIds is rejected', async () => {
     seedSingletons()
     const ws = new InMemoryWorkflowService()
 
     await assert.rejects(
-      runWorkflowGraph(
-        ws,
-        'payout',
-        {},
-        { rpcWithWire: async () => ({}) },
-        true,
-        'transfer',
-        undefined,
-        meta
-      ),
-      /'transfer' is not an entry node/
+      start(ws, 'transfer'),
+      /'transfer' is not a declared entry node/
     )
   })
 
@@ -61,16 +67,7 @@ describe('a graph run starts at an entry node the graph declared', () => {
     seedSingletons()
     const ws = new InMemoryWorkflowService()
 
-    const { runId } = await runWorkflowGraph(
-      ws,
-      'payout',
-      {},
-      { rpcWithWire: async () => ({}) },
-      true,
-      'validate',
-      undefined,
-      meta
-    )
+    const { runId } = await start(ws, 'validate')
 
     assert.ok(runId, 'the graph ran from the entry node it declared')
   })

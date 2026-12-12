@@ -6,7 +6,6 @@ import { pikkuState, resetPikkuState } from '../../../src/pikku-state.js'
 import { addFunction } from '../../../src/function/function-runner.js'
 import { ContextAwareRPCService } from '../../../src/wirings/rpc/rpc-runner.js'
 import { addWorkflow } from '../../../src/wirings/workflow/dsl/workflow-runner.js'
-import { runWorkflowGraph } from '../../../src/wirings/workflow/graph/graph-runner.js'
 
 /**
  * No fake rpc here: steps go through the real RPC service into the real
@@ -146,12 +145,12 @@ describe('compensation end to end — declared on the function, run by the engin
     } as any
 
     const ws = new InMemoryWorkflowService()
-    const { runId } = await runWorkflowGraph(
-      ws,
+    const { runId } = await ws.startWorkflow(
       'fulfil',
       {},
+      { type: 'test' },
       realRpc() as any,
-      true
+      { inline: true }
     )
 
     assert.equal((await ws.getRun(runId))!.status, 'compensated')
