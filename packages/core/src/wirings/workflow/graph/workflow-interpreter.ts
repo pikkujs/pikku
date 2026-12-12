@@ -2,6 +2,7 @@ import type {
   PikkuWorkflowWire,
   WorkflowApprovalOptions,
 } from '../dsl/workflow-dsl.types.js'
+import { getWireExtension } from '../workflow-wire-extension.js'
 import { getWorkflowApprovalSchema } from '../workflow-approval-schemas.js'
 import { WorkflowCancelledException } from '../workflow-errors.js'
 import {
@@ -28,6 +29,8 @@ type Nodes = Record<string, Node>
 
 export type CompiledWorkflow = {
   name: string
+  /** The wire methods the graph calls, as its compiler recorded them. */
+  wireMethods?: string[]
   nodes?: Nodes
   entryNodeIds?: string[]
   context?: Record<string, { default?: unknown }>
@@ -68,9 +71,15 @@ const validateLambda = (tree: unknown): void => {
  * arguments are expression trees; one may be a lambda (a predicate the method
  * calls back), which is an expression too and never code.
  */
-const validateWireCall = (node: Node): void => {
-  if (typeof node.method !== 'string' || FORBIDDEN_METHODS.has(node.method)) {
-    throw new Error(`Workflow expression: wire method '${node.method}'`)
+const validateWireCall = (workflow: CompiledWorkflow, node: Node): void => {
+  if (
+    typeof node.method !== 'string' ||
+    FORBIDDEN_METHODS.has(node.method) ||
+    !workflow.wireMethods?.includes(node.method)
+  ) {
+    throw new Error(
+      `Workflow '${workflow.name}' calls the wire method '${String(node.method)}', which it does not declare among its wire methods`
+    )
   }
   for (const arg of node.args ?? []) {
     if (Array.isArray(arg) && arg[0] === 'lambda') validateLambda(arg)
@@ -78,6 +87,27 @@ const validateWireCall = (node: Node): void => {
   }
   if (node.options !== undefined) validateExpression(node.options)
 }
+
+/** Every node kind the interpreter runs: a graph with another is not one it can run. */
+export const INTERPRETER_FLOWS = new Set([
+  'set',
+  'filter',
+  'arrayPredicate',
+  'branch',
+  'switch',
+  'fanout',
+  'parallel',
+  'sleep',
+  'suspend',
+  'milestone',
+  'approval',
+  'waitFor',
+  'try',
+  'return',
+  'cancel',
+  'fail',
+  'wireCall',
+])
 
 const FORBIDDEN_METHODS = new Set(['__proto__', 'constructor', 'prototype'])
 
@@ -94,7 +124,7 @@ const validateGraph = (workflow: CompiledWorkflow): Nodes => {
     for (const b of node.branches ?? []) validateExpression(b.conditionExpr)
     for (const a of node.after ?? []) validateExpression(a.expr)
     if (node.untilExpr !== undefined) validateLambda(node.untilExpr)
-    if (node.flow === 'wireCall') validateWireCall(node)
+    if (node.flow === 'wireCall') validateWireCall(workflow, node)
   }
   validated.add(nodes)
   return nodes
@@ -124,6 +154,7 @@ export const runCompiledWorkflow = async (
     step,
     item,
     wire,
+    wireReadable: getWireExtension(wire)?.readable,
   })
   const ev = (tree: unknown, item: Record<string, unknown>) =>
     evaluateExpression(tree, scopeFor(item))
@@ -134,8 +165,15 @@ export const runCompiledWorkflow = async (
 
   /** The run's wire extension adds methods to the wire; a graph may call them by name. */
   const callWire = async (node: Node, item: Record<string, unknown>) => {
-    const method = (wire as unknown as Record<string, unknown>)[node.method]
-    if (typeof method !== 'function') {
+    // Three gates: the graph declared the method (validateGraph), the run's
+    // extension declared it, and the wire holds it as its own function.
+    const method = Object.prototype.hasOwnProperty.call(wire, node.method)
+      ? (wire as unknown as Record<string, unknown>)[node.method]
+      : undefined
+    if (
+      !getWireExtension(wire)?.methods.includes(node.method) ||
+      typeof method !== 'function'
+    ) {
       throw new Error(
         `Workflow '${workflow.name}' calls the wire method '${node.method}'${node.stepName ? ` at step '${node.stepName}'` : ''}, which this run's wire does not have`
       )

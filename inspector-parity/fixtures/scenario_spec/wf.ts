@@ -137,3 +137,27 @@ export const duplicateExpectName = pikkuScenario({
     await scenario.expectError('refuses', 'rpcB', {}, { virtualUser: virtualUsers.shopper })
   },
 })
+
+// A parallel loop or list holds only steps: an assertion, a scheduled task or a context write is refused.
+export const parallelExpectError = pikkuScenario({
+  func: async (_services: any, data: any, { scenario, virtualUsers }: any) => {
+    await Promise.all(data.items.map(async (x: any) => {
+      await scenario.expectError('parallel refuses', 'rpcA', { x }, { virtualUser: virtualUsers.shopper })
+    }))
+  },
+})
+export const parallelScheduledTask = pikkuScenario({
+  func: async (_services: any, data: any, { scenario }: any) => {
+    await Promise.all(data.items.map(async (x: any) => {
+      await scenario.runScheduledTask('sweep')
+    }))
+  },
+})
+export const parallelListExpect = pikkuScenario({
+  func: async (_services: any, _data: any, { scenario, virtualUsers }: any) => {
+    await Promise.all([
+      scenario.expectError('listed refuses', 'rpcA', {}, { virtualUser: virtualUsers.shopper }),
+      scenario.do('listed reads', 'rpcB', {}, { virtualUser: virtualUsers.shopper }),
+    ])
+  },
+})

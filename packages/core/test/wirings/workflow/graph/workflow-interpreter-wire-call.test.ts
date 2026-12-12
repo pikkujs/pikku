@@ -2,6 +2,7 @@ import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 
 import { runCompiledWorkflow } from '../../../../src/wirings/workflow/graph/workflow-interpreter.js'
+import { declareWireExtension } from '../../../../src/wirings/workflow/workflow-wire-extension.js'
 import { resolveVersionFallback } from '../../../../src/wirings/workflow/workflow-version-fallback.js'
 import {
   evaluateExpression,
@@ -21,11 +22,16 @@ const extendedWire = (extra: Record<string, unknown> = {}) => {
     },
     ...extra,
   }
+  declareWireExtension(wire, {
+    methods: ['extend', 'second'],
+    readable: ['virtualUsers'],
+  })
   return { wire, calls }
 }
 
 const one = (node: Record<string, unknown>) => ({
   name: 'wf',
+  wireMethods: ['extend', 'second', 'missing', 'constructor'],
   nodes: { n: { nodeId: 'n', flow: 'wireCall', method: 'extend', ...node } },
   entryNodeIds: ['n'],
 })
@@ -80,7 +86,7 @@ describe('a wireCall node', () => {
     }
     assert.equal(
       await runCompiledWorkflow(
-        { name: 'wf', nodes, entryNodeIds: ['a'] },
+        { name: 'wf', wireMethods: ['extend'], nodes, entryNodeIds: ['a'] },
         {},
         wire
       ),
@@ -160,6 +166,126 @@ describe('a wireCall node', () => {
     assert.equal(await runCompiledWorkflow(workflow, {}, wire), 's')
     delete wire.virtualUsers
     await assert.rejects(runCompiledWorkflow(workflow, {}, wire), /needs admin/)
+  })
+})
+
+describe('a wireCall is held to what was declared', () => {
+  test('a graph that does not list the method among its wire methods is refused', async () => {
+    const { wire, calls } = extendedWire()
+    const graph = one({ args: [] })
+    delete (graph as any).wireMethods
+    await assert.rejects(
+      runCompiledWorkflow(graph, {}, wire),
+      /does not declare among its wire methods/
+    )
+    assert.deepEqual(calls, [])
+  })
+
+  test('a method the run extension did not declare is refused, even one the wire has', async () => {
+    const { wire } = extendedWire({ getRun: async () => 'run' })
+    await assert.rejects(
+      runCompiledWorkflow(
+        { ...one({ method: 'getRun', args: [] }), wireMethods: ['getRun'] },
+        {},
+        wire
+      ),
+      /which this run's wire does not have/
+    )
+  })
+
+  test('a wire with no extension declared provides no methods at all', async () => {
+    const wire: any = { runId: 'r', extend: async () => 1 }
+    await assert.rejects(
+      runCompiledWorkflow(one({ args: [] }), {}, wire),
+      /which this run's wire does not have/
+    )
+  })
+
+  test("only the wire's own functions are called, never an inherited or prototype one", async () => {
+    const { wire } = extendedWire()
+    declareWireExtension(wire, { methods: ['__defineGetter__', 'toString'] })
+    for (const method of ['__defineGetter__', 'toString']) {
+      await assert.rejects(
+        runCompiledWorkflow(
+          { ...one({ method, args: [] }), wireMethods: [method] },
+          {},
+          wire
+        ),
+        /which this run's wire does not have/
+      )
+    }
+  })
+
+  test('the wire root reads only properties the extension declared readable, and never a function', async () => {
+    const { wire } = extendedWire({
+      virtualUsers: { a: 1, run: () => 1 },
+      secret: { token: 'x' },
+      getRun: () => 1,
+    })
+    const read = (tree: unknown) =>
+      runCompiledWorkflow(
+        {
+          name: 'wf',
+          nodes: { r: { nodeId: 'r', flow: 'return', outputExpr: tree } },
+          entryNodeIds: ['r'],
+        },
+        {},
+        wire
+      )
+    assert.equal(await read(['wire', 'virtualUsers', 'a']), 1)
+    await assert.rejects(
+      read(['wire', 'secret', 'token']),
+      /'secret' is not readable/
+    )
+    await assert.rejects(read(['wire', 'getRun']), /'getRun' is not readable/)
+    await assert.rejects(
+      read(['wire', 'virtualUsers', 'run']),
+      /is not a value/
+    )
+  })
+
+  test('a lambda callback gets its own evaluation budget on every call', async () => {
+    let result = false
+    const { wire } = extendedWire({
+      extend: async (predicate: (o: unknown) => boolean) => {
+        // Far more calls than one evaluation's budget would allow in total.
+        for (let i = 0; i < 100_000; i++) {
+          result = predicate({ done: i === 99_999 })
+        }
+      },
+    })
+    const heavy = [
+      '&&',
+      ['&&', ['&&', ['item', 'o', 'done'], true], true],
+      ['&&', ['&&', true, true], ['arr', 1, 2, 3, 4, 5, 6, 7, 8, 9]],
+    ]
+    await runCompiledWorkflow(
+      one({ args: [['lambda', ['o'], heavy]] }),
+      {},
+      wire
+    )
+    assert.ok(result)
+  })
+
+  test("a return flag makes the call's result the workflow output", async () => {
+    const { wire } = extendedWire()
+    const nodes = {
+      a: {
+        nodeId: 'a',
+        flow: 'wireCall',
+        method: 'extend',
+        args: [1, 2, 3],
+        returns: true,
+      },
+    }
+    assert.deepEqual(
+      await runCompiledWorkflow(
+        { name: 'wf', wireMethods: ['extend'], nodes, entryNodeIds: ['a'] },
+        {},
+        wire
+      ),
+      { echoed: 3 }
+    )
   })
 })
 
@@ -258,6 +384,18 @@ describe('a run whose definition changed', () => {
       assert.equal(resumed, undefined)
       assert.equal((statuses[0]![3] as any).code, 'VERSION_CONFLICT')
       assert.match((statuses[0]![3] as any).message, /calls wire methods/)
+    }
+  })
+
+  test('fails for a scenario source, and for node kinds this interpreter does not run', async () => {
+    const olderMeta = { nodes: { n: { flow: 'expectError' } } }
+    for (const [graph, current] of [
+      [{ nodes: {} }, { source: 'scenario' }],
+      [olderMeta, {}],
+    ] as const) {
+      const { resumed, statuses } = await failed(graph, current as any)
+      assert.equal(resumed, undefined)
+      assert.equal((statuses[0]![3] as any).code, 'VERSION_CONFLICT')
     }
   })
 

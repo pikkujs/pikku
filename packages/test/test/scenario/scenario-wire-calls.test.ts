@@ -12,6 +12,7 @@ import {
 } from '../../src/scenario/pikku-scenario-service.js'
 import type { InMemoryWorkflowService } from '@pikku/core/services/in-memory-workflow'
 import { pikkuState, resetPikkuState } from '@pikku/core/state'
+import { wireScheduler } from '@pikku/core/scheduler'
 import type { VirtualUserClient } from '@pikku/core/services'
 
 const noopLogger = { error() {}, info() {}, warn() {}, debug() {} }
@@ -49,6 +50,7 @@ const start = async (virtualUsers?: Record<string, VirtualUserClient>) => {
     type: 'test',
   } as any)
   ws.registerInlineRun(runId)
+  pikkuState(null, 'workflows', 'meta')['scn'] = { source: 'scenario' } as any
   if (virtualUsers) {
     await scenarioService.attachRunContext(
       runId,
@@ -243,5 +245,104 @@ describe('a compiled scenario writes the context', () => {
     const context: Record<string, unknown> = { order: {} }
     writeContext(context, ['order', 'id'], 'o1')
     assert.deepEqual(context, { order: { id: 'o1' } })
+  })
+})
+
+describe("the scenario API belongs to a scenario's wire", () => {
+  beforeEach(() => resetPikkuState())
+
+  test('a scenario wire declares its wire methods and the one property a graph may read', async () => {
+    const { scenarioService } = createScenarioRunner()
+    const declared = scenarioService.decorateWorkflowWire({} as any, {
+      name: 'scn',
+      runId: 'r1',
+      rpcService: {},
+      workflowMeta: { source: 'scenario' },
+    })
+    assert.deepEqual(declared?.readable, ['virtualUsers'])
+    assert.deepEqual([...(declared?.methods ?? [])].sort(), [
+      'do',
+      'expectError',
+      'expectEventually',
+      'expectScore',
+      'expectService',
+      'given',
+      'runScheduledTask',
+      'setContext',
+      'then',
+      'when',
+    ])
+  })
+
+  test("a plain workflow's wire gets none of it", async () => {
+    pikkuState(null, 'package', 'singletonServices', {
+      logger: noopLogger,
+    } as any)
+    const { workflowService } = createScenarioRunner()
+    const ws = workflowService as InMemoryWorkflowService
+    const runId = await ws.createRun('plain', {}, true, 'hash', {
+      type: 'test',
+    } as any)
+    ws.registerInlineRun(runId)
+    pikkuState(null, 'workflows', 'meta')['plain'] = { source: 'dsl' } as any
+    const wire: any = ws.createWorkflowWire('plain', runId, {} as any)
+    for (const method of [
+      'expectError',
+      'setContext',
+      'runScheduledTask',
+      'given',
+      'virtualUsers',
+    ]) {
+      assert.equal(method in wire, false, method)
+    }
+  })
+
+  test('a context path through __proto__, constructor or prototype is refused', () => {
+    for (const key of ['__proto__', 'constructor', 'prototype']) {
+      assert.throws(
+        () => writeContext({}, [key, 'polluted'], 1),
+        /is not allowed/
+      )
+    }
+    assert.equal(({} as any).polluted, undefined)
+  })
+})
+
+describe('runScheduledTask is one recorded step', () => {
+  beforeEach(() => resetPikkuState())
+
+  test('a resumed run replays it instead of firing the task again', async () => {
+    let fired = 0
+    pikkuState(null, 'scheduler', 'meta')['sweep'] = {
+      pikkuFuncId: 'scheduler_sweep',
+      name: 'sweep',
+      schedule: '0 0 * * *',
+    }
+    pikkuState(null, 'function', 'meta')['scheduler_sweep'] = {
+      pikkuFuncId: 'scheduler_sweep',
+      inputSchemaName: null,
+      outputSchemaName: null,
+      sessionless: true,
+    }
+    wireScheduler({
+      name: 'sweep',
+      schedule: '0 0 * * *',
+      func: {
+        func: async () => {
+          fired++
+        },
+        auth: false,
+      },
+    } as any)
+
+    const { wire, ws, runId } = await start({})
+    await wire.runScheduledTask('sweep')
+    assert.equal(fired, 1)
+
+    // A resumed pass starts a fresh replay of the same run and replays.
+    await (ws as any).beginReplay(runId)
+    const resumed: any = ws.createWorkflowWire('scn', runId, {} as any)
+    await resumed.runScheduledTask('sweep')
+    assert.equal(fired, 1)
   })
 })

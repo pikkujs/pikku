@@ -40,10 +40,16 @@ Core knows one node for all of it, and nothing about scenarios:
 ```
 
 The interpreter evaluates `args` (and `options`, appended last) with the
-ordinary expression evaluator and calls `wire[method](...)`. An argument may be a
+ordinary expression evaluator and calls `wire[method](...)`, binding the result
+to `outputVar` or, with `returns`, making it the workflow's output. An argument may be a
 lambda expression, which becomes a function the method calls back
-(`expectEventually`'s predicate). A wire without the method fails the run naming
-the method and the workflow. That is all core does; what a method means lives in
+(`expectEventually`'s predicate). Three gates decide whether a method may be called: the graph lists it in its
+`wireMethods`, the run extension declared it when it decorated the wire
+(`decorateWorkflowWire` returns `{ methods, readable }`), and the wire holds it
+as its own function. A plain workflow's wire is never decorated, and a graph that
+names `getRun` or `__defineGetter__` fails. The `["wire", prop, …]` root reads
+only the properties the extension declared `readable`, and never a function.
+Each call of a lambda argument is its own evaluation with its own budget. That is all core does; what a method means lives in
 the run's wire extension, which for scenarios is `@pikku/test`.
 
 - **Allowlist.** Only the scenario API compiles to a `wireCall`: `do`, `given`,
@@ -64,9 +70,14 @@ the run's wire extension, which for scenarios is `@pikku/test`.
 - **A guard** (`if (!virtualUsers?.shopper) throw …`) compiles to an ordinary
   branch reading the root `["wire","virtualUsers", …]`, a generic read of a
   property of the run's wire that the scenario runtime exposes.
-- A run whose graph has `wireCall` nodes cannot resume on another version of its
+- `runScheduledTask` is one recorded step, so a resumed run replays it instead of
+  firing the task again; `setContext` is an in-memory write that a replay
+  re-applies from the same memoised results. A context path through
+  `__proto__`, `constructor` or `prototype` is refused.
+- A run whose graph has `wireCall` nodes, a `scenario` source or node kinds the
+  interpreter does not run (an older compiler's graph) cannot resume on another version of its
   definition (`VERSION_CONFLICT`): the pass that resumes a version has no run
-  extension to provide the methods. This keys off the nodes, not the source.
+  extension to provide the methods. This keys off the nodes, with the one existing `scenario` source value as well.
 - Options of every scenario call must be an object literal with the keys that
   call takes; an unknown key, a spread or a computed key is refused rather than
   dropped.

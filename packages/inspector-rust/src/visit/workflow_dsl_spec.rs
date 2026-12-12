@@ -941,6 +941,7 @@ pub(super) fn scenario_reason(reason: &str) -> String {
             "Use pikkuWorkflowComplexFunc for a control-flow/counting loop, or iterate over a real input array.",
             "Iterate over a real input array.",
         ),
+        ("Use pikkuWorkflowComplexFunc for work that is not a flat list of steps.", "Move other work into a pikkuScenarioStep."),
         (REPLAY_HINT, " Move it into a pikkuScenarioStep and call it with scenario.given/when/then."),
     ]
     .iter()

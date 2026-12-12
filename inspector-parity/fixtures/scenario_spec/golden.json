@@ -162,6 +162,27 @@
      "path": "<root>/wf.ts",
      "exportedName": "duplicateExpectName"
     }
+   ],
+   [
+    "parallelExpectError",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "parallelExpectError"
+    }
+   ],
+   [
+    "parallelScheduledTask",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "parallelScheduledTask"
+    }
+   ],
+   [
+    "parallelListExpect",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "parallelListExpect"
+    }
    ]
   ],
   "graphMeta": {},
@@ -285,6 +306,21 @@
    "level": "critical",
    "code": "PKU679",
    "message": "Scenario 'duplicateExpectName' could not be compiled to a graph, so it cannot run:\n- step name 'refuses' is used by more than one step (line 136 and line 137); step names must be unique"
+  },
+  {
+   "level": "critical",
+   "code": "PKU679",
+   "message": "Scenario 'parallelExpectError' could not be compiled to a graph, so it cannot run:\n- The parallel fanout 'Promise.all(data.items.map(async (x: any) => {\n      await s' could not be expressed in a DSL workflow, so it would be silently dropped from the graph: the map callback contains no 'workflow.do' call the DSL can model. Move other work into a pikkuScenarioStep."
+  },
+  {
+   "level": "critical",
+   "code": "PKU679",
+   "message": "Scenario 'parallelScheduledTask' could not be compiled to a graph, so it cannot run:\n- The parallel fanout 'Promise.all(data.items.map(async (x: any) => {\n      await s' could not be expressed in a DSL workflow, so it would be silently dropped from the graph: the map callback contains no 'workflow.do' call the DSL can model. Move other work into a pikkuScenarioStep."
+  },
+  {
+   "level": "critical",
+   "code": "PKU679",
+   "message": "Scenario 'parallelListExpect' could not be compiled to a graph, so it cannot run:\n- The Promise.all member 'scenario.expectError('listed refuses', 'rpcA', {}, { virtual' is not represented in the workflow graph, so it would be silently dropped. A Promise.all list may only hold workflow.do steps."
   }
  ]
 }

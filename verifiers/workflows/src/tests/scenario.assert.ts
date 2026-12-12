@@ -470,6 +470,30 @@ describe('a compiled scenario makes the wire calls its graph says', () => {
     )
   })
 
+  test("a returned call is the scenario's output, as it is when the body runs", async () => {
+    const customer = scripted('customer')
+    const { workflowService } = createScenarioRunner()
+    const singletonServices = await createSingletonServices(
+      await createConfig(),
+      { workflowService }
+    )
+    const rpc = rpcService.getContextRPCService(
+      singletonServices as any,
+      {},
+      false
+    )
+    const { runId } = await workflowService.startWorkflow(
+      'returnsCallScenario',
+      { orderId: 'order-3' },
+      { type: 'test' },
+      rpc,
+      { virtualUsers: { customer } }
+    )
+    const run = await workflowService.getRun(runId)
+    assert.equal(run?.status, 'completed', `run failed: ${run?.error}`)
+    assert.equal((run?.output as any)?.id, 'order-3')
+  })
+
   test('a scenario whose virtual user is missing fails at its guard, before any call', async () => {
     const customer = scripted('customer')
     const { workflowService } = createScenarioRunner()

@@ -326,12 +326,6 @@
       "stepName": "refuses a bad sku",
       "virtualUser": "shopper",
       "rpcName": "placeOrder",
-      "inputs": {
-       "sku": {
-        "from": "literal",
-        "value": ""
-       }
-      },
       "outputVar": "message",
       "wireCall": {
        "method": "expectError",
@@ -363,7 +357,6 @@
       "type": "expectService",
       "stepName": "sends the email",
       "virtualUser": "admin",
-      "serviceMethod": "emailService.send",
       "wireCall": {
        "method": "expectService",
        "args": [
@@ -397,7 +390,6 @@
       "type": "expectScore",
       "stepName": "answers briefly",
       "virtualUser": "support",
-      "scorer": "brevity",
       "outputVar": "grade",
       "wireCall": {
        "method": "expectScore",
@@ -438,9 +430,6 @@
      },
      {
       "type": "scenarioContext",
-      "path": [
-       "orderId"
-      ],
       "wireCall": {
        "method": "setContext",
        "args": [
@@ -890,7 +879,6 @@
       "type": "expectService",
       "stepName": "never emails",
       "virtualUser": "admin",
-      "serviceMethod": "emailService.send",
       "wireCall": {
        "method": "expectService",
        "args": [
@@ -918,7 +906,6 @@
       "type": "expectScore",
       "stepName": "is graded low",
       "virtualUser": "admin",
-      "scorer": "brevity",
       "wireCall": {
        "method": "expectScore",
        "args": [
@@ -968,6 +955,147 @@
      "expectScore",
      "expectService"
     ]
+   },
+   "returnsADo": {
+    "pikkuFuncId": "returnsADo",
+    "name": "returnsADo",
+    "steps": [
+     {
+      "type": "rpc",
+      "stepName": "reads",
+      "stepNameExpr": "reads",
+      "rpcName": "getOrder",
+      "inputs": {
+       "id": {
+        "from": "input",
+        "path": "id"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "id",
+        [
+         "data",
+         "id"
+        ]
+       ]
+      ],
+      "virtualUser": "shopper",
+      "wireCall": {
+       "method": "do",
+       "args": [
+        "reads",
+        "getOrder",
+        [
+         "obj",
+         [
+          "id",
+          [
+           "data",
+           "id"
+          ]
+         ]
+        ]
+       ],
+       "options": [
+        "obj",
+        [
+         "virtualUser",
+         "shopper"
+        ]
+       ]
+      },
+      "returns": true
+     }
+    ],
+    "dsl": false,
+    "expose": null,
+    "auth": null,
+    "scenario": true,
+    "virtualUsers": [
+     "shopper"
+    ],
+    "wireMethods": [
+     "do"
+    ]
+   },
+   "returnsEventually": {
+    "pikkuFuncId": "returnsEventually",
+    "name": "returnsEventually",
+    "steps": [
+     {
+      "type": "rpc",
+      "stepName": "settles",
+      "stepNameExpr": "settles",
+      "rpcName": "getOrder",
+      "inputs": {
+       "id": {
+        "from": "input",
+        "path": "id"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "id",
+        [
+         "data",
+         "id"
+        ]
+       ]
+      ],
+      "virtualUser": "shopper",
+      "expectEventually": true,
+      "wireCall": {
+       "method": "expectEventually",
+       "args": [
+        "settles",
+        "getOrder",
+        [
+         "obj",
+         [
+          "id",
+          [
+           "data",
+           "id"
+          ]
+         ]
+        ],
+        [
+         "lambda",
+         [
+          "o"
+         ],
+         [
+          "item",
+          "o",
+          "done"
+         ]
+        ]
+       ],
+       "options": [
+        "obj",
+        [
+         "virtualUser",
+         "shopper"
+        ]
+       ]
+      },
+      "returns": true
+     }
+    ],
+    "dsl": false,
+    "expose": null,
+    "auth": null,
+    "scenario": true,
+    "asserts": true,
+    "virtualUsers": [
+     "shopper"
+    ],
+    "wireMethods": [
+     "expectEventually"
+    ]
    }
   },
   "files": [
@@ -990,6 +1118,20 @@
     {
      "path": "<root>/wf.ts",
      "exportedName": "falsyOptions"
+    }
+   ],
+   [
+    "returnsADo",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "returnsADo"
+    }
+   ],
+   [
+    "returnsEventually",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "returnsEventually"
     }
    ]
   ],
@@ -1788,6 +1930,109 @@
      "starts"
     ],
     "graphHash": "686fec82b3af"
+   },
+   "returnsADo": {
+    "name": "returnsADo",
+    "pikkuFuncId": "returnsADo",
+    "source": "scenario",
+    "scenario": true,
+    "virtualUsers": [
+     "shopper"
+    ],
+    "wireMethods": [
+     "do"
+    ],
+    "nodes": {
+     "reads": {
+      "nodeId": "reads",
+      "flow": "wireCall",
+      "method": "do",
+      "stepName": "reads",
+      "args": [
+       "reads",
+       "getOrder",
+       [
+        "obj",
+        [
+         "id",
+         [
+          "data",
+          "id"
+         ]
+        ]
+       ]
+      ],
+      "options": [
+       "obj",
+       [
+        "virtualUser",
+        "shopper"
+       ]
+      ],
+      "returns": true
+     }
+    },
+    "entryNodeIds": [
+     "reads"
+    ],
+    "graphHash": "eff0cb8397a8"
+   },
+   "returnsEventually": {
+    "name": "returnsEventually",
+    "pikkuFuncId": "returnsEventually",
+    "source": "scenario",
+    "scenario": true,
+    "virtualUsers": [
+     "shopper"
+    ],
+    "wireMethods": [
+     "expectEventually"
+    ],
+    "nodes": {
+     "settles": {
+      "nodeId": "settles",
+      "flow": "wireCall",
+      "method": "expectEventually",
+      "stepName": "settles",
+      "args": [
+       "settles",
+       "getOrder",
+       [
+        "obj",
+        [
+         "id",
+         [
+          "data",
+          "id"
+         ]
+        ]
+       ],
+       [
+        "lambda",
+        [
+         "o"
+        ],
+        [
+         "item",
+         "o",
+         "done"
+        ]
+       ]
+      ],
+      "options": [
+       "obj",
+       [
+        "virtualUser",
+        "shopper"
+       ]
+      ],
+      "returns": true
+     }
+    },
+    "entryNodeIds": [
+     "settles"
+    ],
+    "graphHash": "57642d3ea4e6"
    }
   },
   "graphFiles": [],

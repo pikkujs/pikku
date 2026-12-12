@@ -46,6 +46,9 @@ const setup = async (
     type: 'test',
   } as any)
   ws.registerInlineRun(runId)
+  pikkuState(null, 'workflows', 'meta')['scenarioTest'] = {
+    source: 'scenario',
+  } as any
   return runId
 }
 

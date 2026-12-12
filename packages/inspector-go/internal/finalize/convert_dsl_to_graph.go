@@ -73,6 +73,14 @@ func convertInputs(node, step *Object) {
 	node.Set("input", in)
 }
 
+// orUndefTrue is `true` for a truthy flag and undefined otherwise, as `returns` is set on a node.
+func orUndefTrue(v any) any {
+	if Truthy(v) {
+		return true
+	}
+	return Undefined
+}
+
 func convertInputExpr(node, step *Object) {
 	if e := step.Get("inputExpr"); !IsUndefined(e) {
 		node.Set("inputExpr", e)
@@ -159,18 +167,12 @@ func convertStepToNode(step *Object, index int, steps []*Object, prefix string) 
 	// method by name, with the arguments evaluated, and knows nothing else.
 	if wc := AsObject(step.Get("wireCall")); wc != nil {
 		return []*Object{Obj("nodeId", nodeId, "flow", "wireCall", "method", wc.Get("method"), "stepName", step.Get("stepName"),
-			"args", wc.Get("args"), "options", wc.Get("options"), "outputVar", step.Get("outputVar"), "next", next)}
+			"args", wc.Get("args"), "options", wc.Get("options"), "outputVar", step.Get("outputVar"), "returns", orUndefTrue(step.Get("returns")), "next", next)}
 	}
 
 	switch step.Get("type") {
 	case "rpc":
 		node := Obj("nodeId", nodeId, "rpcName", step.Get("rpcName"), "stepName", step.Get("stepName"), "stepNameExpr", step.Get("stepNameExpr"), "next", next)
-		if Truthy(step.Get("virtualUser")) {
-			node.Set("virtualUser", step.Get("virtualUser"))
-		}
-		if Truthy(step.Get("expectEventually")) {
-			node.Set("expectEventually", true)
-		}
 		if Truthy(step.Get("returns")) {
 			node.Set("returns", true)
 		}
@@ -192,23 +194,6 @@ func convertStepToNode(step *Object, index int, steps []*Object, prefix string) 
 		node := Obj("nodeId", nodeId, "flow", "waitFor", "stepName", step.Get("stepName"), "stepNameExpr", step.Get("stepNameExpr"),
 			"checkRpc", step.Get("checkRpc"), "inputExpr", step.Get("inputExpr"), "untilExpr", step.Get("untilExpr"),
 			"everyExpr", step.Get("everyExpr"), "timeoutExpr", step.Get("timeoutExpr"), "outputVar", step.Get("outputVar"), "next", next)
-		return []*Object{node}
-
-	case "scenarioStep":
-		node := Obj("nodeId", nodeId, "rpcName", step.Get("stepFunc"), "stepName", step.Get("stepName"),
-			"scenarioStepPhase", step.Get("phase"), "stepNameExpr", step.Get("stepNameExpr"), "next", next)
-		if Truthy(step.Get("virtualUser")) {
-			node.Set("virtualUser", step.Get("virtualUser"))
-		}
-		convertInputs(node, step)
-		convertInputExpr(node, step)
-		if Truthy(step.Get("outputVar")) {
-			node.Set("outputVar", step.Get("outputVar"))
-		}
-		if opts := step.Get("options"); Truthy(opts) {
-			o := AsObject(opts)
-			node.Set("options", Obj("retries", o.Get("retries"), "retryDelay", o.Get("retryDelay")))
-		}
 		return []*Object{node}
 
 	case "sleep":

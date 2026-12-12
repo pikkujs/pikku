@@ -67,6 +67,7 @@ import type {
 } from './workflow-run-engine.types.js'
 import { RunContexts } from './workflow-run-contexts.js'
 import { resolveWorkflowMeta } from './workflow-meta-resolver.js'
+import { declareWireExtension } from './workflow-wire-extension.js'
 import { storeWorkflowVersion } from './workflow-version-store.js'
 import {
   jobGroupFor,
@@ -1853,12 +1854,14 @@ export abstract class PikkuWorkflowService implements WorkflowService {
       approvalStep: (reason, options) =>
         this.approvalStep(runId, reason, options),
     })
-    this.runExtension?.decorateWorkflowWire(workflowWire, {
+    const declaration = this.runExtension?.decorateWorkflowWire(workflowWire, {
       name,
       runId,
       rpcService,
       addonNamespace,
+      workflowMeta: resolveWorkflowMeta(name)?.meta,
     })
+    if (declaration) declareWireExtension(workflowWire, declaration)
     return workflowWire
   }
 

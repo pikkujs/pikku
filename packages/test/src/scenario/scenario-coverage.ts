@@ -139,19 +139,50 @@ export function aggregateScenarioCoverageGaps(
   )
 }
 
-type ScenarioNodes = Record<
-  string,
-  { rpcName?: string; input?: Record<string, unknown> }
->
+/** What a scenario's graph nodes say of the functions it drives: each `wireCall` names one. */
+type ScenarioNode = { flow?: string; method?: string; args?: unknown[] }
 
-function scenarioNodes(
-  workflows: Record<string, unknown>
-): ScenarioNodes[keyof ScenarioNodes][] {
+/** The wire methods whose second argument is a function a scenario drives. */
+const DRIVING_METHODS = new Set([
+  'do',
+  'given',
+  'when',
+  'then',
+  'expectEventually',
+])
+
+/** The function a call of the scenario API drives, and the literal `path` it passes. */
+type Driven = { name: string; path?: string }
+
+function scenarioNodes(workflows: Record<string, unknown>): Driven[] {
   return Object.values(workflows).flatMap((meta) => {
-    const workflow = meta as { source?: string; nodes?: ScenarioNodes }
-    return workflow?.source === 'scenario'
-      ? Object.values(workflow.nodes ?? {})
-      : []
+    const workflow = meta as {
+      source?: string
+      nodes?: Record<string, ScenarioNode>
+    }
+    if (workflow?.source !== 'scenario') return []
+    return Object.values(workflow.nodes ?? {}).flatMap((node) => {
+      const target = node?.args?.[1]
+      if (
+        node?.flow !== 'wireCall' ||
+        !DRIVING_METHODS.has(node.method ?? '') ||
+        typeof target !== 'string'
+      ) {
+        return []
+      }
+      const input = node.args?.[2]
+      const path = Array.isArray(input)
+        ? input
+            .slice(1)
+            .find(
+              (entry) =>
+                Array.isArray(entry) &&
+                entry[0] === 'path' &&
+                typeof entry[1] === 'string'
+            )?.[1]
+        : undefined
+      return [{ name: target, path }]
+    })
   })
 }
 
@@ -176,14 +207,12 @@ export async function readScenarioCoverage(
   ])
 
   const nodes = scenarioNodes(workflows)
-  const driven = new Set(
-    nodes.map((node) => node?.rpcName).filter((name): name is string => !!name)
-  )
+  const driven = new Set(nodes.map((node) => node.name))
   const visited = [
     ...new Set(
       nodes
-        .filter((node) => node?.rpcName && NAVIGATION_STEPS.has(node.rpcName))
-        .map((node) => node.input?.['path'])
+        .filter((node) => NAVIGATION_STEPS.has(node.name))
+        .map((node) => node.path)
         .filter((path): path is string => typeof path === 'string')
         .map(normalisePath)
     ),

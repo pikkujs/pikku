@@ -46,6 +46,7 @@ export {
   reconstructFinalState,
 } from './run-timeline.js'
 export type { RunTimeline, ReconstructedRunState } from './run-timeline.js'
+export type { WireExtensionDeclaration } from './workflow-wire-extension.js'
 
 export { addWorkflow } from './dsl/workflow-runner.js'
 export { addWorkflowApprovalSchema } from './workflow-approval-schemas.js'
