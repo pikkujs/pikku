@@ -575,8 +575,7 @@
       "type": "number",
       "default": 0
      }
-    },
-    "dsl": true
+    }
    },
    "waitForHost": {
     "pikkuFuncId": "waitForHost",
@@ -735,8 +734,7 @@
        ]
       ]
      }
-    ],
-    "dsl": true
+    ]
    },
    "chargeWithRecovery": {
     "pikkuFuncId": "chargeWithRecovery",
@@ -917,8 +915,7 @@
       "type": "array",
       "default": []
      }
-    },
-    "dsl": true
+    }
    },
    "blockDeclarations": {
     "pikkuFuncId": "blockDeclarations",
@@ -1269,8 +1266,7 @@
       "type": "number",
       "default": 0
      }
-    },
-    "dsl": true
+    }
    },
    "parallelArms": {
     "pikkuFuncId": "parallelArms",
@@ -1512,8 +1508,7 @@
       "type": "number",
       "default": 0
      }
-    },
-    "dsl": true
+    }
    },
    "returnsStep": {
     "pikkuFuncId": "returnsStep",
@@ -1540,8 +1535,7 @@
       ],
       "returns": true
      }
-    ],
-    "dsl": true
+    ]
    },
    "nestedIfContinues": {
     "pikkuFuncId": "nestedIfContinues",
@@ -1675,8 +1669,7 @@
       ],
       "returns": true
      }
-    ],
-    "dsl": true
+    ]
    },
    "ifInElseContinues": {
     "pikkuFuncId": "ifInElseContinues",
@@ -1816,8 +1809,7 @@
       ],
       "returns": true
      }
-    ],
-    "dsl": true
+    ]
    },
    "switchInIfContinues": {
     "pikkuFuncId": "switchInIfContinues",
@@ -1958,8 +1950,7 @@
       ],
       "returns": true
      }
-    ],
-    "dsl": true
+    ]
    },
    "tryInIfContinues": {
     "pikkuFuncId": "tryInIfContinues",
@@ -2067,8 +2058,7 @@
       ],
       "returns": true
      }
-    ],
-    "dsl": true
+    ]
    },
    "tryThenStep": {
     "pikkuFuncId": "tryThenStep",
@@ -2158,8 +2148,7 @@
        ]
       ]
      }
-    ],
-    "dsl": true
+    ]
    },
    "deepNestedIf": {
     "pikkuFuncId": "deepNestedIf",
@@ -2255,8 +2244,7 @@
       ],
       "returns": true
      }
-    ],
-    "dsl": true
+    ]
    },
    "emptyIfArm": {
     "pikkuFuncId": "emptyIfArm",
@@ -2319,8 +2307,7 @@
       ],
       "returns": true
      }
-    ],
-    "dsl": true
+    ]
    },
    "emptyElseIfArm": {
     "pikkuFuncId": "emptyElseIfArm",
@@ -2414,8 +2401,7 @@
       ],
       "returns": true
      }
-    ],
-    "dsl": true
+    ]
    },
    "switchBreakOnly": {
     "pikkuFuncId": "switchBreakOnly",
@@ -2514,8 +2500,7 @@
       ],
       "returns": true
      }
-    ],
-    "dsl": true
+    ]
    },
    "stepAssignedInBranch": {
     "pikkuFuncId": "stepAssignedInBranch",
@@ -2587,8 +2572,7 @@
       "type": "object",
       "default": false
      }
-    },
-    "dsl": true
+    }
    },
    "stepResultReassigned": {
     "pikkuFuncId": "stepResultReassigned",
@@ -2687,8 +2671,7 @@
       "type": "object",
       "default": 0
      }
-    },
-    "dsl": true
+    }
    },
    "stepAssignedInLoop": {
     "pikkuFuncId": "stepAssignedInLoop",
@@ -2758,8 +2741,7 @@
       "type": "object",
       "default": null
      }
-    },
-    "dsl": true
+    }
    },
    "lateDefaultAfterBlockStep": {
     "pikkuFuncId": "lateDefaultAfterBlockStep",
@@ -2852,8 +2834,7 @@
       "type": "object",
       "default": 0
      }
-    },
-    "dsl": true
+    }
    },
    "lateDefaultAfterBlockLiteral": {
     "pikkuFuncId": "lateDefaultAfterBlockLiteral",
@@ -2932,8 +2913,7 @@
       "type": "object",
       "default": 0
      }
-    },
-    "dsl": true
+    }
    },
    "nestedDefaultBranch": {
     "pikkuFuncId": "nestedDefaultBranch",
@@ -3021,8 +3001,7 @@
        }
       ]
      }
-    ],
-    "dsl": true
+    ]
    },
    "noInitLiteralThenBranchStep": {
     "pikkuFuncId": "noInitLiteralThenBranchStep",
@@ -3093,8 +3072,7 @@
        ]
       ]
      }
-    ],
-    "dsl": true
+    ]
    },
    "noInitLoopCarry": {
     "pikkuFuncId": "noInitLoopCarry",
@@ -3173,8 +3151,7 @@
        "ids"
       ]
      }
-    ],
-    "dsl": true
+    ]
    },
    "compoundOnStep": {
     "pikkuFuncId": "compoundOnStep",
@@ -3224,8 +3201,7 @@
        ]
       ]
      }
-    ],
-    "dsl": true
+    ]
    },
    "incrementOnStep": {
     "pikkuFuncId": "incrementOnStep",
@@ -3275,8 +3251,7 @@
        ]
       ]
      }
-    ],
-    "dsl": true
+    ]
    },
    "lambdaParamShadow": {
     "pikkuFuncId": "lambdaParamShadow",
@@ -3340,8 +3315,7 @@
       "type": "object",
       "default": 0
      }
-    },
-    "dsl": true
+    }
    },
    "nestedLiteralOverLaterDefault": {
     "pikkuFuncId": "nestedLiteralOverLaterDefault",
@@ -3443,8 +3417,7 @@
        "ids"
       ]
      }
-    ],
-    "dsl": true
+    ]
    },
    "siblingConstThenLet": {
     "pikkuFuncId": "siblingConstThenLet",
@@ -3553,8 +3526,7 @@
        }
       ]
      }
-    ],
-    "dsl": true
+    ]
    },
    "siblingLetThenConst": {
     "pikkuFuncId": "siblingLetThenConst",
@@ -3700,8 +3672,7 @@
        }
       ]
      }
-    ],
-    "dsl": true
+    ]
    },
    "siblingLoops": {
     "pikkuFuncId": "siblingLoops",
@@ -3853,8 +3824,7 @@
        "ids"
       ]
      }
-    ],
-    "dsl": true
+    ]
    },
    "siblingLetLiteralThenConstStep": {
     "pikkuFuncId": "siblingLetLiteralThenConstStep",
@@ -4001,8 +3971,7 @@
        }
       ]
      }
-    ],
-    "dsl": true
+    ]
    },
    "loopNoInitReset": {
     "pikkuFuncId": "loopNoInitReset",
@@ -4106,8 +4075,7 @@
        "ids"
       ]
      }
-    ],
-    "dsl": true
+    ]
    },
    "loopLiteralReset": {
     "pikkuFuncId": "loopLiteralReset",
@@ -4213,8 +4181,7 @@
        "ids"
       ]
      }
-    ],
-    "dsl": true
+    ]
    },
    "loopLetStepCondReassign": {
     "pikkuFuncId": "loopLetStepCondReassign",
@@ -4342,8 +4309,7 @@
        "ids"
       ]
      }
-    ],
-    "dsl": true
+    ]
    },
    "nestedShadowLet": {
     "pikkuFuncId": "nestedShadowLet",
@@ -4473,8 +4439,7 @@
        ]
       ]
      }
-    ],
-    "dsl": true
+    ]
    },
    "nestedShadowLambda": {
     "pikkuFuncId": "nestedShadowLambda",
@@ -4597,8 +4562,7 @@
       "type": "object",
       "default": 0
      }
-    },
-    "dsl": true
+    }
    },
    "tryCatchTwice": {
     "pikkuFuncId": "tryCatchTwice",
@@ -4678,8 +4642,7 @@
       ],
       "errorVar": "e"
      }
-    ],
-    "dsl": true
+    ]
    },
    "tryCatchLetInside": {
     "pikkuFuncId": "tryCatchLetInside",
@@ -4792,8 +4755,7 @@
       "type": "object",
       "default": "init"
      }
-    },
-    "dsl": true
+    }
    },
    "switchArmsNoBlock": {
     "pikkuFuncId": "switchArmsNoBlock",
@@ -4870,8 +4832,7 @@
       "type": "object",
       "default": 0
      }
-    },
-    "dsl": true
+    }
    },
    "fanoutReadsOuterLet": {
     "pikkuFuncId": "fanoutReadsOuterLet",
@@ -4989,8 +4950,7 @@
        "ids"
       ]
      }
-    ],
-    "dsl": true
+    ]
    },
    "fanoutIntoLet": {
     "pikkuFuncId": "fanoutIntoLet",
@@ -5068,8 +5028,7 @@
        ]
       ]
      }
-    ],
-    "dsl": true
+    ]
    },
    "groupIntoLet": {
     "pikkuFuncId": "groupIntoLet",
@@ -5141,8 +5100,7 @@
        ]
       ]
      }
-    ],
-    "dsl": true
+    ]
    },
    "groupDestructLet": {
     "pikkuFuncId": "groupDestructLet",
@@ -5266,8 +5224,7 @@
        ]
       ]
      }
-    ],
-    "dsl": true
+    ]
    },
    "letReturn": {
     "pikkuFuncId": "letReturn",
@@ -5347,8 +5304,7 @@
        "r"
       ]
      }
-    ],
-    "dsl": true
+    ]
    },
    "letUsedBeforeAssignLoop": {
     "pikkuFuncId": "letUsedBeforeAssignLoop",
@@ -5441,8 +5397,7 @@
        ]
       ]
      }
-    ],
-    "dsl": true
+    ]
    },
    "filterThenLet": {
     "pikkuFuncId": "filterThenLet",
@@ -5529,8 +5484,7 @@
        ]
       ]
      }
-    ],
-    "dsl": true
+    ]
    },
    "filterSiblingLet": {
     "pikkuFuncId": "filterSiblingLet",
@@ -5651,8 +5605,7 @@
        }
       ]
      }
-    ],
-    "dsl": true
+    ]
    },
    "catchShadowsLet": {
     "pikkuFuncId": "catchShadowsLet",
@@ -5736,8 +5689,7 @@
        ]
       ]
      }
-    ],
-    "dsl": true
+    ]
    },
    "siblingConstLetElseIf": {
     "pikkuFuncId": "siblingConstLetElseIf",
@@ -5900,8 +5852,7 @@
        "ids"
       ]
      }
-    ],
-    "dsl": true
+    ]
    },
    "lateDefaultAfterLoop": {
     "pikkuFuncId": "lateDefaultAfterLoop",
@@ -6008,8 +5959,7 @@
       "type": "object",
       "default": 0
      }
-    },
-    "dsl": true
+    }
    },
    "defaultedLoopCarry": {
     "pikkuFuncId": "defaultedLoopCarry",
@@ -6113,8 +6063,7 @@
       "type": "object",
       "default": 0
      }
-    },
-    "dsl": true
+    }
    },
    "defaultedReturn": {
     "pikkuFuncId": "defaultedReturn",
@@ -6174,8 +6123,7 @@
       "type": "object",
       "default": 0
      }
-    },
-    "dsl": true
+    }
    },
    "defaultedFilterReassign": {
     "pikkuFuncId": "defaultedFilterReassign",
@@ -6275,8 +6223,7 @@
       "type": "object",
       "default": 0
      }
-    },
-    "dsl": true
+    }
    }
   },
   "files": [
