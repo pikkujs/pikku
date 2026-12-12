@@ -13,6 +13,7 @@
  *   fixtures/workflow_edge/golden.json        tests/workflow_fixtures.rs
  *   fixtures/workflow_spec/golden.json        tests/workflow_fixtures.rs
  *   fixtures/workflow_expr/golden.json        (Go only until the Rust port)
+ *   fixtures/workflow_recover/golden.json     tests/workflow_fixtures.rs
  *   fixtures/live_scopes/expected.json        tests/live_scopes_fixture.rs
  *
  * Go is the reference, so a golden that no longer matches Go is stale. This
@@ -237,6 +238,7 @@ const SPECS: Spec[] = [
   workflowFixture('workflow_edge'),
   workflowFixture('workflow_spec'),
   workflowFixture('workflow_expr'),
+  workflowFixture('workflow_recover'),
 ]
 
 /** One-space indent, no final newline, non-ASCII as \uXXXX: byte-for-byte what is committed. */
