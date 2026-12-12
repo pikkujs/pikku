@@ -87,6 +87,13 @@ not.
 The same guard covers `rpc.agent.run/stream/resume/approve/interrupt` and
 `startWorkflow`.
 
+If every scenario fails at its first `given` with that message, the step itself
+is fine: the scenario's compiled graph is from an older inspector, and holds the
+step as a plain RPC node. `pikku scenario run` now skips such a scenario with
+"its compiled graph is from an older inspector". Regenerate with `pikku all`; in
+a pikku checkout with `PIKKU_INSPECTOR=go`, delete a stale
+`packages/inspector-go/prebuilt/<platform>` or set `PIKKU_INSPECTOR_GO_BIN`.
+
 This is the design, not a gap: **everything a step touches of the application
 goes over the wire as somebody.** A test that could reach into the database
 would be testing a different program from the one a person uses. So there are

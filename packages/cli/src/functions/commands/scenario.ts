@@ -67,6 +67,10 @@ import {
   isLocalUrl,
 } from './environment.js'
 import { readDevAddress } from './dev-address.js'
+import {
+  scenarioNodesCompiledAsRpc,
+  staleScenarioGraphReason,
+} from './scenario-graph-check.js'
 import type { ScenarioBaseline } from '../db/scenario-baseline.js'
 import { createDevAgentRunner } from './dev-agent-runner.js'
 
@@ -443,12 +447,23 @@ export const scenarioRun = pikkuSessionlessFunc<
     // green; no binding for the run surface is a misconfigured run and fails.
     const quarantined: Array<{ name: string; reason: string }> = []
     const unrunnable: Array<{ name: string; reason: string }> = []
+    const staleGraphs: Array<{ name: string; reason: string }> = []
     groups = groups
       .map((group) => ({
         ...group,
         entries: group.entries.filter((entry) => {
           if (entry.skip) {
             quarantined.push({ name: entry.scenarioName, reason: entry.skip })
+            return false
+          }
+          const rpcNodes = scenarioNodesCompiledAsRpc(
+            pikkuState(null, 'workflows', 'meta')[entry.scenarioName] as any
+          )
+          if (rpcNodes.length) {
+            staleGraphs.push({
+              name: entry.scenarioName,
+              reason: staleScenarioGraphReason(rpcNodes),
+            })
             return false
           }
           const steps = unrunnableStepsByFlow.get(entry.scenarioName)
@@ -463,7 +478,7 @@ export const scenarioRun = pikkuSessionlessFunc<
         }),
       }))
       .filter((group) => group.entries.length > 0)
-    const skipped = [...quarantined, ...unrunnable]
+    const skipped = [...quarantined, ...unrunnable, ...staleGraphs]
 
     const workflowService = new InMemoryWorkflowService()
     const scenarioService = workflowService.addRunExtension(
@@ -1079,10 +1094,17 @@ export const scenarioRun = pikkuSessionlessFunc<
         )
       }
 
+      if (staleGraphs.length > 0) {
+        logger.error(
+          `${staleGraphs.length} scenario(s) were not run: their compiled graphs are from an older inspector. Regenerate with \`pikku all\`.`
+        )
+      }
+
       if (
         failed.length > 0 ||
         hookFailures.length > 0 ||
         unrunnable.length > 0 ||
+        staleGraphs.length > 0 ||
         (strict && unwitnessed.size > 0)
       ) {
         process.exitCode = 1
