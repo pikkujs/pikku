@@ -500,7 +500,7 @@ export const destructured = pikkuWorkflowFunc(async ({}: any, data: any, { workf
 			t.Errorf("missing %s in:\n%s", want, got)
 		}
 	}
-	if got := workflowMeta(t, res, "reassigned"); !strings.Contains(got, `"reason":"Second sign-off","outputVar":"decision"`) {
+	if got := workflowMeta(t, res, "reassigned"); !strings.Contains(got, `"reason":"Second sign-off"`) || !strings.Contains(got, `"outputState":"decision"`) || strings.Contains(got, `"outputVar"`) {
 		t.Errorf("reassigned gate lost: %s", got)
 	}
 	if text := diagnosticsText(res); !strings.Contains(text, "Destructuring a step result is not supported") {

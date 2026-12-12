@@ -56,7 +56,21 @@ impl Dsl<'_, '_> {
                 return false;
             }
             let name = decl.name().unwrap();
-            let var_name = if ast::is_identifier(name) { Js::from(name.text()) } else { Js::Undef };
+            let var_name = if ast::is_identifier(name) {
+                let mut key = self.decl_key(decl);
+                if let Some(arm_keys) = self.arm_keys.as_mut() {
+                    // The arms of a parallel body bind one result: they share a key.
+                    if let Some(shared) = arm_keys.get(name.text()) {
+                        key = shared.clone();
+                        self.bindings.alias(decl, &key);
+                    } else {
+                        arm_keys.insert(name.text().to_string(), key.clone());
+                    }
+                }
+                Js::from(key.as_str())
+            } else {
+                Js::Undef
+            };
             let step = if is_scenario_step_call(call) {
                 self.extract_scenario_step(call, var_name.clone())
             } else if is_workflow_wait_for_call(call) {
@@ -183,8 +197,8 @@ impl Dsl<'_, '_> {
                     if body.is_empty() {
                         if c.extract_fanout_body_step(stmt, &mut body) {
                             if ast::is_variable_statement(stmt) {
-                                let name = declarations(stmt)[0].name().unwrap();
-                                result_var = Js::from(if ast::is_identifier(name) { name.text() } else { "" });
+                                let decl = declarations(stmt)[0];
+                                result_var = Js::from(if ast::is_identifier(decl.name().unwrap()) { c.decl_key(decl) } else { String::new() }.as_str());
                             }
                             continue;
                         }
@@ -288,9 +302,9 @@ impl Dsl<'_, '_> {
                 return None;
             }
             if ast::is_variable_statement(stmt) {
-                let name = declarations(stmt)[0].name().unwrap();
-                if ast::is_identifier(name) {
-                    bound = name.text().to_string();
+                let decl = declarations(stmt)[0];
+                if ast::is_identifier(decl.name().unwrap()) {
+                    bound = self.decl_key(decl);
                 }
             }
         }
@@ -321,6 +335,13 @@ impl Dsl<'_, '_> {
     /// every arm holds one step or nothing. Returns the picked step and the
     /// bound result name (or undefined).
     fn extract_fanout_arms(&mut self, stmt: P<Node>) -> Option<(JsObj, Js)> {
+        self.arm_keys = Some(Default::default());
+        let out = self.extract_fanout_arms_inner(stmt);
+        self.arm_keys = None;
+        out
+    }
+
+    fn extract_fanout_arms_inner(&mut self, stmt: P<Node>) -> Option<(JsObj, Js)> {
         let mut bound = Js::Undef;
         let errs_before = self.errors.len();
         if ast::is_switch_statement(stmt) {

@@ -433,7 +433,7 @@ type moduleConstEnv struct {
 	depth int
 }
 
-func (e *moduleConstEnv) nameKind(string) string { return "" }
+func (e *moduleConstEnv) nameKind(string) string  { return "" }
 func (e *moduleConstEnv) key(id *ast.Node) string { return id.Text() }
 func (e *moduleConstEnv) moduleConst(id *ast.Node) (any, bool) {
 	return e.ctx.moduleConstTree(id, e.depth)

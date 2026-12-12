@@ -418,3 +418,323 @@ export const nestedLiteralOverLaterDefault = pikkuWorkflowFunc(
     }
   }
 )
+
+export const siblingConstThenLet = pikkuWorkflowFunc(
+  async ({}: any, data: any, { workflow }: any) => {
+    if (data.go) {
+      const y = await workflow.do('a', 'emailSend', { to: 'a' })
+      await workflow.do('ua', 'emailSend', { to: y })
+    } else {
+      let y = await workflow.do('b', 'emailSend', { to: 'b' })
+      await workflow.do('ub', 'emailSend', { to: y })
+    }
+  }
+)
+
+export const siblingLetThenConst = pikkuWorkflowFunc(
+  async ({}: any, data: any, { workflow }: any) => {
+    if (data.go) {
+      let y = await workflow.do('a', 'emailSend', { to: 'a' })
+      if (data.on) {
+        y = await workflow.do('a2', 'emailSend', { to: 'a2' })
+      }
+      await workflow.do('ua', 'emailSend', { to: y })
+    } else {
+      const y = await workflow.do('b', 'emailSend', { to: 'b' })
+      await workflow.do('ub', 'emailSend', { to: y })
+    }
+  }
+)
+
+export const siblingLoops = pikkuWorkflowFunc(
+  async ({}: any, data: any, { workflow }: any) => {
+    for (const id of data.ids) {
+      const y = await workflow.do(`a ${id}`, 'emailSend', { to: id })
+      await workflow.do(`ua ${id}`, 'emailSend', { to: y })
+    }
+    for (const id of data.ids) {
+      let y = await workflow.do(`b ${id}`, 'emailSend', { to: id })
+      await workflow.do(`ub ${id}`, 'emailSend', { to: y })
+    }
+  }
+)
+
+export const siblingLetLiteralThenConstStep = pikkuWorkflowFunc(
+  async ({}: any, data: any, { workflow }: any) => {
+    if (data.go) {
+      const y = await workflow.do('a', 'emailSend', { to: 'a' })
+      await workflow.do('ua', 'emailSend', { to: y })
+    }
+    if (data.on) {
+      let y: any = 0
+      if (data.go) {
+        y = await workflow.do('b', 'emailSend', { to: 'b' })
+      }
+      await workflow.do('ub', 'emailSend', { to: y })
+    }
+  }
+)
+
+export const loopNoInitReset = pikkuWorkflowFunc(
+  async ({}: any, data: any, { workflow }: any) => {
+    for (const id of data.ids) {
+      let x: any
+      if (id === 'a') {
+        x = await workflow.do(`get ${id}`, 'emailSend', { to: id })
+      }
+      await workflow.do(`use ${id}`, 'emailSend', { to: x })
+    }
+  }
+)
+
+export const loopLiteralReset = pikkuWorkflowFunc(
+  async ({}: any, data: any, { workflow }: any) => {
+    for (const id of data.ids) {
+      let x: any = 0
+      if (id === 'a') {
+        x = await workflow.do(`get ${id}`, 'emailSend', { to: id })
+      }
+      await workflow.do(`use ${id}`, 'emailSend', { to: x })
+    }
+  }
+)
+
+export const loopLetStepCondReassign = pikkuWorkflowFunc(
+  async ({}: any, data: any, { workflow }: any) => {
+    for (const id of data.ids) {
+      let x = await workflow.do(`get ${id}`, 'emailSend', { to: id })
+      if (id === 'a') {
+        x = await workflow.do(`re ${id}`, 'emailSend', { to: 'zz' })
+      }
+      await workflow.do(`use ${id}`, 'emailSend', { to: x })
+    }
+  }
+)
+
+export const nestedShadowLet = pikkuWorkflowFunc(
+  async ({}: any, data: any, { workflow }: any) => {
+    let x = await workflow.do('A', 'emailSend', { to: 'A' })
+    if (data.go) {
+      let x = await workflow.do('B', 'emailSend', { to: 'B' })
+      x = await workflow.do('B2', 'emailSend', { to: x })
+      await workflow.do('uin', 'emailSend', { to: x })
+    }
+    await workflow.do('uout', 'emailSend', { to: x })
+  }
+)
+
+export const nestedShadowLambda = pikkuWorkflowFunc(
+  async ({}: any, data: any, { workflow }: any) => {
+    let y: any = 0
+    if (data.go) {
+      let y = await workflow.do('B', 'emailSend', { to: 'B' })
+      await workflow.do('u', 'emailSend', { to: data.ids.map((i: any) => [i, y]) })
+    }
+    await workflow.do('u2', 'emailSend', { to: data.ids.map((i: any) => [i, y]) })
+  }
+)
+
+export const tryCatchTwice = pikkuWorkflowFunc(
+  async ({}: any, data: any, { workflow }: any) => {
+    try {
+      await workflow.do('t1', 'fail', {})
+    } catch (e) {
+      await workflow.do('c1', 'emailSend', { to: String(e) })
+    }
+    try {
+      await workflow.do('t2', 'fail', {})
+    } catch (e) {
+      await workflow.do('c2', 'emailSend', { to: String(e) })
+    }
+  }
+)
+
+export const tryCatchLetInside = pikkuWorkflowFunc(
+  async ({}: any, data: any, { workflow }: any) => {
+    let r: any = 'init'
+    try {
+      r = await workflow.do('t1', 'emailSend', { to: 't1' })
+      await workflow.do('t2', 'fail', {})
+    } catch (e) {
+      let r = await workflow.do('c1', 'emailSend', { to: 'c' })
+      await workflow.do('cu', 'emailSend', { to: r })
+    }
+    await workflow.do('u', 'emailSend', { to: r })
+  }
+)
+
+export const switchArmsNoBlock = pikkuWorkflowFunc(
+  async ({}: any, data: any, { workflow }: any) => {
+    let y: any = 0
+    switch (data.go) {
+      case true:
+        y = await workflow.do('a', 'emailSend', { to: 'a' })
+        break
+      default:
+        y = 5
+    }
+    await workflow.do('u', 'emailSend', { to: y })
+  }
+)
+
+export const fanoutReadsOuterLet = pikkuWorkflowFunc(
+  async ({}: any, data: any, { workflow }: any) => {
+    let x = await workflow.do('A', 'emailSend', { to: 'A' })
+    if (data.go) {
+      x = await workflow.do('B', 'emailSend', { to: 'B' })
+    }
+    await Promise.all(
+      data.ids.map(async (id: any) => {
+        await workflow.do(`f ${id}`, 'emailSend', { to: [id, x] })
+      })
+    )
+  }
+)
+
+export const fanoutIntoLet = pikkuWorkflowFunc(
+  async ({}: any, data: any, { workflow }: any) => {
+    let rs = await Promise.all(
+      data.ids.map(async (id: any) => {
+        const r = await workflow.do(`f ${id}`, 'emailSend', { to: id })
+        return r.id
+      })
+    )
+    await workflow.do('u', 'emailSend', { to: rs })
+  }
+)
+
+export const groupIntoLet = pikkuWorkflowFunc(
+  async ({}: any, data: any, { workflow }: any) => {
+    let rs = await Promise.all([
+      workflow.do('a', 'emailSend', { to: 'a' }),
+      workflow.do('b', 'emailSend', { to: 'b' }),
+    ])
+    await workflow.do('u', 'emailSend', { to: rs })
+  }
+)
+
+export const groupDestructLet = pikkuWorkflowFunc(
+  async ({}: any, data: any, { workflow }: any) => {
+    let [a, b] = await Promise.all([
+      workflow.do('a', 'emailSend', { to: 'a' }),
+      workflow.do('b', 'emailSend', { to: 'b' }),
+    ])
+    if (data.go) {
+      a = await workflow.do('a2', 'emailSend', { to: 'a2' })
+    }
+    await workflow.do('u', 'emailSend', { to: [a, b] })
+  }
+)
+
+export const letReturn = pikkuWorkflowFunc(
+  async ({}: any, data: any, { workflow }: any) => {
+    let r = await workflow.do('a', 'emailSend', { to: 'a' })
+    await workflow.sleep('s', '1h')
+    if (data.go) {
+      r = await workflow.do('b', 'emailSend', { to: 'b' })
+    }
+    return r
+  }
+)
+
+export const letUsedBeforeAssignLoop = pikkuWorkflowFunc(
+  async ({}: any, data: any, { workflow }: any) => {
+    let acc: any
+    for (const id of data.ids) {
+      let cur: any = acc
+      acc = await workflow.do(`get ${id}`, 'emailSend', { to: [id, cur] })
+    }
+    await workflow.do('u', 'emailSend', { to: acc })
+  }
+)
+
+export const filterThenLet = pikkuWorkflowFunc(
+  async ({}: any, data: any, { workflow }: any) => {
+    const kept = data.ids.filter((i: any) => i !== 'a')
+    let n = await workflow.do('a', 'count', {})
+    n = n + kept.length
+    await workflow.do('u', 'emailSend', { to: n })
+  }
+)
+
+export const filterSiblingLet = pikkuWorkflowFunc(
+  async ({}: any, data: any, { workflow }: any) => {
+    if (data.go) {
+      const k = data.ids.filter((i: any) => i !== 'a')
+      await workflow.do('ua', 'emailSend', { to: k })
+    } else {
+      let k = await workflow.do('b', 'emailSend', { to: 'b' })
+      await workflow.do('ub', 'emailSend', { to: k })
+    }
+  }
+)
+
+export const catchShadowsLet = pikkuWorkflowFunc(
+  async ({}: any, data: any, { workflow }: any) => {
+    let e: any = await workflow.do('a', 'emailSend', { to: 'a' })
+    try {
+      await workflow.do('t', 'fail', {})
+    } catch (e) {
+      await workflow.do('c', 'emailSend', { to: 'x' })
+    }
+    await workflow.do('u', 'emailSend', { to: e })
+  }
+)
+
+export const siblingConstLetElseIf = pikkuWorkflowFunc(
+  async ({}: any, data: any, { workflow }: any) => {
+    for (const id of data.ids) {
+      if (id === 'a') {
+        const res = await workflow.do(`a ${id}`, 'emailSend', { to: id })
+        await workflow.do(`ua ${id}`, 'emailSend', { to: res })
+      } else {
+        let res = await workflow.do(`b ${id}`, 'emailSend', { to: id })
+        await workflow.do(`ub ${id}`, 'emailSend', { to: res })
+      }
+    }
+  }
+)
+
+export const lateDefaultAfterLoop = pikkuWorkflowFunc(
+  async ({}: any, data: any, { workflow }: any) => {
+    for (const id of data.ids) {
+      const y = await workflow.do(`a ${id}`, 'emailSend', { to: id })
+      await workflow.do(`b ${id}`, 'emailSend', { to: y })
+    }
+    let y: any = 0
+    await workflow.do('c', 'emailSend', { to: y })
+  }
+)
+
+export const defaultedLoopCarry = pikkuWorkflowFunc(
+  async ({}: any, data: any, { workflow }: any) => {
+    let x: any = 0
+    for (const id of data.ids) {
+      await workflow.do(`use ${id}`, 'emailSend', { to: x })
+      x = await workflow.do(`get ${id}`, 'emailSend', { to: id })
+    }
+    return { x }
+  }
+)
+
+export const defaultedReturn = pikkuWorkflowFunc(
+  async ({}: any, data: any, { workflow }: any) => {
+    let x: any = 0
+    if (data.go) {
+      x = await workflow.do('a', 'emailSend', { to: 'a' })
+    }
+    return x
+  }
+)
+
+export const defaultedFilterReassign = pikkuWorkflowFunc(
+  async ({}: any, data: any, { workflow }: any) => {
+    let x: any = 0
+    const r = await workflow.do('a', 'emailSend', { to: 'a' })
+    x = r
+    if (data.go) {
+      x = await workflow.do('b', 'emailSend', { to: 'b' })
+    }
+    await workflow.do('use', 'emailSend', { to: x })
+  }
+)

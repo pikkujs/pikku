@@ -111,6 +111,33 @@ export const INTERPRETER_FLOWS = new Set([
 
 const FORBIDDEN_METHODS = new Set(['__proto__', 'constructor', 'prototype'])
 
+/**
+ * The value a catch binds: an Error, as the body's `catch (e)` sees it, so
+ * `String(e)` reads `Name: message`. Only what the error carries is readable;
+ * a thrown non-object is bound as it is.
+ */
+const caughtValue = (error: unknown): unknown => {
+  if (typeof error !== 'object' || error === null) return error
+  const from = error as {
+    name?: string
+    message?: string
+    code?: string
+    status?: number
+  }
+  const caught: Error & { code?: string; status?: number } = new Error(
+    from.message
+  )
+  Object.defineProperty(caught, 'name', {
+    value: from.name ?? 'Error',
+    enumerable: false,
+    configurable: true,
+    writable: true,
+  })
+  if (from.code !== undefined) caught.code = from.code
+  if (from.status !== undefined) caught.status = from.status
+  return caught
+}
+
 const validateGraph = (workflow: CompiledWorkflow): Nodes => {
   const nodes = workflow.nodes
   if (!nodes || !workflow.entryNodeIds?.length) {
@@ -339,22 +366,8 @@ export const runCompiledWorkflow = async (
           await runChain(node.tryEntry, item)
         } catch (error) {
           if (isControlFlow(error)) throw error
-          const caught = error as {
-            name?: string
-            message?: string
-            code?: string
-            status?: number
-          }
           const inner = node.errorVar
-            ? {
-                ...item,
-                [node.errorVar]: {
-                  name: caught?.name,
-                  message: caught?.message,
-                  code: caught?.code,
-                  status: caught?.status,
-                },
-              }
+            ? { ...item, [node.errorVar]: caughtValue(error) }
             : item
           await runChain(node.catchEntry, inner)
         }

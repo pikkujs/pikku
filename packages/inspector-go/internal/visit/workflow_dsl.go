@@ -1,10 +1,10 @@
 package visit
 
 import (
-	"strconv"
 	"fmt"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/microsoft/typescript-go/shim/ast"
@@ -43,7 +43,8 @@ type dslCtx struct {
 	arrow          *ast.Node // the workflow function itself
 	scenario       bool      // pikkuScenario: the body is compiled under the DSL rules, plus the scenario calls
 	stepSites      map[string]dslStepSite
-	bindings       *dslBindings // shared: where each variable declaration lives
+	bindings       *dslBindings      // shared: where each variable declaration lives
+	armKeys        map[string]string // while a parallel body's arms extract: the key each bound name shares
 }
 
 // generatedNodeID is every id shape convertStepToNode makes for a step with no
@@ -88,35 +89,29 @@ func (c *dslCtx) markOutput(name string) {
 	c.outputVars[name] = true
 }
 
-// dslBindings gives every variable declaration of the body its own key, so a
-// block-local name and a later declaration of the same name never share a
-// slot. The first declaration keeps its name; one whose scope overlaps an
-// earlier declaration of that name gets `name#2`, `name#3`, ...
+// dslBindings gives every variable declaration of the body its own key, so no
+// two declarations share a slot, however their scopes relate. The first
+// declaration of a name keeps it; another declaration of it is `name_2`,
+// `name_3`, ..., skipping any identifier the source already uses, so a key is
+// always a name that can be printed back as source and compiles to itself.
 type dslBindings struct {
 	keys  map[*ast.Node]string
-	byKey map[string][]*ast.Node
+	taken map[string]bool
+	used  map[string]bool
 }
 
-// declScope is the block (or switch clause) a declaration belongs to.
-func declScope(n *ast.Node) *ast.Node {
-	for p := n.Parent; p != nil; p = p.Parent {
-		if ast.IsBlock(p) || ast.IsSourceFile(p) || p.Kind == ast.KindCaseClause || p.Kind == ast.KindDefaultClause {
-			return p
+// sourceIdentifiers is every identifier written in the file.
+func sourceIdentifiers(n *ast.Node) map[string]bool {
+	out := map[string]bool{}
+	var visit func(x *ast.Node)
+	visit = func(x *ast.Node) {
+		if ast.IsIdentifier(x) {
+			out[x.Text()] = true
 		}
+		x.ForEachChild(func(ch *ast.Node) bool { visit(ch); return false })
 	}
-	return n
-}
-
-func scopesOverlap(a, b *ast.Node) bool {
-	up := func(from, to *ast.Node) bool {
-		for p := from; p != nil; p = p.Parent {
-			if p == to {
-				return true
-			}
-		}
-		return false
-	}
-	return up(a, b) || up(b, a)
+	visit(ast.GetSourceFileOfNode(n).AsNode())
+	return out
 }
 
 // declKey is the key of the variable a declaration creates.
@@ -125,22 +120,15 @@ func (c *dslCtx) declKey(decl *ast.Node) string {
 		return k
 	}
 	name := decl.Name().Text()
-	scope := declScope(decl)
 	key := name
-	for n := 2; ; n++ {
-		clash := false
-		for _, other := range c.bindings.byKey[key] {
-			if scopesOverlap(scope, other) {
-				clash = true
-				break
-			}
+	for n := 2; c.bindings.taken[key]; n++ {
+		key = name + "_" + strconv.Itoa(n)
+		for c.bindings.used[key] && !c.bindings.taken[key] {
+			n++
+			key = name + "_" + strconv.Itoa(n)
 		}
-		if !clash {
-			break
-		}
-		key = name + "#" + strconv.Itoa(n)
 	}
-	c.bindings.byKey[key] = append(c.bindings.byKey[key], scope)
+	c.bindings.taken[key] = true
 	c.bindings.keys[decl] = key
 	return key
 }
@@ -294,7 +282,7 @@ func (s *Context) extractDSLWorkflow(funcNode *ast.Node, allowInline, scenario b
 		scenario:       scenario,
 		arrow:          arrow,
 		stepSites:      map[string]dslStepSite{},
-		bindings:       &dslBindings{keys: map[*ast.Node]string{}, byKey: map[string][]*ast.Node{}},
+		bindings:       &dslBindings{keys: map[*ast.Node]string{}, taken: map[string]bool{}, used: sourceIdentifiers(arrow)},
 	}
 	body := arrow.Body()
 	pe := validateNoDisallowedPatterns(body, allowInline)
@@ -632,7 +620,7 @@ func (c *dslCtx) extractExpressionStatement(stmt *ast.Node) *jsObj {
 	call := awaitedCall(expr)
 	if call == nil {
 		if c.strict && hasOutput && c.outputVars[outputVar] {
-			c.addError("The assignment '" + utf16Prefix(tsutil.NodeText(stmt), 60) + "' reassigns '" + outputVar + "', which holds a step result: later reads of it would still see the step result, not the new value. Declare it with a default (let "+outputVar+" = 0) before the step, or bind the new value to a new name.")
+			c.addError("The assignment '" + utf16Prefix(tsutil.NodeText(stmt), 60) + "' reassigns '" + outputVar + "', which holds a step result: later reads of it would still see the step result, not the new value. Declare it with a default (let " + outputVar + " = 0) before the step, or bind the new value to a new name.")
 		}
 		return nil
 	}
@@ -682,7 +670,11 @@ func (c *dslCtx) extractExpressionStatement(stmt *ast.Node) *jsObj {
 		return c.extractMilestoneStep(call)
 	}
 	if isWorkflowApprovalCall(call) {
-		step := c.extractApprovalStep(call, outputVar)
+		approvalVar := outputVar
+		if stateBound {
+			approvalVar = ""
+		}
+		step := c.extractApprovalStep(call, approvalVar)
 		if outputVar != "" && step != nil {
 			c.touchType(expr)
 			c.bindStepOutput(step, outputVar, stateBound)
@@ -1398,7 +1390,16 @@ func (c *dslCtx) extractFanoutBodyStep(stmt *ast.Node, body *[]*jsObj) bool {
 		}
 		var varName any = jsUndefined
 		if ast.IsIdentifier(decl.Name()) {
-			varName = decl.Name().Text()
+			key := c.declKey(decl)
+			if c.armKeys != nil {
+				// The arms of a parallel body bind one result: they share a key.
+				if shared, ok := c.armKeys[decl.Name().Text()]; ok {
+					c.bindings.keys[decl], key = shared, shared
+				} else {
+					c.armKeys[decl.Name().Text()] = key
+				}
+			}
+			varName = key
 		}
 		var step *jsObj
 		if isScenarioStepCall(call) {
@@ -1527,7 +1528,7 @@ func (c *dslCtx) matchParallelFanout(call *ast.Node) (*jsObj, string) {
 				if child.extractFanoutBodyStep(stmt, &body) {
 					if ast.IsVariableStatement(stmt) {
 						_, decls := declarations(stmt)
-						resultVar = decls[0].Name().Text()
+						resultVar = child.declKey(decls[0])
 					}
 					continue
 				}
@@ -1641,7 +1642,7 @@ func (c *dslCtx) fanoutArm(stmts []*ast.Node, isSwitch bool) (steps []*jsObj, bo
 		if ast.IsVariableStatement(stmt) {
 			_, decls := declarations(stmt)
 			if ast.IsIdentifier(decls[0].Name()) {
-				bound = decls[0].Name().Text()
+				bound = c.declKey(decls[0])
 			}
 		}
 	}
@@ -1653,6 +1654,8 @@ func (c *dslCtx) fanoutArm(stmts []*ast.Node, isSwitch bool) (steps []*jsObj, bo
 func (c *dslCtx) extractFanoutArms(stmt *ast.Node) (*jsObj, any, bool) {
 	var bound any = jsUndefined
 	errsBefore := len(*c.errors)
+	c.armKeys = map[string]string{}
+	defer func() { c.armKeys = nil }()
 	armOf := func(stmts []*ast.Node, isSwitch bool) ([]*jsObj, bool) {
 		steps, name, ok := c.fanoutArm(stmts, isSwitch)
 		if !ok {
@@ -1847,7 +1850,7 @@ func (c *dslCtx) extractOutputBinding(expr *ast.Node) *jsObj {
 			return newObj("from", "input", "path", propPath)
 		}
 		if ast.IsIdentifier(expr.Expression()) {
-			objName := expr.Expression().Text()
+			objName := c.keyOf(expr.Expression())
 			if c.outputVars[objName] {
 				return newObj("from", "outputVar", "name", objName, "path", propPath)
 			}
@@ -1860,7 +1863,7 @@ func (c *dslCtx) extractOutputBinding(expr *ast.Node) *jsObj {
 		}
 	}
 	if ast.IsIdentifier(expr) {
-		name := expr.Text()
+		name := c.keyOf(expr)
 		if c.outputVars[name] {
 			return newObj("from", "outputVar", "name", name)
 		}
@@ -1899,7 +1902,7 @@ func (c *dslCtx) extractReturn(stmt *ast.Node) *jsObj {
 	}
 	outputExpr := c.exprTree(expr)
 	if ast.IsIdentifier(expr) {
-		name := expr.Text()
+		name := c.keyOf(expr)
 		if c.outputVars[name] || c.isStateVar(name) {
 			return newObj("type", "return", "outputs", newObj(), "spread", []string{name}, "outputExpr", outputExpr)
 		}
@@ -1919,11 +1922,12 @@ func (c *dslCtx) extractReturn(stmt *ast.Node) *jsObj {
 			propName := p.Name().Text()
 			var binding *jsObj
 			if ast.IsShorthandPropertyAssignment(p) {
+				key := c.keyOf(p.Name())
 				switch {
-				case c.outputVars[propName]:
-					binding = newObj("from", "outputVar", "name", propName)
-				case c.isStateVar(propName):
-					binding = newObj("from", "stateVar", "name", propName)
+				case c.outputVars[key]:
+					binding = newObj("from", "outputVar", "name", key)
+				case c.isStateVar(key):
+					binding = newObj("from", "stateVar", "name", key)
 				default:
 					binding = newObj("from", "input", "path", propName)
 				}
@@ -1945,7 +1949,7 @@ func (c *dslCtx) extractReturn(stmt *ast.Node) *jsObj {
 // extractInputSources returns a jsObj of input sources, "passthrough" or
 // undefined.
 func (c *dslCtx) extractInputSources(n *ast.Node) any {
-	if ast.IsIdentifier(n) && (c.isInputParam(n.Text()) || c.outputVars[n.Text()]) {
+	if ast.IsIdentifier(n) && (c.isInputParam(n.Text()) || c.outputVars[c.keyOf(n)]) {
 		return "passthrough"
 	}
 	if !ast.IsObjectLiteralExpression(n) {
@@ -1962,13 +1966,14 @@ func (c *dslCtx) extractInputSources(n *ast.Node) any {
 		propName := p.Name().Text()
 		var source *jsObj
 		if ast.IsShorthandPropertyAssignment(p) {
+			key := c.keyOf(p.Name())
 			switch {
 			case c.loopVars[propName]:
 				source = newObj("from", "item", "path", propName)
-			case c.outputVars[propName]:
-				source = newObj("from", "outputVar", "name", propName)
-			case c.isStateVar(propName):
-				source = newObj("from", "stateVar", "name", propName)
+			case c.outputVars[key]:
+				source = newObj("from", "outputVar", "name", key)
+			case c.isStateVar(key):
+				source = newObj("from", "stateVar", "name", key)
 			default:
 				if v, ok := c.resolveConstantValue(p.Name()); ok {
 					source = newObj("from", "literal", "value", v)
@@ -2014,6 +2019,7 @@ func inputSourceToInlineValue(src *jsObj) any {
 func (c *dslCtx) extractInputSource(n *ast.Node) *jsObj {
 	if ast.IsPropertyAccessExpression(n) && ast.IsIdentifier(n.Expression()) {
 		objName := n.Expression().Text()
+		objKey := c.keyOf(n.Expression())
 		propName := n.Name().Text()
 		if c.isInputParam(objName) {
 			return newObj("from", "input", "path", propName)
@@ -2021,23 +2027,24 @@ func (c *dslCtx) extractInputSource(n *ast.Node) *jsObj {
 		if c.loopVars[objName] {
 			return newObj("from", "item", "path", propName)
 		}
-		if c.outputVars[objName] {
-			return newObj("from", "outputVar", "name", objName, "path", propName)
+		if c.outputVars[objKey] {
+			return newObj("from", "outputVar", "name", objKey, "path", propName)
 		}
-		if c.isStateVar(objName) {
-			return newObj("from", "stateVar", "name", objName, "path", propName)
+		if c.isStateVar(objKey) {
+			return newObj("from", "stateVar", "name", objKey, "path", propName)
 		}
 	}
 	if ast.IsIdentifier(n) {
 		name := n.Text()
+		key := c.keyOf(n)
 		if c.loopVars[name] {
 			return newObj("from", "item", "path", name)
 		}
-		if c.outputVars[name] {
-			return newObj("from", "outputVar", "name", name)
+		if c.outputVars[key] {
+			return newObj("from", "outputVar", "name", key)
 		}
-		if c.isStateVar(name) {
-			return newObj("from", "stateVar", "name", name)
+		if c.isStateVar(key) {
+			return newObj("from", "stateVar", "name", key)
 		}
 		if v, ok := c.resolveConstantValue(n); ok {
 			return newObj("from", "literal", "value", v)

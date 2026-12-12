@@ -86,7 +86,7 @@ export const wf = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any
 	}
 }
 
-func TestDSLSameNameInOverlappingScopesGetsItsOwnKey(t *testing.T) {
+func TestDSLSameNameDeclarationsGetTheirOwnKeys(t *testing.T) {
 	res := runWorkflowProject(t, `
 export const wf = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
   if (data.go) {
@@ -101,7 +101,7 @@ export const wf = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any
 		t.Fatalf("diagnostics:\n%s", text)
 	}
 	got := workflowMeta(t, res, "wf")
-	for _, want := range []string{`"outputVar":"y"`, `"context":{"y#2":{"type":"object","default":0}}`, `"inputExpr":["obj",["to",["state","y#2"]]]`, `"inputExpr":["obj",["to",["step","y"]]]`} {
+	for _, want := range []string{`"outputVar":"y"`, `"context":{"y_2":{"type":"object","default":0}}`, `"inputExpr":["obj",["to",["state","y_2"]]]`, `"inputExpr":["obj",["to",["step","y"]]]`} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %s in:\n%s", want, got)
 		}
