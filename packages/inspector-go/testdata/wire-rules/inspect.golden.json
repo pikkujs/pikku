@@ -796,7 +796,11 @@
             {
               "type": "rpc",
               "stepName": "Template",
-              "rpcName": "prefix:${data.name}"
+              "stepNameExpr": "Template",
+              "rpcName": "prefix:${data.name}",
+              "inputExpr": [
+                "obj"
+              ]
             }
           ],
           "dsl": true,
@@ -830,13 +834,17 @@
               "nodeId": "Template",
               "rpcName": "prefix:${data.name}",
               "stepName": "Template",
+              "stepNameExpr": "Template",
+              "inputExpr": [
+                "obj"
+              ],
               "stepHash": "3c8938774eb8"
             }
           },
           "entryNodeIds": [
             "Template"
           ],
-          "graphHash": "e5d7aede42df",
+          "graphHash": "0f2e863c4b6c",
           "deterministic": true,
           "plannedSteps": [
             {
