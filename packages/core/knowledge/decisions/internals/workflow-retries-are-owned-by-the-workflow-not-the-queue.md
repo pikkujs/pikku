@@ -21,8 +21,8 @@ concrete `retryDelay` (`15000`, `'15s'`) selects fixed backoff, and only the
 literal `'exponential'` selects exponential explicitly. `rpcStep` resolves the
 policy once, before both persistence and dispatch, so the value stored on the
 step row — which drives `retriesExhausted` — is the same number the queue turns
-into `attempts`. `queueGraphNode` in `graph/graph-runner.ts` defaults node
-retries to `DEFAULT_STEP_RETRIES` for the same reason.
+into `attempts`. A graph node that declares no `retries` gets the
+same `DEFAULT_STEP_RETRIES`, because the walker fires it through `rpcStep`.
 
 **What this rules out:** dropping `attempts` when it equals 1 "because that is
 the default anyway", resolving retries separately at the persistence and

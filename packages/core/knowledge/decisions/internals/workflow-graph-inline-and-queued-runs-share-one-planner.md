@@ -9,7 +9,7 @@ tags: workflow
 
 Status: superseded by [[a-graph-run-walks-its-nodes-through-the-workflow-wire]]. The planner decision stands; the executors it names (`continueGraph`, `continueGraphInline`) are replaced by the graph walker.
 
-`planGraphTransitions` in `graph/graph-runner.ts` is the single place that
+`planGraphTransitions` in `graph/graph-plan.ts` is the single place that
 decides which nodes fire next. `continueGraph` (queued) and
 `continueGraphInline` (in-process loop) both call it; they differ only in
 whether the planned wave is dispatched via `queueGraphNode` or executed by

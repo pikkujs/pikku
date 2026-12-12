@@ -1,6 +1,6 @@
 /**
  * A graph node fired through the step engine (`rpcStep`, the path
- * `workflow.do` uses) behaves as it does when graph-runner fires it.
+ * `workflow.do` uses) behaves as a graph node does when the walker fires it.
  */
 
 import { afterEach, describe, test } from 'node:test'

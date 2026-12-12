@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { InMemoryWorkflowService } from '../../../../src/wirings/workflow/in-memory-workflow-service.js'
 import {
   isOrchestratorJob,
-  onEachEngine,
+  silentLogger,
   startInline,
 } from './graph-test-harness.js'
 import type { WorkflowRuntimeMeta } from '../../../../src/wirings/workflow/workflow.types.js'
@@ -18,9 +18,13 @@ const registerMeta = (meta: WorkflowRuntimeMeta) => {
 
 const noRpc = { rpcWithWire: async () => ({}) } as any
 
-onEachEngine('graph runs through the public entry points', (engine) => {
+describe('graph runs through the public entry points', () => {
   test('an orchestrator pass should NOT mark workflow completed while nodes are still running', async () => {
     const ws = new InMemoryWorkflowService()
+    pikkuState(null, 'package', 'singletonServices', {
+      logger: silentLogger,
+      queueService: { add: async () => 'job-1' },
+    } as any)
 
     const meta: WorkflowRuntimeMeta = {
       name: 'testPrematureCompletion',
@@ -203,96 +207,6 @@ onEachEngine('graph runs through the public entry points', (engine) => {
 
     delete metaState['testUnknownNextTarget']
   })
-
-  test(
-    'an orchestrator pass should throw for ambiguous template step remapping',
-    {
-      skip:
-        engine === 'walker' &&
-        'the walker only reads step names it planned itself',
-    },
-    async () => {
-      const ws = new InMemoryWorkflowService()
-
-      const meta: WorkflowRuntimeMeta = {
-        name: 'testAmbiguousTemplateStepRemap',
-        pikkuFuncId: 'testAmbiguousTemplateStepRemap',
-        source: 'graph',
-        auth: false,
-        entryNodeIds: ['start'],
-        graphHash: 'ambiguous-step-remap-hash',
-        nodes: {
-          start: { nodeId: 'start', rpcName: 'doStart' },
-          'task-${id}': { nodeId: 'task-${id}', rpcName: 'doTaskById' },
-          'task-${name}': { nodeId: 'task-${name}', rpcName: 'doTaskByName' },
-        },
-      }
-
-      registerMeta(meta)
-
-      const runId = await ws.createRun(
-        'testAmbiguousTemplateStepRemap',
-        {},
-        false,
-        'ambiguous-step-remap-hash',
-        { type: 'test' }
-      )
-
-      const step = await ws.insertStepState(runId, 'task-123', 'doTask', {})
-      await ws.setStepRunning(step.stepId)
-      await ws.setStepResult(step.stepId, { ok: true })
-
-      await assert.rejects(() => ws.orchestrateWorkflow(runId, noRpc), {
-        message: /ambiguous template node match for 'task-123'/i,
-      })
-    }
-  )
-
-  test(
-    'an orchestrator pass should throw for ambiguous template branch key remapping',
-    {
-      skip:
-        engine === 'walker' &&
-        'the walker only reads step names it planned itself',
-    },
-    async () => {
-      const ws = new InMemoryWorkflowService()
-
-      const meta: WorkflowRuntimeMeta = {
-        name: 'testAmbiguousTemplateBranchRemap',
-        pikkuFuncId: 'testAmbiguousTemplateBranchRemap',
-        source: 'graph',
-        auth: false,
-        entryNodeIds: ['start'],
-        graphHash: 'ambiguous-branch-remap-hash',
-        nodes: {
-          start: { nodeId: 'start', rpcName: 'doStart' },
-          'branch-${id}': { nodeId: 'branch-${id}', rpcName: 'doBranchById' },
-          'branch-${name}': {
-            nodeId: 'branch-${name}',
-            rpcName: 'doBranchByName',
-          },
-        },
-      }
-
-      registerMeta(meta)
-
-      const runId = await ws.createRun(
-        'testAmbiguousTemplateBranchRemap',
-        {},
-        false,
-        'ambiguous-branch-remap-hash',
-        { type: 'test' }
-      )
-
-      const step = await ws.insertStepState(runId, 'branch-1', 'doBranch', {})
-      await ws.setBranchTaken(step.stepId, 'next')
-
-      await assert.rejects(() => ws.orchestrateWorkflow(runId, noRpc), {
-        message: /ambiguous template branch key match for 'branch-1'/i,
-      })
-    }
-  )
 
   test('an orchestrator pass should queue converging next node only once', async () => {
     const ws = new InMemoryWorkflowService()

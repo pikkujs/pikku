@@ -23,8 +23,7 @@ node creates through its own `workflow.do` is not mistaken for a graph node.
 
 ```decision
 chosen: One planner, one engine. The walker plans in waves and fires each
-  instance through rpcStep; graph-runner's own executor is deleted once the
-  comparison gate is green.
+  instance through rpcStep; graph-runner.ts, its executor, is deleted.
 rules-out:
   - Compiling `$ref` inputs into expression trees so a graph runs on the DSL
     interpreter: refs into loops and fanned nodes do not map onto it
@@ -83,3 +82,37 @@ A node that declares no `retries` gets the engine default
 (`DEFAULT_STEP_RETRIES`), inline and queued, as every other step does. The
 runner ran an inline node once and a queued one with the default, which made the
 same graph behave differently by where it ran.
+
+## The runner is gone
+
+`graph/graph-runner.ts` and the switch that chose between it and the walker are
+deleted. The owner's rule was to delete as soon as three things held, with no
+switch kept for a release: every graph test passes on the walker, a comparison
+of the two engines on every graph (project graphs and 27 hand-built ones, inline
+and queued, deterministic fake RPCs) differs only where the owner approved, and
+a queued run switched from the runner to the walker at every possible job ends
+where a walker run does. All three held, so the comparison and the resume matrix
+went with the runner; with one engine they compare nothing. The one-time
+matrix saw no duplicate dispatch: the in-memory store keeps no step lease, so a
+`running` step is re-dispatched on replay, and no fixture left one behind.
+
+The differences the owner approved, and why:
+
+- A node that declares no `retries` gets the engine default of 5 inline too,
+  because one graph should not behave differently by where it runs.
+- A join that waits on a branch not taken, and a fanned node with a recovered
+  item and a `next`, fail the run with `GRAPH_NODE_BLOCKED`. The runner left the
+  first running forever and silently skipped the `next` of the second.
+- A queued run started at a `startNode` stays scoped to it. The runner dropped
+  the scope after the first pass and fired the other entry nodes too.
+
+A graph node's `getState()` no longer returns the engine's own `recoveringFrom:`,
+`noCompensate:` and `__graph:` keys.
+
+## A version fallback runs what the version was
+
+A run whose workflow changed since it started resumes by the `source` stored
+with the version it started on. A `graph` version runs the walker on
+`version.graph`; a `dsl` version runs the DSL interpreter on its compiled graph,
+and fails with `VERSION_CONFLICT` when that version was never compiled. A DSL
+version used to go to the graph runner, which skips every flow node.

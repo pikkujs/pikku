@@ -4,12 +4,11 @@
  * `graph-pinning` and friends hold both engines to the behaviour they share.
  */
 
-import { afterEach, beforeEach, describe, test } from 'node:test'
+import { afterEach, describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 
 import { pikkuState } from '../../../../src/pikku-state.js'
 import { InMemoryWorkflowService } from '../../../../src/wirings/workflow/in-memory-workflow-service.js'
-import { setGraphEngine } from '../../../../src/wirings/workflow/graph/graph-engine.js'
 import { runCompiledWorkflow } from '../../../../src/wirings/workflow/graph/workflow-interpreter.js'
 import {
   WorkflowAsyncException,
@@ -40,9 +39,7 @@ const node = (nodeId: string, rest: Record<string, any> = {}) => ({
   ...rest,
 })
 
-beforeEach(() => setGraphEngine('walker'))
 afterEach(() => {
-  setGraphEngine('walker')
   while (cleanups.length) cleanups.pop()!()
   pikkuState(null, 'package', 'singletonServices', {
     logger: silentLogger,

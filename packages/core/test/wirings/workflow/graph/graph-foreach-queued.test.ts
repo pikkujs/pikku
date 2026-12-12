@@ -17,14 +17,13 @@ import {
   isOrchestratorJob,
   queuedHarness as harness,
   seedGraphMeta as seedMeta,
-  onEachEngine,
 } from './graph-test-harness.js'
 import type { QueuedHarness as Harness } from './graph-test-harness.js'
 
 const stepNames = async (ws: InMemoryWorkflowService, runId: string) =>
   (await ws.getStepInstances(runId)).map((i) => i.stepName).sort()
 
-onEachEngine('graph forEach fanout — durable queued path', () => {
+describe('graph forEach fanout — durable queued path', () => {
   test('every item gets its own queued step, and each one resolves $item', async () => {
     const seen: any[] = []
     const h = harness(async (rpcName, data) => {
@@ -461,7 +460,7 @@ const loseTheWorker = async (h: Harness, runId: string, stepName: string) => {
   step.leaseExpiresAt = new Date(0)
 }
 
-onEachEngine('a graph node whose worker died', () => {
+describe('a graph node whose worker died', () => {
   test('is dispatched again, with its input, once its lease has lapsed', async () => {
     const charged: any[] = []
     const h = harness(async (rpcName, data) => {
