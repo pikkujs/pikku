@@ -293,3 +293,112 @@ func TestConvertDslToGraphLoopEndingAnIfArmKeepsItsBodyOpen(t *testing.T) {
 	wantNext(t, nodes, "step_0_branch0_1_branch0_0", "After")
 	wantNext(t, nodes, "Notify", nil)
 }
+
+func caseStep(value string, breaks bool, steps ...*Object) *Object {
+	c := Obj("value", value, "steps", objsToAny(steps))
+	if breaks {
+		c.Set("breaks", true)
+	}
+	return c
+}
+
+func switchOf(defaultSteps []*Object, cases ...*Object) *Object {
+	s := Obj("type", "switch", "expression", "data.k", "cases", func() []any {
+		out := make([]any, len(cases))
+		for i, c := range cases {
+			out[i] = c
+		}
+		return out
+	}())
+	if defaultSteps != nil {
+		s.Set("defaultSteps", objsToAny(defaultSteps))
+	}
+	return s
+}
+
+func caseEntries(t *testing.T, nodes *Object, switchID string) map[string]any {
+	t.Helper()
+	sw := AsObject(nodes.Get(switchID))
+	out := map[string]any{}
+	for _, c := range AsArray(sw.Get("cases")) {
+		co := AsObject(c)
+		out[co.Get("value").(string)] = co.Get("entry")
+	}
+	return out
+}
+
+func TestConvertDslToGraphEmptyIfArmGoesToTheContinuation(t *testing.T) {
+	empty := Obj("condition", Obj("type", "simple", "expression", "data.a"), "steps", []any{})
+	nodes := dslNodes(
+		Obj("type", "branch", "branches", []any{empty}, "elseSteps", []any{rpcStep("ElseX")}),
+		rpcStep("After"),
+	)
+	branch := AsObject(nodes.Get("step_0"))
+	arm := AsObject(AsArray(branch.Get("branches"))[0])
+	if Truthy(arm.Get("entry")) {
+		t.Errorf("an empty arm has no entry, so the run takes the branch's next, got %v", arm.Get("entry"))
+	}
+	if branch.Get("next") != "After" || branch.Get("elseEntry") != "ElseX" {
+		t.Errorf("branch next/elseEntry = %v / %v", branch.Get("next"), branch.Get("elseEntry"))
+	}
+	wantNext(t, nodes, "ElseX", "After")
+}
+
+func TestConvertDslToGraphEmptyElseIfArmKeepsItsPlace(t *testing.T) {
+	cond := Obj("type", "simple", "expression", "data.a")
+	nodes := dslNodes(
+		Obj("type", "branch", "branches", []any{
+			Obj("condition", cond, "steps", []any{rpcStep("A")}),
+			Obj("condition", cond, "steps", []any{}),
+		}, "elseSteps", []any{rpcStep("C")}),
+		rpcStep("After"),
+	)
+	arms := AsArray(AsObject(nodes.Get("step_0")).Get("branches"))
+	if len(arms) != 2 || AsObject(arms[0]).Get("entry") != "A" || Truthy(AsObject(arms[1]).Get("entry")) {
+		t.Errorf("both arms must stay, the second empty: %v", CanonicalJSON(AsObject(nodes.Get("step_0"))))
+	}
+}
+
+func TestConvertDslToGraphBreakOnlyCaseGoesToTheContinuation(t *testing.T) {
+	nodes := dslNodes(
+		switchOf(nil, caseStep("a", true), caseStep("b", true, rpcStep("B"))),
+		rpcStep("After"),
+	)
+	entries := caseEntries(t, nodes, "step_0")
+	if Truthy(entries["a"]) || entries["b"] != "B" {
+		t.Errorf("a break-only case has no entry and b runs B, got %v", entries)
+	}
+	wantNext(t, nodes, "B", "After")
+}
+
+func TestConvertDslToGraphStackedLabelsStillFallThrough(t *testing.T) {
+	nodes := dslNodes(
+		switchOf(nil, caseStep("a", false), caseStep("b", false, rpcStep("B"))),
+		rpcStep("After"),
+	)
+	entries := caseEntries(t, nodes, "step_0")
+	if entries["a"] != "B" || entries["b"] != "B" {
+		t.Errorf("stacked labels share the next case's entry, got %v", entries)
+	}
+}
+
+func TestConvertDslToGraphLabelsBeforeABreakOnlyCaseDoNothing(t *testing.T) {
+	nodes := dslNodes(
+		switchOf(nil, caseStep("a", false), caseStep("b", true), caseStep("c", true, rpcStep("C"))),
+		rpcStep("After"),
+	)
+	entries := caseEntries(t, nodes, "step_0")
+	if Truthy(entries["a"]) || Truthy(entries["b"]) || entries["c"] != "C" {
+		t.Errorf("a falls into the break-only b and does nothing, got %v", entries)
+	}
+}
+
+func TestDuplicateNodeIDsFindsAStepNamedLikeAGeneratedId(t *testing.T) {
+	meta := Obj("steps", []any{rpcStep("step_1"), ifStep(rpcStep("X")), rpcStep("After")})
+	if got := DuplicateNodeIDs(meta); len(got) != 1 || got[0] != "step_1" {
+		t.Errorf("DuplicateNodeIDs = %v, want [step_1]", got)
+	}
+	if got := DuplicateNodeIDs(Obj("steps", []any{ifStep(rpcStep("X")), rpcStep("After")})); len(got) != 0 {
+		t.Errorf("no duplicates expected, got %v", got)
+	}
+}

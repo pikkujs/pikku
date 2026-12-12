@@ -229,11 +229,13 @@ func convertStepToNode(step *Object, index int, steps []*Object, prefix string) 
 		branches := []any{}
 		for i, b := range stepsOf(step.Get("branches")) {
 			bs := convertStepsToNodes(stepsOf(b.Get("steps")), nodeId+"_branch"+strconv.Itoa(i))
+			var entry any = Undefined
 			if len(bs) > 0 {
-				branches = append(branches, Obj("condition", b.Get("condition"), "conditionExpr", b.Get("conditionExpr"), "entry", bs[0].Get("nodeId")))
+				entry = bs[0].Get("nodeId")
 				linkToNext(bs, next)
 				branchNodes = append(branchNodes, bs...)
 			}
+			branches = append(branches, Obj("condition", b.Get("condition"), "conditionExpr", b.Get("conditionExpr"), "entry", entry))
 		}
 		var elseNodes []*Object
 		if Truthy(step.Get("elseSteps")) {
@@ -267,7 +269,16 @@ func convertStepToNode(step *Object, index int, steps []*Object, prefix string) 
 		for i, c := range stepsOf(step.Get("cases")) {
 			cs := convertStepsToNodes(stepsOf(c.Get("steps")), nodeId+"_case"+strconv.Itoa(i))
 			if len(cs) == 0 {
-				falling = append(falling, Obj("value", c.Get("value"), "expression", c.Get("expression")))
+				label := Obj("value", c.Get("value"), "expression", c.Get("expression"))
+				if Truthy(c.Get("breaks")) {
+					for _, f := range falling {
+						cases = append(cases, f)
+					}
+					falling = nil
+					cases = append(cases, label)
+				} else {
+					falling = append(falling, label)
+				}
 				continue
 			}
 			entry := cs[0].Get("nodeId")
@@ -362,6 +373,23 @@ func convertStepsToNodes(steps []*Object, prefix string) []*Object {
 		all = append(all, convertStepToNode(s, i, steps, prefix)...)
 	}
 	return all
+}
+
+// DuplicateNodeIDs lists, in order, each node id the converter emits for more
+// than one node: the graph keeps one and the other's links are lost.
+func DuplicateNodeIDs(meta *Object) []string {
+	seen := map[string]bool{}
+	dup := map[string]bool{}
+	var out []string
+	for _, n := range convertStepsToNodes(stepsOf(meta.Get("steps")), "step") {
+		id := nodeID(n)
+		if seen[id] && !dup[id] {
+			dup[id] = true
+			out = append(out, id)
+		}
+		seen[id] = true
+	}
+	return out
 }
 
 // ConvertDslToGraph ports convertDslToGraph.

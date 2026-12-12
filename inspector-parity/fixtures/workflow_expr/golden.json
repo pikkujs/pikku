@@ -2257,6 +2257,265 @@
      }
     ],
     "dsl": true
+   },
+   "emptyIfArm": {
+    "pikkuFuncId": "emptyIfArm",
+    "name": "emptyIfArm",
+    "steps": [
+     {
+      "type": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "data.a"
+        },
+        "conditionExpr": [
+         "data",
+         "a"
+        ],
+        "steps": []
+       }
+      ],
+      "elseSteps": [
+       {
+        "type": "rpc",
+        "stepName": "Else X",
+        "stepNameExpr": "Else X",
+        "rpcName": "emailSend",
+        "inputs": {
+         "to": {
+          "from": "literal",
+          "value": "else"
+         }
+        },
+        "inputExpr": [
+         "obj",
+         [
+          "to",
+          "else"
+         ]
+        ]
+       }
+      ]
+     },
+     {
+      "type": "rpc",
+      "stepName": "After empty",
+      "stepNameExpr": "After empty",
+      "rpcName": "emailSend",
+      "inputs": {
+       "to": {
+        "from": "literal",
+        "value": "after"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        "after"
+       ]
+      ],
+      "returns": true
+     }
+    ],
+    "dsl": true
+   },
+   "emptyElseIfArm": {
+    "pikkuFuncId": "emptyElseIfArm",
+    "name": "emptyElseIfArm",
+    "steps": [
+     {
+      "type": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "data.a"
+        },
+        "conditionExpr": [
+         "data",
+         "a"
+        ],
+        "steps": [
+         {
+          "type": "rpc",
+          "stepName": "Arm A",
+          "stepNameExpr": "Arm A",
+          "rpcName": "emailSend",
+          "inputs": {
+           "to": {
+            "from": "literal",
+            "value": "a"
+           }
+          },
+          "inputExpr": [
+           "obj",
+           [
+            "to",
+            "a"
+           ]
+          ]
+         }
+        ]
+       },
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "data.b"
+        },
+        "conditionExpr": [
+         "data",
+         "b"
+        ],
+        "steps": []
+       }
+      ],
+      "elseSteps": [
+       {
+        "type": "rpc",
+        "stepName": "Arm C",
+        "stepNameExpr": "Arm C",
+        "rpcName": "emailSend",
+        "inputs": {
+         "to": {
+          "from": "literal",
+          "value": "c"
+         }
+        },
+        "inputExpr": [
+         "obj",
+         [
+          "to",
+          "c"
+         ]
+        ]
+       }
+      ]
+     },
+     {
+      "type": "rpc",
+      "stepName": "After else-if",
+      "stepNameExpr": "After else-if",
+      "rpcName": "emailSend",
+      "inputs": {
+       "to": {
+        "from": "literal",
+        "value": "after"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        "after"
+       ]
+      ],
+      "returns": true
+     }
+    ],
+    "dsl": true
+   },
+   "switchBreakOnly": {
+    "pikkuFuncId": "switchBreakOnly",
+    "name": "switchBreakOnly",
+    "steps": [
+     {
+      "type": "switch",
+      "expression": "data.k",
+      "expr": [
+       "data",
+       "k"
+      ],
+      "cases": [
+       {
+        "value": "a",
+        "steps": [],
+        "breaks": true
+       },
+       {
+        "value": "b",
+        "steps": []
+       },
+       {
+        "value": "c",
+        "steps": [
+         {
+          "type": "rpc",
+          "stepName": "B or C",
+          "stepNameExpr": "B or C",
+          "rpcName": "emailSend",
+          "inputs": {
+           "to": {
+            "from": "literal",
+            "value": "bc"
+           }
+          },
+          "inputExpr": [
+           "obj",
+           [
+            "to",
+            "bc"
+           ]
+          ]
+         }
+        ]
+       },
+       {
+        "value": "d",
+        "steps": []
+       },
+       {
+        "value": "e",
+        "steps": [],
+        "breaks": true
+       }
+      ],
+      "defaultSteps": [
+       {
+        "type": "rpc",
+        "stepName": "Other kind",
+        "stepNameExpr": "Other kind",
+        "rpcName": "emailSend",
+        "inputs": {
+         "to": {
+          "from": "literal",
+          "value": "other"
+         }
+        },
+        "inputExpr": [
+         "obj",
+         [
+          "to",
+          "other"
+         ]
+        ]
+       }
+      ]
+     },
+     {
+      "type": "rpc",
+      "stepName": "After switch",
+      "stepNameExpr": "After switch",
+      "rpcName": "emailSend",
+      "inputs": {
+       "to": {
+        "from": "literal",
+        "value": "after"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        "after"
+       ]
+      ],
+      "returns": true
+     }
+    ],
+    "dsl": true
    }
   },
   "files": [
@@ -2342,6 +2601,27 @@
     {
      "path": "<root>/wf.ts",
      "exportedName": "deepNestedIf"
+    }
+   ],
+   [
+    "emptyIfArm",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "emptyIfArm"
+    }
+   ],
+   [
+    "emptyElseIfArm",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "emptyElseIfArm"
+    }
+   ],
+   [
+    "switchBreakOnly",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "switchBreakOnly"
     }
    ]
   ],
@@ -4806,6 +5086,293 @@
      },
      {
       "stepName": "Finish deep"
+     }
+    ]
+   },
+   "emptyIfArm": {
+    "name": "emptyIfArm",
+    "pikkuFuncId": "emptyIfArm",
+    "source": "dsl",
+    "nodes": {
+     "step_0": {
+      "nodeId": "step_0",
+      "flow": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "data.a"
+        },
+        "conditionExpr": [
+         "data",
+         "a"
+        ]
+       }
+      ],
+      "elseEntry": "Else X",
+      "next": "After empty"
+     },
+     "Else X": {
+      "nodeId": "Else X",
+      "rpcName": "emailSend",
+      "stepName": "Else X",
+      "stepNameExpr": "Else X",
+      "next": "After empty",
+      "input": {
+       "to": "else"
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        "else"
+       ]
+      ],
+      "stepHash": "da47a4402251"
+     },
+     "After empty": {
+      "nodeId": "After empty",
+      "rpcName": "emailSend",
+      "stepName": "After empty",
+      "stepNameExpr": "After empty",
+      "returns": true,
+      "input": {
+       "to": "after"
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        "after"
+       ]
+      ],
+      "stepHash": "e952b22c7e8b"
+     }
+    },
+    "entryNodeIds": [
+     "step_0"
+    ],
+    "graphHash": "2d994e3df7f8",
+    "deterministic": false,
+    "plannedSteps": [
+     {
+      "stepName": "Else X"
+     },
+     {
+      "stepName": "After empty"
+     }
+    ]
+   },
+   "emptyElseIfArm": {
+    "name": "emptyElseIfArm",
+    "pikkuFuncId": "emptyElseIfArm",
+    "source": "dsl",
+    "nodes": {
+     "step_0": {
+      "nodeId": "step_0",
+      "flow": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "data.a"
+        },
+        "conditionExpr": [
+         "data",
+         "a"
+        ],
+        "entry": "Arm A"
+       },
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "data.b"
+        },
+        "conditionExpr": [
+         "data",
+         "b"
+        ]
+       }
+      ],
+      "elseEntry": "Arm C",
+      "next": "After else-if"
+     },
+     "Arm A": {
+      "nodeId": "Arm A",
+      "rpcName": "emailSend",
+      "stepName": "Arm A",
+      "stepNameExpr": "Arm A",
+      "next": "After else-if",
+      "input": {
+       "to": "a"
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        "a"
+       ]
+      ],
+      "stepHash": "9fce5f7ee454"
+     },
+     "Arm C": {
+      "nodeId": "Arm C",
+      "rpcName": "emailSend",
+      "stepName": "Arm C",
+      "stepNameExpr": "Arm C",
+      "next": "After else-if",
+      "input": {
+       "to": "c"
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        "c"
+       ]
+      ],
+      "stepHash": "9a08779abfa7"
+     },
+     "After else-if": {
+      "nodeId": "After else-if",
+      "rpcName": "emailSend",
+      "stepName": "After else-if",
+      "stepNameExpr": "After else-if",
+      "returns": true,
+      "input": {
+       "to": "after"
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        "after"
+       ]
+      ],
+      "stepHash": "e54722049193"
+     }
+    },
+    "entryNodeIds": [
+     "step_0"
+    ],
+    "graphHash": "607eee818fcc",
+    "deterministic": false,
+    "plannedSteps": [
+     {
+      "stepName": "Arm A"
+     },
+     {
+      "stepName": "Arm C"
+     },
+     {
+      "stepName": "After else-if"
+     }
+    ]
+   },
+   "switchBreakOnly": {
+    "name": "switchBreakOnly",
+    "pikkuFuncId": "switchBreakOnly",
+    "source": "dsl",
+    "nodes": {
+     "step_0": {
+      "nodeId": "step_0",
+      "flow": "switch",
+      "expression": "data.k",
+      "expr": [
+       "data",
+       "k"
+      ],
+      "cases": [
+       {
+        "value": "a"
+       },
+       {
+        "value": "b",
+        "entry": "B or C"
+       },
+       {
+        "value": "c",
+        "entry": "B or C"
+       },
+       {
+        "value": "d"
+       },
+       {
+        "value": "e"
+       }
+      ],
+      "defaultEntry": "Other kind",
+      "next": "After switch"
+     },
+     "B or C": {
+      "nodeId": "B or C",
+      "rpcName": "emailSend",
+      "stepName": "B or C",
+      "stepNameExpr": "B or C",
+      "next": "After switch",
+      "input": {
+       "to": "bc"
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        "bc"
+       ]
+      ],
+      "stepHash": "5ebe80d02d02"
+     },
+     "Other kind": {
+      "nodeId": "Other kind",
+      "rpcName": "emailSend",
+      "stepName": "Other kind",
+      "stepNameExpr": "Other kind",
+      "next": "After switch",
+      "input": {
+       "to": "other"
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        "other"
+       ]
+      ],
+      "stepHash": "df49b9e45a31"
+     },
+     "After switch": {
+      "nodeId": "After switch",
+      "rpcName": "emailSend",
+      "stepName": "After switch",
+      "stepNameExpr": "After switch",
+      "returns": true,
+      "input": {
+       "to": "after"
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        "after"
+       ]
+      ],
+      "stepHash": "c6c666569ae5"
+     }
+    },
+    "entryNodeIds": [
+     "step_0"
+    ],
+    "graphHash": "37d36caf6edf",
+    "deterministic": false,
+    "plannedSteps": [
+     {
+      "stepName": "B or C"
+     },
+     {
+      "stepName": "Other kind"
+     },
+     {
+      "stepName": "After switch"
      }
     ]
    }

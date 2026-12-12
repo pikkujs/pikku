@@ -233,6 +233,60 @@ describe('a statement after an if that ends in another construct still runs', ()
   })
 })
 
+describe('empty arms and break-only cases run what the body runs', () => {
+  const names = async (workflow: string, data: unknown) => {
+    const { body, graph } = await runBoth(workflow, data)
+    assert.deepEqual(graph, body)
+    return graph.calls.map((c) => c[1])
+  }
+
+  test('an empty if arm skips the else', async () => {
+    assert.deepEqual(await names('emptyIfArm', { a: true }), ['After empty'])
+    assert.deepEqual(await names('emptyIfArm', { a: false }), [
+      'Else X',
+      'After empty',
+    ])
+  })
+
+  test('an empty else-if arm keeps its place before the else', async () => {
+    assert.deepEqual(await names('emptyElseIfArm', { a: true }), [
+      'Arm A',
+      'After else-if',
+    ])
+    assert.deepEqual(await names('emptyElseIfArm', { a: false, b: true }), [
+      'After else-if',
+    ])
+    assert.deepEqual(await names('emptyElseIfArm', { a: false, b: false }), [
+      'Arm C',
+      'After else-if',
+    ])
+  })
+
+  test('a break-only case does nothing, stacked labels share a body', async () => {
+    assert.deepEqual(await names('switchBreakOnly', { k: 'a' }), [
+      'After switch',
+    ])
+    assert.deepEqual(await names('switchBreakOnly', { k: 'b' }), [
+      'B or C',
+      'After switch',
+    ])
+    assert.deepEqual(await names('switchBreakOnly', { k: 'c' }), [
+      'B or C',
+      'After switch',
+    ])
+    assert.deepEqual(await names('switchBreakOnly', { k: 'd' }), [
+      'After switch',
+    ])
+    assert.deepEqual(await names('switchBreakOnly', { k: 'e' }), [
+      'After switch',
+    ])
+    assert.deepEqual(await names('switchBreakOnly', { k: 'z' }), [
+      'Other kind',
+      'After switch',
+    ])
+  })
+})
+
 describe('control flow', () => {
   const run = (nodes: Record<string, any>, data: unknown) =>
     runCompiledWorkflow(

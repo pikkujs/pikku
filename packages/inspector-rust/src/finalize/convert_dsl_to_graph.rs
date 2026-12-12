@@ -249,15 +249,13 @@ fn convert_step_to_node(step: &V, index: usize, steps: &[V], prefix: &str) -> Ve
             let branches = V::arr(vec![]);
             for (i, b) in steps_of(&g("branches")).iter().enumerate() {
                 let bs = convert_steps_to_nodes(&steps_of(&b.get("steps")), &format!("{node_id_s}_branch{i}"));
+                let mut entry = V::Undef;
                 if !bs.is_empty() {
-                    branches.push(V::of(vec![
-                        ("condition", b.get("condition")),
-                        ("conditionExpr", b.get("conditionExpr")),
-                        ("entry", bs[0].get("nodeId")),
-                    ]));
+                    entry = bs[0].get("nodeId");
                     link_to_next(&bs, &next);
                     branch_nodes.extend(bs);
                 }
+                branches.push(V::of(vec![("condition", b.get("condition")), ("conditionExpr", b.get("conditionExpr")), ("entry", entry)]));
             }
             let mut else_nodes: Vec<V> = Vec::new();
             if g("elseSteps").truthy() {
@@ -296,7 +294,15 @@ fn convert_step_to_node(step: &V, index: usize, steps: &[V], prefix: &str) -> Ve
             for (i, c) in steps_of(&g("cases")).iter().enumerate() {
                 let cs = convert_steps_to_nodes(&steps_of(&c.get("steps")), &format!("{node_id_s}_case{i}"));
                 if cs.is_empty() {
-                    falling.push(V::of(vec![("value", c.get("value")), ("expression", c.get("expression"))]));
+                    let label = V::of(vec![("value", c.get("value")), ("expression", c.get("expression"))]);
+                    if c.get("breaks").truthy() {
+                        for f in falling.drain(..) {
+                            cases.push(f);
+                        }
+                        cases.push(label);
+                    } else {
+                        falling.push(label);
+                    }
                     continue;
                 }
                 let entry = cs[0].get("nodeId");
@@ -432,6 +438,23 @@ fn convert_steps_to_nodes(steps: &[V], prefix: &str) -> Vec<V> {
         all.extend(convert_step_to_node(s, i, steps, prefix));
     }
     all
+}
+
+/// Each node id the converter emits for more than one node, in order: the graph
+/// keeps one and the other's links are lost.
+pub fn duplicate_node_ids(meta: &V) -> Vec<String> {
+    let mut seen = std::collections::HashSet::new();
+    let mut dup = std::collections::HashSet::new();
+    let mut out = Vec::new();
+    for n in convert_steps_to_nodes(&steps_of(&meta.get("steps")), "step") {
+        let id = node_id(&n);
+        if seen.contains(&id) && !dup.contains(&id) {
+            dup.insert(id.clone());
+            out.push(id.clone());
+        }
+        seen.insert(id);
+    }
+    out
 }
 
 /// `convertDslToGraph`.

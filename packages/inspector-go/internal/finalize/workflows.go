@@ -52,6 +52,24 @@ func validateWorkflowGraphAddons(log *diag.Logger, st *state.State) {
 	})
 }
 
+// validateDslNodeIds refuses a DSL workflow whose graph would hold two steps
+// under one node id; the later node replaces the earlier and its links are lost.
+func validateDslNodeIds(log *diag.Logger, st *state.State) {
+	st.Workflows.Meta.Each(func(name string, r state.Raw) {
+		v, err := ParseRaw(r)
+		if err != nil {
+			return
+		}
+		meta := AsObject(v)
+		if meta == nil || Truthy(meta.Get("scenario")) || meta.Get("dsl") == false {
+			return
+		}
+		for _, id := range DuplicateNodeIDs(meta) {
+			log.Critical(diag.InvalidDslWorkflow, "Workflow '"+name+"' does not conform to DSL workflow rules:\n- graph node id '"+id+"' is produced by more than one step; every step needs its own id")
+		}
+	})
+}
+
 var durableFlows = map[string]bool{"sleep": true, "suspend": true, "approval": true, "parallel": true, "fanout": true, "waitFor": true}
 
 func validateSingleStepWorkflows(log *diag.Logger, st *state.State) {

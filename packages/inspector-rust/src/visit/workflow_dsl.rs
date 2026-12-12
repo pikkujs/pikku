@@ -506,6 +506,13 @@ pub fn extract_literal_value(expr: P<Node>) -> Option<Js> {
     None
 }
 
+/// Every id shape convertStepToNode makes for a step with no name: step_<n>,
+/// then a nested prefix and index per level, and the after-sets of a loop body.
+fn generated_node_id() -> &'static regex::Regex {
+    static RE: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
+    RE.get_or_init(|| regex::Regex::new(r"^step_[0-9]+(_(branch[0-9]+|else|try|catch|case[0-9]+|default|child|item|after[0-9]+|[0-9]+))*$").unwrap())
+}
+
 impl Dsl<'_, '_> {
     /// Refuses a second call site using a step name the graph already holds a
     /// node for. The same call site extracted again, or run once per item of a
@@ -517,13 +524,19 @@ impl Dsl<'_, '_> {
         let start = tsutil::node_start(call) as u32;
         let Some(sf) = ast::get_source_file_of_node(call) else { return };
         let line = tsrs_scanner::get_ecma_line_of_position(sf.get(), start) + 1;
+        if generated_node_id().is_match(step_name) {
+            self.add_error(format!(
+                "step name '{step_name}' looks like a node id the compiler generates (step_<n>, step_<n>_branch<n>_<n>, ...); choose another name"
+            ));
+            return;
+        }
         match self.step_sites.get(step_name) {
             None => {
                 self.step_sites.insert(step_name.to_string(), (start, line));
             }
             Some(&(first_start, first_line)) if first_start != start => {
                 self.add_error(format!(
-                    "step name '{step_name}' is used by more than one workflow.do (line {first_line} and line {line}); step names must be unique"
+                    "step name '{step_name}' is used by more than one step (line {first_line} and line {line}); step names must be unique"
                 ));
             }
             Some(_) => {}
@@ -952,7 +965,12 @@ impl Dsl<'_, '_> {
             if clause.kind() == Kind::CaseClause {
                 let (value, expr) = extract_case_value(cl.expression().unwrap());
                 let steps = self.extract_case_steps(cl.statements().nodes());
-                cases.push(jo!("value" => value, "expression" => expr, "steps" => steps));
+                let breaks = steps.is_empty() && !cl.statements().nodes().is_empty();
+                let mut entry = jo!("value" => value, "expression" => expr, "steps" => steps);
+                if breaks {
+                    entry.set("breaks", true);
+                }
+                cases.push(entry);
             } else {
                 default_steps = Js::from(self.extract_case_steps(cl.statements().nodes()));
             }

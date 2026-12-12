@@ -111,3 +111,28 @@ export const wfSameSiteInLoop = pikkuWorkflowFunc(async ({}: any, data: any, { w
     await workflow.do(`Per ${id}`, 'ra', { id })
   }
 })
+export const wfSwitchFallsThrough = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
+  switch (data.k) {
+    case 'a':
+      await workflow.do('fa', 'ra', {})
+    case 'b':
+      await workflow.do('fb', 'rb', {})
+      break
+  }
+})
+export const wfSwitchDefaultFirst = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
+  switch (data.k) {
+    case 'a':
+    default:
+      await workflow.do('fd', 'ra', {})
+      break
+    case 'b':
+      await workflow.do('fe', 'rb', {})
+  }
+})
+export const wfStepNamedLikeANodeId = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
+  await workflow.do('step_1', 'ra', {})
+  if (data.a) {
+    await workflow.do('fx', 'rb', {})
+  }
+})

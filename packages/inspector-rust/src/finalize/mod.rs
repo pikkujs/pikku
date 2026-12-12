@@ -101,6 +101,7 @@ pub fn run(log: &mut Logger, st: &mut State, opts: &Options) -> Result<(), Strin
         workflows::validate_schema_wiring_separation(log, st);
         workflows::validate_workflow_graph_addons(log, st);
         workflows::validate_single_step_workflows(log, st);
+        workflows::validate_dsl_node_ids(log, st);
         scenarios::validate_scenario_services(log, st);
         scenarios::validate_scenario_steps(log, st);
         scenarios::validate_scenario_features(log, st);
