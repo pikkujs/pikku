@@ -1161,6 +1161,58 @@
     },
     "dsl": true
    },
+   "wfStepResultReassigned": {
+    "pikkuFuncId": "wfStepResultReassigned",
+    "name": "wfStepResultReassigned",
+    "steps": [
+     {
+      "type": "rpc",
+      "stepName": "a",
+      "stepNameExpr": "a",
+      "rpcName": "ra",
+      "inputExpr": [
+       "obj"
+      ],
+      "outputState": "x"
+     },
+     {
+      "type": "set",
+      "variable": "x",
+      "expression": "x + 1",
+      "expr": [
+       "+",
+       [
+        "state",
+        "x"
+       ],
+       1
+      ]
+     },
+     {
+      "type": "rpc",
+      "stepName": "b",
+      "stepNameExpr": "b",
+      "rpcName": "rb",
+      "inputs": {
+       "x": {
+        "from": "stateVar",
+        "name": "x"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "x",
+        [
+         "state",
+         "x"
+        ]
+       ]
+      ]
+     }
+    ],
+    "dsl": true
+   },
    "wfStepInDefaultedName": {
     "pikkuFuncId": "wfStepInDefaultedName",
     "name": "wfStepInDefaultedName",
@@ -1183,10 +1235,10 @@
           "stepName": "a",
           "stepNameExpr": "a",
           "rpcName": "ra",
-          "outputVar": "x",
           "inputExpr": [
            "obj"
-          ]
+          ],
+          "outputState": "x"
          }
         ]
        }
@@ -1234,6 +1286,418 @@
       "default": 0
      }
     },
+    "dsl": true
+   },
+   "wfShadowsAWorkflowVariable": {
+    "pikkuFuncId": "wfShadowsAWorkflowVariable",
+    "name": "wfShadowsAWorkflowVariable",
+    "steps": [
+     {
+      "type": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "data.x"
+        },
+        "conditionExpr": [
+         "data",
+         "x"
+        ],
+        "steps": [
+         {
+          "type": "rpc",
+          "stepName": "a",
+          "stepNameExpr": "a",
+          "rpcName": "ra",
+          "outputVar": "role#2",
+          "inputExpr": [
+           "obj"
+          ]
+         },
+         {
+          "type": "rpc",
+          "stepName": "a2",
+          "stepNameExpr": "a2",
+          "rpcName": "ra",
+          "inputs": {
+           "role": {
+            "from": "stateVar",
+            "name": "role"
+           }
+          },
+          "inputExpr": [
+           "obj",
+           [
+            "role",
+            [
+             "step",
+             "role#2"
+            ]
+           ]
+          ]
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "fanout",
+      "sourceVar": "data.items",
+      "itemVar": "rows",
+      "mode": "sequential",
+      "body": [
+       {
+        "type": "rpc",
+        "stepName": "b",
+        "stepNameExpr": "b",
+        "rpcName": "rb",
+        "inputs": {
+         "rows": {
+          "from": "item",
+          "path": "rows"
+         }
+        },
+        "inputExpr": [
+         "obj",
+         [
+          "rows",
+          [
+           "item",
+           "rows"
+          ]
+         ]
+        ]
+       }
+      ],
+      "sourceExpr": [
+       "data",
+       "items"
+      ]
+     },
+     {
+      "type": "try",
+      "trySteps": [
+       {
+        "type": "rpc",
+        "stepName": "c",
+        "stepNameExpr": "c",
+        "rpcName": "rc",
+        "inputExpr": [
+         "obj"
+        ]
+       }
+      ],
+      "catchSteps": [
+       {
+        "type": "rpc",
+        "stepName": "d",
+        "stepNameExpr": "d",
+        "rpcName": "rd",
+        "inputs": {
+         "err": {
+          "from": "item",
+          "path": "err"
+         }
+        },
+        "inputExpr": [
+         "obj",
+         [
+          "err",
+          [
+           "item",
+           "err"
+          ]
+         ]
+        ]
+       }
+      ],
+      "errorVar": "err"
+     },
+     {
+      "type": "filter",
+      "sourceVar": "data.items",
+      "itemVar": "role",
+      "condition": {
+       "type": "simple",
+       "expression": "role.on"
+      },
+      "outputVar": "names",
+      "expr": [
+       "call",
+       "filter",
+       [
+        "data",
+        "items"
+       ],
+       [
+        "lambda",
+        [
+         "role"
+        ],
+        [
+         "item",
+         "role",
+         "on"
+        ]
+       ]
+      ]
+     },
+     {
+      "type": "rpc",
+      "stepName": "e",
+      "stepNameExpr": "e",
+      "rpcName": "re",
+      "inputs": {
+       "role": {
+        "from": "stateVar",
+        "name": "role"
+       },
+       "rows": {
+        "from": "stateVar",
+        "name": "rows"
+       },
+       "err": {
+        "from": "stateVar",
+        "name": "err"
+       },
+       "names": {
+        "from": "outputVar",
+        "name": "names"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "role",
+        [
+         "state",
+         "role"
+        ]
+       ],
+       [
+        "rows",
+        [
+         "state",
+         "rows"
+        ]
+       ],
+       [
+        "err",
+        [
+         "state",
+         "err"
+        ]
+       ],
+       [
+        "names",
+        [
+         "step",
+         "names"
+        ]
+       ]
+      ]
+     }
+    ],
+    "context": {
+     "role": {
+      "type": "string",
+      "default": "member"
+     },
+     "rows": {
+      "type": "number",
+      "default": 0
+     },
+     "err": {
+      "type": "number",
+      "default": 0
+     }
+    },
+    "dsl": true
+   },
+   "wfLetStepResults": {
+    "pikkuFuncId": "wfLetStepResults",
+    "name": "wfLetStepResults",
+    "steps": [
+     {
+      "type": "rpc",
+      "stepName": "first",
+      "stepNameExpr": "first",
+      "rpcName": "ra",
+      "inputExpr": [
+       "obj"
+      ],
+      "outputState": "n"
+     },
+     {
+      "type": "set",
+      "variable": "n",
+      "expr": [
+       "+",
+       [
+        "state",
+        "n"
+       ],
+       1
+      ]
+     },
+     {
+      "type": "fanout",
+      "sourceVar": "data.ids",
+      "itemVar": "id",
+      "mode": "sequential",
+      "body": [
+       {
+        "type": "rpc",
+        "stepName": "use ${id}",
+        "stepNameExpr": [
+         "tpl",
+         "use ",
+         [
+          "item",
+          "id"
+         ],
+         ""
+        ],
+        "rpcName": "rb",
+        "inputs": {
+         "seen": {
+          "from": "stateVar",
+          "name": "seen"
+         }
+        },
+        "inputExpr": [
+         "obj",
+         [
+          "seen",
+          [
+           "state",
+           "seen"
+          ]
+         ]
+        ]
+       },
+       {
+        "type": "rpc",
+        "stepName": "get ${id}",
+        "stepNameExpr": [
+         "tpl",
+         "get ",
+         [
+          "item",
+          "id"
+         ],
+         ""
+        ],
+        "rpcName": "rc",
+        "inputs": {
+         "id": {
+          "from": "item",
+          "path": "id"
+         }
+        },
+        "inputExpr": [
+         "obj",
+         [
+          "id",
+          [
+           "item",
+           "id"
+          ]
+         ]
+        ],
+        "outputState": "seen"
+       }
+      ],
+      "sourceExpr": [
+       "data",
+       "ids"
+      ]
+     },
+     {
+      "type": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "data.on"
+        },
+        "conditionExpr": [
+         "data",
+         "on"
+        ],
+        "steps": [
+         {
+          "type": "set",
+          "variable": "inner",
+          "value": 0,
+          "expr": 0
+         },
+         {
+          "type": "branch",
+          "branches": [
+           {
+            "condition": {
+             "type": "simple",
+             "expression": "data.go"
+            },
+            "conditionExpr": [
+             "data",
+             "go"
+            ],
+            "steps": [
+             {
+              "type": "rpc",
+              "stepName": "inner",
+              "stepNameExpr": "inner",
+              "rpcName": "rd",
+              "inputExpr": [
+               "obj"
+              ],
+              "outputState": "inner"
+             }
+            ]
+           }
+          ]
+         },
+         {
+          "type": "rpc",
+          "stepName": "use inner",
+          "stepNameExpr": "use inner",
+          "rpcName": "re",
+          "inputs": {
+           "inner": {
+            "from": "stateVar",
+            "name": "inner"
+           },
+           "n": {
+            "from": "stateVar",
+            "name": "n"
+           }
+          },
+          "inputExpr": [
+           "obj",
+           [
+            "inner",
+            [
+             "state",
+             "inner"
+            ]
+           ],
+           [
+            "n",
+            [
+             "state",
+             "n"
+            ]
+           ]
+          ]
+         }
+        ]
+       }
+      ]
+     }
+    ],
     "dsl": true
    }
   },
@@ -1383,6 +1847,20 @@
     {
      "path": "<root>/wf.ts",
      "exportedName": "wfShadowsAWorkflowVariable"
+    }
+   ],
+   [
+    "wfLetStepResults",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "wfLetStepResults"
+    }
+   ],
+   [
+    "wfStepOutputReassigned",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "wfStepOutputReassigned"
     }
    ]
   ],
@@ -2688,6 +3166,75 @@
      }
     ]
    },
+   "wfStepResultReassigned": {
+    "name": "wfStepResultReassigned",
+    "pikkuFuncId": "wfStepResultReassigned",
+    "source": "dsl",
+    "nodes": {
+     "a": {
+      "nodeId": "a",
+      "rpcName": "ra",
+      "stepName": "a",
+      "stepNameExpr": "a",
+      "next": "step_1",
+      "inputExpr": [
+       "obj"
+      ],
+      "outputState": "x",
+      "stepHash": "bfc622d4a6d4"
+     },
+     "step_1": {
+      "nodeId": "step_1",
+      "flow": "set",
+      "variable": "x",
+      "expression": "x + 1",
+      "expr": [
+       "+",
+       [
+        "state",
+        "x"
+       ],
+       1
+      ],
+      "next": "b"
+     },
+     "b": {
+      "nodeId": "b",
+      "rpcName": "rb",
+      "stepName": "b",
+      "stepNameExpr": "b",
+      "input": {
+       "x": {
+        "$state": "x"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "x",
+        [
+         "state",
+         "x"
+        ]
+       ]
+      ],
+      "stepHash": "1f867faa1c89"
+     }
+    },
+    "entryNodeIds": [
+     "a"
+    ],
+    "graphHash": "dbbf1370b958",
+    "deterministic": true,
+    "plannedSteps": [
+     {
+      "stepName": "a"
+     },
+     {
+      "stepName": "b"
+     }
+    ]
+   },
    "wfStepInDefaultedName": {
     "name": "wfStepInDefaultedName",
     "pikkuFuncId": "wfStepInDefaultedName",
@@ -2726,7 +3273,7 @@
       "inputExpr": [
        "obj"
       ],
-      "outputVar": "x",
+      "outputState": "x",
       "stepHash": "bfc622d4a6d4"
      },
      "step_1": {
@@ -2770,7 +3317,7 @@
     "entryNodeIds": [
      "step_0"
     ],
-    "graphHash": "7927d0c3888a",
+    "graphHash": "785dde36cad7",
     "deterministic": false,
     "plannedSteps": [
      {
@@ -2780,6 +3327,446 @@
       "stepName": "b"
      }
     ]
+   },
+   "wfShadowsAWorkflowVariable": {
+    "name": "wfShadowsAWorkflowVariable",
+    "pikkuFuncId": "wfShadowsAWorkflowVariable",
+    "source": "dsl",
+    "context": {
+     "role": {
+      "type": "string",
+      "default": "member"
+     },
+     "rows": {
+      "type": "number",
+      "default": 0
+     },
+     "err": {
+      "type": "number",
+      "default": 0
+     }
+    },
+    "nodes": {
+     "step_0": {
+      "nodeId": "step_0",
+      "flow": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "data.x"
+        },
+        "conditionExpr": [
+         "data",
+         "x"
+        ],
+        "entry": "a"
+       }
+      ],
+      "next": "step_1"
+     },
+     "a": {
+      "nodeId": "a",
+      "rpcName": "ra",
+      "stepName": "a",
+      "stepNameExpr": "a",
+      "next": "a2",
+      "inputExpr": [
+       "obj"
+      ],
+      "outputVar": "role#2",
+      "stepHash": "bfc622d4a6d4"
+     },
+     "a2": {
+      "nodeId": "a2",
+      "rpcName": "ra",
+      "stepName": "a2",
+      "stepNameExpr": "a2",
+      "next": "step_1",
+      "input": {
+       "role": {
+        "$state": "role"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "role",
+        [
+         "step",
+         "role#2"
+        ]
+       ]
+      ],
+      "stepHash": "1102642d2701"
+     },
+     "step_1": {
+      "nodeId": "step_1",
+      "flow": "fanout",
+      "sourceVar": "data.items",
+      "itemVar": "rows",
+      "mode": "sequential",
+      "childEntry": "b",
+      "sourceExpr": [
+       "data",
+       "items"
+      ],
+      "next": "step_2"
+     },
+     "b": {
+      "nodeId": "b",
+      "rpcName": "rb",
+      "stepName": "b",
+      "stepNameExpr": "b",
+      "input": {
+       "rows": {
+        "$ref": "$item",
+        "path": "rows"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "rows",
+        [
+         "item",
+         "rows"
+        ]
+       ]
+      ],
+      "stepHash": "1f867faa1c89"
+     },
+     "step_2": {
+      "nodeId": "step_2",
+      "flow": "try",
+      "tryEntry": "c",
+      "catchEntry": "d",
+      "errorVar": "err",
+      "next": "step_3"
+     },
+     "c": {
+      "nodeId": "c",
+      "rpcName": "rc",
+      "stepName": "c",
+      "stepNameExpr": "c",
+      "inputExpr": [
+       "obj"
+      ],
+      "stepHash": "826c0d7d3c42"
+     },
+     "d": {
+      "nodeId": "d",
+      "rpcName": "rd",
+      "stepName": "d",
+      "stepNameExpr": "d",
+      "input": {
+       "err": {
+        "$ref": "$item",
+        "path": "err"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "err",
+        [
+         "item",
+         "err"
+        ]
+       ]
+      ],
+      "stepHash": "394e0f7e2f80"
+     },
+     "step_3": {
+      "nodeId": "step_3",
+      "flow": "filter",
+      "sourceVar": "data.items",
+      "itemVar": "role",
+      "condition": {
+       "type": "simple",
+       "expression": "role.on"
+      },
+      "outputVar": "names",
+      "expr": [
+       "call",
+       "filter",
+       [
+        "data",
+        "items"
+       ],
+       [
+        "lambda",
+        [
+         "role"
+        ],
+        [
+         "item",
+         "role",
+         "on"
+        ]
+       ]
+      ],
+      "next": "e"
+     },
+     "e": {
+      "nodeId": "e",
+      "rpcName": "re",
+      "stepName": "e",
+      "stepNameExpr": "e",
+      "input": {
+       "role": {
+        "$state": "role"
+       },
+       "rows": {
+        "$state": "rows"
+       },
+       "err": {
+        "$state": "err"
+       },
+       "names": {
+        "$ref": "names"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "role",
+        [
+         "state",
+         "role"
+        ]
+       ],
+       [
+        "rows",
+        [
+         "state",
+         "rows"
+        ]
+       ],
+       [
+        "err",
+        [
+         "state",
+         "err"
+        ]
+       ],
+       [
+        "names",
+        [
+         "step",
+         "names"
+        ]
+       ]
+      ],
+      "stepHash": "09fb54410c67"
+     }
+    },
+    "entryNodeIds": [
+     "step_0"
+    ],
+    "graphHash": "252975405ff0",
+    "deterministic": false
+   },
+   "wfLetStepResults": {
+    "name": "wfLetStepResults",
+    "pikkuFuncId": "wfLetStepResults",
+    "source": "dsl",
+    "nodes": {
+     "first": {
+      "nodeId": "first",
+      "rpcName": "ra",
+      "stepName": "first",
+      "stepNameExpr": "first",
+      "next": "step_1",
+      "inputExpr": [
+       "obj"
+      ],
+      "outputState": "n",
+      "stepHash": "d7dd8d895538"
+     },
+     "step_1": {
+      "nodeId": "step_1",
+      "flow": "set",
+      "variable": "n",
+      "expr": [
+       "+",
+       [
+        "state",
+        "n"
+       ],
+       1
+      ],
+      "next": "step_2"
+     },
+     "step_2": {
+      "nodeId": "step_2",
+      "flow": "fanout",
+      "sourceVar": "data.ids",
+      "itemVar": "id",
+      "mode": "sequential",
+      "childEntry": "use ${id}",
+      "sourceExpr": [
+       "data",
+       "ids"
+      ],
+      "next": "step_3"
+     },
+     "use ${id}": {
+      "nodeId": "use ${id}",
+      "rpcName": "rb",
+      "stepName": "use ${id}",
+      "stepNameExpr": [
+       "tpl",
+       "use ",
+       [
+        "item",
+        "id"
+       ],
+       ""
+      ],
+      "next": "get ${id}",
+      "input": {
+       "seen": {
+        "$state": "seen"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "seen",
+        [
+         "state",
+         "seen"
+        ]
+       ]
+      ],
+      "stepHash": "f5765d08839a"
+     },
+     "get ${id}": {
+      "nodeId": "get ${id}",
+      "rpcName": "rc",
+      "stepName": "get ${id}",
+      "stepNameExpr": [
+       "tpl",
+       "get ",
+       [
+        "item",
+        "id"
+       ],
+       ""
+      ],
+      "input": {
+       "id": {
+        "$ref": "$item",
+        "path": "id"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "id",
+        [
+         "item",
+         "id"
+        ]
+       ]
+      ],
+      "outputState": "seen",
+      "stepHash": "38d5f483676f"
+     },
+     "step_3": {
+      "nodeId": "step_3",
+      "flow": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "data.on"
+        },
+        "conditionExpr": [
+         "data",
+         "on"
+        ],
+        "entry": "step_3_branch0_0"
+       }
+      ]
+     },
+     "step_3_branch0_0": {
+      "nodeId": "step_3_branch0_0",
+      "flow": "set",
+      "variable": "inner",
+      "value": 0,
+      "expr": 0,
+      "next": "step_3_branch0_1"
+     },
+     "step_3_branch0_1": {
+      "nodeId": "step_3_branch0_1",
+      "flow": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "data.go"
+        },
+        "conditionExpr": [
+         "data",
+         "go"
+        ],
+        "entry": "inner"
+       }
+      ],
+      "next": "use inner"
+     },
+     "inner": {
+      "nodeId": "inner",
+      "rpcName": "rd",
+      "stepName": "inner",
+      "stepNameExpr": "inner",
+      "next": "use inner",
+      "inputExpr": [
+       "obj"
+      ],
+      "outputState": "inner",
+      "stepHash": "9d07ab3f6977"
+     },
+     "use inner": {
+      "nodeId": "use inner",
+      "rpcName": "re",
+      "stepName": "use inner",
+      "stepNameExpr": "use inner",
+      "input": {
+       "inner": {
+        "$state": "inner"
+       },
+       "n": {
+        "$state": "n"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "inner",
+        [
+         "state",
+         "inner"
+        ]
+       ],
+       [
+        "n",
+        [
+         "state",
+         "n"
+        ]
+       ]
+      ],
+      "stepHash": "b7b14600f76b"
+     }
+    },
+    "entryNodeIds": [
+     "first"
+    ],
+    "graphHash": "e3c24cec5166",
+    "deterministic": false
    }
   },
   "graphFiles": [
@@ -2814,7 +3801,8 @@
   "kk",
   "rx",
   "rc",
-  "rd"
+  "rd",
+  "re"
  ],
  "diagnostics": [
   {
@@ -2875,12 +3863,7 @@
   {
    "level": "critical",
    "code": "PKU641",
-   "message": "Workflow 'wfStepResultReassigned' does not conform to DSL workflow rules:\n- The assignment 'x = x + 1' reassigns 'x', which holds a step result: later reads of it would still see the step result, not the new value. Declare it with a default (let x = 0) before the step, or bind the new value to a new name."
-  },
-  {
-   "level": "critical",
-   "code": "PKU641",
-   "message": "Workflow 'wfShadowsAWorkflowVariable' does not conform to DSL workflow rules:\n- 'role' shadows the workflow variable 'role' declared at line 161; use a different name\n- 'rows' shadows the workflow variable 'rows' declared at line 162; use a different name\n- 'err' shadows the workflow variable 'err' declared at line 163; use a different name\n- 'role' shadows the workflow variable 'role' declared at line 161; use a different name"
+   "message": "Workflow 'wfStepOutputReassigned' does not conform to DSL workflow rules:\n- The assignment 'kept = data.items' reassigns 'kept', which holds a step result: later reads of it would still see the step result, not the new value. Declare it with a default (let kept = 0) before the step, or bind the new value to a new name."
   }
  ]
 }

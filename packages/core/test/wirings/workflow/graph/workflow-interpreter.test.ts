@@ -48,6 +48,8 @@ const fakeOutputs = (rpcName: string, input: any): unknown => {
           },
         ],
       }
+    case 'count':
+      return 10
     case 'emailSend':
       return { id: `mail-${input.to}` }
     default:
@@ -233,32 +235,101 @@ describe('a statement after an if that ends in another construct still runs', ()
   })
 })
 
-describe('a name that holds a default and a step result reads the latest write', () => {
+describe('a let that holds a step result is a workflow variable', () => {
   const same = async (workflow: string, data: unknown) => {
     const { body, graph } = await runBoth(workflow, data)
     assert.deepEqual(graph, body)
     return graph
   }
+  const last = (r: { calls: unknown[][] }) => r.calls.at(-1)![3]
+  const both = [
+    { go: false, on: true, ids: [] },
+    { go: true, on: true, ids: ['a', 'b'] },
+  ]
 
   test('a branch that skips the step leaves the default, one that takes it reads the result', async () => {
-    const skipped = await same('stepAssignedInBranch', { go: false })
-    assert.deepEqual(skipped.calls.at(-1)![3], { to: false })
-    const taken = await same('stepAssignedInBranch', { go: true })
-    assert.equal((taken.calls.at(-1)![3] as any).to.id, 'o9')
+    assert.deepEqual(last(await same('stepAssignedInBranch', { go: false })), {
+      to: false,
+    })
+    assert.equal(
+      (last(await same('stepAssignedInBranch', { go: true })) as any).to.id,
+      'o9'
+    )
   })
 
   test('a later write replaces the step result, taken or not', async () => {
-    const skipped = await same('stepResultReassigned', { go: false })
-    assert.deepEqual(skipped.calls.at(-1)![3], { to: 1 })
-    const taken = await same('stepResultReassigned', { go: true })
-    assert.deepEqual(taken.calls.at(-1)![3], { to: 202 })
+    assert.deepEqual(last(await same('stepResultReassigned', { go: false })), {
+      to: 1,
+    })
+    assert.deepEqual(last(await same('stepResultReassigned', { go: true })), {
+      to: 202,
+    })
   })
 
   test('a step in a loop body is read after the loop as its last result, or the default', async () => {
-    const some = await same('stepAssignedInLoop', { ids: ['a', 'b'] })
-    assert.deepEqual(some.calls.at(-1)![3], { to: { id: 'mail-b' } })
-    const none = await same('stepAssignedInLoop', { ids: [] })
-    assert.deepEqual(none.calls.at(-1)![3], { to: null })
+    assert.deepEqual(
+      last(await same('stepAssignedInLoop', { ids: ['a', 'b'] })),
+      { to: { id: 'mail-b' } }
+    )
+    assert.deepEqual(last(await same('stepAssignedInLoop', { ids: [] })), {
+      to: null,
+    })
+  })
+
+  test('a value carries across loop iterations', async () => {
+    const r = await same('noInitLoopCarry', { ids: ['a', 'b'] })
+    assert.deepEqual(
+      r.calls.map((c) => (c[3] as any).to),
+      [undefined, 'a', { id: 'mail-a' }, 'b']
+    )
+    await same('noInitLoopCarry', { ids: [] })
+  })
+
+  for (const name of [
+    'lateDefaultAfterBlockStep',
+    'lateDefaultAfterBlockLiteral',
+    'nestedDefaultBranch',
+    'noInitLiteralThenBranchStep',
+    'compoundOnStep',
+    'incrementOnStep',
+    'lambdaParamShadow',
+    'nestedLiteralOverLaterDefault',
+  ]) {
+    test(`${name} runs as its body does`, async () => {
+      for (const data of both) await same(name, data)
+    })
+  }
+
+  test('a block-local step result does not reach a later declaration of the name', async () => {
+    const taken = await same('lateDefaultAfterBlockStep', { go: true })
+    assert.deepEqual(last(taken), { to: 0 })
+  })
+
+  test('a graph compiled before outputState existed still writes its step results to step', async () => {
+    const old = {
+      name: 'old',
+      entryNodeIds: ['a'],
+      context: { x: { type: 'object', default: 0 } },
+      nodes: {
+        a: {
+          nodeId: 'a',
+          rpcName: 'emailSend',
+          stepName: 'a',
+          inputExpr: ['obj', ['to', 'a']],
+          outputVar: 'x',
+          next: 'b',
+        },
+        b: {
+          nodeId: 'b',
+          rpcName: 'emailSend',
+          stepName: 'b',
+          inputExpr: ['obj', ['to', ['step', 'x']]],
+        },
+      },
+    }
+    const { calls, wire } = recordingWire()
+    await runCompiledWorkflow(old as any, {}, wire)
+    assert.deepEqual(calls.at(-1)![3], { to: { id: 'mail-a' } })
   })
 
   test('a resumed run replays the memoised step and reads it the same way', async () => {

@@ -1,7 +1,7 @@
 ---
 type: decision
-title: A DSL workflow refuses a step virtualUser, keeps a defaulted step-bound name in state, and types a const literal like a let
-description: virtualUser is scenario-only, a name with a default stays workflow state when a step is assigned to it, and a const scalar literal is a string, number or boolean context entry
+title: A DSL workflow refuses a step virtualUser, writes a let's step result to state by name, and types a const literal like a let
+description: virtualUser is scenario-only, a let holding a step result lives in state by an explicit outputState, declarations are keyed per scope, and a const scalar literal is a string, number or boolean context entry
 tags: [inspector-go, inspector-rust, workflow, dsl, diagnostics]
 ---
 
@@ -24,40 +24,42 @@ but never on the node, so the run ignored it. `virtualUserOption`
 scenario with PKU641. The generic invocation scan in `group_workflow.go` still
 lists the name; the build fails first.
 
-**A defaulted name that holds a step result is a workflow variable.** `let x = 0;
-if (c) { x = await workflow.do(...) }` read `["step","x"]` after the branch, which
-is undefined when the branch was skipped, and `x = x + 1` after the step emitted a
-`set` into `state.x` that no read saw. A name with a context default is now never
-marked a step output (`markOutput`, `workflow_dsl.go` / `workflow_dsl.rs`), so
-every read is `["state","x"]` and `x = x + 1` is an ordinary state update. The
-interpreter (`bind` in `workflow-interpreter.ts`) writes a step result into
-`state` when its `outputVar` is a `workflow.context` name and into `step`
-otherwise, so the latest write in program order wins in branches, loops and
-replays (a replay starts with fresh state and re-runs the memoised steps in
-order). `packages/cli`'s `allWorkflow` (`meshRPC`, `webhook`, `remoteJobs`, ...)
-uses this shape and now compiles to state reads.
+**The compiler says where every step result goes.** An earlier version let the
+interpreter guess (a name in `workflow.context` took the result into state); a
+graph compiled before that change read `["step","x"]` for the same name, so it
+broke on the new interpreter, and context membership ignored declaration order
+and scope. Now a step node carries its target: `outputVar` for a step output
+(read as `["step", name]`) and `outputState` for a workflow variable (read as
+`["state", key]`). The interpreter's `bind` writes `state[outputState]` when the
+node has one and `step[outputVar]` otherwise, so an old graph runs exactly as it
+did.
 
-A name with no default (`let x = await workflow.do(...)`, or a `const`) is
-step-bound for good; `x = x + 1` on it is PKU641 (`reassigns 'x', which holds a
-step result`), because a later read would still see the step result. Declare it
-with a default first, or bind the new value to a new name.
-
-**Shadowing a defaulted name is PKU641.** A graph has one flat state, so a
-block-scoped `const y`, a loop item, a catch binding or a lambda parameter named
-like a workflow variable declared with a default at the top of the body would
-write or read the outer variable. `specChecker.declare` (`workflow_dsl_spec.go`,
-mirrored in `workflow_dsl_spec.rs`) refuses it: `'y' shadows the workflow
-variable 'y' declared at line N; use a different name`.
+- A `const` holding a step result is a step output. A `let` holding one is a
+  workflow variable: `let x = await workflow.do(...)` and any later
+  `x = await ...` write `outputState`, and `x += 1`, `x++` and `x = x + 1` are
+  ordinary state sets. A fresh `let x;` or `let x = 0` in a body that runs again
+  (a loop, a branch) emits a `set`, so each pass starts clean, and a value
+  declared outside a loop is carried across its passes.
+- Every declaration of the body has a key (`declKey`, `workflow_dsl.go` /
+  `workflow_dsl.rs`), found again from a use by the checker's symbol
+  (`keyOf`). The first declaration of a name keeps it; a later one whose scope
+  overlaps an earlier one (an enclosing or enclosed block) is `name#2`, so a
+  block-local `const y` and a later top-level `let y = 0` never share a slot.
+  Loop items, catch bindings and lambda parameters resolve to `item` reads and
+  need no key, so shadowing is not refused.
+- Only reassigning a derived value (`let kept = items.filter(...)` then
+  `kept = ...`) is PKU641 (`reassigns 'kept', which holds a step result`); that
+  node is a step output with no state home.
+- `graph-to-dsl` prints an `outputState` node as `let x = await ...` and then
+  `x = await ...`, hoists a variable read before its first write above the loop,
+  and refuses a `name#2` key (not an identifier), listed as unsupported in
+  `verifiers/workflow-roundtrip`.
 
 ```decision
-chosen: Widen literal types for const; refuse virtualUser on plain steps; keep a defaulted step-bound name in state; refuse reassigning a step result with no default.
+chosen: Widen literal types for const; refuse virtualUser on plain steps; a let holding a step result is a state variable the node writes by `outputState`; every declaration has its own key.
 rules-out:
-  - Reading `["step",x]` for a defaulted name: a branch that skips the step would read undefined, not the default
+  - The interpreter deciding by context membership: an old graph, and a name declared after a block-local one, would read the wrong store
   - A new `var` expression op that falls back from step to state: it needs a new op in three evaluators and a `step ran` test
   - Keeping the top-level virtualUsers entry for a plain step: it declares a user the node never uses
 because: A compiled graph never behaves differently from the TypeScript body; what cannot be represented fails the build.
 ```
-
-The graph-to-dsl generator (PR #2721) was not on main when this landed. It will
-need to stop writing `const` for context variables as a workaround, and must not
-emit `virtualUser` on plain steps or reassign a step-bound name.

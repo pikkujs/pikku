@@ -25,6 +25,9 @@ const (
 type exprEnv interface {
 	// nameKind is "data", "state", "step", "item" or "" for an unknown name.
 	nameKind(name string) string
+	// key is the variable key an identifier names (its text unless the body
+	// declared more than one variable of that name).
+	key(id *ast.Node) string
 	// moduleConst is the tree of a module-level const with a literal value.
 	moduleConst(id *ast.Node) (any, bool)
 }
@@ -166,14 +169,15 @@ func (c *exprCompiler) ident(n *ast.Node) any {
 	if c.isLocal(name) {
 		return []any{exprKindItem, name}
 	}
-	switch c.env.nameKind(name) {
+	key := c.env.key(n)
+	switch c.env.nameKind(key) {
 	case exprKindWire:
 		// The scenario's `virtualUsers`: the run's wire carries it.
 		return []any{exprKindWire, "virtualUsers"}
 	case exprKindData:
 		return []any{exprKindData}
 	case exprKindState, exprKindStep, exprKindItem:
-		return []any{c.env.nameKind(name), name}
+		return []any{c.env.nameKind(key), key}
 	}
 	if name == "undefined" {
 		return []any{"undef"}
@@ -430,6 +434,7 @@ type moduleConstEnv struct {
 }
 
 func (e *moduleConstEnv) nameKind(string) string { return "" }
+func (e *moduleConstEnv) key(id *ast.Node) string { return id.Text() }
 func (e *moduleConstEnv) moduleConst(id *ast.Node) (any, bool) {
 	return e.ctx.moduleConstTree(id, e.depth)
 }
@@ -453,6 +458,8 @@ func (e dslExprEnv) nameKind(name string) string {
 	}
 	return ""
 }
+
+func (e dslExprEnv) key(id *ast.Node) string { return e.c.keyOf(id) }
 
 func (e dslExprEnv) moduleConst(id *ast.Node) (any, bool) { return e.c.moduleConstTree(id, 0) }
 
@@ -501,10 +508,18 @@ func (c *dslCtx) setStep(root string, path []any, value any) *jsObj {
 
 func (c *dslCtx) stateTarget(stmt *ast.Node, target *ast.Node) (string, []any, bool) {
 	root, path, ok := assignTarget(target)
-	if !ok || !c.isStateVar(root) || c.outputVars[root] || c.loopVars[root] {
+	if !ok {
 		return "", nil, false
 	}
-	return root, path, true
+	n := specStrip(target)
+	for !ast.IsIdentifier(n) {
+		n = specStrip(n.Expression())
+	}
+	key := c.keyOf(n)
+	if !c.isStateVar(key) || c.outputVars[key] || c.loopVars[root] {
+		return "", nil, false
+	}
+	return key, path, true
 }
 
 // extractStateUpdate handles `x = e`, `x += e`, `x -= e`, `x++`, `x--` and

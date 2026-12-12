@@ -32,6 +32,7 @@ type exprCasesDoc struct {
 type mapEnv map[string]string
 
 func (e mapEnv) nameKind(name string) string       { return e[name] }
+func (e mapEnv) key(id *ast.Node) string           { return id.Text() }
 func (e mapEnv) moduleConst(*ast.Node) (any, bool) { return nil, false }
 
 func parseExpression(t *testing.T, src string) *ast.Node {

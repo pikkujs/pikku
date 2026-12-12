@@ -132,7 +132,20 @@ fn link_chain(by_id: &std::collections::HashMap<String, &V>, start: &V, next: &V
     }
 }
 
+/// The node of a step, carrying where its result goes: `outputState` when the
+/// step assigns a workflow variable.
 fn convert_step_to_node(step: &V, index: usize, steps: &[V], prefix: &str) -> Vec<V> {
+    let mut nodes = convert_step_to_node_inner(step, index, steps, prefix);
+    let os = step.get("outputState");
+    if os.truthy() {
+        if let Some(first) = nodes.first_mut() {
+            first.set("outputState", os);
+        }
+    }
+    nodes
+}
+
+fn convert_step_to_node_inner(step: &V, index: usize, steps: &[V], prefix: &str) -> Vec<V> {
     let node_id_s = make_node_id(step, index, prefix);
     let nid = V::str(&node_id_s);
     let next = if index + 1 < steps.len() { V::str(make_node_id(&steps[index + 1], index + 1, prefix)) } else { V::Undef };

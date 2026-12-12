@@ -86,6 +86,9 @@ pub(super) trait ExprEnv {
     fn name_kind(&self, name: &str) -> &'static str;
     /// The tree of a module-level const with a literal value.
     fn module_const(&mut self, id: P<Node>) -> Option<Js>;
+    /// The variable key an identifier names (its text unless the body
+    /// declared more than one variable of that name).
+    fn key(&mut self, id: P<Node>) -> String;
 }
 
 /// Resolves names inside a DSL workflow body, innermost first: loop items,
@@ -118,6 +121,10 @@ impl ExprEnv for DslEnv<'_, '_, '_> {
     fn module_const(&mut self, id: P<Node>) -> Option<Js> {
         self.0.module_const_tree(id, 0)
     }
+
+    fn key(&mut self, id: P<Node>) -> String {
+        self.0.key_of(id)
+    }
 }
 
 /// The initializer of a module-level const may use no names but other literal
@@ -134,6 +141,10 @@ impl ExprEnv for ModuleConstEnv<'_, '_, '_> {
 
     fn module_const(&mut self, id: P<Node>) -> Option<Js> {
         self.dsl.module_const_tree(id, self.depth)
+    }
+
+    fn key(&mut self, id: P<Node>) -> String {
+        id.text().to_string()
     }
 }
 
@@ -255,12 +266,13 @@ impl<E: ExprEnv> ExprCompiler<'_, E> {
         if self.is_local(name) {
             return Ok(op(KIND_ITEM, vec![Js::from(name)]));
         }
-        match self.name_kind(name) {
+        let key = self.env.key(n);
+        match self.name_kind(&key) {
             // The scenario's `virtualUsers`: the run's wire carries it.
             KIND_WIRE => return Ok(Js::Arr(vec![Js::from(KIND_WIRE), Js::from("virtualUsers")])),
             KIND_DATA => return Ok(Js::Arr(vec![Js::from(KIND_DATA)])),
             "" => {}
-            k => return Ok(op(k, vec![Js::from(name)])),
+            k => return Ok(op(k, vec![Js::from(key.as_str())])),
         }
         if name == "undefined" {
             return Ok(Js::Arr(vec![Js::from("undef")]));
@@ -539,12 +551,17 @@ impl Dsl<'_, '_> {
         jo!("type" => "set", "variable" => root, "expr" => expr)
     }
 
-    fn state_target(&self, target: P<Node>) -> Option<(String, Vec<String>)> {
+    fn state_target(&mut self, target: P<Node>) -> Option<(String, Vec<String>)> {
         let (root, path) = assign_target(target)?;
-        if !self.is_state_var(&root) || self.scope.output_vars.contains(&root) || self.scope.loop_vars.contains(&root) {
+        let mut n = strip(target);
+        while !ast::is_identifier(n) {
+            n = strip(n.expression().unwrap());
+        }
+        let key = self.key_of(n);
+        if !self.is_state_var(&key) || self.scope.output_vars.contains(&key) || self.scope.loop_vars.contains(&root) {
             return None;
         }
-        Some((root, path))
+        Some((key, path))
     }
 
     /// `extractStateUpdate` handles `x = e`, `x += e`, `x -= e`, `x++`, `x--` and
@@ -655,6 +672,9 @@ mod tests {
         }
         fn module_const(&mut self, _: P<Node>) -> Option<Js> {
             None
+        }
+        fn key(&mut self, id: P<Node>) -> String {
+            id.text().to_string()
         }
     }
 

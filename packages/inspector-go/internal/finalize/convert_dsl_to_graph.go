@@ -156,7 +156,17 @@ func linkChain(byID map[string]*Object, start *Object, next any) {
 	}
 }
 
+// convertStepToNode is the node of a step, carrying where its result goes:
+// `outputState` when the step assigns a workflow variable.
 func convertStepToNode(step *Object, index int, steps []*Object, prefix string) []*Object {
+	nodes := convertStepToNodeInner(step, index, steps, prefix)
+	if os := step.Get("outputState"); Truthy(os) && len(nodes) > 0 {
+		nodes[0].Set("outputState", os)
+	}
+	return nodes
+}
+
+func convertStepToNodeInner(step *Object, index int, steps []*Object, prefix string) []*Object {
 	nodeId := makeNodeId(step, index, prefix)
 	var next any = Undefined
 	if index < len(steps)-1 {

@@ -1030,9 +1030,9 @@ export const wf = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any
 }
 
 #[test]
-fn dsl_step_result_in_a_defaulted_name_is_a_workflow_variable() {
+fn dsl_step_result_in_a_let_is_a_workflow_variable() {
     let res = run_project(
-        "defaulted",
+        "letstate",
         "
 export const wf = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
   let x: any = 0
@@ -1040,74 +1040,67 @@ export const wf = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any
     x = await workflow.do('a', 'a', {})
   }
   x = x + 1
-  await workflow.do('b', 'b', { x })
+  let n = await workflow.do('c', 'c', {})
+  n += 1
+  await workflow.do('b', 'b', { x, n })
 })
 ",
         false,
     );
     let got = meta_json(&res, "wf");
     for want in [
-        r#""outputVar":"x""#,
+        r#""rpcName":"a","inputExpr":["obj"],"outputState":"x""#,
+        r#""rpcName":"c","inputExpr":["obj"],"outputState":"n""#,
         r#"{"type":"set","variable":"x","expression":"x + 1","expr":["+",["state","x"],1]}"#,
-        r#""inputExpr":["obj",["x",["state","x"]]]"#,
+        r#""inputExpr":["obj",["x",["state","x"]],["n",["state","n"]]]"#,
     ] {
         assert!(got.contains(want), "missing {want} in:\n{got}");
     }
-    assert!(!got.contains(r#"["step","x"]"#), "read as a step result:\n{got}");
+    assert!(!got.contains(r#""outputVar""#) && !got.contains(r#"["step","#), "a let holds its step result in state:\n{got}");
 }
 
 #[test]
-fn dsl_step_result_reassignment_without_a_default_is_refused() {
+fn dsl_reassigning_a_step_output_is_refused() {
     let res = run_project(
         "reassign",
         "
 export const wf = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
-  let x = await workflow.do('a', 'a', {})
-  x = x + 1
-  await workflow.do('b', 'b', { x })
+  let kept = data.items.filter((i: any) => i.on)
+  kept = data.items
+  await workflow.do('b', 'b', { kept })
 })
 ",
         false,
     );
     let got = diagnostics_text(&res);
-    let want = "PKU641 Workflow 'wf' does not conform to DSL workflow rules:\n- The assignment 'x = x + 1' reassigns 'x', which holds a step result";
+    let want = "PKU641 Workflow 'wf' does not conform to DSL workflow rules:\n- The assignment 'kept = data.items' reassigns 'kept', which holds a step result";
     assert!(got.contains(want), "missing {want:?} in:\n{got}");
-    assert_eq!(got.matches("x = x + 1").count(), 1, "reported once:\n{got}");
 }
 
 #[test]
-fn dsl_shadowing_a_workflow_variable_is_refused() {
+fn dsl_same_name_in_overlapping_scopes_gets_its_own_key() {
     let res = run_project(
-        "shadow",
+        "keys",
         "
 export const wf = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
-  let a = 0
-  let b = 0
-  let c = 0
-  let d = 0
-  let ok = 0
-  if (data.x) {
-    const a = await workflow.do('s1', 'r1', {})
+  if (data.go) {
+    const y = await workflow.do('a', 'a', {})
+    await workflow.do('b', 'b', { to: y })
   }
-  for (const b of data.items) {
-    await workflow.do('s2', 'r2', { b })
-  }
-  try {
-    await workflow.do('s3', 'r3', {})
-  } catch (c) {
-    await workflow.do('s4', 'r4', {})
-  }
-  const names = data.items.filter((d: any) => d.on)
-  const fine = data.items.filter((item: any) => item.on)
-  await workflow.do('s5', 'r5', { names, fine, a, ok })
+  let y: any = 0
+  await workflow.do('c', 'c', { to: y })
 })
 ",
         false,
     );
-    let got = diagnostics_text(&res);
-    for name in ["a", "b", "c", "d"] {
-        let want = format!("'{name}' shadows the workflow variable '{name}' declared at line ");
-        assert!(got.contains(&want), "missing {want:?} in:\n{got}");
+    assert!(!diagnostics_text(&res).contains("PKU641"), "{}", diagnostics_text(&res));
+    let got = meta_json(&res, "wf");
+    for want in [
+        r#""outputVar":"y""#,
+        r#""context":{"y#2":{"type":"object","default":0}}"#,
+        r#""inputExpr":["obj",["to",["state","y#2"]]]"#,
+        r#""inputExpr":["obj",["to",["step","y"]]]"#,
+    ] {
+        assert!(got.contains(want), "missing {want} in:\n{got}");
     }
-    assert!(!got.contains("'ok' shadows") && !got.contains("'item' shadows"), "only shadowing names:\n{got}");
 }

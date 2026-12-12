@@ -1,6 +1,7 @@
 package visit
 
 import (
+	"strconv"
 	"fmt"
 	"path/filepath"
 	"regexp"
@@ -42,6 +43,7 @@ type dslCtx struct {
 	arrow          *ast.Node // the workflow function itself
 	scenario       bool      // pikkuScenario: the body is compiled under the DSL rules, plus the scenario calls
 	stepSites      map[string]dslStepSite
+	bindings       *dslBindings // shared: where each variable declaration lives
 }
 
 // generatedNodeID is every id shape convertStepToNode makes for a step with no
@@ -82,15 +84,100 @@ func (c *dslCtx) addError(msg string) {
 	*c.errors = append(*c.errors, dslValidationError{message: msg})
 }
 
-// markOutput records that a step's result is bound to name. A name that is
-// also a context variable (`let x = 0` ... `x = await workflow.do(...)`) stays
-// a workflow variable: the interpreter writes the result into its state, so a
-// read after a branch that skipped the step still sees the default.
 func (c *dslCtx) markOutput(name string) {
-	if c.contextVars.Has(name) {
+	c.outputVars[name] = true
+}
+
+// dslBindings gives every variable declaration of the body its own key, so a
+// block-local name and a later declaration of the same name never share a
+// slot. The first declaration keeps its name; one whose scope overlaps an
+// earlier declaration of that name gets `name#2`, `name#3`, ...
+type dslBindings struct {
+	keys  map[*ast.Node]string
+	byKey map[string][]*ast.Node
+}
+
+// declScope is the block (or switch clause) a declaration belongs to.
+func declScope(n *ast.Node) *ast.Node {
+	for p := n.Parent; p != nil; p = p.Parent {
+		if ast.IsBlock(p) || ast.IsSourceFile(p) || p.Kind == ast.KindCaseClause || p.Kind == ast.KindDefaultClause {
+			return p
+		}
+	}
+	return n
+}
+
+func scopesOverlap(a, b *ast.Node) bool {
+	up := func(from, to *ast.Node) bool {
+		for p := from; p != nil; p = p.Parent {
+			if p == to {
+				return true
+			}
+		}
+		return false
+	}
+	return up(a, b) || up(b, a)
+}
+
+// declKey is the key of the variable a declaration creates.
+func (c *dslCtx) declKey(decl *ast.Node) string {
+	if k, ok := c.bindings.keys[decl]; ok {
+		return k
+	}
+	name := decl.Name().Text()
+	scope := declScope(decl)
+	key := name
+	for n := 2; ; n++ {
+		clash := false
+		for _, other := range c.bindings.byKey[key] {
+			if scopesOverlap(scope, other) {
+				clash = true
+				break
+			}
+		}
+		if !clash {
+			break
+		}
+		key = name + "#" + strconv.Itoa(n)
+	}
+	c.bindings.byKey[key] = append(c.bindings.byKey[key], scope)
+	c.bindings.keys[decl] = key
+	return key
+}
+
+// keyOf is the key of the variable an identifier names: the declaration it
+// resolves to when that is one the body declared, else the identifier's text.
+func (c *dslCtx) keyOf(id *ast.Node) string {
+	var sym *ast.Symbol
+	if id.Parent != nil && ast.IsShorthandPropertyAssignment(id.Parent) && id.Parent.Name() == id {
+		sym = c.s.Checker.GetShorthandAssignmentValueSymbol(id.Parent)
+	} else {
+		sym = c.s.Checker.GetSymbolAtLocation(id)
+	}
+	if sym != nil && sym.ValueDeclaration != nil {
+		if k, ok := c.bindings.keys[sym.ValueDeclaration]; ok {
+			return k
+		}
+	}
+	return id.Text()
+}
+
+// isStateBound is true for a variable that lives in the workflow's state.
+func (c *dslCtx) isStateBound(key string) bool { return c.stateVars[key] && !c.outputVars[key] }
+
+func isLetDeclaration(decl *ast.Node) bool {
+	return decl.Parent != nil && decl.Parent.Flags&ast.NodeFlagsLet != 0
+}
+
+// bindStepOutput says where a step's result goes: `outputState` for a
+// variable in state, otherwise the step map under `key`.
+func (c *dslCtx) bindStepOutput(step *jsObj, key string, stateBound bool) {
+	if stateBound {
+		c.stateVars[key] = true
+		step.Set("outputState", key)
 		return
 	}
-	c.outputVars[name] = true
+	c.markOutput(key)
 }
 
 func (c *dslCtx) addDerivedError(msg string) {
@@ -207,6 +294,7 @@ func (s *Context) extractDSLWorkflow(funcNode *ast.Node, allowInline, scenario b
 		scenario:       scenario,
 		arrow:          arrow,
 		stepSites:      map[string]dslStepSite{},
+		bindings:       &dslBindings{keys: map[*ast.Node]string{}, byKey: map[string][]*ast.Node{}},
 	}
 	body := arrow.Body()
 	pe := validateNoDisallowedPatterns(body, allowInline)
@@ -366,10 +454,14 @@ func (c *dslCtx) extractVariableDeclaration(stmt *ast.Node) *jsObj {
 	if !ast.IsIdentifier(decl.Name()) {
 		return c.extractDestructuredDeclaration(decl)
 	}
-	varName := decl.Name().Text()
+	varName := c.declKey(decl)
 	init := decl.Initializer()
 	if init == nil {
 		c.stateVars[varName] = true
+		if c.depth > 0 {
+			// A fresh `let x` in a body that runs again starts from undefined.
+			return newObj("type", "set", "variable", varName)
+		}
 		*c.declared++
 		return nil
 	}
@@ -384,10 +476,18 @@ func (c *dslCtx) extractVariableDeclaration(stmt *ast.Node) *jsObj {
 		return nil
 	}
 	if call := awaitedCall(init); call != nil {
+		// A `let` holding a step result is a variable in state, so it can be
+		// reassigned; a `const` stays a step output.
+		stateBound := isLetDeclaration(decl)
+		var ov any = varName
+		approvalVar := varName
+		if stateBound {
+			ov, approvalVar = jsUndefined, ""
+		}
 		if c.scenario && isScenarioExpectStep(call) != "" {
-			if step := c.extractScenarioExpect(call, varName); step != nil {
+			if step := c.extractScenarioExpect(call, ov); step != nil {
 				c.touchType(decl)
-				c.markOutput(varName)
+				c.bindStepOutput(step, varName, stateBound)
 				return step
 			}
 		}
@@ -395,29 +495,29 @@ func (c *dslCtx) extractVariableDeclaration(stmt *ast.Node) *jsObj {
 			var step *jsObj
 			switch {
 			case isScenarioStepCall(call):
-				step = c.extractScenarioStep(call, varName)
+				step = c.extractScenarioStep(call, ov)
 			case isInlineDoCall(call):
 				step = c.extractInlineStep(call)
 			default:
-				step = c.extractRpcStep(call, varName)
+				step = c.extractRpcStep(call, ov)
 			}
 			if step != nil {
 				c.touchType(decl)
-				c.markOutput(varName)
+				c.bindStepOutput(step, varName, stateBound)
 				return step
 			}
 		}
 		if isWorkflowApprovalCall(call) {
-			if step := c.extractApprovalStep(call, varName); step != nil {
+			if step := c.extractApprovalStep(call, approvalVar); step != nil {
 				c.touchType(decl)
-				c.markOutput(varName)
+				c.bindStepOutput(step, varName, stateBound)
 				return step
 			}
 		}
 		if isWorkflowWaitForCall(call) {
-			if step := c.extractWaitForStep(call, varName); step != nil {
+			if step := c.extractWaitForStep(call, ov); step != nil {
 				c.touchType(decl)
-				c.markOutput(varName)
+				c.bindStepOutput(step, varName, stateBound)
 				return step
 			}
 		}
@@ -430,8 +530,10 @@ func (c *dslCtx) extractVariableDeclaration(stmt *ast.Node) *jsObj {
 			}
 			if step != nil {
 				c.touchType(decl)
-				c.markOutput(varName)
-				step.Set("outputVar", varName)
+				c.bindStepOutput(step, varName, stateBound)
+				if !stateBound {
+					step.Set("outputVar", varName)
+				}
 				return step
 			}
 		}
@@ -507,11 +609,14 @@ func (c *dslCtx) extractExpressionStatement(stmt *ast.Node) *jsObj {
 	}
 	outputVar := ""
 	hasOutput := false
+	// An assignment to a variable in state writes the step result there.
+	stateBound := false
 	if ast.IsBinaryExpression(expr) && expr.AsBinaryExpression().OperatorToken.Kind == ast.KindEqualsToken {
 		be := expr.AsBinaryExpression()
 		if ast.IsIdentifier(be.Left) {
-			outputVar = be.Left.Text()
+			outputVar = c.keyOf(be.Left)
 			hasOutput = true
+			stateBound = c.isStateBound(outputVar)
 			if c.contextVars.Has(outputVar) {
 				rhsCall := awaitedCall(be.Right)
 				if rhsCall == nil || !(isWorkflowDoCall(rhsCall) || isWorkflowWaitForCall(rhsCall) || isWorkflowApprovalCall(rhsCall)) {
@@ -531,7 +636,7 @@ func (c *dslCtx) extractExpressionStatement(stmt *ast.Node) *jsObj {
 		}
 		return nil
 	}
-	ov := orUndef(outputVar, hasOutput)
+	ov := orUndef(outputVar, hasOutput && !stateBound)
 	if c.scenario && isScenarioRunScheduledTask(call) {
 		return c.extractRunScheduledTask(call)
 	}
@@ -539,7 +644,7 @@ func (c *dslCtx) extractExpressionStatement(stmt *ast.Node) *jsObj {
 		step := c.extractScenarioExpect(call, ov)
 		if hasOutput && outputVar != "" && step != nil {
 			c.touchType(expr)
-			c.markOutput(outputVar)
+			c.bindStepOutput(step, outputVar, stateBound)
 		}
 		return step
 	}
@@ -555,7 +660,7 @@ func (c *dslCtx) extractExpressionStatement(stmt *ast.Node) *jsObj {
 		}
 		if hasOutput && outputVar != "" && step != nil {
 			c.touchType(expr)
-			c.markOutput(outputVar)
+			c.bindStepOutput(step, outputVar, stateBound)
 		}
 		return step
 	}
@@ -563,7 +668,7 @@ func (c *dslCtx) extractExpressionStatement(stmt *ast.Node) *jsObj {
 		step := c.extractWaitForStep(call, ov)
 		if hasOutput && outputVar != "" && step != nil {
 			c.touchType(expr)
-			c.markOutput(outputVar)
+			c.bindStepOutput(step, outputVar, stateBound)
 		}
 		return step
 	}
@@ -580,7 +685,7 @@ func (c *dslCtx) extractExpressionStatement(stmt *ast.Node) *jsObj {
 		step := c.extractApprovalStep(call, outputVar)
 		if outputVar != "" && step != nil {
 			c.touchType(expr)
-			c.markOutput(outputVar)
+			c.bindStepOutput(step, outputVar, stateBound)
 		}
 		return step
 	}
@@ -593,8 +698,10 @@ func (c *dslCtx) extractExpressionStatement(stmt *ast.Node) *jsObj {
 		}
 		if step != nil && hasOutput && outputVar != "" {
 			c.touchType(expr)
-			c.markOutput(outputVar)
-			step.Set("outputVar", outputVar)
+			c.bindStepOutput(step, outputVar, stateBound)
+			if !stateBound {
+				step.Set("outputVar", outputVar)
+			}
 		}
 		return step
 	}
