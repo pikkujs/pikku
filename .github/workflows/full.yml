@@ -400,6 +400,7 @@ jobs:
             product-hooks,
             product-hooks-none,
             workflows,
+            workflow-roundtrip,
             variables,
             functions,
             disabled-functions,
