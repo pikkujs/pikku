@@ -3,15 +3,12 @@ import type {
   WorkflowApprovalOptions,
 } from '../dsl/workflow-dsl.types.js'
 import { getWorkflowApprovalSchema } from '../workflow-approval-schemas.js'
+import { WorkflowCancelledException } from '../workflow-errors.js'
 import {
-  WorkflowAsyncException,
-  WorkflowCancelledException,
-  WorkflowDispatchException,
-  WorkflowStepFunctionMismatchError,
-  WorkflowStepLeaseExpiredError,
-  WorkflowStepSupersededError,
-  WorkflowSuspendedException,
-} from '../workflow-errors.js'
+  Returned,
+  allSettledOrThrow,
+  isControlFlow,
+} from '../workflow-control-flow.js'
 import {
   evaluateExpression,
   validateExpression,
@@ -35,29 +32,6 @@ export type CompiledWorkflow = {
   entryNodeIds?: string[]
   context?: Record<string, { default?: unknown }>
 }
-
-class Returned {
-  constructor(readonly value: unknown) {}
-}
-
-const CONTROL_FLOW = [
-  Returned,
-  WorkflowAsyncException,
-  WorkflowCancelledException,
-  WorkflowSuspendedException,
-  WorkflowDispatchException,
-  WorkflowStepSupersededError,
-  WorkflowStepFunctionMismatchError,
-  WorkflowStepLeaseExpiredError,
-]
-
-/**
- * What a `catch` may not see: how the run pauses, suspends, stops or ends,
- * rather than a failure of the workflow's own work.
- */
-const isControlFlow = (error: unknown): boolean =>
-  CONTROL_FLOW.some((type) => error instanceof type) ||
-  (error instanceof Error && error.name === 'ChildWorkflowStartedException')
 
 const TREE_FIELDS = [
   'expr',
@@ -208,7 +182,7 @@ export const runCompiledWorkflow = async (
         await runFanout(node, item)
         return node.next
       case 'parallel': {
-        const results = await Promise.all(
+        const results = await allSettledOrThrow(
           (node.children as string[]).map((childId) =>
             runRpc(nodes[childId]!, item).then((r) => {
               const child = nodes[childId]!
@@ -354,7 +328,7 @@ export const runCompiledWorkflow = async (
       }
       return chosen
     }
-    const results = await Promise.all(
+    const results = await allSettledOrThrow(
       source.map((value, i) => {
         const inner = itemScope(value, i)
         const chosen = stepFor(inner)
