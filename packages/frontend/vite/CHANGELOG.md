@@ -1,5 +1,11 @@
 # @pikku/vite
 
+## 0.12.3
+
+### Patch Changes
+
+- 10dcda1: Fix the build when `@pikku/better-auth` resolves a different copy of vite's types.
+
 ## 0.12.2
 
 ### Patch Changes

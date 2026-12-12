@@ -1,3 +1,58 @@
+## 0.12.168
+
+### Patch Changes
+
+- 5e7a281: An addon now reads only the variables it declares. Before, `variables.get` and `getAll` returned any environment variable, including the ones holding the app's secrets, and `set` and `delete` were open. Lend more with `variableGrants` on `wireAddon`, or hand over everything with `globalVariables: '<reason>'`.
+- ea76001: Audited functions now get their wire services:
+
+  - On a channel, an audited route or lifecycle function builds its own wire services for the call, instead of reusing the ones built once for the connection, so its database writes are recorded. Other routes keep the connection's.
+  - A service the factory was handed, such as a singleton, is no longer closed after the call.
+  - `audit` set through a spread is now detected.
+
+  Run `pikku all` again to update the generated metadata.
+
+- 225d384: Audit records are no longer silently dropped. `KyselyAuditService` used the query id (`q-1`, `q-2`…) as the row id, which repeats on every call, so later rows were ignored as duplicates. Every event written through an audit log now gets its own `eventId`, unless the caller supplies one. Large batches are now inserted in chunks instead of failing whole. Records already dropped cannot be recovered.
+- 866800f: Fold the sub-workflow guard in `rpcStep` into the step-lease check, bringing `pikku-workflow-service.ts` back under the 2000-line module cap. No behaviour change.
+- 0b7fd41: Every runtime now hands an app's `pikkuServices` factory a `logger`, `variables`, `secrets` and, when the project has `@pikku/schema-cfworker` or `@pikku/schema-ajv`, a `schema`. The generated wrapper builds any the host did not pass (a console logger, the variables of `process.env`, secrets read from those variables, the schema package's service), so `pikku dev`, `pikku serve`, the Cloudflare, Lambda and Azure entries, Next, the CLI runner and hand-written `start.ts` files all supply them. `existingServices.logger`, `.variables` and `.secrets` are typed non-optional in the factory.
+
+  - `pikku dev` and `pikku serve` pass the variables they built the config from.
+  - The shadowing warning no longer fires for a service that wraps the host's own (`new TypedVariablesService(existingServices.variables)`).
+
+- 984aa01: `pikku dev` no longer answers "Function not found" for a new function after it regenerated `.pikku`. The hot reloader's file watcher can miss a change (recursive `fs.watch` on macOS, or a busy machine), so the function was listed but never imported until a restart. After each codegen pass the dev server now imports every function codegen registers that the process has not loaded (`importMissing` on the reloader handle).
+- e1951a8: A DSL workflow ending in `return await workflow.do(...)` returns that step's result again. Since workflows run from their compiled graph, the returned step compiled to a plain step and the workflow's output was `undefined`.
+- c341865: `@pikku/core/safe-fetch` exports `setDefaultHostResolver`, so a host can install its own DNS resolver for `safeFetch` without a patch to the package's `dist`.
+- 5ae7449: An inline workflow run on `InMemoryWorkflowService` with no queue service now continues after a `workflow.sleep` (or an answered approval) instead of staying `running` forever.
+- 8100875: A function's `input` schema now runs, and it is the only thing that judges the input. Before, only the generated JSON Schema was checked, so refinements, coercions and nested defaults were skipped.
+
+  For a function with a Zod `input`, Pikku no longer fills defaults, coerces text or checks the JSON Schema itself. The schema does all of it, the same way for every function call (HTTP, CLI, queues, RPC). A channel's opening data is not a function input and keeps its JSON Schema check. Functions typed with plain TypeScript keep the old path.
+
+  This can change behaviour:
+
+  - Input the schema refuses is rejected with a 422, naming the rule (`required`, `type`, `minimum`, `minLength`, `format`, `enum`, ...).
+  - `.default(() => ...)` runs on every call, at any depth, instead of once at build time.
+  - The function and its permissions receive the parsed value, and refinements see the defaulted data. Async refinements run before permissions are checked.
+  - Text from a query string or argv is no longer turned into numbers, dates or arrays for you. Use `z.coerce.number()` and `z.coerce.date()`. A comma-separated list is no longer split for you, and `z.preprocess` is not available (it is a transform, PKU491). Take a string and split it in the function. `z.coerce.boolean()` reads `"false"` as `true`.
+  - An object schema decides what happens to keys it does not declare. `z.object` drops them, where the JSON Schema check used to refuse them with a 422. Use `z.strictObject` to refuse them, or set `"strictObjects": true` in `pikku.config.json`: the build then fails (PKU494) for any function input that holds an object that is not `z.strictObject`, and `pikku update --update` rewrites `z.object` in those input schemas for you.
+  - An async refinement now runs before permissions, so a refinement that looks something up answers a caller who has a session but no permission.
+  - `z.date()` anywhere in a function's `input` is a build error (PKU493): JSON carries no `Date`, so it can only refuse the text it is sent. Use `z.coerce.date()`. A `z.date()` in an output is unchanged. Generated database schemas now use `z.coerce.date()`.
+
+  The generated JSON Schema (OpenAPI, clients) no longer requires a nested field that has a default, as it already did not for a top-level one.
+
+- ce936a4: The serverless channel runner no longer sends an unregistered error's message and name to the client in production. It now follows the local runner and the HTTP handler: a registered error's message is sent, and any other error is reported as `Internal server error` with its trace id, with the real message and name shown only outside production. Before, a plain `Error` thrown in a function behind a WebSocket on Lambda or Cloudflare reached the client in production.
+- dbfc0f8: An approval gate's schema in a `pikkuWorkflowFunc` must now be an exported module-level const (`export const Decision = z.object({...})`); anything else fails the build with PKU641. Generated code imports it and registers it with the new `addWorkflowApprovalSchema` (`@pikku/core/workflow`), so workflows with an approval gate also run from their compiled graph and still validate the decision with the real schema.
+- 5614852: fix(workflow): a pass the run lease turns away no longer resets the step numbering of the pass that holds it
+- 968ded4: fix(workflow): `pikku.config.json` refuses the `workflows` block nothing read, and `workflow.sleep` takes a duration string only (the skill no longer says milliseconds)
+- 3ec904b: DSL workflows may declare variables inside blocks (`const r = await workflow.do(...)` inside an `if`, a loop or a `try`), and a parallel loop body may choose its one step per item with `if` or `switch`.
+- 59ccda3: A `pikkuWorkflowFunc` workflow now runs from its compiled graph instead of its TypeScript body, through the same workflow wire, so steps, retries, queued steps, child workflows and suspension behave as before.
+- 394ef48: A DSL workflow's compiled graph now carries every value its body computes, as expression trees: conditions, assignments (`=`, `+=`, `++`, `.push`, `obj.a = ...`), step inputs and names, loop sources and return values. Loop bodies keep their assignments and branches, a local variable is no longer read as an input field of the same name, and `throw new Error(...)` compiles to a fail step. `@pikku/core` gains the evaluator for those trees.
+- 5988f1a: fix(workflow): replay settles a step whose sub-workflow already finished, rather than treating it as a lost worker and starting another sub-workflow
+- 40dff36: fix(workflow): replay of a queued run waits for a step's running sub-workflow instead of dispatching the step again
+- cc87e19: fix(workflow): `rpc.startWorkflow` with `options.wire` keeps the calling step's run as `parentRunId`
+- 4359160: feat(workflow): a run can be started under a caller-chosen id, and starting the same id again returns that run instead of creating a second one
+- dfe6dc6: fix(workflow): a run replayed after a pass died between a step's error and its retry write takes the step back as a new attempt, rather than failing the run
+- 7e232c1: `try { ... } catch (e) { ... }` is now allowed in `pikkuWorkflowFunc` workflows: a step that fails after its retries (or a `throw`) runs the catch with `e` as `{ name, message, code }`. A workflow pausing, suspending or being cancelled is never caught. `finally` is not supported.
+- 0c92dea: New `workflow.waitFor(name, { check, input, until, every, timeout })`: calls the `check` RPC every `every` until `until(result)` holds or `timeout` passes, as durable steps and sleeps (no worker is held). It resolves to `{ timedOut, result, attempts }` and does not throw on timeout. Usable in `pikkuWorkflowFunc` workflows.
+
 ## 0.12.167
 
 ### Patch Changes

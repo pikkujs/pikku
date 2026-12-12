@@ -1,5 +1,45 @@
 # @pikku/harness
 
+## 0.12.3
+
+### Patch Changes
+
+- 88b3e8a: `pikkuHarnessReference` declares a kind of source a project is rebuilt from (how it is gathered, which skill plans from it, how the build is checked against it), and `readReferences` from `@pikku/harness/engine` lists the references a project has gathered, from each one's `artifacts/references/<id>/reference.json`.
+- a7502da: The tree snapshot a harness run takes before and after each gate no longer ends the run as infra when a file `git status` listed is gone by the time it is hashed (an editor's, a formatter's or a dev server's temporary file in a live checkout). The file is left out as a deleted one is, and the others are hashed again.
+- c96c2b8: A harness can declare its tries, a gate can run after the others pass, a question can park the run on an approval, and an intake harness is built from the references it is given.
+- 658e05a: `@pikku/harness/intakes/website` holds the website intake: `websiteReference` (its `gather` runs `pikku ui pages capture` itself and waits for it), the capture check, and the gates and rules for the plan made from the capture (evidence, shape, and a model reading the plan after those). The capture check no longer fails a real capture on a sitemap that lists dead addresses, accepts AVIF, ICO, BMP and doctype SVG pictures, and leaves short pages out of the text-ratio check.
+- ad851d6: `piPlanReviewer` reviews a site plan against the planning rules with one Pi turn (no tools, no skills, nothing from the folder it runs in), and `planReviewHandler` serves the same review over HTTP (POST `{question, context}`, answered `{problems}`).
+- fe24f3c: The planning rules and the plan reviewer no longer push a clone's application forms out of the database. "No table without a seed" is about the original site's own content (events, rates, testimonials); a table for what visitors send, with its owner-only collections, and the owner and sign-in data are planned as tables, and visitor answers are never stored as files or in storage buckets instead.
+
+  The website intake (the reference, the capture check, the plan's evidence and shape gates, and the plan review question) now lives in `@pikku/harness` at `@pikku/harness/intakes/website`. The changes CLI no longer knows about websites and no longer checks a clone's plan when it is filed: the intake harness gates do. `planStructureGate` stays with the changes CLI and is exported from `@pikku/cli/addon-support/changes`; `--checked` is still accepted and does nothing.
+
+- 01bc054: A retry no longer attaches every image a finding names: left-over files are not evidence, and at most 8 pictures go to the model.
+- Updated dependencies [5e7a281]
+- Updated dependencies [ea76001]
+- Updated dependencies [225d384]
+- Updated dependencies [866800f]
+- Updated dependencies [0b7fd41]
+- Updated dependencies [984aa01]
+- Updated dependencies [e1951a8]
+- Updated dependencies [c341865]
+- Updated dependencies [5ae7449]
+- Updated dependencies [8100875]
+- Updated dependencies [ce936a4]
+- Updated dependencies [dbfc0f8]
+- Updated dependencies [5614852]
+- Updated dependencies [968ded4]
+- Updated dependencies [3ec904b]
+- Updated dependencies [59ccda3]
+- Updated dependencies [394ef48]
+- Updated dependencies [5988f1a]
+- Updated dependencies [40dff36]
+- Updated dependencies [cc87e19]
+- Updated dependencies [4359160]
+- Updated dependencies [dfe6dc6]
+- Updated dependencies [7e232c1]
+- Updated dependencies [0c92dea]
+  - @pikku/core@0.12.168
+
 ## 0.12.2
 
 ### Patch Changes

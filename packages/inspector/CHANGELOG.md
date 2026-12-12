@@ -1,3 +1,75 @@
+## 0.12.128
+
+### Patch Changes
+
+- 07f6c52: An addon's readable secrets are now exactly the ones it defines with `defineSecret`. Before, any secret read the inspector found by scanning the addon's source (`getSecret('X')`) was allowed too, so an undefined read authorized itself. Such a read is now denied at runtime, unless the app wired the addon with `globalSecrets`; define the secret in the addon, or lend it from the app with `secretGrants` on `wireAddon`.
+- ea76001: Audited functions now get their wire services:
+
+  - On a channel, an audited route or lifecycle function builds its own wire services for the call, instead of reusing the ones built once for the connection, so its database writes are recorded. Other routes keep the connection's.
+  - A service the factory was handed, such as a singleton, is no longer closed after the call.
+  - `audit` set through a spread is now detected.
+
+  Run `pikku all` again to update the generated metadata.
+
+- 1bd1a93: `pikku all` now reports PKU726, an error, when an app's `pikkuServices` builds a service behind a `CoreSingletonServices` key (`content`, `queueService`, `cache`, `workflowService`, …). That backend comes from the host's platform services module (`pikkuPlatformServices`). The factory may hand on the host's (`content: existingServices.content`), wrap the host's own service for the key (`new TypedCacheService(existingServices.cache)`), or add services of its own.
+
+  - A fallback is flagged too: `existingServices?.queueService ?? new InMemoryQueueService()` is the app choosing a backend when the host did not.
+  - `logger`, `variables`, `secrets` and `schema` are covered too: every runtime now passes them (the generated `pikkuServices` builds defaults). `config` must be the factory's own `config` parameter. Only `jwt` is exempt: its signing keys are the app's.
+  - Addon factories (`pikkuAddonServices`) are not checked.
+
+  The `pikku-service-backends` and `pikku-services` skills now show content, queue, workflow and lease backends in a platform services module.
+
+- 8100875: A function's `input` schema now runs, and it is the only thing that judges the input. Before, only the generated JSON Schema was checked, so refinements, coercions and nested defaults were skipped.
+
+  For a function with a Zod `input`, Pikku no longer fills defaults, coerces text or checks the JSON Schema itself. The schema does all of it, the same way for every function call (HTTP, CLI, queues, RPC). A channel's opening data is not a function input and keeps its JSON Schema check. Functions typed with plain TypeScript keep the old path.
+
+  This can change behaviour:
+
+  - Input the schema refuses is rejected with a 422, naming the rule (`required`, `type`, `minimum`, `minLength`, `format`, `enum`, ...).
+  - `.default(() => ...)` runs on every call, at any depth, instead of once at build time.
+  - The function and its permissions receive the parsed value, and refinements see the defaulted data. Async refinements run before permissions are checked.
+  - Text from a query string or argv is no longer turned into numbers, dates or arrays for you. Use `z.coerce.number()` and `z.coerce.date()`. A comma-separated list is no longer split for you, and `z.preprocess` is not available (it is a transform, PKU491). Take a string and split it in the function. `z.coerce.boolean()` reads `"false"` as `true`.
+  - An object schema decides what happens to keys it does not declare. `z.object` drops them, where the JSON Schema check used to refuse them with a 422. Use `z.strictObject` to refuse them, or set `"strictObjects": true` in `pikku.config.json`: the build then fails (PKU494) for any function input that holds an object that is not `z.strictObject`, and `pikku update --update` rewrites `z.object` in those input schemas for you.
+  - An async refinement now runs before permissions, so a refinement that looks something up answers a caller who has a session but no permission.
+  - `z.date()` anywhere in a function's `input` is a build error (PKU493): JSON carries no `Date`, so it can only refuse the text it is sent. Use `z.coerce.date()`. A `z.date()` in an output is unchanged. Generated database schemas now use `z.coerce.date()`.
+
+  The generated JSON Schema (OpenAPI, clients) no longer requires a nested field that has a default, as it already did not for a top-level one.
+
+- 87d34ce: A function's Zod `output` is now typed from the schema's output side. A field with `.default()` or `.prefault()` is required there, as it is in `z.output`, where before it was printed optional (the input side). A workflow step that returns the result of `workflow.do(...)` now matches the function's own output type. Inputs are unchanged.
+- Updated dependencies [5e7a281]
+- Updated dependencies [ea76001]
+- Updated dependencies [225d384]
+- Updated dependencies [866800f]
+- Updated dependencies [0b7fd41]
+- Updated dependencies [984aa01]
+- Updated dependencies [e1951a8]
+- Updated dependencies [c341865]
+- Updated dependencies [88b3e8a]
+- Updated dependencies [a7502da]
+- Updated dependencies [5ae7449]
+- Updated dependencies [c96c2b8]
+- Updated dependencies [658e05a]
+- Updated dependencies [ad851d6]
+- Updated dependencies [fe24f3c]
+- Updated dependencies [01bc054]
+- Updated dependencies [8100875]
+- Updated dependencies [ce936a4]
+- Updated dependencies [dbfc0f8]
+- Updated dependencies [5614852]
+- Updated dependencies [968ded4]
+- Updated dependencies [3ec904b]
+- Updated dependencies [59ccda3]
+- Updated dependencies [394ef48]
+- Updated dependencies [5988f1a]
+- Updated dependencies [40dff36]
+- Updated dependencies [cc87e19]
+- Updated dependencies [4359160]
+- Updated dependencies [dfe6dc6]
+- Updated dependencies [7e232c1]
+- Updated dependencies [0c92dea]
+  - @pikku/core@0.12.168
+  - @pikku/harness@0.12.3
+
 ## 0.12.127
 
 ### Patch Changes

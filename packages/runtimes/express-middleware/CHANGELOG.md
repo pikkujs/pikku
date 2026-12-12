@@ -1,3 +1,34 @@
+## 0.12.13
+
+### Patch Changes
+
+- 06ab946: `pikkuExpressMiddleware` no longer calls `next()` after it has answered a request, which made a route registered after it fail with `ERR_HTTP_HEADERS_SENT`. A request Pikku does not handle (no matching route, with `respondWith404: false`) now goes to the next handler without the response being touched, instead of getting an empty 200. Pikku can be mounted before other routes.
+- Updated dependencies [5e7a281]
+- Updated dependencies [ea76001]
+- Updated dependencies [225d384]
+- Updated dependencies [866800f]
+- Updated dependencies [0b7fd41]
+- Updated dependencies [984aa01]
+- Updated dependencies [e1951a8]
+- Updated dependencies [c341865]
+- Updated dependencies [5ae7449]
+- Updated dependencies [8100875]
+- Updated dependencies [ce936a4]
+- Updated dependencies [dbfc0f8]
+- Updated dependencies [5614852]
+- Updated dependencies [968ded4]
+- Updated dependencies [3ec904b]
+- Updated dependencies [59ccda3]
+- Updated dependencies [394ef48]
+- Updated dependencies [5988f1a]
+- Updated dependencies [40dff36]
+- Updated dependencies [cc87e19]
+- Updated dependencies [4359160]
+- Updated dependencies [dfe6dc6]
+- Updated dependencies [7e232c1]
+- Updated dependencies [0c92dea]
+  - @pikku/core@0.12.168
+
 ## 0.12.12
 
 ### Patch Changes
