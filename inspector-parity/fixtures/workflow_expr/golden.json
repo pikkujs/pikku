@@ -1103,7 +1103,7 @@
            ""
           ],
           "rpcName": "emailSend",
-          "outputVar": "receipt",
+          "outputVar": "receipt_2",
           "inputs": {
            "to": {
             "from": "item",
@@ -1133,7 +1133,7 @@
            ],
            [
             "step",
-            "receipt",
+            "receipt_2",
             "count"
            ]
           ]
@@ -2831,8 +2831,8 @@
       "rpcName": "emailSend",
       "inputs": {
        "to": {
-        "from": "outputVar",
-        "name": "y"
+        "from": "stateVar",
+        "name": "y_2"
        }
       },
       "inputExpr": [
@@ -2841,14 +2841,14 @@
         "to",
         [
          "state",
-         "y#2"
+         "y_2"
         ]
        ]
       ]
      }
     ],
     "context": {
-     "y#2": {
+     "y_2": {
       "type": "object",
       "default": 0
      }
@@ -2912,7 +2912,7 @@
       "inputs": {
        "to": {
         "from": "stateVar",
-        "name": "y"
+        "name": "y_2"
        }
       },
       "inputExpr": [
@@ -2921,14 +2921,14 @@
         "to",
         [
          "state",
-         "y#2"
+         "y_2"
         ]
        ]
       ]
      }
     ],
     "context": {
-     "y#2": {
+     "y_2": {
       "type": "object",
       "default": 0
      }
@@ -3445,6 +3445,2838 @@
      }
     ],
     "dsl": true
+   },
+   "siblingConstThenLet": {
+    "pikkuFuncId": "siblingConstThenLet",
+    "name": "siblingConstThenLet",
+    "steps": [
+     {
+      "type": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "data.go"
+        },
+        "conditionExpr": [
+         "data",
+         "go"
+        ],
+        "steps": [
+         {
+          "type": "rpc",
+          "stepName": "a",
+          "stepNameExpr": "a",
+          "rpcName": "emailSend",
+          "outputVar": "y",
+          "inputs": {
+           "to": {
+            "from": "literal",
+            "value": "a"
+           }
+          },
+          "inputExpr": [
+           "obj",
+           [
+            "to",
+            "a"
+           ]
+          ]
+         },
+         {
+          "type": "rpc",
+          "stepName": "ua",
+          "stepNameExpr": "ua",
+          "rpcName": "emailSend",
+          "inputs": {
+           "to": {
+            "from": "outputVar",
+            "name": "y"
+           }
+          },
+          "inputExpr": [
+           "obj",
+           [
+            "to",
+            [
+             "step",
+             "y"
+            ]
+           ]
+          ]
+         }
+        ]
+       }
+      ],
+      "elseSteps": [
+       {
+        "type": "rpc",
+        "stepName": "b",
+        "stepNameExpr": "b",
+        "rpcName": "emailSend",
+        "inputs": {
+         "to": {
+          "from": "literal",
+          "value": "b"
+         }
+        },
+        "inputExpr": [
+         "obj",
+         [
+          "to",
+          "b"
+         ]
+        ],
+        "outputState": "y_2"
+       },
+       {
+        "type": "rpc",
+        "stepName": "ub",
+        "stepNameExpr": "ub",
+        "rpcName": "emailSend",
+        "inputs": {
+         "to": {
+          "from": "stateVar",
+          "name": "y_2"
+         }
+        },
+        "inputExpr": [
+         "obj",
+         [
+          "to",
+          [
+           "state",
+           "y_2"
+          ]
+         ]
+        ]
+       }
+      ]
+     }
+    ],
+    "dsl": true
+   },
+   "siblingLetThenConst": {
+    "pikkuFuncId": "siblingLetThenConst",
+    "name": "siblingLetThenConst",
+    "steps": [
+     {
+      "type": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "data.go"
+        },
+        "conditionExpr": [
+         "data",
+         "go"
+        ],
+        "steps": [
+         {
+          "type": "rpc",
+          "stepName": "a",
+          "stepNameExpr": "a",
+          "rpcName": "emailSend",
+          "inputs": {
+           "to": {
+            "from": "literal",
+            "value": "a"
+           }
+          },
+          "inputExpr": [
+           "obj",
+           [
+            "to",
+            "a"
+           ]
+          ],
+          "outputState": "y"
+         },
+         {
+          "type": "branch",
+          "branches": [
+           {
+            "condition": {
+             "type": "simple",
+             "expression": "data.on"
+            },
+            "conditionExpr": [
+             "data",
+             "on"
+            ],
+            "steps": [
+             {
+              "type": "rpc",
+              "stepName": "a2",
+              "stepNameExpr": "a2",
+              "rpcName": "emailSend",
+              "inputs": {
+               "to": {
+                "from": "literal",
+                "value": "a2"
+               }
+              },
+              "inputExpr": [
+               "obj",
+               [
+                "to",
+                "a2"
+               ]
+              ],
+              "outputState": "y"
+             }
+            ]
+           }
+          ]
+         },
+         {
+          "type": "rpc",
+          "stepName": "ua",
+          "stepNameExpr": "ua",
+          "rpcName": "emailSend",
+          "inputs": {
+           "to": {
+            "from": "stateVar",
+            "name": "y"
+           }
+          },
+          "inputExpr": [
+           "obj",
+           [
+            "to",
+            [
+             "state",
+             "y"
+            ]
+           ]
+          ]
+         }
+        ]
+       }
+      ],
+      "elseSteps": [
+       {
+        "type": "rpc",
+        "stepName": "b",
+        "stepNameExpr": "b",
+        "rpcName": "emailSend",
+        "outputVar": "y_2",
+        "inputs": {
+         "to": {
+          "from": "literal",
+          "value": "b"
+         }
+        },
+        "inputExpr": [
+         "obj",
+         [
+          "to",
+          "b"
+         ]
+        ]
+       },
+       {
+        "type": "rpc",
+        "stepName": "ub",
+        "stepNameExpr": "ub",
+        "rpcName": "emailSend",
+        "inputs": {
+         "to": {
+          "from": "outputVar",
+          "name": "y_2"
+         }
+        },
+        "inputExpr": [
+         "obj",
+         [
+          "to",
+          [
+           "step",
+           "y_2"
+          ]
+         ]
+        ]
+       }
+      ]
+     }
+    ],
+    "dsl": true
+   },
+   "siblingLoops": {
+    "pikkuFuncId": "siblingLoops",
+    "name": "siblingLoops",
+    "steps": [
+     {
+      "type": "fanout",
+      "sourceVar": "data.ids",
+      "itemVar": "id",
+      "mode": "sequential",
+      "body": [
+       {
+        "type": "rpc",
+        "stepName": "a ${id}",
+        "stepNameExpr": [
+         "tpl",
+         "a ",
+         [
+          "item",
+          "id"
+         ],
+         ""
+        ],
+        "rpcName": "emailSend",
+        "outputVar": "y",
+        "inputs": {
+         "to": {
+          "from": "item",
+          "path": "id"
+         }
+        },
+        "inputExpr": [
+         "obj",
+         [
+          "to",
+          [
+           "item",
+           "id"
+          ]
+         ]
+        ]
+       },
+       {
+        "type": "rpc",
+        "stepName": "ua ${id}",
+        "stepNameExpr": [
+         "tpl",
+         "ua ",
+         [
+          "item",
+          "id"
+         ],
+         ""
+        ],
+        "rpcName": "emailSend",
+        "inputs": {
+         "to": {
+          "from": "outputVar",
+          "name": "y"
+         }
+        },
+        "inputExpr": [
+         "obj",
+         [
+          "to",
+          [
+           "step",
+           "y"
+          ]
+         ]
+        ]
+       }
+      ],
+      "sourceExpr": [
+       "data",
+       "ids"
+      ]
+     },
+     {
+      "type": "fanout",
+      "sourceVar": "data.ids",
+      "itemVar": "id",
+      "mode": "sequential",
+      "body": [
+       {
+        "type": "rpc",
+        "stepName": "b ${id}",
+        "stepNameExpr": [
+         "tpl",
+         "b ",
+         [
+          "item",
+          "id"
+         ],
+         ""
+        ],
+        "rpcName": "emailSend",
+        "outputVar": "y_2",
+        "inputs": {
+         "to": {
+          "from": "item",
+          "path": "id"
+         }
+        },
+        "inputExpr": [
+         "obj",
+         [
+          "to",
+          [
+           "item",
+           "id"
+          ]
+         ]
+        ]
+       },
+       {
+        "type": "rpc",
+        "stepName": "ub ${id}",
+        "stepNameExpr": [
+         "tpl",
+         "ub ",
+         [
+          "item",
+          "id"
+         ],
+         ""
+        ],
+        "rpcName": "emailSend",
+        "inputs": {
+         "to": {
+          "from": "outputVar",
+          "name": "y_2"
+         }
+        },
+        "inputExpr": [
+         "obj",
+         [
+          "to",
+          [
+           "step",
+           "y_2"
+          ]
+         ]
+        ]
+       }
+      ],
+      "sourceExpr": [
+       "data",
+       "ids"
+      ]
+     }
+    ],
+    "dsl": true
+   },
+   "siblingLetLiteralThenConstStep": {
+    "pikkuFuncId": "siblingLetLiteralThenConstStep",
+    "name": "siblingLetLiteralThenConstStep",
+    "steps": [
+     {
+      "type": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "data.go"
+        },
+        "conditionExpr": [
+         "data",
+         "go"
+        ],
+        "steps": [
+         {
+          "type": "rpc",
+          "stepName": "a",
+          "stepNameExpr": "a",
+          "rpcName": "emailSend",
+          "outputVar": "y",
+          "inputs": {
+           "to": {
+            "from": "literal",
+            "value": "a"
+           }
+          },
+          "inputExpr": [
+           "obj",
+           [
+            "to",
+            "a"
+           ]
+          ]
+         },
+         {
+          "type": "rpc",
+          "stepName": "ua",
+          "stepNameExpr": "ua",
+          "rpcName": "emailSend",
+          "inputs": {
+           "to": {
+            "from": "outputVar",
+            "name": "y"
+           }
+          },
+          "inputExpr": [
+           "obj",
+           [
+            "to",
+            [
+             "step",
+             "y"
+            ]
+           ]
+          ]
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "data.on"
+        },
+        "conditionExpr": [
+         "data",
+         "on"
+        ],
+        "steps": [
+         {
+          "type": "set",
+          "variable": "y_2",
+          "value": 0,
+          "expr": 0
+         },
+         {
+          "type": "branch",
+          "branches": [
+           {
+            "condition": {
+             "type": "simple",
+             "expression": "data.go"
+            },
+            "conditionExpr": [
+             "data",
+             "go"
+            ],
+            "steps": [
+             {
+              "type": "rpc",
+              "stepName": "b",
+              "stepNameExpr": "b",
+              "rpcName": "emailSend",
+              "inputs": {
+               "to": {
+                "from": "literal",
+                "value": "b"
+               }
+              },
+              "inputExpr": [
+               "obj",
+               [
+                "to",
+                "b"
+               ]
+              ],
+              "outputState": "y_2"
+             }
+            ]
+           }
+          ]
+         },
+         {
+          "type": "rpc",
+          "stepName": "ub",
+          "stepNameExpr": "ub",
+          "rpcName": "emailSend",
+          "inputs": {
+           "to": {
+            "from": "stateVar",
+            "name": "y_2"
+           }
+          },
+          "inputExpr": [
+           "obj",
+           [
+            "to",
+            [
+             "state",
+             "y_2"
+            ]
+           ]
+          ]
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "dsl": true
+   },
+   "loopNoInitReset": {
+    "pikkuFuncId": "loopNoInitReset",
+    "name": "loopNoInitReset",
+    "steps": [
+     {
+      "type": "fanout",
+      "sourceVar": "data.ids",
+      "itemVar": "id",
+      "mode": "sequential",
+      "body": [
+       {
+        "type": "set",
+        "variable": "x"
+       },
+       {
+        "type": "branch",
+        "branches": [
+         {
+          "condition": {
+           "type": "simple",
+           "expression": "id === 'a'"
+          },
+          "conditionExpr": [
+           "===",
+           [
+            "item",
+            "id"
+           ],
+           "a"
+          ],
+          "steps": [
+           {
+            "type": "rpc",
+            "stepName": "get ${id}",
+            "stepNameExpr": [
+             "tpl",
+             "get ",
+             [
+              "item",
+              "id"
+             ],
+             ""
+            ],
+            "rpcName": "emailSend",
+            "inputs": {
+             "to": {
+              "from": "item",
+              "path": "id"
+             }
+            },
+            "inputExpr": [
+             "obj",
+             [
+              "to",
+              [
+               "item",
+               "id"
+              ]
+             ]
+            ],
+            "outputState": "x"
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "type": "rpc",
+        "stepName": "use ${id}",
+        "stepNameExpr": [
+         "tpl",
+         "use ",
+         [
+          "item",
+          "id"
+         ],
+         ""
+        ],
+        "rpcName": "emailSend",
+        "inputs": {
+         "to": {
+          "from": "stateVar",
+          "name": "x"
+         }
+        },
+        "inputExpr": [
+         "obj",
+         [
+          "to",
+          [
+           "state",
+           "x"
+          ]
+         ]
+        ]
+       }
+      ],
+      "sourceExpr": [
+       "data",
+       "ids"
+      ]
+     }
+    ],
+    "dsl": true
+   },
+   "loopLiteralReset": {
+    "pikkuFuncId": "loopLiteralReset",
+    "name": "loopLiteralReset",
+    "steps": [
+     {
+      "type": "fanout",
+      "sourceVar": "data.ids",
+      "itemVar": "id",
+      "mode": "sequential",
+      "body": [
+       {
+        "type": "set",
+        "variable": "x",
+        "value": 0,
+        "expr": 0
+       },
+       {
+        "type": "branch",
+        "branches": [
+         {
+          "condition": {
+           "type": "simple",
+           "expression": "id === 'a'"
+          },
+          "conditionExpr": [
+           "===",
+           [
+            "item",
+            "id"
+           ],
+           "a"
+          ],
+          "steps": [
+           {
+            "type": "rpc",
+            "stepName": "get ${id}",
+            "stepNameExpr": [
+             "tpl",
+             "get ",
+             [
+              "item",
+              "id"
+             ],
+             ""
+            ],
+            "rpcName": "emailSend",
+            "inputs": {
+             "to": {
+              "from": "item",
+              "path": "id"
+             }
+            },
+            "inputExpr": [
+             "obj",
+             [
+              "to",
+              [
+               "item",
+               "id"
+              ]
+             ]
+            ],
+            "outputState": "x"
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "type": "rpc",
+        "stepName": "use ${id}",
+        "stepNameExpr": [
+         "tpl",
+         "use ",
+         [
+          "item",
+          "id"
+         ],
+         ""
+        ],
+        "rpcName": "emailSend",
+        "inputs": {
+         "to": {
+          "from": "stateVar",
+          "name": "x"
+         }
+        },
+        "inputExpr": [
+         "obj",
+         [
+          "to",
+          [
+           "state",
+           "x"
+          ]
+         ]
+        ]
+       }
+      ],
+      "sourceExpr": [
+       "data",
+       "ids"
+      ]
+     }
+    ],
+    "dsl": true
+   },
+   "loopLetStepCondReassign": {
+    "pikkuFuncId": "loopLetStepCondReassign",
+    "name": "loopLetStepCondReassign",
+    "steps": [
+     {
+      "type": "fanout",
+      "sourceVar": "data.ids",
+      "itemVar": "id",
+      "mode": "sequential",
+      "body": [
+       {
+        "type": "rpc",
+        "stepName": "get ${id}",
+        "stepNameExpr": [
+         "tpl",
+         "get ",
+         [
+          "item",
+          "id"
+         ],
+         ""
+        ],
+        "rpcName": "emailSend",
+        "outputVar": "x",
+        "inputs": {
+         "to": {
+          "from": "item",
+          "path": "id"
+         }
+        },
+        "inputExpr": [
+         "obj",
+         [
+          "to",
+          [
+           "item",
+           "id"
+          ]
+         ]
+        ]
+       },
+       {
+        "type": "branch",
+        "branches": [
+         {
+          "condition": {
+           "type": "simple",
+           "expression": "id === 'a'"
+          },
+          "conditionExpr": [
+           "===",
+           [
+            "item",
+            "id"
+           ],
+           "a"
+          ],
+          "steps": [
+           {
+            "type": "rpc",
+            "stepName": "re ${id}",
+            "stepNameExpr": [
+             "tpl",
+             "re ",
+             [
+              "item",
+              "id"
+             ],
+             ""
+            ],
+            "rpcName": "emailSend",
+            "outputVar": "x",
+            "inputs": {
+             "to": {
+              "from": "literal",
+              "value": "zz"
+             }
+            },
+            "inputExpr": [
+             "obj",
+             [
+              "to",
+              "zz"
+             ]
+            ]
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "type": "rpc",
+        "stepName": "use ${id}",
+        "stepNameExpr": [
+         "tpl",
+         "use ",
+         [
+          "item",
+          "id"
+         ],
+         ""
+        ],
+        "rpcName": "emailSend",
+        "inputs": {
+         "to": {
+          "from": "outputVar",
+          "name": "x"
+         }
+        },
+        "inputExpr": [
+         "obj",
+         [
+          "to",
+          [
+           "step",
+           "x"
+          ]
+         ]
+        ]
+       }
+      ],
+      "sourceExpr": [
+       "data",
+       "ids"
+      ]
+     }
+    ],
+    "dsl": true
+   },
+   "nestedShadowLet": {
+    "pikkuFuncId": "nestedShadowLet",
+    "name": "nestedShadowLet",
+    "steps": [
+     {
+      "type": "rpc",
+      "stepName": "A",
+      "stepNameExpr": "A",
+      "rpcName": "emailSend",
+      "inputs": {
+       "to": {
+        "from": "literal",
+        "value": "A"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        "A"
+       ]
+      ],
+      "outputState": "x"
+     },
+     {
+      "type": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "data.go"
+        },
+        "conditionExpr": [
+         "data",
+         "go"
+        ],
+        "steps": [
+         {
+          "type": "rpc",
+          "stepName": "B",
+          "stepNameExpr": "B",
+          "rpcName": "emailSend",
+          "inputs": {
+           "to": {
+            "from": "literal",
+            "value": "B"
+           }
+          },
+          "inputExpr": [
+           "obj",
+           [
+            "to",
+            "B"
+           ]
+          ],
+          "outputState": "x_2"
+         },
+         {
+          "type": "rpc",
+          "stepName": "B2",
+          "stepNameExpr": "B2",
+          "rpcName": "emailSend",
+          "inputs": {
+           "to": {
+            "from": "stateVar",
+            "name": "x_2"
+           }
+          },
+          "inputExpr": [
+           "obj",
+           [
+            "to",
+            [
+             "state",
+             "x_2"
+            ]
+           ]
+          ],
+          "outputState": "x_2"
+         },
+         {
+          "type": "rpc",
+          "stepName": "uin",
+          "stepNameExpr": "uin",
+          "rpcName": "emailSend",
+          "inputs": {
+           "to": {
+            "from": "stateVar",
+            "name": "x_2"
+           }
+          },
+          "inputExpr": [
+           "obj",
+           [
+            "to",
+            [
+             "state",
+             "x_2"
+            ]
+           ]
+          ]
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "rpc",
+      "stepName": "uout",
+      "stepNameExpr": "uout",
+      "rpcName": "emailSend",
+      "inputs": {
+       "to": {
+        "from": "stateVar",
+        "name": "x"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        [
+         "state",
+         "x"
+        ]
+       ]
+      ]
+     }
+    ],
+    "dsl": true
+   },
+   "nestedShadowLambda": {
+    "pikkuFuncId": "nestedShadowLambda",
+    "name": "nestedShadowLambda",
+    "steps": [
+     {
+      "type": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "data.go"
+        },
+        "conditionExpr": [
+         "data",
+         "go"
+        ],
+        "steps": [
+         {
+          "type": "rpc",
+          "stepName": "B",
+          "stepNameExpr": "B",
+          "rpcName": "emailSend",
+          "inputs": {
+           "to": {
+            "from": "literal",
+            "value": "B"
+           }
+          },
+          "inputExpr": [
+           "obj",
+           [
+            "to",
+            "B"
+           ]
+          ],
+          "outputState": "y_2"
+         },
+         {
+          "type": "rpc",
+          "stepName": "u",
+          "stepNameExpr": "u",
+          "rpcName": "emailSend",
+          "inputExpr": [
+           "obj",
+           [
+            "to",
+            [
+             "call",
+             "map",
+             [
+              "data",
+              "ids"
+             ],
+             [
+              "lambda",
+              [
+               "i"
+              ],
+              [
+               "arr",
+               [
+                "item",
+                "i"
+               ],
+               [
+                "state",
+                "y_2"
+               ]
+              ]
+             ]
+            ]
+           ]
+          ]
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "rpc",
+      "stepName": "u2",
+      "stepNameExpr": "u2",
+      "rpcName": "emailSend",
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        [
+         "call",
+         "map",
+         [
+          "data",
+          "ids"
+         ],
+         [
+          "lambda",
+          [
+           "i"
+          ],
+          [
+           "arr",
+           [
+            "item",
+            "i"
+           ],
+           [
+            "state",
+            "y"
+           ]
+          ]
+         ]
+        ]
+       ]
+      ]
+     }
+    ],
+    "context": {
+     "y": {
+      "type": "object",
+      "default": 0
+     }
+    },
+    "dsl": true
+   },
+   "tryCatchTwice": {
+    "pikkuFuncId": "tryCatchTwice",
+    "name": "tryCatchTwice",
+    "steps": [
+     {
+      "type": "try",
+      "trySteps": [
+       {
+        "type": "rpc",
+        "stepName": "t1",
+        "stepNameExpr": "t1",
+        "rpcName": "fail",
+        "inputExpr": [
+         "obj"
+        ]
+       }
+      ],
+      "catchSteps": [
+       {
+        "type": "rpc",
+        "stepName": "c1",
+        "stepNameExpr": "c1",
+        "rpcName": "emailSend",
+        "inputExpr": [
+         "obj",
+         [
+          "to",
+          [
+           "fn",
+           "String",
+           [
+            "item",
+            "e"
+           ]
+          ]
+         ]
+        ]
+       }
+      ],
+      "errorVar": "e"
+     },
+     {
+      "type": "try",
+      "trySteps": [
+       {
+        "type": "rpc",
+        "stepName": "t2",
+        "stepNameExpr": "t2",
+        "rpcName": "fail",
+        "inputExpr": [
+         "obj"
+        ]
+       }
+      ],
+      "catchSteps": [
+       {
+        "type": "rpc",
+        "stepName": "c2",
+        "stepNameExpr": "c2",
+        "rpcName": "emailSend",
+        "inputExpr": [
+         "obj",
+         [
+          "to",
+          [
+           "fn",
+           "String",
+           [
+            "item",
+            "e"
+           ]
+          ]
+         ]
+        ]
+       }
+      ],
+      "errorVar": "e"
+     }
+    ],
+    "dsl": true
+   },
+   "tryCatchLetInside": {
+    "pikkuFuncId": "tryCatchLetInside",
+    "name": "tryCatchLetInside",
+    "steps": [
+     {
+      "type": "try",
+      "trySteps": [
+       {
+        "type": "rpc",
+        "stepName": "t1",
+        "stepNameExpr": "t1",
+        "rpcName": "emailSend",
+        "inputs": {
+         "to": {
+          "from": "literal",
+          "value": "t1"
+         }
+        },
+        "inputExpr": [
+         "obj",
+         [
+          "to",
+          "t1"
+         ]
+        ],
+        "outputState": "r"
+       },
+       {
+        "type": "rpc",
+        "stepName": "t2",
+        "stepNameExpr": "t2",
+        "rpcName": "fail",
+        "inputExpr": [
+         "obj"
+        ]
+       }
+      ],
+      "catchSteps": [
+       {
+        "type": "rpc",
+        "stepName": "c1",
+        "stepNameExpr": "c1",
+        "rpcName": "emailSend",
+        "inputs": {
+         "to": {
+          "from": "literal",
+          "value": "c"
+         }
+        },
+        "inputExpr": [
+         "obj",
+         [
+          "to",
+          "c"
+         ]
+        ],
+        "outputState": "r_2"
+       },
+       {
+        "type": "rpc",
+        "stepName": "cu",
+        "stepNameExpr": "cu",
+        "rpcName": "emailSend",
+        "inputs": {
+         "to": {
+          "from": "stateVar",
+          "name": "r_2"
+         }
+        },
+        "inputExpr": [
+         "obj",
+         [
+          "to",
+          [
+           "state",
+           "r_2"
+          ]
+         ]
+        ]
+       }
+      ],
+      "errorVar": "e"
+     },
+     {
+      "type": "rpc",
+      "stepName": "u",
+      "stepNameExpr": "u",
+      "rpcName": "emailSend",
+      "inputs": {
+       "to": {
+        "from": "stateVar",
+        "name": "r"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        [
+         "state",
+         "r"
+        ]
+       ]
+      ]
+     }
+    ],
+    "context": {
+     "r": {
+      "type": "object",
+      "default": "init"
+     }
+    },
+    "dsl": true
+   },
+   "switchArmsNoBlock": {
+    "pikkuFuncId": "switchArmsNoBlock",
+    "name": "switchArmsNoBlock",
+    "steps": [
+     {
+      "type": "switch",
+      "expression": "data.go",
+      "expr": [
+       "data",
+       "go"
+      ],
+      "cases": [
+       {
+        "value": true,
+        "steps": [
+         {
+          "type": "rpc",
+          "stepName": "a",
+          "stepNameExpr": "a",
+          "rpcName": "emailSend",
+          "inputs": {
+           "to": {
+            "from": "literal",
+            "value": "a"
+           }
+          },
+          "inputExpr": [
+           "obj",
+           [
+            "to",
+            "a"
+           ]
+          ],
+          "outputState": "y"
+         }
+        ]
+       }
+      ],
+      "defaultSteps": [
+       {
+        "type": "set",
+        "variable": "y",
+        "value": 5,
+        "expr": 5
+       }
+      ]
+     },
+     {
+      "type": "rpc",
+      "stepName": "u",
+      "stepNameExpr": "u",
+      "rpcName": "emailSend",
+      "inputs": {
+       "to": {
+        "from": "stateVar",
+        "name": "y"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        [
+         "state",
+         "y"
+        ]
+       ]
+      ]
+     }
+    ],
+    "context": {
+     "y": {
+      "type": "object",
+      "default": 0
+     }
+    },
+    "dsl": true
+   },
+   "fanoutReadsOuterLet": {
+    "pikkuFuncId": "fanoutReadsOuterLet",
+    "name": "fanoutReadsOuterLet",
+    "steps": [
+     {
+      "type": "rpc",
+      "stepName": "A",
+      "stepNameExpr": "A",
+      "rpcName": "emailSend",
+      "inputs": {
+       "to": {
+        "from": "literal",
+        "value": "A"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        "A"
+       ]
+      ],
+      "outputState": "x"
+     },
+     {
+      "type": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "data.go"
+        },
+        "conditionExpr": [
+         "data",
+         "go"
+        ],
+        "steps": [
+         {
+          "type": "rpc",
+          "stepName": "B",
+          "stepNameExpr": "B",
+          "rpcName": "emailSend",
+          "inputs": {
+           "to": {
+            "from": "literal",
+            "value": "B"
+           }
+          },
+          "inputExpr": [
+           "obj",
+           [
+            "to",
+            "B"
+           ]
+          ],
+          "outputState": "x"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "fanout",
+      "sourceVar": "data.ids",
+      "itemVar": "id",
+      "mode": "parallel",
+      "body": [
+       {
+        "type": "rpc",
+        "stepName": "f ${id}",
+        "stepNameExpr": [
+         "tpl",
+         "f ",
+         [
+          "item",
+          "id"
+         ],
+         ""
+        ],
+        "rpcName": "emailSend",
+        "inputs": {
+         "to": {
+          "from": "literal",
+          "value": [
+           {
+            "$ref": "$item",
+            "path": "id"
+           },
+           null
+          ]
+         }
+        },
+        "inputExpr": [
+         "obj",
+         [
+          "to",
+          [
+           "arr",
+           [
+            "item",
+            "id"
+           ],
+           [
+            "state",
+            "x"
+           ]
+          ]
+         ]
+        ]
+       }
+      ],
+      "sourceExpr": [
+       "data",
+       "ids"
+      ]
+     }
+    ],
+    "dsl": true
+   },
+   "fanoutIntoLet": {
+    "pikkuFuncId": "fanoutIntoLet",
+    "name": "fanoutIntoLet",
+    "steps": [
+     {
+      "type": "fanout",
+      "sourceVar": "data.ids",
+      "itemVar": "id",
+      "mode": "parallel",
+      "body": [
+       {
+        "type": "rpc",
+        "stepName": "f ${id}",
+        "stepNameExpr": [
+         "tpl",
+         "f ",
+         [
+          "item",
+          "id"
+         ],
+         ""
+        ],
+        "rpcName": "emailSend",
+        "outputVar": "r",
+        "inputs": {
+         "to": {
+          "from": "item",
+          "path": "id"
+         }
+        },
+        "inputExpr": [
+         "obj",
+         [
+          "to",
+          [
+           "item",
+           "id"
+          ]
+         ]
+        ]
+       }
+      ],
+      "sourceExpr": [
+       "data",
+       "ids"
+      ],
+      "resultVar": "r",
+      "itemResultExpr": [
+       "step",
+       "r",
+       "id"
+      ],
+      "outputState": "rs"
+     },
+     {
+      "type": "rpc",
+      "stepName": "u",
+      "stepNameExpr": "u",
+      "rpcName": "emailSend",
+      "inputs": {
+       "to": {
+        "from": "stateVar",
+        "name": "rs"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        [
+         "state",
+         "rs"
+        ]
+       ]
+      ]
+     }
+    ],
+    "dsl": true
+   },
+   "groupIntoLet": {
+    "pikkuFuncId": "groupIntoLet",
+    "name": "groupIntoLet",
+    "steps": [
+     {
+      "type": "parallel",
+      "children": [
+       {
+        "type": "rpc",
+        "stepName": "a",
+        "stepNameExpr": "a",
+        "rpcName": "emailSend",
+        "inputs": {
+         "to": {
+          "from": "literal",
+          "value": "a"
+         }
+        },
+        "inputExpr": [
+         "obj",
+         [
+          "to",
+          "a"
+         ]
+        ]
+       },
+       {
+        "type": "rpc",
+        "stepName": "b",
+        "stepNameExpr": "b",
+        "rpcName": "emailSend",
+        "inputs": {
+         "to": {
+          "from": "literal",
+          "value": "b"
+         }
+        },
+        "inputExpr": [
+         "obj",
+         [
+          "to",
+          "b"
+         ]
+        ]
+       }
+      ],
+      "outputState": "rs"
+     },
+     {
+      "type": "rpc",
+      "stepName": "u",
+      "stepNameExpr": "u",
+      "rpcName": "emailSend",
+      "inputs": {
+       "to": {
+        "from": "stateVar",
+        "name": "rs"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        [
+         "state",
+         "rs"
+        ]
+       ]
+      ]
+     }
+    ],
+    "dsl": true
+   },
+   "groupDestructLet": {
+    "pikkuFuncId": "groupDestructLet",
+    "name": "groupDestructLet",
+    "steps": [
+     {
+      "type": "parallel",
+      "children": [
+       {
+        "type": "rpc",
+        "stepName": "a",
+        "stepNameExpr": "a",
+        "rpcName": "emailSend",
+        "outputVar": "a",
+        "inputs": {
+         "to": {
+          "from": "literal",
+          "value": "a"
+         }
+        },
+        "inputExpr": [
+         "obj",
+         [
+          "to",
+          "a"
+         ]
+        ]
+       },
+       {
+        "type": "rpc",
+        "stepName": "b",
+        "stepNameExpr": "b",
+        "rpcName": "emailSend",
+        "outputVar": "b",
+        "inputs": {
+         "to": {
+          "from": "literal",
+          "value": "b"
+         }
+        },
+        "inputExpr": [
+         "obj",
+         [
+          "to",
+          "b"
+         ]
+        ]
+       }
+      ]
+     },
+     {
+      "type": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "data.go"
+        },
+        "conditionExpr": [
+         "data",
+         "go"
+        ],
+        "steps": [
+         {
+          "type": "rpc",
+          "stepName": "a2",
+          "stepNameExpr": "a2",
+          "rpcName": "emailSend",
+          "outputVar": "a",
+          "inputs": {
+           "to": {
+            "from": "literal",
+            "value": "a2"
+           }
+          },
+          "inputExpr": [
+           "obj",
+           [
+            "to",
+            "a2"
+           ]
+          ]
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "rpc",
+      "stepName": "u",
+      "stepNameExpr": "u",
+      "rpcName": "emailSend",
+      "inputs": {
+       "to": {
+        "from": "literal",
+        "value": [
+         {
+          "$ref": "a"
+         },
+         {
+          "$ref": "b"
+         }
+        ]
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        [
+         "arr",
+         [
+          "step",
+          "a"
+         ],
+         [
+          "step",
+          "b"
+         ]
+        ]
+       ]
+      ]
+     }
+    ],
+    "dsl": true
+   },
+   "letReturn": {
+    "pikkuFuncId": "letReturn",
+    "name": "letReturn",
+    "steps": [
+     {
+      "type": "rpc",
+      "stepName": "a",
+      "stepNameExpr": "a",
+      "rpcName": "emailSend",
+      "inputs": {
+       "to": {
+        "from": "literal",
+        "value": "a"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        "a"
+       ]
+      ],
+      "outputState": "r"
+     },
+     {
+      "type": "sleep",
+      "stepName": "s",
+      "duration": "1h",
+      "stepNameExpr": "s"
+     },
+     {
+      "type": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "data.go"
+        },
+        "conditionExpr": [
+         "data",
+         "go"
+        ],
+        "steps": [
+         {
+          "type": "rpc",
+          "stepName": "b",
+          "stepNameExpr": "b",
+          "rpcName": "emailSend",
+          "inputs": {
+           "to": {
+            "from": "literal",
+            "value": "b"
+           }
+          },
+          "inputExpr": [
+           "obj",
+           [
+            "to",
+            "b"
+           ]
+          ],
+          "outputState": "r"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "return",
+      "outputs": {},
+      "spread": [
+       "r"
+      ],
+      "outputExpr": [
+       "state",
+       "r"
+      ]
+     }
+    ],
+    "dsl": true
+   },
+   "letUsedBeforeAssignLoop": {
+    "pikkuFuncId": "letUsedBeforeAssignLoop",
+    "name": "letUsedBeforeAssignLoop",
+    "steps": [
+     {
+      "type": "fanout",
+      "sourceVar": "data.ids",
+      "itemVar": "id",
+      "mode": "sequential",
+      "body": [
+       {
+        "type": "set",
+        "variable": "cur",
+        "expression": "acc",
+        "expr": [
+         "state",
+         "acc"
+        ]
+       },
+       {
+        "type": "rpc",
+        "stepName": "get ${id}",
+        "stepNameExpr": [
+         "tpl",
+         "get ",
+         [
+          "item",
+          "id"
+         ],
+         ""
+        ],
+        "rpcName": "emailSend",
+        "inputs": {
+         "to": {
+          "from": "literal",
+          "value": [
+           {
+            "$ref": "$item",
+            "path": "id"
+           },
+           null
+          ]
+         }
+        },
+        "inputExpr": [
+         "obj",
+         [
+          "to",
+          [
+           "arr",
+           [
+            "item",
+            "id"
+           ],
+           [
+            "state",
+            "cur"
+           ]
+          ]
+         ]
+        ],
+        "outputState": "acc"
+       }
+      ],
+      "sourceExpr": [
+       "data",
+       "ids"
+      ]
+     },
+     {
+      "type": "rpc",
+      "stepName": "u",
+      "stepNameExpr": "u",
+      "rpcName": "emailSend",
+      "inputs": {
+       "to": {
+        "from": "stateVar",
+        "name": "acc"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        [
+         "state",
+         "acc"
+        ]
+       ]
+      ]
+     }
+    ],
+    "dsl": true
+   },
+   "filterThenLet": {
+    "pikkuFuncId": "filterThenLet",
+    "name": "filterThenLet",
+    "steps": [
+     {
+      "type": "filter",
+      "sourceVar": "data.ids",
+      "itemVar": "i",
+      "condition": {
+       "type": "simple",
+       "expression": "i !== 'a'"
+      },
+      "outputVar": "kept",
+      "expr": [
+       "call",
+       "filter",
+       [
+        "data",
+        "ids"
+       ],
+       [
+        "lambda",
+        [
+         "i"
+        ],
+        [
+         "!==",
+         [
+          "item",
+          "i"
+         ],
+         "a"
+        ]
+       ]
+      ]
+     },
+     {
+      "type": "rpc",
+      "stepName": "a",
+      "stepNameExpr": "a",
+      "rpcName": "count",
+      "inputExpr": [
+       "obj"
+      ],
+      "outputState": "n"
+     },
+     {
+      "type": "set",
+      "variable": "n",
+      "expression": "n + kept.length",
+      "expr": [
+       "+",
+       [
+        "state",
+        "n"
+       ],
+       [
+        "step",
+        "kept",
+        "length"
+       ]
+      ]
+     },
+     {
+      "type": "rpc",
+      "stepName": "u",
+      "stepNameExpr": "u",
+      "rpcName": "emailSend",
+      "inputs": {
+       "to": {
+        "from": "stateVar",
+        "name": "n"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        [
+         "state",
+         "n"
+        ]
+       ]
+      ]
+     }
+    ],
+    "dsl": true
+   },
+   "filterSiblingLet": {
+    "pikkuFuncId": "filterSiblingLet",
+    "name": "filterSiblingLet",
+    "steps": [
+     {
+      "type": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "data.go"
+        },
+        "conditionExpr": [
+         "data",
+         "go"
+        ],
+        "steps": [
+         {
+          "type": "filter",
+          "sourceVar": "data.ids",
+          "itemVar": "i",
+          "condition": {
+           "type": "simple",
+           "expression": "i !== 'a'"
+          },
+          "outputVar": "k",
+          "expr": [
+           "call",
+           "filter",
+           [
+            "data",
+            "ids"
+           ],
+           [
+            "lambda",
+            [
+             "i"
+            ],
+            [
+             "!==",
+             [
+              "item",
+              "i"
+             ],
+             "a"
+            ]
+           ]
+          ]
+         },
+         {
+          "type": "rpc",
+          "stepName": "ua",
+          "stepNameExpr": "ua",
+          "rpcName": "emailSend",
+          "inputs": {
+           "to": {
+            "from": "outputVar",
+            "name": "k"
+           }
+          },
+          "inputExpr": [
+           "obj",
+           [
+            "to",
+            [
+             "step",
+             "k"
+            ]
+           ]
+          ]
+         }
+        ]
+       }
+      ],
+      "elseSteps": [
+       {
+        "type": "rpc",
+        "stepName": "b",
+        "stepNameExpr": "b",
+        "rpcName": "emailSend",
+        "inputs": {
+         "to": {
+          "from": "literal",
+          "value": "b"
+         }
+        },
+        "inputExpr": [
+         "obj",
+         [
+          "to",
+          "b"
+         ]
+        ],
+        "outputState": "k_2"
+       },
+       {
+        "type": "rpc",
+        "stepName": "ub",
+        "stepNameExpr": "ub",
+        "rpcName": "emailSend",
+        "inputs": {
+         "to": {
+          "from": "stateVar",
+          "name": "k_2"
+         }
+        },
+        "inputExpr": [
+         "obj",
+         [
+          "to",
+          [
+           "state",
+           "k_2"
+          ]
+         ]
+        ]
+       }
+      ]
+     }
+    ],
+    "dsl": true
+   },
+   "catchShadowsLet": {
+    "pikkuFuncId": "catchShadowsLet",
+    "name": "catchShadowsLet",
+    "steps": [
+     {
+      "type": "rpc",
+      "stepName": "a",
+      "stepNameExpr": "a",
+      "rpcName": "emailSend",
+      "inputs": {
+       "to": {
+        "from": "literal",
+        "value": "a"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        "a"
+       ]
+      ],
+      "outputState": "e"
+     },
+     {
+      "type": "try",
+      "trySteps": [
+       {
+        "type": "rpc",
+        "stepName": "t",
+        "stepNameExpr": "t",
+        "rpcName": "fail",
+        "inputExpr": [
+         "obj"
+        ]
+       }
+      ],
+      "catchSteps": [
+       {
+        "type": "rpc",
+        "stepName": "c",
+        "stepNameExpr": "c",
+        "rpcName": "emailSend",
+        "inputs": {
+         "to": {
+          "from": "literal",
+          "value": "x"
+         }
+        },
+        "inputExpr": [
+         "obj",
+         [
+          "to",
+          "x"
+         ]
+        ]
+       }
+      ],
+      "errorVar": "e"
+     },
+     {
+      "type": "rpc",
+      "stepName": "u",
+      "stepNameExpr": "u",
+      "rpcName": "emailSend",
+      "inputs": {
+       "to": {
+        "from": "stateVar",
+        "name": "e"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        [
+         "state",
+         "e"
+        ]
+       ]
+      ]
+     }
+    ],
+    "dsl": true
+   },
+   "siblingConstLetElseIf": {
+    "pikkuFuncId": "siblingConstLetElseIf",
+    "name": "siblingConstLetElseIf",
+    "steps": [
+     {
+      "type": "fanout",
+      "sourceVar": "data.ids",
+      "itemVar": "id",
+      "mode": "sequential",
+      "body": [
+       {
+        "type": "branch",
+        "branches": [
+         {
+          "condition": {
+           "type": "simple",
+           "expression": "id === 'a'"
+          },
+          "conditionExpr": [
+           "===",
+           [
+            "item",
+            "id"
+           ],
+           "a"
+          ],
+          "steps": [
+           {
+            "type": "rpc",
+            "stepName": "a ${id}",
+            "stepNameExpr": [
+             "tpl",
+             "a ",
+             [
+              "item",
+              "id"
+             ],
+             ""
+            ],
+            "rpcName": "emailSend",
+            "outputVar": "res",
+            "inputs": {
+             "to": {
+              "from": "item",
+              "path": "id"
+             }
+            },
+            "inputExpr": [
+             "obj",
+             [
+              "to",
+              [
+               "item",
+               "id"
+              ]
+             ]
+            ]
+           },
+           {
+            "type": "rpc",
+            "stepName": "ua ${id}",
+            "stepNameExpr": [
+             "tpl",
+             "ua ",
+             [
+              "item",
+              "id"
+             ],
+             ""
+            ],
+            "rpcName": "emailSend",
+            "inputs": {
+             "to": {
+              "from": "outputVar",
+              "name": "res"
+             }
+            },
+            "inputExpr": [
+             "obj",
+             [
+              "to",
+              [
+               "step",
+               "res"
+              ]
+             ]
+            ]
+           }
+          ]
+         }
+        ],
+        "elseSteps": [
+         {
+          "type": "rpc",
+          "stepName": "b ${id}",
+          "stepNameExpr": [
+           "tpl",
+           "b ",
+           [
+            "item",
+            "id"
+           ],
+           ""
+          ],
+          "rpcName": "emailSend",
+          "inputs": {
+           "to": {
+            "from": "item",
+            "path": "id"
+           }
+          },
+          "inputExpr": [
+           "obj",
+           [
+            "to",
+            [
+             "item",
+             "id"
+            ]
+           ]
+          ],
+          "outputState": "res_2"
+         },
+         {
+          "type": "rpc",
+          "stepName": "ub ${id}",
+          "stepNameExpr": [
+           "tpl",
+           "ub ",
+           [
+            "item",
+            "id"
+           ],
+           ""
+          ],
+          "rpcName": "emailSend",
+          "inputs": {
+           "to": {
+            "from": "stateVar",
+            "name": "res_2"
+           }
+          },
+          "inputExpr": [
+           "obj",
+           [
+            "to",
+            [
+             "state",
+             "res_2"
+            ]
+           ]
+          ]
+         }
+        ]
+       }
+      ],
+      "sourceExpr": [
+       "data",
+       "ids"
+      ]
+     }
+    ],
+    "dsl": true
+   },
+   "lateDefaultAfterLoop": {
+    "pikkuFuncId": "lateDefaultAfterLoop",
+    "name": "lateDefaultAfterLoop",
+    "steps": [
+     {
+      "type": "fanout",
+      "sourceVar": "data.ids",
+      "itemVar": "id",
+      "mode": "sequential",
+      "body": [
+       {
+        "type": "rpc",
+        "stepName": "a ${id}",
+        "stepNameExpr": [
+         "tpl",
+         "a ",
+         [
+          "item",
+          "id"
+         ],
+         ""
+        ],
+        "rpcName": "emailSend",
+        "outputVar": "y",
+        "inputs": {
+         "to": {
+          "from": "item",
+          "path": "id"
+         }
+        },
+        "inputExpr": [
+         "obj",
+         [
+          "to",
+          [
+           "item",
+           "id"
+          ]
+         ]
+        ]
+       },
+       {
+        "type": "rpc",
+        "stepName": "b ${id}",
+        "stepNameExpr": [
+         "tpl",
+         "b ",
+         [
+          "item",
+          "id"
+         ],
+         ""
+        ],
+        "rpcName": "emailSend",
+        "inputs": {
+         "to": {
+          "from": "outputVar",
+          "name": "y"
+         }
+        },
+        "inputExpr": [
+         "obj",
+         [
+          "to",
+          [
+           "step",
+           "y"
+          ]
+         ]
+        ]
+       }
+      ],
+      "sourceExpr": [
+       "data",
+       "ids"
+      ]
+     },
+     {
+      "type": "rpc",
+      "stepName": "c",
+      "stepNameExpr": "c",
+      "rpcName": "emailSend",
+      "inputs": {
+       "to": {
+        "from": "stateVar",
+        "name": "y_2"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        [
+         "state",
+         "y_2"
+        ]
+       ]
+      ]
+     }
+    ],
+    "context": {
+     "y_2": {
+      "type": "object",
+      "default": 0
+     }
+    },
+    "dsl": true
+   },
+   "defaultedLoopCarry": {
+    "pikkuFuncId": "defaultedLoopCarry",
+    "name": "defaultedLoopCarry",
+    "steps": [
+     {
+      "type": "fanout",
+      "sourceVar": "data.ids",
+      "itemVar": "id",
+      "mode": "sequential",
+      "body": [
+       {
+        "type": "rpc",
+        "stepName": "use ${id}",
+        "stepNameExpr": [
+         "tpl",
+         "use ",
+         [
+          "item",
+          "id"
+         ],
+         ""
+        ],
+        "rpcName": "emailSend",
+        "inputs": {
+         "to": {
+          "from": "stateVar",
+          "name": "x"
+         }
+        },
+        "inputExpr": [
+         "obj",
+         [
+          "to",
+          [
+           "state",
+           "x"
+          ]
+         ]
+        ]
+       },
+       {
+        "type": "rpc",
+        "stepName": "get ${id}",
+        "stepNameExpr": [
+         "tpl",
+         "get ",
+         [
+          "item",
+          "id"
+         ],
+         ""
+        ],
+        "rpcName": "emailSend",
+        "inputs": {
+         "to": {
+          "from": "item",
+          "path": "id"
+         }
+        },
+        "inputExpr": [
+         "obj",
+         [
+          "to",
+          [
+           "item",
+           "id"
+          ]
+         ]
+        ],
+        "outputState": "x"
+       }
+      ],
+      "sourceExpr": [
+       "data",
+       "ids"
+      ]
+     },
+     {
+      "type": "return",
+      "outputs": {
+       "x": {
+        "from": "stateVar",
+        "name": "x"
+       }
+      },
+      "outputExpr": [
+       "obj",
+       [
+        "x",
+        [
+         "state",
+         "x"
+        ]
+       ]
+      ]
+     }
+    ],
+    "context": {
+     "x": {
+      "type": "object",
+      "default": 0
+     }
+    },
+    "dsl": true
+   },
+   "defaultedReturn": {
+    "pikkuFuncId": "defaultedReturn",
+    "name": "defaultedReturn",
+    "steps": [
+     {
+      "type": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "data.go"
+        },
+        "conditionExpr": [
+         "data",
+         "go"
+        ],
+        "steps": [
+         {
+          "type": "rpc",
+          "stepName": "a",
+          "stepNameExpr": "a",
+          "rpcName": "emailSend",
+          "inputs": {
+           "to": {
+            "from": "literal",
+            "value": "a"
+           }
+          },
+          "inputExpr": [
+           "obj",
+           [
+            "to",
+            "a"
+           ]
+          ],
+          "outputState": "x"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "return",
+      "outputs": {},
+      "spread": [
+       "x"
+      ],
+      "outputExpr": [
+       "state",
+       "x"
+      ]
+     }
+    ],
+    "context": {
+     "x": {
+      "type": "object",
+      "default": 0
+     }
+    },
+    "dsl": true
+   },
+   "defaultedFilterReassign": {
+    "pikkuFuncId": "defaultedFilterReassign",
+    "name": "defaultedFilterReassign",
+    "steps": [
+     {
+      "type": "rpc",
+      "stepName": "a",
+      "stepNameExpr": "a",
+      "rpcName": "emailSend",
+      "outputVar": "r",
+      "inputs": {
+       "to": {
+        "from": "literal",
+        "value": "a"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        "a"
+       ]
+      ]
+     },
+     {
+      "type": "set",
+      "variable": "x",
+      "expression": "r",
+      "expr": [
+       "step",
+       "r"
+      ]
+     },
+     {
+      "type": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "data.go"
+        },
+        "conditionExpr": [
+         "data",
+         "go"
+        ],
+        "steps": [
+         {
+          "type": "rpc",
+          "stepName": "b",
+          "stepNameExpr": "b",
+          "rpcName": "emailSend",
+          "inputs": {
+           "to": {
+            "from": "literal",
+            "value": "b"
+           }
+          },
+          "inputExpr": [
+           "obj",
+           [
+            "to",
+            "b"
+           ]
+          ],
+          "outputState": "x"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "rpc",
+      "stepName": "use",
+      "stepNameExpr": "use",
+      "rpcName": "emailSend",
+      "inputs": {
+       "to": {
+        "from": "stateVar",
+        "name": "x"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        [
+         "state",
+         "x"
+        ]
+       ]
+      ]
+     }
+    ],
+    "context": {
+     "x": {
+      "type": "object",
+      "default": 0
+     }
+    },
+    "dsl": true
    }
   },
   "files": [
@@ -3635,6 +6467,188 @@
     {
      "path": "<root>/wf.ts",
      "exportedName": "nestedLiteralOverLaterDefault"
+    }
+   ],
+   [
+    "siblingConstThenLet",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "siblingConstThenLet"
+    }
+   ],
+   [
+    "siblingLetThenConst",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "siblingLetThenConst"
+    }
+   ],
+   [
+    "siblingLoops",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "siblingLoops"
+    }
+   ],
+   [
+    "siblingLetLiteralThenConstStep",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "siblingLetLiteralThenConstStep"
+    }
+   ],
+   [
+    "loopNoInitReset",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "loopNoInitReset"
+    }
+   ],
+   [
+    "loopLiteralReset",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "loopLiteralReset"
+    }
+   ],
+   [
+    "loopLetStepCondReassign",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "loopLetStepCondReassign"
+    }
+   ],
+   [
+    "nestedShadowLet",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "nestedShadowLet"
+    }
+   ],
+   [
+    "nestedShadowLambda",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "nestedShadowLambda"
+    }
+   ],
+   [
+    "tryCatchTwice",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "tryCatchTwice"
+    }
+   ],
+   [
+    "tryCatchLetInside",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "tryCatchLetInside"
+    }
+   ],
+   [
+    "switchArmsNoBlock",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "switchArmsNoBlock"
+    }
+   ],
+   [
+    "fanoutReadsOuterLet",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "fanoutReadsOuterLet"
+    }
+   ],
+   [
+    "fanoutIntoLet",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "fanoutIntoLet"
+    }
+   ],
+   [
+    "groupIntoLet",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "groupIntoLet"
+    }
+   ],
+   [
+    "groupDestructLet",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "groupDestructLet"
+    }
+   ],
+   [
+    "letReturn",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "letReturn"
+    }
+   ],
+   [
+    "letUsedBeforeAssignLoop",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "letUsedBeforeAssignLoop"
+    }
+   ],
+   [
+    "filterThenLet",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "filterThenLet"
+    }
+   ],
+   [
+    "filterSiblingLet",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "filterSiblingLet"
+    }
+   ],
+   [
+    "catchShadowsLet",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "catchShadowsLet"
+    }
+   ],
+   [
+    "siblingConstLetElseIf",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "siblingConstLetElseIf"
+    }
+   ],
+   [
+    "lateDefaultAfterLoop",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "lateDefaultAfterLoop"
+    }
+   ],
+   [
+    "defaultedLoopCarry",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "defaultedLoopCarry"
+    }
+   ],
+   [
+    "defaultedReturn",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "defaultedReturn"
+    }
+   ],
+   [
+    "defaultedFilterReassign",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "defaultedFilterReassign"
     }
    ]
   ],
@@ -4847,7 +7861,7 @@
         ]
        ]
       ],
-      "outputVar": "receipt",
+      "outputVar": "receipt_2",
       "stepHash": "043af99d06c2"
      },
      "step_0_item_5_else_1": {
@@ -4862,7 +7876,7 @@
        ],
        [
         "step",
-        "receipt",
+        "receipt_2",
         "count"
        ]
       ]
@@ -4995,7 +8009,7 @@
     "entryNodeIds": [
      "step_0"
     ],
-    "graphHash": "7d0513ff7352",
+    "graphHash": "2cf3806b062e",
     "deterministic": false
    },
    "parallelArms": {
@@ -6675,7 +9689,7 @@
     "pikkuFuncId": "lateDefaultAfterBlockStep",
     "source": "dsl",
     "context": {
-     "y#2": {
+     "y_2": {
       "type": "object",
       "default": 0
      }
@@ -6748,7 +9762,7 @@
       "stepNameExpr": "c",
       "input": {
        "to": {
-        "$ref": "y"
+        "$state": "y_2"
        }
       },
       "inputExpr": [
@@ -6757,7 +9771,7 @@
         "to",
         [
          "state",
-         "y#2"
+         "y_2"
         ]
        ]
       ],
@@ -6767,7 +9781,7 @@
     "entryNodeIds": [
      "step_0"
     ],
-    "graphHash": "37e666afc8aa",
+    "graphHash": "ed639eb22c43",
     "deterministic": false,
     "plannedSteps": [
      {
@@ -6786,7 +9800,7 @@
     "pikkuFuncId": "lateDefaultAfterBlockLiteral",
     "source": "dsl",
     "context": {
-     "y#2": {
+     "y_2": {
       "type": "object",
       "default": 0
      }
@@ -6848,7 +9862,7 @@
       "stepNameExpr": "c",
       "input": {
        "to": {
-        "$state": "y"
+        "$state": "y_2"
        }
       },
       "inputExpr": [
@@ -6857,7 +9871,7 @@
         "to",
         [
          "state",
-         "y#2"
+         "y_2"
         ]
        ]
       ],
@@ -6867,7 +9881,7 @@
     "entryNodeIds": [
      "step_0"
     ],
-    "graphHash": "a260900eef52",
+    "graphHash": "2c88ced03d2d",
     "deterministic": false,
     "plannedSteps": [
      {
@@ -7484,6 +10498,3204 @@
     ],
     "graphHash": "b45991c47c77",
     "deterministic": false
+   },
+   "siblingConstThenLet": {
+    "name": "siblingConstThenLet",
+    "pikkuFuncId": "siblingConstThenLet",
+    "source": "dsl",
+    "nodes": {
+     "step_0": {
+      "nodeId": "step_0",
+      "flow": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "data.go"
+        },
+        "conditionExpr": [
+         "data",
+         "go"
+        ],
+        "entry": "a"
+       }
+      ],
+      "elseEntry": "b"
+     },
+     "a": {
+      "nodeId": "a",
+      "rpcName": "emailSend",
+      "stepName": "a",
+      "stepNameExpr": "a",
+      "next": "ua",
+      "input": {
+       "to": "a"
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        "a"
+       ]
+      ],
+      "outputVar": "y",
+      "stepHash": "bfc622d4a6d4"
+     },
+     "ua": {
+      "nodeId": "ua",
+      "rpcName": "emailSend",
+      "stepName": "ua",
+      "stepNameExpr": "ua",
+      "input": {
+       "to": {
+        "$ref": "y"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        [
+         "step",
+         "y"
+        ]
+       ]
+      ],
+      "stepHash": "a303ff1d725c"
+     },
+     "b": {
+      "nodeId": "b",
+      "rpcName": "emailSend",
+      "stepName": "b",
+      "stepNameExpr": "b",
+      "next": "ub",
+      "input": {
+       "to": "b"
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        "b"
+       ]
+      ],
+      "outputState": "y_2",
+      "stepHash": "1f867faa1c89"
+     },
+     "ub": {
+      "nodeId": "ub",
+      "rpcName": "emailSend",
+      "stepName": "ub",
+      "stepNameExpr": "ub",
+      "input": {
+       "to": {
+        "$state": "y_2"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        [
+         "state",
+         "y_2"
+        ]
+       ]
+      ],
+      "stepHash": "eda6d1892f77"
+     }
+    },
+    "entryNodeIds": [
+     "step_0"
+    ],
+    "graphHash": "7ffbb7ecd432",
+    "deterministic": false,
+    "plannedSteps": [
+     {
+      "stepName": "a"
+     },
+     {
+      "stepName": "ua"
+     },
+     {
+      "stepName": "b"
+     },
+     {
+      "stepName": "ub"
+     }
+    ]
+   },
+   "siblingLetThenConst": {
+    "name": "siblingLetThenConst",
+    "pikkuFuncId": "siblingLetThenConst",
+    "source": "dsl",
+    "nodes": {
+     "step_0": {
+      "nodeId": "step_0",
+      "flow": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "data.go"
+        },
+        "conditionExpr": [
+         "data",
+         "go"
+        ],
+        "entry": "a"
+       }
+      ],
+      "elseEntry": "b"
+     },
+     "a": {
+      "nodeId": "a",
+      "rpcName": "emailSend",
+      "stepName": "a",
+      "stepNameExpr": "a",
+      "next": "step_0_branch0_1",
+      "input": {
+       "to": "a"
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        "a"
+       ]
+      ],
+      "outputState": "y",
+      "stepHash": "bfc622d4a6d4"
+     },
+     "step_0_branch0_1": {
+      "nodeId": "step_0_branch0_1",
+      "flow": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "data.on"
+        },
+        "conditionExpr": [
+         "data",
+         "on"
+        ],
+        "entry": "a2"
+       }
+      ],
+      "next": "ua"
+     },
+     "a2": {
+      "nodeId": "a2",
+      "rpcName": "emailSend",
+      "stepName": "a2",
+      "stepNameExpr": "a2",
+      "next": "ua",
+      "input": {
+       "to": "a2"
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        "a2"
+       ]
+      ],
+      "outputState": "y",
+      "stepHash": "1102642d2701"
+     },
+     "ua": {
+      "nodeId": "ua",
+      "rpcName": "emailSend",
+      "stepName": "ua",
+      "stepNameExpr": "ua",
+      "input": {
+       "to": {
+        "$state": "y"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        [
+         "state",
+         "y"
+        ]
+       ]
+      ],
+      "stepHash": "a303ff1d725c"
+     },
+     "b": {
+      "nodeId": "b",
+      "rpcName": "emailSend",
+      "stepName": "b",
+      "stepNameExpr": "b",
+      "next": "ub",
+      "input": {
+       "to": "b"
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        "b"
+       ]
+      ],
+      "outputVar": "y_2",
+      "stepHash": "1f867faa1c89"
+     },
+     "ub": {
+      "nodeId": "ub",
+      "rpcName": "emailSend",
+      "stepName": "ub",
+      "stepNameExpr": "ub",
+      "input": {
+       "to": {
+        "$ref": "y_2"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        [
+         "step",
+         "y_2"
+        ]
+       ]
+      ],
+      "stepHash": "eda6d1892f77"
+     }
+    },
+    "entryNodeIds": [
+     "step_0"
+    ],
+    "graphHash": "9e30985ac8a9",
+    "deterministic": false,
+    "plannedSteps": [
+     {
+      "stepName": "a"
+     },
+     {
+      "stepName": "a2"
+     },
+     {
+      "stepName": "ua"
+     },
+     {
+      "stepName": "b"
+     },
+     {
+      "stepName": "ub"
+     }
+    ]
+   },
+   "siblingLoops": {
+    "name": "siblingLoops",
+    "pikkuFuncId": "siblingLoops",
+    "source": "dsl",
+    "nodes": {
+     "step_0": {
+      "nodeId": "step_0",
+      "flow": "fanout",
+      "sourceVar": "data.ids",
+      "itemVar": "id",
+      "mode": "sequential",
+      "childEntry": "a ${id}",
+      "sourceExpr": [
+       "data",
+       "ids"
+      ],
+      "next": "step_1"
+     },
+     "a ${id}": {
+      "nodeId": "a ${id}",
+      "rpcName": "emailSend",
+      "stepName": "a ${id}",
+      "stepNameExpr": [
+       "tpl",
+       "a ",
+       [
+        "item",
+        "id"
+       ],
+       ""
+      ],
+      "next": "ua ${id}",
+      "input": {
+       "to": {
+        "$ref": "$item",
+        "path": "id"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        [
+         "item",
+         "id"
+        ]
+       ]
+      ],
+      "outputVar": "y",
+      "stepHash": "0fc913aaa794"
+     },
+     "ua ${id}": {
+      "nodeId": "ua ${id}",
+      "rpcName": "emailSend",
+      "stepName": "ua ${id}",
+      "stepNameExpr": [
+       "tpl",
+       "ua ",
+       [
+        "item",
+        "id"
+       ],
+       ""
+      ],
+      "input": {
+       "to": {
+        "$ref": "y"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        [
+         "step",
+         "y"
+        ]
+       ]
+      ],
+      "stepHash": "0f1effe8238f"
+     },
+     "step_1": {
+      "nodeId": "step_1",
+      "flow": "fanout",
+      "sourceVar": "data.ids",
+      "itemVar": "id",
+      "mode": "sequential",
+      "childEntry": "b ${id}",
+      "sourceExpr": [
+       "data",
+       "ids"
+      ]
+     },
+     "b ${id}": {
+      "nodeId": "b ${id}",
+      "rpcName": "emailSend",
+      "stepName": "b ${id}",
+      "stepNameExpr": [
+       "tpl",
+       "b ",
+       [
+        "item",
+        "id"
+       ],
+       ""
+      ],
+      "next": "ub ${id}",
+      "input": {
+       "to": {
+        "$ref": "$item",
+        "path": "id"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        [
+         "item",
+         "id"
+        ]
+       ]
+      ],
+      "outputVar": "y_2",
+      "stepHash": "6dd91684030e"
+     },
+     "ub ${id}": {
+      "nodeId": "ub ${id}",
+      "rpcName": "emailSend",
+      "stepName": "ub ${id}",
+      "stepNameExpr": [
+       "tpl",
+       "ub ",
+       [
+        "item",
+        "id"
+       ],
+       ""
+      ],
+      "input": {
+       "to": {
+        "$ref": "y_2"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        [
+         "step",
+         "y_2"
+        ]
+       ]
+      ],
+      "stepHash": "7731c398b9a4"
+     }
+    },
+    "entryNodeIds": [
+     "step_0"
+    ],
+    "graphHash": "d41730d03662",
+    "deterministic": false
+   },
+   "siblingLetLiteralThenConstStep": {
+    "name": "siblingLetLiteralThenConstStep",
+    "pikkuFuncId": "siblingLetLiteralThenConstStep",
+    "source": "dsl",
+    "nodes": {
+     "step_0": {
+      "nodeId": "step_0",
+      "flow": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "data.go"
+        },
+        "conditionExpr": [
+         "data",
+         "go"
+        ],
+        "entry": "a"
+       }
+      ],
+      "next": "step_1"
+     },
+     "a": {
+      "nodeId": "a",
+      "rpcName": "emailSend",
+      "stepName": "a",
+      "stepNameExpr": "a",
+      "next": "ua",
+      "input": {
+       "to": "a"
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        "a"
+       ]
+      ],
+      "outputVar": "y",
+      "stepHash": "bfc622d4a6d4"
+     },
+     "ua": {
+      "nodeId": "ua",
+      "rpcName": "emailSend",
+      "stepName": "ua",
+      "stepNameExpr": "ua",
+      "next": "step_1",
+      "input": {
+       "to": {
+        "$ref": "y"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        [
+         "step",
+         "y"
+        ]
+       ]
+      ],
+      "stepHash": "a303ff1d725c"
+     },
+     "step_1": {
+      "nodeId": "step_1",
+      "flow": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "data.on"
+        },
+        "conditionExpr": [
+         "data",
+         "on"
+        ],
+        "entry": "step_1_branch0_0"
+       }
+      ]
+     },
+     "step_1_branch0_0": {
+      "nodeId": "step_1_branch0_0",
+      "flow": "set",
+      "variable": "y_2",
+      "value": 0,
+      "expr": 0,
+      "next": "step_1_branch0_1"
+     },
+     "step_1_branch0_1": {
+      "nodeId": "step_1_branch0_1",
+      "flow": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "data.go"
+        },
+        "conditionExpr": [
+         "data",
+         "go"
+        ],
+        "entry": "b"
+       }
+      ],
+      "next": "ub"
+     },
+     "b": {
+      "nodeId": "b",
+      "rpcName": "emailSend",
+      "stepName": "b",
+      "stepNameExpr": "b",
+      "next": "ub",
+      "input": {
+       "to": "b"
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        "b"
+       ]
+      ],
+      "outputState": "y_2",
+      "stepHash": "1f867faa1c89"
+     },
+     "ub": {
+      "nodeId": "ub",
+      "rpcName": "emailSend",
+      "stepName": "ub",
+      "stepNameExpr": "ub",
+      "input": {
+       "to": {
+        "$state": "y_2"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        [
+         "state",
+         "y_2"
+        ]
+       ]
+      ],
+      "stepHash": "eda6d1892f77"
+     }
+    },
+    "entryNodeIds": [
+     "step_0"
+    ],
+    "graphHash": "37e5b6e58a27",
+    "deterministic": false,
+    "plannedSteps": [
+     {
+      "stepName": "a"
+     },
+     {
+      "stepName": "ua"
+     },
+     {
+      "stepName": "b"
+     },
+     {
+      "stepName": "ub"
+     }
+    ]
+   },
+   "loopNoInitReset": {
+    "name": "loopNoInitReset",
+    "pikkuFuncId": "loopNoInitReset",
+    "source": "dsl",
+    "nodes": {
+     "step_0": {
+      "nodeId": "step_0",
+      "flow": "fanout",
+      "sourceVar": "data.ids",
+      "itemVar": "id",
+      "mode": "sequential",
+      "childEntry": "step_0_item_0",
+      "sourceExpr": [
+       "data",
+       "ids"
+      ]
+     },
+     "step_0_item_0": {
+      "nodeId": "step_0_item_0",
+      "flow": "set",
+      "variable": "x",
+      "next": "step_0_item_1"
+     },
+     "step_0_item_1": {
+      "nodeId": "step_0_item_1",
+      "flow": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "id === 'a'"
+        },
+        "conditionExpr": [
+         "===",
+         [
+          "item",
+          "id"
+         ],
+         "a"
+        ],
+        "entry": "get ${id}"
+       }
+      ],
+      "next": "use ${id}"
+     },
+     "get ${id}": {
+      "nodeId": "get ${id}",
+      "rpcName": "emailSend",
+      "stepName": "get ${id}",
+      "stepNameExpr": [
+       "tpl",
+       "get ",
+       [
+        "item",
+        "id"
+       ],
+       ""
+      ],
+      "next": "use ${id}",
+      "input": {
+       "to": {
+        "$ref": "$item",
+        "path": "id"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        [
+         "item",
+         "id"
+        ]
+       ]
+      ],
+      "outputState": "x",
+      "stepHash": "38d5f483676f"
+     },
+     "use ${id}": {
+      "nodeId": "use ${id}",
+      "rpcName": "emailSend",
+      "stepName": "use ${id}",
+      "stepNameExpr": [
+       "tpl",
+       "use ",
+       [
+        "item",
+        "id"
+       ],
+       ""
+      ],
+      "input": {
+       "to": {
+        "$state": "x"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        [
+         "state",
+         "x"
+        ]
+       ]
+      ],
+      "stepHash": "f5765d08839a"
+     }
+    },
+    "entryNodeIds": [
+     "step_0"
+    ],
+    "graphHash": "a8d4fe10ac48",
+    "deterministic": false
+   },
+   "loopLiteralReset": {
+    "name": "loopLiteralReset",
+    "pikkuFuncId": "loopLiteralReset",
+    "source": "dsl",
+    "nodes": {
+     "step_0": {
+      "nodeId": "step_0",
+      "flow": "fanout",
+      "sourceVar": "data.ids",
+      "itemVar": "id",
+      "mode": "sequential",
+      "childEntry": "step_0_item_0",
+      "sourceExpr": [
+       "data",
+       "ids"
+      ]
+     },
+     "step_0_item_0": {
+      "nodeId": "step_0_item_0",
+      "flow": "set",
+      "variable": "x",
+      "value": 0,
+      "expr": 0,
+      "next": "step_0_item_1"
+     },
+     "step_0_item_1": {
+      "nodeId": "step_0_item_1",
+      "flow": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "id === 'a'"
+        },
+        "conditionExpr": [
+         "===",
+         [
+          "item",
+          "id"
+         ],
+         "a"
+        ],
+        "entry": "get ${id}"
+       }
+      ],
+      "next": "use ${id}"
+     },
+     "get ${id}": {
+      "nodeId": "get ${id}",
+      "rpcName": "emailSend",
+      "stepName": "get ${id}",
+      "stepNameExpr": [
+       "tpl",
+       "get ",
+       [
+        "item",
+        "id"
+       ],
+       ""
+      ],
+      "next": "use ${id}",
+      "input": {
+       "to": {
+        "$ref": "$item",
+        "path": "id"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        [
+         "item",
+         "id"
+        ]
+       ]
+      ],
+      "outputState": "x",
+      "stepHash": "38d5f483676f"
+     },
+     "use ${id}": {
+      "nodeId": "use ${id}",
+      "rpcName": "emailSend",
+      "stepName": "use ${id}",
+      "stepNameExpr": [
+       "tpl",
+       "use ",
+       [
+        "item",
+        "id"
+       ],
+       ""
+      ],
+      "input": {
+       "to": {
+        "$state": "x"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        [
+         "state",
+         "x"
+        ]
+       ]
+      ],
+      "stepHash": "f5765d08839a"
+     }
+    },
+    "entryNodeIds": [
+     "step_0"
+    ],
+    "graphHash": "66c6182a6500",
+    "deterministic": false
+   },
+   "loopLetStepCondReassign": {
+    "name": "loopLetStepCondReassign",
+    "pikkuFuncId": "loopLetStepCondReassign",
+    "source": "dsl",
+    "nodes": {
+     "step_0": {
+      "nodeId": "step_0",
+      "flow": "fanout",
+      "sourceVar": "data.ids",
+      "itemVar": "id",
+      "mode": "sequential",
+      "childEntry": "get ${id}",
+      "sourceExpr": [
+       "data",
+       "ids"
+      ]
+     },
+     "get ${id}": {
+      "nodeId": "get ${id}",
+      "rpcName": "emailSend",
+      "stepName": "get ${id}",
+      "stepNameExpr": [
+       "tpl",
+       "get ",
+       [
+        "item",
+        "id"
+       ],
+       ""
+      ],
+      "next": "step_0_item_1",
+      "input": {
+       "to": {
+        "$ref": "$item",
+        "path": "id"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        [
+         "item",
+         "id"
+        ]
+       ]
+      ],
+      "outputVar": "x",
+      "stepHash": "38d5f483676f"
+     },
+     "step_0_item_1": {
+      "nodeId": "step_0_item_1",
+      "flow": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "id === 'a'"
+        },
+        "conditionExpr": [
+         "===",
+         [
+          "item",
+          "id"
+         ],
+         "a"
+        ],
+        "entry": "re ${id}"
+       }
+      ],
+      "next": "use ${id}"
+     },
+     "re ${id}": {
+      "nodeId": "re ${id}",
+      "rpcName": "emailSend",
+      "stepName": "re ${id}",
+      "stepNameExpr": [
+       "tpl",
+       "re ",
+       [
+        "item",
+        "id"
+       ],
+       ""
+      ],
+      "next": "use ${id}",
+      "input": {
+       "to": "zz"
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        "zz"
+       ]
+      ],
+      "outputVar": "x",
+      "stepHash": "d9ea765c349d"
+     },
+     "use ${id}": {
+      "nodeId": "use ${id}",
+      "rpcName": "emailSend",
+      "stepName": "use ${id}",
+      "stepNameExpr": [
+       "tpl",
+       "use ",
+       [
+        "item",
+        "id"
+       ],
+       ""
+      ],
+      "input": {
+       "to": {
+        "$ref": "x"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        [
+         "step",
+         "x"
+        ]
+       ]
+      ],
+      "stepHash": "f5765d08839a"
+     }
+    },
+    "entryNodeIds": [
+     "step_0"
+    ],
+    "graphHash": "a40d3a6003d0",
+    "deterministic": false
+   },
+   "nestedShadowLet": {
+    "name": "nestedShadowLet",
+    "pikkuFuncId": "nestedShadowLet",
+    "source": "dsl",
+    "nodes": {
+     "A": {
+      "nodeId": "A",
+      "rpcName": "emailSend",
+      "stepName": "A",
+      "stepNameExpr": "A",
+      "next": "step_1",
+      "input": {
+       "to": "A"
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        "A"
+       ]
+      ],
+      "outputState": "x",
+      "stepHash": "6a699d31f54d"
+     },
+     "step_1": {
+      "nodeId": "step_1",
+      "flow": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "data.go"
+        },
+        "conditionExpr": [
+         "data",
+         "go"
+        ],
+        "entry": "B"
+       }
+      ],
+      "next": "uout"
+     },
+     "B": {
+      "nodeId": "B",
+      "rpcName": "emailSend",
+      "stepName": "B",
+      "stepNameExpr": "B",
+      "next": "B2",
+      "input": {
+       "to": "B"
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        "B"
+       ]
+      ],
+      "outputState": "x_2",
+      "stepHash": "4b9fe0d5d78a"
+     },
+     "B2": {
+      "nodeId": "B2",
+      "rpcName": "emailSend",
+      "stepName": "B2",
+      "stepNameExpr": "B2",
+      "next": "uin",
+      "input": {
+       "to": {
+        "$state": "x_2"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        [
+         "state",
+         "x_2"
+        ]
+       ]
+      ],
+      "outputState": "x_2",
+      "stepHash": "0ae8ece9ff4f"
+     },
+     "uin": {
+      "nodeId": "uin",
+      "rpcName": "emailSend",
+      "stepName": "uin",
+      "stepNameExpr": "uin",
+      "next": "uout",
+      "input": {
+       "to": {
+        "$state": "x_2"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        [
+         "state",
+         "x_2"
+        ]
+       ]
+      ],
+      "stepHash": "418d466ba5b4"
+     },
+     "uout": {
+      "nodeId": "uout",
+      "rpcName": "emailSend",
+      "stepName": "uout",
+      "stepNameExpr": "uout",
+      "input": {
+       "to": {
+        "$state": "x"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        [
+         "state",
+         "x"
+        ]
+       ]
+      ],
+      "stepHash": "aa7a1979c223"
+     }
+    },
+    "entryNodeIds": [
+     "A"
+    ],
+    "graphHash": "a45385897e61",
+    "deterministic": false,
+    "plannedSteps": [
+     {
+      "stepName": "A"
+     },
+     {
+      "stepName": "B"
+     },
+     {
+      "stepName": "B2"
+     },
+     {
+      "stepName": "uin"
+     },
+     {
+      "stepName": "uout"
+     }
+    ]
+   },
+   "nestedShadowLambda": {
+    "name": "nestedShadowLambda",
+    "pikkuFuncId": "nestedShadowLambda",
+    "source": "dsl",
+    "context": {
+     "y": {
+      "type": "object",
+      "default": 0
+     }
+    },
+    "nodes": {
+     "step_0": {
+      "nodeId": "step_0",
+      "flow": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "data.go"
+        },
+        "conditionExpr": [
+         "data",
+         "go"
+        ],
+        "entry": "B"
+       }
+      ],
+      "next": "u2"
+     },
+     "B": {
+      "nodeId": "B",
+      "rpcName": "emailSend",
+      "stepName": "B",
+      "stepNameExpr": "B",
+      "next": "u",
+      "input": {
+       "to": "B"
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        "B"
+       ]
+      ],
+      "outputState": "y_2",
+      "stepHash": "4b9fe0d5d78a"
+     },
+     "u": {
+      "nodeId": "u",
+      "rpcName": "emailSend",
+      "stepName": "u",
+      "stepNameExpr": "u",
+      "next": "u2",
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        [
+         "call",
+         "map",
+         [
+          "data",
+          "ids"
+         ],
+         [
+          "lambda",
+          [
+           "i"
+          ],
+          [
+           "arr",
+           [
+            "item",
+            "i"
+           ],
+           [
+            "state",
+            "y_2"
+           ]
+          ]
+         ]
+        ]
+       ]
+      ],
+      "stepHash": "27e14d2b41b0"
+     },
+     "u2": {
+      "nodeId": "u2",
+      "rpcName": "emailSend",
+      "stepName": "u2",
+      "stepNameExpr": "u2",
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        [
+         "call",
+         "map",
+         [
+          "data",
+          "ids"
+         ],
+         [
+          "lambda",
+          [
+           "i"
+          ],
+          [
+           "arr",
+           [
+            "item",
+            "i"
+           ],
+           [
+            "state",
+            "y"
+           ]
+          ]
+         ]
+        ]
+       ]
+      ],
+      "stepHash": "af5b17fd64b4"
+     }
+    },
+    "entryNodeIds": [
+     "step_0"
+    ],
+    "graphHash": "de83f1394816",
+    "deterministic": false,
+    "plannedSteps": [
+     {
+      "stepName": "B"
+     },
+     {
+      "stepName": "u"
+     },
+     {
+      "stepName": "u2"
+     }
+    ]
+   },
+   "tryCatchTwice": {
+    "name": "tryCatchTwice",
+    "pikkuFuncId": "tryCatchTwice",
+    "source": "dsl",
+    "nodes": {
+     "step_0": {
+      "nodeId": "step_0",
+      "flow": "try",
+      "tryEntry": "t1",
+      "catchEntry": "c1",
+      "errorVar": "e",
+      "next": "step_1"
+     },
+     "t1": {
+      "nodeId": "t1",
+      "rpcName": "fail",
+      "stepName": "t1",
+      "stepNameExpr": "t1",
+      "inputExpr": [
+       "obj"
+      ],
+      "stepHash": "fc2637b32d53"
+     },
+     "c1": {
+      "nodeId": "c1",
+      "rpcName": "emailSend",
+      "stepName": "c1",
+      "stepNameExpr": "c1",
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        [
+         "fn",
+         "String",
+         [
+          "item",
+          "e"
+         ]
+        ]
+       ]
+      ],
+      "stepHash": "8b2d6921667e"
+     },
+     "step_1": {
+      "nodeId": "step_1",
+      "flow": "try",
+      "tryEntry": "t2",
+      "catchEntry": "c2",
+      "errorVar": "e"
+     },
+     "t2": {
+      "nodeId": "t2",
+      "rpcName": "fail",
+      "stepName": "t2",
+      "stepNameExpr": "t2",
+      "inputExpr": [
+       "obj"
+      ],
+      "stepHash": "f29d141d5436"
+     },
+     "c2": {
+      "nodeId": "c2",
+      "rpcName": "emailSend",
+      "stepName": "c2",
+      "stepNameExpr": "c2",
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        [
+         "fn",
+         "String",
+         [
+          "item",
+          "e"
+         ]
+        ]
+       ]
+      ],
+      "stepHash": "22eda8aa48d9"
+     }
+    },
+    "entryNodeIds": [
+     "step_0"
+    ],
+    "graphHash": "62370fcfec75",
+    "deterministic": false,
+    "plannedSteps": [
+     {
+      "stepName": "t1"
+     },
+     {
+      "stepName": "c1"
+     },
+     {
+      "stepName": "t2"
+     },
+     {
+      "stepName": "c2"
+     }
+    ]
+   },
+   "tryCatchLetInside": {
+    "name": "tryCatchLetInside",
+    "pikkuFuncId": "tryCatchLetInside",
+    "source": "dsl",
+    "context": {
+     "r": {
+      "type": "object",
+      "default": "init"
+     }
+    },
+    "nodes": {
+     "step_0": {
+      "nodeId": "step_0",
+      "flow": "try",
+      "tryEntry": "t1",
+      "catchEntry": "c1",
+      "errorVar": "e",
+      "next": "u"
+     },
+     "t1": {
+      "nodeId": "t1",
+      "rpcName": "emailSend",
+      "stepName": "t1",
+      "stepNameExpr": "t1",
+      "next": "t2",
+      "input": {
+       "to": "t1"
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        "t1"
+       ]
+      ],
+      "outputState": "r",
+      "stepHash": "fc2637b32d53"
+     },
+     "t2": {
+      "nodeId": "t2",
+      "rpcName": "fail",
+      "stepName": "t2",
+      "stepNameExpr": "t2",
+      "inputExpr": [
+       "obj"
+      ],
+      "stepHash": "f29d141d5436"
+     },
+     "c1": {
+      "nodeId": "c1",
+      "rpcName": "emailSend",
+      "stepName": "c1",
+      "stepNameExpr": "c1",
+      "next": "cu",
+      "input": {
+       "to": "c"
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        "c"
+       ]
+      ],
+      "outputState": "r_2",
+      "stepHash": "8b2d6921667e"
+     },
+     "cu": {
+      "nodeId": "cu",
+      "rpcName": "emailSend",
+      "stepName": "cu",
+      "stepNameExpr": "cu",
+      "input": {
+       "to": {
+        "$state": "r_2"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        [
+         "state",
+         "r_2"
+        ]
+       ]
+      ],
+      "stepHash": "a28df331ae83"
+     },
+     "u": {
+      "nodeId": "u",
+      "rpcName": "emailSend",
+      "stepName": "u",
+      "stepNameExpr": "u",
+      "input": {
+       "to": {
+        "$state": "r"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        [
+         "state",
+         "r"
+        ]
+       ]
+      ],
+      "stepHash": "27e14d2b41b0"
+     }
+    },
+    "entryNodeIds": [
+     "step_0"
+    ],
+    "graphHash": "6a63ee03178b",
+    "deterministic": false,
+    "plannedSteps": [
+     {
+      "stepName": "t1"
+     },
+     {
+      "stepName": "t2"
+     },
+     {
+      "stepName": "c1"
+     },
+     {
+      "stepName": "cu"
+     },
+     {
+      "stepName": "u"
+     }
+    ]
+   },
+   "switchArmsNoBlock": {
+    "name": "switchArmsNoBlock",
+    "pikkuFuncId": "switchArmsNoBlock",
+    "source": "dsl",
+    "context": {
+     "y": {
+      "type": "object",
+      "default": 0
+     }
+    },
+    "nodes": {
+     "step_0": {
+      "nodeId": "step_0",
+      "flow": "switch",
+      "expression": "data.go",
+      "expr": [
+       "data",
+       "go"
+      ],
+      "cases": [
+       {
+        "value": true,
+        "entry": "a"
+       }
+      ],
+      "defaultEntry": "step_0_default_0",
+      "next": "u"
+     },
+     "a": {
+      "nodeId": "a",
+      "rpcName": "emailSend",
+      "stepName": "a",
+      "stepNameExpr": "a",
+      "next": "u",
+      "input": {
+       "to": "a"
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        "a"
+       ]
+      ],
+      "outputState": "y",
+      "stepHash": "bfc622d4a6d4"
+     },
+     "step_0_default_0": {
+      "nodeId": "step_0_default_0",
+      "flow": "set",
+      "variable": "y",
+      "value": 5,
+      "expr": 5,
+      "next": "u"
+     },
+     "u": {
+      "nodeId": "u",
+      "rpcName": "emailSend",
+      "stepName": "u",
+      "stepNameExpr": "u",
+      "input": {
+       "to": {
+        "$state": "y"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        [
+         "state",
+         "y"
+        ]
+       ]
+      ],
+      "stepHash": "27e14d2b41b0"
+     }
+    },
+    "entryNodeIds": [
+     "step_0"
+    ],
+    "graphHash": "ee3b1764865a",
+    "deterministic": false,
+    "plannedSteps": [
+     {
+      "stepName": "a"
+     },
+     {
+      "stepName": "u"
+     }
+    ]
+   },
+   "fanoutReadsOuterLet": {
+    "name": "fanoutReadsOuterLet",
+    "pikkuFuncId": "fanoutReadsOuterLet",
+    "source": "dsl",
+    "nodes": {
+     "A": {
+      "nodeId": "A",
+      "rpcName": "emailSend",
+      "stepName": "A",
+      "stepNameExpr": "A",
+      "next": "step_1",
+      "input": {
+       "to": "A"
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        "A"
+       ]
+      ],
+      "outputState": "x",
+      "stepHash": "6a699d31f54d"
+     },
+     "step_1": {
+      "nodeId": "step_1",
+      "flow": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "data.go"
+        },
+        "conditionExpr": [
+         "data",
+         "go"
+        ],
+        "entry": "B"
+       }
+      ],
+      "next": "step_2"
+     },
+     "B": {
+      "nodeId": "B",
+      "rpcName": "emailSend",
+      "stepName": "B",
+      "stepNameExpr": "B",
+      "next": "step_2",
+      "input": {
+       "to": "B"
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        "B"
+       ]
+      ],
+      "outputState": "x",
+      "stepHash": "4b9fe0d5d78a"
+     },
+     "step_2": {
+      "nodeId": "step_2",
+      "flow": "fanout",
+      "sourceVar": "data.ids",
+      "itemVar": "id",
+      "mode": "parallel",
+      "childEntry": "f ${id}",
+      "sourceExpr": [
+       "data",
+       "ids"
+      ]
+     },
+     "f ${id}": {
+      "nodeId": "f ${id}",
+      "rpcName": "emailSend",
+      "stepName": "f ${id}",
+      "stepNameExpr": [
+       "tpl",
+       "f ",
+       [
+        "item",
+        "id"
+       ],
+       ""
+      ],
+      "input": {
+       "to": [
+        {
+         "$ref": "$item",
+         "path": "id"
+        },
+        null
+       ]
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        [
+         "arr",
+         [
+          "item",
+          "id"
+         ],
+         [
+          "state",
+          "x"
+         ]
+        ]
+       ]
+      ],
+      "stepHash": "87971905660a"
+     }
+    },
+    "entryNodeIds": [
+     "A"
+    ],
+    "graphHash": "e08202022d57",
+    "deterministic": false
+   },
+   "fanoutIntoLet": {
+    "name": "fanoutIntoLet",
+    "pikkuFuncId": "fanoutIntoLet",
+    "source": "dsl",
+    "nodes": {
+     "step_0": {
+      "nodeId": "step_0",
+      "flow": "fanout",
+      "sourceVar": "data.ids",
+      "itemVar": "id",
+      "mode": "parallel",
+      "childEntry": "f ${id}",
+      "sourceExpr": [
+       "data",
+       "ids"
+      ],
+      "resultVar": "r",
+      "itemResultExpr": [
+       "step",
+       "r",
+       "id"
+      ],
+      "next": "u",
+      "outputState": "rs"
+     },
+     "f ${id}": {
+      "nodeId": "f ${id}",
+      "rpcName": "emailSend",
+      "stepName": "f ${id}",
+      "stepNameExpr": [
+       "tpl",
+       "f ",
+       [
+        "item",
+        "id"
+       ],
+       ""
+      ],
+      "input": {
+       "to": {
+        "$ref": "$item",
+        "path": "id"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        [
+         "item",
+         "id"
+        ]
+       ]
+      ],
+      "outputVar": "r",
+      "stepHash": "87971905660a"
+     },
+     "u": {
+      "nodeId": "u",
+      "rpcName": "emailSend",
+      "stepName": "u",
+      "stepNameExpr": "u",
+      "input": {
+       "to": {
+        "$state": "rs"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        [
+         "state",
+         "rs"
+        ]
+       ]
+      ],
+      "stepHash": "27e14d2b41b0"
+     }
+    },
+    "entryNodeIds": [
+     "step_0"
+    ],
+    "graphHash": "fa9336d030ee",
+    "deterministic": false
+   },
+   "groupIntoLet": {
+    "name": "groupIntoLet",
+    "pikkuFuncId": "groupIntoLet",
+    "source": "dsl",
+    "nodes": {
+     "step_0": {
+      "nodeId": "step_0",
+      "flow": "parallel",
+      "children": [
+       "a",
+       "b"
+      ],
+      "next": "u",
+      "outputState": "rs"
+     },
+     "a": {
+      "nodeId": "a",
+      "rpcName": "emailSend",
+      "stepName": "a",
+      "stepNameExpr": "a",
+      "next": "b",
+      "input": {
+       "to": "a"
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        "a"
+       ]
+      ],
+      "stepHash": "bfc622d4a6d4"
+     },
+     "b": {
+      "nodeId": "b",
+      "rpcName": "emailSend",
+      "stepName": "b",
+      "stepNameExpr": "b",
+      "input": {
+       "to": "b"
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        "b"
+       ]
+      ],
+      "stepHash": "1f867faa1c89"
+     },
+     "u": {
+      "nodeId": "u",
+      "rpcName": "emailSend",
+      "stepName": "u",
+      "stepNameExpr": "u",
+      "input": {
+       "to": {
+        "$state": "rs"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        [
+         "state",
+         "rs"
+        ]
+       ]
+      ],
+      "stepHash": "27e14d2b41b0"
+     }
+    },
+    "entryNodeIds": [
+     "step_0"
+    ],
+    "graphHash": "ccac8455e007",
+    "deterministic": true,
+    "plannedSteps": [
+     {
+      "stepName": "a"
+     },
+     {
+      "stepName": "b"
+     },
+     {
+      "stepName": "u"
+     }
+    ]
+   },
+   "groupDestructLet": {
+    "name": "groupDestructLet",
+    "pikkuFuncId": "groupDestructLet",
+    "source": "dsl",
+    "nodes": {
+     "step_0": {
+      "nodeId": "step_0",
+      "flow": "parallel",
+      "children": [
+       "a",
+       "b"
+      ],
+      "next": "step_1"
+     },
+     "a": {
+      "nodeId": "a",
+      "rpcName": "emailSend",
+      "stepName": "a",
+      "stepNameExpr": "a",
+      "next": "b",
+      "input": {
+       "to": "a"
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        "a"
+       ]
+      ],
+      "outputVar": "a",
+      "stepHash": "bfc622d4a6d4"
+     },
+     "b": {
+      "nodeId": "b",
+      "rpcName": "emailSend",
+      "stepName": "b",
+      "stepNameExpr": "b",
+      "input": {
+       "to": "b"
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        "b"
+       ]
+      ],
+      "outputVar": "b",
+      "stepHash": "1f867faa1c89"
+     },
+     "step_1": {
+      "nodeId": "step_1",
+      "flow": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "data.go"
+        },
+        "conditionExpr": [
+         "data",
+         "go"
+        ],
+        "entry": "a2"
+       }
+      ],
+      "next": "u"
+     },
+     "a2": {
+      "nodeId": "a2",
+      "rpcName": "emailSend",
+      "stepName": "a2",
+      "stepNameExpr": "a2",
+      "next": "u",
+      "input": {
+       "to": "a2"
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        "a2"
+       ]
+      ],
+      "outputVar": "a",
+      "stepHash": "1102642d2701"
+     },
+     "u": {
+      "nodeId": "u",
+      "rpcName": "emailSend",
+      "stepName": "u",
+      "stepNameExpr": "u",
+      "input": {
+       "to": [
+        {
+         "$ref": "a"
+        },
+        {
+         "$ref": "b"
+        }
+       ]
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        [
+         "arr",
+         [
+          "step",
+          "a"
+         ],
+         [
+          "step",
+          "b"
+         ]
+        ]
+       ]
+      ],
+      "stepHash": "27e14d2b41b0"
+     }
+    },
+    "entryNodeIds": [
+     "step_0"
+    ],
+    "graphHash": "8f0f85ccd7f2",
+    "deterministic": false,
+    "plannedSteps": [
+     {
+      "stepName": "a"
+     },
+     {
+      "stepName": "b"
+     },
+     {
+      "stepName": "a2"
+     },
+     {
+      "stepName": "u"
+     }
+    ]
+   },
+   "letReturn": {
+    "name": "letReturn",
+    "pikkuFuncId": "letReturn",
+    "source": "dsl",
+    "nodes": {
+     "a": {
+      "nodeId": "a",
+      "rpcName": "emailSend",
+      "stepName": "a",
+      "stepNameExpr": "a",
+      "next": "s",
+      "input": {
+       "to": "a"
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        "a"
+       ]
+      ],
+      "outputState": "r",
+      "stepHash": "bfc622d4a6d4"
+     },
+     "s": {
+      "nodeId": "s",
+      "flow": "sleep",
+      "stepName": "s",
+      "duration": "1h",
+      "stepNameExpr": "s",
+      "next": "step_2"
+     },
+     "step_2": {
+      "nodeId": "step_2",
+      "flow": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "data.go"
+        },
+        "conditionExpr": [
+         "data",
+         "go"
+        ],
+        "entry": "b"
+       }
+      ],
+      "next": "step_3"
+     },
+     "b": {
+      "nodeId": "b",
+      "rpcName": "emailSend",
+      "stepName": "b",
+      "stepNameExpr": "b",
+      "next": "step_3",
+      "input": {
+       "to": "b"
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        "b"
+       ]
+      ],
+      "outputState": "r",
+      "stepHash": "1f867faa1c89"
+     },
+     "step_3": {
+      "nodeId": "step_3",
+      "flow": "return",
+      "outputs": {},
+      "spread": [
+       "r"
+      ],
+      "outputExpr": [
+       "state",
+       "r"
+      ]
+     }
+    },
+    "entryNodeIds": [
+     "a"
+    ],
+    "graphHash": "7c8b4459fa08",
+    "deterministic": false,
+    "plannedSteps": [
+     {
+      "stepName": "a"
+     },
+     {
+      "stepName": "s"
+     },
+     {
+      "stepName": "b"
+     }
+    ]
+   },
+   "letUsedBeforeAssignLoop": {
+    "name": "letUsedBeforeAssignLoop",
+    "pikkuFuncId": "letUsedBeforeAssignLoop",
+    "source": "dsl",
+    "nodes": {
+     "step_0": {
+      "nodeId": "step_0",
+      "flow": "fanout",
+      "sourceVar": "data.ids",
+      "itemVar": "id",
+      "mode": "sequential",
+      "childEntry": "step_0_item_0",
+      "sourceExpr": [
+       "data",
+       "ids"
+      ],
+      "next": "u"
+     },
+     "step_0_item_0": {
+      "nodeId": "step_0_item_0",
+      "flow": "set",
+      "variable": "cur",
+      "expression": "acc",
+      "expr": [
+       "state",
+       "acc"
+      ],
+      "next": "get ${id}"
+     },
+     "get ${id}": {
+      "nodeId": "get ${id}",
+      "rpcName": "emailSend",
+      "stepName": "get ${id}",
+      "stepNameExpr": [
+       "tpl",
+       "get ",
+       [
+        "item",
+        "id"
+       ],
+       ""
+      ],
+      "input": {
+       "to": [
+        {
+         "$ref": "$item",
+         "path": "id"
+        },
+        null
+       ]
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        [
+         "arr",
+         [
+          "item",
+          "id"
+         ],
+         [
+          "state",
+          "cur"
+         ]
+        ]
+       ]
+      ],
+      "outputState": "acc",
+      "stepHash": "38d5f483676f"
+     },
+     "u": {
+      "nodeId": "u",
+      "rpcName": "emailSend",
+      "stepName": "u",
+      "stepNameExpr": "u",
+      "input": {
+       "to": {
+        "$state": "acc"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        [
+         "state",
+         "acc"
+        ]
+       ]
+      ],
+      "stepHash": "27e14d2b41b0"
+     }
+    },
+    "entryNodeIds": [
+     "step_0"
+    ],
+    "graphHash": "bec9a809760b",
+    "deterministic": false
+   },
+   "filterThenLet": {
+    "name": "filterThenLet",
+    "pikkuFuncId": "filterThenLet",
+    "source": "dsl",
+    "nodes": {
+     "step_0": {
+      "nodeId": "step_0",
+      "flow": "filter",
+      "sourceVar": "data.ids",
+      "itemVar": "i",
+      "condition": {
+       "type": "simple",
+       "expression": "i !== 'a'"
+      },
+      "outputVar": "kept",
+      "expr": [
+       "call",
+       "filter",
+       [
+        "data",
+        "ids"
+       ],
+       [
+        "lambda",
+        [
+         "i"
+        ],
+        [
+         "!==",
+         [
+          "item",
+          "i"
+         ],
+         "a"
+        ]
+       ]
+      ],
+      "next": "a"
+     },
+     "a": {
+      "nodeId": "a",
+      "rpcName": "count",
+      "stepName": "a",
+      "stepNameExpr": "a",
+      "next": "step_2",
+      "inputExpr": [
+       "obj"
+      ],
+      "outputState": "n",
+      "stepHash": "bfc622d4a6d4"
+     },
+     "step_2": {
+      "nodeId": "step_2",
+      "flow": "set",
+      "variable": "n",
+      "expression": "n + kept.length",
+      "expr": [
+       "+",
+       [
+        "state",
+        "n"
+       ],
+       [
+        "step",
+        "kept",
+        "length"
+       ]
+      ],
+      "next": "u"
+     },
+     "u": {
+      "nodeId": "u",
+      "rpcName": "emailSend",
+      "stepName": "u",
+      "stepNameExpr": "u",
+      "input": {
+       "to": {
+        "$state": "n"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        [
+         "state",
+         "n"
+        ]
+       ]
+      ],
+      "stepHash": "27e14d2b41b0"
+     }
+    },
+    "entryNodeIds": [
+     "step_0"
+    ],
+    "graphHash": "6ffe3ee62fb5",
+    "deterministic": true,
+    "plannedSteps": [
+     {
+      "stepName": "a"
+     },
+     {
+      "stepName": "u"
+     }
+    ]
+   },
+   "filterSiblingLet": {
+    "name": "filterSiblingLet",
+    "pikkuFuncId": "filterSiblingLet",
+    "source": "dsl",
+    "nodes": {
+     "step_0": {
+      "nodeId": "step_0",
+      "flow": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "data.go"
+        },
+        "conditionExpr": [
+         "data",
+         "go"
+        ],
+        "entry": "step_0_branch0_0"
+       }
+      ],
+      "elseEntry": "b"
+     },
+     "step_0_branch0_0": {
+      "nodeId": "step_0_branch0_0",
+      "flow": "filter",
+      "sourceVar": "data.ids",
+      "itemVar": "i",
+      "condition": {
+       "type": "simple",
+       "expression": "i !== 'a'"
+      },
+      "outputVar": "k",
+      "expr": [
+       "call",
+       "filter",
+       [
+        "data",
+        "ids"
+       ],
+       [
+        "lambda",
+        [
+         "i"
+        ],
+        [
+         "!==",
+         [
+          "item",
+          "i"
+         ],
+         "a"
+        ]
+       ]
+      ],
+      "next": "ua"
+     },
+     "ua": {
+      "nodeId": "ua",
+      "rpcName": "emailSend",
+      "stepName": "ua",
+      "stepNameExpr": "ua",
+      "input": {
+       "to": {
+        "$ref": "k"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        [
+         "step",
+         "k"
+        ]
+       ]
+      ],
+      "stepHash": "a303ff1d725c"
+     },
+     "b": {
+      "nodeId": "b",
+      "rpcName": "emailSend",
+      "stepName": "b",
+      "stepNameExpr": "b",
+      "next": "ub",
+      "input": {
+       "to": "b"
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        "b"
+       ]
+      ],
+      "outputState": "k_2",
+      "stepHash": "1f867faa1c89"
+     },
+     "ub": {
+      "nodeId": "ub",
+      "rpcName": "emailSend",
+      "stepName": "ub",
+      "stepNameExpr": "ub",
+      "input": {
+       "to": {
+        "$state": "k_2"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        [
+         "state",
+         "k_2"
+        ]
+       ]
+      ],
+      "stepHash": "eda6d1892f77"
+     }
+    },
+    "entryNodeIds": [
+     "step_0"
+    ],
+    "graphHash": "e915d50eda55",
+    "deterministic": false,
+    "plannedSteps": [
+     {
+      "stepName": "ua"
+     },
+     {
+      "stepName": "b"
+     },
+     {
+      "stepName": "ub"
+     }
+    ]
+   },
+   "catchShadowsLet": {
+    "name": "catchShadowsLet",
+    "pikkuFuncId": "catchShadowsLet",
+    "source": "dsl",
+    "nodes": {
+     "a": {
+      "nodeId": "a",
+      "rpcName": "emailSend",
+      "stepName": "a",
+      "stepNameExpr": "a",
+      "next": "step_1",
+      "input": {
+       "to": "a"
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        "a"
+       ]
+      ],
+      "outputState": "e",
+      "stepHash": "bfc622d4a6d4"
+     },
+     "step_1": {
+      "nodeId": "step_1",
+      "flow": "try",
+      "tryEntry": "t",
+      "catchEntry": "c",
+      "errorVar": "e",
+      "next": "u"
+     },
+     "t": {
+      "nodeId": "t",
+      "rpcName": "fail",
+      "stepName": "t",
+      "stepNameExpr": "t",
+      "inputExpr": [
+       "obj"
+      ],
+      "stepHash": "a63a022d4134"
+     },
+     "c": {
+      "nodeId": "c",
+      "rpcName": "emailSend",
+      "stepName": "c",
+      "stepNameExpr": "c",
+      "input": {
+       "to": "x"
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        "x"
+       ]
+      ],
+      "stepHash": "826c0d7d3c42"
+     },
+     "u": {
+      "nodeId": "u",
+      "rpcName": "emailSend",
+      "stepName": "u",
+      "stepNameExpr": "u",
+      "input": {
+       "to": {
+        "$state": "e"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        [
+         "state",
+         "e"
+        ]
+       ]
+      ],
+      "stepHash": "27e14d2b41b0"
+     }
+    },
+    "entryNodeIds": [
+     "a"
+    ],
+    "graphHash": "98a3252e105a",
+    "deterministic": false,
+    "plannedSteps": [
+     {
+      "stepName": "a"
+     },
+     {
+      "stepName": "t"
+     },
+     {
+      "stepName": "c"
+     },
+     {
+      "stepName": "u"
+     }
+    ]
+   },
+   "siblingConstLetElseIf": {
+    "name": "siblingConstLetElseIf",
+    "pikkuFuncId": "siblingConstLetElseIf",
+    "source": "dsl",
+    "nodes": {
+     "step_0": {
+      "nodeId": "step_0",
+      "flow": "fanout",
+      "sourceVar": "data.ids",
+      "itemVar": "id",
+      "mode": "sequential",
+      "childEntry": "step_0_item_0",
+      "sourceExpr": [
+       "data",
+       "ids"
+      ]
+     },
+     "step_0_item_0": {
+      "nodeId": "step_0_item_0",
+      "flow": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "id === 'a'"
+        },
+        "conditionExpr": [
+         "===",
+         [
+          "item",
+          "id"
+         ],
+         "a"
+        ],
+        "entry": "a ${id}"
+       }
+      ],
+      "elseEntry": "b ${id}"
+     },
+     "a ${id}": {
+      "nodeId": "a ${id}",
+      "rpcName": "emailSend",
+      "stepName": "a ${id}",
+      "stepNameExpr": [
+       "tpl",
+       "a ",
+       [
+        "item",
+        "id"
+       ],
+       ""
+      ],
+      "next": "ua ${id}",
+      "input": {
+       "to": {
+        "$ref": "$item",
+        "path": "id"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        [
+         "item",
+         "id"
+        ]
+       ]
+      ],
+      "outputVar": "res",
+      "stepHash": "0fc913aaa794"
+     },
+     "ua ${id}": {
+      "nodeId": "ua ${id}",
+      "rpcName": "emailSend",
+      "stepName": "ua ${id}",
+      "stepNameExpr": [
+       "tpl",
+       "ua ",
+       [
+        "item",
+        "id"
+       ],
+       ""
+      ],
+      "input": {
+       "to": {
+        "$ref": "res"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        [
+         "step",
+         "res"
+        ]
+       ]
+      ],
+      "stepHash": "0f1effe8238f"
+     },
+     "b ${id}": {
+      "nodeId": "b ${id}",
+      "rpcName": "emailSend",
+      "stepName": "b ${id}",
+      "stepNameExpr": [
+       "tpl",
+       "b ",
+       [
+        "item",
+        "id"
+       ],
+       ""
+      ],
+      "next": "ub ${id}",
+      "input": {
+       "to": {
+        "$ref": "$item",
+        "path": "id"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        [
+         "item",
+         "id"
+        ]
+       ]
+      ],
+      "outputState": "res_2",
+      "stepHash": "6dd91684030e"
+     },
+     "ub ${id}": {
+      "nodeId": "ub ${id}",
+      "rpcName": "emailSend",
+      "stepName": "ub ${id}",
+      "stepNameExpr": [
+       "tpl",
+       "ub ",
+       [
+        "item",
+        "id"
+       ],
+       ""
+      ],
+      "input": {
+       "to": {
+        "$state": "res_2"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        [
+         "state",
+         "res_2"
+        ]
+       ]
+      ],
+      "stepHash": "7731c398b9a4"
+     }
+    },
+    "entryNodeIds": [
+     "step_0"
+    ],
+    "graphHash": "051b726dcd27",
+    "deterministic": false
+   },
+   "lateDefaultAfterLoop": {
+    "name": "lateDefaultAfterLoop",
+    "pikkuFuncId": "lateDefaultAfterLoop",
+    "source": "dsl",
+    "context": {
+     "y_2": {
+      "type": "object",
+      "default": 0
+     }
+    },
+    "nodes": {
+     "step_0": {
+      "nodeId": "step_0",
+      "flow": "fanout",
+      "sourceVar": "data.ids",
+      "itemVar": "id",
+      "mode": "sequential",
+      "childEntry": "a ${id}",
+      "sourceExpr": [
+       "data",
+       "ids"
+      ],
+      "next": "c"
+     },
+     "a ${id}": {
+      "nodeId": "a ${id}",
+      "rpcName": "emailSend",
+      "stepName": "a ${id}",
+      "stepNameExpr": [
+       "tpl",
+       "a ",
+       [
+        "item",
+        "id"
+       ],
+       ""
+      ],
+      "next": "b ${id}",
+      "input": {
+       "to": {
+        "$ref": "$item",
+        "path": "id"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        [
+         "item",
+         "id"
+        ]
+       ]
+      ],
+      "outputVar": "y",
+      "stepHash": "0fc913aaa794"
+     },
+     "b ${id}": {
+      "nodeId": "b ${id}",
+      "rpcName": "emailSend",
+      "stepName": "b ${id}",
+      "stepNameExpr": [
+       "tpl",
+       "b ",
+       [
+        "item",
+        "id"
+       ],
+       ""
+      ],
+      "input": {
+       "to": {
+        "$ref": "y"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        [
+         "step",
+         "y"
+        ]
+       ]
+      ],
+      "stepHash": "6dd91684030e"
+     },
+     "c": {
+      "nodeId": "c",
+      "rpcName": "emailSend",
+      "stepName": "c",
+      "stepNameExpr": "c",
+      "input": {
+       "to": {
+        "$state": "y_2"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        [
+         "state",
+         "y_2"
+        ]
+       ]
+      ],
+      "stepHash": "826c0d7d3c42"
+     }
+    },
+    "entryNodeIds": [
+     "step_0"
+    ],
+    "graphHash": "18429e19e4c5",
+    "deterministic": false
+   },
+   "defaultedLoopCarry": {
+    "name": "defaultedLoopCarry",
+    "pikkuFuncId": "defaultedLoopCarry",
+    "source": "dsl",
+    "context": {
+     "x": {
+      "type": "object",
+      "default": 0
+     }
+    },
+    "nodes": {
+     "step_0": {
+      "nodeId": "step_0",
+      "flow": "fanout",
+      "sourceVar": "data.ids",
+      "itemVar": "id",
+      "mode": "sequential",
+      "childEntry": "use ${id}",
+      "sourceExpr": [
+       "data",
+       "ids"
+      ],
+      "next": "step_1"
+     },
+     "use ${id}": {
+      "nodeId": "use ${id}",
+      "rpcName": "emailSend",
+      "stepName": "use ${id}",
+      "stepNameExpr": [
+       "tpl",
+       "use ",
+       [
+        "item",
+        "id"
+       ],
+       ""
+      ],
+      "next": "get ${id}",
+      "input": {
+       "to": {
+        "$state": "x"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        [
+         "state",
+         "x"
+        ]
+       ]
+      ],
+      "stepHash": "f5765d08839a"
+     },
+     "get ${id}": {
+      "nodeId": "get ${id}",
+      "rpcName": "emailSend",
+      "stepName": "get ${id}",
+      "stepNameExpr": [
+       "tpl",
+       "get ",
+       [
+        "item",
+        "id"
+       ],
+       ""
+      ],
+      "input": {
+       "to": {
+        "$ref": "$item",
+        "path": "id"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        [
+         "item",
+         "id"
+        ]
+       ]
+      ],
+      "outputState": "x",
+      "stepHash": "38d5f483676f"
+     },
+     "step_1": {
+      "nodeId": "step_1",
+      "flow": "return",
+      "outputs": {
+       "x": {
+        "from": "stateVar",
+        "name": "x"
+       }
+      },
+      "outputExpr": [
+       "obj",
+       [
+        "x",
+        [
+         "state",
+         "x"
+        ]
+       ]
+      ]
+     }
+    },
+    "entryNodeIds": [
+     "step_0"
+    ],
+    "graphHash": "2f03d7856463",
+    "deterministic": false
+   },
+   "defaultedReturn": {
+    "name": "defaultedReturn",
+    "pikkuFuncId": "defaultedReturn",
+    "source": "dsl",
+    "context": {
+     "x": {
+      "type": "object",
+      "default": 0
+     }
+    },
+    "nodes": {
+     "step_0": {
+      "nodeId": "step_0",
+      "flow": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "data.go"
+        },
+        "conditionExpr": [
+         "data",
+         "go"
+        ],
+        "entry": "a"
+       }
+      ],
+      "next": "step_1"
+     },
+     "a": {
+      "nodeId": "a",
+      "rpcName": "emailSend",
+      "stepName": "a",
+      "stepNameExpr": "a",
+      "next": "step_1",
+      "input": {
+       "to": "a"
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        "a"
+       ]
+      ],
+      "outputState": "x",
+      "stepHash": "bfc622d4a6d4"
+     },
+     "step_1": {
+      "nodeId": "step_1",
+      "flow": "return",
+      "outputs": {},
+      "spread": [
+       "x"
+      ],
+      "outputExpr": [
+       "state",
+       "x"
+      ]
+     }
+    },
+    "entryNodeIds": [
+     "step_0"
+    ],
+    "graphHash": "118590ea859b",
+    "deterministic": false,
+    "plannedSteps": [
+     {
+      "stepName": "a"
+     }
+    ]
+   },
+   "defaultedFilterReassign": {
+    "name": "defaultedFilterReassign",
+    "pikkuFuncId": "defaultedFilterReassign",
+    "source": "dsl",
+    "context": {
+     "x": {
+      "type": "object",
+      "default": 0
+     }
+    },
+    "nodes": {
+     "a": {
+      "nodeId": "a",
+      "rpcName": "emailSend",
+      "stepName": "a",
+      "stepNameExpr": "a",
+      "next": "step_1",
+      "input": {
+       "to": "a"
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        "a"
+       ]
+      ],
+      "outputVar": "r",
+      "stepHash": "bfc622d4a6d4"
+     },
+     "step_1": {
+      "nodeId": "step_1",
+      "flow": "set",
+      "variable": "x",
+      "expression": "r",
+      "expr": [
+       "step",
+       "r"
+      ],
+      "next": "step_2"
+     },
+     "step_2": {
+      "nodeId": "step_2",
+      "flow": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "data.go"
+        },
+        "conditionExpr": [
+         "data",
+         "go"
+        ],
+        "entry": "b"
+       }
+      ],
+      "next": "use"
+     },
+     "b": {
+      "nodeId": "b",
+      "rpcName": "emailSend",
+      "stepName": "b",
+      "stepNameExpr": "b",
+      "next": "use",
+      "input": {
+       "to": "b"
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        "b"
+       ]
+      ],
+      "outputState": "x",
+      "stepHash": "1f867faa1c89"
+     },
+     "use": {
+      "nodeId": "use",
+      "rpcName": "emailSend",
+      "stepName": "use",
+      "stepNameExpr": "use",
+      "input": {
+       "to": {
+        "$state": "x"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        [
+         "state",
+         "x"
+        ]
+       ]
+      ],
+      "stepHash": "d7d685be653f"
+     }
+    },
+    "entryNodeIds": [
+     "a"
+    ],
+    "graphHash": "a55dc0ec257c",
+    "deterministic": false,
+    "plannedSteps": [
+     {
+      "stepName": "a"
+     },
+     {
+      "stepName": "b"
+     },
+     {
+      "stepName": "use"
+     }
+    ]
    }
   },
   "graphFiles": [],
@@ -7497,7 +13709,8 @@
   "emailSend",
   "checkBuildHostCapacity",
   "probe",
-  "count"
+  "count",
+  "fail"
  ],
  "diagnostics": []
 }

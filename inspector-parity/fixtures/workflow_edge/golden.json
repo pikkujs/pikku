@@ -1310,7 +1310,7 @@
           "stepName": "a",
           "stepNameExpr": "a",
           "rpcName": "ra",
-          "outputVar": "role#2",
+          "outputVar": "role_2",
           "inputExpr": [
            "obj"
           ]
@@ -1322,8 +1322,8 @@
           "rpcName": "ra",
           "inputs": {
            "role": {
-            "from": "stateVar",
-            "name": "role"
+            "from": "outputVar",
+            "name": "role_2"
            }
           },
           "inputExpr": [
@@ -1332,7 +1332,7 @@
             "role",
             [
              "step",
-             "role#2"
+             "role_2"
             ]
            ]
           ]
@@ -3374,7 +3374,7 @@
       "inputExpr": [
        "obj"
       ],
-      "outputVar": "role#2",
+      "outputVar": "role_2",
       "stepHash": "bfc622d4a6d4"
      },
      "a2": {
@@ -3385,7 +3385,7 @@
       "next": "step_1",
       "input": {
        "role": {
-        "$state": "role"
+        "$ref": "role_2"
        }
       },
       "inputExpr": [
@@ -3394,7 +3394,7 @@
         "role",
         [
          "step",
-         "role#2"
+         "role_2"
         ]
        ]
       ],
@@ -3564,7 +3564,7 @@
     "entryNodeIds": [
      "step_0"
     ],
-    "graphHash": "252975405ff0",
+    "graphHash": "6c91a1817aa9",
     "deterministic": false
    },
    "wfLetStepResults": {

@@ -26,40 +26,40 @@ pub(super) struct ContextVar {
     def: Js,
 }
 
-/// Gives every variable declaration of the body its own key, so a block-local
-/// name and a later declaration of the same name never share a slot. The first
-/// declaration keeps its name; one whose scope overlaps an earlier declaration
-/// of that name gets `name#2`, `name#3`, ... (Go `dslBindings`).
+/// Gives every variable declaration of the body its own key, so no two
+/// declarations share a slot, however their scopes relate. The first
+/// declaration of a name keeps it; another is `name_2`, `name_3`, ..., skipping
+/// any identifier the source already uses (Go `dslBindings`).
 #[derive(Default)]
 pub(super) struct Bindings {
     keys: std::collections::HashMap<P<Node>, String>,
-    by_key: std::collections::HashMap<String, Vec<P<Node>>>,
+    taken: HashSet<String>,
+    used: HashSet<String>,
 }
 
-/// The block (or switch clause) a declaration belongs to.
-fn decl_scope(n: P<Node>) -> P<Node> {
-    let mut p = n.parent();
-    while let Some(x) = p {
-        if ast::is_block(x) || ast::is_source_file(x) || matches!(x.kind(), Kind::CaseClause | Kind::DefaultClause) {
-            return x;
-        }
-        p = x.parent();
+impl Bindings {
+    /// Makes `decl` share an existing key.
+    pub(super) fn alias(&mut self, decl: P<Node>, key: &str) {
+        self.keys.insert(decl, key.to_string());
     }
-    n
 }
 
-fn scopes_overlap(a: P<Node>, b: P<Node>) -> bool {
-    fn up(from: P<Node>, to: P<Node>) -> bool {
-        let mut p = Some(from);
-        while let Some(x) = p {
-            if x == to {
-                return true;
-            }
-            p = x.parent();
+/// Every identifier written in the file.
+fn source_identifiers(n: P<Node>) -> HashSet<String> {
+    fn visit(x: P<Node>, out: &mut HashSet<String>) {
+        if ast::is_identifier(x) {
+            out.insert(x.text().to_string());
         }
-        false
+        x.for_each_child(&mut |ch| {
+            visit(ch, out);
+            false
+        });
     }
-    up(a, b) || up(b, a)
+    let mut out = HashSet::new();
+    if let Some(sf) = ast::get_source_file_of_node(n) {
+        visit(sf.as_node(), &mut out);
+    }
+    out
 }
 
 fn is_let_declaration(decl: P<Node>) -> bool {
@@ -93,6 +93,8 @@ pub(super) struct Dsl<'c, 'a> {
     pub(super) step_sites: std::collections::HashMap<String, (u32, usize)>,
     /// Where each variable declaration lives.
     pub(super) bindings: Bindings,
+    /// While a parallel body's arms extract: the key each bound name shares.
+    pub(super) arm_keys: Option<std::collections::HashMap<String, String>>,
 
     /// pikkuScenario: the body is compiled under the DSL rules, plus the scenario calls.
     pub(super) scenario: bool,
@@ -216,7 +218,8 @@ impl Context<'_> {
             },
             strict: !allow_inline,
             step_sites: Default::default(),
-            bindings: Bindings::default(),
+            bindings: Bindings { used: source_identifiers(arrow), ..Default::default() },
+            arm_keys: None,
 
             scenario,
             arrow,
@@ -598,14 +601,17 @@ impl Dsl<'_, '_> {
             return k.clone();
         }
         let name = decl.name().unwrap().text().to_string();
-        let scope = decl_scope(decl);
         let mut key = name.clone();
         let mut n = 2;
-        while self.bindings.by_key.get(&key).is_some_and(|others| others.iter().any(|o| scopes_overlap(scope, *o))) {
-            key = format!("{name}#{n}");
+        while self.bindings.taken.contains(&key) {
+            key = format!("{name}_{n}");
+            while self.bindings.used.contains(&key) && !self.bindings.taken.contains(&key) {
+                n += 1;
+                key = format!("{name}_{n}");
+            }
             n += 1;
         }
-        self.bindings.by_key.entry(key.clone()).or_default().push(scope);
+        self.bindings.taken.insert(key.clone());
         self.bindings.keys.insert(decl, key.clone());
         key
     }
@@ -1183,7 +1189,8 @@ impl Dsl<'_, '_> {
                 return jo!("from" => "input", "path" => prop_path);
             }
             if ast::is_identifier(recv) {
-                let obj_name = recv.text();
+                let obj_name = self.key_of(recv);
+                let obj_name = obj_name.as_str();
                 if self.scope.output_vars.contains(obj_name) {
                     return jo!("from" => "outputVar", "name" => obj_name, "path" => prop_path);
                 }
@@ -1196,7 +1203,8 @@ impl Dsl<'_, '_> {
             }
         }
         if ast::is_identifier(expr) {
-            let name = expr.text();
+            let name = self.key_of(expr);
+            let name = name.as_str();
             if self.scope.output_vars.contains(name) {
                 return jo!("from" => "outputVar", "name" => name);
             }
@@ -1230,7 +1238,8 @@ impl Dsl<'_, '_> {
         }
         let output_expr = self.expr_tree(expr);
         if ast::is_identifier(expr) {
-            let name = expr.text();
+            let name = self.key_of(expr);
+            let name = name.as_str();
             if self.scope.output_vars.contains(name) || self.is_state_var(name) {
                 return Some(jo!("type" => "return", "outputs" => JsObj::new(), "spread" => vec![name.to_string()], "outputExpr" => output_expr));
             }
@@ -1248,10 +1257,11 @@ impl Dsl<'_, '_> {
                 }
                 let prop_name = p.name().unwrap().text();
                 let binding = if ast::is_shorthand_property_assignment(*p) {
-                    if self.scope.output_vars.contains(prop_name) {
-                        jo!("from" => "outputVar", "name" => prop_name)
-                    } else if self.is_state_var(prop_name) {
-                        jo!("from" => "stateVar", "name" => prop_name)
+                    let key = self.key_of(p.name().unwrap());
+                    if self.scope.output_vars.contains(&key) {
+                        jo!("from" => "outputVar", "name" => key.as_str())
+                    } else if self.is_state_var(&key) {
+                        jo!("from" => "stateVar", "name" => key.as_str())
                     } else {
                         jo!("from" => "input", "path" => prop_name)
                     }
@@ -1272,7 +1282,7 @@ impl Dsl<'_, '_> {
 
     /// An object of input sources, "passthrough" or undefined.
     pub(super) fn extract_input_sources(&mut self, n: P<Node>) -> Js {
-        if ast::is_identifier(n) && (self.is_input_param(n.text()) || self.scope.output_vars.contains(n.text())) {
+        if ast::is_identifier(n) && (self.is_input_param(n.text()) || { let k = self.key_of(n); self.scope.output_vars.contains(&k) }) {
             return Js::from("passthrough");
         }
         if !ast::is_object_literal_expression(n) {
@@ -1288,12 +1298,13 @@ impl Dsl<'_, '_> {
             }
             let prop_name = p.name().unwrap().text();
             let source = if ast::is_shorthand_property_assignment(*p) {
+                let key = self.key_of(p.name().unwrap());
                 Some(if self.scope.loop_vars.contains(prop_name) {
                     jo!("from" => "item", "path" => prop_name)
-                } else if self.scope.output_vars.contains(prop_name) {
-                    jo!("from" => "outputVar", "name" => prop_name)
-                } else if self.is_state_var(prop_name) {
-                    jo!("from" => "stateVar", "name" => prop_name)
+                } else if self.scope.output_vars.contains(&key) {
+                    jo!("from" => "outputVar", "name" => key.as_str())
+                } else if self.is_state_var(&key) {
+                    jo!("from" => "stateVar", "name" => key.as_str())
                 } else if let Some(v) = self.resolve_constant_value(p.name().unwrap()) {
                     jo!("from" => "literal", "value" => v)
                 } else {
@@ -1312,6 +1323,7 @@ impl Dsl<'_, '_> {
     fn extract_input_source(&mut self, n: P<Node>) -> Option<JsObj> {
         if ast::is_property_access_expression(n) && n.expression().is_some_and(ast::is_identifier) {
             let obj_name = n.expression().unwrap().text();
+            let obj_key = self.key_of(n.expression().unwrap());
             let prop_name = n.name().unwrap().text();
             if self.is_input_param(obj_name) {
                 return Some(jo!("from" => "input", "path" => prop_name));
@@ -1319,23 +1331,24 @@ impl Dsl<'_, '_> {
             if self.scope.loop_vars.contains(obj_name) {
                 return Some(jo!("from" => "item", "path" => prop_name));
             }
-            if self.scope.output_vars.contains(obj_name) {
-                return Some(jo!("from" => "outputVar", "name" => obj_name, "path" => prop_name));
+            if self.scope.output_vars.contains(&obj_key) {
+                return Some(jo!("from" => "outputVar", "name" => obj_key.as_str(), "path" => prop_name));
             }
-            if self.is_state_var(obj_name) {
-                return Some(jo!("from" => "stateVar", "name" => obj_name, "path" => prop_name));
+            if self.is_state_var(&obj_key) {
+                return Some(jo!("from" => "stateVar", "name" => obj_key.as_str(), "path" => prop_name));
             }
         }
         if ast::is_identifier(n) {
             let name = n.text();
+            let key = self.key_of(n);
             if self.scope.loop_vars.contains(name) {
                 return Some(jo!("from" => "item", "path" => name));
             }
-            if self.scope.output_vars.contains(name) {
-                return Some(jo!("from" => "outputVar", "name" => name));
+            if self.scope.output_vars.contains(&key) {
+                return Some(jo!("from" => "outputVar", "name" => key.as_str()));
             }
-            if self.is_state_var(name) {
-                return Some(jo!("from" => "stateVar", "name" => name));
+            if self.is_state_var(&key) {
+                return Some(jo!("from" => "stateVar", "name" => key.as_str()));
             }
             if let Some(v) = self.resolve_constant_value(n) {
                 return Some(jo!("from" => "literal", "value" => v));

@@ -409,7 +409,10 @@ class Emitter {
         (u) => ![...defs].some((d) => this.withinScope(u, d))
       )
       const carried = this.useBeforeDef.has(name)
-      if (!inNoDeclaration && !escapes && !carried) continue
+      // One workflow variable written in more than one block is one `let`
+      // above them, or each block would declare a variable of its own.
+      const shared = defs.size > 1 && this.defKinds.get(name) === 'state'
+      if (!inNoDeclaration && !escapes && !carried && !shared) continue
       let at = this.commonAncestor([...defs, ...uses])
       // A value carried into a loop body is declared outside the loop, or each
       // pass would start from undefined.
@@ -973,12 +976,20 @@ class Emitter {
     if (typeof v !== 'string' || !isIdentifier(v)) {
       throw new GraphToDslError('a set node needs a variable')
     }
-    if (!has(node, 'expr')) {
-      throw new GraphToDslError('a set node needs an expr')
-    }
-    const expr = node.expr
     const lines: string[] = []
     const pad = this.pad(ind)
+    if (!has(node, 'expr')) {
+      // No expr is `undefined`: a fresh `let x`, or `x = undefined` on a declared one.
+      if (this.isDeclared(v)) {
+        this.assign(v, 'state')
+        lines.push(`${pad}${v} = undefined`)
+      } else {
+        lines.push(`${pad}let ${v}`)
+        this.declare(v, 'state')
+      }
+      return lines
+    }
+    const expr = node.expr
     const declare = () => {
       if (this.isDeclared(v)) {
         this.assign(v, 'state')

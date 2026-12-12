@@ -19,13 +19,7 @@ const FIXTURES = join(REPO_ROOT, 'inspector-parity/fixtures')
  * Graphs the DSL cannot hold, with the reason. Each one is information the
  * compiler does not keep on the graph, so no source could be written for it.
  */
-const UNSUPPORTED: Record<string, RegExp> = {
-  // A second declaration of a name in an overlapping scope is keyed `name#2`,
-  // which no source spelling reproduces.
-  lateDefaultAfterBlockLiteral: /'y#2' is not an identifier/,
-  lateDefaultAfterBlockStep: /'y#2' is not an identifier/,
-  wfShadowsAWorkflowVariable: /is not an identifier/,
-}
+const UNSUPPORTED: Record<string, RegExp> = {}
 
 /** Projects that exist to hold workflows the compiler refuses. */
 const REFUSES_ON_PURPOSE = ['packages/inspector-go/testdata/']

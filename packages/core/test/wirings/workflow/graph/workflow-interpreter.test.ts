@@ -68,6 +68,7 @@ const recordingWire = () => {
       options?: unknown
     ) => {
       calls.push(['do', name, rpcName, input, options ?? null])
+      if (rpcName === 'fail') throw new Error(`boom ${name}`)
       return structuredClone(fakeOutputs(rpcName, input))
     },
     sleep: async (name: string, duration: unknown) => {
@@ -235,6 +236,35 @@ describe('a statement after an if that ends in another construct still runs', ()
   })
 })
 
+const siblingAndScopeCases = [
+  'siblingConstThenLet',
+  'siblingLetThenConst',
+  'siblingLoops',
+  'siblingLetLiteralThenConstStep',
+  'loopNoInitReset',
+  'loopLiteralReset',
+  'loopLetStepCondReassign',
+  'nestedShadowLet',
+  'nestedShadowLambda',
+  'tryCatchTwice',
+  'tryCatchLetInside',
+  'switchArmsNoBlock',
+  'fanoutReadsOuterLet',
+  'fanoutIntoLet',
+  'groupIntoLet',
+  'groupDestructLet',
+  'letReturn',
+  'letUsedBeforeAssignLoop',
+  'filterThenLet',
+  'filterSiblingLet',
+  'catchShadowsLet',
+  'siblingConstLetElseIf',
+  'lateDefaultAfterLoop',
+  'defaultedLoopCarry',
+  'defaultedReturn',
+  'defaultedFilterReassign',
+]
+
 describe('a let that holds a step result is a workflow variable', () => {
   const same = async (workflow: string, data: unknown) => {
     const { body, graph } = await runBoth(workflow, data)
@@ -294,6 +324,7 @@ describe('a let that holds a step result is a workflow variable', () => {
     'incrementOnStep',
     'lambdaParamShadow',
     'nestedLiteralOverLaterDefault',
+    ...siblingAndScopeCases,
   ]) {
     test(`${name} runs as its body does`, async () => {
       for (const data of both) await same(name, data)

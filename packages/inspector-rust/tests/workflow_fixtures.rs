@@ -1078,7 +1078,7 @@ export const wf = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any
 }
 
 #[test]
-fn dsl_same_name_in_overlapping_scopes_gets_its_own_key() {
+fn dsl_same_name_declarations_get_their_own_keys() {
     let res = run_project(
         "keys",
         "
@@ -1097,8 +1097,8 @@ export const wf = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any
     let got = meta_json(&res, "wf");
     for want in [
         r#""outputVar":"y""#,
-        r#""context":{"y#2":{"type":"object","default":0}}"#,
-        r#""inputExpr":["obj",["to",["state","y#2"]]]"#,
+        r#""context":{"y_2":{"type":"object","default":0}}"#,
+        r#""inputExpr":["obj",["to",["state","y_2"]]]"#,
         r#""inputExpr":["obj",["to",["step","y"]]]"#,
     ] {
         assert!(got.contains(want), "missing {want} in:\n{got}");

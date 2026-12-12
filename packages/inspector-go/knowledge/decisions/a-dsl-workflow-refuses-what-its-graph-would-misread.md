@@ -40,20 +40,31 @@ did.
   ordinary state sets. A fresh `let x;` or `let x = 0` in a body that runs again
   (a loop, a branch) emits a `set`, so each pass starts clean, and a value
   declared outside a loop is carried across its passes.
-- Every declaration of the body has a key (`declKey`, `workflow_dsl.go` /
-  `workflow_dsl.rs`), found again from a use by the checker's symbol
-  (`keyOf`). The first declaration of a name keeps it; a later one whose scope
-  overlaps an earlier one (an enclosing or enclosed block) is `name#2`, so a
-  block-local `const y` and a later top-level `let y = 0` never share a slot.
-  Loop items, catch bindings and lambda parameters resolve to `item` reads and
-  need no key, so shadowing is not refused.
+- Every declaration of the body has its own key (`declKey`,
+  `workflow_dsl.go` / `workflow_dsl.rs`), found again from a use by the
+  checker's symbol (`keyOf`), whatever its scope: sibling `if`/`else` arms,
+  switch arms and loop bodies never share one. The first declaration of a name
+  keeps it; another is `name_2`, `name_3`, ..., skipping every identifier the
+  source file already uses, so a key is a real identifier that
+  `graph-to-dsl` prints as the variable's name and that compiles back to itself.
+  The parallel body's arms are the one place a key is shared on purpose (they
+  bind one per-item result). The legacy `inputs`/`outputs` bindings use the key
+  too. Loop items, catch bindings and lambda parameters resolve to `item` reads
+  and need no key, so shadowing is not refused.
 - Only reassigning a derived value (`let kept = items.filter(...)` then
   `kept = ...`) is PKU641 (`reassigns 'kept', which holds a step result`); that
   node is a step output with no state home.
 - `graph-to-dsl` prints an `outputState` node as `let x = await ...` and then
   `x = await ...`, hoists a variable read before its first write above the loop,
-  and refuses a `name#2` key (not an identifier), listed as unsupported in
-  `verifiers/workflow-roundtrip`.
+  hoists one written in several blocks to a single `let`, and prints a set with
+  no expr as `let x` or `x = undefined`. Every graph in the repository round
+  trips on both inspectors.
+- A catch binds an `Error` (`caughtValue` in the interpreter), so
+  `String(e)` reads `Name: message` as the body does.
+
+A run whose stored graph was compiled by a build between #2723 and this change
+reads wrong values for a `let` assigned a step result; a graph from before #2723
+runs as it always did.
 
 ```decision
 chosen: Widen literal types for const; refuse virtualUser on plain steps; a let holding a step result is a state variable the node writes by `outputState`; every declaration has its own key.
