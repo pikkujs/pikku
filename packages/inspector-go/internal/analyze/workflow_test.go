@@ -900,3 +900,33 @@ export const refused = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }
 		t.Errorf("the catch binding's status is not read from the error:\n%s", raw)
 	}
 }
+
+// A harness workflow has no body: it compiles to one wireCall to runHarness
+// that names the harness, and registers a function with no session unless it
+// says auth: false.
+func TestHarnessWorkflowCompilesToOneRunHarnessCall(t *testing.T) {
+	res := runWorkflowProject(t, `
+declare const pikkuHarnessWorkflowFunc: any
+export const buildRun = pikkuHarnessWorkflowFunc({ harness: 'build', title: 'Build', auth: false })
+export const unnamed = pikkuHarnessWorkflowFunc({ title: 'Build' })
+`)
+	got := workflowMeta(t, res, "buildRun")
+	want := `{"pikkuFuncId":"buildRun","name":"buildRun","steps":[{"type":"harnessRun","stepName":"Run the harness","returns":true,"wireCall":{"method":"runHarness","args":["build",["data"]]}}],"title":"Build","expose":null,"auth":false,"wireMethods":["runHarness"]}`
+	if got != want {
+		t.Errorf("meta mismatch\n got: %s\nwant: %s", got, want)
+	}
+	if fn := res.State.Functions.Meta.At("buildRun"); fn == nil || fn.Sessionless == nil || !*fn.Sessionless {
+		t.Errorf("auth: false must make the harness workflow sessionless: %+v", fn)
+	}
+	if _, ok := res.State.Workflows.Meta.Get("unnamed"); ok {
+		t.Error("a harness workflow that names no harness must not register")
+	}
+	if text := diagnosticsText(res); !strings.Contains(text, "Harness workflow 'unnamed' does not say which harness it runs") {
+		t.Errorf("missing refusal in:\n%s", text)
+	}
+	for _, d := range res.Diagnostics {
+		if d.Code == diag.InvalidDslWorkflow {
+			t.Errorf("a harness workflow is not held to the DSL rules: %s", d.Message)
+		}
+	}
+}
