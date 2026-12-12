@@ -39,17 +39,16 @@ import type { AgentMap as FlattenedAgentMap } from '${agentMapImportPath}'
 export interface TypedWorkflow extends PikkuWorkflowWire {
   /**
    * Runs one durable step: \`workflow.do('Step name', 'rpcName', input, { retries, retryDelay })\`.
-   * The second argument may name a workflow instead, which starts a child run,
-   * or be an inline closure: \`workflow.do('Step name', async () => value)\`.
+   * The second argument may name a workflow instead, which starts a child run.
+   * A step always names a function: an inline closure is not a step, so move
+   * its body into a pikku function.
    *
    * \`rpcName\` is a key of \`FlattenedRPCMap\`, generated from every exported
    * function in the project (\`expose\` is not needed), with addon functions as
    * \`namespace:name\`. \`data\` is that function's input, and \`null\` for one that
    * takes none: the argument is still required. The map lives in \`.pikku\`, so a
    * new function needs \`pikku all\` first. An unknown name or the wrong \`data\`
-   * matches no typed overload and lands on the closure one, which reports
-   * "Argument of type 'string' is not assignable to parameter of type
-   * '() => unknown'": read that as "check the name and input".
+   * matches no overload: read that as "check the name and input".
    */
   do<K extends keyof FlattenedRPCMap>(
     stepName: string,
@@ -64,12 +63,6 @@ export interface TypedWorkflow extends PikkuWorkflowWire {
     data: FlattenedWorkflowMap[K]['input'],
     options?: WorkflowStepOptions
   ): Promise<FlattenedWorkflowMap[K]['output']>
-
-  do<T>(
-    stepName: string,
-    fn: () => T | Promise<T>,
-    options?: WorkflowStepOptions
-  ): Promise<T>
 }
 
 import type { StandardSchemaV1 } from '@standard-schema/spec'
@@ -131,29 +124,6 @@ export function pikkuWorkflowFunc<In, Out = unknown>(
     | PikkuFunctionConfig<In, Out, 'workflow', PikkuFunctionWorkflow<In, Out>>
 ): PikkuFunctionConfig<In, Out, 'workflow'>
 export function pikkuWorkflowFunc(func: any) {
-  return typeof func === 'function' ? { func } : func
-}
-
-/**
- * Declares a workflow whose control flow the DSL cannot express - a loop whose
- * bound is only known at runtime, or branching that rejoins. An escape hatch:
- * reach for \`pikkuWorkflowFunc\` unless the shape genuinely needs this.
- *
- * @example snippet: workflowComplexFunc
- */
-export function pikkuWorkflowComplexFunc<
-  InputSchema extends StandardSchemaV1 | undefined = undefined,
-  OutputSchema extends StandardSchemaV1 | undefined = undefined
->(
-  config: PikkuWorkflowConfigWithSchema<InputSchema, OutputSchema>
-): PikkuFunctionConfig<InputSchema extends StandardSchemaV1 ? InferSchemaOutput<InputSchema> : unknown, OutputSchema extends StandardSchemaV1 ? InferSchemaOutput<OutputSchema> : unknown, 'workflow', PikkuFunctionWorkflow<InputSchema extends StandardSchemaV1 ? InferSchemaOutput<InputSchema> : unknown, OutputSchema extends StandardSchemaV1 ? InferSchemaOutput<OutputSchema> : unknown>, InputSchema, OutputSchema>
-export function pikkuWorkflowComplexFunc<In, Out = unknown>(
-  /** The function body: \`async (services, data, wire) => output\`. */
-  func:
-    | PikkuFunctionWorkflow<In, Out>
-    | PikkuFunctionConfig<In, Out, 'workflow', PikkuFunctionWorkflow<In, Out>>
-): PikkuFunctionConfig<In, Out, 'workflow'>
-export function pikkuWorkflowComplexFunc(func: any) {
   return typeof func === 'function' ? { func } : func
 }
 

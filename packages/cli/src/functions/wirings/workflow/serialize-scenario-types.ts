@@ -247,7 +247,7 @@ export function pikkuScenarioHook<In = unknown, Ctx = unknown>(
 }
 
 /**
- * A scenario: a complex workflow that drives the app the way users do.
+ * A scenario: a workflow that drives the app the way users do.
  * Steps run as virtual users over the REAL transport — \`scenario.do(step, rpc,
  * data, { virtualUser: virtualUsers.yasser })\` — so flows double as e2e tests and
  * staged/production health checks (no state reset; scope what you create).

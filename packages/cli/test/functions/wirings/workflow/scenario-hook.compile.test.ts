@@ -36,7 +36,7 @@ const hookTypes = (): string => {
     'utf-8'
   )
   const start = source.indexOf('/**\n * A scenario lifecycle hook:')
-  const end = source.indexOf('/**\n * A scenario: a complex workflow')
+  const end = source.indexOf('/**\n * A scenario: a workflow')
   assert.ok(start > 0 && end > start, 'hook block not found in the serializer')
   return source.slice(start, end).replace(/\\`/g, '`').replace(/\\\$/g, '$')
 }

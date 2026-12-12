@@ -1139,12 +1139,6 @@ export type PikkuCLIInput = {
      * that a function gates its callers in its own body.
      */
     permissionsInBody?: boolean
-    /**
-     * Permits `pikkuWorkflowComplexFunc`, whose inline steps cannot be
-     * serialized into the workflow graph — so they cannot be replayed,
-     * migrated across a definition change, or shown in the console.
-     */
-    complexWorkflows?: boolean
   }
 
   addonMetaJsonFile?: string

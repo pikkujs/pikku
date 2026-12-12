@@ -20,15 +20,6 @@ const steps = [
   ...allWorkflow.matchAll(/workflow\.do\(\s*'([^']+)',\s*(?:'([^']+)'|async)/g),
 ].map((m) => ({ name: m[1]!, rpc: m[2] }))
 
-test('the CLI defines no complex workflow', () => {
-  const offenders = allSourceFiles(join(srcDir, 'functions')).filter(
-    (file) =>
-      !file.endsWith('serialize-workflow-types.ts') &&
-      /pikkuWorkflowComplexFunc\s*[<(]/.test(readFileSync(file, 'utf8'))
-  )
-  assert.deepEqual(offenders, [])
-})
-
 test('allWorkflow is a DSL workflow whose steps are all named pikku functions', () => {
   assert.match(allWorkflow, /pikkuWorkflowFunc</)
   assert.ok(steps.length > 100)

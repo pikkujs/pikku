@@ -172,7 +172,7 @@ const SHAPE: Shape = obj({
     coreImport: 'any',
     strict: 'any',
   }),
-  allow: obj({ permissionsInBody: 'any', complexWorkflows: 'any' }),
+  allow: obj({ permissionsInBody: 'any' }),
   addonMetaJsonFile: 'any',
   globalHTTPPrefix: 'any',
   binary: obj({ entrypoint: 'any', output: 'any', targets: 'any' }),
@@ -267,6 +267,8 @@ const MOVED_TOP_LEVEL: Record<
 }
 
 const NESTED_MOVED: Record<string, string> = {
+  'allow.complexWorkflows':
+    'is gone: pikkuWorkflowComplexFunc was removed, so there is nothing to allow. Delete it, and rewrite any workflow still using that function (see docs/MIGRATION.md, pikkuWorkflowComplexFunc removed)',
   'scenarios.environments':
     'is the top-level `environments` block. Move it there (backends and frontends by name)',
   'clientFiles.startServerFnsFile': 'is now clientFiles.tanstackStartFile',
