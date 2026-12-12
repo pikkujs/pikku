@@ -70,7 +70,7 @@ export const g1 = pikkuWorkflowGraph({
   nodes: { a: 'ra', b: 'rb', c: 'rc', 'd-e': 'rd' },
   config: {
     a: { next: { ok: 'b', no: ['c', 'd-e'] }, recover: 'c', compensate: false, mode: 'seq', retries: 3, retryDelay: '1s', notes: 'hi' },
-    b: { next: 'c', input: (r: any, t: any, i: any) => { return { x: r('a', 'out'), y: i('p'), z: 5, w: [1, r('a'), -2.5], q: { k: 'v' }, s: t('$1-$0-$9', [r('a','x'), r('a','y')]) } } },
+    b: { next: 'c', input: (r: any, t: any, i: any) => { return { x: r('a', 'out'), y: i('p'), z: 5, w: [1, r('a'), -2.5], q: { k: 'v' }, s: t('$1-$0', [r('a','x'), r('a','y')]) } } },
     c: { input: (r: any) => ({ 'quoted': r('b', 'p') }), forEach: (r: any) => { return r('a', 'items') }, retryDelay: 100 },
   },
 })

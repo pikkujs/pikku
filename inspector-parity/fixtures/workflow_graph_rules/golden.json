@@ -97,7 +97,7 @@
   {
    "level": "critical",
    "code": "PKU646",
-   "message": "Workflow graph 'badNodes' does not conform to graph rules:\n- key 'nodes': an entry is a spread, shorthand or method and cannot be read; write it as `key: value`\n- key 'nodes': a key is not an identifier, a string literal or a computed string; write it as a plain name\n- node 'c': the function name is not a string literal; write it as `c: 'functionName'`"
+   "message": "Workflow graph 'badNodes' does not conform to graph rules:\n- key 'nodes': an entry is a spread, shorthand or method and cannot be read; write it as `key: value`\n- key 'nodes': a key is not an identifier, a string literal or a computed string; write it as a plain name\n- node 'c': the function name is not a string literal; write it as `c: 'functionName'`\n- node 'd', key 'next': 'ghost' is not a node in this graph"
   },
   {
    "level": "critical",
@@ -118,6 +118,21 @@
    "level": "critical",
    "code": "PKU646",
    "message": "Workflow graph 'badValues' does not conform to graph rules:\n- node 'a', key 'next': every entry of a node id list must be a string literal\n- node 'a', key 'recover': the target for 'x' must be a node id string or an array of node id strings\n- node 'a', key 'input.id': the value is not a literal or a ref(...), template(...) or item(...) call, so it cannot be compiled\n- node 'a', key 'input.ids[1]': the value is not a literal or a ref(...), template(...) or item(...) call, so it cannot be compiled\n- node 'a', key 'input.ids': an entry is a spread, shorthand or method and cannot be read; write it as `key: value`\n- node 'a', key 'forEach': forEach must return a ref(...) to an array\n- node 'b', key 'input': input must be an arrow function returning an object, e.g. (ref) => ({ id: ref('a', 'id') })\n- node 'b', key 'forEach': forEach must be a node id string or an arrow function returning a ref(...), e.g. (ref) => ref('a', 'items')"
+  },
+  {
+   "level": "critical",
+   "code": "PKU646",
+   "message": "Workflow graph 'badTargets' does not conform to graph rules:\n- node 'a', key 'next': 'ghost' is not a node in this graph\n- node 'a', key 'recover': 'phantom' is not a node in this graph\n- node 'b', key 'next': 'ghost' is not a node in this graph\n- node 'b', key 'next': 'spectre' is not a node in this graph"
+  },
+  {
+   "level": "critical",
+   "code": "PKU646",
+   "message": "Workflow graph 'badTemplate' does not conform to graph rules:\n- node 'a', key 'input.t': the template placeholder $2 has no matching argument; pass one ref(...) per placeholder"
+  },
+  {
+   "level": "critical",
+   "code": "PKU646",
+   "message": "Workflow graph 'badKeys' does not conform to graph rules:\n- graph: name must be a string literal\n- graph: unknown key 'title'; the keys are name, description, tags, notes, expose, auth, disabled, nodes, config"
   }
  ]
 }

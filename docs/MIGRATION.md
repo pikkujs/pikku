@@ -718,6 +718,19 @@ The same check rejects what replay would repeat: `Date.now()`, `new Date()` with
 
 `pikkuWorkflowComplexFunc` and scenarios run the body as written and are not checked. To find affected workflows, run `pikku all` and read `PKU641`. There is no opt-out.
 
+### A `pikkuWorkflowGraph` the compiler cannot read fails the build
+
+A graph used to be compiled with whatever the extractor could read, and the rest was dropped without a word: a node with a computed function name, a `config` entry for a node that is not in `nodes`, an option it did not know, a `next` that pointed nowhere. `pikku validate` and `pikku all` now stop with `[PKU646]`, one line per problem naming the node and the key. These now fail:
+
+- A `nodes` entry that is a spread, shorthand or method, a key that is not a plain name, or a function name that is not a string literal.
+- A `config` entry for a node that is not in `nodes`, or one that is not an object literal.
+- An option other than `next`, `recover`, `compensate`, `input`, `forEach`, `mode`, `retries`, `retryDelay` and `notes`. This includes `onError`, which was removed in favour of `recover`: write `recover: 'handlerNode'` (or `'ignore'`) instead of `onError: 'handlerNode'`.
+- A value the compiler cannot represent: `compensate` other than `false`, a `retries`, `retryDelay`, `mode` or `notes` that is not a literal, an `input` that is not an arrow function returning an object of literals and `ref`, `template` or `item` calls, or a `forEach` that is not a node id or an arrow returning a `ref`.
+- A `next` or `recover` target that is not a node of the graph, and a `template('$0-$1', [...])` placeholder with no matching argument.
+- A top-level key other than `name`, `description`, `tags`, `notes`, `expose`, `auth`, `disabled`, `nodes` and `config`, or a `name` that is not a string literal.
+
+To find affected graphs, run `pikku all` and read `PKU646`. There is no opt-out.
+
 ### An `invokes` or `startsWorkflows` name that does not exist fails the build
 
 After the whole project is inspected, every literal name a function passes to `rpc.invoke`, `rpc.mesh` or `rpc.startWorkflow` must exist, or the build stops with `[PKU944]`. A plain name must be a function, an rpc name (internal, exposed or remote), a workflow or a graph workflow. A name `ns:fn` must be exposed by the addon wired as `ns`. If `ns` is wired but its metadata is not available (the addon is not installed or built), the name cannot be checked and is skipped; if `ns` is not wired, it is refused. An addon package is not checked at all: what it invokes may be provided by the app that wires it. The check does not run in the setup-only pass.

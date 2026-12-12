@@ -154,6 +154,7 @@ const workflowFixture = (name: string): Spec => ({
     return {
       workflows: go.state?.workflows,
       invokedFunctions: go.state?.rpc?.invokedFunctions,
+      // PKU641 is a DSL workflow refused, PKU646 a graph workflow refused.
       diagnostics: (go.diagnostics ?? []).filter(
         codeIn(['PKU641', 'PKU643', 'PKU646', 'PKU675', 'PKU679'])
       ),
