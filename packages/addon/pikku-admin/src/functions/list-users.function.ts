@@ -7,6 +7,20 @@ import {
   SYNTHETIC_MARKERS,
 } from '../lib/is-person.js'
 import { ListUsersInput, ListUsersOutput } from '../lib/user.schemas.js'
+import {
+  computeCounts,
+  DIRECTORY_CEILING,
+  detectFeatures,
+  matchesFilter,
+  matchesSearch,
+  policyReadsRoles,
+  ownerNames,
+  readSignInPolicy,
+  returnedAdditionalFields,
+  safeFindMany,
+  summarize,
+  toUserRow,
+} from '../lib/people.js'
 
 /** Rows read per marker when gathering synthetic ids. */
 const SYNTHETIC_CEILING = 1000
@@ -61,19 +75,20 @@ const syntheticIds = async (ctx: any): Promise<string[]> => {
 export const listUsers = pikkuFunc({
   title: 'List Users',
   description:
-    'Lists and searches the user directory, read through the auth adapter so it works on any database better-auth supports. Newest first, paged with `limit` and `offset`.',
+    'Lists and searches the user directory, read through the auth adapter so it works on any database better-auth supports. Newest first, paged with `limit` and `offset`. Each user says what kind of account it is, when it last signed in and its two-step state; `filter` narrows the directory, `includeCounts` adds the directory-wide totals, and `features` says which better-auth plugins the app has.',
   tags: ['admin:users'],
   expose: true,
   scopes: ['admin:users:list'],
   input: ListUsersInput,
   output: ListUsersOutput,
   func: async (
-    { auth, scopeService },
-    { search, limit, offset, includeRoles },
+    { auth, scopeService, variables },
+    { search, limit, offset, includeRoles, filter, includeCounts },
     { session }
   ) => {
+    const noFeatures = detectFeatures({})
     if (!auth) {
-      return { users: [], total: 0 }
+      return { users: [], total: 0, features: noFeatures }
     }
 
     // Checked here rather than declared on the function, so that asking for the
@@ -83,74 +98,100 @@ export const listUsers = pikkuFunc({
     }
 
     const ctx = await (await auth()).$context
-    const where: any[] = search
-      ? [{ field: 'email', operator: 'contains', value: search }]
-      : []
-    where.push({
-      field: 'id',
-      operator: 'not_in',
-      value: await syntheticIds(ctx),
-    })
+    const features = detectFeatures(ctx)
+    const policy = await readSignInPolicy(variables)
+    const now = Date.now()
+    const where: any[] = [
+      { field: 'id', operator: 'not_in', value: await syntheticIds(ctx) },
+    ]
+    const additionalFields = returnedAdditionalFields(ctx)
+    const pageLimit = limit ?? 200
+    const pageOffset = offset ?? 0
+    const activeFilter = filter && Object.values(filter).some(Boolean)
+    const present = (rows: any[]) =>
+      summarize(
+        ctx,
+        rows.filter(isPerson),
+        {
+          features,
+          policy,
+          scopeService,
+          needRoles: Boolean(
+            includeRoles ||
+            includeCounts ||
+            filter?.role ||
+            policyReadsRoles(policy)
+          ),
+        },
+        now
+      )
 
-    const [rows, total] = await Promise.all([
-      ctx.adapter.findMany({
-        model: 'user',
-        where,
-        limit: limit ?? 200,
-        offset: offset ?? 0,
-        // Paging over an unordered result means nothing: without a stable sort
-        // the second page is drawn from a different arrangement than the first.
-        sortBy: { field: 'createdAt', direction: 'desc' },
-      }) as Promise<any[]>,
-      ctx.adapter.count({ model: 'user', where }),
-    ])
+    const render = async (summaries: Awaited<ReturnType<typeof present>>) => {
+      const owners = await ownerNames(ctx, summaries)
+      return summaries.map((summary) =>
+        toUserRow(summary, {
+          additionalFields,
+          owners,
+          includeRoles: Boolean(includeRoles && scopeService),
+          features,
+        })
+      )
+    }
+
+    // Searching, filtering and counting look across tables (sessions, two-step
+    // rows, roles, memberships), so they read the directory once and decide in
+    // memory. A plain page stays a paged query.
+    if (!search && !activeFilter && !includeCounts) {
+      const [rows, total] = await Promise.all([
+        ctx.adapter.findMany({
+          model: 'user',
+          where,
+          limit: pageLimit,
+          offset: pageOffset,
+          // Paging over an unordered result means nothing: without a stable sort
+          // the second page is drawn from a different arrangement than the first.
+          sortBy: { field: 'createdAt', direction: 'desc' },
+        }) as Promise<any[]>,
+        ctx.adapter.count({ model: 'user', where }),
+      ])
+      return { users: await render(await present(rows)), total, features }
+    }
 
     // A floor under the query: a host with more than SYNTHETIC_CEILING marked
     // rows loses a page slot to one the gather missed, rather than showing a
     // service principal in a people-picker.
-    const users = rows.filter(isPerson)
+    const everyone = (await ctx.adapter.findMany({
+      model: 'user',
+      where,
+      limit: DIRECTORY_CEILING,
+      sortBy: { field: 'createdAt', direction: 'desc' },
+    })) as any[]
+    const summaries = await present(everyone)
 
-    const roles =
-      includeRoles && scopeService
-        ? await scopeService.listRolesForUsers(users.map((row) => row.id))
-        : undefined
+    let memberIds: Set<string> | undefined
+    if (filter?.organizationId) {
+      const members = await safeFindMany(ctx, {
+        model: 'member',
+        where: [{ field: 'organizationId', value: filter.organizationId }],
+        limit: DIRECTORY_CEILING,
+      })
+      memberIds = new Set(members.map((member) => member.userId))
+    }
 
-    // `returned: false` marks a column that must not leave the server, and
-    // reading the adapter directly bypasses where better-auth normally applies
-    // it.
-    const additionalFields = Object.entries(
-      (ctx.options?.user?.additionalFields ?? {}) as Record<string, any>
+    const matching = summaries.filter(
+      (summary) =>
+        (!search || matchesSearch(summary.row, search)) &&
+        (!memberIds || memberIds.has(summary.row.id)) &&
+        matchesFilter(summary, filter ?? {}, now)
     )
-      .filter(([, attribute]) => attribute?.returned !== false)
-      .map(([name]) => name)
 
     return {
-      users: users.map((row) => {
-        const fields: Record<string, unknown> = {}
-        for (const name of additionalFields) {
-          if (row[name] !== undefined && row[name] !== null) {
-            fields[name] = row[name]
-          }
-        }
-
-        return {
-          id: row.id,
-          email: row.email,
-          name: row.name ?? undefined,
-          image: row.image ?? undefined,
-          createdAt: row.createdAt
-            ? new Date(row.createdAt).toISOString()
-            : undefined,
-          banned: typeof row.banned === 'boolean' ? row.banned : undefined,
-          banReason: row.banReason ?? undefined,
-          banExpires: row.banExpires
-            ? new Date(row.banExpires).toISOString()
-            : undefined,
-          roles: roles ? (roles[row.id] ?? []) : undefined,
-          fields: Object.keys(fields).length > 0 ? fields : undefined,
-        }
-      }),
-      total,
+      users: await render(matching.slice(pageOffset, pageOffset + pageLimit)),
+      total: matching.length,
+      counts: includeCounts
+        ? computeCounts(summaries, features, now)
+        : undefined,
+      features,
     }
   },
 })

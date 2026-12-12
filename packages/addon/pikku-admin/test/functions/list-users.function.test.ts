@@ -24,6 +24,8 @@ const matches = (row: Row, where: Clause[]) =>
         return typeof value === 'string' && value.endsWith(clause.value)
       case 'not_in':
         return !(clause.value as any[]).includes(value)
+      case 'in':
+        return (clause.value as any[]).includes(value)
       default:
         throw new Error(`unsupported operator: ${clause.operator}`)
     }
@@ -33,15 +35,27 @@ type FakeOptions = {
   /** Marker columns the host's plugins declared. */
   declared?: string[]
   additionalFields?: Record<string, any>
+  /** Rows of the other tables (`session`, `twoFactor`, `member` ...), by model. */
+  tables?: Record<string, Row[]>
+  /** Plugin ids the instance was built with. */
+  plugins?: string[]
 }
 
 const fakeAuth = (
   rows: Row[],
-  { declared = ['virtualUser'], additionalFields = {} }: FakeOptions = {}
+  {
+    declared = ['virtualUser'],
+    additionalFields = {},
+    tables = {},
+    plugins = [],
+  }: FakeOptions = {}
 ) =>
   (async () => ({
     $context: Promise.resolve({
-      options: { user: { additionalFields } },
+      options: {
+        user: { additionalFields },
+        plugins: plugins.map((id) => ({ id })),
+      },
       tables: {
         user: {
           fields: Object.fromEntries(
@@ -50,8 +64,9 @@ const fakeAuth = (
         },
       },
       adapter: {
-        findMany: async ({ where = [], limit, offset, sortBy }: any) => {
-          let found = rows.filter((row) => matches(row, where))
+        findMany: async ({ model, where = [], limit, offset, sortBy }: any) => {
+          const source = model === 'user' ? rows : (tables[model] ?? [])
+          let found = source.filter((row) => matches(row, where))
           if (sortBy) {
             found = [...found].sort((a, b) =>
               sortBy.direction === 'desc'
@@ -114,7 +129,10 @@ describe('admin listUsers — who is in the directory', () => {
   })
 
   test('answers nothing at all without better-auth', async () => {
-    assert.deepEqual(await call({ auth: undefined }), { users: [], total: 0 })
+    const result = await call({ auth: undefined })
+    assert.deepEqual(result.users, [])
+    assert.equal(result.total, 0)
+    assert.equal(result.features.organizations, false)
   })
 })
 
@@ -288,5 +306,157 @@ describe('admin listUsers — the host own columns', () => {
     const { users } = await call({ auth: fakeAuth([person('alice', 1)]) })
 
     assert.equal(users[0].fields, undefined)
+  })
+})
+
+describe('admin listUsers — people', () => {
+  const NOW = Date.now()
+  const iso = (offsetMs: number) => new Date(NOW + offsetMs).toISOString()
+  const HOUR = 60 * 60 * 1000
+  const DAY = 24 * HOUR
+
+  const directory = () =>
+    fakeAuth(
+      [
+        person('pia', 9, { name: 'Pia Partner', username: 'pia' }),
+        person('sam', 8, { name: 'Sam Support', twoFactorEnabled: true }),
+        person('bea', 7, {
+          name: 'Bea Bookkeeper',
+          lastLoginMethod: 'passkey',
+        }),
+        person('bot', 6, {
+          name: 'billing-bot',
+          machineUser: true,
+          machineOwnerId: 'pia',
+        }),
+        person('guest', 5, { name: 'Guest 7f3a', isAnonymous: true }),
+        person('paused', 4, { banned: true }),
+      ],
+      {
+        plugins: ['two-factor', 'anonymous', 'pikku-machine-user'],
+        tables: {
+          session: [
+            { userId: 'pia', createdAt: NOW - 5 * DAY, updatedAt: NOW },
+            {
+              userId: 'sam',
+              createdAt: NOW - 20 * DAY,
+              updatedAt: NOW - 20 * DAY,
+            },
+            {
+              userId: 'guest',
+              createdAt: NOW - 2 * DAY,
+              updatedAt: NOW - 2 * DAY,
+            },
+          ],
+          twoFactor: [{ userId: 'sam', lockedUntil: NOW + HOUR }],
+        },
+      }
+    )
+
+  const services = (policy?: unknown) => ({
+    auth: directory(),
+    variables: {
+      has: async () => policy !== undefined,
+      get: async () => policy,
+    },
+    scopeService: {
+      listRolesForUsers: async (ids: string[]) =>
+        Object.fromEntries(
+          ids.map((id) => [
+            id,
+            id === 'pia' ? ['partner'] : id === 'bea' ? ['bookkeeper'] : [],
+          ])
+        ),
+    },
+  })
+
+  test('tells people, bots and guests apart, with the bot owner named', async () => {
+    const { users } = await call(services(), { filter: {} })
+    const by = Object.fromEntries(users.map((u: Row) => [u.id, u]))
+    assert.equal(by.pia.kind, 'person')
+    assert.equal(by.bot.kind, 'bot')
+    assert.equal(by.bot.ownerId, 'pia')
+    assert.equal(by.bot.ownerName, 'Pia Partner')
+    assert.equal(by.guest.kind, 'guest')
+  })
+
+  test('sign-in time is the newest session, lockout only while in force', async () => {
+    const { users } = await call(services())
+    const by = Object.fromEntries(users.map((u: Row) => [u.id, u]))
+    assert.equal(
+      by.pia.lastSignedInAt,
+      iso(0).slice(0, 20) + by.pia.lastSignedInAt.slice(20)
+    )
+    assert.ok(by.sam.lockedUntil)
+    assert.equal(by.sam.twoFactorEnabled, true)
+    assert.equal(by.bea.lastSignedInAt, undefined)
+  })
+
+  test('the policy decides who must use two-step, by role', async () => {
+    const { users } = await call(
+      services({
+        twoFactor: { required: { roles: ['partner', 'bookkeeper'] } },
+      })
+    )
+    const by = Object.fromEntries(users.map((u: Row) => [u.id, u]))
+    assert.equal(by.pia.mustUseTwoFactor, true)
+    assert.equal(by.bea.mustUseTwoFactor, true)
+    assert.equal(by.sam.mustUseTwoFactor, false)
+    assert.equal(by.bot.mustUseTwoFactor, false, 'machines never need it')
+  })
+
+  test('counts cover the whole directory, whatever the search', async () => {
+    const { counts, users, total } = await call(
+      services({ twoFactor: { required: 'everyone' } }),
+      { includeCounts: true, search: 'pia' }
+    )
+    assert.equal(total, 1)
+    assert.equal(users[0].id, 'pia')
+    assert.deepEqual(counts, {
+      everyone: 6,
+      thisWeek: 2,
+      lockedOut: 1,
+      paused: 1,
+      // pia, bea, paused: persons without two-step (sam has it)
+      needTwoFactor: 3,
+      guests: 1,
+      bots: 1,
+    })
+  })
+
+  test('filters by kind, role, sign-in method and state', async () => {
+    const ids = async (filter: any) =>
+      (await call(services(), { filter })).users.map((u: Row) => u.id)
+    assert.deepEqual(await ids({ kind: 'bot' }), ['bot'])
+    assert.deepEqual(await ids({ role: 'bookkeeper' }), ['bea'])
+    assert.deepEqual(await ids({ signedInWith: 'passkey' }), ['bea'])
+    assert.deepEqual(await ids({ state: 'lockedOut' }), ['sam'])
+    assert.deepEqual(await ids({ state: 'paused' }), ['paused'])
+    assert.deepEqual(await ids({ state: 'activeThisWeek' }), ['pia', 'guest'])
+  })
+
+  test('search matches name and username, not only email', async () => {
+    const found = async (search: string) =>
+      (await call(services(), { search })).users.map((u: Row) => u.id)
+    assert.deepEqual(await found('Support'), ['sam'])
+    assert.deepEqual(await found('billing'), ['bot'])
+  })
+
+  test('reports which plugins the instance has', async () => {
+    const { features } = await call(services())
+    assert.equal(features.twoFactor, true)
+    assert.equal(features.anonymous, true)
+    assert.equal(features.machineUsers, true)
+    assert.equal(features.organizations, false)
+  })
+
+  test('counts leave out guests and bots when those are not wired', async () => {
+    const { counts } = await call(
+      { auth: fakeAuth([person('a', 1)]) },
+      { includeCounts: true }
+    )
+    assert.equal(counts.guests, undefined)
+    assert.equal(counts.bots, undefined)
+    assert.equal(counts.everyone, 1)
   })
 })

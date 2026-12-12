@@ -28,6 +28,59 @@ export const User = z.object({
    * a second call into the application's own code.
    */
   fields: z.record(z.string(), z.unknown()).optional(),
+  /**
+   * What sort of account this is: a `person`, a `bot` (a machine user) or a
+   * `guest` (the anonymous plugin's throwaway user).
+   */
+  kind: z.enum(['person', 'bot', 'guest']),
+  username: z.string().optional(),
+  /** How they last signed in: `email`, `github`, `passkey` ... (last-login-method plugin). */
+  lastLoginMethod: z.string().optional(),
+  /** ISO time of their newest session. Absent when they have none. */
+  lastSignedInAt: z.string().optional(),
+  twoFactorEnabled: z.boolean().optional(),
+  /** Whether the sign-in policy requires two-step sign-in of them, given their roles. */
+  mustUseTwoFactor: z.boolean().optional(),
+  /** ISO time until which two-step sign-in is locked after too many wrong codes. */
+  lockedUntil: z.string().optional(),
+  /** For a bot: the person responsible for it. */
+  ownerId: z.string().optional(),
+  ownerName: z.string().optional(),
+})
+
+export const UserFilter = z.object({
+  kind: z.enum(['person', 'bot', 'guest']).optional(),
+  role: z.string().optional(),
+  /** A last-login-method value such as `email` or `github`. */
+  signedInWith: z.string().optional(),
+  organizationId: z.string().optional(),
+  state: z
+    .enum(['lockedOut', 'paused', 'needTwoFactor', 'activeThisWeek'])
+    .optional(),
+})
+
+export const UserCounts = z.object({
+  everyone: z.number(),
+  thisWeek: z.number(),
+  lockedOut: z.number(),
+  paused: z.number(),
+  needTwoFactor: z.number(),
+  guests: z.number().optional(),
+  bots: z.number().optional(),
+})
+
+/** Which better-auth plugins the live instance has. */
+export const AuthFeatures = z.object({
+  organizations: z.boolean(),
+  apiKeys: z.boolean(),
+  machineUsers: z.boolean(),
+  anonymous: z.boolean(),
+  twoFactor: z.boolean(),
+  passkeys: z.boolean(),
+  username: z.boolean(),
+  lastLoginMethod: z.boolean(),
+  oauthProvider: z.boolean(),
+  deviceAuthorization: z.boolean(),
 })
 
 export const ListUsersInput = z.object({
@@ -41,6 +94,13 @@ export const ListUsersInput = z.object({
    * quietly handed a directory with no roles in it.
    */
   includeRoles: z.boolean().optional(),
+  /**
+   * Narrow the directory. Filtering, searching and counting read the directory
+   * in memory (up to 5000 users); a plain page does not.
+   */
+  filter: UserFilter.optional(),
+  /** Also return the directory-wide `counts`, ignoring `search` and `filter`. */
+  includeCounts: z.boolean().optional(),
 })
 
 export const ListUsersOutput = z.object({
@@ -50,6 +110,8 @@ export const ListUsersOutput = z.object({
    * and `offset` have done their work — it is what a pager counts against.
    */
   total: z.number(),
+  counts: UserCounts.optional(),
+  features: AuthFeatures,
 })
 
 /**
@@ -115,3 +177,151 @@ export const InviteUserOutput = z.object({
 export const Success = z.object({
   success: z.boolean(),
 })
+
+export const GetUserInput = z.object({ userId: z.string() })
+
+export const GetUserOutput = z.object({
+  user: User,
+  roles: z.array(z.string()),
+  directScopes: z.array(z.string()),
+  /** Live sessions. The session token is never returned. */
+  sessions: z.array(
+    z.object({
+      id: z.string(),
+      userAgent: z.string().optional(),
+      ipAddress: z.string().optional(),
+      createdAt: z.string(),
+      updatedAt: z.string(),
+      expiresAt: z.string(),
+    })
+  ),
+  twoFactor: z
+    .object({
+      enabled: z.boolean(),
+      backupCodesLeft: z.number().optional(),
+      lockedUntil: z.string().optional(),
+      failedAttempts: z.number().optional(),
+    })
+    .optional(),
+  passkeys: z
+    .array(
+      z.object({
+        id: z.string(),
+        name: z.string().optional(),
+        deviceType: z.string().optional(),
+        createdAt: z.string().optional(),
+      })
+    )
+    .optional(),
+  accounts: z.array(
+    z.object({ providerId: z.string(), createdAt: z.string() })
+  ),
+  organizations: z
+    .array(
+      z.object({
+        id: z.string(),
+        name: z.string(),
+        slug: z.string(),
+        role: z.string(),
+        teams: z.array(z.object({ id: z.string(), name: z.string() })),
+      })
+    )
+    .optional(),
+  apiKeys: z
+    .array(
+      z.object({
+        id: z.string(),
+        name: z.string().optional(),
+        start: z.string().optional(),
+        prefix: z.string().optional(),
+        createdAt: z.string(),
+        lastRequest: z.string().optional(),
+        expiresAt: z.string().optional(),
+        enabled: z.boolean(),
+        rateLimitMax: z.number().optional(),
+        rateLimitTimeWindow: z.number().optional(),
+      })
+    )
+    .optional(),
+  /** For a bot: who owns it. */
+  owner: z
+    .object({ id: z.string(), name: z.string().optional(), email: z.string() })
+    .optional(),
+})
+
+export const RevokeUserSessionInput = z.object({
+  userId: z.string(),
+  sessionId: z.string(),
+})
+
+export const CreateUserApiKeyInput = z.object({
+  userId: z.string(),
+  name: z.string(),
+  expiresInDays: z.number().positive().optional(),
+})
+
+/** `key` is the secret, shown this once. */
+export const CreateUserApiKeyOutput = z.object({
+  id: z.string(),
+  key: z.string(),
+  start: z.string().optional(),
+})
+
+export const RevokeUserApiKeyInput = z.object({
+  userId: z.string(),
+  keyId: z.string(),
+})
+
+export const CreateMachineUserInput = z.object({
+  name: z.string(),
+  username: z.string().optional(),
+  ownerId: z.string(),
+  roles: z.array(z.string()).optional(),
+})
+
+export const SetMachineUserOwnerInput = z.object({
+  userId: z.string(),
+  ownerId: z.string(),
+})
+
+const TwoFactorRequirement = z.union([
+  z.literal('none'),
+  z.literal('everyone'),
+  z.object({ roles: z.array(z.string()) }),
+])
+
+export const SignInPolicy = z.object({
+  twoFactor: z.object({ required: TwoFactorRequirement }),
+  organizations: z
+    .object({ defaultMemberLimit: z.number().int().positive().optional() })
+    .optional(),
+})
+
+export const GetSignInSetupOutput = z.object({
+  /** Every plugin id on the live instance. */
+  plugins: z.array(z.object({ id: z.string(), on: z.literal(true) })),
+  emailAndPassword: z.object({
+    enabled: z.boolean(),
+    disableSignUp: z.boolean(),
+  }),
+  socialProviders: z.array(z.string()),
+  twoFactor: z
+    .object({
+      methods: z.array(z.enum(['totp', 'backupCodes', 'otp'])),
+      lockout: z.object({
+        enabled: z.boolean(),
+        maxFailedAttempts: z.number(),
+        durationSeconds: z.number(),
+      }),
+    })
+    .optional(),
+  organizations: z
+    .object({
+      teams: z.boolean(),
+      defaultMemberLimit: z.number().optional(),
+    })
+    .optional(),
+  policy: SignInPolicy,
+})
+
+export const SetSignInPolicyInput = z.object({ policy: SignInPolicy })
