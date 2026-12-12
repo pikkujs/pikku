@@ -8,7 +8,7 @@ use super::workflow_dsl::{Dsl, extract_number_literal};
 use super::workflow_dsl_patterns::*;
 use super::workflow_dsl_scenario::{positional, wire_call};
 use super::workflow_dsl_spec::strip;
-use super::workflow_jsobj::{Js, JsObj, jo};
+use super::workflow_jsobj::{Js, JsObj, jo, utf16_prefix};
 use crate::tsutil::{self, node_text};
 
 const APPROVAL_OPTION_KEYS: [&str; 4] = ["schema", "approvers", "expiry", "approverScope"];
@@ -20,10 +20,13 @@ impl Dsl<'_, '_> {
         if args.len() < 2 {
             return None;
         }
-        let r = (|| -> Result<JsObj, &'static str> {
+        let r = (|| -> Result<Option<JsObj>, &'static str> {
             let step_name = self.string_literal(args[0])?;
             self.claim_step_name(call, &step_name);
             let rpc_name = self.string_literal(args[1])?;
+            if self.strict && self.exact_string(args[1]).is_none() {
+                return Ok(None);
+            }
             let (mut inputs, mut input_expr) = (Js::Undef, Js::Undef);
             if args.len() >= 3 {
                 inputs = self.extract_input_sources(args[2]);
@@ -34,6 +37,13 @@ impl Dsl<'_, '_> {
             let options_arg = args.get(options_index).copied();
             let options = match options_arg {
                 Some(o) if ast::is_object_literal_expression(o) => self.extract_step_options(o),
+                Some(o) if self.strict && !self.scenario => {
+                    self.add_error(format!(
+                        "The step options '{}' of step '{step_name}' are not an object literal, so the graph would run the step without them. Write them inline, as in {{ retries: 3, retryDelay: '1s' }}.",
+                        utf16_prefix(node_text(o), 60)
+                    ));
+                    Js::Undef
+                }
                 _ => Js::Undef,
             };
             let mut predicate_expr = Js::Undef;
@@ -72,10 +82,18 @@ impl Dsl<'_, '_> {
                 let tree = self.scenario_options_tree(options_node, &vu);
                 step.set("wireCall", wire_call(method, wire_args, tree));
             }
-            Ok(step)
+            Ok(Some(step))
         })();
         match r {
-            Ok(o) => Some(o),
+            Ok(Some(o)) => Some(o),
+            Ok(None) => {
+                let step_name = self.string_literal(args[0]).unwrap_or_default();
+                self.add_error(format!(
+                    "The function name '{}' of step '{step_name}' is not a string literal, so the graph would call the function named by its text rather than by its value. Name the function as a literal (workflow.do('{step_name}', 'myFunction', ...)), and branch with if/switch to call a different one.",
+                    utf16_prefix(node_text(args[1]), 60)
+                ));
+                None
+            }
             Err(e) => {
                 self.add_error(format!("Failed to extract RPC step: {e}"));
                 None
@@ -159,7 +177,21 @@ impl Dsl<'_, '_> {
             }
         };
         self.claim_step_name(call, &step_name);
-        let step_func = self.string_literal(args[1]).unwrap_or_else(|_| DYNAMIC_SCENARIO_STEP_TARGET.to_string());
+        let step_func = match self.exact_string(args[1]) {
+            Some(v) => v,
+            None => match self.string_literal(args[1]) {
+                Ok(v) if self.strict => {
+                    let _ = v;
+                    self.add_error(format!(
+                        "The step function name '{}' of step '{step_name}' is not a string literal, so the graph would call the step function named by its text rather than by its value. Name it as a literal, and branch with if/switch to call a different one.",
+                        utf16_prefix(node_text(args[1]), 60)
+                    ));
+                    return None;
+                }
+                Ok(v) => v,
+                Err(_) => DYNAMIC_SCENARIO_STEP_TARGET.to_string(),
+            },
+        };
         let (mut inputs, mut input_expr) = (Js::Undef, Js::Undef);
         if args.len() >= 3 {
             inputs = self.extract_input_sources(args[2]);
@@ -201,24 +233,40 @@ impl Dsl<'_, '_> {
         Some(step)
     }
 
+    /// Reads the options of a step. A workflow's graph holds them as fixed
+    /// values, so in a workflow body each one must be fixed when it compiles; a
+    /// scenario's wire call carries its options as an expression (Go
+    /// `extractStepOptions`).
     fn extract_step_options(&mut self, obj: P<Node>) -> Js {
         let mut options = JsObj::new();
+        let checked = self.strict && !self.scenario;
+        let refuse = |d: &mut Self, p: P<Node>, why: &str| {
+            if checked {
+                d.add_error(format!("The step option '{}' {why}", utf16_prefix(node_text(p), 60)));
+            }
+        };
         for p in obj.properties() {
-            if !ast::is_property_assignment(*p) || !p.name().is_some_and(ast::is_identifier) {
+            let p = *p;
+            if !ast::is_property_assignment(p) || !p.name().is_some_and(ast::is_identifier) {
+                refuse(self, p, "is not a 'key: value' member, so the graph would run the step without it. Write each option as key: literal, as in { retries: 3 }.");
                 continue;
             }
             let init = p.initializer().unwrap();
             match p.name().unwrap().text() {
                 "retries" => {
-                    if let Some(v) = extract_number_literal(init) {
+                    if let Some(v) = self.exact_number(init) {
                         options.set("retries", v);
+                    } else {
+                        refuse(self, p, "is not a number literal, so the graph would run the step without it. Write the count as a literal, as in retries: 3.");
                     }
                 }
                 "retryDelay" => {
-                    if ast::is_string_literal(init) {
-                        options.set("retryDelay", init.text());
-                    } else if let Some(v) = extract_number_literal(init) {
+                    if let Some(v) = self.exact_string(init) {
                         options.set("retryDelay", v);
+                    } else if let Some(v) = self.exact_number(init) {
+                        options.set("retryDelay", v);
+                    } else {
+                        refuse(self, p, "is not a string or number literal, so the graph would run the step without it. Write the delay as a literal, as in retryDelay: '5s'.");
                     }
                 }
                 "compensate" => {
@@ -229,11 +277,16 @@ impl Dsl<'_, '_> {
                     }
                 }
                 "description" => {
-                    if let Ok(v) = self.string_literal(init) {
+                    if let Some(v) = self.exact_string(init) {
                         options.set("description", v);
+                    } else if let (Ok(v), false) = (self.string_literal(init), checked) {
+                        options.set("description", v);
+                    } else {
+                        refuse(self, p, "is not a string literal, so the graph would hold its text rather than its value. Write the description as a literal.");
                     }
                 }
-                _ => {}
+                "virtualUser" => {}
+                _ => refuse(self, p, "is not a step option, so the graph would run the step without it. The options are retries, retryDelay, description and compensate."),
             }
         }
         if options.defined_len() == 0 { Js::Undef } else { Js::Obj(options) }
@@ -254,7 +307,7 @@ impl Dsl<'_, '_> {
         self.claim_step_name(call, &step_name);
         let duration = if let Some(v) = extract_number_literal(args[1]) {
             Js::Num(v)
-        } else if let Ok(v) = self.string_literal(args[1]) {
+        } else if let Some(v) = self.exact_string(args[1]) {
             Js::Str(v)
         } else {
             return Some(jo!(
@@ -328,6 +381,12 @@ impl Dsl<'_, '_> {
                     continue;
                 }
                 if !ast::is_property_assignment(p) && !ast::is_shorthand_property_assignment(p) {
+                    if self.strict {
+                        self.add_error(format!(
+                            "The approval option '{}' is not a 'key: value' or shorthand member, so the graph would ask for the approval without it. Write each option as key: value.",
+                            utf16_prefix(node_text(p), 60)
+                        ));
+                    }
                     continue;
                 }
                 let name_node = p.name().unwrap();
@@ -342,10 +401,7 @@ impl Dsl<'_, '_> {
                     }
                     continue;
                 }
-                if !ast::is_property_assignment(p) {
-                    continue;
-                }
-                let init = p.initializer().unwrap();
+                let init = if ast::is_property_assignment(p) { p.initializer().unwrap() } else { name_node };
                 match key.as_str() {
                     "schema" => {
                         has_schema = true;

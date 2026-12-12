@@ -173,9 +173,15 @@ describe('workflow expressions: safety', () => {
     }
   })
 
-  test('only own properties are read', () => {
-    assert.equal(run(['get', ['obj'], 'toString']), undefined)
-    assert.equal(run(['state', 'names', 'map']), undefined)
+  test('only own properties are read: an inherited member fails rather than read as undefined', () => {
+    assert.throws(() => run(['get', ['obj'], 'toString']), /inherits/)
+    assert.throws(() => run(['state', 'names', 'map']), /inherits/)
+    assert.throws(() => run(['get', 'abc', 'toUpperCase']), /inherits/)
+    assert.throws(() => run(['get', 5, 'toFixed']), /inherits/)
+    assert.equal(run(['get', ['obj'], 'missing']), undefined)
+    assert.equal(run(['get', ['obj', ['toString', 1]], 'toString']), 1)
+    assert.equal(run(['get', 'abc', 'length']), 3)
+    assert.equal(run(['get', 'abc', 1]), 'b')
   })
 
   test('__proto__ as an object key is data, not a prototype', () => {

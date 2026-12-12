@@ -869,3 +869,39 @@ export const destructureThrowsFirst = pikkuWorkflowFunc(
     return { id, x }
   }
 )
+
+const RETRIES = 2
+const DELAY = '5s'
+
+export const inputReplaced = pikkuWorkflowFunc(
+  async ({}: any, data: any, { workflow }: any) => {
+    await workflow.do('Before', 'emailSend', { to: data.orderId })
+    data = await workflow.do('Replace', 'orderGet', { orderId: data.orderId })
+    let current = data
+    if (current.total > 100) {
+      current = await workflow.do('Recount', 'count', {})
+    }
+    return { total: data.total, current }
+  }
+)
+
+export const sleepAndOptionsFromValues = pikkuWorkflowFunc(
+  async ({}: any, data: any, { workflow }: any) => {
+    const wait = `${data.coolOff}s`
+    let pause = '1s'
+    if (data.late) {
+      pause = '2s'
+    }
+    await workflow.sleep('Cool off', `${data.coolOff}`)
+    await workflow.sleep('Wait', wait)
+    await workflow.sleep('Pause', pause)
+    await workflow.sleep('Fixed', DELAY)
+    await workflow.do(
+      'Notify',
+      'emailSend',
+      { to: data.orderId },
+      { retries: RETRIES, retryDelay: DELAY, compensate: false }
+    )
+    return { wait, pause }
+  }
+)

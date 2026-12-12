@@ -1,7 +1,7 @@
 ---
 type: decision
-title: A DSL workflow refuses a step virtualUser, writes a let's step result to state by name, and types a const literal like a let
-description: virtualUser is scenario-only, a let holding a step result lives in state by an explicit outputState, declarations are keyed per scope, and a const scalar literal is a string, number or boolean context entry
+title: A DSL workflow refuses what its graph would read differently from its body
+description: virtualUser is scenario-only; a let holding a step result lives in state by outputState; declarations are keyed per scope; a const literal is typed like a let; the input is reassigned only at the top; a fixed field (function name, step option) must be a literal; a sleep duration is an expression; an inherited member read is refused
 tags: [inspector-go, inspector-rust, workflow, dsl, diagnostics]
 ---
 
@@ -66,11 +66,70 @@ A run whose stored graph was compiled by a build between #2723 and this change
 reads wrong values for a `let` assigned a step result; a graph from before #2723
 runs as it always did.
 
+## Four more, found by review (2026-12-12)
+
+An independent review ran each shape through the TypeScript body and its graph
+side by side; these four compiled and then ran differently. The checks live in
+`internal/visit/workflow_dsl_exact.go` (`workflow_dsl_exact.rs`) and in the
+step extractors.
+
+**A reassigned input parameter.** `data = await workflow.do(...)` makes every
+later read of `data` a read of that step result: which store a read means is
+decided once, in source order. That is exact for a statement directly in the
+body, which runs once and in order. Inside an `if`, a loop, a `try` or a
+callback the graph would read the step result even when the assignment did not
+run, so `validateInputAssignments` refuses it. Binding the reassigned input in
+state like a `let` was the alternative, but every read of the parameter, the
+legacy `inputs` sources and destructuring would have to move with it; the
+refusal points at the exact form, `let current = data` and reassign that.
+
+**A fixed field that held source text.** `extractStringLiteral` reads a template,
+a concatenation and any variable's initializer as text, so
+`workflow.sleep('z', `${data.a}s`)` stored the duration `"${data.a}s"`, and a
+`let rpc = 'a'` reassigned in a branch named the function `'a'`. `exactString`
+accepts only a string literal or a `const` of one. A sleep whose duration is not
+one compiles to `durationExpr`, which the interpreter already evaluates, so any
+duration is exact. The function a step calls (`workflow.do`, a scenario step,
+`expectError`, `expectService`, `expectScore`) is refused unless fixed: a node
+has no expression for it. Names and reasons already run from `stepNameExpr`,
+approval options and waitFor `every`/`timeout` from expressions.
+
+**Step options the graph dropped.** A rpc node's `options` are fixed values, so
+`{ retries: data.n }` ran with no retries. In a workflow body each option must be
+an inline `key: literal` (or a `const` of one), the object itself inline, and
+the key one of `retries`, `retryDelay`, `description`, `compensate`; anything
+else is PKU641. A scenario is not checked: its wire call carries the options as
+an expression. Two holes on the same path: an approval's shorthand option
+(`{ schema, approvers }`) was skipped, and is now read as its name's value, and
+a spread there is refused; and the interpreter passed `retries` and
+`retryDelay` to `wire.do` but not `compensate: false`, which it now passes.
+
+**A member the value inherits.** The evaluator reads own fields only, so
+`r.toUpperCase` or `items.map` read without a call was `undefined` in the graph
+and a function in the body. `validateBuiltinMemberReads` refuses an uncalled
+read, element read with a literal key, or destructured key when it may reach a
+built-in prototype: an `Object.prototype` member always; an array, string,
+number or boolean member when the checker resolves the property to a member of
+the lib `Object`/`Array`/`ReadonlyArray`/`String`/`Number`/`Boolean` interface,
+so a field the type declares (`data.filter` on `{ filter: string }`) stays
+readable. Off a value typed `any` only the string and number helpers the DSL
+can call are refused: refusing every array and string member there refused real
+fields such as `item.big` and `data.map`. What the compiler cannot see (a
+computed key, an `any` value that is a string at run time) the evaluator now
+fails with an error instead of reading `undefined` (`readMember` in
+`workflow-expression.ts`).
+
+The e2e `chaosFanoutWorkflow` set `retries: data.shardRetries`, which the graph
+had been dropping; it is `retries: 1` now, the one value its callers relied on.
+
 ```decision
 chosen: Widen literal types for const; refuse virtualUser on plain steps; a let holding a step result is a state variable the node writes by `outputState`; every declaration has its own key.
 rules-out:
   - The interpreter deciding by context membership: an old graph, and a name declared after a block-local one, would read the wrong store
   - A new `var` expression op that falls back from step to state: it needs a new op in three evaluators and a `step ran` test
   - Keeping the top-level virtualUsers entry for a plain step: it declares a user the node never uses
+  - Binding a reassigned input parameter in state like a let: every read of the parameter, its legacy inputs and destructuring would move with it, for a form `let current = data` already expresses
+  - Compiling non-literal step options to an expression: the rpc node has no expression for them, and adding one means a new field for the interpreter, the graph walker and graph-to-dsl, for a value that is a literal in every workflow in the repository but one
+  - Refusing every array and string member read off a value typed any: real fields share those names; the evaluator fails such a read at run time instead
 because: A compiled graph never behaves differently from the TypeScript body; what cannot be represented fails the build.
 ```

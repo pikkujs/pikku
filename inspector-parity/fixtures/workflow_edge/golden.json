@@ -2010,6 +2010,267 @@
       ]
      }
     ]
+   },
+   "wfApprovalShorthand": {
+    "pikkuFuncId": "wfApprovalShorthand",
+    "name": "wfApprovalShorthand",
+    "steps": [
+     {
+      "type": "set",
+      "variable": "approvers",
+      "expression": "data.who",
+      "expr": [
+       "data",
+       "who"
+      ]
+     },
+     {
+      "type": "set",
+      "variable": "expiry",
+      "expression": "data.expiry",
+      "expr": [
+       "data",
+       "expiry"
+      ]
+     },
+     {
+      "type": "approval",
+      "reason": "ok",
+      "outputVar": "r",
+      "schemaKey": "wf#EdgeDecision",
+      "schemaImport": {
+       "file": "wf.ts",
+       "name": "EdgeDecision"
+      },
+      "stepNameExpr": "ok",
+      "approversExpr": [
+       "state",
+       "approvers"
+      ],
+      "expiryExpr": [
+       "state",
+       "expiry"
+      ]
+     },
+     {
+      "type": "return",
+      "outputs": {},
+      "spread": [
+       "r"
+      ],
+      "outputExpr": [
+       "step",
+       "r"
+      ]
+     }
+    ]
+   },
+   "wfSleepComputed": {
+    "pikkuFuncId": "wfSleepComputed",
+    "name": "wfSleepComputed",
+    "steps": [
+     {
+      "type": "set",
+      "variable": "d",
+      "expression": "`${data.a}s`",
+      "expr": [
+       "tpl",
+       "",
+       [
+        "data",
+        "a"
+       ],
+       "s"
+      ]
+     },
+     {
+      "type": "sleep",
+      "stepName": "z1",
+      "duration": "",
+      "expression": "`${data.a}s`",
+      "durationExpr": [
+       "tpl",
+       "",
+       [
+        "data",
+        "a"
+       ],
+       "s"
+      ],
+      "stepNameExpr": "z1"
+     },
+     {
+      "type": "sleep",
+      "stepName": "z2",
+      "duration": "",
+      "expression": "d",
+      "durationExpr": [
+       "state",
+       "d"
+      ],
+      "stepNameExpr": "z2"
+     },
+     {
+      "type": "sleep",
+      "stepName": "z3",
+      "duration": "",
+      "expression": "'1' + data.a",
+      "durationExpr": [
+       "+",
+       "1",
+       [
+        "data",
+        "a"
+       ]
+      ],
+      "stepNameExpr": "z3"
+     },
+     {
+      "type": "sleep",
+      "stepName": "z4",
+      "duration": "",
+      "expression": "`${workflow.runId}`",
+      "durationExpr": [
+       "tpl",
+       "",
+       [
+        "wire",
+        "runId"
+       ],
+       ""
+      ],
+      "stepNameExpr": "z4"
+     }
+    ]
+   },
+   "wfInheritedTyped": {
+    "pikkuFuncId": "wfInheritedTyped",
+    "name": "wfInheritedTyped",
+    "steps": [
+     {
+      "type": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "data == null"
+        },
+        "conditionExpr": [
+         "==",
+         [
+          "data"
+         ],
+         null
+        ],
+        "steps": [
+         {
+          "type": "fail",
+          "errorName": "TypeError",
+          "messageExpr": [
+           "tpl",
+           "Cannot destructure property 'filter' of 'data' as it is ",
+           [
+            "data"
+           ],
+           "."
+          ]
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "rpc",
+      "stepName": "t",
+      "stepNameExpr": "t",
+      "rpcName": "rb",
+      "inputs": {
+       "filter": {
+        "from": "input",
+        "path": "filter"
+       },
+       "values": {
+        "from": "input",
+        "path": "values"
+       },
+       "f": {
+        "from": "input",
+        "path": "filter"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "filter",
+        [
+         "data",
+         "filter"
+        ]
+       ],
+       [
+        "values",
+        [
+         "data",
+         "values"
+        ]
+       ],
+       [
+        "f",
+        [
+         "data",
+         "filter"
+        ]
+       ],
+       [
+        "n",
+        [
+         "data",
+         "values",
+         "length"
+        ]
+       ],
+       [
+        "u",
+        [
+         "call",
+         "toUpperCase",
+         [
+          "data",
+          "name"
+         ]
+        ]
+       ],
+       [
+        "ids",
+        [
+         "call",
+         "map",
+         [
+          "data",
+          "items"
+         ],
+         [
+          "lambda",
+          [
+           "x"
+          ],
+          [
+           "item",
+           "x",
+           "id"
+          ]
+         ]
+        ]
+       ]
+      ]
+     },
+     {
+      "type": "sleep",
+      "stepName": "z",
+      "duration": "1s",
+      "stepNameExpr": "z"
+     }
+    ]
    }
   },
   "files": [
@@ -2319,6 +2580,104 @@
     {
      "path": "<root>/wf.ts",
      "exportedName": "wfDestructOddKeys"
+    }
+   ],
+   [
+    "wfApprovalShorthand",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "wfApprovalShorthand"
+    }
+   ],
+   [
+    "wfApprovalSpread",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "wfApprovalSpread"
+    }
+   ],
+   [
+    "wfInputReassignedInIf",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "wfInputReassignedInIf"
+    }
+   ],
+   [
+    "wfInputReassignedInLoop",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "wfInputReassignedInLoop"
+    }
+   ],
+   [
+    "wfInputReassignedInTry",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "wfInputReassignedInTry"
+    }
+   ],
+   [
+    "wfRpcNameTemplate",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "wfRpcNameTemplate"
+    }
+   ],
+   [
+    "wfRpcNameLet",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "wfRpcNameLet"
+    }
+   ],
+   [
+    "wfOptionsFromInput",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "wfOptionsFromInput"
+    }
+   ],
+   [
+    "wfOptionsShapes",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "wfOptionsShapes"
+    }
+   ],
+   [
+    "wfSleepComputed",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "wfSleepComputed"
+    }
+   ],
+   [
+    "wfInheritedReads",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "wfInheritedReads"
+    }
+   ],
+   [
+    "wfInheritedDestructure",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "wfInheritedDestructure"
+    }
+   ],
+   [
+    "wfInheritedTyped",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "wfInheritedTyped"
+    }
+   ],
+   [
+    "wfInheritedTypedRefused",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "wfInheritedTypedRefused"
     }
    ]
   ],
@@ -4587,6 +4946,330 @@
       "stepName": "s"
      }
     ]
+   },
+   "wfApprovalShorthand": {
+    "name": "wfApprovalShorthand",
+    "pikkuFuncId": "wfApprovalShorthand",
+    "source": "dsl",
+    "nodes": {
+     "step_0": {
+      "nodeId": "step_0",
+      "flow": "set",
+      "variable": "approvers",
+      "expression": "data.who",
+      "expr": [
+       "data",
+       "who"
+      ],
+      "next": "step_1"
+     },
+     "step_1": {
+      "nodeId": "step_1",
+      "flow": "set",
+      "variable": "expiry",
+      "expression": "data.expiry",
+      "expr": [
+       "data",
+       "expiry"
+      ],
+      "next": "step_2"
+     },
+     "step_2": {
+      "nodeId": "step_2",
+      "flow": "approval",
+      "reason": "ok",
+      "outputVar": "r",
+      "stepNameExpr": "ok",
+      "approversExpr": [
+       "state",
+       "approvers"
+      ],
+      "expiryExpr": [
+       "state",
+       "expiry"
+      ],
+      "schemaKey": "wf#EdgeDecision",
+      "next": "step_3"
+     },
+     "step_3": {
+      "nodeId": "step_3",
+      "flow": "return",
+      "outputs": {},
+      "spread": [
+       "r"
+      ],
+      "outputExpr": [
+       "step",
+       "r"
+      ]
+     }
+    },
+    "entryNodeIds": [
+     "step_0"
+    ],
+    "graphHash": "c94fcc5fcfc0",
+    "deterministic": true,
+    "plannedSteps": [
+     {
+      "stepName": "__workflow_approval:ok",
+      "displayName": "Ok"
+     }
+    ]
+   },
+   "wfSleepComputed": {
+    "name": "wfSleepComputed",
+    "pikkuFuncId": "wfSleepComputed",
+    "source": "dsl",
+    "nodes": {
+     "step_0": {
+      "nodeId": "step_0",
+      "flow": "set",
+      "variable": "d",
+      "expression": "`${data.a}s`",
+      "expr": [
+       "tpl",
+       "",
+       [
+        "data",
+        "a"
+       ],
+       "s"
+      ],
+      "next": "z1"
+     },
+     "z1": {
+      "nodeId": "z1",
+      "flow": "sleep",
+      "stepName": "z1",
+      "duration": "",
+      "expression": "`${data.a}s`",
+      "durationExpr": [
+       "tpl",
+       "",
+       [
+        "data",
+        "a"
+       ],
+       "s"
+      ],
+      "stepNameExpr": "z1",
+      "next": "z2"
+     },
+     "z2": {
+      "nodeId": "z2",
+      "flow": "sleep",
+      "stepName": "z2",
+      "duration": "",
+      "expression": "d",
+      "durationExpr": [
+       "state",
+       "d"
+      ],
+      "stepNameExpr": "z2",
+      "next": "z3"
+     },
+     "z3": {
+      "nodeId": "z3",
+      "flow": "sleep",
+      "stepName": "z3",
+      "duration": "",
+      "expression": "'1' + data.a",
+      "durationExpr": [
+       "+",
+       "1",
+       [
+        "data",
+        "a"
+       ]
+      ],
+      "stepNameExpr": "z3",
+      "next": "z4"
+     },
+     "z4": {
+      "nodeId": "z4",
+      "flow": "sleep",
+      "stepName": "z4",
+      "duration": "",
+      "expression": "`${workflow.runId}`",
+      "durationExpr": [
+       "tpl",
+       "",
+       [
+        "wire",
+        "runId"
+       ],
+       ""
+      ],
+      "stepNameExpr": "z4"
+     }
+    },
+    "entryNodeIds": [
+     "step_0"
+    ],
+    "graphHash": "0218878f5354",
+    "deterministic": true,
+    "plannedSteps": [
+     {
+      "stepName": "z1"
+     },
+     {
+      "stepName": "z2"
+     },
+     {
+      "stepName": "z3"
+     },
+     {
+      "stepName": "z4"
+     }
+    ]
+   },
+   "wfInheritedTyped": {
+    "name": "wfInheritedTyped",
+    "pikkuFuncId": "wfInheritedTyped",
+    "source": "dsl",
+    "nodes": {
+     "step_0": {
+      "nodeId": "step_0",
+      "flow": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "data == null"
+        },
+        "conditionExpr": [
+         "==",
+         [
+          "data"
+         ],
+         null
+        ],
+        "entry": "step_0_branch0_0"
+       }
+      ],
+      "next": "t"
+     },
+     "step_0_branch0_0": {
+      "nodeId": "step_0_branch0_0",
+      "flow": "fail",
+      "errorName": "TypeError",
+      "messageExpr": [
+       "tpl",
+       "Cannot destructure property 'filter' of 'data' as it is ",
+       [
+        "data"
+       ],
+       "."
+      ]
+     },
+     "t": {
+      "nodeId": "t",
+      "rpcName": "rb",
+      "stepName": "t",
+      "stepNameExpr": "t",
+      "next": "z",
+      "input": {
+       "filter": {
+        "$ref": "trigger",
+        "path": "filter"
+       },
+       "values": {
+        "$ref": "trigger",
+        "path": "values"
+       },
+       "f": {
+        "$ref": "trigger",
+        "path": "filter"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "filter",
+        [
+         "data",
+         "filter"
+        ]
+       ],
+       [
+        "values",
+        [
+         "data",
+         "values"
+        ]
+       ],
+       [
+        "f",
+        [
+         "data",
+         "filter"
+        ]
+       ],
+       [
+        "n",
+        [
+         "data",
+         "values",
+         "length"
+        ]
+       ],
+       [
+        "u",
+        [
+         "call",
+         "toUpperCase",
+         [
+          "data",
+          "name"
+         ]
+        ]
+       ],
+       [
+        "ids",
+        [
+         "call",
+         "map",
+         [
+          "data",
+          "items"
+         ],
+         [
+          "lambda",
+          [
+           "x"
+          ],
+          [
+           "item",
+           "x",
+           "id"
+          ]
+         ]
+        ]
+       ]
+      ],
+      "stepHash": "a63a022d4134"
+     },
+     "z": {
+      "nodeId": "z",
+      "flow": "sleep",
+      "stepName": "z",
+      "duration": "1s",
+      "stepNameExpr": "z"
+     }
+    },
+    "entryNodeIds": [
+     "step_0"
+    ],
+    "graphHash": "9d96f822edd9",
+    "deterministic": false,
+    "plannedSteps": [
+     {
+      "stepName": "t"
+     },
+     {
+      "stepName": "z"
+     }
+    ]
    }
   },
   "graphFiles": [
@@ -4621,7 +5304,8 @@
   "rx",
   "rc",
   "rd",
-  "re"
+  "re",
+  "rpc${data.kind}"
  ],
  "diagnostics": [
   {
@@ -4762,7 +5446,7 @@
   {
    "level": "critical",
    "code": "PKU641",
-   "message": "Workflow 'wfDestructReassignedInputInIf' does not conform to DSL workflow rules:\n- The destructuring 'const { a } = data' reads the input parameter 'data', which this workflow also assigns to. A destructured name reads the field wherever it is used, so it would not follow the new value. Destructure the value you assign instead (`const { a } = await workflow.do(...)`), or stop reassigning 'data'."
+   "message": "Workflow 'wfDestructReassignedInputInIf' does not conform to DSL workflow rules:\n- The destructuring 'const { a } = data' reads the input parameter 'data', which this workflow also assigns to. A destructured name reads the field wherever it is used, so it would not follow the new value. Destructure the value you assign instead (`const { a } = await workflow.do(...)`), or stop reassigning 'data'.\n- The assignment 'data = await workflow.do('s0', 'ra', {})' reassigns the input parameter 'data' inside an if, a loop, a try or a callback. Whether a later read of 'data' means the input or the new value is fixed when the workflow compiles, so the graph would read the new value even when this assignment did not run. Bind the new value to its own name (`const result = await workflow.do(...)`), or copy the input into a let first (`let current = data`) and reassign that."
   },
   {
    "level": "critical",
@@ -4778,6 +5462,61 @@
    "level": "critical",
    "code": "PKU641",
    "message": "Workflow 'wfDestructParamPrototype' does not conform to DSL workflow rules:\n- The destructuring '{ constructor: c }: any' reads 'constructor', which reaches the prototype and is not allowed in DSL workflows. Destructure the value's own fields."
+  },
+  {
+   "level": "critical",
+   "code": "PKU641",
+   "message": "Workflow 'wfApprovalSpread' does not conform to DSL workflow rules:\n- The approval option '...data.opts' is not a 'key: value' or shorthand member, so the graph would ask for the approval without it. Write each option as key: value."
+  },
+  {
+   "level": "critical",
+   "code": "PKU641",
+   "message": "Workflow 'wfInputReassignedInIf' does not conform to DSL workflow rules:\n- The assignment 'data = await workflow.do('s0', 'ra', {})' reassigns the input parameter 'data' inside an if, a loop, a try or a callback. Whether a later read of 'data' means the input or the new value is fixed when the workflow compiles, so the graph would read the new value even when this assignment did not run. Bind the new value to its own name (`const result = await workflow.do(...)`), or copy the input into a let first (`let current = data`) and reassign that."
+  },
+  {
+   "level": "critical",
+   "code": "PKU641",
+   "message": "Workflow 'wfInputReassignedInLoop' does not conform to DSL workflow rules:\n- The assignment 'data = await workflow.do('s0', 'ra', {})' reassigns the input parameter 'data' inside an if, a loop, a try or a callback. Whether a later read of 'data' means the input or the new value is fixed when the workflow compiles, so the graph would read the new value even when this assignment did not run. Bind the new value to its own name (`const result = await workflow.do(...)`), or copy the input into a let first (`let current = data`) and reassign that."
+  },
+  {
+   "level": "critical",
+   "code": "PKU641",
+   "message": "Workflow 'wfInputReassignedInTry' does not conform to DSL workflow rules:\n- The assignment 'data = await workflow.do('s0', 'ra', {})' reassigns the input parameter 'data' inside an if, a loop, a try or a callback. Whether a later read of 'data' means the input or the new value is fixed when the workflow compiles, so the graph would read the new value even when this assignment did not run. Bind the new value to its own name (`const result = await workflow.do(...)`), or copy the input into a let first (`let current = data`) and reassign that."
+  },
+  {
+   "level": "critical",
+   "code": "PKU641",
+   "message": "Workflow 'wfRpcNameTemplate' does not conform to DSL workflow rules:\n- The function name '`rpc${data.kind}`' of step 's' is not a string literal, so the graph would call the function named by its text rather than by its value. Name the function as a literal (workflow.do('s', 'myFunction', ...)), and branch with if/switch to call a different one."
+  },
+  {
+   "level": "critical",
+   "code": "PKU641",
+   "message": "Workflow 'wfRpcNameLet' does not conform to DSL workflow rules:\n- The function name 'rpc' of step 's' is not a string literal, so the graph would call the function named by its text rather than by its value. Name the function as a literal (workflow.do('s', 'myFunction', ...)), and branch with if/switch to call a different one."
+  },
+  {
+   "level": "critical",
+   "code": "PKU641",
+   "message": "Workflow 'wfOptionsFromInput' does not conform to DSL workflow rules:\n- The step option 'retries: data.n' is not a number literal, so the graph would run the step without it. Write the count as a literal, as in retries: 3.\n- The step option 'retryDelay: `${data.d}s`' is not a string or number literal, so the graph would run the step without it. Write the delay as a literal, as in retryDelay: '5s'.\n- The step option 'description: `d${data.e}`' is not a string literal, so the graph would hold its text rather than its value. Write the description as a literal."
+  },
+  {
+   "level": "critical",
+   "code": "PKU641",
+   "message": "Workflow 'wfOptionsShapes' does not conform to DSL workflow rules:\n- The step option 'retries' is not a 'key: value' member, so the graph would run the step without it. Write each option as key: literal, as in { retries: 3 }.\n- The step option 'timeout: 5' is not a step option, so the graph would run the step without it. The options are retries, retryDelay, description and compensate.\n- The step option '...data.o' is not a 'key: value' member, so the graph would run the step without it. Write each option as key: literal, as in { retries: 3 }.\n- The step options 'data.opts' of step 's2' are not an object literal, so the graph would run the step without them. Write them inline, as in { retries: 3, retryDelay: '1s' }."
+  },
+  {
+   "level": "critical",
+   "code": "PKU641",
+   "message": "Workflow 'wfInheritedReads' does not conform to DSL workflow rules:\n- The read 'r.toUpperCase' reaches 'toUpperCase', a member the value inherits rather than one of its own fields, which the workflow graph does not read. Call a supported method (`s.toUpperCase()`), or read a field the value's type declares.\n- The read 'data.toString' reaches 'toString', a member the value inherits rather than one of its own fields, which the workflow graph does not read. Call a supported method (`s.toUpperCase()`), or read a field the value's type declares.\n- The read 'data.s.trim' reaches 'trim', a member the value inherits rather than one of its own fields, which the workflow graph does not read. Call a supported method (`s.toUpperCase()`), or read a field the value's type declares.\n- The read 'r['valueOf']' reaches 'valueOf', a member the value inherits rather than one of its own fields, which the workflow graph does not read. Call a supported method (`s.toUpperCase()`), or read a field the value's type declares."
+  },
+  {
+   "level": "critical",
+   "code": "PKU641",
+   "message": "Workflow 'wfInheritedDestructure' does not conform to DSL workflow rules:\n- The destructuring 'const { length, toUpperCase } = await workflow.do('s', 'ra',' reads 'toUpperCase', a member the value inherits rather than one of its own fields, which the workflow graph does not read. Destructure fields the value's type declares, and call a supported method where it is needed (`s.toUpperCase()`).\n- The destructuring 'const { hasOwnProperty: h } = data' reads 'hasOwnProperty', a member the value inherits rather than one of its own fields, which the workflow graph does not read. Destructure fields the value's type declares, and call a supported method where it is needed (`s.toUpperCase()`)."
+  },
+  {
+   "level": "critical",
+   "code": "PKU641",
+   "message": "Workflow 'wfInheritedTypedRefused' does not conform to DSL workflow rules:\n- The read 'data.values.filter' reaches 'filter', a member the value inherits rather than one of its own fields, which the workflow graph does not read. Call a supported method (`s.toUpperCase()`), or read a field the value's type declares.\n- The read 'data.name['toUpperCase']' reaches 'toUpperCase', a member the value inherits rather than one of its own fields, which the workflow graph does not read. Call a supported method (`s.toUpperCase()`), or read a field the value's type declares."
   }
  ]
 }

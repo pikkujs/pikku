@@ -108,7 +108,7 @@ fn is_identifier_name(k: &str) -> bool {
 
 /// The property a binding element reads, or "" for a computed key (Go
 /// `patternKey`).
-fn pattern_key(el: P<Node>) -> String {
+pub(super) fn pattern_key(el: P<Node>) -> String {
     let key = el.as_binding_element().property_name().unwrap_or_else(|| el.name().unwrap());
     if ast::is_identifier(key) || ast::is_string_literal(key) { key.text().to_string() } else { String::new() }
 }
@@ -384,6 +384,8 @@ impl Context<'_> {
             return DslResult::failed(format_validation_errors(&ae));
         }
         let mut steps = ctx.extract_steps(body, false);
+        ctx.validate_input_assignments(body);
+        ctx.validate_builtin_member_reads(body);
         if let Some(guard) = input_guard {
             steps.insert(0, guard);
         }
@@ -772,7 +774,7 @@ impl Dsl<'_, '_> {
     }
 
     /// The declaration an identifier resolves to (Go `declOf`).
-    fn decl_of(&mut self, id: P<Node>) -> Option<P<Node>> {
+    pub(super) fn decl_of(&mut self, id: P<Node>) -> Option<P<Node>> {
         let parent = id.parent();
         let sym = if parent.is_some_and(|p| ast::is_shorthand_property_assignment(p) && p.name() == Some(id)) {
             self.s.checker.get_shorthand_assignment_value_symbol(parent)
@@ -834,6 +836,39 @@ impl Dsl<'_, '_> {
 
     pub(super) fn string_literal(&mut self, n: P<Node>) -> Result<String, &'static str> {
         self.s.extract_string_literal(n).ok_or(ERR_STRING_LITERAL_MESSAGE)
+    }
+
+    /// A string fixed when the workflow compiles: a string literal, or a const
+    /// whose initializer is one (Go `exactString`). `string_literal` also reads
+    /// a template, a concatenation or a let as text.
+    pub(super) fn exact_string(&mut self, n: P<Node>) -> Option<String> {
+        let n = strip(n);
+        if ast::is_string_literal(n) || ast::is_no_substitution_template_literal(n) {
+            return Some(n.text().to_string());
+        }
+        if ast::is_identifier(n) {
+            let decl = self.decl_of(n)?;
+            if ast::is_variable_declaration(decl) && is_const_list(decl.parent()) {
+                return self.exact_string(decl.initializer()?);
+            }
+        }
+        None
+    }
+
+    /// A number fixed when the workflow compiles: a numeric literal, or a const
+    /// whose initializer is one (Go `exactNumber`).
+    pub(super) fn exact_number(&mut self, n: P<Node>) -> Option<f64> {
+        let n = strip(n);
+        if ast::is_numeric_literal(n) {
+            return Some(js_number(n.text()));
+        }
+        if ast::is_identifier(n) {
+            let decl = self.decl_of(n)?;
+            if ast::is_variable_declaration(decl) && is_const_list(decl.parent()) {
+                return self.exact_number(decl.initializer()?);
+            }
+        }
+        None
     }
 
     /// Runs `f` with the copy of the scope a fanout body extracts with.

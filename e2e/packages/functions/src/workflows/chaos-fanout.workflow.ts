@@ -20,8 +20,6 @@ export const chaosFanoutWorkflow = pikkuWorkflowFunc<
     /** Shards whose first attempt stalls this long, so a kill finds them in flight. */
     slowShards?: number[]
     slowShardDelayMs?: number
-    /** Retries granted to each shard, so a poisoned one burns attempts. */
-    shardRetries?: number
   },
   { batchId: string; completed: number; attempts: number[] }
 >({
@@ -48,7 +46,9 @@ export const chaosFanoutWorkflow = pikkuWorkflowFunc<
             failAlways: shard.failAlways,
             echo: `${data.batchId}/${shard.index}`,
           },
-          { retries: data.shardRetries, retryDelay: '1s' }
+          // One retry per shard: a poisoned one burns its attempts, and one a
+          // kill caught in flight runs again as attempt 2.
+          { retries: 1, retryDelay: '1s' }
         )
       )
     )

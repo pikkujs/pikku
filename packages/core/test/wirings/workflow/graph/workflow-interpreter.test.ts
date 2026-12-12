@@ -1095,3 +1095,41 @@ describe('a destructured name reads exactly what the body reads', () => {
     })
   })
 })
+
+describe('what the graph takes as a fixed value is the value the body computes', () => {
+  const same = async (workflow: string, data: unknown) => {
+    const { body, graph } = await runBoth(workflow, data)
+    assert.deepEqual(graph, body)
+    return graph
+  }
+
+  test('an input replaced at the top, then copied into a let and replaced in a branch', async () => {
+    const big = await same('inputReplaced', { orderId: 'o1' })
+    assert.deepEqual((big as any).result, { total: 200, current: 10 })
+    assert.deepEqual(
+      big.calls.map((c) => c[1]),
+      ['Before', 'Replace', 'Recount']
+    )
+  })
+
+  test('sleep durations are their values, and fixed step options reach the wire', async () => {
+    for (const late of [false, true]) {
+      const r = await same('sleepAndOptionsFromValues', {
+        orderId: 'o1',
+        coolOff: 30,
+        late,
+      })
+      assert.deepEqual(r.calls.slice(0, 4), [
+        ['sleep', 'Cool off', '30'],
+        ['sleep', 'Wait', '30s'],
+        ['sleep', 'Pause', late ? '2s' : '1s'],
+        ['sleep', 'Fixed', '5s'],
+      ])
+      assert.deepEqual(r.calls[4]![4], {
+        retries: 2,
+        retryDelay: '5s',
+        compensate: false,
+      })
+    }
+  })
+})

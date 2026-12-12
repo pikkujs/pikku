@@ -268,3 +268,79 @@ export const wfDestructParamPrototype = pikkuWorkflowFunc(async ({}: any, { cons
 export const wfDestructOddKeys = pikkuWorkflowFunc(async ({}: any, { "it's": a, 'line\nbreak': { b } }: any, { workflow }: any) => {
   await workflow.do('s', 'rb', { a, b })
 })
+export const wfApprovalShorthand = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
+  const approvers = data.who
+  const expiry = data.expiry
+  const r = await workflow.approval('ok', { schema: EdgeDecision, approvers, expiry })
+  return r
+})
+export const wfApprovalSpread = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
+  const r = await workflow.approval('ok', { schema: EdgeDecision, approvers: 'any', ...data.opts })
+  return r
+})
+export const wfInputReassignedInIf = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
+  if (data.x) {
+    data = await workflow.do('s0', 'ra', {})
+  }
+  await workflow.do('s', 'rb', { a: data.a })
+})
+export const wfInputReassignedInLoop = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
+  for (const x of data.items) {
+    await workflow.do('s', 'rb', { a: data.a, x })
+    data = await workflow.do('s0', 'ra', {})
+  }
+})
+export const wfInputReassignedInTry = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
+  try {
+    data = await workflow.do('s0', 'ra', {})
+  } catch (e) {
+    await workflow.do('s1', 'rb', {})
+  }
+  await workflow.do('s', 'rb', { a: data.a })
+})
+export const wfRpcNameTemplate = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
+  await workflow.do('s', `rpc${data.kind}`, {})
+  await workflow.sleep('z', '1s')
+})
+export const wfRpcNameLet = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
+  let rpc = 'ra'
+  if (data.b) {
+    rpc = 'rb'
+  }
+  await workflow.do('s', rpc, {})
+  await workflow.sleep('z', '1s')
+})
+export const wfOptionsFromInput = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
+  await workflow.do('s', 'ra', {}, { retries: data.n, retryDelay: `${data.d}s`, description: `d${data.e}` })
+  await workflow.sleep('z', '1s')
+})
+export const wfOptionsShapes = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
+  const retries = 3
+  await workflow.do('s', 'ra', {}, { retries, timeout: 5, ...data.o })
+  await workflow.do('s2', 'ra', {}, data.opts)
+})
+export const wfSleepComputed = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
+  const d = `${data.a}s`
+  await workflow.sleep('z1', `${data.a}s`)
+  await workflow.sleep('z2', d)
+  await workflow.sleep('z3', '1' + data.a)
+  await workflow.sleep('z4', `${workflow.runId}`)
+})
+export const wfInheritedReads = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
+  const r = await workflow.do('s', 'ra', {})
+  await workflow.do('t', 'rb', { u: r.toUpperCase, s: data.toString, m: data.s.trim, k: r['valueOf'] })
+})
+export const wfInheritedDestructure = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
+  const { length, toUpperCase } = await workflow.do('s', 'ra', {})
+  const { hasOwnProperty: h } = data
+  await workflow.do('t', 'rb', { length, u: toUpperCase, h })
+})
+type EdgeTyped = { filter: string; values: number[]; name: string; items: { id: string }[] }
+export const wfInheritedTyped = pikkuWorkflowFunc(async ({}: any, data: EdgeTyped, { workflow }: any) => {
+  const { filter, values } = data
+  await workflow.do('t', 'rb', { filter, values, f: data.filter, n: data.values.length, u: data.name.toUpperCase(), ids: data.items.map((x) => x.id) })
+  await workflow.sleep('z', '1s')
+})
+export const wfInheritedTypedRefused = pikkuWorkflowFunc(async ({}: any, data: EdgeTyped, { workflow }: any) => {
+  await workflow.do('t2', 'rb', { m: data.values.filter, u: data.name['toUpperCase'] })
+})
