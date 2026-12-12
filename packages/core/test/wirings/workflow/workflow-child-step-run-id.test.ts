@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { InMemoryWorkflowService } from '../../../src/wirings/workflow/in-memory-workflow-service.js'
 import { childRunIdForStep } from '../../../src/wirings/workflow/workflow-child-run-id.js'
 import { startQueuedChildStep } from '../../../src/wirings/workflow/workflow-child-step.js'
-import { ChildWorkflowStartedException } from '../../../src/wirings/workflow/graph/graph-runner.js'
+import { ChildWorkflowStartedException } from '../../../src/wirings/workflow/workflow-errors.js'
 import { pikkuState, resetPikkuState } from '../../../src/pikku-state.js'
 
 const silentLogger = { error() {}, info() {}, warn() {}, debug() {} }
