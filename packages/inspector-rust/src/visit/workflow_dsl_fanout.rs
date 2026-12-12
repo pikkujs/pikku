@@ -479,7 +479,7 @@ impl Dsl<'_, '_> {
         if let Some(v) = extract_number_literal(args[1]) {
             return Some(format!("{}ms", crate::jsjson::format_number(v)));
         }
-        self.string_literal(args[1]).ok()
+        self.exact_string(args[1])
     }
 
     pub(super) fn extract_sequential_fanout(&mut self, stmt: P<Node>, reason: &mut String) -> Option<JsObj> {

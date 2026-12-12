@@ -228,6 +228,28 @@ const readProperty = (obj: any, key: unknown): unknown => {
     : undefined
 }
 
+/**
+ * A read along a path: a value's own field, as readProperty reads it. A name
+ * the value only inherits (`toString`, an array's `map`, a string's
+ * `toUpperCase`) is a function in the body and has no value here, so the read
+ * fails rather than answer undefined. The compiler refuses such a read when it
+ * can see the name; this catches one it cannot, a computed key.
+ */
+const readMember = (obj: any, key: unknown): unknown => {
+  const v = readProperty(obj, key)
+  if (
+    v === undefined &&
+    typeof key === 'string' &&
+    !Object.prototype.hasOwnProperty.call(Object(obj), key) &&
+    key in Object(obj)
+  ) {
+    fail(
+      `'${key}' is a member the value inherits, not one of its own fields; a workflow reads only own fields`
+    )
+  }
+  return v
+}
+
 const defineData = (
   target: Record<string, unknown>,
   key: string,
@@ -285,7 +307,7 @@ export const evaluateExpression = (
   }
 
   const readPath = (root: unknown, path: unknown[]): unknown =>
-    path.reduce((acc, key) => readProperty(acc, key), root)
+    path.reduce((acc, key) => readMember(acc, key), root)
 
   const chain = (node: unknown, items: Record<string, unknown>): unknown => {
     if (++steps > MAX_STEPS)
@@ -340,7 +362,7 @@ export const evaluateExpression = (
         if (target === SHORT) return SHORT
         if (op === 'get?' && (target === null || target === undefined))
           return SHORT
-        return readProperty(target, value(args[1], items))
+        return readMember(target, value(args[1], items))
       }
       case '&&': {
         const a = value(args[0], items)

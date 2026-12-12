@@ -84,3 +84,24 @@ export const runIdAndDestructuring = pikkuScenario({
     return { id, runId: scenario.runId }
   },
 })
+
+// What a step calls is fixed when the scenario compiles: a let or a template
+// names the function by its text, so it is refused; a const of a literal is
+// its value.
+const PLACE = 'placeOrder'
+export const fixedTargets = pikkuScenario({
+  func: async (_services: any, data: any, { scenario, virtualUsers }: any) => {
+    await scenario.when('places', PLACE, { sku: data.sku }, { virtualUser: virtualUsers.shopper, retries: data.n })
+    await scenario.then('sees it', 'getOrder', { sku: data.sku }, { virtualUser: virtualUsers.shopper })
+  },
+})
+export const letTarget = pikkuScenario({
+  func: async (_services: any, data: any, { scenario, virtualUsers }: any) => {
+    let step = 'placeOrder'
+    if (data.other) {
+      step = 'getOrder'
+    }
+    await scenario.when('places', step, { sku: data.sku }, { virtualUser: virtualUsers.shopper })
+    await scenario.expectError('fails', `get${data.kind}`, {}, { virtualUser: virtualUsers.shopper })
+  },
+})

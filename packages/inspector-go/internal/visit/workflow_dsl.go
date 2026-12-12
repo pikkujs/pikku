@@ -273,6 +273,40 @@ func (c *dslCtx) stringLiteral(n *ast.Node) (string, error) {
 	return v, nil
 }
 
+// exactString is a string fixed when the workflow compiles: a string literal,
+// or a const whose initializer is one. stringLiteral also reads a template, a
+// concatenation or a let as text, which a graph field taken as it is would
+// hold instead of the value the body computes.
+func (c *dslCtx) exactString(n *ast.Node) (string, bool) {
+	n = specStrip(n)
+	switch {
+	case n == nil:
+	case ast.IsStringLiteral(n), ast.IsNoSubstitutionTemplateLiteral(n):
+		return n.Text(), true
+	case ast.IsIdentifier(n):
+		if decl := c.declOf(n); decl != nil && ast.IsVariableDeclaration(decl) && isConstList(decl.Parent) && decl.Initializer() != nil {
+			return c.exactString(decl.Initializer())
+		}
+	}
+	return "", false
+}
+
+// exactNumber is a number fixed when the workflow compiles: a numeric
+// literal, or a const whose initializer is one.
+func (c *dslCtx) exactNumber(n *ast.Node) (float64, bool) {
+	n = specStrip(n)
+	switch {
+	case n == nil:
+	case ast.IsNumericLiteral(n):
+		return jsNumber(n.Text()), true
+	case ast.IsIdentifier(n):
+		if decl := c.declOf(n); decl != nil && ast.IsVariableDeclaration(decl) && isConstList(decl.Parent) && decl.Initializer() != nil {
+			return c.exactNumber(decl.Initializer())
+		}
+	}
+	return 0, false
+}
+
 type dslResult struct {
 	ok      bool
 	steps   []*jsObj
@@ -378,6 +412,8 @@ func (s *Context) extractDSLWorkflow(funcNode *ast.Node, scenario bool) (res dsl
 		return dslResult{reason: formatValidationErrors(append(ae, spec...))}
 	}
 	steps := ctx.extractSteps(body, false)
+	ctx.validateInputAssignments(body)
+	ctx.validateBuiltinMemberReads(body)
 	if inputGuard != nil {
 		steps = append([]*jsObj{inputGuard}, steps...)
 	}
@@ -1082,6 +1118,12 @@ func (c *dslCtx) extractRpcStep(call *ast.Node, outputVar any) *jsObj {
 		c.claimStepName(call, stepName)
 		var rpcName string
 		rpcName, err = c.stringLiteral(args[1])
+		if err == nil && c.strict {
+			if _, exact := c.exactString(args[1]); !exact {
+				c.addError("The function name '" + utf16Prefix(tsutil.NodeText(args[1]), 60) + "' of step '" + stepName + "' is not a string literal, so the graph would call the function named by its text rather than by its value. Name the function as a literal (workflow.do('" + stepName + "', 'myFunction', ...)), and branch with if/switch to call a different one.")
+				return nil
+			}
+		}
 		if err == nil {
 			var inputs, inputExpr any = jsUndefined, jsUndefined
 			if len(args) >= 3 {
@@ -1100,6 +1142,8 @@ func (c *dslCtx) extractRpcStep(call *ast.Node, outputVar any) *jsObj {
 			var options any = jsUndefined
 			if optionsArg != nil && ast.IsObjectLiteralExpression(optionsArg) {
 				options = c.extractStepOptions(optionsArg)
+			} else if optionsArg != nil && c.strict && !c.scenario {
+				c.addError("The step options '" + utf16Prefix(tsutil.NodeText(optionsArg), 60) + "' of step '" + stepName + "' are not an object literal, so the graph would run the step without them. Write them inline, as in { retries: 3, retryDelay: '1s' }.")
 			}
 			var predicateExpr any = jsUndefined
 			var optionsNode *ast.Node
@@ -1220,7 +1264,13 @@ func (c *dslCtx) extractScenarioStep(call *ast.Node, outputVar any) *jsObj {
 	}
 	c.claimStepName(call, stepName)
 	stepFunc := dynamicScenarioStepTarget
-	if v, err := c.stringLiteral(args[1]); err == nil {
+	if v, ok := c.exactString(args[1]); ok {
+		stepFunc = v
+	} else if v, err := c.stringLiteral(args[1]); err == nil {
+		if c.strict {
+			c.addError("The step function name '" + utf16Prefix(tsutil.NodeText(args[1]), 60) + "' of step '" + stepName + "' is not a string literal, so the graph would call the step function named by its text rather than by its value. Name it as a literal, and branch with if/switch to call a different one.")
+			return nil
+		}
 		stepFunc = v
 	}
 	var inputs, inputExpr any = jsUndefined, jsUndefined
@@ -1272,23 +1322,37 @@ func extractNumberLiteral(n *ast.Node) (float64, bool) {
 	return 0, false
 }
 
+// extractStepOptions reads the options of a step. A workflow's graph holds
+// them as fixed values, so in a workflow body each one must be fixed when it
+// compiles; a scenario's wire call carries its options as an expression.
 func (c *dslCtx) extractStepOptions(obj *ast.Node) any {
 	options := newObj()
+	checked := c.strict && !c.scenario
+	refuse := func(p *ast.Node, why string) {
+		if checked {
+			c.addError("The step option '" + utf16Prefix(tsutil.NodeText(p), 60) + "' " + why)
+		}
+	}
 	for _, p := range obj.Properties() {
 		if !ast.IsPropertyAssignment(p) || !ast.IsIdentifier(p.Name()) {
+			refuse(p, "is not a 'key: value' member, so the graph would run the step without it. Write each option as key: literal, as in { retries: 3 }.")
 			continue
 		}
 		init := p.Initializer()
 		switch p.Name().Text() {
 		case "retries":
-			if v, ok := extractNumberLiteral(init); ok {
+			if v, ok := c.exactNumber(init); ok {
 				options.Set("retries", v)
+			} else {
+				refuse(p, "is not a number literal, so the graph would run the step without it. Write the count as a literal, as in retries: 3.")
 			}
 		case "retryDelay":
-			if ast.IsStringLiteral(init) {
-				options.Set("retryDelay", init.Text())
-			} else if v, ok := extractNumberLiteral(init); ok {
+			if v, ok := c.exactString(init); ok {
 				options.Set("retryDelay", v)
+			} else if v, ok := c.exactNumber(init); ok {
+				options.Set("retryDelay", v)
+			} else {
+				refuse(p, "is not a string or number literal, so the graph would run the step without it. Write the delay as a literal, as in retryDelay: '5s'.")
 			}
 		case "compensate":
 			if init.Kind == ast.KindFalseKeyword {
@@ -1297,9 +1361,16 @@ func (c *dslCtx) extractStepOptions(obj *ast.Node) any {
 				c.addError("compensate on a call site can only be `false`: a step's compensation is declared on the function itself.")
 			}
 		case "description":
-			if v, err := c.stringLiteral(init); err == nil {
+			if v, ok := c.exactString(init); ok {
 				options.Set("description", v)
+			} else if v, err := c.stringLiteral(init); err == nil && !checked {
+				options.Set("description", v)
+			} else {
+				refuse(p, "is not a string literal, so the graph would hold its text rather than its value. Write the description as a literal.")
 			}
+		case "virtualUser":
+		default:
+			refuse(p, "is not a step option, so the graph would run the step without it. The options are retries, retryDelay, description and compensate.")
 		}
 	}
 	if options.DefinedLen() == 0 {
@@ -1322,7 +1393,7 @@ func (c *dslCtx) extractSleepStep(call *ast.Node) *jsObj {
 	var duration any
 	if v, ok := extractNumberLiteral(args[1]); ok {
 		duration = v
-	} else if v, err := c.stringLiteral(args[1]); err == nil {
+	} else if v, ok := c.exactString(args[1]); ok {
 		duration = v
 	} else {
 		return newObj("type", "sleep", "stepName", stepName, "duration", "", "expression", tsutil.NodeText(args[1]), "durationExpr", c.exprTree(args[1]), "stepNameExpr", c.exprTree(args[0]))
@@ -1388,6 +1459,9 @@ func (c *dslCtx) extractApprovalStep(call *ast.Node, outputVar string) *jsObj {
 				continue
 			}
 			if !ast.IsPropertyAssignment(p) && !ast.IsShorthandPropertyAssignment(p) {
+				if c.strict {
+					c.addError("The approval option '" + utf16Prefix(tsutil.NodeText(p), 60) + "' is not a 'key: value' or shorthand member, so the graph would ask for the approval without it. Write each option as key: value.")
+				}
 				continue
 			}
 			nameNode := p.Name()
@@ -1401,10 +1475,10 @@ func (c *dslCtx) extractApprovalStep(call *ast.Node, outputVar string) *jsObj {
 				}
 				continue
 			}
-			if !ast.IsPropertyAssignment(p) {
-				continue
+			init := nameNode
+			if ast.IsPropertyAssignment(p) {
+				init = p.Initializer()
 			}
-			init := p.Initializer()
 			switch key {
 			case "schema":
 				hasSchema = true
@@ -2147,10 +2221,7 @@ func (c *dslCtx) sleepTimeBetween(stmt *ast.Node) (string, bool) {
 	if v, ok := extractNumberLiteral(args[1]); ok {
 		return string(jsjson.MustMarshal(v)) + "ms", true
 	}
-	if v, err := c.stringLiteral(args[1]); err == nil {
-		return v, true
-	}
-	return "", false
+	return c.exactString(args[1])
 }
 
 func (c *dslCtx) extractSequentialFanout(stmt *ast.Node, reason *string) *jsObj {

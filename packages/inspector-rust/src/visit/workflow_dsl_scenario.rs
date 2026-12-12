@@ -341,9 +341,9 @@ impl Dsl<'_, '_> {
         if args.len() <= i {
             return None;
         }
-        match self.string_literal(args[i]) {
-            Ok(v) => Some(v),
-            Err(_) => {
+        match self.exact_string(args[i]) {
+            Some(v) => Some(v),
+            None => {
                 self.add_error(format!("The {what} of '{}' must be a string literal.", spec_text(call)));
                 None
             }

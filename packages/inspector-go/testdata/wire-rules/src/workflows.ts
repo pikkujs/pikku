@@ -11,7 +11,7 @@ export const stepNames = pikkuWorkflowFunc<{ name: string }, void>({
   },
 })
 
-// A template name reads as a literal to the DSL extractor but names nothing.
+// A template name is not the name of a function: the DSL refuses it (PKU641).
 export const templateStep = pikkuWorkflowFunc<{ name: string }, void>({
   func: async (_services, data, { workflow }) => {
     await workflow.do('Template', `prefix:${data.name}`, {})

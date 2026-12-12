@@ -231,9 +231,16 @@ export const runCompiledWorkflow = async (
     if (node.flow === 'wireCall') return callWire(node, item)
     const input =
       node.inputExpr !== undefined ? ev(node.inputExpr, item) : undefined
-    const options = node.options
-      ? { retries: node.options.retries, retryDelay: node.options.retryDelay }
-      : undefined
+    const options =
+      node.options || node.compensate === false
+        ? {
+            retries: node.options?.retries,
+            retryDelay: node.options?.retryDelay,
+            ...(node.compensate === false
+              ? { compensate: false as const }
+              : {}),
+          }
+        : undefined
     return wire.do(
       name(node, item, node.stepName),
       node.rpcName,

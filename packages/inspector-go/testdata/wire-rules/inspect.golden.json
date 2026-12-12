@@ -779,34 +779,11 @@
       "files": []
     },
     "queueWorkers": {
-      "meta": {
-        "wf-orchestrator-template-step": {
-          "name": "wf-orchestrator-template-step",
-          "pikkuFuncId": "pikkuWorkflowOrchestrator:templateStep"
-        }
-      },
+      "meta": {},
       "files": []
     },
     "workflows": {
-      "meta": {
-        "templateStep": {
-          "pikkuFuncId": "templateStep",
-          "name": "templateStep",
-          "steps": [
-            {
-              "type": "rpc",
-              "stepName": "Template",
-              "stepNameExpr": "Template",
-              "rpcName": "prefix:${data.name}",
-              "inputExpr": [
-                "obj"
-              ]
-            }
-          ],
-          "expose": null,
-          "auth": null
-        }
-      },
+      "meta": {},
       "files": [
         [
           "stepNames",
@@ -823,35 +800,7 @@
           }
         ]
       ],
-      "graphMeta": {
-        "templateStep": {
-          "name": "templateStep",
-          "pikkuFuncId": "templateStep",
-          "source": "dsl",
-          "nodes": {
-            "Template": {
-              "nodeId": "Template",
-              "rpcName": "prefix:${data.name}",
-              "stepName": "Template",
-              "stepNameExpr": "Template",
-              "inputExpr": [
-                "obj"
-              ],
-              "stepHash": "3c8938774eb8"
-            }
-          },
-          "entryNodeIds": [
-            "Template"
-          ],
-          "graphHash": "0f2e863c4b6c",
-          "deterministic": true,
-          "plannedSteps": [
-            {
-              "stepName": "Template"
-            }
-          ]
-        }
-      },
+      "graphMeta": {},
       "graphFiles": [],
       "featureFiles": [],
       "invokedWorkflows": [
@@ -1153,12 +1102,7 @@
       "global": []
     },
     "serviceAggregation": {
-      "requiredServices": [
-        "workflowService",
-        "workflowRunService",
-        "schedulerService",
-        "queueService"
-      ],
+      "requiredServices": [],
       "usedFunctions": [],
       "usedMiddleware": [],
       "usedPermissions": [],
@@ -1334,8 +1278,8 @@
     },
     {
       "level": "critical",
-      "code": "PKU943",
-      "message": "• Workflow 'templateStep' calls workflow.do(`prefix:${data.name}`) with an rpc name the inspector cannot read. The step would be missing from the workflow graph, so it cannot be replayed, migrated or found by `pikku graph`. Use a string literal or a const of one."
+      "code": "PKU641",
+      "message": "Workflow 'templateStep' does not conform to DSL workflow rules:\n- The function name '`prefix:${data.name}`' of step 'Template' is not a string literal, so the graph would call the function named by its text rather than by its value. Name the function as a literal (workflow.do('Template', 'myFunction', ...)), and branch with if/switch to call a different one."
     },
     {
       "level": "critical",
@@ -1428,11 +1372,6 @@
       "message": "• localForwards passes wire.rpc to helper() — a wire stays bound to the function. What the callee does with it is invisible to the inspector (gates, wiring, rpc and workflow edges), so nothing can check it. Make the call in the handler itself, or pass plain data."
     },
     {
-      "level": "warn",
-      "code": "PKU644",
-      "message": "Workflow 'templateStep' (<fixture>/src/workflows.ts) runs a single RPC step and never sleeps, suspends or fans out, so it buys nothing a workflow is for. Call the function directly, or enqueue it on a queue worker if it must survive a restart."
-    },
-    {
       "level": "critical",
       "code": "PKU944",
       "message": "• goodNames invokes 'billing:charge', but no function, workflow or wired addon function has that name. The call would fail at run time. Fix the name, or wire the addon that provides it."
@@ -1475,6 +1414,6 @@
   ],
   "validationPass": {
     "start": 20,
-    "end": 29
+    "end": 28
   }
 }

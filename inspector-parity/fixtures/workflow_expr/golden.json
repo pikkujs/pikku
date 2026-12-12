@@ -7937,6 +7937,280 @@
       ]
      }
     ]
+   },
+   "inputReplaced": {
+    "pikkuFuncId": "inputReplaced",
+    "name": "inputReplaced",
+    "steps": [
+     {
+      "type": "rpc",
+      "stepName": "Before",
+      "stepNameExpr": "Before",
+      "rpcName": "emailSend",
+      "inputs": {
+       "to": {
+        "from": "input",
+        "path": "orderId"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        [
+         "data",
+         "orderId"
+        ]
+       ]
+      ]
+     },
+     {
+      "type": "rpc",
+      "stepName": "Replace",
+      "stepNameExpr": "Replace",
+      "rpcName": "orderGet",
+      "outputVar": "data",
+      "inputs": {
+       "orderId": {
+        "from": "input",
+        "path": "orderId"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "orderId",
+        [
+         "data",
+         "orderId"
+        ]
+       ]
+      ]
+     },
+     {
+      "type": "set",
+      "variable": "current",
+      "expression": "data",
+      "expr": [
+       "step",
+       "data"
+      ]
+     },
+     {
+      "type": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "current.total > 100"
+        },
+        "conditionExpr": [
+         ">",
+         [
+          "state",
+          "current",
+          "total"
+         ],
+         100
+        ],
+        "steps": [
+         {
+          "type": "rpc",
+          "stepName": "Recount",
+          "stepNameExpr": "Recount",
+          "rpcName": "count",
+          "inputExpr": [
+           "obj"
+          ],
+          "outputState": "current"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "return",
+      "outputs": {
+       "total": {
+        "from": "outputVar",
+        "name": "data",
+        "path": "total"
+       },
+       "current": {
+        "from": "stateVar",
+        "name": "current"
+       }
+      },
+      "outputExpr": [
+       "obj",
+       [
+        "total",
+        [
+         "step",
+         "data",
+         "total"
+        ]
+       ],
+       [
+        "current",
+        [
+         "state",
+         "current"
+        ]
+       ]
+      ]
+     }
+    ]
+   },
+   "sleepAndOptionsFromValues": {
+    "pikkuFuncId": "sleepAndOptionsFromValues",
+    "name": "sleepAndOptionsFromValues",
+    "steps": [
+     {
+      "type": "set",
+      "variable": "wait",
+      "expression": "`${data.coolOff}s`",
+      "expr": [
+       "tpl",
+       "",
+       [
+        "data",
+        "coolOff"
+       ],
+       "s"
+      ]
+     },
+     {
+      "type": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "data.late"
+        },
+        "conditionExpr": [
+         "data",
+         "late"
+        ],
+        "steps": [
+         {
+          "type": "set",
+          "variable": "pause",
+          "value": "2s",
+          "expr": "2s"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "sleep",
+      "stepName": "Cool off",
+      "duration": "",
+      "expression": "`${data.coolOff}`",
+      "durationExpr": [
+       "tpl",
+       "",
+       [
+        "data",
+        "coolOff"
+       ],
+       ""
+      ],
+      "stepNameExpr": "Cool off"
+     },
+     {
+      "type": "sleep",
+      "stepName": "Wait",
+      "duration": "",
+      "expression": "wait",
+      "durationExpr": [
+       "state",
+       "wait"
+      ],
+      "stepNameExpr": "Wait"
+     },
+     {
+      "type": "sleep",
+      "stepName": "Pause",
+      "duration": "",
+      "expression": "pause",
+      "durationExpr": [
+       "state",
+       "pause"
+      ],
+      "stepNameExpr": "Pause"
+     },
+     {
+      "type": "sleep",
+      "stepName": "Fixed",
+      "duration": "5s",
+      "stepNameExpr": "Fixed"
+     },
+     {
+      "type": "rpc",
+      "stepName": "Notify",
+      "stepNameExpr": "Notify",
+      "rpcName": "emailSend",
+      "inputs": {
+       "to": {
+        "from": "input",
+        "path": "orderId"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        [
+         "data",
+         "orderId"
+        ]
+       ]
+      ],
+      "options": {
+       "retries": 2,
+       "retryDelay": "5s",
+       "compensate": false
+      }
+     },
+     {
+      "type": "return",
+      "outputs": {
+       "wait": {
+        "from": "stateVar",
+        "name": "wait"
+       },
+       "pause": {
+        "from": "stateVar",
+        "name": "pause"
+       }
+      },
+      "outputExpr": [
+       "obj",
+       [
+        "wait",
+        [
+         "state",
+         "wait"
+        ]
+       ],
+       [
+        "pause",
+        [
+         "state",
+         "pause"
+        ]
+       ]
+      ]
+     }
+    ],
+    "context": {
+     "pause": {
+      "type": "string",
+      "default": "1s"
+     }
+    }
    }
   },
   "files": [
@@ -8351,6 +8625,20 @@
     {
      "path": "<root>/wf.ts",
      "exportedName": "destructureThrowsFirst"
+    }
+   ],
+   [
+    "inputReplaced",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "inputReplaced"
+    }
+   ],
+   [
+    "sleepAndOptionsFromValues",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "sleepAndOptionsFromValues"
     }
    ]
   ],
@@ -17233,6 +17521,346 @@
      },
      {
       "stepName": "After step"
+     }
+    ]
+   },
+   "inputReplaced": {
+    "name": "inputReplaced",
+    "pikkuFuncId": "inputReplaced",
+    "source": "dsl",
+    "nodes": {
+     "Before": {
+      "nodeId": "Before",
+      "rpcName": "emailSend",
+      "stepName": "Before",
+      "stepNameExpr": "Before",
+      "next": "Replace",
+      "input": {
+       "to": {
+        "$ref": "trigger",
+        "path": "orderId"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        [
+         "data",
+         "orderId"
+        ]
+       ]
+      ],
+      "stepHash": "c19f75585ade"
+     },
+     "Replace": {
+      "nodeId": "Replace",
+      "rpcName": "orderGet",
+      "stepName": "Replace",
+      "stepNameExpr": "Replace",
+      "next": "step_2",
+      "input": {
+       "orderId": {
+        "$ref": "trigger",
+        "path": "orderId"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "orderId",
+        [
+         "data",
+         "orderId"
+        ]
+       ]
+      ],
+      "outputVar": "data",
+      "stepHash": "447541c54764"
+     },
+     "step_2": {
+      "nodeId": "step_2",
+      "flow": "set",
+      "variable": "current",
+      "expression": "data",
+      "expr": [
+       "step",
+       "data"
+      ],
+      "next": "step_3"
+     },
+     "step_3": {
+      "nodeId": "step_3",
+      "flow": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "current.total > 100"
+        },
+        "conditionExpr": [
+         ">",
+         [
+          "state",
+          "current",
+          "total"
+         ],
+         100
+        ],
+        "entry": "Recount"
+       }
+      ],
+      "next": "step_4"
+     },
+     "Recount": {
+      "nodeId": "Recount",
+      "rpcName": "count",
+      "stepName": "Recount",
+      "stepNameExpr": "Recount",
+      "next": "step_4",
+      "inputExpr": [
+       "obj"
+      ],
+      "outputState": "current",
+      "stepHash": "ae23c6e7a61a"
+     },
+     "step_4": {
+      "nodeId": "step_4",
+      "flow": "return",
+      "outputs": {
+       "total": {
+        "from": "outputVar",
+        "name": "data",
+        "path": "total"
+       },
+       "current": {
+        "from": "stateVar",
+        "name": "current"
+       }
+      },
+      "outputExpr": [
+       "obj",
+       [
+        "total",
+        [
+         "step",
+         "data",
+         "total"
+        ]
+       ],
+       [
+        "current",
+        [
+         "state",
+         "current"
+        ]
+       ]
+      ]
+     }
+    },
+    "entryNodeIds": [
+     "Before"
+    ],
+    "graphHash": "218bebe3f16c",
+    "deterministic": false,
+    "plannedSteps": [
+     {
+      "stepName": "Before"
+     },
+     {
+      "stepName": "Replace"
+     },
+     {
+      "stepName": "Recount"
+     }
+    ]
+   },
+   "sleepAndOptionsFromValues": {
+    "name": "sleepAndOptionsFromValues",
+    "pikkuFuncId": "sleepAndOptionsFromValues",
+    "source": "dsl",
+    "context": {
+     "pause": {
+      "type": "string",
+      "default": "1s"
+     }
+    },
+    "nodes": {
+     "step_0": {
+      "nodeId": "step_0",
+      "flow": "set",
+      "variable": "wait",
+      "expression": "`${data.coolOff}s`",
+      "expr": [
+       "tpl",
+       "",
+       [
+        "data",
+        "coolOff"
+       ],
+       "s"
+      ],
+      "next": "step_1"
+     },
+     "step_1": {
+      "nodeId": "step_1",
+      "flow": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "data.late"
+        },
+        "conditionExpr": [
+         "data",
+         "late"
+        ],
+        "entry": "step_1_branch0_0"
+       }
+      ],
+      "next": "Cool off"
+     },
+     "step_1_branch0_0": {
+      "nodeId": "step_1_branch0_0",
+      "flow": "set",
+      "variable": "pause",
+      "value": "2s",
+      "expr": "2s",
+      "next": "Cool off"
+     },
+     "Cool off": {
+      "nodeId": "Cool off",
+      "flow": "sleep",
+      "stepName": "Cool off",
+      "duration": "",
+      "expression": "`${data.coolOff}`",
+      "durationExpr": [
+       "tpl",
+       "",
+       [
+        "data",
+        "coolOff"
+       ],
+       ""
+      ],
+      "stepNameExpr": "Cool off",
+      "next": "Wait"
+     },
+     "Wait": {
+      "nodeId": "Wait",
+      "flow": "sleep",
+      "stepName": "Wait",
+      "duration": "",
+      "expression": "wait",
+      "durationExpr": [
+       "state",
+       "wait"
+      ],
+      "stepNameExpr": "Wait",
+      "next": "Pause"
+     },
+     "Pause": {
+      "nodeId": "Pause",
+      "flow": "sleep",
+      "stepName": "Pause",
+      "duration": "",
+      "expression": "pause",
+      "durationExpr": [
+       "state",
+       "pause"
+      ],
+      "stepNameExpr": "Pause",
+      "next": "Fixed"
+     },
+     "Fixed": {
+      "nodeId": "Fixed",
+      "flow": "sleep",
+      "stepName": "Fixed",
+      "duration": "5s",
+      "stepNameExpr": "Fixed",
+      "next": "Notify"
+     },
+     "Notify": {
+      "nodeId": "Notify",
+      "rpcName": "emailSend",
+      "stepName": "Notify",
+      "stepNameExpr": "Notify",
+      "next": "step_7",
+      "input": {
+       "to": {
+        "$ref": "trigger",
+        "path": "orderId"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        [
+         "data",
+         "orderId"
+        ]
+       ]
+      ],
+      "options": {
+       "retries": 2,
+       "retryDelay": "5s"
+      },
+      "compensate": false,
+      "stepHash": "2e067d1bd7d7"
+     },
+     "step_7": {
+      "nodeId": "step_7",
+      "flow": "return",
+      "outputs": {
+       "wait": {
+        "from": "stateVar",
+        "name": "wait"
+       },
+       "pause": {
+        "from": "stateVar",
+        "name": "pause"
+       }
+      },
+      "outputExpr": [
+       "obj",
+       [
+        "wait",
+        [
+         "state",
+         "wait"
+        ]
+       ],
+       [
+        "pause",
+        [
+         "state",
+         "pause"
+        ]
+       ]
+      ]
+     }
+    },
+    "entryNodeIds": [
+     "step_0"
+    ],
+    "graphHash": "cedbb184af4f",
+    "deterministic": false,
+    "plannedSteps": [
+     {
+      "stepName": "Cool off"
+     },
+     {
+      "stepName": "Wait"
+     },
+     {
+      "stepName": "Pause"
+     },
+     {
+      "stepName": "Fixed"
+     },
+     {
+      "stepName": "Notify"
      }
     ]
    }

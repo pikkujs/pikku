@@ -1400,6 +1400,125 @@
      "then",
      "when"
     ]
+   },
+   "fixedTargets": {
+    "pikkuFuncId": "fixedTargets",
+    "name": "fixedTargets",
+    "steps": [
+     {
+      "type": "scenarioStep",
+      "stepName": "places",
+      "stepNameExpr": "places",
+      "stepFunc": "placeOrder",
+      "phase": "when",
+      "inputs": {
+       "sku": {
+        "from": "input",
+        "path": "sku"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "sku",
+        [
+         "data",
+         "sku"
+        ]
+       ]
+      ],
+      "virtualUser": "shopper",
+      "wireCall": {
+       "method": "when",
+       "args": [
+        "places",
+        "placeOrder",
+        [
+         "obj",
+         [
+          "sku",
+          [
+           "data",
+           "sku"
+          ]
+         ]
+        ]
+       ],
+       "options": [
+        "obj",
+        [
+         "virtualUser",
+         "shopper"
+        ],
+        [
+         "retries",
+         [
+          "data",
+          "n"
+         ]
+        ]
+       ]
+      }
+     },
+     {
+      "type": "scenarioStep",
+      "stepName": "sees it",
+      "stepNameExpr": "sees it",
+      "stepFunc": "getOrder",
+      "phase": "then",
+      "inputs": {
+       "sku": {
+        "from": "input",
+        "path": "sku"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "sku",
+        [
+         "data",
+         "sku"
+        ]
+       ]
+      ],
+      "virtualUser": "shopper",
+      "wireCall": {
+       "method": "then",
+       "args": [
+        "sees it",
+        "getOrder",
+        [
+         "obj",
+         [
+          "sku",
+          [
+           "data",
+           "sku"
+          ]
+         ]
+        ]
+       ],
+       "options": [
+        "obj",
+        [
+         "virtualUser",
+         "shopper"
+        ]
+       ]
+      }
+     }
+    ],
+    "expose": null,
+    "auth": null,
+    "scenario": true,
+    "virtualUsers": [
+     "shopper"
+    ],
+    "wireMethods": [
+     "then",
+     "when"
+    ]
    }
   },
   "files": [
@@ -1443,6 +1562,20 @@
     {
      "path": "<root>/wf.ts",
      "exportedName": "runIdAndDestructuring"
+    }
+   ],
+   [
+    "fixedTargets",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "fixedTargets"
+    }
+   ],
+   [
+    "letTarget",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "letTarget"
     }
    ]
   ],
@@ -2584,6 +2717,87 @@
      "step_0"
     ],
     "graphHash": "08a2af03ffd2"
+   },
+   "fixedTargets": {
+    "name": "fixedTargets",
+    "pikkuFuncId": "fixedTargets",
+    "source": "scenario",
+    "scenario": true,
+    "virtualUsers": [
+     "shopper"
+    ],
+    "wireMethods": [
+     "then",
+     "when"
+    ],
+    "nodes": {
+     "places": {
+      "nodeId": "places",
+      "flow": "wireCall",
+      "method": "when",
+      "stepName": "places",
+      "args": [
+       "places",
+       "placeOrder",
+       [
+        "obj",
+        [
+         "sku",
+         [
+          "data",
+          "sku"
+         ]
+        ]
+       ]
+      ],
+      "options": [
+       "obj",
+       [
+        "virtualUser",
+        "shopper"
+       ],
+       [
+        "retries",
+        [
+         "data",
+         "n"
+        ]
+       ]
+      ],
+      "next": "sees it"
+     },
+     "sees it": {
+      "nodeId": "sees it",
+      "flow": "wireCall",
+      "method": "then",
+      "stepName": "sees it",
+      "args": [
+       "sees it",
+       "getOrder",
+       [
+        "obj",
+        [
+         "sku",
+         [
+          "data",
+          "sku"
+         ]
+        ]
+       ]
+      ],
+      "options": [
+       "obj",
+       [
+        "virtualUser",
+        "shopper"
+       ]
+      ]
+     }
+    },
+    "entryNodeIds": [
+     "places"
+    ],
+    "graphHash": "5a301dc159b0"
    }
   },
   "graphFiles": [],
@@ -2601,5 +2815,11 @@
   "startRun",
   "getRun"
  ],
- "diagnostics": []
+ "diagnostics": [
+  {
+   "level": "critical",
+   "code": "PKU679",
+   "message": "Scenario 'letTarget' could not be compiled to a graph, so it cannot run:\n- The step function name 'step' of step 'places' is not a string literal, so the graph would call the step function named by its text rather than by its value. Name it as a literal, and branch with if/switch to call a different one.\n- The RPC name of 'scenario.expectError('fails', `get${data.kind}`, {}, { virtu' must be a string literal."
+  }
+ ]
 }

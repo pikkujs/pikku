@@ -257,7 +257,6 @@ fn wire_rules_diagnostics() {
     ] {
         want.push(format!("PKU942 \u{2022} {f} passes {w} to {c}(){tail}"));
     }
-    want.push("PKU943 \u{2022} Workflow 'templateStep' calls workflow.do(`prefix:${data.name}`) with an rpc name the inspector cannot read. The step would be missing from the workflow graph, so it cannot be replayed, migrated or found by `pikku graph`. Use a string literal or a const of one.".to_string());
     want.sort();
     assert_eq!(got, want);
 }

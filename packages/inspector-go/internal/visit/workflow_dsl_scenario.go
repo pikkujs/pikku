@@ -320,8 +320,8 @@ func (c *dslCtx) scenarioStringArg(call *ast.Node, i int, what string) (string, 
 	if len(args) <= i {
 		return "", false
 	}
-	v, err := c.stringLiteral(args[i])
-	if err != nil {
+	v, ok := c.exactString(args[i])
+	if !ok {
 		c.addError("The " + what + " of '" + specText(call) + "' must be a string literal.")
 		return "", false
 	}

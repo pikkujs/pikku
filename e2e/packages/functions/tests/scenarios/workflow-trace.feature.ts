@@ -89,7 +89,7 @@ export const fanoutTraceScenario = pikkuScenario<void, { completed: true }>({
       'startsWorkflow',
       {
         workflowName: 'chaosFanoutWorkflow',
-        input: { batchId, shards: 4, poisonShard: 2, shardRetries: 1 },
+        input: { batchId, shards: 4, poisonShard: 2 },
       }
     )
     await scenario.then('the run ends', 'awaitsWorkflowRun', {
