@@ -1046,7 +1046,8 @@
         "d-e"
        ]
       },
-      "onError": "c",
+      "recover": "c",
+      "compensate": false,
       "retries": 3,
       "retryDelay": "1s",
       "notes": "hi",
@@ -1128,7 +1129,7 @@
     "entryNodeIds": [
      "a"
     ],
-    "graphHash": "0ef06ac8e81b"
+    "graphHash": "7df63d523210"
    },
    "wfA": {
     "name": "wfA",

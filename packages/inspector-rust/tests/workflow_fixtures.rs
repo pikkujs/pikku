@@ -380,6 +380,11 @@ fn workflow_edge_fixture_matches_go() {
     workflow_fixture_matches_go("workflow_edge");
 }
 
+#[test]
+fn workflow_recover_fixture_matches_go() {
+    workflow_fixture_matches_go("workflow_recover");
+}
+
 /// The closed whitelist: every PKU641 message of the spec validator.
 #[test]
 fn workflow_spec_fixture_matches_go() {
