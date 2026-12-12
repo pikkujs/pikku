@@ -12,11 +12,11 @@ const ERROR_EDITORIAL: Partial<
   [ErrorCode.INVALID_DSL_WORKFLOW]: {
     meaning:
       'A `pikkuWorkflowFunc` body is read statically into a step graph, and this one has a shape the reader cannot follow. The diagnostic quotes the rule it broke. "Could not determine input parameter name" means the second parameter is destructured.',
-    fix: 'Take the input as a plain name (`data`), not `{ orderId }`, and read `data.orderId` in the body. Declare `const`/`let` at the top level of the body and assign inside the block. Bind a step result to one name and read its properties, rather than destructuring it. Replace try/catch around steps with `compensate` on the function, and `while`/`for` with `for..of`. Give `workflow.approval` a literal or template string as its reason. Await every workflow call. Do not move to `pikkuWorkflowComplexFunc` to escape this: it gives up the step graph.',
+    fix: 'Take the input as a plain name (`data`), not `{ orderId }`, and read `data.orderId` in the body. Declare `const`/`let` at the top level of the body and assign inside the block. Bind a step result to one name and read its properties, rather than destructuring it. Replace try/catch around steps with `compensate` on the function, and `while`/`for` with `for..of`. Give `workflow.approval` a literal or template string as its reason. Await every workflow call. Move work the graph cannot hold into a pikku function and call it as a step.',
   },
   [ErrorCode.SINGLE_STEP_WORKFLOW]: {
     meaning:
-      'The workflow runs at most one RPC step and never sleeps, suspends, waits at an approval or fans out, so it buys nothing a workflow is for. A complex workflow (`pikkuWorkflowComplexFunc`, such as a harness run) is not reported: its inline steps are not in its graph.',
+      'The workflow runs at most one RPC step and never sleeps, suspends, waits at an approval or fans out, so it buys nothing a workflow is for.',
     fix: 'Call the function directly, or enqueue it on a queue worker if it must survive a restart.',
   },
   [ErrorCode.DISABLED_FUNCTION_REFERENCED]: {

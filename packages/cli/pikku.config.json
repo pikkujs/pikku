@@ -22,9 +22,6 @@
     "../inspector/src": "@pikku/inspector"
   },
   "schemasFromTypes": ["PikkuCLIConfig"],
-  "allow": {
-    "complexWorkflows": true
-  },
   "schema": {
     "supportsImportAttributes": true
   },

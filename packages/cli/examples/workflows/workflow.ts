@@ -1,6 +1,6 @@
 //~ name: workflow
 //~ title: Durable multi-step workflow (pikkuWorkflowFunc DSL + parallel fan-out + cron start)
-//~ when: The app needs a background multi-step process — daily digest, onboarding sequence, status rollup. This IS the canonical shape. The DSL supports if/else, for..of, and Promise.all(array.map()) — fan out per item with workflow.do named steps (parallel + durable). NEVER pikkuWorkflowComplexFunc / pikkuWorkflowGraph (approval-gated escape hatches). PKU641 = a const/let DECLARED inside a block (hoist the declaration to the top of the body and assign in the block), or a construct the graph cannot show: forEach, reduce, a bare map, a ternary (use if/else), a Promise.all(map) that is not a flat list of workflow.do steps.
+//~ when: The app needs a background multi-step process — daily digest, onboarding sequence, status rollup. This IS the canonical shape. The DSL supports if/else, for..of, and Promise.all(array.map()) — fan out per item with workflow.do named steps (parallel + durable). NEVER pikkuWorkflowGraph (an approval-gated escape hatch). PKU641 = a const/let DECLARED inside a block (hoist the declaration to the top of the body and assign in the block), or a construct the graph cannot show: forEach, reduce, a bare map, a ternary (use if/else), a Promise.all(map) that is not a flat list of workflow.do steps.
 //~ entity: digest
 //~ steps:
 //~ The email needs a `packages/emails` package; the pikku-emails skill shows how to set one up.
