@@ -1659,7 +1659,11 @@ func (c *dslCtx) extractReturn(stmt *ast.Node) *jsObj {
 			if isInlineDoCall(call) {
 				return c.extractInlineStep(call)
 			}
-			return c.extractRpcStep(call, jsUndefined)
+			step := c.extractRpcStep(call, jsUndefined)
+			if step != nil {
+				step.Set("returns", true)
+			}
+			return step
 		}
 		if isWorkflowSleepCall(call) {
 			return c.extractSleepStep(call)

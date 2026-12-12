@@ -303,3 +303,13 @@ export const bound = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: 
 		`"inputExpr":["obj",["results",["step","results"]],["all",["step","all"]]]`,
 	)
 }
+
+func TestDSLWorkflowReturnedStepKeepsItsResult(t *testing.T) {
+	res := runWorkflowProject(t, `
+export const passOn = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
+  await workflow.do('first', 'rpcA', data)
+  return await workflow.do('last', 'rpcB', data)
+})
+`, false)
+	wantAll(t, workflowMeta(t, res, "passOn"), `"stepName":"last"`, `"returns":true`)
+}

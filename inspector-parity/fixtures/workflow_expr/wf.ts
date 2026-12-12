@@ -158,3 +158,10 @@ export const parallelArms = pikkuWorkflowFunc(
     return { handled }
   }
 )
+
+export const returnsStep = pikkuWorkflowFunc(
+  async ({}: any, data: any, { workflow }: any) => {
+    await workflow.do('Probe', 'probe', data)
+    return await workflow.do('Confirm', 'probe', data)
+  }
+)

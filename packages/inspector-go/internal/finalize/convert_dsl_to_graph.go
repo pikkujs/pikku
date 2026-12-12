@@ -137,6 +137,9 @@ func convertStepToNode(step *Object, index int, steps []*Object, prefix string) 
 		if Truthy(step.Get("expectEventually")) {
 			node.Set("expectEventually", true)
 		}
+		if Truthy(step.Get("returns")) {
+			node.Set("returns", true)
+		}
 		convertInputs(node, step)
 		convertInputExpr(node, step)
 		if Truthy(step.Get("outputVar")) {

@@ -555,6 +555,19 @@ describe('a parallel loop whose body picks its step', () => {
   })
 })
 
+describe('a returned step', () => {
+  test('`return await workflow.do(...)` makes that step result the workflow output', async () => {
+    const { wire } = recordingWire()
+    wire.do = async (name: string) => ({ from: name })
+    const nodes = {
+      a: { nodeId: 'a', rpcName: 'probe', stepNameExpr: 'Probe', inputExpr: ['data'], next: 'b' },
+      b: { nodeId: 'b', rpcName: 'probe', stepNameExpr: 'Confirm', inputExpr: ['data'], returns: true },
+    }
+    const result = await runCompiledWorkflow({ name: 'passOn', nodes, entryNodeIds: ['a'] }, {}, wire)
+    assert.deepEqual(result, { from: 'Confirm' })
+  })
+})
+
 describe('the interpreter refuses what it cannot run', () => {
   test('a graph with no nodes', async () => {
     await assert.rejects(

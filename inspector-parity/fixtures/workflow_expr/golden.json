@@ -1514,6 +1514,34 @@
      }
     },
     "dsl": true
+   },
+   "returnsStep": {
+    "pikkuFuncId": "returnsStep",
+    "name": "returnsStep",
+    "steps": [
+     {
+      "type": "rpc",
+      "stepName": "Probe",
+      "stepNameExpr": "Probe",
+      "rpcName": "probe",
+      "inputs": "passthrough",
+      "inputExpr": [
+       "data"
+      ]
+     },
+     {
+      "type": "rpc",
+      "stepName": "Confirm",
+      "stepNameExpr": "Confirm",
+      "rpcName": "probe",
+      "inputs": "passthrough",
+      "inputExpr": [
+       "data"
+      ],
+      "returns": true
+     }
+    ],
+    "dsl": true
    }
   },
   "files": [
@@ -1550,6 +1578,13 @@
     {
      "path": "<root>/wf.ts",
      "exportedName": "parallelArms"
+    }
+   ],
+   [
+    "returnsStep",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "returnsStep"
     }
    ]
   ],
@@ -3166,6 +3201,58 @@
     ],
     "graphHash": "240c7340c24e",
     "deterministic": false
+   },
+   "returnsStep": {
+    "name": "returnsStep",
+    "pikkuFuncId": "returnsStep",
+    "source": "dsl",
+    "nodes": {
+     "Probe": {
+      "nodeId": "Probe",
+      "rpcName": "probe",
+      "stepName": "Probe",
+      "stepNameExpr": "Probe",
+      "next": "Confirm",
+      "input": {
+       "$passthrough": {
+        "$ref": "trigger"
+       }
+      },
+      "inputExpr": [
+       "data"
+      ],
+      "stepHash": "e1e01980c9aa"
+     },
+     "Confirm": {
+      "nodeId": "Confirm",
+      "rpcName": "probe",
+      "stepName": "Confirm",
+      "stepNameExpr": "Confirm",
+      "returns": true,
+      "input": {
+       "$passthrough": {
+        "$ref": "trigger"
+       }
+      },
+      "inputExpr": [
+       "data"
+      ],
+      "stepHash": "23d7b5d9382e"
+     }
+    },
+    "entryNodeIds": [
+     "Probe"
+    ],
+    "graphHash": "1ed363afc9e3",
+    "deterministic": true,
+    "plannedSteps": [
+     {
+      "stepName": "Probe"
+     },
+     {
+      "stepName": "Confirm"
+     }
+    ]
    }
   },
   "graphFiles": [],
@@ -3177,7 +3264,8 @@
   "inventoryRelease",
   "paymentRefund",
   "emailSend",
-  "checkBuildHostCapacity"
+  "checkBuildHostCapacity",
+  "probe"
  ],
  "diagnostics": []
 }

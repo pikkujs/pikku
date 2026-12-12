@@ -1007,7 +1007,9 @@ impl Dsl<'_, '_> {
                 if is_inline_do_call(call) {
                     return self.extract_inline_step(call);
                 }
-                return self.extract_rpc_step(call, Js::Undef);
+                let mut step = self.extract_rpc_step(call, Js::Undef)?;
+                step.set("returns", Js::Bool(true));
+                return Some(step);
             }
             if is_workflow_sleep_call(call) {
                 return self.extract_sleep_step(call);
