@@ -85,6 +85,10 @@ export interface ResolvedFunction {
     secretGrants?: string[]
     /** Set by the consuming app: credentials it lends this instance, as the addon names them */
     credentialGrants?: string[]
+    /** Set by the consuming app: variables it lends this instance, as the addon names them */
+    variableGrants?: string[]
+    /** Set by the consuming app: hand this instance the unscoped `VariablesService` */
+    globalVariables?: string
     /** Set by the consuming app: hand this instance the unscoped `SecretService` */
     globalSecrets?: string
     /** Set by the consuming app: hand this instance the unscoped `CredentialService` */
