@@ -206,8 +206,7 @@ export const changesCommands = defineCLICommands({
           'The pages (route paths) it builds, comma separated, e.g. /,/about: written as its Pages: line, which done compares with the original (at most 5 in a site rebuilt from an original)',
       },
       checked: {
-        description:
-          'With --plan: the evidence and the shape of the plan were already checked, so only its structure is checked here',
+        description: 'Accepted for older callers; it does nothing',
         type: 'boolean',
       },
       planId: {

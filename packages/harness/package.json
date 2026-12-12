@@ -29,6 +29,11 @@
       "import": "./dist/pi/index.js",
       "default": "./dist/pi/index.js"
     },
+    "./intakes/website": {
+      "types": "./dist/intakes/website/index.d.ts",
+      "import": "./dist/intakes/website/index.js",
+      "default": "./dist/intakes/website/index.js"
+    },
     "./package.json": "./package.json"
   },
   "scripts": {

@@ -10,8 +10,8 @@ tags: changes, questions, queue, studio
 Questions only the site owner can answer (payment provider, who reads sensitive answers, whether
 to build a member area) are structured records in the queue store, so Studio and the AI use the
 same tool. They replaced the "Open question: ..." lines in change bodies, which are still written
-by `changes-file.function.ts` (`checkEvidence`) and still told to the planner by
-`plan-evidence.ts`; removing those is a follow-up.
+by the website intake's evidence check (`@pikku/harness/intakes/website`), which now names unsupported
+evidence as findings to the planner at the intake; dropping the "Open question" convention is a follow-up.
 
 **Shape.** `Store.questions` in `src/lib/changes-local.ts` holds
 `{ id, text, recommended?, options?, answer?, answeredBy?, answeredAt?, createdAt }`, `id` a short

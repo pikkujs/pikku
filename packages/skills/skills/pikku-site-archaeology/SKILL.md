@@ -94,7 +94,7 @@ once `behaviour.json` is written, however long that takes: it, not your own fetc
   such as `buy.stripe.com`, `js.stripe.com`, PayPal or a shop's checkout), or pages that sell something through the site
   builder's own checkout (Wix Bookings, Events or Pricing Plans, Squarespace Commerce, a Shopify cart), even with
   `payments` empty. Ask which payment provider they use, listing what the capture saw per provider. Default: keep the existing checkout or payment links and leave the replacement open. A
-  provider seen only inside another provider's embed (an Acuity or ThriveCart frame loading Stripe) does not ask by itself.
+  provider seen only inside another provider's embed (an Acuity or other booking frame loading Stripe) does not ask by itself.
 
 End the turn with that question and do not file. File after the answer. A sibling host they plan in is captured with
 `pikku ui pages capture <its url>` and planned like the main site; the others stay links with an open question. How the

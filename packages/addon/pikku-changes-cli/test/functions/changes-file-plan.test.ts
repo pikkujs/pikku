@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, test } from 'node:test'
 import assert from 'node:assert'
-import { existsSync } from 'node:fs'
 import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { ChangesFile } from '../../src/functions/changes-file.function.js'
@@ -9,9 +8,34 @@ import {
   registerChangesBackend,
   resetChangesBackends,
 } from '../../src/lib/context.js'
-import { git } from '@pikku/cli/addon-support'
-import { removeThrowaways } from '../lib/test-support.js'
-import { wildwomanProject } from '../lib/wildwoman.js'
+import { removeThrowaways, throwawayRepo } from '../lib/test-support.js'
+
+const DEPENDS: Record<string, string[]> = {
+  c1: [],
+  c2: ['c1'],
+  c3: ['c1', 'c2'],
+  c4: ['c1'],
+  c5: ['c1', 'c2', 'c3', 'c4'],
+  c6: ['c1'],
+  c7: ['c1', 'c2', 'c3', 'c6'],
+  c8: ['c1', 'c2', 'c3', 'c7'],
+  c9: ['c1', 'c2', 'c3', 'c7'],
+  c10: ['c1', 'c3', 'c4', 'c6'],
+}
+
+/** A valid plan of ten changes, in a throwaway repo, as artifacts/plan.json. */
+const planProject = async (): Promise<string> => {
+  const plan = Object.entries(DEPENDS).map(([ref, dependsOn]) => ({
+    ref,
+    title: `Change ${ref}`,
+    body: `Build the part called ${ref}, with its tables and functions declared mock: true where a screen calls them. Done when you can see it working and use it from the screen that needs it, with nothing left to do by hand.`,
+    specialist: ref === 'c1' || ref === 'c2' ? 'build' : 'frontend',
+    dependsOn,
+  }))
+  return await throwawayRepo({
+    'artifacts/plan.json': JSON.stringify(plan, null, 1),
+  })
+}
 
 const here = process.cwd()
 let createsBeforeDeath = Infinity
@@ -46,7 +70,7 @@ let top: string
 let rpc: Awaited<ReturnType<typeof useLocalQueue>>
 
 beforeEach(async () => {
-  top = await wildwomanProject('b83b2adb')
+  top = await planProject()
   process.chdir(top)
   createsBeforeDeath = Infinity
   resetChangesBackends()
@@ -68,26 +92,11 @@ const file = (flags: Record<string, unknown>) =>
     } as never
   ) as Promise<{ filed: Array<{ ref: string; change: any }> }>
 
-const markers = async () => {
-  const common = (await git(['rev-parse', '--git-common-dir'], top)).trim()
-  const dir = common.startsWith('/') ? common : join(top, common)
-  return [
-    'pikku-changes-evidence.json',
-    'pikku-changes-plan-shape.json',
-  ].filter((name) => existsSync(join(dir, name)))
-}
-
 describe('changes file --checked --plan-id', () => {
-  test('--checked files the plan and leaves no evidence or shape marker', async () => {
+  test('--checked is accepted and files the plan', async () => {
     const result = await file({ checked: true })
     assert.strictEqual(result.filed.length, 10)
     assert.strictEqual((await listed(rpc)).length, 10)
-    assert.deepStrictEqual(await markers(), [])
-  })
-
-  test('without --checked the plan is checked and a marker is left', async () => {
-    await assert.rejects(file({}), /evidence|shape/)
-    assert.notDeepStrictEqual(await markers(), [])
   })
 
   test('--checked still runs the plan structure check: valid JSON that is not a plan is refused', async () => {

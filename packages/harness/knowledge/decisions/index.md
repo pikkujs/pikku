@@ -11,5 +11,6 @@ description: Choices made about the harness declarations package
 - [A harness declares its agent](a-harness-declares-its-agent.md) — the declaration says who the agent is and what it may change, and one declaration serves chat and builds
 - [Harness declarations live outside core](harness-declarations-live-outside-core.md) — core never carries code or types that only exist for development-time checking
 - [The engine lives with the declarations](the-engine-lives-with-the-declarations.md) — one package declares harnesses and runs them, with the runtime behind its own entry points
+- [Intakes, planning and building are separate flows, and each reference brings its own checks](intakes-and-planning-and-building-are-separate-flows.md) — a reference extracts and validates its own source and writes a mini plan; a planner reconciles every mini plan; a build is checked against each source the change covers
 
 <!-- /pikku:knowledge-index -->
