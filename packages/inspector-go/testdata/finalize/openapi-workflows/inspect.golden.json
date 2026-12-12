@@ -1066,7 +1066,7 @@
             "RestockWorkflowOutput"
           ],
           "expose": true,
-          "implementationHash": "0ad85d46305da298",
+          "implementationHash": "1a10e8117315e17d",
           "description": "Restock an item",
           "isDirectFunction": false,
           "sourceFile": "<fixture>/src/workflows.ts",
@@ -1501,6 +1501,7 @@
             {
               "type": "rpc",
               "stepName": "Check price",
+              "stepNameExpr": "Check price",
               "rpcName": "priceCheck",
               "outputVar": "check",
               "inputs": {
@@ -1508,7 +1509,17 @@
                   "from": "input",
                   "path": "itemId"
                 }
-              }
+              },
+              "inputExpr": [
+                "obj",
+                [
+                  "itemId",
+                  [
+                    "data",
+                    "itemId"
+                  ]
+                ]
+              ]
             },
             {
               "type": "branch",
@@ -1518,7 +1529,20 @@
                     "type": "simple",
                     "expression": "!check.ok"
                   },
-                  "steps": []
+                  "conditionExpr": [
+                    "!",
+                    [
+                      "step",
+                      "check",
+                      "ok"
+                    ]
+                  ],
+                  "steps": [
+                    {
+                      "type": "cancel",
+                      "reason": "price not ok"
+                    }
+                  ]
                 }
               ]
             },
@@ -1530,15 +1554,21 @@
                     "type": "simple",
                     "expression": "data.urgent"
                   },
+                  "conditionExpr": [
+                    "data",
+                    "urgent"
+                  ],
                   "steps": [
                     {
                       "type": "sleep",
                       "stepName": "Wait a bit",
-                      "duration": "5s"
+                      "duration": "5s",
+                      "stepNameExpr": "Wait a bit"
                     },
                     {
                       "type": "rpc",
                       "stepName": "Notify owner",
+                      "stepNameExpr": "Notify owner",
                       "rpcName": "notifyOwner",
                       "inputs": {
                         "itemId": {
@@ -1549,7 +1579,21 @@
                           "from": "literal",
                           "value": "urgent"
                         }
-                      }
+                      },
+                      "inputExpr": [
+                        "obj",
+                        [
+                          "itemId",
+                          [
+                            "data",
+                            "itemId"
+                          ]
+                        ],
+                        [
+                          "message",
+                          "urgent"
+                        ]
+                      ]
                     }
                   ]
                 }
@@ -1558,6 +1602,7 @@
                 {
                   "type": "rpc",
                   "stepName": "Notify later",
+                  "stepNameExpr": "Notify later",
                   "rpcName": "notifyOwner",
                   "inputs": {
                     "itemId": {
@@ -1568,13 +1613,31 @@
                       "from": "literal",
                       "value": "later"
                     }
-                  }
+                  },
+                  "inputExpr": [
+                    "obj",
+                    [
+                      "itemId",
+                      [
+                        "data",
+                        "itemId"
+                      ]
+                    ],
+                    [
+                      "message",
+                      "later"
+                    ]
+                  ]
                 }
               ]
             },
             {
               "type": "switch",
               "expression": "data.mode",
+              "expr": [
+                "data",
+                "mode"
+              ],
               "cases": [
                 {
                   "value": "a",
@@ -1582,13 +1645,21 @@
                     {
                       "type": "rpc",
                       "stepName": "Mode a",
+                      "stepNameExpr": "Mode a",
                       "rpcName": "priceCheck",
                       "inputs": {
                         "itemId": {
                           "from": "literal",
                           "value": "a"
                         }
-                      }
+                      },
+                      "inputExpr": [
+                        "obj",
+                        [
+                          "itemId",
+                          "a"
+                        ]
+                      ]
                     }
                   ]
                 }
@@ -1597,13 +1668,21 @@
                 {
                   "type": "rpc",
                   "stepName": "Mode default",
+                  "stepNameExpr": "Mode default",
                   "rpcName": "priceCheck",
                   "inputs": {
                     "itemId": {
                       "from": "literal",
                       "value": "d"
                     }
-                  }
+                  },
+                  "inputExpr": [
+                    "obj",
+                    [
+                      "itemId",
+                      "d"
+                    ]
+                  ]
                 }
               ]
             },
@@ -1613,24 +1692,40 @@
                 {
                   "type": "rpc",
                   "stepName": "Parallel one",
+                  "stepNameExpr": "Parallel one",
                   "rpcName": "priceCheck",
                   "inputs": {
                     "itemId": {
                       "from": "literal",
                       "value": "1"
                     }
-                  }
+                  },
+                  "inputExpr": [
+                    "obj",
+                    [
+                      "itemId",
+                      "1"
+                    ]
+                  ]
                 },
                 {
                   "type": "rpc",
                   "stepName": "Parallel two",
+                  "stepNameExpr": "Parallel two",
                   "rpcName": "priceCheck",
                   "inputs": {
                     "itemId": {
                       "from": "literal",
                       "value": "2"
                     }
-                  }
+                  },
+                  "inputExpr": [
+                    "obj",
+                    [
+                      "itemId",
+                      "2"
+                    ]
+                  ]
                 }
               ]
             },
@@ -1643,14 +1738,37 @@
                 {
                   "type": "rpc",
                   "stepName": "Check ${id}",
+                  "stepNameExpr": [
+                    "tpl",
+                    "Check ",
+                    [
+                      "item",
+                      "id"
+                    ],
+                    ""
+                  ],
                   "rpcName": "priceCheck",
                   "inputs": {
                     "itemId": {
                       "from": "item",
                       "path": "id"
                     }
-                  }
+                  },
+                  "inputExpr": [
+                    "obj",
+                    [
+                      "itemId",
+                      [
+                        "item",
+                        "id"
+                      ]
+                    ]
+                  ]
                 }
+              ],
+              "sourceExpr": [
+                "data",
+                "ids"
               ]
             },
             {
@@ -1660,7 +1778,14 @@
                   "from": "literal",
                   "value": true
                 }
-              }
+              },
+              "outputExpr": [
+                "obj",
+                [
+                  "done",
+                  true
+                ]
+              ]
             }
           ],
           "dsl": true,
@@ -1741,6 +1866,7 @@
               "nodeId": "Check price",
               "rpcName": "priceCheck",
               "stepName": "Check price",
+              "stepNameExpr": "Check price",
               "next": "step_1",
               "input": {
                 "itemId": {
@@ -1748,14 +1874,45 @@
                   "path": "itemId"
                 }
               },
+              "inputExpr": [
+                "obj",
+                [
+                  "itemId",
+                  [
+                    "data",
+                    "itemId"
+                  ]
+                ]
+              ],
               "outputVar": "check",
               "stepHash": "c899c8c70180"
             },
             "step_1": {
               "nodeId": "step_1",
               "flow": "branch",
-              "branches": [],
+              "branches": [
+                {
+                  "condition": {
+                    "type": "simple",
+                    "expression": "!check.ok"
+                  },
+                  "conditionExpr": [
+                    "!",
+                    [
+                      "step",
+                      "check",
+                      "ok"
+                    ]
+                  ],
+                  "entry": "step_1_branch0_0"
+                }
+              ],
               "next": "step_2"
+            },
+            "step_1_branch0_0": {
+              "nodeId": "step_1_branch0_0",
+              "flow": "cancel",
+              "reason": "price not ok"
             },
             "step_2": {
               "nodeId": "step_2",
@@ -1766,6 +1923,10 @@
                     "type": "simple",
                     "expression": "data.urgent"
                   },
+                  "conditionExpr": [
+                    "data",
+                    "urgent"
+                  ],
                   "entry": "Wait a bit"
                 }
               ],
@@ -1777,12 +1938,14 @@
               "flow": "sleep",
               "stepName": "Wait a bit",
               "duration": "5s",
+              "stepNameExpr": "Wait a bit",
               "next": "Notify owner"
             },
             "Notify owner": {
               "nodeId": "Notify owner",
               "rpcName": "notifyOwner",
               "stepName": "Notify owner",
+              "stepNameExpr": "Notify owner",
               "next": "step_3",
               "input": {
                 "itemId": {
@@ -1791,12 +1954,27 @@
                 },
                 "message": "urgent"
               },
+              "inputExpr": [
+                "obj",
+                [
+                  "itemId",
+                  [
+                    "data",
+                    "itemId"
+                  ]
+                ],
+                [
+                  "message",
+                  "urgent"
+                ]
+              ],
               "stepHash": "e925ba00d688"
             },
             "Notify later": {
               "nodeId": "Notify later",
               "rpcName": "notifyOwner",
               "stepName": "Notify later",
+              "stepNameExpr": "Notify later",
               "next": "step_3",
               "input": {
                 "itemId": {
@@ -1805,12 +1983,30 @@
                 },
                 "message": "later"
               },
+              "inputExpr": [
+                "obj",
+                [
+                  "itemId",
+                  [
+                    "data",
+                    "itemId"
+                  ]
+                ],
+                [
+                  "message",
+                  "later"
+                ]
+              ],
               "stepHash": "ce20a1234134"
             },
             "step_3": {
               "nodeId": "step_3",
               "flow": "switch",
               "expression": "data.mode",
+              "expr": [
+                "data",
+                "mode"
+              ],
               "cases": [
                 {
                   "value": "a",
@@ -1824,20 +2020,36 @@
               "nodeId": "Mode a",
               "rpcName": "priceCheck",
               "stepName": "Mode a",
+              "stepNameExpr": "Mode a",
               "next": "step_4",
               "input": {
                 "itemId": "a"
               },
+              "inputExpr": [
+                "obj",
+                [
+                  "itemId",
+                  "a"
+                ]
+              ],
               "stepHash": "5f6b7a007e81"
             },
             "Mode default": {
               "nodeId": "Mode default",
               "rpcName": "priceCheck",
               "stepName": "Mode default",
+              "stepNameExpr": "Mode default",
               "next": "step_4",
               "input": {
                 "itemId": "d"
               },
+              "inputExpr": [
+                "obj",
+                [
+                  "itemId",
+                  "d"
+                ]
+              ],
               "stepHash": "189dc3c1e612"
             },
             "step_4": {
@@ -1853,19 +2065,35 @@
               "nodeId": "Parallel one",
               "rpcName": "priceCheck",
               "stepName": "Parallel one",
+              "stepNameExpr": "Parallel one",
               "next": "Parallel two",
               "input": {
                 "itemId": "1"
               },
+              "inputExpr": [
+                "obj",
+                [
+                  "itemId",
+                  "1"
+                ]
+              ],
               "stepHash": "583b0568e8c9"
             },
             "Parallel two": {
               "nodeId": "Parallel two",
               "rpcName": "priceCheck",
               "stepName": "Parallel two",
+              "stepNameExpr": "Parallel two",
               "input": {
                 "itemId": "2"
               },
+              "inputExpr": [
+                "obj",
+                [
+                  "itemId",
+                  "2"
+                ]
+              ],
               "stepHash": "42dafba9d500"
             },
             "step_5": {
@@ -1875,18 +2103,41 @@
               "itemVar": "id",
               "mode": "sequential",
               "childEntry": "Check ${id}",
+              "sourceExpr": [
+                "data",
+                "ids"
+              ],
               "next": "step_6"
             },
             "Check ${id}": {
               "nodeId": "Check ${id}",
               "rpcName": "priceCheck",
               "stepName": "Check ${id}",
+              "stepNameExpr": [
+                "tpl",
+                "Check ",
+                [
+                  "item",
+                  "id"
+                ],
+                ""
+              ],
               "input": {
                 "itemId": {
                   "$ref": "$item",
                   "path": "id"
                 }
               },
+              "inputExpr": [
+                "obj",
+                [
+                  "itemId",
+                  [
+                    "item",
+                    "id"
+                  ]
+                ]
+              ],
               "stepHash": "1277d125b6d2"
             },
             "step_6": {
@@ -1897,13 +2148,20 @@
                   "from": "literal",
                   "value": true
                 }
-              }
+              },
+              "outputExpr": [
+                "obj",
+                [
+                  "done",
+                  true
+                ]
+              ]
             }
           },
           "entryNodeIds": [
             "Check price"
           ],
-          "graphHash": "086ed0963c72",
+          "graphHash": "3add2f5bf0b3",
           "deterministic": false,
           "wires": {
             "http": [
