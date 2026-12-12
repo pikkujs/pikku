@@ -1,6 +1,9 @@
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
+import { InMemoryWorkflowService } from '@pikku/core/services/in-memory-workflow'
+import { pikkuState } from '@pikku/core/state'
 import { harnessRunExtension } from '../../src/engine/host.js'
+import { registerHarnessWorkflow } from './harness-host.js'
 
 const engine = {
   verifyStepName: () => {},
@@ -40,5 +43,28 @@ describe('the harness run extension', () => {
       assert.equal(declaration, undefined)
       assert.equal('runHarness' in wire, false)
     }
+  })
+})
+
+describe('a harness workflow on a service with no harness extension', () => {
+  test('fails saying the wire does not have runHarness, and the run ends failed', async () => {
+    const service = new InMemoryWorkflowService()
+    pikkuState(null, 'package', 'singletonServices', {
+      logger: { error() {}, info() {}, warn() {}, debug() {} },
+      workflowService: service,
+    } as never)
+    registerHarnessWorkflow('unhosted', 'build')
+    let runId = ''
+    await assert.rejects(
+      service.startWorkflow(
+        'unhosted',
+        {},
+        { type: 'harness-run' },
+        undefined as never,
+        { inline: true, onRunCreated: (id) => void (runId = id) }
+      ),
+      /calls the wire method 'runHarness'.*which this run's wire does not have/
+    )
+    assert.equal((await service.getRun(runId))?.status, 'failed')
   })
 })

@@ -6,7 +6,7 @@ import { createRequire } from 'node:module'
 import { execFileSync } from 'node:child_process'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { InMemoryWorkflowService } from '@pikku/core/services/in-memory-workflow'
+import { createScenarioRunner } from '@pikku/test/scenario'
 import { pikkuState } from '@pikku/core/state'
 import { HARNESS_RUN, harnessRunExtension } from '@pikku/harness/engine'
 import { verifierRunnableHarness } from './src/functions/build.harness.js'
@@ -100,14 +100,16 @@ test('the engine runs a declared harness as a workflow until its gates pass', as
     // into a graph of one call to `runHarness`, and the bootstrap registers it.
     await import('./.pikku/pikku-bootstrap.gen.js')
     const name = 'verifierHarnessRun'
-    const service = new InMemoryWorkflowService()
+    // The service hosts scenarios too: both extensions are on it, and neither
+    // shadows the other.
+    const { workflowService: service } = createScenarioRunner()
     pikkuState(null, 'package', 'singletonServices', {
       logger: { error() {}, info() {}, warn() {}, debug() {} },
       workflowService: service,
     } as never)
     const reviews: string[] = []
     let done = 0
-    service.setRunExtension(
+    service.addRunExtension(
       harnessRunExtension(({ harness, input }) => {
         assert.equal(harness, 'verifierRunnableHarness')
         assert.deepEqual(input, {})
@@ -148,7 +150,41 @@ test('the engine runs a declared harness as a workflow until its gates pass', as
     assert.equal(output.attempts, 2)
     assert.deepEqual(reviews, ['verifierReviewer', 'verifierReviewer'])
     assert.equal(done, 1)
+    // The scenario extension is still there for a scenario's wire.
+    pikkuState(null, 'workflows', 'meta').scn = {
+      name: 'scn',
+      pikkuFuncId: 'scn',
+      source: 'scenario',
+    } as never
+    const scenarioWire: any = service.createWorkflowWire(
+      'scn',
+      'run-x',
+      {} as never
+    )
+    assert.equal(typeof scenarioWire.given, 'function')
+    assert.equal(typeof scenarioWire.runHarness, 'undefined')
   } finally {
     await rm(worktree, { recursive: true, force: true })
   }
+})
+
+test('a harness workflow on a service with only the scenario extension fails clearly', async () => {
+  await import('./.pikku/pikku-bootstrap.gen.js')
+  const { workflowService } = createScenarioRunner()
+  pikkuState(null, 'package', 'singletonServices', {
+    logger: { error() {}, info() {}, warn() {}, debug() {} },
+    workflowService,
+  } as never)
+  let runId = ''
+  await assert.rejects(
+    workflowService.startWorkflow(
+      'verifierHarnessRun',
+      {},
+      { type: HARNESS_RUN },
+      undefined as never,
+      { inline: true, onRunCreated: (id) => void (runId = id) }
+    ),
+    /calls the wire method 'runHarness'.*which this run's wire does not have/
+  )
+  assert.equal((await workflowService.getRun(runId))?.status, 'failed')
 })

@@ -140,7 +140,7 @@ run extension on its workflow service, once, and says what each run needs:
 import { harnessRunExtension } from '@pikku/harness/engine'
 import { harnessEpoch, piAgent } from '@pikku/harness/pi'
 
-workflowService.setRunExtension(
+workflowService.addRunExtension(
   harnessRunExtension(async ({ input }) => ({
     worktree, // a git worktree the work is built in
     base: 'main', // what its commits are judged against

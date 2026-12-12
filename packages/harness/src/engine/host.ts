@@ -9,7 +9,16 @@ import {
   type RunHarnessOptions,
 } from './engine.js'
 
-/** What `runHarness` needs besides the wire: the host builds it for each run. */
+/**
+ * What `runHarness` needs besides the wire: the host builds it for each run.
+ *
+ * `setup` runs again on every pass of a run, a resumed one included, and its
+ * answer is not recorded. It has to give the same worktree, base, tools and
+ * harness each time for one run (derive them from the request, not from the
+ * clock or a search that can move), so a resumed run replays against what it
+ * began with. Anything that must be decided once and remembered belongs inside
+ * the run, where the engine records it as a step.
+ */
 export type HarnessRunSetup = Omit<RunHarnessOptions, 'workflow'>
 
 /** The run a harness workflow is starting, as the host sees it. */
@@ -30,7 +39,7 @@ const nothing = async () => {}
 
 /**
  * The run extension that hosts harness runs on a workflow service:
- * `service.setRunExtension(harnessRunExtension(setup))`.
+ * `service.addRunExtension(harnessRunExtension(setup))`.
  *
  * A harness workflow compiles to a graph of one `wireCall` to `runHarness`. A
  * workflow wire gains that method only when its graph names it among its

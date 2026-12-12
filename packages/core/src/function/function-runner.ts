@@ -44,6 +44,7 @@ import {
   createFunctionSessionWireProps,
 } from '../services/user-session-service.js'
 import {
+  BadRequestError,
   MissingSessionError,
   NotImplementedError,
   ReadonlySessionError,
@@ -303,6 +304,19 @@ export const runPikkuFunc = async <In = any, Out = any>(
 ): Promise<Out> => {
   wire.wireType ??= wireType
   wire.wireId ??= wireId
+
+  // A workflow is registered as a function so its auth, scopes, permissions and
+  // middleware are judged when a run starts, but it has no body to call: its
+  // graph runs only through `runPikkuFuncWithBody`. By name, over RPC, HTTP, a
+  // queue or anything else, it is started, never invoked.
+  if (
+    !bodyOverrides.has(wire) &&
+    pikkuState(packageName, 'workflows', 'meta')?.[funcName]
+  ) {
+    throw new BadRequestError(
+      `'${funcName}' is a workflow: start it with rpc.startWorkflow, it cannot be called as a function.`
+    )
+  }
 
   const funcMap = pikkuState(packageName, 'function', 'functions')
   let funcConfig = funcMap.get(funcName)

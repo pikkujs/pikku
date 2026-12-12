@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import { InMemoryWorkflowService } from '../../../src/wirings/workflow/in-memory-workflow-service.js'
 import { pikkuState, resetPikkuState } from '../../../src/pikku-state.js'
 import { defineBodyWorkflow } from '../../support/body-workflow.js'
+import { defineInlineBodyWorkflow } from '../../support/inline-body-workflow.js'
 
 const silentLogger = { error() {}, info() {}, warn() {}, debug() {} }
 
@@ -64,6 +65,41 @@ describe('a pass that died between a step error and its retry write', () => {
     const step = await service.getStepState(runId, 'Flaky')
     assert.equal(step.attemptCount, 2, 'the retry is a second attempt')
     assert.equal(step.status, 'succeeded')
+  })
+
+  test('replay takes back an inline function step that has attempts left as a new attempt', async () => {
+    let ran = 0
+    const service = new InMemoryWorkflowService()
+    defineInlineBodyWorkflow(service, 'flow', (workflow) =>
+      workflow.do(
+        'Flaky',
+        async () => {
+          ran++
+          return 'recovered'
+        },
+        { retries: 2 }
+      )
+    )
+    const runId = await service.createRun('flow', {}, false, 'flow-hash', {
+      type: 'test',
+    })
+    const step = await service.insertStepState(
+      runId,
+      'Flaky',
+      null,
+      {},
+      { retries: 2 }
+    )
+    await service.setStepRunning(step.stepId)
+    await service.setStepError(step.stepId, new Error('first attempt failed'))
+
+    await service.runWorkflowJob(runId, {} as any)
+
+    assert.equal((await service.getRun(runId))?.status, 'completed')
+    assert.equal(ran, 1)
+    const settled = await service.getStepState(runId, 'Flaky')
+    assert.equal(settled.attemptCount, 2, 'the retry is a second attempt')
+    assert.equal(settled.status, 'succeeded')
   })
 
   test('a step with no attempts left stays failed, and fails the run', async () => {

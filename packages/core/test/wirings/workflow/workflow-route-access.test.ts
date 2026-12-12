@@ -448,45 +448,28 @@ describe('a workflow called as an exposed RPC', () => {
     pikkuState(null, 'function', 'meta')[name]!.expose = true
   }
 
-  test('runs the declared auth: unset refuses an anonymous caller', async () => {
-    publish('flow', {})
-    await assert.rejects(
-      () => exposedRpc(anonymous)('flow', {}),
-      MissingSessionError
-    )
-    assert.equal(bodyRuns, 0)
-  })
+  for (const [label, declaration, caller] of [
+    ['auth unset, anonymous', {}, anonymous],
+    ['signed in', {}, alice],
+    ['auth: false', { auth: false }, anonymous],
+    ['a scope it holds none of', { scopes: ['orders:write'] }, alice],
+  ] as const) {
+    test(`is refused, never run as a function (${label})`, async () => {
+      publish('flow', declaration)
+      await assert.rejects(
+        () => exposedRpc(caller)('flow', {}),
+        /is a workflow: start it with rpc\.startWorkflow/
+      )
+      assert.equal(bodyRuns, 0)
+      await noRuns()
+    })
+  }
 
-  test('runs the declared scopes and permissions', async () => {
-    publish('scoped', { scopes: ['orders:write'] })
-    publish('denied', { permissions: { no: async () => false } })
-    await assert.rejects(
-      () => exposedRpc(alice)('scoped', {}),
-      MissingScopeError
-    )
-    await assert.rejects(() => exposedRpc(alice)('denied', {}), ForbiddenError)
-    assert.equal(bodyRuns, 0)
-  })
-
-  test('auth: false reaches the body anonymously, as it declares', async () => {
-    publish('open', { auth: false })
-    await exposedRpc(anonymous)('open', {})
-    assert.equal(bodyRuns, 1)
-  })
-
-  test('the call is not a run: the body has no workflow context', async () => {
-    let seenWorkflow: unknown = 'unset'
+  test('starting it through the exposed workflow surface still runs it', async () => {
     publish('flow', { auth: false })
-    pikkuState(null, 'function', 'functions').get('flow')!.func = async (
-      _s: unknown,
-      _d: unknown,
-      wire: any
-    ) => {
-      seenWorkflow = wire.workflow
-    }
-    await exposedRpc(anonymous)('flow', {})
-    assert.equal(seenWorkflow, undefined)
-    await noRuns()
+    const { runId } = await start('flow', {}, anonymous)
+    assert.equal((await ws.getRun(runId))?.status, 'completed')
+    assert.equal(bodyRuns, 1)
   })
 })
 
