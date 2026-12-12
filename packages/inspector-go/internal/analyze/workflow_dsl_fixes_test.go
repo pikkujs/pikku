@@ -14,7 +14,7 @@ export const wf = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any
   let n = 5
   await workflow.do('a', 'a', { previousRole, limit, on, n })
 })
-`, false)
+`)
 	got := workflowMeta(t, res, "wf")
 	for _, want := range []string{
 		`"previousRole":{"type":"string","default":"member"}`,
@@ -34,7 +34,7 @@ declare const virtualUsers: any
 export const wf = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
   await workflow.do('x', 'rpc', {}, { virtualUser: virtualUsers.bob })
 })
-`, false)
+`)
 	got := diagnosticsText(res)
 	want := "PKU641 Workflow 'wf' does not conform to DSL workflow rules:\n- The step option 'virtualUser' can't be expressed in a DSL workflow"
 	if !strings.Contains(got, want) {
@@ -54,7 +54,7 @@ export const wf = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any
   n += 1
   await workflow.do('b', 'b', { x, n })
 })
-`, false)
+`)
 	got := workflowMeta(t, res, "wf")
 	for _, want := range []string{
 		`"rpcName":"a","inputExpr":["obj"],"outputState":"x"`,
@@ -78,7 +78,7 @@ export const wf = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any
   kept = data.items
   await workflow.do('b', 'b', { kept })
 })
-`, false)
+`)
 	got := diagnosticsText(res)
 	want := "PKU641 Workflow 'wf' does not conform to DSL workflow rules:\n- The assignment 'kept = data.items' reassigns 'kept', which holds a step result"
 	if !strings.Contains(got, want) {
@@ -96,7 +96,7 @@ export const wf = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any
   let y: any = 0
   await workflow.do('c', 'c', { to: y })
 })
-`, false)
+`)
 	if text := diagnosticsText(res); strings.Contains(text, "PKU641") {
 		t.Fatalf("diagnostics:\n%s", text)
 	}
