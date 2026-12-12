@@ -42,6 +42,8 @@ beforeEach(async () => {
       pikkuFuncId: 'flow',
       source: 'dsl',
       graphHash: 'hash',
+      entryNodeIds: ['end'],
+      nodes: { end: { nodeId: 'end', flow: 'return', outputExpr: 'done' } },
     },
   } as any)
   pikkuState(null, 'workflows', 'registrations').set('flow', {

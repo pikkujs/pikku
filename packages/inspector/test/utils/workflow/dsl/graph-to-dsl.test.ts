@@ -1155,3 +1155,50 @@ describe('graphToDslWorkflow — a graph that is not compiler output must not pr
     )
   })
 })
+
+describe('graphToDslWorkflow — harness workflows', () => {
+  const harnessGraph = (node: Record<string, unknown>, extra = {}) =>
+    graph(
+      {
+        run: {
+          flow: 'wireCall',
+          method: 'runHarness',
+          stepName: 'Run the harness',
+          returns: true,
+          ...node,
+        },
+      },
+      extra
+    )
+
+  test('a runHarness graph prints as the pikkuHarnessWorkflowFunc it came from', () => {
+    assert.equal(
+      graphToDslWorkflow(
+        harnessGraph({ args: ['build', ['data']] }, { auth: false })
+      ),
+      [
+        `import { pikkuHarnessWorkflowFunc } from '@pikku/harness'`,
+        '',
+        'export const wf = pikkuHarnessWorkflowFunc({',
+        `  harness: 'build',`,
+        '  auth: false,',
+        '})',
+        '',
+      ].join('\n')
+    )
+  })
+
+  test('a runHarness call that is not runHarness(name, data) is refused', () => {
+    assert.throws(
+      () => graphToDslWorkflow(harnessGraph({ args: ['build', ['obj']] })),
+      GraphToDslError
+    )
+    assert.throws(
+      () =>
+        graphToDslWorkflow(
+          harnessGraph({ args: ['build', ['data']], returns: false })
+        ),
+      GraphToDslError
+    )
+  })
+})
