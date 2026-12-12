@@ -1,7 +1,7 @@
 ---
 type: decision
-title: A DSL workflow refuses a step virtualUser and a step-result reassignment, and types a const literal like a let
-description: virtualUser is scenario-only, a step-bound name cannot be reassigned, and a const scalar literal is a string, number or boolean context entry
+title: A DSL workflow refuses a step virtualUser, keeps a defaulted step-bound name in state, and types a const literal like a let
+description: virtualUser is scenario-only, a name with a default stays workflow state when a step is assigned to it, and a const scalar literal is a string, number or boolean context entry
 tags: [inspector-go, inspector-rust, workflow, dsl, diagnostics]
 ---
 
@@ -24,18 +24,31 @@ but never on the node, so the run ignored it. `virtualUserOption`
 scenario with PKU641. The generic invocation scan in `group_workflow.go` still
 lists the name; the build fails first.
 
-**A step result cannot be reassigned.** `let x = 0; x = await workflow.do(...);
-x = x + 1` emitted a `set` into `state.x`, while every read of a step-bound name
-is `["step","x"]`, so later reads saw the un-incremented result. Reads resolve a
-name once at compile time (`dslExprEnv.nameKind`), and a name that is both a
-context variable and a step output has no single home. `extractExpressionStatement`
-refuses the write with PKU641 (`reassigns 'x', which holds a step result`); bind
-the new value to a new name.
+**A defaulted name that holds a step result is a workflow variable.** `let x = 0;
+if (c) { x = await workflow.do(...) }` read `["step","x"]` after the branch, which
+is undefined when the branch was skipped, and `x = x + 1` after the step emitted a
+`set` into `state.x` that no read saw. A name with a context default is now never
+marked a step output (`markOutput`, `workflow_dsl.go` / `workflow_dsl.rs`), so
+every read is `["state","x"]` and `x = x + 1` is an ordinary state update. The
+interpreter (`bind` in `workflow-interpreter.ts`) writes a step result into
+`state` when its `outputVar` is a `workflow.context` name and into `step`
+otherwise, so the latest write in program order wins in branches, loops and
+replays (a replay starts with fresh state and re-runs the memoised steps in
+order). `packages/cli`'s `allWorkflow` (`meshRPC`, `webhook`, `remoteJobs`, ...)
+uses this shape and now compiles to state reads.
+
+A name with no default (`let x = await workflow.do(...)`, or a `const`) is
+step-bound for good; `x = x + 1` on it is PKU641 (`reassigns 'x', which holds a
+step result`), because a later read would still see the step result. Declare it
+with a default first, or bind the new value to a new name. Shadowing a defaulted
+name with a block-scoped `const y = await ...` still writes the outer variable;
+nothing in the corpus does it.
 
 ```decision
-chosen: Widen literal types for const; refuse virtualUser on plain steps; refuse reassigning a step-bound name.
+chosen: Widen literal types for const; refuse virtualUser on plain steps; keep a defaulted step-bound name in state; refuse reassigning a step result with no default.
 rules-out:
-  - Routing the set into the step map: a branch that skips the step would then read an undefined step, not the context default
+  - Reading `["step",x]` for a defaulted name: a branch that skips the step would read undefined, not the default
+  - A new `var` expression op that falls back from step to state: it needs a new op in three evaluators and a `step ran` test
   - Keeping the top-level virtualUsers entry for a plain step: it declares a user the node never uses
 because: A compiled graph never behaves differently from the TypeScript body; what cannot be represented fails the build.
 ```

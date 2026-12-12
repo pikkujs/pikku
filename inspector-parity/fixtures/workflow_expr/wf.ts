@@ -295,3 +295,35 @@ export const switchBreakOnly = pikkuWorkflowFunc(
     return await workflow.do('After switch', 'emailSend', { to: 'after' })
   }
 )
+
+export const stepAssignedInBranch = pikkuWorkflowFunc(
+  async ({}: any, data: any, { workflow }: any) => {
+    let probe: any = false
+    if (data.go) {
+      probe = await workflow.do('Probe', 'orderGet', { orderId: 'o9' })
+    }
+    return await workflow.do('Use probe', 'emailSend', { to: probe })
+  }
+)
+
+export const stepResultReassigned = pikkuWorkflowFunc(
+  async ({}: any, data: any, { workflow }: any) => {
+    let total: any = 0
+    if (data.go) {
+      total = await workflow.do('Get total', 'orderGet', { orderId: 'o9' })
+      total = total.total + 1
+    }
+    total = total + 1
+    return await workflow.do('Use total', 'emailSend', { to: total })
+  }
+)
+
+export const stepAssignedInLoop = pikkuWorkflowFunc(
+  async ({}: any, data: any, { workflow }: any) => {
+    let last: any = null
+    for (const id of data.ids) {
+      last = await workflow.do('Per id', 'emailSend', { to: id })
+    }
+    return await workflow.do('After loop', 'emailSend', { to: last })
+  }
+)

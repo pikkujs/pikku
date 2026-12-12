@@ -1160,6 +1160,81 @@
      }
     },
     "dsl": true
+   },
+   "wfStepInDefaultedName": {
+    "pikkuFuncId": "wfStepInDefaultedName",
+    "name": "wfStepInDefaultedName",
+    "steps": [
+     {
+      "type": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "data.go"
+        },
+        "conditionExpr": [
+         "data",
+         "go"
+        ],
+        "steps": [
+         {
+          "type": "rpc",
+          "stepName": "a",
+          "stepNameExpr": "a",
+          "rpcName": "ra",
+          "outputVar": "x",
+          "inputExpr": [
+           "obj"
+          ]
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "set",
+      "variable": "x",
+      "expression": "x + 1",
+      "expr": [
+       "+",
+       [
+        "state",
+        "x"
+       ],
+       1
+      ]
+     },
+     {
+      "type": "rpc",
+      "stepName": "b",
+      "stepNameExpr": "b",
+      "rpcName": "rb",
+      "inputs": {
+       "x": {
+        "from": "stateVar",
+        "name": "x"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "x",
+        [
+         "state",
+         "x"
+        ]
+       ]
+      ]
+     }
+    ],
+    "context": {
+     "x": {
+      "type": "object",
+      "default": 0
+     }
+    },
+    "dsl": true
    }
   },
   "files": [
@@ -1294,6 +1369,13 @@
     {
      "path": "<root>/wf.ts",
      "exportedName": "wfStepResultReassigned"
+    }
+   ],
+   [
+    "wfStepInDefaultedName",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "wfStepInDefaultedName"
     }
    ]
   ],
@@ -2598,6 +2680,99 @@
       "stepName": "a"
      }
     ]
+   },
+   "wfStepInDefaultedName": {
+    "name": "wfStepInDefaultedName",
+    "pikkuFuncId": "wfStepInDefaultedName",
+    "source": "dsl",
+    "context": {
+     "x": {
+      "type": "object",
+      "default": 0
+     }
+    },
+    "nodes": {
+     "step_0": {
+      "nodeId": "step_0",
+      "flow": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "data.go"
+        },
+        "conditionExpr": [
+         "data",
+         "go"
+        ],
+        "entry": "a"
+       }
+      ],
+      "next": "step_1"
+     },
+     "a": {
+      "nodeId": "a",
+      "rpcName": "ra",
+      "stepName": "a",
+      "stepNameExpr": "a",
+      "next": "step_1",
+      "inputExpr": [
+       "obj"
+      ],
+      "outputVar": "x",
+      "stepHash": "bfc622d4a6d4"
+     },
+     "step_1": {
+      "nodeId": "step_1",
+      "flow": "set",
+      "variable": "x",
+      "expression": "x + 1",
+      "expr": [
+       "+",
+       [
+        "state",
+        "x"
+       ],
+       1
+      ],
+      "next": "b"
+     },
+     "b": {
+      "nodeId": "b",
+      "rpcName": "rb",
+      "stepName": "b",
+      "stepNameExpr": "b",
+      "input": {
+       "x": {
+        "$state": "x"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "x",
+        [
+         "state",
+         "x"
+        ]
+       ]
+      ],
+      "stepHash": "1f867faa1c89"
+     }
+    },
+    "entryNodeIds": [
+     "step_0"
+    ],
+    "graphHash": "7927d0c3888a",
+    "deterministic": false,
+    "plannedSteps": [
+     {
+      "stepName": "a"
+     },
+     {
+      "stepName": "b"
+     }
+    ]
    }
   },
   "graphFiles": [
@@ -2693,7 +2868,7 @@
   {
    "level": "critical",
    "code": "PKU641",
-   "message": "Workflow 'wfStepResultReassigned' does not conform to DSL workflow rules:\n- The assignment 'x = x + 1' reassigns 'x', which holds a step result: later reads of it would still see the step result, not the new value. Bind the new value to a new name."
+   "message": "Workflow 'wfStepResultReassigned' does not conform to DSL workflow rules:\n- The assignment 'x = x + 1' reassigns 'x', which holds a step result: later reads of it would still see the step result, not the new value. Declare it with a default (let x = 0) before the step, or bind the new value to a new name."
   }
  ]
 }

@@ -147,8 +147,13 @@ export const wfVirtualUserOnPlainStep = pikkuWorkflowFunc(async ({}: any, data: 
   await workflow.do('x', 'rx', {}, { virtualUser: virtualUsers.bob })
 })
 export const wfStepResultReassigned = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
-  let x = 0
-  x = await workflow.do('a', 'ra', {})
+  let x = await workflow.do('a', 'ra', {})
+  x = x + 1
+  await workflow.do('b', 'rb', { x })
+})
+export const wfStepInDefaultedName = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
+  let x: any = 0
+  if (data.go) { x = await workflow.do('a', 'ra', {}) }
   x = x + 1
   await workflow.do('b', 'rb', { x })
 })

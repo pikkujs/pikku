@@ -135,11 +135,10 @@ const cases: TestCase[] = [
     mentions: 'PKU641',
   },
   {
-    name: 'dsl: rejects reassigning a name that holds a step result',
+    name: 'dsl: rejects reassigning a step result that has no default',
     wrapper: 'pikkuWorkflowFunc',
     body: `
-      let count: any = 0
-      count = await workflow.do('first', 'myRpc', {})
+      let count: any = await workflow.do('first', 'myRpc', {})
       count = count + 1
       await workflow.do('second', 'myRpc', { count })`,
     shouldFail: true,

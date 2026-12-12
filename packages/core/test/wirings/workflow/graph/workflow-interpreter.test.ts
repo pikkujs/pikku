@@ -233,6 +233,82 @@ describe('a statement after an if that ends in another construct still runs', ()
   })
 })
 
+describe('a name that holds a default and a step result reads the latest write', () => {
+  const same = async (workflow: string, data: unknown) => {
+    const { body, graph } = await runBoth(workflow, data)
+    assert.deepEqual(graph, body)
+    return graph
+  }
+
+  test('a branch that skips the step leaves the default, one that takes it reads the result', async () => {
+    const skipped = await same('stepAssignedInBranch', { go: false })
+    assert.deepEqual(skipped.calls.at(-1)![3], { to: false })
+    const taken = await same('stepAssignedInBranch', { go: true })
+    assert.equal((taken.calls.at(-1)![3] as any).to.id, 'o9')
+  })
+
+  test('a later write replaces the step result, taken or not', async () => {
+    const skipped = await same('stepResultReassigned', { go: false })
+    assert.deepEqual(skipped.calls.at(-1)![3], { to: 1 })
+    const taken = await same('stepResultReassigned', { go: true })
+    assert.deepEqual(taken.calls.at(-1)![3], { to: 202 })
+  })
+
+  test('a step in a loop body is read after the loop as its last result, or the default', async () => {
+    const some = await same('stepAssignedInLoop', { ids: ['a', 'b'] })
+    assert.deepEqual(some.calls.at(-1)![3], { to: { id: 'mail-b' } })
+    const none = await same('stepAssignedInLoop', { ids: [] })
+    assert.deepEqual(none.calls.at(-1)![3], { to: null })
+  })
+
+  test('a resumed run replays the memoised step and reads it the same way', async () => {
+    const memo = new Map<string, unknown>()
+    const wireWith = (pauseAt: string) => {
+      const { calls, wire } = recordingWire()
+      const inner = wire.do
+      let paused = false
+      wire.do = async (
+        name: string,
+        rpc: string,
+        input: unknown,
+        o?: unknown
+      ) => {
+        if (memo.has(name)) return structuredClone(memo.get(name))
+        if (name === pauseAt && !paused) {
+          paused = true
+          throw new WorkflowAsyncException('run-1', name)
+        }
+        const out = await inner(name, rpc, input, o)
+        memo.set(name, out)
+        return out
+      }
+      return { calls, wire }
+    }
+    const first = wireWith('Use probe')
+    await assert.rejects(
+      runCompiledWorkflow(
+        graphs.stepAssignedInBranch,
+        { go: true },
+        first.wire
+      ),
+      WorkflowAsyncException
+    )
+    const resumed = wireWith('')
+    await runCompiledWorkflow(
+      graphs.stepAssignedInBranch,
+      { go: true },
+      resumed.wire
+    )
+    const body = recordingWire()
+    await (bodies.stepAssignedInBranch as any)(
+      {},
+      { go: true },
+      { workflow: body.wire }
+    )
+    assert.deepEqual(resumed.calls.at(-1), body.calls.at(-1))
+  })
+})
+
 describe('empty arms and break-only cases run what the body runs', () => {
   const names = async (workflow: string, data: unknown) => {
     const { body, graph } = await runBoth(workflow, data)
