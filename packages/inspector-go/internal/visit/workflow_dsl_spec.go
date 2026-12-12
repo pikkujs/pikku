@@ -1,9 +1,11 @@
 package visit
 
 import (
+	"strconv"
 	"strings"
 
 	"github.com/microsoft/typescript-go/shim/ast"
+	"github.com/microsoft/typescript-go/shim/scanner"
 
 	"github.com/pikkujs/pikku/packages/inspector-go/internal/tsutil"
 )
@@ -46,6 +48,9 @@ type specChecker struct {
 	moduleNames   map[string]bool
 	literalConsts map[string]bool
 	scenario      bool
+	// defaults maps each workflow variable declared with a literal default at
+	// the top of the body to its line: the names the graph keeps in state.
+	defaults map[string]int
 }
 
 func (sc *specChecker) add(msg string) { sc.errs = append(sc.errs, dslValidationError{message: msg}) }
@@ -66,6 +71,9 @@ func (sc *specChecker) declare(name *ast.Node) {
 		return
 	}
 	if ast.IsIdentifier(name) {
+		if line, ok := sc.defaults[name.Text()]; ok && len(sc.scopes) > 2 {
+			sc.add("'" + name.Text() + "' shadows the workflow variable '" + name.Text() + "' declared at line " + strconv.Itoa(line) + "; use a different name")
+		}
 		sc.scopes[len(sc.scopes)-1][name.Text()] = true
 		return
 	}
@@ -369,6 +377,14 @@ func (sc *specChecker) stmt(s *ast.Node, last bool) {
 					sc.promiseAll(init)
 				default:
 					sc.expr(init)
+				}
+			}
+			if len(sc.scopes) == 2 && ast.IsIdentifier(d.Name()) && d.Initializer() != nil {
+				if _, ok := extractLiteralValue(d.Initializer()); ok {
+					if sc.defaults == nil {
+						sc.defaults = map[string]int{}
+					}
+					sc.defaults[d.Name().Text()] = scanner.GetECMALineOfPosition(ast.GetSourceFileOfNode(d), tsutil.NodeStart(d.Name())) + 1
 				}
 			}
 			sc.declare(d.Name())

@@ -157,3 +157,12 @@ export const wfStepInDefaultedName = pikkuWorkflowFunc(async ({}: any, data: any
   x = x + 1
   await workflow.do('b', 'rb', { x })
 })
+export const wfShadowsAWorkflowVariable = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
+  let role = 'member'
+  let rows = 0
+  let err = 0
+  if (data.x) { const role = await workflow.do('a', 'ra', {}) }
+  for (const rows of data.items) { await workflow.do('b', 'rb', { rows }) }
+  try { await workflow.do('c', 'rc', {}) } catch (err) { await workflow.do('d', 'rd', {}) }
+  const names = data.items.filter((role: any) => role.on)
+})

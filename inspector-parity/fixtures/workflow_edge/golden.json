@@ -1377,6 +1377,13 @@
      "path": "<root>/wf.ts",
      "exportedName": "wfStepInDefaultedName"
     }
+   ],
+   [
+    "wfShadowsAWorkflowVariable",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "wfShadowsAWorkflowVariable"
+    }
    ]
   ],
   "graphMeta": {
@@ -2869,6 +2876,11 @@
    "level": "critical",
    "code": "PKU641",
    "message": "Workflow 'wfStepResultReassigned' does not conform to DSL workflow rules:\n- The assignment 'x = x + 1' reassigns 'x', which holds a step result: later reads of it would still see the step result, not the new value. Declare it with a default (let x = 0) before the step, or bind the new value to a new name."
+  },
+  {
+   "level": "critical",
+   "code": "PKU641",
+   "message": "Workflow 'wfShadowsAWorkflowVariable' does not conform to DSL workflow rules:\n- 'role' shadows the workflow variable 'role' declared at line 161; use a different name\n- 'rows' shadows the workflow variable 'rows' declared at line 162; use a different name\n- 'err' shadows the workflow variable 'err' declared at line 163; use a different name\n- 'role' shadows the workflow variable 'role' declared at line 161; use a different name"
   }
  ]
 }

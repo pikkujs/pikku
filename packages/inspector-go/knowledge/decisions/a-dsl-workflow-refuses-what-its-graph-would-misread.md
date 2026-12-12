@@ -40,9 +40,14 @@ uses this shape and now compiles to state reads.
 A name with no default (`let x = await workflow.do(...)`, or a `const`) is
 step-bound for good; `x = x + 1` on it is PKU641 (`reassigns 'x', which holds a
 step result`), because a later read would still see the step result. Declare it
-with a default first, or bind the new value to a new name. Shadowing a defaulted
-name with a block-scoped `const y = await ...` still writes the outer variable;
-nothing in the corpus does it.
+with a default first, or bind the new value to a new name.
+
+**Shadowing a defaulted name is PKU641.** A graph has one flat state, so a
+block-scoped `const y`, a loop item, a catch binding or a lambda parameter named
+like a workflow variable declared with a default at the top of the body would
+write or read the outer variable. `specChecker.declare` (`workflow_dsl_spec.go`,
+mirrored in `workflow_dsl_spec.rs`) refuses it: `'y' shadows the workflow
+variable 'y' declared at line N; use a different name`.
 
 ```decision
 chosen: Widen literal types for const; refuse virtualUser on plain steps; keep a defaulted step-bound name in state; refuse reassigning a step result with no default.

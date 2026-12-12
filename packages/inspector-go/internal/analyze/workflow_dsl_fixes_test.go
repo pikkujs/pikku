@@ -85,3 +85,38 @@ export const wf = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any
 		t.Errorf("the reassignment should be reported once:\n%s", got)
 	}
 }
+
+func TestDSLShadowingAWorkflowVariableIsRefused(t *testing.T) {
+	res := runWorkflowProject(t, `
+export const wf = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
+  let a = 0
+  let b = 0
+  let c = 0
+  let d = 0
+  let ok = 0
+  if (data.x) {
+    const a = await workflow.do('s1', 'r1', {})
+  }
+  for (const b of data.items) {
+    await workflow.do('s2', 'r2', { b })
+  }
+  try {
+    await workflow.do('s3', 'r3', {})
+  } catch (c) {
+    await workflow.do('s4', 'r4', {})
+  }
+  const names = data.items.filter((d: any) => d.on)
+  const fine = data.items.filter((item: any) => item.on)
+  await workflow.do('s5', 'r5', { names, fine, a, ok })
+})
+`, false)
+	got := diagnosticsText(res)
+	for _, name := range []string{"a", "b", "c", "d"} {
+		if !strings.Contains(got, "'"+name+"' shadows the workflow variable '"+name+"' declared at line ") {
+			t.Errorf("missing the shadowing error for %s in:\n%s", name, got)
+		}
+	}
+	if strings.Contains(got, "'ok' shadows") || strings.Contains(got, "'item' shadows") {
+		t.Errorf("only shadowing names are refused:\n%s", got)
+	}
+}
