@@ -10,8 +10,7 @@ import (
 	"github.com/pikkujs/pikku/packages/inspector-go/internal/protocol"
 )
 
-const workflowPrelude = `declare const pikkuScenario: any
-declare const pikkuWorkflowFunc: any
+const workflowPrelude = `declare const pikkuScenario: any; declare const pikkuWorkflowFunc: any
 declare const pikkuWorkflowComplexFunc: any
 declare const pikkuWorkflowGraph: any
 declare class WorkflowCancelledException { constructor(reason: string) }

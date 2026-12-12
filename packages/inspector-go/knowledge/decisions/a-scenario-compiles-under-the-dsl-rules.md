@@ -53,6 +53,8 @@ because: The graph is the whole meaning of a scenario. The ladder, the coverage
   call takes; an unknown key, a spread or a computed key is refused rather than
   dropped.
 
+A step name is its graph node id, so two call sites sharing one are refused (and the finalize backstop for two nodes under one id covers scenarios too), as for a DSL workflow: see [[a-dsl-workflow-never-compiles-into-a-shorter-run]].
+
 `before` and `after` are not steps: the run extension calls them around the
 pass, as before, and they may still use services and virtual users.
 

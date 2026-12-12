@@ -465,7 +465,7 @@ export const userAdminApiLifecycleScenario = pikkuScenario<
       'attemptsSignIn',
       { email: NEW_USER.email, password: NEW_USER.password }
     )
-    await scenario.then('sees it accepted', 'expectsSignIn', {
+    await scenario.then('sees it accepted again', 'expectsSignIn', {
       attempt: firstSignIn,
       accepted: true,
     })
@@ -546,7 +546,7 @@ export const userAdminApiLifecycleScenario = pikkuScenario<
       'attemptsSignIn',
       { email: NEW_USER.email, password: NEW_USER.password }
     )
-    await scenario.then('sees it refused', 'expectsSignIn', {
+    await scenario.then('sees it refused again', 'expectsSignIn', {
       attempt: withOld,
       accepted: false,
     })
@@ -555,7 +555,7 @@ export const userAdminApiLifecycleScenario = pikkuScenario<
       'attemptsSignIn',
       { email: NEW_USER.email, password: NEW_USER.rotated }
     )
-    await scenario.then('sees it accepted', 'expectsSignIn', {
+    await scenario.then('sees it accepted a third time', 'expectsSignIn', {
       attempt: withNew,
       accepted: true,
     })
@@ -567,7 +567,7 @@ export const userAdminApiLifecycleScenario = pikkuScenario<
       { virtualUser: virtualUsers.admin }
     )
     await scenario.then(
-      'sees it accepted',
+      'sees it accepted a fourth time',
       'expectsRpcResponse',
       { call: revoked, status: 200 },
       { virtualUser: virtualUsers.admin }
@@ -578,7 +578,7 @@ export const userAdminApiLifecycleScenario = pikkuScenario<
       'attemptsSignIn',
       { email: NEW_USER.email, password: NEW_USER.rotated }
     )
-    await scenario.then('sees it accepted', 'expectsSignIn', {
+    await scenario.then('sees it accepted a fifth time', 'expectsSignIn', {
       attempt: afterRevoke,
       accepted: true,
     })
@@ -590,7 +590,7 @@ export const userAdminApiLifecycleScenario = pikkuScenario<
       { virtualUser: virtualUsers.admin }
     )
     await scenario.then(
-      'sees it accepted',
+      'sees it accepted a sixth time',
       'expectsRpcResponse',
       { call: removed, status: 200 },
       { virtualUser: virtualUsers.admin }
@@ -600,7 +600,7 @@ export const userAdminApiLifecycleScenario = pikkuScenario<
       'attemptsSignIn',
       { email: NEW_USER.email, password: NEW_USER.rotated }
     )
-    await scenario.then('sees it refused', 'expectsSignIn', {
+    await scenario.then('sees it refused a third time', 'expectsSignIn', {
       attempt: afterDelete,
       accepted: false,
     })
@@ -652,7 +652,7 @@ export const userAdminCannotActOnSelfScenario = pikkuScenario<
       { virtualUser: virtualUsers.admin }
     )
     await scenario.then(
-      'sees it refused',
+      'sees it refused again',
       'expectsRpcResponse',
       { call: selfDelete, contains: ['cannot delete yourself'] },
       { virtualUser: virtualUsers.admin }

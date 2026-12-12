@@ -400,6 +400,8 @@ func TestDuplicateNodeIDsFindsAStepNamedLikeAGeneratedId(t *testing.T) {
 	}
 	if got := DuplicateNodeIDs(Obj("steps", []any{ifStep(rpcStep("X")), rpcStep("After")})); len(got) != 0 {
 		t.Errorf("no duplicates expected, got %v", got)
+	}
+}
 
 func TestConvertDslToGraphScenarioCalls(t *testing.T) {
 	meta := Obj("scenario", true, "steps", []any{

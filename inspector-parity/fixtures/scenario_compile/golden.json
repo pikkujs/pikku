@@ -1090,7 +1090,6 @@
       "rpcName": "rpcCall",
       "stepName": "call",
       "stepNameExpr": "call",
-      "next": "step_1",
       "inputExpr": [
        "obj"
       ],
@@ -1109,8 +1108,7 @@
         "status"
        ],
        0
-      ],
-      "next": "step_1"
+      ]
      },
      "step_1": {
       "nodeId": "step_1",
@@ -1172,7 +1170,7 @@
     "entryNodeIds": [
      "step_0"
     ],
-    "graphHash": "e5f68a41eb6a",
+    "graphHash": "b0a6c61324e4",
     "deterministic": false,
     "plannedSteps": [
      {
