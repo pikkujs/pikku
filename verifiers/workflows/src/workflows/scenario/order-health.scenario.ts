@@ -28,7 +28,9 @@ export const orderHealthScenario = pikkuScenario<
       'ops sees the order settle',
       'orderGet',
       { orderId: data.orderId },
-      (out: { status: string }) => Boolean(out.status) && out.status.length > 0,
+      // `String(x) === x` is `typeof x === 'string'`, which the DSL has no operator for.
+      (out: { status: string }) =>
+        String(out.status) === out.status && out.status.length > 0,
       { virtualUser: virtualUsers.ops, within: '5s', interval: 25 }
     )
 

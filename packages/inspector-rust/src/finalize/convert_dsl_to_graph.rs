@@ -59,7 +59,7 @@ fn convert_inputs(node: &V, step: &V) {
 
 fn convert_input_expr(node: &V, step: &V) {
     let e = step.get("inputExpr");
-    if e.truthy() {
+    if !e.is_undef() {
         node.set("inputExpr", e);
     }
 }
@@ -149,10 +149,13 @@ fn scenario_node(nid: &V, flow: &str, step: &V, next: &V, target_key: &str, targ
     node
 }
 
-fn set_if_truthy(node: &V, step: &V, keys: &[&str]) {
+/// Copies each key a step sets. The value is an expression tree or a name, and
+/// a literal 0, false, '' or null is a value: `times: 0` means "never called",
+/// so it must not read as absent.
+fn set_if_defined(node: &V, step: &V, keys: &[&str]) {
     for k in keys {
         let v = step.get(k);
-        if v.truthy() {
+        if !v.is_undef() {
             node.set(k, v);
         }
     }
@@ -179,7 +182,7 @@ fn convert_step_to_node(step: &V, index: usize, steps: &[V], prefix: &str) -> Ve
             if g("expectEventually").truthy() {
                 node.set("expectEventually", V::Bool(true));
                 for k in ["predicateExpr", "withinExpr", "intervalExpr"] {
-                    if g(k).truthy() {
+                    if !g(k).is_undef() {
                         node.set(k, g(k));
                     }
                 }
@@ -194,7 +197,11 @@ fn convert_step_to_node(step: &V, index: usize, steps: &[V], prefix: &str) -> Ve
             }
             let opts = g("options");
             if opts.truthy() {
-                node.set("options", V::of(vec![("retries", opts.get("retries")), ("retryDelay", opts.get("retryDelay"))]));
+                let options = V::of(vec![("retries", opts.get("retries")), ("retryDelay", opts.get("retryDelay"))]);
+                if opts.get("description").truthy() {
+                    options.set("description", opts.get("description"));
+                }
+                node.set("options", options);
                 if matches!(opts.get("compensate"), V::Bool(false)) {
                     node.set("compensate", V::Bool(false));
                 }
@@ -245,17 +252,17 @@ fn convert_step_to_node(step: &V, index: usize, steps: &[V], prefix: &str) -> Ve
             let node = scenario_node(&nid, "expectError", step, &next, "targetRpc", g("rpcName"));
             convert_inputs(&node, step);
             convert_input_expr(&node, step);
-            set_if_truthy(&node, step, &["matchesExpr", "outputVar"]);
+            set_if_defined(&node, step, &["matchesExpr", "outputVar"]);
             vec![node]
         }
         "expectService" => {
             let node = scenario_node(&nid, "expectService", step, &next, "serviceMethod", g("serviceMethod"));
-            set_if_truthy(&node, step, &["calledWithExpr", "timesExpr"]);
+            set_if_defined(&node, step, &["calledWithExpr", "timesExpr"]);
             vec![node]
         }
         "expectScore" => {
             let node = scenario_node(&nid, "expectScore", step, &next, "scorer", g("scorer"));
-            set_if_truthy(&node, step, &["runIdExpr", "atLeastExpr", "atMostExpr", "referenceExpr", "outputVar"]);
+            set_if_defined(&node, step, &["runIdExpr", "atLeastExpr", "atMostExpr", "referenceExpr", "outputVar"]);
             vec![node]
         }
         "runScheduledTask" => vec![V::of(vec![

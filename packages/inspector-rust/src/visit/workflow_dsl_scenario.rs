@@ -13,6 +13,10 @@ use super::workflow_dsl_spec::strip;
 use super::workflow_jsobj::{Js, JsObj, jo};
 use crate::tsutil::node_text;
 
+fn is_const_list(list: Option<P<Node>>) -> bool {
+    list.is_some_and(|l| ast::is_variable_declaration_list(l) && l.flags().intersects(tsrs_ast::NodeFlags::Const))
+}
+
 fn option_keys(method: &str) -> &'static [&'static str] {
     match method {
         "do" | "given" | "when" | "then" => &["virtualUser", "description", "retries", "retryDelay"],
@@ -86,9 +90,11 @@ impl Dsl<'_, '_> {
         let allowed = option_keys(method);
         for p in opt.properties() {
             let p = *p;
-            let ok = ast::is_property_assignment(p)
-                && p.name().is_some_and(|n| ast::is_identifier(n) || ast::is_string_literal(n))
-                && allowed.contains(&p.name().unwrap().text());
+            let shorthand_virtual_user = ast::is_shorthand_property_assignment(p) && p.name().unwrap().text() == "virtualUser";
+            let ok = shorthand_virtual_user
+                || (ast::is_property_assignment(p)
+                    && p.name().is_some_and(|n| ast::is_identifier(n) || ast::is_string_literal(n))
+                    && allowed.contains(&p.name().unwrap().text()));
             if !ok {
                 self.add_error(format!(
                     "The option '{}' of '{method}' is not part of the scenario DSL. Use {}.",
@@ -113,24 +119,149 @@ impl Dsl<'_, '_> {
     }
 
     /// The name of the virtual user a call runs as. In a scenario a
-    /// `virtualUser` that is not `virtualUsers.x` or a name taken from it is an
-    /// error: the call would otherwise run as nobody.
+    /// `virtualUser` that is not `virtualUsers.x` (the scenario's own binding)
+    /// or a name taken from it is an error: the call would otherwise run as
+    /// nobody, or as whoever a lookalike names.
     pub(super) fn virtual_user_option(&mut self, opt: Option<P<Node>>) -> Js {
-        let vu = extract_virtual_user_from_options(opt);
-        if self.scenario && vu.is_undef() {
-            if let Some(opt) = opt {
-                for p in opt.properties() {
-                    let p = *p;
-                    if ast::is_property_assignment(p) && p.name().unwrap().text() == "virtualUser" {
-                        self.add_error(format!(
-                            "The virtualUser '{}' is not a virtual user the graph can name. Write virtualUsers.<name>, or a name destructured from virtualUsers.",
-                            spec_text(p.initializer().unwrap())
-                        ));
-                    }
+        if !self.scenario {
+            return extract_virtual_user_from_options(opt);
+        }
+        let Some(opt) = opt else { return Js::Undef };
+        for p in opt.properties() {
+            let p = *p;
+            let (found, shown) = if ast::is_property_assignment(p) && p.name().unwrap().text() == "virtualUser" {
+                let init = p.initializer().unwrap();
+                (self.virtual_user_name_of(init), spec_text(init))
+            } else if ast::is_shorthand_property_assignment(p) && p.name().unwrap().text() == "virtualUser" {
+                let sym = self.s.checker.get_shorthand_assignment_value_symbol(Some(p));
+                (self.virtual_user_name_of_symbol(sym), "virtualUser".to_string())
+            } else {
+                continue;
+            };
+            match found {
+                Some(name) => return Js::from(name),
+                None => self.add_error(format!(
+                    "The virtualUser '{shown}' is not a virtual user the graph can name. Write virtualUsers.<name>, or a name destructured from virtualUsers."
+                )),
+            }
+        }
+        Js::Undef
+    }
+
+    /// `n` is the `virtualUsers` the scenario's third parameter binds
+    /// (`{ scenario, virtualUsers }`), not a lookalike.
+    fn is_context_virtual_users(&mut self, n: P<Node>) -> bool {
+        let n = strip(n);
+        if !ast::is_identifier(n) {
+            return false;
+        }
+        let Some(decl) = self.binding_declaration(n) else { return false };
+        if !ast::is_binding_element(decl) || decl.as_binding_element().dot_dot_dot_token().is_some() || decl.initializer().is_some() {
+            return false;
+        }
+        let Some(pattern) = decl.parent() else { return false };
+        if !ast::is_object_binding_pattern(pattern) {
+            return false;
+        }
+        let Some(param) = pattern.parent() else { return false };
+        let params = self.arrow.parameters();
+        if param.kind() != Kind::Parameter || param.parent() != Some(self.arrow) || params.len() < 3 || params[2] != param {
+            return false;
+        }
+        let key = decl.as_binding_element().property_name().or_else(|| decl.name()).unwrap();
+        (ast::is_identifier(key) || ast::is_string_literal(key)) && key.text() == "virtualUsers"
+    }
+
+    fn binding_declaration(&mut self, n: P<Node>) -> Option<P<Node>> {
+        let sym = self.s.symbol_at(n);
+        Self::declaration_of(sym)
+    }
+
+    fn declaration_of(sym: Option<P<tsrs_ast::Symbol>>) -> Option<P<Node>> {
+        let sym = sym?;
+        sym.value_declaration().or_else(|| sym.declarations().first().copied())
+    }
+
+    /// Resolves a `virtualUser` value to the virtual user's id: `virtualUsers.x`,
+    /// `virtualUsers['x']`, or a const name taken from them.
+    fn virtual_user_name_of(&mut self, init: P<Node>) -> Option<String> {
+        let init = strip(init);
+        if ast::is_property_access_expression(init) {
+            if self.is_context_virtual_users(init.expression().unwrap()) {
+                return Some(init.name().unwrap().text().to_string());
+            }
+        } else if ast::is_element_access_expression(init) {
+            let arg = init.as_element_access_expression().argument_expression();
+            if ast::is_string_literal(arg) && self.is_context_virtual_users(init.expression().unwrap()) {
+                return Some(arg.text().to_string());
+            }
+        } else if ast::is_identifier(init) {
+            let sym = self.s.symbol_at(init);
+            return self.virtual_user_name_of_symbol(sym);
+        }
+        None
+    }
+
+    fn virtual_user_name_of_symbol(&mut self, sym: Option<P<tsrs_ast::Symbol>>) -> Option<String> {
+        let decl = Self::declaration_of(sym)?;
+        if ast::is_variable_declaration(decl) && decl.name().is_some_and(ast::is_identifier) && is_const_list(decl.parent()) {
+            let init = strip(decl.initializer()?);
+            if ast::is_property_access_expression(init) || ast::is_element_access_expression(init) {
+                return self.virtual_user_name_of(init);
+            }
+        } else if ast::is_binding_element(decl)
+            && decl.name().is_some_and(ast::is_identifier)
+            && decl.initializer().is_none()
+            && decl.as_binding_element().dot_dot_dot_token().is_none()
+        {
+            let pattern = decl.parent()?;
+            if !ast::is_object_binding_pattern(pattern) {
+                return None;
+            }
+            let vd = pattern.parent()?;
+            if !ast::is_variable_declaration(vd) || !is_const_list(vd.parent()) || !self.is_context_virtual_users(vd.initializer()?) {
+                return None;
+            }
+            let key = decl.as_binding_element().property_name().or_else(|| decl.name()).unwrap();
+            if ast::is_identifier(key) || ast::is_string_literal(key) {
+                return Some(key.text().to_string());
+            }
+        }
+        None
+    }
+
+    /// A declaration that only names virtual users, so it is not a step and not
+    /// a workflow variable. A destructuring of virtualUsers that carries a
+    /// default, a rest, a nested pattern or a computed key is an error.
+    pub(super) fn is_virtual_user_name(&mut self, decl: P<Node>) -> bool {
+        let name = decl.name().unwrap();
+        if ast::is_object_binding_pattern(name) && decl.initializer().is_some_and(|i| self.is_context_virtual_users(i)) {
+            for el in name.elements() {
+                let el = *el;
+                let prop = if ast::is_binding_element(el) { el.as_binding_element().property_name() } else { None };
+                let bad = !ast::is_binding_element(el)
+                    || el.as_binding_element().dot_dot_dot_token().is_some()
+                    || el.initializer().is_some()
+                    || !el.name().is_some_and(ast::is_identifier)
+                    || prop.is_some_and(|p| !ast::is_identifier(p) && !ast::is_string_literal(p));
+                if bad {
+                    self.add_error(format!(
+                        "The destructuring '{}' of virtualUsers may only name virtual users: no defaults, rest, nested patterns or computed keys.",
+                        spec_text(decl)
+                    ));
+                    break;
+                }
+            }
+            return true;
+        }
+        if ast::is_identifier(name) && is_const_list(decl.parent()) {
+            if let Some(init) = decl.initializer().map(strip) {
+                if ast::is_property_access_expression(init) || ast::is_element_access_expression(init) {
+                    return self.virtual_user_name_of(init).is_some();
                 }
             }
         }
-        vu
+        false
     }
 
     fn scenario_string_arg(&mut self, call: P<Node>, i: usize, what: &str) -> Option<String> {

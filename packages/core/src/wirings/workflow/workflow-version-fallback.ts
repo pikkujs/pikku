@@ -5,7 +5,9 @@ import type { WorkflowRun, WorkflowRuntimeMeta } from './workflow.types.js'
  * The definition a run whose workflow changed since it started resumes on, or
  * undefined when the run was ended instead. A graph or DSL workflow resumes
  * from the version it started on; a complex one, whose inline steps cannot be
- * replayed against a different definition, fails.
+ * replayed against a different definition, fails. A scenario fails too: it
+ * runs once, and the pass that resumes a version has no scenario wire, virtual
+ * users or hooks to run it with.
  */
 export const resolveVersionFallback = async (
   service: PikkuWorkflowService,
@@ -14,6 +16,15 @@ export const resolveVersionFallback = async (
 ): Promise<WorkflowRuntimeMeta | undefined> => {
   const version = await service.getWorkflowVersion(run.workflow, run.graphHash!)
   const source = version?.source ?? currentMeta.source
+
+  if (source === 'scenario' || version?.source === 'scenario') {
+    await service.updateRunStatus(run.id, 'failed', undefined, {
+      message: `Scenario '${run.workflow}' definition changed. A scenario runs once and cannot be resumed on another definition.`,
+      stack: '',
+      code: 'VERSION_CONFLICT',
+    })
+    return undefined
+  }
 
   if (source === 'complex') {
     await service.updateRunStatus(run.id, 'failed', undefined, {

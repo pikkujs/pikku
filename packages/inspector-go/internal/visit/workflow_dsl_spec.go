@@ -306,6 +306,10 @@ func (sc *specChecker) predicate(what string, init *ast.Node) {
 		sc.add("The " + what + " predicate '" + specText(init) + "' must be an inline arrow function with a single expression body, such as (out) => out.ready.")
 		return
 	}
+	if len(fn.Parameters()) > 1 {
+		sc.add("The " + what + " predicate '" + specText(init) + "' takes the call's result as its one parameter, such as (out) => out.ready.")
+		return
+	}
 	sc.push()
 	for _, p := range fn.Parameters() {
 		sc.declare(p.Name())
@@ -323,6 +327,10 @@ func (sc *specChecker) waitForUntil(init *ast.Node) {
 	body := fn.Body()
 	if ast.IsBlock(body) {
 		sc.add("The waitFor until '" + specText(fn) + "' needs a body that is a single expression, such as (r) => r.ready, not a block.")
+		return
+	}
+	if len(fn.Parameters()) > 1 {
+		sc.add("The waitFor until '" + specText(fn) + "' takes the check result as its one parameter, such as (r) => r.ready.")
 		return
 	}
 	sc.push()

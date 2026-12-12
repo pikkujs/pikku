@@ -53,6 +53,8 @@ pub(super) struct Dsl<'c, 'a> {
 
     /// pikkuScenario: the body is compiled under the DSL rules, plus the scenario calls.
     pub(super) scenario: bool,
+    /// The workflow function itself.
+    pub(super) arrow: P<Node>,
 }
 
 /// Go `dslResult`.
@@ -173,6 +175,7 @@ impl Context<'_> {
             step_sites: Default::default(),
 
             scenario,
+            arrow,
         };
         let mut pe = validate_no_disallowed_patterns(body, allow_inline);
         let mut spec = vec![];
@@ -684,10 +687,7 @@ impl Dsl<'_, '_> {
             return None;
         }
         let decl = decls[0];
-        if self.scenario
-            && (is_virtual_users_destructure(decl)
-                || (ast::is_identifier(decl.name().unwrap()) && !virtual_user_key_of(decl.initializer()).is_empty()))
-        {
+        if self.scenario && self.is_virtual_user_name(decl) {
             // A name for a virtual user: `{ virtualUser: x }` resolves it to its id.
             self.declared += 1;
             return None;

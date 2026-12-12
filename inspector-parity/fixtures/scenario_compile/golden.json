@@ -522,6 +522,85 @@
      }
     },
     "dsl": true
+   },
+   "falsyOptions": {
+    "pikkuFuncId": "falsyOptions",
+    "name": "falsyOptions",
+    "steps": [
+     {
+      "type": "rpc",
+      "stepName": "starts",
+      "stepNameExpr": "starts",
+      "rpcName": "startRun",
+      "outputVar": "run",
+      "inputExpr": 0,
+      "virtualUser": "admin"
+     },
+     {
+      "type": "rpc",
+      "stepName": "settles",
+      "stepNameExpr": "settles",
+      "rpcName": "getRun",
+      "inputExpr": null,
+      "virtualUser": "admin",
+      "expectEventually": true,
+      "predicateExpr": [
+       "lambda",
+       [
+        "o"
+       ],
+       [
+        "item",
+        "o",
+        "done"
+       ]
+      ],
+      "withinExpr": 0,
+      "intervalExpr": 0
+     },
+     {
+      "type": "expectError",
+      "stepName": "refuses",
+      "stepNameExpr": "refuses",
+      "virtualUser": "admin",
+      "rpcName": "startRun",
+      "inputExpr": false,
+      "matchesExpr": ""
+     },
+     {
+      "type": "expectService",
+      "stepName": "never emails",
+      "stepNameExpr": "never emails",
+      "virtualUser": "admin",
+      "serviceMethod": "emailService.send",
+      "calledWithExpr": null,
+      "timesExpr": 0
+     },
+     {
+      "type": "expectScore",
+      "stepName": "is graded low",
+      "stepNameExpr": "is graded low",
+      "virtualUser": "admin",
+      "runIdExpr": [
+       "step",
+       "run",
+       "runId"
+      ],
+      "scorer": "brevity",
+      "atLeastExpr": 0,
+      "atMostExpr": 0,
+      "referenceExpr": ""
+     }
+    ],
+    "dsl": false,
+    "title": "Falsy options",
+    "expose": null,
+    "auth": null,
+    "scenario": true,
+    "asserts": true,
+    "virtualUsers": [
+     "admin"
+    ]
    }
   },
   "files": [
@@ -537,6 +616,13 @@
     {
      "path": "<root>/wf.ts",
      "exportedName": "refusal"
+    }
+   ],
+   [
+    "falsyOptions",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "falsyOptions"
     }
    ]
   ],
@@ -1093,6 +1179,95 @@
       "stepName": "call"
      }
     ]
+   },
+   "falsyOptions": {
+    "name": "falsyOptions",
+    "pikkuFuncId": "falsyOptions",
+    "source": "scenario",
+    "scenario": true,
+    "title": "Falsy options",
+    "virtualUsers": [
+     "admin"
+    ],
+    "nodes": {
+     "starts": {
+      "nodeId": "starts",
+      "rpcName": "startRun",
+      "stepName": "starts",
+      "stepNameExpr": "starts",
+      "next": "settles",
+      "virtualUser": "admin",
+      "inputExpr": 0,
+      "outputVar": "run",
+      "stepHash": "9a879ec8eb16"
+     },
+     "settles": {
+      "nodeId": "settles",
+      "rpcName": "getRun",
+      "stepName": "settles",
+      "stepNameExpr": "settles",
+      "next": "refuses",
+      "virtualUser": "admin",
+      "expectEventually": true,
+      "predicateExpr": [
+       "lambda",
+       [
+        "o"
+       ],
+       [
+        "item",
+        "o",
+        "done"
+       ]
+      ],
+      "withinExpr": 0,
+      "intervalExpr": 0,
+      "inputExpr": null,
+      "stepHash": "33dc48399dd9"
+     },
+     "refuses": {
+      "nodeId": "refuses",
+      "flow": "expectError",
+      "stepName": "refuses",
+      "stepNameExpr": "refuses",
+      "targetRpc": "startRun",
+      "next": "never emails",
+      "virtualUser": "admin",
+      "inputExpr": false,
+      "matchesExpr": ""
+     },
+     "never emails": {
+      "nodeId": "never emails",
+      "flow": "expectService",
+      "stepName": "never emails",
+      "stepNameExpr": "never emails",
+      "serviceMethod": "emailService.send",
+      "next": "is graded low",
+      "virtualUser": "admin",
+      "calledWithExpr": null,
+      "timesExpr": 0
+     },
+     "is graded low": {
+      "nodeId": "is graded low",
+      "flow": "expectScore",
+      "stepName": "is graded low",
+      "stepNameExpr": "is graded low",
+      "scorer": "brevity",
+      "virtualUser": "admin",
+      "runIdExpr": [
+       "step",
+       "run",
+       "runId"
+      ],
+      "atLeastExpr": 0,
+      "atMostExpr": 0,
+      "referenceExpr": ""
+     }
+    },
+    "entryNodeIds": [
+     "starts"
+    ],
+    "graphHash": "76afb3fbf39f"
    }
   },
   "graphFiles": [],
@@ -1106,7 +1281,9 @@
   "getOrder",
   "seesItem",
   "seesOrderPaid",
-  "rpcCall"
+  "rpcCall",
+  "startRun",
+  "getRun"
  ],
  "diagnostics": []
 }

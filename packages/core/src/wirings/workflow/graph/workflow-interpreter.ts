@@ -121,11 +121,16 @@ const assign = (
   value: unknown
 ) => {
   let cursor: Record<string, unknown> = target
-  for (const key of path.slice(0, -1)) {
-    if (cursor[key] === null || typeof cursor[key] !== 'object')
-      cursor[key] = {}
-    cursor = cursor[key] as Record<string, unknown>
-  }
+  path.slice(0, -1).forEach((key, i) => {
+    const next = cursor[key]
+    // The body threw here: a path through a value that is not there is an error.
+    if (next === null || next === undefined) {
+      throw new TypeError(
+        `Cannot set properties of ${next} (setting '${path[i + 1]}')`
+      )
+    }
+    cursor = next as Record<string, unknown>
+  })
   cursor[path[path.length - 1]!] = value
 }
 
@@ -164,7 +169,15 @@ export const runCompiledWorkflow = async (
   ) => {
     const options: Record<string, unknown> = { ...extra }
     if (node.virtualUser) {
-      options.virtualUser = virtualUsers?.[node.virtualUser as string]
+      const virtualUser = virtualUsers?.[node.virtualUser as string]
+      // Run without it, the call would reach the app in-process and signed in
+      // as nobody: the scenario would pass against a different program.
+      if (!virtualUser) {
+        throw new Error(
+          `Scenario '${workflow.name}' runs '${name(node, item, node.stepName)}' as virtual user '${node.virtualUser}', which this run was not given. Run it with \`pikku scenario run <environment>\` and a virtual user of that name.`
+        )
+      }
+      options.virtualUser = virtualUser
     }
     if (node.options?.retries !== undefined)
       options.retries = node.options.retries
@@ -210,7 +223,7 @@ export const runCompiledWorkflow = async (
         scenarioOptions(node, item)
       )
     }
-    if (node.virtualUser) {
+    if (node.virtualUser || node.options?.description !== undefined) {
       return wire.do(stepName, node.rpcName, input, scenarioOptions(node, item))
     }
     const options = node.options

@@ -74,7 +74,7 @@ func convertInputs(node, step *Object) {
 }
 
 func convertInputExpr(node, step *Object) {
-	if e := step.Get("inputExpr"); Truthy(e) {
+	if e := step.Get("inputExpr"); !IsUndefined(e) {
 		node.Set("inputExpr", e)
 	}
 }
@@ -164,7 +164,7 @@ func convertStepToNode(step *Object, index int, steps []*Object, prefix string) 
 		if Truthy(step.Get("expectEventually")) {
 			node.Set("expectEventually", true)
 			for _, k := range []string{"predicateExpr", "withinExpr", "intervalExpr"} {
-				if v := step.Get(k); Truthy(v) {
+				if v := step.Get(k); !IsUndefined(v) {
 					node.Set(k, v)
 				}
 			}
@@ -179,7 +179,11 @@ func convertStepToNode(step *Object, index int, steps []*Object, prefix string) 
 		}
 		if opts := step.Get("options"); Truthy(opts) {
 			o := AsObject(opts)
-			node.Set("options", Obj("retries", o.Get("retries"), "retryDelay", o.Get("retryDelay")))
+			options := Obj("retries", o.Get("retries"), "retryDelay", o.Get("retryDelay"))
+			if d := o.Get("description"); Truthy(d) {
+				options.Set("description", d)
+			}
+			node.Set("options", options)
 			if o.Get("compensate") == false {
 				node.Set("compensate", false)
 			}
@@ -217,17 +221,17 @@ func convertStepToNode(step *Object, index int, steps []*Object, prefix string) 
 		node := scenarioNode(nodeId, "expectError", step, next, "targetRpc", step.Get("rpcName"))
 		convertInputs(node, step)
 		convertInputExpr(node, step)
-		setIfTruthy(node, step, "matchesExpr", "outputVar")
+		setIfDefined(node, step, "matchesExpr", "outputVar")
 		return []*Object{node}
 
 	case "expectService":
 		node := scenarioNode(nodeId, "expectService", step, next, "serviceMethod", step.Get("serviceMethod"))
-		setIfTruthy(node, step, "calledWithExpr", "timesExpr")
+		setIfDefined(node, step, "calledWithExpr", "timesExpr")
 		return []*Object{node}
 
 	case "expectScore":
 		node := scenarioNode(nodeId, "expectScore", step, next, "scorer", step.Get("scorer"))
-		setIfTruthy(node, step, "runIdExpr", "atLeastExpr", "atMostExpr", "referenceExpr", "outputVar")
+		setIfDefined(node, step, "runIdExpr", "atLeastExpr", "atMostExpr", "referenceExpr", "outputVar")
 		return []*Object{node}
 
 	case "runScheduledTask":
@@ -605,9 +609,12 @@ func scenarioNode(nodeId, flow string, step *Object, next any, targetKey string,
 	return node
 }
 
-func setIfTruthy(node, step *Object, keys ...string) {
+// setIfDefined copies each key a step sets. The value is an expression tree
+// or a name, and a literal 0, false, ” or null is a value: `times: 0` means
+// "never called", so it must not read as absent.
+func setIfDefined(node, step *Object, keys ...string) {
 	for _, k := range keys {
-		if v := step.Get(k); Truthy(v) {
+		if v := step.Get(k); !IsUndefined(v) {
 			node.Set(k, v)
 		}
 	}

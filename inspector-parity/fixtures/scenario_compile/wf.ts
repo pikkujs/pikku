@@ -46,3 +46,17 @@ export const refusal = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }
   }
   return { status, shown: JSON.stringify({ status }), flag: Boolean(status) }
 })
+
+// A literal 0, false, '' or null in an option is a value: `times: 0` means never
+// called and `atLeast: 0` is a bound, so none of them may read as absent.
+export const falsyOptions = pikkuScenario({
+  title: 'Falsy options',
+  func: async (_services: any, data: any, { scenario, virtualUsers }: any) => {
+    const virtualUser = virtualUsers.admin
+    const run = await scenario.do('starts', 'startRun', 0, { virtualUser })
+    await scenario.expectEventually('settles', 'getRun', null, (o: any) => o.done, { virtualUser, within: 0, interval: 0 })
+    await scenario.expectError('refuses', 'startRun', false, { virtualUser, matches: '' })
+    await scenario.expectService('never emails', 'emailService.send', { virtualUser, calledWith: null, times: 0 })
+    await scenario.expectScore('is graded low', run.runId, 'brevity', { virtualUser, atLeast: 0, atMost: 0, reference: '' })
+  },
+})

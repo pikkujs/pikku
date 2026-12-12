@@ -74,3 +74,52 @@ export const computedKey = pikkuScenario({
     await scenario.do('a', 'rpcA', { headers: { [data.header]: 'x' } }, { virtualUser: virtualUsers.shopper })
   },
 })
+
+// A virtual user is the scenario's own `virtualUsers`, or a name taken from it.
+export const vuFromData = pikkuScenario({
+  func: async (_services: any, data: any, { scenario }: any) => {
+    await scenario.do('a', 'rpcA', {}, { virtualUser: data.alice })
+  },
+})
+export const vuFromStepOutput = pikkuScenario({
+  func: async (_services: any, _data: any, { scenario }: any) => {
+    const r = await scenario.do('a', 'rpcA', {})
+    await scenario.do('b', 'rpcB', {}, { virtualUser: r.alice })
+  },
+})
+export const vuLookalike = pikkuScenario({
+  func: async (_services: any, _data: any, { scenario }: any) => {
+    const virtualUsers2: any = { alice: 1 }
+    await scenario.do('a', 'rpcA', {}, { virtualUser: virtualUsers2.alice })
+  },
+})
+export const vuNested = pikkuScenario({
+  func: async (_services: any, _data: any, { scenario, virtualUsers }: any) => {
+    await scenario.do('a', 'rpcA', {}, { virtualUser: virtualUsers.alice.friend })
+  },
+})
+export const vuShadowed = pikkuScenario({
+  func: async (_services: any, data: any, { scenario, virtualUsers }: any) => {
+    const who = virtualUsers.alice
+    for (const who of data.list) {
+      await scenario.do('a', 'rpcA', {}, { virtualUser: who })
+    }
+  },
+})
+export const vuDestructureDefault = pikkuScenario({
+  func: async (_services: any, _data: any, { scenario, virtualUsers }: any) => {
+    const { admin = virtualUsers.shopper } = virtualUsers
+    await scenario.do('a', 'rpcA', {}, { virtualUser: admin })
+  },
+})
+export const vuShorthandUnknown = pikkuScenario({
+  func: async (_services: any, data: any, { scenario }: any) => {
+    const virtualUser = data.who
+    await scenario.do('a', 'rpcA', {}, { virtualUser })
+  },
+})
+export const predicateTwoParams = pikkuScenario({
+  func: async (_services: any, _data: any, { scenario, virtualUsers }: any) => {
+    await scenario.expectEventually('a', 'rpcA', {}, (o: any, extra: any) => o.ok && extra, { virtualUser: virtualUsers.shopper })
+  },
+})

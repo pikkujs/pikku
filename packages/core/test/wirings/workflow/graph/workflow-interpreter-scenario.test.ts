@@ -2,6 +2,7 @@ import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 
 import { runCompiledWorkflow } from '../../../../src/wirings/workflow/graph/workflow-interpreter.js'
+import { resolveVersionFallback } from '../../../../src/wirings/workflow/workflow-version-fallback.js'
 import {
   evaluateExpression,
   validateExpression,
@@ -319,6 +320,128 @@ describe('Boolean and JSON.stringify', () => {
         scope
       ),
       '{"a":[1,"b"]}'
+    )
+  })
+})
+
+describe('a compiled scenario refuses to run as nobody', () => {
+  const one = (node: Record<string, unknown>) => ({
+    name: 'scn',
+    nodes: { n: { nodeId: 'n', ...node } },
+    entryNodeIds: ['n'],
+  })
+
+  test('a virtual user the run was not given fails the step before the call', async () => {
+    for (const given of [undefined, { admin }]) {
+      const { wire, calls } = scenarioWire()
+      await assert.rejects(
+        runCompiledWorkflow(
+          one({
+            rpcName: 'getOrder',
+            stepName: 'reads',
+            virtualUser: 'shopper',
+          }),
+          {},
+          wire,
+          null,
+          given
+        ),
+        /runs 'reads' as virtual user 'shopper', which this run was not given/
+      )
+      assert.deepEqual(calls, [])
+    }
+  })
+
+  test('a call with a description and no virtual user keeps the description', async () => {
+    const { wire, calls } = scenarioWire()
+    await runCompiledWorkflow(
+      one({
+        rpcName: 'getOrder',
+        stepName: 'reads',
+        options: { description: 'reads the order', retries: 2 },
+      }),
+      {},
+      wire
+    )
+    assert.deepEqual(calls, [
+      [
+        'do',
+        'reads',
+        'getOrder',
+        undefined,
+        { retries: 2, description: 'reads the order' },
+      ],
+    ])
+  })
+
+  test('a falsy option is passed on, not read as absent', async () => {
+    const { wire, calls } = scenarioWire()
+    await runCompiledWorkflow(
+      one({
+        flow: 'expectService',
+        stepName: 'never emails',
+        serviceMethod: 'email.send',
+        virtualUser: 'admin',
+        calledWithExpr: null,
+        timesExpr: 0,
+      }),
+      {},
+      wire,
+      null,
+      virtualUsers
+    )
+    assert.deepEqual(calls, [
+      [
+        'expectService',
+        'never emails',
+        'email.send',
+        { virtualUser: admin, calledWith: null, times: 0 },
+      ],
+    ])
+  })
+
+  test('a context write through a missing value throws, as the body did', async () => {
+    const { wire } = scenarioWire()
+    await assert.rejects(
+      runCompiledWorkflow(
+        one({ flow: 'scenarioContext', path: ['order', 'id'], expr: 'o1' }),
+        {},
+        wire
+      ),
+      /Cannot set properties of undefined \(setting 'id'\)/
+    )
+    const ok = scenarioWire()
+    ok.context.order = {}
+    await runCompiledWorkflow(
+      one({ flow: 'scenarioContext', path: ['order', 'id'], expr: 'o1' }),
+      {},
+      ok.wire
+    )
+    assert.deepEqual(ok.context, { order: { id: 'o1' } })
+  })
+})
+
+describe('a scenario whose definition changed mid-run', () => {
+  test('fails the run instead of resuming it without a scenario wire', async () => {
+    const statuses: unknown[][] = []
+    const service: any = {
+      getWorkflowVersion: async () => ({
+        source: 'scenario',
+        graph: { nodes: {} },
+      }),
+      updateRunStatus: async (...args: unknown[]) => statuses.push(args),
+    }
+    const run: any = { id: 'r1', workflow: 'scn', graphHash: 'old' }
+    assert.equal(
+      await resolveVersionFallback(service, run, { source: 'scenario' }),
+      undefined
+    )
+    assert.equal(statuses.length, 1)
+    assert.equal(statuses[0]![1], 'failed')
+    assert.equal((statuses[0]![3] as any).code, 'VERSION_CONFLICT')
+    assert.match(
+      (statuses[0]![3] as any).message,
+      /Scenario 'scn' definition changed/
     )
   })
 })

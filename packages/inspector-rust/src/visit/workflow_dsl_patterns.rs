@@ -106,13 +106,6 @@ fn destructured_virtual_user(ident: P<Node>) -> Option<String> {
             return true;
         }
         if ast::is_variable_declaration(n)
-            && n.name().is_some_and(|nm| ast::is_identifier(nm) && nm.text() == name)
-            && !virtual_user_key_of(n.initializer()).is_empty()
-        {
-            *found = Some(virtual_user_key_of(n.initializer()));
-            return true;
-        }
-        if ast::is_variable_declaration(n)
             && n.name().is_some_and(ast::is_object_binding_pattern)
             && names_virtual_users(n.initializer())
         {
@@ -169,34 +162,6 @@ pub(super) fn names_virtual_users(init: Option<P<Node>>) -> bool {
         return init.name().is_some_and(|n| n.text() == "virtualUsers");
     }
     false
-}
-
-/// "x" for `virtualUsers.x`, `virtualUsers?.x` and `virtualUsers['x']`, else "".
-pub(super) fn virtual_user_key_of(init: Option<P<Node>>) -> String {
-    let Some(init) = init.map(super::workflow_dsl_spec::strip) else { return String::new() };
-    if ast::is_property_access_expression(init)
-        && names_virtual_users(init.expression())
-        && ast::is_identifier(super::workflow_dsl_spec::strip(init.expression().unwrap()))
-    {
-        return init.name().unwrap().text().to_string();
-    }
-    if ast::is_element_access_expression(init) {
-        let recv = super::workflow_dsl_spec::strip(init.expression().unwrap());
-        if ast::is_identifier(recv) && recv.text() == "virtualUsers" {
-            let arg = init.as_element_access_expression().argument_expression();
-            if ast::is_string_literal(arg) {
-                return arg.text().to_string();
-            }
-        }
-    }
-    String::new()
-}
-
-/// `const { a, b } = virtualUsers`.
-pub(super) fn is_virtual_users_destructure(decl: P<Node>) -> bool {
-    let Some(init) = decl.initializer() else { return false };
-    let init = super::workflow_dsl_spec::strip(init);
-    decl.name().is_some_and(ast::is_object_binding_pattern) && ast::is_identifier(init) && init.text() == "virtualUsers"
 }
 
 pub fn is_throw_cancel_exception(stmt: P<Node>) -> bool {

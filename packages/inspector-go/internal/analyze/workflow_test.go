@@ -803,6 +803,8 @@ export const ladder = `+scenarioFunc(`
   await scenario.runScheduledTask('sweep')
   scenario.context.orderId = order.id
   await scenario.then('order is paid', 'seesOrderPaid', { id: order.id }, { virtualUser: shopper })
+  const virtualUser = virtualUsers.admin
+  await scenario.do('as admin', 'rpcAdmin', {}, { virtualUser })
   return { id: order.id, status: settled.status, message, score: grade.score }
 `)+`
 `, false)
@@ -820,7 +822,7 @@ export const ladder = `+scenarioFunc(`
 		`"expectEventually":true`, `"predicateExpr":["lambda",["o"],["===",["item","o","status"],"paid"]]`,
 		`"withinExpr":"5s"`, `"intervalExpr":50`,
 		`"type":"scenarioStep"`, `"phase":"then"`,
-		`"virtualUser":"shopper"`, `"virtualUser":"admin"`,
+		`"virtualUser":"shopper"`, `"virtualUser":"admin"`, `"stepName":"as admin","stepNameExpr":"as admin","rpcName":"rpcAdmin"`,
 		`["get?",["vu"],"shopper"]`,
 	} {
 		if !strings.Contains(g, want) {
@@ -841,6 +843,21 @@ func TestScenarioRefusals(t *testing.T) {
 		{"unnamedVirtualUser", `const [first] = Object.values(virtualUsers)
   await scenario.do('a', 'rpcA', {}, { virtualUser: first })`, "The virtualUser 'first' is not a virtual user the graph can name"},
 		{"expectEventuallyBlock", `await scenario.expectEventually('a', 'rpcA', {}, (o: any) => { return o.ok }, { virtualUser: virtualUsers.shopper })`, "The expectEventually predicate"},
+		{"vuFromData", `await scenario.do('a', 'rpcA', {}, { virtualUser: data.alice })`, "The virtualUser 'data.alice' is not a virtual user the graph can name"},
+		{"vuFromStepOutput", `const r = await scenario.do('a', 'rpcA', {})
+  await scenario.do('b', 'rpcB', {}, { virtualUser: r.alice })`, "The virtualUser 'r.alice' is not a virtual user the graph can name"},
+		{"vuLookalike", `const virtualUsers2: any = { alice: 1 }
+  await scenario.do('a', 'rpcA', {}, { virtualUser: virtualUsers2.alice })`, "The virtualUser 'virtualUsers2.alice' is not a virtual user the graph can name"},
+		{"vuNested", `await scenario.do('a', 'rpcA', {}, { virtualUser: virtualUsers.alice.friend })`, "The virtualUser 'virtualUsers.alice.friend' is not a virtual user the graph can name"},
+		{"vuShadowed", `const who = virtualUsers.alice
+  for (const who of data.list) {
+    await scenario.do('a', 'rpcA', {}, { virtualUser: who })
+  }`, "The virtualUser 'who' is not a virtual user the graph can name"},
+		{"vuDestructureDefault", `const { admin = virtualUsers.shopper } = virtualUsers
+  await scenario.do('a', 'rpcA', {}, { virtualUser: admin })`, "may only name virtual users: no defaults, rest, nested patterns or computed keys"},
+		{"vuShorthandUnknown", `const virtualUser = data.who
+  await scenario.do('a', 'rpcA', {}, { virtualUser })`, "The virtualUser 'virtualUser' is not a virtual user the graph can name"},
+		{"predicateTwoParams", `await scenario.expectEventually('a', 'rpcA', {}, (o: any, extra: any) => o.ok && extra, { virtualUser: virtualUsers.shopper })`, "takes the call's result as its one parameter"},
 		{"expectErrorRegex", `await scenario.expectError('a', 'rpcA', {}, { matches: /bad/ })`, "regular expression"},
 	}
 	var src strings.Builder

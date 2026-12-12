@@ -343,6 +343,13 @@ impl Checker {
             ));
             return;
         }
+        if f.parameters().len() > 1 {
+            self.add(format!(
+                "The {what} predicate '{}' takes the call's result as its one parameter, such as (out) => out.ready.",
+                text(init)
+            ));
+            return;
+        }
         self.push();
         for p in f.parameters() {
             self.declare(p.name());
@@ -364,6 +371,13 @@ impl Checker {
         if ast::is_block(body) {
             self.add(format!(
                 "The waitFor until '{}' needs a body that is a single expression, such as (r) => r.ready, not a block.",
+                text(f)
+            ));
+            return;
+        }
+        if f.parameters().len() > 1 {
+            self.add(format!(
+                "The waitFor until '{}' takes the check result as its one parameter, such as (r) => r.ready.",
                 text(f)
             ));
             return;

@@ -1453,7 +1453,8 @@
       "outputVar": "r2",
       "options": {
        "retries": 2,
-       "retryDelay": "5s"
+       "retryDelay": "5s",
+       "description": "hello"
       },
       "stepHash": "a6bd630c6857"
      },
@@ -1995,7 +1996,7 @@
     "entryNodeIds": [
      "s1"
     ],
-    "graphHash": "1d3862b69821",
+    "graphHash": "cb77cf1a8ac6",
     "deterministic": false
    },
    "wfB": {
