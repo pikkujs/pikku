@@ -193,30 +193,6 @@ export const workflowDslCancellationCompletesScenario = pikkuScenario<
   },
 })
 
-export const workflowComplexInlineScenario = pikkuScenario<
-  void,
-  { completed: true }
->({
-  title: 'Complex inline workflow processes items with inline steps',
-  description: 'Inline steps filter the items down to the qualifying ones',
-  tags: ['scenario', 'workflow'],
-  func: async (_services, _data, { scenario }) => {
-    const run = await scenario.when('runs the workflow', 'runsWorkflow', {
-      workflowName: 'complexInlineWorkflow',
-      input: { items: [2, 3, 6, 8] },
-    })
-    await scenario.then('expects it to complete', 'expectsWorkflowOutcome', {
-      run,
-      outcome: 'completed',
-    })
-    await scenario.then('expects the count', 'expectsWorkflowOutput', {
-      run,
-      values: { count: 2 },
-    })
-    return { completed: true }
-  },
-})
-
 export const workflowGraphLinearScenario = pikkuScenario<
   void,
   { completed: true }
@@ -368,7 +344,6 @@ export const workflowApiFeature = pikkuFeature({
     workflowDslRetryUnhappyScenario,
     workflowDslCancellationCancelsScenario,
     workflowDslCancellationCompletesScenario,
-    workflowComplexInlineScenario,
     workflowGraphLinearScenario,
     workflowGraphBranchingPassScenario,
     workflowGraphBranchingFailScenario,

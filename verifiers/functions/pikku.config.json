@@ -4,9 +4,6 @@
   "schema": {
     "supportsImportAttributes": true
   },
-  "allow": {
-    "complexWorkflows": true
-  },
   "lint": {
     "enforceContentService": "off"
   },

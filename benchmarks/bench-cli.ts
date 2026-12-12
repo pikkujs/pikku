@@ -93,8 +93,6 @@ function setupProject() {
           'https://raw.githubusercontent.com/pikkujs/pikku/refs/heads/main/packages/cli/cli.schema.json',
         backends: { api: { filter: {} } },
         tsconfig: './tsconfig.json',
-        // The generated graphs are built from pikkuWorkflowComplexFunc.
-        allow: { complexWorkflows: true },
       },
       null,
       2
@@ -373,8 +371,9 @@ function workflowFile(n: number, count: number): string {
   const graphName = `benchGraph${String(n).padStart(4, '0')}`
   // Graph nodes reference 5 functions spread across the function set
   const nodes = [0, 1, 2, 3, 4].map((offset) => wrap(n + offset, count))
+  const stepInput = `{ id: '1', name: 'bench', age: 25, email: 'a@b.com', isActive: true, role: 'user', address: { street: '1 Main St', city: 'Bench City', country: 'US' }, tags: ['bench'], metadata: { createdAt: '2024-01-01', updatedAt: '2024-01-01' } }`
 
-  return `import { pikkuWorkflowComplexFunc, pikkuWorkflowGraph } from '../../.pikku/workflow/pikku-workflow-types.gen.js'
+  return `import { pikkuWorkflowFunc, pikkuWorkflowGraph } from '../../.pikku/workflow/pikku-workflow-types.gen.js'
 import { z } from 'zod'
 
 export const ${name}Input = z.object({
@@ -416,29 +415,22 @@ export const ${name}Output = z.object({
   retryCount: z.number(),
 })
 
-export const ${name} = pikkuWorkflowComplexFunc({
+export const ${name} = pikkuWorkflowFunc({
   input: ${name}Input,
   output: ${name}Output,
   func: async (_services, data, { workflow }) => {
-    const r1 = await workflow.do('Step 1', async () => ({ id: data.id, val: \`s1-\${data.name}\`, score: 10 }))
-    const r2 = await workflow.do('Step 2', async () => ({ id: r1.id, val: \`s2-\${r1.val}\`, score: 20 }))
-    const r3 = await workflow.do('Step 3', async () => ({ id: r2.id, val: \`s3-\${r2.val}\`, score: 30 }))
-    const r4 = await workflow.do('Step 4', async () => ({ id: r3.id, val: \`s4-\${r3.val}\`, score: 40 }))
-    const r5 = await workflow.do('Step 5', async () => ({ id: r4.id, val: \`s5-\${r4.val}\`, score: 50 }))
-    const now = new Date().toISOString()
+    await workflow.do('Step 1', 'testFunc${nodes[0]}', ${stepInput})
+    await workflow.do('Step 2', 'testFunc${nodes[1]}', ${stepInput})
+    await workflow.do('Step 3', 'testFunc${nodes[2]}', ${stepInput})
+    await workflow.do('Step 4', 'testFunc${nodes[3]}', ${stepInput})
+    await workflow.do('Step 5', 'testFunc${nodes[4]}', ${stepInput})
     return {
       workflowId: data.id,
-      status: 'completed' as const,
-      steps: [
-        { name: 'Step 1', duration: r1.score, result: r1.val },
-        { name: 'Step 2', duration: r2.score, result: r2.val },
-        { name: 'Step 3', duration: r3.score, result: r3.val },
-        { name: 'Step 4', duration: r4.score, result: r4.val },
-        { name: 'Step 5', duration: r5.score, result: r5.val },
-      ],
+      status: 'completed',
+      steps: [],
       summary: { totalSteps: 5, successCount: 5, failureCount: 0 },
-      startedAt: now,
-      completedAt: now,
+      startedAt: '',
+      completedAt: '',
       triggeredBy: data.trigger,
       version: '1',
       retryCount: 0,
