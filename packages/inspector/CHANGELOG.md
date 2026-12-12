@@ -1,3 +1,16 @@
+## 0.12.130
+
+### Patch Changes
+
+- 3129e14: DSL workflows: a step result bound to a `let` is written to workflow state by an explicit `outputState` on the node, declarations are keyed per scope, and the graph-to-DSL generator prints both
+- d53e6cd: DSL workflows: every variable declaration has its own identifier key, a catch binds an Error so String(e) matches the body, and graph-to-DSL prints scoped variables and unset lets
+- 539ad26: `graphToDslWorkflow` and `graphToWorkflowCode` write a compiled DSL workflow or scenario graph back as the `pikkuWorkflowFunc` or `pikkuScenario` source that compiles to it, and refuse (`GraphNotStructuredError`, `GraphToDslError`) a graph the compiler could not have produced or a node with no DSL construct. `printWorkflowExpression` prints an expression tree as TypeScript. `SerializedWorkflowGraph` gains the `expose` and `auth` it already carried.
+- Updated dependencies [f4ad4a5]
+- Updated dependencies [efd1e60]
+- Updated dependencies [3129e14]
+- Updated dependencies [d53e6cd]
+  - @pikku/core@0.12.170
+
 ## 0.12.129
 
 ### Patch Changes
