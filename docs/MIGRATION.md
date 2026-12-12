@@ -35,6 +35,22 @@ Version numbers in brackets are the release of the named package that shipped th
 >
 > - `@pikku/core/services` no longer re-exports the in-memory workflow, queue, trigger and gateway services (pending `refactor/core-services-surface`).
 
+### A scenario body compiles to a graph and follows the DSL rules (`PKU679`)
+
+`pikkuScenario` bodies used to run as written, so a scenario could log, read the clock or call a virtual user directly. They now compile to a graph, like a `pikkuWorkflowFunc`, and the runtime runs only the graph. A body the compiler cannot convert fails `pikku all` with `PKU679`, naming the construct. The signature of `pikkuScenario`, `before`/`after` hooks and every `scenario.*` call are unchanged; what changes is what may sit between the calls.
+
+| In a scenario body                                                                           | Write instead                                                                                                     |
+| -------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `async ({ logger }, …)` and `logger.debug(…)` (any service, `config` too)                    | `async (_services, …)`; log from a `pikkuScenarioStep`, or assert on a step's result                              |
+| `scenario.do('name', async () => …)`                                                         | a `pikkuScenarioStep`, called with `scenario.when('name', 'stepName', data, { virtualUser })`                     |
+| `await virtualUsers.x.invoke(…)`, `.converse(…)`, or `try { invoke } catch` to read a status | a step with `virtualUser: true` that calls `virtualUser.invoke`, `invokeRaw` (returns `{ status }`) or `converse` |
+| `virtualUsers.a ?? virtualUsers.b`, `Object.values(virtualUsers)[0]`                         | name one virtual user; pick dynamically inside a step                                                             |
+| `Date.now()`, `crypto.randomUUID()`, `JSON.parse(x)`                                         | a step that returns the value                                                                                     |
+| a module const that is not a literal (`import { USER } from …`), `{ [HEADER]: x }`           | a literal const, a written-out key                                                                                |
+| `({ name }) => …` in an array helper                                                         | `(item) => item.name`                                                                                             |
+
+Two additions apply to every DSL workflow too: a `catch (e)` binding now carries `e.status` next to `name`, `message` and `code`, and `Boolean(x)` and `JSON.stringify(x)` (one argument) are allowed in a body. `scenario.expectEventually`, `expectError`, `expectService`, `expectScore`, `runScheduledTask` and `scenario.context.x = …` compile as calls, so their options must be an object literal with the documented keys, and `expectEventually`'s predicate an inline single-expression arrow. To find affected scenarios, run `pikku all`: each refused scenario is reported once, with its construct.
+
 ### The test kit moved from `@pikku/core` to `@pikku/test`
 
 `@pikku/core/testing` and `@pikku/core/telemetry-store/testing` are gone, and core no longer carries the service conformance suites, `RecordingTracer`, the OTLP decoders, `MemoryTelemetryStore` or `clearPikkuRuntimeState`. They live in the MIT-licensed `@pikku/test` package, which takes `@pikku/core` as a peer dependency. Install it as a dev dependency and change the import:

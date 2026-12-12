@@ -53,6 +53,17 @@ Scenarios live in the project like any other function — by convention `*.scena
 
 A scenario takes the same config fields as a workflow (`title`, `description`, `tags`, `input`/`output`, `auth`, `permissions`, `middleware`, `version`, …). The third argument is the scenario context: `{ scenario, virtualUsers }`.
 
+**The body compiles like a DSL workflow.** `pikku all` turns a scenario body into a graph and the runtime runs only that graph, so the body follows the workflow DSL rules (`pikku-workflow`): control flow and simple expressions in the scenario, every effect in a step. A body it cannot compile fails the build with `PKU679`, naming the construct. What that means in practice:
+
+- **No services.** The first parameter is `_services`; `{ logger }` and `{ config }` are refused. Logging, and anything else that is not a call on the scenario, belongs in a `pikkuScenarioStep`, or the scenario reads a step's result and asserts on it.
+- **No inline closures, no bare virtual-user calls.** `scenario.do(name, async () => …)`, `virtualUsers.x.invoke(…)` and `.converse(…)` in the body are refused. Move the call into a `pikkuScenarioStep` (`virtualUser: true`, then `virtualUser.invoke`, `invokeRaw` or `converse` in its body) and call it with `scenario.given/when/then`.
+- **A virtual user is named, never computed.** `{ virtualUser: virtualUsers.x }`, or a name taken from `virtualUsers` by `const { x } = virtualUsers` / `const x = virtualUsers.x`. `virtualUsers.a ?? virtualUsers.b`, `Object.values(virtualUsers)[0]` and the like are refused: pick the virtual user inside a step.
+- **Nothing that differs on replay.** `Date.now()`, `Math.random()`, `crypto.randomUUID()` and `JSON.parse` are refused; mint an id or a timestamp in a step and use its result. `Boolean(x)` and `JSON.stringify(x)` are fine.
+- **Literal module consts only.** A const the body reads must be a literal; a computed object key (`{ [HEADER]: x }`) must be written out.
+- **A refusal you want to assert on** is `scenario.expectError(name, rpc, data, { virtualUser })`, or a step that calls `virtualUser.invokeRaw` and returns the `status`. In a `try/catch` the catch binding carries `status` as well as `name`, `message` and `code`.
+
+`expectEventually`, `expectError`, `expectService`, `expectScore`, `runScheduledTask` and writes to `scenario.context` are compiled calls: their options must be an object literal with only the documented keys, and `expectEventually`'s predicate an inline arrow with a single expression body.
+
 ### The scenario API
 
 `TypedScenario` prints the calls. `do`, `expectEventually`, `expectError`, `expectService`, `given`, `when` and `then` take `{ virtualUser }`. `expectService` needs the server run with `--test`. `then` also makes the step's bindings witnesses. `runScheduledTask(name)` fires a wired scheduler on the target now, rather than waiting for its cron.
@@ -253,20 +264,22 @@ and where a plain unit test is still the right tool.
 
 ## Red flags
 
-| Smell                                               | Why it's wrong                                                                                                                                   |
-| --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `.feature` files / Gherkin for function tests       | Scenarios are TypeScript, not Gherkin. There is no in-process function world.                                                                    |
-| `scenario.do(...)` with no `{ virtualUser }`        | Throws. Every step runs as somebody.                                                                                                             |
-| A scenario per function                             | Scenarios are user flows. One flow covers many functions; that is the point.                                                                     |
-| Assuming a clean database                           | There is no state reset — it may be a staging server. Scope what you create.                                                                     |
-| `sleep()` before asserting                          | Use `expectEventually`.                                                                                                                          |
-| A step named `clicksAddToBasket` / `opensThePage`   | That is an action, not an intent. Name the step for what the virtual user wanted; put the clicking in a utility.                                 |
-| A step named `kauftEinenApfel` / a `vorgang` table  | Identifiers are English in every project. The German belongs in `description` / `template`, and only when `pikku.config.json` sets `metaLocale`. |
-| A browser step that assumes it is already on a page | It can then only run mid-flow. Arrive first — check the URL, navigate if needed.                                                                 |
-| `getByLabel('Full Name')` in a translated app       | Passes only in the base locale, and a copy edit breaks it as an unexplained timeout. Locate by message key.                                      |
-| A `browser` binding guarding `if (!browser)`        | The binding guarantees it. The guard hides the real error, which is a missing virtual user (`PKU677`).                                           |
-| A step with a `func:` instead of a surface binding  | There is no `func` on a step. Bodies live under `default` / `browser` / `cli`; a step with none throws at load.                                  |
-| `expectEventually` in a `pikkuWorkflowFunc`         | `PKU675` — scenario-only.                                                                                                                        |
-| Coverage silently 0                                 | Server not run with `--coverage`, verbose functions meta not deployed, `scaffold.scenarios` unset, or no virtual users configured.               |
+| Smell                                                                        | Why it's wrong                                                                                                                                   |
+| ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `.feature` files / Gherkin for function tests                                | Scenarios are TypeScript, not Gherkin. There is no in-process function world.                                                                    |
+| `scenario.do(...)` with no `{ virtualUser }`                                 | Throws. Every step runs as somebody.                                                                                                             |
+| A scenario per function                                                      | Scenarios are user flows. One flow covers many functions; that is the point.                                                                     |
+| Assuming a clean database                                                    | There is no state reset — it may be a staging server. Scope what you create.                                                                     |
+| `sleep()` before asserting                                                   | Use `expectEventually`.                                                                                                                          |
+| A step named `clicksAddToBasket` / `opensThePage`                            | That is an action, not an intent. Name the step for what the virtual user wanted; put the clicking in a utility.                                 |
+| A step named `kauftEinenApfel` / a `vorgang` table                           | Identifiers are English in every project. The German belongs in `description` / `template`, and only when `pikku.config.json` sets `metaLocale`. |
+| A browser step that assumes it is already on a page                          | It can then only run mid-flow. Arrive first — check the URL, navigate if needed.                                                                 |
+| `getByLabel('Full Name')` in a translated app                                | Passes only in the base locale, and a copy edit breaks it as an unexplained timeout. Locate by message key.                                      |
+| A `browser` binding guarding `if (!browser)`                                 | The binding guarantees it. The guard hides the real error, which is a missing virtual user (`PKU677`).                                           |
+| A step with a `func:` instead of a surface binding                           | There is no `func` on a step. Bodies live under `default` / `browser` / `cli`; a step with none throws at load.                                  |
+| `expectEventually` in a `pikkuWorkflowFunc`                                  | `PKU675` — scenario-only.                                                                                                                        |
+| `logger.debug(…)` or `{ logger }` in a scenario body                         | `PKU679` — the body compiles to a graph and takes no services. Log from a `pikkuScenarioStep`, or assert on a step's result.                     |
+| `scenario.do(name, async () => …)` or `virtualUsers.x.invoke(…)` in the body | `PKU679` — move it into a `pikkuScenarioStep` and call it with `scenario.given/when/then`.                                                       |
+| Coverage silently 0                                                          | Server not run with `--coverage`, verbose functions meta not deployed, `scaffold.scenarios` unset, or no virtual users configured.               |
 
 See `pikku-concepts` for the core mental model.

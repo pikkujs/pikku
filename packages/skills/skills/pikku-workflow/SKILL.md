@@ -22,7 +22,7 @@ What to reach for and why. For how to call it, run this once: `pikku doc workflo
 - A retried step re-runs its side effects, and a run recovered after a crash re-runs the step caught in flight. Durability is at-least-once, so a charge or email can fire twice. Pass a stable idempotency key built from the workflow's own data (`order-${orderId}-charge`), never `randomUUID()` or `Date.now()`, as an `idempotencyKey` field of the step's input: `await workflow.do('Charge the card', 'chargeCard', { orderId: data.orderId, idempotencyKey: `order-${data.orderId}-charge` })`. The function (yours, or an addon function that takes one) uses it as the unique key of the effect.
 - Every step is a pikku function. Input and output are Zod schemas, not generics.
 - `pikkuWorkflowFunc` is the default. `pikkuWorkflowGraph` and `pikkuWorkflowComplexFunc` only with the owner's approval, never to dodge an error. `pikkuWorkflowComplexFunc` is being retired: do not write new ones.
-- Declare `compensate` on the function itself; the engine runs it. Use a milestone to bound the unwind. An expected failure (a quote provider with no price) is not that: return a structured outcome from the step and let the workflow branch to a fallback. Compensation is for failures that should unwind the run. `try`/`catch` around steps is for recovering in the workflow itself (report and carry on with the next item): the catch sees a step that failed after its retries as `e` with `name`, `message` and `code` (type it: `(e as Error).message`), never the run pausing, suspending or being cancelled. No `finally`.
+- Declare `compensate` on the function itself; the engine runs it. Use a milestone to bound the unwind. An expected failure (a quote provider with no price) is not that: return a structured outcome from the step and let the workflow branch to a fallback. Compensation is for failures that should unwind the run. `try`/`catch` around steps is for recovering in the workflow itself (report and carry on with the next item): the catch sees a step that failed after its retries as `e` with `name`, `message`, `code` and `status` (the HTTP status of a refusal, when it has one; type it: `(e as Error).message`), never the run pausing, suspending or being cancelled. No `finally`.
 - A sub-workflow is for a real orchestration you also start on its own. A child that would be one step is a function.
 - A schedule or other trigger has no signed-in user, so the run has no session: its steps are `pikkuSessionlessFunc`. A `pikkuFunc` step fails at run time, and `pikku validate` won't say so.
 - A trigger never calls `rpc.invoke`, and never adds scheduler or workflow services: `pikku dev`, `pikku serve` and stages bring them. A custom host provides `workflowService` in its singleton services before a trigger calls `rpc.startWorkflow`, and a scheduled trigger also needs a scheduler or platform cron.
@@ -33,7 +33,7 @@ What to reach for and why. For how to call it, run this once: `pikku doc workflo
 - An approval takes a real `schema`, and the workflow branches on the result. A no is an answer (`approveStep` with `{ approve: false }`), never `updateRunStatus('cancelled')`, which skips compensation. Waiting approvals come from `WorkflowRunService`, not the `workflowRuns` table.
 - A `pikkuWorkflowFunc` body is compiled into a graph, and the run executes that graph, not the TypeScript. So the body may only contain what the graph can hold; anything else fails the build with PKU641 and says what to do instead, usually "move it into a step function". Take the input as a plain `data` and read `data.x` rather than destructuring it.
   - **Statements:** awaited `workflow.do` / `sleep` / `suspend` / `milestone` / `approval` / `waitFor`; `const`/`let` (also inside blocks); assignment, `+=`, `-=`, `++`, `--`, `arr.push(x)`, `obj.a.b = x`; `if`/`else`; `switch` with literal cases; `for (const x of ...)`; `await Promise.all(items.map(...))` and `await Promise.all([workflow.do(...), ...])`; `try`/`catch`; `return`; `throw new Error(...)` (fails the run) and `throw new WorkflowCancelledException(...)`.
-  - **Expressions:** literals, names, `a.b`, `a?.b`, `a[i]`, arithmetic, comparison, `&& || ! ??`, ternary, template strings, array and object literals, spread, `.length`, and these helpers only: `.includes .startsWith .endsWith .join .slice .split .trim .toLowerCase .toUpperCase .toFixed`, `String()`, `Number()`, `Object.keys/values/entries`, `Math.min/max/round/floor/ceil/abs`, and `.map/.filter/.some/.every/.find/.reduce` with a one-expression arrow (`(x) => x.price * x.qty`).
+  - **Expressions:** literals, names, `a.b`, `a?.b`, `a[i]`, arithmetic, comparison, `&& || ! ??`, ternary, template strings, array and object literals, spread, `.length`, and these helpers only: `.includes .startsWith .endsWith .join .slice .split .trim .toLowerCase .toUpperCase .toFixed`, `String()`, `Number()`, `Boolean()`, `JSON.stringify(x)` (one argument), `Object.keys/values/entries`, `Math.min/max/round/floor/ceil/abs`, and `.map/.filter/.some/.every/.find/.reduce` with a one-expression arrow (`(x) => x.price * x.qty`).
   - **Rejected:** any other call (your own helpers, `JSON`, `console`, `Date`, `Array.from`), `new` (except in a `throw`), `while`, `do`, `for(;;)`, `for..in`, `break`/`continue` in a loop (filter first or use `if`), `finally`, an inline `workflow.do` function, an un-awaited `workflow.do`, `forEach`, a `map`/`reduce` that calls a step, services from the first parameter, a name the workflow never declared, and a module value that is not a literal `const`. `Date.now()`, `new Date()`, `Math.random()` and `crypto.randomUUID()` belong in a step function, which records their result.
   - `pikku meta workflows get <name>` prints the compiled steps, which is the check that the body was read as you meant.
 - An approval's `schema` is an exported module-level const (`export const Decision = z.object({ approve: z.boolean() })`), because the compiled workflow imports it by name; the decision is validated with that real schema.
@@ -57,11 +57,16 @@ export const weeklyReport = pikkuWorkflowFunc({
 export const startWeeklyReports = pikkuVoidFunc({
   func: async ({ kysely }, _input, { rpc }) => {
     const teams = await kysely.selectFrom('team').select('teamId').execute()
-    for (const { teamId } of teams) await rpc.startWorkflow('weeklyReport', { teamId })
+    for (const { teamId } of teams)
+      await rpc.startWorkflow('weeklyReport', { teamId })
   },
 })
 
-wireScheduler({ name: 'weeklyReport', schedule: '0 6 * * 1', func: startWeeklyReports })
+wireScheduler({
+  name: 'weeklyReport',
+  schedule: '0 6 * * 1',
+  func: startWeeklyReports,
+})
 ```
 
 ```ts
@@ -72,7 +77,11 @@ export const sendWeeklyReport = pikkuSessionlessFunc({
   func: async ({ emailService }, report) => {
     await emailService.send({
       to: report.email,
-      template: { name: 'weekly-report', locale: report.locale, data: { count: report.count } },
+      template: {
+        name: 'weekly-report',
+        locale: report.locale,
+        data: { count: report.count },
+      },
     })
     return { sent: 1 }
   },
@@ -86,13 +95,26 @@ export const sendWeeklyReport = pikkuSessionlessFunc({
 Every call is made on `workflow` (third argument of `func`), each step has a unique name, and none needs a read of `node_modules` or `.pikku` to learn its shape:
 
 ```ts
-await workflow.do('Load the order', 'loadOrder', data)                               // a function, or 'addon:function'
-await workflow.do('Charge', 'chargeCard', input, { retries: 3, retryDelay: '30s' }) // options: description, retries, retryDelay, compensate: false
-await workflow.do('Latest item', 'addon:listLatest', null)                                // a function that takes no input is given `null` ({} and leaving it out do not type-check)
-await workflow.sleep('Wait two days', '2d')                                          // a duration string: '30s', '5min', '2h', '2d' (whole numbers, no spaces)
-const answer = await workflow.approval('A manager approves', { schema: Decision, approvers: 'not-initiator', expiry: '48h' }) // Decision is an exported const
-const w = await workflow.waitFor('Wait for the host', { check: 'checkHost', input: { hostId }, until: (r) => r.ready, every: '15s', timeout: '20m' }) // { timedOut, result, attempts }
-await Promise.all(items.map((x) => workflow.do(`Notify ${x.id}`, 'notify', x)))      // parallel fanout; a for...of with await is the sequential one
+await workflow.do('Load the order', 'loadOrder', data) // a function, or 'addon:function'
+await workflow.do('Charge', 'chargeCard', input, {
+  retries: 3,
+  retryDelay: '30s',
+}) // options: description, retries, retryDelay, compensate: false
+await workflow.do('Latest item', 'addon:listLatest', null) // a function that takes no input is given `null` ({} and leaving it out do not type-check)
+await workflow.sleep('Wait two days', '2d') // a duration string: '30s', '5min', '2h', '2d' (whole numbers, no spaces)
+const answer = await workflow.approval('A manager approves', {
+  schema: Decision,
+  approvers: 'not-initiator',
+  expiry: '48h',
+}) // Decision is an exported const
+const w = await workflow.waitFor('Wait for the host', {
+  check: 'checkHost',
+  input: { hostId },
+  until: (r) => r.ready,
+  every: '15s',
+  timeout: '20m',
+}) // { timedOut, result, attempts }
+await Promise.all(items.map((x) => workflow.do(`Notify ${x.id}`, 'notify', x))) // parallel fanout; a for...of with await is the sequential one
 ```
 
 A branch is a plain `if`/`else` on an earlier step's result. A child workflow is a `workflow.do` whose function is another `pikkuWorkflowFunc`'s name. `pikku meta workflows get <name>` prints the steps the compiler found, which is the check that each call above was read as a step.
@@ -115,7 +137,8 @@ export const expenseApproval = pikkuWorkflowFunc({
       approvers: 'not-initiator',
       expiry: '7d',
     })
-    if (decision.status === 'expired' || !decision.data.approve) return { approved: false }
+    if (decision.status === 'expired' || !decision.data.approve)
+      return { approved: false }
     await workflow.do('Mark the expense approved', 'markExpenseApproved', data)
     return { approved: true }
   },
@@ -124,12 +147,21 @@ export const expenseApproval = pikkuWorkflowFunc({
 
 ```ts
 // Start: a pikkuFunc the screen calls. `rpc.startWorkflow` returns { runId }.
-const { runId } = await rpc.startWorkflow('expenseApproval', { expenseId, teamId })
+const { runId } = await rpc.startWorkflow('expenseApproval', {
+  expenseId,
+  teamId,
+})
 
 // List: a run at a gate is `suspended`. `limit` applies before your team filter, so page through
 // every suspended run (or use a team-filtered query) rather than reading only the first 50.
-const runs = await workflowRunService.listRuns({ workflowName: 'expenseApproval', status: 'suspended', limit: 50 })
-const waiting = runs.filter((run) => (run.input as { teamId?: string }).teamId === teamId)
+const runs = await workflowRunService.listRuns({
+  workflowName: 'expenseApproval',
+  status: 'suspended',
+  limit: 50,
+})
+const waiting = runs.filter(
+  (run) => (run.input as { teamId?: string }).teamId === teamId
+)
 
 // Answer: your own pikkuFunc with the project's permission, so the rule of who decides is yours.
 // Check the run belongs to the caller first, then:
