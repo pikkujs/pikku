@@ -317,8 +317,8 @@
       "name": "@pikku/addon-changes-cli",
       "version": "0.12.2",
       "dependencies": {
-        "@pikku/harness": "^0.12.2",
-        "@pikku/knowledge": "^0.12.23",
+        "@pikku/harness": "^0.12.3",
+        "@pikku/knowledge": "^0.12.24",
       },
       "devDependencies": {
         "@pikku/cli": "workspace:*",
@@ -327,8 +327,8 @@
         "zod": "^4",
       },
       "peerDependencies": {
-        "@pikku/cli": "^0.12.222",
-        "@pikku/core": "^0.12.167",
+        "@pikku/cli": "^0.12.224",
+        "@pikku/core": "^0.12.169",
         "zod": "^4",
       },
     },
@@ -348,8 +348,8 @@
       },
       "peerDependencies": {
         "@pikku/addon-changes-cli": "^0.12.2",
-        "@pikku/cli": "^0.12.222",
-        "@pikku/core": "^0.12.167",
+        "@pikku/cli": "^0.12.224",
+        "@pikku/core": "^0.12.169",
         "@pikku/jose": "^0.12.12",
         "zod": "^4",
       },
@@ -395,7 +395,7 @@
     },
     "packages/cli": {
       "name": "@pikku/cli",
-      "version": "0.12.223",
+      "version": "0.12.224",
       "bin": {
         "pikku": "dist/bin/pikku.js",
       },
@@ -411,28 +411,28 @@
         "@pikku/better-auth": "^0.12.68",
         "@pikku/bun-server": "^0.12.19",
         "@pikku/code-edit": "^0.12.15",
-        "@pikku/core": "^0.12.167",
+        "@pikku/core": "^0.12.169",
         "@pikku/deploy": "^0.12.26",
         "@pikku/deploy-cloudflare": "^0.12.26",
-        "@pikku/deploy-standalone": "^0.12.37",
+        "@pikku/deploy-standalone": "^0.12.38",
         "@pikku/fetch": "^0.12.16",
-        "@pikku/harness": "^0.12.2",
-        "@pikku/inspector": "^0.12.127",
-        "@pikku/inspector-rs": "^0.12.1",
+        "@pikku/harness": "^0.12.3",
+        "@pikku/inspector": "^0.12.129",
+        "@pikku/inspector-rs": "^0.12.3",
         "@pikku/jose": "^0.12.12",
-        "@pikku/knowledge": "^0.12.23",
-        "@pikku/kysely": "^0.13.49",
+        "@pikku/knowledge": "^0.12.24",
+        "@pikku/kysely": "^0.13.50",
         "@pikku/kysely-mysql": "^0.12.32",
         "@pikku/kysely-postgres": "^0.12.34",
         "@pikku/kysely-sqlite": "^0.12.21",
         "@pikku/migrator-sql": "^0.12.13",
-        "@pikku/n8n-import": "^0.0.12",
+        "@pikku/n8n-import": "^0.0.13",
         "@pikku/node-http-server": "^0.12.22",
         "@pikku/openapi-parser": "^0.12.28",
         "@pikku/queue-nats": "^0.12.10",
         "@pikku/schedule": "^0.12.14",
-        "@pikku/skills": "^0.12.83",
-        "@pikku/test": "^0.12.2",
+        "@pikku/skills": "^0.12.85",
+        "@pikku/test": "^0.12.3",
         "@pikku/websocket": "^0.12.8",
         "@stryker-mutator/instrumenter": "10.1.1",
         "@types/cookie": "^1.0.0",
@@ -462,7 +462,7 @@
       "devDependencies": {
         "@pikku/addon-changes-cli": "workspace:*",
         "@pikku/addon-cloud-cli": "workspace:*",
-        "@pikku/inspector-go": "^0.12.22",
+        "@pikku/inspector-go": "^0.12.24",
         "@pikku/playwright": "^0.12.91",
         "@pikku/ws": "^0.12.13",
         "@playwright/test": "^1.65.2",
@@ -477,7 +477,7 @@
         "ws": "^8.23.1",
       },
       "peerDependencies": {
-        "@pikku/inspector-go": "^0.12.22",
+        "@pikku/inspector-go": "^0.12.24",
         "@pikku/playwright": "^0.12.91",
         "@pikku/ws": "^0.12.13",
         "better-auth": "^1.7.29",
@@ -516,7 +516,7 @@
     },
     "packages/core": {
       "name": "@pikku/core",
-      "version": "0.12.168",
+      "version": "0.12.169",
       "dependencies": {
         "@standard-schema/spec": "^1.1.0",
         "@types/json-schema": "^7.0.15",
@@ -602,13 +602,13 @@
     },
     "packages/deploy/deploy-standalone": {
       "name": "@pikku/deploy-standalone",
-      "version": "0.12.37",
+      "version": "0.12.38",
       "dependencies": {
         "@pikku/deploy": "^0.12.26",
         "@pikku/migrator-sql": "^0.12.12",
       },
       "peerDependencies": {
-        "@pikku/core": "^0.12.167",
+        "@pikku/core": "^0.12.169",
       },
     },
     "packages/frontend/react": {
@@ -704,7 +704,7 @@
         "zod": "^4",
       },
       "peerDependencies": {
-        "@pikku/core": "^0.12.167",
+        "@pikku/core": "^0.12.169",
         "zod": "^4",
       },
       "optionalPeers": [
@@ -714,28 +714,28 @@
     },
     "packages/inspector": {
       "name": "@pikku/inspector",
-      "version": "0.12.128",
+      "version": "0.12.129",
       "dependencies": {
         "@openapi-contrib/json-schema-to-openapi-schema": "^4.3.4",
-        "@pikku/harness": "^0.12.2",
+        "@pikku/harness": "^0.12.3",
         "tsx": "^4.23.15",
         "zod": "^4.6.7",
       },
       "devDependencies": {
-        "@pikku/core": "^0.12.167",
+        "@pikku/core": "^0.12.169",
         "@types/node": "^26.6.11",
         "ajv": "^8.20.0",
         "tinyglobby": "^0.2.17",
       },
       "peerDependencies": {
-        "@pikku/core": "^0.12.167",
+        "@pikku/core": "^0.12.169",
       },
     },
     "packages/inspector-go": {
       "name": "@pikku/inspector-go",
-      "version": "0.12.23",
+      "version": "0.12.24",
       "dependencies": {
-        "@pikku/inspector": "^0.12.127",
+        "@pikku/inspector": "^0.12.129",
       },
       "devDependencies": {
         "@types/node": "^26.6.11",
@@ -743,9 +743,9 @@
     },
     "packages/inspector-rust": {
       "name": "@pikku/inspector-rs",
-      "version": "0.12.2",
+      "version": "0.12.3",
       "dependencies": {
-        "@pikku/inspector": "^0.12.127",
+        "@pikku/inspector": "^0.12.129",
       },
       "devDependencies": {
         "@types/node": "^26.6.11",
@@ -753,7 +753,7 @@
     },
     "packages/knowledge": {
       "name": "@pikku/knowledge",
-      "version": "0.12.23",
+      "version": "0.12.24",
       "dependencies": {
         "zod": "^4.6.7",
       },
@@ -772,7 +772,7 @@
     },
     "packages/n8n-import": {
       "name": "@pikku/n8n-import",
-      "version": "0.0.12",
+      "version": "0.0.13",
       "dependencies": {
         "@pikku/openapi-parser": "^0.12.26",
         "to-json-schema": "^0.2.5",
@@ -1263,7 +1263,7 @@
         "postgres": "^4.2.0",
       },
       "peerDependencies": {
-        "@pikku/core": "^0.12.167",
+        "@pikku/core": "^0.12.168",
       },
     },
     "packages/services/kysely-bun-sqlite": {
@@ -1454,7 +1454,7 @@
     },
     "packages/skills": {
       "name": "@pikku/skills",
-      "version": "0.12.84",
+      "version": "0.12.85",
       "devDependencies": {
         "@types/node": "^26.6.11",
         "yaml": "^2.9.1",
@@ -1462,12 +1462,12 @@
     },
     "packages/test": {
       "name": "@pikku/test",
-      "version": "0.12.2",
+      "version": "0.12.3",
       "devDependencies": {
         "@types/node": "^26.6.11",
       },
       "peerDependencies": {
-        "@pikku/core": "^0.12.167",
+        "@pikku/core": "^0.12.169",
       },
     },
     "packages/tsc": {
