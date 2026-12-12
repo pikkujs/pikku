@@ -1,6 +1,7 @@
 import { after, describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdtemp, mkdir, readFile, writeFile } from 'node:fs/promises'
+import { execFileSync } from 'node:child_process'
 import { existsSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -1047,6 +1048,31 @@ describe('StandaloneProviderAdapter redeploy', () => {
       { step: 'build', error: 'No bundle found' },
     ])
     assert.equal(existsSync(join(buildDir, 'app-dist-dist')), false)
+  })
+
+  test('the binary reads production whatever it is run with', async () => {
+    const buildDir = await mkdtemp(join(tmpdir(), 'pikku-standalone-env-'))
+    tempDirs.push(buildDir)
+    await mkdir(join(buildDir, 'app'), { recursive: true })
+    await writeFile(
+      join(buildDir, 'app', 'bundle.js'),
+      'process.stdout.write(String(process.env.NODE_ENV))'
+    )
+
+    const result = await new StandaloneProviderAdapter({}).deploy({
+      buildDir,
+      logger: { info() {}, error() {} },
+    })
+
+    assert.deepEqual(result.errors, [])
+    assert.equal(
+      execFileSync(join(buildDir, 'app-dist', 'app'), {
+        env: { ...process.env, NODE_ENV: 'development' },
+        encoding: 'utf-8',
+        timeout: 10_000,
+      }),
+      'production'
+    )
   })
 })
 

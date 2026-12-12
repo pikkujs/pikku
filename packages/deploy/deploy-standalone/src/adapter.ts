@@ -938,6 +938,10 @@ export class StandaloneProviderAdapter implements ProviderAdapter {
             ? [`--target=${process.env.PIKKU_COMPILE_TARGET}`]
             : []),
           '--minify',
+          // `bun build` otherwise fixes process.env.NODE_ENV as
+          // `development`, which sends error details to clients.
+          '--define',
+          'process.env.NODE_ENV="production"',
           `--outfile=${binaryPath}`,
           join(outDir, 'bundle.js'),
         ],
