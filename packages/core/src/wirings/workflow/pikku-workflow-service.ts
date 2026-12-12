@@ -118,7 +118,9 @@ import {
   runInlineStepAttempt,
   settleQueuedStepFailure,
   runQueuedStep,
+  type InternalStepRequest,
 } from './workflow-step-invoke.js'
+import type { GraphNodeRef } from './graph/graph-node-wire.js'
 import { runDslWorkflowPass } from './workflow-dsl-pass.js'
 import { runLogger, withRunTrace } from './workflow-run-trace.js'
 import {
@@ -773,17 +775,29 @@ export abstract class PikkuWorkflowService implements WorkflowService {
     await this.addOrchestratorJob(runId, workflowName, delay ? { delay } : {})
   }
 
+  /** A graph node goes to a worker whenever its run is queued; any other step by its function. */
+  private async stepTarget(
+    runId: string,
+    rpcName: string,
+    stepName: string,
+    graphNode?: GraphNodeRef
+  ): Promise<'queue' | 'inline'> {
+    if (!graphNode) {
+      return stepDispatchTarget(rpcName, stepName, () => this.isInline(runId))
+    }
+    return (await this.isInline(runId)) ? 'inline' : 'queue'
+  }
+
   protected async dispatchStep(
     runId: string,
     stepName: string,
     rpcName: string,
     data: unknown,
     stepOptions?: WorkflowStepOptions,
-    fromStepName?: string
+    fromStepName?: string,
+    graphNode?: GraphNodeRef
   ): Promise<boolean> {
-    const target = await stepDispatchTarget(rpcName, stepName, () =>
-      this.isInline(runId)
-    )
+    const target = await this.stepTarget(runId, rpcName, stepName, graphNode)
     if (target === 'inline') {
       return false
     }
@@ -1447,10 +1461,15 @@ export abstract class PikkuWorkflowService implements WorkflowService {
     rpcName: string,
     data: any,
     rpcService: PikkuRPC,
-    stepOptions?: WorkflowStepOptions
+    stepOptions?: WorkflowStepOptions,
+    internal?: InternalStepRequest
   ): Promise<any> {
-    const fromStepName = this.lastStepName(runId)
-    const stepName = this.nextStepKey(runId, logicalStepName)
+    const fromStepName = internal
+      ? internal.fromStepName
+      : this.lastStepName(runId)
+    const stepName = internal
+      ? logicalStepName
+      : this.nextStepKey(runId, logicalStepName)
     const resolvedStepOptions: WorkflowStepOptions = {
       retries: stepOptions?.retries ?? DEFAULT_STEP_RETRIES,
       retryDelay: stepOptions?.retryDelay,
@@ -1482,8 +1501,11 @@ export abstract class PikkuWorkflowService implements WorkflowService {
     if (stepState.status === 'failed') {
       const retriedHere =
         !leaseAttemptsExhausted(stepState) &&
-        (await stepDispatchTarget(rpcName, stepName, () =>
-          this.isInline(runId)
+        (await this.stepTarget(
+          runId,
+          rpcName,
+          stepName,
+          internal?.graphNode
         )) === 'inline'
       if (!retriedHere) throw failedStepError(stepState, stepName)
     }
@@ -1512,7 +1534,8 @@ export abstract class PikkuWorkflowService implements WorkflowService {
           rpcName,
           data,
           resolvedStepOptions,
-          fromStepName
+          fromStepName,
+          internal?.graphNode
         )
     if (dispatched) {
       if (lease !== 'lapsed') {
@@ -1539,7 +1562,8 @@ export abstract class PikkuWorkflowService implements WorkflowService {
           rpcName,
           data,
           rpcService,
-          resolvedStepOptions
+          resolvedStepOptions,
+          internal?.graphNode
         )
       },
       async (error) => {
@@ -1552,6 +1576,28 @@ export abstract class PikkuWorkflowService implements WorkflowService {
         }
       },
       () => this.throwIfRunStopped(runId)
+    )
+  }
+
+  /** The graph walker's way to run a node through the same step engine as `workflow.do`. */
+  public graphStep(
+    runId: string,
+    rpcService: PikkuRPC,
+    request: InternalStepRequest & {
+      stepName: string
+      rpcName: string
+      data: unknown
+      options: WorkflowStepOptions
+    }
+  ): Promise<any> {
+    return this.rpcStep(
+      runId,
+      request.stepName,
+      request.rpcName,
+      request.data,
+      rpcService,
+      request.options,
+      request
     )
   }
 

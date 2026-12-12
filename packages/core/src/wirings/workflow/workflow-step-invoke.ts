@@ -1,13 +1,14 @@
 import { assertRunSessionStore } from './workflow-graph-session.js'
 import { buildWorkflowStepWire } from './workflow-wire.js'
 import { RPCNotFoundError } from '../rpc/rpc-runner.js'
-import { getSingletonServices } from '../../pikku-state.js'
+import { getSingletonServices, pikkuState } from '../../pikku-state.js'
+import {
+  buildGraphNodeWire,
+  type GraphNodeRef,
+} from './graph/graph-node-wire.js'
 import { runTraceWire } from './workflow-run-trace.js'
 import { resolveWorkflowMeta } from './workflow-meta-resolver.js'
-import {
-  ChildWorkflowStartedException,
-  executeGraphStep,
-} from './graph/graph-runner.js'
+import { ChildWorkflowStartedException } from './workflow-errors.js'
 import { stripInstanceOrdinal } from './graph/graph-plan.js'
 import {
   runInlineChildStep,
@@ -36,7 +37,18 @@ type StepInvoker = Pick<
   | 'createWorkflowWire'
   | 'startWorkflow'
   | 'setStepChildRunId'
+  | 'updateRunState'
+  | 'getRunState'
+  | 'setBranchTaken'
 >
+
+/** What the graph walker tells the engine about a step it fires; never public API. */
+export interface InternalStepRequest {
+  /** The step's name is used as given, with no ordinal. */
+  explicitName: true
+  fromStepName?: string
+  graphNode?: GraphNodeRef
+}
 
 export const invokeStepRpc = async (
   service: StepInvoker,
@@ -47,11 +59,18 @@ export const invokeStepRpc = async (
   data: any,
   rpcService: PikkuRPC,
   knownRun?: WorkflowRun | null,
-  compensatingFor?: CompensatingFor
+  compensatingFor?: CompensatingFor,
+  graphNode?: GraphNodeRef
 ): Promise<any> => {
+  if (pikkuState(null, 'agent', 'agentsMeta')[rpcName]) {
+    return (await rpcService.agent.run(rpcName, data)).result
+  }
   const run = knownRun ?? (await service.getRunIdentity(runId))
   assertRunSessionStore(run?.wire?.pikkuUserId)
-  return rpcService.rpcWithWire(rpcName, data, {
+  const nodeWire = graphNode
+    ? await buildGraphNodeWire(service, runId, graphNode)
+    : undefined
+  const result = await rpcService.rpcWithWire(rpcName, data, {
     ...runTraceWire(run?.wire?.traceparent, {
       runId,
       stepId: stepState.stepId,
@@ -69,8 +88,21 @@ export const invokeStepRpc = async (
           },
         }
       : {}),
-    workflowStep: buildWorkflowStepWire(runId, stepName, stepState),
+    ...(nodeWire
+      ? {
+          graph: nodeWire.graph,
+          workflow: service.createWorkflowWire(
+            graphNode!.graphName,
+            runId,
+            rpcService
+          ),
+        }
+      : {
+          workflowStep: buildWorkflowStepWire(runId, stepName, stepState),
+        }),
   })
+  await nodeWire?.recordBranch(stepState.stepId)
+  return result
 }
 
 export const graphNodeIdForStep = (
@@ -99,19 +131,9 @@ export const runQueuedStep = async (
     workflowMeta?.source === 'graph'
       ? graphNodeIdForStep(workflowMeta.nodes, stepName)
       : undefined
-  if (graphNodeId) {
-    return executeGraphStep(
-      service,
-      rpcService,
-      runId,
-      stepState.stepId,
-      graphNodeId,
-      workflowMeta!.nodes![graphNodeId].rpcName,
-      data,
-      run.workflow,
-      stepName
-    )
-  }
+  const graphNode: GraphNodeRef | undefined = graphNodeId
+    ? { graphName: run.workflow, nodeId: graphNodeId, instanceKey: stepName }
+    : undefined
   if (resolveWorkflowMeta(rpcName)) {
     return startQueuedChildStep(
       {
@@ -141,7 +163,8 @@ export const runQueuedStep = async (
           ...(await service.getStepState(runId, forwardStepName(stepName))),
           stepName: forwardStepName(stepName),
         })
-      : undefined
+      : undefined,
+    graphNode
   )
 }
 
@@ -155,7 +178,8 @@ export const runInlineStepAttempt = async (
   rpcName: string,
   data: any,
   rpcService: PikkuRPC,
-  stepOptions: WorkflowStepOptions
+  stepOptions: WorkflowStepOptions,
+  graphNode?: GraphNodeRef
 ): Promise<any> => {
   if (stepOptions.virtualUser) {
     return stepOptions.virtualUser.invoke(rpcName, data)
@@ -182,7 +206,10 @@ export const runInlineStepAttempt = async (
     stepState,
     rpcName,
     data,
-    rpcService
+    rpcService,
+    undefined,
+    undefined,
+    graphNode
   )
 }
 

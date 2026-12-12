@@ -5,6 +5,7 @@ import {
   WorkflowSuspendedException,
 } from '../workflow-errors.js'
 import { runInlineRetryLoop } from '../workflow-step-retry.js'
+import { invokeStepRpc } from '../workflow-step-invoke.js'
 import {
   DEFAULT_STEP_RETRIES,
   NO_COMPENSATE_STATE_PREFIX,
@@ -12,19 +13,15 @@ import {
 } from '../workflow-constants.js'
 import { childRunFailure } from '../workflow-compensation.js'
 import { runningStepLease } from '../workflow-step-lease.js'
-import type { GraphWireState, PikkuGraphWire } from './workflow-graph.types.js'
-import { pikkuState, getSingletonServices } from '../../../pikku-state.js'
+import { RECOVERING_FROM_STATE_PREFIX } from './graph-node-wire.js'
+import { pikkuState } from '../../../pikku-state.js'
 import type {
   StepState,
   WorkflowRuntimeMeta,
   WorkflowRunWire,
 } from '../workflow.types.js'
 import { RPCNotFoundError } from '../../rpc/rpc-runner.js'
-import { runTraceWire } from '../workflow-run-trace.js'
-import {
-  assertGraphSession,
-  assertRunSessionStore,
-} from '../workflow-graph-session.js'
+import { assertGraphSession } from '../workflow-graph-session.js'
 
 import {
   areDependenciesSatisfied,
@@ -45,17 +42,6 @@ import {
   resolveSerializedInput,
   extractReferencedNodeIds,
 } from './graph-input.js'
-
-export class ChildWorkflowStartedException extends Error {
-  name = 'ChildWorkflowStartedException'
-  constructor(
-    public parentRunId: string,
-    public stepId: string,
-    public childRunId: string
-  ) {
-    super(`Child workflow started: ${childRunId}`)
-  }
-}
 
 function getWorkflowMeta(name: string): WorkflowRuntimeMeta | undefined {
   const rootMeta = pikkuState(null, 'workflows', 'meta')
@@ -202,8 +188,6 @@ async function failGraphRunWith(
   })
   if (run) await workflowService.notifyChildWorkflowFailed(run, error)
 }
-
-const RECOVERING_FROM_STATE_PREFIX = 'recoveringFrom:'
 
 async function prepareFire(
   workflowService: PikkuWorkflowService,
@@ -401,137 +385,6 @@ export async function continueGraph(
   }
 }
 
-async function invokeGraphNodeRpc(
-  workflowService: PikkuWorkflowService,
-  rpcService: any,
-  runId: string,
-  stepId: string,
-  nodeId: string,
-  instanceKey: string,
-  rpcName: string,
-  input: any,
-  graphName: string
-): Promise<any> {
-  const wireState: GraphWireState = {}
-  const graphWire: PikkuGraphWire = {
-    runId,
-    graphName,
-    nodeId,
-    branch: (key: string) => {
-      wireState.branchKey = key
-    },
-    setState: (name: string, value: unknown) =>
-      workflowService.updateRunState(runId, name, value),
-    getState: () => workflowService.getRunState(runId),
-    recoveringFrom: (await workflowService.getRunState(runId))[
-      `${RECOVERING_FROM_STATE_PREFIX}${instanceKey}`
-    ] as PikkuGraphWire['recoveringFrom'],
-  }
-
-  const owner = (await workflowService.getRunIdentity(runId))?.wire?.pikkuUserId
-  assertRunSessionStore(owner)
-  const result = await rpcService.rpcWithWire(rpcName, input, {
-    ...runTraceWire(await workflowService.getRunTraceparent(runId), {
-      runId,
-      stepId,
-    }),
-    ...(owner ? { pikkuUserId: owner } : {}),
-    graph: graphWire,
-    workflow: workflowService.createWorkflowWire(graphName, runId, rpcService),
-  })
-
-  if (wireState.branchKey) {
-    await workflowService.setBranchTaken(stepId, wireState.branchKey)
-  }
-
-  return result
-}
-
-export async function executeGraphStep(
-  workflowService: PikkuWorkflowService,
-  rpcService: any,
-  runId: string,
-  stepId: string,
-  nodeId: string,
-  rpcName: string,
-  data: any,
-  graphName: string,
-  instanceKey: string = nodeId
-): Promise<any> {
-  try {
-    let result: any
-
-    const subWorkflowMeta = getWorkflowMeta(rpcName)
-    const agentMeta = subWorkflowMeta
-      ? undefined
-      : pikkuState(null, 'agent', 'agentsMeta')[rpcName]
-    if (subWorkflowMeta) {
-      const parentWire = (await workflowService.getRunIdentity(runId))?.wire
-      const childWire = {
-        type: 'workflow',
-        id: rpcName,
-        parentRunId: runId,
-        parentStepId: stepId,
-        pikkuUserId: parentWire?.pikkuUserId,
-        traceparent: await workflowService.getRunTraceparent(runId),
-      }
-      const shouldInline = !getSingletonServices()?.queueService
-      const { runId: childRunId } = await workflowService.startWorkflow(
-        rpcName,
-        data,
-        childWire,
-        rpcService,
-        { inline: shouldInline }
-      )
-      await workflowService.setStepChildRunId(stepId, childRunId)
-
-      if (shouldInline) {
-        const childRun = await workflowService.getRun(childRunId)
-        const failure = childRun && childRunFailure(childRun)
-        if (failure) throw failure
-        result = childRun?.output
-      } else {
-        throw new ChildWorkflowStartedException(runId, stepId, childRunId)
-      }
-    } else if (agentMeta) {
-      const agentRun = await rpcService.agent.run(rpcName, data)
-      result = agentRun.result
-    } else {
-      result = await invokeGraphNodeRpc(
-        workflowService,
-        rpcService,
-        runId,
-        stepId,
-        nodeId,
-        instanceKey,
-        rpcName,
-        data,
-        graphName
-      )
-    }
-
-    return result
-  } catch (error) {
-    if (
-      error instanceof WorkflowAsyncException ||
-      error instanceof WorkflowSuspendedException
-    ) {
-      throw error
-    }
-    if (error instanceof ChildWorkflowStartedException) {
-      throw error
-    }
-    if (error instanceof RPCNotFoundError) {
-      await workflowService.updateRunStatus(runId, 'suspended', undefined, {
-        message: `RPC '${rpcName}' not found. Deploy the missing function and resume.`,
-        code: 'RPC_NOT_FOUND',
-      })
-      throw error
-    }
-    throw error
-  }
-}
-
 export async function runFromMeta(
   workflowService: PikkuWorkflowService,
   runId: string,
@@ -600,16 +453,17 @@ async function executeGraphNodeInline(
       const agentRun = await rpcService.agent.run(rpcName, input)
       return agentRun.result
     }
-    return invokeGraphNodeRpc(
+    return invokeStepRpc(
       workflowService,
-      rpcService,
       runId,
-      attempt.stepId,
-      nodeId,
       instanceKey,
+      attempt,
       rpcName,
       input,
-      graphName
+      rpcService,
+      undefined,
+      undefined,
+      { graphName, nodeId, instanceKey }
     )
   }
 

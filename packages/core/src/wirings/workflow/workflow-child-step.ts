@@ -1,6 +1,6 @@
 import { getSingletonServices } from '../../pikku-state.js'
 import type { PikkuRPC } from '../rpc/rpc-types.js'
-import { ChildWorkflowStartedException } from './graph/graph-runner.js'
+import { ChildWorkflowStartedException } from './workflow-errors.js'
 import { childRunFailure } from './workflow-compensation.js'
 import type { WorkflowRun, WorkflowRunWire } from './workflow.types.js'
 
@@ -30,12 +30,12 @@ export const runInlineChildStep = async (
     workflowName,
     data,
     {
-        type: 'workflow',
-        id: workflowName,
-        parentRunId: runId,
-        pikkuUserId: parentWire?.pikkuUserId,
-        traceparent: parentWire?.traceparent,
-      },
+      type: 'workflow',
+      id: workflowName,
+      parentRunId: runId,
+      pikkuUserId: parentWire?.pikkuUserId,
+      traceparent: parentWire?.traceparent,
+    },
     rpcService,
     { inline: true }
   )
@@ -60,13 +60,13 @@ export const startQueuedChildStep = async (
     workflowName,
     data,
     {
-        type: 'workflow',
-        id: workflowName,
-        parentRunId: runId,
-        parentStepId: stepId,
-        pikkuUserId: parentWire?.pikkuUserId,
-        traceparent: parentWire?.traceparent,
-      },
+      type: 'workflow',
+      id: workflowName,
+      parentRunId: runId,
+      parentStepId: stepId,
+      pikkuUserId: parentWire?.pikkuUserId,
+      traceparent: parentWire?.traceparent,
+    },
     rpcService,
     { inline: shouldInline }
   )

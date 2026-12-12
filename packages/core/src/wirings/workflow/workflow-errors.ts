@@ -184,3 +184,14 @@ export class WorkflowStepNameNotString extends Error {
     super(`Workflow step name must be a string. Received: ${typeof stepName}`)
   }
 }
+
+export class ChildWorkflowStartedException extends Error {
+  name = 'ChildWorkflowStartedException'
+  constructor(
+    public parentRunId: string,
+    public stepId: string,
+    public childRunId: string
+  ) {
+    super(`Child workflow started: ${childRunId}`)
+  }
+}
