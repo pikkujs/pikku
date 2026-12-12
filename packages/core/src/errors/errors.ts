@@ -24,12 +24,12 @@ addError(PikkuMissingMetaError, {
 
 /**
  * A function needed a service that was not created in your singleton or wire
- * services factory. Answers 500.
+ * services factory: the app is not set up for what was asked. Answers 501.
  * @group Error
  */
 export class MissingServiceError extends PikkuError {}
 addError(MissingServiceError, {
-  status: 500,
+  status: 501,
   message: 'A required service is not configured',
 })
 
