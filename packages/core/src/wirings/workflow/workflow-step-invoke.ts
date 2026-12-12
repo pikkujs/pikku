@@ -7,8 +7,8 @@ import { resolveWorkflowMeta } from './workflow-meta-resolver.js'
 import {
   ChildWorkflowStartedException,
   executeGraphStep,
-  stripInstanceOrdinal,
 } from './graph/graph-runner.js'
+import { stripInstanceOrdinal } from './graph/graph-plan.js'
 import {
   runInlineChildStep,
   startQueuedChildStep,
