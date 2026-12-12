@@ -7,6 +7,7 @@ use tsrs_core::P;
 use super::workflow_dsl::{Dsl, extract_number_literal};
 use super::workflow_dsl_patterns::*;
 use super::workflow_dsl_scenario::{positional, wire_call};
+use super::workflow_dsl_exact::{computed_key_message, member_key};
 use super::workflow_dsl_spec::strip;
 use super::workflow_jsobj::{Js, JsObj, jo, utf16_prefix};
 use crate::tsutil::{self, node_text};
@@ -23,10 +24,16 @@ impl Dsl<'_, '_> {
         let r = (|| -> Result<Option<JsObj>, &'static str> {
             let step_name = self.string_literal(args[0])?;
             self.claim_step_name(call, &step_name);
-            let rpc_name = self.string_literal(args[1])?;
-            if self.strict && self.exact_string(args[1]).is_none() {
-                return Ok(None);
-            }
+            let rpc_name = match self.exact_string(args[1]) {
+                Some(v) => v,
+                None => {
+                    self.string_literal(args[1])?;
+                    if self.strict {
+                        return Ok(None);
+                    }
+                    self.string_literal(args[1])?
+                }
+            };
             let (mut inputs, mut input_expr) = (Js::Undef, Js::Undef);
             if args.len() >= 3 {
                 inputs = self.extract_input_sources(args[2]);
@@ -247,30 +254,44 @@ impl Dsl<'_, '_> {
         };
         for p in obj.properties() {
             let p = *p;
-            if !ast::is_property_assignment(p) || !p.name().is_some_and(ast::is_identifier) {
+            let member = ast::is_property_assignment(p) || ast::is_shorthand_property_assignment(p);
+            if member && p.name().is_some_and(ast::is_computed_property_name) {
+                if checked {
+                    self.add_error(computed_key_message("step option", p, "{ retries: 3 }"));
+                }
+                continue;
+            }
+            if !member {
                 refuse(self, p, "is not a 'key: value' member, so the graph would run the step without it. Write each option as key: literal, as in { retries: 3 }.");
                 continue;
             }
-            let init = p.initializer().unwrap();
-            match p.name().unwrap().text() {
+            let key = member_key(p.name()).unwrap_or_default();
+            let init = if ast::is_property_assignment(p) { p.initializer().unwrap() } else { p.name().unwrap() };
+            match key.as_str() {
                 "retries" => {
-                    if let Some(v) = self.exact_number(init) {
+                    let v = self.exact_number(init);
+                    if v.is_some_and(|v| v < 0.0) {
+                        refuse(self, p, "is negative. Retries are a count: write zero or more, as in retries: 3.");
+                    } else if let Some(v) = v {
                         options.set("retries", v);
                     } else {
                         refuse(self, p, "is not a number literal, so the graph would run the step without it. Write the count as a literal, as in retries: 3.");
                     }
                 }
                 "retryDelay" => {
+                    let n = if self.exact_string(init).is_some() { None } else { self.exact_number(init) };
                     if let Some(v) = self.exact_string(init) {
                         options.set("retryDelay", v);
-                    } else if let Some(v) = self.exact_number(init) {
+                    } else if n.is_some_and(|v| v < 0.0) {
+                        refuse(self, p, "is negative. Write a delay of zero or more, as in retryDelay: '5s'.");
+                    } else if let Some(v) = n {
                         options.set("retryDelay", v);
                     } else {
                         refuse(self, p, "is not a string or number literal, so the graph would run the step without it. Write the delay as a literal, as in retryDelay: '5s'.");
                     }
                 }
                 "compensate" => {
-                    if init.kind() == Kind::FalseKeyword {
+                    if strip(init).kind() == Kind::FalseKeyword {
                         options.set("compensate", false);
                     } else {
                         self.add_error("compensate on a call site can only be `false`: a step's compensation is declared on the function itself.");
@@ -390,11 +411,13 @@ impl Dsl<'_, '_> {
                     continue;
                 }
                 let name_node = p.name().unwrap();
-                let key = if ast::is_identifier(name_node) || ast::is_string_literal(name_node) {
-                    name_node.text().to_string()
-                } else {
-                    node_text(name_node).to_string()
-                };
+                if ast::is_computed_property_name(name_node) {
+                    if self.strict {
+                        self.add_error(computed_key_message("approval option", p, "{ expiry: '48h' }"));
+                    }
+                    continue;
+                }
+                let key = member_key(Some(name_node)).unwrap_or_else(|| node_text(name_node).to_string());
                 if !APPROVAL_OPTION_KEYS.contains(&key.as_str()) {
                     if self.strict {
                         self.add_error(format!("The approval option '{key}' is not part of the DSL. Use schema, approvers, expiry or approverScope."));

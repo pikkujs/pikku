@@ -2271,6 +2271,65 @@
       "stepNameExpr": "z"
      }
     ]
+   },
+   "wfExactOptionSpellings": {
+    "pikkuFuncId": "wfExactOptionSpellings",
+    "name": "wfExactOptionSpellings",
+    "steps": [
+     {
+      "type": "rpc",
+      "stepName": "s",
+      "stepNameExpr": "s",
+      "rpcName": "ra",
+      "inputExpr": [
+       "obj"
+      ],
+      "options": {
+       "retries": 2,
+       "retryDelay": "1s",
+       "compensate": false
+      }
+     },
+     {
+      "type": "rpc",
+      "stepName": "s2",
+      "stepNameExpr": "s2",
+      "rpcName": "rb",
+      "outputVar": "data",
+      "inputExpr": [
+       "obj"
+      ]
+     },
+     {
+      "type": "rpc",
+      "stepName": "s3",
+      "stepNameExpr": "s3",
+      "rpcName": "rb",
+      "inputs": {
+       "a": {
+        "from": "input",
+        "path": "a"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "a",
+        [
+         "step",
+         "data",
+         "a"
+        ]
+       ]
+      ]
+     }
+    ],
+    "context": {
+     "retries": {
+      "type": "number",
+      "default": 2
+     }
+    }
    }
   },
   "files": [
@@ -2678,6 +2737,76 @@
     {
      "path": "<root>/wf.ts",
      "exportedName": "wfInheritedTypedRefused"
+    }
+   ],
+   [
+    "wfStepIntoInputProperty",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "wfStepIntoInputProperty"
+    }
+   ],
+   [
+    "wfStepIntoLetProperty",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "wfStepIntoLetProperty"
+    }
+   ],
+   [
+    "wfInputDefault",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "wfInputDefault"
+    }
+   ],
+   [
+    "wfInputPatternDefault",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "wfInputPatternDefault"
+    }
+   ],
+   [
+    "wfInheritedConstKey",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "wfInheritedConstKey"
+    }
+   ],
+   [
+    "wfInheritedOnAny",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "wfInheritedOnAny"
+    }
+   ],
+   [
+    "wfComputedOptionKey",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "wfComputedOptionKey"
+    }
+   ],
+   [
+    "wfComputedApprovalKey",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "wfComputedApprovalKey"
+    }
+   ],
+   [
+    "wfExactOptionSpellings",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "wfExactOptionSpellings"
+    }
+   ],
+   [
+    "wfNegativeOptions",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "wfNegativeOptions"
     }
    ]
   ],
@@ -5270,6 +5399,87 @@
       "stepName": "z"
      }
     ]
+   },
+   "wfExactOptionSpellings": {
+    "name": "wfExactOptionSpellings",
+    "pikkuFuncId": "wfExactOptionSpellings",
+    "source": "dsl",
+    "context": {
+     "retries": {
+      "type": "number",
+      "default": 2
+     }
+    },
+    "nodes": {
+     "s": {
+      "nodeId": "s",
+      "rpcName": "ra",
+      "stepName": "s",
+      "stepNameExpr": "s",
+      "next": "s2",
+      "inputExpr": [
+       "obj"
+      ],
+      "options": {
+       "retries": 2,
+       "retryDelay": "1s"
+      },
+      "compensate": false,
+      "stepHash": "05d8bd490f04"
+     },
+     "s2": {
+      "nodeId": "s2",
+      "rpcName": "rb",
+      "stepName": "s2",
+      "stepNameExpr": "s2",
+      "next": "s3",
+      "inputExpr": [
+       "obj"
+      ],
+      "outputVar": "data",
+      "stepHash": "a6bd630c6857"
+     },
+     "s3": {
+      "nodeId": "s3",
+      "rpcName": "rb",
+      "stepName": "s3",
+      "stepNameExpr": "s3",
+      "input": {
+       "a": {
+        "$ref": "trigger",
+        "path": "a"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "a",
+        [
+         "step",
+         "data",
+         "a"
+        ]
+       ]
+      ],
+      "stepHash": "9bb00b388aa7"
+     }
+    },
+    "entryNodeIds": [
+     "s"
+    ],
+    "graphHash": "d09a0b3ffb75",
+    "deterministic": true,
+    "plannedSteps": [
+     {
+      "stepName": "s"
+     },
+     {
+      "stepName": "s2"
+     },
+     {
+      "stepName": "s3"
+     }
+    ]
    }
   },
   "graphFiles": [
@@ -5501,22 +5711,67 @@
   {
    "level": "critical",
    "code": "PKU641",
-   "message": "Workflow 'wfOptionsShapes' does not conform to DSL workflow rules:\n- The step option 'retries' is not a 'key: value' member, so the graph would run the step without it. Write each option as key: literal, as in { retries: 3 }.\n- The step option 'timeout: 5' is not a step option, so the graph would run the step without it. The options are retries, retryDelay, description and compensate.\n- The step option '...data.o' is not a 'key: value' member, so the graph would run the step without it. Write each option as key: literal, as in { retries: 3 }.\n- The step options 'data.opts' of step 's2' are not an object literal, so the graph would run the step without them. Write them inline, as in { retries: 3, retryDelay: '1s' }."
+   "message": "Workflow 'wfOptionsShapes' does not conform to DSL workflow rules:\n- The step option 'timeout: 5' is not a step option, so the graph would run the step without it. The options are retries, retryDelay, description and compensate.\n- The step option '...data.o' is not a 'key: value' member, so the graph would run the step without it. Write each option as key: literal, as in { retries: 3 }.\n- The step options 'data.opts' of step 's2' are not an object literal, so the graph would run the step without them. Write them inline, as in { retries: 3, retryDelay: '1s' }."
   },
   {
    "level": "critical",
    "code": "PKU641",
-   "message": "Workflow 'wfInheritedReads' does not conform to DSL workflow rules:\n- The read 'r.toUpperCase' reaches 'toUpperCase', a member the value inherits rather than one of its own fields, which the workflow graph does not read. Call a supported method (`s.toUpperCase()`), or read a field the value's type declares.\n- The read 'data.toString' reaches 'toString', a member the value inherits rather than one of its own fields, which the workflow graph does not read. Call a supported method (`s.toUpperCase()`), or read a field the value's type declares.\n- The read 'data.s.trim' reaches 'trim', a member the value inherits rather than one of its own fields, which the workflow graph does not read. Call a supported method (`s.toUpperCase()`), or read a field the value's type declares.\n- The read 'r['valueOf']' reaches 'valueOf', a member the value inherits rather than one of its own fields, which the workflow graph does not read. Call a supported method (`s.toUpperCase()`), or read a field the value's type declares."
+   "message": "Workflow 'wfInheritedReads' does not conform to DSL workflow rules:\n- The read 'data.toString' reaches 'toString', a member the value inherits rather than one of its own fields, which the workflow graph does not read. Call a supported method (`s.toUpperCase()`), or read a field the value's type declares.\n- The read 'r['valueOf']' reaches 'valueOf', a member the value inherits rather than one of its own fields, which the workflow graph does not read. Call a supported method (`s.toUpperCase()`), or read a field the value's type declares."
   },
   {
    "level": "critical",
    "code": "PKU641",
-   "message": "Workflow 'wfInheritedDestructure' does not conform to DSL workflow rules:\n- The destructuring 'const { length, toUpperCase } = await workflow.do('s', 'ra',' reads 'toUpperCase', a member the value inherits rather than one of its own fields, which the workflow graph does not read. Destructure fields the value's type declares, and call a supported method where it is needed (`s.toUpperCase()`).\n- The destructuring 'const { hasOwnProperty: h } = data' reads 'hasOwnProperty', a member the value inherits rather than one of its own fields, which the workflow graph does not read. Destructure fields the value's type declares, and call a supported method where it is needed (`s.toUpperCase()`)."
+   "message": "Workflow 'wfInheritedDestructure' does not conform to DSL workflow rules:\n- The destructuring 'const { hasOwnProperty: h } = data' reads 'hasOwnProperty', a member the value inherits rather than one of its own fields, which the workflow graph does not read. Destructure fields the value's type declares, and call a supported method where it is needed (`s.toUpperCase()`)."
   },
   {
    "level": "critical",
    "code": "PKU641",
    "message": "Workflow 'wfInheritedTypedRefused' does not conform to DSL workflow rules:\n- The read 'data.values.filter' reaches 'filter', a member the value inherits rather than one of its own fields, which the workflow graph does not read. Call a supported method (`s.toUpperCase()`), or read a field the value's type declares.\n- The read 'data.name['toUpperCase']' reaches 'toUpperCase', a member the value inherits rather than one of its own fields, which the workflow graph does not read. Call a supported method (`s.toUpperCase()`), or read a field the value's type declares."
+  },
+  {
+   "level": "critical",
+   "code": "PKU641",
+   "message": "Workflow 'wfStepIntoInputProperty' does not conform to DSL workflow rules:\n- The assignment 'data.x = await workflow.do('s1', 'ra', {})' writes a step result into 'data.x', which the workflow graph cannot hold: the step would run and the property keep its old value. Bind the result to its own name first (`const result = await workflow.do(...)`) and read that, or assign the name to the property of a let (`cur.x = result`)."
+  },
+  {
+   "level": "critical",
+   "code": "PKU641",
+   "message": "Workflow 'wfStepIntoLetProperty' does not conform to DSL workflow rules:\n- The assignment 'cur.x = await workflow.do('s1', 'ra', {})' writes a step result into 'cur.x', which the workflow graph cannot hold: the step would run and the property keep its old value. Bind the result to its own name first (`const result = await workflow.do(...)`) and read that, or assign the name to the property of a let (`cur.x = result`)."
+  },
+  {
+   "level": "critical",
+   "code": "PKU641",
+   "message": "Workflow 'wfInputDefault' does not conform to DSL workflow rules:\n- The input parameter 'data' has a default value. A default applies only when the input is undefined, which the workflow graph has no exact expression for. Remove the default and handle a missing input where it is read (e.g. `data === undefined ? fallback : data.a`)."
+  },
+  {
+   "level": "critical",
+   "code": "PKU641",
+   "message": "Workflow 'wfInputPatternDefault' does not conform to DSL workflow rules:\n- The input parameter '{ a }' has a default value. A default applies only when the input is undefined, which the workflow graph has no exact expression for. Remove the default and handle a missing input where it is read (e.g. `data === undefined ? fallback : data.a`)."
+  },
+  {
+   "level": "critical",
+   "code": "PKU641",
+   "message": "Workflow 'wfInheritedConstKey' does not conform to DSL workflow rules:\n- The read 'data.s[k]' reaches 'padEnd', a member the value inherits rather than one of its own fields, which the workflow graph does not read. Call a supported method (`s.toUpperCase()`), or read a field the value's type declares."
+  },
+  {
+   "level": "critical",
+   "code": "PKU641",
+   "message": "Workflow 'wfInheritedOnAny' does not conform to DSL workflow rules:\n- The read 'data.valueOf' reaches 'valueOf', a member the value inherits rather than one of its own fields, which the workflow graph does not read. Call a supported method (`s.toUpperCase()`), or read a field the value's type declares."
+  },
+  {
+   "level": "critical",
+   "code": "PKU641",
+   "message": "Workflow 'wfComputedOptionKey' does not conform to DSL workflow rules:\n- The step option '[OPTION_KEY]: 3' has a computed key, which the workflow graph cannot read. Write the option's name, as in { retries: 3 }.\n- The computed object key '[OPTION_KEY]' is not allowed in DSL workflows. Use a fixed key."
+  },
+  {
+   "level": "critical",
+   "code": "PKU641",
+   "message": "Workflow 'wfComputedApprovalKey' does not conform to DSL workflow rules:\n- The approval option '['expiry']: '1h'' has a computed key, which the workflow graph cannot read. Write the option's name, as in { expiry: '48h' }."
+  },
+  {
+   "level": "critical",
+   "code": "PKU641",
+   "message": "Workflow 'wfNegativeOptions' does not conform to DSL workflow rules:\n- The step option 'retries: -1' is negative. Retries are a count: write zero or more, as in retries: 3.\n- The step option 'retryDelay: -5' is negative. Write a delay of zero or more, as in retryDelay: '5s'."
   }
  ]
 }

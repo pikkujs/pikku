@@ -876,7 +876,7 @@ const DELAY = '5s'
 export const inputReplaced = pikkuWorkflowFunc(
   async ({}: any, data: any, { workflow }: any) => {
     await workflow.do('Before', 'emailSend', { to: data.orderId })
-    data = await workflow.do('Replace', 'orderGet', { orderId: data.orderId })
+    ;(data = await workflow.do('Replace', 'orderGet', { orderId: data.orderId }))
     let current = data
     if (current.total > 100) {
       current = await workflow.do('Recount', 'count', {})

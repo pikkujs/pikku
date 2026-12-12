@@ -344,3 +344,47 @@ export const wfInheritedTyped = pikkuWorkflowFunc(async ({}: any, data: EdgeType
 export const wfInheritedTypedRefused = pikkuWorkflowFunc(async ({}: any, data: EdgeTyped, { workflow }: any) => {
   await workflow.do('t2', 'rb', { m: data.values.filter, u: data.name['toUpperCase'] })
 })
+export const wfStepIntoInputProperty = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
+  data.x = await workflow.do('s1', 'ra', {})
+  await workflow.do('s2', 'rb', { x: data.x })
+})
+export const wfStepIntoLetProperty = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
+  let cur = { x: 'orig' }
+  if (data.flag) {
+    cur.x = await workflow.do('s1', 'ra', {})
+  }
+  await workflow.do('s2', 'rb', { x: cur.x })
+})
+export const wfInputDefault = pikkuWorkflowFunc(async ({}: any, data: any = { d: 1 }, { workflow }: any) => {
+  await workflow.do('s', 'rb', data)
+})
+export const wfInputPatternDefault = pikkuWorkflowFunc(async ({}: any, { a }: any = { a: 1 }, { workflow }: any) => {
+  await workflow.do('s', 'rb', { a })
+})
+export const wfInheritedConstKey = pikkuWorkflowFunc(async ({}: any, data: { s: string }, { workflow }: any) => {
+  const k = 'padEnd'
+  await workflow.do('s', 'rb', { x: data.s[k] })
+})
+export const wfInheritedOnAny = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
+  await workflow.do('s', 'rb', { m: data.items.map, q: data.search, t: data.trim, s: data.valueOf })
+})
+const OPTION_KEY = 'retries'
+export const wfComputedOptionKey = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
+  await workflow.do('s', 'ra', {}, { [OPTION_KEY]: 3 })
+  await workflow.sleep('z', '1s')
+})
+export const wfComputedApprovalKey = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
+  const r = await workflow.approval('ok', { schema: EdgeDecision, approvers: 'any', ['expiry']: '1h' })
+  return r
+})
+const FN_SAT = 'ra' satisfies string
+export const wfExactOptionSpellings = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
+  const retries = 2
+  await workflow.do('s', FN_SAT, {}, { retries, 'retryDelay': '1s', compensate: (false) })
+  ;(data = await workflow.do('s2', 'rb', {}))
+  await workflow.do('s3', 'rb', { a: data.a })
+})
+export const wfNegativeOptions = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
+  await workflow.do('s', 'ra', {}, { retries: -1, retryDelay: -5 })
+  await workflow.sleep('z', '1s')
+})

@@ -7,6 +7,44 @@ import (
 	"github.com/pikkujs/pikku/packages/inspector-go/internal/tsutil"
 )
 
+// memberKey is the name of an object member written as an identifier, a string
+// or a number; ok is false for a computed key, which has no fixed name.
+func memberKey(name *ast.Node) (string, bool) {
+	if name != nil && (ast.IsIdentifier(name) || ast.IsStringLiteral(name) || ast.IsNumericLiteral(name) || ast.IsNoSubstitutionTemplateLiteral(name)) {
+		return name.Text(), true
+	}
+	return "", false
+}
+
+// isPropKey: name is the fixed key want.
+func isPropKey(name *ast.Node, want string) bool {
+	k, ok := memberKey(name)
+	return ok && k == want
+}
+
+// computedKeyMessage refuses an option written with a computed key.
+func computedKeyMessage(what string, p *ast.Node, example string) string {
+	return "The " + what + " '" + utf16Prefix(tsutil.NodeText(p), 60) + "' has a computed key, which the workflow graph cannot read. Write the option's name, as in " + example + "."
+}
+
+// inputDefaultMessage refuses a default on the input parameter.
+func inputDefaultMessage(param *ast.Node) string {
+	return "The input parameter '" + utf16Prefix(tsutil.NodeText(param.Name()), 60) + "' has a default value. A default applies only when the input is undefined, which the workflow graph has no exact expression for. Remove the default and handle a missing input where it is read (e.g. `data === undefined ? fallback : data.a`)."
+}
+
+// assignedStatement is the expression statement an assignment is, through
+// parentheses, or nil when it is part of a larger expression.
+func assignedStatement(assign *ast.Node) *ast.Node {
+	p := assign.Parent
+	for p != nil && ast.IsParenthesizedExpression(p) {
+		p = p.Parent
+	}
+	if p != nil && ast.IsExpressionStatement(p) {
+		return p
+	}
+	return nil
+}
+
 // validateInputAssignments refuses an assignment to the input parameter that
 // is not a statement of its own at the top of the body. Whether a read of the
 // parameter means the input or the step result assigned to it is decided once,
@@ -22,12 +60,12 @@ func (c *dslCtx) validateInputAssignments(body *ast.Node) {
 		return n != nil && ast.IsIdentifier(n) && c.declOf(n) == params[1]
 	}
 	check := func(assign *ast.Node) {
-		stmt := assign.Parent
-		if stmt != nil && ast.IsExpressionStatement(stmt) && stmt.Parent == body {
+		stmt := assignedStatement(assign)
+		if stmt != nil && stmt.Parent == body {
 			return
 		}
 		text := assign
-		if stmt != nil && ast.IsExpressionStatement(stmt) {
+		if stmt != nil {
 			text = stmt
 		}
 		c.addError("The assignment '" + utf16Prefix(tsutil.NodeText(text), 60) + "' reassigns the input parameter '" + name + "' inside an if, a loop, a try or a callback. Whether a later read of '" + name + "' means the input or the new value is fixed when the workflow compiles, so the graph would read the new value even when this assignment did not run. Bind the new value to its own name (`const result = await workflow.do(...)`), or copy the input into a let first (`let current = " + name + "`) and reassign that.")
@@ -93,10 +131,9 @@ func (c *dslCtx) validateBuiltinMemberReads(body *ast.Node) {
 				refuse(n, name)
 			}
 		case ast.IsElementAccessExpression(n) && !isCallee(n):
-			arg := specStrip(n.AsElementAccessExpression().ArgumentExpression)
-			if arg != nil && (ast.IsStringLiteral(arg) || ast.IsNoSubstitutionTemplateLiteral(arg)) &&
-				c.readsInheritedMember(c.s.Checker.GetTypeAtLocation(n.Expression()), arg.Text()) {
-				refuse(n, arg.Text())
+			if key, ok := c.exactString(n.AsElementAccessExpression().ArgumentExpression); ok &&
+				c.readsInheritedMember(c.s.Checker.GetTypeAtLocation(n.Expression()), key) {
+				refuse(n, key)
 			}
 		case ast.IsBindingElement(n) && n.Parent != nil && ast.IsObjectBindingPattern(n.Parent):
 			if key := patternKey(n); key != "" && c.readsInheritedMember(c.s.Checker.GetTypeAtLocation(n.Parent), key) {
@@ -121,10 +158,10 @@ func (c *dslCtx) validateBuiltinMemberReads(body *ast.Node) {
 // readsInheritedMember: reading name off a value of type t may reach a member
 // of a built-in prototype. Every value inherits Object.prototype; for the
 // array, string, number and boolean members the type says whether the value
-// can be one. A value typed any can be anything: off one, the read is refused
-// for the string and number methods a DSL body may call, names no data field
-// plausibly has (an array helper such as map or filter often is one); the
-// runtime fails any other read that reaches an inherited member.
+// can be one. Off a value typed any nothing but an Object.prototype member is
+// refused: before a project's types are generated every step result is any,
+// and real fields share these names (push, values, map). The evaluator fails a
+// read that reaches an inherited member at run time instead.
 func (c *dslCtx) readsInheritedMember(t *checker.Type, name string) bool {
 	if objectPrototypeMembers[name] {
 		return true
@@ -138,9 +175,6 @@ func (c *dslCtx) readsInheritedMember(t *checker.Type, name string) bool {
 	}
 	for _, m := range members {
 		if m.Flags()&(checker.TypeFlagsAny|checker.TypeFlagsUnknown) != 0 {
-			if specPureMethods[name] {
-				return true
-			}
 			continue
 		}
 		if prop := c.s.Checker.GetPropertyOfType(m, name); prop != nil {

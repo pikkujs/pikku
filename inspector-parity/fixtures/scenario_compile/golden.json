@@ -1577,6 +1577,13 @@
      "path": "<root>/wf.ts",
      "exportedName": "letTarget"
     }
+   ],
+   [
+    "computedOptionKey",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "computedOptionKey"
+    }
    ]
   ],
   "graphMeta": {
@@ -2820,6 +2827,11 @@
    "level": "critical",
    "code": "PKU679",
    "message": "Scenario 'letTarget' could not be compiled to a graph, so it cannot run:\n- The step function name 'step' of step 'places' is not a string literal, so the graph would call the step function named by its text rather than by its value. Name it as a literal, and branch with if/switch to call a different one.\n- The RPC name of 'scenario.expectError('fails', `get${data.kind}`, {}, { virtu' must be a string literal."
+  },
+  {
+   "level": "critical",
+   "code": "PKU679",
+   "message": "Scenario 'computedOptionKey' could not be compiled to a graph, so it cannot run:\n- The option '[SCENARIO_OPTION]: virtualUsers.shopper' of 'when' is not part of the scenario DSL. Use virtualUser, description, retries or retryDelay.\n- The computed object key '[SCENARIO_OPTION]' is not allowed in DSL workflows. Use a fixed key."
   }
  ]
 }

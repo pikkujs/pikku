@@ -6,6 +6,7 @@
 use tsrs_ast::{self as ast, Kind, Node};
 use tsrs_core::P;
 
+use super::workflow_dsl_exact::{is_prop_key, member_key};
 use super::workflow_dsl::Dsl;
 use super::workflow_dsl_expr::assign_target;
 use super::workflow_dsl_patterns::*;
@@ -143,14 +144,15 @@ impl Dsl<'_, '_> {
         let mut out = vec![Js::from("obj")];
         for p in opt.properties() {
             let p = *p;
-            if ast::is_shorthand_property_assignment(p) || (ast::is_property_assignment(p) && p.name().unwrap().text() == "virtualUser") {
+            if ast::is_shorthand_property_assignment(p) || (ast::is_property_assignment(p) && is_prop_key(p.name(), "virtualUser")) {
                 if !vu.is_undef() {
                     out.push(Js::Arr(vec![Js::from("virtualUser"), vu.clone()]));
                 }
             } else if ast::is_property_assignment(p) {
-                let key = p.name().unwrap().text().to_string();
-                let tree = self.expr_tree(p.initializer().unwrap());
-                out.push(Js::Arr(vec![Js::from(key), tree]));
+                if let Some(key) = member_key(p.name()) {
+                    let tree = self.expr_tree(p.initializer().unwrap());
+                    out.push(Js::Arr(vec![Js::from(key), tree]));
+                }
             }
         }
         Js::Arr(out)
@@ -166,7 +168,7 @@ impl Dsl<'_, '_> {
                 for p in opt.properties() {
                     let p = *p;
                     if (ast::is_property_assignment(p) || ast::is_shorthand_property_assignment(p))
-                        && p.name().unwrap().text() == "virtualUser"
+                        && is_prop_key(p.name(), "virtualUser")
                     {
                         self.add_error("The step option 'virtualUser' can't be expressed in a DSL workflow: virtual users belong to pikkuScenario, and a graph step would run without it. Move the call into a pikkuScenario.");
                         break;
@@ -178,7 +180,7 @@ impl Dsl<'_, '_> {
         let Some(opt) = opt else { return Js::Undef };
         for p in opt.properties() {
             let p = *p;
-            let (found, shown) = if ast::is_property_assignment(p) && p.name().unwrap().text() == "virtualUser" {
+            let (found, shown) = if ast::is_property_assignment(p) && is_prop_key(p.name(), "virtualUser") {
                 let init = p.initializer().unwrap();
                 (self.virtual_user_name_of(init), spec_text(init))
             } else if ast::is_shorthand_property_assignment(p) && p.name().unwrap().text() == "virtualUser" {

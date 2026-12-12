@@ -156,6 +156,16 @@ fn is_promise_all_shape(e: P<Node>) -> bool {
     ast::is_call_expression(e) && is_promise_all(e)
 }
 
+/// Go `specStepCall`, for the extractor.
+pub(super) fn spec_step_call(e: P<Node>) -> String {
+    step_call(e)
+}
+
+/// Go `specIsPromiseAllShape`, for the extractor.
+pub(super) fn spec_is_promise_all_shape(e: P<Node>) -> bool {
+    is_promise_all_shape(e)
+}
+
 const WAIT_FOR_OPTION_KEYS: [&str; 5] = ["check", "input", "until", "every", "timeout"];
 
 fn is_assignment_operator(k: Kind) -> bool {
