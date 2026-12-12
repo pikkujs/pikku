@@ -41,6 +41,31 @@ fn fanout_body_steps(body: &[JsObj]) -> Vec<&JsObj> {
     out
 }
 
+/// The first variable declaration in `body` that destructures, outside nested
+/// functions (Go `firstDestructuring`).
+fn first_destructuring(body: P<Node>) -> Option<P<Node>> {
+    fn visit(n: P<Node>, found: &mut Option<P<Node>>) {
+        if found.is_some() || crate::tsutil::is_function_like(n) {
+            return;
+        }
+        if ast::is_variable_declaration(n) && !n.name().is_some_and(ast::is_identifier) {
+            *found = Some(n);
+            return;
+        }
+        n.for_each_child(&mut |ch| {
+            visit(ch, found);
+            false
+        });
+    }
+    let mut found = None;
+    if ast::is_block(body) {
+        for st in body.statements() {
+            visit(*st, &mut found);
+        }
+    }
+    found
+}
+
 impl Dsl<'_, '_> {
     /// Appends the step a workflow call statement makes and reports whether
     /// `stmt` was one.
@@ -53,6 +78,9 @@ impl Dsl<'_, '_> {
             let decl = decls[0];
             let Some(call) = awaited_call(decl.initializer()) else { return false };
             if !is_workflow_do_call(call) && !is_scenario_step_call(call) && !is_workflow_wait_for_call(call) {
+                return false;
+            }
+            if !decl.name().is_some_and(ast::is_identifier) {
                 return false;
             }
             let name = decl.name().unwrap();
@@ -122,11 +150,9 @@ impl Dsl<'_, '_> {
             return;
         }
         self.scope.depth += 1;
-        let st = self.extract_checked(stmt);
+        let steps = self.extract_checked_all(stmt);
+        body.extend(steps);
         self.scope.depth -= 1;
-        if let Some(st) = st {
-            body.push(st);
-        }
     }
 
     pub(super) fn extract_parallel_fanout(&mut self, call: P<Node>) -> Option<JsObj> {
@@ -173,6 +199,16 @@ impl Dsl<'_, '_> {
         }
         let errs_before = self.errors.len();
         let fb = map_fn.body().unwrap();
+        if self.strict {
+            if let Some(d) = first_destructuring(fb) {
+                self.add_error(format!(
+                    "The parallel loop body '{}' destructures '{}'. A parallel body binds its one step result to a name: write `const result = await workflow.do(...)` and read `result.x`.",
+                    utf16_prefix(&get_source_text(fb), 60),
+                    utf16_prefix(&node_text(d), 60)
+                ));
+                return Err("");
+            }
+        }
         let (body, after, result_var, item_result) = self.in_child(&item_var, |c| {
             if let Js::Str(iv) = &index_var {
                 c.scope.loop_vars.insert(iv.clone());

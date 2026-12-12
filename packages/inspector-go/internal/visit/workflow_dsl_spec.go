@@ -754,6 +754,10 @@ func (sc *specChecker) args(e *ast.Node) {
 
 func (sc *specChecker) call(e *ast.Node) {
 	c := specStrip(e.Expression())
+	if m := specStepCall(e); m == "unknown:runId" || m == "unknown:name" {
+		sc.add("The call '" + specText(e) + "' calls workflow." + m[len("unknown:"):] + ", which is a value, not a function. Read it without calling it: workflow." + m[len("unknown:"):] + ".")
+		return
+	}
 	if specStepCall(e) != "" {
 		sc.add("The step call '" + specText(e) + "' inside an expression is not allowed in DSL workflows. Assign it to a variable first ('const x = await workflow.do(...)') and use the variable.")
 		return

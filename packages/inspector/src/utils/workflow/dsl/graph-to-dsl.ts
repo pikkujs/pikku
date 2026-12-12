@@ -229,6 +229,7 @@ class Emitter {
     return {
       dataName: this.dataName,
       wireNames: this.graph.source === 'scenario' ? ['virtualUsers'] : [],
+      wireObject: this.graph.source === 'scenario' ? 'scenario' : 'workflow',
     }
   }
 

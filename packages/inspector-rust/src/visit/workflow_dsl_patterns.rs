@@ -12,7 +12,7 @@ pub const DYNAMIC_SCENARIO_STEP_TARGET: &str = "<dynamic>";
 
 /// The wire handed to a DSL func is named `workflow` in a workflow and
 /// `scenario` in a scenario.
-fn is_workflow_wire_identifier(expr: P<Node>) -> bool {
+pub(super) fn is_workflow_wire_identifier(expr: P<Node>) -> bool {
     ast::is_identifier(expr) && (expr.text() == "workflow" || expr.text() == "scenario")
 }
 

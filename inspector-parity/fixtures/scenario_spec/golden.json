@@ -230,7 +230,7 @@
   {
    "level": "critical",
    "code": "PKU679",
-   "message": "Scenario 'anyVirtualUser' could not be compiled to a graph, so it cannot run:\n- The statement 'const [first] = Object.values(virtualUsers)' is not represented in the workflow graph, so it would be silently dropped. Move it into a step function, or express it as a step, an assignment, a loop or a branch.\n- The virtualUser 'first' is not a virtual user the graph can name. Write virtualUsers.<name>, or a name destructured from virtualUsers."
+   "message": "Scenario 'anyVirtualUser' could not be compiled to a graph, so it cannot run:\n- The destructuring 'const [first] = Object.values(virtualUsers)' uses an array pattern, which DSL workflows only allow as `const [a, b] = await Promise.all([...])`. Read the elements by index instead, e.g. `const first = data.items[0]`.\n- The virtualUser 'first' is not a virtual user the graph can name. Write virtualUsers.<name>, or a name destructured from virtualUsers."
   },
   {
    "level": "critical",

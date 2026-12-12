@@ -50,6 +50,12 @@ const fakeOutputs = (rpcName: string, input: any): unknown => {
       }
     case 'count':
       return 10
+    case 'maybeNothing':
+      return input.kind === 'none'
+        ? undefined
+        : input.kind === 'null'
+          ? null
+          : { x: input.kind }
     case 'emailSend':
       return { id: `mail-${input.to}` }
     default:
@@ -61,6 +67,7 @@ const recordingWire = () => {
   const calls: Call[] = []
   const wire: any = {
     runId: 'run-1',
+    name: 'expr-workflow',
     do: async (
       name: string,
       rpcName: string,
@@ -954,5 +961,120 @@ describe('the interpreter refuses what it cannot run', () => {
       ),
       /needs an array/
     )
+  })
+})
+
+describe('a run reads its own id and name without a wire extension', () => {
+  const read = (tree: unknown) =>
+    runCompiledWorkflow(
+      {
+        name: 'wf',
+        nodes: { r: { nodeId: 'r', flow: 'return', outputExpr: tree } },
+        entryNodeIds: ['r'],
+      },
+      {},
+      recordingWire().wire
+    )
+
+  test('["wire", "runId"] and ["wire", "name"] are the run\'s values', async () => {
+    assert.equal(await read(['wire', 'runId']), 'run-1')
+    assert.equal(await read(['wire', 'name']), 'expr-workflow')
+    assert.equal(await read(['wire', 'runId', 'length']), 5)
+  })
+
+  test('nothing else on the wire is readable', async () => {
+    await assert.rejects(read(['wire', 'do']), /'do' is not readable/)
+    await assert.rejects(read(['wire', 'getRun']), /'getRun' is not readable/)
+  })
+})
+
+describe('a destructured name reads exactly what the body reads', () => {
+  const same = async (workflow: string, data: unknown) => {
+    const { body, graph } = await runBoth(workflow, data)
+    assert.deepEqual(graph, body)
+    return graph
+  }
+
+  test('destructureInput', async () => {
+    const data = {
+      orderId: 'o1',
+      customer: { id: 'c1', tier: 'gold' },
+      reason: 'late',
+      recipients: ['a', 'b'],
+    }
+    const r = await same('destructureInput', data)
+    assert.deepEqual((r as any).result.tags, ['ao1', 'bo1'])
+    await same('destructureInput', {
+      ...data,
+      customer: { id: 'c2', tier: 'silver' },
+      recipients: [],
+    })
+    await same('destructureInput', { ...data, customer: {} })
+  })
+
+  // The engine words the TypeError (V8 and JavaScriptCore differ, the graph
+  // uses V8's), so a throw is compared by its calls and its error's name.
+  const throwsAtTheSamePoint = async (workflow: string, data: unknown) => {
+    const { body, graph } = await runBoth(workflow, data)
+    assert.deepEqual(graph.calls, body.calls)
+    assert.match(String((body as any).error), /^TypeError: /)
+    assert.match(String((graph as any).error), /^TypeError: /)
+    return graph
+  }
+
+  test('a null or undefined object throws at the destructuring, before later steps', async () => {
+    const data = {
+      orderId: 'o1',
+      reason: 'late',
+      recipients: ['a'],
+    }
+    await throwsAtTheSamePoint('destructureInput', { ...data, customer: null })
+    await throwsAtTheSamePoint('destructureInput', data)
+    await throwsAtTheSamePoint('destructureThrowsFirst', { customer: null })
+    await throwsAtTheSamePoint('destructureThrowsFirst', {})
+    const r = await throwsAtTheSamePoint('destructureThrowsFirst', {
+      customer: { id: 1 },
+      kind: 'none',
+    })
+    assert.deepEqual(
+      r.calls.map((c) => c[1]),
+      ['After input', 'Maybe nothing']
+    )
+    assert.equal(
+      (r as any).error,
+      "TypeError: Cannot destructure property 'x' of '(intermediate value)' as it is undefined."
+    )
+    await throwsAtTheSamePoint('destructureThrowsFirst', {
+      customer: { id: 1 },
+      kind: 'null',
+    })
+    await same('destructureThrowsFirst', { customer: { id: 1 }, kind: 'k' })
+  })
+
+  test('destructureStep', async () => {
+    const r = await same('destructureStep', { orderId: 'o7' })
+    assert.equal((r as any).result.refund, 22)
+  })
+
+  test('destructureShadowing', async () => {
+    for (const data of [
+      { kind: 'a', go: true, ids: ['x', 'y'] },
+      { kind: 'a', go: false, ids: [] },
+      { kind: 'b', go: false, ids: ['z'] },
+    ])
+      await same('destructureShadowing', data)
+  })
+
+  test('destructureParam', async () => {
+    await same('destructureParam', { orderId: 'o2', notify: { to: 't@x' } })
+  })
+
+  test('runIdAndName', async () => {
+    const r = await same('runIdAndName', { to: 'a@x' })
+    assert.deepEqual((r as any).result, {
+      runId: 'run-1',
+      name: 'expr-workflow',
+      tag: 'expr-workflow:run-1',
+    })
   })
 })

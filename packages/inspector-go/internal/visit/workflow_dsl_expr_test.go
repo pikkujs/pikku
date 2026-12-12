@@ -32,6 +32,8 @@ type exprCasesDoc struct {
 type mapEnv map[string]string
 
 func (e mapEnv) nameKind(name string) string       { return e[name] }
+func (e mapEnv) alias(*ast.Node) (any, bool)       { return nil, false }
+func (e mapEnv) wireRead(*ast.Node, string) bool   { return false }
 func (e mapEnv) key(id *ast.Node) string           { return id.Text() }
 func (e mapEnv) moduleConst(*ast.Node) (any, bool) { return nil, false }
 

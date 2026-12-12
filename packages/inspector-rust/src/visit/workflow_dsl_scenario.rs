@@ -13,7 +13,7 @@ use super::workflow_dsl_spec::strip;
 use super::workflow_jsobj::{Js, JsObj, jo};
 use crate::tsutil::node_text;
 
-fn is_const_list(list: Option<P<Node>>) -> bool {
+pub(super) fn is_const_list(list: Option<P<Node>>) -> bool {
     list.is_some_and(|l| ast::is_variable_declaration_list(l) && l.flags().intersects(tsrs_ast::NodeFlags::Const))
 }
 
@@ -200,25 +200,48 @@ impl Dsl<'_, '_> {
     /// `n` is the `virtualUsers` the scenario's third parameter binds
     /// (`{ scenario, virtualUsers }`), not a lookalike.
     fn is_context_virtual_users(&mut self, n: P<Node>) -> bool {
+        self.context_binding(n).as_deref() == Some("virtualUsers")
+    }
+
+    /// `n` is the run's wire the third parameter binds, `workflow` (or a
+    /// scenario's `scenario`), under its own name (Go `isContextWire`).
+    pub(super) fn is_context_wire(&mut self, n: P<Node>) -> bool {
+        let named = |want: &str| {
+            let s = strip(n);
+            ast::is_identifier(s) && s.text() == want
+        };
+        match self.context_binding(n).as_deref() {
+            Some("workflow") => named("workflow"),
+            Some("scenario") => self.scenario && named("scenario"),
+            _ => false,
+        }
+    }
+
+    /// The property of the third parameter (`{ workflow }`, `{ scenario,
+    /// virtualUsers }`) that the identifier `n` binds (Go `contextBinding`).
+    fn context_binding(&mut self, n: P<Node>) -> Option<String> {
         let n = strip(n);
         if !ast::is_identifier(n) {
-            return false;
+            return None;
         }
-        let Some(decl) = self.binding_declaration(n) else { return false };
+        let decl = self.binding_declaration(n)?;
         if !ast::is_binding_element(decl) || decl.as_binding_element().dot_dot_dot_token().is_some() || decl.initializer().is_some() {
-            return false;
+            return None;
         }
-        let Some(pattern) = decl.parent() else { return false };
+        let pattern = decl.parent()?;
         if !ast::is_object_binding_pattern(pattern) {
-            return false;
+            return None;
         }
-        let Some(param) = pattern.parent() else { return false };
+        let param = pattern.parent()?;
         let params = self.arrow.parameters();
         if param.kind() != Kind::Parameter || param.parent() != Some(self.arrow) || params.len() < 3 || params[2] != param {
-            return false;
+            return None;
         }
         let key = decl.as_binding_element().property_name().or_else(|| decl.name()).unwrap();
-        (ast::is_identifier(key) || ast::is_string_literal(key)) && key.text() == "virtualUsers"
+        if !ast::is_identifier(key) && !ast::is_string_literal(key) {
+            return None;
+        }
+        Some(key.text().to_string())
     }
 
     fn binding_declaration(&mut self, n: P<Node>) -> Option<P<Node>> {

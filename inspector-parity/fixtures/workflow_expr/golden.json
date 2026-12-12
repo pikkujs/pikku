@@ -6224,6 +6224,1706 @@
       "default": 0
      }
     }
+   },
+   "destructureInput": {
+    "pikkuFuncId": "destructureInput",
+    "name": "destructureInput",
+    "steps": [
+     {
+      "type": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "data == null"
+        },
+        "conditionExpr": [
+         "==",
+         [
+          "data"
+         ],
+         null
+        ],
+        "steps": [
+         {
+          "type": "fail",
+          "errorName": "TypeError",
+          "messageExpr": [
+           "tpl",
+           "Cannot destructure property 'orderId' of 'data' as it is ",
+           [
+            "data"
+           ],
+           "."
+          ]
+         }
+        ]
+       },
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "data.customer == null"
+        },
+        "conditionExpr": [
+         "==",
+         [
+          "data",
+          "customer"
+         ],
+         null
+        ],
+        "steps": [
+         {
+          "type": "fail",
+          "errorName": "TypeError",
+          "messageExpr": [
+           "tpl",
+           "Cannot read properties of ",
+           [
+            "data",
+            "customer"
+           ],
+           " (reading 'id')"
+          ]
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "set",
+      "variable": "label",
+      "expression": "`${orderId}/${customerId}`",
+      "expr": [
+       "tpl",
+       "",
+       [
+        "data",
+        "orderId"
+       ],
+       "/",
+       [
+        "data",
+        "customer",
+        "id"
+       ],
+       ""
+      ]
+     },
+     {
+      "type": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "and",
+         "conditions": [
+          {
+           "type": "simple",
+           "expression": "tier === 'gold'"
+          },
+          {
+           "type": "simple",
+           "expression": "why"
+          }
+         ]
+        },
+        "conditionExpr": [
+         "&&",
+         [
+          "===",
+          [
+           "data",
+           "customer",
+           "tier"
+          ],
+          "gold"
+         ],
+         [
+          "data",
+          "reason"
+         ]
+        ],
+        "steps": [
+         {
+          "type": "rpc",
+          "stepName": "Gold",
+          "stepNameExpr": "Gold",
+          "rpcName": "emailSend",
+          "inputs": {
+           "body": {
+            "from": "input",
+            "path": "reason"
+           }
+          },
+          "inputExpr": [
+           "obj",
+           [
+            "to",
+            [
+             "data",
+             "customer",
+             "id"
+            ]
+           ],
+           [
+            "body",
+            [
+             "data",
+             "reason"
+            ]
+           ]
+          ]
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "fanout",
+      "sourceVar": "recipients",
+      "itemVar": "to",
+      "mode": "parallel",
+      "body": [
+       {
+        "type": "rpc",
+        "stepName": "Notify ${to}",
+        "stepNameExpr": [
+         "tpl",
+         "Notify ",
+         [
+          "item",
+          "to"
+         ],
+         ""
+        ],
+        "rpcName": "emailSend",
+        "outputVar": "r",
+        "inputs": {
+         "to": {
+          "from": "template",
+          "parts": [
+           "",
+           ":",
+           ""
+          ],
+          "expressions": [
+           {
+            "from": "item",
+            "path": "to"
+           },
+           {
+            "from": "input",
+            "path": "orderId"
+           }
+          ]
+         }
+        },
+        "inputExpr": [
+         "obj",
+         [
+          "to",
+          [
+           "tpl",
+           "",
+           [
+            "item",
+            "to"
+           ],
+           ":",
+           [
+            "data",
+            "orderId"
+           ],
+           ""
+          ]
+         ]
+        ]
+       }
+      ],
+      "sourceExpr": [
+       "data",
+       "recipients"
+      ],
+      "resultVar": "r",
+      "itemResultExpr": [
+       "step",
+       "r",
+       "id"
+      ],
+      "outputVar": "sent"
+     },
+     {
+      "type": "return",
+      "outputs": {
+       "label": {
+        "from": "stateVar",
+        "name": "label"
+       },
+       "tier": {
+        "from": "expression",
+        "expression": "tier"
+       },
+       "tags": {
+        "from": "expression",
+        "expression": "recipients.map((r: string) => r + orderId)"
+       },
+       "sent": {
+        "from": "outputVar",
+        "name": "sent"
+       }
+      },
+      "outputExpr": [
+       "obj",
+       [
+        "label",
+        [
+         "state",
+         "label"
+        ]
+       ],
+       [
+        "tier",
+        [
+         "data",
+         "customer",
+         "tier"
+        ]
+       ],
+       [
+        "tags",
+        [
+         "call",
+         "map",
+         [
+          "data",
+          "recipients"
+         ],
+         [
+          "lambda",
+          [
+           "r"
+          ],
+          [
+           "+",
+           [
+            "item",
+            "r"
+           ],
+           [
+            "data",
+            "orderId"
+           ]
+          ]
+         ]
+        ]
+       ],
+       [
+        "sent",
+        [
+         "step",
+         "sent"
+        ]
+       ]
+      ]
+     }
+    ]
+   },
+   "destructureStep": {
+    "pikkuFuncId": "destructureStep",
+    "name": "destructureStep",
+    "steps": [
+     {
+      "type": "rpc",
+      "stepName": "Get order",
+      "stepNameExpr": "Get order",
+      "rpcName": "orderGet",
+      "outputVar": "result_2",
+      "inputs": {
+       "orderId": {
+        "from": "input",
+        "path": "orderId"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "orderId",
+        [
+         "data",
+         "orderId"
+        ]
+       ]
+      ]
+     },
+     {
+      "type": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "result_2 == null"
+        },
+        "conditionExpr": [
+         "==",
+         [
+          "step",
+          "result_2"
+         ],
+         null
+        ],
+        "steps": [
+         {
+          "type": "fail",
+          "errorName": "TypeError",
+          "messageExpr": [
+           "tpl",
+           "Cannot destructure property 'id' of '(intermediate value)' as it is ",
+           [
+            "step",
+            "result_2"
+           ],
+           "."
+          ]
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "filter",
+      "sourceVar": "items",
+      "itemVar": "i",
+      "condition": {
+       "type": "simple",
+       "expression": "i.price * 20 < total"
+      },
+      "outputVar": "cheap",
+      "expr": [
+       "call",
+       "filter",
+       [
+        "step",
+        "result_2",
+        "items"
+       ],
+       [
+        "lambda",
+        [
+         "i"
+        ],
+        [
+         "<",
+         [
+          "*",
+          [
+           "item",
+           "i",
+           "price"
+          ],
+          20
+         ],
+         [
+          "step",
+          "result_2",
+          "total"
+         ]
+        ]
+       ]
+      ]
+     },
+     {
+      "type": "fanout",
+      "sourceVar": "items",
+      "itemVar": "item",
+      "mode": "sequential",
+      "body": [
+       {
+        "type": "rpc",
+        "stepName": "Mail ${item.productId}",
+        "stepNameExpr": [
+         "tpl",
+         "Mail ",
+         [
+          "item",
+          "item",
+          "productId"
+         ],
+         ""
+        ],
+        "rpcName": "emailSend",
+        "outputVar": "result_3",
+        "inputExpr": [
+         "obj",
+         [
+          "to",
+          [
+           "+",
+           [
+            "item",
+            "item",
+            "productId"
+           ],
+           [
+            "step",
+            "result_2",
+            "id"
+           ]
+          ]
+         ]
+        ]
+       },
+       {
+        "type": "branch",
+        "branches": [
+         {
+          "condition": {
+           "type": "simple",
+           "expression": "result_3 == null"
+          },
+          "conditionExpr": [
+           "==",
+           [
+            "step",
+            "result_3"
+           ],
+           null
+          ],
+          "steps": [
+           {
+            "type": "fail",
+            "errorName": "TypeError",
+            "messageExpr": [
+             "tpl",
+             "Cannot destructure property 'id' of '(intermediate value)' as it is ",
+             [
+              "step",
+              "result_3"
+             ],
+             "."
+            ]
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "type": "set",
+        "variable": "refund",
+        "expr": [
+         "+",
+         [
+          "state",
+          "refund"
+         ],
+         [
+          "item",
+          "item",
+          "price"
+         ]
+        ]
+       },
+       {
+        "type": "rpc",
+        "stepName": "Log ${item.productId}",
+        "stepNameExpr": [
+         "tpl",
+         "Log ",
+         [
+          "item",
+          "item",
+          "productId"
+         ],
+         ""
+        ],
+        "rpcName": "emailSend",
+        "inputs": {
+         "to": {
+          "from": "outputVar",
+          "name": "result_3",
+          "path": "id"
+         },
+         "body": {
+          "from": "stateVar",
+          "name": "refund"
+         }
+        },
+        "inputExpr": [
+         "obj",
+         [
+          "to",
+          [
+           "step",
+           "result_3",
+           "id"
+          ]
+         ],
+         [
+          "body",
+          [
+           "state",
+           "refund"
+          ]
+         ]
+        ]
+       }
+      ],
+      "sourceExpr": [
+       "step",
+       "result_2",
+       "items"
+      ]
+     },
+     {
+      "type": "return",
+      "outputs": {
+       "id": {
+        "from": "outputVar",
+        "name": "result_2",
+        "path": "id"
+       },
+       "refund": {
+        "from": "stateVar",
+        "name": "refund"
+       },
+       "cheap": {
+        "from": "outputVar",
+        "name": "cheap",
+        "path": "length"
+       },
+       "first": {
+        "from": "expression",
+        "expression": "items[0].productId"
+       }
+      },
+      "outputExpr": [
+       "obj",
+       [
+        "id",
+        [
+         "step",
+         "result_2",
+         "id"
+        ]
+       ],
+       [
+        "refund",
+        [
+         "state",
+         "refund"
+        ]
+       ],
+       [
+        "cheap",
+        [
+         "step",
+         "cheap",
+         "length"
+        ]
+       ],
+       [
+        "first",
+        [
+         "step",
+         "result_2",
+         "items",
+         0,
+         "productId"
+        ]
+       ]
+      ]
+     }
+    ],
+    "context": {
+     "refund": {
+      "type": "number",
+      "default": 0
+     }
+    }
+   },
+   "destructureShadowing": {
+    "pikkuFuncId": "destructureShadowing",
+    "name": "destructureShadowing",
+    "steps": [
+     {
+      "type": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "data == null"
+        },
+        "conditionExpr": [
+         "==",
+         [
+          "data"
+         ],
+         null
+        ],
+        "steps": [
+         {
+          "type": "fail",
+          "errorName": "TypeError",
+          "messageExpr": [
+           "tpl",
+           "Cannot destructure property 'kind' of 'data' as it is ",
+           [
+            "data"
+           ],
+           "."
+          ]
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "data.go"
+        },
+        "conditionExpr": [
+         "data",
+         "go"
+        ],
+        "steps": [
+         {
+          "type": "rpc",
+          "stepName": "Inner",
+          "stepNameExpr": "Inner",
+          "rpcName": "orderGet",
+          "outputVar": "result_2",
+          "inputs": {
+           "orderId": {
+            "from": "input",
+            "path": "kind"
+           }
+          },
+          "inputExpr": [
+           "obj",
+           [
+            "orderId",
+            [
+             "data",
+             "kind"
+            ]
+           ]
+          ]
+         },
+         {
+          "type": "branch",
+          "branches": [
+           {
+            "condition": {
+             "type": "simple",
+             "expression": "result_2 == null"
+            },
+            "conditionExpr": [
+             "==",
+             [
+              "step",
+              "result_2"
+             ],
+             null
+            ],
+            "steps": [
+             {
+              "type": "fail",
+              "errorName": "TypeError",
+              "messageExpr": [
+               "tpl",
+               "Cannot destructure property 'id' of '(intermediate value)' as it is ",
+               [
+                "step",
+                "result_2"
+               ],
+               "."
+              ]
+             }
+            ]
+           }
+          ]
+         },
+         {
+          "type": "rpc",
+          "stepName": "Use inner",
+          "stepNameExpr": "Use inner",
+          "rpcName": "emailSend",
+          "inputs": {
+           "to": {
+            "from": "outputVar",
+            "name": "result_2",
+            "path": "id"
+           }
+          },
+          "inputExpr": [
+           "obj",
+           [
+            "to",
+            [
+             "step",
+             "result_2",
+             "id"
+            ]
+           ]
+          ]
+         }
+        ]
+       }
+      ],
+      "elseSteps": [
+       {
+        "type": "rpc",
+        "stepName": "Other",
+        "stepNameExpr": "Other",
+        "rpcName": "emailSend",
+        "outputVar": "kind",
+        "inputs": {
+         "to": {
+          "from": "literal",
+          "value": "other"
+         }
+        },
+        "inputExpr": [
+         "obj",
+         [
+          "to",
+          "other"
+         ]
+        ]
+       },
+       {
+        "type": "rpc",
+        "stepName": "Use other",
+        "stepNameExpr": "Use other",
+        "rpcName": "emailSend",
+        "inputs": {
+         "to": {
+          "from": "outputVar",
+          "name": "kind"
+         }
+        },
+        "inputExpr": [
+         "obj",
+         [
+          "to",
+          [
+           "step",
+           "kind"
+          ]
+         ]
+        ]
+       }
+      ]
+     },
+     {
+      "type": "fanout",
+      "sourceVar": "data.ids",
+      "itemVar": "kind",
+      "mode": "sequential",
+      "body": [
+       {
+        "type": "rpc",
+        "stepName": "Loop ${kind}",
+        "stepNameExpr": [
+         "tpl",
+         "Loop ",
+         [
+          "item",
+          "kind"
+         ],
+         ""
+        ],
+        "rpcName": "emailSend",
+        "inputs": {
+         "to": {
+          "from": "item",
+          "path": "kind"
+         }
+        },
+        "inputExpr": [
+         "obj",
+         [
+          "to",
+          [
+           "item",
+           "kind"
+          ]
+         ]
+        ]
+       }
+      ],
+      "sourceExpr": [
+       "data",
+       "ids"
+      ]
+     },
+     {
+      "type": "try",
+      "trySteps": [
+       {
+        "type": "rpc",
+        "stepName": "Try",
+        "stepNameExpr": "Try",
+        "rpcName": "orderGet",
+        "outputVar": "result_3",
+        "inputs": {
+         "orderId": {
+          "from": "literal",
+          "value": "t"
+         }
+        },
+        "inputExpr": [
+         "obj",
+         [
+          "orderId",
+          "t"
+         ]
+        ]
+       },
+       {
+        "type": "branch",
+        "branches": [
+         {
+          "condition": {
+           "type": "simple",
+           "expression": "result_3 == null"
+          },
+          "conditionExpr": [
+           "==",
+           [
+            "step",
+            "result_3"
+           ],
+           null
+          ],
+          "steps": [
+           {
+            "type": "fail",
+            "errorName": "TypeError",
+            "messageExpr": [
+             "tpl",
+             "Cannot destructure property 'total' of '(intermediate value)' as it is ",
+             [
+              "step",
+              "result_3"
+             ],
+             "."
+            ]
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "type": "rpc",
+        "stepName": "Use try",
+        "stepNameExpr": "Use try",
+        "rpcName": "emailSend",
+        "inputs": {
+         "to": {
+          "from": "outputVar",
+          "name": "result_3",
+          "path": "total"
+         }
+        },
+        "inputExpr": [
+         "obj",
+         [
+          "to",
+          [
+           "step",
+           "result_3",
+           "total"
+          ]
+         ]
+        ]
+       }
+      ],
+      "catchSteps": [
+       {
+        "type": "rpc",
+        "stepName": "Use catch",
+        "stepNameExpr": "Use catch",
+        "rpcName": "emailSend",
+        "inputExpr": [
+         "obj",
+         [
+          "to",
+          [
+           "fn",
+           "String",
+           [
+            "item",
+            "kind"
+           ]
+          ]
+         ]
+        ]
+       }
+      ],
+      "errorVar": "kind"
+     },
+     {
+      "type": "switch",
+      "expression": "kind",
+      "expr": [
+       "data",
+       "kind"
+      ],
+      "cases": [
+       {
+        "value": "a",
+        "steps": [
+         {
+          "type": "rpc",
+          "stepName": "Case a",
+          "stepNameExpr": "Case a",
+          "rpcName": "orderGet",
+          "outputVar": "result_4",
+          "inputs": {
+           "orderId": {
+            "from": "input",
+            "path": "kind"
+           }
+          },
+          "inputExpr": [
+           "obj",
+           [
+            "orderId",
+            [
+             "data",
+             "kind"
+            ]
+           ]
+          ]
+         },
+         {
+          "type": "branch",
+          "branches": [
+           {
+            "condition": {
+             "type": "simple",
+             "expression": "result_4 == null"
+            },
+            "conditionExpr": [
+             "==",
+             [
+              "step",
+              "result_4"
+             ],
+             null
+            ],
+            "steps": [
+             {
+              "type": "fail",
+              "errorName": "TypeError",
+              "messageExpr": [
+               "tpl",
+               "Cannot destructure property 'items' of '(intermediate value)' as it is ",
+               [
+                "step",
+                "result_4"
+               ],
+               "."
+              ]
+             }
+            ]
+           }
+          ]
+         },
+         {
+          "type": "rpc",
+          "stepName": "Use case a",
+          "stepNameExpr": "Use case a",
+          "rpcName": "emailSend",
+          "inputExpr": [
+           "obj",
+           [
+            "to",
+            [
+             "step",
+             "result_4",
+             "items",
+             "length"
+            ]
+           ]
+          ]
+         }
+        ]
+       }
+      ],
+      "defaultSteps": [
+       {
+        "type": "rpc",
+        "stepName": "Default",
+        "stepNameExpr": "Default",
+        "rpcName": "emailSend",
+        "inputs": {
+         "to": {
+          "from": "input",
+          "path": "kind"
+         }
+        },
+        "inputExpr": [
+         "obj",
+         [
+          "to",
+          [
+           "data",
+           "kind"
+          ]
+         ]
+        ]
+       }
+      ]
+     },
+     {
+      "type": "return",
+      "outputs": {
+       "kind": {
+        "from": "input",
+        "path": "kind"
+       },
+       "mapped": {
+        "from": "expression",
+        "expression": "data.ids.map((kind: string) => kind + '!')"
+       },
+       "outer": {
+        "from": "expression",
+        "expression": "data.ids.map((i: string) => i + kind)"
+       }
+      },
+      "outputExpr": [
+       "obj",
+       [
+        "kind",
+        [
+         "data",
+         "kind"
+        ]
+       ],
+       [
+        "mapped",
+        [
+         "call",
+         "map",
+         [
+          "data",
+          "ids"
+         ],
+         [
+          "lambda",
+          [
+           "kind"
+          ],
+          [
+           "+",
+           [
+            "item",
+            "kind"
+           ],
+           "!"
+          ]
+         ]
+        ]
+       ],
+       [
+        "outer",
+        [
+         "call",
+         "map",
+         [
+          "data",
+          "ids"
+         ],
+         [
+          "lambda",
+          [
+           "i"
+          ],
+          [
+           "+",
+           [
+            "item",
+            "i"
+           ],
+           [
+            "data",
+            "kind"
+           ]
+          ]
+         ]
+        ]
+       ]
+      ]
+     }
+    ]
+   },
+   "destructureParam": {
+    "pikkuFuncId": "destructureParam",
+    "name": "destructureParam",
+    "steps": [
+     {
+      "type": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "input == null"
+        },
+        "conditionExpr": [
+         "==",
+         [
+          "data"
+         ],
+         null
+        ],
+        "steps": [
+         {
+          "type": "fail",
+          "errorName": "TypeError",
+          "messageExpr": [
+           "tpl",
+           "Cannot destructure property 'orderId' of 'input' as it is ",
+           [
+            "data"
+           ],
+           "."
+          ]
+         }
+        ]
+       },
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "input.notify == null"
+        },
+        "conditionExpr": [
+         "==",
+         [
+          "data",
+          "notify"
+         ],
+         null
+        ],
+        "steps": [
+         {
+          "type": "fail",
+          "errorName": "TypeError",
+          "messageExpr": [
+           "tpl",
+           "Cannot read properties of ",
+           [
+            "data",
+            "notify"
+           ],
+           " (reading 'to')"
+          ]
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "rpc",
+      "stepName": "Get",
+      "stepNameExpr": "Get",
+      "rpcName": "orderGet",
+      "outputVar": "result_2",
+      "inputs": {
+       "orderId": {
+        "from": "input",
+        "path": "orderId"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "orderId",
+        [
+         "data",
+         "orderId"
+        ]
+       ]
+      ]
+     },
+     {
+      "type": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "result_2 == null"
+        },
+        "conditionExpr": [
+         "==",
+         [
+          "step",
+          "result_2"
+         ],
+         null
+        ],
+        "steps": [
+         {
+          "type": "fail",
+          "errorName": "TypeError",
+          "messageExpr": [
+           "tpl",
+           "Cannot destructure property 'total' of '(intermediate value)' as it is ",
+           [
+            "step",
+            "result_2"
+           ],
+           "."
+          ]
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "total > 100"
+        },
+        "conditionExpr": [
+         ">",
+         [
+          "step",
+          "result_2",
+          "total"
+         ],
+         100
+        ],
+        "steps": [
+         {
+          "type": "rpc",
+          "stepName": "Big",
+          "stepNameExpr": "Big",
+          "rpcName": "emailSend",
+          "inputs": {
+           "body": {
+            "from": "template",
+            "parts": [
+             "",
+             " ",
+             ""
+            ],
+            "expressions": [
+             {
+              "from": "input",
+              "path": "orderId"
+             },
+             {
+              "from": "outputVar",
+              "name": "result_2",
+              "path": "total"
+             }
+            ]
+           }
+          },
+          "inputExpr": [
+           "obj",
+           [
+            "to",
+            [
+             "data",
+             "notify",
+             "to"
+            ]
+           ],
+           [
+            "body",
+            [
+             "tpl",
+             "",
+             [
+              "data",
+              "orderId"
+             ],
+             " ",
+             [
+              "step",
+              "result_2",
+              "total"
+             ],
+             ""
+            ]
+           ]
+          ]
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "return",
+      "outputs": {
+       "orderId": {
+        "from": "input",
+        "path": "orderId"
+       },
+       "total": {
+        "from": "outputVar",
+        "name": "result_2",
+        "path": "total"
+       }
+      },
+      "outputExpr": [
+       "obj",
+       [
+        "orderId",
+        [
+         "data",
+         "orderId"
+        ]
+       ],
+       [
+        "total",
+        [
+         "step",
+         "result_2",
+         "total"
+        ]
+       ]
+      ]
+     }
+    ]
+   },
+   "runIdAndName": {
+    "pikkuFuncId": "runIdAndName",
+    "name": "runIdAndName",
+    "steps": [
+     {
+      "type": "set",
+      "variable": "tag",
+      "expression": "`${workflow.name}:${workflow.runId}`",
+      "expr": [
+       "tpl",
+       "",
+       [
+        "wire",
+        "name"
+       ],
+       ":",
+       [
+        "wire",
+        "runId"
+       ],
+       ""
+      ]
+     },
+     {
+      "type": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "workflow.runId.startsWith('run')"
+        },
+        "conditionExpr": [
+         "call",
+         "startsWith",
+         [
+          "wire",
+          "runId"
+         ],
+         "run"
+        ],
+        "steps": [
+         {
+          "type": "rpc",
+          "stepName": "Tagged",
+          "stepNameExpr": "Tagged",
+          "rpcName": "emailSend",
+          "inputs": {
+           "to": {
+            "from": "input",
+            "path": "to"
+           },
+           "body": {
+            "from": "stateVar",
+            "name": "tag"
+           }
+          },
+          "inputExpr": [
+           "obj",
+           [
+            "to",
+            [
+             "data",
+             "to"
+            ]
+           ],
+           [
+            "body",
+            [
+             "state",
+             "tag"
+            ]
+           ],
+           [
+            "short",
+            [
+             "call",
+             "slice",
+             [
+              "wire",
+              "runId"
+             ],
+             0,
+             3
+            ]
+           ]
+          ]
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "return",
+      "outputs": {
+       "runId": {
+        "from": "expression",
+        "expression": "workflow.runId"
+       },
+       "name": {
+        "from": "expression",
+        "expression": "workflow.name"
+       },
+       "tag": {
+        "from": "stateVar",
+        "name": "tag"
+       }
+      },
+      "outputExpr": [
+       "obj",
+       [
+        "runId",
+        [
+         "wire",
+         "runId"
+        ]
+       ],
+       [
+        "name",
+        [
+         "wire",
+         "name"
+        ]
+       ],
+       [
+        "tag",
+        [
+         "state",
+         "tag"
+        ]
+       ]
+      ]
+     }
+    ]
+   },
+   "destructureThrowsFirst": {
+    "pikkuFuncId": "destructureThrowsFirst",
+    "name": "destructureThrowsFirst",
+    "steps": [
+     {
+      "type": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "data == null"
+        },
+        "conditionExpr": [
+         "==",
+         [
+          "data"
+         ],
+         null
+        ],
+        "steps": [
+         {
+          "type": "fail",
+          "errorName": "TypeError",
+          "messageExpr": [
+           "tpl",
+           "Cannot destructure property 'customer' of 'data' as it is ",
+           [
+            "data"
+           ],
+           "."
+          ]
+         }
+        ]
+       },
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "data.customer == null"
+        },
+        "conditionExpr": [
+         "==",
+         [
+          "data",
+          "customer"
+         ],
+         null
+        ],
+        "steps": [
+         {
+          "type": "fail",
+          "errorName": "TypeError",
+          "messageExpr": [
+           "tpl",
+           "Cannot read properties of ",
+           [
+            "data",
+            "customer"
+           ],
+           " (reading 'id')"
+          ]
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "rpc",
+      "stepName": "After input",
+      "stepNameExpr": "After input",
+      "rpcName": "emailSend",
+      "inputs": {
+       "to": {
+        "from": "literal",
+        "value": "a"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        "a"
+       ]
+      ]
+     },
+     {
+      "type": "rpc",
+      "stepName": "Maybe nothing",
+      "stepNameExpr": "Maybe nothing",
+      "rpcName": "maybeNothing",
+      "outputVar": "result_2",
+      "inputs": {
+       "kind": {
+        "from": "input",
+        "path": "kind"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "kind",
+        [
+         "data",
+         "kind"
+        ]
+       ]
+      ]
+     },
+     {
+      "type": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "result_2 == null"
+        },
+        "conditionExpr": [
+         "==",
+         [
+          "step",
+          "result_2"
+         ],
+         null
+        ],
+        "steps": [
+         {
+          "type": "fail",
+          "errorName": "TypeError",
+          "messageExpr": [
+           "tpl",
+           "Cannot destructure property 'x' of '(intermediate value)' as it is ",
+           [
+            "step",
+            "result_2"
+           ],
+           "."
+          ]
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "rpc",
+      "stepName": "After step",
+      "stepNameExpr": "After step",
+      "rpcName": "emailSend",
+      "inputs": {
+       "to": {
+        "from": "literal",
+        "value": "b"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        "b"
+       ]
+      ]
+     },
+     {
+      "type": "return",
+      "outputs": {
+       "id": {
+        "from": "expression",
+        "expression": "id"
+       },
+       "x": {
+        "from": "outputVar",
+        "name": "result_2",
+        "path": "x"
+       }
+      },
+      "outputExpr": [
+       "obj",
+       [
+        "id",
+        [
+         "data",
+         "customer",
+         "id"
+        ]
+       ],
+       [
+        "x",
+        [
+         "step",
+         "result_2",
+         "x"
+        ]
+       ]
+      ]
+     }
+    ]
    }
   },
   "files": [
@@ -6596,6 +8296,48 @@
     {
      "path": "<root>/wf.ts",
      "exportedName": "defaultedFilterReassign"
+    }
+   ],
+   [
+    "destructureInput",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "destructureInput"
+    }
+   ],
+   [
+    "destructureStep",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "destructureStep"
+    }
+   ],
+   [
+    "destructureShadowing",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "destructureShadowing"
+    }
+   ],
+   [
+    "destructureParam",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "destructureParam"
+    }
+   ],
+   [
+    "runIdAndName",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "runIdAndName"
+    }
+   ],
+   [
+    "destructureThrowsFirst",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "destructureThrowsFirst"
     }
    ]
   ],
@@ -13643,6 +15385,1830 @@
       "stepName": "use"
      }
     ]
+   },
+   "destructureInput": {
+    "name": "destructureInput",
+    "pikkuFuncId": "destructureInput",
+    "source": "dsl",
+    "nodes": {
+     "step_0": {
+      "nodeId": "step_0",
+      "flow": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "data == null"
+        },
+        "conditionExpr": [
+         "==",
+         [
+          "data"
+         ],
+         null
+        ],
+        "entry": "step_0_branch0_0"
+       },
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "data.customer == null"
+        },
+        "conditionExpr": [
+         "==",
+         [
+          "data",
+          "customer"
+         ],
+         null
+        ],
+        "entry": "step_0_branch1_0"
+       }
+      ],
+      "next": "step_1"
+     },
+     "step_0_branch0_0": {
+      "nodeId": "step_0_branch0_0",
+      "flow": "fail",
+      "errorName": "TypeError",
+      "messageExpr": [
+       "tpl",
+       "Cannot destructure property 'orderId' of 'data' as it is ",
+       [
+        "data"
+       ],
+       "."
+      ]
+     },
+     "step_0_branch1_0": {
+      "nodeId": "step_0_branch1_0",
+      "flow": "fail",
+      "errorName": "TypeError",
+      "messageExpr": [
+       "tpl",
+       "Cannot read properties of ",
+       [
+        "data",
+        "customer"
+       ],
+       " (reading 'id')"
+      ]
+     },
+     "step_1": {
+      "nodeId": "step_1",
+      "flow": "set",
+      "variable": "label",
+      "expression": "`${orderId}/${customerId}`",
+      "expr": [
+       "tpl",
+       "",
+       [
+        "data",
+        "orderId"
+       ],
+       "/",
+       [
+        "data",
+        "customer",
+        "id"
+       ],
+       ""
+      ],
+      "next": "step_2"
+     },
+     "step_2": {
+      "nodeId": "step_2",
+      "flow": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "and",
+         "conditions": [
+          {
+           "type": "simple",
+           "expression": "tier === 'gold'"
+          },
+          {
+           "type": "simple",
+           "expression": "why"
+          }
+         ]
+        },
+        "conditionExpr": [
+         "&&",
+         [
+          "===",
+          [
+           "data",
+           "customer",
+           "tier"
+          ],
+          "gold"
+         ],
+         [
+          "data",
+          "reason"
+         ]
+        ],
+        "entry": "Gold"
+       }
+      ],
+      "next": "step_3"
+     },
+     "Gold": {
+      "nodeId": "Gold",
+      "rpcName": "emailSend",
+      "stepName": "Gold",
+      "stepNameExpr": "Gold",
+      "next": "step_3",
+      "input": {
+       "body": {
+        "$ref": "trigger",
+        "path": "reason"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        [
+         "data",
+         "customer",
+         "id"
+        ]
+       ],
+       [
+        "body",
+        [
+         "data",
+         "reason"
+        ]
+       ]
+      ],
+      "stepHash": "4ef9180a9b9e"
+     },
+     "step_3": {
+      "nodeId": "step_3",
+      "flow": "fanout",
+      "sourceVar": "recipients",
+      "itemVar": "to",
+      "mode": "parallel",
+      "childEntry": "Notify ${to}",
+      "sourceExpr": [
+       "data",
+       "recipients"
+      ],
+      "outputVar": "sent",
+      "resultVar": "r",
+      "itemResultExpr": [
+       "step",
+       "r",
+       "id"
+      ],
+      "next": "step_4"
+     },
+     "Notify ${to}": {
+      "nodeId": "Notify ${to}",
+      "rpcName": "emailSend",
+      "stepName": "Notify ${to}",
+      "stepNameExpr": [
+       "tpl",
+       "Notify ",
+       [
+        "item",
+        "to"
+       ],
+       ""
+      ],
+      "input": {
+       "to": {
+        "$template": {
+         "parts": [
+          "",
+          ":",
+          ""
+         ],
+         "expressions": [
+          {
+           "$ref": "$item",
+           "path": "to"
+          },
+          {
+           "$ref": "trigger",
+           "path": "orderId"
+          }
+         ]
+        }
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        [
+         "tpl",
+         "",
+         [
+          "item",
+          "to"
+         ],
+         ":",
+         [
+          "data",
+          "orderId"
+         ],
+         ""
+        ]
+       ]
+      ],
+      "outputVar": "r",
+      "stepHash": "ec16801f1b53"
+     },
+     "step_4": {
+      "nodeId": "step_4",
+      "flow": "return",
+      "outputs": {
+       "label": {
+        "from": "stateVar",
+        "name": "label"
+       },
+       "tier": {
+        "from": "expression",
+        "expression": "tier"
+       },
+       "tags": {
+        "from": "expression",
+        "expression": "recipients.map((r: string) => r + orderId)"
+       },
+       "sent": {
+        "from": "outputVar",
+        "name": "sent"
+       }
+      },
+      "outputExpr": [
+       "obj",
+       [
+        "label",
+        [
+         "state",
+         "label"
+        ]
+       ],
+       [
+        "tier",
+        [
+         "data",
+         "customer",
+         "tier"
+        ]
+       ],
+       [
+        "tags",
+        [
+         "call",
+         "map",
+         [
+          "data",
+          "recipients"
+         ],
+         [
+          "lambda",
+          [
+           "r"
+          ],
+          [
+           "+",
+           [
+            "item",
+            "r"
+           ],
+           [
+            "data",
+            "orderId"
+           ]
+          ]
+         ]
+        ]
+       ],
+       [
+        "sent",
+        [
+         "step",
+         "sent"
+        ]
+       ]
+      ]
+     }
+    },
+    "entryNodeIds": [
+     "step_0"
+    ],
+    "graphHash": "4c57156fa0ac",
+    "deterministic": false
+   },
+   "destructureStep": {
+    "name": "destructureStep",
+    "pikkuFuncId": "destructureStep",
+    "source": "dsl",
+    "context": {
+     "refund": {
+      "type": "number",
+      "default": 0
+     }
+    },
+    "nodes": {
+     "Get order": {
+      "nodeId": "Get order",
+      "rpcName": "orderGet",
+      "stepName": "Get order",
+      "stepNameExpr": "Get order",
+      "next": "step_1",
+      "input": {
+       "orderId": {
+        "$ref": "trigger",
+        "path": "orderId"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "orderId",
+        [
+         "data",
+         "orderId"
+        ]
+       ]
+      ],
+      "outputVar": "result_2",
+      "stepHash": "02a4465996e9"
+     },
+     "step_1": {
+      "nodeId": "step_1",
+      "flow": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "result_2 == null"
+        },
+        "conditionExpr": [
+         "==",
+         [
+          "step",
+          "result_2"
+         ],
+         null
+        ],
+        "entry": "step_1_branch0_0"
+       }
+      ],
+      "next": "step_2"
+     },
+     "step_1_branch0_0": {
+      "nodeId": "step_1_branch0_0",
+      "flow": "fail",
+      "errorName": "TypeError",
+      "messageExpr": [
+       "tpl",
+       "Cannot destructure property 'id' of '(intermediate value)' as it is ",
+       [
+        "step",
+        "result_2"
+       ],
+       "."
+      ]
+     },
+     "step_2": {
+      "nodeId": "step_2",
+      "flow": "filter",
+      "sourceVar": "items",
+      "itemVar": "i",
+      "condition": {
+       "type": "simple",
+       "expression": "i.price * 20 < total"
+      },
+      "outputVar": "cheap",
+      "expr": [
+       "call",
+       "filter",
+       [
+        "step",
+        "result_2",
+        "items"
+       ],
+       [
+        "lambda",
+        [
+         "i"
+        ],
+        [
+         "<",
+         [
+          "*",
+          [
+           "item",
+           "i",
+           "price"
+          ],
+          20
+         ],
+         [
+          "step",
+          "result_2",
+          "total"
+         ]
+        ]
+       ]
+      ],
+      "next": "step_3"
+     },
+     "step_3": {
+      "nodeId": "step_3",
+      "flow": "fanout",
+      "sourceVar": "items",
+      "itemVar": "item",
+      "mode": "sequential",
+      "childEntry": "Mail ${item.productId}",
+      "sourceExpr": [
+       "step",
+       "result_2",
+       "items"
+      ],
+      "next": "step_4"
+     },
+     "Mail ${item.productId}": {
+      "nodeId": "Mail ${item.productId}",
+      "rpcName": "emailSend",
+      "stepName": "Mail ${item.productId}",
+      "stepNameExpr": [
+       "tpl",
+       "Mail ",
+       [
+        "item",
+        "item",
+        "productId"
+       ],
+       ""
+      ],
+      "next": "step_3_item_1",
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        [
+         "+",
+         [
+          "item",
+          "item",
+          "productId"
+         ],
+         [
+          "step",
+          "result_2",
+          "id"
+         ]
+        ]
+       ]
+      ],
+      "outputVar": "result_3",
+      "stepHash": "8ee69efe9d0c"
+     },
+     "step_3_item_1": {
+      "nodeId": "step_3_item_1",
+      "flow": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "result_3 == null"
+        },
+        "conditionExpr": [
+         "==",
+         [
+          "step",
+          "result_3"
+         ],
+         null
+        ],
+        "entry": "step_3_item_1_branch0_0"
+       }
+      ],
+      "next": "step_3_item_2"
+     },
+     "step_3_item_1_branch0_0": {
+      "nodeId": "step_3_item_1_branch0_0",
+      "flow": "fail",
+      "errorName": "TypeError",
+      "messageExpr": [
+       "tpl",
+       "Cannot destructure property 'id' of '(intermediate value)' as it is ",
+       [
+        "step",
+        "result_3"
+       ],
+       "."
+      ]
+     },
+     "step_3_item_2": {
+      "nodeId": "step_3_item_2",
+      "flow": "set",
+      "variable": "refund",
+      "expr": [
+       "+",
+       [
+        "state",
+        "refund"
+       ],
+       [
+        "item",
+        "item",
+        "price"
+       ]
+      ],
+      "next": "Log ${item.productId}"
+     },
+     "Log ${item.productId}": {
+      "nodeId": "Log ${item.productId}",
+      "rpcName": "emailSend",
+      "stepName": "Log ${item.productId}",
+      "stepNameExpr": [
+       "tpl",
+       "Log ",
+       [
+        "item",
+        "item",
+        "productId"
+       ],
+       ""
+      ],
+      "input": {
+       "to": {
+        "$ref": "result_3",
+        "path": "id"
+       },
+       "body": {
+        "$state": "refund"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        [
+         "step",
+         "result_3",
+         "id"
+        ]
+       ],
+       [
+        "body",
+        [
+         "state",
+         "refund"
+        ]
+       ]
+      ],
+      "stepHash": "b8e4ed7ed029"
+     },
+     "step_4": {
+      "nodeId": "step_4",
+      "flow": "return",
+      "outputs": {
+       "id": {
+        "from": "outputVar",
+        "name": "result_2",
+        "path": "id"
+       },
+       "refund": {
+        "from": "stateVar",
+        "name": "refund"
+       },
+       "cheap": {
+        "from": "outputVar",
+        "name": "cheap",
+        "path": "length"
+       },
+       "first": {
+        "from": "expression",
+        "expression": "items[0].productId"
+       }
+      },
+      "outputExpr": [
+       "obj",
+       [
+        "id",
+        [
+         "step",
+         "result_2",
+         "id"
+        ]
+       ],
+       [
+        "refund",
+        [
+         "state",
+         "refund"
+        ]
+       ],
+       [
+        "cheap",
+        [
+         "step",
+         "cheap",
+         "length"
+        ]
+       ],
+       [
+        "first",
+        [
+         "step",
+         "result_2",
+         "items",
+         0,
+         "productId"
+        ]
+       ]
+      ]
+     }
+    },
+    "entryNodeIds": [
+     "Get order"
+    ],
+    "graphHash": "682a40397b8d",
+    "deterministic": false
+   },
+   "destructureShadowing": {
+    "name": "destructureShadowing",
+    "pikkuFuncId": "destructureShadowing",
+    "source": "dsl",
+    "nodes": {
+     "step_0": {
+      "nodeId": "step_0",
+      "flow": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "data == null"
+        },
+        "conditionExpr": [
+         "==",
+         [
+          "data"
+         ],
+         null
+        ],
+        "entry": "step_0_branch0_0"
+       }
+      ],
+      "next": "step_1"
+     },
+     "step_0_branch0_0": {
+      "nodeId": "step_0_branch0_0",
+      "flow": "fail",
+      "errorName": "TypeError",
+      "messageExpr": [
+       "tpl",
+       "Cannot destructure property 'kind' of 'data' as it is ",
+       [
+        "data"
+       ],
+       "."
+      ]
+     },
+     "step_1": {
+      "nodeId": "step_1",
+      "flow": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "data.go"
+        },
+        "conditionExpr": [
+         "data",
+         "go"
+        ],
+        "entry": "Inner"
+       }
+      ],
+      "elseEntry": "Other",
+      "next": "step_2"
+     },
+     "Inner": {
+      "nodeId": "Inner",
+      "rpcName": "orderGet",
+      "stepName": "Inner",
+      "stepNameExpr": "Inner",
+      "next": "step_1_branch0_1",
+      "input": {
+       "orderId": {
+        "$ref": "trigger",
+        "path": "kind"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "orderId",
+        [
+         "data",
+         "kind"
+        ]
+       ]
+      ],
+      "outputVar": "result_2",
+      "stepHash": "d9ae6bdb7b30"
+     },
+     "step_1_branch0_1": {
+      "nodeId": "step_1_branch0_1",
+      "flow": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "result_2 == null"
+        },
+        "conditionExpr": [
+         "==",
+         [
+          "step",
+          "result_2"
+         ],
+         null
+        ],
+        "entry": "step_1_branch0_1_branch0_0"
+       }
+      ],
+      "next": "Use inner"
+     },
+     "step_1_branch0_1_branch0_0": {
+      "nodeId": "step_1_branch0_1_branch0_0",
+      "flow": "fail",
+      "errorName": "TypeError",
+      "messageExpr": [
+       "tpl",
+       "Cannot destructure property 'id' of '(intermediate value)' as it is ",
+       [
+        "step",
+        "result_2"
+       ],
+       "."
+      ]
+     },
+     "Use inner": {
+      "nodeId": "Use inner",
+      "rpcName": "emailSend",
+      "stepName": "Use inner",
+      "stepNameExpr": "Use inner",
+      "next": "step_2",
+      "input": {
+       "to": {
+        "$ref": "result_2",
+        "path": "id"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        [
+         "step",
+         "result_2",
+         "id"
+        ]
+       ]
+      ],
+      "stepHash": "6cd8c36ceca3"
+     },
+     "Other": {
+      "nodeId": "Other",
+      "rpcName": "emailSend",
+      "stepName": "Other",
+      "stepNameExpr": "Other",
+      "next": "Use other",
+      "input": {
+       "to": "other"
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        "other"
+       ]
+      ],
+      "outputVar": "kind",
+      "stepHash": "2e1c92d8dc92"
+     },
+     "Use other": {
+      "nodeId": "Use other",
+      "rpcName": "emailSend",
+      "stepName": "Use other",
+      "stepNameExpr": "Use other",
+      "next": "step_2",
+      "input": {
+       "to": {
+        "$ref": "kind"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        [
+         "step",
+         "kind"
+        ]
+       ]
+      ],
+      "stepHash": "1fa48470dba3"
+     },
+     "step_2": {
+      "nodeId": "step_2",
+      "flow": "fanout",
+      "sourceVar": "data.ids",
+      "itemVar": "kind",
+      "mode": "sequential",
+      "childEntry": "Loop ${kind}",
+      "sourceExpr": [
+       "data",
+       "ids"
+      ],
+      "next": "step_3"
+     },
+     "Loop ${kind}": {
+      "nodeId": "Loop ${kind}",
+      "rpcName": "emailSend",
+      "stepName": "Loop ${kind}",
+      "stepNameExpr": [
+       "tpl",
+       "Loop ",
+       [
+        "item",
+        "kind"
+       ],
+       ""
+      ],
+      "input": {
+       "to": {
+        "$ref": "$item",
+        "path": "kind"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        [
+         "item",
+         "kind"
+        ]
+       ]
+      ],
+      "stepHash": "5e096090e49a"
+     },
+     "step_3": {
+      "nodeId": "step_3",
+      "flow": "try",
+      "tryEntry": "Try",
+      "catchEntry": "Use catch",
+      "errorVar": "kind",
+      "next": "step_4"
+     },
+     "Try": {
+      "nodeId": "Try",
+      "rpcName": "orderGet",
+      "stepName": "Try",
+      "stepNameExpr": "Try",
+      "next": "step_3_try_1",
+      "input": {
+       "orderId": "t"
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "orderId",
+        "t"
+       ]
+      ],
+      "outputVar": "result_3",
+      "stepHash": "02895382125f"
+     },
+     "step_3_try_1": {
+      "nodeId": "step_3_try_1",
+      "flow": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "result_3 == null"
+        },
+        "conditionExpr": [
+         "==",
+         [
+          "step",
+          "result_3"
+         ],
+         null
+        ],
+        "entry": "step_3_try_1_branch0_0"
+       }
+      ],
+      "next": "Use try"
+     },
+     "step_3_try_1_branch0_0": {
+      "nodeId": "step_3_try_1_branch0_0",
+      "flow": "fail",
+      "errorName": "TypeError",
+      "messageExpr": [
+       "tpl",
+       "Cannot destructure property 'total' of '(intermediate value)' as it is ",
+       [
+        "step",
+        "result_3"
+       ],
+       "."
+      ]
+     },
+     "Use try": {
+      "nodeId": "Use try",
+      "rpcName": "emailSend",
+      "stepName": "Use try",
+      "stepNameExpr": "Use try",
+      "input": {
+       "to": {
+        "$ref": "result_3",
+        "path": "total"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        [
+         "step",
+         "result_3",
+         "total"
+        ]
+       ]
+      ],
+      "stepHash": "c112158b92b3"
+     },
+     "Use catch": {
+      "nodeId": "Use catch",
+      "rpcName": "emailSend",
+      "stepName": "Use catch",
+      "stepNameExpr": "Use catch",
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        [
+         "fn",
+         "String",
+         [
+          "item",
+          "kind"
+         ]
+        ]
+       ]
+      ],
+      "stepHash": "bde2420f72fc"
+     },
+     "step_4": {
+      "nodeId": "step_4",
+      "flow": "switch",
+      "expression": "kind",
+      "expr": [
+       "data",
+       "kind"
+      ],
+      "cases": [
+       {
+        "value": "a",
+        "entry": "Case a"
+       }
+      ],
+      "defaultEntry": "Default",
+      "next": "step_5"
+     },
+     "Case a": {
+      "nodeId": "Case a",
+      "rpcName": "orderGet",
+      "stepName": "Case a",
+      "stepNameExpr": "Case a",
+      "next": "step_4_case0_1",
+      "input": {
+       "orderId": {
+        "$ref": "trigger",
+        "path": "kind"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "orderId",
+        [
+         "data",
+         "kind"
+        ]
+       ]
+      ],
+      "outputVar": "result_4",
+      "stepHash": "2572b3b2ebe6"
+     },
+     "step_4_case0_1": {
+      "nodeId": "step_4_case0_1",
+      "flow": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "result_4 == null"
+        },
+        "conditionExpr": [
+         "==",
+         [
+          "step",
+          "result_4"
+         ],
+         null
+        ],
+        "entry": "step_4_case0_1_branch0_0"
+       }
+      ],
+      "next": "Use case a"
+     },
+     "step_4_case0_1_branch0_0": {
+      "nodeId": "step_4_case0_1_branch0_0",
+      "flow": "fail",
+      "errorName": "TypeError",
+      "messageExpr": [
+       "tpl",
+       "Cannot destructure property 'items' of '(intermediate value)' as it is ",
+       [
+        "step",
+        "result_4"
+       ],
+       "."
+      ]
+     },
+     "Use case a": {
+      "nodeId": "Use case a",
+      "rpcName": "emailSend",
+      "stepName": "Use case a",
+      "stepNameExpr": "Use case a",
+      "next": "step_5",
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        [
+         "step",
+         "result_4",
+         "items",
+         "length"
+        ]
+       ]
+      ],
+      "stepHash": "cf15753053ce"
+     },
+     "Default": {
+      "nodeId": "Default",
+      "rpcName": "emailSend",
+      "stepName": "Default",
+      "stepNameExpr": "Default",
+      "next": "step_5",
+      "input": {
+       "to": {
+        "$ref": "trigger",
+        "path": "kind"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        [
+         "data",
+         "kind"
+        ]
+       ]
+      ],
+      "stepHash": "d1f6d9e71b8b"
+     },
+     "step_5": {
+      "nodeId": "step_5",
+      "flow": "return",
+      "outputs": {
+       "kind": {
+        "from": "input",
+        "path": "kind"
+       },
+       "mapped": {
+        "from": "expression",
+        "expression": "data.ids.map((kind: string) => kind + '!')"
+       },
+       "outer": {
+        "from": "expression",
+        "expression": "data.ids.map((i: string) => i + kind)"
+       }
+      },
+      "outputExpr": [
+       "obj",
+       [
+        "kind",
+        [
+         "data",
+         "kind"
+        ]
+       ],
+       [
+        "mapped",
+        [
+         "call",
+         "map",
+         [
+          "data",
+          "ids"
+         ],
+         [
+          "lambda",
+          [
+           "kind"
+          ],
+          [
+           "+",
+           [
+            "item",
+            "kind"
+           ],
+           "!"
+          ]
+         ]
+        ]
+       ],
+       [
+        "outer",
+        [
+         "call",
+         "map",
+         [
+          "data",
+          "ids"
+         ],
+         [
+          "lambda",
+          [
+           "i"
+          ],
+          [
+           "+",
+           [
+            "item",
+            "i"
+           ],
+           [
+            "data",
+            "kind"
+           ]
+          ]
+         ]
+        ]
+       ]
+      ]
+     }
+    },
+    "entryNodeIds": [
+     "step_0"
+    ],
+    "graphHash": "6720a9a0f1ea",
+    "deterministic": false
+   },
+   "destructureParam": {
+    "name": "destructureParam",
+    "pikkuFuncId": "destructureParam",
+    "source": "dsl",
+    "nodes": {
+     "step_0": {
+      "nodeId": "step_0",
+      "flow": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "input == null"
+        },
+        "conditionExpr": [
+         "==",
+         [
+          "data"
+         ],
+         null
+        ],
+        "entry": "step_0_branch0_0"
+       },
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "input.notify == null"
+        },
+        "conditionExpr": [
+         "==",
+         [
+          "data",
+          "notify"
+         ],
+         null
+        ],
+        "entry": "step_0_branch1_0"
+       }
+      ],
+      "next": "Get"
+     },
+     "step_0_branch0_0": {
+      "nodeId": "step_0_branch0_0",
+      "flow": "fail",
+      "errorName": "TypeError",
+      "messageExpr": [
+       "tpl",
+       "Cannot destructure property 'orderId' of 'input' as it is ",
+       [
+        "data"
+       ],
+       "."
+      ]
+     },
+     "step_0_branch1_0": {
+      "nodeId": "step_0_branch1_0",
+      "flow": "fail",
+      "errorName": "TypeError",
+      "messageExpr": [
+       "tpl",
+       "Cannot read properties of ",
+       [
+        "data",
+        "notify"
+       ],
+       " (reading 'to')"
+      ]
+     },
+     "Get": {
+      "nodeId": "Get",
+      "rpcName": "orderGet",
+      "stepName": "Get",
+      "stepNameExpr": "Get",
+      "next": "step_2",
+      "input": {
+       "orderId": {
+        "$ref": "trigger",
+        "path": "orderId"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "orderId",
+        [
+         "data",
+         "orderId"
+        ]
+       ]
+      ],
+      "outputVar": "result_2",
+      "stepHash": "cbea0f3f16f1"
+     },
+     "step_2": {
+      "nodeId": "step_2",
+      "flow": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "result_2 == null"
+        },
+        "conditionExpr": [
+         "==",
+         [
+          "step",
+          "result_2"
+         ],
+         null
+        ],
+        "entry": "step_2_branch0_0"
+       }
+      ],
+      "next": "step_3"
+     },
+     "step_2_branch0_0": {
+      "nodeId": "step_2_branch0_0",
+      "flow": "fail",
+      "errorName": "TypeError",
+      "messageExpr": [
+       "tpl",
+       "Cannot destructure property 'total' of '(intermediate value)' as it is ",
+       [
+        "step",
+        "result_2"
+       ],
+       "."
+      ]
+     },
+     "step_3": {
+      "nodeId": "step_3",
+      "flow": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "total > 100"
+        },
+        "conditionExpr": [
+         ">",
+         [
+          "step",
+          "result_2",
+          "total"
+         ],
+         100
+        ],
+        "entry": "Big"
+       }
+      ],
+      "next": "step_4"
+     },
+     "Big": {
+      "nodeId": "Big",
+      "rpcName": "emailSend",
+      "stepName": "Big",
+      "stepNameExpr": "Big",
+      "next": "step_4",
+      "input": {
+       "body": {
+        "$template": {
+         "parts": [
+          "",
+          " ",
+          ""
+         ],
+         "expressions": [
+          {
+           "$ref": "trigger",
+           "path": "orderId"
+          },
+          {
+           "$ref": "result_2",
+           "path": "total"
+          }
+         ]
+        }
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        [
+         "data",
+         "notify",
+         "to"
+        ]
+       ],
+       [
+        "body",
+        [
+         "tpl",
+         "",
+         [
+          "data",
+          "orderId"
+         ],
+         " ",
+         [
+          "step",
+          "result_2",
+          "total"
+         ],
+         ""
+        ]
+       ]
+      ],
+      "stepHash": "7cf1f9fc1996"
+     },
+     "step_4": {
+      "nodeId": "step_4",
+      "flow": "return",
+      "outputs": {
+       "orderId": {
+        "from": "input",
+        "path": "orderId"
+       },
+       "total": {
+        "from": "outputVar",
+        "name": "result_2",
+        "path": "total"
+       }
+      },
+      "outputExpr": [
+       "obj",
+       [
+        "orderId",
+        [
+         "data",
+         "orderId"
+        ]
+       ],
+       [
+        "total",
+        [
+         "step",
+         "result_2",
+         "total"
+        ]
+       ]
+      ]
+     }
+    },
+    "entryNodeIds": [
+     "step_0"
+    ],
+    "graphHash": "a09a4ab75096",
+    "deterministic": false,
+    "plannedSteps": [
+     {
+      "stepName": "Get"
+     },
+     {
+      "stepName": "Big"
+     }
+    ]
+   },
+   "runIdAndName": {
+    "name": "runIdAndName",
+    "pikkuFuncId": "runIdAndName",
+    "source": "dsl",
+    "nodes": {
+     "step_0": {
+      "nodeId": "step_0",
+      "flow": "set",
+      "variable": "tag",
+      "expression": "`${workflow.name}:${workflow.runId}`",
+      "expr": [
+       "tpl",
+       "",
+       [
+        "wire",
+        "name"
+       ],
+       ":",
+       [
+        "wire",
+        "runId"
+       ],
+       ""
+      ],
+      "next": "step_1"
+     },
+     "step_1": {
+      "nodeId": "step_1",
+      "flow": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "workflow.runId.startsWith('run')"
+        },
+        "conditionExpr": [
+         "call",
+         "startsWith",
+         [
+          "wire",
+          "runId"
+         ],
+         "run"
+        ],
+        "entry": "Tagged"
+       }
+      ],
+      "next": "step_2"
+     },
+     "Tagged": {
+      "nodeId": "Tagged",
+      "rpcName": "emailSend",
+      "stepName": "Tagged",
+      "stepNameExpr": "Tagged",
+      "next": "step_2",
+      "input": {
+       "to": {
+        "$ref": "trigger",
+        "path": "to"
+       },
+       "body": {
+        "$state": "tag"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        [
+         "data",
+         "to"
+        ]
+       ],
+       [
+        "body",
+        [
+         "state",
+         "tag"
+        ]
+       ],
+       [
+        "short",
+        [
+         "call",
+         "slice",
+         [
+          "wire",
+          "runId"
+         ],
+         0,
+         3
+        ]
+       ]
+      ],
+      "stepHash": "6533c87f10de"
+     },
+     "step_2": {
+      "nodeId": "step_2",
+      "flow": "return",
+      "outputs": {
+       "runId": {
+        "from": "expression",
+        "expression": "workflow.runId"
+       },
+       "name": {
+        "from": "expression",
+        "expression": "workflow.name"
+       },
+       "tag": {
+        "from": "stateVar",
+        "name": "tag"
+       }
+      },
+      "outputExpr": [
+       "obj",
+       [
+        "runId",
+        [
+         "wire",
+         "runId"
+        ]
+       ],
+       [
+        "name",
+        [
+         "wire",
+         "name"
+        ]
+       ],
+       [
+        "tag",
+        [
+         "state",
+         "tag"
+        ]
+       ]
+      ]
+     }
+    },
+    "entryNodeIds": [
+     "step_0"
+    ],
+    "graphHash": "9dac3b650d8f",
+    "deterministic": false,
+    "plannedSteps": [
+     {
+      "stepName": "Tagged"
+     }
+    ]
+   },
+   "destructureThrowsFirst": {
+    "name": "destructureThrowsFirst",
+    "pikkuFuncId": "destructureThrowsFirst",
+    "source": "dsl",
+    "nodes": {
+     "step_0": {
+      "nodeId": "step_0",
+      "flow": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "data == null"
+        },
+        "conditionExpr": [
+         "==",
+         [
+          "data"
+         ],
+         null
+        ],
+        "entry": "step_0_branch0_0"
+       },
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "data.customer == null"
+        },
+        "conditionExpr": [
+         "==",
+         [
+          "data",
+          "customer"
+         ],
+         null
+        ],
+        "entry": "step_0_branch1_0"
+       }
+      ],
+      "next": "After input"
+     },
+     "step_0_branch0_0": {
+      "nodeId": "step_0_branch0_0",
+      "flow": "fail",
+      "errorName": "TypeError",
+      "messageExpr": [
+       "tpl",
+       "Cannot destructure property 'customer' of 'data' as it is ",
+       [
+        "data"
+       ],
+       "."
+      ]
+     },
+     "step_0_branch1_0": {
+      "nodeId": "step_0_branch1_0",
+      "flow": "fail",
+      "errorName": "TypeError",
+      "messageExpr": [
+       "tpl",
+       "Cannot read properties of ",
+       [
+        "data",
+        "customer"
+       ],
+       " (reading 'id')"
+      ]
+     },
+     "After input": {
+      "nodeId": "After input",
+      "rpcName": "emailSend",
+      "stepName": "After input",
+      "stepNameExpr": "After input",
+      "next": "Maybe nothing",
+      "input": {
+       "to": "a"
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        "a"
+       ]
+      ],
+      "stepHash": "9ff0c850a540"
+     },
+     "Maybe nothing": {
+      "nodeId": "Maybe nothing",
+      "rpcName": "maybeNothing",
+      "stepName": "Maybe nothing",
+      "stepNameExpr": "Maybe nothing",
+      "next": "step_3",
+      "input": {
+       "kind": {
+        "$ref": "trigger",
+        "path": "kind"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "kind",
+        [
+         "data",
+         "kind"
+        ]
+       ]
+      ],
+      "outputVar": "result_2",
+      "stepHash": "d63257f89298"
+     },
+     "step_3": {
+      "nodeId": "step_3",
+      "flow": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "result_2 == null"
+        },
+        "conditionExpr": [
+         "==",
+         [
+          "step",
+          "result_2"
+         ],
+         null
+        ],
+        "entry": "step_3_branch0_0"
+       }
+      ],
+      "next": "After step"
+     },
+     "step_3_branch0_0": {
+      "nodeId": "step_3_branch0_0",
+      "flow": "fail",
+      "errorName": "TypeError",
+      "messageExpr": [
+       "tpl",
+       "Cannot destructure property 'x' of '(intermediate value)' as it is ",
+       [
+        "step",
+        "result_2"
+       ],
+       "."
+      ]
+     },
+     "After step": {
+      "nodeId": "After step",
+      "rpcName": "emailSend",
+      "stepName": "After step",
+      "stepNameExpr": "After step",
+      "next": "step_5",
+      "input": {
+       "to": "b"
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        "b"
+       ]
+      ],
+      "stepHash": "e6d14eb5554d"
+     },
+     "step_5": {
+      "nodeId": "step_5",
+      "flow": "return",
+      "outputs": {
+       "id": {
+        "from": "expression",
+        "expression": "id"
+       },
+       "x": {
+        "from": "outputVar",
+        "name": "result_2",
+        "path": "x"
+       }
+      },
+      "outputExpr": [
+       "obj",
+       [
+        "id",
+        [
+         "data",
+         "customer",
+         "id"
+        ]
+       ],
+       [
+        "x",
+        [
+         "step",
+         "result_2",
+         "x"
+        ]
+       ]
+      ]
+     }
+    },
+    "entryNodeIds": [
+     "step_0"
+    ],
+    "graphHash": "714a8df5125b",
+    "deterministic": false,
+    "plannedSteps": [
+     {
+      "stepName": "After input"
+     },
+     {
+      "stepName": "Maybe nothing"
+     },
+     {
+      "stepName": "After step"
+     }
+    ]
    }
   },
   "graphFiles": [],
@@ -13657,7 +17223,8 @@
   "checkBuildHostCapacity",
   "probe",
   "count",
-  "fail"
+  "fail",
+  "maybeNothing"
  ],
  "diagnostics": []
 }

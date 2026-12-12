@@ -16,7 +16,16 @@ export interface PrintExpressionOptions {
   dataName: string
   /** The `["wire", prop]` roots this source may print: only a scenario's `virtualUsers`. */
   wireNames?: readonly string[]
+  /**
+   * The name the run's wire is printed as (`workflow`, or a scenario's
+   * `scenario`): `["wire", "runId"]` and `["wire", "name"]` print as its
+   * `runId` and `name`.
+   */
+  wireObject?: string
 }
+
+/** What every run's wire carries, read as `workflow.runId` and `workflow.name`. */
+const WIRE_VALUES = new Set(['runId', 'name'])
 
 const IDENTIFIER = /^[A-Za-z_$][A-Za-z0-9_$]*$/
 
@@ -212,7 +221,9 @@ const print = (tree: unknown, options: PrintExpressionOptions): Printed => {
       path = args
     } else {
       root = requireName(args[0], `the ${op} name`)
-      if (op === 'wire' && !options.wireNames?.includes(root)) {
+      if (op === 'wire' && WIRE_VALUES.has(root) && options.wireObject) {
+        root = `${options.wireObject}.${root}`
+      } else if (op === 'wire' && !options.wireNames?.includes(root)) {
         throw new UnprintableExpressionError(
           `the wire property '${root}' has no source form here`
         )

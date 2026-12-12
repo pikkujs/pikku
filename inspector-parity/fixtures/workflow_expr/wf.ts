@@ -738,3 +738,134 @@ export const defaultedFilterReassign = pikkuWorkflowFunc(
     await workflow.do('use', 'emailSend', { to: x })
   }
 )
+
+export const destructureInput = pikkuWorkflowFunc(
+  async ({}: any, data: any, { workflow }: any) => {
+    const {
+      orderId,
+      customer: { id: customerId, tier },
+      reason: why,
+      recipients,
+    } = data
+    const label = `${orderId}/${customerId}`
+    if (tier === 'gold' && why) {
+      await workflow.do('Gold', 'emailSend', { to: customerId, body: why })
+    }
+    const sent = await Promise.all(
+      recipients.map(async (to: string) => {
+        const r = await workflow.do(`Notify ${to}`, 'emailSend', {
+          to: `${to}:${orderId}`,
+        })
+        return r.id
+      })
+    )
+    return {
+      label,
+      tier,
+      tags: recipients.map((r: string) => r + orderId),
+      sent,
+    }
+  }
+)
+
+export const destructureStep = pikkuWorkflowFunc(
+  async ({}: any, data: any, { workflow }: any) => {
+    const { id, total, items } = await workflow.do('Get order', 'orderGet', {
+      orderId: data.orderId,
+    })
+    const cheap = items.filter((i: any) => i.price * 20 < total)
+    let refund = 0
+    for (const item of items) {
+      const { id: mailId } = await workflow.do(
+        `Mail ${item.productId}`,
+        'emailSend',
+        { to: item.productId + id }
+      )
+      refund += item.price
+      await workflow.do(`Log ${item.productId}`, 'emailSend', {
+        to: mailId,
+        body: refund,
+      })
+    }
+    return { id, refund, cheap: cheap.length, first: items[0].productId }
+  }
+)
+
+export const destructureShadowing = pikkuWorkflowFunc(
+  async ({}: any, data: any, { workflow }: any) => {
+    const { kind } = data
+    if (data.go) {
+      const { id: kind } = await workflow.do('Inner', 'orderGet', {
+        orderId: data.kind,
+      })
+      await workflow.do('Use inner', 'emailSend', { to: kind })
+    } else {
+      const kind = await workflow.do('Other', 'emailSend', { to: 'other' })
+      await workflow.do('Use other', 'emailSend', { to: kind })
+    }
+    for (const kind of data.ids) {
+      await workflow.do(`Loop ${kind}`, 'emailSend', { to: kind })
+    }
+    try {
+      const { total: kind } = await workflow.do('Try', 'orderGet', {
+        orderId: 't',
+      })
+      await workflow.do('Use try', 'emailSend', { to: kind })
+    } catch (kind) {
+      await workflow.do('Use catch', 'emailSend', { to: String(kind) })
+    }
+    switch (kind) {
+      case 'a':
+        const { items } = await workflow.do('Case a', 'orderGet', {
+          orderId: kind,
+        })
+        await workflow.do('Use case a', 'emailSend', { to: items.length })
+        break
+      default:
+        await workflow.do('Default', 'emailSend', { to: kind })
+    }
+    return {
+      kind,
+      mapped: data.ids.map((kind: string) => kind + '!'),
+      outer: data.ids.map((i: string) => i + kind),
+    }
+  }
+)
+
+export const destructureParam = pikkuWorkflowFunc(
+  async ({}: any, { orderId, notify: { to } }: any, { workflow }: any) => {
+    const { total } = await workflow.do('Get', 'orderGet', { orderId })
+    if (total > 100) {
+      await workflow.do('Big', 'emailSend', { to, body: `${orderId} ${total}` })
+    }
+    return { orderId, total }
+  }
+)
+
+export const runIdAndName = pikkuWorkflowFunc(
+  async ({}: any, data: any, { workflow }: any) => {
+    const tag = `${workflow.name}:${workflow.runId}`
+    if (workflow.runId.startsWith('run')) {
+      await workflow.do('Tagged', 'emailSend', {
+        to: data.to,
+        body: tag,
+        short: workflow.runId.slice(0, 3),
+      })
+    }
+    return { runId: workflow.runId, name: workflow.name, tag }
+  }
+)
+
+export const destructureThrowsFirst = pikkuWorkflowFunc(
+  async ({}: any, data: any, { workflow }: any) => {
+    const {
+      customer: { id },
+    } = data
+    await workflow.do('After input', 'emailSend', { to: 'a' })
+    const { x } = await workflow.do('Maybe nothing', 'maybeNothing', {
+      kind: data.kind,
+    })
+    await workflow.do('After step', 'emailSend', { to: 'b' })
+    return { id, x }
+  }
+)

@@ -1091,6 +1091,315 @@
     "wireMethods": [
      "expectEventually"
     ]
+   },
+   "runIdAndDestructuring": {
+    "pikkuFuncId": "runIdAndDestructuring",
+    "name": "runIdAndDestructuring",
+    "steps": [
+     {
+      "type": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "data == null"
+        },
+        "conditionExpr": [
+         "==",
+         [
+          "data"
+         ],
+         null
+        ],
+        "steps": [
+         {
+          "type": "fail",
+          "errorName": "TypeError",
+          "messageExpr": [
+           "tpl",
+           "Cannot destructure property 'sku' of 'data' as it is ",
+           [
+            "data"
+           ],
+           "."
+          ]
+         }
+        ]
+       },
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "data.buyer == null"
+        },
+        "conditionExpr": [
+         "==",
+         [
+          "data",
+          "buyer"
+         ],
+         null
+        ],
+        "steps": [
+         {
+          "type": "fail",
+          "errorName": "TypeError",
+          "messageExpr": [
+           "tpl",
+           "Cannot read properties of ",
+           [
+            "data",
+            "buyer"
+           ],
+           " (reading 'note')"
+          ]
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "scenarioStep",
+      "stepName": "places",
+      "stepNameExpr": "places",
+      "stepFunc": "placeOrder",
+      "phase": "when",
+      "outputVar": "result",
+      "inputs": {
+       "sku": {
+        "from": "input",
+        "path": "sku"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "sku",
+        [
+         "data",
+         "sku"
+        ]
+       ],
+       [
+        "note",
+        [
+         "data",
+         "buyer",
+         "note"
+        ]
+       ],
+       [
+        "run",
+        [
+         "wire",
+         "runId"
+        ]
+       ]
+      ],
+      "virtualUser": "shopper",
+      "wireCall": {
+       "method": "when",
+       "args": [
+        "places",
+        "placeOrder",
+        [
+         "obj",
+         [
+          "sku",
+          [
+           "data",
+           "sku"
+          ]
+         ],
+         [
+          "note",
+          [
+           "data",
+           "buyer",
+           "note"
+          ]
+         ],
+         [
+          "run",
+          [
+           "wire",
+           "runId"
+          ]
+         ]
+        ]
+       ],
+       "options": [
+        "obj",
+        [
+         "virtualUser",
+         "shopper"
+        ]
+       ]
+      }
+     },
+     {
+      "type": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "result == null"
+        },
+        "conditionExpr": [
+         "==",
+         [
+          "step",
+          "result"
+         ],
+         null
+        ],
+        "steps": [
+         {
+          "type": "fail",
+          "errorName": "TypeError",
+          "messageExpr": [
+           "tpl",
+           "Cannot destructure property 'id' of '(intermediate value)' as it is ",
+           [
+            "step",
+            "result"
+           ],
+           "."
+          ]
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "scenarioStep",
+      "stepName": "sees it",
+      "stepNameExpr": "sees it",
+      "stepFunc": "getOrder",
+      "phase": "then",
+      "inputs": {
+       "id": {
+        "from": "outputVar",
+        "name": "result",
+        "path": "id"
+       },
+       "total": {
+        "from": "outputVar",
+        "name": "result",
+        "path": "total"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "id",
+        [
+         "step",
+         "result",
+         "id"
+        ]
+       ],
+       [
+        "total",
+        [
+         "step",
+         "result",
+         "total"
+        ]
+       ],
+       [
+        "name",
+        [
+         "wire",
+         "name"
+        ]
+       ]
+      ],
+      "virtualUser": "shopper",
+      "wireCall": {
+       "method": "then",
+       "args": [
+        "sees it",
+        "getOrder",
+        [
+         "obj",
+         [
+          "id",
+          [
+           "step",
+           "result",
+           "id"
+          ]
+         ],
+         [
+          "total",
+          [
+           "step",
+           "result",
+           "total"
+          ]
+         ],
+         [
+          "name",
+          [
+           "wire",
+           "name"
+          ]
+         ]
+        ]
+       ],
+       "options": [
+        "obj",
+        [
+         "virtualUser",
+         "shopper"
+        ]
+       ]
+      }
+     },
+     {
+      "type": "return",
+      "outputs": {
+       "id": {
+        "from": "outputVar",
+        "name": "result",
+        "path": "id"
+       },
+       "runId": {
+        "from": "expression",
+        "expression": "scenario.runId"
+       }
+      },
+      "outputExpr": [
+       "obj",
+       [
+        "id",
+        [
+         "step",
+         "result",
+         "id"
+        ]
+       ],
+       [
+        "runId",
+        [
+         "wire",
+         "runId"
+        ]
+       ]
+      ]
+     }
+    ],
+    "title": "Run id and destructuring",
+    "expose": null,
+    "auth": null,
+    "scenario": true,
+    "virtualUsers": [
+     "shopper"
+    ],
+    "wireMethods": [
+     "then",
+     "when"
+    ]
    }
   },
   "files": [
@@ -1127,6 +1436,13 @@
     {
      "path": "<root>/wf.ts",
      "exportedName": "returnsEventually"
+    }
+   ],
+   [
+    "runIdAndDestructuring",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "runIdAndDestructuring"
     }
    ]
   ],
@@ -2028,6 +2344,246 @@
      "settles"
     ],
     "graphHash": "57642d3ea4e6"
+   },
+   "runIdAndDestructuring": {
+    "name": "runIdAndDestructuring",
+    "pikkuFuncId": "runIdAndDestructuring",
+    "source": "scenario",
+    "scenario": true,
+    "title": "Run id and destructuring",
+    "virtualUsers": [
+     "shopper"
+    ],
+    "wireMethods": [
+     "then",
+     "when"
+    ],
+    "nodes": {
+     "step_0": {
+      "nodeId": "step_0",
+      "flow": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "data == null"
+        },
+        "conditionExpr": [
+         "==",
+         [
+          "data"
+         ],
+         null
+        ],
+        "entry": "step_0_branch0_0"
+       },
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "data.buyer == null"
+        },
+        "conditionExpr": [
+         "==",
+         [
+          "data",
+          "buyer"
+         ],
+         null
+        ],
+        "entry": "step_0_branch1_0"
+       }
+      ],
+      "next": "places"
+     },
+     "step_0_branch0_0": {
+      "nodeId": "step_0_branch0_0",
+      "flow": "fail",
+      "errorName": "TypeError",
+      "messageExpr": [
+       "tpl",
+       "Cannot destructure property 'sku' of 'data' as it is ",
+       [
+        "data"
+       ],
+       "."
+      ]
+     },
+     "step_0_branch1_0": {
+      "nodeId": "step_0_branch1_0",
+      "flow": "fail",
+      "errorName": "TypeError",
+      "messageExpr": [
+       "tpl",
+       "Cannot read properties of ",
+       [
+        "data",
+        "buyer"
+       ],
+       " (reading 'note')"
+      ]
+     },
+     "places": {
+      "nodeId": "places",
+      "flow": "wireCall",
+      "method": "when",
+      "stepName": "places",
+      "args": [
+       "places",
+       "placeOrder",
+       [
+        "obj",
+        [
+         "sku",
+         [
+          "data",
+          "sku"
+         ]
+        ],
+        [
+         "note",
+         [
+          "data",
+          "buyer",
+          "note"
+         ]
+        ],
+        [
+         "run",
+         [
+          "wire",
+          "runId"
+         ]
+        ]
+       ]
+      ],
+      "options": [
+       "obj",
+       [
+        "virtualUser",
+        "shopper"
+       ]
+      ],
+      "outputVar": "result",
+      "next": "step_2"
+     },
+     "step_2": {
+      "nodeId": "step_2",
+      "flow": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "result == null"
+        },
+        "conditionExpr": [
+         "==",
+         [
+          "step",
+          "result"
+         ],
+         null
+        ],
+        "entry": "step_2_branch0_0"
+       }
+      ],
+      "next": "sees it"
+     },
+     "step_2_branch0_0": {
+      "nodeId": "step_2_branch0_0",
+      "flow": "fail",
+      "errorName": "TypeError",
+      "messageExpr": [
+       "tpl",
+       "Cannot destructure property 'id' of '(intermediate value)' as it is ",
+       [
+        "step",
+        "result"
+       ],
+       "."
+      ]
+     },
+     "sees it": {
+      "nodeId": "sees it",
+      "flow": "wireCall",
+      "method": "then",
+      "stepName": "sees it",
+      "args": [
+       "sees it",
+       "getOrder",
+       [
+        "obj",
+        [
+         "id",
+         [
+          "step",
+          "result",
+          "id"
+         ]
+        ],
+        [
+         "total",
+         [
+          "step",
+          "result",
+          "total"
+         ]
+        ],
+        [
+         "name",
+         [
+          "wire",
+          "name"
+         ]
+        ]
+       ]
+      ],
+      "options": [
+       "obj",
+       [
+        "virtualUser",
+        "shopper"
+       ]
+      ],
+      "next": "step_4"
+     },
+     "step_4": {
+      "nodeId": "step_4",
+      "flow": "return",
+      "outputs": {
+       "id": {
+        "from": "outputVar",
+        "name": "result",
+        "path": "id"
+       },
+       "runId": {
+        "from": "expression",
+        "expression": "scenario.runId"
+       }
+      },
+      "outputExpr": [
+       "obj",
+       [
+        "id",
+        [
+         "step",
+         "result",
+         "id"
+        ]
+       ],
+       [
+        "runId",
+        [
+         "wire",
+         "runId"
+        ]
+       ]
+      ]
+     }
+    },
+    "entryNodeIds": [
+     "step_0"
+    ],
+    "graphHash": "08a2af03ffd2"
    }
   },
   "graphFiles": [],

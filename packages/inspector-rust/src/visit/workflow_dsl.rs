@@ -11,7 +11,7 @@ use tsrs_checker::TypeFlags;
 use super::Context;
 use super::workflow_dsl_expr::describe_statement;
 use super::workflow_dsl_patterns::*;
-use super::workflow_dsl_scenario::{is_scenario_expect_step, is_scenario_run_scheduled_task};
+use super::workflow_dsl_scenario::{is_const_list, is_scenario_expect_step, is_scenario_run_scheduled_task};
 use super::workflow_dsl_spec::{strip, validate_dsl_spec};
 use super::workflow_jsobj::{Js, JsObj, jo, js_number, utf16_prefix};
 use crate::state::Map;
@@ -62,6 +62,96 @@ fn source_identifiers(n: P<Node>) -> HashSet<String> {
     out
 }
 
+/// A name a destructuring declared: every read of it is a read of the path it
+/// names in the input (root "data") or in a step result (root "step", under
+/// `key`) (Go `dslAlias`).
+#[derive(Clone)]
+pub(super) struct Alias {
+    pub(super) root: &'static str,
+    pub(super) key: String,
+    pub(super) path: Vec<Js>,
+}
+
+impl Alias {
+    /// The expression a read of the alias compiles to.
+    pub(super) fn tree(&self) -> Js {
+        let mut out = vec![Js::from(self.root)];
+        if self.root == "step" {
+            out.push(Js::from(self.key.as_str()));
+        }
+        out.extend(self.path.iter().cloned());
+        Js::Arr(out)
+    }
+
+    /// The legacy input source of the alias, as `extract_input_source` reads
+    /// the path it stands for: one field of the input or of a step result, and
+    /// nothing for a deeper path.
+    fn input_source(&self) -> Option<JsObj> {
+        if self.path.len() != 1 {
+            return None;
+        }
+        if self.root == "step" {
+            return Some(jo!("from" => "outputVar", "name" => self.key.as_str(), "path" => self.path[0].clone()));
+        }
+        Some(jo!("from" => "input", "path" => self.path[0].clone()))
+    }
+}
+
+/// Marks the key of a destructured name, which is no variable: no lookup of a
+/// workflow variable or step result can match it.
+const ALIAS_KEY_PREFIX: &str = "\0alias:";
+
+fn is_identifier_name(k: &str) -> bool {
+    !k.is_empty()
+        && k.chars().enumerate().all(|(i, ch)| ch.is_ascii_alphabetic() || ch == '_' || ch == '$' || (i > 0 && ch.is_ascii_digit()))
+}
+
+fn first_pattern_prop(pattern: P<Node>) -> Option<String> {
+    let first = *pattern.elements().first()?;
+    let prop = first.as_binding_element().property_name().unwrap_or_else(|| first.name().unwrap());
+    Some(prop.text().to_string())
+}
+
+/// The legacy source text of an alias path: the input's label or the step
+/// result's key, and the path it reads (Go `getSourceTextOfTree`).
+fn source_text_of_tree(obj: &Alias, label: &str) -> String {
+    let mut text = if obj.root == "step" { obj.key.clone() } else { label.to_string() };
+    for p in &obj.path {
+        let Js::Str(k) = p else { continue };
+        if is_identifier_name(k) {
+            text.push('.');
+            text.push_str(k);
+        } else {
+            text.push_str(&format!("['{k}']"));
+        }
+    }
+    text
+}
+
+/// `if (obj == null) throw new TypeError(...)`: a destructuring throws on a
+/// null or undefined object, at the statement, before anything after it runs,
+/// and a read of an alias would only throw later. The message is the one V8
+/// gives; `prop` is the key obj was read by, "" at the top (Go
+/// `destructureGuardArm`).
+fn destructure_guard_arm(pattern: P<Node>, obj: &Alias, label: &str, prop: &str) -> JsObj {
+    let first = first_pattern_prop(pattern);
+    let s = |t: String| Js::from(t.as_str());
+    let mut parts = vec![Js::from("tpl")];
+    match (prop.is_empty(), first) {
+        (true, Some(first)) => parts.extend([s(format!("Cannot destructure property '{first}' of '{label}' as it is ")), obj.tree(), Js::from(".")]),
+        (true, None) => parts.extend([s(format!("Cannot destructure '{label}' as it is ")), obj.tree(), Js::from(".")]),
+        (false, Some(first)) => parts.extend([Js::from("Cannot read properties of "), obj.tree(), s(format!(" (reading '{first}')"))]),
+        (false, None) if obj.path.len() == 1 => parts.extend([s(format!("Cannot destructure property '{prop}' of '{label}' as it is ")), obj.tree(), Js::from(".")]),
+        (false, None) => parts.extend([Js::from("Cannot read properties of "), obj.tree(), Js::from("")]),
+    }
+    let fail = jo!("type" => "fail", "errorName" => "TypeError", "messageExpr" => Js::Arr(parts));
+    jo!(
+        "condition" => jo!("type" => "simple", "expression" => format!("{} == null", source_text_of_tree(obj, label))),
+        "conditionExpr" => Js::Arr(vec![Js::from("=="), obj.tree(), Js::Null]),
+        "steps" => vec![fail],
+    )
+}
+
 fn is_let_declaration(decl: P<Node>) -> bool {
     decl.parent().is_some_and(|l| l.flags().intersects(ast::NodeFlags::Let))
 }
@@ -95,6 +185,10 @@ pub(super) struct Dsl<'c, 'a> {
     pub(super) bindings: Bindings,
     /// While a parallel body's arms extract: the key each bound name shares.
     pub(super) arm_keys: Option<std::collections::HashMap<String, String>>,
+    /// Each destructured name, by its binding element.
+    pub(super) aliases: std::collections::HashMap<P<Node>, Alias>,
+    /// Steps the statement being extracted adds after its own.
+    pub(super) trailing: Vec<JsObj>,
 
     /// pikkuScenario: the body is compiled under the DSL rules, plus the scenario calls.
     pub(super) scenario: bool,
@@ -195,13 +289,17 @@ impl Context<'_> {
             return DslResult::failed("Could not find async arrow function in workflow definition");
         };
         let mut input_param_name = None;
+        let mut input_pattern = None;
         let params = arrow.parameters();
         if params.len() >= 2 {
             let name = params[1].name().unwrap();
-            if !ast::is_identifier(name) {
+            if ast::is_identifier(name) {
+                input_param_name = Some(name.text().to_string());
+            } else if ast::is_object_binding_pattern(name) && params[1].initializer().is_none() {
+                input_pattern = Some(name);
+            } else {
                 return DslResult::failed("Could not determine input parameter name");
             }
-            input_param_name = Some(name.text().to_string());
         }
         let body = arrow.body().unwrap();
         let mut ctx = Dsl {
@@ -220,10 +318,15 @@ impl Context<'_> {
             step_sites: Default::default(),
             bindings: Bindings { used: source_identifiers(arrow), ..Default::default() },
             arm_keys: None,
+            aliases: Default::default(),
+            trailing: vec![],
 
             scenario,
             arrow,
         };
+        let input_guard = input_pattern.and_then(|pattern| {
+            ctx.bind_pattern(params[1], pattern, Alias { root: "data", key: String::new(), path: vec![] }, "input")
+        });
         let mut pe = validate_no_disallowed_patterns(body);
         pe.extend(validate_strict_constructs(body));
         let spec = validate_dsl_spec(arrow, scenario);
@@ -236,7 +339,10 @@ impl Context<'_> {
             ae.extend(spec);
             return DslResult::failed(format_validation_errors(&ae));
         }
-        let steps = ctx.extract_steps(body, false);
+        let mut steps = ctx.extract_steps(body, false);
+        if let Some(guard) = input_guard {
+            steps.insert(0, guard);
+        }
         if !spec.is_empty() {
             ctx.errors.retain(|(_, derived)| !derived);
         }
@@ -610,18 +716,48 @@ impl Dsl<'_, '_> {
 
     /// Port of Go `keyOf`: the key of the variable an identifier names.
     pub(super) fn key_of(&mut self, id: P<Node>) -> String {
+        if let Some(vd) = self.decl_of(id) {
+            if let Some(k) = self.bindings.keys.get(&vd) {
+                return k.clone();
+            }
+            if self.aliases.contains_key(&vd) {
+                return format!("{ALIAS_KEY_PREFIX}{}", id.text());
+            }
+        }
+        id.text().to_string()
+    }
+
+    /// The declaration an identifier resolves to (Go `declOf`).
+    fn decl_of(&mut self, id: P<Node>) -> Option<P<Node>> {
         let parent = id.parent();
         let sym = if parent.is_some_and(|p| ast::is_shorthand_property_assignment(p) && p.name() == Some(id)) {
             self.s.checker.get_shorthand_assignment_value_symbol(parent)
         } else {
             self.s.checker.get_symbol_at_location_exported(id)
         };
-        if let Some(vd) = sym.and_then(|s| s.value_declaration()) {
-            if let Some(k) = self.bindings.keys.get(&vd) {
-                return k.clone();
-            }
+        sym.and_then(|s| s.value_declaration())
+    }
+
+    /// The destructured name an identifier reads, if it is one (Go `aliasOf`).
+    pub(super) fn alias_of(&mut self, id: P<Node>) -> Option<Alias> {
+        if !ast::is_identifier(id) {
+            return None;
         }
-        id.text().to_string()
+        let decl = self.decl_of(id)?;
+        self.aliases.get(&decl).cloned()
+    }
+
+    /// A key for a variable the source does not name: base, or base_2,
+    /// base_3, ..., never an identifier the source uses or a taken key.
+    fn fresh_key(&mut self, base: &str) -> String {
+        let mut key = base.to_string();
+        let mut n = 2;
+        while self.bindings.taken.contains(&key) || self.bindings.used.contains(&key) {
+            key = format!("{base}_{n}");
+            n += 1;
+        }
+        self.bindings.taken.insert(key.clone());
+        key
     }
 
     /// A variable that lives in the workflow's state.
@@ -705,13 +841,20 @@ impl Dsl<'_, '_> {
             self.scope.depth += 1;
         }
         for stmt in body.statements() {
-            if let Some(st) = self.extract_checked(*stmt) {
-                steps.push(st);
-            }
+            let all = self.extract_checked_all(*stmt);
+            steps.extend(all);
         }
         if increment_depth {
             self.scope.depth -= 1;
         }
+        steps
+    }
+
+    /// `extract_checked` plus the steps the statement left to run after its
+    /// own: the guard of a destructured step result (Go `extractCheckedAll`).
+    pub(super) fn extract_checked_all(&mut self, stmt: P<Node>) -> Vec<JsObj> {
+        let mut steps: Vec<JsObj> = self.extract_checked(stmt).into_iter().collect();
+        steps.append(&mut self.trailing);
         steps
     }
 
@@ -940,18 +1083,155 @@ impl Dsl<'_, '_> {
                 }
             }
         }
-        let call = awaited_call(init)?;
-        if !(is_workflow_do_call(call)
-            || is_workflow_wait_for_call(call)
-            || is_workflow_approval_call(call)
-            || is_scenario_step_call(call)
-            || is_parallel_group(call)
-            || is_parallel_fanout(call))
-        {
+        let text = utf16_prefix(node_text(decl.parent().unwrap()), 60);
+        if ast::is_array_binding_pattern(name) {
+            self.refuse_pattern(name);
+            self.add_error(format!("The destructuring '{text}' uses an array pattern, which DSL workflows only allow as `const [a, b] = await Promise.all([...])`. Read the elements by index instead, e.g. `const first = data.items[0]`."));
             return None;
         }
-        self.add_error("Destructuring a step result is not supported in DSL workflows. Assign it to a variable first (e.g. `const result = await workflow.do(...)`) and read its properties.");
+        if !is_const_list(decl.parent()) {
+            self.refuse_pattern(name);
+            self.add_error(format!("The destructuring '{text}' declares its names with let or var. A destructured name is a read-only alias of the field it names: destructure with const, or declare a let per value (`let a = data.a`)."));
+            return None;
+        }
+        let init = init.map(strip);
+        let call = awaited_call(init);
+        if let Some(i) = init.filter(|i| ast::is_identifier(*i)) {
+            if self.is_input_param_node(i) {
+                return self.bind_pattern(decl, name, Alias { root: "data", key: String::new(), path: vec![] }, i.text());
+            }
+        }
+        if let Some(call) = call.filter(|c| is_workflow_do_call(*c) || is_scenario_step_call(*c)) {
+            if !self.check_pattern(decl, name) {
+                self.refuse_pattern(name);
+                return None;
+            }
+            let key = self.fresh_key("result");
+            let step = if is_scenario_step_call(call) {
+                self.extract_scenario_step(call, Js::from(key.as_str()))
+            } else {
+                self.extract_rpc_step(call, Js::from(key.as_str()))
+            };
+            let Some(mut step) = step else {
+                self.refuse_pattern(name);
+                return None;
+            };
+            self.touch_type(decl);
+            self.bind_step_output(&mut step, &key, false);
+            if let Some(guard) = self.bind_pattern(decl, name, Alias { root: "step", key, path: vec![] }, "(intermediate value)") {
+                self.trailing.push(guard);
+            }
+            return Some(step);
+        }
+        if let Some(call) = call.filter(|c| {
+            is_workflow_wait_for_call(*c)
+                || is_workflow_approval_call(*c)
+                || is_parallel_group(*c)
+                || is_parallel_fanout(*c)
+                || !is_scenario_expect_step(*c).is_empty()
+        }) {
+            self.refuse_pattern(name);
+            let callee = node_text(call.expression().unwrap());
+            self.add_error(format!("Destructuring a step result is not supported for {callee}(...): only an awaited workflow.do result can be destructured. Assign it to a variable first (e.g. `const result = await {callee}(...)`) and read its properties."));
+            return None;
+        }
+        self.refuse_pattern(name);
+        let source = init.map(get_source_text).unwrap_or_default();
+        self.add_error(format!("The destructuring '{text}' reads from '{}'. A DSL workflow destructures only its input parameter (`const {{ a }} = data`) or an awaited step result (`const {{ a }} = await workflow.do(...)`). Reach a nested field with a nested pattern (`const {{ customer: {{ id }} }} = data`), or bind the value to a const and read its fields.", utf16_prefix(&source, 60)));
         None
+    }
+
+    /// `id` is the workflow's input parameter itself, not a name that shadows
+    /// it (Go `isInputParamNode`).
+    fn is_input_param_node(&mut self, id: P<Node>) -> bool {
+        let params = self.arrow.parameters();
+        params.len() >= 2 && self.decl_of(id) == Some(params[1])
+    }
+
+    /// Refuses what a destructuring would do that a path read does not: a
+    /// default, a rest element, an array pattern or a computed key (Go
+    /// `checkPattern`).
+    fn check_pattern(&mut self, owner: P<Node>, pattern: P<Node>) -> bool {
+        let owner = if ast::is_variable_declaration(owner) { owner.parent().unwrap() } else { owner };
+        let text = utf16_prefix(node_text(owner), 60);
+        if ast::is_array_binding_pattern(pattern) {
+            self.add_error(format!("The destructuring '{text}' nests an array pattern, which DSL workflows do not support. Read the elements by index instead, e.g. `const first = data.items[0]`."));
+            return false;
+        }
+        for el in pattern.elements() {
+            let el = *el;
+            let b = el.as_binding_element();
+            let el_name = el.name().unwrap();
+            if b.dot_dot_dot_token().is_some() {
+                self.add_error(format!("The destructuring '{text}' collects the remaining fields with '...{}', which the workflow graph cannot express. Destructure the fields you need by name, or read the whole value instead.", node_text(el_name)));
+                return false;
+            }
+            if el.initializer().is_some() {
+                self.add_error(format!("The destructuring '{text}' gives '{}' a default value. A default applies only when the field is undefined, which the workflow graph has no exact expression for. Destructure without the default and handle the missing value where it is read (e.g. `a === undefined ? 1 : a`).", node_text(el_name)));
+                return false;
+            }
+            if let Some(prop) = b.property_name() {
+                if !ast::is_identifier(prop) && !ast::is_string_literal(prop) {
+                    self.add_error(format!("The destructuring '{text}' uses the computed key '{}'. Destructure by a fixed property name, or read the value by index (e.g. `data[key]`).", node_text(prop)));
+                    return false;
+                }
+            }
+            if is_workflow_wire_identifier(el_name) {
+                self.add_error(format!("The destructuring '{text}' binds '{0}', the name a DSL body calls its steps on. Bind the field to another name (`{{ {0}: other }}`).", el_name.text()));
+                return false;
+            }
+            if !ast::is_identifier(el_name) && !self.check_pattern(owner, el_name) {
+                return false;
+            }
+        }
+        true
+    }
+
+    /// Binds every name of a refused destructuring, so a read of one adds no
+    /// second error to the refusal (Go `refusePattern`).
+    fn refuse_pattern(&mut self, pattern: P<Node>) {
+        for el in pattern.elements() {
+            let el = *el;
+            if !ast::is_binding_element(el) {
+                continue;
+            }
+            let n = el.name().unwrap();
+            if ast::is_identifier(n) {
+                self.aliases.insert(el, Alias { root: "data", key: String::new(), path: vec![Js::from(n.text())] });
+            } else {
+                self.refuse_pattern(n);
+            }
+        }
+    }
+
+    /// Makes every name of an object pattern an alias of the path it names
+    /// under `base`, and returns the guard that throws where the destructuring
+    /// would; `None` when the pattern is refused. `label` names `base` in the
+    /// message (Go `bindPattern`).
+    fn bind_pattern(&mut self, owner: P<Node>, pattern: P<Node>, base: Alias, label: &str) -> Option<JsObj> {
+        if !self.check_pattern(owner, pattern) {
+            self.refuse_pattern(pattern);
+            return None;
+        }
+        fn bind(d: &mut Dsl<'_, '_>, p: P<Node>, path: &[Js], prop: &str, base: &Alias, label: &str, branches: &mut Vec<JsObj>) {
+            branches.push(destructure_guard_arm(p, &Alias { root: base.root, key: base.key.clone(), path: path.to_vec() }, label, prop));
+            for el in p.elements() {
+                let el = *el;
+                let b = el.as_binding_element();
+                let name = el.name().unwrap();
+                let key = b.property_name().unwrap_or(name);
+                let mut at = path.to_vec();
+                at.push(Js::from(key.text()));
+                if ast::is_identifier(name) {
+                    d.aliases.insert(el, Alias { root: base.root, key: base.key.clone(), path: at });
+                } else {
+                    bind(d, name, &at, key.text(), base, label, branches);
+                }
+            }
+        }
+        let mut branches = vec![];
+        bind(self, pattern, &[], "", &base, label, &mut branches);
+        Some(jo!("type" => "branch", "branches" => branches, "elseSteps" => Js::Undef))
     }
 
     fn extract_expression_statement(&mut self, stmt: P<Node>) -> Option<JsObj> {
@@ -970,6 +1250,14 @@ impl Dsl<'_, '_> {
         let mut state_bound = false;
         if ast::is_binary_expression(expr) && expr.as_binary_expression().operator_token().kind() == Kind::EqualsToken {
             let be = expr.as_binary_expression();
+            if self.alias_of(be.left()).is_some() {
+                self.add_error(format!(
+                    "The assignment '{}' writes to '{}', a destructured name. A destructured name is a read-only alias of the field it names: bind the new value to a new name.",
+                    utf16_prefix(node_text(stmt), 60),
+                    be.left().text()
+                ));
+                return None;
+            }
             if ast::is_identifier(be.left()) {
                 output_var = self.key_of(be.left());
                 has_output = true;
@@ -1112,9 +1400,9 @@ impl Dsl<'_, '_> {
 
     fn extract_steps_from_statement(&mut self, stmt: P<Node>) -> Vec<JsObj> {
         self.scope.depth += 1;
-        let st = self.extract_checked(stmt);
+        let steps = self.extract_checked_all(stmt);
         self.scope.depth -= 1;
-        st.into_iter().collect()
+        steps
     }
 
     fn extract_switch(&mut self, stmt: P<Node>) -> JsObj {
@@ -1148,9 +1436,8 @@ impl Dsl<'_, '_> {
             if stmt.kind() == Kind::BreakStatement {
                 break;
             }
-            if let Some(st) = self.extract_checked(*stmt) {
-                steps.push(st);
-            }
+            let all = self.extract_checked_all(*stmt);
+            steps.extend(all);
         }
         self.scope.depth -= 1;
         steps
@@ -1168,6 +1455,15 @@ impl Dsl<'_, '_> {
     }
 
     fn extract_output_binding(&mut self, expr: P<Node>) -> JsObj {
+        if let Some(a) = self.alias_of(expr) {
+            if let Some(src) = a.input_source() {
+                return src;
+            }
+            return jo!("from" => "expression", "expression" => get_source_text(expr));
+        }
+        if ast::is_property_access_expression(expr) && self.alias_of(expr.expression().unwrap()).is_some() {
+            return jo!("from" => "expression", "expression" => get_source_text(expr));
+        }
         if ast::is_property_access_expression(expr) {
             let prop_path = expr.name().unwrap().text();
             let recv = expr.expression().unwrap();
@@ -1241,7 +1537,9 @@ impl Dsl<'_, '_> {
                     continue;
                 }
                 let prop_name = p.name().unwrap().text();
-                let binding = if ast::is_shorthand_property_assignment(*p) {
+                let binding = if ast::is_shorthand_property_assignment(*p) && self.alias_of(p.name().unwrap()).is_some() {
+                    self.extract_output_binding(p.name().unwrap())
+                } else if ast::is_shorthand_property_assignment(*p) {
                     let key = self.key_of(p.name().unwrap());
                     if self.scope.output_vars.contains(&key) {
                         jo!("from" => "outputVar", "name" => key.as_str())
@@ -1282,7 +1580,10 @@ impl Dsl<'_, '_> {
                 continue;
             }
             let prop_name = p.name().unwrap().text();
-            let source = if ast::is_shorthand_property_assignment(*p) {
+            let alias = if ast::is_shorthand_property_assignment(*p) { self.alias_of(p.name().unwrap()) } else { None };
+            let source = if let Some(a) = alias {
+                a.input_source()
+            } else if ast::is_shorthand_property_assignment(*p) {
                 let key = self.key_of(p.name().unwrap());
                 Some(if self.scope.loop_vars.contains(prop_name) {
                     jo!("from" => "item", "path" => prop_name)
@@ -1306,6 +1607,12 @@ impl Dsl<'_, '_> {
     }
 
     fn extract_input_source(&mut self, n: P<Node>) -> Option<JsObj> {
+        if let Some(a) = self.alias_of(n) {
+            return a.input_source();
+        }
+        if ast::is_property_access_expression(n) && self.alias_of(n.expression().unwrap()).is_some() {
+            return None;
+        }
         if ast::is_property_access_expression(n) && n.expression().is_some_and(ast::is_identifier) {
             let obj_name = n.expression().unwrap().text();
             let obj_key = self.key_of(n.expression().unwrap());
