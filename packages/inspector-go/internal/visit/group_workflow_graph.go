@@ -50,6 +50,10 @@ func (g *graphProblems) add(msg string) {
 	g.lines = append(g.lines, "- "+prefix+": "+msg)
 }
 
+// graphTopLevelKeys are the keys the pikkuWorkflowGraph argument may carry
+// (PikkuWorkflowGraphConfig).
+const graphTopLevelKeys = "name, description, tags, notes, expose, auth, disabled, nodes, config"
+
 const (
 	graphEntryUnreadable = "an entry is a spread, shorthand or method and cannot be read; write it as `key: value`"
 	graphKeyUnreadable   = "a key is not an identifier, a string literal or a computed string; write it as a plain name"
@@ -152,6 +156,7 @@ func extractGraphAstValue(expr *ast.Node, refParam string, templateParam, itemPa
 				if idx < len(refs) {
 					exprs = append(exprs, refs[idx])
 				} else {
+					g.add("the template placeholder $" + templateStr[m[2]:m[3]] + " has no matching argument; pass one " + refParam + "(...) per placeholder")
 					exprs = append(exprs, newObj("$ref", "unknown"))
 				}
 				last = m[1]
@@ -416,7 +421,11 @@ func (s *Context) addWorkflowGraph(node *ast.Node) {
 		init := p.Initializer()
 		switch p.Name().Text() {
 		case "name":
-			name, _ = s.extractStringLiteral(init)
+			v, err := s.extractStringLiteral(init)
+			if err != nil {
+				g.add("name must be a string literal")
+			}
+			name = v
 		case "description":
 			if v, err := s.extractStringLiteral(init); err == nil {
 				description = v
@@ -453,6 +462,8 @@ func (s *Context) addWorkflowGraph(node *ast.Node) {
 				g.add("config must be an object literal of node id to node options")
 				g.at("", "")
 			}
+		default:
+			g.add("unknown key '" + p.Name().Text() + "'; the keys are " + graphTopLevelKeys)
 		}
 	}
 	if parent := node.Parent; parent != nil && ast.IsVariableDeclaration(parent) && ast.IsIdentifier(parent.Name()) {
@@ -575,8 +586,10 @@ func (s *Context) extractGraphNodes(nodesNode, configNode *ast.Node, nodes *jsOb
 			switch key {
 			case "next":
 				next = extractNextConfig(init, g)
+				checkGraphTargets(next, false, nodes, refused, g)
 			case "recover":
 				recoverTo = extractNextConfig(init, g)
+				checkGraphTargets(recoverTo, true, nodes, refused, g)
 			case "compensate":
 				if init.Kind == ast.KindFalseKeyword {
 					compensate = false
@@ -628,5 +641,34 @@ func (s *Context) extractGraphNodes(nodesNode, configNode *ast.Node, nodes *jsOb
 		target.Set("retries", retries)
 		target.Set("retryDelay", retryDelay)
 		target.Set("notes", notes)
+	}
+}
+
+// checkGraphTargets refuses a next or recover target that names no node.
+func checkGraphTargets(v any, allowIgnore bool, nodes *jsObj, refused map[string]bool, g *graphProblems) {
+	check := func(t string) {
+		if _, ok := nodes.Get(t).(*jsObj); ok || refused[t] || (allowIgnore && t == "ignore") {
+			return
+		}
+		g.add("'" + t + "' is not a node in this graph")
+	}
+	switch t := v.(type) {
+	case string:
+		check(t)
+	case []string:
+		for _, x := range t {
+			check(x)
+		}
+	case *jsObj:
+		for _, k := range t.rec.Keys() {
+			switch b := t.Get(k).(type) {
+			case string:
+				check(b)
+			case []string:
+				for _, x := range b {
+					check(x)
+				}
+			}
+		}
 	}
 }

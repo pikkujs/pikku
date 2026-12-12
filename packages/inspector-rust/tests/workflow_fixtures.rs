@@ -264,7 +264,7 @@ export const review = pikkuWorkflowGraph({
   config: {
     fetch: { next: ['notify', 'audit'], retries: 2 },
     notify: {
-      input: (ref: any, template: any) => ({ rows: ref('fetch', 'rows'), text: template('n=$0 x=$1', [ref('fetch', 'count')]), limit: -5 }),
+      input: (ref: any, template: any) => ({ rows: ref('fetch', 'rows'), text: template('n=$0', [ref('fetch', 'count')]), limit: -5 }),
       forEach: (ref: any) => ref('fetch', 'rows'),
     },
   },
@@ -277,7 +277,7 @@ export const review = pikkuWorkflowGraph({
     let want = concat!(
         r#"{"name":"review","pikkuFuncId":"review","source":"graph","description":"Review","nodes":{"#,
         r#""fetch":{"nodeId":"fetch","rpcName":"fetchRows","input":{},"next":["notify","audit"],"retries":2},"#,
-        r#""notify":{"nodeId":"notify","rpcName":"sendNote","input":{"rows":{"$ref":"fetch","path":"rows"},"text":{"$template":{"parts":["n="," x=",""],"expressions":[{"$ref":"fetch","path":"count"},{"$ref":"unknown"}]}},"limit":-5},"forEach":{"$ref":"fetch","path":"rows"}},"#,
+        r#""notify":{"nodeId":"notify","rpcName":"sendNote","input":{"rows":{"$ref":"fetch","path":"rows"},"text":{"$template":{"parts":["n=",""],"expressions":[{"$ref":"fetch","path":"count"}]}},"limit":-5},"forEach":{"$ref":"fetch","path":"rows"}},"#,
         r#""audit":{"nodeId":"audit","rpcName":"writeAudit","input":{}}},"entryNodeIds":["fetch"]}"#,
     );
     assert_eq!(pikku_inspect::jsjson::to_string(raw).unwrap(), want);
@@ -344,7 +344,7 @@ export const recovering = pikkuWorkflowGraph({
 
 #[test]
 fn workflow_graph_refusals() {
-    let cases: [(&str, &str, &str); 27] = [
+    let cases: [(&str, &str, &str); 34] = [
         ("spread node", r##"nodes: { ...others, a: 'ra' }"##, r##"- key 'nodes': an entry is a spread, shorthand or method"##),
         ("shorthand node", r##"nodes: { a }"##, r##"- key 'nodes': an entry is a spread, shorthand or method"##),
         ("computed node key", r##"nodes: { [dyn]: 'ra' }"##, r##"- key 'nodes': a key is not an identifier"##),
@@ -370,6 +370,13 @@ fn workflow_graph_refusals() {
         ("input value", r##"nodes: { a: 'ra' }, config: { a: { input: (ref: any) => ({ id: other.id }) } }"##, r##"- node 'a', key 'input.id': the value is not a literal"##),
         ("input spread", r##"nodes: { a: 'ra' }, config: { a: { input: (ref: any) => ({ ...rest }) } }"##, r##"- node 'a', key 'input': an entry is a spread"##),
         ("input nested", r##"nodes: { a: 'ra' }, config: { a: { input: (ref: any) => ({ ids: [1, other] }) } }"##, r##"- node 'a', key 'input.ids[1]': the value is not a literal"##),
+        ("next unknown", r##"nodes: { a: 'ra' }, config: { a: { next: 'ghost' } }"##, r##"- node 'a', key 'next': 'ghost' is not a node in this graph"##),
+        ("next array unknown", r##"nodes: { a: 'ra' }, config: { a: { next: ['a', 'ghost'] } }"##, r##"- node 'a', key 'next': 'ghost' is not a node in this graph"##),
+        ("next branch unknown", r##"nodes: { a: 'ra' }, config: { a: { next: { ok: ['ghost'] } } }"##, r##"- node 'a', key 'next': 'ghost' is not a node in this graph"##),
+        ("recover unknown", r##"nodes: { a: 'ra' }, config: { a: { recover: 'ghost' } }"##, r##"- node 'a', key 'recover': 'ghost' is not a node in this graph"##),
+        ("template index", r##"nodes: { a: 'ra' }, config: { a: { input: (ref: any, template: any) => ({ t: template('$0-$1', [ref('a', 'x')]) }) } }"##, r##"- node 'a', key 'input.t': the template placeholder $1 has no matching argument"##),
+        ("unknown top level key", r##"nodes: { a: 'ra' }, title: 'x'"##, r##"- graph: unknown key 'title'; the keys are name, description, tags, notes, expose, auth, disabled, nodes, config"##),
+        ("non literal name", r##"name: fn, nodes: { a: 'ra' }"##, r##"- graph: name must be a string literal"##),
         ("forEach", r##"nodes: { a: 'ra' }, config: { a: { forEach: items } }"##, r##"- node 'a', key 'forEach': forEach must be a node id string or an arrow function"##),
         ("forEach not ref", r##"nodes: { a: 'ra' }, config: { a: { forEach: (ref: any) => [1, 2] } }"##, r##"- node 'a', key 'forEach': forEach must return a ref(...)"##),
     ];

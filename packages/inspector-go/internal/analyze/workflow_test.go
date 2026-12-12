@@ -530,7 +530,7 @@ export const review = pikkuWorkflowGraph({
   config: {
     fetch: { next: ['notify', 'audit'], retries: 2 },
     notify: {
-      input: (ref: any, template: any) => ({ rows: ref('fetch', 'rows'), text: template('n=$0 x=$1', [ref('fetch', 'count')]), limit: -5 }),
+      input: (ref: any, template: any) => ({ rows: ref('fetch', 'rows'), text: template('n=$0', [ref('fetch', 'count')]), limit: -5 }),
       forEach: (ref: any) => ref('fetch', 'rows'),
     },
   },
@@ -542,7 +542,7 @@ export const review = pikkuWorkflowGraph({
 	}
 	want := `{"name":"review","pikkuFuncId":"review","source":"graph","description":"Review","nodes":{` +
 		`"fetch":{"nodeId":"fetch","rpcName":"fetchRows","input":{},"next":["notify","audit"],"retries":2},` +
-		`"notify":{"nodeId":"notify","rpcName":"sendNote","input":{"rows":{"$ref":"fetch","path":"rows"},"text":{"$template":{"parts":["n="," x=",""],"expressions":[{"$ref":"fetch","path":"count"},{"$ref":"unknown"}]}},"limit":-5},"forEach":{"$ref":"fetch","path":"rows"}},` +
+		`"notify":{"nodeId":"notify","rpcName":"sendNote","input":{"rows":{"$ref":"fetch","path":"rows"},"text":{"$template":{"parts":["n=",""],"expressions":[{"$ref":"fetch","path":"count"}]}},"limit":-5},"forEach":{"$ref":"fetch","path":"rows"}},` +
 		`"audit":{"nodeId":"audit","rpcName":"writeAudit","input":{}}},"entryNodeIds":["fetch"]}`
 	if string(raw) != want {
 		t.Errorf("graph meta mismatch\n got: %s\nwant: %s", raw, want)
@@ -722,6 +722,13 @@ func TestWorkflowGraphRefusals(t *testing.T) {
 		{"input value", `nodes: { a: 'ra' }, config: { a: { input: (ref: any) => ({ id: other.id }) } }`, "- node 'a', key 'input.id': the value is not a literal"},
 		{"input spread", `nodes: { a: 'ra' }, config: { a: { input: (ref: any) => ({ ...rest }) } }`, "- node 'a', key 'input': an entry is a spread"},
 		{"input nested", `nodes: { a: 'ra' }, config: { a: { input: (ref: any) => ({ ids: [1, other] }) } }`, "- node 'a', key 'input.ids[1]': the value is not a literal"},
+		{"next unknown", `nodes: { a: 'ra' }, config: { a: { next: 'ghost' } }`, "- node 'a', key 'next': 'ghost' is not a node in this graph"},
+		{"next array unknown", `nodes: { a: 'ra' }, config: { a: { next: ['a', 'ghost'] } }`, "- node 'a', key 'next': 'ghost' is not a node in this graph"},
+		{"next branch unknown", `nodes: { a: 'ra' }, config: { a: { next: { ok: ['ghost'] } } }`, "- node 'a', key 'next': 'ghost' is not a node in this graph"},
+		{"recover unknown", `nodes: { a: 'ra' }, config: { a: { recover: 'ghost' } }`, "- node 'a', key 'recover': 'ghost' is not a node in this graph"},
+		{"template index", `nodes: { a: 'ra' }, config: { a: { input: (ref: any, template: any) => ({ t: template('$0-$1', [ref('a', 'x')]) }) } }`, "- node 'a', key 'input.t': the template placeholder $1 has no matching argument"},
+		{"unknown top level key", `nodes: { a: 'ra' }, title: 'x'`, "- graph: unknown key 'title'; the keys are name, description, tags, notes, expose, auth, disabled, nodes, config"},
+		{"non literal name", `name: fn, nodes: { a: 'ra' }`, "- graph: name must be a string literal"},
 		{"forEach", `nodes: { a: 'ra' }, config: { a: { forEach: items } }`, "- node 'a', key 'forEach': forEach must be a node id string or an arrow function"},
 		{"forEach not ref", `nodes: { a: 'ra' }, config: { a: { forEach: (ref: any) => [1, 2] } }`, "- node 'a', key 'forEach': forEach must return a ref(...)"},
 	}

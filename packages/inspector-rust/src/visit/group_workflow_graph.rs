@@ -28,6 +28,9 @@ static TEMPLATE_REF_PATTERN: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\$(
 /// The only keys a node's config may carry.
 const GRAPH_OPTION_KEYS: &str = "next, recover, compensate, input, forEach, mode, retries, retryDelay, notes";
 
+/// The keys the pikkuWorkflowGraph argument may carry (PikkuWorkflowGraphConfig).
+const GRAPH_TOP_LEVEL_KEYS: &str = "name, description, tags, notes, expose, auth, disabled, nodes, config";
+
 const GRAPH_ENTRY_UNREADABLE: &str = "an entry is a spread, shorthand or method and cannot be read; write it as `key: value`";
 const GRAPH_KEY_UNREADABLE: &str = "a key is not an identifier, a string literal or a computed string; write it as a plain name";
 
@@ -159,6 +162,10 @@ fn extract_graph_ast_value(expr: P<Node>, ref_param: &str, template_param: &str,
                 if idx < refs.len() {
                     exprs.push(refs[idx].clone());
                 } else {
+                    g.add(&format!(
+                        "the template placeholder ${} has no matching argument; pass one {ref_param}(...) per placeholder",
+                        &m[1]
+                    ));
                     exprs.push(jo!("$ref" => "unknown"));
                 }
                 last = whole.end();
@@ -321,6 +328,43 @@ fn extract_next_config(n: P<Node>, g: &mut GraphProblems) -> Js {
     Js::Undef
 }
 
+/// Refuses a next or recover target that names no node.
+fn check_graph_targets(v: &Js, allow_ignore: bool, nodes: &JsObj, refused: &std::collections::HashSet<String>, g: &mut GraphProblems) {
+    let mut check = |t: &str, g: &mut GraphProblems| {
+        if matches!(nodes.get(t), Js::Obj(_)) || refused.contains(t) || (allow_ignore && t == "ignore") {
+            return;
+        }
+        g.add(&format!("'{t}' is not a node in this graph"));
+    };
+    match v {
+        Js::Str(t) => check(t, g),
+        Js::Arr(a) => {
+            for x in a {
+                if let Js::Str(t) = x {
+                    check(t, g);
+                }
+            }
+        }
+        Js::Obj(o) => {
+            let keys: Vec<String> = o.keys().map(String::from).collect();
+            for k in &keys {
+                match o.get(k) {
+                    Js::Str(t) => check(t, g),
+                    Js::Arr(a) => {
+                        for x in a {
+                            if let Js::Str(t) = x {
+                                check(t, g);
+                            }
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
 fn compute_entry_node_ids(nodes: &JsObj) -> Vec<String> {
     let mut incoming: std::collections::HashSet<String> = std::collections::HashSet::new();
     fn add_targets(incoming: &mut std::collections::HashSet<String>, v: &Js) {
@@ -402,7 +446,13 @@ impl Context<'_> {
             }
             let init = p.initializer().unwrap();
             match p.name().unwrap().text() {
-                "name" => name = self.extract_string_literal(init).unwrap_or_default(),
+                "name" => match self.extract_string_literal(init) {
+                    Some(v) => name = v,
+                    None => {
+                        g.add("name must be a string literal");
+                        name = String::new();
+                    }
+                },
                 "description" => {
                     if let Some(v) = self.extract_string_literal(init) {
                         description = Js::Str(v);
@@ -443,6 +493,7 @@ impl Context<'_> {
                         g.at("", "");
                     }
                 }
+                other => g.add(&format!("unknown key '{other}'; the keys are {GRAPH_TOP_LEVEL_KEYS}")),
                 _ => {}
             }
         }
@@ -566,8 +617,14 @@ impl Context<'_> {
                 g.at(node_id, key);
                 let init = cp.initializer().unwrap();
                 match key {
-                    "next" => next = extract_next_config(init, g),
-                    "recover" => recover = extract_next_config(init, g),
+                    "next" => {
+                        next = extract_next_config(init, g);
+                        check_graph_targets(&next, false, nodes, &refused, g);
+                    }
+                    "recover" => {
+                        recover = extract_next_config(init, g);
+                        check_graph_targets(&recover, true, nodes, &refused, g);
+                    }
                     "compensate" => {
                         if init.kind() == Kind::FalseKeyword {
                             compensate = Js::Bool(false);

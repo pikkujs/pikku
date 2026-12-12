@@ -1081,7 +1081,6 @@
          "parts": [
           "",
           "-",
-          "-",
           ""
          ],
          "expressions": [
@@ -1092,9 +1091,6 @@
           {
            "$ref": "a",
            "path": "x"
-          },
-          {
-           "$ref": "unknown"
           }
          ]
         }
@@ -1129,7 +1125,7 @@
     "entryNodeIds": [
      "a"
     ],
-    "graphHash": "7df63d523210"
+    "graphHash": "96e7b4329b88"
    },
    "wfA": {
     "name": "wfA",

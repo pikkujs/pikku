@@ -52,3 +52,22 @@ export const badValues = pikkuWorkflowGraph({
     b: { input: shared, forEach: target },
   },
 })
+export const badTargets = pikkuWorkflowGraph({
+  auth: false,
+  nodes: { a: 'ra', b: 'rb' },
+  config: {
+    a: { next: ['b', 'ghost'], recover: 'phantom' },
+    b: { next: { ok: 'ghost', no: ['a', 'spectre'] }, recover: 'ignore' },
+  },
+})
+export const badTemplate = pikkuWorkflowGraph({
+  auth: false,
+  nodes: { a: 'ra' },
+  config: { a: { input: (ref: any, template: any) => ({ t: template('$0-$2', [ref('a', 'x')]) }) } },
+})
+export const badKeys = pikkuWorkflowGraph({
+  auth: false,
+  name: fn,
+  title: 'x',
+  nodes: { a: 'ra' },
+})
