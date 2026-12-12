@@ -16,7 +16,7 @@ import { safeFindMany } from '../lib/people.js'
 const EMPTY = {
   organizations: [],
   counts: { organizations: 0, members: 0, nearLimit: 0, invitesWaiting: 0 },
-  defaultMemberLimit: null,
+  defaultMemberLimit: 100,
   teamsEnabled: false,
 }
 
@@ -67,8 +67,7 @@ export const listOrganizations = pikkuFunc({
     for (const org of orgs) {
       const mine = members.filter((m) => m.organizationId === org.id)
       const limits = await limitsFor(ctx, org)
-      const near =
-        limits.memberLimit !== null && mine.length >= limits.memberLimit * 0.8
+      const near = mine.length >= limits.memberLimit * 0.8
       if (near) nearLimit++
       if (needle && !`${org.name} ${org.slug}`.toLowerCase().includes(needle)) {
         continue

@@ -5,6 +5,7 @@ import {
   NotImplementedError,
 } from '@pikku/core/errors'
 import { symmetricDecrypt } from 'better-auth/crypto'
+import { callAuthApi } from './auth-errors.js'
 import type { BetterAuthInstance } from './define-auth.js'
 
 /**
@@ -89,7 +90,7 @@ const assertPasswordLength = (ctx: any, password: string) => {
  * duplicate email instead.
  *
  * For an invite, omit the password and follow with
- * {@link sendAuthUserSignInLink}. The duplicate refusal is a plain `Error`;
+ * {@link sendAuthUserSignInLink}. The duplicate refusal is a `ConflictError` (409);
  * to treat an existing user as already invited, look them up first with
  * `(await auth()).$context.internalAdapter.findUserByEmail(email)`.
  *
@@ -333,11 +334,11 @@ export const revokeAuthUserSession = async (
   { userId, sessionId }: { userId: string; sessionId: string }
 ): Promise<void> => {
   const ctx = await context(auth)
-  const session = await ctx.adapter.findOne({
-    model: 'session',
-    where: [{ field: 'id', value: sessionId }],
-  })
-  if (!session || session.userId !== userId) {
+  // `listSessions` reads wherever sessions live, including secondary storage
+  // on its own, which a direct table lookup would not see.
+  const sessions: any[] = await ctx.internalAdapter.listSessions(userId)
+  const session = sessions.find((candidate) => candidate.id === sessionId)
+  if (!session) {
     throw new NotFoundError('Session not found')
   }
   await ctx.internalAdapter.deleteSession(session.token)
@@ -429,15 +430,17 @@ export const createAuthUserApiKey = async (
     throw new NotFoundError('User not found')
   }
   const instance = await auth!()
-  const created = await (instance.api as any).createApiKey({
-    body: {
-      userId,
-      name,
-      ...(expiresInDays
-        ? { expiresIn: Math.round(expiresInDays * 86400) }
-        : {}),
-    },
-  })
+  const created: any = await callAuthApi(() =>
+    (instance.api as any).createApiKey({
+      body: {
+        userId,
+        name,
+        ...(expiresInDays
+          ? { expiresIn: Math.round(expiresInDays * 86400) }
+          : {}),
+      },
+    })
+  )
   return { id: created.id, key: created.key, start: created.start ?? undefined }
 }
 
@@ -455,6 +458,14 @@ export const revokeAuthUserApiKey = async (
   if (!key || key.referenceId !== userId) {
     throw new NotFoundError('API key not found')
   }
+  // Disable it through the plugin first, so a copy cached in secondary storage
+  // stops verifying at once rather than when its TTL runs out; then remove the row.
+  const instance = await auth!()
+  await callAuthApi(() =>
+    (instance.api as any).updateApiKey({
+      body: { keyId, userId, enabled: false },
+    })
+  )
   await ctx.adapter.delete({
     model: 'apikey',
     where: [{ field: 'id', value: keyId }],

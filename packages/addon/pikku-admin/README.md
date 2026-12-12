@@ -20,14 +20,19 @@ wireAddon({
   package: '@pikku/addon-admin',
   expose: true,
   globalSecrets:
-    'administering secrets and variables means reading, writing and checking any name an operator supplies at runtime, so it cannot be scoped to a declared set',
+    'administering secrets means reading, writing and checking any name an operator supplies at runtime, so it cannot be scoped to a declared set',
+  globalVariables:
+    'administering variables means reading and writing any name an operator supplies at runtime, and the sign-in policy is one of them, so it cannot be scoped to a declared set',
   globalCredentials:
     'administering credentials means setting and clearing any of them, for any user, and reporting whether the caller has connected the OAuth credentials agents need, which other addons declare, so it cannot be scoped to a declared set',
 })
 ```
 
-`globalSecrets` is required for the `admin:secret*` and `admin:variable*`
-functions, and `globalCredentials` for the `admin:credential*` ones. An addon is
+`globalSecrets` is required for the `admin:secret*` functions, `globalVariables`
+for `admin:variable*` and the sign-in policy (`admin:getSignInSetup`,
+`admin:setSignInPolicy`, which read and write `PIKKU_SIGN_IN_POLICY`; a scoped
+variables service refuses every write), and `globalCredentials` for the
+`admin:credential*` ones. An addon is
 otherwise handed a `SecretService` and `CredentialService` scoped to the names it
 declares itself, and this one declares none — so without the opt-outs every call
 is refused with `Access denied to secret key` or finds nothing. Leave them off

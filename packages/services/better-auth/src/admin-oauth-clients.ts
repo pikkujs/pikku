@@ -1,3 +1,4 @@
+import { callAuthApi } from './auth-errors.js'
 import {
   BadRequestError,
   NotFoundError,
@@ -65,12 +66,25 @@ export const rotateAuthOAuthClientSecret = async (
       'Rotating a secret requires the bearer() plugin to be wired into better-auth'
     )
   }
-  const session = await ctx.internalAdapter.createSession(client.userId)
+  let session: any
   try {
-    const rotated: any = await (instance.api as any).rotateClientSecret({
-      headers: new Headers({ authorization: `Bearer ${session.token}` }),
-      body: { client_id: clientId },
-    })
+    session = await ctx.internalAdapter.createSession(client.userId)
+  } catch (error: any) {
+    throw new BadRequestError(
+      `A session cannot be made for the app's owner (${error?.message ?? 'refused'}); give the app another owner first`
+    )
+  }
+  try {
+    // The bearer plugin may insist on a signed token, so sign it the way it checks.
+    const bearer = encodeURIComponent(
+      `${session.token}.${await sign(ctx.secret, session.token)}`
+    )
+    const rotated: any = await callAuthApi(() =>
+      (instance.api as any).rotateClientSecret({
+        headers: new Headers({ authorization: `Bearer ${bearer}` }),
+        body: { client_id: clientId },
+      })
+    )
     const secret = rotated?.client_secret ?? rotated?.clientSecret
     if (!secret) {
       throw new Error('better-auth did not return a new secret')
@@ -79,6 +93,21 @@ export const rotateAuthOAuthClientSecret = async (
   } finally {
     await ctx.internalAdapter.deleteSession(session.token)
   }
+}
+
+/** HMAC-SHA256 as padded base64, how a signed session cookie is signed. */
+const sign = async (secret: string, value: string): Promise<string> => {
+  const key = await crypto.subtle.importKey(
+    'raw',
+    new TextEncoder().encode(secret),
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    ['sign']
+  )
+  const bytes = new Uint8Array(
+    await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(value))
+  )
+  return btoa(String.fromCharCode(...bytes))
 }
 
 /** Revokes every live access and refresh token of an app. Returns how many were live. */

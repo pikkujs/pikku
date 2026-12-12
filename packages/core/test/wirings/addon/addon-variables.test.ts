@@ -99,6 +99,18 @@ describe('addon variables are scoped to what the addon declared', () => {
     assert.equal(await variables.get('HOST_SECRET'), 'hunter2')
   })
 
+  test('globalVariables lets the addon write, which a scoped service never does', async () => {
+    wireAddon({
+      name: 'example',
+      package: ADDON_PACKAGE,
+      globalVariables: 'administers variables',
+    })
+    const variables = await variablesHandedToAddon('example')
+
+    await variables.set('SIGN_IN_POLICY', '{"x":1}')
+    assert.equal(await variables.has('SIGN_IN_POLICY'), true)
+  })
+
   test('a grant and globalVariables hold when the instance is resolved by its namespace, as an RPC or route resolves it', async () => {
     wireAddon({
       name: 'example',

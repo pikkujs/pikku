@@ -93,7 +93,7 @@ export const listUsers = pikkuFunc({
 
     // Checked here rather than declared on the function, so that asking for the
     // directory alone does not require a scope only the roles need.
-    if (includeRoles) {
+    if (includeRoles || filter?.role) {
       verifyScopes(['admin:scopes:read'], session)
     }
 

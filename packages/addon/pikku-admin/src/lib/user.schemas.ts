@@ -294,9 +294,6 @@ const TwoFactorRequirement = z.union([
 
 export const SignInPolicy = z.object({
   twoFactor: z.object({ required: TwoFactorRequirement }),
-  organizations: z
-    .object({ defaultMemberLimit: z.number().int().positive().optional() })
-    .optional(),
 })
 
 export const GetSignInSetupOutput = z.object({
@@ -319,12 +316,7 @@ export const GetSignInSetupOutput = z.object({
       }),
     })
     .optional(),
-  organizations: z
-    .object({
-      teams: z.boolean(),
-      defaultMemberLimit: z.number().optional(),
-    })
-    .optional(),
+  organizations: z.object({ teams: z.boolean() }).optional(),
   policy: SignInPolicy,
 })
 
