@@ -1,0 +1,13 @@
+{
+  "name": "@pikku/verifiers-workflow-roundtrip",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "test": "bun test --timeout 600000 test/"
+  },
+  "devDependencies": {
+    "@pikku/inspector": "workspace:*",
+    "@pikku/inspector-go": "workspace:*",
+    "@types/node": "^26"
+  }
+}

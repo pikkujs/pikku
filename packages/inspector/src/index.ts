@@ -77,6 +77,21 @@ export {
   deserializeGraphWorkflow,
   deserializeAllDslWorkflows,
 } from './utils/workflow/dsl/deserialize-dsl-workflow.js'
+export {
+  graphToDslWorkflow,
+  GraphToDslError,
+  GraphNotStructuredError,
+} from './utils/workflow/dsl/graph-to-dsl.js'
+export type { GraphToDslOptions } from './utils/workflow/dsl/graph-to-dsl.js'
+export { graphToWorkflowCode } from './utils/workflow/dsl/graph-to-code.js'
+export type {
+  GraphToCodeOptions,
+  GraphToCodeResult,
+} from './utils/workflow/dsl/graph-to-code.js'
+export {
+  printExpression as printWorkflowExpression,
+  UnprintableExpressionError,
+} from './utils/workflow/dsl/print-workflow-expression.js'
 export { resolveFunctionMeta } from './utils/resolve-function-meta.js'
 export type {
   SerializedWorkflowGraph,

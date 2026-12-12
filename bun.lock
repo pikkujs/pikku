@@ -3214,6 +3214,14 @@
         "tsx": "^4.23.15",
       },
     },
+    "verifiers/workflow-roundtrip": {
+      "name": "@pikku/verifiers-workflow-roundtrip",
+      "devDependencies": {
+        "@pikku/inspector": "workspace:*",
+        "@pikku/inspector-go": "workspace:*",
+        "@types/node": "^26",
+      },
+    },
     "verifiers/workflows": {
       "name": "@pikku/verifiers-workflows",
       "dependencies": {
@@ -4566,6 +4574,8 @@
     "@pikku/verifiers-virtual-users": ["@pikku/verifiers-virtual-users@workspace:verifiers/virtual-users"],
 
     "@pikku/verifiers-webhooks": ["@pikku/verifiers-webhooks@workspace:verifiers/webhooks"],
+
+    "@pikku/verifiers-workflow-roundtrip": ["@pikku/verifiers-workflow-roundtrip@workspace:verifiers/workflow-roundtrip"],
 
     "@pikku/verifiers-workflows": ["@pikku/verifiers-workflows@workspace:verifiers/workflows"],
 
