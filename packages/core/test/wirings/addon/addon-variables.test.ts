@@ -2,7 +2,10 @@ import { beforeEach, describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 
 import { pikkuState, resetPikkuState } from '../../../src/pikku-state.js'
-import { getOrCreatePackageSingletonServices } from '../../../src/wirings/addon/addon-runner.js'
+import {
+  addonInstanceForNamespace,
+  getOrCreatePackageSingletonServices,
+} from '../../../src/wirings/addon/addon-runner.js'
 import { wireAddon } from '../../../src/wirings/addon/wire-addon.js'
 import type { VariablesService } from '../../../src/services/variables-service.js'
 import type { CoreSingletonServices } from '../../../src/types/core.types.js'
@@ -94,5 +97,41 @@ describe('addon variables are scoped to what the addon declared', () => {
     const variables = await variablesHandedToAddon('example')
 
     assert.equal(await variables.get('HOST_SECRET'), 'hunter2')
+  })
+
+  test('a grant and globalVariables hold when the instance is resolved by its namespace, as an RPC or route resolves it', async () => {
+    wireAddon({
+      name: 'example',
+      package: ADDON_PACKAGE,
+      variableGrants: ['HOST_SECRET'],
+    })
+    const granted = (await getOrCreatePackageSingletonServices(
+      ADDON_PACKAGE,
+      { config: {}, variables: createVariables() } as CoreSingletonServices,
+      addonInstanceForNamespace('example', ADDON_PACKAGE)
+    )) as any
+    assert.equal(
+      await granted.variablesSeenByAddon.get('HOST_SECRET'),
+      'hunter2'
+    )
+
+    resetPikkuState()
+    pikkuState(ADDON_PACKAGE, 'package', 'factories', {
+      createSingletonServices: (async (_config: unknown, parent: any) => ({
+        ...parent,
+        variablesSeenByAddon: parent.variables,
+      })) as never,
+    })
+    wireAddon({
+      name: 'example',
+      package: ADDON_PACKAGE,
+      globalVariables: 'needs everything',
+    })
+    const all = (await getOrCreatePackageSingletonServices(
+      ADDON_PACKAGE,
+      { config: {}, variables: createVariables() } as CoreSingletonServices,
+      addonInstanceForNamespace('example', ADDON_PACKAGE)
+    )) as any
+    assert.equal(await all.variablesSeenByAddon.get('HOST_SECRET'), 'hunter2')
   })
 })
