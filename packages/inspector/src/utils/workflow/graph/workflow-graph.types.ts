@@ -226,6 +226,10 @@ export interface SerializedWorkflowGraph {
   description?: string
   /** Tags for organization */
   tags?: string[]
+  /** Whether the workflow is exposed over the generated routes, when declared */
+  expose?: boolean
+  /** Whether the workflow's routes require a session, when declared */
+  auth?: boolean
   /** Virtual user names a scenario's steps run as */
   virtualUsers?: string[]
   /** Why a scenario is held out of a default run, stated where it is declared */
