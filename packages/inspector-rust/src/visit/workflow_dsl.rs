@@ -545,6 +545,15 @@ impl Dsl<'_, '_> {
         }
     }
 
+    /// Port of Go `markOutput`: a step result bound to a context variable stays
+    /// a workflow variable; the interpreter writes the result into its state.
+    pub(super) fn mark_output(&mut self, name: String) {
+        if self.context_vars.has(&name) {
+            return;
+        }
+        self.scope.output_vars.insert(name);
+    }
+
     pub(super) fn add_error(&mut self, msg: impl Into<String>) {
         self.errors.push((msg.into(), false));
     }
@@ -728,7 +737,7 @@ impl Dsl<'_, '_> {
                 let step = self.extract_scenario_expect(call, Js::from(var_name.as_str()));
                 if step.is_some() {
                     self.touch_type(decl);
-                    self.scope.output_vars.insert(var_name);
+                    self.mark_output(var_name);
                     return step;
                 }
             }
@@ -742,7 +751,7 @@ impl Dsl<'_, '_> {
                 };
                 if step.is_some() {
                     self.touch_type(decl);
-                    self.scope.output_vars.insert(var_name);
+                    self.mark_output(var_name);
                     return step;
                 }
             }
@@ -750,7 +759,7 @@ impl Dsl<'_, '_> {
                 let step = self.extract_approval_step(call, var_name.as_str());
                 if step.is_some() {
                     self.touch_type(decl);
-                    self.scope.output_vars.insert(var_name);
+                    self.mark_output(var_name);
                     return step;
                 }
             }
@@ -758,7 +767,7 @@ impl Dsl<'_, '_> {
                 let step = self.extract_wait_for_step(call, Js::from(var_name.as_str()));
                 if step.is_some() {
                     self.touch_type(decl);
-                    self.scope.output_vars.insert(var_name);
+                    self.mark_output(var_name);
                     return step;
                 }
             }
@@ -770,7 +779,7 @@ impl Dsl<'_, '_> {
                 };
                 if let Some(mut step) = step {
                     self.touch_type(decl);
-                    self.scope.output_vars.insert(var_name.clone());
+                    self.mark_output(var_name.clone());
                     step.set("outputVar", var_name.as_str());
                     return Some(step);
                 }
@@ -781,14 +790,14 @@ impl Dsl<'_, '_> {
             if m == "filter" {
                 if let Some(st) = self.extract_array_filter(init, &var_name) {
                     self.touch_type(decl);
-                    self.scope.output_vars.insert(var_name);
+                    self.mark_output(var_name);
                     return Some(st);
                 }
             }
             if m == "some" || m == "every" {
                 if let Some(st) = self.extract_array_predicate(init, &var_name) {
                     self.touch_type(decl);
-                    self.scope.output_vars.insert(var_name);
+                    self.mark_output(var_name);
                     return Some(st);
                 }
             }
@@ -829,7 +838,7 @@ impl Dsl<'_, '_> {
                                 }
                             }
                             self.touch_type(n);
-                            self.scope.output_vars.insert(n.text().to_string());
+                            self.mark_output(n.text().to_string());
                         }
                         return Some(step);
                     }
@@ -870,14 +879,6 @@ impl Dsl<'_, '_> {
                 if self.context_vars.has(&output_var) {
                     let rhs_call = awaited_call(Some(be.right()));
                     if rhs_call.is_none_or(|c| !(is_workflow_do_call(c) || is_workflow_wait_for_call(c) || is_workflow_approval_call(c))) {
-                        if self.strict && self.scope.output_vars.contains(&output_var) {
-                            self.add_error(format!(
-                                "The assignment '{}' reassigns '{}', which holds a step result: later reads of it would still see the step result, not the new value. Bind the new value to a new name.",
-                                utf16_prefix(node_text(stmt), 60),
-                                output_var
-                            ));
-                            return None;
-                        }
                         if let Some(lit) = extract_literal_value(be.right()) {
                             let e = self.expr_tree(be.right());
                             return Some(jo!("type" => "set", "variable" => output_var, "value" => lit, "expr" => e));
@@ -889,7 +890,17 @@ impl Dsl<'_, '_> {
             }
             expr = be.right();
         }
-        let call = awaited_call(Some(expr))?;
+        let Some(call) = awaited_call(Some(expr)) else {
+            if self.strict && has_output && self.scope.output_vars.contains(&output_var) {
+                self.add_error(format!(
+                    "The assignment '{}' reassigns '{}', which holds a step result: later reads of it would still see the step result, not the new value. Declare it with a default (let {} = 0) before the step, or bind the new value to a new name.",
+                    utf16_prefix(node_text(stmt), 60),
+                    output_var,
+                    output_var
+                ));
+            }
+            return None;
+        };
         let ov = if has_output { Js::from(output_var.as_str()) } else { Js::Undef };
         if self.scenario && is_scenario_run_scheduled_task(call) {
             return self.extract_run_scheduled_task(call);
@@ -898,7 +909,7 @@ impl Dsl<'_, '_> {
             let step = self.extract_scenario_expect(call, ov);
             if has_output && !output_var.is_empty() && step.is_some() {
                 self.touch_type(expr);
-                self.scope.output_vars.insert(output_var);
+                self.mark_output(output_var);
             }
             return step;
         }
@@ -912,7 +923,7 @@ impl Dsl<'_, '_> {
             };
             if has_output && !output_var.is_empty() && step.is_some() {
                 self.touch_type(expr);
-                self.scope.output_vars.insert(output_var);
+                self.mark_output(output_var);
             }
             return step;
         }
@@ -920,7 +931,7 @@ impl Dsl<'_, '_> {
             let step = self.extract_wait_for_step(call, ov);
             if has_output && !output_var.is_empty() && step.is_some() {
                 self.touch_type(expr);
-                self.scope.output_vars.insert(output_var);
+                self.mark_output(output_var);
             }
             return step;
         }
@@ -937,7 +948,7 @@ impl Dsl<'_, '_> {
             let step = self.extract_approval_step(call, &output_var);
             if !output_var.is_empty() && step.is_some() {
                 self.touch_type(expr);
-                self.scope.output_vars.insert(output_var);
+                self.mark_output(output_var);
             }
             return step;
         }
@@ -950,7 +961,7 @@ impl Dsl<'_, '_> {
             return match step {
                 Some(mut st) if has_output && !output_var.is_empty() => {
                     self.touch_type(expr);
-                    self.scope.output_vars.insert(output_var.clone());
+                    self.mark_output(output_var.clone());
                     st.set("outputVar", output_var.as_str());
                     Some(st)
                 }

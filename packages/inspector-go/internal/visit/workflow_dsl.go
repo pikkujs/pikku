@@ -82,6 +82,17 @@ func (c *dslCtx) addError(msg string) {
 	*c.errors = append(*c.errors, dslValidationError{message: msg})
 }
 
+// markOutput records that a step's result is bound to name. A name that is
+// also a context variable (`let x = 0` ... `x = await workflow.do(...)`) stays
+// a workflow variable: the interpreter writes the result into its state, so a
+// read after a branch that skipped the step still sees the default.
+func (c *dslCtx) markOutput(name string) {
+	if c.contextVars.Has(name) {
+		return
+	}
+	c.outputVars[name] = true
+}
+
 func (c *dslCtx) addDerivedError(msg string) {
 	*c.errors = append(*c.errors, dslValidationError{message: msg, derived: true})
 }
@@ -376,7 +387,7 @@ func (c *dslCtx) extractVariableDeclaration(stmt *ast.Node) *jsObj {
 		if c.scenario && isScenarioExpectStep(call) != "" {
 			if step := c.extractScenarioExpect(call, varName); step != nil {
 				c.touchType(decl)
-				c.outputVars[varName] = true
+				c.markOutput(varName)
 				return step
 			}
 		}
@@ -392,21 +403,21 @@ func (c *dslCtx) extractVariableDeclaration(stmt *ast.Node) *jsObj {
 			}
 			if step != nil {
 				c.touchType(decl)
-				c.outputVars[varName] = true
+				c.markOutput(varName)
 				return step
 			}
 		}
 		if isWorkflowApprovalCall(call) {
 			if step := c.extractApprovalStep(call, varName); step != nil {
 				c.touchType(decl)
-				c.outputVars[varName] = true
+				c.markOutput(varName)
 				return step
 			}
 		}
 		if isWorkflowWaitForCall(call) {
 			if step := c.extractWaitForStep(call, varName); step != nil {
 				c.touchType(decl)
-				c.outputVars[varName] = true
+				c.markOutput(varName)
 				return step
 			}
 		}
@@ -419,7 +430,7 @@ func (c *dslCtx) extractVariableDeclaration(stmt *ast.Node) *jsObj {
 			}
 			if step != nil {
 				c.touchType(decl)
-				c.outputVars[varName] = true
+				c.markOutput(varName)
 				step.Set("outputVar", varName)
 				return step
 			}
@@ -430,14 +441,14 @@ func (c *dslCtx) extractVariableDeclaration(stmt *ast.Node) *jsObj {
 		case "filter":
 			if st := c.extractArrayFilter(init, varName); st != nil {
 				c.touchType(decl)
-				c.outputVars[varName] = true
+				c.markOutput(varName)
 				return st
 			}
 		}
 		if m := propertyCallName(init); m == "some" || m == "every" {
 			if st := c.extractArrayPredicate(init, varName); st != nil {
 				c.touchType(decl)
-				c.outputVars[varName] = true
+				c.markOutput(varName)
 				return st
 			}
 		}
@@ -470,7 +481,7 @@ func (c *dslCtx) extractDestructuredDeclaration(decl *ast.Node) *jsObj {
 					name := el.Name().Text()
 					children[i].Set("outputVar", name)
 					c.touchType(el.Name())
-					c.outputVars[name] = true
+					c.markOutput(name)
 				}
 				return step
 			}
@@ -504,10 +515,6 @@ func (c *dslCtx) extractExpressionStatement(stmt *ast.Node) *jsObj {
 			if c.contextVars.Has(outputVar) {
 				rhsCall := awaitedCall(be.Right)
 				if rhsCall == nil || !(isWorkflowDoCall(rhsCall) || isWorkflowWaitForCall(rhsCall) || isWorkflowApprovalCall(rhsCall)) {
-					if c.strict && c.outputVars[outputVar] {
-						c.addError("The assignment '" + utf16Prefix(tsutil.NodeText(stmt), 60) + "' reassigns '" + outputVar + "', which holds a step result: later reads of it would still see the step result, not the new value. Bind the new value to a new name.")
-						return nil
-					}
 					if lit, ok := extractLiteralValue(be.Right); ok {
 						return newObj("type", "set", "variable", outputVar, "value", lit, "expr", c.exprTree(be.Right))
 					}
@@ -519,6 +526,9 @@ func (c *dslCtx) extractExpressionStatement(stmt *ast.Node) *jsObj {
 	}
 	call := awaitedCall(expr)
 	if call == nil {
+		if c.strict && hasOutput && c.outputVars[outputVar] {
+			c.addError("The assignment '" + utf16Prefix(tsutil.NodeText(stmt), 60) + "' reassigns '" + outputVar + "', which holds a step result: later reads of it would still see the step result, not the new value. Declare it with a default (let "+outputVar+" = 0) before the step, or bind the new value to a new name.")
+		}
 		return nil
 	}
 	ov := orUndef(outputVar, hasOutput)
@@ -529,7 +539,7 @@ func (c *dslCtx) extractExpressionStatement(stmt *ast.Node) *jsObj {
 		step := c.extractScenarioExpect(call, ov)
 		if hasOutput && outputVar != "" && step != nil {
 			c.touchType(expr)
-			c.outputVars[outputVar] = true
+			c.markOutput(outputVar)
 		}
 		return step
 	}
@@ -545,7 +555,7 @@ func (c *dslCtx) extractExpressionStatement(stmt *ast.Node) *jsObj {
 		}
 		if hasOutput && outputVar != "" && step != nil {
 			c.touchType(expr)
-			c.outputVars[outputVar] = true
+			c.markOutput(outputVar)
 		}
 		return step
 	}
@@ -553,7 +563,7 @@ func (c *dslCtx) extractExpressionStatement(stmt *ast.Node) *jsObj {
 		step := c.extractWaitForStep(call, ov)
 		if hasOutput && outputVar != "" && step != nil {
 			c.touchType(expr)
-			c.outputVars[outputVar] = true
+			c.markOutput(outputVar)
 		}
 		return step
 	}
@@ -570,7 +580,7 @@ func (c *dslCtx) extractExpressionStatement(stmt *ast.Node) *jsObj {
 		step := c.extractApprovalStep(call, outputVar)
 		if outputVar != "" && step != nil {
 			c.touchType(expr)
-			c.outputVars[outputVar] = true
+			c.markOutput(outputVar)
 		}
 		return step
 	}
@@ -583,7 +593,7 @@ func (c *dslCtx) extractExpressionStatement(stmt *ast.Node) *jsObj {
 		}
 		if step != nil && hasOutput && outputVar != "" {
 			c.touchType(expr)
-			c.outputVars[outputVar] = true
+			c.markOutput(outputVar)
 			step.Set("outputVar", outputVar)
 		}
 		return step
@@ -1296,7 +1306,7 @@ func (c *dslCtx) extractFanoutBodyStep(stmt *ast.Node, body *[]*jsObj) bool {
 		}
 		if name, ok := varName.(string); ok {
 			c.touchType(decl)
-			c.outputVars[name] = true
+			c.markOutput(name)
 		}
 		*body = append(*body, step)
 		return true

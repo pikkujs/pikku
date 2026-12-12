@@ -42,11 +42,36 @@ export const wf = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any
 	}
 }
 
-func TestDSLStepResultReassignmentIsRefused(t *testing.T) {
+func TestDSLStepResultInADefaultedNameIsAWorkflowVariable(t *testing.T) {
 	res := runWorkflowProject(t, `
 export const wf = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
-  let x = 0
-  x = await workflow.do('a', 'a', {})
+  let x: any = 0
+  if (data.go) {
+    x = await workflow.do('a', 'a', {})
+  }
+  x = x + 1
+  await workflow.do('b', 'b', { x })
+})
+`, false)
+	got := workflowMeta(t, res, "wf")
+	for _, want := range []string{
+		`"outputVar":"x"`,
+		`{"type":"set","variable":"x","expression":"x + 1","expr":["+",["state","x"],1]}`,
+		`"inputExpr":["obj",["x",["state","x"]]]`,
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %s in:\n%s", want, got)
+		}
+	}
+	if strings.Contains(got, `["step","x"]`) {
+		t.Errorf("a defaulted name must not read as a step result:\n%s", got)
+	}
+}
+
+func TestDSLStepResultReassignmentWithoutADefaultIsRefused(t *testing.T) {
+	res := runWorkflowProject(t, `
+export const wf = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
+  let x = await workflow.do('a', 'a', {})
   x = x + 1
   await workflow.do('b', 'b', { x })
 })

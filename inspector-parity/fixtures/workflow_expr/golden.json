@@ -2516,6 +2516,250 @@
      }
     ],
     "dsl": true
+   },
+   "stepAssignedInBranch": {
+    "pikkuFuncId": "stepAssignedInBranch",
+    "name": "stepAssignedInBranch",
+    "steps": [
+     {
+      "type": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "data.go"
+        },
+        "conditionExpr": [
+         "data",
+         "go"
+        ],
+        "steps": [
+         {
+          "type": "rpc",
+          "stepName": "Probe",
+          "stepNameExpr": "Probe",
+          "rpcName": "orderGet",
+          "outputVar": "probe",
+          "inputs": {
+           "orderId": {
+            "from": "literal",
+            "value": "o9"
+           }
+          },
+          "inputExpr": [
+           "obj",
+           [
+            "orderId",
+            "o9"
+           ]
+          ]
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "rpc",
+      "stepName": "Use probe",
+      "stepNameExpr": "Use probe",
+      "rpcName": "emailSend",
+      "inputs": {
+       "to": {
+        "from": "stateVar",
+        "name": "probe"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        [
+         "state",
+         "probe"
+        ]
+       ]
+      ],
+      "returns": true
+     }
+    ],
+    "context": {
+     "probe": {
+      "type": "object",
+      "default": false
+     }
+    },
+    "dsl": true
+   },
+   "stepResultReassigned": {
+    "pikkuFuncId": "stepResultReassigned",
+    "name": "stepResultReassigned",
+    "steps": [
+     {
+      "type": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "data.go"
+        },
+        "conditionExpr": [
+         "data",
+         "go"
+        ],
+        "steps": [
+         {
+          "type": "rpc",
+          "stepName": "Get total",
+          "stepNameExpr": "Get total",
+          "rpcName": "orderGet",
+          "outputVar": "total",
+          "inputs": {
+           "orderId": {
+            "from": "literal",
+            "value": "o9"
+           }
+          },
+          "inputExpr": [
+           "obj",
+           [
+            "orderId",
+            "o9"
+           ]
+          ]
+         },
+         {
+          "type": "set",
+          "variable": "total",
+          "expression": "total.total + 1",
+          "expr": [
+           "+",
+           [
+            "state",
+            "total",
+            "total"
+           ],
+           1
+          ]
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "set",
+      "variable": "total",
+      "expression": "total + 1",
+      "expr": [
+       "+",
+       [
+        "state",
+        "total"
+       ],
+       1
+      ]
+     },
+     {
+      "type": "rpc",
+      "stepName": "Use total",
+      "stepNameExpr": "Use total",
+      "rpcName": "emailSend",
+      "inputs": {
+       "to": {
+        "from": "stateVar",
+        "name": "total"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        [
+         "state",
+         "total"
+        ]
+       ]
+      ],
+      "returns": true
+     }
+    ],
+    "context": {
+     "total": {
+      "type": "object",
+      "default": 0
+     }
+    },
+    "dsl": true
+   },
+   "stepAssignedInLoop": {
+    "pikkuFuncId": "stepAssignedInLoop",
+    "name": "stepAssignedInLoop",
+    "steps": [
+     {
+      "type": "fanout",
+      "sourceVar": "data.ids",
+      "itemVar": "id",
+      "mode": "sequential",
+      "body": [
+       {
+        "type": "rpc",
+        "stepName": "Per id",
+        "stepNameExpr": "Per id",
+        "rpcName": "emailSend",
+        "outputVar": "last",
+        "inputs": {
+         "to": {
+          "from": "item",
+          "path": "id"
+         }
+        },
+        "inputExpr": [
+         "obj",
+         [
+          "to",
+          [
+           "item",
+           "id"
+          ]
+         ]
+        ]
+       }
+      ],
+      "sourceExpr": [
+       "data",
+       "ids"
+      ]
+     },
+     {
+      "type": "rpc",
+      "stepName": "After loop",
+      "stepNameExpr": "After loop",
+      "rpcName": "emailSend",
+      "inputs": {
+       "to": {
+        "from": "stateVar",
+        "name": "last"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        [
+         "state",
+         "last"
+        ]
+       ]
+      ],
+      "returns": true
+     }
+    ],
+    "context": {
+     "last": {
+      "type": "object",
+      "default": null
+     }
+    },
+    "dsl": true
    }
   },
   "files": [
@@ -2622,6 +2866,27 @@
     {
      "path": "<root>/wf.ts",
      "exportedName": "switchBreakOnly"
+    }
+   ],
+   [
+    "stepAssignedInBranch",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "stepAssignedInBranch"
+    }
+   ],
+   [
+    "stepResultReassigned",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "stepResultReassigned"
+    }
+   ],
+   [
+    "stepAssignedInLoop",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "stepAssignedInLoop"
     }
    ]
   ],
@@ -5375,6 +5640,287 @@
       "stepName": "After switch"
      }
     ]
+   },
+   "stepAssignedInBranch": {
+    "name": "stepAssignedInBranch",
+    "pikkuFuncId": "stepAssignedInBranch",
+    "source": "dsl",
+    "context": {
+     "probe": {
+      "type": "object",
+      "default": false
+     }
+    },
+    "nodes": {
+     "step_0": {
+      "nodeId": "step_0",
+      "flow": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "data.go"
+        },
+        "conditionExpr": [
+         "data",
+         "go"
+        ],
+        "entry": "Probe"
+       }
+      ],
+      "next": "Use probe"
+     },
+     "Probe": {
+      "nodeId": "Probe",
+      "rpcName": "orderGet",
+      "stepName": "Probe",
+      "stepNameExpr": "Probe",
+      "next": "Use probe",
+      "input": {
+       "orderId": "o9"
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "orderId",
+        "o9"
+       ]
+      ],
+      "outputVar": "probe",
+      "stepHash": "e1e01980c9aa"
+     },
+     "Use probe": {
+      "nodeId": "Use probe",
+      "rpcName": "emailSend",
+      "stepName": "Use probe",
+      "stepNameExpr": "Use probe",
+      "returns": true,
+      "input": {
+       "to": {
+        "$state": "probe"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        [
+         "state",
+         "probe"
+        ]
+       ]
+      ],
+      "stepHash": "0e0cec4637a1"
+     }
+    },
+    "entryNodeIds": [
+     "step_0"
+    ],
+    "graphHash": "091fdb3e52c8",
+    "deterministic": false,
+    "plannedSteps": [
+     {
+      "stepName": "Probe"
+     },
+     {
+      "stepName": "Use probe"
+     }
+    ]
+   },
+   "stepResultReassigned": {
+    "name": "stepResultReassigned",
+    "pikkuFuncId": "stepResultReassigned",
+    "source": "dsl",
+    "context": {
+     "total": {
+      "type": "object",
+      "default": 0
+     }
+    },
+    "nodes": {
+     "step_0": {
+      "nodeId": "step_0",
+      "flow": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "data.go"
+        },
+        "conditionExpr": [
+         "data",
+         "go"
+        ],
+        "entry": "Get total"
+       }
+      ],
+      "next": "step_1"
+     },
+     "Get total": {
+      "nodeId": "Get total",
+      "rpcName": "orderGet",
+      "stepName": "Get total",
+      "stepNameExpr": "Get total",
+      "next": "step_0_branch0_1",
+      "input": {
+       "orderId": "o9"
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "orderId",
+        "o9"
+       ]
+      ],
+      "outputVar": "total",
+      "stepHash": "c98cb7dca043"
+     },
+     "step_0_branch0_1": {
+      "nodeId": "step_0_branch0_1",
+      "flow": "set",
+      "variable": "total",
+      "expression": "total.total + 1",
+      "expr": [
+       "+",
+       [
+        "state",
+        "total",
+        "total"
+       ],
+       1
+      ],
+      "next": "step_1"
+     },
+     "step_1": {
+      "nodeId": "step_1",
+      "flow": "set",
+      "variable": "total",
+      "expression": "total + 1",
+      "expr": [
+       "+",
+       [
+        "state",
+        "total"
+       ],
+       1
+      ],
+      "next": "Use total"
+     },
+     "Use total": {
+      "nodeId": "Use total",
+      "rpcName": "emailSend",
+      "stepName": "Use total",
+      "stepNameExpr": "Use total",
+      "returns": true,
+      "input": {
+       "to": {
+        "$state": "total"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        [
+         "state",
+         "total"
+        ]
+       ]
+      ],
+      "stepHash": "7a7508a0f55a"
+     }
+    },
+    "entryNodeIds": [
+     "step_0"
+    ],
+    "graphHash": "af1a628422d9",
+    "deterministic": false,
+    "plannedSteps": [
+     {
+      "stepName": "Get total"
+     },
+     {
+      "stepName": "Use total"
+     }
+    ]
+   },
+   "stepAssignedInLoop": {
+    "name": "stepAssignedInLoop",
+    "pikkuFuncId": "stepAssignedInLoop",
+    "source": "dsl",
+    "context": {
+     "last": {
+      "type": "object",
+      "default": null
+     }
+    },
+    "nodes": {
+     "step_0": {
+      "nodeId": "step_0",
+      "flow": "fanout",
+      "sourceVar": "data.ids",
+      "itemVar": "id",
+      "mode": "sequential",
+      "childEntry": "Per id",
+      "sourceExpr": [
+       "data",
+       "ids"
+      ],
+      "next": "After loop"
+     },
+     "Per id": {
+      "nodeId": "Per id",
+      "rpcName": "emailSend",
+      "stepName": "Per id",
+      "stepNameExpr": "Per id",
+      "input": {
+       "to": {
+        "$ref": "$item",
+        "path": "id"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        [
+         "item",
+         "id"
+        ]
+       ]
+      ],
+      "outputVar": "last",
+      "stepHash": "318a5405871a"
+     },
+     "After loop": {
+      "nodeId": "After loop",
+      "rpcName": "emailSend",
+      "stepName": "After loop",
+      "stepNameExpr": "After loop",
+      "returns": true,
+      "input": {
+       "to": {
+        "$state": "last"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "to",
+        [
+         "state",
+         "last"
+        ]
+       ]
+      ],
+      "stepHash": "8cf2e37eeb0e"
+     }
+    },
+    "entryNodeIds": [
+     "step_0"
+    ],
+    "graphHash": "325ef6b6b50b",
+    "deterministic": false
    }
   },
   "graphFiles": [],

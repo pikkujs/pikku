@@ -1030,13 +1030,39 @@ export const wf = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any
 }
 
 #[test]
-fn dsl_step_result_reassignment_is_refused() {
+fn dsl_step_result_in_a_defaulted_name_is_a_workflow_variable() {
+    let res = run_project(
+        "defaulted",
+        "
+export const wf = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
+  let x: any = 0
+  if (data.go) {
+    x = await workflow.do('a', 'a', {})
+  }
+  x = x + 1
+  await workflow.do('b', 'b', { x })
+})
+",
+        false,
+    );
+    let got = meta_json(&res, "wf");
+    for want in [
+        r#""outputVar":"x""#,
+        r#"{"type":"set","variable":"x","expression":"x + 1","expr":["+",["state","x"],1]}"#,
+        r#""inputExpr":["obj",["x",["state","x"]]]"#,
+    ] {
+        assert!(got.contains(want), "missing {want} in:\n{got}");
+    }
+    assert!(!got.contains(r#"["step","x"]"#), "read as a step result:\n{got}");
+}
+
+#[test]
+fn dsl_step_result_reassignment_without_a_default_is_refused() {
     let res = run_project(
         "reassign",
         "
 export const wf = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
-  let x = 0
-  x = await workflow.do('a', 'a', {})
+  let x = await workflow.do('a', 'a', {})
   x = x + 1
   await workflow.do('b', 'b', { x })
 })

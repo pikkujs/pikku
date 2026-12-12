@@ -67,7 +67,7 @@ impl Dsl<'_, '_> {
             let Some(step) = step else { return false };
             if let Js::Str(n) = var_name {
                 self.touch_type(decl);
-                self.scope.output_vars.insert(n);
+                self.mark_output(n);
             }
             body.push(step);
             return true;
