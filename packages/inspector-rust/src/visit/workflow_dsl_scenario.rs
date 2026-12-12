@@ -162,7 +162,18 @@ impl Dsl<'_, '_> {
     /// nobody, or as whoever a lookalike names.
     pub(super) fn virtual_user_option(&mut self, opt: Option<P<Node>>) -> Js {
         if !self.scenario {
-            return extract_virtual_user_from_options(opt);
+            if let Some(opt) = opt.filter(|o| ast::is_object_literal_expression(*o)) {
+                for p in opt.properties() {
+                    let p = *p;
+                    if (ast::is_property_assignment(p) || ast::is_shorthand_property_assignment(p))
+                        && p.name().unwrap().text() == "virtualUser"
+                    {
+                        self.add_error("The step option 'virtualUser' can't be expressed in a DSL workflow: virtual users belong to pikkuScenario, and a graph step would run without it. Move the call into a pikkuScenario.");
+                        break;
+                    }
+                }
+            }
+            return Js::Undef;
         }
         let Some(opt) = opt else { return Js::Undef };
         for p in opt.properties() {

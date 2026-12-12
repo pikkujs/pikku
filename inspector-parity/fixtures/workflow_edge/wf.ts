@@ -16,7 +16,7 @@ export const wfA = pikkuWorkflowFunc({
     let items = [1, 2]
     let cfg = { a: 1 }
     const r1 = await workflow.do('s1', 'rpcOne', { a: data.a, list: LIST, obj: OBJ, n: NUM, lit: 'z', arr: [data.q, 3], nested: { k: data.k }, tpl: `x${data.y}z${count}`, plain: `p` })
-    const r2 = await workflow.do('s2', 'rpcTwo', r1, { retries: 2, retryDelay: '5s', description: 'hello', virtualUser: virtualUsers.bob })
+    const r2 = await workflow.do('s2', 'rpcTwo', r1, { retries: 2, retryDelay: '5s', description: 'hello' })
     const active = data.users.filter((u: any) => u.active && !u.gone)
     const any1 = data.users.some((u: any) => u.ok)
     const all1 = data.users.every((u: any) => (u.ok || u.fine))
@@ -135,4 +135,20 @@ export const wfStepNamedLikeANodeId = pikkuWorkflowFunc(async ({}: any, data: an
   if (data.a) {
     await workflow.do('fx', 'rb', {})
   }
+})
+export const wfConstLiteralTypes = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
+  const role = 'member'
+  const limit = 5
+  const on = true
+  let n = 5
+  await workflow.do('a', 'ra', { role, limit, on, n })
+})
+export const wfVirtualUserOnPlainStep = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
+  await workflow.do('x', 'rx', {}, { virtualUser: virtualUsers.bob })
+})
+export const wfStepResultReassigned = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
+  let x = 0
+  x = await workflow.do('a', 'ra', {})
+  x = x + 1
+  await workflow.do('b', 'rb', { x })
 })

@@ -144,7 +144,15 @@ func joinKeys(keys []string) string {
 // nobody, or as whoever a lookalike names.
 func (c *dslCtx) virtualUserOption(opt *ast.Node) any {
 	if !c.scenario {
-		return extractVirtualUserFromOptions(opt)
+		if opt != nil && ast.IsObjectLiteralExpression(opt) {
+			for _, p := range opt.Properties() {
+				if (ast.IsPropertyAssignment(p) || ast.IsShorthandPropertyAssignment(p)) && p.Name().Text() == "virtualUser" {
+					c.addError("The step option 'virtualUser' can't be expressed in a DSL workflow: virtual users belong to pikkuScenario, and a graph step would run without it. Move the call into a pikkuScenario.")
+					break
+				}
+			}
+		}
+		return jsUndefined
 	}
 	if opt == nil {
 		return jsUndefined
