@@ -3,105 +3,22 @@
  *
  * `graph-foreach.test.ts` drives the inline runner, which plans and executes in
  * one process. Production runs instead go out to a queue: entry nodes are
- * queued by `runWorkflowGraph`, each step comes back through
+ * queued by `startWorkflow`, each step comes back through
  * `executeWorkflowStep` (which has to map `node[i]` back to `node` before it
- * can find the RPC), and every completion re-enters `continueGraph` through the
+ * can find the RPC), and every completion re-enters the graph through the
  * orchestrator. These tests exercise that loop.
  */
 
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 
-import { InMemoryWorkflowService } from '../../../../src/wirings/workflow/in-memory-workflow-service.js'
-import { runWorkflowGraph } from '../../../../src/wirings/workflow/graph/graph-runner.js'
-import { pikkuState } from '../../../../src/pikku-state.js'
-
-const silentLogger = { error() {}, info() {}, warn() {}, debug() {} }
-
-interface QueuedJob {
-  queueName: string
-  data: any
-}
-
-type RpcImpl = (rpcName: string, data: any) => Promise<any>
-
-interface Harness {
-  ws: InMemoryWorkflowService
-  rpc: any
-  jobs: QueuedJob[]
-  onEnqueue: (fn: (job: QueuedJob) => void | Promise<void>) => void
-  drain: (max?: number) => Promise<void>
-}
-
-const isOrchestratorJob = (queueName: string) =>
-  queueName.includes('orchestrator')
-
-function harness(rpcImpl: RpcImpl): Harness {
-  const jobs: QueuedJob[] = []
-  let enqueueHook: ((job: QueuedJob) => void | Promise<void>) | undefined
-
-  pikkuState(null, 'package', 'singletonServices', {
-    logger: silentLogger,
-    queueService: {
-      add: async (queueName: string, data: any) => {
-        const job = { queueName, data }
-        jobs.push(job)
-        await enqueueHook?.(job)
-        return 'job-1'
-      },
-    },
-  } as any)
-
-  const ws = new InMemoryWorkflowService()
-  const rpc = { rpcWithWire: rpcImpl } as any
-
-  const drain = async (max = 200) => {
-    let processed = 0
-    while (jobs.length) {
-      if (++processed > max) {
-        throw new Error('the queue never settled — the fan-out is looping')
-      }
-      const job = jobs.shift()!
-      if (isOrchestratorJob(job.queueName)) {
-        await ws.orchestrateWorkflow(job.data.runId, rpc)
-      } else {
-        await ws.executeWorkflowStep(
-          job.data.runId,
-          job.data.stepName,
-          job.data.rpcName,
-          job.data.data,
-          rpc
-        )
-      }
-    }
-  }
-
-  return {
-    ws,
-    rpc,
-    jobs,
-    onEnqueue: (fn) => {
-      enqueueHook = fn
-    },
-    drain,
-  }
-}
-
-function seedMeta(name: string, nodes: Record<string, any>, entry: string[]) {
-  const metaState = pikkuState(null, 'workflows', 'meta')
-  metaState[name] = {
-    name,
-    pikkuFuncId: name,
-    source: 'graph',
-    auth: false,
-    entryNodeIds: entry,
-    graphHash: `${name}-hash`,
-    nodes,
-  }
-  return () => {
-    delete metaState[name]
-  }
-}
+import type { InMemoryWorkflowService } from '../../../../src/wirings/workflow/in-memory-workflow-service.js'
+import {
+  isOrchestratorJob,
+  queuedHarness as harness,
+  seedGraphMeta as seedMeta,
+} from './graph-test-harness.js'
+import type { QueuedHarness as Harness } from './graph-test-harness.js'
 
 const stepNames = async (ws: InMemoryWorkflowService, runId: string) =>
   (await ws.getStepInstances(runId)).map((i) => i.stepName).sort()
@@ -132,13 +49,7 @@ describe('graph forEach fanout — durable queued path', () => {
       ['list']
     )
 
-    const { runId } = await runWorkflowGraph(
-      h.ws,
-      'queuedFanout',
-      {},
-      h.rpc,
-      false
-    )
+    const { runId } = await h.start('queuedFanout', {})
     await h.drain()
 
     assert.equal((await h.ws.getRun(runId))?.status, 'completed')
@@ -176,7 +87,7 @@ describe('graph forEach fanout — durable queued path', () => {
       ['list']
     )
 
-    await runWorkflowGraph(h.ws, 'queuedFanoutBurst', {}, h.rpc, false)
+    await h.start('queuedFanoutBurst', {})
 
     // list, then the orchestrator pass that fans handle out.
     while (h.jobs.length) {
@@ -228,13 +139,7 @@ describe('graph forEach fanout — durable queued path', () => {
       ['list']
     )
 
-    const { runId } = await runWorkflowGraph(
-      h.ws,
-      'queuedFanoutSequential',
-      {},
-      h.rpc,
-      false
-    )
+    const { runId } = await h.start('queuedFanoutSequential', {})
 
     h.onEnqueue(async (job) => {
       if (isOrchestratorJob(job.queueName)) return
@@ -295,13 +200,7 @@ describe('graph forEach fanout — durable queued path', () => {
       ['list']
     )
 
-    const { runId } = await runWorkflowGraph(
-      h.ws,
-      'queuedFanoutAggregate',
-      {},
-      h.rpc,
-      false
-    )
+    const { runId } = await h.start('queuedFanoutAggregate', {})
     await h.drain()
 
     assert.equal((await h.ws.getRun(runId))?.status, 'completed')
@@ -351,13 +250,7 @@ describe('graph forEach fanout — durable queued path', () => {
       ['list']
     )
 
-    const { runId } = await runWorkflowGraph(
-      h.ws,
-      'queuedFanoutEagerOrchestrator',
-      {},
-      h.rpc,
-      false
-    )
+    const { runId } = await h.start('queuedFanoutEagerOrchestrator', {})
 
     // An orchestrator job runs as soon as it exists, rather than behind the
     // items its siblings are still waiting on.
@@ -416,13 +309,7 @@ describe('graph forEach fanout — durable queued path', () => {
       ['handle']
     )
 
-    const { runId } = await runWorkflowGraph(
-      h.ws,
-      'queuedEntryFanout',
-      { ids: ['x', 'y'] },
-      h.rpc,
-      false
-    )
+    const { runId } = await h.start('queuedEntryFanout', { ids: ['x', 'y'] })
     await h.drain()
 
     assert.equal((await h.ws.getRun(runId))?.status, 'completed')
@@ -452,13 +339,9 @@ describe('graph forEach fanout — durable queued path', () => {
       ['handle']
     )
 
-    const { runId } = await runWorkflowGraph(
-      h.ws,
-      'queuedEntryFanoutSequential',
-      { ids: ['x', 'y', 'z'] },
-      h.rpc,
-      false
-    )
+    const { runId } = await h.start('queuedEntryFanoutSequential', {
+      ids: ['x', 'y', 'z'],
+    })
     await h.drain()
 
     assert.equal(
@@ -494,13 +377,7 @@ describe('graph forEach fanout — durable queued path', () => {
       ['list']
     )
 
-    const { runId } = await runWorkflowGraph(
-      h.ws,
-      'queuedFanoutFailure',
-      {},
-      h.rpc,
-      false
-    )
+    const { runId } = await h.start('queuedFanoutFailure', {})
     await h.drain().catch(() => {})
 
     const run = await h.ws.getRun(runId)
@@ -540,13 +417,7 @@ describe('graph forEach fanout — durable queued path', () => {
       ['list']
     )
 
-    const { runId } = await runWorkflowGraph(
-      h.ws,
-      'queuedFanoutIdempotent',
-      {},
-      h.rpc,
-      false
-    )
+    const { runId } = await h.start('queuedFanoutIdempotent', {})
     await h.drain()
     assert.equal(calls.length, 2)
 
@@ -613,13 +484,7 @@ describe('a graph node whose worker died', () => {
       ['charge']
     )
 
-    const { runId } = await runWorkflowGraph(
-      h.ws,
-      'lapsedNode',
-      { amount: 5 },
-      h.rpc,
-      false
-    )
+    const { runId } = await h.start('lapsedNode', { amount: 5 })
     await loseTheWorker(h, runId, 'charge')
 
     await h.ws.orchestrateWorkflow(runId, h.rpc)
@@ -653,13 +518,7 @@ describe('a graph node whose worker died', () => {
       ['list']
     )
 
-    const { runId } = await runWorkflowGraph(
-      h.ws,
-      'lapsedFanout',
-      {},
-      h.rpc,
-      false
-    )
+    const { runId } = await h.start('lapsedFanout', {})
     h.onEnqueue(async (job) => {
       if (job.data.stepName === 'handle[1]') {
         h.onEnqueue(() => {})
@@ -684,7 +543,7 @@ describe('a graph node whose worker died', () => {
       ['work']
     )
 
-    const { runId } = await runWorkflowGraph(h.ws, 'liveNode', {}, h.rpc, false)
+    const { runId } = await h.start('liveNode', {})
     const [{ data }] = h.jobs.splice(0, 1)
     await (h.ws as any).claimStepForExecution(
       runId,

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 
 import { InMemoryWorkflowService } from '../../../../src/wirings/workflow/in-memory-workflow-service.js'
 import { pikkuState, resetPikkuState } from '../../../../src/pikku-state.js'
-import { runWorkflowGraph } from '../../../../src/wirings/workflow/graph/graph-runner.js'
+import { startInline } from './graph-test-harness.js'
 import type { CompensatingFor } from '../../../../src/wirings/workflow/dsl/workflow-dsl.types.js'
 
 type Handler = {
@@ -71,7 +71,7 @@ const defineGraph = (
 
 const run = async (name: string) => {
   const ws = new InMemoryWorkflowService()
-  const { runId } = await runWorkflowGraph(ws, name, {}, rpc, true)
+  const { runId } = await startInline(ws, name, {}, rpc)
   return {
     ws,
     runId,
