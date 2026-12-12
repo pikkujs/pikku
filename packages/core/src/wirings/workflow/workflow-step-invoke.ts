@@ -40,6 +40,7 @@ type StepInvoker = Pick<
   | 'updateRunState'
   | 'getRunState'
   | 'setBranchTaken'
+  | 'getRunSteps'
 >
 
 /** What the graph walker tells the engine about a step it fires; never public API. */
