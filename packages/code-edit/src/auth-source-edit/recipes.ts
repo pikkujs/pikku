@@ -1,6 +1,5 @@
-import { AUTH_PLUGIN_COPY, type AuthPluginCopy } from './auth-plugin-copy.js'
-import { AUTH_PLUGIN_OPTIONS, type AuthOption } from './auth-options.js'
-import type { EditableRecipe } from './auth-source-edit.js'
+import { AUTH_PLUGIN_OPTIONS, type AuthOption } from './options.js'
+import type { EditableRecipe } from './editor.js'
 
 /**
  * Everything needed to turn one official better-auth plugin on in a
@@ -25,25 +24,13 @@ export interface AuthPluginRecipe extends EditableRecipe {
   packages: string[]
   /** Whether the plugin adds tables or columns, so `pikku db generate` and migrate must run. */
   migration: boolean
-  /** Short name, e.g. "Organizations". */
-  title: string
-  /** One line on what it is. */
-  line: string
-  /** What it does for the app's users. */
-  about: string
-  /** What changes when it is switched on. */
-  changes: AuthPluginCopy['changes']
-  /** What it depends on: the secrets it reads and the other plugins it needs. */
+  /** Table names it adds. */
+  tables: string[]
+  /** What it depends on: the secrets it reads and the other plugin ids it needs. */
   needs: { secrets: string[]; plugins: string[] }
-  /** Things to think about before switching it on. */
-  before: string[]
-  /** What stops working when it is switched off (its data is kept). */
-  off: string[]
   /** Whether it lets anyone make an account or get in without an invitation. */
   opensToAnyone?: boolean
-  /** Option names Studio lets people change. */
-  settings?: string[]
-  /** The settings Studio shows for it, with their defaults. */
+  /** The settings that can be changed, with their defaults. */
   options: AuthOption[]
 }
 
@@ -54,30 +41,139 @@ const optionalSecret = (name: string) =>
 
 type RecipeCode = Omit<
   AuthPluginRecipe,
-  | 'factory'
-  | 'title'
-  | 'line'
-  | 'about'
-  | 'changes'
-  | 'needs'
-  | 'before'
-  | 'off'
-  | 'opensToAnyone'
-  | 'settings'
-  | 'options'
+  'factory' | 'tables' | 'needs' | 'opensToAnyone' | 'options'
 > & { factory?: string }
 
+/** Per plugin: the tables it adds, the other plugins it needs, and whether it opens the app to anyone. */
+const META: Record<
+  string,
+  { plugins: string[]; tables: string[]; opensToAnyone?: boolean }
+> = {
+  'magic-link': {
+    plugins: [],
+    tables: [],
+  },
+  'email-otp': {
+    plugins: [],
+    tables: [],
+  },
+  username: {
+    plugins: [],
+    tables: [],
+  },
+  passkey: {
+    tables: ['passkey'],
+    plugins: [],
+  },
+  'phone-number': {
+    plugins: [],
+    tables: [],
+  },
+  anonymous: {
+    opensToAnyone: true,
+    plugins: [],
+    tables: [],
+  },
+  siwe: {
+    opensToAnyone: true,
+    tables: ['walletAddress'],
+    plugins: [],
+  },
+  sso: {
+    plugins: ['organization'],
+    tables: ['ssoProvider'],
+  },
+  'generic-oauth': {
+    plugins: [],
+    tables: [],
+  },
+  'one-tap': {
+    plugins: [],
+    tables: [],
+  },
+  'two-factor': {
+    tables: ['twoFactor'],
+    plugins: [],
+  },
+  'have-i-been-pwned': {
+    plugins: [],
+    tables: [],
+  },
+  captcha: {
+    plugins: [],
+    tables: [],
+  },
+  'last-login-method': {
+    plugins: [],
+    tables: [],
+  },
+  'multi-session': {
+    plugins: [],
+    tables: [],
+  },
+  'device-authorization': {
+    tables: ['deviceCode'],
+    plugins: [],
+  },
+  organization: {
+    tables: ['organization', 'member', 'invitation', 'team', 'teamMember'],
+    plugins: [],
+  },
+  scim: {
+    plugins: ['organization'],
+    tables: ['scimProvider'],
+  },
+  'api-key': {
+    tables: ['apikey'],
+    plugins: [],
+  },
+  'oauth-provider': {
+    plugins: ['jwt'],
+    tables: [
+      'oauthClient',
+      'oauthAccessToken',
+      'oauthRefreshToken',
+      'oauthConsent',
+    ],
+  },
+  jwt: {
+    tables: ['jwks'],
+    plugins: [],
+  },
+  bearer: {
+    plugins: [],
+    tables: [],
+  },
+  'one-time-token': {
+    plugins: [],
+    tables: [],
+  },
+  'oauth-popup': {
+    plugins: ['bearer'],
+    tables: [],
+  },
+  cimd: {
+    plugins: ['oauth-provider'],
+    opensToAnyone: true,
+    tables: [],
+  },
+  'pikku-ban': {
+    plugins: [],
+    tables: [],
+  },
+}
+
 const recipe = (r: RecipeCode): AuthPluginRecipe => {
-  const copy = AUTH_PLUGIN_COPY[r.id]
-  if (!copy) {
-    throw new Error(`No copy for the ${r.id} recipe`)
+  const meta = META[r.id]
+  if (!meta) {
+    throw new Error(`No metadata for the ${r.id} recipe`)
   }
-  const { needsPlugins, ...rest } = copy
   return {
     factory: r.id,
     ...r,
-    ...rest,
-    needs: { secrets: r.secrets, plugins: needsPlugins },
+    tables: meta.tables,
+    needs: { secrets: r.secrets, plugins: meta.plugins },
+    ...(meta.opensToAnyone ? { opensToAnyone: true } : {}),
     options: AUTH_PLUGIN_OPTIONS[r.id] ?? [],
   }
 }

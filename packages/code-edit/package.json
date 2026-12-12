@@ -18,6 +18,11 @@
       "import": "./dist/index.js",
       "default": "./dist/index.js"
     },
+    "./auth-source-edit": {
+      "types": "./dist/auth-source-edit/index.d.ts",
+      "import": "./dist/auth-source-edit/index.js",
+      "default": "./dist/auth-source-edit/index.js"
+    },
     "./i18n": {
       "types": "./dist/i18n.service.d.ts",
       "import": "./dist/i18n.service.js",

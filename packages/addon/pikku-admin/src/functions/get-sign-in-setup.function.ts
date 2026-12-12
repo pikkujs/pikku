@@ -1,28 +1,29 @@
 import { pikkuFunc } from '#pikku/addon/function'
 import { GetSignInSetupOutput } from '../lib/user.schemas.js'
-import { AUTH_PLUGIN_RECIPES, CORE_AUTH_SECTIONS } from '@pikku/better-auth'
 import { pluginIds, readSignInPolicy } from '../lib/people.js'
 
-const recipes = () =>
-  Object.fromEntries(
-    Object.entries(AUTH_PLUGIN_RECIPES).map(([id, r]) => [
-      id,
-      {
-        title: r.title,
-        line: r.line,
-        about: r.about,
-        changes: r.changes,
-        needs: r.needs,
-        before: r.before,
-        off: r.off,
-        opensToAnyone: r.opensToAnyone,
-        migration: r.migration,
-        packages: r.packages,
-        settings: r.settings,
-        options: r.options,
-      },
-    ])
-  )
+/** The better-auth settings whose resolved value on the live instance is reported (`liveValues`). */
+const CORE_OPTION_PATHS = [
+  'session.expiresIn',
+  'session.updateAge',
+  'session.cookieCache.enabled',
+  'session.cookieCache.maxAge',
+  'emailAndPassword.minPasswordLength',
+  'emailAndPassword.maxPasswordLength',
+  'emailAndPassword.resetPasswordTokenExpiresIn',
+  'emailAndPassword.autoSignIn',
+  'emailVerification.sendOnSignUp',
+  'emailVerification.autoSignInAfterVerification',
+  'emailAndPassword.requireEmailVerification',
+  'account.accountLinking.enabled',
+  'account.accountLinking.trustedProviders',
+  'user.changeEmail.enabled',
+  'user.deleteUser.enabled',
+  'trustedOrigins',
+  'rateLimit.enabled',
+  'rateLimit.window',
+  'rateLimit.max',
+]
 
 /** The resolved value at a dotted path of the live options, when it is a plain value. */
 const liveValue = (options: any, path: string): unknown => {
@@ -48,8 +49,6 @@ export const getSignInSetup = pikkuFunc({
     const policy = await readSignInPolicy(variables)
     if (!auth) {
       return {
-        recipes: recipes(),
-        core: CORE_AUTH_SECTIONS,
         liveValues: {},
         plugins: [],
         emailAndPassword: { enabled: false, disableSignUp: false },
@@ -95,16 +94,12 @@ export const getSignInSetup = pikkuFunc({
     }
 
     const liveValues: Record<string, unknown> = {}
-    for (const section of CORE_AUTH_SECTIONS) {
-      for (const option of section.options) {
-        const value = liveValue(options, option.path)
-        if (value !== undefined) liveValues[option.path] = value
-      }
+    for (const path of CORE_OPTION_PATHS) {
+      const value = liveValue(options, path)
+      if (value !== undefined) liveValues[path] = value
     }
 
     return {
-      recipes: recipes(),
-      core: CORE_AUTH_SECTIONS,
       liveValues,
       plugins: ids.map((id) => ({ id, on: true as const })),
       emailAndPassword: {

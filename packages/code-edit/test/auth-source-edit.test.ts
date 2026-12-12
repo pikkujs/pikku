@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { describe, test } from 'node:test'
-import { AUTH_PLUGIN_RECIPES } from '../src/auth-plugin-recipes.js'
+import { AUTH_PLUGIN_RECIPES } from '../src/auth-source-edit/recipes.js'
 import {
   authPluginsIn,
   readAuthOptions,
   setAuthOptions,
   setAuthPlugin,
   setAuthPluginOption,
-} from '../src/auth-source-edit.js'
+} from '../src/auth-source-edit/editor.js'
 
 const fixture = (name: string) =>
   readFileSync(new URL(`./fixtures/${name}.txt`, import.meta.url), 'utf8')
