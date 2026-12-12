@@ -19,6 +19,8 @@ export interface AuthOption {
    * `setAuthPluginOption`. `readAuthOptions` then reports the source.
    */
   template?: string
+  /** Imports the template's code needs in the file. */
+  imports?: Array<{ from: string; names: string[] }>
 }
 
 export interface AuthCoreSection {
@@ -64,6 +66,9 @@ export const AUTH_PLUGIN_OPTIONS: Record<string, AuthOption[]> = {
       default: 100,
       min: 1,
       template: 'organizationMemberLimit({ default: $value })',
+      imports: [
+        { from: '@pikku/better-auth', names: ['organizationMemberLimit'] },
+      ],
     },
   ],
   'api-key': [

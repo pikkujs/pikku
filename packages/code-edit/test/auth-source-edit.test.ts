@@ -461,3 +461,99 @@ describe('edits keep the file valid', () => {
     parses(off.source)
   })
 })
+
+describe('values, templates and imports', () => {
+  test('values are checked against the setting', () => {
+    const bad = (path: string, value: unknown, plugin?: string) =>
+      (
+        setAuthOptions(probe, plugin ? { plugin } : {}, {
+          [path]: value,
+        }) as any
+      ).reason
+    assert.equal(bad('membershipLimit', 'x', 'organization'), 'invalid-value')
+    assert.equal(bad('membershipLimit', -5, 'organization'), 'invalid-value')
+    assert.equal(bad('membershipLimit', 1.5, 'organization'), 'invalid-value')
+    assert.equal(bad('membershipLimit', true, 'organization'), 'invalid-value')
+    assert.equal(bad('rateLimit.max', '5'), 'invalid-value')
+    assert.equal(bad('rateLimit.enabled', 'yes'), 'invalid-value')
+    assert.equal(bad('trustedOrigins', 5), 'invalid-value')
+    assert.equal(bad('trustedOrigins', [1]), 'invalid-value')
+    assert.equal(bad('creatorRole', 'wizard', 'organization'), 'invalid-value')
+    assert.equal(
+      ok(
+        setAuthOptions(
+          probe,
+          { plugin: 'organization' },
+          { creatorRole: 'admin' }
+        )
+      ).changed,
+      true
+    )
+  })
+
+  test('a value with $ patterns is written as is', () => {
+    const r = ok(
+      setAuthOptions(probe, { plugin: 'twoFactor' }, { issuer: "a$'b$&c$`d" })
+    )
+    parses(r.source)
+    const back: any = readAuthOptions(r.source, { plugin: 'twoFactor' }, [
+      'issuer',
+    ])
+    assert.equal(back.values.issuer.value, "a$'b$&c$`d")
+  })
+
+  test('a template setting brings its import, once', () => {
+    const r = ok(
+      setAuthOptions(probe, { plugin: 'organization' }, { membershipLimit: 30 })
+    )
+    assert.match(
+      r.source,
+      /organizationMemberLimit,?\s*\n?\s*(pikkuMachineUser|\})|organizationMemberLimit/
+    )
+    assert.equal(
+      (
+        r.source.match(
+          /import[^;]*organizationMemberLimit[^;]*from '@pikku\/better-auth'/gs
+        ) ?? []
+      ).length,
+      1
+    )
+    const again = ok(
+      setAuthOptions(
+        r.source,
+        { plugin: 'organization' },
+        { membershipLimit: 31 }
+      )
+    )
+    assert.equal(
+      (again.source.match(/organizationMemberLimit,/g) ?? []).length +
+        (again.source.match(/\{ organizationMemberLimit \}/g) ?? []).length,
+      1
+    )
+    // every name the call uses is imported or declared in the file
+    for (const name of ['organizationMemberLimit']) {
+      assert.ok(
+        new RegExp(`import[^;]*\\b${name}\\b[^;]*from`, 's').test(again.source)
+      )
+    }
+    parses(again.source)
+  })
+
+  test('turning a plugin off takes its trailing comment too', () => {
+    const source = `export const a = pikkuBetterAuth(async () => betterAuth({
+  plugins: [
+    username(), // handles
+    bearer() // last one
+  ],
+}))
+`
+    const off = ok(setAuthPlugin(source, AUTH_PLUGIN_RECIPES['bearer'], false))
+    assert.ok(!off.source.includes('last one'))
+    const off2 = ok(
+      setAuthPlugin(source, AUTH_PLUGIN_RECIPES['username'], false)
+    )
+    assert.ok(!off2.source.includes('handles'))
+    parses(off.source)
+    parses(off2.source)
+  })
+})

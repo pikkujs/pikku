@@ -41,12 +41,19 @@ export const createMachineUser = pikkuFunc({
       username,
       ownerId,
     })
+    const granted: string[] = []
     try {
       for (const role of wanted) {
         await scopeService!.addUserToRole(userId, role, session?.userId)
+        granted.push(role)
       }
     } catch (error) {
-      // No half-made account: take it back out, grants and all.
+      // No half-made account: take the grants back, then the user.
+      for (const role of granted) {
+        await scopeService!
+          .removeUserFromRole(userId, role)
+          .catch(() => undefined)
+      }
       await deleteAuthUser(auth, userId).catch(() => undefined)
       throw error
     }

@@ -142,6 +142,25 @@ describe('API keys', () => {
     )
   })
 
+  test('a key kept only in secondary storage is refused clearly, and configId is passed along', async () => {
+    const calls: any[] = []
+    const only = fakeAuth(
+      { user: [{ id: 'u' }], apikey: [] },
+      {
+        plugins: ['api-key'],
+        pluginOptions: { 'api-key': { storage: 'secondary-storage' } },
+      }
+    )
+    await assert.rejects(
+      revokeAuthUserApiKey(only.auth, { userId: 'u', keyId: 'k' }),
+      (e) => name(e) === 'NotImplementedError'
+    )
+    const { auth, tables } = setup(calls)
+    tables.apikey[0].configId = 'other'
+    await revokeAuthUserApiKey(auth, { userId: 'u', keyId: 'k' })
+    assert.equal(calls[0][1].body.configId, 'other')
+  })
+
   test("revoking disables through the plugin first, then deletes; another user's key is not found", async () => {
     const calls: any[] = []
     const { auth, tables } = setup(calls)
@@ -273,42 +292,49 @@ describe('OAuth apps', () => {
     )
   })
 
-  test("rotating signs the owner's session token like the bearer plugin checks, and removes the session", async () => {
-    let header = ''
-    const { auth, tables } = setup({
-      rotateClientSecret: async ({ headers, body }: any) => {
-        header = headers.get('authorization')
-        assert.equal(body.client_id, 'cid')
-        return { client_secret: 'new-secret' }
-      },
-    })
-    assert.equal(await rotateAuthOAuthClientSecret(auth, 'cid'), 'new-secret')
-    assert.match(header, /^Bearer tok-\d+\.[A-Za-z0-9%]+$/)
-    assert.match(
-      decodeURIComponent(header.slice(7)),
-      /^tok-\d+\.[A-Za-z0-9+/]+=*$/
+  test('rotating writes a new hashed secret straight to the app, no session involved', async () => {
+    const { auth, tables } = setup()
+    const before = tables.oauthClient[0].clientSecret
+    const secret = await rotateAuthOAuthClientSecret(auth, 'cid')
+    assert.match(secret, /^[A-Za-z]{32}$/)
+    const digest = new Uint8Array(
+      await crypto.subtle.digest('SHA-256', new TextEncoder().encode(secret))
     )
-    assert.equal(tables.session.length, 0)
+    const expected = btoa(String.fromCharCode(...digest))
+      .replace(/\+/g, '-')
+      .replace(/\//g, '_')
+      .replace(/=+$/, '')
+    assert.equal(tables.oauthClient[0].clientSecret, expected)
+    assert.notEqual(tables.oauthClient[0].clientSecret, before)
+    assert.equal((tables.session ?? []).length, 0)
   })
 
-  test('rotating refuses an app without an owner or without a secret, and works without a session leak when better-auth refuses', async () => {
-    const { auth, tables } = setup({
-      rotateClientSecret: async () => {
-        const error: any = new Error('nope')
-        error.name = 'APIError'
-        error.statusCode = 401
-        throw error
+  test('rotating follows the plugin: its generator, prefix and own hash', async () => {
+    const { auth, tables } = fakeAuth(
+      {
+        user: [],
+        oauthClient: [{ id: 'c', clientId: 'cid', clientSecret: 'x' }],
       },
-    })
-    await assert.rejects(
-      rotateAuthOAuthClientSecret(auth, 'cid'),
-      (e) => name(e) === 'ForbiddenError'
+      {
+        plugins: ['oauth-provider'],
+        pluginOptions: {
+          'oauth-provider': {
+            generateClientSecret: () => 'fixed',
+            prefix: { clientSecret: 'sec_' },
+            storeClientSecret: { hash: async (v: string) => `h(${v})` },
+          },
+        },
+      }
     )
-    assert.equal(tables.session.length, 0)
-    tables.oauthClient[0].userId = null
+    assert.equal(await rotateAuthOAuthClientSecret(auth, 'cid'), 'sec_fixed')
+    assert.equal(tables.oauthClient[0].clientSecret, 'h(fixed)')
+  })
+
+  test('rotating refuses a public client, and an unknown app', async () => {
+    const { auth, tables } = setup()
     await assert.rejects(
-      rotateAuthOAuthClientSecret(auth, 'cid'),
-      (e) => name(e) === 'BadRequestError'
+      rotateAuthOAuthClientSecret(auth, 'nope'),
+      (e) => name(e) === 'NotFoundError'
     )
     tables.oauthClient[0].clientSecret = null
     await assert.rejects(

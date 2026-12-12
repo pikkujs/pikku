@@ -69,6 +69,7 @@ const fakeAuth = (extra: Record<string, any> = {}) => {
 describe('createMachineUser roles', () => {
   const scopeService = (calls: any[], fail = false) => ({
     listRoles: async () => [{ name: 'auditor' }, { name: 'support' }],
+    removeUserFromRole: async () => {},
     addUserToRole: async (userId: string, role: string, grantedBy?: string) => {
       if (fail && role === 'support') throw new Error('grant failed')
       calls.push([userId, role, grantedBy])
@@ -155,14 +156,106 @@ describe('createMachineUser roles', () => {
   })
 })
 
+describe('createUserApiKey and machine users with rights', () => {
+  const scopes = (roles: string[], direct: string[] = []) => ({
+    listUserRoles: async () => roles,
+    listUserScopes: async () => direct,
+  })
+
+  test('a machine user that holds a role or a direct scope needs admin:scopes:manage', async () => {
+    const { auth } = fakeAuth()
+    await assert.rejects(
+      run(
+        createUserApiKey,
+        { auth, scopeService: scopes(['admin']) },
+        { userId: 'bot', name: 'k' },
+        ['admin:users:keys']
+      ),
+      (e: any) => name(e) === 'MissingScopeError'
+    )
+    await assert.rejects(
+      run(
+        createUserApiKey,
+        { auth, scopeService: scopes([], ['billing:read']) },
+        { userId: 'bot', name: 'k' },
+        ['admin:users:keys']
+      ),
+      (e: any) => name(e) === 'MissingScopeError'
+    )
+  })
+
+  test('a machine user with nothing to escalate to, or a caller with admin:scopes:manage, is fine', async () => {
+    const { auth } = fakeAuth()
+    assert.equal(
+      (
+        await run(
+          createUserApiKey,
+          { auth, scopeService: scopes([]) },
+          { userId: 'bot', name: 'k' },
+          ['admin:users:keys']
+        )
+      ).key,
+      'secret'
+    )
+    assert.equal(
+      (
+        await run(
+          createUserApiKey,
+          { auth, scopeService: scopes(['admin']) },
+          { userId: 'bot', name: 'k' },
+          ['admin:users:keys', 'admin:scopes:manage']
+        )
+      ).key,
+      'secret'
+    )
+  })
+
+  test('a failed grant takes back the grants already made', async () => {
+    const removed: any[] = []
+    const { auth, users } = fakeAuth()
+    await assert.rejects(
+      run(
+        createMachineUser,
+        {
+          auth,
+          scopeService: {
+            listRoles: async () => [{ name: 'auditor' }, { name: 'support' }],
+            addUserToRole: async (_u: string, role: string) => {
+              if (role === 'support') throw new Error('grant failed')
+            },
+            removeUserFromRole: async (u: string, role: string) =>
+              void removed.push([u, role]),
+          },
+        },
+        { name: 'Bot', ownerId: 'pia', roles: ['auditor', 'support'] },
+        ['admin:users:machine', 'admin:scopes:manage']
+      )
+    )
+    assert.deepEqual(
+      removed.map((r) => r[1]),
+      ['auditor']
+    )
+    assert.equal(users.filter((u) => u.machineUser && u.id !== 'bot').length, 0)
+  })
+})
+
 describe('createUserApiKey', () => {
   test("a machine user's key and the caller's own need only admin:users:keys", async () => {
     const { auth } = fakeAuth()
     assert.equal(
       (
-        await run(createUserApiKey, { auth }, { userId: 'bot', name: 'k' }, [
-          'admin:users:keys',
-        ])
+        await run(
+          createUserApiKey,
+          {
+            auth,
+            scopeService: {
+              listUserRoles: async () => [],
+              listUserScopes: async () => [],
+            },
+          },
+          { userId: 'bot', name: 'k' },
+          ['admin:users:keys']
+        )
       ).key,
       'secret'
     )

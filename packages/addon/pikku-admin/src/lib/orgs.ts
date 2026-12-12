@@ -1,4 +1,8 @@
-import { effectiveMemberLimit } from '@pikku/better-auth'
+import {
+  effectiveMemberLimit,
+  organizationOwnerRole,
+  readOrganizationMemberLimit,
+} from '@pikku/better-auth'
 import { pluginIds, safeFindMany, toIso } from './people.js'
 
 export const orgContext = async (auth: any) => {
@@ -55,7 +59,7 @@ export const lastSignedIn = async (ctx: any, ids: string[]) => {
 }
 
 /** The first owner of each organization, by member creation order. */
-export const firstOwners = (members: any[]) => {
+export const firstOwners = (members: any[], ownerRole = 'owner') => {
   const owners = new Map<string, any>()
   const sorted = [...members].sort(
     (a, b) =>
@@ -64,7 +68,10 @@ export const firstOwners = (members: any[]) => {
   )
   for (const member of sorted) {
     if (
-      String(member.role).split(',').includes('owner') &&
+      String(member.role)
+        .split(',')
+        .map((r) => r.trim())
+        .includes(ownerRole) &&
       !owners.has(member.organizationId)
     ) {
       owners.set(member.organizationId, member)
@@ -93,13 +100,9 @@ export const organizationCore = (
 
 export const limitsFor = async (ctx: any, org: any) => {
   const effective = await effectiveMemberLimit(ctx, org)
-  let own = false
-  try {
-    const raw =
-      typeof org.metadata === 'string' ? JSON.parse(org.metadata) : org.metadata
-    own = typeof raw?.memberLimit === 'number'
-  } catch {
-    own = false
-  }
+  const own = readOrganizationMemberLimit(org.metadata) !== null
   return { memberLimit: effective, memberLimitIsDefault: !own }
 }
+
+/** The role that owns an organization on this instance. */
+export const ownerRoleOf = organizationOwnerRole

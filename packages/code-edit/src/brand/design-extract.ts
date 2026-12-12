@@ -134,7 +134,13 @@ function prune<T extends Record<string, any>>(obj: T): T {
     if (v === undefined || v === null || v === '') delete obj[k]
     else if (typeof v === 'object' && !Array.isArray(v)) {
       prune(v)
-      if (Object.keys(v).length === 0 && k !== 'colors' && k !== 'fonts' && k !== 'structure') delete obj[k]
+      if (
+        Object.keys(v).length === 0 &&
+        k !== 'colors' &&
+        k !== 'fonts' &&
+        k !== 'structure'
+      )
+        delete obj[k]
     }
   }
   return obj
@@ -153,27 +159,47 @@ export function primaryFont(stack: string | undefined): string | undefined {
 /** An http(s) URL from a site address, defaulting a bare host to https. */
 export function normaliseSiteUrl(url: string): string {
   const trimmed = url.trim()
-  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed) && !/^https?:\/\//i.test(trimmed)) throw new Error(`Not a web address: ${url}`)
-  return new URL(/^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`).toString()
+  if (
+    /^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed) &&
+    !/^https?:\/\//i.test(trimmed)
+  )
+    throw new Error(`Not a web address: ${url}`)
+  return new URL(
+    /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`
+  ).toString()
 }
 
 /** Reduces a live site's rendered styles to a DesignProfile. */
-export async function extractFromUrl(browser: BrandBrowser, url: string): Promise<DesignProfile> {
+export async function extractFromUrl(
+  browser: BrandBrowser,
+  url: string
+): Promise<DesignProfile> {
   const target = normaliseSiteUrl(url)
-  const raw = await browser.evaluate<Omit<DesignProfile, 'source' | 'notes'> | undefined>(target, DESIGN_EXTRACTOR_SCRIPT)
+  const raw = await browser.evaluate<
+    Omit<DesignProfile, 'source' | 'notes'> | undefined
+  >(target, DESIGN_EXTRACTOR_SCRIPT)
   if (!raw) throw new Error('in-page extraction returned no data')
   const notes: string[] = []
-  if (!raw.colors?.primary) notes.push('No confident brand colour found — pick one that fits.')
+  if (!raw.colors?.primary)
+    notes.push('No confident brand colour found — pick one that fits.')
   return prune({
     colors: raw.colors ?? {},
-    fonts: { heading: primaryFont(raw.fonts?.heading), body: primaryFont(raw.fonts?.body) },
+    fonts: {
+      heading: primaryFont(raw.fonts?.heading),
+      body: primaryFont(raw.fonts?.body),
+    },
     structure: raw.structure ?? {},
     source: `url:${target}`,
     notes,
   })
 }
 
-type DtcgNode = { $value?: unknown; $type?: unknown; value?: unknown; type?: unknown } & Record<string, unknown>
+type DtcgNode = {
+  $value?: unknown
+  $type?: unknown
+  value?: unknown
+  type?: unknown
+} & Record<string, unknown>
 type Token = { path: string[]; type: string; value: string }
 
 function collectTokens(node: DtcgNode, path: string[], out: Token[]): void {
@@ -182,24 +208,35 @@ function collectTokens(node: DtcgNode, path: string[], out: Token[]): void {
   const type = node.$type ?? node.type
   if (value !== undefined) {
     let flat: string | undefined
-    if (typeof value === 'string' || typeof value === 'number') flat = String(value)
-    else if (Array.isArray(value) && value.every((v) => typeof v === 'string')) flat = value.join(', ')
+    if (typeof value === 'string' || typeof value === 'number')
+      flat = String(value)
+    else if (Array.isArray(value) && value.every((v) => typeof v === 'string'))
+      flat = value.join(', ')
     if (flat !== undefined) {
-      out.push({ path, type: typeof type === 'string' ? type : '', value: flat })
+      out.push({
+        path,
+        type: typeof type === 'string' ? type : '',
+        value: flat,
+      })
       return
     }
   }
   for (const [k, v] of Object.entries(node)) {
     if (k.startsWith('$')) continue
-    if (v && typeof v === 'object') collectTokens(v as DtcgNode, [...path, k], out)
+    if (v && typeof v === 'object')
+      collectTokens(v as DtcgNode, [...path, k], out)
   }
 }
 
 const looksLikeColor = (t: Token): boolean =>
-  t.type === 'color' || /^#([0-9a-f]{3,8})$/i.test(t.value.trim()) || /^(rgb|hsl)a?\(/i.test(t.value)
+  t.type === 'color' ||
+  /^#([0-9a-f]{3,8})$/i.test(t.value.trim()) ||
+  /^(rgb|hsl)a?\(/i.test(t.value)
 
 const looksLikeFont = (t: Token): boolean =>
-  t.type === 'fontFamily' || t.type === 'fontFamilies' || /font.?famil/i.test(t.path.join('.'))
+  t.type === 'fontFamily' ||
+  t.type === 'fontFamilies' ||
+  /font.?famil/i.test(t.path.join('.'))
 
 const key = (p: string[]) => p.join('.').toLowerCase()
 
@@ -227,7 +264,11 @@ function pickColors(pool: Token[]): DesignProfile['colors'] {
   }
   for (const [role, , fallback] of COLOR_ROLES) {
     if (colors[role] || !fallback) continue
-    const hit = pool.find((t) => !used.has(t.value) && !COLOR_ROLES.some(([, hints]) => hints.test(key(t.path))))
+    const hit = pool.find(
+      (t) =>
+        !used.has(t.value) &&
+        !COLOR_ROLES.some(([, hints]) => hints.test(key(t.path)))
+    )
     if (hit) {
       colors[role] = hit.value
       used.add(hit.value)
@@ -237,13 +278,17 @@ function pickColors(pool: Token[]): DesignProfile['colors'] {
 }
 
 /** Reduces a W3C design-tokens (DTCG) document to a DesignProfile, matching roles by token-name hints. */
-export function extractFromTokens(json: unknown, source: string): DesignProfile {
+export function extractFromTokens(
+  json: unknown,
+  source: string
+): DesignProfile {
   const tokens: Token[] = []
   collectTokens(json as DtcgNode, [], tokens)
   const colors = tokens.filter(looksLikeColor)
   const fonts = tokens.filter(looksLikeFont)
   const notes: string[] = []
-  if (colors.length === 0) notes.push('No colour tokens found — inferring nothing.')
+  if (colors.length === 0)
+    notes.push('No colour tokens found — inferring nothing.')
   return prune({
     colors: pickColors(colors),
     fonts: {
@@ -258,18 +303,29 @@ export function extractFromTokens(json: unknown, source: string): DesignProfile 
 
 /** Reads and reduces a DTCG tokens.json file. */
 export function extractFromTokensFile(filePath: string): DesignProfile {
-  return extractFromTokens(JSON.parse(readFileSync(filePath, 'utf8')), `file:${filePath}`)
+  return extractFromTokens(
+    JSON.parse(readFileSync(filePath, 'utf8')),
+    `file:${filePath}`
+  )
 }
 
 const HEX = /^#[0-9a-fA-F]{6}$|^#[0-9a-fA-F]{3}$/
-const hex = (value: string | undefined) => (value && HEX.test(value.trim()) ? value.trim() : undefined)
+const hex = (value: string | undefined) =>
+  value && HEX.test(value.trim()) ? value.trim() : undefined
 
 /** The `composeTheme` input a profile implies: its hex colours, fonts, page and ink over the given preset. */
-export function designProfileToThemeInput(profile: DesignProfile, preset?: string): ThemeInput {
+export function designProfileToThemeInput(
+  profile: DesignProfile,
+  preset?: string
+): ThemeInput {
   const { colors, fonts } = profile
   return {
     ...(preset ? { preset } : {}),
-    colors: { primary: hex(colors.primary), secondary: hex(colors.secondary), accent: hex(colors.accent) },
+    colors: {
+      primary: hex(colors.primary),
+      secondary: hex(colors.secondary),
+      accent: hex(colors.accent),
+    },
     fonts: { heading: fonts.heading, body: fonts.body },
     ...(hex(colors.background) ? { page: hex(colors.background) } : {}),
     ...(hex(colors.text) ? { ink: hex(colors.text) } : {}),

@@ -455,15 +455,31 @@ export const revokeAuthUserApiKey = async (
     model: 'apikey',
     where: [{ field: 'id', value: keyId }],
   })
+  if (!key) {
+    const options = pluginOptions(ctx, 'api-key')
+    const configs = Array.isArray(options) ? options : [options]
+    if (configs.some((c: any) => c?.storage === 'secondary-storage')) {
+      // Such a key has no database row to find or check the owner of.
+      throw new NotImplementedError(
+        'API keys kept only in secondary storage cannot be revoked here'
+      )
+    }
+  }
   if (!key || key.referenceId !== userId) {
     throw new NotFoundError('API key not found')
   }
-  // Disable it through the plugin first, so a copy cached in secondary storage
-  // stops verifying at once rather than when its TTL runs out; then remove the row.
+  // Disable it through the plugin first (under the key's own configuration), so
+  // a copy cached in secondary storage stops verifying at once rather than when
+  // its TTL runs out; then remove the row.
   const instance = await auth!()
   await callAuthApi(() =>
     (instance.api as any).updateApiKey({
-      body: { keyId, userId, enabled: false },
+      body: {
+        keyId,
+        userId,
+        enabled: false,
+        ...(key.configId ? { configId: key.configId } : {}),
+      },
     })
   )
   await ctx.adapter.delete({
