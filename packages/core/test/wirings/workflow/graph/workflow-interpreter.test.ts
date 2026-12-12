@@ -1069,6 +1069,23 @@ describe('a destructured name reads exactly what the body reads', () => {
     await same('destructureParam', { orderId: 'o2', notify: { to: 't@x' } })
   })
 
+  test("a destructured input parameter's guard names the value as V8 does", async () => {
+    const run = (data: unknown) =>
+      runCompiledWorkflow(
+        graphs.destructureParam,
+        data,
+        recordingWire().wire
+      ).catch((e: Error) => `${e.name}: ${e.message}`)
+    assert.equal(
+      await run(undefined),
+      "TypeError: Cannot destructure property 'orderId' of 'undefined' as it is undefined."
+    )
+    assert.equal(
+      await run(null),
+      "TypeError: Cannot destructure property 'orderId' of 'object null' as it is null."
+    )
+  })
+
   test('runIdAndName', async () => {
     const r = await same('runIdAndName', { to: 'a@x' })
     assert.deepEqual((r as any).result, {

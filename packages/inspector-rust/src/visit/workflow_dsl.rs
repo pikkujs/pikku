@@ -106,6 +106,30 @@ fn is_identifier_name(k: &str) -> bool {
         && k.chars().enumerate().all(|(i, ch)| ch.is_ascii_alphabetic() || ch == '_' || ch == '$' || (i > 0 && ch.is_ascii_digit()))
 }
 
+/// The property a binding element reads, or "" for a computed key (Go
+/// `patternKey`).
+fn pattern_key(el: P<Node>) -> String {
+    let key = el.as_binding_element().property_name().unwrap_or_else(|| el.name().unwrap());
+    if ast::is_identifier(key) || ast::is_string_literal(key) { key.text().to_string() } else { String::new() }
+}
+
+/// `s` escaped for a single-quoted JavaScript string (Go `escapeSingleQuoted`).
+fn escape_single_quoted(s: &str) -> String {
+    let mut out = String::new();
+    for ch in s.chars() {
+        match ch {
+            '\\' => out.push_str("\\\\"),
+            '\'' => out.push_str("\\'"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\u{2028}' => out.push_str("\\u2028"),
+            '\u{2029}' => out.push_str("\\u2029"),
+            c => out.push(c),
+        }
+    }
+    out
+}
+
 fn first_pattern_prop(pattern: P<Node>) -> Option<String> {
     let first = *pattern.elements().first()?;
     let prop = first.as_binding_element().property_name().unwrap_or_else(|| first.name().unwrap());
@@ -115,14 +139,20 @@ fn first_pattern_prop(pattern: P<Node>) -> Option<String> {
 /// The legacy source text of an alias path: the input's label or the step
 /// result's key, and the path it reads (Go `getSourceTextOfTree`).
 fn source_text_of_tree(obj: &Alias, label: &str) -> String {
-    let mut text = if obj.root == "step" { obj.key.clone() } else { label.to_string() };
+    let mut text = if obj.root == "step" {
+        obj.key.clone()
+    } else if label.is_empty() {
+        "data".to_string()
+    } else {
+        label.to_string()
+    };
     for p in &obj.path {
         let Js::Str(k) = p else { continue };
         if is_identifier_name(k) {
             text.push('.');
             text.push_str(k);
         } else {
-            text.push_str(&format!("['{k}']"));
+            text.push_str(&format!("['{}']", escape_single_quoted(k)));
         }
     }
     text
@@ -136,12 +166,26 @@ fn source_text_of_tree(obj: &Alias, label: &str) -> String {
 fn destructure_guard_arm(pattern: P<Node>, obj: &Alias, label: &str, prop: &str) -> JsObj {
     let first = first_pattern_prop(pattern);
     let s = |t: String| Js::from(t.as_str());
+    // `of` names the object: the source's name for it, or, for the input
+    // parameter's own pattern (label ""), V8's description of the value.
+    let of = |head: String| -> Vec<Js> {
+        if !label.is_empty() {
+            return vec![Js::from(format!("{head}{label}' as it is ").as_str()), obj.tree(), Js::from(".")];
+        }
+        let describe = Js::Arr(vec![
+            Js::from("?:"),
+            Js::Arr(vec![Js::from("==="), obj.tree(), Js::Null]),
+            Js::from("object null"),
+            Js::from("undefined"),
+        ]);
+        vec![Js::from(head.as_str()), describe, Js::from("' as it is "), obj.tree(), Js::from(".")]
+    };
     let mut parts = vec![Js::from("tpl")];
     match (prop.is_empty(), first) {
-        (true, Some(first)) => parts.extend([s(format!("Cannot destructure property '{first}' of '{label}' as it is ")), obj.tree(), Js::from(".")]),
-        (true, None) => parts.extend([s(format!("Cannot destructure '{label}' as it is ")), obj.tree(), Js::from(".")]),
+        (true, Some(first)) => parts.extend(of(format!("Cannot destructure property '{first}' of '"))),
+        (true, None) => parts.extend(of("Cannot destructure '".to_string())),
         (false, Some(first)) => parts.extend([Js::from("Cannot read properties of "), obj.tree(), s(format!(" (reading '{first}')"))]),
-        (false, None) if obj.path.len() == 1 => parts.extend([s(format!("Cannot destructure property '{prop}' of '{label}' as it is ")), obj.tree(), Js::from(".")]),
+        (false, None) if obj.path.len() == 1 => parts.extend(of(format!("Cannot destructure property '{prop}' of '"))),
         (false, None) => parts.extend([Js::from("Cannot read properties of "), obj.tree(), Js::from("")]),
     }
     let fail = jo!("type" => "fail", "errorName" => "TypeError", "messageExpr" => Js::Arr(parts));
@@ -325,7 +369,7 @@ impl Context<'_> {
             arrow,
         };
         let input_guard = input_pattern.and_then(|pattern| {
-            ctx.bind_pattern(params[1], pattern, Alias { root: "data", key: String::new(), path: vec![] }, "input")
+            ctx.bind_pattern(params[1], pattern, Alias { root: "data", key: String::new(), path: vec![] }, "")
         });
         let mut pe = validate_no_disallowed_patterns(body);
         pe.extend(validate_strict_constructs(body));
@@ -1097,6 +1141,12 @@ impl Dsl<'_, '_> {
         let init = init.map(strip);
         let call = awaited_call(init);
         if let Some(i) = init.filter(|i| ast::is_identifier(*i)) {
+            if self.is_input_param_node(i) && self.input_reassigned() {
+                self.refuse_pattern(name);
+                let param = i.text();
+                self.add_error(format!("The destructuring '{text}' reads the input parameter '{param}', which this workflow also assigns to. A destructured name reads the field wherever it is used, so it would not follow the new value. Destructure the value you assign instead (`const {{ a }} = await workflow.do(...)`), or stop reassigning '{param}'."));
+                return None;
+            }
             if self.is_input_param_node(i) {
                 return self.bind_pattern(decl, name, Alias { root: "data", key: String::new(), path: vec![] }, i.text());
             }
@@ -1143,6 +1193,49 @@ impl Dsl<'_, '_> {
 
     /// `id` is the workflow's input parameter itself, not a name that shadows
     /// it (Go `isInputParamNode`).
+    /// The body assigns to the input parameter somewhere, with =, a compound
+    /// assignment, ++ or -- (Go `inputReassigned`).
+    fn input_reassigned(&mut self) -> bool {
+        let params = self.arrow.parameters();
+        if params.len() < 2 || !params[1].name().is_some_and(ast::is_identifier) {
+            return false;
+        }
+        let param = params[1];
+        fn visit(d: &mut Dsl<'_, '_>, n: P<Node>, param: P<Node>, found: &mut bool) {
+            if *found {
+                return;
+            }
+            let mut is_input = |x: P<Node>| {
+                let x = strip(x);
+                ast::is_identifier(x) && d.decl_of(x) == Some(param)
+            };
+            let hit = if ast::is_binary_expression(n) {
+                let be = n.as_binary_expression();
+                ast::is_assignment_operator(be.operator_token().kind()) && is_input(be.left())
+            } else if ast::is_prefix_unary_expression(n) {
+                let pu = n.as_prefix_unary_expression();
+                matches!(pu.operator(), Kind::PlusPlusToken | Kind::MinusMinusToken) && is_input(pu.operand())
+            } else if ast::is_postfix_unary_expression(n) {
+                let pu = n.as_postfix_unary_expression();
+                matches!(pu.operator(), Kind::PlusPlusToken | Kind::MinusMinusToken) && is_input(pu.operand())
+            } else {
+                false
+            };
+            if hit {
+                *found = true;
+                return;
+            }
+            n.for_each_child(&mut |ch| {
+                visit(d, ch, param, found);
+                false
+            });
+        }
+        let mut found = false;
+        let body = self.arrow.body().unwrap();
+        visit(self, body, param, &mut found);
+        found
+    }
+
     fn is_input_param_node(&mut self, id: P<Node>) -> bool {
         let params = self.arrow.parameters();
         params.len() >= 2 && self.decl_of(id) == Some(params[1])
@@ -1175,6 +1268,11 @@ impl Dsl<'_, '_> {
                     self.add_error(format!("The destructuring '{text}' uses the computed key '{}'. Destructure by a fixed property name, or read the value by index (e.g. `data[key]`).", node_text(prop)));
                     return false;
                 }
+            }
+            let key = pattern_key(el);
+            if matches!(key.as_str(), "__proto__" | "constructor" | "prototype") {
+                self.add_error(format!("The destructuring '{text}' reads '{key}', which reaches the prototype and is not allowed in DSL workflows. Destructure the value's own fields."));
+                return false;
             }
             if is_workflow_wire_identifier(el_name) {
                 self.add_error(format!("The destructuring '{text}' binds '{0}', the name a DSL body calls its steps on. Bind the field to another name (`{{ {0}: other }}`).", el_name.text()));

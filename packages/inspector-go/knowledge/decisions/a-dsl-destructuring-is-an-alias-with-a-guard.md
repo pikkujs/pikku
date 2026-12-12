@@ -31,7 +31,9 @@ destructuring also emits one `branch`: an arm per object of the pattern, in
 the order JavaScript reads them, `if (obj == null) throw new TypeError(...)`
 with V8's message (`Cannot destructure property 'a' of 'data' as it is
 undefined.`, `'(intermediate value)'` for a step result, `Cannot read
-properties of null (reading 'id')` for a nested object). For a step result it
+properties of null (reading 'id')` for a nested object). For the input
+parameter's own pattern, where V8 names the value, not a variable, the label
+is chosen at run time: `'object null'` or `'undefined'`. For a step result it
 follows the step (`trailing`, drained by `extractCheckedAll`). graph-to-dsl
 prints it as the `if`/`throw` it is, which compiles back to the same nodes.
 
@@ -41,8 +43,11 @@ it), a rest element, an array pattern (except the existing
 `const [a, b] = await Promise.all([...])`), `let`/`var` destructuring (an
 alias is read-only), a computed key, binding `workflow` or `scenario` (step
 calls are recognised by that name), destructuring any other value (a
-property path, `workflow`, a waitFor/approval/Promise.all result), assigning
-to a destructured name, and destructuring inside a parallel body (its one
+property path, `workflow`, a waitFor/approval/Promise.all result), a
+`__proto__`, `constructor` or `prototype` key (core refuses those reads),
+destructuring the input parameter when the body assigns to it anywhere (an
+alias of `data` would not follow the new value), assigning to a destructured
+name, and destructuring inside a parallel body (its one
 result binds to one name).
 
 `workflow.runId` and `workflow.name` (`scenario.*` in a scenario) compile to

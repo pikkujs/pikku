@@ -56,7 +56,7 @@ export const wf = pikkuWorkflowFunc(async ({}: any, { a, nested: { b } }: any, {
   await workflow.do('one', 'one', { a, b })
 })
 `, "wf", []string{
-		`"steps":[{"type":"branch","branches":[{"condition":{"type":"simple","expression":"input == null"},"conditionExpr":["==",["data"],null]`,
+		`"steps":[{"type":"branch","branches":[{"condition":{"type":"simple","expression":"data == null"},"conditionExpr":["==",["data"],null],"steps":[{"type":"fail","errorName":"TypeError","messageExpr":["tpl","Cannot destructure property 'a' of '",["?:",["===",["data"],null],"object null","undefined"],"' as it is ",["data"],"."]}]}`,
 		`"inputExpr":["obj",["a",["data","a"]],["b",["data","nested","b"]]]`,
 	})
 }
@@ -150,4 +150,35 @@ func TestDSLDestructuringRefusals(t *testing.T) {
 		"The destructuring '{ workflow }: any' binds 'workflow', the name a DSL body calls its steps on.")
 	expectRefusal(t, head+"  if (data.go) {\n    const { workflow } = data\n    await workflow.do('x', 'x', {})\n  }\n})\n",
 		"The destructuring 'const { workflow } = data' binds 'workflow'")
+}
+
+func TestDSLDestructuringReassignedInputAndPrototypeKeys(t *testing.T) {
+	head := "export const wf = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {\n"
+	reassigned := "The destructuring 'const { a } = data' reads the input parameter 'data', which this workflow also assigns to."
+	for _, tc := range []struct{ body, want string }{
+		{"  data = await workflow.do('s0', 'f', {})\n  const { a } = data\n  await workflow.do('s', 'f', { a })\n", reassigned},
+		{"  if (data.go) {\n    data = await workflow.do('s0', 'f', {})\n  }\n  const { a } = data\n  await workflow.do('s', 'f', { a })\n", reassigned},
+		{"  const { a } = data\n  await workflow.do('s', 'f', { a })\n  data = await workflow.do('s0', 'f', {})\n", reassigned},
+		{"  const { constructor } = data\n  await workflow.do('s', 'f', { c: constructor })\n",
+			"The destructuring 'const { constructor } = data' reads 'constructor', which reaches the prototype and is not allowed in DSL workflows."},
+		{"  const { a: { __proto__: p } } = data\n  await workflow.do('s', 'f', { p })\n", "reads '__proto__', which reaches the prototype"},
+		{"  const { prototype: q } = await workflow.do('s0', 'f', {})\n  await workflow.do('s', 'f', { q })\n", "reads 'prototype', which reaches the prototype"},
+	} {
+		expectRefusal(t, head+tc.body+"})\n", tc.want)
+	}
+	expectRefusal(t, "export const wf = pikkuWorkflowFunc(async ({}: any, { constructor: c }: any, { workflow }: any) => {\n  await workflow.do('s', 'f', { c })\n})\n",
+		"reads 'constructor', which reaches the prototype")
+	expectMeta(t, `
+export const wf = pikkuWorkflowFunc(async ({}: any, { "it's": a, 'line\nbreak': { b } }: any, { workflow }: any) => {
+  await workflow.do('s', 'f', { a, b })
+})
+`, "wf", []string{
+		`"expression":"data['line\\nbreak'] == null"`,
+		`["data","line\nbreak","b"]`,
+	})
+	expectMeta(t, `
+export const wf = pikkuWorkflowFunc(async ({}: any, { o: { "it's": { c } } }: any, { workflow }: any) => {
+  await workflow.do('s', 'f', { c })
+})
+`, "wf", []string{`"expression":"data.o['it\\'s'] == null"`})
 }
