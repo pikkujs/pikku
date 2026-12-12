@@ -2,6 +2,7 @@ import {
   runPikkuFunc,
   runPikkuFuncWithBody,
 } from '../../function/function-runner.js'
+import { RUN_ENDED } from './graph/graph-walker.js'
 import { runCompiledWorkflow } from './graph/workflow-interpreter.js'
 import { runTraceWire } from './workflow-run-trace.js'
 import { assertRunSessionStore } from './workflow-graph-session.js'
@@ -26,7 +27,7 @@ import type {
   WorkflowStatus,
 } from './workflow.types.js'
 
-export interface DslPassDeps {
+export interface RunPassDeps {
   workflowWire: (addonNamespace: string | null) => PikkuWorkflowWire
   extension: WorkflowRunExtension | undefined
   updateRunStatus: (
@@ -44,45 +45,17 @@ export interface DslPassDeps {
 const runsFromGraph = (workflowMeta: RunLifecycleContext['workflowMeta']) =>
   workflowMeta?.source === 'dsl' && !!workflowMeta.nodes
 
-export const runDslWorkflowPass = async (
-  deps: DslPassDeps,
-  run: WorkflowRun,
-  workflowMeta: RunLifecycleContext['workflowMeta'],
-  workflow: RunLifecycleContext['workflow'],
-  pkgName: string | null
-): Promise<void> => {
-  const runId = run.id
-  const addonNs = run.workflow.includes(':')
-    ? run.workflow.substring(0, run.workflow.indexOf(':'))
-    : null
-  const workflowWire = deps.workflowWire(addonNs)
-  workflowWire.pikkuUserId = run.wire?.pikkuUserId
-  assertRunSessionStore(run.wire?.pikkuUserId)
-  const wire: PikkuRawWire = {
-    ...runTraceWire(run.wire?.traceparent),
-    workflow: workflowWire,
-    pikkuUserId: run.wire?.pikkuUserId,
-  }
-  deps.extension?.decorateRunWire(wire, {
-    runId,
-    workflowMeta,
-    workflowWire,
-  })
+/** What a pass runs once its wire is built: the workflow's body, or a graph's walker. */
+export type PassBody = (wire: PikkuRawWire) => Promise<unknown>
 
-  const lifecycle: RunLifecycleContext = {
-    runId,
-    run,
-    workflowMeta,
-    workflow,
-    wire,
-    packageName: pkgName,
-  }
-
-  let outcome: 'completed' | 'failed' | 'interrupted' = 'completed'
-  let failure: any
-  try {
-    await deps.extension?.onBeforeRunFunc(lifecycle)
-
+/** The body of a DSL workflow: its function, or its compiled graph where it has one. */
+export const dslPassBody =
+  (
+    run: WorkflowRun,
+    workflowMeta: RunLifecycleContext['workflowMeta'],
+    pkgName: string | null
+  ): PassBody =>
+  async (wire) => {
     const args = [
       'workflow',
       workflowMeta.name,
@@ -95,13 +68,63 @@ export const runDslWorkflowPass = async (
         packageName: pkgName ?? undefined,
       },
     ] as const
-    const result = runsFromGraph(workflowMeta)
-      ? await runPikkuFuncWithBody(
+    return runsFromGraph(workflowMeta)
+      ? runPikkuFuncWithBody(
           (_services, data, funcWire) =>
             runCompiledWorkflow(workflowMeta, data, funcWire.workflow, pkgName),
           ...args
         )
-      : await runPikkuFunc(...args)
+      : runPikkuFunc(...args)
+  }
+
+/**
+ * One pass over a run: builds its wire, runs `body`, and settles how it ended.
+ * A graph has no function behind it, so it passes no `workflow` and no
+ * extension hooks run.
+ */
+export const runWorkflowPass = async (
+  deps: RunPassDeps,
+  run: WorkflowRun,
+  workflowMeta: RunLifecycleContext['workflowMeta'],
+  workflow: RunLifecycleContext['workflow'] | undefined,
+  pkgName: string | null,
+  body: PassBody
+): Promise<void> => {
+  const runId = run.id
+  const addonNs = run.workflow.includes(':')
+    ? run.workflow.substring(0, run.workflow.indexOf(':'))
+    : null
+  const workflowWire = deps.workflowWire(addonNs)
+  workflowWire.pikkuUserId = run.wire?.pikkuUserId
+  if (workflow) assertRunSessionStore(run.wire?.pikkuUserId)
+  const wire: PikkuRawWire = {
+    ...runTraceWire(run.wire?.traceparent),
+    workflow: workflowWire,
+    pikkuUserId: run.wire?.pikkuUserId,
+  }
+  const extension = workflow ? deps.extension : undefined
+  extension?.decorateRunWire(wire, {
+    runId,
+    workflowMeta,
+    workflowWire,
+  })
+
+  const lifecycle: RunLifecycleContext | undefined = workflow && {
+    runId,
+    run,
+    workflowMeta,
+    workflow,
+    wire,
+    packageName: pkgName,
+  }
+
+  let outcome: 'completed' | 'failed' | 'interrupted' = 'completed'
+  let failure: any
+  try {
+    if (extension && lifecycle) await extension.onBeforeRunFunc(lifecycle)
+
+    const result = await body(wire)
+    if (result === RUN_ENDED) return
 
     // The run has been in the hands of its steps, and an inline one never went
     // back through the queue, so what it was told is only known by rereading.
@@ -139,7 +162,7 @@ export const runDslWorkflowPass = async (
         await deps.updateRunStatus('suspended', undefined, {
           message: error.message || 'Workflow suspended',
           stack: '',
-          code: 'WORKFLOW_SUSPENDED',
+          code: error.code ?? 'WORKFLOW_SUSPENDED',
         })
       }
       throw error
@@ -150,6 +173,8 @@ export const runDslWorkflowPass = async (
     if ((await deps.failOrUnwind(error)) === 'unwinding') return
     throw error
   } finally {
-    await deps.extension?.onAfterRunFunc(lifecycle, outcome, failure)
+    if (extension && lifecycle) {
+      await extension.onAfterRunFunc(lifecycle, outcome, failure)
+    }
   }
 }

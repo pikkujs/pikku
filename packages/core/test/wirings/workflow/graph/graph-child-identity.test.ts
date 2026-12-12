@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { pikkuState, resetPikkuState } from '../../../../src/pikku-state.js'
 import { InMemoryWorkflowService } from '../../../../src/wirings/workflow/in-memory-workflow-service.js'
 import type { WorkflowRuntimeMeta } from '../../../../src/wirings/workflow/workflow.types.js'
-import { startInline } from './graph-test-harness.js'
+import { startInline, onEachEngine } from './graph-test-harness.js'
 
 const meta: WorkflowRuntimeMeta = {
   name: 'parentGraph',
@@ -36,7 +36,7 @@ const capturingService = () => {
   return { ws, wires }
 }
 
-describe('a graph child run stays with the user', () => {
+onEachEngine('a graph child run stays with the user', () => {
   beforeEach(() => {
     resetPikkuState()
     pikkuState(null, 'package', 'singletonServices', {

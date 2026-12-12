@@ -6,14 +6,10 @@ import {
 } from '../workflow-errors.js'
 import { runInlineRetryLoop } from '../workflow-step-retry.js'
 import { invokeStepRpc } from '../workflow-step-invoke.js'
-import {
-  DEFAULT_STEP_RETRIES,
-  NO_COMPENSATE_STATE_PREFIX,
-  isRunStopped,
-} from '../workflow-constants.js'
+import { DEFAULT_STEP_RETRIES, isRunStopped } from '../workflow-constants.js'
 import { childRunFailure } from '../workflow-compensation.js'
 import { runningStepLease } from '../workflow-step-lease.js'
-import { RECOVERING_FROM_STATE_PREFIX } from './graph-node-wire.js'
+import { prepareFire } from './graph-fire.js'
 import { pikkuState } from '../../../pikku-state.js'
 import type {
   StepState,
@@ -33,15 +29,14 @@ import {
   remapStepNamesToNodeIds,
   splitFailures,
   validateGraphReferences,
-  type GraphFireInstruction,
 } from './graph-plan.js'
 import {
   IGNORED_REFS,
-  forEachSource,
   resolveForEachItems,
   resolveSerializedInput,
   extractReferencedNodeIds,
 } from './graph-input.js'
+import { createGraphResultReader } from './graph-reader.js'
 
 function getWorkflowMeta(name: string): WorkflowRuntimeMeta | undefined {
   const rootMeta = pikkuState(null, 'workflows', 'meta')
@@ -60,93 +55,6 @@ function getWorkflowMeta(name: string): WorkflowRuntimeMeta | undefined {
   }
 
   return undefined
-}
-
-interface GraphResultReader {
-  /** Per-item source arrays, keyed by fanned node id, for every ready fanout. */
-  fanoutItems: Record<string, unknown[]>
-  fanoutWidths: Record<string, number>
-  /** Reads node results, aggregating a fanned node into its ordered item array. */
-  read: (nodeIds: string[]) => Promise<Record<string, any>>
-}
-
-async function createGraphResultReader(
-  workflowService: PikkuWorkflowService,
-  runId: string,
-  graphName: string,
-  nodes: Record<string, any>,
-  triggerInput: any,
-  instances: Array<{ stepName: string; status: string }>
-): Promise<GraphResultReader> {
-  const succeeded = new Set(
-    instances.filter((i) => i.status === 'succeeded').map((i) => i.stepName)
-  )
-  const fanoutItems: Record<string, unknown[]> = {}
-  const fanoutWidths: Record<string, number> = {}
-  const resultCache = new Map<string, any>()
-  const resolving = new Set<string>()
-
-  const readResult = async (nodeId: string): Promise<any> => {
-    if (nodeId === 'trigger') return triggerInput
-    if (resultCache.has(nodeId)) return resultCache.get(nodeId)
-    if (resolving.has(nodeId)) return undefined
-    resolving.add(nodeId)
-    try {
-      let value: any
-      if (nodes[nodeId]?.forEach) {
-        const items = await readFanoutItems(nodeId)
-        if (items === undefined) return undefined
-        const keys = items.map((_, index) => fanoutInstanceKey(nodeId, index))
-        if (keys.some((key) => !succeeded.has(key))) return undefined
-        const fetched = keys.length
-          ? await workflowService.getNodeResults(runId, keys)
-          : {}
-        value = keys.map((key) => fetched[key])
-      } else {
-        if (!succeeded.has(nodeId)) return undefined
-        const fetched = await workflowService.getNodeResults(runId, [nodeId])
-        value = fetched[nodeId]
-      }
-      resultCache.set(nodeId, value)
-      return value
-    } finally {
-      resolving.delete(nodeId)
-    }
-  }
-
-  const readFanoutItems = async (
-    nodeId: string
-  ): Promise<unknown[] | undefined> => {
-    if (fanoutItems[nodeId]) return fanoutItems[nodeId]
-    const node = nodes[nodeId]
-    const source = forEachSource(node)
-    if (!source) return undefined
-    const sourceValue = await readResult(source.$ref)
-    if (sourceValue === undefined) return undefined
-    const items = resolveForEachItems(graphName, nodeId, node, {
-      [source.$ref]: sourceValue,
-    })
-    fanoutItems[nodeId] = items
-    fanoutWidths[nodeId] = items.length
-    return items
-  }
-
-  for (const nodeId of Object.keys(nodes)) {
-    if (nodes[nodeId]?.forEach) await readFanoutItems(nodeId)
-  }
-
-  return {
-    fanoutItems,
-    fanoutWidths,
-    read: async (nodeIds: string[]) => {
-      const results: Record<string, any> = {}
-      for (const nodeId of nodeIds) {
-        const value = await readResult(nodeId)
-        if (value !== undefined) results[nodeId] = value
-      }
-      return results
-    },
-  }
 }
 
 async function failGraphRun(
@@ -187,42 +95,6 @@ async function failGraphRunWith(
     code: 'GRAPH_NODE_FAILED',
   })
   if (run) await workflowService.notifyChildWorkflowFailed(run, error)
-}
-
-async function prepareFire(
-  workflowService: PikkuWorkflowService,
-  runId: string,
-  fire: GraphFireInstruction,
-  node: { compensate?: unknown }
-): Promise<void> {
-  if (node.compensate === false) {
-    await workflowService.updateRunState(
-      runId,
-      `${NO_COMPENSATE_STATE_PREFIX}${fire.instanceKey}`,
-      true
-    )
-  }
-  const from = fire.recoveringFrom
-  if (!from) {
-    await workflowService.updateRunState(
-      runId,
-      `${RECOVERING_FROM_STATE_PREFIX}${fire.instanceKey}`,
-      null
-    )
-    return
-  }
-  const steps = await workflowService.getRunSteps(runId)
-  const failed = steps.find((step) => step.stepName === from.stepName)
-  await workflowService.updateRunState(
-    runId,
-    `${RECOVERING_FROM_STATE_PREFIX}${fire.instanceKey}`,
-    { ...from, error: failed?.error ?? { message: 'step failed' } }
-  )
-  await workflowService.updateRunState(
-    runId,
-    `${NO_COMPENSATE_STATE_PREFIX}${from.stepName}`,
-    true
-  )
 }
 
 const graphStepOptions = (nodeConfig?: {
@@ -302,8 +174,7 @@ export async function continueGraph(
   const instances = await workflowService.getStepInstances(runId)
   const triggerInput = currentRun?.input
   const reader = await createGraphResultReader(
-    workflowService,
-    runId,
+    (keys) => workflowService.getNodeResults(runId, keys),
     graphName,
     nodes,
     triggerInput,
@@ -542,8 +413,7 @@ async function continueGraphInline(
 
     const instances = await workflowService.getStepInstances(runId)
     const reader = await createGraphResultReader(
-      workflowService,
-      runId,
+      (keys) => workflowService.getNodeResults(runId, keys),
       graphName,
       nodes,
       triggerInput,

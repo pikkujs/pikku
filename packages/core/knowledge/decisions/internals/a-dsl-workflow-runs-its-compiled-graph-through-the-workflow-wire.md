@@ -1,7 +1,7 @@
 ---
 type: decision
 title: A DSL workflow runs its compiled graph through the workflow wire
-description: runDslWorkflowPass runs runCompiledWorkflow in place of the TypeScript body; the interpreter only decides which workflow.do/sleep/suspend/milestone calls happen, so memoisation, queued steps, child runs and leases are unchanged
+description: runWorkflowPass runs runCompiledWorkflow in place of the TypeScript body; the interpreter only decides which workflow.do/sleep/suspend/milestone calls happen, so memoisation, queued steps, child runs and leases are unchanged
 tags: workflow
 ---
 
@@ -10,7 +10,7 @@ tags: workflow
 Decided 2026-12-11 (DEV-258). The goal is one execution model: the runtime
 runs compiled graphs and knows nothing of how a workflow was written.
 
-`runDslWorkflowPass` calls `runPikkuFuncWithBody` with
+`runWorkflowPass` (with `dslPassBody`) calls `runPikkuFuncWithBody` with
 `runCompiledWorkflow` (`graph/workflow-interpreter.ts`) as the body, so the
 session, permissions, middleware and input schema still apply exactly as for
 `runPikkuFunc`. The interpreter walks the compiled nodes and makes the same

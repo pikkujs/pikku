@@ -1,10 +1,12 @@
 import { beforeEach, describe, test } from 'node:test'
+import { onEachEngine } from './graph-test-harness.js'
 import assert from 'node:assert/strict'
 
 import {
   QueuedWorkflowHarness,
   type Handler,
 } from '../../../support/queued-workflow-harness.js'
+import { DEFAULT_STEP_RETRIES } from '../../../../src/wirings/workflow/workflow-constants.js'
 import { RPCNotFoundError } from '../../../../src/wirings/rpc/rpc-runner.js'
 import { InMemoryWorkflowService } from '../../../../src/wirings/workflow/in-memory-workflow-service.js'
 
@@ -41,7 +43,7 @@ beforeEach(() => {
   h = new QueuedWorkflowHarness(new InMemoryWorkflowService())
 })
 
-describe('retries on an inline graph node', () => {
+onEachEngine('retries on an inline graph node', (engine) => {
   test('a node runs again until it succeeds, and the graph carries on', async () => {
     register('flaky', failing(2))
     register('next', h.ok())
@@ -67,12 +69,15 @@ describe('retries on an inline graph node', () => {
     assert.equal(calls('broken'), 2)
   })
 
-  test('a node that declares no retries runs once', async () => {
+  test('a node that declares no retries gets the engine default (the runner runs it once)', async () => {
     register('broken', failing(Infinity))
     h.defineGraph('flow', 'broken', { broken: { retries: undefined } })
 
     assert.equal((await start('flow')).status, 'failed')
-    assert.equal(calls('broken'), 1)
+    assert.equal(
+      calls('broken'),
+      engine === 'runner' ? 1 : DEFAULT_STEP_RETRIES + 1
+    )
   })
 
   test('the delay is waited out between attempts', async () => {
