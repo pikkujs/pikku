@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, test } from 'node:test'
+import { onEachEngine } from './graph/graph-test-harness.js'
 import assert from 'node:assert/strict'
 
 import { InMemoryWorkflowService } from '../../../src/wirings/workflow/in-memory-workflow-service.js'
@@ -17,7 +18,7 @@ const seedSingletons = () =>
     queueService: { add: async () => 'job-1' },
   } as any)
 
-describe('a graph run starts at an entry node the graph declared', () => {
+onEachEngine('a graph run starts at an entry node the graph declared', () => {
   const meta = {
     name: 'payout',
     pikkuFuncId: 'payout',
@@ -73,7 +74,7 @@ describe('a graph run starts at an entry node the graph declared', () => {
   })
 })
 
-describe('a step runs the function the workflow dispatched it with', () => {
+onEachEngine('a step runs the function the workflow dispatched it with', () => {
   test('a queue message naming another function is rejected', async () => {
     seedSingletons()
     const ws = new InMemoryWorkflowService()
@@ -122,7 +123,7 @@ describe('a step runs the function the workflow dispatched it with', () => {
   })
 })
 
-describe('workflow run ownership', () => {
+onEachEngine('workflow run ownership', () => {
   test('a run started by a session is readable only by that session', () => {
     assert.throws(
       () =>

@@ -17,13 +17,14 @@ import {
   isOrchestratorJob,
   queuedHarness as harness,
   seedGraphMeta as seedMeta,
+  onEachEngine,
 } from './graph-test-harness.js'
 import type { QueuedHarness as Harness } from './graph-test-harness.js'
 
 const stepNames = async (ws: InMemoryWorkflowService, runId: string) =>
   (await ws.getStepInstances(runId)).map((i) => i.stepName).sort()
 
-describe('graph forEach fanout — durable queued path', () => {
+onEachEngine('graph forEach fanout — durable queued path', () => {
   test('every item gets its own queued step, and each one resolves $item', async () => {
     const seen: any[] = []
     const h = harness(async (rpcName, data) => {
@@ -460,7 +461,7 @@ const loseTheWorker = async (h: Harness, runId: string, stepName: string) => {
   step.leaseExpiresAt = new Date(0)
 }
 
-describe('a graph node whose worker died', () => {
+onEachEngine('a graph node whose worker died', () => {
   test('is dispatched again, with its input, once its lease has lapsed', async () => {
     const charged: any[] = []
     const h = harness(async (rpcName, data) => {
@@ -519,12 +520,10 @@ describe('a graph node whose worker died', () => {
     )
 
     const { runId } = await h.start('lapsedFanout', {})
-    h.onEnqueue(async (job) => {
-      if (job.data.stepName === 'handle[1]') {
-        h.onEnqueue(() => {})
-        await loseTheWorker(h, runId, 'handle[1]')
-      }
-    })
+    while (!h.jobs.some((job) => job.data.stepName === 'handle[1]')) {
+      assert.ok(await h.runNext(), 'handle[1] was never queued')
+    }
+    await loseTheWorker(h, runId, 'handle[1]')
     // `handle[0]` finishing sends the run back through the orchestrator, which
     // meets `handle[1]` lapsed and has to dispatch it again.
     await h.drain()

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 
 import { InMemoryWorkflowService } from '../../../../src/wirings/workflow/in-memory-workflow-service.js'
 import { pikkuState, resetPikkuState } from '../../../../src/pikku-state.js'
-import { startInline } from './graph-test-harness.js'
+import { startInline, onEachEngine } from './graph-test-harness.js'
 import type { CompensatingFor } from '../../../../src/wirings/workflow/dsl/workflow-dsl.types.js'
 
 type Handler = {
@@ -103,7 +103,7 @@ beforeEach(() => {
   contexts = []
 })
 
-describe('graph saga compensation', () => {
+onEachEngine('graph saga compensation', () => {
   test('a failing node unwinds the nodes that completed before it, newest first', async () => {
     register('a', undoable())
     register('b', undoable())
@@ -255,7 +255,7 @@ describe('graph saga compensation', () => {
   })
 })
 
-describe('graph recover', () => {
+onEachEngine('graph recover', () => {
   test('a failing node runs its recover node, with the error on graph.recoveringFrom', async () => {
     register('a', boom('payment down'))
     register('fallback', ok({ used: true }))

@@ -1,4 +1,5 @@
 import { beforeEach, describe, test } from 'node:test'
+import { onEachEngine } from './graph/graph-test-harness.js'
 import assert from 'node:assert/strict'
 
 import { InMemoryWorkflowService } from '../../../src/wirings/workflow/in-memory-workflow-service.js'
@@ -63,98 +64,101 @@ beforeEach(() => {
   seen = {}
 })
 
-describe('compensation end to end — declared on the function, run by the engine', () => {
-  test('a DSL workflow unwinds through the real rpc service', async () => {
-    declare(
-      'reserve',
-      async () => ({ hold: 'h1' }),
-      async () => {}
-    )
-    declare(
-      'charge',
-      async () => {
-        throw new Error('card declined')
-      },
-      async () => {}
-    )
-    pikkuState(null, 'workflows', 'meta')['checkout'] = {
-      name: 'checkout',
-      pikkuFuncId: 'checkout',
-      source: 'dsl',
-      graphHash: 'checkout-hash',
-    } as any
-    pikkuState(null, 'function', 'meta')['checkout'] = {
-      name: 'checkout',
-      sessionless: true,
-      permissions: [],
-    } as any
-    addWorkflow('checkout', {
-      func: async (_s: any, _input: any, wire: any) => {
-        await wire.workflow.do('Reserve', 'reserve', { sku: 'a' })
-        await wire.workflow.do(
-          'Charge',
-          'charge',
-          { amount: 5 },
-          { retries: 0 }
-        )
-      },
-    } as any)
-
-    const ws = new InMemoryWorkflowService()
-    let runId = ''
-    await ws
-      .startWorkflow('checkout', {}, { type: 'test' }, realRpc() as any, {
-        inline: true,
-        onRunCreated: (id) => {
-          runId = id
+onEachEngine(
+  'compensation end to end — declared on the function, run by the engine',
+  () => {
+    test('a DSL workflow unwinds through the real rpc service', async () => {
+      declare(
+        'reserve',
+        async () => ({ hold: 'h1' }),
+        async () => {}
+      )
+      declare(
+        'charge',
+        async () => {
+          throw new Error('card declined')
         },
-      })
-      .catch(() => {})
+        async () => {}
+      )
+      pikkuState(null, 'workflows', 'meta')['checkout'] = {
+        name: 'checkout',
+        pikkuFuncId: 'checkout',
+        source: 'dsl',
+        graphHash: 'checkout-hash',
+      } as any
+      pikkuState(null, 'function', 'meta')['checkout'] = {
+        name: 'checkout',
+        sessionless: true,
+        permissions: [],
+      } as any
+      addWorkflow('checkout', {
+        func: async (_s: any, _input: any, wire: any) => {
+          await wire.workflow.do('Reserve', 'reserve', { sku: 'a' })
+          await wire.workflow.do(
+            'Charge',
+            'charge',
+            { amount: 5 },
+            { retries: 0 }
+          )
+        },
+      } as any)
 
-    assert.equal((await ws.getRun(runId))!.status, 'compensated')
-    assert.deepEqual(log, [
-      'do:reserve',
-      'do:charge',
-      'undo:charge',
-      'undo:reserve',
-    ])
-    assert.deepEqual((seen.reserve as any).output, { hold: 'h1' })
-    assert.equal((seen.charge as any).ok, false)
-  })
+      const ws = new InMemoryWorkflowService()
+      let runId = ''
+      await ws
+        .startWorkflow('checkout', {}, { type: 'test' }, realRpc() as any, {
+          inline: true,
+          onRunCreated: (id) => {
+            runId = id
+          },
+        })
+        .catch(() => {})
 
-  test('a graph workflow unwinds through the real rpc service', async () => {
-    declare(
-      'reserve',
-      async () => ({ hold: 'h1' }),
-      async () => {}
-    )
-    declare('ship', async () => {
-      throw new Error('carrier down')
+      assert.equal((await ws.getRun(runId))!.status, 'compensated')
+      assert.deepEqual(log, [
+        'do:reserve',
+        'do:charge',
+        'undo:charge',
+        'undo:reserve',
+      ])
+      assert.deepEqual((seen.reserve as any).output, { hold: 'h1' })
+      assert.equal((seen.charge as any).ok, false)
     })
-    pikkuState(null, 'workflows', 'meta')['fulfil'] = {
-      name: 'fulfil',
-      pikkuFuncId: 'fulfil',
-      source: 'graph',
-      auth: false,
-      entryNodeIds: ['reserve'],
-      graphHash: 'fulfil-hash',
-      nodes: {
-        reserve: { nodeId: 'reserve', rpcName: 'reserve', next: 'ship' },
-        ship: { nodeId: 'ship', rpcName: 'ship', retries: 0 },
-      },
-    } as any
 
-    const ws = new InMemoryWorkflowService()
-    const { runId } = await ws.startWorkflow(
-      'fulfil',
-      {},
-      { type: 'test' },
-      realRpc() as any,
-      { inline: true }
-    )
+    test('a graph workflow unwinds through the real rpc service', async () => {
+      declare(
+        'reserve',
+        async () => ({ hold: 'h1' }),
+        async () => {}
+      )
+      declare('ship', async () => {
+        throw new Error('carrier down')
+      })
+      pikkuState(null, 'workflows', 'meta')['fulfil'] = {
+        name: 'fulfil',
+        pikkuFuncId: 'fulfil',
+        source: 'graph',
+        auth: false,
+        entryNodeIds: ['reserve'],
+        graphHash: 'fulfil-hash',
+        nodes: {
+          reserve: { nodeId: 'reserve', rpcName: 'reserve', next: 'ship' },
+          ship: { nodeId: 'ship', rpcName: 'ship', retries: 0 },
+        },
+      } as any
 
-    assert.equal((await ws.getRun(runId))!.status, 'compensated')
-    assert.deepEqual(log, ['do:reserve', 'do:ship', 'undo:reserve'])
-    assert.deepEqual((seen.reserve as any).output, { hold: 'h1' })
-  })
-})
+      const ws = new InMemoryWorkflowService()
+      const { runId } = await ws.startWorkflow(
+        'fulfil',
+        {},
+        { type: 'test' },
+        realRpc() as any,
+        { inline: true }
+      )
+
+      assert.equal((await ws.getRun(runId))!.status, 'compensated')
+      assert.deepEqual(log, ['do:reserve', 'do:ship', 'undo:reserve'])
+      assert.deepEqual((seen.reserve as any).output, { hold: 'h1' })
+    })
+  }
+)

@@ -2,12 +2,12 @@ import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 
 import { InMemoryWorkflowService } from '../../../../src/wirings/workflow/in-memory-workflow-service.js'
-import { startInline } from './graph-test-harness.js'
+import { startInline, onEachEngine } from './graph-test-harness.js'
 import { pikkuState } from '../../../../src/pikku-state.js'
 
 const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
-describe('graph forEach fanout', () => {
+onEachEngine('graph forEach fanout', () => {
   test('parallel forEach runs one instance per element and threads $item', async () => {
     const ws = new InMemoryWorkflowService()
     const seen: any[] = []
@@ -600,7 +600,7 @@ describe('graph forEach fanout', () => {
   })
 })
 
-describe('graph forEach with recover', () => {
+onEachEngine('graph forEach with recover', () => {
   test('every failing item runs its own recover instance', async () => {
     const ws = new InMemoryWorkflowService()
     const recovered: any[] = []

@@ -3,7 +3,7 @@
  * points only, so a different engine behind them is held to the same thing.
  *
  * Tests marked `todo` state the behaviour the engine is meant to have and fail
- * against the current one; each says what happens today.
+ * against the graph runner; each says what happens there. The walker holds to them.
  */
 
 import { afterEach, describe, test } from 'node:test'
@@ -16,6 +16,7 @@ import {
   seedGraphMeta,
   silentLogger,
   startInline,
+  onEachEngine,
 } from './graph-test-harness.js'
 
 const cleanups: Array<() => void> = []
@@ -69,7 +70,7 @@ const loopingRpc = (finishInputs: any[]) => {
   }
 }
 
-describe('a $ref into a looping node', () => {
+onEachEngine('a $ref into a looping node', () => {
   test('reads the first instance, inline', async () => {
     inlineServices()
     loopingGraph('pinLoopRefInline')
@@ -106,7 +107,7 @@ describe('a $ref into a looping node', () => {
   })
 })
 
-describe('the output of a completed graph run', () => {
+onEachEngine('the output of a completed graph run', () => {
   const twoNodes = (name: string) =>
     seed(
       name,
@@ -149,11 +150,13 @@ describe('the output of a completed graph run', () => {
   })
 })
 
-describe('startNode on a queued run', () => {
+onEachEngine('startNode on a queued run', (engine) => {
   test(
     'runs only the chain of the entry it names',
     {
-      todo: 'today the queued path forgets startNode after the first pass and also fires the other entry node',
+      todo:
+        engine === 'runner' &&
+        'today the queued path forgets startNode after the first pass and also fires the other entry node',
     },
     async () => {
       const called: string[] = []
@@ -181,7 +184,7 @@ describe('startNode on a queued run', () => {
   )
 })
 
-describe('a graph node rpc', () => {
+onEachEngine('a graph node rpc', () => {
   test('gets a workflow wire next to the graph wire, inline', async () => {
     inlineServices()
     seed('pinWires', { a: node('a') }, ['a'])
@@ -205,7 +208,7 @@ describe('a graph node rpc', () => {
   })
 })
 
-describe('recover inside a loop', () => {
+onEachEngine('recover inside a loop', () => {
   test('recovers on every iteration and reaches the finish node', async () => {
     const h = queuedHarness(async (rpcName, _data, wire) => {
       if (rpcName === 'work') throw new Error('work failed')
@@ -244,7 +247,7 @@ describe('recover inside a loop', () => {
   })
 })
 
-describe('a node that can never run', () => {
+onEachEngine('a node that can never run', (engine) => {
   // `join` follows `a`, but also reads `b`, which sits on the branch not taken.
   const blockedGraph = (name: string) =>
     seed(
@@ -266,7 +269,9 @@ describe('a node that can never run', () => {
   test(
     'fails the run with GRAPH_NODE_BLOCKED, inline',
     {
-      todo: 'today the run stays running (the planner reports the node as blocked and nothing ever fails it)',
+      todo:
+        engine === 'runner' &&
+        'today the run stays running (the planner reports the node as blocked and nothing ever fails it)',
     },
     async () => {
       inlineServices()
@@ -291,7 +296,9 @@ describe('a node that can never run', () => {
   test(
     'fails the run with GRAPH_NODE_BLOCKED, queued',
     {
-      todo: 'today the run stays running (the planner reports the node as blocked and nothing ever fails it)',
+      todo:
+        engine === 'runner' &&
+        'today the run stays running (the planner reports the node as blocked and nothing ever fails it)',
     },
     async () => {
       const h = queuedHarness(rpc)
@@ -303,6 +310,85 @@ describe('a node that can never run', () => {
       const run = (await h.ws.getRun(runId))!
       assert.equal(run.status, 'failed')
       assert.equal(run.error?.code, 'GRAPH_NODE_BLOCKED')
+    }
+  )
+})
+
+onEachEngine('a fanned node that can never complete', (engine) => {
+  // `process[1]` fails and is recovered without 'ignore', so `process` has no
+  // result to hand on and `finish` after it can never run.
+  const fannedGraph = (name: string) =>
+    seed(
+      name,
+      {
+        list: node('list', { next: 'process' }),
+        process: node('process', {
+          forEach: { $ref: 'list', path: 'rows' },
+          input: { value: { $ref: '$item' } },
+          recover: 'handle',
+          next: 'finish',
+        }),
+        handle: node('handle'),
+        finish: node('finish'),
+      },
+      ['list']
+    )
+
+  const called: string[] = []
+  const rpc = async (rpcName: string, data: any) => {
+    called.push(rpcName)
+    if (rpcName === 'list') return { rows: [1, 2, 3] }
+    if (rpcName === 'process' && data.value === 2) throw new Error('item')
+    return {}
+  }
+
+  const todo =
+    engine === 'runner' &&
+    'today the run completes and `finish` is silently skipped'
+
+  test(
+    'fails the run with GRAPH_NODE_BLOCKED naming the node, inline',
+    { todo },
+    async () => {
+      called.length = 0
+      inlineServices()
+      fannedGraph('pinFannedBlockedInline')
+      const ws = new InMemoryWorkflowService()
+
+      const { runId } = await startInline(
+        ws,
+        'pinFannedBlockedInline',
+        {},
+        { rpcWithWire: rpc }
+      )
+
+      const run = (await ws.getRun(runId))!
+      assert.equal(run.status, 'failed')
+      assert.equal(run.error?.code, 'GRAPH_NODE_BLOCKED')
+      assert.match(run.error?.message ?? '', /'process'/)
+      assert.ok(called.includes('handle'), 'the recover node still ran')
+      assert.ok(!called.includes('finish'))
+    }
+  )
+
+  test(
+    'fails the run with GRAPH_NODE_BLOCKED naming the node, queued',
+    { todo },
+    async () => {
+      called.length = 0
+      const h = queuedHarness(rpc)
+      fannedGraph('pinFannedBlockedQueued')
+
+      const { runId } = await h.start('pinFannedBlockedQueued')
+      for (let i = 0; i < 20 && h.jobs.length; i++) {
+        await h.drain().catch(() => {})
+      }
+
+      const run = (await h.ws.getRun(runId))!
+      assert.equal(run.status, 'failed')
+      assert.equal(run.error?.code, 'GRAPH_NODE_BLOCKED')
+      assert.match(run.error?.message ?? '', /'process'/)
+      assert.ok(!called.includes('finish'))
     }
   )
 })

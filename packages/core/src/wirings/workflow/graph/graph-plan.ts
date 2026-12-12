@@ -107,6 +107,8 @@ export function planGraphTransitions(
   toFire: GraphFireInstruction[]
   hasInFlight: boolean
   blockedWaiting: boolean
+  /** Nodes that are waiting on something, and the fanned nodes that can never complete. */
+  blockedNodes: string[]
 } {
   const toLogical = (name: string) =>
     remapStepNamesToNodeIds([name], nodes, graphName)[0]!
@@ -213,6 +215,11 @@ export function planGraphTransitions(
   const toFire: GraphFireInstruction[] = []
   const plannedFanout = new Set<string>()
   let blockedWaiting = false
+  const blockedNodes = new Set<string>()
+  const block = (target: string) => {
+    blockedWaiting = true
+    blockedNodes.add(target)
+  }
   for (const edge of edges) {
     const target = edge.target
     const edgeKey = `${edge.fromKey}->${target}`
@@ -229,12 +236,12 @@ export function planGraphTransitions(
       if (plannedFanout.has(target)) continue
       plannedFanout.add(target)
       if (!areDependenciesSatisfied(nodes[target] ?? {}, completedLogical)) {
-        blockedWaiting = true
+        block(target)
         continue
       }
       const width = fanoutWidths[target]
       if (width === undefined) {
-        blockedWaiting = true
+        block(target)
         continue
       }
       const existing = instancesByLogical[target] ?? []
@@ -263,7 +270,7 @@ export function planGraphTransitions(
           itemIndex: index,
         })
       }
-      if (emit.length === 0) blockedWaiting = true
+      if (emit.length === 0) block(target)
       continue
     }
 
@@ -277,7 +284,7 @@ export function planGraphTransitions(
       continue
     }
     if (!areDependenciesSatisfied(nodes[target] ?? {}, completedLogical)) {
-      blockedWaiting = true
+      block(target)
       continue
     }
     toFire.push({
@@ -290,12 +297,22 @@ export function planGraphTransitions(
     consumed.add(edgeKey)
   }
 
+  const hasInFlight = instances.some(
+    (i) => !isDone(i) && !recovered.has(i.stepName)
+  )
+  if (!hasInFlight) {
+    for (const nodeId of deadLogical) {
+      if (isFanned(nodeId) && nodes[nodeId]?.next && !fanoutComplete(nodeId)) {
+        blockedNodes.add(nodeId)
+      }
+    }
+  }
+
   return {
     toFire,
-    hasInFlight: instances.some(
-      (i) => !isDone(i) && !recovered.has(i.stepName)
-    ),
+    hasInFlight,
     blockedWaiting,
+    blockedNodes: [...blockedNodes],
   }
 }
 

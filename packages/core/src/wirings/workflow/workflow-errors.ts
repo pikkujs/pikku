@@ -35,7 +35,8 @@ export class WorkflowCancelledException extends Error {
 export class WorkflowSuspendedException extends Error {
   constructor(
     public readonly runId: string,
-    public readonly reason: string
+    public readonly reason: string,
+    public readonly code?: string
   ) {
     super(reason || 'Workflow suspended')
     this.name = 'WorkflowSuspendedException'

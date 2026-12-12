@@ -121,7 +121,17 @@ import {
   type InternalStepRequest,
 } from './workflow-step-invoke.js'
 import type { GraphNodeRef } from './graph/graph-node-wire.js'
-import { runDslWorkflowPass } from './workflow-dsl-pass.js'
+import {
+  dslPassBody,
+  runWorkflowPass,
+  type RunPassDeps,
+} from './workflow-run-pass.js'
+import { graphEngine } from './graph/graph-engine.js'
+import {
+  GRAPH_START_NODE_STATE,
+  validateGraphStart,
+  walkGraph,
+} from './graph/graph-walker.js'
 import { runLogger, withRunTrace } from './workflow-run-trace.js'
 import {
   childRunFailure,
@@ -902,23 +912,28 @@ export abstract class PikkuWorkflowService implements WorkflowService {
           `Workflow graph '${name}': '${options.startNode}' is not a declared entry node`
         )
       }
-      const shouldInline =
-        options?.inline || !getSingletonServices()?.queueService
-      return runWorkflowGraph(
-        this,
-        name,
-        input,
-        rpcService,
-        shouldInline,
-        options?.startNode,
-        wire,
-        workflowMeta,
-        options?.onRunCreated,
-        options?.runId
-      )
+      if (graphEngine() === 'walker') {
+        await validateGraphStart(name, workflowMeta, wire, options?.startNode)
+      } else {
+        const shouldInline =
+          options?.inline || !getSingletonServices()?.queueService
+        return runWorkflowGraph(
+          this,
+          name,
+          input,
+          rpcService,
+          shouldInline,
+          options?.startNode,
+          wire,
+          workflowMeta,
+          options?.onRunCreated,
+          options?.runId
+        )
+      }
     }
 
-    if (!workflowMeta.graphHash) {
+    const walkerGraph = workflowMeta.source === 'graph'
+    if (!walkerGraph && !workflowMeta.graphHash) {
       throw new Error(`Missing workflow graphHash for '${name}'`)
     }
 
@@ -927,7 +942,11 @@ export abstract class PikkuWorkflowService implements WorkflowService {
 
     // A queued run needs only the meta; the orchestrator's unit runs it.
     const registrations = pikkuState(packageName, 'workflows', 'registrations')
-    if (shouldInline && !registrations.get(resolved?.resolvedName ?? name)) {
+    if (
+      shouldInline &&
+      !walkerGraph &&
+      !registrations.get(resolved?.resolvedName ?? name)
+    ) {
       throw new WorkflowNotFoundError(name)
     }
 
@@ -935,7 +954,7 @@ export abstract class PikkuWorkflowService implements WorkflowService {
       name,
       input,
       shouldInline,
-      workflowMeta.graphHash,
+      workflowMeta.graphHash!,
       wire,
       {
         deterministic: workflowMeta.deterministic,
@@ -944,9 +963,19 @@ export abstract class PikkuWorkflowService implements WorkflowService {
       }
     )
 
+    if (walkerGraph && options?.startNode) {
+      await this.updateRunState(
+        runId,
+        GRAPH_START_NODE_STATE,
+        options.startNode
+      )
+    }
+
     options?.onRunCreated?.(runId)
 
-    await this.runExtension?.attachRunContext(runId, workflowMeta, options)
+    if (!walkerGraph) {
+      await this.runExtension?.attachRunContext(runId, workflowMeta, options)
+    }
 
     if (shouldInline) {
       this.registerInlineRun(runId)
@@ -1193,6 +1222,31 @@ export abstract class PikkuWorkflowService implements WorkflowService {
       return
     }
 
+    if (workflowMeta?.source === 'graph' && graphEngine() === 'walker') {
+      await this.withReplayUnderRunLease(runId, () =>
+        runWorkflowPass(
+          this.passDeps(run, rpcService, false),
+          run,
+          workflowMeta,
+          undefined,
+          pkgName,
+          () =>
+            walkGraph(
+              {
+                service: this,
+                rpcService,
+                settleIfStopped: () => this.settleStoppedRun(runId, rpcService),
+                failOrUnwind: (error) =>
+                  this.failOrUnwind(run, error, rpcService),
+              },
+              run,
+              workflowMeta
+            )
+        )
+      )
+      return
+    }
+
     if (workflowMeta?.source === 'graph') {
       // Two passes over one graph each plan from the state they read, so both
       // can fire the same next node; the run lease keeps them one at a time,
@@ -1225,25 +1279,34 @@ export abstract class PikkuWorkflowService implements WorkflowService {
     }
 
     await this.withReplayUnderRunLease(runId, () =>
-      runDslWorkflowPass(
-        {
-          workflowWire: (addonNs) =>
-            this.createWorkflowWire(run.workflow, runId, rpcService, addonNs),
-          extension: this.runExtension,
-          updateRunStatus: (status, output, error) =>
-            this.updateRunStatus(runId, status, output, error),
-          settleIfStopped: () => this.settleStoppedRun(runId, rpcService),
-          onChildCompleted: (result) =>
-            this.onChildWorkflowCompleted(run, result),
-          onChildFailed: (error) => this.onChildWorkflowFailed(run, error),
-          failOrUnwind: (error) => this.failOrUnwind(run, error, rpcService),
-        },
+      runWorkflowPass(
+        this.passDeps(run, rpcService, true),
         run,
         workflowMeta,
         workflow,
-        pkgName
+        pkgName,
+        dslPassBody(run, workflowMeta, pkgName)
       )
     )
+  }
+
+  private passDeps(
+    run: WorkflowRun,
+    rpcService: PikkuRPC,
+    withExtension: boolean
+  ): RunPassDeps {
+    const runId = run.id
+    return {
+      workflowWire: (addonNs) =>
+        this.createWorkflowWire(run.workflow, runId, rpcService, addonNs),
+      extension: withExtension ? this.runExtension : undefined,
+      updateRunStatus: (status, output, error) =>
+        this.updateRunStatus(runId, status, output, error),
+      settleIfStopped: () => this.settleStoppedRun(runId, rpcService),
+      onChildCompleted: (result) => this.onChildWorkflowCompleted(run, result),
+      onChildFailed: (error) => this.onChildWorkflowFailed(run, error),
+      failOrUnwind: (error) => this.failOrUnwind(run, error, rpcService),
+    }
   }
 
   private async onChildWorkflowCompleted(
@@ -1568,6 +1631,7 @@ export abstract class PikkuWorkflowService implements WorkflowService {
       },
       async (error) => {
         if (error instanceof RPCNotFoundError) {
+          await this.setStepError(stepState.stepId, error)
           await this.updateRunStatus(runId, 'suspended', undefined, {
             message: `RPC '${rpcName}' not found. Deploy the missing function and resume.`,
             code: 'RPC_NOT_FOUND',
