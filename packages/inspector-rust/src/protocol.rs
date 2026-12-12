@@ -77,8 +77,6 @@ fn is_false(b: &bool) -> bool {
 #[serde(rename_all = "camelCase", default)]
 pub struct Allow {
     #[serde(skip_serializing_if = "is_false")]
-    pub complex_workflows: bool,
-    #[serde(skip_serializing_if = "is_false")]
     pub permissions_in_body: bool,
 }
 

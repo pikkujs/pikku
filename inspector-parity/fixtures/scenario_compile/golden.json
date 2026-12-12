@@ -653,7 +653,6 @@
       ]
      }
     ],
-    "dsl": false,
     "title": "Every scenario call",
     "tags": [
      "scenario"
@@ -776,8 +775,7 @@
       "type": "number",
       "default": 0
      }
-    },
-    "dsl": true
+    }
    },
    "falsyOptions": {
     "pikkuFuncId": "falsyOptions",
@@ -939,7 +937,6 @@
       }
      }
     ],
-    "dsl": false,
     "title": "Falsy options",
     "expose": null,
     "auth": null,
@@ -1009,7 +1006,6 @@
       "returns": true
      }
     ],
-    "dsl": false,
     "expose": null,
     "auth": null,
     "scenario": true,
@@ -1085,7 +1081,6 @@
       "returns": true
      }
     ],
-    "dsl": false,
     "expose": null,
     "auth": null,
     "scenario": true,

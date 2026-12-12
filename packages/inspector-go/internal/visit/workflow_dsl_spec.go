@@ -861,15 +861,17 @@ func isLoggerCall(e *ast.Node) bool {
 }
 
 // scenarioReason words the refusals of a scenario body for a scenario author:
-// the DSL messages point a workflow author at pikkuWorkflowComplexFunc or a
-// step function, and a scenario's step function is a pikkuScenarioStep.
+// the DSL messages point a workflow author at a pikku function, and a
+// scenario's step function is a pikkuScenarioStep.
 func scenarioReason(reason string) string {
 	for _, r := range [][2]string{
-		{"Inline workflow.do with function argument is not allowed in DSL workflows. Use pikkuWorkflowComplexFunc instead.",
+		{"Inline workflow.do with function argument is not allowed in DSL workflows. Move the function into a pikku function and call it by name.",
 			"An inline scenario.do closure is not allowed in a scenario. Move it into a pikkuScenarioStep and call it with scenario.given/when/then."},
-		{"Use pikkuWorkflowComplexFunc for a control-flow/counting loop, or iterate over a real input array.",
+		{"Iterate over a real input array, or compute the list in a pikku function and iterate over its result.",
 			"Iterate over a real input array."},
-		{"Use pikkuWorkflowComplexFunc for work that is not a flat list of steps.", "Move other work into a pikkuScenarioStep."},
+		{"Move work that is not a flat list of steps into a pikku function.", "Move other work into a pikkuScenarioStep."},
+		{"Lift the condition out of the loop, or move it into a pikku function.", "Lift the condition out of the loop."},
+		{"Move a loop that does other work into a pikku function.", "Move a loop that does other work into a pikkuScenarioStep."},
 		{replayHint, " Move it into a pikkuScenarioStep and call it with scenario.given/when/then."},
 	} {
 		reason = strings.ReplaceAll(reason, r[0], r[1])

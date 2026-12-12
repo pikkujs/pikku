@@ -11,6 +11,16 @@ use crate::diag::codes;
 use crate::state::{FileExport, Set};
 use crate::tsutil::{self, PropValue, file_name_of};
 
+/// PKU643 for a call to pikkuWorkflowComplexFunc, which no longer exists: a
+/// workflow runs only from its compiled graph.
+fn removed_complex_workflow_message(callee: &str) -> String {
+    format!(
+        "'{callee}' has been removed: a workflow runs only from its compiled graph, so its body can no longer run as arbitrary code. \
+         Write it with pikkuWorkflowFunc and the step DSL, moving each inline workflow.do closure into a pikku function that the step calls by name, \
+         or declare it with pikkuWorkflowGraph. See docs/MIGRATION.md (pikkuWorkflowComplexFunc removed)."
+    )
+}
+
 pub fn register(r: &mut Registry) {
     r.register(Visitor {
         name: "addWorkflow",
@@ -85,20 +95,6 @@ fn child_step_lists(step: &JsObj) -> Vec<Vec<&JsObj>> {
         _ => {}
     }
     out
-}
-
-fn has_inline_steps(steps: &[&JsObj]) -> bool {
-    for st in steps {
-        if st.str("type") == Some("inline") {
-            return true;
-        }
-        for l in child_step_lists(st) {
-            if has_inline_steps(&l) {
-                return true;
-            }
-        }
-    }
-    false
 }
 
 fn collect_invoked_rpcs(steps: &[&JsObj], rpcs: &mut Set) {
@@ -181,18 +177,6 @@ impl Context<'_> {
                                 ));
                                 self.state.rpc.invoked_functions.add(rpc_name);
                             }
-                        } else if ast::is_arrow_function(args[1])
-                            || ast::is_function_expression(args[1])
-                            || ast::is_function_declaration(args[1])
-                        {
-                            let mut description = self.extract_options_description(options_arg);
-                            if step_name.is_empty() {
-                                step_name = "<dynamic>".to_string();
-                            }
-                            if description.is_empty() {
-                                description = "<dynamic>".to_string();
-                            }
-                            steps.push(jo!("type" => "inline", "stepName" => step_name, "description" => description));
                         }
                     } else if name == "expectEventually" && args.len() >= 4 {
                         let step_name = self.extract_step_name(args[0]);
@@ -238,17 +222,6 @@ impl Context<'_> {
         });
     }
 
-    /// extract-node-value.ts extractDescription.
-    fn extract_options_description(&mut self, opt: Option<P<Node>>) -> String {
-        let Some(opt) = opt.filter(|o| ast::is_object_literal_expression(*o)) else { return String::new() };
-        if let Some(p) = tsutil::find_property_assignment(opt, "description") {
-            if let Some(v) = self.extract_string_literal(p.initializer().unwrap()) {
-                return v;
-            }
-        }
-        String::new()
-    }
-
     pub fn add_workflow(&mut self, node: P<Node>) {
         if !ast::is_call_expression(node) || !node.expression().is_some_and(ast::is_identifier) {
             return;
@@ -257,20 +230,8 @@ impl Context<'_> {
         let wrapper = match callee {
             "pikkuWorkflowFunc" => "dsl",
             "pikkuWorkflowComplexFunc" => {
-                if !self.options.allow_complex_workflows {
-                    self.log.critical(
-                        codes::COMPLEX_WORKFLOW_NOT_ALLOWED,
-                        format!(
-                            "'{callee}' is used here, but this project has not enabled complex workflows. \
-                             Their inline steps cannot be serialized, so they are absent from the workflow graph and \
-                             cannot be replayed or migrated across a definition change. Express the workflow with \
-                             pikkuWorkflowFunc and the step DSL, or set `allow: {{ complexWorkflows: true }}` in \
-                             pikku.config.json if the project accepts that trade."
-                        ),
-                    );
-                    return;
-                }
-                "complex"
+                self.log.critical(codes::COMPLEX_WORKFLOW_NOT_ALLOWED, removed_complex_workflow_message(callee));
+                return;
             }
             "pikkuScenario" => "scenario",
             _ => return,
@@ -350,11 +311,11 @@ impl Context<'_> {
         }
 
         let mut steps: Vec<JsObj> = vec![];
-        let (mut context, mut dsl, mut asserts) = (Js::Undef, Js::Undef, Js::Undef);
+        let (mut context, mut asserts) = (Js::Undef, Js::Undef);
 
-        let result: DslResult = self.extract_dsl_workflow(node, wrapper == "complex", wrapper == "scenario");
+        let result: DslResult = self.extract_dsl_workflow(node, wrapper == "scenario");
         // A DSL workflow that failed to extract is already refused (PKU641) for
-        // the same reason; every other wrapper would drop the step without a word.
+        // the same reason; a scenario that failed is refused below.
         if wrapper != "dsl" || result.ok {
             self.check_step_rpc_names(resolved_func, &workflow_name);
         }
@@ -367,20 +328,6 @@ impl Context<'_> {
             context = result.context;
             asserts = result.asserts;
             let refs: Vec<&JsObj> = steps.iter().collect();
-            if has_inline_steps(&refs) {
-                if wrapper == "dsl" {
-                    self.log.critical(
-                        codes::INVALID_DSL_WORKFLOW,
-                        format!(
-                            "Workflow '{workflow_name}' uses pikkuWorkflowFunc but contains inline steps which are not allowed in DSL workflows. Use pikkuWorkflowComplexFunc instead."
-                        ),
-                    );
-                    return;
-                }
-                dsl = Js::Bool(false);
-            } else {
-                dsl = Js::Bool(wrapper == "dsl");
-            }
             let mut rpcs = Set::new();
             collect_invoked_rpcs(&refs, &mut rpcs);
             for r in rpcs.values() {
@@ -405,12 +352,7 @@ impl Context<'_> {
                     );
                     return;
                 }
-                _ => {
-                    self.log.debug(format!(
-                        "Workflow '{workflow_name}' could not be extracted as DSL workflow: {reason}. Falling back to basic extraction."
-                    ));
-                    dsl = Js::Bool(false);
-                }
+                _ => unreachable!("a workflow wrapper is dsl or scenario"),
             }
         }
 
@@ -444,7 +386,6 @@ impl Context<'_> {
             "name" => workflow_name.as_str(),
             "steps" => steps,
             "context" => context,
-            "dsl" => dsl,
             "title" => title,
             "summary" => summary,
             "description" => description,
@@ -462,7 +403,7 @@ impl Context<'_> {
     }
 
     /// Refuses a `workflow.approval()` that does not say who answers it. Walked
-    /// over the source rather than the extracted steps, so a complex workflow the
+    /// over the source rather than the extracted steps, so a body the
     /// DSL cannot model is held to the same rule. A spread or a variable as the
     /// options cannot be read, and is refused rather than assumed.
     fn check_approvals_declare_approvers(&mut self, func: P<Node>, workflow_name: &str) {

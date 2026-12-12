@@ -354,13 +354,10 @@ export const okThrowError = pikkuWorkflowFunc(
     await workflow.do('a', 'rpcA', {})
   }
 )
-export const okComplex = pikkuWorkflowComplexFunc(
+export const removedComplex = pikkuWorkflowComplexFunc(
   async ({ logger }: any, data: any, { workflow }: any) => {
     await workflow.do('inline', async () => helper(typeof data.x), {
       description: 'x',
     })
-    for (let i = 0; i < 3; i++) {
-      await workflow.do('loop', 'rpcLoop', { i })
-    }
   }
 )

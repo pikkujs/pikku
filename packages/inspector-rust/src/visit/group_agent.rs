@@ -469,7 +469,7 @@ impl Context<'_> {
     }
 
     fn resolve_identifier_to_workflow_name(&mut self, ident: P<Node>) -> String {
-        let Some(decl) = self.pikku_call_declaration(ident, &["pikkuWorkflowGraph", "pikkuWorkflow", "pikkuWorkflowComplex"]) else { return String::new() };
+        let Some(decl) = self.pikku_call_declaration(ident, &["pikkuWorkflowGraph", "pikkuWorkflow"]) else { return String::new() };
         if let Some(v) = string_property_of_first_arg(decl, "name") {
             return v;
         }

@@ -261,7 +261,7 @@ impl Dsl<'_, '_> {
             return Err("");
         }
         if body.is_empty() {
-            return Err("the map callback contains no 'workflow.do' call the DSL can model. Use pikkuWorkflowComplexFunc for work that is not a flat list of steps.");
+            return Err("the map callback contains no 'workflow.do' call the DSL can model. Move work that is not a flat list of steps into a pikku function.");
         }
         let source_expr = self.expr_tree(map_call.expression().unwrap().expression().unwrap());
         let after = if after.is_empty() { Js::Undef } else { Js::from(after) };
@@ -482,9 +482,9 @@ impl Dsl<'_, '_> {
         if body.is_empty() {
             let branching = body_statements.iter().any(|s| ast::is_if_statement(*s) || ast::is_switch_statement(*s));
             *reason = if branching {
-                "its body only calls 'workflow.do' inside an if/switch, and a DSL fanout body is a flat list of steps with no branch member — the DSL cannot express a per-item condition. Use pikkuWorkflowComplexFunc, or lift the condition out of the loop.".to_string()
+                "its body only calls 'workflow.do' inside an if/switch, and a DSL fanout body is a flat list of steps with no branch member — the DSL cannot express a per-item condition. Lift the condition out of the loop, or move it into a pikku function.".to_string()
             } else {
-                "its body contains no 'workflow.do' call the DSL can model. Use pikkuWorkflowComplexFunc for a loop that does other work.".to_string()
+                "its body contains no 'workflow.do' call the DSL can model. Move a loop that does other work into a pikku function.".to_string()
             };
             return None;
         }

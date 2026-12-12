@@ -1,5 +1,4 @@
 declare const pikkuWorkflowFunc: any
-declare const pikkuWorkflowComplexFunc: any
 declare const pikkuWorkflowGraph: any
 declare const pikkuScenario: any
 declare class WorkflowCancelledException { constructor(reason: string) }
@@ -46,14 +45,6 @@ export const wfC = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: an
   if (data.x) { const inner = await workflow.do('i', 'ii', {}) }
   let a1 = 1, b1 = 2
   return { x: 1 }
-})
-export const wfD = pikkuWorkflowComplexFunc(async ({}: any, data: any, { workflow }: any) => {
-  const r = await workflow.do('s', 'rr', {})
-  workflow.cancel()
-  await workflow.do('inl', async () => 5, { description: 'desc', retries: 1 })
-  await workflow.do(`dyn${data.x}`, async () => 5)
-  await workflow.sleep(`z${data.x}`, 0)
-  await workflow.sleep('y', 'abc')
 })
 export const scn = pikkuScenario({
   name: 'scn', 

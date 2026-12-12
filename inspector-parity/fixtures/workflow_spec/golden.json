@@ -918,8 +918,7 @@
        }
       }
      }
-    },
-    "dsl": true
+    }
    },
    "okThrowError": {
     "pikkuFuncId": "okThrowError",
@@ -955,25 +954,7 @@
        "obj"
       ]
      }
-    ],
-    "dsl": true
-   },
-   "okComplex": {
-    "pikkuFuncId": "okComplex",
-    "name": "okComplex",
-    "steps": [
-     {
-      "type": "inline",
-      "stepName": "inline",
-      "description": "<dynamic>"
-     },
-     {
-      "type": "rpc",
-      "stepName": "loop",
-      "rpcName": "rpcLoop"
-     }
-    ],
-    "dsl": false
+    ]
    }
   },
   "files": [
@@ -1269,13 +1250,6 @@
     {
      "path": "<root>/wf.ts",
      "exportedName": "okThrowError"
-    }
-   ],
-   [
-    "okComplex",
-    {
-     "path": "<root>/wf.ts",
-     "exportedName": "okComplex"
     }
    ]
   ],
@@ -2303,29 +2277,6 @@
       "stepName": "a"
      }
     ]
-   },
-   "okComplex": {
-    "name": "okComplex",
-    "pikkuFuncId": "okComplex",
-    "source": "complex",
-    "nodes": {
-     "inline": {
-      "nodeId": "inline",
-      "flow": "inline",
-      "description": "<dynamic>",
-      "next": "loop"
-     },
-     "loop": {
-      "nodeId": "loop",
-      "rpcName": "rpcLoop",
-      "stepName": "loop",
-      "stepHash": "7e64918050a6"
-     }
-    },
-    "entryNodeIds": [
-     "inline"
-    ],
-    "graphHash": "f459ff67adb8"
    }
   },
   "graphFiles": [],
@@ -2341,8 +2292,7 @@
   "ra",
   "rb",
   "rpcPar",
-  "rpcB",
-  "rpcLoop"
+  "rpcB"
  ],
  "diagnostics": [
   {
@@ -2423,7 +2373,7 @@
   {
    "level": "critical",
    "code": "PKU641",
-   "message": "Workflow 'rejForOfExisting' does not conform to DSL workflow rules:\n- The for-of loop 'for (i of data.items) {\n      await workflow.do('a', 'rpcA',' can't be expressed in a DSL workflow \u2014 its iterable must be a data array (an identifier or field like 'data.items'), not a computed/inline iterable such as '[...Array(n).keys()]'. Use pikkuWorkflowComplexFunc for a control-flow/counting loop, or iterate over a real input array."
+   "message": "Workflow 'rejForOfExisting' does not conform to DSL workflow rules:\n- The for-of loop 'for (i of data.items) {\n      await workflow.do('a', 'rpcA',' can't be expressed in a DSL workflow \u2014 its iterable must be a data array (an identifier or field like 'data.items'), not a computed/inline iterable such as '[...Array(n).keys()]'. Iterate over a real input array, or compute the list in a pikku function and iterate over its result."
   },
   {
    "level": "critical",
@@ -2544,6 +2494,11 @@
    "level": "critical",
    "code": "PKU641",
    "message": "Workflow 'rejThrowPlain' does not conform to DSL workflow rules:\n- The throw 'throw new Thing('x')' is not allowed in DSL workflows: throw an error such as 'new Error(...)' or 'new WorkflowCancelledException(...)'."
+  },
+  {
+   "level": "critical",
+   "code": "PKU643",
+   "message": "'pikkuWorkflowComplexFunc' has been removed: a workflow runs only from its compiled graph, so its body can no longer run as arbitrary code. Write it with pikkuWorkflowFunc and the step DSL, moving each inline workflow.do closure into a pikku function that the step calls by name, or declare it with pikkuWorkflowGraph. See docs/MIGRATION.md (pikkuWorkflowComplexFunc removed)."
   }
  ]
 }

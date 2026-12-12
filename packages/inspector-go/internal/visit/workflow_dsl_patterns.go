@@ -229,7 +229,7 @@ func isDslAllowedStatement(n *ast.Node) bool {
 	return false
 }
 
-func validateNoDisallowedPatterns(root *ast.Node, allowInline bool) []dslValidationError {
+func validateNoDisallowedPatterns(root *ast.Node) []dslValidationError {
 	var errs []dslValidationError
 	var visitNode func(n *ast.Node)
 	visitBlock := func(block *ast.Node) {
@@ -245,9 +245,6 @@ func validateNoDisallowedPatterns(root *ast.Node, allowInline bool) []dslValidat
 		}
 	}
 	visitNode = func(n *ast.Node) {
-		if allowInline && (ast.IsArrowFunction(n) || ast.IsFunctionExpression(n)) {
-			return
-		}
 		switch n.Kind {
 		case ast.KindWhileStatement, ast.KindDoStatement:
 			errs = append(errs, dslValidationError{message: "while and do-while loops are not allowed in DSL workflows"})
@@ -256,9 +253,9 @@ func validateNoDisallowedPatterns(root *ast.Node, allowInline bool) []dslValidat
 			errs = append(errs, dslValidationError{message: "for and for-in loops are not allowed in DSL workflows. Use for-of instead."})
 			return
 		}
-		if !allowInline && ast.IsCallExpression(n) && wireMethod(n) == "do" {
+		if ast.IsCallExpression(n) && wireMethod(n) == "do" {
 			if args := n.Arguments(); len(args) > 1 && tsutil.IsFunctionLike(args[1]) {
-				errs = append(errs, dslValidationError{message: "Inline workflow.do with function argument is not allowed in DSL workflows. Use pikkuWorkflowComplexFunc instead."})
+				errs = append(errs, dslValidationError{message: "Inline workflow.do with function argument is not allowed in DSL workflows. Move the function into a pikku function and call it by name."})
 				return
 			}
 		}
@@ -275,7 +272,7 @@ func validateNoDisallowedPatterns(root *ast.Node, allowInline bool) []dslValidat
 // validateStrictConstructs rejects constructs the DSL graph cannot express but
 // which would still run when the workflow body replays. Without it they are
 // dropped from the graph silently. Only the pikkuWorkflowFunc (DSL) wrapper is
-// checked: complex workflows and scenarios run the body as written.
+// checked: a scenario's body is held to its own rules.
 func validateStrictConstructs(root *ast.Node) []dslValidationError {
 	var errs []dslValidationError
 	var visit func(n *ast.Node)

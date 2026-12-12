@@ -92,7 +92,6 @@ fn run_inner(
             log,
             visit::Options {
                 setup_only,
-                allow_complex_workflows: allow.complex_workflows,
                 allow_permissions_in_body: allow.permissions_in_body,
                 classification_check: req.options.classification_check,
                 is_addon: req.options.is_addon,

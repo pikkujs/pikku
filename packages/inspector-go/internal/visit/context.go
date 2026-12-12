@@ -33,8 +33,6 @@ type Types struct {
 // Options is the subset of InspectorOptions the analysis reads.
 type Options struct {
 	SetupOnly bool
-	// AllowComplexWorkflows is options.allow.complexWorkflows.
-	AllowComplexWorkflows bool
 	// AllowPermissionsInBody is options.allow.permissionsInBody.
 	AllowPermissionsInBody bool
 	// ClassificationCheck is options.classificationCheck (`pikku all --security`).

@@ -223,9 +223,6 @@ func convertStepToNodeInner(step *Object, index int, steps []*Object, prefix str
 			"approverScopeExpr", step.Get("approverScopeExpr"),
 			"schemaKey", step.Get("schemaKey"), "next", next)}
 
-	case "inline":
-		return []*Object{Obj("nodeId", nodeId, "flow", "inline", "description", step.Get("description"), "next", next)}
-
 	case "branch":
 		var branchNodes []*Object
 		branches := []any{}
@@ -408,8 +405,6 @@ func ConvertDslToGraph(name string, meta *Object) *Object {
 	source := "dsl"
 	if Truthy(meta.Get("scenario")) {
 		source = "scenario"
-	} else if meta.Get("dsl") == false {
-		source = "complex"
 	}
 	var scenario any = Undefined
 	if Truthy(meta.Get("scenario")) {
@@ -514,7 +509,7 @@ func collectNamedSteps(steps []*Object) []any {
 	planned := []any{}
 	for _, s := range steps {
 		switch s.Get("type") {
-		case "rpc", "inline", "sleep", "waitFor":
+		case "rpc", "sleep", "waitFor":
 			planned = append(planned, Obj("stepName", s.Get("stepName")))
 		case "suspend":
 			r := TemplateString(s.Get("reason"))

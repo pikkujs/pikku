@@ -250,7 +250,7 @@ func hasScenarioExpectation(body *ast.Node) bool {
 	return found
 }
 
-func (s *Context) extractDSLWorkflow(funcNode *ast.Node, allowInline, scenario bool) (res dslResult) {
+func (s *Context) extractDSLWorkflow(funcNode *ast.Node, scenario bool) (res dslResult) {
 	defer func() {
 		if r := recover(); r != nil {
 			res = dslResult{reason: fmt.Sprint(r)}
@@ -278,19 +278,16 @@ func (s *Context) extractDSLWorkflow(funcNode *ast.Node, allowInline, scenario b
 		contextVars:    state.NewMap[dslContextVar](),
 		stateVars:      map[string]bool{},
 		declared:       new(int),
-		strict:         !allowInline,
+		strict:         true,
 		scenario:       scenario,
 		arrow:          arrow,
 		stepSites:      map[string]dslStepSite{},
 		bindings:       &dslBindings{keys: map[*ast.Node]string{}, taken: map[string]bool{}, used: sourceIdentifiers(arrow)},
 	}
 	body := arrow.Body()
-	pe := validateNoDisallowedPatterns(body, allowInline)
-	var spec []dslValidationError
-	if !allowInline {
-		pe = append(pe, validateStrictConstructs(body)...)
-		spec = validateDslSpec(arrow, scenario)
-	}
+	pe := validateNoDisallowedPatterns(body)
+	pe = append(pe, validateStrictConstructs(body)...)
+	spec := validateDslSpec(arrow, scenario)
 	if len(pe) > 0 {
 		return dslResult{reason: formatValidationErrors(append(pe, spec...))}
 	}
@@ -398,8 +395,8 @@ func (c *dslCtx) extractStep(stmt *ast.Node) *jsObj {
 			msg := reason
 			if msg == "" {
 				msg = "its iterable must be a data array (an identifier or field like 'data.items'), not a computed/inline " +
-					"iterable such as '[...Array(n).keys()]'. Use pikkuWorkflowComplexFunc for a control-flow/counting loop, " +
-					"or iterate over a real input array."
+					"iterable such as '[...Array(n).keys()]'. Iterate over a real input array, or compute the list in " +
+					"a pikku function and iterate over its result."
 			}
 			c.addError("The for-of loop '" + utf16Prefix(tsutil.NodeText(stmt), 60) + "' can't be expressed in a DSL workflow — " + msg)
 		}
@@ -484,8 +481,6 @@ func (c *dslCtx) extractVariableDeclaration(stmt *ast.Node) *jsObj {
 			switch {
 			case isScenarioStepCall(call):
 				step = c.extractScenarioStep(call, ov)
-			case isInlineDoCall(call):
-				step = c.extractInlineStep(call)
 			default:
 				step = c.extractRpcStep(call, ov)
 			}
@@ -641,8 +636,6 @@ func (c *dslCtx) extractExpressionStatement(stmt *ast.Node) *jsObj {
 		switch {
 		case isScenarioStepCall(call):
 			step = c.extractScenarioStep(call, ov)
-		case isInlineDoCall(call):
-			step = c.extractInlineStep(call)
 		default:
 			step = c.extractRpcStep(call, ov)
 		}
@@ -894,31 +887,6 @@ func (c *dslCtx) extractScenarioStep(call *ast.Node, outputVar any) *jsObj {
 		step.Set("wireCall", wireCall(phase, wireArgs, c.scenarioOptionsTree(optionsNode, vu)))
 	}
 	return step
-}
-
-func (c *dslCtx) extractInlineStep(call *ast.Node) *jsObj {
-	args := call.Arguments()
-	if len(args) < 2 {
-		return nil
-	}
-	stepName, err := c.stringLiteral(args[0])
-	if err != nil {
-		c.addError("Failed to extract inline step: " + errMessage(err))
-		return nil
-	}
-	c.claimStepName(call, stepName)
-	var options any = jsUndefined
-	if len(args) >= 3 {
-		if opt := args[len(args)-1]; ast.IsObjectLiteralExpression(opt) {
-			options = c.extractStepOptions(opt)
-		}
-	}
-	return newObj("type", "inline", "stepName", stepName, "options", options)
-}
-
-func isInlineDoCall(call *ast.Node) bool {
-	args := call.Arguments()
-	return len(args) > 1 && tsutil.IsFunctionLike(args[1])
 }
 
 func extractNumberLiteral(n *ast.Node) (float64, bool) {
@@ -1590,7 +1558,7 @@ func (c *dslCtx) matchParallelFanout(call *ast.Node) (*jsObj, string) {
 		return nil, ""
 	}
 	if len(body) == 0 {
-		return nil, "the map callback contains no 'workflow.do' call the DSL can model. Use pikkuWorkflowComplexFunc for work that is not a flat list of steps."
+		return nil, "the map callback contains no 'workflow.do' call the DSL can model. Move work that is not a flat list of steps into a pikku function."
 	}
 	return newObj("type", "fanout", "sourceVar", sourceVar, "itemVar", itemVar, "mode", "parallel", "body", body,
 		"sourceExpr", c.exprTree(mapCall.Expression().Expression()), "indexVar", indexVar,
@@ -1831,9 +1799,9 @@ func (c *dslCtx) extractSequentialFanout(stmt *ast.Node, reason *string) *jsObj 
 			}
 		}
 		if branching {
-			*reason = "its body only calls 'workflow.do' inside an if/switch, and a DSL fanout body is a flat list of steps with no branch member — the DSL cannot express a per-item condition. Use pikkuWorkflowComplexFunc, or lift the condition out of the loop."
+			*reason = "its body only calls 'workflow.do' inside an if/switch, and a DSL fanout body is a flat list of steps with no branch member — the DSL cannot express a per-item condition. Lift the condition out of the loop, or move it into a pikku function."
 		} else {
-			*reason = "its body contains no 'workflow.do' call the DSL can model. Use pikkuWorkflowComplexFunc for a loop that does other work."
+			*reason = "its body contains no 'workflow.do' call the DSL can model. Move a loop that does other work into a pikku function."
 		}
 		return nil
 	}
@@ -1887,9 +1855,6 @@ func (c *dslCtx) extractReturn(stmt *ast.Node) *jsObj {
 	}
 	if call := callOf(expr); call != nil {
 		if isWorkflowDoCall(call) {
-			if isInlineDoCall(call) {
-				return c.extractInlineStep(call)
-			}
 			step := c.extractRpcStep(call, jsUndefined)
 			if step != nil {
 				step.Set("returns", true)

@@ -455,7 +455,6 @@ export type InspectorOptions = Partial<{
    */
   allow: Partial<{
     permissionsInBody: boolean
-    complexWorkflows: boolean
   }>
 }>
 

@@ -484,7 +484,7 @@ func (s *Context) resolveIdentifierToRpcName(ident *ast.Node) string {
 }
 
 func (s *Context) resolveIdentifierToWorkflowName(ident *ast.Node) string {
-	decl := s.pikkuCallDeclaration(ident, "pikkuWorkflowGraph", "pikkuWorkflow", "pikkuWorkflowComplex")
+	decl := s.pikkuCallDeclaration(ident, "pikkuWorkflowGraph", "pikkuWorkflow")
 	if decl == nil {
 		return ""
 	}

@@ -60,7 +60,7 @@ export const emptyTry = pikkuWorkflowFunc(async ({}: any, data: any, { workflow 
     await workflow.do('Notify', 'notify', {})
   }
 })
-`, false)
+`)
 	if text := diagnosticsText(res); text != "" {
 		t.Fatalf("diagnostics:\n%s", text)
 	}

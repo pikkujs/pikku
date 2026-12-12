@@ -16,7 +16,7 @@ declare const pikkuWorkflowGraph: any
 declare class WorkflowCancelledException { constructor(reason: string) }
 `
 
-func runWorkflowProject(t *testing.T, src string, allowComplex bool) *protocol.Response {
+func runWorkflowProject(t *testing.T, src string) *protocol.Response {
 	t.Helper()
 	dir := t.TempDir()
 	files := map[string]string{
@@ -29,9 +29,6 @@ func runWorkflowProject(t *testing.T, src string, allowComplex bool) *protocol.R
 		}
 	}
 	opts := protocol.Options{Tsconfig: filepath.Join(dir, "tsconfig.json"), RootDir: dir}
-	if allowComplex {
-		opts.Allow = &protocol.Allow{ComplexWorkflows: true}
-	}
 	res, err := Run(protocol.Request{RouteFiles: []string{filepath.Join(dir, "wf.ts")}, Options: opts}, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -73,7 +70,7 @@ export const onboard = pikkuWorkflowFunc({
     return { user, a }
   },
 })
-`, false)
+`)
 	got := workflowMeta(t, res, "onboard")
 	want := `{"pikkuFuncId":"onboard","name":"onboard","steps":[` +
 		`{"type":"rpc","stepName":"create user","stepNameExpr":"create user","rpcName":"createUser","outputVar":"user","inputs":{"email":{"from":"input","path":"email"},"res":{"from":"literal","value":"r1"}},"inputExpr":["obj",["email",["data","email"]],["res","r1"]]},` +
@@ -82,7 +79,7 @@ export const onboard = pikkuWorkflowFunc({
 		`{"type":"fanout","sourceVar":"data.ids","itemVar":"id","mode":"sequential","body":[{"type":"rpc","stepName":"per id","stepNameExpr":"per id","rpcName":"handleId","inputs":{"id":{"from":"item","path":"id"}},"inputExpr":["obj",["id",["item","id"]]]},{"type":"sleep","stepName":"gap","duration":500,"stepNameExpr":"gap"}],"timeBetween":"500ms","sourceExpr":["data","ids"]},` +
 		`{"type":"set","variable":"attempts","value":2,"expr":2},` +
 		`{"type":"return","outputs":{"user":{"from":"outputVar","name":"user"},"a":{"from":"outputVar","name":"a"}},"outputExpr":["obj",["user",["step","user"]],["a",["step","a"]]]}` +
-		`],"context":{"attempts":{"type":"number","default":0}},"dsl":true,"title":"Onboard","expose":null,"auth":null}`
+		`],"context":{"attempts":{"type":"number","default":0}},"title":"Onboard","expose":null,"auth":null}`
 	if got != want {
 		t.Errorf("meta mismatch\n got: %s\nwant: %s", got, want)
 	}
@@ -113,12 +110,12 @@ export const inline = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }:
 export const complex = pikkuWorkflowComplexFunc(async ({}: any, data: any, { workflow }: any) => {
   await workflow.do('x', 'y', data)
 })
-`, false)
+`)
 	got := diagnosticsText(res)
 	for _, want := range []string{
 		"PKU641 Workflow 'loops' does not conform to DSL workflow rules:\n- Statement type 'WhileStatement' is not allowed in DSL workflows. Allowed: const/let, if/else, switch/case, for..of, return, throw, and workflow calls. If this should be supported, please report the node type: WhileStatement\n",
-		"PKU641 Workflow 'inline' does not conform to DSL workflow rules:\n- Inline workflow.do with function argument is not allowed in DSL workflows. Use pikkuWorkflowComplexFunc instead.",
-		"PKU643 'pikkuWorkflowComplexFunc' is used here, but this project has not enabled complex workflows.",
+		"PKU641 Workflow 'inline' does not conform to DSL workflow rules:\n- Inline workflow.do with function argument is not allowed in DSL workflows. Move the function into a pikku function and call it by name.",
+		"PKU643 'pikkuWorkflowComplexFunc' has been removed: a workflow runs only from its compiled graph",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing diagnostic %q in:\n%s", want, got)
@@ -157,7 +154,7 @@ export const okWf = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: a
   await Promise.all(data.items.map((i: any) => workflow.do('par', 'stepB', i)))
   const ids = data.items.map((i: any) => i.id)
 })
-`, false)
+`)
 	got := diagnosticsText(res)
 	for _, want := range []string{
 		"Workflow 'forEachWf' does not conform to DSL workflow rules:\n- The forEach call",
@@ -205,11 +202,7 @@ export const okWf = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: a
   await workflow.sleep('nap', '1h')
   await Promise.all([workflow.do('b', 'stepB', r), workflow.do('c', 'stepC', r)])
 })
-export const complexWf = pikkuWorkflowComplexFunc(async ({}: any, data: any, { workflow }: any) => {
-  await helper()
-  await workflow.do('a', 'stepA', { at: Date.now() })
-})
-`, true)
+`)
 	got := diagnosticsText(res)
 	for _, want := range []string{
 		"Workflow 'nowWf' does not conform to DSL workflow rules:\n- Date.now() is not allowed",
@@ -223,7 +216,7 @@ export const complexWf = pikkuWorkflowComplexFunc(async ({}: any, data: any, { w
 			t.Errorf("missing diagnostic %q in:\n%s", want, got)
 		}
 	}
-	for _, name := range []string{"okWf", "complexWf"} {
+	for _, name := range []string{"okWf"} {
 		if strings.Contains(got, "Workflow '"+name+"'") {
 			t.Errorf("%s must stay valid:\n%s", name, got)
 		}
@@ -292,7 +285,7 @@ let counter = 1
 		src.WriteString("export const " + c.name + "Wf = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {\n  " + c.body + "\n})\n")
 	}
 	src.WriteString("export const services = pikkuWorkflowFunc(async ({ logger }: any, data: any, { workflow }: any) => {\n  await workflow.do('a', 'rpcA', {})\n})\n")
-	res := runWorkflowProject(t, src.String(), false)
+	res := runWorkflowProject(t, src.String())
 	got := diagnosticsText(res)
 	for _, c := range cases {
 		header := "Workflow '" + c.name + "Wf' does not conform to DSL workflow rules:\n"
@@ -364,15 +357,9 @@ export const caught = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }:
     throw new WorkflowCancelledException('stop')
   }
 })
-export const complex = pikkuWorkflowComplexFunc(async ({ logger }: any, data: any, { workflow }: any) => {
-  await workflow.do('inline', async () => typeof data.x, { description: 'x' })
-  for (let i = 0; i < 3; i++) {
-    await workflow.do('loop', 'rpcLoop', { i })
-  }
-})
-`, true)
+`)
 	got := diagnosticsText(res)
-	for _, name := range []string{"everything", "caught", "complex"} {
+	for _, name := range []string{"everything", "caught"} {
 		if strings.Contains(got, "Workflow '"+name+"'") {
 			t.Errorf("%s must stay valid:\n%s", name, got)
 		}
@@ -397,7 +384,7 @@ func TestWorkflowApprovalMustDeclareApprovers(t *testing.T) {
 		{"earlier spread", `, { ...gateOptions, approvers: 'owner' }`, false},
 		{"quoted key", `, { 'approvers': 'owner' }`, false},
 	}
-	for _, wrapper := range []string{"pikkuWorkflowFunc", "pikkuWorkflowComplexFunc"} {
+	for _, wrapper := range []string{"pikkuWorkflowFunc"} {
 		for _, c := range cases {
 			t.Run(wrapper+" "+c.name, func(t *testing.T) {
 				res := runWorkflowProject(t, `
@@ -407,7 +394,7 @@ export const gated = `+wrapper+`({
     await workflow.approval('release'`+c.options+`)
   },
 })
-`, true)
+`)
 				refused := false
 				for _, d := range res.Diagnostics {
 					refused = refused || d.Code == diag.WorkflowApprovalMissingApprovers
@@ -423,7 +410,7 @@ export const gated = `+wrapper+`({
 func TestWorkflowApprovalIgnoresShadowedWire(t *testing.T) {
 	res := runWorkflowProject(t, `
 declare const app: any
-export const gated = pikkuWorkflowComplexFunc({
+export const gated = pikkuWorkflowFunc({
   func: async (_s: any, data: any, { workflow }: any) => {
     await workflow.approval('release', { approvers: 'owner' })
     await app.run(async (workflow: any) => {
@@ -431,7 +418,7 @@ export const gated = pikkuWorkflowComplexFunc({
     })
   },
 })
-`, true)
+`)
 	for _, d := range res.Diagnostics {
 		if d.Code == diag.WorkflowApprovalMissingApprovers {
 			t.Errorf("a shadowed workflow parameter is not the DSL wire: %s", diagnosticsText(res))
@@ -456,7 +443,7 @@ export const signedIn = pikkuWorkflowFunc({
     await workflow.do('b', 'stepB', data)
   },
 })
-`, false)
+`)
 	meta := workflowMeta(t, res, "opened")
 	if !strings.Contains(meta, `"expose":true,"auth":false`) {
 		t.Errorf("workflow meta lost its declaration: %s", meta)
@@ -489,7 +476,7 @@ export const reassigned = pikkuWorkflowFunc(async ({}: any, data: any, { workflo
 export const destructured = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
   const { status } = await workflow.approval('Third sign-off', { schema: Decision })
 })
-`, false)
+`)
 	got := workflowMeta(t, res, "gated")
 	for _, want := range []string{
 		`{"type":"approval","reason":"Manager sign-off","outputVar":"decision","schemaKey":"wf#Decision","schemaImport":{"file":"wf.ts","name":"Decision"},"approvers":"not-initiator","approverScope":"tests:approve","stepNameExpr":"Manager sign-off","approversExpr":"not-initiator","approverScopeExpr":"tests:approve"}`,
@@ -508,20 +495,27 @@ export const destructured = pikkuWorkflowFunc(async ({}: any, data: any, { workf
 	}
 }
 
-func TestComplexWorkflowFallsBack(t *testing.T) {
+// pikkuWorkflowComplexFunc is gone: a call is refused (PKU643) and registers
+// neither a workflow nor a function.
+func TestRemovedComplexWorkflowIsRefused(t *testing.T) {
 	res := runWorkflowProject(t, `
 export const complex = pikkuWorkflowComplexFunc(async ({}: any, data: any, { workflow }: any) => {
   await workflow.do('inline', async () => 1, { description: 'compute' })
-  while (data.more) {
-    await workflow.do('poll', 'pollIt', data)
-  }
-  await workflow.sleep('nap', 1000)
+  await workflow.do('poll', 'pollIt', data)
 })
-`, true)
-	got := workflowMeta(t, res, "complex")
-	want := `{"pikkuFuncId":"complex","name":"complex","steps":[{"type":"inline","stepName":"inline","description":"<dynamic>"},{"type":"rpc","stepName":"poll","rpcName":"pollIt"},{"type":"sleep","stepName":"nap","duration":1000}],"dsl":false}`
-	if got != want {
-		t.Errorf("meta mismatch\n got: %s\nwant: %s", got, want)
+`)
+	got := diagnosticsText(res)
+	if !strings.Contains(got, "PKU643 'pikkuWorkflowComplexFunc' has been removed") {
+		t.Errorf("missing PKU643 in:\n%s", got)
+	}
+	if res.State.Workflows.Meta.At("complex") != nil {
+		t.Error("a removed complex workflow must not register workflow meta")
+	}
+	if res.State.Functions.Meta.At("complex") != nil {
+		t.Error("a removed complex workflow must not register a function")
+	}
+	if res.State.RPC.InvokedFunctions.Has("pollIt") {
+		t.Error("a removed complex workflow must not record the functions it invokes")
 	}
 }
 
@@ -538,7 +532,7 @@ export const review = pikkuWorkflowGraph({
     },
   },
 })
-`, false)
+`)
 	raw, ok := res.State.Workflows.GraphMeta.Get("review")
 	if !ok {
 		t.Fatalf("no graph meta: %s", diagnosticsText(res))
@@ -567,7 +561,7 @@ export const onboard = pikkuWorkflowGraph({
     ['send welcome']: { retries: 2 },
   },
 })
-`, false)
+`)
 	raw, ok := res.State.Workflows.GraphMeta.Get("onboard")
 	if !ok {
 		t.Fatalf("no graph meta: %s", diagnosticsText(res))
@@ -591,7 +585,7 @@ export const recovering = pikkuWorkflowGraph({
     d: {},
   },
 })
-`, false)
+`)
 	raw, ok := res.State.Workflows.GraphMeta.Get("recovering")
 	if !ok {
 		t.Fatalf("no graph meta: %s", diagnosticsText(res))
@@ -737,7 +731,7 @@ func TestWorkflowGraphRefusals(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			res := runWorkflowProject(t, "declare const others: any, dyn: string, fn: string, shared: any, opts: any, n: number, d: string, m: string, target: string, x: string, mapping: any, other: any, rest: any, items: any, handler: string\nexport const g = pikkuWorkflowGraph({ "+c.graph+" })\n", false)
+			res := runWorkflowProject(t, "declare const others: any, dyn: string, fn: string, shared: any, opts: any, n: number, d: string, m: string, target: string, x: string, mapping: any, other: any, rest: any, items: any, handler: string\nexport const g = pikkuWorkflowGraph({ "+c.graph+" })\n")
 			if _, ok := res.State.Workflows.GraphMeta.Get("g"); ok {
 				t.Errorf("a refused graph must not be compiled")
 			}
@@ -771,7 +765,7 @@ export const ok = pikkuWorkflowGraph({
     b: { retryDelay: 100, forEach: 'a' },
   },
 })
-`, false)
+`)
 	if _, ok := res.State.Workflows.GraphMeta.Get("ok"); !ok {
 		t.Fatalf("a valid graph was refused:\n%s", diagnosticsText(res))
 	}
@@ -806,7 +800,7 @@ export const ladder = `+scenarioFunc(`
   await scenario.do('as admin', 'rpcAdmin', {}, { virtualUser })
   return { id: order.id, status: settled.status, message, score: grade.score }
 `)+`
-`, false)
+`)
 	if got := diagnosticsText(res); strings.Contains(got, "PKU") {
 		t.Fatalf("scenario must compile:\n%s", got)
 	}
@@ -865,7 +859,7 @@ func TestScenarioRefusals(t *testing.T) {
 		src.WriteString("export const " + c.name + "Sc = " + scenarioFunc(c.body) + "\n")
 	}
 	src.WriteString("export const servicesSc = pikkuScenario({ title: 't', func: async ({ logger }: any, data: any, { scenario, virtualUsers }: any) => {\n  await scenario.do('a', 'rpcA', {}, { virtualUser: virtualUsers.shopper })\n} })\n")
-	res := runWorkflowProject(t, src.String(), false)
+	res := runWorkflowProject(t, src.String())
 	got := diagnosticsText(res)
 	for _, c := range cases {
 		header := "Scenario '" + c.name + "Sc' could not be compiled to a graph, so it cannot run:\n"
@@ -898,7 +892,7 @@ export const refused = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }
   }
   return { status }
 })
-`, false)
+`)
 	if got := diagnosticsText(res); strings.Contains(got, "PKU") {
 		t.Fatalf("a catch binding's status must read:\n%s", got)
 	}

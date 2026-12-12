@@ -134,7 +134,7 @@ const srcFixture = (name: string): Spec => ({
   },
 })
 
-/** A workflow fixture whose `wf.ts` Go analyses with complex workflows allowed. */
+/** A workflow fixture whose `wf.ts` Go analyses. */
 const workflowFixture = (name: string): Spec => ({
   name,
   golden: join(FIXTURES, name, 'golden.json'),
@@ -148,7 +148,6 @@ const workflowFixture = (name: string): Spec => ({
       options: {
         rootDir: root,
         tsconfig: join(root, 'tsconfig.json'),
-        allow: { complexWorkflows: true },
       },
     }
   },

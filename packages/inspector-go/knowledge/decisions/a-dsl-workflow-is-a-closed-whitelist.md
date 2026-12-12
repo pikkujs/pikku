@@ -59,5 +59,6 @@ as `set` nodes, `try`/`catch` and declarations inside blocks came next, and the
 last of the older refusals, the ternary, was lifted once trees could hold it.
 What stays refused from before: `forEach`, and a `map` or `reduce` that calls a
 step or stands as a statement (a loop belongs in `for..of` or a parallel
-`Promise.all`). Complex workflows are not checked. Scenarios are, since
-[[a-scenario-compiles-under-the-dsl-rules]].
+`Promise.all`). Scenarios are held to it as well, since
+[[a-scenario-compiles-under-the-dsl-rules]]; there is no workflow kind that is
+not checked, since [[a-workflow-runs-only-from-its-compiled-graph]].

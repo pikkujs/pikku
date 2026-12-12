@@ -33,7 +33,7 @@ export const parallelMap = pikkuWorkflowFunc(async ({}: any, data: any, { workfl
     await workflow.do('Fan out', 'stepA', { id })
   }))
 })
-`, false)
+`)
 	got := diagnosticsText(res)
 	for _, want := range []string{
 		"PKU641 Workflow 'exclusiveArms' does not conform to DSL workflow rules:\n- step name 'Leaf entries' is used by more than one step (line 8 and line 10); step names must be unique",
@@ -86,7 +86,7 @@ export const fine = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: a
       await workflow.do('Other', 'stepB', {})
   }
 })
-`, false)
+`)
 	got := diagnosticsText(res)
 	for _, want := range []string{
 		"Workflow 'fallsThrough' does not conform to DSL workflow rules:\n- The switch clause 'case 'a'' falls through into the next clause, which DSL workflows do not run. End it with break, return or throw, or stack the labels with no statements between them.",
@@ -117,7 +117,7 @@ export const named = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: 
   await workflow.do('step_one', 'stepA', {})
   await workflow.do('my step_1', 'stepA', {})
 })
-`, false)
+`)
 	got := diagnosticsText(res)
 	for _, name := range []string{"reserved", "nested"} {
 		if !strings.Contains(got, "Workflow '"+name+"' does not conform to DSL workflow rules:\n- step name 'step_") {

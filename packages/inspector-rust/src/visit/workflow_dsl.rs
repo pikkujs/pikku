@@ -190,7 +190,7 @@ fn find_workflow_function(n: P<Node>) -> Option<P<Node>> {
 
 impl Context<'_> {
     /// `extractDSLWorkflow`.
-    pub fn extract_dsl_workflow(&mut self, func_node: P<Node>, allow_inline: bool, scenario: bool) -> DslResult {
+    pub fn extract_dsl_workflow(&mut self, func_node: P<Node>, scenario: bool) -> DslResult {
         let Some(arrow) = find_workflow_function(func_node) else {
             return DslResult::failed("Could not find async arrow function in workflow definition");
         };
@@ -216,7 +216,7 @@ impl Context<'_> {
                 loop_vars: HashSet::new(),
                 depth: 0,
             },
-            strict: !allow_inline,
+            strict: true,
             step_sites: Default::default(),
             bindings: Bindings { used: source_identifiers(arrow), ..Default::default() },
             arm_keys: None,
@@ -224,12 +224,9 @@ impl Context<'_> {
             scenario,
             arrow,
         };
-        let mut pe = validate_no_disallowed_patterns(body, allow_inline);
-        let mut spec = vec![];
-        if !allow_inline {
-            pe.extend(validate_strict_constructs(body));
-            spec = validate_dsl_spec(arrow, scenario);
-        }
+        let mut pe = validate_no_disallowed_patterns(body);
+        pe.extend(validate_strict_constructs(body));
+        let spec = validate_dsl_spec(arrow, scenario);
         if !pe.is_empty() {
             pe.extend(spec);
             return DslResult::failed(format_validation_errors(&pe));
@@ -273,11 +270,6 @@ pub(super) fn awaited_call(n: Option<P<Node>>) -> Option<P<Node>> {
 
 pub(super) fn declarations(stmt: P<Node>) -> &'static [P<Node>] {
     stmt.as_variable_statement().declaration_list().as_variable_declaration_list().declarations().nodes()
-}
-
-pub(super) fn is_inline_do_call(call: P<Node>) -> bool {
-    let args = call.arguments();
-    args.len() > 1 && tsutil::is_function_like(args[1])
 }
 
 pub(super) fn extract_number_literal(n: P<Node>) -> Option<f64> {
@@ -370,7 +362,7 @@ pub(super) fn call_of(expr: P<Node>) -> Option<P<Node>> {
 
 /// Rejects constructs the DSL graph cannot express but which would still run
 /// when the workflow body replays. Only the pikkuWorkflowFunc (DSL) wrapper is
-/// checked: complex workflows and scenarios run the body as written.
+/// checked: a scenario's body is held to its own rules.
 fn validate_strict_constructs(root: P<Node>) -> Vec<String> {
     fn visit(n: P<Node>, errs: &mut Vec<String>) {
         if ast::is_call_expression(n) {
@@ -764,8 +756,8 @@ impl Dsl<'_, '_> {
             if fanout.is_none() && contains_workflow_call(stmt.as_for_in_or_of_statement().statement()) {
                 let msg = if reason.is_empty() {
                     "its iterable must be a data array (an identifier or field like 'data.items'), not a computed/inline \
-                     iterable such as '[...Array(n).keys()]'. Use pikkuWorkflowComplexFunc for a control-flow/counting loop, \
-                     or iterate over a real input array."
+                     iterable such as '[...Array(n).keys()]'. Iterate over a real input array, or compute the list in \
+                     a pikku function and iterate over its result."
                         .to_string()
                 } else {
                     reason
@@ -847,8 +839,6 @@ impl Dsl<'_, '_> {
             if is_workflow_do_call(call) || is_scenario_step_call(call) {
                 let step = if is_scenario_step_call(call) {
                     self.extract_scenario_step(call, ov.clone())
-                } else if is_inline_do_call(call) {
-                    self.extract_inline_step(call)
                 } else {
                     self.extract_rpc_step(call, ov.clone())
                 };
@@ -1026,8 +1016,6 @@ impl Dsl<'_, '_> {
         if is_workflow_do_call(call) || is_scenario_step_call(call) {
             let mut step = if is_scenario_step_call(call) {
                 self.extract_scenario_step(call, ov)
-            } else if is_inline_do_call(call) {
-                self.extract_inline_step(call)
             } else {
                 self.extract_rpc_step(call, ov)
             };
@@ -1225,9 +1213,6 @@ impl Dsl<'_, '_> {
         let expr = stmt.expression()?;
         if let Some(call) = call_of(expr) {
             if is_workflow_do_call(call) {
-                if is_inline_do_call(call) {
-                    return self.extract_inline_step(call);
-                }
                 let mut step = self.extract_rpc_step(call, Js::Undef)?;
                 step.set("returns", Js::Bool(true));
                 return Some(step);

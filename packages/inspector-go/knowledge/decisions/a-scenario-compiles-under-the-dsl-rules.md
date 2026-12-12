@@ -7,7 +7,8 @@ tags: [inspector, inspector-go, inspector-rs, scenario, workflow, dsl]
 
 # A scenario body compiles under the DSL rules, plus the scenario calls; what it cannot convert is PKU679
 
-Decided 2026-12-12, as the last step before `pikkuWorkflowComplexFunc` goes: the
+Decided 2026-12-12, as the last step before `pikkuWorkflowComplexFunc` went
+([[a-workflow-runs-only-from-its-compiled-graph]]): the
 runtime runs only compiled graphs, so a scenario cannot stay a body that runs
 as written.
 
