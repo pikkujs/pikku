@@ -1,0 +1,509 @@
+import {
+  BadRequestError,
+  ConflictError,
+  NotFoundError,
+  NotImplementedError,
+} from '@pikku/core/errors'
+import type { AuthGetter } from './admin-users.js'
+import { readOrganizationMemberLimit } from './organization-member-limit.js'
+
+/*
+ * Organization administration for the admin addon: members, invitations, teams
+ * and member limits. Reads and writes go through better-auth's adapter with
+ * the organization plugin's own table shapes; creating an organization goes
+ * through the plugin's API, which also seeds its owner.
+ */
+
+const context = async (auth: AuthGetter) => {
+  if (!auth) {
+    throw new NotImplementedError(
+      'Organization management requires better-auth to be wired (services.auth is missing)'
+    )
+  }
+  const ctx = await (await auth()).$context
+  if (
+    !(ctx.options?.plugins ?? []).some((p: any) => p?.id === 'organization')
+  ) {
+    throw new NotImplementedError(
+      'Organization management requires the organization() plugin to be wired into better-auth'
+    )
+  }
+  return ctx
+}
+
+const orgOptions = (ctx: any): any =>
+  (ctx.options?.plugins ?? []).find((p: any) => p?.id === 'organization')
+    ?.options ?? {}
+
+const one = (ctx: any, model: string, field: string, value: string) =>
+  ctx.adapter.findOne({ model, where: [{ field, value }] })
+
+const count = (ctx: any, model: string, where: any[]) =>
+  ctx.adapter.count({ model, where })
+
+const requireOrganization = async (ctx: any, organizationId: string) => {
+  const org = await one(ctx, 'organization', 'id', organizationId)
+  if (!org) {
+    throw new NotFoundError('Organization not found')
+  }
+  return org
+}
+
+/** The effective limit for one organization: its own, else the plugin's number or function. */
+export const effectiveMemberLimit = async (
+  ctx: any,
+  organization: any
+): Promise<number | null> => {
+  const own = readOrganizationMemberLimit(organization.metadata)
+  if (own !== null) {
+    return own
+  }
+  const configured = orgOptions(ctx).membershipLimit
+  if (typeof configured === 'number') {
+    return configured
+  }
+  if (typeof configured === 'function') {
+    const value = await configured(undefined, organization)
+    return typeof value === 'number' ? value : null
+  }
+  return null
+}
+
+/** The limit organizations without their own get, if the plugin was configured with one. */
+export const defaultMemberLimit = (ctx: any): number | null => {
+  const configured = orgOptions(ctx).membershipLimit
+  if (typeof configured === 'number') {
+    return configured
+  }
+  return typeof configured?.defaultLimit === 'number'
+    ? configured.defaultLimit
+    : null
+}
+
+/** Creates an organization owned by `ownerId`, through the plugin so its owner member and defaults are made. */
+export const createAuthOrganization = async (
+  auth: AuthGetter,
+  { name, slug, ownerId }: { name: string; slug: string; ownerId: string }
+): Promise<string> => {
+  const ctx = await context(auth)
+  if (!(await ctx.internalAdapter.findUserById(ownerId))) {
+    throw new NotFoundError('Owner not found')
+  }
+  if (await one(ctx, 'organization', 'slug', slug)) {
+    throw new ConflictError('That slug is taken')
+  }
+  const created = await (
+    await auth!()
+  ).api.createOrganization({
+    body: { name, slug, userId: ownerId },
+  } as any)
+  return (created as any).id
+}
+
+const lastOwnerGuard = async (
+  ctx: any,
+  organizationId: string,
+  member: any
+) => {
+  if (!String(member.role).split(',').includes('owner')) {
+    return
+  }
+  const members = await ctx.adapter.findMany({
+    model: 'member',
+    where: [{ field: 'organizationId', value: organizationId }],
+    limit: 10000,
+  })
+  const owners = members.filter((m: any) =>
+    String(m.role).split(',').includes('owner')
+  )
+  if (owners.length <= 1) {
+    throw new ConflictError('An organization needs at least one owner')
+  }
+}
+
+const findMember = async (ctx: any, organizationId: string, userId: string) => {
+  const member = await ctx.adapter.findOne({
+    model: 'member',
+    where: [
+      { field: 'organizationId', value: organizationId },
+      { field: 'userId', value: userId },
+    ],
+  })
+  if (!member) {
+    throw new BadRequestError('That person is not a member of the organization')
+  }
+  return member
+}
+
+/** Changes a member's role. The last owner cannot be demoted. */
+export const setAuthOrganizationMemberRole = async (
+  auth: AuthGetter,
+  {
+    organizationId,
+    userId,
+    role,
+  }: { organizationId: string; userId: string; role: string }
+): Promise<void> => {
+  const ctx = await context(auth)
+  if (!role.trim()) {
+    throw new BadRequestError('A role is required')
+  }
+  const member = await findMember(ctx, organizationId, userId)
+  if (!role.split(',').includes('owner')) {
+    await lastOwnerGuard(ctx, organizationId, member)
+  }
+  await ctx.adapter.update({
+    model: 'member',
+    where: [{ field: 'id', value: member.id }],
+    update: { role },
+  })
+}
+
+const syncTeamCount = async (ctx: any, teamId: string) => {
+  const memberCount = await count(ctx, 'teamMember', [
+    { field: 'teamId', value: teamId },
+  ])
+  await ctx.adapter.update({
+    model: 'team',
+    where: [{ field: 'id', value: teamId }],
+    update: { memberCount },
+  })
+}
+
+/** Removes a member (and their team memberships in it). The last owner cannot be removed. */
+export const removeAuthOrganizationMember = async (
+  auth: AuthGetter,
+  { organizationId, userId }: { organizationId: string; userId: string }
+): Promise<void> => {
+  const ctx = await context(auth)
+  const member = await findMember(ctx, organizationId, userId)
+  await lastOwnerGuard(ctx, organizationId, member)
+  const teams = await ctx.adapter.findMany({
+    model: 'team',
+    where: [{ field: 'organizationId', value: organizationId }],
+    limit: 10000,
+  })
+  for (const team of teams) {
+    const removed = await count(ctx, 'teamMember', [
+      { field: 'teamId', value: team.id },
+      { field: 'userId', value: userId },
+    ])
+    if (removed) {
+      await ctx.adapter.deleteMany({
+        model: 'teamMember',
+        where: [
+          { field: 'teamId', value: team.id },
+          { field: 'userId', value: userId },
+        ],
+      })
+      await syncTeamCount(ctx, team.id)
+    }
+  }
+  await ctx.adapter.delete({
+    model: 'member',
+    where: [{ field: 'id', value: member.id }],
+  })
+}
+
+const sendInvitationEmail = async (
+  ctx: any,
+  invitation: any,
+  organization: any
+): Promise<boolean> => {
+  const send = orgOptions(ctx).sendInvitationEmail
+  if (typeof send !== 'function') {
+    return false
+  }
+  const inviter = await ctx.internalAdapter.findUserById(invitation.inviterId)
+  const member = inviter
+    ? await ctx.adapter.findOne({
+        model: 'member',
+        where: [
+          { field: 'organizationId', value: organization.id },
+          { field: 'userId', value: inviter.id },
+        ],
+      })
+    : null
+  try {
+    await send(
+      {
+        id: invitation.id,
+        role: invitation.role,
+        email: invitation.email,
+        organization,
+        invitation,
+        inviter: { ...(member ?? {}), user: inviter },
+      },
+      undefined
+    )
+    return true
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Invites someone to an organization (optionally into a team) and sends the
+ * plugin's invitation email when it is configured. Refused when the
+ * organization is full, the person is already a member, or an invitation to
+ * them is already waiting. The inviter is the organization's first owner.
+ */
+export const inviteToAuthOrganization = async (
+  auth: AuthGetter,
+  {
+    organizationId,
+    email,
+    role,
+    teamId,
+  }: { organizationId: string; email: string; role: string; teamId?: string }
+): Promise<{ invitationId: string; emailSent: boolean }> => {
+  const ctx = await context(auth)
+  const organization = await requireOrganization(ctx, organizationId)
+  const normalized = email.trim().toLowerCase()
+  const members = await ctx.adapter.findMany({
+    model: 'member',
+    where: [{ field: 'organizationId', value: organizationId }],
+    limit: 10000,
+    sortBy: { field: 'createdAt', direction: 'asc' },
+  })
+  const limit = await effectiveMemberLimit(ctx, organization)
+  if (limit !== null && members.length >= limit) {
+    throw new ConflictError(
+      `${organization.name} is full: it already has ${members.length} of ${limit} members`
+    )
+  }
+  const existing = await ctx.internalAdapter.findUserByEmail(normalized)
+  if (existing && members.some((m: any) => m.userId === existing.user.id)) {
+    throw new ConflictError('That person is already a member')
+  }
+  const waiting = await count(ctx, 'invitation', [
+    { field: 'organizationId', value: organizationId },
+    { field: 'email', value: normalized },
+    { field: 'status', value: 'pending' },
+  ])
+  if (waiting) {
+    throw new ConflictError('An invitation to that address is already waiting')
+  }
+  if (teamId) {
+    const team = await one(ctx, 'team', 'id', teamId)
+    if (!team || team.organizationId !== organizationId) {
+      throw new BadRequestError('That team is not in this organization')
+    }
+  }
+  const owner =
+    members.find((m: any) => String(m.role).split(',').includes('owner')) ??
+    members[0]
+  if (!owner) {
+    throw new BadRequestError(
+      'The organization has no members to send the invitation from'
+    )
+  }
+  const hours = orgOptions(ctx).invitationExpiresIn
+  const expiresAt = new Date(Date.now() + (hours ?? 60 * 60 * 48) * 1000)
+  const invitation = await ctx.adapter.create({
+    model: 'invitation',
+    data: {
+      organizationId,
+      email: normalized,
+      role,
+      status: 'pending',
+      expiresAt,
+      createdAt: new Date(),
+      inviterId: owner.userId,
+      ...(teamId ? { teamId } : {}),
+    },
+  })
+  const emailSent = await sendInvitationEmail(ctx, invitation, organization)
+  return { invitationId: invitation.id, emailSent }
+}
+
+const findInvitation = async (ctx: any, invitationId: string) => {
+  const invitation = await one(ctx, 'invitation', 'id', invitationId)
+  if (!invitation) {
+    throw new NotFoundError('Invitation not found')
+  }
+  return invitation
+}
+
+/** Cancels a waiting invitation. */
+export const cancelAuthInvitation = async (
+  auth: AuthGetter,
+  invitationId: string
+): Promise<void> => {
+  const ctx = await context(auth)
+  const invitation = await findInvitation(ctx, invitationId)
+  if (invitation.status !== 'pending') {
+    throw new BadRequestError('Only a waiting invitation can be cancelled')
+  }
+  await ctx.adapter.update({
+    model: 'invitation',
+    where: [{ field: 'id', value: invitationId }],
+    update: { status: 'canceled' },
+  })
+}
+
+/** Sends a waiting (or lapsed) invitation again, with a fresh expiry. */
+export const resendAuthInvitation = async (
+  auth: AuthGetter,
+  invitationId: string
+): Promise<{ emailSent: boolean }> => {
+  const ctx = await context(auth)
+  const invitation = await findInvitation(ctx, invitationId)
+  if (invitation.status !== 'pending') {
+    throw new BadRequestError('Only a waiting invitation can be sent again')
+  }
+  const organization = await requireOrganization(ctx, invitation.organizationId)
+  const expiresAt = new Date(
+    Date.now() + (orgOptions(ctx).invitationExpiresIn ?? 60 * 60 * 48) * 1000
+  )
+  await ctx.adapter.update({
+    model: 'invitation',
+    where: [{ field: 'id', value: invitationId }],
+    update: { expiresAt },
+  })
+  return {
+    emailSent: await sendInvitationEmail(
+      ctx,
+      { ...invitation, expiresAt },
+      organization
+    ),
+  }
+}
+
+/** Sets (or, with `null`, clears) an organization's own member limit, kept in its metadata. */
+export const setAuthOrganizationMemberLimit = async (
+  auth: AuthGetter,
+  { organizationId, limit }: { organizationId: string; limit: number | null }
+): Promise<void> => {
+  const ctx = await context(auth)
+  if (limit !== null && (!Number.isInteger(limit) || limit < 1)) {
+    throw new BadRequestError('The limit must be a whole number of at least 1')
+  }
+  const organization = await requireOrganization(ctx, organizationId)
+  let metadata: Record<string, unknown> = {}
+  try {
+    const raw = organization.metadata
+    const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw
+    if (parsed && typeof parsed === 'object') {
+      metadata = { ...parsed }
+    }
+  } catch {
+    // Unreadable metadata is replaced rather than blocking the change.
+  }
+  if (limit === null) {
+    delete metadata.memberLimit
+  } else {
+    metadata.memberLimit = limit
+  }
+  await ctx.adapter.update({
+    model: 'organization',
+    where: [{ field: 'id', value: organizationId }],
+    update: {
+      metadata: Object.keys(metadata).length ? JSON.stringify(metadata) : null,
+    },
+  })
+}
+
+const requireTeams = (ctx: any) => {
+  if (!orgOptions(ctx).teams?.enabled) {
+    throw new NotImplementedError(
+      'Teams are not turned on for the organization plugin'
+    )
+  }
+}
+
+/** Creates a team in an organization. */
+export const createAuthTeam = async (
+  auth: AuthGetter,
+  { organizationId, name }: { organizationId: string; name: string }
+): Promise<string> => {
+  const ctx = await context(auth)
+  requireTeams(ctx)
+  await requireOrganization(ctx, organizationId)
+  if (!name.trim()) {
+    throw new BadRequestError('A team needs a name')
+  }
+  const team = await ctx.adapter.create({
+    model: 'team',
+    data: {
+      name: name.trim(),
+      organizationId,
+      memberCount: 0,
+      createdAt: new Date(),
+    },
+  })
+  return team.id
+}
+
+const membershipKey = async (teamId: string, userId: string) => {
+  const digest = await crypto.subtle.digest(
+    'SHA-256',
+    new TextEncoder().encode(JSON.stringify([teamId, userId]))
+  )
+  return btoa(String.fromCharCode(...new Uint8Array(digest)))
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=+$/, '')
+}
+
+/** Adds an organization member to a team. Refuses someone who is not a member of the team's organization. */
+export const addAuthTeamMember = async (
+  auth: AuthGetter,
+  { teamId, userId }: { teamId: string; userId: string }
+): Promise<void> => {
+  const ctx = await context(auth)
+  requireTeams(ctx)
+  const team = await one(ctx, 'team', 'id', teamId)
+  if (!team) {
+    throw new NotFoundError('Team not found')
+  }
+  const member = await ctx.adapter.findOne({
+    model: 'member',
+    where: [
+      { field: 'organizationId', value: team.organizationId },
+      { field: 'userId', value: userId },
+    ],
+  })
+  if (!member) {
+    throw new BadRequestError(
+      "That person is not a member of this team's organization, so they cannot join the team"
+    )
+  }
+  const already = await count(ctx, 'teamMember', [
+    { field: 'teamId', value: teamId },
+    { field: 'userId', value: userId },
+  ])
+  if (already) {
+    return
+  }
+  await ctx.adapter.create({
+    model: 'teamMember',
+    data: {
+      teamId,
+      userId,
+      membershipKey: await membershipKey(teamId, userId),
+      createdAt: new Date(),
+    },
+  })
+  await syncTeamCount(ctx, teamId)
+}
+
+/** Takes someone out of a team. */
+export const removeAuthTeamMember = async (
+  auth: AuthGetter,
+  { teamId, userId }: { teamId: string; userId: string }
+): Promise<void> => {
+  const ctx = await context(auth)
+  requireTeams(ctx)
+  if (!(await one(ctx, 'team', 'id', teamId))) {
+    throw new NotFoundError('Team not found')
+  }
+  await ctx.adapter.deleteMany({
+    model: 'teamMember',
+    where: [
+      { field: 'teamId', value: teamId },
+      { field: 'userId', value: userId },
+    ],
+  })
+  await syncTeamCount(ctx, teamId)
+}

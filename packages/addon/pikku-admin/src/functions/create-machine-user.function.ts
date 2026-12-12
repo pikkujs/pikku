@@ -1,3 +1,4 @@
+import { NotImplementedError } from '@pikku/core/errors'
 import { pikkuFunc } from '#pikku/addon/function'
 import { createAuthMachineUser } from '@pikku/better-auth'
 import {
@@ -16,7 +17,9 @@ export const createMachineUser = pikkuFunc({
   output: CreateUserOutput,
   func: async ({ auth, scopeService }, { name, username, ownerId, roles }) => {
     if (roles?.length && !scopeService) {
-      throw new Error('Granting roles requires a scope service')
+      throw new NotImplementedError(
+        "This app has no scope service, so roles can't be granted"
+      )
     }
     const userId = await createAuthMachineUser(auth, {
       name,

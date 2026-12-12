@@ -1,3 +1,4 @@
+import { ForbiddenError } from '@pikku/core/errors'
 import { pikkuFunc } from '#pikku/addon/function'
 import { setAuthUserBanned } from '@pikku/better-auth'
 import { SetUserBannedInput, Success } from '../lib/user.schemas.js'
@@ -17,7 +18,7 @@ export const setUserBanned = pikkuFunc({
     { session }
   ) => {
     if (banned && userId === session?.userId) {
-      throw new Error('You cannot ban yourself')
+      throw new ForbiddenError('You cannot ban yourself')
     }
     await setAuthUserBanned(auth, { userId, banned, reason, expiresInSeconds })
     return { success: true }

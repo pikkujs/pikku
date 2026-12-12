@@ -190,3 +190,27 @@ export type {
   SetAuthOptionsResult,
   SetAuthPluginResult,
 } from './auth-source-edit.js'
+export {
+  organizationMemberLimit,
+  readOrganizationMemberLimit,
+} from './organization-member-limit.js'
+export {
+  addAuthTeamMember,
+  cancelAuthInvitation,
+  createAuthOrganization,
+  createAuthTeam,
+  defaultMemberLimit,
+  effectiveMemberLimit,
+  inviteToAuthOrganization,
+  removeAuthOrganizationMember,
+  removeAuthTeamMember,
+  resendAuthInvitation,
+  setAuthOrganizationMemberLimit,
+  setAuthOrganizationMemberRole,
+} from './admin-organizations.js'
+export {
+  revokeAuthOAuthClientTokens,
+  rotateAuthOAuthClientSecret,
+  setAuthOAuthClientDisabled,
+  setAuthOAuthClientOwner,
+} from './admin-oauth-clients.js'

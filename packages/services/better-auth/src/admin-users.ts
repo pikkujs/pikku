@@ -1,3 +1,9 @@
+import {
+  BadRequestError,
+  ConflictError,
+  NotFoundError,
+  NotImplementedError,
+} from '@pikku/core/errors'
 import { symmetricDecrypt } from 'better-auth/crypto'
 import type { BetterAuthInstance } from './define-auth.js'
 
@@ -46,7 +52,7 @@ const credentialIssuerFields = (ctx: any): { issuer?: string } =>
 
 const context = async (auth: AuthGetter) => {
   if (!auth) {
-    throw new Error(
+    throw new NotImplementedError(
       'User management requires better-auth to be wired (services.auth is missing)'
     )
   }
@@ -58,10 +64,14 @@ const context = async (auth: AuthGetter) => {
 const assertPasswordLength = (ctx: any, password: string) => {
   const { minPasswordLength, maxPasswordLength } = ctx.password.config
   if (password.length < minPasswordLength) {
-    throw new Error(`Password must be at least ${minPasswordLength} characters`)
+    throw new BadRequestError(
+      `Password must be at least ${minPasswordLength} characters`
+    )
   }
   if (password.length > maxPasswordLength) {
-    throw new Error(`Password must be at most ${maxPasswordLength} characters`)
+    throw new BadRequestError(
+      `Password must be at most ${maxPasswordLength} characters`
+    )
   }
 }
 
@@ -96,7 +106,7 @@ export const createAuthUser = async (
     assertPasswordLength(ctx, password)
   }
   if (await ctx.internalAdapter.findUserByEmail(normalized)) {
-    throw new Error('A user with that email already exists')
+    throw new ConflictError('A user with that email already exists')
   }
 
   const user = await ctx.internalAdapter.createUser({
@@ -146,7 +156,7 @@ export const setAuthUserPassword = async (
   const ctx = await context(auth)
   assertPasswordLength(ctx, newPassword)
   if (!(await ctx.internalAdapter.findUserById(userId))) {
-    throw new Error('User not found')
+    throw new NotFoundError('User not found')
   }
 
   const hashed = await ctx.password.hash(newPassword)
@@ -193,7 +203,7 @@ export const setAuthUserBanned = async (
 ): Promise<void> => {
   const ctx = await context(auth)
   if (!(await ctx.internalAdapter.findUserById(userId))) {
-    throw new Error('User not found')
+    throw new NotFoundError('User not found')
   }
 
   if (!banned) {
@@ -226,7 +236,7 @@ export const deleteAuthUser = async (
 ): Promise<void> => {
   const ctx = await context(auth)
   if (!(await ctx.internalAdapter.findUserById(userId))) {
-    throw new Error('User not found')
+    throw new NotFoundError('User not found')
   }
   await ctx.internalAdapter.deleteUser(userId)
 }
@@ -279,13 +289,13 @@ export const sendAuthUserSignInLink = async (
   { email, callbackURL }: { email: string; callbackURL?: string }
 ): Promise<void> => {
   if (!auth) {
-    throw new Error(
+    throw new NotImplementedError(
       'Sign-in links require better-auth to be wired (services.auth is missing)'
     )
   }
   const instance = await auth()
   if (typeof instance.api?.signInMagicLink !== 'function') {
-    throw new Error(
+    throw new NotImplementedError(
       'Sign-in links require the magicLink() plugin to be wired into better-auth'
     )
   }
@@ -308,7 +318,7 @@ const pluginOptions = (ctx: any, id: string): any =>
 
 const requirePlugin = (ctx: any, id: string, what: string) => {
   if (!(ctx.options?.plugins ?? []).some((plugin: any) => plugin?.id === id)) {
-    throw new Error(
+    throw new NotImplementedError(
       `${what} requires the ${id} plugin to be wired into better-auth`
     )
   }
@@ -328,7 +338,7 @@ export const revokeAuthUserSession = async (
     where: [{ field: 'id', value: sessionId }],
   })
   if (!session || session.userId !== userId) {
-    throw new Error('Session not found')
+    throw new NotFoundError('Session not found')
   }
   await ctx.internalAdapter.deleteSession(session.token)
 }
@@ -361,7 +371,7 @@ export const resetAuthUserTwoFactor = async (
   const ctx = await context(auth)
   requirePlugin(ctx, 'two-factor', 'Resetting two-step sign-in')
   if (!(await ctx.internalAdapter.findUserById(userId))) {
-    throw new Error('User not found')
+    throw new NotFoundError('User not found')
   }
   await ctx.adapter.deleteMany({
     model: 'twoFactor',
@@ -416,7 +426,7 @@ export const createAuthUserApiKey = async (
   const ctx = await context(auth)
   requirePlugin(ctx, 'api-key', 'API keys')
   if (!(await ctx.internalAdapter.findUserById(userId))) {
-    throw new Error('User not found')
+    throw new NotFoundError('User not found')
   }
   const instance = await auth!()
   const created = await (instance.api as any).createApiKey({
@@ -443,7 +453,7 @@ export const revokeAuthUserApiKey = async (
     where: [{ field: 'id', value: keyId }],
   })
   if (!key || key.referenceId !== userId) {
-    throw new Error('API key not found')
+    throw new NotFoundError('API key not found')
   }
   await ctx.adapter.delete({
     model: 'apikey',
@@ -463,10 +473,10 @@ const slugify = (name: string) =>
 const requireMachineOwner = async (ctx: any, ownerId: string) => {
   const owner = await ctx.internalAdapter.findUserById(ownerId)
   if (!owner) {
-    throw new Error('Owner not found')
+    throw new NotFoundError('Owner not found')
   }
   if (owner.machineUser === true) {
-    throw new Error(
+    throw new BadRequestError(
       'A machine user must be owned by a person, not another machine user'
     )
   }
@@ -496,7 +506,7 @@ export const createAuthMachineUser = async (
       where: [{ field: 'username', value: username.toLowerCase() }],
     })
     if (taken) {
-      throw new Error('That username is taken')
+      throw new ConflictError('That username is taken')
     }
   }
   const shortId = crypto.randomUUID().slice(0, 8)
@@ -525,7 +535,7 @@ export const setAuthMachineUserOwner = async (
   requirePlugin(ctx, 'pikku-machine-user', 'Machine users')
   const user = await ctx.internalAdapter.findUserById(userId)
   if (!user || user.machineUser !== true) {
-    throw new Error('Machine user not found')
+    throw new NotFoundError('Machine user not found')
   }
   await requireMachineOwner(ctx, ownerId)
   await ctx.internalAdapter.updateUser(userId, { machineOwnerId: ownerId })
