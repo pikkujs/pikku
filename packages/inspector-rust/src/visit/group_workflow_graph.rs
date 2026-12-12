@@ -25,6 +25,56 @@ pub fn register(r: &mut Registry) {
 
 static TEMPLATE_REF_PATTERN: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\$(\d+)").unwrap());
 
+/// The only keys a node's config may carry.
+const GRAPH_OPTION_KEYS: &str = "next, recover, compensate, input, forEach, mode, retries, retryDelay, notes";
+
+const GRAPH_ENTRY_UNREADABLE: &str = "an entry is a spread, shorthand or method and cannot be read; write it as `key: value`";
+const GRAPH_KEY_UNREADABLE: &str = "a key is not an identifier, a string literal or a computed string; write it as a plain name";
+
+/// Everything the extractor cannot represent. A graph the compiler cannot
+/// convert fails the build (PKU646) rather than losing the part it could not
+/// read.
+#[derive(Default)]
+struct GraphProblems {
+    lines: Vec<String>,
+    node: String,
+    key: String,
+}
+
+impl GraphProblems {
+    fn at(&mut self, node: &str, key: &str) {
+        self.node = node.to_string();
+        self.key = key.to_string();
+    }
+
+    fn add(&mut self, msg: &str) {
+        let mut where_: Vec<String> = vec![];
+        if !self.node.is_empty() {
+            where_.push(format!("node '{}'", self.node));
+        }
+        if !self.key.is_empty() {
+            where_.push(format!("key '{}'", self.key));
+        }
+        let prefix = if where_.is_empty() { "graph".to_string() } else { where_.join(", ") };
+        self.lines.push(format!("- {prefix}: {msg}"));
+    }
+}
+
+/// The key of a property assignment, reporting an entry or key it cannot read.
+fn graph_entry_key(p: P<Node>, g: &mut GraphProblems) -> Option<&'static str> {
+    if !ast::is_property_assignment(p) {
+        g.add(GRAPH_ENTRY_UNREADABLE);
+        return None;
+    }
+    match graph_prop_key(p).filter(|k| !k.is_empty()) {
+        Some(k) => Some(k),
+        None => {
+            g.add(GRAPH_KEY_UNREADABLE);
+            None
+        }
+    }
+}
+
 fn unwrap_as_paren(mut n: P<Node>) -> P<Node> {
     while crate::tsutil::is_as_expression(n) || ast::is_parenthesized_expression(n) {
         n = n.expression().unwrap();
@@ -57,7 +107,7 @@ fn string_arg(args: &[P<Node>], i: usize) -> Js {
 }
 
 /// add-workflow-graph.ts extractAstValue; `Js::Undef` for anything it cannot read.
-fn extract_graph_ast_value(expr: P<Node>, ref_param: &str, template_param: &str, item_param: &str) -> Js {
+fn extract_graph_ast_value(expr: P<Node>, ref_param: &str, template_param: &str, item_param: &str, g: &mut GraphProblems) -> Js {
     let expr = unwrap_as_paren(expr);
     if let Some(v) = literal_scalar(expr) {
         return v;
@@ -68,7 +118,10 @@ fn extract_graph_ast_value(expr: P<Node>, ref_param: &str, template_param: &str,
         if callee == ref_param {
             let node_id = match args.first() {
                 Some(a) if ast::is_string_literal(*a) => a.text(),
-                _ => "unknown",
+                _ => {
+                    g.add(&format!("the node id passed to {callee}(...) is not a string literal"));
+                    "unknown"
+                }
             };
             return Js::Obj(jo!("$ref" => node_id, "path" => string_arg(args, 1)));
         } else if !item_param.is_empty() && callee == item_param {
@@ -76,15 +129,23 @@ fn extract_graph_ast_value(expr: P<Node>, ref_param: &str, template_param: &str,
         } else if !template_param.is_empty() && callee == template_param {
             let template_str = match args.first() {
                 Some(a) if ast::is_string_literal(*a) => a.text(),
-                _ => "",
+                _ => {
+                    g.add(&format!("the template passed to {callee}(...) is not a string literal"));
+                    ""
+                }
             };
             let mut refs: Vec<JsObj> = vec![];
             if args.len() > 1 && ast::is_array_literal_expression(args[1]) {
                 for el in args[1].elements() {
-                    if let Js::Obj(o) = extract_graph_ast_value(*el, ref_param, template_param, item_param) {
+                    let v = extract_graph_ast_value(*el, ref_param, template_param, item_param, g);
+                    if let Js::Obj(o) = &v {
                         if o.has("$ref") {
-                            refs.push(o);
+                            refs.push(o.clone());
+                            continue;
                         }
+                    }
+                    if !v.is_undef() {
+                        g.add(&format!("a {callee}(...) argument is not a {ref_param}(...) reference"));
                     }
                 }
             }
@@ -107,20 +168,24 @@ fn extract_graph_ast_value(expr: P<Node>, ref_param: &str, template_param: &str,
         }
     }
     if ast::is_array_literal_expression(expr) {
-        return Js::Arr(
-            expr.elements().iter().map(|el| extract_graph_ast_value(*el, ref_param, template_param, item_param)).collect(),
-        );
+        let base = g.key.clone();
+        let mut vals = vec![];
+        for (i, el) in expr.elements().iter().enumerate() {
+            g.key = format!("{base}[{i}]");
+            vals.push(extract_graph_ast_value(*el, ref_param, template_param, item_param, g));
+        }
+        g.key = base;
+        return Js::Arr(vals);
     }
     if ast::is_object_literal_expression(expr) {
         let mut obj = JsObj::new();
+        let base = g.key.clone();
         for p in expr.properties() {
-            if !ast::is_property_assignment(*p) {
-                continue;
-            }
-            if let Some(key) = graph_prop_key(*p).filter(|k| !k.is_empty()) {
-                obj.set(key, extract_graph_ast_value(p.initializer().unwrap(), ref_param, template_param, item_param));
-            }
+            let Some(key) = graph_entry_key(*p, g) else { continue };
+            g.key = format!("{base}.{key}");
+            obj.set(key, extract_graph_ast_value(p.initializer().unwrap(), ref_param, template_param, item_param, g));
         }
+        g.key = base;
         return Js::Obj(obj);
     }
     if ast::is_prefix_unary_expression(expr) {
@@ -129,6 +194,7 @@ fn extract_graph_ast_value(expr: P<Node>, ref_param: &str, template_param: &str,
             return Js::Num(-js_number(pu.operand().text()));
         }
     }
+    g.add("the value is not a literal or a ref(...), template(...) or item(...) call, so it cannot be compiled");
     Js::Undef
 }
 
@@ -137,9 +203,10 @@ fn param_name(f: P<Node>, i: usize) -> Option<&'static str> {
     params.get(i).and_then(|p| p.name()).filter(|n| ast::is_identifier(*n)).map(|n| n.text())
 }
 
-fn extract_graph_input_mapping(n: P<Node>) -> JsObj {
+fn extract_graph_input_mapping(n: P<Node>, g: &mut GraphProblems) -> JsObj {
     let mut input = JsObj::new();
     if !ast::is_arrow_function(n) {
+        g.add("input must be an arrow function returning an object, e.g. (ref) => ({ id: ref('a', 'id') })");
         return input;
     }
     let mut body_obj: Option<P<Node>> = None;
@@ -159,24 +226,26 @@ fn extract_graph_input_mapping(n: P<Node>) -> JsObj {
             }
         }
     }
-    let Some(body_obj) = body_obj else { return input };
+    let Some(body_obj) = body_obj else {
+        g.add("the input arrow function must return an object literal");
+        return input;
+    };
     let ref_param = param_name(n, 0).unwrap_or("ref");
     let template_param = param_name(n, 1).unwrap_or("template");
     let item_param = param_name(n, 2).unwrap_or("");
     for p in body_obj.properties() {
-        if !ast::is_property_assignment(*p) {
-            continue;
-        }
-        let Some(key) = graph_prop_key(*p).filter(|k| !k.is_empty()) else { continue };
-        let v = extract_graph_ast_value(p.initializer().unwrap(), ref_param, template_param, item_param);
+        let Some(key) = graph_entry_key(*p, g) else { continue };
+        g.key = format!("input.{key}");
+        let v = extract_graph_ast_value(p.initializer().unwrap(), ref_param, template_param, item_param, g);
         if !v.is_undef() {
             input.set(key, v);
         }
     }
+    g.key = "input".to_string();
     input
 }
 
-fn extract_for_each_config(n: P<Node>) -> Js {
+fn extract_for_each_config(n: P<Node>, g: &mut GraphProblems) -> Js {
     let n = unwrap_as_paren(n);
     if ast::is_string_literal(n) {
         return Js::Obj(jo!("$ref" => n.text()));
@@ -194,14 +263,21 @@ fn extract_for_each_config(n: P<Node>) -> Js {
             }
         }
         if !ast::is_expression(body) {
+            g.add("forEach must return a ref(...) to an array");
             return Js::Undef;
         }
-        if let Js::Obj(o) = extract_graph_ast_value(body, ref_param, "", "") {
+        let before = g.lines.len();
+        if let Js::Obj(o) = extract_graph_ast_value(body, ref_param, "", "", g) {
             if o.get("$ref").as_str().is_some() {
                 return Js::Obj(o);
             }
         }
+        if g.lines.len() == before {
+            g.add("forEach must return a ref(...) to an array");
+        }
+        return Js::Undef;
     }
+    g.add("forEach must be a node id string or an arrow function returning a ref(...), e.g. (ref) => ref('a', 'items')");
     Js::Undef
 }
 
@@ -209,30 +285,39 @@ fn string_literals(arr: P<Node>) -> Vec<String> {
     arr.elements().iter().filter(|e| ast::is_string_literal(**e)).map(|e| e.text().to_string()).collect()
 }
 
-fn extract_next_config(n: P<Node>) -> Js {
+/// `string_literals` for a node-id list: an entry that is not a string literal
+/// is a problem rather than dropped.
+fn checked_string_literals(arr: P<Node>, g: &mut GraphProblems) -> Vec<String> {
+    if arr.elements().iter().any(|e| !ast::is_string_literal(*e)) {
+        g.add("every entry of a node id list must be a string literal");
+    }
+    string_literals(arr)
+}
+
+fn extract_next_config(n: P<Node>, g: &mut GraphProblems) -> Js {
     let n = unwrap_as_paren(n);
     if ast::is_string_literal(n) {
         return Js::from(n.text());
     }
     if ast::is_array_literal_expression(n) {
-        return Js::from(string_literals(n));
+        return Js::from(checked_string_literals(n, g));
     }
     if ast::is_object_literal_expression(n) {
         let mut res = JsObj::new();
         for p in n.properties() {
-            if !ast::is_property_assignment(*p) {
-                continue;
-            }
-            let Some(key) = graph_prop_key(*p).filter(|k| !k.is_empty()) else { continue };
+            let Some(key) = graph_entry_key(*p, g) else { continue };
             let init = p.initializer().unwrap();
             if ast::is_string_literal(init) {
                 res.set(key, init.text());
             } else if ast::is_array_literal_expression(init) {
-                res.set(key, string_literals(init));
+                res.set(key, checked_string_literals(init, g));
+            } else {
+                g.add(&format!("the target for '{key}' must be a node id string or an array of node id strings"));
             }
         }
         return Js::Obj(res);
     }
+    g.add("the value must be a node id string, an array of node id strings, or an object of branch to node ids");
     Js::Undef
 }
 
@@ -309,8 +394,10 @@ impl Context<'_> {
         let (mut description, mut tags, mut notes, mut expose, mut auth) = (Js::Undef, Js::Undef, Js::Undef, Js::Undef, Js::Undef);
         let mut disabled = false;
         let (mut nodes_node, mut config_node): (Option<P<Node>>, Option<P<Node>>) = (None, None);
+        let mut g = GraphProblems::default();
         for p in first_arg.properties() {
             if !ast::is_property_assignment(*p) || !p.name().is_some_and(ast::is_identifier) {
+                g.add("a property of the pikkuWorkflowGraph argument is a spread, shorthand, method or non-identifier key and cannot be read; write it as `name: value`");
                 continue;
             }
             let init = p.initializer().unwrap();
@@ -341,11 +428,19 @@ impl Context<'_> {
                 "nodes" => {
                     if ast::is_object_literal_expression(init) {
                         nodes_node = Some(init);
+                    } else {
+                        g.at("", "nodes");
+                        g.add("nodes must be an object literal of node id to function name");
+                        g.at("", "");
                     }
                 }
                 "config" => {
                     if ast::is_object_literal_expression(init) {
                         config_node = Some(init);
+                    } else {
+                        g.at("", "config");
+                        g.add("config must be an object literal of node id to node options");
+                        g.at("", "");
                     }
                 }
                 _ => {}
@@ -367,7 +462,14 @@ impl Context<'_> {
 
         let mut nodes = JsObj::new();
         if let Some(nn) = nodes_node {
-            self.extract_graph_nodes(nn, config_node, &mut nodes);
+            self.extract_graph_nodes(nn, config_node, &mut nodes, &mut g);
+        }
+        if !g.lines.is_empty() {
+            self.log.critical(
+                codes::INVALID_GRAPH_WORKFLOW,
+                format!("Workflow graph '{workflow_name}' does not conform to graph rules:\n{}", g.lines.join("\n")),
+            );
+            return;
         }
 
         let entry = compute_entry_node_ids(&nodes);
@@ -396,14 +498,16 @@ impl Context<'_> {
             .set(workflow_name, FileExport { path: file_name_of(node).to_string(), exported_name });
     }
 
-    fn extract_graph_nodes(&mut self, nodes_node: P<Node>, config_node: Option<P<Node>>, nodes: &mut JsObj) {
+    fn extract_graph_nodes(&mut self, nodes_node: P<Node>, config_node: Option<P<Node>>, nodes: &mut JsObj, g: &mut GraphProblems) {
         let mut rpc_by_node = JsObj::new();
+        let mut refused: std::collections::HashSet<String> = std::collections::HashSet::new();
         for p in nodes_node.properties() {
-            if !ast::is_property_assignment(*p) {
-                continue;
-            }
-            let Some(node_id) = graph_prop_key(*p).filter(|k| !k.is_empty()) else { continue };
+            g.at("", "nodes");
+            let Some(node_id) = graph_entry_key(*p, g) else { continue };
+            g.at(node_id, "");
             let Some(rpc_name) = self.extract_string_literal(p.initializer().unwrap()).filter(|r| !r.is_empty()) else {
+                g.add(&format!("the function name is not a string literal; write it as `{node_id}: 'functionName'`"));
+                refused.insert(node_id.to_string());
                 continue;
             };
             rpc_by_node.set(node_id, rpc_name.as_str());
@@ -435,39 +539,53 @@ impl Context<'_> {
         }
         let Some(config_node) = config_node else { return };
         for p in config_node.properties() {
-            if !ast::is_property_assignment(*p) {
+            g.at("", "config");
+            let Some(node_id) = graph_entry_key(*p, g) else { continue };
+            g.at(node_id, "config");
+            if !matches!(nodes.get(node_id), Js::Obj(_)) {
+                // A node whose function name was refused is already reported.
+                if !refused.contains(node_id) {
+                    g.add("config for a node that is not in nodes; add it to nodes or remove this entry");
+                }
                 continue;
             }
-            let Some(node_id) = graph_prop_key(*p).filter(|k| !k.is_empty()) else { continue };
-            if !matches!(nodes.get(node_id), Js::Obj(_)) || !ast::is_object_literal_expression(p.initializer().unwrap()) {
+            if !ast::is_object_literal_expression(p.initializer().unwrap()) {
+                g.add("the config must be an object literal, e.g. `{ next: 'other' }`");
                 continue;
             }
             let (mut next, mut recover, mut compensate, mut for_each, mut mode, mut retries, mut retry_delay, mut notes) =
                 (Js::Undef, Js::Undef, Js::Undef, Js::Undef, Js::Undef, Js::Undef, Js::Undef, Js::Undef);
             let mut input = JsObj::new();
             for cp in p.initializer().unwrap().properties() {
+                g.at(node_id, "");
                 if !ast::is_property_assignment(*cp) || !cp.name().is_some_and(ast::is_identifier) {
+                    g.add(&format!("an option key is not a plain identifier; the options are {GRAPH_OPTION_KEYS}"));
                     continue;
                 }
+                let key = cp.name().unwrap().text();
+                g.at(node_id, key);
                 let init = cp.initializer().unwrap();
-                match cp.name().unwrap().text() {
-                    "next" => next = extract_next_config(init),
-                    "recover" => recover = extract_next_config(init),
+                match key {
+                    "next" => next = extract_next_config(init, g),
+                    "recover" => recover = extract_next_config(init, g),
                     "compensate" => {
                         if init.kind() == Kind::FalseKeyword {
                             compensate = Js::Bool(false);
+                        } else {
+                            g.add("compensate only accepts the literal false (opt this node out of compensation); remove it otherwise");
                         }
                     }
-                    "input" => input = extract_graph_input_mapping(init),
-                    "forEach" => for_each = extract_for_each_config(init),
-                    "mode" => {
-                        if let Some(v) = self.extract_string_literal(init) {
-                            mode = Js::Str(v);
-                        }
-                    }
+                    "input" => input = extract_graph_input_mapping(init, g),
+                    "forEach" => for_each = extract_for_each_config(init, g),
+                    "mode" => match self.extract_string_literal(init) {
+                        Some(v) => mode = Js::Str(v),
+                        None => g.add("mode must be a string literal"),
+                    },
                     "retries" => {
                         if ast::is_numeric_literal(init) {
                             retries = Js::Num(js_number(init.text()));
+                        } else {
+                            g.add("retries must be a number literal");
                         }
                     }
                     "retryDelay" => {
@@ -475,14 +593,16 @@ impl Context<'_> {
                             retry_delay = Js::Num(js_number(init.text()));
                         } else if ast::is_string_literal(init) {
                             retry_delay = Js::from(init.text());
+                        } else {
+                            g.add("retryDelay must be a number or string literal");
                         }
                     }
-                    "notes" => {
-                        if let Some(v) = self.extract_string_literal(init) {
-                            notes = Js::Str(v);
-                        }
-                    }
-                    _ => {}
+                    "notes" => match self.extract_string_literal(init) {
+                        Some(v) => notes = Js::Str(v),
+                        None => g.add("notes must be a string literal"),
+                    },
+                    "onError" => g.add("onError was removed; use recover instead, e.g. `recover: 'handlerNode'`"),
+                    _ => g.add(&format!("unknown option '{key}'; the options are {GRAPH_OPTION_KEYS}")),
                 }
             }
             if let Some(Js::Obj(target)) = nodes.get_mut(node_id) {

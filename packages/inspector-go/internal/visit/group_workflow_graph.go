@@ -1,8 +1,10 @@
 package visit
 
 import (
+	"fmt"
 	"regexp"
 	"strconv"
+	"strings"
 
 	"github.com/microsoft/typescript-go/shim/ast"
 
@@ -18,6 +20,55 @@ func init() {
 }
 
 var templateRefPattern = regexp.MustCompile(`\$(\d+)`)
+
+// graphOptionKeys are the only keys a node's config may carry.
+const graphOptionKeys = "next, recover, compensate, input, forEach, mode, retries, retryDelay, notes"
+
+// graphProblems collects everything the extractor cannot represent. A graph
+// the compiler cannot convert fails the build (PKU646) rather than losing the
+// part it could not read.
+type graphProblems struct {
+	lines []string
+	node  string
+	key   string
+}
+
+func (g *graphProblems) at(node, key string) { g.node, g.key = node, key }
+
+func (g *graphProblems) add(msg string) {
+	var where []string
+	if g.node != "" {
+		where = append(where, "node '"+g.node+"'")
+	}
+	if g.key != "" {
+		where = append(where, "key '"+g.key+"'")
+	}
+	prefix := "graph"
+	if len(where) > 0 {
+		prefix = strings.Join(where, ", ")
+	}
+	g.lines = append(g.lines, "- "+prefix+": "+msg)
+}
+
+const (
+	graphEntryUnreadable = "an entry is a spread, shorthand or method and cannot be read; write it as `key: value`"
+	graphKeyUnreadable   = "a key is not an identifier, a string literal or a computed string; write it as a plain name"
+)
+
+// graphEntryKey reads the key of a property assignment, reporting an entry or
+// key it cannot read.
+func graphEntryKey(p *ast.Node, g *graphProblems) (string, bool) {
+	if !ast.IsPropertyAssignment(p) {
+		g.add(graphEntryUnreadable)
+		return "", false
+	}
+	key, ok := graphPropKey(p)
+	if !ok || key == "" {
+		g.add(graphKeyUnreadable)
+		return "", false
+	}
+	return key, true
+}
 
 func unwrapAsParen(n *ast.Node) *ast.Node {
 	for ast.IsAsExpression(n) || ast.IsParenthesizedExpression(n) {
@@ -51,7 +102,7 @@ func stringArg(args []*ast.Node, i int) any {
 
 // extractGraphAstValue is add-workflow-graph.ts extractAstValue; it returns
 // jsUndefined for anything it cannot read.
-func extractGraphAstValue(expr *ast.Node, refParam string, templateParam, itemParam string) any {
+func extractGraphAstValue(expr *ast.Node, refParam string, templateParam, itemParam string, g *graphProblems) any {
 	expr = unwrapAsParen(expr)
 	if v, ok := literalScalar(expr); ok {
 		return v
@@ -64,6 +115,8 @@ func extractGraphAstValue(expr *ast.Node, refParam string, templateParam, itemPa
 			nodeID := "unknown"
 			if len(args) > 0 && ast.IsStringLiteral(args[0]) {
 				nodeID = args[0].Text()
+			} else {
+				g.add("the node id passed to " + callee + "(...) is not a string literal")
 			}
 			return newObj("$ref", nodeID, "path", stringArg(args, 1))
 		case itemParam != "" && callee == itemParam:
@@ -72,14 +125,21 @@ func extractGraphAstValue(expr *ast.Node, refParam string, templateParam, itemPa
 			templateStr := ""
 			if len(args) > 0 && ast.IsStringLiteral(args[0]) {
 				templateStr = args[0].Text()
+			} else {
+				g.add("the template passed to " + callee + "(...) is not a string literal")
 			}
 			var refs []*jsObj
 			if len(args) > 1 && ast.IsArrayLiteralExpression(args[1]) {
 				for _, el := range args[1].Elements() {
-					if o, ok := extractGraphAstValue(el, refParam, templateParam, itemParam).(*jsObj); ok {
+					v := extractGraphAstValue(el, refParam, templateParam, itemParam, g)
+					if o, ok := v.(*jsObj); ok {
 						if _, has := o.rec.Get("$ref"); has {
 							refs = append(refs, o)
+							continue
 						}
+					}
+					if !isUndefined(v) {
+						g.add("a " + callee + "(...) argument is not a " + refParam + "(...) reference")
 					}
 				}
 			}
@@ -102,21 +162,26 @@ func extractGraphAstValue(expr *ast.Node, refParam string, templateParam, itemPa
 	}
 	if ast.IsArrayLiteralExpression(expr) {
 		vals := []any{}
-		for _, el := range expr.Elements() {
-			vals = append(vals, extractGraphAstValue(el, refParam, templateParam, itemParam))
+		base := g.key
+		for i, el := range expr.Elements() {
+			g.key = base + "[" + strconv.Itoa(i) + "]"
+			vals = append(vals, extractGraphAstValue(el, refParam, templateParam, itemParam, g))
 		}
+		g.key = base
 		return vals
 	}
 	if ast.IsObjectLiteralExpression(expr) {
 		obj := newObj()
+		base := g.key
 		for _, p := range expr.Properties() {
-			if !ast.IsPropertyAssignment(p) {
+			key, ok := graphEntryKey(p, g)
+			if !ok {
 				continue
 			}
-			if key, ok := graphPropKey(p); ok && key != "" {
-				obj.Set(key, extractGraphAstValue(p.Initializer(), refParam, templateParam, itemParam))
-			}
+			g.key = base + "." + key
+			obj.Set(key, extractGraphAstValue(p.Initializer(), refParam, templateParam, itemParam, g))
 		}
+		g.key = base
 		return obj
 	}
 	if ast.IsPrefixUnaryExpression(expr) {
@@ -125,6 +190,7 @@ func extractGraphAstValue(expr *ast.Node, refParam string, templateParam, itemPa
 			return -jsNumber(pu.Operand.Text())
 		}
 	}
+	g.add("the value is not a literal or a ref(...), template(...) or item(...) call, so it cannot be compiled")
 	return jsUndefined
 }
 
@@ -136,9 +202,10 @@ func paramName(fn *ast.Node, i int) (string, bool) {
 	return "", false
 }
 
-func extractGraphInputMapping(n *ast.Node) *jsObj {
+func extractGraphInputMapping(n *ast.Node, g *graphProblems) *jsObj {
 	input := newObj()
 	if !ast.IsArrowFunction(n) {
+		g.add("input must be an arrow function returning an object, e.g. (ref) => ({ id: ref('a', 'id') })")
 		return input
 	}
 	var bodyObj *ast.Node
@@ -158,6 +225,7 @@ func extractGraphInputMapping(n *ast.Node) *jsObj {
 		}
 	}
 	if bodyObj == nil {
+		g.add("the input arrow function must return an object literal")
 		return input
 	}
 	refParam, ok := paramName(n, 0)
@@ -170,21 +238,20 @@ func extractGraphInputMapping(n *ast.Node) *jsObj {
 	}
 	itemParam, _ := paramName(n, 2)
 	for _, p := range bodyObj.Properties() {
-		if !ast.IsPropertyAssignment(p) {
+		key, ok := graphEntryKey(p, g)
+		if !ok {
 			continue
 		}
-		key, ok := graphPropKey(p)
-		if !ok || key == "" {
-			continue
-		}
-		if v := extractGraphAstValue(p.Initializer(), refParam, templateParam, itemParam); !isUndefined(v) {
+		g.key = "input." + key
+		if v := extractGraphAstValue(p.Initializer(), refParam, templateParam, itemParam, g); !isUndefined(v) {
 			input.Set(key, v)
 		}
 	}
+	g.key = "input"
 	return input
 }
 
-func extractForEachConfig(n *ast.Node) any {
+func extractForEachConfig(n *ast.Node, g *graphProblems) any {
 	n = unwrapAsParen(n)
 	if ast.IsStringLiteral(n) {
 		return newObj("$ref", n.Text())
@@ -203,14 +270,21 @@ func extractForEachConfig(n *ast.Node) any {
 			}
 		}
 		if !ast.IsExpression(body) {
+			g.add("forEach must return a ref(...) to an array")
 			return jsUndefined
 		}
-		if o, ok := extractGraphAstValue(body, refParam, "", "").(*jsObj); ok {
+		before := len(g.lines)
+		if o, ok := extractGraphAstValue(body, refParam, "", "", g).(*jsObj); ok {
 			if _, isStr := o.Str("$ref"); isStr {
 				return o
 			}
 		}
+		if len(g.lines) == before {
+			g.add("forEach must return a ref(...) to an array")
+		}
+		return jsUndefined
 	}
+	g.add("forEach must be a node id string or an arrow function returning a ref(...), e.g. (ref) => ref('a', 'items')")
 	return jsUndefined
 }
 
@@ -224,32 +298,44 @@ func stringLiterals(arr *ast.Node) []string {
 	return out
 }
 
-func extractNextConfig(n *ast.Node) any {
+// checkedStringLiterals is stringLiterals for a node-id list: an entry that is
+// not a string literal is a problem rather than dropped.
+func checkedStringLiterals(arr *ast.Node, g *graphProblems) []string {
+	for _, el := range arr.Elements() {
+		if !ast.IsStringLiteral(el) {
+			g.add("every entry of a node id list must be a string literal")
+			break
+		}
+	}
+	return stringLiterals(arr)
+}
+
+func extractNextConfig(n *ast.Node, g *graphProblems) any {
 	n = unwrapAsParen(n)
 	switch {
 	case ast.IsStringLiteral(n):
 		return n.Text()
 	case ast.IsArrayLiteralExpression(n):
-		return stringLiterals(n)
+		return checkedStringLiterals(n, g)
 	case ast.IsObjectLiteralExpression(n):
 		res := newObj()
 		for _, p := range n.Properties() {
-			if !ast.IsPropertyAssignment(p) {
-				continue
-			}
-			key, ok := graphPropKey(p)
-			if !ok || key == "" {
+			key, ok := graphEntryKey(p, g)
+			if !ok {
 				continue
 			}
 			init := p.Initializer()
 			if ast.IsStringLiteral(init) {
 				res.Set(key, init.Text())
 			} else if ast.IsArrayLiteralExpression(init) {
-				res.Set(key, stringLiterals(init))
+				res.Set(key, checkedStringLiterals(init, g))
+			} else {
+				g.add("the target for '" + key + "' must be a node id string or an array of node id strings")
 			}
 		}
 		return res
 	}
+	g.add("the value must be a node id string, an array of node id strings, or an object of branch to node ids")
 	return jsUndefined
 }
 
@@ -320,8 +406,11 @@ func (s *Context) addWorkflowGraph(node *ast.Node) {
 	var description, tags, notes, expose, auth any = jsUndefined, jsUndefined, jsUndefined, jsUndefined, jsUndefined
 	var disabled bool
 	var nodesNode, configNode *ast.Node
+	g := &graphProblems{}
+	g.at("", "")
 	for _, p := range firstArg.Properties() {
 		if !ast.IsPropertyAssignment(p) || !ast.IsIdentifier(p.Name()) {
+			g.add("a property of the pikkuWorkflowGraph argument is a spread, shorthand, method or non-identifier key and cannot be read; write it as `name: value`")
 			continue
 		}
 		init := p.Initializer()
@@ -351,10 +440,18 @@ func (s *Context) addWorkflowGraph(node *ast.Node) {
 		case "nodes":
 			if ast.IsObjectLiteralExpression(init) {
 				nodesNode = init
+			} else {
+				g.at("", "nodes")
+				g.add("nodes must be an object literal of node id to function name")
+				g.at("", "")
 			}
 		case "config":
 			if ast.IsObjectLiteralExpression(init) {
 				configNode = init
+			} else {
+				g.at("", "config")
+				g.add("config must be an object literal of node id to node options")
+				g.at("", "")
 			}
 		}
 	}
@@ -372,7 +469,12 @@ func (s *Context) addWorkflowGraph(node *ast.Node) {
 
 	nodes := newObj()
 	if nodesNode != nil {
-		s.extractGraphNodes(nodesNode, configNode, nodes)
+		s.extractGraphNodes(nodesNode, configNode, nodes, g)
+	}
+	if len(g.lines) > 0 {
+		s.Log.Critical(diag.InvalidGraphWorkflow, fmt.Sprintf(
+			"Workflow graph '%s' does not conform to graph rules:\n%s", workflowName, strings.Join(g.lines, "\n")))
+		return
 	}
 
 	serialized := newObj(
@@ -399,19 +501,21 @@ func (s *Context) addWorkflowGraph(node *ast.Node) {
 	})
 }
 
-func (s *Context) extractGraphNodes(nodesNode, configNode *ast.Node, nodes *jsObj) {
+func (s *Context) extractGraphNodes(nodesNode, configNode *ast.Node, nodes *jsObj, g *graphProblems) {
 	st := s.State
 	rpcByNode := newObj()
+	refused := map[string]bool{}
 	for _, p := range nodesNode.Properties() {
-		if !ast.IsPropertyAssignment(p) {
+		g.at("", "nodes")
+		nodeID, ok := graphEntryKey(p, g)
+		if !ok {
 			continue
 		}
-		nodeID, ok := graphPropKey(p)
-		if !ok || nodeID == "" {
-			continue
-		}
+		g.at(nodeID, "")
 		rpcName, err := s.extractStringLiteral(p.Initializer())
 		if err != nil || rpcName == "" {
+			g.add("the function name is not a string literal; write it as `" + nodeID + ": 'functionName'`")
+			refused[nodeID] = true
 			continue
 		}
 		rpcByNode.Set(nodeID, rpcName)
@@ -439,55 +543,80 @@ func (s *Context) extractGraphNodes(nodesNode, configNode *ast.Node, nodes *jsOb
 		return
 	}
 	for _, p := range configNode.Properties() {
-		if !ast.IsPropertyAssignment(p) {
+		g.at("", "config")
+		nodeID, ok := graphEntryKey(p, g)
+		if !ok {
 			continue
 		}
-		nodeID, ok := graphPropKey(p)
-		if !ok || nodeID == "" {
-			continue
-		}
+		g.at(nodeID, "config")
 		target, ok := nodes.Get(nodeID).(*jsObj)
-		if !ok || !ast.IsObjectLiteralExpression(p.Initializer()) {
+		if !ok {
+			// A node whose function name was refused is already reported.
+			if !refused[nodeID] {
+				g.add("config for a node that is not in nodes; add it to nodes or remove this entry")
+			}
+			continue
+		}
+		if !ast.IsObjectLiteralExpression(p.Initializer()) {
+			g.add("the config must be an object literal, e.g. `{ next: 'other' }`")
 			continue
 		}
 		var next, recoverTo, compensate, forEach, mode, retries, retryDelay, notes any = jsUndefined, jsUndefined, jsUndefined, jsUndefined, jsUndefined, jsUndefined, jsUndefined, jsUndefined
 		input := newObj()
 		for _, cp := range p.Initializer().Properties() {
+			g.at(nodeID, "")
 			if !ast.IsPropertyAssignment(cp) || !ast.IsIdentifier(cp.Name()) {
+				g.add("an option key is not a plain identifier; the options are " + graphOptionKeys)
 				continue
 			}
+			key := cp.Name().Text()
+			g.at(nodeID, key)
 			init := cp.Initializer()
-			switch cp.Name().Text() {
+			switch key {
 			case "next":
-				next = extractNextConfig(init)
+				next = extractNextConfig(init, g)
 			case "recover":
-				recoverTo = extractNextConfig(init)
+				recoverTo = extractNextConfig(init, g)
 			case "compensate":
 				if init.Kind == ast.KindFalseKeyword {
 					compensate = false
+				} else {
+					g.add("compensate only accepts the literal false (opt this node out of compensation); remove it otherwise")
 				}
 			case "input":
-				input = extractGraphInputMapping(init)
+				input = extractGraphInputMapping(init, g)
 			case "forEach":
-				forEach = extractForEachConfig(init)
+				forEach = extractForEachConfig(init, g)
 			case "mode":
 				if v, err := s.extractStringLiteral(init); err == nil {
 					mode = v
+				} else {
+					g.add("mode must be a string literal")
 				}
 			case "retries":
 				if ast.IsNumericLiteral(init) {
 					retries = jsNumber(init.Text())
+				} else {
+					g.add("retries must be a number literal")
 				}
 			case "retryDelay":
 				if ast.IsNumericLiteral(init) {
 					retryDelay = jsNumber(init.Text())
 				} else if ast.IsStringLiteral(init) {
 					retryDelay = init.Text()
+				} else {
+					g.add("retryDelay must be a number or string literal")
 				}
 			case "notes":
 				if v, err := s.extractStringLiteral(init); err == nil {
 					notes = v
+				} else {
+					g.add("notes must be a string literal")
 				}
+			case "onError":
+				g.add("onError was removed; use recover instead, e.g. `recover: 'handlerNode'`")
+			default:
+				g.add(fmt.Sprintf("unknown option '%s'; the options are %s", key, graphOptionKeys))
 			}
 		}
 		target.Set("next", next)

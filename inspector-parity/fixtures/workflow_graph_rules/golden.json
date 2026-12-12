@@ -1,0 +1,123 @@
+{
+ "workflows": {
+  "meta": {},
+  "files": [],
+  "graphMeta": {
+   "graphOk": {
+    "name": "graphOk",
+    "pikkuFuncId": "graphOk",
+    "source": "graph",
+    "auth": false,
+    "nodes": {
+     "a": {
+      "nodeId": "a",
+      "rpcName": "ra",
+      "input": {
+       "id": {
+        "$ref": "a",
+        "path": "id"
+       },
+       "t": {
+        "$template": {
+         "parts": [
+          "x",
+          ""
+         ],
+         "expressions": [
+          {
+           "$ref": "a",
+           "path": "y"
+          }
+         ]
+        }
+       },
+       "n": -1
+      },
+      "forEach": {
+       "$ref": "a",
+       "path": "items"
+      },
+      "mode": "sequential",
+      "next": {
+       "yes": "b",
+       "no": [
+        "c"
+       ]
+      },
+      "recover": "ignore",
+      "compensate": false,
+      "retries": 2,
+      "retryDelay": "1s",
+      "notes": "n",
+      "stepHash": "bfc622d4a6d4"
+     },
+     "b": {
+      "nodeId": "b",
+      "rpcName": "rb",
+      "input": {},
+      "forEach": {
+       "$ref": "a"
+      },
+      "retryDelay": 100,
+      "stepHash": "1f867faa1c89"
+     },
+     "c": {
+      "nodeId": "c",
+      "rpcName": "rc",
+      "input": {},
+      "stepHash": "826c0d7d3c42"
+     }
+    },
+    "entryNodeIds": [
+     "a"
+    ],
+    "graphHash": "0fac54ffb4ed"
+   }
+  },
+  "graphFiles": [
+   [
+    "graphOk",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "graphOk"
+    }
+   ]
+  ],
+  "featureFiles": [],
+  "invokedWorkflows": []
+ },
+ "invokedFunctions": [
+  "a",
+  "ra",
+  "rb",
+  "rc",
+  "rd"
+ ],
+ "diagnostics": [
+  {
+   "level": "critical",
+   "code": "PKU646",
+   "message": "Workflow graph 'badNodes' does not conform to graph rules:\n- key 'nodes': an entry is a spread, shorthand or method and cannot be read; write it as `key: value`\n- key 'nodes': a key is not an identifier, a string literal or a computed string; write it as a plain name\n- node 'c': the function name is not a string literal; write it as `c: 'functionName'`"
+  },
+  {
+   "level": "critical",
+   "code": "PKU646",
+   "message": "Workflow graph 'badTopLevel' does not conform to graph rules:\n- key 'nodes': nodes must be an object literal of node id to function name\n- key 'config': config must be an object literal of node id to node options"
+  },
+  {
+   "level": "critical",
+   "code": "PKU646",
+   "message": "Workflow graph 'badConfig' does not conform to graph rules:\n- node 'ghost', key 'config': config for a node that is not in nodes; add it to nodes or remove this entry\n- node 'a', key 'config': the config must be an object literal, e.g. `{ next: 'other' }`\n- node 'b': an option key is not a plain identifier; the options are next, recover, compensate, input, forEach, mode, retries, retryDelay, notes"
+  },
+  {
+   "level": "critical",
+   "code": "PKU646",
+   "message": "Workflow graph 'badOptions' does not conform to graph rules:\n- node 'a', key 'onError': onError was removed; use recover instead, e.g. `recover: 'handlerNode'`\n- node 'a', key 'timeout': unknown option 'timeout'; the options are next, recover, compensate, input, forEach, mode, retries, retryDelay, notes\n- node 'a', key 'compensate': compensate only accepts the literal false (opt this node out of compensation); remove it otherwise\n- node 'a', key 'retries': retries must be a number literal\n- node 'a', key 'retryDelay': retryDelay must be a number or string literal\n- node 'a', key 'mode': mode must be a string literal\n- node 'a', key 'notes': notes must be a string literal\n- node 'b', key 'next': the value must be a node id string, an array of node id strings, or an object of branch to node ids\n- node 'b', key 'recover': the value must be a node id string, an array of node id strings, or an object of branch to node ids"
+  },
+  {
+   "level": "critical",
+   "code": "PKU646",
+   "message": "Workflow graph 'badValues' does not conform to graph rules:\n- node 'a', key 'next': every entry of a node id list must be a string literal\n- node 'a', key 'recover': the target for 'x' must be a node id string or an array of node id strings\n- node 'a', key 'input.id': the value is not a literal or a ref(...), template(...) or item(...) call, so it cannot be compiled\n- node 'a', key 'input.ids[1]': the value is not a literal or a ref(...), template(...) or item(...) call, so it cannot be compiled\n- node 'a', key 'input.ids': an entry is a spread, shorthand or method and cannot be read; write it as `key: value`\n- node 'a', key 'forEach': forEach must return a ref(...) to an array\n- node 'b', key 'input': input must be an arrow function returning an object, e.g. (ref) => ({ id: ref('a', 'id') })\n- node 'b', key 'forEach': forEach must be a node id string or an arrow function returning a ref(...), e.g. (ref) => ref('a', 'items')"
+  }
+ ]
+}
