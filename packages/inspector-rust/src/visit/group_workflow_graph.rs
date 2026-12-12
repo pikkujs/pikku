@@ -35,7 +35,10 @@ fn unwrap_as_paren(mut n: P<Node>) -> P<Node> {
 /// An identifier or string-literal property name.
 fn graph_prop_key(p: P<Node>) -> Option<&'static str> {
     let name = p.name()?;
-    if ast::is_identifier(name) || ast::is_string_literal(name) { Some(name.text()) } else { None }
+    if ast::is_identifier(name) || ast::is_string_literal(name) {
+        return Some(name.text());
+    }
+    None
 }
 
 fn string_arg(args: &[P<Node>], i: usize) -> Js {
@@ -259,6 +262,17 @@ fn compute_entry_node_ids(nodes: &JsObj) -> Vec<String> {
             }
             _ => {}
         }
+        // A recover target runs because another node failed: it is reached
+        // by recovery, never an entry. 'ignore' names no node.
+        match node.get("recover") {
+            Js::Str(t) => {
+                if !t.is_empty() && t != "ignore" {
+                    incoming.insert(t.clone());
+                }
+            }
+            v @ Js::Arr(_) => add_targets(&mut incoming, v),
+            _ => {}
+        }
     }
     keys.iter().filter(|k| !incoming.contains(**k)).map(|k| k.to_string()).collect()
 }
@@ -403,7 +417,8 @@ impl Context<'_> {
                     "forEach" => Js::Undef,
                     "mode" => Js::Undef,
                     "next" => Js::Undef,
-                    "onError" => Js::Undef,
+                    "recover" => Js::Undef,
+                    "compensate" => Js::Undef,
                     "retries" => Js::Undef,
                     "retryDelay" => Js::Undef,
                     "notes" => Js::Undef,
@@ -419,8 +434,8 @@ impl Context<'_> {
             if !matches!(nodes.get(node_id), Js::Obj(_)) || !ast::is_object_literal_expression(p.initializer().unwrap()) {
                 continue;
             }
-            let (mut next, mut on_error, mut for_each, mut mode, mut retries, mut retry_delay, mut notes) =
-                (Js::Undef, Js::Undef, Js::Undef, Js::Undef, Js::Undef, Js::Undef, Js::Undef);
+            let (mut next, mut recover, mut compensate, mut for_each, mut mode, mut retries, mut retry_delay, mut notes) =
+                (Js::Undef, Js::Undef, Js::Undef, Js::Undef, Js::Undef, Js::Undef, Js::Undef, Js::Undef);
             let mut input = JsObj::new();
             for cp in p.initializer().unwrap().properties() {
                 if !ast::is_property_assignment(*cp) || !cp.name().is_some_and(ast::is_identifier) {
@@ -429,7 +444,12 @@ impl Context<'_> {
                 let init = cp.initializer().unwrap();
                 match cp.name().unwrap().text() {
                     "next" => next = extract_next_config(init),
-                    "onError" => on_error = extract_next_config(init),
+                    "recover" => recover = extract_next_config(init),
+                    "compensate" => {
+                        if init.kind() == Kind::FalseKeyword {
+                            compensate = Js::Bool(false);
+                        }
+                    }
                     "input" => input = extract_graph_input_mapping(init),
                     "forEach" => for_each = extract_for_each_config(init),
                     "mode" => {
@@ -459,7 +479,8 @@ impl Context<'_> {
             }
             if let Some(Js::Obj(target)) = nodes.get_mut(node_id) {
                 target.set("next", next);
-                target.set("onError", on_error);
+                target.set("recover", recover);
+                target.set("compensate", compensate);
                 target.set("input", input);
                 target.set("forEach", for_each);
                 target.set("mode", mode);

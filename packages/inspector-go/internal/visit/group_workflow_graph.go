@@ -274,6 +274,16 @@ func computeEntryNodeIds(nodes *jsObj) []string {
 				addTargets(t.Get(nk))
 			}
 		}
+		// A recover target runs because another node failed: it is reached
+		// by recovery, never an entry. 'ignore' names no node.
+		switch t := node.Get("recover").(type) {
+		case string:
+			if t != "" && t != "ignore" {
+				incoming[t] = true
+			}
+		case []string:
+			addTargets(t)
+		}
 	}
 	out := []string{}
 	for _, k := range keys {
@@ -411,7 +421,8 @@ func (s *Context) extractGraphNodes(nodesNode, configNode *ast.Node, nodes *jsOb
 			"forEach", jsUndefined,
 			"mode", jsUndefined,
 			"next", jsUndefined,
-			"onError", jsUndefined,
+			"recover", jsUndefined,
+			"compensate", jsUndefined,
 			"retries", jsUndefined,
 			"retryDelay", jsUndefined,
 			"notes", jsUndefined,
@@ -432,7 +443,7 @@ func (s *Context) extractGraphNodes(nodesNode, configNode *ast.Node, nodes *jsOb
 		if !ok || !ast.IsObjectLiteralExpression(p.Initializer()) {
 			continue
 		}
-		var next, onError, forEach, mode, retries, retryDelay, notes any = jsUndefined, jsUndefined, jsUndefined, jsUndefined, jsUndefined, jsUndefined, jsUndefined
+		var next, recoverTo, compensate, forEach, mode, retries, retryDelay, notes any = jsUndefined, jsUndefined, jsUndefined, jsUndefined, jsUndefined, jsUndefined, jsUndefined, jsUndefined
 		input := newObj()
 		for _, cp := range p.Initializer().Properties() {
 			if !ast.IsPropertyAssignment(cp) || !ast.IsIdentifier(cp.Name()) {
@@ -442,8 +453,12 @@ func (s *Context) extractGraphNodes(nodesNode, configNode *ast.Node, nodes *jsOb
 			switch cp.Name().Text() {
 			case "next":
 				next = extractNextConfig(init)
-			case "onError":
-				onError = extractNextConfig(init)
+			case "recover":
+				recoverTo = extractNextConfig(init)
+			case "compensate":
+				if init.Kind == ast.KindFalseKeyword {
+					compensate = false
+				}
 			case "input":
 				input = extractGraphInputMapping(init)
 			case "forEach":
@@ -469,7 +484,8 @@ func (s *Context) extractGraphNodes(nodesNode, configNode *ast.Node, nodes *jsOb
 			}
 		}
 		target.Set("next", next)
-		target.Set("onError", onError)
+		target.Set("recover", recoverTo)
+		target.Set("compensate", compensate)
 		target.Set("input", input)
 		target.Set("forEach", forEach)
 		target.Set("mode", mode)
