@@ -21,9 +21,16 @@ describe('printExpression — references', () => {
     assert.equal(print(['step', 'order', 'id']), 'order.id')
     assert.equal(print(['item', 'row', 'a-b']), "row['a-b']")
     assert.equal(
-      print(['wire', 'virtualUsers', 'shopper']),
+      printExpression(['wire', 'virtualUsers', 'shopper'], {
+        dataName: 'data',
+        wireNames: ['virtualUsers'],
+      }),
       'virtualUsers.shopper'
     )
+  })
+
+  test('a wire root with no source form is refused', () => {
+    assert.throws(() => print(['wire', 'virtualUsers']), /no source form/)
   })
 
   test('the input parameter prints under the name it is given', () => {

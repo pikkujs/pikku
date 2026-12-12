@@ -518,3 +518,9 @@ export const sleepsInTry = pikkuWorkflowFunc({
     await workflow.do('Normal', 'normal', {})
   },
 })
+
+export const keywordKeys = pikkuWorkflowFunc({
+  func: async ({}, data, { workflow }) => {
+    await workflow.do('A', 'a', { null: null, true: true, false: false })
+  },
+})

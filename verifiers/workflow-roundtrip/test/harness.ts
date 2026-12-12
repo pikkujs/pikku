@@ -104,6 +104,17 @@ export const trackedProjects = (): string[] =>
  *   object; `outputExpr` is compared.
  */
 export const semanticView = (graph: Graph): unknown => {
+  const dropText = (condition: any): any =>
+    condition && typeof condition === 'object'
+      ? {
+          ...Object.fromEntries(
+            Object.entries(condition).filter(([k]) => k !== 'expression')
+          ),
+          ...(Array.isArray(condition.conditions)
+            ? { conditions: condition.conditions.map(dropText) }
+            : {}),
+        }
+      : condition
   const dropNode = (node: Record<string, any>) => {
     const out: Record<string, any> = {}
     for (const [key, value] of Object.entries(node)) {
@@ -111,21 +122,17 @@ export const semanticView = (graph: Graph): unknown => {
       if (node.flow === undefined && key === 'input') continue
       if (node.flow === 'return' && (key === 'outputs' || key === 'spread'))
         continue
-      out[key] = strip(value)
+      if (key === 'condition') out[key] = dropText(value)
+      else if (key === 'branches')
+        out[key] = value.map((b: any) => ({
+          ...b,
+          condition: dropText(b.condition),
+        }))
+      else if (key === 'cases' && node.flow === 'switch')
+        out[key] = value.map(({ expression: _text, ...c }: any) => c)
+      else out[key] = value
     }
     return out
-  }
-  const strip = (value: any): any => {
-    if (Array.isArray(value)) return value.map(strip)
-    if (value && typeof value === 'object') {
-      const out: Record<string, any> = {}
-      for (const [k, v] of Object.entries(value)) {
-        if (k === 'expression') continue
-        out[k] = strip(v)
-      }
-      return out
-    }
-    return value
   }
   const { wires: _wires, graphHash: _hash, nodes, ...rest } = graph
   return {
@@ -135,6 +142,12 @@ export const semanticView = (graph: Graph): unknown => {
     ),
   }
 }
+
+/** Compiler refusals of a workflow or scenario: the graph is then absent from the set. */
+export const refusals = (inspected: Inspected): string[] =>
+  inspected.diagnostics
+    .filter((d) => ['PKU641', 'PKU679'].includes(String(d.code)))
+    .map((d) => `${d.code}: ${d.message.split('\n')[0]}`)
 
 export interface RoundTripResult {
   name: string

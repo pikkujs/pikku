@@ -388,6 +388,7 @@ describe('graphToDslWorkflow — control flow', () => {
             sourceExpr: ['data', 'users'],
             childEntry: 'mail',
             outputVar: 'ids',
+            resultVar: 'mail',
             itemResultExpr: ['step', 'mail', 'id'],
             after: [
               {
@@ -886,6 +887,248 @@ describe('graphToWorkflowCode', () => {
       () =>
         graphToWorkflowCode(graph({ a: { flow: 'inline', description: 'x' } })),
       /no DSL construct/
+    )
+  })
+})
+
+describe('graphToDslWorkflow — a graph that is not compiler output must not print as a different run', () => {
+  const refuses = (g: SerializedWorkflowGraph, pattern: RegExp) =>
+    assert.throws(
+      () => graphToDslWorkflow(g),
+      (e: unknown) => e instanceof GraphToDslError && pattern.test(e.message)
+    )
+
+  test('a label that jumps to the continuation does not fall through into a later case', () => {
+    const out = gen(
+      graph({
+        sw: {
+          flow: 'switch',
+          expr: ['data', 'k'],
+          cases: [
+            { value: 1, entry: 'c' },
+            { value: 2, entry: 'a' },
+          ],
+          next: 'c',
+        },
+        a: rpc('A', { next: 'c' }),
+        c: rpc('C'),
+      })
+    )
+    assert.match(
+      out,
+      /case 1:\n\s+break\n\s+case 2:\n\s+await workflow.do\('A'/
+    )
+  })
+
+  test('a label that shares the default body but is followed by another case cannot be printed', () => {
+    assert.throws(
+      () =>
+        graphToDslWorkflow(
+          graph({
+            sw: {
+              flow: 'switch',
+              expr: ['data', 'k'],
+              cases: [
+                { value: 1, entry: 'd' },
+                { value: 2, entry: 'a' },
+              ],
+              defaultEntry: 'd',
+              next: 'after',
+            },
+            a: rpc('A', { next: 'after' }),
+            d: rpc('D', { next: 'after' }),
+            after: rpc('After'),
+          })
+        ),
+      GraphNotStructuredError
+    )
+  })
+
+  test('one name in two namespaces is refused', () => {
+    refuses(
+      graph({
+        loop: {
+          flow: 'fanout',
+          mode: 'sequential',
+          itemVar: 'x',
+          sourceExpr: ['data', 'xs'],
+          childEntry: 'a',
+          next: 'z',
+        },
+        a: rpc('A', { inputExpr: ['obj', ['v', ['step', 'x']]] }),
+        z: rpc('Z'),
+      }),
+      /read as a step but bound as a item/
+    )
+    refuses(
+      graph({
+        a: rpc('A', { outputVar: 'x', next: 'b' }),
+        b: {
+          flow: 'set',
+          variable: 'n',
+          expression: 'x',
+          expr: [
+            'call',
+            'map',
+            ['data', 'xs'],
+            ['lambda', ['x'], ['step', 'x']],
+          ],
+        },
+      }),
+      /read as a step but bound as a item/
+    )
+    refuses(
+      graph(
+        {
+          a: rpc('A', { outputVar: 'y', next: 'b' }),
+          b: rpc('B', { inputExpr: ['obj', ['v', ['state', 'y']]] }),
+        },
+        { context: { y: { type: 'number', default: 0 } } }
+      ),
+      /read as a state but bound as a step/
+    )
+    refuses(
+      graph({
+        a: rpc('A', { outputVar: 'r', next: 'b' }),
+        b: { flow: 'set', variable: 'r', value: 1, expr: 1 },
+      }),
+      /used as a state and bound as a step/
+    )
+  })
+
+  test('a workflow variable a step result is assigned to may be read as that step result', () => {
+    const out = gen(
+      graph(
+        {
+          a: rpc('A', { outputVar: 'y', next: 'b' }),
+          b: rpc('B', { inputExpr: ['obj', ['v', ['step', 'y']]] }),
+        },
+        { context: { y: { type: 'boolean', default: false } } }
+      )
+    )
+    assert.match(out, /y = await workflow.do\('A'/)
+  })
+
+  test('a key named like a keyword is never printed as shorthand', () => {
+    const out = gen(
+      graph({
+        a: rpc('A', {
+          inputExpr: ['obj', ['null', null], ['true', true], ['false', false]],
+        }),
+      })
+    )
+    assert.match(out, /\{ null: null, true: true, false: false \}/)
+  })
+
+  test('a variable named like a keyword or a generated name is refused', () => {
+    refuses(graph({ a: rpc('A', { outputVar: 'class' }) }), /not an identifier/)
+    for (const name of ['workflow', 'Promise', 'pikkuWorkflowFunc']) {
+      refuses(graph({ a: rpc('A', { outputVar: name }) }), /would shadow it/)
+    }
+  })
+
+  test('an assoc assignment counts its right-hand side as a use', () => {
+    const out = gen(
+      graph(
+        {
+          b: {
+            flow: 'branch',
+            branches: [{ conditionExpr: ['data', 'a'], entry: 'x' }],
+            next: 'set',
+          },
+          x: rpc('X', { outputVar: 'r', next: 'set' }),
+          set: {
+            flow: 'set',
+            variable: 'cfg',
+            expr: ['assoc', ['state', 'cfg'], ['a'], ['step', 'r']],
+          },
+        },
+        { context: { cfg: { type: 'object', default: {} } } }
+      )
+    )
+    assert.match(out, /let r\nif \(data.a\) \{\n\s+r = await/)
+    assert.match(out, /cfg.a = r/)
+  })
+
+  test('an assoc on another variable surfaces as a GraphToDslError', () => {
+    refuses(
+      graph({
+        s: {
+          flow: 'set',
+          variable: 'cfg',
+          expr: ['assoc', ['state', 'other'], ['a'], 1],
+        },
+      }),
+      /does not rewrite/
+    )
+  })
+
+  test('a wire root is only printable as virtualUsers in a scenario', () => {
+    refuses(
+      graph({ a: rpc('A', { inputExpr: ['wire', 'virtualUsers', 'x'] }) }),
+      /no source form/
+    )
+    refuses(
+      {
+        ...graph({ a: rpc('A', { inputExpr: ['wire', 'getRun'] }) }),
+        source: 'scenario',
+      } as SerializedWorkflowGraph,
+      /no source form/
+    )
+  })
+
+  test('a step name that differs from its name expression is refused', () => {
+    refuses(graph({ a: rpc('A', { stepNameExpr: 'B' }) }), /name expression/)
+  })
+
+  test('a parallel loop whose resultVar is not the step result is refused', () => {
+    refuses(
+      graph({
+        par: {
+          flow: 'fanout',
+          mode: 'parallel',
+          itemVar: 'u',
+          sourceExpr: ['data', 'us'],
+          childEntry: 'm',
+          resultVar: 'other',
+        },
+        m: rpc('M', { outputVar: 'mail' }),
+      }),
+      /resultVar/
+    )
+  })
+
+  test('a parallel loop body of several steps is refused', () => {
+    refuses(
+      graph({
+        par: {
+          flow: 'fanout',
+          mode: 'parallel',
+          itemVar: 'u',
+          sourceExpr: ['data', 'us'],
+          childEntry: 'm',
+        },
+        m: rpc('M', { next: 'n' }),
+        n: rpc('N'),
+      }),
+      /only its first step/
+    )
+  })
+
+  test('a sleep with no duration is refused', () => {
+    refuses(
+      graph({ s: { flow: 'sleep', stepName: 'Nap', stepNameExpr: 'Nap' } }),
+      /no duration/
+    )
+  })
+
+  test('a step after a return is refused', () => {
+    assert.throws(
+      () =>
+        graphToDslWorkflow(
+          graph({ a: rpc('A', { returns: true, next: 'b' }), b: rpc('B') })
+        ),
+      GraphNotStructuredError
     )
   })
 })
