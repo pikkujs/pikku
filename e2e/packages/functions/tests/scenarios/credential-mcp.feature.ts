@@ -230,7 +230,7 @@ export const credentialMcpOfferedToolsScenario = pikkuScenario<
       'callsMcpTool',
       { name: LIST, path: ENDPOINT, token: 'not-a-session' }
     )
-    await scenario.then('is refused', 'expectsMcpRefusal', {
+    await scenario.then('is refused again', 'expectsMcpRefusal', {
       call: forged,
       reason: 'Authentication required',
       excludes: ALICE_DATA,

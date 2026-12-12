@@ -148,6 +148,20 @@
      "path": "<root>/wf.ts",
      "exportedName": "predicateTwoParams"
     }
+   ],
+   [
+    "duplicateStepName",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "duplicateStepName"
+    }
+   ],
+   [
+    "duplicateExpectName",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "duplicateExpectName"
+    }
    ]
   ],
   "graphMeta": {},
@@ -261,6 +275,16 @@
    "level": "critical",
    "code": "PKU679",
    "message": "Scenario 'predicateTwoParams' could not be compiled to a graph, so it cannot run:\n- The expectEventually predicate '(o: any, extra: any) => o.ok && extra' takes the call's result as its one parameter, such as (out) => out.ready."
+  },
+  {
+   "level": "critical",
+   "code": "PKU679",
+   "message": "Scenario 'duplicateStepName' could not be compiled to a graph, so it cannot run:\n- step name 'reads' is used by more than one step (line 130 and line 131); step names must be unique"
+  },
+  {
+   "level": "critical",
+   "code": "PKU679",
+   "message": "Scenario 'duplicateExpectName' could not be compiled to a graph, so it cannot run:\n- step name 'refuses' is used by more than one step (line 136 and line 137); step names must be unique"
   }
  ]
 }

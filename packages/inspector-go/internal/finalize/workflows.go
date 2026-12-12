@@ -54,6 +54,7 @@ func validateWorkflowGraphAddons(log *diag.Logger, st *state.State) {
 
 // validateDslNodeIds refuses a DSL workflow whose graph would hold two steps
 // under one node id; the later node replaces the earlier and its links are lost.
+// Scenarios are held to it as well.
 func validateDslNodeIds(log *diag.Logger, st *state.State) {
 	st.Workflows.Meta.Each(func(name string, r state.Raw) {
 		v, err := ParseRaw(r)
@@ -61,10 +62,19 @@ func validateDslNodeIds(log *diag.Logger, st *state.State) {
 			return
 		}
 		meta := AsObject(v)
-		if meta == nil || Truthy(meta.Get("scenario")) || meta.Get("dsl") == false {
+		if meta == nil {
+			return
+		}
+		scenario := Truthy(meta.Get("scenario"))
+		if !scenario && meta.Get("dsl") == false {
 			return
 		}
 		for _, id := range DuplicateNodeIDs(meta) {
+			// A scenario runs from its graph like a DSL workflow, so a second step under one id loses its links too.
+			if scenario {
+				log.Critical(diag.ScenarioNotExtractable, "Scenario '"+name+"' could not be compiled to a graph, so it cannot run:\n- graph node id '"+id+"' is produced by more than one step; every step needs its own id")
+				continue
+			}
 			log.Critical(diag.InvalidDslWorkflow, "Workflow '"+name+"' does not conform to DSL workflow rules:\n- graph node id '"+id+"' is produced by more than one step; every step needs its own id")
 		}
 	})

@@ -4,8 +4,7 @@
 use pikku_inspect::analyze;
 use pikku_inspect::protocol::{Allow, Options, Request, Response};
 
-const PRELUDE: &str = "declare const pikkuScenario: any
-declare const pikkuWorkflowFunc: any
+const PRELUDE: &str = "declare const pikkuScenario: any; declare const pikkuWorkflowFunc: any
 declare const pikkuWorkflowComplexFunc: any
 declare const pikkuWorkflowGraph: any
 declare class WorkflowCancelledException { constructor(reason: string) }
@@ -790,6 +789,83 @@ export const parallelMap = pikkuWorkflowFunc(async ({}: any, data: any, { workfl
   await Promise.all(data.ids.map(async (id: string) => {
     await workflow.do('Fan out', 'stepA', { id })
   }))
+})
+",
+        false,
+    );
+    let got = diagnostics_text(&res);
+    for want in [
+        "PKU641 Workflow 'exclusiveArms' does not conform to DSL workflow rules:\n- step name 'Leaf entries' is used by more than one step (line 8 and line 10); step names must be unique",
+        "PKU641 Workflow 'sequential' does not conform to DSL workflow rules:\n- step name 'Twice' is used by more than one step (line 14 and line 15); step names must be unique",
+        "PKU641 Workflow 'sleepVsDo' does not conform to DSL workflow rules:\n- step name 'Pause' is used by more than one step (line 18 and line 19); step names must be unique",
+    ] {
+        assert!(got.contains(want), "missing diagnostic {want:?} in:\n{got}");
+    }
+    for name in ["loopSite", "parallelMap"] {
+        assert!(!got.contains(&format!("Workflow '{name}'")), "{name} runs one call site per item and must compile, got:\n{got}");
+    }
+}
+
+#[test]
+fn dsl_workflow_switch_shapes_the_graph_cannot_hold() {
+    let res = run_project(
+        "switchshapes",
+        "
+export const fallsThrough = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
+  switch (data.k) {
+    case 'a':
+      await workflow.do('A', 'stepA', {})
+    case 'b':
+      await workflow.do('B', 'stepB', {})
+      break
+  }
+})
+export const defaultInTheMiddle = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
+  switch (data.k) {
+    case 'a':
+    default:
+      await workflow.do('D', 'stepA', {})
+      break
+    case 'b':
+      await workflow.do('B', 'stepB', {})
+  }
+})
+export const fine = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
+  switch (data.k) {
+    case 'a':
+    case 'b':
+      await workflow.do('AB', 'stepA', {})
+      break
+    case 'c':
+      break
+    case 'd':
+      return { d: true }
+    default:
+      await workflow.do('Other', 'stepB', {})
+  }
+})
+export const reserved = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
+  await workflow.do('step_1', 'stepA', {})
+})
+export const named = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
+  await workflow.do('step_one', 'stepA', {})
+  await workflow.do('my step_1', 'stepA', {})
+})
+",
+        false,
+    );
+    let got = diagnostics_text(&res);
+    for want in [
+        "Workflow 'fallsThrough' does not conform to DSL workflow rules:\n- The switch clause 'case 'a'' falls through into the next clause, which DSL workflows do not run. End it with break, return or throw, or stack the labels with no statements between them.",
+        "Workflow 'defaultInTheMiddle' does not conform to DSL workflow rules:\n- The switch default clause must be the last clause of 'switch (data.k) {",
+        "Workflow 'reserved' does not conform to DSL workflow rules:\n- step name 'step_1' looks like a node id the compiler generates",
+    ] {
+        assert!(got.contains(want), "missing diagnostic {want:?} in:\n{got}");
+    }
+    for ok in ["fine", "named"] {
+        assert!(!got.contains(&format!("Workflow '{ok}'")), "{ok} is valid, got:\n{got}");
+    }
+}
 
 fn scenario_func(body: &str) -> String {
     format!(
@@ -915,79 +991,6 @@ export const refused = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }
 ",
         false,
     );
-    let got = diagnostics_text(&res);
-    for want in [
-        "PKU641 Workflow 'exclusiveArms' does not conform to DSL workflow rules:\n- step name 'Leaf entries' is used by more than one step (line 8 and line 10); step names must be unique",
-        "PKU641 Workflow 'sequential' does not conform to DSL workflow rules:\n- step name 'Twice' is used by more than one step (line 14 and line 15); step names must be unique",
-        "PKU641 Workflow 'sleepVsDo' does not conform to DSL workflow rules:\n- step name 'Pause' is used by more than one step (line 18 and line 19); step names must be unique",
-    ] {
-        assert!(got.contains(want), "missing diagnostic {want:?} in:\n{got}");
-    }
-    for name in ["loopSite", "parallelMap"] {
-        assert!(!got.contains(&format!("Workflow '{name}'")), "{name} runs one call site per item and must compile, got:\n{got}");
-    }
-}
-
-#[test]
-fn dsl_workflow_switch_shapes_the_graph_cannot_hold() {
-    let res = run_project(
-        "switchshapes",
-        "
-export const fallsThrough = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
-  switch (data.k) {
-    case 'a':
-      await workflow.do('A', 'stepA', {})
-    case 'b':
-      await workflow.do('B', 'stepB', {})
-      break
-  }
-})
-export const defaultInTheMiddle = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
-  switch (data.k) {
-    case 'a':
-    default:
-      await workflow.do('D', 'stepA', {})
-      break
-    case 'b':
-      await workflow.do('B', 'stepB', {})
-  }
-})
-export const fine = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
-  switch (data.k) {
-    case 'a':
-    case 'b':
-      await workflow.do('AB', 'stepA', {})
-      break
-    case 'c':
-      break
-    case 'd':
-      return { d: true }
-    default:
-      await workflow.do('Other', 'stepB', {})
-  }
-})
-export const reserved = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
-  await workflow.do('step_1', 'stepA', {})
-})
-export const named = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
-  await workflow.do('step_one', 'stepA', {})
-  await workflow.do('my step_1', 'stepA', {})
-})
-",
-        false,
-    );
-    let got = diagnostics_text(&res);
-    for want in [
-        "Workflow 'fallsThrough' does not conform to DSL workflow rules:\n- The switch clause 'case 'a'' falls through into the next clause, which DSL workflows do not run. End it with break, return or throw, or stack the labels with no statements between them.",
-        "Workflow 'defaultInTheMiddle' does not conform to DSL workflow rules:\n- The switch default clause must be the last clause of 'switch (data.k) {",
-        "Workflow 'reserved' does not conform to DSL workflow rules:\n- step name 'step_1' looks like a node id the compiler generates",
-    ] {
-        assert!(got.contains(want), "missing diagnostic {want:?} in:\n{got}");
-    }
-    for ok in ["fine", "named"] {
-        assert!(!got.contains(&format!("Workflow '{ok}'")), "{ok} is valid, got:\n{got}");
-    }
-
     let text = diagnostics_text(&res);
     assert!(!text.contains("PKU"), "a catch binding's status must read:\n{text}");
     let raw = meta_json(&res, "refused");

@@ -123,3 +123,17 @@ export const predicateTwoParams = pikkuScenario({
     await scenario.expectEventually('a', 'rpcA', {}, (o: any, extra: any) => o.ok && extra, { virtualUser: virtualUsers.shopper })
   },
 })
+
+// A step name is its graph node id, so two call sites cannot share one.
+export const duplicateStepName = pikkuScenario({
+  func: async (_services: any, _data: any, { scenario, virtualUsers }: any) => {
+    await scenario.do('reads', 'rpcA', {}, { virtualUser: virtualUsers.shopper })
+    await scenario.then('reads', 'seesIt', {}, { virtualUser: virtualUsers.shopper })
+  },
+})
+export const duplicateExpectName = pikkuScenario({
+  func: async (_services: any, _data: any, { scenario, virtualUsers }: any) => {
+    await scenario.expectError('refuses', 'rpcA', {}, { virtualUser: virtualUsers.shopper })
+    await scenario.expectError('refuses', 'rpcB', {}, { virtualUser: virtualUsers.shopper })
+  },
+})

@@ -300,6 +300,7 @@ impl Dsl<'_, '_> {
                 return None;
             }
         };
+        self.claim_step_name(call, &step_name);
         let name_expr = self.expr_tree(args[0]);
         let mut step = jo!("type" => method, "stepName" => step_name, "stepNameExpr" => name_expr, "virtualUser" => vu);
         match method {

@@ -275,6 +275,7 @@ func (c *dslCtx) extractScenarioExpect(call *ast.Node, outputVar any) *jsObj {
 		c.addError("Failed to extract " + method + " step: " + errMessage(err))
 		return nil
 	}
+	c.claimStepName(call, stepName)
 	step := newObj("type", method, "stepName", stepName, "stepNameExpr", c.exprTree(args[0]), "virtualUser", vu)
 	switch method {
 	case "expectError":

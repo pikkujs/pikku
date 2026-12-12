@@ -52,10 +52,22 @@ pub fn validate_workflow_graph_addons(log: &mut Logger, st: &State) {
 pub fn validate_dsl_node_ids(log: &mut Logger, st: &State) {
     for (name, r) in st.workflows.meta.iter() {
         let meta = jv(r);
-        if !meta.is_obj() || meta.get("scenario").truthy() || matches!(meta.get("dsl"), V::Bool(false)) {
+        if !meta.is_obj() {
+            continue;
+        }
+        let scenario = meta.get("scenario").truthy();
+        if !scenario && matches!(meta.get("dsl"), V::Bool(false)) {
             continue;
         }
         for id in super::convert_dsl_to_graph::duplicate_node_ids(&meta) {
+            // A scenario runs from its graph like a DSL workflow, so a second step under one id loses its links too.
+            if scenario {
+                log.critical(
+                    codes::SCENARIO_NOT_EXTRACTABLE,
+                    format!("Scenario '{name}' could not be compiled to a graph, so it cannot run:\n- graph node id '{id}' is produced by more than one step; every step needs its own id"),
+                );
+                continue;
+            }
             log.critical(
                 codes::INVALID_DSL_WORKFLOW,
                 format!("Workflow '{name}' does not conform to DSL workflow rules:\n- graph node id '{id}' is produced by more than one step; every step needs its own id"),
