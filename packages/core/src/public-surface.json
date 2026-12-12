@@ -227,6 +227,7 @@
     "hostMatches",
     "isPrivateHost",
     "safeFetch",
+    "setDefaultHostResolver",
     "validateHostPattern"
   ],
   "./node-host-resolver": ["installNodeHostResolver", "nodeHostResolver"],
