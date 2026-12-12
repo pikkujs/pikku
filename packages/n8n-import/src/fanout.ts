@@ -75,7 +75,7 @@ export function planFanout(topo: Topology): FanoutPlan {
     const preds = tChild.predecessorNodeIds ?? []
     if (preds.length !== 1 || preds[0] !== source.nodeId) continue
     // …and it must be terminal (single-hop v1 — no downstream to rebind).
-    if (tChild.next !== undefined || tChild.onError !== undefined) continue
+    if (tChild.next !== undefined || tChild.recover !== undefined) continue
 
     let mapNodeId = `${childId}Map`
     let n = 2

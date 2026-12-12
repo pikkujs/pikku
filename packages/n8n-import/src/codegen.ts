@@ -772,8 +772,8 @@ function emitGraphFile(
     } else if (t.next !== undefined) {
       parts.push(`      next: ${emitNext(t.next)},`)
     }
-    if (t.onError !== undefined)
-      parts.push(`      onError: ${emitNext(t.onError as NextValue)},`)
+    if (t.recover !== undefined)
+      parts.push(`      recover: ${emitNext(t.recover as NextValue)},`)
     if (node.notes) parts.push(`      notes: ${q(node.notes)},`)
     if (parts.length > 0) {
       configBlocks.push(`    ${node.nodeId}: {\n${parts.join('\n')}\n    },`)

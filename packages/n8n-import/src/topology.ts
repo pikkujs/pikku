@@ -5,7 +5,7 @@ export type NextValue = string | string[] | Record<string, string[]>
 
 export interface NodeTopology {
   next?: NextValue
-  onError?: string | string[]
+  recover?: string | string[]
   /** nodeId of the (first) predecessor — resolves `$json` references. */
   predecessorNodeId?: string
   /**
@@ -19,7 +19,7 @@ export interface NodeTopology {
 export interface Topology {
   /** Main-flow nodes that become graph nodes, in declaration order. */
   graphNodes: ParsedNode[]
-  /** Per graph nodeId: next/onError/predecessor. */
+  /** Per graph nodeId: next/recover/predecessor. */
   byNodeId: Record<string, NodeTopology>
   entryNodeIds: string[]
   nameToNodeId: Record<string, string>
