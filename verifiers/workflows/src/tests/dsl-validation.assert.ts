@@ -135,12 +135,21 @@ const cases: TestCase[] = [
     mentions: 'PKU641',
   },
   {
-    name: 'dsl: rejects reassigning a step result that has no default',
+    name: 'dsl: accepts reassigning a let that holds a step result',
     wrapper: 'pikkuWorkflowFunc',
     body: `
       let count: any = await workflow.do('first', 'myRpc', {})
       count = count + 1
       await workflow.do('second', 'myRpc', { count })`,
+    shouldFail: false,
+  },
+  {
+    name: 'dsl: rejects reassigning a let that holds a filtered data array',
+    wrapper: 'pikkuWorkflowFunc',
+    body: `
+      let kept = data.value.filter((i: any) => i.on)
+      kept = data.value
+      await workflow.do('second', 'myRpc', { kept })`,
     shouldFail: true,
     mentions: 'PKU641',
   },
