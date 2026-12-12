@@ -1,5 +1,4 @@
 import { beforeEach, describe, test } from 'node:test'
-import { onEachEngine } from './graph-test-harness.js'
 import assert from 'node:assert/strict'
 
 import {
@@ -43,7 +42,7 @@ beforeEach(() => {
   h = new QueuedWorkflowHarness(new InMemoryWorkflowService())
 })
 
-onEachEngine('retries on an inline graph node', (engine) => {
+describe('retries on an inline graph node', () => {
   test('a node runs again until it succeeds, and the graph carries on', async () => {
     register('flaky', failing(2))
     register('next', h.ok())
@@ -69,15 +68,12 @@ onEachEngine('retries on an inline graph node', (engine) => {
     assert.equal(calls('broken'), 2)
   })
 
-  test('a node that declares no retries gets the engine default (the runner runs it once)', async () => {
+  test('a node that declares no retries gets the engine default', async () => {
     register('broken', failing(Infinity))
     h.defineGraph('flow', 'broken', { broken: { retries: undefined } })
 
     assert.equal((await start('flow')).status, 'failed')
-    assert.equal(
-      calls('broken'),
-      engine === 'runner' ? 1 : DEFAULT_STEP_RETRIES + 1
-    )
+    assert.equal(calls('broken'), DEFAULT_STEP_RETRIES + 1)
   })
 
   test('the delay is waited out between attempts', async () => {

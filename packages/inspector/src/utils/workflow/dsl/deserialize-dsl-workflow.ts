@@ -1348,7 +1348,7 @@ export function deserializeGraphWorkflow(
     }
 
     // recover, compensate, retries and retryDelay are all honoured by the
-    // graph runner, so dropping them here silently changes how the workflow
+    // graph walker, so dropping them here silently changes how the workflow
     // behaves.
     if ('recover' in node && node.recover) {
       const recoverCode =

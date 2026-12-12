@@ -27,7 +27,6 @@ import type {
   WorkflowServiceConfig,
   WorkflowStepOptions,
 } from './workflow.types.js'
-import { continueGraph, runWorkflowGraph } from './graph/graph-runner.js'
 import type { WorkflowService } from '../../services/workflow-service.js'
 import type { VirtualUserClients } from '../../services/virtual-users-service.js'
 import { isExpectedError } from '../../errors/error-handler.js'
@@ -128,7 +127,6 @@ import {
   type PassBody,
   type RunPassDeps,
 } from './workflow-run-pass.js'
-import { graphEngine } from './graph/graph-engine.js'
 import {
   GRAPH_START_NODE_STATE,
   validateGraphStart,
@@ -904,7 +902,7 @@ export abstract class PikkuWorkflowService implements WorkflowService {
       // without this a request could name any dependency-free node — one whose
       // input reads only `trigger` — and fire its RPC directly with
       // attacker-chosen data, skipping every upstream eligibility, validation or
-      // approval node. (Internal resume/replay drives runWorkflowGraph directly
+      // approval node. (Internal resume/replay does not enter through here
       // and is unaffected.)
       if (
         options?.startNode &&
@@ -912,22 +910,6 @@ export abstract class PikkuWorkflowService implements WorkflowService {
       ) {
         throw new Error(
           `Workflow graph '${name}': '${options.startNode}' is not a declared entry node`
-        )
-      }
-      if (graphEngine() === 'runner') {
-        const shouldInline =
-          options?.inline || !getSingletonServices()?.queueService
-        return runWorkflowGraph(
-          this,
-          name,
-          input,
-          rpcService,
-          shouldInline,
-          options?.startNode,
-          wire,
-          workflowMeta,
-          options?.onRunCreated,
-          options?.runId
         )
       }
       await validateGraphStart(name, workflowMeta, wire, options?.startNode)
@@ -1232,7 +1214,7 @@ export abstract class PikkuWorkflowService implements WorkflowService {
       return
     }
 
-    if (workflowMeta?.source === 'graph' && graphEngine() === 'walker') {
+    if (workflowMeta?.source === 'graph') {
       await this.withReplayUnderRunLease(runId, () =>
         runWorkflowPass(
           this.passDeps(run, rpcService, false),
@@ -1243,25 +1225,6 @@ export abstract class PikkuWorkflowService implements WorkflowService {
           this.metaPassBody(run, workflowMeta, rpcService, pkgName)
         )
       )
-      return
-    }
-
-    if (workflowMeta?.source === 'graph') {
-      // Two passes over one graph each plan from the state they read, so both
-      // can fire the same next node; the run lease keeps them one at a time,
-      // exactly as it does for a DSL run's replay.
-      await this.withReplayUnderRunLease(runId, async () => {
-        await continueGraph(this, runId, run.workflow, undefined, rpcService)
-        const updatedRun = await this.getRun(runId)
-        if (updatedRun?.status === 'completed') {
-          await this.onChildWorkflowCompleted(updatedRun, updatedRun.output)
-        } else if (updatedRun?.status === 'cancelled') {
-          await this.onChildWorkflowFailed(
-            updatedRun,
-            new Error(updatedRun.error?.message || 'Child workflow failed')
-          )
-        }
-      })
       return
     }
 

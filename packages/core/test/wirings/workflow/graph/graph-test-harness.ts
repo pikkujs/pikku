@@ -5,13 +5,8 @@
  * whichever engine sits behind them.
  */
 
-import { after, beforeEach, describe } from 'node:test'
 import { InMemoryWorkflowService } from '../../../../src/wirings/workflow/in-memory-workflow-service.js'
 import { pikkuState } from '../../../../src/pikku-state.js'
-import {
-  setGraphEngine,
-  type GraphEngine,
-} from '../../../../src/wirings/workflow/graph/graph-engine.js'
 import type { WorkflowRunWire } from '../../../../src/wirings/workflow/workflow.types.js'
 
 export const silentLogger = {
@@ -159,21 +154,5 @@ export function seedGraphMeta(
   } as any
   return () => {
     delete metaState[name]
-  }
-}
-
-export const GRAPH_ENGINES: readonly GraphEngine[] = ['runner', 'walker']
-
-/** Runs a suite once per graph engine, so one set of tests holds both to the same behaviour. */
-export function onEachEngine(
-  name: string,
-  body: (engine: GraphEngine) => void
-): void {
-  for (const engine of GRAPH_ENGINES) {
-    describe(`${name} [${engine}]`, () => {
-      beforeEach(() => setGraphEngine(engine))
-      after(() => setGraphEngine('walker'))
-      body(engine)
-    })
   }
 }

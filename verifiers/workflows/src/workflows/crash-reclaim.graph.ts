@@ -1,6 +1,6 @@
 import { pikkuWorkflowGraph } from '#pikku/workflow/pikku-workflow-types.gen.js'
 
-// The graph twin of `crashReclaimWorkflow`, driven through the graph runner
+// The graph twin of `crashReclaimWorkflow`, driven through the graph walker
 // instead of the DSL.
 export const crashReclaimGraph = pikkuWorkflowGraph({
   auth: false,
