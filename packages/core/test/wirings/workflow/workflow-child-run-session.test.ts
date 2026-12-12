@@ -4,28 +4,12 @@ import assert from 'node:assert/strict'
 
 import { InMemoryWorkflowService } from '../../../src/wirings/workflow/in-memory-workflow-service.js'
 import { pikkuState, resetPikkuState } from '../../../src/pikku-state.js'
+import { defineBodyWorkflow } from '../../support/body-workflow.js'
 
 const silentLogger = { error() {}, info() {}, warn() {}, debug() {} }
 
 const registerChildWorkflow = (name: string) => {
-  pikkuState(null, 'workflows', 'meta', {
-    [name]: { name, pikkuFuncId: name, source: 'dsl', graphHash: 'h' },
-  } as any)
-  pikkuState(null, 'workflows', 'registrations').set(name, {
-    name,
-    func: async () => undefined,
-  } as any)
-  pikkuState(null, 'function', 'meta', {
-    [name]: {
-      pikkuFuncId: name,
-      inputSchemaName: null,
-      outputSchemaName: null,
-      sessionless: true,
-    },
-  } as any)
-  pikkuState(null, 'function', 'functions').set(name, {
-    func: async () => undefined,
-  } as any)
+  defineBodyWorkflow(name, async () => undefined)
 }
 
 /**

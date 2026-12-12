@@ -5,7 +5,7 @@ import type { StandardSchemaV1 } from '@standard-schema/spec'
 import { InMemoryWorkflowService } from '../../../src/wirings/workflow/in-memory-workflow-service.js'
 import { QueuedWorkflowHarness } from '../../support/queued-workflow-harness.js'
 import { pikkuState, resetPikkuState } from '../../../src/pikku-state.js'
-import { addWorkflow } from '../../../src/wirings/workflow/dsl/workflow-runner.js'
+import { defineBodyWorkflow } from '../../support/body-workflow.js'
 import {
   WorkflowApprovalResolvedError,
   WorkflowSuspendedException,
@@ -179,24 +179,9 @@ describe('pikku-workflow-service run-level inline', () => {
     } as any)
 
     const metaState = pikkuState(null, 'workflows', 'meta')
-    metaState[workflowName] = {
-      name: workflowName,
-      pikkuFuncId: workflowName,
-      source: 'dsl',
-      graphHash,
-    }
-
     const functionMetaState = pikkuState(null, 'function', 'meta')
-    functionMetaState[workflowName] = {
-      name: workflowName,
-      sessionless: true,
-      permissions: [],
-    } as any
-
-    addWorkflow(workflowName, {
-      func: async () => {
-        return { ok: true }
-      },
+    defineBodyWorkflow(workflowName, async () => ({ ok: true }), {
+      meta: { graphHash },
     })
 
     const { runId } = await ws.startWorkflow(workflowName, {}, {}, {})
@@ -224,24 +209,9 @@ describe('pikku-workflow-service run-level inline', () => {
     } as any)
 
     const metaState = pikkuState(null, 'workflows', 'meta')
-    metaState[workflowName] = {
-      name: workflowName,
-      pikkuFuncId: workflowName,
-      source: 'dsl',
-      graphHash,
-    }
-
     const functionMetaState = pikkuState(null, 'function', 'meta')
-    functionMetaState[workflowName] = {
-      name: workflowName,
-      sessionless: true,
-      permissions: [],
-    } as any
-
-    addWorkflow(workflowName, {
-      func: async () => {
-        return { ok: true }
-      },
+    defineBodyWorkflow(workflowName, async () => ({ ok: true }), {
+      meta: { graphHash },
     })
 
     await ws.startWorkflow(workflowName, {}, {})
@@ -551,29 +521,15 @@ describe('pikku-workflow-service suspend', () => {
     const workflowName = 'testSuspendWorkflow'
     const graphHash = 'suspend-hash'
     const metaState = pikkuState(null, 'workflows', 'meta')
-    metaState[workflowName] = {
-      name: workflowName,
-      pikkuFuncId: workflowName,
-      source: 'dsl',
-      graphHash,
-    }
     const functionMetaState = pikkuState(null, 'function', 'meta')
-    functionMetaState[workflowName] = {
-      name: workflowName,
-      sessionless: true,
-      permissions: [],
-    } as any
-
-    addWorkflow(workflowName, {
-      func: async (
-        _services: any,
-        _data: any,
-        { workflow }: { workflow: PikkuWorkflowWire }
-      ) => {
+    defineBodyWorkflow(
+      workflowName,
+      async (workflow: PikkuWorkflowWire) => {
         await workflow.suspend('Needs approval')
         return { ok: true }
       },
-    })
+      { meta: { graphHash } }
+    )
 
     const runId = await ws.createRun(workflowName, {}, false, graphHash, {
       type: 'test',
@@ -610,30 +566,16 @@ describe('pikku-workflow-service suspend', () => {
     const workflowName = 'testMultiSuspendWorkflow'
     const graphHash = 'multi-suspend-hash'
     const metaState = pikkuState(null, 'workflows', 'meta')
-    metaState[workflowName] = {
-      name: workflowName,
-      pikkuFuncId: workflowName,
-      source: 'dsl',
-      graphHash,
-    }
     const functionMetaState = pikkuState(null, 'function', 'meta')
-    functionMetaState[workflowName] = {
-      name: workflowName,
-      sessionless: true,
-      permissions: [],
-    } as any
-
-    addWorkflow(workflowName, {
-      func: async (
-        _services: any,
-        _data: any,
-        { workflow }: { workflow: PikkuWorkflowWire }
-      ) => {
+    defineBodyWorkflow(
+      workflowName,
+      async (workflow: PikkuWorkflowWire) => {
         await workflow.suspend('Building')
         await workflow.suspend('Awaiting approval')
         return { ok: true }
       },
-    })
+      { meta: { graphHash } }
+    )
 
     const runId = await ws.createRun(workflowName, {}, false, graphHash, {
       type: 'test',
@@ -722,20 +664,10 @@ const registerApprovalWorkflow = (
   } as any)
 
   const metaState = pikkuState(null, 'workflows', 'meta')
-  metaState[workflowName] = {
-    name: workflowName,
-    pikkuFuncId: workflowName,
-    source: 'dsl',
-    graphHash,
-  }
   const functionMetaState = pikkuState(null, 'function', 'meta')
-  functionMetaState[workflowName] = {
-    name: workflowName,
-    sessionless: true,
-    permissions: [],
-  } as any
-
-  addWorkflow(workflowName, { func })
+  defineBodyWorkflow(workflowName, (workflow) => func({}, {}, { workflow }), {
+    meta: { graphHash },
+  })
 
   return () => {
     delete metaState[workflowName]
@@ -1102,24 +1034,13 @@ describe('pikku-workflow-service run identity on failure', () => {
       logger: { error() {}, info() {}, warn() {}, debug() {} },
     } as any)
 
-    const metaState = pikkuState(null, 'workflows', 'meta')
-    metaState[name] = {
+    defineBodyWorkflow(
       name,
-      pikkuFuncId: name,
-      source: 'scenario',
-      graphHash: `${name}-hash`,
-    } as any
-    pikkuState(null, 'function', 'meta')[name] = {
-      name,
-      sessionless: true,
-      permissions: [],
-    } as any
-
-    addWorkflow(name, {
-      func: async () => {
+      async () => {
         throw new Error('the scenario blew up')
       },
-    } as any)
+      { meta: { source: 'scenario' } }
+    )
 
     const created: string[] = []
     let error: any

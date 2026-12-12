@@ -1,6 +1,6 @@
 import type { PikkuWorkflowService } from '../../src/wirings/workflow/pikku-workflow-service.js'
 import { pikkuState, resetPikkuState } from '../../src/pikku-state.js'
-import { addWorkflow } from '../../src/wirings/workflow/dsl/workflow-runner.js'
+import { defineBodyWorkflow } from './body-workflow.js'
 import type { CompensatingFor } from '../../src/wirings/workflow/dsl/workflow-dsl.types.js'
 
 export type Handler = {
@@ -105,21 +105,7 @@ export class QueuedWorkflowHarness {
   }
 
   defineDsl(name: string, body: (workflow: any, input: any) => Promise<any>) {
-    pikkuState(null, 'workflows', 'meta')[name] = {
-      name,
-      pikkuFuncId: name,
-      source: 'dsl',
-      graphHash: `${name}-hash`,
-    } as never
-    pikkuState(null, 'function', 'meta')[name] = {
-      name,
-      sessionless: true,
-      permissions: [],
-    } as never
-    addWorkflow(name, {
-      func: async (_services: any, input: any, wire: any) =>
-        body(wire.workflow, input),
-    } as never)
+    defineBodyWorkflow(name, body)
   }
 
   defineGraph(name: string, entry: string, nodes: Record<string, any>) {

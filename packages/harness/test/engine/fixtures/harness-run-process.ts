@@ -17,7 +17,7 @@ import { dirname, join } from 'node:path'
 import { pikkuHarness, pikkuHarnessGate } from '../../../src/index.js'
 import { InMemoryLeaseService } from '@pikku/core/services'
 import { pikkuState } from '@pikku/core/state'
-import { addWorkflow } from '@pikku/core/workflow'
+import { defineHarnessWorkflow } from '../harness-host.js'
 import {
   applyPikkuSchemas,
   KyselyWorkflowService,
@@ -161,50 +161,37 @@ pikkuState(null, 'package', 'singletonServices', {
   queueService: { add: async () => {} },
   workflowService: service,
 } as never)
-pikkuState(null, 'workflows', 'meta')[WORKFLOW] = {
-  name: WORKFLOW,
-  pikkuFuncId: WORKFLOW,
-  source: 'complex',
-  graphHash: `${WORKFLOW}-hash`,
-} as never
-pikkuState(null, 'function', 'meta')[WORKFLOW] = {
-  name: WORKFLOW,
-  sessionless: true,
-  permissions: [],
-} as never
-addWorkflow(WORKFLOW, {
-  func: async (_services: unknown, input: RunInput, { workflow }: any) => {
-    const tools = await workflow.do(
-      'Find the tools',
-      async () => ({
-        'fake-cli': FAKE_CLI,
-      }),
-      { retries: 0 }
-    )
-    return runHarness({
-      worktree: input.worktree,
-      base: 'main',
-      changeId: input.changeId,
-      commitMessage: ({ gate, message }) =>
-        `style(${gate}): #${input.shortId} ${message}\n`,
-      harness: restartHarness,
-      policy: {
-        tries: input.tries,
-        ...(parseScript(input.script).name === 'ask-then-clean'
-          ? { ask: { approvers: 'not-initiator' as const, expiry: '1d' } }
-          : {}),
-      },
-      tools,
-      services: {},
-      agent: ({ attempt }) => agent(input, attempt),
-      markDone: async () => {
-        const key = `done:${input.changeId}`
-        if (!effects().includes(key)) record(key)
-      },
-      workflow,
-    })
-  },
-} as never)
+defineHarnessWorkflow(service, WORKFLOW, async (workflow, input: RunInput) => {
+  const tools = await workflow.do(
+    'Find the tools',
+    async () => ({
+      'fake-cli': FAKE_CLI,
+    }),
+    { retries: 0 }
+  )
+  return runHarness({
+    worktree: input.worktree,
+    base: 'main',
+    changeId: input.changeId,
+    commitMessage: ({ gate, message }) =>
+      `style(${gate}): #${input.shortId} ${message}\n`,
+    harness: restartHarness,
+    policy: {
+      tries: input.tries,
+      ...(parseScript(input.script).name === 'ask-then-clean'
+        ? { ask: { approvers: 'not-initiator' as const, expiry: '1d' } }
+        : {}),
+    },
+    tools,
+    services: {},
+    agent: ({ attempt }) => agent(input, attempt),
+    markDone: async () => {
+      const key = `done:${input.changeId}`
+      if (!effects().includes(key)) record(key)
+    },
+    workflow,
+  })
+})
 
 const NO_RPC = undefined as never
 let runId = process.env.RUN_ID

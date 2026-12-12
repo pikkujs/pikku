@@ -68,22 +68,19 @@ export const buildWorkflowWire = (
     runId,
     getRun: async () => (await steps.getRun()) as WorkflowRun,
 
-    do: async (
-      stepName: string,
-      rpcNameOrFn: any,
-      dataOrOptions?: any,
-      options?: any
-    ) => {
+    do: async (stepName: string, rpcName: any, data?: any, options?: any) => {
       steps.verifyStepName(stepName)
-      if (typeof rpcNameOrFn === 'string') {
-        return await steps.rpcStep(
-          stepName,
-          resolveRpcName(rpcNameOrFn),
-          dataOrOptions,
-          options
+      if (typeof rpcName !== 'string') {
+        throw new Error(
+          `workflow.do('${stepName}'): a step names the function it calls. An inline function is not a step: move it into a pikku function and call it by name (see docs/MIGRATION.md, pikkuWorkflowComplexFunc removed).`
         )
       }
-      return await steps.inlineStep(stepName, rpcNameOrFn, dataOrOptions)
+      return await steps.rpcStep(
+        stepName,
+        resolveRpcName(rpcName),
+        data,
+        options
+      )
     },
 
     sleep: async (stepName: string, duration: string) => {

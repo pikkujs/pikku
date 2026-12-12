@@ -825,16 +825,6 @@ describe('scenario step names its function on the run', () => {
       ]
     )
   })
-
-  test('a plain inline step still records no function name', async () => {
-    const { workflowService: ws, scenarioService } = createScenarioRunner()
-    const runId = await setup(ws)
-    const wire = ws.createWorkflowWire('scenarioTest', runId, {})
-    await wire.do('computes', async () => 1)
-
-    const steps = await ws.getRunSteps(runId)
-    assert.equal(steps[0]!.rpcName ?? null, null)
-  })
 })
 
 describe('the scenario environment reaches the step wire', () => {

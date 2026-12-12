@@ -9,6 +9,8 @@ import {
   type LeaseService,
 } from '../../../src/services/lease-service.js'
 import { pikkuState, resetPikkuState } from '../../../src/pikku-state.js'
+import { defineBodyWorkflow } from '../../support/body-workflow.js'
+import { milestoneStepName } from '../../../src/wirings/workflow/workflow-constants.js'
 
 const silentLogger = { error() {}, info() {}, warn() {}, debug() {} }
 
@@ -26,29 +28,8 @@ class LeasedWorkflowService extends InMemoryWorkflowService {
   }
 }
 
-const registerFlow = (body: (...args: any[]) => Promise<unknown>) => {
-  pikkuState(null, 'workflows', 'meta', {
-    flow: {
-      name: 'flow',
-      pikkuFuncId: 'flow',
-      source: 'dsl',
-      graphHash: 'flow-hash',
-    },
-  } as any)
-  pikkuState(null, 'workflows', 'registrations').set('flow', {
-    name: 'flow',
-    func: body,
-  } as any)
-  pikkuState(null, 'function', 'meta', {
-    flow: {
-      pikkuFuncId: 'flow',
-      inputSchemaName: null,
-      outputSchemaName: null,
-      sessionless: true,
-    },
-  } as any)
-  pikkuState(null, 'function', 'functions').set('flow', { func: body } as any)
-}
+const registerFlow = (body: (workflow: any) => Promise<unknown>) =>
+  defineBodyWorkflow('flow', (workflow) => body(workflow))
 
 describe('two passes over one run in one process', () => {
   beforeEach(() => {
@@ -65,11 +46,11 @@ describe('two passes over one run in one process', () => {
     let openGate!: () => void
     const gate = new Promise<void>((resolve) => (openGate = resolve))
 
-    registerFlow(async (_services, _data, wire) => {
-      await wire.workflow.do('Step', async () => 'first')
+    registerFlow(async (workflow) => {
+      await workflow.milestone('Step')
       reachedGate()
       await gate
-      await wire.workflow.do('Step', async () => 'second')
+      await workflow.milestone('Step')
     })
     const service = new LeasedWorkflowService(new InMemoryLeaseService())
     const runId = await service.createRun('flow', {}, false, 'flow-hash', {
@@ -90,17 +71,13 @@ describe('two passes over one run in one process', () => {
     )
     assert.deepEqual(
       steps,
-      ['Step', 'Step#1'],
+      [milestoneStepName('Step'), `${milestoneStepName('Step')}#1`],
       'the second pass reset the first pass numbering, so its second Step replayed the first'
     )
   })
   test('a pass reads the run fresh, not from the replay a worker still in this process holds', async () => {
-    let ran = false
-    registerFlow(async (_services, _data, wire) => {
-      await wire.workflow.do('New', async () => {
-        ran = true
-        return 'done'
-      })
+    registerFlow(async (workflow) => {
+      await workflow.milestone('New')
     })
     const service = new LeasedWorkflowService(new InMemoryLeaseService())
     const runId = await service.createRun('flow', {}, false, 'flow-hash', {
@@ -116,9 +93,9 @@ describe('two passes over one run in one process', () => {
 
     await service.runWorkflowJob(runId, {} as any).catch(() => {})
 
-    assert.equal(
-      ran,
-      false,
+    assert.deepEqual(
+      await service.getStepInstances(runId),
+      [],
       'the pass routed on a cancelled run it read as running'
     )
   })

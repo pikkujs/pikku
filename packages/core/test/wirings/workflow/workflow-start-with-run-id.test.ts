@@ -3,37 +3,16 @@ import assert from 'node:assert/strict'
 
 import { InMemoryWorkflowService } from '../../../src/wirings/workflow/in-memory-workflow-service.js'
 import { pikkuState, resetPikkuState } from '../../../src/pikku-state.js'
+import { defineBodyWorkflow } from '../../support/body-workflow.js'
 
 const silentLogger = { error() {}, info() {}, warn() {}, debug() {} }
 
 let bodyRuns = 0
-const registerFlow = () => {
-  const body = async () => {
+const registerFlow = () =>
+  defineBodyWorkflow('flow', async () => {
     bodyRuns++
     return 'done'
-  }
-  pikkuState(null, 'workflows', 'meta', {
-    flow: {
-      name: 'flow',
-      pikkuFuncId: 'flow',
-      source: 'dsl',
-      graphHash: 'flow-hash',
-    },
-  } as any)
-  pikkuState(null, 'workflows', 'registrations').set('flow', {
-    name: 'flow',
-    func: body,
-  } as any)
-  pikkuState(null, 'function', 'meta', {
-    flow: {
-      pikkuFuncId: 'flow',
-      inputSchemaName: null,
-      outputSchemaName: null,
-      sessionless: true,
-    },
-  } as any)
-  pikkuState(null, 'function', 'functions').set('flow', { func: body } as any)
-}
+  })
 
 describe('starting a workflow under a caller-chosen run id', () => {
   let service: InMemoryWorkflowService

@@ -4,11 +4,12 @@ import { fileURLToPath } from 'node:url'
 import type { PikkuHarnessGate, PikkuHarnessGateWire } from '../../src/index.js'
 import { InMemoryWorkflowService } from '@pikku/core/services/in-memory-workflow'
 import { pikkuState } from '@pikku/core/state'
-import { addWorkflow, type PikkuWorkflowWire } from '@pikku/core/workflow'
+import { defineHarnessWorkflow } from './harness-host.js'
 import {
   HARNESS_RUN,
   runHarness,
   type HarnessResult,
+  type HarnessWorkflowWire,
   type RunHarnessOptions,
 } from '../../src/engine/engine.js'
 import { createGateWire, type HarnessTools } from '../../src/engine/gate.js'
@@ -86,7 +87,7 @@ let workflows = 0
  * test's stand-in for a kill) goes on with `replay`, which replays it from its recorded steps.
  */
 export const workflowRun = async <T>(
-  body: (workflow: PikkuWorkflowWire) => Promise<T>,
+  body: (workflow: HarnessWorkflowWire) => Promise<T>,
   wire: { type: string; pikkuUserId?: string } = { type: HARNESS_RUN }
 ) => {
   const name = `harnessTest${++workflows}`
@@ -99,21 +100,7 @@ export const workflowRun = async <T>(
     sessionStore: { get: async (userId: string) => ({ userId }) },
     workflowService: service,
   } as never)
-  pikkuState(null, 'workflows', 'meta')[name] = {
-    name,
-    pikkuFuncId: name,
-    source: 'complex',
-    graphHash: `${name}-hash`,
-  } as never
-  pikkuState(null, 'function', 'meta')[name] = {
-    name,
-    sessionless: true,
-    permissions: [],
-  } as never
-  addWorkflow(name, {
-    func: async (_services: unknown, _data: unknown, { workflow }: any) =>
-      body(workflow),
-  } as never)
+  defineHarnessWorkflow(service, name, (workflow) => body(workflow))
   let runId = ''
   await service.startWorkflow(name, {}, wire, NO_RPC, {
     inline: true,

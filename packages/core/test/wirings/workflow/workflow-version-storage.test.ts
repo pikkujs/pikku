@@ -87,12 +87,12 @@ describe('workflow version storage', () => {
     assert.equal(run?.status, 'completed')
   })
 
-  test('a graph run resumes on its own graph after the workflow became complex', async () => {
+  test('a graph run resumes on its own graph after the workflow became a DSL workflow', async () => {
     const { service, meta } = setup()
     const runId = await createRun(service, 'hash-1')
     await finishStepA(service, runId)
 
-    meta.flow = { ...v2, source: 'complex' }
+    meta.flow = { ...v2, source: 'dsl' }
     await service.runWorkflowJob(runId, rpc)
 
     const run = await service.getRun(runId)

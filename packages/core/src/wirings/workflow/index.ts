@@ -104,7 +104,6 @@ export type {
   ParallelGroupStepMeta,
   FanoutStepMeta,
   ReturnStepMeta,
-  InlineStepMeta,
   SleepStepMeta,
   CancelStepMeta,
   SuspendStepMeta,

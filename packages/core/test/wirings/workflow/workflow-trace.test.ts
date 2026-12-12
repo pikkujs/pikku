@@ -6,7 +6,6 @@ import { PikkuWorkflowService } from '../../../src/wirings/workflow/pikku-workfl
 import { QueuedWorkflowHarness } from '../../support/queued-workflow-harness.js'
 import { pikkuState } from '../../../src/pikku-state.js'
 import { parseTraceparent } from '../../../src/trace.js'
-import { addWorkflow } from '../../../src/wirings/workflow/dsl/workflow-runner.js'
 
 const STARTED = `00-${'a'.repeat(32)}-${'b'.repeat(16)}-01`
 const TRACE_ID = 'a'.repeat(32)
@@ -147,22 +146,6 @@ describe('a workflow run keeps one trace', () => {
           assert.equal(trace?.traceId, TRACE_ID, rpc)
           assert.equal(trace?.parentSpanId, SPAN_ID, rpc)
         }
-      })
-
-      test('the workflow body runs on the trace', async () => {
-        const h = setup()
-        h.register('a', { ...h.ok(), queued })
-        let bodyTrace: any
-        h.defineDsl('seen', async (w) => w.do('A', 'a', {}))
-        addWorkflow('seen', {
-          func: async (_s: any, _i: any, runWire: any) => {
-            bodyTrace = runWire.trace
-            return runWire.workflow.do('A', 'a', {})
-          },
-        } as never)
-        await h.start('seen', {}, wire, options)
-        assert.equal(bodyTrace.traceId, TRACE_ID)
-        assert.equal(bodyTrace.parentSpanId, SPAN_ID)
       })
 
       test('a child workflow inherits the trace', async () => {

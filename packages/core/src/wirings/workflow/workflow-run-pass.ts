@@ -1,7 +1,5 @@
-import {
-  runPikkuFunc,
-  runPikkuFuncWithBody,
-} from '../../function/function-runner.js'
+import { runPikkuFuncWithBody } from '../../function/function-runner.js'
+import { PikkuMissingMetaError } from '../../errors/errors.js'
 import { RUN_ENDED } from './graph/graph-walker.js'
 import { runCompiledWorkflow } from './graph/workflow-interpreter.js'
 import { runTraceWire } from './workflow-run-trace.js'
@@ -49,7 +47,11 @@ const runsFromGraph = (workflowMeta: RunLifecycleContext['workflowMeta']) =>
 /** What a pass runs once its wire is built: the workflow's body, or a graph's walker. */
 export type PassBody = (wire: PikkuRawWire) => Promise<unknown>
 
-/** The body of a DSL workflow: its function, or its compiled graph where it has one. */
+/**
+ * The body of a DSL workflow or scenario: its compiled graph, run by the
+ * interpreter under the workflow function's own middleware and permissions. A
+ * workflow with no compiled graph has nothing to run, and fails here.
+ */
 export const dslPassBody =
   (
     run: WorkflowRun,
@@ -57,7 +59,14 @@ export const dslPassBody =
     pkgName: string | null
   ): PassBody =>
   async (wire) => {
-    const args = [
+    if (!runsFromGraph(workflowMeta)) {
+      throw new PikkuMissingMetaError(
+        `Workflow '${workflowMeta.name}' has no compiled graph, so it cannot run: a workflow runs only from its compiled graph. Regenerate it with \`pikku\`; if it is still declared with pikkuWorkflowComplexFunc, rewrite it (see docs/MIGRATION.md).`
+      )
+    }
+    return runPikkuFuncWithBody(
+      (_services, data, funcWire) =>
+        runCompiledWorkflow(workflowMeta, data, funcWire.workflow, pkgName),
       'workflow',
       workflowMeta.name,
       workflowMeta.pikkuFuncId,
@@ -67,15 +76,8 @@ export const dslPassBody =
         createWireServices: getCreateWireServices(),
         data: () => run.input,
         packageName: pkgName ?? undefined,
-      },
-    ] as const
-    return runsFromGraph(workflowMeta)
-      ? runPikkuFuncWithBody(
-          (_services, data, funcWire) =>
-            runCompiledWorkflow(workflowMeta, data, funcWire.workflow, pkgName),
-          ...args
-        )
-      : runPikkuFunc(...args)
+      }
+    )
   }
 
 /**
