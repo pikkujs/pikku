@@ -5,7 +5,7 @@ import type { StandardSchemaV1 } from '@standard-schema/spec'
 
 import { InMemoryWorkflowService } from '../../../src/wirings/workflow/in-memory-workflow-service.js'
 import { pikkuState } from '../../../src/pikku-state.js'
-import { addWorkflow } from '../../../src/wirings/workflow/dsl/workflow-runner.js'
+import { defineBodyWorkflow } from '../../support/body-workflow.js'
 import { WorkflowSuspendedException } from '../../../src/wirings/workflow/workflow-errors.js'
 import {
   approvalPolicyRefusal,
@@ -41,37 +41,21 @@ const registerApprovalWorkflow = (
     audit,
   } as any)
 
-  const metaState = pikkuState(null, 'workflows', 'meta')
-  metaState[workflowName] = {
-    name: workflowName,
-    pikkuFuncId: workflowName,
-    source: 'dsl',
-    graphHash,
-  }
-  const functionMetaState = pikkuState(null, 'function', 'meta')
-  functionMetaState[workflowName] = {
-    name: workflowName,
-    sessionless: true,
-    permissions: [],
-  } as any
-
-  addWorkflow(workflowName, {
-    func: async (
-      _services: any,
-      _data: any,
-      { workflow }: { workflow: PikkuWorkflowWire }
-    ) => {
+  defineBodyWorkflow(
+    workflowName,
+    async (workflow: PikkuWorkflowWire) => {
       const decision = await workflow.approval('Release funds', {
         schema: anySchema,
         ...options,
       })
       return { decision }
     },
-  })
+    { meta: { graphHash } }
+  )
 
   return () => {
-    delete metaState[workflowName]
-    delete functionMetaState[workflowName]
+    delete pikkuState(null, 'workflows', 'meta')[workflowName]
+    delete pikkuState(null, 'function', 'meta')[workflowName]
     pikkuState(null, 'workflows', 'registrations').delete(workflowName)
   }
 }

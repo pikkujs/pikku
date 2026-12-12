@@ -23,7 +23,6 @@ export type {
   ParallelGroupStepMeta,
   FanoutStepMeta,
   ReturnStepMeta,
-  InlineStepMeta,
   SleepStepMeta,
   CancelStepMeta,
   SuspendStepMeta,
@@ -335,7 +334,6 @@ export type WorkflowsMeta = Record<
     name: string
     steps: WorkflowStepMeta[]
     context?: WorkflowContext
-    dsl?: boolean
     expose?: boolean
     scenario?: boolean
     /**
@@ -354,7 +352,7 @@ export type WorkflowsMeta = Record<
 export interface WorkflowRuntimeMeta {
   name: string
   pikkuFuncId: string
-  source: 'dsl' | 'complex' | 'graph' | 'scenario'
+  source: 'dsl' | 'graph' | 'scenario'
   description?: string
   tags?: string[]
   virtualUsers?: string[]

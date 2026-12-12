@@ -85,6 +85,7 @@ export {
   type HarnessResult,
   type HarnessStatus,
   type RunHarnessOptions,
+  type HarnessWorkflowWire,
 } from './engine.js'
 export {
   parseReferenceManifest,

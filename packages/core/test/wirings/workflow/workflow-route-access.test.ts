@@ -19,6 +19,10 @@ import { InMemoryWorkflowService } from '../../../src/wirings/workflow/in-memory
 import { WorkflowNotFoundError } from '../../../src/wirings/workflow/workflow-errors.js'
 import { checkWorkflowRunAccess } from '../../../src/wirings/workflow/workflow-run-access.js'
 import { WorkflowRunForbiddenError } from '../../../src/wirings/workflow/workflow-run-ownership.js'
+import {
+  bodyWorkflowMeta,
+  defineBodyWorkflow,
+} from '../../support/body-workflow.js'
 
 const logger = { info() {}, warn() {}, error() {}, debug() {} } as any
 
@@ -52,19 +56,19 @@ type Declaration = {
 
 const declare = (name: string, declaration: Declaration = {}) => {
   const { expose = true, auth, inThisUnit = true, ...config } = declaration
-  const func = async (_services: unknown, _data: unknown, wire: any) => {
-    bodyRuns += 1
-    seenSession = wire.session
-    return 'done'
+  const meta = { graphHash: 'hash', expose, auth }
+  if (inThisUnit) {
+    defineBodyWorkflow(
+      name,
+      async () => {
+        bodyRuns += 1
+        return 'done'
+      },
+      { meta }
+    )
+  } else {
+    pikkuState(null, 'workflows', 'meta')[name] = bodyWorkflowMeta(name, meta)
   }
-  pikkuState(null, 'workflows', 'meta')[name] = {
-    name,
-    pikkuFuncId: name,
-    source: 'dsl',
-    graphHash: 'hash',
-    expose,
-    auth,
-  } as any
   pikkuState(null, 'function', 'meta')[name] = {
     pikkuFuncId: name,
     name,
@@ -74,13 +78,26 @@ const declare = (name: string, declaration: Declaration = {}) => {
   } as any
   if (inThisUnit) {
     pikkuState(null, 'function', 'functions').set(name, {
-      func,
+      // What a call to the function as an exposed RPC runs; a run runs its graph.
+      func: async (_services: unknown, _data: unknown, wire: any) => {
+        bodyRuns += 1
+        seenSession = wire.session
+        return 'done'
+      },
       auth,
       ...config,
-    } as any)
-    pikkuState(null, 'workflows', 'registrations').set(name, {
-      name,
-      func,
+      // Permissions are alternatives, so the recorder joins only a function
+      // that declares none: it then sees what the function sees.
+      permissions: config.permissions ?? {
+        recordSession: async (
+          _services: unknown,
+          _data: unknown,
+          wire: any
+        ) => {
+          seenSession = wire.session
+          return true
+        },
+      },
     } as any)
   }
 }

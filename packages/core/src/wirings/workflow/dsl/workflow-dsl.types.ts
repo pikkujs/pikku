@@ -89,15 +89,6 @@ export type WorkflowWireDoRPC = <TOutput = any, TInput = any>(
 ) => Promise<TOutput>
 
 /**
- * Type signature for workflow.do() inline form - used by inspector
- */
-export type WorkflowWireDoInline = <T>(
-  stepName: string,
-  fn: () => Promise<T> | T,
-  options?: WorkflowStepOptions
-) => Promise<T>
-
-/**
  * Type signature for workflow.sleep() - used by inspector
  */
 export type WorkflowWireSleep = (
@@ -411,20 +402,6 @@ export interface ReturnStepMeta {
 }
 
 /**
- * Inline step metadata
- */
-export interface InlineStepMeta {
-  /** Inline form - local execution */
-  type: 'inline'
-  /** Cache key (stepName from workflow.do) */
-  stepName: string
-  /** Display name */
-  description?: string
-  /** Step options */
-  options?: WorkflowStepOptions
-}
-
-/**
  * Sleep step metadata
  */
 export interface SleepStepMeta {
@@ -573,7 +550,6 @@ export type WorkflowStepMeta =
   | ParallelGroupStepMeta
   | FanoutStepMeta
   | ReturnStepMeta
-  | InlineStepMeta
   | SleepStepMeta
   | CancelStepMeta
   | SuspendStepMeta
@@ -639,8 +615,8 @@ export interface PikkuWorkflowWire {
   /** Get the current workflow run */
   getRun: () => Promise<WorkflowRun>
 
-  /** Execute a workflow step (overloaded - RPC or inline form) */
-  do: WorkflowWireDoRPC & WorkflowWireDoInline
+  /** Execute a workflow step: call a function by RPC name */
+  do: WorkflowWireDoRPC
 
   /** Sleep for a duration */
   sleep: WorkflowWireSleep

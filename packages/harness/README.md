@@ -123,6 +123,13 @@ extension raises, as a steered build does.
 sends failing findings back until an attempt passes, repeats itself or runs out
 of tries. Every agent turn, gate run and commit is a step of the run.
 
+A workflow runs only from its compiled graph, and a workflow's own wire takes a
+named function for a step, never a closure. The `workflow` you pass is a
+`HarnessWorkflowWire`: a wire whose `do` takes a closure and records it as an
+inline step of the run. A run extension on the workflow service provides it, by
+hosting one `wireCall` node of the run's graph (`test/engine/harness-host.ts`
+is one, for tests).
+
 ```typescript
 import { runHarness } from '@pikku/harness/engine'
 import { harnessEpoch, piAgent } from '@pikku/harness/pi'

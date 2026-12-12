@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 
 import { InMemoryWorkflowService } from '../../../src/wirings/workflow/in-memory-workflow-service.js'
 import { pikkuState, resetPikkuState } from '../../../src/pikku-state.js'
-import { addWorkflow } from '../../../src/wirings/workflow/dsl/workflow-runner.js'
+import { defineBodyWorkflow } from '../../support/body-workflow.js'
 import type { CompensatingFor } from '../../../src/wirings/workflow/dsl/workflow-dsl.types.js'
 
 type Handler = {
@@ -52,21 +52,7 @@ const defineWorkflow = (
   name: string,
   body: (workflow: any, input: any) => Promise<any>
 ) => {
-  pikkuState(null, 'workflows', 'meta')[name] = {
-    name,
-    pikkuFuncId: name,
-    source: 'dsl',
-    graphHash: `${name}-hash`,
-  } as any
-  pikkuState(null, 'function', 'meta')[name] = {
-    name,
-    sessionless: true,
-    permissions: [],
-  } as any
-  addWorkflow(name, {
-    func: async (_services: any, input: any, wire: any) =>
-      body(wire.workflow, input),
-  } as any)
+  defineBodyWorkflow(name, body)
 }
 
 const run = async (name: string, input: any = {}) => {

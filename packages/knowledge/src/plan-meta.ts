@@ -289,7 +289,7 @@ function wiredFunctions(
  * The function names a meta tree names, read from the keys that carry one.
  *
  * Every string in the tree is the wrong net: a workflow meta holds its own schema
- * vocabulary (`name`, `source`, `complex`, `nodes`) and a channel meta holds its route,
+ * vocabulary (`name`, `source`, `nodes`) and a channel meta holds its route,
  * so a function called `events` or `input` would discharge a wire it never got — the gate
  * failing lax in exactly the way the http one used to. `name`, `pikkuFuncId` and `rpcName`
  * are the three keys pikku writes a function name under, across all four transports.

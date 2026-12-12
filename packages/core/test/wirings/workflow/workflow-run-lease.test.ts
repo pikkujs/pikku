@@ -9,6 +9,7 @@ import {
   type LeaseService,
 } from '../../../src/services/lease-service.js'
 import { pikkuState, resetPikkuState } from '../../../src/pikku-state.js'
+import { defineBodyWorkflow } from '../../support/body-workflow.js'
 import { RUN_LEASE_RETRY_MS } from '../../../src/wirings/workflow/workflow-constants.js'
 import {
   LeaseRetryCoalescer,
@@ -86,33 +87,10 @@ class LeasedWorkflowService extends InMemoryWorkflowService {
   }
 }
 
-const registerFlow = (
-  source: 'dsl' | 'graph',
-  body: () => Promise<unknown>
-) => {
-  pikkuState(null, 'workflows', 'meta', {
-    flow: {
-      name: 'flow',
-      pikkuFuncId: 'flow',
-      source,
-      graphHash: 'flow-hash',
-      nodes: source === 'graph' ? {} : undefined,
-    },
-  } as any)
-  pikkuState(null, 'workflows', 'registrations').set('flow', {
-    name: 'flow',
-    func: body,
-  } as any)
-  pikkuState(null, 'function', 'meta', {
-    flow: {
-      pikkuFuncId: 'flow',
-      inputSchemaName: null,
-      outputSchemaName: null,
-      sessionless: true,
-    },
-  } as any)
-  pikkuState(null, 'function', 'functions').set('flow', { func: body } as any)
-}
+const registerFlow = (source: 'dsl' | 'graph', body: () => Promise<unknown>) =>
+  defineBodyWorkflow('flow', () => body(), {
+    meta: source === 'graph' ? { source, nodes: {} } : {},
+  })
 
 describe('the workflow run lease', () => {
   let queued: Queued[]

@@ -3,36 +3,14 @@ import assert from 'node:assert/strict'
 
 import { InMemoryWorkflowService } from '../../../src/wirings/workflow/in-memory-workflow-service.js'
 import { pikkuState, resetPikkuState } from '../../../src/pikku-state.js'
+import { defineBodyWorkflow } from '../../support/body-workflow.js'
 
 const silentLogger = { error() {}, info() {}, warn() {}, debug() {} }
 
-const registerParent = () => {
-  const body = async (_services: unknown, _data: unknown, wire: any) =>
-    wire.workflow.do('Child', 'childFlow', {}, { retries: 0 })
-  pikkuState(null, 'workflows', 'meta', {
-    parent: {
-      name: 'parent',
-      pikkuFuncId: 'parent',
-      source: 'dsl',
-      graphHash: 'parent-hash',
-    },
-  } as any)
-  pikkuState(null, 'workflows', 'registrations').set('parent', {
-    name: 'parent',
-    func: body,
-  } as any)
-  pikkuState(null, 'function', 'meta', {
-    parent: {
-      pikkuFuncId: 'parent',
-      inputSchemaName: null,
-      outputSchemaName: null,
-      sessionless: true,
-    },
-  } as any)
-  pikkuState(null, 'function', 'functions').set('parent', {
-    func: body,
-  } as any)
-}
+const registerParent = () =>
+  defineBodyWorkflow('parent', (workflow) =>
+    workflow.do('Child', 'childFlow', {}, { retries: 0 })
+  )
 
 /**
  * A parent whose step is `running` on a sub-workflow, as it is left when the

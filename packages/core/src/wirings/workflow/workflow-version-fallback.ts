@@ -5,10 +5,11 @@ import type { WorkflowRun, WorkflowRuntimeMeta } from './workflow.types.js'
 /**
  * The definition a run whose workflow changed since it started resumes on, or
  * undefined when the run was ended instead. A graph or DSL workflow resumes
- * from the version it started on; a complex one, whose inline steps cannot be
- * replayed against a different definition, fails. So does a run on a graph that
- * calls wire methods or has node kinds the interpreter does not run (a graph
- * written by an older compiler): what those mean is not in the stored version.
+ * from the version it started on. A run on a graph that calls wire methods or
+ * has node kinds the interpreter does not run (a graph written by an older
+ * compiler) fails: what those mean is not in the stored version. So does a run
+ * whose stored version is of a kind that no longer exists (a complex workflow
+ * from before they were removed).
  */
 type Graph = { nodes?: Record<string, { flow?: string }> }
 
@@ -44,9 +45,9 @@ export const resolveVersionFallback = async (
     return undefined
   }
 
-  if (source === 'complex') {
+  if (source !== 'dsl' && source !== 'graph') {
     await service.updateRunStatus(run.id, 'failed', undefined, {
-      message: `Workflow '${run.workflow}' definition changed. Complex workflows with inline steps cannot be migrated.`,
+      message: `Workflow '${run.workflow}' definition changed, and the run started on a '${source}' version, a kind of workflow that no longer exists. It cannot be migrated.`,
       stack: '',
       code: 'VERSION_CONFLICT',
     })

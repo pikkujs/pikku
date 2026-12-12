@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 
 import { InMemoryWorkflowService } from '../../../src/wirings/workflow/in-memory-workflow-service.js'
 import { pikkuState, resetPikkuState } from '../../../src/pikku-state.js'
-import { addWorkflow } from '../../../src/wirings/workflow/dsl/workflow-runner.js'
+import { defineBodyWorkflow } from '../../support/body-workflow.js'
 
 let calls: string[]
 
@@ -28,20 +28,7 @@ const defineWorkflow = (
   name: string,
   body: (workflow: any) => Promise<unknown>
 ) => {
-  pikkuState(null, 'workflows', 'meta')[name] = {
-    name,
-    pikkuFuncId: name,
-    source: 'dsl',
-    graphHash: `${name}-hash`,
-  } as any
-  pikkuState(null, 'function', 'meta')[name] = {
-    name,
-    sessionless: true,
-    permissions: [],
-  } as any
-  addWorkflow(name, {
-    func: async (_s: any, _d: any, wire: any) => body(wire.workflow),
-  } as any)
+  defineBodyWorkflow(name, (workflow) => body(workflow))
 }
 
 const waitFor = async (ws: InMemoryWorkflowService, runId: string) => {

@@ -167,6 +167,22 @@ export type HarnessResult = {
   }
 }
 
+/**
+ * The wire a harness run drives. A step is a closure, recorded as an inline step of the run, so it
+ * is more than a workflow wire has: a workflow's own wire takes a named function, never a closure.
+ * The host of a harness run (a run extension on the workflow service) provides it.
+ */
+export type HarnessWorkflowWire = Pick<
+  PikkuWorkflowWire,
+  'approval' | 'getRun'
+> & {
+  do: <T>(
+    stepName: string,
+    fn: () => Promise<T> | T,
+    options?: { retries?: number }
+  ) => Promise<T>
+}
+
 /** What `markDone` is told. `runId` is the same on every call of a run, so it can key the effect. */
 export type HarnessCompletion = {
   runId: string
@@ -198,7 +214,7 @@ export type RunHarnessOptions = {
    * The wire of the harness run the engine runs in: every agent turn, gate run and commit is an
    * inline step of it, and a waiver is an approval on it.
    */
-  workflow: Pick<PikkuWorkflowWire, 'do' | 'approval' | 'getRun'>
+  workflow: HarnessWorkflowWire
   /** Where each tool a gate runs records its duration and exit code (`harness.cli`). */
   analytics?: Pick<AnalyticsLog, 'record'>
   onEvent?: (event: HarnessEvent) => void
