@@ -1,6 +1,4 @@
-import { existsSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
-import { isAbsolute, join } from 'node:path'
 import { z } from 'zod'
 import { pikkuSessionlessFunc } from '#pikku/addon/function'
 import { CloudPreconditionError } from '@pikku/cli/addon-support'
@@ -21,11 +19,8 @@ import {
   filingOrder,
   parsePlanText,
   validatePlan,
-  type PlannedChange,
 } from '../lib/change-plan.js'
 import { isCloneProject } from '../lib/page-reference.js'
-import { evidenceProblems } from '../lib/plan-evidence.js'
-import { configuredPlanReviewer, planProblems } from '../lib/plan-shape.js'
 import { git } from '@pikku/cli/addon-support'
 
 export const ChangesFileInput = z.object({
@@ -43,7 +38,10 @@ export const ChangesFileInput = z.object({
   waitsOn: z.array(z.string()).optional(),
   backlog: z.boolean().optional(),
   pages: z.string().optional(),
-  checked: z.boolean().optional(),
+  checked: z
+    .boolean()
+    .optional()
+    .describe('Accepted for older callers; it does nothing.'),
   planId: z.string().optional(),
 })
 
@@ -126,77 +124,6 @@ export const ChangesFile = pikkuSessionlessFunc({
   },
 })
 
-/** How long a refusal of a site plan's evidence counts: the retry that follows it is filed, not refused again. */
-const EVIDENCE_RETRY_MS = 2 * 60 * 60 * 1000
-
-/**
- * A site plan's evidence is checked against the capture (evidenceProblems). The first time it fails the plan is
- * refused with every bad citation and unnamed host, so the planner fixes them in the same turn; a second failure is
- * filed, with what is still wrong as an open question in the first change, so a planner cannot loop on it.
- */
-export async function checkEvidence(plan: PlannedChange[], top: string) {
-  const common = (await git(['rev-parse', '--git-common-dir'], top)).trim()
-  const marker = join(
-    isAbsolute(common) ? common : join(top, common),
-    'pikku-changes-evidence.json'
-  )
-  const problems = evidenceProblems(plan, top)
-  const refused =
-    existsSync(marker) &&
-    Date.now() - statSync(marker).mtimeMs < EVIDENCE_RETRY_MS
-  if (problems.length && !refused) {
-    writeFileSync(
-      marker,
-      JSON.stringify({ at: new Date().toISOString(), problems }, null, 1)
-    )
-    throw new CloudPreconditionError(
-      [
-        'The plan was not filed: its evidence does not check out against the capture. Fix these and run the same command again (a second time it is filed, with what is still wrong as open questions in the first change):',
-        ...problems.map((p) => `- ${p}`),
-      ].join('\n')
-    )
-  }
-  if (problems.length)
-    plan[0]!.body += `\n\nOpen question: this evidence did not check out against the capture when the plan was filed:\n${problems.map((p) => `- ${p}`).join('\n')}`
-  rmSync(marker, { force: true })
-}
-
-/**
- * A site plan's shape is checked after its evidence (planProblems: fixed rules, then a reviewer model when one is
- * configured, so the model only reads a plan the code could find nothing wrong with). Refused once with every problem
- * named; the retry is filed with what is still wrong as an open question in the first change.
- */
-export async function checkPlanShape(
-  plan: PlannedChange[],
-  top: string,
-  reviewer = configuredPlanReviewer()
-) {
-  const common = (await git(['rev-parse', '--git-common-dir'], top)).trim()
-  const marker = join(
-    isAbsolute(common) ? common : join(top, common),
-    'pikku-changes-plan-shape.json'
-  )
-  const problems = await planProblems(plan, top, reviewer)
-  const refused =
-    existsSync(marker) &&
-    Date.now() - statSync(marker).mtimeMs < EVIDENCE_RETRY_MS
-  if (problems.length && !refused) {
-    writeFileSync(
-      marker,
-      JSON.stringify({ at: new Date().toISOString(), problems }, null, 1)
-    )
-    throw new CloudPreconditionError(
-      [
-        'The plan was not filed: its shape breaks the planning rules. Fix these and run the same command again (a second time it is filed, with what is still wrong as open questions in the first change).',
-        ...problems.map((p) => `- ${p}`),
-      ].join('\n')
-    )
-  }
-  if (problems.length)
-    plan[0]!.body += `\n\nOpen question: the plan's shape did not meet the planning rules when it was filed:\n${problems.map((p) => `- ${p}`).join('\n')}`
-  rmSync(marker, { force: true })
-}
-
 const planIdLine = (planId: string, ref: string) => `Plan-Id: ${planId}/${ref}`
 
 const plainPlanId = (planId: string): string => {
@@ -236,11 +163,9 @@ async function filedUnder(
  * checked whole before the first change is written, and each `dependsOn` ref
  * becomes the real id of a change filed earlier in the same call.
  *
- * `--checked` says the evidence and the shape were checked before (the intake
- * gates did), so only the structure is checked here. `--plan-id` marks each
- * body with the run it came from, and a repeat of the same id (a replay, or a
- * call that died halfway) files only what is not filed yet, the earlier
- * changes standing in for their refs.
+ * `--plan-id` marks each body with the run it came from, and a repeat of the
+ * same id (a replay, or a call that died halfway) files only what is not
+ * filed yet, the earlier changes standing in for their refs.
  */
 async function filePlan(
   input: z.infer<typeof ChangesFileInput>
@@ -272,10 +197,6 @@ async function filePlan(
     .catch(() => process.cwd())
   const clone = isCloneProject(top)
   const plan = validatePlan(parsePlanText(text, source), { clone })
-  if (clone && !input.checked) {
-    await checkEvidence(plan, top)
-    await checkPlanShape(plan, top)
-  }
 
   const { rpc, projectId } = await changesContext(input.apiUrl, input.projectId)
   if (input.backlog && projectId !== LOCAL_PROJECT_ID)

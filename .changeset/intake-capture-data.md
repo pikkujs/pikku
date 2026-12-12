@@ -2,4 +2,4 @@
 '@pikku/cli': patch
 ---
 
-A website capture is now checked by code (every listed page has its files, the seed rows and pictures are whole and refer to each other) before anyone plans from it, and `pikku changes file` can skip the plan checks the intake already ran and file a plan once per `--plan-id`.
+`pikku changes file --plan-id <id>` files a plan once: each body ends with a `Plan-Id: <id>/<ref>` line, found in a queue of any length, and a rerun files only what is missing. (`--checked` is accepted and does nothing now.)

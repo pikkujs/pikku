@@ -36,10 +36,14 @@ rules of the `pikku-changes` skill, and these on top:
 
   The real body of each public function, and each form with what it saves, is a later change of its own. Keep every
   change small enough to review at once: one that lists tables, a seed and several functions is several changes.
-- **A table the capture gives no seed for is not planned.** The capture fills `site_page` and `site_block` and nothing
-  else, and no change types content in. Events with their dates, coaching rates, testimonials, placement records and
-  other repeated facts stay `site_block` rows (list or Markdown blocks) until a seed exists for them; name them in an
-  "Open question: ..." in the content change, never as tables of their own.
+- **A table of the site's own content the capture gives no seed for is not planned.** The capture fills `site_page` and
+  `site_block` and nothing else, and no change types content in. Events with their dates, coaching rates, testimonials,
+  placement records and other repeated facts of the site's content stay `site_block` rows (list or Markdown blocks) until a
+  seed exists for them; name them in an "Open question: ..." in the content change, never as tables of their own.
+  This rule is about content the original site shows. It does not cover what the rebuilt site collects or owns:
+  **a table for what visitors send (each form's answers) is planned**, with its owner-only collections and scopes,
+  and so are the owner and sign-in data. Those tables start empty by design, and visitor answers are never stored as files
+  or in storage buckets in their place: the owner has to list, sort and open them, and the scopes need a collection.
 - **A clone is a few templates, not one change per page.** The pages of `pages.txt` are `site_page` records; a `page`'s
   words and pictures are `site_block` records and a `document`'s text is its `markdown`, so one route renders any of them
   (for example `/$slug`: the page, its blocks in `position` order, one component per block type, or the Markdown of a
@@ -49,7 +53,7 @@ rules of the `pikku-changes` skill, and these on top:
   own. `pikku changes done` compares only the pages a change lists, so this is the builder's own check of the rest. A page
   gets a change of its own only when its layout is one no block renderer can draw from the records (the home page, an
   event page with its sections, a form page), and then it is a layout that every page of that kind shares, named by its
-  pattern and count. A plan with one change per group of pages ("Rebuild About and Reviews", "Rebuild the Shapeshifter
+  pattern and count. A plan with one change per group of pages ("Rebuild About and Reviews", "Rebuild the Workshop
   events") has missed this: the pages are a handful of templates beside the data, frame, function and form changes.
 - **Every change that renders pages says where its words come from**: its body names the function from the data change that gives
   its pages their content, such as "Content: from getPublicSitePage; type no page text into code or messages". The
