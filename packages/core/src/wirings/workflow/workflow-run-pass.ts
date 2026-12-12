@@ -43,7 +43,8 @@ export interface RunPassDeps {
 }
 
 const runsFromGraph = (workflowMeta: RunLifecycleContext['workflowMeta']) =>
-  workflowMeta?.source === 'dsl' && !!workflowMeta.nodes
+  (workflowMeta?.source === 'dsl' || workflowMeta?.source === 'scenario') &&
+  !!workflowMeta.nodes
 
 /** What a pass runs once its wire is built: the workflow's body, or a graph's walker. */
 export type PassBody = (wire: PikkuRawWire) => Promise<unknown>
@@ -71,7 +72,13 @@ export const dslPassBody =
     return runsFromGraph(workflowMeta)
       ? runPikkuFuncWithBody(
           (_services, data, funcWire) =>
-            runCompiledWorkflow(workflowMeta, data, funcWire.workflow, pkgName),
+            runCompiledWorkflow(
+              workflowMeta,
+              data,
+              funcWire.workflow,
+              pkgName,
+              funcWire.virtualUsers
+            ),
           ...args
         )
       : runPikkuFunc(...args)

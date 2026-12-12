@@ -10,6 +10,8 @@ export type ExpressionScope = {
   state: Record<string, unknown>
   step: Record<string, unknown>
   item: Record<string, unknown>
+  /** A scenario's virtual users, read by `virtualUsers.x` in its body. */
+  virtualUsers?: Record<string, unknown>
 }
 
 const MAX_DEPTH = 64
@@ -44,7 +46,7 @@ const UNARY: Record<string, (a: any) => unknown> = {
   pos: (a) => +a,
 }
 
-const REFS = new Set(['data', 'state', 'step', 'item'])
+const REFS = new Set(['data', 'state', 'step', 'item', 'vu'])
 const SHORT_CIRCUIT = new Set(['&&', '||', '??'])
 const ARRAY_HELPERS = new Set([
   'map',
@@ -75,6 +77,8 @@ const METHODS = new Set([
 const FUNCTIONS: Record<string, (...args: any[]) => unknown> = {
   String: (v) => String(v),
   Number: (v) => Number(v),
+  Boolean: (v) => Boolean(v),
+  'JSON.stringify': (v) => JSON.stringify(v),
   'Object.keys': (v) => Object.keys(v),
   'Object.values': (v) => Object.values(v),
   'Object.entries': (v) => Object.entries(v),
@@ -295,6 +299,8 @@ export const evaluateExpression = (
         return undefined
       case 'data':
         return readPath(scope.data, args)
+      case 'vu':
+        return readPath(scope.virtualUsers, args)
       case 'state':
       case 'step':
       case 'item': {
