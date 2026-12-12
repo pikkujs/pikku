@@ -155,6 +155,13 @@ func convertStepToNode(step *Object, index int, steps []*Object, prefix string) 
 		next = makeNodeId(steps[index+1], index+1, prefix)
 	}
 
+	// A scenario's call of its wire's extension: the interpreter calls the
+	// method by name, with the arguments evaluated, and knows nothing else.
+	if wc := AsObject(step.Get("wireCall")); wc != nil {
+		return []*Object{Obj("nodeId", nodeId, "flow", "wireCall", "method", wc.Get("method"), "stepName", step.Get("stepName"),
+			"args", wc.Get("args"), "options", wc.Get("options"), "outputVar", step.Get("outputVar"), "next", next)}
+	}
+
 	switch step.Get("type") {
 	case "rpc":
 		node := Obj("nodeId", nodeId, "rpcName", step.Get("rpcName"), "stepName", step.Get("stepName"), "stepNameExpr", step.Get("stepNameExpr"), "next", next)
@@ -163,11 +170,6 @@ func convertStepToNode(step *Object, index int, steps []*Object, prefix string) 
 		}
 		if Truthy(step.Get("expectEventually")) {
 			node.Set("expectEventually", true)
-			for _, k := range []string{"predicateExpr", "withinExpr", "intervalExpr"} {
-				if v := step.Get(k); !IsUndefined(v) {
-					node.Set(k, v)
-				}
-			}
 		}
 		if Truthy(step.Get("returns")) {
 			node.Set("returns", true)
@@ -179,11 +181,7 @@ func convertStepToNode(step *Object, index int, steps []*Object, prefix string) 
 		}
 		if opts := step.Get("options"); Truthy(opts) {
 			o := AsObject(opts)
-			options := Obj("retries", o.Get("retries"), "retryDelay", o.Get("retryDelay"))
-			if d := o.Get("description"); Truthy(d) {
-				options.Set("description", d)
-			}
-			node.Set("options", options)
+			node.Set("options", Obj("retries", o.Get("retries"), "retryDelay", o.Get("retryDelay")))
 			if o.Get("compensate") == false {
 				node.Set("compensate", false)
 			}
@@ -209,36 +207,9 @@ func convertStepToNode(step *Object, index int, steps []*Object, prefix string) 
 		}
 		if opts := step.Get("options"); Truthy(opts) {
 			o := AsObject(opts)
-			options := Obj("retries", o.Get("retries"), "retryDelay", o.Get("retryDelay"))
-			if d := o.Get("description"); Truthy(d) {
-				options.Set("description", d)
-			}
-			node.Set("options", options)
+			node.Set("options", Obj("retries", o.Get("retries"), "retryDelay", o.Get("retryDelay")))
 		}
 		return []*Object{node}
-
-	case "expectError":
-		node := scenarioNode(nodeId, "expectError", step, next, "targetRpc", step.Get("rpcName"))
-		convertInputs(node, step)
-		convertInputExpr(node, step)
-		setIfDefined(node, step, "matchesExpr", "outputVar")
-		return []*Object{node}
-
-	case "expectService":
-		node := scenarioNode(nodeId, "expectService", step, next, "serviceMethod", step.Get("serviceMethod"))
-		setIfDefined(node, step, "calledWithExpr", "timesExpr")
-		return []*Object{node}
-
-	case "expectScore":
-		node := scenarioNode(nodeId, "expectScore", step, next, "scorer", step.Get("scorer"))
-		setIfDefined(node, step, "runIdExpr", "atLeastExpr", "atMostExpr", "referenceExpr", "outputVar")
-		return []*Object{node}
-
-	case "runScheduledTask":
-		return []*Object{Obj("nodeId", nodeId, "flow", "runScheduledTask", "taskExpr", step.Get("taskExpr"), "next", next)}
-
-	case "scenarioContext":
-		return []*Object{Obj("nodeId", nodeId, "flow", "scenarioContext", "path", step.Get("path"), "expr", step.Get("expr"), "next", next)}
 
 	case "sleep":
 		return []*Object{Obj("nodeId", nodeId, "flow", "sleep", "stepName", step.Get("stepName"),
@@ -461,6 +432,7 @@ func ConvertDslToGraph(name string, meta *Object) *Object {
 		"auth", declaredFlag(meta.Get("auth")),
 		"skip", meta.Get("skip"),
 		"virtualUsers", meta.Get("virtualUsers"),
+		"wireMethods", meta.Get("wireMethods"),
 		"context", meta.Get("context"),
 		"nodes", record,
 		"entryNodeIds", entry,
@@ -596,26 +568,4 @@ func convertAfter(step *Object, nodeId string) any {
 		out[i] = Obj("nodeId", nodeId+"_after"+strconv.Itoa(i), "flow", "set", "variable", a.Get("variable"), "expr", a.Get("expr"))
 	}
 	return out
-}
-
-// scenarioNode is the node of an expectError, expectService or expectScore
-// step: the name, who runs it, and the one literal that says what it targets.
-func scenarioNode(nodeId, flow string, step *Object, next any, targetKey string, target any) *Object {
-	node := Obj("nodeId", nodeId, "flow", flow, "stepName", step.Get("stepName"), "stepNameExpr", step.Get("stepNameExpr"),
-		targetKey, target, "next", next)
-	if Truthy(step.Get("virtualUser")) {
-		node.Set("virtualUser", step.Get("virtualUser"))
-	}
-	return node
-}
-
-// setIfDefined copies each key a step sets. The value is an expression tree
-// or a name, and a literal 0, false, ” or null is a value: `times: 0` means
-// "never called", so it must not read as absent.
-func setIfDefined(node, step *Object, keys ...string) {
-	for _, k := range keys {
-		if v := step.Get(k); !IsUndefined(v) {
-			node.Set(k, v)
-		}
-	}
 }

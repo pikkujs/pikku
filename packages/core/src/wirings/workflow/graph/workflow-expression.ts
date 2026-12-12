@@ -10,8 +10,8 @@ export type ExpressionScope = {
   state: Record<string, unknown>
   step: Record<string, unknown>
   item: Record<string, unknown>
-  /** A scenario's virtual users, read by `virtualUsers.x` in its body. */
-  virtualUsers?: Record<string, unknown>
+  /** The run's wire, read by `["wire", "prop", …]`: what a wire extension exposes. */
+  wire?: unknown
 }
 
 const MAX_DEPTH = 64
@@ -46,7 +46,7 @@ const UNARY: Record<string, (a: any) => unknown> = {
   pos: (a) => +a,
 }
 
-const REFS = new Set(['data', 'state', 'step', 'item', 'vu'])
+const REFS = new Set(['data', 'state', 'step', 'item', 'wire'])
 const SHORT_CIRCUIT = new Set(['&&', '||', '??'])
 const ARRAY_HELPERS = new Set([
   'map',
@@ -297,10 +297,13 @@ export const evaluateExpression = (
     switch (op) {
       case 'undef':
         return undefined
+      case 'lambda':
+        // A wire call's argument: a predicate the wire method calls back.
+        return lambda(node, items)
       case 'data':
         return readPath(scope.data, args)
-      case 'vu':
-        return readPath(scope.virtualUsers, args)
+      case 'wire':
+        return readPath(scope.wire, args)
       case 'state':
       case 'step':
       case 'item': {

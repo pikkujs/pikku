@@ -1,12 +1,13 @@
 ---
 '@pikku/core': patch
+'@pikku/test': patch
 '@pikku/inspector-go': patch
 '@pikku/inspector-rs': patch
 '@pikku/skills': patch
 '@pikku/cli': patch
 ---
 
-A `pikkuScenario` body now compiles to a graph under the workflow DSL rules, and the runtime runs only that graph. Both compilers give `expectEventually` (with its predicate), `expectError`, `expectService`, `expectScore`, `runScheduledTask` and `scenario.context` writes their own graph nodes, and read `virtualUsers.x` in a guard. What the compiler cannot convert fails the build with `PKU679`, worded for a scenario author:
+A `pikkuScenario` body now compiles to a graph under the workflow DSL rules, and the runtime runs only that graph. The graph holds each scenario call as one generic `wireCall` node (a wire method name and expression arguments) that core calls without knowing what it does; `@pikku/test` provides the methods, resolves the virtual user a call names, and fails a step whose virtual user the run was not given. Only the scenario API compiles to a `wireCall`, and the scenario's meta lists them as `wireMethods`. `virtualUsers.x` in a guard reads the run's wire. What the compiler cannot convert fails the build with `PKU679`, worded for a scenario author:
 
 - a scenario takes no services: `{ logger }`, `{ config }` and `logger.*` are refused (`PKU673` now lists every destructured service). Log from a `pikkuScenarioStep`, or assert on a step's result.
 - an inline `scenario.do(name, async () => …)` closure, and a bare `virtualUsers.x.invoke(…)` or `.converse(…)`, are refused. Move the call into a `pikkuScenarioStep`.

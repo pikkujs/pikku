@@ -403,27 +403,24 @@ func TestDuplicateNodeIDsFindsAStepNamedLikeAGeneratedId(t *testing.T) {
 	}
 }
 
-func TestConvertDslToGraphScenarioCalls(t *testing.T) {
-	meta := Obj("scenario", true, "steps", []any{
-		Obj("type", "rpc", "stepName", "Settles", "rpcName", "getOrder", "virtualUser", "admin", "expectEventually", true,
-			"predicateExpr", []any{"lambda", []any{"o"}, []any{"item", "o", "ok"}}, "withinExpr", "5s", "intervalExpr", 50.0),
-		Obj("type", "expectError", "stepName", "Refuses", "rpcName", "placeOrder", "virtualUser", "shopper", "matchesExpr", "bad", "outputVar", "message"),
-		Obj("type", "expectService", "stepName", "Emails", "serviceMethod", "email.send", "calledWithExpr", []any{"obj"}, "timesExpr", 1.0),
-		Obj("type", "expectScore", "stepName", "Grades", "scorer", "brevity", "runIdExpr", []any{"step", "r", "id"}, "atLeastExpr", 0.8, "outputVar", "grade"),
-		Obj("type", "runScheduledTask", "taskExpr", "sweep"),
-		Obj("type", "scenarioContext", "path", []any{"orderId"}, "expr", []any{"step", "r", "id"}),
-		Obj("type", "scenarioStep", "stepName", "Sees", "stepFunc", "seesIt", "phase", "then", "virtualUser", "shopper",
-			"options", Obj("description", "sees it", "retries", 2.0)),
+func wireStep(name, method string, args []any, options any, outputVar any) *Object {
+	return Obj("type", "rpc", "stepName", name, "rpcName", "ignored", "outputVar", outputVar,
+		"wireCall", Obj("method", method, "args", args, "options", options))
+}
+
+// A step that carries a wireCall becomes a wireCall node, whatever else it carries.
+func TestConvertDslToGraphWireCalls(t *testing.T) {
+	meta := Obj("scenario", true, "wireMethods", []any{"do", "expectService", "runScheduledTask"}, "steps", []any{
+		wireStep("Places", "do", []any{"Places", "placeOrder", Obj2()}, []any{"obj", []any{"virtualUser", "shopper"}}, "order"),
+		wireStep("Never", "expectService", []any{"Never", "email.send"}, []any{"obj", []any{"times", 0.0}, []any{"calledWith", nil}}, Undefined),
+		Obj("type", "runScheduledTask", "wireCall", Obj("method", "runScheduledTask", "args", []any{"sweep"}, "options", Undefined)),
 	})
-	nodes := AsObject(ConvertDslToGraph("s", meta).Get("nodes"))
+	g := ConvertDslToGraph("s", meta)
+	nodes := AsObject(g.Get("nodes"))
 	for id, want := range map[string]string{
-		"Settles": `{"expectEventually":true,"intervalExpr":50,"next":"Refuses","nodeId":"Settles","predicateExpr":["lambda",["o"],["item","o","ok"]],"rpcName":"getOrder","stepName":"Settles","virtualUser":"admin","withinExpr":"5s"}`,
-		"Refuses": `{"flow":"expectError","matchesExpr":"bad","next":"Emails","nodeId":"Refuses","outputVar":"message","stepName":"Refuses","targetRpc":"placeOrder","virtualUser":"shopper"}`,
-		"Emails":  `{"calledWithExpr":["obj"],"flow":"expectService","next":"Grades","nodeId":"Emails","serviceMethod":"email.send","stepName":"Emails","timesExpr":1}`,
-		"Grades":  `{"atLeastExpr":0.8,"flow":"expectScore","next":"step_4","nodeId":"Grades","outputVar":"grade","runIdExpr":["step","r","id"],"scorer":"brevity","stepName":"Grades"}`,
-		"step_4":  `{"flow":"runScheduledTask","next":"step_5","nodeId":"step_4","taskExpr":"sweep"}`,
-		"step_5":  `{"expr":["step","r","id"],"flow":"scenarioContext","next":"Sees","nodeId":"step_5","path":["orderId"]}`,
-		"Sees":    `{"nodeId":"Sees","options":{"description":"sees it","retries":2},"rpcName":"seesIt","scenarioStepPhase":"then","stepName":"Sees","virtualUser":"shopper"}`,
+		"Places": `{"args":["Places","placeOrder",["obj"]],"flow":"wireCall","method":"do","next":"Never","nodeId":"Places","options":["obj",["virtualUser","shopper"]],"outputVar":"order","stepName":"Places"}`,
+		"Never":  `{"args":["Never","email.send"],"flow":"wireCall","method":"expectService","next":"step_2","nodeId":"Never","options":["obj",["times",0],["calledWith",null]],"stepName":"Never"}`,
+		"step_2": `{"args":["sweep"],"flow":"wireCall","method":"runScheduledTask","nodeId":"step_2"}`,
 	} {
 		node := AsObject(nodes.Get(id))
 		if node == nil {
@@ -434,34 +431,42 @@ func TestConvertDslToGraphScenarioCalls(t *testing.T) {
 			t.Errorf("node %s\n got: %s\nwant: %s", id, got, want)
 		}
 	}
+	if got, _ := g.Get("wireMethods").([]any); len(got) != 3 {
+		t.Errorf("the graph records the wire methods it calls, got %v", g.Get("wireMethods"))
+	}
 }
 
-// A literal 0, false, ” or null in an option or an input is a value, not an
-// absent one: `times: 0` means never called and `atLeast: 0` is a bound.
-func TestConvertDslToGraphKeepsFalsyLiterals(t *testing.T) {
-	meta := Obj("scenario", true, "steps", []any{
-		Obj("type", "rpc", "stepName", "Settles", "rpcName", "getOrder", "expectEventually", true,
-			"predicateExpr", []any{"lambda", []any{"o"}, false}, "withinExpr", 0.0, "intervalExpr", 0.0, "inputExpr", 0.0),
-		Obj("type", "expectError", "stepName", "Refuses", "rpcName", "placeOrder", "matchesExpr", "", "inputExpr", nil),
-		Obj("type", "expectService", "stepName", "Never", "serviceMethod", "email.send", "calledWithExpr", nil, "timesExpr", 0.0),
-		Obj("type", "expectScore", "stepName", "Grades", "scorer", "s", "runIdExpr", "r", "atLeastExpr", 0.0, "atMostExpr", 0.0, "referenceExpr", false),
-		Obj("type", "rpc", "stepName", "Plain", "rpcName", "plain", "inputExpr", false),
+func Obj2() []any { return []any{"obj"} }
+
+// A literal 0, false, ” or null as a step input is a value, not an absent one.
+func TestConvertDslToGraphKeepsFalsyInputs(t *testing.T) {
+	meta := Obj("steps", []any{
+		Obj("type", "rpc", "stepName", "Zero", "rpcName", "a", "inputExpr", 0.0),
+		Obj("type", "rpc", "stepName", "Nothing", "rpcName", "b", "inputExpr", nil),
+		Obj("type", "rpc", "stepName", "No", "rpcName", "c", "inputExpr", false),
+		Obj("type", "rpc", "stepName", "Absent", "rpcName", "d"),
 	})
 	nodes := AsObject(ConvertDslToGraph("s", meta).Get("nodes"))
 	for id, want := range map[string]string{
-		"Settles": `{"expectEventually":true,"inputExpr":0,"intervalExpr":0,"next":"Refuses","nodeId":"Settles","predicateExpr":["lambda",["o"],false],"rpcName":"getOrder","stepName":"Settles","withinExpr":0}`,
-		"Refuses": `{"flow":"expectError","inputExpr":null,"matchesExpr":"","next":"Never","nodeId":"Refuses","stepName":"Refuses","targetRpc":"placeOrder"}`,
-		"Never":   `{"calledWithExpr":null,"flow":"expectService","next":"Grades","nodeId":"Never","serviceMethod":"email.send","stepName":"Never","timesExpr":0}`,
-		"Grades":  `{"atLeastExpr":0,"atMostExpr":0,"flow":"expectScore","next":"Plain","nodeId":"Grades","referenceExpr":false,"runIdExpr":"r","scorer":"s","stepName":"Grades"}`,
-		"Plain":   `{"inputExpr":false,"nodeId":"Plain","rpcName":"plain","stepName":"Plain"}`,
+		"Zero":    `{"inputExpr":0,"next":"Nothing","nodeId":"Zero","rpcName":"a","stepName":"Zero"}`,
+		"Nothing": `{"inputExpr":null,"next":"No","nodeId":"Nothing","rpcName":"b","stepName":"Nothing"}`,
+		"No":      `{"inputExpr":false,"next":"Absent","nodeId":"No","rpcName":"c","stepName":"No"}`,
+		"Absent":  `{"nodeId":"Absent","rpcName":"d","stepName":"Absent"}`,
 	} {
-		node := AsObject(nodes.Get(id))
-		if node == nil {
-			t.Errorf("no node %s in %v", id, nodes.Keys())
-			continue
-		}
-		if got := CanonicalJSON(node); got != want {
+		if got := CanonicalJSON(AsObject(nodes.Get(id))); got != want {
 			t.Errorf("node %s\n got: %s\nwant: %s", id, got, want)
 		}
+	}
+}
+
+// Only a scenario may call wire methods: the validator finds one at any depth.
+func TestContainsWireCall(t *testing.T) {
+	call := Obj("type", "runScheduledTask", "wireCall", Obj("method", "runScheduledTask", "args", []any{"x"}))
+	nested := Obj("type", "branch", "branches", []any{Obj("steps", []any{call})})
+	if !containsWireCall([]*Object{rpcStep("A"), nested}) {
+		t.Errorf("a wireCall inside a branch must be found")
+	}
+	if containsWireCall([]*Object{rpcStep("A"), ifStep(rpcStep("B"))}) {
+		t.Errorf("a workflow with no wireCall has none")
 	}
 }

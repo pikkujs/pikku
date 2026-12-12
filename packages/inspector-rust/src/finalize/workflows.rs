@@ -59,6 +59,13 @@ pub fn validate_dsl_node_ids(log: &mut Logger, st: &State) {
         if !scenario && matches!(meta.get("dsl"), V::Bool(false)) {
             continue;
         }
+        // Only a scenario has a run extension whose wire methods a graph may call.
+        if !scenario && contains_wire_call(&super::convert_dsl_to_graph::steps_of(&meta.get("steps"))) {
+            log.critical(
+                codes::INVALID_DSL_WORKFLOW,
+                format!("Workflow '{name}' does not conform to DSL workflow rules:\n- a workflow cannot call wire methods; only a scenario can"),
+            );
+        }
         for id in super::convert_dsl_to_graph::duplicate_node_ids(&meta) {
             // A scenario runs from its graph like a DSL workflow, so a second step under one id loses its links too.
             if scenario {
@@ -183,4 +190,14 @@ mod tests {
         assert_eq!(flagged.len(), 1, "{flagged:?}");
         assert!(flagged[0].starts_with("Workflow 'oneStep'"), "{flagged:?}");
     }
+}
+
+/// A step, at any depth, carries a wireCall.
+fn contains_wire_call(steps: &[V]) -> bool {
+    use super::convert_dsl_to_graph::steps_of;
+    steps.iter().any(|s| {
+        s.get("wireCall").truthy()
+            || ["branches", "cases"].iter().any(|k| steps_of(&s.get(k)).iter().any(|b| contains_wire_call(&steps_of(&b.get("steps")))))
+            || ["elseSteps", "defaultSteps", "trySteps", "catchSteps", "body", "children"].iter().any(|k| contains_wire_call(&steps_of(&s.get(k))))
+    })
 }

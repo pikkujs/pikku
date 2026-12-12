@@ -99,12 +99,19 @@ describe('pikkuScenario verification', () => {
     )
     assert.ok(nodes['internal re-read'], 'internal step captured')
 
-    const rpcNodes = Object.values(nodes).filter((n: any) => n.rpcName)
-    assert.ok(rpcNodes.length >= 2, 'both do-steps are rpc nodes')
+    const calls = Object.values(nodes).filter((n: any) => n.flow === 'wireCall')
+    assert.ok(calls.length >= 2, 'both do-steps are wire calls')
     assert.ok(
-      rpcNodes.every((n: any) => n.rpcName === 'orderGet'),
-      'rpc steps resolve to the real RPC name'
+      calls.every(
+        (n: any) => n.method === 'do' || n.method === 'expectEventually'
+      ),
+      'a scenario calls only scenario wire methods'
     )
+    assert.ok(
+      calls.every((n: any) => n.args[1] === 'orderGet'),
+      'the calls name the real RPC'
+    )
+    assert.deepEqual(meta.wireMethods, ['do', 'expectEventually'])
   })
 
   test('codegen: defineVirtualUsers generates the typed registry, addresses and all', async () => {
@@ -457,7 +464,10 @@ describe('a compiled scenario makes the wire calls its graph says', () => {
     )
     const meta = await loadMeta('everyCallScenario')
     assert.equal(meta.source, 'scenario')
-    assert.ok(meta.nodes['the unknown order is refused'].flow === 'expectError')
+    assert.equal(
+      meta.nodes['the unknown order is refused'].method,
+      'expectError'
+    )
   })
 
   test('a scenario whose virtual user is missing fails at its guard, before any call', async () => {

@@ -619,32 +619,40 @@ func (c *dslCtx) extractRpcStep(call *ast.Node, outputVar any) *jsObj {
 			if optionsArg != nil && ast.IsObjectLiteralExpression(optionsArg) {
 				options = c.extractStepOptions(optionsArg)
 			}
-			var predicateExpr, withinExpr, intervalExpr any = jsUndefined, jsUndefined, jsUndefined
+			var predicateExpr any = jsUndefined
+			var optionsNode *ast.Node
 			if c.scenario {
-				scenarioOpts := c.scenarioOptions(call, wireMethod(call))
-				optionsArg = scenarioOpts
-				if expectEventually {
-					if len(args) > 3 {
-						predicateExpr = c.lambdaTree(args[3])
-					}
-					withinExpr, intervalExpr = c.optionExpr(scenarioOpts, "within"), c.optionExpr(scenarioOpts, "interval")
+				optionsNode = c.scenarioOptions(call, wireMethod(call))
+				optionsArg = optionsNode
+				if expectEventually && len(args) > 3 {
+					predicateExpr = c.lambdaTree(args[3])
 				}
 			}
-			return newObj(
+			nameExpr := c.exprTree(args[0])
+			vu := c.virtualUserOption(optionsArg)
+			step := newObj(
 				"type", "rpc",
 				"stepName", stepName,
-				"stepNameExpr", c.exprTree(args[0]),
+				"stepNameExpr", nameExpr,
 				"rpcName", rpcName,
 				"outputVar", outputVar,
 				"inputs", inputs,
 				"inputExpr", inputExpr,
 				"options", options,
-				"virtualUser", c.virtualUserOption(optionsArg),
+				"virtualUser", vu,
 				"expectEventually", orUndef(true, expectEventually),
-				"predicateExpr", predicateExpr,
-				"withinExpr", withinExpr,
-				"intervalExpr", intervalExpr,
 			)
+			if c.scenario {
+				method, wireArgs := wireMethod(call), []any{nameExpr, rpcName}
+				if len(args) >= 3 {
+					wireArgs = append(wireArgs, positional(inputExpr))
+				}
+				if expectEventually {
+					wireArgs = []any{nameExpr, rpcName, positional(inputExpr), predicateExpr}
+				}
+				step.Set("wireCall", wireCall(method, wireArgs, c.scenarioOptionsTree(optionsNode, vu)))
+			}
+			return step
 		}
 	}
 	c.addError("Failed to extract RPC step: " + errMessage(err))
@@ -746,21 +754,33 @@ func (c *dslCtx) extractScenarioStep(call *ast.Node, outputVar any) *jsObj {
 	if optionsArg != nil && ast.IsObjectLiteralExpression(optionsArg) {
 		options = c.extractStepOptions(optionsArg)
 	}
+	var optionsNode *ast.Node
 	if c.scenario {
-		optionsArg = c.scenarioOptions(call, phase)
+		optionsNode = c.scenarioOptions(call, phase)
+		optionsArg = optionsNode
 	}
-	return newObj(
+	nameExpr := c.exprTree(args[0])
+	vu := c.virtualUserOption(optionsArg)
+	step := newObj(
 		"type", "scenarioStep",
 		"stepName", stepName,
-		"stepNameExpr", c.exprTree(args[0]),
+		"stepNameExpr", nameExpr,
 		"stepFunc", stepFunc,
 		"phase", phase,
 		"outputVar", outputVar,
 		"inputs", inputs,
 		"inputExpr", inputExpr,
 		"options", options,
-		"virtualUser", c.virtualUserOption(optionsArg),
+		"virtualUser", vu,
 	)
+	if c.scenario {
+		wireArgs := []any{nameExpr, stepFunc}
+		if len(args) >= 3 {
+			wireArgs = append(wireArgs, positional(inputExpr))
+		}
+		step.Set("wireCall", wireCall(phase, wireArgs, c.scenarioOptionsTree(optionsNode, vu)))
+	}
+	return step
 }
 
 func (c *dslCtx) extractInlineStep(call *ast.Node) *jsObj {

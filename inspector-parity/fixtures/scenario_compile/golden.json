@@ -29,7 +29,8 @@
           [
            "get?",
            [
-            "vu"
+            "wire",
+            "virtualUsers"
            ],
            "shopper"
           ]
@@ -39,7 +40,8 @@
           [
            "get?",
            [
-            "vu"
+            "wire",
+            "virtualUsers"
            ],
            "admin"
           ]
@@ -88,7 +90,39 @@
       "options": {
        "retries": 1
       },
-      "virtualUser": "shopper"
+      "virtualUser": "shopper",
+      "wireCall": {
+       "method": "do",
+       "args": [
+        "places an order",
+        "placeOrder",
+        [
+         "obj",
+         [
+          "sku",
+          [
+           "data",
+           "sku"
+          ]
+         ],
+         [
+          "n",
+          2
+         ]
+        ]
+       ],
+       "options": [
+        "obj",
+        [
+         "virtualUser",
+         "shopper"
+        ],
+        [
+         "retries",
+         1
+        ]
+       ]
+      }
      },
      {
       "type": "scenarioStep",
@@ -118,7 +152,36 @@
       "options": {
        "description": "owns a basket"
       },
-      "virtualUser": "shopper"
+      "virtualUser": "shopper",
+      "wireCall": {
+       "method": "given",
+       "args": [
+        "has a basket",
+        "hasABasket",
+        [
+         "obj",
+         [
+          "orderId",
+          [
+           "step",
+           "order",
+           "id"
+          ]
+         ]
+        ]
+       ],
+       "options": [
+        "obj",
+        [
+         "virtualUser",
+         "shopper"
+        ],
+        [
+         "description",
+         "owns a basket"
+        ]
+       ]
+      }
      },
      {
       "type": "scenarioStep",
@@ -144,7 +207,32 @@
         ]
        ]
       ],
-      "virtualUser": "shopper"
+      "virtualUser": "shopper",
+      "wireCall": {
+       "method": "when",
+       "args": [
+        "pays",
+        "pays",
+        [
+         "obj",
+         [
+          "orderId",
+          [
+           "step",
+           "order",
+           "id"
+          ]
+         ]
+        ]
+       ],
+       "options": [
+        "obj",
+        [
+         "virtualUser",
+         "shopper"
+        ]
+       ]
+      }
      },
      {
       "type": "rpc",
@@ -172,40 +260,70 @@
       ],
       "virtualUser": "admin",
       "expectEventually": true,
-      "predicateExpr": [
-       "lambda",
-       [
-        "o"
-       ],
-       [
-        "&&",
+      "wireCall": {
+       "method": "expectEventually",
+       "args": [
+        "the order settles",
+        "getOrder",
         [
-         "===",
+         "obj",
          [
-          "item",
-          "o",
-          "status"
-         ],
-         "paid"
+          "id",
+          [
+           "step",
+           "order",
+           "id"
+          ]
+         ]
         ],
         [
-         "fn",
-         "Boolean",
+         "lambda",
          [
-          "item",
-          "o",
-          "status"
+          "o"
+         ],
+         [
+          "&&",
+          [
+           "===",
+           [
+            "item",
+            "o",
+            "status"
+           ],
+           "paid"
+          ],
+          [
+           "fn",
+           "Boolean",
+           [
+            "item",
+            "o",
+            "status"
+           ]
+          ]
          ]
         ]
+       ],
+       "options": [
+        "obj",
+        [
+         "virtualUser",
+         "admin"
+        ],
+        [
+         "within",
+         "5s"
+        ],
+        [
+         "interval",
+         50
+        ]
        ]
-      ],
-      "withinExpr": "5s",
-      "intervalExpr": 50
+      }
      },
      {
       "type": "expectError",
       "stepName": "refuses a bad sku",
-      "stepNameExpr": "refuses a bad sku",
       "virtualUser": "shopper",
       "rpcName": "placeOrder",
       "inputs": {
@@ -214,60 +332,129 @@
         "value": ""
        }
       },
-      "inputExpr": [
-       "obj",
-       [
-        "sku",
-        ""
+      "outputVar": "message",
+      "wireCall": {
+       "method": "expectError",
+       "args": [
+        "refuses a bad sku",
+        "placeOrder",
+        [
+         "obj",
+         [
+          "sku",
+          ""
+         ]
+        ]
+       ],
+       "options": [
+        "obj",
+        [
+         "virtualUser",
+         "shopper"
+        ],
+        [
+         "matches",
+         "sku"
+        ]
        ]
-      ],
-      "matchesExpr": "sku",
-      "outputVar": "message"
+      }
      },
      {
       "type": "expectService",
       "stepName": "sends the email",
-      "stepNameExpr": "sends the email",
       "virtualUser": "admin",
       "serviceMethod": "emailService.send",
-      "calledWithExpr": [
-       "obj",
-       [
-        "to",
-        "a@b.c"
+      "wireCall": {
+       "method": "expectService",
+       "args": [
+        "sends the email",
+        "emailService.send"
+       ],
+       "options": [
+        "obj",
+        [
+         "virtualUser",
+         "admin"
+        ],
+        [
+         "calledWith",
+         [
+          "obj",
+          [
+           "to",
+           "a@b.c"
+          ]
+         ]
+        ],
+        [
+         "times",
+         1
+        ]
        ]
-      ],
-      "timesExpr": 1
+      }
      },
      {
       "type": "expectScore",
       "stepName": "answers briefly",
-      "stepNameExpr": "answers briefly",
       "virtualUser": "support",
-      "runIdExpr": [
-       "step",
-       "order",
-       "runId"
-      ],
       "scorer": "brevity",
-      "atLeastExpr": 0.8,
-      "atMostExpr": 1,
-      "outputVar": "grade"
+      "outputVar": "grade",
+      "wireCall": {
+       "method": "expectScore",
+       "args": [
+        "answers briefly",
+        [
+         "step",
+         "order",
+         "runId"
+        ],
+        "brevity"
+       ],
+       "options": [
+        "obj",
+        [
+         "atLeast",
+         0.8
+        ],
+        [
+         "atMost",
+         1
+        ],
+        [
+         "virtualUser",
+         "support"
+        ]
+       ]
+      }
      },
      {
       "type": "runScheduledTask",
-      "taskExpr": "sweepOrders"
+      "wireCall": {
+       "method": "runScheduledTask",
+       "args": [
+        "sweepOrders"
+       ]
+      }
      },
      {
       "type": "scenarioContext",
       "path": [
        "orderId"
       ],
-      "expr": [
-       "step",
-       "order",
-       "id"
-      ]
+      "wireCall": {
+       "method": "setContext",
+       "args": [
+        [
+         "arr",
+         "orderId"
+        ],
+        [
+         "step",
+         "order",
+         "id"
+        ]
+       ]
+      }
      },
      {
       "type": "fanout",
@@ -305,7 +492,39 @@
           ]
          ]
         ],
-        "virtualUser": "shopper"
+        "virtualUser": "shopper",
+        "wireCall": {
+         "method": "then",
+         "args": [
+          [
+           "tpl",
+           "sees ",
+           [
+            "item",
+            "sku"
+           ],
+           ""
+          ],
+          "seesItem",
+          [
+           "obj",
+           [
+            "sku",
+            [
+             "item",
+             "sku"
+            ]
+           ]
+          ]
+         ],
+         "options": [
+          "obj",
+          [
+           "virtualUser",
+           "shopper"
+          ]
+         ]
+        }
        }
       ],
       "sourceExpr": [
@@ -348,7 +567,43 @@
         ]
        ]
       ],
-      "virtualUser": "shopper"
+      "virtualUser": "shopper",
+      "wireCall": {
+       "method": "then",
+       "args": [
+        "order is paid",
+        "seesOrderPaid",
+        [
+         "obj",
+         [
+          "id",
+          [
+           "step",
+           "order",
+           "id"
+          ]
+         ],
+         [
+          "basket",
+          [
+           "fn",
+           "JSON.stringify",
+           [
+            "step",
+            "basket"
+           ]
+          ]
+         ]
+        ]
+       ],
+       "options": [
+        "obj",
+        [
+         "virtualUser",
+         "shopper"
+        ]
+       ]
+      }
      },
      {
       "type": "return",
@@ -422,6 +677,18 @@
      "shopper",
      "admin",
      "support"
+    ],
+    "wireMethods": [
+     "do",
+     "expectError",
+     "expectEventually",
+     "expectScore",
+     "expectService",
+     "given",
+     "runScheduledTask",
+     "setContext",
+     "then",
+     "when"
     ]
    },
    "refusal": {
@@ -534,7 +801,22 @@
       "rpcName": "startRun",
       "outputVar": "run",
       "inputExpr": 0,
-      "virtualUser": "admin"
+      "virtualUser": "admin",
+      "wireCall": {
+       "method": "do",
+       "args": [
+        "starts",
+        "startRun",
+        0
+       ],
+       "options": [
+        "obj",
+        [
+         "virtualUser",
+         "admin"
+        ]
+       ]
+      }
      },
      {
       "type": "rpc",
@@ -544,52 +826,130 @@
       "inputExpr": null,
       "virtualUser": "admin",
       "expectEventually": true,
-      "predicateExpr": [
-       "lambda",
-       [
-        "o"
+      "wireCall": {
+       "method": "expectEventually",
+       "args": [
+        "settles",
+        "getRun",
+        null,
+        [
+         "lambda",
+         [
+          "o"
+         ],
+         [
+          "item",
+          "o",
+          "done"
+         ]
+        ]
        ],
-       [
-        "item",
-        "o",
-        "done"
+       "options": [
+        "obj",
+        [
+         "virtualUser",
+         "admin"
+        ],
+        [
+         "within",
+         0
+        ],
+        [
+         "interval",
+         0
+        ]
        ]
-      ],
-      "withinExpr": 0,
-      "intervalExpr": 0
+      }
      },
      {
       "type": "expectError",
       "stepName": "refuses",
-      "stepNameExpr": "refuses",
       "virtualUser": "admin",
       "rpcName": "startRun",
-      "inputExpr": false,
-      "matchesExpr": ""
+      "wireCall": {
+       "method": "expectError",
+       "args": [
+        "refuses",
+        "startRun",
+        false
+       ],
+       "options": [
+        "obj",
+        [
+         "virtualUser",
+         "admin"
+        ],
+        [
+         "matches",
+         ""
+        ]
+       ]
+      }
      },
      {
       "type": "expectService",
       "stepName": "never emails",
-      "stepNameExpr": "never emails",
       "virtualUser": "admin",
       "serviceMethod": "emailService.send",
-      "calledWithExpr": null,
-      "timesExpr": 0
+      "wireCall": {
+       "method": "expectService",
+       "args": [
+        "never emails",
+        "emailService.send"
+       ],
+       "options": [
+        "obj",
+        [
+         "virtualUser",
+         "admin"
+        ],
+        [
+         "calledWith",
+         null
+        ],
+        [
+         "times",
+         0
+        ]
+       ]
+      }
      },
      {
       "type": "expectScore",
       "stepName": "is graded low",
-      "stepNameExpr": "is graded low",
       "virtualUser": "admin",
-      "runIdExpr": [
-       "step",
-       "run",
-       "runId"
-      ],
       "scorer": "brevity",
-      "atLeastExpr": 0,
-      "atMostExpr": 0,
-      "referenceExpr": ""
+      "wireCall": {
+       "method": "expectScore",
+       "args": [
+        "is graded low",
+        [
+         "step",
+         "run",
+         "runId"
+        ],
+        "brevity"
+       ],
+       "options": [
+        "obj",
+        [
+         "virtualUser",
+         "admin"
+        ],
+        [
+         "atLeast",
+         0
+        ],
+        [
+         "atMost",
+         0
+        ],
+        [
+         "reference",
+         ""
+        ]
+       ]
+      }
      }
     ],
     "dsl": false,
@@ -600,6 +960,13 @@
     "asserts": true,
     "virtualUsers": [
      "admin"
+    ],
+    "wireMethods": [
+     "do",
+     "expectError",
+     "expectEventually",
+     "expectScore",
+     "expectService"
     ]
    }
   },
@@ -641,6 +1008,18 @@
      "admin",
      "support"
     ],
+    "wireMethods": [
+     "do",
+     "expectError",
+     "expectEventually",
+     "expectScore",
+     "expectService",
+     "given",
+     "runScheduledTask",
+     "setContext",
+     "then",
+     "when"
+    ],
     "nodes": {
      "step_0": {
       "nodeId": "step_0",
@@ -667,7 +1046,8 @@
           [
            "get?",
            [
-            "vu"
+            "wire",
+            "virtualUsers"
            ],
            "shopper"
           ]
@@ -677,7 +1057,8 @@
           [
            "get?",
            [
-            "vu"
+            "wire",
+            "virtualUsers"
            ],
            "admin"
           ]
@@ -696,224 +1077,286 @@
      },
      "places an order": {
       "nodeId": "places an order",
-      "rpcName": "placeOrder",
+      "flow": "wireCall",
+      "method": "do",
       "stepName": "places an order",
-      "stepNameExpr": "places an order",
-      "next": "has a basket",
-      "virtualUser": "shopper",
-      "input": {
-       "sku": {
-        "$ref": "trigger",
-        "path": "sku"
-       },
-       "n": 2
-      },
-      "inputExpr": [
+      "args": [
+       "places an order",
+       "placeOrder",
+       [
+        "obj",
+        [
+         "sku",
+         [
+          "data",
+          "sku"
+         ]
+        ],
+        [
+         "n",
+         2
+        ]
+       ]
+      ],
+      "options": [
        "obj",
        [
-        "sku",
-        [
-         "data",
-         "sku"
-        ]
+        "virtualUser",
+        "shopper"
        ],
        [
-        "n",
-        2
+        "retries",
+        1
        ]
       ],
       "outputVar": "order",
-      "options": {
-       "retries": 1
-      },
-      "stepHash": "6f43f6b62a7d"
+      "next": "has a basket"
      },
      "has a basket": {
       "nodeId": "has a basket",
-      "rpcName": "hasABasket",
+      "flow": "wireCall",
+      "method": "given",
       "stepName": "has a basket",
-      "scenarioStepPhase": "given",
-      "stepNameExpr": "has a basket",
-      "next": "pays",
-      "virtualUser": "shopper",
-      "input": {
-       "orderId": {
-        "$ref": "order",
-        "path": "id"
-       }
-      },
-      "inputExpr": [
-       "obj",
+      "args": [
+       "has a basket",
+       "hasABasket",
        [
-        "orderId",
+        "obj",
         [
-         "step",
-         "order",
-         "id"
-        ]
-       ]
-      ],
-      "outputVar": "basket",
-      "options": {
-       "description": "owns a basket"
-      },
-      "stepHash": "86f1afd507cc"
-     },
-     "pays": {
-      "nodeId": "pays",
-      "rpcName": "pays",
-      "stepName": "pays",
-      "scenarioStepPhase": "when",
-      "stepNameExpr": "pays",
-      "next": "the order settles",
-      "virtualUser": "shopper",
-      "input": {
-       "orderId": {
-        "$ref": "order",
-        "path": "id"
-       }
-      },
-      "inputExpr": [
-       "obj",
-       [
-        "orderId",
-        [
-         "step",
-         "order",
-         "id"
-        ]
-       ]
-      ],
-      "stepHash": "1fd74bc2771a"
-     },
-     "the order settles": {
-      "nodeId": "the order settles",
-      "rpcName": "getOrder",
-      "stepName": "the order settles",
-      "stepNameExpr": "the order settles",
-      "next": "refuses a bad sku",
-      "virtualUser": "admin",
-      "expectEventually": true,
-      "predicateExpr": [
-       "lambda",
-       [
-        "o"
-       ],
-       [
-        "&&",
-        [
-         "===",
+         "orderId",
          [
-          "item",
-          "o",
-          "status"
-         ],
-         "paid"
-        ],
-        [
-         "fn",
-         "Boolean",
-         [
-          "item",
-          "o",
-          "status"
+          "step",
+          "order",
+          "id"
          ]
         ]
        ]
       ],
-      "withinExpr": "5s",
-      "intervalExpr": 50,
-      "input": {
-       "id": {
-        "$ref": "order",
-        "path": "id"
-       }
-      },
-      "inputExpr": [
+      "options": [
        "obj",
        [
-        "id",
+        "virtualUser",
+        "shopper"
+       ],
+       [
+        "description",
+        "owns a basket"
+       ]
+      ],
+      "outputVar": "basket",
+      "next": "pays"
+     },
+     "pays": {
+      "nodeId": "pays",
+      "flow": "wireCall",
+      "method": "when",
+      "stepName": "pays",
+      "args": [
+       "pays",
+       "pays",
+       [
+        "obj",
         [
-         "step",
-         "order",
-         "id"
+         "orderId",
+         [
+          "step",
+          "order",
+          "id"
+         ]
         ]
        ]
       ],
+      "options": [
+       "obj",
+       [
+        "virtualUser",
+        "shopper"
+       ]
+      ],
+      "next": "the order settles"
+     },
+     "the order settles": {
+      "nodeId": "the order settles",
+      "flow": "wireCall",
+      "method": "expectEventually",
+      "stepName": "the order settles",
+      "args": [
+       "the order settles",
+       "getOrder",
+       [
+        "obj",
+        [
+         "id",
+         [
+          "step",
+          "order",
+          "id"
+         ]
+        ]
+       ],
+       [
+        "lambda",
+        [
+         "o"
+        ],
+        [
+         "&&",
+         [
+          "===",
+          [
+           "item",
+           "o",
+           "status"
+          ],
+          "paid"
+         ],
+         [
+          "fn",
+          "Boolean",
+          [
+           "item",
+           "o",
+           "status"
+          ]
+         ]
+        ]
+       ]
+      ],
+      "options": [
+       "obj",
+       [
+        "virtualUser",
+        "admin"
+       ],
+       [
+        "within",
+        "5s"
+       ],
+       [
+        "interval",
+        50
+       ]
+      ],
       "outputVar": "settled",
-      "stepHash": "5ddc211f893b"
+      "next": "refuses a bad sku"
      },
      "refuses a bad sku": {
       "nodeId": "refuses a bad sku",
-      "flow": "expectError",
+      "flow": "wireCall",
+      "method": "expectError",
       "stepName": "refuses a bad sku",
-      "stepNameExpr": "refuses a bad sku",
-      "targetRpc": "placeOrder",
-      "next": "sends the email",
-      "virtualUser": "shopper",
-      "input": {
-       "sku": ""
-      },
-      "inputExpr": [
-       "obj",
+      "args": [
+       "refuses a bad sku",
+       "placeOrder",
        [
-        "sku",
-        ""
+        "obj",
+        [
+         "sku",
+         ""
+        ]
        ]
       ],
-      "matchesExpr": "sku",
-      "outputVar": "message"
+      "options": [
+       "obj",
+       [
+        "virtualUser",
+        "shopper"
+       ],
+       [
+        "matches",
+        "sku"
+       ]
+      ],
+      "outputVar": "message",
+      "next": "sends the email"
      },
      "sends the email": {
       "nodeId": "sends the email",
-      "flow": "expectService",
+      "flow": "wireCall",
+      "method": "expectService",
       "stepName": "sends the email",
-      "stepNameExpr": "sends the email",
-      "serviceMethod": "emailService.send",
-      "next": "answers briefly",
-      "virtualUser": "admin",
-      "calledWithExpr": [
+      "args": [
+       "sends the email",
+       "emailService.send"
+      ],
+      "options": [
        "obj",
        [
-        "to",
-        "a@b.c"
+        "virtualUser",
+        "admin"
+       ],
+       [
+        "calledWith",
+        [
+         "obj",
+         [
+          "to",
+          "a@b.c"
+         ]
+        ]
+       ],
+       [
+        "times",
+        1
        ]
       ],
-      "timesExpr": 1
+      "next": "answers briefly"
      },
      "answers briefly": {
       "nodeId": "answers briefly",
-      "flow": "expectScore",
+      "flow": "wireCall",
+      "method": "expectScore",
       "stepName": "answers briefly",
-      "stepNameExpr": "answers briefly",
-      "scorer": "brevity",
-      "next": "step_8",
-      "virtualUser": "support",
-      "runIdExpr": [
-       "step",
-       "order",
-       "runId"
+      "args": [
+       "answers briefly",
+       [
+        "step",
+        "order",
+        "runId"
+       ],
+       "brevity"
       ],
-      "atLeastExpr": 0.8,
-      "atMostExpr": 1,
-      "outputVar": "grade"
+      "options": [
+       "obj",
+       [
+        "atLeast",
+        0.8
+       ],
+       [
+        "atMost",
+        1
+       ],
+       [
+        "virtualUser",
+        "support"
+       ]
+      ],
+      "outputVar": "grade",
+      "next": "step_8"
      },
      "step_8": {
       "nodeId": "step_8",
-      "flow": "runScheduledTask",
-      "taskExpr": "sweepOrders",
+      "flow": "wireCall",
+      "method": "runScheduledTask",
+      "args": [
+       "sweepOrders"
+      ],
       "next": "step_9"
      },
      "step_9": {
       "nodeId": "step_9",
-      "flow": "scenarioContext",
-      "path": [
-       "orderId"
-      ],
-      "expr": [
-       "step",
-       "order",
-       "id"
+      "flow": "wireCall",
+      "method": "setContext",
+      "args": [
+       [
+        "arr",
+        "orderId"
+       ],
+       [
+        "step",
+        "order",
+        "id"
+       ]
       ],
       "next": "step_10"
      },
@@ -932,74 +1375,78 @@
      },
      "sees ${sku}": {
       "nodeId": "sees ${sku}",
-      "rpcName": "seesItem",
+      "flow": "wireCall",
+      "method": "then",
       "stepName": "sees ${sku}",
-      "scenarioStepPhase": "then",
-      "stepNameExpr": [
-       "tpl",
-       "sees ",
+      "args": [
        [
-        "item",
-        "sku"
-       ],
-       ""
-      ],
-      "virtualUser": "shopper",
-      "input": {
-       "sku": {
-        "$ref": "$item",
-        "path": "sku"
-       }
-      },
-      "inputExpr": [
-       "obj",
-       [
-        "sku",
+        "tpl",
+        "sees ",
         [
          "item",
          "sku"
-        ]
-       ]
-      ],
-      "stepHash": "fb2a7883ca84"
-     },
-     "order is paid": {
-      "nodeId": "order is paid",
-      "rpcName": "seesOrderPaid",
-      "stepName": "order is paid",
-      "scenarioStepPhase": "then",
-      "stepNameExpr": "order is paid",
-      "next": "step_12",
-      "virtualUser": "shopper",
-      "input": {
-       "id": {
-        "$ref": "order",
-        "path": "id"
-       }
-      },
-      "inputExpr": [
-       "obj",
-       [
-        "id",
-        [
-         "step",
-         "order",
-         "id"
-        ]
+        ],
+        ""
        ],
+       "seesItem",
        [
-        "basket",
+        "obj",
         [
-         "fn",
-         "JSON.stringify",
+         "sku",
          [
-          "step",
-          "basket"
+          "item",
+          "sku"
          ]
         ]
        ]
       ],
-      "stepHash": "a550ff7f7625"
+      "options": [
+       "obj",
+       [
+        "virtualUser",
+        "shopper"
+       ]
+      ]
+     },
+     "order is paid": {
+      "nodeId": "order is paid",
+      "flow": "wireCall",
+      "method": "then",
+      "stepName": "order is paid",
+      "args": [
+       "order is paid",
+       "seesOrderPaid",
+       [
+        "obj",
+        [
+         "id",
+         [
+          "step",
+          "order",
+          "id"
+         ]
+        ],
+        [
+         "basket",
+         [
+          "fn",
+          "JSON.stringify",
+          [
+           "step",
+           "basket"
+          ]
+         ]
+        ]
+       ]
+      ],
+      "options": [
+       "obj",
+       [
+        "virtualUser",
+        "shopper"
+       ]
+      ],
+      "next": "step_12"
      },
      "step_12": {
       "nodeId": "step_12",
@@ -1064,7 +1511,7 @@
     "entryNodeIds": [
      "step_0"
     ],
-    "graphHash": "85fc313f7e6e"
+    "graphHash": "80a5644ca697"
    },
    "refusal": {
     "name": "refusal",
@@ -1187,85 +1634,160 @@
     "virtualUsers": [
      "admin"
     ],
+    "wireMethods": [
+     "do",
+     "expectError",
+     "expectEventually",
+     "expectScore",
+     "expectService"
+    ],
     "nodes": {
      "starts": {
       "nodeId": "starts",
-      "rpcName": "startRun",
+      "flow": "wireCall",
+      "method": "do",
       "stepName": "starts",
-      "stepNameExpr": "starts",
-      "next": "settles",
-      "virtualUser": "admin",
-      "inputExpr": 0,
+      "args": [
+       "starts",
+       "startRun",
+       0
+      ],
+      "options": [
+       "obj",
+       [
+        "virtualUser",
+        "admin"
+       ]
+      ],
       "outputVar": "run",
-      "stepHash": "9a879ec8eb16"
+      "next": "settles"
      },
      "settles": {
       "nodeId": "settles",
-      "rpcName": "getRun",
+      "flow": "wireCall",
+      "method": "expectEventually",
       "stepName": "settles",
-      "stepNameExpr": "settles",
-      "next": "refuses",
-      "virtualUser": "admin",
-      "expectEventually": true,
-      "predicateExpr": [
-       "lambda",
+      "args": [
+       "settles",
+       "getRun",
+       null,
        [
-        "o"
-       ],
-       [
-        "item",
-        "o",
-        "done"
+        "lambda",
+        [
+         "o"
+        ],
+        [
+         "item",
+         "o",
+         "done"
+        ]
        ]
       ],
-      "withinExpr": 0,
-      "intervalExpr": 0,
-      "inputExpr": null,
-      "stepHash": "33dc48399dd9"
+      "options": [
+       "obj",
+       [
+        "virtualUser",
+        "admin"
+       ],
+       [
+        "within",
+        0
+       ],
+       [
+        "interval",
+        0
+       ]
+      ],
+      "next": "refuses"
      },
      "refuses": {
       "nodeId": "refuses",
-      "flow": "expectError",
+      "flow": "wireCall",
+      "method": "expectError",
       "stepName": "refuses",
-      "stepNameExpr": "refuses",
-      "targetRpc": "startRun",
-      "next": "never emails",
-      "virtualUser": "admin",
-      "inputExpr": false,
-      "matchesExpr": ""
+      "args": [
+       "refuses",
+       "startRun",
+       false
+      ],
+      "options": [
+       "obj",
+       [
+        "virtualUser",
+        "admin"
+       ],
+       [
+        "matches",
+        ""
+       ]
+      ],
+      "next": "never emails"
      },
      "never emails": {
       "nodeId": "never emails",
-      "flow": "expectService",
+      "flow": "wireCall",
+      "method": "expectService",
       "stepName": "never emails",
-      "stepNameExpr": "never emails",
-      "serviceMethod": "emailService.send",
-      "next": "is graded low",
-      "virtualUser": "admin",
-      "calledWithExpr": null,
-      "timesExpr": 0
+      "args": [
+       "never emails",
+       "emailService.send"
+      ],
+      "options": [
+       "obj",
+       [
+        "virtualUser",
+        "admin"
+       ],
+       [
+        "calledWith",
+        null
+       ],
+       [
+        "times",
+        0
+       ]
+      ],
+      "next": "is graded low"
      },
      "is graded low": {
       "nodeId": "is graded low",
-      "flow": "expectScore",
+      "flow": "wireCall",
+      "method": "expectScore",
       "stepName": "is graded low",
-      "stepNameExpr": "is graded low",
-      "scorer": "brevity",
-      "virtualUser": "admin",
-      "runIdExpr": [
-       "step",
-       "run",
-       "runId"
+      "args": [
+       "is graded low",
+       [
+        "step",
+        "run",
+        "runId"
+       ],
+       "brevity"
       ],
-      "atLeastExpr": 0,
-      "atMostExpr": 0,
-      "referenceExpr": ""
+      "options": [
+       "obj",
+       [
+        "virtualUser",
+        "admin"
+       ],
+       [
+        "atLeast",
+        0
+       ],
+       [
+        "atMost",
+        0
+       ],
+       [
+        "reference",
+        ""
+       ]
+      ]
      }
     },
     "entryNodeIds": [
      "starts"
     ],
-    "graphHash": "76afb3fbf39f"
+    "graphHash": "686fec82b3af"
    }
   },
   "graphFiles": [],

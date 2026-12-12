@@ -33,30 +33,48 @@ because: The graph is the whole meaning of a scenario. The ladder, the coverage
 
 ## What compiles to what
 
-- `scenario.do`, `given`, `when`, `then`: rpc and scenarioStep nodes, as before,
-  now carrying `options.description`. The runtime calls the wire method
-  (`scenario.then(...)` keeps its witnesses) with the virtual user taken from
-  `wire.virtualUsers[node.virtualUser]`.
-- `expectEventually`: an rpc node with `expectEventually`, a `predicateExpr`
-  lambda (the same shape as `waitFor.until`), and `withinExpr` / `intervalExpr`.
-- `expectError`, `expectService`, `expectScore`: nodes with `flow` of the same
-  name, a literal target (`targetRpc`, `serviceMethod`, `scorer`) and an
-  expression tree for each option. `expectScore` and `expectError` bind their
-  result.
-- `runScheduledTask`: `taskExpr`. `scenario.context.a.b = x`: a
-  `scenarioContext` node with `path` and `expr`, so hooks read what the body wrote.
-- `virtualUsers` in an expression is the root `["vu"]`, read from the run's
-  virtual users. It exists for the guard every scenario opens with
-  (`if (!virtualUsers?.shopper) throw …`), which compiles to an ordinary branch
-  and fail node.
+Core knows one node for all of it, and nothing about scenarios:
+
+```json
+{ "flow": "wireCall", "method": "expectService", "args": [<expr>, …], "options": <expr>, "outputVar": "x", "stepName": "…" }
+```
+
+The interpreter evaluates `args` (and `options`, appended last) with the
+ordinary expression evaluator and calls `wire[method](...)`. An argument may be a
+lambda expression, which becomes a function the method calls back
+(`expectEventually`'s predicate). A wire without the method fails the run naming
+the method and the workflow. That is all core does; what a method means lives in
+the run's wire extension, which for scenarios is `@pikku/test`.
+
+- **Allowlist.** Only the scenario API compiles to a `wireCall`: `do`, `given`,
+  `when`, `then`, `expectEventually`, `expectError`, `expectService`,
+  `expectScore`, `runScheduledTask` and `setContext` (a
+  `scenario.context.a.b = x` write, as `[["arr","a","b"], x]`). The scenario's
+  meta and graph record the set it uses as `wireMethods`. A DSL workflow that
+  carries a `wireCall` is refused at finalize, though the extractor cannot
+  produce one.
+- **Options are one expression**, `["obj", ["virtualUser", "shopper"],
+["times", 0], …]`. `virtualUser` is the literal name the compiler resolved from
+  `virtualUsers.x`; the scenario runtime turns the name into the run's client
+  and fails the step, naming it, when the run was not given one. Falsy values
+  are values (`times: 0`).
+- **Retries are the method's.** The node adds none: given, when, then and the
+  expectations default to no retries in `@pikku/test`, and `do` keeps the
+  engine's default. A call can still say `retries` in its options.
+- **A guard** (`if (!virtualUsers?.shopper) throw …`) compiles to an ordinary
+  branch reading the root `["wire","virtualUsers", …]`, a generic read of a
+  property of the run's wire that the scenario runtime exposes.
+- A run whose graph has `wireCall` nodes cannot resume on another version of its
+  definition (`VERSION_CONFLICT`): the pass that resumes a version has no run
+  extension to provide the methods. This keys off the nodes, not the source.
 - Options of every scenario call must be an object literal with the keys that
   call takes; an unknown key, a spread or a computed key is refused rather than
   dropped.
 
-A step name is its graph node id, so two call sites sharing one are refused (and the finalize backstop for two nodes under one id covers scenarios too), as for a DSL workflow: see [[a-dsl-workflow-never-compiles-into-a-shorter-run]].
-
 `before` and `after` are not steps: the run extension calls them around the
 pass, as before, and they may still use services and virtual users.
+
+A step name is its graph node id, so two call sites sharing one are refused (and the finalize backstop for two nodes under one id covers scenarios too), as for a DSL workflow: see [[a-dsl-workflow-never-compiles-into-a-shorter-run]].
 
 ## Also changed for every DSL workflow
 

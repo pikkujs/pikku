@@ -72,13 +72,7 @@ export const dslPassBody =
     return runsFromGraph(workflowMeta)
       ? runPikkuFuncWithBody(
           (_services, data, funcWire) =>
-            runCompiledWorkflow(
-              workflowMeta,
-              data,
-              funcWire.workflow,
-              pkgName,
-              funcWire.virtualUsers
-            ),
+            runCompiledWorkflow(workflowMeta, data, funcWire.workflow, pkgName),
           ...args
         )
       : runPikkuFunc(...args)

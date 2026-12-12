@@ -17,6 +17,32 @@ fn is_const_list(list: Option<P<Node>>) -> bool {
     list.is_some_and(|l| ast::is_variable_declaration_list(l) && l.flags().intersects(tsrs_ast::NodeFlags::Const))
 }
 
+/// The wire methods a scenario may call: the scenario API. Nothing else
+/// compiles to a wireCall.
+const SCENARIO_WIRE_METHODS: [&str; 10] = [
+    "do",
+    "given",
+    "when",
+    "then",
+    "expectEventually",
+    "expectError",
+    "expectService",
+    "expectScore",
+    "runScheduledTask",
+    "setContext",
+];
+
+/// The `wireCall` of a step: `wire[method](...args, options)`.
+pub(super) fn wire_call(method: &str, args: Vec<Js>, options: Js) -> JsObj {
+    assert!(SCENARIO_WIRE_METHODS.contains(&method), "wireCall: '{method}' is not a scenario wire method");
+    jo!("method" => method, "args" => Js::Arr(args), "options" => options)
+}
+
+/// An argument keeps its place when a later one is given: an absent input is `undefined`.
+pub(super) fn positional(tree: Js) -> Js {
+    if tree.is_undef() { Js::Arr(vec![Js::from("undef")]) } else { tree }
+}
+
 fn option_keys(method: &str) -> &'static [&'static str] {
     match method {
         "do" | "given" | "when" | "then" => &["virtualUser", "description", "retries", "retryDelay"],
@@ -106,16 +132,28 @@ impl Dsl<'_, '_> {
         Some(opt)
     }
 
-    /// The expression tree of one option of a scenario call.
-    pub(super) fn option_expr(&mut self, opt: Option<P<Node>>, key: &str) -> Js {
+    /// The options of a scenario call as one expression tree: `virtualUser` as
+    /// the literal name of the virtual user it resolved to, every other option
+    /// as the tree of its value. Undefined when the call has none.
+    pub(super) fn scenario_options_tree(&mut self, opt: Option<P<Node>>, vu: &Js) -> Js {
         let Some(opt) = opt else { return Js::Undef };
+        if opt.properties().is_empty() {
+            return Js::Undef;
+        }
+        let mut out = vec![Js::from("obj")];
         for p in opt.properties() {
             let p = *p;
-            if ast::is_property_assignment(p) && p.name().unwrap().text() == key {
-                return self.expr_tree(p.initializer().unwrap());
+            if ast::is_shorthand_property_assignment(p) || (ast::is_property_assignment(p) && p.name().unwrap().text() == "virtualUser") {
+                if !vu.is_undef() {
+                    out.push(Js::Arr(vec![Js::from("virtualUser"), vu.clone()]));
+                }
+            } else if ast::is_property_assignment(p) {
+                let key = p.name().unwrap().text().to_string();
+                let tree = self.expr_tree(p.initializer().unwrap());
+                out.push(Js::Arr(vec![Js::from(key), tree]));
             }
         }
-        Js::Undef
+        Js::Arr(out)
     }
 
     /// The name of the virtual user a call runs as. In a scenario a
@@ -302,45 +340,31 @@ impl Dsl<'_, '_> {
         };
         self.claim_step_name(call, &step_name);
         let name_expr = self.expr_tree(args[0]);
-        let mut step = jo!("type" => method, "stepName" => step_name, "stepNameExpr" => name_expr, "virtualUser" => vu);
-        match method {
+        let mut step = jo!("type" => method, "stepName" => step_name, "virtualUser" => vu.clone());
+        let wire_args: Vec<Js> = match method {
             "expectError" => {
                 let rpc = self.scenario_string_arg(call, 1, "RPC name")?;
-                step.set("rpcName", Js::from(rpc));
-                if args.len() >= 3 {
-                    let inputs = self.extract_input_sources(args[2]);
-                    step.set("inputs", inputs);
-                    let input_expr = self.expr_tree(args[2]);
-                    step.set("inputExpr", input_expr);
-                }
-                let matches = self.option_expr(opt, "matches");
-                step.set("matchesExpr", matches);
+                step.set("rpcName", Js::from(rpc.as_str()));
+                let inputs = self.extract_input_sources(args[2]);
+                step.set("inputs", inputs);
+                vec![name_expr, Js::from(rpc), self.expr_tree(args[2])]
             }
             "expectService" => {
                 let sm = self.scenario_string_arg(call, 1, "service method")?;
-                step.set("serviceMethod", Js::from(sm));
-                let called_with = self.option_expr(opt, "calledWith");
-                step.set("calledWithExpr", called_with);
-                let times = self.option_expr(opt, "times");
-                step.set("timesExpr", times);
+                step.set("serviceMethod", Js::from(sm.as_str()));
+                vec![name_expr, Js::from(sm)]
             }
             _ => {
                 let scorer = self.scenario_string_arg(call, 2, "scorer name")?;
-                let run_id = self.expr_tree(args[1]);
-                step.set("runIdExpr", run_id);
-                step.set("scorer", Js::from(scorer));
-                let at_least = self.option_expr(opt, "atLeast");
-                step.set("atLeastExpr", at_least);
-                let at_most = self.option_expr(opt, "atMost");
-                step.set("atMostExpr", at_most);
-                let reference = self.option_expr(opt, "reference");
-                step.set("referenceExpr", reference);
-                step.set("outputVar", output_var.clone());
+                step.set("scorer", Js::from(scorer.as_str()));
+                vec![name_expr, self.expr_tree(args[1]), Js::from(scorer)]
             }
-        }
-        if method == "expectError" {
+        };
+        if method != "expectService" {
             step.set("outputVar", output_var);
         }
+        let tree = self.scenario_options_tree(opt, &vu);
+        step.set("wireCall", wire_call(method, wire_args, tree));
         Some(step)
     }
 
@@ -351,7 +375,7 @@ impl Dsl<'_, '_> {
             return None;
         }
         let task = self.expr_tree(args[0]);
-        Some(jo!("type" => "runScheduledTask", "taskExpr" => task))
+        Some(jo!("type" => "runScheduledTask", "wireCall" => wire_call("runScheduledTask", vec![task], Js::Undef)))
     }
 
     /// Compiles `scenario.context.<path> = <expr>`.
@@ -368,8 +392,10 @@ impl Dsl<'_, '_> {
         if root != "scenario" || path.len() < 2 || path[0] != "context" {
             return None;
         }
-        let value = self.expr_tree(be.right());
         let rest: Vec<String> = path[1..].to_vec();
-        Some(jo!("type" => "scenarioContext", "path" => rest, "expr" => value))
+        let mut tree = vec![Js::from("arr")];
+        tree.extend(rest.iter().map(|p| Js::from(p.as_str())));
+        let value = self.expr_tree(be.right());
+        Some(jo!("type" => "scenarioContext", "path" => rest, "wireCall" => wire_call("setContext", vec![Js::Arr(tree), value], Js::Undef)))
     }
 }

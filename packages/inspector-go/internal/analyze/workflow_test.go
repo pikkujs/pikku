@@ -813,16 +813,17 @@ export const ladder = `+scenarioFunc(`
 	g := workflowMeta(t, res, "ladder")
 	for _, want := range []string{
 		`"scenario":true`,
-		`"type":"expectError"`, `"rpcName":"placeOrder"`,
-		`"type":"expectService"`, `"serviceMethod":"email.send"`, `"calledWithExpr":["obj",["to","a@b.c"]]`, `"timesExpr":1`,
-		`"type":"expectScore"`, `"scorer":"brevity"`, `"atLeastExpr":0.8`,
-		`"type":"runScheduledTask"`, `"taskExpr":"sweep"`,
-		`"type":"scenarioContext"`, `"path":["orderId"]`,
-		`"expectEventually":true`, `"predicateExpr":["lambda",["o"],["===",["item","o","status"],"paid"]]`,
-		`"withinExpr":"5s"`, `"intervalExpr":50`,
-		`"type":"scenarioStep"`, `"phase":"then"`,
-		`"virtualUser":"shopper"`, `"virtualUser":"admin"`, `"stepName":"as admin","stepNameExpr":"as admin","rpcName":"rpcAdmin"`,
-		`["get?",["vu"],"shopper"]`,
+		`"wireMethods":["do","expectError","expectEventually","expectScore","expectService","runScheduledTask","setContext","then"]`,
+		`"wireCall":{"method":"do","args":["places an order","placeOrder",["obj",["sku",["data","sku"]]]],"options":["obj",["virtualUser","shopper"]]}`,
+		`"wireCall":{"method":"expectError","args":["refuses a bad sku","placeOrder",["obj",["sku",""]]],"options":["obj",["virtualUser","shopper"]]}`,
+		`"wireCall":{"method":"expectService","args":["sends the email","email.send"],"options":["obj",["virtualUser","admin"],["calledWith",["obj",["to","a@b.c"]]],["times",1]]}`,
+		`"wireCall":{"method":"expectScore","args":["answers well",["step","order","runId"],"brevity"],"options":["obj",["atLeast",0.8],["virtualUser","admin"]]}`,
+		`"wireCall":{"method":"runScheduledTask","args":["sweep"]}`,
+		`"wireCall":{"method":"setContext","args":[["arr","orderId"],["step","order","id"]]}`,
+		`"wireCall":{"method":"expectEventually","args":["order settles","getOrder",["obj",["id",["step","order","id"]]],["lambda",["o"],["===",["item","o","status"],"paid"]]],"options":["obj",["virtualUser","admin"],["within","5s"],["interval",50]]}`,
+		`"wireCall":{"method":"then","args":["order is paid","seesOrderPaid",["obj",["id",["step","order","id"]]]],"options":["obj",["virtualUser","shopper"]]}`,
+		`"wireCall":{"method":"do","args":["as admin","rpcAdmin",["obj"]],"options":["obj",["virtualUser","admin"]]}`,
+		`["get?",["wire","virtualUsers"],"shopper"]`,
 	} {
 		if !strings.Contains(g, want) {
 			t.Errorf("steps lack %s:\n%s", want, g)

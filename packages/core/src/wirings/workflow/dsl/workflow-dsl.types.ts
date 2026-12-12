@@ -327,37 +327,6 @@ export interface ScenarioStepMeta {
 }
 
 /**
- * What a compiled scenario body adds to the steps of a workflow: one step type
- * per call of the scenario wire that is not a `do` or `given/when/then`. The
- * `…Expr` fields are expression trees, like every other compiled step.
- */
-export interface ScenarioExpectStepMeta {
-  type: 'expectError' | 'expectService' | 'expectScore'
-  stepName: string
-  /** `expectError`: the RPC that must fail */
-  rpcName?: string
-  /** `expectService`: `service.method` that must have been called */
-  serviceMethod?: string
-  /** `expectScore`: the declared scorer that grades the run */
-  scorer?: string
-  outputVar?: string
-  virtualUser?: string
-}
-
-/** `scenario.runScheduledTask(name)`: fires a wired scheduler on the target now. */
-export interface ScenarioRunScheduledTaskStepMeta {
-  type: 'runScheduledTask'
-  taskExpr?: unknown
-}
-
-/** `scenario.context.<path> = value`: scratch the scenario's hooks read. */
-export interface ScenarioContextStepMeta {
-  type: 'scenarioContext'
-  path: string[]
-  expr?: unknown
-}
-
-/**
  * Simple condition expression (leaf node)
  */
 export interface SimpleCondition {
@@ -600,9 +569,6 @@ export interface ArrayPredicateStepMeta {
 export type WorkflowStepMeta =
   | RpcStepMeta
   | ScenarioStepMeta
-  | ScenarioExpectStepMeta
-  | ScenarioRunScheduledTaskStepMeta
-  | ScenarioContextStepMeta
   | BranchStepMeta
   | ParallelGroupStepMeta
   | FanoutStepMeta
