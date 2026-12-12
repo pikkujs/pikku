@@ -504,6 +504,10 @@ func (c *dslCtx) extractExpressionStatement(stmt *ast.Node) *jsObj {
 			if c.contextVars.Has(outputVar) {
 				rhsCall := awaitedCall(be.Right)
 				if rhsCall == nil || !(isWorkflowDoCall(rhsCall) || isWorkflowWaitForCall(rhsCall) || isWorkflowApprovalCall(rhsCall)) {
+					if c.strict && c.outputVars[outputVar] {
+						c.addError("The assignment '" + utf16Prefix(tsutil.NodeText(stmt), 60) + "' reassigns '" + outputVar + "', which holds a step result: later reads of it would still see the step result, not the new value. Bind the new value to a new name.")
+						return nil
+					}
 					if lit, ok := extractLiteralValue(be.Right); ok {
 						return newObj("type", "set", "variable", outputVar, "value", lit, "expr", c.exprTree(be.Right))
 					}
@@ -2026,6 +2030,14 @@ func extractLiteralValue(expr *ast.Node) (any, bool) {
 }
 
 func (s *Context) inferSimpleType(t *checker.Type) string {
+	switch {
+	case t.Flags()&checker.TypeFlagsStringLiteral != 0:
+		return "string"
+	case t.Flags()&checker.TypeFlagsNumberLiteral != 0:
+		return "number"
+	case t.Flags()&checker.TypeFlagsBooleanLiteral != 0:
+		return "boolean"
+	}
 	typeStr := s.typeToString(t)
 	switch {
 	case typeStr == "string", typeStr == "number", typeStr == "boolean":

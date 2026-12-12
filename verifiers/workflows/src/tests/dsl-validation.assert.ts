@@ -126,6 +126,26 @@ const cases: TestCase[] = [
     mentions: 'PKU641',
   },
   {
+    name: 'dsl: rejects a virtualUser on a plain workflow step',
+    wrapper: 'pikkuWorkflowFunc',
+    body: `
+      const virtualUsers: any = {}
+      await workflow.do('step', 'myRpc', {}, { virtualUser: virtualUsers.bob })`,
+    shouldFail: true,
+    mentions: 'PKU641',
+  },
+  {
+    name: 'dsl: rejects reassigning a name that holds a step result',
+    wrapper: 'pikkuWorkflowFunc',
+    body: `
+      let count: any = 0
+      count = await workflow.do('first', 'myRpc', {})
+      count = count + 1
+      await workflow.do('second', 'myRpc', { count })`,
+    shouldFail: true,
+    mentions: 'PKU641',
+  },
+  {
     name: 'dsl: rejects a Promise.all(map) that is not over a data array',
     wrapper: 'pikkuWorkflowFunc',
     body: `

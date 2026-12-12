@@ -6,6 +6,7 @@ use std::collections::HashSet;
 
 use tsrs_ast::{self as ast, Kind, Node, NodeFlags};
 use tsrs_core::P;
+use tsrs_checker::TypeFlags;
 
 use super::Context;
 use super::workflow_dsl_expr::describe_statement;
@@ -581,6 +582,15 @@ impl Dsl<'_, '_> {
 
     pub(super) fn infer_simple_type(&mut self, n: P<Node>) -> String {
         let t = self.s.checker.get_type_at_location(n);
+        if t.flags().intersects(TypeFlags::StringLiteral) {
+            return "string".to_string();
+        }
+        if t.flags().intersects(TypeFlags::NumberLiteral) {
+            return "number".to_string();
+        }
+        if t.flags().intersects(TypeFlags::BooleanLiteral) {
+            return "boolean".to_string();
+        }
         let type_str = self.s.type_to_string(t);
         if type_str == "string" || type_str == "number" || type_str == "boolean" {
             return type_str;
@@ -860,6 +870,14 @@ impl Dsl<'_, '_> {
                 if self.context_vars.has(&output_var) {
                     let rhs_call = awaited_call(Some(be.right()));
                     if rhs_call.is_none_or(|c| !(is_workflow_do_call(c) || is_workflow_wait_for_call(c) || is_workflow_approval_call(c))) {
+                        if self.strict && self.scope.output_vars.contains(&output_var) {
+                            self.add_error(format!(
+                                "The assignment '{}' reassigns '{}', which holds a step result: later reads of it would still see the step result, not the new value. Bind the new value to a new name.",
+                                utf16_prefix(node_text(stmt), 60),
+                                output_var
+                            ));
+                            return None;
+                        }
                         if let Some(lit) = extract_literal_value(be.right()) {
                             let e = self.expr_tree(be.right());
                             return Some(jo!("type" => "set", "variable" => output_var, "value" => lit, "expr" => e));

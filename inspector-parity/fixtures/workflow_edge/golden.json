@@ -197,8 +197,7 @@
        "retries": 2,
        "retryDelay": "5s",
        "description": "hello"
-      },
-      "virtualUser": "bob"
+      }
      },
      {
       "type": "filter",
@@ -745,10 +744,7 @@
     ],
     "expose": true,
     "auth": null,
-    "skip": "no",
-    "virtualUsers": [
-     "bob"
-    ]
+    "skip": "no"
    },
    "wfB": {
     "pikkuFuncId": "wfB",
@@ -1084,6 +1080,86 @@
      }
     ],
     "dsl": true
+   },
+   "wfConstLiteralTypes": {
+    "pikkuFuncId": "wfConstLiteralTypes",
+    "name": "wfConstLiteralTypes",
+    "steps": [
+     {
+      "type": "rpc",
+      "stepName": "a",
+      "stepNameExpr": "a",
+      "rpcName": "ra",
+      "inputs": {
+       "role": {
+        "from": "stateVar",
+        "name": "role"
+       },
+       "limit": {
+        "from": "stateVar",
+        "name": "limit"
+       },
+       "on": {
+        "from": "stateVar",
+        "name": "on"
+       },
+       "n": {
+        "from": "stateVar",
+        "name": "n"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "role",
+        [
+         "state",
+         "role"
+        ]
+       ],
+       [
+        "limit",
+        [
+         "state",
+         "limit"
+        ]
+       ],
+       [
+        "on",
+        [
+         "state",
+         "on"
+        ]
+       ],
+       [
+        "n",
+        [
+         "state",
+         "n"
+        ]
+       ]
+      ]
+     }
+    ],
+    "context": {
+     "role": {
+      "type": "string",
+      "default": "member"
+     },
+     "limit": {
+      "type": "number",
+      "default": 5
+     },
+     "on": {
+      "type": "boolean",
+      "default": true
+     },
+     "n": {
+      "type": "number",
+      "default": 5
+     }
+    },
+    "dsl": true
    }
   },
   "files": [
@@ -1197,6 +1273,27 @@
     {
      "path": "<root>/wf.ts",
      "exportedName": "wfStepNamedLikeANodeId"
+    }
+   ],
+   [
+    "wfConstLiteralTypes",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "wfConstLiteralTypes"
+    }
+   ],
+   [
+    "wfVirtualUserOnPlainStep",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "wfVirtualUserOnPlainStep"
+    }
+   ],
+   [
+    "wfStepResultReassigned",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "wfStepResultReassigned"
     }
    ]
   ],
@@ -1316,9 +1413,6 @@
     ],
     "expose": true,
     "skip": "no",
-    "virtualUsers": [
-     "bob"
-    ],
     "context": {
      "count": {
       "type": "number",
@@ -2417,6 +2511,93 @@
     ],
     "graphHash": "b7e677fc28d3",
     "deterministic": false
+   },
+   "wfConstLiteralTypes": {
+    "name": "wfConstLiteralTypes",
+    "pikkuFuncId": "wfConstLiteralTypes",
+    "source": "dsl",
+    "context": {
+     "role": {
+      "type": "string",
+      "default": "member"
+     },
+     "limit": {
+      "type": "number",
+      "default": 5
+     },
+     "on": {
+      "type": "boolean",
+      "default": true
+     },
+     "n": {
+      "type": "number",
+      "default": 5
+     }
+    },
+    "nodes": {
+     "a": {
+      "nodeId": "a",
+      "rpcName": "ra",
+      "stepName": "a",
+      "stepNameExpr": "a",
+      "input": {
+       "role": {
+        "$state": "role"
+       },
+       "limit": {
+        "$state": "limit"
+       },
+       "on": {
+        "$state": "on"
+       },
+       "n": {
+        "$state": "n"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "role",
+        [
+         "state",
+         "role"
+        ]
+       ],
+       [
+        "limit",
+        [
+         "state",
+         "limit"
+        ]
+       ],
+       [
+        "on",
+        [
+         "state",
+         "on"
+        ]
+       ],
+       [
+        "n",
+        [
+         "state",
+         "n"
+        ]
+       ]
+      ],
+      "stepHash": "bfc622d4a6d4"
+     }
+    },
+    "entryNodeIds": [
+     "a"
+    ],
+    "graphHash": "e209a3f9f9ea",
+    "deterministic": true,
+    "plannedSteps": [
+     {
+      "stepName": "a"
+     }
+    ]
    }
   },
   "graphFiles": [
@@ -2449,6 +2630,7 @@
   "thenFn",
   "eeFn",
   "kk",
+  "rx",
   "rc",
   "rd"
  ],
@@ -2502,6 +2684,16 @@
    "level": "critical",
    "code": "PKU641",
    "message": "Workflow 'wfStepNamedLikeANodeId' does not conform to DSL workflow rules:\n- step name 'step_1' looks like a node id the compiler generates (step_<n>, step_<n>_branch<n>_<n>, ...); choose another name"
+  },
+  {
+   "level": "critical",
+   "code": "PKU641",
+   "message": "Workflow 'wfVirtualUserOnPlainStep' does not conform to DSL workflow rules:\n- The step option 'virtualUser' can't be expressed in a DSL workflow: virtual users belong to pikkuScenario, and a graph step would run without it. Move the call into a pikkuScenario."
+  },
+  {
+   "level": "critical",
+   "code": "PKU641",
+   "message": "Workflow 'wfStepResultReassigned' does not conform to DSL workflow rules:\n- The assignment 'x = x + 1' reassigns 'x', which holds a step result: later reads of it would still see the step result, not the new value. Bind the new value to a new name."
   }
  ]
 }

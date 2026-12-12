@@ -985,3 +985,66 @@ export const refused = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }
     let raw = meta_json(&res, "refused");
     assert!(raw.contains(r#"["??",["item","e","status"],0]"#), "{raw}");
 }
+
+#[test]
+fn dsl_const_literal_context_type() {
+    let res = run_project(
+        "constlit",
+        "
+export const wf = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
+  const previousRole = 'member'
+  const limit = 5
+  const on = true
+  let n = 5
+  await workflow.do('a', 'a', { previousRole, limit, on, n })
+})
+",
+        false,
+    );
+    let got = meta_json(&res, "wf");
+    for want in [
+        r#""previousRole":{"type":"string","default":"member"}"#,
+        r#""limit":{"type":"number","default":5}"#,
+        r#""on":{"type":"boolean","default":true}"#,
+        r#""n":{"type":"number","default":5}"#,
+    ] {
+        assert!(got.contains(want), "missing {want} in:\n{got}");
+    }
+}
+
+#[test]
+fn dsl_virtual_user_on_plain_step_is_refused() {
+    let res = run_project(
+        "vuplain",
+        "
+declare const virtualUsers: any
+export const wf = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
+  await workflow.do('x', 'rpc', {}, { virtualUser: virtualUsers.bob })
+})
+",
+        false,
+    );
+    let got = diagnostics_text(&res);
+    let want = "PKU641 Workflow 'wf' does not conform to DSL workflow rules:\n- The step option 'virtualUser' can't be expressed in a DSL workflow";
+    assert!(got.contains(want), "missing {want:?} in:\n{got}");
+}
+
+#[test]
+fn dsl_step_result_reassignment_is_refused() {
+    let res = run_project(
+        "reassign",
+        "
+export const wf = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
+  let x = 0
+  x = await workflow.do('a', 'a', {})
+  x = x + 1
+  await workflow.do('b', 'b', { x })
+})
+",
+        false,
+    );
+    let got = diagnostics_text(&res);
+    let want = "PKU641 Workflow 'wf' does not conform to DSL workflow rules:\n- The assignment 'x = x + 1' reassigns 'x', which holds a step result";
+    assert!(got.contains(want), "missing {want:?} in:\n{got}");
+    assert_eq!(got.matches("x = x + 1").count(), 1, "reported once:\n{got}");
+}
