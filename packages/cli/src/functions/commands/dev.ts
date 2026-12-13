@@ -762,6 +762,8 @@ export const dev = pikkuSessionlessFunc<
       : appLifecycle
 
     await pikkuServer.init()
+    // Starts the cron tasks; without it a scheduled task never runs here.
+    await resolvedServices.schedulerService?.start()
     await lifecycle?.beforeStart?.(resolvedServices)
     await pikkuServer.start()
     await lifecycle?.afterStart?.(resolvedServices)

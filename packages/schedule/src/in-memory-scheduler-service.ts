@@ -164,11 +164,14 @@ export class InMemorySchedulerService extends SchedulerService {
   }
 
   /**
-   * Start recurring scheduled tasks.
+   * Start recurring scheduled tasks. Safe to call again: a task that is
+   * already running is left alone, so a host that starts the scheduler and an
+   * app lifecycle that also starts it do not run every task twice.
    */
   async start(): Promise<void> {
     const scheduledTasks = getScheduledTasks()
     for (const [, task] of scheduledTasks) {
+      if (this.cronJobs.has(task.name)) continue
       this.startCronJob(task.name, task.schedule)
     }
   }
