@@ -262,7 +262,7 @@ export function getAddonFiles(
             './dist/.pikku/addon/rpc/pikku-rpc-wirings-map.internal.gen.d.ts',
         },
       },
-      files: ['dist', '.mocks'],
+      files: ['dist', '.mocks', 'i18n'],
       scripts: {
         prepublishOnly: 'yarn build',
         prebuild: 'pikku all',

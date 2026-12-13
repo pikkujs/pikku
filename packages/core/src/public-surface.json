@@ -568,6 +568,15 @@
     "subjectIdOf",
     "validateAndBuildFeatureFlagDefinitionsMeta"
   ],
+  "./i18n": [
+    "META_TRANSLATABLE_PROPERTIES",
+    "applyMetaOverrides",
+    "checkMetaOverrides",
+    "localeFallbackChain",
+    "mergeMetaOverrides",
+    "metaOverridePathToString",
+    "placeholdersOf"
+  ],
   "./services/local-meta": ["LocalMetaService"],
   "./services/in-memory-queue": ["InMemoryQueueService"],
   "./services/in-memory-trigger": ["InMemoryTriggerService"],

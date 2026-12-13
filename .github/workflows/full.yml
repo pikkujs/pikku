@@ -437,6 +437,7 @@ jobs:
             admin-content,
             collections,
             emails,
+            meta-i18n,
           ]
     steps:
       - uses: actions/checkout@v7

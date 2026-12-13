@@ -1,0 +1,15 @@
+{
+  "function": {
+    "greet": {
+      "title": "Jemanden grüßen",
+      "description": "Sagt Hallo zu {name}"
+    },
+    "wave": { "title": "Winken", "description": "Winkt allen zu" }
+  },
+  "secret": {
+    "GREETER_TOKEN": {
+      "displayName": "Greeter-Token",
+      "description": "Das Token, mit dem sich der Greeter anmeldet"
+    }
+  }
+}

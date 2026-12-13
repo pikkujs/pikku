@@ -147,6 +147,14 @@ const scaffoldErrors = (displayName: string, description: string) => {
 }
 
 describe('getAddonFiles', () => {
+  test('the scaffold publishes its i18n/ catalogs', () => {
+    const flags = { secret: false, variable: false, oauth: false }
+    const pkg = JSON.parse(
+      getAddonFiles(vars('Acme CRM', 'desc'), flags)['package.json']!
+    )
+    assert.ok(pkg.files.includes('i18n'))
+  })
+
   /**
    * `outDir` is no longer a config key: generated files always go to `.pikku/`
    * beside pikku.config.json, and the CLI refuses a config that names it. A

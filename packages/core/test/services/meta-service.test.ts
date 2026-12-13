@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { LocalMetaService } from '../../src/services/meta-service.js'
+import type { MetaService } from '../../src/services/meta-service.js'
 
 // knowledge: decisions/internals/scenario-meta-lives-apart-from-app-meta-but-merges-when-read-off-disk.md
 describe('LocalMetaService reads the scenario meta alongside the app meta', () => {
@@ -149,5 +150,154 @@ describe('LocalMetaService reads the virtual-user environments', () => {
     } finally {
       await rm(dir, { recursive: true, force: true })
     }
+  })
+})
+
+// knowledge: decisions/internals/meta-text-is-translated-by-per-locale-override-files.md
+describe('LocalMetaService overlays translated meta only when asked for a locale', () => {
+  let root: string
+  let pikkuDir: string
+  const functions = {
+    getUser: {
+      pikkuFuncId: 'getUser',
+      title: 'Get user',
+      description: 'Reads the user {userId}',
+    },
+    'greeter:wave': { pikkuFuncId: 'greeter:wave', title: 'Wave' },
+  }
+  const secrets = {
+    GREETER_TOKEN: { name: 'GREETER_TOKEN', displayName: 'Greeter token' },
+    SLACK: { name: 'SLACK', displayName: 'Slack', description: 'Bot token' },
+  }
+  const functionsFile = JSON.stringify(functions, null, 2)
+
+  before(async () => {
+    root = await mkdtemp(join(tmpdir(), 'pikku-meta-i18n-'))
+    pikkuDir = join(root, '.pikku')
+    const addonRoot = join(root, 'node_modules', '@x', 'greeter')
+    for (const dir of ['function', 'secrets', 'i18n', 'addon']) {
+      await mkdir(join(pikkuDir, dir), { recursive: true })
+    }
+    await mkdir(join(addonRoot, 'dist', '.pikku', 'addon', 'i18n'), {
+      recursive: true,
+    })
+    await writeFile(join(addonRoot, 'package.json'), '{"name":"@x/greeter"}')
+    await writeFile(
+      join(pikkuDir, 'function', 'pikku-functions-meta-verbose.gen.json'),
+      functionsFile
+    )
+    await writeFile(
+      join(pikkuDir, 'secrets', 'pikku-secrets-meta.gen.json'),
+      JSON.stringify(secrets)
+    )
+    await writeFile(
+      join(pikkuDir, 'addon', 'pikku-addons-meta.gen.json'),
+      JSON.stringify({ greeter: { package: '@x/greeter', functions: {} } })
+    )
+    await writeFile(
+      join(pikkuDir, 'i18n', 'de.json'),
+      JSON.stringify({
+        function: { getUser: { title: 'Benutzer abrufen' } },
+        secret: { SLACK: { description: 'Bot-Token' } },
+        addon: { greeter: { function: { wave: { title: 'Hallo sagen' } } } },
+      })
+    )
+    await writeFile(
+      join(pikkuDir, 'i18n', 'de-AT.json'),
+      JSON.stringify({ function: { getUser: { title: 'Benutzer holen' } } })
+    )
+    await writeFile(join(pikkuDir, 'i18n', 'fr.json'), '{ not json')
+    await writeFile(
+      join(addonRoot, 'dist', '.pikku', 'addon', 'i18n', 'de.json'),
+      JSON.stringify({
+        function: { wave: { title: 'Winken', description: 'Winkt' } },
+        secret: { GREETER_TOKEN: { displayName: 'Greeter-Token' } },
+      })
+    )
+  })
+
+  after(async () => {
+    await rm(root, { recursive: true, force: true })
+  })
+
+  test('no locale returns the generated file, byte for byte', async () => {
+    const meta = new LocalMetaService(pikkuDir)
+    assert.equal(
+      JSON.stringify(await meta.getFunctionsMeta(), null, 2),
+      functionsFile
+    )
+    assert.equal(
+      JSON.stringify(await meta.getFunctionsMeta({}), null, 2),
+      functionsFile
+    )
+  })
+
+  test('a locale overlays per key, falling back de-AT → de → English', async () => {
+    const meta = new LocalMetaService(pikkuDir)
+    const de = await meta.getFunctionsMeta({ locale: 'de' })
+    assert.equal(de.getUser!.title, 'Benutzer abrufen')
+    assert.equal(de.getUser!.description, 'Reads the user {userId}')
+    const deAT = await meta.getFunctionsMeta({ locale: 'de-AT' })
+    assert.equal(deAT.getUser!.title, 'Benutzer holen')
+    assert.equal(
+      JSON.stringify(await meta.getFunctionsMeta(), null, 2),
+      functionsFile,
+      'a localized read changed the English cache'
+    )
+  })
+
+  test("an add-on's text is its own translation under the app's override", async () => {
+    const meta = new LocalMetaService(pikkuDir)
+    const de = await meta.getFunctionsMeta({ locale: 'de' })
+    assert.equal(de['greeter:wave']!.title, 'Hallo sagen')
+    const overrides = await meta.getMetaOverrides('de')
+    assert.deepEqual(overrides.addon?.greeter?.function?.wave, {
+      title: 'Hallo sagen',
+      description: 'Winkt',
+    })
+    const secretsDe = await meta.getSecretsMeta({ locale: 'de' })
+    assert.equal(secretsDe.GREETER_TOKEN!.displayName, 'Greeter-Token')
+    assert.equal(secretsDe.SLACK!.description, 'Bot-Token')
+  })
+
+  test('a locale with no file, or a broken one, is English', async () => {
+    const meta = new LocalMetaService(pikkuDir)
+    assert.equal(
+      (await meta.getFunctionsMeta({ locale: 'fr' })).getUser!.title,
+      'Get user'
+    )
+    assert.equal(
+      (await meta.getFunctionsMeta({ locale: 'ja' })).getUser!.title,
+      'Get user'
+    )
+  })
+
+  test('clearCache drops the cached translations', async () => {
+    const meta = new LocalMetaService(pikkuDir)
+    assert.equal(
+      (await meta.getFunctionsMeta({ locale: 'it' })).getUser!.title,
+      'Get user'
+    )
+    await writeFile(
+      join(pikkuDir, 'i18n', 'it.json'),
+      JSON.stringify({ function: { getUser: { title: 'Leggi utente' } } })
+    )
+    assert.equal(
+      (await meta.getFunctionsMeta({ locale: 'it' })).getUser!.title,
+      'Get user'
+    )
+    meta.clearCache()
+    assert.equal(
+      (await meta.getFunctionsMeta({ locale: 'it' })).getUser!.title,
+      'Leggi utente'
+    )
+  })
+
+  test('an implementation without the locale parameter still satisfies MetaService', () => {
+    const legacy: Pick<MetaService, 'getFunctionsMeta' | 'getSecretsMeta'> = {
+      getFunctionsMeta: async () => ({}),
+      getSecretsMeta: async () => ({}),
+    }
+    assert.ok(legacy)
   })
 })

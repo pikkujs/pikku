@@ -666,6 +666,9 @@ export const allWorkflow = pikkuWorkflowFunc<void, void>({
     }
 
     await workflow.do('Nodes meta', 'pikkuNodesMeta', null)
+    await workflow.do('Translated meta', 'pikkuMetaI18n', null, {
+      retries: 0,
+    })
 
     if (plan.next) {
       await workflow.do('Next.js', 'pikkuNext', null)

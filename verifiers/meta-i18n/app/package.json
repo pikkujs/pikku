@@ -1,0 +1,21 @@
+{
+  "name": "@pikku/verifiers-meta-i18n-app",
+  "version": "1.0.0",
+  "type": "module",
+  "private": true,
+  "description": "An app that translates its own text and overrides an add-on's",
+  "imports": {
+    "#pikku/*.js": "./.pikku/*.ts",
+    "#pikku/*": "./.pikku/*/index.ts"
+  },
+  "dependencies": {
+    "@pikku/core": "workspace:*",
+    "@pikku/verifiers-meta-i18n-addon": "workspace:*",
+    "zod": "^4"
+  },
+  "devDependencies": {
+    "@pikku/cli": "workspace:*",
+    "@standard-schema/spec": "^1.1.0",
+    "@types/node": "^26"
+  }
+}

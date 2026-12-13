@@ -37,6 +37,17 @@ import type {
 import type { MiddlewareMetadata } from '../middleware/middleware.types.js'
 import type { AgentsMeta } from '../wirings/agent/agent.types.js'
 import type { GatewaysMeta } from '../wirings/gateway/gateway.types.js'
+import {
+  applyMetaOverrides,
+  localeFallbackChain,
+  mergeMetaOverrides,
+} from '../i18n/meta-overrides.js'
+import type {
+  MetaLocaleOptions,
+  MetaOverrideEntry,
+  MetaOverrideKind,
+  MetaOverrides,
+} from '../i18n/meta-overrides.js'
 
 export type {
   FunctionMeta,
@@ -45,6 +56,7 @@ export type {
   PermissionMetadata as PermissionMeta,
 }
 export type { AgentsMeta }
+export type { MetaLocaleOptions, MetaOverrides }
 /** Generated metadata for one agent. */
 export type AgentMeta = AgentsMeta[string]
 
@@ -161,9 +173,9 @@ export interface MetaService {
   getQueueMeta(): Promise<QueueWorkersMeta>
   getCliMeta(): Promise<CLIMeta>
   getMcpMeta(): Promise<MCPMeta>
-  getGatewayMeta(): Promise<GatewaysMeta>
+  getGatewayMeta(opts?: MetaLocaleOptions): Promise<GatewaysMeta>
   getRpcMeta(): Promise<RPCMetaRecord>
-  getWorkflowMeta(): Promise<WorkflowsMeta>
+  getWorkflowMeta(opts?: MetaLocaleOptions): Promise<WorkflowsMeta>
   getVirtualUsersMeta(): Promise<Record<string, ResolvedVirtualUser>>
   /**
    * The `environments` of pikku.config.json, cut down to the `production` flag
@@ -182,7 +194,9 @@ export interface MetaService {
    * this to get from one to the other, and needs it to be the same expansion the
    * seed granted from rather than a second one.
    */
-  getSystemRolesMeta(): Promise<SystemRoleDefinitionsMeta>
+  getSystemRolesMeta(
+    opts?: MetaLocaleOptions
+  ): Promise<SystemRoleDefinitionsMeta>
   /**
    * The scope trees declared with `defineScope`, keyed by root, each carrying
    * where it came from.
@@ -190,7 +204,7 @@ export interface MetaService {
    * The scope store holds the grantable ids; this holds what the store does
    * not — a root's display name and which addon, if any, declared it.
    */
-  getScopesMeta(): Promise<ScopeDefinitionsMeta>
+  getScopesMeta(opts?: MetaLocaleOptions): Promise<ScopeDefinitionsMeta>
   /**
    * The flags declared with `defineFeatureFlags`, keyed by name.
    *
@@ -198,19 +212,23 @@ export interface MetaService {
    * the overrides — lives in the flag store and is read through the admin
    * surface, because it changes without a deploy and this does not.
    */
-  getFeatureFlagsMeta(): Promise<FeatureFlagDefinitionsMeta>
+  getFeatureFlagsMeta(
+    opts?: MetaLocaleOptions
+  ): Promise<FeatureFlagDefinitionsMeta>
   /** The events declared with `defineAnalyticsEvents`, keyed by name. */
   getAnalyticsMeta(): Promise<AnalyticsEventsMeta>
   getFeaturesMeta(): Promise<FeaturesMeta>
-  getTriggerMeta(): Promise<TriggerMeta>
+  getTriggerMeta(opts?: MetaLocaleOptions): Promise<TriggerMeta>
   getTriggerSourceMeta(): Promise<TriggerSourceMeta>
-  getFunctionsMeta(): Promise<FunctionsMeta>
+  getFunctionsMeta(opts?: MetaLocaleOptions): Promise<FunctionsMeta>
   getMiddlewareGroupsMeta(): Promise<MiddlewareGroupsMeta>
   getPermissionsGroupsMeta(): Promise<PermissionsGroupsMeta>
   getAgentsMeta(): Promise<AgentsMeta>
-  getSecretsMeta(): Promise<SecretDefinitionsMeta>
-  getCredentialsMeta(): Promise<CredentialDefinitionsMeta>
-  getVariablesMeta(): Promise<VariableDefinitionsMeta>
+  getSecretsMeta(opts?: MetaLocaleOptions): Promise<SecretDefinitionsMeta>
+  getCredentialsMeta(
+    opts?: MetaLocaleOptions
+  ): Promise<CredentialDefinitionsMeta>
+  getVariablesMeta(opts?: MetaLocaleOptions): Promise<VariableDefinitionsMeta>
   getOutgoingWebhooksMeta(): Promise<OutgoingWebhooksMeta>
   getWebhookSourcesMeta(): Promise<WebhookSourcesMeta>
   getServicesMeta(): Promise<ServicesMetaRecord>
@@ -218,8 +236,107 @@ export interface MetaService {
   getSchema(schemaName: string): Promise<JSONSchema7 | null>
   getSchemas(schemaNames: string[]): Promise<Record<string, JSONSchema7 | null>>
 
+  /**
+   * The override tree for `locale` — the app's own `i18n/<locale>.json` as
+   * `pikku all` compiled it, with each installed add-on's own translations
+   * merged under `addon.<namespace>` beneath the app's override of them —
+   * merged over the locale's fallbacks (`de-AT` over `de`). The getters that
+   * take `{ locale }` apply it; a caller that reads an add-on's meta itself
+   * applies `addon[namespace]` with `applyMetaOverrides`. Optional so an
+   * existing implementation keeps compiling.
+   */
+  getMetaOverrides?(locale: string): Promise<MetaOverrides>
+
   clearCache(): void
 }
+
+type AddonsMetaRecord = Record<string, { package: string; remote?: boolean }>
+
+const parseJsonObject = <T>(content: string | null): T | null => {
+  if (!content) return null
+  try {
+    const parsed = JSON.parse(content)
+    return typeof parsed === 'object' &&
+      parsed !== null &&
+      !Array.isArray(parsed)
+      ? (parsed as T)
+      : null
+  } catch {
+    return null
+  }
+}
+
+/** Kinds an app's meta carries entries for that an add-on declared, under the add-on's own key. */
+const ADDON_MERGED_KINDS = new Set<MetaOverrideKind>([
+  'secret',
+  'variable',
+  'credential',
+])
+
+/**
+ * The add-on translations that reach an app's own meta: an entry keyed
+ * `<namespace>:<id>` takes the add-on's text for `<id>`; a secret, variable or
+ * credential an add-on merged into the app takes it by its key; a scope tree
+ * takes it from the add-on its `origin` names.
+ */
+const addonOverridesFor = (
+  kind: MetaOverrideKind,
+  meta: Record<string, any>,
+  overrides: MetaOverrides,
+  addons: AddonsMetaRecord
+): MetaOverrides | null => {
+  const trees = overrides.addon
+  if (!trees) return null
+  const branch: Record<string, MetaOverrideEntry> = {}
+  for (const [key, entry] of Object.entries(meta)) {
+    const colon = key.indexOf(':')
+    if (colon > 0) {
+      const found = trees[key.slice(0, colon)]?.[kind]?.[key.slice(colon + 1)]
+      if (found) branch[key] = found
+      continue
+    }
+    if (ADDON_MERGED_KINDS.has(kind)) {
+      for (const tree of Object.values(trees)) {
+        const found = tree[kind]?.[key]
+        if (found) {
+          branch[key] = found
+          break
+        }
+      }
+      continue
+    }
+    const origin = entry?.origin
+    if (kind === 'scope' && origin?.kind === 'addon') {
+      for (const [namespace, addon] of Object.entries(addons)) {
+        const found =
+          addon.package === origin.package && trees[namespace]?.[kind]?.[key]
+        if (found) {
+          branch[key] = found
+          break
+        }
+      }
+    }
+  }
+  return Object.keys(branch).length > 0
+    ? ({ [kind]: branch } as MetaOverrides)
+    : null
+}
+
+const overlayAppMeta = <T extends Record<string, any>>(
+  kind: MetaOverrideKind,
+  meta: T,
+  overrides: MetaOverrides,
+  addons: AddonsMetaRecord
+): T =>
+  applyMetaOverrides(
+    kind,
+    applyMetaOverrides(
+      kind,
+      meta,
+      addonOverridesFor(kind, meta, overrides, addons)
+    ),
+    overrides
+  )
 
 /**
  * A {@link MetaService} that reads the generated metadata from a `.pikku`
@@ -263,6 +380,9 @@ export class LocalMetaService implements MetaService {
   private permissionsGroupsMetaCache: PermissionsGroupsMeta | null = null
   private agentsMetaCache: AgentsMeta | null = null
   private schemaCache = new Map<string, JSONSchema7>()
+  private addonsMetaCache: Promise<AddonsMetaRecord> | null = null
+  private metaOverridesCache = new Map<string, Promise<MetaOverrides>>()
+  private localizedMetaCache = new Map<string, Promise<unknown>>()
 
   constructor(basePath: string) {
     this.basePath = basePath
@@ -370,6 +490,92 @@ export class LocalMetaService implements MetaService {
     this.permissionsGroupsMetaCache = null
     this.agentsMetaCache = null
     this.schemaCache.clear()
+    this.addonsMetaCache = null
+    this.metaOverridesCache.clear()
+    this.localizedMetaCache.clear()
+  }
+
+  private readAddonsMeta(): Promise<AddonsMetaRecord> {
+    this.addonsMetaCache ??= this.readFile(
+      'addon/pikku-addons-meta.gen.json'
+    ).then((content) => parseJsonObject<AddonsMetaRecord>(content) ?? {})
+    return this.addonsMetaCache
+  }
+
+  // knowledge: decisions/internals/meta-text-is-translated-by-per-locale-override-files.md
+  private async readAddonOverrides(
+    packageName: string,
+    locale: string
+  ): Promise<MetaOverrides | null> {
+    for (const relativePath of [
+      `../dist/.pikku/addon/i18n/${locale}.json`,
+      `addon/i18n/${locale}.json`,
+    ]) {
+      const parsed = parseJsonObject<MetaOverrides>(
+        await this.readPackageFile(packageName, relativePath)
+      )
+      if (parsed) return parsed
+    }
+    return null
+  }
+
+  async getMetaOverrides(locale: string): Promise<MetaOverrides> {
+    let cached = this.metaOverridesCache.get(locale)
+    if (!cached) {
+      cached = this.loadMetaOverrides(locale)
+      this.metaOverridesCache.set(locale, cached)
+    }
+    return cached
+  }
+
+  private async loadMetaOverrides(locale: string): Promise<MetaOverrides> {
+    const chain = localeFallbackChain(locale)
+    const app = mergeMetaOverrides(
+      ...(await Promise.all(
+        chain.map(async (l) =>
+          parseJsonObject<MetaOverrides>(await this.readFile(`i18n/${l}.json`))
+        )
+      ))
+    )
+    const addons = Object.entries(await this.readAddonsMeta()).filter(
+      ([, addon]) => addon?.package && !addon.remote
+    )
+    if (addons.length === 0) return app
+    const addonTrees: Record<string, MetaOverrides> = { ...app.addon }
+    await Promise.all(
+      addons.map(async ([namespace, addon]) => {
+        const own = mergeMetaOverrides(
+          ...(await Promise.all(
+            chain.map((l) => this.readAddonOverrides(addon.package, l))
+          ))
+        )
+        const merged = mergeMetaOverrides(app.addon?.[namespace], own)
+        if (Object.keys(merged).length > 0) addonTrees[namespace] = merged
+      })
+    )
+    return Object.keys(addonTrees).length > 0
+      ? { ...app, addon: addonTrees }
+      : app
+  }
+
+  private localized<T extends Record<string, any>>(
+    kind: MetaOverrideKind,
+    locale: string,
+    load: () => Promise<T>
+  ): Promise<T> {
+    const key = `${kind}\u0000${locale}`
+    let cached = this.localizedMetaCache.get(key) as Promise<T> | undefined
+    if (!cached) {
+      cached = Promise.all([
+        load(),
+        this.getMetaOverrides(locale),
+        this.readAddonsMeta(),
+      ]).then(([meta, overrides, addons]) =>
+        overlayAppMeta(kind, meta, overrides, addons)
+      )
+      this.localizedMetaCache.set(key, cached)
+    }
+    return cached
   }
 
   private async readMetaJson<T>(
@@ -458,7 +664,9 @@ export class LocalMetaService implements MetaService {
     return this.mcpMetaCache!
   }
 
-  async getGatewayMeta(): Promise<GatewaysMeta> {
+  async getGatewayMeta(opts?: MetaLocaleOptions): Promise<GatewaysMeta> {
+    if (opts?.locale)
+      return this.localized('gateway', opts.locale, () => this.getGatewayMeta())
     if (this.gatewayMetaCache) return this.gatewayMetaCache
 
     const content = await this.readMetaJson(
@@ -514,7 +722,11 @@ export class LocalMetaService implements MetaService {
     )
   }
 
-  async getWorkflowMeta(): Promise<WorkflowsMeta> {
+  async getWorkflowMeta(opts?: MetaLocaleOptions): Promise<WorkflowsMeta> {
+    if (opts?.locale)
+      return this.localized('workflow', opts.locale, () =>
+        this.getWorkflowMeta()
+      )
     if (this.workflowMetaCache) return this.workflowMetaCache
 
     try {
@@ -555,7 +767,13 @@ export class LocalMetaService implements MetaService {
     return this.virtualUserEnvironmentsMetaCache!
   }
 
-  async getSystemRolesMeta(): Promise<SystemRoleDefinitionsMeta> {
+  async getSystemRolesMeta(
+    opts?: MetaLocaleOptions
+  ): Promise<SystemRoleDefinitionsMeta> {
+    if (opts?.locale)
+      return this.localized('role', opts.locale, () =>
+        this.getSystemRolesMeta()
+      )
     if (this.systemRolesMetaCache) return this.systemRolesMetaCache
 
     // Beside the scopes it is composed from, which is where codegen writes it.
@@ -564,7 +782,9 @@ export class LocalMetaService implements MetaService {
     return this.systemRolesMetaCache!
   }
 
-  async getScopesMeta(): Promise<ScopeDefinitionsMeta> {
+  async getScopesMeta(opts?: MetaLocaleOptions): Promise<ScopeDefinitionsMeta> {
+    if (opts?.locale)
+      return this.localized('scope', opts.locale, () => this.getScopesMeta())
     if (this.scopesMetaCache) return this.scopesMetaCache
 
     const content = await this.readFile('scopes/pikku-scopes-meta.gen.json')
@@ -572,7 +792,13 @@ export class LocalMetaService implements MetaService {
     return this.scopesMetaCache!
   }
 
-  async getFeatureFlagsMeta(): Promise<FeatureFlagDefinitionsMeta> {
+  async getFeatureFlagsMeta(
+    opts?: MetaLocaleOptions
+  ): Promise<FeatureFlagDefinitionsMeta> {
+    if (opts?.locale)
+      return this.localized('flag', opts.locale, () =>
+        this.getFeatureFlagsMeta()
+      )
     if (this.featureFlagsMetaCache) return this.featureFlagsMetaCache
 
     // Beside the scopes their `anyOf` names, which is where codegen writes it.
@@ -597,7 +823,9 @@ export class LocalMetaService implements MetaService {
     return this.featuresMetaCache!
   }
 
-  async getTriggerMeta(): Promise<TriggerMeta> {
+  async getTriggerMeta(opts?: MetaLocaleOptions): Promise<TriggerMeta> {
+    if (opts?.locale)
+      return this.localized('trigger', opts.locale, () => this.getTriggerMeta())
     if (this.triggerMetaCache) return this.triggerMetaCache
 
     const content = await this.readMetaJson(
@@ -619,7 +847,11 @@ export class LocalMetaService implements MetaService {
     return this.triggerSourceMetaCache!
   }
 
-  async getFunctionsMeta(): Promise<FunctionsMeta> {
+  async getFunctionsMeta(opts?: MetaLocaleOptions): Promise<FunctionsMeta> {
+    if (opts?.locale)
+      return this.localized('function', opts.locale, () =>
+        this.getFunctionsMeta()
+      )
     if (this.functionsMetaCache) return this.functionsMetaCache
 
     const [content, scenarioContent] = await Promise.all([
@@ -672,7 +904,11 @@ export class LocalMetaService implements MetaService {
     return this.agentsMetaCache!
   }
 
-  async getSecretsMeta(): Promise<SecretDefinitionsMeta> {
+  async getSecretsMeta(
+    opts?: MetaLocaleOptions
+  ): Promise<SecretDefinitionsMeta> {
+    if (opts?.locale)
+      return this.localized('secret', opts.locale, () => this.getSecretsMeta())
     if (this.secretsMetaCache) return this.secretsMetaCache
 
     const content = await this.readFile('secrets/pikku-secrets-meta.gen.json')
@@ -680,7 +916,13 @@ export class LocalMetaService implements MetaService {
     return this.secretsMetaCache!
   }
 
-  async getCredentialsMeta(): Promise<CredentialDefinitionsMeta> {
+  async getCredentialsMeta(
+    opts?: MetaLocaleOptions
+  ): Promise<CredentialDefinitionsMeta> {
+    if (opts?.locale)
+      return this.localized('credential', opts.locale, () =>
+        this.getCredentialsMeta()
+      )
     if (this.credentialsMetaCache) return this.credentialsMetaCache
 
     const content = await this.readFile(
@@ -690,7 +932,13 @@ export class LocalMetaService implements MetaService {
     return this.credentialsMetaCache!
   }
 
-  async getVariablesMeta(): Promise<VariableDefinitionsMeta> {
+  async getVariablesMeta(
+    opts?: MetaLocaleOptions
+  ): Promise<VariableDefinitionsMeta> {
+    if (opts?.locale)
+      return this.localized('variable', opts.locale, () =>
+        this.getVariablesMeta()
+      )
     if (this.variablesMetaCache) return this.variablesMetaCache
 
     const content = await this.readFile(
