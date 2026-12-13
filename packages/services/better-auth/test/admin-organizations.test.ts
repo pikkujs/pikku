@@ -882,4 +882,28 @@ describe('second review: callbacks, rechecks and undo', () => {
     })
     assert.equal(tables.team[0].memberCount, 1)
   })
+
+  test('a membershipLimit answer is not used for an organization that changed meanwhile', async () => {
+    const limit: any = async (_user: any, org: any) =>
+      org.name === 'Org' ? 50 : 2
+    const { auth, tables } = setup({
+      org: {
+        membershipLimit: limit,
+        organizationHooks: {
+          beforeAddMember: async () => {
+            tables.organization[0].name = 'Small org'
+          },
+        },
+      },
+    })
+    await assert.rejects(
+      addAuthOrganizationMember(auth, {
+        organizationId: 'org',
+        userId: 'out',
+        role: 'member',
+      }),
+      /changed while this was waiting/
+    )
+    assert.ok(!tables.member.some((m) => m.userId === 'out'))
+  })
 })

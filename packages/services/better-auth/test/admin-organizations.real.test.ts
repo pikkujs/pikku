@@ -571,4 +571,24 @@ describe('races, hooks and rollback on a real better-auth', () => {
     await deleteAuthOrganization(real.auth, organizationId)
     assert.equal(real.db.organization.length, 0)
   })
+
+  test('a failed non-transactional delete, run again, leaves no stored session pointing at it', async () => {
+    const { real, pia, organizationId, sessionOf } = await withStorage()
+    const pias = await sessionOf(pia.id)
+    const adapter: any = real.ctx.adapter
+    adapter.options.adapterConfig.transaction = false
+    const original = adapter.delete
+    adapter.delete = async (args: any) => {
+      if (args.model === 'organization') throw new Error('disk full')
+      return original(args)
+    }
+    await assert.rejects(
+      deleteAuthOrganization(real.auth, organizationId),
+      /disk full/
+    )
+    adapter.delete = original
+    await deleteAuthOrganization(real.auth, organizationId)
+    assert.equal(real.db.organization.length, 0)
+    assert.equal(pias().activeOrganizationId ?? null, null)
+  })
 })
