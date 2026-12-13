@@ -13,6 +13,7 @@ definePlugin({
   triggers: {
     'bank:payment.received': { title: 'bank_payment__title', description: 'bank_payment__description' },
     ticker: { title: 'ticker__title', description: 'ticker__description' },
+    'acme:eu:ping': { title: 'ticker__title', description: 'ticker__description' },
     missingKeys: { title: 'missing_title_key', description: 'missing_description_key' },
     noDescription: { title: 'ticker__title' },
     notLiteral: { title: dynamicTitle, description: 'ticker__description' },
@@ -29,6 +30,7 @@ definePlugin({
         { kind: 'check', expect: 'message', text: 'bank_check' },
       ],
     },
+    'acme:eu': { title: 'bank_source__title', setup: [{ kind: 'manual', text: 'bank_manual', values: { menu: 'Developers' } }] },
     wrongSecret: { title: 'bank_source__title', setup: [{ kind: 'keys', secret: 'OTHER', text: 'bank_keys' }] },
     linkStep: { title: 'bank_source__title', setup: [{ kind: 'link', text: 'bank_keys' }] },
     badKind: { title: 'bank_source__title', setup: [{ kind: 'pair', text: 'bank_keys' }] },

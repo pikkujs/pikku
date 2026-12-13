@@ -26,3 +26,7 @@ wireTriggerWebhookSource({ name: 'quiet', receive })
 wireTrigger({ name: 'ghost:event', func: onEvent })
 wireTrigger({ name: 'paused', func: onEvent, disabled: true })
 wireTriggerSource({ name: 'paused', func: poll })
+
+// A source name that holds a colon fires `acme:eu:ping`, not a trigger of `acme`.
+wireTriggerWebhookSource({ name: 'acme:eu', events: { ping: {} }, receive })
+wireTrigger({ name: 'acme:eu:ping', func: onEvent })

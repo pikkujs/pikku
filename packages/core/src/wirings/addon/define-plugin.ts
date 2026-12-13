@@ -377,7 +377,8 @@ export type StudioGatewayStep<
 /**
  * One step of connecting a webhook trigger source: the gateway steps but
  * `link`, since a webhook has an address and no QR code. A `keys` step names
- * the credential the source reads its signing secret from.
+ * the credential the source reads its signing secret from, or a secret the
+ * package declares with `defineSecret` (a provider API key).
  */
 export type StudioTriggerSourceStep<
   Key extends string = string,

@@ -223,26 +223,106 @@ func TestWebhookSourceWithNoSetupIsFlagged(t *testing.T) {
 	}
 }
 
-func TestKeysStepMustNameTheSourcesCredential(t *testing.T) {
+func TestKeysStepMustNameADeclaredSecretOrTheSourcesCredential(t *testing.T) {
 	files := func() map[string]string {
 		f := triggerFiles()
-		f["src/studio.ts"] = strings.Replace(f["src/studio.ts"], "secret: 'bankWebhookSecret'", "secret: 'BANK_SECRET'", 1)
+		f["src/studio.ts"] = strings.Replace(f["src/studio.ts"], "secret: 'bankWebhookSecret'", "secret: 'BANK_API_KEY'", 1)
 		return f
 	}
+	// Neither declared nor the credential: flagged.
 	_, loose := inspect(t, files(), false)
 	got := withCode(loose, diag.TriggerSourceSecretMismatch)
-	if len(got) != 1 || got[0].Level != diag.Warn || !strings.Contains(got[0].Message, "'BANK_SECRET'") || !strings.Contains(got[0].Message, "'bankWebhookSecret'") {
+	if len(got) != 1 || got[0].Level != diag.Warn || !strings.Contains(got[0].Message, "'BANK_API_KEY'") || !strings.Contains(got[0].Message, "'bankWebhookSecret'") {
 		t.Fatalf("non-strict = %+v", got)
 	}
 	_, strict := inspect(t, files(), true)
 	if got := withCode(strict, diag.TriggerSourceSecretMismatch); len(got) != 1 || got[0].Level != diag.Critical {
 		t.Fatalf("strict = %+v", got)
 	}
-	f := files()
-	f["src/triggers.ts"] = strings.Replace(f["src/triggers.ts"], ", verify: async () => true", "", 1)
-	_, noVerify := inspect(t, f, false)
-	if got := withCode(noVerify, diag.TriggerSourceSecretMismatch); len(got) != 1 || !strings.Contains(got[0].Message, "no `verify`") {
-		t.Fatalf("a source with no verify = %+v", got)
+	// A defineSecret of the app makes it a valid provider API key step.
+	_, declared := inspectDeclaring(t, files(), true, "BANK_API_KEY")
+	if got := withCode(declared, diag.TriggerSourceSecretMismatch); len(got) != 0 {
+		t.Fatalf("a declared secret drew %+v", got)
+	}
+	// A source with no `verify` has no credential, and a declared secret is
+	// still fine; an undeclared one is flagged without the credential detail.
+	noVerify := func() map[string]string {
+		f := files()
+		f["src/triggers.ts"] = strings.Replace(f["src/triggers.ts"], ", verify: async () => true", "", 1)
+		return f
+	}
+	_, ok := inspectDeclaring(t, noVerify(), true, "BANK_API_KEY")
+	if got := withCode(ok, diag.TriggerSourceSecretMismatch); len(got) != 0 {
+		t.Fatalf("a declared secret on a source with no verify drew %+v", got)
+	}
+	_, bad := inspect(t, noVerify(), false)
+	if got := withCode(bad, diag.TriggerSourceSecretMismatch); len(got) != 1 || strings.Contains(got[0].Message, "credential '") {
+		t.Fatalf("an undeclared secret on a source with no verify = %+v", got)
+	}
+}
+
+// A webhook source name may hold a colon: the longest source prefix is the one
+// a trigger addresses, for PKU374 and PKU375 alike.
+func TestWebhookSourceNameWithAColon(t *testing.T) {
+	f := map[string]string{
+		"src/triggers.ts": "import { wireTrigger, wireTriggerWebhookSource } from '@pikku/core/trigger'\ndeclare const receive: any\ndeclare const onPing: any\n" +
+			"wireTriggerWebhookSource({ name: 'acme:eu', events: { ping: {} }, receive })\nwireTrigger({ name: 'acme:eu:ping', func: onPing })\n" +
+			"wireTriggerWebhookSource({ name: 'acme', events: { other: {} }, receive })\n",
+	}
+	_, all := inspect(t, f, true)
+	if got := withCode(all, diag.TriggerSourceMissing); len(got) != 0 {
+		t.Fatalf("PKU374 = %+v", got)
+	}
+	// `acme` has no trigger of its own: `acme:eu:ping` belongs to `acme:eu`.
+	got := withCode(all, diag.TriggerSourceUnused)
+	if len(got) != 1 || !strings.Contains(got[0].Message, "'acme'") || strings.Contains(got[0].Message, "'acme:eu'") {
+		t.Fatalf("PKU375 = %+v", got)
+	}
+}
+
+// An addon's `triggers` keys match every spelling the project can wire for the
+// addon's sources: the event, `<source>:<event>`, and behind the namespace.
+func TestAddonTriggersKeysMatchEveryWiredSpelling(t *testing.T) {
+	wired := func(names ...string) map[string]string {
+		src := "import { wireTrigger } from '@pikku/core/trigger'\ndeclare const onEvent: any\n"
+		for _, n := range names {
+			src += "wireTrigger({ name: '" + n + "', func: onEvent })\n"
+		}
+		return map[string]string{"src/triggers.ts": src}
+	}
+	run := func(files map[string]string, projected map[string]string, ns, manifest string) []diag.Diagnostic {
+		_, all := inspectWith(t, files, true, func(st *state.State) {
+			for name, meta := range projected {
+				st.Triggers.WebhookSourceMeta.Set(name, state.Raw(meta))
+			}
+			st.AddonFunctions.Set(ns, state.NewRecord[*state.FunctionMeta]())
+			st.AddonStudio = state.Raw(`{"` + ns + `":` + manifest + `}`)
+		})
+		return withCode(all, diag.TriggerSetupMissing)
+	}
+	// A multi-source addon wired as `bank`: its sources are `bank-ledger` and `bank-cards`.
+	multi := map[string]string{
+		"bank-ledger": `{"name":"bank-ledger","events":["posted"],"packageName":"@acme/bank"}`,
+		"bank-cards":  `{"name":"bank-cards","events":["declined"],"packageName":"@acme/bank"}`,
+	}
+	for _, key := range []string{"posted", "ledger:posted", "bank-ledger:posted", "bank:ledger:posted", "bank:posted"} {
+		manifest := `{"title":"b","triggers":[{"name":"` + key + `","title":"t","description":"d"}],"triggerSources":[{"source":"ledger","title":"t","setup":[{"kind":"manual","text":"x"}]}]}`
+		if got := run(wired("bank-ledger:posted"), multi, "bank", manifest); len(got) != 0 {
+			t.Errorf("multi-source key %q: %+v", key, got)
+		}
+	}
+	// A single-source addon (stripe) wired as `payments` fires `payments:<event>`.
+	single := map[string]string{"payments": `{"name":"payments","events":["charge.refunded"],"packageName":"@acme/stripe"}`}
+	for _, key := range []string{"charge.refunded", "stripe:charge.refunded", "payments:charge.refunded"} {
+		manifest := `{"title":"b","triggers":[{"name":"` + key + `","title":"t","description":"d"}]}`
+		if got := run(wired("payments:charge.refunded"), single, "payments", manifest); len(got) != 0 {
+			t.Errorf("single-source key %q: %+v", key, got)
+		}
+	}
+	// An entry for another event still leaves the wired one undescribed.
+	manifest := `{"title":"b","triggers":[{"name":"other","title":"t","description":"d"}]}`
+	if got := run(wired("payments:charge.refunded"), single, "payments", manifest); len(got) != 1 {
+		t.Errorf("an unrelated key must not count: %+v", got)
 	}
 }
 
@@ -267,5 +347,24 @@ func TestAddonShippedSourcesAreNotReportedUnusedOrUnset(t *testing.T) {
 	got := withCode(all, diag.TriggerSetupMissing)
 	if len(got) != 1 || !strings.Contains(got[0].Message, "'other:thing'") {
 		t.Fatalf("PKU376 = %+v", got)
+	}
+}
+
+// A wireTrigger inside an addon is refused by the addon bans (PKU920); the
+// trigger checks do not report the same line a second time.
+func TestAddonTriggerIsReportedOnlyByTheBan(t *testing.T) {
+	f := map[string]string{
+		"src/triggers.ts": "import { wireTrigger } from '@pikku/core/trigger'\ndeclare const onPing: any\nwireTrigger({ name: 'ghost:ping', func: onPing })\n",
+	}
+	res, app := inspect(t, f, true)
+	if len(withCode(app, diag.TriggerSourceMissing)) != 1 || len(withCode(app, diag.TriggerSetupMissing)) != 1 {
+		t.Fatalf("the app reports both: %+v", app)
+	}
+	log := &diag.Logger{}
+	opts := Options{StrictMeta: true, IsAddon: true}
+	validateTriggerSources(log, res.State, opts)
+	validateTriggerSetup(log, res.State, opts)
+	if got := log.Entries(); len(got) != 0 {
+		t.Errorf("an addon drew %+v", got)
 	}
 }

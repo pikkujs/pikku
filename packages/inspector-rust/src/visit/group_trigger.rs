@@ -1,6 +1,7 @@
 //! Port of Go `visit/group_trigger.go`: add/add-trigger.ts.
 
 use regex::Regex;
+use sha2::{Digest, Sha256};
 use serde_json::Value;
 use tsrs_ast::{self as ast, Node};
 use tsrs_checker::SignatureKind;
@@ -128,7 +129,7 @@ impl Context<'_> {
                 events.push(p.name().to_string());
             }
             events.sort();
-            event_schemas = self.register_webhook_event_schemas(&name, tsutil::unwrap_non_null_parens(tsutil::unwrap_as(init)), &events);
+            event_schemas = self.register_webhook_event_schemas(&name, unwrap_all_wrappers(init), &events);
         }
 
         let mut o = JsObject::new();
@@ -137,7 +138,7 @@ impl Context<'_> {
         o.set("route", route);
         o.set("events", Some(strs_value(&events)));
         if !event_schemas.is_empty() {
-            o.set("eventSchemas", Some(event_schemas.raw()));
+            o.set("eventSchemas", Some(event_schemas.into_value()));
         }
         for step in WEBHOOK_SOURCE_STEPS {
             let Some(init) = self.get_property_assignment_initializer(obj, step, true) else { continue };
@@ -218,8 +219,21 @@ impl Context<'_> {
         for event in order {
             let Some(&init) = by_event.get(event) else { continue };
             if ast::is_identifier(init) {
-                let Some(r) = self.resolve_schema_ref(init, &format!("Webhook source '{source}' event '{event}'")) else { continue };
-                let schema_name = format!("{}Event", tsutil::func_id_to_type_name(&format!("{source} {event}")));
+                let Some(r) = self.resolve_schema_ref_opt(init, "", true) else {
+                    // A schema whose vendor cannot be traced (a hand-written
+                    // `~standard` object, an unknown library, an `any`) is still a
+                    // valid StandardSchemaV1 for the runtime, so it is not a build error.
+                    self.log.diagnostic(
+                        Level::Warn,
+                        codes::INLINE_SCHEMA,
+                        format!(
+                            "Webhook source '{source}' event '{event}' names the schema '{}', whose vendor (zod, valibot, arktype or @effect/schema) cannot be determined, so Studio cannot show what the event carries. The event is still dispatched and validated at runtime.",
+                            init.text()
+                        ),
+                    );
+                    continue;
+                };
+                let schema_name = self.webhook_event_schema_name(source, event);
                 self.state.schema_lookup.set(schema_name.clone(), r);
                 self.types_map().add_custom_type(&schema_name, "unknown", vec![]);
                 out.set_str(event, &schema_name);
@@ -232,6 +246,20 @@ impl Context<'_> {
             }
         }
         out
+    }
+
+    /// Go `webhookEventSchemaName`: `<Source><Event>Event`. Different pairs can
+    /// spell the same name (`bank`+`payment.received`, `bank-payment`+`received`),
+    /// and a registered schema or a user type of that name must not be
+    /// overwritten, so a taken name gets a short digest of the source and event.
+    fn webhook_event_schema_name(&mut self, source: &str, event: &str) -> String {
+        let name = format!("{}Event", tsutil::func_id_to_type_name(&format!("{source} {event}")));
+        if !self.state.schema_lookup.has(&name) && self.types_map().custom_type(&name).is_none() {
+            return name;
+        }
+        let sum = Sha256::digest(format!("{source}\0{event}").as_bytes());
+        let hex: String = sum.iter().map(|b| format!("{b:02x}")).collect();
+        format!("{name}_{}", &hex[..8])
     }
 
     /// Go `webhookVerifyMeta`: the scheme a source's verify declares, with the
@@ -310,12 +338,17 @@ impl Context<'_> {
         }
         let triggers: Vec<String> = self.state.triggers.meta.keys().iter().map(|k| k.to_string()).collect();
         for trigger in triggers {
-            let Some(colon) = trigger.find(':') else { continue };
-            let Some(source) = sources.get(&trigger[..colon]) else { continue };
+            // A source name may hold a colon (`acme:eu` fires `acme:eu:ping`): the
+            // longest source name that prefixes the trigger is the one it addresses.
+            let Some(source_name) = sources.keys().filter(|name| trigger.strip_prefix(name.as_str()).is_some_and(|rest| rest.starts_with(':'))).max_by_key(|name| name.len())
+            else {
+                continue;
+            };
+            let source = &sources[source_name];
             if source.events.is_empty() {
                 continue;
             }
-            let event = &trigger[colon + 1..];
+            let event = &trigger[source_name.len() + 1..];
             if !source.events.iter().any(|e| e == event) {
                 let msg = format!(
                     "Trigger '{}' listens for '{}', which webhook source '{}' does not declare. Declared: {}.",
@@ -359,5 +392,19 @@ mod tests {
         assert_eq!(webhook_secret_credential_name("stripe"), "stripeWebhookSecret");
         assert_eq!(webhook_secret_credential_name("git-hub_events"), "gitHubEventsWebhookSecret");
         assert_eq!(webhook_secret_credential_name("a--b"), "aBWebhookSecret");
+    }
+}
+
+/// Go `unwrapAllWrappers`: strips parentheses, `as`, `satisfies` and `!` in any
+/// order, so `({...} as X)` reaches the object literal.
+fn unwrap_all_wrappers(mut n: P<Node>) -> P<Node> {
+    loop {
+        let inner = tsutil::unwrap_non_null_parens(tsutil::unwrap_as(n));
+        // Each round strips every wrapper of its kinds, so an unchanged kind
+        // means nothing was stripped.
+        if inner.kind() == n.kind() {
+            return n;
+        }
+        n = inner;
     }
 }

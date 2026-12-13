@@ -35,7 +35,11 @@ export const pikkuScreens = pikkuSessionlessFunc<void, boolean>({
         join(rootDir, 'messages', 'en.json'),
         'utf8'
       ).catch(() => undefined)
-      const { secrets, triggers } = await getInspectorState()
+      const { secrets } = await getInspectorState()
+      // The names the typed definePlugin keys by come from the unfiltered
+      // state: a tag filter must not turn the entry of a filtered-out trigger
+      // into a type error, and a disabled trigger is still wired.
+      const { triggers } = await getInspectorState(false, false, false, true)
       const secretNames = [
         ...new Set(secrets.definitions.map((d) => d.secretId).filter(Boolean)),
       ].sort() as string[]
