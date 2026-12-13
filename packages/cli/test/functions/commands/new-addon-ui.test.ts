@@ -22,6 +22,7 @@ test('every title is a key in the en catalog, which pikku all insists on', () =>
     assert.ok(en[key], `messages/en.json is missing ${key}`)
   }
   assert.ok(JSON.parse(files['package.json']).files.includes('messages'))
+  assert.ok(JSON.parse(files['package.json']).files.includes('i18n'))
 })
 
 test("the package ships the addon's agents and skills, which Studio reads from it", () => {

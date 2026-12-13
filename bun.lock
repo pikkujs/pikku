@@ -2820,6 +2820,42 @@
         "tsx": "^4.23.15",
       },
     },
+    "verifiers/meta-i18n": {
+      "name": "@pikku/verifiers-meta-i18n",
+      "devDependencies": {
+        "@pikku/core": "workspace:*",
+        "@types/node": "^26",
+      },
+    },
+    "verifiers/meta-i18n/addon": {
+      "name": "@pikku/verifiers-meta-i18n-addon",
+      "version": "1.0.0",
+      "devDependencies": {
+        "@pikku/cli": "workspace:*",
+        "@pikku/core": "workspace:*",
+        "@standard-schema/spec": "^1.1.0",
+        "@types/node": "^26",
+        "zod": "^4",
+      },
+      "peerDependencies": {
+        "@pikku/core": "*",
+        "zod": "^4",
+      },
+    },
+    "verifiers/meta-i18n/app": {
+      "name": "@pikku/verifiers-meta-i18n-app",
+      "version": "1.0.0",
+      "dependencies": {
+        "@pikku/core": "workspace:*",
+        "@pikku/verifiers-meta-i18n-addon": "workspace:*",
+        "zod": "^4",
+      },
+      "devDependencies": {
+        "@pikku/cli": "workspace:*",
+        "@standard-schema/spec": "^1.1.0",
+        "@types/node": "^26",
+      },
+    },
     "verifiers/middleware-and-permissions": {
       "name": "@pikku/verifiers-middleware-and-permissions",
       "dependencies": {
@@ -4522,6 +4558,12 @@
     "@pikku/verifiers-hmr": ["@pikku/verifiers-hmr@workspace:verifiers/hmr"],
 
     "@pikku/verifiers-mcp-auth": ["@pikku/verifiers-mcp-auth@workspace:verifiers/mcp-auth"],
+
+    "@pikku/verifiers-meta-i18n": ["@pikku/verifiers-meta-i18n@workspace:verifiers/meta-i18n"],
+
+    "@pikku/verifiers-meta-i18n-addon": ["@pikku/verifiers-meta-i18n-addon@workspace:verifiers/meta-i18n/addon"],
+
+    "@pikku/verifiers-meta-i18n-app": ["@pikku/verifiers-meta-i18n-app@workspace:verifiers/meta-i18n/app"],
 
     "@pikku/verifiers-middleware-and-permissions": ["@pikku/verifiers-middleware-and-permissions@workspace:verifiers/middleware-and-permissions"],
 

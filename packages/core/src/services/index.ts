@@ -205,6 +205,8 @@ export type {
   PermissionMeta,
   AgentsMeta,
   AgentMeta,
+  MetaLocaleOptions,
+  MetaOverrides,
 } from './meta-service.js'
 export type {
   CoverageService,

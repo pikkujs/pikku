@@ -32,7 +32,7 @@ export const addonUiFiles = (name: string): Record<string, string> => {
           './.pikku/*': './dist/.pikku/addon/*',
           './screens/*': './dist/src/screens/*.js',
         },
-        files: ['dist', 'messages', 'agents', 'skills'],
+        files: ['dist', 'messages', 'agents', 'skills', 'i18n'],
         studio: {
           addon: name,
           ui: './src',
