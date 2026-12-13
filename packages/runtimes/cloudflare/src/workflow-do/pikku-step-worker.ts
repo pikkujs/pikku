@@ -1,6 +1,7 @@
 import { runTraceWire } from '@pikku/core/workflow'
 import type { CoreSingletonServices } from '@pikku/core/types'
 import type { PikkuDoStepDispatch } from './pikku-workflow-do-service.js'
+import type { PikkuWorkflowDO } from './pikku-workflow-do.js'
 import type { DurableObjectNamespace } from '@cloudflare/workers-types'
 
 export interface PikkuStepWorkerEnv {
@@ -35,27 +36,27 @@ export class PikkuStepWorker<
   async run(dispatch: PikkuDoStepDispatch): Promise<void> {
     const stub = this.env.WORKFLOW_DO.get(
       this.env.WORKFLOW_DO.idFromName(dispatch.runId)
-    ) as unknown as {
-      recordStepResult(stepId: string, result: unknown): Promise<void>
-      recordStepError(
-        stepId: string,
-        err: { name?: string; message: string; stack?: string; code?: string }
-      ): Promise<void>
-    }
+    ) as unknown as Pick<
+      PikkuWorkflowDO,
+      'recordStepResult' | 'recordStepError'
+    >
 
     const stepId = await this.beginStep(dispatch)
 
+    let result: unknown
     try {
-      const result = await this.executeStep(dispatch)
-      await stub.recordStepResult(stepId, result)
+      result = await this.executeStep(dispatch)
     } catch (e: any) {
       await stub.recordStepError(stepId, {
         name: e?.name,
         message: e?.message ?? String(e),
         stack: e?.stack,
         code: e?.code,
+        status: e?.status,
       })
+      return
     }
+    await stub.recordStepResult(stepId, result)
   }
 
   /**

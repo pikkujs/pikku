@@ -16,6 +16,21 @@ export class RunContexts {
     return this.contexts.get(runId)
   }
 
+  /** Every key allocated in this pass also reserves that spelling as a literal name. */
+  nextStepKey(runId: string, name: string): string {
+    const context = this.contextFor(runId)
+    const { ordinals } = context
+    let ordinal = ordinals.get(name) ?? 1
+    let key = name
+    while (ordinals.has(key)) {
+      key = `${name}#${ordinal++}`
+    }
+    if (key !== name) ordinals.set(name, ordinal)
+    ordinals.set(key, 1)
+    context.lastStep = key
+    return key
+  }
+
   contextFor(runId: string): RunContext {
     let context = this.contexts.get(runId)
     if (!context) {

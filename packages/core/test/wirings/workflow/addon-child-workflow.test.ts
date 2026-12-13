@@ -134,15 +134,13 @@ describe('a queued step that names an addon workflow starts it as a child', () =
       { host: 'bh-2' }
     )
 
-    await (ws as any)
-      .executeWorkflowStepInner(
-        parentRunId,
-        'Wait for host',
-        'cloud:waitForBuildHost',
-        { host: 'bh-2' },
-        realRpc()
-      )
-      .catch(() => {})
+    await ws.executeWorkflowStep(
+      parentRunId,
+      'Wait for host',
+      'cloud:waitForBuildHost',
+      { host: 'bh-2' },
+      realRpc()
+    )
 
     const children: any[] = []
     for (const id of (ws as any).runs.keys()) {

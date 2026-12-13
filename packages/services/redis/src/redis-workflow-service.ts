@@ -651,13 +651,15 @@ export class RedisWorkflowService extends PikkuWorkflowService {
 
   protected async setStepErrorImpl(
     stepId: string,
-    error: Error,
+    error: Error & { code?: string; status?: number },
     attempt?: number
   ): Promise<void> {
     const serializedError: SerializedError = {
+      name: error.name,
       message: error.message,
       stack: error.stack,
-      code: (error as any).code,
+      code: error.code,
+      status: error.status,
     }
     await this.writeStepOutcome(
       stepId,

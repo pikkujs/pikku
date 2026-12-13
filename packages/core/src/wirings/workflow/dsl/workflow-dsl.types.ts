@@ -19,7 +19,7 @@ import type {
 export interface WorkflowStepOptions {
   /** Display name for logs/UI (optional, doesn't affect execution) */
   description?: string
-  /** Number of retry attempts for failed steps (only applies to local execution) */
+  /** Number of retries after the first attempt, for both inline and queued steps. */
   retries?: number
   /** Delay between retry attempts (e.g., '1s', '2s', '2min') */
   retryDelay?: string | number

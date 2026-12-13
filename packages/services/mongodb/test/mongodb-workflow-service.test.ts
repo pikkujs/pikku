@@ -84,11 +84,25 @@ describe('a step transition reaches the history', () => {
     const { runId, step } = await seedStep()
 
     await ws.setStepRunning(step.stepId)
-    await ws.setStepError(step.stepId, new Error('exploded'))
+    await ws.setStepError(
+      step.stepId,
+      Object.assign(new Error('exploded'), {
+        name: 'Conflict',
+        code: 'BUSY',
+        status: 409,
+      })
+    )
 
     const [attempt] = await historyOf(runId)
     assert.equal(attempt!.status, 'failed')
     assert.equal(attempt!.error?.message, 'exploded')
+    assert.equal(attempt!.error?.name, 'Conflict')
+    assert.equal(attempt!.error?.code, 'BUSY')
+    assert.equal(attempt!.error?.status, 409)
+    assert.deepEqual(
+      (await ws.getStepState(runId, 'step-1')).error,
+      attempt!.error
+    )
     assert.ok(attempt!.failedAt)
   })
 
@@ -97,6 +111,9 @@ describe('a step transition reaches the history', () => {
 
     await ws.setStepRunning(step.stepId)
     await ws.setStepError(step.stepId, new Error('first go'))
+    const { error } = await ws.getStepState(runId, 'step-1')
+    assert.equal(error?.code, undefined)
+    assert.equal(error?.status, undefined)
     await ws.createRetryAttempt(step.stepId, 'pending')
     await ws.setStepRunning(step.stepId)
     await ws.setStepResult(step.stepId, 'second go')

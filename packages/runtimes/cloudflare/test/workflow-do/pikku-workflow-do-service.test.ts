@@ -8,6 +8,7 @@ import type {
 } from '../../src/workflow-do/pikku-workflow-do-service.js'
 import type { DoPendingAlarm } from '../../src/workflow-do/do-storage-types.js'
 import { PikkuStepWorker } from '../../src/workflow-do/pikku-step-worker.js'
+import { PikkuWorkflowDO } from '../../src/workflow-do/pikku-workflow-do.js'
 
 // ─── Fake DurableObjectStorage ────────────────────────────────────────
 
@@ -180,15 +181,61 @@ describe('PikkuWorkflowDoService — step lifecycle', () => {
     )
   })
 
-  test('setStepError writes serialized error', async () => {
+  const runWorker = async (execute: () => unknown) => {
     const step = await service.insertStepState(RUN_ID, 'step1', 'rpc.fn', {})
-    const err = Object.assign(new Error('boom'), { code: 'EBOOM' })
-    await service.setStepError(step.stepId, err)
+    class Host extends PikkuWorkflowDO {
+      protected createService() {
+        return service
+      }
+    }
+    class Worker extends PikkuStepWorker {
+      protected async beginStep() {
+        return step.stepId
+      }
+      protected async executeStep() {
+        return execute()
+      }
+    }
+    const host = new Host({ id: RUN_ID } as never, env)
+    const worker = new Worker({
+      WORKFLOW_DO: { idFromName: () => RUN_ID, get: () => host } as never,
+    })
+    await worker.run({
+      runId: RUN_ID,
+      stepName: 'step1',
+      rpcName: 'rpc.fn',
+      data: {},
+    })
+  }
+
+  test('a failed wake cannot overwrite a successful worker result', async () => {
+    storage.setAlarm = async () => {
+      throw new Error('alarm unavailable')
+    }
+    await assert.rejects(
+      runWorker(() => 'sent'),
+      /alarm unavailable/
+    )
+    const fetched = await service.getStepState(RUN_ID, 'step1')
+    assert.equal(fetched.status, 'succeeded')
+    assert.equal(fetched.result, 'sent')
+  })
+
+  test('the worker callback preserves the error a workflow catches on replay', async () => {
+    await runWorker(() => {
+      throw Object.assign(new Error('boom'), {
+        name: 'Conflict',
+        code: 'EBOOM',
+        status: 409,
+      })
+    })
 
     const fetched = await service.getStepState(RUN_ID, 'step1')
     assert.equal(fetched.status, 'failed')
     assert.equal(fetched.error?.message, 'boom')
     assert.equal(fetched.error?.code, 'EBOOM')
+    assert.equal(fetched.error?.name, 'Conflict')
+    assert.equal(fetched.error?.status, 409)
   })
 
   test('createRetryAttempt increments attemptCount and resets result/error', async () => {

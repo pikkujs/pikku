@@ -1,3 +1,9 @@
+---
+type: decision
+title: A sub-workflow runs under an id derived from its step
+tags: workflow
+---
+
 # A sub-workflow runs under an id derived from its step
 
 The id is `<parentRunId>~<stepName>~child~<n>` (no colons: stores split step keys on them). `childRunIdForStep` probes

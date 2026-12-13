@@ -1,3 +1,5 @@
+import type { WorkflowStepInput } from './workflow-queue-workers.js'
+import { startStepLeaseRefresh } from './workflow-step-lease.js'
 import { assertRunSessionStore } from './workflow-graph-session.js'
 import { buildWorkflowStepWire } from './workflow-wire.js'
 import { RPCNotFoundError } from '../rpc/rpc-runner.js'
@@ -8,15 +10,21 @@ import {
 } from './graph/graph-node-wire.js'
 import { runTraceWire } from './workflow-run-trace.js'
 import { resolveWorkflowMeta } from './workflow-meta-resolver.js'
-import { ChildWorkflowStartedException } from './workflow-errors.js'
+import {
+  ChildWorkflowStartedException,
+  WorkflowCancelledException,
+  WorkflowRunNotFoundError,
+} from './workflow-errors.js'
 import { stripInstanceOrdinal } from './graph/graph-plan.js'
 import {
   runInlineChildStep,
   startQueuedChildStep,
 } from './workflow-child-step.js'
 import { compensatingForStep } from './workflow-compensation.js'
+import { leaseAttemptsExhausted } from './workflow-step-claim.js'
 import {
-  DEFAULT_STEP_RETRIES,
+  NO_COMPENSATE_STATE_PREFIX,
+  isRunSettled,
   forwardStepName,
   isCompensationStepName,
 } from './workflow-constants.js'
@@ -117,7 +125,7 @@ export const graphNodeIdForStep = (
 }
 
 /** Run a queued step's work: a graph node, a child workflow, or a plain RPC. */
-export const runQueuedStep = async (
+const runQueuedStep = async (
   service: PikkuWorkflowService,
   runId: string,
   stepName: string,
@@ -223,7 +231,7 @@ type StepFailureHost = Pick<
 >
 
 /** Record a queued step's failure; rethrows unless the step is parked or suspended. */
-export const settleQueuedStepFailure = async (
+const settleQueuedStepFailure = async (
   service: StepFailureHost,
   error: any,
   runId: string,
@@ -252,10 +260,101 @@ export const settleQueuedStepFailure = async (
     return
   }
 
-  const maxAttempts = (stepState.retries ?? DEFAULT_STEP_RETRIES) + 1
-  if (stepState.attemptCount >= maxAttempts) {
+  if (leaseAttemptsExhausted(stepState)) {
     await service.resumeWorkflow(runId)
   }
 
   throw error
+}
+
+/** A delivery owns only its claimed attempt. The wake follows a committed result. */
+export const executeQueuedStep = async (
+  service: PikkuWorkflowService,
+  { runId, stepName, rpcName, data }: WorkflowStepInput,
+  rpcService: PikkuRPC,
+  leaseMs: number,
+  claim: () => Promise<StepState | null>
+): Promise<void> => {
+  const compensation =
+    isCompensationStepName(stepName) && isCompensationStepName(rpcName)
+  const before = await service.getRun(runId)
+  if (!before) throw new WorkflowRunNotFoundError(runId)
+  if (isRunSettled(before.status)) return
+  if (before.status === 'compensating' && !compensation) {
+    await service.resumeWorkflow(runId)
+    return
+  }
+
+  const stepState = await claim()
+
+  if (!stepState) {
+    // A redelivery can be the only wake after the result was committed.
+    const step = await service.getStepState(runId, stepName)
+    if (step.status === 'succeeded' && before.status !== 'suspended') {
+      await service.resumeWorkflow(runId)
+    }
+    return
+  }
+  const attempt = stepState.attemptCount
+  const stopLeaseRefresh = startStepLeaseRefresh(
+    stepState.stepId,
+    leaseMs,
+    () => service.refreshStepLease(stepState.stepId, leaseMs, attempt)
+  )
+
+  try {
+    const run = await service.getRun(runId)
+    if (!run) throw new WorkflowRunNotFoundError(runId)
+    if (
+      isRunSettled(run.status) ||
+      (run.status === 'compensating' && !compensation)
+    ) {
+      // Cancellation won during the claim. An unstarted first attempt has
+      // no work to undo, but a retry may have earlier effects.
+      if (attempt === 1) {
+        await service.updateRunState(
+          runId,
+          `${NO_COMPENSATE_STATE_PREFIX}${stepName}`,
+          true
+        )
+      }
+      await service.setStepError(
+        stepState.stepId,
+        new WorkflowCancelledException(runId),
+        attempt
+      )
+      if (run.status === 'compensating') await service.resumeWorkflow(runId)
+      return
+    }
+
+    let result: unknown
+    try {
+      result = await runQueuedStep(
+        service,
+        runId,
+        stepName,
+        stepState,
+        rpcName,
+        data,
+        rpcService,
+        run
+      )
+    } catch (error) {
+      await settleQueuedStepFailure(
+        service,
+        error,
+        runId,
+        stepName,
+        rpcName,
+        stepState,
+        attempt,
+        stopLeaseRefresh
+      )
+      return
+    }
+    await service.setStepResult(stepState.stepId, result, attempt)
+  } finally {
+    await stopLeaseRefresh()
+  }
+  await service.resumeWorkflow(runId)
 }

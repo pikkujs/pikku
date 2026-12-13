@@ -122,12 +122,12 @@ describe('a queued child workflow hands its output back to the parent step', () 
 
     // The step worker that picked the queued job off runs this; it starts the
     // child and unwinds the parent rather than waiting on it.
-    await (ws as any).executeWorkflowStepInner(
+    await ws.executeWorkflowStep(
       parentRunId,
       'callChild',
       'childFlow',
       {},
-      {}
+      {} as never
     )
 
     const childRunId = await childRunIdOf(ws)
