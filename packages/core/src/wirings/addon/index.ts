@@ -30,6 +30,8 @@ export type {
   StudioSourceInput,
   StudioThing,
   StudioArrangedScreen,
+  StudioGateway,
+  StudioGatewayStep,
   StudioFunctionMap,
   DefinePlugin,
 } from './define-plugin.js'

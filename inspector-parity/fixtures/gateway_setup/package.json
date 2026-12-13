@@ -1,0 +1,7 @@
+{
+  "name": "gateway-setup-fixture",
+  "private": true,
+  "files": [
+    "messages"
+  ]
+}

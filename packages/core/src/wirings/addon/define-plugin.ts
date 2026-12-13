@@ -336,8 +336,55 @@ export type StudioArrangedScreen<
 }
 
 /**
+ * What a step of a gateway's setup tells the person doing it. `text` is a
+ * message key in the package's catalog; `values` fills its `{placeholders}`
+ * (a provider's own UI names, such as the label of a field in its console, go
+ * here, never into the catalog).
+ */
+type StudioGatewayStepBase<Key extends string = string> = {
+  /** A message key in the package's catalog: what the step tells the person. */
+  text: Key
+  /** Fills the text's `{placeholders}` with names that are not the package's to translate. */
+  values?: Readonly<Record<string, string>>
+}
+
+/**
+ * One step of connecting a chat-app gateway, in the order a person does them.
+ * `keys` asks for the secret the adapter reads, by the name of the secret.
+ * `address` shows the URL the provider is to post to. `check` waits for the
+ * proof that it works: the provider's verification handshake (`'verified'`)
+ * or the first message it sends (`'message'`). `link` shows a QR code, for a
+ * gateway that is a `listener` and has no address.
+ */
+export type StudioGatewayStep<Key extends string = string> =
+  | (StudioGatewayStepBase<Key> & {
+      kind: 'keys'
+      /** The name of the secret the adapter reads, which the person fills in. */
+      secret: string
+    })
+  | (StudioGatewayStepBase<Key> & { kind: 'address' })
+  | (StudioGatewayStepBase<Key> & {
+      kind: 'check'
+      /** `'verified'` waits for the provider's handshake, `'message'` for its first message. */
+      expect: 'verified' | 'message'
+    })
+  | (StudioGatewayStepBase<Key> & { kind: 'link' })
+
+/**
+ * How Studio walks a person through connecting one chat-app gateway: the
+ * steps, in order. Its key in `gateways` is the `platform` of the `wireGateway`
+ * it sets up.
+ */
+export type StudioGateway<Key extends string = string> = {
+  /** A message key in the package's catalog. */
+  title: Key
+  setup: readonly StudioGatewayStep<Key>[]
+}
+
+/**
  * The manifest passed to `definePlugin`: the addon's title, a message key, its
- * screens, and optionally the widgets, things and arranged screens it ships.
+ * screens, and optionally the widgets, things, arranged screens and gateway
+ * setups it ships.
  */
 export type StudioManifest = {
   title: string
@@ -345,6 +392,7 @@ export type StudioManifest = {
   widgets?: Record<string, StudioWidget>
   things?: Record<string, StudioThing>
   arrangedScreens?: Record<string, StudioArrangedScreen>
+  gateways?: Record<string, StudioGateway>
 }
 
 /** The functions a typed `definePlugin` checks `source` and `from` against: `#pikku/screens` passes the addon's own. */
@@ -442,7 +490,8 @@ type CheckedArrangedScreens<
  * slot's `widget` must be one of the addon's own `widgets` or a core widget in
  * `WidgetRegistry`; `related` and `shows` name the addon's own thing kinds;
  * `source` names one of `Fns`, and `from` a key of that function's output, or
- * a project RPC (`StudioRpcRef`), whose output is not checked;
+ * a project RPC (`StudioRpcRef`), whose output is not checked; a gateway's
+ * `title` and every step's `text` are `Key`s;
  * the `copy` of a slot or a thing words every `variant` its data can name; and
  * the message keys of widgets, things and arranged screens are `Key`s. With
  * the defaults, `source`, `from`, variants and keys are any string.
@@ -460,6 +509,7 @@ export type DefinePlugin<
   widgets?: W
   things?: T
   arrangedScreens?: A
+  gateways?: Record<string, StudioGateway<Key>>
 }) => StudioManifest
 
 /**

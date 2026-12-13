@@ -259,8 +259,8 @@ func (s *Context) addPikkuStudio(node *ast.Node) {
 	var title string
 	screens := []jsObject{}
 	paths := []string{}
-	var widgets, things, arranged []studioEntry
-	var hasWidgets, hasThings, hasArranged bool
+	var widgets, things, arranged, gateways []studioEntry
+	var hasWidgets, hasThings, hasArranged, hasGateways bool
 	for _, p := range studioProps(obj) {
 		key, ok := p.key, p.ok
 		if !ok || key == "" {
@@ -301,6 +301,9 @@ func (s *Context) addPikkuStudio(node *ast.Node) {
 			for _, e := range arranged {
 				paths = append(paths, e.path)
 			}
+		case "gateways":
+			hasGateways = true
+			gateways = studioReadMap(init, "gateways", "platform", fail, readStudioGateway)
 		}
 	}
 	if title == "" {
@@ -348,7 +351,165 @@ func (s *Context) addPikkuStudio(node *ast.Node) {
 	if hasArranged {
 		o.set("arrangedScreens", entries(arranged))
 	}
+	if hasGateways {
+		o.set("gateways", entries(gateways))
+	}
+	file := ast.GetSourceFileOfNode(node).FileName()
+	if len(s.State.Studio) > 0 && string(s.State.Studio) != "null" {
+		var first struct {
+			File string `json:"file"`
+		}
+		_ = json.Unmarshal(s.State.Studio, &first)
+		s.Log.Critical(diag.StudioPluginDuplicate, fmt.Sprintf(
+			"definePlugin is called twice in this package: in %s and in %s. A package declares its Studio screens, widgets, things and gateways in one definePlugin call; merge the second into the first",
+			first.File, file))
+		return
+	}
 	s.State.Studio = o.raw()
+}
+
+var studioGatewayKinds = []string{"keys", "address", "check", "link"}
+var studioGatewayExpects = []string{"verified", "message"}
+
+// readStudioGatewayStep is one `{ kind, text, ... }` of a gateway's setup.
+func readStudioGatewayStep(n *ast.Node, fail func(string)) (state.Raw, bool) {
+	if !ast.IsObjectLiteralExpression(n) {
+		fail("A gateway setup step must be an object literal, got: " + tsutil.NodeText(n))
+		return nil, false
+	}
+	var kind, text, secret, expect string
+	var values *jsObject
+	ok := true
+	for _, f := range studioProps(n) {
+		if !f.ok || f.key == "" {
+			fail("A gateway setup step's field must be a literal, got: " + tsutil.NodeText(f.node))
+			ok = false
+			continue
+		}
+		v := f.init
+		read := false
+		expected := "a literal"
+		switch f.key {
+		case "kind":
+			kind, read = studioOneOf(v, studioGatewayKinds)
+			expected = "one of " + quotedList(studioGatewayKinds)
+		case "text":
+			if read = ast.IsStringLiteral(v); read {
+				text = v.Text()
+			}
+		case "secret":
+			if read = ast.IsStringLiteral(v); read {
+				secret = v.Text()
+			}
+		case "expect":
+			expect, read = studioOneOf(v, studioGatewayExpects)
+			expected = "one of " + quotedList(studioGatewayExpects)
+		case "values":
+			values, read = readStudioStringRecord(v)
+			expected = "an object literal of string literals"
+		default:
+			fail(fmt.Sprintf("A gateway setup step has no field '%s'; its fields are kind, text, secret, expect and values", f.key))
+			ok = false
+			continue
+		}
+		if !read {
+			fail(fmt.Sprintf("A gateway setup step's %s must be %s, got: %s", f.key, expected, tsutil.NodeText(v)))
+			ok = false
+		}
+	}
+	if !ok {
+		return nil, false
+	}
+	if kind == "" || text == "" {
+		fail("A gateway setup step needs a literal kind and text: " + tsutil.NodeText(n))
+		return nil, false
+	}
+	if kind == "keys" && secret == "" {
+		fail("A gateway setup step of kind 'keys' needs a literal secret, the name of the secret the adapter reads: " + tsutil.NodeText(n))
+		return nil, false
+	}
+	if kind != "keys" && secret != "" {
+		fail(fmt.Sprintf("A gateway setup step of kind '%s' has no secret; only 'keys' does: %s", kind, tsutil.NodeText(n)))
+		return nil, false
+	}
+	if kind == "check" && expect == "" {
+		fail("A gateway setup step of kind 'check' needs expect: 'verified' or 'message': " + tsutil.NodeText(n))
+		return nil, false
+	}
+	if kind != "check" && expect != "" {
+		fail(fmt.Sprintf("A gateway setup step of kind '%s' has no expect; only 'check' does: %s", kind, tsutil.NodeText(n)))
+		return nil, false
+	}
+	var o jsObject
+	o.set("kind", kind)
+	o.set("text", text)
+	if secret != "" {
+		o.set("secret", secret)
+	}
+	if expect != "" {
+		o.set("expect", expect)
+	}
+	if values != nil {
+		o.set("values", values.raw())
+	}
+	return o.raw(), true
+}
+
+// readStudioGateway is `{ title, setup: [...] }`, keyed by the platform of the
+// wireGateway it sets up.
+func readStudioGateway(n *ast.Node, fail func(string)) (studioEntry, bool) {
+	var e studioEntry
+	if !ast.IsObjectLiteralExpression(n) {
+		fail("A definePlugin gateway must be an object literal, got: " + tsutil.NodeText(n))
+		return e, false
+	}
+	var title string
+	var steps []state.Raw
+	ok := true
+	for _, f := range studioProps(n) {
+		if !f.ok || f.key == "" {
+			fail("A gateway's field must be a literal, got: " + tsutil.NodeText(f.node))
+			ok = false
+			continue
+		}
+		v := f.init
+		switch f.key {
+		case "title":
+			if ast.IsStringLiteral(v) {
+				title = v.Text()
+			} else {
+				fail("A gateway's title must be a literal, got: " + tsutil.NodeText(v))
+				ok = false
+			}
+		case "setup":
+			if !ast.IsArrayLiteralExpression(v) {
+				fail("A gateway's setup must be an array literal, got: " + tsutil.NodeText(v))
+				ok = false
+				continue
+			}
+			steps = []state.Raw{}
+			for _, el := range studioElements(v) {
+				if step, read := readStudioGatewayStep(el, fail); read {
+					steps = append(steps, step)
+				} else {
+					ok = false
+				}
+			}
+		default:
+			fail(fmt.Sprintf("A gateway has no field '%s'; its fields are title and setup", f.key))
+			ok = false
+		}
+	}
+	if !ok {
+		return e, false
+	}
+	if title == "" || steps == nil {
+		fail("A definePlugin gateway needs a literal title and a setup array: " + tsutil.NodeText(n))
+		return e, false
+	}
+	e.head.set("title", title)
+	e.head.set("setup", steps)
+	return e, true
 }
 
 // studioReadMap reads a map of literal entries keyed by identifiers or string
@@ -1239,6 +1400,12 @@ type studioView struct {
 		Actions []studioActionView `json:"actions"`
 	} `json:"things"`
 	ArrangedScreens []studioScreenView `json:"arrangedScreens"`
+	Gateways        []struct {
+		Title string `json:"title"`
+		Setup []struct {
+			Text string `json:"text"`
+		} `json:"setup"`
+	} `json:"gateways"`
 }
 
 // studioSlotKeys is the message keys of the slots' copy, in declaration order.
@@ -1277,6 +1444,12 @@ func (studio studioView) messageKeys() []string {
 		}
 		keys = append(keys, studioSlotKeys(screen.Slots)...)
 		keys = append(keys, studioActionKeys(screen.Actions)...)
+	}
+	for _, g := range studio.Gateways {
+		keys = append(keys, g.Title)
+		for _, step := range g.Setup {
+			keys = append(keys, step.Text)
+		}
 	}
 	return keys
 }

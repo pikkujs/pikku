@@ -1874,3 +1874,12 @@ Fails closed, at boot (exit 1), never by silently dropping telemetry: a non-loop
 Logs export the message text only. Object fields leave only with `PIKKU_OTLP_LOG_FIELDS=1`, and then any field whose name contains `token`, `secret`, `password`, `pwd`, `pass`, `auth`, `cookie`, `key`, `credential`, `session`, `bearer`, `jwt`, `otp`, `pin`, `ssn`, `sig`, `salt`, `dsn`, `csrf`, `xsrf`, `sid`, `cvv`, `card`, `oauth`, `url`, `headers` or `connection` is exported as `[redacted]`. Message text and exported strings are scrubbed best-effort for URL userinfo, `Bearer` tokens, `Authorization` headers and `token=`/`key=`/`secret=`/`password=`/`sig=`/`code=` pairs; do not put secrets in messages.
 
 **Find:** search for `.pikku/runs` and for imports of `run-telemetry`. Anything that read the samples should read the exported spans instead.
+
+## Gateway setup moves into `definePlugin`
+
+`definePlugin` takes `gateways`, keyed by a `wireGateway`'s `platform`, so a package declares how Studio sets up its chat-app gateways without any code at runtime; see [pikku-studio-screens.md](./pikku-studio-screens.md#gateway-setup). Two checks are new:
+
+- `PKU372`: a `wireGateway` with a `platform` that no `definePlugin` sets up is a warning, and a failure under `pikku all --strict-meta`, so `pikku validate --strict --codegen` now fails on it. Add the platform's `gateways` entry to the `definePlugin` of the package that ships the adapter, or of the app.
+- `PKU371`: a second `definePlugin` in one package silently replaced the first. It is now a build error naming both files; merge them into one call.
+
+A main app now gets the typed `definePlugin` at `#pikku/screens`, as an addon gets `#pikku/addon/screens`; import it from there to have the app's message keys and functions checked.

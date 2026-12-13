@@ -2244,6 +2244,11 @@
       "message": "wireAddon('shop') declares tag 'addon', but no addTagMiddleware('addon', …) registers anything for it. The tag resolves to an empty middleware list, so it applies no gate to the addon at all. Register middleware for it, or drop the tag if it is only meant to group and document."
     },
     {
+      "level": "warn",
+      "code": "PKU372",
+      "message": "Gateway 'whatsapp' is wired for the platform 'whatsapp', but no definePlugin declares gateways['whatsapp'], so Studio has no steps to connect it. Add `gateways: { whatsapp: { title, setup: [...] } }` to the definePlugin of the package that ships the adapter (its src/studio.ts), or of this app."
+    },
+    {
       "level": "critical",
       "code": "PKU124",
       "message": "Secret grant 'A' in addon 'shop' (@fixture/shop-addon) targets a secret that does not exist. Available secrets: SHOP_STRIPE_KEY, legacy, [object Object]App"
@@ -2316,6 +2321,6 @@
   ],
   "validationPass": {
     "start": 78,
-    "end": 93
+    "end": 94
   }
 }

@@ -312,10 +312,65 @@ it is shown. A plain string is never a way to show text.
 `{placeholders}` are not typed against `values`: a key whose placeholder the
 data does not carry renders the placeholder's name. Keep the two in step.
 
+### Gateway setup
+
+A package that ships a chat-app gateway adapter declares how Studio walks a
+person through connecting it, in the same `definePlugin`, never in the
+gateway's runtime code. `gateways` is keyed by the `platform` of the
+`wireGateway` it sets up:
+
+```ts
+import { definePlugin } from '#pikku/addon/screens'
+
+export default definePlugin({
+  title: 'slack__title',
+  screens: [],
+  gateways: {
+    slack: {
+      title: 'slack_gateway__title',
+      setup: [
+        { kind: 'keys', secret: 'SLACK_CREDENTIALS', text: 'slack_keys' },
+        {
+          kind: 'address',
+          text: 'slack_address',
+          values: { field: 'Request URL' },
+        },
+        { kind: 'check', expect: 'verified', text: 'slack_check' },
+      ],
+    },
+  },
+})
+```
+
+| `kind`    | Fields                          | What the person does                                                        |
+| --------- | ------------------------------- | --------------------------------------------------------------------------- |
+| `keys`    | `secret`                        | pastes the credentials the adapter reads, stored as the secret of that name |
+| `address` |                                 | copies the address the provider is to post to                               |
+| `check`   | `expect: 'verified'\|'message'` | waits for the provider's verification handshake, or for its first message   |
+| `link`    |                                 | scans a QR code, for a `listener` gateway that has no address               |
+
+`title` and every step's `text` are message keys in the package's
+`messages/en.json`, like every other `definePlugin` key. A provider's own UI
+names (the label of a field in its console) are never translated: pass them as
+`values`, which fill the text's `{placeholders}`. Every field is a literal.
+
+The main app declares its own gateways the same way, in its own
+`definePlugin` (`src/studio.ts`) imported from `#pikku/screens`, and wires
+addons with `ui: true` so that Studio reads the ones they ship.
+
+A `wireGateway` with a `platform` that no `definePlugin` of the app or of an
+addon wired with `ui: true` sets up gives Studio nothing to show, so
+`pikku all` warns with PKU372, and fails under `--strict-meta` (which
+`pikku validate --strict --codegen` passes). A gateway with no `platform` has
+nothing to key a setup by and is not checked.
+
+A package has one `definePlugin`; a second call is PKU371, naming both files.
+
 ### Typing: `#pikku/addon/screens`
 
-`pikku all` writes `#pikku/addon/screens` for an addon: `definePlugin` typed
-against the addon's own functions and the keys of its `messages/en.json`.
+`pikku all` writes `#pikku/addon/screens` for an addon, and `#pikku/screens`
+for a main app: `definePlugin` typed against the package's own functions and
+the keys of its `messages/en.json`.
 Imported from there rather than from `@pikku/core/addon`, tsc checks:
 
 - `source` and `run` name a function of the addon, or a project RPC by shape;
@@ -323,7 +378,8 @@ Imported from there rather than from `@pikku/core/addon`, tsc checks:
 - each `copy` words every `variant` its data can name, figures included;
 - `redirect` keys are variants of the source and its targets are arranged
   screen ids or paths;
-- every message key is in `messages/en.json`.
+- every message key, a gateway's `title` and its steps' `text` included, is in
+  `messages/en.json`.
 
 Core widgets are typed through `WidgetRegistry`, which `@pikku/core` leaves
 empty; Studio's widget package fills it by module augmentation, with the data
@@ -363,6 +419,8 @@ addon's `studio` metadata. It fails the build on:
 | PKU359 | a `nav.badge` names no function of the addon                                                                                                                                                                                                                                                                                                                                       |
 | PKU365 | an `agent` is neither a name `/^[a-z][a-z0-9-]*$/` nor `studio:<name>`; or a name has no non-empty `agents/<name>.md`, or that file lacks frontmatter with a `title` and `description`                                                                                                                                                                                             |
 | PKU366 | `package.json` has a `files` list that leaves out `agents/` while a screen names a valid agent the addon ships (not `studio:<name>`, and not already PKU365), or leaves out `skills/` while the addon has a `skills/<name>/SKILL.md`                                                                                                                                               |
+| PKU371 | the package calls `definePlugin` more than once; the message names both files                                                                                                                                                                                                                                                                                                      |
+| PKU372 | a `wireGateway` has a `platform` that no `definePlugin` of the app or of a wired `ui: true` addon sets up under `gateways`; a warning, a failure under `--strict-meta`                                                                                                                                                                                                             |
 
 A key missing from any other locale's catalog is a warning.
 

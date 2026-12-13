@@ -353,9 +353,9 @@ func (s *Context) loadAddon(ns string, decl *addonDecl) error {
 }
 
 // studioManifestDeclaresUI is whether a screens meta declares anything Studio
-// can show: a screen, an arranged screen, a thing or a widget.
+// can show: a screen, an arranged screen, a thing, a widget or a gateway setup.
 func studioManifestDeclaresUI(manifest *ojson) bool {
-	for _, key := range []string{"screens", "arrangedScreens", "things", "widgets"} {
+	for _, key := range []string{"screens", "arrangedScreens", "things", "widgets", "gateways"} {
 		if list := manifest.get(key); list != nil && len(list.arr) > 0 {
 			return true
 		}

@@ -1,0 +1,117 @@
+{
+ "state": {
+  "studio": {
+   "title": "plugin_title",
+   "file": "<fixture>/src/studio.ts",
+   "screens": [],
+   "gateways": [
+    {
+     "platform": "slack",
+     "title": "slack_gateway__title",
+     "setup": [
+      {
+       "kind": "keys",
+       "text": "slack_keys",
+       "secret": "SLACK_CREDENTIALS"
+      },
+      {
+       "kind": "address",
+       "text": "slack_address",
+       "values": {
+        "field": "Request URL"
+       }
+      },
+      {
+       "kind": "check",
+       "text": "slack_check",
+       "expect": "verified"
+      }
+     ]
+    },
+    {
+     "platform": "discord",
+     "title": "discord_gateway__title",
+     "setup": [
+      {
+       "kind": "link",
+       "text": "discord_link"
+      }
+     ]
+    },
+    {
+     "platform": "telegram",
+     "title": "missing_title_key",
+     "setup": [
+      {
+       "kind": "check",
+       "text": "missing_text_key",
+       "expect": "message"
+      }
+     ]
+    }
+   ]
+  },
+  "gateways.meta": {
+   "slack-in": {
+    "pikkuFuncId": "gateway:slack-in",
+    "name": "slack-in",
+    "type": "webhook",
+    "route": "/slack",
+    "platform": "slack",
+    "gateway": true
+   }
+  }
+ },
+ "diagnostics": [
+  {
+   "level": "critical",
+   "code": "PKU345",
+   "message": "A gateway setup step's kind must be one of 'keys', 'address', 'check', 'link', got: 'pair'"
+  },
+  {
+   "level": "critical",
+   "code": "PKU345",
+   "message": "A gateway setup step of kind 'keys' needs a literal secret, the name of the secret the adapter reads: { kind: 'keys', text: 'slack_keys' }"
+  },
+  {
+   "level": "critical",
+   "code": "PKU345",
+   "message": "A gateway setup step of kind 'link' has no expect; only 'check' does: { kind: 'link', expect: 'message', text: 'slack_keys' }"
+  },
+  {
+   "level": "critical",
+   "code": "PKU345",
+   "message": "A gateway setup step of kind 'check' needs expect: 'verified' or 'message': { kind: 'check', text: 'slack_keys' }"
+  },
+  {
+   "level": "critical",
+   "code": "PKU345",
+   "message": "A gateway setup step's values must be an object literal of string literals, got: { field: 1 }"
+  },
+  {
+   "level": "critical",
+   "code": "PKU345",
+   "message": "A gateway's setup must be an array literal, got: steps"
+  },
+  {
+   "level": "critical",
+   "code": "PKU345",
+   "message": "A definePlugin gateway needs a literal title and a setup array: { title: 'slack_gateway__title' }"
+  },
+  {
+   "level": "critical",
+   "code": "PKU371",
+   "message": "definePlugin is called twice in this package: in <fixture>/src/studio.ts and in <fixture>/src/z_second.ts. A package declares its Studio screens, widgets, things and gateways in one definePlugin call; merge the second into the first"
+  },
+  {
+   "level": "critical",
+   "code": "PKU358",
+   "message": "definePlugin uses the message key 'missing_title_key', which is missing from the addon's messages/en.json"
+  },
+  {
+   "level": "critical",
+   "code": "PKU358",
+   "message": "definePlugin uses the message key 'missing_text_key', which is missing from the addon's messages/en.json"
+  }
+ ]
+}

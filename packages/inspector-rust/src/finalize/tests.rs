@@ -677,3 +677,41 @@ fn duplicate_node_ids_finds_a_step_named_like_a_generated_id() {
     let ok = parse(&format!(r#"{{"steps":[{},{}]}}"#, if_json(&[rpc_json("X")], None), rpc_json("After")));
     assert!(convert_dsl_to_graph::duplicate_node_ids(&ok).is_empty());
 }
+
+fn gateway_state(studio: Option<&str>, addon_studio: Option<&str>) -> State {
+    let mut st = State::default();
+    st.gateways.meta.set("slack-in", raw(r#"{"name":"slack-in","platform":"slack"}"#));
+    st.gateways.meta.set("plain", raw(r#"{"name":"plain"}"#));
+    if let Some(s) = studio {
+        st.studio = raw(s);
+    }
+    if let Some(s) = addon_studio {
+        st.addon_studio = raw(s);
+    }
+    st
+}
+
+fn gateway_diagnostics(st: &State, strict_meta: bool) -> Vec<crate::diag::Diagnostic> {
+    let mut log = Logger::new();
+    let opts = Options { strict_meta, ..Default::default() };
+    gateway_setup::validate_gateway_setup(&mut log, st, &opts);
+    log.entries()
+}
+
+#[test]
+fn a_gateway_with_no_setup_is_a_warning_and_a_critical_under_strict_meta() {
+    let st = gateway_state(Some(r#"{"title":"t","gateways":[{"platform":"discord"}]}"#), None);
+    let loose = gateway_diagnostics(&st, false);
+    assert!(loose.len() == 1 && loose[0].level == Level::Warn && loose[0].code.as_deref() == Some(codes::GATEWAY_SETUP_MISSING), "{loose:?}");
+    assert!(loose[0].message.contains("'slack-in'") && loose[0].message.contains("'slack'"), "{loose:?}");
+    let strict = gateway_diagnostics(&st, true);
+    assert!(strict.len() == 1 && strict[0].level == Level::Critical, "{strict:?}");
+}
+
+#[test]
+fn a_gateway_setup_in_the_app_or_in_an_addon_satisfies_it_and_a_gateway_without_a_platform_needs_none() {
+    let own = gateway_state(Some(r#"{"title":"t","gateways":[{"platform":"slack"}]}"#), None);
+    assert!(gateway_diagnostics(&own, true).is_empty());
+    let addon = gateway_state(None, Some(r#"{"slack":{"title":"t","gateways":[{"platform":"slack"}]}}"#));
+    assert!(gateway_diagnostics(&addon, true).is_empty());
+}

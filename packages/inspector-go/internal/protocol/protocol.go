@@ -48,7 +48,7 @@ type Options struct {
 	// OpenAPI is InspectorOptions.openAPI ({ additionalInfo }); Manifest is
 	// the versions.pikku.json contents; ModelAliases is pikku.config.json's
 	// "models" table; StrictMeta turns on the agent tool description check
-	// and makes PKU586 a critical.
+	// and makes PKU586 and PKU372 criticals.
 	OpenAPI      json.RawMessage   `json:"openAPI,omitempty"`
 	Manifest     json.RawMessage   `json:"manifest,omitempty"`
 	ModelAliases map[string]string `json:"modelAliases,omitempty"`

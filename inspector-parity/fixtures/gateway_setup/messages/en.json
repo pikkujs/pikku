@@ -1,0 +1,9 @@
+{
+  "plugin_title": "Chat apps",
+  "slack_gateway__title": "Slack",
+  "slack_keys": "Paste the credentials",
+  "slack_address": "Paste the address into {field}",
+  "slack_check": "Waiting for Slack to verify",
+  "discord_gateway__title": "Discord",
+  "discord_link": "Scan to connect"
+}

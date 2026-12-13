@@ -1703,8 +1703,8 @@ const _getPikkuCLIConfig = async (
     if (!result.screensFile) {
       result.screensFile = join(screensDir, 'pikku-screens.gen.ts')
     }
-    // An addon's definePlugin typed against its functions and message keys,
-    // reached as #pikku/screens.
+    // A package's definePlugin, an addon's or the main app's, typed against its
+    // functions and message keys, reached as #pikku/screens.
     if (!result.pluginTypesFile) {
       result.pluginTypesFile = join(screensDir, 'pikku-plugin-types.gen.ts')
     }

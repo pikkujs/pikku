@@ -245,6 +245,54 @@ describe('widgets, things and arranged screens', () => {
   })
 })
 
+describe('gateway setups', () => {
+  const gateways = [
+    {
+      platform: 'slack',
+      title: 'slack_gateway__title',
+      setup: [
+        { kind: 'keys', secret: 'SLACK_CREDENTIALS', text: 'slack_keys' },
+        {
+          kind: 'address',
+          text: 'slack_address',
+          values: { field: 'Request URL' },
+        },
+        { kind: 'check', expect: 'verified', text: 'slack_check' },
+      ],
+    },
+  ]
+  const declared = { ...manifest, file: 'src/studio.ts', gateways }
+
+  test('the published meta keeps them as declared', () => {
+    const meta = JSON.parse(serializeScreensMeta(declared as any, '/', []))
+    assert.deepEqual(meta.gateways, gateways)
+  })
+
+  test('the host gets them as a record keyed by platform', () => {
+    const out = serializeInstalledAddons([
+      { name: 'slack', package: '@acme/addon-slack', manifest: declared },
+    ] as any)
+    const [addon] = JSON.parse(
+      JSON.stringify(
+        runInNewContext(
+          out
+            .replace('export const installedAddons =', '')
+            .replace(/\(\) => import\(("[^"]+")\) as never/g, '$1')
+        )
+      )
+    )
+    const { platform: _, ...slack } = gateways[0]!
+    assert.deepEqual(addon.gateways, { slack })
+  })
+
+  test('an addon without them has none in the host emit', () => {
+    const out = serializeInstalledAddons([
+      { name: 'invoices', package: '@acme/addon-invoices', manifest },
+    ] as any)
+    assert.doesNotMatch(out, /gateways:/)
+  })
+})
+
 describe('#pikku/screens', () => {
   test('types definePlugin against the addon functions and catalog keys', () => {
     const out = serializePluginTypes('../rpc/map.d.js', [

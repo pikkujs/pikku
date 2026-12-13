@@ -664,3 +664,87 @@ const _badFigure: StudioCardHead<'fine', 'fig_asked'> = {
   figures: [{ variant: 'fig_asked', value: '120 calls' }],
 }
 void _badFigure
+
+// A gateway's setup, keyed by the platform; every kind has its own fields.
+definePlugin({
+  title: 'slack__title',
+  screens: [],
+  gateways: {
+    slack: {
+      title: 'slack_gateway__title',
+      setup: [
+        { kind: 'keys', secret: 'SLACK_CREDENTIALS', text: 'slack_keys' },
+        {
+          kind: 'address',
+          text: 'slack_address',
+          values: { field: 'Request URL' },
+        },
+        { kind: 'check', expect: 'verified', text: 'slack_check' },
+      ],
+    },
+    whatsapp: {
+      title: 'whatsapp_gateway__title',
+      setup: [{ kind: 'link', text: 'whatsapp_link' }],
+    },
+  },
+})
+
+definePlugin({
+  title: 't',
+  screens: [],
+  gateways: {
+    slack: {
+      title: 'g',
+      setup: [
+        // @ts-expect-error a keys step names the secret it asks for
+        { kind: 'keys', text: 'slack_keys' },
+      ],
+    },
+  },
+})
+
+definePlugin({
+  title: 't',
+  screens: [],
+  gateways: {
+    slack: {
+      title: 'g',
+      setup: [
+        // @ts-expect-error a check says what it waits for
+        { kind: 'check', text: 'slack_check' },
+        // @ts-expect-error only a check has expect
+        { kind: 'address', expect: 'verified', text: 'slack_address' },
+        // @ts-expect-error a kind that does not exist
+        { kind: 'pair', text: 'slack_pair' },
+        // @ts-expect-error values are strings, never numbers
+        { kind: 'address', text: 'a', values: { field: 1 } },
+      ],
+    },
+  },
+})
+
+// The typed definePlugin checks a gateway's title and every step's text
+// against the catalog.
+typedDefinePlugin({
+  title: 'problem__title',
+  screens: [],
+  gateways: {
+    slack: {
+      title: 'health__title',
+      setup: [{ kind: 'link', text: 'tag' }],
+    },
+  },
+})
+
+typedDefinePlugin({
+  title: 'problem__title',
+  screens: [],
+  gateways: {
+    slack: {
+      // @ts-expect-error not a key of the catalog
+      title: 'nowhere',
+      // @ts-expect-error not a key of the catalog
+      setup: [{ kind: 'link', text: 'nowhere' }],
+    },
+  },
+})

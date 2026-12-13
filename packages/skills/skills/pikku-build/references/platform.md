@@ -218,8 +218,9 @@ bunx --bun pikku scenario run local --spawn --coverage
 bunx --bun pikku scenario run local --spawn --run browser
 ```
 
-- `--strict-meta` fails an agent tool with no description, and a `pikkuPermission`
-  that never uses its data (PKU586).
+- `--strict-meta` fails an agent tool with no description, a `pikkuPermission`
+  that never uses its data (PKU586), and a `wireGateway` whose `platform` has no
+  `gateways` setup in any `definePlugin` (PKU372).
 - `--security` runs the data-classification lint over function return types,
   catching a `Pii`/`Secret` field leaking through an exposed function. Expensive;
   worth it here.
