@@ -154,7 +154,9 @@ func jsRelative(from, to string) string {
 	return rel
 }
 
-func validateSecretUsage(log *diag.Logger, st *state.State) {
+// declaredSecretNames is every secret the project declares: its defineSecret
+// ids, the token secret of an OAuth2 app secret, and the better-auth secret.
+func declaredSecretNames(st *state.State) map[string]bool {
 	declared := map[string]bool{}
 	for _, r := range st.Secrets.Definitions {
 		d := decode[struct {
@@ -173,6 +175,11 @@ func validateSecretUsage(log *diag.Logger, st *state.State) {
 	if authDefinition(st) != nil {
 		declared["BETTER_AUTH_SECRET"] = true
 	}
+	return declared
+}
+
+func validateSecretUsage(log *diag.Logger, st *state.State) {
+	declared := declaredSecretNames(st)
 
 	st.Secrets.Usage.Each(func(file string, usage *state.SecretUsage) {
 		if usage == nil {

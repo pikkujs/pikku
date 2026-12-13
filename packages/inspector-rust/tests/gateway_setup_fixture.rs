@@ -49,8 +49,10 @@ fn matches_go() {
     }
 
     // Diagnostics owned by other groups (the virtual-user role check) are not
-    // part of this fixture's claim.
-    let not_mine = |m: &str| m.contains("which is not declared with defin");
+    // part of this fixture's claim, and neither is the finalize-time check of
+    // a keys step's secret (PKU373, covered by the finalize unit tests): this
+    // test stops at the finalize boundary.
+    let not_mine = |m: &str| m.contains("which is not declared with defin") || m.contains("which no defineSecret declares");
     let diags = |v: &Value| -> Vec<String> {
         v.as_array()
             .unwrap()

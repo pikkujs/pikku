@@ -73,7 +73,7 @@ An addon that ships a chat-app gateway adapter declares how Studio connects it i
 and `{ kind: 'link', text }` (a QR code, for a `listener`). `title` and `text` are message keys (PKU358 if missing); a provider's UI
 names (`values: { field: 'Request URL' }`) are interpolated, never translated. Never put setup in the adapter or gateway runtime code.
 The main app does the same in its own `src/studio.ts`, importing `definePlugin` from `#pikku/screens`. A `wireGateway` whose `platform`
-has no entry anywhere warns (PKU372) and fails under `--strict-meta`; a package with two `definePlugin` calls fails (PKU371).
+has no entry in this app or in an addon wired with `ui: true` warns (PKU372) and fails under `--strict-meta` (an addon's `definePlugin` is only read when wired with `ui: true`); a `keys` step's `secret` must be a declared `defineSecret` id in the app's own definePlugin (PKU373); `setup: []` is PKU345; a package with two `definePlugin` calls fails (PKU371).
 
 ## Calling the addon's functions
 
@@ -149,13 +149,13 @@ pikku all          # in the host, after wireAddon: PKU346 if ui: true but no def
 Then build the host and check that the route and nav entry exist. Mechanics are host-specific:
 `references/studio-host.md` covers Pikku Studio's own repository (`pikkustudio-os`), the only host this skill was exercised against.
 
-| Code   | Meaning                                                                                  |
-| ------ | ---------------------------------------------------------------------------------------- |
-| PKU345 | a `definePlugin` field is not a literal; `component` must be `() => import('<literal>')` |
-| PKU346 | `wireAddon({ ui: true })` but the package declares no screens                            |
-| PKU357 | two screens of the addon share a path                                                    |
-| PKU358 | a title key is missing from `messages/en.json`                                           |
-| PKU359 | `nav.badge` names no function of the addon                                               |
+| Code   | Meaning                                                                                    |
+| ------ | ------------------------------------------------------------------------------------------ |
+| PKU345 | a `definePlugin` field is not a literal; `component` must be `() => import('<literal>')`   |
+| PKU346 | `wireAddon({ ui: true })` but the package declares no screens, things, widgets or gateways |
+| PKU357 | two screens of the addon share a path                                                      |
+| PKU358 | a title key is missing from `messages/en.json`                                             |
+| PKU359 | `nav.badge` names no function of the addon                                                 |
 
 ## Hosts
 

@@ -385,7 +385,7 @@ func (s *Context) loadAddonStudio(ns string, decl *addonDecl, req addonResolver)
 	}
 	if manifest == nil || !studioManifestDeclaresUI(manifest) {
 		s.Log.Critical(diag.AddonUiHasNoScreens, fmt.Sprintf(
-			"wireAddon('%s') sets ui: true, but %s declares no screens, arranged screens, things or widgets. Add a definePlugin call to the package, or drop ui.", ns, decl.pkg))
+			"wireAddon('%s') sets ui: true, but %s declares no screens, arranged screens, things, widgets or gateways. Add a definePlugin call to the package, or drop ui.", ns, decl.pkg))
 		return nil
 	}
 	seen := map[string]bool{}

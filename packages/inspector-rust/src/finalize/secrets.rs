@@ -87,7 +87,9 @@ pub fn register_derived_oauth2_app_secrets(st: &mut State) {
     st.secrets.definitions.extend(derived);
 }
 
-pub fn validate_secret_usage(log: &mut Logger, st: &State) {
+/// Every secret the project declares: its defineSecret ids, the token secret
+/// of an OAuth2 app secret, and the better-auth secret.
+pub fn declared_secret_names(st: &State) -> HashSet<String> {
     let mut declared: HashSet<String> = HashSet::new();
     for r in &st.secrets.definitions {
         let d = jv(r);
@@ -102,6 +104,11 @@ pub fn validate_secret_usage(log: &mut Logger, st: &State) {
     if st.auth.definition.is_some() {
         declared.insert("BETTER_AUTH_SECRET".into());
     }
+    declared
+}
+
+pub fn validate_secret_usage(log: &mut Logger, st: &State) {
+    let declared = declared_secret_names(st);
 
     for (file, usage) in st.secrets.usage.iter() {
         let relative_file = js_relative(&st.root_dir, file);

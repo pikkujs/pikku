@@ -100,8 +100,48 @@
   },
   {
    "level": "critical",
+   "code": "PKU345",
+   "message": "A gateway's setup needs at least one step; an empty setup gives Studio nothing to walk through: { title: 'slack_gateway__title', setup: [] }"
+  },
+  {
+   "level": "critical",
+   "code": "PKU345",
+   "message": "A gateway setup step has no field 'icon'; its fields are kind, text, secret, expect and values"
+  },
+  {
+   "level": "critical",
+   "code": "PKU345",
+   "message": "A gateway has no field 'icon'; its fields are title and setup"
+  },
+  {
+   "level": "critical",
+   "code": "PKU345",
+   "message": "A gateway setup step must be an object literal, got: step"
+  },
+  {
+   "level": "critical",
+   "code": "PKU345",
+   "message": "A gateway's title must be a literal, got: dynamicTitle"
+  },
+  {
+   "level": "critical",
    "code": "PKU371",
    "message": "definePlugin is called twice in this package: in <fixture>/src/studio.ts and in <fixture>/src/z_second.ts. A package declares its Studio screens, widgets, things and gateways in one definePlugin call; merge the second into the first"
+  },
+  {
+   "level": "critical",
+   "code": "PKU345",
+   "message": "definePlugin's title must be a literal, got: dynamic"
+  },
+  {
+   "level": "critical",
+   "code": "PKU345",
+   "message": "definePlugin needs a literal title"
+  },
+  {
+   "level": "critical",
+   "code": "PKU371",
+   "message": "definePlugin is called twice in this package: in <fixture>/src/studio.ts and in <fixture>/src/z_third.ts. A package declares its Studio screens, widgets, things and gateways in one definePlugin call; merge the second into the first"
   },
   {
    "level": "critical",
@@ -112,6 +152,11 @@
    "level": "critical",
    "code": "PKU358",
    "message": "definePlugin uses the message key 'missing_text_key', which is missing from the addon's messages/en.json"
+  },
+  {
+   "level": "warn",
+   "code": "PKU373",
+   "message": "The setup of the gateway 'slack' asks for the secret 'SLACK_CREDENTIALS', which no defineSecret declares. Declare it so it is validated at deploy time and Studio can store what the person enters."
   }
  ]
 }

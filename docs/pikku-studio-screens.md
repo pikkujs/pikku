@@ -362,7 +362,14 @@ A `wireGateway` with a `platform` that no `definePlugin` of the app or of an
 addon wired with `ui: true` sets up gives Studio nothing to show, so
 `pikku all` warns with PKU372, and fails under `--strict-meta` (which
 `pikku validate --strict --codegen` passes). A gateway with no `platform` has
-nothing to key a setup by and is not checked.
+nothing to key a setup by and is not checked. Where an addon's `definePlugin` is read:
+only when it is wired with `ui: true`; adding the entry to the adapter package alone
+is not enough.
+
+A `keys` step's `secret` must be a secret the app declares with `defineSecret`:
+otherwise `pikku all` warns with PKU373 (a failure under `--strict-meta`), and the
+typed `definePlugin` at `#pikku/screens` refuses the name in tsc. An empty `setup: []`
+is PKU345.
 
 A package has one `definePlugin`; a second call is PKU371, naming both files.
 
@@ -420,6 +427,7 @@ addon's `studio` metadata. It fails the build on:
 | PKU365 | an `agent` is neither a name `/^[a-z][a-z0-9-]*$/` nor `studio:<name>`; or a name has no non-empty `agents/<name>.md`, or that file lacks frontmatter with a `title` and `description`                                                                                                                                                                                             |
 | PKU366 | `package.json` has a `files` list that leaves out `agents/` while a screen names a valid agent the addon ships (not `studio:<name>`, and not already PKU365), or leaves out `skills/` while the addon has a `skills/<name>/SKILL.md`                                                                                                                                               |
 | PKU371 | the package calls `definePlugin` more than once; the message names both files                                                                                                                                                                                                                                                                                                      |
+| PKU373 | a `keys` step in the app's own `definePlugin` names a `secret` that no `defineSecret` declares; a warning, a failure under `--strict-meta` (an addon's steps are not checked: its secrets are its own, lent with `secretGrants`)                                                                                                                                                   |
 | PKU372 | a `wireGateway` has a `platform` that no `definePlugin` of the app or of a wired `ui: true` addon sets up under `gateways`; a warning, a failure under `--strict-meta`                                                                                                                                                                                                             |
 
 A key missing from any other locale's catalog is a warning.

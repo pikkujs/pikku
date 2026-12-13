@@ -356,11 +356,14 @@ type StudioGatewayStepBase<Key extends string = string> = {
  * or the first message it sends (`'message'`). `link` shows a QR code, for a
  * gateway that is a `listener` and has no address.
  */
-export type StudioGatewayStep<Key extends string = string> =
+export type StudioGatewayStep<
+  Key extends string = string,
+  SecretName extends string = string,
+> =
   | (StudioGatewayStepBase<Key> & {
       kind: 'keys'
       /** The name of the secret the adapter reads, which the person fills in. */
-      secret: string
+      secret: SecretName
     })
   | (StudioGatewayStepBase<Key> & { kind: 'address' })
   | (StudioGatewayStepBase<Key> & {
@@ -375,10 +378,13 @@ export type StudioGatewayStep<Key extends string = string> =
  * steps, in order. Its key in `gateways` is the `platform` of the `wireGateway`
  * it sets up.
  */
-export type StudioGateway<Key extends string = string> = {
+export type StudioGateway<
+  Key extends string = string,
+  SecretName extends string = string,
+> = {
   /** A message key in the package's catalog. */
   title: Key
-  setup: readonly StudioGatewayStep<Key>[]
+  setup: readonly StudioGatewayStep<Key, SecretName>[]
 }
 
 /**
@@ -491,7 +497,8 @@ type CheckedArrangedScreens<
  * `WidgetRegistry`; `related` and `shows` name the addon's own thing kinds;
  * `source` names one of `Fns`, and `from` a key of that function's output, or
  * a project RPC (`StudioRpcRef`), whose output is not checked; a gateway's
- * `title` and every step's `text` are `Key`s;
+ * `title` and every step's `text` are `Key`s, and a `keys` step's `secret` is a
+ * `SecretName`;
  * the `copy` of a slot or a thing words every `variant` its data can name; and
  * the message keys of widgets, things and arranged screens are `Key`s. With
  * the defaults, `source`, `from`, variants and keys are any string.
@@ -499,6 +506,7 @@ type CheckedArrangedScreens<
 export type DefinePlugin<
   Fns extends StudioFunctionMap = StudioFunctionMap,
   Key extends string = string,
+  SecretName extends string = string,
 > = <
   const W extends CheckedWidgets<W, Key> = {},
   const T extends CheckedThings<Fns, W, T, Key> = {},
@@ -509,7 +517,7 @@ export type DefinePlugin<
   widgets?: W
   things?: T
   arrangedScreens?: A
-  gateways?: Record<string, StudioGateway<Key>>
+  gateways?: Record<string, StudioGateway<Key, SecretName>>
 }) => StudioManifest
 
 /**

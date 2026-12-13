@@ -15,6 +15,10 @@
  *   5. an unknown message key    → fails tsc, in the main app
  *   6. a keys step with no
  *      secret                    → PKU345
+ *   7. a keys step naming a
+ *      secret nobody declares    → a warning (PKU373), a failure under
+ *                                  --strict-meta, and a tsc error, since the
+ *                                  typed definePlugin knows the secret names
  */
 import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -177,6 +181,34 @@ try {
     }
   )
   console.log('✓ a keys step with no secret fails the build')
+
+  // 7. A keys step naming a secret no defineSecret declares.
+  withFile(
+    studioPath,
+    (text) =>
+      text.replace("secret: 'SLACK_CREDENTIALS'", "secret: 'SLACK_CREDS'"),
+    () => {
+      const warned = pikkuAll()
+      if (warned.status !== 0)
+        fail('an undeclared secret must only warn', warned.output)
+      if (
+        !warned.output.includes('PKU373') ||
+        !warned.output.includes("'SLACK_CREDS'")
+      ) {
+        fail('expected the warning PKU373 naming the secret', warned.output)
+      }
+      expectFailure('PKU373', '--strict-meta')
+      pikkuAll()
+      const typed = tsc()
+      if (typed.status === 0 || !typed.output.includes('SLACK_CREDS')) {
+        fail(
+          'tsc accepted a secret that no defineSecret declares',
+          typed.output
+        )
+      }
+    }
+  )
+  console.log('✓ a keys step naming an undeclared secret warns and fails tsc')
 
   // Leave the generated tree as the baseline's.
   const restored = pikkuAll('--strict-meta')

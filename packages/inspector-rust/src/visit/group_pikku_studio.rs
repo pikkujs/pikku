@@ -1173,6 +1173,19 @@ impl Context<'_> {
         for m in fails {
             self.log.critical(codes::ADDON_SCREENS_NOT_STATIC, m);
         }
+        // A second definePlugin is reported even when its own title is not a
+        // literal: the duplicate is the first thing to fix.
+        if let Some(first) = self.state.studio.value().filter(|v| !v.is_null()) {
+            let first_file = str_at(first, "file").unwrap_or("");
+            let file = file_name_of(node);
+            self.log.critical(
+                codes::STUDIO_PLUGIN_DUPLICATE,
+                format!(
+                    "definePlugin is called twice in this package: in {first_file} and in {file}. A package declares its Studio screens, widgets, things and gateways in one definePlugin call; merge the second into the first"
+                ),
+            );
+            return;
+        }
         if title.is_empty() {
             return;
         }
@@ -1199,17 +1212,6 @@ impl Context<'_> {
             if let Some(list) = list {
                 o.insert(key.into(), Value::Array(list.iter().map(|e| e.value(&own)).collect()));
             }
-        }
-        if let Some(first) = self.state.studio.value().filter(|v| !v.is_null()) {
-            let first_file = str_at(first, "file").unwrap_or("");
-            let file = file_name_of(node);
-            self.log.critical(
-                codes::STUDIO_PLUGIN_DUPLICATE,
-                format!(
-                    "definePlugin is called twice in this package: in {first_file} and in {file}. A package declares its Studio screens, widgets, things and gateways in one definePlugin call; merge the second into the first"
-                ),
-            );
-            return;
         }
         self.state.studio = Raw::of(Value::Object(o));
     }
@@ -1370,6 +1372,10 @@ fn read_studio_gateway(n: P<Node>, fails: &mut Vec<String>) -> Option<StudioEntr
         fails.push(format!("A definePlugin gateway needs a literal title and a setup array: {}", node_text(n)));
         return None;
     };
+    if steps.is_empty() {
+        fails.push(format!("A gateway's setup needs at least one step; an empty setup gives Studio nothing to walk through: {}", node_text(n)));
+        return None;
+    }
     let mut e = StudioEntry::default();
     e.head.insert("title".into(), Value::from(title));
     e.head.insert("setup".into(), Value::Array(steps));

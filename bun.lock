@@ -2759,6 +2759,7 @@
       "version": "1.0.0",
       "dependencies": {
         "@pikku/core": "workspace:*",
+        "zod": "^4",
       },
       "devDependencies": {
         "@pikku/cli": "workspace:*",

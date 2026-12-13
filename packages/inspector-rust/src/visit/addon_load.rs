@@ -547,7 +547,7 @@ impl Loader<'_> {
                 Some(_) => {}
             }
         }
-        // A screen, an arranged screen, a thing or a widget is something Studio
+        // A screen, an arranged screen, a thing, a widget or a gateway setup is something Studio
         // can show.
         let has_screens = manifest.as_ref().is_some_and(|m| {
             ["screens", "arrangedScreens", "things", "widgets", "gateways"]
@@ -558,7 +558,7 @@ impl Loader<'_> {
             self.log.critical(
                 codes::ADDON_UI_HAS_NO_SCREENS,
                 format!(
-                    "wireAddon('{ns}') sets ui: true, but {} declares no screens, arranged screens, things or widgets. Add a definePlugin call to the package, or drop ui.",
+                    "wireAddon('{ns}') sets ui: true, but {} declares no screens, arranged screens, things, widgets or gateways. Add a definePlugin call to the package, or drop ui.",
                     decl.pkg
                 ),
             );

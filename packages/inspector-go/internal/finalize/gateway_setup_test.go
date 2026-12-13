@@ -4,12 +4,14 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"testing"
 
 	"github.com/pikkujs/pikku/packages/inspector-go/internal/analyze"
 	"github.com/pikkujs/pikku/packages/inspector-go/internal/diag"
 	"github.com/pikkujs/pikku/packages/inspector-go/internal/protocol"
+	"github.com/pikkujs/pikku/packages/inspector-go/internal/state"
 )
 
 const slackGateway = `import { wireGateway } from '#pikku/gateway'
@@ -38,6 +40,13 @@ var catalog = `{"slack__title":"Slack","slack_gateway__title":"Slack","slack_key
 // returns every diagnostic with its code.
 func inspect(t *testing.T, files map[string]string, strictMeta bool) (*protocol.Response, []diag.Diagnostic) {
 	t.Helper()
+	return inspectDeclaring(t, files, strictMeta)
+}
+
+// inspectDeclaring is inspect with the given secret ids declared, as a
+// defineSecret would.
+func inspectDeclaring(t *testing.T, files map[string]string, strictMeta bool, secretIds ...string) (*protocol.Response, []diag.Diagnostic) {
+	t.Helper()
 	root := t.TempDir()
 	files["package.json"] = `{"name":"app"}`
 	var routes []string
@@ -53,13 +62,18 @@ func inspect(t *testing.T, files map[string]string, strictMeta bool) (*protocol.
 			routes = append(routes, path)
 		}
 	}
+	sort.Strings(routes)
 	options := protocol.Options{RootDir: root, StrictMeta: strictMeta}
 	res, err := analyze.Run(protocol.Request{RouteFiles: routes, Options: options}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
+	for _, id := range secretIds {
+		res.State.Secrets.Definitions = append(res.State.Secrets.Definitions, state.Raw(`{"secretId":"`+id+`"}`))
+	}
 	log := &diag.Logger{}
 	validateGatewaySetup(log, res.State, options)
+	validateGatewaySecrets(log, res.State, options)
 	return res, append(res.Diagnostics, log.Entries()...)
 }
 
@@ -115,11 +129,16 @@ func TestDefinePluginGatewayRefusals(t *testing.T) {
 		"values that are not strings":   `slack: { title: 'slack_gateway__title', setup: [{ kind: 'address', text: 'slack_address', values: { field: 1 } }] },`,
 		"a setup that is not a literal": `slack: { title: 'slack_gateway__title', setup: steps },`,
 		"no setup":                      `slack: { title: 'slack_gateway__title' },`,
+		"an empty setup":                `slack: { title: 'slack_gateway__title', setup: [] },`,
+		"an unknown step field":         `slack: { title: 'slack_gateway__title', setup: [{ kind: 'link', text: 'slack_keys', icon: 'x' }] },`,
+		"an unknown gateway field":      `slack: { title: 'slack_gateway__title', setup: [{ kind: 'link', text: 'slack_keys' }], icon: 'x' },`,
+		"a step that is not an object":  `slack: { title: 'slack_gateway__title', setup: [step] },`,
+		"a title that is not a literal": `slack: { title: key, setup: [{ kind: 'link', text: 'slack_keys' }] },`,
 	}
 	for label, gateways := range cases {
 		t.Run(label, func(t *testing.T) {
 			_, all := inspect(t, map[string]string{
-				"src/studio.ts":    "declare const key: string\ndeclare const steps: any\n" + plugin(gateways),
+				"src/studio.ts":    "declare const key: string\ndeclare const steps: any\ndeclare const step: any\n" + plugin(gateways),
 				"messages/en.json": catalog,
 			}, false)
 			if got := withCode(all, diag.AddonScreensNotStatic); len(got) == 0 {
@@ -181,5 +200,47 @@ func TestGatewayWithoutAPlatformNeedsNoSetup(t *testing.T) {
 	}, true)
 	if got := withCode(all, diag.GatewaySetupMissing); len(got) != 0 {
 		t.Fatalf("%+v", got)
+	}
+}
+
+func TestSecondDefinePluginWithoutALiteralTitleIsStillADuplicate(t *testing.T) {
+	_, all := inspect(t, map[string]string{
+		"src/studio.ts":    plugin(gatewaySetup),
+		"src/z_more.ts":    "declare const title: string\nimport { definePlugin } from '#pikku/screens'\nexport default definePlugin({ title, screens: [] })\n",
+		"messages/en.json": catalog,
+	}, false)
+	if got := withCode(all, diag.StudioPluginDuplicate); len(got) != 1 || !strings.Contains(got[0].Message, "z_more.ts") {
+		t.Fatalf("PKU371 = %+v", got)
+	}
+	if got := withCode(all, diag.AddonScreensNotStatic); len(got) == 0 {
+		t.Errorf("the title is still refused: %+v", got)
+	}
+}
+
+func TestGatewaySetupMessageNamesWhereADefinePluginIsRead(t *testing.T) {
+	_, all := inspect(t, map[string]string{"src/gateway.ts": slackGateway}, false)
+	got := withCode(all, diag.GatewaySetupMissing)
+	if len(got) != 1 || !strings.Contains(got[0].Message, "wired with `ui: true`") || strings.Contains(got[0].Message, "src/studio.ts") {
+		t.Fatalf("PKU372 = %+v", got)
+	}
+}
+
+func TestKeysStepSecretMustBeDeclared(t *testing.T) {
+	files := func() map[string]string {
+		return map[string]string{"src/studio.ts": plugin(gatewaySetup), "messages/en.json": catalog}
+	}
+	_, loose := inspect(t, files(), false)
+	got := withCode(loose, diag.GatewaySecretNotDeclared)
+	if len(got) != 1 || got[0].Level != diag.Warn || !strings.Contains(got[0].Message, "'SLACK_CREDENTIALS'") {
+		t.Fatalf("non-strict = %+v", got)
+	}
+	_, strict := inspect(t, files(), true)
+	got = withCode(strict, diag.GatewaySecretNotDeclared)
+	if len(got) != 1 || got[0].Level != diag.Critical {
+		t.Fatalf("strict = %+v", got)
+	}
+	_, declared := inspectDeclaring(t, files(), true, "SLACK_CREDENTIALS")
+	if got := withCode(declared, diag.GatewaySecretNotDeclared); len(got) != 0 {
+		t.Fatalf("a declared secret drew %+v", got)
 	}
 }

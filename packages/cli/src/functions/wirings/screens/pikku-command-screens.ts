@@ -34,6 +34,10 @@ export const pikkuScreens = pikkuSessionlessFunc<void, boolean>({
         join(rootDir, 'messages', 'en.json'),
         'utf8'
       ).catch(() => undefined)
+      const { secrets } = await getInspectorState()
+      const secretNames = [
+        ...new Set(secrets.definitions.map((d) => d.secretId).filter(Boolean)),
+      ].sort() as string[]
       await writeFileInDir(
         logger,
         pluginTypesFile,
@@ -43,7 +47,8 @@ export const pikkuScreens = pikkuSessionlessFunc<void, boolean>({
             rpcInternalMapDeclarationFile,
             packageMappings
           ),
-          catalogMessageKeys(en)
+          catalogMessageKeys(en),
+          secretNames
         )
       )
     }

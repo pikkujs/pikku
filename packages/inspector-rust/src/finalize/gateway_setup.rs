@@ -1,6 +1,7 @@
 //! Port of Go `finalize/gateway_setup.go`: a wired gateway whose platform has
 //! no `gateways` entry in a definePlugin.
 
+use super::secrets::declared_secret_names;
 use super::Options;
 use crate::diag::{codes, Level, Logger};
 use crate::state::State;
@@ -43,12 +44,46 @@ pub fn validate_gateway_setup(log: &mut Logger, st: &State, opts: &Options) {
     for platform in order {
         let names = by_platform[&platform].join(", ");
         let message = format!(
-            "Gateway {names} is wired for the platform '{platform}', but no definePlugin declares gateways['{platform}'], so Studio has no steps to connect it. Add `gateways: {{ {platform}: {{ title, setup: [...] }} }}` to the definePlugin of the package that ships the adapter (its src/studio.ts), or of this app."
+            "Gateway {names} is wired for the platform '{platform}', but no definePlugin declares gateways['{platform}'], so Studio has no steps to connect it. Add `gateways: {{ {platform}: {{ title, setup: [...] }} }}` to the definePlugin of an addon wired with `ui: true` (a definePlugin in an addon is only read for a wireAddon with ui: true), or to this app's own definePlugin."
         );
         if opts.strict_meta {
             log.critical(codes::GATEWAY_SETUP_MISSING, message);
         } else {
             log.diagnostic(Level::Warn, codes::GATEWAY_SETUP_MISSING, message);
+        }
+    }
+}
+
+/// A warning, or a critical under strictMeta, for a `keys` step of this app's
+/// own definePlugin whose secret no defineSecret declares. An addon's
+/// definePlugin is not checked: its secrets are its own, lent by the app with
+/// secretGrants, and are not in this project's list.
+pub fn validate_gateway_secrets(log: &mut Logger, st: &State, opts: &Options) {
+    let Some(studio) = st.studio.value().filter(|v| !v.is_null()) else {
+        return;
+    };
+    let declared = declared_secret_names(st);
+    let mut reported: HashSet<String> = HashSet::new();
+    for g in studio.get("gateways").and_then(Value::as_array).into_iter().flatten() {
+        let platform = g.get("platform").and_then(Value::as_str).unwrap_or("");
+        for step in g.get("setup").and_then(Value::as_array).into_iter().flatten() {
+            if step.get("kind").and_then(Value::as_str) != Some("keys") {
+                continue;
+            }
+            let Some(secret) = step.get("secret").and_then(Value::as_str).filter(|s| !s.is_empty()) else {
+                continue;
+            };
+            if declared.contains(secret) || !reported.insert(format!("{platform}/{secret}")) {
+                continue;
+            }
+            let message = format!(
+                "The setup of the gateway '{platform}' asks for the secret '{secret}', which no defineSecret declares. Declare it so it is validated at deploy time and Studio can store what the person enters."
+            );
+            if opts.strict_meta {
+                log.critical(codes::GATEWAY_SECRET_NOT_DECLARED, message);
+            } else {
+                log.diagnostic(Level::Warn, codes::GATEWAY_SECRET_NOT_DECLARED, message);
+            }
         }
     }
 }

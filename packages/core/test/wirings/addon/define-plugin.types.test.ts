@@ -748,3 +748,47 @@ typedDefinePlugin({
     },
   },
 })
+
+// With the secret names of the project, a keys step's secret is one of them.
+const secretDefinePlugin = definePlugin as DefinePlugin<
+  Fns,
+  Keys,
+  'SLACK_CREDENTIALS' | 'WHATSAPP_CREDENTIALS'
+>
+
+secretDefinePlugin({
+  title: 'problem__title',
+  screens: [],
+  gateways: {
+    slack: {
+      title: 'health__title',
+      setup: [{ kind: 'keys', secret: 'SLACK_CREDENTIALS', text: 'tag' }],
+    },
+  },
+})
+
+secretDefinePlugin({
+  title: 'problem__title',
+  screens: [],
+  gateways: {
+    slack: {
+      title: 'health__title',
+      setup: [
+        // @ts-expect-error not a secret the project declares
+        { kind: 'keys', secret: 'SLACK_CREDS', text: 'tag' },
+      ],
+    },
+  },
+})
+
+// Without them (an addon whose secrets are lent by the app), any name is accepted.
+typedDefinePlugin({
+  title: 'problem__title',
+  screens: [],
+  gateways: {
+    slack: {
+      title: 'health__title',
+      setup: [{ kind: 'keys', secret: 'ANY_NAME', text: 'tag' }],
+    },
+  },
+})
