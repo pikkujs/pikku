@@ -685,4 +685,25 @@ export const a = pikkuBetterAuth(async () => betterAuth({
     assert.ok(back.source.includes("import { other } from 'x'"))
     parses(back.source)
   })
+
+  test('a bare side-effect import before the template import survives its removal', () => {
+    const source = `import './setup'
+import { organizationMemberLimit } from '@pikku/better-auth'
+export const a = pikkuBetterAuth(async () => betterAuth({
+  plugins: [
+    organization({ membershipLimit: organizationMemberLimit({ default: 5 }) }),
+  ],
+}))
+`
+    const back = ok(
+      setAuthOptions(
+        source,
+        { plugin: 'organization' },
+        { membershipLimit: undefined }
+      )
+    )
+    assert.ok(back.source.startsWith("import './setup'\n"), back.source)
+    assert.ok(!back.source.includes('organizationMemberLimit'))
+    parses(back.source)
+  })
 })

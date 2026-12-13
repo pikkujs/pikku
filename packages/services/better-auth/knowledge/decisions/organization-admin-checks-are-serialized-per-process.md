@@ -1,0 +1,81 @@
+---
+type: decision
+title: Organization admin checks are serialized per process, not across processes
+description: admin-organizations.ts runs each check and its write one at a time per organization within a process, keeps hooks and mail outside that queue, logs after-hook failures instead of failing a saved change, and leaves cross-process races open because closing them needs constraints in better-auth's schema
+tags: better-auth, organizations, admin, concurrency
+---
+
+# Organization admin checks are serialized per process, not across processes
+
+The admin addon's organization functions (`admin-organizations.ts`) write
+through better-auth's adapter, not the organization plugin's endpoints. They
+re-implement the plugin's checks: last owner, member limit, duplicate member,
+pending invitation, last team, team size.
+
+## What holds
+
+- **One at a time per organization, in one process.** Role changes, member
+  adds and removals, invitations, team deletion and organization deletion run
+  their check and their write in `serially('org:<id>')`. Two requests for the
+  same organization in one process cannot interleave.
+- **Hooks and mail run outside that queue.** `beforeAddMember`,
+  `beforeRemoveMember`, `beforeDeleteTeam`, the after-hooks and
+  `sendInvitationEmail` are host code that may call back into the same
+  organization. Inside the queue such a call would wait on itself. The checks
+  that matter are made, or made again, inside the queue after a before-hook
+  returns.
+- **A before-hook refusal is the error. An after-hook failure is logged.** By
+  the time an after-hook runs the change is saved. Failing the call would tell
+  the caller it did not happen, and a retry would meet the saved change as a
+  conflict. A failing after-hook is logged on better-auth's logger
+  (`ctx.logger.error`) and the call succeeds.
+- **No decision reads a capped page.** Owners, members, teams and invitations
+  are read a page at a time until the end (`rowsOf` / `everyRow`). Counts use
+  the adapter's `count`.
+- **A failed check after a write undoes the write.** When the read that
+  follows an insert (the race check for adds and invitations) itself fails,
+  the inserted row is deleted before the error goes on, so a retry does not
+  meet its own half-finished attempt.
+- **Cascades without real transactions can be finished by a retry.**
+  better-auth gives every adapter a `transaction()`. With its `transaction`
+  config off, that only runs the callback, with no rollback.
+  `hasRealTransactions` reads `adapter.options.adapterConfig.transaction` to
+  tell. Without real transactions, every cascade deletes the row the call is
+  about last: the organization, the member, the team. A failure part way
+  leaves that row, and running the same call again finishes the job.
+- **Sessions in secondary storage are cleared too.** better-auth reads a
+  session from `secondaryStorage` before the database. Deleting an
+  organization or team also updates, through `internalAdapter.updateSession`,
+  each member's stored session that points at it. The bulk database update is
+  kept for database sessions.
+
+## What does not hold, and why
+
+The queue is a `Map` in one process. With several processes, these races stay
+open:
+
+- Two demotions or removals of different owners can each see two owners and
+  together leave none.
+- Two adds can both take the last seat, or add the same person twice. The
+  post-insert check (rows oldest first, then by id) removes the later row only
+  when both rows are in before the later check reads. A clock skew can still
+  leave both.
+- Two invitations to one address can both stay, under the same condition.
+- Two team deletions can both see two teams and leave none.
+- An invitation into a team can be written after another process deleted that
+  team. better-auth then refuses to accept it, because the team is missing.
+
+Closing these needs the datastore: a unique `(organizationId, userId)` on
+`member`, a partial unique index on pending invitations, or a row lock on the
+organization for each check and write. The tables are better-auth's
+organization plugin schema, and this package does not own them.
+
+## Rejected
+
+- **Refusing cascades on adapters without real transactions.** The ordering
+  already makes a retry finish the job. Refusing would stop organization
+  deletion on every adapter that has transactions off by default.
+- **Reporting an after-hook failure in the result.** None of these functions
+  returns anything a caller acts on, and none of the admin RPCs has a channel
+  for a partial success. A log line is the honest minimum until a hook needs
+  guaranteed delivery.

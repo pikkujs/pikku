@@ -9,6 +9,7 @@ import {
   deleteAuthOrganization,
   deleteAuthTeam,
   inviteToAuthOrganization,
+  hasRealTransactions,
   removeAuthOrganizationMember,
 } from '../src/admin-organizations.js'
 import { realAuth } from './helpers/real-auth.js'
@@ -335,7 +336,7 @@ describe('races, hooks and rollback on a real better-auth', () => {
     )
   })
 
-  test('a member limit or team size that needs a signed-in user fails closed, but a listing still answers', async () => {
+  test('a member limit that needs a user gets the added person; an invite or team size that needs a signed-in one fails closed; a listing still answers', async () => {
     const limitFn: any = async (user: any) => user.id.length
     limitFn.defaultLimit = 7
     const real = await realAuth({
@@ -357,14 +358,14 @@ describe('races, hooks and rollback on a real better-auth', () => {
       slug: 'org',
       ownerId: pia.id,
     })
-    await assert.rejects(
-      addAuthOrganizationMember(real.auth, {
-        organizationId,
-        userId: dario.id,
-        role: 'member',
-      }),
-      (e) => name(e) === 'NotImplementedError'
-    )
+    // A direct add has the person being added, which better-auth's own add
+    // endpoint hands the callback too.
+    await addAuthOrganizationMember(real.auth, {
+      organizationId,
+      userId: dario.id,
+      role: 'member',
+    })
+    assert.ok(real.db.member.some((m) => m.userId === dario.id))
     await assert.rejects(
       inviteToAuthOrganization(real.auth, {
         organizationId,
@@ -431,5 +432,76 @@ describe('races, hooks and rollback on a real better-auth', () => {
       },
       before
     )
+  })
+
+  test('without real transactions a failed cascade leaves the organization, and running it again finishes', async () => {
+    const real = await realAuth({ teams: true })
+    const pia = await real.makeUser('pia')
+    const dario = await real.makeUser('dario')
+    const organizationId = await createAuthOrganization(real.auth, {
+      name: 'Org',
+      slug: 'org',
+      ownerId: pia.id,
+    })
+    await addAuthOrganizationMember(real.auth, {
+      organizationId,
+      userId: dario.id,
+      role: 'member',
+    })
+    const adapter: any = real.ctx.adapter
+    assert.equal(hasRealTransactions(real.ctx), true)
+    adapter.options.adapterConfig.transaction = false
+    assert.equal(hasRealTransactions(real.ctx), false)
+    const original = adapter.delete
+    adapter.delete = async (args: any) => {
+      if (args.model === 'organization') throw new Error('disk full')
+      return original(args)
+    }
+    await assert.rejects(
+      deleteAuthOrganization(real.auth, organizationId),
+      /disk full/
+    )
+    assert.equal(real.db.organization.length, 1)
+    adapter.delete = original
+    await deleteAuthOrganization(real.auth, organizationId)
+    assert.equal(real.db.organization.length, 0)
+    assert.equal(real.db.member.length, 0)
+    assert.equal(real.db.team.length, 0)
+  })
+
+  test('with secondary storage, sessions kept there lose the deleted organization and team too', async () => {
+    const store = new Map<string, string>()
+    const secondaryStorage = {
+      get: async (key: string) => store.get(key) ?? null,
+      set: async (key: string, value: string) => void store.set(key, value),
+      delete: async (key: string) => void store.delete(key),
+    }
+    const real = await realAuth({
+      teams: true,
+      org: { teams: { enabled: true, allowRemovingAllTeams: true } },
+      extra: { secondaryStorage },
+    })
+    const pia = await real.makeUser('pia')
+    const organizationId = await createAuthOrganization(real.auth, {
+      name: 'Org',
+      slug: 'org',
+      ownerId: pia.id,
+    })
+    const teamId = await createAuthTeam(real.auth, {
+      organizationId,
+      name: 'Ops',
+    })
+    const session = await real.ctx.internalAdapter.createSession(pia.id)
+    await real.ctx.internalAdapter.updateSession(session.token, {
+      activeOrganizationId: organizationId,
+      activeTeamId: teamId,
+    })
+    const stored = () => JSON.parse(store.get(session.token)!).session
+    assert.equal(stored().activeTeamId, teamId)
+    await deleteAuthTeam(real.auth, teamId)
+    assert.equal(stored().activeTeamId ?? null, null)
+    assert.equal(stored().activeOrganizationId, organizationId)
+    await deleteAuthOrganization(real.auth, organizationId)
+    assert.equal(stored().activeOrganizationId ?? null, null)
   })
 })

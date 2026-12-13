@@ -42,10 +42,20 @@ export const fakeAuth = (
   const adapter = {
     findOne: async ({ model, where }: any) =>
       table(model).find((row) => matches(row, where)) ?? null,
-    findMany: async ({ model, where, limit }: any) =>
-      table(model)
-        .filter((row) => matches(row, where))
-        .slice(0, limit ?? Infinity),
+    findMany: async ({ model, where, limit, offset = 0, sortBy }: any) => {
+      const rows = table(model).filter((row) => matches(row, where))
+      if (sortBy) {
+        const sign = sortBy.direction === 'desc' ? -1 : 1
+        rows.sort((a, b) =>
+          a[sortBy.field] < b[sortBy.field]
+            ? -sign
+            : a[sortBy.field] > b[sortBy.field]
+              ? sign
+              : 0
+        )
+      }
+      return rows.slice(offset, offset + (limit ?? Infinity))
+    },
     count: async ({ model, where }: any) =>
       table(model).filter((row) => matches(row, where)).length,
     create: async ({ model, data }: any) => {
