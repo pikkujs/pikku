@@ -168,6 +168,9 @@ export const serializeInstalledAddons = (
           'id'
         )
       : undefined
+    const gateways = manifest.gateways
+      ? keyedBy(manifest.gateways, 'platform')
+      : undefined
     return [
       '  {',
       `    name: ${JSON.stringify(name)},`,
@@ -181,6 +184,7 @@ export const serializeInstalledAddons = (
       ...(arranged
         ? [`    arrangedScreens: ${JSON.stringify(arranged)},`]
         : []),
+      ...(gateways ? [`    gateways: ${JSON.stringify(gateways)},`] : []),
       '  },',
     ].join('\n')
   })
@@ -201,10 +205,11 @@ export const serializeAddonRoles = (
 }
 
 /**
- * `#pikku/screens` for an addon: `definePlugin` typed against the addon's own
- * functions and the message keys of its `messages/en.json`, so a slot's
- * `from`, a thing's `source`, the variants a `copy` words and every message
- * key are checked by tsc. `messageKeys` is undefined when the addon has no
+ * `#pikku/screens` for a package, an addon or the main app: `definePlugin`
+ * typed against the package's own functions and the message keys of its
+ * `messages/en.json`, so a slot's `from`, a thing's `source`, the variants a
+ * `copy` words and every message key are checked by tsc. `messageKeys` is
+ * undefined when the package has no
  * catalog; keys are then any string, and the build's PKU358 still checks them.
  */
 export const serializePluginTypes = (
@@ -216,18 +221,18 @@ export const serializePluginTypes = (
       ? messageKeys.map((key) => `  | ${JSON.stringify(key)}`).join('\n')
       : '  string'
   return `/**
- * definePlugin, typed against this addon's functions and message keys.
+ * definePlugin, typed against this package's functions and message keys.
  */
 import { definePlugin as untypedDefinePlugin } from '@pikku/core/addon'
 import type { DefinePlugin } from '@pikku/core/addon'
 import type { RPCMap } from '${rpcMapImport}'
 
-/** Every message key of the addon's messages/en.json. */
+/** Every message key of the package's messages/en.json. */
 export type StudioMessageKey =
 ${keys}
 
 /**
- * Declares the screens and nav this addon brings to Pikku Studio, checked against its functions and message keys.
+ * Declares the screens, nav and gateway setups this package brings to Pikku Studio, checked against its functions and message keys.
  *
  * @example snippet: addonStudioScreens
  */

@@ -55,6 +55,8 @@ const (
 	StudioScreenAgentInvalid          Code = "PKU365"
 	StudioPackageFilesMissing         Code = "PKU366"
 	WiringNotTopLevel                 Code = "PKU367"
+	StudioPluginDuplicate             Code = "PKU371"
+	GatewaySetupMissing               Code = "PKU372"
 	DbColumnNameTypeContradiction     Code = "PKU480"
 	DbJsonColumnUntyped               Code = "PKU481"
 	DbFormatOnNonString               Code = "PKU482"

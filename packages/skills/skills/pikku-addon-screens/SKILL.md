@@ -65,6 +65,16 @@ See `assets/addon-template/src/screens.ts.tmpl`. Every field is read from the AS
 - `layout: 'bare'`: no host shell. `replaces: true`: take over a core screen (first-party addons only; the host enforces it).
 - Exactly one of `component: () => import('./screens/X.js')` (a literal lazy import) or `app` (see Heavy screens). Anything else is PKU345.
 
+## Gateway setup (`gateways`)
+
+An addon that ships a chat-app gateway adapter declares how Studio connects it in the same `definePlugin`, keyed by the
+`platform` of the `wireGateway`: `gateways: { slack: { title: 'slack_gateway__title', setup: [ ... ] } }`. Steps are
+`{ kind: 'keys', secret, text }`, `{ kind: 'address', text, values? }`, `{ kind: 'check', expect: 'verified' | 'message', text }`
+and `{ kind: 'link', text }` (a QR code, for a `listener`). `title` and `text` are message keys (PKU358 if missing); a provider's UI
+names (`values: { field: 'Request URL' }`) are interpolated, never translated. Never put setup in the adapter or gateway runtime code.
+The main app does the same in its own `src/studio.ts`, importing `definePlugin` from `#pikku/screens`. A `wireGateway` whose `platform`
+has no entry anywhere warns (PKU372) and fails under `--strict-meta`; a package with two `definePlugin` calls fails (PKU371).
+
 ## Calling the addon's functions
 
 Inside the screen use the Pikku client from `@pikku/react`; the RPC name is `<name in wireAddon>:<exported function name>`:

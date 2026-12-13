@@ -550,7 +550,7 @@ impl Loader<'_> {
         // A screen, an arranged screen, a thing or a widget is something Studio
         // can show.
         let has_screens = manifest.as_ref().is_some_and(|m| {
-            ["screens", "arrangedScreens", "things", "widgets"]
+            ["screens", "arrangedScreens", "things", "widgets", "gateways"]
                 .iter()
                 .any(|key| m.get(key).is_some_and(|s| matches!(s, OJson::Arr(a) if !a.is_empty())))
         });

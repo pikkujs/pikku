@@ -405,8 +405,9 @@ export type InspectorOptions = Partial<{
   /**
    * Fail the build on quality gates the runtime can live without: an agent tool
    * with no description (the runtime falls back to the tool's own name), and a
-   * `pikkuPermission` that never reads its data, which is otherwise a warning
-   * (PKU586). Off by default.
+   * `pikkuPermission` that never reads its data (PKU586), and a `wireGateway`
+   * whose `platform` no `definePlugin` sets up (PKU372); the last two are
+   * otherwise warnings. Off by default.
    */
   strictMeta: boolean
   /** The `models` table from pikku.config.json, alias -> `provider/model`. */
@@ -761,6 +762,24 @@ export type StudioArrangedScreenMeta = {
   poll?: number | { fast: number; slow: number }
 }
 
+/** One step of a gateway's setup, read statically. */
+export type StudioGatewayStepMeta = {
+  text: string
+  values?: Record<string, string>
+} & (
+  | { kind: 'keys'; secret: string }
+  | { kind: 'address' }
+  | { kind: 'check'; expect: 'verified' | 'message' }
+  | { kind: 'link' }
+)
+
+/** How Studio sets up the gateways of one `platform`, read statically. */
+export type StudioGatewayMeta = {
+  platform: string
+  title: string
+  setup: StudioGatewayStepMeta[]
+}
+
 export type StudioMeta = {
   title: string
   /** The source file whose `definePlugin` call declared this manifest. */
@@ -770,6 +789,8 @@ export type StudioMeta = {
   widgets?: StudioWidgetMeta[]
   things?: StudioThingMeta[]
   arrangedScreens?: StudioArrangedScreenMeta[]
+  /** The gateway setups, in declaration order; absent when `definePlugin` declares none. */
+  gateways?: StudioGatewayMeta[]
   /**
    * The addon's role: every scope its own functions require, derived by
    * `pikku all` and never declared. Absent from the raw `definePlugin` read.

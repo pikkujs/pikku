@@ -2754,6 +2754,18 @@
         "@types/node": "^26",
       },
     },
+    "verifiers/gateway-setup": {
+      "name": "@pikku/verifiers-gateway-setup",
+      "version": "1.0.0",
+      "dependencies": {
+        "@pikku/core": "workspace:*",
+      },
+      "devDependencies": {
+        "@pikku/cli": "workspace:*",
+        "@standard-schema/spec": "^1.1.0",
+        "@types/node": "^26",
+      },
+    },
     "verifiers/guard": {
       "name": "@pikku/verifiers-guard",
       "dependencies": {
@@ -4485,6 +4497,8 @@
     "@pikku/verifiers-functions": ["@pikku/verifiers-functions@workspace:verifiers/functions"],
 
     "@pikku/verifiers-gateway": ["@pikku/verifiers-gateway@workspace:verifiers/gateway"],
+
+    "@pikku/verifiers-gateway-setup": ["@pikku/verifiers-gateway-setup@workspace:verifiers/gateway-setup"],
 
     "@pikku/verifiers-guard": ["@pikku/verifiers-guard@workspace:verifiers/guard"],
 
