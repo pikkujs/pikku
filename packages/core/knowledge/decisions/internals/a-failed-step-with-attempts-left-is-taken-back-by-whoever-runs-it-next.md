@@ -38,3 +38,8 @@ creates a fresh attempt to fence delayed workers and increases the stored
 retry limit by one to preserve the remaining business retries. A missing
 dependency inside an already executing function does not qualify. Repeating
 that function could repeat an effect it committed before the nested call.
+
+A run-level suspension can belong to a parallel sibling. Only a lookup
+failure for the dispatched target gets the step-level `RPC_NOT_FOUND`
+marker. A stored error without that evidence remains subject to its retry
+limit, even on a suspended run.

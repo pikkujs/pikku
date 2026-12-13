@@ -316,6 +316,7 @@ impl<E: ExprEnv> ExprCompiler<'_, E> {
             let prop = n.name().unwrap().text();
             let wire = strip(obj);
             if !optional && ast::is_identifier(wire) && !self.is_local(wire.text()) && self.env.wire_read(wire, prop) {
+                self.env.consume(wire);
                 return Ok(Js::Arr(vec![Js::from(KIND_WIRE), Js::from(prop)]));
             }
             (Js::from(prop), true, optional)

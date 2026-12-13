@@ -955,9 +955,9 @@ class Emitter {
     this.usesCancel = true
     const args = node.cancelArgs
       ? node.cancelArgs.map((arg: unknown) => this.expr(arg))
-      : node.reason === undefined
-        ? []
-        : ['workflow.runId', this.printLiteral(node.reason)]
+      : [this.expr(['wire', 'runId'])]
+    if (!node.cancelArgs && node.reason !== undefined)
+      args.push(this.printLiteral(node.reason))
     return `throw new WorkflowCancelledException(${args.join(', ')})`
   }
 

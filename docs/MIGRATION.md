@@ -62,6 +62,15 @@ Keep the versions referenced by in-flight runs deployed. If a workflow needs
 Restore `charge@v1` and resume the same run. The missing lookup preserves its
 retry budget, including steps with `retries: 0`.
 
+Custom workflow stores must persist the optional third argument to
+`createRetryAttemptImpl(stepId, status, retries?)` when supplied and return it
+as `StepState.retries`. Otherwise the lookup can consume a business retry.
+Keep the existing limit when the argument is omitted. Preserve the step's
+`rpcName`, `error.name` and `error.code` on reads so recovery can distinguish
+a missing target from a failure inside a sibling step. Runs suspended before
+this step-level marker was recorded keep their existing retry limits. Check
+those runs before upgrading, especially steps with no retries left.
+
 ### Workflow replay and approval deadlines
 
 A queued step keeps its saved result if the orchestrator wake fails. A parallel step finishing during retry backoff no longer ends the run early. Cancelling a run skips queued forward work that has yet to start. Work already in progress can still finish, so keep side effects idempotent.

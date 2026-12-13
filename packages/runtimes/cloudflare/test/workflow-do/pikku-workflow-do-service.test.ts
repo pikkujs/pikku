@@ -1,12 +1,14 @@
 import { describe, test, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
 
+import { pikkuState } from '@pikku/core/state'
 import { PikkuWorkflowDoService } from '../../src/workflow-do/pikku-workflow-do-service.js'
 import type {
   PikkuWorkflowDoEnv,
   PikkuDoStepDispatch,
 } from '../../src/workflow-do/pikku-workflow-do-service.js'
 import type { DoPendingAlarm } from '../../src/workflow-do/do-storage-types.js'
+import { PikkuWorkflowDoClient } from '../../src/workflow-do/pikku-workflow-do-client.js'
 import { PikkuStepWorker } from '../../src/workflow-do/pikku-step-worker.js'
 import { PikkuWorkflowDO } from '../../src/workflow-do/pikku-workflow-do.js'
 
@@ -182,7 +184,13 @@ describe('PikkuWorkflowDoService — step lifecycle', () => {
   })
 
   const runWorker = async (execute: () => unknown) => {
-    const step = await service.insertStepState(RUN_ID, 'step1', 'rpc.fn', {})
+    const step = await service.insertStepState(
+      RUN_ID,
+      'step1',
+      'rpc.fn',
+      {},
+      { retries: 0 }
+    )
     class Host extends PikkuWorkflowDO {
       protected createService() {
         return service
@@ -198,7 +206,13 @@ describe('PikkuWorkflowDoService — step lifecycle', () => {
     }
     const host = new Host({ id: RUN_ID } as never, env)
     const worker = new Worker({
-      WORKFLOW_DO: { idFromName: () => RUN_ID, get: () => host } as never,
+      WORKFLOW_DO: {
+        idFromString: (id: string) => {
+          assert.equal(id, RUN_ID)
+          return id
+        },
+        get: () => host,
+      } as never,
     })
     await worker.run({
       runId: RUN_ID,
@@ -208,7 +222,7 @@ describe('PikkuWorkflowDoService — step lifecycle', () => {
     })
   }
 
-  test('a missing worker target suspends without scheduling another wake', async () => {
+  test('a missing worker target waits for the client to resume the same run', async () => {
     const { RPCNotFoundError } = await import('@pikku/core/rpc')
     await runWorker(() => {
       throw new RPCNotFoundError('rpc.fn')
@@ -216,6 +230,55 @@ describe('PikkuWorkflowDoService — step lifecycle', () => {
     const run = await service.getRun(RUN_ID)
     assert.equal(run?.status, 'suspended')
     assert.equal(run?.error?.code, 'RPC_NOT_FOUND')
+    assert.equal(await service.consumePendingAlarm(), null)
+    const step = await service.getStepState(RUN_ID, 'step1')
+    assert.equal(step.rpcName, 'rpc.fn')
+    assert.equal(step.error?.code, 'RPC_NOT_FOUND')
+    class Host extends PikkuWorkflowDO {
+      protected createService() {
+        return service
+      }
+      protected getRPCService() {
+        return {
+          rpcWithWire: async (target: string) => {
+            assert.equal(target, 'rpc.fn')
+            return 'restored'
+          },
+        }
+      }
+    }
+    const host = new Host({ id: RUN_ID } as never, env)
+    const client = new PikkuWorkflowDoClient({
+      idFromString: (id: string) => id,
+      get: (id: string) => {
+        assert.equal(id, RUN_ID)
+        return host
+      },
+    } as never)
+    const meta = pikkuState(null, 'workflows', 'meta')
+    const previous = meta.wf
+    try {
+      meta.wf = {
+        name: 'wf',
+        pikkuFuncId: 'wf',
+        source: 'graph',
+        auth: false,
+        graphHash: 'h',
+        entryNodeIds: ['step1'],
+        nodes: { step1: { nodeId: 'step1', rpcName: 'rpc.fn', retries: 0 } },
+      }
+      await client.resumeWorkflow(RUN_ID)
+      await host.alarm()
+      assert.equal((await service.getRun(RUN_ID))?.status, 'completed')
+      assert.equal(
+        (await service.getStepState(RUN_ID, 'step1')).result,
+        'restored'
+      )
+    } finally {
+      if (previous) meta.wf = previous
+      else delete meta.wf
+    }
+    await client.resumeWorkflow(RUN_ID)
     assert.equal(await service.consumePendingAlarm(), null)
   })
 

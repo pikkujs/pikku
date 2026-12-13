@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 
 import { InMemoryWorkflowService } from '../../../src/wirings/workflow/in-memory-workflow-service.js'
 import { QueuedWorkflowHarness } from '../../support/queued-workflow-harness.js'
+import { pikkuState } from '../../../src/pikku-state.js'
 import { RPCNotFoundError } from '../../../src/wirings/rpc/rpc-runner.js'
 
 let h: QueuedWorkflowHarness
@@ -241,3 +242,31 @@ for (const queued of [true, false]) {
     assert.deepEqual(h.log, ['do:prepare', 'do:charge@v1', 'do:charge@v1'])
   })
 }
+
+test('resuming a missing target leaves its exhausted sibling alone', async () => {
+  h.register('reserve', {
+    queued: false,
+    forward: () => {
+      throw new RPCNotFoundError('reserve')
+    },
+  })
+  h.register('charge', {
+    queued: false,
+    forward: () => {
+      throw new RPCNotFoundError('receipt')
+    },
+  })
+  h.defineGraph('parallel', 'reserve', { reserve: {}, charge: {} })
+  pikkuState(null, 'workflows', 'meta').parallel!.entryNodeIds = [
+    'reserve',
+    'charge',
+  ]
+  const id = await h.start('parallel', {}, { type: 'test' }, { inline: true })
+  assert.equal((await h.run(id)).status, 'suspended')
+  h.register('reserve', { queued: false, ...h.ok() })
+  await h.ws.resumeWorkflow(id)
+  await h.pump()
+  assert.equal(h.log.filter((call) => call === 'do:charge').length, 1)
+  assert.equal((await h.ws.getStepState(id, 'reserve')).status, 'succeeded')
+  assert.equal((await h.run(id)).status, 'failed')
+})

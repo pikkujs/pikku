@@ -31,7 +31,6 @@ import type { WorkflowService } from '../../services/workflow-service.js'
 import type { VirtualUserClients } from '../../services/virtual-users-service.js'
 import { isExpectedError } from '../../errors/error-handler.js'
 import { PikkuMissingMetaError } from '../../errors/errors.js'
-import { RPCNotFoundError } from '../rpc/rpc-runner.js'
 import type { PikkuRPC } from '../rpc/rpc-types.js'
 import { approvalDeciderFrom } from './workflow-approval-policy.js'
 import {
@@ -116,6 +115,7 @@ import { composeRunExtensions } from './workflow-run-extensions.js'
 import { runInlineRetryLoop } from './workflow-step-retry.js'
 import {
   invokeStepRpc,
+  missingStepTarget,
   runInlineStepAttempt,
   executeQueuedStep,
   type InternalStepRequest,
@@ -1499,7 +1499,8 @@ export abstract class PikkuWorkflowService implements WorkflowService {
 
     if (
       stepState.status === 'failed' &&
-      stepState.error?.name === 'RPCNotFoundError'
+      stepState.error?.name === 'RPCNotFoundError' &&
+      stepState.error.code === 'RPC_NOT_FOUND'
     ) {
       const run = await this.getRun(runId)
       if (
@@ -1590,8 +1591,9 @@ export abstract class PikkuWorkflowService implements WorkflowService {
         )
       },
       async (error, attempt) => {
-        if (error instanceof RPCNotFoundError && error.rpcName === rpcName) {
-          await this.setStepError(attempt.stepId, error)
+        const missing = missingStepTarget(error, rpcName)
+        if (missing) {
+          await this.setStepError(attempt.stepId, missing)
           throw new WorkflowSuspendedException(
             runId,
             `RPC '${rpcName}' not found. Deploy the missing function and resume.`,

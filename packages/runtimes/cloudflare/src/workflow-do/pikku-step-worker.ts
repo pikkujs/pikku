@@ -36,7 +36,7 @@ export class PikkuStepWorker<
 
   async run(dispatch: PikkuDoStepDispatch): Promise<void> {
     const stub = this.env.WORKFLOW_DO.get(
-      this.env.WORKFLOW_DO.idFromName(dispatch.runId)
+      this.env.WORKFLOW_DO.idFromString(dispatch.runId)
     ) as unknown as Pick<
       PikkuWorkflowDO,
       'recordStepResult' | 'recordStepError'

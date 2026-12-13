@@ -222,6 +222,9 @@ func (c *exprCompiler) member(n *ast.Node) any {
 		pa := n.AsPropertyAccessExpression()
 		obj, key, static, optional = n.Expression(), n.Name().Text(), true, pa.QuestionDotToken != nil
 		if wire := specStrip(obj); !optional && ast.IsIdentifier(wire) && !c.isLocal(wire.Text()) && c.env.wireRead(wire, n.Name().Text()) {
+			if env, ok := c.env.(dslExprEnv); ok {
+				env.c.consumed[wire] = true
+			}
 			return []any{exprKindWire, n.Name().Text()}
 		}
 	} else {
