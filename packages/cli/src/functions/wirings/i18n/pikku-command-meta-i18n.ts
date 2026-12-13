@@ -8,8 +8,11 @@ import {
   canonicalLocale,
   checkMetaOverrides,
   metaOverridePathToString,
-} from '@pikku/core/i18n'
-import type { MetaOverrideEnglish, MetaOverrideFinding } from '@pikku/core/i18n'
+} from '@pikku/core/internal/meta'
+import type {
+  MetaOverrideEnglish,
+  MetaOverrideFinding,
+} from '@pikku/core/internal/meta'
 import { LocalMetaService } from '@pikku/core/services/local-meta'
 import { ErrorCode } from '@pikku/inspector'
 import { pikkuSessionlessFunc } from '#pikku/function'
