@@ -439,6 +439,7 @@ jobs:
             collections,
             emails,
             meta-i18n,
+            runtime-status,
           ]
     steps:
       - uses: actions/checkout@v7

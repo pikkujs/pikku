@@ -5,6 +5,7 @@ import {
   createListenerMessageHandler,
   resolveGatewayAdapter,
 } from './gateway-runner.js'
+import { runtimeStatusFor } from '../../services/runtime-status-recorder.js'
 
 // knowledge: decisions/internals/local-trigger-and-gateway-services-assume-a-single-process.md
 /**
@@ -51,5 +52,10 @@ export class LocalGatewayService implements GatewayService {
       }
     }
     this.activeAdapters.clear()
+    try {
+      await runtimeStatusFor(getSingletonServices())?.flush()
+    } catch {
+      // The services may already be gone during shutdown.
+    }
   }
 }

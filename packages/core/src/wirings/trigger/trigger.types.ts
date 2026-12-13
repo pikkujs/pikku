@@ -35,6 +35,19 @@ export type TriggerSourceMeta = Record<
 >
 
 /**
+ * What the inspector saw that the runtime meta leaves out, written beside the
+ * trigger meta for tools to read: the triggers wired with `disabled`, and every
+ * `wireTriggerSource` by name, including those whose function is not a named
+ * one and so have no {@link TriggerSourceMeta} entry. Names are sorted.
+ */
+export type TriggerDeclarationsMeta = {
+  /** The name of every `wireTrigger` declared with `disabled`. */
+  disabledTriggers: string[]
+  /** The name of every `wireTriggerSource`, named function or not. */
+  listenerSources: string[]
+}
+
+/**
  * A trigger source's body: subscribes using `input`, calls `wire.trigger.invoke`
  * each time the event happens, and resolves to the function that unsubscribes.
  */

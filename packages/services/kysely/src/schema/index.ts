@@ -18,6 +18,7 @@ import { deploymentSchema } from './deployment.schema.js'
 import { scopeSchema } from './scope.schema.js'
 import { flagSchema } from './flag.schema.js'
 import { triggerSourceSchema } from './trigger-source.schema.js'
+import { runtimeStatusSchema } from './runtime-status.schema.js'
 import { incomingWebhookSchema } from './incoming-webhook.schema.js'
 import { keySchema } from './key.schema.js'
 import { leaseSchema } from './lease.schema.js'
@@ -121,6 +122,7 @@ export const pikkuSchemas: PikkuSchema[] = [
   scopeSchema,
   flagSchema,
   triggerSourceSchema,
+  runtimeStatusSchema,
   leaseSchema,
   rateLimitSchema,
   cacheSchema,
@@ -145,6 +147,7 @@ export { leaseSchema } from './lease.schema.js'
 export { rateLimitSchema } from './rate-limit.schema.js'
 export { cacheSchema } from './cache.schema.js'
 export { triggerSourceSchema } from './trigger-source.schema.js'
+export { runtimeStatusSchema } from './runtime-status.schema.js'
 export { incomingWebhookSchema } from './incoming-webhook.schema.js'
 export { scopeSchema } from './scope.schema.js'
 export { secretSchema } from './secret.schema.js'
