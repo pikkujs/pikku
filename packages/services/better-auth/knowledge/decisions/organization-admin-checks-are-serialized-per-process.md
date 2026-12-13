@@ -18,12 +18,14 @@ pending invitation, last team, team size.
   adds and removals, invitations, team deletion and organization deletion run
   their check and their write in `serially('org:<id>')`. Two requests for the
   same organization in one process cannot interleave.
-- **Hooks and mail run outside that queue.** `beforeAddMember`,
-  `beforeRemoveMember`, `beforeDeleteTeam`, the after-hooks and
-  `sendInvitationEmail` are host code that may call back into the same
-  organization. Inside the queue such a call would wait on itself. The checks
-  that matter are made, or made again, inside the queue after a before-hook
-  returns.
+- **Host callbacks run outside that queue.** The organization hooks,
+  `sendInvitationEmail`, `membershipLimit`, `maximumMembersPerTeam` and
+  better-auth's session hooks are host code that may call back into the same
+  organization. Inside the queue such a call would wait on itself. Their
+  results are worked out first; inside the queue the organization is read
+  again (an add behind a deletion is a 404), its own member limit is read
+  again (the limit setter is queued too), and a removal is refused if the
+  membership row it approved was replaced meanwhile.
 - **A before-hook refusal is the error. An after-hook failure is logged.** By
   the time an after-hook runs the change is saved. Failing the call would tell
   the caller it did not happen, and a retry would meet the saved change as a
@@ -35,19 +37,30 @@ pending invitation, last team, team size.
 - **A failed check after a write undoes the write.** When the read that
   follows an insert (the race check for adds and invitations) itself fails,
   the inserted row is deleted before the error goes on, so a retry does not
-  meet its own half-finished attempt.
+  meet its own half-finished attempt. If that delete fails too, the row is
+  logged by id and stays: it is a real member or pending invitation, which
+  `removeOrganizationMember` or `cancelInvitation` undoes.
 - **Cascades without real transactions can be finished by a retry.**
   better-auth gives every adapter a `transaction()`. With its `transaction`
   config off, that only runs the callback, with no rollback.
   `hasRealTransactions` reads `adapter.options.adapterConfig.transaction` to
   tell. Without real transactions, every cascade deletes the row the call is
   about last: the organization, the member, the team. A failure part way
-  leaves that row, and running the same call again finishes the job.
-- **Sessions in secondary storage are cleared too.** better-auth reads a
-  session from `secondaryStorage` before the database. Deleting an
-  organization or team also updates, through `internalAdapter.updateSession`,
-  each member's stored session that points at it. The bulk database update is
-  kept for database sessions.
+  leaves that row, and running the same call again finishes the job. Member
+  removal then recounts every team of the organization, since a retry no
+  longer sees which memberships the failed attempt removed.
+- **Sessions in secondary storage are cleared too, first.** better-auth reads
+  a session from `secondaryStorage` before the database. Removing a member,
+  deleting a team or deleting an organization clears, through
+  `internalAdapter.updateSession`, the stored sessions that point at it:
+  members' sessions, plus database session rows naming it (former members).
+  This runs before anything is deleted, so a failed write or a session hook
+  that refuses (`updateSession` returning null) stops the call with nothing
+  deleted, and the same call can be run again. Each session is read again just
+  before its write and only an id it still holds is cleared. That narrows, but
+  does not close, the race with a set-active call: `secondaryStorage` has only
+  get and set, no conditional write. The bulk database update is kept for
+  database sessions.
 
 ## What does not hold, and why
 

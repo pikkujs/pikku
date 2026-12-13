@@ -706,4 +706,23 @@ export const a = pikkuBetterAuth(async () => betterAuth({
     assert.ok(!back.source.includes('organizationMemberLimit'))
     parses(back.source)
   })
+
+  test('a quote or semicolon in a comment inside an import does not hide it', () => {
+    const source = `import {
+  organizationMemberLimit, // organization's membership cap; see docs
+  pikkuBan,
+} from '@pikku/better-auth'
+export const a = pikkuBetterAuth(async () => betterAuth({
+  plugins: [
+    organization({}),
+    pikkuBan(),
+  ],
+}))
+`
+    const r = ok(
+      setAuthOptions(source, { plugin: 'organization' }, { membershipLimit: 5 })
+    )
+    assert.equal((r.source.match(/import /g) ?? []).length, 1, r.source)
+    parses(r.source)
+  })
 })

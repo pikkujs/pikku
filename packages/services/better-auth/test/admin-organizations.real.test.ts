@@ -504,4 +504,71 @@ describe('races, hooks and rollback on a real better-auth', () => {
     await deleteAuthOrganization(real.auth, organizationId)
     assert.equal(stored().activeOrganizationId ?? null, null)
   })
+
+  const withStorage = async (extra: Record<string, any> = {}) => {
+    const store = new Map<string, string>()
+    const secondaryStorage = {
+      get: async (key: string) => store.get(key) ?? null,
+      set: async (key: string, value: string) => void store.set(key, value),
+      delete: async (key: string) => void store.delete(key),
+    }
+    const real = await realAuth({
+      teams: true,
+      org: { teams: { enabled: true, allowRemovingAllTeams: true } },
+      extra: { secondaryStorage, ...extra },
+    })
+    const pia = await real.makeUser('pia')
+    const dario = await real.makeUser('dario')
+    const organizationId = await createAuthOrganization(real.auth, {
+      name: 'Org',
+      slug: 'org',
+      ownerId: pia.id,
+    })
+    await addAuthOrganizationMember(real.auth, {
+      organizationId,
+      userId: dario.id,
+      role: 'member',
+    })
+    const sessionOf = async (userId: string) => {
+      const session = await real.ctx.internalAdapter.createSession(userId)
+      await real.ctx.internalAdapter.updateSession(session.token, {
+        activeOrganizationId: organizationId,
+      })
+      return () => JSON.parse(store.get(session.token)!).session
+    }
+    return { real, pia, dario, organizationId, sessionOf }
+  }
+
+  test('removing someone clears their stored session pointing at the organization', async () => {
+    const { real, dario, pia, organizationId, sessionOf } = await withStorage()
+    const darios = await sessionOf(dario.id)
+    const pias = await sessionOf(pia.id)
+    await removeAuthOrganizationMember(real.auth, {
+      organizationId,
+      userId: dario.id,
+    })
+    assert.equal(darios().activeOrganizationId ?? null, null)
+    assert.equal(pias().activeOrganizationId, organizationId)
+  })
+
+  test('a session hook that refuses the clear stops the deletion before anything is deleted', async () => {
+    let refuse = false
+    const { real, pia, organizationId, sessionOf } = await withStorage({
+      databaseHooks: {
+        session: {
+          update: { before: async () => (refuse ? false : undefined) },
+        },
+      },
+    })
+    await sessionOf(pia.id)
+    refuse = true
+    await assert.rejects(
+      deleteAuthOrganization(real.auth, organizationId),
+      (e) => name(e) === 'ConflictError'
+    )
+    assert.equal(real.db.organization.length, 1)
+    refuse = false
+    await deleteAuthOrganization(real.auth, organizationId)
+    assert.equal(real.db.organization.length, 0)
+  })
 })

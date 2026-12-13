@@ -162,6 +162,41 @@ export const effectiveMemberLimit = async (
   return BETTER_AUTH_MEMBER_LIMIT
 }
 
+/**
+ * The host's part of an organization's limit, worked out before the
+ * organization's queue because it may call the host's `membershipLimit`
+ * callback. Undefined when the organization has its own limit, which is read
+ * again inside the queue by {@link limitNow}.
+ */
+const hostMemberLimit = async (
+  ctx: any,
+  organization: any,
+  user?: unknown
+): Promise<number | undefined> =>
+  readOrganizationMemberLimit(organization.metadata) !== null
+    ? undefined
+    : effectiveMemberLimit(ctx, organization, { enforce: true, user })
+
+/**
+ * Inside the queue: the organization as it is now, and its limit now. Its own
+ * limit is read fresh; otherwise the host's, worked out before the queue.
+ */
+const limitNow = async (
+  ctx: any,
+  organizationId: string,
+  hostLimit: number | undefined
+) => {
+  const organization = await requireOrganization(ctx, organizationId)
+  const own = readOrganizationMemberLimit(organization.metadata)
+  if (own !== null) return { organization, limit: own }
+  if (hostLimit === undefined) {
+    throw new ConflictError(
+      "The organization's member limit changed while this was waiting; try again"
+    )
+  }
+  return { organization, limit: hostLimit }
+}
+
 /** The limit organizations without their own get, if the plugin was configured with one. */
 export const defaultMemberLimit = (ctx: any): number => {
   const configured = orgOptions(ctx).membershipLimit
@@ -279,8 +314,21 @@ export const removeAuthOrganizationMember = async (
   // Hooks run outside the organization's queue: one that calls back into
   // this organization would otherwise wait on itself.
   await runHook(base, 'beforeRemoveMember', hookData)
+  await clearStoredSessions(
+    base,
+    await sessionsPointingAt(base, [userId], {
+      organizationId,
+      teamIds: await teamIdsOf(base, organizationId),
+      formerMembers: false,
+    })
+  )
   await serially(`org:${organizationId}`, async () => {
     const current = await findMember(base, organizationId, userId)
+    if (current.id !== member.id) {
+      throw new ConflictError(
+        'That membership changed while this was waiting; try again'
+      )
+    }
     await lastOwnerGuard(base, organizationId, current)
     await removeMemberRows(base, organizationId, userId, current.id)
   })
@@ -305,7 +353,9 @@ const removeMemberRows = (
           { field: 'teamId', value: team.id },
           { field: 'userId', value: userId },
         ])
-        if (removed) {
+        // Without a real transaction a retry finds the memberships gone, so
+        // every count is brought up to date rather than only the changed ones.
+        if (removed || !hasRealTransactions(base)) {
           await ctx.adapter.deleteMany({
             model: 'teamMember',
             where: [
@@ -380,17 +430,27 @@ export const inviteToAuthOrganization = async (
   if (teamId) {
     requireTeams(ctx)
   }
+  // The host's limit callbacks run before the organization's queue: one that
+  // calls back into this organization would otherwise wait on itself.
+  const hostLimit = await hostMemberLimit(
+    ctx,
+    await requireOrganization(ctx, organizationId)
+  )
+  const maximum = teamId
+    ? await teamMaximum(ctx, teamId, organizationId)
+    : undefined
   const { invitation, organization } = await serially(
     `org:${organizationId}`,
     async () => {
-      const organization = await requireOrganization(ctx, organizationId)
+      const { organization, limit } = await limitNow(
+        ctx,
+        organizationId,
+        hostLimit
+      )
       const normalized = email.trim().toLowerCase()
       const members = await count(ctx, 'member', [
         { field: 'organizationId', value: organizationId },
       ])
-      const limit = await effectiveMemberLimit(ctx, organization, {
-        enforce: true,
-      })
       if (members >= limit) {
         throw new ConflictError(
           `${organization.name} is full: it already has ${members} of ${limit} members`
@@ -421,7 +481,6 @@ export const inviteToAuthOrganization = async (
         if (!team || team.organizationId !== organizationId) {
           throw new BadRequestError('That team is not in this organization')
         }
-        const maximum = await teamMaximum(ctx, teamId, organizationId)
         if (
           typeof maximum === 'number' &&
           (await count(ctx, 'teamMember', [
@@ -482,26 +541,32 @@ export const inviteToAuthOrganization = async (
   return { invitationId: invitation.id, emailSent }
 }
 
-/** The member an invitation is sent from: the oldest owner, else the oldest member. */
+/**
+ * The member an invitation is sent from: the oldest owner, else the oldest
+ * member. Paged by id, which is unique, so ties on `createdAt` cannot make a
+ * page skip or repeat a row; the oldest is tracked through the scan.
+ */
 const inviterOf = async (ctx: any, organizationId: string) => {
   const owner = organizationOwnerRole(ctx)
-  let first: any
-  for await (const row of rowsOf(
-    ctx,
-    'member',
-    [{ field: 'organizationId', value: organizationId }],
-    { field: 'createdAt', direction: 'asc' }
-  )) {
-    if (hasRole(row, owner)) return row
-    first ??= row
+  const older = (a: any, b: any) => !b || oldestFirst([a, b])[0] === a
+  let oldestOwner: any
+  let oldest: any
+  for await (const row of rowsOf(ctx, 'member', [
+    { field: 'organizationId', value: organizationId },
+  ])) {
+    if (older(row, oldest)) oldest = row
+    if (hasRole(row, owner) && older(row, oldestOwner)) oldestOwner = row
   }
-  return first
+  return oldestOwner ?? oldest
 }
 
 /**
  * Runs the check that follows a write. If the check itself fails, the row it
  * was checking is taken out again before the error goes on, so a retry does
- * not meet its own half-finished attempt as a conflict.
+ * not meet its own half-finished attempt as a conflict. If taking it out fails
+ * too, that is logged with the row's id (it is a real member or a pending
+ * invitation, which removeOrganizationMember or cancelInvitation can undo) and
+ * the check's error still goes on.
  */
 const undoIfThrows = async <T>(
   ctx: any,
@@ -512,9 +577,14 @@ const undoIfThrows = async <T>(
   try {
     return await check()
   } catch (error) {
-    await Promise.resolve(
-      ctx.adapter.delete({ model, where: [{ field: 'id', value: id }] })
-    ).catch(() => undefined)
+    try {
+      await ctx.adapter.delete({ model, where: [{ field: 'id', value: id }] })
+    } catch (undoError) {
+      ;(ctx.logger ?? console).error(
+        `The ${model} ${id} was written but its check failed, and removing it failed too; it stays until removed by hand`,
+        undoError
+      )
+    }
     throw error
   }
 }
@@ -581,6 +651,16 @@ export const setAuthOrganizationMemberLimit = async (
   if (limit !== null && (!Number.isInteger(limit) || limit < 1)) {
     throw new BadRequestError('The limit must be a whole number of at least 1')
   }
+  await serially(`org:${organizationId}`, () =>
+    writeMemberLimit(ctx, organizationId, limit)
+  )
+}
+
+const writeMemberLimit = async (
+  ctx: any,
+  organizationId: string,
+  limit: number | null
+) => {
   const organization = await requireOrganization(ctx, organizationId)
   let metadata: Record<string, unknown> = {}
   try {
@@ -731,47 +811,102 @@ const clearActive = async (
   })
 }
 
-type StoredSessionUpdate = { token: string; update: Record<string, null> }
+type SessionPointer = {
+  token: string
+  expected: { activeOrganizationId?: string; activeTeamId?: string }
+}
 
 /**
- * Sessions of these people that point at the organization or its teams, when
- * better-auth keeps sessions in secondary storage: it reads them from there
- * before the database, so the bulk update in clearActive does not reach them.
- * Collected before the cascade, while a database-backed listing still shows
- * the ids, and written by {@link clearStoredSessions} once it has committed.
+ * Sessions that point at the organization or its teams, when better-auth
+ * keeps sessions in secondary storage: it reads them from there before the
+ * database, so the bulk update in clearActive does not reach them. Found
+ * through the people's own session lists and, unless `formerMembers` is
+ * false, through database session rows that still name the organization or
+ * team, which covers someone who left earlier. (A former member's session kept
+ * only in secondary storage is cleared when they are removed.)
  */
-const storedSessionsPointingAt = async (
+const sessionsPointingAt = async (
   ctx: any,
   userIds: string[],
-  { organizationId, teamIds }: { organizationId?: string; teamIds: string[] }
-): Promise<StoredSessionUpdate[]> => {
+  {
+    organizationId,
+    teamIds,
+    formerMembers = true,
+  }: { organizationId?: string; teamIds: string[]; formerMembers?: boolean }
+): Promise<SessionPointer[]> => {
   if (!ctx.options?.secondaryStorage) return []
-  const updates: StoredSessionUpdate[] = []
+  const found = new Map<string, any>()
   for (const userId of new Set(userIds)) {
     for (const session of await ctx.internalAdapter.listSessions(userId)) {
-      const update: Record<string, null> = {}
-      if (organizationId && session.activeOrganizationId === organizationId) {
-        update.activeOrganizationId = null
-      }
-      if (session.activeTeamId && teamIds.includes(session.activeTeamId)) {
-        update.activeTeamId = null
-      }
-      if (Object.keys(update).length) {
-        updates.push({ token: session.token, update })
-      }
+      found.set(session.token, session)
     }
   }
-  return updates
+  const sessionFields = ctx.tables?.session?.fields ?? {}
+  const lookups: Array<[string, string]> = !formerMembers
+    ? []
+    : [
+        ...(organizationId && sessionFields.activeOrganizationId
+          ? [['activeOrganizationId', organizationId] as [string, string]]
+          : []),
+        ...(sessionFields.activeTeamId
+          ? teamIds.map((id) => ['activeTeamId', id] as [string, string])
+          : []),
+      ]
+  for (const [field, value] of lookups) {
+    for await (const row of rowsOf(ctx, 'session', [{ field, value }])) {
+      found.set(row.token, row)
+    }
+  }
+  const pointers: SessionPointer[] = []
+  for (const session of found.values()) {
+    const expected: SessionPointer['expected'] = {}
+    if (organizationId && session.activeOrganizationId === organizationId) {
+      expected.activeOrganizationId = organizationId
+    }
+    if (session.activeTeamId && teamIds.includes(session.activeTeamId)) {
+      expected.activeTeamId = session.activeTeamId
+    }
+    if (Object.keys(expected).length) {
+      pointers.push({ token: session.token, expected })
+    }
+  }
+  return pointers
 }
 
-const clearStoredSessions = async (
-  ctx: any,
-  updates: StoredSessionUpdate[]
-) => {
-  for (const { token, update } of updates) {
-    await ctx.internalAdapter.updateSession(token, update)
+/**
+ * Clears the active ids these sessions still point at. Run before the
+ * deletion, outside the organization's queue (better-auth's session hooks are
+ * host code): if a write fails, or a host hook refuses it, nothing has been
+ * deleted yet and the same call can be run again. Each session is read again
+ * first and only the ids it still holds are cleared, so one that has since
+ * switched to another organization keeps it. secondaryStorage offers only get
+ * and set, so this narrows that race rather than closing it.
+ */
+const clearStoredSessions = async (ctx: any, pointers: SessionPointer[]) => {
+  for (const { token, expected } of pointers) {
+    const current = (await ctx.internalAdapter.findSession(token))?.session
+    if (!current) continue // ended or expired: nothing points anywhere
+    const update: Record<string, null> = {}
+    for (const [field, id] of Object.entries(expected)) {
+      if (current[field] === id) update[field] = null
+    }
+    if (!Object.keys(update).length) continue
+    if (!(await ctx.internalAdapter.updateSession(token, update))) {
+      throw new ConflictError(
+        `Session ${current.id} could not be cleared (a session hook refused the update), so nothing was deleted`
+      )
+    }
   }
 }
+
+const teamIdsOf = async (ctx: any, organizationId: string) =>
+  teamsOn(ctx)
+    ? (
+        await everyRow(ctx, 'team', [
+          { field: 'organizationId', value: organizationId },
+        ])
+      ).map((t: any) => t.id as string)
+    : []
 
 const memberUserIds = async (ctx: any, organizationId: string) =>
   (
@@ -937,20 +1072,16 @@ export const deleteAuthOrganization = async (
       'This app does not allow organizations to be deleted'
     )
   }
-  const stored = await serially(`org:${organizationId}`, async () => {
+  await requireOrganization(base, organizationId)
+  await clearStoredSessions(
+    base,
+    await sessionsPointingAt(base, await memberUserIds(base, organizationId), {
+      organizationId,
+      teamIds: await teamIdsOf(base, organizationId),
+    })
+  )
+  await serially(`org:${organizationId}`, async () => {
     await requireOrganization(base, organizationId)
-    const teamIds = teamsOn(base)
-      ? (
-          await everyRow(base, 'team', [
-            { field: 'organizationId', value: organizationId },
-          ])
-        ).map((t: any) => t.id as string)
-      : []
-    const stored = await storedSessionsPointingAt(
-      base,
-      await memberUserIds(base, organizationId),
-      { organizationId, teamIds }
-    )
     await inTransaction(base, async (ctx) => {
       if (teamsOn(ctx)) {
         const teams = await everyRow(ctx, 'team', [
@@ -988,9 +1119,7 @@ export const deleteAuthOrganization = async (
         where: [{ field: 'id', value: organizationId }],
       })
     })
-    return stored
   })
-  await clearStoredSessions(base, stored)
 }
 
 /**
@@ -1013,18 +1142,21 @@ export const addAuthOrganizationMember = async (
   if (!user) {
     throw new NotFoundError('User not found')
   }
-  const limit = await effectiveMemberLimit(ctx, organization, {
-    enforce: true,
-    user,
-  })
-  // Outside the organization's queue, so a hook that calls back into this
-  // organization does not wait on itself; the checks below run after it.
+  // The host's callbacks run outside the organization's queue, so one that
+  // calls back into this organization does not wait on itself; the checks
+  // below run after them, against the organization as it is then.
+  const hostLimit = await hostMemberLimit(ctx, organization, user)
   const hooked = await runHook(ctx, 'beforeAddMember', {
     member: { userId, organizationId, role },
     user,
     organization,
   })
   const created = await serially(`org:${organizationId}`, async () => {
+    const { organization, limit } = await limitNow(
+      ctx,
+      organizationId,
+      hostLimit
+    )
     if (
       await count(ctx, 'member', [
         { field: 'organizationId', value: organizationId },
@@ -1107,16 +1239,17 @@ export const deleteAuthTeam = async (
   // Outside the organization's queue, so a hook that calls back into this
   // organization does not wait on itself; the checks are made again below.
   await runHook(base, 'beforeDeleteTeam', teamHook)
-  const stored = await serially(`org:${organizationId}`, async () => {
+  await clearStoredSessions(
+    base,
+    await sessionsPointingAt(base, await memberUserIds(base, organizationId), {
+      teamIds: [teamId],
+    })
+  )
+  await serially(`org:${organizationId}`, async () => {
     if (!(await one(base, 'team', 'id', teamId))) {
       throw new NotFoundError('Team not found')
     }
     await lastTeamGuard(base, organizationId)
-    const stored = await storedSessionsPointingAt(
-      base,
-      await memberUserIds(base, organizationId),
-      { teamIds: [teamId] }
-    )
     // The team row goes last, so without a real transaction a retry finishes the job.
     await inTransaction(base, async (ctx) => {
       await ctx.adapter.deleteMany({
@@ -1150,9 +1283,7 @@ export const deleteAuthTeam = async (
         where: [{ field: 'id', value: teamId }],
       })
     })
-    return stored
   })
-  await clearStoredSessions(base, stored)
   await runAfterHook(base, 'afterDeleteTeam', teamHook)
 }
 

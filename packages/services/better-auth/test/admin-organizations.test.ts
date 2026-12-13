@@ -680,3 +680,206 @@ describe('direct adds and hooks', () => {
     assert.equal(tables.invitation.length, 1)
   })
 })
+
+describe('second review: callbacks, rechecks and undo', () => {
+  const within = <T>(p: Promise<T>) =>
+    Promise.race([
+      p.then(() => 'done'),
+      new Promise((r) => setTimeout(() => r('stuck'), 2000)),
+    ])
+
+  test('a membershipLimit or team size callback that calls back into the organization does not wait on itself', async () => {
+    let fake: any
+    const limit: any = async () => {
+      await setAuthOrganizationMemberRole(fake.auth, {
+        organizationId: 'org',
+        userId: 'dario',
+        role: 'admin',
+      })
+      return 50
+    }
+    fake = setup({
+      teams: {
+        maximumMembersPerTeam: async () => {
+          await setAuthOrganizationMemberRole(fake.auth, {
+            organizationId: 'org',
+            userId: 'dario',
+            role: 'member',
+          })
+          return 5
+        },
+      },
+      org: { membershipLimit: limit },
+    })
+    assert.equal(
+      await within(
+        inviteToAuthOrganization(fake.auth, {
+          organizationId: 'org',
+          email: 'n@x.example',
+          role: 'member',
+        })
+      ),
+      'done'
+    )
+    const teamId = await createAuthTeam(fake.auth, {
+      organizationId: 'org',
+      name: 'Ops',
+    })
+    assert.equal(
+      await within(
+        inviteToAuthOrganization(fake.auth, {
+          organizationId: 'org',
+          email: 't@x.example',
+          role: 'member',
+          teamId,
+        })
+      ),
+      'done'
+    )
+  })
+
+  test('a removal whose membership was replaced while its hook ran is refused', async () => {
+    const { auth, tables } = setup({
+      org: {
+        organizationHooks: {
+          beforeRemoveMember: async () => {
+            const i = tables.member.findIndex((m: any) => m.userId === 'dario')
+            tables.member.splice(i, 1, {
+              id: 'm-new',
+              organizationId: 'org',
+              userId: 'dario',
+              role: 'member',
+              createdAt: new Date(5),
+            })
+          },
+        },
+      },
+    })
+    await assert.rejects(
+      removeAuthOrganizationMember(auth, {
+        organizationId: 'org',
+        userId: 'dario',
+      }),
+      (e) => names(e) === 'ConflictError'
+    )
+    assert.ok(tables.member.some((m) => m.id === 'm-new'))
+  })
+
+  test('the inviter is the oldest owner, whatever order the rows are paged in', async () => {
+    const { auth, tables, sent } = setup()
+    tables.member[0].createdAt = new Date(10)
+    tables.member.push({
+      id: 'zz-owner',
+      organizationId: 'org',
+      userId: 'out',
+      role: 'owner',
+      createdAt: new Date(1),
+    })
+    for (let i = 0; i < 1001; i++) {
+      tables.member.push({
+        id: `a${String(i).padStart(4, '0')}`,
+        organizationId: 'org',
+        userId: `u${i}`,
+        role: 'member',
+        createdAt: new Date(1),
+      })
+    }
+    await setAuthOrganizationMemberLimit(auth, {
+      organizationId: 'org',
+      limit: 5000,
+    })
+    await inviteToAuthOrganization(auth, {
+      organizationId: 'org',
+      email: 'n@x.example',
+      role: 'member',
+    })
+    assert.equal(tables.invitation[0].inviterId, 'out')
+    assert.equal(sent[0].inviter.user.id, 'out')
+  })
+
+  test('when undoing a failed check fails too, that is logged and the check error still goes out', async () => {
+    const logged: unknown[][] = []
+    const { auth, context } = setup()
+    ;(context as any).logger = { error: (...a: unknown[]) => logged.push(a) }
+    const { findMany, create, delete: del } = context.adapter
+    let armed = false
+    context.adapter.create = async (args: any) => {
+      armed = true
+      return create(args)
+    }
+    context.adapter.findMany = async (args: any) => {
+      if (armed && args.offset === 0) throw new Error('connection reset')
+      return findMany(args)
+    }
+    context.adapter.delete = async (args: any) => {
+      if (armed) throw new Error('still down')
+      return del(args)
+    }
+    await assert.rejects(
+      addAuthOrganizationMember(auth, {
+        organizationId: 'org',
+        userId: 'out',
+        role: 'member',
+      }),
+      /connection reset/
+    )
+    assert.equal(logged.length, 1)
+    assert.match(String(logged[0][0]), /member .* stays until removed/)
+  })
+
+  test('an add uses the limit and the organization as they are when its turn comes', async () => {
+    const lowered = setup({
+      org: {
+        organizationHooks: {
+          beforeAddMember: async () => {
+            await setAuthOrganizationMemberLimit(lowered.auth, {
+              organizationId: 'org',
+              limit: 2,
+            })
+          },
+        },
+      },
+    })
+    await assert.rejects(
+      addAuthOrganizationMember(lowered.auth, {
+        organizationId: 'org',
+        userId: 'out',
+        role: 'member',
+      }),
+      /is full/
+    )
+    const gone = setup({
+      org: {
+        organizationHooks: {
+          beforeAddMember: async () => {
+            await deleteAuthOrganization(gone.auth, 'org')
+          },
+        },
+      },
+    })
+    await assert.rejects(
+      addAuthOrganizationMember(gone.auth, {
+        organizationId: 'org',
+        userId: 'out',
+        role: 'member',
+      }),
+      (e) => names(e) === 'NotFoundError'
+    )
+    assert.equal(gone.tables.member.length, 0)
+  })
+
+  test('without real transactions, removing a member brings every team count up to date', async () => {
+    const { auth, tables } = setup()
+    const teamId = await createAuthTeam(auth, {
+      organizationId: 'org',
+      name: 'Ops',
+    })
+    await addAuthTeamMember(auth, { teamId, userId: 'pia' })
+    tables.team[0].memberCount = 7 // left stale by an earlier failed attempt
+    await removeAuthOrganizationMember(auth, {
+      organizationId: 'org',
+      userId: 'dario',
+    })
+    assert.equal(tables.team[0].memberCount, 1)
+  })
+})
