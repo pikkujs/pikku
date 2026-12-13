@@ -812,17 +812,10 @@ definePlugin({
   },
 })
 
-// Triggers say what Studio shows for each wired trigger, keyed by its name.
+// A trigger source's setup is steps; the wording of a trigger is on its wireTrigger, not here.
 definePlugin({
   title: 'bank__title',
   screens: [],
-  triggers: {
-    'bank:payment.received': {
-      title: 'bank_payment__title',
-      description: 'bank_payment__description',
-    },
-    ticker: { title: 'ticker__title', description: 'ticker__description' },
-  },
   triggerSources: {
     bank: {
       title: 'bank_source__title',
@@ -847,12 +840,8 @@ definePlugin({
 definePlugin({
   title: 't',
   screens: [],
-  triggers: {
-    // @ts-expect-error a trigger needs a description
-    a: { title: 't' },
-    // @ts-expect-error a trigger has no other field
-    b: { title: 't', description: 'd', icon: 'x' },
-  },
+  // @ts-expect-error a trigger is worded on its wireTrigger, definePlugin has no triggers field
+  triggers: { a: { title: 't', description: 'd' } },
 })
 
 definePlugin({
@@ -877,11 +866,10 @@ definePlugin({
   },
 })
 
-// The typed definePlugin checks the message keys of triggers and trigger sources.
+// The typed definePlugin checks the message keys of trigger sources.
 typedDefinePlugin({
   title: 'problem__title',
   screens: [],
-  triggers: { ticker: { title: 'health__title', description: 'tag' } },
   triggerSources: {
     bank: { title: 'health__title', setup: [{ kind: 'manual', text: 'tag' }] },
   },
@@ -890,14 +878,6 @@ typedDefinePlugin({
 typedDefinePlugin({
   title: 'problem__title',
   screens: [],
-  triggers: {
-    ticker: {
-      // @ts-expect-error not a key of the catalog
-      title: 'nowhere',
-      // @ts-expect-error not a key of the catalog
-      description: 'nowhere',
-    },
-  },
   triggerSources: {
     bank: {
       // @ts-expect-error not a key of the catalog
@@ -908,13 +888,12 @@ typedDefinePlugin({
   },
 })
 
-// With the names the project wires, a trigger and a source are keyed by them,
-// and a keys step names one of the project's credentials.
+// With the names the project wires, a source is keyed by them, and a keys
+// step names one of the project's credentials.
 const wiredDefinePlugin = definePlugin as DefinePlugin<
   Fns,
   Keys,
   string,
-  'bank:payment.received' | 'ticker',
   'bank',
   'bankWebhookSecret'
 >
@@ -922,23 +901,11 @@ const wiredDefinePlugin = definePlugin as DefinePlugin<
 wiredDefinePlugin({
   title: 'problem__title',
   screens: [],
-  triggers: {
-    'bank:payment.received': { title: 'health__title', description: 'tag' },
-  },
   triggerSources: {
     bank: {
       title: 'health__title',
       setup: [{ kind: 'keys', secret: 'bankWebhookSecret', text: 'tag' }],
     },
-  },
-})
-
-wiredDefinePlugin({
-  title: 'problem__title',
-  screens: [],
-  triggers: {
-    // @ts-expect-error no wired trigger is named this
-    'bank:payment.recieved': { title: 'health__title', description: 'tag' },
   },
 })
 

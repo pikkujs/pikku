@@ -353,9 +353,9 @@ func (s *Context) loadAddon(ns string, decl *addonDecl) error {
 }
 
 // studioManifestDeclaresUI is whether a screens meta declares anything Studio
-// can show: a screen, an arranged screen, a thing, a widget, a gateway setup, a trigger or a trigger source setup.
+// can show: a screen, an arranged screen, a thing, a widget, a gateway setup or a trigger source setup.
 func studioManifestDeclaresUI(manifest *ojson) bool {
-	for _, key := range []string{"screens", "arrangedScreens", "things", "widgets", "gateways", "triggers", "triggerSources"} {
+	for _, key := range []string{"screens", "arrangedScreens", "things", "widgets", "gateways", "triggerSources"} {
 		if list := manifest.get(key); list != nil && len(list.arr) > 0 {
 			return true
 		}
@@ -385,7 +385,7 @@ func (s *Context) loadAddonStudio(ns string, decl *addonDecl, req addonResolver)
 	}
 	if manifest == nil || !studioManifestDeclaresUI(manifest) {
 		s.Log.Critical(diag.AddonUiHasNoScreens, fmt.Sprintf(
-			"wireAddon('%s') sets ui: true, but %s declares no screens, arranged screens, things, widgets, gateways, triggers or trigger sources. Add a definePlugin call to the package, or drop ui.", ns, decl.pkg))
+			"wireAddon('%s') sets ui: true, but %s declares no screens, arranged screens, things, widgets, gateways or trigger sources. Add a definePlugin call to the package, or drop ui.", ns, decl.pkg))
 		return nil
 	}
 	seen := map[string]bool{}

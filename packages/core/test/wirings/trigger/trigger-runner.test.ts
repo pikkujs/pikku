@@ -23,6 +23,20 @@ describe('wireTrigger', () => {
     assert.ok(triggers.has('myTrigger'))
   })
 
+  test('takes a title and a description, which are wording and not behaviour', () => {
+    const meta = pikkuState(null, 'trigger', 'meta')
+    ;(meta as any)['worded'] = { pikkuFuncId: 'triggerFunc' }
+
+    wireTrigger({
+      name: 'worded',
+      title: 'Payment received',
+      description: 'A payment lands in the account.',
+      func: async () => {},
+    })
+
+    assert.ok(getRegisteredTriggers().has('worded'))
+  })
+
   test('should skip when trigger metadata not found', () => {
     wireTrigger({ name: 'noMeta', func: async () => {} } as any)
 

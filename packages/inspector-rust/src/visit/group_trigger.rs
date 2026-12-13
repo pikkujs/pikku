@@ -72,6 +72,7 @@ impl Context<'_> {
         let mut o = JsObject::new();
         o.set_str("pikkuFuncId", &pikku_func_id);
         o.set_str("name", &name);
+        o.set("title", cm.title.as_deref().map(Value::from));
         o.set_common(&cm);
         o.set("middleware", middleware_value(&middleware));
         self.state.triggers.meta.set(name.clone(), o.raw());

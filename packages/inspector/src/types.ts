@@ -407,7 +407,7 @@ export type InspectorOptions = Partial<{
    * with no description (the runtime falls back to the tool's own name), and a
    * `pikkuPermission` that never reads its data (PKU586), a `wireGateway`
    * whose `platform` no `definePlugin` sets up (PKU372), a `wireTrigger` no
-   * source fires (PKU374), a wired trigger with no `triggers` entry (PKU376),
+   * source fires (PKU374), a wired trigger with no `description` (PKU376),
    * a webhook source with no `triggerSources` entry (PKU377) and a setup's
    * `keys` step naming a secret that is neither declared nor the source's credential (PKU378);
    * each is otherwise a warning. Off by default.
@@ -792,14 +792,6 @@ export type StudioTriggerSourceMeta = {
   setup: Exclude<StudioGatewayStepMeta, { kind: 'link' }>[]
 }
 
-/** What Studio says about one trigger, read statically. */
-export type StudioTriggerMeta = {
-  /** The `name` of the `wireTrigger`. */
-  name: string
-  title: string
-  description: string
-}
-
 export type StudioMeta = {
   title: string
   /** The source file whose `definePlugin` call declared this manifest. */
@@ -811,8 +803,6 @@ export type StudioMeta = {
   arrangedScreens?: StudioArrangedScreenMeta[]
   /** The gateway setups, in declaration order; absent when `definePlugin` declares none. */
   gateways?: StudioGatewayMeta[]
-  /** The trigger entries, in declaration order; absent when `definePlugin` declares none. */
-  triggers?: StudioTriggerMeta[]
   /** The webhook trigger source setups, in declaration order; absent when `definePlugin` declares none. */
   triggerSources?: StudioTriggerSourceMeta[]
   /**

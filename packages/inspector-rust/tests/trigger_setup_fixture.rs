@@ -1,5 +1,5 @@
 //! Runs `inspector-parity/fixtures/trigger_setup` through the Rust analysis and compares
-//! the state and diagnostics of definePlugin's `triggers` and `triggerSources`
+//! the trigger meta (title and description of each wireTrigger) and the state and diagnostics of definePlugin's `triggerSources`
 //! against `expected.go.json`, which the Go inspector produced for the same
 //! files (paths rewritten to `<fixture>`). The fixture hits every refusal of a
 //! trigger entry and a trigger source setup, not just the happy path.

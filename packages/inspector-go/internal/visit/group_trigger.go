@@ -74,6 +74,7 @@ func (s *Context) addWireTrigger(node, obj *ast.Node) {
 	var o jsObject
 	o.set("pikkuFuncId", pikkuFuncId)
 	o.set("name", name)
+	o.set("title", nilIfNil(cm.title))
 	o.setCommon(cm)
 	o.set("middleware", middlewareValue(middleware))
 	s.State.Triggers.Meta.Set(name, o.raw())

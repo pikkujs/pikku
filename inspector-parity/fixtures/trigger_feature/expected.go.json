@@ -686,12 +686,12 @@
   {
    "level": "warn",
    "code": "PKU376",
-   "message": "Trigger 'billing:order.created' is wired, but no definePlugin declares triggers['billing:order.created'], so Studio has no words for it. Add `triggers: { 'billing:order.created': { title, description } }` to the definePlugin of an addon wired with `ui: true` (a definePlugin in an addon is only read for a wireAddon with ui: true), or to this app's own definePlugin."
+   "message": "Trigger 'billing:order.created' is wired with no `description`, so Studio has no words for what makes it fire. Add `description: '...'` (one plain sentence saying when it fires) to its wireTrigger, and a `title` if the name is not enough on its own."
   },
   {
    "level": "warn",
    "code": "PKU376",
-   "message": "Trigger 'billing:order.refunded' is wired, but no definePlugin declares triggers['billing:order.refunded'], so Studio has no words for it. Add `triggers: { 'billing:order.refunded': { title, description } }` to the definePlugin of an addon wired with `ui: true` (a definePlugin in an addon is only read for a wireAddon with ui: true), or to this app's own definePlugin."
+   "message": "Trigger 'billing:order.refunded' is wired with no `description`, so Studio has no words for what makes it fire. Add `description: '...'` (one plain sentence saying when it fires) to its wireTrigger, and a `title` if the name is not enough on its own."
   },
   {
    "level": "warn",

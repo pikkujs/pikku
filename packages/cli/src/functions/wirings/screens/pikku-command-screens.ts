@@ -37,8 +37,8 @@ export const pikkuScreens = pikkuSessionlessFunc<void, boolean>({
       ).catch(() => undefined)
       const { secrets } = await getInspectorState()
       // The names the typed definePlugin keys by come from the unfiltered
-      // state: a tag filter must not turn the entry of a filtered-out trigger
-      // into a type error, and a disabled trigger is still wired.
+      // state: a tag filter must not turn the entry of a filtered-out source
+      // into a type error.
       const { triggers } = await getInspectorState(false, false, false, true)
       const secretNames = [
         ...new Set(secrets.definitions.map((d) => d.secretId).filter(Boolean)),

@@ -34,7 +34,6 @@ export type {
   StudioGatewayStep,
   StudioTriggerSourceStep,
   StudioTriggerSource,
-  StudioTrigger,
   StudioFunctionMap,
   DefinePlugin,
 } from './define-plugin.js'

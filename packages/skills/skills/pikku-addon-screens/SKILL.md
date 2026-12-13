@@ -75,18 +75,17 @@ names (`values: { field: 'Request URL' }`) are interpolated, never translated. N
 The main app does the same in its own `src/studio.ts`, importing `definePlugin` from `#pikku/screens`. A `wireGateway` whose `platform`
 has no entry in this app or in an addon wired with `ui: true` warns (PKU372) and fails under `--strict-meta` (an addon's `definePlugin` is only read when wired with `ui: true`); a `keys` step's `secret` must be a declared `defineSecret` id in the app's own definePlugin (PKU373); `setup: []` is PKU345; a package with two `definePlugin` calls fails (PKU371).
 
-## Trigger words and webhook source setup (`triggers`, `triggerSources`)
+## Trigger wording and webhook source setup (`wireTrigger`, `triggerSources`)
 
-Studio shows a trigger in words, and a webhook source with the steps to connect it, both declared in the same `definePlugin` and never
-on `wireTrigger` / `wireTriggerWebhookSource`: `triggers: { 'bank:payment.received': { title: 'bank_payment__title', description: 'bank_payment__description' } }`
-(keyed by the trigger's name; both are message keys, PKU358 if missing) and `triggerSources: { bank: { title, setup: [ ... ] } }` (keyed by the
-webhook source's `name`). A source's steps are the gateway steps without `link`: `{ kind: 'keys', secret, text }`, whose `secret` is the source's
+Studio shows a trigger in words, and a webhook source with the steps to connect it. The words are on the wiring, plain English: `wireTrigger({ name, title?, description, func })`,
+a few words in `title` and one sentence in `description`. A wired trigger with no `description` warns (PKU376) and fails under `--strict-meta`; a `title` is not required.
+`definePlugin` has no `triggers` field. The setup is structure and lives in `definePlugin`, keyed by the webhook source's `name`: `triggerSources: { bank: { title, setup: [ ... ] } }`.
+A source's steps are the gateway steps without `link`: `{ kind: 'keys', secret, text }`, whose `secret` is the source's
 **credential** (`credential` on the source, `<name>WebhookSecret` by default) or a secret the app declares with `defineSecret`, `{ kind: 'address', text, values? }`,
-`{ kind: 'check', expect: 'message', text }` and `{ kind: 'manual', text, values? }`; `setup: []` is PKU345. Import `definePlugin` from `#pikku/screens`
-and tsc checks the keys: a `triggers` key must be a wired trigger, a `triggerSources` key a webhook source. A trigger no source fires warns (PKU374), a
-source with no trigger warns (PKU375, never fails), a wired trigger with no entry (PKU376) and a webhook source with no entry (PKU377) warn and fail under
-`--strict-meta`, and a `keys` secret that is neither declared nor the source's credential is PKU378. An addon keys `triggers` by the bare event or `<source>:<event>` (the app wires `<namespace>:<event>`, or `<namespace>-<source>:<event>` for an addon with several sources; those spellings match too). A source an addon ships is the addon's to describe; the app wires
-the trigger and describes it in its own `definePlugin`. Give each webhook `events` entry an exported schema variable, not an inline one, so the meta carries `eventSchemas`.
+`{ kind: 'check', expect: 'message', text }` and `{ kind: 'manual', text, values? }`; `title` and `text` are message keys (PKU358 if missing) and `setup: []` is PKU345. Import `definePlugin` from `#pikku/screens`
+and tsc checks the keys: a `triggerSources` key must be a webhook source. A trigger no source fires warns (PKU374), a
+source with no trigger warns (PKU375, never fails), a webhook source with no `triggerSources` entry (PKU377) warns and fails under
+`--strict-meta`, and a `keys` secret that is neither declared nor the source's credential is PKU378. An addon keys `triggerSources` by the source's own name (the app knows it as `<namespace>` or `<namespace>-<source>`). A source an addon ships is the addon's to describe, and so are its triggers: PKU376 skips a trigger of an addon's source. Give each webhook `events` entry an exported schema variable, not an inline one, so the meta carries `eventSchemas`.
 
 ## Calling the addon's functions
 

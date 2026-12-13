@@ -2012,7 +2012,7 @@
     {
       "level": "critical",
       "code": "PKU346",
-      "message": "wireAddon('bare') sets ui: true, but @fixture/bare-addon declares no screens, arranged screens, things, widgets, gateways, triggers or trigger sources. Add a definePlugin call to the package, or drop ui."
+      "message": "wireAddon('bare') sets ui: true, but @fixture/bare-addon declares no screens, arranged screens, things, widgets, gateways or trigger sources. Add a definePlugin call to the package, or drop ui."
     },
     {
       "level": "warn",
@@ -2286,17 +2286,17 @@
     {
       "level": "warn",
       "code": "PKU376",
-      "message": "Trigger 'github:push' is wired, but no definePlugin declares triggers['github:push'], so Studio has no words for it. Add `triggers: { 'github:push': { title, description } }` to the definePlugin of an addon wired with `ui: true` (a definePlugin in an addon is only read for a wireAddon with ui: true), or to this app's own definePlugin."
+      "message": "Trigger 'github:push' is wired with no `description`, so Studio has no words for what makes it fire. Add `description: '...'` (one plain sentence saying when it fires) to its wireTrigger, and a `title` if the name is not enough on its own."
     },
     {
       "level": "warn",
       "code": "PKU376",
-      "message": "Trigger 'github:deleted' is wired, but no definePlugin declares triggers['github:deleted'], so Studio has no words for it. Add `triggers: { 'github:deleted': { title, description } }` to the definePlugin of an addon wired with `ui: true` (a definePlugin in an addon is only read for a wireAddon with ui: true), or to this app's own definePlugin."
+      "message": "Trigger 'github:deleted' is wired with no `description`, so Studio has no words for what makes it fire. Add `description: '...'` (one plain sentence saying when it fires) to its wireTrigger, and a `title` if the name is not enough on its own."
     },
     {
       "level": "warn",
       "code": "PKU376",
-      "message": "Trigger 'plain' is wired, but no definePlugin declares triggers['plain'], so Studio has no words for it. Add `triggers: { 'plain': { title, description } }` to the definePlugin of an addon wired with `ui: true` (a definePlugin in an addon is only read for a wireAddon with ui: true), or to this app's own definePlugin."
+      "message": "Trigger 'plain' is wired with no `description`, so Studio has no words for what makes it fire. Add `description: '...'` (one plain sentence saying when it fires) to its wireTrigger, and a `title` if the name is not enough on its own."
     },
     {
       "level": "warn",

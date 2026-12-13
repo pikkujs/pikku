@@ -13,10 +13,11 @@ type triggerSourceMetaView struct {
 	Credential  string `json:"credential"`
 }
 
+type triggerMetaView struct {
+	Description string `json:"description"`
+}
+
 type studioTriggersView struct {
-	Triggers []struct {
-		Name string `json:"name"`
-	} `json:"triggers"`
 	TriggerSources []struct {
 		Source string `json:"source"`
 		Setup  []struct {
@@ -54,6 +55,8 @@ type triggerWiring struct {
 	webhooks    map[string]triggerSourceMetaView
 	webhookKeys []string
 	triggers    []string
+	// described is the wired triggers whose wireTrigger has a description.
+	described map[string]bool
 	// wired is every trigger name, the disabled ones too.
 	wired map[string]bool
 	// addonNamespaces are the wireAddon namespaces: a trigger named under one
@@ -65,6 +68,7 @@ func collectTriggerWiring(st *state.State) triggerWiring {
 	w := triggerWiring{
 		listeners:       map[string]bool{},
 		webhooks:        map[string]triggerSourceMetaView{},
+		described:       map[string]bool{},
 		wired:           map[string]bool{},
 		addonNamespaces: map[string]bool{},
 	}
@@ -80,9 +84,10 @@ func collectTriggerWiring(st *state.State) triggerWiring {
 			w.webhookKeys = append(w.webhookKeys, name)
 		})
 	}
-	st.Triggers.Meta.Each(func(name string, _ state.Raw) {
+	st.Triggers.Meta.Each(func(name string, raw state.Raw) {
 		w.triggers = append(w.triggers, name)
 		w.wired[name] = true
+		w.described[name] = strings.TrimSpace(decode[triggerMetaView](raw).Description) != ""
 	})
 	if st.Triggers.DisabledTriggers != nil {
 		for _, name := range st.Triggers.DisabledTriggers.Values() {
@@ -177,29 +182,22 @@ type addonManifest struct {
 	view studioTriggersView
 }
 
-// validateTriggerSetup reports a wired trigger no definePlugin gives a
-// `triggers` entry (PKU376) and a webhook source no definePlugin gives a
-// `triggerSources` entry (PKU377), both critical under strictMeta, and a
-// `keys` step of this app's own definePlugin naming a secret that is neither a
-// defineSecret nor the credential the source verifies with (PKU378). An addon's
-// triggerSources entry is keyed by the source's own name, which the project
-// knows under the namespace the addon is wired as; its triggers keys are
-// matched by addonTriggerSpellings.
+// validateTriggerSetup reports a wired trigger with no `description` (PKU376)
+// and a webhook source no definePlugin gives a `triggerSources` entry (PKU377),
+// both critical under strictMeta, and a `keys` step of this app's own
+// definePlugin naming a secret that is neither a defineSecret nor the
+// credential the source verifies with (PKU378). A trigger of an addon's webhook
+// source, or one named under an addon's namespace, is worded by the addon's own
+// published meta, which this project cannot see, so it is not reported. A
+// disabled trigger is not in the trigger meta and is not reported either. An
+// addon's triggerSources entry is keyed by the source's own name, which the
+// project knows under the namespace the addon is wired as.
 func validateTriggerSetup(log *diag.Logger, st *state.State, opts Options) {
 	w := collectTriggerWiring(st)
 	own, addons := studioManifests(st)
 
-	triggerDeclared := map[string]bool{}
 	sourceDeclared := map[string]bool{}
 	collect := func(ns string, v studioTriggersView) {
-		for _, t := range v.Triggers {
-			triggerDeclared[t.Name] = true
-			if ns != "" {
-				for _, name := range w.addonTriggerSpellings(ns, t.Name, v) {
-					triggerDeclared[name] = true
-				}
-			}
-		}
 		for _, src := range v.TriggerSources {
 			sourceDeclared[src.Source] = true
 			if ns != "" {
@@ -214,12 +212,12 @@ func validateTriggerSetup(log *diag.Logger, st *state.State, opts Options) {
 	}
 
 	for _, trigger := range w.triggers {
-		if opts.IsAddon || triggerDeclared[trigger] {
+		if opts.IsAddon || w.described[trigger] || w.ownedByAddon(trigger) {
 			continue
 		}
 		reportTriggerSetup(log, diag.TriggerSetupMissing, opts.StrictMeta,
-			"Trigger '"+trigger+"' is wired, but no definePlugin declares triggers['"+trigger+"'], so Studio has no words for it. "+
-				"Add `triggers: { '"+trigger+"': { title, description } }` to the definePlugin of an addon wired with `ui: true` (a definePlugin in an addon is only read for a wireAddon with ui: true), or to this app's own definePlugin.")
+			"Trigger '"+trigger+"' is wired with no `description`, so Studio has no words for what makes it fire. "+
+				"Add `description: '...'` (one plain sentence saying when it fires) to its wireTrigger, and a `title` if the name is not enough on its own.")
 	}
 	for _, source := range w.webhookKeys {
 		if w.webhooks[source].PackageName != "" || sourceDeclared[source] {
@@ -263,54 +261,14 @@ func credentialDetail(meta triggerSourceMetaView, found bool) string {
 	return " ('" + meta.Credential + "')"
 }
 
-// addonTriggerSpellings is every name the project can wire a trigger of an
-// addon's webhook source under, for a `triggers` key the addon declares. The
-// project knows the source as the namespace (an addon with one source) or
-// `<namespace>-<source>` (several), and fires `<that name>:<event>`; the addon
-// itself writes the key as the bare event, `<source>:<event>`, or either of
-// those behind its namespace (`<ns>:<event>`, `<ns>-<source>:<event>`,
-// `<ns>:<source>:<event>`).
-func (w triggerWiring) addonTriggerSpellings(ns, key string, v studioTriggersView) []string {
-	var projected []string
-	locals := map[string]bool{}
-	for _, name := range w.webhookKeys {
-		if w.webhooks[name].PackageName == "" {
-			continue
-		}
-		if name == ns {
-			projected = append(projected, name)
-		} else if strings.HasPrefix(name, ns+"-") {
-			projected = append(projected, name)
-			locals[name[len(ns)+1:]] = true
-		}
+// ownedByAddon is whether an addon words the trigger: it fires from a webhook
+// source an addon ships, or it is named under a wireAddon namespace.
+func (w triggerWiring) ownedByAddon(trigger string) bool {
+	if source := w.sourceOf(trigger); source != "" && w.webhooks[source].PackageName != "" {
+		return true
 	}
-	for _, src := range v.TriggerSources {
-		locals[src.Source] = true
-	}
-	variants := []string{key}
-	for _, prefix := range []string{ns + ":", ns + "-"} {
-		if strings.HasPrefix(key, prefix) {
-			variants = append(variants, key[len(prefix):])
-		}
-	}
-	out := []string{}
-	for _, variant := range variants {
-		out = append(out, variant, ns+":"+variant)
-		for _, p := range projected {
-			out = append(out, p+":"+variant)
-		}
-		for local := range locals {
-			out = append(out, ns+"-"+local+":"+variant)
-		}
-		if colon := strings.Index(variant, ":"); colon >= 0 {
-			source, event := variant[:colon], variant[colon+1:]
-			out = append(out, ns+":"+event, ns+"-"+source+":"+event)
-			for _, p := range projected {
-				out = append(out, p+":"+event)
-			}
-		}
-	}
-	return out
+	colon := strings.Index(trigger, ":")
+	return colon >= 0 && w.addonNamespaces[trigger[:colon]]
 }
 
 // lookupWebhook finds the source a triggerSources key names: by its own name in

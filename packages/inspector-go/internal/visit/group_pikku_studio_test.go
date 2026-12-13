@@ -67,14 +67,13 @@ func TestStudioMessageKeysCoverWidgetsThingsAndArrangedScreens(t *testing.T) {
 	  "arrangedScreens": [{"id": "h", "title": "h_t", "about": "h_a",
 	    "slots": [{"widget": "v", "from": "v", "copy": {"wrong": {"headline": "v_w"}, "fine": {"headline": "v_f"}}, "own": false}]}],
 	  "gateways": [{"platform": "slack", "title": "g_t", "setup": [{"kind": "keys", "secret": "S", "text": "g_keys"}, {"kind": "check", "expect": "verified", "text": "g_check"}]}],
-	  "triggers": [{"name": "bank:paid", "title": "t_t", "description": "t_d"}],
 	  "triggerSources": [{"source": "bank", "title": "ts_t", "setup": [{"kind": "manual", "text": "ts_manual"}]}]
 	}`
 	var studio studioView
 	if err := json.Unmarshal([]byte(raw), &studio); err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"t", "s", "w_t", "w_d", "k_l", "k_n", "k_lead", "k_c", "k_p", "k_dr", "p_a", "p_s", "p_t", "p_why", "a_l", "a_c", "h_t", "h_a", "v_w", "v_f", "g_t", "g_keys", "g_check", "t_t", "t_d", "ts_t", "ts_manual"}
+	want := []string{"t", "s", "w_t", "w_d", "k_l", "k_n", "k_lead", "k_c", "k_p", "k_dr", "p_a", "p_s", "p_t", "p_why", "a_l", "a_c", "h_t", "h_a", "v_w", "v_f", "g_t", "g_keys", "g_check", "ts_t", "ts_manual"}
 	if got := studio.messageKeys(); !reflect.DeepEqual(got, want) {
 		t.Errorf("keys = %v, want %v", got, want)
 	}
@@ -90,8 +89,6 @@ func TestStudioManifestDeclaresUI(t *testing.T) {
 		`{"widgets": [{"id": "w"}]}`:                           true,
 		`{"screens": [], "gateways": []}`:                      false,
 		`{"screens": [], "gateways": [{"platform": "x"}]}`:     true,
-		`{"screens": [], "triggers": []}`:                      false,
-		`{"screens": [], "triggers": [{"name": "a:b"}]}`:       true,
 		`{"screens": [], "triggerSources": [{"source": "a"}]}`: true,
 	} {
 		m, err := parseOJSON([]byte(raw))

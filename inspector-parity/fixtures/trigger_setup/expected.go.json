@@ -19,28 +19,6 @@
      ]
     }
    ],
-   "triggers": [
-    {
-     "name": "bank:payment.received",
-     "title": "bank_payment__title",
-     "description": "bank_payment__description"
-    },
-    {
-     "name": "ticker",
-     "title": "ticker__title",
-     "description": "ticker__description"
-    },
-    {
-     "name": "acme:eu:ping",
-     "title": "ticker__title",
-     "description": "ticker__description"
-    },
-    {
-     "name": "missingKeys",
-     "title": "missing_title_key",
-     "description": "missing_description_key"
-    }
-   ],
    "triggerSources": [
     {
      "source": "bank",
@@ -151,29 +129,31 @@
     ],
     "receive": "trigger-webhook:acme:eu:receive"
    }
+  },
+  "triggers.meta": {
+   "bank:payment.received": {
+    "pikkuFuncId": "trigger:bank:payment.received",
+    "name": "bank:payment.received",
+    "title": "Payment received",
+    "description": "A payment arrived in the account."
+   },
+   "ticker": {
+    "pikkuFuncId": "trigger:ticker",
+    "name": "ticker",
+    "description": "Fires every tick."
+   },
+   "ghost:event": {
+    "pikkuFuncId": "trigger:ghost:event",
+    "name": "ghost:event",
+    "title": "Ghost"
+   },
+   "acme:eu:ping": {
+    "pikkuFuncId": "trigger:acme:eu:ping",
+    "name": "acme:eu:ping"
+   }
   }
  },
  "diagnostics": [
-  {
-   "level": "critical",
-   "code": "PKU345",
-   "message": "A definePlugin trigger needs a literal title and description: { title: 'ticker__title' }"
-  },
-  {
-   "level": "critical",
-   "code": "PKU345",
-   "message": "A trigger's title must be a literal, got: dynamicTitle"
-  },
-  {
-   "level": "critical",
-   "code": "PKU345",
-   "message": "A trigger has no field 'icon'; its fields are title and description"
-  },
-  {
-   "level": "critical",
-   "code": "PKU345",
-   "message": "A definePlugin trigger must be an object literal, got: step"
-  },
   {
    "level": "critical",
    "code": "PKU345",
@@ -245,16 +225,6 @@
    "message": "A trigger source's title must be a literal, got: dynamicTitle"
   },
   {
-   "level": "critical",
-   "code": "PKU358",
-   "message": "definePlugin uses the message key 'missing_title_key', which is missing from the addon's messages/en.json"
-  },
-  {
-   "level": "critical",
-   "code": "PKU358",
-   "message": "definePlugin uses the message key 'missing_description_key', which is missing from the addon's messages/en.json"
-  },
-  {
    "level": "warn",
    "code": "PKU374",
    "message": "Trigger 'ghost:event' is wired, but no source fires it: no wireTriggerSource is named 'ghost:event' and no webhook source is named 'ghost'. A trigger is fired by the source whose name it carries: a wireTriggerSource with the same name, or a webhook source named before the colon of `<source>:<event>`."
@@ -277,7 +247,12 @@
   {
    "level": "warn",
    "code": "PKU376",
-   "message": "Trigger 'ghost:event' is wired, but no definePlugin declares triggers['ghost:event'], so Studio has no words for it. Add `triggers: { 'ghost:event': { title, description } }` to the definePlugin of an addon wired with `ui: true` (a definePlugin in an addon is only read for a wireAddon with ui: true), or to this app's own definePlugin."
+   "message": "Trigger 'ghost:event' is wired with no `description`, so Studio has no words for what makes it fire. Add `description: '...'` (one plain sentence saying when it fires) to its wireTrigger, and a `title` if the name is not enough on its own."
+  },
+  {
+   "level": "warn",
+   "code": "PKU376",
+   "message": "Trigger 'acme:eu:ping' is wired with no `description`, so Studio has no words for what makes it fire. Add `description: '...'` (one plain sentence saying when it fires) to its wireTrigger, and a `title` if the name is not enough on its own."
   },
   {
    "level": "warn",

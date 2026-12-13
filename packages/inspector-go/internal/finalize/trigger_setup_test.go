@@ -14,19 +14,15 @@ declare const receive: any
 declare const onPayment: any
 declare const poll: any
 wireTriggerWebhookSource({ name: 'bank', events: { 'payment.received': {} }, receive, verify: async () => true })
-wireTrigger({ name: 'bank:payment.received', func: onPayment })
+wireTrigger({ name: 'bank:payment.received', title: 'Payment received', description: 'A payment lands in the account.', func: onPayment })
 wireTriggerSource({ name: 'ticker', func: poll })
-wireTrigger({ name: 'ticker', func: onPayment })
+wireTrigger({ name: 'ticker', description: 'Every minute.', func: onPayment })
 `
 
 const triggersPlugin = `import { definePlugin } from '#pikku/screens'
 export default definePlugin({
   title: 'bank__title',
   screens: [],
-  triggers: {
-    'bank:payment.received': { title: 'bank_payment__title', description: 'bank_payment__description' },
-    ticker: { title: 'ticker__title', description: 'ticker__description' },
-  },
   triggerSources: {
     bank: {
       title: 'bank_source__title',
@@ -41,7 +37,7 @@ export default definePlugin({
 })
 `
 
-var triggersCatalog = `{"bank__title":"Bank","bank_payment__title":"t","bank_payment__description":"d","ticker__title":"t","ticker__description":"d","bank_source__title":"Bank","bank_keys":"k","bank_address":"a {field}","bank_manual":"m {menu}","bank_check":"c"}`
+var triggersCatalog = `{"bank__title":"Bank","bank_source__title":"Bank","bank_keys":"k","bank_address":"a {field}","bank_manual":"m {menu}","bank_check":"c"}`
 
 func triggerFiles() map[string]string {
 	return map[string]string{
@@ -51,7 +47,7 @@ func triggerFiles() map[string]string {
 	}
 }
 
-func TestDefinePluginTriggersReachTheMeta(t *testing.T) {
+func TestTriggerWordingReachesTheMetaAndSourceSetupTheStudioMeta(t *testing.T) {
 	res, all := inspect(t, triggerFiles(), true)
 	for _, code := range []diag.Code{diag.StudioMessageKeyMissing, diag.AddonScreensNotStatic, diag.TriggerSourceMissing, diag.TriggerSourceUnused, diag.TriggerSetupMissing, diag.TriggerSourceSetupMissing, diag.TriggerSourceSecretMismatch} {
 		if got := withCode(all, code); len(got) != 0 {
@@ -59,9 +55,6 @@ func TestDefinePluginTriggersReachTheMeta(t *testing.T) {
 		}
 	}
 	var studio struct {
-		Triggers []struct {
-			Name, Title, Description string
-		} `json:"triggers"`
 		TriggerSources []struct {
 			Source string
 			Title  string
@@ -71,8 +64,14 @@ func TestDefinePluginTriggersReachTheMeta(t *testing.T) {
 	if err := json.Unmarshal(res.State.Studio, &studio); err != nil {
 		t.Fatal(err)
 	}
-	if len(studio.Triggers) != 2 || studio.Triggers[0].Name != "bank:payment.received" || studio.Triggers[0].Description != "bank_payment__description" {
-		t.Fatalf("triggers = %+v", studio.Triggers)
+	var trigger struct{ Title, Description string }
+	raw, _ := res.State.Triggers.Meta.Get("bank:payment.received")
+	if err := json.Unmarshal(raw, &trigger); err != nil || trigger.Title != "Payment received" || trigger.Description != "A payment lands in the account." {
+		t.Fatalf("trigger meta = %s", raw)
+	}
+	raw, _ = res.State.Triggers.Meta.Get("ticker")
+	if strings.Contains(string(raw), `"title"`) {
+		t.Fatalf("a trigger with no title records none: %s", raw)
 	}
 	if len(studio.TriggerSources) != 1 || studio.TriggerSources[0].Source != "bank" || len(studio.TriggerSources[0].Setup) != 4 {
 		t.Fatalf("triggerSources = %+v", studio.TriggerSources)
@@ -85,11 +84,6 @@ func TestDefinePluginTriggersReachTheMeta(t *testing.T) {
 
 func TestDefinePluginTriggerRefusals(t *testing.T) {
 	cases := map[string]string{
-		"a trigger field that does not exist":  `triggers: { a: { title: 't', description: 'd', icon: 'x' } },`,
-		"a trigger without a description":      `triggers: { a: { title: 't' } },`,
-		"a trigger title that is not literal":  `triggers: { a: { title: key, description: 'd' } },`,
-		"a trigger that is not an object":      `triggers: { a: step },`,
-		"triggers that are not an object":      `triggers: steps,`,
 		"a source without a setup":             `triggerSources: { a: { title: 't' } },`,
 		"a source with an empty setup":         `triggerSources: { a: { title: 't', setup: [] } },`,
 		"a link step, which a webhook has not": `triggerSources: { a: { title: 't', setup: [{ kind: 'link', text: 'x' }] } },`,
@@ -124,9 +118,9 @@ func TestManualStepIsAGatewayStepToo(t *testing.T) {
 	}
 }
 
-func TestTriggerMessageKeysAreChecked(t *testing.T) {
+func TestTriggerSourceMessageKeysAreChecked(t *testing.T) {
 	files := triggerFiles()
-	files["messages/en.json"] = strings.Replace(triggersCatalog, `"bank_payment__description":"d",`, "", 1)
+	files["messages/en.json"] = strings.Replace(triggersCatalog, `"bank_check":"c"`, `"bank_other":"c"`, 1)
 	files["src/studio.ts"] = strings.Replace(files["src/studio.ts"], "bank_manual", "bank_nope", 1)
 	_, all := inspect(t, files, false)
 	got := withCode(all, diag.StudioMessageKeyMissing)
@@ -138,8 +132,7 @@ func TestTriggerMessageKeysAreChecked(t *testing.T) {
 func TestWiredTriggerWithNoSourceIsFlagged(t *testing.T) {
 	files := func() map[string]string {
 		f := triggerFiles()
-		f["src/triggers.ts"] += "wireTrigger({ name: 'ghost:event', func: onPayment })\nwireTrigger({ name: 'alone', func: onPayment })\n"
-		f["src/studio.ts"] = strings.Replace(f["src/studio.ts"], "  triggerSources", "    'ghost:event': { title: 'ticker__title', description: 'ticker__description' }, alone: { title: 'ticker__title', description: 'ticker__description' },\n  triggerSources", 1)
+		f["src/triggers.ts"] += "wireTrigger({ name: 'ghost:event', description: 'd', func: onPayment })\nwireTrigger({ name: 'alone', description: 'd', func: onPayment })\n"
 		return f
 	}
 	_, loose := inspect(t, files(), false)
@@ -155,8 +148,7 @@ func TestWiredTriggerWithNoSourceIsFlagged(t *testing.T) {
 
 func TestTriggerNamedForAWebhookSourceWithoutAnEventIsFired(t *testing.T) {
 	f := triggerFiles()
-	f["src/triggers.ts"] += "wireTrigger({ name: 'bank', func: onPayment })\n"
-	f["src/studio.ts"] = strings.Replace(f["src/studio.ts"], "  triggerSources", "    bank: { title: 'ticker__title', description: 'ticker__description' },\n  triggerSources", 1)
+	f["src/triggers.ts"] += "wireTrigger({ name: 'bank', description: 'd', func: onPayment })\n"
 	_, all := inspect(t, f, true)
 	if got := withCode(all, diag.TriggerSourceMissing); len(got) != 0 {
 		t.Fatalf("%+v", got)
@@ -189,20 +181,27 @@ func TestDisabledTriggerKeepsItsSourceUsed(t *testing.T) {
 	}
 }
 
-func TestWiredTriggerWithNoEntryIsFlagged(t *testing.T) {
+func TestWiredTriggerWithNoDescriptionIsFlagged(t *testing.T) {
 	files := func() map[string]string {
 		f := triggerFiles()
-		f["src/studio.ts"] = strings.Replace(f["src/studio.ts"], "    ticker: {", "    tick: {", 1)
+		f["src/triggers.ts"] = strings.Replace(f["src/triggers.ts"], "description: 'Every minute.', ", "title: 'Tick', ", 1)
 		return f
 	}
 	_, loose := inspect(t, files(), false)
 	got := withCode(loose, diag.TriggerSetupMissing)
-	if len(got) != 1 || got[0].Level != diag.Warn || !strings.Contains(got[0].Message, "triggers['ticker']") {
+	if len(got) != 1 || got[0].Level != diag.Warn || !strings.Contains(got[0].Message, "Trigger 'ticker' is wired with no `description`") {
 		t.Fatalf("non-strict = %+v", got)
 	}
 	_, strict := inspect(t, files(), true)
 	if got := withCode(strict, diag.TriggerSetupMissing); len(got) != 1 || got[0].Level != diag.Critical {
 		t.Fatalf("strict = %+v", got)
+	}
+}
+
+func TestTriggerWithADescriptionButNoTitleIsFine(t *testing.T) {
+	_, all := inspect(t, triggerFiles(), true)
+	if got := withCode(all, diag.TriggerSetupMissing); len(got) != 0 {
+		t.Fatalf("a title is not required: %+v", got)
 	}
 }
 
@@ -280,54 +279,8 @@ func TestWebhookSourceNameWithAColon(t *testing.T) {
 	}
 }
 
-// An addon's `triggers` keys match every spelling the project can wire for the
-// addon's sources: the event, `<source>:<event>`, and behind the namespace.
-func TestAddonTriggersKeysMatchEveryWiredSpelling(t *testing.T) {
-	wired := func(names ...string) map[string]string {
-		src := "import { wireTrigger } from '@pikku/core/trigger'\ndeclare const onEvent: any\n"
-		for _, n := range names {
-			src += "wireTrigger({ name: '" + n + "', func: onEvent })\n"
-		}
-		return map[string]string{"src/triggers.ts": src}
-	}
-	run := func(files map[string]string, projected map[string]string, ns, manifest string) []diag.Diagnostic {
-		_, all := inspectWith(t, files, true, func(st *state.State) {
-			for name, meta := range projected {
-				st.Triggers.WebhookSourceMeta.Set(name, state.Raw(meta))
-			}
-			st.AddonFunctions.Set(ns, state.NewRecord[*state.FunctionMeta]())
-			st.AddonStudio = state.Raw(`{"` + ns + `":` + manifest + `}`)
-		})
-		return withCode(all, diag.TriggerSetupMissing)
-	}
-	// A multi-source addon wired as `bank`: its sources are `bank-ledger` and `bank-cards`.
-	multi := map[string]string{
-		"bank-ledger": `{"name":"bank-ledger","events":["posted"],"packageName":"@acme/bank"}`,
-		"bank-cards":  `{"name":"bank-cards","events":["declined"],"packageName":"@acme/bank"}`,
-	}
-	for _, key := range []string{"posted", "ledger:posted", "bank-ledger:posted", "bank:ledger:posted", "bank:posted"} {
-		manifest := `{"title":"b","triggers":[{"name":"` + key + `","title":"t","description":"d"}],"triggerSources":[{"source":"ledger","title":"t","setup":[{"kind":"manual","text":"x"}]}]}`
-		if got := run(wired("bank-ledger:posted"), multi, "bank", manifest); len(got) != 0 {
-			t.Errorf("multi-source key %q: %+v", key, got)
-		}
-	}
-	// A single-source addon (stripe) wired as `payments` fires `payments:<event>`.
-	single := map[string]string{"payments": `{"name":"payments","events":["charge.refunded"],"packageName":"@acme/stripe"}`}
-	for _, key := range []string{"charge.refunded", "stripe:charge.refunded", "payments:charge.refunded"} {
-		manifest := `{"title":"b","triggers":[{"name":"` + key + `","title":"t","description":"d"}]}`
-		if got := run(wired("payments:charge.refunded"), single, "payments", manifest); len(got) != 0 {
-			t.Errorf("single-source key %q: %+v", key, got)
-		}
-	}
-	// An entry for another event still leaves the wired one undescribed.
-	manifest := `{"title":"b","triggers":[{"name":"other","title":"t","description":"d"}]}`
-	if got := run(wired("payments:charge.refunded"), single, "payments", manifest); len(got) != 1 {
-		t.Errorf("an unrelated key must not count: %+v", got)
-	}
-}
-
 // An addon ships the source and the app wires the trigger: neither side is
-// reported for what the other half holds.
+// reported for what the other half holds, and the addon words the trigger.
 func TestAddonShippedSourcesAreNotReportedUnusedOrUnset(t *testing.T) {
 	f := map[string]string{
 		"src/triggers.ts": "import { wireTrigger } from '@pikku/core/trigger'\ndeclare const onPing: any\nwireTrigger({ name: 'pinger:ping', func: onPing })\nwireTrigger({ name: 'other:thing', func: onPing })\n",
@@ -336,7 +289,7 @@ func TestAddonShippedSourcesAreNotReportedUnusedOrUnset(t *testing.T) {
 		st.Triggers.WebhookSourceMeta.Set("pinger", state.Raw(`{"name":"pinger","events":["ping"],"packageName":"@acme/pinger"}`))
 		st.Triggers.WebhookSourceMeta.Set("idle", state.Raw(`{"name":"idle","events":[],"packageName":"@acme/pinger"}`))
 		st.AddonFunctions.Set("other", state.NewRecord[*state.FunctionMeta]())
-		st.AddonStudio = state.Raw(`{"pinger":{"title":"p","triggers":[{"name":"pinger:ping","title":"t","description":"d"}],"triggerSources":[{"source":"pinger","title":"t","setup":[{"kind":"manual","text":"x"}]}]}}`)
+		st.AddonStudio = state.Raw(`{"pinger":{"title":"p","triggerSources":[{"source":"pinger","title":"t","setup":[{"kind":"manual","text":"x"}]}]}}`)
 	}
 	_, all := inspectWith(t, f, true, mutate)
 	for _, code := range []diag.Code{diag.TriggerSourceMissing, diag.TriggerSourceUnused, diag.TriggerSourceSetupMissing} {
@@ -344,8 +297,9 @@ func TestAddonShippedSourcesAreNotReportedUnusedOrUnset(t *testing.T) {
 			t.Errorf("%s: %+v", code, got)
 		}
 	}
-	got := withCode(all, diag.TriggerSetupMissing)
-	if len(got) != 1 || !strings.Contains(got[0].Message, "'other:thing'") {
+	// The addon words its own triggers, whether it ships the source (`pinger`) or
+	// is only a namespace (`other`): the app's wireTrigger is not reported.
+	if got := withCode(all, diag.TriggerSetupMissing); len(got) != 0 {
 		t.Fatalf("PKU376 = %+v", got)
 	}
 }

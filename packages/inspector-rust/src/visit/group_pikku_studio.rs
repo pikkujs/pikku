@@ -1121,14 +1121,13 @@ impl Context<'_> {
         let mut title = String::new();
         let mut screens: Vec<Value> = Vec::new();
         let mut paths: Vec<String> = Vec::new();
-        let (mut widgets, mut things, mut arranged, mut gateways, mut triggers, mut trigger_sources): (
+        let (mut widgets, mut things, mut arranged, mut gateways, mut trigger_sources): (
             Option<Vec<StudioEntry>>,
             Option<Vec<StudioEntry>>,
             Option<Vec<StudioEntry>>,
             Option<Vec<StudioEntry>>,
             Option<Vec<StudioEntry>>,
-            Option<Vec<StudioEntry>>,
-        ) = (None, None, None, None, None, None);
+        ) = (None, None, None, None, None);
         for p in studio_props(obj) {
             let key = match p.key.clone() {
                 Some(k) if !k.is_empty() => k,
@@ -1166,7 +1165,6 @@ impl Context<'_> {
                     arranged = Some(list);
                 }
                 "gateways" => gateways = Some(studio_read_map(init, "gateways", "platform", &mut fails, read_studio_gateway)),
-                "triggers" => triggers = Some(studio_read_map(init, "triggers", "name", &mut fails, read_studio_trigger)),
                 "triggerSources" => trigger_sources = Some(studio_read_map(init, "triggerSources", "source", &mut fails, read_studio_trigger_source)),
                 _ => {}
             }
@@ -1185,7 +1183,7 @@ impl Context<'_> {
             self.log.critical(
                 codes::STUDIO_PLUGIN_DUPLICATE,
                 format!(
-                    "definePlugin is called twice in this package: in {first_file} and in {file}. A package declares its Studio screens, widgets, things, gateways, triggers and trigger sources in one definePlugin call; merge the second into the first"
+                    "definePlugin is called twice in this package: in {first_file} and in {file}. A package declares its Studio screens, widgets, things, gateways and trigger sources in one definePlugin call; merge the second into the first"
                 ),
             );
             return;
@@ -1212,7 +1210,7 @@ impl Context<'_> {
         o.insert("title".into(), Value::from(title));
         o.insert("file".into(), Value::from(file_name_of(node)));
         o.insert("screens".into(), Value::Array(screens));
-        for (key, list) in [("widgets", widgets), ("things", things), ("arrangedScreens", arranged), ("gateways", gateways), ("triggers", triggers), ("triggerSources", trigger_sources)] {
+        for (key, list) in [("widgets", widgets), ("things", things), ("arrangedScreens", arranged), ("gateways", gateways), ("triggerSources", trigger_sources)] {
             if let Some(list) = list {
                 o.insert(key.into(), Value::Array(list.iter().map(|e| e.value(&own)).collect()));
             }
@@ -1419,54 +1417,6 @@ fn read_studio_trigger_source(n: P<Node>, fails: &mut Vec<String>) -> Option<Stu
     read_studio_setup_entry(STUDIO_TRIGGER_SOURCE_OWNER, n, fails)
 }
 
-/// `{ title, description }`, keyed by the name of the wireTrigger it describes.
-fn read_studio_trigger(n: P<Node>, fails: &mut Vec<String>) -> Option<StudioEntry> {
-    if !ast::is_object_literal_expression(n) {
-        fails.push(format!("A definePlugin trigger must be an object literal, got: {}", node_text(n)));
-        return None;
-    }
-    let (mut title, mut description) = (String::new(), String::new());
-    let mut ok = true;
-    for f in studio_props(n) {
-        let key = match f.key.clone() {
-            Some(k) if !k.is_empty() => k,
-            _ => {
-                fails.push(format!("A trigger's field must be a literal, got: {}", node_text(f.node)));
-                ok = false;
-                continue;
-            }
-        };
-        let v = f.init.unwrap();
-        match key.as_str() {
-            "title" | "description" => {
-                if !ast::is_string_literal(v) {
-                    fails.push(format!("A trigger's {key} must be a literal, got: {}", node_text(v)));
-                    ok = false;
-                } else if key == "title" {
-                    title = v.text().to_string();
-                } else {
-                    description = v.text().to_string();
-                }
-            }
-            _ => {
-                fails.push(format!("A trigger has no field '{key}'; its fields are title and description"));
-                ok = false;
-            }
-        }
-    }
-    if !ok {
-        return None;
-    }
-    if title.is_empty() || description.is_empty() {
-        fails.push(format!("A definePlugin trigger needs a literal title and description: {}", node_text(n)));
-        return None;
-    }
-    let mut e = StudioEntry::default();
-    e.head.insert("title".into(), Value::from(title));
-    e.head.insert("description".into(), Value::from(description));
-    Some(e)
-}
-
 fn str_at<'a>(v: &'a Value, key: &str) -> Option<&'a str> {
     v.get(key).and_then(Value::as_str)
 }
@@ -1533,10 +1483,6 @@ fn studio_message_keys(studio: &Map<String, Value>) -> Vec<String> {
         for step in g.get("setup").and_then(Value::as_array).into_iter().flatten() {
             keys.push(str_at(step, "text").unwrap_or("").to_string());
         }
-    }
-    for t in list("triggers") {
-        keys.push(str_at(&t, "title").unwrap_or("").to_string());
-        keys.push(str_at(&t, "description").unwrap_or("").to_string());
     }
     for src in list("triggerSources") {
         keys.push(str_at(&src, "title").unwrap_or("").to_string());
@@ -1836,13 +1782,12 @@ mod tests {
               "arrangedScreens": [{"id": "h", "title": "h_t", "about": "h_a",
                 "slots": [{"widget": "v", "from": "v", "copy": {"wrong": {"headline": "v_w"}, "fine": {"headline": "v_f"}}, "own": false}]}],
               "gateways": [{"platform": "slack", "title": "g_t", "setup": [{"kind": "keys", "secret": "S", "text": "g_keys"}, {"kind": "check", "expect": "verified", "text": "g_check"}]}],
-              "triggers": [{"name": "bank:paid", "title": "t_t", "description": "t_d"}],
               "triggerSources": [{"source": "bank", "title": "ts_t", "setup": [{"kind": "manual", "text": "ts_manual"}]}]
             }"#,
         )
         .unwrap();
         let keys = studio_message_keys(&studio);
-        let want = ["t", "s", "w_t", "w_d", "k_l", "k_n", "k_lead", "k_c", "k_p", "k_dr", "p_a", "p_s", "p_t", "p_why", "a_l", "a_c", "h_t", "h_a", "v_w", "v_f", "g_t", "g_keys", "g_check", "t_t", "t_d", "ts_t", "ts_manual"];
+        let want = ["t", "s", "w_t", "w_d", "k_l", "k_n", "k_lead", "k_c", "k_p", "k_dr", "p_a", "p_s", "p_t", "p_why", "a_l", "a_c", "h_t", "h_a", "v_w", "v_f", "g_t", "g_keys", "g_check", "ts_t", "ts_manual"];
         assert_eq!(keys, want);
     }
 }

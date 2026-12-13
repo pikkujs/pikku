@@ -377,10 +377,23 @@ A package has one `definePlugin`; a second call is PKU371, naming both files.
 ### Triggers and trigger sources
 
 A `wireTrigger` is named in code (`bank:payment.received`); Studio needs words
-for it. A package says them in `definePlugin`, never on the wiring, so the
-runtime carries no copy. `triggers` is keyed by the `name` of the `wireTrigger`;
-`triggerSources` is keyed by the `name` of a `wireTriggerWebhookSource`, and
-says how a person connects it:
+for it. They are on the wiring: a `title` (a few words naming what happens) and
+a `description` (one plain sentence saying when it fires), plain English
+strings, recorded in the trigger meta next to the name:
+
+```ts
+wireTrigger({
+  name: 'bank:payment.received',
+  title: 'Payment received',
+  description: 'A payment lands in the account.',
+  func: onPaymentReceived,
+})
+```
+
+A trigger with no `description` is PKU376. A `title` is not required: the name
+reads as one. `definePlugin` has no `triggers` field. A webhook source's setup,
+which is structure rather than wording, is `triggerSources`, keyed by the `name`
+of a `wireTriggerWebhookSource`, and says how a person connects it:
 
 ```ts
 import { definePlugin } from '#pikku/screens'
@@ -388,12 +401,6 @@ import { definePlugin } from '#pikku/screens'
 export default definePlugin({
   title: 'bank__title',
   screens: [],
-  triggers: {
-    'bank:payment.received': {
-      title: 'bank_payment__title',
-      description: 'bank_payment__description',
-    },
-  },
   triggerSources: {
     bank: {
       title: 'bank_source__title',
@@ -416,12 +423,10 @@ export default definePlugin({
 })
 ```
 
-A trigger's `title` is a few words naming what happens; its `description` is one
-plain sentence saying when it fires. Both are message keys, like every other
-`definePlugin` key, so a missing one is PKU358.
-
-A trigger source's `setup` uses the gateway steps, but not `link` (a webhook has
-an address, not a QR code). A `keys` step's `secret` names either the source's
+A trigger source's `title` and every step's `text` are message keys, like every
+other `definePlugin` key, so a missing one is PKU358. Its `setup` uses the
+gateway steps, but not `link` (a webhook has an address, not a QR code). A
+`keys` step's `secret` names either the source's
 **credential**, the one that holds its signing secret (`credential` on the
 source, `<name>WebhookSecret` by default), or a secret the app declares with
 `defineSecret`, such as the provider's API key the person must also enter.
@@ -440,29 +445,24 @@ that would get the same schema name (`bank` with `payment.received`, and
 `bank-payment` with `received`) are told apart with a short suffix, and the
 `events` object may be wrapped in parentheses and a cast.
 
-**An addon keys `triggers` by what it knows.** The app wires an addon's webhook
+**An addon's source is keyed by its own name.** The app wires an addon's webhook
 source under the addon's namespace: `payments` when the addon ships one source,
 `<namespace>-<source>` when it ships several, and fires `<that name>:<event>`
-(`payments:charge.refunded`, `bank-ledger:posted`). An addon's `triggers` entry
-matches that wired name when it is keyed by any of:
-
-- the bare event: `charge.refunded`, `posted`;
-- the addon's own `<source>:<event>`: `stripe:charge.refunded`, `ledger:posted`;
-- the namespaced forms: `<namespace>:<event>`, `<namespace>-<source>:<event>`
-  and `<namespace>:<source>:<event>`.
-
-`triggerSources` is keyed by the source's own name (`ledger`), which the app
-knows as `<namespace>-ledger` (or the bare namespace for a single source).
+(`payments:charge.refunded`, `bank-ledger:posted`). `triggerSources` is keyed by
+the source's own name (`ledger`), which the app knows as `<namespace>-ledger`
+(or the bare namespace for a single source). The addon words its own triggers
+in its published meta, so the app's PKU376 skips a trigger of an addon's source
+and one named under a `wireAddon` namespace.
 
 The checks, all in `pikku all`:
 
-| Code   | When                                                                                                                                                                                                                              |
-| ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Code   | When                                                                                                                                                                                                                                                                                                            |
+| ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | PKU374 | a `wireTrigger` is named for no `wireTriggerSource` and for no webhook source before its colon (the longest source name that prefixes it, as a source name may hold a colon); a warning, a failure under `--strict-meta`. A trigger under a `wireAddon` namespace is not checked: the addon may ship its source |
-| PKU375 | a `wireTriggerSource`, or a webhook source of this package, has no `wireTrigger` (a `disabled` one counts); always a warning                                                                                                      |
-| PKU376 | a wired trigger has no `triggers` entry in the app's `definePlugin` or in a `ui: true` addon's; a warning, a failure under `--strict-meta`                                                                                        |
-| PKU377 | a webhook source of this package has no `triggerSources` entry; a warning, a failure under `--strict-meta`. A source an addon ships is the addon's to describe                                                                    |
-| PKU378 | a `keys` step of this app's `triggerSources` entry names a secret that is neither a `defineSecret` nor the credential the source verifies with; a warning, a failure under `--strict-meta`. An addon's are not checked           |
+| PKU375 | a `wireTriggerSource`, or a webhook source of this package, has no `wireTrigger` (a `disabled` one counts); always a warning                                                                                                                                                                                    |
+| PKU376 | a wired trigger has no `description`; a warning, a failure under `--strict-meta`. A trigger an addon words (of its webhook source, or under its namespace) is not checked, and neither is a `disabled` one                                                                                                      |
+| PKU377 | a webhook source of this package has no `triggerSources` entry; a warning, a failure under `--strict-meta`. A source an addon ships is the addon's to describe                                                                                                                                                  |
+| PKU378 | a `keys` step of this app's `triggerSources` entry names a secret that is neither a `defineSecret` nor the credential the source verifies with; a warning, a failure under `--strict-meta`. An addon's are not checked                                                                                          |
 
 A `wireTrigger` with `disabled: true` is not wired: it draws none of these, and
 keeps its source from being reported unused.
@@ -481,9 +481,9 @@ Imported from there rather than from `@pikku/core/addon`, tsc checks:
   screen ids or paths;
 - every message key, a gateway's `title` and its steps' `text` included, is in
   `messages/en.json`;
-- a `triggers` key is a wired trigger, a `triggerSources` key is a webhook
-  source, and its `keys` step names a credential a webhook source declares or a
-  secret the package declares (any string while the package wires none).
+- a `triggerSources` key is a webhook source, and its `keys` step names a
+  credential a webhook source declares or a secret the package declares (any
+  string while the package wires none).
 
 Core widgets are typed through `WidgetRegistry`, which `@pikku/core` leaves
 empty; Studio's widget package fills it by module augmentation, with the data
@@ -506,7 +506,7 @@ host's own project client.
 ### What the host receives
 
 The generated `installedAddons` carries each addon's `widgets`, `things`,
-`arrangedScreens`, `gateways` (by platform), `triggers` (by trigger name) and
+`arrangedScreens`, `gateways` (by platform) and
 `triggerSources` (by source name) as records keyed by id (a thing's by its
 kind), and their `actions` the same way, as `definePlugin` declares them. A widget's
 `component` is a lazy import through the package's `./widgets/*` export.
