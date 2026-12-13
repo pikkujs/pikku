@@ -539,6 +539,12 @@ interface ImportDecl {
 
 const importDecls = (source: string, code: boolean[]): ImportDecl[] => {
   const decls: ImportDecl[] = []
+  // The source with comments blanked out (same length, newlines kept), so an
+  // apostrophe or `;` inside a comment in an import cannot hide it.
+  const { comment } = codeMask(source)
+  const plain = Array.from(source, (ch, i) =>
+    comment[i] && ch !== '\n' ? ' ' : ch
+  ).join('')
   const re = /(^|\n)[ \t]*import\b/g
   let m: RegExpExecArray | null
   while ((m = re.exec(source))) {
@@ -549,7 +555,7 @@ const importDecls = (source: string, code: boolean[]): ImportDecl[] => {
     // bare side-effect import), else the first one after `from`. The bare form
     // is tried first and the clause holds no quote or `;`, so one declaration
     // never runs on into the next statement.
-    const rest = source.slice(kw + 6)
+    const rest = plain.slice(kw + 6)
     const spec =
       /^\s*(["'])([^"']+)\1|^\s*(?:type\s+)?([^"';]*?)\s*\bfrom\s*(["'])([^"']+)\4/.exec(
         rest
@@ -566,8 +572,8 @@ const importDecls = (source: string, code: boolean[]): ImportDecl[] => {
     if (brace !== -1 && !clause.includes('*')) {
       const clauseStart = kw + 6 + rest.indexOf(clause)
       const open = clauseStart + brace
-      const close = source.indexOf('}', open)
-      const inner = source.slice(open + 1, close)
+      const close = plain.indexOf('}', open)
+      const inner = plain.slice(open + 1, close)
       decl.named = {
         start: open,
         end: close + 1,
