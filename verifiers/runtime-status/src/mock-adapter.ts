@@ -4,6 +4,7 @@ import type {
   GatewayOutboundMessage,
   WebhookVerificationResult,
 } from '#pikku/gateway'
+import { UnauthorizedError } from '@pikku/core/errors'
 
 /**
  * Mock gateway adapter for testing all three transport types.
@@ -64,6 +65,26 @@ export class MockGatewayAdapter implements GatewayAdapter {
   }
 
   private _onMessage?: (data: unknown) => Promise<void>
+}
+
+/**
+ * A webhook adapter that checks the signature inside `verifyWebhook` and
+ * refuses by throwing, as the Slack adapter does: no middleware involved, so
+ * the runner itself has to notice the refusal. An ordinary signed event comes
+ * back `verified: false`; a handshake with the right token comes back verified.
+ */
+export class SignedGatewayAdapter extends MockGatewayAdapter {
+  override name = 'signed-mock'
+
+  override verifyWebhook(
+    data: unknown,
+    request?: { header(name: string): string | undefined | null }
+  ): WebhookVerificationResult {
+    const signature = request?.header('x-signature')
+    if (!signature) throw new UnauthorizedError('missing signature')
+    if (signature !== 'valid') throw new UnauthorizedError('bad signature')
+    return super.verifyWebhook(data)
+  }
 }
 
 function tryParseJSON(str: string): any {

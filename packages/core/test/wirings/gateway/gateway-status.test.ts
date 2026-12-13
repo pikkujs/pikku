@@ -1,4 +1,5 @@
 import { test, describe, beforeEach } from 'node:test'
+import { createHmac } from 'node:crypto'
 import * as assert from 'assert'
 import {
   wireGateway,
@@ -34,6 +35,28 @@ const adapter = (verified?: boolean): GatewayAdapter => ({
             : { verified: false as const },
       }),
 })
+
+/**
+ * Adapter-style verification as the real Slack adapter does it: the signature
+ * is checked inside `verifyWebhook`, which throws on a bad one and returns
+ * `verified: false` for an ordinary signed event.
+ */
+const signedAdapter = (): GatewayAdapter => ({
+  ...adapter(),
+  verifyWebhook: (data: any, request: any) => {
+    const expected = createHmac('sha256', 'secret')
+      .update(JSON.stringify(data ?? {}))
+      .digest('hex')
+    if (request?.header?.('x-sig') !== expected) {
+      throw new UnauthorizedError('Slack signature does not match')
+    }
+    return data?.type === 'url_verification'
+      ? { verified: true as const, response: { challenge: data.challenge } }
+      : { verified: false as const }
+  },
+})
+const sign = (body: unknown) =>
+  createHmac('sha256', 'secret').update(JSON.stringify(body)).digest('hex')
 
 let store: InMemoryTriggerSourceStore | undefined
 
@@ -98,11 +121,15 @@ const wire = (
   httpRouter.initialize()
 }
 
-const post = (route: string, body: unknown) =>
+const post = (
+  route: string,
+  body: unknown,
+  headers: Record<string, string> = {}
+) =>
   fetch(
     new Request(`http://localhost${route}`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...headers },
       body: JSON.stringify(body),
     })
   )
@@ -203,5 +230,80 @@ describe('gateway status', () => {
     wire('/hook')
     assert.equal((await post('/hook', { text: 'hi' })).status, 200)
     assert.equal(store, undefined)
+  })
+
+  describe('an adapter that checks the signature inside verifyWebhook', () => {
+    const wireSigned = () => {
+      wireGateway({
+        name: 'slack',
+        type: 'webhook',
+        route: '/hook',
+        adapter: signedAdapter(),
+        func: { func: async () => {} },
+      } as any)
+      seedMeta()
+      httpRouter.initialize()
+    }
+
+    test('a forged POST is a 401 and is recorded as rejected', async () => {
+      wireSigned()
+      const response = await post('/hook', { text: 'hi' }, { 'x-sig': 'nope' })
+      assert.equal(response.status, 401)
+      await flush()
+      const [row] = await store!.listGatewayStatuses()
+      assert.equal(row!.rejected!.reason, 'Slack signature does not match')
+      assert.equal(row!.lastMessageAt, null)
+      assert.equal(row!.verifiedAt, null)
+    })
+
+    test('a signed event counts as verification evidence and as a message', async () => {
+      wireSigned()
+      const body = { text: 'hi' }
+      assert.equal(
+        (await post('/hook', body, { 'x-sig': sign(body) })).status,
+        200
+      )
+      await flush()
+      const [row] = await store!.listGatewayStatuses()
+      assert.ok(
+        row!.verifiedAt,
+        'verifiedAt follows signed traffic, not just the handshake'
+      )
+      assert.ok(row!.lastMessageAt)
+      assert.equal(row!.rejected, null)
+    })
+
+    test('a flood of forged POSTs is one write, not one per request', async () => {
+      wireSigned()
+      let writes = 0
+      const record = store!.recordGatewayStatus.bind(store!)
+      store!.recordGatewayStatus = async (name, patch) => {
+        writes++
+        await record(name, patch)
+      }
+      for (let i = 0; i < 20; i++) {
+        await post('/hook', { text: 'x' }, { 'x-sig': 'nope' })
+      }
+      assert.equal(writes, 1)
+    })
+
+    test('a bare GET is a probe and records nothing; a GET with parameters that throws is rejected', async () => {
+      wireSigned()
+      assert.equal(
+        (await fetch(new Request('http://localhost/hook'))).status,
+        401
+      )
+      await flush()
+      assert.deepEqual(await store!.listGatewayStatuses(), [])
+
+      assert.equal(
+        (await fetch(new Request('http://localhost/hook?hub.challenge=1')))
+          .status,
+        401
+      )
+      await flush()
+      const [row] = await store!.listGatewayStatuses()
+      assert.equal(row!.rejected!.reason, 'Slack signature does not match')
+    })
   })
 })

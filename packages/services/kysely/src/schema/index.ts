@@ -485,6 +485,17 @@ const isPresent = (existing: ExistingTables, table: DeclaredTable): boolean =>
     ? existing.qualified.has(`${table.schema}.${table.name}`)
     : existing.bare.has(table.name)
 
+/** Thrown by {@link requirePikkuSchema} when tables are missing, so a caller can tell "not migrated" from "could not look". */
+export class PikkuSchemaMissingError extends Error {
+  constructor(
+    message: string,
+    readonly schemaName: string
+  ) {
+    super(message)
+    this.name = 'PikkuSchemaMissingError'
+  }
+}
+
 /**
  * Refuse to start unless one schema's tables are already there.
  *
@@ -514,13 +525,14 @@ export const requirePikkuSchema = async (
   if (missing.length === 0) return
 
   const present = declared.filter((table) => isPresent(existing, table))
-  throw new Error(
+  throw new PikkuSchemaMissingError(
     `The '${schema.name}' schema is not in this database: ${missing.map(displayName).join(', ')} missing` +
       (present.length > 0
         ? `, ${present.map(displayName).join(', ')} already there`
         : '') +
       '. The runtime does not create these — run `pikku db generate` to write the ' +
-      'migration, then `pikku db migrate` to apply it.'
+      'migration, then `pikku db migrate` to apply it.',
+    schema.name
   )
 }
 

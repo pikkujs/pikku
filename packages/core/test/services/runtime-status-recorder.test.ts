@@ -122,4 +122,73 @@ describe('runtime status recorder', () => {
       },
     ])
   })
+
+  test('refusals are coalesced and keep the last reason, cut to a bounded length', async () => {
+    const store = new InMemoryTriggerSourceStore()
+    let writes = 0
+    const record = store.recordGatewayStatus.bind(store)
+    store.recordGatewayStatus = async (name, patch) => {
+      writes++
+      await record(name, patch)
+    }
+    const status = createRuntimeStatusRecorder(store, { debounceMs: 1000 })!
+    status.gatewayRejected('slack', 'first')
+    for (let i = 0; i < 30; i++) status.gatewayRejected('slack', `reason ${i}`)
+    status.gatewayRejected('slack', 'x'.repeat(5000))
+    assert.equal(writes, 1)
+    await status.flush()
+    assert.equal(writes, 2)
+    const [row] = await store.listGatewayStatuses()
+    assert.equal(row!.rejected!.reason.length, 200)
+  })
+
+  test('writes past the in-flight bound are dropped, not queued', async () => {
+    const store = new InMemoryTriggerSourceStore()
+    let calls = 0
+    store.recordListenerStatus = () => {
+      calls++
+      return new Promise<void>(() => {})
+    }
+    const warnings: string[] = []
+    const status = createRuntimeStatusRecorder(store, {
+      maxInflight: 5,
+      warn: (m) => warnings.push(m),
+    })!
+    for (let i = 0; i < 50; i++) status.listenerStarted(`l${i}`)
+    assert.equal(calls, 5)
+    assert.equal(warnings.length, 1)
+  })
+})
+
+describe('flush deadline', () => {
+  test('a store that never settles cannot hold flush forever, and is warned about once', async () => {
+    const store = new InMemoryTriggerSourceStore()
+    store.recordListenerStatus = () => new Promise<void>(() => {})
+    const warnings: string[] = []
+    const status = createRuntimeStatusRecorder(store, {
+      flushTimeoutMs: 20,
+      warn: (m) => warnings.push(m),
+    })!
+    status.listenerStarted('a')
+    const started = Date.now()
+    await status.flush()
+    await status.flush()
+    assert.ok(Date.now() - started < 1000)
+    assert.equal(warnings.length, 1)
+    assert.match(warnings[0]!, /did not settle/)
+  })
+
+  test('a flush that settles in time does not warn', async () => {
+    const warnings: string[] = []
+    const status = createRuntimeStatusRecorder(
+      new InMemoryTriggerSourceStore(),
+      {
+        flushTimeoutMs: 1000,
+        warn: (m) => warnings.push(m),
+      }
+    )!
+    status.listenerStarted('a')
+    await status.flush()
+    assert.deepEqual(warnings, [])
+  })
 })
