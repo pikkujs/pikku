@@ -172,29 +172,35 @@ const hostMemberLimit = async (
   ctx: any,
   organization: any,
   user?: unknown
-): Promise<number | undefined> =>
-  readOrganizationMemberLimit(organization.metadata) !== null
-    ? undefined
-    : effectiveMemberLimit(ctx, organization, { enforce: true, user })
+): Promise<HostLimit> => ({
+  seen: JSON.stringify(organization),
+  limit:
+    readOrganizationMemberLimit(organization.metadata) !== null
+      ? undefined
+      : await effectiveMemberLimit(ctx, organization, { enforce: true, user }),
+})
+
+type HostLimit = { seen: string; limit: number | undefined }
 
 /**
  * Inside the queue: the organization as it is now, and its limit now. Its own
  * limit is read fresh; otherwise the host's, worked out before the queue.
  */
-const limitNow = async (
-  ctx: any,
-  organizationId: string,
-  hostLimit: number | undefined
-) => {
+const limitNow = async (ctx: any, organizationId: string, host: HostLimit) => {
   const organization = await requireOrganization(ctx, organizationId)
   const own = readOrganizationMemberLimit(organization.metadata)
   if (own !== null) return { organization, limit: own }
-  if (hostLimit === undefined) {
+  // A callback's answer holds only for the organization it was given.
+  const changed =
+    host.limit === undefined ||
+    (typeof orgOptions(ctx).membershipLimit === 'function' &&
+      JSON.stringify(organization) !== host.seen)
+  if (changed) {
     throw new ConflictError(
       "The organization's member limit changed while this was waiting; try again"
     )
   }
-  return { organization, limit: hostLimit }
+  return { organization, limit: host.limit! }
 }
 
 /** The limit organizations without their own get, if the plugin was configured with one. */
