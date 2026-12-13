@@ -9,6 +9,7 @@ import {
   pikkuState,
 } from '../../pikku-state.js'
 import { traceWire, tracedLogger } from '../../trace.js'
+import { runtimeStatusFor } from '../../services/runtime-status-recorder.js'
 
 export type TriggerTarget = {
   targetType: 'rpc' | 'workflow'
@@ -28,17 +29,21 @@ export abstract class PikkuTriggerService implements TriggerService {
 
   async stop(): Promise<void> {
     const singletonServices = getSingletonServices()
+    const status = runtimeStatusFor(singletonServices)
     for (const [name, instance] of this.activeTriggers) {
       try {
         await instance.teardown()
+        status?.listenerStopped(name)
         singletonServices.logger.info(`Stopped trigger: ${name}`)
       } catch (error) {
+        status?.listenerFailed(name, error)
         singletonServices.logger.error(
           `Error stopping trigger ${name}: ${error}`
         )
       }
     }
     this.activeTriggers.clear()
+    await status?.flush()
   }
 
   protected getTriggerTargets(): Map<string, TriggerTarget[]> {
@@ -71,11 +76,15 @@ export abstract class PikkuTriggerService implements TriggerService {
     input: unknown,
     onTrigger: (data: unknown, options?: TriggerInvokeOptions) => Promise<void>
   ): Promise<TriggerInstance> {
-    return setupTrigger({
-      name,
-      input,
-      onTrigger,
-    })
+    const status = runtimeStatusFor(getSingletonServices())
+    try {
+      const instance = await setupTrigger({ name, input, onTrigger })
+      status?.listenerStarted(name)
+      return instance
+    } catch (error) {
+      status?.listenerFailed(name, error)
+      throw error
+    }
   }
 
   protected async onTriggerFire(
@@ -85,6 +94,7 @@ export abstract class PikkuTriggerService implements TriggerService {
     options?: TriggerInvokeOptions
   ): Promise<void> {
     const singletonServices = getSingletonServices()
+    runtimeStatusFor(singletonServices)?.listenerFired(triggerName)
     const createWireServices = getCreateWireServices()
     // The user rides on the wire, where the function runner resolves the
     // target's session and credentials from it and a started workflow records

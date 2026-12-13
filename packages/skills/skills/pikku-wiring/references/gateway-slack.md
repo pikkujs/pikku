@@ -121,6 +121,14 @@ It returns `false` rather than throwing, including for a timestamp more than 5
 minutes off (replay protection). The adapter already calls this for you — reach
 for it directly only outside the gateway path, e.g. in a slash-command route.
 
+## Gateway status
+
+With a `triggerSourceStore` wired, the gateway runner records `verifiedAt` (a
+`verifyWebhook` handshake succeeded), `lastMessageAt` (a message was accepted,
+coalesced to one write per 30s) and `rejected` (the last 401 or 403, with its
+reason) per gateway. Read it with `admin:gatewayStatus` (`admin:gateways:read`).
+No store means nothing is recorded. See `docs/runtime-status.md`.
+
 ## Usage Patterns
 
 ### Slack Bot Gateway

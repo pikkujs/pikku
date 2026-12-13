@@ -3250,6 +3250,17 @@
         "@types/node": "^26",
       },
     },
+    "verifiers/runtime-status": {
+      "name": "@pikku/verifiers-runtime-status",
+      "dependencies": {
+        "@pikku/core": "workspace:*",
+      },
+      "devDependencies": {
+        "@pikku/cli": "workspace:*",
+        "@standard-schema/spec": "^1.1.0",
+        "@types/node": "^26",
+      },
+    },
     "verifiers/scenario-mutate": {
       "name": "@pikku/verifiers-scenario-mutate",
       "dependencies": {
@@ -5163,6 +5174,8 @@
     "@pikku/verifiers-rate-limits": ["@pikku/verifiers-rate-limits@workspace:verifiers/rate-limits"],
 
     "@pikku/verifiers-release": ["@pikku/verifiers-release@workspace:verifiers/release"],
+
+    "@pikku/verifiers-runtime-status": ["@pikku/verifiers-runtime-status@workspace:verifiers/runtime-status"],
 
     "@pikku/verifiers-scenario-mutate": ["@pikku/verifiers-scenario-mutate@workspace:verifiers/scenario-mutate"],
 

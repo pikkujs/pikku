@@ -130,11 +130,21 @@ defineScope({
         description: 'Trigger sources',
         scopes: {
           read: {
-            description: 'View trigger sources and what they registered',
+            description:
+              'View trigger sources, what they registered, and how their listeners are running',
           },
           manage: {
             description:
               'Set up and remove trigger sources with their providers',
+          },
+        },
+      },
+      gateways: {
+        description: 'Messaging gateways',
+        scopes: {
+          read: {
+            description:
+              'See when each gateway last verified, accepted a message, or refused a request',
           },
         },
       },

@@ -137,6 +137,8 @@ export interface SerializableInspectorState {
     meta: InspectorState['triggers']['meta']
     sourceMeta: InspectorState['triggers']['sourceMeta']
     webhookSourceMeta?: InspectorState['triggers']['webhookSourceMeta']
+    listenerSources?: string[]
+    disabledTriggers?: string[]
     files: string[]
   }
   scheduledTasks: {
@@ -418,6 +420,12 @@ export function serializeInspectorState(
       meta: state.triggers.meta,
       sourceMeta: state.triggers.sourceMeta,
       webhookSourceMeta: state.triggers.webhookSourceMeta,
+      ...(state.triggers.listenerSources
+        ? { listenerSources: state.triggers.listenerSources }
+        : {}),
+      ...(state.triggers.disabledTriggers
+        ? { disabledTriggers: state.triggers.disabledTriggers }
+        : {}),
       files: Array.from(state.triggers.files),
     },
     scheduledTasks: {
@@ -667,6 +675,12 @@ export function deserializeInspectorState(
       meta: data.triggers?.meta ?? {},
       sourceMeta: data.triggers?.sourceMeta ?? {},
       webhookSourceMeta: data.triggers?.webhookSourceMeta ?? {},
+      ...(data.triggers?.listenerSources
+        ? { listenerSources: data.triggers.listenerSources }
+        : {}),
+      ...(data.triggers?.disabledTriggers
+        ? { disabledTriggers: data.triggers.disabledTriggers }
+        : {}),
       files: new Set(data.triggers?.files ?? []),
     },
     scheduledTasks: {
