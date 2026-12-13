@@ -539,7 +539,7 @@ interface ImportDecl {
     end: number
     names: string[]
     /** Each name's own source text, with any comment that sits with it. */
-    texts: Record<string, string>
+    texts: Record<string, NamedText>
     multiline: boolean
   }
 }
@@ -585,15 +585,29 @@ const importDecls = (source: string, code: boolean[]): ImportDecl[] => {
       const close = plain.indexOf('}', open)
       const inner = plain.slice(open + 1, close)
       const names: string[] = []
-      const texts: Record<string, string> = {}
+      const texts: Record<string, NamedText> = {}
       // Split where the comment-free text has its commas, so each name keeps
-      // its original text (and the comments in it) for rendering.
+      // its original text (and the comments around it) for rendering. A
+      // comment on the same line after a comma belongs to the name before it.
       let from = open + 1
+      let previous: NamedText | undefined
       for (const piece of inner.split(',')) {
-        const name = piece.trim()
+        let raw = source.slice(from, from + piece.length)
+        let flat = piece
+        const trailing = /^[ \t]*(\/\/[^\n]*|\/\*[\s\S]*?\*\/)/.exec(raw)
+        if (trailing && previous && !flat.slice(0, trailing[0].length).trim()) {
+          previous.tail = [previous.tail, trailing[1]].filter(Boolean).join(' ')
+          raw = raw.slice(trailing[0].length)
+          flat = flat.slice(trailing[0].length)
+        }
+        const name = flat.trim()
         if (name) {
+          const codeEnd = flat.trimEnd().length
+          previous = texts[name] = {
+            head: raw.slice(0, codeEnd).trim(),
+            tail: raw.slice(codeEnd).trim(),
+          }
           names.push(name)
-          texts[name] = source.slice(from, from + piece.length).trim()
         }
         from += piece.length + 1
       }
@@ -631,18 +645,38 @@ const statementRange = (source: string, decl: ImportDecl) => {
   return { start: decl.start, end }
 }
 
+/** A named import's own text: the name with any comment before it, and the comments after it. */
+type NamedText = { head: string; tail: string }
+
+const hasLineComment = (text: string) => {
+  const { comment } = codeMask(text)
+  return text
+    .split('')
+    .some((_, i) => comment[i] && !comment[i - 1] && text.startsWith('//', i))
+}
+
 const renderNamed = (
   names: string[],
   multiline: boolean,
-  texts: Record<string, string> = {}
+  texts: Record<string, NamedText> = {}
 ) => {
-  // A name keeps its original text, comments included, unless a line comment
-  // in it would swallow the rest of a one-line import.
-  const text = (n: string) =>
-    texts[n] && (multiline || !texts[n].includes('//')) ? texts[n] : n
-  return multiline
-    ? `{\n${names.map((n) => `  ${text(n)},`).join('\n')}\n}`
-    : `{ ${names.map(text).join(', ')} }`
+  // A name keeps its original text, comments included, with the comma after
+  // the name and before a trailing comment. On a one-line import a line
+  // comment would swallow the rest, so such a name is written bare.
+  const own = (n: string) => texts[n]
+  if (multiline) {
+    const line = (n: string) => {
+      const t = own(n)
+      return t ? `  ${t.head},${t.tail ? ` ${t.tail}` : ''}` : `  ${n},`
+    }
+    return `{\n${names.map(line).join('\n')}\n}`
+  }
+  const inline = (n: string) => {
+    const t = own(n)
+    if (!t || hasLineComment(t.head + '\n' + t.tail)) return n
+    return t.tail ? `${t.head} ${t.tail}` : t.head
+  }
+  return `{ ${names.map(inline).join(', ')} }`
 }
 
 const localName = (specifier: string) =>
