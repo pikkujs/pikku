@@ -12,7 +12,7 @@
  *   fixtures/harness/expected.go.json         tests/harness_fixture.rs
  *   fixtures/gateway_setup/expected.go.json   tests/gateway_setup_fixture.rs
  *   fixtures/trigger_setup/expected.go.json   tests/trigger_setup_fixture.rs
- *   fixtures/webhook_events/expected.go.json  tests/webhook_events_fixture.rs
+ *   fixtures/webhook_events/expected.go.json  tests/addons_checks.rs
  *   fixtures/workflow_edge/golden.json        tests/workflow_fixtures.rs
  *   fixtures/workflow_spec/golden.json        tests/workflow_fixtures.rs
  *   fixtures/workflow_expr/golden.json        (Go only until the Rust port)
