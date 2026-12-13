@@ -725,4 +725,50 @@ export const a = pikkuBetterAuth(async () => betterAuth({
     assert.equal((r.source.match(/import /g) ?? []).length, 1, r.source)
     parses(r.source)
   })
+
+  test('an emoji in a comment does not shift where an import is edited', () => {
+    const body = `import { organization } from '@pikku/better-auth'
+export const a = pikkuBetterAuth(async () => betterAuth({
+  plugins: [
+    organization({}),
+  ],
+}))
+`
+    for (const lead of ['// plain\n', '// 😀\n']) {
+      const r = ok(
+        setAuthOptions(
+          lead + body,
+          { plugin: 'organization' },
+          { membershipLimit: 5 }
+        )
+      )
+      assert.ok(
+        r.source.includes(
+          "import { organization, organizationMemberLimit } from '@pikku/better-auth'"
+        ),
+        r.source
+      )
+      parses(r.source)
+    }
+  })
+
+  test('a comment beside an imported name survives adding another', () => {
+    const source = `import { organization /* plugin */ } from '@pikku/better-auth'
+export const a = pikkuBetterAuth(async () => betterAuth({
+  plugins: [
+    organization({}),
+  ],
+}))
+`
+    const r = ok(
+      setAuthOptions(source, { plugin: 'organization' }, { membershipLimit: 5 })
+    )
+    assert.ok(
+      r.source.includes(
+        'import { organization /* plugin */, organizationMemberLimit }'
+      ),
+      r.source
+    )
+    parses(r.source)
+  })
 })

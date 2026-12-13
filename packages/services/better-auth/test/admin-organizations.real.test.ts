@@ -591,4 +591,56 @@ describe('races, hooks and rollback on a real better-auth', () => {
     assert.equal(real.db.organization.length, 0)
     assert.equal(pias().activeOrganizationId ?? null, null)
   })
+
+  test('a session that switched to another team being deleted is still cleared', async () => {
+    const { real, pia, organizationId, sessionOf } = await withStorage()
+    const a = await createAuthTeam(real.auth, { organizationId, name: 'A' })
+    const b = await createAuthTeam(real.auth, { organizationId, name: 'B' })
+    const pias = await sessionOf(pia.id)
+    const ia = real.ctx.internalAdapter
+    const session = (await ia.listSessions(pia.id))[0]
+    await ia.updateSession(session.token, { activeTeamId: a })
+    const listSessions = ia.listSessions
+    ia.listSessions = async (userId: string) => {
+      const found = await listSessions(userId)
+      // The switch lands after discovery, before the clear.
+      await real.ctx.internalAdapter.updateSession(session.token, {
+        activeTeamId: b,
+      })
+      return found
+    }
+    await deleteAuthOrganization(real.auth, organizationId)
+    ia.listSessions = listSessions
+    assert.equal(pias().activeTeamId ?? null, null)
+    assert.equal(pias().activeOrganizationId ?? null, null)
+  })
+
+  test('someone who joins while sessions are being cleared makes the deletion stop, and a rerun finishes', async () => {
+    const { real, organizationId } = await withStorage()
+    const late = await real.makeUser('late')
+    const ia = real.ctx.internalAdapter
+    const listSessions = ia.listSessions
+    let joined = false
+    ia.listSessions = async (userId: string) => {
+      if (!joined) {
+        joined = true
+        real.db.member.push({
+          id: 'late-member',
+          organizationId,
+          userId: late.id,
+          role: 'member',
+          createdAt: new Date(),
+        })
+      }
+      return listSessions(userId)
+    }
+    await assert.rejects(
+      deleteAuthOrganization(real.auth, organizationId),
+      (e) => name(e) === 'ConflictError'
+    )
+    assert.equal(real.db.organization.length, 1)
+    await deleteAuthOrganization(real.auth, organizationId)
+    ia.listSessions = listSessions
+    assert.equal(real.db.organization.length, 0)
+  })
 })
