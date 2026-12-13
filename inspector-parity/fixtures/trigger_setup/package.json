@@ -1,0 +1,7 @@
+{
+  "name": "trigger-setup-fixture",
+  "private": true,
+  "files": [
+    "messages"
+  ]
+}

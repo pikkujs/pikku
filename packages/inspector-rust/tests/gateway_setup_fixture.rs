@@ -53,11 +53,14 @@ fn matches_go() {
     // a keys step's secret (PKU373, covered by the finalize unit tests): this
     // test stops at the finalize boundary.
     let not_mine = |m: &str| m.contains("which is not declared with defin") || m.contains("which no defineSecret declares");
+    // PKU374 to PKU378 are finalize-time checks (trigger_setup.rs), covered by
+    // the finalize unit tests.
+    let finalize_time = |d: &Value| matches!(d["code"].as_str(), Some("PKU374" | "PKU375" | "PKU376" | "PKU377" | "PKU378"));
     let diags = |v: &Value| -> Vec<String> {
         v.as_array()
             .unwrap()
             .iter()
-            .filter(|d| !not_mine(d["message"].as_str().unwrap_or("")))
+            .filter(|d| !not_mine(d["message"].as_str().unwrap_or("")) && !finalize_time(d))
             .map(|d| d.to_string())
             .collect()
     };

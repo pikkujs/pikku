@@ -66,7 +66,7 @@
   {
    "level": "critical",
    "code": "PKU345",
-   "message": "A gateway setup step's kind must be one of 'keys', 'address', 'check', 'link', got: 'pair'"
+   "message": "A gateway setup step's kind must be one of 'keys', 'address', 'check', 'link', 'manual', got: 'pair'"
   },
   {
    "level": "critical",
@@ -126,7 +126,7 @@
   {
    "level": "critical",
    "code": "PKU371",
-   "message": "definePlugin is called twice in this package: in <fixture>/src/studio.ts and in <fixture>/src/z_second.ts. A package declares its Studio screens, widgets, things and gateways in one definePlugin call; merge the second into the first"
+   "message": "definePlugin is called twice in this package: in <fixture>/src/studio.ts and in <fixture>/src/z_second.ts. A package declares its Studio screens, widgets, things, gateways, triggers and trigger sources in one definePlugin call; merge the second into the first"
   },
   {
    "level": "critical",
@@ -141,7 +141,7 @@
   {
    "level": "critical",
    "code": "PKU371",
-   "message": "definePlugin is called twice in this package: in <fixture>/src/studio.ts and in <fixture>/src/z_third.ts. A package declares its Studio screens, widgets, things and gateways in one definePlugin call; merge the second into the first"
+   "message": "definePlugin is called twice in this package: in <fixture>/src/studio.ts and in <fixture>/src/z_third.ts. A package declares its Studio screens, widgets, things, gateways, triggers and trigger sources in one definePlugin call; merge the second into the first"
   },
   {
    "level": "critical",

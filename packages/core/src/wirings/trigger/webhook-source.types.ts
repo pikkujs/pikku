@@ -157,6 +157,12 @@ export type WebhookSourceMeta = {
   method: WebhookSourceMethod | WebhookSourceMethod[]
   route: string
   events: string[]
+  /**
+   * The schema each event's data is validated against, by event name: the name
+   * of a generated JSON schema. An event whose schema is not an exported
+   * variable (written inline) has none.
+   */
+  eventSchemas?: Record<string, string>
   receive?: string
   check?: string
   setup?: string

@@ -372,6 +372,17 @@ export type StudioGatewayStep<
       expect: 'verified' | 'message'
     })
   | (StudioGatewayStepBase<Key> & { kind: 'link' })
+  | (StudioGatewayStepBase<Key> & { kind: 'manual' })
+
+/**
+ * One step of connecting a webhook trigger source: the gateway steps but
+ * `link`, since a webhook has an address and no QR code. A `keys` step names
+ * the credential the source reads its signing secret from.
+ */
+export type StudioTriggerSourceStep<
+  Key extends string = string,
+  CredentialName extends string = string,
+> = Exclude<StudioGatewayStep<Key, CredentialName>, { kind: 'link' }>
 
 /**
  * How Studio walks a person through connecting one chat-app gateway: the
@@ -388,9 +399,34 @@ export type StudioGateway<
 }
 
 /**
+ * How Studio walks a person through connecting one webhook trigger source: the
+ * steps, in order. Its key in `triggerSources` is the `name` of the
+ * `wireTriggerWebhookSource` it sets up.
+ */
+export type StudioTriggerSource<
+  Key extends string = string,
+  CredentialName extends string = string,
+> = {
+  /** A message key in the package's catalog. */
+  title: Key
+  setup: readonly StudioTriggerSourceStep<Key, CredentialName>[]
+}
+
+/**
+ * What Studio says about one trigger. Its key in `triggers` is the `name` of
+ * the `wireTrigger`, `<source>:<event>` for a webhook source's event.
+ */
+export type StudioTrigger<Key extends string = string> = {
+  /** A message key in the package's catalog: a few words naming what happens. */
+  title: Key
+  /** A message key in the package's catalog: one plain sentence saying when it fires. */
+  description: Key
+}
+
+/**
  * The manifest passed to `definePlugin`: the addon's title, a message key, its
- * screens, and optionally the widgets, things, arranged screens and gateway
- * setups it ships.
+ * screens, and optionally the widgets, things, arranged screens, gateway
+ * setups, triggers and webhook trigger source setups it ships.
  */
 export type StudioManifest = {
   title: string
@@ -399,6 +435,8 @@ export type StudioManifest = {
   things?: Record<string, StudioThing>
   arrangedScreens?: Record<string, StudioArrangedScreen>
   gateways?: Record<string, StudioGateway>
+  triggers?: Record<string, StudioTrigger>
+  triggerSources?: Record<string, StudioTriggerSource>
 }
 
 /** The functions a typed `definePlugin` checks `source` and `from` against: `#pikku/screens` passes the addon's own. */
@@ -498,7 +536,10 @@ type CheckedArrangedScreens<
  * `source` names one of `Fns`, and `from` a key of that function's output, or
  * a project RPC (`StudioRpcRef`), whose output is not checked; a gateway's
  * `title` and every step's `text` are `Key`s, and a `keys` step's `secret` is a
- * `SecretName`;
+ * `SecretName`; a trigger's `title` and `description` are `Key`s, keyed by a
+ * wired `TriggerName`; a trigger source's `title` and steps are `Key`s, keyed
+ * by a wired `WebhookSourceName`, and its `keys` step names a
+ * `CredentialName`;
  * the `copy` of a slot or a thing words every `variant` its data can name; and
  * the message keys of widgets, things and arranged screens are `Key`s. With
  * the defaults, `source`, `from`, variants and keys are any string.
@@ -507,6 +548,9 @@ export type DefinePlugin<
   Fns extends StudioFunctionMap = StudioFunctionMap,
   Key extends string = string,
   SecretName extends string = string,
+  TriggerName extends string = string,
+  WebhookSourceName extends string = string,
+  CredentialName extends string = string,
 > = <
   const W extends CheckedWidgets<W, Key> = {},
   const T extends CheckedThings<Fns, W, T, Key> = {},
@@ -518,6 +562,10 @@ export type DefinePlugin<
   things?: T
   arrangedScreens?: A
   gateways?: Record<string, StudioGateway<Key, SecretName>>
+  triggers?: { [Name in TriggerName]?: StudioTrigger<Key> }
+  triggerSources?: {
+    [Name in WebhookSourceName]?: StudioTriggerSource<Key, CredentialName>
+  }
 }) => StudioManifest
 
 /**

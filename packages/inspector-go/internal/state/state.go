@@ -152,7 +152,29 @@ type Triggers struct {
 	Meta              Record[Raw]  `json:"meta"`
 	SourceMeta        Record[Raw]  `json:"sourceMeta"`
 	WebhookSourceMeta *Record[Raw] `json:"webhookSourceMeta,omitempty"`
-	Files             Set          `json:"files"`
+	// ListenerSources is the name of every wireTriggerSource, including the
+	// ones SourceMeta leaves out because their func is not a named function.
+	ListenerSources *Set `json:"listenerSources,omitempty"`
+	// DisabledTriggers is the name of every wireTrigger declared with
+	// `disabled`, which Meta leaves out.
+	DisabledTriggers *Set `json:"disabledTriggers,omitempty"`
+	Files            Set  `json:"files"`
+}
+
+// AddListenerSource records a wireTriggerSource's name.
+func (t *Triggers) AddListenerSource(name string) {
+	if t.ListenerSources == nil {
+		t.ListenerSources = NewSet()
+	}
+	t.ListenerSources.Add(name)
+}
+
+// AddDisabledTrigger records the name of a wireTrigger declared with `disabled`.
+func (t *Triggers) AddDisabledTrigger(name string) {
+	if t.DisabledTriggers == nil {
+		t.DisabledTriggers = NewSet()
+	}
+	t.DisabledTriggers.Add(name)
 }
 
 type QueueWorkers struct {

@@ -30,6 +30,10 @@ impl JsObject {
         JsObject::default()
     }
 
+    pub fn is_empty(&self) -> bool {
+        self.rec.is_empty()
+    }
+
     /// `set(k, v)`: a `None` value is skipped (undefined). Re-setting a key keeps
     /// its position.
     pub fn set(&mut self, k: &str, v: Option<Value>) {

@@ -46,6 +46,9 @@ func (s *Context) addWireTrigger(node, obj *ast.Node) {
 	name := tsutil.GetPropertyValue(obj, "name").AsString()
 	cm := s.wireMetaData(obj, "Trigger", name)
 	if cm.disabled {
+		if name != "" {
+			s.State.Triggers.AddDisabledTrigger(name)
+		}
 		return
 	}
 	funcInit := s.getPropertyAssignmentInitializer(obj, "func", true)
@@ -84,6 +87,7 @@ func (s *Context) addWireTriggerSource(node, obj *ast.Node) {
 		s.Log.Critical(diag.MissingFunc, fmt.Sprintf("No valid 'func' property for trigger source '%s'.", name))
 		return
 	}
+	s.State.Triggers.AddListenerSource(name)
 	if ast.IsIdentifier(funcInit) {
 		var o jsObject
 		o.set("name", name)
@@ -135,11 +139,13 @@ func (s *Context) addWireTriggerWebhookSource(node, obj *ast.Node) {
 		route = propValue(v)
 	}
 	events := []string{}
+	var eventSchemas jsObject
 	if init := s.getPropertyAssignmentInitializer(obj, "events", false); init != nil {
 		for _, p := range s.Checker.GetPropertiesOfType(s.Checker.GetTypeAtLocation(init)) {
 			events = append(events, p.Name)
 		}
 		sort.Strings(events)
+		eventSchemas = s.registerWebhookEventSchemas(name, tsutil.UnwrapNonNullParens(tsutil.UnwrapAs(init)), events)
 	}
 
 	var o jsObject
@@ -147,6 +153,9 @@ func (s *Context) addWireTriggerWebhookSource(node, obj *ast.Node) {
 	o.set("method", method)
 	o.set("route", route)
 	o.set("events", events)
+	if len(eventSchemas.rec.Keys()) > 0 {
+		o.set("eventSchemas", eventSchemas.raw())
+	}
 	for _, step := range webhookSourceSteps {
 		init := s.getPropertyAssignmentInitializer(obj, step, true)
 		if init == nil {
@@ -200,6 +209,48 @@ func (s *Context) addWireTriggerWebhookSource(node, obj *ast.Node) {
 	c.set("sourceFile", file)
 	s.State.Credentials.Files.Add(file)
 	s.State.Credentials.Definitions = append(s.State.Credentials.Definitions, c.raw())
+}
+
+// registerWebhookEventSchemas registers the schema each event of a webhook
+// source's `events` names, the way a function's `input` schema is registered,
+// so Studio can say what a message carries. It returns event -> schema name,
+// in the order of `events`. An event whose schema is not an identifier (an
+// inline call) is left out with a warning.
+func (s *Context) registerWebhookEventSchemas(source string, events *ast.Node, order []string) jsObject {
+	var out jsObject
+	if !ast.IsObjectLiteralExpression(events) {
+		return out
+	}
+	byEvent := map[string]*ast.Node{}
+	for _, p := range events.Properties() {
+		switch {
+		case ast.IsShorthandPropertyAssignment(p):
+			byEvent[p.Name().Text()] = p.Name()
+		case ast.IsPropertyAssignment(p) && (ast.IsIdentifier(p.Name()) || ast.IsStringLiteral(p.Name())):
+			byEvent[p.Name().Text()] = p.Initializer()
+		}
+	}
+	tm := s.TypesMap()
+	for _, event := range order {
+		init := byEvent[event]
+		switch {
+		case init == nil:
+		case ast.IsIdentifier(init):
+			ref := s.resolveSchemaRef(init, fmt.Sprintf("Webhook source '%s' event '%s'", source, event))
+			if ref == nil {
+				continue
+			}
+			schemaName := tsutil.FuncIdToTypeName(source+" "+event) + "Event"
+			s.State.SchemaLookup.Set(schemaName, *ref)
+			tm.AddCustomType(schemaName, "unknown", nil)
+			out.set(event, schemaName)
+		case ast.IsCallExpression(init):
+			s.Log.Diagnostic(diag.Warn, diag.InlineSchema, fmt.Sprintf(
+				"Webhook source '%s' declares the schema of event '%s' inline, so Studio cannot show what it carries. Extract it to an exported variable and use: '%s': <variable>",
+				source, event, event))
+		}
+	}
+	return out
 }
 
 var webhookVerifyKinds = []string{"hmac", "token", "publicKey"}

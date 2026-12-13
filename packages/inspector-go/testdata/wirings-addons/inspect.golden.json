@@ -616,7 +616,8 @@
             "charge.succeeded"
           ],
           "receive": "shop:receiveHook",
-          "check": "other:check"
+          "check": "other:check",
+          "packageName": "@fixture/shop-addon"
         },
         "shop-connect": {
           "name": "shop-connect",
@@ -627,7 +628,8 @@
           "route": "/webhooks/shop-connect",
           "events": [],
           "receive": "shop:receiveHook",
-          "setup": "shop:charge"
+          "setup": "shop:charge",
+          "packageName": "@fixture/shop-addon"
         },
         "bare": {
           "name": "bare",
@@ -636,7 +638,8 @@
           "events": [
             "a"
           ],
-          "receive": "bare:ping"
+          "receive": "bare:ping",
+          "packageName": "@fixture/bare-addon"
         },
         "github": {
           "name": "github",
@@ -677,6 +680,13 @@
           "receive": "receive"
         }
       },
+      "listenerSources": [
+        "poller",
+        "inline-source"
+      ],
+      "disabledTriggers": [
+        "off"
+      ],
       "files": [
         "<fixture>/src/triggers.ts"
       ]
@@ -2002,7 +2012,7 @@
     {
       "level": "critical",
       "code": "PKU346",
-      "message": "wireAddon('bare') sets ui: true, but @fixture/bare-addon declares no screens, arranged screens, things, widgets or gateways. Add a definePlugin call to the package, or drop ui."
+      "message": "wireAddon('bare') sets ui: true, but @fixture/bare-addon declares no screens, arranged screens, things, widgets, gateways, triggers or trigger sources. Add a definePlugin call to the package, or drop ui."
     },
     {
       "level": "warn",
@@ -2249,6 +2259,61 @@
       "message": "Gateway 'whatsapp' is wired for the platform 'whatsapp', but no definePlugin declares gateways['whatsapp'], so Studio has no steps to connect it. Add `gateways: { whatsapp: { title, setup: [...] } }` to the definePlugin of an addon wired with `ui: true` (a definePlugin in an addon is only read for a wireAddon with ui: true), or to this app's own definePlugin."
     },
     {
+      "level": "warn",
+      "code": "PKU374",
+      "message": "Trigger 'plain' is wired, but no source fires it: no wireTriggerSource is named 'plain' and no webhook source is named 'plain'. A trigger is fired by the source whose name it carries: a wireTriggerSource with the same name, or a webhook source named before the colon of `<source>:<event>`."
+    },
+    {
+      "level": "warn",
+      "code": "PKU375",
+      "message": "The trigger source 'poller' fires a trigger nobody wired: no wireTrigger is named 'poller'. Wire the trigger, or remove the source."
+    },
+    {
+      "level": "warn",
+      "code": "PKU375",
+      "message": "The trigger source 'inline-source' fires a trigger nobody wired: no wireTrigger is named 'inline-source'. Wire the trigger, or remove the source."
+    },
+    {
+      "level": "warn",
+      "code": "PKU375",
+      "message": "The webhook source 'my-hook_source' delivers events no trigger listens to: no wireTrigger is named 'my-hook_source:<event>'. Wire a trigger for the events it declares, or remove the source."
+    },
+    {
+      "level": "warn",
+      "code": "PKU375",
+      "message": "The webhook source 'no-verify' delivers events no trigger listens to: no wireTrigger is named 'no-verify:<event>'. Wire a trigger for the events it declares, or remove the source."
+    },
+    {
+      "level": "warn",
+      "code": "PKU376",
+      "message": "Trigger 'github:push' is wired, but no definePlugin declares triggers['github:push'], so Studio has no words for it. Add `triggers: { 'github:push': { title, description } }` to the definePlugin of an addon wired with `ui: true` (a definePlugin in an addon is only read for a wireAddon with ui: true), or to this app's own definePlugin."
+    },
+    {
+      "level": "warn",
+      "code": "PKU376",
+      "message": "Trigger 'github:deleted' is wired, but no definePlugin declares triggers['github:deleted'], so Studio has no words for it. Add `triggers: { 'github:deleted': { title, description } }` to the definePlugin of an addon wired with `ui: true` (a definePlugin in an addon is only read for a wireAddon with ui: true), or to this app's own definePlugin."
+    },
+    {
+      "level": "warn",
+      "code": "PKU376",
+      "message": "Trigger 'plain' is wired, but no definePlugin declares triggers['plain'], so Studio has no words for it. Add `triggers: { 'plain': { title, description } }` to the definePlugin of an addon wired with `ui: true` (a definePlugin in an addon is only read for a wireAddon with ui: true), or to this app's own definePlugin."
+    },
+    {
+      "level": "warn",
+      "code": "PKU377",
+      "message": "The webhook source 'github' has no setup for Studio: no definePlugin declares triggerSources['github'], so Studio cannot say how to connect it. Add `triggerSources: { github: { title, setup: [...] } }` to the definePlugin of an addon wired with `ui: true` (a definePlugin in an addon is only read for a wireAddon with ui: true), or to this app's own definePlugin."
+    },
+    {
+      "level": "warn",
+      "code": "PKU377",
+      "message": "The webhook source 'my-hook_source' has no setup for Studio: no definePlugin declares triggerSources['my-hook_source'], so Studio cannot say how to connect it. Add `triggerSources: { 'my-hook_source': { title, setup: [...] } }` to the definePlugin of an addon wired with `ui: true` (a definePlugin in an addon is only read for a wireAddon with ui: true), or to this app's own definePlugin."
+    },
+    {
+      "level": "warn",
+      "code": "PKU377",
+      "message": "The webhook source 'no-verify' has no setup for Studio: no definePlugin declares triggerSources['no-verify'], so Studio cannot say how to connect it. Add `triggerSources: { 'no-verify': { title, setup: [...] } }` to the definePlugin of an addon wired with `ui: true` (a definePlugin in an addon is only read for a wireAddon with ui: true), or to this app's own definePlugin."
+    },
+    {
       "level": "critical",
       "code": "PKU124",
       "message": "Secret grant 'A' in addon 'shop' (@fixture/shop-addon) targets a secret that does not exist. Available secrets: SHOP_STRIPE_KEY, legacy, [object Object]App"
@@ -2321,6 +2386,6 @@
   ],
   "validationPass": {
     "start": 78,
-    "end": 94
+    "end": 105
   }
 }

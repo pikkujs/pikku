@@ -12,6 +12,7 @@ import {
   serializeInstalledAddons,
   serializePluginTypes,
   catalogMessageKeys,
+  wiredTriggerNames,
 } from './serialize-screens.js'
 
 export const pikkuScreens = pikkuSessionlessFunc<void, boolean>({
@@ -34,7 +35,7 @@ export const pikkuScreens = pikkuSessionlessFunc<void, boolean>({
         join(rootDir, 'messages', 'en.json'),
         'utf8'
       ).catch(() => undefined)
-      const { secrets } = await getInspectorState()
+      const { secrets, triggers } = await getInspectorState()
       const secretNames = [
         ...new Set(secrets.definitions.map((d) => d.secretId).filter(Boolean)),
       ].sort() as string[]
@@ -48,7 +49,8 @@ export const pikkuScreens = pikkuSessionlessFunc<void, boolean>({
             packageMappings
           ),
           catalogMessageKeys(en),
-          secretNames
+          secretNames,
+          wiredTriggerNames(triggers)
         )
       )
     }

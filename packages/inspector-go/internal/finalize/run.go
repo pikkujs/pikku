@@ -99,6 +99,8 @@ func Run(log *diag.Logger, st *state.State, opts Options) error {
 		validatePermissionDataUsed(log, st, opts)
 		validateGatewaySetup(log, st, opts)
 		validateGatewaySecrets(log, st, opts)
+		validateTriggerSources(log, st, opts)
+		validateTriggerSetup(log, st, opts)
 		validateSessionlessPermissions(log, st)
 		validateAgentScorerReferences(log, st)
 		validateHarnessGateReferences(log, st)

@@ -1,0 +1,45 @@
+{
+ "state": {
+  "triggers.webhookSourceMeta": {
+   "bank": {
+    "name": "bank",
+    "method": "post",
+    "route": "/webhooks/bank",
+    "events": [
+     "inline.event",
+     "payment.received",
+     "refunded"
+    ],
+    "eventSchemas": {
+     "payment.received": "BankPaymentReceivedEvent",
+     "refunded": "BankRefundedEvent"
+    }
+   }
+  },
+  "schemaLookup": [
+   [
+    "BankPaymentReceivedEvent",
+    {
+     "variableName": "PaymentReceived",
+     "sourceFile": "<fixture>/src/hooks.ts",
+     "vendor": "zod"
+    }
+   ],
+   [
+    "BankRefundedEvent",
+    {
+     "variableName": "PaymentRefunded",
+     "sourceFile": "<fixture>/src/hooks.ts",
+     "vendor": "zod"
+    }
+   ]
+  ]
+ },
+ "diagnostics": [
+  {
+   "level": "warn",
+   "code": "PKU489",
+   "message": "Webhook source 'bank' declares the schema of event 'inline.event' inline, so Studio cannot show what it carries. Extract it to an exported variable and use: 'inline.event': <variable>"
+  }
+ ]
+}

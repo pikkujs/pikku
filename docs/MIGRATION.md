@@ -1905,3 +1905,17 @@ Logs export the message text only. Object fields leave only with `PIKKU_OTLP_LOG
 - `PKU371`: a second `definePlugin` in one package silently replaced the first. It is now a build error naming both files; merge them into one call.
 
 A main app now gets the typed `definePlugin` at `#pikku/screens`, as an addon gets `#pikku/addon/screens`; import it from there to have the app's message keys and functions checked.
+
+## Trigger setup moves into `definePlugin`
+
+`definePlugin` takes `triggers`, keyed by a `wireTrigger`'s name, and `triggerSources`, keyed by a `wireTriggerWebhookSource`'s name, so a package says in words what a trigger is and how a person connects a webhook source, without any code at runtime; see [pikku-studio-screens.md](./pikku-studio-screens.md#triggers-and-trigger-sources). A setup step gains the kind `manual` (something only a person can do at the provider's console), for gateways too. The checks are new:
+
+- `PKU374`: a `wireTrigger` that no `wireTriggerSource` and no webhook source (named before the colon of `<source>:<event>`) can fire is a warning, and a failure under `pikku all --strict-meta`. A trigger named under a `wireAddon` namespace is not checked.
+- `PKU375`: a `wireTriggerSource`, or a webhook source of the package, with no `wireTrigger` is a warning, always. A `disabled` trigger counts as wired.
+- `PKU376`: a wired trigger with no `triggers` entry in the app's `definePlugin` or in an addon wired with `ui: true` is a warning, and a failure under `--strict-meta`, so `pikku validate --strict --codegen` now fails on it.
+- `PKU377`: a webhook source of the package with no `triggerSources` entry is a warning, and a failure under `--strict-meta`.
+- `PKU378`: a `keys` step of a `triggerSources` entry that names a secret other than the credential the source declares is a warning, and a failure under `--strict-meta`.
+
+Each webhook source's `events` also records, for an event whose schema is an exported variable, the name of its JSON schema under `eventSchemas` in the generated meta. An event whose schema is written inline has none, and the build warns.
+
+**Find:** `pikku all --strict-meta` (or `pikku validate --strict --codegen`) now reports PKU376 for every `wireTrigger` and PKU377 for every webhook source you wire. Add the entries to your `definePlugin`, or to the `definePlugin` of the addon that ships the trigger, wired with `ui: true`.

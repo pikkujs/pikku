@@ -284,7 +284,7 @@ wireCLI({
     },
     strictMeta: {
       description:
-        "Fail the build when an AI agent's tool has no description, when a pikkuPermission never uses its data (PKU586), or when a wireGateway's platform has no `gateways` setup in any definePlugin (PKU372); the last two are warnings otherwise. Without a description the model is offered the tool under its own name, so these are quality gates rather than correctness ones — hence off by default. A 'title' does not satisfy it.",
+        "Fail the build when an AI agent's tool has no description, when a pikkuPermission never uses its data (PKU586), when a wireGateway's platform has no `gateways` setup in any definePlugin (PKU372), when a wireTrigger no source fires (PKU374), when a wired trigger has no `triggers` entry in any definePlugin (PKU376), when a webhook source has no `triggerSources` entry (PKU377), or when a setup's `keys` step names a secret other than the source's credential (PKU378); each of the setup and trigger checks is a warning otherwise. Without a description the model is offered the tool under its own name, so these are quality gates rather than correctness ones — hence off by default. A 'title' does not satisfy it.",
       default: false,
     },
     tsc: {
