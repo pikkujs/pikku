@@ -712,6 +712,7 @@ function toStepState(s: DoStepRecord): StepState & { stepName: string } {
   return {
     stepId: s.stepId,
     stepName: s.stepName,
+    rpcName: s.rpcName,
     status: s.status,
     result: s.result,
     error: s.error,

@@ -163,8 +163,16 @@ describe('ContextAwareRPCService.rpc', () => {
   test('a pinned workflow RPC never falls back to a newer version', async () => {
     pikkuState(null, 'rpc', 'meta').echo = 'echo@v2'
     registerFunction('echo@v2', async () => 'wrong version')
+    const forwarded: string[] = []
     const service = new ContextAwareRPCService(
-      createServices(),
+      createServices({
+        deploymentService: {
+          invoke: async (name: string) => {
+            forwarded.push(name)
+            return 'remote'
+          },
+        },
+      }),
       {} as never,
       {}
     )
@@ -174,6 +182,12 @@ describe('ContextAwareRPCService.rpc', () => {
         RPCNotFoundError
       )
     }
+    assert.deepEqual(forwarded, [])
+    assert.equal(
+      await service.rpcWithWire('other', {}, { workflowStep: {} } as never),
+      'remote'
+    )
+    assert.deepEqual(forwarded, ['other'])
   })
 
   test('falls back from versioned rpc names to the base metadata entry', async () => {

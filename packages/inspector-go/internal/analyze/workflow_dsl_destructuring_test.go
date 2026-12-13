@@ -105,7 +105,7 @@ func TestDSLWorkflowRunIdAndNameReadTheWire(t *testing.T) {
 	expectMeta(t, `
 export const wf = pikkuWorkflowFunc(async ({}: any, data: any, { workflow }: any) => {
   await workflow.do('one', 'one', { id: workflow.runId, name: workflow.name, short: workflow.runId.slice(0, 4) })
-  return workflow.runId
+  return (workflow).runId
 })
 `, "wf", []string{
 		`"inputExpr":["obj",["id",["wire","runId"]],["name",["wire","name"]],["short",["call","slice",["wire","runId"],0,4]]]`,

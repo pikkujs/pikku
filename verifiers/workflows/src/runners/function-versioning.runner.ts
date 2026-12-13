@@ -90,7 +90,20 @@ async function main(): Promise<void> {
     workflowService,
   })
 
-  const rpc = rpcService.getContextRPCService(singletonServices, {})
+  const rpc = rpcService.getContextRPCService(
+    {
+      ...singletonServices,
+      deploymentService: {
+        async init() {},
+        async start() {},
+        async stop() {},
+        async invoke() {
+          throw new Error('No deployment for the missing version')
+        },
+      },
+    },
+    {}
+  )
   const functionMeta = pikkuState(null, 'function', 'meta')!
   const rpcMeta = pikkuState(null, 'rpc', 'meta')!
   const workflowsMeta = pikkuState(null, 'workflows', 'meta')!

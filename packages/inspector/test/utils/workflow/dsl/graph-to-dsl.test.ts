@@ -196,6 +196,24 @@ describe('graphToDslWorkflow — steps', () => {
     assert.match(code, /import \{ Decision \} from '..\/src\/schemas.js'/)
   })
 
+  test('legacy cancellation keeps the run ID on the bound wire', () => {
+    for (const source of ['scenario', 'dsl']) {
+      const wire = source === 'scenario' ? 'scenario' : 'workflow'
+      assert.equal(
+        gen(graph({ c: { flow: 'cancel' } }, { source })),
+        `throw new WorkflowCancelledException(${wire}.runId)`
+      )
+      assert.equal(
+        gen(graph({ c: { flow: 'cancel', reason: 'stop' } }, { source })),
+        `throw new WorkflowCancelledException(${wire}.runId, 'stop')`
+      )
+    }
+    assert.equal(
+      gen(graph({ c: { flow: 'cancel', cancelArgs: [] } })),
+      'throw new WorkflowCancelledException()'
+    )
+  })
+
   test('return, fail and cancel end the chain', () => {
     assert.equal(
       gen(graph({ r: { flow: 'return', outputExpr: ['obj', ['ok', true]] } })),

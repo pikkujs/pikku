@@ -286,6 +286,32 @@ describe('scenario.do target diagnostics', () => {
     )
   })
 
+  test('addon steps are looked up in the package for both forms of the target', () => {
+    pikkuState(null, 'addons', 'packages').set('shop', {
+      package: '@vendor/shop',
+    } as never)
+    pikkuState('@vendor/shop', 'function', 'meta').checkout = {
+      pikkuFuncId: 'checkout',
+      scenarioStep: true,
+    } as never
+    const { scenarioService } = createScenarioRunner()
+    const wire = { do: () => {} } as any
+    scenarioService.decorateWorkflowWire(wire, {
+      name: 'shop:buy',
+      runId: 'test',
+      rpcService: {},
+      addonNamespace: 'shop',
+      workflowMeta: { source: 'scenario' },
+    })
+    for (const target of ['checkout', 'shop:checkout']) {
+      assert.throws(
+        () =>
+          wire.do('Checkout', target, {}, { virtualUser: virtualUsers.admin }),
+        /registered scenario step/
+      )
+    }
+  })
+
   test('an ordinary RPC still reaches its virtual user', async () => {
     const { error, run } = await runScenario('ordinaryRpc', {
       func: async (_services, _data, { scenario }) =>

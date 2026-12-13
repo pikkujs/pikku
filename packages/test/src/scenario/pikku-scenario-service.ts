@@ -1057,9 +1057,20 @@ export class PikkuScenarioService implements WorkflowRunExtension {
       ;(workflowWire as any)[method] = (...args: unknown[]) => {
         if (method === 'do' && typeof args[1] === 'string') {
           const target = args[1]
-          const namespace =
-            addonNamespace && !target.includes(':') ? addonNamespace : null
-          if (pikkuState(namespace, 'function', 'meta')[target]?.scenarioStep) {
+          const colon = target.indexOf(':')
+          const namespace = colon < 0 ? addonNamespace : target.slice(0, colon)
+          const addon =
+            namespace && pikkuState(null, 'addons', 'packages').get(namespace)
+          const localName =
+            addon && colon >= 0 ? target.slice(colon + 1) : target
+          const packageName = addon
+            ? addon.package
+            : colon < 0
+              ? (addonNamespace ?? null)
+              : null
+          if (
+            pikkuState(packageName, 'function', 'meta')[localName]?.scenarioStep
+          ) {
             throw new Error(
               `scenario.do expects an RPC. '${target}' is a registered scenario step. Use scenario.given, scenario.when or scenario.then instead.`
             )

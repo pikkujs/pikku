@@ -199,6 +199,7 @@ const compare = async (
  */
 const inputs: Record<string, unknown> = {
   ...workflowTestData,
+  wrappedWireWorkflow: {},
   stepIdentityWorkflow: {
     items: [
       { label: 'A', id: 'one' },

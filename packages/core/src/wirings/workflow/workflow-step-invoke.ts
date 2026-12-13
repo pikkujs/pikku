@@ -241,6 +241,14 @@ type StepFailureHost = Pick<
   'refreshStepLease' | 'setStepError' | 'updateRunStatus' | 'resumeWorkflow'
 >
 
+export const missingStepTarget = (error: unknown, rpcName: string) => {
+  if (!(error instanceof RPCNotFoundError) || error.rpcName !== rpcName) return
+  return Object.assign(new RPCNotFoundError(rpcName, error.message), {
+    code: 'RPC_NOT_FOUND',
+    stack: error.stack,
+  })
+}
+
 /** Record a queued step's failure; rethrows unless the step is parked or suspended. */
 const settleQueuedStepFailure = async (
   service: StepFailureHost,
@@ -261,9 +269,10 @@ const settleQueuedStepFailure = async (
     return
   }
 
-  await service.setStepError(stepState.stepId, error, attempt)
+  const missing = missingStepTarget(error, rpcName)
+  await service.setStepError(stepState.stepId, missing ?? error, attempt)
 
-  if (error instanceof RPCNotFoundError && error.rpcName === rpcName) {
+  if (missing) {
     await service.updateRunStatus(runId, 'suspended', undefined, {
       message: `RPC '${rpcName}' not found. Deploy the missing function and resume.`,
       code: 'RPC_NOT_FOUND',

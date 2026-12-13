@@ -133,6 +133,13 @@ export abstract class PikkuWorkflowDO<
     return service.getRunHistory(this.ctx.id.toString())
   }
 
+  async resume(): Promise<void> {
+    const run = await this.getRun()
+    if (run?.status === 'suspended' && run.error?.code === 'RPC_NOT_FOUND') {
+      await this.getOrInitService().resumeWorkflow(run.id)
+    }
+  }
+
   async cancel(reason?: string): Promise<void> {
     const service = this.getOrInitService()
     const status = await service.cancelRun(
@@ -170,7 +177,7 @@ export abstract class PikkuWorkflowDO<
     const error = Object.assign(new Error(err.message), {
       name: err.name ?? 'Error',
       stack: err.stack,
-      code: err.code,
+      code: err.missingRPC ? 'RPC_NOT_FOUND' : err.code,
       status: err.status,
     })
     await service.setStepError(stepId, error)

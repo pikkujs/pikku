@@ -753,11 +753,11 @@ export class ContextAwareRPCService {
       }
     }
 
+    if (!this.packageName && (wire.workflowStep || wire.graph)) {
+      refuseUnknownVersion(rpcName)
+    }
     let resolved: { pikkuFuncId: string; packageName: string | null }
     try {
-      if (!this.packageName && (wire.workflowStep || wire.graph)) {
-        refuseUnknownVersion(rpcName)
-      }
       resolved = resolvePikkuFunction(rpcName, this.packageName)
     } catch (e) {
       if (
