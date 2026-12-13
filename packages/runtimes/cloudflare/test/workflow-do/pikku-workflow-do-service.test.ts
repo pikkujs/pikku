@@ -208,6 +208,17 @@ describe('PikkuWorkflowDoService — step lifecycle', () => {
     })
   }
 
+  test('a missing worker target suspends without scheduling another wake', async () => {
+    const { RPCNotFoundError } = await import('@pikku/core/rpc')
+    await runWorker(() => {
+      throw new RPCNotFoundError('rpc.fn')
+    })
+    const run = await service.getRun(RUN_ID)
+    assert.equal(run?.status, 'suspended')
+    assert.equal(run?.error?.code, 'RPC_NOT_FOUND')
+    assert.equal(await service.consumePendingAlarm(), null)
+  })
+
   test('a failed wake cannot overwrite a successful worker result', async () => {
     storage.setAlarm = async () => {
       throw new Error('alarm unavailable')
@@ -301,6 +312,7 @@ describe('PikkuWorkflowDoService — transport hooks', () => {
   })
 
   test('dispatchStep calls per-rpc step stub with dispatch payload', async () => {
+    const step = await service.insertStepState(RUN_ID, 'stepX', 'rpc.x', {})
     const ok = await (service as any).dispatchStep(
       RUN_ID,
       'stepX',
@@ -311,6 +323,8 @@ describe('PikkuWorkflowDoService — transport hooks', () => {
     assert.equal(ok, true)
     assert.equal(dispatched.length, 1)
     assert.deepEqual(dispatched[0], {
+      stepId: step.stepId,
+      attemptCount: 1,
       runId: RUN_ID,
       stepName: 'stepX',
       rpcName: 'rpc.x',
@@ -333,6 +347,7 @@ describe('PikkuWorkflowDoService — transport hooks', () => {
     } as any)
 
     assert.equal((await traced.getRun(RUN_ID))?.wire?.traceparent, traceparent)
+    await traced.insertStepState(RUN_ID, 'stepX', 'rpc.x', {})
     await (traced as any).dispatchStep(RUN_ID, 'stepX', 'rpc.x', {})
     assert.equal(dispatched[0]?.traceparent, traceparent)
     assert.equal(dispatched[0]?.pikkuUserId, 'user-1')

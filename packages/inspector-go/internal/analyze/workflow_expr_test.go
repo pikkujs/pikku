@@ -277,7 +277,7 @@ func TestDSLWorkflowFailStep(t *testing.T) {
 	wantAll(t, got, "The call 'workflow.cancel('no')' is not a workflow step")
 	wantAll(t, workflowMeta(t, res, "fails"),
 		`{"type":"fail","errorName":"Error","messageExpr":["tpl","timed out after ",["data","n"],""]}`,
-		`{"type":"cancel","reason":"stop"}`,
+		`{"type":"cancel","cancelArgs":["stop"]}`,
 		`{"type":"fail","errorName":"TypeError"}`,
 	)
 }

@@ -32,3 +32,9 @@ must pause at the failed step while the queue owes it another attempt.
 The same applies to a queued compensation. A parent parked on a child
 workflow has already handed off its job, so a failed child has no queue
 retry pending for that parent step.
+
+A missing pinned RPC suspends a run before the target executes. Resuming
+creates a fresh attempt to fence delayed workers and increases the stored
+retry limit by one to preserve the remaining business retries. A missing
+dependency inside an already executing function does not qualify. Repeating
+that function could repeat an effect it committed before the nested call.

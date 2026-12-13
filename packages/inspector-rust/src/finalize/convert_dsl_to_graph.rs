@@ -418,7 +418,7 @@ fn convert_step_to_node_inner(step: &V, index: usize, steps: &[V], prefix: &str)
             ("errorName", g("errorName")),
             ("messageExpr", g("messageExpr")),
         ])],
-        "cancel" => vec![V::of(vec![("nodeId", nid), ("flow", V::str("cancel")), ("reason", g("reason"))])],
+        "cancel" => vec![V::of(vec![("nodeId", nid), ("flow", V::str("cancel")), ("reason", g("reason")), ("cancelArgs", g("cancelArgs"))])],
         "set" => vec![V::of(vec![
             ("nodeId", nid),
             ("flow", V::str("set")),

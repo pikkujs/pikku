@@ -188,8 +188,10 @@ async function main(): Promise<void> {
 
   await test('workflow graph stamps processItem@v2 (latest)', async () => {
     const meta = workflowsMeta['versionedItemWorkflow'] as any
-    const processNode = meta.nodes['process_item']
-    if (!processNode) throw new Error('process_item node not found')
+    const processNode = Object.values(meta.nodes).find((node: any) =>
+      node.rpcName?.startsWith('processItem@')
+    ) as { rpcName: string } | undefined
+    if (!processNode) throw new Error('Process item node not found')
     if (processNode.rpcName !== 'processItem@v2') {
       throw new Error(`expected processItem@v2, got ${processNode.rpcName}`)
     }
@@ -259,40 +261,44 @@ async function main(): Promise<void> {
     if (!v) throw new Error('versionedItemWorkflow version not stored')
   })
 
-  const savedHash = (workflowsMeta['versionedItemWorkflow'] as any).graphHash
-  let queuedRunId = ''
-
-  await test('start workflow (queued, pre-deploy)', async () => {
-    const { runId } = await workflowService.startWorkflow(
-      'versionedItemWorkflow',
-      workflowTestData['versionedItemWorkflow'],
-      { type: 'test' },
-      rpc
-    )
-    queuedRunId = runId
-    const run = await workflowService.getRun(runId)
-    if (run?.status !== 'running') {
-      throw new Error(`expected running, got ${run?.status}`)
+  await test('a stored v1 graph waits for its pinned RPC and resumes after redeployment', async () => {
+    const name = 'versionedItemWorkflow'
+    const latest = workflowsMeta[name]!
+    const original = structuredClone(latest)
+    original.graphHash = 'pre-deploy-v1'
+    for (const node of Object.values(original.nodes!) as any[]) {
+      if (node.rpcName === 'processItem@v2') node.rpcName = 'processItem@v1'
     }
-  })
-
-  await test('deploy v2 — change hash, orchestrate falls back to stored graph', async () => {
-    ;(workflowsMeta['versionedItemWorkflow'] as any).graphHash =
-      'deployed-v2-hash'
-    await workflowService.orchestrateWorkflow(queuedRunId, rpc)
-    const step = await workflowService.getStepState(
-      queuedRunId,
-      'node:process_item'
-    )
-    if (!step.stepId) {
-      throw new Error(
-        'fallback did not queue process_item — stored version not used'
+    const pinned = rpcMeta['processItem@v1']!
+    try {
+      workflowsMeta[name] = original
+      const { runId } = await workflowService.startWorkflow(
+        name,
+        workflowTestData[name],
+        { type: 'test' },
+        rpc
       )
+      workflowsMeta[name] = latest
+      delete rpcMeta['processItem@v1']
+      await workflowService.orchestrateWorkflow(runId, rpc)
+      const paused = await workflowService.getRun(runId)
+      if (
+        paused?.status !== 'suspended' ||
+        paused.error?.code !== 'RPC_NOT_FOUND'
+      )
+        throw new Error('expected missing v1 to suspend, got ' + paused?.status)
+      rpcMeta['processItem@v1'] = pinned
+      await workflowService.orchestrateWorkflow(runId, rpc)
+      const resumed = await workflowService.getRun(runId)
+      if (resumed?.status !== 'completed' || resumed.output?.version !== 1)
+        throw new Error('stored v1 did not complete with v1 output')
+    } finally {
+      workflowsMeta[name] = latest
+      rpcMeta['processItem@v1'] = pinned
     }
   })
 
-  await test('restore hash and verify workflow still works', async () => {
-    ;(workflowsMeta['versionedItemWorkflow'] as any).graphHash = savedHash
+  await test('new runs use the latest graph', async () => {
     const { runId } = await workflowService.startWorkflow(
       'versionedItemWorkflow',
       workflowTestData['versionedItemWorkflow'],

@@ -220,7 +220,28 @@ describe('graphToDslWorkflow — steps', () => {
       code,
       /import \{ pikkuWorkflowFunc, WorkflowCancelledException \}/
     )
-    assert.match(code, /throw new WorkflowCancelledException\('stop'\)/)
+    assert.match(
+      code,
+      /throw new WorkflowCancelledException\(workflow\.runId, 'stop'\)/
+    )
+    assert.equal(
+      gen(graph({ c: { flow: 'cancel', cancelArgs: [['data', 'id']] } })),
+      'throw new WorkflowCancelledException(data.id)'
+    )
+    assert.equal(
+      gen(
+        graph({
+          c: {
+            flow: 'cancel',
+            cancelArgs: [
+              ['wire', 'runId'],
+              ['data', 'reason'],
+            ],
+          },
+        })
+      ),
+      'throw new WorkflowCancelledException(workflow.runId, data.reason)'
+    )
   })
 })
 

@@ -370,3 +370,40 @@ export const harnessRun = pikkuHarnessWorkflowFunc({
 export const harnessRunWithoutHarness = pikkuHarnessWorkflowFunc({
   title: 'Build',
 })
+export const surplusSleepArgument = pikkuWorkflowFunc(
+  async ({}: any, data: any, { workflow }: any) => {
+    await workflow.sleep('Pause', '1s', data.ignored)
+  }
+)
+export const unusedDefaultInFanout = pikkuWorkflowFunc(
+  async ({}: any, data: any, { workflow }: any) => {
+    await Promise.all(
+      data.items.map((item = 'missing') => workflow.do('Send', 'send', item))
+    )
+  }
+)
+export const cancelledWithReason = pikkuWorkflowFunc(
+  async ({}: any, data: any, { workflow }: any) => {
+    throw new WorkflowCancelledException(workflow.runId, data.reason)
+  }
+)
+export const ignoredWireDefault = pikkuWorkflowFunc(
+  async ({}: any, data: any, { workflow, extra = helper() }: any) => {
+    await workflow.do('Send', 'send', data)
+  }
+)
+export const asyncPredicate = pikkuWorkflowFunc(
+  async ({}: any, data: any, { workflow }: any) => {
+    return data.items.filter(async (item: any) => false)
+  }
+)
+export const typedFunctionMember = pikkuWorkflowFunc(
+  async ({}: any, data: { fn: () => void }, { workflow }: any) => {
+    return data.fn.bind
+  }
+)
+export const untypedMember = pikkuWorkflowFunc(
+  async ({}: any, data: any, { workflow }: any) => {
+    return data.items.map
+  }
+)

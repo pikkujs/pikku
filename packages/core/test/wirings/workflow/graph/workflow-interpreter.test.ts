@@ -133,6 +133,36 @@ const baseInput = {
 }
 
 describe('a DSL workflow run from its compiled graph makes the same wire calls as its body', () => {
+  test('cancellation evaluates the constructor arguments and preserves stored reasons', async () => {
+    for (const [node, runId, message] of [
+      [{ cancelArgs: [['data', 'id']] }, 'requested', 'Workflow cancelled'],
+      [
+        {
+          cancelArgs: [
+            ['wire', 'runId'],
+            ['data', 'why'],
+          ],
+        },
+        'run-1',
+        'declined',
+      ],
+      [{ reason: 'stored reason' }, 'run-1', 'stored reason'],
+    ] as const) {
+      await assert.rejects(
+        runCompiledWorkflow(
+          {
+            name: 'cancel',
+            entryNodeIds: ['end'],
+            nodes: { end: { nodeId: 'end', flow: 'cancel', ...node } },
+          },
+          { id: 'requested', why: 'declined' },
+          recordingWire().wire
+        ),
+        { name: 'WorkflowCancelledException', runId, message }
+      )
+    }
+  })
+
   test('a step can opt out of compensation with or without retry options', async () => {
     for (const options of [undefined, {}, { retries: 2, retryDelay: '1s' }]) {
       const { calls, wire } = recordingWire()

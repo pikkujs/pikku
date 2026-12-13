@@ -70,6 +70,7 @@ impl Dsl<'_, '_> {
     /// Appends the step a workflow call statement makes and reports whether
     /// `stmt` was one.
     pub(super) fn extract_fanout_body_step(&mut self, stmt: P<Node>, body: &mut Vec<JsObj>) -> bool {
+        self.consumed.insert(stmt);
         if ast::is_variable_statement(stmt) {
             let decls = declarations(stmt);
             if decls.len() != 1 {
@@ -156,6 +157,7 @@ impl Dsl<'_, '_> {
     }
 
     pub(super) fn extract_parallel_fanout(&mut self, call: P<Node>) -> Option<JsObj> {
+        self.consumed.insert(call);
         match self.match_parallel_fanout(call) {
             Ok(step) => Some(step),
             Err(why) => {
@@ -184,7 +186,15 @@ impl Dsl<'_, '_> {
             return Err("the map callback must be an inline arrow function.");
         }
         let map_fn = margs[0];
+        self.consumed.extend([map_call, map_fn]);
+        map_fn.for_each_child(&mut |n| {
+            if n.kind() == ast::Kind::AsyncKeyword { self.consumed.insert(n); }
+            false
+        });
         let params = map_fn.parameters();
+        if params.len() > 2 {
+            return Err("the map callback can only bind the item and its index.");
+        }
         if params.is_empty() || !params[0].name().is_some_and(ast::is_identifier) {
             return Err("the map callback must take the item as a plain identifier parameter (no destructuring).");
         }
@@ -221,6 +231,7 @@ impl Dsl<'_, '_> {
                 let mut bad = false;
                 let mut returned = false;
                 for stmt in fb.statements() {
+                    c.consumed.insert(*stmt);
                     let stmt = *stmt;
                     if !c.strict {
                         c.extract_fanout_body_step(stmt, &mut body);
@@ -408,6 +419,7 @@ impl Dsl<'_, '_> {
         let mut else_steps = Js::Undef;
         let mut current = Some(stmt);
         while let Some(cur) = current {
+            self.consumed.insert(cur);
             let is = cur.as_if_statement();
             let steps = self.fanout_arm_checked(stmt, &[is.then_statement()], false, &mut bound)?;
             if steps.is_empty() {
@@ -430,10 +442,12 @@ impl Dsl<'_, '_> {
     }
 
     pub(super) fn extract_parallel_group(&mut self, call: P<Node>) -> Option<JsObj> {
+        self.consumed.insert(call);
         let args = call.arguments();
         if args.is_empty() || !ast::is_array_literal_expression(args[0]) {
             return None;
         }
+        self.consumed.insert(args[0]);
         let mut children = vec![];
         for el in args[0].elements() {
             let el = *el;
@@ -477,6 +491,7 @@ impl Dsl<'_, '_> {
             return None;
         }
         if let Some(v) = extract_number_literal(args[1]) {
+            self.consumed.insert(args[1]);
             return Some(format!("{}ms", crate::jsjson::format_number(v)));
         }
         self.exact_string(args[1])

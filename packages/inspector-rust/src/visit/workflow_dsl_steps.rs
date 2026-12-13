@@ -17,6 +17,7 @@ const APPROVAL_OPTION_KEYS: [&str; 4] = ["schema", "approvers", "expiry", "appro
 impl Dsl<'_, '_> {
     /// `outputVar` is a string or undefined.
     pub(super) fn extract_rpc_step(&mut self, call: P<Node>, output_var: Js) -> Option<JsObj> {
+        self.consumed.insert(call);
         let args = call.arguments();
         if args.len() < 2 {
             return None;
@@ -111,6 +112,7 @@ impl Dsl<'_, '_> {
     /// Reads a workflow.waitFor call. A malformed call is reported by
     /// validate_dsl_spec, so it yields no step and no error of its own.
     pub(super) fn extract_wait_for_step(&mut self, call: P<Node>, output_var: Js) -> Option<JsObj> {
+        self.consumed.insert(call);
         let args = call.arguments();
         if args.len() != 2 || !ast::is_object_literal_expression(args[1]) {
             return None;
@@ -123,6 +125,7 @@ impl Dsl<'_, '_> {
             }
         };
         self.claim_step_name(call, &step_name);
+        self.consumed.insert(args[1]);
         let mut check_rpc = String::new();
         let (mut input_expr, mut until_expr, mut every_expr, mut timeout_expr) = (Js::Undef, Js::Undef, Js::Undef, Js::Undef);
         let mut seen: Vec<String> = vec![];
@@ -168,6 +171,7 @@ impl Dsl<'_, '_> {
     }
 
     pub(super) fn extract_scenario_step(&mut self, call: P<Node>, output_var: Js) -> Option<JsObj> {
+        self.consumed.insert(call);
         let phase = scenario_step_phase(call);
         if phase.is_empty() {
             return None;
@@ -245,6 +249,7 @@ impl Dsl<'_, '_> {
     /// scenario's wire call carries its options as an expression (Go
     /// `extractStepOptions`).
     fn extract_step_options(&mut self, obj: P<Node>) -> Js {
+        self.consumed.insert(obj);
         let mut options = JsObj::new();
         let checked = self.strict && !self.scenario;
         let refuse = |d: &mut Self, p: P<Node>, why: &str| {
@@ -292,6 +297,7 @@ impl Dsl<'_, '_> {
                 }
                 "compensate" => {
                     if strip(init).kind() == Kind::FalseKeyword {
+                        self.consumed.insert(strip(init));
                         options.set("compensate", false);
                     } else {
                         self.add_error("compensate on a call site can only be `false`: a step's compensation is declared on the function itself.");
@@ -314,6 +320,7 @@ impl Dsl<'_, '_> {
     }
 
     pub(super) fn extract_sleep_step(&mut self, call: P<Node>) -> Option<JsObj> {
+        self.consumed.insert(call);
         let args = call.arguments();
         if args.len() < 2 {
             return None;
@@ -327,6 +334,7 @@ impl Dsl<'_, '_> {
         };
         self.claim_step_name(call, &step_name);
         let duration = if let Some(v) = extract_number_literal(args[1]) {
+            self.consumed.insert(args[1]);
             Js::Num(v)
         } else if let Some(v) = self.exact_string(args[1]) {
             Js::Str(v)
@@ -344,6 +352,7 @@ impl Dsl<'_, '_> {
     }
 
     pub(super) fn extract_suspend_step(&mut self, call: P<Node>) -> Option<JsObj> {
+        self.consumed.insert(call);
         let args = call.arguments();
         if args.is_empty() {
             return None;
@@ -358,6 +367,7 @@ impl Dsl<'_, '_> {
     }
 
     pub(super) fn extract_milestone_step(&mut self, call: P<Node>) -> Option<JsObj> {
+        self.consumed.insert(call);
         let args = call.arguments();
         if args.is_empty() {
             return None;
@@ -375,6 +385,7 @@ impl Dsl<'_, '_> {
     /// an exported module-level const, which the compiled workflow refers to by
     /// `schemaKey` and generated code imports as `schemaImport`.
     pub(super) fn extract_approval_step(&mut self, call: P<Node>, output_var: &str) -> Option<JsObj> {
+        self.consumed.insert(call);
         let args = call.arguments();
         if args.is_empty() {
             return None;
@@ -394,6 +405,7 @@ impl Dsl<'_, '_> {
             step.set("outputVar", output_var);
         }
         if args.len() > 1 && ast::is_object_literal_expression(args[1]) {
+            self.consumed.insert(args[1]);
             for p in args[1].properties() {
                 let p = *p;
                 if ast::is_shorthand_property_assignment(p) && p.name().unwrap().text() == "schema" {
@@ -471,6 +483,7 @@ impl Dsl<'_, '_> {
     /// Records where the schema value lives: the module-level const it names,
     /// exported, so generated code can import it.
     fn approval_schema(&mut self, step: &mut JsObj, expr: P<Node>) {
+        self.consume_path(expr);
         match self.resolve_approval_schema(expr) {
             None => {
                 if self.strict {

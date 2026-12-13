@@ -953,9 +953,12 @@ class Emitter {
 
   private cancelStatement(node: Node): string {
     this.usesCancel = true
-    const reason = node.reason
-    if (reason === undefined) return 'throw new WorkflowCancelledException()'
-    return `throw new WorkflowCancelledException(${this.printLiteral(reason)})`
+    const args = node.cancelArgs
+      ? node.cancelArgs.map((arg: unknown) => this.expr(arg))
+      : node.reason === undefined
+        ? []
+        : ['workflow.runId', this.printLiteral(node.reason)]
+    return `throw new WorkflowCancelledException(${args.join(', ')})`
   }
 
   private derived(node: Node, ind: number): string[] {

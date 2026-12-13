@@ -100,28 +100,6 @@ func isThrowCancelException(stmt *ast.Node) bool {
 	return false
 }
 
-func extractCancelReason(stmt *ast.Node) any {
-	expr := stmt.Expression()
-	if expr == nil {
-		return jsUndefined
-	}
-	var args []*ast.Node
-	if ast.IsNewExpression(expr) {
-		if l := expr.AsNewExpression().Arguments; l != nil {
-			args = l.Nodes
-		}
-	} else if ast.IsCallExpression(expr) {
-		args = expr.Arguments()
-	}
-	if len(args) > 0 {
-		if ast.IsStringLiteral(args[0]) {
-			return args[0].Text()
-		}
-		return tsutil.NodeText(args[0])
-	}
-	return jsUndefined
-}
-
 func propertyCallName(call *ast.Node) string {
 	if !ast.IsPropertyAccessExpression(call.Expression()) {
 		return ""

@@ -211,6 +211,7 @@ pub(super) struct Scope {
 }
 
 pub(super) struct Dsl<'c, 'a> {
+    pub(super) consumed: HashSet<P<Node>>,
     pub(super) s: &'c mut Context<'a>,
     /// Shared with every fanout body: the message, and whether it is `derived`
     /// (about something the validators already refuse).
@@ -350,6 +351,7 @@ impl Context<'_> {
         }
         let body = arrow.body().unwrap();
         let mut ctx = Dsl {
+            consumed: HashSet::new(),
             s: self,
             errors: vec![],
             context_vars: Map::new(),
@@ -400,6 +402,15 @@ impl Context<'_> {
         if !errs.is_empty() {
             return DslResult::failed(format_validation_errors(&errs));
         }
+        if let Some(n) = ctx.unconsumed_source() {
+            let text = utf16_prefix(node_text(n), 60);
+            let (line, column) = super::util_channel_cli::line_and_character(n);
+            let message = format!(
+                "The graph has no translation for `{text}` at line {}, column {}. Remove the unsupported syntax or move it into a step function.",
+                line + 1, column + 1
+            );
+            return DslResult::failed(format_validation_errors(&[message]));
+        }
         let mut res = DslResult { ok: true, steps, context: Js::Undef, asserts: Js::Undef, reason: String::new() };
         if ctx.context_vars.len() > 0 {
             let mut wc = JsObj::new();
@@ -431,11 +442,18 @@ pub(super) fn extract_number_literal(n: P<Node>) -> Option<f64> {
     if ast::is_numeric_literal(n) { Some(js_number(n.text())) } else { None }
 }
 
-fn extract_throw_cancel(stmt: P<Node>) -> Option<JsObj> {
+fn extract_throw_cancel(d: &mut Dsl<'_, '_>, stmt: P<Node>) -> Option<JsObj> {
     if !is_throw_cancel_exception(stmt) {
         return None;
     }
-    Some(jo!("type" => "cancel", "reason" => extract_cancel_reason(stmt)))
+    let expr = stmt.expression()?;
+    let args = if ast::is_new_expression(expr) {
+        expr.as_new_expression().arguments().map_or(&[][..], |l| l.nodes())
+    } else {
+        expr.arguments()
+    };
+    let args = Js::Arr(args.iter().take(2).map(|arg| d.expr_tree(*arg)).collect());
+    Some(jo!("type" => "cancel", "cancelArgs" => args))
 }
 
 pub(super) fn parse_condition(expr: P<Node>) -> JsObj {
@@ -838,6 +856,7 @@ impl Dsl<'_, '_> {
     }
 
     pub(super) fn string_literal(&mut self, n: P<Node>) -> Result<String, &'static str> {
+        self.consumed.insert(strip(n));
         self.s.extract_string_literal(n).ok_or(ERR_STRING_LITERAL_MESSAGE)
     }
 
@@ -845,6 +864,12 @@ impl Dsl<'_, '_> {
     /// whose initializer is one (Go `exactString`). `string_literal` also reads
     /// a template, a concatenation or a let as text.
     pub(super) fn exact_string(&mut self, n: P<Node>) -> Option<String> {
+        let v = self.resolve_string(n)?;
+        self.consumed.insert(strip(n));
+        Some(v)
+    }
+
+    pub(super) fn resolve_string(&mut self, n: P<Node>) -> Option<String> {
         let n = strip(n);
         if ast::is_string_literal(n) || ast::is_no_substitution_template_literal(n) {
             return Some(n.text().to_string());
@@ -852,7 +877,7 @@ impl Dsl<'_, '_> {
         if ast::is_identifier(n) {
             let decl = self.decl_of(n)?;
             if ast::is_variable_declaration(decl) && is_const_list(decl.parent()) {
-                return self.exact_string(decl.initializer()?);
+                return self.resolve_string(decl.initializer()?);
             }
         }
         None
@@ -861,6 +886,7 @@ impl Dsl<'_, '_> {
     /// A number fixed when the workflow compiles: a numeric literal, or a const
     /// whose initializer is one (Go `exactNumber`).
     pub(super) fn exact_number(&mut self, n: P<Node>) -> Option<f64> {
+        self.consumed.insert(strip(n));
         let n = strip(n);
         if ast::is_numeric_literal(n) {
             return Some(js_number(n.text()));
@@ -869,6 +895,7 @@ impl Dsl<'_, '_> {
             let pu = n.as_prefix_unary_expression();
             let operand = strip(pu.operand());
             if pu.operator() == Kind::MinusToken && ast::is_numeric_literal(operand) {
+                self.consumed.insert(operand);
                 return Some(-js_number(operand.text()));
             }
         }
@@ -967,6 +994,7 @@ impl Dsl<'_, '_> {
     }
 
     fn extract_step(&mut self, stmt: P<Node>) -> Option<JsObj> {
+        self.consumed.insert(stmt);
         if ast::is_variable_statement(stmt) {
             return self.extract_variable_declaration(stmt);
         }
@@ -1005,7 +1033,9 @@ impl Dsl<'_, '_> {
             return self.extract_return(stmt);
         }
         if ast::is_throw_statement(stmt) {
-            let st = extract_throw_cancel(stmt);
+            let expr = strip(stmt.expression()?);
+            self.consumed.insert(expr);
+            let st = extract_throw_cancel(self, stmt);
             if st.is_some() || !self.strict {
                 return st;
             }
@@ -1025,6 +1055,7 @@ impl Dsl<'_, '_> {
         }
         let decl = decls[0];
         if self.scenario && self.is_virtual_user_name(decl) {
+            if let Some(init) = decl.initializer() { self.consume_path(init); }
             // A name for a virtual user: `{ virtualUser: x }` resolves it to its id.
             self.declared += 1;
             return None;
@@ -1048,6 +1079,7 @@ impl Dsl<'_, '_> {
                 let expr = self.expr_tree(init);
                 return Some(jo!("type" => "set", "variable" => var_name, "value" => lit, "expr" => expr));
             }
+            self.consume_literal(init);
             let typ = self.infer_simple_type(decl);
             self.context_vars.set(var_name.clone(), ContextVar { typ, def: lit });
             self.state_vars.insert(var_name);
@@ -1193,6 +1225,7 @@ impl Dsl<'_, '_> {
                 return None;
             }
             if self.is_input_param_node(i) {
+                self.consumed.insert(i);
                 return self.bind_pattern(decl, name, Alias { root: "data", key: String::new(), path: vec![] }, i.text());
             }
         }
@@ -1416,6 +1449,7 @@ impl Dsl<'_, '_> {
                 return None;
             }
             if ast::is_identifier(be.left()) {
+                self.consumed.extend([expr, be.left()]);
                 output_var = self.key_of(be.left());
                 has_output = true;
                 state_bound = self.is_state_bound(&output_var);
@@ -1528,6 +1562,7 @@ impl Dsl<'_, '_> {
         let mut else_steps = Js::Undef;
         let mut current = Some(stmt);
         while let Some(cur) = current {
+            self.consumed.insert(cur);
             let is = cur.as_if_statement();
             let cond = parse_condition(is.expression());
             let cond_expr = self.expr_tree(is.expression());

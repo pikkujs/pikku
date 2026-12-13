@@ -103,6 +103,7 @@ describe('workflow meta — static plannedSteps plan', async () => {
   test('an approval gate bound to a variable stays in the graph and the plan', () => {
     const wf = byName(corpus, 'approvalGateWorkflow')
     const [entry] = wf.entryNodeIds
+    assert.ok(entry)
     const node = wf.nodes[entry]
     assert.ok(node && 'flow' in node && node.flow === 'approval')
     assert.equal(node.outputVar, 'decision')

@@ -82,6 +82,7 @@ const GLOBAL_FNS: [&str; 10] = [
 
 /// What a name stands for outside the lambdas of the expression itself.
 pub(super) trait ExprEnv {
+    fn consume(&mut self, _n: P<Node>) {}
     /// "data", "state", "step", "item" or "" for an unknown name.
     fn name_kind(&self, name: &str) -> &'static str;
     /// The tree of a module-level const with a literal value.
@@ -107,6 +108,7 @@ const WIRE_READ_PROPS: &[&str] = &["runId", "name"];
 struct DslEnv<'d, 'c, 'a>(&'d mut Dsl<'c, 'a>);
 
 impl ExprEnv for DslEnv<'_, '_, '_> {
+    fn consume(&mut self, n: P<Node>) { self.0.consumed.insert(n); }
     fn name_kind(&self, name: &str) -> &'static str {
         let d = &*self.0;
         if d.scenario
@@ -201,6 +203,7 @@ impl<E: ExprEnv> ExprCompiler<'_, E> {
 
     fn expr(&mut self, n: P<Node>) -> R {
         let n = strip(n);
+        self.env.consume(n);
         if ast::is_string_literal(n) || ast::is_no_substitution_template_literal(n) {
             return Ok(Js::from(n.text()));
         }
@@ -339,6 +342,7 @@ impl<E: ExprEnv> ExprCompiler<'_, E> {
             Kind::MinusToken => {
                 let operand = strip(pu.operand());
                 if ast::is_numeric_literal(operand) {
+                    self.env.consume(operand);
                     return Ok(Js::Num(-js_number(operand.text())));
                 }
                 Ok(op("neg", vec![self.expr(pu.operand())?]))
@@ -356,7 +360,7 @@ impl<E: ExprEnv> ExprCompiler<'_, E> {
                 out.push(op("...", vec![self.expr(p.expression().unwrap())?]));
             } else if ast::is_shorthand_property_assignment(p) {
                 let name = p.name().unwrap();
-                out.push(Js::Arr(vec![Js::from(name.text()), self.ident(name)?]));
+                out.push(Js::Arr(vec![Js::from(name.text()), self.expr(name)?]));
             } else if ast::is_property_assignment(p) {
                 let name = p.name().unwrap();
                 let key = if ast::is_identifier(name) || ast::is_string_literal(name) || ast::is_no_substitution_template_literal(name) {
@@ -451,6 +455,7 @@ impl<E: ExprEnv> ExprCompiler<'_, E> {
 
     fn lambda(&mut self, arg: P<Node>) -> R {
         let f = strip(arg);
+        self.env.consume(f);
         if !ast::is_arrow_function(f) || ast::is_block(f.body().unwrap()) {
             return fail(arg, "needs an inline arrow function whose body is a single expression");
         }
@@ -590,6 +595,7 @@ impl Dsl<'_, '_> {
         if !self.is_state_var(&key) || self.scope.output_vars.contains(&key) || self.scope.loop_vars.contains(&root) {
             return None;
         }
+        self.consume_path(target);
         Some((key, path))
     }
 
@@ -597,6 +603,9 @@ impl Dsl<'_, '_> {
     /// `arr.push(...)` on a workflow variable.
     pub(super) fn extract_state_update(&mut self, expr: P<Node>) -> Option<JsObj> {
         let expr = strip(expr);
+        if matches!(expr.kind(), Kind::BinaryExpression | Kind::PrefixUnaryExpression | Kind::PostfixUnaryExpression) {
+            self.consumed.insert(expr);
+        }
         if ast::is_binary_expression(expr) {
             let be = expr.as_binary_expression();
             let o = match be.operator_token().kind() {
@@ -652,6 +661,7 @@ impl Dsl<'_, '_> {
                 return None;
             }
             let (root, path) = self.state_target(callee.expression().unwrap())?;
+            self.consumed.insert(expr);
             let read = self.expr_tree(callee.expression().unwrap());
             let mut value = vec![Js::from("arr"), op("...", vec![read.clone()])];
             for a in expr.arguments() {

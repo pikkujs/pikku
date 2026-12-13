@@ -174,27 +174,6 @@ pub fn is_throw_cancel_exception(stmt: P<Node>) -> bool {
     false
 }
 
-pub fn extract_cancel_reason(stmt: P<Node>) -> Js {
-    let Some(expr) = stmt.expression() else { return Js::Undef };
-    let args: &[P<Node>] = if ast::is_new_expression(expr) {
-        match expr.as_new_expression().arguments() {
-            Some(l) => l.nodes(),
-            None => &[],
-        }
-    } else if ast::is_call_expression(expr) {
-        expr.arguments()
-    } else {
-        &[]
-    };
-    if let Some(a) = args.first() {
-        if ast::is_string_literal(*a) {
-            return Js::from(a.text());
-        }
-        return Js::from(node_text(*a));
-    }
-    Js::Undef
-}
-
 pub fn property_call_name(call: P<Node>) -> &'static str {
     let callee = call.expression().unwrap();
     if !ast::is_property_access_expression(callee) {

@@ -159,3 +159,22 @@ rules-out:
   - Refusing array and string member reads off a value typed any (the callable helpers, or the whole list): every step result is any before types are generated, and real fields share those names; the evaluator fails such a read at run time instead
 because: A compiled graph never behaves differently from the TypeScript body; what cannot be represented fails the build.
 ```
+
+## Accounting for the source
+
+After a successful translation, the Go and Rust visitors walk the parameters
+and body again. Each operation must have been consumed by its translator.
+Structural syntax such as a declaration or parentheses still has its children
+checked individually. Only type syntax is erased wholesale. Earlier, more
+specific diagnostics take precedence. An uncovered node reports its source
+and position as PKU641 (PKU679 for a scenario).
+
+This catches extra call arguments, default initializers and async predicates
+that would otherwise disappear. A parallel map may use async because its
+translator handles that callback. The typed member check also covers Function
+helpers such as bind. The decision above for untyped receivers still applies.
+
+The scan exposed cancellation arguments being stored as source text.
+New graphs carry the constructor argument expressions in source order.
+The first argument is the run id, and only the second supplies a reason.
+Historical graphs with just a reason still use the current run id.

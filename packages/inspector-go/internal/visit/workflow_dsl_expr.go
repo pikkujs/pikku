@@ -113,6 +113,9 @@ var exprGlobalFns = map[string]bool{
 
 func (c *exprCompiler) expr(n *ast.Node) any {
 	n = specStrip(n)
+	if env, ok := c.env.(dslExprEnv); ok {
+		env.c.consumed[n] = true
+	}
 	switch {
 	case ast.IsStringLiteral(n), ast.IsNoSubstitutionTemplateLiteral(n):
 		return n.Text()
@@ -248,6 +251,9 @@ func (c *exprCompiler) prefixUnary(n *ast.Node) any {
 		return []any{"!", c.expr(pu.Operand)}
 	case ast.KindMinusToken:
 		if operand := specStrip(pu.Operand); ast.IsNumericLiteral(operand) {
+			if env, ok := c.env.(dslExprEnv); ok {
+				env.c.consumed[operand] = true
+			}
 			return -jsNumber(operand.Text())
 		}
 		return []any{"neg", c.expr(pu.Operand)}
@@ -265,7 +271,7 @@ func (c *exprCompiler) object(n *ast.Node) any {
 		case ast.IsSpreadAssignment(p):
 			out = append(out, []any{"...", c.expr(p.Expression())})
 		case ast.IsShorthandPropertyAssignment(p):
-			out = append(out, []any{p.Name().Text(), c.ident(p.Name())})
+			out = append(out, []any{p.Name().Text(), c.expr(p.Name())})
 		case ast.IsPropertyAssignment(p):
 			name := p.Name()
 			var key string
@@ -351,6 +357,9 @@ func (c *exprCompiler) fnCall(n *ast.Node, name string, args []*ast.Node) any {
 
 func (c *exprCompiler) lambda(arg *ast.Node) any {
 	fn := specStrip(arg)
+	if env, ok := c.env.(dslExprEnv); ok {
+		env.c.consumed[fn] = true
+	}
 	if !ast.IsArrowFunction(fn) || ast.IsBlock(fn.Body()) {
 		c.fail(arg, "needs an inline arrow function whose body is a single expression")
 	}
@@ -551,6 +560,7 @@ func (c *dslCtx) stateTarget(stmt *ast.Node, target *ast.Node) (string, []any, b
 	if !c.isStateVar(key) || c.outputVars[key] || c.loopVars[root] {
 		return "", nil, false
 	}
+	c.consumePath(target)
 	return key, path, true
 }
 
@@ -558,6 +568,9 @@ func (c *dslCtx) stateTarget(stmt *ast.Node, target *ast.Node) (string, []any, b
 // `arr.push(...)` on a workflow variable. It reports whether stmt was one.
 func (c *dslCtx) extractStateUpdate(expr *ast.Node) (*jsObj, bool) {
 	expr = specStrip(expr)
+	if ast.IsBinaryExpression(expr) || ast.IsPrefixUnaryExpression(expr) || ast.IsPostfixUnaryExpression(expr) {
+		c.consumed[expr] = true
+	}
 	switch {
 	case ast.IsBinaryExpression(expr):
 		be := expr.AsBinaryExpression()
@@ -628,6 +641,7 @@ func (c *dslCtx) extractStateUpdate(expr *ast.Node) (*jsObj, bool) {
 		if !ok {
 			return nil, false
 		}
+		c.consumed[expr] = true
 		read := c.exprTree(callee.Expression())
 		value := []any{"arr", []any{"...", read}}
 		for _, a := range expr.Arguments() {

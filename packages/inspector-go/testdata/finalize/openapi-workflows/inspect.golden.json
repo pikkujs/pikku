@@ -1540,7 +1540,9 @@
                   "steps": [
                     {
                       "type": "cancel",
-                      "reason": "price not ok"
+                      "cancelArgs": [
+                        "price not ok"
+                      ]
                     }
                   ]
                 }
@@ -1911,7 +1913,9 @@
             "step_1_branch0_0": {
               "nodeId": "step_1_branch0_0",
               "flow": "cancel",
-              "reason": "price not ok"
+              "cancelArgs": [
+                "price not ok"
+              ]
             },
             "step_2": {
               "nodeId": "step_2",
@@ -2160,7 +2164,7 @@
           "entryNodeIds": [
             "Check price"
           ],
-          "graphHash": "3add2f5bf0b3",
+          "graphHash": "3fa02dc96d66",
           "deterministic": false,
           "wires": {
             "http": [

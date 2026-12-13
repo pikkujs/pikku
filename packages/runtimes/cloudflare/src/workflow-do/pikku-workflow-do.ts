@@ -158,6 +158,7 @@ export abstract class PikkuWorkflowDO<
   async recordStepError(
     stepId: string,
     err: {
+      missingRPC?: string
       name?: string
       message: string
       stack?: string
@@ -173,6 +174,18 @@ export abstract class PikkuWorkflowDO<
       status: err.status,
     })
     await service.setStepError(stepId, error)
+    if (err.missingRPC) {
+      await service.updateRunStatus(
+        this.ctx.id.toString(),
+        'suspended',
+        undefined,
+        {
+          code: 'RPC_NOT_FOUND',
+          message: `RPC '${err.missingRPC}' not found. Deploy the missing function and resume.`,
+        }
+      )
+      return
+    }
     await service.resumeWorkflow(this.ctx.id.toString())
   }
 

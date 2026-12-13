@@ -51,6 +51,17 @@ Version numbers in brackets are the release of the named package that shipped th
 
 Two additions apply to every DSL workflow too: a `catch (e)` binding now carries `e.status` next to `name`, `message` and `code`, and `Boolean(x)` and `JSON.stringify(x)` (one argument) are allowed in a body. `scenario.expectEventually`, `expectError`, `expectService`, `expectScore`, `runScheduledTask` and `scenario.context.x = …` compile as calls, so their options must be an object literal with the documented keys, and `expectEventually`'s predicate an inline single-expression arrow. To find affected scenarios, run `pikku all`: each refused scenario is reported once, with its construct.
 
+### Compiled workflow cancellation
+
+Upgrade core alongside the inspectors before deploying new graphs. Compiled cancellation now evaluates the arguments to `new WorkflowCancelledException(workflow.runId, reason)` in order. A single argument supplies the run ID and leaves the message at its default. Stored graphs with a literal `reason` retain their previous behaviour.
+
+### Pinned workflow functions
+
+Keep the versions referenced by in-flight runs deployed. If a workflow needs
+`charge@v1` and only `charge@v2` remains, the run suspends with `RPC_NOT_FOUND`.
+Restore `charge@v1` and resume the same run. The missing lookup preserves its
+retry budget, including steps with `retries: 0`.
+
 ### Workflow replay and approval deadlines
 
 A queued step keeps its saved result if the orchestrator wake fails. A parallel step finishing during retry backoff no longer ends the run early. Cancelling a run skips queued forward work that has yet to start. Work already in progress can still finish, so keep side effects idempotent.

@@ -321,7 +321,8 @@ export class InMemoryWorkflowService
 
   protected async createRetryAttemptImpl(
     failedStepId: string,
-    status: 'pending' | 'running'
+    status: 'pending' | 'running',
+    retryBudget?: number
   ): Promise<StepState> {
     let failedStep: StepState | undefined
     let runId: string | undefined
@@ -350,7 +351,7 @@ export class InMemoryWorkflowService
       status,
       rpcName: failedStep.rpcName,
       attemptCount: failedStep.attemptCount + 1,
-      retries: failedStep.retries,
+      retries: retryBudget ?? failedStep.retries,
       retryDelay: failedStep.retryDelay,
       fromStepName: failedStep.fromStepName,
       createdAt: now,
@@ -645,7 +646,7 @@ export class InMemoryWorkflowService
     status?: WorkflowVersionStatus
   ): Promise<void> {
     this.workflowVersions.set(`${name}:${graphHash}`, {
-      graph,
+      graph: structuredClone(graph),
       source,
       status: status ?? 'active',
     })
@@ -669,6 +670,6 @@ export class InMemoryWorkflowService
   ): Promise<{ graph: any; source: string } | null> {
     const version = this.workflowVersions.get(`${name}:${graphHash}`)
     if (!version) return null
-    return { graph: version.graph, source: version.source }
+    return { graph: structuredClone(version.graph), source: version.source }
   }
 }

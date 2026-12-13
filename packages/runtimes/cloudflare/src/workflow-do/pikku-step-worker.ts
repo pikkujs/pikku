@@ -1,4 +1,5 @@
-import { runTraceWire } from '@pikku/core/workflow'
+import { RPCNotFoundError } from '@pikku/core/rpc'
+import { deriveInvocationId, runTraceWire } from '@pikku/core/workflow'
 import type { CoreSingletonServices } from '@pikku/core/types'
 import type { PikkuDoStepDispatch } from './pikku-workflow-do-service.js'
 import type { PikkuWorkflowDO } from './pikku-workflow-do.js'
@@ -48,6 +49,9 @@ export class PikkuStepWorker<
       result = await this.executeStep(dispatch)
     } catch (e: any) {
       await stub.recordStepError(stepId, {
+        ...(e instanceof RPCNotFoundError && e.rpcName === dispatch.rpcName
+          ? { missingRPC: dispatch.rpcName }
+          : {}),
         name: e?.name,
         message: e?.message ?? String(e),
         stack: e?.stack,
@@ -65,8 +69,7 @@ export class PikkuStepWorker<
    * If your orchestrator only passes stepName, override to look it up.
    */
   protected async beginStep(dispatch: PikkuDoStepDispatch): Promise<string> {
-    const ext = dispatch as PikkuDoStepDispatch & { stepId?: string }
-    if (ext.stepId) return ext.stepId
+    if (dispatch.stepId) return dispatch.stepId
     throw new Error(
       'PikkuStepWorker.beginStep: dispatch is missing stepId. Override beginStep to resolve stepName → stepId via the orchestrator stub.'
     )
@@ -100,6 +103,19 @@ export class PikkuStepWorker<
     return rpc.rpcWithWire
       ? rpc.rpcWithWire(dispatch.rpcName, dispatch.data, {
           ...runTraceWire(dispatch.traceparent),
+          ...(dispatch.stepId
+            ? {
+                workflowStep: {
+                  stepId: dispatch.stepId,
+                  runId: dispatch.runId,
+                  attemptCount: dispatch.attemptCount ?? 1,
+                  invocationId: deriveInvocationId(
+                    dispatch.runId,
+                    dispatch.stepName
+                  ),
+                },
+              }
+            : {}),
           ...(dispatch.pikkuUserId
             ? { pikkuUserId: dispatch.pikkuUserId }
             : {}),

@@ -733,7 +733,8 @@ export class RedisWorkflowService extends PikkuWorkflowService {
 
   protected async createRetryAttemptImpl(
     stepId: string,
-    status: 'pending' | 'running'
+    status: 'pending' | 'running',
+    retryBudget?: number
   ): Promise<StepState> {
     // TODO: If status is 'running', we need to set the running_at timestamp in history
 
@@ -749,7 +750,8 @@ export class RedisWorkflowService extends PikkuWorkflowService {
     const data = await this.redis.hgetall(key)
     const currentAttempt = Number(data.attemptCount || 1)
     const newAttemptCount = currentAttempt + 1
-    const retries = data.retries ? Number(data.retries) : undefined
+    const retries =
+      retryBudget ?? (data.retries ? Number(data.retries) : undefined)
     const retryDelay = data.retryDelay
 
     // Reset step to pending for retry (keeps result/error for visibility)
@@ -759,6 +761,7 @@ export class RedisWorkflowService extends PikkuWorkflowService {
       status,
       'attemptCount',
       newAttemptCount.toString(),
+      ...(retryBudget === undefined ? [] : ['retries', String(retryBudget)]),
       'updatedAt',
       now.toString()
     )

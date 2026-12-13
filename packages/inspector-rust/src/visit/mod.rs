@@ -87,6 +87,7 @@ pub mod util_shared;
 pub mod util_types;
 pub mod util_wire_meta;
 pub mod workflow_dsl;
+mod workflow_dsl_consumption;
 pub mod workflow_dsl_exact;
 pub mod workflow_dsl_expr;
 pub mod workflow_dsl_fanout;

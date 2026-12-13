@@ -32,6 +32,8 @@ const historyKey = (id: string) => `step:history:${id}`
  * Step dispatch RPC contract — shared with `pikku-step-worker.ts`.
  */
 export interface PikkuDoStepDispatch {
+  stepId?: string
+  attemptCount?: number
   runId: string
   stepName: string
   rpcName: string
@@ -277,6 +279,7 @@ export class PikkuWorkflowDoService<
 
   protected async setStepScheduledImpl(stepId: string): Promise<void> {
     await this.updateStep(stepId, (s) => {
+      if (s.status !== 'pending') return
       s.status = 'scheduled'
       s.scheduledAt = Date.now()
     })
@@ -326,10 +329,12 @@ export class PikkuWorkflowDoService<
 
   protected async createRetryAttemptImpl(
     stepId: string,
-    status: 'pending' | 'running'
+    status: 'pending' | 'running',
+    retryBudget?: number
   ): Promise<StepState> {
     const updated = await this.updateStep(stepId, (s) => {
       s.status = status
+      if (retryBudget !== undefined) s.retries = retryBudget
       s.result = undefined
       s.error = undefined
       s.attemptCount = (s.attemptCount ?? 1) + 1
@@ -510,7 +515,10 @@ export class PikkuWorkflowDoService<
     const stub = await this.getStepStub(rpcName)
     if (!stub) return false
 
+    const step = await this.getStepState(runId, stepName)
     await stub.run({
+      stepId: step.stepId,
+      attemptCount: step.attemptCount,
       runId,
       stepName,
       rpcName,

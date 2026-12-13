@@ -10,6 +10,10 @@ Whether a step runs **inline** (same process/session, no queue round-trip) or is
 
 A step gets its initial attempt plus `retries` more attempts. A parallel sibling can finish while a queued step waits to retry. The workflow waits for that retry before entering its catch block. Set `compensate: false` on an individual call to exclude it from the unwind. Keep labels deterministic on replay. Repeats use the next free suffix, so a literal label such as `Send#1` gets its own result even after two `Send` calls.
 
+Call `new WorkflowCancelledException(workflow.runId, reason)` to cancel with a message. The first argument is the run ID. A single argument leaves the cancellation message at its default.
+
+A compiled workflow pins versioned step functions. Keep the older implementation available while runs still reference it. If a run suspends with `RPC_NOT_FOUND`, redeploy the missing version and resume that run. Completed steps reuse their saved results.
+
 The rule (`dispatchStep`):
 
 | Function `workflowQueued` | `queueService` present? | Result                  |
