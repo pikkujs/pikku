@@ -1,0 +1,18 @@
+{
+  "shop__title": "Online shop",
+  "low_stock__title": "Stock running low",
+  "low_stock__description": "An item's stock falls under its threshold",
+  "warehouse_stock_low__title": "Warehouse reports low stock",
+  "warehouse_stock_low__description": "The warehouse sends a stock.low event",
+  "stripe_payment_succeeded__title": "Payment succeeded",
+  "stripe_payment_succeeded__description": "Stripe confirms a payment went through",
+  "stripe_payment_failed__title": "Payment failed",
+  "stripe_payment_failed__description": "Stripe reports a payment was declined or failed",
+  "stripe_charge_refunded__title": "Charge refunded",
+  "stripe_charge_refunded__description": "Stripe refunds a charge",
+  "warehouse_source__title": "Warehouse webhooks",
+  "warehouse_keys": "Paste the signing secret from the warehouse webhook settings",
+  "warehouse_address": "Paste this address into {field}",
+  "warehouse_manual": "Open {menu} and enable the stock.low event",
+  "warehouse_check": "Waiting for the warehouse's first message"
+}

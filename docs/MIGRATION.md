@@ -1910,11 +1910,15 @@ A main app now gets the typed `definePlugin` at `#pikku/screens`, as an addon ge
 
 `definePlugin` takes `triggers`, keyed by a `wireTrigger`'s name, and `triggerSources`, keyed by a `wireTriggerWebhookSource`'s name, so a package says in words what a trigger is and how a person connects a webhook source, without any code at runtime; see [pikku-studio-screens.md](./pikku-studio-screens.md#triggers-and-trigger-sources). A setup step gains the kind `manual` (something only a person can do at the provider's console), for gateways too. The checks are new:
 
-- `PKU374`: a `wireTrigger` that no `wireTriggerSource` and no webhook source (named before the colon of `<source>:<event>`) can fire is a warning, and a failure under `pikku all --strict-meta`. A trigger named under a `wireAddon` namespace is not checked.
+- `PKU374`: a `wireTrigger` that no `wireTriggerSource` and no webhook source (named before the colon of `<source>:<event>`; a source name that holds a colon, like `acme:eu`, is matched by its longest prefix) can fire is a warning, and a failure under `pikku all --strict-meta`. A trigger named under a `wireAddon` namespace is not checked, and one inside an addon is left to the addon bans (PKU920).
 - `PKU375`: a `wireTriggerSource`, or a webhook source of the package, with no `wireTrigger` is a warning, always. A `disabled` trigger counts as wired.
 - `PKU376`: a wired trigger with no `triggers` entry in the app's `definePlugin` or in an addon wired with `ui: true` is a warning, and a failure under `--strict-meta`, so `pikku validate --strict --codegen` now fails on it.
 - `PKU377`: a webhook source of the package with no `triggerSources` entry is a warning, and a failure under `--strict-meta`.
-- `PKU378`: a `keys` step of a `triggerSources` entry that names a secret other than the credential the source declares is a warning, and a failure under `--strict-meta`.
+- `PKU378`: a `keys` step of a `triggerSources` entry in this app's own `definePlugin` must name a secret a `defineSecret` declares (a provider API key, say) or the credential the source verifies with; any other is a warning, and a failure under `--strict-meta`. A source with no `verify` has no credential, so only a declared secret passes. An addon's `definePlugin` is not checked, as for PKU373.
+
+An addon's `triggers` entry is matched against every name the app can wire for the addon's webhook sources, so the key may be the bare event (`charge.refunded`) or `<source>:<event>` (`stripe:charge.refunded`); see [Triggers and trigger sources](./pikku-studio-screens.md#triggers-and-trigger-sources).
+
+A webhook source's event whose schema is an identifier with no traceable vendor (a hand-written `~standard` object, or an unknown library) is no longer a build error: it is a PKU489 warning, and the event is recorded without a schema.
 
 Each webhook source's `events` also records, for an event whose schema is an exported variable, the name of its JSON schema under `eventSchemas` in the generated meta. An event whose schema is written inline has none, and the build warns.
 

@@ -81,11 +81,11 @@ Studio shows a trigger in words, and a webhook source with the steps to connect 
 on `wireTrigger` / `wireTriggerWebhookSource`: `triggers: { 'bank:payment.received': { title: 'bank_payment__title', description: 'bank_payment__description' } }`
 (keyed by the trigger's name; both are message keys, PKU358 if missing) and `triggerSources: { bank: { title, setup: [ ... ] } }` (keyed by the
 webhook source's `name`). A source's steps are the gateway steps without `link`: `{ kind: 'keys', secret, text }`, whose `secret` is the source's
-**credential** (`credential` on the source, `<name>WebhookSecret` by default), `{ kind: 'address', text, values? }`,
+**credential** (`credential` on the source, `<name>WebhookSecret` by default) or a secret the app declares with `defineSecret`, `{ kind: 'address', text, values? }`,
 `{ kind: 'check', expect: 'message', text }` and `{ kind: 'manual', text, values? }`; `setup: []` is PKU345. Import `definePlugin` from `#pikku/screens`
 and tsc checks the keys: a `triggers` key must be a wired trigger, a `triggerSources` key a webhook source. A trigger no source fires warns (PKU374), a
 source with no trigger warns (PKU375, never fails), a wired trigger with no entry (PKU376) and a webhook source with no entry (PKU377) warn and fail under
-`--strict-meta`, and a `keys` secret other than the source's credential is PKU378. A source an addon ships is the addon's to describe; the app wires
+`--strict-meta`, and a `keys` secret that is neither declared nor the source's credential is PKU378. An addon keys `triggers` by the bare event or `<source>:<event>` (the app wires `<namespace>:<event>`, or `<namespace>-<source>:<event>` for an addon with several sources; those spellings match too). A source an addon ships is the addon's to describe; the app wires
 the trigger and describes it in its own `definePlugin`. Give each webhook `events` entry an exported schema variable, not an inline one, so the meta carries `eventSchemas`.
 
 ## Calling the addon's functions

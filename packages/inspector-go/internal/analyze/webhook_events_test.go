@@ -30,7 +30,7 @@ func TestWebhookSourceEventsRegisterTheirSchemas(t *testing.T) {
 	if err := json.Unmarshal(raw, &meta); err != nil {
 		t.Fatal(err)
 	}
-	if strings.Join(meta.Events, ",") != "inline.event,payment.received,refunded" {
+	if strings.Join(meta.Events, ",") != "inline.event,opaque,payment.received,refunded" {
 		t.Errorf("events = %v", meta.Events)
 	}
 	want := map[string]string{"payment.received": "BankPaymentReceivedEvent", "refunded": "BankRefundedEvent"}
@@ -52,5 +52,54 @@ func TestWebhookSourceEventsRegisterTheirSchemas(t *testing.T) {
 	}
 	if !warned {
 		t.Errorf("the inline schema drew no warning: %v", res.Diagnostics)
+	}
+
+	// An event whose schema has no traceable vendor is a warning that skips its
+	// schema, never a critical.
+	var opaqueWarned bool
+	for _, d := range res.Diagnostics {
+		if strings.Contains(d.Message, "event 'opaque'") {
+			opaqueWarned = string(d.Level) == "warn"
+			if d.Code != "PKU489" {
+				t.Errorf("opaque schema diagnostic code = %q", d.Code)
+			}
+		}
+		if string(d.Level) == "critical" {
+			t.Errorf("unexpected critical: %v", d)
+		}
+	}
+	if !opaqueWarned {
+		t.Errorf("the vendor-less schema drew no warning: %v", res.Diagnostics)
+	}
+	if _, ok := meta.EventSchemas["opaque"]; ok {
+		t.Errorf("opaque event must record no schema: %v", meta.EventSchemas)
+	}
+
+	// `bank-payment` + `received` collides with `bank` + `payment.received`:
+	// both are registered, under different names.
+	rawPay, _ := res.State.Triggers.WebhookSourceMeta.Get("bank-payment")
+	var pay struct {
+		EventSchemas map[string]string `json:"eventSchemas"`
+	}
+	_ = json.Unmarshal(rawPay, &pay)
+	collided := pay.EventSchemas["received"]
+	if collided == "" || collided == "BankPaymentReceivedEvent" || !strings.HasPrefix(collided, "BankPaymentReceivedEvent_") {
+		t.Errorf("colliding event schema name = %q", collided)
+	}
+	if _, ok := res.State.SchemaLookup.Get(collided); !ok {
+		t.Errorf("colliding schema %q is not registered", collided)
+	}
+	if _, ok := res.State.SchemaLookup.Get("BankPaymentReceivedEvent"); !ok {
+		t.Errorf("the first schema was overwritten")
+	}
+
+	// `({...} as const)` still reaches the object literal.
+	rawLedger, _ := res.State.Triggers.WebhookSourceMeta.Get("ledger")
+	var ledger struct {
+		EventSchemas map[string]string `json:"eventSchemas"`
+	}
+	_ = json.Unmarshal(rawLedger, &ledger)
+	if ledger.EventSchemas["posted"] != "LedgerPostedEvent" {
+		t.Errorf("parenthesised events recorded %v", ledger.EventSchemas)
 	}
 }

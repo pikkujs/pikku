@@ -409,7 +409,7 @@ export type InspectorOptions = Partial<{
    * whose `platform` no `definePlugin` sets up (PKU372), a `wireTrigger` no
    * source fires (PKU374), a wired trigger with no `triggers` entry (PKU376),
    * a webhook source with no `triggerSources` entry (PKU377) and a setup's
-   * `keys` step naming a secret other than the source's credential (PKU378);
+   * `keys` step naming a secret that is neither declared nor the source's credential (PKU378);
    * each is otherwise a warning. Off by default.
    */
   strictMeta: boolean

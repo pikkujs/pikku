@@ -386,6 +386,28 @@ describe('the names a package wires', () => {
     )
   })
 
+  test('a disabled trigger is still wired, so its entry is not an excess property', () => {
+    const withDisabled = wiredTriggerNames({
+      meta: { ticker: {} },
+      webhookSourceMeta: {},
+      disabledTriggers: ['paused', 'ticker'],
+    })
+    assert.deepEqual(withDisabled.triggers, ['paused', 'ticker'])
+  })
+
+  test('a trigger source keys step may also name a declared secret', () => {
+    const out = serializePluginTypes(
+      './m.js',
+      undefined,
+      ['BANK_API_KEY'],
+      wired
+    )
+    assert.match(
+      out,
+      /export type StudioCredentialName =\n {2}\| "BANK_API_KEY"\n {2}\| "bankWebhookSecret"/
+    )
+  })
+
   test('are any string when the package wires none', () => {
     const out = serializePluginTypes('./m.js', undefined)
     assert.match(out, /export type StudioTriggerName =\n {2}string/)

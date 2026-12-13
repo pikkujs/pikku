@@ -831,19 +831,90 @@ fn a_trigger_and_a_webhook_source_with_no_entry_are_flagged_and_strict_meta_fail
 }
 
 #[test]
-fn a_keys_step_must_name_the_credential_the_source_declares() {
-    let studio = TRIGGERS_STUDIO.replace("bankWebhookSecret", "BANK_SECRET");
+fn a_keys_step_must_name_a_declared_secret_or_the_sources_credential() {
+    let studio = TRIGGERS_STUDIO.replace("bankWebhookSecret", "BANK_API_KEY");
+    // Neither declared nor the credential: flagged.
     let st = trigger_state(Some(&studio));
     let loose = trigger_diagnostics(&st, false);
     assert!(
         loose.len() == 1 && loose[0].code.as_deref() == Some(codes::TRIGGER_SOURCE_SECRET_MISMATCH) && loose[0].level == Level::Warn,
         "{loose:?}"
     );
-    assert!(loose[0].message.contains("'BANK_SECRET'") && loose[0].message.contains("'bankWebhookSecret'"), "{loose:?}");
+    assert!(loose[0].message.contains("'BANK_API_KEY'") && loose[0].message.contains("'bankWebhookSecret'"), "{loose:?}");
     assert_eq!(trigger_diagnostics(&st, true)[0].level, Level::Critical);
+    // A defineSecret of the app makes it a valid provider API key step.
+    let mut declared = trigger_state(Some(&studio));
+    declared.secrets.definitions.push(raw(r#"{"secretId":"BANK_API_KEY"}"#));
+    assert!(trigger_diagnostics(&declared, true).is_empty(), "{:?}", trigger_diagnostics(&declared, true));
+    // A source with no `verify` has no credential: a declared secret is fine, an
+    // undeclared one is flagged without the credential detail.
     let mut no_verify = trigger_state(Some(&studio));
     no_verify.triggers.webhook_source_meta.as_mut().unwrap().set("bank", raw(r#"{"name":"bank","events":[]}"#));
-    assert!(trigger_diagnostics(&no_verify, false)[0].message.contains("no `verify`"));
+    let bad = trigger_diagnostics(&no_verify, false);
+    assert!(bad.len() == 1 && !bad[0].message.contains("credential '"), "{bad:?}");
+    no_verify.secrets.definitions.push(raw(r#"{"secretId":"BANK_API_KEY"}"#));
+    assert!(trigger_diagnostics(&no_verify, true).is_empty());
+}
+
+#[test]
+fn a_webhook_source_name_with_a_colon_is_matched_by_its_longest_prefix() {
+    let mut st = State::default();
+    st.triggers.webhook_source_meta = Some(Default::default());
+    let sources = st.triggers.webhook_source_meta.as_mut().unwrap();
+    sources.set("acme:eu", raw(r#"{"name":"acme:eu","events":["ping"]}"#));
+    sources.set("acme", raw(r#"{"name":"acme","events":["other"]}"#));
+    st.triggers.meta.set("acme:eu:ping", raw(r#"{"name":"acme:eu:ping"}"#));
+    let got = trigger_diagnostics(&st, true);
+    assert!(!got.iter().any(|d| d.code.as_deref() == Some(codes::TRIGGER_SOURCE_MISSING)), "{got:?}");
+    let unused: Vec<_> = got.iter().filter(|d| d.code.as_deref() == Some(codes::TRIGGER_SOURCE_UNUSED)).collect();
+    assert!(unused.len() == 1 && unused[0].message.contains("'acme'") && !unused[0].message.contains("'acme:eu'"), "{got:?}");
+}
+
+fn addon_trigger_gaps(wired: &str, projected: &[(&str, &str)], ns: &str, manifest: &str) -> Vec<crate::diag::Diagnostic> {
+    let mut st = State::default();
+    st.triggers.webhook_source_meta = Some(Default::default());
+    for (name, meta) in projected {
+        st.triggers.webhook_source_meta.as_mut().unwrap().set(*name, raw(meta));
+    }
+    st.triggers.meta.set(wired, raw(&format!(r#"{{"name":"{wired}"}}"#)));
+    st.addon_functions.set(ns, Default::default());
+    st.addon_studio = raw(&format!(r#"{{"{ns}":{manifest}}}"#));
+    trigger_diagnostics(&st, true).into_iter().filter(|d| d.code.as_deref() == Some(codes::TRIGGER_SETUP_MISSING)).collect()
+}
+
+#[test]
+fn an_addons_triggers_keys_match_every_spelling_the_project_can_wire() {
+    let multi = [
+        ("bank-ledger", r#"{"name":"bank-ledger","events":["posted"],"packageName":"@acme/bank"}"#),
+        ("bank-cards", r#"{"name":"bank-cards","events":["declined"],"packageName":"@acme/bank"}"#),
+    ];
+    for key in ["posted", "ledger:posted", "bank-ledger:posted", "bank:ledger:posted", "bank:posted"] {
+        let manifest = format!(
+            r#"{{"title":"b","triggers":[{{"name":"{key}","title":"t","description":"d"}}],"triggerSources":[{{"source":"ledger","title":"t","setup":[{{"kind":"manual","text":"x"}}]}}]}}"#
+        );
+        let got = addon_trigger_gaps("bank-ledger:posted", &multi, "bank", &manifest);
+        assert!(got.is_empty(), "multi-source key {key}: {got:?}");
+    }
+    let single = [("payments", r#"{"name":"payments","events":["charge.refunded"],"packageName":"@acme/stripe"}"#)];
+    for key in ["charge.refunded", "stripe:charge.refunded", "payments:charge.refunded"] {
+        let manifest = format!(r#"{{"title":"b","triggers":[{{"name":"{key}","title":"t","description":"d"}}]}}"#);
+        let got = addon_trigger_gaps("payments:charge.refunded", &single, "payments", &manifest);
+        assert!(got.is_empty(), "single-source key {key}: {got:?}");
+    }
+    let unrelated = r#"{"title":"b","triggers":[{"name":"other","title":"t","description":"d"}]}"#;
+    assert_eq!(addon_trigger_gaps("payments:charge.refunded", &single, "payments", unrelated).len(), 1);
+}
+
+#[test]
+fn a_wire_trigger_in_an_addon_is_left_to_the_addon_ban() {
+    let mut st = trigger_state(Some(r#"{"title":"t","triggers":[],"triggerSources":[]}"#));
+    st.triggers.meta.set("ghost:ping", raw(r#"{"name":"ghost:ping"}"#));
+    let mut log = Logger::new();
+    let opts = Options { strict_meta: true, is_addon: true, ..Default::default() };
+    trigger_setup::validate_trigger_sources(&mut log, &st, &opts);
+    trigger_setup::validate_trigger_setup(&mut log, &st, &opts);
+    let got: Vec<_> = log.entries().into_iter().filter(|d| matches!(d.code.as_deref(), Some(c) if c == codes::TRIGGER_SOURCE_MISSING || c == codes::TRIGGER_SETUP_MISSING)).collect();
+    assert!(got.is_empty(), "{got:?}");
 }
 
 #[test]

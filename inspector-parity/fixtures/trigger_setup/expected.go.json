@@ -31,6 +31,11 @@
      "description": "ticker__description"
     },
     {
+     "name": "acme:eu:ping",
+     "title": "ticker__title",
+     "description": "ticker__description"
+    },
+    {
      "name": "missingKeys",
      "title": "missing_title_key",
      "description": "missing_description_key"
@@ -64,6 +69,19 @@
        "kind": "check",
        "text": "bank_check",
        "expect": "message"
+      }
+     ]
+    },
+    {
+     "source": "acme:eu",
+     "title": "bank_source__title",
+     "setup": [
+      {
+       "kind": "manual",
+       "text": "bank_manual",
+       "values": {
+        "menu": "Developers"
+       }
       }
      ]
     },
@@ -123,6 +141,15 @@
     "route": "/webhooks/quiet",
     "events": [],
     "receive": "trigger-webhook:quiet:receive"
+   },
+   "acme:eu": {
+    "name": "acme:eu",
+    "method": "post",
+    "route": "/webhooks/acme:eu",
+    "events": [
+     "ping"
+    ],
+    "receive": "trigger-webhook:acme:eu:receive"
    }
   }
  },
@@ -256,6 +283,11 @@
    "level": "warn",
    "code": "PKU377",
    "message": "The webhook source 'quiet' has no setup for Studio: no definePlugin declares triggerSources['quiet'], so Studio cannot say how to connect it. Add `triggerSources: { quiet: { title, setup: [...] } }` to the definePlugin of an addon wired with `ui: true` (a definePlugin in an addon is only read for a wireAddon with ui: true), or to this app's own definePlugin."
+  },
+  {
+   "level": "warn",
+   "code": "PKU378",
+   "message": "The setup of the webhook source 'wrongSecret' asks for the secret 'OTHER', which no defineSecret declares and which is not the credential the source verifies with. Declare it with defineSecret so it is validated at deploy time and Studio can store what the person enters, or name the source's own credential."
   }
  ]
 }

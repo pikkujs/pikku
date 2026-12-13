@@ -222,8 +222,8 @@ export const serializeAddonRoles = (
  * undefined when the package has no
  * catalog; keys are then any string, and the build's PKU358 still checks them.
  * `secretNames` are the ids of the package's `defineSecret`s, which a gateway's
- * `keys` step must name; with none, any string is accepted and the build's
- * PKU373 still checks it. `wired` are the names the package wires, which key
+ * `keys` step must name (a trigger source's `keys` step may name them too);
+ * with none, any string is accepted and the build's PKU373 still checks it. `wired` are the names the package wires, which key
  * `triggers` and `triggerSources` and which a trigger source's `keys` step
  * names; a list that is empty accepts any string, and the build's PKU376,
  * PKU377 and PKU378 still check them.
@@ -277,9 +277,9 @@ ${union(wired.triggers)}
 export type StudioWebhookSourceName =
 ${union(wired.webhookSources)}
 
-/** The credential each webhook source reads its signing secret from, which a trigger source's keys step names. */
+/** What a trigger source's keys step may name: the credential a webhook source reads its signing secret from, or a secret the package declares with defineSecret (a provider API key). */
 export type StudioCredentialName =
-${union(wired.webhookCredentials)}
+${union([...new Set([...wired.webhookCredentials, ...secretNames])].sort())}
 
 /**
  * Declares the screens, nav, gateway and trigger setups this package brings to Pikku Studio, checked against its functions and message keys.
@@ -317,10 +317,17 @@ export const catalogMessageKeys = (
 export const wiredTriggerNames = (triggers: {
   meta: Record<string, unknown>
   webhookSourceMeta: Record<string, { credential?: string }>
+  /** A `disabled: true` wireTrigger has no meta, but it is still wired and may be described. */
+  disabledTriggers?: string[]
 }): WiredTriggerNames => {
   const sources = Object.entries(triggers.webhookSourceMeta ?? {})
   return {
-    triggers: Object.keys(triggers.meta ?? {}).sort(),
+    triggers: [
+      ...new Set([
+        ...Object.keys(triggers.meta ?? {}),
+        ...(triggers.disabledTriggers ?? []),
+      ]),
+    ].sort(),
     webhookSources: sources.map(([name]) => name).sort(),
     webhookCredentials: [
       ...new Set(

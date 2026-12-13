@@ -2,6 +2,7 @@
 //! project wires, against the sources that fire them and the `triggers` and
 //! `triggerSources` of its definePlugins.
 
+use super::secrets::declared_secret_names;
 use super::Options;
 use crate::diag::{codes, Level, Logger};
 use crate::state::State;
@@ -78,18 +79,20 @@ fn collect(st: &State) -> Wiring {
 
 impl Wiring {
     /// The webhook source a trigger name addresses: `<source>:<event>`, or
-    /// `<source>` alone for a source that dispatches without an event name.
+    /// `<source>` alone for a source that dispatches without an event name. A
+    /// source name may itself hold a colon (`acme:eu`, firing `acme:eu:ping`),
+    /// as the runtime builds `${source}:${event}`, so the longest source name
+    /// that prefixes the trigger wins.
     fn source_of(&self, trigger: &str) -> Option<&str> {
-        if let Some((name, _)) = self.webhooks.get_key_value(trigger) {
-            return Some(name.as_str());
-        }
-        let (prefix, _) = trigger.split_once(':')?;
-        self.webhooks.get_key_value(prefix).map(|(name, _)| name.as_str())
+        self.webhooks
+            .keys()
+            .filter(|name| trigger == name.as_str() || trigger.strip_prefix(name.as_str()).is_some_and(|rest| rest.starts_with(':')))
+            .max_by_key(|name| name.len())
+            .map(String::as_str)
     }
 
     fn webhook_source_has_trigger(&self, source: &str) -> bool {
-        let prefix = format!("{source}:");
-        self.wired.iter().any(|name| name == source || name.starts_with(&prefix))
+        self.wired.iter().any(|name| self.source_of(name) == Some(source))
     }
 
     /// The source a triggerSources key names: by its own name in the app, or
@@ -97,6 +100,59 @@ impl Wiring {
     fn lookup_webhook(&self, ns: &str, key: &str) -> Option<(&SourceView, String)> {
         let candidates = if ns.is_empty() { vec![key.to_string()] } else { vec![format!("{ns}-{key}"), ns.to_string()] };
         candidates.into_iter().find_map(|name| self.webhooks.get(&name).map(|meta| (meta, name)))
+    }
+}
+
+impl Wiring {
+    /// Go `addonTriggerSpellings`: every name the project can wire a trigger of
+    /// an addon's webhook source under, for a `triggers` key the addon declares.
+    /// The project knows the source as the namespace (an addon with one source)
+    /// or `<namespace>-<source>` (several), and fires `<that name>:<event>`; the
+    /// addon itself writes the key as the bare event, `<source>:<event>`, or
+    /// either of those behind its namespace (`<ns>:<event>`,
+    /// `<ns>-<source>:<event>`, `<ns>:<source>:<event>`).
+    fn addon_trigger_spellings(&self, ns: &str, key: &str, manifest: &Value) -> Vec<String> {
+        let mut projected: Vec<&str> = Vec::new();
+        let mut locals: Vec<String> = Vec::new();
+        for name in &self.webhook_keys {
+            if self.webhooks[name].package_name.is_empty() {
+                continue;
+            }
+            if name == ns {
+                projected.push(name);
+            } else if let Some(local) = name.strip_prefix(&format!("{ns}-")) {
+                projected.push(name);
+                locals.push(local.to_string());
+            }
+        }
+        for src in array(manifest, "triggerSources") {
+            locals.push(text(src, "source").to_string());
+        }
+        let mut variants: Vec<String> = vec![key.to_string()];
+        for prefix in [format!("{ns}:"), format!("{ns}-")] {
+            if let Some(rest) = key.strip_prefix(&prefix) {
+                variants.push(rest.to_string());
+            }
+        }
+        let mut out: Vec<String> = Vec::new();
+        for variant in &variants {
+            out.push(variant.clone());
+            out.push(format!("{ns}:{variant}"));
+            for p in &projected {
+                out.push(format!("{p}:{variant}"));
+            }
+            for local in &locals {
+                out.push(format!("{ns}-{local}:{variant}"));
+            }
+            if let Some((source, event)) = variant.split_once(':') {
+                out.push(format!("{ns}:{event}"));
+                out.push(format!("{ns}-{source}:{event}"));
+                for p in &projected {
+                    out.push(format!("{p}:{event}"));
+                }
+            }
+        }
+        out
     }
 }
 
@@ -116,7 +172,8 @@ fn object_key(name: &str) -> String {
 pub fn validate_trigger_sources(log: &mut Logger, st: &State, opts: &Options) {
     let w = collect(st);
     for trigger in &w.triggers {
-        if w.listeners.contains(trigger) || w.source_of(trigger).is_some() {
+        // A wireTrigger in an addon is already refused (PKU920): one report is enough.
+        if opts.is_addon || w.listeners.contains(trigger) || w.source_of(trigger).is_some() {
             continue;
         }
         if trigger.split_once(':').is_some_and(|(prefix, _)| w.addon_namespaces.contains(prefix)) {
@@ -185,10 +242,12 @@ fn text<'a>(v: &'a Value, key: &str) -> &'a str {
 
 /// PKU376 for a wired trigger no definePlugin gives a `triggers` entry,
 /// PKU377 for a webhook source no definePlugin gives a `triggerSources` entry
-/// (both critical under strictMeta) and PKU378 for a `keys` step naming a
-/// secret other than the credential the source reads. An addon's
-/// triggerSources entry is keyed by the source's own name, which the project
-/// knows under the namespace the addon is wired as.
+/// (both critical under strictMeta) and PKU378 for a `keys` step of this app's
+/// own definePlugin naming a secret that is neither a defineSecret nor the
+/// credential the source verifies with. An addon's triggerSources entry is
+/// keyed by the source's own name, which the project knows under the namespace
+/// the addon is wired as; its triggers keys are matched by
+/// `addon_trigger_spellings`.
 pub fn validate_trigger_setup(log: &mut Logger, st: &State, opts: &Options) {
     let w = collect(st);
     let manifests = manifests(st);
@@ -200,7 +259,9 @@ pub fn validate_trigger_setup(log: &mut Logger, st: &State, opts: &Options) {
             let name = text(t, "name");
             trigger_declared.insert(name.to_string());
             if !ns.is_empty() {
-                trigger_declared.insert(format!("{ns}:{name}"));
+                for spelled in w.addon_trigger_spellings(ns, name, m) {
+                    trigger_declared.insert(spelled);
+                }
             }
         }
         for src in array(m, "triggerSources") {
@@ -214,7 +275,7 @@ pub fn validate_trigger_setup(log: &mut Logger, st: &State, opts: &Options) {
     }
 
     for trigger in &w.triggers {
-        if trigger_declared.contains(trigger) {
+        if opts.is_addon || trigger_declared.contains(trigger) {
             continue;
         }
         report(
@@ -241,25 +302,38 @@ pub fn validate_trigger_setup(log: &mut Logger, st: &State, opts: &Options) {
         );
     }
 
+    // A `keys` step asks for a secret the deployment provisions: a defineSecret
+    // of this app, or the credential the source verifies with. An addon's
+    // secrets are its own, lent with secretGrants, and are not in this
+    // project's list, so only the app's own definePlugin is checked.
+    let declared_secrets = declared_secret_names(st);
+    let mut reported: HashSet<String> = HashSet::new();
     for (ns, m) in &manifests {
+        if !ns.is_empty() {
+            continue;
+        }
         for src in array(m, "triggerSources") {
-            let Some((meta, name)) = w.lookup_webhook(ns, text(src, "source")) else { continue };
+            let found = w.lookup_webhook("", text(src, "source"));
+            let (meta, name) = match &found {
+                Some((meta, name)) => (Some(*meta), name.clone()),
+                None => (None, text(src, "source").to_string()),
+            };
+            let credential = meta.map(|m| m.credential.as_str()).unwrap_or("");
             for step in array(src, "setup") {
                 let secret = text(step, "secret");
-                if text(step, "kind") != "keys" || secret.is_empty() || secret == meta.credential {
+                if text(step, "kind") != "keys" || secret.is_empty() || declared_secrets.contains(secret) || (!credential.is_empty() && secret == credential) {
                     continue;
                 }
-                let detail = if meta.credential.is_empty() {
-                    "which declares no credential, since it has no `verify`".to_string()
-                } else {
-                    format!("which is the credential '{}'", meta.credential)
-                };
+                if !reported.insert(format!("{name}/{secret}")) {
+                    continue;
+                }
+                let detail = if credential.is_empty() { String::new() } else { format!(" ('{credential}')") };
                 report(
                     log,
                     codes::TRIGGER_SOURCE_SECRET_MISMATCH,
                     opts.strict_meta,
                     format!(
-                        "The setup of the webhook source '{name}' asks for the secret '{secret}', but the source reads its signing secret from another: {detail}. Name the credential the source declares, so what the person enters is what the source verifies against."
+                        "The setup of the webhook source '{name}' asks for the secret '{secret}', which no defineSecret declares and which is not the credential the source verifies with{detail}. Declare it with defineSecret so it is validated at deploy time and Studio can store what the person enters, or name the source's own credential."
                     ),
                 );
             }

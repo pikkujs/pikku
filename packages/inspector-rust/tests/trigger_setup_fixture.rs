@@ -34,7 +34,7 @@ fn matches_go() {
         },
         changed_files: vec![],
     };
-    let res = analyze::run(&req, None).unwrap_or_else(|e| panic!("{e}"));
+    let mut res = analyze::run(&req, None).unwrap_or_else(|e| panic!("{e}"));
     let text = pikku_inspect::jsjson::to_string(res.state.as_ref().unwrap().as_ref()).unwrap().replace(&root_s, "<fixture>");
     let state: Value = serde_json::from_str(&text).unwrap();
     let want: Value = serde_json::from_slice(&std::fs::read(root.join("expected.go.json")).unwrap()).unwrap();
@@ -52,8 +52,8 @@ fn matches_go() {
     // a keys step's secret (PKU373, covered by the finalize unit tests): this
     // test stops at the finalize boundary.
     let not_mine = |m: &str| m.contains("which is not declared with defin") || m.contains("which no defineSecret declares");
-    // PKU374 to PKU378 are finalize-time checks (trigger_setup.rs), covered by
-    // the finalize unit tests.
+    // PKU374 to PKU378 are finalize-time checks (trigger_setup.rs): they are
+    // left out of this analysis-time comparison and compared after finalize below.
     let finalize_time = |d: &Value| matches!(d["code"].as_str(), Some("PKU374" | "PKU375" | "PKU376" | "PKU377" | "PKU378"));
     let diags = |v: &Value| -> Vec<String> {
         v.as_array()
@@ -68,4 +68,20 @@ fn matches_go() {
     let got_s = diags(&got).join("\n").replace(&root_s, "<fixture>");
     let want_s = diags(&want["diagnostics"]).join("\n");
     assert_eq!(got_s, want_s, "diagnostics differ from Go");
+
+    // Finalize, then compare the trigger checks (PKU374 to PKU378) end to end,
+    // message text included, in the order Go reports them.
+    pikku_inspect::finalize::response(&mut res, &req.options).unwrap();
+    let trigger_checks = |all: &[Value]| -> Vec<String> {
+        all.iter()
+            .filter(|d| matches!(d["code"].as_str(), Some("PKU374" | "PKU375" | "PKU376" | "PKU377" | "PKU378")))
+            .map(|d| d.to_string())
+            .collect()
+    };
+    let got_final: Vec<Value> = res.diagnostics.iter().map(|d| serde_json::to_value(d).unwrap()).collect();
+    assert_eq!(
+        trigger_checks(&got_final).join("\n").replace(&root_s, "<fixture>"),
+        trigger_checks(want["diagnostics"].as_array().unwrap()).join("\n"),
+        "PKU374 to PKU378 differ from Go"
+    );
 }

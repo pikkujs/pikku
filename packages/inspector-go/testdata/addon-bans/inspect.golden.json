@@ -505,16 +505,6 @@
       "message": "Addon contract 'defineCLICommands' must not declare middleware or permissions — these are applied by the consuming app, not the addon."
     },
     {
-      "level": "warn",
-      "code": "PKU374",
-      "message": "Trigger 'banned' is wired, but no source fires it: no wireTriggerSource is named 'banned' and no webhook source is named 'banned'. A trigger is fired by the source whose name it carries: a wireTriggerSource with the same name, or a webhook source named before the colon of `<source>:<event>`."
-    },
-    {
-      "level": "warn",
-      "code": "PKU376",
-      "message": "Trigger 'banned' is wired, but no definePlugin declares triggers['banned'], so Studio has no words for it. Add `triggers: { 'banned': { title, description } }` to the definePlugin of an addon wired with `ui: true` (a definePlugin in an addon is only read for a wireAddon with ui: true), or to this app's own definePlugin."
-    },
-    {
       "level": "critical",
       "code": "PKU340",
       "message": "Addon 'nested' ('@fixture/nested') is wired with wireAddon but cannot be resolved from <fixture> — every ref('nested:…') will resolve to nothing and the surface will be dead at runtime. Add it to the dependencies of <fixture>/package.json and install, or remove the wireAddon call."
@@ -522,6 +512,6 @@
   ],
   "validationPass": {
     "start": 9,
-    "end": 12
+    "end": 10
   }
 }

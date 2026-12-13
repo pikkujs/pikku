@@ -18,8 +18,10 @@
  *   6. a webhook source with no
  *      triggerSources entry      → PKU377 (a warning; a failure under --strict-meta)
  *   7. a keys step naming a
- *      secret that is not the
- *      source's credential       → PKU378, and a tsc error
+ *      secret that is neither
+ *      declared nor the source's
+ *      credential                → PKU378, and a tsc error; a declared
+ *                                  defineSecret passes both
  *   8. a message key missing     → PKU358; an unknown one fails tsc
  *   9. an empty setup, a link
  *      step, a step with no
@@ -255,8 +257,29 @@ try {
   )
   restore()
   console.log(
-    '✓ a keys step naming another secret warns, fails --strict-meta and tsc'
+    '✓ a keys step naming an undeclared secret warns, fails --strict-meta and tsc'
   )
+
+  // 7b. The same step naming a defineSecret of the app (a provider API key).
+  writeFileSync(
+    extraPath,
+    "import { z } from 'zod'\nimport { defineSecret } from '#pikku/secrets/pikku-secret-types.gen.js'\nexport const BankApiKeySchema = z.string()\ndefineSecret({ name: 'bankApiKey', displayName: 'Bank API key', secretId: 'BANK_API_KEY', schema: BankApiKeySchema })\n"
+  )
+  withFile(
+    studioPath,
+    (text) =>
+      text.replace("secret: 'bankWebhookSecret'", "secret: 'BANK_API_KEY'"),
+    () => {
+      const result = pikkuAll('--strict-meta')
+      if (result.status !== 0 || result.output.includes('PKU378'))
+        fail('a declared secret must pass a keys step', result.output)
+      const typed = tsc()
+      if (typed.status !== 0)
+        fail('tsc refused a declared secret in a keys step', typed.output)
+    }
+  )
+  restore()
+  console.log('✓ a keys step may name a defineSecret of the app')
 
   // 8. Message keys.
   withFile(
