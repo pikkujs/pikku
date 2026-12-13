@@ -90,7 +90,7 @@ type TriggerSource<
   TOutput = unknown
 > = {
   name: string
-  func: PikkuTriggerFunctionConfig<TInput, TOutput>
+  func: PikkuTriggerFunctionConfig<TInput, TOutput, StandardSchemaV1 | undefined, StandardSchemaV1 | undefined>
 } & (unknown extends TInput ? { input?: TInput } : { input: TInput })
 `
 }

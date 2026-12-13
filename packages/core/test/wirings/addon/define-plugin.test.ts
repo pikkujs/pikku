@@ -45,4 +45,21 @@ describe('definePlugin', () => {
     } as const
     assert.equal(definePlugin(manifest as any), manifest)
   })
+
+  test('keeps trigger source setups as declared', () => {
+    const manifest = {
+      title: 't',
+      screens: [],
+      triggerSources: {
+        bank: {
+          title: 'bank_source__title',
+          setup: [
+            { kind: 'keys', secret: 'bankWebhookSecret', text: 'bank_keys' },
+            { kind: 'manual', text: 'bank_manual', values: { menu: 'Dev' } },
+          ],
+        },
+      },
+    } as const
+    assert.equal(definePlugin(manifest as any), manifest)
+  })
 })

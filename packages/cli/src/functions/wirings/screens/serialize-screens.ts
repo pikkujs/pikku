@@ -171,6 +171,9 @@ export const serializeInstalledAddons = (
     const gateways = manifest.gateways
       ? keyedBy(manifest.gateways, 'platform')
       : undefined
+    const triggerSources = manifest.triggerSources
+      ? keyedBy(manifest.triggerSources, 'source')
+      : undefined
     return [
       '  {',
       `    name: ${JSON.stringify(name)},`,
@@ -185,6 +188,9 @@ export const serializeInstalledAddons = (
         ? [`    arrangedScreens: ${JSON.stringify(arranged)},`]
         : []),
       ...(gateways ? [`    gateways: ${JSON.stringify(gateways)},`] : []),
+      ...(triggerSources
+        ? [`    triggerSources: ${JSON.stringify(triggerSources)},`]
+        : []),
       '  },',
     ].join('\n')
   })
@@ -212,18 +218,32 @@ export const serializeAddonRoles = (
  * undefined when the package has no
  * catalog; keys are then any string, and the build's PKU358 still checks them.
  * `secretNames` are the ids of the package's `defineSecret`s, which a gateway's
- * `keys` step must name; with none, any string is accepted and the build's
- * PKU373 still checks it.
+ * `keys` step must name (a trigger source's `keys` step may name them too);
+ * with none, any string is accepted and the build's PKU373 still checks it. `wired` are the webhook sources the package wires, which key
+ * `triggerSources` and whose credential a trigger source's `keys` step
+ * names; a list that is empty accepts any string, and the build's PKU377 and
+ * PKU378 still check them.
  */
+export type WiredTriggerNames = {
+  webhookSources: string[]
+  webhookCredentials: string[]
+}
+
+const union = (names: string[]): string =>
+  names.length > 0
+    ? names.map((name) => `  | ${JSON.stringify(name)}`).join('\n')
+    : '  string'
+
 export const serializePluginTypes = (
   rpcMapImport: string,
   messageKeys: string[] | undefined,
-  secretNames: string[] = []
+  secretNames: string[] = [],
+  wired: WiredTriggerNames = {
+    webhookSources: [],
+    webhookCredentials: [],
+  }
 ): string => {
-  const secrets =
-    secretNames.length > 0
-      ? secretNames.map((name) => `  | ${JSON.stringify(name)}`).join('\n')
-      : '  string'
+  const secrets = union(secretNames)
   const keys =
     messageKeys && messageKeys.length > 0
       ? messageKeys.map((key) => `  | ${JSON.stringify(key)}`).join('\n')
@@ -243,15 +263,25 @@ ${keys}
 export type StudioSecretName =
 ${secrets}
 
+/** Every webhook source the package wires or an addon ships, which keys \`triggerSources\`. */
+export type StudioWebhookSourceName =
+${union(wired.webhookSources)}
+
+/** What a trigger source's keys step may name: the credential a webhook source reads its signing secret from, or a secret the package declares with defineSecret (a provider API key). */
+export type StudioCredentialName =
+${union([...new Set([...wired.webhookCredentials, ...secretNames])].sort())}
+
 /**
- * Declares the screens, nav and gateway setups this package brings to Pikku Studio, checked against its functions and message keys.
+ * Declares the screens, nav, gateway and trigger source setups this package brings to Pikku Studio, checked against its functions and message keys.
  *
  * @example snippet: addonStudioScreens
  */
 export const definePlugin = untypedDefinePlugin as DefinePlugin<
   RPCMap,
   StudioMessageKey,
-  StudioSecretName
+  StudioSecretName,
+  StudioWebhookSourceName,
+  StudioCredentialName
 >
 `
 }
@@ -269,5 +299,20 @@ export const catalogMessageKeys = (
     return Object.keys(catalog).filter((key) => key !== '$schema')
   } catch {
     return undefined
+  }
+}
+
+/** The webhook sources a project wires, as the typed `definePlugin` keys its `triggerSources` by. */
+export const wiredTriggerNames = (triggers: {
+  webhookSourceMeta: Record<string, { credential?: string }>
+}): WiredTriggerNames => {
+  const sources = Object.entries(triggers.webhookSourceMeta ?? {})
+  return {
+    webhookSources: sources.map(([name]) => name).sort(),
+    webhookCredentials: [
+      ...new Set(
+        sources.map(([, meta]) => meta.credential).filter(Boolean) as string[]
+      ),
+    ].sort(),
   }
 }

@@ -348,6 +348,7 @@ export default definePlugin({
 | `address` |                                 | copies the address the provider is to post to                               |
 | `check`   | `expect: 'verified'\|'message'` | waits for the provider's verification handshake, or for its first message   |
 | `link`    |                                 | scans a QR code, for a `listener` gateway that has no address               |
+| `manual`  |                                 | does something only a person can, at the provider's console                 |
 
 `title` and every step's `text` are message keys in the package's
 `messages/en.json`, like every other `definePlugin` key. A provider's own UI
@@ -373,6 +374,99 @@ is PKU345.
 
 A package has one `definePlugin`; a second call is PKU371, naming both files.
 
+### Triggers and trigger sources
+
+A `wireTrigger` is named in code (`bank:payment.received`); Studio needs words
+for it. They are on the wiring: a `title` (a few words naming what happens) and
+a `description` (one plain sentence saying when it fires), plain English
+strings, recorded in the trigger meta next to the name:
+
+```ts
+wireTrigger({
+  name: 'bank:payment.received',
+  title: 'Payment received',
+  description: 'A payment lands in the account.',
+  func: onPaymentReceived,
+})
+```
+
+A trigger with no `description` is PKU376. A `title` is not required: the name
+reads as one. `definePlugin` has no `triggers` field. A webhook source's setup,
+which is structure rather than wording, is `triggerSources`, keyed by the `name`
+of a `wireTriggerWebhookSource`, and says how a person connects it:
+
+```ts
+import { definePlugin } from '#pikku/screens'
+
+export default definePlugin({
+  title: 'bank__title',
+  screens: [],
+  triggerSources: {
+    bank: {
+      title: 'bank_source__title',
+      setup: [
+        { kind: 'keys', secret: 'bankWebhookSecret', text: 'bank_keys' },
+        {
+          kind: 'address',
+          text: 'bank_address',
+          values: { field: 'Webhook URL' },
+        },
+        {
+          kind: 'manual',
+          text: 'bank_manual',
+          values: { menu: 'Developers' },
+        },
+        { kind: 'check', expect: 'message', text: 'bank_check' },
+      ],
+    },
+  },
+})
+```
+
+A trigger source's `title` and every step's `text` are message keys, like every
+other `definePlugin` key, so a missing one is PKU358. Its `setup` uses the
+gateway steps, but not `link` (a webhook has an address, not a QR code). A
+`keys` step's `secret` names either the source's
+**credential**, the one that holds its signing secret (`credential` on the
+source, `<name>WebhookSecret` by default), or a secret the app declares with
+`defineSecret`, such as the provider's API key the person must also enter.
+`manual` is a
+step a person does at the provider's console: `text` says what to do, and the
+provider's own names for menus and buttons go in `values`, never in the catalog.
+`setup` is never empty (PKU345), and every field is a literal.
+
+A webhook source's `events` carry what each message holds. Give each event an
+exported schema, `events: { 'payment.received': PaymentReceived }`, and the
+generated meta records the name of its JSON schema under `eventSchemas`. An
+event written inline (`z.object({...})`) has no schema in the meta and
+the build warns, and so does one whose schema has no traceable vendor (a
+hand-written `~standard` object): it is still validated at runtime. Two events
+that would get the same schema name (`bank` with `payment.received`, and
+`bank-payment` with `received`) are told apart with a short suffix, and the
+`events` object may be wrapped in parentheses and a cast.
+
+**An addon's source is keyed by its own name.** The app wires an addon's webhook
+source under the addon's namespace: `payments` when the addon ships one source,
+`<namespace>-<source>` when it ships several, and fires `<that name>:<event>`
+(`payments:charge.refunded`, `bank-ledger:posted`). `triggerSources` is keyed by
+the source's own name (`ledger`), which the app knows as `<namespace>-ledger`
+(or the bare namespace for a single source). The addon words its own triggers
+in its published meta, so the app's PKU376 skips a trigger of an addon's source
+and one named under a `wireAddon` namespace.
+
+The checks, all in `pikku all`:
+
+| Code   | When                                                                                                                                                                                                                                                                                                            |
+| ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| PKU374 | a `wireTrigger` is named for no `wireTriggerSource` and for no webhook source before its colon (the longest source name that prefixes it, as a source name may hold a colon); a warning, a failure under `--strict-meta`. A trigger under a `wireAddon` namespace is not checked: the addon may ship its source |
+| PKU375 | a `wireTriggerSource`, or a webhook source of this package, has no `wireTrigger` (a `disabled` one counts); always a warning                                                                                                                                                                                    |
+| PKU376 | a wired trigger has no `description`; a warning, a failure under `--strict-meta`. A trigger an addon words (of its webhook source, or under its namespace) is not checked, and neither is a `disabled` one                                                                                                      |
+| PKU377 | a webhook source of this package has no `triggerSources` entry; a warning, a failure under `--strict-meta`. A source an addon ships is the addon's to describe                                                                                                                                                  |
+| PKU378 | a `keys` step of this app's `triggerSources` entry names a secret that is neither a `defineSecret` nor the credential the source verifies with; a warning, a failure under `--strict-meta`. An addon's are not checked                                                                                          |
+
+A `wireTrigger` with `disabled: true` is not wired: it draws none of these, and
+keeps its source from being reported unused.
+
 ### Typing: `#pikku/addon/screens`
 
 `pikku all` writes `#pikku/addon/screens` for an addon, and `#pikku/screens`
@@ -386,7 +480,10 @@ Imported from there rather than from `@pikku/core/addon`, tsc checks:
 - `redirect` keys are variants of the source and its targets are arranged
   screen ids or paths;
 - every message key, a gateway's `title` and its steps' `text` included, is in
-  `messages/en.json`.
+  `messages/en.json`;
+- a `triggerSources` key is a webhook source, and its `keys` step names a
+  credential a webhook source declares or a secret the package declares (any
+  string while the package wires none).
 
 Core widgets are typed through `WidgetRegistry`, which `@pikku/core` leaves
 empty; Studio's widget package fills it by module augmentation, with the data
@@ -408,9 +505,10 @@ host's own project client.
 
 ### What the host receives
 
-The generated `installedAddons` carries each addon's `widgets`, `things` and
-`arrangedScreens` as records keyed by id (a thing's by its kind), and their
-`actions` the same way, as `definePlugin` declares them. A widget's
+The generated `installedAddons` carries each addon's `widgets`, `things`,
+`arrangedScreens`, `gateways` (by platform) and
+`triggerSources` (by source name) as records keyed by id (a thing's by its
+kind), and their `actions` the same way, as `definePlugin` declares them. A widget's
 `component` is a lazy import through the package's `./widgets/*` export.
 
 ## What `pikku all` checks
@@ -418,17 +516,18 @@ The generated `installedAddons` carries each addon's `widgets`, `things` and
 The inspector reads `definePlugin` statically and writes the screens into the
 addon's `studio` metadata. It fails the build on:
 
-| Code   | When                                                                                                                                                                                                                                                                                                                                                                               |
-| ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| PKU345 | a field is not a literal: a call, an import, a variable that is not a top-level `const` of the same file, or a value outside its set; a `source` that is neither a name nor `<namespace>:<function>`, or a `run` that is none of those nor `go:/<path>`; a destructive action without `confirm`; `lanes` outside 1-6; a `poll` that is not a positive whole number of milliseconds |
-| PKU357 | two screens or arranged screens of the addon use the same path                                                                                                                                                                                                                                                                                                                     |
-| PKU358 | a title key, an agent's `title` / `description` key, or a key of a widget (`title`, `description`), thing (`label`, `copy`, nested and `$` keys included), arranged screen (`title`, `about`), slot `copy` or action (`label`, `confirm`) is missing from `messages/en.json`                                                                                                       |
-| PKU359 | a `nav.badge` names no function of the addon                                                                                                                                                                                                                                                                                                                                       |
-| PKU365 | an `agent` is neither a name `/^[a-z][a-z0-9-]*$/` nor `studio:<name>`; or a name has no non-empty `agents/<name>.md`, or that file lacks frontmatter with a `title` and `description`                                                                                                                                                                                             |
-| PKU366 | `package.json` has a `files` list that leaves out `agents/` while a screen names a valid agent the addon ships (not `studio:<name>`, and not already PKU365), or leaves out `skills/` while the addon has a `skills/<name>/SKILL.md`                                                                                                                                               |
-| PKU371 | the package calls `definePlugin` more than once; the message names both files                                                                                                                                                                                                                                                                                                      |
-| PKU373 | a `keys` step in the app's own `definePlugin` names a `secret` that no `defineSecret` declares; a warning, a failure under `--strict-meta` (an addon's steps are not checked: its secrets are its own, lent with `secretGrants`)                                                                                                                                                   |
-| PKU372 | a `wireGateway` has a `platform` that no `definePlugin` of the app or of a wired `ui: true` addon sets up under `gateways`; a warning, a failure under `--strict-meta`                                                                                                                                                                                                             |
+| Code             | When                                                                                                                                                                                                                                                                                                                                                                               |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| PKU345           | a field is not a literal: a call, an import, a variable that is not a top-level `const` of the same file, or a value outside its set; a `source` that is neither a name nor `<namespace>:<function>`, or a `run` that is none of those nor `go:/<path>`; a destructive action without `confirm`; `lanes` outside 1-6; a `poll` that is not a positive whole number of milliseconds |
+| PKU357           | two screens or arranged screens of the addon use the same path                                                                                                                                                                                                                                                                                                                     |
+| PKU358           | a title key, an agent's `title` / `description` key, or a key of a widget (`title`, `description`), thing (`label`, `copy`, nested and `$` keys included), arranged screen (`title`, `about`), slot `copy` or action (`label`, `confirm`) is missing from `messages/en.json`                                                                                                       |
+| PKU359           | a `nav.badge` names no function of the addon                                                                                                                                                                                                                                                                                                                                       |
+| PKU365           | an `agent` is neither a name `/^[a-z][a-z0-9-]*$/` nor `studio:<name>`; or a name has no non-empty `agents/<name>.md`, or that file lacks frontmatter with a `title` and `description`                                                                                                                                                                                             |
+| PKU366           | `package.json` has a `files` list that leaves out `agents/` while a screen names a valid agent the addon ships (not `studio:<name>`, and not already PKU365), or leaves out `skills/` while the addon has a `skills/<name>/SKILL.md`                                                                                                                                               |
+| PKU371           | the package calls `definePlugin` more than once; the message names both files                                                                                                                                                                                                                                                                                                      |
+| PKU373           | a `keys` step in the app's own `definePlugin` names a `secret` that no `defineSecret` declares; a warning, a failure under `--strict-meta` (an addon's steps are not checked: its secrets are its own, lent with `secretGrants`)                                                                                                                                                   |
+| PKU374 to PKU378 | triggers and trigger sources: see the table under [Triggers and trigger sources](#triggers-and-trigger-sources)                                                                                                                                                                                                                                                                    |
+| PKU372           | a `wireGateway` has a `platform` that no `definePlugin` of the app or of a wired `ui: true` addon sets up under `gateways`; a warning, a failure under `--strict-meta`                                                                                                                                                                                                             |
 
 A key missing from any other locale's catalog is a warning.
 

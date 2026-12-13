@@ -32,6 +32,8 @@ export type {
   StudioArrangedScreen,
   StudioGateway,
   StudioGatewayStep,
+  StudioTriggerSourceStep,
+  StudioTriggerSource,
   StudioFunctionMap,
   DefinePlugin,
 } from './define-plugin.js'

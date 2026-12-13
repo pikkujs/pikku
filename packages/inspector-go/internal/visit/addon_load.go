@@ -353,9 +353,9 @@ func (s *Context) loadAddon(ns string, decl *addonDecl) error {
 }
 
 // studioManifestDeclaresUI is whether a screens meta declares anything Studio
-// can show: a screen, an arranged screen, a thing, a widget or a gateway setup.
+// can show: a screen, an arranged screen, a thing, a widget, a gateway setup or a trigger source setup.
 func studioManifestDeclaresUI(manifest *ojson) bool {
-	for _, key := range []string{"screens", "arrangedScreens", "things", "widgets", "gateways"} {
+	for _, key := range []string{"screens", "arrangedScreens", "things", "widgets", "gateways", "triggerSources"} {
 		if list := manifest.get(key); list != nil && len(list.arr) > 0 {
 			return true
 		}
@@ -385,7 +385,7 @@ func (s *Context) loadAddonStudio(ns string, decl *addonDecl, req addonResolver)
 	}
 	if manifest == nil || !studioManifestDeclaresUI(manifest) {
 		s.Log.Critical(diag.AddonUiHasNoScreens, fmt.Sprintf(
-			"wireAddon('%s') sets ui: true, but %s declares no screens, arranged screens, things, widgets or gateways. Add a definePlugin call to the package, or drop ui.", ns, decl.pkg))
+			"wireAddon('%s') sets ui: true, but %s declares no screens, arranged screens, things, widgets, gateways or trigger sources. Add a definePlugin call to the package, or drop ui.", ns, decl.pkg))
 		return nil
 	}
 	seen := map[string]bool{}
@@ -631,6 +631,7 @@ func (s *Context) loadAddonWebhookSources(ns string, decl *addonDecl, req addonR
 		if existing, ok := s.State.Triggers.WebhookSourceMeta.Get(name); ok && len(existing) > 0 && string(existing) != "null" {
 			return
 		}
+		source.set("packageName", ojsonString(decl.pkg))
 		s.State.Triggers.WebhookSourceMeta.Set(name, source.raw())
 		for _, step := range webhookSourceSteps {
 			if id, ok := source.get(step).str(); ok && id != "" {

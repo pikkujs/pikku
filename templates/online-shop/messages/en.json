@@ -1,0 +1,8 @@
+{
+  "shop__title": "Online shop",
+  "warehouse_source__title": "Warehouse webhooks",
+  "warehouse_keys": "Paste the signing secret from the warehouse webhook settings",
+  "warehouse_address": "Paste this address into {field}",
+  "warehouse_manual": "Open {menu} and enable the stock.low event",
+  "warehouse_check": "Waiting for the warehouse's first message"
+}

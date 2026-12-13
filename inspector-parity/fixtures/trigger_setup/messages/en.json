@@ -1,0 +1,8 @@
+{
+  "plugin_title": "Bank",
+  "bank_source__title": "Bank",
+  "bank_keys": "Paste the signing secret",
+  "bank_address": "Paste this address into {field}",
+  "bank_manual": "Open {menu} and add the address",
+  "bank_check": "Waiting for the first message"
+}

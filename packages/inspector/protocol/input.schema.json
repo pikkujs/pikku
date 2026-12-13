@@ -52,7 +52,7 @@
           "additionalProperties": { "type": "string" }
         },
         "strictMeta": {
-          "description": "Read by the Go finalize only: report agent tools without a description, and make PKU586 and PKU372 criticals.",
+          "description": "Read by the Go finalize only: report agent tools without a description, and make PKU586, PKU372, PKU374, PKU376, PKU377 and PKU378 criticals.",
           "type": "boolean"
         },
         "types": {

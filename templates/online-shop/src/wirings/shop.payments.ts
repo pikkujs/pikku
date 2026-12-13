@@ -64,15 +64,21 @@ wireAddon({
  */
 wireTrigger({
   name: 'stripe:payment_intent.succeeded',
+  title: 'Payment succeeded',
+  description: 'Stripe confirms a payment went through',
   func: applyStripeEvent,
 })
 
 wireTrigger({
   name: 'stripe:payment_intent.payment_failed',
+  title: 'Payment failed',
+  description: 'Stripe reports a payment was declined or failed',
   func: applyStripeEvent,
 })
 
 wireTrigger({
   name: 'stripe:charge.refunded',
+  title: 'Charge refunded',
+  description: 'Stripe refunds a charge',
   func: applyStripeEvent,
 })

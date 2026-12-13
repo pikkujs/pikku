@@ -2,7 +2,7 @@
 /**
  * Keeps the committed Go goldens honest.
  *
- *   bun golden-check.ts [goBin] [--update] [--only addon-load,trigger_feature,gateway_setup,harness,workflow_edge,workflow_spec,workflow_expr,live_scopes]
+ *   bun golden-check.ts [goBin] [--update] [--only addon-load,trigger_feature,gateway_setup,trigger_setup,webhook_events,harness,workflow_edge,workflow_spec,workflow_expr,live_scopes]
  *
  * The Rust cargo tests compare against committed files, each a slice of
  * what the Go inspector prints for a small fixture:
@@ -11,6 +11,8 @@
  *   fixtures/trigger_feature/expected.go.json tests/trigger_feature_fixture.rs
  *   fixtures/harness/expected.go.json         tests/harness_fixture.rs
  *   fixtures/gateway_setup/expected.go.json   tests/gateway_setup_fixture.rs
+ *   fixtures/trigger_setup/expected.go.json   tests/trigger_setup_fixture.rs
+ *   fixtures/webhook_events/expected.go.json  tests/addons_checks.rs
  *   fixtures/workflow_edge/golden.json        tests/workflow_fixtures.rs
  *   fixtures/workflow_spec/golden.json        tests/workflow_fixtures.rs
  *   fixtures/workflow_expr/golden.json        (Go only until the Rust port)
@@ -164,41 +166,42 @@ const workflowFixture = (name: string): Spec => ({
   },
 })
 
+/**
+ * A copy of a fixture whose `modules` and `dot-pikku` directories are renamed
+ * `node_modules` and `.pikku`, because a checkout ignores or hides those.
+ */
+const prepareRenamed = (name: string): Run => {
+  const dst = join(mkdtempSync(join(tmpdir(), `golden-${name}-`)), 'fixture')
+  cpSync(join(FIXTURES, name), dst, { recursive: true })
+  const walk = (d: string) => {
+    for (const e of readdirSync(d, { withFileTypes: true })) {
+      const p = join(d, e.name)
+      const to =
+        e.name === 'modules'
+          ? 'node_modules'
+          : e.name === 'dot-pikku'
+            ? '.pikku'
+            : e.name
+      const q = join(d, to)
+      if (to !== e.name) renameSync(p, q)
+      if (e.isDirectory()) walk(q)
+    }
+  }
+  walk(dst)
+  return {
+    root: dst,
+    routeFiles: tsFiles(join(dst, 'src')),
+    options: { rootDir: dst, tsconfig: join(dst, 'tsconfig.json') },
+  }
+}
+
 const SPECS: Spec[] = [
   {
     name: 'addon-load',
     golden: join(FIXTURES, 'addon-load/go.golden.json'),
     placeholder: '<ROOT>',
     finalize: false,
-    prepare() {
-      // `modules` and `dot-pikku` are renamed on disk because a checkout
-      // ignores or hides node_modules and .pikku.
-      const dst = join(
-        mkdtempSync(join(tmpdir(), 'golden-addon-load-')),
-        'fixture'
-      )
-      cpSync(join(FIXTURES, 'addon-load'), dst, { recursive: true })
-      const walk = (d: string) => {
-        for (const e of readdirSync(d, { withFileTypes: true })) {
-          const p = join(d, e.name)
-          const to =
-            e.name === 'modules'
-              ? 'node_modules'
-              : e.name === 'dot-pikku'
-                ? '.pikku'
-                : e.name
-          const q = join(d, to)
-          if (to !== e.name) renameSync(p, q)
-          if (e.isDirectory()) walk(q)
-        }
-      }
-      walk(dst)
-      return {
-        root: dst,
-        routeFiles: tsFiles(join(dst, 'src')),
-        options: { rootDir: dst, tsconfig: join(dst, 'tsconfig.json') },
-      }
-    },
+    prepare: () => prepareRenamed('addon-load'),
     slice(go, current) {
       // The keys the loader owns are whichever the committed file lists.
       const out: Json = {}
@@ -216,6 +219,25 @@ const SPECS: Spec[] = [
   },
   srcFixture('trigger_feature'),
   srcFixture('gateway_setup'),
+  srcFixture('trigger_setup'),
+  {
+    name: 'webhook_events',
+    golden: join(FIXTURES, 'webhook_events/expected.go.json'),
+    placeholder: '<fixture>',
+    finalize: false,
+    prepare: () => prepareRenamed('webhook_events'),
+    slice(go, current) {
+      const state: Json = {}
+      for (const key of Object.keys(current.state ?? {}))
+        state[key] = stateAt(go.state, key)
+      return {
+        state,
+        diagnostics: (go.diagnostics ?? []).filter((d: Json) =>
+          String(d.message).startsWith('Webhook source')
+        ),
+      }
+    },
+  },
   srcFixture('harness'),
   {
     name: 'live_scopes',

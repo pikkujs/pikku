@@ -1121,12 +1121,13 @@ impl Context<'_> {
         let mut title = String::new();
         let mut screens: Vec<Value> = Vec::new();
         let mut paths: Vec<String> = Vec::new();
-        let (mut widgets, mut things, mut arranged, mut gateways): (
+        let (mut widgets, mut things, mut arranged, mut gateways, mut trigger_sources): (
             Option<Vec<StudioEntry>>,
             Option<Vec<StudioEntry>>,
             Option<Vec<StudioEntry>>,
             Option<Vec<StudioEntry>>,
-        ) = (None, None, None, None);
+            Option<Vec<StudioEntry>>,
+        ) = (None, None, None, None, None);
         for p in studio_props(obj) {
             let key = match p.key.clone() {
                 Some(k) if !k.is_empty() => k,
@@ -1164,6 +1165,7 @@ impl Context<'_> {
                     arranged = Some(list);
                 }
                 "gateways" => gateways = Some(studio_read_map(init, "gateways", "platform", &mut fails, read_studio_gateway)),
+                "triggerSources" => trigger_sources = Some(studio_read_map(init, "triggerSources", "source", &mut fails, read_studio_trigger_source)),
                 _ => {}
             }
         }
@@ -1181,7 +1183,7 @@ impl Context<'_> {
             self.log.critical(
                 codes::STUDIO_PLUGIN_DUPLICATE,
                 format!(
-                    "definePlugin is called twice in this package: in {first_file} and in {file}. A package declares its Studio screens, widgets, things and gateways in one definePlugin call; merge the second into the first"
+                    "definePlugin is called twice in this package: in {first_file} and in {file}. A package declares its Studio screens, widgets, things, gateways and trigger sources in one definePlugin call; merge the second into the first"
                 ),
             );
             return;
@@ -1208,7 +1210,7 @@ impl Context<'_> {
         o.insert("title".into(), Value::from(title));
         o.insert("file".into(), Value::from(file_name_of(node)));
         o.insert("screens".into(), Value::Array(screens));
-        for (key, list) in [("widgets", widgets), ("things", things), ("arrangedScreens", arranged), ("gateways", gateways)] {
+        for (key, list) in [("widgets", widgets), ("things", things), ("arrangedScreens", arranged), ("gateways", gateways), ("triggerSources", trigger_sources)] {
             if let Some(list) = list {
                 o.insert(key.into(), Value::Array(list.iter().map(|e| e.value(&own)).collect()));
             }
@@ -1217,13 +1219,36 @@ impl Context<'_> {
     }
 }
 
-const STUDIO_GATEWAY_KINDS: [&str; 4] = ["keys", "address", "check", "link"];
+const STUDIO_GATEWAY_KINDS: [&str; 5] = ["keys", "address", "check", "link", "manual"];
+const STUDIO_TRIGGER_SOURCE_KINDS: [&str; 4] = ["keys", "address", "check", "manual"];
 const STUDIO_GATEWAY_EXPECTS: [&str; 2] = ["verified", "message"];
 
-/// One `{ kind, text, ... }` of a gateway's setup.
-fn read_studio_gateway_step(n: P<Node>, fails: &mut Vec<String>) -> Option<Value> {
+/// What a setup belongs to, which words its refusals and decides the step
+/// kinds it takes: a gateway or a webhook trigger source.
+#[derive(Clone, Copy)]
+struct StudioSetupOwner {
+    noun: &'static str,
+    kinds: &'static [&'static str],
+}
+
+const STUDIO_GATEWAY_OWNER: StudioSetupOwner = StudioSetupOwner { noun: "gateway", kinds: &STUDIO_GATEWAY_KINDS };
+const STUDIO_TRIGGER_SOURCE_OWNER: StudioSetupOwner = StudioSetupOwner { noun: "trigger source", kinds: &STUDIO_TRIGGER_SOURCE_KINDS };
+
+impl StudioSetupOwner {
+    fn secret_of(self) -> &'static str {
+        if self.noun == "gateway" {
+            "the adapter reads"
+        } else {
+            "holding the webhook's signing secret"
+        }
+    }
+}
+
+/// One `{ kind, text, ... }` of a setup.
+fn read_studio_setup_step(owner: StudioSetupOwner, n: P<Node>, fails: &mut Vec<String>) -> Option<Value> {
+    let noun = owner.noun;
     if !ast::is_object_literal_expression(n) {
-        fails.push(format!("A gateway setup step must be an object literal, got: {}", node_text(n)));
+        fails.push(format!("A {noun} setup step must be an object literal, got: {}", node_text(n)));
         return None;
     }
     let (mut kind, mut text, mut secret, mut expect) = (String::new(), String::new(), String::new(), String::new());
@@ -1233,7 +1258,7 @@ fn read_studio_gateway_step(n: P<Node>, fails: &mut Vec<String>) -> Option<Value
         let key = match f.key.clone() {
             Some(k) if !k.is_empty() => k,
             _ => {
-                fails.push(format!("A gateway setup step's field must be a literal, got: {}", node_text(f.node)));
+                fails.push(format!("A {noun} setup step's field must be a literal, got: {}", node_text(f.node)));
                 ok = false;
                 continue;
             }
@@ -1241,8 +1266,8 @@ fn read_studio_gateway_step(n: P<Node>, fails: &mut Vec<String>) -> Option<Value
         let v = f.init.unwrap();
         let (read, expected) = match key.as_str() {
             "kind" => {
-                kind = studio_one_of(v, &STUDIO_GATEWAY_KINDS).unwrap_or_default();
-                (!kind.is_empty(), format!("one of {}", quoted_list(&STUDIO_GATEWAY_KINDS)))
+                kind = studio_one_of(v, owner.kinds).unwrap_or_default();
+                (!kind.is_empty(), format!("one of {}", quoted_list(owner.kinds)))
             }
             "text" => {
                 let r = ast::is_string_literal(v);
@@ -1267,13 +1292,13 @@ fn read_studio_gateway_step(n: P<Node>, fails: &mut Vec<String>) -> Option<Value
                 (values.is_some(), "an object literal of string literals".to_string())
             }
             _ => {
-                fails.push(format!("A gateway setup step has no field '{key}'; its fields are kind, text, secret, expect and values"));
+                fails.push(format!("A {noun} setup step has no field '{key}'; its fields are kind, text, secret, expect and values"));
                 ok = false;
                 continue;
             }
         };
         if !read {
-            fails.push(format!("A gateway setup step's {key} must be {expected}, got: {}", node_text(v)));
+            fails.push(format!("A {noun} setup step's {key} must be {expected}, got: {}", node_text(v)));
             ok = false;
         }
     }
@@ -1282,23 +1307,23 @@ fn read_studio_gateway_step(n: P<Node>, fails: &mut Vec<String>) -> Option<Value
     }
     let shown = node_text(n);
     if kind.is_empty() || text.is_empty() {
-        fails.push(format!("A gateway setup step needs a literal kind and text: {shown}"));
+        fails.push(format!("A {noun} setup step needs a literal kind and text: {shown}"));
         return None;
     }
     if kind == "keys" && secret.is_empty() {
-        fails.push(format!("A gateway setup step of kind 'keys' needs a literal secret, the name of the secret the adapter reads: {shown}"));
+        fails.push(format!("A {noun} setup step of kind 'keys' needs a literal secret, the name of the secret {}: {shown}", owner.secret_of()));
         return None;
     }
     if kind != "keys" && !secret.is_empty() {
-        fails.push(format!("A gateway setup step of kind '{kind}' has no secret; only 'keys' does: {shown}"));
+        fails.push(format!("A {noun} setup step of kind '{kind}' has no secret; only 'keys' does: {shown}"));
         return None;
     }
     if kind == "check" && expect.is_empty() {
-        fails.push(format!("A gateway setup step of kind 'check' needs expect: 'verified' or 'message': {shown}"));
+        fails.push(format!("A {noun} setup step of kind 'check' needs expect: 'verified' or 'message': {shown}"));
         return None;
     }
     if kind != "check" && !expect.is_empty() {
-        fails.push(format!("A gateway setup step of kind '{kind}' has no expect; only 'check' does: {shown}"));
+        fails.push(format!("A {noun} setup step of kind '{kind}' has no expect; only 'check' does: {shown}"));
         return None;
     }
     let mut o = Map::new();
@@ -1316,10 +1341,12 @@ fn read_studio_gateway_step(n: P<Node>, fails: &mut Vec<String>) -> Option<Value
     Some(Value::Object(o))
 }
 
-/// `{ title, setup: [...] }`, keyed by the platform of the wireGateway it sets up.
-fn read_studio_gateway(n: P<Node>, fails: &mut Vec<String>) -> Option<StudioEntry> {
+/// `{ title, setup: [...] }`: a gateway, keyed by the platform of the
+/// wireGateway it sets up, or a webhook trigger source, keyed by its name.
+fn read_studio_setup_entry(owner: StudioSetupOwner, n: P<Node>, fails: &mut Vec<String>) -> Option<StudioEntry> {
+    let noun = owner.noun;
     if !ast::is_object_literal_expression(n) {
-        fails.push(format!("A definePlugin gateway must be an object literal, got: {}", node_text(n)));
+        fails.push(format!("A definePlugin {noun} must be an object literal, got: {}", node_text(n)));
         return None;
     }
     let mut title = String::new();
@@ -1329,7 +1356,7 @@ fn read_studio_gateway(n: P<Node>, fails: &mut Vec<String>) -> Option<StudioEntr
         let key = match f.key.clone() {
             Some(k) if !k.is_empty() => k,
             _ => {
-                fails.push(format!("A gateway's field must be a literal, got: {}", node_text(f.node)));
+                fails.push(format!("A {noun}'s field must be a literal, got: {}", node_text(f.node)));
                 ok = false;
                 continue;
             }
@@ -1340,19 +1367,19 @@ fn read_studio_gateway(n: P<Node>, fails: &mut Vec<String>) -> Option<StudioEntr
                 if ast::is_string_literal(v) {
                     title = v.text().to_string();
                 } else {
-                    fails.push(format!("A gateway's title must be a literal, got: {}", node_text(v)));
+                    fails.push(format!("A {noun}'s title must be a literal, got: {}", node_text(v)));
                     ok = false;
                 }
             }
             "setup" => {
                 if !ast::is_array_literal_expression(v) {
-                    fails.push(format!("A gateway's setup must be an array literal, got: {}", node_text(v)));
+                    fails.push(format!("A {noun}'s setup must be an array literal, got: {}", node_text(v)));
                     ok = false;
                     continue;
                 }
                 let mut list = Vec::new();
                 for el in studio_elements(v) {
-                    match read_studio_gateway_step(el, fails) {
+                    match read_studio_setup_step(owner, el, fails) {
                         Some(step) => list.push(step),
                         None => ok = false,
                     }
@@ -1360,7 +1387,7 @@ fn read_studio_gateway(n: P<Node>, fails: &mut Vec<String>) -> Option<StudioEntr
                 steps = Some(list);
             }
             _ => {
-                fails.push(format!("A gateway has no field '{key}'; its fields are title and setup"));
+                fails.push(format!("A {noun} has no field '{key}'; its fields are title and setup"));
                 ok = false;
             }
         }
@@ -1369,17 +1396,25 @@ fn read_studio_gateway(n: P<Node>, fails: &mut Vec<String>) -> Option<StudioEntr
         return None;
     }
     let Some(steps) = steps.filter(|_| !title.is_empty()) else {
-        fails.push(format!("A definePlugin gateway needs a literal title and a setup array: {}", node_text(n)));
+        fails.push(format!("A definePlugin {noun} needs a literal title and a setup array: {}", node_text(n)));
         return None;
     };
     if steps.is_empty() {
-        fails.push(format!("A gateway's setup needs at least one step; an empty setup gives Studio nothing to walk through: {}", node_text(n)));
+        fails.push(format!("A {noun}'s setup needs at least one step; an empty setup gives Studio nothing to walk through: {}", node_text(n)));
         return None;
     }
     let mut e = StudioEntry::default();
     e.head.insert("title".into(), Value::from(title));
     e.head.insert("setup".into(), Value::Array(steps));
     Some(e)
+}
+
+fn read_studio_gateway(n: P<Node>, fails: &mut Vec<String>) -> Option<StudioEntry> {
+    read_studio_setup_entry(STUDIO_GATEWAY_OWNER, n, fails)
+}
+
+fn read_studio_trigger_source(n: P<Node>, fails: &mut Vec<String>) -> Option<StudioEntry> {
+    read_studio_setup_entry(STUDIO_TRIGGER_SOURCE_OWNER, n, fails)
 }
 
 fn str_at<'a>(v: &'a Value, key: &str) -> Option<&'a str> {
@@ -1446,6 +1481,12 @@ fn studio_message_keys(studio: &Map<String, Value>) -> Vec<String> {
     for g in list("gateways") {
         keys.push(str_at(&g, "title").unwrap_or("").to_string());
         for step in g.get("setup").and_then(Value::as_array).into_iter().flatten() {
+            keys.push(str_at(step, "text").unwrap_or("").to_string());
+        }
+    }
+    for src in list("triggerSources") {
+        keys.push(str_at(&src, "title").unwrap_or("").to_string());
+        for step in src.get("setup").and_then(Value::as_array).into_iter().flatten() {
             keys.push(str_at(step, "text").unwrap_or("").to_string());
         }
     }
@@ -1740,12 +1781,13 @@ mod tests {
                 "actions": [{"id": "f", "run": "admin:f", "label": "a_l", "confirm": "a_c", "destructive": true}]}],
               "arrangedScreens": [{"id": "h", "title": "h_t", "about": "h_a",
                 "slots": [{"widget": "v", "from": "v", "copy": {"wrong": {"headline": "v_w"}, "fine": {"headline": "v_f"}}, "own": false}]}],
-              "gateways": [{"platform": "slack", "title": "g_t", "setup": [{"kind": "keys", "secret": "S", "text": "g_keys"}, {"kind": "check", "expect": "verified", "text": "g_check"}]}]
+              "gateways": [{"platform": "slack", "title": "g_t", "setup": [{"kind": "keys", "secret": "S", "text": "g_keys"}, {"kind": "check", "expect": "verified", "text": "g_check"}]}],
+              "triggerSources": [{"source": "bank", "title": "ts_t", "setup": [{"kind": "manual", "text": "ts_manual"}]}]
             }"#,
         )
         .unwrap();
         let keys = studio_message_keys(&studio);
-        let want = ["t", "s", "w_t", "w_d", "k_l", "k_n", "k_lead", "k_c", "k_p", "k_dr", "p_a", "p_s", "p_t", "p_why", "a_l", "a_c", "h_t", "h_a", "v_w", "v_f", "g_t", "g_keys", "g_check"];
+        let want = ["t", "s", "w_t", "w_d", "k_l", "k_n", "k_lead", "k_c", "k_p", "k_dr", "p_a", "p_s", "p_t", "p_why", "a_l", "a_c", "h_t", "h_a", "v_w", "v_f", "g_t", "g_keys", "g_check", "ts_t", "ts_manual"];
         assert_eq!(keys, want);
     }
 }

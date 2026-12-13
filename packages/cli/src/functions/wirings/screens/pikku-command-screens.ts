@@ -12,6 +12,7 @@ import {
   serializeInstalledAddons,
   serializePluginTypes,
   catalogMessageKeys,
+  wiredTriggerNames,
 } from './serialize-screens.js'
 
 export const pikkuScreens = pikkuSessionlessFunc<void, boolean>({
@@ -35,6 +36,10 @@ export const pikkuScreens = pikkuSessionlessFunc<void, boolean>({
         'utf8'
       ).catch(() => undefined)
       const { secrets } = await getInspectorState()
+      // The names the typed definePlugin keys by come from the unfiltered
+      // state: a tag filter must not turn the entry of a filtered-out source
+      // into a type error.
+      const { triggers } = await getInspectorState(false, false, false, true)
       const secretNames = [
         ...new Set(secrets.definitions.map((d) => d.secretId).filter(Boolean)),
       ].sort() as string[]
@@ -48,7 +53,8 @@ export const pikkuScreens = pikkuSessionlessFunc<void, boolean>({
             packageMappings
           ),
           catalogMessageKeys(en),
-          secretNames
+          secretNames,
+          wiredTriggerNames(triggers)
         )
       )
     }
