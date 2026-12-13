@@ -1,5 +1,33 @@
 # @pikku/test
 
+## 0.12.4
+
+### Patch Changes
+
+- 33728e3: `pikkuWorkflowComplexFunc` is removed. A workflow is a `pikkuWorkflowFunc` (compiled to a graph), a `pikkuWorkflowGraph` or a `pikkuScenario`, and the runtime runs only the compiled graph: a workflow whose meta has no graph fails when it starts, naming the workflow, instead of running its TypeScript body. A call to `pikkuWorkflowComplexFunc` fails `pikku all` with `PKU643`, which used to say complex workflows were not allowed, and `allow.complexWorkflows` is refused in `pikku.config.json`. Also removed: the inline form `workflow.do(name, async () => …)` (move the closure into a pikku function and call it by name), `InlineStepMeta`, the `'inline'` graph flow, the `'complex'` workflow source and the `dsl` field of workflow meta. A harness run is now a compiled workflow: declare it with `pikkuHarnessWorkflowFunc({ harness })`, which compiles to a graph of one `wireCall` to `runHarness`, and host it with `harnessRunExtension(setup)` from `@pikku/harness/engine`, which gives a harness workflow's wire `runHarness` and records each closure as an inline step. See `docs/MIGRATION.md`.
+
+  A workflow's function can no longer be called by name (`rpc.invoke`, RPC, HTTP, a queue): it is started, and a call as a function fails with a `BadRequestError`. A run whose workflow no longer exists is marked `failed` (`WORKFLOW_NOT_FOUND`) instead of staying `running`. `PikkuWorkflowService.addRunExtension` adds a run extension, and a service now holds several (scenarios and harness runs together); `setRunExtension` is deprecated and adds rather than replaces.
+
+- cac979e: Reject untranslated workflow syntax during compilation. Preserve pinned workflow step versions across deployments and allow suspended runs to resume after restoring a missing function. Explain when a scenario step is passed to `scenario.do`.
+- 79a22df: Resume the step whose pinned RPC was missing without replaying exhausted siblings or forwarding a refused version to another deployment. Restore Cloudflare workflow resumption, preserve cancellation run IDs and wrapped wire reads, and identify addon scenario steps passed to `scenario.do`.
+- Updated dependencies [f4ad4a5]
+- Updated dependencies [ecbbc3e]
+- Updated dependencies [efd1e60]
+- Updated dependencies [5c88547]
+- Updated dependencies [3129e14]
+- Updated dependencies [d654312]
+- Updated dependencies [1870ef4]
+- Updated dependencies [d53e6cd]
+- Updated dependencies [853926a]
+- Updated dependencies [88937cb]
+- Updated dependencies [a317cc1]
+- Updated dependencies [33728e3]
+- Updated dependencies [417266e]
+- Updated dependencies [cac979e]
+- Updated dependencies [fddca48]
+- Updated dependencies [79a22df]
+  - @pikku/core@0.12.170
+
 ## 0.12.3
 
 ### Patch Changes
