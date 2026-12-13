@@ -426,13 +426,15 @@ export class MongoDBWorkflowService extends PikkuWorkflowService {
 
   protected async setStepErrorImpl(
     stepId: string,
-    error: Error,
+    error: Error & { code?: string; status?: number },
     attempt?: number
   ): Promise<void> {
     const serializedError: SerializedError = {
+      name: error.name,
       message: error.message,
       stack: error.stack,
-      code: (error as any).code,
+      ...(error.code !== undefined && { code: error.code }),
+      ...(error.status !== undefined && { status: error.status }),
     }
 
     await this.writeStepOutcome(

@@ -51,6 +51,14 @@ Version numbers in brackets are the release of the named package that shipped th
 
 Two additions apply to every DSL workflow too: a `catch (e)` binding now carries `e.status` next to `name`, `message` and `code`, and `Boolean(x)` and `JSON.stringify(x)` (one argument) are allowed in a body. `scenario.expectEventually`, `expectError`, `expectService`, `expectScore`, `runScheduledTask` and `scenario.context.x = …` compile as calls, so their options must be an object literal with the documented keys, and `expectEventually`'s predicate an inline single-expression arrow. To find affected scenarios, run `pikku all`: each refused scenario is reported once, with its construct.
 
+### Workflow replay and approval deadlines
+
+A queued step keeps its saved result if the orchestrator wake fails. A parallel step finishing during retry backoff no longer ends the run early. Cancelling a run skips queued forward work that has yet to start. Work already in progress can still finish, so keep side effects idempotent.
+
+Compiled DSL steps honor `compensate: false`. Repeated labels use the first available suffix. If a running workflow used both `Send` twice and a literal `Send#1`, replay can now execute the previously skipped call. Check those runs before upgrading.
+
+An approval submitted at or after expiry receives HTTP 409, even if the scheduled wake is late. Valid decisions recorded before expiry still count. Upgrade the workflow store alongside core to preserve error fields on new failures. Older records cannot supply a missing `code` or `status`.
+
 ### `pikkuWorkflowComplexFunc` is removed; every workflow runs from its compiled graph (`PKU643`)
 
 A "complex" workflow was a `pikkuWorkflowComplexFunc` whose TypeScript body ran as arbitrary code, with `workflow.do('name', async () => …)` closures as steps. Its steps were not all in the workflow graph, so it could not be replayed against a changed definition, migrated, or shown in the console. It is gone. A workflow is now one of:

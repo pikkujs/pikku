@@ -13,7 +13,7 @@ the run's owner — `invokeStepRpc` copies `run.wire.pikkuUserId` onto the wire 
 and `rpcWithWire` does not apply the `expose` gate that the public `/rpc` route
 applies. So the message decided both _what_ ran and _as whom_.
 
-The claim in `executeWorkflowStepInner` read the step's status and nothing else;
+The claim in `executeQueuedStep` read the step's status and nothing else;
 there was no stored function name to compare against. `StepState` now carries
 `rpcName`, written by `insertStepState` (which already received it) and returned
 by every backend, and the claim rejects a message naming anything else with

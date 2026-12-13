@@ -49,6 +49,7 @@ import {
   WORKFLOW_POLL_MIN_MS,
   WORKFLOW_TERMINAL_STATES,
   NO_COMPENSATE_STATE_PREFIX,
+  hasStepRetry,
   isRunSettled,
   isRunStopped,
 } from './workflow-constants.js'
@@ -59,6 +60,7 @@ import {
   WorkflowNotFoundError,
   WorkflowRunNotFoundError,
   WorkflowStepNameNotString,
+  serializeStepError,
   WorkflowStepSupersededError,
 } from './workflow-errors.js'
 import type {
@@ -108,18 +110,13 @@ import {
 import type { LeaseService } from '../../services/lease-service.js'
 import { runOutput, summarizeRunStatus } from './workflow-run-status.js'
 import { writeRunMirror } from './workflow-run-mirror.js'
-import {
-  runningStepLease,
-  startStepLeaseRefresh,
-  stepLeaseMsForQueue,
-} from './workflow-step-lease.js'
+import { runningStepLease, stepLeaseMsForQueue } from './workflow-step-lease.js'
 import { composeRunExtensions } from './workflow-run-extensions.js'
 import { runInlineRetryLoop } from './workflow-step-retry.js'
 import {
   invokeStepRpc,
   runInlineStepAttempt,
-  settleQueuedStepFailure,
-  runQueuedStep,
+  executeQueuedStep,
   type InternalStepRequest,
 } from './workflow-step-invoke.js'
 import type { GraphNodeRef } from './graph/graph-node-wire.js'
@@ -486,15 +483,7 @@ export abstract class PikkuWorkflowService implements WorkflowService {
   ): Promise<void> {
     await this.mirrored(
       () => this.setStepErrorImpl(stepId, error, attempt),
-      (mirror) => {
-        const serialized: SerializedError = {
-          message: error.message,
-          stack: error.stack,
-          code: (error as { code?: string }).code,
-          expected: isExpectedError(error),
-        }
-        return mirror.setStepError(stepId, serialized)
-      }
+      (mirror) => mirror.setStepError(stepId, serializeStepError(error))
     )
   }
 
@@ -1156,16 +1145,6 @@ export abstract class PikkuWorkflowService implements WorkflowService {
     return this.runContexts.get(runId)?.lastStep
   }
 
-  private nextStepKey(runId: string, logicalStepName: string): string {
-    const context = this.runContexts.contextFor(runId)
-    const ordinal = context.ordinals.get(logicalStepName) ?? 0
-    context.ordinals.set(logicalStepName, ordinal + 1)
-    const stepName =
-      ordinal === 0 ? logicalStepName : `${logicalStepName}#${ordinal}`
-    context.lastStep = stepName
-    return stepName
-  }
-
   public async runWorkflowJob(
     runId: string,
     rpcService: PikkuRPC
@@ -1363,12 +1342,13 @@ export abstract class PikkuWorkflowService implements WorkflowService {
   ): Promise<void> {
     this.runContexts.enter(runId)
     try {
-      await this.executeWorkflowStepInner(
-        runId,
-        stepName,
-        rpcName,
-        data,
-        rpcService
+      const leaseMs = stepLeaseMsForQueue(this.getStepWorkerQueueName(rpcName))
+      await executeQueuedStep(
+        this,
+        { runId, stepName, rpcName, data },
+        rpcService,
+        leaseMs,
+        () => this.claimStepForExecution(runId, stepName, rpcName, leaseMs)
       )
     } catch (error) {
       // A newer claim owns the step and its outcome; this dispatch's is dropped.
@@ -1408,70 +1388,6 @@ export abstract class PikkuWorkflowService implements WorkflowService {
         claimStepByReadThenWrite(this, runId, stepName, rpcName, leaseMs)
       )
     )
-  }
-
-  private async executeWorkflowStepInner(
-    runId: string,
-    stepName: string,
-    rpcName: string,
-    data: any,
-    rpcService: PikkuRPC
-  ): Promise<void> {
-    const leaseMs = stepLeaseMsForQueue(this.getStepWorkerQueueName(rpcName))
-    const claimed = await this.claimStepForExecution(
-      runId,
-      stepName,
-      rpcName,
-      leaseMs
-    )
-
-    if (!claimed) {
-      return
-    }
-    const stepState = claimed
-    const attempt = stepState.attemptCount
-    const stopLeaseRefresh = startStepLeaseRefresh(
-      stepState.stepId,
-      leaseMs,
-      () => this.refreshStepLease(stepState.stepId, leaseMs, attempt)
-    )
-
-    try {
-      let result: any
-
-      const run = await this.getRun(runId)
-      if (!run) {
-        throw new Error(`Workflow run not found: ${runId}`)
-      }
-
-      result = await runQueuedStep(
-        this,
-        runId,
-        stepName,
-        stepState,
-        rpcName,
-        data,
-        rpcService,
-        run
-      )
-
-      await this.setStepResult(stepState.stepId, result, attempt)
-
-      await this.resumeWorkflow(runId)
-    } catch (error: any) {
-      await settleQueuedStepFailure(
-        this,
-        error,
-        runId,
-        stepName,
-        rpcName,
-        stepState,
-        attempt,
-        stopLeaseRefresh
-      )
-    } finally {
-      await stopLeaseRefresh()
-    }
   }
 
   public async orchestrateWorkflow(
@@ -1542,7 +1458,7 @@ export abstract class PikkuWorkflowService implements WorkflowService {
       : this.lastStepName(runId)
     const stepName = internal
       ? logicalStepName
-      : this.nextStepKey(runId, logicalStepName)
+      : this.runContexts.nextStepKey(runId, logicalStepName)
     const resolvedStepOptions: WorkflowStepOptions = {
       retries: stepOptions?.retries ?? DEFAULT_STEP_RETRIES,
       retryDelay: stepOptions?.retryDelay,
@@ -1572,15 +1488,19 @@ export abstract class PikkuWorkflowService implements WorkflowService {
     }
 
     if (stepState.status === 'failed') {
-      const retriedHere =
-        !leaseAttemptsExhausted(stepState) &&
+      if (leaseAttemptsExhausted(stepState))
+        throw failedStepError(stepState, stepName)
+      if (
         (await this.stepTarget(
           runId,
           rpcName,
           stepName,
           internal?.graphNode
-        )) === 'inline'
-      if (!retriedHere) throw failedStepError(stepState, stepName)
+        )) === 'queue'
+      ) {
+        if (stepState.childRunId) throw failedStepError(stepState, stepName)
+        throw new WorkflowAsyncException(runId, stepName)
+      }
     }
 
     if (stepState.status === 'scheduled') {
@@ -1684,7 +1604,7 @@ export abstract class PikkuWorkflowService implements WorkflowService {
     rpcName: string | null = null
   ): Promise<any> {
     const fromStepName = this.lastStepName(runId)
-    const stepName = this.nextStepKey(runId, logicalStepName)
+    const stepName = this.runContexts.nextStepKey(runId, logicalStepName)
     const stepState = await this.loadOrCreateStep(runId, stepName, () =>
       this.insertStepState(
         runId,
@@ -1723,7 +1643,7 @@ export abstract class PikkuWorkflowService implements WorkflowService {
       } catch (error: any) {
         await this.setStepError(currentStepState.stepId, error)
 
-        if (currentStepState.attemptCount <= retries) {
+        if (hasStepRetry(currentStepState.attemptCount, retries)) {
           await this.createRetryAttempt(currentStepState.stepId, 'pending')
 
           await this.scheduleOrchestratorRetry(runId, retryDelay)
@@ -1742,7 +1662,7 @@ export abstract class PikkuWorkflowService implements WorkflowService {
     duration: number
   ) {
     const fromStepName = this.lastStepName(runId)
-    const stepName = this.nextStepKey(runId, logicalStepName)
+    const stepName = this.runContexts.nextStepKey(runId, logicalStepName)
     const stepState = await this.loadOrCreateStep(runId, stepName, () =>
       this.insertStepState(
         runId,
@@ -1781,7 +1701,10 @@ export abstract class PikkuWorkflowService implements WorkflowService {
 
   private async suspendStep(runId: string, reason: string): Promise<void> {
     const fromStepName = this.lastStepName(runId)
-    const suspendStepName = this.nextStepKey(runId, suspendStepNameFor(reason))
+    const suspendStepName = this.runContexts.nextStepKey(
+      runId,
+      suspendStepNameFor(reason)
+    )
     await this.withStepLock(runId, suspendStepName, () =>
       recordSuspension(
         this.approvalStore,
@@ -1846,7 +1769,7 @@ export abstract class PikkuWorkflowService implements WorkflowService {
     options: WorkflowApprovalOptions
   ): Promise<ApprovalOutcome<unknown>> {
     const fromStepName = this.lastStepName(runId)
-    const approvalStepName = this.nextStepKey(
+    const approvalStepName = this.runContexts.nextStepKey(
       runId,
       approvalStepNameFor(reason)
     )

@@ -8,6 +8,8 @@ Whether a step runs **inline** (same process/session, no queue round-trip) or is
 - **`workflowQueued: true` opts a function out.** Set it on the **function config** (`pikkuFunc` / `pikkuSessionlessFunc`, same level as `auth`/`expose`) to dispatch that step via the queue — for expensive/long-running steps that deserve their own worker, retry isolation, and concurrency limits. `workflowRetries` and `workflowTimeout` sit alongside it.
 - **Run-level `inline` is separate** and only controls whether the _whole run_ executes in-process without queue infrastructure (set automatically when there is no `queueService`, or via `startWorkflow(..., { inline: true })`). It governs sleep handling, not per-step dispatch.
 
+A step gets its initial attempt plus `retries` more attempts. A parallel sibling can finish while a queued step waits to retry. The workflow waits for that retry before entering its catch block. Set `compensate: false` on an individual call to exclude it from the unwind. Keep labels deterministic on replay. Repeats use the next free suffix, so a literal label such as `Send#1` gets its own result even after two `Send` calls.
+
 The rule (`dispatchStep`):
 
 | Function `workflowQueued` | `queueService` present? | Result                  |
@@ -91,6 +93,8 @@ export const approval = pikkuWorkflowFunc({
 - **On replay**, for a decision that arrived before the gate: there was no policy yet, so it is accepted and judged when the workflow reaches the gate. Failing there discards the decision and leaves the gate closed, exactly as a decision that fails the schema does.
 
 So the same rejected decision surfaces as an HTTP error or a silently re-closed gate depending on timing. Both are audited.
+
+An answer must arrive before the approval deadline. A late answer receives HTTP 409 even if the wake job is delayed. A valid answer recorded before the deadline still counts when replay happens later.
 
 A settled decision carries `decidedBy` and `decidedAt`, so the answer keeps its provenance in the step result:
 

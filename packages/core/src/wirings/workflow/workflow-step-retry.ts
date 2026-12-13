@@ -1,4 +1,5 @@
 import { getDurationInMilliseconds } from '../../time-utils.js'
+import { hasStepRetry } from './workflow-constants.js'
 import { takeBackFailedStep } from './workflow-step-claim.js'
 import type { StepState, WorkflowStepOptions } from './workflow.types.js'
 
@@ -43,7 +44,7 @@ export const runInlineRetryLoop = async (
 
       await store.setStepError(currentStepState.stepId, error)
 
-      if (currentStepState.attemptCount > retries) {
+      if (!hasStepRetry(currentStepState.attemptCount, retries)) {
         throw error
       }
       currentStepState = await store.createRetryAttempt(

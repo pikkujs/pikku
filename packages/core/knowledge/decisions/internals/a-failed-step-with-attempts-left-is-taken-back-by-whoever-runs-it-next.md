@@ -26,3 +26,9 @@ retry; a replay creating one as well would run the step twice.
 **What this rules out:** making the two writes one. That is a new operation on
 the store, implemented again in every backend (kysely, redis, mongodb,
 cloudflare, in-memory), to close a gap that replay can close without them.
+
+A sibling finishing during queue backoff wakes the whole run. The replay
+must pause at the failed step while the queue owes it another attempt.
+The same applies to a queued compensation. A parent parked on a child
+workflow has already handed off its job, so a failed child has no queue
+retry pending for that parent step.

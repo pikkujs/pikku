@@ -133,6 +133,38 @@ const baseInput = {
 }
 
 describe('a DSL workflow run from its compiled graph makes the same wire calls as its body', () => {
+  test('a step can opt out of compensation with or without retry options', async () => {
+    for (const options of [undefined, {}, { retries: 2, retryDelay: '1s' }]) {
+      const { calls, wire } = recordingWire()
+      await runCompiledWorkflow(
+        {
+          name: 'notify',
+          entryNodeIds: ['send'],
+          nodes: {
+            send: {
+              nodeId: 'send',
+              stepName: 'Notify',
+              rpcName: 'notifyUser',
+              compensate: false,
+              options,
+            },
+          },
+        },
+        {},
+        wire
+      )
+      assert.deepEqual(calls, [
+        [
+          'do',
+          'Notify',
+          'notifyUser',
+          undefined,
+          { ...options, compensate: false },
+        ],
+      ])
+    }
+  })
+
   const inputs: Array<[string, unknown]> = [
     ['every item cancelled', baseInput],
     ['one item cancelled', { ...baseInput, itemsToCancel: ['p2'] }],

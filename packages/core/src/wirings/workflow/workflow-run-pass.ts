@@ -17,11 +17,13 @@ import type {
 import {
   WorkflowAsyncException,
   WorkflowCancelledException,
+  WorkflowDispatchException,
   WorkflowSuspendedException,
 } from './workflow-errors.js'
 import type {
   PikkuWorkflowWire,
   WorkflowRun,
+  WorkflowRuntimeMeta,
   WorkflowStatus,
 } from './workflow.types.js'
 
@@ -40,7 +42,7 @@ export interface RunPassDeps {
   failOrUnwind: (error: Error) => Promise<'unwinding' | 'finished' | 'failed'>
 }
 
-const runsFromGraph = (workflowMeta: RunLifecycleContext['workflowMeta']) =>
+const runsFromGraph = (workflowMeta: WorkflowRuntimeMeta) =>
   (workflowMeta?.source === 'dsl' || workflowMeta?.source === 'scenario') &&
   !!workflowMeta.nodes
 
@@ -55,7 +57,7 @@ export type PassBody = (wire: PikkuRawWire) => Promise<unknown>
 export const dslPassBody =
   (
     run: WorkflowRun,
-    workflowMeta: RunLifecycleContext['workflowMeta'],
+    workflowMeta: WorkflowRuntimeMeta,
     pkgName: string | null
   ): PassBody =>
   async (wire) => {
@@ -88,7 +90,7 @@ export const dslPassBody =
 export const runWorkflowPass = async (
   deps: RunPassDeps,
   run: WorkflowRun,
-  workflowMeta: RunLifecycleContext['workflowMeta'],
+  workflowMeta: WorkflowRuntimeMeta,
   workflow: RunLifecycleContext['workflow'] | undefined,
   pkgName: string | null,
   body: PassBody
@@ -139,7 +141,10 @@ export const runWorkflowPass = async (
   } catch (error: any) {
     failure = error
 
-    if (error instanceof WorkflowAsyncException) {
+    if (
+      error instanceof WorkflowAsyncException ||
+      error instanceof WorkflowDispatchException
+    ) {
       outcome = 'interrupted'
       throw error
     }

@@ -199,7 +199,7 @@ caller is entitled to assume.
 - [`invocationId` is a workflow step's dedupe key; `stepId` is store-specific and must never be used as one](workflow-invocation-id-is-the-dedupe-key-not-step-id.md) — The invocation id is a frozen UUIDv5 of runId + stepName, identical across retries on every backend
 - [A workflow step goes through the queue only if its function opts in, and there is no inline fallback](workflow-queued-step-dispatch-requires-an-explicit-opt-in.md) — `workflowQueued: true` is the whole decision; a missing queue service is a hard error, not a silent downgrade
 - [Workflows get their own queues by default, and queue names are resolved from queue meta](workflow-queues-are-per-workflow-by-default.md) — Per-workflow queues stop one slow step head-of-line-blocking every other workflow; `shared-groups` trades that for one set of pollers
-- [A workflow step name repeated in one run gets an ordinal suffix, and the first reach stays bare](workflow-repeated-step-names-get-an-ordinal-suffix.md) — `name`, `name#1`, `name#2` keys each reach separately without changing the durable key of any existing run
+- [A workflow step name repeated in one run gets an ordinal suffix, and the first reach stays bare](workflow-repeated-step-names-get-an-ordinal-suffix.md) — Each call takes the first free key in replay order, including when a literal name matches a generated suffix
 - [A workflow replay reads its steps once and caches only the run's immutable half](workflow-replay-reads-its-steps-once-and-caches-only-the-immutable-half.md) — The per-replay snapshot collapses O(N^2) step reads to one, but caching mutable run fields would make the replay read a lie
 - [Workflow step retries are owned by the workflow, never by the queue](workflow-retries-are-owned-by-the-workflow-not-the-queue.md) — A step's retry count is resolved once and always passed to the queue as `attempts`, so the queue can never apply its own default
 - [Workflow run capabilities are extensions, not subclasses](workflow-run-capabilities-are-extensions-not-subclasses.md) — Scenario support lives in a separate module behind `addRunExtension` because a bundler drops an unused module but never an unused class member
@@ -217,6 +217,9 @@ caller is entitled to assume.
 - [A secretless view of the singleton services is built once](a-secretless-view-of-the-singleton-services-is-built-once.md) — The permission runner reads a cached secretless view per singleton services object and context; per-invocation service objects are never cached
 - [The template email service reads no file and takes the built emails as an argument](the-template-email-service-reads-no-file-and-takes-the-built-emails-as-an-argument.md) — TemplateEmailService renders a template reference with an injected render or emails module and sends through the transport; pikku dev's transport may carry its own renderTemplate, which wins, so the reload lives with the dev tooling and never in core
 - [An attention func is a plain function whose latest run is stored](an-attention-func-is-a-plain-function-whose-latest-run-is-stored.md) — A widget says whether it needs a look through pikkuAttentionFunc; one timer runs the checks that are due as plain function calls and the host reads the stored result
+- [A run can be started under a caller-chosen id](a-run-can-be-started-under-a-caller-chosen-id.md)
+- [A sub-workflow runs under an id derived from its step](a-sub-workflow-runs-under-an-id-derived-from-its-step.md)
+- [Replay waits for a running sub-workflow instead of dispatching its step](replay-waits-for-a-running-sub-workflow-instead-of-dispatching-its-step.md)
 
 <!-- /pikku:knowledge-index -->
 

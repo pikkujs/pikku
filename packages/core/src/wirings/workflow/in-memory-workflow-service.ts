@@ -1,7 +1,9 @@
 import { PikkuWorkflowService } from './pikku-workflow-service.js'
-import { isExpectedError } from '../../errors/error-handler.js'
 import { isStepLeaseLive } from './workflow-constants.js'
-import { WorkflowStepSupersededError } from './workflow-errors.js'
+import {
+  serializeStepError,
+  WorkflowStepSupersededError,
+} from './workflow-errors.js'
 import { getSingletonServices } from '../../pikku-state.js'
 import type { PikkuRPC } from '../rpc/rpc-types.js'
 import type { SerializedError } from '../../errors/serialized-error.js'
@@ -299,12 +301,7 @@ export class InMemoryWorkflowService
     const step = this.ownedStep(stepId, attempt)
     if (!step) return
     step.status = 'failed'
-    step.error = {
-      name: error.name,
-      message: error.message,
-      stack: error.stack,
-      expected: isExpectedError(error),
-    }
+    step.error = serializeStepError(error)
     step.failedAt = new Date()
     step.updatedAt = new Date()
   }

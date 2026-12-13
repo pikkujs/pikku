@@ -59,6 +59,25 @@ const waitForThrough =
     return { timedOut: true, result, attempts }
   }
 
+const stepCall = (
+  name: string,
+  rpcName: string,
+  input: unknown,
+  options?: {
+    retries?: number
+    retryDelay?: string | number
+    compensate?: false
+  }
+): Call => [
+  'do',
+  name,
+  rpcName,
+  input ?? null,
+  options?.retries ?? null,
+  options?.retryDelay ?? null,
+  options?.compensate ?? null,
+]
+
 const recordingWire = (calls: Call[], results: unknown[]) => {
   const wire: any = {
     runId: 'compiled-vs-body',
@@ -68,7 +87,7 @@ const recordingWire = (calls: Call[], results: unknown[]) => {
       input: unknown,
       options?: any
     ) => {
-      calls.push(['do', name, rpcName, input ?? null, options?.retries ?? null])
+      calls.push(stepCall(name, rpcName, input, options))
       const slot = results.length
       results.push(undefined)
       let result: unknown
@@ -121,13 +140,7 @@ const replayingWire = (calls: Call[], recorded: Call[], results: unknown[]) => {
       input: unknown,
       options?: any
     ) => {
-      const call = [
-        'do',
-        name,
-        rpcName,
-        input ?? null,
-        options?.retries ?? null,
-      ]
+      const call = stepCall(name, rpcName, input, options)
       calls.push(call)
       const index = recorded
         .filter((c) => c[0] === 'do')
@@ -203,6 +216,13 @@ const pinVersions = (body: Outcome, graph: Outcome): Outcome => ({
  */
 const inputs: Record<string, unknown> = {
   ...workflowTestData,
+  stepIdentityWorkflow: {
+    items: [
+      { label: 'A', id: 'one' },
+      { label: 'A', id: 'two' },
+      { label: 'A#1', id: 'three' },
+    ],
+  },
   approvalGateWorkflow: { title: 'Ship it' },
 }
 
@@ -264,6 +284,19 @@ describe('a DSL workflow run by the workflow service runs from its compiled grap
       workflowService,
     })
     rpc = rpcService.getContextRPCService(singletonServices as any, {}, false)
+  })
+
+  test('a literal ordinal suffix cannot reuse a previous result', async () => {
+    const { runId } = await workflowService.startWorkflow(
+      'stepIdentityWorkflow',
+      inputs.stepIdentityWorkflow,
+      { type: 'test' },
+      rpc,
+      { inline: true }
+    )
+    assert.deepEqual((await workflowService.getRun(runId))?.output, {
+      processed: ['one', 'two', 'three'],
+    })
   })
 
   const runnable = dslWorkflows().filter(

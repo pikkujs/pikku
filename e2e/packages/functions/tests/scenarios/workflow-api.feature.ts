@@ -331,6 +331,33 @@ export const workflowStatusStreamScenario = pikkuScenario<
   },
 })
 
+export const workflowStepNamesScenario = pikkuScenario<
+  void,
+  { completed: true }
+>({
+  title: 'Repeated step names and literal suffixes produce distinct results',
+  description:
+    'The last item has a label that matches the second generated step key',
+  tags: ['scenario', 'workflow'],
+  func: async (_services, _data, { scenario }) => {
+    const run = await scenario.when('runs three steps', 'runsWorkflow', {
+      workflowName: 'dslStepNamesWorkflow',
+      input: {
+        items: [
+          { label: 'A', value: 1 },
+          { label: 'A', value: 2 },
+          { label: 'A#1', value: 3 },
+        ],
+      },
+    })
+    await scenario.then('checks all three results', 'expectsWorkflowOutput', {
+      run,
+      values: { total: 12 },
+    })
+    return { completed: true }
+  },
+})
+
 export const workflowApiFeature = pikkuFeature({
   name: 'Workflow API',
   description: 'DSL and graph workflows over HTTP, with polling and streaming',
@@ -338,6 +365,7 @@ export const workflowApiFeature = pikkuFeature({
   scenarios: [
     workflowDslSequentialScenario,
     workflowDslParallelScenario,
+    workflowStepNamesScenario,
     workflowDslBranchingPremiumScenario,
     workflowDslBranchingStandardScenario,
     workflowDslRetryHappyScenario,

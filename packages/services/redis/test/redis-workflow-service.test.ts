@@ -28,6 +28,24 @@ afterEach(() => {
 })
 
 describe('workflow run state in redis', () => {
+  test('a step failure retains the fields a workflow catch reads on replay', async () => {
+    const runId = await newRun()
+    const step = await ws.insertStepState(runId, 'step-1', 'rpc.fn', {})
+    await ws.setStepError(
+      step.stepId,
+      Object.assign(new Error('busy'), {
+        name: 'Conflict',
+        code: 'BUSY',
+        status: 409,
+      })
+    )
+    const { error } = await ws.getStepState(runId, 'step-1')
+    assert.equal(error?.name, 'Conflict')
+    assert.equal(error?.message, 'busy')
+    assert.equal(error?.code, 'BUSY')
+    assert.equal(error?.status, 409)
+  })
+
   test('two branches setting different keys both survive', async () => {
     const runId = await newRun()
 

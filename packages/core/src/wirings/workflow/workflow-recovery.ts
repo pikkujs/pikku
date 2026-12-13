@@ -177,7 +177,7 @@ export const sweepStalledRuns = async (
  * signal available — a step `pending` because its dispatch was lost is
  * indistinguishable from one whose job is merely still queued — so a step past
  * `undispatchedAfterMs` is re-dispatched regardless, and correctness rests on
- * the claim in `executeWorkflowStepInner` rather than on the guess being right.
+ * the claim in `executeQueuedStep` rather than on the guess being right.
  * A redundant dispatch costs one queue message: the loser reads `running` and
  * returns without invoking anything.
  *

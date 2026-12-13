@@ -140,7 +140,12 @@ export const driveUnwind = async (
         run.error
       )
     } else {
-      await host.finish(run, 'failed', undefined, run.error)
+      await host.finish(
+        run,
+        run.error?.code === 'WORKFLOW_CANCELLED' ? 'cancelled' : 'failed',
+        undefined,
+        run.error
+      )
     }
     return 'finished'
   }

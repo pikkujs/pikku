@@ -1,4 +1,4 @@
-import { DEFAULT_STEP_RETRIES, isStepLeaseLive } from './workflow-constants.js'
+import { hasStepRetry, isStepLeaseLive } from './workflow-constants.js'
 import {
   WorkflowStepFunctionMismatchError,
   WorkflowStepLeaseExpiredError,
@@ -92,7 +92,7 @@ export const warnStepAttemptsExhausted = (
  * run out of attempts to spend on that.
  */
 export const leaseAttemptsExhausted = (stepState: StepState): boolean =>
-  stepState.attemptCount >= (stepState.retries ?? DEFAULT_STEP_RETRIES) + 1
+  !hasStepRetry(stepState.attemptCount, stepState.retries)
 
 /**
  * A step retry is an error write and then a new attempt, and a pass that dies

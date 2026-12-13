@@ -1,3 +1,9 @@
+---
+type: decision
+title: A run can be started under a caller-chosen id
+tags: workflow
+---
+
 # A run can be started under a caller-chosen id
 
 Starting a sub-workflow is two writes: create the child run, then record its

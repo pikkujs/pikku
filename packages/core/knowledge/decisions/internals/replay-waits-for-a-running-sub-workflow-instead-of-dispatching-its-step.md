@@ -1,3 +1,9 @@
+---
+type: decision
+title: Replay waits for a running sub-workflow instead of dispatching its step
+tags: workflow
+---
+
 # Replay waits for a running sub-workflow instead of dispatching its step
 
 A step that started a sub-workflow stays `running` with no lease: the

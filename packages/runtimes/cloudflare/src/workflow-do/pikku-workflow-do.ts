@@ -157,13 +157,20 @@ export abstract class PikkuWorkflowDO<
   /** Called by the step worker on step failure. */
   async recordStepError(
     stepId: string,
-    err: { name?: string; message: string; stack?: string; code?: string }
+    err: {
+      name?: string
+      message: string
+      stack?: string
+      code?: string
+      status?: number
+    }
   ): Promise<void> {
     const service = this.getOrInitService()
     const error = Object.assign(new Error(err.message), {
       name: err.name ?? 'Error',
       stack: err.stack,
       code: err.code,
+      status: err.status,
     })
     await service.setStepError(stepId, error)
     await service.resumeWorkflow(this.ctx.id.toString())

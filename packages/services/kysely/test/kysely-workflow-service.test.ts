@@ -305,16 +305,27 @@ describe('KyselyWorkflowService — step transitions stay consistent', () => {
     const runId = await seedRun()
     const step = await service.insertStepState(runId, 's1', 'rpc.fn', { x: 1 })
     await service.setStepRunning(step.stepId)
-    await service.setStepError(step.stepId, new Error('boom'))
+    await service.setStepError(
+      step.stepId,
+      Object.assign(new Error('boom'), {
+        name: 'Conflict',
+        code: 'BUSY',
+        status: 409,
+      })
+    )
 
     const state = await service.getStepState(runId, 's1')
     assert.equal(state.status, 'failed')
     assert.equal(state.error?.message, 'boom')
+    assert.equal(state.error?.name, 'Conflict')
+    assert.equal(state.error?.code, 'BUSY')
+    assert.equal(state.error?.status, 409)
 
     const history = await service.getRunHistory(runId)
     const latest = history.at(-1)
     assert.equal(latest?.status, 'failed')
     assert.equal(latest?.error?.message, 'boom')
+    assert.deepEqual(latest?.error, state.error)
     assert.ok(latest?.failedAt, 'failedAt was not stamped on history')
   })
 

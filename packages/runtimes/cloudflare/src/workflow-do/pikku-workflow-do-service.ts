@@ -306,12 +306,14 @@ export class PikkuWorkflowDoService<
 
   protected async setStepErrorImpl(
     stepId: string,
-    error: Error
+    error: Error & { code?: string; status?: number }
   ): Promise<void> {
     const serialized: SerializedError = {
+      name: error.name,
       message: error.message,
       stack: error.stack,
-      code: (error as any).code,
+      code: error.code,
+      status: error.status,
     }
     await this.updateStep(stepId, (s) => {
       s.status = 'failed'

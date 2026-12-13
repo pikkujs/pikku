@@ -1,6 +1,7 @@
 import type {
   PikkuWorkflowWire,
   WorkflowApprovalOptions,
+  WorkflowStepOptions,
 } from '../dsl/workflow-dsl.types.js'
 import { getWireExtension } from '../workflow-wire-extension.js'
 import { getWorkflowApprovalSchema } from '../workflow-approval-schemas.js'
@@ -26,6 +27,16 @@ import {
 
 type Node = Record<string, any>
 type Nodes = Record<string, Node>
+
+const rpcOptions = (node: Node): WorkflowStepOptions | undefined => {
+  if (!node.options && node.compensate !== false) return undefined
+  const { retries, retryDelay } = node.options ?? {}
+  const options: WorkflowStepOptions = {}
+  if (retries !== undefined) options.retries = retries
+  if (retryDelay !== undefined) options.retryDelay = retryDelay
+  if (node.compensate === false) options.compensate = false
+  return options
+}
 
 export type CompiledWorkflow = {
   name: string
@@ -231,21 +242,11 @@ export const runCompiledWorkflow = async (
     if (node.flow === 'wireCall') return callWire(node, item)
     const input =
       node.inputExpr !== undefined ? ev(node.inputExpr, item) : undefined
-    const options =
-      node.options || node.compensate === false
-        ? {
-            retries: node.options?.retries,
-            retryDelay: node.options?.retryDelay,
-            ...(node.compensate === false
-              ? { compensate: false as const }
-              : {}),
-          }
-        : undefined
     return wire.do(
       name(node, item, node.stepName),
       node.rpcName,
       input,
-      options
+      rpcOptions(node)
     )
   }
 

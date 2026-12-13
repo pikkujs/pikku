@@ -449,13 +449,15 @@ export class KyselyWorkflowService extends PikkuWorkflowService {
 
   protected async setStepErrorImpl(
     stepId: string,
-    error: Error,
+    error: Error & { code?: string; status?: number },
     attempt?: number
   ): Promise<void> {
     const serializedError: SerializedError = {
+      name: error.name,
       message: error.message,
       stack: error.stack,
-      code: (error as any).code,
+      code: error.code,
+      status: error.status,
     }
     await this.writeStepTransition(
       stepId,
@@ -595,7 +597,7 @@ export class KyselyWorkflowService extends PikkuWorkflowService {
           stepName,
           stepState.attemptCount
         )
-        // `executeWorkflowStepInner` reads a null claim as "another dispatch
+        // `executeQueuedStep` reads a null claim as "another dispatch
         // owns it" and returns without resuming, so the run would stay
         // `running` until a stalled sweep. Requeue the orchestrator here.
         await this.resumeWorkflow(runId)

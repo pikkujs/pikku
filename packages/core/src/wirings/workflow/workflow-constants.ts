@@ -5,6 +5,10 @@ import type { StepStatus } from './workflow.types.js'
  */
 export const DEFAULT_STEP_RETRIES = 5
 
+/** Attempts are counted from one. A retry budget excludes the initial attempt. */
+export const hasStepRetry = (attemptCount: number, retries?: number) =>
+  attemptCount <= (retries ?? DEFAULT_STEP_RETRIES)
+
 /** Statuses from which a run never advances again on its own. */
 export const WORKFLOW_END_STATES: ReadonlySet<string> = new Set([
   'completed',

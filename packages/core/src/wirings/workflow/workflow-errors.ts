@@ -1,5 +1,21 @@
-import { PikkuError, addError } from '../../errors/error-handler.js'
+import {
+  PikkuError,
+  addError,
+  isExpectedError,
+} from '../../errors/error-handler.js'
+import type { SerializedError } from '../../errors/serialized-error.js'
 import type { ApprovalOutcome } from './workflow.types.js'
+
+export const serializeStepError = (
+  error: Error & { code?: string; status?: number }
+): SerializedError => ({
+  name: error.name,
+  message: error.message,
+  stack: error.stack,
+  code: error.code,
+  status: error.status,
+  expected: isExpectedError(error),
+})
 
 /**
  * Thrown to unwind a run that cannot continue on this tick. Not a failure:
