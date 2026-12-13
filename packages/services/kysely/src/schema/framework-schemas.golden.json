@@ -83,6 +83,10 @@
       "trigger-source": [
         "create table \"pikku_trigger_source\" (\"name\" text primary key, \"kind\" text not null, \"base_url\" text, \"label_prefix\" text, \"declared\" boolean default true not null, \"enabled\" boolean default false not null, \"status\" text, \"state\" text, \"detail\" text, \"updated_at\" timestamp default CURRENT_TIMESTAMP not null)"
       ],
+      "runtime-status": [
+        "create table \"pikku_listener_status\" (\"name\" text primary key, \"state\" text not null, \"started_at\" timestamp, \"last_fired_at\" timestamp, \"error_at\" timestamp, \"error_message\" text)",
+        "create table \"pikku_gateway_status\" (\"name\" text primary key, \"verified_at\" timestamp, \"last_message_at\" timestamp, \"rejected_at\" timestamp, \"rejected_reason\" text)"
+      ],
       "lease": [
         "create table \"pikku_lease\" (\"key\" text primary key, \"holder\" text not null, \"token\" integer not null, \"expires_at\" bigint not null)"
       ],
@@ -205,6 +209,10 @@
       "trigger-source": [
         "create table \"app\".\"pikku_trigger_source\" (\"name\" text primary key, \"kind\" text not null, \"base_url\" text, \"label_prefix\" text, \"declared\" boolean default true not null, \"enabled\" boolean default false not null, \"status\" text, \"state\" text, \"detail\" text, \"updated_at\" timestamp default CURRENT_TIMESTAMP not null)"
       ],
+      "runtime-status": [
+        "create table \"app\".\"pikku_listener_status\" (\"name\" text primary key, \"state\" text not null, \"started_at\" timestamp, \"last_fired_at\" timestamp, \"error_at\" timestamp, \"error_message\" text)",
+        "create table \"app\".\"pikku_gateway_status\" (\"name\" text primary key, \"verified_at\" timestamp, \"last_message_at\" timestamp, \"rejected_at\" timestamp, \"rejected_reason\" text)"
+      ],
       "lease": [
         "create table \"app\".\"pikku_lease\" (\"key\" text primary key, \"holder\" text not null, \"token\" integer not null, \"expires_at\" bigint not null)"
       ],
@@ -326,6 +334,10 @@
       ],
       "trigger-source": [
         "create table \"pikku_trigger_source\" (\"name\" text primary key, \"kind\" text not null, \"base_url\" text, \"label_prefix\" text, \"declared\" boolean default true not null, \"enabled\" boolean default false not null, \"status\" text, \"state\" text, \"detail\" text, \"updated_at\" timestamp default CURRENT_TIMESTAMP not null)"
+      ],
+      "runtime-status": [
+        "create table \"pikku_listener_status\" (\"name\" text primary key, \"state\" text not null, \"started_at\" timestamp, \"last_fired_at\" timestamp, \"error_at\" timestamp, \"error_message\" text)",
+        "create table \"pikku_gateway_status\" (\"name\" text primary key, \"verified_at\" timestamp, \"last_message_at\" timestamp, \"rejected_at\" timestamp, \"rejected_reason\" text)"
       ],
       "lease": [
         "create table \"pikku_lease\" (\"key\" text primary key, \"holder\" text not null, \"token\" integer not null, \"expires_at\" bigint not null)"
@@ -451,6 +463,10 @@
       "trigger-source": [
         "create table \"pikku_trigger_source\" (\"name\" text primary key, \"kind\" text not null, \"base_url\" text, \"label_prefix\" text, \"declared\" boolean default true not null, \"enabled\" boolean default false not null, \"status\" text, \"state\" text, \"detail\" text, \"updated_at\" timestamp default now() not null)"
       ],
+      "runtime-status": [
+        "create table \"pikku_listener_status\" (\"name\" text primary key, \"state\" text not null, \"started_at\" timestamp, \"last_fired_at\" timestamp, \"error_at\" timestamp, \"error_message\" text)",
+        "create table \"pikku_gateway_status\" (\"name\" text primary key, \"verified_at\" timestamp, \"last_message_at\" timestamp, \"rejected_at\" timestamp, \"rejected_reason\" text)"
+      ],
       "lease": [
         "create table \"pikku_lease\" (\"key\" text primary key, \"holder\" text not null, \"token\" integer not null, \"expires_at\" bigint not null)"
       ],
@@ -573,6 +589,10 @@
       "trigger-source": [
         "create table \"app\".\"pikku_trigger_source\" (\"name\" text primary key, \"kind\" text not null, \"base_url\" text, \"label_prefix\" text, \"declared\" boolean default true not null, \"enabled\" boolean default false not null, \"status\" text, \"state\" text, \"detail\" text, \"updated_at\" timestamp default now() not null)"
       ],
+      "runtime-status": [
+        "create table \"app\".\"pikku_listener_status\" (\"name\" text primary key, \"state\" text not null, \"started_at\" timestamp, \"last_fired_at\" timestamp, \"error_at\" timestamp, \"error_message\" text)",
+        "create table \"app\".\"pikku_gateway_status\" (\"name\" text primary key, \"verified_at\" timestamp, \"last_message_at\" timestamp, \"rejected_at\" timestamp, \"rejected_reason\" text)"
+      ],
       "lease": [
         "create table \"app\".\"pikku_lease\" (\"key\" text primary key, \"holder\" text not null, \"token\" integer not null, \"expires_at\" bigint not null)"
       ],
@@ -694,6 +714,10 @@
       ],
       "trigger-source": [
         "create table \"pikku_trigger_source\" (\"name\" text primary key, \"kind\" text not null, \"base_url\" text, \"label_prefix\" text, \"declared\" boolean default true not null, \"enabled\" boolean default false not null, \"status\" text, \"state\" text, \"detail\" text, \"updated_at\" timestamp default now() not null)"
+      ],
+      "runtime-status": [
+        "create table \"pikku_listener_status\" (\"name\" text primary key, \"state\" text not null, \"started_at\" timestamp, \"last_fired_at\" timestamp, \"error_at\" timestamp, \"error_message\" text)",
+        "create table \"pikku_gateway_status\" (\"name\" text primary key, \"verified_at\" timestamp, \"last_message_at\" timestamp, \"rejected_at\" timestamp, \"rejected_reason\" text)"
       ],
       "lease": [
         "create table \"pikku_lease\" (\"key\" text primary key, \"holder\" text not null, \"token\" integer not null, \"expires_at\" bigint not null)"
@@ -818,6 +842,10 @@
       "trigger-source": [
         "create table `pikku_trigger_source` (`name` varchar(255) primary key, `kind` longtext not null, `base_url` longtext, `label_prefix` longtext, `declared` boolean default true not null, `enabled` boolean default false not null, `status` longtext, `state` longtext, `detail` longtext, `updated_at` timestamp default CURRENT_TIMESTAMP not null)"
       ],
+      "runtime-status": [
+        "create table `pikku_listener_status` (`name` varchar(255) primary key, `state` longtext not null, `started_at` timestamp, `last_fired_at` timestamp, `error_at` timestamp, `error_message` longtext)",
+        "create table `pikku_gateway_status` (`name` varchar(255) primary key, `verified_at` timestamp, `last_message_at` timestamp, `rejected_at` timestamp, `rejected_reason` longtext)"
+      ],
       "lease": [
         "create table `pikku_lease` (`key` varchar(255) primary key, `holder` longtext not null, `token` integer not null, `expires_at` bigint not null)"
       ],
@@ -939,6 +967,10 @@
       "trigger-source": [
         "create table `app`.`pikku_trigger_source` (`name` varchar(255) primary key, `kind` longtext not null, `base_url` longtext, `label_prefix` longtext, `declared` boolean default true not null, `enabled` boolean default false not null, `status` longtext, `state` longtext, `detail` longtext, `updated_at` timestamp default CURRENT_TIMESTAMP not null)"
       ],
+      "runtime-status": [
+        "create table `app`.`pikku_listener_status` (`name` varchar(255) primary key, `state` longtext not null, `started_at` timestamp, `last_fired_at` timestamp, `error_at` timestamp, `error_message` longtext)",
+        "create table `app`.`pikku_gateway_status` (`name` varchar(255) primary key, `verified_at` timestamp, `last_message_at` timestamp, `rejected_at` timestamp, `rejected_reason` longtext)"
+      ],
       "lease": [
         "create table `app`.`pikku_lease` (`key` varchar(255) primary key, `holder` longtext not null, `token` integer not null, `expires_at` bigint not null)"
       ],
@@ -1059,6 +1091,10 @@
       ],
       "trigger-source": [
         "create table `pikku_trigger_source` (`name` varchar(255) primary key, `kind` longtext not null, `base_url` longtext, `label_prefix` longtext, `declared` boolean default true not null, `enabled` boolean default false not null, `status` longtext, `state` longtext, `detail` longtext, `updated_at` timestamp default CURRENT_TIMESTAMP not null)"
+      ],
+      "runtime-status": [
+        "create table `pikku_listener_status` (`name` varchar(255) primary key, `state` longtext not null, `started_at` timestamp, `last_fired_at` timestamp, `error_at` timestamp, `error_message` longtext)",
+        "create table `pikku_gateway_status` (`name` varchar(255) primary key, `verified_at` timestamp, `last_message_at` timestamp, `rejected_at` timestamp, `rejected_reason` longtext)"
       ],
       "lease": [
         "create table `pikku_lease` (`key` varchar(255) primary key, `holder` longtext not null, `token` integer not null, `expires_at` bigint not null)"

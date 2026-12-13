@@ -1229,6 +1229,12 @@ const _getPikkuCLIConfig = async (
         'pikku-trigger-sources-meta.gen.json'
       )
     }
+    if (!result.triggerDeclarationsMetaJsonFile) {
+      result.triggerDeclarationsMetaJsonFile = join(
+        triggerDir,
+        'pikku-trigger-declarations-meta-verbose.gen.json'
+      )
+    }
 
     // Scheduler
     if (!result.schedulersWiringFile) {

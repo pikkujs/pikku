@@ -475,3 +475,55 @@ describe('LocalMetaService translated meta: origin, locale hardening, caches', (
     assert.match(warnings[0]!, /i18n\/ko\.json/)
   })
 })
+
+describe('LocalMetaService reads the trigger declarations', () => {
+  let pikkuDir: string
+
+  before(async () => {
+    pikkuDir = await mkdtemp(join(tmpdir(), 'pikku-meta-trigger-'))
+    await mkdir(join(pikkuDir, 'trigger'), { recursive: true })
+    await writeFile(
+      join(
+        pikkuDir,
+        'trigger',
+        'pikku-trigger-declarations-meta-verbose.gen.json'
+      ),
+      JSON.stringify({ disabledTriggers: ['off'], listenerSources: ['poller'] })
+    )
+    await writeFile(
+      join(pikkuDir, 'trigger', 'pikku-trigger-wirings-meta.gen.json'),
+      JSON.stringify({ on: { name: 'on', pikkuFuncId: 'on' } })
+    )
+  })
+
+  after(async () => {
+    await rm(pikkuDir, { recursive: true, force: true })
+  })
+
+  test('the disabled triggers and listener sources come back as written', async () => {
+    const declarations = await new LocalMetaService(
+      pikkuDir
+    ).getTriggerDeclarationsMeta()
+    assert.deepEqual(declarations, {
+      disabledTriggers: ['off'],
+      listenerSources: ['poller'],
+    })
+  })
+
+  test('the runtime trigger meta stays what it was: no disabled trigger, no extra field', async () => {
+    const meta = await new LocalMetaService(pikkuDir).getTriggerMeta()
+    assert.deepEqual(meta, { on: { name: 'on', pikkuFuncId: 'on' } })
+  })
+
+  test('a build that wrote no declarations reads as none', async () => {
+    const empty = await mkdtemp(join(tmpdir(), 'pikku-meta-none-'))
+    try {
+      assert.deepEqual(
+        await new LocalMetaService(empty).getTriggerDeclarationsMeta(),
+        { disabledTriggers: [], listenerSources: [] }
+      )
+    } finally {
+      await rm(empty, { recursive: true, force: true })
+    }
+  })
+})

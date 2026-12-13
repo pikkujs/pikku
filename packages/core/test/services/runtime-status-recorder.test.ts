@@ -1,0 +1,125 @@
+import { describe, test, beforeEach, afterEach, mock } from 'node:test'
+import assert from 'node:assert/strict'
+import {
+  InMemoryTriggerSourceStore,
+  type TriggerSourceStore,
+} from '../../src/services/trigger-source-store.js'
+import {
+  createRuntimeStatusRecorder,
+  runtimeStatusFor,
+} from '../../src/services/runtime-status-recorder.js'
+
+describe('runtime status recorder', () => {
+  beforeEach(() => mock.timers.enable({ apis: ['setTimeout', 'Date'] }))
+  afterEach(() => mock.timers.reset())
+
+  test('records a listener starting, failing and stopping', async () => {
+    const store = new InMemoryTriggerSourceStore()
+    const status = createRuntimeStatusRecorder(store)!
+
+    status.listenerStarted('poller')
+    await status.flush()
+    assert.deepEqual(await store.listListenerStatuses(), [
+      {
+        name: 'poller',
+        state: 'running',
+        startedAt: new Date(0).toISOString(),
+        lastFiredAt: null,
+        error: null,
+      },
+    ])
+
+    status.listenerFailed('poller', new Error('teardown blew up'))
+    await status.flush()
+    const [failed] = await store.listListenerStatuses()
+    assert.equal(failed!.state, 'failed')
+    assert.equal(failed!.error!.message, 'teardown blew up')
+    assert.equal(failed!.startedAt, new Date(0).toISOString())
+
+    status.listenerStarted('poller')
+    status.listenerStopped('poller')
+    await status.flush()
+    const [stopped] = await store.listListenerStatuses()
+    assert.equal(stopped!.state, 'stopped')
+    assert.equal(stopped!.error, null)
+  })
+
+  test('coalesces firings: one write per window, carrying the newest time', async () => {
+    const store = new InMemoryTriggerSourceStore()
+    const writes: unknown[] = []
+    const record = store.recordListenerStatus.bind(store)
+    store.recordListenerStatus = async (name, patch) => {
+      writes.push(patch)
+      await record(name, patch)
+    }
+    const status = createRuntimeStatusRecorder(store, { debounceMs: 1000 })!
+
+    for (let i = 0; i < 50; i++) {
+      status.listenerFired('poller')
+      mock.timers.tick(10)
+    }
+    assert.equal(writes.length, 1, 'only the first firing is written at once')
+
+    mock.timers.tick(1000)
+    await status.flush()
+    assert.equal(writes.length, 2, 'the window closing writes the newest once')
+    const [row] = await store.listListenerStatuses()
+    assert.equal(row!.lastFiredAt, new Date(490).toISOString())
+  })
+
+  test('flush writes a firing still held back', async () => {
+    const store = new InMemoryTriggerSourceStore()
+    const status = createRuntimeStatusRecorder(store, { debounceMs: 60_000 })!
+    status.listenerFired('poller')
+    mock.timers.tick(5)
+    status.listenerFired('poller')
+    await status.flush()
+    const [row] = await store.listListenerStatuses()
+    assert.equal(row!.lastFiredAt, new Date(5).toISOString())
+  })
+
+  test('a store that throws never reaches the caller, and is warned about once', async () => {
+    const warnings: string[] = []
+    const store: TriggerSourceStore = {
+      ...new InMemoryTriggerSourceStore(),
+      recordListenerStatus: async () => {
+        throw new Error('db down')
+      },
+    } as never
+    const status = createRuntimeStatusRecorder(store, {
+      warn: (message) => warnings.push(message),
+    })!
+    status.listenerStarted('a')
+    status.listenerFailed('a', 'x')
+    await status.flush()
+    assert.equal(warnings.length, 1)
+    assert.match(warnings[0]!, /db down/)
+  })
+
+  test('no recorder at all for an app with no store, or a store without status methods', () => {
+    assert.equal(runtimeStatusFor({}), undefined)
+    const old = {
+      syncTriggerSources: async () => {},
+      listTriggerSources: async () => [],
+    } as unknown as TriggerSourceStore
+    assert.equal(createRuntimeStatusRecorder(old), undefined)
+    assert.equal(runtimeStatusFor({ triggerSourceStore: old }), undefined)
+  })
+
+  test('gateway events keep their other fields', async () => {
+    const store = new InMemoryTriggerSourceStore()
+    const status = createRuntimeStatusRecorder(store)!
+    status.gatewayVerified('slack')
+    status.gatewayRejected('slack', 'bad signature')
+    status.gatewayMessage('slack')
+    await status.flush()
+    assert.deepEqual(await store.listGatewayStatuses(), [
+      {
+        name: 'slack',
+        verifiedAt: new Date(0).toISOString(),
+        lastMessageAt: new Date(0).toISOString(),
+        rejected: { at: new Date(0).toISOString(), reason: 'bad signature' },
+      },
+    ])
+  })
+})
