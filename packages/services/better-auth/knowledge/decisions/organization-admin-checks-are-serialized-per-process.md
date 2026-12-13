@@ -57,10 +57,13 @@ pending invitation, last team, team size.
   This runs before anything is deleted, so a failed write or a session hook
   that refuses (`updateSession` returning null) stops the call with nothing
   deleted, and the same call can be run again. Each session is read again just
-  before its write and only an id it still holds is cleared. That narrows, but
-  does not close, the race with a set-active call: `secondaryStorage` has only
-  get and set, no conditional write. The bulk database update is kept for
-  database sessions.
+  before its write; an active id is cleared if it is among what is being
+  deleted, and a switch to anything else is kept. That narrows, but does not
+  close, the race with a set-active call: `secondaryStorage` has only get and
+  set, no conditional write. If someone joins (or a team is made) while this
+  runs, the deletion is refused inside the queue with nothing deleted, and the
+  same call run again clears their sessions too. The bulk database update is
+  kept for database sessions.
 
 ## What does not hold, and why
 

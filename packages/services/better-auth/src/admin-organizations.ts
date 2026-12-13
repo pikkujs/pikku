@@ -819,7 +819,8 @@ const clearActive = async (
 
 type SessionPointer = {
   token: string
-  expected: { activeOrganizationId?: string; activeTeamId?: string }
+  /** What is being deleted: an active id in here is cleared, any other kept. */
+  targets: { organizationId?: string; teamIds: string[] }
 }
 
 /**
@@ -865,36 +866,45 @@ const sessionsPointingAt = async (
   }
   const pointers: SessionPointer[] = []
   for (const session of found.values()) {
-    const expected: SessionPointer['expected'] = {}
-    if (organizationId && session.activeOrganizationId === organizationId) {
-      expected.activeOrganizationId = organizationId
-    }
-    if (session.activeTeamId && teamIds.includes(session.activeTeamId)) {
-      expected.activeTeamId = session.activeTeamId
-    }
-    if (Object.keys(expected).length) {
-      pointers.push({ token: session.token, expected })
+    if (
+      (organizationId && session.activeOrganizationId === organizationId) ||
+      (session.activeTeamId && teamIds.includes(session.activeTeamId))
+    ) {
+      pointers.push({
+        token: session.token,
+        targets: { organizationId, teamIds },
+      })
     }
   }
   return pointers
 }
 
 /**
- * Clears the active ids these sessions still point at. Run before the
+ * Clears the active ids these sessions point at now, if they are among what
+ * is being deleted (a switch to something else is kept). Run before the
  * deletion, outside the organization's queue (better-auth's session hooks are
  * host code): if a write fails, or a host hook refuses it, nothing has been
  * deleted yet and the same call can be run again. Each session is read again
- * first and only the ids it still holds are cleared, so one that has since
- * switched to another organization keeps it. secondaryStorage offers only get
+ * first, so one that has since switched to something not being deleted keeps
+ * it. secondaryStorage offers only get
  * and set, so this narrows that race rather than closing it.
  */
 const clearStoredSessions = async (ctx: any, pointers: SessionPointer[]) => {
-  for (const { token, expected } of pointers) {
+  for (const { token, targets } of pointers) {
     const current = (await ctx.internalAdapter.findSession(token))?.session
     if (!current) continue // ended or expired: nothing points anywhere
     const update: Record<string, null> = {}
-    for (const [field, id] of Object.entries(expected)) {
-      if (current[field] === id) update[field] = null
+    if (
+      targets.organizationId &&
+      current.activeOrganizationId === targets.organizationId
+    ) {
+      update.activeOrganizationId = null
+    }
+    if (
+      current.activeTeamId &&
+      targets.teamIds.includes(current.activeTeamId)
+    ) {
+      update.activeTeamId = null
     }
     if (!Object.keys(update).length) continue
     if (!(await ctx.internalAdapter.updateSession(token, update))) {
@@ -902,6 +912,30 @@ const clearStoredSessions = async (ctx: any, pointers: SessionPointer[]) => {
         `Session ${current.id} could not be cleared (a session hook refused the update), so nothing was deleted`
       )
     }
+  }
+}
+
+/**
+ * Inside the queue, before the cascade: refuses when someone joined (or a
+ * team was made) after the sessions were cleared outside it, since their
+ * sessions were not looked at. Running the call again clears them too.
+ */
+const assertNobodyNew = async (
+  ctx: any,
+  organizationId: string,
+  cleared: { userIds: string[]; teamIds?: string[] }
+) => {
+  if (!ctx.options?.secondaryStorage) return
+  const users = new Set(cleared.userIds)
+  const teams = new Set(cleared.teamIds ?? [])
+  const newcomer =
+    (await memberUserIds(ctx, organizationId)).some((id) => !users.has(id)) ||
+    (cleared.teamIds !== undefined &&
+      (await teamIdsOf(ctx, organizationId)).some((id) => !teams.has(id)))
+  if (newcomer) {
+    throw new ConflictError(
+      'The organization changed while its sessions were being cleared, so nothing was deleted; try again'
+    )
   }
 }
 
@@ -1079,15 +1113,20 @@ export const deleteAuthOrganization = async (
     )
   }
   await requireOrganization(base, organizationId)
+  const cleared = {
+    userIds: await memberUserIds(base, organizationId),
+    teamIds: await teamIdsOf(base, organizationId),
+  }
   await clearStoredSessions(
     base,
-    await sessionsPointingAt(base, await memberUserIds(base, organizationId), {
+    await sessionsPointingAt(base, cleared.userIds, {
       organizationId,
-      teamIds: await teamIdsOf(base, organizationId),
+      teamIds: cleared.teamIds,
     })
   )
   await serially(`org:${organizationId}`, async () => {
     await requireOrganization(base, organizationId)
+    await assertNobodyNew(base, organizationId, cleared)
     await inTransaction(base, async (ctx) => {
       if (teamsOn(ctx)) {
         const teams = await everyRow(ctx, 'team', [
@@ -1245,17 +1284,17 @@ export const deleteAuthTeam = async (
   // Outside the organization's queue, so a hook that calls back into this
   // organization does not wait on itself; the checks are made again below.
   await runHook(base, 'beforeDeleteTeam', teamHook)
+  const cleared = { userIds: await memberUserIds(base, organizationId) }
   await clearStoredSessions(
     base,
-    await sessionsPointingAt(base, await memberUserIds(base, organizationId), {
-      teamIds: [teamId],
-    })
+    await sessionsPointingAt(base, cleared.userIds, { teamIds: [teamId] })
   )
   await serially(`org:${organizationId}`, async () => {
     if (!(await one(base, 'team', 'id', teamId))) {
       throw new NotFoundError('Team not found')
     }
     await lastTeamGuard(base, organizationId)
+    await assertNobodyNew(base, organizationId, cleared)
     // The team row goes last, so without a real transaction a retry finishes the job.
     await inTransaction(base, async (ctx) => {
       await ctx.adapter.deleteMany({

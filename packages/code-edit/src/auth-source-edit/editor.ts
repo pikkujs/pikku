@@ -534,7 +534,14 @@ interface ImportDecl {
   end: number
   from: string
   typeOnly: boolean
-  named?: { start: number; end: number; names: string[]; multiline: boolean }
+  named?: {
+    start: number
+    end: number
+    names: string[]
+    /** Each name's own source text, with any comment that sits with it. */
+    texts: Record<string, string>
+    multiline: boolean
+  }
 }
 
 const importDecls = (source: string, code: boolean[]): ImportDecl[] => {
@@ -542,9 +549,12 @@ const importDecls = (source: string, code: boolean[]): ImportDecl[] => {
   // The source with comments blanked out (same length, newlines kept), so an
   // apostrophe or `;` inside a comment in an import cannot hide it.
   const { comment } = codeMask(source)
-  const plain = Array.from(source, (ch, i) =>
-    comment[i] && ch !== '\n' ? ' ' : ch
-  ).join('')
+  // split(''), not Array.from: indices must stay UTF-16 code units, which an
+  // emoji in a comment would otherwise shift.
+  const plain = source
+    .split('')
+    .map((ch, i) => (comment[i] && ch !== '\n' ? ' ' : ch))
+    .join('')
   const re = /(^|\n)[ \t]*import\b/g
   let m: RegExpExecArray | null
   while ((m = re.exec(source))) {
@@ -574,13 +584,24 @@ const importDecls = (source: string, code: boolean[]): ImportDecl[] => {
       const open = clauseStart + brace
       const close = plain.indexOf('}', open)
       const inner = plain.slice(open + 1, close)
+      const names: string[] = []
+      const texts: Record<string, string> = {}
+      // Split where the comment-free text has its commas, so each name keeps
+      // its original text (and the comments in it) for rendering.
+      let from = open + 1
+      for (const piece of inner.split(',')) {
+        const name = piece.trim()
+        if (name) {
+          names.push(name)
+          texts[name] = source.slice(from, from + piece.length).trim()
+        }
+        from += piece.length + 1
+      }
       decl.named = {
         start: open,
         end: close + 1,
-        names: inner
-          .split(',')
-          .map((s) => s.trim())
-          .filter(Boolean),
+        names,
+        texts,
         multiline: inner.includes('\n'),
       }
     }
@@ -610,10 +631,19 @@ const statementRange = (source: string, decl: ImportDecl) => {
   return { start: decl.start, end }
 }
 
-const renderNamed = (names: string[], multiline: boolean) =>
-  multiline
-    ? `{\n${names.map((n) => `  ${n},`).join('\n')}\n}`
-    : `{ ${names.join(', ')} }`
+const renderNamed = (
+  names: string[],
+  multiline: boolean,
+  texts: Record<string, string> = {}
+) => {
+  // A name keeps its original text, comments included, unless a line comment
+  // in it would swallow the rest of a one-line import.
+  const text = (n: string) =>
+    texts[n] && (multiline || !texts[n].includes('//')) ? texts[n] : n
+  return multiline
+    ? `{\n${names.map((n) => `  ${text(n)},`).join('\n')}\n}`
+    : `{ ${names.map(text).join(', ')} }`
+}
 
 const localName = (specifier: string) =>
   (
@@ -672,7 +702,11 @@ const addImportEdits = (
           edits.push({
             start: typeDecl.named.start,
             end: typeDecl.named.end,
-            text: renderNamed(keep, typeDecl.named.multiline),
+            text: renderNamed(
+              keep,
+              typeDecl.named.multiline,
+              typeDecl.named.texts
+            ),
           })
         }
       }
@@ -699,7 +733,11 @@ const addImportEdits = (
       edits.push({
         start: existing.named.start,
         end: existing.named.end,
-        text: renderNamed(names, existing.named.multiline),
+        text: renderNamed(
+          names,
+          existing.named.multiline,
+          existing.named.texts
+        ),
       })
     } else {
       fresh.push(`import { ${wanted.names.join(', ')} } from '${wanted.from}'`)
@@ -801,7 +839,7 @@ const pruneImports = (
       importEdits.push({
         start: decl.named.start,
         end: decl.named.end,
-        text: renderNamed(keep, decl.named.multiline),
+        text: renderNamed(keep, decl.named.multiline, decl.named.texts),
       })
     }
   }
