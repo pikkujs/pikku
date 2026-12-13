@@ -84,7 +84,7 @@ const check = (results: RoundTripResult[]) => {
     Object.keys(UNSUPPORTED).sort()
   )
   for (const r of unsupported) expect(r.detail).toMatch(UNSUPPORTED[r.name]!)
-  expect(results.length).toBeGreaterThan(200)
+  expect(results.length).toBeGreaterThanOrEqual(460)
   expect(refused).toEqual([])
 }
 

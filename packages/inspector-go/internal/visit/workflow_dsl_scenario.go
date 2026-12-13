@@ -112,6 +112,7 @@ func (c *dslCtx) scenarioOptions(call *ast.Node, method string) *ast.Node {
 		c.addError("The options of '" + method + "' must be an object literal, so the graph can read them.")
 		return nil
 	}
+	c.consumed[opt] = true
 	allowed := map[string]bool{}
 	for _, k := range scenarioOptionKeys[method] {
 		allowed[k] = true
@@ -165,9 +166,11 @@ func (c *dslCtx) virtualUserOption(opt *ast.Node) any {
 		var shown string
 		switch {
 		case ast.IsPropertyAssignment(p) && isPropKey(p.Name(), "virtualUser"):
+			c.consumePath(p.Initializer())
 			name, ok = c.virtualUserNameOf(p.Initializer())
 			shown = specText(p.Initializer())
 		case ast.IsShorthandPropertyAssignment(p) && p.Name().Text() == "virtualUser":
+			c.consumed[p.Name()] = true
 			name, ok = c.virtualUserNameOfSymbol(c.s.Checker.GetShorthandAssignmentValueSymbol(p))
 			shown = "virtualUser"
 		default:
@@ -332,6 +335,7 @@ func (c *dslCtx) scenarioStringArg(call *ast.Node, i int, what string) (string, 
 
 // extractScenarioExpect compiles expectError, expectService and expectScore.
 func (c *dslCtx) extractScenarioExpect(call *ast.Node, outputVar any) *jsObj {
+	c.consumed[call] = true
 	method := isScenarioExpectStep(call)
 	args := call.Arguments()
 	opt := c.scenarioOptions(call, method)
@@ -379,6 +383,7 @@ func (c *dslCtx) extractScenarioExpect(call *ast.Node, outputVar any) *jsObj {
 }
 
 func (c *dslCtx) extractRunScheduledTask(call *ast.Node) *jsObj {
+	c.consumed[call] = true
 	args := call.Arguments()
 	if len(args) != 1 {
 		c.addError("scenario.runScheduledTask takes the name of the scheduled task.")
@@ -401,6 +406,8 @@ func (c *dslCtx) extractScenarioContextWrite(expr *ast.Node) (*jsObj, bool) {
 	if !ok || root != "scenario" || len(path) < 2 || path[0] != "context" {
 		return nil, false
 	}
+	c.consumed[expr] = true
+	c.consumePath(be.Left)
 	tree := []any{"arr"}
 	tree = append(tree, path[1:]...)
 	return newObj("type", "scenarioContext", "wireCall", wireCall("setContext", []any{tree, c.exprTree(be.Right)}, jsUndefined)), true

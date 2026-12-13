@@ -7,6 +7,7 @@ import { test, describe } from 'node:test'
 import type { ScenarioSurface } from '#pikku/scenario'
 import { createScenarioRunner } from '@pikku/test/scenario'
 import type { VirtualUserClient } from '@pikku/core/services'
+import { pikkuState } from '@pikku/core/state'
 import { rpcService } from '@pikku/core/rpc'
 
 import '../../.pikku/pikku-bootstrap.gen.js'
@@ -131,7 +132,9 @@ describe('pikkuScenario verification', () => {
 
     const virtualUsers = gen.createVirtualUsers({
       apiUrl: 'http://localhost:9999/api',
-      secret: 'unused',
+      signIn: {
+        login: async () => assert.fail('creating users must not sign them in'),
+      },
     })
     assert.equal(virtualUsers.customer.name, 'customer')
     assert.equal(typeof virtualUsers.ops.invoke, 'function')
@@ -256,6 +259,37 @@ const runScenario = async (
 }
 
 describe('pikkuScenarioStep surface bindings', () => {
+  test('scenario.do points a registered step at the scenario step methods before any RPC', async () => {
+    const workflows = pikkuState(null, 'workflows', 'meta')
+    const original = workflows.orderHealthScenario!
+    const invalid = structuredClone(original)
+    const call = invalid.nodes!['customer fetches the order'] as {
+      args: unknown[]
+    }
+    call.args[1] = 'submitsTheOrder'
+    const customer = fakeVirtualUser('customer')
+    workflows.orderHealthScenario = invalid
+    try {
+      const { thrown, run } = await runScenario(
+        'orderHealthScenario',
+        { orderId: 'order-1' },
+        'cli',
+        {
+          customer,
+          ops: fakeVirtualUser('ops'),
+        }
+      )
+      const error = thrown instanceof Error ? thrown : run?.error
+      assert.match(
+        error?.message ?? '',
+        /scenario\.do.*RPC.*submitsTheOrder.*scenario step.*scenario\.given.*scenario\.when.*scenario\.then/
+      )
+      assert.deepEqual(customer.calls, [])
+    } finally {
+      workflows.orderHealthScenario = original
+    }
+  })
+
   test('meta: the surfaces a step declares are recorded for the coverage report', async () => {
     const meta = JSON.parse(
       await ingestText(

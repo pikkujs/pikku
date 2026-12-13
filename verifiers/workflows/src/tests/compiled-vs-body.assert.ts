@@ -10,7 +10,10 @@ import { test, describe, before } from 'node:test'
 import { pikkuState } from '@pikku/core/state'
 import { rpcService } from '@pikku/core/rpc'
 import { InMemoryWorkflowService } from '@pikku/core/services/in-memory-workflow'
-import { runCompiledWorkflow } from '../../../../packages/core/dist/wirings/workflow/graph/workflow-interpreter.js'
+import {
+  runCompiledWorkflow,
+  type CompiledWorkflow,
+} from '../../../../packages/core/dist/wirings/workflow/graph/workflow-interpreter.js'
 
 import '../../.pikku/pikku-bootstrap.gen.js'
 import { createSingletonServices } from '../services.js'
@@ -18,7 +21,15 @@ import { createConfig } from '../config.js'
 import { workflowTestData } from '../runners/workflow-test-data.js'
 
 type Call = unknown[]
-type Outcome = { calls: Call[]; result?: unknown; error?: string }
+type Outcome = { calls: Call[]; result?: unknown; error?: unknown }
+type Invoke = (name: string, input: unknown) => Promise<unknown>
+type Reply = { value: unknown } | { failed: unknown }
+
+const errorFields = (error: unknown) => {
+  if (typeof error !== 'object' || error === null) return error
+  const { name, message, code, status } = error as Record<string, unknown>
+  return { name, message, code, status }
+}
 
 const settle = async (
   calls: Call[],
@@ -26,8 +37,8 @@ const settle = async (
 ): Promise<Outcome> => {
   try {
     return { calls, result: await run() }
-  } catch (e: any) {
-    return { calls, error: `${e?.name}: ${e?.message}` }
+  } catch (error) {
+    return { calls, error: errorFields(error) }
   }
 }
 
@@ -44,7 +55,7 @@ const waitForThrough =
       'waitFor',
       name,
       options.check,
-      options.input ?? null,
+      structuredClone(options.input),
       options.every,
       options.timeout,
     ])
@@ -72,39 +83,36 @@ const stepCall = (
   'do',
   name,
   rpcName,
-  input ?? null,
-  options?.retries ?? null,
-  options?.retryDelay ?? null,
-  options?.compensate ?? null,
+  structuredClone(input),
+  options?.retries,
+  options?.retryDelay,
+  options?.compensate,
 ]
 
-const recordingWire = (calls: Call[], results: unknown[]) => {
+// Pin only the body, using the deployment's public RPC mapping independently
+// of the graph under test. An explicit version must match exactly.
+const currentVersion = (name: string): string => {
+  const target = pikkuState(null, 'rpc', 'meta')[name]
+  return target?.startsWith(`${name}@v`) ? target : name
+}
+
+const comparisonWire = (
+  name: string,
+  calls: Call[],
+  invoke: Invoke,
+  resolve: (name: string) => string
+) => {
   const wire: any = {
+    name,
     runId: 'compiled-vs-body',
     do: async (
       name: string,
       rpcName: string,
       input: unknown,
-      options?: any
+      options?: Parameters<typeof stepCall>[3]
     ) => {
-      calls.push(stepCall(name, rpcName, input, options))
-      const slot = results.length
-      results.push(undefined)
-      let result: unknown
-      try {
-        result = await rpc.invoke(rpcName, input)
-      } catch (error: any) {
-        results[slot] = {
-          failed: {
-            name: error?.name,
-            message: error?.message,
-            status: error?.status,
-          },
-        }
-        throw error
-      }
-      results[slot] = { value: structuredClone(result) }
-      return result
+      calls.push(stepCall(name, resolve(rpcName), input, options))
+      return invoke(rpcName, input)
     },
     sleep: async (name: string, duration: unknown) => {
       calls.push(['sleep', name, duration])
@@ -119,8 +127,9 @@ const recordingWire = (calls: Call[], results: unknown[]) => {
       calls.push([
         'approval',
         reason,
-        options.approvers ?? null,
-        options.expiry ?? null,
+        structuredClone(options.approvers),
+        options.approverScope,
+        options.expiry,
         typeof options.schema?.['~standard']?.validate,
       ])
       return { status: 'decided', data: { approve: true } }
@@ -130,84 +139,58 @@ const recordingWire = (calls: Call[], results: unknown[]) => {
   return wire
 }
 
-const replayingWire = (calls: Call[], recorded: Call[], results: unknown[]) => {
+type Fixture = CompiledWorkflow & { pikkuFuncId: string }
+
+const compare = async (
+  graph: Fixture,
+  input: unknown,
+  invoke: Invoke = (name, data) => rpc.invoke(name, data)
+): Promise<void> => {
+  const body = pikkuState(null, 'function', 'functions').get(
+    graph.pikkuFuncId
+  )?.func
+  assert.ok(body, `no registered body for ${graph.name}`)
+  const replies: (Reply | undefined)[] = []
+  const record: Invoke = async (target, data) => {
+    // Reserve the slot at invocation so parallel calls can finish out of order.
+    const index = replies.length
+    replies.push(undefined)
+    try {
+      const value = await invoke(target, data)
+      replies[index] = { value: structuredClone(value) }
+      return value
+    } catch (error) {
+      replies[index] = { failed: errorFields(error) }
+      throw error
+    }
+  }
   let next = 0
-  const wire: any = {
-    runId: 'compiled-vs-body',
-    do: async (
-      name: string,
-      rpcName: string,
-      input: unknown,
-      options?: any
-    ) => {
-      const call = stepCall(name, rpcName, input, options)
-      calls.push(call)
-      const index = recorded
-        .filter((c) => c[0] === 'do')
-        .findIndex(
-          (c, i) =>
-            i >= next &&
-            JSON.stringify(
-              pinVersions({ calls: [c] }, { calls: [call] }).calls[0]
-            ) === JSON.stringify(call)
-        )
-      if (index === -1)
-        throw new Error(`call not made by the body: ${JSON.stringify(call)}`)
-      next = index + 1
-      const entry = results[index] as {
-        value?: unknown
-        failed?: { name: string; message: string; status?: number }
-      }
-      if (entry.failed) {
-        throw Object.assign(new Error(entry.failed.message), {
-          name: entry.failed.name,
-          status: entry.failed.status,
-        })
-      }
-      return structuredClone(entry.value)
-    },
-    sleep: async (name: string, duration: unknown) => {
-      calls.push(['sleep', name, duration])
-    },
-    suspend: async (reason: string) => {
-      calls.push(['suspend', reason])
-    },
-    milestone: async (name: string) => {
-      calls.push(['milestone', name])
-    },
-    approval: async (reason: string, options: any) => {
-      calls.push([
-        'approval',
-        reason,
-        options.approvers ?? null,
-        options.expiry ?? null,
-        typeof options.schema?.['~standard']?.validate,
-      ])
-      return { status: 'decided', data: { approve: true } }
-    },
+  const replay: Invoke = async () => {
+    const reply = replies[next++]
+    if (!reply) throw new Error('graph made an extra RPC call')
+    if ('failed' in reply) {
+      const error = reply.failed
+      if (typeof error !== 'object' || error === null) throw error
+      throw Object.assign(new Error(), error)
+    }
+    return structuredClone(reply.value)
   }
-  wire.waitFor = waitForThrough(wire, calls)
-  return wire
+  const bodyCalls: Call[] = []
+  const graphCalls: Call[] = []
+  const fromBody = await settle(bodyCalls, () =>
+    body({}, structuredClone(input), {
+      workflow: comparisonWire(graph.name, bodyCalls, record, currentVersion),
+    })
+  )
+  const fromGraph = await settle(graphCalls, () =>
+    runCompiledWorkflow(
+      graph,
+      structuredClone(input),
+      comparisonWire(graph.name, graphCalls, replay, (name) => name)
+    )
+  )
+  assert.deepEqual(fromGraph, fromBody)
 }
-
-/**
- * The compiler resolves an unversioned rpc name to the version that is
- * current at build time (`processItem` -> `processItem@v2`), which is what
- * the body's unversioned call resolves to on the same deploy.
- */
-const pinVersions = (body: Outcome, graph: Outcome): Outcome => ({
-  ...body,
-  calls: body.calls.map((call, i) => {
-    const pinned = graph.calls[i]?.[2]
-    return call[0] === 'do' &&
-      typeof pinned === 'string' &&
-      typeof call[2] === 'string' &&
-      !call[2].includes('@') &&
-      pinned.startsWith(`${call[2]}@`)
-      ? [call[0], call[1], pinned, ...call.slice(3)]
-      : call
-  }),
-})
 
 /**
  * Workflows the queue runners leave out (an approval gate waits for a person,
@@ -247,30 +230,73 @@ describe('compiled graph vs TypeScript body', () => {
   })
 
   for (const [name, meta] of dslWorkflows()) {
-    test(name, async () => {
-      const funcs = pikkuState(null, 'function', 'functions')
-      const body = funcs.get(meta.pikkuFuncId)?.func
-      assert.ok(body, `no registered body for ${name}`)
-      const input = inputs[name]
+    test(name, () => compare(meta, inputs[name]))
+  }
 
-      const bodyCalls: Call[] = []
-      const results: unknown[] = []
-      const fromBody = await settle(bodyCalls, () =>
-        body({}, structuredClone(input), {
-          workflow: recordingWire(bodyCalls, results),
-        })
-      )
+  const fixture = (name: string) => {
+    const meta = pikkuState(null, 'workflows', 'meta')[name]
+    assert.ok(meta?.nodes)
+    return structuredClone(meta) as Fixture
+  }
+  const stub: Invoke = async (_name, input) => input
+  for (const customerTier of [1, 2, 3, 4]) {
+    for (let flags = 0; flags < 8; flags++) {
+      const input = {
+        customerTier,
+        isUrgent: Boolean(flags & 1),
+        isHighValue: Boolean(flags & 2),
+        approvalRequired: Boolean(flags & 4),
+      }
+      test(`generated branches for ${JSON.stringify(input)}`, () =>
+        compare(fixture('booleanExpressionWorkflow'), input, stub))
+    }
+  }
 
-      const graphCalls: Call[] = []
-      const fromGraph = await settle(graphCalls, () =>
-        runCompiledWorkflow(
-          meta,
-          structuredClone(input),
-          replayingWire(graphCalls, bodyCalls, results) as any
+  test('a dynamic cancellation reports the error the body threw', () =>
+    compare(fixture('unhappyRetryWorkflow'), { value: -7 }, stub))
+
+  for (const count of [0, 1, 2, 5]) {
+    const items = Array.from({ length: count }, (_, i) => ({
+      label: ['', 'A', 'A', 'A#1', '🍎'][i],
+      id: String(i),
+    }))
+    for (let failAt = -1; failAt < count; failAt++) {
+      test(`generated fanout of ${count}, failure index ${failAt}`, async () => {
+        let index = 0
+        await compare(
+          fixture('stepIdentityWorkflow'),
+          { items },
+          async (name, input) => {
+            if (index++ === failAt) {
+              throw Object.assign(new Error('busy'), {
+                name: 'Conflict',
+                code: 'BUSY',
+                status: 409,
+              })
+            }
+            return stub(name, input)
+          }
         )
-      )
+        assert.equal(index, failAt < 0 ? count : failAt + 1)
+      })
+    }
+  }
 
-      assert.deepEqual(pinVersions(fromBody, fromGraph), fromGraph)
+  for (const mutation of [
+    { rpcName: 'processItem@v1' },
+    { inputExpr: null },
+    { compensate: true },
+    { stepNameExpr: 'wrong step' },
+  ]) {
+    test(`detects a changed ${Object.keys(mutation)[0]}`, async () => {
+      const graph = fixture('stepIdentityWorkflow')
+      const call = Object.values(graph.nodes!).find((node) => node.rpcName)
+      assert.equal(call?.rpcName, 'processItem@v2')
+      Object.assign(call!, mutation)
+      await assert.rejects(
+        compare(graph, inputs.stepIdentityWorkflow, stub),
+        assert.AssertionError
+      )
     })
   }
 })

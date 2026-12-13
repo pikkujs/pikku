@@ -939,7 +939,9 @@
         "steps": [
          {
           "type": "cancel",
-          "reason": "stop"
+          "cancelArgs": [
+           "stop"
+          ]
          }
         ]
        }
@@ -980,6 +982,40 @@
     "auth": false,
     "wireMethods": [
      "runHarness"
+    ]
+   },
+   "cancelledWithReason": {
+    "pikkuFuncId": "cancelledWithReason",
+    "name": "cancelledWithReason",
+    "steps": [
+     {
+      "type": "cancel",
+      "cancelArgs": [
+       [
+        "wire",
+        "runId"
+       ],
+       [
+        "data",
+        "reason"
+       ]
+      ]
+     }
+    ]
+   },
+   "untypedMember": {
+    "pikkuFuncId": "untypedMember",
+    "name": "untypedMember",
+    "steps": [
+     {
+      "type": "return",
+      "outputs": {},
+      "outputExpr": [
+       "data",
+       "items",
+       "map"
+      ]
+     }
     ]
    }
   },
@@ -1290,6 +1326,55 @@
     {
      "path": "<root>/wf.ts",
      "exportedName": "harnessRunWithoutHarness"
+    }
+   ],
+   [
+    "surplusSleepArgument",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "surplusSleepArgument"
+    }
+   ],
+   [
+    "unusedDefaultInFanout",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "unusedDefaultInFanout"
+    }
+   ],
+   [
+    "cancelledWithReason",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "cancelledWithReason"
+    }
+   ],
+   [
+    "ignoredWireDefault",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "ignoredWireDefault"
+    }
+   ],
+   [
+    "asyncPredicate",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "asyncPredicate"
+    }
+   ],
+   [
+    "typedFunctionMember",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "typedFunctionMember"
+    }
+   ],
+   [
+    "untypedMember",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "untypedMember"
     }
    ]
   ],
@@ -2294,7 +2379,9 @@
      "step_0_branch0_0": {
       "nodeId": "step_0_branch0_0",
       "flow": "cancel",
-      "reason": "stop"
+      "cancelArgs": [
+       "stop"
+      ]
      },
      "a": {
       "nodeId": "a",
@@ -2310,7 +2397,7 @@
     "entryNodeIds": [
      "step_0"
     ],
-    "graphHash": "bc586f206233",
+    "graphHash": "57899604f62d",
     "deterministic": false,
     "plannedSteps": [
      {
@@ -2347,6 +2434,54 @@
     ],
     "graphHash": "d2b363ad8e3b",
     "deterministic": true
+   },
+   "cancelledWithReason": {
+    "name": "cancelledWithReason",
+    "pikkuFuncId": "cancelledWithReason",
+    "source": "dsl",
+    "nodes": {
+     "step_0": {
+      "nodeId": "step_0",
+      "flow": "cancel",
+      "cancelArgs": [
+       [
+        "wire",
+        "runId"
+       ],
+       [
+        "data",
+        "reason"
+       ]
+      ]
+     }
+    },
+    "entryNodeIds": [
+     "step_0"
+    ],
+    "graphHash": "78ebcd513607",
+    "deterministic": true
+   },
+   "untypedMember": {
+    "name": "untypedMember",
+    "pikkuFuncId": "untypedMember",
+    "source": "dsl",
+    "nodes": {
+     "step_0": {
+      "nodeId": "step_0",
+      "flow": "return",
+      "outputs": {},
+      "outputExpr": [
+       "data",
+       "items",
+       "map"
+      ]
+     }
+    },
+    "entryNodeIds": [
+     "step_0"
+    ],
+    "graphHash": "9c26dd06665b",
+    "deterministic": true
    }
   },
   "graphFiles": [],
@@ -2362,7 +2497,8 @@
   "ra",
   "rb",
   "rpcPar",
-  "rpcB"
+  "rpcB",
+  "send"
  ],
  "diagnostics": [
   {
@@ -2574,6 +2710,31 @@
    "level": "critical",
    "code": "PKU124",
    "message": "Harness workflow 'harnessRunWithoutHarness' does not say which harness it runs. Set `harness` to the pikkuHarness constant it runs, or to the harness's name as a string."
+  },
+  {
+   "level": "critical",
+   "code": "PKU641",
+   "message": "Workflow 'surplusSleepArgument' does not conform to DSL workflow rules:\n- The graph has no translation for `data.ignored` at line 375, column 41. Remove the unsupported syntax or move it into a step function."
+  },
+  {
+   "level": "critical",
+   "code": "PKU641",
+   "message": "Workflow 'unusedDefaultInFanout' does not conform to DSL workflow rules:\n- The graph has no translation for `'missing'` at line 381, column 30. Remove the unsupported syntax or move it into a step function."
+  },
+  {
+   "level": "critical",
+   "code": "PKU641",
+   "message": "Workflow 'ignoredWireDefault' does not conform to DSL workflow rules:\n- The graph has no translation for `helper()` at line 391, column 50. Remove the unsupported syntax or move it into a step function."
+  },
+  {
+   "level": "critical",
+   "code": "PKU641",
+   "message": "Workflow 'asyncPredicate' does not conform to DSL workflow rules:\n- The graph has no translation for `async` at line 397, column 30. Remove the unsupported syntax or move it into a step function."
+  },
+  {
+   "level": "critical",
+   "code": "PKU641",
+   "message": "Workflow 'typedFunctionMember' does not conform to DSL workflow rules:\n- The read 'data.fn.bind' reaches 'bind', a member the value inherits rather than one of its own fields, which the workflow graph does not read. Call a supported method (`s.toUpperCase()`), or read a field the value's type declares."
   }
  ]
 }

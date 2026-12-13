@@ -135,7 +135,18 @@ const runQueuedStep = async (
   rpcService: PikkuRPC,
   run: WorkflowRun
 ): Promise<any> => {
-  const workflowMeta = resolveWorkflowMeta(run.workflow)?.meta
+  const current = resolveWorkflowMeta(run.workflow)?.meta
+  let workflowMeta = current
+  if (run.graphHash && current?.graphHash !== run.graphHash) {
+    const stored = await service.getWorkflowVersion(run.workflow, run.graphHash)
+    if (stored) {
+      workflowMeta = { ...stored.graph, source: stored.source }
+    } else if (current?.graphHash) {
+      throw new Error(
+        `Stored workflow '${run.workflow}' version '${run.graphHash}' not found`
+      )
+    }
+  }
   const graphNodeId =
     workflowMeta?.source === 'graph'
       ? graphNodeIdForStep(workflowMeta.nodes, stepName)
@@ -252,7 +263,7 @@ const settleQueuedStepFailure = async (
 
   await service.setStepError(stepState.stepId, error, attempt)
 
-  if (error instanceof RPCNotFoundError) {
+  if (error instanceof RPCNotFoundError && error.rpcName === rpcName) {
     await service.updateRunStatus(runId, 'suspended', undefined, {
       message: `RPC '${rpcName}' not found. Deploy the missing function and resume.`,
       code: 'RPC_NOT_FOUND',

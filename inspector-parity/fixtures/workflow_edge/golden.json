@@ -596,7 +596,9 @@
         "steps": [
          {
           "type": "cancel",
-          "reason": "stop"
+          "cancelArgs": [
+           "stop"
+          ]
          }
         ]
        }
@@ -3559,7 +3561,9 @@
      "step_13_branch0_0": {
       "nodeId": "step_13_branch0_0",
       "flow": "cancel",
-      "reason": "stop"
+      "cancelArgs": [
+       "stop"
+      ]
      },
      "step_14": {
       "nodeId": "step_14",
@@ -3672,7 +3676,7 @@
     "entryNodeIds": [
      "s1"
     ],
-    "graphHash": "2351becc009a",
+    "graphHash": "9648f2919e7a",
     "deterministic": false
    },
    "wfB": {

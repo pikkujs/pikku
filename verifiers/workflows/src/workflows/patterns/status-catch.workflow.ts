@@ -17,7 +17,7 @@ export const statusCatchWorkflow = pikkuWorkflowFunc<
     try {
       await workflow.do('Ask', 'refuseWithStatus', { code: data.code })
     } catch (e) {
-      status = e.status ?? 0
+      status = (e as { status?: number }).status ?? 0
     }
     return {
       status,

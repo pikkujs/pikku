@@ -114,6 +114,7 @@ impl Dsl<'_, '_> {
             self.add_error(format!("The options of '{method}' must be an object literal, so the graph can read them."));
             return None;
         }
+        self.consumed.insert(opt);
         let allowed = option_keys(method);
         for p in opt.properties() {
             let p = *p;
@@ -182,8 +183,10 @@ impl Dsl<'_, '_> {
             let p = *p;
             let (found, shown) = if ast::is_property_assignment(p) && is_prop_key(p.name(), "virtualUser") {
                 let init = p.initializer().unwrap();
+                self.consume_path(init);
                 (self.virtual_user_name_of(init), spec_text(init))
             } else if ast::is_shorthand_property_assignment(p) && p.name().unwrap().text() == "virtualUser" {
+                self.consumed.insert(p.name().unwrap());
                 let sym = self.s.checker.get_shorthand_assignment_value_symbol(Some(p));
                 (self.virtual_user_name_of_symbol(sym), "virtualUser".to_string())
             } else {
@@ -354,6 +357,7 @@ impl Dsl<'_, '_> {
 
     /// Compiles expectError, expectService and expectScore.
     pub(super) fn extract_scenario_expect(&mut self, call: P<Node>, output_var: Js) -> Option<JsObj> {
+        self.consumed.insert(call);
         let method = is_scenario_expect_step(call);
         let args = call.arguments();
         let opt = self.scenario_options(call, method);
@@ -401,6 +405,7 @@ impl Dsl<'_, '_> {
     }
 
     pub(super) fn extract_run_scheduled_task(&mut self, call: P<Node>) -> Option<JsObj> {
+        self.consumed.insert(call);
         let args = call.arguments();
         if args.len() != 1 {
             self.add_error("scenario.runScheduledTask takes the name of the scheduled task.");
@@ -425,6 +430,8 @@ impl Dsl<'_, '_> {
             return None;
         }
         let rest: Vec<String> = path[1..].to_vec();
+        self.consumed.insert(expr);
+        self.consume_path(be.left());
         let mut tree = vec![Js::from("arr")];
         tree.extend(rest.iter().map(|p| Js::from(p.as_str())));
         let value = self.expr_tree(be.right());

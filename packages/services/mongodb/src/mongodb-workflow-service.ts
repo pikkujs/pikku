@@ -472,13 +472,15 @@ export class MongoDBWorkflowService extends PikkuWorkflowService {
 
   protected async createRetryAttemptImpl(
     stepId: string,
-    status: 'pending' | 'running'
+    status: 'pending' | 'running',
+    retryBudget?: number
   ): Promise<StepState> {
     const row = await this.steps.findOneAndUpdate(
       { _id: stepId },
       {
         $set: {
           status,
+          ...(retryBudget === undefined ? {} : { retries: retryBudget }),
           result: null,
           error: null,
           updatedAt: new Date(),

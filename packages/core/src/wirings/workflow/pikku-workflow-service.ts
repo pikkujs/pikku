@@ -55,6 +55,7 @@ import {
 } from './workflow-constants.js'
 import {
   WorkflowAsyncException,
+  WorkflowSuspendedException,
   WorkflowCancelledException,
   WorkflowDispatchException,
   WorkflowNotFoundError,
@@ -497,8 +498,16 @@ export abstract class PikkuWorkflowService implements WorkflowService {
     failedStepId: string,
     status: 'pending' | 'running'
   ): Promise<StepState> {
+    return this.nextAttempt(failedStepId, status)
+  }
+
+  private nextAttempt(
+    failedStepId: string,
+    status: 'pending' | 'running',
+    retries?: number
+  ): Promise<StepState> {
     return this.mirrored(
-      () => this.createRetryAttemptImpl(failedStepId, status),
+      () => this.createRetryAttemptImpl(failedStepId, status, retries),
       (mirror, newStep) =>
         mirror.createRetryAttempt(failedStepId, {
           ...newStep,
@@ -509,7 +518,8 @@ export abstract class PikkuWorkflowService implements WorkflowService {
 
   protected abstract createRetryAttemptImpl(
     failedStepId: string,
-    status: 'pending' | 'running'
+    status: 'pending' | 'running',
+    retries?: number
   ): Promise<StepState>
 
   /** One orchestration pass under the run's lease; never waits (see `holdWorkflowLease`). */
@@ -1487,6 +1497,23 @@ export abstract class PikkuWorkflowService implements WorkflowService {
       return stepState.result
     }
 
+    if (
+      stepState.status === 'failed' &&
+      stepState.error?.name === 'RPCNotFoundError'
+    ) {
+      const run = await this.getRun(runId)
+      if (
+        run?.status === 'suspended' &&
+        run.error?.code === 'RPC_NOT_FOUND' &&
+        stepState.rpcName === rpcName
+      ) {
+        stepState = await this.nextAttempt(
+          stepState.stepId,
+          'pending',
+          (stepState.retries ?? DEFAULT_STEP_RETRIES) + 1
+        )
+      }
+    }
     if (stepState.status === 'failed') {
       if (leaseAttemptsExhausted(stepState))
         throw failedStepError(stepState, stepName)
@@ -1537,7 +1564,10 @@ export abstract class PikkuWorkflowService implements WorkflowService {
       throw new WorkflowAsyncException(runId, stepName)
     }
 
-    const retries = resolvedStepOptions.retries ?? this.getConfig().retries
+    const retries =
+      stepState.retries ??
+      resolvedStepOptions.retries ??
+      this.getConfig().retries
     const retryDelay = resolvedStepOptions.retryDelay
 
     return runInlineRetryLoop(
@@ -1559,14 +1589,14 @@ export abstract class PikkuWorkflowService implements WorkflowService {
           internal?.graphNode
         )
       },
-      async (error) => {
-        if (error instanceof RPCNotFoundError) {
-          await this.setStepError(stepState.stepId, error)
-          await this.updateRunStatus(runId, 'suspended', undefined, {
-            message: `RPC '${rpcName}' not found. Deploy the missing function and resume.`,
-            code: 'RPC_NOT_FOUND',
-          })
-          throw error
+      async (error, attempt) => {
+        if (error instanceof RPCNotFoundError && error.rpcName === rpcName) {
+          await this.setStepError(attempt.stepId, error)
+          throw new WorkflowSuspendedException(
+            runId,
+            `RPC '${rpcName}' not found. Deploy the missing function and resume.`,
+            'RPC_NOT_FOUND'
+          )
         }
       },
       () => this.throwIfRunStopped(runId)

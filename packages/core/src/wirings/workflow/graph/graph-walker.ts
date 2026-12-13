@@ -1,16 +1,12 @@
 import type { PikkuWorkflowService } from '../pikku-workflow-service.js'
 import type { PikkuRPC } from '../../rpc/rpc-types.js'
-import { RPCNotFoundError } from '../../rpc/rpc-runner.js'
 import type {
   WorkflowRun,
   WorkflowRunWire,
   WorkflowRuntimeMeta,
   WorkflowStatus,
 } from '../workflow.types.js'
-import {
-  WorkflowAsyncException,
-  WorkflowSuspendedException,
-} from '../workflow-errors.js'
+import { WorkflowAsyncException } from '../workflow-errors.js'
 import {
   isControlFlow,
   mostSignificantError,
@@ -242,15 +238,7 @@ export const walkGraph = async (
         return
       }
       const error = outcome.reason
-      if (error instanceof RPCNotFoundError) {
-        interruptions.push(
-          new WorkflowSuspendedException(
-            runId,
-            `RPC '${nodes[fire.logical]?.rpcName}' not found. Deploy the missing function and resume.`,
-            'RPC_NOT_FOUND'
-          )
-        )
-      } else if (!isControlFlow(error)) {
+      if (!isControlFlow(error)) {
         instance.status = 'failed'
         failures.set(fire.instanceKey, error)
       } else {

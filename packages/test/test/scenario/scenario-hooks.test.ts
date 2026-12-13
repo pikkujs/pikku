@@ -262,3 +262,41 @@ describe('a scenario step with a target that is not a string', () => {
     assert.match(error.message, /must be a string\. Received: number/)
   })
 })
+
+describe('scenario.do target diagnostics', () => {
+  beforeEach(() => resetPikkuState())
+
+  test('a registered scenario step points to the scenario step methods', async () => {
+    pikkuState(null, 'function', 'meta').findsMainStage = {
+      pikkuFuncId: 'findsMainStage',
+      scenarioStep: true,
+    } as any
+    const { error } = await runScenario('wrongMethod', {
+      func: async (_services, _data, { scenario }) =>
+        scenario.do(
+          'Find stage',
+          'findsMainStage',
+          {},
+          { virtualUser: virtualUsers.admin }
+        ),
+    })
+    assert.match(
+      error?.message,
+      /scenario\.do.*RPC.*findsMainStage.*scenario step.*scenario\.given.*scenario\.when.*scenario\.then/
+    )
+  })
+
+  test('an ordinary RPC still reaches its virtual user', async () => {
+    const { error, run } = await runScenario('ordinaryRpc', {
+      func: async (_services, _data, { scenario }) =>
+        scenario.do(
+          'Find stage',
+          'fetchStage',
+          {},
+          { virtualUser: virtualUsers.admin }
+        ),
+    })
+    assert.equal(error, undefined)
+    assert.equal(run.status, 'completed')
+  })
+})

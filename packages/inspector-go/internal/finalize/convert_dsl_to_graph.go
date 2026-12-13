@@ -357,7 +357,7 @@ func convertStepToNodeInner(step *Object, index int, steps []*Object, prefix str
 		return []*Object{Obj("nodeId", nodeId, "flow", "fail", "errorName", step.Get("errorName"), "messageExpr", step.Get("messageExpr"))}
 
 	case "cancel":
-		return []*Object{Obj("nodeId", nodeId, "flow", "cancel", "reason", step.Get("reason"))}
+		return []*Object{Obj("nodeId", nodeId, "flow", "cancel", "reason", step.Get("reason"), "cancelArgs", step.Get("cancelArgs"))}
 
 	case "set":
 		return []*Object{Obj("nodeId", nodeId, "flow", "set", "variable", step.Get("variable"),

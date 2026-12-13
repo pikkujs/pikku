@@ -426,6 +426,8 @@ export interface SleepStepMeta {
 export interface CancelStepMeta {
   /** Cancel step */
   type: 'cancel'
+  /** Constructor arguments as compiled expressions, in source order. */
+  cancelArgs?: unknown[]
   /** Optional cancellation reason */
   reason?: string
 }

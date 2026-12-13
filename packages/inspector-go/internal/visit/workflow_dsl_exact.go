@@ -93,12 +93,12 @@ var objectPrototypeMembers = map[string]bool{
 	"toLocaleString": true, "toString": true, "valueOf": true,
 }
 
-// builtinPrototypeMembers are the members an array, a string, a number or a
+// builtinPrototypeMembers are the members a function, an array, a string, a number or a
 // boolean inherits from its prototype, except length.
 var builtinPrototypeMembers = map[string]bool{}
 
 func init() {
-	for _, n := range []string{"anchor", "at", "big", "blink", "bold", "charAt", "charCodeAt", "codePointAt", "concat", "copyWithin",
+	for _, n := range []string{"apply", "bind", "call", "anchor", "at", "big", "blink", "bold", "charAt", "charCodeAt", "codePointAt", "concat", "copyWithin",
 		"endsWith", "entries", "every", "fill", "filter", "find", "findIndex", "findLast", "findLastIndex", "fixed", "flat", "flatMap",
 		"fontcolor", "fontsize", "forEach", "includes", "indexOf", "isWellFormed", "italics", "join", "keys", "lastIndexOf", "link",
 		"localeCompare", "map", "match", "matchAll", "normalize", "padEnd", "padStart", "pop", "push", "reduce", "reduceRight", "repeat",
@@ -111,7 +111,7 @@ func init() {
 }
 
 // builtinInterfaces declare the prototypes of the values a workflow holds.
-var builtinInterfaces = map[string]bool{"Object": true, "Array": true, "ReadonlyArray": true, "String": true, "Number": true, "Boolean": true}
+var builtinInterfaces = map[string]bool{"Function": true, "CallableFunction": true, "NewableFunction": true, "Object": true, "Array": true, "ReadonlyArray": true, "String": true, "Number": true, "Boolean": true}
 
 // validateBuiltinMemberReads refuses a read, not a call, of a member a value
 // inherits from its prototype: the graph reads only a value's own fields, so
@@ -131,7 +131,7 @@ func (c *dslCtx) validateBuiltinMemberReads(body *ast.Node) {
 				refuse(n, name)
 			}
 		case ast.IsElementAccessExpression(n) && !isCallee(n):
-			if key, ok := c.exactString(n.AsElementAccessExpression().ArgumentExpression); ok &&
+			if key, ok := c.resolveString(n.AsElementAccessExpression().ArgumentExpression); ok &&
 				c.readsInheritedMember(c.s.Checker.GetTypeAtLocation(n.Expression()), key) {
 				refuse(n, key)
 			}

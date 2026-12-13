@@ -436,6 +436,7 @@ function convertStepToNode(
         nodeId,
         flow: 'cancel',
         reason: step.reason,
+        ...(step.cancelArgs && { cancelArgs: step.cancelArgs }),
       }
       return [node]
     }

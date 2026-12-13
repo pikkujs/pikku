@@ -29,7 +29,7 @@ export const runInlineRetryLoop = async (
   retries: number,
   retryDelay: WorkflowStepOptions['retryDelay'],
   doWork: (currentStepState: StepState) => Promise<any>,
-  onError?: (error: any) => Promise<void>,
+  onError?: (error: unknown, attempt: StepState) => Promise<void>,
   beforeAttempt?: () => Promise<void>
 ): Promise<any> => {
   let currentStepState = await takeBackFailedStep(store, stepState)
@@ -40,7 +40,7 @@ export const runInlineRetryLoop = async (
       await store.setStepRunning(currentStepState.stepId)
       result = await doWork(currentStepState)
     } catch (error: any) {
-      if (onError) await onError(error)
+      if (onError) await onError(error, currentStepState)
 
       await store.setStepError(currentStepState.stepId, error)
 

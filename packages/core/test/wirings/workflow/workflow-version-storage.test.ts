@@ -47,6 +47,40 @@ const createRun = (service: InMemoryWorkflowService, graphHash: string) =>
   service.createRun('flow', {}, false, graphHash, { type: 'test' })
 
 describe('workflow version storage', () => {
+  test('a snapshot is independent of deployed metadata and readers', async () => {
+    const { service, meta } = setup()
+    meta.flow = structuredClone(v1)
+    await createRun(service, 'hash-1')
+    meta.flow!.graphHash = 'hash-2'
+    const first = await service.getWorkflowVersion('flow', 'hash-1')
+    assert.equal(first?.graph.graphHash, 'hash-1')
+    first!.graph.nodes.a.rpcName = 'changed'
+    assert.equal(
+      (await service.getWorkflowVersion('flow', 'hash-1'))?.graph.nodes.a
+        .rpcName,
+      'doA'
+    )
+  })
+
+  test('a queued graph node still receives its original graph wire after a deploy', async () => {
+    const { service, meta } = setup()
+    const runId = await createRun(service, 'hash-1')
+    await service.insertStepState(runId, 'a', 'doA', {})
+    meta.flow = { ...v2, source: 'dsl' }
+    service.resumeWorkflow = async () => {}
+    let nodeId: string | undefined
+    await service.executeWorkflowStep(runId, 'a', 'doA', {}, {
+      rpcWithWire: async (
+        _rpc: string,
+        _data: unknown,
+        wire: { graph?: { nodeId: string } }
+      ) => {
+        nodeId = wire.graph?.nodeId
+      },
+    } as never)
+    assert.equal(nodeId, 'a')
+  })
+
   test('creating a run stores the graph it started on', async () => {
     const { service } = setup()
     await createRun(service, 'hash-1')

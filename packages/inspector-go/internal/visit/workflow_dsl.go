@@ -30,6 +30,7 @@ type dslContextVar struct {
 }
 
 type dslCtx struct {
+	consumed       map[*ast.Node]bool
 	s              *Context
 	outputVars     map[string]bool
 	inputParamName *string // nil: no input parameter is declared
@@ -266,6 +267,7 @@ func (c *dslCtx) child(itemVar string) *dslCtx {
 }
 
 func (c *dslCtx) stringLiteral(n *ast.Node) (string, error) {
+	c.consumed[specStrip(n)] = true
 	v, err := c.s.extractStringLiteral(n)
 	if err != nil {
 		return "", fmt.Errorf("%s", errStringLiteralMessage)
@@ -278,6 +280,14 @@ func (c *dslCtx) stringLiteral(n *ast.Node) (string, error) {
 // concatenation or a let as text, which a graph field taken as it is would
 // hold instead of the value the body computes.
 func (c *dslCtx) exactString(n *ast.Node) (string, bool) {
+	v, ok := c.resolveString(n)
+	if ok {
+		c.consumed[specStrip(n)] = true
+	}
+	return v, ok
+}
+
+func (c *dslCtx) resolveString(n *ast.Node) (string, bool) {
 	n = specStrip(n)
 	switch {
 	case n == nil:
@@ -285,7 +295,7 @@ func (c *dslCtx) exactString(n *ast.Node) (string, bool) {
 		return n.Text(), true
 	case ast.IsIdentifier(n):
 		if decl := c.declOf(n); decl != nil && ast.IsVariableDeclaration(decl) && isConstList(decl.Parent) && decl.Initializer() != nil {
-			return c.exactString(decl.Initializer())
+			return c.resolveString(decl.Initializer())
 		}
 	}
 	return "", false
@@ -295,11 +305,13 @@ func (c *dslCtx) exactString(n *ast.Node) (string, bool) {
 // literal, or a const whose initializer is one.
 func (c *dslCtx) exactNumber(n *ast.Node) (float64, bool) {
 	n = specStrip(n)
+	c.consumed[n] = true
 	switch {
 	case n == nil:
 	case ast.IsNumericLiteral(n):
 		return jsNumber(n.Text()), true
 	case ast.IsPrefixUnaryExpression(n) && n.AsPrefixUnaryExpression().Operator == ast.KindMinusToken && ast.IsNumericLiteral(specStrip(n.AsPrefixUnaryExpression().Operand)):
+		c.consumed[specStrip(n.AsPrefixUnaryExpression().Operand)] = true
 		return -jsNumber(specStrip(n.AsPrefixUnaryExpression().Operand).Text()), true
 	case ast.IsIdentifier(n):
 		if decl := c.declOf(n); decl != nil && ast.IsVariableDeclaration(decl) && isConstList(decl.Parent) && decl.Initializer() != nil {
@@ -385,6 +397,7 @@ func (s *Context) extractDSLWorkflow(funcNode *ast.Node, scenario bool) (res dsl
 	}
 	var errs []dslValidationError
 	ctx := &dslCtx{
+		consumed:       map[*ast.Node]bool{},
 		s:              s,
 		outputVars:     map[string]bool{},
 		inputParamName: inputParamName,
@@ -426,6 +439,11 @@ func (s *Context) extractDSLWorkflow(funcNode *ast.Node, scenario bool) (res dsl
 	}
 	if errs = append(errs, spec...); len(errs) > 0 {
 		return dslResult{reason: formatValidationErrors(errs)}
+	}
+	if n := ctx.unconsumedSource(); n != nil {
+		line, column := lineAndCharacter(n)
+		message := fmt.Sprintf("The graph has no translation for `%s` at line %d, column %d. Remove the unsupported syntax or move it into a step function.", specText(n), line+1, column+1)
+		return dslResult{reason: formatValidationErrors([]dslValidationError{{message: message}})}
 	}
 	res = dslResult{ok: true, steps: steps, context: jsUndefined, asserts: jsUndefined}
 	if ctx.contextVars.Len() > 0 {
@@ -513,6 +531,7 @@ func (c *dslCtx) extractCheckedAll(stmt *ast.Node) []*jsObj {
 }
 
 func (c *dslCtx) extractStep(stmt *ast.Node) *jsObj {
+	c.consumed[stmt] = true
 	switch {
 	case ast.IsVariableStatement(stmt):
 		return c.extractVariableDeclaration(stmt)
@@ -540,7 +559,9 @@ func (c *dslCtx) extractStep(stmt *ast.Node) *jsObj {
 	case ast.IsReturnStatement(stmt):
 		return c.extractReturn(stmt)
 	case ast.IsThrowStatement(stmt):
-		if st := extractThrowCancel(stmt); st != nil || !c.strict {
+		expr := specStrip(stmt.Expression())
+		c.consumed[expr] = true
+		if st := c.extractThrowCancel(stmt); st != nil || !c.strict {
 			return st
 		}
 		return c.extractFail(stmt)
@@ -568,6 +589,7 @@ func (c *dslCtx) extractVariableDeclaration(stmt *ast.Node) *jsObj {
 	}
 	decl := decls[0]
 	if c.scenario && c.isVirtualUserName(decl) {
+		c.consumePath(decl.Initializer())
 		// A name for a virtual user: `{ virtualUser: x }` resolves it to its id.
 		*c.declared++
 		return nil
@@ -590,6 +612,7 @@ func (c *dslCtx) extractVariableDeclaration(stmt *ast.Node) *jsObj {
 		c.stateVars[varName] = true
 		return newObj("type", "set", "variable", varName, "value", lit, "expr", c.exprTree(init))
 	} else if ok {
+		c.consumeLiteral(init)
 		t := c.s.Checker.GetTypeAtLocation(decl)
 		c.contextVars.Set(varName, dslContextVar{typ: c.s.inferSimpleType(t), def: lit})
 		c.stateVars[varName] = true
@@ -727,6 +750,7 @@ func (c *dslCtx) extractDestructuredDeclaration(decl *ast.Node) *jsObj {
 		c.addError("The destructuring '" + text + "' reads the input parameter '" + init.Text() + "', which this workflow also assigns to. A destructured name reads the field wherever it is used, so it would not follow the new value. Destructure the value you assign instead (`const { a } = await workflow.do(...)`), or stop reassigning '" + init.Text() + "'.")
 		return nil
 	case init != nil && ast.IsIdentifier(init) && c.isInputParamNode(init):
+		c.consumed[init] = true
 		return c.bindPattern(decl, decl.Name(), dslAlias{root: exprKindData}, init.Text())
 	case call != nil && (isWorkflowDoCall(call) || isScenarioStepCall(call)):
 		if !c.checkPattern(decl, decl.Name()) {
@@ -1023,6 +1047,8 @@ func (c *dslCtx) extractExpressionStatement(stmt *ast.Node) *jsObj {
 			return nil
 		}
 		if ast.IsIdentifier(be.Left) {
+			c.consumed[expr] = true
+			c.consumed[be.Left] = true
 			outputVar = c.keyOf(be.Left)
 			hasOutput = true
 			stateBound = c.isStateBound(outputVar)
@@ -1123,6 +1149,7 @@ func errMessage(err error) string { return err.Error() }
 
 // extractRpcStep: outputVar is a string or jsUndefined.
 func (c *dslCtx) extractRpcStep(call *ast.Node, outputVar any) *jsObj {
+	c.consumed[call] = true
 	args := call.Arguments()
 	if len(args) < 2 {
 		return nil
@@ -1204,6 +1231,7 @@ var waitForOptionKeys = map[string]bool{"check": true, "input": true, "until": t
 // extractWaitForStep reads a workflow.waitFor call. A malformed call is
 // reported by validateDslSpec, so it yields no step and no error of its own.
 func (c *dslCtx) extractWaitForStep(call *ast.Node, outputVar any) *jsObj {
+	c.consumed[call] = true
 	args := call.Arguments()
 	if len(args) != 2 || !ast.IsObjectLiteralExpression(args[1]) {
 		return nil
@@ -1214,6 +1242,7 @@ func (c *dslCtx) extractWaitForStep(call *ast.Node, outputVar any) *jsObj {
 		return nil
 	}
 	c.claimStepName(call, stepName)
+	c.consumed[args[1]] = true
 	var checkRpc string
 	var inputExpr, untilExpr, everyExpr, timeoutExpr any = jsUndefined, jsUndefined, jsUndefined, jsUndefined
 	seen := map[string]bool{}
@@ -1263,6 +1292,7 @@ func (c *dslCtx) extractWaitForStep(call *ast.Node, outputVar any) *jsObj {
 }
 
 func (c *dslCtx) extractScenarioStep(call *ast.Node, outputVar any) *jsObj {
+	c.consumed[call] = true
 	phase := scenarioStepPhase(call)
 	if phase == "" {
 		return nil
@@ -1340,6 +1370,7 @@ func extractNumberLiteral(n *ast.Node) (float64, bool) {
 // them as fixed values, so in a workflow body each one must be fixed when it
 // compiles; a scenario's wire call carries its options as an expression.
 func (c *dslCtx) extractStepOptions(obj *ast.Node) any {
+	c.consumed[obj] = true
 	options := newObj()
 	checked := c.strict && !c.scenario
 	refuse := func(p *ast.Node, why string) {
@@ -1384,6 +1415,7 @@ func (c *dslCtx) extractStepOptions(obj *ast.Node) any {
 			}
 		case "compensate":
 			if specStrip(init).Kind == ast.KindFalseKeyword {
+				c.consumed[specStrip(init)] = true
 				options.Set("compensate", false)
 			} else {
 				c.addError("compensate on a call site can only be `false`: a step's compensation is declared on the function itself.")
@@ -1408,6 +1440,7 @@ func (c *dslCtx) extractStepOptions(obj *ast.Node) any {
 }
 
 func (c *dslCtx) extractSleepStep(call *ast.Node) *jsObj {
+	c.consumed[call] = true
 	args := call.Arguments()
 	if len(args) < 2 {
 		return nil
@@ -1420,6 +1453,7 @@ func (c *dslCtx) extractSleepStep(call *ast.Node) *jsObj {
 	c.claimStepName(call, stepName)
 	var duration any
 	if v, ok := extractNumberLiteral(args[1]); ok {
+		c.consumed[args[1]] = true
 		duration = v
 	} else if v, ok := c.exactString(args[1]); ok {
 		duration = v
@@ -1430,6 +1464,7 @@ func (c *dslCtx) extractSleepStep(call *ast.Node) *jsObj {
 }
 
 func (c *dslCtx) extractSuspendStep(call *ast.Node) *jsObj {
+	c.consumed[call] = true
 	args := call.Arguments()
 	if len(args) < 1 {
 		return nil
@@ -1443,6 +1478,7 @@ func (c *dslCtx) extractSuspendStep(call *ast.Node) *jsObj {
 }
 
 func (c *dslCtx) extractMilestoneStep(call *ast.Node) *jsObj {
+	c.consumed[call] = true
 	args := call.Arguments()
 	if len(args) < 1 {
 		return nil
@@ -1463,6 +1499,7 @@ var approvalOptionKeys = map[string]bool{
 // `schema` must be an exported module-level const, which the compiled workflow
 // refers to by `schemaKey` and generated code imports as `schemaImport`.
 func (c *dslCtx) extractApprovalStep(call *ast.Node, outputVar string) *jsObj {
+	c.consumed[call] = true
 	args := call.Arguments()
 	if len(args) < 1 {
 		return nil
@@ -1480,6 +1517,7 @@ func (c *dslCtx) extractApprovalStep(call *ast.Node, outputVar string) *jsObj {
 		step.Set("outputVar", outputVar)
 	}
 	if len(args) > 1 && ast.IsObjectLiteralExpression(args[1]) {
+		c.consumed[args[1]] = true
 		for _, p := range args[1].Properties() {
 			if ast.IsShorthandPropertyAssignment(p) && p.Name().Text() == "schema" {
 				hasSchema = true
@@ -1554,6 +1592,7 @@ func (c *dslCtx) extractApprovalStep(call *ast.Node, outputVar string) *jsObj {
 // approvalSchema records where the schema value lives: the module-level const
 // it names, exported, so generated code can import it.
 func (c *dslCtx) approvalSchema(step *jsObj, expr *ast.Node) {
+	c.consumePath(expr)
 	key, file, name, ok := c.resolveApprovalSchema(expr)
 	if !ok {
 		if c.strict {
@@ -1614,11 +1653,24 @@ func (c *dslCtx) resolveApprovalSchema(expr *ast.Node) (key, file, name string, 
 	return key, file, name, true
 }
 
-func extractThrowCancel(stmt *ast.Node) *jsObj {
+func (c *dslCtx) extractThrowCancel(stmt *ast.Node) *jsObj {
 	if !isThrowCancelException(stmt) {
 		return nil
 	}
-	return newObj("type", "cancel", "reason", extractCancelReason(stmt))
+	expr := stmt.Expression()
+	var args []*ast.Node
+	if ast.IsNewExpression(expr) {
+		if list := expr.AsNewExpression().Arguments; list != nil {
+			args = list.Nodes
+		}
+	} else {
+		args = expr.Arguments()
+	}
+	trees := []any{}
+	for _, a := range args[:min(len(args), 2)] {
+		trees = append(trees, c.exprTree(a))
+	}
+	return newObj("type", "cancel", "cancelArgs", trees)
 }
 
 func parseCondition(expr *ast.Node) *jsObj {
@@ -1641,6 +1693,7 @@ func (c *dslCtx) extractBranch(stmt *ast.Node) *jsObj {
 	branches := []*jsObj{}
 	var elseSteps any = jsUndefined
 	for current := stmt; current != nil; {
+		c.consumed[current] = true
 		is := current.AsIfStatement()
 		cond := parseCondition(is.Expression)
 		condExpr := c.exprTree(is.Expression)
@@ -1825,6 +1878,7 @@ func callOf(expr *ast.Node) *ast.Node {
 // extractFanoutBodyStep appends the step a workflow call statement makes and
 // reports whether stmt was one.
 func (c *dslCtx) extractFanoutBodyStep(stmt *ast.Node, body *[]*jsObj) bool {
+	c.consumed[stmt] = true
 	if ast.IsVariableStatement(stmt) {
 		_, decls := declarations(stmt)
 		if len(decls) != 1 {
@@ -1915,6 +1969,7 @@ func (c *dslCtx) extractLoopBodyStatement(stmt *ast.Node, body *[]*jsObj) {
 }
 
 func (c *dslCtx) extractParallelFanout(call *ast.Node) *jsObj {
+	c.consumed[call] = true
 	step, why := c.matchParallelFanout(call)
 	if step == nil && c.strict && why != "" {
 		c.addError("The parallel fanout '" + utf16Prefix(tsutil.NodeText(call), 60) + "' could not be expressed in a DSL workflow, " +
@@ -1937,7 +1992,18 @@ func (c *dslCtx) matchParallelFanout(call *ast.Node) (*jsObj, string) {
 		return nil, "the map callback must be an inline arrow function."
 	}
 	mapFn := margs[0]
+	c.consumed[mapCall] = true
+	c.consumed[mapFn] = true
+	mapFn.ForEachChild(func(n *ast.Node) bool {
+		if n.Kind == ast.KindAsyncKeyword {
+			c.consumed[n] = true
+		}
+		return false
+	})
 	params := mapFn.Parameters()
+	if len(params) > 2 {
+		return nil, "the map callback can only bind the item and its index."
+	}
 	if len(params) == 0 || !ast.IsIdentifier(params[0].Name()) {
 		return nil, "the map callback must take the item as a plain identifier parameter (no destructuring)."
 	}
@@ -1966,6 +2032,7 @@ func (c *dslCtx) matchParallelFanout(call *ast.Node) (*jsObj, string) {
 		bad := false
 		returned := false
 		for _, stmt := range fb.Statements() {
+			c.consumed[stmt] = true
 			if !c.strict {
 				child.extractFanoutBodyStep(stmt, &body)
 				continue
@@ -2166,6 +2233,7 @@ func (c *dslCtx) extractFanoutArms(stmt *ast.Node) (*jsObj, any, bool) {
 	branches := []*jsObj{}
 	var elseSteps any = jsUndefined
 	for current := stmt; current != nil; {
+		c.consumed[current] = true
 		is := current.AsIfStatement()
 		steps, ok := armOf([]*ast.Node{is.ThenStatement}, false)
 		if !ok || len(steps) == 0 {
@@ -2190,10 +2258,12 @@ func (c *dslCtx) extractFanoutArms(stmt *ast.Node) (*jsObj, any, bool) {
 }
 
 func (c *dslCtx) extractParallelGroup(call *ast.Node) *jsObj {
+	c.consumed[call] = true
 	args := call.Arguments()
 	if len(args) == 0 || !ast.IsArrayLiteralExpression(args[0]) {
 		return nil
 	}
+	c.consumed[args[0]] = true
 	children := []*jsObj{}
 	for _, el := range args[0].Elements() {
 		errsBefore := len(*c.errors)
@@ -2253,6 +2323,7 @@ func (c *dslCtx) sleepTimeBetween(stmt *ast.Node) (string, bool) {
 		return "", false
 	}
 	if v, ok := extractNumberLiteral(args[1]); ok {
+		c.consumed[args[1]] = true
 		return string(jsjson.MustMarshal(v)) + "ms", true
 	}
 	return c.exactString(args[1])

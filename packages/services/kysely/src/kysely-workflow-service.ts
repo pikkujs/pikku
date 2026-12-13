@@ -472,7 +472,8 @@ export class KyselyWorkflowService extends PikkuWorkflowService {
 
   protected async createRetryAttemptImpl(
     stepId: string,
-    status: 'pending' | 'running'
+    status: 'pending' | 'running',
+    retryBudget?: number
   ): Promise<StepState> {
     // Read before writing: the new attempt number comes from the history this
     // step already has, and the row it reads is the one returned below.
@@ -487,6 +488,7 @@ export class KyselyWorkflowService extends PikkuWorkflowService {
       .updateTable('workflowStep')
       .set({
         status,
+        ...(retryBudget === undefined ? {} : { retries: retryBudget }),
         result: null,
         error: null,
         childRunId: null,

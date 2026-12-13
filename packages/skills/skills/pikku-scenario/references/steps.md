@@ -16,7 +16,7 @@ Browser bindings have their own file: **`references/browser.md`**.
 
 ## What a step is
 
-`scenario.do` can only name an RPC. A **step** is a named, typed unit of scenario behaviour whose body is an ordinary pikku function — so it can call several RPCs as its virtual user, assert, or drive a browser.
+`scenario.do` can only name an RPC. If the runner reports that the target is a registered scenario step, keep the same target and call `scenario.given`, `scenario.when` or `scenario.then` for the intended phase. A **step** is a named, typed unit of scenario behaviour whose body is an ordinary pikku function — so it can call several RPCs as its virtual user, assert, or drive a browser.
 
 ```typescript
 import { pikkuScenarioStep } from '#pikku/scenarios'

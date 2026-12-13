@@ -162,6 +162,12 @@ const validateGraph = (workflow: CompiledWorkflow): Nodes => {
     for (const field of TREE_FIELDS) {
       if (node[field] !== undefined) validateExpression(node[field])
     }
+    if (node.flow === 'cancel' && node.cancelArgs !== undefined) {
+      if (!Array.isArray(node.cancelArgs) || node.cancelArgs.length > 2) {
+        throw new Error('Invalid workflow cancellation arguments')
+      }
+      for (const arg of node.cancelArgs) validateExpression(arg)
+    }
     for (const b of node.branches ?? []) validateExpression(b.conditionExpr)
     for (const a of node.after ?? []) validateExpression(a.expr)
     if (node.untilExpr !== undefined) validateLambda(node.untilExpr)
@@ -392,8 +398,12 @@ export const runCompiledWorkflow = async (
         throw new Returned(
           node.outputExpr !== undefined ? ev(node.outputExpr, item) : undefined
         )
-      case 'cancel':
-        throw new WorkflowCancelledException(wire.runId, node.reason)
+      case 'cancel': {
+        const [runId, reason] = node.cancelArgs
+          ? node.cancelArgs.map((arg: unknown) => ev(arg, item))
+          : [wire.runId, node.reason]
+        throw new WorkflowCancelledException(runId, reason)
+      }
       case 'fail': {
         const message =
           node.messageExpr !== undefined

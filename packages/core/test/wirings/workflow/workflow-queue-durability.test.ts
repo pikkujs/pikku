@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 
 import { InMemoryWorkflowService } from '../../../src/wirings/workflow/in-memory-workflow-service.js'
 import { QueuedWorkflowHarness } from '../../support/queued-workflow-harness.js'
+import { RPCNotFoundError } from '../../../src/wirings/rpc/rpc-runner.js'
 
 let h: QueuedWorkflowHarness
 
@@ -181,3 +182,62 @@ describe('cancelling while a step is queued', () => {
     assert.deepEqual(h.log, ['do:reserve', 'undo:reserve'])
   })
 })
+
+for (const queued of [true, false]) {
+  test(`a missing nested RPC does not re-run the outer step (queued=${queued})`, async () => {
+    h.register('charge@v1', {
+      queued,
+      forward: () => {
+        throw new RPCNotFoundError('receipt@v1')
+      },
+    })
+    h.defineDsl('checkout', (w) =>
+      w.do('Charge', 'charge@v1', {}, { retries: 0 })
+    )
+    const id = await h.start('checkout')
+    assert.equal((await h.run(id)).status, 'failed')
+    assert.deepEqual(h.log, ['do:charge@v1'])
+  })
+
+  test(`restoring a missing RPC preserves a business retry (queued=${queued})`, async () => {
+    let calls = 0
+    h.register('charge@v1', {
+      queued,
+      forward: () => {
+        if (++calls === 1) throw new RPCNotFoundError('charge@v1')
+        if (calls === 2) throw new Error('transient')
+        return 'paid'
+      },
+    })
+    h.defineDsl('checkout', (w) =>
+      w.do('Charge', 'charge@v1', {}, { retries: 1 })
+    )
+    const id = await h.start('checkout')
+    await h.ws.resumeWorkflow(id)
+    await h.pump()
+    assert.equal((await h.run(id)).output, 'paid')
+    assert.equal(calls, 3)
+  })
+
+  test(`restore missing pinned RPC with zero retries (queued=${queued})`, async () => {
+    h.register('prepare', h.ok())
+    h.register('charge@v1', {
+      queued,
+      forward: () => {
+        throw new RPCNotFoundError('charge@v1')
+      },
+    })
+    h.defineDsl('checkout', async (w) => {
+      await w.do('Prepare', 'prepare', {})
+      return w.do('Charge', 'charge@v1', {}, { retries: 0 })
+    })
+    const id = await h.start('checkout')
+    assert.equal((await h.run(id)).status, 'suspended')
+    assert.equal((await h.run(id)).error?.code, 'RPC_NOT_FOUND')
+    h.register('charge@v1', { queued, ...h.ok('paid') })
+    await h.ws.resumeWorkflow(id)
+    await h.pump()
+    assert.equal((await h.run(id)).output, 'paid')
+    assert.deepEqual(h.log, ['do:prepare', 'do:charge@v1', 'do:charge@v1'])
+  })
+}

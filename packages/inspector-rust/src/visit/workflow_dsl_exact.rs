@@ -26,10 +26,10 @@ const OBJECT_PROTOTYPE_MEMBERS: &[&str] = &[
     "valueOf",
 ];
 
-/// The members an array, a string, a number or a boolean inherits from its
+/// The members a function, an array, a string, a number or a boolean inherits from its
 /// prototype, except length.
 const BUILTIN_PROTOTYPE_MEMBERS: &[&str] = &[
-    "anchor", "at", "big", "blink", "bold", "charAt", "charCodeAt", "codePointAt", "concat", "copyWithin", "endsWith", "entries",
+    "apply", "bind", "call", "anchor", "at", "big", "blink", "bold", "charAt", "charCodeAt", "codePointAt", "concat", "copyWithin", "endsWith", "entries",
     "every", "fill", "filter", "find", "findIndex", "findLast", "findLastIndex", "fixed", "flat", "flatMap", "fontcolor", "fontsize",
     "forEach", "includes", "indexOf", "isWellFormed", "italics", "join", "keys", "lastIndexOf", "link", "localeCompare", "map",
     "match", "matchAll", "normalize", "padEnd", "padStart", "pop", "push", "reduce", "reduceRight", "repeat", "replace", "replaceAll",
@@ -40,7 +40,7 @@ const BUILTIN_PROTOTYPE_MEMBERS: &[&str] = &[
 ];
 
 /// The interfaces that declare the prototypes of the values a workflow holds.
-const BUILTIN_INTERFACES: [&str; 6] = ["Object", "Array", "ReadonlyArray", "String", "Number", "Boolean"];
+const BUILTIN_INTERFACES: [&str; 9] = ["Function", "CallableFunction", "NewableFunction", "Object", "Array", "ReadonlyArray", "String", "Number", "Boolean"];
 
 /// The name of an object member written as an identifier, a string or a
 /// number; `None` for a computed key, which has no fixed name (Go `memberKey`).
@@ -154,7 +154,7 @@ impl Dsl<'_, '_> {
                     refuse(d, n, &name);
                 }
             } else if ast::is_element_access_expression(n) && !is_callee(n) {
-                if let Some(name) = d.exact_string(n.as_element_access_expression().argument_expression()) {
+                if let Some(name) = d.resolve_string(n.as_element_access_expression().argument_expression()) {
                     let t = d.s.checker.get_type_at_location(n.expression().unwrap());
                     if d.reads_inherited_member(t, &name) {
                         refuse(d, n, &name);
