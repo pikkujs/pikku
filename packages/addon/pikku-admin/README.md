@@ -91,9 +91,20 @@ plugin behind it is not installed.
 - **Users** (`admin:users:*`): `listUsers` (kind, last sign-in, two-step state,
   filters, counts), `getUser`, `revokeUserSession`, `unlockUserTwoFactor`,
   `resetUserTwoFactor`, `createUserApiKey`, `revokeUserApiKey`,
-  `createMachineUser`, `setMachineUserOwner`.
+  `createMachineUser`, `setMachineUserOwner`. Some of these also need a scopes
+  grant, because they show or hand out roles: `getUser` needs
+  `admin:scopes:read`, so does `listUsers` when it filters by role or asks
+  for roles (`includeRoles`), and
+  `createMachineUser` with `roles` needs `admin:scopes:manage`.
 - **Sign-in** (`admin:signin:*`): `getSignInSetup`, `setSignInPolicy` (who must
   use two-step, kept in the `PIKKU_SIGN_IN_POLICY` variable).
+  `setSignInPolicy` only stores the policy; it does not enforce it. Enforcing
+  it takes two more pieces: the `pikkuTwoFactorPolicy()` better-auth plugin from
+  `@pikku/better-auth`, which reads the policy and adds
+  `twoFactorSetupRequired: true` to the sign-in response of a person who must
+  set up two-step but has not; and the app acting on that flag (typically
+  sending them to the setup page). The sign-in itself still succeeds: the
+  plugin never blocks it.
 - **Organizations** (`admin:orgs:read` / `admin:orgs:manage`):
   `listOrganizations`, `getOrganization`, `createOrganization`,
   `deleteOrganization`, `addOrganizationMember`, `setOrganizationMemberRole`,
@@ -101,7 +112,7 @@ plugin behind it is not installed.
   `resendInvitation`, `setOrganizationMemberLimit`, `createTeam`, `getTeam`,
   `deleteTeam`, `addTeamMember`, `removeTeamMember`. Organization deletion,
   member and team changes are made directly in the database, not through the
-  plugin's endpoints, so most of the plugin's `organizationHooks` do not run for them. Those that need no signed-in person do run: `beforeAddMember` / `afterAddMember` (`addOrganizationMember`), `beforeRemoveMember` / `afterRemoveMember` (`removeOrganizationMember`) and `beforeDeleteTeam` / `afterDeleteTeam` (`deleteTeam`, with no `user`). Hooks that need the signed-in person are skipped: the organization delete hooks and the invitation hooks. A `membershipLimit` or `maximumMembersPerTeam` callback that needs the signed-in person makes adds and invites answer 501, rather than treating the limit as unknown.
+  plugin's endpoints, so most of the plugin's `organizationHooks` do not run for them. Those that need no signed-in person do run: `beforeAddMember` / `afterAddMember` (`addOrganizationMember`), `beforeRemoveMember` / `afterRemoveMember` (`removeOrganizationMember`) and `beforeDeleteTeam` / `afterDeleteTeam` (`deleteTeam`, with no `user`). Hooks that need the signed-in person are skipped: the organization delete hooks and the invitation hooks. A before-hook that throws refuses the change; an after-hook that throws is logged on better-auth's logger, and the change it follows stands. A `membershipLimit` callback that needs the signed-in person makes invites answer 501, and a `maximumMembersPerTeam` one does the same for team adds and team invites, rather than treating the limit as unknown; a direct add hands `membershipLimit` the person being added, as better-auth's own add endpoint does. Checks and writes for one organization run one at a time within a process, not across processes; see `@pikku/better-auth`'s knowledge note on organization admin concurrency.
 - **Apps** (`admin:apps:read` / `admin:apps:manage`): `listOAuthClients`,
   `rotateOAuthClientSecret`, `revokeOAuthClientTokens`,
   `setOAuthClientDisabled`, `setOAuthClientOwner`.

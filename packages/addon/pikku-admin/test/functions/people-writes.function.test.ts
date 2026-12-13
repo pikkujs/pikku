@@ -1,4 +1,5 @@
 import { strict as assert } from 'assert'
+import { pikkuState } from '@pikku/core/state'
 import { describe, test } from 'node:test'
 import { createMachineUser } from '../../src/functions/create-machine-user.function.js'
 import { createUserApiKey } from '../../src/functions/create-user-api-key.function.js'
@@ -380,6 +381,36 @@ describe('variableSet and the sign-in policy', () => {
       'admin:variables:write',
     ])
     assert.equal(stored.OTHER, 1)
+  })
+
+  test('an alias wired onto the policy variable is refused too', async () => {
+    const stored: Record<string, unknown> = {}
+    const variables = {
+      set: async (k: string, v: unknown) => void (stored[k] = v),
+    }
+    const instances = pikkuState(null, 'addons', 'packages')
+    instances.set('admin', {
+      package: '@pikku/addon-admin',
+      variableOverrides: { POLICY_ALIAS: 'PIKKU_SIGN_IN_POLICY' },
+    })
+    try {
+      await assert.rejects(
+        run(
+          variableSet,
+          { variables },
+          { variableId: 'POLICY_ALIAS', value: 'junk' },
+          ['admin:variables:write']
+        ),
+        (e: any) =>
+          name(e) === 'BadRequestError' && /setSignInPolicy/.test(e.message)
+      )
+      await run(variableSet, { variables }, { variableId: 'OTHER', value: 2 }, [
+        'admin:variables:write',
+      ])
+      assert.deepEqual(stored, { OTHER: 2 })
+    } finally {
+      instances.delete('admin')
+    }
   })
 })
 

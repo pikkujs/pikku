@@ -11,11 +11,14 @@ import { getAuthTables } from 'better-auth/db'
 export const realAuth = async ({
   teams,
   org = {},
+  extra = {},
 }: {
   teams: boolean
   org?: Record<string, any>
+  extra?: Record<string, any>
 }) => {
   const options: any = {
+    ...extra,
     secret: 'test-secret-0123456789-0123456789-0123',
     baseURL: 'http://localhost',
     emailAndPassword: { enabled: true },

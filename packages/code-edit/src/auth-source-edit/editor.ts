@@ -545,20 +545,23 @@ const importDecls = (source: string, code: boolean[]): ImportDecl[] => {
     const start = m.index + m[1].length
     const kw = source.indexOf('import', start)
     if (!code[kw]) continue
-    // Find the module specifier: the first string literal after `from` (or directly after `import`).
+    // Find the module specifier: a string literal directly after `import` (a
+    // bare side-effect import), else the first one after `from`. The bare form
+    // is tried first and the clause holds no quote or `;`, so one declaration
+    // never runs on into the next statement.
     const rest = source.slice(kw + 6)
     const spec =
-      /^\s*(?:type\s+)?([\s\S]*?)\s*\bfrom\s*(["'])([^"']+)\2|^\s*(["'])([^"']+)\4/.exec(
+      /^\s*(["'])([^"']+)\1|^\s*(?:type\s+)?([^"';]*?)\s*\bfrom\s*(["'])([^"']+)\4/.exec(
         rest
       )
     if (!spec) continue
     const specEnd = kw + 6 + spec[0].length
     let end = specEnd
     if (source[end] === ';') end++
-    const clause = spec[1] ?? ''
+    const clause = spec[3] ?? ''
     const typeOnly =
       /^\s*type\b/.test(rest) && /^\s*type\s+[{*A-Za-z]/.test(rest)
-    const decl: ImportDecl = { start, end, from: spec[3] ?? spec[5], typeOnly }
+    const decl: ImportDecl = { start, end, from: spec[2] ?? spec[5], typeOnly }
     const brace = clause.indexOf('{')
     if (brace !== -1 && !clause.includes('*')) {
       const clauseStart = kw + 6 + rest.indexOf(clause)

@@ -14,6 +14,9 @@ import { readOrganizationMemberLimit } from './organization-member-limit.js'
  * and member limits. Reads and writes go through better-auth's adapter with
  * the organization plugin's own table shapes; creating an organization goes
  * through the plugin's API, which also seeds its owner.
+ *
+ * What is and is not guaranteed under concurrency is in
+ * knowledge/decisions/organization-admin-checks-are-serialized-per-process.md.
  */
 
 const context = async (auth: AuthGetter) => {
@@ -70,6 +73,43 @@ const one = (ctx: any, model: string, field: string, value: string) =>
 const count = (ctx: any, model: string, where: any[]) =>
   ctx.adapter.count({ model, where })
 
+const PAGE = 1000
+
+/** Rows matching `where`, a page at a time, so no fixed cap decides anything. */
+async function* rowsOf(
+  ctx: any,
+  model: string,
+  where: any[],
+  sortBy: { field: string; direction: 'asc' | 'desc' } = {
+    field: 'id',
+    direction: 'asc',
+  }
+): AsyncGenerator<any> {
+  for (let offset = 0; ; offset += PAGE) {
+    const page: any[] = await ctx.adapter.findMany({
+      model,
+      where,
+      limit: PAGE,
+      offset,
+      sortBy,
+    })
+    yield* page
+    if (page.length < PAGE) return
+  }
+}
+
+const everyRow = async (ctx: any, model: string, where: any[]) => {
+  const rows: any[] = []
+  for await (const row of rowsOf(ctx, model, where)) rows.push(row)
+  return rows
+}
+
+const hasRole = (member: any, role: string) =>
+  String(member.role)
+    .split(',')
+    .map((r) => r.trim())
+    .includes(role)
+
 const requireOrganization = async (ctx: any, organizationId: string) => {
   const org = await one(ctx, 'organization', 'id', organizationId)
   if (!org) {
@@ -85,7 +125,7 @@ const BETTER_AUTH_MEMBER_LIMIT = 100
 export const effectiveMemberLimit = async (
   ctx: any,
   organization: any,
-  { enforce = false }: { enforce?: boolean } = {}
+  { enforce = false, user }: { enforce?: boolean; user?: unknown } = {}
 ): Promise<number> => {
   const own = readOrganizationMemberLimit(organization.metadata)
   if (own !== null) {
@@ -96,13 +136,17 @@ export const effectiveMemberLimit = async (
     return configured
   }
   if (typeof configured === 'function') {
-    // better-auth hands the host's callback the signed-in user; there is none
-    // here, so a callback that needs one cannot answer: report the plugin's
-    // default (or 100) rather than fail the whole listing.
+    // better-auth hands the host's callback a user: the one being added on a
+    // direct add (as its own add endpoint does), otherwise the signed-in one.
+    // A listing or an invitation has neither, so a callback that needs one
+    // cannot answer: report the plugin's default (or 100) for a listing.
     try {
-      const value = await configured(undefined, organization)
+      const value = await configured(user, organization)
       if (typeof value === 'number') return value
-    } catch {
+    } catch (error) {
+      if (enforce && user !== undefined) {
+        throw error
+      }
       if (enforce) {
         // Deciding whether someone may join needs the real limit: not
         // knowing it must not mean there is none.
@@ -155,28 +199,19 @@ const lastOwnerGuard = async (
   organizationId: string,
   member: any
 ) => {
-  if (
-    !String(member.role)
-      .split(',')
-      .map((r) => r.trim())
-      .includes(organizationOwnerRole(ctx))
-  ) {
+  const owner = organizationOwnerRole(ctx)
+  if (!hasRole(member, owner)) {
     return
   }
-  const members = await ctx.adapter.findMany({
-    model: 'member',
-    where: [{ field: 'organizationId', value: organizationId }],
-    limit: 10000,
-  })
-  const owners = members.filter((m: any) =>
-    String(m.role)
-      .split(',')
-      .map((r) => r.trim())
-      .includes(organizationOwnerRole(ctx))
-  )
-  if (owners.length <= 1) {
-    throw new ConflictError('An organization needs at least one owner')
+  // Roles are comma-joined, so owners cannot be counted by the adapter: read
+  // every member until a second owner turns up.
+  let owners = 0
+  for await (const row of rowsOf(ctx, 'member', [
+    { field: 'organizationId', value: organizationId },
+  ])) {
+    if (hasRole(row, owner) && ++owners > 1) return
   }
+  throw new ConflictError('An organization needs at least one owner')
 }
 
 const findMember = async (ctx: any, organizationId: string, userId: string) => {
@@ -204,19 +239,16 @@ export const setAuthOrganizationMemberRole = async (
 ): Promise<void> => {
   const ctx = await context(auth)
   assertRoles(ctx, role)
-  const member = await findMember(ctx, organizationId, userId)
-  if (
-    !role
-      .split(',')
-      .map((r) => r.trim())
-      .includes(organizationOwnerRole(ctx))
-  ) {
-    await lastOwnerGuard(ctx, organizationId, member)
-  }
-  await ctx.adapter.update({
-    model: 'member',
-    where: [{ field: 'id', value: member.id }],
-    update: { role },
+  await serially(`org:${organizationId}`, async () => {
+    const member = await findMember(ctx, organizationId, userId)
+    if (!hasRole({ role }, organizationOwnerRole(ctx))) {
+      await lastOwnerGuard(ctx, organizationId, member)
+    }
+    await ctx.adapter.update({
+      model: 'member',
+      where: [{ field: 'id', value: member.id }],
+      update: { role },
+    })
   })
 }
 
@@ -244,15 +276,30 @@ export const removeAuthOrganizationMember = async (
     user: await base.internalAdapter.findUserById(userId),
     organization: await requireOrganization(base, organizationId),
   }
+  // Hooks run outside the organization's queue: one that calls back into
+  // this organization would otherwise wait on itself.
   await runHook(base, 'beforeRemoveMember', hookData)
-  await inTransaction(base, async (ctx) => {
+  await serially(`org:${organizationId}`, async () => {
+    const current = await findMember(base, organizationId, userId)
+    await lastOwnerGuard(base, organizationId, current)
+    await removeMemberRows(base, organizationId, userId, current.id)
+  })
+  await runAfterHook(base, 'afterRemoveMember', hookData)
+}
+
+/** The member row goes last, so without a real transaction a retry finishes the job. */
+const removeMemberRows = (
+  base: any,
+  organizationId: string,
+  userId: string,
+  memberId: string
+) =>
+  inTransaction(base, async (ctx) => {
     // Teams are a table only when the plugin has them on.
     if (teamsOn(ctx)) {
-      const teams = await ctx.adapter.findMany({
-        model: 'team',
-        where: [{ field: 'organizationId', value: organizationId }],
-        limit: 10000,
-      })
+      const teams = await everyRow(ctx, 'team', [
+        { field: 'organizationId', value: organizationId },
+      ])
       for (const team of teams) {
         const removed = await count(ctx, 'teamMember', [
           { field: 'teamId', value: team.id },
@@ -272,11 +319,9 @@ export const removeAuthOrganizationMember = async (
     }
     await ctx.adapter.delete({
       model: 'member',
-      where: [{ field: 'id', value: member.id }],
+      where: [{ field: 'id', value: memberId }],
     })
   })
-  await runHook(base, 'afterRemoveMember', hookData)
-}
 
 const sendInvitationEmail = async (
   ctx: any,
@@ -329,107 +374,150 @@ export const inviteToAuthOrganization = async (
     role,
     teamId,
   }: { organizationId: string; email: string; role: string; teamId?: string }
-): Promise<{ invitationId: string; emailSent: boolean }> =>
-  serially(`org:${organizationId}`, async () => {
-    const ctx = await context(auth)
-    assertRoles(ctx, role)
-    if (teamId) {
-      requireTeams(ctx)
-    }
-    const organization = await requireOrganization(ctx, organizationId)
-    const normalized = email.trim().toLowerCase()
-    const members = await ctx.adapter.findMany({
-      model: 'member',
-      where: [{ field: 'organizationId', value: organizationId }],
-      limit: 10000,
-      sortBy: { field: 'createdAt', direction: 'asc' },
-    })
-    const limit = await effectiveMemberLimit(ctx, organization, {
-      enforce: true,
-    })
-    if (members.length >= limit) {
-      throw new ConflictError(
-        `${organization.name} is full: it already has ${members.length} of ${limit} members`
-      )
-    }
-    const existing = await ctx.internalAdapter.findUserByEmail(normalized)
-    if (existing && members.some((m: any) => m.userId === existing.user.id)) {
-      throw new ConflictError('That person is already a member')
-    }
-    const waiting = await count(ctx, 'invitation', [
-      { field: 'organizationId', value: organizationId },
-      { field: 'email', value: normalized },
-      { field: 'status', value: 'pending' },
-    ])
-    if (waiting) {
-      throw new ConflictError(
-        'An invitation to that address is already waiting'
-      )
-    }
-    if (teamId) {
-      const team = await one(ctx, 'team', 'id', teamId)
-      if (!team || team.organizationId !== organizationId) {
-        throw new BadRequestError('That team is not in this organization')
+): Promise<{ invitationId: string; emailSent: boolean }> => {
+  const ctx = await context(auth)
+  assertRoles(ctx, role)
+  if (teamId) {
+    requireTeams(ctx)
+  }
+  const { invitation, organization } = await serially(
+    `org:${organizationId}`,
+    async () => {
+      const organization = await requireOrganization(ctx, organizationId)
+      const normalized = email.trim().toLowerCase()
+      const members = await count(ctx, 'member', [
+        { field: 'organizationId', value: organizationId },
+      ])
+      const limit = await effectiveMemberLimit(ctx, organization, {
+        enforce: true,
+      })
+      if (members >= limit) {
+        throw new ConflictError(
+          `${organization.name} is full: it already has ${members} of ${limit} members`
+        )
       }
-      const maximum = await teamMaximum(ctx, teamId, organizationId)
+      const existing = await ctx.internalAdapter.findUserByEmail(normalized)
       if (
-        typeof maximum === 'number' &&
-        (await count(ctx, 'teamMember', [
-          { field: 'teamId', value: teamId },
-        ])) >= maximum
+        existing &&
+        (await count(ctx, 'member', [
+          { field: 'organizationId', value: organizationId },
+          { field: 'userId', value: existing.user.id },
+        ]))
       ) {
-        throw new ConflictError('That team is full')
+        throw new ConflictError('That person is already a member')
       }
-    }
-    const owner =
-      members.find((m: any) =>
-        String(m.role)
-          .split(',')
-          .map((r) => r.trim())
-          .includes(organizationOwnerRole(ctx))
-      ) ?? members[0]
-    if (!owner) {
-      throw new BadRequestError(
-        'The organization has no members to send the invitation from'
-      )
-    }
-    const hours = orgOptions(ctx).invitationExpiresIn
-    const expiresAt = new Date(Date.now() + (hours ?? 60 * 60 * 48) * 1000)
-    const invitation = await ctx.adapter.create({
-      model: 'invitation',
-      data: {
-        organizationId,
-        email: normalized,
-        role,
-        status: 'pending',
-        expiresAt,
-        createdAt: new Date(),
-        inviterId: owner.userId,
-        ...(teamId ? { teamId } : {}),
-      },
-    })
-    // Two invitations racing past the check above: only the oldest stays.
-    const waitingRows: any[] = await ctx.adapter.findMany({
-      model: 'invitation',
-      where: [
+      const waiting = await count(ctx, 'invitation', [
         { field: 'organizationId', value: organizationId },
         { field: 'email', value: normalized },
         { field: 'status', value: 'pending' },
-      ],
-      limit: 1000,
-    })
-    if (oldestFirst(waitingRows)[0]?.id !== invitation.id) {
-      await ctx.adapter.delete({
+      ])
+      if (waiting) {
+        throw new ConflictError(
+          'An invitation to that address is already waiting'
+        )
+      }
+      if (teamId) {
+        const team = await one(ctx, 'team', 'id', teamId)
+        if (!team || team.organizationId !== organizationId) {
+          throw new BadRequestError('That team is not in this organization')
+        }
+        const maximum = await teamMaximum(ctx, teamId, organizationId)
+        if (
+          typeof maximum === 'number' &&
+          (await count(ctx, 'teamMember', [
+            { field: 'teamId', value: teamId },
+          ])) >= maximum
+        ) {
+          throw new ConflictError('That team is full')
+        }
+      }
+      const inviter = await inviterOf(ctx, organizationId)
+      if (!inviter) {
+        throw new BadRequestError(
+          'The organization has no members to send the invitation from'
+        )
+      }
+      const hours = orgOptions(ctx).invitationExpiresIn
+      const expiresAt = new Date(Date.now() + (hours ?? 60 * 60 * 48) * 1000)
+      const invitation = await ctx.adapter.create({
         model: 'invitation',
-        where: [{ field: 'id', value: invitation.id }],
+        data: {
+          organizationId,
+          email: normalized,
+          role,
+          status: 'pending',
+          expiresAt,
+          createdAt: new Date(),
+          inviterId: inviter.userId,
+          ...(teamId ? { teamId } : {}),
+        },
       })
-      throw new ConflictError(
-        'An invitation to that address is already waiting'
+      // Two invitations racing past the check above: only the oldest stays.
+      const waitingRows: any[] = await undoIfThrows(
+        ctx,
+        'invitation',
+        invitation.id,
+        () =>
+          everyRow(ctx, 'invitation', [
+            { field: 'organizationId', value: organizationId },
+            { field: 'email', value: normalized },
+            { field: 'status', value: 'pending' },
+          ])
       )
+      if (oldestFirst(waitingRows)[0]?.id !== invitation.id) {
+        await ctx.adapter.delete({
+          model: 'invitation',
+          where: [{ field: 'id', value: invitation.id }],
+        })
+        throw new ConflictError(
+          'An invitation to that address is already waiting'
+        )
+      }
+      return { invitation, organization }
     }
-    const emailSent = await sendInvitationEmail(ctx, invitation, organization)
-    return { invitationId: invitation.id, emailSent }
-  })
+  )
+  // Sent outside the organization's queue: a mailer that calls back into
+  // this organization would otherwise wait on itself.
+  const emailSent = await sendInvitationEmail(ctx, invitation, organization)
+  return { invitationId: invitation.id, emailSent }
+}
+
+/** The member an invitation is sent from: the oldest owner, else the oldest member. */
+const inviterOf = async (ctx: any, organizationId: string) => {
+  const owner = organizationOwnerRole(ctx)
+  let first: any
+  for await (const row of rowsOf(
+    ctx,
+    'member',
+    [{ field: 'organizationId', value: organizationId }],
+    { field: 'createdAt', direction: 'asc' }
+  )) {
+    if (hasRole(row, owner)) return row
+    first ??= row
+  }
+  return first
+}
+
+/**
+ * Runs the check that follows a write. If the check itself fails, the row it
+ * was checking is taken out again before the error goes on, so a retry does
+ * not meet its own half-finished attempt as a conflict.
+ */
+const undoIfThrows = async <T>(
+  ctx: any,
+  model: string,
+  id: string,
+  check: () => Promise<T>
+): Promise<T> => {
+  try {
+    return await check()
+  } catch (error) {
+    await Promise.resolve(
+      ctx.adapter.delete({ model, where: [{ field: 'id', value: id }] })
+    ).catch(() => undefined)
+    throw error
+  }
+}
 
 const findInvitation = async (ctx: any, invitationId: string) => {
   const invitation = await one(ctx, 'invitation', 'id', invitationId)
@@ -548,9 +636,30 @@ const runHook = async (ctx: any, name: string, payload: any): Promise<any> => {
 }
 
 /**
+ * Runs an after-hook once the change is saved. The change stands whatever the
+ * hook does, and a retry would only meet the saved change as a conflict, so a
+ * failing after-hook is logged on better-auth's logger instead of failing the
+ * call.
+ */
+const runAfterHook = async (ctx: any, name: string, payload: any) => {
+  try {
+    await runHook(ctx, name, payload)
+  } catch (error) {
+    ;(ctx.logger ?? console).error(
+      `organizationHooks.${name} failed after the change was saved`,
+      error
+    )
+  }
+}
+
+/**
  * One at a time per key within this process, so two requests for the same
- * organization cannot interleave their check and their write. Across several
- * processes the rows' order (see the checks after each write) is what decides.
+ * organization cannot interleave their check and their write. Only the check
+ * and the write run inside: hooks and emails run outside, so one that calls
+ * back into the same organization does not wait on itself. Across several
+ * processes nothing here is shared, so the rows' order (see the checks after
+ * each write) is what decides where there is such a check, and nothing does
+ * where there is not.
  */
 const queues = new Map<string, Promise<unknown>>()
 const serially = async <T>(key: string, fn: () => Promise<T>): Promise<T> => {
@@ -579,14 +688,28 @@ const oldestFirst = <T extends { createdAt?: unknown; id: string }>(
 const teamsOn = (ctx: any): boolean => Boolean(orgOptions(ctx).teams?.enabled)
 
 /**
- * Runs `fn` in one transaction when the adapter has them, with a context whose
- * adapter is the transactional one, so a cascade is all or nothing.
+ * Whether the adapter rolls back. better-auth gives every adapter a
+ * `transaction()`, but with its `transaction` config off that only runs the
+ * callback against the adapter itself, so the config is what tells.
+ */
+export const hasRealTransactions = (ctx: any): boolean => {
+  if (typeof ctx.adapter?.transaction !== 'function') return false
+  const config = ctx.adapter.options?.adapterConfig
+  return config ? Boolean(config.transaction) : true
+}
+
+/**
+ * Runs `fn` in one transaction when the adapter has real ones, with a context
+ * whose adapter is the transactional one, so a cascade is all or nothing.
+ * Without them every cascade here deletes the row the call is about last, so
+ * a failure part way leaves that row in place and the same call run again
+ * finishes the job.
  */
 const inTransaction = async <T>(
   ctx: any,
   fn: (ctx: any) => Promise<T>
 ): Promise<T> =>
-  typeof ctx.adapter.transaction === 'function'
+  hasRealTransactions(ctx)
     ? ctx.adapter.transaction((adapter: any) => fn({ ...ctx, adapter }))
     : fn(ctx)
 
@@ -607,6 +730,55 @@ const clearActive = async (
     update: { [field]: null },
   })
 }
+
+type StoredSessionUpdate = { token: string; update: Record<string, null> }
+
+/**
+ * Sessions of these people that point at the organization or its teams, when
+ * better-auth keeps sessions in secondary storage: it reads them from there
+ * before the database, so the bulk update in clearActive does not reach them.
+ * Collected before the cascade, while a database-backed listing still shows
+ * the ids, and written by {@link clearStoredSessions} once it has committed.
+ */
+const storedSessionsPointingAt = async (
+  ctx: any,
+  userIds: string[],
+  { organizationId, teamIds }: { organizationId?: string; teamIds: string[] }
+): Promise<StoredSessionUpdate[]> => {
+  if (!ctx.options?.secondaryStorage) return []
+  const updates: StoredSessionUpdate[] = []
+  for (const userId of new Set(userIds)) {
+    for (const session of await ctx.internalAdapter.listSessions(userId)) {
+      const update: Record<string, null> = {}
+      if (organizationId && session.activeOrganizationId === organizationId) {
+        update.activeOrganizationId = null
+      }
+      if (session.activeTeamId && teamIds.includes(session.activeTeamId)) {
+        update.activeTeamId = null
+      }
+      if (Object.keys(update).length) {
+        updates.push({ token: session.token, update })
+      }
+    }
+  }
+  return updates
+}
+
+const clearStoredSessions = async (
+  ctx: any,
+  updates: StoredSessionUpdate[]
+) => {
+  for (const { token, update } of updates) {
+    await ctx.internalAdapter.updateSession(token, update)
+  }
+}
+
+const memberUserIds = async (ctx: any, organizationId: string) =>
+  (
+    await everyRow(ctx, 'member', [
+      { field: 'organizationId', value: organizationId },
+    ])
+  ).map((m: any) => m.userId as string)
 
 const requireTeams = (ctx: any) => {
   if (!orgOptions(ctx).teams?.enabled) {
@@ -765,46 +937,60 @@ export const deleteAuthOrganization = async (
       'This app does not allow organizations to be deleted'
     )
   }
-  await requireOrganization(base, organizationId)
-  await inTransaction(base, async (ctx) => {
-    if (teamsOn(ctx)) {
-      const teams = await ctx.adapter.findMany({
-        model: 'team',
-        where: [{ field: 'organizationId', value: organizationId }],
-        limit: 100000,
-      })
-      if (teams.length) {
-        await ctx.adapter.deleteMany({
-          model: 'teamMember',
-          where: [
-            {
-              field: 'teamId',
-              operator: 'in',
-              value: teams.map((t: any) => t.id),
-            },
-          ],
-        })
-        await ctx.adapter.deleteMany({
-          model: 'team',
-          where: [{ field: 'organizationId', value: organizationId }],
-        })
-        for (const team of teams) {
-          await clearActive(ctx, 'activeTeamId', team.id)
+  const stored = await serially(`org:${organizationId}`, async () => {
+    await requireOrganization(base, organizationId)
+    const teamIds = teamsOn(base)
+      ? (
+          await everyRow(base, 'team', [
+            { field: 'organizationId', value: organizationId },
+          ])
+        ).map((t: any) => t.id as string)
+      : []
+    const stored = await storedSessionsPointingAt(
+      base,
+      await memberUserIds(base, organizationId),
+      { organizationId, teamIds }
+    )
+    await inTransaction(base, async (ctx) => {
+      if (teamsOn(ctx)) {
+        const teams = await everyRow(ctx, 'team', [
+          { field: 'organizationId', value: organizationId },
+        ])
+        if (teams.length) {
+          await ctx.adapter.deleteMany({
+            model: 'teamMember',
+            where: [
+              {
+                field: 'teamId',
+                operator: 'in',
+                value: teams.map((t: any) => t.id),
+              },
+            ],
+          })
+          await ctx.adapter.deleteMany({
+            model: 'team',
+            where: [{ field: 'organizationId', value: organizationId }],
+          })
+          for (const team of teams) {
+            await clearActive(ctx, 'activeTeamId', team.id)
+          }
         }
       }
-    }
-    for (const model of ['invitation', 'member']) {
-      await ctx.adapter.deleteMany({
-        model,
-        where: [{ field: 'organizationId', value: organizationId }],
+      for (const model of ['invitation', 'member']) {
+        await ctx.adapter.deleteMany({
+          model,
+          where: [{ field: 'organizationId', value: organizationId }],
+        })
+      }
+      await clearActive(ctx, 'activeOrganizationId', organizationId)
+      await ctx.adapter.delete({
+        model: 'organization',
+        where: [{ field: 'id', value: organizationId }],
       })
-    }
-    await clearActive(ctx, 'activeOrganizationId', organizationId)
-    await ctx.adapter.delete({
-      model: 'organization',
-      where: [{ field: 'id', value: organizationId }],
     })
+    return stored
   })
+  await clearStoredSessions(base, stored)
 }
 
 /**
@@ -819,23 +1005,26 @@ export const addAuthOrganizationMember = async (
     userId,
     role,
   }: { organizationId: string; userId: string; role: string }
-): Promise<void> =>
-  serially(`org:${organizationId}`, async () => {
-    const ctx = await context(auth)
-    assertRoles(ctx, role)
-    const organization = await requireOrganization(ctx, organizationId)
-    const user = await ctx.internalAdapter.findUserById(userId)
-    if (!user) {
-      throw new NotFoundError('User not found')
-    }
-    const limit = await effectiveMemberLimit(ctx, organization, {
-      enforce: true,
-    })
-    const hooked = await runHook(ctx, 'beforeAddMember', {
-      member: { userId, organizationId, role },
-      user,
-      organization,
-    })
+): Promise<void> => {
+  const ctx = await context(auth)
+  assertRoles(ctx, role)
+  const organization = await requireOrganization(ctx, organizationId)
+  const user = await ctx.internalAdapter.findUserById(userId)
+  if (!user) {
+    throw new NotFoundError('User not found')
+  }
+  const limit = await effectiveMemberLimit(ctx, organization, {
+    enforce: true,
+    user,
+  })
+  // Outside the organization's queue, so a hook that calls back into this
+  // organization does not wait on itself; the checks below run after it.
+  const hooked = await runHook(ctx, 'beforeAddMember', {
+    member: { userId, organizationId, role },
+    user,
+    organization,
+  })
+  const created = await serially(`org:${organizationId}`, async () => {
     if (
       await count(ctx, 'member', [
         { field: 'organizationId', value: organizationId },
@@ -855,21 +1044,23 @@ export const addAuthOrganizationMember = async (
     const created = await ctx.adapter.create({
       model: 'member',
       data: {
+        role,
+        // The hook may add fields, but not move the row to another person or
+        // organization than the one just checked.
+        ...(hooked?.data ?? {}),
         organizationId,
         userId,
-        role,
-        ...(hooked?.data ?? {}),
         createdAt: new Date(),
       },
     })
     // Two adds can pass the checks above together. Once both rows are in, every
     // racer sees the same order (oldest first, then by id): a row that is a
     // second one for the person, or sits past the limit, removes only itself.
-    const rows: any[] = await ctx.adapter.findMany({
-      model: 'member',
-      where: [{ field: 'organizationId', value: organizationId }],
-      limit: 100000,
-    })
+    const rows: any[] = await undoIfThrows(ctx, 'member', created.id, () =>
+      everyRow(ctx, 'member', [
+        { field: 'organizationId', value: organizationId },
+      ])
+    )
     const ordered = oldestFirst(rows)
     const position = ordered.findIndex((row) => row.id === created.id)
     const duplicate = ordered
@@ -886,12 +1077,14 @@ export const addAuthOrganizationMember = async (
           : `${organization.name} is full`
       )
     }
-    await runHook(ctx, 'afterAddMember', {
-      member: created,
-      user,
-      organization,
-    })
+    return created
   })
+  await runAfterHook(ctx, 'afterAddMember', {
+    member: created,
+    user,
+    organization,
+  })
+}
 
 /** Deletes a team and its memberships. The people stay in the organization. */
 export const deleteAuthTeam = async (
@@ -904,48 +1097,71 @@ export const deleteAuthTeam = async (
   if (!team) {
     throw new NotFoundError('Team not found')
   }
-  if (!orgOptions(base).teams?.allowRemovingAllTeams) {
-    const siblings = await count(base, 'team', [
-      { field: 'organizationId', value: team.organizationId },
-    ])
-    if (siblings <= 1) {
-      throw new ConflictError("An organization's last team cannot be deleted")
-    }
-  }
+  const organizationId: string = team.organizationId
+  await lastTeamGuard(base, organizationId)
   const teamHook = {
     team,
     user: undefined,
-    organization: await requireOrganization(base, team.organizationId),
+    organization: await requireOrganization(base, organizationId),
   }
+  // Outside the organization's queue, so a hook that calls back into this
+  // organization does not wait on itself; the checks are made again below.
   await runHook(base, 'beforeDeleteTeam', teamHook)
-  await inTransaction(base, async (ctx) => {
-    await ctx.adapter.deleteMany({
-      model: 'teamMember',
-      where: [{ field: 'teamId', value: teamId }],
-    })
-    // An invitation into several teams keeps the others (better-auth stores
-    // them comma-joined); one left with none is kept, into no team.
-    const invitations = await ctx.adapter.findMany({
-      model: 'invitation',
-      where: [{ field: 'organizationId', value: team.organizationId }],
-      limit: 100000,
-    })
-    for (const invitation of invitations) {
-      if (!invitation.teamId) continue
-      const ids = String(invitation.teamId).split(',')
-      if (!ids.includes(teamId)) continue
-      const rest = ids.filter((id) => id !== teamId)
-      await ctx.adapter.update({
-        model: 'invitation',
-        where: [{ field: 'id', value: invitation.id }],
-        update: { teamId: rest.length ? rest.join(',') : null },
-      })
+  const stored = await serially(`org:${organizationId}`, async () => {
+    if (!(await one(base, 'team', 'id', teamId))) {
+      throw new NotFoundError('Team not found')
     }
-    await clearActive(ctx, 'activeTeamId', teamId)
-    await ctx.adapter.delete({
-      model: 'team',
-      where: [{ field: 'id', value: teamId }],
+    await lastTeamGuard(base, organizationId)
+    const stored = await storedSessionsPointingAt(
+      base,
+      await memberUserIds(base, organizationId),
+      { teamIds: [teamId] }
+    )
+    // The team row goes last, so without a real transaction a retry finishes the job.
+    await inTransaction(base, async (ctx) => {
+      await ctx.adapter.deleteMany({
+        model: 'teamMember',
+        where: [{ field: 'teamId', value: teamId }],
+      })
+      // An invitation into several teams keeps the others (better-auth stores
+      // them comma-joined); one left with none is kept, into no team.
+      const invitations = (
+        await everyRow(ctx, 'invitation', [
+          { field: 'organizationId', value: organizationId },
+        ])
+      ).filter(
+        (invitation: any) =>
+          invitation.teamId &&
+          String(invitation.teamId).split(',').includes(teamId)
+      )
+      for (const invitation of invitations) {
+        const rest = String(invitation.teamId)
+          .split(',')
+          .filter((id) => id !== teamId)
+        await ctx.adapter.update({
+          model: 'invitation',
+          where: [{ field: 'id', value: invitation.id }],
+          update: { teamId: rest.length ? rest.join(',') : null },
+        })
+      }
+      await clearActive(ctx, 'activeTeamId', teamId)
+      await ctx.adapter.delete({
+        model: 'team',
+        where: [{ field: 'id', value: teamId }],
+      })
     })
+    return stored
   })
-  await runHook(base, 'afterDeleteTeam', teamHook)
+  await clearStoredSessions(base, stored)
+  await runAfterHook(base, 'afterDeleteTeam', teamHook)
+}
+
+const lastTeamGuard = async (ctx: any, organizationId: string) => {
+  if (orgOptions(ctx).teams?.allowRemovingAllTeams) return
+  const siblings = await count(ctx, 'team', [
+    { field: 'organizationId', value: organizationId },
+  ])
+  if (siblings <= 1) {
+    throw new ConflictError("An organization's last team cannot be deleted")
+  }
 }

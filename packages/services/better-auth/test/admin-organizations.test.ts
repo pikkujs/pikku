@@ -422,3 +422,261 @@ describe('deleting and adding directly', () => {
     )
   })
 })
+
+describe('decisions read every row, not a capped page', () => {
+  const crowd = (tables: any, n: number, last: Record<string, any> = {}) => {
+    for (let i = 0; i < n; i++) {
+      tables.member.push({
+        id: `x${String(i).padStart(6, '0')}`,
+        organizationId: 'org',
+        userId: `u${i}`,
+        role: 'member',
+        createdAt: new Date(3),
+        ...(i === n - 1 ? last : {}),
+      })
+    }
+  }
+
+  test('a second owner past the first 10,000 members lets the first be demoted', async () => {
+    const { auth, tables } = setup()
+    crowd(tables, 10001, { role: 'owner' })
+    await setAuthOrganizationMemberRole(auth, {
+      organizationId: 'org',
+      userId: 'pia',
+      role: 'member',
+    })
+    assert.equal(tables.member[0].role, 'member')
+  })
+
+  test('an invitation counts every member against the limit', async () => {
+    const { auth, tables } = setup()
+    crowd(tables, 10001)
+    await setAuthOrganizationMemberLimit(auth, {
+      organizationId: 'org',
+      limit: 10003,
+    })
+    await assert.rejects(
+      inviteToAuthOrganization(auth, {
+        organizationId: 'org',
+        email: 'new@x.example',
+        role: 'member',
+      }),
+      /10003 of 10003/
+    )
+  })
+
+  test('an invitation to a member past the first 10,000 is refused', async () => {
+    const { auth, tables } = setup()
+    tables.user.push({ id: 'late', email: 'late@x.example' })
+    crowd(tables, 10001, { userId: 'late' })
+    await setAuthOrganizationMemberLimit(auth, {
+      organizationId: 'org',
+      limit: 20000,
+    })
+    await assert.rejects(
+      inviteToAuthOrganization(auth, {
+        organizationId: 'org',
+        email: 'late@x.example',
+        role: 'member',
+      }),
+      /already a member/
+    )
+  })
+
+  test('deleting a team clears it from an invitation past the first 100,000', async () => {
+    const { auth, tables } = setup({ teams: { allowRemovingAllTeams: true } })
+    const teamId = await createAuthTeam(auth, {
+      organizationId: 'org',
+      name: 'Ops',
+    })
+    for (let i = 0; i < 100001; i++) {
+      tables.invitation.push({
+        id: `i${String(i).padStart(6, '0')}`,
+        organizationId: 'org',
+        email: `${i}@x.example`,
+        status: 'pending',
+        teamId: i === 100000 ? `other,${teamId}` : null,
+      })
+    }
+    await deleteAuthTeam(auth, teamId)
+    assert.equal(tables.invitation.at(-1)!.teamId, 'other')
+  })
+})
+
+describe('direct adds and hooks', () => {
+  test('a beforeAddMember hook can add fields but not change who or where', async () => {
+    const { auth, tables } = setup({
+      org: {
+        organizationHooks: {
+          beforeAddMember: async () => ({
+            data: { userId: 'dario', organizationId: 'elsewhere', note: 'x' },
+          }),
+        },
+      },
+    })
+    await addAuthOrganizationMember(auth, {
+      organizationId: 'org',
+      userId: 'out',
+      role: 'member',
+    })
+    const row = tables.member.at(-1)!
+    assert.deepEqual(
+      [row.userId, row.organizationId, row.note],
+      ['out', 'org', 'x']
+    )
+    assert.equal(tables.member.filter((m) => m.userId === 'dario').length, 1)
+  })
+
+  test('a failing after-hook is logged and the saved change stands', async () => {
+    const logged: unknown[] = []
+    const { auth, tables, context } = setup({
+      teams: { allowRemovingAllTeams: true },
+      org: {
+        organizationHooks: {
+          afterAddMember: async () => {
+            throw new Error('webhook down')
+          },
+          afterRemoveMember: async () => {
+            throw new Error('webhook down')
+          },
+          afterDeleteTeam: async () => {
+            throw new Error('webhook down')
+          },
+        },
+      },
+    })
+    ;(context as any).logger = { error: (...a: unknown[]) => logged.push(a) }
+    await addAuthOrganizationMember(auth, {
+      organizationId: 'org',
+      userId: 'out',
+      role: 'member',
+    })
+    assert.ok(tables.member.some((m) => m.userId === 'out'))
+    await removeAuthOrganizationMember(auth, {
+      organizationId: 'org',
+      userId: 'out',
+    })
+    assert.ok(!tables.member.some((m) => m.userId === 'out'))
+    const teamId = await createAuthTeam(auth, {
+      organizationId: 'org',
+      name: 'Ops',
+    })
+    await deleteAuthTeam(auth, teamId)
+    assert.equal(tables.team.length, 0)
+    assert.equal(logged.length, 3)
+  })
+
+  test('a before-hook refusal is still the error', async () => {
+    const { auth, tables } = setup({
+      org: {
+        organizationHooks: {
+          beforeAddMember: async () => {
+            throw new Error('not this one')
+          },
+        },
+      },
+    })
+    await assert.rejects(
+      addAuthOrganizationMember(auth, {
+        organizationId: 'org',
+        userId: 'out',
+        role: 'member',
+      }),
+      /not this one/
+    )
+    assert.ok(!tables.member.some((m) => m.userId === 'out'))
+  })
+
+  test('a mailer or hook that calls back into the same organization does not wait on itself', async () => {
+    let fake: any
+    fake = setup({
+      org: {
+        sendInvitationEmail: async () => {
+          await addAuthOrganizationMember(fake.auth, {
+            organizationId: 'org',
+            userId: 'out',
+            role: 'member',
+          })
+        },
+        organizationHooks: {
+          beforeAddMember: async ({ user }: any) => {
+            if (user.id === 'out') {
+              await setAuthOrganizationMemberRole(fake.auth, {
+                organizationId: 'org',
+                userId: 'dario',
+                role: 'admin',
+              })
+            }
+          },
+        },
+      },
+    })
+    const settled = await Promise.race([
+      inviteToAuthOrganization(fake.auth, {
+        organizationId: 'org',
+        email: 'n@x.example',
+        role: 'member',
+      }).then(() => 'done'),
+      new Promise((r) => setTimeout(() => r('stuck'), 2000)),
+    ])
+    assert.equal(settled, 'done')
+    assert.ok(fake.tables.member.some((m: any) => m.userId === 'out'))
+    assert.equal(
+      fake.tables.member.find((m: any) => m.userId === 'dario').role,
+      'admin'
+    )
+  })
+
+  test('a failed check after the write takes the row out again, so a retry works', async () => {
+    const { auth, tables, context } = setup()
+    const findMany = context.adapter.findMany
+    let failNext = 0
+    context.adapter.findMany = async (args: any) => {
+      if (failNext && args.offset === 0 && args.where.length >= 1) {
+        failNext--
+        throw new Error('connection reset')
+      }
+      return findMany(args)
+    }
+    const arm = () => {
+      const create = context.adapter.create
+      context.adapter.create = async (args: any) => {
+        context.adapter.create = create
+        const row = await create(args)
+        failNext = 1
+        return row
+      }
+    }
+    arm()
+    await assert.rejects(
+      addAuthOrganizationMember(auth, {
+        organizationId: 'org',
+        userId: 'out',
+        role: 'member',
+      }),
+      /connection reset/
+    )
+    assert.ok(!tables.member.some((m) => m.userId === 'out'))
+    await addAuthOrganizationMember(auth, {
+      organizationId: 'org',
+      userId: 'out',
+      role: 'member',
+    })
+    arm()
+    await assert.rejects(
+      inviteToAuthOrganization(auth, {
+        organizationId: 'org',
+        email: 'n@x.example',
+        role: 'member',
+      }),
+      /connection reset/
+    )
+    assert.equal(tables.invitation.length, 0)
+    await inviteToAuthOrganization(auth, {
+      organizationId: 'org',
+      email: 'n@x.example',
+      role: 'member',
+    })
+    assert.equal(tables.invitation.length, 1)
+  })
+})
