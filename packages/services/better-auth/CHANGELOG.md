@@ -1,5 +1,44 @@
 # @pikku/better-auth
 
+## 0.12.69
+
+### Patch Changes
+
+- ecbbc3e: Admin addon: the People screens' backend. `listUsers` now says what kind of account each user is (person, bot or guest), when they last signed in and their two-step state, and takes `filter` and `includeCounts`. New: `getUser`, `revokeUserSession`, `unlockUserTwoFactor`, `resetUserTwoFactor`, `createUserApiKey`, `revokeUserApiKey`, `createMachineUser`, `setMachineUserOwner`, `getSignInSetup` and `setSignInPolicy`, with new `admin:users:twoFactor`, `admin:users:keys`, `admin:users:machine`, `admin:signin:*`, `admin:orgs:*` and `admin:apps:*` scopes.
+
+  `@pikku/better-auth` gains the `pikkuMachineUser()` and `pikkuTwoFactorPolicy()` plugins, the `PIKKU_SIGN_IN_POLICY` helpers (`parseSignInPolicy`, `validateSignInPolicy`, `mustUseTwoFactor`) and the helpers behind the new functions.
+
+  The org, team and OAuth app functions: `listOrganizations`, `getOrganization`, `createOrganization`, `deleteOrganization`, `addOrganizationMember`, `setOrganizationMemberRole`, `removeOrganizationMember`, `inviteToOrganization`, `cancelInvitation`, `resendInvitation`, `setOrganizationMemberLimit`, `createTeam`, `getTeam`, `deleteTeam`, `addTeamMember`, `removeTeamMember`, `listOAuthClients`, `rotateOAuthClientSecret`, `revokeOAuthClientTokens`, `setOAuthClientDisabled` and `setOAuthClientOwner`.
+
+  `@pikku/code-edit` gains the dependency-free `@pikku/code-edit/auth-source-edit` entry: `AUTH_PLUGIN_RECIPES`, `AUTH_PLUGIN_OPTIONS`, `CORE_AUTH_SECTIONS` and a token-scanning editor for the `pikkuBetterAuth(...)` file (`setAuthPlugin`, `authPluginsIn`, `setAuthPluginOption`, `readAuthOptions`, `setAuthOptions`) that turns a plugin or a setting on and off as a text edit.
+
+  `@pikku/core`: an addon's `variableGrants` and `globalVariables` now also hold on the RPC call path (`rpc.invoke` and the exposed RPC routes), where they were dropped.
+
+- c3307a0: Organization admin: decisions read every row instead of a capped page, hooks
+  and invitation mail run outside the per-organization queue, a failing
+  after-hook is logged instead of failing a saved change, a failed post-insert
+  check undoes its insert, `beforeAddMember` cannot move the row to another
+  person or organization, a direct add hands `membershipLimit` the person being
+  added, cascades detect real transactions, and deleting an organization or team
+  clears sessions kept in secondary storage. `variableSet` refuses an alias that
+  resolves to `PIKKU_SIGN_IN_POLICY`. The auth source editor no longer swallows a
+  bare side-effect import when it removes a template's import.
+- Updated dependencies [f4ad4a5]
+- Updated dependencies [ecbbc3e]
+- Updated dependencies [efd1e60]
+- Updated dependencies [5c88547]
+- Updated dependencies [3129e14]
+- Updated dependencies [d654312]
+- Updated dependencies [1870ef4]
+- Updated dependencies [d53e6cd]
+- Updated dependencies [853926a]
+- Updated dependencies [a317cc1]
+- Updated dependencies [33728e3]
+- Updated dependencies [cac979e]
+- Updated dependencies [fddca48]
+- Updated dependencies [79a22df]
+  - @pikku/core@0.12.170
+
 ## 0.12.68
 
 ### Patch Changes

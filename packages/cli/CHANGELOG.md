@@ -1,3 +1,45 @@
+## 0.12.225
+
+### Patch Changes
+
+- 9e9ba73: The generated admin addon wiring now sets `globalVariables`. `admin:variable*` and the sign-in policy (`getSignInSetup`, `setSignInPolicy`) read and write variables by name at runtime, which a scoped variables service refuses, so they failed under the standard wiring.
+- 81fe29f: `pikku dev` and `pikku serve` now start the scheduler, so a wired cron task runs locally as it does in a standalone deploy. They created it but never started it, so scheduled tasks never ran and Studio's Schedules screen showed no history. Starting the in-memory scheduler twice no longer runs every task twice, so an app that already starts it in its own lifecycle keeps working.
+- 853926a: `definePlugin` takes `gateways`, keyed by a `wireGateway`'s `platform`, so a package declares how Studio sets up a chat-app gateway (`keys`, `address`, `check` and `link` steps, whose `title` and `text` are message keys) without any runtime code. A main app now gets the typed `definePlugin` at `#pikku/screens`, as an addon gets `#pikku/addon/screens`. New checks: a `wireGateway` whose platform has no `gateways` entry is a warning, and a failure under `--strict-meta` (PKU372); a second `definePlugin` in one package, which used to replace the first, is a build error naming both files (PKU371). A `keys` step's `secret` in the app's own `definePlugin` must be a declared secret (PKU373, typed in `#pikku/screens`), and `setup: []` is refused (PKU345).
+- 33728e3: `pikkuWorkflowComplexFunc` is removed. A workflow is a `pikkuWorkflowFunc` (compiled to a graph), a `pikkuWorkflowGraph` or a `pikkuScenario`, and the runtime runs only the compiled graph: a workflow whose meta has no graph fails when it starts, naming the workflow, instead of running its TypeScript body. A call to `pikkuWorkflowComplexFunc` fails `pikku all` with `PKU643`, which used to say complex workflows were not allowed, and `allow.complexWorkflows` is refused in `pikku.config.json`. Also removed: the inline form `workflow.do(name, async () => …)` (move the closure into a pikku function and call it by name), `InlineStepMeta`, the `'inline'` graph flow, the `'complex'` workflow source and the `dsl` field of workflow meta. A harness run is now a compiled workflow: declare it with `pikkuHarnessWorkflowFunc({ harness })`, which compiles to a graph of one `wireCall` to `runHarness`, and host it with `harnessRunExtension(setup)` from `@pikku/harness/engine`, which gives a harness workflow's wire `runHarness` and records each closure as an inline step. See `docs/MIGRATION.md`.
+
+  A workflow's function can no longer be called by name (`rpc.invoke`, RPC, HTTP, a queue): it is started, and a call as a function fails with a `BadRequestError`. A run whose workflow no longer exists is marked `failed` (`WORKFLOW_NOT_FOUND`) instead of staying `running`. `PikkuWorkflowService.addRunExtension` adds a run extension, and a service now holds several (scenarios and harness runs together); `setRunExtension` is deprecated and adds rather than replaces.
+
+- 2a026c9: `pikku scenario run` holds back a scenario whose compiled graph comes from an older inspector (its `given`/`then`/`do` calls are plain RPC nodes, not wire calls) and fails the run with a reason that names the steps and says to regenerate, instead of failing every step with "tried to run '…' as an internal step".
+- Updated dependencies [f4ad4a5]
+- Updated dependencies [ecbbc3e]
+- Updated dependencies [c3307a0]
+- Updated dependencies [81fe29f]
+- Updated dependencies [efd1e60]
+- Updated dependencies [5c88547]
+- Updated dependencies [3129e14]
+- Updated dependencies [d654312]
+- Updated dependencies [1870ef4]
+- Updated dependencies [d53e6cd]
+- Updated dependencies [853926a]
+- Updated dependencies [539ad26]
+- Updated dependencies [a317cc1]
+- Updated dependencies [33728e3]
+- Updated dependencies [2a026c9]
+- Updated dependencies [cac979e]
+- Updated dependencies [fddca48]
+- Updated dependencies [79a22df]
+  - @pikku/core@0.12.170
+  - @pikku/better-auth@0.12.69
+  - @pikku/code-edit@0.12.16
+  - @pikku/schedule@0.12.15
+  - @pikku/inspector-go@0.12.25
+  - @pikku/inspector-rs@0.12.4
+  - @pikku/inspector@0.12.130
+  - @pikku/skills@0.12.86
+  - @pikku/harness@0.12.4
+  - @pikku/test@0.12.4
+  - @pikku/kysely@0.13.51
+
 ## 0.12.224
 
 ### Patch Changes

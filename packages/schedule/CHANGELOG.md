@@ -1,3 +1,24 @@
+## 0.12.15
+
+### Patch Changes
+
+- 81fe29f: `pikku dev` and `pikku serve` now start the scheduler, so a wired cron task runs locally as it does in a standalone deploy. They created it but never started it, so scheduled tasks never ran and Studio's Schedules screen showed no history. Starting the in-memory scheduler twice no longer runs every task twice, so an app that already starts it in its own lifecycle keeps working.
+- Updated dependencies [f4ad4a5]
+- Updated dependencies [ecbbc3e]
+- Updated dependencies [efd1e60]
+- Updated dependencies [5c88547]
+- Updated dependencies [3129e14]
+- Updated dependencies [d654312]
+- Updated dependencies [1870ef4]
+- Updated dependencies [d53e6cd]
+- Updated dependencies [853926a]
+- Updated dependencies [a317cc1]
+- Updated dependencies [33728e3]
+- Updated dependencies [cac979e]
+- Updated dependencies [fddca48]
+- Updated dependencies [79a22df]
+  - @pikku/core@0.12.170
+
 ## 0.12.14
 
 ### Patch Changes
