@@ -211,11 +211,19 @@ export const serializeAddonRoles = (
  * `copy` words and every message key are checked by tsc. `messageKeys` is
  * undefined when the package has no
  * catalog; keys are then any string, and the build's PKU358 still checks them.
+ * `secretNames` are the ids of the package's `defineSecret`s, which a gateway's
+ * `keys` step must name; with none, any string is accepted and the build's
+ * PKU373 still checks it.
  */
 export const serializePluginTypes = (
   rpcMapImport: string,
-  messageKeys: string[] | undefined
+  messageKeys: string[] | undefined,
+  secretNames: string[] = []
 ): string => {
+  const secrets =
+    secretNames.length > 0
+      ? secretNames.map((name) => `  | ${JSON.stringify(name)}`).join('\n')
+      : '  string'
   const keys =
     messageKeys && messageKeys.length > 0
       ? messageKeys.map((key) => `  | ${JSON.stringify(key)}`).join('\n')
@@ -231,6 +239,10 @@ import type { RPCMap } from '${rpcMapImport}'
 export type StudioMessageKey =
 ${keys}
 
+/** Every secret the package declares with defineSecret, which a gateway's keys step names. */
+export type StudioSecretName =
+${secrets}
+
 /**
  * Declares the screens, nav and gateway setups this package brings to Pikku Studio, checked against its functions and message keys.
  *
@@ -238,7 +250,8 @@ ${keys}
  */
 export const definePlugin = untypedDefinePlugin as DefinePlugin<
   RPCMap,
-  StudioMessageKey
+  StudioMessageKey,
+  StudioSecretName
 >
 `
 }

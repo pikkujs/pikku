@@ -715,3 +715,44 @@ fn a_gateway_setup_in_the_app_or_in_an_addon_satisfies_it_and_a_gateway_without_
     let addon = gateway_state(None, Some(r#"{"slack":{"title":"t","gateways":[{"platform":"slack"}]}}"#));
     assert!(gateway_diagnostics(&addon, true).is_empty());
 }
+
+fn gateway_secret_diagnostics(st: &State, strict_meta: bool) -> Vec<crate::diag::Diagnostic> {
+    let mut log = Logger::new();
+    let opts = Options { strict_meta, ..Default::default() };
+    gateway_setup::validate_gateway_secrets(&mut log, st, &opts);
+    log.entries()
+}
+
+const KEYS_STUDIO: &str = r#"{"title":"t","gateways":[{"platform":"slack","title":"g","setup":[{"kind":"keys","secret":"SLACK_CREDENTIALS","text":"k"},{"kind":"check","expect":"verified","text":"c"}]}]}"#;
+
+#[test]
+fn a_keys_step_secret_no_define_secret_declares_is_a_warning_and_a_critical_under_strict_meta() {
+    let st = gateway_state(Some(KEYS_STUDIO), None);
+    let loose = gateway_secret_diagnostics(&st, false);
+    assert!(
+        loose.len() == 1 && loose[0].level == Level::Warn && loose[0].code.as_deref() == Some(codes::GATEWAY_SECRET_NOT_DECLARED),
+        "{loose:?}"
+    );
+    assert!(loose[0].message.contains("'SLACK_CREDENTIALS'") && loose[0].message.contains("'slack'"), "{loose:?}");
+    let strict = gateway_secret_diagnostics(&st, true);
+    assert!(strict.len() == 1 && strict[0].level == Level::Critical, "{strict:?}");
+}
+
+#[test]
+fn a_declared_secret_satisfies_a_keys_step_and_an_addons_setup_is_not_checked() {
+    let mut st = gateway_state(Some(KEYS_STUDIO), None);
+    st.secrets.definitions.push(raw(r#"{"secretId":"SLACK_CREDENTIALS"}"#));
+    assert!(gateway_secret_diagnostics(&st, true).is_empty());
+    let addon = gateway_state(
+        None,
+        Some(r#"{"slack":{"title":"t","gateways":[{"platform":"slack","setup":[{"kind":"keys","secret":"ADDON_OWN","text":"k"}]}]}}"#),
+    );
+    assert!(gateway_secret_diagnostics(&addon, true).is_empty());
+}
+
+#[test]
+fn the_missing_setup_message_names_where_a_define_plugin_is_read() {
+    let st = gateway_state(None, None);
+    let got = gateway_diagnostics(&st, false);
+    assert!(got.len() == 1 && got[0].message.contains("wired with `ui: true`") && !got[0].message.contains("src/studio.ts"), "{got:?}");
+}

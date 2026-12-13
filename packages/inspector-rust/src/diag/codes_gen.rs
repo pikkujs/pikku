@@ -53,6 +53,7 @@ pub const STUDIO_PACKAGE_FILES_MISSING: &str = "PKU366";
 pub const WIRING_NOT_TOP_LEVEL: &str = "PKU367";
 pub const STUDIO_PLUGIN_DUPLICATE: &str = "PKU371";
 pub const GATEWAY_SETUP_MISSING: &str = "PKU372";
+pub const GATEWAY_SECRET_NOT_DECLARED: &str = "PKU373";
 pub const DB_COLUMN_NAME_TYPE_CONTRADICTION: &str = "PKU480";
 pub const DB_JSON_COLUMN_UNTYPED: &str = "PKU481";
 pub const DB_FORMAT_ON_NON_STRING: &str = "PKU482";

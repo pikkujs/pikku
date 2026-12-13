@@ -12,7 +12,8 @@
     "test": "bun run.ts"
   },
   "dependencies": {
-    "@pikku/core": "workspace:*"
+    "@pikku/core": "workspace:*",
+    "zod": "^4"
   },
   "devDependencies": {
     "@pikku/cli": "workspace:*",

@@ -29,6 +29,13 @@ definePlugin({
     badValues: { title: 'slack_gateway__title', setup: [{ kind: 'address', text: 'slack_address', values: { field: 1 } }] },
     notLiteral: { title: 'slack_gateway__title', setup: steps },
     noSetup: { title: 'slack_gateway__title' },
+    emptySetup: { title: 'slack_gateway__title', setup: [] },
+    unknownStepField: { title: 'slack_gateway__title', setup: [{ kind: 'link', text: 'slack_keys', icon: 'x' }] },
+    unknownGatewayField: { title: 'slack_gateway__title', setup: [{ kind: 'link', text: 'slack_keys' }], icon: 'x' },
+    stepNotObject: { title: 'slack_gateway__title', setup: [step] },
+    titleNotLiteral: { title: dynamicTitle, setup: [{ kind: 'link', text: 'slack_keys' }] },
   },
 })
 declare const steps: any
+declare const step: any
+declare const dynamicTitle: string

@@ -28,9 +28,17 @@ its setup does not count. The check is in both engines, and the Rust one reads
 the same state.
 
 **What is not checked.** A `wireGateway` with no `platform` has no key to look
-up. The `secret` of a `keys` step is not checked against the secrets the
-project declares: the adapter reads it at runtime, and nothing static ties the
-two.
+up. The `secret` of a `keys` step in an addon's `definePlugin` is not checked
+against the project's secrets: the addon's secrets are its own, lent with
+`secretGrants`.
+
+**The secret of a keys step (PKU373).** In this app's own `definePlugin` the
+secret must be one `defineSecret` declares (`declaredSecretNames`, the set
+PKU951 uses); otherwise a warning, a critical under `--strict-meta`. The typed
+`definePlugin` takes the ids as its third type argument. PKU373 is free; PKU360
+to PKU364 are retired.
+
+**Empty setup.** `setup: []` is PKU345: it gives Studio nothing to walk through.
 
 **Not PKU360.** PKU360 to PKU364 are retired (see MIGRATION.md), so the codes
 are PKU371 and PKU372.

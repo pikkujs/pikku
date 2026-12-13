@@ -308,6 +308,21 @@ func (s *Context) addPikkuStudio(node *ast.Node) {
 	}
 	if title == "" {
 		fail("definePlugin needs a literal title")
+	}
+	// A second definePlugin is reported even when its own title is not a
+	// literal: the duplicate is the first thing to fix.
+	file := ast.GetSourceFileOfNode(node).FileName()
+	if len(s.State.Studio) > 0 && string(s.State.Studio) != "null" {
+		var first struct {
+			File string `json:"file"`
+		}
+		_ = json.Unmarshal(s.State.Studio, &first)
+		s.Log.Critical(diag.StudioPluginDuplicate, fmt.Sprintf(
+			"definePlugin is called twice in this package: in %s and in %s. A package declares its Studio screens, widgets, things and gateways in one definePlugin call; merge the second into the first",
+			first.File, file))
+		return
+	}
+	if title == "" {
 		return
 	}
 	seen := map[string]bool{}
@@ -353,17 +368,6 @@ func (s *Context) addPikkuStudio(node *ast.Node) {
 	}
 	if hasGateways {
 		o.set("gateways", entries(gateways))
-	}
-	file := ast.GetSourceFileOfNode(node).FileName()
-	if len(s.State.Studio) > 0 && string(s.State.Studio) != "null" {
-		var first struct {
-			File string `json:"file"`
-		}
-		_ = json.Unmarshal(s.State.Studio, &first)
-		s.Log.Critical(diag.StudioPluginDuplicate, fmt.Sprintf(
-			"definePlugin is called twice in this package: in %s and in %s. A package declares its Studio screens, widgets, things and gateways in one definePlugin call; merge the second into the first",
-			first.File, file))
-		return
 	}
 	s.State.Studio = o.raw()
 }
@@ -505,6 +509,10 @@ func readStudioGateway(n *ast.Node, fail func(string)) (studioEntry, bool) {
 	}
 	if title == "" || steps == nil {
 		fail("A definePlugin gateway needs a literal title and a setup array: " + tsutil.NodeText(n))
+		return e, false
+	}
+	if len(steps) == 0 {
+		fail("A gateway's setup needs at least one step; an empty setup gives Studio nothing to walk through: " + tsutil.NodeText(n))
 		return e, false
 	}
 	e.head.set("title", title)

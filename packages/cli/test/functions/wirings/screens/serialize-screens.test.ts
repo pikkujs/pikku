@@ -304,7 +304,24 @@ describe('#pikku/screens', () => {
       out,
       /export type StudioMessageKey =\n {2}\| "a__title"\n {2}\| "b__title"/
     )
-    assert.match(out, /DefinePlugin<\s*RPCMap,\s*StudioMessageKey\s*>/)
+    assert.match(
+      out,
+      /DefinePlugin<\s*RPCMap,\s*StudioMessageKey,\s*StudioSecretName\s*>/
+    )
+  })
+
+  test('a gateway keys step names one of the declared secrets', () => {
+    assert.match(
+      serializePluginTypes('./m.js', undefined, ['SLACK_CREDENTIALS', 'B']),
+      /export type StudioSecretName =\n {2}\| "SLACK_CREDENTIALS"\n {2}\| "B"/
+    )
+  })
+
+  test('secrets are any string when none are declared', () => {
+    assert.match(
+      serializePluginTypes('./m.js', undefined),
+      /export type StudioSecretName =\n {2}string/
+    )
   })
 
   test('keys are any string without a catalog', () => {

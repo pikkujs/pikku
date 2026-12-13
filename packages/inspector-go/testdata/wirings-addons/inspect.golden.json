@@ -2002,7 +2002,7 @@
     {
       "level": "critical",
       "code": "PKU346",
-      "message": "wireAddon('bare') sets ui: true, but @fixture/bare-addon declares no screens, arranged screens, things or widgets. Add a definePlugin call to the package, or drop ui."
+      "message": "wireAddon('bare') sets ui: true, but @fixture/bare-addon declares no screens, arranged screens, things, widgets or gateways. Add a definePlugin call to the package, or drop ui."
     },
     {
       "level": "warn",
@@ -2246,7 +2246,7 @@
     {
       "level": "warn",
       "code": "PKU372",
-      "message": "Gateway 'whatsapp' is wired for the platform 'whatsapp', but no definePlugin declares gateways['whatsapp'], so Studio has no steps to connect it. Add `gateways: { whatsapp: { title, setup: [...] } }` to the definePlugin of the package that ships the adapter (its src/studio.ts), or of this app."
+      "message": "Gateway 'whatsapp' is wired for the platform 'whatsapp', but no definePlugin declares gateways['whatsapp'], so Studio has no steps to connect it. Add `gateways: { whatsapp: { title, setup: [...] } }` to the definePlugin of an addon wired with `ui: true` (a definePlugin in an addon is only read for a wireAddon with ui: true), or to this app's own definePlugin."
     },
     {
       "level": "critical",
