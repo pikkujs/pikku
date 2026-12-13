@@ -46,16 +46,10 @@ describe('definePlugin', () => {
     assert.equal(definePlugin(manifest as any), manifest)
   })
 
-  test('keeps triggers and trigger source setups as declared', () => {
+  test('keeps trigger source setups as declared', () => {
     const manifest = {
       title: 't',
       screens: [],
-      triggers: {
-        'bank:payment.received': {
-          title: 'bank_payment__title',
-          description: 'bank_payment__description',
-        },
-      },
       triggerSources: {
         bank: {
           title: 'bank_source__title',

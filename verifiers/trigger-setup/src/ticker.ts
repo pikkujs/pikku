@@ -20,5 +20,7 @@ wireTriggerSource({
 
 wireTrigger({
   name: 'ticker',
+  title: 'Tick',
+  description: 'Fires every second.',
   func: pikkuSessionlessFunc<{ at: number }, void>({ func: async () => {} }),
 })

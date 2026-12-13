@@ -10,16 +10,6 @@ definePlugin({
   gateways: {
     slack: { title: 'bank_source__title', setup: [{ kind: 'manual', text: 'bank_manual', values: { menu: 'Apps' } }] },
   },
-  triggers: {
-    'bank:payment.received': { title: 'bank_payment__title', description: 'bank_payment__description' },
-    ticker: { title: 'ticker__title', description: 'ticker__description' },
-    'acme:eu:ping': { title: 'ticker__title', description: 'ticker__description' },
-    missingKeys: { title: 'missing_title_key', description: 'missing_description_key' },
-    noDescription: { title: 'ticker__title' },
-    notLiteral: { title: dynamicTitle, description: 'ticker__description' },
-    unknownField: { title: 'ticker__title', description: 'ticker__description', icon: 'x' },
-    notObject: step,
-  },
   triggerSources: {
     bank: {
       title: 'bank_source__title',

@@ -171,9 +171,6 @@ export const serializeInstalledAddons = (
     const gateways = manifest.gateways
       ? keyedBy(manifest.gateways, 'platform')
       : undefined
-    const triggers = manifest.triggers
-      ? keyedBy(manifest.triggers, 'name')
-      : undefined
     const triggerSources = manifest.triggerSources
       ? keyedBy(manifest.triggerSources, 'source')
       : undefined
@@ -191,7 +188,6 @@ export const serializeInstalledAddons = (
         ? [`    arrangedScreens: ${JSON.stringify(arranged)},`]
         : []),
       ...(gateways ? [`    gateways: ${JSON.stringify(gateways)},`] : []),
-      ...(triggers ? [`    triggers: ${JSON.stringify(triggers)},`] : []),
       ...(triggerSources
         ? [`    triggerSources: ${JSON.stringify(triggerSources)},`]
         : []),
@@ -223,13 +219,12 @@ export const serializeAddonRoles = (
  * catalog; keys are then any string, and the build's PKU358 still checks them.
  * `secretNames` are the ids of the package's `defineSecret`s, which a gateway's
  * `keys` step must name (a trigger source's `keys` step may name them too);
- * with none, any string is accepted and the build's PKU373 still checks it. `wired` are the names the package wires, which key
- * `triggers` and `triggerSources` and which a trigger source's `keys` step
- * names; a list that is empty accepts any string, and the build's PKU376,
- * PKU377 and PKU378 still check them.
+ * with none, any string is accepted and the build's PKU373 still checks it. `wired` are the webhook sources the package wires, which key
+ * `triggerSources` and whose credential a trigger source's `keys` step
+ * names; a list that is empty accepts any string, and the build's PKU377 and
+ * PKU378 still check them.
  */
 export type WiredTriggerNames = {
-  triggers: string[]
   webhookSources: string[]
   webhookCredentials: string[]
 }
@@ -244,7 +239,6 @@ export const serializePluginTypes = (
   messageKeys: string[] | undefined,
   secretNames: string[] = [],
   wired: WiredTriggerNames = {
-    triggers: [],
     webhookSources: [],
     webhookCredentials: [],
   }
@@ -269,10 +263,6 @@ ${keys}
 export type StudioSecretName =
 ${secrets}
 
-/** Every trigger the package wires, which keys \`triggers\`. */
-export type StudioTriggerName =
-${union(wired.triggers)}
-
 /** Every webhook source the package wires or an addon ships, which keys \`triggerSources\`. */
 export type StudioWebhookSourceName =
 ${union(wired.webhookSources)}
@@ -282,7 +272,7 @@ export type StudioCredentialName =
 ${union([...new Set([...wired.webhookCredentials, ...secretNames])].sort())}
 
 /**
- * Declares the screens, nav, gateway and trigger setups this package brings to Pikku Studio, checked against its functions and message keys.
+ * Declares the screens, nav, gateway and trigger source setups this package brings to Pikku Studio, checked against its functions and message keys.
  *
  * @example snippet: addonStudioScreens
  */
@@ -290,7 +280,6 @@ export const definePlugin = untypedDefinePlugin as DefinePlugin<
   RPCMap,
   StudioMessageKey,
   StudioSecretName,
-  StudioTriggerName,
   StudioWebhookSourceName,
   StudioCredentialName
 >
@@ -313,21 +302,12 @@ export const catalogMessageKeys = (
   }
 }
 
-/** The triggers and webhook sources a project wires, as the typed `definePlugin` keys its entries by. */
+/** The webhook sources a project wires, as the typed `definePlugin` keys its `triggerSources` by. */
 export const wiredTriggerNames = (triggers: {
-  meta: Record<string, unknown>
   webhookSourceMeta: Record<string, { credential?: string }>
-  /** A `disabled: true` wireTrigger has no meta, but it is still wired and may be described. */
-  disabledTriggers?: string[]
 }): WiredTriggerNames => {
   const sources = Object.entries(triggers.webhookSourceMeta ?? {})
   return {
-    triggers: [
-      ...new Set([
-        ...Object.keys(triggers.meta ?? {}),
-        ...(triggers.disabledTriggers ?? []),
-      ]),
-    ].sort(),
     webhookSources: sources.map(([name]) => name).sort(),
     webhookCredentials: [
       ...new Set(

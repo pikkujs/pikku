@@ -1,11 +1,12 @@
 /**
- * A main app describing, in `definePlugin`, what Studio says about its
- * triggers and how a person connects its webhook source: `triggers`,
- * `triggerSources`, and the schemas a webhook source's events carry.
+ * A main app wording its triggers on `wireTrigger` (`title`, `description`)
+ * and describing in `definePlugin` how a person connects its webhook source
+ * (`triggerSources`), and the schemas a webhook source's events carry.
  *
- *   1. pikku all --strict-meta   → passes; the screens meta carries every
- *                                  trigger and every step as written (the new
- *                                  `manual` kind included); the webhook
+ *   1. pikku all --strict-meta   → passes; the trigger meta carries the title
+ *                                  and description of every wireTrigger, the
+ *                                  screens meta every step as written (the new
+ *                                  `manual` kind included) and no `triggers`; the webhook
  *                                  source's meta names a schema per event and
  *                                  each is generated; a listener source's
  *                                  `output` schema reaches its function's meta;
@@ -14,7 +15,9 @@
  *      fires                     → PKU374 (a warning; a failure under --strict-meta)
  *   3. a source with no trigger  → PKU375, a warning that --strict-meta leaves be
  *   4. a disabled trigger        → draws nothing, and keeps its source used
- *   5. a trigger with no entry   → PKU376 (a warning; a failure under --strict-meta)
+ *   5. a trigger with no
+ *      description              → PKU376 (a warning; a failure under --strict-meta);
+ *                                  a title alone does not satisfy it
  *   6. a webhook source with no
  *      triggerSources entry      → PKU377 (a warning; a failure under --strict-meta)
  *   7. a keys step naming a
@@ -26,9 +29,9 @@
  *   9. an empty setup, a link
  *      step, a step with no
  *      secret                    → PKU345
- *  10. a trigger or a source
- *      keyed by a name nothing
- *      wires                     → fails tsc
+ *  10. a source keyed by a name
+ *      nothing wires, and a
+ *      `triggers` field          → fails tsc
  */
 import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -42,6 +45,10 @@ const TSC = join(repoRoot, 'node_modules/.bin/tsc')
 const studioPath = join(here, 'src/studio.ts')
 const tickerPath = join(here, 'src/ticker.ts')
 const extraPath = join(here, 'src/extra.ts')
+const triggerMetaPath = join(
+  here,
+  '.pikku/trigger/pikku-trigger-wirings-meta-verbose.gen.json'
+)
 const enPath = join(here, 'messages/en.json')
 const pikkuDir = join(here, '.pikku')
 const metaPath = join(pikkuDir, 'screens/pikku-screens-meta.gen.json')
@@ -130,11 +137,20 @@ try {
       fail(`the baseline draws ${code}`, baseline.output)
   if (!existsSync(metaPath)) fail(`no screens meta at ${metaPath}`)
   const meta = readJson(metaPath)
-  const triggers = (meta.triggers ?? []).map((t: { name: string }) => t.name)
-  if (triggers.join() !== 'bank:payment.received,bank:payment.refunded,ticker')
-    fail(`the meta's triggers are ${JSON.stringify(meta.triggers)}`)
-  if (meta.triggers[0].title !== 'bank_payment__title')
-    fail('a trigger lost its title')
+  if (meta.triggers !== undefined)
+    fail(`definePlugin has no triggers, yet the meta has ${meta.triggers}`)
+  const wirings = readJson(triggerMetaPath)
+  const received = wirings['bank:payment.received']
+  if (
+    received?.title !== 'Payment received' ||
+    received?.description !== 'A payment arrives at the bank.'
+  )
+    fail(`a trigger lost its wording: ${JSON.stringify(received)}`)
+  const refunded = wirings['bank:payment.refunded']
+  if (refunded?.title !== undefined || !refunded?.description)
+    fail(`a title is optional: ${JSON.stringify(refunded)}`)
+  if (wirings.ticker?.title !== 'Tick' || !wirings.ticker?.description)
+    fail(`the ticker lost its wording: ${JSON.stringify(wirings.ticker)}`)
   const [bank] = meta.triggerSources ?? []
   if (!bank || bank.source !== 'bank' || bank.title !== 'bank_source__title')
     fail(`the meta has no bank source: ${JSON.stringify(meta.triggerSources)}`)
@@ -154,9 +170,10 @@ try {
     fail(
       `the source meta names no schema per event: ${JSON.stringify(webhooks)}`
     )
-  const received = schemaPath('BankPaymentReceivedEvent')
-  if (!existsSync(received)) fail(`no schema was generated at ${received}`)
-  if (!('amount' in readJson(received).properties))
+  const receivedSchema = schemaPath('BankPaymentReceivedEvent')
+  if (!existsSync(receivedSchema))
+    fail(`no schema was generated at ${receivedSchema}`)
+  if (!('amount' in readJson(receivedSchema).properties))
     fail('the event schema does not describe what the event carries')
 
   const ticker = readJson(functionsMetaPath).tickSource
@@ -169,13 +186,13 @@ try {
   const typed = tsc()
   if (typed.status !== 0) fail('tsc failed on the baseline', typed.output)
   console.log(
-    '✓ triggers and the webhook source reach the meta, with a schema per event and the listener output, under --strict-meta'
+    '✓ trigger wording and the webhook source reach the meta, with a schema per event and the listener output, under --strict-meta'
   )
 
   // 2. A trigger no source fires.
   writeFileSync(
     extraPath,
-    "import { wireTrigger } from '#pikku/trigger/pikku-trigger-types.gen.js'\nimport { pikkuSessionlessFunc } from '#pikku/function'\nwireTrigger({ name: 'ghost:event', func: pikkuSessionlessFunc<void, void>({ func: async () => {} }) })\n"
+    "import { wireTrigger } from '#pikku/trigger/pikku-trigger-types.gen.js'\nimport { pikkuSessionlessFunc } from '#pikku/function'\nwireTrigger({ name: 'ghost:event', description: 'Never fires.', func: pikkuSessionlessFunc<void, void>({ func: async () => {} }) })\n"
   )
   expectWarnThenFail('PKU374', "'ghost:event'")
   rmSync(extraPath, { force: true })
@@ -198,14 +215,14 @@ try {
     '✓ a source with no trigger warns, and --strict-meta leaves it be'
   )
 
-  // 4. A disabled trigger is not wired: no entry is wanted, and the source it
+  // 4. A disabled trigger is not wired: it is not reported, and the source it
   //    belonged to is not reported unused.
   withFile(
     tickerPath,
     (text) =>
       text.replace(
-        "name: 'ticker',\n  func: pikkuSessionlessFunc",
-        "name: 'ticker',\n  disabled: true,\n  func: pikkuSessionlessFunc"
+        "  description: 'Fires every second.',\n",
+        "  description: 'Fires every second.',\n  disabled: true,\n"
       ),
     () => {
       const result = pikkuAll('--strict-meta')
@@ -218,15 +235,17 @@ try {
   )
   console.log('✓ a disabled trigger draws nothing and keeps its source used')
 
-  // 5. A trigger with no entry.
+  // 5. A trigger with no description; a title does not stand in for it.
   withFile(
-    studioPath,
-    (text) => text.replace('    ticker: {', '    tick: {'),
+    tickerPath,
+    (text) => text.replace("  description: 'Fires every second.',\n", ''),
     () => {
-      expectWarnThenFail('PKU376', "triggers['ticker']")
+      expectWarnThenFail('PKU376', "Trigger 'ticker' is wired with no")
     }
   )
-  console.log('✓ a trigger with no entry warns, and fails under --strict-meta')
+  console.log(
+    '✓ a trigger with no description warns, and fails under --strict-meta'
+  )
 
   // 6. A webhook source with no entry.
   withFile(
@@ -284,7 +303,7 @@ try {
   // 8. Message keys.
   withFile(
     enPath,
-    (text) => text.replace('"bank_payment__description"', '"bank_unused"'),
+    (text) => text.replace('"bank_check"', '"bank_unused"'),
     () => {
       expectFailure('PKU358')
     }
@@ -329,18 +348,9 @@ try {
     '✓ an empty setup, a link step and a keys step with no secret fail the build'
   )
 
-  // 10. Keys nothing wires fail tsc in the main app.
+  // 10. Keys nothing wires fail tsc in the main app, and a trigger is worded on
+  //     its wireTrigger, not in definePlugin.
   restore()
-  withFile(
-    studioPath,
-    (text) =>
-      text.replace("'bank:payment.received': {", "'bank:payment.recieved': {"),
-    () => {
-      const result = tsc()
-      if (result.status === 0 || !result.output.includes('recieved'))
-        fail('tsc accepted a trigger no wireTrigger names', result.output)
-    }
-  )
   withFile(
     studioPath,
     (text) => text.replace('    bank: {', '    bnak: {'),
@@ -350,7 +360,22 @@ try {
         fail('tsc accepted a source no webhook source names', result.output)
     }
   )
-  console.log('✓ a trigger or a source keyed by a name nothing wires fails tsc')
+  withFile(
+    studioPath,
+    (text) =>
+      text.replace(
+        '  triggerSources: {',
+        "  triggers: { ticker: { title: 'bank__title', description: 'bank__title' } },\n  triggerSources: {"
+      ),
+    () => {
+      const result = tsc()
+      if (result.status === 0 || !result.output.includes('triggers'))
+        fail('tsc accepted a triggers field in definePlugin', result.output)
+    }
+  )
+  console.log(
+    '✓ a source nothing wires and a definePlugin `triggers` field fail tsc'
+  )
 
   restore()
   console.log('\nAll trigger setup checks passed')

@@ -294,14 +294,7 @@ describe('gateway setups', () => {
   })
 })
 
-describe('trigger setups', () => {
-  const triggers = [
-    {
-      name: 'bank:payment.received',
-      title: 'bank_payment__title',
-      description: 'bank_payment__description',
-    },
-  ]
+describe('trigger source setups', () => {
   const triggerSources = [
     {
       source: 'bank',
@@ -315,17 +308,16 @@ describe('trigger setups', () => {
   const declared = {
     ...manifest,
     file: 'src/studio.ts',
-    triggers,
     triggerSources,
   }
 
   test('the published meta keeps them as declared', () => {
     const meta = JSON.parse(serializeScreensMeta(declared as any, '/', []))
-    assert.deepEqual(meta.triggers, triggers)
+    assert.equal(meta.triggers, undefined)
     assert.deepEqual(meta.triggerSources, triggerSources)
   })
 
-  test('the host gets them as records keyed by trigger name and source name', () => {
+  test('the host gets them as records keyed by source name', () => {
     const out = serializeInstalledAddons([
       { name: 'bank', package: '@acme/addon-bank', manifest: declared },
     ] as any)
@@ -338,9 +330,8 @@ describe('trigger setups', () => {
         )
       )
     )
-    const { name: _, ...payment } = triggers[0]!
-    const { source: __, ...bank } = triggerSources[0]!
-    assert.deepEqual(addon.triggers, { 'bank:payment.received': payment })
+    const { source: _, ...bank } = triggerSources[0]!
+    assert.equal(addon.triggers, undefined)
     assert.deepEqual(addon.triggerSources, { bank })
   })
 
@@ -354,7 +345,6 @@ describe('trigger setups', () => {
 
 describe('the names a package wires', () => {
   const wired = wiredTriggerNames({
-    meta: { 'bank:payment.received': {}, ticker: {} },
     webhookSourceMeta: {
       bank: { credential: 'bankWebhookSecret' },
       open: {},
@@ -362,20 +352,16 @@ describe('the names a package wires', () => {
     },
   })
 
-  test('are the triggers, the webhook sources and the credentials they read', () => {
+  test('are the webhook sources and the credentials they read', () => {
     assert.deepEqual(wired, {
-      triggers: ['bank:payment.received', 'ticker'],
       webhookSources: ['bank', 'open', 'other'],
       webhookCredentials: ['bankWebhookSecret'],
     })
   })
 
-  test('key triggers, triggerSources and a trigger source keys step in #pikku/screens', () => {
+  test('key triggerSources and a trigger source keys step in #pikku/screens', () => {
     const out = serializePluginTypes('./m.js', undefined, [], wired)
-    assert.match(
-      out,
-      /export type StudioTriggerName =\n {2}\| "bank:payment.received"\n {2}\| "ticker"/
-    )
+    assert.doesNotMatch(out, /StudioTriggerName/)
     assert.match(
       out,
       /export type StudioWebhookSourceName =\n {2}\| "bank"\n {2}\| "open"\n {2}\| "other"/
@@ -384,15 +370,6 @@ describe('the names a package wires', () => {
       out,
       /export type StudioCredentialName =\n {2}\| "bankWebhookSecret"/
     )
-  })
-
-  test('a disabled trigger is still wired, so its entry is not an excess property', () => {
-    const withDisabled = wiredTriggerNames({
-      meta: { ticker: {} },
-      webhookSourceMeta: {},
-      disabledTriggers: ['paused', 'ticker'],
-    })
-    assert.deepEqual(withDisabled.triggers, ['paused', 'ticker'])
   })
 
   test('a trigger source keys step may also name a declared secret', () => {
@@ -410,7 +387,6 @@ describe('the names a package wires', () => {
 
   test('are any string when the package wires none', () => {
     const out = serializePluginTypes('./m.js', undefined)
-    assert.match(out, /export type StudioTriggerName =\n {2}string/)
     assert.match(out, /export type StudioWebhookSourceName =\n {2}string/)
     assert.match(out, /export type StudioCredentialName =\n {2}string/)
   })
@@ -429,7 +405,7 @@ describe('#pikku/screens', () => {
     )
     assert.match(
       out,
-      /DefinePlugin<\s*RPCMap,\s*StudioMessageKey,\s*StudioSecretName,\s*StudioTriggerName,\s*StudioWebhookSourceName,\s*StudioCredentialName\s*>/
+      /DefinePlugin<\s*RPCMap,\s*StudioMessageKey,\s*StudioSecretName,\s*StudioWebhookSourceName,\s*StudioCredentialName\s*>/
     )
   })
 

@@ -414,20 +414,9 @@ export type StudioTriggerSource<
 }
 
 /**
- * What Studio says about one trigger. Its key in `triggers` is the `name` of
- * the `wireTrigger`, `<source>:<event>` for a webhook source's event.
- */
-export type StudioTrigger<Key extends string = string> = {
-  /** A message key in the package's catalog: a few words naming what happens. */
-  title: Key
-  /** A message key in the package's catalog: one plain sentence saying when it fires. */
-  description: Key
-}
-
-/**
  * The manifest passed to `definePlugin`: the addon's title, a message key, its
  * screens, and optionally the widgets, things, arranged screens, gateway
- * setups, triggers and webhook trigger source setups it ships.
+ * setups and webhook trigger source setups it ships.
  */
 export type StudioManifest = {
   title: string
@@ -436,7 +425,6 @@ export type StudioManifest = {
   things?: Record<string, StudioThing>
   arrangedScreens?: Record<string, StudioArrangedScreen>
   gateways?: Record<string, StudioGateway>
-  triggers?: Record<string, StudioTrigger>
   triggerSources?: Record<string, StudioTriggerSource>
 }
 
@@ -537,8 +525,7 @@ type CheckedArrangedScreens<
  * `source` names one of `Fns`, and `from` a key of that function's output, or
  * a project RPC (`StudioRpcRef`), whose output is not checked; a gateway's
  * `title` and every step's `text` are `Key`s, and a `keys` step's `secret` is a
- * `SecretName`; a trigger's `title` and `description` are `Key`s, keyed by a
- * wired `TriggerName`; a trigger source's `title` and steps are `Key`s, keyed
+ * `SecretName`; a trigger source's `title` and steps are `Key`s, keyed
  * by a wired `WebhookSourceName`, and its `keys` step names a
  * `CredentialName`;
  * the `copy` of a slot or a thing words every `variant` its data can name; and
@@ -549,7 +536,6 @@ export type DefinePlugin<
   Fns extends StudioFunctionMap = StudioFunctionMap,
   Key extends string = string,
   SecretName extends string = string,
-  TriggerName extends string = string,
   WebhookSourceName extends string = string,
   CredentialName extends string = string,
 > = <
@@ -563,7 +549,6 @@ export type DefinePlugin<
   things?: T
   arrangedScreens?: A
   gateways?: Record<string, StudioGateway<Key, SecretName>>
-  triggers?: { [Name in TriggerName]?: StudioTrigger<Key> }
   triggerSources?: {
     [Name in WebhookSourceName]?: StudioTriggerSource<Key, CredentialName>
   }

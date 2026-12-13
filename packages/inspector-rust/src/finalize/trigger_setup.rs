@@ -1,6 +1,6 @@
 //! Port of Go `finalize/trigger_setup.go`: the triggers and trigger sources a
-//! project wires, against the sources that fire them and the `triggers` and
-//! `triggerSources` of its definePlugins.
+//! project wires, against the sources that fire them, the `description` of each
+//! wireTrigger and the `triggerSources` of its definePlugins.
 
 use super::secrets::declared_secret_names;
 use super::Options;
@@ -31,6 +31,8 @@ struct Wiring {
     webhooks: HashMap<String, SourceView>,
     webhook_keys: Vec<String>,
     triggers: Vec<String>,
+    /// The wired triggers whose wireTrigger has a description.
+    described: HashSet<String>,
     /// Every trigger name, the disabled ones too.
     wired: HashSet<String>,
     /// The wireAddon namespaces: a trigger named under one may belong to a
@@ -44,6 +46,7 @@ fn collect(st: &State) -> Wiring {
         webhooks: HashMap::new(),
         webhook_keys: Vec::new(),
         triggers: Vec::new(),
+        described: HashSet::new(),
         wired: HashSet::new(),
         addon_namespaces: HashSet::new(),
     };
@@ -62,9 +65,12 @@ fn collect(st: &State) -> Wiring {
             w.webhook_keys.push(name.to_string());
         }
     }
-    for (name, _) in st.triggers.meta.iter() {
+    for (name, raw) in st.triggers.meta.iter() {
         w.triggers.push(name.to_string());
         w.wired.insert(name.to_string());
+        if raw.value().and_then(|v| v.get("description")).and_then(Value::as_str).is_some_and(|d| !d.trim().is_empty()) {
+            w.described.insert(name.to_string());
+        }
     }
     if let Some(set) = &st.triggers.disabled_triggers {
         for name in set.values() {
@@ -104,55 +110,13 @@ impl Wiring {
 }
 
 impl Wiring {
-    /// Go `addonTriggerSpellings`: every name the project can wire a trigger of
-    /// an addon's webhook source under, for a `triggers` key the addon declares.
-    /// The project knows the source as the namespace (an addon with one source)
-    /// or `<namespace>-<source>` (several), and fires `<that name>:<event>`; the
-    /// addon itself writes the key as the bare event, `<source>:<event>`, or
-    /// either of those behind its namespace (`<ns>:<event>`,
-    /// `<ns>-<source>:<event>`, `<ns>:<source>:<event>`).
-    fn addon_trigger_spellings(&self, ns: &str, key: &str, manifest: &Value) -> Vec<String> {
-        let mut projected: Vec<&str> = Vec::new();
-        let mut locals: Vec<String> = Vec::new();
-        for name in &self.webhook_keys {
-            if self.webhooks[name].package_name.is_empty() {
-                continue;
-            }
-            if name == ns {
-                projected.push(name);
-            } else if let Some(local) = name.strip_prefix(&format!("{ns}-")) {
-                projected.push(name);
-                locals.push(local.to_string());
-            }
+    /// Whether an addon words the trigger: it fires from a webhook source an
+    /// addon ships, or it is named under a wireAddon namespace.
+    fn owned_by_addon(&self, trigger: &str) -> bool {
+        if self.source_of(trigger).is_some_and(|source| !self.webhooks[source].package_name.is_empty()) {
+            return true;
         }
-        for src in array(manifest, "triggerSources") {
-            locals.push(text(src, "source").to_string());
-        }
-        let mut variants: Vec<String> = vec![key.to_string()];
-        for prefix in [format!("{ns}:"), format!("{ns}-")] {
-            if let Some(rest) = key.strip_prefix(&prefix) {
-                variants.push(rest.to_string());
-            }
-        }
-        let mut out: Vec<String> = Vec::new();
-        for variant in &variants {
-            out.push(variant.clone());
-            out.push(format!("{ns}:{variant}"));
-            for p in &projected {
-                out.push(format!("{p}:{variant}"));
-            }
-            for local in &locals {
-                out.push(format!("{ns}-{local}:{variant}"));
-            }
-            if let Some((source, event)) = variant.split_once(':') {
-                out.push(format!("{ns}:{event}"));
-                out.push(format!("{ns}-{source}:{event}"));
-                for p in &projected {
-                    out.push(format!("{p}:{event}"));
-                }
-            }
-        }
-        out
+        trigger.split_once(':').is_some_and(|(prefix, _)| self.addon_namespaces.contains(prefix))
     }
 }
 
@@ -240,30 +204,22 @@ fn text<'a>(v: &'a Value, key: &str) -> &'a str {
     v.get(key).and_then(Value::as_str).unwrap_or("")
 }
 
-/// PKU376 for a wired trigger no definePlugin gives a `triggers` entry,
-/// PKU377 for a webhook source no definePlugin gives a `triggerSources` entry
-/// (both critical under strictMeta) and PKU378 for a `keys` step of this app's
-/// own definePlugin naming a secret that is neither a defineSecret nor the
-/// credential the source verifies with. An addon's triggerSources entry is
+/// PKU376 for a wired trigger with no `description`, PKU377 for a webhook
+/// source no definePlugin gives a `triggerSources` entry (both critical under
+/// strictMeta) and PKU378 for a `keys` step of this app's own definePlugin
+/// naming a secret that is neither a defineSecret nor the credential the source
+/// verifies with. A trigger of an addon's webhook source, or one named under an
+/// addon's namespace, is worded by the addon's own published meta, which this
+/// project cannot see, so it is not reported; a disabled trigger is not in the
+/// trigger meta and is not reported either. An addon's triggerSources entry is
 /// keyed by the source's own name, which the project knows under the namespace
-/// the addon is wired as; its triggers keys are matched by
-/// `addon_trigger_spellings`.
+/// the addon is wired as.
 pub fn validate_trigger_setup(log: &mut Logger, st: &State, opts: &Options) {
     let w = collect(st);
     let manifests = manifests(st);
 
-    let mut trigger_declared: HashSet<String> = HashSet::new();
     let mut source_declared: HashSet<String> = HashSet::new();
     for (ns, m) in &manifests {
-        for t in array(m, "triggers") {
-            let name = text(t, "name");
-            trigger_declared.insert(name.to_string());
-            if !ns.is_empty() {
-                for spelled in w.addon_trigger_spellings(ns, name, m) {
-                    trigger_declared.insert(spelled);
-                }
-            }
-        }
         for src in array(m, "triggerSources") {
             let source = text(src, "source");
             source_declared.insert(source.to_string());
@@ -275,7 +231,7 @@ pub fn validate_trigger_setup(log: &mut Logger, st: &State, opts: &Options) {
     }
 
     for trigger in &w.triggers {
-        if opts.is_addon || trigger_declared.contains(trigger) {
+        if opts.is_addon || w.described.contains(trigger) || w.owned_by_addon(trigger) {
             continue;
         }
         report(
@@ -283,7 +239,7 @@ pub fn validate_trigger_setup(log: &mut Logger, st: &State, opts: &Options) {
             codes::TRIGGER_SETUP_MISSING,
             opts.strict_meta,
             format!(
-                "Trigger '{trigger}' is wired, but no definePlugin declares triggers['{trigger}'], so Studio has no words for it. Add `triggers: {{ '{trigger}': {{ title, description }} }}` to the definePlugin of an addon wired with `ui: true` (a definePlugin in an addon is only read for a wireAddon with ui: true), or to this app's own definePlugin."
+                "Trigger '{trigger}' is wired with no `description`, so Studio has no words for what makes it fire. Add `description: '...'` (one plain sentence saying when it fires) to its wireTrigger, and a `title` if the name is not enough on its own."
             ),
         );
     }

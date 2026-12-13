@@ -102,7 +102,9 @@ export interface CoreTrigger<PikkuFunctionConfig = any> {
   name: string
   /** The function to run each time the trigger fires. */
   func: PikkuFunctionConfig
-  /** What firing this trigger means, for whoever is reading the wiring rather than writing it. */
+  /** A few words naming what happens, shown wherever the trigger is listed. */
+  title?: string
+  /** One plain sentence saying when the trigger fires, for whoever is reading the wiring rather than writing it. A wired trigger with none is PKU376. */
   description?: string
   /** Filters this trigger in and out of a build — see the `tags` option on `pikku all`. It has no effect at runtime. */
   tags?: string[]

@@ -259,8 +259,8 @@ func (s *Context) addPikkuStudio(node *ast.Node) {
 	var title string
 	screens := []jsObject{}
 	paths := []string{}
-	var widgets, things, arranged, gateways, triggers, triggerSources []studioEntry
-	var hasWidgets, hasThings, hasArranged, hasGateways, hasTriggers, hasTriggerSources bool
+	var widgets, things, arranged, gateways, triggerSources []studioEntry
+	var hasWidgets, hasThings, hasArranged, hasGateways, hasTriggerSources bool
 	for _, p := range studioProps(obj) {
 		key, ok := p.key, p.ok
 		if !ok || key == "" {
@@ -304,9 +304,6 @@ func (s *Context) addPikkuStudio(node *ast.Node) {
 		case "gateways":
 			hasGateways = true
 			gateways = studioReadMap(init, "gateways", "platform", fail, readStudioGateway)
-		case "triggers":
-			hasTriggers = true
-			triggers = studioReadMap(init, "triggers", "name", fail, readStudioTrigger)
 		case "triggerSources":
 			hasTriggerSources = true
 			triggerSources = studioReadMap(init, "triggerSources", "source", fail, readStudioTriggerSource)
@@ -324,7 +321,7 @@ func (s *Context) addPikkuStudio(node *ast.Node) {
 		}
 		_ = json.Unmarshal(s.State.Studio, &first)
 		s.Log.Critical(diag.StudioPluginDuplicate, fmt.Sprintf(
-			"definePlugin is called twice in this package: in %s and in %s. A package declares its Studio screens, widgets, things, gateways, triggers and trigger sources in one definePlugin call; merge the second into the first",
+			"definePlugin is called twice in this package: in %s and in %s. A package declares its Studio screens, widgets, things, gateways and trigger sources in one definePlugin call; merge the second into the first",
 			first.File, file))
 		return
 	}
@@ -374,9 +371,6 @@ func (s *Context) addPikkuStudio(node *ast.Node) {
 	}
 	if hasGateways {
 		o.set("gateways", entries(gateways))
-	}
-	if hasTriggers {
-		o.set("triggers", entries(triggers))
 	}
 	if hasTriggerSources {
 		o.set("triggerSources", entries(triggerSources))
@@ -557,49 +551,6 @@ func readStudioGateway(n *ast.Node, fail func(string)) (studioEntry, bool) {
 
 func readStudioTriggerSource(n *ast.Node, fail func(string)) (studioEntry, bool) {
 	return readStudioSetupEntry(studioTriggerSourceOwner, n, fail)
-}
-
-// readStudioTrigger is `{ title, description }`, keyed by the name of the
-// wireTrigger it describes.
-func readStudioTrigger(n *ast.Node, fail func(string)) (studioEntry, bool) {
-	var e studioEntry
-	if !ast.IsObjectLiteralExpression(n) {
-		fail("A definePlugin trigger must be an object literal, got: " + tsutil.NodeText(n))
-		return e, false
-	}
-	var title, description string
-	ok := true
-	for _, f := range studioProps(n) {
-		if !f.ok || f.key == "" {
-			fail("A trigger's field must be a literal, got: " + tsutil.NodeText(f.node))
-			ok = false
-			continue
-		}
-		switch f.key {
-		case "title", "description":
-			if !ast.IsStringLiteral(f.init) {
-				fail(fmt.Sprintf("A trigger's %s must be a literal, got: %s", f.key, tsutil.NodeText(f.init)))
-				ok = false
-			} else if f.key == "title" {
-				title = f.init.Text()
-			} else {
-				description = f.init.Text()
-			}
-		default:
-			fail(fmt.Sprintf("A trigger has no field '%s'; its fields are title and description", f.key))
-			ok = false
-		}
-	}
-	if !ok {
-		return e, false
-	}
-	if title == "" || description == "" {
-		fail("A definePlugin trigger needs a literal title and description: " + tsutil.NodeText(n))
-		return e, false
-	}
-	e.head.set("title", title)
-	e.head.set("description", description)
-	return e, true
 }
 
 // studioReadMap reads a map of literal entries keyed by identifiers or string
@@ -1496,10 +1447,6 @@ type studioView struct {
 			Text string `json:"text"`
 		} `json:"setup"`
 	} `json:"gateways"`
-	Triggers []struct {
-		Title       string `json:"title"`
-		Description string `json:"description"`
-	} `json:"triggers"`
 	TriggerSources []struct {
 		Title string `json:"title"`
 		Setup []struct {
@@ -1550,9 +1497,6 @@ func (studio studioView) messageKeys() []string {
 		for _, step := range g.Setup {
 			keys = append(keys, step.Text)
 		}
-	}
-	for _, t := range studio.Triggers {
-		keys = append(keys, t.Title, t.Description)
 	}
 	for _, src := range studio.TriggerSources {
 		keys = append(keys, src.Title)

@@ -18,6 +18,8 @@ wireTriggerWebhookSource({
 
 wireTrigger({
   name: 'bank:payment.received',
+  title: 'Payment received',
+  description: 'A payment arrives at the bank.',
   func: pikkuSessionlessFunc<{ id: string; amount: number }, void>({
     func: async () => {},
   }),
@@ -25,6 +27,7 @@ wireTrigger({
 
 wireTrigger({
   name: 'bank:payment.refunded',
+  description: 'A payment is sent back to the customer.',
   func: pikkuSessionlessFunc<{ id: string; reason: string }, void>({
     func: async () => {},
   }),

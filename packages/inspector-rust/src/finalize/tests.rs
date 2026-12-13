@@ -762,16 +762,16 @@ fn trigger_state(studio: Option<&str>) -> State {
     st.triggers.webhook_source_meta = Some(Default::default());
     let sources = st.triggers.webhook_source_meta.as_mut().unwrap();
     sources.set("bank", raw(r#"{"name":"bank","events":["payment.received"],"credential":"bankWebhookSecret"}"#));
-    st.triggers.meta.set("bank:payment.received", raw(r#"{"name":"bank:payment.received"}"#));
+    st.triggers.meta.set("bank:payment.received", raw(r#"{"name":"bank:payment.received","title":"Paid","description":"A payment arrived."}"#));
     st.triggers.add_listener_source("ticker");
-    st.triggers.meta.set("ticker", raw(r#"{"name":"ticker"}"#));
+    st.triggers.meta.set("ticker", raw(r#"{"name":"ticker","description":"Every minute."}"#));
     if let Some(s) = studio {
         st.studio = raw(s);
     }
     st
 }
 
-const TRIGGERS_STUDIO: &str = r#"{"title":"t","triggers":[{"name":"bank:payment.received","title":"a","description":"b"},{"name":"ticker","title":"a","description":"b"}],"triggerSources":[{"source":"bank","title":"t","setup":[{"kind":"keys","secret":"bankWebhookSecret","text":"k"},{"kind":"manual","text":"m"}]}]}"#;
+const TRIGGERS_STUDIO: &str = r#"{"title":"t","triggerSources":[{"source":"bank","title":"t","setup":[{"kind":"keys","secret":"bankWebhookSecret","text":"k"},{"kind":"manual","text":"m"}]}]}"#;
 
 fn trigger_diagnostics(st: &State, strict_meta: bool) -> Vec<crate::diag::Diagnostic> {
     let mut log = Logger::new();
@@ -790,7 +790,7 @@ fn a_fully_declared_trigger_wiring_draws_nothing() {
 #[test]
 fn a_trigger_no_source_fires_is_a_warning_and_a_critical_under_strict_meta() {
     let mut st = trigger_state(Some(TRIGGERS_STUDIO));
-    st.triggers.meta.set("ghost:event", raw(r#"{"name":"ghost:event"}"#));
+    st.triggers.meta.set("ghost:event", raw(r#"{"name":"ghost:event","description":"d"}"#));
     let by_code = |all: Vec<crate::diag::Diagnostic>| all.into_iter().filter(|d| d.code.as_deref() == Some(codes::TRIGGER_SOURCE_MISSING)).collect::<Vec<_>>();
     let loose = by_code(trigger_diagnostics(&st, false));
     assert!(loose.len() == 1 && loose[0].level == Level::Warn && loose[0].message.contains("'ghost:event'"), "{loose:?}");
@@ -820,14 +820,23 @@ fn a_disabled_trigger_keeps_its_source_used_and_is_never_reported() {
 }
 
 #[test]
-fn a_trigger_and_a_webhook_source_with_no_entry_are_flagged_and_strict_meta_fails_them() {
-    let st = trigger_state(Some(r#"{"title":"t","triggers":[],"triggerSources":[]}"#));
+fn a_trigger_with_no_description_and_a_webhook_source_with_no_setup_are_flagged_and_strict_meta_fails_them() {
+    let mut st = trigger_state(Some(r#"{"title":"t","triggerSources":[]}"#));
+    // A title does not word a trigger: the description does.
+    st.triggers.meta.set("ticker", raw(r#"{"name":"ticker","title":"Tick"}"#));
     let loose = trigger_diagnostics(&st, false);
     let codes_seen: Vec<_> = loose.iter().map(|d| d.code.clone().unwrap()).collect();
-    assert_eq!(codes_seen, [codes::TRIGGER_SETUP_MISSING, codes::TRIGGER_SETUP_MISSING, codes::TRIGGER_SOURCE_SETUP_MISSING]);
+    assert_eq!(codes_seen, [codes::TRIGGER_SETUP_MISSING, codes::TRIGGER_SOURCE_SETUP_MISSING]);
     assert!(loose.iter().all(|d| d.level == Level::Warn), "{loose:?}");
-    assert!(loose[2].message.contains("triggerSources['bank']"), "{loose:?}");
+    assert!(loose[0].message.contains("Trigger 'ticker' is wired with no `description`"), "{loose:?}");
+    assert!(loose[1].message.contains("triggerSources['bank']"), "{loose:?}");
     assert!(trigger_diagnostics(&st, true).iter().all(|d| d.level == Level::Critical));
+}
+
+#[test]
+fn a_trigger_with_a_description_and_no_title_draws_nothing() {
+    let st = trigger_state(Some(TRIGGERS_STUDIO));
+    assert!(trigger_diagnostics(&st, true).is_empty());
 }
 
 #[test]
@@ -870,44 +879,9 @@ fn a_webhook_source_name_with_a_colon_is_matched_by_its_longest_prefix() {
     assert!(unused.len() == 1 && unused[0].message.contains("'acme'") && !unused[0].message.contains("'acme:eu'"), "{got:?}");
 }
 
-fn addon_trigger_gaps(wired: &str, projected: &[(&str, &str)], ns: &str, manifest: &str) -> Vec<crate::diag::Diagnostic> {
-    let mut st = State::default();
-    st.triggers.webhook_source_meta = Some(Default::default());
-    for (name, meta) in projected {
-        st.triggers.webhook_source_meta.as_mut().unwrap().set(*name, raw(meta));
-    }
-    st.triggers.meta.set(wired, raw(&format!(r#"{{"name":"{wired}"}}"#)));
-    st.addon_functions.set(ns, Default::default());
-    st.addon_studio = raw(&format!(r#"{{"{ns}":{manifest}}}"#));
-    trigger_diagnostics(&st, true).into_iter().filter(|d| d.code.as_deref() == Some(codes::TRIGGER_SETUP_MISSING)).collect()
-}
-
-#[test]
-fn an_addons_triggers_keys_match_every_spelling_the_project_can_wire() {
-    let multi = [
-        ("bank-ledger", r#"{"name":"bank-ledger","events":["posted"],"packageName":"@acme/bank"}"#),
-        ("bank-cards", r#"{"name":"bank-cards","events":["declined"],"packageName":"@acme/bank"}"#),
-    ];
-    for key in ["posted", "ledger:posted", "bank-ledger:posted", "bank:ledger:posted", "bank:posted"] {
-        let manifest = format!(
-            r#"{{"title":"b","triggers":[{{"name":"{key}","title":"t","description":"d"}}],"triggerSources":[{{"source":"ledger","title":"t","setup":[{{"kind":"manual","text":"x"}}]}}]}}"#
-        );
-        let got = addon_trigger_gaps("bank-ledger:posted", &multi, "bank", &manifest);
-        assert!(got.is_empty(), "multi-source key {key}: {got:?}");
-    }
-    let single = [("payments", r#"{"name":"payments","events":["charge.refunded"],"packageName":"@acme/stripe"}"#)];
-    for key in ["charge.refunded", "stripe:charge.refunded", "payments:charge.refunded"] {
-        let manifest = format!(r#"{{"title":"b","triggers":[{{"name":"{key}","title":"t","description":"d"}}]}}"#);
-        let got = addon_trigger_gaps("payments:charge.refunded", &single, "payments", &manifest);
-        assert!(got.is_empty(), "single-source key {key}: {got:?}");
-    }
-    let unrelated = r#"{"title":"b","triggers":[{"name":"other","title":"t","description":"d"}]}"#;
-    assert_eq!(addon_trigger_gaps("payments:charge.refunded", &single, "payments", unrelated).len(), 1);
-}
-
 #[test]
 fn a_wire_trigger_in_an_addon_is_left_to_the_addon_ban() {
-    let mut st = trigger_state(Some(r#"{"title":"t","triggers":[],"triggerSources":[]}"#));
+    let mut st = trigger_state(Some(r#"{"title":"t","triggerSources":[]}"#));
     st.triggers.meta.set("ghost:ping", raw(r#"{"name":"ghost:ping"}"#));
     let mut log = Logger::new();
     let opts = Options { strict_meta: true, is_addon: true, ..Default::default() };
@@ -928,8 +902,10 @@ fn addon_shipped_sources_are_not_reported_unused_or_unset() {
     st.triggers.meta.set("other:thing", raw(r#"{"name":"other:thing"}"#));
     st.addon_functions.set("other", Default::default());
     st.addon_studio = raw(
-        r#"{"pinger":{"title":"p","triggers":[{"name":"pinger:ping","title":"t","description":"d"}],"triggerSources":[{"source":"pinger","title":"t","setup":[{"kind":"manual","text":"x"}]}]}}"#,
+        r#"{"pinger":{"title":"p","triggerSources":[{"source":"pinger","title":"t","setup":[{"kind":"manual","text":"x"}]}]}}"#,
     );
+    // The addon words its own triggers, whether it ships the source (`pinger`) or
+    // is only a namespace (`other`): the app's wireTrigger is not reported.
     let got = trigger_diagnostics(&st, true);
-    assert!(got.len() == 1 && got[0].code.as_deref() == Some(codes::TRIGGER_SETUP_MISSING) && got[0].message.contains("'other:thing'"), "{got:?}");
+    assert!(got.is_empty(), "{got:?}");
 }

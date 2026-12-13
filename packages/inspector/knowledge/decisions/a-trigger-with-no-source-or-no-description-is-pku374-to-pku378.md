@@ -1,18 +1,27 @@
 ---
 type: decision
-title: Triggers and webhook sources are described in definePlugin, and PKU374 to PKU378 check the wiring around them
-description: Studio's words for a trigger and its webhook source's setup are definePlugin data, never runtime wiring; five finalize checks cover the triggers, the sources and the entries, and a webhook event's schema is recorded in the source's meta
+title: A trigger is worded on its wireTrigger, a webhook source's setup lives in definePlugin, and PKU374 to PKU378 check the wiring around them
+description: A trigger's title and description are wiring data on wireTrigger; a webhook source's setup steps are definePlugin data; five finalize checks cover the triggers, the sources and the descriptions, and a webhook event's schema is recorded in the source's meta
 tags: [inspector, studio, trigger, webhook]
 ---
 
-# Triggers and webhook sources are described in definePlugin, and PKU374 to PKU378 check the wiring around them
+# A trigger is worded on its wireTrigger, a webhook source's setup lives in definePlugin, and PKU374 to PKU378 check the wiring around them
 
 Studio has to say what a trigger is and how a person connects a webhook source.
-The words are data a package declares in `definePlugin`, `triggers` keyed by the
-`wireTrigger` name and `triggerSources` keyed by the webhook source's `name`, so
-`wireTrigger` and `wireTriggerWebhookSource` keep no copy that every runtime
-would carry. Both are read statically like `gateways`, and the typed
-`#pikku/screens` keys them by the names the package wires.
+
+**Wording is on the wiring.** A trigger's `title` and `description` are plain
+strings on its `wireTrigger` (`CoreTrigger.title`, `description`), and both
+inspectors record them in the trigger meta next to the name. They are not in
+`definePlugin`: an earlier shape put them there as message keys, keyed by the
+trigger's name, which made every trigger a second place to edit and let a
+`definePlugin` entry name a trigger that is no longer wired. Wording on the
+wiring cannot drift from it. Translations of the wording are a separate
+concern (derived-key overrides), not a reason to split it from the wiring.
+
+**Setup is structure, so it stays in `definePlugin`.** `triggerSources` is keyed
+by the webhook source's `name`: steps, which secret a `keys` step asks for, and
+the provider's own UI names. It is read statically like `gateways`, and the
+typed `#pikku/screens` keys it by the webhook sources the package wires.
 
 **One step vocabulary.** A trigger source's `setup` reuses the gateway steps
 (`keys`, `address`, `check`) and adds `manual`, a step only a person can do at
@@ -25,12 +34,12 @@ gateway's refusals keep their wording.
 `.rs`), because each needs the whole project and the manifests of every addon
 wired with `ui: true`:
 
-| Code   | What                                                                | Strict   |
-| ------ | ------------------------------------------------------------------- | -------- |
-| PKU374 | a `wireTrigger` no source fires                                     | critical |
-| PKU375 | a listener or webhook source with no trigger                        | never    |
-| PKU376 | a wired trigger with no `triggers` entry in any definePlugin        | critical |
-| PKU377 | a webhook source with no `triggerSources` entry in any definePlugin | critical |
+| Code   | What                                                                               | Strict   |
+| ------ | ---------------------------------------------------------------------------------- | -------- |
+| PKU374 | a `wireTrigger` no source fires                                                    | critical |
+| PKU375 | a listener or webhook source with no trigger                                       | never    |
+| PKU376 | a wired trigger with no `description`                                              | critical |
+| PKU377 | a webhook source with no `triggerSources` entry in any definePlugin                | critical |
 | PKU378 | a `keys` step naming a secret that is neither declared nor the source's credential | critical |
 
 A trigger is fired by a `wireTriggerSource` of the same name, or by the webhook
@@ -38,12 +47,14 @@ source named before the colon of `<source>:<event>` (or a bare source name). A
 source name may hold a colon (`acme:eu` fires `acme:eu:ping`), so the longest
 source name that prefixes the trigger is the one it addresses, for PKU374,
 PKU375 and the event check alike. PKU374 and PKU376 are not reported for a
-`wireTrigger` in an addon, which the addon bans (PKU920) already refuse. PKU375
+`wireTrigger` in an addon, which the addon bans (PKU920) already refuse. A `title`
+is not required, only the `description`; a name alone is a legible title, a
+missing sentence is not. PKU375
 is only a warning because a source in progress is ordinary; strictness is for
 setups that leave Studio with nothing to show.
 
 **Disabled.** `wireTrigger({ disabled: true })` is not wired and draws none of
-the checks, but it counts as listening for PKU375, so switching a trigger off
+the checks (it has no meta, so PKU376 never sees it), but it counts as listening for PKU375, so switching a trigger off
 does not report its source as unused. Meta has no entry for it, so the visitor
 records the names in `triggers.disabledTriggers`. `triggers.listenerSources`
 holds every `wireTriggerSource` name, because `sourceMeta` leaves out a source
@@ -51,18 +62,17 @@ whose `func` is not a named function.
 
 **Addons.** An addon's webhook sources are loaded into the project's meta under
 its namespace, marked with `packageName`. Those are not reported by PKU375 or
-PKU377: the addon ships the source and describes it, and the app wires and
-describes its own triggers. A trigger named under a `wireAddon` namespace is not
-reported by PKU374, since the addon may ship the source and this project cannot
-see it. An addon's `triggers` and `triggerSources` count only when it is wired
-with `ui: true`, like `gateways`. The project knows an addon's webhook source as
-the namespace (one source) or `<namespace>-<source>` (several) and wires
-`<that name>:<event>`, so an addon keys `triggers` by the bare event, by its own
-`<source>:<event>`, or by either behind the namespace (`<ns>:<event>`,
-`<ns>-<source>:<event>`, `<ns>:<source>:<event>`); every one matches the wired
-name. `triggerSources` is keyed by the source's own name, matched against the
-namespaced one. Nothing is reported for a `triggers` or `triggerSources` entry
-that names nothing wired: the typed `definePlugin` refuses it in tsc.
+PKU377: the addon ships the source and describes it. A trigger named under a
+`wireAddon` namespace is not reported by PKU374, since the addon may ship the
+source and this project cannot see it. For PKU376 the same two cases (a trigger
+of an addon's webhook source, a trigger under an addon's namespace) are skipped:
+the addon's published meta words them, and this project cannot see it. An
+addon's `triggerSources` counts only when it is wired with `ui: true`, like
+`gateways`. The project knows an addon's webhook source as the namespace (one
+source) or `<namespace>-<source>` (several), so `triggerSources` is keyed by the
+source's own name, matched against the namespaced one. Nothing is reported for a
+`triggerSources` entry that names nothing wired: the typed `definePlugin`
+refuses it in tsc.
 
 **The secret of a keys step (PKU378).** A `keys` step in this app's own
 definePlugin asks the person for a secret, so it names one the deployment

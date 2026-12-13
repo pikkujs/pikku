@@ -14,7 +14,6 @@ export type {
   StudioArrangedScreenMeta,
   StudioGatewayMeta,
   StudioGatewayStepMeta,
-  StudioTriggerMeta,
   StudioTriggerSourceMeta,
   StudioNavMeta,
   InspectorDiagnostic,

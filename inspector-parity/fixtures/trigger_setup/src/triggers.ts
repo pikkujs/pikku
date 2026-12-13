@@ -14,16 +14,26 @@ wireTriggerWebhookSource({
   receive,
   verify: async () => true,
 })
-wireTrigger({ name: 'bank:payment.received', func: onEvent })
+wireTrigger({
+  name: 'bank:payment.received',
+  title: 'Payment received',
+  description: 'A payment arrived in the account.',
+  func: onEvent,
+})
 
 wireTriggerSource({ name: 'ticker', func: poll })
-wireTrigger({ name: 'ticker', func: onEvent })
+wireTrigger({
+  name: 'ticker',
+  description: 'Fires every tick.',
+  func: onEvent,
+})
 
 wireTriggerSource({ name: 'inline-ticker', func: async () => {} })
 wireTriggerSource({ name: 'idle', func: poll })
 wireTriggerWebhookSource({ name: 'quiet', receive })
 
-wireTrigger({ name: 'ghost:event', func: onEvent })
+// A title alone does not word a trigger: PKU376 asks for the description.
+wireTrigger({ name: 'ghost:event', title: 'Ghost', func: onEvent })
 wireTrigger({ name: 'paused', func: onEvent, disabled: true })
 wireTriggerSource({ name: 'paused', func: poll })
 
