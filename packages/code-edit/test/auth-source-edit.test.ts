@@ -771,4 +771,41 @@ export const a = pikkuBetterAuth(async () => betterAuth({
     )
     parses(r.source)
   })
+
+  test('a line comment after a name, and a block comment holding //, both survive', () => {
+    const multi = `import {
+  organization, // the plugin
+  pikkuBan,
+} from '@pikku/better-auth'
+export const a = pikkuBetterAuth(async () => betterAuth({
+  plugins: [
+    organization({}),
+    pikkuBan(),
+  ],
+}))
+`
+    const r = ok(
+      setAuthOptions(multi, { plugin: 'organization' }, { membershipLimit: 5 })
+    )
+    assert.ok(r.source.includes('  organization, // the plugin\n'), r.source)
+    assert.ok(r.source.includes('  organizationMemberLimit,'), r.source)
+    parses(r.source)
+    const single = `import { organization /* see https://x.example */ } from '@pikku/better-auth'
+export const a = pikkuBetterAuth(async () => betterAuth({
+  plugins: [
+    organization({}),
+  ],
+}))
+`
+    const r2 = ok(
+      setAuthOptions(single, { plugin: 'organization' }, { membershipLimit: 5 })
+    )
+    assert.ok(
+      r2.source.includes(
+        'import { organization /* see https://x.example */, organizationMemberLimit }'
+      ),
+      r2.source
+    )
+    parses(r2.source)
+  })
 })
