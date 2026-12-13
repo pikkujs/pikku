@@ -12,11 +12,14 @@ import { LocalGatewayService } from '@pikku/core/services/local-gateway'
 import { invokers } from './triggers.js'
 import { listenerAdapter } from './gateways.js'
 
-const post = (body: unknown) =>
+const post = (body: unknown, signature?: string) =>
   fetch(
     new Request('http://localhost/slack', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        ...(signature ? { 'x-signature': signature } : {}),
+      },
       body: JSON.stringify(body),
     })
   )
@@ -34,15 +37,23 @@ invokers.ticker!({ n: 1 })
 await new Promise((resolve) => setTimeout(resolve, 50))
 
 const statuses: Record<string, number> = {}
-statuses.signed = (await post({ senderId: 'alice', text: 'hi' })).status
-statuses.forged = (await post({ senderId: 'forged', text: 'hi' })).status
+statuses.signed = (
+  await post({ senderId: 'alice', text: 'hi' }, 'valid')
+).status
+statuses.unsigned = (await post({ senderId: 'mallory', text: 'hi' })).status
+statuses.forged = (
+  await post({ senderId: 'mallory', text: 'hi' }, 'forged')
+).status
 statuses.challenge = (
   await fetch(
     new Request(
-      'http://localhost/slack?hub.mode=subscribe&hub.verify_token=test-token&hub.challenge=c'
+      'http://localhost/slack?hub.mode=subscribe&hub.verify_token=test-token&hub.challenge=c',
+      { headers: { 'x-signature': 'valid' } }
     )
   )
 ).status
+// A bare GET is an uptime probe: refused, but never recorded.
+statuses.probe = (await fetch(new Request('http://localhost/slack'))).status
 await listenerAdapter.simulateMessage({ senderId: 'bob', text: 'hello' })
 
 await triggers.stop()

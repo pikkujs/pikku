@@ -186,11 +186,21 @@ export const ADMIN_SCOPE_TREE = {
         description: 'Trigger sources',
         scopes: {
           read: {
-            description: 'View trigger sources and what they registered',
+            description:
+              'View trigger sources, what they registered, and how their listeners are running',
           },
           manage: {
             description:
               'Set up and remove trigger sources with their providers',
+          },
+        },
+      },
+      gateways: {
+        description: 'Messaging gateways',
+        scopes: {
+          read: {
+            description:
+              'See when each gateway last verified, accepted a message, or refused a request',
           },
         },
       },
@@ -247,6 +257,11 @@ export const ADMIN_SCOPE_TREE = {
         scopes: {
           read: {
             description: 'See virtual-user runs, their steps and schedules',
+          },
+          run: { description: 'Send a virtual user on a run' },
+          schedule: {
+            description:
+              'Decide that a virtual user keeps using the app on its own',
           },
         },
       },

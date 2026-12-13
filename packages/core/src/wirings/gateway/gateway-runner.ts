@@ -13,6 +13,9 @@ import type {
 
 const resolvedAdapters = new WeakMap<CoreGateway, Promise<GatewayAdapter>>()
 
+const refusalReason = (error: unknown) =>
+  error instanceof Error ? error.message : String(error)
+
 /**
  * Runs one inbound request and records how it ended: a refusal (a 401 or 403,
  * from the gateway's middleware or the function gate) as `rejected`, anything
@@ -32,10 +35,7 @@ const recordingOutcome = async <T>(
   } catch (error) {
     const httpStatus = getErrorResponse(error as Error)?.status
     if (httpStatus === 401 || httpStatus === 403) {
-      status.gatewayRejected(
-        name,
-        error instanceof Error ? error.message : String(error)
-      )
+      status.gatewayRejected(name, refusalReason(error))
     } else {
       status.gatewayMessage(name)
     }
@@ -259,9 +259,19 @@ const createWebhookPostHandler = (config: CoreGateway) => {
     const adapter = await resolveGatewayAdapter(config, services)
 
     if (adapter.verifyWebhook) {
-      const verifyResult = await adapter.verifyWebhook(data, wire.http?.request)
+      const status = runtimeStatusFor(services)
+      let verifyResult
+      try {
+        verifyResult = await adapter.verifyWebhook(data, wire.http?.request)
+      } catch (error) {
+        // An adapter that checks signatures in here (Slack) refuses by throwing.
+        status?.gatewayRejected(name, refusalReason(error))
+        throw error
+      }
+      // Returning at all means the adapter did not refuse the request: a handshake
+      // (`verified: true`) or a request that passed its signature check.
+      status?.gatewayVerified(name)
       if (verifyResult.verified) {
-        runtimeStatusFor(services)?.gatewayVerified(name)
         return verifyResult.response
       }
     }
@@ -319,8 +329,16 @@ const createWebhookVerifyHandler = (config: CoreGateway) => {
     }
 
     const query = wire.http?.request?.query()
-    const result = await adapter.verifyWebhook(query, wire.http?.request)
-    const status = runtimeStatusFor(services)
+    // A GET with no parameters is an uptime probe, not a handshake attempt.
+    const attempt = Object.keys(query ?? {}).length > 0
+    const status = attempt ? runtimeStatusFor(services) : undefined
+    let result
+    try {
+      result = await adapter.verifyWebhook(query, wire.http?.request)
+    } catch (error) {
+      status?.gatewayRejected(config.name, refusalReason(error))
+      throw error
+    }
     if (!result.verified) {
       status?.gatewayRejected(config.name, 'Webhook verification failed')
       throw new UnauthorizedError('Webhook verification failed')
