@@ -29,7 +29,7 @@ is an **override** of that text, authored per package in
 The id is the key the meta is recorded under (a function id, a secret's name,
 a workflow's name, a scope root and then its `scopes` children, a DSL step's
 node id). The translatable properties per kind are the closed list in
-`META_TRANSLATABLE_PROPERTIES` (`packages/core/src/i18n/meta-overrides.ts`);
+`META_TRANSLATABLE_PROPERTIES` (`packages/core/src/meta/meta-overrides.ts`);
 model-facing text (agent instructions, MCP tool text) and identities are not in
 it on purpose.
 
@@ -54,9 +54,18 @@ The lock is keyed by the dotted path (`function.getUser.title`) with
 never stale. The dotted path is only a diagnostic and lock key — lookups always
 walk the JSON tree, so ids containing dots, colons or spaces need no escaping.
 
-A backend pass (`pikku all --backend`, which sees a filtered slice of the meta)
-drops overrides of entries outside its slice instead of failing: the root pass
-already checked the whole catalog.
+Only the per-unit child pass (`--backend` together with
+`PIKKU_DEPLOY_CODEGEN=1`, the same test `services.ts` uses) sees a filtered
+slice of the meta, so only it drops overrides of entries outside its slice
+instead of failing: the parent shared pass already checked the whole catalog.
+`pikku all --backend X` and `pikku dev --backend X` without the flag check like
+any other run. A catalog file must be named with the canonical locale tag
+(`de-AT.json`, not `de-at.json`), so a case-sensitive and a case-insensitive
+disk find the same file; the meta service canonicalises a requested locale the
+same way and treats anything that is not a plain `language[-subtag]` tag as no
+locale (English), without touching the file system. Its override caches are
+bounded (LRU). An empty translation is refused (PKU382), and a graph workflow
+node with no `stepName` is addressed by its node id.
 
 ## What the meta service does
 
@@ -103,12 +112,11 @@ translations reach the app's own meta three ways, all from what the meta
 already holds: an entry keyed `<namespace>:<id>` takes `addon[namespace]`'s
 text for `<id>`; a secret, variable or credential an add-on merged into the app
 (the inspector keeps the add-on's record key when it merges, even when
-`wireAddon` renames the id) takes it by key; a scope tree takes it from the
-add-on its existing `origin.package` names. The cost of not adding `package?`:
-an app secret that shares a name with an add-on's secret it shadowed would show
-the add-on's translation in that locale unless the app overrides it itself.
-That collision is rare and visible, and adding a field to four meta shapes for
-it was not worth it.
+`wireAddon` renames the id) takes it by key, but only when the entry's
+`sourceFile` lies inside that add-on's package root, so an app secret that
+shadows an add-on's key keeps the app's text and two add-ons declaring the same
+key each translate only the entry they declared; a scope tree takes it from the
+add-on its existing `origin.package` names.
 
 **Override file granularity.** One file per package and locale,
 `<outDir>/i18n/<locale>.json`, holding every kind in the authored nested shape.

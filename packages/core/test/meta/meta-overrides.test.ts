@@ -3,11 +3,12 @@ import assert from 'node:assert/strict'
 
 import {
   applyMetaOverrides,
+  canonicalLocale,
   checkMetaOverrides,
   localeFallbackChain,
   mergeMetaOverrides,
   placeholdersOf,
-} from '../../src/i18n/meta-overrides.js'
+} from '../../src/meta/meta-overrides.js'
 
 const functions = {
   getUser: {
@@ -319,5 +320,134 @@ describe('checkMetaOverrides', () => {
       checkMetaOverrides([], english).findings[0]!.problem,
       'invalid'
     )
+  })
+})
+
+describe('request-supplied locales', () => {
+  test('canonicalises casing and separators', () => {
+    assert.equal(canonicalLocale('de-at'), 'de-AT')
+    assert.equal(canonicalLocale('DE_at'), 'de-AT')
+    assert.equal(canonicalLocale(' zh-hant-tw '), 'zh-Hant-TW')
+    assert.deepEqual(localeFallbackChain('DE-at'), ['de-AT', 'de'])
+  })
+  test('anything that is not a plain tag is no locale at all', () => {
+    for (const bad of [
+      '../../etc/passwd',
+      '..',
+      'de/../../x',
+      'de\\x',
+      'de.json',
+      'de\u0000',
+      '',
+      '   ',
+      'x',
+      'a'.repeat(100),
+      '12',
+      'de-',
+    ]) {
+      assert.equal(canonicalLocale(bad), null, JSON.stringify(bad))
+      assert.deepEqual(localeFallbackChain(bad), [])
+    }
+    assert.equal(canonicalLocale(undefined), null)
+  })
+})
+
+const english = { function: functions, workflow: workflows, scope: scopes }
+
+describe('own keys only', () => {
+  test('an own __proto__ key cannot change the merged prototype', () => {
+    const evil = JSON.parse(
+      '{"function":{"__proto__":{"polluted":{"title":"x"}}}}'
+    )
+    const merged = mergeMetaOverrides(evil, {
+      function: { getUser: { title: 'a' } },
+    })
+    assert.equal(Object.getPrototypeOf(merged.function), Object.prototype)
+    assert.equal((merged.function as any).polluted, undefined)
+    assert.equal(({} as any).polluted, undefined)
+    assert.deepEqual(merged.function!.getUser, { title: 'a' })
+  })
+  test('addon.constructor is an add-on orphan, not an entry orphan', () => {
+    const { findings } = checkMetaOverrides(
+      { addon: { constructor: { function: {} } } },
+      english,
+      {}
+    )
+    assert.equal(findings.length, 1)
+    assert.match(findings[0]!.message, /installed add-on/)
+    const entry = checkMetaOverrides(
+      { function: { constructor: { title: 'x' } } },
+      english
+    )
+    assert.equal(entry.findings[0]!.problem, 'orphan')
+  })
+  test('overlay ignores inherited ids', () => {
+    const out = applyMetaOverrides('function', functions, {
+      function: JSON.parse(
+        '{"__proto__":{"title":"x"},"toString":{"title":"y"}}'
+      ),
+    })
+    assert.equal(out, functions)
+  })
+})
+
+describe('empty translations', () => {
+  test('an empty string is refused, and never blanks the text at runtime', () => {
+    const { findings } = checkMetaOverrides(
+      { function: { getUser: { title: '' } } },
+      english
+    )
+    assert.equal(findings[0]!.problem, 'invalid')
+    assert.match(findings[0]!.message, /not empty/)
+    const out = applyMetaOverrides('function', functions, {
+      function: { getUser: { title: '  ' } },
+    })
+    assert.equal(out.getUser.title, 'Get user')
+  })
+})
+
+describe('graph workflow nodes', () => {
+  const graph = {
+    onboarding: {
+      name: 'onboarding',
+      title: 'Onboarding',
+      nodes: {
+        sendMail: { nodeId: 'sendMail', func: 'sendWelcomeMail' },
+        fan: { nodeId: 'fan', flow: 'parallel' },
+      },
+    },
+  }
+  test('a graph node with no stepName is addressed by its node id', () => {
+    const ok = checkMetaOverrides(
+      { workflow: { onboarding: { node: { sendMail: 'Mail senden' } } } },
+      { workflow: graph }
+    )
+    assert.deepEqual(ok.findings, [])
+    const out = applyMetaOverrides('workflow', graph, {
+      workflow: { onboarding: { node: { sendMail: 'Mail senden', fan: 'x' } } },
+    })
+    assert.equal(
+      (out.onboarding.nodes.sendMail as any).displayName,
+      'Mail senden'
+    )
+    assert.equal((out.onboarding.nodes.fan as any).displayName, undefined)
+    const bad = checkMetaOverrides(
+      { workflow: { onboarding: { node: { fan: 'x' } } } },
+      { workflow: graph }
+    )
+    assert.equal(bad.findings[0]!.problem, 'orphan')
+  })
+})
+
+describe('add-on whose meta cannot be found', () => {
+  test('says so instead of claiming the add-on does not exist', () => {
+    const { findings } = checkMetaOverrides(
+      { addon: { greeter: { function: { wave: { title: 'x' } } } } },
+      english,
+      { greeter: null }
+    )
+    assert.equal(findings.length, 1)
+    assert.match(findings[0]!.message, /no meta that could be found/)
+    assert.doesNotMatch(findings[0]!.message, /does not exist/)
   })
 })

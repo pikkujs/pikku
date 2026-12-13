@@ -566,12 +566,13 @@ export type PikkuCLIInput = {
    * scenarios, step `template` strings, role and virtual user descriptions.
    * A BCP-47 tag; defaults to `en`.
    *
-   * It exists for the Pikku Console. That meta is the one part of a project
-   * the Console renders back to a human, so a team whose working language is
-   * German should be able to read their own Console in German without anything
-   * else about the project changing. Nothing reads it yet, so setting it does
-   * not change what the Console renders — this is the field the reader will
-   * come to.
+   * It is the language the text in code is written in, and so the base the
+   * `i18n/<locale>.json` override files sit on: the meta service returns the
+   * text in code when no locale (or this one) is asked for, and overlays
+   * `i18n/<locale>.json` per key when another is. A team whose working
+   * language is German sets `metaLocale: "de"`, writes German in code, and
+   * adds `i18n/en.json` to offer English. An `i18n/<metaLocale>.json` file is
+   * refused (PKU382), since there is nothing for it to override.
    *
    * Two things it deliberately does not do:
    *

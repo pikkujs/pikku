@@ -1,7 +1,7 @@
 import { readFile, readdir } from 'node:fs/promises'
-import { existsSync } from 'node:fs'
+import { existsSync, realpathSync } from 'node:fs'
 import { createRequire } from 'node:module'
-import { join } from 'node:path'
+import { join, sep } from 'node:path'
 import type { JSONSchema7 } from 'json-schema'
 import type { HTTPWiringsMeta } from '../wirings/http/http.types.js'
 import type { ChannelsMeta } from '../wirings/channel/channel.types.js'
@@ -39,15 +39,17 @@ import type { AgentsMeta } from '../wirings/agent/agent.types.js'
 import type { GatewaysMeta } from '../wirings/gateway/gateway.types.js'
 import {
   applyMetaOverrides,
+  canonicalLocale,
   localeFallbackChain,
+  ownValue,
   mergeMetaOverrides,
-} from '../i18n/meta-overrides.js'
+} from '../meta/meta-overrides.js'
 import type {
   MetaLocaleOptions,
   MetaOverrideEntry,
   MetaOverrideKind,
   MetaOverrides,
-} from '../i18n/meta-overrides.js'
+} from '../meta/meta-overrides.js'
 
 export type {
   FunctionMeta,
@@ -252,18 +254,52 @@ export interface MetaService {
 
 type AddonsMetaRecord = Record<string, { package: string; remote?: boolean }>
 
-const parseJsonObject = <T>(content: string | null): T | null => {
+/** Parses a JSON object; `onInvalid` hears about text that is not one, and the caller gets `null` either way. */
+const parseJsonObject = <T>(
+  content: string | null,
+  onInvalid?: () => void
+): T | null => {
   if (!content) return null
   try {
     const parsed = JSON.parse(content)
-    return typeof parsed === 'object' &&
+    if (
+      typeof parsed === 'object' &&
       parsed !== null &&
       !Array.isArray(parsed)
-      ? (parsed as T)
-      : null
-  } catch {
-    return null
+    ) {
+      return parsed as T
+    }
+  } catch {}
+  onInvalid?.()
+  return null
+}
+
+const MAX_OVERRIDE_LOCALES = 64
+const MAX_LOCALIZED_ENTRIES = 512
+
+/** Sets `key`, dropping the least recently used entry beyond `max`; a read refreshes with {@link lruGet}. */
+const lruSet = <V>(
+  cache: Map<string, V>,
+  key: string,
+  value: V,
+  max: number
+) => {
+  cache.delete(key)
+  cache.set(key, value)
+  while (cache.size > max) {
+    const oldest = cache.keys().next().value
+    if (oldest === undefined) break
+    cache.delete(oldest)
   }
+}
+
+const lruGet = <V>(cache: Map<string, V>, key: string): V | undefined => {
+  const value = cache.get(key)
+  if (value !== undefined) {
+    cache.delete(key)
+    cache.set(key, value)
+  }
+  return value
 }
 
 /** Kinds an app's meta carries entries for that an add-on declared, under the add-on's own key. */
@@ -279,11 +315,23 @@ const ADDON_MERGED_KINDS = new Set<MetaOverrideKind>([
  * credential an add-on merged into the app takes it by its key; a scope tree
  * takes it from the add-on its `origin` names.
  */
+/** Where each wired add-on's package lives on disk, by namespace. */
+type AddonRoots = Record<string, { roots: string[]; package: string }>
+
+const isFromAddon = (
+  sourceFile: string,
+  addon: AddonRoots[string] | undefined
+) =>
+  !!addon &&
+  (addon.roots.some((root) => sourceFile.startsWith(root + sep)) ||
+    sourceFile.includes(`${sep}node_modules${sep}${addon.package}${sep}`))
+
 const addonOverridesFor = (
   kind: MetaOverrideKind,
   meta: Record<string, any>,
   overrides: MetaOverrides,
-  addons: AddonsMetaRecord
+  addons: AddonsMetaRecord,
+  roots: AddonRoots
 ): MetaOverrides | null => {
   const trees = overrides.addon
   if (!trees) return null
@@ -291,17 +339,21 @@ const addonOverridesFor = (
   for (const [key, entry] of Object.entries(meta)) {
     const colon = key.indexOf(':')
     if (colon > 0) {
-      const found = trees[key.slice(0, colon)]?.[kind]?.[key.slice(colon + 1)]
+      const found = ownValue(
+        ownValue(ownValue(trees, key.slice(0, colon)), kind),
+        key.slice(colon + 1)
+      )
       if (found) branch[key] = found
       continue
     }
     if (ADDON_MERGED_KINDS.has(kind)) {
-      for (const tree of Object.values(trees)) {
-        const found = tree[kind]?.[key]
-        if (found) {
-          branch[key] = found
-          break
-        }
+      const sourceFile = entry?.sourceFile
+      if (typeof sourceFile !== 'string') continue
+      for (const [namespace, tree] of Object.entries(trees)) {
+        if (!isFromAddon(sourceFile, roots[namespace])) continue
+        const found = ownValue(ownValue(tree, kind), key)
+        if (found) branch[key] = found
+        break
       }
       continue
     }
@@ -309,7 +361,8 @@ const addonOverridesFor = (
     if (kind === 'scope' && origin?.kind === 'addon') {
       for (const [namespace, addon] of Object.entries(addons)) {
         const found =
-          addon.package === origin.package && trees[namespace]?.[kind]?.[key]
+          addon.package === origin.package &&
+          ownValue(ownValue(ownValue(trees, namespace), kind), key)
         if (found) {
           branch[key] = found
           break
@@ -326,14 +379,15 @@ const overlayAppMeta = <T extends Record<string, any>>(
   kind: MetaOverrideKind,
   meta: T,
   overrides: MetaOverrides,
-  addons: AddonsMetaRecord
+  addons: AddonsMetaRecord,
+  roots: AddonRoots
 ): T =>
   applyMetaOverrides(
     kind,
     applyMetaOverrides(
       kind,
       meta,
-      addonOverridesFor(kind, meta, overrides, addons)
+      addonOverridesFor(kind, meta, overrides, addons, roots)
     ),
     overrides
   )
@@ -384,8 +438,27 @@ export class LocalMetaService implements MetaService {
   private metaOverridesCache = new Map<string, Promise<MetaOverrides>>()
   private localizedMetaCache = new Map<string, Promise<unknown>>()
 
-  constructor(basePath: string) {
+  private warned = new Set<string>()
+
+  constructor(
+    basePath: string,
+    private options: { logger?: { warn(message: string): void } } = {}
+  ) {
     this.basePath = basePath
+  }
+
+  private warnOnce(message: string) {
+    if (this.warned.has(message)) return
+    this.warned.add(message)
+    this.options.logger?.warn(message)
+  }
+
+  private parseOverrides(content: string | null, from: string) {
+    return parseJsonObject<MetaOverrides>(content, () =>
+      this.warnOnce(
+        `${from} is not a valid translation catalog (it must be a JSON object); showing the base language instead.`
+      )
+    )
   }
 
   async readFile(relativePath: string): Promise<string | null> {
@@ -511,8 +584,9 @@ export class LocalMetaService implements MetaService {
       `../dist/.pikku/addon/i18n/${locale}.json`,
       `addon/i18n/${locale}.json`,
     ]) {
-      const parsed = parseJsonObject<MetaOverrides>(
-        await this.readPackageFile(packageName, relativePath)
+      const parsed = this.parseOverrides(
+        await this.readPackageFile(packageName, relativePath),
+        `${packageName} ${relativePath}`
       )
       if (parsed) return parsed
     }
@@ -520,10 +594,12 @@ export class LocalMetaService implements MetaService {
   }
 
   async getMetaOverrides(locale: string): Promise<MetaOverrides> {
-    let cached = this.metaOverridesCache.get(locale)
+    const canonical = canonicalLocale(locale)
+    if (!canonical) return {}
+    let cached = lruGet(this.metaOverridesCache, canonical)
     if (!cached) {
-      cached = this.loadMetaOverrides(locale)
-      this.metaOverridesCache.set(locale, cached)
+      cached = this.loadMetaOverrides(canonical)
+      lruSet(this.metaOverridesCache, canonical, cached, MAX_OVERRIDE_LOCALES)
     }
     return cached
   }
@@ -533,7 +609,10 @@ export class LocalMetaService implements MetaService {
     const app = mergeMetaOverrides(
       ...(await Promise.all(
         chain.map(async (l) =>
-          parseJsonObject<MetaOverrides>(await this.readFile(`i18n/${l}.json`))
+          this.parseOverrides(
+            await this.readFile(`i18n/${l}.json`),
+            `i18n/${l}.json`
+          )
         )
       ))
     )
@@ -558,22 +637,46 @@ export class LocalMetaService implements MetaService {
       : app
   }
 
+  private addonRoots(addons: AddonsMetaRecord): AddonRoots {
+    const roots: AddonRoots = {}
+    for (const [namespace, addon] of Object.entries(addons)) {
+      const root = addon?.package
+        ? this.resolvePackageRoot(addon.package)
+        : null
+      if (!root || !addon.package) continue
+      const real = (() => {
+        try {
+          return realpathSync(root)
+        } catch {
+          return root
+        }
+      })()
+      roots[namespace] = {
+        roots: [...new Set([root, real])],
+        package: addon.package,
+      }
+    }
+    return roots
+  }
+
   private localized<T extends Record<string, any>>(
     kind: MetaOverrideKind,
     locale: string,
     load: () => Promise<T>
   ): Promise<T> {
-    const key = `${kind}\u0000${locale}`
-    let cached = this.localizedMetaCache.get(key) as Promise<T> | undefined
+    const canonical = canonicalLocale(locale)
+    if (!canonical) return load()
+    const key = `${kind}\u0000${canonical}`
+    let cached = lruGet(this.localizedMetaCache, key) as Promise<T> | undefined
     if (!cached) {
       cached = Promise.all([
         load(),
-        this.getMetaOverrides(locale),
+        this.getMetaOverrides(canonical),
         this.readAddonsMeta(),
       ]).then(([meta, overrides, addons]) =>
-        overlayAppMeta(kind, meta, overrides, addons)
+        overlayAppMeta(kind, meta, overrides, addons, this.addonRoots(addons))
       )
-      this.localizedMetaCache.set(key, cached)
+      lruSet(this.localizedMetaCache, key, cached, MAX_LOCALIZED_ENTRIES)
     }
     return cached
   }

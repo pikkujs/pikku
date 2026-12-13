@@ -4,7 +4,11 @@ import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { basename, dirname, join, relative } from 'node:path'
 import { PikkuError } from '@pikku/core/errors'
-import { checkMetaOverrides, metaOverridePathToString } from '@pikku/core/i18n'
+import {
+  canonicalLocale,
+  checkMetaOverrides,
+  metaOverridePathToString,
+} from '@pikku/core/i18n'
 import type { MetaOverrideEnglish, MetaOverrideFinding } from '@pikku/core/i18n'
 import { LocalMetaService } from '@pikku/core/services/local-meta'
 import { ErrorCode } from '@pikku/inspector'
@@ -16,7 +20,14 @@ export class PikkuMetaI18nError extends PikkuError {}
 /** The authored catalogs live at the package root; the compiled ones sit beside the meta they override. */
 const I18N_DIR = 'i18n'
 
-const LOCALE = /^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$/
+/**
+ * The per-unit child `pikku all --backend X` spawns for a deployed backend sees
+ * only its own slice of the meta. A `--backend` run without the deploy-codegen
+ * flag (the parent shared pass, `pikku dev --backend`) sees all of it and
+ * checks like any other run.
+ */
+export const isBackendPass = (config: { backend?: string }) =>
+  Boolean(config.backend) && process.env.PIKKU_DEPLOY_CODEGEN === '1'
 
 /** The short hash of an English text that `i18n/<locale>.lock.json` records a translation was made from. */
 export const englishHash = (text: string) =>
@@ -183,7 +194,7 @@ export const pikkuMetaI18n = pikkuSessionlessFunc<void, boolean>({
     }
 
     const isAddon = !!config.addon
-    const backendPass = !!(config as { backend?: string }).backend
+    const backendPass = isBackendPass(config as { backend?: string })
     if (isAddon && !backendPass) {
       const pkg = (await readJson(join(rootDir, 'package.json'))) as
         { files?: string[]; private?: boolean } | undefined
@@ -201,7 +212,7 @@ export const pikkuMetaI18n = pikkuSessionlessFunc<void, boolean>({
     }
 
     const english = await readEnglishMeta(outDir)
-    const addonEnglish: Record<string, MetaOverrideEnglish> = {}
+    const addonEnglish: Record<string, MetaOverrideEnglish | null> = {}
     if (!isAddon) {
       const addons = ((await readJson(
         join(outDir, 'addon', 'pikku-addons-meta.gen.json')
@@ -209,7 +220,7 @@ export const pikkuMetaI18n = pikkuSessionlessFunc<void, boolean>({
       for (const [namespace, addon] of Object.entries(addons)) {
         if (!addon?.package || addon.remote) continue
         const dir = resolveAddonMetaDir(rootDir, addon.package)
-        if (dir) addonEnglish[namespace] = await readEnglishMeta(dir)
+        addonEnglish[namespace] = dir ? await readEnglishMeta(dir) : null
       }
     }
 
@@ -222,10 +233,13 @@ export const pikkuMetaI18n = pikkuSessionlessFunc<void, boolean>({
         failed++
         logger.critical(code, `${shown}: ${message}`)
       }
-      if (!LOCALE.test(locale)) {
+      const canonical = canonicalLocale(locale)
+      if (!canonical || canonical !== locale) {
         critical(
           ErrorCode.META_I18N_INVALID_CATALOG,
-          `'${locale}' is not a locale tag; name the file after one, such as de.json or de-AT.json.`
+          canonical
+            ? `'${locale}' is not written the canonical way; rename the file to ${canonical}.json.`
+            : `'${locale}' is not a locale tag; name the file after one, such as de.json or de-AT.json.`
         )
         continue
       }

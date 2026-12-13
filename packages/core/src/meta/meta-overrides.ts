@@ -70,6 +70,12 @@ const ADDON_KEY = 'addon'
 const isRecord = (value: unknown): value is Record<string, any> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
 
+/** An own property of `object`, never one inherited from `Object.prototype` (`constructor`, `__proto__`). */
+export const ownValue = (object: unknown, key: string): any =>
+  isRecord(object) && Object.prototype.hasOwnProperty.call(object, key)
+    ? object[key]
+    : undefined
+
 const kindSpec = (kind: string): KindSpec | undefined =>
   Object.prototype.hasOwnProperty.call(META_TRANSLATABLE_PROPERTIES, kind)
     ? (META_TRANSLATABLE_PROPERTIES as Record<string, KindSpec>)[kind]
@@ -81,13 +87,42 @@ const PLACEHOLDER = /\{([A-Za-z_][A-Za-z0-9_]*)\}/g
 export const placeholdersOf = (text: string): string[] =>
   [...new Set([...text.matchAll(PLACEHOLDER)].map((m) => m[1]!))].sort()
 
+/** What a locale tag may look like: a language, then dash-separated subtags. */
+export const LOCALE_TAG = /^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$/
+
+const MAX_LOCALE_LENGTH = 35
+
+/**
+ * The canonical form of a locale tag (`de-at` and `de_AT` both become
+ * `de-AT`), or `null` when it is not a plain `language[-subtag…]` tag. A
+ * locale reaches the file system only in this form, so a request-supplied
+ * value such as `../../etc/passwd` can never name a path, and the same tag
+ * finds the same file on a case-sensitive and a case-insensitive disk.
+ */
+export const canonicalLocale = (locale: unknown): string | null => {
+  if (typeof locale !== 'string') return null
+  const tag = locale.trim().replace(/_/g, '-')
+  if (!tag || tag.length > MAX_LOCALE_LENGTH || !LOCALE_TAG.test(tag))
+    return null
+  let canonical: string
+  try {
+    canonical = Intl.getCanonicalLocales(tag)[0] ?? ''
+  } catch {
+    return null
+  }
+  return LOCALE_TAG.test(canonical) ? canonical : null
+}
+
 /**
  * The locales to try for `locale`, most specific first: `de-AT` gives
  * `['de-AT', 'de']`. English is the base the overrides sit on, so it is never
- * in the list; a caller falls back to it when no locale has the key.
+ * in the list; a caller falls back to it when no locale has the key. A value
+ * that is not a locale tag gives `[]`, which is English.
  */
 export const localeFallbackChain = (locale: string): string[] => {
-  const parts = locale.trim().split(/[-_]/).filter(Boolean)
+  const canonical = canonicalLocale(locale)
+  if (!canonical) return []
+  const parts = canonical.split('-')
   const chain: string[] = []
   for (let i = parts.length; i > 0; i--) {
     chain.push(parts.slice(0, i).join('-'))
@@ -102,9 +137,13 @@ const mergeValue = (
   if (first === undefined) return second
   if (second === undefined) return first
   if (typeof first === 'string' || typeof second === 'string') return first
-  const out: Record<string, MetaOverrideValue> = { ...second }
+  const out: Record<string, MetaOverrideValue> = {}
+  for (const [key, value] of Object.entries(second)) {
+    if (key !== '__proto__') out[key] = value
+  }
   for (const [key, value] of Object.entries(first)) {
-    out[key] = mergeValue(value, second[key])!
+    if (key === '__proto__') continue
+    out[key] = mergeValue(value, ownValue(second, key))!
   }
   return out
 }
@@ -125,6 +164,26 @@ export const mergeMetaOverrides = (
   return (isRecord(merged) ? merged : {}) as MetaOverrides
 }
 
+/**
+ * A workflow node has text when it is a step: a DSL step (`stepName`, which is
+ * its node id) or a graph node that runs a function. Control-flow nodes
+ * (`flow: 'parallel'`, …) are structure and have none.
+ */
+const isTranslatableNode = (node: unknown): node is Record<string, any> =>
+  isRecord(node) &&
+  node.flow === undefined &&
+  (typeof node.stepName === 'string' ||
+    typeof node.func === 'string' ||
+    typeof node.rpcName === 'string')
+
+/** The text a node shows in the base language, which a translation's placeholders are checked against. */
+const nodeEnglish = (nodeId: string, node: Record<string, any>): string =>
+  typeof node.displayName === 'string'
+    ? node.displayName
+    : typeof node.stepName === 'string'
+      ? node.stepName
+      : nodeId
+
 const overlayEntry = (
   spec: KindSpec,
   entry: Record<string, any>,
@@ -137,7 +196,11 @@ const overlayEntry = (
   }
   for (const property of spec.properties) {
     const text = overrides[property]
-    if (typeof text === 'string' && typeof entry[property] === 'string') {
+    if (
+      typeof text === 'string' &&
+      text.trim() !== '' &&
+      typeof entry[property] === 'string'
+    ) {
       set(property, text)
     }
   }
@@ -160,17 +223,25 @@ const overlayEntry = (
       if (isRecord(nodes)) {
         let nextNodes: Record<string, any> | undefined
         for (const [nodeId, text] of Object.entries(nodeTexts)) {
-          if (typeof text !== 'string' || !isRecord(nodes[nodeId])) continue
+          const node = ownValue(nodes, nodeId)
+          if (
+            typeof text !== 'string' ||
+            text.trim() === '' ||
+            !isTranslatableNode(node)
+          )
+            continue
           nextNodes ??= { ...nodes }
-          nextNodes[nodeId] = { ...nodes[nodeId], displayName: text }
+          nextNodes[nodeId] = { ...node, displayName: text }
         }
         if (nextNodes) set('nodes', nextNodes)
       }
       if (Array.isArray(entry.plannedSteps)) {
         let changed = false
         const planned = entry.plannedSteps.map((step: any) => {
-          const text = isRecord(step) ? nodeTexts[step.stepName] : undefined
-          if (typeof text !== 'string') return step
+          const text = isRecord(step)
+            ? ownValue(nodeTexts, step.stepName)
+            : undefined
+          if (typeof text !== 'string' || text.trim() === '') return step
           changed = true
           return { ...step, displayName: text }
         })
@@ -188,7 +259,7 @@ const overlayRecord = <T extends Record<string, any>>(
 ): T => {
   let out: Record<string, any> | undefined
   for (const [id, entryOverrides] of Object.entries(overrides)) {
-    const entry = meta[id]
+    const entry = ownValue(meta, id)
     if (!isRecord(entry) || !isRecord(entryOverrides)) continue
     const next = overlayEntry(spec, entry, entryOverrides)
     if (next !== entry) {
@@ -308,13 +379,14 @@ const describe = (path: string[]) => `'${metaOverridePathToString(path)}'`
  * missing is never a finding: the English shows.
  *
  * `addons` holds, per namespace, the English of each installed add-on an app's
- * `addon.<namespace>` branch is checked against; pass `false` for a package
+ * `addon.<namespace>` branch is checked against (`null` for an installed
+ * add-on whose meta could not be found, such as one not built yet); pass `false` for a package
  * that may not override others (an add-on itself).
  */
 export const checkMetaOverrides = (
   overrides: unknown,
   english: MetaOverrideEnglish,
-  addons: Record<string, MetaOverrideEnglish> | false = {}
+  addons: Record<string, MetaOverrideEnglish | null> | false = {}
 ): MetaOverrideCheck => {
   const findings: MetaOverrideFinding[] = []
   const leaves: MetaOverrideLeaf[] = []
@@ -353,6 +425,11 @@ export const checkMetaOverrides = (
 
   const leaf = (path: string[], text: unknown, englishText: unknown) => {
     if (typeof text !== 'string') return invalid(path, 'a string')
+    if (text.trim() === '')
+      return invalid(
+        path,
+        'not empty; delete the key to show the English instead of blanking it'
+      )
     if (typeof englishText !== 'string') return
     leaves.push({ path, text, english: englishText })
     const expected = placeholdersOf(englishText)
@@ -400,7 +477,7 @@ export const checkMetaOverrides = (
           continue
         }
         for (const [child, childOverrides] of Object.entries(value)) {
-          const childEntry = children[child]
+          const childEntry = ownValue(children, child)
           if (!isRecord(childEntry)) {
             orphan([...at, child], Object.keys(children), 'an entry')
             continue
@@ -420,19 +497,16 @@ export const checkMetaOverrides = (
           continue
         }
         for (const [nodeId, text] of Object.entries(value)) {
-          const node = nodes[nodeId]
-          const stepName = isRecord(node) ? node.stepName : undefined
-          if (typeof stepName !== 'string') {
+          const node = ownValue(nodes, nodeId)
+          if (!isTranslatableNode(node)) {
             orphan(
               [...at, nodeId],
-              Object.keys(nodes).filter(
-                (id) => typeof nodes[id]?.stepName === 'string'
-              ),
+              Object.keys(nodes).filter((id) => isTranslatableNode(nodes[id])),
               'a workflow step'
             )
             continue
           }
-          leaf([...at, nodeId], text, stepName)
+          leaf([...at, nodeId], text, nodeEnglish(nodeId, node))
         }
         continue
       }
@@ -448,7 +522,7 @@ export const checkMetaOverrides = (
     tree: Record<string, unknown>,
     base: string[],
     meta: MetaOverrideEnglish,
-    addonEnglish: Record<string, MetaOverrideEnglish> | false
+    addonEnglish: Record<string, MetaOverrideEnglish | null> | false
   ) => {
     for (const [kind, branch] of Object.entries(tree)) {
       const at = [...base, kind]
@@ -466,7 +540,15 @@ export const checkMetaOverrides = (
           continue
         }
         for (const [namespace, addonTree] of Object.entries(branch)) {
-          const addonMeta = addonEnglish[namespace]
+          const addonMeta = ownValue(addonEnglish, namespace)
+          if (addonMeta === null) {
+            findings.push({
+              problem: 'orphan',
+              path: [...at, namespace],
+              message: `${describe([...at, namespace])}: the add-on installed as '${namespace}' has no meta that could be found (is it built yet?), so its overrides cannot be checked. Build the add-on, then run pikku again.`,
+            })
+            continue
+          }
           if (!addonMeta) {
             orphan(
               [...at, namespace],
@@ -498,7 +580,7 @@ export const checkMetaOverrides = (
       }
       const entries = meta[kind as MetaOverrideKind] ?? {}
       for (const [id, entryOverrides] of Object.entries(branch)) {
-        const entry = entries[id]
+        const entry = ownValue(entries, id)
         if (!isRecord(entry)) {
           orphan([...at, id], Object.keys(entries), 'an entry')
           continue

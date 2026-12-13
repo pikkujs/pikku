@@ -42,6 +42,7 @@ language (`metaLocale`, normally English). Another language is an override in
   nearest real path — usually a typo or a function that was renamed or got a
   new `@v2`. Fix the id; do not delete the check.
 - Do not create `i18n/<metaLocale>.json` (PKU382): change the code instead.
+- Name files with the canonical tag (`de-AT.json`, not `de-at.json`), and never leave a value empty: both fail with PKU382. Delete the key to show the code's text.
 - `pikku all` compiles to `.pikku/i18n/<locale>.json`; never edit that.
 - Reading: `metaService.getFunctionsMeta({ locale: 'de' })` (and the other text
   getters). Each key falls back `de-AT` → `de` → code. A translated step name is

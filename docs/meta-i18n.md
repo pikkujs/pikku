@@ -9,7 +9,7 @@ changes. To show it in another language, add an override catalog next to
 ```
 i18n/
   de.json         # German overrides
-  de-AT.json      # Austrian German, only where it differs from de
+  de-AT.json      # Austrian German, only where it differs from de (name it with the canonical tag: de-AT, not de-at)
   de.lock.json    # optional: which English each translation was made from
 ```
 
@@ -63,7 +63,8 @@ from code.
 Only properties that have text in code can be overridden. Agent instructions
 and MCP tool text are read by models and stay in the base language. A
 workflow's control-flow nodes (`step_1`, …) have no text and cannot be
-translated; a dynamic step name (a template literal) cannot be addressed.
+translated; a graph workflow's function nodes are addressed by their node id
+(for a DSL step the node id is the step name); a dynamic step name (a template literal) cannot be addressed.
 
 ## What `pikku all` checks
 
@@ -75,7 +76,7 @@ which `pikku dist` ships in `dist/`).
 | ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **PKU379** (fails) | an override of something that does not exist — a typo, a renamed or deleted function, a property with no text. The message names the nearest real path.                    |
 | **PKU380** (fails) | the translation's `{name}` placeholders differ from the text in code.                                                                                                      |
-| **PKU382** (fails) | the catalog is not valid: not JSON, a value that is not a string, a file not named for a locale, an `addon` branch inside an add-on, or a catalog for `metaLocale` itself. |
+| **PKU382** (fails) | the catalog is not valid: not JSON, a value that is not a string or is empty, a file not named for a locale in its canonical form, an `addon` branch inside an add-on, or a catalog for `metaLocale` itself. |
 | **PKU381** (warns) | `i18n/<locale>.lock.json` says the translation was made from different text than the code has now.                                                                         |
 | **PKU383** (warns) | an add-on has `i18n/` but its package.json `files` does not list it.                                                                                                       |
 

@@ -1,6 +1,7 @@
 export {
   META_TRANSLATABLE_PROPERTIES,
   applyMetaOverrides,
+  canonicalLocale,
   checkMetaOverrides,
   localeFallbackChain,
   mergeMetaOverrides,
