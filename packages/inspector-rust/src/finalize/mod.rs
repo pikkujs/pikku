@@ -42,6 +42,7 @@ pub mod scenarios;
 pub mod scopes;
 pub mod secrets;
 pub mod services;
+pub mod trigger_setup;
 pub mod utils;
 pub mod workflow_wires;
 pub mod workflows;
@@ -119,6 +120,8 @@ pub fn run(log: &mut Logger, st: &mut State, opts: &Options) -> Result<(), Strin
         agents::validate_permission_data_used(log, st, opts);
         gateway_setup::validate_gateway_setup(log, st, opts);
         gateway_setup::validate_gateway_secrets(log, st, opts);
+        trigger_setup::validate_trigger_sources(log, st, opts);
+        trigger_setup::validate_trigger_setup(log, st, opts);
         agents::validate_sessionless_permissions(log, st);
         agents::validate_agent_scorer_references(log, st);
         harness::validate_harness_gate_references(log, st);

@@ -756,3 +756,109 @@ fn the_missing_setup_message_names_where_a_define_plugin_is_read() {
     let got = gateway_diagnostics(&st, false);
     assert!(got.len() == 1 && got[0].message.contains("wired with `ui: true`") && !got[0].message.contains("src/studio.ts"), "{got:?}");
 }
+
+fn trigger_state(studio: Option<&str>) -> State {
+    let mut st = State::default();
+    st.triggers.webhook_source_meta = Some(Default::default());
+    let sources = st.triggers.webhook_source_meta.as_mut().unwrap();
+    sources.set("bank", raw(r#"{"name":"bank","events":["payment.received"],"credential":"bankWebhookSecret"}"#));
+    st.triggers.meta.set("bank:payment.received", raw(r#"{"name":"bank:payment.received"}"#));
+    st.triggers.add_listener_source("ticker");
+    st.triggers.meta.set("ticker", raw(r#"{"name":"ticker"}"#));
+    if let Some(s) = studio {
+        st.studio = raw(s);
+    }
+    st
+}
+
+const TRIGGERS_STUDIO: &str = r#"{"title":"t","triggers":[{"name":"bank:payment.received","title":"a","description":"b"},{"name":"ticker","title":"a","description":"b"}],"triggerSources":[{"source":"bank","title":"t","setup":[{"kind":"keys","secret":"bankWebhookSecret","text":"k"},{"kind":"manual","text":"m"}]}]}"#;
+
+fn trigger_diagnostics(st: &State, strict_meta: bool) -> Vec<crate::diag::Diagnostic> {
+    let mut log = Logger::new();
+    let opts = Options { strict_meta, ..Default::default() };
+    trigger_setup::validate_trigger_sources(&mut log, st, &opts);
+    trigger_setup::validate_trigger_setup(&mut log, st, &opts);
+    log.entries()
+}
+
+#[test]
+fn a_fully_declared_trigger_wiring_draws_nothing() {
+    let st = trigger_state(Some(TRIGGERS_STUDIO));
+    assert!(trigger_diagnostics(&st, true).is_empty(), "{:?}", trigger_diagnostics(&st, true));
+}
+
+#[test]
+fn a_trigger_no_source_fires_is_a_warning_and_a_critical_under_strict_meta() {
+    let mut st = trigger_state(Some(TRIGGERS_STUDIO));
+    st.triggers.meta.set("ghost:event", raw(r#"{"name":"ghost:event"}"#));
+    let by_code = |all: Vec<crate::diag::Diagnostic>| all.into_iter().filter(|d| d.code.as_deref() == Some(codes::TRIGGER_SOURCE_MISSING)).collect::<Vec<_>>();
+    let loose = by_code(trigger_diagnostics(&st, false));
+    assert!(loose.len() == 1 && loose[0].level == Level::Warn && loose[0].message.contains("'ghost:event'"), "{loose:?}");
+    let strict = by_code(trigger_diagnostics(&st, true));
+    assert!(strict.len() == 1 && strict[0].level == Level::Critical, "{strict:?}");
+}
+
+#[test]
+fn a_source_no_trigger_listens_to_is_always_a_plain_warning() {
+    let mut st = trigger_state(Some(TRIGGERS_STUDIO));
+    st.triggers.add_listener_source("idle");
+    st.triggers.webhook_source_meta.as_mut().unwrap().set("quiet", raw(r#"{"name":"quiet","events":[]}"#));
+    for strict in [false, true] {
+        let got: Vec<_> = trigger_diagnostics(&st, strict).into_iter().filter(|d| d.code.as_deref() == Some(codes::TRIGGER_SOURCE_UNUSED)).collect();
+        assert!(got.len() == 2 && got.iter().all(|d| d.level == Level::Warn), "{got:?}");
+        assert!(got[0].message.contains("'idle'") && got[1].message.contains("'quiet'"), "{got:?}");
+    }
+}
+
+#[test]
+fn a_disabled_trigger_keeps_its_source_used_and_is_never_reported() {
+    let mut st = trigger_state(Some(TRIGGERS_STUDIO));
+    st.triggers.add_listener_source("paused");
+    st.triggers.add_disabled_trigger("paused");
+    st.triggers.add_disabled_trigger("ghost:off");
+    assert!(trigger_diagnostics(&st, true).is_empty(), "{:?}", trigger_diagnostics(&st, true));
+}
+
+#[test]
+fn a_trigger_and_a_webhook_source_with_no_entry_are_flagged_and_strict_meta_fails_them() {
+    let st = trigger_state(Some(r#"{"title":"t","triggers":[],"triggerSources":[]}"#));
+    let loose = trigger_diagnostics(&st, false);
+    let codes_seen: Vec<_> = loose.iter().map(|d| d.code.clone().unwrap()).collect();
+    assert_eq!(codes_seen, [codes::TRIGGER_SETUP_MISSING, codes::TRIGGER_SETUP_MISSING, codes::TRIGGER_SOURCE_SETUP_MISSING]);
+    assert!(loose.iter().all(|d| d.level == Level::Warn), "{loose:?}");
+    assert!(loose[2].message.contains("triggerSources['bank']"), "{loose:?}");
+    assert!(trigger_diagnostics(&st, true).iter().all(|d| d.level == Level::Critical));
+}
+
+#[test]
+fn a_keys_step_must_name_the_credential_the_source_declares() {
+    let studio = TRIGGERS_STUDIO.replace("bankWebhookSecret", "BANK_SECRET");
+    let st = trigger_state(Some(&studio));
+    let loose = trigger_diagnostics(&st, false);
+    assert!(
+        loose.len() == 1 && loose[0].code.as_deref() == Some(codes::TRIGGER_SOURCE_SECRET_MISMATCH) && loose[0].level == Level::Warn,
+        "{loose:?}"
+    );
+    assert!(loose[0].message.contains("'BANK_SECRET'") && loose[0].message.contains("'bankWebhookSecret'"), "{loose:?}");
+    assert_eq!(trigger_diagnostics(&st, true)[0].level, Level::Critical);
+    let mut no_verify = trigger_state(Some(&studio));
+    no_verify.triggers.webhook_source_meta.as_mut().unwrap().set("bank", raw(r#"{"name":"bank","events":[]}"#));
+    assert!(trigger_diagnostics(&no_verify, false)[0].message.contains("no `verify`"));
+}
+
+#[test]
+fn addon_shipped_sources_are_not_reported_unused_or_unset() {
+    let mut st = State::default();
+    st.triggers.webhook_source_meta = Some(Default::default());
+    let sources = st.triggers.webhook_source_meta.as_mut().unwrap();
+    sources.set("pinger", raw(r#"{"name":"pinger","events":["ping"],"packageName":"@acme/pinger"}"#));
+    sources.set("idle", raw(r#"{"name":"idle","events":[],"packageName":"@acme/pinger"}"#));
+    st.triggers.meta.set("pinger:ping", raw(r#"{"name":"pinger:ping"}"#));
+    st.triggers.meta.set("other:thing", raw(r#"{"name":"other:thing"}"#));
+    st.addon_functions.set("other", Default::default());
+    st.addon_studio = raw(
+        r#"{"pinger":{"title":"p","triggers":[{"name":"pinger:ping","title":"t","description":"d"}],"triggerSources":[{"source":"pinger","title":"t","setup":[{"kind":"manual","text":"x"}]}]}}"#,
+    );
+    let got = trigger_diagnostics(&st, true);
+    assert!(got.len() == 1 && got[0].code.as_deref() == Some(codes::TRIGGER_SETUP_MISSING) && got[0].message.contains("'other:thing'"), "{got:?}");
+}

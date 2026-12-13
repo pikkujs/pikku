@@ -1,0 +1,12 @@
+{
+  "plugin_title": "Bank",
+  "bank_payment__title": "Payment received",
+  "bank_payment__description": "A payment arrived",
+  "ticker__title": "Tick",
+  "ticker__description": "Every tick",
+  "bank_source__title": "Bank",
+  "bank_keys": "Paste the signing secret",
+  "bank_address": "Paste this address into {field}",
+  "bank_manual": "Open {menu} and add the address",
+  "bank_check": "Waiting for the first message"
+}

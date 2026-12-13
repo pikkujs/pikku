@@ -11,7 +11,7 @@ use super::util_channel_cli::make_context_based_id;
 use super::util_shared::{JsObject, strs_value};
 use super::util_wire_meta::{middleware_value, prop_value};
 use super::{Context, Phase, Registry, Visitor, order};
-use crate::diag::codes;
+use crate::diag::{Level, codes};
 use crate::tsutil::{self, file_name_of};
 
 pub fn register(r: &mut Registry) {
@@ -46,6 +46,9 @@ impl Context<'_> {
         let name = tsutil::get_property_value(obj, "name").as_string();
         let cm = self.wire_meta_data(obj, "Trigger", &name);
         if cm.disabled {
+            if !name.is_empty() {
+                self.state.triggers.add_disabled_trigger(name);
+            }
             return;
         }
         let Some(func_init) = self.get_property_assignment_initializer(obj, "func", true) else {
@@ -82,6 +85,7 @@ impl Context<'_> {
             self.log.critical(codes::MISSING_FUNC, format!("No valid 'func' property for trigger source '{name}'."));
             return;
         };
+        self.state.triggers.add_listener_source(name.clone());
         if ast::is_identifier(func_init) {
             let mut o = JsObject::new();
             o.set_str("name", &name);
@@ -117,12 +121,14 @@ impl Context<'_> {
             route = prop_value(&v);
         }
         let mut events: Vec<String> = Vec::new();
+        let mut event_schemas = JsObject::new();
         if let Some(init) = self.get_property_assignment_initializer(obj, "events", false) {
             let t = self.checker.get_type_at_location(init);
             for p in self.checker.get_properties_of_type_exported(t) {
                 events.push(p.name().to_string());
             }
             events.sort();
+            event_schemas = self.register_webhook_event_schemas(&name, tsutil::unwrap_non_null_parens(tsutil::unwrap_as(init)), &events);
         }
 
         let mut o = JsObject::new();
@@ -130,6 +136,9 @@ impl Context<'_> {
         o.set("method", method);
         o.set("route", route);
         o.set("events", Some(strs_value(&events)));
+        if !event_schemas.is_empty() {
+            o.set("eventSchemas", Some(event_schemas.raw()));
+        }
         for step in WEBHOOK_SOURCE_STEPS {
             let Some(init) = self.get_property_assignment_initializer(obj, step, true) else { continue };
             let target = ref_target(init);
@@ -183,6 +192,46 @@ impl Context<'_> {
         c.set_str("sourceFile", &file);
         self.state.credentials.files.add(file);
         self.state.credentials.definitions.push(c.raw());
+    }
+
+    /// Go `registerWebhookEventSchemas`: registers the schema each event of a
+    /// webhook source's `events` names, the way a function's `input` schema is
+    /// registered, and returns event -> schema name in the order of `events`.
+    /// An event whose schema is an inline call is left out with a warning.
+    fn register_webhook_event_schemas(&mut self, source: &str, events: P<Node>, order: &[String]) -> JsObject {
+        let mut out = JsObject::new();
+        if !ast::is_object_literal_expression(events) {
+            return out;
+        }
+        let mut by_event: std::collections::HashMap<String, P<Node>> = std::collections::HashMap::new();
+        for p in events.properties() {
+            let p = *p;
+            if ast::is_shorthand_property_assignment(p) {
+                let name = p.name().unwrap();
+                by_event.insert(name.text().to_string(), name);
+            } else if ast::is_property_assignment(p) && p.name().is_some_and(|n| ast::is_identifier(n) || ast::is_string_literal(n)) {
+                if let Some(init) = p.initializer() {
+                    by_event.insert(p.name().unwrap().text().to_string(), init);
+                }
+            }
+        }
+        for event in order {
+            let Some(&init) = by_event.get(event) else { continue };
+            if ast::is_identifier(init) {
+                let Some(r) = self.resolve_schema_ref(init, &format!("Webhook source '{source}' event '{event}'")) else { continue };
+                let schema_name = format!("{}Event", tsutil::func_id_to_type_name(&format!("{source} {event}")));
+                self.state.schema_lookup.set(schema_name.clone(), r);
+                self.types_map().add_custom_type(&schema_name, "unknown", vec![]);
+                out.set_str(event, &schema_name);
+            } else if ast::is_call_expression(init) {
+                self.log.diagnostic(
+                    Level::Warn,
+                    codes::INLINE_SCHEMA,
+                    format!("Webhook source '{source}' declares the schema of event '{event}' inline, so Studio cannot show what it carries. Extract it to an exported variable and use: '{event}': <variable>"),
+                );
+            }
+        }
+        out
     }
 
     /// Go `webhookVerifyMeta`: the scheme a source's verify declares, with the

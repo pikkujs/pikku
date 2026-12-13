@@ -1,0 +1,24 @@
+{
+  "name": "@pikku/verifiers-trigger-setup",
+  "version": "1.0.0",
+  "type": "module",
+  "private": true,
+  "description": "A main app describing its triggers and webhook sources in definePlugin, and the build failures and warnings the inspector raises for them",
+  "imports": {
+    "#pikku/*.js": "./.pikku/*.ts",
+    "#pikku/*": "./.pikku/*/index.ts"
+  },
+  "scripts": {
+    "test": "bun run.ts"
+  },
+  "dependencies": {
+    "@pikku/core": "workspace:*",
+    "@pikku/fetch": "workspace:*",
+    "zod": "^4"
+  },
+  "devDependencies": {
+    "@pikku/cli": "workspace:*",
+    "@standard-schema/spec": "^1.1.0",
+    "@types/node": "^26"
+  }
+}

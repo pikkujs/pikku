@@ -405,9 +405,12 @@ export type InspectorOptions = Partial<{
   /**
    * Fail the build on quality gates the runtime can live without: an agent tool
    * with no description (the runtime falls back to the tool's own name), and a
-   * `pikkuPermission` that never reads its data (PKU586), and a `wireGateway`
-   * whose `platform` no `definePlugin` sets up (PKU372); the last two are
-   * otherwise warnings. Off by default.
+   * `pikkuPermission` that never reads its data (PKU586), a `wireGateway`
+   * whose `platform` no `definePlugin` sets up (PKU372), a `wireTrigger` no
+   * source fires (PKU374), a wired trigger with no `triggers` entry (PKU376),
+   * a webhook source with no `triggerSources` entry (PKU377) and a setup's
+   * `keys` step naming a secret other than the source's credential (PKU378);
+   * each is otherwise a warning. Off by default.
    */
   strictMeta: boolean
   /** The `models` table from pikku.config.json, alias -> `provider/model`. */
@@ -771,6 +774,7 @@ export type StudioGatewayStepMeta = {
   | { kind: 'address' }
   | { kind: 'check'; expect: 'verified' | 'message' }
   | { kind: 'link' }
+  | { kind: 'manual' }
 )
 
 /** How Studio sets up the gateways of one `platform`, read statically. */
@@ -778,6 +782,22 @@ export type StudioGatewayMeta = {
   platform: string
   title: string
   setup: StudioGatewayStepMeta[]
+}
+
+/** How Studio sets up one webhook trigger source, read statically; no `link` step. */
+export type StudioTriggerSourceMeta = {
+  /** The `name` of the `wireTriggerWebhookSource`. */
+  source: string
+  title: string
+  setup: Exclude<StudioGatewayStepMeta, { kind: 'link' }>[]
+}
+
+/** What Studio says about one trigger, read statically. */
+export type StudioTriggerMeta = {
+  /** The `name` of the `wireTrigger`. */
+  name: string
+  title: string
+  description: string
 }
 
 export type StudioMeta = {
@@ -791,6 +811,10 @@ export type StudioMeta = {
   arrangedScreens?: StudioArrangedScreenMeta[]
   /** The gateway setups, in declaration order; absent when `definePlugin` declares none. */
   gateways?: StudioGatewayMeta[]
+  /** The trigger entries, in declaration order; absent when `definePlugin` declares none. */
+  triggers?: StudioTriggerMeta[]
+  /** The webhook trigger source setups, in declaration order; absent when `definePlugin` declares none. */
+  triggerSources?: StudioTriggerSourceMeta[]
   /**
    * The addon's role: every scope its own functions require, derived by
    * `pikku all` and never declared. Absent from the raw `definePlugin` read.
@@ -872,6 +896,10 @@ export interface InspectorState {
     meta: TriggerMeta
     sourceMeta: TriggerSourceMeta
     webhookSourceMeta: WebhookSourcesMeta
+    /** The name of every `wireTriggerSource`, including those `sourceMeta` leaves out because their `func` is not a named function. */
+    listenerSources?: string[]
+    /** The name of every `wireTrigger` declared with `disabled`, which `meta` leaves out. */
+    disabledTriggers?: string[]
     files: Set<string>
   }
   scheduledTasks: {

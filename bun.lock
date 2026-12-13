@@ -3154,6 +3154,20 @@
         "zod": "^4",
       },
     },
+    "verifiers/trigger-setup": {
+      "name": "@pikku/verifiers-trigger-setup",
+      "version": "1.0.0",
+      "dependencies": {
+        "@pikku/core": "workspace:*",
+        "@pikku/fetch": "workspace:*",
+        "zod": "^4",
+      },
+      "devDependencies": {
+        "@pikku/cli": "workspace:*",
+        "@standard-schema/spec": "^1.1.0",
+        "@types/node": "^26",
+      },
+    },
     "verifiers/types": {
       "name": "@pikku/verifiers-types",
       "dependencies": {
@@ -4546,6 +4560,8 @@
     "@pikku/verifiers-tracing": ["@pikku/verifiers-tracing@workspace:verifiers/tracing"],
 
     "@pikku/verifiers-treeshaking": ["@pikku/verifiers-treeshaking@workspace:verifiers/treeshaking"],
+
+    "@pikku/verifiers-trigger-setup": ["@pikku/verifiers-trigger-setup@workspace:verifiers/trigger-setup"],
 
     "@pikku/verifiers-types": ["@pikku/verifiers-types@workspace:verifiers/types"],
 

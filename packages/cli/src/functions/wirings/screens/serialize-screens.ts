@@ -171,6 +171,12 @@ export const serializeInstalledAddons = (
     const gateways = manifest.gateways
       ? keyedBy(manifest.gateways, 'platform')
       : undefined
+    const triggers = manifest.triggers
+      ? keyedBy(manifest.triggers, 'name')
+      : undefined
+    const triggerSources = manifest.triggerSources
+      ? keyedBy(manifest.triggerSources, 'source')
+      : undefined
     return [
       '  {',
       `    name: ${JSON.stringify(name)},`,
@@ -185,6 +191,10 @@ export const serializeInstalledAddons = (
         ? [`    arrangedScreens: ${JSON.stringify(arranged)},`]
         : []),
       ...(gateways ? [`    gateways: ${JSON.stringify(gateways)},`] : []),
+      ...(triggers ? [`    triggers: ${JSON.stringify(triggers)},`] : []),
+      ...(triggerSources
+        ? [`    triggerSources: ${JSON.stringify(triggerSources)},`]
+        : []),
       '  },',
     ].join('\n')
   })
@@ -213,17 +223,33 @@ export const serializeAddonRoles = (
  * catalog; keys are then any string, and the build's PKU358 still checks them.
  * `secretNames` are the ids of the package's `defineSecret`s, which a gateway's
  * `keys` step must name; with none, any string is accepted and the build's
- * PKU373 still checks it.
+ * PKU373 still checks it. `wired` are the names the package wires, which key
+ * `triggers` and `triggerSources` and which a trigger source's `keys` step
+ * names; a list that is empty accepts any string, and the build's PKU376,
+ * PKU377 and PKU378 still check them.
  */
+export type WiredTriggerNames = {
+  triggers: string[]
+  webhookSources: string[]
+  webhookCredentials: string[]
+}
+
+const union = (names: string[]): string =>
+  names.length > 0
+    ? names.map((name) => `  | ${JSON.stringify(name)}`).join('\n')
+    : '  string'
+
 export const serializePluginTypes = (
   rpcMapImport: string,
   messageKeys: string[] | undefined,
-  secretNames: string[] = []
+  secretNames: string[] = [],
+  wired: WiredTriggerNames = {
+    triggers: [],
+    webhookSources: [],
+    webhookCredentials: [],
+  }
 ): string => {
-  const secrets =
-    secretNames.length > 0
-      ? secretNames.map((name) => `  | ${JSON.stringify(name)}`).join('\n')
-      : '  string'
+  const secrets = union(secretNames)
   const keys =
     messageKeys && messageKeys.length > 0
       ? messageKeys.map((key) => `  | ${JSON.stringify(key)}`).join('\n')
@@ -243,15 +269,30 @@ ${keys}
 export type StudioSecretName =
 ${secrets}
 
+/** Every trigger the package wires, which keys \`triggers\`. */
+export type StudioTriggerName =
+${union(wired.triggers)}
+
+/** Every webhook source the package wires or an addon ships, which keys \`triggerSources\`. */
+export type StudioWebhookSourceName =
+${union(wired.webhookSources)}
+
+/** The credential each webhook source reads its signing secret from, which a trigger source's keys step names. */
+export type StudioCredentialName =
+${union(wired.webhookCredentials)}
+
 /**
- * Declares the screens, nav and gateway setups this package brings to Pikku Studio, checked against its functions and message keys.
+ * Declares the screens, nav, gateway and trigger setups this package brings to Pikku Studio, checked against its functions and message keys.
  *
  * @example snippet: addonStudioScreens
  */
 export const definePlugin = untypedDefinePlugin as DefinePlugin<
   RPCMap,
   StudioMessageKey,
-  StudioSecretName
+  StudioSecretName,
+  StudioTriggerName,
+  StudioWebhookSourceName,
+  StudioCredentialName
 >
 `
 }
@@ -269,5 +310,22 @@ export const catalogMessageKeys = (
     return Object.keys(catalog).filter((key) => key !== '$schema')
   } catch {
     return undefined
+  }
+}
+
+/** The triggers and webhook sources a project wires, as the typed `definePlugin` keys its entries by. */
+export const wiredTriggerNames = (triggers: {
+  meta: Record<string, unknown>
+  webhookSourceMeta: Record<string, { credential?: string }>
+}): WiredTriggerNames => {
+  const sources = Object.entries(triggers.webhookSourceMeta ?? {})
+  return {
+    triggers: Object.keys(triggers.meta ?? {}).sort(),
+    webhookSources: sources.map(([name]) => name).sort(),
+    webhookCredentials: [
+      ...new Set(
+        sources.map(([, meta]) => meta.credential).filter(Boolean) as string[]
+      ),
+    ].sort(),
   }
 }

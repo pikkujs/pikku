@@ -547,10 +547,10 @@ impl Loader<'_> {
                 Some(_) => {}
             }
         }
-        // A screen, an arranged screen, a thing, a widget or a gateway setup is something Studio
-        // can show.
+        // A screen, an arranged screen, a thing, a widget, a gateway setup, a trigger or a
+        // trigger source setup is something Studio can show.
         let has_screens = manifest.as_ref().is_some_and(|m| {
-            ["screens", "arrangedScreens", "things", "widgets", "gateways"]
+            ["screens", "arrangedScreens", "things", "widgets", "gateways", "triggers", "triggerSources"]
                 .iter()
                 .any(|key| m.get(key).is_some_and(|s| matches!(s, OJson::Arr(a) if !a.is_empty())))
         });
@@ -558,7 +558,7 @@ impl Loader<'_> {
             self.log.critical(
                 codes::ADDON_UI_HAS_NO_SCREENS,
                 format!(
-                    "wireAddon('{ns}') sets ui: true, but {} declares no screens, arranged screens, things, widgets or gateways. Add a definePlugin call to the package, or drop ui.",
+                    "wireAddon('{ns}') sets ui: true, but {} declares no screens, arranged screens, things, widgets, gateways, triggers or trigger sources. Add a definePlugin call to the package, or drop ui.",
                     decl.pkg
                 ),
             );
@@ -811,6 +811,8 @@ impl Loader<'_> {
             {
                 continue;
             }
+            let mut source = source.clone();
+            source.set("packageName", OJson::string(decl.pkg.clone()));
             wsm.set(name, source.raw());
             for step in WEBHOOK_SOURCE_STEPS {
                 if let Some(id) = source.get(step).and_then(OJson::str).filter(|i| !i.is_empty()) {

@@ -1,0 +1,261 @@
+{
+ "state": {
+  "studio": {
+   "title": "plugin_title",
+   "file": "<fixture>/src/studio.ts",
+   "screens": [],
+   "gateways": [
+    {
+     "platform": "slack",
+     "title": "bank_source__title",
+     "setup": [
+      {
+       "kind": "manual",
+       "text": "bank_manual",
+       "values": {
+        "menu": "Apps"
+       }
+      }
+     ]
+    }
+   ],
+   "triggers": [
+    {
+     "name": "bank:payment.received",
+     "title": "bank_payment__title",
+     "description": "bank_payment__description"
+    },
+    {
+     "name": "ticker",
+     "title": "ticker__title",
+     "description": "ticker__description"
+    },
+    {
+     "name": "missingKeys",
+     "title": "missing_title_key",
+     "description": "missing_description_key"
+    }
+   ],
+   "triggerSources": [
+    {
+     "source": "bank",
+     "title": "bank_source__title",
+     "setup": [
+      {
+       "kind": "keys",
+       "text": "bank_keys",
+       "secret": "bankWebhookSecret"
+      },
+      {
+       "kind": "address",
+       "text": "bank_address",
+       "values": {
+        "field": "Webhook URL"
+       }
+      },
+      {
+       "kind": "manual",
+       "text": "bank_manual",
+       "values": {
+        "menu": "Developers"
+       }
+      },
+      {
+       "kind": "check",
+       "text": "bank_check",
+       "expect": "message"
+      }
+     ]
+    },
+    {
+     "source": "wrongSecret",
+     "title": "bank_source__title",
+     "setup": [
+      {
+       "kind": "keys",
+       "text": "bank_keys",
+       "secret": "OTHER"
+      }
+     ]
+    }
+   ]
+  },
+  "triggers.sourceMeta": {
+   "ticker": {
+    "name": "ticker",
+    "pikkuFuncId": "poll"
+   },
+   "idle": {
+    "name": "idle",
+    "pikkuFuncId": "poll"
+   },
+   "paused": {
+    "name": "paused",
+    "pikkuFuncId": "poll"
+   }
+  },
+  "triggers.listenerSources": [
+   "ticker",
+   "inline-ticker",
+   "idle",
+   "paused"
+  ],
+  "triggers.disabledTriggers": [
+   "paused"
+  ],
+  "triggers.webhookSourceMeta": {
+   "bank": {
+    "name": "bank",
+    "method": "post",
+    "route": "/webhooks/bank",
+    "events": [
+     "payment.received"
+    ],
+    "receive": "trigger-webhook:bank:receive",
+    "verify": {
+     "kind": "function"
+    },
+    "credential": "bankWebhookSecret"
+   },
+   "quiet": {
+    "name": "quiet",
+    "method": "post",
+    "route": "/webhooks/quiet",
+    "events": [],
+    "receive": "trigger-webhook:quiet:receive"
+   }
+  }
+ },
+ "diagnostics": [
+  {
+   "level": "critical",
+   "code": "PKU345",
+   "message": "A definePlugin trigger needs a literal title and description: { title: 'ticker__title' }"
+  },
+  {
+   "level": "critical",
+   "code": "PKU345",
+   "message": "A trigger's title must be a literal, got: dynamicTitle"
+  },
+  {
+   "level": "critical",
+   "code": "PKU345",
+   "message": "A trigger has no field 'icon'; its fields are title and description"
+  },
+  {
+   "level": "critical",
+   "code": "PKU345",
+   "message": "A definePlugin trigger must be an object literal, got: step"
+  },
+  {
+   "level": "critical",
+   "code": "PKU345",
+   "message": "A trigger source setup step's kind must be one of 'keys', 'address', 'check', 'manual', got: 'link'"
+  },
+  {
+   "level": "critical",
+   "code": "PKU345",
+   "message": "A trigger source setup step's kind must be one of 'keys', 'address', 'check', 'manual', got: 'pair'"
+  },
+  {
+   "level": "critical",
+   "code": "PKU345",
+   "message": "A trigger source setup step of kind 'keys' needs a literal secret, the name of the secret holding the webhook's signing secret: { kind: 'keys', text: 'bank_keys' }"
+  },
+  {
+   "level": "critical",
+   "code": "PKU345",
+   "message": "A trigger source setup step of kind 'manual' has no expect; only 'check' does: { kind: 'manual', expect: 'message', text: 'bank_keys' }"
+  },
+  {
+   "level": "critical",
+   "code": "PKU345",
+   "message": "A trigger source setup step of kind 'manual' has no secret; only 'keys' does: { kind: 'manual', secret: 'S', text: 'bank_keys' }"
+  },
+  {
+   "level": "critical",
+   "code": "PKU345",
+   "message": "A trigger source setup step of kind 'check' needs expect: 'verified' or 'message': { kind: 'check', text: 'bank_keys' }"
+  },
+  {
+   "level": "critical",
+   "code": "PKU345",
+   "message": "A trigger source setup step's values must be an object literal of string literals, got: { menu: 1 }"
+  },
+  {
+   "level": "critical",
+   "code": "PKU345",
+   "message": "A trigger source's setup must be an array literal, got: steps"
+  },
+  {
+   "level": "critical",
+   "code": "PKU345",
+   "message": "A definePlugin trigger source needs a literal title and a setup array: { title: 'bank_source__title' }"
+  },
+  {
+   "level": "critical",
+   "code": "PKU345",
+   "message": "A trigger source's setup needs at least one step; an empty setup gives Studio nothing to walk through: { title: 'bank_source__title', setup: [] }"
+  },
+  {
+   "level": "critical",
+   "code": "PKU345",
+   "message": "A trigger source setup step has no field 'icon'; its fields are kind, text, secret, expect and values"
+  },
+  {
+   "level": "critical",
+   "code": "PKU345",
+   "message": "A trigger source has no field 'icon'; its fields are title and setup"
+  },
+  {
+   "level": "critical",
+   "code": "PKU345",
+   "message": "A trigger source setup step must be an object literal, got: step"
+  },
+  {
+   "level": "critical",
+   "code": "PKU345",
+   "message": "A trigger source's title must be a literal, got: dynamicTitle"
+  },
+  {
+   "level": "critical",
+   "code": "PKU358",
+   "message": "definePlugin uses the message key 'missing_title_key', which is missing from the addon's messages/en.json"
+  },
+  {
+   "level": "critical",
+   "code": "PKU358",
+   "message": "definePlugin uses the message key 'missing_description_key', which is missing from the addon's messages/en.json"
+  },
+  {
+   "level": "warn",
+   "code": "PKU374",
+   "message": "Trigger 'ghost:event' is wired, but no source fires it: no wireTriggerSource is named 'ghost:event' and no webhook source is named 'ghost'. A trigger is fired by the source whose name it carries: a wireTriggerSource with the same name, or a webhook source named before the colon of `<source>:<event>`."
+  },
+  {
+   "level": "warn",
+   "code": "PKU375",
+   "message": "The trigger source 'inline-ticker' fires a trigger nobody wired: no wireTrigger is named 'inline-ticker'. Wire the trigger, or remove the source."
+  },
+  {
+   "level": "warn",
+   "code": "PKU375",
+   "message": "The trigger source 'idle' fires a trigger nobody wired: no wireTrigger is named 'idle'. Wire the trigger, or remove the source."
+  },
+  {
+   "level": "warn",
+   "code": "PKU375",
+   "message": "The webhook source 'quiet' delivers events no trigger listens to: no wireTrigger is named 'quiet:<event>'. Wire a trigger for the events it declares, or remove the source."
+  },
+  {
+   "level": "warn",
+   "code": "PKU376",
+   "message": "Trigger 'ghost:event' is wired, but no definePlugin declares triggers['ghost:event'], so Studio has no words for it. Add `triggers: { 'ghost:event': { title, description } }` to the definePlugin of an addon wired with `ui: true` (a definePlugin in an addon is only read for a wireAddon with ui: true), or to this app's own definePlugin."
+  },
+  {
+   "level": "warn",
+   "code": "PKU377",
+   "message": "The webhook source 'quiet' has no setup for Studio: no definePlugin declares triggerSources['quiet'], so Studio cannot say how to connect it. Add `triggerSources: { quiet: { title, setup: [...] } }` to the definePlugin of an addon wired with `ui: true` (a definePlugin in an addon is only read for a wireAddon with ui: true), or to this app's own definePlugin."
+  }
+ ]
+}

@@ -47,6 +47,13 @@ func inspect(t *testing.T, files map[string]string, strictMeta bool) (*protocol.
 // defineSecret would.
 func inspectDeclaring(t *testing.T, files map[string]string, strictMeta bool, secretIds ...string) (*protocol.Response, []diag.Diagnostic) {
 	t.Helper()
+	return inspectWith(t, files, strictMeta, nil, secretIds...)
+}
+
+// inspectWith is inspectDeclaring that lets the test change the analysed
+// state before the finalize checks run, to stand in for what an addon loads.
+func inspectWith(t *testing.T, files map[string]string, strictMeta bool, mutate func(*state.State), secretIds ...string) (*protocol.Response, []diag.Diagnostic) {
+	t.Helper()
 	root := t.TempDir()
 	files["package.json"] = `{"name":"app"}`
 	var routes []string
@@ -71,9 +78,14 @@ func inspectDeclaring(t *testing.T, files map[string]string, strictMeta bool, se
 	for _, id := range secretIds {
 		res.State.Secrets.Definitions = append(res.State.Secrets.Definitions, state.Raw(`{"secretId":"`+id+`"}`))
 	}
+	if mutate != nil {
+		mutate(res.State)
+	}
 	log := &diag.Logger{}
 	validateGatewaySetup(log, res.State, options)
 	validateGatewaySecrets(log, res.State, options)
+	validateTriggerSources(log, res.State, options)
+	validateTriggerSetup(log, res.State, options)
 	return res, append(res.Diagnostics, log.Entries()...)
 }
 

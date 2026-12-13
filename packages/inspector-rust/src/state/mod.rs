@@ -192,7 +192,25 @@ pub struct Triggers {
     pub source_meta: Record<Raw>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub webhook_source_meta: Option<Record<Raw>>,
+    /// The name of every wireTriggerSource, including the ones `source_meta`
+    /// leaves out because their func is not a named function.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub listener_sources: Option<Set>,
+    /// The name of every wireTrigger declared with `disabled`, which `meta`
+    /// leaves out.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub disabled_triggers: Option<Set>,
     pub files: Set,
+}
+
+impl Triggers {
+    pub fn add_listener_source(&mut self, name: impl Into<String>) {
+        self.listener_sources.get_or_insert_with(Set::new).add(name);
+    }
+
+    pub fn add_disabled_trigger(&mut self, name: impl Into<String>) {
+        self.disabled_triggers.get_or_insert_with(Set::new).add(name);
+    }
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]

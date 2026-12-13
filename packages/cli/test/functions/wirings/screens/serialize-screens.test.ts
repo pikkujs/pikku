@@ -9,6 +9,7 @@ import {
   serializeInstalledAddons,
   serializePluginTypes,
   catalogMessageKeys,
+  wiredTriggerNames,
 } from '../../../../src/functions/wirings/screens/serialize-screens.js'
 
 const manifest = {
@@ -293,6 +294,106 @@ describe('gateway setups', () => {
   })
 })
 
+describe('trigger setups', () => {
+  const triggers = [
+    {
+      name: 'bank:payment.received',
+      title: 'bank_payment__title',
+      description: 'bank_payment__description',
+    },
+  ]
+  const triggerSources = [
+    {
+      source: 'bank',
+      title: 'bank_source__title',
+      setup: [
+        { kind: 'keys', secret: 'bankWebhookSecret', text: 'bank_keys' },
+        { kind: 'manual', text: 'bank_manual', values: { menu: 'Developers' } },
+      ],
+    },
+  ]
+  const declared = {
+    ...manifest,
+    file: 'src/studio.ts',
+    triggers,
+    triggerSources,
+  }
+
+  test('the published meta keeps them as declared', () => {
+    const meta = JSON.parse(serializeScreensMeta(declared as any, '/', []))
+    assert.deepEqual(meta.triggers, triggers)
+    assert.deepEqual(meta.triggerSources, triggerSources)
+  })
+
+  test('the host gets them as records keyed by trigger name and source name', () => {
+    const out = serializeInstalledAddons([
+      { name: 'bank', package: '@acme/addon-bank', manifest: declared },
+    ] as any)
+    const [addon] = JSON.parse(
+      JSON.stringify(
+        runInNewContext(
+          out
+            .replace('export const installedAddons =', '')
+            .replace(/\(\) => import\(("[^"]+")\) as never/g, '$1')
+        )
+      )
+    )
+    const { name: _, ...payment } = triggers[0]!
+    const { source: __, ...bank } = triggerSources[0]!
+    assert.deepEqual(addon.triggers, { 'bank:payment.received': payment })
+    assert.deepEqual(addon.triggerSources, { bank })
+  })
+
+  test('an addon without them has none in the host emit', () => {
+    const out = serializeInstalledAddons([
+      { name: 'invoices', package: '@acme/addon-invoices', manifest },
+    ] as any)
+    assert.doesNotMatch(out, /triggers:|triggerSources:/)
+  })
+})
+
+describe('the names a package wires', () => {
+  const wired = wiredTriggerNames({
+    meta: { 'bank:payment.received': {}, ticker: {} },
+    webhookSourceMeta: {
+      bank: { credential: 'bankWebhookSecret' },
+      open: {},
+      other: { credential: 'bankWebhookSecret' },
+    },
+  })
+
+  test('are the triggers, the webhook sources and the credentials they read', () => {
+    assert.deepEqual(wired, {
+      triggers: ['bank:payment.received', 'ticker'],
+      webhookSources: ['bank', 'open', 'other'],
+      webhookCredentials: ['bankWebhookSecret'],
+    })
+  })
+
+  test('key triggers, triggerSources and a trigger source keys step in #pikku/screens', () => {
+    const out = serializePluginTypes('./m.js', undefined, [], wired)
+    assert.match(
+      out,
+      /export type StudioTriggerName =\n {2}\| "bank:payment.received"\n {2}\| "ticker"/
+    )
+    assert.match(
+      out,
+      /export type StudioWebhookSourceName =\n {2}\| "bank"\n {2}\| "open"\n {2}\| "other"/
+    )
+    assert.match(
+      out,
+      /export type StudioCredentialName =\n {2}\| "bankWebhookSecret"/
+    )
+  })
+
+  test('are any string when the package wires none', () => {
+    const out = serializePluginTypes('./m.js', undefined)
+    assert.match(out, /export type StudioTriggerName =\n {2}string/)
+    assert.match(out, /export type StudioWebhookSourceName =\n {2}string/)
+    assert.match(out, /export type StudioCredentialName =\n {2}string/)
+  })
+})
+
 describe('#pikku/screens', () => {
   test('types definePlugin against the addon functions and catalog keys', () => {
     const out = serializePluginTypes('../rpc/map.d.js', [
@@ -306,7 +407,7 @@ describe('#pikku/screens', () => {
     )
     assert.match(
       out,
-      /DefinePlugin<\s*RPCMap,\s*StudioMessageKey,\s*StudioSecretName\s*>/
+      /DefinePlugin<\s*RPCMap,\s*StudioMessageKey,\s*StudioSecretName,\s*StudioTriggerName,\s*StudioWebhookSourceName,\s*StudioCredentialName\s*>/
     )
   })
 

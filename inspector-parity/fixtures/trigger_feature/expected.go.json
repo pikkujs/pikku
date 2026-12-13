@@ -136,6 +136,9 @@
      "credential": "shorthandSecret"
     }
    },
+   "listenerSources": [
+    "ticker"
+   ],
    "files": [
     "<fixture>/src/triggers.ts"
    ]
@@ -629,6 +632,116 @@
   {
    "level": "warn",
    "message": "definePlugin uses the message key 'agent_missing', which is missing from the addon's messages/fr.json"
+  },
+  {
+   "level": "warn",
+   "code": "PKU375",
+   "message": "The trigger source 'ticker' fires a trigger nobody wired: no wireTrigger is named 'ticker'. Wire the trigger, or remove the source."
+  },
+  {
+   "level": "warn",
+   "code": "PKU375",
+   "message": "The webhook source 'git-hub_events' delivers events no trigger listens to: no wireTrigger is named 'git-hub_events:<event>'. Wire a trigger for the events it declares, or remove the source."
+  },
+  {
+   "level": "warn",
+   "code": "PKU375",
+   "message": "The webhook source 'hmac-src' delivers events no trigger listens to: no wireTrigger is named 'hmac-src:<event>'. Wire a trigger for the events it declares, or remove the source."
+  },
+  {
+   "level": "warn",
+   "code": "PKU375",
+   "message": "The webhook source 'token-src' delivers events no trigger listens to: no wireTrigger is named 'token-src:<event>'. Wire a trigger for the events it declares, or remove the source."
+  },
+  {
+   "level": "warn",
+   "code": "PKU375",
+   "message": "The webhook source 'key-src' delivers events no trigger listens to: no wireTrigger is named 'key-src:<event>'. Wire a trigger for the events it declares, or remove the source."
+  },
+  {
+   "level": "warn",
+   "code": "PKU375",
+   "message": "The webhook source 'fn-src' delivers events no trigger listens to: no wireTrigger is named 'fn-src:<event>'. Wire a trigger for the events it declares, or remove the source."
+  },
+  {
+   "level": "warn",
+   "code": "PKU375",
+   "message": "The webhook source 'dynamic-src' delivers events no trigger listens to: no wireTrigger is named 'dynamic-src:<event>'. Wire a trigger for the events it declares, or remove the source."
+  },
+  {
+   "level": "warn",
+   "code": "PKU375",
+   "message": "The webhook source 'shared-src' delivers events no trigger listens to: no wireTrigger is named 'shared-src:<event>'. Wire a trigger for the events it declares, or remove the source."
+  },
+  {
+   "level": "warn",
+   "code": "PKU375",
+   "message": "The webhook source 'shorthand-src' delivers events no trigger listens to: no wireTrigger is named 'shorthand-src:<event>'. Wire a trigger for the events it declares, or remove the source."
+  },
+  {
+   "level": "warn",
+   "code": "PKU375",
+   "message": "The webhook source 'shorthand-fn-src' delivers events no trigger listens to: no wireTrigger is named 'shorthand-fn-src:<event>'. Wire a trigger for the events it declares, or remove the source."
+  },
+  {
+   "level": "warn",
+   "code": "PKU376",
+   "message": "Trigger 'billing:order.created' is wired, but no definePlugin declares triggers['billing:order.created'], so Studio has no words for it. Add `triggers: { 'billing:order.created': { title, description } }` to the definePlugin of an addon wired with `ui: true` (a definePlugin in an addon is only read for a wireAddon with ui: true), or to this app's own definePlugin."
+  },
+  {
+   "level": "warn",
+   "code": "PKU376",
+   "message": "Trigger 'billing:order.refunded' is wired, but no definePlugin declares triggers['billing:order.refunded'], so Studio has no words for it. Add `triggers: { 'billing:order.refunded': { title, description } }` to the definePlugin of an addon wired with `ui: true` (a definePlugin in an addon is only read for a wireAddon with ui: true), or to this app's own definePlugin."
+  },
+  {
+   "level": "warn",
+   "code": "PKU377",
+   "message": "The webhook source 'billing' has no setup for Studio: no definePlugin declares triggerSources['billing'], so Studio cannot say how to connect it. Add `triggerSources: { billing: { title, setup: [...] } }` to the definePlugin of an addon wired with `ui: true` (a definePlugin in an addon is only read for a wireAddon with ui: true), or to this app's own definePlugin."
+  },
+  {
+   "level": "warn",
+   "code": "PKU377",
+   "message": "The webhook source 'git-hub_events' has no setup for Studio: no definePlugin declares triggerSources['git-hub_events'], so Studio cannot say how to connect it. Add `triggerSources: { 'git-hub_events': { title, setup: [...] } }` to the definePlugin of an addon wired with `ui: true` (a definePlugin in an addon is only read for a wireAddon with ui: true), or to this app's own definePlugin."
+  },
+  {
+   "level": "warn",
+   "code": "PKU377",
+   "message": "The webhook source 'hmac-src' has no setup for Studio: no definePlugin declares triggerSources['hmac-src'], so Studio cannot say how to connect it. Add `triggerSources: { 'hmac-src': { title, setup: [...] } }` to the definePlugin of an addon wired with `ui: true` (a definePlugin in an addon is only read for a wireAddon with ui: true), or to this app's own definePlugin."
+  },
+  {
+   "level": "warn",
+   "code": "PKU377",
+   "message": "The webhook source 'token-src' has no setup for Studio: no definePlugin declares triggerSources['token-src'], so Studio cannot say how to connect it. Add `triggerSources: { 'token-src': { title, setup: [...] } }` to the definePlugin of an addon wired with `ui: true` (a definePlugin in an addon is only read for a wireAddon with ui: true), or to this app's own definePlugin."
+  },
+  {
+   "level": "warn",
+   "code": "PKU377",
+   "message": "The webhook source 'key-src' has no setup for Studio: no definePlugin declares triggerSources['key-src'], so Studio cannot say how to connect it. Add `triggerSources: { 'key-src': { title, setup: [...] } }` to the definePlugin of an addon wired with `ui: true` (a definePlugin in an addon is only read for a wireAddon with ui: true), or to this app's own definePlugin."
+  },
+  {
+   "level": "warn",
+   "code": "PKU377",
+   "message": "The webhook source 'fn-src' has no setup for Studio: no definePlugin declares triggerSources['fn-src'], so Studio cannot say how to connect it. Add `triggerSources: { 'fn-src': { title, setup: [...] } }` to the definePlugin of an addon wired with `ui: true` (a definePlugin in an addon is only read for a wireAddon with ui: true), or to this app's own definePlugin."
+  },
+  {
+   "level": "warn",
+   "code": "PKU377",
+   "message": "The webhook source 'dynamic-src' has no setup for Studio: no definePlugin declares triggerSources['dynamic-src'], so Studio cannot say how to connect it. Add `triggerSources: { 'dynamic-src': { title, setup: [...] } }` to the definePlugin of an addon wired with `ui: true` (a definePlugin in an addon is only read for a wireAddon with ui: true), or to this app's own definePlugin."
+  },
+  {
+   "level": "warn",
+   "code": "PKU377",
+   "message": "The webhook source 'shared-src' has no setup for Studio: no definePlugin declares triggerSources['shared-src'], so Studio cannot say how to connect it. Add `triggerSources: { 'shared-src': { title, setup: [...] } }` to the definePlugin of an addon wired with `ui: true` (a definePlugin in an addon is only read for a wireAddon with ui: true), or to this app's own definePlugin."
+  },
+  {
+   "level": "warn",
+   "code": "PKU377",
+   "message": "The webhook source 'shorthand-src' has no setup for Studio: no definePlugin declares triggerSources['shorthand-src'], so Studio cannot say how to connect it. Add `triggerSources: { 'shorthand-src': { title, setup: [...] } }` to the definePlugin of an addon wired with `ui: true` (a definePlugin in an addon is only read for a wireAddon with ui: true), or to this app's own definePlugin."
+  },
+  {
+   "level": "warn",
+   "code": "PKU377",
+   "message": "The webhook source 'shorthand-fn-src' has no setup for Studio: no definePlugin declares triggerSources['shorthand-fn-src'], so Studio cannot say how to connect it. Add `triggerSources: { 'shorthand-fn-src': { title, setup: [...] } }` to the definePlugin of an addon wired with `ui: true` (a definePlugin in an addon is only read for a wireAddon with ui: true), or to this app's own definePlugin."
   },
   {
    "level": "critical",
