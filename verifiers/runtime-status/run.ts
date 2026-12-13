@@ -104,7 +104,7 @@ const report = JSON.parse(reportLine!.slice('REPORT '.length))
 
 same(
   report.http,
-  { signed: 200, forged: 401, challenge: 200 },
+  { signed: 200, unsigned: 401, forged: 401, challenge: 200, probe: 401 },
   'the gateway HTTP statuses'
 )
 
@@ -133,6 +133,8 @@ const gateway = (name: string) =>
 const slack = gateway('slack')
 if (!slack?.verifiedAt || !slack.lastMessageAt)
   fail(`slack: ${JSON.stringify(slack)}`)
+// Refused inside the adapter's verifyWebhook, not by middleware; the probe
+// (reason 'missing signature') must not have replaced the last real refusal.
 if (slack.rejected?.reason !== 'bad signature')
   fail(`slack refusal: ${JSON.stringify(slack.rejected)}`)
 if (!gateway('telegram')?.lastMessageAt)

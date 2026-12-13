@@ -1,7 +1,17 @@
 import type { TriggerSourceStore } from './trigger-source-store.js'
 
-/** How long a firing or a message is held before it is written: one write per source per window. */
+/** How long a firing, message, verification or refusal is held before it is written: one write per source per window. */
 export const RUNTIME_STATUS_DEBOUNCE_MS = 30_000
+/** How long `flush()` waits for the store before giving up, so a stalled connection cannot hold shutdown. */
+export const RUNTIME_STATUS_FLUSH_TIMEOUT_MS = 2_000
+/** Writes allowed in flight at once; past it a write is dropped, not queued, so a stalled store cannot grow memory without bound. */
+export const RUNTIME_STATUS_MAX_INFLIGHT = 100
+/** A refusal's reason is user-influenced text (middleware messages), so it is cut before it is stored. */
+export const RUNTIME_STATUS_MAX_REASON = 200
+const MAX_ERROR_MESSAGE = 500
+
+const truncate = (text: string, max: number) =>
+  text.length > max ? `${text.slice(0, max - 1)}…` : text
 
 type Warn = (message: string) => void
 
@@ -18,13 +28,17 @@ export interface RuntimeStatusRecorder {
   gatewayVerified(name: string): void
   gatewayMessage(name: string): void
   gatewayRejected(name: string, reason: string): void
-  /** Writes what is still held back and waits for every write in flight. */
+  /**
+   * Writes what is still held back and waits for every write in flight, up to
+   * the flush deadline: a store that never answers is warned about once and
+   * left behind, so `stop()` always finishes.
+   */
   flush(): Promise<void>
 }
 
 type Held = {
-  at: string
-  write: (at: string) => void
+  payload: unknown
+  write: (payload: any) => void
   timer: ReturnType<typeof setTimeout>
 }
 
@@ -43,20 +57,40 @@ const messageOf = (error: unknown) =>
  */
 export const createRuntimeStatusRecorder = (
   store: TriggerSourceStore | undefined,
-  options: { debounceMs?: number; now?: () => Date; warn?: Warn } = {}
+  options: {
+    debounceMs?: number
+    flushTimeoutMs?: number
+    maxInflight?: number
+    now?: () => Date
+    warn?: Warn
+  } = {}
 ): RuntimeStatusRecorder | undefined => {
   if (!store?.recordListenerStatus && !store?.recordGatewayStatus) {
     return undefined
   }
   const debounceMs = options.debounceMs ?? RUNTIME_STATUS_DEBOUNCE_MS
   const now = options.now ?? (() => new Date())
+  const flushTimeoutMs =
+    options.flushTimeoutMs ?? RUNTIME_STATUS_FLUSH_TIMEOUT_MS
+  const maxInflight = options.maxInflight ?? RUNTIME_STATUS_MAX_INFLIGHT
   const warn = options.warn
   const inflight = new Set<Promise<void>>()
   const lastWritten = new Map<string, number>()
   const held = new Map<string, Held>()
   let warned = false
+  let warnedFlush = false
+  let warnedDropped = false
 
   const run = (write: () => Promise<void> | undefined) => {
+    if (inflight.size >= maxInflight) {
+      if (!warnedDropped) {
+        warnedDropped = true
+        warn?.(
+          `Runtime status writes are backing up (${inflight.size} unanswered); dropping new ones until the store answers`
+        )
+      }
+      return
+    }
     let pending: Promise<void> | undefined
     try {
       pending = write()
@@ -86,24 +120,30 @@ export const createRuntimeStatusRecorder = (
     patch: Parameters<NonNullable<TriggerSourceStore['recordGatewayStatus']>>[1]
   ) => run(() => store.recordGatewayStatus?.(name, patch))
 
-  /** `write` runs now for the first call in a window, and once more at its end for any that followed. */
-  const coalesced = (key: string, write: (at: string) => void) => {
-    const at = now().toISOString()
+  /**
+   * `write` runs now for the first call in a window, and once more at its end
+   * for any that followed, with the newest payload.
+   */
+  const coalesced = <T>(
+    key: string,
+    payload: T,
+    write: (payload: T) => void
+  ) => {
     const existing = held.get(key)
     if (existing) {
-      existing.at = at
+      existing.payload = payload
       return
     }
     const last = lastWritten.get(key)
     const elapsed = last === undefined ? debounceMs : Date.now() - last
     if (elapsed >= debounceMs) {
       lastWritten.set(key, Date.now())
-      write(at)
+      write(payload)
       return
     }
     const timer = setTimeout(() => release(key), debounceMs - elapsed)
     timer.unref?.()
-    held.set(key, { at, write, timer })
+    held.set(key, { payload, write, timer })
   }
 
   const release = (key: string) => {
@@ -112,7 +152,7 @@ export const createRuntimeStatusRecorder = (
     held.delete(key)
     clearTimeout(entry.timer)
     lastWritten.set(key, Date.now())
-    entry.write(entry.at)
+    entry.write(entry.payload)
   }
 
   return {
@@ -121,26 +161,54 @@ export const createRuntimeStatusRecorder = (
       listener(name, { state: 'running', startedAt: at, error: null })
     },
     listenerFired: (name) =>
-      coalesced(`listener:${name}`, (at) =>
+      coalesced(`listener:${name}`, now().toISOString(), (at) =>
         listener(name, { lastFiredAt: at })
       ),
     listenerFailed: (name, error) =>
       listener(name, {
         state: 'failed',
-        error: { at: now().toISOString(), message: messageOf(error) },
+        error: {
+          at: now().toISOString(),
+          message: truncate(messageOf(error), MAX_ERROR_MESSAGE),
+        },
       }),
     listenerStopped: (name) => listener(name, { state: 'stopped' }),
     gatewayVerified: (name) =>
-      gateway(name, { verifiedAt: now().toISOString() }),
+      coalesced(`gateway-verified:${name}`, now().toISOString(), (at) =>
+        gateway(name, { verifiedAt: at })
+      ),
     gatewayMessage: (name) =>
-      coalesced(`gateway:${name}`, (at) =>
+      coalesced(`gateway:${name}`, now().toISOString(), (at) =>
         gateway(name, { lastMessageAt: at })
       ),
     gatewayRejected: (name, reason) =>
-      gateway(name, { rejected: { at: now().toISOString(), reason } }),
+      coalesced(
+        `gateway-rejected:${name}`,
+        {
+          at: now().toISOString(),
+          reason: truncate(reason, RUNTIME_STATUS_MAX_REASON),
+        },
+        (rejected) => gateway(name, { rejected })
+      ),
     flush: async () => {
       for (const key of [...held.keys()]) release(key)
-      while (inflight.size > 0) await Promise.all([...inflight])
+      let timer: ReturnType<typeof setTimeout> | undefined
+      const deadline = new Promise<'late'>((resolve) => {
+        timer = setTimeout(() => resolve('late'), flushTimeoutMs)
+        timer.unref?.()
+      })
+      const settled = (async () => {
+        while (inflight.size > 0) await Promise.all([...inflight])
+        return 'done' as const
+      })()
+      const outcome = await Promise.race([settled, deadline])
+      if (timer) clearTimeout(timer)
+      if (outcome === 'late' && !warnedFlush) {
+        warnedFlush = true
+        warn?.(
+          `Runtime status writes did not settle within ${flushTimeoutMs}ms; shutting down without them`
+        )
+      }
     },
   }
 }
