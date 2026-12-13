@@ -108,7 +108,7 @@ step's identity, so show `displayName ?? stepName`.
 
 `metaService.getMetaOverrides('de')` returns the whole merged tree, including
 each add-on's text under `addon.<namespace>`. The helpers behind it live in the
-unpinned `@pikku/core/internal/meta`, which is for Pikku's own packages and not
+unpinned `@pikku/core/internal/i18n`, which is for Pikku's own packages and not
 part of the API.
 
 ## Add-ons

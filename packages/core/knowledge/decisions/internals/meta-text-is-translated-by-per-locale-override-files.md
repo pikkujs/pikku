@@ -29,7 +29,7 @@ is an **override** of that text, authored per package in
 The id is the key the meta is recorded under (a function id, a secret's name,
 a workflow's name, a scope root and then its `scopes` children, a DSL step's
 node id). The translatable properties per kind are the closed list in
-`META_TRANSLATABLE_PROPERTIES` (`packages/core/src/meta/meta-overrides.ts`, exported only as the unpinned `@pikku/core/internal/meta`; the public surface is the optional `{ locale }` on the meta service);
+`META_TRANSLATABLE_PROPERTIES` (`packages/core/src/i18n/meta-overrides.ts`, exported only as the unpinned `@pikku/core/internal/i18n`; the public surface is the optional `{ locale }` on the meta service);
 model-facing text (agent instructions, MCP tool text) and identities are not in
 it on purpose.
 

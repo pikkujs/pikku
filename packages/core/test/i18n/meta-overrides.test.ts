@@ -8,7 +8,7 @@ import {
   localeFallbackChain,
   mergeMetaOverrides,
   placeholdersOf,
-} from '../../src/meta/meta-overrides.js'
+} from '../../src/i18n/meta-overrides.js'
 
 const functions = {
   getUser: {

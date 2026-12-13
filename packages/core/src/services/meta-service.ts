@@ -43,13 +43,13 @@ import {
   localeFallbackChain,
   ownValue,
   mergeMetaOverrides,
-} from '../meta/meta-overrides.js'
+} from '../i18n/meta-overrides.js'
 import type {
   MetaLocaleOptions,
   MetaOverrideEntry,
   MetaOverrideKind,
   MetaOverrides,
-} from '../meta/meta-overrides.js'
+} from '../i18n/meta-overrides.js'
 
 export type {
   FunctionMeta,
