@@ -146,3 +146,19 @@ Four Rust tests compare against a committed slice of Go's output
 This runs Go on each fixture and fails (exit 1) when the committed file is stale; `--update` rewrites it.
 Use the branch's own `pikku-inspect`, not a released prebuilt. Exit 2 means Go could not run.
 See `packages/inspector-rust/knowledge/decisions/committed-go-goldens-are-checked-against-go.md`.
+
+## Schema generation cases
+
+`inspector-parity/schema-cases/` runs a table of small synthetic projects
+(`cases.ts`, about 110 cases: named types in inferred and declared contracts,
+generics, unions, utility and mapped types, recursion, name collisions, packages,
+JSDoc) through both binaries and asserts the typesMap, the schemas and the schema
+diagnostics are identical:
+
+```bash
+PIKKU_PARITY_GO_BIN=<goBin> PIKKU_PARITY_RS_BIN=<rsBin> bun test inspector-parity/schema-cases
+```
+
+Add a case with one `c(group, name, source, options)` call. A case that both
+engines get wrong the same way is marked `expectDiagnostics`; a documented
+difference between them is `allowDifference` (the case then fails once they agree).

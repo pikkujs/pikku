@@ -254,6 +254,12 @@ jobs:
             "$PWD/packages/inspector-go/bin/pikku-inspect" \
             "$PWD/packages/inspector-rust/bin/pikku-inspect-rs" \
             --out "$RUNNER_TEMP/parity"
+      - name: Schema generation parity cases (Go vs Rust)
+        if: ${{ !cancelled() }}
+        env:
+          PIKKU_PARITY_GO_BIN: ${{ github.workspace }}/packages/inspector-go/bin/pikku-inspect
+          PIKKU_PARITY_RS_BIN: ${{ github.workspace }}/packages/inspector-rust/bin/pikku-inspect-rs
+        run: bun test inspector-parity/schema-cases
       - name: Check the committed Go goldens against Go
         if: ${{ !cancelled() }}
         run: bun inspector-parity/scripts/golden-check.ts "$PWD/packages/inspector-go/bin/pikku-inspect"
