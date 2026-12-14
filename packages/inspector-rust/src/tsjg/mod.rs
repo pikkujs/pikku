@@ -19,19 +19,34 @@ pub mod types;
 #[derive(Debug)]
 pub struct Failure(pub String);
 
-/// Go `panic(fmt.Errorf(..))`.
+/// Go `panic(fmt.Errorf(..))`. Unwinds with `resume_unwind`, which does not run
+/// the panic hook: a generator error is an ordinary diagnostic that [`catch`]
+/// turns into PKU456, so it must not print a `thread 'main' panicked` banner
+/// that reads like a crash.
 pub fn fail(msg: &str) -> ! {
-    std::panic::panic_any(Failure(msg.to_string()))
+    std::panic::resume_unwind(Box::new(Failure(msg.to_string())))
 }
 
-/// Runs `f`, turning a [`Failure`] unwind into `Err(message)`. Any other panic
-/// (a bug, Go's `runtime.Error`) is re-raised.
+/// Runs `f`, turning an unwind into `Err(message)`: a [`Failure`] is a schema
+/// diagnostic, anything else is a bug in the generator (Go's `runtime.Error`,
+/// which `SchemaGenerator.CreateSchema` also returns as an "internal error").
+/// Either way the caller logs PKU456 for the one schema and carries on; a
+/// panic must not abort the whole inspection.
 pub fn catch<T>(f: impl FnOnce() -> T) -> Result<T, String> {
     match std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)) {
         Ok(v) => Ok(v),
         Err(payload) => match payload.downcast::<Failure>() {
             Ok(f) => Err(f.0),
-            Err(other) => std::panic::resume_unwind(other),
+            Err(other) => {
+                let text = match other.downcast::<String>() {
+                    Ok(s) => *s,
+                    Err(other) => match other.downcast::<&'static str>() {
+                        Ok(s) => (*s).to_string(),
+                        Err(_) => "unknown panic".to_string(),
+                    },
+                };
+                Err(format!("internal error: {text}"))
+            }
         },
     }
 }

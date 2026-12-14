@@ -91,7 +91,12 @@ func (s *Context) resolveTypeImports(t *checker.Type, isCustom bool) []string {
 		visitNested(cur)
 		if cur.Flags()&checker.TypeFlagsObject != 0 {
 			ts := cur.Symbol()
-			if ts == nil || ts.Name == ast.InternalSymbolNameType {
+			// An anonymous object is walked into: `__type` is a type literal,
+			// `__object` an object literal, which is what an inferred return
+			// type (`return { data: event }`) is made of. Skipping `__object`
+			// left a named type reachable only through one out of the
+			// custom type's references, so the schema program never imported it.
+			if ts == nil || ts.Name == ast.InternalSymbolNameType || ts.Name == ast.InternalSymbolNameObject {
 				for _, prop := range s.Checker.GetPropertiesOfType(cur) {
 					if prop.ValueDeclaration != nil {
 						if pt := s.Checker.GetTypeOfSymbolAtLocation(prop, prop.ValueDeclaration); pt != nil {

@@ -3,7 +3,7 @@
 //! recorded under its own symbol name, which is what TypesMap.addType does
 //! unless an earlier addUniqueType claimed the name with a different path.
 
-use tsrs_ast::{self as ast, Kind, Symbol, INTERNAL_SYMBOL_NAME_TYPE};
+use tsrs_ast::{self as ast, Kind, Symbol, INTERNAL_SYMBOL_NAME_OBJECT, INTERNAL_SYMBOL_NAME_TYPE};
 use tsrs_checker::{ObjectFlags, Type, TypeFlags, TypeFormatFlags};
 use tsrs_core::P;
 
@@ -106,7 +106,12 @@ impl Context<'_> {
         self.visit_nested(cur, is_custom, out);
         if cur.flags().intersects(TypeFlags::Object) {
             let ts = cur.symbol();
-            if ts.is_none() || ts.is_some_and(|s| s.name() == INTERNAL_SYMBOL_NAME_TYPE) {
+            // An anonymous object is walked into: `__type` is a type literal,
+            // `__object` an object literal, which is what an inferred return
+            // type (`return { data: event }`) is made of. Skipping `__object`
+            // left a named type reachable only through one out of the
+            // custom type's references, so the schema program never imported it.
+            if ts.is_none() || ts.is_some_and(|s| s.name() == INTERNAL_SYMBOL_NAME_TYPE || s.name() == INTERNAL_SYMBOL_NAME_OBJECT) {
                 for prop in self.checker.get_properties_of_type_exported(cur) {
                     if let Some(vd) = prop.value_declaration() {
                         if let Some(pt) = self.checker.get_type_of_symbol_at_location(*prop, Some(vd)) {
