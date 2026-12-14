@@ -1,0 +1,388 @@
+import {
+  PostgresAdapter,
+  sql,
+  type ExpressionBuilder,
+  type RawBuilder,
+  type Kysely,
+} from 'kysely'
+import {
+  STORAGE_BASELINE_DAY,
+  storageDay,
+  type WorkflowStorageBucket,
+} from '@pikku/core/workflow'
+import type { KyselyPikkuDB } from './kysely-tables.js'
+import { isMysql, timestampParam } from './kysely-upsert.js'
+import { hasPikkuSchema } from './schema/index.js'
+import { workflowStorageSchema } from './schema/workflow-storage.schema.js'
+
+const DAY_MS = 24 * 60 * 60 * 1000
+
+const isPostgres = (db: Kysely<any>): boolean =>
+  db.getExecutor().adapter instanceof PostgresAdapter
+
+/** Neither Postgres nor MySQL: every sqlite flavour (better-sqlite3, libsql, bun, node). */
+const isSqlite = (db: Kysely<any>): boolean => !isPostgres(db) && !isMysql(db)
+
+/**
+ * `column op at` for a run timestamp.
+ *
+ * On sqlite a defaulted `created_at` is `CURRENT_TIMESTAMP` text
+ * (`2026-01-02 03:04:05`) while a written one is ISO 8601 (`2026-01-02T03:…Z`),
+ * and the two do not compare as text. A comparison on the day alone holds for
+ * both and keeps the index; the normalised form settles the rows on that day.
+ */
+export const runTimestampCompare = (
+  db: Kysely<any>,
+  eb: ExpressionBuilder<any, any>,
+  column: string,
+  op: '>=' | '<',
+  at: Date
+) => {
+  if (!isSqlite(db)) {
+    return eb(column, op, timestampParam(db, at))
+  }
+  const iso = at.toISOString()
+  const coarse =
+    op === '>=' ? iso.slice(0, 10) : storageDay(new Date(at.getTime() + DAY_MS))
+  return eb.and([
+    eb(column, op, coarse),
+    eb(sql`strftime('%Y-%m-%dT%H:%M:%fZ', ${sql.ref(column)})`, op, iso),
+  ])
+}
+
+/**
+ * A run timestamp to select, as ISO 8601 on sqlite. Read back raw, the
+ * zone-less `CURRENT_TIMESTAMP` text is taken for local time by the
+ * deserializer.
+ */
+export const runTimestampSelect = (
+  db: Kysely<any>,
+  expression: RawBuilder<unknown> | string
+) => {
+  const value =
+    typeof expression === 'string' ? sql.ref(expression) : expression
+  return isSqlite(db)
+    ? sql<string>`strftime('%Y-%m-%dT%H:%M:%fZ', ${value})`
+    : sql<string>`${value}`
+}
+
+/** A run timestamp as read back, sqlite's zone-less `CURRENT_TIMESTAMP` read as UTC. */
+export const runTimestamp = (value: unknown): Date | null => {
+  if (value == null) return null
+  if (value instanceof Date) return value
+  const text = String(value)
+  return new Date(
+    /^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d(\.\d+)?$/.test(text)
+      ? `${text.replace(' ', 'T')}Z`
+      : text
+  )
+}
+
+/** The stored UTF-8 length of a text column, `0` for `null`. */
+const octets = (db: Kysely<any>, column: string) => {
+  const ref = sql.ref(column)
+  if (isPostgres(db))
+    return sql<number>`coalesce(octet_length(cast(${ref} as text)), 0)`
+  if (isMysql(db)) return sql<number>`coalesce(length(${ref}), 0)`
+  return sql<number>`coalesce(length(cast(${ref} as blob)), 0)`
+}
+
+/**
+ * Whether the storage counter table has been migrated in. Looked up once per
+ * service: a service started before the migration keeps no counters until it
+ * restarts.
+ */
+export class WorkflowStorageCounters {
+  private present?: Promise<boolean>
+
+  constructor(private db: Kysely<KyselyPikkuDB>) {}
+
+  enabled(): Promise<boolean> {
+    this.present ??= hasPikkuSchema(this.db, workflowStorageSchema).catch(
+      () => false
+    )
+    return this.present
+  }
+
+  /** Add to today's counter for `workflow`. */
+  async add(
+    workflow: string,
+    delta: { bytes: number; runs?: number; written?: number },
+    db: Kysely<KyselyPikkuDB> = this.db
+  ): Promise<void> {
+    if (!(await this.enabled())) return
+    const values = {
+      workflow,
+      day: storageDay(),
+      bytes: delta.bytes,
+      runs: delta.runs ?? 0,
+      bytesWritten: delta.written ?? 0,
+    }
+    const insert = db.insertInto('workflowStorage').values(values)
+    if (isMysql(db)) {
+      await insert
+        .onDuplicateKeyUpdate({
+          bytes: sql`${sql.ref('bytes')} + values(${sql.ref('bytes')})`,
+          runs: sql`${sql.ref('runs')} + values(${sql.ref('runs')})`,
+          bytesWritten: sql`${sql.ref('bytesWritten')} + values(${sql.ref('bytesWritten')})`,
+        })
+        .execute()
+      return
+    }
+    await insert
+      .onConflict((oc) =>
+        oc.columns(['workflow', 'day']).doUpdateSet((eb) => ({
+          bytes: eb('workflowStorage.bytes', '+', eb.ref('excluded.bytes')),
+          runs: eb('workflowStorage.runs', '+', eb.ref('excluded.runs')),
+          bytesWritten: eb(
+            'workflowStorage.bytesWritten',
+            '+',
+            eb.ref('excluded.bytesWritten')
+          ),
+        }))
+      )
+      .execute()
+  }
+
+  /** Count bytes written to one run. */
+  async addToRun(runId: string, bytes: number): Promise<void> {
+    if (bytes === 0 || !(await this.enabled())) return
+    const run = await this.db
+      .selectFrom('workflowRuns')
+      .select('workflow')
+      .where('workflowRunId', '=', runId)
+      .executeTakeFirst()
+    if (run) await this.add(run.workflow, { bytes, written: bytes })
+  }
+
+  /** Count bytes written to one step (or its history). */
+  async addToStep(stepId: string, bytes: number): Promise<void> {
+    if (bytes === 0 || !(await this.enabled())) return
+    const run = await this.db
+      .selectFrom('workflowStep as s')
+      .innerJoin('workflowRuns as r', 'r.workflowRunId', 's.workflowRunId')
+      .select('r.workflow')
+      .where('s.workflowStepId', '=', stepId)
+      .executeTakeFirst()
+    if (run) await this.add(run.workflow, { bytes, written: bytes })
+  }
+
+  /** Every counter bucket, or none while the table is not there. */
+  async buckets(): Promise<WorkflowStorageBucket[]> {
+    if (!(await this.enabled())) return []
+    const rows = await this.db
+      .selectFrom('workflowStorage')
+      .select(['workflow', 'day', 'bytes', 'runs', 'bytesWritten'])
+      .execute()
+    return rows.map((row) => ({
+      workflow: row.workflow,
+      day: String(row.day),
+      bytes: Number(row.bytes),
+      runs: Number(row.runs),
+      bytesWritten: Number(row.bytesWritten),
+    }))
+  }
+}
+
+/** Which runs a delete or a recount covers. */
+export interface RunSelection {
+  workflowRunId?: string
+  workflow?: string
+  statuses?: string[]
+  createdBefore?: Date
+}
+
+const selectRuns = (
+  db: Kysely<any>,
+  qb: any,
+  alias: string,
+  selection: RunSelection
+) => {
+  let query = qb
+  if (selection.workflowRunId !== undefined) {
+    query = query.where(`${alias}.workflowRunId`, '=', selection.workflowRunId)
+  }
+  if (selection.workflow !== undefined) {
+    query = query.where(`${alias}.workflow`, '=', selection.workflow)
+  }
+  if (selection.statuses) {
+    query = query.where(`${alias}.status`, 'in', selection.statuses)
+  }
+  if (selection.createdBefore) {
+    const before = selection.createdBefore
+    query = query.where((eb: ExpressionBuilder<any, any>) =>
+      runTimestampCompare(db, eb, `${alias}.createdAt`, '<', before)
+    )
+  }
+  return query
+}
+
+/**
+ * What the selected runs store, by workflow: the runs, their steps and the
+ * steps' history. Reads only the selected runs' rows.
+ */
+export const measureRuns = async (
+  db: Kysely<KyselyPikkuDB>,
+  selection: RunSelection
+): Promise<Map<string, { bytes: number; runs: number }>> => {
+  const anyDb = db as Kysely<any>
+  const runs = await selectRuns(
+    anyDb,
+    anyDb
+      .selectFrom('workflowRuns as r')
+      .select((eb: ExpressionBuilder<any, any>) => [
+        'r.workflow',
+        eb.fn.countAll().as('runs'),
+        eb.fn
+          .sum(
+            sql`${octets(anyDb, 'r.input')} + ${octets(anyDb, 'r.output')} + ${octets(anyDb, 'r.error')}`
+          )
+          .as('bytes'),
+      ])
+      .groupBy('r.workflow'),
+    'r',
+    selection
+  ).execute()
+  const steps = await selectRuns(
+    anyDb,
+    anyDb
+      .selectFrom('workflowStep as s')
+      .innerJoin('workflowRuns as r', 'r.workflowRunId', 's.workflowRunId')
+      .select((eb: ExpressionBuilder<any, any>) => [
+        'r.workflow',
+        eb.fn
+          .sum(
+            sql`${octets(anyDb, 's.data')} + ${octets(anyDb, 's.result')} + ${octets(anyDb, 's.error')}`
+          )
+          .as('bytes'),
+      ])
+      .groupBy('r.workflow'),
+    'r',
+    selection
+  ).execute()
+  const history = await selectRuns(
+    anyDb,
+    anyDb
+      .selectFrom('workflowStepHistory as h')
+      .innerJoin('workflowStep as s', 's.workflowStepId', 'h.workflowStepId')
+      .innerJoin('workflowRuns as r', 'r.workflowRunId', 's.workflowRunId')
+      .select((eb: ExpressionBuilder<any, any>) => [
+        'r.workflow',
+        eb.fn
+          .sum(sql`${octets(anyDb, 'h.result')} + ${octets(anyDb, 'h.error')}`)
+          .as('bytes'),
+      ])
+      .groupBy('r.workflow'),
+    'r',
+    selection
+  ).execute()
+
+  const totals = new Map<string, { bytes: number; runs: number }>()
+  for (const row of runs) {
+    totals.set(row.workflow, {
+      bytes: Number(row.bytes ?? 0),
+      runs: Number(row.runs ?? 0),
+    })
+  }
+  for (const row of [...steps, ...history]) {
+    const total = totals.get(row.workflow)
+    if (total) total.bytes += Number(row.bytes ?? 0)
+  }
+  return totals
+}
+
+/**
+ * Delete the selected runs with their steps and history, and take what they
+ * stored off the counters. The child rows are deleted explicitly rather than
+ * left to `on delete cascade`, which sqlite enforces only with
+ * `PRAGMA foreign_keys` on.
+ */
+export const deleteRuns = async (
+  db: Kysely<KyselyPikkuDB>,
+  counters: WorkflowStorageCounters,
+  selection: RunSelection
+): Promise<number> => {
+  const counted = await counters.enabled()
+  return db.transaction().execute(async (trx) => {
+    const anyTrx = trx as Kysely<any>
+    const measured = counted ? await measureRuns(trx, selection) : undefined
+    const runIds = () =>
+      selectRuns(
+        anyTrx,
+        anyTrx.selectFrom('workflowRuns as r').select('r.workflowRunId'),
+        'r',
+        selection
+      )
+    await anyTrx
+      .deleteFrom('workflowStepHistory')
+      .where('workflowStepId', 'in', (eb: any) =>
+        eb
+          .selectFrom('workflowStep')
+          .select('workflowStepId')
+          .where('workflowRunId', 'in', runIds())
+      )
+      .execute()
+    await anyTrx
+      .deleteFrom('workflowStep')
+      .where('workflowRunId', 'in', runIds())
+      .execute()
+    const result = await selectRuns(
+      anyTrx,
+      anyTrx.deleteFrom('workflowRuns as r'),
+      'r',
+      selection
+    ).executeTakeFirst()
+    for (const [workflow, total] of measured ?? []) {
+      await counters.add(
+        workflow,
+        { bytes: -total.bytes, runs: -total.runs },
+        trx
+      )
+    }
+    return Number(result?.numDeletedRows ?? 0n)
+  })
+}
+
+/**
+ * Measure every stored run (of one workflow, or all of them) and make that
+ * the baseline counter, zeroing the daily counters it replaces. Their
+ * `bytesWritten`, which growth is read from, is kept.
+ */
+export const recountStorage = async (
+  db: Kysely<KyselyPikkuDB>,
+  counters: WorkflowStorageCounters,
+  workflowName?: string
+): Promise<{ workflows: number }> => {
+  if (!(await counters.enabled())) {
+    throw new Error(
+      "The 'workflow-storage' schema is not in this database. Run `pikku db generate` and `pikku db migrate` to create it, then recount."
+    )
+  }
+  const totals = await measureRuns(
+    db,
+    workflowName ? { workflow: workflowName } : {}
+  )
+  await db.transaction().execute(async (trx) => {
+    let reset = trx.updateTable('workflowStorage').set({ bytes: 0, runs: 0 })
+    if (workflowName) reset = reset.where('workflow', '=', workflowName)
+    await reset.execute()
+    for (const [workflow, total] of totals) {
+      await trx
+        .deleteFrom('workflowStorage')
+        .where('workflow', '=', workflow)
+        .where('day', '=', STORAGE_BASELINE_DAY)
+        .execute()
+      await trx
+        .insertInto('workflowStorage')
+        .values({
+          workflow,
+          day: STORAGE_BASELINE_DAY,
+          bytes: total.bytes,
+          runs: total.runs,
+          bytesWritten: 0,
+        })
+        .execute()
+    }
+  })
+  return { workflows: totals.size }
+}

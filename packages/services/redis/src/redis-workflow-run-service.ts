@@ -3,14 +3,21 @@ import type {
   StepState,
   WorkflowStatus,
   WorkflowRunService,
+  WorkflowSummary,
 } from '@pikku/core/workflow'
+import { clearableWorkflowStatuses } from '@pikku/core/workflow'
 import type { Redis } from 'ioredis'
+import { RedisWorkflowIndex } from './redis-workflow-index.js'
 
 export class RedisWorkflowRunService implements WorkflowRunService {
+  private index: RedisWorkflowIndex
+
   constructor(
     private redis: Redis,
     private keyPrefix = 'workflows'
-  ) {}
+  ) {
+    this.index = new RedisWorkflowIndex(redis, keyPrefix)
+  }
 
   private runKey(runId: string): string {
     return `${this.keyPrefix}:run:${runId}`
@@ -179,6 +186,13 @@ export class RedisWorkflowRunService implements WorkflowRunService {
   }
 
   async deleteRun(id: string): Promise<boolean> {
+    const [workflow, status, failedStep, storedBytes] = await this.redis.hmget(
+      this.runKey(id),
+      'workflow',
+      'status',
+      'failedStep',
+      'storedBytes'
+    )
     const exists = await this.redis.exists(this.runKey(id))
     if (!exists) return false
 
@@ -195,7 +209,44 @@ export class RedisWorkflowRunService implements WorkflowRunService {
     }
 
     await this.redis.del(...keysToDelete)
+    await this.index.deleted({ id, workflow, status, failedStep, storedBytes })
     return true
+  }
+
+  /**
+   * Read from the sorted sets and counters the workflow service keeps as it
+   * writes: per workflow, a `ZCOUNT` per status, the running set, the failed
+   * steps and the storage hash. Runs written before those indexes existed are
+   * not counted until `recountStorage` has rebuilt them.
+   */
+  async getWorkflowSummary(options: {
+    since: Date
+  }): Promise<WorkflowSummary[]> {
+    return this.index.summary(options.since)
+  }
+
+  /** Only indexed runs are found; `recountStorage` indexes older ones. */
+  async clearRuns(options: {
+    workflowName: string
+    olderThan: Date
+    keepFailed?: boolean
+  }): Promise<number> {
+    const runIds = await this.index.runsBefore(
+      options.workflowName,
+      clearableWorkflowStatuses(options.keepFailed),
+      options.olderThan
+    )
+    let deleted = 0
+    for (const runId of runIds) {
+      if (await this.deleteRun(runId)) deleted++
+    }
+    return deleted
+  }
+
+  async recountStorage(options?: {
+    workflowName?: string
+  }): Promise<{ workflows: number }> {
+    return this.index.recount(options?.workflowName)
   }
 
   private mapRunData(data: Record<string, string>): WorkflowRun {

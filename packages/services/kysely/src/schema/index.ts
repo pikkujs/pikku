@@ -28,6 +28,7 @@ import { secretSchema } from './secret.schema.js'
 import { sessionSchema } from './session.schema.js'
 import { webhookSchema } from './webhook.schema.js'
 import { workflowSchema } from './workflow.schema.js'
+import { workflowStorageSchema } from './workflow-storage.schema.js'
 import { virtualUserSchema } from './virtual-user.schema.js'
 import { virtualUserScheduleSchema } from './virtual-user-schedule.schema.js'
 
@@ -117,6 +118,7 @@ export const pikkuSchemas: PikkuSchema[] = [
   webhookSchema,
   incomingWebhookSchema,
   workflowSchema,
+  workflowStorageSchema,
   agentSchema,
   scopeSchema,
   flagSchema,
@@ -153,6 +155,7 @@ export { virtualUserSchema } from './virtual-user.schema.js'
 export { virtualUserScheduleSchema } from './virtual-user-schedule.schema.js'
 export { webhookSchema } from './webhook.schema.js'
 export { workflowSchema } from './workflow.schema.js'
+export { workflowStorageSchema } from './workflow-storage.schema.js'
 
 /**
  * The schemas a project needs, given the services its code actually reaches.
@@ -481,6 +484,19 @@ const isPresent = (existing: ExistingTables, table: DeclaredTable): boolean =>
   table.schema && existing.schemaAware
     ? existing.qualified.has(`${table.schema}.${table.name}`)
     : existing.bare.has(table.name)
+
+/**
+ * Whether every table of one schema is already there, for a service whose
+ * tables are optional: it uses them once a migration has created them, and
+ * runs without them until then.
+ */
+export const hasPikkuSchema = async (
+  db: Kysely<any>,
+  schema: PikkuSchema
+): Promise<boolean> => {
+  const existing = await tablesOf(db)
+  return declaredTables(schema, db).every((table) => isPresent(existing, table))
+}
 
 /**
  * Refuse to start unless one schema's tables are already there.

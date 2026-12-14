@@ -3,13 +3,34 @@ import type {
   StepState,
   WorkflowStatus,
   WorkflowRunService,
+  WorkflowSlowRunning,
+  WorkflowSummary,
+} from '@pikku/core/workflow'
+import {
+  SLOW_RUN_MEDIAN_SAMPLE,
+  WORKFLOW_STATUSES,
+  assembleWorkflowSummaries,
+  clearableWorkflowStatuses,
+  slowRunningOf,
 } from '@pikku/core/workflow'
 import type { Kysely } from 'kysely'
 import type { KyselyPikkuDB } from './kysely-tables.js'
 import { parseJson } from './kysely-json.js'
+import {
+  WorkflowStorageCounters,
+  deleteRuns,
+  recountStorage,
+  runTimestamp,
+  runTimestampCompare,
+  runTimestampSelect,
+} from './kysely-workflow-storage.js'
 
 export class KyselyWorkflowRunService implements WorkflowRunService {
-  constructor(private db: Kysely<KyselyPikkuDB>) {}
+  private storage: WorkflowStorageCounters
+
+  constructor(private db: Kysely<KyselyPikkuDB>) {
+    this.storage = new WorkflowStorageCounters(db)
+  }
 
   async listRuns(options?: {
     workflowName?: string
@@ -277,12 +298,159 @@ export class KyselyWorkflowRunService implements WorkflowRunService {
   }
 
   async deleteRun(id: string): Promise<boolean> {
-    const result = await this.db
-      .deleteFrom('workflowRuns')
-      .where('workflowRunId', '=', id)
-      .executeTakeFirst()
+    return (await deleteRuns(this.db, this.storage, { workflowRunId: id })) > 0
+  }
 
-    return BigInt(result.numDeletedRows) > 0n
+  /**
+   * Each part is an index range: the runs started since `since`
+   * (`workflow, created_at`), the running runs (`status, created_at`), the
+   * failed runs since `since` joined to their failed steps
+   * (`workflow_run_id, status`), and per workflow one `max(created_at)` probe.
+   * The slow-run median reads the latest {@link SLOW_RUN_MEDIAN_SAMPLE} runs of
+   * a workflow that has runs in flight. Storage is the counter table.
+   */
+  async getWorkflowSummary(options: {
+    since: Date
+  }): Promise<WorkflowSummary[]> {
+    const now = new Date()
+    const since = options.since
+
+    const counts = await this.db
+      .selectFrom('workflowRuns')
+      .select((eb) => ['workflow', 'status', eb.fn.countAll().as('count')])
+      // Every status, spelled out, so the range is on (status, created_at).
+      .where('status', 'in', [...WORKFLOW_STATUSES])
+      .where((eb) => runTimestampCompare(this.db, eb, 'createdAt', '>=', since))
+      .groupBy(['workflow', 'status'])
+      .execute()
+
+    const running = await this.db
+      .selectFrom('workflowRuns')
+      .select([
+        'workflowRunId',
+        'workflow',
+        runTimestampSelect(this.db, 'createdAt').as('createdAt'),
+      ])
+      .where('status', '=', 'running')
+      .execute()
+
+    const failedSteps = await this.db
+      .selectFrom('workflowRuns as r')
+      .innerJoin('workflowStep as s', 's.workflowRunId', 'r.workflowRunId')
+      .select((eb) => [
+        'r.workflow',
+        's.stepName',
+        eb.fn.count('r.workflowRunId').distinct().as('count'),
+        runTimestampSelect(this.db, eb.fn.max('s.updatedAt') as any).as(
+          'latestAt'
+        ),
+      ])
+      .where('r.status', '=', 'failed')
+      .where((eb) =>
+        runTimestampCompare(this.db, eb, 'r.createdAt', '>=', since)
+      )
+      .where('s.status', '=', 'failed')
+      .groupBy(['r.workflow', 's.stepName'])
+      .execute()
+
+    const storage = await this.storage.buckets()
+
+    const runningByWorkflow = new Map<
+      string,
+      Array<{ id: string; startedAt: Date }>
+    >()
+    for (const row of running) {
+      const list = runningByWorkflow.get(row.workflow) ?? []
+      list.push({
+        id: row.workflowRunId,
+        startedAt: runTimestamp(row.createdAt) ?? now,
+      })
+      runningByWorkflow.set(row.workflow, list)
+    }
+
+    const slowRunning: Array<{ workflow: string; slow: WorkflowSlowRunning }> =
+      []
+    for (const [workflow, list] of runningByWorkflow) {
+      const latest = await this.db
+        .selectFrom('workflowRuns')
+        .select([
+          'status',
+          runTimestampSelect(this.db, 'createdAt').as('createdAt'),
+          runTimestampSelect(this.db, 'updatedAt').as('updatedAt'),
+        ])
+        .where('workflow', '=', workflow)
+        .orderBy('createdAt', 'desc')
+        .limit(SLOW_RUN_MEDIAN_SAMPLE)
+        .execute()
+      const durations = latest
+        .filter((row) => row.status === 'completed')
+        .map(
+          (row) =>
+            (runTimestamp(row.updatedAt)?.getTime() ?? 0) -
+            (runTimestamp(row.createdAt)?.getTime() ?? 0)
+        )
+      const slow = slowRunningOf(durations, list, now)
+      if (slow) slowRunning.push({ workflow, slow })
+    }
+
+    const listed = new Set<string>([
+      ...counts.map((row) => row.workflow),
+      ...runningByWorkflow.keys(),
+      ...failedSteps.map((row) => row.workflow),
+      ...storage.map((bucket) => bucket.workflow),
+    ])
+    const lastStartedAt = await Promise.all(
+      [...listed].map(async (workflow) => {
+        const row = await this.db
+          .selectFrom('workflowRuns')
+          .select((eb) =>
+            runTimestampSelect(this.db, eb.fn.max('createdAt') as any).as('at')
+          )
+          .where('workflow', '=', workflow)
+          .executeTakeFirst()
+        return { workflow, at: runTimestamp(row?.at) }
+      })
+    )
+
+    return assembleWorkflowSummaries({
+      counts: counts.map((row) => ({
+        workflow: row.workflow,
+        status: row.status,
+        count: Number(row.count),
+      })),
+      runningNow: [...runningByWorkflow].map(([workflow, list]) => ({
+        workflow,
+        count: list.length,
+      })),
+      lastStartedAt,
+      failedSteps: failedSteps.map((row) => ({
+        workflow: row.workflow,
+        stepName: row.stepName,
+        count: Number(row.count),
+        latestAt: runTimestamp(row.latestAt) ?? now,
+      })),
+      slowRunning,
+      storage,
+      now,
+    })
+  }
+
+  async clearRuns(options: {
+    workflowName: string
+    olderThan: Date
+    keepFailed?: boolean
+  }): Promise<number> {
+    return deleteRuns(this.db, this.storage, {
+      workflow: options.workflowName,
+      statuses: clearableWorkflowStatuses(options.keepFailed),
+      createdBefore: options.olderThan,
+    })
+  }
+
+  async recountStorage(options?: {
+    workflowName?: string
+  }): Promise<{ workflows: number }> {
+    return recountStorage(this.db, this.storage, options?.workflowName)
   }
 
   private mapRunRow(row: any): WorkflowRun {
