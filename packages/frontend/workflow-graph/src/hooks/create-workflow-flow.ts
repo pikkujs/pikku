@@ -31,8 +31,9 @@ interface WorkflowFlowResult {
   edges: Edge[]
 }
 
-/** A branch's condition is the readable thing about the edge, so it rides the
- *  edge as a label rather than costing the graph a node of its own. */
+/** In an if / else-if chain each condition is the readable thing about its
+ *  route, so it rides the edge as a label. A single yes/no condition sits on
+ *  the branch tile instead, and its routes read Yes and No. */
 function branchLabel(condition: any, fallback: string): string {
   const expression = condition?.expression
   return typeof expression === 'string' && expression.length > 0
@@ -72,12 +73,8 @@ function createEdge(
 function createErrorEdge(id: string, source: string, target: string): Edge {
   const edge = createEdge(id, source, target, 'on error')
   edge.animated = false
-  edge.style = { stroke: 'var(--destructive)', strokeDasharray: '4 4' }
-  edge.labelStyle = {
-    fontSize: 10,
-    fill: 'var(--destructive)',
-    fontFamily: 'monospace',
-  }
+  edge.style = { stroke: 'var(--destructive, #d6334a)', strokeDasharray: '4 4' }
+  edge.labelStyle = { color: 'var(--destructive, #d6334a)' }
   return edge
 }
 
@@ -236,6 +233,34 @@ function getSourceHandle(
   return undefined
 }
 
+/** A branch or switch whose every route (an else or default included) runs
+ *  on into `target` needs no edge of its own to it: no run skips the arms. */
+function everyArmReaches(
+  workflowNodes: Record<string, any>,
+  step: any,
+  target: string
+): boolean {
+  const fallback = step.elseEntry ?? step.defaultEntry
+  if (!fallback) return false
+  const arms: string[] = [
+    ...(step.thenEntry ? [step.thenEntry] : []),
+    ...(step.branches ?? []).map((b: any) => b.entry),
+    ...(step.cases ?? []).map((c: any) => c.entry),
+    fallback,
+  ]
+  return arms.every((entry) => {
+    const seen = new Set<string>()
+    let current: string | undefined = entry
+    while (current && workflowNodes[current] && !seen.has(current)) {
+      seen.add(current)
+      const next: unknown = workflowNodes[current].next
+      if (next === target) return true
+      current = typeof next === 'string' ? next : undefined
+    }
+    return false
+  })
+}
+
 function chainEnd(
   workflowNodes: Record<string, any>,
   entry: string
@@ -307,29 +332,18 @@ export function createWorkflowFlow(
     edges.push(...result.edges)
 
     if (stepType === 'branch') {
+      const yesNo = !!step.thenEntry || step.branches?.length === 1
       if (step.thenEntry) {
         edges.push(
           createEdge(
             `${nodeId}-to-${step.thenEntry}`,
             nodeId,
             step.thenEntry,
-            branchLabel(step.condition, 'then'),
+            'Yes',
             getSourceHandle(stepType, 'then')
           )
         )
         processNode(step.thenEntry, depth + 1)
-      }
-      if (step.elseEntry) {
-        edges.push(
-          createEdge(
-            `${nodeId}-to-${step.elseEntry}`,
-            nodeId,
-            step.elseEntry,
-            'else',
-            'false'
-          )
-        )
-        processNode(step.elseEntry, depth + 1)
       }
       if (step.branches && Array.isArray(step.branches)) {
         step.branches.forEach((branch: any, branchIndex: number) => {
@@ -339,13 +353,27 @@ export function createWorkflowFlow(
                 `${nodeId}-branch-${branchIndex}-to-${branch.entry}`,
                 nodeId,
                 branch.entry,
-                branchLabel(branch.condition, `branch ${branchIndex + 1}`),
+                yesNo
+                  ? 'Yes'
+                  : branchLabel(branch.condition, `branch ${branchIndex + 1}`),
                 branchIndex === 0 ? 'true' : `branch-${branchIndex}`
               )
             )
             processNode(branch.entry, depth + 1)
           }
         })
+      }
+      if (step.elseEntry) {
+        edges.push(
+          createEdge(
+            `${nodeId}-to-${step.elseEntry}`,
+            nodeId,
+            step.elseEntry,
+            yesNo ? 'No' : 'Otherwise',
+            'false'
+          )
+        )
+        processNode(step.elseEntry, depth + 1)
       }
     }
 
@@ -445,7 +473,10 @@ export function createWorkflowFlow(
         const isNextASibling = siblingSet && siblingSet.has(target)
         const joinedByChildren =
           stepType === 'parallel' && step.children?.length
-        if (!isNextASibling && !joinedByChildren) {
+        const joinedByArms =
+          (stepType === 'branch' || stepType === 'switch') &&
+          everyArmReaches(workflowNodes, step, target)
+        if (!isNextASibling && !joinedByChildren && !joinedByArms) {
           edges.push(
             createEdge(
               `${nodeId}-to-${target}`,

@@ -43,11 +43,9 @@ export const ArrayPredicateNode: React.FC<
       colorKey={data.colorKey}
       hasInput={true}
       outputHandles={[{ id: 'default', label: '' }]}
-      size={80}
       label={label}
       subtitle={data.stepName}
       onClick={handleClick}
-      showBorder={false}
       highlightType={highlightType}
       nodeId={id}
     />

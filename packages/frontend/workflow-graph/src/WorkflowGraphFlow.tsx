@@ -1,4 +1,4 @@
-import React, { useMemo, useEffect } from 'react'
+import React, { useMemo, useEffect, useRef } from 'react'
 import type { NodeTypes, EdgeTypes, Node, Edge } from '@xyflow/react'
 import {
   ReactFlow,
@@ -8,6 +8,7 @@ import {
   Background,
   BackgroundVariant,
   useReactFlow,
+  useNodesInitialized,
 } from '@xyflow/react'
 import type { WorkflowGraphViewProps } from './WorkflowGraphView'
 import { WiringNode } from './components/nodes/WiringNode'
@@ -29,9 +30,18 @@ import { ChannelWiringNode } from './components/nodes/ChannelWiringNode'
 import { SetNode } from './components/nodes/SetNode'
 import { GenericNode } from './components/nodes/GenericNode'
 import { ElkEdge } from './components/edges/ElkEdge'
+import { UndoEdge } from './components/edges/UndoEdge'
+import { undoPathEdge } from './hooks/undo-path'
+import { graphStyles } from './graph-styles'
+import { token } from './colors'
+import { graphBounds } from './hooks/graph-bounds'
 import { createWorkflowFlow } from './hooks/create-workflow-flow'
 import { useElkLayout } from './hooks/useElkLayout'
-import { useGraphRun, type WorkflowGraphRun } from './context/GraphHostContext'
+import {
+  GraphHostProvider,
+  useGraphHost,
+  type WorkflowGraphRun,
+} from './context/GraphHostContext'
 import '@xyflow/react/dist/style.css'
 
 const graphNodeTypes = {
@@ -97,7 +107,10 @@ function reachedNodes(
       if (
         reached.has(node.id) ||
         recorded.has(node.id) ||
-        !STRUCTURAL.has(node.type ?? '')
+        !(
+          STRUCTURAL.has(node.type ?? '') ||
+          (node.data as any)?.nodeType === 'wiring'
+        )
       )
         continue
       if (edges.some((e) => e.source === node.id && reached.has(e.target))) {
@@ -107,6 +120,27 @@ function reachedNodes(
     }
   }
   return reached
+}
+
+/** The run as the nodes see it: a structural step (a branch, a loop, a set)
+ *  keeps no row of its own, so one the run passed through is painted done. */
+function withPassedSteps(
+  nodes: Node[],
+  edges: Edge[],
+  run: WorkflowGraphRun | null
+): WorkflowGraphRun | null {
+  if (!run?.runId) return run
+  const reached = reachedNodes(nodes, edges, run)
+  const passed = nodes.filter(
+    (n) =>
+      STRUCTURAL.has(n.type ?? '') &&
+      reached.has(n.id) &&
+      !run.stepStates.has(n.id)
+  )
+  if (passed.length === 0) return run
+  const stepStates = new Map(run.stepStates)
+  for (const n of passed) stepStates.set(n.id, { status: 'completed' })
+  return { ...run, stepStates }
 }
 
 function paintTakenRoutes(
@@ -140,6 +174,7 @@ export const nodeTypes = graphNodeTypes as unknown as NodeTypes
 
 const graphEdgeTypes = {
   elk: ElkEdge,
+  undo: UndoEdge,
 }
 
 export const edgeTypes = graphEdgeTypes as unknown as EdgeTypes
@@ -151,8 +186,10 @@ export const WorkflowGraphFlow: React.FC<WorkflowGraphViewProps> = ({
   direction = 'RIGHT',
   onPaneClick,
 }) => {
-  const { fitView } = useReactFlow()
-  const run = useGraphRun()
+  const { setViewport } = useReactFlow()
+  const rootRef = useRef<HTMLDivElement>(null)
+  const host = useGraphHost()
+  const run = host.run ?? null
 
   const { nodes: flowNodes, edges: initialEdges } = useMemo(() => {
     return createWorkflowFlow(workflow)
@@ -160,64 +197,101 @@ export const WorkflowGraphFlow: React.FC<WorkflowGraphViewProps> = ({
 
   const layoutResult = useElkLayout(flowNodes, initialEdges, direction)
 
-  const [nodes, setNodes] = useNodesState<Node>([])
+  const [nodes, setNodes, onNodesChange] = useNodesState<Node>([])
   const [edges, setEdges] = useEdgesState<Edge>([])
+
+  const measured = useNodesInitialized()
 
   useEffect(() => {
     if (layoutResult.nodes.length > 0) {
       setNodes(layoutResult.nodes)
       setEdges(layoutResult.edges)
-      const timer = setTimeout(() => {
-        // fitView only resolves a viewport animation (boolean); nothing to propagate
-        void fitView({ padding: 0.2 })
-      }, 50)
-      return () => clearTimeout(timer)
     }
-  }, [layoutResult, setNodes, setEdges, fitView])
+  }, [layoutResult, setNodes, setEdges])
 
-  const paintedEdges = useMemo(
-    () => paintTakenRoutes(layoutResult.nodes, edges, run),
-    [layoutResult.nodes, edges, run]
+  useEffect(() => {
+    if (!measured) return
+    const timer = setTimeout(() => {
+      const rect = rootRef.current?.getBoundingClientRect()
+      const width = rect?.width ?? 0
+      const height = rect?.height ?? 0
+      const box = graphBounds(nodes, direction)
+      if (!box || !width || !height) return
+      const pad = 32
+      const zoom = Math.max(
+        0.15,
+        Math.min(
+          1,
+          (width - pad * 2) / box.width,
+          (height - pad * 2) / box.height
+        )
+      )
+      // setViewport only resolves a viewport animation (boolean); nothing to propagate
+      void setViewport({
+        zoom,
+        x: (width - box.width * zoom) / 2 - box.x * zoom,
+        y: (height - box.height * zoom) / 2 - box.y * zoom,
+      })
+    }, 30)
+    return () => clearTimeout(timer)
+    // refit when a new layout lands, not when a node is dragged
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [measured, layoutResult, direction, setViewport])
+
+  const paintedEdges = useMemo(() => {
+    const painted = paintTakenRoutes(layoutResult.nodes, edges, run)
+    const undo = undoPathEdge(layoutResult.nodes, run, direction)
+    return undo ? [...painted, undo] : painted
+  }, [layoutResult.nodes, edges, run, direction])
+
+  const nodeHost = useMemo(
+    () => ({ ...host, run: withPassedSteps(layoutResult.nodes, edges, run) }),
+    [host, layoutResult.nodes, edges, run]
   )
 
   return (
-    <div className="h-full w-full">
-      <style>{`
-        .react-flow__handle { opacity: 0; pointer-events: none; }
-        @keyframes pulse-border { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
-      `}</style>
-      <ReactFlow
-        nodes={nodes}
-        edges={paintedEdges}
-        nodeTypes={nodeTypes}
-        edgeTypes={edgeTypes}
-        defaultEdgeOptions={{
-          style: {
-            stroke: 'var(--muted-foreground)',
-            strokeWidth: 1.5,
-          },
-          markerEnd: {
-            type: MarkerType.ArrowClosed,
-            color: 'var(--muted-foreground)',
-            width: 14,
-            height: 14,
-          },
-        }}
-        zoomOnScroll={true}
-        preventScrolling={false}
-        minZoom={0.15}
-        nodesConnectable={false}
-        nodesDraggable={true}
-        proOptions={{ hideAttribution: true }}
-        noDragClassName="nodrag"
-        onPaneClick={onPaneClick}
-      >
-        <Background
-          color="var(--border)"
-          variant={BackgroundVariant.Dots}
-          size={1}
-        />
-      </ReactFlow>
+    <div
+      ref={rootRef}
+      className="pkwg-root"
+      style={{ width: '100%', height: '100%' }}
+    >
+      <style>{graphStyles}</style>
+      <GraphHostProvider host={nodeHost}>
+        <ReactFlow
+          nodes={nodes}
+          edges={paintedEdges}
+          onNodesChange={onNodesChange}
+          nodeTypes={nodeTypes}
+          edgeTypes={edgeTypes}
+          defaultEdgeOptions={{
+            style: {
+              stroke: token.edge,
+              strokeWidth: 1.5,
+            },
+            markerEnd: {
+              type: MarkerType.ArrowClosed,
+              color: token.edge,
+              width: 18,
+              height: 18,
+            },
+          }}
+          zoomOnScroll={true}
+          preventScrolling={false}
+          minZoom={0.15}
+          nodesConnectable={false}
+          nodesDraggable={true}
+          proOptions={{ hideAttribution: true }}
+          noDragClassName="nodrag"
+          onPaneClick={onPaneClick}
+        >
+          <Background
+            color={token.dots}
+            variant={BackgroundVariant.Dots}
+            gap={18}
+            size={1.2}
+          />
+        </ReactFlow>
+      </GraphHostProvider>
     </div>
   )
 }

@@ -39,11 +39,9 @@ export const SetNode: React.FC<GraphNodeProps<SetNodeData>> = ({
       colorKey={data.colorKey}
       hasInput={true}
       outputHandles={[{ id: 'default', label: '' }]}
-      size={80}
       label={data.variable ?? 'Set'}
       subtitle={data.source ? `= ${data.source}` : data.stepName}
       onClick={handleClick}
-      showBorder={false}
       highlightType={highlightType}
       nodeId={id}
     />

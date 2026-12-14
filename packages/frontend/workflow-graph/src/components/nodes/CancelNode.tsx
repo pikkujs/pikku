@@ -26,7 +26,6 @@ export const CancelNode: React.FC<GraphNodeProps<CancelNodeData>> = ({
       colorKey={data.colorKey}
       hasInput={true}
       outputHandles={[]}
-      size={80}
       label="Cancel"
       subtitle={data.stepName}
       onClick={handleClick}

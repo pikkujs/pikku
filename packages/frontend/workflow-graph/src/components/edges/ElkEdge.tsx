@@ -27,6 +27,38 @@ function roundedPath(points: Point[]): string {
   return `${path} L ${last.x} ${last.y}`
 }
 
+const ARROW = 10
+
+/** Where a short route name sits: on the stretch entering the target, so it
+ *  reads as that route's name, unless that stretch is too short to hold it. */
+function labelSpot(points: Point[]): Point {
+  const middle = (a: Point, b: Point) => ({
+    x: (a.x + b.x) / 2,
+    y: (a.y + b.y) / 2,
+  })
+  const n = points.length
+  if (n < 2) return points[0]
+  const last = [points[n - 2], points[n - 1]] as const
+  const lastLength = Math.hypot(last[1].x - last[0].x, last[1].y - last[0].y)
+  if (lastLength >= 36) {
+    const clear = (lastLength - ARROW) / lastLength
+    return middle(last[0], {
+      x: last[0].x + (last[1].x - last[0].x) * clear,
+      y: last[0].y + (last[1].y - last[0].y) * clear,
+    })
+  }
+  let best = { length: -1, at: middle(...last) }
+  for (let i = 1; i < n; i++) {
+    const length = Math.hypot(
+      points[i].x - points[i - 1].x,
+      points[i].y - points[i - 1].y
+    )
+    if (length > best.length)
+      best = { length, at: middle(points[i - 1], points[i]) }
+  }
+  return best.at
+}
+
 export const ElkEdge: React.FC<EdgeProps> = ({
   id,
   sourceX,
@@ -45,9 +77,7 @@ export const ElkEdge: React.FC<EdgeProps> = ({
   ]
 
   const labelAt = data?.labelAt as Point | undefined
-  const anchor = points[Math.max(0, points.length - 2)]
-  const labelX = labelAt?.x ?? anchor.x + 8
-  const labelY = labelAt?.y ?? anchor.y - 22
+  const onLine = labelAt ? null : labelSpot(points)
 
   return (
     <>
@@ -60,22 +90,12 @@ export const ElkEdge: React.FC<EdgeProps> = ({
       {label && (
         <EdgeLabelRenderer>
           <div
-            className="nodrag nopan"
+            className="nodrag nopan pkwg-edge-label"
             style={{
-              position: 'absolute',
-              transform: `translate(${labelX}px, ${labelY}px)`,
-              pointerEvents: 'all',
-              fontSize: 11,
-              lineHeight: '16px',
-              fontFamily: 'var(--theme-font-mono, ui-monospace, monospace)',
-              color: 'var(--muted-foreground)',
-              background: 'var(--background)',
-              border: '1px solid var(--border)',
-              padding: '0 6px',
-              boxSizing: 'border-box',
-              height: 18,
-              borderRadius: 4,
-              whiteSpace: 'nowrap',
+              transform: labelAt
+                ? `translate(${labelAt.x}px, ${labelAt.y}px)`
+                : `translate(${onLine!.x}px, ${onLine!.y}px) translate(-50%, -50%)`,
+              ...(style?.opacity !== undefined ? { opacity: 0.6 } : {}),
               ...labelStyle,
             }}
           >

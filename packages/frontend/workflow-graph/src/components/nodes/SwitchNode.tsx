@@ -39,11 +39,9 @@ export const SwitchNode: React.FC<GraphNodeProps<SwitchNodeData>> = ({
       colorKey={data.colorKey}
       hasInput={true}
       outputHandles={[{ id: 'out' }]}
-      size={80}
       label={data.expression ?? 'Switch'}
       subtitle="switch"
       onClick={handleClick}
-      showBorder={false}
       highlightType={highlightType}
       nodeId={id}
     />

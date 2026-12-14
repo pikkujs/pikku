@@ -1,122 +1,86 @@
 import React from 'react'
 import { asI18n } from '@pikku/react'
 import { Handle, Position } from '@xyflow/react'
-import { useGraphRun } from '../../context/GraphHostContext'
-import { nodeColor } from '../../colors'
+import { Undo2 } from 'lucide-react'
+import { undoStateOf, useGraphRun } from '../../context/GraphHostContext'
+import { nodeColor, statusFill } from '../../colors'
 import { useFlowDirection } from '../../context/FlowDirectionContext'
+import {
+  TILE,
+  LABEL_GAP,
+  LABEL_WIDTH_DOWN,
+  LABEL_WIDTH_RIGHT,
+} from '../../layout-constants'
 
 interface OutputHandle {
   id: string
   label?: string
 }
 
-type BorderPosition = 'left' | 'right' | 'top'
-
 type HighlightType = 'focused' | 'referenced' | null
 
-// Workflow run-status colors are exposed as CSS variables so a host theme
-// (e.g. cloud) can override them, while the `var(..., fallback)` keeps the
-// default palette working without importing any extra stylesheet.
-const runStatusColors: Record<string, string> = {
-  succeeded: 'var(--pikku-status-succeeded, oklch(0.8 0.15 150))',
-  failed: 'var(--pikku-status-failed, oklch(0.75 0.16 25))',
-  running: 'var(--pikku-status-running, oklch(0.75 0.13 250))',
-  scheduled: 'var(--pikku-status-scheduled, oklch(0.8 0.15 60))',
-  pending: 'var(--pikku-status-pending, var(--muted-foreground))',
-  suspended: 'var(--pikku-status-suspended, oklch(0.88 0.15 100))',
-  cancelled: 'var(--pikku-status-cancelled, var(--muted-foreground))',
-  skipped: 'var(--pikku-status-skipped, var(--muted-foreground))',
-}
-
 interface FlowNodeProps {
-  icon: React.ComponentType<{ size?: number }>
+  icon: React.ComponentType<{ size?: number; strokeWidth?: number }>
   colorKey: string
   hasInput?: boolean
   outputHandles?: OutputHandle[]
+  /** @deprecated tiles share one size; kept so existing callers compile. */
   size?: number
   label?: string
+  /** @deprecated labels dim on their own when a run did not reach the step. */
   labelDimmed?: boolean
   subtitle?: string
   onClick?: () => void
-  borderPosition?: BorderPosition
+  /** @deprecated the accent bar always sits on the trailing edge. */
+  borderPosition?: 'left' | 'right' | 'top'
+  /** @deprecated every unpainted tile carries its accent bar. */
   showBorder?: boolean
+  /** Overrides the kind's accent, e.g. to light up the wire a run came in on. */
   borderColor?: string
   highlightType?: HighlightType
   nodeId?: string
+  /** The node's run state when the run keeps no row for it, e.g. the wire
+   *  the run came in on. */
+  status?: string
+  /** The step declares an undo (a `compensate`), shown as a ↶ badge. */
+  undoable?: boolean
 }
 
-const getBorderStyle = (position: BorderPosition, borderColor?: string) => {
-  const color = borderColor || 'var(--muted-foreground)'
-  const radius = 'var(--radius)'
+const UNPAINTED = new Set(['pending', 'skipped'])
 
-  switch (position) {
-    case 'left':
-      return {
-        left: 0,
-        top: 0,
-        bottom: 0,
-        width: 4,
-        height: 'auto',
-        backgroundColor: color,
-        borderTopLeftRadius: radius,
-        borderBottomLeftRadius: radius,
-      }
-    case 'top':
-      return {
-        left: 0,
-        right: 0,
-        top: 0,
-        width: 'auto',
-        height: 4,
-        backgroundColor: color,
-        borderTopLeftRadius: radius,
-        borderTopRightRadius: radius,
-      }
-    case 'right':
-    default:
-      return {
-        right: 0,
-        top: 0,
-        bottom: 0,
-        width: 4,
-        height: 'auto',
-        backgroundColor: color,
-        borderTopRightRadius: radius,
-        borderBottomRightRadius: radius,
-      }
-  }
-}
-
-const getHighlightIconColor = (highlightType: HighlightType): string | null => {
-  if (!highlightType) return null
-  if (highlightType === 'focused') return 'var(--primary)'
-  return 'var(--pikku-node-referenced, var(--chart-2))'
-}
+const UNDO_WORD = {
+  compensating: 'Undoing',
+  compensated: 'Undone',
+  compensation_failed: "Couldn't undo",
+} as const
 
 export const FlowNode: React.FC<FlowNodeProps> = ({
   icon: Icon,
   colorKey,
   hasInput = false,
   outputHandles = [],
-  size = 80,
   label,
-  labelDimmed = true,
   subtitle,
   onClick,
-  borderPosition = 'right',
-  showBorder = true,
   borderColor,
   highlightType = null,
   nodeId,
+  undoable = false,
+  status: ownStatus,
 }) => {
   const vertical = useFlowDirection() === 'DOWN'
-  const highlightIconColor = getHighlightIconColor(highlightType)
   const run = useGraphRun()
+  const size = TILE
+
+  const undo = React.useMemo(
+    () => (run?.runId && nodeId ? undoStateOf(run, nodeId) : null),
+    [run, nodeId]
+  )
 
   const runStatus = React.useMemo(() => {
     if (!run?.runId || !nodeId) return null
-    const stepState = run.stepStates.get(nodeId)
-    let status = stepState?.status
+    if (undo) return undo.status
+    let status = run.stepStates.get(nodeId)?.status ?? ownStatus
     if (
       !status &&
       !hasInput &&
@@ -125,28 +89,35 @@ export const FlowNode: React.FC<FlowNodeProps> = ({
     ) {
       status = 'failed'
     }
-    return status ?? null
-  }, [run?.runId, run?.stepStates, run?.status, nodeId, hasInput])
+    return status ? String(status) : null
+  }, [run, nodeId, hasInput, undo, ownStatus])
 
-  const runBgColor = runStatus ? (runStatusColors[runStatus] ?? null) : null
-
-  const iconColor =
-    highlightIconColor || (runBgColor ? 'white' : nodeColor(colorKey))
+  const fill =
+    runStatus && !UNPAINTED.has(runStatus)
+      ? (statusFill[runStatus] ?? null)
+      : null
+  const notReached = !!run?.runId && !fill
+  const undoWord: string = undo ? UNDO_WORD[undo.status] : ''
+  const undoLine = undo?.label ? `${undoWord}: ${undo.label}` : undoWord
 
   return (
     <div
-      className="overflow-visible"
+      className="pkwg-node"
       style={{ width: size }}
       data-testid="workflow-node"
       data-node-id={nodeId}
       data-node-status={runStatus ?? 'none'}
+      data-painted={fill ? '' : undefined}
+      data-not-reached={notReached ? '' : undefined}
+      data-highlight={highlightType ?? undefined}
     >
       <div
-        className={`relative flex items-center justify-center rounded-md border bg-card shadow-md ${onClick ? 'cursor-pointer' : 'cursor-default'}`}
+        className="pkwg-tile"
+        data-clickable={onClick ? '' : undefined}
         style={{
           width: size,
           height: size,
-          ...(runBgColor ? { background: runBgColor } : {}),
+          ...(fill ? { background: fill } : {}),
         }}
         onClick={onClick}
       >
@@ -158,102 +129,95 @@ export const FlowNode: React.FC<FlowNodeProps> = ({
           />
         )}
 
-        <div style={{ color: iconColor }}>
-          <Icon size={Math.round(size * 0.6)} />
-        </div>
+        <Icon size={Math.round(size * 0.46)} strokeWidth={2} />
 
-        {showBorder && (
-          <div
-            className="absolute"
-            style={getBorderStyle(borderPosition, borderColor)}
-          />
+        <i
+          className="pkwg-accent"
+          style={
+            fill
+              ? undefined
+              : { background: borderColor ?? nodeColor(colorKey) }
+          }
+        />
+
+        {(undo || undoable) && (
+          <span
+            className="pkwg-undo"
+            data-s={undo?.status ?? 'can'}
+            title={undo?.label ?? 'Can be undone'}
+          >
+            <Undo2 size={12} strokeWidth={2.5} />
+          </span>
         )}
 
-        {outputHandles.length > 0 &&
-          outputHandles.map((handle, index) => {
-            const total = outputHandles.length
-            const minOffset = 25
-            const maxOffset = 75
-            const offsetPercent =
-              total === 1
-                ? 50
-                : minOffset + ((maxOffset - minOffset) / (total - 1)) * index
-            const showLabel = handle.label && total > 1
-
-            return (
-              <React.Fragment key={handle.id}>
-                <Handle
-                  type="source"
-                  position={vertical ? Position.Bottom : Position.Right}
-                  id={handle.id}
-                  style={{
-                    ...(vertical
-                      ? { left: `${offsetPercent}%` }
-                      : { top: `${offsetPercent}%` }),
-                    cursor: 'default',
-                  }}
-                />
-                {showLabel && (
-                  <span
-                    className="absolute whitespace-nowrap rounded-sm bg-background px-[5px] py-0.5 text-[10px] text-muted-foreground"
-                    style={{
-                      ...(vertical
-                        ? {
-                            bottom: -4,
-                            left: `${offsetPercent}%`,
-                            transform: 'translate(-50%, 100%)',
-                          }
-                        : {
-                            right: -4,
-                            top: `${offsetPercent}%`,
-                            transform: 'translate(100%, -50%)',
-                          }),
-                    }}
-                  >
-                    {asI18n(handle.label!)}
-                  </span>
-                )}
-              </React.Fragment>
-            )
-          })}
+        {outputHandles.map((handle, index) => {
+          const total = outputHandles.length
+          const offsetPercent =
+            total === 1 ? 50 : 25 + (50 / (total - 1)) * index
+          return (
+            <React.Fragment key={handle.id}>
+              <Handle
+                type="source"
+                position={vertical ? Position.Bottom : Position.Right}
+                id={handle.id}
+                style={{
+                  ...(vertical
+                    ? { left: `${offsetPercent}%` }
+                    : { top: `${offsetPercent}%` }),
+                  cursor: 'default',
+                }}
+              />
+              {handle.label && total > 1 && (
+                <span
+                  className="pkwg-handle-label"
+                  style={
+                    vertical
+                      ? {
+                          bottom: -4,
+                          left: `${offsetPercent}%`,
+                          transform: 'translate(-50%, 100%)',
+                        }
+                      : {
+                          right: -4,
+                          top: `${offsetPercent}%`,
+                          transform: 'translate(100%, -50%)',
+                        }
+                  }
+                >
+                  {asI18n(handle.label)}
+                </span>
+              )}
+            </React.Fragment>
+          )
+        })}
       </div>
-      {(label || subtitle) && (
+      {(label || subtitle || undo) && (
         <div
-          className="absolute"
+          className="pkwg-label"
           style={
             vertical
               ? {
-                  // vertical flow: outgoing edges leave the bottom, so hang the
-                  // label beside the node instead of underneath it
-                  left: size + 12,
+                  left: size + LABEL_GAP,
                   top: '50%',
                   transform: 'translateY(-50%)',
                   textAlign: 'left',
-                  width: size * 2,
+                  width: LABEL_WIDTH_DOWN,
                 }
               : {
-                  top: size + 12,
+                  top: size + LABEL_GAP - 3,
                   left: '50%',
                   transform: 'translateX(-50%)',
                   textAlign: 'center',
-                  width: size * 2,
+                  width: LABEL_WIDTH_RIGHT,
                 }
           }
         >
-          {label && (
-            <div
-              className={`text-sm font-semibold ${labelDimmed ? 'text-muted-foreground' : ''}`}
-              style={
-                highlightIconColor ? { color: highlightIconColor } : undefined
-              }
-            >
-              {asI18n(label)}
-            </div>
-          )}
-          {subtitle && (
-            <div className="text-sm text-muted-foreground">
-              {asI18n(subtitle)}
-            </div>
+          {label && <b>{asI18n(label)}</b>}
+          {subtitle && <small title={subtitle}>{asI18n(subtitle)}</small>}
+          {undo && (
+            <span className="pkwg-undoline" data-s={undo.status}>
+              {asI18n(undoLine)}
+            </span>
           )}
         </div>
       )}

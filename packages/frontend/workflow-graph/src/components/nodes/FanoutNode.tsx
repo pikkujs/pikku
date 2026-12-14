@@ -40,11 +40,9 @@ export const FanoutNode: React.FC<GraphNodeProps<FanoutNodeData>> = ({
       colorKey={data.colorKey}
       hasInput={true}
       outputHandles={[{ id: 'out' }]}
-      size={80}
       label={data.itemVar ? `For each ${data.itemVar}` : 'For each'}
       subtitle={data.sourceVar ?? data.stepName}
       onClick={handleClick}
-      showBorder={false}
       highlightType={highlightType}
       nodeId={id}
     />

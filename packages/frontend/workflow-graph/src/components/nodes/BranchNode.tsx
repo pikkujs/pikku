@@ -12,6 +12,8 @@ interface BranchNodeData {
   hasElse?: boolean
   branchCount?: number
   stepName?: string
+  /** The one condition of a yes/no branch; its routes then read Yes and No. */
+  expression?: string
 }
 
 type HighlightType = 'focused' | 'referenced' | null
@@ -40,9 +42,9 @@ export const BranchNode: React.FC<GraphNodeProps<BranchNodeData>> = ({
       colorKey={data.colorKey}
       hasInput={true}
       outputHandles={[{ id: 'out' }]}
-      size={36}
+      label={data.stepName ?? 'If'}
+      subtitle={data.expression}
       onClick={handleClick}
-      showBorder={false}
       highlightType={highlightType}
       nodeId={id}
     />
@@ -56,6 +58,7 @@ export const getBranchNodeConfig = (
 ): Node => {
   const hasElse = !!step.elseEntry
   const branchCount = step.branches?.length || (step.thenEntry ? 1 : 0)
+  const condition = step.branches?.[0]?.condition ?? step.condition
 
   return {
     id,
@@ -67,6 +70,10 @@ export const getBranchNodeConfig = (
       hasElse,
       branchCount,
       stepName: step.stepName,
+      expression:
+        branchCount === 1 && typeof condition?.expression === 'string'
+          ? condition.expression
+          : undefined,
       nodeType: 'flow',
     },
   }

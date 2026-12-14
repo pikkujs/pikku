@@ -37,7 +37,6 @@ export const ReturnNode: React.FC<GraphNodeProps<ReturnNodeData>> = ({
       colorKey={data.colorKey}
       hasInput={true}
       outputHandles={[]}
-      size={80}
       label="Return"
       subtitle={data.stepName}
       onClick={handleClick}

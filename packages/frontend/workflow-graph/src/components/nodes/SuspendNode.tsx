@@ -41,11 +41,9 @@ export const SuspendNode: React.FC<GraphNodeProps<SuspendNodeData>> = ({
       colorKey={data.colorKey}
       hasInput={true}
       outputHandles={[{ id: 'default', label: '' }]}
-      size={80}
       label={data.description ? humanizeReason(data.description) : 'Suspend'}
       subtitle={data.description ? 'waits' : undefined}
       onClick={handleClick}
-      showBorder={false}
       highlightType={highlightType}
       nodeId={id}
     />

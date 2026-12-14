@@ -18,10 +18,14 @@ export {
   useGraphActions,
   useGraphHighlight,
   useGraphRun,
+  undoStateOf,
+  COMPENSATE_SUFFIX,
 } from './context/GraphHostContext'
 export type {
   WorkflowGraphHost,
   WorkflowGraphRun,
   WorkflowGraphStepState,
   WorkflowStepStatus,
+  WorkflowGraphUndoState,
+  WorkflowUndoStatus,
 } from './context/GraphHostContext'

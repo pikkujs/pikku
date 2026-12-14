@@ -40,11 +40,9 @@ export const FilterNode: React.FC<GraphNodeProps<FilterNodeData>> = ({
       colorKey={data.colorKey}
       hasInput={true}
       outputHandles={[{ id: 'default', label: '' }]}
-      size={80}
       label="Filter"
       subtitle={data.stepName}
       onClick={handleClick}
-      showBorder={false}
       highlightType={highlightType}
       nodeId={id}
     />

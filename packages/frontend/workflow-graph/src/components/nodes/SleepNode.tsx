@@ -38,11 +38,9 @@ export const SleepNode: React.FC<GraphNodeProps<SleepNodeData>> = ({
       colorKey={data.colorKey}
       hasInput={true}
       outputHandles={[{ id: 'default', label: '' }]}
-      size={80}
       label={data.title ? `Wait ${data.title}` : 'Wait'}
       subtitle={data.description}
       onClick={handleClick}
-      showBorder={false}
       highlightType={highlightType}
       nodeId={id}
     />

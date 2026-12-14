@@ -16,7 +16,6 @@ import {
 import { useGraphActions } from '../../context/GraphHostContext'
 import { useGraphHighlight } from '../../context/GraphHostContext'
 import { useGraphRun } from '../../context/GraphHostContext'
-import { nodeColor } from '../../colors'
 
 type WiringType =
   | 'http'
@@ -94,15 +93,14 @@ export const WiringNode: React.FC<GraphNodeProps<WiringNodeData>> = ({
 
   const typeLabel = wiringTypeLabels[data.triggerType] || 'Trigger'
 
-  const activeBorderColor = React.useMemo(() => {
+  const cameInHere = React.useMemo(() => {
     const wire = run?.wire
-    if (!wire) return undefined
-    const expectedWireType = wiringTypeToWireType[data.triggerType]
-    if (wire.type !== expectedWireType) return undefined
-    if (data.wireId && wire.id)
-      return wire.id === data.wireId ? nodeColor(data.colorKey) : undefined
-    return nodeColor(data.colorKey)
-  }, [run?.wire, data.triggerType, data.wireId, data.colorKey])
+    if (!run?.runId || !wire) return false
+    if (wire.type !== wiringTypeToWireType[data.triggerType]) return false
+    return !(data.wireId && wire.id && wire.id !== data.wireId)
+  }, [run?.runId, run?.wire, data.triggerType, data.wireId])
+
+  const named = data.triggerType === 'trigger' && data.label !== typeLabel
 
   return (
     <FlowNode
@@ -110,12 +108,10 @@ export const WiringNode: React.FC<GraphNodeProps<WiringNodeData>> = ({
       colorKey={data.colorKey}
       hasInput={false}
       outputHandles={data.outputHandles}
-      size={80}
-      label={typeLabel}
-      subtitle={data.label !== typeLabel ? data.label : undefined}
+      label={named ? data.label : typeLabel}
+      subtitle={named || data.label === typeLabel ? undefined : data.label}
       onClick={handleClick}
-      borderPosition="left"
-      borderColor={activeBorderColor}
+      status={cameInHere ? 'completed' : undefined}
       highlightType={highlightType}
       nodeId={id}
     />

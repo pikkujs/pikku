@@ -5,19 +5,27 @@ import type { FlowDirection } from '../context/FlowDirectionContext'
 
 const elk = new ELK()
 
-const LABEL_SPACE = 58
-const LABEL_WIDTH = 172
-const EDGE_LABEL_HEIGHT = 18
+import {
+  TILE,
+  LABEL_GAP,
+  LABEL_SPACE,
+  LABEL_WIDTH_DOWN,
+} from '../layout-constants'
 
-const edgeLabelWidth = (text: string) => Math.ceil(text.length * 6.7) + 14
+const EDGE_LABEL_HEIGHT = 16
+
+/** Yes, No and other short route names sit on the edge itself instead of
+ *  costing the layout a column of their own. */
+export const isShortLabel = (text: string) => text.length <= 4
+
+const edgeLabelWidth = (text: string) => Math.ceil(text.length * 6.4) + 8
 
 function tileSize(node: Node): number | null {
-  if (node.type === 'branchNode') return 36
   const nodeData = node.data as any
-  if (nodeData?.nodeType === 'flow' || nodeData?.nodeType === 'rpc') return 80
-  if (node.type === 'functionNode') return 80
+  if (nodeData?.nodeType === 'flow' || nodeData?.nodeType === 'rpc') return TILE
+  if (node.type === 'functionNode' || node.type === 'branchNode') return TILE
   if (nodeData?.nodeType === 'wiring' && node.type !== 'channelWiringNode')
-    return 80
+    return TILE
   return null
 }
 
@@ -47,12 +55,11 @@ function tileElkNode(
   vertical: boolean,
   loopTarget: boolean
 ) {
-  const labelled = node.type !== 'branchNode'
   const half = tile / 2
   return {
     id: node.id,
-    width: vertical && labelled ? tile + LABEL_WIDTH : tile,
-    height: !vertical && labelled ? tile + LABEL_SPACE : tile,
+    width: vertical ? tile + LABEL_GAP + LABEL_WIDTH_DOWN : tile,
+    height: vertical ? tile : tile + LABEL_SPACE,
     layoutOptions: { 'elk.portConstraints': 'FIXED_POS' },
     ports: [
       {
@@ -77,7 +84,7 @@ function tileElkNode(
               height: 0,
               ...(vertical
                 ? { x: 0, y: half }
-                : { x: half, y: labelled ? tile + LABEL_SPACE : tile }),
+                : { x: half, y: tile + LABEL_SPACE }),
               layoutOptions: { 'elk.port.side': vertical ? 'WEST' : 'SOUTH' },
             },
           ]
@@ -89,11 +96,11 @@ function tileElkNode(
 const elkOptions = {
   'elk.algorithm': 'layered',
   'elk.direction': 'RIGHT',
-  'elk.spacing.nodeNode': '80',
-  'elk.layered.spacing.nodeNodeBetweenLayers': '120',
-  'elk.layered.spacing.edgeNodeBetweenLayers': '40',
-  'elk.spacing.edgeNode': '90',
-  'elk.spacing.edgeEdge': '20',
+  'elk.spacing.nodeNode': '36',
+  'elk.layered.spacing.nodeNodeBetweenLayers': '64',
+  'elk.layered.spacing.edgeNodeBetweenLayers': '20',
+  'elk.spacing.edgeNode': '24',
+  'elk.spacing.edgeEdge': '14',
   'elk.layered.nodePlacement.strategy': 'NETWORK_SIMPLEX',
   'elk.layered.layering.strategy': 'LONGEST_PATH_SOURCE',
   'elk.layered.crossingMinimization.strategy': 'LAYER_SWEEP',
@@ -137,9 +144,9 @@ export function useElkLayout(
         direction === 'DOWN'
           ? {
               'elk.direction': direction,
-              'elk.spacing.nodeNode': '48',
-              'elk.spacing.edgeNode': '40',
-              'elk.layered.spacing.nodeNodeBetweenLayers': '70',
+              'elk.spacing.nodeNode': '28',
+              'elk.spacing.edgeNode': '24',
+              'elk.layered.spacing.nodeNodeBetweenLayers': '48',
             }
           : { 'elk.direction': direction }
 
@@ -170,7 +177,7 @@ export function useElkLayout(
           let height = node.height || 100
 
           if (nodeType === 'flow') {
-            width = 80
+            width = TILE
           } else if (nodeType === 'channelEntry') {
             width = 220
             const handlerCount =
@@ -190,10 +197,10 @@ export function useElkLayout(
               }
               height = 40 + handlers * 28
             } else {
-              width = 80
+              width = TILE
             }
           } else if (nodeType === 'rpc' || node.type === 'functionNode') {
-            width = 80
+            width = TILE
           }
 
           const elkNode: any = {
@@ -220,7 +227,7 @@ export function useElkLayout(
               ? `${edge.target}::${back.has(edge.id) ? 'back' : 'in'}`
               : edge.target,
           ],
-          ...(typeof edge.label === 'string'
+          ...(typeof edge.label === 'string' && !isShortLabel(edge.label)
             ? {
                 labels: [
                   {

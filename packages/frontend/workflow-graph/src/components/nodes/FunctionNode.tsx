@@ -2,7 +2,7 @@ import React from 'react'
 import type { Node } from '@xyflow/react'
 import type { GraphNodeProps } from '../../types'
 import { useGraphFunctionMeta } from '../../context/GraphHostContext'
-import { FunctionIcon } from '../FunctionIcon'
+import { SquareFunction } from 'lucide-react'
 import { useGraphActions } from '../../context/GraphHostContext'
 import { useGraphHighlight } from '../../context/GraphHostContext'
 import { FlowNode } from './FlowNode'
@@ -15,6 +15,8 @@ interface FunctionNodeData {
   colorKey: string
   inWorkflow?: boolean
   terminal?: boolean
+  /** The step opted out of its function's undo (`compensate: false`). */
+  noUndo?: boolean
 }
 
 interface FunctionNodeProps extends GraphNodeProps<FunctionNodeData> {
@@ -60,16 +62,15 @@ export const FunctionNode: React.FC<FunctionNodeProps> = ({
 
   return (
     <FlowNode
-      icon={FunctionIcon}
+      icon={SquareFunction}
       colorKey={data.colorKey}
       hasInput={inFlow}
       outputHandles={data.terminal ? [] : [{ id: 'default', label: '' }]}
-      size={80}
       label={label}
       labelDimmed={!hasStepName}
       subtitle={subtitle}
       onClick={handleClick}
-      showBorder={false}
+      undoable={funcMeta?.compensate === true && !data.noUndo}
       highlightType={highlightType}
       nodeId={id}
     />
@@ -97,6 +98,7 @@ export const getFunctionNodeConfig = (
       colorKey: 'function',
       nodeType: 'rpc',
       inWorkflow,
+      noUndo: step?.compensate === false,
     },
   }
 }

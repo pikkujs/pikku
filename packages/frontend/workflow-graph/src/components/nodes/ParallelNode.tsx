@@ -38,11 +38,9 @@ export const ParallelNode: React.FC<GraphNodeProps<ParallelNodeData>> = ({
       colorKey={data.colorKey}
       hasInput={true}
       outputHandles={[{ id: 'out' }]}
-      size={80}
       label="Parallel"
       subtitle={data.stepName}
       onClick={handleClick}
-      showBorder={false}
       highlightType={highlightType}
       nodeId={id}
     />
