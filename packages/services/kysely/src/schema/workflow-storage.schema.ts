@@ -7,12 +7,15 @@ import {
 
 /**
  * The index a listing sorted by duration reads: `updated_at - created_at`,
- * spelled per engine exactly as `workflowRunDuration` spells it in queries.
+ * spelled exactly as the listing spells it in queries. Not on MySQL: a
+ * functional index needs 8.0.13, and MariaDB, which `pikku db generate` must
+ * reach to refuse with its own sentence, has none, so there the duration sort
+ * reads the `(workflow, …)` rows unindexed.
  */
 const durationIndex: SchemaStatementFactory = (db, types, ctx) => {
-  const expression = ctx.mysql
-    ? sql`(timestampdiff(microsecond, created_at, updated_at))`
-    : db.getExecutor().adapter instanceof PostgresAdapter
+  if (ctx.mysql) return undefined
+  const expression =
+    db.getExecutor().adapter instanceof PostgresAdapter
       ? sql`(updated_at - created_at)`
       : sql`(julianday(updated_at) - julianday(created_at))`
   return rawStatement(

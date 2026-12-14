@@ -786,8 +786,7 @@
       "workflow-storage": [
         "create table `workflow_storage` (`workflow` varchar(255) not null, `day` varchar(255) not null, `bytes` bigint default 0 not null, `runs` integer default 0 not null, `bytes_written` bigint default 0 not null, constraint `workflow_storage_pk` primary key (`workflow`, `day`))",
         "CREATE INDEX idx_workflow_runs_workflow_status_created ON `workflow_runs` (workflow, status, created_at)",
-        "CREATE INDEX idx_workflow_runs_workflow_updated ON `workflow_runs` (workflow, updated_at)",
-        "CREATE INDEX idx_workflow_runs_workflow_duration ON `workflow_runs` (workflow, (timestampdiff(microsecond, created_at, updated_at)))"
+        "CREATE INDEX idx_workflow_runs_workflow_updated ON `workflow_runs` (workflow, updated_at)"
       ],
       "agent": [
         "create table `agent_threads` (`id` varchar(36) primary key, `resource_id` varchar(255) not null, `title` longtext, `metadata` longtext, `created_at` timestamp default CURRENT_TIMESTAMP not null, `updated_at` timestamp default CURRENT_TIMESTAMP not null)",
@@ -908,8 +907,7 @@
       "workflow-storage": [
         "create table `app`.`workflow_storage` (`workflow` varchar(255) not null, `day` varchar(255) not null, `bytes` bigint default 0 not null, `runs` integer default 0 not null, `bytes_written` bigint default 0 not null, constraint `workflow_storage_pk` primary key (`workflow`, `day`))",
         "CREATE INDEX idx_workflow_runs_workflow_status_created ON `app`.`workflow_runs` (workflow, status, created_at)",
-        "CREATE INDEX idx_workflow_runs_workflow_updated ON `app`.`workflow_runs` (workflow, updated_at)",
-        "CREATE INDEX idx_workflow_runs_workflow_duration ON `app`.`workflow_runs` (workflow, (timestampdiff(microsecond, created_at, updated_at)))"
+        "CREATE INDEX idx_workflow_runs_workflow_updated ON `app`.`workflow_runs` (workflow, updated_at)"
       ],
       "agent": [
         "create table `app`.`agent_threads` (`id` varchar(36) primary key, `resource_id` varchar(255) not null, `title` longtext, `metadata` longtext, `created_at` timestamp default CURRENT_TIMESTAMP not null, `updated_at` timestamp default CURRENT_TIMESTAMP not null)",
@@ -1030,8 +1028,7 @@
       "workflow-storage": [
         "create table `workflow_storage` (`workflow` varchar(255) not null, `day` varchar(255) not null, `bytes` bigint default 0 not null, `runs` integer default 0 not null, `bytes_written` bigint default 0 not null, constraint `workflow_storage_pk` primary key (`workflow`, `day`))",
         "CREATE INDEX idx_workflow_runs_workflow_status_created ON `workflow_runs` (workflow, status, created_at)",
-        "CREATE INDEX idx_workflow_runs_workflow_updated ON `workflow_runs` (workflow, updated_at)",
-        "CREATE INDEX idx_workflow_runs_workflow_duration ON `workflow_runs` (workflow, (timestampdiff(microsecond, created_at, updated_at)))"
+        "CREATE INDEX idx_workflow_runs_workflow_updated ON `workflow_runs` (workflow, updated_at)"
       ],
       "agent": [
         "create table `agent_threads` (`id` varchar(36) primary key, `resource_id` varchar(255) not null, `title` longtext, `metadata` longtext, `created_at` timestamp default CURRENT_TIMESTAMP not null, `updated_at` timestamp default CURRENT_TIMESTAMP not null)",
