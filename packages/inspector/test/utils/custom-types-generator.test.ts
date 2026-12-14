@@ -174,3 +174,23 @@ describe('customTypeNames', () => {
     assert.deepEqual(declared, ['Add_subscriber', 'Alpha', 'Zed'])
   })
 })
+
+describe('generateCustomTypes — a type called Name, In, Out or Key in brackets', () => {
+  test('an undeclared placeholder generic is skipped', () => {
+    const tm = makeTypesMap({
+      Indexed: { type: "Foo[Name]['input']", references: [] },
+    })
+    assert.doesNotMatch(generateCustomTypes(tm, new Set()), /Indexed/)
+  })
+
+  test('a declared type of that name is not a placeholder', () => {
+    const tm = new TypesMap()
+    tm.addType('Out', '/src/main.ts')
+    tm.addCustomType('FOutput', 'Out[]', ['Out'])
+    assert.match(
+      generateCustomTypes(tm, new Set()),
+      /export type FOutput = Out\[\]/
+    )
+    assert.deepEqual(customTypeNames(tm), ['FOutput'])
+  })
+})
