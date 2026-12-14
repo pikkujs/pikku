@@ -39,3 +39,16 @@ export function graphBounds(
   }
   return { x: minX, y: minY, width: maxX - minX, height: maxY - minY }
 }
+
+/** The node a reader starts from: the first one along the flow. */
+export function entryNode(
+  nodes: Node[],
+  direction: FlowDirection
+): Node | null {
+  const vertical = direction === 'DOWN'
+  const along = (n: Node) => (vertical ? n.position.y : n.position.x)
+  return nodes.reduce<Node | null>(
+    (first, n) => (!first || along(n) < along(first) ? n : first),
+    null
+  )
+}

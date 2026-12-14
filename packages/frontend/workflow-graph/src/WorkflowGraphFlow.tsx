@@ -34,7 +34,8 @@ import { UndoEdge } from './components/edges/UndoEdge'
 import { undoPathEdge } from './hooks/undo-path'
 import { graphStyles } from './graph-styles'
 import { token } from './colors'
-import { graphBounds } from './hooks/graph-bounds'
+import { entryNode, graphBounds } from './hooks/graph-bounds'
+import { MIN_INITIAL_ZOOM, TILE } from './layout-constants'
 import { createWorkflowFlow } from './hooks/create-workflow-flow'
 import { useElkLayout } from './hooks/useElkLayout'
 import {
@@ -218,19 +219,31 @@ export const WorkflowGraphFlow: React.FC<WorkflowGraphViewProps> = ({
       const box = graphBounds(nodes, direction)
       if (!box || !width || !height) return
       const pad = 32
-      const zoom = Math.max(
-        0.15,
-        Math.min(
-          1,
-          (width - pad * 2) / box.width,
-          (height - pad * 2) / box.height
-        )
+      const fit = Math.min(
+        1,
+        (width - pad * 2) / box.width,
+        (height - pad * 2) / box.height
       )
+      const zoom = Math.max(MIN_INITIAL_ZOOM, fit)
+      const vertical = direction === 'DOWN'
+      const tooWide = !vertical && box.width * zoom > width - pad * 2
+      const tooTall = vertical && box.height * zoom > height - pad * 2
+      // A graph too long to fit at a readable zoom opens at its entry and is
+      // panned along, rather than shrunk until nothing can be read.
+      const entry = tooWide || tooTall ? entryNode(nodes, direction) : null
       // setViewport only resolves a viewport animation (boolean); nothing to propagate
       void setViewport({
         zoom,
-        x: (width - box.width * zoom) / 2 - box.x * zoom,
-        y: (height - box.height * zoom) / 2 - box.y * zoom,
+        x: tooWide
+          ? pad - box.x * zoom
+          : entry
+            ? width / 2 - (entry.position.x + TILE / 2) * zoom
+            : (width - box.width * zoom) / 2 - box.x * zoom,
+        y: tooTall
+          ? pad - box.y * zoom
+          : entry && box.height * zoom > height - pad * 2
+            ? height / 2 - (entry.position.y + TILE / 2) * zoom
+            : (height - box.height * zoom) / 2 - box.y * zoom,
       })
     }, 30)
     return () => clearTimeout(timer)

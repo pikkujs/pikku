@@ -212,7 +212,7 @@ export const FlowNode: React.FC<FlowNodeProps> = ({
                 }
           }
         >
-          {label && <b>{asI18n(label)}</b>}
+          {label && <b title={label}>{asI18n(label)}</b>}
           {subtitle && <small title={subtitle}>{asI18n(subtitle)}</small>}
           {undo && (
             <span className="pkwg-undoline" data-s={undo.status}>

@@ -27,9 +27,12 @@ export const graphStyles = `
 @keyframes pkwg-pulse { 50% { opacity: 0.55; } }
 @media (prefers-reduced-motion: reduce) { .pkwg-node .pkwg-tile { animation: none !important; } }
 .pkwg-label { position: absolute; font-size: 12px; line-height: 1.3; pointer-events: none; overflow-wrap: anywhere; }
-.pkwg-label b { display: block; font-weight: 600; color: ${token.foreground}; }
+.pkwg-label b, .pkwg-label small {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden;
+}
+.pkwg-label b { font-weight: 600; color: ${token.foreground}; }
 .pkwg-node[data-not-reached] .pkwg-label b { color: ${token.muted}; }
-.pkwg-label small { display: block; font: 11px/1.3 ${token.mono}; color: ${token.muted}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pkwg-label small { margin-top: 1px; font: 11px/1.3 ${token.mono}; color: ${token.muted}; }
 .pkwg-undoline { display: block; margin-top: 3px; font-size: 11.5px; font-weight: 600; color: ${token.warnInk}; }
 .pkwg-undoline[data-s='compensation_failed'] { color: ${token.badInk}; }
 .pkwg-undo {

@@ -10,6 +10,8 @@ import {
   LABEL_GAP,
   LABEL_SPACE,
   LABEL_WIDTH_DOWN,
+  LABEL_WIDTH_RIGHT,
+  LABEL_CLEARANCE,
 } from '../layout-constants'
 
 const EDGE_LABEL_HEIGHT = 16
@@ -96,11 +98,17 @@ function tileElkNode(
 const elkOptions = {
   'elk.algorithm': 'layered',
   'elk.direction': 'RIGHT',
-  'elk.spacing.nodeNode': '36',
-  'elk.layered.spacing.nodeNodeBetweenLayers': '64',
-  'elk.layered.spacing.edgeNodeBetweenLayers': '20',
-  'elk.spacing.edgeNode': '24',
-  'elk.spacing.edgeEdge': '14',
+  'elk.spacing.nodeNode': '48',
+  // a tile's label is wider than the tile and hangs over both sides of it
+  'elk.layered.spacing.nodeNodeBetweenLayers': String(
+    LABEL_WIDTH_RIGHT - TILE + LABEL_CLEARANCE
+  ),
+  // and an edge turning between layers must clear that overhang too
+  'elk.layered.spacing.edgeNodeBetweenLayers': String(
+    (LABEL_WIDTH_RIGHT - TILE) / 2 + 14
+  ),
+  'elk.spacing.edgeNode': '36',
+  'elk.spacing.edgeEdge': '22',
   'elk.layered.nodePlacement.strategy': 'NETWORK_SIMPLEX',
   'elk.layered.layering.strategy': 'LONGEST_PATH_SOURCE',
   'elk.layered.crossingMinimization.strategy': 'LAYER_SWEEP',
@@ -144,9 +152,10 @@ export function useElkLayout(
         direction === 'DOWN'
           ? {
               'elk.direction': direction,
-              'elk.spacing.nodeNode': '28',
-              'elk.spacing.edgeNode': '24',
-              'elk.layered.spacing.nodeNodeBetweenLayers': '48',
+              'elk.spacing.nodeNode': '48',
+              'elk.spacing.edgeNode': '36',
+              'elk.layered.spacing.nodeNodeBetweenLayers': '76',
+              'elk.layered.spacing.edgeNodeBetweenLayers': '28',
             }
           : { 'elk.direction': direction }
 
