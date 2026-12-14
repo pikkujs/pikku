@@ -5,6 +5,16 @@ import {
   WorkflowStepSupersededError,
 } from './workflow-errors.js'
 import { getSingletonServices } from '../../pikku-state.js'
+import {
+  SLOW_RUN_MEDIAN_SAMPLE,
+  STORAGE_BASELINE_DAY,
+  assembleWorkflowSummaries,
+  clearableWorkflowStatuses,
+  payloadBytes,
+  slowRunningOf,
+  storageDay,
+  type WorkflowStorageBucket,
+} from './workflow-summary.js'
 import type { PikkuRPC } from '../rpc/rpc-types.js'
 import type { SerializedError } from '../../errors/serialized-error.js'
 import type {
@@ -19,6 +29,7 @@ import type {
   WorkflowStatus,
   WorkflowVersionStatus,
   WorkflowStepOptions,
+  WorkflowSummary,
 } from './workflow.types.js'
 
 interface InternalStepData {
@@ -87,6 +98,48 @@ export class InMemoryWorkflowService
     string,
     { graph: any; source: string; status: WorkflowVersionStatus }
   >() // keyed by `${name}:${graphHash}`
+  private storageBuckets = new Map<string, WorkflowStorageBucket>() // keyed by `${workflow}:${day}`
+  private runBytes = new Map<string, number>() // keyed by runId
+
+  private countStorage(
+    workflow: string,
+    delta: { bytes: number; runs?: number; written?: number },
+    day: string = storageDay()
+  ): void {
+    const key = `${workflow}:${day}`
+    const bucket = this.storageBuckets.get(key) ?? {
+      workflow,
+      day,
+      bytes: 0,
+      runs: 0,
+      bytesWritten: 0,
+    }
+    bucket.bytes += delta.bytes
+    bucket.runs += delta.runs ?? 0
+    bucket.bytesWritten += delta.written ?? 0
+    this.storageBuckets.set(key, bucket)
+  }
+
+  private countRunBytes(runId: string | undefined, bytes: number): void {
+    if (!runId || bytes === 0) return
+    const run = this.runs.get(runId)
+    if (!run) return
+    this.runBytes.set(runId, (this.runBytes.get(runId) ?? 0) + bytes)
+    this.countStorage(run.workflow, { bytes, written: bytes })
+  }
+
+  private runIdOfStep(stepId: string): string | undefined {
+    for (const [key, step] of this.steps) {
+      if (step.stepId === stepId) return key.slice(0, key.indexOf(':'))
+    }
+    return undefined
+  }
+
+  private forgetRunBytes(run: WorkflowRun): void {
+    const bytes = this.runBytes.get(run.id) ?? 0
+    this.runBytes.delete(run.id)
+    this.countStorage(run.workflow, { bytes: -bytes, runs: -1 })
+  }
 
   protected async createRunImpl(
     workflowName: string,
@@ -118,6 +171,13 @@ export class InMemoryWorkflowService
     }
 
     this.runs.set(runId, run)
+    const inputBytes = payloadBytes(JSON.stringify(input ?? null))
+    this.runBytes.set(runId, inputBytes)
+    this.countStorage(workflowName, {
+      bytes: inputBytes,
+      runs: 1,
+      written: inputBytes,
+    })
     this.stepHistory.set(runId, [])
     this.runState.set(runId, {})
 
@@ -171,6 +231,13 @@ export class InMemoryWorkflowService
       run.updatedAt = new Date()
       if (output !== undefined) run.output = output
       if (error !== undefined) run.error = error
+      this.countRunBytes(
+        id,
+        payloadBytes(
+          output !== undefined ? JSON.stringify(output) : undefined,
+          error !== undefined ? JSON.stringify(error) : undefined
+        )
+      )
     }
   }
 
@@ -201,6 +268,10 @@ export class InMemoryWorkflowService
     const key = `${runId}:${stepName}`
     this.steps.set(key, step)
     this.stepData.set(stepId, { rpcName, data, stepName })
+    this.countRunBytes(
+      runId,
+      payloadBytes(data != null ? JSON.stringify(data) : undefined)
+    )
 
     // knowledge: decisions/internals/in-memory-workflow-history-aliases-the-live-step-object.md
     const history = this.stepHistory.get(runId) || []
@@ -291,6 +362,10 @@ export class InMemoryWorkflowService
     step.result = result
     step.succeededAt = new Date()
     step.updatedAt = new Date()
+    this.countRunBytes(
+      this.runIdOfStep(stepId),
+      payloadBytes(JSON.stringify(result ?? null))
+    )
   }
 
   protected async setStepErrorImpl(
@@ -304,6 +379,10 @@ export class InMemoryWorkflowService
     step.error = serializeStepError(error)
     step.failedAt = new Date()
     step.updatedAt = new Date()
+    this.countRunBytes(
+      this.runIdOfStep(stepId),
+      payloadBytes(JSON.stringify(step.error))
+    )
   }
 
   protected async setStepChildRunIdImpl(
@@ -473,8 +552,173 @@ export class InMemoryWorkflowService
     return Array.from(names)
   }
 
+  /**
+   * Nothing here is indexed, so the summary walks the runs in memory. The
+   * storage figure still comes from the counters kept as runs are written.
+   */
+  async getWorkflowSummary(options: {
+    since: Date
+  }): Promise<WorkflowSummary[]> {
+    const now = new Date()
+    const since = options.since.getTime()
+    const counts = new Map<
+      string,
+      { workflow: string; status: string; count: number }
+    >()
+    const runningNow = new Map<string, number>()
+    const lastStarted = new Map<string, Date>()
+    const running = new Map<string, Array<{ id: string; startedAt: Date }>>()
+    const byWorkflow = new Map<string, WorkflowRun[]>()
+    const failedSteps = new Map<
+      string,
+      { workflow: string; stepName: string; count: number; latestAt: Date }
+    >()
+
+    for (const run of this.runs.values()) {
+      const latest = lastStarted.get(run.workflow)
+      if (!latest || run.createdAt > latest) {
+        lastStarted.set(run.workflow, run.createdAt)
+      }
+      const runs = byWorkflow.get(run.workflow) ?? []
+      runs.push(run)
+      byWorkflow.set(run.workflow, runs)
+      if (run.status === 'running') {
+        runningNow.set(run.workflow, (runningNow.get(run.workflow) ?? 0) + 1)
+        const list = running.get(run.workflow) ?? []
+        list.push({ id: run.id, startedAt: run.createdAt })
+        running.set(run.workflow, list)
+      }
+      if (run.createdAt.getTime() < since) continue
+      const key = `${run.workflow}:${run.status}`
+      const row = counts.get(key) ?? {
+        workflow: run.workflow,
+        status: run.status,
+        count: 0,
+      }
+      row.count++
+      counts.set(key, row)
+      if (run.status !== 'failed') continue
+      const failedHere = new Set<string>()
+      for (const [stepKey, step] of this.steps) {
+        if (!stepKey.startsWith(`${run.id}:`) || step.status !== 'failed')
+          continue
+        const stepName = stepKey.slice(run.id.length + 1)
+        if (failedHere.has(stepName)) continue
+        failedHere.add(stepName)
+        const failedKey = `${run.workflow}:${stepName}`
+        const entry = failedSteps.get(failedKey) ?? {
+          workflow: run.workflow,
+          stepName,
+          count: 0,
+          latestAt: step.updatedAt,
+        }
+        entry.count++
+        if (step.updatedAt > entry.latestAt) entry.latestAt = step.updatedAt
+        failedSteps.set(failedKey, entry)
+      }
+    }
+
+    const slowRunning = [...running].flatMap(([workflow, list]) => {
+      const durations = (byWorkflow.get(workflow) ?? [])
+        .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+        .slice(0, SLOW_RUN_MEDIAN_SAMPLE)
+        .filter((run) => run.status === 'completed')
+        .map((run) => run.updatedAt.getTime() - run.createdAt.getTime())
+      const slow = slowRunningOf(durations, list, now)
+      return slow ? [{ workflow, slow }] : []
+    })
+
+    return assembleWorkflowSummaries({
+      counts: [...counts.values()],
+      runningNow: [...runningNow].map(([workflow, count]) => ({
+        workflow,
+        count,
+      })),
+      lastStartedAt: [...lastStarted].map(([workflow, at]) => ({
+        workflow,
+        at,
+      })),
+      failedSteps: [...failedSteps.values()],
+      slowRunning,
+      storage: [...this.storageBuckets.values()],
+      now,
+    })
+  }
+
+  async clearRuns(options: {
+    workflowName: string
+    olderThan: Date
+    keepFailed?: boolean
+  }): Promise<number> {
+    const statuses = new Set<string>(
+      clearableWorkflowStatuses(options.keepFailed)
+    )
+    let deleted = 0
+    for (const run of [...this.runs.values()]) {
+      if (
+        run.workflow === options.workflowName &&
+        statuses.has(run.status) &&
+        run.createdAt < options.olderThan &&
+        (await this.deleteRun(run.id))
+      ) {
+        deleted++
+      }
+    }
+    return deleted
+  }
+
+  /** In memory every run was counted as it was written; this re-measures them anyway. */
+  async recountStorage(options?: {
+    workflowName?: string
+  }): Promise<{ workflows: number }> {
+    const totals = new Map<string, { bytes: number; runs: number }>()
+    for (const run of this.runs.values()) {
+      if (options?.workflowName && run.workflow !== options.workflowName) {
+        continue
+      }
+      let bytes = payloadBytes(
+        JSON.stringify(run.input ?? null),
+        run.output !== undefined ? JSON.stringify(run.output) : undefined,
+        run.error !== undefined ? JSON.stringify(run.error) : undefined
+      )
+      for (const [stepKey, step] of this.steps) {
+        if (!stepKey.startsWith(`${run.id}:`)) continue
+        const data = this.stepData.get(step.stepId)?.data
+        bytes += payloadBytes(
+          data != null ? JSON.stringify(data) : undefined,
+          step.result !== undefined ? JSON.stringify(step.result) : undefined,
+          step.error !== undefined ? JSON.stringify(step.error) : undefined
+        )
+      }
+      this.runBytes.set(run.id, bytes)
+      const total = totals.get(run.workflow) ?? { bytes: 0, runs: 0 }
+      total.bytes += bytes
+      total.runs++
+      totals.set(run.workflow, total)
+    }
+    for (const bucket of this.storageBuckets.values()) {
+      if (options?.workflowName && bucket.workflow !== options.workflowName) {
+        continue
+      }
+      bucket.bytes = 0
+      bucket.runs = 0
+    }
+    for (const [workflow, total] of totals) {
+      this.storageBuckets.set(`${workflow}:${STORAGE_BASELINE_DAY}`, {
+        workflow,
+        day: STORAGE_BASELINE_DAY,
+        bytes: total.bytes,
+        runs: total.runs,
+        bytesWritten: 0,
+      })
+    }
+    return { workflows: totals.size }
+  }
+
   async deleteRun(id: string): Promise<boolean> {
     const existed = this.runs.has(id)
+    const run = this.runs.get(id)
+    if (run) this.forgetRunBytes(run)
     this.runs.delete(id)
     this.stepHistory.delete(id)
     this.runState.delete(id)

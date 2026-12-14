@@ -95,6 +95,15 @@ export interface WorkflowVersionsTable {
   createdAt: Generated<Date>
 }
 
+export interface WorkflowStorageTable {
+  workflow: string
+  /** UTC `YYYY-MM-DD`, or `0000-00-00` for the baseline a recount writes. */
+  day: string
+  bytes: Generated<number>
+  runs: Generated<number>
+  bytesWritten: Generated<number>
+}
+
 export interface AgentThreadsTable {
   id: string
   resourceId: string
@@ -567,6 +576,7 @@ export interface KyselyPikkuDB {
   workflowStep: WorkflowStepTable
   workflowStepHistory: WorkflowStepHistoryTable
   workflowVersions: WorkflowVersionsTable
+  workflowStorage: WorkflowStorageTable
   agentThreads: AgentThreadsTable
   agentMessage: AgentMessageTable
   agentToolCall: AgentToolCallTable

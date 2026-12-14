@@ -21,6 +21,8 @@ import { sql, type Kysely, type Selection } from 'kysely'
 import { appNowMs, leaseUntil } from './kysely-lease-clock.js'
 import type { KyselyPikkuDB } from './kysely-tables.js'
 import { KyselyWorkflowRunService } from './kysely-workflow-run-service.js'
+import { WorkflowStorageCounters } from './kysely-workflow-storage.js'
+import { payloadBytes } from '@pikku/core/workflow'
 import { parseJson } from './kysely-json.js'
 import { requirePikkuSchema } from './schema/index.js'
 import { insertOrIgnore, isMysql } from './kysely-upsert.js'
@@ -93,6 +95,7 @@ const lapsedLease = (now: unknown) => (eb: any) =>
 export class KyselyWorkflowService extends PikkuWorkflowService {
   private initialized = false
   private runService: KyselyWorkflowRunService
+  private storage: WorkflowStorageCounters
 
   constructor(
     protected db: Kysely<KyselyPikkuDB>,
@@ -100,6 +103,19 @@ export class KyselyWorkflowService extends PikkuWorkflowService {
   ) {
     super(options)
     this.runService = new KyselyWorkflowRunService(db)
+    this.storage = new WorkflowStorageCounters(db)
+  }
+
+  /**
+   * Storage counters are a reading aid: a write to them that fails is
+   * dropped rather than failing the run it was counting.
+   */
+  private async countStorage(write: () => Promise<void>): Promise<void> {
+    try {
+      await write()
+    } catch {
+      // knowledge: decisions/workflow-storage-is-counted-at-write-time.md
+    }
   }
 
   public async init(): Promise<void> {
@@ -121,13 +137,14 @@ export class KyselyWorkflowService extends PikkuWorkflowService {
     }
   ): Promise<string> {
     const id = options?.runId ?? crypto.randomUUID()
+    const inputJson = JSON.stringify(input)
     await this.db
       .insertInto('workflowRuns')
       .values({
         workflowRunId: id,
         workflow: workflowName,
         status: 'running',
-        input: JSON.stringify(input),
+        input: inputJson,
         inline,
         graphHash: graphHash ?? null,
         deterministic: options?.deterministic ?? false,
@@ -138,6 +155,10 @@ export class KyselyWorkflowService extends PikkuWorkflowService {
       })
       .execute()
 
+    const bytes = payloadBytes(inputJson)
+    await this.countStorage(() =>
+      this.storage.add(workflowName, { bytes, runs: 1, written: bytes })
+    )
     return id
   }
 
@@ -151,16 +172,21 @@ export class KyselyWorkflowService extends PikkuWorkflowService {
     output?: any,
     error?: SerializedError
   ): Promise<void> {
+    const outputJson = output ? JSON.stringify(output) : null
+    const errorJson = error ? JSON.stringify(error) : null
     await this.db
       .updateTable('workflowRuns')
       .set({
         status,
-        output: output ? JSON.stringify(output) : null,
-        error: error ? JSON.stringify(error) : null,
+        output: outputJson,
+        error: errorJson,
         updatedAt: new Date(),
       })
       .where('workflowRunId', '=', id)
       .execute()
+    await this.countStorage(() =>
+      this.storage.addToRun(id, payloadBytes(outputJson, errorJson))
+    )
   }
 
   protected async insertStepStateImpl(
@@ -173,6 +199,7 @@ export class KyselyWorkflowService extends PikkuWorkflowService {
   ): Promise<StepState> {
     const stepId = crypto.randomUUID()
     const now = new Date()
+    const dataJson = data != null ? JSON.stringify(data) : null
 
     await this.db
       .insertInto('workflowStep')
@@ -181,7 +208,7 @@ export class KyselyWorkflowService extends PikkuWorkflowService {
         workflowRunId: runId,
         stepName: stepName,
         rpcName: rpcName,
-        data: data != null ? JSON.stringify(data) : null,
+        data: dataJson,
         status: 'pending',
         retries: stepOptions?.retries ?? null,
         retryDelay: stepOptions?.retryDelay?.toString() ?? null,
@@ -193,6 +220,9 @@ export class KyselyWorkflowService extends PikkuWorkflowService {
       .execute()
 
     await this.insertHistoryRecord(stepId, 'pending', 1)
+    await this.countStorage(() =>
+      this.storage.addToRun(runId, payloadBytes(dataJson))
+    )
 
     return {
       stepId,
@@ -443,14 +473,19 @@ export class KyselyWorkflowService extends PikkuWorkflowService {
     result: any,
     attempt?: number
   ): Promise<void> {
+    const resultJson = JSON.stringify(result)
     await this.writeStepTransition(
       stepId,
       'succeeded',
       {
-        result: JSON.stringify(result),
+        result: resultJson,
         succeededAt: new Date(),
       },
       attempt
+    )
+    // Stored twice: on the step and on its history attempt.
+    await this.countStorage(() =>
+      this.storage.addToStep(stepId, 2 * payloadBytes(resultJson))
     )
   }
 
@@ -466,14 +501,18 @@ export class KyselyWorkflowService extends PikkuWorkflowService {
       code: error.code,
       status: error.status,
     }
+    const errorJson = JSON.stringify(serializedError)
     await this.writeStepTransition(
       stepId,
       'failed',
       {
-        error: JSON.stringify(serializedError),
+        error: errorJson,
         failedAt: new Date(),
       },
       attempt
+    )
+    await this.countStorage(() =>
+      this.storage.addToStep(stepId, 2 * payloadBytes(errorJson))
     )
   }
 

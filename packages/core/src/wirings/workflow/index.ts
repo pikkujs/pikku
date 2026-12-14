@@ -15,6 +15,23 @@ export {
   DEFAULT_STEP_LEASE_MS,
   isStepLeaseLive,
 } from './workflow-constants.js'
+export {
+  WORKFLOW_STATUSES,
+  STORAGE_BASELINE_DAY,
+  SLOW_RUN_MEDIAN_SAMPLE,
+  clearableWorkflowStatuses,
+  emptyWorkflowStatusCounts,
+  payloadBytes,
+  storageDay,
+  summarizeStorage,
+  slowRunningOf,
+  topFailedSteps,
+  assembleWorkflowSummaries,
+} from './workflow-summary.js'
+export type {
+  WorkflowStorageBucket,
+  WorkflowSummaryParts,
+} from './workflow-summary.js'
 export { leaseAttemptsExhausted } from './workflow-step-claim.js'
 export {
   assertWorkflowRunOwner,
@@ -79,6 +96,11 @@ export type {
   StepState,
   WorkflowRunService,
   WorkflowRunMirror,
+  WorkflowSummary,
+  WorkflowStatusCounts,
+  WorkflowFailedStep,
+  WorkflowSlowRunning,
+  WorkflowStorageSummary,
   CoreWorkflow,
   PikkuWorkflow,
   ContextVariable,
