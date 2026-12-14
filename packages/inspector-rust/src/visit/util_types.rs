@@ -3,12 +3,24 @@
 //! recorded under its own symbol name, which is what TypesMap.addType does
 //! unless an earlier addUniqueType claimed the name with a different path.
 
-use tsrs_ast::{self as ast, Kind, Symbol, INTERNAL_SYMBOL_NAME_OBJECT, INTERNAL_SYMBOL_NAME_TYPE};
+use tsrs_ast::{self as ast, Kind, Symbol, SymbolFlags, INTERNAL_SYMBOL_NAME_OBJECT, INTERNAL_SYMBOL_NAME_TYPE};
 use tsrs_checker::{ObjectFlags, Type, TypeFlags, TypeFormatFlags};
 use tsrs_core::P;
 
 use super::Context;
 use crate::tsutil::{self, file_name_of, first_decl};
+
+/// The state of one `resolve_type_imports` walk.
+#[derive(Default)]
+pub struct Walk {
+    /// Types on the current path: a type that contains itself must not be revisited.
+    active: Vec<usize>,
+    /// The members of an enum's own union while they are walked: the enum is
+    /// recorded for the union, so its members add nothing.
+    via_enum: Vec<usize>,
+    /// The property declarations whose written type was read.
+    scanned: Vec<usize>,
+}
 
 /// Go `validVarName`: `^[a-zA-Z_$][a-zA-Z0-9_$]*$`.
 pub fn is_valid_var_name(s: &str) -> bool {
@@ -53,38 +65,100 @@ impl Context<'_> {
         t
     }
 
-    fn visit_nested(&mut self, cur: P<Type>, is_custom: bool, out: &mut Vec<String>, active: &mut Vec<usize>) {
+    /// Adds a declared type to the typesMap and the references.
+    fn record_type(&mut self, name: &str, path: &str, is_custom: bool, out: &mut Vec<String>) {
+        let tm = self.types_map();
+        let mut unique = tm.exists(name, path).map(str::to_string).unwrap_or_default();
+        if unique.is_empty() {
+            if is_custom {
+                unique = tm.add_unique_type(name, path);
+            } else {
+                tm.add_type(name, path);
+                unique = name.to_string();
+            }
+        }
+        out.push(unique);
+    }
+
+    /// Records the type a property's written annotation takes a `keyof` of.
+    /// `{ key: keyof User }` has the type "id" | "age", which no longer names
+    /// User, yet the type text the schema program reads still says
+    /// `keyof User`, so User has to be imported. A type literal inside the
+    /// annotation is left to the walk of its own properties.
+    fn scan_written_keyof(&mut self, decl: P<ast::Node>, is_custom: bool, out: &mut Vec<String>, scanned: &mut Vec<usize>) {
+        let Some(annotation) = decl.type_node() else { return };
+        let id = &*decl as *const ast::Node as usize;
+        if scanned.contains(&id) {
+            return;
+        }
+        scanned.push(id);
+        let mut targets: Vec<P<ast::Node>> = Vec::new();
+        fn scan(n: P<ast::Node>, targets: &mut Vec<P<ast::Node>>) {
+            if n.kind() == Kind::TypeLiteral {
+                return;
+            }
+            if n.kind() == Kind::TypeOperator && n.as_type_operator_node().operator == Kind::KeyOfKeyword {
+                let operand = n.as_type_operator_node().type_();
+                if operand.kind() == Kind::TypeReference {
+                    targets.push(operand.as_type_reference_node().type_name());
+                }
+            }
+            n.for_each_child(&mut |c| { scan(c, targets); false });
+        }
+        scan(annotation, &mut targets);
+        for name_node in targets {
+            let sym = self.symbol_at(name_node);
+            let sym = self.resolve_alias(sym);
+            if let Some(target) = first_decl(sym) {
+                let path = file_name_of(target);
+                if !tsutil::is_lib_file(path) {
+                    let name = tsutil::symbol_name(sym.unwrap());
+                    self.record_type(&name, path, is_custom, out);
+                }
+            }
+        }
+    }
+
+    fn visit_nested(&mut self, cur: P<Type>, is_custom: bool, out: &mut Vec<String>, walk: &mut Walk) {
         if let Some(a) = cur.alias() {
             for ta in a.type_arguments() {
-                self.resolve_type_imports_visit(*ta, is_custom, out, active);
+                self.resolve_type_imports_visit(*ta, is_custom, out, walk);
             }
         }
         if cur.flags().intersects(TypeFlags::UnionOrIntersection) {
+            let enum_union = cur.symbol().is_some_and(|s| s.flags().intersects(SymbolFlags::RegularEnum.union(SymbolFlags::ConstEnum)));
             for m in cur.types() {
-                self.resolve_type_imports_visit(*m, is_custom, out, active);
+                let mid = &**m as *const Type as usize;
+                if enum_union {
+                    walk.via_enum.push(mid);
+                }
+                self.resolve_type_imports_visit(*m, is_custom, out, walk);
+                if enum_union {
+                    walk.via_enum.retain(|x| *x != mid);
+                }
             }
         }
         if cur.flags().intersects(TypeFlags::Object) && cur.object_flags().intersects(ObjectFlags::Reference) {
             for ta in self.checker.get_type_arguments_exported(cur) {
-                self.resolve_type_imports_visit(*ta, is_custom, out, active);
+                self.resolve_type_imports_visit(*ta, is_custom, out, walk);
             }
         }
     }
 
-    fn resolve_type_imports_visit(&mut self, cur: P<Type>, is_custom: bool, out: &mut Vec<String>, active: &mut Vec<usize>) {
+    fn resolve_type_imports_visit(&mut self, cur: P<Type>, is_custom: bool, out: &mut Vec<String>, walk: &mut Walk) {
         // A type that contains itself (`type Tree = { children: Tree[] }`) is on
         // the path while its own members are walked: visiting it again would
         // never end.
         let id = &*cur as *const Type as usize;
-        if active.contains(&id) {
+        if walk.active.contains(&id) {
             return;
         }
-        active.push(id);
-        self.resolve_type_imports_members(cur, is_custom, out, active);
-        active.pop();
+        walk.active.push(id);
+        self.resolve_type_imports_members(cur, is_custom, out, walk);
+        walk.active.pop();
     }
 
-    fn resolve_type_imports_members(&mut self, cur: P<Type>, is_custom: bool, out: &mut Vec<String>, active: &mut Vec<usize>) {
+    fn resolve_type_imports_members(&mut self, cur: P<Type>, is_custom: bool, out: &mut Vec<String>, walk: &mut Walk) {
         let mut sym: Option<P<Symbol>> = cur.alias().and_then(|a| a.symbol());
         if sym.is_none() {
             sym = cur.symbol();
@@ -93,30 +167,24 @@ impl Context<'_> {
             let sym = sym.unwrap();
             let path = file_name_of(decl);
             let name = tsutil::symbol_name(sym);
-            if !tsutil::is_lib_file(path)
-                && sym.name() != INTERNAL_SYMBOL_NAME_TYPE
-                && !tsutil::is_primitive(cur)
-                && decl.kind() != Kind::EnumMember
-            {
-                let tm = self.types_map();
-                let mut unique = tm.exists(&name, path).map(str::to_string).unwrap_or_default();
-                if unique.is_empty() {
-                    if is_custom {
-                        unique = tm.add_unique_type(&name, path);
-                    } else {
-                        tm.add_type(&name, path);
-                        unique = name;
+            if !tsutil::is_lib_file(path) && sym.name() != INTERNAL_SYMBOL_NAME_TYPE && !tsutil::is_primitive(cur) {
+                if decl.kind() != Kind::EnumMember {
+                    self.record_type(&name, path, is_custom, out);
+                } else if let Some(enum_decl) = decl.parent().filter(|_| !walk.via_enum.contains(&(&*cur as *const Type as usize))) {
+                    // `Color.Red` on its own (a member's type is written
+                    // `Color.Red`): the schema program needs `Color` imported.
+                    if let Some(enum_name) = enum_decl.name() {
+                        self.record_type(enum_name.text(), path, is_custom, out);
                     }
                 }
-                out.push(unique);
             }
         }
         // TS walks the nested types twice for a custom alias (once in its
         // isCustom branch, once unconditionally), so references can repeat.
         if is_custom {
-            self.visit_nested(cur, is_custom, out, active);
+            self.visit_nested(cur, is_custom, out, walk);
         }
-        self.visit_nested(cur, is_custom, out, active);
+        self.visit_nested(cur, is_custom, out, walk);
         if cur.flags().intersects(TypeFlags::Object) {
             let ts = cur.symbol();
             // An anonymous object is walked into: `__type` is a type literal,
@@ -127,8 +195,11 @@ impl Context<'_> {
             if ts.is_none() || ts.is_some_and(|s| s.name() == INTERNAL_SYMBOL_NAME_TYPE || s.name() == INTERNAL_SYMBOL_NAME_OBJECT) {
                 for prop in self.checker.get_properties_of_type_exported(cur) {
                     if let Some(vd) = prop.value_declaration() {
+                        let mut scanned = std::mem::take(&mut walk.scanned);
+                        self.scan_written_keyof(vd, is_custom, out, &mut scanned);
+                        walk.scanned = scanned;
                         if let Some(pt) = self.checker.get_type_of_symbol_at_location(*prop, Some(vd)) {
-                            self.resolve_type_imports_visit(pt, is_custom, out, active);
+                            self.resolve_type_imports_visit(pt, is_custom, out, walk);
                         }
                     }
                 }
@@ -139,7 +210,7 @@ impl Context<'_> {
     /// `resolveTypeImports`.
     pub fn resolve_type_imports(&mut self, t: P<Type>, is_custom: bool) -> Vec<String> {
         let mut out = Vec::new();
-        self.resolve_type_imports_visit(t, is_custom, &mut out, &mut Vec::new());
+        self.resolve_type_imports_visit(t, is_custom, &mut out, &mut Walk::default());
         out
     }
 

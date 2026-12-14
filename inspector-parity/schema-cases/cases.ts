@@ -397,7 +397,54 @@ export const f = pikkuFunc({
   },
 })
 `,
-  { expectDiagnostics: true }
+  { mustContain: ['"type":"array"', '"#/definitions/Out"'] }
+)
+
+c(
+  BUG,
+  'an inferred array of a named type that is not called Out',
+  `export type Row = { id: string }
+export const f = pikkuFunc({
+  func: async (_s, _d: { q: string }) => {
+    const rows: Row[] = []
+    return rows
+  },
+})
+`,
+  { mustContain: ['"type":"array"', '"#/definitions/Row"'] }
+)
+
+c(
+  BUG,
+  'an inferred array of a type named In, Name or Key',
+  `export type In = { id: string }
+export type Name = { first: string }
+export type Key = { k: string }
+export const f = pikkuFunc({
+  func: async (_s, _d: { q: string }) => {
+    const rows: In[] = []
+    return rows
+  },
+})
+export const g = pikkuFunc({
+  func: async (_s, _d: { q: string }) => {
+    const rows: Name[] = []
+    return { rows, keys: [] as Key[] }
+  },
+})
+`,
+  { mustContain: ['"#/definitions/In"', '"#/definitions/Name"', '"#/definitions/Key"'] }
+)
+
+c(
+  BUG,
+  'a ternary whose branches differ only by key (the other branch is key?: undefined)',
+  `export const f = pikkuFunc({
+  func: async (_s, d: { q: boolean }) =>
+    d.q ? { kind: 'a' as const, a: 1 } : { kind: 'b' as const, b: 'x' },
+})
+`,
+  { mustContain: ['"kind"'] }
 )
 
 c(
@@ -424,7 +471,7 @@ export const f = pikkuFunc({
   },
 })
 `,
-  { expectDiagnostics: true }
+  { mustContain: ['"#/definitions/N"', '"const":false'] }
 )
 
 c(
@@ -737,7 +784,18 @@ c(
   `export enum Color { Red = 'red', Green = 'green' }
 export const f = pikkuFunc<{ c: Color.Red }, { c: Color.Green }>({ func: async () => ({ c: Color.Green }) })
 `,
-  { expectDiagnostics: true }
+  { mustContain: ['"const":"red"', '"const":"green"'] }
+)
+
+c(
+  UNI,
+  'two members of an enum, not the whole enum',
+  `export enum Color { Red = 'red', Green = 'green', Blue = 'blue' }
+export const f = pikkuFunc<{ c: Color.Red | Color.Green }, { list: Color.Blue[] }>({
+  func: async () => ({ list: [] }),
+})
+`,
+  { mustContain: ['"red"', '"green"', '"blue"'] }
 )
 
 c(
@@ -893,7 +951,7 @@ export const f = pikkuFunc<{ q: string }, Getters<User>>({
   func: async () => ({ getId: 'a', getName: 'b' }),
 })
 `,
-  { expectDiagnostics: true }
+  { mustContain: ['"getId"', '"getName"'] }
 )
 
 c(
@@ -915,7 +973,7 @@ export const f = pikkuFunc<{ key: keyof User; age: User['age']; tag: User['tags'
   func: async () => ({ k: 'id' }),
 })
 `,
-  { expectDiagnostics: true }
+  { mustContain: ['"enum":["id","age","tags"]'] }
 )
 
 c(

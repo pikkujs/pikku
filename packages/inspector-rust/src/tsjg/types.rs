@@ -751,7 +751,13 @@ fn process(unions: &[Vec<Ty>], i: usize, current: &[Ty], result: &mut Vec<Ty>) {
         if has_undefined {
             result.push(new(TypeKind::Undefined));
         } else if primitives.len() == 1 {
-            result.push(primitives[0].clone());
+            // `"id" & string` is `"id"`: a literal is narrower than the
+            // primitive it belongs to (`Capitalize<K & string>` in a mapped
+            // type's `as` clause is this with K bound to a key).
+            match literal_of_primitive(&combination, primitives[0]) {
+                Some(lit) => result.push(lit),
+                None => result.push(primitives[0].clone()),
+            }
         } else if primitives.len() > 1 {
             // conflicting primitives -> drop the combination
         } else if combination.len() == 1 {
@@ -760,6 +766,24 @@ fn process(unions: &[Vec<Ty>], i: usize, current: &[Ty], result: &mut Vec<Ty>) {
             result.push(new_intersection_type(combination));
         }
     }
+}
+
+/// The literal of a two-member combination `literal & primitive` when the
+/// literal is a value of that primitive.
+fn literal_of_primitive(combination: &[Ty], primitive: &Ty) -> Option<Ty> {
+    if combination.len() != 2 {
+        return None;
+    }
+    combination.iter().find_map(|t| {
+        let TypeKind::Literal(lit) = &**t else { return None };
+        let fits = match (&lit.value, &**primitive) {
+            (Value::String(_), TypeKind::String { .. }) => true,
+            (Value::Number(_), TypeKind::Number) => true,
+            (Value::Bool(_), TypeKind::Boolean) => true,
+            _ => false,
+        };
+        fits.then(|| t.clone())
+    })
 }
 
 /// The literal keys of a type (src/Utils/typeKeys.ts); each is a Literal type.

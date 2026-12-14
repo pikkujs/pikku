@@ -26,6 +26,21 @@ fn is_classification_tag(s: &str) -> bool {
     matches!(s, "Private" | "Pii" | "Secret")
 }
 
+/// A type whose text names a placeholder generic (`Name`, `In`, `Out`, `Key`)
+/// inside brackets: the type parameter of a generic that was never given an
+/// argument, which the schema program cannot resolve. A project type that
+/// happens to carry one of those names (an `Out[]` of a declared `Out`) is not
+/// a placeholder, and skipping it dropped the schema without a diagnostic, so a
+/// word counts only when the typesMap has no declaration under that name.
+fn has_undefined_generic(tm: &TypesMap, ty: &str) -> bool {
+    if !bracketed().is_match(ty) {
+        return false;
+    }
+    undefined_generic().find_iter(ty).any(|m| {
+        !tm.get_type_meta(m.as_str()).is_ok_and(|meta| meta.path.as_deref().is_some_and(|p| !p.is_empty()))
+    })
+}
+
 /// sanitizeTypeName. The TS regex has no u flag, so a character outside the
 /// BMP is two code units and becomes two underscores.
 pub fn sanitize_type_name(name: &str) -> String {
@@ -114,7 +129,7 @@ pub fn generate_custom_types(tm: &TypesMap) -> (String, Vec<String>) {
     let mut decls: Vec<String> = Vec::new();
     for original_name in &names {
         let ct = tm.custom_type(original_name).expect("key from custom_type_keys");
-        if undefined_generic().is_match(&ct.ty) && bracketed().is_match(&ct.ty) {
+        if has_undefined_generic(tm, &ct.ty) {
             continue;
         }
         let name = sanitize_type_name(original_name);

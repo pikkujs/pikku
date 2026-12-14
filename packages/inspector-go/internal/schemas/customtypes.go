@@ -23,6 +23,26 @@ var (
 	classificationTag = map[string]bool{"Private": true, "Pii": true, "Secret": true}
 )
 
+// hasUndefinedGeneric reports a type whose text names a placeholder generic
+// (`Name`, `In`, `Out`, `Key`) inside brackets: the type parameter of a
+// generic that was never given an argument, which the schema program cannot
+// resolve. A project type that happens to carry one of those names (an `Out[]`
+// of a declared `Out`) is not a placeholder, and skipping it dropped the
+// schema without a diagnostic, so a word counts only when the typesMap has no
+// declaration under that name.
+func hasUndefinedGeneric(tm *typesmap.TypesMap, typ string) bool {
+	if !bracketed.MatchString(typ) {
+		return false
+	}
+	for _, word := range undefinedGeneric.FindAllString(typ, -1) {
+		meta, err := tm.GetTypeMeta(word)
+		if err != nil || meta.Path == nil || *meta.Path == "" {
+			return true
+		}
+	}
+	return false
+}
+
 // SanitizeTypeName is sanitizeTypeName. The TS regex has no u flag, so a
 // character outside the BMP is two code units and becomes two underscores.
 func SanitizeTypeName(name string) string {
@@ -130,7 +150,7 @@ func GenerateCustomTypes(tm *typesmap.TypesMap) (string, []string) {
 	var decls []string
 	for _, originalName := range names {
 		ct, _ := tm.CustomType(originalName)
-		if undefinedGeneric.MatchString(ct.Type) && bracketed.MatchString(ct.Type) {
+		if hasUndefinedGeneric(tm, ct.Type) {
 			continue
 		}
 		name := SanitizeTypeName(originalName)

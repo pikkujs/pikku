@@ -45,6 +45,24 @@ func (s *Context) resolveTypeImports(t *checker.Type, isCustom bool) []string {
 	// A type that contains itself (`type Tree = { children: Tree[] }`) is on the
 	// path while its own members are walked: visiting it again would never end.
 	active := map[*checker.Type]bool{}
+	// record adds a declared type to the typesMap and the references.
+	record := func(name, path string) {
+		unique := tm.Exists(name, path)
+		if unique == "" {
+			if isCustom {
+				unique = tm.AddUniqueType(name, path)
+			} else {
+				tm.AddType(name, path)
+				unique = name
+			}
+		}
+		out = append(out, unique)
+	}
+	// viaEnum holds the members of an enum's own union while they are walked:
+	// the enum is recorded for the union, so its members add nothing.
+	viaEnum := map[*checker.Type]bool{}
+	// scanned holds the property declarations whose written type was read.
+	scanned := map[*ast.Node]bool{}
 	visitNested := func(cur *checker.Type) {
 		if a := cur.Alias(); a != nil {
 			for _, ta := range a.TypeArguments() {
@@ -52,8 +70,13 @@ func (s *Context) resolveTypeImports(t *checker.Type, isCustom bool) []string {
 			}
 		}
 		if cur.Flags()&checker.TypeFlagsUnionOrIntersection != 0 {
+			enumUnion := cur.Symbol() != nil && cur.Symbol().Flags&ast.SymbolFlagsEnum != 0
 			for _, m := range cur.Types() {
+				if enumUnion {
+					viaEnum[m] = true
+				}
 				visit(m)
+				delete(viaEnum, m)
 			}
 		}
 		if cur.Flags()&checker.TypeFlagsObject != 0 && cur.ObjectFlags()&checker.ObjectFlagsReference != 0 {
@@ -78,17 +101,14 @@ func (s *Context) resolveTypeImports(t *checker.Type, isCustom bool) []string {
 		if decl := tsutil.FirstDecl(sym); decl != nil {
 			path := ast.GetSourceFileOfNode(decl).FileName()
 			name := tsutil.SymbolName(sym)
-			if !tsutil.IsLibFile(path) && sym.Name != ast.InternalSymbolNameType && !tsutil.IsPrimitive(cur) && decl.Kind != ast.KindEnumMember {
-				unique := tm.Exists(name, path)
-				if unique == "" {
-					if isCustom {
-						unique = tm.AddUniqueType(name, path)
-					} else {
-						tm.AddType(name, path)
-						unique = name
-					}
+			if !tsutil.IsLibFile(path) && sym.Name != ast.InternalSymbolNameType && !tsutil.IsPrimitive(cur) {
+				if decl.Kind != ast.KindEnumMember {
+					record(name, path)
+				} else if enumDecl := decl.Parent; !viaEnum[cur] && enumDecl != nil && enumDecl.Name() != nil {
+					// `Color.Red` on its own (a member's type is written
+					// `Color.Red`): the schema program needs `Color` imported.
+					record(enumDecl.Name().Text(), path)
 				}
-				out = append(out, unique)
 			}
 		}
 		// TS walks the nested types twice for a custom alias (once in its
@@ -107,6 +127,7 @@ func (s *Context) resolveTypeImports(t *checker.Type, isCustom bool) []string {
 			if ts == nil || ts.Name == ast.InternalSymbolNameType || ts.Name == ast.InternalSymbolNameObject {
 				for _, prop := range s.Checker.GetPropertiesOfType(cur) {
 					if prop.ValueDeclaration != nil {
+						s.scanWrittenKeyof(prop.ValueDeclaration, scanned, record)
 						if pt := s.Checker.GetTypeOfSymbolAtLocation(prop, prop.ValueDeclaration); pt != nil {
 							visit(pt)
 						}
@@ -227,4 +248,34 @@ func (s *Context) resolveTypeName(t *checker.Type, funcName, direction string) s
 	alias := tsutil.FuncIdToTypeName(funcName) + direction
 	s.TypesMap().AddCustomType(alias, str, nil)
 	return alias
+}
+
+// scanWrittenKeyof records the type a property's written annotation takes a
+// `keyof` of. `{ key: keyof User }` has the type "id" | "age", which no longer
+// names User, yet the type text the schema program reads still says
+// `keyof User`, so User has to be imported. A type literal inside the
+// annotation is left to the walk of its own properties.
+func (s *Context) scanWrittenKeyof(decl *ast.Node, scanned map[*ast.Node]bool, record func(name, path string)) {
+	if scanned[decl] || decl.Type() == nil {
+		return
+	}
+	scanned[decl] = true
+	var scan func(n *ast.Node)
+	scan = func(n *ast.Node) {
+		if n.Kind == ast.KindTypeLiteral {
+			return
+		}
+		if n.Kind == ast.KindTypeOperator && n.AsTypeOperatorNode().Operator == ast.KindKeyOfKeyword {
+			if operand := n.AsTypeOperatorNode().Type; operand != nil && operand.Kind == ast.KindTypeReference {
+				sym := s.resolveAlias(s.Checker.GetSymbolAtLocation(operand.AsTypeReferenceNode().TypeName))
+				if target := tsutil.FirstDecl(sym); target != nil {
+					if path := ast.GetSourceFileOfNode(target).FileName(); !tsutil.IsLibFile(path) {
+						record(tsutil.SymbolName(sym), path)
+					}
+				}
+			}
+		}
+		n.ForEachChild(func(c *ast.Node) bool { scan(c); return false })
+	}
+	scan(decl.Type())
 }

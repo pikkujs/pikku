@@ -85,7 +85,25 @@ func FindSchemaHoles(schema state.Raw) []Hole {
 			}
 		}
 		if props, ok := n["properties"].(map[string]any); ok {
+			required := map[string]bool{}
+			if list, ok := n["required"].([]any); ok {
+				for _, r := range list {
+					if name, ok := r.(string); ok {
+						required[name] = true
+					}
+				}
+			}
 			for _, name := range sortedKeys(props) {
+				// An optional property that admits nothing is one that must be
+				// absent: `reason?: undefined`, which TypeScript adds to each
+				// member of a union of object literals (`cond ? { a } : { b }`
+				// is `{ a; b?: undefined } | { b; a?: undefined }`). That is the
+				// type saying what it means, not a type the generator lost.
+				if child, ok := props[name].(map[string]any); ok && !required[name] {
+					if not, ok := child["not"].(map[string]any); ok && len(not) == 0 && len(child) == 1 {
+						continue
+					}
+				}
 				visit(props[name], path+"."+name, refs)
 			}
 		}
