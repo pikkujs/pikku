@@ -53,25 +53,38 @@ impl Context<'_> {
         t
     }
 
-    fn visit_nested(&mut self, cur: P<Type>, is_custom: bool, out: &mut Vec<String>) {
+    fn visit_nested(&mut self, cur: P<Type>, is_custom: bool, out: &mut Vec<String>, active: &mut Vec<usize>) {
         if let Some(a) = cur.alias() {
             for ta in a.type_arguments() {
-                self.resolve_type_imports_visit(*ta, is_custom, out);
+                self.resolve_type_imports_visit(*ta, is_custom, out, active);
             }
         }
         if cur.flags().intersects(TypeFlags::UnionOrIntersection) {
             for m in cur.types() {
-                self.resolve_type_imports_visit(*m, is_custom, out);
+                self.resolve_type_imports_visit(*m, is_custom, out, active);
             }
         }
         if cur.flags().intersects(TypeFlags::Object) && cur.object_flags().intersects(ObjectFlags::Reference) {
             for ta in self.checker.get_type_arguments_exported(cur) {
-                self.resolve_type_imports_visit(*ta, is_custom, out);
+                self.resolve_type_imports_visit(*ta, is_custom, out, active);
             }
         }
     }
 
-    fn resolve_type_imports_visit(&mut self, cur: P<Type>, is_custom: bool, out: &mut Vec<String>) {
+    fn resolve_type_imports_visit(&mut self, cur: P<Type>, is_custom: bool, out: &mut Vec<String>, active: &mut Vec<usize>) {
+        // A type that contains itself (`type Tree = { children: Tree[] }`) is on
+        // the path while its own members are walked: visiting it again would
+        // never end.
+        let id = &*cur as *const Type as usize;
+        if active.contains(&id) {
+            return;
+        }
+        active.push(id);
+        self.resolve_type_imports_members(cur, is_custom, out, active);
+        active.pop();
+    }
+
+    fn resolve_type_imports_members(&mut self, cur: P<Type>, is_custom: bool, out: &mut Vec<String>, active: &mut Vec<usize>) {
         let mut sym: Option<P<Symbol>> = cur.alias().and_then(|a| a.symbol());
         if sym.is_none() {
             sym = cur.symbol();
@@ -101,9 +114,9 @@ impl Context<'_> {
         // TS walks the nested types twice for a custom alias (once in its
         // isCustom branch, once unconditionally), so references can repeat.
         if is_custom {
-            self.visit_nested(cur, is_custom, out);
+            self.visit_nested(cur, is_custom, out, active);
         }
-        self.visit_nested(cur, is_custom, out);
+        self.visit_nested(cur, is_custom, out, active);
         if cur.flags().intersects(TypeFlags::Object) {
             let ts = cur.symbol();
             // An anonymous object is walked into: `__type` is a type literal,
@@ -115,7 +128,7 @@ impl Context<'_> {
                 for prop in self.checker.get_properties_of_type_exported(cur) {
                     if let Some(vd) = prop.value_declaration() {
                         if let Some(pt) = self.checker.get_type_of_symbol_at_location(*prop, Some(vd)) {
-                            self.resolve_type_imports_visit(pt, is_custom, out);
+                            self.resolve_type_imports_visit(pt, is_custom, out, active);
                         }
                     }
                 }
@@ -126,7 +139,7 @@ impl Context<'_> {
     /// `resolveTypeImports`.
     pub fn resolve_type_imports(&mut self, t: P<Type>, is_custom: bool) -> Vec<String> {
         let mut out = Vec::new();
-        self.resolve_type_imports_visit(t, is_custom, &mut out);
+        self.resolve_type_imports_visit(t, is_custom, &mut out, &mut Vec::new());
         out
     }
 

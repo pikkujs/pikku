@@ -42,6 +42,9 @@ func (s *Context) resolveTypeImports(t *checker.Type, isCustom bool) []string {
 	tm := s.TypesMap()
 	var out []string
 	var visit func(cur *checker.Type)
+	// A type that contains itself (`type Tree = { children: Tree[] }`) is on the
+	// path while its own members are walked: visiting it again would never end.
+	active := map[*checker.Type]bool{}
 	visitNested := func(cur *checker.Type) {
 		if a := cur.Alias(); a != nil {
 			for _, ta := range a.TypeArguments() {
@@ -60,6 +63,11 @@ func (s *Context) resolveTypeImports(t *checker.Type, isCustom bool) []string {
 		}
 	}
 	visit = func(cur *checker.Type) {
+		if active[cur] {
+			return
+		}
+		active[cur] = true
+		defer delete(active, cur)
 		var sym *ast.Symbol
 		if a := cur.Alias(); a != nil {
 			sym = a.Symbol()

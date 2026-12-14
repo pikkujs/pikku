@@ -50,3 +50,21 @@ pub fn catch<T>(f: impl FnOnce() -> T) -> Result<T, String> {
         },
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_failure_is_its_message() {
+        assert_eq!(catch(|| -> u8 { fail("unknown node <nil>") }), Err("unknown node <nil>".to_string()));
+    }
+
+    #[test]
+    fn any_other_panic_is_an_internal_error_not_an_abort() {
+        let got = catch(|| -> u8 { panic!("index out of bounds") });
+        assert_eq!(got, Err("internal error: index out of bounds".to_string()));
+        let got = catch(|| -> u8 { Option::<u8>::None.expect("a node") });
+        assert_eq!(got, Err("internal error: a node".to_string()));
+    }
+}
