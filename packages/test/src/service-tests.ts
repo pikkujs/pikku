@@ -21,6 +21,7 @@ import type {
 } from './service-tests/key-store-tests.js'
 import type { CacheServiceTestOptions } from './service-tests/cache-service-tests.js'
 import type { WorkflowFencingHarness } from './service-tests/workflow-fencing-tests.js'
+import type { WorkflowSummaryHarness } from './service-tests/workflow-summary-tests.js'
 
 /**
  * Input to {@link defineServiceTests}: a backend `name` for the suite titles and a
@@ -33,6 +34,8 @@ export interface ServiceTestConfig {
     eventHubStore?: () => Promise<EventHubStore<Record<string, any>>>
     workflowService?: () => Promise<PikkuWorkflowService>
     workflowRunService?: () => Promise<WorkflowRunService>
+    /** A workflow service and the run service over the same store, for the summary, clear and storage counters. */
+    workflowSummary?: () => Promise<WorkflowSummaryHarness>
     deploymentService?: () => Promise<
       DeploymentService & { stop(): Promise<void> }
     >
@@ -70,6 +73,7 @@ import { defineChannelStoreTests } from './service-tests/channel-store-tests.js'
 import { defineEventHubStoreTests } from './service-tests/event-hub-store-tests.js'
 import { defineWorkflowServiceTests } from './service-tests/workflow-service-tests.js'
 import { defineWorkflowRunServiceTests } from './service-tests/workflow-run-service-tests.js'
+import { defineWorkflowSummaryTests } from './service-tests/workflow-summary-tests.js'
 import { defineAiStorageServiceTests } from './service-tests/agent-storage-service-tests.js'
 import { defineDeploymentServiceTests } from './service-tests/deployment-service-tests.js'
 import { defineSecretServiceTests } from './service-tests/secret-service-tests.js'
@@ -123,6 +127,9 @@ export function defineServiceTests(config: ServiceTestConfig): void {
   }
   if (services.workflowRunService) {
     defineWorkflowRunServiceTests(name, services.workflowRunService)
+  }
+  if (services.workflowSummary) {
+    defineWorkflowSummaryTests(name, services.workflowSummary)
   }
   if (services.agentStorageService) {
     defineAiStorageServiceTests(name, services.agentStorageService)

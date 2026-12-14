@@ -568,6 +568,7 @@ describe('requiredPikkuSchemas', () => {
       'secret',
       'deployment',
       'workflow',
+      'workflow-storage',
       'lease',
     ])
   })

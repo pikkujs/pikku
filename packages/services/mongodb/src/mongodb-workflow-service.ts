@@ -18,6 +18,10 @@ import type {
 } from '@pikku/core/workflow'
 import type { Db, Collection } from 'mongodb'
 import { MongoDBWorkflowRunService } from './mongodb-workflow-run-service.js'
+import {
+  MongoDBWorkflowStorage,
+  jsonBytes,
+} from './mongodb-workflow-storage.js'
 
 interface WorkflowRunDoc {
   _id: string
@@ -32,6 +36,8 @@ interface WorkflowRunDoc {
   deterministic?: boolean
   plannedSteps?: WorkflowPlannedStep[]
   wire: any | null
+  /** What the run and its steps store, counted as they are written. */
+  storedBytes?: number
   createdAt: Date
   updatedAt: Date
 }
@@ -100,10 +106,12 @@ export class MongoDBWorkflowService extends PikkuWorkflowService {
   private steps: Collection<WorkflowStepDoc>
   private stepHistory: Collection<WorkflowStepHistoryDoc>
   private versions: Collection<WorkflowVersionDoc>
+  private storage: MongoDBWorkflowStorage
 
   constructor(db: Db, options: WorkflowServiceOptions) {
     super(options)
     this.runService = new MongoDBWorkflowRunService(db)
+    this.storage = new MongoDBWorkflowStorage(db)
     this.runs = db.collection<WorkflowRunDoc>('workflow_runs')
     this.steps = db.collection<WorkflowStepDoc>('workflow_step')
     this.stepHistory = db.collection<WorkflowStepHistoryDoc>(
@@ -118,6 +126,8 @@ export class MongoDBWorkflowService extends PikkuWorkflowService {
     await this.runs.createIndex({ workflow: 1 })
     await this.runs.createIndex({ status: 1 })
     await this.runs.createIndex({ createdAt: -1 })
+    await this.runs.createIndex({ workflow: 1, createdAt: -1 })
+    await this.runs.createIndex({ status: 1, createdAt: -1 })
 
     await this.steps.createIndex(
       { workflowRunId: 1, stepName: 1 },
@@ -150,6 +160,7 @@ export class MongoDBWorkflowService extends PikkuWorkflowService {
   ): Promise<string> {
     const id = options?.runId ?? crypto.randomUUID()
     const now = new Date()
+    const inputBytes = jsonBytes(input)
 
     await this.runs.insertOne({
       _id: id,
@@ -164,11 +175,31 @@ export class MongoDBWorkflowService extends PikkuWorkflowService {
       deterministic: options?.deterministic ?? false,
       plannedSteps: options?.plannedSteps ?? [],
       wire,
+      storedBytes: inputBytes,
       createdAt: now,
       updatedAt: now,
     })
+    await this.countStorage(() =>
+      this.storage.add(workflowName, {
+        bytes: inputBytes,
+        runs: 1,
+        written: inputBytes,
+      })
+    )
 
     return id
+  }
+
+  /**
+   * Storage counters are a reading aid: a write to them that fails is
+   * dropped rather than failing the run it was counting.
+   */
+  private async countStorage(write: () => Promise<void>): Promise<void> {
+    try {
+      await write()
+    } catch {
+      // A missed count is corrected by `recountStorage`.
+    }
   }
 
   async getRun(id: string): Promise<WorkflowRun | null> {
@@ -191,6 +222,9 @@ export class MongoDBWorkflowService extends PikkuWorkflowService {
           updatedAt: new Date(),
         },
       }
+    )
+    await this.countStorage(() =>
+      this.storage.addToRun(id, jsonBytes(output) + jsonBytes(error))
     )
   }
 
@@ -224,6 +258,7 @@ export class MongoDBWorkflowService extends PikkuWorkflowService {
     })
 
     await this.insertHistoryRecord(stepId, 1, 'pending')
+    await this.countStorage(() => this.storage.addToRun(runId, jsonBytes(data)))
 
     return {
       stepId,
@@ -422,6 +457,10 @@ export class MongoDBWorkflowService extends PikkuWorkflowService {
       attempt
     )
     await this.writeLatestHistory(stepId, 'succeeded', { result }, attempt)
+    // Stored twice: on the step and on its history attempt.
+    await this.countStorage(() =>
+      this.storage.addToStep(stepId, 2 * jsonBytes(result))
+    )
   }
 
   protected async setStepErrorImpl(
@@ -448,6 +487,9 @@ export class MongoDBWorkflowService extends PikkuWorkflowService {
       'failed',
       { error: serializedError },
       attempt
+    )
+    await this.countStorage(() =>
+      this.storage.addToStep(stepId, 2 * jsonBytes(serializedError))
     )
   }
 
