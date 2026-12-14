@@ -1,13 +1,37 @@
-import type { PikkuSchema } from './pikku-schema.types.js'
+import { PostgresAdapter, sql } from 'kysely'
+import {
+  rawStatement,
+  type PikkuSchema,
+  type SchemaStatementFactory,
+} from './pikku-schema.types.js'
+
+/**
+ * The index a listing sorted by duration reads: `updated_at - created_at`,
+ * spelled per engine exactly as `workflowRunDuration` spells it in queries.
+ */
+const durationIndex: SchemaStatementFactory = (db, types, ctx) => {
+  const expression = ctx.mysql
+    ? sql`(timestampdiff(microsecond, created_at, updated_at))`
+    : db.getExecutor().adapter instanceof PostgresAdapter
+      ? sql`(updated_at - created_at)`
+      : sql`(julianday(updated_at) - julianday(created_at))`
+  return rawStatement(
+    ({ table }) =>
+      sql`CREATE INDEX idx_workflow_runs_workflow_duration ON ${table('workflow_runs')} (workflow, ${expression})`
+  )(db, types, ctx)
+}
 
 /**
  * Per-workflow, per-day storage counters, kept as runs are written and
- * deleted so a summary reads a handful of rows instead of measuring every run.
+ * deleted so a summary reads a handful of rows instead of measuring every run,
+ * and the indexes a paged run listing reads: by workflow and status, by last
+ * update, and by duration.
  *
  * A schema of its own rather than a fifth table in `workflow`: the workflow
  * services refuse to start without their schema, and a database migrated
  * before this table existed would stop booting. Here the services look for it
- * instead, and keep no counters until `pikku db migrate` has created it.
+ * instead, and keep no counters until `pikku db migrate` has created it; the
+ * listing works without the indexes, only slower.
  */
 export const workflowStorageSchema: PikkuSchema = {
   name: 'workflow-storage',
@@ -24,4 +48,15 @@ export const workflowStorageSchema: PikkuSchema = {
       primaryKey: ['workflow', 'day'],
     },
   },
+  extraStatements: [
+    rawStatement(
+      ({ table }) =>
+        sql`CREATE INDEX idx_workflow_runs_workflow_status_created ON ${table('workflow_runs')} (workflow, status, created_at)`
+    ),
+    rawStatement(
+      ({ table }) =>
+        sql`CREATE INDEX idx_workflow_runs_workflow_updated ON ${table('workflow_runs')} (workflow, updated_at)`
+    ),
+    durationIndex,
+  ],
 }

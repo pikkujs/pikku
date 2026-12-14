@@ -15,6 +15,14 @@ import {
   storageDay,
   type WorkflowStorageBucket,
 } from './workflow-summary.js'
+import {
+  decodeRunCursor,
+  runPageOf,
+  runPageSize,
+  runPageSort,
+  runRow,
+  runStoppedAt,
+} from './workflow-run-page.js'
 import type { PikkuRPC } from '../rpc/rpc-types.js'
 import type { SerializedError } from '../../errors/serialized-error.js'
 import type {
@@ -30,6 +38,8 @@ import type {
   WorkflowVersionStatus,
   WorkflowStepOptions,
   WorkflowSummary,
+  WorkflowRunPage,
+  WorkflowRunPageOptions,
 } from './workflow.types.js'
 
 interface InternalStepData {
@@ -643,6 +653,78 @@ export class InMemoryWorkflowService
       storage: [...this.storageBuckets.values()],
       now,
     })
+  }
+
+  /** Nothing here is indexed: the page is sorted from the workflow's runs in memory. */
+  async listRunPage(options: WorkflowRunPageOptions): Promise<WorkflowRunPage> {
+    const sort = runPageSort(options.sort)
+    const cursor = decodeRunCursor(options.cursor, sort)
+    const pageSize = runPageSize(options.limit)
+    const statuses = options.statuses?.length
+      ? new Set<string>(options.statuses)
+      : undefined
+    const keyOf = (run: WorkflowRun): Array<string | number> => {
+      const created = run.createdAt.getTime()
+      const updated = run.updatedAt.getTime()
+      switch (sort.column) {
+        case 'updatedAt':
+          return [updated, run.id]
+        case 'status':
+          return [run.status, created, run.id]
+        case 'duration':
+          return [updated - created, run.id]
+        default:
+          return [created, run.id]
+      }
+    }
+    const compare = (
+      a: Array<string | number | null>,
+      b: Array<string | number | null>
+    ) => {
+      for (let i = 0; i < a.length; i++) {
+        const x = a[i]!
+        const y = b[i]!
+        if (x === y) continue
+        const order = x < y ? -1 : 1
+        return sort.direction === 'asc' ? order : -order
+      }
+      return 0
+    }
+
+    const matching = [...this.runs.values()].filter(
+      (run) =>
+        run.workflow === options.workflowName &&
+        (!statuses || statuses.has(run.status)) &&
+        (!options.since || run.createdAt >= options.since) &&
+        (!options.until || run.createdAt < options.until) &&
+        (!options.runId || run.id === options.runId)
+    )
+    const sorted = matching
+      .map((run) => ({ run, key: keyOf(run) }))
+      .sort((a, b) => compare(a.key, b.key))
+    const after = cursor
+      ? sorted.filter(({ key }) => compare(key, cursor.key) > 0)
+      : sorted
+    const now = new Date()
+    const { items, nextCursor } = runPageOf(
+      after.slice(0, pageSize + 1),
+      pageSize,
+      ({ key }) => ({ column: sort.column, direction: sort.direction, key })
+    )
+    return {
+      rows: items.map(({ run }) => {
+        const steps = [...this.steps]
+          .filter(([key]) => key.startsWith(`${run.id}:`))
+          .map(([key, step]) => ({
+            stepName: key.slice(run.id.length + 1),
+            status: step.status,
+            at: step.updatedAt.getTime(),
+          }))
+        return runRow(run, runStoppedAt(run.status, steps), now)
+      }),
+      nextCursor,
+      ...(cursor ? {} : { totalCount: matching.length }),
+    }
   }
 
   async clearRuns(options: {

@@ -6,6 +6,8 @@ import type {
   WorkflowRunService,
   WorkflowSlowRunning,
   WorkflowSummary,
+  WorkflowRunPage,
+  WorkflowRunPageOptions,
 } from '@pikku/core/workflow'
 import {
   SLOW_RUN_MEDIAN_SAMPLE,
@@ -15,6 +17,7 @@ import {
 } from '@pikku/core/workflow'
 import type { Db, Collection } from 'mongodb'
 import { MongoDBWorkflowStorage } from './mongodb-workflow-storage.js'
+import { listRunPage } from './mongodb-workflow-run-page.js'
 
 interface WorkflowRunDoc {
   _id: string
@@ -31,6 +34,8 @@ interface WorkflowRunDoc {
   wire: any | null
   /** What the run and its steps store, counted as they are written. */
   storedBytes?: number
+  /** `updatedAt - createdAt`, kept at each status change so a listing can sort by it. */
+  durationMs?: number
   createdAt: Date
   updatedAt: Date
 }
@@ -351,6 +356,15 @@ export class MongoDBWorkflowRunService implements WorkflowRunService {
       storage,
       now,
     })
+  }
+
+  /**
+   * Keyset paging on `{ workflow, status, createdAt }`, `{ workflow,
+   * createdAt }`, `{ workflow, updatedAt }` or `{ workflow, durationMs }`.
+   * `totalCount` is an index count, on the first page only.
+   */
+  async listRunPage(options: WorkflowRunPageOptions): Promise<WorkflowRunPage> {
+    return listRunPage(this.runs as any, this.steps as any, options)
   }
 
   async clearRuns(options: {
