@@ -31,6 +31,12 @@ export interface Case {
    * PKU463 by design (the schema program cannot import it).
    */
   local?: boolean
+  /**
+   * The case declares schemas with zod (`input: z.object(...)`, `output: ...`).
+   * The project gets the repo's zod in node_modules and a `pikkuFunc` that takes
+   * `input`/`output` zod schemas next to its inferred types.
+   */
+  zod?: boolean
   /** Both engines must agree on schema diagnostics, and there must be some (e.g. an unexported or default-exported contract type). */
   expectDiagnostics?: boolean
   /** Substrings the schemas JSON must contain, so two engines agreeing on nothing is not a pass. */
@@ -69,6 +75,20 @@ export const TSCONFIG = JSON.stringify(
   2
 )
 
+/** HELPER for a zod case: `pikkuFunc` also takes a zod `input` and `output`. */
+export const ZOD_HELPER = `import type { ZodType } from 'zod'
+
+export const pikkuFunc = <In = any, Out = any>(config: {
+  input?: ZodType<In>
+  output?: ZodType<Out>
+  func: (services: any, data: In) => Promise<Out>
+}) => config
+
+export const pikkuWebhookReceive = <Out>(config: {
+  func: (services: any, data: any) => Promise<Out>
+}) => config
+`
+
 const IMPORT = "import { pikkuFunc, pikkuWebhookReceive } from './helper.js'\n"
 
 export const cases: Case[] = []
@@ -90,7 +110,7 @@ const c = (
     name,
     files: {
       ...extra,
-      'src/helper.ts': HELPER,
+      'src/helper.ts': options.zod ? ZOD_HELPER : HELPER,
       'src/main.ts': IMPORT + source,
     },
     ...rest,
@@ -433,7 +453,13 @@ export const g = pikkuFunc({
   },
 })
 `,
-  { mustContain: ['"#/definitions/In"', '"#/definitions/Name"', '"#/definitions/Key"'] }
+  {
+    mustContain: [
+      '"#/definitions/In"',
+      '"#/definitions/Name"',
+      '"#/definitions/Key"',
+    ],
+  }
 )
 
 c(
@@ -1527,4 +1553,147 @@ c(
 export const f = pikkuFunc<X, { x: X }>({ func: async (_s, d) => ({ x: d }) })
 `,
   { schemaConfig: { schema: { additionalProperties: true } } }
+)
+
+// ---------------------------------------------------------------------------
+// 8. Schemas declared with zod, on their own and next to inferred ones. Zod
+//    schemas are runtime values, so each engine hands them to its converter
+//    (QuickJS, falling back to Node); the TypeScript-typed side goes through
+//    the schema generator. A function mixes the two when one of its input and
+//    output is a zod schema and the other is inferred.
+// ---------------------------------------------------------------------------
+
+const ZOD = 'zod'
+const ZIMPORT = "import { z } from 'zod'\n"
+
+c(
+  ZOD,
+  'zod output, inferred input',
+  ZIMPORT +
+    `export const Out = z.object({ id: z.string(), count: z.number().int(), tags: z.array(z.string()) })
+export const f = pikkuFunc({
+  output: Out,
+  func: async (_s, d: { q: string }) => ({ id: d.q, count: 1, tags: [] }),
+})
+`,
+  { zod: true, local: true, mustContain: ['"count"', '"integer"'] }
+)
+
+c(
+  ZOD,
+  'zod input, inferred output',
+  ZIMPORT +
+    `export const In = z.object({ id: z.string(), limit: z.number().optional() })
+export const f = pikkuFunc({
+  input: In,
+  func: async (_s, d) => ({ ok: true as const, id: d.id }),
+})
+`,
+  { zod: true, local: true, mustContain: ['"limit"', '"const":true'] }
+)
+
+c(
+  ZOD,
+  'zod input and zod output',
+  ZIMPORT +
+    `export const In = z.object({ id: z.string() })
+export const Out = z.object({ id: z.string(), role: z.enum(['admin', 'user']), note: z.string().nullable() })
+export const f = pikkuFunc({
+  input: In,
+  output: Out,
+  func: async (_s, d) => ({ id: d.id, role: 'user' as const, note: null }),
+})
+`,
+  { zod: true, local: true, mustContain: ['"admin"', '"user"'] }
+)
+
+c(
+  ZOD,
+  'zod output next to an inferred output holding a named type, in two functions',
+  ZIMPORT +
+    `type Row = { id: string }
+export const Zoned = z.object({ rows: z.array(z.object({ id: z.string() })) })
+export const zoned = pikkuFunc({
+  output: Zoned,
+  func: async (_s, _d: { q: string }) => ({ rows: [] }),
+})
+export const inferred = pikkuFunc({
+  func: async (_s, _d: { q: string }) => {
+    const row: Row = { id: 'a' }
+    return { rows: [row] }
+  },
+})
+`,
+  {
+    zod: true,
+    mustContain: ['"ZonedOutput"', '"InferredOutput"', '"#/definitions/Row"'],
+  }
+)
+
+c(
+  ZOD,
+  'zod input with an inferred ternary output (the PKU492 shape)',
+  ZIMPORT +
+    `export const In = z.object({ ok: z.boolean() })
+export const f = pikkuFunc({
+  input: In,
+  func: async (_s, d) =>
+    d.ok ? { ok: true as const, n: 1 } : { ok: false as const, reason: 'no' },
+})
+`,
+  { zod: true, local: true, mustContain: ['"reason"'] }
+)
+
+c(
+  ZOD,
+  'zod input with an inferred array output of a named type',
+  ZIMPORT +
+    `export type Item = { id: string }
+export const In = z.object({ q: z.string() })
+export const f = pikkuFunc({
+  input: In,
+  func: async (_s, _d) => {
+    const items: Item[] = []
+    return items
+  },
+})
+`,
+  {
+    zod: true,
+    local: true,
+    mustContain: ['"type":"array"', '"#/definitions/Item"'],
+  }
+)
+
+c(
+  ZOD,
+  'zod output with unions, records and a default',
+  ZIMPORT +
+    `export const Out = z.object({
+  v: z.union([z.string(), z.number()]),
+  meta: z.record(z.string(), z.boolean()),
+  size: z.number().default(1),
+})
+export const f = pikkuFunc({
+  output: Out,
+  func: async (_s, _d: { q: string }) => ({ v: 'a', meta: {}, size: 1 }),
+})
+`,
+  { zod: true, local: true, mustContain: ['"meta"', '"size"'] }
+)
+
+c(
+  ZOD,
+  'zod schema that says z.unknown() explicitly, next to an inferred output',
+  ZIMPORT +
+    `export const Out = z.object({ id: z.string(), payload: z.unknown() })
+export const f = pikkuFunc({
+  output: Out,
+  func: async (_s, _d: { q: string }) => ({ id: 'a', payload: 1 }),
+})
+export const g = pikkuFunc({
+  func: async (_s, _d: { q: string }) => ({ id: 'a' }),
+})
+`,
+  { zod: true, local: true, mustContain: ['"payload"', '"GOutput"'] }
 )

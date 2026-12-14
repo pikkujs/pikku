@@ -16,6 +16,7 @@ import {
   mkdtempSync,
   realpathSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -55,6 +56,13 @@ const writeProject = (c: Case): string => {
   put('tsconfig.json', TSCONFIG)
   put('package.json', '{ "name": "schema-parity-case", "type": "module" }')
   for (const [rel, text] of Object.entries(c.files)) put(rel, text)
+  if (c.zod) {
+    mkdirSync(join(dir, 'node_modules'), { recursive: true })
+    symlinkSync(
+      realpathSync(join(ROOT, 'node_modules/zod')),
+      join(dir, 'node_modules/zod')
+    )
+  }
   for (const [pkg, files] of Object.entries(c.packages ?? {}))
     for (const [rel, text] of Object.entries(files))
       put(join('node_modules', pkg, rel), text)
