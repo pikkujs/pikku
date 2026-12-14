@@ -38,6 +38,19 @@ defineServiceTests({
             createdAt.getTime(),
             runId
           )
+          const updated = Number(
+            updatedAt?.getTime() ?? (await redis.hget(runKey, 'updatedAt'))
+          )
+          await redis.zadd(
+            `${KEY_PREFIX}:summary:${workflow}:status:${status}:updated`,
+            updated,
+            runId
+          )
+          await redis.zadd(
+            `${KEY_PREFIX}:summary:${workflow}:status:${status}:duration`,
+            updated - createdAt.getTime(),
+            runId
+          )
           if (status === 'failed' && failedStep) {
             await redis.zadd(
               `${KEY_PREFIX}:summary:${workflow}:failed-step:${failedStep}`,

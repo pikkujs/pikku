@@ -17,11 +17,12 @@ import { workflowStorageSchema } from './schema/workflow-storage.schema.js'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
-const isPostgres = (db: Kysely<any>): boolean =>
+export const isPostgres = (db: Kysely<any>): boolean =>
   db.getExecutor().adapter instanceof PostgresAdapter
 
 /** Neither Postgres nor MySQL: every sqlite flavour (better-sqlite3, libsql, bun, node). */
-const isSqlite = (db: Kysely<any>): boolean => !isPostgres(db) && !isMysql(db)
+export const isSqlite = (db: Kysely<any>): boolean =>
+  !isPostgres(db) && !isMysql(db)
 
 /**
  * `column op at` for a run timestamp.

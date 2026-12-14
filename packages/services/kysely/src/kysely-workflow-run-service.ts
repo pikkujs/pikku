@@ -5,6 +5,8 @@ import type {
   WorkflowRunService,
   WorkflowSlowRunning,
   WorkflowSummary,
+  WorkflowRunPage,
+  WorkflowRunPageOptions,
 } from '@pikku/core/workflow'
 import {
   SLOW_RUN_MEDIAN_SAMPLE,
@@ -16,6 +18,7 @@ import {
 import type { Kysely } from 'kysely'
 import type { KyselyPikkuDB } from './kysely-tables.js'
 import { parseJson } from './kysely-json.js'
+import { listRunPage } from './kysely-workflow-run-page.js'
 import {
   WorkflowStorageCounters,
   deleteRuns,
@@ -433,6 +436,16 @@ export class KyselyWorkflowRunService implements WorkflowRunService {
       storage,
       now,
     })
+  }
+
+  /**
+   * Keyset paging over `(workflow, created_at)`, `(workflow, status,
+   * created_at)`, `(workflow, updated_at)` or the duration expression index;
+   * the last three come with the `workflow-storage` schema. `totalCount` is
+   * an index range count, on the first page only.
+   */
+  async listRunPage(options: WorkflowRunPageOptions): Promise<WorkflowRunPage> {
+    return listRunPage(this.db, options)
   }
 
   async clearRuns(options: {

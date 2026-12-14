@@ -296,4 +296,287 @@ export const defineWorkflowSummaryTests = (
       }
     })
   })
+
+  describe(`WorkflowRunService listRunPage [${name}]`, () => {
+    let counter = 0
+    const unique = (label: string) =>
+      `runs-${label}-${Date.now().toString(36)}-${counter++}`
+
+    const start = (service: PikkuWorkflowService, workflow: string) =>
+      service.createRun(workflow, { order: 'synthetic-3' }, false, 'hash', wire)
+
+    const finished = async (
+      service: PikkuWorkflowService,
+      workflow: string,
+      status: 'completed' | 'failed'
+    ) => {
+      const runId = await start(service, workflow)
+      if (status === 'failed') {
+        const step = await service.insertStepState(
+          runId,
+          'charge',
+          'chargeCard',
+          {}
+        )
+        await service.setStepError(step.stepId, new Error('card declined'))
+      }
+      await service.updateRunStatus(
+        runId,
+        status,
+        status === 'completed' ? { ok: true } : undefined,
+        status === 'failed'
+          ? { name: 'Error', message: 'card declined' }
+          : undefined
+      )
+      return runId
+    }
+
+    const everyPage = async (
+      runService: WorkflowRunService,
+      options: Parameters<WorkflowRunService['listRunPage']>[0]
+    ) => {
+      const rows: Array<
+        Awaited<ReturnType<WorkflowRunService['listRunPage']>>['rows'][number]
+      > = []
+      let cursor: string | undefined
+      let pages = 0
+      do {
+        const page = await runService.listRunPage({ ...options, cursor })
+        if (pages > 0) {
+          assert.equal(
+            page.totalCount,
+            undefined,
+            'a total only on the first page'
+          )
+        }
+        rows.push(...page.rows)
+        cursor = page.nextCursor ?? undefined
+        pages++
+        assert.ok(pages < 50, 'paging ends')
+      } while (cursor)
+      return { rows, pages }
+    }
+
+    test('pages through every run, newest first, without repeats', async () => {
+      const { workflowService, runService, backdate } = await factory()
+      const workflow = unique('all')
+      const ids: string[] = []
+      for (let i = 0; i < 7; i++) {
+        const runId = await finished(workflowService, workflow, 'completed')
+        await backdate(runId, new Date(Date.now() - (i + 1) * HOUR))
+        ids.push(runId)
+      }
+      await start(workflowService, unique('other'))
+
+      const first = await runService.listRunPage({
+        workflowName: workflow,
+        limit: 3,
+      })
+      assert.equal(first.rows.length, 3)
+      assert.ok(first.nextCursor)
+      if (first.totalCount !== undefined) assert.equal(first.totalCount, 7)
+
+      const { rows, pages } = await everyPage(runService, {
+        workflowName: workflow,
+        limit: 3,
+      })
+      assert.equal(pages, 3)
+      assert.deepEqual(
+        rows.map((row) => row.id),
+        ids
+      )
+
+      const ascending = await everyPage(runService, {
+        workflowName: workflow,
+        limit: 2,
+        sort: { column: 'createdAt', direction: 'asc' },
+      })
+      assert.deepEqual(
+        ascending.rows.map((row) => row.id),
+        [...ids].reverse()
+      )
+    })
+
+    test('runs started in the same instant still page once each', async () => {
+      const { workflowService, runService } = await factory()
+      const workflow = unique('ties')
+      const ids = new Set<string>()
+      for (let i = 0; i < 5; i++)
+        ids.add(await start(workflowService, workflow))
+      const { rows } = await everyPage(runService, {
+        workflowName: workflow,
+        limit: 2,
+      })
+      assert.equal(rows.length, 5)
+      assert.deepEqual(new Set(rows.map((row) => row.id)), ids)
+    })
+
+    test('rows say where a run stopped and why', async () => {
+      const { workflowService, runService } = await factory()
+      const workflow = unique('rows')
+      const failed = await finished(workflowService, workflow, 'failed')
+      const running = await start(workflowService, workflow)
+      const step = await workflowService.insertStepState(
+        running,
+        'reserve',
+        'reserveStock',
+        {}
+      )
+      await workflowService.setStepResult(step.stepId, { ok: true })
+      await workflowService.insertStepState(running, 'ship', 'shipOrder', {})
+      const completed = await finished(workflowService, workflow, 'completed')
+
+      const { rows } = await runService.listRunPage({ workflowName: workflow })
+      const byId = new Map(rows.map((row) => [row.id, row]))
+      assert.equal(byId.get(failed)?.status, 'failed')
+      assert.equal(byId.get(failed)?.stoppedAt, 'charge')
+      assert.equal(byId.get(failed)?.error, 'card declined')
+      assert.equal(byId.get(running)?.stoppedAt, 'ship')
+      assert.equal(byId.get(running)?.error, null)
+      assert.equal(byId.get(completed)?.stoppedAt, null)
+      for (const row of rows) {
+        assert.ok(row.durationMs >= 0)
+        assert.ok(!Number.isNaN(Date.parse(row.createdAt)))
+        assert.ok(!Number.isNaN(Date.parse(row.updatedAt)))
+      }
+    })
+
+    test('filters by status, by start and by run id', async () => {
+      const { workflowService, runService, backdate } = await factory()
+      const workflow = unique('filter')
+      const failed = await finished(workflowService, workflow, 'failed')
+      const completed = await finished(workflowService, workflow, 'completed')
+      const old = await finished(workflowService, workflow, 'completed')
+      await backdate(old, new Date(Date.now() - 10 * DAY))
+
+      const onlyFailed = await everyPage(runService, {
+        workflowName: workflow,
+        statuses: ['failed'],
+      })
+      assert.deepEqual(
+        onlyFailed.rows.map((row) => row.id),
+        [failed]
+      )
+
+      const both = await everyPage(runService, {
+        workflowName: workflow,
+        statuses: ['failed', 'completed'],
+        limit: 1,
+      })
+      assert.equal(both.rows.length, 3)
+
+      const recent = await everyPage(runService, {
+        workflowName: workflow,
+        since: new Date(Date.now() - DAY),
+      })
+      assert.deepEqual(
+        new Set(recent.rows.map((row) => row.id)),
+        new Set([failed, completed])
+      )
+
+      const before = await everyPage(runService, {
+        workflowName: workflow,
+        until: new Date(Date.now() - DAY),
+      })
+      assert.deepEqual(
+        before.rows.map((row) => row.id),
+        [old]
+      )
+
+      const one = await runService.listRunPage({
+        workflowName: workflow,
+        runId: completed,
+      })
+      assert.deepEqual(
+        one.rows.map((row) => row.id),
+        [completed]
+      )
+      const elsewhere = await runService.listRunPage({
+        workflowName: unique('none'),
+        runId: completed,
+      })
+      assert.deepEqual(elsewhere.rows, [])
+    })
+
+    test('sorts by updatedAt, status and duration across pages', async () => {
+      const { workflowService, runService, backdate } = await factory()
+      const workflow = unique('sorts')
+      const now = Date.now()
+      for (let i = 0; i < 6; i++) {
+        const runId = await finished(
+          workflowService,
+          workflow,
+          i % 2 ? 'failed' : 'completed'
+        )
+        // Durations 1..6 minutes, updates in a different order from starts.
+        const updated = now - (6 - i) * 7 * 60_000
+        await backdate(
+          runId,
+          new Date(updated - (i + 1) * 60_000),
+          new Date(updated)
+        )
+      }
+      await start(workflowService, workflow)
+
+      const byUpdated = await everyPage(runService, {
+        workflowName: workflow,
+        limit: 2,
+        sort: { column: 'updatedAt', direction: 'desc' },
+      })
+      assert.equal(byUpdated.rows.length, 7)
+      const updates = byUpdated.rows.map((row) => Date.parse(row.updatedAt))
+      assert.deepEqual(
+        updates,
+        [...updates].sort((a, b) => b - a)
+      )
+
+      const byStatus = await everyPage(runService, {
+        workflowName: workflow,
+        limit: 2,
+        sort: { column: 'status', direction: 'asc' },
+      })
+      const statuses = byStatus.rows.map((row) => row.status)
+      assert.deepEqual(statuses, [...statuses].sort())
+      assert.equal(new Set(byStatus.rows.map((row) => row.id)).size, 7)
+
+      const byDuration = await everyPage(runService, {
+        workflowName: workflow,
+        limit: 2,
+        sort: { column: 'duration', direction: 'asc' },
+        statuses: ['completed', 'failed'],
+      })
+      const durations = byDuration.rows.map((row) => row.durationMs)
+      assert.equal(durations.length, 6)
+      assert.deepEqual(
+        durations,
+        [...durations].sort((a, b) => a - b)
+      )
+    })
+
+    test('refuses a cursor from another sort', async () => {
+      const { workflowService, runService } = await factory()
+      const workflow = unique('cursor')
+      for (let i = 0; i < 3; i++) await start(workflowService, workflow)
+      const page = await runService.listRunPage({
+        workflowName: workflow,
+        limit: 1,
+      })
+      assert.ok(page.nextCursor)
+      await assert.rejects(
+        runService.listRunPage({
+          workflowName: workflow,
+          cursor: page.nextCursor,
+          sort: { column: 'updatedAt' },
+        }),
+        /cursor/
+      )
+      await assert.rejects(
+        runService.listRunPage({
+          workflowName: workflow,
+          cursor: 'not-a-cursor',
+        }),
+        /cursor/
+      )
+    })
+  })
 }
