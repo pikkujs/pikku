@@ -25,7 +25,7 @@ bun inspector-parity/scripts/parity.ts <goBin> <rsBin> \
   `withOpenAPIErrors`, exactly what `inspect()` sends. `--schemas` keeps `schemaConfig` (the expensive part:
   about 35 s sequential for Go vs 8 s without). Without it schemas are not generated on either side.
   `recipes/*` that `extends` another config inherit its `rootDir` and so send identical requests; that is `projectInput`'s behaviour.
-- Both binaries run as `<bin> --stdin` under `/usr/bin/time -f %M` (peak RSS) with a timeout.
+- Both binaries run as `<bin> --stdin` with a timeout; wall time and peak RSS are measured in the script (child rusage, no external `time` binary, same on macOS and Linux).
   `--finalize` instead runs `<bin> finalize --stdin` on Go's own finalized state (Go has no pre-finalize emitter,
   so this is an idempotence-style probe of the Rust finalize, not the real pre-finalize state).
 - Go results are cached in `<out>/go-cache` keyed by sha256(binary) + request; a rebuilt Go binary re-runs.

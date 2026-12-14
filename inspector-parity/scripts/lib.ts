@@ -1,4 +1,4 @@
-import { spawn, spawnSync } from 'node:child_process'
+import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import {
   existsSync,
@@ -118,71 +118,71 @@ export interface RunResult {
   peakRssKb: number | null
 }
 
-const TIME = '/usr/bin/time'
-
-export const runBinary = (
+/**
+ * Wall time and peak RSS are measured here, not by an external `time` binary:
+ * wall by the clock around the child, peak RSS from the child's rusage
+ * (`maxRSS` is bytes on macOS and KB on Linux; normalised to KB).
+ */
+export const runBinary = async (
   bin: string,
   args: string[],
   stdin: string,
   timeoutMs: number
-): Promise<RunResult> =>
-  new Promise((done) => {
-    const timeFile = join(
-      tmpdir(),
-      `parity-time-${process.pid}-${Math.random().toString(36).slice(2)}`
-    )
-    const started = performance.now()
-    const child = spawn(TIME, ['-f', '%M', '-o', timeFile, bin, ...args], {
-      stdio: ['pipe', 'pipe', 'pipe'],
-      detached: true,
+): Promise<RunResult> => {
+  const started = performance.now()
+  let timedOut = false
+  let child: ReturnType<typeof Bun.spawn>
+  try {
+    child = Bun.spawn([bin, ...args], {
+      stdin: 'pipe',
+      stdout: 'pipe',
+      stderr: 'pipe',
     })
-    const out: Buffer[] = []
-    const err: Buffer[] = []
-    let timedOut = false
-    const timer = setTimeout(() => {
-      timedOut = true
-      try {
-        process.kill(-child.pid!, 'SIGKILL')
-      } catch {}
-    }, timeoutMs)
-    child.stdout.on('data', (c: Buffer) => out.push(c))
-    child.stderr.on('data', (c: Buffer) => err.push(c))
-    child.stdin.on('error', () => {})
-    child.stdin.end(stdin)
-    child.on('error', (e) => {
-      clearTimeout(timer)
-      done({
-        stdout: '',
-        stderr: `spawn failed: ${e.message}`,
-        exitCode: null,
-        signal: null,
-        timedOut,
-        wallMs: 0,
-        peakRssKb: null,
-      })
-    })
-    child.on('close', (code, signal) => {
-      clearTimeout(timer)
-      let peak: number | null = null
-      let stderr = Buffer.concat(err).toString('utf8')
-      if (existsSync(timeFile)) {
-        // /usr/bin/time writes "Command exited with non-zero status N" before the %M line.
-        const lines = readFileSync(timeFile, 'utf8').trim().split('\n')
-        const last = Number(lines[lines.length - 1])
-        if (Number.isFinite(last)) peak = last
-        rmSync(timeFile, { force: true })
-      }
-      done({
-        stdout: Buffer.concat(out).toString('utf8'),
-        stderr,
-        exitCode: code,
-        signal,
-        timedOut,
-        wallMs: Math.round(performance.now() - started),
-        peakRssKb: peak,
-      })
-    })
-  })
+  } catch (e) {
+    return {
+      stdout: '',
+      stderr: `spawn failed: ${(e as Error).message}`,
+      exitCode: null,
+      signal: null,
+      timedOut,
+      wallMs: 0,
+      peakRssKb: null,
+    }
+  }
+  const timer = setTimeout(() => {
+    timedOut = true
+    child.kill('SIGKILL')
+  }, timeoutMs)
+  try {
+    child.stdin!.write(stdin)
+    await child.stdin!.end()
+  } catch {
+    // the child may exit without reading its input
+  }
+  const [stdout, stderr] = await Promise.all([
+    new Response(child.stdout as ReadableStream).text(),
+    new Response(child.stderr as ReadableStream).text(),
+  ])
+  const exitCode = await child.exited
+  clearTimeout(timer)
+  const wallMs = Math.round(performance.now() - started)
+  const maxRss = child.resourceUsage()?.maxRSS
+  const peakRssKb =
+    typeof maxRss === 'number' && maxRss > 0
+      ? process.platform === 'darwin'
+        ? Math.round(maxRss / 1024)
+        : maxRss
+      : null
+  return {
+    stdout,
+    stderr,
+    exitCode: child.signalCode ? null : exitCode,
+    signal: child.signalCode ?? null,
+    timedOut,
+    wallMs,
+    peakRssKb,
+  }
+}
 
 /** Run `items` through `fn`, at most `jobs` at a time, results in input order. */
 export const pool = async <T, R>(
