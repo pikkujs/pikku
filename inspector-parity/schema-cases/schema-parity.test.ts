@@ -90,12 +90,21 @@ const run = (bin: string, dir: string, c: Case): Outcome => {
     timeout: 120_000,
   })
   const strip = (s: string) => s.split(dir).join('<DIR>')
-  let body: any = {}
+  // A response that is not JSON, carries a top-level `error`, or has no `state`
+  // means the inspector never produced a result. Comparing two empty outcomes
+  // would pass vacuously, so refuse them here.
+  let body: any
   try {
     body = JSON.parse(res.stdout)
-  } catch {
-    // leave the body empty: the assertions below report the exit and stderr
+  } catch (e) {
+    throw new Error(
+      `${bin} returned non-JSON output (exit ${res.status}): ${strip(res.stderr ?? '').slice(0, 500)}`
+    )
   }
+  if (body?.error)
+    throw new Error(`${bin} reported an error: ${JSON.stringify(body.error)}`)
+  if (!body?.state || typeof body.state !== 'object')
+    throw new Error(`${bin} response has no \`state\` (exit ${res.status})`)
   return {
     exit: res.status,
     schemas: body.state?.schemas,
