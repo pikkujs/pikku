@@ -441,9 +441,10 @@ export class RedisWorkflowService extends PikkuWorkflowService {
     }
 
     await this.redis.hmset(key, fields)
-    await this.indexed(() =>
-      this.index.addToRun(runId, payloadBytes(fields.data))
-    )
+    await this.indexed(async () => {
+      await this.index.stepStarted(runId, stepName)
+      await this.index.addToRun(runId, payloadBytes(fields.data))
+    })
 
     // Save initial history entry
     await this.saveStepHistory(

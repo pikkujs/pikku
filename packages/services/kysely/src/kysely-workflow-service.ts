@@ -21,7 +21,7 @@ import { sql, type Kysely, type Selection } from 'kysely'
 import { appNowMs, leaseUntil } from './kysely-lease-clock.js'
 import type { KyselyPikkuDB } from './kysely-tables.js'
 import { KyselyWorkflowRunService } from './kysely-workflow-run-service.js'
-import { WorkflowStorageCounters } from './kysely-workflow-storage.js'
+import { WorkflowStorageCounters, isSqlite } from './kysely-workflow-storage.js'
 import { payloadBytes } from '@pikku/core/workflow'
 import { parseJson } from './kysely-json.js'
 import { requirePikkuSchema } from './schema/index.js'
@@ -131,6 +131,7 @@ export class KyselyWorkflowService extends PikkuWorkflowService {
   ): Promise<string> {
     const id = options?.runId ?? crypto.randomUUID()
     const inputJson = JSON.stringify(input)
+    const now = new Date()
     await this.db
       .insertInto('workflowRuns')
       .values({
@@ -145,6 +146,9 @@ export class KyselyWorkflowService extends PikkuWorkflowService {
           ? JSON.stringify(options.plannedSteps)
           : null,
         wire: wire ? JSON.stringify(wire) : null,
+        // sqlite's CURRENT_TIMESTAMP default is zone-less text that neither
+        // sorts against nor reads back like the ISO 8601 every update writes.
+        ...(isSqlite(this.db) ? { createdAt: now, updatedAt: now } : {}),
       })
       .execute()
 

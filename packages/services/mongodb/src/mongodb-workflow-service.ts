@@ -38,6 +38,8 @@ interface WorkflowRunDoc {
   wire: any | null
   /** What the run and its steps store, counted as they are written. */
   storedBytes?: number
+  /** `updatedAt - createdAt`, kept at each status change so a listing can sort by it. */
+  durationMs?: number
   createdAt: Date
   updatedAt: Date
 }
@@ -128,6 +130,9 @@ export class MongoDBWorkflowService extends PikkuWorkflowService {
     await this.runs.createIndex({ createdAt: -1 })
     await this.runs.createIndex({ workflow: 1, createdAt: -1 })
     await this.runs.createIndex({ status: 1, createdAt: -1 })
+    await this.runs.createIndex({ workflow: 1, status: 1, createdAt: -1 })
+    await this.runs.createIndex({ workflow: 1, updatedAt: -1 })
+    await this.runs.createIndex({ workflow: 1, durationMs: -1 })
 
     await this.steps.createIndex(
       { workflowRunId: 1, stepName: 1 },
@@ -176,6 +181,7 @@ export class MongoDBWorkflowService extends PikkuWorkflowService {
       plannedSteps: options?.plannedSteps ?? [],
       wire,
       storedBytes: inputBytes,
+      durationMs: 0,
       createdAt: now,
       updatedAt: now,
     })
@@ -212,17 +218,19 @@ export class MongoDBWorkflowService extends PikkuWorkflowService {
     output?: any,
     error?: SerializedError
   ): Promise<void> {
-    await this.runs.updateOne(
-      { _id: id },
+    const now = new Date()
+    // An update pipeline, so `durationMs` is computed from the stored start.
+    await this.runs.updateOne({ _id: id }, [
       {
         $set: {
           status,
-          output: output ?? null,
-          error: error ?? null,
-          updatedAt: new Date(),
+          output: { $literal: output ?? null },
+          error: { $literal: error ?? null },
+          updatedAt: now,
+          durationMs: { $subtract: [now, '$createdAt'] },
         },
-      }
-    )
+      },
+    ])
     await this.countStorage(() =>
       this.storage.addToRun(id, jsonBytes(output) + jsonBytes(error))
     )

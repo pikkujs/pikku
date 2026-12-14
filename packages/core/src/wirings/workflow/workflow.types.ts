@@ -265,6 +265,59 @@ export interface WorkflowRunService {
   recountStorage(options?: {
     workflowName?: string
   }): Promise<{ workflows: number }>
+  /**
+   * Every run of one workflow, a page at a time, newest first unless sorted
+   * otherwise. Paged by a keyset over indexed columns, never by offset, so the
+   * thousandth page costs what the first does.
+   */
+  listRunPage(options: WorkflowRunPageOptions): Promise<WorkflowRunPage>
+}
+
+/** What a run listing can be sorted by. `duration` is `updatedAt - createdAt` as stored. */
+export type WorkflowRunSortColumn =
+  'createdAt' | 'updatedAt' | 'status' | 'duration'
+
+/** One request for a page of {@link WorkflowRunService.listRunPage}. */
+export interface WorkflowRunPageOptions {
+  workflowName: string
+  /** Only runs in these statuses. */
+  statuses?: WorkflowStatus[]
+  /** Only runs started at or after this. */
+  since?: Date
+  /** Only runs started before this. */
+  until?: Date
+  /** A run id: the page holds that run, if it is this workflow's. */
+  runId?: string
+  sort?: { column: WorkflowRunSortColumn; direction?: 'asc' | 'desc' }
+  /** Page size: 50 by default, at most 200. */
+  limit?: number
+  /** The previous page's `nextCursor`. */
+  cursor?: string
+}
+
+/** One run as a listing shows it. */
+export interface WorkflowRunRow {
+  id: string
+  status: WorkflowStatus
+  /** ISO 8601. */
+  createdAt: string
+  /** ISO 8601. */
+  updatedAt: string
+  /** To the last update once the run has stopped; to now while it runs. */
+  durationMs: number
+  /** The step a failed run failed at, or a running or suspended run's current step. */
+  stoppedAt: string | null
+  /** The run's error message, at most 200 characters. */
+  error: string | null
+}
+
+/** One page of runs. */
+export interface WorkflowRunPage {
+  rows: WorkflowRunRow[]
+  /** `null` on the last page. */
+  nextCursor: string | null
+  /** Every run the filter matches. Only on the first page, and only where it is cheap. */
+  totalCount?: number
 }
 
 /** Runs of one workflow by status, keyed by every {@link WorkflowStatus}. */

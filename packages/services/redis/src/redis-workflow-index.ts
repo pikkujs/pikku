@@ -1,9 +1,19 @@
 import type { Redis } from 'ioredis'
+import { BadRequestError } from '@pikku/core/errors'
 import {
   SLOW_RUN_MEDIAN_SAMPLE,
   STORAGE_BASELINE_DAY,
   WORKFLOW_STATUSES,
   assembleWorkflowSummaries,
+  decodeRunCursor,
+  runPageOf,
+  runPageSize,
+  runPageSort,
+  runRow,
+  runStoppedAt,
+  type WorkflowRunPage,
+  type WorkflowRunPageOptions,
+  type WorkflowStatus,
   payloadBytes,
   slowRunningOf,
   storageDay,
@@ -14,6 +24,8 @@ import {
 } from '@pikku/core/workflow'
 
 const WRITTEN_FIELD = 'w:'
+type SortedBy = 'created' | 'updated' | 'duration'
+const SORTED_BY: readonly SortedBy[] = ['created', 'updated', 'duration']
 const SLOW_RUN_COMPLETED_SAMPLE = Math.min(100, SLOW_RUN_MEDIAN_SAMPLE)
 
 /**
@@ -21,7 +33,8 @@ const SLOW_RUN_COMPLETED_SAMPLE = Math.min(100, SLOW_RUN_MEDIAN_SAMPLE)
  * handful of sorted-set reads instead of a `SCAN` of every run:
  *
  * - `<prefix>:summary:workflows` — the workflows that have indexed runs
- * - `<prefix>:summary:<workflow>:status:<status>` — run ids scored by start
+ * - `<prefix>:summary:<workflow>:status:<status>` — run ids scored by start,
+ *   `…:updated` by last status change and `…:duration` by the time to it
  * - `<prefix>:summary:<workflow>:failed-steps` — step names failed runs stopped at
  * - `<prefix>:summary:<workflow>:failed-step:<step>` — those runs, scored by start
  * - `<prefix>:summary:<workflow>:failed-latest` — step name → latest failure, ms
@@ -29,7 +42,8 @@ const SLOW_RUN_COMPLETED_SAMPLE = Math.min(100, SLOW_RUN_MEDIAN_SAMPLE)
  *   and a `w:<day>` field of bytes written per day
  *
  * Each run hash also keeps `storedBytes`, so a delete knows what to take off,
- * and `failedStep`, the last step that failed in it. Runs written before the
+ * `failedStep`, the last step that failed in it, and `currentStep`, the last
+ * step it started. Runs written before the
  * indexes existed are not in them until `recount` rebuilds them.
  */
 export class RedisWorkflowIndex {
@@ -46,6 +60,12 @@ export class RedisWorkflowIndex {
   }
   private statusKey(workflow: string, status: string) {
     return `${this.keyPrefix}:summary:${workflow}:status:${status}`
+  }
+  /** The same runs scored by last status change, or by duration to it. */
+  private sortedKey(workflow: string, status: string, by: SortedBy) {
+    return by === 'created'
+      ? this.statusKey(workflow, status)
+      : `${this.statusKey(workflow, status)}:${by}`
   }
   private failedStepsKey(workflow: string) {
     return `${this.keyPrefix}:summary:${workflow}:failed-steps`
@@ -72,6 +92,8 @@ export class RedisWorkflowIndex {
       .multi()
       .sadd(this.workflowsKey(), workflow)
       .zadd(this.statusKey(workflow, 'running'), createdAt, runId)
+      .zadd(this.sortedKey(workflow, 'running', 'updated'), createdAt, runId)
+      .zadd(this.sortedKey(workflow, 'running', 'duration'), 0, runId)
       .hincrby(this.runKey(runId), 'storedBytes', inputBytes)
       .hsetnx(storage, 'since', storageDay())
       .hincrby(storage, 'bytes', inputBytes)
@@ -95,6 +117,11 @@ export class RedisWorkflowIndex {
       .exec()
   }
 
+  /** A step started: the run's current step, for a listing. */
+  async stepStarted(runId: string, stepName: string): Promise<void> {
+    await this.redis.hset(this.runKey(runId), 'currentStep', stepName)
+  }
+
   /** A step failed: the run remembers it, should the run fail on it. */
   async stepFailed(runId: string, stepName: string): Promise<void> {
     await this.redis.hset(this.runKey(runId), 'failedStep', stepName)
@@ -116,12 +143,22 @@ export class RedisWorkflowIndex {
   ): Promise<void> {
     const { workflow, failedStep } = previous
     if (!workflow || previous.status === status) return
-    const createdAt = Number(previous.createdAt) || Date.now()
+    const now = Date.now()
+    const createdAt = Number(previous.createdAt) || now
     const multi = this.redis.multi()
     if (previous.status) {
-      multi.zrem(this.statusKey(workflow, previous.status), runId)
+      for (const by of SORTED_BY) {
+        multi.zrem(this.sortedKey(workflow, previous.status, by), runId)
+      }
     }
-    multi.zadd(this.statusKey(workflow, status), createdAt, runId)
+    multi
+      .zadd(this.statusKey(workflow, status), createdAt, runId)
+      .zadd(this.sortedKey(workflow, status, 'updated'), now, runId)
+      .zadd(
+        this.sortedKey(workflow, status, 'duration'),
+        now - createdAt,
+        runId
+      )
     if (failedStep) {
       if (status === 'failed') {
         multi
@@ -145,7 +182,11 @@ export class RedisWorkflowIndex {
   }): Promise<void> {
     if (!run.workflow) return
     const multi = this.redis.multi()
-    if (run.status) multi.zrem(this.statusKey(run.workflow, run.status), run.id)
+    if (run.status) {
+      for (const by of SORTED_BY) {
+        multi.zrem(this.sortedKey(run.workflow, run.status, by), run.id)
+      }
+    }
     if (run.failedStep) {
       multi.zrem(this.failedStepKey(run.workflow, run.failedStep), run.id)
     }
@@ -340,11 +381,22 @@ export class RedisWorkflowIndex {
       totals.set(run.workflow, total)
 
       const createdAt = Number(run.createdAt) || Date.now()
+      const updatedAt = Number(run.updatedAt) || createdAt
       const multi = this.redis
         .multi()
         .hset(key, 'storedBytes', bytes)
         .sadd(this.workflowsKey(), run.workflow)
         .zadd(this.statusKey(run.workflow, run.status!), createdAt, run.id)
+        .zadd(
+          this.sortedKey(run.workflow, run.status!, 'updated'),
+          updatedAt,
+          run.id
+        )
+        .zadd(
+          this.sortedKey(run.workflow, run.status!, 'duration'),
+          updatedAt - createdAt,
+          run.id
+        )
       if (run.status === 'failed' && run.failedStep) {
         multi
           .sadd(this.failedStepsKey(run.workflow), run.failedStep)
@@ -373,6 +425,259 @@ export class RedisWorkflowIndex {
         .exec()
     }
     return { workflows: totals.size }
+  }
+
+  /**
+   * One page of a workflow's runs from the sorted sets: per status, the
+   * entries past the cursor's `(score, id)`, merged. A page reads at most
+   * `limit + 1` entries (plus any that tie the cursor's score) from each
+   * status set, never the ones before the cursor.
+   */
+  async listRunPage(options: WorkflowRunPageOptions): Promise<WorkflowRunPage> {
+    const sort = runPageSort(options.sort)
+    const cursor = decodeRunCursor(options.cursor, sort)
+    const pageSize = runPageSize(options.limit)
+    const by: SortedBy =
+      sort.column === 'updatedAt'
+        ? 'updated'
+        : sort.column === 'duration'
+          ? 'duration'
+          : 'created'
+    if (by !== 'created' && (options.since || options.until)) {
+      throw new BadRequestError(
+        'on Redis, since and until filter runs only when sorted by createdAt or status'
+      )
+    }
+    const statuses = [
+      ...(options.statuses?.length ? options.statuses : WORKFLOW_STATUSES),
+    ]
+    const desc = sort.direction === 'desc'
+    const min = options.since ? String(options.since.getTime()) : '-inf'
+    const max = options.until ? `(${options.until.getTime()}` : '+inf'
+    const workflow = options.workflowName
+
+    let entries: Array<{ status: string; score: number; id: string }>
+    if (options.runId) {
+      entries = await this.oneRun(
+        options.runId,
+        workflow,
+        statuses,
+        by,
+        options
+      )
+    } else if (sort.column === 'status') {
+      entries = []
+      const ordered = [...statuses].sort()
+      if (desc) ordered.reverse()
+      const [cursorStatus, cursorScore, cursorId] = cursor?.key ?? []
+      for (const status of ordered) {
+        if (entries.length > pageSize) break
+        if (
+          cursor &&
+          (desc ? status > cursorStatus! : status < cursorStatus!)
+        ) {
+          continue
+        }
+        const after =
+          cursor && status === cursorStatus
+            ? { score: Number(cursorScore), id: String(cursorId) }
+            : undefined
+        entries.push(
+          ...(await this.range(
+            workflow,
+            status,
+            by,
+            desc,
+            min,
+            max,
+            after,
+            pageSize + 1 - entries.length
+          ))
+        )
+      }
+    } else {
+      const after = cursor
+        ? { score: Number(cursor.key[0]), id: String(cursor.key[1]) }
+        : undefined
+      entries = (
+        await Promise.all(
+          statuses.map((status) =>
+            this.range(
+              workflow,
+              status,
+              by,
+              desc,
+              min,
+              max,
+              after,
+              pageSize + 1
+            )
+          )
+        )
+      ).flat()
+      entries.sort((a, b) => {
+        const order =
+          a.score - b.score || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
+        return desc ? -order : order
+      })
+    }
+
+    const { items, nextCursor } = runPageOf(
+      entries.slice(0, pageSize + 1),
+      pageSize,
+      (last) => ({
+        column: sort.column,
+        direction: sort.direction,
+        key:
+          sort.column === 'status'
+            ? [last.status, last.score, last.id]
+            : [last.score, last.id],
+      })
+    )
+
+    let totalCount: number | undefined
+    if (!cursor && !options.runId) {
+      const counts = this.redis.pipeline()
+      for (const status of statuses) {
+        counts.zcount(this.statusKey(workflow, status), min, max)
+      }
+      totalCount = ((await counts.exec()) ?? []).reduce(
+        (sum, [, count]) => sum + Number(count ?? 0),
+        0
+      )
+    } else if (options.runId) {
+      totalCount = entries.length
+    }
+
+    const reads = this.redis.pipeline()
+    for (const entry of items) {
+      reads.hmget(
+        this.runKey(entry.id),
+        'status',
+        'createdAt',
+        'updatedAt',
+        'error',
+        'failedStep',
+        'currentStep'
+      )
+    }
+    const now = new Date()
+    const rows = ((await reads.exec()) ?? []).map(([, value], i) => {
+      const [status, createdAt, updatedAt, error, failedStep, currentStep] =
+        (value as Array<string | null>) ?? []
+      const runStatus = (status ?? items[i]!.status) as WorkflowStatus
+      const steps = [
+        ...(failedStep
+          ? [{ stepName: failedStep, status: 'failed', at: 1 }]
+          : []),
+        ...(currentStep
+          ? [{ stepName: currentStep, status: 'running', at: 2 }]
+          : []),
+      ]
+      return runRow(
+        {
+          id: items[i]!.id,
+          status: runStatus,
+          createdAt: new Date(Number(createdAt)),
+          updatedAt: new Date(Number(updatedAt ?? createdAt)),
+          error,
+        },
+        runStoppedAt(runStatus, steps),
+        now
+      )
+    })
+    return {
+      rows,
+      nextCursor,
+      ...(totalCount === undefined ? {} : { totalCount }),
+    }
+  }
+
+  /** The entries of one status set past `after`, in the listing's order. */
+  private async range(
+    workflow: string,
+    status: string,
+    by: SortedBy,
+    desc: boolean,
+    min: string,
+    max: string,
+    after: { score: number; id: string } | undefined,
+    count: number
+  ): Promise<Array<{ status: string; score: number; id: string }>> {
+    if (count <= 0) return []
+    const key = this.sortedKey(workflow, status, by)
+    let low = min
+    let high = max
+    let ties = 0
+    if (after) {
+      // Members that share the cursor's score come back too and are skipped.
+      ties = await this.redis.zcount(key, after.score, after.score)
+      if (desc) high = String(after.score)
+      else low = String(after.score)
+    }
+    const pairs = desc
+      ? await this.redis.zrevrangebyscore(
+          key,
+          high,
+          low,
+          'WITHSCORES',
+          'LIMIT',
+          0,
+          count + ties
+        )
+      : await this.redis.zrangebyscore(
+          key,
+          low,
+          high,
+          'WITHSCORES',
+          'LIMIT',
+          0,
+          count + ties
+        )
+    const entries: Array<{ status: string; score: number; id: string }> = []
+    for (let i = 0; i < pairs.length; i += 2) {
+      const id = pairs[i]!
+      const score = Number(pairs[i + 1])
+      if (
+        after &&
+        score === after.score &&
+        (desc ? id >= after.id : id <= after.id)
+      ) {
+        continue
+      }
+      entries.push({ status, score, id })
+    }
+    return entries.slice(0, count)
+  }
+
+  private async oneRun(
+    runId: string,
+    workflow: string,
+    statuses: string[],
+    by: SortedBy,
+    options: WorkflowRunPageOptions
+  ): Promise<Array<{ status: string; score: number; id: string }>> {
+    const [runWorkflow, status, createdAt] = await this.redis.hmget(
+      this.runKey(runId),
+      'workflow',
+      'status',
+      'createdAt'
+    )
+    const started = Number(createdAt)
+    if (
+      runWorkflow !== workflow ||
+      !status ||
+      !statuses.includes(status as WorkflowStatus) ||
+      (options.since && started < options.since.getTime()) ||
+      (options.until && started >= options.until.getTime())
+    ) {
+      return []
+    }
+    const score = await this.redis.zscore(
+      this.sortedKey(workflow, status, by),
+      runId
+    )
+    return [{ status, score: Number(score ?? started), id: runId }]
   }
 
   private async scan(pattern: string): Promise<string[]> {

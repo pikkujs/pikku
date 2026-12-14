@@ -4,6 +4,8 @@ import type {
   WorkflowStatus,
   WorkflowRunService,
   WorkflowSummary,
+  WorkflowRunPage,
+  WorkflowRunPageOptions,
 } from '@pikku/core/workflow'
 import { clearableWorkflowStatuses } from '@pikku/core/workflow'
 import type { Redis } from 'ioredis'
@@ -223,6 +225,16 @@ export class RedisWorkflowRunService implements WorkflowRunService {
     since: Date
   }): Promise<WorkflowSummary[]> {
     return this.index.summary(options.since)
+  }
+
+  /**
+   * Keyset paging over the sorted sets the workflow service keeps, per
+   * workflow and status. Runs written before those existed are listed once
+   * `recountStorage` has indexed them. `since` and `until` need the createdAt
+   * or status sort.
+   */
+  async listRunPage(options: WorkflowRunPageOptions): Promise<WorkflowRunPage> {
+    return this.index.listRunPage(options)
   }
 
   /** Only indexed runs are found; `recountStorage` indexes older ones. */

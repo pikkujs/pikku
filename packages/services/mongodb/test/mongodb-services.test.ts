@@ -58,7 +58,17 @@ function registerTests(name: string, getDb: () => Db) {
               .collection<{ _id: string }>('workflow_runs')
               .updateOne(
                 { _id: runId },
-                { $set: { createdAt, ...(updatedAt ? { updatedAt } : {}) } }
+                {
+                  $set: {
+                    createdAt,
+                    ...(updatedAt
+                      ? {
+                          updatedAt,
+                          durationMs: updatedAt.getTime() - createdAt.getTime(),
+                        }
+                      : {}),
+                  },
+                }
               )
           },
         }

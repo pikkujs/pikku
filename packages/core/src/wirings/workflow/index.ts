@@ -32,6 +32,21 @@ export type {
   WorkflowStorageBucket,
   WorkflowSummaryParts,
 } from './workflow-summary.js'
+export {
+  DEFAULT_RUN_PAGE_SIZE,
+  MAX_RUN_PAGE_SIZE,
+  WORKFLOW_RUN_SORT_COLUMNS,
+  runPageSize,
+  runPageSort,
+  encodeRunCursor,
+  decodeRunCursor,
+  runErrorMessage,
+  runStoppedAt,
+  runDurationMs,
+  runRow,
+  runPageOf,
+} from './workflow-run-page.js'
+export type { WorkflowRunCursor } from './workflow-run-page.js'
 export { leaseAttemptsExhausted } from './workflow-step-claim.js'
 export {
   assertWorkflowRunOwner,
@@ -101,6 +116,10 @@ export type {
   WorkflowFailedStep,
   WorkflowSlowRunning,
   WorkflowStorageSummary,
+  WorkflowRunSortColumn,
+  WorkflowRunPageOptions,
+  WorkflowRunRow,
+  WorkflowRunPage,
   CoreWorkflow,
   PikkuWorkflow,
   ContextVariable,
