@@ -67,14 +67,29 @@ function stripClassificationWrappers(type: string): string {
   return output
 }
 
+/**
+ * A type whose text names a placeholder generic (`Name`, `In`, `Out`, `Key`)
+ * inside brackets is the type parameter of a generic that was never given an
+ * argument, which the schema program cannot resolve. A project type that
+ * happens to carry one of those names (an `Out[]` of a declared `Out`) is not
+ * a placeholder, and skipping it dropped the schema without a diagnostic, so a
+ * word counts only when the typesMap has no declaration under that name.
+ */
+function hasUndefinedGeneric(typesMap: TypesMap, type: string): boolean {
+  if (!/\[.*\]/.test(type)) return false
+  return (type.match(/\b(Name|In|Out|Key)\b/g) ?? []).some((word) => {
+    try {
+      return !typesMap.getTypeMeta(word).path
+    } catch {
+      return true
+    }
+  })
+}
+
 function emittableCustomTypes(typesMap: TypesMap) {
   return Array.from(typesMap.customTypes.entries())
     .sort(([a], [b]) => a.localeCompare(b))
-    .filter(([_name, { type }]) => {
-      const hasUndefinedGeneric =
-        /\b(Name|In|Out|Key)\b/.test(type) && /\[.*\]/.test(type)
-      return !hasUndefinedGeneric
-    })
+    .filter(([_name, { type }]) => !hasUndefinedGeneric(typesMap, type))
 }
 
 /**

@@ -25,6 +25,14 @@ func TestFindSchemaHoles(t *testing.T) {
 			`{"type":"object","properties":{"a":{"$ref":"#/$defs/Loose"},"pair":{"type":"array","prefixItems":[{"type":"string"},{}]}},"$defs":{"Loose":{"type":"object","properties":{"x":{}}}}}`,
 			[]Hole{{".a.x", "unknown"}, {".pair[]", "unknown"}},
 		},
+		"an optional never is a property that must be absent, not a hole": {
+			`{"anyOf":[{"type":"object","properties":{"a":{"type":"string"},"b":{"not":{}}},"required":["a"]},{"type":"object","properties":{"b":{"type":"string"},"a":{"not":{}}},"required":["b"]}]}`,
+			nil,
+		},
+		"a required never is a hole": {
+			`{"type":"object","properties":{"a":{"not":{}}},"required":["a"]}`,
+			[]Hole{{".a", "never"}},
+		},
 		"no holes":     {`{"type":"object","properties":{"a":{"type":"string"}}}`, nil},
 		"root unknown": {`{}`, []Hole{{"$", "unknown"}}},
 	} {
@@ -41,7 +49,7 @@ func TestCheckGeneratedHonoursDeclaredUnknowns(t *testing.T) {
 	tm := st.Functions.TypesMap
 	tm.AddCustomType("FnOutput", "x", nil)
 	st.Functions.Meta.Set("fn", &state.FunctionMeta{PikkuFuncId: "fn", Outputs: []string{"FnOutput"}})
-	st.Schemas.Set("FnOutput", state.Raw(`{"type":"object","properties":{"free":{},"gone":{"not":{}}}}`))
+	st.Schemas.Set("FnOutput", state.Raw(`{"type":"object","properties":{"free":{},"gone":{"not":{}}},"required":["gone"]}`))
 	log := &diag.Logger{}
 	CheckGenerated(log, st, map[string]map[string]bool{"FnOutput": {".free": true, ".gone": true}}, nil, false)
 	entries := log.Entries()

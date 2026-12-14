@@ -25,7 +25,7 @@ bun inspector-parity/scripts/parity.ts <goBin> <rsBin> \
   `withOpenAPIErrors`, exactly what `inspect()` sends. `--schemas` keeps `schemaConfig` (the expensive part:
   about 35 s sequential for Go vs 8 s without). Without it schemas are not generated on either side.
   `recipes/*` that `extends` another config inherit its `rootDir` and so send identical requests; that is `projectInput`'s behaviour.
-- Both binaries run as `<bin> --stdin` under `/usr/bin/time -f %M` (peak RSS) with a timeout.
+- Both binaries run as `<bin> --stdin` with a timeout; wall time and peak RSS are measured in the script (child rusage, no external `time` binary, same on macOS and Linux).
   `--finalize` instead runs `<bin> finalize --stdin` on Go's own finalized state (Go has no pre-finalize emitter,
   so this is an idempotence-style probe of the Rust finalize, not the real pre-finalize state).
 - Go results are cached in `<out>/go-cache` keyed by sha256(binary) + request; a rebuilt Go binary re-runs.
@@ -146,3 +146,19 @@ Four Rust tests compare against a committed slice of Go's output
 This runs Go on each fixture and fails (exit 1) when the committed file is stale; `--update` rewrites it.
 Use the branch's own `pikku-inspect`, not a released prebuilt. Exit 2 means Go could not run.
 See `packages/inspector-rust/knowledge/decisions/committed-go-goldens-are-checked-against-go.md`.
+
+## Schema generation cases
+
+`inspector-parity/schema-cases/` runs a table of small synthetic projects
+(`cases.ts`, about 110 cases: named types in inferred and declared contracts,
+generics, unions, utility and mapped types, recursion, name collisions, packages,
+JSDoc) through both binaries and asserts the typesMap, the schemas and the schema
+diagnostics are identical:
+
+```bash
+PIKKU_PARITY_GO_BIN=<goBin> PIKKU_PARITY_RS_BIN=<rsBin> bun test inspector-parity/schema-cases
+```
+
+Add a case with one `c(group, name, source, options)` call. A case that both
+engines get wrong the same way is marked `expectDiagnostics`; a documented
+difference between them is `allowDifference` (the case then fails once they agree).

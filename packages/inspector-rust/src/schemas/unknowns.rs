@@ -84,7 +84,23 @@ impl Walker<'_> {
         if let Some(Value::Object(props)) = n.get("properties") {
             let mut names: Vec<&String> = props.keys().collect();
             names.sort();
+            let required: Vec<&str> = match n.get("required") {
+                Some(Value::Array(list)) => list.iter().filter_map(Value::as_str).collect(),
+                _ => Vec::new(),
+            };
             for name in names {
+                // An optional property that admits nothing is one that must be
+                // absent: `reason?: undefined`, which TypeScript adds to each
+                // member of a union of object literals (`cond ? { a } : { b }`
+                // is `{ a; b?: undefined } | { b; a?: undefined }`). That is the
+                // type saying what it means, not a type the generator lost.
+                if !required.contains(&name.as_str())
+                    && let Value::Object(child) = &props[name]
+                    && child.len() == 1
+                    && matches!(child.get("not"), Some(Value::Object(not)) if not.is_empty())
+                {
+                    continue;
+                }
                 self.visit(&props[name], &format!("{path}.{name}"), refs);
             }
         }
