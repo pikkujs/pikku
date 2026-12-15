@@ -127,6 +127,20 @@ try {
   )
   console.log('✓ contentListFolder lists one level across both sides')
 
+  const logo = top.files.find((file) => file.key === 'logo.png') as
+    | { size?: number; lastModified?: string; contentType?: string }
+    | undefined
+  assert.equal(logo?.size, 6, 'file size comes from the store')
+  assert.ok(
+    logo?.lastModified && !Number.isNaN(Date.parse(logo.lastModified)),
+    'lastModified is an ISO date'
+  )
+  assert.equal(logo?.contentType, 'image/png')
+  const reports = top.folders[0] as { size?: number; lastModified?: string }
+  assert.equal(reports.size, 12, 'a folder totals the files below it')
+  assert.ok(reports.lastModified, 'a folder carries its latest change')
+  console.log('✓ contentListFolder reports size, last change and type')
+
   await assert.rejects(
     invoke('contentListFolder', { bucket: 'elsewhere' }, reader),
     /not a bucket this project declares/
