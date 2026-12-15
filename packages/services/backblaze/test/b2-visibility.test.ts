@@ -7,13 +7,26 @@ const logger = { info() {}, warn() {}, error() {}, debug() {} } as any
 type Req = { url: string; body: any }
 let requests: Req[]
 const realFetch = globalThis.fetch
-let files: Record<string, { fileName: string; fileId: string }[]>
+let files: Record<
+  string,
+  {
+    fileName: string
+    fileId: string
+    contentLength?: number
+    uploadTimestamp?: number
+  }[]
+>
 
 beforeEach(() => {
   requests = []
   files = {
     priv: [
-      { fileName: 'docs/p/1', fileId: 'id1' },
+      {
+        fileName: 'docs/p/1.txt',
+        fileId: 'id1',
+        contentLength: 7,
+        uploadTimestamp: Date.parse('2026-02-03T04:05:06.000Z'),
+      },
       { fileName: 'docs/p/2', fileId: 'id2' },
     ],
     pub: [{ fileName: 'docs/p/9', fileId: 'id9' }],
@@ -118,9 +131,23 @@ describe('B2Content visibility', () => {
     )
   })
 
+  test('file info carries size, upload time and a guessed type', async () => {
+    assert.deepEqual(await two().listFileInfoByPrefix('docs', 'p/1'), [
+      {
+        key: 'p/1.txt',
+        size: 7,
+        lastModified: '2026-02-03T04:05:06.000Z',
+        contentType: 'text/plain',
+      },
+    ])
+  })
+
   test('list and delete by prefix use the bucket of the visibility', async () => {
     const b2 = two()
-    assert.deepEqual(await b2.listFilesByPrefix('docs', 'p/'), ['p/1', 'p/2'])
+    assert.deepEqual(await b2.listFilesByPrefix('docs', 'p/'), [
+      'p/1.txt',
+      'p/2',
+    ])
     assert.deepEqual(await b2.listFilesByPrefix('docs', 'p/', 'public'), [
       'p/9',
     ])

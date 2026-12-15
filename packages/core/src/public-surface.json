@@ -509,6 +509,7 @@
     "createMiddlewareSessionWireProps",
     "createStubProxy",
     "getStubTracker",
+    "guessContentType",
     "holdLease",
     "isTestRun",
     "okpThumbprint",

@@ -27,6 +27,20 @@ const recording = () => {
         k.startsWith(prefix)
       )
     },
+    listFileInfoByPrefix: async (
+      bucket: string,
+      prefix: string,
+      v?: string
+    ) => {
+      calls.push({ method: 'listFileInfoByPrefix', args: [bucket, prefix, v] })
+      return [`${prefix}a`, 'other/z']
+        .filter((k) => k.startsWith(prefix))
+        .map((key) => ({
+          key,
+          size: 1,
+          lastModified: '2026-01-01T00:00:00.000Z',
+        }))
+    },
   } as unknown as ContentService
   return { calls, service }
 }
@@ -99,6 +113,25 @@ describe('prefix operations stay inside the addon', () => {
       assert.equal(d.args[0].bucket, 'spindle/b')
       assert.equal(d.args[0].visibility, 'public')
     }
+  })
+
+  test('file info is rewritten into the addon folder, with visibility', async () => {
+    const { calls, service } = recording()
+    const scoped = new ScopedContentService(service, 'spindle')
+    const infos = await scoped.listFileInfoByPrefix('b', 'p/', 'public')
+    assert.deepEqual(calls[0].args, ['spindle/b', 'p/', 'public'])
+    assert.deepEqual(
+      infos.map((i) => i.key),
+      ['p/a']
+    )
+    await assert.rejects(
+      () => scoped.listFileInfoByPrefix('@diffui', '', 'private'),
+      /denied/i
+    )
+    await assert.rejects(
+      () => scoped.listFileInfoByPrefix('b', '../x'),
+      /denied/i
+    )
   })
 
   test('traversal in the bucket or prefix is refused', async () => {

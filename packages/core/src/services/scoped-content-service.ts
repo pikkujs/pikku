@@ -1,5 +1,6 @@
 import type {
   BucketKeyArgs,
+  ContentFileInfo,
   ContentService,
   ContentVisibility,
   CopyFileArgs,
@@ -198,6 +199,28 @@ export class ScopedContentService implements ContentService {
     visibility?: ContentVisibility
   ): Promise<string[]> {
     return this.keysUnder(bucket, prefix, 'read', visibility)
+  }
+
+  async listFileInfoByPrefix(
+    bucket: string,
+    prefix: string,
+    visibility?: ContentVisibility
+  ): Promise<ContentFileInfo[]> {
+    const target = this.resolvePrefix(bucket, prefix, 'read')
+    const infos = await this.content.listFileInfoByPrefix(
+      target.bucket,
+      target.prefix,
+      visibility
+    )
+    if (!bucket.startsWith('@')) return infos
+    return infos.filter((info) => {
+      try {
+        this.resolveClean(bucket, normaliseContentPath(info.key), 'read')
+        return true
+      } catch {
+        return false
+      }
+    })
   }
 
   private async keysUnder(

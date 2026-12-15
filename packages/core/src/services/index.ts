@@ -66,8 +66,10 @@ export {
 } from './rate-limit-service.js'
 export { InMemoryRateLimitService } from './in-memory-rate-limit-service.js'
 export { InMemoryAgentRunStateService } from './in-memory-agent-run-state-service.js'
+export { guessContentType } from './content-service.js'
 export type {
   ContentService,
+  ContentFileInfo,
   ContentVisibility,
   GetDownloadURLArgs,
   SignContentKeyArgs,
