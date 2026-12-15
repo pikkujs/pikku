@@ -17,7 +17,7 @@ import type {
   UploadURLResult,
   WriteFileArgs,
 } from '@pikku/core/services'
-import { guessContentType } from './content-service.js'
+import { guessContentType } from './content-type.js'
 import { pipeline } from 'stream/promises'
 import { Transform, type Readable } from 'stream'
 
