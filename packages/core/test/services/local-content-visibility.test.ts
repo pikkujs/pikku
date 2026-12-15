@@ -162,6 +162,31 @@ describe('local content keeps public and private in separate folders', () => {
     ])
   })
 
+  test('file info carries size, last change and type, per side', async () => {
+    await put('docs', 'p/1.txt', 'abc')
+    await put('docs', 'p/pic.png', '12345', 'public')
+    const before = Date.now() - 5000
+    const priv = await content.listFileInfoByPrefix('docs', 'p/')
+    assert.deepEqual(
+      priv.map(({ key, size, contentType }) => ({ key, size, contentType })),
+      [{ key: 'p/1.txt', size: 3, contentType: 'text/plain' }]
+    )
+    assert.ok(Date.parse(priv[0]!.lastModified) >= before)
+    const pub = await content.listFileInfoByPrefix('docs', '', 'public')
+    assert.deepEqual(
+      pub.map(({ key, size, contentType }) => ({ key, size, contentType })),
+      [{ key: 'p/pic.png', size: 5, contentType: 'image/png' }]
+    )
+  })
+
+  test('file info leaves out a type it cannot guess, and is empty for no bucket', async () => {
+    await put('docs', 'blob', 'x')
+    const [info] = await content.listFileInfoByPrefix('docs', '')
+    assert.equal(info!.contentType, undefined)
+    assert.ok(!('contentType' in info!))
+    assert.deepEqual(await content.listFileInfoByPrefix('none', ''), [])
+  })
+
   test('listing a bucket that does not exist is empty', async () => {
     assert.deepEqual(await content.listFilesByPrefix('none', ''), [])
     assert.equal(await content.deleteByPrefix('none', ''), 0)

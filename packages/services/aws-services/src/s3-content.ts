@@ -9,6 +9,7 @@ import {
 import { getSignedUrl as getS3SignedUrl } from '@aws-sdk/s3-request-presigner'
 import type {
   BucketKeyArgs,
+  ContentFileInfo,
   ContentService,
   ContentVisibility,
   CopyFileArgs,
@@ -20,6 +21,7 @@ import type {
   UploadURLResult,
   WriteFileArgs,
 } from '@pikku/core/services'
+import { guessContentType } from '@pikku/core/services'
 import { readFile } from 'fs/promises'
 import { getSignedUrl } from '@aws-sdk/cloudfront-signer'
 import type { Readable } from 'stream'
@@ -165,6 +167,41 @@ export class S3Content implements ContentService {
         : undefined
     } while (ContinuationToken)
     return keys
+  }
+
+  public async listFileInfoByPrefix(
+    bucket: string,
+    prefix: string,
+    visibility?: ContentVisibility
+  ): Promise<ContentFileInfo[]> {
+    void visibility
+    const root = `${bucket}/`
+    const infos: ContentFileInfo[] = []
+    let ContinuationToken: string | undefined
+    do {
+      const page = await this.s3.send(
+        new ListObjectsV2Command({
+          Bucket: this.config.bucketName,
+          Prefix: `${root}${prefix}`,
+          ContinuationToken,
+        })
+      )
+      for (const item of page.Contents ?? []) {
+        if (!item.Key) continue
+        const key = item.Key.slice(root.length)
+        const contentType = guessContentType(key)
+        infos.push({
+          key,
+          size: item.Size ?? 0,
+          lastModified: (item.LastModified ?? new Date(0)).toISOString(),
+          ...(contentType ? { contentType } : {}),
+        })
+      }
+      ContinuationToken = page.IsTruncated
+        ? page.NextContinuationToken
+        : undefined
+    } while (ContinuationToken)
+    return infos
   }
 
   public async deleteByPrefix(

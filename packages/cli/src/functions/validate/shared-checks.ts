@@ -867,6 +867,8 @@ export async function runSharedProjectChecks(
           "  package: '@pikku/addon-admin',",
           '  globalCredentials:',
           "    'administering credentials means setting and clearing any of them, for any user, so it cannot be scoped to a declared set',",
+          '  globalContent:',
+          "    'administering content means listing, linking and deleting files in every bucket the app declares, so it cannot be scoped to a folder of its own',",
           '})',
           '',
           'The functions are each gated on their own `admin:*` scope, so registering a',

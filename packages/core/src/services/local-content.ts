@@ -1,9 +1,10 @@
 import { createReadStream, createWriteStream, promises } from 'fs'
 import { randomUUID } from 'crypto'
-import { mkdir, readFile, readdir, rename, rm } from 'fs/promises'
+import { mkdir, readFile, readdir, rename, rm, stat } from 'fs/promises'
 import { resolve, normalize, sep } from 'path'
 import type {
   BucketKeyArgs,
+  ContentFileInfo,
   ContentService,
   ContentVisibility,
   GetDownloadURLArgs,
@@ -16,6 +17,7 @@ import type {
   UploadURLResult,
   WriteFileArgs,
 } from '@pikku/core/services'
+import { guessContentType } from './content-service.js'
 import { pipeline } from 'stream/promises'
 import { Transform, type Readable } from 'stream'
 
@@ -469,6 +471,31 @@ export class LocalContent implements ContentService {
     this.safePath(bucket, prefix, visibility)
     await walk(root, '')
     return keys.sort()
+  }
+
+  public async listFileInfoByPrefix(
+    bucket: string,
+    prefix: string,
+    visibility: ContentVisibility = 'private'
+  ): Promise<ContentFileInfo[]> {
+    const keys = await this.listFilesByPrefix(bucket, prefix, visibility)
+    const infos = await Promise.all(
+      keys.map(async (key): Promise<ContentFileInfo | null> => {
+        try {
+          const info = await stat(this.safePath(bucket, key, visibility))
+          const contentType = guessContentType(key)
+          return {
+            key,
+            size: info.size,
+            lastModified: info.mtime.toISOString(),
+            ...(contentType ? { contentType } : {}),
+          }
+        } catch {
+          return null
+        }
+      })
+    )
+    return infos.filter((info): info is ContentFileInfo => info !== null)
   }
 
   public async deleteByPrefix(

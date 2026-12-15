@@ -95,6 +95,9 @@ describe('contentListBuckets', () => {
     assert.equal(result.available, true)
     assert.equal(result.configKnown, true)
     assert.equal(result.sizeLimit, '10mb')
+    const [files, avatars] = result.buckets
+    assert.equal(typeof files!.lastModified, 'string')
+    assert.ok(!Number.isNaN(Date.parse(files!.lastModified!)))
     assert.deepEqual(result.buckets, [
       {
         name: 'files',
@@ -103,6 +106,8 @@ describe('contentListBuckets', () => {
         problem: null,
         files: 4,
         publicFiles: 2,
+        totalSize: 4,
+        lastModified: files!.lastModified,
       },
       {
         name: 'avatars',
@@ -111,8 +116,11 @@ describe('contentListBuckets', () => {
         problem: null,
         files: 0,
         publicFiles: 0,
+        totalSize: 0,
+        lastModified: null,
       },
     ])
+    assert.equal(avatars!.name, 'avatars')
   })
 
   test('finds the config from a backend-scoped metadata tree', async () => {
@@ -136,7 +144,7 @@ describe('contentListBuckets', () => {
 
   test('a store that refuses a bucket marks it unreachable instead of failing', async () => {
     const broken = {
-      listFilesByPrefix: async () => {
+      listFileInfoByPrefix: async () => {
         throw new Error('access denied')
       },
     }
@@ -183,13 +191,43 @@ describe('contentListFolder', () => {
       contentListFolder.func(services(), { bucket: 'files' }, {} as never)
     )
     assert.equal(result.prefix, '')
-    assert.deepEqual(result.folders, [
-      { name: 'reports', prefix: 'reports/', files: 2, publicFiles: 1 },
-    ])
-    assert.deepEqual(result.files, [
-      { name: 'logo.png', key: 'logo.png', visibility: 'public' },
-      { name: 'readme.txt', key: 'readme.txt', visibility: 'private' },
-    ])
+    assert.deepEqual(
+      result.folders.map(({ lastModified, ...rest }) => {
+        assert.ok(!Number.isNaN(Date.parse(lastModified)))
+        return rest
+      }),
+      [
+        {
+          name: 'reports',
+          prefix: 'reports/',
+          files: 2,
+          publicFiles: 1,
+          size: 2,
+        },
+      ]
+    )
+    assert.deepEqual(
+      result.files.map(({ lastModified, ...rest }) => {
+        assert.ok(!Number.isNaN(Date.parse(lastModified)))
+        return rest
+      }),
+      [
+        {
+          name: 'logo.png',
+          key: 'logo.png',
+          visibility: 'public',
+          size: 1,
+          contentType: 'image/png',
+        },
+        {
+          name: 'readme.txt',
+          key: 'readme.txt',
+          visibility: 'private',
+          size: 1,
+          contentType: 'text/plain',
+        },
+      ]
+    )
   })
 
   test('lists inside a folder, with or without the trailing slash', async () => {
@@ -201,12 +239,30 @@ describe('contentListFolder', () => {
       )
     )
     assert.equal(result.prefix, 'reports/')
-    assert.deepEqual(result.folders, [
-      { name: '2026', prefix: 'reports/2026/', files: 1, publicFiles: 0 },
-    ])
-    assert.deepEqual(result.files, [
-      { name: 'april.pdf', key: 'reports/april.pdf', visibility: 'public' },
-    ])
+    assert.deepEqual(
+      result.folders.map(({ lastModified: _, ...rest }) => rest),
+      [
+        {
+          name: '2026',
+          prefix: 'reports/2026/',
+          files: 1,
+          publicFiles: 0,
+          size: 1,
+        },
+      ]
+    )
+    assert.deepEqual(
+      result.files.map(({ lastModified: _, ...rest }) => rest),
+      [
+        {
+          name: 'april.pdf',
+          key: 'reports/april.pdf',
+          visibility: 'public',
+          size: 1,
+          contentType: 'application/pdf',
+        },
+      ]
+    )
   })
 
   test('one side only when asked', async () => {
