@@ -222,6 +222,8 @@ caller is entitled to assume.
 - [A sub-workflow runs under an id derived from its step](a-sub-workflow-runs-under-an-id-derived-from-its-step.md)
 - [Replay waits for a running sub-workflow instead of dispatching its step](replay-waits-for-a-running-sub-workflow-instead-of-dispatching-its-step.md)
 
+- [Inline workflows cannot recover a restart mid-child](inline-workflows-cannot-recover-a-restart-mid-child.md) — Without a queue service a restart mid-child fails the parent or waits forever; a durable queue plus startRecovery recovers
+
 <!-- /pikku:knowledge-index -->
 
 - [The OTLP exporter is protobuf-only and never throws](otlp-exporter-is-protobuf-only-and-never-throws.md) — Telemetry export is best-effort, bounded in memory, loopback by default, and cannot fail or slow the app that produces it
