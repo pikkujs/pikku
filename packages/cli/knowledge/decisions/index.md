@@ -149,4 +149,5 @@ A rule that was chosen, and what it rules out.
 - [A host names a deploy provider with --providerModules, never by editing the project](a-host-names-a-deploy-provider-with-providermodules.md) — deploy plan, deploy apply and ci take --providerModules <provider>=<module>, laid over deploy.providers for the run, so a host's private provider loads without touching the project's package.json or config
 - [pikku all is a DSL workflow over small step functions](pikku-all-is-a-dsl-workflow-over-small-step-functions.md) — allWorkflow is a pikkuWorkflowFunc, so what the config and the inspector state decide is read by probe steps and the body only branches on their results
 
+- [A hosted app does not inherit the CLI's workflows](a-hosted-app-does-not-inherit-the-cli-workflows.md) — pikku dev, serve and scenario evict the CLI's allWorkflow and ciWorkflow from the shared workflow state before the app bootstrap loads
 <!-- /pikku:knowledge-index -->
