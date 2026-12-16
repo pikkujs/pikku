@@ -2,6 +2,7 @@ import { existsSync, statSync } from 'fs'
 import { join, resolve } from 'path'
 import { pathToFileURL } from 'url'
 import { register } from 'tsx/esm/api'
+import { pikkuState } from '@pikku/core/state'
 
 let tsxRegistered = false
 
@@ -26,6 +27,24 @@ function ensureTsxRegistered(): void {
   tsxRegistered = true
 }
 
+let cliWorkflowsEvicted = false
+
+/**
+ * The CLI is itself a Pikku app, and its own generated wirings register into
+ * the root package state the hosted app uses. Its `allWorkflow` and
+ * `ciWorkflow` run only in `pikku all` and `pikku ci`, never in a process that
+ * hosts an app, so the first app bootstrap takes them out of the workflow meta
+ * and registrations. Left in, the app's workflow count includes them (the
+ * "no per-workflow orchestrator queues" warning) and its queues could orchestrate
+ * them. Runs once per process: a second call would drop the app's own.
+ */
+export function evictCliWorkflows(): void {
+  if (cliWorkflowsEvicted) return
+  cliWorkflowsEvicted = true
+  pikkuState(null, 'workflows', 'meta', {})
+  pikkuState(null, 'workflows', 'registrations').clear()
+}
+
 async function importUserPath(filePath: string): Promise<Record<string, any>> {
   return import(pathToFileURL(filePath).href)
 }
@@ -40,6 +59,7 @@ export async function loadUserBootstrap(pikkuDir: string): Promise<void> {
   const bootstrapJs = join(pikkuDir, 'pikku-bootstrap.gen.js')
   const bootstrapPath = existsSync(bootstrapTs) ? bootstrapTs : bootstrapJs
   ensureTsxRegistered()
+  evictCliWorkflows()
   await importUserPath(bootstrapPath)
 }
 
@@ -64,6 +84,7 @@ export async function loadScenarioBootstrap(pikkuDir: string): Promise<void> {
   }
 
   ensureTsxRegistered()
+  evictCliWorkflows()
   await importUserPath(scenarioPath)
 }
 
