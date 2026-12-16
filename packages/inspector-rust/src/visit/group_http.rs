@@ -529,6 +529,7 @@ impl Context<'_> {
                     errors: cm.errors.clone(),
                     tags,
                     middleware,
+                    config: None,
                 },
                 name_first: false,
             },

@@ -176,6 +176,12 @@ export type HarnessWorkflowWire = Pick<
   PikkuWorkflowWire,
   'approval' | 'getRun'
 > & {
+  /**
+   * Set by the run extension, which builds this wire only for a workflow whose graph declares the
+   * `runHarness` wire method. It is what lets a harness workflow run as a child of another
+   * workflow, whose run carries a `workflow` wire rather than a `harness` one.
+   */
+  harnessWorkflow?: true
   do: <T>(
     stepName: string,
     fn: () => Promise<T> | T,
@@ -473,7 +479,7 @@ export const runHarness = async (
   const { gates, late, agents } = gatesOf(harness, gateAgent)
   validate(harness, [...gates, ...late, ...agents], policy, beforeGates)
   const run = await workflow.getRun()
-  if (run.wire?.type !== HARNESS_RUN)
+  if (run.wire?.type !== HARNESS_RUN && !workflow.harnessWorkflow)
     throw new Error(
       `runHarness runs only in a harness run: start the workflow with the wire { type: '${HARNESS_RUN}' }, not '${run.wire?.type}'`
     )

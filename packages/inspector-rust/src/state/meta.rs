@@ -485,6 +485,9 @@ pub struct QueueWorkerMetaFields {
     pub tags: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "is_empty_vec")]
     pub middleware: Vec<WireRef>,
+    /// The worker config a workflow declared with its `queue` option.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub config: Option<Value>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]

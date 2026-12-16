@@ -85,6 +85,7 @@ export type {
   WorkflowContext,
   WorkflowsMeta,
   WorkflowsRuntimeMeta,
+  WorkflowQueueConfig,
 } from './workflow.types.js'
 
 export type {
