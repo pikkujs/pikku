@@ -12,7 +12,8 @@ import { QueuedWorkflowHarness } from './queued-workflow-harness.js'
  */
 export const defineWorkflowLostInlineStepTests = (
   name: string,
-  create: () => Promise<PikkuWorkflowService>
+  create: () => Promise<PikkuWorkflowService>,
+  options: { stepLeases?: boolean } = {}
 ): void => {
   const variants = [
     ['graph', false],
@@ -86,16 +87,22 @@ export const defineWorkflowLostInlineStepTests = (
         assert.match(step.error?.message ?? '', /lost its worker/)
       })
 
-      test('a step another live process is working is not run twice', async () => {
-        const { h, runId, runs } = await killedMidStep(1)
-        const step = await h.ws.getStepState(runId, 'Commit')
-        await h.ws.refreshStepLease(step.stepId, 60_000)
+      test(
+        'a step another live process is working is not run twice',
+        {
+          skip: options.stepLeases === false,
+        },
+        async () => {
+          const { h, runId, runs } = await killedMidStep(1)
+          const step = await h.ws.getStepState(runId, 'Commit')
+          await h.ws.refreshStepLease(step.stepId, 60_000)
 
-        await resume(h, runId)
+          await resume(h, runId)
 
-        assert.equal(runs(), 0)
-        assert.equal((await h.run(runId)).status, 'running')
-      })
+          assert.equal(runs(), 0)
+          assert.equal((await h.run(runId)).status, 'running')
+        }
+      )
     })
   }
 }

@@ -113,7 +113,13 @@ export function defineServiceTests(config: ServiceTestConfig): void {
     )
   }
   if (services.workflowCompensationQueued) {
-    defineWorkflowLostInlineStepTests(name, services.workflowCompensationQueued)
+    defineWorkflowLostInlineStepTests(
+      name,
+      services.workflowCompensationQueued,
+      {
+        stepLeases: services.workflowCompensationQueuedOptions?.stepLeases,
+      }
+    )
   }
   if (services.workflowRunService) {
     defineWorkflowRunServiceTests(name, services.workflowRunService)
