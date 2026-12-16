@@ -72,7 +72,7 @@ export async function collect() {
   const exports = { traces: [], metrics: [], logs: [] }
   const deliveries = []
   const directory = []
-  const server = createServer(async (req, res) => {
+  const handle = async (req, res) => {
     const chunks = []
     for await (const chunk of req) chunks.push(chunk)
     const raw = Buffer.concat(chunks)
@@ -108,6 +108,9 @@ export async function collect() {
     exports[type].push(raw)
     res.setHeader('content-type', 'application/x-protobuf')
     res.end()
+  }
+  const server = createServer((req, res) => {
+    void handle(req, res)
   })
   server.listen(0, '127.0.0.1')
   await once(server, 'listening')
