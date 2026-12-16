@@ -838,14 +838,12 @@ if (!BUN_AVAILABLE) {
         })
       }
     } catch (e) {
-      if (!results.some((r) => r.name.startsWith('runtime:'))) {
-        failures++
-        results.push({
-          name: 'runtime: binary start',
-          passed: false,
-          error: (e as Error).message,
-        })
-      }
+      failures++
+      results.push({
+        name: 'runtime: binary start',
+        passed: false,
+        error: (e as Error).message,
+      })
     } finally {
       await stopBinary()
     }

@@ -34,8 +34,25 @@ its own route prefixes. For example, when a frontend owns `/assets`, set the
 backend's `content.assetUrlPrefix` to `/files`. A platform providing its own
 content service manages its own signing and routes.
 
-Upgrade the CLI, core and adapter together and rebuild older artifacts. Request
-fresh URLs after upgrading. Public files still allow unsigned reads.
+### Upgrades and rollbacks
+
+Upgrade the CLI, core and adapter together and rebuild the artifact. Before the
+first rollout, also rebuild the previous application revision with the signing
+adapter as a rollback target. Drain outstanding transfers, switch all replicas
+together and request fresh URLs. The old and new URL formats are incompatible.
+Rolling back to the original unsigned binary would also remove verification.
+Keep the signing key and stored files when switching between signed builds.
+Public files still allow unsigned reads.
+
+### Bundled desktop servers
+
+A Tauri app with `native.bundleServer` and built-in content needs a key per
+installation. Provision it in the platform secret service before the first
+launch, or have the desktop launcher retrieve it from the OS credential store
+and set `PIKKU_CONTENT_SIGNING_KEY` on the sidecar process. Preserve it across
+application updates. The generated shell doesn't provision this secret. Without
+it the server exits before the window opens. Test a launch from the desktop
+with no terminal environment before shipping.
 
 ## Docs
 
