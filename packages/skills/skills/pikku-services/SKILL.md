@@ -46,7 +46,10 @@ destructure `{ cache }` and call `cache.get('prefix', key)`,
 `KyselyCacheService`) is the host's: `pikku dev` passes one, a deployed build
 gets one from a platform services module. Building it in `pikkuServices`, a
 `?? new InMemoryCacheService()` fallback included, is PKU726 (see
-`pikku-service-backends`). Every entry expires. See `docs/cache.md`.
+`pikku-service-backends`). Every entry expires. Tracing the injected service records
+`cache.get`, `cache.set` and `cache.del` automatically. Check
+`pikku.cache.hit` after validation to count hits and misses. Keys and values
+stay private. See `docs/cache.md`.
 
 ## Pick the reference
 

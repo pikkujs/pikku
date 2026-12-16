@@ -180,10 +180,45 @@ async function agency({ request, rpc, hop }) {
   const state = await request('/otlp/runs/snapshot')
   // RPC dispatch and its handler can both carry the target function ID.
   // Compare whole requests in issue order, counting the SQL owned by their hops.
-  const counts = state.recent
+  const reads = state.recent
     .filter((r) => r.hops.some((h) => h.functionId === 'probeProjectCount'))
     .sort((a, b) => a.startedSeq - b.startedSeq)
-    .map((r) => r.hops.reduce((sum, h) => sum + (h.db?.count ?? 0), 0))
+  const counts = reads.map((r) =>
+    r.hops.reduce((sum, h) => sum + (h.db?.count ?? 0), 0)
+  )
+  assert.deepEqual(
+    reads.map((run) =>
+      run.hops
+        .filter((hop) => hop.attributes['pikku.cache.operation'])
+        .map((hop) => {
+          const parent = run.hops.find((h) => h.spanId === hop.parentSpanId)
+          assert.equal(parent?.functionId, 'probeProjectCount')
+          assert.equal(hop.kind, 'client')
+          assert.equal(hop.outcome, 'ok')
+          assert.equal(
+            hop.attributes['pikku.cache.prefix'],
+            'agency.project-count'
+          )
+          assert.equal(
+            hop.name,
+            'cache.' + hop.attributes['pikku.cache.operation']
+          )
+          return [
+            hop.name,
+            hop.attributes['pikku.cache.hit'],
+            hop.attributes['pikku.cache.ttl'],
+          ]
+        })
+    ),
+    [
+      [
+        ['cache.get', false, undefined],
+        ['cache.set', undefined, 300],
+      ],
+      [['cache.get', true, undefined]],
+    ],
+    'Expected one miss and write followed by one hit'
+  )
   assert.equal(counts.length, 2)
   assert(
     counts[0] > counts[1],

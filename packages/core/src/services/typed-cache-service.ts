@@ -14,6 +14,20 @@ export type CacheMeta = {
   schema: () => StandardSchemaV1
 }
 
+// Internal only. A per-invocation decorator belongs on the outermost
+// service, even when generated code constructs another typed cache.
+export const cacheDecorators = new WeakMap<
+  object,
+  {
+    target: CacheService | TypedCacheService<any>
+    wrap<T extends TypedCacheService<any>>(service: T): T
+  }
+>()
+export const cacheDeclarations = new WeakMap<
+  object,
+  Record<string, CacheMeta>
+>()
+
 /**
  * The `cache` service as a project sees it: every call names a cache declared
  * with `defineCache`, so the value is typed and the ttl is the declared one.
@@ -43,7 +57,10 @@ export class TypedCacheService<
     backend: CacheService | TypedCacheService<any>,
     private cachesMeta: Record<string, CacheMeta>
   ) {
-    this.backend = TypedCacheService.backendOf(backend)
+    const decorator = cacheDecorators.get(backend)
+    this.backend = TypedCacheService.backendOf(decorator?.target ?? backend)
+    cacheDeclarations.set(this, cachesMeta)
+    if (decorator) return decorator.wrap(this)
   }
 
   /** The backend under a typed service, or `cache` itself when it is one. */
