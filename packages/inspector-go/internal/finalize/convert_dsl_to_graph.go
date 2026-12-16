@@ -421,6 +421,7 @@ func ConvertDslToGraph(name string, meta *Object) *Object {
 		"expose", declaredFlag(meta.Get("expose")),
 		"auth", declaredFlag(meta.Get("auth")),
 		"skip", meta.Get("skip"),
+		"queue", meta.Get("queue"),
 		"virtualUsers", meta.Get("virtualUsers"),
 		"wireMethods", meta.Get("wireMethods"),
 		"context", meta.Get("context"),

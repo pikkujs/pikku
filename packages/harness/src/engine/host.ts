@@ -64,6 +64,7 @@ export const harnessRunExtension =
         return
       }
       const harnessWire: HarnessWorkflowWire = {
+        harnessWorkflow: true,
         getRun: workflowWire.getRun,
         approval: workflowWire.approval,
         do: (stepName, fn, options) => {

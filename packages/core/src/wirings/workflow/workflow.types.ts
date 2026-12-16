@@ -1,7 +1,10 @@
 import type { CommonWireMeta } from '../../types/core.types.js'
 import type { SerializedError } from '../../errors/serialized-error.js'
 import type { CorePikkuFunctionConfig } from '../../function/functions.types.js'
-import type { GroupConcurrencyConfig } from '../queue/queue.types.js'
+import type {
+  GroupConcurrencyConfig,
+  PikkuWorkerConfig,
+} from '../queue/queue.types.js'
 import type { LeaseService } from '../../services/lease-service.js'
 
 export type { WorkflowService } from '../../services/workflow-service.js'
@@ -349,6 +352,20 @@ export type WorkflowsMeta = Record<
 >
 
 /** The slice of a workflow's generated metadata the engine needs at run time. */
+/**
+ * What a workflow may set on its own orchestrator queue (`wf-orchestrator-<workflow>`).
+ * `batchSize` caps how many of its runs the orchestrator advances at once.
+ */
+export type WorkflowQueueConfig = Pick<
+  PikkuWorkerConfig,
+  | 'batchSize'
+  | 'prefetch'
+  | 'pollInterval'
+  | 'visibilityTimeout'
+  | 'lockDuration'
+  | 'drainDelay'
+>
+
 export interface WorkflowRuntimeMeta {
   name: string
   pikkuFuncId: string
@@ -365,6 +382,8 @@ export interface WorkflowRuntimeMeta {
   expose?: boolean
   /** `false` means no session is needed. Absent means one is, as for any function. */
   auth?: boolean
+  /** The worker config its orchestrator queue declared. */
+  queue?: WorkflowQueueConfig
 }
 
 /** Runtime workflow metadata, keyed by name. */

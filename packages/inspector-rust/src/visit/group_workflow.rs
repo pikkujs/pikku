@@ -136,6 +136,27 @@ fn collect_invoked_rpcs(steps: &[&JsObj], rpcs: &mut Set) {
 }
 
 /// getPropertyValue's result as a JS value: null for none.
+/// The numeric settings of a workflow's `queue: { batchSize: 2 }` option, in
+/// source order. `None` when there is none, or it holds no number.
+fn workflow_queue_config(config: P<Node>) -> Option<Js> {
+    let prop = tsutil::find_property_assignment(config, "queue")?;
+    let obj = tsutil::unwrap_as(tsutil::initializer_of(prop));
+    if !ast::is_object_literal_expression(obj) {
+        return None;
+    }
+    let mut out = JsObj::new();
+    for p in obj.properties().iter().copied() {
+        if !ast::is_property_assignment(p) {
+            continue;
+        }
+        let Some(name) = p.name().filter(|n| ast::is_identifier(*n)) else { continue };
+        if let Some(n) = tsutil::get_property_value(obj, &name.text()).num {
+            out.set(&name.text(), n);
+        }
+    }
+    if out.is_empty() { None } else { Some(Js::from(out)) }
+}
+
 pub(super) fn prop_value_to_js(v: &PropValue) -> Js {
     if !v.present {
         return Js::Null;
@@ -293,8 +314,8 @@ impl Context<'_> {
 
         let (func_node, resolved_func, _) = self.extract_function_node(first_arg);
 
-        let (mut tags, mut errors_list, mut title, mut summary, mut description, mut expose, mut auth, mut skip) =
-            (Js::Undef, Js::Undef, Js::Undef, Js::Undef, Js::Undef, Js::Undef, Js::Undef, Js::Undef);
+        let (mut tags, mut errors_list, mut title, mut summary, mut description, mut expose, mut auth, mut skip, mut queue) =
+            (Js::Undef, Js::Undef, Js::Undef, Js::Undef, Js::Undef, Js::Undef, Js::Undef, Js::Undef, Js::Undef);
         if ast::is_object_literal_expression(first_arg) {
             let m = self.get_common_wire_meta_data(first_arg);
             if m.disabled {
@@ -314,6 +335,9 @@ impl Context<'_> {
             let s = prop_value_to_js(&tsutil::get_property_value(first_arg, "skip"));
             if s != Js::Null {
                 skip = s;
+            }
+            if let Some(q) = workflow_queue_config(first_arg) {
+                queue = q;
             }
         }
 
@@ -443,6 +467,7 @@ impl Context<'_> {
             "expose" => expose,
             "auth" => auth,
             "skip" => skip,
+            "queue" => queue,
             "scenario" => if wrapper == "scenario" { Js::Bool(true) } else { Js::Undef },
             "asserts" => asserts,
             "virtualUsers" => if virtual_users.is_empty() { Js::Undef } else { Js::from(virtual_users) },

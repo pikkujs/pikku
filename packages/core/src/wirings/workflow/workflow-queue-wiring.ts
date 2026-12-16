@@ -94,7 +94,8 @@ export const wireWorkflowQueueWorkers = ({
         registerWorkflowFunc(
           entry.pikkuFuncId,
           { func: pikkuWorkflowOrchestratorFunc },
-          queueName
+          queueName,
+          entry.config
         )
       } else if (queueName.startsWith(STEP_QUEUE_PREFIX)) {
         registerWorkflowFunc(

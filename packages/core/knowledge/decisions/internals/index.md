@@ -221,6 +221,7 @@ caller is entitled to assume.
 - [A run can be started under a caller-chosen id](a-run-can-be-started-under-a-caller-chosen-id.md)
 - [A sub-workflow runs under an id derived from its step](a-sub-workflow-runs-under-an-id-derived-from-its-step.md)
 - [Replay waits for a running sub-workflow instead of dispatching its step](replay-waits-for-a-running-sub-workflow-instead-of-dispatching-its-step.md)
+- [A workflow declares the worker config of its orchestrator queue](a-workflow-declares-the-worker-config-of-its-orchestrator-queue.md) — pikkuWorkflowFunc({ queue: { batchSize } }) is read by the inspector into the wf-orchestrator-* queue meta config, and wireWorkflowQueueWorkers passes it to the worker
 
 <!-- /pikku:knowledge-index -->
 

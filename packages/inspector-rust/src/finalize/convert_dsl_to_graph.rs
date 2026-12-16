@@ -494,6 +494,7 @@ pub fn convert_dsl_to_graph(name: &str, meta: &V) -> V {
         ("expose", declared_flag(meta.get("expose"))),
         ("auth", declared_flag(meta.get("auth"))),
         ("skip", meta.get("skip")),
+        ("queue", meta.get("queue")),
         ("virtualUsers", meta.get("virtualUsers")),
         ("wireMethods", meta.get("wireMethods")),
         ("context", meta.get("context")),

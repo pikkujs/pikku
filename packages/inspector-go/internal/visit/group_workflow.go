@@ -235,7 +235,7 @@ func (s *Context) addWorkflow(node *ast.Node) {
 
 	funcNode, resolvedFunc, _ := s.extractFunctionNode(firstArg)
 
-	var tags, errorsList, title, summary, description, expose, auth, skip any = jsUndefined, jsUndefined, jsUndefined, jsUndefined, jsUndefined, jsUndefined, jsUndefined, jsUndefined
+	var tags, errorsList, title, summary, description, expose, auth, skip, queue any = jsUndefined, jsUndefined, jsUndefined, jsUndefined, jsUndefined, jsUndefined, jsUndefined, jsUndefined, jsUndefined
 	if ast.IsObjectLiteralExpression(firstArg) {
 		m := s.getCommonWireMetaData(firstArg)
 		if m.disabled {
@@ -252,6 +252,9 @@ func (s *Context) addWorkflow(node *ast.Node) {
 		auth = propValueToJS(tsutil.GetPropertyValue(firstArg, "auth"))
 		if v := propValueToJS(tsutil.GetPropertyValue(firstArg, "skip")); v != nil {
 			skip = v
+		}
+		if q := workflowQueueConfig(firstArg); q != nil {
+			queue = q
 		}
 	}
 
@@ -375,6 +378,7 @@ func (s *Context) addWorkflow(node *ast.Node) {
 		"expose", expose,
 		"auth", auth,
 		"skip", skip,
+		"queue", queue,
 		"scenario", orUndef(true, wrapper == "scenario"),
 		"asserts", asserts,
 		"virtualUsers", orUndef(virtualUsers, len(virtualUsers) > 0),
@@ -447,6 +451,34 @@ func approvalDeclaresApprovers(call *ast.Node) bool {
 }
 
 // propValueToJS is getPropertyValue's result as a JS value: nil for null.
+// workflowQueueConfig reads the numeric settings of a workflow's `queue: { batchSize: 2 }`
+// option, in source order. Nil when there is none, or it holds no number.
+func workflowQueueConfig(config *ast.Node) *jsObj {
+	prop := tsutil.FindPropertyAssignment(config, "queue")
+	if prop == nil {
+		return nil
+	}
+	obj := tsutil.UnwrapAs(prop.Initializer())
+	if !ast.IsObjectLiteralExpression(obj) {
+		return nil
+	}
+	out := newObj()
+	found := false
+	for _, p := range obj.Properties() {
+		if !ast.IsPropertyAssignment(p) || !ast.IsIdentifier(p.Name()) {
+			continue
+		}
+		if v := tsutil.GetPropertyValue(obj, p.Name().Text()); v.Num != nil {
+			out.Set(p.Name().Text(), *v.Num)
+			found = true
+		}
+	}
+	if !found {
+		return nil
+	}
+	return out
+}
+
 func propValueToJS(v tsutil.PropValue) any {
 	switch {
 	case !v.Present:

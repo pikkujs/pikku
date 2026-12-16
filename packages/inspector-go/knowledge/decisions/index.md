@@ -18,6 +18,7 @@ A rule that was chosen, and what it rules out.
 - [A list function's input schema is generated from ListInput, and generated unknown or never is PKU492](a-list-function-input-schema-is-generated-from-listinput.md) — group_functions reads the real ListInput<F, S> off the pikkuListFunc call and CheckGenerated flags any unknown or never node the source did not declare
 - [An attention func is invoked by name, with a contract the inspector declares](an-attention-func-is-invoked-by-name.md) — pikkuAttentionFunc is an internal RPC, never exposed, whose input and output types the inspector writes itself
 - [An app's pikkuServices does not build an internal service (PKU726)](internal-services-come-from-the-platform.md) — A CoreSingletonServices key the app's factory returns must be the host's value or a wrapper of it; only jwt is exempt, and addon factories are not checked
+- [A workflow queue option is read as numeric literals](a-workflow-queue-option-is-numeric-literals.md) — queue: { batchSize: 2 } on pikkuWorkflowFunc lands on the graph meta and the wf-orchestrator-* queue meta config
 
 <!-- /pikku:knowledge-index -->
 

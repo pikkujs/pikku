@@ -188,3 +188,59 @@ test('a harness workflow on a service with only the scenario extension fails cle
   )
   assert.equal((await workflowService.getRun(runId))?.status, 'failed')
 })
+
+test('a workflow declares its orchestrator queue config, and the meta carries it', async () => {
+  const meta = JSON.parse(
+    await read('queue/pikku-queue-workers-wirings-meta.gen.json')
+  )
+  assert.deepEqual(meta['wf-orchestrator-verifier-capture'].config, {
+    batchSize: 2,
+  })
+  assert.equal(meta['wf-orchestrator-verifier-harness-run'].config, undefined)
+})
+
+test('a harness workflow runs as a step of another workflow', async () => {
+  const worktree = await mkdtemp(join(tmpdir(), 'pikku-harness-child-'))
+  const git = (...args: string[]) =>
+    execFileSync('git', args, { cwd: worktree, encoding: 'utf8' })
+  try {
+    git('init', '-q', '-b', 'main')
+    git('config', 'user.name', 'Verifier')
+    git('config', 'user.email', 'verifier@example.invalid')
+    git('config', 'commit.gpgsign', 'false')
+    await writeFile(join(worktree, 'README.md'), 'readme')
+    git('add', '-A')
+    git('commit', '-q', '-m', 'init')
+    git('checkout', '-q', '-b', 'work')
+
+    await import('./.pikku/pikku-bootstrap.gen.js')
+    const { workflowService: service } = createScenarioRunner()
+    pikkuState(null, 'package', 'singletonServices', {
+      logger: { error() {}, info() {}, warn() {}, debug() {} },
+      workflowService: service,
+    } as never)
+    service.addRunExtension(
+      harnessRunExtension(() => ({
+        worktree,
+        base: 'main',
+        harness: { name: 'child', gates: [] },
+        services: {},
+        agent: async () => ({ outcome: 'done' }),
+        markDone: async () => {},
+      }))
+    )
+    let runId = ''
+    await service.startWorkflow(
+      'verifierCapture',
+      { site: 'example.test' },
+      { type: 'http' },
+      undefined as never,
+      { inline: true, onRunCreated: (id) => void (runId = id) }
+    )
+    const run = (await service.getRun(runId))!
+    assert.equal(run.status, 'completed', JSON.stringify(run.error))
+    assert.equal((run.output as { status: string }).status, 'done')
+  } finally {
+    await rm(worktree, { recursive: true, force: true })
+  }
+})

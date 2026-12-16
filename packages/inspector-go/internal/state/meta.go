@@ -1,6 +1,10 @@
 package state
 
-import "github.com/pikkujs/pikku/packages/inspector-go/internal/jsjson"
+import (
+	"encoding/json"
+
+	"github.com/pikkujs/pikku/packages/inspector-go/internal/jsjson"
+)
 
 // Typed element structs for the sections whose visitor groups are ported.
 //
@@ -240,6 +244,8 @@ type QueueWorkerMeta struct {
 	Errors      []string  `json:"errors,omitempty"`
 	Tags        []string  `json:"tags,omitzero"`
 	Middleware  []WireRef `json:"middleware,omitempty"`
+	// Config is the worker config a workflow declared with its `queue` option.
+	Config json.RawMessage `json:"config,omitempty"`
 }
 
 func (m *QueueWorkerMeta) MarshalJSON() ([]byte, error) {

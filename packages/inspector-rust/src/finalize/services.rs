@@ -250,6 +250,10 @@ pub fn aggregate_required_services(st: &mut State) {
             let mut w = QueueWorkerMeta { name_first: true, ..Default::default() };
             w.name = orch.clone();
             w.pikku_func_id = format!("pikkuWorkflowOrchestrator:{name}");
+            let queue = graph.get("queue");
+            if queue.truthy() {
+                w.fields.config = Some(queue.to_json());
+            }
             st.queue_workers.meta.set(orch.as_str(), w);
         }
         for node_key in nodes.keys() {

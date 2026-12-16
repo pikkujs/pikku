@@ -14,6 +14,7 @@ import { pikkuWorkflowGraph as corePikkuWorkflowGraph } from '@pikku/core/workfl
 import type {
   PikkuWorkflowGraphConfig,
   PikkuWorkflowGraphResult,
+  WorkflowQueueConfig,
 } from '@pikku/core/workflow'
 import type {
   PikkuWorkflowWire,
@@ -93,6 +94,12 @@ ${sharedWorkflowConfigFields}
   >
   auth?: boolean
   /**
+   * Worker config for this workflow's orchestrator queue (\`wf-orchestrator-<workflow>\`).
+   * \`{ batchSize: 2 }\` runs at most two of its runs at a time on a queue backend.
+   * Write the numbers as literals: the inspector reads them from the source.
+   */
+  queue?: WorkflowQueueConfig
+  /**
    * Scopes the session must hold to run this workflow. All of them are required
    * (AND), and they are checked before \`permissions\`.
    */
@@ -121,7 +128,10 @@ export function pikkuWorkflowFunc<In, Out = unknown>(
   /** The function body: \`async (services, data, wire) => output\`. */
   func:
     | PikkuFunctionWorkflow<In, Out>
-    | PikkuFunctionConfig<In, Out, 'workflow', PikkuFunctionWorkflow<In, Out>>
+    | (PikkuFunctionConfig<In, Out, 'workflow', PikkuFunctionWorkflow<In, Out>> & {
+        /** Worker config for this workflow's orchestrator queue. */
+        queue?: WorkflowQueueConfig
+      })
 ): PikkuFunctionConfig<In, Out, 'workflow'>
 export function pikkuWorkflowFunc(func: any) {
   return typeof func === 'function' ? { func } : func

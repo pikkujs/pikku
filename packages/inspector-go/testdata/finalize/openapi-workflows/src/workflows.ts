@@ -5,6 +5,7 @@ export const restockWorkflow = pikkuWorkflowFunc<
   { done: boolean }
 >({
   expose: true,
+  queue: { batchSize: 2 },
   description: 'Restock an item',
   func: async (_s, data, { workflow }) => {
     const check = await workflow.do('Check price', 'priceCheck', {

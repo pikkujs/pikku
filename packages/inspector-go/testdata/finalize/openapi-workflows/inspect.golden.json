@@ -1066,13 +1066,13 @@
             "RestockWorkflowOutput"
           ],
           "expose": true,
-          "implementationHash": "1a10e8117315e17d",
+          "implementationHash": "20894fbfaf9c73ad",
           "description": "Restock an item",
           "isDirectFunction": false,
           "sourceFile": "<fixture>/src/workflows.ts",
           "exportedName": "restockWorkflow",
-          "bodyStart": 10,
-          "bodyEnd": 42,
+          "bodyStart": 11,
+          "bodyEnd": 43,
           "contractHash": "7297c225d47a4921",
           "inputHash": "99946238",
           "outputHash": "d3f89efb"
@@ -1485,7 +1485,10 @@
         },
         "wf-orchestrator-restock-workflow": {
           "name": "wf-orchestrator-restock-workflow",
-          "pikkuFuncId": "pikkuWorkflowOrchestrator:restockWorkflow"
+          "pikkuFuncId": "pikkuWorkflowOrchestrator:restockWorkflow",
+          "config": {
+            "batchSize": 2
+          }
         }
       },
       "files": [
@@ -1792,7 +1795,10 @@
           ],
           "description": "Restock an item",
           "expose": true,
-          "auth": null
+          "auth": null,
+          "queue": {
+            "batchSize": 2
+          }
         }
       },
       "files": [
@@ -1862,6 +1868,9 @@
           "source": "dsl",
           "description": "Restock an item",
           "expose": true,
+          "queue": {
+            "batchSize": 2
+          },
           "nodes": {
             "Check price": {
               "nodeId": "Check price",
