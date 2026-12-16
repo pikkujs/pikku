@@ -74,7 +74,7 @@ export function failedQueueRegistrations(
   const failures: QueueRegistrationFailure[] = []
   for (const [queue, validations] of Object.entries(result)) {
     for (const validation of validations) {
-      if (validation.registrationError !== undefined) {
+      if (Object.hasOwn(validation, 'registrationError')) {
         failures.push({ queue, error: validation.registrationError })
       }
     }
