@@ -274,6 +274,59 @@ export const defineWorkflowSummaryTests = (
       }
     })
 
+    test('clearRuns takes the run state with the run, so a reused id starts empty', async () => {
+      const { workflowService, runService, backdate } = await factory()
+      const workflow = unique('clear-state')
+      const runId = `${workflow}-run`
+      await workflowService.createRun(
+        workflow,
+        {},
+        false,
+        'hash-summary',
+        wire,
+        {
+          runId,
+        }
+      )
+      await workflowService.updateRunState(runId, 'cart', { items: 3 })
+      await workflowService.updateRunStatus(runId, 'completed', { ok: true })
+      await backdate(runId, new Date(Date.now() - 10 * DAY))
+
+      const deleted = await runService.clearRuns({
+        workflowName: workflow,
+        olderThan: new Date(Date.now() - DAY),
+      })
+      assert.equal(deleted, 1)
+
+      await workflowService.createRun(
+        workflow,
+        {},
+        false,
+        'hash-summary',
+        wire,
+        {
+          runId,
+        }
+      )
+      assert.deepEqual(await workflowService.getRunState(runId), {})
+    })
+
+    test('clearRuns never touches a compensating run', async () => {
+      const { workflowService, runService, backdate } = await factory()
+      const workflow = unique('clear-compensating')
+      const runId = await finish(workflowService, workflow, 'cancelled')
+      await workflowService.updateRunStatus(runId, 'compensating')
+      await backdate(runId, new Date(Date.now() - 10 * DAY))
+
+      const deleted = await runService.clearRuns({
+        workflowName: workflow,
+        olderThan: new Date(Date.now() - DAY),
+      })
+      assert.equal(deleted, 0)
+      assert.ok(await runService.getRun(runId))
+      assert.equal((await runService.getRunSteps(runId)).length, 1)
+    })
+
     test('recountStorage measures the runs and drops countedSince', async () => {
       const { workflowService, runService } = await factory()
       const workflow = unique('recount')

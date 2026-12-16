@@ -95,30 +95,40 @@ export class MongoDBWorkflowStorage {
     }))
   }
 
-  /** Delete the runs `filter` matches, with their steps and history, and uncount them. */
+  /**
+   * Delete the runs `filter` matches, with their steps and history, and
+   * uncount them. Each run is claimed by a delete that repeats `filter`, so a
+   * run whose status changed since it was selected (cancel starting
+   * compensation) is left whole, and only the call that removed a run takes
+   * its bytes off the counters. Its steps follow the claim.
+   */
   async deleteRuns(filter: Record<string, unknown>): Promise<number> {
     let deleted = 0
     for (;;) {
       const batch = await this.runs
-        .find(filter, { projection: { workflow: 1, storedBytes: 1 } })
+        .find(filter, { projection: { _id: 1 } })
         .limit(DELETE_BATCH)
         .toArray()
       if (batch.length === 0) return deleted
-      const runIds = batch.map((run) => run._id)
-      const stepIds = (
-        await this.steps
-          .find({ workflowRunId: { $in: runIds } }, { projection: { _id: 1 } })
-          .toArray()
-      ).map((step) => step._id)
-      if (stepIds.length > 0) {
-        await this.stepHistory.deleteMany({ workflowStepId: { $in: stepIds } })
-        await this.steps.deleteMany({ workflowRunId: { $in: runIds } })
-      }
-      const result = await this.runs.deleteMany({ _id: { $in: runIds } })
-      deleted += result.deletedCount
-
       const totals = new Map<string, { bytes: number; runs: number }>()
-      for (const run of batch) {
+      for (const { _id } of batch) {
+        const run = await this.runs.findOneAndDelete(
+          { $and: [filter, { _id }] } as any,
+          { projection: { workflow: 1, storedBytes: 1 } }
+        )
+        if (!run) continue
+        const stepIds = (
+          await this.steps
+            .find({ workflowRunId: _id }, { projection: { _id: 1 } })
+            .toArray()
+        ).map((step) => step._id)
+        if (stepIds.length > 0) {
+          await this.stepHistory.deleteMany({
+            workflowStepId: { $in: stepIds },
+          })
+          await this.steps.deleteMany({ workflowRunId: _id })
+        }
+        deleted++
         const total = totals.get(run.workflow) ?? { bytes: 0, runs: 0 }
         total.bytes += run.storedBytes ?? 0
         total.runs++

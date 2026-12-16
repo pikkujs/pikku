@@ -94,15 +94,19 @@ const octets = (db: Kysely<any>, column: string) => {
  * restarts.
  */
 export class WorkflowStorageCounters {
-  private present?: Promise<boolean>
+  private present?: boolean
 
   constructor(private db: Kysely<KyselyPikkuDB>) {}
 
-  enabled(): Promise<boolean> {
-    this.present ??= hasPikkuSchema(this.db, workflowStorageSchema).catch(
-      () => false
-    )
-    return this.present
+  /** A lookup that fails is not cached: the write counts nothing and the next one asks again. */
+  async enabled(): Promise<boolean> {
+    if (this.present !== undefined) return this.present
+    try {
+      this.present = await hasPikkuSchema(this.db, workflowStorageSchema)
+      return this.present
+    } catch {
+      return false
+    }
   }
 
   /** Add to today's counter for `workflow`. */
@@ -306,6 +310,20 @@ export const deleteRuns = async (
   const counted = await counters.enabled()
   return db.transaction().execute(async (trx) => {
     const anyTrx = trx as Kysely<any>
+    // A write that changes nothing but takes the row lock on every eligible
+    // run, so a lifecycle change (cancel starting compensation) made after
+    // this point waits for the commit instead of landing between the child
+    // deletes and the run delete. One made before it is no longer eligible.
+    await selectRuns(
+      anyTrx,
+      anyTrx
+        .updateTable('workflowRuns as r')
+        .set((eb: ExpressionBuilder<any, any>) => ({
+          status: eb.ref('r.status'),
+        })),
+      'r',
+      selection
+    ).execute()
     const measured = counted ? await measureRuns(trx, selection) : undefined
     const runIds = () =>
       selectRuns(

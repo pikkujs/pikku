@@ -417,6 +417,7 @@ export class RedisWorkflowService extends PikkuWorkflowService {
 
     const fields: Record<string, string> = {
       stepId,
+      runId,
       data: JSON.stringify(data),
       status: 'pending',
       attemptCount: '1',
