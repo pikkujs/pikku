@@ -65,6 +65,20 @@ describe('registerQueueWorkers', () => {
     ])
   })
 
+  test('reports a queue whose registration rejected with undefined', async () => {
+    const result = await registerQueueWorkers(
+      mapping,
+      logger,
+      async (queueName) => {
+        if (queueName === 'broken') throw undefined
+      }
+    )
+
+    assert.deepEqual(failedQueueRegistrations(result), [
+      { queue: 'broken', error: undefined },
+    ])
+  })
+
   test('reports no failures when every queue registers', async () => {
     const result = await registerQueueWorkers(mapping, logger, async () => {})
 
