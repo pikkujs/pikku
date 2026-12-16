@@ -40,7 +40,12 @@ const env = {
   PATH: process.env.PATH,
   HOME: process.env.HOME,
   TMPDIR: tmpdir(),
-  PIKKU_INSPECTOR: 'go',
+  ...(process.env.PIKKU_INSPECTOR && {
+    PIKKU_INSPECTOR: process.env.PIKKU_INSPECTOR,
+  }),
+  ...(process.env.PIKKU_INSPECTOR_RS_BIN && {
+    PIKKU_INSPECTOR_RS_BIN: resolve(process.env.PIKKU_INSPECTOR_RS_BIN),
+  }),
   ...(process.env.PIKKU_INSPECTOR_GO_BIN && {
     PIKKU_INSPECTOR_GO_BIN: resolve(process.env.PIKKU_INSPECTOR_GO_BIN),
   }),

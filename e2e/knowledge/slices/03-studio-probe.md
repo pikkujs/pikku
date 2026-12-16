@@ -14,7 +14,7 @@ Run from the Pikku repository with Bun and an installed Studio Probe checkout co
 PROBE_BROWSER=1 PIKKU_PROBE_CAPTURE=/tmp/probe.json bun run test:e2e:probe /path/to/studio-probe-app
 ```
 
-The full suite needs Chromium and Playwright. Set `PROBE_CHROMIUM` to an installed executable if needed. Omit `PROBE_BROWSER` for backend checks alone. Set `PROBE_VERBOSE=1` for CLI logs. You can also supply the project path via `PIKKU_PROBE_APP`. The usual `test:e2e` target remains independent.
+The suite uses the installed CLI’s default inspector. Set `PIKKU_INSPECTOR=go` or `PIKKU_INSPECTOR=rs` to check a specific engine. The full suite needs Chromium and Playwright. Set `PROBE_CHROMIUM` to an installed executable if needed. Omit `PROBE_BROWSER` for backend checks alone. Set `PROBE_VERBOSE=1` for CLI logs. You can also supply the project path via `PIKKU_PROBE_APP`. The usual `test:e2e` target remains independent.
 
 The runner copies source into a temporary directory, generates the project with its installed CLI, migrates and seeds a private SQLite database, then starts the backend on a loopback port. It excludes environment files and runtime state. No Studio process or model account is required.
 

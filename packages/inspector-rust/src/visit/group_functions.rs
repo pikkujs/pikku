@@ -349,8 +349,9 @@ impl Context<'_> {
         m.pikku_func_id = pikku_func_id.clone();
         m.name = name.clone();
 
-        if wrapper == "pikkuRemoteChannelFunc" {
-            // addRemoteChannelFunc is not ported.
+        let remote_channel = wrapper == "pikkuRemoteChannelFunc";
+        if remote_channel && fn_name.exported_name.is_empty() {
+            self.log.error(format!("• Remote channel function '{name}' is not exported, this is not allowed."));
             return;
         }
 
@@ -364,7 +365,7 @@ impl Context<'_> {
                 handler_or_object = r;
             }
         }
-        // A mocked function has no body: its types come from `input`/`output`
+        // A mock or client capability has no body: its types come from `input`/`output`
         // or the generics, and everything read off the handler is left empty.
         if gate.is_some() && (mock || !is_function_like(handler_or_object)) {
             self.log.critical(
@@ -373,8 +374,8 @@ impl Context<'_> {
             );
             return;
         }
-        let handler = if mock { None } else { Some(handler_or_object) };
-        if !mock && !is_function_like(handler_or_object) {
+        let handler = if mock || remote_channel { None } else { Some(handler_or_object) };
+        if handler.is_some() && !is_function_like(handler_or_object) {
             let mut stub = FunctionMeta::default();
             stub.pikku_func_id = pikku_func_id.clone();
             stub.function_type = "user".into();
@@ -631,6 +632,21 @@ impl Context<'_> {
         m.output_schema_name = output_names.first().cloned();
         m.inputs = filter_void(&input_names);
         m.outputs = filter_void(&output_names);
+        if remote_channel {
+            // The peer supplies the implementation. Only channel.remote needs
+            // the internal RPC contract and its validators.
+            m.function_type = "remote".into();
+            m.source_file = source_file.clone();
+            m.exported_name = fn_name.exported_name.clone();
+            m.tags = tags;
+            m.remote = None;
+            let file = FileExport { path: source_file, exported_name: fn_name.exported_name };
+            self.state.functions.meta.set(pikku_func_id.clone(), m);
+            self.state.functions.files.set(pikku_func_id.clone(), file.clone());
+            self.state.rpc.internal_meta.set(name, pikku_func_id.clone());
+            self.state.rpc.internal_files.set(pikku_func_id, file);
+            return;
+        }
         m.expose = or_nil(expose);
         if is_webhook_receive {
             m.auth = Some(false);
