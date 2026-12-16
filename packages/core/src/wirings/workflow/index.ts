@@ -49,6 +49,8 @@ export type { RunTimeline, ReconstructedRunState } from './run-timeline.js'
 export type { WireExtensionDeclaration } from './workflow-wire-extension.js'
 
 export { addWorkflow } from './dsl/workflow-runner.js'
+export type { AddWorkflowOptions } from './dsl/workflow-runner.js'
+export { declareWorkflowOrchestratorQueue } from './workflow-queue-routing.js'
 export { addWorkflowApprovalSchema } from './workflow-approval-schemas.js'
 
 export { template, type TemplateString } from './graph/template.js'

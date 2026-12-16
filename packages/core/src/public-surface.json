@@ -73,6 +73,7 @@
     "buildRunTimeline",
     "checkWorkflowRunAccess",
     "createGraph",
+    "declareWorkflowOrchestratorQueue",
     "deriveInvocationId",
     "isRef",
     "isStepLeaseLive",

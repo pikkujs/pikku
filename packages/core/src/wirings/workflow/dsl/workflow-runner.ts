@@ -1,5 +1,17 @@
 import { pikkuState } from '../../../pikku-state.js'
 import { addFunction } from '../../../function/function-runner.js'
+import { declareWorkflowOrchestratorQueue } from '../workflow-queue-routing.js'
+
+/** Options for {@link addWorkflow}. */
+export type AddWorkflowOptions = {
+  /**
+   * Route the workflow's orchestrator through its own `wf-orchestrator-<name>`
+   * queue instead of the shared one. Needed for a workflow registered at run
+   * time, whose meta was not generated with a queue of its own. Only applies to
+   * the root package.
+   */
+  dedicatedQueue?: boolean
+}
 
 /**
  * Registers a workflow under its generated name. Called by generated code; an
@@ -11,7 +23,8 @@ import { addFunction } from '../../../function/function-runner.js'
 export const addWorkflow = (
   workflowName: string,
   workflowFunc: any,
-  packageName: string | null = null
+  packageName: string | null = null,
+  options: AddWorkflowOptions = {}
 ) => {
   const meta = pikkuState(packageName, 'workflows', 'meta')
   const workflowMeta = meta[workflowName]
@@ -29,4 +42,8 @@ export const addWorkflow = (
   })
 
   addFunction(workflowMeta.pikkuFuncId, workflowFunc, packageName)
+
+  if (options.dedicatedQueue && packageName === null) {
+    declareWorkflowOrchestratorQueue(workflowName)
+  }
 }

@@ -48,3 +48,14 @@ there; the warning then goes to the console rather than being dropped.
 **What this rules out:** defaulting to `'shared-groups'`, returning a job group
 under `'per-workflow'`, resolving queue names from `queue.registrations`, or
 dropping the wiring-time warning as noise.
+
+**A workflow registered at runtime can ask for its own queue.**
+`addWorkflow(name, func, null, { dedicatedQueue: true })`, or
+`declareWorkflowOrchestratorQueue(name)` on its own, writes
+`wf-orchestrator-<kebab>` into queue meta with `pikkuFuncId`
+`pikkuWorkflowOrchestrator:<name>` and calls the workflow service's
+`wireQueueWorkers()` again. That is the same shape the generated meta has, so
+`orchestratorQueueName` finds it with no second routing rule. It is opt-in
+because most runtime workflows are fine on the shared queue; it applies to the
+root package only, since routing reads the root package's queue meta; and it
+has no effect under `'shared-groups'`.

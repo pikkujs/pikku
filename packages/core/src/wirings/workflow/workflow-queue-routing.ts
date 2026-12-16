@@ -30,6 +30,40 @@ export const resolveWorkflowConfig = (): WorkflowServiceConfig => {
   }
 }
 
+const ORCHESTRATOR_PREFIX = 'wf-orchestrator-'
+
+/**
+ * Gives a workflow its own `wf-orchestrator-<kebab-name>` queue, as the
+ * generated queue meta does for a workflow built with the CLI, and wires it
+ * when the workflow service has already wired its queues. A workflow whose meta
+ * was set by hand has no such queue and otherwise runs on the shared
+ * orchestrator queue.
+ *
+ * Idempotent. Has no effect under the `shared-groups` strategy, which routes
+ * every workflow to the shared queue.
+ *
+ * @param workflowName - The name the workflow's meta is registered under.
+ * @returns The queue name now carrying the workflow's orchestrator.
+ */
+export const declareWorkflowOrchestratorQueue = (
+  workflowName: string
+): string => {
+  const queueName = `${ORCHESTRATOR_PREFIX}${toKebab(workflowName)}`
+  const queueMeta = pikkuState(null, 'queue', 'meta')
+  if (!queueMeta[queueName]) {
+    queueMeta[queueName] = {
+      name: queueName,
+      pikkuFuncId: `pikkuWorkflowOrchestrator:${workflowName}`,
+    }
+  }
+  pikkuState(
+    null,
+    'package',
+    'singletonServices'
+  )?.workflowService?.wireQueueWorkers?.()
+  return queueName
+}
+
 /**
  * Falls back to the shared queue whenever the dedicated one was not generated
  * into queue meta, so a workflow added without a rebuild still runs.
@@ -52,7 +86,7 @@ export const orchestratorQueueName = (
   workflowName?: string
 ): string =>
   dedicatedQueueName(
-    'wf-orchestrator-',
+    ORCHESTRATOR_PREFIX,
     workflowName,
     strategy,
     resolveWorkflowConfig().orchestratorQueueName
