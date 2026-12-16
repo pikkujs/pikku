@@ -20,6 +20,8 @@ const ALLOW_LIST_KINDS: Record<string, AttributeKind> = {
   'pikku.trace.unrecorded_parent_span_id': 'string',
   'pikku.function.duration_ms': 'int',
   'pikku.user.id': 'string',
+  'pikku.user.virtual': 'bool',
+  'pikku.trigger.name': 'string',
   'pikku.org.id': 'string',
   'pikku.impersonated': 'bool',
   'pikku.impersonator.id': 'string',

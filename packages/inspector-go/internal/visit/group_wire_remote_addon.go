@@ -28,6 +28,7 @@ func (s *Context) addWireRemoteAddon(node *ast.Node) {
 	var authCredentialId, authSecretId *string
 	hasAuth := false
 	var local *addonLocal
+	var expose any
 	for _, p := range args[0].Properties() {
 		if !ast.IsPropertyAssignment(p) || !ast.IsIdentifier(p.Name()) {
 			continue
@@ -42,6 +43,8 @@ func (s *Context) addWireRemoteAddon(node *ast.Node) {
 				pkg = init.Text()
 				pkgIsLiteral = true
 			}
+		case key == "expose":
+			expose = boolOrStringArray(init)
 		case key == "local" && ast.IsObjectLiteralExpression(init):
 			l := &addonLocal{}
 			for _, lp := range init.Properties() {
@@ -110,6 +113,9 @@ func (s *Context) addWireRemoteAddon(node *ast.Node) {
 	}
 	o.set("file", file)
 	o.set("remote", true)
+	if expose != nil {
+		o.set("expose", expose)
+	}
 	o.set("hasAuth", hasAuth)
 	o.set("authCredentialId", nilIfNil(authCredentialId))
 	o.set("authSecretId", nilIfNil(authSecretId))
@@ -121,5 +127,5 @@ func (s *Context) addWireRemoteAddon(node *ast.Node) {
 		}
 		o.set("local", &lo.rec)
 	}
-	s.declareAddon(name, &addonDecl{pkg: pkgName, rng: rng, file: file, remote: true, local: local}, o.raw())
+	s.declareAddon(name, &addonDecl{pkg: pkgName, rng: rng, file: file, remote: true, expose: expose, local: local}, o.raw())
 }

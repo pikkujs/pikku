@@ -89,7 +89,37 @@ import type {
   CoreSingletonServices,
 } from '../../types/core.types.js'
 import type { CorePikkuMiddleware } from '../../middleware/middleware.types.js'
-import { traceWire } from '../../trace.js'
+import { childTraceWire, traceWire } from '../../trace.js'
+
+// A transport already owns the incoming span. Give the nested handler its
+// own span so the run stitcher can retain both, including the declared ID.
+const invokeGatewayHandler = async (
+  wire: PikkuRawWire,
+  config: CoreGateway,
+  handlerFuncId: string,
+  singletonServices: CoreSingletonServices,
+  parsed: unknown,
+  inheritedMiddleware: ReturnType<typeof gatewayInheritedMiddleware>
+) => {
+  await bridgeMiddlewareSession(wire)
+  const parent = wire.trace
+  if (parent && config.type !== 'listener')
+    wire.trace = childTraceWire(parent).trace
+  try {
+    return await runPikkuFunc('gateway', config.name, handlerFuncId, {
+      singletonServices,
+      data: () => parsed,
+      auth: config.auth,
+      inheritedMiddleware,
+      spanFunctionId: pikkuState(null, 'gateway', 'meta')[config.name]
+        ?.pikkuFuncId,
+      wire,
+    })
+  } finally {
+    wire.trace = parent
+  }
+}
+
 /**
  * Wires a messaging gateway (Slack, WhatsApp, a web chat, ...) so each inbound message runs `func`
  * with the adapter-normalised message.
@@ -217,16 +247,15 @@ const createWebhookPostHandler = (config: CoreGateway) => {
     wire.gateway = gateway
 
     // Gateway middleware runs outside the gate so it can establish the session the gate checks.
-    const invoke = async () => {
-      await bridgeMiddlewareSession(wire)
-      return await runPikkuFunc('gateway', name, handlerFuncId, {
-        singletonServices: services,
-        data: () => parsed,
-        auth: config.auth,
-        inheritedMiddleware,
+    const invoke = () =>
+      invokeGatewayHandler(
         wire,
-      })
-    }
+        config,
+        handlerFuncId,
+        services,
+        parsed,
+        inheritedMiddleware
+      )
 
     const gatewayMiddleware = userMiddleware as
       CorePikkuMiddleware[] | undefined
@@ -344,16 +373,15 @@ const wireWebsocketGateway = (config: CoreGateway): void => {
       }
       wire.gateway = gateway
 
-      const invoke = async () => {
-        await bridgeMiddlewareSession(wire)
-        return await runPikkuFunc('gateway', name, handlerFuncId, {
-          singletonServices: services,
-          data: () => parsed,
-          auth: config.auth,
-          inheritedMiddleware,
+      const invoke = () =>
+        invokeGatewayHandler(
           wire,
-        })
-      }
+          config,
+          handlerFuncId,
+          services,
+          parsed,
+          inheritedMiddleware
+        )
 
       const gatewayMiddleware = userMiddleware as
         CorePikkuMiddleware[] | undefined
@@ -408,16 +436,15 @@ export const createListenerMessageHandler = (
     }
     wire.gateway = gateway
 
-    const invoke = async () => {
-      await bridgeMiddlewareSession(wire)
-      return await runPikkuFunc('gateway', name, handlerFuncId, {
-        singletonServices,
-        data: () => parsed,
-        auth: config.auth,
-        inheritedMiddleware,
+    const invoke = () =>
+      invokeGatewayHandler(
         wire,
-      })
-    }
+        config,
+        handlerFuncId,
+        singletonServices,
+        parsed,
+        inheritedMiddleware
+      )
 
     // knowledge: decisions/internals/gateway-listener-middleware-runs-without-an-rpc-on-the-wire.md
     const result: any = userMiddleware?.length

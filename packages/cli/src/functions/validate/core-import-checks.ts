@@ -21,7 +21,12 @@ import type {
  * `db/collections.ts` names `@pikku/core/collections`: the CLI loads that file to generate from
  * it, before there is a leaf to name.
  */
-const ALLOWED_SUBPATHS = ['@pikku/core/services', '@pikku/core/collections']
+// Outgoing webhook declarations and TypedWebhookService live in core (CORE_DOORS).
+const ALLOWED_SUBPATHS = [
+  '@pikku/core/services',
+  '@pikku/core/collections',
+  '@pikku/core/webhook',
+]
 
 const isAllowed = (specifier: string) =>
   ALLOWED_SUBPATHS.some(

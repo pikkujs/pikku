@@ -280,7 +280,11 @@ export const receiveWebhookSourceRequest = async (
         sourceName,
         meta.receive,
         request,
-        wire
+        // A nested receiver owns a span, not the HTTP envelope's span id.
+        // Preserve the wire's getters and request/session services.
+        wire.trace
+          ? Object.assign(Object.create(wire), childTraceWire(wire.trace))
+          : wire
       )
     : {
         events: [

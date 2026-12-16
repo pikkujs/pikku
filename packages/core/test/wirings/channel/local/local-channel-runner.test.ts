@@ -277,6 +277,55 @@ test('runChannel should run HTTP middleware on websocket upgrade and establish s
   assert.deepEqual(sent, { action: 'ping' })
 })
 
+test('outbound middleware sees explicit sends and returned replies once each', async () => {
+  resetPikkuState()
+  pikkuState(null, 'package', 'singletonServices', mockSingletonServices)
+  pikkuState(null, 'channel', 'meta', {
+    replies: {
+      name: 'replies',
+      route: '/replies',
+      message: { pikkuFuncId: 'reply' },
+      messageWirings: {},
+    },
+  } as any)
+  pikkuState(null, 'function', 'meta')['reply'] = {
+    pikkuFuncId: 'reply',
+    sessionless: true,
+  } as any
+  wireChannel({
+    name: 'replies',
+    route: '/replies',
+    auth: false,
+    channelMiddleware: [
+      async (_services, event, next) => next({ wrapped: event }),
+    ],
+    onMessage: {
+      auth: false,
+      func: async (_services, _input, { channel }) => {
+        await channel.send({ phase: 'progress' })
+        return { phase: 'done' }
+      },
+    },
+  } as any)
+  httpRouter.initialize()
+  const handler = await runLocalChannel({
+    channelId: 'test-replies',
+    request: new PikkuMockRequest('/replies', 'get'),
+    response: new PikkuMockResponse(),
+    route: '/replies',
+  })
+  assert.ok(handler)
+  const sent: unknown[] = []
+  handler.registerOnSend((event) => { sent.push(event) })
+  await handler.open()
+  await handler.message('{}')
+  await handler.close()
+  assert.deepEqual(sent, [
+    { wrapped: { phase: 'progress' } },
+    { wrapped: { phase: 'done' } },
+  ])
+})
+
 test('a message handler that returns nothing does not attempt to send', async () => {
   // The connect path already guards this; the message path did not, so a handler
   // with nothing to say produced `send requires a non-empty message` on every

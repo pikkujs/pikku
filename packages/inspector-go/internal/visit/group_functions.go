@@ -285,8 +285,9 @@ func (s *Context) addFunctions(node *ast.Node) {
 	m.PikkuFuncId = pikkuFuncId
 	m.Name = name
 
-	if wrapper == "pikkuRemoteChannelFunc" {
-		// addRemoteChannelFunc is not ported.
+	isRemoteChannel := wrapper == "pikkuRemoteChannelFunc"
+	if isRemoteChannel && fn.exportedName == "" {
+		s.Log.Error(fmt.Sprintf("• Remote channel function '%s' is not exported, this is not allowed.", name))
 		return
 	}
 
@@ -302,8 +303,8 @@ func (s *Context) addFunctions(node *ast.Node) {
 		s.Log.Critical(diag.MissingFunc, fmt.Sprintf("Harness gate '%s' has no body the inspector can read. A gate is decided by code, so its `func` has to be an arrow function or function expression, inline or in a const, that returns its findings.", name))
 		return
 	}
-	if mock {
-		// A mocked function has no body: its types come from `input`/`output`
+	if mock || isRemoteChannel {
+		// A mock or client capability has no body: its types come from `input`/`output`
 		// or the generics, and everything read off the handler is left empty.
 		handler = nil
 	} else if !tsutil.IsFunctionLike(handler) {
@@ -540,6 +541,21 @@ func (s *Context) addFunctions(node *ast.Node) {
 	}
 	m.Inputs = filterVoid(inputNames)
 	m.Outputs = filterVoid(outputNames)
+	if isRemoteChannel {
+		// The connected peer implements this function. The internal RPC map
+		// supplies channel.remote's types and validator. Keep the throwing
+		// factory stub for accidental local calls, never expose an endpoint.
+		m.FunctionType = "remote"
+		m.SourceFile, m.ExportedName = sourceFile, fn.exportedName
+		m.Tags = tags
+		m.Remote = nil
+		file := state.FileExport{Path: sourceFile, ExportedName: fn.exportedName}
+		s.State.Functions.Meta.Set(pikkuFuncId, m)
+		s.State.Functions.Files.Set(pikkuFuncId, file)
+		s.State.RPC.InternalMeta.Set(name, pikkuFuncId)
+		s.State.RPC.InternalFiles.Set(pikkuFuncId, file)
+		return
+	}
 	m.Expose = tsutil.OrNil(expose)
 	if isWebhookReceive {
 		m.Auth = tsutil.BoolPtr(false)

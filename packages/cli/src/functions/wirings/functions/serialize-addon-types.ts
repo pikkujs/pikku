@@ -7,26 +7,45 @@ export type AddonsMeta = Record<
   {
     package: string
     remote?: true
+    /** Known hosted contract names. These are never local handlers. */
+    remoteFunctions?: string[]
     functions?: Record<string, { expose?: true }>
   }
 >
 
 export const serializeAddonsMeta = (
-  declarations: Iterable<[string, { package: string; remote?: boolean }]>,
-  addonFunctions: Record<string, Record<string, { expose?: boolean }>>
+  declarations: Iterable<
+    [string, { package: string; remote?: boolean; expose?: boolean | string[] }]
+  >,
+  addonFunctions: Record<string, Record<string, { expose?: boolean }>>,
+  remoteAddonFunctions: Record<string, Record<string, unknown>> = {}
 ): string => {
   const meta: AddonsMeta = {}
   for (const [namespace, decl] of declarations) {
-    meta[namespace] = decl.remote
-      ? { package: decl.package, remote: true }
-      : {
-          package: decl.package,
-          functions: Object.fromEntries(
-            Object.entries(addonFunctions[namespace] ?? {}).map(
-              ([name, fn]) => [name, fn?.expose ? { expose: true } : {}]
-            )
-          ),
-        }
+    if (decl.remote) {
+      // A linked contract may only supply types. The explicit allowlist
+      // still identifies the functions that this consumer forwards.
+      const names = remoteAddonFunctions[namespace]
+        ? Object.keys(remoteAddonFunctions[namespace])
+        : Array.isArray(decl.expose)
+          ? decl.expose
+          : []
+      meta[namespace] = {
+        package: decl.package,
+        remote: true,
+        ...(names.length && { remoteFunctions: [...new Set(names)].sort() }),
+      }
+      continue
+    }
+    meta[namespace] = {
+      package: decl.package,
+      functions: Object.fromEntries(
+        Object.entries(addonFunctions[namespace] ?? {}).map(([name, fn]) => [
+          name,
+          fn?.expose ? { expose: true } : {},
+        ])
+      ),
+    }
   }
   return JSON.stringify(meta, null, 2)
 }

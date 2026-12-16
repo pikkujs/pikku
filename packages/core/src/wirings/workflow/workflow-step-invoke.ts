@@ -82,6 +82,7 @@ export const invokeStepRpc = async (
   const result = await rpcService.rpcWithWire(rpcName, data, {
     ...runTraceWire(run?.wire?.traceparent, {
       runId,
+      workflowName: run?.workflow,
       stepId: stepState.stepId,
     }),
     ...(run?.wire?.pikkuUserId ? { pikkuUserId: run.wire.pikkuUserId } : {}),

@@ -1,3 +1,7 @@
+import {
+  WorkflowAsyncException,
+  WorkflowSuspendedException,
+} from '../../src/wirings/workflow/workflow-errors.js'
 import { describe, test, beforeEach } from 'node:test'
 import * as assert from 'node:assert'
 import {
@@ -157,12 +161,15 @@ describe('runPikkuFunc - spans', () => {
     })
     const stepWire = runTraceWire(formatTraceparent(createTrace()), {
       runId: 'run-1',
+      workflowName: 'onboard',
       stepId: 'step-1',
     })
     await run('stepFn', tracer, stepWire)
 
     const byName = Object.fromEntries(tracer.spans.map((s) => [s.name, s]))
     assert.equal(byName.stepFn!.kind, 'consumer')
+    assert.equal(byName.stepFn!.attributes['pikku.workflow.name'], 'onboard')
+    assert.equal(byName.inner!.attributes['pikku.workflow.name'], undefined)
     assert.equal(byName.stepFn!.attributes['pikku.workflow.step'], 'step-1')
     assert.equal(byName.stepFn!.attributes['pikku.workflow.run_id'], 'run-1')
     assert.equal(byName.inner!.kind, 'internal')
@@ -220,6 +227,26 @@ describe('runPikkuFunc - spans', () => {
       tracer.spans.map((s) => s.name),
       ['inner', 'outer']
     )
+  })
+
+  test('workflow waits unwind the tick without reporting a failed span', async () => {
+    for (const signal of [
+      new WorkflowAsyncException('run', 'sleep'),
+      new WorkflowSuspendedException('run', 'approval'),
+    ]) {
+      const tracer = new RecordingTracer()
+      addTestFunction(signal.name, {
+        func: async () => {
+          throw signal
+        },
+      })
+      await assert.rejects(
+        run(signal.name, tracer, { trace: createTrace() }, 'workflow'),
+        (e) => e === signal
+      )
+      assert.equal(tracer.spans[0]!.status.code, 'ok')
+      assert.equal(tracer.spans[0]!.events?.length ?? 0, 0)
+    }
   })
 
   test('a thrown error ends the span as error and is rethrown unchanged', async () => {
@@ -331,6 +358,19 @@ describe('runPikkuFunc - spans', () => {
     assert.equal(started[0]!['pikku.org.id'], 'org_1')
     assert.ok(!('pikku.user.id' in started[1]!))
     assert.ok(!('pikku.org.id' in started[1]!))
+  })
+
+  test('the virtual user flag comes from the resolved session', async () => {
+    const tracer = new RecordingTracer()
+    addTestFunction('visiting', { func: async () => 1 })
+    for (const virtualUser of [true, false]) {
+      await run('visiting', tracer, {
+        trace: createTrace(),
+        session: { userId: 'visitor', virtualUser },
+      })
+    }
+    assert.equal(tracer.spans[0]!.attributes['pikku.user.virtual'], true)
+    assert.ok(!('pikku.user.virtual' in tracer.spans[1]!.attributes))
   })
 
   test('an impersonated session marks the span when it opens, and a normal one does not', async () => {

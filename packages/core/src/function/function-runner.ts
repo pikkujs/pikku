@@ -71,7 +71,10 @@ import { fanOutAnalytics } from '../analytics/fan-out-analytics.js'
 import { LoggerAnalyticsService } from '../analytics/logger-analytics-service.js'
 import type { AnalyticsLog } from '../analytics/analytics.types.js'
 import { rpcService } from '../wirings/rpc/rpc-runner.js'
-import { getOrCreatePackageSingletonServices } from '../wirings/addon/addon-runner.js'
+import {
+  findAddonNamespaceForPackage,
+  getOrCreatePackageSingletonServices,
+} from '../wirings/addon/addon-runner.js'
 import {
   resolveAddonAuth,
   resolveAddonFunctionTarget,
@@ -848,6 +851,11 @@ export const runPikkuFunc = async <In = any, Out = any>(
   // The span wraps the middleware chain, so its duration is the whole
   // invocation; the function body alone is `pikku.function.duration_ms`.
   const functionVersion = parseVersionedId(resolvedFunctionId).version
+  // Contract routes (HTTP, channel, CLI) carry the package directly.
+  // Use the namespace chosen by the package service factory for those too.
+  const spanNamespace =
+    addonInstance?.namespace ??
+    (funcPackageName ? findAddonNamespaceForPackage(funcPackageName) : null)
   const openSpan = openFunctionSpan(
     resolvedSingletonServices.tracer,
     resolvedSingletonServices.logger,
@@ -856,14 +864,20 @@ export const runPikkuFunc = async <In = any, Out = any>(
     {
       'pikku.wire.type': wireType,
       'pikku.wire.id': wireId,
+      // Preserve the subscription on its immediate RPC target. Calls that
+      // target makes are normal children, not new trigger deliveries.
+      ...(wireType === 'rpc' &&
+      !previousFunctionId &&
+      invocationWire.wireType === 'trigger' &&
+      invocationWire.wireId
+        ? { 'pikku.trigger.name': invocationWire.wireId }
+        : {}),
       'pikku.function.id': spanFunctionId ?? resolvedFunctionId,
       ...(functionVersion !== null
         ? { 'pikku.function.version': functionVersion }
         : {}),
       ...(funcPackageName ? { 'pikku.package': funcPackageName } : {}),
-      ...(addonInstance
-        ? { 'pikku.addon.namespace': addonInstance.namespace }
-        : {}),
+      ...(spanNamespace ? { 'pikku.addon.namespace': spanNamespace } : {}),
       'pikku.trace.root': rootTrace,
       ...(forcedUnderParent
         ? { 'pikku.trace.unrecorded_parent_span_id': forcedUnderParent }

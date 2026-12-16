@@ -5,7 +5,9 @@ import {
 } from './channel-rpc.js'
 import type { ChannelRPCValidator } from './channel-rpc.js'
 import type { PikkuChannel } from './channel.types.js'
-import { getSingletonServices } from '../../pikku-state.js'
+import { getSingletonServices, pikkuState } from '../../pikku-state.js'
+import { startBoundarySpan, endBoundaryWhenSettled } from '../../boundary-span.js'
+import type { TraceContext } from '../../trace.js'
 
 /** Reverse-RPC transports, one per open connection. */
 const hostRPCByChannel = new Map<string, ChannelDeploymentService>()
@@ -42,12 +44,30 @@ export const channelRemote = async (
   channel: PikkuChannel<unknown, any, any>,
   funcName: string,
   data?: unknown,
-  traceparent?: string
-): Promise<unknown> =>
-  getChannelHostRPC(channel, {
-    validateInput: createChannelRPCInputValidator(getSingletonServices()),
-    validateResult: createChannelRPCResultValidator(getSingletonServices()),
-  }).invoke(funcName, data, undefined, traceparent)
+  trace?: TraceContext
+): Promise<unknown> => {
+  const services = getSingletonServices()
+  const transport = getChannelHostRPC(channel, {
+    validateInput: createChannelRPCInputValidator(services),
+    validateResult: createChannelRPCResultValidator(services),
+  })
+  // Only a declared capability may name the span. Never record client data.
+  const id = pikkuState(null, 'rpc', 'meta')[funcName]
+  const known = id && pikkuState(null, 'function', 'meta')[id]?.functionType === 'remote'
+  const span = startBoundarySpan(
+    services,
+    { trace },
+    known ? 'rpc.call ' + id : 'rpc.call',
+    'client',
+    {
+      'rpc.service': 'channel',
+      ...(known && { 'pikku.function.id': id }),
+    }
+  )
+  return endBoundaryWhenSettled(span, () =>
+    transport.invoke(funcName, data, undefined, span.traceparent)
+  )
+}
 
 /** False for an unknown connection or id, so a stray frame is dropped. */
 export const handleChannelRPCResponse = (

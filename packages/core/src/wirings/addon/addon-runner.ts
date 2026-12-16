@@ -106,7 +106,7 @@ const aliasVariablesService = (
   }
 }
 
-const findAddonNamespaceForPackage = (packageName: string): string | null => {
+export const findAddonNamespaceForPackage = (packageName: string): string | null => {
   const addons = pikkuState(null, 'addons', 'packages')
   if (!addons) return null
   for (const [namespace, cfg] of addons.entries()) {

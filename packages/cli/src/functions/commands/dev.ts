@@ -30,6 +30,7 @@ import { projectScopeDefinitions } from '../wirings/scopes/pikku-command-scopes.
 import { flattenSystemRoleDefinitions } from '@pikku/core/role'
 import {
   ConsoleLogger,
+  InMemorySessionStore,
   InMemoryTriggerSourceStore,
   LocalEmailService,
   spy,
@@ -656,6 +657,7 @@ export const dev = pikkuSessionlessFunc<
         metaService: new LocalMetaService(pikkuDir),
         ...(coverageService ? { coverageService } : {}),
         schedulerService: new InMemorySchedulerService(),
+        sessionStore: new InMemorySessionStore(),
         triggerSourceStore: new InMemoryTriggerSourceStore(),
         credentialService,
         // The dev server runner (node http+ws, or bun-server) is resolved by
@@ -764,6 +766,8 @@ export const dev = pikkuSessionlessFunc<
     await pikkuServer.init()
     // Starts the cron tasks; without it a scheduled task never runs here.
     await resolvedServices.schedulerService?.start()
+    // Generated local services own subscriptions, just as they own the scheduler.
+    await resolvedServices.triggerService?.start()
     await lifecycle?.beforeStart?.(resolvedServices)
     await pikkuServer.start()
     await lifecycle?.afterStart?.(resolvedServices)
