@@ -1,5 +1,5 @@
 import { PikkuWorkflowService } from './pikku-workflow-service.js'
-import { isStepLeaseLive } from './workflow-constants.js'
+import { isRunningStepHeld } from './workflow-constants.js'
 import {
   serializeStepError,
   WorkflowStepSupersededError,
@@ -414,7 +414,7 @@ export class InMemoryWorkflowService
           (step) =>
             step.status === 'scheduled' ||
             step.status === 'suspended' ||
-            (step.status === 'running' && isStepLeaseLive(step.leaseExpiresAt))
+            (step.status === 'running' && isRunningStepHeld(step))
         )
       ) {
         continue

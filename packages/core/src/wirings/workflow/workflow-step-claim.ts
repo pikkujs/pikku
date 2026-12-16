@@ -1,4 +1,4 @@
-import { hasStepRetry, isStepLeaseLive } from './workflow-constants.js'
+import { hasStepRetry, isRunningStepHeld } from './workflow-constants.js'
 import {
   WorkflowStepFunctionMismatchError,
   WorkflowStepLeaseExpiredError,
@@ -175,7 +175,7 @@ export const claimStepByReadThenWrite = async (
     return null
   }
   if (stepState.status === 'running') {
-    if (isStepLeaseLive(stepState.leaseExpiresAt)) {
+    if (isRunningStepHeld(stepState)) {
       return null
     }
     if (leaseAttemptsExhausted(stepState)) {

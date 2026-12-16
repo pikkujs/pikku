@@ -83,6 +83,13 @@ const toStepState = (row: StepStateRow): StepState => ({
   updatedAt: new Date(row.updatedAt),
 })
 
+/** A `running` step nothing holds: its lease has lapsed, or it never had one and is parked on no child run. */
+const lapsedLease = (now: unknown) => (eb: any) =>
+  eb.or([
+    eb('leaseExpiresAt', '<', now),
+    eb.and([eb('leaseExpiresAt', 'is', null), eb('childRunId', 'is', null)]),
+  ])
+
 export class KyselyWorkflowService extends PikkuWorkflowService {
   private initialized = false
   private runService: KyselyWorkflowRunService
@@ -679,7 +686,7 @@ export class KyselyWorkflowService extends PikkuWorkflowService {
         .where('status', '=', stepState.status)
         .where(sql`coalesce(current_attempt, 1)`, '=', stepState.attemptCount)
       if (stepState.status === 'running') {
-        query = query.where('leaseExpiresAt', '<', now)
+        query = query.where(lapsedLease(now))
       }
       const moved = await query.executeTakeFirst()
       if (Number(moved?.numUpdatedRows ?? 0n) === 0) return false
@@ -701,8 +708,9 @@ export class KyselyWorkflowService extends PikkuWorkflowService {
    * `from`, reporting whether this caller is the one that moved it.
    *
    * Claiming back a `running` step additionally requires its lease to have
-   * lapsed. A null lease never matches, which is what keeps a step parked on a
-   * child run — running, with no worker on it by design — out of reach.
+   * lapsed. A null lease matches only a step with no child run — a pass that
+   * died before inline steps took a lease — which keeps a step parked on a
+   * child run, running with no worker on it by design, out of reach.
    */
   private async claimStepStatus(
     stepId: string,
@@ -721,7 +729,7 @@ export class KyselyWorkflowService extends PikkuWorkflowService {
       .where('status', 'in', from)
 
     if (from.includes('running')) {
-      query = query.where('leaseExpiresAt', '<', now)
+      query = query.where(lapsedLease(now))
     }
 
     const claimed = await query.executeTakeFirst()

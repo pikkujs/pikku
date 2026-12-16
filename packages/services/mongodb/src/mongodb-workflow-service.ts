@@ -653,8 +653,10 @@ export class MongoDBWorkflowService extends PikkuWorkflowService {
   }
 
   /**
-   * A `running` step matches only once its lease has lapsed; a null lease —
-   * a step parked on a child run — never does.
+   * A `running` step matches only once its lease has lapsed, or if it never
+   * had one and is parked on no child run (a pass that died before inline
+   * steps took a lease). A step parked on a child run has no lease by design
+   * and never matches.
    */
   private claimFilter(
     stepState: StepState,
@@ -665,7 +667,14 @@ export class MongoDBWorkflowService extends PikkuWorkflowService {
       _id: stepState.stepId,
       attempt: stepState.attemptCount,
       status: { $in: from },
-      ...(from.includes('running') ? { leaseExpiresAt: { $lt: now } } : {}),
+      ...(from.includes('running')
+        ? {
+            $or: [
+              { leaseExpiresAt: { $lt: now } },
+              { leaseExpiresAt: null, childRunId: null },
+            ],
+          }
+        : {}),
     }
   }
 

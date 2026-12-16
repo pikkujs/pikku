@@ -12,6 +12,7 @@ const step = (attemptCount: number): StepState =>
 
 const store = (overrides: Partial<StepRetryStore> = {}): StepRetryStore => ({
   setStepRunning: async () => {},
+  refreshStepLease: async () => true,
   setStepResult: async () => {},
   setStepError: async () => {},
   createRetryAttempt: async (stepId) => step(Number(stepId.split('-')[1]) + 1),
@@ -19,6 +20,28 @@ const store = (overrides: Partial<StepRetryStore> = {}): StepRetryStore => ({
 })
 
 describe('runInlineRetryLoop', () => {
+  test('holds a lease on the attempt while it works, so a dead pass leaves one that lapses', async () => {
+    const leases: Array<[string, number | null, number | undefined]> = []
+    let leaseDuringWork: number | undefined
+    await runInlineRetryLoop(
+      store({
+        refreshStepLease: async (id, ms, attempt) => {
+          leases.push([id, ms, attempt])
+          return true
+        },
+      }),
+      step(1),
+      0,
+      undefined,
+      async () => {
+        leaseDuringWork = leases.length
+      }
+    )
+
+    assert.equal(leaseDuringWork, 1)
+    assert.deepEqual(leases[0], ['step-1', 60_000, 1])
+  })
+
   test('retries work that fails until it succeeds', async () => {
     let calls = 0
     const result = await runInlineRetryLoop(
