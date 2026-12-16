@@ -34,5 +34,15 @@ The figure is approximate: an overwritten value still counts until its run is
 deleted, row overhead and indexes are not counted, and deleting a run written
 before counting began can take the total below zero, which the summary floors.
 
+**Clearing and recounting.** `clearRuns` is safe against a run that starts
+compensating after it was selected on every store: Kysely takes a no-op row lock
+on the eligible runs first, MongoDB claims each run with a delete that repeats the
+status filter and Redis deletes in one script that checks the status. Only the
+call that removed a run subtracts it from the counters. `recountStorage` is not
+coordinated with writers: it measures, then replaces the baseline, so a run
+written in between is under-counted until the next recount. Run it when the
+workflow is quiet. A counter lookup that fails is retried on the next write
+rather than cached as "absent".
+
 **What this rules out:** measuring sizes on read, and an automatic backfill on
 first read.
