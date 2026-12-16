@@ -145,3 +145,42 @@ test('a provider with frozen own methods can still be traced', async () => {
   )
   assert.equal(tracing.tracer.spans[0]!.attributes['pikku.cache.hit'], true)
 })
+
+test('read-only methods on an extensible provider retain their receiver and remain callable', async () => {
+  class Provider extends InMemoryCacheService {
+    #id = 'example'
+    id() {
+      return this.#id
+    }
+  }
+  const provider = new Provider()
+  for (const name of ['get', 'set', 'del', 'id'] as const) {
+    Object.defineProperty(provider, name, { value: provider[name] })
+  }
+  assert.equal(Object.isExtensible(provider), true)
+  const tracing = context()
+  const cache = traceCacheService(provider, { trace: createTrace() }, tracing)
+  const { get, set, del, id } = cache
+  await set('one', false, { ttl: 60 })
+  assert.equal(await get('one'), false)
+  await del('one')
+  assert.equal(await provider.get('one'), undefined)
+  assert.equal(id(), 'example')
+  assert.deepEqual(
+    tracing.tracer.spans.map((s) => s.name),
+    ['cache.set', 'cache.get', 'cache.del']
+  )
+})
+
+test('an unsampled cache read still returns the value without a span', async () => {
+  const provider = new InMemoryCacheService()
+  await provider.set('one', 0, { ttl: 60 })
+  const tracing = context()
+  const cache = traceCacheService(
+    provider,
+    { trace: { ...createTrace(), sampled: false } },
+    tracing
+  )
+  assert.equal(await cache.get('one'), 0)
+  assert.equal(tracing.tracer.spans.length, 0)
+})

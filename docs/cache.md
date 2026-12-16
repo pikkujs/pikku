@@ -35,7 +35,7 @@ The build refuses a declaration whose prefix is not an inline literal of letters
 
 ## Tracing cache calls
 
-When tracing is enabled, the function runner records one child span per call
+On sampled requests, the function runner records one child span per call
 through the injected cache service. This works with any backend that implements
 `CacheService`. There is no separate provider setup.
 
