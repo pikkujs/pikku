@@ -18,8 +18,22 @@ swapping `api.` for `console.`.
 remote addon SDKs (`registry`, `cloudApi`) from the registry, so when the
 registry host fails, every CI `Build` fails: the SDK cannot sync and the
 inspector stops with PKU338 "critical diagnostics". This is how the retired
-domain surfaced. A build on a machine with no route to the registry still has
-`PIKKU_CLI_WITHOUT_REGISTRY_SDK=1`.
+domain surfaced. `PIKKU_CLI_WITHOUT_REGISTRY_SDK=1` does not make a cold offline
+build work: `build.sh`'s bootstrap stage runs the published CLI's `all` with the
+registry wirings still in `src/`, so with no cached SDK and no route to the
+registry it stops on PKU338 before the flag hides the wirings. The flag only
+helps once the SDKs are already synced into `.pikku/remote/`.
+
+**A saved login moves with it.** `pikku cloud` reads a login saved against
+`https://api.pikkustudio.app` (its `defaultApiUrl` and the token keyed by it) as
+`https://api.appi.studio`, so an existing login does not keep calling the
+retired host. A custom saved api url is left alone.
+
+**Projects pinned to the old SDK versions.** The new registry serves only
+`@pikkustudio/addon-registry` 0.12.1 and `@pikkustudio/addon-cloud-api` 0.0.3.
+A project whose `pikku-addons.lock` and wiring range pin 0.12.0 or 0.0.2 cannot
+sync until it widens the range and re-syncs; the lock records no registry url,
+so the default host is asked for the pinned version.
 
 **What this rules out:** treating the registry host as a default only for
 users. Changing it is a change to how Pikku itself builds.

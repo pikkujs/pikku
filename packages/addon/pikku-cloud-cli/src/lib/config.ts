@@ -12,6 +12,24 @@ import {
 
 export const DEFAULT_API_URL = 'https://api.appi.studio'
 
+/** The production API before the move to appi.studio; a login saved against it is read as {@link DEFAULT_API_URL}. */
+export const RETIRED_API_URL = 'https://api.pikkustudio.app'
+
+const migrateRetiredApiUrl = (file: AuthFile): AuthFile => {
+  const tokens = { ...file.tokens }
+  if (RETIRED_API_URL in tokens) {
+    tokens[DEFAULT_API_URL] ??= tokens[RETIRED_API_URL]!
+    delete tokens[RETIRED_API_URL]
+  }
+  return {
+    ...file,
+    tokens,
+    ...(file.defaultApiUrl === RETIRED_API_URL
+      ? { defaultApiUrl: DEFAULT_API_URL }
+      : {}),
+  }
+}
+
 /**
  * `~/.pikkustudio/auth.json` keys auth tokens by api-url so a single user can
  * stay logged into prod + local dev side-by-side.
@@ -33,7 +51,7 @@ const authFilePath = () =>
 export async function readAuthFile(): Promise<AuthFile> {
   if (!existsSync(authFilePath())) return { tokens: {} }
   const raw = await readFile(authFilePath(), 'utf8')
-  return JSON.parse(raw) as AuthFile
+  return migrateRetiredApiUrl(JSON.parse(raw) as AuthFile)
 }
 
 export async function writeAuthFile(file: AuthFile): Promise<void> {
