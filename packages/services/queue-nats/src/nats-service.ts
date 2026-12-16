@@ -1,3 +1,4 @@
+import type { ConfigValidationResult } from '@pikku/core/queue'
 import type { Logger } from '@pikku/core/services'
 import type { NatsQueueService } from './nats-queue-service.js'
 import type { NatsSchedulerService } from './nats-scheduler-service.js'
@@ -31,7 +32,10 @@ type NatsFactory = Pick<
  * cleanly without the factory itself being a singleton service.
  */
 export type NatsLifecycle = {
-  registerQueues(logger: Logger | undefined): Promise<unknown>
+  /** One entry per queue; a queue whose worker failed to register carries `registrationError` (list them with `failedQueueRegistrations` from `@pikku/core/queue`). */
+  registerQueues(
+    logger: Logger | undefined
+  ): Promise<Record<string, ConfigValidationResult[]>>
   drainWorkers(timeoutMs: number): Promise<string[]>
   /**
    * Stops taking new jobs and recurring fires and waits up to 10s for the ones

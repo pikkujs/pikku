@@ -223,6 +223,8 @@ caller is entitled to assume.
 - [Replay waits for a running sub-workflow instead of dispatching its step](replay-waits-for-a-running-sub-workflow-instead-of-dispatching-its-step.md)
 - [A workflow declares the worker config of its orchestrator queue](a-workflow-declares-the-worker-config-of-its-orchestrator-queue.md) — pikkuWorkflowFunc({ queue: { batchSize } }) is read by the inspector into the wf-orchestrator-* queue meta config, and wireWorkflowQueueWorkers passes it to the worker
 
+- [A queue that fails to register is reported, not thrown](a-queue-that-fails-to-register-is-reported-not-thrown.md) — registrationError rides on the failing queue's validation entry; failedQueueRegistrations lists them
+
 <!-- /pikku:knowledge-index -->
 
 - [The OTLP exporter is protobuf-only and never throws](otlp-exporter-is-protobuf-only-and-never-throws.md) — Telemetry export is best-effort, bounded in memory, loopback by default, and cannot fail or slow the app that produces it

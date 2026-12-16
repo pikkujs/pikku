@@ -14,7 +14,9 @@ export type QueueRegistrationCallback<T = any> = (
  * Validates every wired queue worker's config against an adapter's mapping and registers each one through `registerCallback`.
  *
  * A worker whose registration throws is logged and skipped, so one bad worker
- * does not stop the rest.
+ * does not stop the rest. The error is kept on that queue's
+ * {@link ConfigValidationResult} as `registrationError`; read the failures with
+ * {@link failedQueueRegistrations}.
  *
  * @param configMappings - Which {@link PikkuWorkerConfig} keys the adapter supports and how they map.
  * @param logger - Receives registration progress, config warnings and failures.
@@ -50,9 +52,32 @@ export async function registerQueueWorkers<T = any>(
       await registerCallback(queueName, processor)
       logger?.info(`Successfully registered queue processor: ${queueName}`)
     } catch (error) {
+      validationResult.registrationError = error
       logger?.error(`Failed to register queue processor ${queueName}:`, error)
     }
   }
 
   return configValidation
+}
+
+/** A queue whose worker failed to register, and why. */
+export type QueueRegistrationFailure = { queue: string; error: unknown }
+
+/**
+ * Lists the queues {@link registerQueueWorkers} could not register.
+ *
+ * @param result - What `registerQueueWorkers` (or an adapter's `registerQueues`) returned.
+ */
+export function failedQueueRegistrations(
+  result: Record<string, ConfigValidationResult[]>
+): QueueRegistrationFailure[] {
+  const failures: QueueRegistrationFailure[] = []
+  for (const [queue, validations] of Object.entries(result)) {
+    for (const validation of validations) {
+      if (validation.registrationError !== undefined) {
+        failures.push({ queue, error: validation.registrationError })
+      }
+    }
+  }
+  return failures
 }
