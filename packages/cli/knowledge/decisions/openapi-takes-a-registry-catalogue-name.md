@@ -40,7 +40,7 @@ and no body, not 404, so the CLI treats an entry without a `swaggerUrl` as
 missing and refuses before writing anything.
 
 **The registry** is `--registry`, else `pikku.config.json`'s `registry`, else
-`https://api.pikkustudio.app` — the same default as remote addons.
+`https://api.appi.studio` — the same default as remote addons.
 
 **What this rules out:** accepting the website's slug
 (`amazonaws-com-applicationcostprofiler`) — it drops the `.`/`:`, so it does not

@@ -679,7 +679,7 @@ export type PikkuCLIInput = {
   /**
    * The registry `pikku all` and `pikku update` resolve versioned `wireRemoteAddon`
    * packages (`package: '@scope/name@^1.4.0'`) against. Defaults to
-   * `https://api.pikkustudio.app`.
+   * `https://api.appi.studio`.
    */
   registry?: string
 

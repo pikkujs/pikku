@@ -65,7 +65,7 @@
   "license": "AGPL-3.0-only",
   "pikku": {
     "uses": {
-      "cloud": "@pikkustudio/addon-cloud-api@^0.0.2"
+      "cloud": "@pikkustudio/addon-cloud-api@^0.0.3"
     }
   }
 }

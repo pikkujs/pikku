@@ -16,7 +16,7 @@ Run every command in the folder that holds `pikku.config.json` (the app's functi
    - `src/functions/<area>/<x>.function.ts`: a `pikkuSessionlessFunc` that only does `rpc.startWorkflow('<workflowName>', data)`, plus any step that is your own logic.
    - `src/wirings/<x>.http.ts`: `wireHTTP({ method: 'post', route: '/<x>', auth: false, func: <starter> })`.
    - `src/wirings/<x>.workflow.ts`: `pikkuWorkflowFunc` exported under the contract name, calling the addon as a step: `await workflow.do('<step name>', '<name>:<fn>', { ...input }, { retries: 3, retryDelay: '10s' })`. Never wrap the addon in your own function that calls `rpc.invoke`; the gate wants the step itself. A branch is a plain `if` on the step result.
-   The full shape (starter, wiring, workflow, retries, branch) is in the pikku-workflow skill's `references/addon-workflow-example.md`; the addon call differs only in the `<name>:<fn>` and its input.
+     The full shape (starter, wiring, workflow, retries, branch) is in the pikku-workflow skill's `references/addon-workflow-example.md`; the addon call differs only in the `<name>:<fn>` and its input.
 6. **Build and type-check:** `pikku all`, then `pikku check` (it runs codegen and `tsc`; `✓ ok` is the target).
 7. **Confirm the workflow reads as steps:** `pikku meta workflows get <workflowName>` must list `"rpcName":"<name>:<fn>"` for every addon call. A step typed as a plain function name instead means the call was written wrong.
 
@@ -55,7 +55,7 @@ A JSON or YAML document with a top-level `openapi` key (3.x) or `swagger` key
 `amazonaws.com:applicationcostprofiler`. A name is anything that is neither a
 URL, a path, nor a `.json`/`.yaml` file; it is looked up in the registry
 (`--registry`, else `pikku.config.json`'s `registry`, else
-`https://api.pikkustudio.app`) and generated from the entry's spec URL. A name
+`https://api.appi.studio`) and generated from the entry's spec URL. A name
 the registry does not know is refused before anything is written. On the
 website the page URL is a slug (`amazonaws-com-applicationcostprofiler`); the
 name to pass is the one the page's command shows, with its `.` and `:`.

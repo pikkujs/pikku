@@ -113,13 +113,13 @@ read without running the file, so it has to be written inline:
 wireRemoteAddon({
   name: 'cloudapi',
   package: '@pikkustudio/addon-cloud-api@^1.4.0',
-  serverUrl: 'https://api.pikkustudio.app',
+  serverUrl: 'https://api.appi.studio',
 })
 ```
 
 The first step of `pikku all` resolves the range
 against the registry (`registry` in `pikku.config.json`, default
-`https://api.pikkustudio.app`), downloads the addon's SDK, checks its
+`https://api.appi.studio`), downloads the addon's SDK, checks its
 sha512, and extracts it to `.pikku/remote/<name>@<version>/`. The version and
 integrity go in `pikku-addons.lock`, which is committed; `.pikku/remote` is not.
 With the lock and the files in agreement, a sync makes no network call. Codegen

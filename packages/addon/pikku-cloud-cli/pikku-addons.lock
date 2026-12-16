@@ -2,9 +2,9 @@
   "lockfileVersion": 1,
   "sdks": {
     "@pikkustudio/addon-cloud-api": {
-      "range": "^0.0.2",
-      "version": "0.0.2",
-      "integrity": "sha512-HYWLCJ3BBCL9WDHXk+KuBXzY09ke0bz9KimO6abZwtwcjEq0pJQ0OY/rzH50kmWeGyGx28gja+L7YR7hm+3c7g=="
+      "range": "^0.0.3",
+      "version": "0.0.3",
+      "integrity": "sha512-yyf8zMg8CRZ/Xhu+Q360asUge3uqR7+z9oriye4FOGyAQVpgY9zqh6zLoiV0wu7zU/KbOFJjMa8ApuBdpwuSqA=="
     }
   }
 }
