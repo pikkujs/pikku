@@ -8,7 +8,7 @@ import { join } from 'node:path'
 // otherwise these tests read the developer's own login.
 const home = await mkdtemp(join(tmpdir(), 'pikku-cloud-home-'))
 process.env.HOME = home
-const { resolveApiContext, writeAuthFile, DEFAULT_API_URL } =
+const { resolveApiContext, writeAuthFile, DEFAULT_API_URL, RETIRED_API_URL } =
   await import('../../src/lib/config.js')
 
 const makeTmp = () => mkdtemp(join(tmpdir(), 'pikku-cloud-config-'))
@@ -32,6 +32,35 @@ describe('resolveApiContext', () => {
     assert.equal(ctx.apiUrl, DEFAULT_API_URL)
     assert.equal(ctx.apiUrlSource, 'default')
     assert.equal(ctx.token, null)
+  })
+
+  test('a login saved against the retired api.pikkustudio.app is used against the new default, with its token', async () => {
+    await writeAuthFile({
+      tokens: { [RETIRED_API_URL]: 'old-prod-tok' },
+      defaultApiUrl: RETIRED_API_URL,
+    })
+
+    const ctx = await resolveApiContext({
+      startDir: await makeTmp(),
+      resolveProject: false,
+    })
+    assert.equal(ctx.apiUrl, DEFAULT_API_URL)
+    assert.equal(ctx.apiUrlSource, 'login')
+    assert.equal(ctx.token, 'old-prod-tok')
+  })
+
+  test('a custom saved api url is not migrated', async () => {
+    await writeAuthFile({
+      tokens: { 'https://staging.example.com': 'tok' },
+      defaultApiUrl: 'https://staging.example.com',
+    })
+
+    const ctx = await resolveApiContext({
+      startDir: await makeTmp(),
+      resolveProject: false,
+    })
+    assert.equal(ctx.apiUrl, 'https://staging.example.com')
+    assert.equal(ctx.token, 'tok')
   })
 
   test('the last login beats the default but not PIKKUSTUDIO_API_URL', async () => {
