@@ -27,7 +27,7 @@ export const scoreFinishedRun = async (
   const scorers = scorersForAgent(run.agentName, services.logger).filter(
     // A reference-based judge grades against an answer key, and live traffic
     // has none.
-    (scorer) => !scorer.requiresReference
+    ({ scorer }) => !scorer.requiresReference
   )
   if (scorers.length === 0) return
 
@@ -38,19 +38,19 @@ export const scoreFinishedRun = async (
     return
   }
 
-  const sampled = scorers.filter((scorer) =>
-    isSampled(run.runId, scorer.name, scorer.sampleRate)
+  const sampled = scorers.filter(({ key, scorer }) =>
+    isSampled(run.runId, key, scorer.sampleRate)
   )
 
   // One message per scorer, so each gets its own retry, isolation and lane.
   await Promise.all(
-    sampled.map(async (scorer) => {
+    sampled.map(async ({ key, scorer }) => {
       try {
         await services.queueService!.add(
           SCORER_LANE_QUEUES[scorer.lane],
           {
             ...run,
-            scorerName: scorer.name,
+            scorerName: key,
             // No reference: a live run has no answer key.
             reference: undefined,
           },
@@ -58,7 +58,7 @@ export const scoreFinishedRun = async (
         )
       } catch (error) {
         services.logger?.error(
-          `[pikku] Failed to enqueue the '${scorer.name}' grade of run ${run.runId}`,
+          `[pikku] Failed to enqueue the '${key}' grade of run ${run.runId}`,
           { error }
         )
       }

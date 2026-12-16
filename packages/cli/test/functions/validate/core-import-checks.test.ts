@@ -144,6 +144,16 @@ describe('core import checks', () => {
     assert.match(findings[0]!.message, /@pikku\/core\/scope/)
   })
 
+  test('accepts outgoing webhook declarations with no generated leaf', async () => {
+    const root = await project()
+    await write(
+      root,
+      'src/outgoing.ts',
+      "import { defineOutgoingWebhook } from '@pikku/core/webhook'\n"
+    )
+    assert.deepEqual(await runCoreImportChecks(root), [])
+  })
+
   test('accepts the alias', async () => {
     const root = await project()
     await write(

@@ -92,6 +92,8 @@ export abstract class PikkuTriggerService implements TriggerService {
     // One trace per event, shared by every target it fires.
     const wire: PikkuRawWire = {
       ...traceWire(),
+      wireType: 'trigger',
+      wireId: triggerName,
       ...(options?.pikkuUserId ? { pikkuUserId: options.pikkuUserId } : {}),
     }
     const wireServices = await createWireServices?.(singletonServices, wire)

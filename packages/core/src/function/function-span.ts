@@ -1,3 +1,7 @@
+import {
+  WorkflowAsyncException,
+  WorkflowSuspendedException,
+} from '../errors/workflow-control.js'
 import { getErrorResponse } from '../errors/error-handler.js'
 import type { Logger } from '../services/logger.js'
 import type { PikkuWire, PikkuWiringTypes } from '../types/core.types.js'
@@ -61,6 +65,9 @@ const readIdentity = (
   }
   set('pikku.user.id', () => readUserId(wire))
   set('pikku.org.id', () => wire.session?.orgId)
+  try {
+    if (wire.session?.virtualUser === true) attributes['pikku.user.virtual'] = true
+  } catch {}
   setImpersonation(wire, attributes)
 }
 
@@ -96,12 +103,20 @@ export const openFunctionSpan = (
   }
   try {
     const stamped = identityAttributes(wire)
+    // The live feed classifies a hop when its start arrives. A later update
+    // cannot tell it that this RPC belongs to a workflow.
+    const step = workflowStepOfTrace(trace)
+    const startAttributes = { ...stamped, ...attributes }
+    if (step) {
+      startAttributes['pikku.workflow.run_id'] = step.runId
+      startAttributes['pikku.workflow.step'] = step.stepId
+      if (step.workflowName)
+        startAttributes['pikku.workflow.name'] = step.workflowName
+    }
     const span = tracer.startSpan(name ?? wire.functionId ?? '', trace, {
       // A workflow step is a hop of a run, not a nested call: it consumes work.
-      kind: workflowStepOfTrace(trace)
-        ? 'consumer'
-        : (KINDS[wireType] ?? 'internal'),
-      attributes: { ...stamped, ...attributes },
+      kind: step ? 'consumer' : (KINDS[wireType] ?? 'internal'),
+      attributes: startAttributes,
       startTimeUnixNano: nowUnixNano(),
     })
     return { span, wireType, tracer, logger, wire, stamped }
@@ -168,13 +183,6 @@ const endAttributes = (
     set('pikku.workflow.run_id', () => wire.workflow?.runId)
     set('pikku.workflow.step', () => wire.workflowStep?.stepId)
   }
-  // Only the span a workflow engine opened for a step: a call a step's function
-  // makes copies the step's wire but is not itself the step.
-  const step = wire.trace && workflowStepOfTrace(wire.trace)
-  if (step) {
-    set('pikku.workflow.run_id', () => step.runId)
-    set('pikku.workflow.step', () => step.stepId)
-  }
   if (wireType === 'channel') {
     set('pikku.channel.id', () => wire.channel?.channelId)
   }
@@ -228,6 +236,15 @@ export const endFunctionSpan = (
 ) => {
   const { span, wireType, tracer, logger, wire } = open
   if (isTracerDisabled(tracer)) return
+  // Yielding a durable tick for a timer or approval is a normal return to
+  // the orchestrator. Keep propagating the signal, but don't report a fault.
+  if (
+    wireType === 'workflow' &&
+    (failure?.error instanceof WorkflowAsyncException ||
+      failure?.error instanceof WorkflowSuspendedException)
+  ) {
+    failure = undefined
+  }
   // Gathering is guarded per read; only the tracer's own calls can disable it.
   const attributes = endAttributes(wire, wireType, durationMs, failure)
   try {

@@ -1,5 +1,6 @@
 import { describe, test, beforeEach } from 'node:test'
 import assert from 'node:assert'
+import { RecordingTracer } from '../../support/recording-tracer.js'
 import { resetPikkuState, pikkuState } from '../../../src/pikku-state.js'
 import {
   wireTrigger,
@@ -102,6 +103,21 @@ describe('a trigger event that names its user', () => {
         clear: async () => {},
       },
     } as any)
+  })
+
+  test('records the subscription on its RPC delivery', async () => {
+    const tracer = new RecordingTracer()
+    pikkuState(null, 'package', 'singletonServices')!.tracer = tracer
+    const { fire } = setup()
+    const service = new InMemoryTriggerService()
+    await service.start()
+    await fire({ id: 1 })
+    await service.stop()
+    const delivery = tracer.spans.find(
+      (s) => s.attributes['pikku.function.id'] === 'handleMessage'
+    )
+    assert.equal(delivery?.attributes['pikku.trigger.name'], 'onMessage')
+    assert.equal(delivery?.attributes['pikku.wire.type'], 'rpc')
   })
 
   test("runs the target as that user, resolving that user's wire credential", async () => {

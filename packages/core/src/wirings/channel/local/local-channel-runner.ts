@@ -2,7 +2,8 @@ import { openChannel } from '../channel-runner.js'
 import { createHTTPWire } from '../../http/http-runner.js'
 import { closeWireServices } from '../../../utils.js'
 import { processMessageHandlers } from '../channel-handler.js'
-import type { CoreChannel, RunChannelOptions } from '../channel.types.js'
+import type { CoreChannel, CorePikkuChannelMiddleware, RunChannelOptions } from '../channel.types.js'
+import { combineChannelMiddleware, wrapChannelWithMiddleware } from '../../../channel-middleware-runner.js'
 import { PikkuLocalChannelHandler } from './local-channel-handler.js'
 import type {
   PikkuRawWire,
@@ -165,6 +166,15 @@ export const runLocalChannel = async ({
 
       const services = { ...singletonServices, ...wireServices }
 
+      // Explicit sends already use the function runner's wrapped channel.
+      // Values returned by a handler are sent here, after the runner exits.
+      const replies = wrapChannelWithMiddleware(wire, services,
+        combineChannelMiddleware('channel', channelConfig.name + ':replies', {
+          wireInheritedChannelMiddleware: meta.channelMiddleware,
+          wireChannelMiddleware: channelConfig.channelMiddleware as CorePikkuChannelMiddleware[],
+        })
+      ).channel!
+
       channelHandler.registerOnOpen(async () => {
         if (channelConfig.onConnect && meta.connect) {
           try {
@@ -182,7 +192,7 @@ export const runLocalChannel = async ({
               trace: channelHandler?.trace,
             })
             if (result !== undefined) {
-              await channel.send(result)
+              await replies.send(result)
             }
           } catch (e: any) {
             logger.error(`Error handling onConnect: ${e}`)
@@ -245,7 +255,7 @@ export const runLocalChannel = async ({
           // non-empty message`, which surfaced as a channel that accepted a
           // connection and then silently delivered nothing.
           if (result !== undefined) {
-            await channel.send(result)
+            await replies.send(result)
           }
         } catch (e: any) {
           logger.error(e)

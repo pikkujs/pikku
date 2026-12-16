@@ -1,4 +1,8 @@
 import {
+  startBoundarySpan,
+  endBoundaryWhenSettled,
+} from '../../boundary-span.js'
+import {
   childTraceWire,
   outgoingTraceparent,
   tracedLogger,
@@ -600,12 +604,33 @@ export class ContextAwareRPCService {
     wire: PikkuRawWire
   ): Promise<Out> {
     if (addonCall.kind === 'remote') {
-      return this.invokeRemoteAddonFunction<In, Out>(
-        addonCall.namespace,
-        addonCall.fnName,
-        data,
-        addonCall.addonConfig,
-        outgoingTraceparent(wire)
+      // A hosted addon has no local function runner. Measure the round trip
+      // here and forward its trace context, just like other remote RPCs.
+      const { namespace, fnName, addonConfig } = addonCall
+      const { baseName } = parseVersionedId(fnName)
+      const known =
+        (Array.isArray(addonConfig.expose) &&
+          addonConfig.expose.includes(baseName)) ||
+        Object.hasOwn(pikkuState(addonConfig.package, 'rpc', 'meta'), baseName)
+      const span = startBoundarySpan(
+        this.services,
+        wire,
+        known ? 'rpc.call ' + namespace + ':' + baseName : 'rpc.call',
+        'client',
+        {
+          'rpc.service': 'addon',
+          'pikku.addon.namespace': namespace,
+          ...(known && { 'pikku.function.id': baseName }),
+        }
+      )
+      return endBoundaryWhenSettled(span, () =>
+        this.invokeRemoteAddonFunction<In, Out>(
+          namespace,
+          fnName,
+          data,
+          addonConfig,
+          span.traceparent
+        )
       )
     }
 
