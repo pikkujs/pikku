@@ -9,7 +9,7 @@ tags: cli, addons, registry, sdk, build
 
 The CLI resolves versioned `wireRemoteAddon` packages against the addon
 registry, and it calls the registry the way a project calls any hosted addon:
-`src/registry.wiring.ts` wires `@pikkustudio/addon-registry@^0.12.0` with
+`src/registry.wiring.ts` wires `@pikkustudio/addon-registry@^0.12.1` with
 `wireRemoteAddon`, and `pikku all` and `pikku update` call
 `registry:resolveSdk`. The request and response types come from the registry's
 SDK, not a hand-written client.
@@ -28,7 +28,7 @@ its `pikku all` (the second stage) syncs the SDK into `.pikku/remote`, the
 same way any consumer's would. `.pikku/remote` survives the clean step as a
 cache; the lock check decides whether it is reused.
 
-**The registry serves its own SDK** from `api.pikkustudio.app`, so every
+**The registry serves its own SDK** from `api.appi.studio`, so every
 build, CI included, syncs it and checks it against the lock.
 `PIKKU_CLI_WITHOUT_REGISTRY_SDK=1` still builds without it, for a machine with
 no network to the registry. The second stage then also runs with the wiring

@@ -13,7 +13,7 @@ import { registryUrl } from './utils/remote-addon-sync.js'
 // stage runs a published CLI that predates versioned packages.
 wireRemoteAddon({
   name: 'cloudApi',
-  package: '@pikkustudio/addon-cloud-api@^0.0.2',
+  package: '@pikkustudio/addon-cloud-api@^0.0.3',
   serverUrl: ({ config }) => registryUrl(config),
   // The cloud API host serves the contract under its `cloud` namespace.
   remoteName: (fn) => `cloud:${fn}`,

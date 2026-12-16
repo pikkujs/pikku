@@ -1804,7 +1804,7 @@ wireCLI({
             },
             registry: {
               description:
-                'Registry to search (default: the registry in pikku.config.json, else https://api.pikkustudio.app)',
+                'Registry to search (default: the registry in pikku.config.json, else https://api.appi.studio)',
             },
           },
         }),
@@ -1824,7 +1824,7 @@ wireCLI({
             },
             registry: {
               description:
-                'Registry to look a catalogue name up in (default: the registry in pikku.config.json, else https://api.pikkustudio.app)',
+                'Registry to look a catalogue name up in (default: the registry in pikku.config.json, else https://api.appi.studio)',
             },
             openapiHeader: {
               description:
@@ -2291,7 +2291,7 @@ wireCLI({
             },
             registry: {
               description:
-                'Registry to look an --openapi name up in (default: the registry in pikku.config.json, else https://api.pikkustudio.app)',
+                'Registry to look an --openapi name up in (default: the registry in pikku.config.json, else https://api.appi.studio)',
             },
             openapiHeader: {
               description:

@@ -5,8 +5,8 @@ import { deriveConsoleUrl } from '../../src/lib/console-url.js'
 describe('deriveConsoleUrl', () => {
   test('swaps api.* for cloud.* in prod', () => {
     assert.equal(
-      deriveConsoleUrl('https://api.pikkustudio.app'),
-      'https://cloud.pikkustudio.app/'
+      deriveConsoleUrl('https://api.appi.studio'),
+      'https://console.appi.studio/'
     )
   })
   test('uses the studio port locally', () => {

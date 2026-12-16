@@ -9,7 +9,7 @@ tags: cli, cloud, auth, login, git
 
 After a login saves its token, `CloudLogin` runs `registerGitHelper` for the cloud
 git host (`src/lib/git-credential.ts`). The host is `PIKKUSTUDIO_GIT_HOST`, or the
-api host with `api.` swapped for `git.` (api.pikkustudio.app → git.pikkustudio.app).
+api host with `api.` swapped for `git.` (api.appi.studio → git.appi.studio).
 It writes two lines to the global git config, both scoped to that host:
 
 - `credential.https://<host>.helper = !pikku cloud auth git`, added once, so running
