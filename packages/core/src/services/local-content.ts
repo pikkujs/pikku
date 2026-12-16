@@ -21,6 +21,8 @@ import { guessContentType } from './content-type.js'
 import { pipeline } from 'stream/promises'
 import { Transform, type Readable } from 'stream'
 
+export { createContentSigningJWT } from './content-signing-jwt.js'
+
 /**
  * Configuration for {@link LocalContent}: the directory files are stored in,
  * the URL prefixes uploads and reads are served under, the origin to prefix

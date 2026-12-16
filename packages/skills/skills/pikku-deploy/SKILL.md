@@ -51,6 +51,10 @@ Then read the reference for the one you picked: `references/express.md`,
 `references/nextjs.md`, `references/lambda.md`, `references/cloudflare.md`,
 `references/azure.md`.
 
+## Standalone local content
+
+For a standalone build using the built-in content store, provision `PIKKU_CONTENT_SIGNING_KEY` at runtime through the platform secret service or, when absent, the environment. Generate 32 random bytes once per stage and encode them as base64. Keep the key stable across restarts and replicas. Builds, migrations and hosts supplying their own content service need no local signing key. Keep the asset route distinct from the frontend's static prefix.
+
 ## The bootstrap every runtime shares
 
 Importing the generated bootstrap registers your wirings; nothing routes without

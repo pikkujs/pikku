@@ -10,6 +10,7 @@
  * PATH, so the entry-generation assertions still run on a bun-less host.
  */
 
+import { randomBytes } from 'node:crypto'
 import { execFileSync, spawn } from 'child_process'
 import { execCli } from '../exec-cli.js'
 import {
@@ -18,7 +19,6 @@ import {
   existsSync,
   readdirSync,
   mkdirSync,
-  symlinkSync,
   statSync,
   rmSync,
 } from 'fs'
@@ -128,6 +128,12 @@ if (patchedAppConfig === originalAppConfig)
 const restoreAppConfig = () => writeFileSync(APP_CONFIG_FILE, originalAppConfig)
 process.on('exit', restoreAppConfig)
 writeFileSync(APP_CONFIG_FILE, patchedAppConfig)
+pinnedConfig.content = { buckets: ['documents'] }
+// The frontend already owns /assets.
+pinnedConfig.backends.app.content = {
+  buckets: ['documents'],
+  assetUrlPrefix: '/documents',
+}
 pinnedConfig.backends.app.deploy = {
   ...pinnedConfig.backends.app.deploy,
   grouping: { strategy: 'function' },
@@ -230,6 +236,14 @@ await check("entry: imports '@pikku/bun-server'", () => {
   if (!e.includes("from '@pikku/bun-server'"))
     throw new Error('Missing @pikku/bun-server import')
 })
+await check('entry: local content resolves its signing key at startup', () => {
+  const entry = readText(join(DEPLOY_DIR, unitName, 'entry.ts'))
+  if (
+    !entry.includes('PIKKU_CONTENT_SIGNING_KEY') ||
+    !entry.includes('contentSigningJWT: __pikkuContentJWT')
+  )
+    throw new Error('Missing local content signing in the generated server')
+})
 await check('entry: no node ws wiring (native bun websockets)', () => {
   const e = readText(join(DEPLOY_DIR, unitName, 'entry.ts'))
   if (e.includes("from 'ws'") || e.includes('WebSocketServer'))
@@ -260,6 +274,16 @@ const readHookLog = (): string[] =>
   existsSync(HOOK_LOG)
     ? readFileSync(HOOK_LOG, 'utf-8').trim().split('\n').filter(Boolean)
     : []
+
+async function stopBinary() {
+  const proc = serverProc
+  if (!proc || proc.exitCode !== null || proc.signalCode !== null) return
+  const closed = new Promise<void>((resolve) =>
+    proc.once('close', () => resolve())
+  )
+  proc.kill('SIGKILL')
+  await closed
+}
 
 async function startBinary(): Promise<void> {
   rmSync(HOOK_LOG, { force: true })
@@ -390,6 +414,19 @@ if (!BUN_AVAILABLE) {
   })
 
   if (existsSync(binaryPath)) {
+    process.env.PIKKU_DATA_DIR = join(DEPLOY_DIR, 'data')
+    process.env.PIKKU_CONTENT_SIGNING_KEY =
+      randomBytes(32).toString('base64url')
+    await check('runtime: missing content key stops startup', async () => {
+      const result = await runToExit({ PIKKU_CONTENT_SIGNING_KEY: '' })
+      if (
+        result.code !== 1 ||
+        !result.output.includes('PIKKU_CONTENT_SIGNING_KEY')
+      )
+        throw new Error(
+          'A standalone content server must require its signing key'
+        )
+    })
     try {
       await startBinary()
 
@@ -593,7 +630,10 @@ if (!BUN_AVAILABLE) {
         "runtime: without HOST the binary binds the app's configured hostname only",
         async () => {
           const ownPort = await getFreePort()
-          const env = { ...process.env, PORT: String(ownPort) }
+          const env: NodeJS.ProcessEnv = {
+            ...process.env,
+            PORT: String(ownPort),
+          }
           delete env.HOST
           const proc = spawn(binaryPath, [], {
             env,
@@ -807,10 +847,7 @@ if (!BUN_AVAILABLE) {
         })
       }
     } finally {
-      if (serverProc && serverProc.exitCode === null) {
-        serverProc.kill('SIGKILL')
-        await new Promise((resolve) => serverProc!.on('close', resolve))
-      }
+      await stopBinary()
     }
   }
 }

@@ -582,6 +582,7 @@
     "LocalContent",
     "PUBLIC_URL_SEGMENT",
     "UploadTooLargeError",
+    "createContentSigningJWT",
     "parseContentSizeLimit",
     "parseContentUrlPath",
     "resolveContentRequestTarget",

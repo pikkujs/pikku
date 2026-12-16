@@ -15,6 +15,8 @@ When no JWT is available, the transport logs the misconfiguration once and refus
 
 The same option is threaded through the Bun runner (`packages/runtimes/bun-server/src/pikku-bun-server.ts:112`, `:175`, `:191`).
 
+The CLI passes a fresh random key to core's `createContentSigningJWT` for each server process. A standalone deployment supplies a persistent secret to that same factory.
+
 Signed-URL verification in general is described in [signed content URLs bind the request path](../../../core/knowledge/decisions/security/signed-content-urls-bind-the-request-path.md).
 
 **What this rules out:** giving the dev server a separate JWT service for signing from the one the transport verifies with; and dropping the `contentSigningJWT` forward in a runner, which would turn every signed read into a 403.

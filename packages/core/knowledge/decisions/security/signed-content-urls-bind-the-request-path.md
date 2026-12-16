@@ -31,6 +31,11 @@ local content serving works with no configuration without shipping a fail-open
 path. URLs signed by one dev-server process are meaningless to the next, which
 is the correct lifetime for a dev secret.
 
+The Node-only `@pikku/core/services/local-content` entry exports
+`createContentSigningJWT`. Both the CLI and the standalone runtime use this
+HMAC-SHA256 signer. A deployment keeps its dedicated secret across restarts
+so a release swap preserves links until their original expiry.
+
 **What this rules out:** signing a URL without binding it to what it grants;
 returning "valid" from a verifier that could not check anything; normalizing the
 path differently on the two sides; and constructing `LocalContent` without a

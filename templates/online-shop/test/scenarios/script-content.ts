@@ -4,9 +4,13 @@
  * under `<root>/private/<bucket>/<key>`; `ingest` copies an existing file in
  * so scripts can read files they did not write (generated output, fixtures).
  */
+import { randomBytes } from 'node:crypto'
 import { Readable } from 'node:stream'
-import { LocalContent } from '@pikku/core/services/local-content'
-import type { JWTService, Logger } from '@pikku/core/services'
+import {
+  createContentSigningJWT,
+  LocalContent,
+} from '@pikku/core/services/local-content'
+import type { Logger } from '@pikku/core/services'
 
 const logger = {
   info() {},
@@ -17,14 +21,11 @@ const logger = {
   debug() {},
 } as unknown as Logger
 
-const noJwt: JWTService = {
-  encode: async () => {
-    throw new Error('script content does not sign URLs')
-  },
-  decode: async () => {
-    throw new Error('script content does not sign URLs')
-  },
-}
+// @snippet start localContentSigning
+// A disposable script can use a fresh key. A deployed app loads its key from secrets.
+const contentSigningJWT = createContentSigningJWT(
+  randomBytes(32).toString('base64url')
+)
 
 export const createScriptContent = (root: string) =>
   new LocalContent(
@@ -34,8 +35,9 @@ export const createScriptContent = (root: string) =>
       assetUrlPrefix: '/assets',
     },
     logger,
-    noJwt
+    contentSigningJWT
   )
+// @snippet end localContentSigning
 
 export const putText = async (
   content: LocalContent,
