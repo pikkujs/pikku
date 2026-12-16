@@ -348,10 +348,16 @@ export class RedisWorkflowIndex {
    */
   async recount(workflowName?: string): Promise<{ workflows: number }> {
     const stepBytes = new Map<string, number>()
+    const failedByRun = new Map<string, string>()
     const stepPrefix = `${this.keyPrefix}:step:`
     for (const key of await this.scan(`${stepPrefix}*`)) {
-      const runId = key.slice(stepPrefix.length).split(':')[0]!
       const step = await this.redis.hgetall(key)
+      // Steps written since the run id was stored on them are exact; older
+      // ones can only be told apart by the first segment of the key.
+      const runId = step.runId ?? key.slice(stepPrefix.length).split(':')[0]!
+      if (step.status === 'failed') {
+        failedByRun.set(runId, key.slice(stepPrefix.length + runId.length + 1))
+      }
       let bytes = payloadBytes(step.data, step.result, step.error)
       if (step.stepId) {
         for (const entry of await this.redis.zrange(
@@ -397,14 +403,12 @@ export class RedisWorkflowIndex {
           updatedAt - createdAt,
           run.id
         )
-      if (run.status === 'failed' && run.failedStep) {
+      const failedStep = run.failedStep || failedByRun.get(run.id)
+      if (run.status === 'failed' && failedStep) {
         multi
-          .sadd(this.failedStepsKey(run.workflow), run.failedStep)
-          .zadd(
-            this.failedStepKey(run.workflow, run.failedStep),
-            createdAt,
-            run.id
-          )
+          .sadd(this.failedStepsKey(run.workflow), failedStep)
+          .zadd(this.failedStepKey(run.workflow, failedStep), createdAt, run.id)
+          .hsetnx(this.failedLatestKey(run.workflow), failedStep, updatedAt)
       }
       await multi.exec()
     }
@@ -694,7 +698,8 @@ export class RedisWorkflowIndex {
       cursor = next
       keys.push(...found)
     } while (cursor !== '0')
-    return keys
+    // SCAN may return a key more than once; recount adds up what it is given.
+    return [...new Set(keys)]
   }
 }
 

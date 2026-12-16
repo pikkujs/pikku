@@ -11,6 +11,18 @@ import { clearableWorkflowStatuses } from '@pikku/core/workflow'
 import type { Redis } from 'ioredis'
 import { RedisWorkflowIndex } from './redis-workflow-index.js'
 
+/** Delete `KEYS` only while the run in `KEYS[1]` is in one of the statuses in `ARGV`. */
+const DELETE_RUN_IN_STATUS = `
+local status = redis.call('HGET', KEYS[1], 'status')
+for _, allowed in ipairs(ARGV) do
+  if status == allowed then
+    redis.call('DEL', unpack(KEYS))
+    return 1
+  end
+end
+return 0
+`
+
 export class RedisWorkflowRunService implements WorkflowRunService {
   private index: RedisWorkflowIndex
 
@@ -27,6 +39,10 @@ export class RedisWorkflowRunService implements WorkflowRunService {
 
   private stepKeyPattern(runId: string): string {
     return `${this.keyPrefix}:step:${runId}:*`
+  }
+
+  private runStateKey(runId: string): string {
+    return `${this.keyPrefix}:run-state:${runId}`
   }
 
   private stepHistoryKey(stepId: string): string {
@@ -188,6 +204,20 @@ export class RedisWorkflowRunService implements WorkflowRunService {
   }
 
   async deleteRun(id: string): Promise<boolean> {
+    return this.removeRun(id)
+  }
+
+  /**
+   * Delete a run, its steps, their history and its state hash. With
+   * `onlyStatuses` the delete is one script that checks the run's status as it
+   * deletes, so a run that has moved on since it was selected (cancel starting
+   * compensation) is left whole; only a call that removed the run takes it off
+   * the index and counters.
+   */
+  private async removeRun(
+    id: string,
+    onlyStatuses?: string[]
+  ): Promise<boolean> {
     const [workflow, status, failedStep, storedBytes] = await this.redis.hmget(
       this.runKey(id),
       'workflow',
@@ -197,10 +227,11 @@ export class RedisWorkflowRunService implements WorkflowRunService {
     )
     const exists = await this.redis.exists(this.runKey(id))
     if (!exists) return false
+    if (onlyStatuses && !onlyStatuses.includes(status!)) return false
 
     const stepKeys = await this.scanKeys(this.stepKeyPattern(id))
 
-    const keysToDelete = [this.runKey(id)]
+    const keysToDelete = [this.runKey(id), this.runStateKey(id)]
 
     for (const stepKey of stepKeys) {
       const stepId = await this.redis.hget(stepKey, 'stepId')
@@ -210,7 +241,17 @@ export class RedisWorkflowRunService implements WorkflowRunService {
       }
     }
 
-    await this.redis.del(...keysToDelete)
+    if (onlyStatuses) {
+      const removed = await this.redis.eval(
+        DELETE_RUN_IN_STATUS,
+        keysToDelete.length,
+        ...keysToDelete,
+        ...onlyStatuses
+      )
+      if (!removed) return false
+    } else {
+      await this.redis.del(...keysToDelete)
+    }
     await this.index.deleted({ id, workflow, status, failedStep, storedBytes })
     return true
   }
@@ -243,14 +284,15 @@ export class RedisWorkflowRunService implements WorkflowRunService {
     olderThan: Date
     keepFailed?: boolean
   }): Promise<number> {
+    const statuses = clearableWorkflowStatuses(options.keepFailed)
     const runIds = await this.index.runsBefore(
       options.workflowName,
-      clearableWorkflowStatuses(options.keepFailed),
+      statuses,
       options.olderThan
     )
     let deleted = 0
     for (const runId of runIds) {
-      if (await this.deleteRun(runId)) deleted++
+      if (await this.removeRun(runId, statuses)) deleted++
     }
     return deleted
   }

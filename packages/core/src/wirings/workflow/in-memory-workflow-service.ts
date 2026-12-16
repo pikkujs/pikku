@@ -43,6 +43,7 @@ import type {
 } from './workflow.types.js'
 
 interface InternalStepData {
+  runId: string
   rpcName: string | null
   data: any
   stepName: string
@@ -139,10 +140,7 @@ export class InMemoryWorkflowService
   }
 
   private runIdOfStep(stepId: string): string | undefined {
-    for (const [key, step] of this.steps) {
-      if (step.stepId === stepId) return key.slice(0, key.indexOf(':'))
-    }
-    return undefined
+    return this.stepData.get(stepId)?.runId
   }
 
   private forgetRunBytes(run: WorkflowRun): void {
@@ -164,6 +162,7 @@ export class InMemoryWorkflowService
     }
   ): Promise<string> {
     const runId = options?.runId ?? globalThis.crypto.randomUUID()
+    if (options?.runId && this.runs.has(runId)) return runId
     const now = new Date()
 
     const run: WorkflowRun = {
@@ -277,7 +276,7 @@ export class InMemoryWorkflowService
 
     const key = `${runId}:${stepName}`
     this.steps.set(key, step)
-    this.stepData.set(stepId, { rpcName, data, stepName })
+    this.stepData.set(stepId, { runId, rpcName, data, stepName })
     this.countRunBytes(
       runId,
       payloadBytes(data != null ? JSON.stringify(data) : undefined)
@@ -615,7 +614,7 @@ export class InMemoryWorkflowService
         const stepName = stepKey.slice(run.id.length + 1)
         if (failedHere.has(stepName)) continue
         failedHere.add(stepName)
-        const failedKey = `${run.workflow}:${stepName}`
+        const failedKey = JSON.stringify([run.workflow, stepName])
         const entry = failedSteps.get(failedKey) ?? {
           workflow: run.workflow,
           stepName,
@@ -772,6 +771,20 @@ export class InMemoryWorkflowService
           step.error !== undefined ? JSON.stringify(step.error) : undefined
         )
       }
+      // Earlier attempts survive only in the history; the live attempt is in both.
+      for (const attempt of this.stepHistory.get(run.id) ?? []) {
+        if (this.steps.get(`${run.id}:${attempt.stepName}`) === attempt)
+          continue
+        bytes += payloadBytes(
+          undefined,
+          attempt.result !== undefined
+            ? JSON.stringify(attempt.result)
+            : undefined,
+          attempt.error !== undefined
+            ? JSON.stringify(attempt.error)
+            : undefined
+        )
+      }
       this.runBytes.set(run.id, bytes)
       const total = totals.get(run.workflow) ?? { bytes: 0, runs: 0 }
       total.bytes += bytes
@@ -843,6 +856,8 @@ export class InMemoryWorkflowService
     this.runState.clear()
     this.branchKeys.clear()
     this.workflowVersions.clear()
+    this.storageBuckets.clear()
+    this.runBytes.clear()
   }
 
   async getCompletedGraphState(runId: string): Promise<{
