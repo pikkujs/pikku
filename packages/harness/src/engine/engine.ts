@@ -1,3 +1,4 @@
+import type { ConnectorGrant, ConnectorTools, Project } from '@pikku/connectors'
 import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { AnalyticsLog } from '@pikku/core/analytics'
@@ -71,6 +72,7 @@ export const HARNESS_RUN = 'harness'
 export type AgentOutcome = 'done' | 'needs-answer' | 'failed'
 
 export type HarnessAgent = (input: {
+  research?: ConnectorTools
   attempt: number
   feedback?: string
 }) => Promise<{
@@ -197,6 +199,7 @@ export type HarnessCompletion = {
 }
 
 export type RunHarnessOptions = {
+  research?: Project & { grant: ConnectorGrant }
   worktree: string
   base: string
   /** Identifies what is being built: a gate's wire and the fix commits' `Change-Id:` trailer. Defaults to the run's id. */
@@ -459,6 +462,24 @@ const uncommittedFinding = (file: string): Finding => ({
 export const runHarness = async (
   options: RunHarnessOptions
 ): Promise<HarnessResult> => {
+  const research = options.research
+  if (!research) return driveHarness(options)
+  const { grant } = research
+  const stop = () => grant.revoke()
+  const signal = options.signal
+  if (signal?.aborted) stop()
+  signal?.addEventListener('abort', stop, { once: true })
+  try {
+    return await driveHarness(options)
+  } finally {
+    signal?.removeEventListener('abort', stop)
+    stop()
+  }
+}
+
+const driveHarness = async (
+  options: RunHarnessOptions
+): Promise<HarnessResult> => {
   const {
     worktree,
     commitMessage = fixCommitMessage,
@@ -483,6 +504,12 @@ export const runHarness = async (
     throw new Error(
       `runHarness runs only in a harness run: start the workflow with the wire { type: '${HARNESS_RUN}' }, not '${run.wire?.type}'`
     )
+  const research = options.research?.grant.forConsumer({
+    purpose: 'research',
+    organizationId: options.research.organizationId,
+    projectId: options.research.projectId,
+    runId: run.id,
+  })
   const changeId = options.changeId ?? run.id
   const tries = policy?.tries ?? harness.policy?.tries ?? DEFAULT_TRIES
   const stopOnRepeat = policy?.stopOnRepeat ?? true
@@ -1011,7 +1038,11 @@ export const runHarness = async (
         `attempt-${attempt}:agent`,
         { attempt },
         () =>
-          agent({ attempt, ...(feedback === undefined ? {} : { feedback }) }),
+          agent({
+            attempt,
+            ...(research ? { research } : {}),
+            ...(feedback === undefined ? {} : { feedback }),
+          }),
         ({ outcome }) =>
           outcome === 'done'
             ? 'ok'
