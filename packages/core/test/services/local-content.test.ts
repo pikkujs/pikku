@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
+import { inspect } from 'node:util'
 
 import {
   LocalContent,
@@ -69,6 +70,11 @@ describe('LocalContent signing', () => {
     const signed = await signedURL(signer(key))
     assert.equal(signer(key).verifySignedURL(signed).ok, true)
     assert.equal(signer().verifySignedURL(signed).ok, false)
+  })
+
+  test('the signing key cannot be read off the service', () => {
+    const key = 'a-hidden-content-signing-key-0123456789'
+    assert.ok(!inspect(signer(key), { depth: 5 }).includes(key))
   })
 
   test('refuses to construct without a strong signing key', () => {

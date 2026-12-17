@@ -260,15 +260,19 @@ export const streamUploadToFile = async (
  * @example snippet: localContentSigning
  */
 export class LocalContent implements ContentService, SignedContentVerifier {
+  // A hard private field: anything handed this service must not read the key.
+  readonly #signingKey: string
+
   constructor(
     private config: LocalContentConfig,
     private logger: Logger,
-    private signingKey: string
+    signingKey: string
   ) {
     assertStrongKeyMaterial(
       'PIKKU_CONTENT_SIGNING_KEY',
       typeof signingKey === 'string' ? signingKey.trim() : ''
     )
+    this.#signingKey = signingKey
   }
 
   private safePath(
@@ -305,7 +309,7 @@ export class LocalContent implements ContentService, SignedContentVerifier {
     expiresAt: number,
     notBefore: number | undefined
   ): string {
-    return createHmac('sha256', this.signingKey)
+    return createHmac('sha256', this.#signingKey)
       .update(
         JSON.stringify([
           signedContentPath(url),
