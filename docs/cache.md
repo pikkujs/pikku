@@ -39,11 +39,11 @@ On sampled requests, the function runner records one child span per call
 through the injected cache service. This works with any backend that implements
 `CacheService`. There is no separate provider setup.
 
-| Span | Attributes |
-| --- | --- |
+| Span        | Attributes                                                               |
+| ----------- | ------------------------------------------------------------------------ |
 | `cache.get` | `pikku.cache.operation=get` and the boolean `pikku.cache.hit` on success |
-| `cache.set` | `pikku.cache.operation=set` and `pikku.cache.ttl` in seconds |
-| `cache.del` | `pikku.cache.operation=del` |
+| `cache.set` | `pikku.cache.operation=set` and `pikku.cache.ttl` in seconds             |
+| `cache.del` | `pikku.cache.operation=del`                                              |
 
 A typed cache also records its declared `pikku.cache.prefix`. Raw keys and
 cached values stay private. A miss is a successful read returning `undefined`,
