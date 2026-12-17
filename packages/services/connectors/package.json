@@ -1,0 +1,46 @@
+{
+  "name": "@pikku/connectors",
+  "version": "0.1.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/pikkujs/pikku.git",
+    "directory": "packages/services/connectors"
+  },
+  "description": "Project connections and scoped access for Pikku applications and research tasks",
+  "author": "yasser.fadl@gmail.com",
+  "license": "MIT",
+  "module": "dist/index.js",
+  "main": "dist/index.js",
+  "type": "module",
+  "scripts": {
+    "tsc": "tsc",
+    "ncu": "npx npm-check-updates",
+    "build": "bun run clean && tsc -b",
+    "test": "bun test ./test",
+    "test:coverage": "bun test --coverage ./test",
+    "release": "npm run build && npm test",
+    "prepublishOnly": "bun run build",
+    "clean": "rm -rf dist tsconfig.tsbuildinfo"
+  },
+  "exports": {
+    ".": "./dist/index.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "!dist/**/*.tsbuildinfo"
+  ],
+  "peerDependencies": {
+    "@pikku/core": "^0.12.170",
+    "zod": "^4"
+  },
+  "devDependencies": {
+    "@pikku/core": "workspace:*",
+    "@types/node": "^26.6.12",
+    "zod": "^4"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "types": "dist/index.d.ts"
+}

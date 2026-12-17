@@ -697,6 +697,7 @@
       "name": "@pikku/harness",
       "version": "0.12.4",
       "devDependencies": {
+        "@pikku/connectors": "workspace:*",
         "@pikku/core": "workspace:*",
         "@pikku/kysely": "workspace:*",
         "@pikku/kysely-bun-sqlite": "workspace:*",
@@ -704,10 +705,12 @@
         "zod": "^4",
       },
       "peerDependencies": {
+        "@pikku/connectors": "^0.1.0",
         "@pikku/core": "^0.12.170",
         "zod": "^4",
       },
       "optionalPeers": [
+        "@pikku/connectors",
         "@pikku/core",
         "zod",
       ],
@@ -1233,6 +1236,19 @@
       "optionalPeers": [
         "puppeteer-core",
       ],
+    },
+    "packages/services/connectors": {
+      "name": "@pikku/connectors",
+      "version": "0.1.0",
+      "devDependencies": {
+        "@pikku/core": "workspace:*",
+        "@types/node": "^26.6.12",
+        "zod": "^4",
+      },
+      "peerDependencies": {
+        "@pikku/core": "^0.12.170",
+        "zod": "^4",
+      },
     },
     "packages/services/jose": {
       "name": "@pikku/jose",
@@ -4320,6 +4336,8 @@
     "@pikku/cloudflare": ["@pikku/cloudflare@workspace:packages/runtimes/cloudflare"],
 
     "@pikku/code-edit": ["@pikku/code-edit@workspace:packages/code-edit"],
+
+    "@pikku/connectors": ["@pikku/connectors@workspace:packages/services/connectors"],
 
     "@pikku/core": ["@pikku/core@workspace:packages/core"],
 
