@@ -81,7 +81,11 @@ export const createRuntimeStatusRecorder = (
   let warnedFlush = false
   let warnedDropped = false
 
-  const run = (write: () => Promise<void> | undefined) => {
+  // Writes for one source go out in the order they were issued, so a pooled
+  // driver cannot commit `stopped` before the `running` write it follows.
+  const tails = new Map<string, Promise<void>>()
+
+  const run = (key: string, write: () => Promise<void> | undefined) => {
     if (inflight.size >= maxInflight) {
       if (!warnedDropped) {
         warnedDropped = true
@@ -92,8 +96,9 @@ export const createRuntimeStatusRecorder = (
       return
     }
     let pending: Promise<void> | undefined
+    const previous = tails.get(key)
     try {
-      pending = write()
+      pending = previous ? previous.then(write) : write()
     } catch (error) {
       pending = Promise.reject(error)
     }
@@ -105,8 +110,12 @@ export const createRuntimeStatusRecorder = (
           warn?.(`Could not record runtime status: ${messageOf(error)}`)
         }
       })
-      .finally(() => inflight.delete(tracked))
+      .finally(() => {
+        inflight.delete(tracked)
+        if (tails.get(key) === tracked) tails.delete(key)
+      })
     inflight.add(tracked)
+    tails.set(key, tracked)
   }
 
   const listener = (
@@ -114,11 +123,11 @@ export const createRuntimeStatusRecorder = (
     patch: Parameters<
       NonNullable<TriggerSourceStore['recordListenerStatus']>
     >[1]
-  ) => run(() => store.recordListenerStatus?.(name, patch))
+  ) => run(`listener:${name}`, () => store.recordListenerStatus?.(name, patch))
   const gateway = (
     name: string,
     patch: Parameters<NonNullable<TriggerSourceStore['recordGatewayStatus']>>[1]
-  ) => run(() => store.recordGatewayStatus?.(name, patch))
+  ) => run(`gateway:${name}`, () => store.recordGatewayStatus?.(name, patch))
 
   /**
    * `write` runs now for the first call in a window, and once more at its end
