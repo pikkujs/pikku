@@ -16,10 +16,10 @@
     "@pikku/core": "^0.12.170"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "^5.20261201.1",
+    "@cloudflare/workers-types": "^5.20261216.1",
     "@standard-schema/spec": "^1.1.0",
     "@types/node": "^26",
     "typescript": "^7.0.2",
-    "wrangler": "^4.170.0"
+    "wrangler": "^4.175.0"
   }
 }

@@ -40,8 +40,8 @@
   "devDependencies": {
     "@pikku/better-auth": "^0.12.68",
     "@pikku/core": "^0.12.167",
-    "@tanstack/react-start": "^1.170.0",
-    "better-auth": "^1.7.29",
+    "@tanstack/react-start": "^1.170.1",
+    "better-auth": "^1.7.30",
     "react": "^19",
     "react-dom": "^19"
   },

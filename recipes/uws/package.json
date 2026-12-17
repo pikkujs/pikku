@@ -16,8 +16,8 @@
     "@pikku/uws": "^0.12.15",
     "@pikku/websocket": "^0.12.8",
     "tslib": "^2.9.1",
-    "tsx": "^4.23.15",
-    "ws": "^8.23.1"
+    "tsx": "^4.23.16",
+    "ws": "^8.23.3"
   },
   "devDependencies": {
     "@standard-schema/spec": "^1.1.0",

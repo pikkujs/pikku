@@ -25,14 +25,14 @@
     "prepublishOnly": "echo 'Source-only package — no build needed'"
   },
   "dependencies": {
-    "@xyflow/react": "^13.0.3",
+    "@xyflow/react": "^13.1.0",
     "elkjs": "^0.12.2",
-    "lucide-react": "^1.87.0"
+    "lucide-react": "^1.94.0"
   },
   "devDependencies": {
     "@pikku/core": "^0.12.167",
     "@pikku/react": "workspace:^",
-    "@types/react": "^19",
+    "@types/react": "^19.3.4",
     "react": "^19",
     "react-dom": "^19"
   },

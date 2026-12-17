@@ -41,7 +41,7 @@
     "@pikku/inspector": "^0.12.130"
   },
   "devDependencies": {
-    "@types/node": "^26.6.11"
+    "@types/node": "^26.6.12"
   },
   "engines": {
     "node": ">=24"

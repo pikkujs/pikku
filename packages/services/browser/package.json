@@ -31,7 +31,7 @@
     "!dist/**/*.tsbuildinfo"
   ],
   "peerDependencies": {
-    "puppeteer-core": "25.7.0"
+    "puppeteer-core": "25.7.0 || 26.2.0"
   },
   "peerDependenciesMeta": {
     "puppeteer-core": {
@@ -39,7 +39,7 @@
     }
   },
   "devDependencies": {
-    "puppeteer-core": "26.0.0"
+    "puppeteer-core": "26.2.0"
   },
   "engines": {
     "node": ">=24"

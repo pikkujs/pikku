@@ -55,7 +55,7 @@
   },
   "devDependencies": {
     "@cloudflare/vitest-pool-workers": "^0.23.0",
-    "@cloudflare/workers-types": "^5.20261201.1",
+    "@cloudflare/workers-types": "^5.20261216.1",
     "@pikku/core": "^0.12.170",
     "@pikku/kysely": "^0.13.51",
     "@pikku/modelcontextprotocol": "^0.12.20",
@@ -64,7 +64,7 @@
     "@vitest/runner": "^4.1.12",
     "@vitest/snapshot": "^5.1.2",
     "better-sqlite3": "^13.2.0",
-    "kysely": "^0.29.9",
+    "kysely": "^0.29.10",
     "vitest": "^5.1.2"
   },
   "engines": {

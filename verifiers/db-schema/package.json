@@ -15,12 +15,12 @@
     "@pikku/kysely-postgres": "workspace:*",
     "@pikku/kysely-sqlite": "workspace:*",
     "@pikku/schema-cfworker": "workspace:*",
-    "better-auth": "^1.7.29",
+    "better-auth": "^1.7.30",
     "better-sqlite3": "^13.2.0",
-    "kysely": "^0.29.9",
+    "kysely": "^0.29.10",
     "kysely-postgres-js": "^5.1.0",
-    "mysql2": "^3.26.1",
-    "postgres": "^4.2.0"
+    "mysql2": "^3.27.0",
+    "postgres": "^4.3.0"
   },
   "devDependencies": {
     "@pikku/cli": "workspace:*",
@@ -29,7 +29,7 @@
     "@standard-schema/spec": "^1.1.0",
     "@types/better-sqlite3": "^9.6.0",
     "@types/node": "^26",
-    "tsx": "^4.23.15",
+    "tsx": "^4.23.16",
     "zod": "^4"
   },
   "scripts": {

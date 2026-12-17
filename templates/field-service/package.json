@@ -3,7 +3,7 @@
   "type": "module",
   "private": true,
   "dependencies": {
-    "@ai-sdk/openai-compatible": "^3.0.98",
+    "@ai-sdk/openai-compatible": "^3.0.107",
     "@pikku/ai-vercel": "workspace:*",
     "@pikku/better-auth": "^0.12.69",
     "@pikku/core": "^0.12.170",
@@ -16,10 +16,10 @@
     "@pikku/schema-cfworker": "^0.12.10",
     "@pikku/websocket": "^0.12.8",
     "@standard-schema/spec": "^1.1.0",
-    "@tanstack/react-query": "^5.108.4",
-    "ai": "^7.0.188",
-    "better-auth": "^1.7.29",
-    "kysely": "^0.29.9",
+    "@tanstack/react-query": "^5.108.7",
+    "ai": "^7.1.10",
+    "better-auth": "^1.7.30",
+    "kysely": "^0.29.10",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "zod": "^4"
@@ -28,12 +28,12 @@
     "@pikku/cli": "^0.12.225",
     "@pikku/test": "^0.12.4",
     "@types/node": "^26",
-    "@types/react": "^19",
+    "@types/react": "^19.3.4",
     "@types/react-dom": "^19",
     "@vitejs/plugin-react": "^6.3.1",
-    "tsx": "^4.23.15",
+    "tsx": "^4.23.16",
     "typescript": "^7.0.2",
-    "vite": "^8.4.1"
+    "vite": "^8.4.4"
   },
   "scripts": {
     "build": "pikku all && pikku db migrate && tsc --noEmit && tsc --noEmit -p apps/app/tsconfig.json",

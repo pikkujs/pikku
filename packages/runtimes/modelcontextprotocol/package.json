@@ -28,7 +28,7 @@
     "@pikku/core": "^0.12.167"
   },
   "dependencies": {
-    "@modelcontextprotocol/server": "2.4.0"
+    "@modelcontextprotocol/server": "2.5.0"
   },
   "engines": {
     "node": ">=24"

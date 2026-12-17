@@ -16,9 +16,9 @@
     "@pikku/core": "^0.12.170",
     "@pikku/ws": "^0.12.13",
     "tslib": "^2.9.1",
-    "tsx": "^4.23.15",
+    "tsx": "^4.23.16",
     "typescript": "^7.0.2",
-    "ws": "^8.23.1"
+    "ws": "^8.23.3"
   },
   "devDependencies": {
     "@standard-schema/spec": "^1.1.0",

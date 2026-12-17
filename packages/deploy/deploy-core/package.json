@@ -23,7 +23,7 @@
   },
   "devDependencies": {
     "@types/semver": "^7.8.0",
-    "tsx": "^4.23.15"
+    "tsx": "^4.23.16"
   },
   "exports": {
     ".": "./dist/index.js",

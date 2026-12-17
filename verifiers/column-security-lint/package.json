@@ -7,7 +7,7 @@
     "@pikku/core": "workspace:*",
     "@pikku/inspector": "workspace:*",
     "@types/node": "^26",
-    "tsx": "^4.23.15"
+    "tsx": "^4.23.16"
   },
   "scripts": {
     "test": "npx tsx --test src/tests/sensitive-names.assert.ts"

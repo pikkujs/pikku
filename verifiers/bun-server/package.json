@@ -10,14 +10,14 @@
     "@pikku/bun-server": "workspace:*",
     "@pikku/core": "workspace:*",
     "@pikku/schema-cfworker": "workspace:*",
-    "ws": "^8.23.1"
+    "ws": "^8.23.3"
   },
   "devDependencies": {
     "@pikku/cli": "workspace:*",
     "@standard-schema/spec": "^1.1.0",
     "@types/node": "^26",
     "@types/ws": "^8",
-    "tsx": "^4.23.15"
+    "tsx": "^4.23.16"
   },
   "scripts": {
     "tsc": "tsc",

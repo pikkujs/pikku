@@ -21,7 +21,7 @@
     "@pikku/redis": "^0.12.31",
     "@pikku/schedule": "^0.12.15",
     "tslib": "^2.9.1",
-    "tsx": "^4.23.15",
+    "tsx": "^4.23.16",
     "typescript": "^7.0.2"
   },
   "devDependencies": {

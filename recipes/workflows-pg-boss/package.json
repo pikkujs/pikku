@@ -22,11 +22,11 @@
     "@pikku/kysely-postgres": "^0.12.34",
     "@pikku/queue-pg-boss": "^0.12.16",
     "@pikku/schedule": "^0.12.15",
-    "kysely": "^0.29.9",
+    "kysely": "^0.29.10",
     "kysely-postgres-js": "^5.1.0",
-    "postgres": "^4.2.0",
+    "postgres": "^4.3.0",
     "tslib": "^2.9.1",
-    "tsx": "^4.23.15",
+    "tsx": "^4.23.16",
     "typescript": "^7.0.2"
   },
   "devDependencies": {

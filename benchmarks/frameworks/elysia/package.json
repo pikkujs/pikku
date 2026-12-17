@@ -3,13 +3,13 @@
   "type": "module",
   "private": true,
   "dependencies": {
-    "@cfworker/json-schema": "^4.1.7",
+    "@cfworker/json-schema": "^4.1.8",
     "@elysia/opentelemetry": "1.4.12",
-    "@opentelemetry/exporter-trace-otlp-proto": "0.302.0",
+    "@opentelemetry/exporter-trace-otlp-proto": "0.303.0",
     "@opentelemetry/sdk-trace-node": "2.12.0",
     "@pikku/bench-frameworks-shared": "workspace:*",
-    "better-auth": "1.7.29",
+    "better-auth": "1.7.30",
     "elysia": "1.4.32",
-    "kysely": "0.29.9"
+    "kysely": "0.29.10"
   }
 }

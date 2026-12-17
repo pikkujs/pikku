@@ -25,8 +25,8 @@
     "@pikku/core": "^0.12.167"
   },
   "dependencies": {
-    "bullmq": "^6.7.12",
-    "ioredis": "^6.1.1"
+    "bullmq": "^6.7.15",
+    "ioredis": "^6.2.0"
   },
   "devDependencies": {
     "@pikku/test": "^0.12.2"

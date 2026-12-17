@@ -18,14 +18,14 @@
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
-    "@inlang/paraglide-js": "^2.29.3",
+    "@inlang/paraglide-js": "^3.5.1",
     "@pikku/react-email": "workspace:*",
     "@types/node": "^26",
-    "@types/react": "^19",
+    "@types/react": "^19.3.4",
     "@types/react-dom": "^19",
-    "magic-string": "^0.30.21",
-    "oxc-parser": "^0.161.0",
+    "magic-string": "^1.5.1",
+    "oxc-parser": "^0.163.0",
     "typescript": "^7.0.2",
-    "vite": "^8.3.4"
+    "vite": "^8.4.4"
   }
 }

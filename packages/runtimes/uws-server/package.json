@@ -37,7 +37,7 @@
   "dependencies": {
     "@pikku/uws-handler": "^0.12.14",
     "@types/qs": "^6",
-    "qs": "^6.17.1",
+    "qs": "^6.17.2",
     "uWebSockets.js": "github:uNetworking/uWebSockets.js#dddd8ffd1b2c28a66022160923ca92f064cdacb4"
   },
   "devDependencies": {
