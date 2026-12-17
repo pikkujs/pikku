@@ -13,13 +13,13 @@
     "@pikku/kysely-sqlite": "workspace:*",
     "@pikku/kysely-postgres": "workspace:*",
     "@pikku/schema-cfworker": "workspace:*",
-    "kysely": "^0.29.9"
+    "kysely": "^0.29.10"
   },
   "devDependencies": {
     "@pikku/cli": "workspace:*",
     "@standard-schema/spec": "^1.1.0",
     "@types/node": "^26",
-    "tsx": "^4.23.15"
+    "tsx": "^4.23.16"
   },
   "scripts": {
     "pikku": "echo 'skip'",

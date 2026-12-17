@@ -215,3 +215,6 @@ packages/core/api-report.md
 benchmarks/frameworks/pikku/src/routes.gen.ts
 
 .tmp/
+
+# Paraglide caches downloaded plugins while building the email templates.
+**/project.inlang/cache/

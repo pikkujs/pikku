@@ -45,7 +45,7 @@
     "@pikku/core": "*",
     "@pikku/kysely-bun-sqlite": "*",
     "@standard-schema/spec": "^1.1.0",
-    "kysely": "^0.29.9",
+    "kysely": "^0.29.10",
     "zod": "^4"
   },
   "peerDependencies": {

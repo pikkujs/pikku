@@ -3,7 +3,7 @@
   "type": "module",
   "private": true,
   "dependencies": {
-    "@ai-sdk/openai-compatible": "^3.0.98",
+    "@ai-sdk/openai-compatible": "^3.0.107",
     "@pikku/addon-stripe": "^0.3.1",
     "@pikku/ai-vercel": "workspace:*",
     "@pikku/better-auth": "^0.12.69",
@@ -17,9 +17,9 @@
     "@pikku/schema-cfworker": "^0.12.10",
     "@pikku/websocket": "^0.12.8",
     "@standard-schema/spec": "^1.1.0",
-    "ai": "^7.0.188",
-    "better-auth": "^1.7.29",
-    "kysely": "^0.29.9",
+    "ai": "^7.1.10",
+    "better-auth": "^1.7.30",
+    "kysely": "^0.29.10",
     "zod": "^4"
   },
   "devDependencies": {
@@ -28,9 +28,9 @@
     "@pikku/deploy-standalone": "workspace:*",
     "@pikku/playwright": "workspace:*",
     "@pikku/test": "^0.12.4",
-    "@playwright/test": "^1.65.2",
+    "@playwright/test": "^1.66.0",
     "@types/node": "^26",
-    "tsx": "^4.23.15"
+    "tsx": "^4.23.16"
   },
   "scripts": {
     "build": "pikku all && pikku db migrate && tsc --noEmit",

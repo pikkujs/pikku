@@ -21,19 +21,19 @@
     "tslib": "^2.9.1"
   },
   "devDependencies": {
-    "@aws-sdk/client-s3": "^3.1184.0",
-    "@aws-sdk/client-secrets-manager": "^3.1184.0",
-    "@aws-sdk/client-sqs": "^3.1184.0",
-    "@aws-sdk/cloudfront-signer": "^3.1177.0",
-    "@aws-sdk/s3-request-presigner": "^3.1184.0",
+    "@aws-sdk/client-s3": "^3.1192.0",
+    "@aws-sdk/client-secrets-manager": "^3.1192.0",
+    "@aws-sdk/client-sqs": "^3.1192.0",
+    "@aws-sdk/cloudfront-signer": "^3.1192.0",
+    "@aws-sdk/s3-request-presigner": "^3.1192.0",
     "@standard-schema/spec": "^1.1.0",
-    "@types/aws-lambda": "^8.10.164",
+    "@types/aws-lambda": "^8.10.165",
     "@types/node": "^26",
     "esbuild": "~0.28.2",
-    "serverless": "^4.47.0",
+    "serverless": "^4.50.0",
     "serverless-offline": "^14.8.5",
     "serverless-offline-sqs": "^9.0.1",
-    "tsx": "^4.23.15",
+    "tsx": "^4.23.16",
     "typescript": "^7.0.2"
   },
   "exports": {

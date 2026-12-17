@@ -8,7 +8,7 @@
   "devDependencies": {
     "@pikku/test": "workspace:*",
     "@types/node": "^26",
-    "tsx": "^4.23.15"
+    "tsx": "^4.23.16"
   },
   "scripts": {
     "tsc": "tsc --noEmit",

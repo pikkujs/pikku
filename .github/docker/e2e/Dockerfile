@@ -21,7 +21,7 @@
 # E2E Image workflow publish the tag from main, repoint the `image:` pins in
 # develop.yml and main.yml, then move the resolutions. Doing it in one PR cannot
 # go green — the image the PR asks for does not exist until it lands on main.
-ARG PLAYWRIGHT_VERSION=v1.58.2-noble
+ARG PLAYWRIGHT_VERSION=v1.66.0-noble
 FROM mcr.microsoft.com/playwright:${PLAYWRIGHT_VERSION}
 
 # node-gyp needs a C/C++ toolchain and python3 to build native modules; unzip is

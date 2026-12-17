@@ -94,7 +94,7 @@
   "devDependencies": {
     "@pikku/inspector-go": "^0.12.25",
     "@pikku/inspector-rs": "^0.12.4",
-    "@types/node": "^26.6.11"
+    "@types/node": "^26.6.12"
   },
   "engines": {
     "node": ">=24"

@@ -42,7 +42,7 @@
   },
   "dependencies": {
     "cookie": "^2.0.2",
-    "picoquery": "^3.0.1"
+    "picoquery": "^3.0.2"
   },
   "engines": {
     "node": ">=24"

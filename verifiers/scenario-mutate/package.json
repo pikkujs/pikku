@@ -23,8 +23,8 @@
     "@pikku/kysely": "workspace:^",
     "@pikku/kysely-sqlite": "workspace:^",
     "@pikku/schema-cfworker": "workspace:*",
-    "better-auth": "^1.7.29",
-    "kysely": "^0.29.9"
+    "better-auth": "^1.7.30",
+    "kysely": "^0.29.10"
   },
   "imports": {
     "#pikku/scenario": "./.pikku/scenarios/pikku-scenario-types.gen.ts",

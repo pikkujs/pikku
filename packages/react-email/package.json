@@ -46,28 +46,28 @@
     "test:coverage": "bash run-tests.sh --coverage"
   },
   "dependencies": {
-    "@react-email/render": "2.3.1",
+    "@react-email/render": "2.3.2",
     "html-to-text": "^10.0.1",
-    "react-email": "6.11.19"
+    "react-email": "6.11.21"
   },
   "peerDependencies": {
-    "@inlang/paraglide-js": "^2.29.3",
+    "@inlang/paraglide-js": "^2.29.3 || ^3.5.1",
     "@types/react": "^19",
-    "magic-string": "^0.30.21",
-    "oxc-parser": "^0.161.0",
+    "magic-string": "^0.30.21 || ^1.5.1",
+    "oxc-parser": "^0.161.0 || ^0.163.0",
     "react": "^19",
     "react-dom": "^19"
   },
   "devDependencies": {
-    "@inlang/paraglide-js": "^2.29.3",
+    "@inlang/paraglide-js": "^3.5.1",
     "@types/html-to-text": "^9.0.4",
-    "@types/node": "^24",
-    "@types/react": "^19",
-    "magic-string": "^0.30.21",
-    "oxc-parser": "^0.161.0",
-    "react": "^19.2.5",
-    "react-dom": "^19.2.5",
-    "vite": "^7.0.0"
+    "@types/node": "^24.19.5",
+    "@types/react": "^19.3.4",
+    "magic-string": "^1.5.1",
+    "oxc-parser": "^0.163.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "vite": "^8.4.4"
   },
   "engines": {
     "node": ">=24"

@@ -25,7 +25,7 @@
     "@pikku/core": "^0.12.167"
   },
   "dependencies": {
-    "jose": "^6.2.19"
+    "jose": "^6.3.1"
   },
   "exports": {
     ".": "./dist/index.js",

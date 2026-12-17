@@ -11,16 +11,16 @@
     "@pikku/core": "workspace:*",
     "@pikku/kysely": "workspace:*",
     "@pikku/schema-cfworker": "workspace:*",
-    "better-auth": "^1.7.29",
+    "better-auth": "^1.7.30",
     "better-sqlite3": "^13.2.0",
-    "kysely": "^0.29.9"
+    "kysely": "^0.29.10"
   },
   "devDependencies": {
     "@pikku/cli": "workspace:*",
     "@standard-schema/spec": "^1.1.0",
     "@types/better-sqlite3": "^9.6.0",
     "@types/node": "^26",
-    "tsx": "^4.23.15"
+    "tsx": "^4.23.16"
   },
   "scripts": {
     "build": "tsc -b",

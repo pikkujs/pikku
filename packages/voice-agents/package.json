@@ -35,7 +35,7 @@
   },
   "devDependencies": {
     "@ricky0123/vad-web": "^0.0.31",
-    "@types/react": "^19",
+    "@types/react": "^19.3.4",
     "react": "^19"
   }
 }
