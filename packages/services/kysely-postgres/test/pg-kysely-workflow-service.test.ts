@@ -19,6 +19,7 @@ import {
   KyselyLeaseService,
   leaseSchema,
   workflowSchema,
+  workflowStorageSchema,
 } from '@pikku/kysely'
 import { pikkuState } from '@pikku/core/state'
 import { RPCNotFoundError } from '@pikku/core/rpc'
@@ -27,6 +28,7 @@ import { InMemoryLeaseService } from '@pikku/core/services'
 import type { WorkflowServiceOptions } from '@pikku/core/workflow'
 
 import { PgKyselyWorkflowService } from '../src/pg-kysely-workflow-service.js'
+import { PgKyselyWorkflowRunService } from '../src/pg-kysely-workflow-run-service.js'
 import { pgNowMs } from '../src/pg-now-ms.js'
 
 /**
@@ -628,9 +630,64 @@ describe('a step lease on Postgres', () => {
   })
 })
 
+const summaryHarness = async (
+  schemas = [workflowSchema, workflowStorageSchema]
+) => {
+  const summarised = createDb()
+  await applyPikkuSchemas(summarised, schemas)
+  const workflowService = new PgKyselyWorkflowService(summarised, {
+    wireQueues: false,
+    leaseService: new InMemoryLeaseService(),
+  } as WorkflowServiceOptions)
+  await workflowService.init()
+  return {
+    workflowService,
+    runService: new PgKyselyWorkflowRunService(summarised),
+    backdate: async (runId: string, createdAt: Date, updatedAt?: Date) => {
+      await summarised
+        .updateTable('workflowRuns')
+        .set({ createdAt, ...(updatedAt ? { updatedAt } : {}) })
+        .where('workflowRunId', '=', runId)
+        .execute()
+    },
+  }
+}
+
+describe('workflow summary before the storage table is migrated', () => {
+  test('the service runs, and the summary has no storage', async () => {
+    const { workflowService, runService } = await summaryHarness([
+      workflowSchema,
+    ])
+    const runId = await workflowService.createRun(
+      'unmigrated',
+      { order: 'synthetic-2' },
+      false,
+      'hash',
+      { type: 'test' }
+    )
+    await workflowService.updateRunStatus(runId, 'completed', { ok: true })
+
+    const [summary] = await runService.getWorkflowSummary({
+      since: new Date(Date.now() - 60_000),
+    })
+    assert.equal(summary?.workflow, 'unmigrated')
+    assert.equal(summary?.counts.completed, 1)
+    assert.equal(summary?.storage, undefined)
+    assert.equal(
+      await runService.clearRuns({
+        workflowName: 'unmigrated',
+        olderThan: new Date(Date.now() + 60_000),
+      }),
+      1
+    )
+    await assert.rejects(runService.recountStorage(), /workflow-storage/)
+  })
+})
+
 defineServiceTests({
   name: 'PGlite',
   services: {
+    workflowSummary: () => summaryHarness(),
     workflowCompensationQueued: async () => {
       const compensated = createDb()
       await applyPikkuSchemas(compensated, [workflowSchema])

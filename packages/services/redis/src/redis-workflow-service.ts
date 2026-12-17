@@ -1,8 +1,10 @@
 import { RedisWorkflowRunService } from './redis-workflow-run-service.js'
+import { RedisWorkflowIndex } from './redis-workflow-index.js'
 import type { SerializedError } from '@pikku/core/errors'
 import {
   PikkuWorkflowService,
   WorkflowStepSupersededError,
+  payloadBytes,
 } from '@pikku/core/workflow'
 import type {
   WorkflowPlannedStep,
@@ -75,6 +77,7 @@ export class RedisWorkflowService extends PikkuWorkflowService {
   private redis: Redis
   private keyPrefix: string
   private ownsConnection: boolean
+  private index: RedisWorkflowIndex
 
   /**
    * @param connectionOrConfig - ioredis Redis instance, RedisOptions config, or connection string
@@ -108,6 +111,20 @@ export class RedisWorkflowService extends PikkuWorkflowService {
     } else {
       this.redis = new Redis(connectionOrConfig as any)
       this.ownsConnection = true
+    }
+    this.index = new RedisWorkflowIndex(this.redis, this.keyPrefix)
+  }
+
+  /**
+   * The summary indexes and storage counters are a reading aid: a write to
+   * them that fails is dropped rather than failing the run. `recountStorage`
+   * rebuilds them.
+   */
+  private async indexed(write: () => Promise<void>): Promise<void> {
+    try {
+      await write()
+    } catch {
+      // Corrected by `recountStorage`.
     }
   }
 
@@ -306,6 +323,14 @@ export class RedisWorkflowService extends PikkuWorkflowService {
       'updatedAt',
       now.toString()
     )
+    await this.indexed(() =>
+      this.index.created(
+        id,
+        workflowName,
+        now,
+        payloadBytes(JSON.stringify(input))
+      )
+    )
 
     return id
   }
@@ -359,7 +384,23 @@ export class RedisWorkflowService extends PikkuWorkflowService {
       fields.error = JSON.stringify(error)
     }
 
+    const [workflow, previousStatus, createdAt, failedStep] =
+      await this.redis.hmget(
+        key,
+        'workflow',
+        'status',
+        'createdAt',
+        'failedStep'
+      )
     await this.redis.hmset(key, fields)
+    await this.indexed(async () => {
+      await this.index.statusChanged(
+        id,
+        { workflow, status: previousStatus, createdAt, failedStep },
+        status
+      )
+      await this.index.addToRun(id, payloadBytes(fields.output, fields.error))
+    })
   }
 
   protected async insertStepStateImpl(
@@ -376,6 +417,7 @@ export class RedisWorkflowService extends PikkuWorkflowService {
 
     const fields: Record<string, string> = {
       stepId,
+      runId,
       data: JSON.stringify(data),
       status: 'pending',
       attemptCount: '1',
@@ -400,6 +442,10 @@ export class RedisWorkflowService extends PikkuWorkflowService {
     }
 
     await this.redis.hmset(key, fields)
+    await this.indexed(async () => {
+      await this.index.stepStarted(runId, stepName)
+      await this.index.addToRun(runId, payloadBytes(fields.data))
+    })
 
     // Save initial history entry
     await this.saveStepHistory(
@@ -723,6 +769,11 @@ export class RedisWorkflowService extends PikkuWorkflowService {
       retries ? Number(retries) : undefined,
       retryDelay ?? undefined
     )
+    await this.indexed(async () => {
+      if (status === 'failed') await this.index.stepFailed(runId, stepName)
+      // Stored twice: on the step and on its history attempt.
+      await this.index.addToRun(runId, 2 * payloadBytes(outcome[1]))
+    })
   }
 
   /** A stepId is `runId:stepName:timestamp`, and a step name may hold colons. */

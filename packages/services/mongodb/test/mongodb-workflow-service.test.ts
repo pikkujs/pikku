@@ -6,6 +6,7 @@ import { MongoMemoryServer } from 'mongodb-memory-server'
 import type { StepState } from '@pikku/core/workflow'
 import { MongoDBWorkflowService } from '../src/mongodb-workflow-service.js'
 import { InMemoryLeaseService } from '@pikku/core/services'
+import { MongoDBWorkflowRunService } from '../src/mongodb-workflow-run-service.js'
 
 let mongod: MongoMemoryServer
 let client: MongoClient
@@ -354,5 +355,76 @@ describe('run state and steps the unwind depends on', () => {
 
     assert.equal(row!.childRunId, 'child-1')
     assert.ok(row!.succeededAt, 'the unwind orders steps by when they finished')
+  })
+})
+
+describe('clearRuns against a status change after selection', () => {
+  const wire = { type: 'test' }
+  const makeCancelled = async () => {
+    const runId = await ws.createRun('wf', {}, false, 'h', wire)
+    const step = await ws.insertStepState(runId, 's', 'rpc', {})
+    await ws.setStepResult(step.stepId, { ok: true })
+    await ws.updateRunStatus(runId, 'cancelled')
+    await db
+      .collection<{ _id: string }>('workflow_runs')
+      .updateOne(
+        { _id: runId },
+        { $set: { createdAt: new Date(Date.now() - 10 * 86_400_000) } }
+      )
+    return runId
+  }
+  const afterSelection = (
+    service: MongoDBWorkflowRunService,
+    change: () => Promise<void>
+  ) => {
+    const runs = (service as any).storage.runs
+    const find = runs.find.bind(runs)
+    runs.find = (...args: unknown[]) => {
+      const cursor = find(...args)
+      const toArray = cursor.toArray.bind(cursor)
+      cursor.toArray = async () => {
+        const selected = await toArray()
+        await change()
+        return selected
+      }
+      return cursor
+    }
+  }
+
+  test('leaves a run that began compensating, with its steps', async () => {
+    const runId = await makeCancelled()
+    const service = new MongoDBWorkflowRunService(db)
+    afterSelection(service, () => ws.updateRunStatus(runId, 'compensating'))
+
+    const deleted = await service.clearRuns({
+      workflowName: 'wf',
+      olderThan: new Date(Date.now() - 86_400_000),
+    })
+    assert.equal(deleted, 0)
+    assert.ok(await service.getRun(runId))
+    assert.equal((await service.getRunSteps(runId)).length, 1)
+  })
+
+  test('takes a run off the counters once, however many callers delete it', async () => {
+    const runId = await makeCancelled()
+    const service = new MongoDBWorkflowRunService(db)
+    const kept = await ws.createRun('wf', {}, false, 'h', wire)
+    const before = await service.getWorkflowSummary({
+      since: new Date(Date.now() - 60_000),
+    })
+    const other = new MongoDBWorkflowRunService(db)
+    afterSelection(service, async () => {
+      assert.equal(await other.deleteRun(runId), true)
+    })
+    const deleted = await service.clearRuns({
+      workflowName: 'wf',
+      olderThan: new Date(Date.now() - 86_400_000),
+    })
+    assert.equal(deleted, 0, 'the other caller removed it')
+    const after = await service.getWorkflowSummary({
+      since: new Date(Date.now() - 60_000),
+    })
+    assert.equal(after[0]!.storage!.runs, before[0]!.storage!.runs - 1)
+    assert.ok(await service.getRun(kept))
   })
 })

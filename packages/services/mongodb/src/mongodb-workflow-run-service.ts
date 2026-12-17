@@ -4,8 +4,20 @@ import type {
   StepState,
   WorkflowStatus,
   WorkflowRunService,
+  WorkflowSlowRunning,
+  WorkflowSummary,
+  WorkflowRunPage,
+  WorkflowRunPageOptions,
+} from '@pikku/core/workflow'
+import {
+  SLOW_RUN_MEDIAN_SAMPLE,
+  assembleWorkflowSummaries,
+  clearableWorkflowStatuses,
+  slowRunningOf,
 } from '@pikku/core/workflow'
 import type { Db, Collection } from 'mongodb'
+import { MongoDBWorkflowStorage } from './mongodb-workflow-storage.js'
+import { listRunPage } from './mongodb-workflow-run-page.js'
 
 interface WorkflowRunDoc {
   _id: string
@@ -20,6 +32,10 @@ interface WorkflowRunDoc {
   deterministic?: boolean
   plannedSteps?: WorkflowPlannedStep[]
   wire: any | null
+  /** What the run and its steps store, counted as they are written. */
+  storedBytes?: number
+  /** `updatedAt - createdAt`, kept at each status change so a listing can sort by it. */
+  durationMs?: number
   createdAt: Date
   updatedAt: Date
 }
@@ -69,8 +85,10 @@ export class MongoDBWorkflowRunService implements WorkflowRunService {
   private steps: Collection<WorkflowStepDoc>
   private stepHistory: Collection<WorkflowStepHistoryDoc>
   private versions: Collection<WorkflowVersionDoc>
+  private storage: MongoDBWorkflowStorage
 
   constructor(db: Db) {
+    this.storage = new MongoDBWorkflowStorage(db)
     this.runs = db.collection<WorkflowRunDoc>('workflow_runs')
     this.steps = db.collection<WorkflowStepDoc>('workflow_step')
     this.stepHistory = db.collection<WorkflowStepHistoryDoc>(
@@ -205,16 +223,166 @@ export class MongoDBWorkflowRunService implements WorkflowRunService {
   }
 
   async deleteRun(id: string): Promise<boolean> {
-    const steps = await this.steps.find({ workflowRunId: id }).toArray()
-    const stepIds = steps.map((s) => s._id)
+    return (await this.storage.deleteRuns({ _id: id })) > 0
+  }
 
-    if (stepIds.length > 0) {
-      await this.stepHistory.deleteMany({ workflowStepId: { $in: stepIds } })
-      await this.steps.deleteMany({ workflowRunId: id })
+  /**
+   * Each part is an index range: runs since `since` (`createdAt`), running
+   * runs (`status, createdAt`), failed runs since `since` looked up against
+   * their failed steps (`workflowRunId`), and per workflow one latest-run probe
+   * (`workflow, createdAt`). The slow-run median reads the latest
+   * {@link SLOW_RUN_MEDIAN_SAMPLE} runs of a workflow with runs in flight.
+   * Storage is the counter collection.
+   */
+  async getWorkflowSummary(options: {
+    since: Date
+  }): Promise<WorkflowSummary[]> {
+    const now = new Date()
+    const since = options.since
+
+    const counts = await this.runs
+      .aggregate<{ _id: { workflow: string; status: string }; count: number }>([
+        { $match: { createdAt: { $gte: since } } },
+        {
+          $group: {
+            _id: { workflow: '$workflow', status: '$status' },
+            count: { $sum: 1 },
+          },
+        },
+      ])
+      .toArray()
+
+    const running = await this.runs
+      .find(
+        { status: 'running' },
+        { projection: { workflow: 1, createdAt: 1 } }
+      )
+      .toArray()
+
+    const failedSteps = await this.runs
+      .aggregate<{
+        _id: { workflow: string; stepName: string }
+        runs: string[]
+        latestAt: Date
+      }>([
+        { $match: { status: 'failed', createdAt: { $gte: since } } },
+        {
+          $lookup: {
+            from: 'workflow_step',
+            localField: '_id',
+            foreignField: 'workflowRunId',
+            as: 'step',
+            pipeline: [
+              { $match: { status: 'failed' } },
+              { $project: { stepName: 1, updatedAt: 1 } },
+            ],
+          },
+        },
+        { $unwind: '$step' },
+        {
+          $group: {
+            _id: { workflow: '$workflow', stepName: '$step.stepName' },
+            runs: { $addToSet: '$_id' },
+            latestAt: { $max: '$step.updatedAt' },
+          },
+        },
+      ])
+      .toArray()
+
+    const storage = await this.storage.buckets()
+
+    const runningByWorkflow = new Map<
+      string,
+      Array<{ id: string; startedAt: Date }>
+    >()
+    for (const run of running) {
+      const list = runningByWorkflow.get(run.workflow) ?? []
+      list.push({ id: run._id, startedAt: run.createdAt })
+      runningByWorkflow.set(run.workflow, list)
     }
 
-    const result = await this.runs.deleteOne({ _id: id })
-    return result.deletedCount > 0
+    const slowRunning: Array<{ workflow: string; slow: WorkflowSlowRunning }> =
+      []
+    for (const [workflow, list] of runningByWorkflow) {
+      const latest = await this.runs
+        .find(
+          { workflow },
+          { projection: { status: 1, createdAt: 1, updatedAt: 1 } }
+        )
+        .sort({ createdAt: -1 })
+        .limit(SLOW_RUN_MEDIAN_SAMPLE)
+        .toArray()
+      const durations = latest
+        .filter((run) => run.status === 'completed')
+        .map((run) => run.updatedAt.getTime() - run.createdAt.getTime())
+      const slow = slowRunningOf(durations, list, now)
+      if (slow) slowRunning.push({ workflow, slow })
+    }
+
+    const listed = new Set<string>([
+      ...counts.map((row) => row._id.workflow),
+      ...runningByWorkflow.keys(),
+      ...failedSteps.map((row) => row._id.workflow),
+      ...storage.map((bucket) => bucket.workflow),
+    ])
+    const lastStartedAt = await Promise.all(
+      [...listed].map(async (workflow) => {
+        const latest = await this.runs.findOne(
+          { workflow },
+          { sort: { createdAt: -1 }, projection: { createdAt: 1 } }
+        )
+        return { workflow, at: latest?.createdAt ?? null }
+      })
+    )
+
+    return assembleWorkflowSummaries({
+      counts: counts.map((row) => ({
+        workflow: row._id.workflow,
+        status: row._id.status,
+        count: row.count,
+      })),
+      runningNow: [...runningByWorkflow].map(([workflow, list]) => ({
+        workflow,
+        count: list.length,
+      })),
+      lastStartedAt,
+      failedSteps: failedSteps.map((row) => ({
+        workflow: row._id.workflow,
+        stepName: row._id.stepName,
+        count: row.runs.length,
+        latestAt: row.latestAt,
+      })),
+      slowRunning,
+      storage,
+      now,
+    })
+  }
+
+  /**
+   * Keyset paging on `{ workflow, status, createdAt }`, `{ workflow,
+   * createdAt }`, `{ workflow, updatedAt }` or `{ workflow, durationMs }`.
+   * `totalCount` is an index count, on the first page only.
+   */
+  async listRunPage(options: WorkflowRunPageOptions): Promise<WorkflowRunPage> {
+    return listRunPage(this.runs as any, this.steps as any, options)
+  }
+
+  async clearRuns(options: {
+    workflowName: string
+    olderThan: Date
+    keepFailed?: boolean
+  }): Promise<number> {
+    return this.storage.deleteRuns({
+      workflow: options.workflowName,
+      status: { $in: clearableWorkflowStatuses(options.keepFailed) },
+      createdAt: { $lt: options.olderThan },
+    })
+  }
+
+  async recountStorage(options?: {
+    workflowName?: string
+  }): Promise<{ workflows: number }> {
+    return this.storage.recount(options?.workflowName)
   }
 
   private mapRunRow(row: WorkflowRunDoc): WorkflowRun {

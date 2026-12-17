@@ -33,6 +33,7 @@ const MIGRATED = new Set([
   'secret',
   'deployment',
   'workflow',
+  'workflow-storage',
   'lease',
   'agent',
   'scope',

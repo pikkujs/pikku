@@ -427,4 +427,86 @@ describe('InMemoryWorkflowService', () => {
       assert.strictEqual(worker?.config, undefined)
     })
   })
+
+  describe('storage accounting', () => {
+    const storageOf = async (workflow: string) =>
+      (await service.getWorkflowSummary({ since: new Date(0) })).find(
+        (summary) => summary.workflow === workflow
+      )?.storage
+
+    test('a run id with colons keeps its step payloads on the run', async () => {
+      const runId = await service.createRun('wf', {}, true, 'h', {} as any, {
+        runId: 'order:123',
+      })
+      const step = await service.insertStepState(runId, 'charge', 'rpc', {})
+      const before = (await storageOf('wf'))!.bytes
+      await service.setStepResult(step.stepId, { receipt: 'x'.repeat(100) })
+      assert.ok((await storageOf('wf'))!.bytes >= before + 100)
+      await service.deleteRun(runId)
+      assert.equal((await storageOf('wf'))?.bytes, 0)
+    })
+
+    test('creating a run with an existing id counts one run', async () => {
+      const options = { runId: 'same' }
+      await service.createRun('wf', { a: 1 }, true, 'h', {} as any, options)
+      await service.createRun('wf', { a: 1 }, true, 'h', {} as any, options)
+      assert.equal((await storageOf('wf'))?.runs, 1)
+      await service.deleteRun('same')
+      assert.equal((await storageOf('wf'))?.runs, 0)
+      assert.equal((await storageOf('wf'))?.bytes, 0)
+    })
+
+    test('recount keeps the error of an attempt that was retried', async () => {
+      const runId = await service.createRun('wf', {}, true, 'h', {} as any)
+      const step = await service.insertStepState(
+        runId,
+        's',
+        'rpc',
+        {},
+        { retries: 2 }
+      )
+      await service.setStepError(step.stepId, new Error('x'.repeat(500)))
+      await service.createRetryAttempt(step.stepId, 'pending')
+      const counted = (await storageOf('wf'))!.bytes
+      await service.recountStorage()
+      assert.ok((await storageOf('wf'))!.bytes >= counted)
+    })
+
+    test('close forgets the accounting with the runs', async () => {
+      await service.createRun('wf', {}, true, 'h', {} as any)
+      await service.close()
+      assert.equal(await storageOf('wf'), undefined)
+    })
+
+    test('failed steps of workflows whose names run together stay apart', async () => {
+      const fail = async (workflow: string, stepName: string) => {
+        const runId = await service.createRun(
+          workflow,
+          {},
+          true,
+          'h',
+          {} as any
+        )
+        const step = await service.insertStepState(runId, stepName, 'rpc', {})
+        await service.setStepError(step.stepId, new Error('no'))
+        await service.updateRunStatus(runId, 'failed')
+      }
+      await fail('addon:flow', 'charge')
+      await fail('addon', 'flow:charge')
+      const summaries = await service.getWorkflowSummary({
+        since: new Date(0),
+      })
+      for (const [workflow, stepName] of [
+        ['addon:flow', 'charge'],
+        ['addon', 'flow:charge'],
+      ]) {
+        assert.deepEqual(
+          summaries
+            .find((summary) => summary.workflow === workflow)
+            ?.failedSteps?.map((failed) => failed.stepName),
+          [stepName]
+        )
+      }
+    })
+  })
 })

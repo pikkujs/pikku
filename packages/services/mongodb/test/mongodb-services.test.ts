@@ -45,6 +45,34 @@ function registerTests(name: string, getDb: () => Db) {
         return s
       },
       workflowRunService: async () => new MongoDBWorkflowRunService(getDb()),
+      workflowSummary: async () => {
+        const workflowService = new MongoDBWorkflowService(getDb(), {
+          leaseService: new InMemoryLeaseService(),
+        })
+        await workflowService.init()
+        return {
+          workflowService,
+          runService: new MongoDBWorkflowRunService(getDb()),
+          backdate: async (runId, createdAt, updatedAt) => {
+            await getDb()
+              .collection<{ _id: string }>('workflow_runs')
+              .updateOne(
+                { _id: runId },
+                {
+                  $set: {
+                    createdAt,
+                    ...(updatedAt
+                      ? {
+                          updatedAt,
+                          durationMs: updatedAt.getTime() - createdAt.getTime(),
+                        }
+                      : {}),
+                  },
+                }
+              )
+          },
+        }
+      },
       deploymentService: async () => {
         const s = new MongoDBDeploymentService(
           { heartbeatInterval: 60000, heartbeatTtl: 120000 },

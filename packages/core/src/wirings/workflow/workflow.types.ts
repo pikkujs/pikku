@@ -239,6 +239,152 @@ export interface WorkflowRunService {
   ): Promise<{ graph: any; source: string } | null>
   /** Deletes a run, reporting whether there was one. */
   deleteRun(id: string): Promise<boolean>
+  /**
+   * Per-workflow run counts since `since`, the runs in flight now, where the
+   * failures happened and how much the runs store. Every figure comes from an
+   * indexed query or a counter kept at write time; nothing scans every run.
+   */
+  getWorkflowSummary(options: { since: Date }): Promise<WorkflowSummary[]>
+  /**
+   * Deletes one workflow's finished runs started before `olderThan`, with their
+   * steps and step history. Runs that are `running`, `suspended` or
+   * `compensating` are never touched; `keepFailed` also keeps `failed` and
+   * `compensation_failed`. Resolves to the number of runs deleted.
+   */
+  clearRuns(options: {
+    workflowName: string
+    olderThan: Date
+    keepFailed?: boolean
+  }): Promise<number>
+  /**
+   * Measures what the stored runs take up, once, and resets the storage
+   * counters to it. The counters are kept at write time from then on; this is
+   * the explicit backfill for runs written before they existed, and it does
+   * read every run of the workflows it recounts.
+   */
+  recountStorage(options?: {
+    workflowName?: string
+  }): Promise<{ workflows: number }>
+  /**
+   * Every run of one workflow, a page at a time, newest first unless sorted
+   * otherwise. Paged by a keyset over indexed columns, never by offset, so the
+   * thousandth page costs what the first does.
+   */
+  listRunPage(options: WorkflowRunPageOptions): Promise<WorkflowRunPage>
+}
+
+/** What a run listing can be sorted by. `duration` is `updatedAt - createdAt` as stored. */
+export type WorkflowRunSortColumn =
+  'createdAt' | 'updatedAt' | 'status' | 'duration'
+
+/** One request for a page of {@link WorkflowRunService.listRunPage}. */
+export interface WorkflowRunPageOptions {
+  workflowName: string
+  /** Only runs in these statuses. */
+  statuses?: WorkflowStatus[]
+  /** Only runs started at or after this. */
+  since?: Date
+  /** Only runs started before this. */
+  until?: Date
+  /** A run id: the page holds that run, if it is this workflow's. */
+  runId?: string
+  sort?: { column: WorkflowRunSortColumn; direction?: 'asc' | 'desc' }
+  /** Page size: 50 by default, at most 200. */
+  limit?: number
+  /** The previous page's `nextCursor`. */
+  cursor?: string
+}
+
+/** One run as a listing shows it. */
+export interface WorkflowRunRow {
+  id: string
+  status: WorkflowStatus
+  /** ISO 8601. */
+  createdAt: string
+  /** ISO 8601. */
+  updatedAt: string
+  /** To the last update once the run has stopped; to now while it runs. */
+  durationMs: number
+  /** The step a failed run failed at, or a running or suspended run's current step. */
+  stoppedAt: string | null
+  /** The run's error message, at most 200 characters. */
+  error: string | null
+}
+
+/** One page of runs. */
+export interface WorkflowRunPage {
+  rows: WorkflowRunRow[]
+  /** `null` on the last page. */
+  nextCursor: string | null
+  /** Every run the filter matches. Only on the first page, and only where it is cheap. */
+  totalCount?: number
+}
+
+/** Runs of one workflow by status, keyed by every {@link WorkflowStatus}. */
+export type WorkflowStatusCounts = Record<WorkflowStatus, number>
+
+/** One step that failed runs stopped at. */
+export interface WorkflowFailedStep {
+  stepName: string
+  /** Failed runs, since the summary's `since`, with this step failed. */
+  count: number
+  /** ISO 8601: when the latest of them failed. */
+  latestAt: string
+}
+
+/** Runs still `running` well past how long a completed run usually takes. */
+export interface WorkflowSlowRunning {
+  /** Running runs started more than `thresholdMs` ago. */
+  count: number
+  /**
+   * Median duration of recently completed runs: the completed ones among the
+   * workflow's latest 500 runs (on Redis, its latest 100 completed runs).
+   */
+  medianDurationMs: number
+  /** Three times the median. */
+  thresholdMs: number
+  /** The oldest of them, oldest first, at most 5. */
+  runIds: string[]
+}
+
+/**
+ * What a workflow's runs take up in the store: the UTF-8 length of the
+ * serialized run input, output and error, step input, result and error, and the
+ * result and error each step attempt keeps in its history. Counted as they are
+ * written and subtracted as runs are deleted, so it is approximate: an
+ * overwritten value still counts until its run is deleted, and indexes and row
+ * overhead are not counted at all.
+ */
+export interface WorkflowStorageSummary {
+  bytes: number
+  runs: number
+  /** Bytes written per day over the last 7 days (or fewer, while counting is newer than that). */
+  growthBytesPerDay?: number
+  /**
+   * The UTC day (YYYY-MM-DD) counting started on, while the counters cover
+   * only runs written since then. Absent once `recountStorage` has measured
+   * the runs written before.
+   */
+  countedSince?: string
+}
+
+/** One workflow's line in {@link WorkflowRunService.getWorkflowSummary}. */
+export interface WorkflowSummary {
+  workflow: string
+  /** Runs started since `since`, by their status now. */
+  counts: WorkflowStatusCounts
+  /** The sum of `counts`. */
+  total: number
+  /** Runs `running` now, whenever they started. */
+  runningNow: number
+  /** ISO 8601: when the latest run started, or `null` if none is stored. */
+  lastStartedAt: string | null
+  /** Failed runs since `since`, by the step that failed: the top 3. */
+  failedSteps: WorkflowFailedStep[]
+  /** Absent while there is no completed run to take a median from. */
+  slowRunning?: WorkflowSlowRunning
+  /** Absent for a store or workflow that keeps no storage counter yet. */
+  storage?: WorkflowStorageSummary
 }
 
 /**

@@ -47,6 +47,12 @@
         "create index \"idx_workflow_step_history_step\" on \"workflow_step_history\" (\"workflow_step_id\", \"created_at\")",
         "create index \"idx_workflow_versions_source_status\" on \"workflow_versions\" (\"source\", \"status\")"
       ],
+      "workflow-storage": [
+        "create table \"workflow_storage\" (\"workflow\" text not null, \"day\" text not null, \"bytes\" bigint default 0 not null, \"runs\" integer default 0 not null, \"bytes_written\" bigint default 0 not null, constraint \"workflow_storage_pk\" primary key (\"workflow\", \"day\"))",
+        "CREATE INDEX idx_workflow_runs_workflow_status_created ON \"workflow_runs\" (workflow, status, created_at)",
+        "CREATE INDEX idx_workflow_runs_workflow_updated ON \"workflow_runs\" (workflow, updated_at)",
+        "CREATE INDEX idx_workflow_runs_workflow_duration ON \"workflow_runs\" (workflow, (julianday(updated_at) - julianday(created_at)))"
+      ],
       "agent": [
         "create table \"agent_threads\" (\"id\" varchar(36) primary key, \"resource_id\" varchar(255) not null, \"title\" text, \"metadata\" text, \"created_at\" timestamp default CURRENT_TIMESTAMP not null, \"updated_at\" timestamp default CURRENT_TIMESTAMP not null)",
         "create index \"idx_agent_threads_resource\" on \"agent_threads\" (\"resource_id\")",
@@ -163,6 +169,12 @@
         "create index \"idx_workflow_step_history_step\" on \"app\".\"workflow_step_history\" (\"workflow_step_id\", \"created_at\")",
         "create index \"idx_workflow_versions_source_status\" on \"app\".\"workflow_versions\" (\"source\", \"status\")"
       ],
+      "workflow-storage": [
+        "create table \"app\".\"workflow_storage\" (\"workflow\" text not null, \"day\" text not null, \"bytes\" bigint default 0 not null, \"runs\" integer default 0 not null, \"bytes_written\" bigint default 0 not null, constraint \"workflow_storage_pk\" primary key (\"workflow\", \"day\"))",
+        "CREATE INDEX idx_workflow_runs_workflow_status_created ON \"app\".\"workflow_runs\" (workflow, status, created_at)",
+        "CREATE INDEX idx_workflow_runs_workflow_updated ON \"app\".\"workflow_runs\" (workflow, updated_at)",
+        "CREATE INDEX idx_workflow_runs_workflow_duration ON \"app\".\"workflow_runs\" (workflow, (julianday(updated_at) - julianday(created_at)))"
+      ],
       "agent": [
         "create table \"app\".\"agent_threads\" (\"id\" varchar(36) primary key, \"resource_id\" varchar(255) not null, \"title\" text, \"metadata\" text, \"created_at\" timestamp default CURRENT_TIMESTAMP not null, \"updated_at\" timestamp default CURRENT_TIMESTAMP not null)",
         "create index \"idx_agent_threads_resource\" on \"app\".\"agent_threads\" (\"resource_id\")",
@@ -278,6 +290,12 @@
         "create index \"idx_workflow_step_run_status\" on \"workflow_step\" (\"workflow_run_id\", \"status\")",
         "create index \"idx_workflow_step_history_step\" on \"workflow_step_history\" (\"workflow_step_id\", \"created_at\")",
         "create index \"idx_workflow_versions_source_status\" on \"workflow_versions\" (\"source\", \"status\")"
+      ],
+      "workflow-storage": [
+        "create table \"workflow_storage\" (\"workflow\" text not null, \"day\" text not null, \"bytes\" bigint default 0 not null, \"runs\" integer default 0 not null, \"bytes_written\" bigint default 0 not null, constraint \"workflow_storage_pk\" primary key (\"workflow\", \"day\"))",
+        "CREATE INDEX idx_workflow_runs_workflow_status_created ON \"workflow_runs\" (workflow, status, created_at)",
+        "CREATE INDEX idx_workflow_runs_workflow_updated ON \"workflow_runs\" (workflow, updated_at)",
+        "CREATE INDEX idx_workflow_runs_workflow_duration ON \"workflow_runs\" (workflow, (julianday(updated_at) - julianday(created_at)))"
       ],
       "agent": [
         "create table \"agent_threads\" (\"id\" varchar(36) primary key, \"resource_id\" varchar(255) not null, \"title\" text, \"metadata\" text, \"created_at\" timestamp default CURRENT_TIMESTAMP not null, \"updated_at\" timestamp default CURRENT_TIMESTAMP not null)",
@@ -397,6 +415,12 @@
         "create index \"idx_workflow_step_history_step\" on \"workflow_step_history\" (\"workflow_step_id\", \"created_at\")",
         "create index \"idx_workflow_versions_source_status\" on \"workflow_versions\" (\"source\", \"status\")"
       ],
+      "workflow-storage": [
+        "create table \"workflow_storage\" (\"workflow\" text not null, \"day\" text not null, \"bytes\" bigint default 0 not null, \"runs\" integer default 0 not null, \"bytes_written\" bigint default 0 not null, constraint \"workflow_storage_pk\" primary key (\"workflow\", \"day\"))",
+        "CREATE INDEX idx_workflow_runs_workflow_status_created ON \"workflow_runs\" (workflow, status, created_at)",
+        "CREATE INDEX idx_workflow_runs_workflow_updated ON \"workflow_runs\" (workflow, updated_at)",
+        "CREATE INDEX idx_workflow_runs_workflow_duration ON \"workflow_runs\" (workflow, (updated_at - created_at))"
+      ],
       "agent": [
         "create table \"agent_threads\" (\"id\" varchar(36) primary key, \"resource_id\" varchar(255) not null, \"title\" text, \"metadata\" text, \"created_at\" timestamp default now() not null, \"updated_at\" timestamp default now() not null)",
         "create index \"idx_agent_threads_resource\" on \"agent_threads\" (\"resource_id\")",
@@ -513,6 +537,12 @@
         "create index \"idx_workflow_step_history_step\" on \"app\".\"workflow_step_history\" (\"workflow_step_id\", \"created_at\")",
         "create index \"idx_workflow_versions_source_status\" on \"app\".\"workflow_versions\" (\"source\", \"status\")"
       ],
+      "workflow-storage": [
+        "create table \"app\".\"workflow_storage\" (\"workflow\" text not null, \"day\" text not null, \"bytes\" bigint default 0 not null, \"runs\" integer default 0 not null, \"bytes_written\" bigint default 0 not null, constraint \"workflow_storage_pk\" primary key (\"workflow\", \"day\"))",
+        "CREATE INDEX idx_workflow_runs_workflow_status_created ON \"app\".\"workflow_runs\" (workflow, status, created_at)",
+        "CREATE INDEX idx_workflow_runs_workflow_updated ON \"app\".\"workflow_runs\" (workflow, updated_at)",
+        "CREATE INDEX idx_workflow_runs_workflow_duration ON \"app\".\"workflow_runs\" (workflow, (updated_at - created_at))"
+      ],
       "agent": [
         "create table \"app\".\"agent_threads\" (\"id\" varchar(36) primary key, \"resource_id\" varchar(255) not null, \"title\" text, \"metadata\" text, \"created_at\" timestamp default now() not null, \"updated_at\" timestamp default now() not null)",
         "create index \"idx_agent_threads_resource\" on \"app\".\"agent_threads\" (\"resource_id\")",
@@ -628,6 +658,12 @@
         "create index \"idx_workflow_step_run_status\" on \"workflow_step\" (\"workflow_run_id\", \"status\")",
         "create index \"idx_workflow_step_history_step\" on \"workflow_step_history\" (\"workflow_step_id\", \"created_at\")",
         "create index \"idx_workflow_versions_source_status\" on \"workflow_versions\" (\"source\", \"status\")"
+      ],
+      "workflow-storage": [
+        "create table \"workflow_storage\" (\"workflow\" text not null, \"day\" text not null, \"bytes\" bigint default 0 not null, \"runs\" integer default 0 not null, \"bytes_written\" bigint default 0 not null, constraint \"workflow_storage_pk\" primary key (\"workflow\", \"day\"))",
+        "CREATE INDEX idx_workflow_runs_workflow_status_created ON \"workflow_runs\" (workflow, status, created_at)",
+        "CREATE INDEX idx_workflow_runs_workflow_updated ON \"workflow_runs\" (workflow, updated_at)",
+        "CREATE INDEX idx_workflow_runs_workflow_duration ON \"workflow_runs\" (workflow, (updated_at - created_at))"
       ],
       "agent": [
         "create table \"agent_threads\" (\"id\" varchar(36) primary key, \"resource_id\" varchar(255) not null, \"title\" text, \"metadata\" text, \"created_at\" timestamp default now() not null, \"updated_at\" timestamp default now() not null)",
@@ -747,6 +783,11 @@
         "create index `idx_workflow_step_history_step` on `workflow_step_history` (`workflow_step_id`, `created_at`)",
         "create index `idx_workflow_versions_source_status` on `workflow_versions` (`source`, `status`)"
       ],
+      "workflow-storage": [
+        "create table `workflow_storage` (`workflow` varchar(255) not null, `day` varchar(255) not null, `bytes` bigint default 0 not null, `runs` integer default 0 not null, `bytes_written` bigint default 0 not null, constraint `workflow_storage_pk` primary key (`workflow`, `day`))",
+        "CREATE INDEX idx_workflow_runs_workflow_status_created ON `workflow_runs` (workflow, status, created_at)",
+        "CREATE INDEX idx_workflow_runs_workflow_updated ON `workflow_runs` (workflow, updated_at)"
+      ],
       "agent": [
         "create table `agent_threads` (`id` varchar(36) primary key, `resource_id` varchar(255) not null, `title` longtext, `metadata` longtext, `created_at` timestamp default CURRENT_TIMESTAMP not null, `updated_at` timestamp default CURRENT_TIMESTAMP not null)",
         "create index `idx_agent_threads_resource` on `agent_threads` (`resource_id`)",
@@ -863,6 +904,11 @@
         "create index `idx_workflow_step_history_step` on `app`.`workflow_step_history` (`workflow_step_id`, `created_at`)",
         "create index `idx_workflow_versions_source_status` on `app`.`workflow_versions` (`source`, `status`)"
       ],
+      "workflow-storage": [
+        "create table `app`.`workflow_storage` (`workflow` varchar(255) not null, `day` varchar(255) not null, `bytes` bigint default 0 not null, `runs` integer default 0 not null, `bytes_written` bigint default 0 not null, constraint `workflow_storage_pk` primary key (`workflow`, `day`))",
+        "CREATE INDEX idx_workflow_runs_workflow_status_created ON `app`.`workflow_runs` (workflow, status, created_at)",
+        "CREATE INDEX idx_workflow_runs_workflow_updated ON `app`.`workflow_runs` (workflow, updated_at)"
+      ],
       "agent": [
         "create table `app`.`agent_threads` (`id` varchar(36) primary key, `resource_id` varchar(255) not null, `title` longtext, `metadata` longtext, `created_at` timestamp default CURRENT_TIMESTAMP not null, `updated_at` timestamp default CURRENT_TIMESTAMP not null)",
         "create index `idx_agent_threads_resource` on `app`.`agent_threads` (`resource_id`)",
@@ -978,6 +1024,11 @@
         "create index `idx_workflow_step_run_status` on `workflow_step` (`workflow_run_id`, `status`)",
         "create index `idx_workflow_step_history_step` on `workflow_step_history` (`workflow_step_id`, `created_at`)",
         "create index `idx_workflow_versions_source_status` on `workflow_versions` (`source`, `status`)"
+      ],
+      "workflow-storage": [
+        "create table `workflow_storage` (`workflow` varchar(255) not null, `day` varchar(255) not null, `bytes` bigint default 0 not null, `runs` integer default 0 not null, `bytes_written` bigint default 0 not null, constraint `workflow_storage_pk` primary key (`workflow`, `day`))",
+        "CREATE INDEX idx_workflow_runs_workflow_status_created ON `workflow_runs` (workflow, status, created_at)",
+        "CREATE INDEX idx_workflow_runs_workflow_updated ON `workflow_runs` (workflow, updated_at)"
       ],
       "agent": [
         "create table `agent_threads` (`id` varchar(36) primary key, `resource_id` varchar(255) not null, `title` longtext, `metadata` longtext, `created_at` timestamp default CURRENT_TIMESTAMP not null, `updated_at` timestamp default CURRENT_TIMESTAMP not null)",
