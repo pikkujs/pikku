@@ -4,8 +4,8 @@ name: API report
 # is generated, not committed: it is built from the base and from the PR's merge
 # result, both in this run, so there is no baseline in git to go stale.
 #
-# Runs for drafts too (unlike CI): it is one core build, and the diff is the
-# thing a draft's reader wants first.
+# Runs for drafts too, like CI: the diff is the thing a draft's reader wants
+# first.
 #
 # Two jobs, split on trust. `report` runs the PR's code (a build and the
 # generator) with a read-only token and no secrets. `comment` holds the only

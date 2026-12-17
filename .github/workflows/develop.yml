@@ -1,7 +1,7 @@
 name: CI
 
-# Pull requests only, and not drafts: a branch uses no runners until it is up
-# for review. `ready_for_review` starts the run a draft skipped.
+# Pull requests only, drafts included: a draft gets the full suite on every
+# push, so it is already green when it is marked ready for review.
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
@@ -21,7 +21,6 @@ env:
 jobs:
   validate-deps:
     name: Validate Package Deps
-    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -67,7 +66,6 @@ jobs:
   # says which those are. Full Suite runs it on every push to main.
   inspector-go-gate:
     name: Go gate
-    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
@@ -148,7 +146,6 @@ jobs:
   # (build-go.mjs --all).
   inspector-go-build:
     name: Go build (pikku-inspect)
-    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -183,7 +180,6 @@ jobs:
   # Publish builds the same three itself.
   inspector-rs-build:
     name: Rust build (pikku-inspect-rs, ${{ matrix.target }})
-    if: ${{ !github.event.pull_request.draft }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     strategy:
@@ -222,7 +218,6 @@ jobs:
   # The Rust crate's own tests. Not blocking yet: the crate is new beside Go.
   inspector-rust:
     name: Rust (inspector-rust)
-    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     continue-on-error: true
@@ -241,7 +236,6 @@ jobs:
   # is not the default; drop continue-on-error from both jobs when it is.
   inspector-parity:
     name: Inspector parity (Go vs Rust)
-    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     continue-on-error: true
@@ -277,7 +271,6 @@ jobs:
   # Separate and non-blocking: it is the part of the Rust port least proven.
   inspector-parity-schemas:
     name: Inspector parity with schemas (Go vs Rust)
-    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     continue-on-error: true
@@ -303,7 +296,6 @@ jobs:
   # The Zod converter's tests and the install smoke test.
   inspector-go-zod-smoke:
     name: Inspector-go (Zod, install smoke)
-    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     needs: [build, inspector-go-build, inspector-rs-build]
@@ -329,7 +321,6 @@ jobs:
 
   lint:
     name: Lint & Format
-    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     # Type-aware lint (typescript/no-floating-promises, no-misused-promises)
@@ -360,7 +351,6 @@ jobs:
   # their generated .pikku output first.
   typecheck:
     name: Typecheck
-    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     # Project references resolve to the built .d.ts of each dependency.
@@ -375,7 +365,6 @@ jobs:
 
   build:
     name: Build
-    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     # One compile keeps a CLI that no longer bundles out of main; the Full Suite
@@ -409,7 +398,6 @@ jobs:
   # every table in it.
   verifiers-db-schema-db:
     name: Verifiers (db-schema, postgres)
-    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     needs: build
@@ -440,7 +428,6 @@ jobs:
 
   verifiers-db-schema-mysql:
     name: Verifiers (db-schema, mysql)
-    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     needs: build
@@ -661,7 +648,6 @@ jobs:
   # Gradle, an emulator and a simulator are half an hour of runners.
   native-gate:
     name: Native apps gate
-    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
