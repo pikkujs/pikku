@@ -46,6 +46,11 @@ export {
 export {
   InMemoryTriggerSourceStore,
   type DeclaredTriggerSource,
+  type GatewayStatus,
+  type GatewayStatusPatch,
+  type ListenerState,
+  type ListenerStatus,
+  type ListenerStatusPatch,
   type TriggerSourceKind,
   type TriggerSourceResult,
   type TriggerSourceRow,

@@ -292,6 +292,25 @@ export interface PikkuTriggerSourceTable {
   updatedAt: Generated<Date>
 }
 
+/** What the trigger runner last recorded for one listener source. */
+export interface PikkuListenerStatusTable {
+  name: string
+  state: string
+  startedAt: Date | null
+  lastFiredAt: Date | null
+  errorAt: Date | null
+  errorMessage: string | null
+}
+
+/** What the gateway runner last recorded for one wired gateway. */
+export interface PikkuGatewayStatusTable {
+  name: string
+  verifiedAt: Date | null
+  lastMessageAt: Date | null
+  rejectedAt: Date | null
+  rejectedReason: string | null
+}
+
 /** A named lease, current or last. */
 export interface PikkuLeaseTable {
   key: string
@@ -556,6 +575,8 @@ export interface KyselyPikkuDB {
   pikkuFeatureFlags: PikkuFeatureFlagsTable
   pikkuFeatureFlagOverrides: PikkuFeatureFlagOverridesTable
   pikkuTriggerSource: PikkuTriggerSourceTable
+  pikkuListenerStatus: PikkuListenerStatusTable
+  pikkuGatewayStatus: PikkuGatewayStatusTable
   pikkuLease: PikkuLeaseTable
   pikkuRateLimit: PikkuRateLimitTable
   pikkuCache: PikkuCacheTable

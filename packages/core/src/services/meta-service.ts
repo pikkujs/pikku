@@ -21,6 +21,7 @@ import type { FeatureFlagDefinitionsMeta } from '../wirings/flag/flag.types.js'
 import type { ScopeDefinitionsMeta } from '../wirings/scope/scope.types.js'
 import type { AnalyticsEventsMeta } from '../analytics/analytics.types.js'
 import type {
+  TriggerDeclarationsMeta,
   TriggerMeta,
   TriggerSourceMeta,
 } from '../wirings/trigger/trigger.types.js'
@@ -222,6 +223,12 @@ export interface MetaService {
   getFeaturesMeta(): Promise<FeaturesMeta>
   getTriggerMeta(opts?: MetaLocaleOptions): Promise<TriggerMeta>
   getTriggerSourceMeta(): Promise<TriggerSourceMeta>
+  /**
+   * The triggers declared `disabled` and every listener source by name, which
+   * the runtime trigger meta leaves out. Read from a file that is not shipped
+   * with a build, so an app without it answers empty lists.
+   */
+  getTriggerDeclarationsMeta?(): Promise<TriggerDeclarationsMeta>
   getFunctionsMeta(opts?: MetaLocaleOptions): Promise<FunctionsMeta>
   getMiddlewareGroupsMeta(): Promise<MiddlewareGroupsMeta>
   getPermissionsGroupsMeta(): Promise<PermissionsGroupsMeta>
@@ -424,6 +431,7 @@ export class LocalMetaService implements MetaService {
   private featuresMetaCache: FeaturesMeta | null = null
   private triggerMetaCache: TriggerMeta | null = null
   private triggerSourceMetaCache: TriggerSourceMeta | null = null
+  private triggerDeclarationsMetaCache: TriggerDeclarationsMeta | null = null
   private functionsMetaCache: FunctionsMeta | null = null
   private servicesMetaCache: ServicesMetaRecord | null = null
   private secretsMetaCache: SecretDefinitionsMeta | null = null
@@ -552,6 +560,7 @@ export class LocalMetaService implements MetaService {
     this.featuresMetaCache = null
     this.triggerMetaCache = null
     this.triggerSourceMetaCache = null
+    this.triggerDeclarationsMetaCache = null
     this.functionsMetaCache = null
     this.servicesMetaCache = null
     this.secretsMetaCache = null
@@ -948,6 +957,23 @@ export class LocalMetaService implements MetaService {
     )
     this.triggerSourceMetaCache = content ? JSON.parse(content) : {}
     return this.triggerSourceMetaCache!
+  }
+
+  async getTriggerDeclarationsMeta(): Promise<TriggerDeclarationsMeta> {
+    if (this.triggerDeclarationsMetaCache) {
+      return this.triggerDeclarationsMetaCache
+    }
+
+    const content = await this.readMetaJson(
+      'trigger',
+      'pikku-trigger-declarations-meta'
+    )
+    const parsed = content ? JSON.parse(content) : {}
+    this.triggerDeclarationsMetaCache = {
+      disabledTriggers: parsed.disabledTriggers ?? [],
+      listenerSources: parsed.listenerSources ?? [],
+    }
+    return this.triggerDeclarationsMetaCache
   }
 
   async getFunctionsMeta(opts?: MetaLocaleOptions): Promise<FunctionsMeta> {

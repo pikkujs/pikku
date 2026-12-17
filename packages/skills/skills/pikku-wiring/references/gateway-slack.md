@@ -121,6 +121,24 @@ It returns `false` rather than throwing, including for a timestamp more than 5
 minutes off (replay protection). The adapter already calls this for you — reach
 for it directly only outside the gateway path, e.g. in a slash-command route.
 
+## Gateway status
+
+With a `triggerSourceStore` wired, the gateway runner records per gateway:
+
+- `verifiedAt`: the last time `verifyWebhook` accepted a request. The Slack
+  adapter checks the signature inside `verifyWebhook`, so a signed event that
+  passes counts as well as the `url_verification` handshake, and `verifiedAt`
+  stays fresh with normal traffic.
+- `lastMessageAt`: a message reached the handler (not that it was handled
+  successfully; coalesced to one write per 30s).
+- `rejected`: the last refusal, with its reason cut to 200 characters. A forged
+  or unsigned POST (the adapter throws `UnauthorizedError`) is recorded, as is a
+  401 or 403 from middleware or the handler. A bare GET probe is not.
+
+Middleware messages are stored as written and are visible to
+`admin:gateways:read`. Read it with `admin:gatewayStatus`. No store means
+nothing is recorded. See `docs/runtime-status.md`.
+
 ## Usage Patterns
 
 ### Slack Bot Gateway

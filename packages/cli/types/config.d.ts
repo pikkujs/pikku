@@ -173,6 +173,8 @@ export interface PikkuCLICoreOutputFiles {
   triggersWiringMetaJsonFile: string
   triggerSourcesMetaFile: string
   triggerSourcesMetaJsonFile: string
+  /** Verbose-only: the disabled triggers and listener sources the runtime meta leaves out. */
+  triggerDeclarationsMetaJsonFile: string
 
   // Schedulers
   schedulersWiringFile: string

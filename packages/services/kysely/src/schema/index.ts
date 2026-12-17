@@ -18,6 +18,7 @@ import { deploymentSchema } from './deployment.schema.js'
 import { scopeSchema } from './scope.schema.js'
 import { flagSchema } from './flag.schema.js'
 import { triggerSourceSchema } from './trigger-source.schema.js'
+import { runtimeStatusSchema } from './runtime-status.schema.js'
 import { incomingWebhookSchema } from './incoming-webhook.schema.js'
 import { keySchema } from './key.schema.js'
 import { leaseSchema } from './lease.schema.js'
@@ -121,6 +122,7 @@ export const pikkuSchemas: PikkuSchema[] = [
   scopeSchema,
   flagSchema,
   triggerSourceSchema,
+  runtimeStatusSchema,
   leaseSchema,
   rateLimitSchema,
   cacheSchema,
@@ -145,6 +147,7 @@ export { leaseSchema } from './lease.schema.js'
 export { rateLimitSchema } from './rate-limit.schema.js'
 export { cacheSchema } from './cache.schema.js'
 export { triggerSourceSchema } from './trigger-source.schema.js'
+export { runtimeStatusSchema } from './runtime-status.schema.js'
 export { incomingWebhookSchema } from './incoming-webhook.schema.js'
 export { scopeSchema } from './scope.schema.js'
 export { secretSchema } from './secret.schema.js'
@@ -482,6 +485,17 @@ const isPresent = (existing: ExistingTables, table: DeclaredTable): boolean =>
     ? existing.qualified.has(`${table.schema}.${table.name}`)
     : existing.bare.has(table.name)
 
+/** Thrown by {@link requirePikkuSchema} when tables are missing, so a caller can tell "not migrated" from "could not look". */
+export class PikkuSchemaMissingError extends Error {
+  constructor(
+    message: string,
+    readonly schemaName: string
+  ) {
+    super(message)
+    this.name = 'PikkuSchemaMissingError'
+  }
+}
+
 /**
  * Refuse to start unless one schema's tables are already there.
  *
@@ -511,13 +525,14 @@ export const requirePikkuSchema = async (
   if (missing.length === 0) return
 
   const present = declared.filter((table) => isPresent(existing, table))
-  throw new Error(
+  throw new PikkuSchemaMissingError(
     `The '${schema.name}' schema is not in this database: ${missing.map(displayName).join(', ')} missing` +
       (present.length > 0
         ? `, ${present.map(displayName).join(', ')} already there`
         : '') +
       '. The runtime does not create these — run `pikku db generate` to write the ' +
-      'migration, then `pikku db migrate` to apply it.'
+      'migration, then `pikku db migrate` to apply it.',
+    schema.name
   )
 }
 

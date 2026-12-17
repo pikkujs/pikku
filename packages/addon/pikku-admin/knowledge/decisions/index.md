@@ -7,6 +7,7 @@ description: Who may read the audit trail and the scope vocabulary, and which wa
 # Decisions
 
 <!-- pikku:knowledge-index -->
+
 - [An admin virtual-user run goes on in this process](an-admin-virtual-user-run-goes-on-in-this-process.md) — runVirtualUser records the run, answers with its id, and runs it unawaited in the same process; anything that fails before the run can record it is recorded here. No queue, so a serverless unit can cut a run short.
 - [Sending a sign-in link is gated by admin:users:create, not by a scope of its own](a-sign-in-link-is-gated-by-admin-users-create.md) — The sendSignInLink function reuses admin:users:create because the link goes only to the user's own inbox and is weaker than admin:users:password
 - [The admin root stays off the addon so each function carries its own scope](admin-root-stays-off-the-addon-so-each-function-carries-its-own-scope.md) — The admin scope tree in scopes.ts is not declared on the addon's wireAddon, because verifyScopes is a conjunction, and it must match the better-auth copy of the same tree
@@ -30,4 +31,6 @@ description: Who may read the audit trail and the scope vocabulary, and which wa
 - [The user directory hides non-person principals in the query and gates roles on admin:scopes:read](the-user-directory-hides-non-person-principals-in-the-query.md) — list-users excludes platform and synthetic user ids with a NOT IN clause and filters again after the read, and it refuses includeRoles to a caller without admin:scopes:read
 - [Trigger source functions are gated by admin:triggers:manage, and the list by admin:triggers:read](trigger-source-functions-are-gated-by-manage-or-read-scope.md) — Setting up, removing, disabling and forgetting trigger sources all need admin:triggers:manage, and only listing needs the read scope; forget leaves the provider registration in place
 - [The admin addon is wired with globalSecrets and globalCredentials](admin-is-wired-with-global-secrets-and-credentials.md) — Core scopes an addon's SecretService and CredentialService to what it declares; admin declares none and names secrets at runtime, so its wireAddon sets both exemptions with a reason
+- [Runtime status reads are new admin functions, not fields on the trigger source list](runtime-status-reads-are-new-functions-not-fields-on-the-trigger-source-list.md) — admin:triggerListenerStatus, admin:gatewayStatus and admin:triggerDeclarations are separate reads, the gateway one under a new admin:gateways:read scope, and a store without status answers empty while no store at all is refused
+
 <!-- /pikku:knowledge-index -->

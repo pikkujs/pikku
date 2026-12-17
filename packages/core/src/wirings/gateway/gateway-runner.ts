@@ -13,6 +13,36 @@ import type {
 
 const resolvedAdapters = new WeakMap<CoreGateway, Promise<GatewayAdapter>>()
 
+const refusalReason = (error: unknown) =>
+  error instanceof Error ? error.message : String(error)
+
+/**
+ * Runs one inbound request and records how it ended: a refusal (a 401 or 403,
+ * from the gateway's middleware or the function gate) as `rejected`, anything
+ * else as a message the gateway accepted. The error is rethrown unchanged.
+ */
+const recordingOutcome = async <T>(
+  services: CoreSingletonServices,
+  name: string,
+  run: () => Promise<T>
+): Promise<T> => {
+  const status = runtimeStatusFor(services)
+  if (!status) return run()
+  try {
+    const result = await run()
+    status.gatewayMessage(name)
+    return result
+  } catch (error) {
+    const httpStatus = getErrorResponse(error as Error)?.status
+    if (httpStatus === 401 || httpStatus === 403) {
+      status.gatewayRejected(name, refusalReason(error))
+    } else {
+      status.gatewayMessage(name)
+    }
+    throw error
+  }
+}
+
 const gatewayHandlerFuncId = (name: string) => `gateway__${name}__handler`
 
 // knowledge: decisions/security/gateway-middleware-sessions-must-be-bridged-onto-the-wire.md
@@ -90,6 +120,8 @@ import type {
 } from '../../types/core.types.js'
 import type { CorePikkuMiddleware } from '../../middleware/middleware.types.js'
 import { childTraceWire, traceWire } from '../../trace.js'
+import { getErrorResponse } from '../../errors/error-handler.js'
+import { runtimeStatusFor } from '../../services/runtime-status-recorder.js'
 
 // A transport already owns the incoming span. Give the nested handler its
 // own span so the run stitcher can retain both, including the declared ID.
@@ -227,7 +259,18 @@ const createWebhookPostHandler = (config: CoreGateway) => {
     const adapter = await resolveGatewayAdapter(config, services)
 
     if (adapter.verifyWebhook) {
-      const verifyResult = await adapter.verifyWebhook(data, wire.http?.request)
+      const status = runtimeStatusFor(services)
+      let verifyResult
+      try {
+        verifyResult = await adapter.verifyWebhook(data, wire.http?.request)
+      } catch (error) {
+        // An adapter that checks signatures in here (Slack) refuses by throwing.
+        status?.gatewayRejected(name, refusalReason(error))
+        throw error
+      }
+      // Returning at all means the adapter did not refuse the request: a handshake
+      // (`verified: true`) or a request that passed its signature check.
+      status?.gatewayVerified(name)
       if (verifyResult.verified) {
         return verifyResult.response
       }
@@ -259,9 +302,11 @@ const createWebhookPostHandler = (config: CoreGateway) => {
 
     const gatewayMiddleware = userMiddleware as
       CorePikkuMiddleware[] | undefined
-    const result: any = gatewayMiddleware?.length
-      ? await runMiddleware(services, wire, gatewayMiddleware, invoke)
-      : await invoke()
+    const result: any = await recordingOutcome(services, name, () =>
+      gatewayMiddleware?.length
+        ? runMiddleware(services, wire, gatewayMiddleware, invoke)
+        : invoke()
+    )
 
     if (result && (result.text || result.richContent || result.attachments)) {
       await adapter.send(parsed.senderId, result as GatewayOutboundMessage)
@@ -284,10 +329,21 @@ const createWebhookVerifyHandler = (config: CoreGateway) => {
     }
 
     const query = wire.http?.request?.query()
-    const result = await adapter.verifyWebhook(query, wire.http?.request)
+    // A GET with no parameters is an uptime probe, not a handshake attempt.
+    const attempt = Object.keys(query ?? {}).length > 0
+    const status = attempt ? runtimeStatusFor(services) : undefined
+    let result
+    try {
+      result = await adapter.verifyWebhook(query, wire.http?.request)
+    } catch (error) {
+      status?.gatewayRejected(config.name, refusalReason(error))
+      throw error
+    }
     if (!result.verified) {
+      status?.gatewayRejected(config.name, 'Webhook verification failed')
       throw new UnauthorizedError('Webhook verification failed')
     }
+    status?.gatewayVerified(config.name)
     // knowledge: decisions/internals/gateway-webhook-challenges-echo-bytes-not-json.md
     const response = result.response
     if (typeof response === 'string' || typeof response === 'number') {
@@ -385,9 +441,11 @@ const wireWebsocketGateway = (config: CoreGateway): void => {
 
       const gatewayMiddleware = userMiddleware as
         CorePikkuMiddleware[] | undefined
-      const result: any = gatewayMiddleware?.length
-        ? await runMiddleware(services, wire, gatewayMiddleware, invoke)
-        : await invoke()
+      const result: any = await recordingOutcome(services, name, () =>
+        gatewayMiddleware?.length
+          ? runMiddleware(services, wire, gatewayMiddleware, invoke)
+          : invoke()
+      )
 
       if (result && (result.text || result.richContent || result.attachments)) {
         await wire.channel?.send(result)
@@ -447,14 +505,16 @@ export const createListenerMessageHandler = (
       )
 
     // knowledge: decisions/internals/gateway-listener-middleware-runs-without-an-rpc-on-the-wire.md
-    const result: any = userMiddleware?.length
-      ? await runMiddleware(
-          singletonServices,
-          wire as PikkuWire,
-          userMiddleware,
-          invoke
-        )
-      : await invoke()
+    const result: any = await recordingOutcome(singletonServices, name, () =>
+      userMiddleware?.length
+        ? runMiddleware(
+            singletonServices,
+            wire as PikkuWire,
+            userMiddleware,
+            invoke
+          )
+        : invoke()
+    )
 
     if (result && (result.text || result.richContent || result.attachments)) {
       await adapter.send(parsed.senderId, result as GatewayOutboundMessage)

@@ -1,5 +1,7 @@
 import { pikkuSessionlessFunc } from '#pikku/function'
 import { serializeFileImports } from '../../../utils/file-imports-serializer.js'
+import { existsSync } from 'fs'
+import { rm } from 'fs/promises'
 import { writeFileInDir } from '../../../utils/file-writer.js'
 import { logCommandInfoAndTime } from '../../../middleware/log-command-info-and-time.js'
 import {
@@ -7,6 +9,7 @@ import {
   serializeTriggerMetaTS,
   serializeTriggerSourceMeta,
   serializeTriggerSourceMetaTS,
+  serializeTriggerDeclarationsMeta,
   serializeWebhookSourceMetaTS,
 } from './serialize-trigger-meta.js'
 import { getFileImportRelativePath } from '../../../utils/file-import-path.js'
@@ -21,12 +24,27 @@ export const pikkuTrigger = pikkuSessionlessFunc<void, boolean | undefined>({
       triggersWiringMetaJsonFile,
       triggerSourcesMetaFile,
       triggerSourcesMetaJsonFile,
+      triggerDeclarationsMetaJsonFile,
       webhookSourcesMetaFile,
       webhookSourcesMetaJsonFile,
       packageMappings,
       schema,
     } = config
     const { triggers } = visitState
+
+    const declarations = serializeTriggerDeclarationsMeta(triggers)
+    const hasDeclarations =
+      declarations.disabledTriggers.length > 0 ||
+      declarations.listenerSources.length > 0
+    if (hasDeclarations) {
+      await writeFileInDir(
+        logger,
+        triggerDeclarationsMetaJsonFile,
+        JSON.stringify(declarations, null, 2)
+      )
+    } else if (existsSync(triggerDeclarationsMetaJsonFile)) {
+      await rm(triggerDeclarationsMetaJsonFile)
+    }
 
     if (
       Object.keys(triggers.meta).length === 0 &&
