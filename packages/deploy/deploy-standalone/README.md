@@ -25,7 +25,7 @@ npx pikku deploy --provider standalone
 When the project configures built-in `content`, provision a dedicated
 `PIKKU_CONTENT_SIGNING_KEY` in the platform secret service. Without one, supply
 the key as a runtime environment variable. Generate 32 random bytes once per
-stage with `openssl rand -base64 32`. The server requires at least 32 characters.
+stage with `openssl rand -base64 32`.
 Keep the same key on every replica and preserve it across upgrades. Rotate it
 and restart all replicas to revoke outstanding uploads and private downloads.
 

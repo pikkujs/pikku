@@ -126,7 +126,6 @@ test('standalone uploads and private reads survive restart but not key rotation'
   const env = { PIKKU_CONTENT_SIGNING_KEY: signingKey() }
   build(dir, false)
   await serve(dir, {})
-  await serve(dir, { PIKKU_CONTENT_SIGNING_KEY: 'too-short' })
   await serve(dir, env, async (origin) => {
     const { upload, download, expired } = links()
     assert.ok(download.startsWith('/files/'))

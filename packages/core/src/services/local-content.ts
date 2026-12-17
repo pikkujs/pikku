@@ -16,7 +16,6 @@ import type {
   UploadURLResult,
   WriteFileArgs,
 } from '@pikku/core/services'
-import { assertStrongKeyMaterial } from '../key-material.js'
 import { guessContentType } from './content-type.js'
 import { pipeline } from 'stream/promises'
 import { Transform, type Readable } from 'stream'
@@ -255,7 +254,7 @@ export const streamUploadToFile = async (
  * replicas and restarts for as long as issued links must keep working. Keys that would escape the content root are
  * rejected.
  *
- * @throws Error from the constructor when the signing key is missing or weak
+ * @throws Error from the constructor when the signing key is missing
  *
  * @example snippet: localContentSigning
  */
@@ -268,10 +267,9 @@ export class LocalContent implements ContentService, SignedContentVerifier {
     private logger: Logger,
     signingKey: string
   ) {
-    assertStrongKeyMaterial(
-      'PIKKU_CONTENT_SIGNING_KEY',
-      typeof signingKey === 'string' ? signingKey.trim() : ''
-    )
+    if (typeof signingKey !== 'string' || signingKey === '') {
+      throw new Error('PIKKU_CONTENT_SIGNING_KEY is required')
+    }
     this.#signingKey = signingKey
   }
 

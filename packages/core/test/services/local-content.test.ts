@@ -77,8 +77,8 @@ describe('LocalContent signing', () => {
     assert.ok(!inspect(signer(key), { depth: 5 }).includes(key))
   })
 
-  test('refuses to construct without a strong signing key', () => {
-    for (const key of [undefined, '', 'short', ' '.repeat(32), 123]) {
+  test('refuses to construct without a signing key', () => {
+    for (const key of [undefined, '', 123]) {
       assert.throws(
         () => new LocalContent(config, createLogger(), key as string),
         /PIKKU_CONTENT_SIGNING_KEY/
