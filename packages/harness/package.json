@@ -48,6 +48,7 @@
     "clean": "rm -rf dist tsconfig.tsbuildinfo"
   },
   "devDependencies": {
+    "@pikku/connectors": "workspace:*",
     "@pikku/core": "workspace:*",
     "@pikku/kysely": "workspace:*",
     "@pikku/kysely-bun-sqlite": "workspace:*",
@@ -62,10 +63,14 @@
     "!dist/**/*.tsbuildinfo"
   ],
   "peerDependencies": {
+    "@pikku/connectors": "^0.1.0",
     "@pikku/core": "^0.12.172",
     "zod": "^4"
   },
   "peerDependenciesMeta": {
+    "@pikku/connectors": {
+      "optional": true
+    },
     "@pikku/core": {
       "optional": true
     },
