@@ -34,6 +34,7 @@ import {
   InMemoryTriggerSourceStore,
   LocalEmailService,
   spy,
+  LocalSecretService,
 } from '@pikku/core/services'
 import { stopSingletonServices } from '@pikku/core/utils'
 import { onShutdownSignals } from '@pikku/core/lifecycle'
@@ -570,25 +571,6 @@ export const dev = pikkuSessionlessFunc<
       ? await createKysely(resolvedLocalDb, tracing)
       : undefined
 
-    const { localContentConfig, localContent } = createLocalContent(
-      {
-        appContent: userConfig.content,
-        rootContent: config.content,
-        backendContent: backendForContent(
-          config.backends,
-          config.backend,
-          'pikku dev'
-        ).content,
-        rootDir: config.rootDir,
-        runtimeDir: config.runtimeDir,
-        server: `http://${hostname}:${resolvedPort}`,
-        imageBytes: largestImageBytes(
-          await loadCollectionDeclaration(config.rootDir).catch(() => null)
-        ),
-      },
-      logger
-    )
-
     const requiredServices = inspectorState.serviceAggregation.requiredServices
 
     // Deployed agent units get their runner from the bundler; the dev server
@@ -664,7 +646,6 @@ export const dev = pikkuSessionlessFunc<
         // services so function-side broadcasts reach the sockets the
         // transport holds.
         ...eventHubServices,
-        content: localContent,
         getInspectorState,
       },
       {
@@ -697,10 +678,39 @@ export const dev = pikkuSessionlessFunc<
       ],
     })
 
-    const singletonServices = await userCreateSingletonServices(
-      userConfig,
-      localServices
-    )
+    // Built once the platform services have run, as they may hold the secrets.
+    const usesContent =
+      Boolean(config.content || userConfig.content) ||
+      requiredServices.has('content')
+    const ownContent =
+      usesContent && !localServices.content
+        ? await createLocalContent(
+            {
+              appContent: userConfig.content,
+              rootContent: config.content,
+              backendContent: backendForContent(
+                config.backends,
+                config.backend,
+                'pikku dev'
+              ).content,
+              rootDir: config.rootDir,
+              runtimeDir: config.runtimeDir,
+              server: `http://${hostname}:${resolvedPort}`,
+              imageBytes: largestImageBytes(
+                await loadCollectionDeclaration(config.rootDir).catch(
+                  () => null
+                )
+              ),
+            },
+            logger,
+            localServices.secrets ?? new LocalSecretService(variables)
+          )
+        : undefined
+
+    const singletonServices = await userCreateSingletonServices(userConfig, {
+      ...localServices,
+      ...(ownContent ? { content: ownContent.localContent } : {}),
+    })
     // The runtime's own registries win: the tracer and the analytics fan-out
     // read these instances, so an app that returned others would lose its sinks,
     // and the event hub's publisher and registry are the distributor's own.
@@ -750,11 +760,11 @@ export const dev = pikkuSessionlessFunc<
         ...userConfig,
         hostname: bindHostname,
         port: resolvedPort,
-        content: localContentConfig,
+        content: ownContent?.localContentConfig,
         ...(staticMounts.length > 0 ? { staticMounts } : {}),
       },
       telemetry.enabled ? telemetry.logger : logger,
-      { localContent, mcpJson, mcpSurfaces }
+      { localContent: ownContent?.localContent, mcpJson, mcpSurfaces }
     )
 
     const appLifecycle = await loadLifecycle()

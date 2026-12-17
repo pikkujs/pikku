@@ -4,7 +4,6 @@
  * under `<root>/private/<bucket>/<key>`; `ingest` copies an existing file in
  * so scripts can read files they did not write (generated output, fixtures).
  */
-import { randomBytes } from 'node:crypto'
 import { Readable } from 'node:stream'
 import { LocalContent } from '@pikku/core/services/local-content'
 import type { Logger } from '@pikku/core/services'
@@ -19,8 +18,8 @@ const logger = {
 } as unknown as Logger
 
 // @snippet start localContentSigning
-// A disposable script can use a fresh key. A deployed app loads its key from secrets.
-export const createScriptContent = (root: string) =>
+// The key is the app's PIKKU_CONTENT_SIGNING_KEY secret. Never make one up.
+export const createScriptContent = (root: string, signingKey: string) =>
   new LocalContent(
     {
       localFileUploadPath: root,
@@ -28,7 +27,7 @@ export const createScriptContent = (root: string) =>
       assetUrlPrefix: '/assets',
     },
     logger,
-    randomBytes(32).toString('base64url')
+    signingKey
   )
 // @snippet end localContentSigning
 

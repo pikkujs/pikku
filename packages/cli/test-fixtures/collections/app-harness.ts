@@ -143,6 +143,8 @@ export class CollectionTestApp {
       // Far from UTC, so a time read or written in the server's zone shows.
       TZ: 'Pacific/Auckland',
       PIKKU_STUDIO_TOKEN: this.studioToken,
+      // The app keeps content, so it has to be given its signing secret.
+      PIKKU_CONTENT_SIGNING_KEY: 'collection-app-test-content-signing-key',
     }
   }
 
@@ -394,9 +396,6 @@ export class CollectionTestApp {
     const env = {
       ...this.env,
       PIKKU_DATA_DIR: join(this.dir, 'bundle-data'),
-      // A standalone bundle with the built-in content store refuses to start
-      // without a signing key of its own.
-      PIKKU_CONTENT_SIGNING_KEY: randomBytes(32).toString('base64url'),
       // Run through bun, not compiled, the bundle would look beside bun itself.
       PIKKU_MIGRATIONS_DIR: join(dirname(bundle), 'db/sqlite'),
       HOST: '127.0.0.1',

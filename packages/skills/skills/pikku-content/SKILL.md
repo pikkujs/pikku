@@ -15,7 +15,7 @@ Run this once: `pikku doc content ContentService UploadURLResult`. `content` pri
 
 ## Upload, in order
 
-The `content` service needs a backend. With built-in storage, `pikku dev` and `pikku serve` sign links with a fresh process key. Standalone servers require `PIKKU_CONTENT_SIGNING_KEY` through platform secrets or the runtime environment. Generate 32 random bytes once per stage and encode them as base64. Rotation invalidates old signed links after restart. Other hosts supply a `content` singleton and matching routes.
+The `content` service needs a backend. With built-in storage, `pikku dev`, `pikku serve` and standalone servers all require `PIKKU_CONTENT_SIGNING_KEY` through platform secrets or the runtime environment. Nothing generates one for you. Generate 32 random bytes once per stage and encode them as base64. Rotation invalidates old signed links after restart. Other hosts supply a `content` singleton and matching routes.
 
 1. A function calls `content.getUploadURL({ bucket, fileKey, contentType })` and returns `uploadUrl`, `uploadMethod`, `uploadHeaders` and `fileKey`. A bucket is any name you pick. Build `fileKey` on the server: owner prefix, uuid, sanitised file name.
 2. The browser sends the file itself, as the raw body, with no `FormData` and no session token, because the URL is the grant. On the generated fetch client, `pikkuFetch.uploadFile(upload, file, contentType)` does this, resolves a relative `uploadUrl` and throws on failure. Without it:

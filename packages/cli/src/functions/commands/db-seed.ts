@@ -1,3 +1,4 @@
+import { LocalSecretService, LocalVariablesService } from '@pikku/core/services'
 import { resolve } from 'node:path'
 import { pikkuSessionlessFunc } from '#pikku/function'
 import {
@@ -69,7 +70,7 @@ export const dbSeed = pikkuSessionlessFunc<
       }
       // The same local storage `pikku dev` hands the app, so a picture lands
       // where the running app will read it.
-      const { localContent } = createLocalContent(
+      const { localContent } = await createLocalContent(
         {
           appContent: userConfig.content as ContentSettings | undefined,
           rootContent: config.content,
@@ -82,7 +83,8 @@ export const dbSeed = pikkuSessionlessFunc<
           runtimeDir: config.runtimeDir,
           server: '',
         },
-        logger
+        logger,
+        new LocalSecretService(new LocalVariablesService(process.env))
       )
       const out = await seedFromFolder(
         resolved,

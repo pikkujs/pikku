@@ -27,12 +27,11 @@ bucket/key split from it. `signedContentPath` normalizes both sides identically
 the raw pathname on a malformed escape) so a difference in encoding cannot
 become a difference in verdict.
 
-`pikku serve` and `pikku dev` pass a random per-process key, so local content
-serving works with no configuration without shipping a fail-open path. A
-standalone deployment passes a dedicated secret and keeps it across restarts, so
-a release swap preserves links until their original expiry.
+Every server takes the key from its secrets, `pikku dev` and `pikku serve`
+included. A missing key stops the server: a key made up in code would hide that
+the vault is not set up, and links would stop working at each restart.
 
 **What this rules out:** signing a URL without binding it to what it grants;
 returning "valid" from a verifier that could not check anything; normalizing the
 path differently on the two sides; a separate signing service beside
-`LocalContent`; and constructing `LocalContent` without a key.
+`LocalContent`; constructing `LocalContent` without a key; and generating a key as a fallback.

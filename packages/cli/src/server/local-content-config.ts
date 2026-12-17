@@ -1,6 +1,5 @@
-import { randomBytes } from 'node:crypto'
 import { join, resolve } from 'node:path'
-import type { Logger } from '@pikku/core/services'
+import type { Logger, SecretService } from '@pikku/core/services'
 import type { LocalContentConfig } from '@pikku/core/services/local-content'
 import {
   LocalContent,
@@ -102,18 +101,22 @@ export const resolveStandaloneContent = (input: {
 
 /**
  * The content service `pikku dev` and `pikku serve` hand the app, with the
- * config the HTTP server serves it from. Its signing key lives only as long as
- * the process.
+ * config the HTTP server serves it from. The signing key is the project's
+ * `PIKKU_CONTENT_SIGNING_KEY` secret: a missing one throws, never defaults.
  */
-export const createLocalContent = (
+export const createLocalContent = async (
   input: Parameters<typeof resolveLocalContentConfig>[0],
-  logger: Logger
+  logger: Logger,
+  secrets: SecretService
 ) => {
   const localContentConfig = resolveLocalContentConfig(input)
+  const signingKey = await secrets.getSecret<string>(
+    'PIKKU_CONTENT_SIGNING_KEY'
+  )
   const localContent = new LocalContent(
     localContentConfig,
     logger,
-    randomBytes(32).toString('base64url')
+    signingKey.reveal()
   )
   return { localContentConfig, localContent }
 }

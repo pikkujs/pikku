@@ -12,7 +12,8 @@ Bun runners forward it to the transport, which calls `verifySignedURL` on it and
 falls back to `singletonServices.content`. With neither, the transport logs the
 misconfiguration once and refuses the request with a 403.
 
-The CLI gives that `LocalContent` a fresh random key for each server process.
+The CLI gives that `LocalContent` the `PIKKU_CONTENT_SIGNING_KEY` secret and
+stops when it is missing.
 
 Signed-URL verification in general is described in [signed content URLs bind the request path](../../../core/knowledge/decisions/security/signed-content-urls-bind-the-request-path.md).
 
