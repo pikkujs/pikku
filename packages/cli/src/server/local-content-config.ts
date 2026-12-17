@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto'
 import { join, resolve } from 'node:path'
 import type { Logger } from '@pikku/core/services'
 import type { LocalContentConfig } from '@pikku/core/services/local-content'
@@ -5,7 +6,6 @@ import {
   LocalContent,
   parseContentSizeLimit,
 } from '@pikku/core/services/local-content'
-import { createEphemeralContentSigningJWT } from './content-signing-jwt.js'
 import type { PikkuCLIInput } from '../../types/config.js'
 
 /**
@@ -102,20 +102,20 @@ export const resolveStandaloneContent = (input: {
 
 /**
  * The content service `pikku dev` and `pikku serve` hand the app, with the
- * config the HTTP server serves it from and the key its signed URLs use.
+ * config the HTTP server serves it from. Its signing key lives only as long as
+ * the process.
  */
 export const createLocalContent = (
   input: Parameters<typeof resolveLocalContentConfig>[0],
   logger: Logger
 ) => {
   const localContentConfig = resolveLocalContentConfig(input)
-  const contentSigningJWT = createEphemeralContentSigningJWT()
   const localContent = new LocalContent(
     localContentConfig,
     logger,
-    contentSigningJWT
+    randomBytes(32).toString('base64url')
   )
-  return { localContentConfig, contentSigningJWT, localContent }
+  return { localContentConfig, localContent }
 }
 
 /** The limit, raised to hold the largest picture a collection takes. */

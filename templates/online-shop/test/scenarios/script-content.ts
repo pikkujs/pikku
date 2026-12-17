@@ -6,10 +6,7 @@
  */
 import { randomBytes } from 'node:crypto'
 import { Readable } from 'node:stream'
-import {
-  createContentSigningJWT,
-  LocalContent,
-} from '@pikku/core/services/local-content'
+import { LocalContent } from '@pikku/core/services/local-content'
 import type { Logger } from '@pikku/core/services'
 
 const logger = {
@@ -23,10 +20,6 @@ const logger = {
 
 // @snippet start localContentSigning
 // A disposable script can use a fresh key. A deployed app loads its key from secrets.
-const contentSigningJWT = createContentSigningJWT(
-  randomBytes(32).toString('base64url')
-)
-
 export const createScriptContent = (root: string) =>
   new LocalContent(
     {
@@ -35,7 +28,7 @@ export const createScriptContent = (root: string) =>
       assetUrlPrefix: '/assets',
     },
     logger,
-    contentSigningJWT
+    randomBytes(32).toString('base64url')
   )
 // @snippet end localContentSigning
 

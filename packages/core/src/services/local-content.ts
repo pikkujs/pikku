@@ -1,5 +1,5 @@
 import { createReadStream, createWriteStream, promises } from 'fs'
-import { randomUUID } from 'crypto'
+import { createHmac, randomUUID, timingSafeEqual } from 'crypto'
 import { mkdir, readFile, readdir, rename, rm, stat } from 'fs/promises'
 import { resolve, normalize, sep } from 'path'
 import type {
@@ -10,18 +10,16 @@ import type {
   GetDownloadURLArgs,
   CopyFileArgs,
   GetUploadURLArgs,
-  JWTService,
   Logger,
   SignContentKeyArgs,
   SignURLArgs,
   UploadURLResult,
   WriteFileArgs,
 } from '@pikku/core/services'
+import { assertStrongKeyMaterial } from '../crypto-utils.js'
 import { guessContentType } from './content-type.js'
 import { pipeline } from 'stream/promises'
 import { Transform, type Readable } from 'stream'
-
-export { createContentSigningJWT } from './content-signing-jwt.js'
 
 /**
  * Configuration for {@link LocalContent}: the directory files are stored in,
@@ -59,6 +57,27 @@ export const signedContentPath = (urlOrPath: string): string => {
     return pathname
   }
 }
+
+/** Whether a signed content URL is genuine, or how to refuse the request. */
+export type SignedContentVerification =
+  { ok: true } | { ok: false; status: number; body: string }
+
+/** A content service that can check the URLs it signed. */
+export interface SignedContentVerifier {
+  verifySignedURL(url: URL): SignedContentVerification
+}
+
+/**
+ * Returns the service when it verifies its own signed URLs, as
+ * {@link LocalContent} does. Stores such as S3 verify at their own end.
+ */
+export const asSignedContentVerifier = (
+  service: unknown
+): SignedContentVerifier | undefined =>
+  typeof (service as SignedContentVerifier | undefined)?.verifySignedURL ===
+  'function'
+    ? (service as SignedContentVerifier)
+    : undefined
 
 /**
  * The leading URL segment that marks public content. A private bucket cannot
@@ -230,24 +249,26 @@ export const streamUploadToFile = async (
 /**
  * A {@link ContentService} that stores files on local disk, for development and
  * single-server deployments. Private and public files live in separate
- * directories; URLs for private files are signed with the given `JWTService`
- * and checked by {@link createLocalContentRequestHandler}, and upload URLs
- * expire after 15 minutes. Keys that would escape the content root are
+ * directories; URLs for private files are signed with the given key and checked
+ * by {@link LocalContent.verifySignedURL}, and upload URLs expire after 15
+ * minutes. Keep the key separate from session signing keys, and stable across
+ * replicas and restarts for as long as issued links must keep working. Keys that would escape the content root are
  * rejected.
  *
- * @throws Error from the constructor when no `JWTService` is given
+ * @throws Error from the constructor when the signing key is missing or weak
+ *
+ * @example snippet: localContentSigning
  */
-export class LocalContent implements ContentService {
+export class LocalContent implements ContentService, SignedContentVerifier {
   constructor(
     private config: LocalContentConfig,
     private logger: Logger,
-    private jwt: JWTService
+    private signingKey: string
   ) {
-    if (!jwt) {
-      throw new Error(
-        'LocalContent requires a JWTService: without one it cannot sign asset URLs, and unsigned URLs cannot be verified.'
-      )
-    }
+    assertStrongKeyMaterial(
+      'PIKKU_CONTENT_SIGNING_KEY',
+      typeof signingKey === 'string' ? signingKey.trim() : ''
+    )
   }
 
   private safePath(
@@ -278,52 +299,89 @@ export class LocalContent implements ContentService {
 
   public async init() {}
 
-  private async signParams(
+  private signature(
     url: string,
-    dateLessThan: Date,
-    dateGreaterThan?: Date
-  ): Promise<string> {
+    signedAt: number,
+    expiresAt: number,
+    notBefore: number | undefined
+  ): string {
+    return createHmac('sha256', this.signingKey)
+      .update(
+        JSON.stringify([
+          signedContentPath(url),
+          signedAt,
+          expiresAt,
+          notBefore ?? null,
+        ])
+      )
+      .digest('base64url')
+  }
+
+  public async signURL(args: SignURLArgs): Promise<string> {
     const signedAt = Date.now()
-    const expiresAt = dateLessThan.getTime()
+    const expiresAt = args.dateLessThan.getTime()
+    const notBefore = args.dateGreaterThan?.getTime()
     const params = new URLSearchParams({
       signedAt: String(signedAt),
       expiresAt: String(expiresAt),
     })
-    if (dateGreaterThan) {
-      params.set('notBefore', String(dateGreaterThan.getTime()))
+    if (notBefore !== undefined) {
+      params.set('notBefore', String(notBefore))
     }
-    const expiresInSeconds = Math.max(
-      1,
-      Math.floor((expiresAt - signedAt) / 1000)
-    )
-    const payload: {
-      signedAt: number
-      expiresAt: number
-      notBefore?: number
-      path: string
-    } = {
-      signedAt,
-      expiresAt,
-      path: signedContentPath(url),
-    }
-    if (dateGreaterThan) {
-      payload.notBefore = dateGreaterThan.getTime()
-    }
-    const signature = await this.jwt.encode(
-      { value: expiresInSeconds, unit: 'second' },
-      payload
-    )
-    params.set('signature', signature)
-    return params.toString()
-  }
-
-  public async signURL(args: SignURLArgs): Promise<string> {
-    const params = await this.signParams(
-      args.url,
-      args.dateLessThan,
-      args.dateGreaterThan
+    params.set(
+      'signature',
+      this.signature(args.url, signedAt, expiresAt, notBefore)
     )
     return `${args.url}?${params}`
+  }
+
+  /**
+   * Decides whether a signed read or upload is genuine. Every server of this
+   * content calls this, so they all verify identically. The signature covers
+   * the path: one minted for an asset cannot read or write another.
+   */
+  public verifySignedURL(url: URL): SignedContentVerification {
+    const refuse = (body: string) => ({ ok: false as const, status: 403, body })
+    const signedAtValue = url.searchParams.get('signedAt')
+    const expiresAtValue = url.searchParams.get('expiresAt')
+    const notBeforeValue = url.searchParams.get('notBefore')
+    if (!signedAtValue || !expiresAtValue) {
+      return refuse('Signed URL required')
+    }
+
+    const signedAt = Number(signedAtValue)
+    const expiresAt = Number(expiresAtValue)
+    const notBefore =
+      notBeforeValue == null ? undefined : Number(notBeforeValue)
+    if (
+      !Number.isFinite(signedAt) ||
+      !Number.isFinite(expiresAt) ||
+      (notBefore !== undefined && !Number.isFinite(notBefore))
+    ) {
+      return refuse('Invalid signed URL')
+    }
+
+    const now = Date.now()
+    if (now >= expiresAt || (notBefore !== undefined && now < notBefore)) {
+      return refuse('Signed URL expired')
+    }
+
+    const signature = url.searchParams.get('signature')
+    if (!signature) {
+      return refuse('Signed URL signature required')
+    }
+
+    const expected = Buffer.from(
+      this.signature(url.pathname, signedAt, expiresAt, notBefore)
+    )
+    const actual = Buffer.from(signature)
+    if (
+      expected.length !== actual.length ||
+      !timingSafeEqual(expected, actual)
+    ) {
+      return refuse('Invalid signed URL')
+    }
+    return { ok: true }
   }
 
   public async signContentKey(args: SignContentKeyArgs): Promise<string> {

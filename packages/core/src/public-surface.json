@@ -582,7 +582,7 @@
     "LocalContent",
     "PUBLIC_URL_SEGMENT",
     "UploadTooLargeError",
-    "createContentSigningJWT",
+    "asSignedContentVerifier",
     "parseContentSizeLimit",
     "parseContentUrlPath",
     "resolveContentRequestTarget",
@@ -591,8 +591,7 @@
     "streamUploadToFile"
   ],
   "./services/local-content-request-handler": [
-    "createLocalContentRequestHandler",
-    "verifySignedContentRequest"
+    "createLocalContentRequestHandler"
   ],
   "./services/temporary-file-service": [
     "TemporaryFileInstance",

@@ -519,10 +519,9 @@ const contentLines = (ctx: EntryGenerationContext): string[] => {
     `    ...__pikkuContentOptions,`,
     `    localFileUploadPath: __pikkuContentOptions?.localFileUploadPath ?? __pikkuContentOptions?.contentPath ?? __pikkuJoin(__pikkuRequireDataDir(), 'content'),`,
     `  }`,
-    `  const __pikkuContentJWT = __pikkuContentConfig`,
-    `    ? createContentSigningJWT((await ${secrets}.getSecret('PIKKU_CONTENT_SIGNING_KEY')).reveal())`,
+    `  const __pikkuLocalContent = __pikkuContentConfig`,
+    `    ? new LocalContent(__pikkuContentConfig, logger, (await ${secrets}.getSecret('PIKKU_CONTENT_SIGNING_KEY')).reveal())`,
     `    : undefined`,
-    `  const __pikkuLocalContent = __pikkuContentConfig && __pikkuContentJWT ? new LocalContent(__pikkuContentConfig, logger, __pikkuContentJWT) : undefined`,
   ]
 }
 
@@ -688,7 +687,7 @@ export class StandaloneProviderAdapter implements ProviderAdapter {
       ...(ctx.content
         ? [
             `import { LocalSecretService } from '@pikku/core/services'`,
-            `import { createContentSigningJWT, LocalContent } from '@pikku/core/services/local-content'`,
+            `import { LocalContent } from '@pikku/core/services/local-content'`,
           ]
         : []),
       ...(ctx.db ? dbImportLines(ctx.db) : []),
@@ -769,7 +768,7 @@ export class StandaloneProviderAdapter implements ProviderAdapter {
             ``,
           ]
         : []),
-      `  const server = new PikkuBunServer({ ...config, port, hostname${ctx.content ? ', content: __pikkuContentConfig' : ''}${ctx.frontend ? ', staticMounts' : ''}${ctx.frontend?.ssr ? ', frontendFetch: (request: Request) => frontendServer.fetch(request)' : ''} }, logger, { ${ctx.content ? 'contentSigningJWT: __pikkuContentJWT, ' : ''}${ctx.mcpServerOption.replace(/,\s*$/, '')} })`,
+      `  const server = new PikkuBunServer({ ...config, port, hostname${ctx.content ? ', content: __pikkuContentConfig' : ''}${ctx.frontend ? ', staticMounts' : ''}${ctx.frontend?.ssr ? ', frontendFetch: (request: Request) => frontendServer.fetch(request)' : ''} }, logger, { ${ctx.content ? 'localContent: __pikkuLocalContent, ' : ''}${ctx.mcpServerOption.replace(/,\s*$/, '')} })`,
       `  await server.init()`,
       `  await singletonServices.schedulerService?.start()`,
       `  await singletonServices.triggerService?.start()`,

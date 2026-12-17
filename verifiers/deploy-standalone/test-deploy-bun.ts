@@ -240,7 +240,7 @@ await check('entry: local content resolves its signing key at startup', () => {
   const entry = readText(join(DEPLOY_DIR, unitName, 'entry.ts'))
   if (
     !entry.includes('PIKKU_CONTENT_SIGNING_KEY') ||
-    !entry.includes('contentSigningJWT: __pikkuContentJWT')
+    !entry.includes('localContent: __pikkuLocalContent')
   )
     throw new Error('Missing local content signing in the generated server')
 })

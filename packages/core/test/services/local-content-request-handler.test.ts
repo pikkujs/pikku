@@ -10,7 +10,7 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { JWTService, Logger } from '../../src/services/index.js'
+import type { Logger } from '../../src/services/index.js'
 import { LocalContent } from '../../src/services/local-content.js'
 import { createLocalContentRequestHandler } from '../../src/services/local-content-request-handler.js'
 
@@ -23,12 +23,7 @@ const noopLogger = {
   setLevel: () => {},
 } as unknown as Logger
 
-const fakeJWT = {
-  encode: async (_expiry: string, payload: unknown) =>
-    Buffer.from(JSON.stringify(payload)).toString('base64url'),
-  decode: async (token: string) =>
-    JSON.parse(Buffer.from(token, 'base64url').toString()),
-} as unknown as JWTService
+const signingKey = 'test-content-signing-key-0123456789abcdef'
 
 describe('createLocalContentRequestHandler', () => {
   let tmpDir: string
@@ -49,11 +44,11 @@ describe('createLocalContentRequestHandler', () => {
       assetUrlPrefix: '/assets',
       sizeLimit: '1mb',
     }
-    content = new LocalContent(config, noopLogger, fakeJWT)
+    content = new LocalContent(config, noopLogger, signingKey)
     handler = createLocalContentRequestHandler({
       content: config,
       logger: noopLogger,
-      getJWT: () => fakeJWT,
+      getVerifier: () => content,
     })
   })
 
@@ -202,7 +197,7 @@ describe('createLocalContentRequestHandler', () => {
     assert.equal(response?.status, 403)
   })
 
-  test('refuses signed reads when no JWT service is available', async () => {
+  test('refuses signed reads when nothing can verify them', async () => {
     const unverifiable = createLocalContentRequestHandler({
       content: {
         localFileUploadPath: tmpDir,
@@ -210,7 +205,7 @@ describe('createLocalContentRequestHandler', () => {
         assetUrlPrefix: '/assets',
       },
       logger: noopLogger,
-      getJWT: () => undefined,
+      getVerifier: () => undefined,
     })
     const signed = await content.signContentKey({
       bucket: 'bucket',

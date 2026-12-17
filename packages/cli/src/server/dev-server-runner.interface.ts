@@ -8,8 +8,9 @@
  * reach the transport's sockets. The right runner is resolved once in
  * `services.ts` and injected — no `typeof Bun` checks in the dev command.
  */
+import type { SignedContentVerifier } from '@pikku/core/services/local-content'
 
-import type { JWTService, Logger } from '@pikku/core/services'
+import type { Logger } from '@pikku/core/services'
 import type { NodeHTTPServerConfig } from '@pikku/node-http-server'
 
 export interface DevServerInstance {
@@ -33,11 +34,10 @@ export type DevServerConfig = NodeHTTPServerConfig
 
 export type DevServerOptions = {
   /**
-   * The JWTService the dev server's content service signs asset URLs with.
-   * The transport verifies signed asset reads with it, so it must be the same
-   * instance — otherwise every signed URL is rejected.
+   * The content service the dev server built. The transport asks it to verify
+   * the URLs it signed.
    */
-  contentSigningJWT?: JWTService
+  localContent?: SignedContentVerifier
   /**
    * The generated MCP manifest. Handed straight to the transport, which mounts
    * the MCP endpoint only when it is present — so a runner that forgets to

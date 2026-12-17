@@ -188,25 +188,24 @@ export const serve = pikkuSessionlessFunc<
       ? await createKysely(resolvedLocalDb, tracing)
       : undefined
 
-    const { localContentConfig, contentSigningJWT, localContent } =
-      createLocalContent(
-        {
-          appContent: userConfig.content,
-          rootContent: config.content,
-          backendContent: backendForContent(
-            config.backends,
-            backend,
-            'pikku serve'
-          ).content,
-          rootDir: config.rootDir,
-          runtimeDir: config.runtimeDir,
-          server: `http://${hostname}:${resolvedPort}`,
-          imageBytes: largestImageBytes(
-            await loadCollectionDeclaration(config.rootDir).catch(() => null)
-          ),
-        },
-        logger
-      )
+    const { localContentConfig, localContent } = createLocalContent(
+      {
+        appContent: userConfig.content,
+        rootContent: config.content,
+        backendContent: backendForContent(
+          config.backends,
+          backend,
+          'pikku serve'
+        ).content,
+        rootDir: config.rootDir,
+        runtimeDir: config.runtimeDir,
+        server: `http://${hostname}:${resolvedPort}`,
+        imageBytes: largestImageBytes(
+          await loadCollectionDeclaration(config.rootDir).catch(() => null)
+        ),
+      },
+      logger
+    )
 
     const requiredServices = inspectorState.serviceAggregation.requiredServices
     const hasAgents = Object.keys(inspectorState.agents.agentsMeta).length > 0
@@ -327,7 +326,7 @@ export const serve = pikkuSessionlessFunc<
         ...(staticMounts.length ? { staticMounts } : {}),
       },
       telemetry.enabled ? telemetry.logger : logger,
-      { contentSigningJWT }
+      { localContent }
     )
 
     const appLifecycle = await loadLifecycle()

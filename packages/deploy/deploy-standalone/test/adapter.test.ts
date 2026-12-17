@@ -1115,14 +1115,14 @@ describe('StandaloneProviderAdapter content', () => {
 
     assert.match(
       source,
-      /import \{ createContentSigningJWT, LocalContent \} from '@pikku\/core\/services\/local-content'/
+      /import \{ LocalContent \} from '@pikku\/core\/services\/local-content'/
     )
     assert.match(source, /uploadUrlPrefix: "\/upload"/)
     assert.match(source, /assetUrlPrefix: "\/assets"/)
     assert.match(source, /sizeLimit: "5mb"/)
     assert.match(
       source,
-      /new LocalContent\(__pikkuContentConfig, logger, __pikkuContentJWT\)/
+      /new LocalContent\(__pikkuContentConfig, logger, \(await new LocalSecretService\(\)\.getSecret\('PIKKU_CONTENT_SIGNING_KEY'\)\)\.reveal\(\)\)/
     )
     assert.match(source, /content: __pikkuLocalContent \}/)
     assert.match(source, /content: __pikkuContentConfig/)
@@ -1133,11 +1133,11 @@ describe('StandaloneProviderAdapter content', () => {
 
     assert.ok(
       source.includes(
-        "createContentSigningJWT((await new LocalSecretService().getSecret('PIKKU_CONTENT_SIGNING_KEY')).reveal())"
+        "new LocalContent(__pikkuContentConfig, logger, (await new LocalSecretService().getSecret('PIKKU_CONTENT_SIGNING_KEY')).reveal())"
       )
     )
     assert.doesNotMatch(source, /Buffer.from\(JSON.stringify\(payload\)\)/)
-    assert.match(source, /contentSigningJWT: __pikkuContentJWT/)
+    assert.match(source, /localContent: __pikkuLocalContent/)
     assert.doesNotMatch(source, /Ephemeral|randomBytes/)
   })
 

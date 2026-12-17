@@ -19,6 +19,7 @@ when present. With no platform secret service the runtime uses
 before the server listens. A platform supplying its own content service owns
 its routes, so the entry skips both the key lookup and the local HTTP mount.
 
-The entry passes one signer to the store and HTTP handler. Replacing the key
+The entry passes the key to `LocalContent`, which also verifies for the HTTP
+handler. Replacing the key
 and restarting every replica invalidates outstanding uploads and private reads.
 Public files remain public. Migrations and builds need no signing key.

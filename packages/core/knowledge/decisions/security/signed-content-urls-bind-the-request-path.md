@@ -7,11 +7,12 @@ tags: content
 
 # Signed content URLs bind the request path and verify fail-closed
 
-`LocalContent` signs a payload containing the decoded request path, and the
-verifier in `pikku-node-http-server.ts` compares it against the path actually
-requested. `LocalContent` requires a `JWTService` and throws without one; a
-verifier with no key available rejects with 403 rather than allowing the
-request, logging once per process so an attacker-triggerable path cannot flood.
+`LocalContent` signs and verifies its own URLs with HMAC-SHA256, the way S3 or
+Backblaze keep their signing inside the store. The signature covers the decoded
+request path and the time window. `LocalContent` requires a strong key and
+throws without one; a server with no `LocalContent` to ask rejects with 403
+rather than allowing the request, logging once per process so an
+attacker-triggerable path cannot flood.
 
 A signature over `{signedAt, expiresAt, notBefore}` alone proves only _when_ a
 URL was issued, never _what_ it was issued for. Any valid token was a skeleton
@@ -26,17 +27,12 @@ bucket/key split from it. `signedContentPath` normalizes both sides identically
 the raw pathname on a malformed escape) so a difference in encoding cannot
 become a difference in verdict.
 
-`pikku serve` and `pikku dev` mint an ephemeral per-process signing key, so
-local content serving works with no configuration without shipping a fail-open
-path. URLs signed by one dev-server process are meaningless to the next, which
-is the correct lifetime for a dev secret.
-
-The Node-only `@pikku/core/services/local-content` entry exports
-`createContentSigningJWT`. Both the CLI and the standalone runtime use this
-HMAC-SHA256 signer. A deployment keeps its dedicated secret across restarts
-so a release swap preserves links until their original expiry.
+`pikku serve` and `pikku dev` pass a random per-process key, so local content
+serving works with no configuration without shipping a fail-open path. A
+standalone deployment passes a dedicated secret and keeps it across restarts, so
+a release swap preserves links until their original expiry.
 
 **What this rules out:** signing a URL without binding it to what it grants;
 returning "valid" from a verifier that could not check anything; normalizing the
-path differently on the two sides; and constructing `LocalContent` without a
-JWT service.
+path differently on the two sides; a separate signing service beside
+`LocalContent`; and constructing `LocalContent` without a key.

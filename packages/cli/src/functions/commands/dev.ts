@@ -570,25 +570,24 @@ export const dev = pikkuSessionlessFunc<
       ? await createKysely(resolvedLocalDb, tracing)
       : undefined
 
-    const { localContentConfig, contentSigningJWT, localContent } =
-      createLocalContent(
-        {
-          appContent: userConfig.content,
-          rootContent: config.content,
-          backendContent: backendForContent(
-            config.backends,
-            config.backend,
-            'pikku dev'
-          ).content,
-          rootDir: config.rootDir,
-          runtimeDir: config.runtimeDir,
-          server: `http://${hostname}:${resolvedPort}`,
-          imageBytes: largestImageBytes(
-            await loadCollectionDeclaration(config.rootDir).catch(() => null)
-          ),
-        },
-        logger
-      )
+    const { localContentConfig, localContent } = createLocalContent(
+      {
+        appContent: userConfig.content,
+        rootContent: config.content,
+        backendContent: backendForContent(
+          config.backends,
+          config.backend,
+          'pikku dev'
+        ).content,
+        rootDir: config.rootDir,
+        runtimeDir: config.runtimeDir,
+        server: `http://${hostname}:${resolvedPort}`,
+        imageBytes: largestImageBytes(
+          await loadCollectionDeclaration(config.rootDir).catch(() => null)
+        ),
+      },
+      logger
+    )
 
     const requiredServices = inspectorState.serviceAggregation.requiredServices
 
@@ -755,7 +754,7 @@ export const dev = pikkuSessionlessFunc<
         ...(staticMounts.length > 0 ? { staticMounts } : {}),
       },
       telemetry.enabled ? telemetry.logger : logger,
-      { contentSigningJWT, mcpJson, mcpSurfaces }
+      { localContent, mcpJson, mcpSurfaces }
     )
 
     const appLifecycle = await loadLifecycle()
