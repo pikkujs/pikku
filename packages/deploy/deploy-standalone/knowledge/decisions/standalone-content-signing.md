@@ -23,9 +23,3 @@ The entry passes the key to `LocalContent`, which also verifies for the HTTP
 handler. Replacing the key
 and restarting every replica invalidates outstanding uploads and private reads.
 Public files remain public. Migrations and builds need no signing key.
-
-A desktop sidecar is the one case that generates the key. Its shell has no
-secret to hand down, and requiring one would stop the whole window from opening.
-The key is written to the installation's data directory, so it survives restarts
-and upgrades. It lives in the server rather than the shell because `lib.rs`
-belongs to the user after `init`, so a change there would miss existing apps.

@@ -30,10 +30,5 @@ export type {
   ParseOptions,
 } from './cli.js'
 
-export {
-  resolveContentSigningKey,
-  CONTENT_SIGNING_KEY_FILE,
-} from './content-signing-key.js'
-
 export { materializeEmbeddedFiles } from './sqlite-extensions.js'
 export type { EmbeddedFile } from './sqlite-extensions.js'

@@ -46,10 +46,13 @@ Public files still allow unsigned reads.
 
 ### Bundled desktop servers
 
-A Tauri app with `native.bundleServer` and built-in content needs no setup. On
-first launch the server creates a key for that installation and keeps it in
-`content-signing.key` in the app's data directory. A `PIKKU_CONTENT_SIGNING_KEY`
-secret, if supplied, is used instead.
+A Tauri app with `native.bundleServer` and built-in content needs a key per
+installation. Provision it in the platform secret service before the first
+launch, or have the desktop launcher retrieve it from the OS credential store
+and set `PIKKU_CONTENT_SIGNING_KEY` on the sidecar process. Preserve it across
+application updates. The generated shell doesn't provision this secret. Without
+it the server exits before the window opens. Test a launch from the desktop
+with no terminal environment before shipping.
 
 ## Docs
 
