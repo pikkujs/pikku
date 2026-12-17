@@ -33,6 +33,24 @@ The build refuses a declaration whose prefix is not an inline literal of letters
 
 `set` checks the value against the schema and throws a `TypeError` if it does not match. `get` checks what it reads: a stored value that no longer matches reads as a miss and is left in place, so changing a type needs no migration. The next `set` overwrites it. The schema's input side is stored, so transforms and defaults apply on `get`.
 
+## Tracing cache calls
+
+On sampled requests, the function runner records one child span per call
+through the injected cache service. This works with any backend that implements
+`CacheService`. There is no separate provider setup.
+
+| Span        | Attributes                                                               |
+| ----------- | ------------------------------------------------------------------------ |
+| `cache.get` | `pikku.cache.operation=get` and the boolean `pikku.cache.hit` on success |
+| `cache.set` | `pikku.cache.operation=set` and `pikku.cache.ttl` in seconds             |
+| `cache.del` | `pikku.cache.operation=del`                                              |
+
+A typed cache also records its declared `pikku.cache.prefix`. Raw keys and
+cached values stay private. A miss is a successful read returning `undefined`,
+including when the stored value fails validation. A valid `null`, `false`,
+`0` or empty string is a hit. A thrown error ends the span with an error
+status and no hit flag. Exclude these errors when calculating the hit rate.
+
 ## The `cache` service
 
 `createSingletonServices` wraps the backend the host passes as `existingServices.cache` in the typed service:

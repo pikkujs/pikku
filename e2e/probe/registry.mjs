@@ -238,6 +238,8 @@ export async function verifySurface(dir, { baseline, events, close }, traces) {
       'pikku.workflow.run_id',
       'pikku.workflow.step',
       'pikku.agent.name',
+      'pikku.cache.operation',
+      'pikku.cache.prefix',
       'pikku.queue.name',
       'pikku.trigger.name',
     ]) {
@@ -245,6 +247,17 @@ export async function verifySurface(dir, { baseline, events, close }, traces) {
         span.attributes[key]?.string,
         hop.attributes[key],
         hop.name + ' ' + key
+      )
+    }
+    if (hop.attributes['pikku.cache.operation']) {
+      assert.equal(
+        span.attributes['pikku.cache.hit']?.bool,
+        hop.attributes['pikku.cache.hit']
+      )
+      const ttl = span.attributes['pikku.cache.ttl']?.int
+      assert.equal(
+        ttl === undefined ? undefined : Number(ttl),
+        hop.attributes['pikku.cache.ttl']
       )
     }
     if (hop.outcome === 'ok' || hop.outcome === 'error')

@@ -227,10 +227,12 @@ try {
     const root = join(dir, 'packages/functions/.pikku')
     const files = Object.fromEntries(
       readdirSync(root, { recursive: true })
-        .filter((f) =>
-          /^[^/]+\/[^/]*-meta\.gen\.json$|^workflow\/meta\/[^/]+\.gen\.json$/.test(
-            f
-          )
+        .filter(
+          (f) =>
+            f === 'function/pikku-functions-meta-verbose.gen.json' ||
+            /^[^/]+\/[^/]*-meta\.gen\.json$|^workflow\/meta\/[^/]+\.gen\.json$/.test(
+              f
+            )
         )
         .map((f) => [f, JSON.parse(readFileSync(join(root, f), 'utf8'))])
     )

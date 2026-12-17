@@ -1,3 +1,4 @@
+import { traceCacheService } from './trace-cache-service.js'
 import { beginChanges } from './abort-scope.js'
 import {
   forwardStepName,
@@ -734,6 +735,13 @@ export const runPikkuFunc = async <In = any, Out = any>(
         ...(rootTrace && {
           logger:
             services.logger.scope?.(invocationWire.traceId!) ?? services.logger,
+        }),
+        ...(services.cache && {
+          cache: traceCacheService(
+            services.cache,
+            invocationWire,
+            boundaryTracing
+          ),
         }),
         ...(services.queueService && {
           queueService: traceQueueService(

@@ -15,6 +15,13 @@ cache, and deleting would make them thrash.
 
 `set` validates and throws: writing a bad shape is a programmer error.
 
+The function runner traces the outermost cache service. A provider can return
+a value that fails validation, so only the result the caller receives decides
+`pikku.cache.hit`. When a function constructs another typed cache, the trace
+wrapper moves to that instance to keep one span per operation. An exception
+leaves the hit flag unset. Only a declared prefix can identify a cache in
+telemetry because a raw key can contain user data.
+
 What is stored is the schema's **input** side, not the parsed output. The stored
 JSON is then always something the schema accepts again on `get`, including
 transforms and `z.coerce.date()`.
