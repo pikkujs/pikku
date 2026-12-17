@@ -111,6 +111,7 @@ const sidecarHandshakeLines = (): string[] => [
 const runtimeImport = (ctx: EntryGenerationContext): string => {
   const names = ['watchParentProcess', 'parseStandaloneCommand']
   if (ctx.db) names.push('runStandaloneCommand', 'resolveMigrationsDir')
+  if (ctx.content) names.push('resolveContentSigningKey')
   if (hasSqliteExtensions(ctx.db) || hasSqliteLibrary(ctx.db)) {
     names.push('materializeEmbeddedFiles')
   }
@@ -520,7 +521,7 @@ const contentLines = (ctx: EntryGenerationContext): string[] => {
     `    localFileUploadPath: __pikkuContentOptions?.localFileUploadPath ?? __pikkuContentOptions?.contentPath ?? __pikkuJoin(__pikkuRequireDataDir(), 'content'),`,
     `  }`,
     `  const __pikkuLocalContent = __pikkuContentConfig`,
-    `    ? new LocalContent(__pikkuContentConfig, logger, (await ${secrets}.getSecret('PIKKU_CONTENT_SIGNING_KEY')).reveal())`,
+    `    ? new LocalContent(__pikkuContentConfig, logger, await resolveContentSigningKey(${secrets}))`,
     `    : undefined`,
   ]
 }

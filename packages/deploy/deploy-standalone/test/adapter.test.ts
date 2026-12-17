@@ -1122,7 +1122,7 @@ describe('StandaloneProviderAdapter content', () => {
     assert.match(source, /sizeLimit: "5mb"/)
     assert.match(
       source,
-      /new LocalContent\(__pikkuContentConfig, logger, \(await new LocalSecretService\(\)\.getSecret\('PIKKU_CONTENT_SIGNING_KEY'\)\)\.reveal\(\)\)/
+      /new LocalContent\(__pikkuContentConfig, logger, await resolveContentSigningKey\(new LocalSecretService\(\)\)\)/
     )
     assert.match(source, /content: __pikkuLocalContent \}/)
     assert.match(source, /content: __pikkuContentConfig/)
@@ -1133,7 +1133,7 @@ describe('StandaloneProviderAdapter content', () => {
 
     assert.ok(
       source.includes(
-        "new LocalContent(__pikkuContentConfig, logger, (await new LocalSecretService().getSecret('PIKKU_CONTENT_SIGNING_KEY')).reveal())"
+        'new LocalContent(__pikkuContentConfig, logger, await resolveContentSigningKey(new LocalSecretService()))'
       )
     )
     assert.doesNotMatch(source, /Buffer.from\(JSON.stringify\(payload\)\)/)
@@ -1174,7 +1174,7 @@ describe('StandaloneProviderAdapter content', () => {
     )
     assert.ok(
       source.includes(
-        "(platformServices as any).secrets ?? new LocalSecretService()).getSecret('PIKKU_CONTENT_SIGNING_KEY')"
+        'resolveContentSigningKey(((platformServices as any).secrets ?? new LocalSecretService()))'
       )
     )
     assert.ok(source.includes('hostname, content: __pikkuContentConfig'))
