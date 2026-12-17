@@ -394,6 +394,9 @@ export class CollectionTestApp {
     const env = {
       ...this.env,
       PIKKU_DATA_DIR: join(this.dir, 'bundle-data'),
+      // A standalone bundle with the built-in content store refuses to start
+      // without a signing key of its own.
+      PIKKU_CONTENT_SIGNING_KEY: randomBytes(32).toString('base64url'),
       // Run through bun, not compiled, the bundle would look beside bun itself.
       PIKKU_MIGRATIONS_DIR: join(dirname(bundle), 'db/sqlite'),
       HOST: '127.0.0.1',

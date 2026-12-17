@@ -69,7 +69,7 @@ async function serve(
   env: Record<string, string>,
   exercise?: (origin: string) => Promise<void>
 ) {
-  const child = spawn('bun', ['--no-env-file', 'bundle.js'], {
+  const child = spawn('bun', ['--no-env-file', join(dir, 'bundle.js')], {
     cwd: dir,
     env: {
       PATH: process.env.PATH,
