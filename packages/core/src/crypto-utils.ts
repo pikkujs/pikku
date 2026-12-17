@@ -1,5 +1,5 @@
 import type { WrappedValue } from './classification/data-classification.js'
-import { WeakKeyMaterialError } from './errors/errors.js'
+import { assertStrongKeyMaterial } from './key-material.js'
 
 const encoder = new TextEncoder()
 const decoder = new TextDecoder()
@@ -154,29 +154,10 @@ export const decryptJSON = async <T>(
  */
 export const MESH_SESSION_INFO = 'pikku:mesh-session'
 
-/** Shortest key material, in characters, that the `*WithKeyMaterial` helpers accept. */
-export const MIN_KEY_MATERIAL_LENGTH = 32
-
-/**
- * Refuses key material shorter than {@link MIN_KEY_MATERIAL_LENGTH}. HKDF does no
- * stretching, so a short secret would be brute-forceable.
- *
- * @param name - The secret's name, used in the error message (the value is never included).
- * @param keyMaterial - The material to check.
- * @throws WeakKeyMaterialError when the material is too short.
- */
-export const assertStrongKeyMaterial = (
-  name: string,
-  keyMaterial: string
-): void => {
-  if (keyMaterial.length < MIN_KEY_MATERIAL_LENGTH) {
-    throw new WeakKeyMaterialError(
-      name,
-      MIN_KEY_MATERIAL_LENGTH,
-      keyMaterial.length
-    )
-  }
-}
+export {
+  MIN_KEY_MATERIAL_LENGTH,
+  assertStrongKeyMaterial,
+} from './key-material.js'
 
 const expandKeyMaterial = async (
   keyMaterial: string,

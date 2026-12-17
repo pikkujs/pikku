@@ -16,7 +16,7 @@ import type {
   UploadURLResult,
   WriteFileArgs,
 } from '@pikku/core/services'
-import { assertStrongKeyMaterial } from '../crypto-utils.js'
+import { assertStrongKeyMaterial } from '../key-material.js'
 import { guessContentType } from './content-type.js'
 import { pipeline } from 'stream/promises'
 import { Transform, type Readable } from 'stream'
