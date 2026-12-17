@@ -2,7 +2,7 @@ import { getSingletonServices, pikkuState } from '../../pikku-state.js'
 import {
   DEFAULT_STEP_LEASE_MS,
   STEP_LEASE_REFRESH_MIN_MS,
-  isStepLeaseLive,
+  isRunningStepHeld,
 } from './workflow-constants.js'
 import {
   keepLeaseAlive,
@@ -74,12 +74,16 @@ export const startStepLeaseRefresh = (
  * dispatch still working it. `lapsed` is one that died: the step is dispatched
  * again but left `running`, so the claim counts it as another attempt rather
  * than a first run — a step that kills its worker every time then runs out.
+ * A `running` step with no lease and no sub-workflow was left by a pass that
+ * died, and is `lapsed` too.
  */
 export const runningStepLease = (
-  stepState: Pick<StepState, 'status' | 'leaseExpiresAt'>
+  stepState: Pick<StepState, 'status' | 'leaseExpiresAt' | 'childRunId'>
 ): 'held' | 'lapsed' | undefined => {
-  if (stepState.status !== 'running' || stepState.leaseExpiresAt == null) {
+  if (stepState.status !== 'running') return undefined
+  // Parked on a sub-workflow: no lease by design, and not this lease's to judge.
+  if (stepState.leaseExpiresAt == null && stepState.childRunId != null) {
     return undefined
   }
-  return isStepLeaseLive(stepState.leaseExpiresAt) ? 'held' : 'lapsed'
+  return isRunningStepHeld(stepState) ? 'held' : 'lapsed'
 }

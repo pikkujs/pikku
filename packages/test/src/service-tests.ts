@@ -81,6 +81,7 @@ import { defineKeyStoreTests } from './service-tests/key-store-tests.js'
 import { defineCacheServiceTests } from './service-tests/cache-service-tests.js'
 import { defineRateLimitServiceTests } from './service-tests/rate-limit-service-tests.js'
 import { defineWorkflowFencingTests } from './service-tests/workflow-fencing-tests.js'
+import { defineWorkflowLostInlineStepTests } from './service-tests/workflow-lost-inline-step-tests.js'
 import {
   defineWorkflowCompensationQueuedTests,
   type QueuedCompensationOptions,
@@ -109,6 +110,15 @@ export function defineServiceTests(config: ServiceTestConfig): void {
       name,
       services.workflowCompensationQueued,
       services.workflowCompensationQueuedOptions
+    )
+  }
+  if (services.workflowCompensationQueued) {
+    defineWorkflowLostInlineStepTests(
+      name,
+      services.workflowCompensationQueued,
+      {
+        stepLeases: services.workflowCompensationQueuedOptions?.stepLeases,
+      }
     )
   }
   if (services.workflowRunService) {
