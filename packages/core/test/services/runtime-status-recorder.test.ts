@@ -44,6 +44,31 @@ describe('runtime status recorder', () => {
     assert.equal(stopped!.error, null)
   })
 
+  test('writes for one listener complete in the order they were issued', async () => {
+    const order: string[] = []
+    const releases: Array<() => void> = []
+    const store = {
+      recordListenerStatus: (_name: string, patch: { state?: string }) =>
+        new Promise<void>((resolve) => {
+          order.push(`start:${patch.state}`)
+          releases.push(() => {
+            order.push(`end:${patch.state}`)
+            resolve()
+          })
+        }),
+    } as unknown as TriggerSourceStore
+    const status = createRuntimeStatusRecorder(store)!
+
+    status.listenerStarted('poller')
+    status.listenerStopped('poller')
+    assert.deepEqual(order, ['start:running'])
+    releases[0]!()
+    await new Promise((r) => setImmediate(r))
+    assert.deepEqual(order, ['start:running', 'end:running', 'start:stopped'])
+    releases[1]!()
+    await status.flush()
+  })
+
   test('coalesces firings: one write per window, carrying the newest time', async () => {
     const store = new InMemoryTriggerSourceStore()
     const writes: unknown[] = []
