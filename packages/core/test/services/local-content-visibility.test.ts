@@ -17,12 +17,7 @@ const logger = {
   setLevel: () => {},
 } as any
 
-const jwt = {
-  encode: async (_e: any, payload: any) =>
-    Buffer.from(JSON.stringify(payload)).toString('base64url'),
-  decode: async (token: string) =>
-    JSON.parse(Buffer.from(token, 'base64url').toString()),
-} as any
+const signingKey = 'test-content-signing-key-0123456789abcdef'
 
 let root: string
 let content: LocalContent
@@ -50,11 +45,11 @@ const future = () => new Date(Date.now() + 60_000)
 
 beforeEach(async () => {
   root = await mkdtemp(join(tmpdir(), 'pikku-vis-'))
-  content = new LocalContent(config(), logger, jwt)
+  content = new LocalContent(config(), logger, signingKey)
   handle = createLocalContentRequestHandler({
     content: config(),
     logger,
-    getJWT: () => jwt,
+    getVerifier: () => content,
   })
 })
 

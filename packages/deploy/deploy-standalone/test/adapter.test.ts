@@ -1122,18 +1122,22 @@ describe('StandaloneProviderAdapter content', () => {
     assert.match(source, /sizeLimit: "5mb"/)
     assert.match(
       source,
-      /new LocalContent\(__pikkuContentConfig, logger, __pikkuContentJWT\)/
+      /new LocalContent\(__pikkuContentConfig, logger, \(await new LocalSecretService\(\)\.getSecret\('PIKKU_CONTENT_SIGNING_KEY'\)\)\.reveal\(\)\)/
     )
     assert.match(source, /content: __pikkuLocalContent \}/)
-    assert.match(source, /content: __pikkuContentConfig \}/)
+    assert.match(source, /content: __pikkuContentConfig/)
   })
 
-  test('urls are not signed yet: a stand-in is used, with a warning and a TODO', () => {
+  test('the service and handler share one signer loaded at startup', () => {
     const source = generate(withContent)
 
-    assert.match(source, /TODO: sign content URLs/)
-    assert.match(source, /Content URLs are not signed in this build/)
-    assert.match(source, /contentSigningJWT: __pikkuContentJWT/)
+    assert.ok(
+      source.includes(
+        "new LocalContent(__pikkuContentConfig, logger, (await new LocalSecretService().getSecret('PIKKU_CONTENT_SIGNING_KEY')).reveal())"
+      )
+    )
+    assert.doesNotMatch(source, /Buffer.from\(JSON.stringify\(payload\)\)/)
+    assert.match(source, /localContent: __pikkuLocalContent/)
     assert.doesNotMatch(source, /Ephemeral|randomBytes/)
   })
 
@@ -1142,7 +1146,7 @@ describe('StandaloneProviderAdapter content', () => {
 
     assert.match(
       source,
-      /localFileUploadPath: __pikkuJoin\(__pikkuRequireDataDir\(\), 'content'\)/
+      /localFileUploadPath: .*__pikkuJoin\(__pikkuRequireDataDir\(\), 'content'\)/
     )
     assert.match(source, /function __pikkuRequireDataDir\(\)/)
     assert.doesNotMatch(source, /PIKKU_DATABASE_FILE/)
@@ -1151,23 +1155,29 @@ describe('StandaloneProviderAdapter content', () => {
   test('an app that sets content in its config keeps it', () => {
     const source = generate(withContent)
 
+    assert.match(source, /\.\.\.__pikkuContentOptions,/)
     assert.ok(
       source.includes(
-        'const __pikkuContentConfig = (config as any).content ?? {'
+        '__pikkuContentOptions?.localFileUploadPath ?? __pikkuContentOptions?.contentPath ??'
       )
     )
   })
 
-  test('a host platform content service replaces the local one', () => {
+  test('a host supplies the authoritative secret service or replaces local content entirely', () => {
     const source = generate({
       ...(withContent as object),
       platformServices: { importPath: './platform.gen.js' },
     } as never)
 
-    assert.match(
-      source,
-      /\(platformServices as any\)\.content \? undefined : \(config as any\)\.content/
+    assert.ok(
+      source.includes('(platformServices as any).content ? undefined : {')
     )
+    assert.ok(
+      source.includes(
+        "(platformServices as any).secrets ?? new LocalSecretService()).getSecret('PIKKU_CONTENT_SIGNING_KEY')"
+      )
+    )
+    assert.ok(source.includes('hostname, content: __pikkuContentConfig'))
     assert.ok(
       source.indexOf('{ content: __pikkuLocalContent }') <
         source.indexOf('    ...platformServices,')

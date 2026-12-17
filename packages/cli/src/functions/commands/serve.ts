@@ -9,7 +9,11 @@ import { resolveScaffoldFeature } from '../../utils/resolve-scaffold-feature.js'
 import { registerOtlpRuns } from '../wirings/otlp/register-otlp-runs.js'
 import { projectScopeDefinitions } from '../wirings/scopes/pikku-command-scopes.js'
 import { flattenSystemRoleDefinitions } from '@pikku/core/role'
-import { ConsoleLogger, InMemoryTriggerSourceStore } from '@pikku/core/services'
+import {
+  ConsoleLogger,
+  InMemoryTriggerSourceStore,
+  LocalSecretService,
+} from '@pikku/core/services'
 import { stopSingletonServices } from '@pikku/core/utils'
 import { onShutdownSignals } from '@pikku/core/lifecycle'
 import { pikkuState } from '@pikku/core/state'
@@ -188,26 +192,6 @@ export const serve = pikkuSessionlessFunc<
       ? await createKysely(resolvedLocalDb, tracing)
       : undefined
 
-    const { localContentConfig, contentSigningJWT, localContent } =
-      createLocalContent(
-        {
-          appContent: userConfig.content,
-          rootContent: config.content,
-          backendContent: backendForContent(
-            config.backends,
-            backend,
-            'pikku serve'
-          ).content,
-          rootDir: config.rootDir,
-          runtimeDir: config.runtimeDir,
-          server: `http://${hostname}:${resolvedPort}`,
-          imageBytes: largestImageBytes(
-            await loadCollectionDeclaration(config.rootDir).catch(() => null)
-          ),
-        },
-        logger
-      )
-
     const requiredServices = inspectorState.serviceAggregation.requiredServices
     const hasAgents = Object.keys(inspectorState.agents.agentsMeta).length > 0
     const agentRunner =
@@ -248,7 +232,6 @@ export const serve = pikkuSessionlessFunc<
         schedulerService: new InMemorySchedulerService(),
         triggerSourceStore: new InMemoryTriggerSourceStore(),
         ...eventHubServices,
-        content: localContent,
         getInspectorState,
       },
       {
@@ -281,10 +264,39 @@ export const serve = pikkuSessionlessFunc<
       ],
     })
 
-    const singletonServices = await userCreateSingletonServices(
-      userConfig,
-      localServices
-    )
+    // Built once the platform services have run, as they may hold the secrets.
+    const usesContent =
+      Boolean(config.content || userConfig.content) ||
+      requiredServices.has('content')
+    const ownContent =
+      usesContent && !localServices.content
+        ? await createLocalContent(
+            {
+              appContent: userConfig.content,
+              rootContent: config.content,
+              backendContent: backendForContent(
+                config.backends,
+                backend,
+                'pikku serve'
+              ).content,
+              rootDir: config.rootDir,
+              runtimeDir: config.runtimeDir,
+              server: `http://${hostname}:${resolvedPort}`,
+              imageBytes: largestImageBytes(
+                await loadCollectionDeclaration(config.rootDir).catch(
+                  () => null
+                )
+              ),
+            },
+            logger,
+            localServices.secrets ?? new LocalSecretService(variables)
+          )
+        : undefined
+
+    const singletonServices = await userCreateSingletonServices(userConfig, {
+      ...localServices,
+      ...(ownContent ? { content: ownContent.localContent } : {}),
+    })
     // The runtime's own registries win: the tracer and the analytics fan-out
     // read these instances, so an app that returned others would lose its sinks,
     // and the event hub's publisher and registry are the distributor's own.
@@ -323,11 +335,11 @@ export const serve = pikkuSessionlessFunc<
         ...userConfig,
         hostname: bindHostname,
         port: resolvedPort,
-        content: localContentConfig,
+        content: ownContent?.localContentConfig,
         ...(staticMounts.length ? { staticMounts } : {}),
       },
       telemetry.enabled ? telemetry.logger : logger,
-      { contentSigningJWT }
+      { localContent: ownContent?.localContent }
     )
 
     const appLifecycle = await loadLifecycle()

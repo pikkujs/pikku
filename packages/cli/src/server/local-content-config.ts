@@ -1,11 +1,10 @@
 import { join, resolve } from 'node:path'
-import type { Logger } from '@pikku/core/services'
+import type { Logger, SecretService } from '@pikku/core/services'
 import type { LocalContentConfig } from '@pikku/core/services/local-content'
 import {
   LocalContent,
   parseContentSizeLimit,
 } from '@pikku/core/services/local-content'
-import { createEphemeralContentSigningJWT } from './content-signing-jwt.js'
 import type { PikkuCLIInput } from '../../types/config.js'
 
 /**
@@ -102,20 +101,24 @@ export const resolveStandaloneContent = (input: {
 
 /**
  * The content service `pikku dev` and `pikku serve` hand the app, with the
- * config the HTTP server serves it from and the key its signed URLs use.
+ * config the HTTP server serves it from. The signing key is the project's
+ * `PIKKU_CONTENT_SIGNING_KEY` secret: a missing one throws, never defaults.
  */
-export const createLocalContent = (
+export const createLocalContent = async (
   input: Parameters<typeof resolveLocalContentConfig>[0],
-  logger: Logger
+  logger: Logger,
+  secrets: SecretService
 ) => {
   const localContentConfig = resolveLocalContentConfig(input)
-  const contentSigningJWT = createEphemeralContentSigningJWT()
+  const signingKey = await secrets.getSecret<string>(
+    'PIKKU_CONTENT_SIGNING_KEY'
+  )
   const localContent = new LocalContent(
     localContentConfig,
     logger,
-    contentSigningJWT
+    signingKey.reveal()
   )
-  return { localContentConfig, contentSigningJWT, localContent }
+  return { localContentConfig, localContent }
 }
 
 /** The limit, raised to hold the largest picture a collection takes. */

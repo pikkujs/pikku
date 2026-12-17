@@ -29,6 +29,7 @@ concurrency:
 # spawned bundles via process.env. Build-only dummy, ≥32 chars — never a real secret.
 env:
   BETTER_AUTH_SECRET: ci-build-only-better-auth-secret-not-real
+  PIKKU_CONTENT_SIGNING_KEY: ci-build-only-content-signing-key-not-real
 
 jobs:
   validate-deps:

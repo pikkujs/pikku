@@ -143,6 +143,8 @@ export class CollectionTestApp {
       // Far from UTC, so a time read or written in the server's zone shows.
       TZ: 'Pacific/Auckland',
       PIKKU_STUDIO_TOKEN: this.studioToken,
+      // The app keeps content, so it has to be given its signing secret.
+      PIKKU_CONTENT_SIGNING_KEY: 'collection-app-test-content-signing-key',
     }
   }
 

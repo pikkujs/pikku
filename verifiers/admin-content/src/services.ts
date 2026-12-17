@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -36,7 +37,7 @@ export const createSingletonServices = pikkuServices(
           server: 'http://localhost:4000',
         },
         logger,
-        { encode: async () => 'signed', decode: async () => ({}) } as never
+        randomBytes(32).toString('base64url')
       ),
     }
   }

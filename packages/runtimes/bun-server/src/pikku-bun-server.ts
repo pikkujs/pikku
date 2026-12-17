@@ -4,7 +4,7 @@ import type { MCPAuthOptions } from '@pikku/modelcontextprotocol'
 
 import type { CoreConfig } from '@pikku/core/types'
 import { onShutdownSignals, stopSingletonServices } from '@pikku/core/lifecycle'
-import type { JWTService, Logger } from '@pikku/core/services'
+import type { Logger } from '@pikku/core/services'
 import { pikkuState } from '@pikku/core/state'
 import type { LocalContentConfig } from '@pikku/core/services/local-content'
 import {
@@ -31,6 +31,11 @@ import { compileAllSchemas } from '@pikku/core/schema'
 import { resolve } from 'node:path'
 
 import { getEventHubDistributor } from '@pikku/core/internal/event-hub'
+
+import {
+  asSignedContentVerifier,
+  type SignedContentVerifier,
+} from '@pikku/core/services/local-content'
 
 export type StaticMount = {
   urlPrefix: string
@@ -111,13 +116,10 @@ export type PikkuBunServerOptions = RunHTTPWiringOptions & {
    */
   mcpAuth?: MCPAuthOptions
   /**
-   * The JWT service `LocalContent` signs asset URLs with. Required to serve
-   * `config.content`'s asset prefix: without it every signed read is refused,
-   * since an unverifiable signature is no signature. Falls back to
-   * `singletonServices.jwt`. Mirrors
-   * `PikkuNodeHTTPServerOptions.contentSigningJWT`.
+   * The `LocalContent` that signed the content URLs, which verifies them.
+   * Defaults to `singletonServices.content`.
    */
-  contentSigningJWT?: JWTService
+  localContent?: SignedContentVerifier
 }
 
 type WsData = { channelHandler: PikkuLocalChannelHandler }
@@ -178,7 +180,7 @@ export class PikkuBunServer {
       mcpPath,
       mcpSurfaces,
       mcpAuth,
-      contentSigningJWT,
+      localContent,
       ...httpOptions
     } = options
     this.mcpJson = mcpJson
@@ -192,9 +194,11 @@ export class PikkuBunServer {
           logger,
           // Resolved per request: `singletonServices` is populated after the
           // server is constructed, so reading it here would always miss.
-          getJWT: () =>
-            contentSigningJWT ??
-            pikkuState(null, 'package', 'singletonServices')?.jwt,
+          getVerifier: () =>
+            localContent ??
+            asSignedContentVerifier(
+              pikkuState(null, 'package', 'singletonServices')?.content
+            ),
         })
       : undefined
   }

@@ -8,7 +8,6 @@ import { LocalContent } from '@pikku/core/services/local-content'
 import type {
   ContentService,
   ContentVisibility,
-  JWTService,
   Logger,
 } from '@pikku/core/services'
 
@@ -38,7 +37,7 @@ const silent = {
   error: () => {},
 } as unknown as Logger
 
-const jwt = { encode: async () => 'signed' } as unknown as JWTService
+const signingKey = 'test-content-signing-key-0123456789abcdef'
 
 /** `func` is typed to allow `void`; every call here returns a value. */
 const run = async <T>(pending: Promise<T | void>): Promise<T> => {
@@ -75,7 +74,7 @@ beforeEach(async () => {
       server: 'http://localhost:3000',
     },
     silent,
-    jwt
+    signingKey
   )
   await put('files', 'readme.txt', 'private')
   await put('files', 'reports/2026/march.pdf', 'private')
@@ -321,7 +320,7 @@ describe('contentDownloadUrl', () => {
     assert.equal(result.expiresInSeconds, 3600)
     assert.match(
       result.url,
-      /^http:\/\/localhost:3000\/content\/files\/readme\.txt\?.*signature=signed/
+      /^http:\/\/localhost:3000\/content\/files\/readme\.txt\?.*signature=[\w-]+/
     )
   })
 

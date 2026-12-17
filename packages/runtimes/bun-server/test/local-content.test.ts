@@ -12,7 +12,7 @@ import { join } from 'node:path'
 import { setSingletonServices } from '@pikku/core/state'
 import { resetPikkuState } from '@pikku/core/state'
 import { LocalContent } from '@pikku/core/services/local-content'
-import type { JWTService, Logger } from '@pikku/core/services'
+import type { Logger } from '@pikku/core/services'
 import { PikkuBunServer } from '../src/pikku-bun-server.js'
 
 const noopLogger = {
@@ -24,17 +24,7 @@ const noopLogger = {
   setLevel: () => {},
 } as unknown as Logger
 
-/**
- * Signs and verifies with a plain base64 round-trip. The point of these tests is
- * that the server checks the SAME claims the signer wrote, not that any
- * particular algorithm is used — a real JWT here would only slow them down.
- */
-const fakeJWT = {
-  encode: async (_expiry: string, payload: unknown) =>
-    Buffer.from(JSON.stringify(payload)).toString('base64url'),
-  decode: async (token: string) =>
-    JSON.parse(Buffer.from(token, 'base64url').toString()),
-} as unknown as JWTService
+const signingKey = 'test-content-signing-key-0123456789abcdef'
 
 describe('PikkuBunServer local content', () => {
   let server: PikkuBunServer
@@ -66,7 +56,7 @@ describe('PikkuBunServer local content', () => {
     }
     // The service under test on the client side: the URLs it hands out are
     // exactly what the server must answer, so they are not hand-written here.
-    content = new LocalContent(contentConfig, noopLogger, fakeJWT)
+    content = new LocalContent(contentConfig, noopLogger, signingKey)
 
     server = new PikkuBunServer(
       {
@@ -75,7 +65,7 @@ describe('PikkuBunServer local content', () => {
         content: contentConfig,
       } as any,
       noopLogger,
-      { contentSigningJWT: fakeJWT }
+      { localContent: content }
     )
     await server.init()
     await server.start()

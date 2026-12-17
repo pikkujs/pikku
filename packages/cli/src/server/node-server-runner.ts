@@ -63,7 +63,7 @@ export class NodeServerRunner implements DevServerRunner {
           pikkuWs.pikkuWebsocketHandler({ server: httpServer, wss, logger })
         }
       },
-      contentSigningJWT: options.contentSigningJWT,
+      localContent: options.localContent,
       // Read off this options object by the transport, not off `config` — so it
       // has to be forwarded here explicitly, exactly like the JWT above.
       mcpJson: options.mcpJson,

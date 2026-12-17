@@ -497,33 +497,31 @@ const shutdownHooksArg = (ctx: EntryGenerationContext): string => {
  * one `pikku dev` builds, so its `!!content` permissions can answer. An app that
  * sets `content` in its own config keeps it; otherwise the build supplies the
  * routes and the size limit, and the files live under `PIKKU_DATA_DIR`.
- * URLs are not signed yet (see the TODO in the entry). A host's `--platformServices`
- * `content` replaces it, as every host service replaces the runtime's.
+ * Resolve the key at startup, after platform services and only for the built-in
+ * store. A host supplying content owns both its storage and its HTTP routes.
  */
 const contentLines = (ctx: EntryGenerationContext): string[] => {
   const content = ctx.content!
-  const hosted = ctx.platformServices
+  const platform = ctx.platformServices
+    ? '(platformServices as any)'
+    : undefined
+  const secrets = platform
+    ? `(${platform}.secrets ?? new LocalSecretService())`
+    : 'new LocalSecretService()'
   return [
-    ...(hosted
-      ? [
-          `  // A host's own content replaces ours, so we build none and mount none.`,
-          `  const __pikkuContentConfig = (platformServices as any).content ? undefined : (config as any).content ?? {`,
-        ]
-      : [`  const __pikkuContentConfig = (config as any).content ?? {`]),
-    `    localFileUploadPath: __pikkuJoin(__pikkuRequireDataDir(), 'content'),`,
+    `  const __pikkuContentOptions = (config as any).content`,
+    `  const __pikkuContentConfig = ${platform ? `${platform}.content ? undefined : ` : ''}{`,
     `    uploadUrlPrefix: ${JSON.stringify(content.uploadUrlPrefix)},`,
     `    assetUrlPrefix: ${JSON.stringify(content.assetUrlPrefix)},`,
     ...(content.sizeLimit
       ? [`    sizeLimit: ${JSON.stringify(content.sizeLimit)},`]
       : []),
+    `    ...__pikkuContentOptions,`,
+    `    localFileUploadPath: __pikkuContentOptions?.localFileUploadPath ?? __pikkuContentOptions?.contentPath ?? __pikkuJoin(__pikkuRequireDataDir(), 'content'),`,
     `  }`,
-    `  // TODO: sign content URLs. Until a signing key is declared this is a stand-in that only encodes the claims, so the handler's expiry and path checks run but anyone can mint a signature.`,
-    `  const __pikkuContentJWT = {`,
-    `    encode: async (_expiresIn: unknown, payload: unknown) => Buffer.from(JSON.stringify(payload)).toString('base64url'),`,
-    `    decode: async (hash: string) => JSON.parse(Buffer.from(hash, 'base64url').toString()),`,
-    `  } as any`,
-    `  const __pikkuLocalContent = __pikkuContentConfig ? new LocalContent(__pikkuContentConfig, logger, __pikkuContentJWT) : undefined`,
-    `  if (__pikkuLocalContent) logger.warn('Content URLs are not signed in this build: anyone who can build a URL can read private files.')`,
+    `  const __pikkuLocalContent = __pikkuContentConfig`,
+    `    ? new LocalContent(__pikkuContentConfig, logger, (await ${secrets}.getSecret('PIKKU_CONTENT_SIGNING_KEY')).reveal())`,
+    `    : undefined`,
   ]
 }
 
@@ -681,17 +679,16 @@ export class StandaloneProviderAdapter implements ProviderAdapter {
             `import { embeddedFiles as __pikkuEmbeddedFiles } from '${STANDALONE_EMBEDDED_MANIFEST}'`,
           ]
         : []),
-      ...(ctx.db
+      ...(ctx.db || ctx.content
         ? [
             `import { dirname as __pikkuDirname, join as __pikkuJoin } from 'node:path'`,
           ]
-        : ctx.content
-          ? [
-              `import { dirname as __pikkuDirname, join as __pikkuJoin } from 'node:path'`,
-            ]
-          : []),
+        : []),
       ...(ctx.content
-        ? [`import { LocalContent } from '@pikku/core/services/local-content'`]
+        ? [
+            `import { LocalSecretService } from '@pikku/core/services'`,
+            `import { LocalContent } from '@pikku/core/services/local-content'`,
+          ]
         : []),
       ...(ctx.db ? dbImportLines(ctx.db) : []),
       ...(ctx.lifecycle ? lifecycleImportLines(ctx.lifecycle) : []),
@@ -771,7 +768,7 @@ export class StandaloneProviderAdapter implements ProviderAdapter {
             ``,
           ]
         : []),
-      `  const server = new PikkuBunServer({ ...config, port, hostname${ctx.content ? ', ...(__pikkuContentConfig ? { content: __pikkuContentConfig } : {})' : ''}${ctx.frontend ? ', staticMounts' : ''}${ctx.frontend?.ssr ? ', frontendFetch: (request: Request) => frontendServer.fetch(request)' : ''} }, logger, { ${ctx.content ? 'contentSigningJWT: __pikkuContentJWT, ' : ''}${ctx.mcpServerOption.replace(/,\s*$/, '')} })`,
+      `  const server = new PikkuBunServer({ ...config, port, hostname${ctx.content ? ', content: __pikkuContentConfig' : ''}${ctx.frontend ? ', staticMounts' : ''}${ctx.frontend?.ssr ? ', frontendFetch: (request: Request) => frontendServer.fetch(request)' : ''} }, logger, { ${ctx.content ? 'localContent: __pikkuLocalContent, ' : ''}${ctx.mcpServerOption.replace(/,\s*$/, '')} })`,
       `  await server.init()`,
       `  await singletonServices.schedulerService?.start()`,
       `  await singletonServices.triggerService?.start()`,
