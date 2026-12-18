@@ -1,3 +1,5 @@
+import type { WorkflowQueueConfig } from '@pikku/core/workflow'
+
 /**
  * Serialized types for workflow graphs
  * These are extracted by the inspector and stored as JSON
@@ -228,6 +230,8 @@ export interface SerializedWorkflowGraph {
   expose?: boolean
   /** Whether the workflow's routes require a session, when declared */
   auth?: boolean
+  /** Worker settings for this workflow's orchestrator queue. */
+  queue?: WorkflowQueueConfig
   /** Virtual user names a scenario's steps run as */
   virtualUsers?: string[]
   /** Why a scenario is held out of a default run, stated where it is declared */
