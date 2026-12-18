@@ -1,5 +1,22 @@
 # @pikku/queue-nats
 
+## 0.12.11
+
+### Patch Changes
+
+- 05597fd: `registerQueueWorkers` keeps the error of a queue that failed to register on that queue's result (`registrationError`), and `failedQueueRegistrations` lists them. `natsLifecycle.registerQueues` returns the result.
+- Updated dependencies [757c808]
+- Updated dependencies [eeb87ec]
+- Updated dependencies [c4b5307]
+- Updated dependencies [d758611]
+- Updated dependencies [13806d4]
+- Updated dependencies [92388cb]
+- Updated dependencies [c338992]
+- Updated dependencies [f3e1500]
+- Updated dependencies [05597fd]
+- Updated dependencies [cb15d73]
+  - @pikku/core@0.12.171
+
 ## 0.12.10
 
 ### Patch Changes

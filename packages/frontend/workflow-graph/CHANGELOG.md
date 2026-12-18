@@ -1,5 +1,12 @@
 # @pikku/workflow-graph
 
+## 0.12.6
+
+### Patch Changes
+
+- fbe502a: `@pikku/workflow-graph` is no longer maintained, and this release ships no code. Pikku no longer ships visual packages. Versions up to 0.12.5 keep working; pin one of them if you still render workflows with it.
+- f3e1500: Refresh third-party dependencies across the workspace. The Vite plugins now accept Vite 8, the browser service accepts Puppeteer Core 26.2.0, and React Email accepts Paraglide 3, Magic String 1 and Oxc Parser 0.163 alongside the existing peer versions.
+
 ## 0.12.5
 
 ### Patch Changes

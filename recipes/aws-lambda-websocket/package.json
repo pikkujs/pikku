@@ -15,10 +15,10 @@
     "ncu:pikku": "npx npm-check-updates -f '/@pikku/.*/'"
   },
   "dependencies": {
-    "@pikku/aws-services": "^0.12.19",
-    "@pikku/core": "^0.12.170",
-    "@pikku/kysely-postgres": "^0.12.34",
-    "@pikku/lambda": "^0.12.18",
+    "@pikku/aws-services": "^0.12.20",
+    "@pikku/core": "^0.12.171",
+    "@pikku/kysely-postgres": "^0.12.35",
+    "@pikku/lambda": "^0.12.19",
     "kysely": "^0.29.10",
     "kysely-postgres-js": "^5.1.0",
     "postgres": "^4.3.0",
