@@ -96,6 +96,9 @@ const CONSTRAINT_FIELDS = new Set<string>([
 /** The column fields that are not annotations. */
 const COLUMN_FIELDS = new Set([
   ...CONSTRAINT_FIELDS,
+  'computed',
+  'stored',
+  'check',
   'type',
   'required',
   'default',
@@ -109,6 +112,7 @@ const COLUMN_FIELDS = new Set([
 ])
 
 const TABLE_FIELDS = new Set([
+  'checks',
   'columns',
   'primaryKey',
   'unique',
@@ -390,6 +394,18 @@ export function parseDeclaration(
         problems.push(`${table} has an unknown field '${field}'`)
       }
     }
+    if (
+      declaration.declareOnly &&
+      (declaration.checks !== undefined ||
+        Object.values(declaration.columns).some(
+          (c) =>
+            isObject(c) && ('computed' in c || 'check' in c || 'stored' in c)
+        ))
+    ) {
+      problems.push(
+        `${table} is declareOnly and cannot define computed columns or checks`
+      )
+    }
     const physical: TableAnnotations[string] = {}
     for (const [column, entry] of Object.entries(declaration.columns)) {
       const badColumn = identifierProblem(`${table} column`, column)
@@ -495,6 +511,9 @@ const TABLES_MARKER = '-- pikku:tables '
 export const declaredTablesMarker = (tables: Iterable<string>): string =>
   `${TABLES_MARKER}${[...tables].join(', ')}`
 
+export const rowCheckMarker = (keys: Iterable<string>) =>
+  `-- pikku:row-checks ${JSON.stringify([...keys].sort())}`
+
 /**
  * Every table a generated migration has recorded as declared.
  *
@@ -503,14 +522,26 @@ export const declaredTablesMarker = (tables: Iterable<string>): string =>
  * hand-written table, unless a migration says otherwise, and the migrations are
  * what can say so: they are the one record that travels with the project.
  */
-export function recordedDeclaredTables(migrationsDir: string): Set<string> {
+export function recordedDeclaredTables(
+  migrationsDir: string,
+  rowChecks?: Set<string>
+): Set<string> {
   const recorded = new Set<string>()
   if (!existsSync(migrationsDir)) return recorded
-  for (const file of readdirSync(migrationsDir)) {
+  for (const file of readdirSync(migrationsDir).sort()) {
     if (!file.endsWith('.sql')) continue
     for (const line of readFileSync(join(migrationsDir, file), 'utf8').split(
       '\n'
     )) {
+      if (rowChecks && line.startsWith('-- pikku:row-checks ')) {
+        const keys: unknown = JSON.parse(
+          line.slice('-- pikku:row-checks '.length)
+        )
+        if (!Array.isArray(keys) || keys.some((k) => typeof k !== 'string'))
+          throw new Error(`Invalid row check metadata in ${file}`)
+        rowChecks.clear()
+        for (const key of keys) rowChecks.add(key)
+      }
       if (!line.startsWith(TABLES_MARKER)) continue
       for (const table of line.slice(TABLES_MARKER.length).split(',')) {
         if (table.trim()) recorded.add(table.trim())
@@ -549,6 +580,13 @@ function columnChanges(
   stamped = false
 ): string[] {
   const changes: string[] = []
+  if (
+    Boolean(desired.generated) !== Boolean(actual.generated) ||
+    desired.generationExpression !== actual.generationExpression ||
+    desired.generationStored !== actual.generationStored
+  ) {
+    changes.push('the computed expression or storage mode changed')
+  }
   if (typeOf(desired) !== typeOf(actual)) {
     changes.push(
       `type is ${actual.type} in the migrations and ${desired.type} in the declaration`
@@ -646,7 +684,11 @@ export function refuseTableChanges(
           `${table}.${name} is a new primary key on a table that already exists. That rewrites ` +
             `the table, so a person writes that migration in ${where}.`
         )
-      } else if (column.notNull && column.defaultValue === null) {
+      } else if (
+        !column.generated &&
+        column.notNull &&
+        column.defaultValue === null
+      ) {
         refusals.push(
           `${table}.${name} is new and NOT NULL with no default, so there is no value for the rows ` +
             `${table} already has. Give it a default in ${declaredIn}, or make it nullable.`

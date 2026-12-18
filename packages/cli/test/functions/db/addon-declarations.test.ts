@@ -1,3 +1,4 @@
+import { defineTables } from '@pikku/core/db'
 import { test, describe, beforeEach, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
 import {
@@ -98,6 +99,26 @@ describe('publishing an addon declaration', () => {
     )
     assert.deepEqual(tables, ['labelsItem'])
     assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), LABELS)
+  })
+
+  test('expressions survive addon JSON', async () => {
+    const tables = defineTables({
+      labelsItem: {
+        columns: {
+          price: {
+            type: 'integer',
+            check: (r, op) => op.greaterThan(r.price, 0),
+          },
+          total: {
+            type: 'integer',
+            computed: (r, op) => op.multiply(r.price, 2),
+          },
+        },
+      },
+    })
+    writeTables(root, `export const tables = ${JSON.stringify(tables)}`)
+    const { file } = await writeAddonDeclaration(root, join(root, 'out'))
+    assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), tables)
   })
 
   test('an addon with no tables still publishes, so the file always ships', async () => {

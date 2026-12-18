@@ -39,6 +39,16 @@ cookies included, wherever it names. The generated `rpc.gen.ts` does derive it
 from the request, so a binary reachable by untrusted clients needs a proxy in
 front that pins `Host`.
 
+A deferred boundary can stay quiet longer than Bun's default idle timeout.
+After reading the request body, the Bun server gives the renderer
+`frontendIdleTimeout` seconds of idle time. This defaults to the configured
+`idleTimeout` or 120 seconds. Bun retains the timeout on a reused connection,
+so the server restores the usual timeout when the response finishes.
+
+`verifiers/deploy-standalone-ssr` builds a TanStack Start app and exercises
+the compiled binary with its build directories moved away. It checks delayed
+streaming, server functions, cookies and hydration in Chromium.
+
 **What this rules out:** SSR under `pikku serve`, `pikku dev` or the node
 server, a framework whose server is not a `fetch(request)` default export, and an
 ssr frontend's own routes under `/api`.

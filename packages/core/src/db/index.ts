@@ -1,11 +1,16 @@
+import type { RowExpression, RowCheck } from './expressions.js'
+export {
+  defineTables,
+  type RowExpression,
+  type RowCheck,
+} from './expressions.js'
+
 /**
- * The plain declaration of an app's tables: data, not code.
+ * An app's table declarations.
  *
  * Nothing here knows about a database engine. A declaration says what a column
  * holds and how it relates to others; turning that into DDL for sqlite,
- * postgres or MySQL is the compiler's job (`compileTables` in `@pikku/kysely`),
- * so the same object can be serialised for the console or an agent, and read
- * back without running anything.
+ * postgres or MySQL is the compiler's job (`compileTables` in `@pikku/kysely`).
  *
  * Tables and columns are named the way queries name them (camelCase); the
  * compiler turns them into physical snake_case names. Raw SQL fragments — a
@@ -152,6 +157,12 @@ export type ColumnOnUpdate =
 export interface ColumnFields extends ColumnAnnotation, ColumnConstraints {
   /** `not null`. Primary key columns are required whether or not this says so. */
   required?: boolean
+  /** A read-only expression, or true when a migration supplies the formula. */
+  computed?: RowExpression | true
+  /** Defaults to virtual on SQLite and stored on PostgreSQL and MySQL. */
+  stored?: boolean
+  /** A database CHECK predicate on PostgreSQL and MySQL. */
+  check?: RowCheck
   default?: ColumnDefault
   /** Set when an `UPDATE` leaves the column alone. */
   onUpdate?: ColumnOnUpdate
@@ -182,7 +193,20 @@ export interface ColumnFields extends ColumnAnnotation, ColumnConstraints {
  * in which case it inherits the type of the column it points at.
  */
 export type ColumnDeclaration = ColumnFields &
-  ({ type: ColumnType } | { type?: ColumnType; references: string })
+  (
+    | (({ type: ColumnType } | { type?: ColumnType; references: string }) & {
+        computed?: never
+        stored?: never
+      })
+    | {
+        type: ColumnType
+        computed: RowExpression | true
+        default?: never
+        references?: never
+        onUpdate?: never
+        primaryKey?: never
+      }
+  )
 
 /**
  * One column of a `declareOnly` table. The type is read from the column the
@@ -221,6 +245,8 @@ export interface NamedConstraint {
 
 /** The parts of a table declaration that do not depend on who creates it. */
 interface TableFields {
+  /** Named row predicates enforced by PostgreSQL and MySQL. */
+  checks?: Record<string, RowCheck>
   /**
    * A composite primary key, instead of `primaryKey` on a column. Named
    * `<table>_pk` unless given a name.
@@ -267,12 +293,3 @@ export type TableDeclaration =
 
 /** An app's tables, keyed by table name. */
 export type TablesDeclaration = Record<string, TableDeclaration>
-
-/**
- * Declare an app's tables. Returns the declaration unchanged; it exists so the
- * object is checked against the vocabulary where it is written.
- *
- * @example snippet: tablesDeclaration
- */
-export const defineTables = <const T extends TablesDeclaration>(tables: T): T =>
-  tables

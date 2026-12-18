@@ -514,6 +514,7 @@ class Emitter {
     addConfig('tags', graph.tags)
     addConfig('expose', graph.expose)
     addConfig('auth', graph.auth)
+    addConfig('queue', graph.queue)
     addConfig('skip', graph.skip)
 
     const out: string[] = []

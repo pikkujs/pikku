@@ -110,35 +110,46 @@ try {
       prefix: string
       files: number
       publicFiles: number
+      size: number
+      lastModified: string
     }[]
-    files: { name: string; key: string; visibility: string }[]
+    files: {
+      name: string
+      key: string
+      visibility: string
+      size: number
+      lastModified: string
+      contentType?: string
+    }[]
   }
   const top = await invoke<Folder>(
     'contentListFolder',
     { bucket: 'files' },
     reader
   )
-  assert.deepEqual(top.folders, [
-    { name: 'reports', prefix: 'reports/', files: 2, publicFiles: 1 },
-  ])
+  assert.equal(top.folders.length, 1)
+  const { lastModified, ...reports } = top.folders[0]!
+  assert.deepStrictEqual(reports, {
+    name: 'reports',
+    prefix: 'reports/',
+    files: 2,
+    publicFiles: 1,
+    size: 12,
+  })
+  assert.ok(Number.isFinite(Date.parse(lastModified)), 'folder last change')
   assert.deepEqual(
     top.files.map((file) => `${file.visibility}:${file.key}`),
     ['public:logo.png', 'private:welcome.txt']
   )
   console.log('✓ contentListFolder lists one level across both sides')
 
-  const logo = top.files.find((file) => file.key === 'logo.png') as
-    | { size?: number; lastModified?: string; contentType?: string }
-    | undefined
+  const logo = top.files.find((file) => file.key === 'logo.png')
   assert.equal(logo?.size, 6, 'file size comes from the store')
   assert.ok(
     logo?.lastModified && !Number.isNaN(Date.parse(logo.lastModified)),
     'lastModified is an ISO date'
   )
   assert.equal(logo?.contentType, 'image/png')
-  const reports = top.folders[0] as { size?: number; lastModified?: string }
-  assert.equal(reports.size, 12, 'a folder totals the files below it')
-  assert.ok(reports.lastModified, 'a folder carries its latest change')
   console.log('✓ contentListFolder reports size, last change and type')
 
   await assert.rejects(

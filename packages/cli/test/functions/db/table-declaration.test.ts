@@ -116,6 +116,58 @@ afterEach(() => {
 })
 
 describe('declared tables on sqlite', () => {
+  test('a rename updates the generated expression but still detects formula drift', async () => {
+    const resolved = sqliteProject()
+    const source = (name: string, multiplier: number) => `item: {columns:{
+      ${name}:{type:'integer', ${name === 'qty' ? '' : "renamedFrom:'qty'"}},
+      amount:{type:'integer', computed:{kind:'multiply',left:{kind:'column',name:'${name}'},right:${multiplier}}}
+    }}`
+    declare(source('qty', 2))
+    await generate(resolved)
+    declare(source('quantity', 3))
+    assert.match(
+      (await generate(resolved)).refusals.join(' '),
+      /computed expression/
+    )
+    declare(source('quantity', 2))
+    const result = await generate(resolved)
+    assert.deepEqual(result.refusals, [])
+    assert.equal(result.written.length, 1)
+    assert.match(readFileSync(result.written[0]!.file, 'utf8'), /RENAME COLUMN/)
+    assert.deepEqual((await generate(resolved)).refusals, [])
+  })
+
+  test('computed: true requires a matching generated column in migrations', async () => {
+    const resolved = sqliteProject()
+    declare(
+      "item: {columns:{price:{type:'integer'}, total:{type:'integer',computed:true}}}"
+    )
+    assert.match(
+      (await generate(resolved)).refusals.join(' '),
+      /item.total.*no migration creates it/
+    )
+    handWritten('sqlite', 'CREATE TABLE item (price integer, total integer);')
+    assert.match(
+      (await generate(resolved)).refusals.join(' '),
+      /item.total.*writable/
+    )
+    handWritten(
+      'sqlite',
+      'CREATE TABLE item (price integer, total text generated always as (abs(price)) virtual);'
+    )
+    assert.match(
+      (await generate(resolved)).refusals.join(' '),
+      /item.total.*type is/i
+    )
+    handWritten(
+      'sqlite',
+      'CREATE TABLE item (price integer, total integer generated always as (abs(price)) virtual);'
+    )
+    const result = await generate(resolved)
+    assert.deepEqual(result.refusals, [])
+    assert.deepEqual(result.written, [])
+  })
+
   test('a project with no declaration generates nothing for it', async () => {
     handWritten('sqlite', 'CREATE TABLE todo (id INTEGER PRIMARY KEY);')
     const { written, refusals, upToDate } = await generate(sqliteProject())
@@ -794,6 +846,91 @@ describe('destructive changes on postgres', () => {
 })
 
 describe('declared tables on postgres', () => {
+  test('a handwritten check with a generated-looking suffix stays in place', async () => {
+    const resolved = postgresProject()
+    handWritten(
+      'postgres',
+      'CREATE TABLE item (qty integer, CONSTRAINT item_qty_abcdef01_rule_check CHECK(qty>0));'
+    )
+    declare("item: {columns:{qty:{type:'integer'}}}")
+    const result = await generate(resolved)
+    assert.deepEqual(result.refusals, [])
+    assert.deepEqual(result.written, [])
+  })
+
+  test('a check on a new column is probed only after that column exists', async () => {
+    const resolved = postgresProject()
+    declare(item())
+    await generate(resolved)
+    declare(
+      item(
+        `qty: { type: 'integer', default: 1, check: {kind:'greaterThan',left:{kind:'column',name:'qty'},right:0} }`
+      )
+    )
+    const { written, refusals } = await generate(resolved)
+    assert.deepEqual(refusals, [])
+    assert.equal(written.length, 3)
+    const [add, check, validate] = written.map((w) =>
+      readFileSync(w.file, 'utf8')
+    )
+    assert.match(add!, /ADD COLUMN "qty"/)
+    assert.equal(probesIn(add!).length, 0)
+    assert.match(check!, /NOT VALID/)
+    assert.doesNotMatch(check!, /VALIDATE CONSTRAINT/)
+    assert.match(validate!, /VALIDATE CONSTRAINT/)
+    declare(item("qty: { type:'integer', default:1 }"))
+    const removed = await generate(resolved)
+    assert.deepEqual(removed.refusals, [])
+    assert.match(
+      readFileSync(removed.written[0]!.file, 'utf8'),
+      /DROP CONSTRAINT .*custom_check/
+    )
+
+    assert.match(probesIn(check!)[0]!.sql, /"qty" > 0/)
+  })
+
+  test('custom checks and computed columns survive migration replay', async () => {
+    const resolved = postgresProject()
+    const source = (stored: boolean) =>
+      item(
+        `price: {type: 'integer', check: {kind:'greaterThan',left:{kind:'column',name:'price'},right:0}},
+       qty: {type: 'integer'},
+       total: {type: 'integer', stored: ${stored}, computed: {kind:'multiply',left:{kind:'column',name:'price'},right:{kind:'column',name:'qty'}}}`,
+        `checks: { fits: {kind:'atMost',left:{kind:'column',name:'qty'},right:{kind:'column',name:'price'}} }`
+      )
+    declare(source(true))
+    const initial = await generate(resolved)
+    assert.deepEqual(initial.refusals, [])
+    const ddl = readFileSync(initial.written[0]!.file, 'utf8')
+    assert.match(ddl, /generated always as .* stored/i)
+    assert.match(ddl, /_rule_check/)
+    assert.match(ddl, /_custom_check/)
+    const again = await generate(resolved)
+    assert.deepEqual(again.refusals, [])
+    assert.deepEqual(again.written, [])
+    declare(source(false))
+    assert.match(
+      (await generate(resolved)).refusals.join(' '),
+      /storage mode changed/
+    )
+  })
+
+  test('declareOnly tables cannot silently discard expression callbacks', () => {
+    assert.throws(
+      () =>
+        parseDeclaration(
+          {
+            item: {
+              declareOnly: true,
+              columns: { qty: { check: () => true } },
+            },
+          },
+          TABLES_FILE
+        ),
+      /declareOnly/
+    )
+  })
+
   test('writes, adds a column and drops it once approved', async () => {
     declare(ITEM)
     const resolved = postgresProject()
@@ -1255,6 +1392,26 @@ describe('database context', () => {
     assert.equal(context.tables.exists, false)
     assert.deepEqual(context.tables.declared, [])
   })
+})
+
+test('virtual columns require PostgreSQL 18 on the target even with a newer scratch server', async () => {
+  declare(
+    item(`qty: { type: 'integer' },
+  total: { type: 'integer', stored: false, computed: { kind: 'multiply', left: { kind: 'column', name: 'qty' }, right: 2 } },`)
+  )
+  const resolved = resolveDb(
+    { postgresUrl: 'postgres://localhost/none' },
+    root,
+    join(root, '.pikku')
+  )!
+  const plan = await planDeclaredTables(
+    resolved,
+    await loadTableDeclaration(root, join(root, '.pikku')),
+    [],
+    { serverVersion: async () => '170000' }
+  )
+  assert.deepEqual(plan!.bodies, [])
+  assert.match(plan!.refusals[0]!, /PostgreSQL 18/)
 })
 
 describe('a MySQL-protocol server that cannot take a CHECK', () => {

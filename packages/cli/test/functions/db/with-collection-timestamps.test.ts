@@ -261,3 +261,15 @@ describe('withCollectionTimestamps on a reused date column', () => {
     )
   })
 })
+
+test('collection handlers cannot write computed system timestamps', () => {
+  for (const key of ['createdAt', 'updated_at']) {
+    const tables = defineTables({
+      item: { columns: { [key]: { type: 'timestamp', computed: true } } },
+    })
+    assert.throws(
+      () => withCollectionTimestamps(tables, ['item']),
+      /cannot be computed/
+    )
+  }
+})

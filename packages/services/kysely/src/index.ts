@@ -121,3 +121,9 @@ export type {
   VirtualUserScheduleStore,
   VirtualUserScheduleRecord,
 } from '@pikku/core/virtual-user'
+
+export {
+  mysqlCheckSupport,
+  MYSQL_MIN_CHECK_VERSION,
+  postgresVirtualColumnProblem,
+} from './schema/server-capabilities.js'

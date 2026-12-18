@@ -223,8 +223,7 @@ function columnTypeExpression(
     col.pk &&
     (typeFamilyOf(col.type) === 'integer' ||
       typeFamilyOf(col.type) === 'bigint')
-  const isOptionalInsert =
-    col.defaultValue !== null || isAutoInt || Boolean(col.generated)
+  const isOptionalInsert = col.defaultValue !== null || isAutoInt
 
   // A declared `form` supersedes both branches below, because it constrains the
   // side neither of them touches: what may be WRITTEN. The caller only reaches
@@ -272,7 +271,7 @@ function columnTypeExpression(
     }
     const base = selectBase(annotation, col, dialect)
     if (isAutoInt) return `Generated<${base}>`
-    if (col.defaultValue !== null || col.generated)
+    if (col.defaultValue !== null)
       return `Generated<${base}${nullable ? ' | null' : ''}>`
     return nullable ? `${base} | null` : base
   }
@@ -566,16 +565,16 @@ function emitInterface(
         })
       }
 
+      const serverSet = ann?.input === false || col.generated === true
       const type = columnTypeExpression(
         col,
         typeAnn,
         classification,
         dialect,
         form,
-        ann?.input === false
+        serverSet
       )
-      if (ann?.input === false)
-        (serverSetHints[ifaceName] ??= []).push(fieldName)
+      if (serverSet) (serverSetHints[ifaceName] ??= []).push(fieldName)
       const safeName = /^[a-zA-Z_][a-zA-Z0-9_]*$/.test(fieldName)
         ? fieldName
         : JSON.stringify(fieldName)

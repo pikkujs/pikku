@@ -252,6 +252,61 @@ const columnNamed = (
   return columns.find((column) => asciiLower(column) === lower)
 }
 
+/** Read SQLite generated expressions from the CREATE statement stored in sqlite_schema. */
+export function sqliteGeneratedExpressions(ddl: string): Map<string, string> {
+  const result = new Map<string, string>()
+  const sql = stripSqlComments(ddl)
+  const open = sql.indexOf('(')
+  const body = open < 0 ? undefined : parenthesised(sql, open)
+  if (!body) return result
+  for (const part of splitTopLevel(body.inside)) {
+    const definition = part.trim()
+    const first = /^("(?:[^"]|"")+"|`[^`]+`|\[[^\]]+\]|\w+)/.exec(definition)
+    if (!first) continue
+    for (let i = first[0].length; i < definition.length; i++) {
+      const c = definition[i]!
+      if (c === "'" || c === '"' || c === '`') {
+        i = closingQuote(definition, i) - 1
+      } else if (c === '(') {
+        const end = closingParen(definition, i)
+        if (end < 0) break
+        i = end
+      } else if (c === 'a' || c === 'A') {
+        const header = /^as\s*\(/i.exec(definition.slice(i))
+        if (!header || /\w/.test(definition[i - 1]!)) continue
+        const expression = parenthesised(definition, i + header[0].length - 1)
+        if (expression)
+          result.set(unquoteIdentifier(first[0]), expression.inside.trim())
+        break
+      }
+    }
+  }
+  return result
+}
+
+/** Rename SQL identifiers without changing string literals, function names or substrings. */
+export function renameExpressionColumns(
+  expression: string,
+  names: ReadonlyMap<string, string>
+): string {
+  return expression.replace(
+    /'(?:[^']|'')*'|"(?:[^"]|"")*"|`(?:[^`]|``)*`|\[[^\]]+\]|[a-zA-Z_][a-zA-Z_0-9$]*/g,
+    (token: string, offset: number) => {
+      if (
+        token.startsWith("'") ||
+        /^\s*\(/.test(expression.slice(offset + token.length))
+      )
+        return token
+      const name = unquoteIdentifier(token)
+      const replacement = names.get(name)
+      if (replacement === undefined) return token
+      return name === token
+        ? replacement
+        : token[0] + replacement + token.at(-1)
+    }
+  )
+}
+
 /**
  * The `CHECK` constraints on each column of a SQLite `CREATE TABLE`, read from
  * the statement SQLite stores verbatim.

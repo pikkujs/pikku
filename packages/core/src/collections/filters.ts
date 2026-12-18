@@ -1,8 +1,8 @@
 /**
  * What a list request may do, apart from any database: the filter operators, a
  * filter checked and normalised into conditions, the defaults a collection's
- * list gets, and the page a request asks for. The SQL for these is in `./sql.js`,
- * so that importing the collections entry never loads Kysely.
+ * list gets, and the page a request asks for. SQL translation lives in
+ * `@pikku/kysely/collections`.
  *
  * The errors thrown here are core's own. The `#pikku/error` leaf of a project
  * re-exports `@pikku/core/errors` as it is, so they are the project's classes.

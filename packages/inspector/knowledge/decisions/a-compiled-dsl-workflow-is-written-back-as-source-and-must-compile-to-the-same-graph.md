@@ -77,6 +77,10 @@ because: The compiler is the only place a workflow's meaning is decided, so
 
 ## What a comparison leaves out
 
+The workflow's own `queue` config must survive the round trip. Dropping
+`queue: { batchSize: 2 }` changes how many runs the orchestrator can advance
+at once. A queue trigger in `wires` is declared separately.
+
 `verifiers/workflow-roundtrip` reports two levels. Identical means the whole
 graph, hashes included, is equal. Identical but for source text means equal
 once these are dropped, each of which is source text or a hash of it:

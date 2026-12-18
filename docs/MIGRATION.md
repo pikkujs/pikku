@@ -1148,6 +1148,15 @@ pikkuUserFlow|FABRIC_|pikkuFabric|pikku (fabric|persona|userflow|tests|console)\
 
 ## `@pikku/core`
 
+### Collection SQL helpers moved to `@pikku/kysely/collections`
+
+Apps using SQL collections need `@pikku/kysely` as a direct dependency.
+Upgrade it together with `@pikku/core` and `@pikku/cli`, then run `pikku all`
+to regenerate `collection-runtime.gen.ts`. If you import `collectionSort`,
+`collectionWhere` or the `CollectionDatabase` type directly, change the import from `@pikku/core/collections/sql`
+to `@pikku/kysely/collections`. Database-independent filter and page helpers
+remain available from `@pikku/core/collections`.
+
 ### `TelemetryStore` has three more required methods
 
 (core, patch release) An implementation of `TelemetryStore` must now provide `functionMetrics(scope, q)`, `wireTypes(scope, q)` and `wireRuns(scope, q)`. Their signatures and the ordering, limits and tenant rules are in `@pikku/core/telemetry-store` and proved by `conformance()` from `@pikku/core/telemetry-store/testing`. `trace` takes an optional second argument, `{ tenant }`. A store that has no span tree can return `[]` from the three methods; run `conformance(store, { spans: false })` to see what it must still answer. Find affected code with `grep -rn "implements TelemetryStore"`.

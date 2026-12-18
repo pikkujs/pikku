@@ -1,5 +1,22 @@
 # @pikku/inspector-rs
 
+## 0.12.5
+
+### Patch Changes
+
+- d758611: A harness workflow can run as a step of another workflow, and `pikkuWorkflowFunc({ queue: { batchSize } })` sets the worker config of that workflow's orchestrator queue
+- ca1c168: Fix a function whose output is inferred from a returned object literal that holds a named type (`return { events: [{ data: event }] }` with `event: StripeEvent`): the type was never imported into the schema program, so the schema failed with PKU456 "unknown node <nil>" and PKU463. The references of an inferred output now include named types reached through object literals, and a type that contains itself (`type Tree = { children: Tree[] }`) no longer overflows the stack while they are collected. The Rust inspector also stops printing a `thread 'main' panicked` banner for a caught schema error, and reports any other panic inside the schema generator as a PKU456 diagnostic instead of aborting.
+- c338992: Preserve session state and start trigger subscriptions in local development. Give gateway handlers and webhook receivers separate spans, report waiting workflows without false errors, and use registered scorer keys for sampled agent evaluations. Report workflow names, run IDs and step IDs from the start of each step span. Record trigger subscription names and the virtual user session flag in telemetry. Apply outbound channel middleware to local WebSocket replies returned by handlers as well as messages sent explicitly. Restore the input and output contracts for remote channel capabilities in the Go and Rust inspectors.
+
+  Trace remote addon calls and reverse channel operations as client spans, retaining the registered addon namespace across protocols. Include remote functions in generated addon metadata and export the attention read and refresh helpers from the generated attention module.
+
+- f3e1500: Refresh third-party dependencies across the workspace. The Vite plugins now accept Vite 8, the browser service accepts Puppeteer Core 26.2.0, and React Email accepts Paraglide 3, Magic String 1 and Oxc Parser 0.163 alongside the existing peer versions.
+- ca1c168: Stop rejecting or dropping valid function contracts in the schema generator. A function returning a ternary of two object literals with different keys (`cond ? { ok: true, n } : { ok: false, reason }`) no longer fails with a false PKU492: TypeScript types the missing key of each branch as `key?: undefined`, which is a property that must be absent, not a type the generator lost. A top-level output or input of `Named[]` is no longer silently left without a schema when the type is called `Name`, `In`, `Out` or `Key` (the custom-types file skipped any type naming one of those inside brackets, to hide undeclared generics; a declared type of that name now counts). An enum member (`Color.Red`) or `keyof User` used as a member type now imports its enum or type into the schema program instead of failing with PKU456. A mapped type with `as` key remapping (``[K in keyof T as `get${Capitalize<K & string>}`]: T[K]``) now expands, because `"id" & string` is the literal `"id"` rather than `string`. Only @pikku/inspector's custom-types fix applies to the TypeScript inspector; the rest is in the Go and Rust inspectors.
+- Updated dependencies [573a1e3]
+- Updated dependencies [f3e1500]
+- Updated dependencies [ca1c168]
+  - @pikku/inspector@0.12.131
+
 ## 0.12.4
 
 ### Patch Changes
