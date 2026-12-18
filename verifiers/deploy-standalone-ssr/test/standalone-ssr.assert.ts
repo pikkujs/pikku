@@ -649,7 +649,14 @@ describe('a browser on the binary', { timeout: 90_000 }, () => {
       await waitForText('fallback', 'waiting for report')
       await waitForText('report', REPORT)
 
-      await page.getByTestId('to-moved').click()
+      // The redirect can show cached /chunked data while its loader refetches.
+      // Let that response finish before the next test replaces the document.
+      const [reload] = await Promise.all([
+        page.waitForResponse('**/_serverFn/**'),
+        page.getByTestId('to-moved').click(),
+      ])
+      assert.equal(reload.ok(), true)
+      assert.equal(await reload.finished(), null)
       await waitForText('lazy-server', 'loaded by dynamic import')
       assert.equal(new URL(page.url()).pathname, '/chunked')
 
