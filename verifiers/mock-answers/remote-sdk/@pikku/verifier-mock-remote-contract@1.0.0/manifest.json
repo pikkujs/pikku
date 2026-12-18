@@ -1,0 +1,6 @@
+{
+  "name": "@pikku/verifier-mock-remote-contract",
+  "version": "1.0.0",
+  "pikkuCore": "*",
+  "contractHash": "ecfca203deaa3210940e2663d98d7c5cce722d2e448bd540f7fdec458b2ef650"
+}
