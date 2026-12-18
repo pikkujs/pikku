@@ -26,3 +26,14 @@ describe('assertKnownConfigKeys: a workflows block', () => {
     )
   })
 })
+
+describe('assertKnownConfigKeys: addonVariableGrants', () => {
+  test('is accepted at the top level', () => {
+    assert.doesNotThrow(() =>
+      assertKnownConfigKeys(
+        { addonVariableGrants: ['PLATFORM_STAGE_ID'] },
+        'pikku.config.json'
+      )
+    )
+  })
+})

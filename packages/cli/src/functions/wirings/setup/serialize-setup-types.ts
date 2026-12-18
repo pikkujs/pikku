@@ -20,8 +20,18 @@ export const serializeSetupTypes = (
   {
     addon = false,
     schemaService,
-  }: { addon?: boolean; schemaService?: DefaultSchemaService } = {}
+    addonVariableGrants = [],
+  }: {
+    addon?: boolean
+    schemaService?: DefaultSchemaService
+    /** `addonVariableGrants` from pikku.config.json: registered on the app's state, never an addon's. */
+    addonVariableGrants?: string[]
+  } = {}
 ) => {
+  const addonVariableGrantsLine =
+    !addon && addonVariableGrants.length > 0
+      ? `\n// addonVariableGrants in pikku.config.json: variables every addon instance may read\n__pikkuState(null, 'package', 'addonVariableGrants', ${JSON.stringify(addonVariableGrants)})\n`
+      : ''
   return `/**
  * Config and service factory definitions, declared once per application
  */
@@ -32,7 +42,7 @@ import type { CoreServiceDefaults } from '@pikku/core/internal/platform-services
 ${schemaService ? `import { ${schemaService.name} as __DefaultSchemaService } from '${schemaService.from}'\n` : ''}import { CreateWireServices${addon ? '' : ', ServerLifecycle'} } from '@pikku/core/types'
 import type { SingletonServices } from '${functionTypesImportPath}'
 ${configTypeImport}
-${requiredServicesTypeImport}
+${requiredServicesTypeImport}${addonVariableGrantsLine}
 /**
  * This project's own config — whatever \`createConfig\` returns. Every singleton
  * service is built from it.

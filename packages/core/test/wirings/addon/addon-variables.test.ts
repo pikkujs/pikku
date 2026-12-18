@@ -147,3 +147,105 @@ describe('addon variables are scoped to what the addon declared', () => {
     assert.equal(await all.variablesSeenByAddon.get('HOST_SECRET'), 'hunter2')
   })
 })
+
+describe('project-wide addonVariableGrants', () => {
+  beforeEach(() => {
+    resetPikkuState()
+    pikkuState(ADDON_PACKAGE, 'package', 'factories', {
+      createSingletonServices: (async (_config: unknown, parent: any) => ({
+        ...parent,
+        variablesSeenByAddon: parent.variables,
+      })) as never,
+    })
+    pikkuState(ADDON_PACKAGE, 'package', 'declaredVariables', ['ADDON_URL'])
+    pikkuState(null, 'package', 'addonVariableGrants', ['PLATFORM_STAGE_ID'])
+  })
+
+  const createPlatformVariables = (): VariablesService => {
+    const variables = createVariables()
+    void variables.set('PLATFORM_STAGE_ID', 'stage-1')
+    return variables
+  }
+
+  const resolve = async (namespace: string) =>
+    (
+      (await getOrCreatePackageSingletonServices(
+        ADDON_PACKAGE,
+        {
+          config: {},
+          variables: createPlatformVariables(),
+        } as CoreSingletonServices,
+        addonInstanceForNamespace(namespace, ADDON_PACKAGE)
+      )) as any
+    ).variablesSeenByAddon as VariablesService
+
+  test('a project grant is readable inside an addon wired without grants', async () => {
+    wireAddon({ name: 'example', package: ADDON_PACKAGE })
+    const variables = await resolve('example')
+
+    assert.equal(await variables.get('PLATFORM_STAGE_ID'), 'stage-1')
+    assert.equal(await variables.has('PLATFORM_STAGE_ID'), true)
+    assert.deepEqual(await variables.getAll(), {
+      ADDON_URL: 'https://addon',
+      PLATFORM_STAGE_ID: 'stage-1',
+    })
+  })
+
+  test('a variable neither declared nor granted is still refused', async () => {
+    wireAddon({ name: 'example', package: ADDON_PACKAGE })
+    const variables = await resolve('example')
+
+    assert.throws(() => variables.get('HOST_SECRET'), /Access denied/)
+  })
+
+  test('writes to a project-granted variable are still refused', async () => {
+    wireAddon({ name: 'example', package: ADDON_PACKAGE })
+    const variables = await resolve('example')
+
+    assert.throws(() => variables.set('PLATFORM_STAGE_ID', 'x'), /not allowed/)
+  })
+
+  test('a per-wireAddon grant still works beside the project grant', async () => {
+    wireAddon({
+      name: 'example',
+      package: ADDON_PACKAGE,
+      variableGrants: ['HOST_SECRET'],
+    })
+    const variables = await resolve('example')
+
+    assert.equal(await variables.get('HOST_SECRET'), 'hunter2')
+    assert.equal(await variables.get('PLATFORM_STAGE_ID'), 'stage-1')
+  })
+
+  test('every instance gets the project grant, including one resolved with no instance', async () => {
+    wireAddon({ name: 'first', package: ADDON_PACKAGE })
+    wireAddon({ name: 'second', package: ADDON_PACKAGE })
+
+    assert.equal(
+      await (await resolve('first')).get('PLATFORM_STAGE_ID'),
+      'stage-1'
+    )
+    assert.equal(
+      await (await resolve('second')).get('PLATFORM_STAGE_ID'),
+      'stage-1'
+    )
+
+    resetPikkuState()
+    pikkuState(ADDON_PACKAGE, 'package', 'declaredVariables', ['ADDON_URL'])
+    pikkuState(null, 'package', 'addonVariableGrants', ['PLATFORM_STAGE_ID'])
+    const bare = (await getOrCreatePackageSingletonServices(ADDON_PACKAGE, {
+      config: {},
+      variables: createPlatformVariables(),
+    } as CoreSingletonServices)) as CoreSingletonServices
+    assert.equal(await bare.variables!.get('PLATFORM_STAGE_ID'), 'stage-1')
+    assert.throws(() => bare.variables!.get('HOST_SECRET'), /Access denied/)
+  })
+
+  test('without a project grant the platform variable is refused, as before', async () => {
+    pikkuState(null, 'package', 'addonVariableGrants', null)
+    wireAddon({ name: 'example', package: ADDON_PACKAGE })
+    const variables = await resolve('example')
+
+    assert.throws(() => variables.get('PLATFORM_STAGE_ID'), /Access denied/)
+  })
+})
