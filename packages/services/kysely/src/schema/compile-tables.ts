@@ -8,6 +8,7 @@ import {
 } from 'kysely'
 import { compileRowExpression } from './computed.js'
 import type {
+  RowExpression,
   ColumnOnUpdate,
   ColumnType,
   DbEngine,
@@ -574,7 +575,12 @@ const validate = (tables: TablesDeclaration): void => {
               `'${here}' is computed, so it cannot have '${key}'.`
             )
         }
-        validateRule(declaration, here, column.computed, true)
+        if (column.computed === true) {
+          if (column.stored !== undefined)
+            throw new Error(
+              `'${here}' is computed by a migration. Set storage in the migration.`
+            )
+        } else validateRule(declaration, here, column.computed, true)
       }
       if (column.check !== undefined)
         validateRule(declaration, here, column.check)
@@ -635,14 +641,10 @@ function validateRule(
   rule: unknown,
   computed = false
 ) {
-  if (table.declareOnly || typeof rule !== 'function') {
-    throw new Error(
-      `'${here}' needs an expression callback on a managed table.`
-    )
+  if (table.declareOnly || !rule || typeof rule !== 'object') {
+    throw new Error(`'${here}' needs a row expression on a managed table.`)
   }
-  const { columns } = compileRowExpression(
-    rule as NonNullable<DeclareOnlyColumnDeclaration['computed']>
-  )
+  const { columns } = compileRowExpression(rule as RowExpression)
   if (!columns.length)
     throw new Error(`A rule at '${here}' must reference a column.`)
   for (const used of columns) {
@@ -715,6 +717,8 @@ const createTable = (
         if (column.primaryKey) col = col.primaryKey()
         if (column.required) col = col.notNull()
         const { computed } = column
+        if (computed === true)
+          throw new Error(`'${table}.${name}' must be created by a migration.`)
         if (computed) {
           col = col.generatedAlwaysAs(compileRowExpression(computed).expression)
           if (isStored(column, engine)) col = col.stored()

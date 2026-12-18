@@ -136,8 +136,10 @@ compile. Only `false` is accepted.
 
 ### Computed columns and row checks
 
-Use a Kysely expression to derive a value from the current row. A string on
-the right of an operator is a literal. Use `eb.ref` for another column.
+For simple expressions, `defineTables` infers column names and types from
+the same declaration, including on a new table. The first argument gives
+you the columns. The second provides arithmetic, comparisons, membership
+and boolean operations.
 
 ```ts
 import { defineTables } from '#pikku/db'
@@ -146,24 +148,29 @@ export const tables = defineTables({
   orderLine: {
     columns: {
       unitPrice: { type: 'integer', required: true },
-      quantity: { type: 'integer', required: true, check: (eb) => eb('quantity', '>', 0) },
+      quantity: {
+        type: 'integer',
+        required: true,
+        check: (row, op) => op.greaterThan(row.quantity, 0),
+      },
       total: {
         type: 'integer',
-        computed: (eb) => eb('unitPrice', '*', eb.ref('quantity')),
+        computed: (row, op) => op.multiply(row.unitPrice, row.quantity),
       },
     },
-    checks: { affordable: (eb) => eb('total', '<=', 10000) },
+    checks: { affordable: (row, op) => op.atMost(row.total, 10000) },
   },
 })
 ```
 
-The database computes `total` for existing rows and after writes. Generated
-Kysely types and Zod write schemas exclude it from inserts and updates.
+TypeScript checks references, operands and the result type. A check must
+produce a boolean expression. The callbacks run once to build plain data
+that can also travel in an add-on's JSON declaration. The database computes
+the value for existing rows and after writes. Generated Kysely types and Zod
+write schemas exclude the result from inserts and updates.
+
 A computed column needs a type and can only depend on ordinary columns.
 It cannot have a default, an update action, a reference or a primary key.
-Use `defineTablesFor<DB>()` from `@pikku/kysely` in place of `defineTables`
-to check references against already generated database types.
-
 PostgreSQL and MySQL store computed values by default. Set `stored: false`
 to compute on read where supported (PostgreSQL 18+ or MySQL). SQLite
 uses virtual columns and refuses `stored: true`. Changing an existing
@@ -172,8 +179,26 @@ formula or storage mode requires a hand-written migration.
 Column `check` and named table `checks` run in PostgreSQL and MySQL.
 The CLI generates migrations when predicates change. For SQLite omit both
 fields, since SQLite cannot add these checks to an existing table.
-Declare callbacks only on managed app tables. Add-on exports use JSON
-and cannot carry callbacks.
+
+#### When a migration owns the formula
+
+For a complex expression, write the generated column in a migration and
+declare only its type and `computed: true` in the app. For example, a
+PostgreSQL migration can add a rounded total to an existing table.
+
+```sql
+ALTER TABLE order_line ADD COLUMN rounded_total integer
+  GENERATED ALWAYS AS (round(unit_price * quantity / 100.0)::integer) STORED;
+```
+
+```ts
+roundedTotal: { type: 'integer', computed: true },
+```
+
+Pikku replays the migrations and refuses a missing column, an ordinary
+writable column or a type mismatch. The migration controls the expression
+and storage. This option is for apps, since add-ons publish declarations
+without migration files.
 
 ### Constraints
 

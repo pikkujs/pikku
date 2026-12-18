@@ -107,7 +107,6 @@
     "./schema": "./dist/schema/index.js",
     "./db": "./dist/db/index.js",
     "./collections": "./dist/collections/index.js",
-    "./collections/sql": "./dist/collections/sql.js",
     "./dev": "./dist/dev/hot-reload.js",
     "./package.json": "./package.json"
   },
@@ -122,24 +121,18 @@
     "picoquery": "^3.0.2"
   },
   "peerDependencies": {
-    "esbuild": ">=0.28.2 <1",
-    "kysely": "^0.29.0"
+    "esbuild": ">=0.28.2 <1"
   },
   "peerDependenciesMeta": {
     "esbuild": {
-      "optional": true
-    },
-    "kysely": {
       "optional": true
     }
   },
   "devDependencies": {
     "@ag-ui/core": "0.0.59",
     "@pikku/deploy": "^0.12.26",
-    "@electric-sql/pglite": "0.6.3",
     "@types/node": "^26.6.12",
     "esbuild": "~0.28.2",
-    "kysely": "^0.29.10",
     "tsx": "^4.23.16"
   },
   "engines": {

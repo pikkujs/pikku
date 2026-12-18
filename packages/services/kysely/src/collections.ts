@@ -1,8 +1,3 @@
-/**
- * The SQL for a list request, built with Kysely, which a project that uses
- * collections lists already has. Kept out of the collections entry so that
- * `defineCollections` never loads it: import it from `@pikku/core/collections/sql`.
- */
 import { MysqlAdapter, PostgresAdapter, SqliteAdapter, sql } from 'kysely'
 import type {
   Expression,
@@ -16,7 +11,7 @@ import {
   type CollectionFilterCondition,
   type CollectionFilterTree,
   type CollectionSortSpec,
-} from './filters.js'
+} from '@pikku/core/collections'
 
 /** What the SQL here needs of a Kysely instance: which engine it talks to. */
 export interface CollectionDatabase {
@@ -71,6 +66,14 @@ const collectionCondition = (
   { column, operator, value }: CollectionFilterCondition,
   columns: Record<string, CollectionFilterColumn>
 ): Condition => {
+  // SQLite drivers bind booleans as integers or reject them altogether.
+  if (
+    db.getExecutor().adapter instanceof SqliteAdapter &&
+    columns[column]?.kind === 'boolean'
+  ) {
+    const bind = (v: unknown) => (typeof v === 'boolean' ? Number(v) : v)
+    value = Array.isArray(value) ? value.map(bind) : bind(value)
+  }
   const compared = collectionComparable(db, column, columns)
   const raw = sql.ref(column)
   const empty =

@@ -18,5 +18,8 @@ Emit both column callbacks and named row predicates as table constraints,
 then compare them once per table after adding columns. Reuse the migration
 probes that check existing rows before tightening a bound.
 
-The add-on contract is JSON. Refuse expression callbacks during export because
-JSON serialization would silently remove them.
+Pikku infers row expression types from the table declaration and evaluates
+callbacks once into JSON data. Each adapter translates the supported operations.
+For complex expressions, `computed: true` requires a matching generated column
+in the replayed migrations. Add-ons publish JSON declarations without migrations,
+so they must supply an expression.

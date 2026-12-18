@@ -38,7 +38,7 @@ export {
   collectionSearchPattern,
 } from '@pikku/core/collections'
 export type { CollectionValueKind } from '@pikku/core/collections'
-export { collectionSort, collectionWhere } from '@pikku/core/collections/sql'
+export { collectionSort, collectionWhere } from '@pikku/kysely/collections'
 
 const TRUE: unknown[] = [true, 1, 1n, '1', 't', 'true']
 

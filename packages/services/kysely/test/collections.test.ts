@@ -1,10 +1,10 @@
 /**
- * The SQL of a list request, run on SQLite (through bun's driver) and, for the
+ * The SQL of a list request, run on SQLite and, for the
  * Postgres expressions, on PGlite.
  */
 import { before, describe, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { Database } from 'bun:sqlite'
+import Database from 'better-sqlite3'
 import { PGlite } from '@electric-sql/pglite'
 import {
   CamelCasePlugin,
@@ -21,31 +21,15 @@ import {
   SqliteIntrospector,
   SqliteQueryCompiler,
 } from 'kysely'
-import * as filters from '../../src/collections/filters.js'
-import * as sqlHelpers from '../../src/collections/sql.js'
+import * as filters from '@pikku/core/collections'
+import * as sqlHelpers from '../src/collections.js'
 
-/** SQLite through bun's driver, in the shape Kysely's dialect asks for. */
 const sqlite = (plugins: any[] = []) => {
   const raw = new Database(':memory:')
-  const driver = {
-    close() {},
-    prepare(query: string) {
-      const statement = raw.prepare(query)
-      return {
-        reader: /^\s*(select|with|pragma)/i.test(query),
-        all: (p: unknown[]) => statement.all(...(p as any[])),
-        run: (p: unknown[]) => {
-          const r = statement.run(...(p as any[]))
-          return { changes: r.changes, lastInsertRowid: r.lastInsertRowid }
-        },
-        iterate: (p: unknown[]) => statement.iterate(...(p as any[])),
-      }
-    },
-  }
   return {
     raw,
     db: new Kysely<any>({
-      dialect: new SqliteDialect({ database: driver as any }),
+      dialect: new SqliteDialect({ database: raw }),
       plugins,
     }),
   }

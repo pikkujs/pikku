@@ -116,8 +116,7 @@ normalised into a tree of conditions, the time form, the page, the operators of 
 by its type, and the defaults of `list.filter` and `list.sort`
 (`filters.ts`). The SQL for a filter tree and the sort (`collectionWhere`,
 `collectionSort`, the natural-order key per engine) is in
-`@pikku/core/collections/sql`, which needs Kysely: it is an optional peer
-dependency of core, and the main entry never loads it. What the CLI still
+`@pikku/kysely/collections`, which owns the SQL dependency. After upgrading, run `pikku all` to refresh generated imports. What the CLI still
 generates is data and glue: the zod schemas and types of each collection, the
 kinds of its columns, and the sort spec (a column's kind, and for a relation the
 table, key and title to sort by). The helpers throw core's own error classes:

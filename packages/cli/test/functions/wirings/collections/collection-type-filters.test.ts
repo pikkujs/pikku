@@ -618,7 +618,7 @@ describe('the generated runtime', () => {
       serializeCollectionRuntime({ errorLeaf: '@pikku/core/errors' })
     )
     const core = await import('@pikku/core/collections')
-    const sql = await import('@pikku/core/collections/sql')
+    const sql = await import('@pikku/kysely/collections')
     for (const name of [
       'collectionBasicFilterTree',
       'collectionDatetime',

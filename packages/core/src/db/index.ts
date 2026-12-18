@@ -1,17 +1,9 @@
-import type { Expression, ExpressionBuilder, SqlBool } from 'kysely'
-
-/** A Kysely expression over the current row. */
-export type RowExpression<
-  DB = any,
-  Table extends keyof DB = any,
-  Result = unknown,
-> = (eb: ExpressionBuilder<DB, Table>) => Expression<Result>
-
-export type RowCheck<DB = any, Table extends keyof DB = any> = RowExpression<
-  DB,
-  Table,
-  SqlBool
->
+import type { RowExpression, RowCheck } from './expressions.js'
+export {
+  defineTables,
+  type RowExpression,
+  type RowCheck,
+} from './expressions.js'
 
 /**
  * An app's table declarations.
@@ -165,8 +157,8 @@ export type ColumnOnUpdate =
 export interface ColumnFields extends ColumnAnnotation, ColumnConstraints {
   /** `not null`. Primary key columns are required whether or not this says so. */
   required?: boolean
-  /** Derive a read-only column from other columns in the same row. */
-  computed?: RowExpression
+  /** A read-only expression, or true when a migration supplies the formula. */
+  computed?: RowExpression | true
   /** Defaults to virtual on SQLite and stored on PostgreSQL and MySQL. */
   stored?: boolean
   /** A database CHECK predicate on PostgreSQL and MySQL. */
@@ -208,7 +200,7 @@ export type ColumnDeclaration = ColumnFields &
       })
     | {
         type: ColumnType
-        computed: RowExpression
+        computed: RowExpression | true
         default?: never
         references?: never
         onUpdate?: never
@@ -301,12 +293,3 @@ export type TableDeclaration =
 
 /** An app's tables, keyed by table name. */
 export type TablesDeclaration = Record<string, TableDeclaration>
-
-/**
- * Declare an app's tables. Returns the declaration unchanged; it exists so the
- * object is checked against the vocabulary where it is written.
- *
- * @example snippet: tablesDeclaration
- */
-export const defineTables = <const T extends TablesDeclaration>(tables: T): T =>
-  tables
