@@ -106,7 +106,9 @@ const aliasVariablesService = (
   }
 }
 
-export const findAddonNamespaceForPackage = (packageName: string): string | null => {
+export const findAddonNamespaceForPackage = (
+  packageName: string
+): string | null => {
   const addons = pikkuState(null, 'addons', 'packages')
   if (!addons) return null
   for (const [namespace, cfg] of addons.entries()) {
@@ -236,6 +238,8 @@ export const getOrCreatePackageSingletonServices = async (
       ),
     }
   }
+  // The project's `addonVariableGrants` are read here, at scoping time, so they
+  // reach every instance however it was resolved (wireAddon, RPC, namespace-less).
   if (!addonInstance?.globalVariables && existingServices.variables) {
     existingServices = {
       ...existingServices,
@@ -243,7 +247,10 @@ export const getOrCreatePackageSingletonServices = async (
         existingServices.variables,
         allowedNames(
           pikkuState(packageName, 'package', 'declaredVariables'),
-          addonInstance?.variableGrants,
+          [
+            ...(pikkuState(null, 'package', 'addonVariableGrants') ?? []),
+            ...(addonInstance?.variableGrants ?? []),
+          ],
           addonInstance?.variableOverrides
         )
       ),

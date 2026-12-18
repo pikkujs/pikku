@@ -560,6 +560,19 @@ export type PikkuCLIInput = {
   allowShadowedServices?: string[]
 
   /**
+   * Variables every addon instance may read, on top of what each addon
+   * declares and what its `wireAddon` lends with `variableGrants`. Name the
+   * variable as the addon reads it: scoping is checked before
+   * `variableOverrides` renames anything.
+   *
+   * For a variable the whole project hands to code running inside any addon —
+   * typically a deploy platform's own, read by a global middleware that also
+   * runs inside addon functions — so no `wireAddon` has to list it. Variables
+   * only: secrets and credentials are still lent per instance.
+   */
+  addonVariableGrants?: string[]
+
+  /**
    * The language the project's **meta** is authored in — the human-readable
    * prose that lives inside the code rather than in a message catalogue:
    * `description` on functions and steps, `name`/`title` on features and

@@ -125,6 +125,7 @@ export const pikkuFunctionTypesSplit = pikkuSessionlessFunc<
         {
           addon: !!config.addon,
           schemaService: findDefaultSchemaService(config.rootDir),
+          addonVariableGrants: config.addonVariableGrants,
         }
       )
     )

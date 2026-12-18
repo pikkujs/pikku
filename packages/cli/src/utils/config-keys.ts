@@ -85,6 +85,7 @@ const SHAPE: Shape = obj({
     }),
   }),
   allowShadowedServices: 'any',
+  addonVariableGrants: 'any',
   metaLocale: 'any',
   tsconfig: 'any',
   clientFiles: obj({

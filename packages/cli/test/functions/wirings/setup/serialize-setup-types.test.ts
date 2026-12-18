@@ -166,4 +166,35 @@ describe('serializeSetupTypes', () => {
     )
     assert.match(content, /Object\.values\(created\)\.includes\(host\)/)
   })
+  // A deploy platform's own variables, read by a global middleware that also
+  // runs inside addon functions, are lent to every addon from one config key.
+  test('registers addonVariableGrants on the app state', () => {
+    const content = emit('Config', undefined, {
+      addonVariableGrants: ['PLATFORM_STAGE_ID', 'PLATFORM_API_URL'],
+    })
+
+    assert.match(
+      content,
+      /__pikkuState\(null, 'package', 'addonVariableGrants', \["PLATFORM_STAGE_ID","PLATFORM_API_URL"\]\)/
+    )
+  })
+
+  test('registers no addonVariableGrants when the project sets none', () => {
+    assert.doesNotMatch(emit('Config'), /addonVariableGrants/)
+    assert.doesNotMatch(
+      emit('Config', undefined, { addonVariableGrants: [] }),
+      /addonVariableGrants/
+    )
+  })
+
+  // The grant belongs to the app; an addon's own setup file must not set it.
+  test('an addon registers no addonVariableGrants', () => {
+    assert.doesNotMatch(
+      emit('Config', undefined, {
+        addon: true,
+        addonVariableGrants: ['PLATFORM_STAGE_ID'],
+      }),
+      /addonVariableGrants/
+    )
+  })
 })
