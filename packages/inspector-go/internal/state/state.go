@@ -234,7 +234,13 @@ type Harness struct {
 	GateAgentsMeta Record[*HarnessGateAgentMeta] `json:"gateAgentsMeta"`
 }
 
+type HarnessAssets struct {
+	Accepts  *[]string `json:"accepts,omitempty"`
+	Produces *[]string `json:"produces,omitempty"`
+}
+
 type HarnessMeta struct {
+	Assets       *HarnessAssets     `json:"assets,omitempty"`
 	Name         string             `json:"name"`
 	Description  string             `json:"description"`
 	Harness      bool               `json:"harness"`

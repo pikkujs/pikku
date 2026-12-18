@@ -1,4 +1,5 @@
 import { pikkuSessionlessFunc } from '#pikku/function'
+import { assetGraph } from '@pikku/harness'
 import type { InspectorState } from '@pikku/inspector'
 import type { FunctionMeta } from '@pikku/core/services'
 
@@ -605,8 +606,19 @@ export const formatFunctionGraph = (g: FunctionGraph): string => {
   return lines.join('\n')
 }
 
+export function buildAssetGraph(
+  state: Pick<InspectorState, 'harness'>,
+  mediaType: string
+) {
+  return {
+    mediaType,
+    ...assetGraph(Object.values(state.harness?.harnessesMeta ?? {}), mediaType),
+  }
+}
+
 export type GraphInput = {
   functionId: string
+  mediaType?: string
   json?: boolean
   output?: string
 }
@@ -614,6 +626,23 @@ export type GraphInput = {
 export const pikkuGraph = pikkuSessionlessFunc<GraphInput, void>({
   func: async ({ getInspectorState }, data) => {
     const state = await getInspectorState()
+    if (data.mediaType !== undefined) {
+      if (data.functionId !== 'asset')
+        throw new Error(
+          'Use pikku graph asset <mediaType> or pikku graph <functionId>'
+        )
+      const asset = buildAssetGraph(state, data.mediaType)
+      console.log(
+        data.json || data.output === 'json'
+          ? JSON.stringify(asset)
+          : [
+              asset.mediaType,
+              'Accepted by: ' + (asset.accepts.join(', ') || 'none'),
+              'Produced by: ' + (asset.produces.join(', ') || 'none'),
+            ].join('\n')
+      )
+      return
+    }
     const graph = buildFunctionGraph(state, data.functionId)
     if (data.json || data.output === 'json') {
       console.log(JSON.stringify(graph))

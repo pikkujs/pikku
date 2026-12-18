@@ -1,4 +1,10 @@
 export {
+  assetGraph,
+  type HarnessAsset,
+  type HarnessAssetRef,
+  type HarnessAssets,
+} from './assets.js'
+export {
   pikkuHarness,
   pikkuHarnessGate,
   pikkuHarnessGateAgent,
