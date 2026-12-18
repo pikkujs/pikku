@@ -160,28 +160,27 @@ export const withCollectionTimestamps = <Tables extends TablesDeclaration>(
     Object.entries(tables).map(([name, table]) => {
       if (!backing.has(name) || table.declareOnly === true) return [name, table]
       const present = findCollectionTimestamps(Object.keys(table.columns))
+      // A column the table already had with SQLite's own `CURRENT_TIMESTAMP`
+      // stores `YYYY-MM-DD HH:MM:SS`; there it takes the ISO default too, so
+      // rows it fills sort with the ones the collection writes. Rows already
+      // stored keep their format, and the readers accept both.
+      const reused: Record<string, ColumnDeclaration> = {}
       for (const kind of collectionTimestampKinds) {
         const column = present[kind]
         if (column === undefined) continue
         const declared = table.columns[column] as ColumnDeclaration
+        if (declared.computed) {
+          throw new Error(
+            `${name}.${column} cannot be computed because collection handlers write this timestamp.`
+          )
+        }
         if (!holdsCollectionTimestamp(declared)) {
           throw new Error(
             `${name}.${column} is the ${collectionTimestampLabels[kind].toLowerCase()} of the collection over '${name}', so it must be a timestamp column ` +
               `(it is ${declared.type ?? 'a reference'}${declared.maxLength !== undefined ? `, at most ${declared.maxLength} characters` : ''}). Rename it, or change its type.`
           )
         }
-      }
-      // A column the table already had with SQLite's own `CURRENT_TIMESTAMP`
-      // stores `YYYY-MM-DD HH:MM:SS`; there it takes the ISO default too, so
-      // rows it fills sort with the ones the collection writes. Rows already
-      // stored keep their format, and the readers accept both.
-      const reused: Record<string, ColumnDeclaration> = {}
-      if (options.dialect === 'sqlite') {
-        for (const kind of collectionTimestampKinds) {
-          const column = present[kind]
-          if (column === undefined) continue
-          const declared = table.columns[column] as ColumnDeclaration
-          if (declared.computed) continue
+        if (options.dialect === 'sqlite') {
           const isNow = (value: unknown) =>
             typeof value === 'object' &&
             value !== null &&

@@ -511,6 +511,9 @@ const TABLES_MARKER = '-- pikku:tables '
 export const declaredTablesMarker = (tables: Iterable<string>): string =>
   `${TABLES_MARKER}${[...tables].join(', ')}`
 
+export const rowCheckMarker = (keys: Iterable<string>) =>
+  `-- pikku:row-checks ${JSON.stringify([...keys].sort())}`
+
 /**
  * Every table a generated migration has recorded as declared.
  *
@@ -519,14 +522,26 @@ export const declaredTablesMarker = (tables: Iterable<string>): string =>
  * hand-written table, unless a migration says otherwise, and the migrations are
  * what can say so: they are the one record that travels with the project.
  */
-export function recordedDeclaredTables(migrationsDir: string): Set<string> {
+export function recordedDeclaredTables(
+  migrationsDir: string,
+  rowChecks?: Set<string>
+): Set<string> {
   const recorded = new Set<string>()
   if (!existsSync(migrationsDir)) return recorded
-  for (const file of readdirSync(migrationsDir)) {
+  for (const file of readdirSync(migrationsDir).sort()) {
     if (!file.endsWith('.sql')) continue
     for (const line of readFileSync(join(migrationsDir, file), 'utf8').split(
       '\n'
     )) {
+      if (rowChecks && line.startsWith('-- pikku:row-checks ')) {
+        const keys: unknown = JSON.parse(
+          line.slice('-- pikku:row-checks '.length)
+        )
+        if (!Array.isArray(keys) || keys.some((k) => typeof k !== 'string'))
+          throw new Error(`Invalid row check metadata in ${file}`)
+        rowChecks.clear()
+        for (const key of keys) rowChecks.add(key)
+      }
       if (!line.startsWith(TABLES_MARKER)) continue
       for (const table of line.slice(TABLES_MARKER.length).split(',')) {
         if (table.trim()) recorded.add(table.trim())

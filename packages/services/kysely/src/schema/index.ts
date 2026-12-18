@@ -1,6 +1,14 @@
 import { CamelCasePlugin, sql, type Kysely } from 'kysely'
 import type { TablesDeclaration } from '@pikku/core/db'
-import { compileTables, tableRequirements } from './compile-tables.js'
+import {
+  mysqlCheckSupport,
+  postgresVirtualColumnProblem,
+} from './server-capabilities.js'
+import {
+  isPostgres,
+  compileTables,
+  tableRequirements,
+} from './compile-tables.js'
 import {
   schemaContext,
   type PikkuSchema,
@@ -324,6 +332,39 @@ export const applyPikkuSchemas = async (
   await db.transaction().execute(async (trx) => {
     const bound = bind(trx)
     const ctx = contextFor(bound)
+    const tables = schemas
+      .flatMap((schema) => Object.values(schema.tables))
+      .filter((table) => !table.declareOnly)
+    if (
+      ctx.mysql &&
+      tables.some(
+        (table) =>
+          Object.keys(table.checks ?? {}).length ||
+          Object.values(table.columns).some((c) => c.check)
+      )
+    ) {
+      const { rows } = await sql<{ v: string }>`select version() as v`.execute(
+        trx
+      )
+      if (mysqlCheckSupport(rows[0]?.v ?? '') !== 'ok')
+        throw new Error(
+          'Custom checks require MySQL 8.0.16 or later with CHECK enforcement.'
+        )
+    }
+    if (
+      tables.some((table) =>
+        Object.values(table.columns).some(
+          (c) => c.computed && c.stored === false
+        )
+      ) &&
+      isPostgres(bound)
+    ) {
+      const { rows } = await sql<{
+        v: string
+      }>`select current_setting('server_version_num') as v`.execute(trx)
+      const problem = postgresVirtualColumnProblem(rows[0]?.v ?? '')
+      if (problem) throw new Error(problem)
+    }
     const queries = schemas.flatMap((schema) =>
       statementsOf(schema).flatMap((statement) => {
         const query = statement(bound, types, ctx)

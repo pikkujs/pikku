@@ -1948,6 +1948,61 @@ ${
     )
   }
 
+  if (useMysql) {
+    const pair = (renamed) => {
+      const low = renamed ? 'minQty' : 'floorQty'
+      const high = renamed ? 'maxQty' : 'ceilingQty'
+      return computedProbe(3)
+        .replace(
+          'probe: {',
+          `probe: { checks: { fitsPair: (r, op) => op.atMost(r.${low}, r.${high}) },`
+        )
+        .replace(
+          'multiplier: {',
+          `
+        ${low}: { type: 'integer', ${renamed ? "renamedFrom: 'floorQty'," : ''} check: (r, op) => op.greaterThan(r.${low}, 0) },
+        ${high}: { type: 'integer', ${renamed ? "renamedFrom: 'ceilingQty'," : ''} },
+        multiplier: {`
+        )
+    }
+    declareTables(pair(false))
+    applyProbe()
+    await store.exec(
+      'UPDATE probe SET floor_qty = 2, ceiling_qty = 4 WHERE id = 2'
+    )
+    declareTables(pair(true))
+    applyProbe()
+    const [row] = await store.rows(
+      'SELECT min_qty, max_qty FROM probe WHERE id = 2'
+    )
+    check(
+      Number(row.min_qty) === 2 && Number(row.max_qty) === 4,
+      'both renamed columns retain their values'
+    )
+    check(
+      /rule_check/.test(
+        await store.tryExec('UPDATE probe SET min_qty = 5 WHERE id = 2')
+      ),
+      'the renamed pair still enforces the row check'
+    )
+    check(
+      /custom_check/.test(
+        await store.tryExec('UPDATE probe SET min_qty = 0 WHERE id = 2')
+      ),
+      'the renamed column still enforces its check'
+    )
+    const count = migrationFiles().length
+    captureAll('app: regenerate renamed pair', 'node', [
+      PIKKU,
+      'db',
+      'generate',
+    ])
+    check(
+      migrationFiles().length === count,
+      'regenerating the renamed checks is stable'
+    )
+  }
+
   // The probe table was only for this: take it out of the declaration too.
   writeFileSync(TABLES_TS, saved)
   run('app: pikku db generate --allowDestructive (probe table)', 'node', [

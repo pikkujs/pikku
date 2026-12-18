@@ -40,6 +40,7 @@ import {
 import type { ColumnInfo, DbIntrospector } from './db-introspector.js'
 import {
   applyPikkuSchemas,
+  postgresVirtualColumnProblem,
   compilePikkuSchemas,
   pikkuSchemas,
   requiredPikkuSchemas,
@@ -75,6 +76,7 @@ import {
   declaresOnUpdate,
   declareOnlyOnUpdateProblems,
   recordedDeclaredTables,
+  rowCheckMarker,
   refuseTableChanges,
   type DestructiveChange,
   TABLES_FILE,
@@ -131,6 +133,7 @@ import {
 } from './mysql/mysql-client.js'
 import { PostgresIntrospector } from './postgres/postgres-introspector.js'
 import type { UserConfigShape } from '../commands/db-shared.js'
+import { renameExpressionColumns } from './check-enums.js'
 import { snakeCase } from './snake-case.js'
 import {
   collectionTimestampKind,
@@ -2533,6 +2536,14 @@ function applyRenames(
     } else if (old) {
       actual.delete(from)
       actual.set(to, { ...old, name: to })
+      const names = new Map([[from, to]])
+      for (const info of actual.values()) {
+        if (info.generationExpression)
+          info.generationExpression = renameExpressionColumns(
+            info.generationExpression,
+            names
+          )
+      }
       const indexes = columnIndexes.get(`${table}.${from}`)
       if (indexes) {
         columnIndexes.delete(`${table}.${from}`)
@@ -2853,7 +2864,8 @@ export async function planDeclaredTables(
     allowDestructive?: boolean
   } = {}
 ): Promise<DeclaredTablesPlan | null> {
-  const recorded = recordedDeclaredTables(resolved.migrationsDir)
+  const owned = new Set<string>()
+  const recorded = recordedDeclaredTables(resolved.migrationsDir, owned)
   // No `db/tables.ts` and no wired addon owning tables is an empty declaration:
   // whatever the migrations recorded is dropped by an approved change, as when
   // a table leaves a declaration that exists. Only nothing recorded means
@@ -2863,6 +2875,25 @@ export async function planDeclaredTables(
     declaration = emptyDeclaration()
   }
 
+  // The target may be older than the scratch server used for rehearsal.
+  if (
+    resolved.dialect === 'postgres' &&
+    resolved.mode === 'url' &&
+    Object.values(declaration.schema.tables).some((table) =>
+      Object.values(table.columns).some((c) => c.computed && c.stored === false)
+    )
+  ) {
+    const version = await (options.serverVersion?.() ??
+      withPostgresClient(resolved, async (client) => {
+        const { rows } = await client.query<{ v: string }>(
+          "select current_setting('server_version_num') as v"
+        )
+        return rows[0]?.v ?? ''
+      }))
+    const problem = postgresVirtualColumnProblem(version)
+    if (problem)
+      return { tables: [], bodies: [], refusals: [problem], destructive: [] }
+  }
   // Before the declaration is materialized: a server that cannot take a CHECK
   // (MariaDB) would only answer it with a raw syntax error.
   if (resolved.dialect === 'mysql') {
@@ -3094,13 +3125,15 @@ export async function planDeclaredTables(
   // Probes run before any SQL in their file. A rule referencing a new
   // column needs that column to exist before its probe can run.
   const afterAdditions: string[] = []
+  const validations: string[] = []
+  const beforeColumnRenames: string[] = []
+  const nextOwned = new Set<string>()
   // What has to leave a renamed column before it moves: MySQL refuses to rename
   // a column a CHECK still names. The new checks go in the file after the rename.
   const beforeRename = new Map<string, string[]>()
   // SQLite gets no generated CHECKs, so there is nothing to compare there.
   for (const table of resolved.dialect === 'sqlite' ? [] : tables) {
     const actual = coveredTable(covered, table, schemaName)
-    if (!actual) continue
     const { columns: definitions, constraints } = tableDefinitions(
       desired.sql,
       table
@@ -3112,12 +3145,28 @@ export async function planDeclaredTables(
         .flatMap((c) => c.checks ?? [])
         .filter((c) => isRowCheck(c.name)),
     })
-    const rows = planConstraints(
-      table,
-      table,
-      rowChecks(desired.tables.get(table)!),
-      rowChecks(actual)
-    )
+    const wanted = rowChecks(desired.tables.get(table)!)
+    if (!actual) {
+      for (const check of wanted.checks) nextOwned.add(`${table}.${check.name}`)
+      continue
+    }
+    const previous =
+      tablesRenamed.pending.find((r) => r.to === table)?.from ?? table
+    const held = rowChecks(actual)
+    const managed = (name: string) => owned.has(`${previous}.${name}`)
+    const rows = planConstraints(table, table, wanted, held)
+    for (const check of wanted.checks) {
+      if (managed(check.name) || rows.add.some((a) => a.name === check.name))
+        nextOwned.add(`${table}.${check.name}`)
+    }
+    rows.drop = rows.drop.filter((name) => {
+      if (managed(name)) return true
+      if (rows.add.some((a) => a.name === name))
+        refusals.push(
+          `${table}.${name} is a handwritten check. Change it in a migration before declaring a different predicate.`
+        )
+      return false
+    })
     if (rows.add.length || rows.drop.length) {
       notes.push(...rows.reasons.map((reason) => `${table}: ${reason}`))
       const add = rows.add.map(({ name }) => {
@@ -3129,14 +3178,57 @@ export async function planDeclaredTables(
       const target = missingColumns.some((missing) => missing.table === table)
         ? afterAdditions
         : statements
-      target.push(
-        ...checkChangeStatements(
-          resolved.dialect === 'mysql' ? 'mysql' : 'postgres',
-          { schema: schemaName, table, qualified: qualify(table) },
-          { drop: rows.drop, add },
-          quote
-        )
+      const where = { schema: schemaName, table, qualified: qualify(table) }
+      const moves = renamed.pending.filter((r) => r.table === table)
+      if (resolved.dialect === 'mysql' && moves.length && rows.drop.length) {
+        const backward = new Map(moves.map((r) => [r.to, r.from]))
+        const forward = new Map(moves.map((r) => [r.from, r.to]))
+        const early = rows.drop.filter((name) => {
+          const expr = held.checks.find((c) => c.name === name)!.expression
+          return renameExpressionColumns(expr, forward) !== expr
+        })
+        if (early.length) {
+          for (const check of add) {
+            const expression = renameExpressionColumns(
+              check.expression,
+              backward
+            )
+            if (expression === check.expression && !early.includes(check.name))
+              continue
+            beforeColumnRenames.push(
+              checkProbeLine({
+                table,
+                sql: checkProbeSql(qualify(previous), expression),
+              })
+            )
+          }
+          beforeColumnRenames.push(
+            ...checkChangeStatements(
+              'mysql',
+              where,
+              { drop: early, add: [] },
+              quote
+            )
+          )
+          rows.drop = rows.drop.filter((name) => !early.includes(name))
+        }
+      }
+      const changes = checkChangeStatements(
+        resolved.dialect === 'mysql' ? 'mysql' : 'postgres',
+        where,
+        { drop: rows.drop, add },
+        quote
       )
+      for (const change of changes) {
+        // Release PostgreSQL's exclusive ADD lock before scanning existing rows.
+        if (
+          change.startsWith(
+            `ALTER TABLE ${where.qualified} VALIDATE CONSTRAINT `
+          )
+        )
+          validations.push(change)
+        else target.push(change)
+      }
     }
     const bounds = (c: ColumnInfo) => ({
       checks: c.checks?.filter((check) => !isRowCheck(check.name)),
@@ -3263,14 +3355,19 @@ export async function planDeclaredTables(
   // (nothing else names the old table or column by then), additions, drops last.
   const renames = [
     ...tableRenameSql.statements,
+    ...beforeColumnRenames,
     ...renamed.pending.flatMap(({ table, from, to }) => [
       ...(beforeRename.get(`${table}.${to}`) ?? []),
       `ALTER TABLE ${qualify(table)} RENAME COLUMN ${quote(from)} TO ${quote(to)};`,
     ]),
   ]
-  const bodies = [renames, statements, afterAdditions, drops]
+  const bodies = [renames, statements, afterAdditions, validations, drops]
     .filter((group) => group.length > 0)
     .map((group) => group.join('\n\n'))
+  if (bodies.length && (owned.size || nextOwned.size)) {
+    const last = bodies.length - 1
+    bodies[last] = `${rowCheckMarker(nextOwned)}\n${bodies[last]}`
+  }
   if (bodies.length === 0) {
     return { tables, bodies, refusals, destructive, notes }
   }

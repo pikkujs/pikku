@@ -485,6 +485,23 @@ describe('the text casts of a list request per dialect', () => {
     () => new SqliteQueryCompiler()
   )
 
+  test('casts work across independent Kysely installations', () => {
+    const otherMysql = compiled(
+      () => ({ supportsReturning: false, supportsTransactionalDdl: false }),
+      MysqlIntrospector,
+      () => new MysqlQueryCompiler()
+    )
+    const otherPg = compiled(
+      () => ({ supportsReturning: true, supportsTransactionalDdl: true }),
+      PostgresIntrospector,
+      () => new PostgresQueryCompiler()
+    )
+    assert.deepEqual(otherMysql.filters, mysql.filters)
+    assert.equal(otherMysql.sort, mysql.sort)
+    assert.deepEqual(otherPg.filters, postgres.filters)
+    assert.equal(otherPg.sort, postgres.sort)
+  })
+
   test('MySQL casts to char, which is the only string type it accepts', () => {
     for (const text of [...mysql.filters, mysql.sort]) {
       assert.match(text, /as char\)/i)
