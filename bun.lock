@@ -1120,6 +1120,208 @@
         "@pikku/core": "^0.12.171",
       },
     },
+    "packages/services/addon-broker": {
+      "name": "@pikku/addon-broker",
+      "version": "0.1.0",
+      "devDependencies": {
+        "@pikku/addon-agile-crm": "0.0.8",
+        "@pikku/addon-ai-whisper-asr": "0.1.8",
+        "@pikku/addon-airtable": "0.2.1",
+        "@pikku/addon-airtop": "0.0.8",
+        "@pikku/addon-amqp": "0.0.8",
+        "@pikku/addon-asana": "0.1.1",
+        "@pikku/addon-assemblyai": "0.1.8",
+        "@pikku/addon-automizy": "0.0.8",
+        "@pikku/addon-autopilot": "0.0.8",
+        "@pikku/addon-aws-comprehend": "0.0.8",
+        "@pikku/addon-aws-lambda": "0.0.8",
+        "@pikku/addon-aws-s3": "0.0.8",
+        "@pikku/addon-aws-ses": "0.0.8",
+        "@pikku/addon-aws-sns": "0.0.8",
+        "@pikku/addon-aws-sqs": "0.0.8",
+        "@pikku/addon-aws-transcribe": "0.0.8",
+        "@pikku/addon-bamboo-hr": "0.0.8",
+        "@pikku/addon-bannerbear": "0.0.8",
+        "@pikku/addon-baserow": "0.1.1",
+        "@pikku/addon-bitly": "0.0.8",
+        "@pikku/addon-bitwarden": "0.0.8",
+        "@pikku/addon-clearbit": "0.0.8",
+        "@pikku/addon-clickup": "0.1.1",
+        "@pikku/addon-clockify": "0.1.1",
+        "@pikku/addon-cloudflare": "0.1.8",
+        "@pikku/addon-coingecko": "0.1.7",
+        "@pikku/addon-convertkit": "0.1.1",
+        "@pikku/addon-copper": "0.0.8",
+        "@pikku/addon-cortex": "0.0.8",
+        "@pikku/addon-cratedb": "0.0.8",
+        "@pikku/addon-deepl": "0.1.7",
+        "@pikku/addon-dhl": "0.0.8",
+        "@pikku/addon-discord": "0.1.7",
+        "@pikku/addon-discourse": "0.0.8",
+        "@pikku/addon-docraptor": "0.1.7",
+        "@pikku/addon-dropbox": "0.0.10",
+        "@pikku/addon-dropcontact": "0.0.8",
+        "@pikku/addon-egoi": "0.0.8",
+        "@pikku/addon-elasticsearch": "0.0.8",
+        "@pikku/addon-elevenlabs": "0.2.1",
+        "@pikku/addon-emelia": "0.0.8",
+        "@pikku/addon-erpnext": "0.0.8",
+        "@pikku/addon-facebook-graph-api": "0.0.8",
+        "@pikku/addon-filemaker": "0.0.8",
+        "@pikku/addon-flyio": "0.1.8",
+        "@pikku/addon-formstack": "0.2.1",
+        "@pikku/addon-freshdesk": "0.1.1",
+        "@pikku/addon-ftp": "0.0.8",
+        "@pikku/addon-g-suite-admin": "0.0.10",
+        "@pikku/addon-ghost": "0.1.1",
+        "@pikku/addon-github": "0.2.1",
+        "@pikku/addon-gitlab": "0.2.1",
+        "@pikku/addon-gmail": "0.1.9",
+        "@pikku/addon-google-analytics": "0.1.8",
+        "@pikku/addon-google-big-query": "0.0.10",
+        "@pikku/addon-google-books": "0.0.10",
+        "@pikku/addon-google-calendar": "0.1.1",
+        "@pikku/addon-google-cloud-natural-language": "0.0.10",
+        "@pikku/addon-google-cloud-storage": "0.1.8",
+        "@pikku/addon-google-contacts": "0.0.10",
+        "@pikku/addon-google-docs": "0.0.10",
+        "@pikku/addon-google-drive": "0.1.1",
+        "@pikku/addon-google-firebase-cloud-firestore": "0.0.10",
+        "@pikku/addon-google-firebase-realtime-database": "0.0.8",
+        "@pikku/addon-google-sheets": "0.0.10",
+        "@pikku/addon-google-slides": "0.0.10",
+        "@pikku/addon-google-tasks": "0.0.10",
+        "@pikku/addon-gotify": "0.0.8",
+        "@pikku/addon-grafana": "0.1.7",
+        "@pikku/addon-grist": "0.0.8",
+        "@pikku/addon-hackernews": "0.1.8",
+        "@pikku/addon-harvest": "0.0.10",
+        "@pikku/addon-hubspot": "0.1.7",
+        "@pikku/addon-humantic-ai": "0.0.8",
+        "@pikku/addon-hunter": "0.0.8",
+        "@pikku/addon-iterable": "0.0.8",
+        "@pikku/addon-jenkins": "0.1.8",
+        "@pikku/addon-jira": "0.1.1",
+        "@pikku/addon-jotform": "0.2.1",
+        "@pikku/addon-keap": "0.0.10",
+        "@pikku/addon-lemlist": "0.0.8",
+        "@pikku/addon-linear": "0.1.1",
+        "@pikku/addon-lingvanex": "0.0.8",
+        "@pikku/addon-linkedin": "0.0.10",
+        "@pikku/addon-mailcheck": "0.0.8",
+        "@pikku/addon-mailchimp": "0.1.1",
+        "@pikku/addon-mailer-lite": "0.1.1",
+        "@pikku/addon-mailgun": "0.2.3",
+        "@pikku/addon-mailjet": "0.1.1",
+        "@pikku/addon-mandrill": "0.2.1",
+        "@pikku/addon-matrix": "0.0.8",
+        "@pikku/addon-mattermost": "0.0.8",
+        "@pikku/addon-mautic": "0.0.8",
+        "@pikku/addon-meta-conversions": "0.1.7",
+        "@pikku/addon-metabase": "0.1.7",
+        "@pikku/addon-microsoft-excel": "0.0.10",
+        "@pikku/addon-microsoft-one-drive": "0.1.1",
+        "@pikku/addon-microsoft-outlook": "0.1.1",
+        "@pikku/addon-microsoft-sql": "0.0.8",
+        "@pikku/addon-microsoft-teams": "0.1.1",
+        "@pikku/addon-microsoft-to-do": "0.0.10",
+        "@pikku/addon-mindee": "0.0.8",
+        "@pikku/addon-mocean": "0.0.8",
+        "@pikku/addon-monday-com": "0.1.1",
+        "@pikku/addon-mqtt": "0.0.8",
+        "@pikku/addon-msg91": "0.0.8",
+        "@pikku/addon-nasa": "0.0.8",
+        "@pikku/addon-nextcloud": "0.0.8",
+        "@pikku/addon-nocodb": "0.1.1",
+        "@pikku/addon-notion": "0.0.8",
+        "@pikku/addon-odoo": "0.0.8",
+        "@pikku/addon-onfleet": "0.1.1",
+        "@pikku/addon-open-thesaurus": "0.0.8",
+        "@pikku/addon-open-weather-map": "0.0.8",
+        "@pikku/addon-orbit": "0.0.8",
+        "@pikku/addon-paddle": "0.2.1",
+        "@pikku/addon-pagerduty": "0.2.1",
+        "@pikku/addon-peekalink": "0.0.8",
+        "@pikku/addon-phantombuster": "0.0.8",
+        "@pikku/addon-philips-hue": "0.0.8",
+        "@pikku/addon-pinecone": "0.2.4",
+        "@pikku/addon-plentymarkets": "0.4.0",
+        "@pikku/addon-postbin": "0.0.8",
+        "@pikku/addon-posthog": "0.1.7",
+        "@pikku/addon-pushbullet": "0.0.8",
+        "@pikku/addon-pushover": "0.0.8",
+        "@pikku/addon-qdrant": "0.2.4",
+        "@pikku/addon-quest-db": "0.0.8",
+        "@pikku/addon-quickbase": "0.0.8",
+        "@pikku/addon-quickbooks": "0.1.1",
+        "@pikku/addon-quickchart": "0.1.8",
+        "@pikku/addon-rabbitmq": "0.0.8",
+        "@pikku/addon-raindrop": "0.0.10",
+        "@pikku/addon-reddit": "0.0.10",
+        "@pikku/addon-resend": "0.1.1",
+        "@pikku/addon-rocketchat": "0.0.8",
+        "@pikku/addon-salesforce": "0.0.10",
+        "@pikku/addon-security-scorecard": "0.0.8",
+        "@pikku/addon-segment": "0.1.7",
+        "@pikku/addon-sendgrid": "0.2.1",
+        "@pikku/addon-sendy": "0.0.8",
+        "@pikku/addon-sentry": "0.2.1",
+        "@pikku/addon-servicenow": "0.0.8",
+        "@pikku/addon-shopify": "0.2.1",
+        "@pikku/addon-signl4": "0.0.8",
+        "@pikku/addon-slack": "0.1.10",
+        "@pikku/addon-snowflake": "0.0.8",
+        "@pikku/addon-spotify": "0.0.10",
+        "@pikku/addon-storyblok": "0.1.1",
+        "@pikku/addon-strapi": "0.1.1",
+        "@pikku/addon-strava": "0.1.1",
+        "@pikku/addon-survey-monkey": "0.2.1",
+        "@pikku/addon-taiga": "0.1.1",
+        "@pikku/addon-tapfiliate": "0.0.8",
+        "@pikku/addon-telegram": "0.2.1",
+        "@pikku/addon-the-hive": "0.0.8",
+        "@pikku/addon-timescale-db": "0.0.8",
+        "@pikku/addon-todoist": "0.0.8",
+        "@pikku/addon-totp": "0.0.8",
+        "@pikku/addon-trello": "0.1.1",
+        "@pikku/addon-twilio": "0.2.1",
+        "@pikku/addon-twist": "0.0.10",
+        "@pikku/addon-twitter": "0.0.10",
+        "@pikku/addon-typeform": "0.2.1",
+        "@pikku/addon-typesafe": "0.2.1",
+        "@pikku/addon-uplead": "0.0.8",
+        "@pikku/addon-uproc": "0.0.8",
+        "@pikku/addon-uptimerobot": "0.1.7",
+        "@pikku/addon-url-scan-io": "0.0.8",
+        "@pikku/addon-venafi-tls-protect-cloud": "0.0.8",
+        "@pikku/addon-vero": "0.0.8",
+        "@pikku/addon-vonage": "0.0.8",
+        "@pikku/addon-webflow": "0.1.1",
+        "@pikku/addon-wekan": "0.1.1",
+        "@pikku/addon-whatsapp": "0.2.1",
+        "@pikku/addon-wikipedia": "0.2.5",
+        "@pikku/addon-wise": "0.1.1",
+        "@pikku/addon-woocommerce": "0.1.1",
+        "@pikku/addon-wordpress": "0.0.8",
+        "@pikku/addon-yourls": "0.0.8",
+        "@pikku/addon-youtube": "0.1.1",
+        "@pikku/addon-zammad": "0.1.1",
+        "@pikku/addon-zapier": "0.1.7",
+        "@pikku/addon-zendesk": "0.1.1",
+        "@pikku/addon-zoom": "0.1.1",
+        "@pikku/addon-zulip": "0.0.8",
+        "@pikku/connectors": "workspace:*",
+        "@pikku/core": "workspace:*",
+        "@types/node": "^26.6.12",
+        "esbuild": "^0.28.2",
+        "zod": "^4",
+      },
+      "peerDependencies": {
+        "@pikku/connectors": "^0.1.0",
+        "@pikku/core": "^0.12.170",
+        "zod": "^4",
+      },
+    },
     "packages/services/ai-deepinfra": {
       "name": "@pikku/ai-deepinfra",
       "version": "0.12.7",
@@ -4231,31 +4433,401 @@
 
     "@pikku/addon-admin": ["@pikku/addon-admin@workspace:packages/addon/pikku-admin"],
 
+    "@pikku/addon-agile-crm": ["@pikku/addon-agile-crm@0.0.8", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-OdEC2lbGhi0TzCOHtoNKtjiQ3NV5LeCmS7VfN0MAZx0OQfsH3ZUtbuMiFlQBgI5rag45oKfLawGQ0QUVSUd2fQ=="],
+
+    "@pikku/addon-ai-whisper-asr": ["@pikku/addon-ai-whisper-asr@0.1.8", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-c7LM25rmxWqdKGcu+Zo0RyNZTxEP3jMLj4cehOvaT9645FuDzOEFtIem8fO2E721nbY/54Jl9jrBAbw9AvM1zw=="],
+
+    "@pikku/addon-airtable": ["@pikku/addon-airtable@0.2.1", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-PWAqN8WBgDYhGI7fcHo5X25LJ7nc5a6GOnCwwVfaS+IqtUQOvvhad1Tx2oxBdYgOauh3PR+bn9J9FNpFNFyuZA=="],
+
+    "@pikku/addon-airtop": ["@pikku/addon-airtop@0.0.8", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-OTJedObEyci0S9/VXLeqkeRc5jnTuhDelv7EYQl27EshsOC0eVetP70Ed2IdRbX+5fXIdx0sjaJ9A4OgJOGwXg=="],
+
     "@pikku/addon-altcha": ["@pikku/addon-altcha@workspace:packages/addon/pikku-altcha"],
+
+    "@pikku/addon-amqp": ["@pikku/addon-amqp@0.0.8", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-Vh2HKr0gMKa54D1WyG4eJGtmTpZ5p114tUZfXBLEz9MVa6O9CBDvyAOG+5gHX5LfZ3NVp+cFYdyiA/gGTkdtVA=="],
+
+    "@pikku/addon-asana": ["@pikku/addon-asana@0.1.1", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-iP2ahhl4u5pGa8Cs71RTt/GJMX/Q0+BfsgAGBFQA0kMS/rqtE/C4VJ6oDDN5Alhl9+jvo0IH0CcVXGqD8DW2uQ=="],
+
+    "@pikku/addon-assemblyai": ["@pikku/addon-assemblyai@0.1.8", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-guN1GeTYeKoDdKIRRSNwcbqvlRWWV44hb7rIQOi6G0EQUUHB45oqEl3+lyYxjuqq+zAgbjI166ooZqXjK1VuMw=="],
+
+    "@pikku/addon-automizy": ["@pikku/addon-automizy@0.0.8", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-yQLKQLb3Ik9hJhSKBbXrJWPqnvIXLYCSFMmXapvX2BBA80Ue4zWOASNbOEMXv/DY7ZvZ9ee1j1jzUPtjAokEYg=="],
+
+    "@pikku/addon-autopilot": ["@pikku/addon-autopilot@0.0.8", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-K6kw5yRLEb0EeL/mg+Zxo9wBAr2UcUlMbibrEyagMtmAGFt3656JBcI+Luw/GXQ/BtJEPpLJSlIz2+NioBCoUw=="],
+
+    "@pikku/addon-aws-comprehend": ["@pikku/addon-aws-comprehend@0.0.8", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-tjUGYcqWXzaZniCpqcEYw1bCJ8trSfiU2z55jUT64zSEXHhNrkna5cY2M1OjK2iN2og/wsjMQhlB19is+RIbmA=="],
+
+    "@pikku/addon-aws-lambda": ["@pikku/addon-aws-lambda@0.0.8", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-fg0qlhwZNHAx6n/ELjaTIHFR/TvVAr46hZfv6uV5O8qTNZ/L7cNuPS7B1GWLo/igCcNRTTJtFzjrkNrb/2XTHg=="],
+
+    "@pikku/addon-aws-s3": ["@pikku/addon-aws-s3@0.0.8", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-ZR997Kad/8KOEhAnN5KdGY4V2c6qGx3VuelVmON7s05jgSIKhkr+QD1KCsU7osj+ygAGK1biNRQHD00ZwhVekw=="],
+
+    "@pikku/addon-aws-ses": ["@pikku/addon-aws-ses@0.0.8", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-Y2W2Dq1KjA+INfvxSD9lqrmwjLOR54T/rNWfUsuhBnAcI3/w5nYBH1qF6I1zh0W4R2NCV1IY3NmEG0kte6KQmA=="],
+
+    "@pikku/addon-aws-sns": ["@pikku/addon-aws-sns@0.0.8", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-ERHXoFB68JxCewU3cs1xmR95PdglNA+3MIUZqRwydgWcVuNdrV50NqtaaBY3EaYdAn7LP+Bf1bIFTKibsGkTyA=="],
+
+    "@pikku/addon-aws-sqs": ["@pikku/addon-aws-sqs@0.0.8", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-JO/NhVDMolKzQe8ph9So6cksKsbEjPwtUly6BU0OiQokc1xieJn6FrBk72ahPj5r4YOgbqvQNxLVkQFdSJU+0A=="],
+
+    "@pikku/addon-aws-transcribe": ["@pikku/addon-aws-transcribe@0.0.8", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-45nwQxtf517OvvekUPTFnljUQ8J4Yeb+8m6RxWILt9dsvhY1e9ImNZBKmBCtbWAkUNXFf/A2F+cuaJUxv21eKQ=="],
+
+    "@pikku/addon-bamboo-hr": ["@pikku/addon-bamboo-hr@0.0.8", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-tR0pFbiAQpkO+FHpAtD687XrwZt8z5+rz/vYw+yenDDnPDP2GXKF9fTa7N/667iayXhPnqHKU9CkE9fn6vUQlw=="],
+
+    "@pikku/addon-bannerbear": ["@pikku/addon-bannerbear@0.0.8", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-LuHur3whN/Q1etNSo+re8G1DpD6l9LO8b8TGLPEi8XbusDc/a0+m85vB1rsmaUaavQo6GkAM/J+4dWgVedfTWQ=="],
+
+    "@pikku/addon-baserow": ["@pikku/addon-baserow@0.1.1", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-j2O0kI/lHFUMtm2IgjHnIjk66qE0PCPdhgglf9Hr2KCjz5eQXZNRmr/vonGTW5/yph4oWORURX+fEiFwasqHmg=="],
+
+    "@pikku/addon-bitly": ["@pikku/addon-bitly@0.0.8", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-lrlms8kGQKNJz2T2OCQj1lN8QtEOFiOMf6wOMc5D4LGcjSK9ZhHpKcZ3DQT8Jy/teAkbZHgGX6vjDuB5UZaUNQ=="],
+
+    "@pikku/addon-bitwarden": ["@pikku/addon-bitwarden@0.0.8", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-GMyxp8cZTFtFrH7Ahx+FyZYrlJE7PdQ0vCQaYMN1WTJo6rVTLC6PL7+LfGEb8jjYqGO3ahVq3FewlMe7YcMAMg=="],
+
+    "@pikku/addon-broker": ["@pikku/addon-broker@workspace:packages/services/addon-broker"],
 
     "@pikku/addon-changes-cli": ["@pikku/addon-changes-cli@workspace:packages/addon/pikku-changes-cli"],
 
+    "@pikku/addon-clearbit": ["@pikku/addon-clearbit@0.0.8", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-9Kawd3UU53dXCr79LJUv0M4CL2PSYy5nC2AGqXT3ROR10MXP5XvjSKghmWKZ0Qhh0ebDqgjco7JeUAvThcKJAA=="],
+
+    "@pikku/addon-clickup": ["@pikku/addon-clickup@0.1.1", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-uBvbmCo4LJyLG+dKcZeqlngEDxA1ENW5CgtizqQLhWIYbTPqno9kgi1olBRAqOtPQZaNN4E58Sxad1ONdJHIRA=="],
+
+    "@pikku/addon-clockify": ["@pikku/addon-clockify@0.1.1", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-wmv4s08qq98b09+5JZYWAAMYeUuql3dVQQ/NBKpBgBU0hdxk/XQlNwD4tIbcAYdrSIj5PMcF00n1xLsyO5hrEw=="],
+
     "@pikku/addon-cloud-cli": ["@pikku/addon-cloud-cli@workspace:packages/addon/pikku-cloud-cli"],
+
+    "@pikku/addon-cloudflare": ["@pikku/addon-cloudflare@0.1.8", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-zo6ouE/at6LjTzCrwOAmcC0aFAT/4FRylKJ2X8QnSMPVvyfhehMCnqpOn6yhjTNuKQ24nHblggXffFEu+jau4Q=="],
+
+    "@pikku/addon-coingecko": ["@pikku/addon-coingecko@0.1.7", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-rPDdlWLOE1XrvxOGk2JD+ukw51mOvHMtRr5cq6jc9C1yhyJyy/cVpyo28Kc4dfXDDjtkMGyA4sFsK62RSgwOVA=="],
+
+    "@pikku/addon-convertkit": ["@pikku/addon-convertkit@0.1.1", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-BAd8Msq2zsGbPqZx4CICERjvu//C5/9eAs1AM5FSY8o2L2Pcuoyy51hesT7PEfVL4JzBryt+imt9xEajPoDhvw=="],
+
+    "@pikku/addon-copper": ["@pikku/addon-copper@0.0.8", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-IMrPf/r5WC7pd8+NNHFOwx/fSIrlKvh4NIrAltoTZ0J16QM11/g2LJPEXzZbcNihd9drv1YeL/KXzD/4jQoaGg=="],
+
+    "@pikku/addon-cortex": ["@pikku/addon-cortex@0.0.8", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-CpfzM6dAumrRpOEsh7Ti3MwgZQ1t9GmnGAd2G3JYQpDvq6ljWTAkU8MwmexNodEHZJ39HF21BtQhpjdQl6NEcw=="],
+
+    "@pikku/addon-cratedb": ["@pikku/addon-cratedb@0.0.8", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-9qPC0UbhnoqIw+RzislEJGaAeQD6IzMgDdiHGm6nT5jsqTfujF/KSqYb0vUkcErRsqhs7cZoyGCeHT3ktu6e1w=="],
+
+    "@pikku/addon-deepl": ["@pikku/addon-deepl@0.1.7", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-BsoNxiMV3HHt38BH/2qM7gBhTB59m8QGkq6WEI1gaYoLkmPJlXGsaSMEv5cyuGlSh/rwwF78T/bSGAJwehN8Xw=="],
+
+    "@pikku/addon-dhl": ["@pikku/addon-dhl@0.0.8", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-OayXZ4mH0XydWzh7yULSzyEUXhFYFp8QyvWWyf5qj4jHLUcfvd/CmFByM46vw0zWD0bgoWeAM1T6pn9/sMzCAw=="],
+
+    "@pikku/addon-discord": ["@pikku/addon-discord@0.1.7", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-sqzGysvlAHGsFnHRG0Xan4Ye3SnhMb+vzlkgzlWouzVGYISulhMsjX+rjUVyJiz8FJA72HCkMIb1MNkSHn84qA=="],
+
+    "@pikku/addon-discourse": ["@pikku/addon-discourse@0.0.8", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-0THQvp/vCRuieHa9a/2knxwpN34o/hEyZLrEDuvCD/7erJcBilB/RDkgOxHmQNlZYTGWRnJj61DC1Kp3PtrKjA=="],
+
+    "@pikku/addon-docraptor": ["@pikku/addon-docraptor@0.1.7", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-QQHxPeTlN3Pez2sb/x2h8XpGJVTxdJgpo6BlxbBtfy3sA8mDgBB/UYm/k2tiBVFG/ftRhrJWXoTwnORZWXKQRA=="],
+
+    "@pikku/addon-dropbox": ["@pikku/addon-dropbox@0.0.10", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-gLRtgw9NGeCfOH+2vyFSAbX8iskY6v3UzSv1exZhQqGANecitRzp0Zd5CyNTGPTzUQWUwY5IcymVWFztX7xhUw=="],
+
+    "@pikku/addon-dropcontact": ["@pikku/addon-dropcontact@0.0.8", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-AfAaWCe1+je8GWoTA/p6LYsNwkUUX8uDvVMZ8iCEOozGKSgb9uJK86aCjz+98nC0oXAfl0E15Jsfn9RduXbZWw=="],
+
+    "@pikku/addon-egoi": ["@pikku/addon-egoi@0.0.8", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-GZZPJNyVmONlcuYwh4kiq4h2GFCsFVPAXHhxu30Ey1orZBu3xqx7hOa1bFu/MfY2Xv3azWISA4HqiuCWmgDfZw=="],
+
+    "@pikku/addon-elasticsearch": ["@pikku/addon-elasticsearch@0.0.8", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-KE9WREweDMzVu3ST+0l85gNDaRSZZrgo9Uwl8XGtB1lbTOgb3sVHf8MjKcOEKrbMVlid00raCQimr2RBWfuhnw=="],
+
+    "@pikku/addon-elevenlabs": ["@pikku/addon-elevenlabs@0.2.1", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-3WkbFipmKoetl6yUnae+Bsw/oflyg0pvpJSd0QPrMYbXNkHXTOLBs8szFkUJHYFGab2MmXivlJvTaz5sdC6AMA=="],
 
     "@pikku/addon-email-send": ["@pikku/addon-email-send@0.1.9", "", { "dependencies": { "nodemailer": "^6" }, "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-FAcpxj5p0s3UBG20+5noXi0Z6r83lih2d0/P25I8hNIf1K0NyA1M9pQ3NK2cIDNQcAwIQpsnGlo9WHRy0AUWAg=="],
 
     "@pikku/addon-emails": ["@pikku/addon-emails@workspace:e2e/packages/emails"],
 
+    "@pikku/addon-emelia": ["@pikku/addon-emelia@0.0.8", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-/TQYZ/U2LaTO7xWjYsd2mzARlBWzFWRsGtLln6i8OLpNFJsVtilqAsBkCc08ZxDAx/6wfQNcvI2q1R0JwIbB4g=="],
+
+    "@pikku/addon-erpnext": ["@pikku/addon-erpnext@0.0.8", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-vlaw2D4FN/7qzWVXUmzp7f2Xh/pDRwWRvCfEW0Dv7NZU80ftxrfCjZsa15pn++a9Y4LKNAQsyBbdJ+pMwj/mHA=="],
+
+    "@pikku/addon-facebook-graph-api": ["@pikku/addon-facebook-graph-api@0.0.8", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-GAhahBLPpraPtHRU8ExOR8rHB3XH7C04Vkl8Q0zGPYxbOXRsyeFhEq8R0jW/m/49ZqyZgt1x4Fkqk1AHYgNIUQ=="],
+
     "@pikku/addon-fake-crm": ["@pikku/addon-fake-crm@workspace:e2e/packages/fake-crm"],
+
+    "@pikku/addon-filemaker": ["@pikku/addon-filemaker@0.0.8", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-FcIdlr5mC5EXnXoGwk6H1U4/dX7mruKZeH8LGFSyDZymzqp6A45EoaDXju3wtt2dHtalcJoTY9umJwPhY9OVQA=="],
+
+    "@pikku/addon-flyio": ["@pikku/addon-flyio@0.1.8", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-u2USIUndylgJca152UeIn/Nkt0LrrjsCdzE5sIyBopy2ovXX3dfKTSmcHOAdZFmgXR9ZeCV0WhTfFyKIfASrUw=="],
+
+    "@pikku/addon-formstack": ["@pikku/addon-formstack@0.2.1", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-wfxgCq0v7V0BOtdUoyVoBP/g17A0vzmQEl/+zPT45q239UQo9mo4pFjV7jYx6TFV5yTjHeI7YlKBiNzHJgLP8w=="],
+
+    "@pikku/addon-freshdesk": ["@pikku/addon-freshdesk@0.1.1", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-qPy79Vc0qFoPLdX/tltwMGbxgACLbeR6Jlp/4TaIVvWpNJ3KYEKpqUWsrf3NsW5XKYxPhPH6NNv3LoOpd3Me6A=="],
+
+    "@pikku/addon-ftp": ["@pikku/addon-ftp@0.0.8", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-cBCRJhEEmUC3II5wcqkmHpx1NUT9Xd85voZ6i33L5FEfZzy9TFWa3Waa5iKMHFba88oKzXq45kQ8kY7SX+w6IQ=="],
+
+    "@pikku/addon-g-suite-admin": ["@pikku/addon-g-suite-admin@0.0.10", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-57pBR2lOMs8k4kelJO2sF5m7DWAhdldUMj+ahV8e6DGI9Yz37wC62O37yo3SFV6lSkvpI4RO8VAKNT+cdVegpQ=="],
+
+    "@pikku/addon-ghost": ["@pikku/addon-ghost@0.1.1", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-A7Pjixw8RFwcsPjYarKVu8vDekZRQLPaaMFCO8hVyyIGyREOEyL9+hryKAfrGn3wTo5FJVI/mb1KS7dcTBddhg=="],
+
+    "@pikku/addon-github": ["@pikku/addon-github@0.2.1", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-pcDBPp8kMo0cTpmidZWGxdzfWRRBK58TWUAWdziCJDp0nI/tvUXz9OAGWdZRMonzrGM6qgb+V1T0J6GrbtSZIw=="],
+
+    "@pikku/addon-gitlab": ["@pikku/addon-gitlab@0.2.1", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-eGRSmz2SQpeOqZOQbz6g+0uE9+hjzc/xwkrDPpxsgVswpZiL00HGuhiGBP8IeZ4G+rcBPawe0jVc+2hSMYU2cg=="],
 
     "@pikku/addon-gmail": ["@pikku/addon-gmail@0.1.9", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-v0zDYkyz3jgp2fnvUDRd6wWoEuGARQLxxo8yFOJ1zNg4ghdS//lcKzALpWbdevLwx5ARGUkr/1OEJWW47DWp2A=="],
 
+    "@pikku/addon-google-analytics": ["@pikku/addon-google-analytics@0.1.8", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-UsPhHMRo103IixEqjuNTo/ytSBFWP02UtCYTtABcZfL0/FmZ6Weavg6mjANfY4U549UBkaU8z7v02vfS0veciQ=="],
+
+    "@pikku/addon-google-big-query": ["@pikku/addon-google-big-query@0.0.10", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-PRVK727u83iv0m8fNR4xNQyn1AQF6IMDaesx6l8CBjRNYdcfPqGR0l5WGeI0KPvE52QozhLsiWRGgvKP18Ke0A=="],
+
+    "@pikku/addon-google-books": ["@pikku/addon-google-books@0.0.10", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-01FJmxZN+rWwGEBhHdlt+Bu3TVrbQbNT0Xx0XPZeYapK5jj9hnItJvdjlYTTKXvU6Jd6RjKyh1qrMDw2u9yPew=="],
+
+    "@pikku/addon-google-calendar": ["@pikku/addon-google-calendar@0.1.1", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-+RWbQpQZn1q9i5RPAj+1I6J0RxqV5EpQRK3Puk1LsyIFbzWR0ZvTV4/s85khWmlVI6Czfvh8mTIoOVdqku6ihA=="],
+
+    "@pikku/addon-google-cloud-natural-language": ["@pikku/addon-google-cloud-natural-language@0.0.10", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-UolqLLnnu3QI/6Qd8Ud8lqb0DdidS+bErD0rqTkA7tzWQoL0mMJaCVJ+Eg4v5okdRZshqK8+pNThQ6GGEA7ScA=="],
+
+    "@pikku/addon-google-cloud-storage": ["@pikku/addon-google-cloud-storage@0.1.8", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-JW3jGtz9l8MNbWxVtv+ElOOl0rldgFJV3O891ybAvTVxo2Hojon2BTlxQBFO1vyjigKkw9l+UPJz9EWIlQ74Hg=="],
+
+    "@pikku/addon-google-contacts": ["@pikku/addon-google-contacts@0.0.10", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-Fl+By1nWE3uzAfXafrmVpj6Frmd3+wHPzYUBAjK7tqexg4oNGhX2hnMkYPVlmALmk+bJ49RgV7sNwQfv8nXJGg=="],
+
+    "@pikku/addon-google-docs": ["@pikku/addon-google-docs@0.0.10", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-cG7V+otHHX3uP1uTiwrzA5J7uAfoLvco9D/rTou6Q2wQfz3S0RXW605Pj/GhzlP7DX/5goGGNsgjuMpPYv9ZQg=="],
+
+    "@pikku/addon-google-drive": ["@pikku/addon-google-drive@0.1.1", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-izW6JURHprI+16bjHcQD9nTd/pZXuKm9EeRQyc/euOQJVLnWHLTMRpDNcr0hEpAXHy8vc24Ndfur1AT6ZZ9j0w=="],
+
+    "@pikku/addon-google-firebase-cloud-firestore": ["@pikku/addon-google-firebase-cloud-firestore@0.0.10", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-MspZKaQeUZyE9U8J4AWYaFuhddyWfgNX5grv1s4NuXgzkSvFVcdYQ3S1D0tgc1OXeYHZGFD2InoZLLCUqwMayw=="],
+
+    "@pikku/addon-google-firebase-realtime-database": ["@pikku/addon-google-firebase-realtime-database@0.0.8", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-JkdGQ+gYepdMUPyOai0+YMeLpd/DjHUGLmIhY1F1wDanphPwQ9qMUD3Di82OfLQCdN5YvptKqPF3uLhi1FOi+g=="],
+
+    "@pikku/addon-google-sheets": ["@pikku/addon-google-sheets@0.0.10", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-RelT//cshkWszviyLAMAwEpaydJ87NVTBDs0bnW+3xuiMXmeUgSGqkFRHQT7CePN34dr7DPNyy1aDyb7qQ9iNg=="],
+
+    "@pikku/addon-google-slides": ["@pikku/addon-google-slides@0.0.10", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-NZlr/BSB7GKrebysdR5FcwIiyqEf2OEI6gx45ZUkXb9TOo/jCFIyLENlg/CR5qqP4nbqwxnuoLaz6scXrO8vtw=="],
+
+    "@pikku/addon-google-tasks": ["@pikku/addon-google-tasks@0.0.10", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-YjZppNUnotYYHEUkAY50NcAzoyPr0udIekFVnA+vRqaZq6Id+dI6NPFkwSReQA4jjk+wEGdv7Pis/TS2DEFMdA=="],
+
+    "@pikku/addon-gotify": ["@pikku/addon-gotify@0.0.8", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-uHUMtyyl/znSACPYWOj2TuxVYir/28j2ZHbmcsEfLGdq7+3xYHd9PY0GXnEiGlkX1u4U2XOylBiXzfxASmwBeA=="],
+
+    "@pikku/addon-grafana": ["@pikku/addon-grafana@0.1.7", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-7sq7MO+uquS9U2qGdDUsZ7NiHNpCOJ9/3Zgjekm5uRdNvCFeWT4ES6wg5gHjyeGdnASyGMsjlS5QgmLrHDvMwQ=="],
+
     "@pikku/addon-graph": ["@pikku/addon-graph@workspace:packages/addon/pikku-graph"],
+
+    "@pikku/addon-grist": ["@pikku/addon-grist@0.0.8", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-8gWtKkuQBuAWR3R1vFghCUYsyZfB30z2+vmSBo+PLP0Z1eC4PZQbWDOgQJJiVqslnSYT4R1dW5tlZq7GPaTIyg=="],
+
+    "@pikku/addon-hackernews": ["@pikku/addon-hackernews@0.1.8", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-nXsJJnu5eqAhjDJGos18E0HyGYWZqPJsYWoEWA9IQqa44qO2nkXwW/VBeNZ4LD1WWxuddVYK3+dp3KMfaSltxg=="],
+
+    "@pikku/addon-harvest": ["@pikku/addon-harvest@0.0.10", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-Z+Z/JOG2vBDZOK1CwvfLu9McF9xPZRGZaFexJERtocX0jillEz6U/sYLNQbm8qrT2wLjuoKOeseO50qTa/xAdQ=="],
 
     "@pikku/addon-hmac-signer": ["@pikku/addon-hmac-signer@workspace:e2e/packages/hmac-signer"],
 
+    "@pikku/addon-hubspot": ["@pikku/addon-hubspot@0.1.7", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-JzTKgZtFTQCGPFURN5d+HaR2XOPcffQ+E6I2HWHfCJjfGCF8ZDw30/kmf+EijoAtPDjZ0d8Acy8HdvV9AQuuGw=="],
+
+    "@pikku/addon-humantic-ai": ["@pikku/addon-humantic-ai@0.0.8", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-z3rPzNyJ7zXhiYbG/MBRtlC4+Wof4/zN7sG9rzvJ09/fBFPO6GF2eBoatux0toELwV/9QMQYLr6VTxt4ldfJ6g=="],
+
+    "@pikku/addon-hunter": ["@pikku/addon-hunter@0.0.8", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-3SX+VdFeBPfwIeVgmphbAi94ddEQCE2zQ0JSa9Wcty0gIKO8Quj6blAykpUq1ziuWUI19Nwm0TYFdNQnjEcXyw=="],
+
+    "@pikku/addon-iterable": ["@pikku/addon-iterable@0.0.8", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-s0yuiIgwk3sKMsZtzzk7PA1EUJ/lJ39IDMJb7aVMPJ3OUzwOH8LypJerE2y1R50HygCYzxiJzppVXxhEPpewdw=="],
+
+    "@pikku/addon-jenkins": ["@pikku/addon-jenkins@0.1.8", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-A3544dOtgnRP7AN3lrLRDSwevdQ+iBUdzQZo61ZGSSemx2jmy9Y6lLtxaVNYh6BjAZ2Ny+IaMwt0W99/PfWYfQ=="],
+
+    "@pikku/addon-jira": ["@pikku/addon-jira@0.1.1", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-GBywMGKH+0+3wN7k5VyhNGm0l6LlRbx/HlSEuE0N+LZhnf8I2+2yQdQpQAycsryqutqJ5+RoVTD9VHExvZHvQw=="],
+
+    "@pikku/addon-jotform": ["@pikku/addon-jotform@0.2.1", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-KU4ffI14r4qyr6fONiXEhf8Ks1pXPb1qWD2mm+KWpFyYYpEsfECGjkkb5YJXQIeXbuVUR7oYkD1JXjeGYAiQxw=="],
+
+    "@pikku/addon-keap": ["@pikku/addon-keap@0.0.10", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-JrRR4asWpqwNPEzPTGJpL42YVKf0Ym2/G63jj30WZUmt8BSfbQtnx+OMsSKKexfsPuwlAqKtofoynKuNmr0o3g=="],
+
+    "@pikku/addon-lemlist": ["@pikku/addon-lemlist@0.0.8", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-qHj+jJQAyvLsAeJt5+Byq+IxuAwAgTnJjYdWjLAQVpu95jmQkWqs0pDrpyjv6CXapiztvwTwGEflwlk9mMR1Ng=="],
+
+    "@pikku/addon-linear": ["@pikku/addon-linear@0.1.1", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-fUrekTtClVN57HZgNmmjDQOJVlKZtFDthgD6kxLDtkOvz11H2ZyuoXGJ5fpTBWqWbtpWJJm9wy97rKS9mt/lWg=="],
+
+    "@pikku/addon-lingvanex": ["@pikku/addon-lingvanex@0.0.8", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-AkdDNnjvahpuCedbOjJLEVfio9Fi2H0JW33AUtMei+xfUKRWMHOCcS2GXzVD70wghRy2wRVvVxA2QT3Y06rPqA=="],
+
+    "@pikku/addon-linkedin": ["@pikku/addon-linkedin@0.0.10", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-Tbtj9+sxdxDRgK2m8TsM7cm1+9SXT+1s8MdsUj7gwfWBbTO0N9T4vcmJrAwI2PYcbt+2Dzq1v8EfLXwIn/Mg6w=="],
+
+    "@pikku/addon-mailcheck": ["@pikku/addon-mailcheck@0.0.8", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-BhMFXnXcWV7ZnrkiHgjZYNu3BOvt98VMItG3/YNJAWDtCEqpsSdFIQ2iPYdq/RFaZi2n83A1koQ6FvN4MZVE4Q=="],
+
+    "@pikku/addon-mailchimp": ["@pikku/addon-mailchimp@0.1.1", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-hKwoX6sBiS4WcrPrR/njsML85uXUnOILd5wLlmXZPCB7VEXt1xI42hsjdi54iCK8D0ueQYpZukZZiWlU7wtnEg=="],
+
+    "@pikku/addon-mailer-lite": ["@pikku/addon-mailer-lite@0.1.1", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-gMuTc7K1XF8nUAAAwvuuMRsn1cdGKiHtlLIPbrJVT9Ao/tIdC3f468mzNVkb1BDqxasWoUkGN/B8viNIUOvvrw=="],
+
+    "@pikku/addon-mailgun": ["@pikku/addon-mailgun@0.2.3", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-fG4KAP/sJ4wRMzLM5PbjNpvA0oaqFG0Nv56lxJv2Qpl88Jq3zroU7SPgaJ5MukpvR8/5EfLIvS0pAcYeeR3EoA=="],
+
+    "@pikku/addon-mailjet": ["@pikku/addon-mailjet@0.1.1", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-X0Nln6U51m6CkO+Muokw2nyu2i4zeXChzEYI0tygFqOz6CUF+3y62TfoJS3MiKVelp75rK38ibVqvtR995qKww=="],
+
     "@pikku/addon-mandrill": ["@pikku/addon-mandrill@0.2.1", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-SZybK0bjmNTfxCb1rjASES7Z/YfCi5GuuYQVMy44KMW2+dxxF8VjybIxc7w/oB1VxjBkoNvuVZx7MlIy8Onz+w=="],
+
+    "@pikku/addon-matrix": ["@pikku/addon-matrix@0.0.8", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-zSf8BpuIdP6SM3zQz7CiR1Fnf8aH9c3tzsWdK8oI7Xtp8uJz6qnsDRO8omDLVV6PD/MN2HK0vpfWElnJ3g12tQ=="],
+
+    "@pikku/addon-mattermost": ["@pikku/addon-mattermost@0.0.8", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-+BwOdFyYOYNK+y/SZNTEgyoV6eoGT3JhkFRMrQ86HKDMMbuInhhL4uSlsWMrkv7xuJ9SOLZeR2NShPinhmXY/w=="],
+
+    "@pikku/addon-mautic": ["@pikku/addon-mautic@0.0.8", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-EnoKArwRJuvJ9L1f8PGODyeIUJfZ7UKsgehmVri1LMYdkPQC/3Yn+HdV1Tb43uYuVeUCyHKxz3ApP7+zrEArGw=="],
+
+    "@pikku/addon-meta-conversions": ["@pikku/addon-meta-conversions@0.1.7", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-BT0mrCp9MCf0JTTNRaEtxjE2L3IhPBsRaDledmcUCoL1H015PnjnrS29ZhM2kDNnSoQFghuWUWM9d8uk38iNpA=="],
+
+    "@pikku/addon-metabase": ["@pikku/addon-metabase@0.1.7", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-Ta9Dgw7yKNSyVr/IF800IhmProZt7mu/V/7mZFwiaHy/b6q2Zjx2/Xsz26/gcYAlk3ktLnWmIJZ84Riqd55Plg=="],
+
+    "@pikku/addon-microsoft-excel": ["@pikku/addon-microsoft-excel@0.0.10", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-skDAg+wnHvOyyfUMhpLZk/jyM5ojs5WjWS04rjg7DX6WAEVirSYeagI8ADA7wa2e0pNXH5ywxNzDPT9kf3+acQ=="],
+
+    "@pikku/addon-microsoft-one-drive": ["@pikku/addon-microsoft-one-drive@0.1.1", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-kg65SAwGzsAVF6T8APHUh/7WEcChKlX7M7Cv0WmJsKa9XSGwHnv7btIPDcTNPtAvg0qTTA9/q8Bkg2HHp6caQg=="],
+
+    "@pikku/addon-microsoft-outlook": ["@pikku/addon-microsoft-outlook@0.1.1", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-tV5MW3B5AdnuISHXPDGitRdaU+oQUNAqE71Js3sZIOJjtlt3X6ZIa/nNPjYfepUxvfjr6riYUmOuIegB3FdZPQ=="],
+
+    "@pikku/addon-microsoft-sql": ["@pikku/addon-microsoft-sql@0.0.8", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-aBaT4EM8xRYq1BnA5CelrOB0aLr9YyIrxWVjik9YlDa1Jh/IjDfICCNl2YPvy755I+EmnL7lHyUKjA6Td7Xegw=="],
+
+    "@pikku/addon-microsoft-teams": ["@pikku/addon-microsoft-teams@0.1.1", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-olhzvY2WIdORncXIshadr7FvhFzzhOMZsurofk239XfLHKUCj8XLcfCADC+0klIi+51Djne0Pv/gNzZMQtL3sg=="],
+
+    "@pikku/addon-microsoft-to-do": ["@pikku/addon-microsoft-to-do@0.0.10", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-iQLU93i4OdzxC8d+8CP6gshCVvbVWWTaxij4frwzrhy6zhhrhTZCVoUAAqoxO8hqAg4WS2+3d1WQ0l7agFw0vA=="],
+
+    "@pikku/addon-mindee": ["@pikku/addon-mindee@0.0.8", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-mw70nyLja5gsniVDhjt+aBoYoCDomTp8FUej09Z4Kg7qPMbITubmRLsmGyU/2wK6GSGwtFvCWjyGVV5mlBhTBQ=="],
+
+    "@pikku/addon-mocean": ["@pikku/addon-mocean@0.0.8", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-a2oNR/VsgVaNv71OYWU+4W7xNWN+TTrJRcF6ZY/YT96gM3A0zOi64Fd7S4Pys8/2CZoHR4SPsINqH8irTVBdZg=="],
+
+    "@pikku/addon-monday-com": ["@pikku/addon-monday-com@0.1.1", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-ngC1jc+MRVo+OzYyw1rgh/k1ibskU1JIp0jK8Do1ox08xo071YvhvJ7PalTxE+7J1PNc0mZM9iaSPDTmD9U8aQ=="],
+
+    "@pikku/addon-mqtt": ["@pikku/addon-mqtt@0.0.8", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-tqCJdlfzhH5FN2BoEc5HiGC2jLQuXxt6qLZ1M7Ah6LR7p0Sb3aReUpFFNZFWo/4sobpgsuLLUIQWFsxm0s9Axw=="],
+
+    "@pikku/addon-msg91": ["@pikku/addon-msg91@0.0.8", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-W+jQO5+Ob5vYK8MzAs2BeeC6ZXfFqIzsuD4m1omqsRRtvln2UPcZZgxeEY1cnsfRAEje8q3cVyTFAngZbyY4fw=="],
+
+    "@pikku/addon-nasa": ["@pikku/addon-nasa@0.0.8", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-eSksJrGsT/fWQNz/kC3aeciQkE+/Zq4v9l/48HBP7h6GHg/kM3GQcsrf7PQrSO8Nk+NzOONCm26+kphOqYUX0A=="],
+
+    "@pikku/addon-nextcloud": ["@pikku/addon-nextcloud@0.0.8", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-ARWqlPMhaYPMimPt20lO4UmTkHwitG/6V63INklxghc307wWJ9WcFBrj3rytv4JoxkOvq+P7bR2dS0vIr+R3KA=="],
+
+    "@pikku/addon-nocodb": ["@pikku/addon-nocodb@0.1.1", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-1pCj0guUO1nebd4X4FcRZ1IIFZ2Ha6D8lWoNojQ/iPlIju88plcC9/ML+v+VN3W925/7IuN3Y8ZGLzzlYlvL0Q=="],
+
+    "@pikku/addon-notion": ["@pikku/addon-notion@0.0.8", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-jp6mEeTW1lHcGWCySea/1GBVjPOS2jyvkSdkl28VOfq3LsFM8qROfWsCwpPi00oq9SDVKBDu4qIwudLWzwlh5g=="],
 
     "@pikku/addon-oauth-api": ["@pikku/addon-oauth-api@workspace:e2e/packages/oauth-api"],
 
+    "@pikku/addon-odoo": ["@pikku/addon-odoo@0.0.8", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-DJXU00g4yzFRNX2CQxX0wOhZWzxt0hkUsKAuMYJTxVpzp65RPYhIguw4KFgavPrCOzT3JoirP1qHy0C5J1QTHw=="],
+
+    "@pikku/addon-onfleet": ["@pikku/addon-onfleet@0.1.1", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-vsoz00QtFIaICOHOMhEYxnb8WYtmMKb6pdO8WkQAl0VXT/JMsH4Ibjm0zaOzOOJxAHOBKOolavYthHqk7jUo2Q=="],
+
+    "@pikku/addon-open-thesaurus": ["@pikku/addon-open-thesaurus@0.0.8", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-OhKlJwtrpZ9pm3Ny55anlW/ereIx7hlVPURFDgv7Kki4kbN8rtI1Es0o1KkvPBD5hLYRH2sfkV2SX4nvo1E3iA=="],
+
+    "@pikku/addon-open-weather-map": ["@pikku/addon-open-weather-map@0.0.8", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-0UGjsafTbFxAB1xqBcHva4ssRUzo13t1cwLKBX8kFqRIJ8TVfm+LyKt5z8Hqy/QEf9TLqs1/1TLxH1qxqi8IzQ=="],
+
+    "@pikku/addon-orbit": ["@pikku/addon-orbit@0.0.8", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-dzadafVIErJiBSP1y930ryYKw540GUv1FlVGFX+kn/IMP8M2XCvBg0IbSPzwvcgY8Ml+RKtsWrqrby3CUhGhoA=="],
+
+    "@pikku/addon-paddle": ["@pikku/addon-paddle@0.2.1", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-ESxMxTyWec9xn5BPFieArpCvEeXylFw/bjKTwoqWflBNIEMMUKBzU48txZ7HCq/ThY+1BVwQ9LOzaSIgu4lKbA=="],
+
+    "@pikku/addon-pagerduty": ["@pikku/addon-pagerduty@0.2.1", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-EnhYbGiGRqkVWLHUfZEdqAyUFof4f+obV2RmU48nwjV2goFKO/KXkrS95Hn5+zJOAY5T0+J/ENDEDXWt9Ip5FA=="],
+
+    "@pikku/addon-peekalink": ["@pikku/addon-peekalink@0.0.8", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-EutU4SHcl8xK3y49fHuKUf40OUMiuGO8BXGngVBy9vQfz0Lmt/mBIPdj8mUoXqku05DeskfSEIs3p8hYq5KY9Q=="],
+
+    "@pikku/addon-phantombuster": ["@pikku/addon-phantombuster@0.0.8", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-i9jq9a19f241cCRZm7ZsN6VjywQ/IRI3ena9ZyS5pkYxhuXrfIGv+lj4pRuMhumZIGX4ieQz88V4M6SVImCUJw=="],
+
+    "@pikku/addon-philips-hue": ["@pikku/addon-philips-hue@0.0.8", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-Y7ZF1UE6/rhymkUFlgVIIng1ge8WurI//jYGmqEwRo5UD+TYx8rdYDO2W7K8jglWZJyee13TnoaY2boe+mWz6w=="],
+
+    "@pikku/addon-pinecone": ["@pikku/addon-pinecone@0.2.4", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-0htNfQ/AZJQ6h6dOQ94tJSuuf6aWvsFvnJGHLuIUZimu7JzSAzwYpRfaBRInrkBo0CMORue0grD0eNQXXz3++Q=="],
+
+    "@pikku/addon-plentymarkets": ["@pikku/addon-plentymarkets@0.4.0", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-6tfbWz8p8eqUCHYw6jWoriVGCFokdDIvzh/UZTFM1++EL/8Oc8Sosa10nkYi4dLWa154MTKHohJHRKTrL2Rb+g=="],
+
+    "@pikku/addon-postbin": ["@pikku/addon-postbin@0.0.8", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-9HNndMFZPQ8EiZEo0O+Vvsz6OxXVhvtFw7X3CpElVfhaHhF6R2s+5YaBuhdD7Pd47R/CzLiGLotE3sUjBrOYyw=="],
+
+    "@pikku/addon-posthog": ["@pikku/addon-posthog@0.1.7", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-3uG+B2WfDHXAGuDDKg0wliDidqI9QhdyZhUVToZb3C4VJaYlpkuBGCy1s96HnOBIFYiDJ6sckT/GE0oHTsBpdQ=="],
+
+    "@pikku/addon-pushbullet": ["@pikku/addon-pushbullet@0.0.8", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-eGguwKXDY9X2glZcymo9pYA05yansBFDvyX4Ey7FxynbucVqVeCoIKr8RJxv1w0QhBJUPn5Bj47LzwFyU4/3/Q=="],
+
+    "@pikku/addon-pushover": ["@pikku/addon-pushover@0.0.8", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-ldWD9usSmSh70yhVRvNDx7CE58QzR1oLGMtb6QepIskE3QnalT6x7ndsCtu1pn8QKKfdz2jEbJYEaJPVLS/EXQ=="],
+
+    "@pikku/addon-qdrant": ["@pikku/addon-qdrant@0.2.4", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-U/gFYiOayflY+ytvJiExs2C7ysFtJ19ZuH8BOf5ybIZTLt3sOnZNe4LxWDwYDxdnMzL56jwcRd02IRSvfbf3sQ=="],
+
+    "@pikku/addon-quest-db": ["@pikku/addon-quest-db@0.0.8", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-WqKQQn8ygyLNmUD8+SXfiVocGoQdzZlWdpvCjx6L4ZUeZzs3+1q5cJT21jwo2rXOoUyDDEUDiR3viKzMKuhWrg=="],
+
+    "@pikku/addon-quickbase": ["@pikku/addon-quickbase@0.0.8", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-Maa4Ji0RcWvIE5UgmxfzP3K9o20TztFiMwK6JbPnZwMCDXRXHiYVgK2RUcK/cPeokPU21Me/WEaRJebJH+L2Eg=="],
+
+    "@pikku/addon-quickbooks": ["@pikku/addon-quickbooks@0.1.1", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-AB1paoi8peXMT+g/ncxYe2pH63jmma9lQ1kNu6RHszrCLOF68o1YTiJ3GWmIE2+M8uQD2c0SFouzBZs0gZuiGA=="],
+
+    "@pikku/addon-quickchart": ["@pikku/addon-quickchart@0.1.8", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-rhf5rAiVH1GmEHf3e8VKfGKb7C6ZGvdS9ezKnPQcNDLz0yKmM0nKj1vSPUIIuwLiC7DWhtqSRYuqn1j9DkjyHg=="],
+
+    "@pikku/addon-rabbitmq": ["@pikku/addon-rabbitmq@0.0.8", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-bjho2qWtFBv2xz1GhjmGLT2S5+wC/RXXonRKKm3B3bhA9NRUxvM6R8V0zcQgHSqyPm3F85fm//ixRMRHyE7Xbg=="],
+
+    "@pikku/addon-raindrop": ["@pikku/addon-raindrop@0.0.10", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-DmSURUyHJPjtUj04Uf8vXHJsO6QtMeE4Pr8A2nBDJmLA+o7cY5R3P2DVoYCuE44j/f+/m7GGNfDnh+mgi0wVgQ=="],
+
+    "@pikku/addon-reddit": ["@pikku/addon-reddit@0.0.10", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-y1RJr0uHZ34Sqfkmte6f0EiXG5DpWCBQciWA0t1q41XJet5BKIDPJLDTW3fb1l/w/eaVWAjY6+GhSP+i5nMVdA=="],
+
+    "@pikku/addon-resend": ["@pikku/addon-resend@0.1.1", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-ArH3NdNPjwyg2rs1iyzS/2d/ZFYVkiFo8PJSfcEECOiHSZvZisaIFGHv6v78JbE1ZeMPMY/DRNV2i7YGHFP3lg=="],
+
+    "@pikku/addon-rocketchat": ["@pikku/addon-rocketchat@0.0.8", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-HX5ELHSmKnSHT6Z3+Jnw6xHMdDnGka8iDO68O0tdxBGVGgfV+qEMF7XruIDqCW7jXNnsWekZOvUuw36CBYJo6w=="],
+
+    "@pikku/addon-salesforce": ["@pikku/addon-salesforce@0.0.10", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-Jily2fkez0ePSs4G4L1IPVuaBi4q8Yl1GHVqyLakUGnwRGRxjJoqpeD6vy+Bc1tPu6jmyEXKo9l4SV0ko9K2BQ=="],
+
+    "@pikku/addon-security-scorecard": ["@pikku/addon-security-scorecard@0.0.8", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-pq+F15vVyaNXZEctecfBSQCwb8S9Hv4M7uXzmdtEtJw+GEYHI4l9jn+kQPRVdfZfonIMNc1zaalp6B1cMsZz4g=="],
+
+    "@pikku/addon-segment": ["@pikku/addon-segment@0.1.7", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-/evfoGQ86qBsnx1qsMdwk8PgKFEw/GAlskun0ZfA4xZgwALAOqH1Jirjxrd1Ubyag/RspsmpIRLLZRti3iAQKg=="],
+
+    "@pikku/addon-sendgrid": ["@pikku/addon-sendgrid@0.2.1", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-GPUnv8pRa8APssraoUzWy/2lAqYysDrBPxiFg+4niEXMHxqfdyrzvu+xsyC3L4iRT0O7oybv351esOP2MPwLIQ=="],
+
+    "@pikku/addon-sendy": ["@pikku/addon-sendy@0.0.8", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-G3kTQ89N+40tAvXCfRF9T2KkHkJgaRQm06n/LJCWFDvcgW4qaFPIEfYb33JvRaGkxm5hVi55BMHnJ79wf9+YJA=="],
+
+    "@pikku/addon-sentry": ["@pikku/addon-sentry@0.2.1", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-9WbOUeq9dPM34HoGZ9PQQfGYhVlgUQfAGQS393NWrHIiFSG8yjlJVAsaEHPFsntaHbJdIOKm0K/zilNllnxJmg=="],
+
+    "@pikku/addon-servicenow": ["@pikku/addon-servicenow@0.0.8", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-ZGbqX+bzgp1y2xYJuVbZUNFossh0dsKq2g3V8dHOk1OkJFSwlOHUS21XXvPfiy3WYxueDaxDE0fmOnvXI5qzfg=="],
+
+    "@pikku/addon-shopify": ["@pikku/addon-shopify@0.2.1", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-jsv7JvXjtxrWtZhGUin4t+2esySA5NfPlzYs4JGubcR4ldiLx0qbjIfUcTt45pu3F5q7c8fhlrp83Iadg4nagw=="],
+
+    "@pikku/addon-signl4": ["@pikku/addon-signl4@0.0.8", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-ONORoRj/+EAzbuQJXtDZLyJyJQNn17yWBD48sLLlcmPMCKyyrbdHQKHB1W0VLMztxf8XKKqNC6zG2Sl092VVNw=="],
+
+    "@pikku/addon-slack": ["@pikku/addon-slack@0.1.10", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-2dbVQ5/EWAglGjDc2FcB4m7PPw5AsgZ9g/2MMdtJpjBZ3e7Q3jPeCniQudRv3p0axKUeI0zAXGQT0CVRmn4KFA=="],
+
+    "@pikku/addon-snowflake": ["@pikku/addon-snowflake@0.0.8", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-BErVFbi5wWHO8sv6sqff5DmyVQz26LQvgKFQiZSDOd5+kCtd8BTSHNcRO1eqYMfQ/GE0ocw8Thd+ZxDmafphLQ=="],
+
+    "@pikku/addon-spotify": ["@pikku/addon-spotify@0.0.10", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-o0hMwvwJ4+9cp3nSNwiEM/C3ZJhZnjL7WBmNFJRNQmVzsegTwlAWY4u03ecWlpw4ZAnphDMYjffbsnGupuFueg=="],
+
+    "@pikku/addon-storyblok": ["@pikku/addon-storyblok@0.1.1", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-+qrzDFZfe3GPH03B1MovYS3NHeIdkqtOIBlOrbeVkTPNoGKNezEcLBNgFw2M/7a4mIrBpFSRJLhEAJpz3vJJTQ=="],
+
+    "@pikku/addon-strapi": ["@pikku/addon-strapi@0.1.1", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-VJWivwDdrSxawohDOfjTsgQtDVfam8g7QxN8G97nkQ7lVy2dhiGR1apINNKj7jmqFrmX4zT8gS59w4fKQlPDug=="],
+
+    "@pikku/addon-strava": ["@pikku/addon-strava@0.1.1", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-7TFQNtvX4HwYoIgVm7Ad+nkGKReTzs3Um4F1RwBP+fBL5/YVhm3Y6iLeEi7BwHTrCi+NjZc9cn/XB7l7TC/7yQ=="],
+
     "@pikku/addon-stripe": ["@pikku/addon-stripe@0.3.1", "", { "dependencies": { "stripe": "^17.0.0" }, "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-wsEdvnOcgY4MbRv9k8Nr73SvIR/tSzGVvzPBQc3F7XPJUIIObekp0eLkSqxreYSl0ETqVtQjcoFbQzeLZmkclw=="],
 
+    "@pikku/addon-survey-monkey": ["@pikku/addon-survey-monkey@0.2.1", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-Iu6crRboRMPvhiIQRzDTivoSRCzzEm3Nyzlp+BkknH7ie7nzyYOiEi7VCqjRMWmbNDLmhCSHJLo4Eiy9Q8CqwA=="],
+
+    "@pikku/addon-taiga": ["@pikku/addon-taiga@0.1.1", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-n1eb6vswR5EQfrIr7OhvWdXxRxj6013s8RhdDjCo6ol+9wz8+UlYWvPmEKQvKD3Ur8A2y7+uOP8G4Ze7NIONJQ=="],
+
+    "@pikku/addon-tapfiliate": ["@pikku/addon-tapfiliate@0.0.8", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-9ENZw1p/nL1t4YtKhGRNqJq/lPaucPkAcrrj5ez9R3StrbdfqCzTa64bKun6yapws8l/SPAmnMQjPfxmKPuYuQ=="],
+
+    "@pikku/addon-telegram": ["@pikku/addon-telegram@0.2.1", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-/rYWSw8Hg2pbiacL8Dk+GpzzrVCZSMY+XV07xVKp9Q3rmuvZtJiHd/2ZSZK1IBy3uzrEZt6PH12XvilkDLYZLg=="],
+
+    "@pikku/addon-the-hive": ["@pikku/addon-the-hive@0.0.8", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-/szfO4q/QJQ9jonXye+ofFkPp2yfHPGqP5mIRNCQzwHJKeZyGwkPiB4H8ODa5ZLC0ApYQtUVjyM5eGnIEKgI0A=="],
+
+    "@pikku/addon-timescale-db": ["@pikku/addon-timescale-db@0.0.8", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-4ckrGVkiKaHtr2sjP8b0w/Qpj5r93tLYYlluSqj4JpTnuVvH5rp5NMZ0PIgsEMO7GwfPCMwNGil9Cs4AyFSNTQ=="],
+
+    "@pikku/addon-todoist": ["@pikku/addon-todoist@0.0.8", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-tHc6U1eZN4y7jMS//amxbiImrr/GpwPWHKQreZhgWeWkKZFowXynORTfBLjg/tmhsfJWUlT/DlfL65yQf8bfEQ=="],
+
     "@pikku/addon-todos": ["@pikku/addon-todos@workspace:e2e/packages/todos"],
+
+    "@pikku/addon-totp": ["@pikku/addon-totp@0.0.8", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-a1Ad6/+4uN4uy5mazFj3PfyV0WTAc9A3IfaqNqePXF+vnSObXaVSxXRwytrYJsRQrpsRbEbxlUeWNt6jqBRPYw=="],
+
+    "@pikku/addon-trello": ["@pikku/addon-trello@0.1.1", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-va+ttrrPJJZyPXCtfXzSA1WWL67m9wvmmXNu/V+Z/CIyUz3KfcjsxXL9saCFljLvJJovicnIu0eJPpX4tVcDOA=="],
+
+    "@pikku/addon-twilio": ["@pikku/addon-twilio@0.2.1", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-PNnTABuI5RBfKaRj6zwbfT+BFINkC0ABppeF4xtcP+nSmEsiv2Us3L3sWn06ASuA25DDO/s7DIjaT5oGoyRYXA=="],
+
+    "@pikku/addon-twist": ["@pikku/addon-twist@0.0.10", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-9FmVywG1wmMWYM6UuFA9lYpQOdi26bqFwO9QeGl7eh7JMJo4F9G+7XaFA1b0Uks/m09/q2JJjdMLLClXg0mZGQ=="],
+
+    "@pikku/addon-twitter": ["@pikku/addon-twitter@0.0.10", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-Hk6fVXvY7hFRxu8uRYo55YKYyivNk08ePELa78GNK/gq0c4xWbojHdeb6Igllv6A4hr7YrlfmlLURyOjbcF0Hw=="],
+
+    "@pikku/addon-typeform": ["@pikku/addon-typeform@0.2.1", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-5RUT6X2gZw4LMaulmSehy2Mjh/Qo/faXCoVDC1dY8LbUQ2NHZv25gFYqnudiVdnV1vuD2FN0jb0hGcNLMxjvyA=="],
+
+    "@pikku/addon-typesafe": ["@pikku/addon-typesafe@0.2.1", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-9FfeoP3G+2acMIWFQL8xcVUceq6V88+eDOa2cGRNhcq8Id5NtZxJq8QwFZ6ehyLF1QGeytpeUU2mx+Mti8sbGA=="],
+
+    "@pikku/addon-uplead": ["@pikku/addon-uplead@0.0.8", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-liPK5/MMnkxLAIJiZgjO6EzICeDEfmGKLJBlUyyYg8c6/1CihH8AD08iQHdwdBUeSuSFoDIW6QBi5Eb65A+b+A=="],
+
+    "@pikku/addon-uproc": ["@pikku/addon-uproc@0.0.8", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-ufZ9cCy2QKI3eGei6lhFRIlJw/gp6j4WG8tQrVvN5hAX/iUeUW7CbjGFZAHLnbvkp+2VkNdiBtWvEvPVuYOruQ=="],
+
+    "@pikku/addon-uptimerobot": ["@pikku/addon-uptimerobot@0.1.7", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-KFF8zN87WI7iKhctLoeKeHeIlCQVNtaXaylPl/W43BKxqN86fTHDah9yFWUePXdAVHUPn8f1KyVeHYc8iy3CHQ=="],
+
+    "@pikku/addon-url-scan-io": ["@pikku/addon-url-scan-io@0.0.8", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-7METGYfvLSX2ff46Pwb5br6MgMPgyLgOzZEr1rtIgm4UFdtn8rqCjoB/Q9JpjMZbB5OMY/pXOtvfRcLrx3qHvA=="],
+
+    "@pikku/addon-venafi-tls-protect-cloud": ["@pikku/addon-venafi-tls-protect-cloud@0.0.8", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-YOdCa7WIjJSqWdZyL3ErohB5VmIZOD9s+1ZvCmuCJamWoIB7VrE1xOYkfiNV+d9gxvVan6qqYL9AH2bcnyuCMA=="],
+
+    "@pikku/addon-vero": ["@pikku/addon-vero@0.0.8", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-9UuJVwGLTocaEx4dqKbalfOjAqJGMcf0ts4dD2O6YRbYmULffg1EsVowm25OnOQHokhtxCSSF4uIXQExdq045Q=="],
+
+    "@pikku/addon-vonage": ["@pikku/addon-vonage@0.0.8", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-JXtZFPt//1nM4UIvBAFgYVVodWitc++0GJnlGtBforTmKiIdb2rFiEyaiYTPP8WZdc8hfvoc5CAO6Ew07ZPbng=="],
+
+    "@pikku/addon-webflow": ["@pikku/addon-webflow@0.1.1", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-iN11Y53msL+2JZhaEZpyMFCvEMuMm7g80SatotiAazWAssVZLn+3zhoOya8xB8TqwFyuoyub7XhnhQsPBMlXog=="],
+
+    "@pikku/addon-wekan": ["@pikku/addon-wekan@0.1.1", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-iP18k1gQJLFQKRG36dRmmax3mOTIDBv10+SSooojN0vE79twL3teSNHo3n8Qm/Uv8lf0b4LB9g+ljVuvkBu3hA=="],
+
+    "@pikku/addon-whatsapp": ["@pikku/addon-whatsapp@0.2.1", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-rwB5JeWf1/uNXoS3jhJNMA3DjG/c/b29yaNAbYBaut8Z+BbOnFatH+EKIFp0xUJyU2GoSHGq9A9EsXRgSkQBMg=="],
+
+    "@pikku/addon-wikipedia": ["@pikku/addon-wikipedia@0.2.5", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-s2pdkH7jSRE0cNbkgJiWJ0zDNdfPJS2RbE21wtLmtqaQP1DOV2mWPAF7K5zcfmUp9vH8Y9p60VrmhNzvdkrMyQ=="],
+
+    "@pikku/addon-wise": ["@pikku/addon-wise@0.1.1", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-83DLAorM5c9nykyhea1IpjRGDUvIdZ1x0Q+PUr0D3TznAoRK0qHiF/PhAAEV6T9HEhTzjaGKVN4vCqRC9v40Lg=="],
+
+    "@pikku/addon-woocommerce": ["@pikku/addon-woocommerce@0.1.1", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-dPlgVVV1qARGYDlcQIqbKUbPIpcR/eF0wjPXDdVlf3FkA1nBdw9cXGnU70yq9ppw+I8cHkXD/UMFm2ggNkFAHA=="],
+
+    "@pikku/addon-wordpress": ["@pikku/addon-wordpress@0.0.8", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-+vxx6Z4r/8c4NJA6Eg9epsZWMXocHOUOJNdQNg81hYdeVt0ln7NmJOXq0YmbT8oL7hq3Uy633EyjHLsmMTuzug=="],
+
+    "@pikku/addon-yourls": ["@pikku/addon-yourls@0.0.8", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-4HGWsx0NeWDcTamRI3IzK2N0vihKJFA5oEOvoyeNzujyRVlSygmRriFEyClYGmGpL0U1FZ/eXfUimkMmsaXtug=="],
+
+    "@pikku/addon-youtube": ["@pikku/addon-youtube@0.1.1", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-KHOZ8TRHZBYqboayvZajtKxq5orGPZwM8boxux25b+2I7OjjZmdVYtsZ7dy5PTDkCzxEi9TYeAQQ2eXjUg/Mig=="],
+
+    "@pikku/addon-zammad": ["@pikku/addon-zammad@0.1.1", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-kTbo+GFI2KPuY5q5GTpPvzOxpC7xXYgHUDvD3tnifC/4SolijnxCe4iLJbbdnlwS8UaiJWPYAIj4QCm1HEKOJQ=="],
+
+    "@pikku/addon-zapier": ["@pikku/addon-zapier@0.1.7", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-muiDg9mHP3LouejQZIrvoxs14nMH/m1w0RAVXBBlfV0dhqh07Fw63arwssXIGAcnF6TrEW5mYwDJMZAd4pFeMg=="],
+
+    "@pikku/addon-zendesk": ["@pikku/addon-zendesk@0.1.1", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-qnl9MEFLdyIbJgUZay/GyYbukj8Yq/h3cz3N5VxEOObhK37wYGOo/lPmxjdAb3XyJdjPcZgr3jwyM/Kid1KsGA=="],
+
+    "@pikku/addon-zoom": ["@pikku/addon-zoom@0.1.1", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-x86dHWFwETQ8+7H2JUsB6du2NMN/mlww1ZRDed7k0uCft8zjdHKODJllfIvlzjQanuZl/I8TpKlpF0RySnM2TQ=="],
+
+    "@pikku/addon-zulip": ["@pikku/addon-zulip@0.0.8", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-EdR8uwU19AFqMXI+ZuJkD9rLgWYoD3tUGd9nAACLPvG43JaDyp4GP5nImj1//wiwg1ZzW7tmIoXD12OVKhD8eQ=="],
 
     "@pikku/ai-deepinfra": ["@pikku/ai-deepinfra@workspace:packages/services/ai-deepinfra"],
 

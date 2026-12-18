@@ -7,13 +7,14 @@ import {
   oauthClients,
   type ConnectorFetch,
 } from './oauth.js'
-import type { Project } from './access.js'
+import type { Project, Application } from './access.js'
 
 const queues = new WeakMap<object, Map<string, Promise<void>>>()
 
 /** For one host process. Replicated hosts supply a shared lock to OAuthConnections. */
 export function localConnections(options: {
   project: Project
+  application?: Application
   credentials: Pick<CredentialService, 'get' | 'set' | 'delete'>
   registrations: unknown
   origin: string
@@ -22,8 +23,23 @@ export function localConnections(options: {
   const { credentials, origin, registrations, send } = options
   const { organizationId, projectId } = options.project
   if (!organizationId || !projectId) throw new Error('A project is required.')
+  const application = options.application && { ...options.application }
+  if (application && (!application.stageId || !application.stageType))
+    throw new Error('A stage is required.')
   const hex = Buffer.from(
-    digest(JSON.stringify(['project', organizationId, projectId])),
+    digest(
+      JSON.stringify(
+        application
+          ? [
+              'stage',
+              organizationId,
+              projectId,
+              application.stageId,
+              application.stageType,
+            ]
+          : ['project', organizationId, projectId]
+      )
+    ),
     'base64url'
   ).toString('hex')
   const scopeId =
@@ -48,7 +64,7 @@ export function localConnections(options: {
     locks.set(id, next)
     try {
       await previous
-      return await run({ scopeId, organizationId, projectId })
+      return await run({ scopeId, organizationId, projectId, application })
     } finally {
       release()
       if (locks.get(id) === next) locks.delete(id)

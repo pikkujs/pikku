@@ -37,6 +37,25 @@ Use `localConnections({ project, credentials, registrations, origin })` with a s
 1. Authenticate and authorize the owner before handling any request. Use `local.target(registrationId)` and `local.connections.start(target, owner.id)` to open the consent URL.
 2. Route the start and callback GETs on that origin to `local.handle(request, owner.id)` under the same authenticated session. The provider returns to the host.
 3. Display the account and project from `local.connections.status(target, owner.id)`. On explicit confirmation pass `{ ...target, confirmationId }` and the owner ID to `local.connections.confirm`.
-4. Resolve `local.connections.connection(target, owner.id)` and use the returned source with `approveConnector`. Trusted operations receive a current access token. Disconnecting invalidates access even if remote revocation fails.
+4. Show the connected account. Only request a read when the owner selects what to share. For a registered reader use `researchAction` in the trusted host. For an application use `stageAction` with an independently authorized stage target and a reviewed binding. See the [broker guide](../addon-broker/README.md). Disconnecting invalidates access even if remote revocation fails.
 
 The local lock coordinates one process sharing the same credential service. Multi-process hosts must supply a shared lock to `OAuthConnections`. Use encrypted storage for persistent credentials. LocalCredentialService is ephemeral. Existing API keys are pinned to their original value and require fresh approval after replacement.
+
+## Offering a read in chat
+
+Add an optional `research` entry to a trusted OAuth registration. Approve only read-only provider scopes and a reviewed, side-effect-free JSON GET endpoint. Get the policy fingerprint and public fields from `connections.readers()`. Show the operation, account and resource before requesting access. Changing the reader requires a fresh approval.
+
+The example uses a fixed GET. To invoke a pinned add-on service, include its `packageName`, `operation`, trusted `input` and any required nonsecret `variables`. Its request must still match the registered URL.
+
+```json
+{
+  "label": "Design files",
+  "description": "Read the names of pages in the file you choose.",
+  "packageName": "@example/design",
+  "links": ["https://design.example/file/"],
+  "url": "https://api.design.example/files/{id}",
+  "fields": [["pages", "name"]]
+}
+```
+
+For a fixed account overview, omit links and use a constant URL. The reader extracts a single identifier after an approved link prefix. It follows no redirects and returns only selected strings and numbers, up to 40 distinct items. Keep personal data and secrets out of the selected fields.
