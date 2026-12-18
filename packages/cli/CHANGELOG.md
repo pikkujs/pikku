@@ -1,3 +1,68 @@
+## 0.12.226
+
+### Patch Changes
+
+- 9d75346: Move the default addon registry, cloud API and console hosts from the retired `pikkustudio.app` to `appi.studio`
+- a94d90d: `pikku ci` runs `pikku db migrate` after `pikku all` instead of before it. On a clean checkout, migrate inspects the project before anything generated what that needs, so it failed for a workspace addon that ships tables (no `.pikku/db/pikku-db-meta.gen.json`) and for a function whose schema is built from the generated table zod (`#pikku/db/zod.gen.js`). `all` makes the DB types from the migration files on its own; migrate then regenerates them from the migrated database for the build, validate and test stages.
+- eeb87ec: Declare read-only computed columns in app tables on SQLite, PostgreSQL and MySQL. PostgreSQL and MySQL also support column and table check predicates with generated migrations.
+
+  For complex formulas, declare `computed: true` and create the generated column in an app migration. SQL collection apps must install `@pikku/kysely` and run `pikku all` after upgrading. The collection SQL helpers moved from `@pikku/core/collections/sql` to `@pikku/kysely/collections`.
+
+- b46d98e: `pikku dev`, `serve` and `scenario` no longer leave the CLI's own `allWorkflow` and `ciWorkflow` in the hosted app's workflow state, which made core warn about missing per-workflow orchestrator queues.
+- d758611: A harness workflow can run as a step of another workflow, and `pikkuWorkflowFunc({ queue: { batchSize } })` sets the worker config of that workflow's orchestrator queue
+- 573a1e3: Preserve the orchestrator queue settings when writing a workflow graph back to TypeScript. Rebuilding the CLI with cached output now puts the cloud addon's declarations where its generated imports expect them.
+- c338992: Preserve session state and start trigger subscriptions in local development. Give gateway handlers and webhook receivers separate spans, report waiting workflows without false errors, and use registered scorer keys for sampled agent evaluations. Report workflow names, run IDs and step IDs from the start of each step span. Record trigger subscription names and the virtual user session flag in telemetry. Apply outbound channel middleware to local WebSocket replies returned by handlers as well as messages sent explicitly. Restore the input and output contracts for remote channel capabilities in the Go and Rust inspectors.
+
+  Trace remote addon calls and reverse channel operations as client spans, retaining the registered addon namespace across protocols. Include remote functions in generated addon metadata and export the attention read and refresh helpers from the generated attention module.
+
+- f3e1500: Refresh third-party dependencies across the workspace. The Vite plugins now accept Vite 8, the browser service accepts Puppeteer Core 26.2.0, and React Email accepts Paraglide 3, Magic String 1 and Oxc Parser 0.163 alongside the existing peer versions.
+- cb15d73: Standalone servers using the built-in content store now require a dedicated `PIKKU_CONTENT_SIGNING_KEY` at startup. Generate 32 random bytes once per deployment, encode them as base64 and supply the value through platform secrets or the runtime environment. Upgrade core, CLI and the adapter together and rebuild the artifact. Request fresh upload and private download links after upgrading. Public reads and host-provided content services keep their existing behavior.
+
+  `pikku dev`, `pikku serve` and `pikku db seed` no longer make up a signing key. A project that uses built-in content must supply `PIKKU_CONTENT_SIGNING_KEY` as a secret, or the command stops.
+
+  Breaking: `LocalContent` now signs and verifies its own URLs. Its third constructor argument is a signing key instead of a `JWTService`. Servers take `localContent` instead of `contentSigningJWT`, `createLocalContentRequestHandler` takes `getVerifier` instead of `getJWT`, and `verifySignedContentRequest` is replaced by `LocalContent.verifySignedURL`. Previously issued links stop verifying.
+
+- Updated dependencies [9d75346]
+- Updated dependencies [757c808]
+- Updated dependencies [eeb87ec]
+- Updated dependencies [c4b5307]
+- Updated dependencies [d758611]
+- Updated dependencies [ca1c168]
+- Updated dependencies [13806d4]
+- Updated dependencies [92388cb]
+- Updated dependencies [573a1e3]
+- Updated dependencies [c338992]
+- Updated dependencies [f3e1500]
+- Updated dependencies [05597fd]
+- Updated dependencies [ca1c168]
+- Updated dependencies [cb15d73]
+- Updated dependencies [a2982ae]
+  - @pikku/skills@0.12.87
+  - @pikku/core@0.12.171
+  - @pikku/kysely@0.13.52
+  - @pikku/harness@0.12.5
+  - @pikku/inspector-go@0.12.26
+  - @pikku/inspector-rs@0.12.5
+  - @pikku/test@0.12.5
+  - @pikku/inspector@0.12.131
+  - @pikku/ai-vercel@0.12.18
+  - @pikku/better-auth@0.12.70
+  - @pikku/code-edit@0.12.17
+  - @pikku/deploy@0.12.27
+  - @pikku/jose@0.12.13
+  - @pikku/knowledge@0.12.25
+  - @pikku/kysely-mysql@0.12.33
+  - @pikku/kysely-postgres@0.12.35
+  - @pikku/kysely-sqlite@0.12.22
+  - @pikku/migrator-sql@0.12.14
+  - @pikku/playwright@0.12.92
+  - @pikku/schedule@0.12.16
+  - @pikku/websocket@0.12.9
+  - @pikku/queue-nats@0.12.11
+  - @pikku/deploy-standalone@0.12.39
+  - @pikku/bun-server@0.12.20
+  - @pikku/node-http-server@0.12.23
+
 ## 0.12.225
 
 ### Patch Changes

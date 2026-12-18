@@ -1,3 +1,23 @@
+## 0.12.131
+
+### Patch Changes
+
+- 573a1e3: Preserve the orchestrator queue settings when writing a workflow graph back to TypeScript. Rebuilding the CLI with cached output now puts the cloud addon's declarations where its generated imports expect them.
+- f3e1500: Refresh third-party dependencies across the workspace. The Vite plugins now accept Vite 8, the browser service accepts Puppeteer Core 26.2.0, and React Email accepts Paraglide 3, Magic String 1 and Oxc Parser 0.163 alongside the existing peer versions.
+- ca1c168: Stop rejecting or dropping valid function contracts in the schema generator. A function returning a ternary of two object literals with different keys (`cond ? { ok: true, n } : { ok: false, reason }`) no longer fails with a false PKU492: TypeScript types the missing key of each branch as `key?: undefined`, which is a property that must be absent, not a type the generator lost. A top-level output or input of `Named[]` is no longer silently left without a schema when the type is called `Name`, `In`, `Out` or `Key` (the custom-types file skipped any type naming one of those inside brackets, to hide undeclared generics; a declared type of that name now counts). An enum member (`Color.Red`) or `keyof User` used as a member type now imports its enum or type into the schema program instead of failing with PKU456. A mapped type with `as` key remapping (``[K in keyof T as `get${Capitalize<K & string>}`]: T[K]``) now expands, because `"id" & string` is the literal `"id"` rather than `string`. Only @pikku/inspector's custom-types fix applies to the TypeScript inspector; the rest is in the Go and Rust inspectors.
+- Updated dependencies [757c808]
+- Updated dependencies [eeb87ec]
+- Updated dependencies [c4b5307]
+- Updated dependencies [d758611]
+- Updated dependencies [13806d4]
+- Updated dependencies [92388cb]
+- Updated dependencies [c338992]
+- Updated dependencies [f3e1500]
+- Updated dependencies [05597fd]
+- Updated dependencies [cb15d73]
+  - @pikku/core@0.12.171
+  - @pikku/harness@0.12.5
+
 ## 0.12.130
 
 ### Patch Changes

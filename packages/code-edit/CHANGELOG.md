@@ -1,5 +1,15 @@
 # @pikku/code-edit
 
+## 0.12.17
+
+### Patch Changes
+
+- f3e1500: Refresh third-party dependencies across the workspace. The Vite plugins now accept Vite 8, the browser service accepts Puppeteer Core 26.2.0, and React Email accepts Paraglide 3, Magic String 1 and Oxc Parser 0.163 alongside the existing peer versions.
+- Updated dependencies [573a1e3]
+- Updated dependencies [f3e1500]
+- Updated dependencies [ca1c168]
+  - @pikku/inspector@0.12.131
+
 ## 0.12.16
 
 ### Patch Changes
