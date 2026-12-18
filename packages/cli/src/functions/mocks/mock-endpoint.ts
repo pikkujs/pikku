@@ -2,6 +2,7 @@ import { errorsOfFunction, type ErrorSourceMeta } from './errors.js'
 import { generateAnswer, seedOf, type GeneratedScenario } from './generate.js'
 import { emptySample, manySample } from './mock-samples.js'
 import type { Mock } from './read.js'
+import type { RemoteContract } from './addon-functions.js'
 
 export const MAX_DELAY_MS = 60_000
 
@@ -17,6 +18,8 @@ export interface MockProject {
   /** The output schema `name`; `owner` is the function id, so an addon function's schema is looked up in its own package. */
   schema(name: string, owner?: string): unknown
   mocks(name: string): Promise<Mock[]>
+  /** The contract of a remote addon (`wireRemoteAddon`), so its functions are mocked too. */
+  remoteContract?: RemoteContract
 }
 
 export interface MockRequest {

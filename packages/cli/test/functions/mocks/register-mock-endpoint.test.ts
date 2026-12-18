@@ -13,6 +13,7 @@ import {
   registerMockEndpoint,
 } from '../../../src/functions/mocks/register-mock-endpoint.js'
 import type { MockProject } from '../../../src/functions/mocks/mock-endpoint.js'
+import { exposedAddonFunction } from '../../../src/functions/mocks/addon-functions.js'
 
 const project: MockProject = {
   functionMeta: (name) =>
@@ -133,16 +134,136 @@ describe('registerMockEndpoint', () => {
     assert.strictEqual(disk.functionMeta('studio:missing'), undefined)
   })
 
+  describe('a remote addon contract on disk', () => {
+    const contract = {
+      listWorkspaces: {
+        remote: true,
+        outputSchemaName: 'ListOut',
+        outputSchema: { type: 'object', properties: { n: { type: 'number' } } },
+      },
+    }
+    const writeSdk = (dir: string, name = '@x/cloud-api') => {
+      mkdirSync(join(dir, 'function'), { recursive: true })
+      writeFileSync(join(dir, 'manifest.json'), JSON.stringify({ name }))
+      writeFileSync(
+        join(dir, 'function/pikku-functions-meta.gen.json'),
+        JSON.stringify(contract)
+      )
+    }
+    const versioned = (integrity: string) => {
+      const root = mkdtempSync(join(tmpdir(), 'mock-remote-'))
+      writeFileSync(
+        join(root, 'pikku-addons.lock'),
+        JSON.stringify({
+          lockfileVersion: 1,
+          sdks: {
+            '@x/cloud-api': {
+              range: '^1.0.0',
+              version: '1.2.0',
+              integrity: 'sha512-abc',
+            },
+          },
+        })
+      )
+      const sdk = join(root, '.pikku/remote/@x/cloud-api@1.2.0')
+      writeSdk(sdk)
+      writeFileSync(join(sdk, '.integrity'), integrity)
+      return root
+    }
+    beforeEach(() =>
+      pikkuState(null, 'addons', 'packages').set('cloud', {
+        package: '@x/cloud-api',
+        remote: true,
+        expose: true,
+      } as any)
+    )
+
+    test('a versioned wiring reads the SDK the lock pins, meta and output schema', () => {
+      const root = versioned('sha512-abc\n')
+      const disk = projectFromDisk(root, join(root, '.pikku'))
+      const meta = disk.functionMeta('cloud:listWorkspaces') as any
+      assert.strictEqual(meta.outputSchemaName, 'ListOut')
+      assert.deepStrictEqual(
+        disk.schema('ListOut', 'cloud:listWorkspaces'),
+        contract.listWorkspaces.outputSchema
+      )
+      assert.strictEqual(
+        disk.schema('Other', 'cloud:listWorkspaces'),
+        undefined
+      )
+      assert.strictEqual(disk.functionMeta('cloud:missing'), undefined)
+    })
+
+    test('an SDK that does not carry the integrity the lock pins is not read', () => {
+      const root = versioned('sha512-other')
+      const disk = projectFromDisk(root, join(root, '.pikku'))
+      assert.strictEqual(disk.functionMeta('cloud:listWorkspaces'), undefined)
+    })
+
+    test('a bare wiring reads the SDK the installed package packed, and only under its own name', () => {
+      const root = mkdtempSync(join(tmpdir(), 'mock-remote-'))
+      const pkg = join(root, 'node_modules/@x/cloud-api')
+      mkdirSync(pkg, { recursive: true })
+      writeFileSync(join(pkg, 'package.json'), '{"name":"@x/cloud-api"}')
+      writeSdk(join(pkg, '.pikku/sdk'), '@x/someone-else')
+      const disk = projectFromDisk(root, join(root, '.pikku'))
+      assert.strictEqual(disk.functionMeta('cloud:listWorkspaces'), undefined)
+      writeSdk(join(pkg, 'dist/.pikku/sdk'))
+      assert.strictEqual(
+        (disk.functionMeta('cloud:listWorkspaces') as any).outputSchemaName,
+        'ListOut'
+      )
+    })
+  })
+
   describe('frames', () => {
     // The frame middleware is kept across tests with the project of the first, so addon names go to the disk project.
     const disk = projectFromDisk('/nonexistent', '/nonexistent/.pikku')
+    // A remote addon's contract, as the SDK on disk would give it.
+    const cloudContract: Record<string, any> = {
+      listWorkspaces: {
+        remote: true,
+        sessionless: false,
+        outputSchemaName: 'ListWorkspacesOutput',
+        outputSchema: {
+          type: 'object',
+          required: ['workspaces'],
+          properties: {
+            workspaces: {
+              type: 'array',
+              items: {
+                type: 'object',
+                required: ['workspaceId'],
+                properties: { workspaceId: { type: 'string' } },
+              },
+            },
+          },
+        },
+      },
+      deleteWorkspace: {
+        remote: true,
+        outputSchemaName: 'DeleteOutput',
+        outputSchema: { type: 'object' },
+      },
+      hostOnly: { remote: false, expose: true, outputSchemaName: 'X' },
+    }
+    const remoteContract = (pkg: string) =>
+      pkg === '@x/cloud-api' ? cloudContract : undefined
     const frameProject: MockProject = {
       ...project,
-      schema: (name, owner) =>
-        owner?.includes(':') ? disk.schema(name, owner) : project.schema(name),
+      remoteContract,
+      schema: (name, owner) => {
+        const remote = owner && exposedAddonFunction(owner, remoteContract)
+        if (remote && remote.remote) return remote.meta.outputSchema
+        return owner?.includes(':')
+          ? disk.schema(name, owner)
+          : project.schema(name)
+      },
       functionMeta: (name) =>
         name.includes(':')
-          ? disk.functionMeta(name)
+          ? ((exposedAddonFunction(name, remoteContract)?.remote
+              ? exposedAddonFunction(name, remoteContract)!.meta
+              : undefined) ?? disk.functionMeta(name))
           : name === 'getProject'
             ? project.functionMeta(name)
             : name === 'flagged'
@@ -499,8 +620,118 @@ describe('registerMockEndpoint', () => {
               await fetch(new Request('http://localhost/mock'))
             ).json()) as any
           ).functions?.filter((f: any) => f.name.startsWith('studio:')) ?? [],
-          []
+          [],
+          'a remote addon with no contract on disk is listed'
         )
+      })
+    })
+
+    describe('remote addon functions (wireRemoteAddon)', () => {
+      const wireRemote = (expose: boolean | string[] | undefined) =>
+        pikkuState(null, 'addons', 'packages').set('cloud', {
+          package: '@x/cloud-api',
+          remote: true,
+          expose,
+        } as any)
+
+      test('are listed from the contract, with the 401 of a function that needs a session', async () => {
+        wireRemote(true)
+        registerMockEndpoint(frameProject)
+        const catalog = (await (
+          await fetch(new Request('http://localhost/mock'))
+        ).json()) as any
+        const remote = catalog.functions.filter((f: any) =>
+          f.name.startsWith('cloud:')
+        )
+        assert.deepStrictEqual(
+          remote.map((f: any) => f.name),
+          ['cloud:deleteWorkspace', 'cloud:listWorkspaces']
+        )
+        assert.deepStrictEqual(
+          remote[1].scenarios.map((s: any) => s.name),
+          ['healthy', 'empty', 'many', 'UnauthorizedError', 'error']
+        )
+      })
+
+      test('a framed call is answered from the output schema and never forwarded; unframed it is', async () => {
+        wireRemote(true)
+        registerMockEndpoint(frameProject)
+        const ran = realRoute()
+        assert.strictEqual(
+          (
+            await put('cloud-1', {
+              scenarios: { 'cloud:listWorkspaces': 'many' },
+            })
+          ).status,
+          204
+        )
+        const framed = await rpc('cloud:listWorkspaces', 'cloud-1')
+        assert.strictEqual(framed.status, 200)
+        const body = (await framed.json()) as any
+        assert.strictEqual(body.workspaces.length, 50)
+        assert.strictEqual(typeof body.workspaces[0].workspaceId, 'string')
+        assert.strictEqual(ran(), 0)
+        await rpc('cloud:listWorkspaces')
+        await rpc('cloud:deleteWorkspace', 'cloud-1')
+        assert.strictEqual(ran(), 2)
+        const read = await fetch(
+          new Request('http://localhost/mock/frames/cloud-1')
+        )
+        assert.deepStrictEqual(((await read.json()) as any).seen, [
+          'cloud:listWorkspaces',
+          'cloud:deleteWorkspace',
+        ])
+      })
+
+      test('the path a browser encodes (cloud%3AlistWorkspaces) is answered too', async () => {
+        wireRemote(true)
+        registerMockEndpoint(frameProject)
+        const ran = realRoute()
+        await put('cloud-2', { scenarios: { 'cloud:listWorkspaces': 'empty' } })
+        const framed = await rpc('cloud%3AlistWorkspaces', 'cloud-2')
+        assert.deepStrictEqual(((await framed.json()) as any).workspaces, [])
+        assert.strictEqual(ran(), 0)
+      })
+
+      test('PUT refuses a contract function the wiring does not expose, one not marked remote, and one not in the contract', async () => {
+        wireRemote(['listWorkspaces'])
+        registerMockEndpoint(frameProject)
+        realRoute()
+        const bad = await put('cloud-3', {
+          scenarios: {
+            'cloud:deleteWorkspace': 'healthy',
+            'cloud:hostOnly': 'healthy',
+            'cloud:nope': 'healthy',
+          },
+        })
+        assert.strictEqual(bad.status, 400)
+        const { message } = (await bad.json()) as any
+        for (const fn of ['deleteWorkspace', 'hostOnly', 'nope'])
+          assert.match(
+            message,
+            new RegExp(`cloud:${fn} is not an exposed function`)
+          )
+        assert.strictEqual(
+          (
+            await put('cloud-3', {
+              scenarios: { 'cloud:listWorkspaces': 'UnauthorizedError' },
+            })
+          ).status,
+          204
+        )
+        assert.strictEqual(
+          (await rpc('cloud:listWorkspaces', 'cloud-3')).status,
+          401
+        )
+      })
+
+      test('a wiring with no expose mocks none of the contract', async () => {
+        wireRemote(undefined)
+        registerMockEndpoint(frameProject)
+        const bad = await put('cloud-4', {
+          scenarios: { 'cloud:listWorkspaces': 'healthy' },
+        })
+        assert.strictEqual(bad.status, 400)
       })
     })
 

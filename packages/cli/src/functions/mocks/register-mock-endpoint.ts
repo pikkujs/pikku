@@ -21,8 +21,13 @@ import {
 import {
   exposedAddonFunction,
   exposedAddonRpcNames,
+  type RemoteContract,
 } from './addon-functions.js'
-import { addonMockSources, findPackageDir } from './addon-mocks.js'
+import {
+  addonMockSources,
+  findPackageDir,
+  remoteContractReader,
+} from './addon-mocks.js'
 import { createSampleStore, type SampleStore } from './mock-samples.js'
 import { readMocks } from './read.js'
 import { rpcNameOfRoute } from './route-function.js'
@@ -67,12 +72,14 @@ const VERBOSE_META = ['function', 'pikku-functions-meta-verbose.gen.json']
  * `throws`, `title` or `description`, so those are added from the addon's
  * verbose meta when its package directory ships one (a workspace-linked addon
  * does; a published `dist` does not). `.mocks` shipped by the addon are read too.
+ * A remote addon's function takes both from its contract (`remoteContractReader`).
  */
 export const projectFromDisk = (
   rootDir: string,
   pikkuDir: string
 ): MockProject => {
   const from = [dirname(pikkuDir), rootDir]
+  const remoteContract = remoteContractReader(rootDir, from, readJson)
   const addonVerbose = (pkg: string, name: string): MockFunctionMeta => {
     const dir = findPackageDir(pkg, from)
     if (!dir) return {}
@@ -95,8 +102,9 @@ export const projectFromDisk = (
         name
       )
       if (local) return local
-      const addon = exposedAddonFunction(name)
+      const addon = exposedAddonFunction(name, remoteContract)
       if (!addon) return undefined
+      if (addon.remote) return addon.meta
       const { errors, throws, title, description } = addonVerbose(
         addon.package,
         addon.name
@@ -110,7 +118,13 @@ export const projectFromDisk = (
       } as MockFunctionMeta
     },
     schema: (name, owner) => {
-      const addon = owner ? exposedAddonFunction(owner) : undefined
+      const addon = owner
+        ? exposedAddonFunction(owner, remoteContract)
+        : undefined
+      if (addon?.remote)
+        return addon.meta.outputSchemaName === name
+          ? addon.meta.outputSchema
+          : undefined
       return addon
         ? getSchema(name, addon.package)
         : readJson(join(pikkuDir, 'schemas', 'schemas', `${name}.schema.json`))
@@ -122,6 +136,7 @@ export const projectFromDisk = (
           addonMockSources(pikkuState(null, 'addons', 'packages'), from)
         )
       ).find((entry) => entry.rpc === name)?.mocks ?? [],
+    remoteContract,
   }
 }
 
@@ -130,15 +145,18 @@ export const projectFromDisk = (
  * outside: an own key of the rpc meta (never `constructor` or `__proto__`), a
  * function that is `expose: true` and not a scenario step. Otherwise an addon
  * function `ns:fn` that the addon and the wiring both expose, answered by its
- * own name.
+ * own name, a remote addon's included when its contract is on disk.
  */
-const exposedFunction = (rpcName: string): string | undefined => {
+const exposedFunction = (
+  rpcName: string,
+  remoteContract?: RemoteContract
+): string | undefined => {
   const funcId = own(
     pikkuState(null, 'rpc', 'meta') as Record<string, string>,
     rpcName
   )
   if (funcId === undefined)
-    return exposedAddonFunction(rpcName) ? rpcName : undefined
+    return exposedAddonFunction(rpcName, remoteContract) ? rpcName : undefined
   const meta = own(
     pikkuState(null, 'function', 'meta') as Record<string, any>,
     funcId
@@ -173,9 +191,16 @@ const frameMiddleware = (
     // A call through the function's own HTTP route is answered like `/rpc/<name>`.
     const rpcName = viaRpc
       ? http.request.params().rpcName
-      : rpcNameOfRoute(method, path, (name) => http.request.header(name))
+      : rpcNameOfRoute(
+          method,
+          path,
+          (name) => http.request.header(name),
+          project.remoteContract
+        )
     const funcId =
-      typeof rpcName === 'string' ? exposedFunction(rpcName) : undefined
+      typeof rpcName === 'string'
+        ? exposedFunction(rpcName, project.remoteContract)
+        : undefined
     if (typeof rpcName !== 'string' || funcId === undefined) return next()
     const real = () => {
       if (viaRpc && method !== 'post') return next()
@@ -380,9 +405,9 @@ export const registerMockEndpoint = (project: MockProject): void => {
       const rpcs: Record<string, string> = {}
       for (const name of [
         ...Object.keys(pikkuState(null, 'rpc', 'meta')),
-        ...exposedAddonRpcNames(),
+        ...exposedAddonRpcNames(project.remoteContract),
       ]) {
-        const funcId = exposedFunction(name)
+        const funcId = exposedFunction(name, project.remoteContract)
         if (funcId !== undefined) rpcs[name] = funcId
       }
       return catalogOf(rpcs, project, (funcId) => samples.has(funcId))
@@ -415,7 +440,7 @@ export const registerMockEndpoint = (project: MockProject): void => {
         ...Object.keys(scenarios),
         ...Object.keys(delays ?? {}),
       ])) {
-        const funcId = exposedFunction(fn)
+        const funcId = exposedFunction(fn, project.remoteContract)
         const meta =
           funcId === undefined ? undefined : project.functionMeta(funcId)
         if (funcId === undefined || !meta) {

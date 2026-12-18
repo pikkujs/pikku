@@ -1,0 +1,206 @@
+{
+  "listMachines": {
+    "pikkuFuncId": "listMachines",
+    "functionType": "user",
+    "funcWrapper": "pikkuFunc",
+    "sessionless": false,
+    "name": "listMachines",
+    "inputSchemaName": "ListMachinesInput",
+    "outputSchemaName": "ListMachinesOutput",
+    "inputs": [
+      "ListMachinesInput"
+    ],
+    "outputs": [
+      "ListMachinesOutput"
+    ],
+    "expose": true,
+    "remote": true,
+    "implementationHash": "a64d5104d5363458",
+    "contractHash": "3f64bbb11d478249",
+    "inputHash": "2bfc5279",
+    "outputHash": "5ce588ff",
+    "singletonServicesOnly": true,
+    "services": {
+      "optimized": true,
+      "services": []
+    },
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "projectId": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "projectId"
+      ],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "machines": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "machineId": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "running",
+                  "stopped"
+                ]
+              }
+            },
+            "required": [
+              "machineId",
+              "name",
+              "status"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "machines"
+      ],
+      "additionalProperties": false
+    },
+    "versions": [
+      1
+    ],
+    "latestVersion": 1
+  },
+  "machineStatus": {
+    "pikkuFuncId": "machineStatus",
+    "functionType": "user",
+    "funcWrapper": "pikkuSessionlessFunc",
+    "sessionless": true,
+    "name": "machineStatus",
+    "inputSchemaName": "MachineStatusInput",
+    "outputSchemaName": "MachineStatusOutput",
+    "inputs": [
+      "MachineStatusInput"
+    ],
+    "outputs": [
+      "MachineStatusOutput"
+    ],
+    "expose": true,
+    "remote": true,
+    "implementationHash": "77f18e896449a7fa",
+    "contractHash": "84a462565b000377",
+    "inputHash": "9faff9c9",
+    "outputHash": "97dac8ff",
+    "singletonServicesOnly": true,
+    "services": {
+      "optimized": true,
+      "services": []
+    },
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "machineId": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "machineId"
+      ],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "machineId": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "running",
+            "stopped"
+          ]
+        }
+      },
+      "required": [
+        "machineId",
+        "name",
+        "status"
+      ],
+      "additionalProperties": false
+    },
+    "versions": [
+      1
+    ],
+    "latestVersion": 1
+  },
+  "restartMachine": {
+    "pikkuFuncId": "restartMachine",
+    "functionType": "user",
+    "funcWrapper": "pikkuSessionlessFunc",
+    "sessionless": true,
+    "name": "restartMachine",
+    "inputSchemaName": "RestartMachineInput",
+    "outputSchemaName": "RestartMachineOutput",
+    "inputs": [
+      "RestartMachineInput"
+    ],
+    "outputs": [
+      "RestartMachineOutput"
+    ],
+    "expose": true,
+    "remote": true,
+    "implementationHash": "c03dda83d0189be1",
+    "contractHash": "dc614e59057f9dcf",
+    "inputHash": "368b7d0c",
+    "outputHash": "2da15393",
+    "singletonServicesOnly": true,
+    "services": {
+      "optimized": true,
+      "services": []
+    },
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "machineId": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "machineId"
+      ],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "restarted": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "restarted"
+      ],
+      "additionalProperties": false
+    },
+    "versions": [
+      1
+    ],
+    "latestVersion": 1
+  }
+}

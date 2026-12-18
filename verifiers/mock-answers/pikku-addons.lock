@@ -1,0 +1,10 @@
+{
+  "lockfileVersion": 1,
+  "sdks": {
+    "@pikku/verifier-mock-remote-contract": {
+      "range": "^1.0.0",
+      "version": "1.0.0",
+      "integrity": "sha512-khHt02oCuvUbwqEhh4B/ix/fRD9dcv3N/fPQ166EaYMNEMEjIFoVYtvH2mEWW2gaMliuLNH8ezBE8Z4O4lvxJw=="
+    }
+  }
+}

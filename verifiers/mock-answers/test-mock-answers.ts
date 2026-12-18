@@ -15,7 +15,10 @@
  *    /rpc/<function>` with `x-pikku-frame` is answered by the generator for the
  *    functions it names and for `mock: true` ones, before auth and the real
  *    function. An addon function (`ns:fn`) is listed, accepted by PUT, answered
- *    and recorded in `seen` the same way. Other calls run for real, two frames differ, the routes pass a
+ *    and recorded in `seen` the same way, and so is a remote addon's function
+ *    (`wireRemoteAddon`), from the contract in its SDK: a framed call it names is
+ *    answered here and never forwarded, others reach the addon's host, and
+ *    `pikku serve` and production always forward. Other calls run for real, two frames differ, the routes pass a
  *    cross-origin preflight, they are absent under `pikku serve` and in
  *    production, and a frame expires.
  *
@@ -41,6 +44,7 @@
  */
 import { spawn, type ChildProcess } from 'node:child_process'
 import { readFileSync, writeFileSync } from 'node:fs'
+import { createServer as createHttpServer } from 'node:http'
 import { createServer } from 'node:net'
 import { join } from 'node:path'
 import { test } from 'node:test'
@@ -811,6 +815,216 @@ test('an addon function ns:fn is listed, framed and recorded like a project func
     dev.stop()
   }
 })
+
+/** The host a remote addon's calls are forwarded to: answers every `/rpc/<fn>` and counts them. */
+const remoteHost = async () => {
+  const calls: string[] = []
+  const server = createHttpServer((req, res) => {
+    let body = ''
+    req.on('data', (chunk) => (body += chunk))
+    req.on('end', () => {
+      const fn = decodeURIComponent(req.url!.replace(/^\/rpc\//, ''))
+      calls.push(fn)
+      const { data } = JSON.parse(body || '{}')
+      res.setHeader('content-type', 'application/json')
+      res.end(
+        JSON.stringify(
+          fn.startsWith('listMachines')
+            ? {
+                machines: [
+                  { machineId: 'real-1', name: 'Real', status: 'running' },
+                ],
+              }
+            : { machineId: data?.machineId, name: 'Real', status: 'stopped' }
+        )
+      )
+    })
+  })
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  const { port } = server.address() as { port: number }
+  return {
+    url: `http://127.0.0.1:${port}`,
+    calls,
+    close: () => new Promise((resolve) => server.close(resolve)),
+  }
+}
+
+const remoteSdkMeta = (): Record<string, any> =>
+  JSON.parse(
+    readFileSync(
+      join(
+        pikkuDir,
+        'remote/@pikku/verifier-mock-remote-contract@1.0.0/function/pikku-functions-meta.gen.json'
+      ),
+      'utf8'
+    )
+  )
+
+test('a remote addon function (wireRemoteAddon) is listed, framed and recorded from its contract', async () => {
+  const contract = remoteSdkMeta()
+  assert.strictEqual(contract.listMachines.remote, true)
+  const validate = new Ajv2020({
+    strict: false,
+    validateFormats: false,
+  }).compile(contract.listMachines.outputSchema)
+  const host = await remoteHost()
+  const dev = await boot('dev', { MACHINES_HOST_URL: host.url })
+  try {
+    const catalog = (await (await fetch(`${dev.origin}/mock`)).json()) as any
+    const names: string[] = catalog.functions.map((f: any) => f.name)
+    assert.ok(names.includes('machines:listMachines'), `catalog has ${names}`)
+    assert.ok(names.includes('machines:machineStatus'), `catalog has ${names}`)
+    assert.ok(
+      !names.includes('machines:restartMachine'),
+      'a contract function the wiring does not expose is listed'
+    )
+    assert.deepStrictEqual(
+      catalog.functions
+        .find((f: any) => f.name === 'machines:listMachines')
+        .scenarios.map((s: any) => s.name),
+      ['healthy', 'empty', 'many', 'UnauthorizedError', 'error']
+    )
+
+    assert.strictEqual(
+      (
+        await putFrame(dev.origin, 'remote-1', {
+          scenarios: { 'machines:restartMachine': 'healthy' },
+        })
+      ).status,
+      400,
+      'an unexposed contract function is accepted'
+    )
+    assert.strictEqual(
+      (
+        await putFrame(dev.origin, 'remote-1', {
+          scenarios: { 'machines:listMachines': 'nope' },
+        })
+      ).status,
+      400
+    )
+    const put = await putFrame(dev.origin, 'remote-1', {
+      scenarios: { 'machines:listMachines': 'many' },
+    })
+    assert.strictEqual(put.status, 204, await put.text())
+
+    // Unframed, and framed for a function the situation does not name: the real host answers.
+    const unframed = await rpcCall(dev.origin, 'machines:listMachines', {
+      projectId: 'p',
+    })
+    assert.strictEqual(unframed.status, 200)
+    assert.strictEqual(
+      ((await unframed.json()) as any).machines[0].machineId,
+      'real-1'
+    )
+    const status = await rpcCall(
+      dev.origin,
+      'machines:machineStatus',
+      { machineId: 'm1' },
+      'remote-1'
+    )
+    assert.deepStrictEqual(await status.json(), {
+      machineId: 'm1',
+      name: 'Real',
+      status: 'stopped',
+    })
+    const forwarded = host.calls.length
+    assert.strictEqual(forwarded, 2)
+
+    // Framed and named: answered here, never forwarded. The path is encoded as a browser client sends it.
+    const framed = await fetch(`${dev.origin}/rpc/machines%3AlistMachines`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'x-pikku-frame': 'remote-1',
+      },
+      body: JSON.stringify({ data: { projectId: 'p' } }),
+    })
+    assert.strictEqual(framed.status, 200)
+    const answer = (await framed.json()) as any
+    assert.ok(validate(answer), JSON.stringify(validate.errors))
+    assert.strictEqual(answer.machines.length, 50)
+    assert.strictEqual(
+      host.calls.length,
+      forwarded,
+      'the mocked call reached the host'
+    )
+
+    await putFrame(dev.origin, 'remote-1', {
+      scenarios: { 'machines:listMachines': 'UnauthorizedError' },
+    })
+    assert.strictEqual(
+      (
+        await rpcCall(
+          dev.origin,
+          'machines:listMachines',
+          { projectId: 'p' },
+          'remote-1'
+        )
+      ).status,
+      401
+    )
+    assert.strictEqual(host.calls.length, forwarded)
+
+    const direct = await fetch(
+      `${dev.origin}/mock/machines:machineStatus?scenario=healthy`,
+      {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ machineId: 'm9' }),
+      }
+    )
+    assert.strictEqual(direct.status, 200)
+    assert.strictEqual(
+      (await fetch(`${dev.origin}/mock/machines:restartMachine`)).status,
+      404
+    )
+
+    assert.deepStrictEqual(
+      (
+        (await (
+          await fetch(`${dev.origin}/mock/frames/remote-1`)
+        ).json()) as any
+      ).seen,
+      ['machines:machineStatus', 'machines:listMachines']
+    )
+  } finally {
+    dev.stop()
+    await host.close()
+  }
+})
+
+for (const [name, command, env] of [
+  ['pikku serve', 'serve', {}],
+  ['a production process', 'dev', { NODE_ENV: 'production' }],
+] as const)
+  test(`${name} forwards a framed remote addon call to its host`, async () => {
+    const host = await remoteHost()
+    const server = await boot(command, { ...env, MACHINES_HOST_URL: host.url })
+    try {
+      assert.strictEqual(
+        (
+          await putFrame(server.origin, 'remote-1', {
+            scenarios: { 'machines:listMachines': 'empty' },
+          })
+        ).status,
+        404
+      )
+      const call = await rpcCall(
+        server.origin,
+        'machines:listMachines',
+        { projectId: 'p' },
+        'remote-1'
+      )
+      assert.strictEqual(
+        ((await call.json()) as any).machines[0].machineId,
+        'real-1'
+      )
+      assert.deepStrictEqual(host.calls, ['listMachines'])
+    } finally {
+      server.stop()
+      await host.close()
+    }
+  })
 
 for (const [name, command, env] of [
   ['pikku serve', 'serve', {}],
