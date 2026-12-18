@@ -44,7 +44,8 @@
   },
   "exports": {
     ".": "./dist/src/index.js",
-    "./package.json": "./package.json"
+    "./package.json": "./package.json",
+    "./collections": "./dist/src/collections.js"
   },
   "files": [
     "dist",

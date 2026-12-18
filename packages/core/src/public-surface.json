@@ -700,6 +700,5 @@
     "collectionUnsortable",
     "defineCollections"
   ],
-  "./collections/sql": ["collectionSort", "collectionWhere"],
   "./dev": ["pikkuDevReloader", "reconcileAddonRegistry", "reloadGeneratedMeta"]
 }

@@ -1852,18 +1852,25 @@ ${
     probeSource(
       `points: { type: 'integer', min: 0, max: 9 },
     multiplier: { type: 'integer', required: true, default: 2,
-      ${limit ? "check: (eb) => eb('multiplier', '>', 0)," : ''} },
+      ${limit ? 'check: (row, op) => op.greaterThan(row.multiplier, 0),' : ''} },
     totalPoints: { type: 'integer', required: true,
-      computed: (eb) => eb('multiplier', '*', ${factor}) },`,
+      computed: ${factor === true ? 'true' : `(row, op) => op.multiply(row.multiplier, ${factor})`} },`,
       false
     ).replace(
       'probe: {',
       limit
         ? `probe: {
-    checks: { fits: (eb) => eb('points', '<=', eb(eb.ref('multiplier'), '+', ${limit})) },`
+    checks: { fits: (row, op) => op.atMost(row.points, op.add(row.multiplier, ${limit})) },`
         : 'probe: {'
     )
   const limit = dialect === 'sqlite' ? undefined : 5
+  declareTables(computedProbe(true, limit))
+  const missingFormula = refusedBy('app: computed without a migration')
+  check(
+    missingFormula.status !== 0 &&
+      missingFormula.output.includes('no migration creates it'),
+    'computed: true cannot create an ordinary column'
+  )
   declareTables(computedProbe(3, limit))
   const applyProbe = () => {
     for (const command of ['generate', 'migrate'])
@@ -1897,6 +1904,16 @@ ${
   check(
     migrationFiles().length === before,
     'computed columns and checks round-trip'
+  )
+  declareTables(computedProbe(true, limit))
+  captureAll('app: let migrations own the existing formula', 'node', [
+    PIKKU,
+    'db',
+    'generate',
+  ])
+  check(
+    migrationFiles().length === before,
+    'computed: true accepts a matching generated column without rewriting it'
   )
   declareTables(computedProbe(4, limit))
   const changed = refusedBy(

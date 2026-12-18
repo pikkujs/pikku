@@ -25,22 +25,22 @@ const tables = defineTables({
       discount: {
         type: 'integer',
         required: true,
-        check: (eb) => eb('discount', '<=', eb.ref('unitPrice')),
+        check: (row, op) => op.atMost(row.discount, row.unitPrice),
       },
       total: {
         type: 'integer',
-        computed: (eb) =>
-          eb(eb('unitPrice', '-', eb.ref('discount')), '*', eb.ref('quantity')),
+        computed: (row, op) =>
+          op.multiply(op.subtract(row.unitPrice, row.discount), row.quantity),
       },
       status: {
         type: 'text',
         required: true,
-        check: (eb) => eb('status', 'in', ['open', "it's paid"]),
+        check: (row, op) => op.oneOf(row.status, ['open', "it's paid"]),
       },
     },
     checks: {
-      positive: (eb) =>
-        eb.and([eb('quantity', '>', 0), eb('unitPrice', '>=', 0)]),
+      positive: (row, op) =>
+        op.and(op.greaterThan(row.quantity, 0), op.atLeast(row.unitPrice, 0)),
     },
   },
 })
@@ -91,6 +91,17 @@ describe('computed columns and checks', () => {
         'bad.ts',
       ],
       { cwd: new URL('./types/', import.meta.url), stdio: 'inherit' }
+    )
+  })
+
+  test('the adapter accepts a JSON round trip and refuses unknown operators', () => {
+    assert.deepEqual(JSON.parse(JSON.stringify(tables)), tables)
+    assert.throws(
+      () =>
+        compileTables(
+          JSON.parse(JSON.stringify(tables).replace('"multiply"', '"raw"'))
+        ),
+      /Unknown row expression/
     )
   })
 
@@ -158,7 +169,11 @@ describe('computed columns and checks', () => {
         a: { type: 'integer' },
         b: {
           type: 'integer',
-          computed: (eb: any) => eb('a', '*', 2),
+          computed: {
+            kind: 'multiply',
+            left: { kind: 'column', name: 'a' },
+            right: 2,
+          },
           ...extra,
         },
       },
@@ -211,7 +226,7 @@ describe('computed columns and checks', () => {
   })
 
   test('required and default work beside computed columns', async () => {
-    const declaration = {
+    const declaration = defineTables({
       t: {
         columns: {
           a: { type: 'integer' },
@@ -219,17 +234,17 @@ describe('computed columns and checks', () => {
           stored: {
             type: 'integer',
             required: true,
-            computed: (eb: any) => eb('a', '*', eb.ref('qty')),
+            computed: (r, op) => op.multiply(r.a, r.qty),
           },
           onRead: {
             type: 'integer',
             required: true,
             stored: false,
-            computed: (eb: any) => eb('a', '+', eb.ref('qty')),
+            computed: (r, op) => op.add(r.a, r.qty),
           },
         },
       },
-    }
+    })
     const lite = compiler('sqlite')
     const sqliteDeclaration = {
       t: {
@@ -272,14 +287,35 @@ describe('computed columns and checks', () => {
       /stored computed column, which SQLite cannot add/
     )
     assert.throws(
-      () => build('sqlite', one({ check: (eb: any) => eb('a', '>', 0) })),
+      () =>
+        build(
+          'sqlite',
+          one({
+            check: {
+              kind: 'greaterThan',
+              left: { kind: 'column', name: 'a' },
+              right: 0,
+            },
+          })
+        ),
       /'t\.b' has a check/
     )
     assert.throws(
       () =>
         build(
           'sqlite',
-          one({}, { checks: { k: (eb: any) => eb('a', '>', 0) } })
+          one(
+            {},
+            {
+              checks: {
+                k: {
+                  kind: 'greaterThan',
+                  left: { kind: 'column', name: 'a' },
+                  right: 0,
+                },
+              },
+            }
+          )
         ),
       /'t' has checks/
     )
@@ -304,13 +340,13 @@ describe('computed columns and checks', () => {
     )
     assert.throws(
       bad({ b: { type: 'integer', check: true } }),
-      /expression callback/
+      /row expression/
     )
     assert.throws(
       bad({
         b: {
           type: 'integer',
-          computed: (eb: any) => eb.ref('a'),
+          computed: { kind: 'column', name: 'a' },
           primaryKey: true,
         },
       }),
@@ -318,7 +354,7 @@ describe('computed columns and checks', () => {
     )
     assert.throws(
       bad({
-        b: { type: 'integer', computed: (eb: any) => eb('nope', '+', 1) },
+        b: { type: 'integer', computed: { kind: 'column', name: 'nope' } },
       }),
       /uses 'nope'/
     )
@@ -327,19 +363,19 @@ describe('computed columns and checks', () => {
         b: {
           type: 'integer',
           default: 1,
-          computed: (eb: any) => eb('a', '+', 1),
+          computed: { kind: 'column', name: 'a' },
         },
       }),
       /cannot have 'default'/
     )
     assert.throws(
-      bad({ b: { computed: (eb: any) => eb('a', '+', 1) } }),
+      bad({ b: { computed: { kind: 'column', name: 'a' } } }),
       /'t\.b' has no type/
     )
     assert.throws(
       bad({
-        b: { type: 'integer', computed: (eb: any) => eb('a', '+', 1) },
-        c: { type: 'integer', computed: (eb: any) => eb('b', '+', 1) },
+        b: { type: 'integer', computed: { kind: 'column', name: 'a' } },
+        c: { type: 'integer', computed: { kind: 'column', name: 'b' } },
       }),
       /computed too/
     )

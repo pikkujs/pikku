@@ -344,14 +344,18 @@ columns: {...} }` writes `ALTER TABLE ... RENAME TO ...` and keeps the rows,
   pii-looking name. Booleans, dates and numbers, and names ending `_at`,
   `_count`, `_id`, `_type`, `_ref`, `_verified`, are never flagged. Framework
   tables are skipped. There is no config opt-out: annotate the column.
-- **Computed columns** on managed app tables take a Kysely expression, for
-  example `total: { type: 'integer', computed: (eb) => eb('price', '*', eb.ref('quantity')) }`.
-  Use ordinary columns as inputs. Omit the result from inserts and updates.
+- **Computed columns** use Pikku row expressions in `defineTables`, for example
+  `total: { type: 'integer', computed: (row, op) => op.multiply(row.price, row.quantity) }`.
+  Column names, operands and result types are inferred from the declaration.
+  Omit computed values from writes. For complex expressions, create the generated
+  column in an app migration and declare `total: { type: 'integer', computed: true }`.
+  Pikku refuses missing or writable columns and type mismatches.
   SQLite uses virtual columns. PostgreSQL and MySQL store results by default.
-  Change an existing formula or storage mode with a manual migration.
-  On PostgreSQL and MySQL, use a column `check: (eb) => eb('quantity', '>', 0)`
-  or table `checks: { fits: (eb) => eb('discount', '<=', eb.ref('price')) }`.
-  SQLite refuses custom checks. Add-on JSON cannot carry callbacks.
+  On PostgreSQL and MySQL use `check: (r, op) => op.greaterThan(r.quantity, 0)`
+  or table `checks: { fits: (r, op) => op.atMost(r.discount, r.price) }`.
+  SQLite refuses custom checks.
+- After upgrading an SQL collection app, install `@pikku/kysely` directly
+  and run `pikku all` to refresh imports of `@pikku/kysely/collections`.
 - **Constraints drive validation everywhere, the database on Postgres and
   MySQL.** `enum`, `min`, `max`, `minLength`, `maxLength` reach the zod schema,
   the generated union types and the console hints; `pattern` is zod only. On

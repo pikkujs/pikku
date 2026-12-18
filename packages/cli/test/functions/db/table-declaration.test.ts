@@ -116,6 +116,37 @@ afterEach(() => {
 })
 
 describe('declared tables on sqlite', () => {
+  test('computed: true requires a matching generated column in migrations', async () => {
+    const resolved = sqliteProject()
+    declare(
+      "item: {columns:{price:{type:'integer'}, total:{type:'integer',computed:true}}}"
+    )
+    assert.match(
+      (await generate(resolved)).refusals.join(' '),
+      /item.total.*no migration creates it/
+    )
+    handWritten('sqlite', 'CREATE TABLE item (price integer, total integer);')
+    assert.match(
+      (await generate(resolved)).refusals.join(' '),
+      /item.total.*writable/
+    )
+    handWritten(
+      'sqlite',
+      'CREATE TABLE item (price integer, total text generated always as (abs(price)) virtual);'
+    )
+    assert.match(
+      (await generate(resolved)).refusals.join(' '),
+      /item.total.*type is/i
+    )
+    handWritten(
+      'sqlite',
+      'CREATE TABLE item (price integer, total integer generated always as (abs(price)) virtual);'
+    )
+    const result = await generate(resolved)
+    assert.deepEqual(result.refusals, [])
+    assert.deepEqual(result.written, [])
+  })
+
   test('a project with no declaration generates nothing for it', async () => {
     handWritten('sqlite', 'CREATE TABLE todo (id INTEGER PRIMARY KEY);')
     const { written, refusals, upToDate } = await generate(sqliteProject())
@@ -799,7 +830,9 @@ describe('declared tables on postgres', () => {
     declare(item())
     await generate(resolved)
     declare(
-      item(`qty: { type: 'integer', default: 1, check: eb => eb('qty','>',0) }`)
+      item(
+        `qty: { type: 'integer', default: 1, check: {kind:'greaterThan',left:{kind:'column',name:'qty'},right:0} }`
+      )
     )
     const { written, refusals } = await generate(resolved)
     assert.deepEqual(refusals, [])
@@ -814,10 +847,10 @@ describe('declared tables on postgres', () => {
     const resolved = postgresProject()
     const source = (stored: boolean) =>
       item(
-        `price: {type: 'integer', check: eb => eb('price','>',0)},
+        `price: {type: 'integer', check: {kind:'greaterThan',left:{kind:'column',name:'price'},right:0}},
        qty: {type: 'integer'},
-       total: {type: 'integer', stored: ${stored}, computed: eb => eb('price','*',eb.ref('qty'))}`,
-        `checks: { fits: eb => eb('qty','<=',eb.ref('price')) }`
+       total: {type: 'integer', stored: ${stored}, computed: {kind:'multiply',left:{kind:'column',name:'price'},right:{kind:'column',name:'qty'}}}`,
+        `checks: { fits: {kind:'atMost',left:{kind:'column',name:'qty'},right:{kind:'column',name:'price'}} }`
       )
     declare(source(true))
     const initial = await generate(resolved)

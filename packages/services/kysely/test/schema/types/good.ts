@@ -1,23 +1,27 @@
-import { defineTablesFor } from '@pikku/kysely'
-import type { TablesDeclaration } from '@pikku/core/db'
-import type { DB } from './db.js'
+import { defineTables, type TablesDeclaration } from '@pikku/core/db'
 
-export const tables = defineTablesFor<DB>()({
+export const tables = defineTables({
+  customer: { declareOnly: true, columns: { id: { security: 'private' } } },
   orders: {
     columns: {
+      customerId: { references: 'customer.id' },
       price: { type: 'integer', required: true },
-      quantity: { type: 'integer', check: (eb) => eb('quantity', '>', 0) },
+      quantity: {
+        type: 'integer',
+        check: (row, op) => op.greaterThan(row.quantity, 0),
+      },
       total: {
         type: 'integer',
-        computed: (eb) => eb('price', '*', eb.ref('quantity')),
+        computed: (row, op) => op.multiply(row.price, row.quantity),
       },
+      score: { type: 'real', computed: true },
     },
-    checks: { fits: (eb) => eb('quantity', '<=', eb.ref('price')) },
+    checks: { fits: (row, op) => op.atMost(row.quantity, row.price) },
   },
   brandNew: {
     columns: {
       a: { type: 'integer' },
-      b: { type: 'integer', computed: (eb) => eb('a', '+', 1) },
+      b: { type: 'integer', computed: (row, op) => op.add(row.a, 1) },
     },
   },
 })

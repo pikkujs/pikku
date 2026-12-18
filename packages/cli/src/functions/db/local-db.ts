@@ -2566,13 +2566,37 @@ function applyRenames(
  */
 async function materializeDeclaration(
   resolved: ResolvedDb,
-  { schema, owners }: LoadedDeclaration,
+  { schema: source, owners }: LoadedDeclaration,
   covered: SchemaMap,
   schemaName: string | undefined
 ): Promise<{ desired?: DesiredSchema; refusals: string[]; notes: string[] }> {
   const refusals: string[] = []
   const notes: string[] = []
   const standIns = new Map<string, ColumnInfo[]>()
+
+  // The scratch schema needs a typed placeholder for a migration-owned formula.
+  // Never emit that placeholder into a migration.
+  const schema = { ...source, tables: { ...source.tables } }
+  const manual: { table: string; column: string; existing: ColumnInfo }[] = []
+  for (const [logical, declaration] of Object.entries(source.tables)) {
+    if (declaration.declareOnly) continue
+    const table = snakeCase(logical)
+    const columns = { ...declaration.columns }
+    for (const [name, field] of Object.entries(declaration.columns)) {
+      if (field.computed !== true) continue
+      const column = snakeCase(name)
+      const existing = coveredTable(covered, table, schemaName)?.get(column)
+      if (!existing?.generated) {
+        refusals.push(
+          `${table}.${column} declares computed: true but ${existing ? 'the column is writable' : 'no migration creates it'}. Create a generated column in a migration or provide a computed expression.`
+        )
+        continue
+      }
+      manual.push({ table, column, existing })
+      columns[name] = { ...field, computed: undefined, stored: undefined }
+      schema.tables[logical] = { ...declaration, columns }
+    }
+  }
 
   for (const { table, column } of tableRequirements(schema.tables)) {
     const info = coveredTable(covered, table, schemaName)?.get(column)
@@ -2616,6 +2640,12 @@ async function materializeDeclaration(
 
     const tables = await introspect()
     for (const table of before.keys()) tables.delete(table)
+    for (const { table, column, existing } of manual) {
+      const field = tables.get(table)!.get(column)!
+      field.generated = true
+      field.generationExpression = existing.generationExpression
+      field.generationStored = existing.generationStored
+    }
     const desiredSql = compilePikkuSchemas(db, [schema], types, schemaName)
     // Last, because the probes add tables to the throwaway database.
     if (resolved.dialect === 'mysql') {
