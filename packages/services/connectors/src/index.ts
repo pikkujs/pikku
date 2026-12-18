@@ -23,3 +23,8 @@ export {
   type ConnectorFetch,
   type OAuthClient,
 } from './oauth.js'
+
+export { resourceId, type ResearchReader } from './research.js'
+
+export { selected as selectResearchFields, projectFields } from './research.js'
+export type { ResearchAction, Rule, Decision } from './decisions.js'

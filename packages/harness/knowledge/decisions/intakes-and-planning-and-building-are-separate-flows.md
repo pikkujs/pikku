@@ -1,11 +1,18 @@
 ---
 type: decision
 title: Intakes, planning and building are separate flows, and each reference brings its own checks
-description: A reference extracts and validates its own source and writes a mini plan; a planner reconciles every mini plan; a build is checked against each source the change covers
+description: The original rebuild flow attaches checks to each source and reconciles plans when a rebuild is requested.
 tags: [harness, intake, reference, planning, build]
 ---
 
 # Intakes, planning and building are separate flows, and each reference brings its own checks
+
+> [!NOTE]
+> This decision describes the original rebuild flow. For standalone research,
+> [agents choose strategies and gates verify results](agents-choose-strategies-and-gates-verify-results.md).
+> A capture or refresh may end with a validated artifact. Planning begins
+> only when the owner requests a change. The existing reference API remains
+> in use while that separation is introduced.
 
 A project can be rebuilt from more than one source: a website, a CMS, Stripe, a codebase. The source kinds
 differ, so what is checked, and how, is declared by the source's reference and not by the harness that runs it.
