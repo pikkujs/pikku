@@ -1,3 +1,5 @@
+import type { HarnessAssets } from './assets.js'
+
 /** How serious a finding is. A gate fails on findings at or above its `failOn`. */
 export type HarnessSeverity = 'low' | 'medium' | 'high'
 
@@ -151,6 +153,7 @@ export type PikkuHarness<GateName extends string = string> = {
   name: string
   description: string
   agent: HarnessAgentDeclaration
+  assets?: HarnessAssets
   gates: ReadonlyArray<GateName | HarnessGateReference | HarnessGateOverride>
   /**
    * The paths the agent's commits may change, besides what the harness's gates
@@ -172,6 +175,7 @@ export type HarnessesMeta = Record<
     description: string
     harness: true
     agent: HarnessAgentDeclaration
+    assets?: HarnessAssets
     /** `failOn` is present only where the harness overrides the gate's own. */
     gates: { name: string; failOn?: HarnessSeverity }[]
     writes?: string[]

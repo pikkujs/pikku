@@ -70,6 +70,7 @@ export const repeatedSpreadHarness = pikkuHarness({
 
 export const profileHarness = pikkuHarness({
   name: 'profile',
+  assets: { accepts: ['image/*'], produces: ['model/gltf-binary'] },
   description: 'Declares its whole agent',
   agent: {
     model: 'default',

@@ -199,6 +199,12 @@ export type HarnessCompletion = {
 }
 
 export type RunHarnessOptions = {
+  /**
+   * Default: judge Git commits. Only a trusted host providing its own isolated agent
+   * environment and read-only verifier inputs may opt into isolated output checks.
+   * This flag does not create a sandbox. Never accept it from a run's input.
+   */
+  workspace?: 'git' | 'isolated'
   research?: Project & { grant: ConnectorGrant }
   worktree: string
   base: string
@@ -499,6 +505,17 @@ const driveHarness = async (
   } = options
   const { gates, late, agents } = gatesOf(harness, gateAgent)
   validate(harness, [...gates, ...late, ...agents], policy, beforeGates)
+  const isolated = options.workspace === 'isolated'
+  if (
+    isolated &&
+    (harness.writes ||
+      agents.length ||
+      [...gates, ...late].some((g) => g.writes.length))
+  ) {
+    throw new Error(
+      'An isolated harness cannot use Git write policies, fixers or commit reviewers'
+    )
+  }
   const run = await workflow.getRun()
   if (run.wire?.type !== HARNESS_RUN && !workflow.harnessWorkflow)
     throw new Error(
@@ -516,12 +533,17 @@ const driveHarness = async (
   const feedbackMaxChars = policy?.feedbackMaxChars ?? 6000
   const scratchRoot =
     options.scratch ??
-    join(
-      (
-        await gitIn(worktree, gitBinary)(['rev-parse', '--absolute-git-dir'])
-      ).trim(),
-      'pikku-harness'
-    )
+    (isolated
+      ? join(worktree, 'pikku-harness')
+      : join(
+          (
+            await gitIn(
+              worktree,
+              gitBinary
+            )(['rev-parse', '--absolute-git-dir'])
+          ).trim(),
+          'pikku-harness'
+        ))
 
   const feedbackHistory: string[] = options.feedback ? [options.feedback] : []
   const notes: HarnessNote[] = []
@@ -619,7 +641,8 @@ const driveHarness = async (
    * again is guarded against the tree as it was before its first run, so what that run wrote is
    * still seen (and committed) as its change.
    */
-  const snapshot = async (name: string): Promise<GuardBaseline> => {
+  const snapshot = async (name: string): Promise<GuardBaseline | undefined> => {
+    if (isolated) return undefined
     const { head, entries } = await workflow.do(
       name,
       async () => ({
@@ -639,7 +662,7 @@ const driveHarness = async (
   const runGate = async (
     gate: PikkuHarnessGate,
     attempt: number,
-    before: GuardBaseline,
+    before: GuardBaseline | undefined,
     writes: string[],
     stage: GateStage | 'recheck' | 'late' = stageOf(gate)
   ): Promise<GateOutcome> => {
@@ -674,14 +697,16 @@ const driveHarness = async (
             ...(signal ? { stop: signal } : {}),
             ...(onRun ? { onRun } : {}),
           })
-          const changed = await guardWrites({
-            worktree,
-            before: before.tree,
-            head: before.head,
-            writes,
-            gate: gate.name,
-            gitBinary,
-          })
+          const changed = before
+            ? await guardWrites({
+                worktree,
+                before: before.tree,
+                head: before.head,
+                writes,
+                gate: gate.name,
+                gitBinary,
+              })
+            : []
           return { findings, changed }
         },
         ({ findings }) =>
@@ -981,6 +1006,7 @@ const driveHarness = async (
       const before = await snapshot(
         `attempt-${attempt}:snapshot:agent:${agent.name}`
       )
+      if (!before) throw new Error('Gate agents require a Git baseline')
       try {
         const findings = await record(
           `attempt-${attempt}:agent-gate:${agent.name}`,
@@ -1080,30 +1106,38 @@ const driveHarness = async (
     let uncommittedOnly = false
     let refusedOutside = false
     try {
-      let uncommitted: string[]
-      try {
-        uncommitted = await record(
-          `attempt-${attempt}:${CLEAN_TREE}`,
-          { attempt },
-          async () =>
-            [...(await snapshotTree(worktree, gitBinary)).keys()]
-              .filter((path) => !path.startsWith('.pikku/'))
-              .sort(),
-          (paths) => (paths.length ? 'fail' : 'ok')
-        )
-      } catch (error) {
-        if (error instanceof HarnessInfraError)
-          throw infraStop(CLEAN_TREE, error)
-        throw error
+      if (isolated) failing = await runGates(attempt)
+      else {
+        let uncommitted: string[]
+        try {
+          uncommitted = await record(
+            `attempt-${attempt}:${CLEAN_TREE}`,
+            { attempt },
+            async () =>
+              [...(await snapshotTree(worktree, gitBinary)).keys()]
+                .filter((path) => !path.startsWith('.pikku/'))
+                .sort(),
+            (paths) => (paths.length ? 'fail' : 'ok')
+          )
+        } catch (error) {
+          if (error instanceof HarnessInfraError)
+            throw infraStop(CLEAN_TREE, error)
+          throw error
+        }
+        uncommittedOnly = uncommitted.length > 0
+        const outside = uncommitted.length ? [] : await outsideWrites(attempt)
+        refusedOutside = outside.length > 0
+        failing = uncommitted.length
+          ? [
+              {
+                gate: CLEAN_TREE,
+                findings: uncommitted.map(uncommittedFinding),
+              },
+            ]
+          : outside.length
+            ? [{ gate: WRITES, findings: outside }]
+            : await runGates(attempt)
       }
-      uncommittedOnly = uncommitted.length > 0
-      const outside = uncommitted.length ? [] : await outsideWrites(attempt)
-      refusedOutside = outside.length > 0
-      failing = uncommitted.length
-        ? [{ gate: CLEAN_TREE, findings: uncommitted.map(uncommittedFinding) }]
-        : outside.length
-          ? [{ gate: WRITES, findings: outside }]
-          : await runGates(attempt)
     } catch (error) {
       if (error instanceof Stop)
         return {

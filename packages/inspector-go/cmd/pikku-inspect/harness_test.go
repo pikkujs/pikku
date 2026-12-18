@@ -62,6 +62,9 @@ func TestHarnessAndGateAgentMeta(t *testing.T) {
 	if got := marshal(t, h.HarnessesMeta.Keys()); got != `["build","quick","repeatedSpread","profile","typo"]` {
 		t.Errorf("harnesses = %s", got)
 	}
+	if got := marshal(t, h.HarnessesMeta.At("profile").Assets); got != `{"accepts":["image/*"],"produces":["model/gltf-binary"]}` {
+		t.Errorf("profile assets = %s", got)
+	}
 	if got := marshal(t, h.HarnessesMeta.At("build").Gates); got != `[{"name":"check"},{"name":"format"},{"name":"review","failOn":"medium"}]` {
 		t.Errorf("build gates = %s", got)
 	}
