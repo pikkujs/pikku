@@ -849,3 +849,10 @@ test('a declared enum reaches the standalone enums module on a column the databa
     /export type ItemStatus = 'open' \| 'closed'/
   )
 })
+
+test('generated columns are omitted from Zod insert and patch schemas', async () => {
+  const result = await run([
+    col({ name: 'line_total', type: 'integer', generated: true }),
+  ])
+  assert.deepEqual(Object.values(result.zodServerSet), [['lineTotal']])
+})

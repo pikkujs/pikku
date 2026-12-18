@@ -117,6 +117,7 @@ import {
   mysqlCheckRefusal,
   mysqlCheckSupport,
   planConstraints,
+  isRowCheck,
 } from './check-migration.js'
 import {
   sqliteConstraintNotice,
@@ -2840,9 +2841,17 @@ export async function planDeclaredTables(
       mysqlCheckSupport(
         await (options.serverVersion ?? (() => mysqlServerVersion(mysql)))()
       ),
-      declaredConstraints(declaration.schema.tables).map(
-        (c) => `${c.where}: ${c.constraint}`
-      ),
+      [
+        ...declaredConstraints(declaration.schema.tables).map(
+          (c) => `${c.where}: ${c.constraint}`
+        ),
+        ...Object.entries(declaration.schema.tables).flatMap(([name, table]) =>
+          Object.keys(table.checks ?? {}).length ||
+          Object.values(table.columns).some((c) => c.check)
+            ? [`${name}: custom checks`]
+            : []
+        ),
+      ],
       TABLES_FILE
     )
     if (refusal)
@@ -3012,8 +3021,10 @@ export async function planDeclaredTables(
       statements.push(
         `ALTER TABLE ${qualify(table)} ADD COLUMN ${addedColumn(resolved.dialect, definitions.get(column)!, isStamped(table, column), backfill)};`
       )
-      for (const constraint of constraints.filter((c) =>
-        c.includes(quote(column))
+      for (const constraint of constraints.filter(
+        (c) =>
+          !isRowCheck(/^constraint\s+["`]([^"`]+)["`]/i.exec(c)?.[1] ?? '') &&
+          c.includes(quote(column))
       )) {
         if (resolved.dialect === 'sqlite') {
           refusals.push(
@@ -3050,6 +3061,9 @@ export async function planDeclaredTables(
         ]
   })
 
+  // Probes run before any SQL in their file. A rule referencing a new
+  // column needs that column to exist before its probe can run.
+  const afterAdditions: string[] = []
   // What has to leave a renamed column before it moves: MySQL refuses to rename
   // a column a CHECK still names. The new checks go in the file after the rename.
   const beforeRename = new Map<string, string[]>()
@@ -3057,11 +3071,55 @@ export async function planDeclaredTables(
   for (const table of resolved.dialect === 'sqlite' ? [] : tables) {
     const actual = coveredTable(covered, table, schemaName)
     if (!actual) continue
-    const { columns: definitions } = tableDefinitions(desired.sql, table)
+    const { columns: definitions, constraints } = tableDefinitions(
+      desired.sql,
+      table
+    )
+    // Row predicates can refer to several columns, including newly added ones.
+    // Compare them once, after all ADD COLUMN statements.
+    const rowChecks = (columns: Map<string, ColumnInfo>) => ({
+      checks: [...columns.values()]
+        .flatMap((c) => c.checks ?? [])
+        .filter((c) => isRowCheck(c.name)),
+    })
+    const rows = planConstraints(
+      table,
+      table,
+      rowChecks(desired.tables.get(table)!),
+      rowChecks(actual)
+    )
+    if (rows.add.length || rows.drop.length) {
+      notes.push(...rows.reasons.map((reason) => `${table}: ${reason}`))
+      const add = rows.add.map(({ name }) => {
+        const expression = inlineCheckExpression(constraints.join(', '), name)
+        if (!expression)
+          throw new Error(`Missing CHECK expression for ${table}.${name}`)
+        return { name, expression }
+      })
+      const target = missingColumns.some((missing) => missing.table === table)
+        ? afterAdditions
+        : statements
+      target.push(
+        ...checkChangeStatements(
+          resolved.dialect === 'mysql' ? 'mysql' : 'postgres',
+          { schema: schemaName, table, qualified: qualify(table) },
+          { drop: rows.drop, add },
+          quote
+        )
+      )
+    }
+    const bounds = (c: ColumnInfo) => ({
+      checks: c.checks?.filter((check) => !isRowCheck(check.name)),
+    })
     for (const [column, info] of desired.tables.get(table)!) {
       const existing = actual.get(column)
       if (!existing) continue
-      const plan = planConstraints(table, column, info, existing)
+      const plan = planConstraints(
+        table,
+        column,
+        bounds(info),
+        bounds(existing)
+      )
       if (plan.drop.length + plan.add.length === 0) continue
       notes.push(...plan.reasons.map((r) => `${table}.${column}: ${r}`))
 
@@ -3180,7 +3238,7 @@ export async function planDeclaredTables(
       `ALTER TABLE ${qualify(table)} RENAME COLUMN ${quote(from)} TO ${quote(to)};`,
     ]),
   ]
-  const bodies = [renames, statements, drops]
+  const bodies = [renames, statements, afterAdditions, drops]
     .filter((group) => group.length > 0)
     .map((group) => group.join('\n\n'))
   if (bodies.length === 0) {

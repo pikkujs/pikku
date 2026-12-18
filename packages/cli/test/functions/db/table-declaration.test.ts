@@ -794,6 +794,64 @@ describe('destructive changes on postgres', () => {
 })
 
 describe('declared tables on postgres', () => {
+  test('a check on a new column is probed only after that column exists', async () => {
+    const resolved = postgresProject()
+    declare(item())
+    await generate(resolved)
+    declare(
+      item(`qty: { type: 'integer', default: 1, check: eb => eb('qty','>',0) }`)
+    )
+    const { written, refusals } = await generate(resolved)
+    assert.deepEqual(refusals, [])
+    assert.equal(written.length, 2)
+    const [add, check] = written.map((w) => readFileSync(w.file, 'utf8'))
+    assert.match(add!, /ADD COLUMN "qty"/)
+    assert.equal(probesIn(add!).length, 0)
+    assert.match(probesIn(check!)[0]!.sql, /"qty" > 0/)
+  })
+
+  test('custom checks and computed columns survive migration replay', async () => {
+    const resolved = postgresProject()
+    const source = (stored: boolean) =>
+      item(
+        `price: {type: 'integer', check: eb => eb('price','>',0)},
+       qty: {type: 'integer'},
+       total: {type: 'integer', stored: ${stored}, computed: eb => eb('price','*',eb.ref('qty'))}`,
+        `checks: { fits: eb => eb('qty','<=',eb.ref('price')) }`
+      )
+    declare(source(true))
+    const initial = await generate(resolved)
+    assert.deepEqual(initial.refusals, [])
+    const ddl = readFileSync(initial.written[0]!.file, 'utf8')
+    assert.match(ddl, /generated always as .* stored/i)
+    assert.match(ddl, /_rule_check/)
+    assert.match(ddl, /_custom_check/)
+    const again = await generate(resolved)
+    assert.deepEqual(again.refusals, [])
+    assert.deepEqual(again.written, [])
+    declare(source(false))
+    assert.match(
+      (await generate(resolved)).refusals.join(' '),
+      /storage mode changed/
+    )
+  })
+
+  test('declareOnly tables cannot silently discard expression callbacks', () => {
+    assert.throws(
+      () =>
+        parseDeclaration(
+          {
+            item: {
+              declareOnly: true,
+              columns: { qty: { check: () => true } },
+            },
+          },
+          TABLES_FILE
+        ),
+      /declareOnly/
+    )
+  })
+
   test('writes, adds a column and drops it once approved', async () => {
     declare(ITEM)
     const resolved = postgresProject()

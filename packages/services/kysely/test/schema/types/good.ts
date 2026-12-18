@@ -1,4 +1,5 @@
-import { defineTablesFor } from '../../../src/schema/typed-tables.js'
+import { defineTablesFor } from '@pikku/kysely'
+import type { TablesDeclaration } from '@pikku/core/db'
 import type { DB } from './db.js'
 
 export const tables = defineTablesFor<DB>()({
@@ -14,9 +15,13 @@ export const tables = defineTablesFor<DB>()({
     checks: { fits: (eb) => eb('quantity', '<=', eb.ref('price')) },
   },
   brandNew: {
-    columns: { a: { type: 'integer', computed: (eb) => eb('a', '+', 1) } },
+    columns: {
+      a: { type: 'integer' },
+      b: { type: 'integer', computed: (eb) => eb('a', '+', 1) },
+    },
   },
 })
+export const declaration: TablesDeclaration = tables
 type Columns = keyof (typeof tables)['orders']['columns']
 export const literal: Columns = 'total'
 // @ts-expect-error column names must stay literal, as defineCollections reads them

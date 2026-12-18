@@ -2,38 +2,48 @@ import {
   expressionBuilder,
   OperationNodeTransformer,
   type Expression,
-  type ExpressionBuilder,
+  type QueryId,
+  type BinaryOperationNode,
+  ValueNode,
+  type ColumnNode,
+  PrimitiveValueListNode,
+  ValueListNode,
+  ParensNode,
   type OperationNode,
 } from 'kysely'
 
-export type RowExpression<DB = any, Table extends keyof DB = any> = (
-  eb: ExpressionBuilder<DB, Table>
-) => Expression<any>
+import type { RowExpression } from '@pikku/core/db'
 
-/** Spike: DDL takes no placeholders, and nested operations need their brackets. */
+/** DDL takes no placeholders, and nested operations need their brackets. */
 class ForDdl extends OperationNodeTransformer {
   readonly columns = new Set<string>()
 
-  protected override transformValue(node: any, queryId: any): any {
+  protected override transformValue(node: ValueNode, queryId?: QueryId) {
     return { ...super.transformValue(node, queryId), immediate: true }
   }
 
-  protected override transformPrimitiveValueList(node: any): any {
-    return {
-      kind: 'ValueListNode',
-      values: node.values.map((value: unknown) => ({
-        kind: 'ValueNode',
-        value,
-        immediate: true,
-      })),
+  // The base visitor preserves the node kind. A primitive list needs a
+  // different kind so the compiler sees each individual immediate value.
+  protected override transformNodeImpl<T extends OperationNode>(
+    node: T,
+    queryId?: QueryId
+  ): T {
+    if (PrimitiveValueListNode.is(node)) {
+      return ValueListNode.create(
+        node.values.map((value) => ValueNode.createImmediate(value))
+      ) as OperationNode as T
     }
+    return super.transformNodeImpl(node, queryId)
   }
 
-  protected override transformBinaryOperation(node: any, queryId: any): any {
-    const next = super.transformBinaryOperation(node, queryId) as any
-    const wrap = (operand: any) =>
+  protected override transformBinaryOperation(
+    node: BinaryOperationNode,
+    queryId?: QueryId
+  ) {
+    const next = super.transformBinaryOperation(node, queryId)
+    const wrap = (operand: OperationNode) =>
       operand.kind === 'BinaryOperationNode'
-        ? { kind: 'ParensNode', node: operand }
+        ? ParensNode.create(operand)
         : operand
     return {
       ...next,
@@ -42,15 +52,15 @@ class ForDdl extends OperationNodeTransformer {
     }
   }
 
-  protected override transformColumn(node: any, queryId: any): any {
+  protected override transformColumn(node: ColumnNode, queryId?: QueryId) {
     this.columns.add(node.column.name)
     return super.transformColumn(node, queryId)
   }
 }
 
-export const compileRowExpression = (
-  build: RowExpression
-): { expression: Expression<any>; columns: string[] } => {
+export const compileRowExpression = <Result>(
+  build: RowExpression<any, any, Result>
+): { expression: Expression<Result>; columns: string[] } => {
   const transformer = new ForDdl()
   const node: OperationNode = transformer.transformNode(
     build(expressionBuilder<any, any>()).toOperationNode()
@@ -59,7 +69,7 @@ export const compileRowExpression = (
     expression: {
       expressionType: undefined,
       toOperationNode: () => node,
-    } as Expression<any>,
+    },
     columns: [...transformer.columns],
   }
 }

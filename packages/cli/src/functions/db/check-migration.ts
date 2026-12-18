@@ -38,12 +38,15 @@ export interface ConstraintPlan {
  * exact name, is what lets such a check be found and replaced; a name a person
  * chose that does not have this shape is never touched.
  */
+export const isRowCheck = (name: string) =>
+  /_[0-9a-f]{8}_(?:rule|custom)_check$/.test(name)
+
 const GENERATED_NAME =
   /_[0-9a-f]{8}_(?:enum|min|max|minlength|maxlength)_check$/
 
 /** Whether `name` is one a declaration generated, for this column or for where it was before a rename. */
 export const isGeneratedCheckName = (name: string): boolean =>
-  GENERATED_NAME.test(name)
+  GENERATED_NAME.test(name) || isRowCheck(name)
 
 /**
  * How the constraints on an existing column differ from its declaration.
@@ -57,8 +60,8 @@ export const isGeneratedCheckName = (name: string): boolean =>
 export function planConstraints(
   table: string,
   column: string,
-  desired: ColumnInfo,
-  actual: ColumnInfo
+  desired: Pick<ColumnInfo, 'checks'>,
+  actual: Pick<ColumnInfo, 'checks'>
 ): ConstraintPlan {
   const wanted: ColumnCheck[] = desired.checks ?? []
   const held: ColumnCheck[] = actual.checks ?? []

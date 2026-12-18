@@ -1,3 +1,4 @@
+import { tableDefinitions } from '@pikku/migrator-sql'
 import type {
   DbIntrospector,
   ColumnInfo,
@@ -83,6 +84,11 @@ export class SqliteIntrospector implements DbIntrospector {
       .all() as unknown as SqliteColumnRow[]
     const ddl = this.tableDdl(table)
     const enumsByColumn = ddl ? parseCheckEnumsFromDdl(ddl) : new Map()
+    // SQLite retains the original generated expression in sqlite_schema.
+    const definitions =
+      ddl && rows.some((c) => c.hidden === 2 || c.hidden === 3)
+        ? tableDefinitions(ddl, table).columns
+        : undefined
     const visible = rows.filter((c) => c.hidden !== 1)
     const checksByColumn = ddl
       ? parseSqliteChecks(
@@ -96,6 +102,12 @@ export class SqliteIntrospector implements DbIntrospector {
       notNull: Boolean(c.notnull),
       pk: c.pk > 0,
       defaultValue: c.dflt_value != null ? String(c.dflt_value) : null,
+      ...((c.hidden === 2 || c.hidden === 3) && {
+        generationExpression: definitions
+          ?.get(c.name)
+          ?.match(/\bas\s*\(([\s\S]*)\)/i)?.[1],
+        generationStored: c.hidden === 3,
+      }),
       generated: c.hidden === 2 || c.hidden === 3,
       enumValues: enumsByColumn.get(c.name),
       ...(checksByColumn.has(c.name) && {

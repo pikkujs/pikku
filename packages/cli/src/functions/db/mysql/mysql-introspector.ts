@@ -1,3 +1,4 @@
+import { isRowCheck } from '../check-migration.js'
 import type {
   DbIntrospector,
   ColumnInfo,
@@ -20,6 +21,7 @@ interface MysqlColumnRow {
   is_nullable: string
   column_default: string | null
   extra: string
+  generation_expression: string | null
   column_key: string
 }
 
@@ -66,6 +68,10 @@ function toColumn(row: MysqlColumnRow): ColumnInfo {
     defaultValue:
       row.column_default ?? (autoIncrement ? 'AUTO_INCREMENT' : null),
     // `DEFAULT_GENERATED` is an expression default, which is writable.
+    ...(row.generation_expression && {
+      generationExpression: row.generation_expression,
+      generationStored: /STORED GENERATED/i.test(row.extra),
+    }),
     generated: /\b(VIRTUAL|STORED) GENERATED\b/i.test(row.extra),
     enumValues: parseEnumValues(row.column_type),
   }
@@ -105,7 +111,7 @@ export class MysqlIntrospector implements DbIntrospector {
       `SELECT table_name AS table_name, column_name AS column_name,
               column_type AS column_type,
               is_nullable AS is_nullable, column_default AS column_default,
-              extra AS extra, column_key AS column_key
+              generation_expression AS generation_expression, extra AS extra, column_key AS column_key
        FROM information_schema.columns
        WHERE table_schema = DATABASE()
        ORDER BY table_name, ordinal_position`
@@ -174,7 +180,10 @@ export class MysqlIntrospector implements DbIntrospector {
         row.check_clause,
         columns.map((c) => c.name)
       )
-      const column = columns.find((c) => c.name === owner)
+      // Track a multi-column rule once. The migration planner groups it by table.
+      const column =
+        columns.find((c) => c.name === owner) ??
+        (isRowCheck(row.constraint_name) ? columns[0] : undefined)
       if (!column) continue
       // `NOT ENFORCED` keeps the check and ignores it: it is not a constraint
       // the column has, and no enum is read from it.
@@ -187,7 +196,7 @@ export class MysqlIntrospector implements DbIntrospector {
           ...(enforced ? {} : { enforced: false }),
         },
       ]
-      if (enforced) {
+      if (enforced && owner) {
         column.enumValues ??= mysqlCheckEnumValues(row.check_clause)
       }
     }

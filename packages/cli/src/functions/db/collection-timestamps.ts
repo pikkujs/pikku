@@ -181,6 +181,7 @@ export const withCollectionTimestamps = <Tables extends TablesDeclaration>(
           const column = present[kind]
           if (column === undefined) continue
           const declared = table.columns[column] as ColumnDeclaration
+          if (declared.computed) continue
           const isNow = (value: unknown) =>
             typeof value === 'object' &&
             value !== null &&
