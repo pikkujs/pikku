@@ -100,7 +100,7 @@ async function invoke(
   })
   const grant = broker.grant(connection, binding, {
     consumer,
-    actorId: userId,
+    userId,
     initiator,
     resource,
     expiresAt: Date.now() + 60000,

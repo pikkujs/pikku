@@ -140,7 +140,7 @@ async function probe(name, operation, entry, credential, variables) {
         },
         project: () => true,
       },
-      { consumer, resource: 'probe', actorId: 'probe', initiator: 'agent' }
+      { consumer, resource: 'probe', userId: 'probe', initiator: 'agent' }
     )
     try {
       const result = await grant
