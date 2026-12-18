@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict'
 import { runLocalChannel } from '@pikku/core/channel/local'
 import { PikkuFetchHTTPRequest, PikkuFetchHTTPResponse } from '@pikku/core/http'
 import { assertMiddlewareAndPermissions } from '../assert-combined.js'
@@ -37,10 +38,9 @@ export async function testChannelWiring(
         throw new Error('Channel handler not created')
       }
 
-      // Register send callback to handle outgoing messages
+      const sent: unknown[] = []
       channelHandler.registerOnSend((message) => {
-        // In tests, we can just log or ignore the sent messages
-        // singletonServices.logger.info('Channel sent:', message)
+        sent.push(message)
       })
 
       // Open the channel
@@ -56,6 +56,12 @@ export async function testChannelWiring(
 
       // Close the channel
       await channelHandler.close()
+      assert.deepEqual(
+        sent,
+        command === 'withChannelSend'
+          ? [{ type: 'test-response' }, { command }]
+          : [{ command }]
+      )
     },
     singletonServices.logger
   )

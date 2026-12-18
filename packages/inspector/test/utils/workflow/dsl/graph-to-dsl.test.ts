@@ -75,6 +75,16 @@ describe('graphToDslWorkflow — shape of the file', () => {
     )
   })
 
+  test('preserves the orchestrator queue only when declared', () => {
+    const workflow = graph({ a: rpc('A') })
+    assert.doesNotMatch(graphToDslWorkflow(workflow), /queue:/)
+    const code = graphToDslWorkflow({
+      ...workflow,
+      queue: { batchSize: 2, lockDuration: 30000 },
+    })
+    assert.ok(code.includes('  queue: { batchSize: 2, lockDuration: 30000 },'))
+  })
+
   test('the input parameter avoids a name the workflow already uses', () => {
     const code = graphToDslWorkflow(
       graph({

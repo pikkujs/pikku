@@ -55,6 +55,11 @@ for (const addon of addons) {
     problems.push(`${name}: no dist — build it first (bun run build)`)
     continue
   }
+  if (existsSync(join(dist, '.pikku/remote/remote'))) {
+    problems.push(
+      `${name}: rebuilt remote declarations are nested under remote/remote`
+    )
+  }
   for (const file of walk(dist).filter((f) => f.endsWith('.d.ts'))) {
     const source = readFileSync(file, 'utf8')
     for (const [, specifier] of source.matchAll(SPECIFIER)) {
