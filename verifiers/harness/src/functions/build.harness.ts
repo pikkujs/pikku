@@ -42,3 +42,11 @@ export const verifierRunnableHarness = pikkuHarness<HarnessGateName>({
   agent: { model: 'default' },
   gates: [verifierTypesGate, verifierReviewer],
 })
+
+export const verifierExploration = pikkuHarness({
+  name: 'verifierExploration',
+  description: 'Explores a supplied image',
+  agent: { model: 'default', skills: [] },
+  assets: { accepts: ['image/*'], produces: ['image/png'] },
+  gates: [],
+})

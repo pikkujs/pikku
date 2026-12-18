@@ -66,3 +66,16 @@ in the first place requires isolation and permissions enforced during execution.
 
 For research, a validated artifact can be the entire deliverable. A request to
 investigate a source carries no implicit request to plan or implement changes.
+
+## One run judges one result
+
+An exploration may span several runs. Reuse an authorized agent session and
+environment across revisions, but keep the input versions, output version and
+checks of each result distinct. A successful empty gate list means only that
+the agent finished. It does not show that an owner accepted the result.
+
+The host alone selects isolated execution. It supplies the sandbox and
+read-only verifier inputs and owns publication. Git enforcement stays on for
+ordinary builds. An isolated run refuses declarations whose guarantees depend
+on checking a commit. Media type declarations guide discovery and never confer
+authority to use an asset.

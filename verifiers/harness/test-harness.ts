@@ -21,6 +21,11 @@ const filesUnder = async (dir: string): Promise<string[]> =>
 
 test('harness declarations imported from @pikku/harness are read', async () => {
   const meta = JSON.parse(await read('harness/pikku-harness-meta.gen.json'))
+  assert.deepEqual(meta.harnessesMeta.verifierExploration.gates, [])
+  assert.deepEqual(meta.harnessesMeta.verifierExploration.assets, {
+    accepts: ['image/*'],
+    produces: ['image/png'],
+  })
   assert.deepEqual(meta.harnessesMeta.verifierHarness.gates, [
     { name: 'verifierTypesGate' },
     { name: 'verifierReviewer', failOn: 'medium' },

@@ -10,7 +10,7 @@ use tsrs_core::P;
 use super::group_agent::truthy_string;
 use super::{Context, Phase, Registry, Visitor, order};
 use crate::diag::codes;
-use crate::state::{Harness, HarnessAgentMeta, HarnessGateAgentMeta, HarnessGateEntry, HarnessMcpMeta, HarnessMeta, HarnessTalkMeta};
+use crate::state::{Harness, HarnessAssets, HarnessAgentMeta, HarnessGateAgentMeta, HarnessGateEntry, HarnessMcpMeta, HarnessMeta, HarnessTalkMeta};
 use crate::tsutil::{self, file_name_of, node_text, unwrap_as};
 
 pub fn register(r: &mut Registry) {
@@ -173,7 +173,18 @@ impl Context<'_> {
         let Some(agent) = self.harness_agent(object_property(obj, "agent"), &name) else { return };
         let Ok(writes) = self.harness_strings(obj, "writes", &format!("Harness '{name}'")) else { return };
         let Some(gates) = self.resolve_harness_gates(obj, &name) else { return };
+        let Ok(declaration) = self.harness_object(obj, "assets", &format!("Harness '{name}'")) else { return };
+        let assets = if let Some(decl) = declaration {
+            let at = format!("Harness '{name}' assets");
+            if !self.whole_object(decl, &at) { return; }
+            let Ok(accepts) = self.harness_strings(decl, "accepts", &at) else { return };
+            let Ok(produces) = self.harness_strings(decl, "produces", &at) else { return };
+            Some(HarnessAssets { accepts, produces })
+        } else {
+            None
+        };
         let meta = HarnessMeta {
+            assets,
             name: name.clone(),
             description: truthy_string(&description),
             harness: true,
