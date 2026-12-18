@@ -176,9 +176,15 @@ to compute on read where supported (PostgreSQL 18+ or MySQL). SQLite
 uses virtual columns and refuses `stored: true`. Changing an existing
 formula or storage mode requires a hand-written migration.
 
-Column `check` and named table `checks` run in PostgreSQL and MySQL.
-The CLI generates migrations when predicates change. For SQLite omit both
-fields, since SQLite cannot add these checks to an existing table.
+Column `check` and named table `checks` require PostgreSQL or MySQL 8.0.16+.
+For SQLite omit both fields, since SQLite cannot add these checks to an
+existing table.
+
+On PostgreSQL the CLI adds checks to existing tables with `NOT VALID` and
+validates them in a separate migration so the exclusive lock is released
+before scanning rows. Keep the generated `-- pikku:row-checks` comments in
+migration files. They identify checks the CLI can replace or remove, so a
+handwritten check with a similar name stays intact.
 
 #### When a migration owns the formula
 

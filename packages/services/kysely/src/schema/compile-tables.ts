@@ -70,7 +70,7 @@ const snake = (name: string) => physicalNames.physical(name)
  * Whether `db` compiles for postgres. Placeholders are the tell: `$1` there,
  * `?` on sqlite and MySQL.
  */
-const isPostgres = (db: Kysely<any>): boolean =>
+export const isPostgres = (db: Kysely<any>): boolean =>
   db
     .selectFrom('pikkuDialectProbe')
     .selectAll()

@@ -1,4 +1,4 @@
-import { MysqlAdapter, PostgresAdapter, SqliteAdapter, sql } from 'kysely'
+import { sql } from 'kysely'
 import type {
   Expression,
   ExpressionBuilder,
@@ -18,12 +18,24 @@ export interface CollectionDatabase {
   getExecutor(): { adapter: unknown }
 }
 
+// The app and this package can resolve different copies of Kysely.
+function dialect(db: CollectionDatabase) {
+  const adapter = db.getExecutor().adapter as {
+    supportsReturning?: boolean
+    supportsTransactionalDdl?: boolean
+  }
+  if (adapter.supportsReturning === false) return 'mysql'
+  if (adapter.supportsReturning === true)
+    return adapter.supportsTransactionalDdl ? 'postgres' : 'sqlite'
+  return 'unknown'
+}
+
 /**
  * The type a value is cast to as text. MySQL takes `CHAR` and rejects `TEXT`;
  * Postgres reads `CHAR` as one character, so every other engine keeps `TEXT`.
  */
 const textType = (db: CollectionDatabase) =>
-  sql.raw(db.getExecutor().adapter instanceof MysqlAdapter ? 'char' : 'text')
+  sql.raw(dialect(db) === 'mysql' ? 'char' : 'text')
 
 const STAMP = (value: ReturnType<typeof sql.ref> | ReturnType<typeof sql>) =>
   sql`strftime('%Y-%m-%dT%H:%M:%fZ', ${value})`
@@ -39,8 +51,7 @@ const collectionComparable = (
   column: string,
   columns: Record<string, CollectionFilterColumn>
 ) =>
-  columns[column]?.kind === 'datetime' &&
-  db.getExecutor().adapter instanceof SqliteAdapter
+  columns[column]?.kind === 'datetime' && dialect(db) === 'sqlite'
     ? STAMP(sql.ref(column))
     : sql.ref(column)
 
@@ -67,10 +78,7 @@ const collectionCondition = (
   columns: Record<string, CollectionFilterColumn>
 ): Condition => {
   // SQLite drivers bind booleans as integers or reject them altogether.
-  if (
-    db.getExecutor().adapter instanceof SqliteAdapter &&
-    columns[column]?.kind === 'boolean'
-  ) {
+  if (dialect(db) === 'sqlite' && columns[column]?.kind === 'boolean') {
     const bind = (v: unknown) => (typeof v === 'boolean' ? Number(v) : v)
     value = Array.isArray(value) ? value.map(bind) : bind(value)
   }
@@ -165,8 +173,7 @@ const collectionNaturalKeys = (
   // A long text orders by its first characters, so a long body full of digits
   // does not make the key of every row expensive.
   const text = sql`substr(cast(${column} as ${textType(db)}), 1, ${sql.raw(String(SORT_PREFIX))})`
-  const { adapter } = db.getExecutor()
-  if (adapter instanceof SqliteAdapter) {
+  if (dialect(db) === 'sqlite') {
     const at = firstDigit('"rest"')
     const run = `(length(substr("rest", ${at})) - length(ltrim(substr("rest", ${at}), '${DIGITS.join('')}')))`
     return [
@@ -181,7 +188,7 @@ const collectionNaturalKeys = (
       ) select "key" from "collectionNatural" where "rest" = '')`,
     ]
   }
-  if (adapter instanceof PostgresAdapter) {
+  if (dialect(db) === 'postgres') {
     return [
       sql<string>`(select coalesce(string_agg(case when "m"[1] is not null then lpad("m"[1], 20, '0') else "m"[2] end, '' order by "n"), '') from regexp_matches(lower(cast(${text} as ${textType(db)})), '(\\d+)|(\\D+)', 'g') with ordinality as "t"("m", "n"))`,
     ]
@@ -215,9 +222,7 @@ export const collectionSort = <Query extends SelectQueryBuilder<any, any, any>>(
     ? sql`(select ${sql.ref(`sort_target.${via.title}`)} from ${sql.table(via.table)} as ${sql.id('sort_target')} where ${sql.ref(`sort_target.${via.key}`)} = ${own})`
     : own
   const value =
-    kind === 'datetime' && db.getExecutor().adapter instanceof SqliteAdapter
-      ? STAMP(source)
-      : source
+    kind === 'datetime' && dialect(db) === 'sqlite' ? STAMP(source) : source
   const keys = kind === 'string' ? collectionNaturalKeys(db, source) : [value]
   let sorted = (query as SelectQueryBuilder<any, any, any>).orderBy(
     sql`${source} is null`,

@@ -1152,8 +1152,8 @@ pikkuUserFlow|FABRIC_|pikkuFabric|pikku (fabric|persona|userflow|tests|console)\
 
 Apps using SQL collections need `@pikku/kysely` as a direct dependency.
 Upgrade it together with `@pikku/core` and `@pikku/cli`, then run `pikku all`
-to regenerate `collection-runtime.gen.ts`. If you import `collectionSort` or
-`collectionWhere` directly, change the import from `@pikku/core/collections/sql`
+to regenerate `collection-runtime.gen.ts`. If you import `collectionSort`,
+`collectionWhere` or the `CollectionDatabase` type directly, change the import from `@pikku/core/collections/sql`
 to `@pikku/kysely/collections`. Database-independent filter and page helpers
 remain available from `@pikku/core/collections`.
 
