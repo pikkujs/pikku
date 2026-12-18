@@ -46,7 +46,7 @@ const grant = broker.grant(
     consumer,
     resource: 'fake',
     expiresAt: Date.now() + 60000,
-    actorId: 'owner',
+    userId: 'owner',
     initiator: 'agent',
   }
 )

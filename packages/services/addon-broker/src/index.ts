@@ -14,7 +14,7 @@ export { connectors } from './catalogue.js'
 
 export type Intent = {
   consumer: Consumer
-  actorId: string
+  userId: string
   initiator: 'agent' | 'application' | 'user'
   connectionId: string
   packageName: string
@@ -56,14 +56,14 @@ export type Binding<T> = {
 
 export type Approval = {
   consumer: Consumer
-  actorId: string
+  userId: string
   initiator: Intent['initiator']
   resource: string
   expiresAt?: number
 }
 
 async function authorize(host: BrokerHost, intent: Intent, id: string) {
-  const { consumer, actorId, initiator, version, effect } = intent
+  const { consumer, userId, initiator, version, effect } = intent
   const traceId = randomUUID()
   const record = (type: string, outcome?: 'success' | 'denied' | 'failed') =>
     host.audit.audit({
@@ -73,7 +73,7 @@ async function authorize(host: BrokerHost, intent: Intent, id: string) {
       traceId,
       functionId: id,
       outcome,
-      userIdentity: { userId: actorId, orgId: consumer.organizationId },
+      userIdentity: { userId, orgId: consumer.organizationId },
       metadata: {
         projectId: consumer.projectId,
         purpose: consumer.purpose,
@@ -158,10 +158,10 @@ export class AddonBroker {
       project,
     } = binding
     const version = versionOf(packageName)
-    const { actorId, initiator, resource, expiresAt } = approval
+    const { userId, initiator, resource, expiresAt } = approval
     const consumer = Object.freeze({ ...approval.consumer })
     if (
-      !actorId ||
+      !userId ||
       !['agent', 'application', 'user'].includes(initiator) ||
       !operation ||
       (effect === 'read' && method !== 'GET')
@@ -184,7 +184,7 @@ export class AddonBroker {
       operation,
       effect,
       consumer,
-      actorId,
+      userId,
       initiator,
       connectionId: source.id,
       method,
