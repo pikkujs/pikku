@@ -28,7 +28,7 @@ Derive the initiator from trusted execution context. For a rule change send `{ a
 
 ## Lower-level grants
 
-1. Resolve the authenticated actor, organization, project, consumer and connection in the host. A research grant needs a run ID and expiry. An application grant needs its stage ID and type.
+1. Resolve the authenticated user, organization, project, consumer and connection in the host. A research grant needs a run ID and expiry. An application grant needs its stage ID and type.
 2. Select a reviewed `Binding` in host code. Fix the operation, credential name expected by the add-on, scopes, effect, method, exact HTTPS URL including query, and input. Only supply nonsecret variables. Validate resource IDs before constructing URLs. The broker checks the service's method and URL and copies only the content type and body. It requires redirects to fail. The host's `send` implementation must enforce payload constraints, authenticate, respect the request options and bound the response. For bearer tokens use `send: bearerTransport(hostFetch)` with a trusted fetch implementation. Use `project` to return only approved fields.
 3. Create `new AddonBroker({ authorize, audit })`. Return `allow`, `ask` or `deny` for every intent. An `ask` throws `ApprovalRequired` before credential access. The host owns the pending request, user interaction and any atomic consumption of a one-time approval.
 4. Call `broker.grant(connection, binding, approval)` and pass only the result of `grant.forConsumer(authenticatedConsumer)` to the caller. Revoke the grant when the task ends. See [the executable examples](test/broker.test.ts) for Airtable, Sheets, Gmail and HubSpot with fake transports.

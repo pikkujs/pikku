@@ -26,7 +26,7 @@ const research = {
   runId: 'research-1',
 }
 const approval = {
-  actorId: 'owner',
+  userId: 'owner',
   initiator: 'agent' as const,
   consumer: research,
   resource: 'sheet1',
