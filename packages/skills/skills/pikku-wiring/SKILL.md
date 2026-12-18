@@ -13,6 +13,8 @@ Discover first with `pikku meta ... --json`. Find the source that owns the behav
 
 Every `wire*` call (wireHTTP, wireChannel, wireAddon, ...) goes at the top level of a file. Inside a function, arrow function or method it is a critical build error (PKU367).
 
+To discover asset handling, run `pikku graph asset image/png --json` with the concrete media type. Its `accepts` and `produces` lists are candidate harness names. Confirm scope and suitability before using one.
+
 Before changing a function, run `pikku graph <functionId> --json`: it joins the function to its routes, channels, schedulers, queues, MCP and CLI wirings, workflow steps, agent tools and callers, its callees, and the permissions and middleware that gate it. The build refuses what would hide a caller or callee: computed rpc and workflow names (PKU941, PKU943), a wire passed to any other function (PKU942), and an `invokes` or `startsWorkflows` name that does not exist (PKU944). Callers outside the project (other deployments, clients) are the one thing the meta cannot hold.
 
 ## Before you start

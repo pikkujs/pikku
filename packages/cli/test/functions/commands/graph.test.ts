@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
 import {
   buildFunctionGraph,
+  buildAssetGraph,
   formatFunctionGraph,
   nearMatches,
   type GraphState,
@@ -234,4 +235,38 @@ describe('unknown function', () => {
   test('nearMatches ignores far ids', () => {
     assert.deepEqual(nearMatches(['alpha', 'zzzzzz'], 'alpho'), ['alpha'])
   })
+})
+
+test('asset lookup reads the inspected harness declarations and matches concrete types', () => {
+  const meta = {
+    description: 'Example',
+    sourceFile: 'example.ts',
+    harness: true as const,
+    gates: [],
+    agent: { model: 'default' },
+  }
+  const harness = {
+    gateAgentsMeta: {},
+    harnessesMeta: {
+      generic: { ...meta, name: 'generic', assets: { accepts: ['*/*'] } },
+      maker: { ...meta, name: 'maker', assets: { produces: ['image/png'] } },
+      editor: {
+        ...meta,
+        name: 'editor',
+        assets: { accepts: ['image/*'], produces: ['image/jpeg'] },
+      },
+      other: { ...meta, name: 'other' },
+    },
+  }
+  assert.deepEqual(buildAssetGraph({ harness }, 'Image/PNG'), {
+    mediaType: 'Image/PNG',
+    accepts: ['editor', 'generic'],
+    produces: ['maker'],
+  })
+  assert.deepEqual(buildAssetGraph({}, 'image/jpeg'), {
+    mediaType: 'image/jpeg',
+    accepts: [],
+    produces: [],
+  })
+  assert.throws(() => buildAssetGraph({ harness }, 'image/*'), /concrete/)
 })

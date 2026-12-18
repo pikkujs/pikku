@@ -930,12 +930,20 @@ pub struct AgentMeta {
     pub permissions: Vec<WireRef>,
 }
 
-/// A scorers.scorersMeta entry. `sample_rate` and `requires_reference` are raw
-/// for the same reason as `AgentMeta::max_steps`.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct HarnessAssets {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub accepts: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub produces: Option<Vec<String>>,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 #[serde(rename_all = "camelCase")]
 pub struct HarnessMeta {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub assets: Option<HarnessAssets>,
     pub name: String,
     pub description: String,
     pub harness: bool,

@@ -2536,8 +2536,8 @@ wireCLI({
     graph: pikkuCLICommand({
       func: pikkuGraph,
       description:
-        'Show one function joined to the rest of the meta: what calls it (routes, channels, schedulers, queues, triggers, MCP, CLI, workflow steps, agent tools, other functions), what it calls, and the permissions and middleware that gate it. Add --json for the full record.',
-      parameters: '<functionId>',
+        'Show one function joined to the rest of the meta: what calls it (routes, channels, schedulers, queues, triggers, MCP, CLI, workflow steps, agent tools, other functions), what it calls, and the permissions and middleware that gate it. Use pikku graph asset image/png for harnesses that accept or produce that media type. Add --json for the full record.',
+      parameters: '<functionId> [mediaType]',
     }),
     meta: {
       description: 'Inspect project metadata in machine-readable form',
