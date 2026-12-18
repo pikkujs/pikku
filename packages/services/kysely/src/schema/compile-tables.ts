@@ -6,7 +6,7 @@ import {
   type Kysely,
   type SqlBool,
 } from 'kysely'
-import { compileRowExpression, type RowExpression } from './computed.js'
+import { compileRowExpression } from './computed.js'
 import type {
   ColumnOnUpdate,
   ColumnType,
@@ -201,7 +201,7 @@ const engineOf = (db: Kysely<any>, ctx: SchemaContext): DbEngine =>
 
 /** The kind of a `CHECK` a column constraint compiles to, which names it. */
 export type CheckKind =
-  'enum' | 'min' | 'max' | 'minlength' | 'maxlength' | 'custom'
+  'enum' | 'min' | 'max' | 'minlength' | 'maxlength' | 'custom' | 'rule'
 
 /** Postgres keeps 63 bytes of an identifier and MySQL 64 characters. */
 const MAX_NAME_BYTES = 63
@@ -482,6 +482,21 @@ const validate = (tables: TablesDeclaration): void => {
       }
     }
 
+    if (declaration.checks !== undefined) {
+      if (
+        !declaration.checks ||
+        typeof declaration.checks !== 'object' ||
+        Array.isArray(declaration.checks)
+      )
+        throw new Error(
+          `'${table}.checks' must be a record of named expressions.`
+        )
+      for (const [key, rule] of Object.entries(declaration.checks)) {
+        if (!/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(key))
+          throw new Error(`Invalid check name '${key}' on '${table}'.`)
+        validateRule(declaration, `${table}.${key}`, rule)
+      }
+    }
     const columnKeys = Object.entries(columns).filter(([, c]) => c.primaryKey)
     if (declaration.primaryKey && columnKeys.length > 0) {
       throw new Error(
@@ -537,7 +552,32 @@ const validate = (tables: TablesDeclaration): void => {
         }
         resolveType(tables, table, name)
       }
-      ruleProblems(here, declaration as RuledTable, name)
+      if (
+        column.stored !== undefined &&
+        (typeof column.stored !== 'boolean' || !column.computed)
+      )
+        throw new Error(
+          `'${here}' requires a computed column for boolean 'stored'.`
+        )
+      if (column.computed !== undefined) {
+        for (const key of [
+          'default',
+          'onUpdate',
+          'references',
+          'primaryKey',
+        ] as const) {
+          if (
+            column[key] !== undefined ||
+            (key === 'primaryKey' && primaryKey.includes(name))
+          )
+            throw new Error(
+              `'${here}' is computed, so it cannot have '${key}'.`
+            )
+        }
+        validateRule(declaration, here, column.computed, true)
+      }
+      if (column.check !== undefined)
+        validateRule(declaration, here, column.check)
       const problems = [
         ...constraintProblems(tables, table, name, column),
         ...logicalColumnProblems(tables, table, name, column),
@@ -547,34 +587,20 @@ const validate = (tables: TablesDeclaration): void => {
   }
 }
 
-type RuledColumn = DeclareOnlyColumnDeclaration & {
-  computed?: RowExpression
-  stored?: boolean
-  check?: RowExpression
-}
-type RuledTable = {
-  columns: Record<string, RuledColumn>
-  checks?: Record<string, RowExpression>
-}
-
 /** SQLite can add only a virtual column later; postgres stores unless told not to. */
-const isStored = (column: RuledColumn, engine: DbEngine) =>
+const isStored = (column: DeclareOnlyColumnDeclaration, engine: DbEngine) =>
   column.stored ?? engine !== 'sqlite'
 
-/** Spike: what a declaration asks for that the engine in use cannot do. */
+/** What a declaration asks for that the engine in use cannot do. */
 const engineProblems = (
   table: string,
-  declared: RuledTable,
+  declared: TableDeclaration,
+  keyed: ReadonlySet<string>,
   engine: DbEngine
 ) => {
   const refuse = (message: string) => {
     throw new Error(message)
   }
-  const {
-    indexes = [],
-    unique = [],
-    primaryKey,
-  } = declared as unknown as TableDeclaration
   for (const [name, column] of Object.entries(declared.columns)) {
     const here = `'${table}.${name}'`
     if (engine === 'sqlite' && column.computed && column.stored) {
@@ -588,15 +614,7 @@ const engineProblems = (
       )
     }
     if (engine === 'postgres' && column.computed && column.stored === false) {
-      const keyed = (group: any) => (group.columns ?? group).includes(name)
-      const used =
-        column.index ||
-        column.unique ||
-        column.primaryKey ||
-        indexes.some(keyed) ||
-        unique.some(keyed) ||
-        (primaryKey && keyed(primaryKey))
-      if (used) {
+      if (keyed.has(name)) {
         refuse(
           `${here} is virtual and indexed or part of a key, which postgres does not support. Set 'stored: true'.`
         )
@@ -610,37 +628,32 @@ const engineProblems = (
   }
 }
 
-/** Spike: the file is loaded without a type check, so names are checked here. */
-const ruleProblems = (here: string, table: RuledTable, name: string) => {
-  const column = table.columns[name]!
-  if (column.computed) {
-    if (!column.type)
-      throw new Error(`'${here}' is computed, so it needs a type.`)
-    for (const key of ['default', 'onUpdate', 'references'] as const) {
-      if (column[key] !== undefined) {
-        throw new Error(`'${here}' is computed, so it cannot have '${key}'.`)
-      }
-    }
+/** Declarations are loaded without a TypeScript check. */
+function validateRule(
+  table: TableDeclaration,
+  here: string,
+  rule: unknown,
+  computed = false
+) {
+  if (table.declareOnly || typeof rule !== 'function') {
+    throw new Error(
+      `'${here}' needs an expression callback on a managed table.`
+    )
   }
-  const rules = [
-    column.computed,
-    column.check,
-    ...Object.values(table.checks ?? {}),
-  ]
-  for (const rule of rules) {
-    if (!rule) continue
-    for (const used of compileRowExpression(rule).columns) {
-      if (!table.columns[used]) {
-        throw new Error(
-          `A rule at '${here}' uses '${used}', which the table does not declare.`
-        )
-      }
-      if (rule === column.computed && table.columns[used]!.computed) {
-        throw new Error(
-          `'${here}' is computed from '${used}', which is computed too.`
-        )
-      }
-    }
+  const { columns } = compileRowExpression(
+    rule as NonNullable<DeclareOnlyColumnDeclaration['computed']>
+  )
+  if (!columns.length)
+    throw new Error(`A rule at '${here}' must reference a column.`)
+  for (const used of columns) {
+    if (!Object.hasOwn(table.columns, used))
+      throw new Error(
+        `A rule at '${here}' uses '${used}', which the table does not declare.`
+      )
+    if (computed && table.columns[used]!.computed)
+      throw new Error(
+        `'${here}' is computed from '${used}', which is computed too.`
+      )
   }
 }
 
@@ -682,7 +695,7 @@ const createTable = (
   return (db, types: RequiredTypes, ctx) => {
     const postgres = isPostgres(db)
     const engine = engineOf(db, ctx)
-    engineProblems(table, declaration as RuledTable, engine)
+    engineProblems(table, declaration, keyed, engine)
     let builder = db.schema.createTable(table)
     const foreignKeys: Record<string, ForeignKeyTarget> = {}
     for (const [name, column] of Object.entries(declaration.columns) as [
@@ -701,15 +714,10 @@ const createTable = (
       builder = builder.addColumn(name, type, (col) => {
         if (column.primaryKey) col = col.primaryKey()
         if (column.required) col = col.notNull()
-        const { computed, check: rule } = column as RuledColumn
+        const { computed } = column
         if (computed) {
           col = col.generatedAlwaysAs(compileRowExpression(computed).expression)
-          if (isStored(column as RuledColumn, engine)) col = col.stored()
-        }
-        if (rule && (postgres || ctx.mysql)) {
-          col = col.modifyEnd(
-            sql`constraint ${sql.id(checkName(table, name, 'custom'))} check (${compileRowExpression(rule).expression})`
-          )
+          if (isStored(column, engine)) col = col.stored()
         }
         if (column.unique) col = col.unique()
         if (column.default !== undefined) {
@@ -762,12 +770,18 @@ const createTable = (
       )
     }
     if (postgres || ctx.mysql) {
-      for (const [name, rule] of Object.entries(
-        (declaration as RuledTable).checks ?? {}
-      )) {
+      // MySQL only permits references to other columns in table constraints.
+      for (const [name, column] of Object.entries(declaration.columns)) {
+        if (column.check)
+          builder = builder.addCheckConstraint(
+            checkName(table, name, 'custom'),
+            compileRowExpression(column.check).expression
+          )
+      }
+      for (const [name, rule] of Object.entries(declaration.checks ?? {})) {
         builder = builder.addCheckConstraint(
-          `${snake(table)}_${snake(name)}_check`,
-          compileRowExpression(rule).expression as never
+          checkName(table, name, 'rule'),
+          compileRowExpression(rule).expression
         )
       }
     }

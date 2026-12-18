@@ -1,11 +1,24 @@
+import type { Expression, ExpressionBuilder, SqlBool } from 'kysely'
+
+/** A Kysely expression over the current row. */
+export type RowExpression<
+  DB = any,
+  Table extends keyof DB = any,
+  Result = unknown,
+> = (eb: ExpressionBuilder<DB, Table>) => Expression<Result>
+
+export type RowCheck<DB = any, Table extends keyof DB = any> = RowExpression<
+  DB,
+  Table,
+  SqlBool
+>
+
 /**
- * The plain declaration of an app's tables: data, not code.
+ * An app's table declarations.
  *
  * Nothing here knows about a database engine. A declaration says what a column
  * holds and how it relates to others; turning that into DDL for sqlite,
- * postgres or MySQL is the compiler's job (`compileTables` in `@pikku/kysely`),
- * so the same object can be serialised for the console or an agent, and read
- * back without running anything.
+ * postgres or MySQL is the compiler's job (`compileTables` in `@pikku/kysely`).
  *
  * Tables and columns are named the way queries name them (camelCase); the
  * compiler turns them into physical snake_case names. Raw SQL fragments — a
@@ -152,6 +165,12 @@ export type ColumnOnUpdate =
 export interface ColumnFields extends ColumnAnnotation, ColumnConstraints {
   /** `not null`. Primary key columns are required whether or not this says so. */
   required?: boolean
+  /** Derive a read-only column from other columns in the same row. */
+  computed?: RowExpression
+  /** Defaults to virtual on SQLite and stored on PostgreSQL and MySQL. */
+  stored?: boolean
+  /** A database CHECK predicate on PostgreSQL and MySQL. */
+  check?: RowCheck
   default?: ColumnDefault
   /** Set when an `UPDATE` leaves the column alone. */
   onUpdate?: ColumnOnUpdate
@@ -182,7 +201,20 @@ export interface ColumnFields extends ColumnAnnotation, ColumnConstraints {
  * in which case it inherits the type of the column it points at.
  */
 export type ColumnDeclaration = ColumnFields &
-  ({ type: ColumnType } | { type?: ColumnType; references: string })
+  (
+    | (({ type: ColumnType } | { type?: ColumnType; references: string }) & {
+        computed?: never
+        stored?: never
+      })
+    | {
+        type: ColumnType
+        computed: RowExpression
+        default?: never
+        references?: never
+        onUpdate?: never
+        primaryKey?: never
+      }
+  )
 
 /**
  * One column of a `declareOnly` table. The type is read from the column the
@@ -221,6 +253,8 @@ export interface NamedConstraint {
 
 /** The parts of a table declaration that do not depend on who creates it. */
 interface TableFields {
+  /** Named row predicates enforced by PostgreSQL and MySQL. */
+  checks?: Record<string, RowCheck>
   /**
    * A composite primary key, instead of `primaryKey` on a column. Named
    * `<table>_pk` unless given a name.

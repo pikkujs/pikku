@@ -344,6 +344,14 @@ columns: {...} }` writes `ALTER TABLE ... RENAME TO ...` and keeps the rows,
   pii-looking name. Booleans, dates and numbers, and names ending `_at`,
   `_count`, `_id`, `_type`, `_ref`, `_verified`, are never flagged. Framework
   tables are skipped. There is no config opt-out: annotate the column.
+- **Computed columns** on managed app tables take a Kysely expression, for
+  example `total: { type: 'integer', computed: (eb) => eb('price', '*', eb.ref('quantity')) }`.
+  Use ordinary columns as inputs. Omit the result from inserts and updates.
+  SQLite uses virtual columns. PostgreSQL and MySQL store results by default.
+  Change an existing formula or storage mode with a manual migration.
+  On PostgreSQL and MySQL, use a column `check: (eb) => eb('quantity', '>', 0)`
+  or table `checks: { fits: (eb) => eb('discount', '<=', eb.ref('price')) }`.
+  SQLite refuses custom checks. Add-on JSON cannot carry callbacks.
 - **Constraints drive validation everywhere, the database on Postgres and
   MySQL.** `enum`, `min`, `max`, `minLength`, `maxLength` reach the zod schema,
   the generated union types and the console hints; `pattern` is zod only. On

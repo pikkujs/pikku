@@ -121,3 +121,5 @@ export type {
   VirtualUserScheduleStore,
   VirtualUserScheduleRecord,
 } from '@pikku/core/virtual-user'
+
+export { defineTablesFor } from './schema/typed-tables.js'

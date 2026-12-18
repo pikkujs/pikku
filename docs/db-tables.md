@@ -27,7 +27,7 @@ export const tables = defineTables({
 })
 ```
 
-The declaration is plain data: no Kysely, no functions. Tables and columns are
+Tables and columns are
 named the way queries name them (camelCase); the SQL gets snake_case. SQLite,
 Postgres and MySQL all work from the same declaration.
 
@@ -133,6 +133,47 @@ The generated zod schemas leave it out of `<Table>InsertZ` and `<Table>PatchZ`
 (it stays in `<Table>Z`, the row), and the generated Kysely type is
 `ColumnType<Row, never, never>`, so an insert or update that names it does not
 compile. Only `false` is accepted.
+
+### Computed columns and row checks
+
+Use a Kysely expression to derive a value from the current row. A string on
+the right of an operator is a literal. Use `eb.ref` for another column.
+
+```ts
+import { defineTables } from '#pikku/db'
+
+export const tables = defineTables({
+  orderLine: {
+    columns: {
+      unitPrice: { type: 'integer', required: true },
+      quantity: { type: 'integer', required: true, check: (eb) => eb('quantity', '>', 0) },
+      total: {
+        type: 'integer',
+        computed: (eb) => eb('unitPrice', '*', eb.ref('quantity')),
+      },
+    },
+    checks: { affordable: (eb) => eb('total', '<=', 10000) },
+  },
+})
+```
+
+The database computes `total` for existing rows and after writes. Generated
+Kysely types and Zod write schemas exclude it from inserts and updates.
+A computed column needs a type and can only depend on ordinary columns.
+It cannot have a default, an update action, a reference or a primary key.
+Use `defineTablesFor<DB>()` from `@pikku/kysely` in place of `defineTables`
+to check references against already generated database types.
+
+PostgreSQL and MySQL store computed values by default. Set `stored: false`
+to compute on read where supported (PostgreSQL 18+ or MySQL). SQLite
+uses virtual columns and refuses `stored: true`. Changing an existing
+formula or storage mode requires a hand-written migration.
+
+Column `check` and named table `checks` run in PostgreSQL and MySQL.
+The CLI generates migrations when predicates change. For SQLite omit both
+fields, since SQLite cannot add these checks to an existing table.
+Declare callbacks only on managed app tables. Add-on exports use JSON
+and cannot carry callbacks.
 
 ### Constraints
 

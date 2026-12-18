@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process'
 import { test, describe } from 'node:test'
 import assert from 'node:assert/strict'
 import {
@@ -13,9 +14,9 @@ import {
 import Database from 'better-sqlite3'
 import { PGlite } from '@electric-sql/pglite'
 import { compileTables } from '../../src/schema/index.js'
-import { defineTablesFor } from '../../src/schema/typed-tables.js'
+import { defineTables } from '@pikku/core/db'
 
-const tables = defineTablesFor<any>()({
+const tables = defineTables({
   orderLines: {
     columns: {
       id: { type: 'integer', primaryKey: true },
@@ -24,21 +25,21 @@ const tables = defineTablesFor<any>()({
       discount: {
         type: 'integer',
         required: true,
-        check: (eb: any) => eb('discount', '<=', eb.ref('unitPrice')),
+        check: (eb) => eb('discount', '<=', eb.ref('unitPrice')),
       },
       total: {
         type: 'integer',
-        computed: (eb: any) =>
+        computed: (eb) =>
           eb(eb('unitPrice', '-', eb.ref('discount')), '*', eb.ref('quantity')),
       },
       status: {
         type: 'text',
         required: true,
-        check: (eb: any) => eb('status', 'in', ['open', "it's paid"]),
+        check: (eb) => eb('status', 'in', ['open', "it's paid"]),
       },
     },
     checks: {
-      positive: (eb: any) =>
+      positive: (eb) =>
         eb.and([eb('quantity', '>', 0), eb('unitPrice', '>=', 0)]),
     },
   },
@@ -56,7 +57,7 @@ const ctx = (db: Kysely<any>) =>
   }) as never
 
 const statements = (db: Kysely<any>) =>
-  compileTables(tables as never)
+  compileTables(tables)
     .map((factory) => factory(db, {}, ctx(db))!)
     .filter(Boolean)
 
@@ -73,7 +74,26 @@ const insert = (db: Kysely<any>, row: Record<string, unknown>) =>
     })
     .execute()
 
-describe('computed columns and checks (spike)', () => {
+describe('computed columns and checks', () => {
+  test('the public helper checks references and predicate types', () => {
+    execFileSync(
+      'tsc',
+      [
+        '--ignoreConfig',
+        '--strict',
+        '--noEmit',
+        '--skipLibCheck',
+        '--module',
+        'nodenext',
+        '--target',
+        'es2022',
+        'good.ts',
+        'bad.ts',
+      ],
+      { cwd: new URL('./types/', import.meta.url), stdio: 'inherit' }
+    )
+  })
+
   test('postgres computes the column and enforces every check', async () => {
     const pg = new PGlite()
     const compiler = new Kysely<any>({
@@ -86,7 +106,7 @@ describe('computed columns and checks (spike)', () => {
       plugins: [new CamelCasePlugin()],
     })
     const sqls = statements(compiler).map((s) => s.compile())
-    console.log(sqls[0]!.sql)
+
     assert.deepEqual(sqls[0]!.parameters, [])
     for (const s of sqls) await pg.exec(s.sql)
     await pg.exec(
@@ -107,7 +127,7 @@ describe('computed columns and checks (spike)', () => {
       `(2, 100, 3, 200, 'open')`,
       /order_lines_discount_.*custom_check/
     )
-    await refused(`(3, 100, 0, 0, 'open')`, /order_lines_positive_check/)
+    await refused(`(3, 100, 0, 0, 'open')`, /order_lines_positive_.*rule_check/)
     await refused(`(4, 100, 1, 0, 'nope')`, /order_lines_status_.*custom_check/)
     await assert.rejects(
       pg.exec(
@@ -278,6 +298,24 @@ describe('computed columns and checks (spike)', () => {
       compileTables({
         t: { columns: { a: { type: 'integer' }, ...columns } },
       } as never)
+    assert.throws(
+      bad({ b: { type: 'integer', stored: true } }),
+      /requires a computed column/
+    )
+    assert.throws(
+      bad({ b: { type: 'integer', check: true } }),
+      /expression callback/
+    )
+    assert.throws(
+      bad({
+        b: {
+          type: 'integer',
+          computed: (eb: any) => eb.ref('a'),
+          primaryKey: true,
+        },
+      }),
+      /cannot have 'primaryKey'/
+    )
     assert.throws(
       bad({
         b: { type: 'integer', computed: (eb: any) => eb('nope', '+', 1) },

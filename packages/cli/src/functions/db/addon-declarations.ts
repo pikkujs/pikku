@@ -99,6 +99,16 @@ export async function writeAddonDeclaration(
     )
   }
   const tables = declaration?.schema.tables ?? {}
+  for (const [name, table] of Object.entries(tables)) {
+    if (
+      Object.keys(table.checks ?? {}).length ||
+      Object.values(table.columns).some((c) => c.computed || c.check)
+    ) {
+      throw new Error(
+        `${TABLES_FILE}: '${name}' has computed columns or checks. Addon declarations are JSON and cannot carry expression callbacks.`
+      )
+    }
+  }
   const file = join(outDir, 'db', 'pikku-db-meta.gen.json')
   mkdirSync(dirname(file), { recursive: true })
   writeFileSync(file, `${JSON.stringify(tables, null, 2)}\n`, 'utf8')

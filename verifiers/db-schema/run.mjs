@@ -1122,9 +1122,7 @@ writeFileSync(linkedArtifact, savedArtifact)
 //     `user.id` — uuid on postgres — without anyone spelling that type.
 console.log('\n▶ db/tables.ts: a generated table beside a declareOnly one')
 const declareTables = (body) => writeFileSync(TABLES_TS, body)
-const TABLES_SOURCE = (
-  userColumns
-) => `import { defineTables } from '#pikku/db'
+const TABLES_SOURCE = (userColumns) => `import { defineTables } from '#pikku/db'
 
 export const tables = defineTables({
   user: {
@@ -1847,6 +1845,90 @@ ${
       'migrate',
       '--allowDestructive',
     ])
+  }
+
+  // Add a required generated column to populated rows, then replay its DDL.
+  const computedProbe = (factor, limit) =>
+    probeSource(
+      `points: { type: 'integer', min: 0, max: 9 },
+    multiplier: { type: 'integer', required: true, default: 2,
+      ${limit ? "check: (eb) => eb('multiplier', '>', 0)," : ''} },
+    totalPoints: { type: 'integer', required: true,
+      computed: (eb) => eb('multiplier', '*', ${factor}) },`,
+      false
+    ).replace(
+      'probe: {',
+      limit
+        ? `probe: {
+    checks: { fits: (eb) => eb('points', '<=', eb(eb.ref('multiplier'), '+', ${limit})) },`
+        : 'probe: {'
+    )
+  const limit = dialect === 'sqlite' ? undefined : 5
+  declareTables(computedProbe(3, limit))
+  const applyProbe = () => {
+    for (const command of ['generate', 'migrate'])
+      captureAll(`app: pikku db ${command} (computed columns)`, 'node', [
+        PIKKU,
+        'db',
+        command,
+      ])
+  }
+  applyProbe()
+  const total = async () =>
+    Number(
+      (await store.rows('SELECT total_points FROM probe WHERE id = 2'))[0]
+        .total_points
+    )
+  check((await total()) === 6, 'existing rows have a computed value')
+  await store.exec('UPDATE probe SET multiplier = 3 WHERE id = 2')
+  check((await total()) === 9, 'the database recomputes after updates')
+  check(
+    /totalPoints: ColumnType<[^\n]+never, never>/.test(
+      readFileSync(join(here, '.pikku', 'db', 'schema.gen.ts'), 'utf8')
+    ),
+    'computed values are read-only in Kysely'
+  )
+  const before = migrationFiles().length
+  captureAll('app: regenerate computed columns', 'node', [
+    PIKKU,
+    'db',
+    'generate',
+  ])
+  check(
+    migrationFiles().length === before,
+    'computed columns and checks round-trip'
+  )
+  declareTables(computedProbe(4, limit))
+  const changed = refusedBy(
+    'app: changing a computed expression requires a manual migration'
+  )
+  check(
+    changed.status !== 0 && changed.output.includes('computed expression'),
+    'changing the formula is refused'
+  )
+  if (limit) {
+    check(
+      /rule_check/.test(
+        await store.tryExec('UPDATE probe SET points = 9 WHERE id = 2')
+      ),
+      'both columns participate in the row check'
+    )
+    check(
+      /custom_check/.test(
+        await store.tryExec('UPDATE probe SET multiplier = 0 WHERE id = 1')
+      ),
+      'the column check is enforced'
+    )
+    declareTables(computedProbe(3, 6))
+    applyProbe()
+    await store.exec('UPDATE probe SET points = 9 WHERE id = 2')
+    declareTables(computedProbe(3))
+    applyProbe()
+    await store.exec('UPDATE probe SET multiplier = 0 WHERE id = 2')
+    check(
+      (await total()) === 0,
+      'removing both checks preserves the computed column'
+    )
   }
 
   // The probe table was only for this: take it out of the declaration too.
