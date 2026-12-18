@@ -4,6 +4,10 @@ Harnesses for Pikku. Experimental.
 
 A harness declares an agent that builds and the gates its work must pass.
 
+See [Agents choose strategies and gates verify results](knowledge/decisions/agents-choose-strategies-and-gates-verify-results.md)
+for how to divide responsibilities between an agent, its skills, its tools and
+the infrastructure that checks the result.
+
 | Entry point             | What it holds                                                               | Needs                |
 | ----------------------- | --------------------------------------------------------------------------- | -------------------- |
 | `@pikku/harness`        | `pikkuHarness`, `pikkuHarnessGate`, `pikkuHarnessGateAgent` and their types | nothing              |

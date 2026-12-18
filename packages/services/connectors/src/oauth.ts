@@ -45,6 +45,23 @@ export const registrationsSchema = z.array(
     auth: z.enum(['basic', 'body']),
     revokeUrl: https.optional(),
     account: z.object({ url: https, id: field, label: field }),
+    research: z
+      .object({
+        label: z.string().trim().min(1).max(64),
+        description: z.string().trim().min(1).max(180),
+        packageName: z.string().max(128).optional(),
+        operation: id
+          .or(z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,127}$/))
+          .optional(),
+        input: z
+          .record(z.string(), z.union([z.string(), z.number(), z.boolean()]))
+          .optional(),
+        variables: z.record(z.string(), z.string()).optional(),
+        links: z.array(https).max(10).default([]),
+        url: https,
+        fields: z.array(field).min(1).max(12),
+      })
+      .optional(),
   })
 )
 

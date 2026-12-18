@@ -1,3 +1,5 @@
+import { decide, type Decisions, type ResearchAction } from './decisions.js'
+import { readerInfo } from './research.js'
 import { ConflictError, UnauthorizedError } from '@pikku/core/errors'
 import type { CredentialService } from '@pikku/core/services'
 import {
@@ -11,12 +13,7 @@ import {
   type ConnectorFetch,
   type OAuthClient,
 } from './oauth.js'
-import {
-  type Project,
-  type Application,
-  type Connection,
-  assertApplication,
-} from './access.js'
+import type { Project, Application, Connection } from './access.js'
 
 export type ConnectionScope = Project & {
   scopeId: string
@@ -31,6 +28,7 @@ type Account = ConnectionScope & {
   registrationId: string
   binding: string
   userId: string
+  decisions?: Decisions
   connectionId: string
 } & (
     | {
@@ -266,64 +264,86 @@ export class OAuthConnections {
     })
   }
 
-  async connection(
-    target: ConnectionTarget,
-    userId: string
-  ): Promise<Connection<string>> {
-    const snapshot = await this.run(target, async (scope, client, current) => {
-      if (
-        scope.application ||
-        current?.kind !== 'connected' ||
-        !matches(current, scope, client) ||
-        current.userId !== userId
-      )
-        throw invalid()
-      return {
-        id: current.connectionId,
-        organizationId: scope.organizationId,
-        projectId: scope.projectId,
-        credential: client.credential.name,
-        scopes: [...client.scopes],
-      }
-    })
-    const key = { ...target }
-    return {
-      ...snapshot,
-      read: () =>
-        this.access(key, (_scope, _client, current) => {
-          if (current.connectionId !== snapshot.id || current.userId !== userId)
-            throw invalid()
-        }),
-    }
+  readers() {
+    return [...this.clients.values()].flatMap(readerInfo)
   }
 
-  async withBusinessAccount<T>(
-    target: Project &
-      Application & {
-        purpose: 'application'
-        registrationId: string
-        credential: string
-        scopes: string[]
-      },
-    use: (access: string) => Promise<T>
+  reader(target: ConnectionTarget, policy: string) {
+    const client = this.clients.get(target.registrationId)
+    if (!client?.research || client.binding !== policy) throw invalid()
+    return structuredClone({
+      ...client.research,
+      credential: client.credential.name,
+      scopes: client.scopes,
+    })
+  }
+
+  async review(
+    target: ConnectionTarget & Partial<Project & Application>,
+    userId: string,
+    purpose: 'research' | 'application',
+    operation: string,
+    fingerprint: string,
+    input: ResearchAction
   ) {
-    const access = await this.access(
-      { scopeId: target.stageId, registrationId: target.registrationId },
-      (scope, client) => {
-        if (!scope.application) throw invalid()
-        assertApplication(
-          {
-            ...scope,
-            ...scope.application,
-            purpose: 'application',
-            credential: client.credential.name,
-            scopes: [...client.scopes],
-          },
-          target
-        )
+    const key = { ...target }
+    const result = await this.run(key, async (scope, client, current, save) => {
+      if (
+        !userId ||
+        current?.kind !== 'connected' ||
+        current.userId !== userId ||
+        !matches(current, scope, client) ||
+        (key.organizationId !== undefined &&
+          key.organizationId !== scope.organizationId) ||
+        (key.projectId !== undefined && key.projectId !== scope.projectId) ||
+        (purpose === 'application'
+          ? !scope.application ||
+            key.stageId !== scope.application.stageId ||
+            key.stageType !== scope.application.stageType ||
+            key.organizationId !== scope.organizationId ||
+            key.projectId !== scope.projectId
+          : Boolean(scope.application))
+      )
+        throw invalid()
+      const { decision, decisions } = decide(
+        current.decisions,
+        operation,
+        fingerprint,
+        input
+      )
+      if (input.action !== 'status') await save({ ...current, decisions })
+      return {
+        decision,
+        scope,
+        source: {
+          id: current.connectionId,
+          organizationId: scope.organizationId,
+          projectId: scope.projectId,
+          credential: client.credential.name,
+          scopes: [...client.scopes],
+        },
       }
-    )
-    return use(access)
+    })
+    const { decision, scope, source } = result
+    Object.freeze(decision)
+    let used = false
+    const connection: Connection<string> = {
+      ...source,
+      read: async () => {
+        if (used || decision.state !== 'authorized') throw invalid()
+        used = true
+        return this.access(key, (_scope, _client, current) => {
+          if (
+            current.connectionId !== source.id ||
+            current.userId !== userId ||
+            (current.decisions?.rules[digest(operation)] ?? 'ask') !==
+              decision.rule
+          )
+            throw invalid()
+        })
+      },
+    }
+    return { decision, scope, connection, send: this.send }
   }
 
   private access(
