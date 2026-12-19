@@ -168,6 +168,12 @@ export interface SpawnDevServerOptions {
    * fixed port is taken would stop the whole server.
    */
   frontends?: boolean
+  /**
+   * Platform services modules (package or path), handed to `pikku dev` as
+   * repeated `--platform-services`, in order. Dev resolves, validates and
+   * refuses them; nothing is checked here.
+   */
+  platformServices?: readonly string[]
   /** Passed through as `--test`, which sets PIKKU_TEST_RUN for isTestRun(). */
   test?: boolean
   env?: NodeJS.ProcessEnv
@@ -191,6 +197,7 @@ export const spawnDevServer = async (
     coverage,
     backend,
     frontends = true,
+    platformServices = [],
     test = true,
     env,
     onOutput = (text) => process.stdout.write(text),
@@ -203,6 +210,9 @@ export const spawnDevServer = async (
   if (backend) args.push('--backend', backend)
   if (!frontends) args.push('--no-frontends')
   if (coverage) args.push('--coverage')
+  for (const module of platformServices) {
+    args.push('--platform-services', module)
+  }
   if (test) args.push('--test')
 
   const child: ChildProcess = spawn(cli.command, args, {

@@ -185,6 +185,7 @@ export const scenarioRun = pikkuSessionlessFunc<
     appUrl?: string
     backend?: string
     runId?: string
+    platformServices?: string[]
   },
   void
 >({
@@ -208,6 +209,7 @@ export const scenarioRun = pikkuSessionlessFunc<
       appUrl,
       backend,
       runId,
+      platformServices,
     }
   ) => {
     if (runId !== undefined && !SAFE_RUN_ID.test(runId)) {
@@ -218,6 +220,11 @@ export const scenarioRun = pikkuSessionlessFunc<
     if (!SCENARIO_SURFACES.includes(runSurface)) {
       throw new Error(
         `Unknown --run surface '${runSurface}'. Expected one of: ${SCENARIO_SURFACES.join(', ')}.`
+      )
+    }
+    if (platformServices?.length && !spawn) {
+      throw new Error(
+        '--platform-services applies to the `pikku dev` that --spawn starts. Without --spawn the run uses a server that is already up, so start that one with the module (`pikku dev --platform-services <module>`).'
       )
     }
     const state = await getInspectorState(true, false, false, true)
@@ -283,6 +290,7 @@ export const scenarioRun = pikkuSessionlessFunc<
         port: resolvedPort,
         hostname,
         coverage,
+        platformServices,
         // One declared backend is the whole project; several need the one this
         // run drives, or the spawned dev would start them all.
         backend:

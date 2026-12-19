@@ -227,21 +227,22 @@ pikku scenario run local --spawn --exclude-tags ai-live
 
 `run` takes the environment as a **required positional** — the key from `environments`. Every filter narrows the same plan, so narrowing a feature to two of its five scenarios still runs the feature's hooks exactly once around those two.
 
-| Flag                       | Effect                                                                            |
-| -------------------------- | --------------------------------------------------------------------------------- |
-| `--flows` / `-f`           | Comma-separated scenario names                                                    |
-| `--features`               | Comma-separated feature ids                                                       |
-| `--tags` / `-t`            | Match-any tag filter                                                              |
-| `--exclude-tags`           | Hold tags back — unless the flow is named directly with `--flows`                 |
-| `--run <surface>`          | `default` (the default), `browser`, or `cli`                                      |
-| `--screenshots`            | Write asked-for screenshots under `.pikku/scenario-runs/<run>/<scenario>`         |
-| `--video <mode>`           | `failed` (the default), `all`, or `off`                                           |
-| `--strict`                 | Fail, rather than pass, a `then` with no witness on the run's surface             |
-| `--spawn` / `--keep-alive` | Start `pikku dev` on the environment's apiUrl for the run; optionally leave it up |
-| `--api-url` / `--app-url`  | Override the environment's URLs — for a target that only exists at run time       |
-| `--trace`                  | Keep every stack frame on failure (default shows only the project's own)          |
-| `--coverage`               | Reset/snapshot server coverage per scenario                                       |
-| `--run-id <id>`            | Record the run under this id rather than a fresh one, so a caller can follow it   |
+| Flag                           | Effect                                                                                                                                                                                                        |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--flows` / `-f`               | Comma-separated scenario names                                                                                                                                                                                |
+| `--features`                   | Comma-separated feature ids                                                                                                                                                                                   |
+| `--tags` / `-t`                | Match-any tag filter                                                                                                                                                                                          |
+| `--exclude-tags`               | Hold tags back — unless the flow is named directly with `--flows`                                                                                                                                             |
+| `--run <surface>`              | `default` (the default), `browser`, or `cli`                                                                                                                                                                  |
+| `--screenshots`                | Write asked-for screenshots under `.pikku/scenario-runs/<run>/<scenario>`                                                                                                                                     |
+| `--video <mode>`               | `failed` (the default), `all`, or `off`                                                                                                                                                                       |
+| `--strict`                     | Fail, rather than pass, a `then` with no witness on the run's surface                                                                                                                                         |
+| `--spawn` / `--keep-alive`     | Start `pikku dev` on the environment's apiUrl for the run; optionally leave it up                                                                                                                             |
+| `--platform-services <module>` | With `--spawn`, start that `pikku dev` with a platform services module (repeatable), as `pikku dev --platform-services` does. A project whose core services live in a `pikkuPlatformServices` module needs it |
+| `--api-url` / `--app-url`      | Override the environment's URLs — for a target that only exists at run time                                                                                                                                   |
+| `--trace`                      | Keep every stack frame on failure (default shows only the project's own)                                                                                                                                      |
+| `--coverage`                   | Reset/snapshot server coverage per scenario                                                                                                                                                                   |
+| `--run-id <id>`                | Record the run under this id rather than a fresh one, so a caller can follow it                                                                                                                               |
 
 Output is `PASS <name> (<ms>) → <output>` / `FAIL <name> (<ms>): <error>`, then `N/M scenarios passed against '<env>'`. A scenario inside a feature is named `<Feature> › <scenario> <data>`.
 

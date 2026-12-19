@@ -1463,6 +1463,11 @@ wireCLI({
               description:
                 'The id to record this run under in .pikku/scenario-runs, instead of a fresh one — so whoever started the run can follow it. Must not already exist',
             },
+            platformServices: {
+              description:
+                'With --spawn, run the spawned `pikku dev` with this platform services module (package or path), as `pikku dev --platform-services` does: its createPlatformServices replaces local services before the app builds its own. Repeat it to stack modules, in the order given. A project whose core services live in a pikkuPlatformServices module needs it, or the server falls back to the defaults',
+              type: 'string[]',
+            },
           },
         }),
         list: pikkuCLICommand({
