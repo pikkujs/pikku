@@ -360,6 +360,29 @@ describe('getPikkuCLIConfig', () => {
     assert.deepEqual(config.sourceDirs, ['.'])
   })
 
+  test('PIKKU_RUNTIME_DIR overrides runtimeDir for one run, resolved against rootDir', async () => {
+    const root = await writeConfig({ runtimeDir: '.pikku-runtime' })
+    const file = join(root, 'pikku.config.json')
+    const before = process.env.PIKKU_RUNTIME_DIR
+    try {
+      delete process.env.PIKKU_RUNTIME_DIR
+      const fromConfig = await getPikkuCLIConfig(silentLogger, file, [])
+      assert.equal(fromConfig.runtimeDir, join(root, '.pikku-runtime'))
+
+      const elsewhere = join(tmpdir(), 'pikku-runtime-elsewhere')
+      process.env.PIKKU_RUNTIME_DIR = elsewhere
+      const absolute = await getPikkuCLIConfig(silentLogger, file, [])
+      assert.equal(absolute.runtimeDir, elsewhere)
+
+      process.env.PIKKU_RUNTIME_DIR = 'state/runtime'
+      const relativeDir = await getPikkuCLIConfig(silentLogger, file, [])
+      assert.equal(relativeDir.runtimeDir, join(root, 'state/runtime'))
+    } finally {
+      if (before === undefined) delete process.env.PIKKU_RUNTIME_DIR
+      else process.env.PIKKU_RUNTIME_DIR = before
+    }
+  })
+
   test('srcDirectories is accepted and reads nothing', async () => {
     const root = await writeConfig({ srcDirectories: ['src'] })
 

@@ -578,6 +578,9 @@ const assertBackendsDeclared = (
   }
 }
 
+/** Overrides `runtimeDir` for one run; see `_getPikkuCLIConfig`. */
+export const RUNTIME_DIR_ENV = 'PIKKU_RUNTIME_DIR'
+
 type MainPass = { mainDir: string; rootConfigFile: string }
 
 /**
@@ -679,6 +682,15 @@ const _getPikkuCLIConfig = async (
       result.outDir = isAbsolute(outDirOverride)
         ? outDirOverride
         : resolve(result.rootDir, outDirOverride)
+    }
+
+    // PIKKU_RUNTIME_DIR names the runtime directory for this run, over the
+    // config's: a host that keeps one project's data outside its checkout (a
+    // home directory per user, say) cannot write that path into a committed
+    // pikku.config.json. Resolved like the config's value, against rootDir.
+    const runtimeDirFromEnv = process.env[RUNTIME_DIR_ENV]?.trim()
+    if (runtimeDirFromEnv) {
+      result.runtimeDir = resolve(result.rootDir, runtimeDirFromEnv)
     }
 
     // An addon's whole generated tree roots one level down, so every leaf it
