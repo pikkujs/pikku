@@ -284,6 +284,10 @@ export interface PikkuPackageState {
     /** The variables this package may read, emitted by the CLI from what it
      *  declares. `null` when never analysed, which scopes it to nothing. */
     declaredVariables: string[] | null
+    /** Variables the project lends every addon instance, named as the addon
+     *  reads them: `addonVariableGrants` in pikku.config.json, emitted into the
+     *  app's setup file. Read from the app's state only. */
+    addonVariableGrants: string[] | null
     /** The event hub distributor, held by the runtime and never handed to a
      *  function: they get `services.eventHub`, publish only. Set by the host
      *  through `@pikku/core/internal/event-hub`. */
