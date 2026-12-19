@@ -502,7 +502,7 @@ export type PikkuCLIInput = {
   $schema?: string
 
   rootDir: string
-  /** Runtime artifacts directory (dev.db, content, tmp). Resolved relative to rootDir. Defaults to <rootDir>/.pikku-runtime. */
+  /** Runtime artifacts directory (dev.db, content, tmp). Resolved relative to rootDir. Defaults to <rootDir>/.pikku-runtime. The PIKKU_RUNTIME_DIR environment variable overrides it for one run. */
   runtimeDir?: string
   /**
    * Content storage shared by every backend: one directory and one size limit,
