@@ -55,6 +55,14 @@
           "exportedName": "repeatedSpreadHarness"
         },
         "profile": {
+          "assets": {
+            "accepts": [
+              "image/*"
+            ],
+            "produces": [
+              "model/gltf-binary"
+            ]
+          },
           "name": "profile",
           "description": "Declares its whole agent",
           "harness": true,

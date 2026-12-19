@@ -155,13 +155,32 @@ func (s *Context) addHarness(node *ast.Node) {
 	if !ok {
 		return
 	}
+	var assets *state.HarnessAssets
+	label = "Harness '" + name + "'"
+	decl, ok := s.harnessObject(obj, "assets", label)
+	if !ok {
+		return
+	}
+	if decl != nil {
+		at := label + " assets"
+		if !s.wholeObject(decl, at) {
+			return
+		}
+		assets = &state.HarnessAssets{}
+		if assets.Accepts, ok = s.harnessStrings(decl, "accepts", at); !ok {
+			return
+		}
+		if assets.Produces, ok = s.harnessStrings(decl, "produces", at); !ok {
+			return
+		}
+	}
 	gates, ok := s.resolveHarnessGates(obj, name)
 	if !ok {
 		return
 	}
 	s.harnessState().HarnessesMeta.Set(name, &state.HarnessMeta{
 		Name: name, Description: truthyString(description), Harness: true,
-		Agent: *agent, Gates: gates, Writes: writes,
+		Agent: *agent, Gates: gates, Writes: writes, Assets: assets,
 		SourceFile: sourceFile, ExportedName: exportedName,
 	})
 }

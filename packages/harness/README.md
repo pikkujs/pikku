@@ -2,7 +2,43 @@
 
 Harnesses for Pikku. Experimental.
 
-A harness declares an agent that builds and the gates its work must pass.
+A harness declares an agent and the gates its work must pass.
+
+## Exploring an asset
+
+```ts
+import { pikkuHarness } from '@pikku/harness'
+
+export const illustration = pikkuHarness({
+  name: 'illustration',
+  description: 'Explore a variation of an image',
+  agent: { model: 'default', skills: [] },
+  assets: { accepts: ['image/*'], produces: ['image/png'] },
+  gates: [],
+})
+```
+
+Use `pikku graph asset image/png --json` to see which harnesses accept and
+produce PNGs. The same direct lookup is available from `assetGraph(harnesses,
+'image/png')`. Declare literal media types, families such as `image/*`, or
+`*/*`. A match suggests a possible operation. The host still checks permissions,
+the actual input bytes and the suitability of the result. A `HarnessAsset`
+identifies an immutable version and its input versions within one project.
+
+A run judges Git commits by default. For an isolated exploration the **host**
+can set `workspace: 'isolated'` in the options it supplies to the run extension.
+The host must isolate the agent, supply a trusted working directory as
+`worktree`, use an empty `base`, and give trusted read-only gates access to
+immutable candidate outputs. The flag creates no security boundary. Do not
+take it from the caller or grant the agent access to verifier scratch.
+Omit the harness's Git `writes` policy. Fixers and commit reviewers require Git.
+With `gates: []`, completion carries no independent verification claim.
+Publish outputs idempotently in `markDone`. For a revision, start a new run
+against the same authorized session and retain earlier versions.
+
+See [Agents choose strategies and gates verify results](knowledge/decisions/agents-choose-strategies-and-gates-verify-results.md)
+for how to divide responsibilities between an agent, its skills, its tools and
+the infrastructure that checks the result.
 
 | Entry point             | What it holds                                                               | Needs                |
 | ----------------------- | --------------------------------------------------------------------------- | -------------------- |
