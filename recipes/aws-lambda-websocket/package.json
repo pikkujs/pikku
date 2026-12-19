@@ -16,7 +16,7 @@
   },
   "dependencies": {
     "@pikku/aws-services": "^0.12.20",
-    "@pikku/core": "^0.12.171",
+    "@pikku/core": "^0.12.172",
     "@pikku/kysely-postgres": "^0.12.35",
     "@pikku/lambda": "^0.12.19",
     "kysely": "^0.29.10",
