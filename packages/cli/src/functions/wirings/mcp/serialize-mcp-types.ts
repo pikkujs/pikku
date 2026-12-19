@@ -22,6 +22,12 @@ import type { PikkuMiddleware } from '${middlewareTypesImportPath}'
 import type { CorePermissionGroup } from '@pikku/core/function'
 import type { StandardSchemaV1 } from '@standard-schema/spec'
 
+/**
+ * The MCP runtime, for code that serves the wired tools itself: the tools'
+ * metadata, a call into one of them, and the error a failed call throws.
+ */
+export { getMCPToolsMeta, runMCPTool, MCPError } from '@pikku/core/mcp'
+
 ${
   addon
     ? ''

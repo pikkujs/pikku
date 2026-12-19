@@ -25,6 +25,8 @@ const envAliases = (): Record<string, string> => {
  * `models` table in pikku.config.json; a name containing `/` is already
  * concrete. Read from the main package, not the calling addon's — which model
  * a tier points at is the hosting app's decision.
+ *
+ * @example snippet: resolveModelAlias
  */
 export const resolveModelAlias = (model: string): string => {
   if (isProviderQualified(model)) return model

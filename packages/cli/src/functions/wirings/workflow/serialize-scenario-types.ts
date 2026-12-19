@@ -76,6 +76,14 @@ export const serializeProjectScenarioTypes = ({
  * `TypedScenario` is the slot the generated function types fill by position,
  * and it has to take the same single type argument as the full barrel's.
  */
+/**
+ * A virtual user's conversation with an agent. Both barrels carry it, because a
+ * suite that only drives conversations may declare no scenario at all.
+ */
+const CONVERSATION_EXPORTS = `export { runConversation } from '@pikku/core/virtual-user/conversation'
+export type { TargetAgentDriver, VirtualUserLLM } from '@pikku/core/virtual-user/conversation'
+`
+
 export const serializeScenarioStubTypes = (virtualUsersImportPath: string) => {
   return `import type { TypedVirtualUsers } from '${virtualUsersImportPath}'
 
@@ -86,7 +94,7 @@ ${STUB_SCENARIO_WIRE}
 
 export { createCookieJar, readVirtualUserHttpResponse } from '@pikku/core/virtual-user'
 export type { VirtualUserHttpResponse } from '@pikku/core/virtual-user'
-`
+${CONVERSATION_EXPORTS}`
 }
 
 export const serializeScenarioTypes = (
@@ -128,7 +136,7 @@ export type {
 export { postScenarioJson, type ScenarioJsonRequest } from '@pikku/test/scenario'
 export { readVirtualUserHttpResponse } from '@pikku/core/virtual-user'
 export type { VirtualUserHttpResponse } from '@pikku/core/virtual-user'
-
+${CONVERSATION_EXPORTS}
 /**
  * The typed half of a scenario wire: \`given\`/\`when\`/\`then\`, narrowed to the
  * names declared by \`pikkuScenarioStep\` in this project. \`given\` and \`when\`

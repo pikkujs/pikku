@@ -38,7 +38,10 @@ import { traceWire, tracedLogger } from '../../trace.js'
  * response body to send back to the MCP client.
  */
 export class MCPError extends Error {
-  constructor(public readonly error: JsonRpcErrorResponse) {
+  constructor(
+    /** The JSON-RPC error body to send back to the MCP client. */
+    public readonly error: JsonRpcErrorResponse
+  ) {
     super(error?.message || 'MCP Error')
     this.name = 'MCPError'
     this.stack = new Error().stack
@@ -216,6 +219,8 @@ export async function runMCPResource(
  * @param name - The registered tool name (resolve a wire name with `mcpResolveWireName` first).
  * @returns The JSON-RPC response holding the tool result.
  * @throws MCPError as `runMCPResource` does; an unknown tool is a not-found error.
+ *
+ * @example snippet: mcpToolInProcess
  */
 export async function runMCPTool(
   request: JsonRpcRequest,
@@ -405,7 +410,11 @@ export const getMCPResourcesMeta = () => {
   return pikkuState(null, 'mcp', 'resourcesMeta')
 }
 
-/** The inspector-generated metadata for every MCP tool, keyed by name. */
+/**
+ * The inspector-generated metadata for every MCP tool, keyed by name.
+ *
+ * @example snippet: mcpToolInProcess
+ */
 export const getMCPToolsMeta = () => {
   return pikkuState(null, 'mcp', 'toolsMeta')
 }

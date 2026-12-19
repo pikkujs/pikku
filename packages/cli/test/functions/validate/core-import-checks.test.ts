@@ -4,6 +4,13 @@ import { mkdtemp, mkdir, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { runCoreImportChecks } from '../../../src/functions/validate/core-import-checks.js'
+import { serializeAgentTypes } from '../../../src/functions/wirings/agent/serialize-agent-types.js'
+import { serializeMCPTypes } from '../../../src/functions/wirings/mcp/serialize-mcp-types.js'
+import { serializeUtilsTypes } from '../../../src/functions/wirings/package/serialize-package-types.js'
+import {
+  serializeScenarioStubTypes,
+  serializeScenarioTypes,
+} from '../../../src/functions/wirings/workflow/serialize-scenario-types.js'
 
 const write = async (root: string, rel: string, content: string) => {
   const file = join(root, rel)
@@ -274,5 +281,120 @@ describe('core import checks', () => {
       `import { defineTables } from '#pikku/db'\n`
     )
     assert.deepEqual(await runCoreImportChecks(root), [])
+  })
+
+  test('reads the lint severity from the root when the package is the main one', async () => {
+    const source = `import { wireHTTP } from '@pikku/core/http'\n`
+    const main = 'packages/functions'
+
+    const off = await project('{ "lint": { "coreImport": "off" } }\n')
+    await write(off, `${main}/pikku.config.json`, '{ "main": true }\n')
+    await write(off, `${main}/src/a.ts`, source)
+    assert.deepEqual(await runCoreImportChecks(join(off, main)), [])
+
+    const warned = await project('{ "lint": { "coreImport": "warn" } }\n')
+    await write(warned, `${main}/pikku.config.json`, '{ "main": true }\n')
+    await write(warned, `${main}/src/a.ts`, source)
+    const findings = await runCoreImportChecks(join(warned, main))
+    assert.equal(findings.length, 1)
+    assert.equal(findings[0]!.severity, 'warn')
+  })
+
+  test('names the root config in the hint when the package is the main one', async () => {
+    const root = await project('{}\n')
+    const main = 'packages/functions'
+    await write(root, `${main}/pikku.config.json`, '{ "main": true }\n')
+    await write(
+      root,
+      `${main}/src/a.ts`,
+      `import { parseDurationString } from '@pikku/core/utils'\n`
+    )
+
+    const [finding] = await runCoreImportChecks(join(root, main))
+    assert.match(
+      finding!.fixHint,
+      /set "lint": \{ "coreImport": "off" \} in \.\.\/\.\.\/pikku\.config\.json$/
+    )
+  })
+
+  test("keeps an addon on its own lint settings, not the root's", async () => {
+    const root = await project('{ "lint": { "coreImport": "off" } }\n')
+    const addon = 'packages/addon-x'
+    await write(
+      root,
+      `${addon}/pikku.config.json`,
+      '{ "addon": { "displayName": "X" }, "lint": { "coreImport": "warn" } }\n'
+    )
+    await write(
+      root,
+      `${addon}/src/a.ts`,
+      `import { NotFoundError } from '@pikku/core/errors'\n`
+    )
+
+    const findings = await runCoreImportChecks(join(root, addon))
+    assert.equal(findings.length, 1)
+    assert.equal(findings[0]!.severity, 'warn')
+  })
+
+  describe('hints a leaf that exports the names', () => {
+    const leafSources: Record<string, string[]> = {
+      '#pikku/agent': [serializeAgentTypes('a', 'b', 'c', 'd', 'e', 'f')],
+      '#pikku/mcp': [serializeMCPTypes('a', 'b', 'c')],
+      '#pikku/addon/mcp': [serializeMCPTypes('a', 'b', 'c', { addon: true })],
+      '#pikku/scenarios': [
+        serializeScenarioTypes('a', 'b', 'c', 'd', 'e'),
+        serializeScenarioStubTypes('e'),
+      ],
+      '#pikku/utils': [serializeUtilsTypes()],
+    }
+
+    const exportsName = (source: string, name: string) =>
+      [...source.matchAll(/export\s+(?:type\s+)?\{([^}]*)\}/g)].some((match) =>
+        match[1]!
+          .split(',')
+          .map((entry) => entry.trim().replace(/^type\s+/, ''))
+          .includes(name)
+      )
+
+    const cases: [string, string[], string?][] = [
+      ['@pikku/core/agent', ['resolveModelAlias', 'runAgent']],
+      [
+        '@pikku/core/virtual-user/conversation',
+        ['runConversation', 'TargetAgentDriver', 'VirtualUserLLM'],
+      ],
+      ['@pikku/core/mcp', ['getMCPToolsMeta', 'runMCPTool', 'MCPError']],
+      [
+        '@pikku/core/mcp',
+        ['getMCPToolsMeta', 'runMCPTool', 'MCPError'],
+        '{ "addon": { "displayName": "X" } }\n',
+      ],
+      ['@pikku/core/schema', ['getSchema']],
+    ]
+
+    for (const [subpath, names, config] of cases) {
+      test(`${names.join(', ')} from ${subpath}${config ? ' in an addon' : ''}`, async () => {
+        const root = await project(config)
+        await write(root, 'package.json', '{}')
+        await write(
+          root,
+          'src/a.ts',
+          `import { ${names.join(', ')} } from '${subpath}'\n`
+        )
+
+        const [finding] = await runCoreImportChecks(root)
+        const alias = /from '([^']+)'$/.exec(finding!.fixHint)?.[1]
+        assert.ok(alias, `no leaf hinted for ${subpath}: ${finding!.fixHint}`)
+        const sources = leafSources[alias]
+        assert.ok(sources, `no serializer known for ${alias}`)
+        for (const source of sources) {
+          for (const name of names) {
+            assert.ok(
+              exportsName(source, name),
+              `${alias} does not export ${name}`
+            )
+          }
+        }
+      })
+    }
   })
 })
