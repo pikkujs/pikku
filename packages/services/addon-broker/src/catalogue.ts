@@ -1,18 +1,19 @@
-import { createRequire } from 'node:module'
+import { catalogue } from './connectors.js'
 
-const require = createRequire(import.meta.url)
-const installed = new Map<string, string>(
-  Object.entries(require('./connectors.json'))
-)
+const installed = new Map(Object.entries(catalogue))
 
 export const connectors = Object.freeze(
-  [...installed].map(([name, version]) => Object.freeze({ name, version }))
+  [...installed].map(([name, { version }]) => Object.freeze({ name, version }))
 )
 
+function entryOf(name: string) {
+  const entry = installed.get(name)
+  if (!entry) throw new Error('Connector is not installed')
+  return entry
+}
+
 export function versionOf(name: string) {
-  const version = installed.get(name)
-  if (!version) throw new Error('Connector is not installed')
-  return version
+  return entryOf(name).version
 }
 
 type Schema = { parseAsync: (data: unknown) => Promise<unknown> }
@@ -74,11 +75,10 @@ async function createService(
 }
 
 async function load(name: string) {
-  const id = name.slice('@pikku/'.length)
-  const meta: Record<string, string> = require(`./connectors/${id}.json`)
+  const entry = entryOf(name)
   const [exports, setup] = await Promise.all([
-    import(`./connectors/${id}.js`),
-    import(`./connectors/${id}.services.js`) as Promise<Setup>,
+    entry.code(),
+    entry.setup() as Promise<Setup>,
   ])
   const functions = new Map<
     string,
@@ -90,7 +90,7 @@ async function load(name: string) {
       handler: Forwarder
     }
   >()
-  for (const [id, service] of Object.entries(meta)) {
+  for (const [id, service] of Object.entries(entry.actions)) {
     const handler = exports[id]
     if (
       !Object.hasOwn(exports, id) ||
