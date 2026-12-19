@@ -152,3 +152,29 @@ Without it the `-- pikku:tables` marker would read an addon's recorded tables as
 removed. `ensureDbTypes` has no inspector state and writes the sidecar app-only.
 An addon table without the wired name's prefix, `declareOnly` in an addon and the old
 SQL-per-dialect artifact are all errors.
+
+### An in-repo addon is read from its source until it is built
+
+The artifact is generated and gitignored, so a fresh copy of a project (the
+worktree `pikku ci` or Studio publishes from) has none for a workspace addon
+until `pikku all` runs, while the source it comes from is right there.
+`loadMergedDeclaration` therefore runs `ensureInRepoAddonDeclarations` first: for
+a wired, non-remote addon whose artifact does not resolve, and whose package
+(found where Node would look, links followed) is a directory inside the project
+and not under any `node_modules`, it calls `writeAddonDeclaration` with the
+directories that addon's own `pikku all` uses (its `pikku.config.json` root, and
+`.pikku/addon` as `getPikkuCLIConfig` places an addon's tree). The file is then
+read through the same resolve, size, shape, security, `declareOnly` and prefix
+checks as a built addon's, so nothing about an in-repo addon is trusted more.
+
+An installed addon (npm, a `file:` tarball, bun's store, a link to a package
+outside the project) keeps the hard error. A missing file there is a broken
+publish, and reading it as "no tables" would leave its functions querying tables
+nobody created. A missing file is never read as `{}`; `{}` is only what
+`writeAddonDeclaration` writes for an addon with no `db/tables.ts` and no legacy
+SQL.
+
+**Rejected:** relying on `pikku ci` running `all` before `dbMigrate`. The
+reorder helps that one workflow, but `pikku db migrate`, `generate` and `check`
+on a fresh checkout would still fail, and every caller would have to remember
+the order.

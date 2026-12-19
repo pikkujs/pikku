@@ -41,7 +41,8 @@
  *   12. app:   tsc + runtime                   → addon reads its table, boot does no DDL
  *   13. app:   pikku db baseline               → adopts a database that already has it
  *   14. app:   pikku db baseline               → refuses one that is actually behind
- *   15. app:   pikku db generate               → refuses a mispackaged addon; an addon that
+ *   15. app:   pikku db generate               → reads an unbuilt in-repo addon from source;
+ *                                                refuses a mispackaged installed addon; an addon that
  *                                                grows, drops, mis-prefixes or ships the old shape
  *   16. app:   db/tables.ts                    → a generated table beside a declareOnly
  *                                                one Better Auth owns; the old shape refused
@@ -962,7 +963,6 @@ check(
 //     as an addon with no tables. The two were indistinguishable until the file
 //     became unconditional, and the silence surfaced much later — as an addon
 //     function querying a table nobody had created.
-console.log('\n▶ a mispackaged addon is refused, not skipped')
 const linkedArtifact = join(
   linkPath,
   '.pikku',
@@ -971,7 +971,61 @@ const linkedArtifact = join(
   'pikku-db-meta.gen.json'
 )
 const savedArtifact = readFileSync(linkedArtifact, 'utf8')
+
+// ./addon is part of this project, linked as a workspace member, and its
+// artifact is generated and gitignored: a fresh copy of the repository has
+// none until `pikku all` runs. The db commands write it from the addon's
+// db/tables.ts, as its own `pikku all` would, and read it like a built one.
+console.log('\n▶ an in-repo addon with no artifact yet is read from its source')
 rmSync(linkedArtifact)
+const migrationsBeforeFresh = readdirSync(MIGRATIONS_DIR).sort().join()
+const fresh = expectFailure(
+  'app: pikku db generate (in-repo addon, artifact not built yet)',
+  [PIKKU, 'db', 'generate']
+)
+check(
+  fresh.status === 0,
+  'db generate builds the in-repo addon’s declaration instead of refusing it'
+)
+check(
+  existsSync(linkedArtifact) &&
+    JSON.stringify(JSON.parse(readFileSync(linkedArtifact, 'utf8'))) ===
+      JSON.stringify(JSON.parse(savedArtifact)),
+  'the artifact it writes is the one pikku all publishes'
+)
+check(
+  readdirSync(MIGRATIONS_DIR).sort().join() === migrationsBeforeFresh,
+  'and the addon’s table is already covered: no migration is written'
+)
+// What `pikku ci` does on a fresh copy: migrate an empty database.
+rmSync(linkedArtifact, { force: true })
+check(
+  !(await store.hasTable('labels_label')),
+  'the database starts without the addon’s table'
+)
+const freshMigrate = expectFailure(
+  'app: pikku db migrate (in-repo addon, artifact not built yet)',
+  [PIKKU, 'db', 'migrate']
+)
+check(
+  freshMigrate.status === 0,
+  'db migrate reads the in-repo addon’s tables from source too'
+)
+check(await store.hasTable('labels_label'), 'and the addon’s table is created')
+writeFileSync(linkedArtifact, savedArtifact)
+
+// An installed addon gets no such help: the same package as a real directory
+// in node_modules, without the file, is a broken publish.
+console.log('\n▶ a mispackaged addon is refused, not skipped')
+rmSync(linkPath, { recursive: true, force: true })
+mkdirSync(join(linkPath, 'db'), { recursive: true })
+for (const file of [
+  'package.json',
+  'pikku.config.json',
+  join('db', 'tables.ts'),
+]) {
+  writeFileSync(join(linkPath, file), readFileSync(join(addonDir, file)))
+}
 const mispackaged = expectFailure('app: pikku db generate (artifact missing)', [
   PIKKU,
   'db',
@@ -979,8 +1033,14 @@ const mispackaged = expectFailure('app: pikku db generate (artifact missing)', [
 ])
 check(
   mispackaged.status !== 0,
-  'db generate refused an addon that publishes no artifact at all'
+  'db generate refused an installed addon that publishes no artifact at all'
 )
+check(
+  !existsSync(join(linkPath, '.pikku')),
+  'and wrote nothing into the installed package'
+)
+rmSync(linkPath, { recursive: true, force: true })
+symlinkSync(relative(dirname(linkPath), addonDir), linkPath, 'dir')
 writeFileSync(linkedArtifact, savedArtifact)
 
 // An addon that now publishes no tables is a declaration like any other: the
