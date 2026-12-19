@@ -2,10 +2,11 @@ import {
   existsSync,
   mkdirSync,
   readFileSync,
+  realpathSync,
   statSync,
   writeFileSync,
 } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import type { TableAnnotations, TablesDeclaration } from '@pikku/core/db'
 import { addonResolutionDirs, createAddonResolver } from '@pikku/inspector'
 import { compileTables } from '@pikku/kysely'
@@ -126,17 +127,113 @@ const isOldShape = (published: Record<string, unknown>): boolean =>
 const MAX_ARTIFACT_BYTES = 1_000_000
 const MAX_ARTIFACT_TABLES = 1000
 
+/** Where the wired addon's declaration resolves through its package exports, or null. */
+const resolveAddonArtifact = (
+  rootDir: string,
+  addon: AddonDeclaration
+): string | null => {
+  try {
+    return createAddonResolver(
+      addonResolutionDirs(rootDir, addon.file)
+    ).resolve(`${addon.package}/${ADDON_DB_ARTIFACT}`)
+  } catch {
+    return null
+  }
+}
+
+/**
+ * The source directory of an addon that is part of this project: its package,
+ * found where Node would look for it and with links followed, is inside
+ * `rootDir` and not under any `node_modules`. A workspace package qualifies;
+ * an installed one (npm, a `file:` tarball, bun's store) does not.
+ */
+export const inRepoAddonRoot = (
+  rootDir: string,
+  addon: AddonDeclaration
+): string | null => {
+  const project = realpathSync(resolve(rootDir))
+  for (const start of addonResolutionDirs(rootDir, addon.file)) {
+    let dir = resolve(start)
+    while (true) {
+      const candidate = join(dir, 'node_modules', addon.package)
+      if (existsSync(join(candidate, 'package.json'))) {
+        const real = realpathSync(candidate)
+        const rel = relative(project, real)
+        const inside = rel !== '' && !rel.startsWith('..') && !isAbsolute(rel)
+        return inside && !rel.split(sep).includes('node_modules') ? real : null
+      }
+      const parent = dirname(dir)
+      if (parent === dir) break
+      dir = parent
+    }
+  }
+  return null
+}
+
+/**
+ * The directories `pikku all` would use for the package at `packageRoot`: the
+ * root its `pikku.config.json` names, and its generated tree, one level down
+ * at `.pikku/addon` for an addon, as `getPikkuCLIConfig` places it.
+ */
+const addonBuildDirs = (
+  packageRoot: string
+): { rootDir: string; outDir: string } => {
+  const configFile = join(packageRoot, 'pikku.config.json')
+  if (!existsSync(configFile)) {
+    return {
+      rootDir: packageRoot,
+      outDir: join(packageRoot, '.pikku', 'addon'),
+    }
+  }
+  const config = JSON.parse(readFileSync(configFile, 'utf8')) as {
+    rootDir?: string
+    addon?: unknown
+  }
+  return {
+    rootDir: config.rootDir
+      ? resolve(packageRoot, config.rootDir)
+      : packageRoot,
+    outDir: join(packageRoot, '.pikku', config.addon ? 'addon' : ''),
+  }
+}
+
+/**
+ * Write the declaration of every wired in-repo addon that does not publish one
+ * yet, from its source, exactly as its own `pikku all` would.
+ *
+ * The file is generated and gitignored, so a fresh copy of a project (a CI
+ * worktree) has none until `pikku all` runs, while the source it comes from is
+ * right there. An installed package gets no such help: a missing file there is
+ * a broken publish, and reading it as "no tables" would leave the addon's
+ * functions querying tables nobody created. Whatever is written is then read
+ * through the same checks as a built addon's.
+ */
+export async function ensureInRepoAddonDeclarations(
+  rootDir: string,
+  addons: AddonDeclaration[]
+): Promise<void> {
+  for (const addon of addons) {
+    if (addon.remote || resolveAddonArtifact(rootDir, addon)) continue
+    const packageRoot = inRepoAddonRoot(rootDir, addon)
+    if (!packageRoot) continue
+    const dirs = addonBuildDirs(packageRoot)
+    try {
+      await writeAddonDeclaration(dirs.rootDir, dirs.outDir)
+    } catch (error: any) {
+      throw new Error(
+        `The '${addon.package}' addon (${packageRoot}) has not been built, and its table declaration could not be produced from source: ${error.message}`
+      )
+    }
+  }
+}
+
 /** Read, check and prefix-check what one wired addon published. */
 function readAddonDeclaration(
   rootDir: string,
   addon: AddonDeclaration
 ): LoadedDeclaration {
-  let artifactPath: string
-  try {
-    artifactPath = createAddonResolver(
-      addonResolutionDirs(rootDir, addon.file)
-    ).resolve(`${addon.package}/${ADDON_DB_ARTIFACT}`)
-  } catch {
+  const artifactPath = resolveAddonArtifact(rootDir, addon)
+  if (!artifactPath) {
     // Every addon publishes this file, and one with no tables publishes `{}`.
     // Absence is therefore never "contributes nothing": it is a package that
     // cannot say, and the addon's functions would query tables nobody created.
@@ -310,8 +407,7 @@ export async function loadMergedDeclaration(
   addons: AddonDeclaration[] = [],
   options: { dialect?: string } = {}
 ): Promise<LoadedDeclaration | null> {
-  return mergeDeclarations(
-    await loadTableDeclaration(rootDir, outDir, options),
-    addonDeclarations(rootDir, addons)
-  )
+  const app = await loadTableDeclaration(rootDir, outDir, options)
+  await ensureInRepoAddonDeclarations(rootDir, addons)
+  return mergeDeclarations(app, addonDeclarations(rootDir, addons))
 }
