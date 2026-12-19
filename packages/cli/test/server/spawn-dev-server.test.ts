@@ -140,7 +140,10 @@ const withSpawnedServer = async (
     server: Awaited<ReturnType<typeof spawnDevServer>>,
     isAlive: () => boolean
   ) => Promise<void>,
-  { frontends }: { frontends?: boolean } = {}
+  {
+    frontends,
+    platformServices,
+  }: { frontends?: boolean; platformServices?: string[] } = {}
 ) => {
   const dir = mkdtempSync(join(tmpdir(), 'spawn-dev-server-'))
   const pidFile = join(dir, 'pid')
@@ -160,6 +163,7 @@ const withSpawnedServer = async (
     cli: { command: pikku, args: ['--self'] },
     onOutput: () => {},
     ...(frontends === undefined ? {} : { frontends }),
+    ...(platformServices === undefined ? {} : { platformServices }),
   })
   let pid = 0
   try {
@@ -170,7 +174,7 @@ const withSpawnedServer = async (
     const args = readFileSync(argsFile, 'utf8').trim()
     assert.equal(
       args,
-      `--self dev --port ${port}${frontends === false ? ' --no-frontends' : ''} --test`
+      `--self dev --port ${port}${frontends === false ? ' --no-frontends' : ''}${(platformServices ?? []).map((m) => ` --platform-services ${m}`).join('')} --test`
     )
     await run(server, () => {
       try {
@@ -202,6 +206,12 @@ const waitFor = async (condition: () => boolean, timeoutMs = 5_000) => {
 // outlived every passing run and held its port against the next.
 test('a server spawned without frontends is told so', async () => {
   await withSpawnedServer(async () => {}, { frontends: false })
+})
+
+test('platform services modules reach dev as repeated flags, in order', async () => {
+  await withSpawnedServer(async () => {}, {
+    platformServices: ['./src/platform.ts', '@acme/platform-services'],
+  })
 })
 
 test('stop used as an exit listener still stops the server', async () => {

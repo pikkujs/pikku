@@ -155,8 +155,13 @@ export const serverLifecycle = pikkuServerLifecycle({
     resolved by the worktree's own install.
   - The modules are chosen when the build is made: `deploy apply --fromPlan`
     does not build, so it ignores the flag with a warning.
-- `pikku dev` and `pikku serve`: whoever starts the command passes
-  `--platform-services <module>`, repeatable, the same way. A module may not
+- `pikku dev`, `pikku serve` and `pikku scenario run --spawn`: whoever starts the
+  command passes `--platform-services <module>`, repeatable, the same way.
+  `scenario run --spawn` hands each module, in order, to the `pikku dev` it
+  starts, which resolves and refuses it as it would on its own. Without
+  `--spawn` there is no server to hand it to, and the option is refused. A
+  project whose core services (variables, secrets, logger, schema) live in a
+  platform services module needs it to run its scenarios against them. A module may not
   replace `kysely` when the project has a `db` section.
 - There is no config key: the host chooses, not the project. An app cannot
   pick a content, queue or cache backend for a deployed build itself; it gets

@@ -6,7 +6,7 @@
     "pikku": "pikku all && pikku db migrate",
     "tsc": "tsc --noEmit",
     "build": "pikku all && pikku db migrate && tsc --noEmit",
-    "test": "pikku all && pikku db migrate && tsc --noEmit && tsx test-scenario-mutate.ts && tsx test-scenario-local-steps.ts"
+    "test": "pikku all && pikku db migrate && tsc --noEmit && tsx test-scenario-mutate.ts && tsx test-scenario-local-steps.ts && tsx test-scenario-platform-services.ts"
   },
   "devDependencies": {
     "@pikku/cli": "workspace:*",

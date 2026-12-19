@@ -1,4 +1,4 @@
-import { NoopAuditService, createInvocationAudit } from '@pikku/core/services'
+import { createInvocationAudit } from '@pikku/core/services'
 import { createAuditedKysely } from '@pikku/kysely'
 import { pikkuServices, pikkuWireServices } from '#pikku/setup'
 import { TypedSecretService } from '#pikku/secrets/pikku-secrets.gen.js'
@@ -11,7 +11,7 @@ export const createSingletonServices = pikkuServices(
     const variables = new TypedVariablesService(existingServices.variables)
     const secrets = new TypedSecretService(existingServices.secrets)
     const { logger, schema } = existingServices
-    const audit = existingServices?.audit ?? new NoopAuditService()
+    const { audit } = existingServices
     if (!existingServices?.kysely) {
       throw new Error(
         'kysely service was not injected by the runtime (pikku dev / cloud)'
