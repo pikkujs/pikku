@@ -1,3 +1,16 @@
+## 0.12.227
+
+### Patch Changes
+
+- e675f77: `pikku validate`'s core-import check now hints a leaf that exports the names it reports: `#pikku/agent` re-exports `runAgent` and `resolveModelAlias`, `#pikku/mcp` re-exports `getMCPToolsMeta`, `runMCPTool` and `MCPError`, `#pikku/scenarios` re-exports `runConversation`, `TargetAgentDriver` and `VirtualUserLLM`, and `#pikku/utils` re-exports `getSchema`. The check also reads `lint.coreImport` from the root `pikku.config.json` when it runs in a main package, whose own config may only hold `"main": true`.
+- cc66df8: The db commands (`pikku db migrate`, `generate`, `check`, and the `dbMigrate` stage of `pikku ci`) no longer fail on a fresh copy of a project whose workspace addon has not been built yet. When a wired addon's package is a source directory inside the project and its `.pikku/db/pikku-db-meta.gen.json` does not exist, the CLI writes it from the addon's `db/tables.ts` exactly as the addon's own `pikku all` would (`{}` when it has no tables), then reads it through the same checks as a built addon. An addon installed from a registry or tarball that does not publish the file is still refused.
+- 8b09062: `pikku dev` mocks the functions of a remote addon (`wireRemoteAddon`) the way it mocks local and in-process addon ones: listed in `GET /mock` with scenarios from the output schema in the addon's SDK contract, accepted by `PUT /mock/frames/<frame>`, answered in a frame on `POST /rpc/ns:fn` without being forwarded, and recorded in `seen`. Unframed calls still go to the addon's host, and `pikku serve` and production never mock.
+- Updated dependencies [e675f77]
+- Updated dependencies [cc66df8]
+- Updated dependencies [8b09062]
+  - @pikku/core@0.12.172
+  - @pikku/skills@0.12.88
+
 ## 0.12.226
 
 ### Patch Changes

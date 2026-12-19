@@ -6,7 +6,7 @@
     "@ai-sdk/openai-compatible": "^3.0.107",
     "@pikku/ai-vercel": "workspace:*",
     "@pikku/better-auth": "^0.12.70",
-    "@pikku/core": "^0.12.171",
+    "@pikku/core": "^0.12.172",
     "@pikku/example-field-service-emails": "workspace:*",
     "@pikku/fetch": "^0.12.16",
     "@pikku/jose": "^0.12.13",
@@ -25,7 +25,7 @@
     "zod": "^4"
   },
   "devDependencies": {
-    "@pikku/cli": "^0.12.226",
+    "@pikku/cli": "^0.12.227",
     "@pikku/test": "^0.12.5",
     "@types/node": "^26",
     "@types/react": "^19.3.4",
