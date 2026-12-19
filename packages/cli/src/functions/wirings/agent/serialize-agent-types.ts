@@ -28,6 +28,12 @@ import type { ScorerName } from '${scorerNamesImportPath}'
 
 export type { AgentInput, AgentStreamEvent } from '@pikku/core/agent'
 
+/**
+ * Running an agent outside a wired function, and resolving a model alias to the
+ * \`provider/model\` it names. Inside a function, \`rpc.agent\` is the way in.
+ */
+export { runAgent, resolveModelAlias } from '@pikku/core/agent'
+
 type AgentConfig<
   InputSchema extends StandardSchemaV1 | undefined = undefined,
   OutputSchema extends StandardSchemaV1 | undefined = undefined

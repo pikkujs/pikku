@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises'
-import { join, relative } from 'node:path'
+import { dirname, join, relative } from 'node:path'
 import { readModuleSpecifiersOf } from '../../inspector-helpers.js'
+import { findPikkuRoot } from '@pikku/code-edit/verify'
 import { collectAppSources } from './app-sources.js'
 import { readJsonSafe } from './shared-checks.js'
 import type {
@@ -72,6 +73,7 @@ const LEAF_FOR_SUBPATH = new Map<string, string>([
   ['@pikku/core/queue', 'queue'],
   ['@pikku/core/role', 'scopes'],
   ['@pikku/core/scheduler', 'scheduler'],
+  ['@pikku/core/schema', 'utils'],
   ['@pikku/core/scope', 'scopes'],
   ['@pikku/core/secret', 'secrets'],
   ['@pikku/core/trigger', 'trigger'],
@@ -83,6 +85,7 @@ const LEAF_FOR_SUBPATH = new Map<string, string>([
 /** The subpaths whose app-facing half lives behind the scenario entry. */
 const SCENARIO_SUBPATHS = new Set([
   '@pikku/core/virtual-user',
+  '@pikku/core/virtual-user/conversation',
   '@pikku/test/scenario',
 ])
 
@@ -100,6 +103,26 @@ const scenarioAlias = async (dir: string): Promise<string> => {
   return pkg?.imports && '#pikku/scenario' in pkg.imports
     ? '#pikku/scenario'
     : '#pikku/scenarios'
+}
+
+type PikkuConfigFile = { lint?: unknown; addon?: unknown; main?: unknown }
+
+/**
+ * Where the check's `lint` settings live. A main package's own config may hold
+ * only `"main": true` — any other key is refused in favour of the root — so for
+ * a main package the project root's config is read, the same file every other
+ * project-wide setting comes from. Addons and standalone projects keep their own.
+ */
+const lintConfigFor = async (
+  dir: string,
+  own: PikkuConfigFile | null
+): Promise<{ config: PikkuConfigFile | null; file: string }> => {
+  const ownFile = join(dir, 'pikku.config.json')
+  if (own?.main !== true) return { config: own, file: ownFile }
+  const rootDir = findPikkuRoot(dirname(dir))
+  if (!rootDir) return { config: own, file: ownFile }
+  const file = join(rootDir, 'pikku.config.json')
+  return { config: await readJsonSafe<PikkuConfigFile>(file), file }
 }
 
 const severityFor = (
@@ -129,10 +152,11 @@ const severityFor = (
 export const runCoreImportChecks = async (
   dir: string
 ): Promise<ValidateFinding[]> => {
-  const pikkuConfig = await readJsonSafe<{ lint?: unknown; addon?: unknown }>(
+  const pikkuConfig = await readJsonSafe<PikkuConfigFile>(
     join(dir, 'pikku.config.json')
   )
-  const severity = severityFor(pikkuConfig)
+  const lintConfig = await lintConfigFor(dir, pikkuConfig)
+  const severity = severityFor(lintConfig.config)
   if (severity === 'off') return []
   // An addon's generated tree roots one level down (see pikku-cli-config.ts).
   const leafPrefix = pikkuConfig?.addon ? '#pikku/addon/' : '#pikku/'
@@ -162,7 +186,7 @@ export const runCoreImportChecks = async (
         path: file,
         fixHint: alias
           ? `Import the same names from '${alias}'`
-          : `Nothing in '#pikku' carries these names yet — that is a gap in what the CLI emits, so please open an issue naming them. '@pikku/core/services' is the one subpath an app may name, for the service implementations it picks in bootstrap. To keep the import meanwhile, set "lint": { "coreImport": "off" } in pikku.config.json`,
+          : `Nothing in '#pikku' carries these names yet — that is a gap in what the CLI emits, so please open an issue naming them. '@pikku/core/services' is the one subpath an app may name, for the service implementations it picks in bootstrap. To keep the import meanwhile, set "lint": { "coreImport": "off" } in ${relative(dir, lintConfig.file)}`,
       })
     }
   }

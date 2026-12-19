@@ -203,8 +203,11 @@ export type CoreMCPPrompt<
 }
 
 export type JsonRpcRequest = {
+  /** The protocol version, always `'2.0'`. */
   jsonrpc: string
+  /** Echoed on the response so the client can match it to this request. */
   id?: string | number | null
+  /** The call's arguments; for a tool, prompt or resource, the function's input. */
   params?: any
 }
 

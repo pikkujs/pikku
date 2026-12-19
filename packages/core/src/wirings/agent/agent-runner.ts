@@ -114,6 +114,8 @@ function extractStructuredAssistantOutput(object: unknown): {
  * @throws MissingSessionError when the agent requires auth and there is no session; ForbiddenError
  * for a scope or permission failure or a thread owned by someone else; AIProviderNotConfiguredError
  * when no `agentRunner` service is set.
+ *
+ * @example snippet: runAgentDirect
  */
 export function runAgent(
   agentName: string,

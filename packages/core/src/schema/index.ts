@@ -26,7 +26,11 @@ export const addSchema = (
   pikkuState(packageName, 'misc', 'schemas').set(name, schema)
 }
 
-/** The JSON Schema registered under `name` for a package, if any. */
+/**
+ * The JSON Schema registered under `name` for a package, if any.
+ *
+ * @example snippet: getSchema
+ */
 export const getSchema = (
   name: string,
   packageName: string | null = null

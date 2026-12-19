@@ -117,7 +117,9 @@ Two consequences follow, and both shape how steps get written:
   (`OPENAI_BASE_URL` + `OPENAI_API_KEY`, or the LiteLLM pair). With a key alone
   it returns nothing and `agentRunner` is `undefined`, so `virtualUser.converse`
   fails before the virtual user says anything. A suite that would rather own its own
-  model can pass an `llm` to `runConversation` instead of relying on this one.
+  model can pass an `llm` to `runConversation` instead of relying on this one;
+  `#pikku/scenarios` carries it, with its `TargetAgentDriver` and
+  `VirtualUserLLM` types.
 
 ---
 

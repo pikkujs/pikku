@@ -134,8 +134,9 @@ asking the user for identifiers it could have been handed.
 }
 ```
 
-`runAgent` / `streamAgent` from `@pikku/core/agent` are the layer beneath
-this. Their third argument is `RunAgentParams` (`{ sessionService?,
+`runAgent` (import it from `#pikku/agent`, which also carries
+`resolveModelAlias`) and `streamAgent` (only on `@pikku/core/agent` so far) are
+the layer beneath this. Their third argument is `RunAgentParams` (`{ sessionService?,
 getCredential?, anonymousOwnerResourceId? }`) — **not** `{ singletonServices }`.
 Reach for them only outside a wired function; inside one, `rpc.agent` is the
 supported path.

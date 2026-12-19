@@ -37,7 +37,9 @@ export interface TargetAgentReply {
 
 /** Transport to the agent under test: sends a message, and answers its tool-approval requests. */
 export interface TargetAgentDriver {
+  /** Sends the virtual user's next message and resolves with the agent's reply. */
   run(message: string): Promise<TargetAgentReply>
+  /** Answers the approvals a suspended run is waiting on, and resolves with the reply it resumes to. */
   approve(
     runId: string,
     decisions: { toolCallId: string; approved: boolean }[]
