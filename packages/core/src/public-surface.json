@@ -335,6 +335,7 @@
     "IncidentSinks",
     "MemoryIncidentStore",
     "defineIncidentPolicy",
+    "defineIssue",
     "evaluateIncidents"
   ],
   "./analytics": [

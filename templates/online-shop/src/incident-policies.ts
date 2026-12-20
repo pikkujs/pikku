@@ -32,3 +32,15 @@ export const exampleCheckoutIncidents = () =>
     sinks: new IncidentSinks(),
   })
 // @snippet end incidentManager
+
+import { z } from 'zod'
+import { defineIssue } from '@pikku/core/incidents'
+// @snippet start warehouseIssue
+export const outOfStock = defineIssue({
+  name: 'Product out of stock',
+  description: 'A warehouse has no stock left for this product.',
+  input: z.object({ sku: z.string() }),
+  key: ['sku'],
+  recovery: { kind: 'snapshot', healthyChecks: 2 },
+})
+// @snippet end warehouseIssue
