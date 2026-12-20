@@ -1,3 +1,5 @@
+import { intersectScopes } from '@pikku/core/scope'
+import { credentialAccount } from './service-account.js'
 import { pikkuMiddleware } from '@pikku/core/middleware'
 import type { CoreServices, CoreUserSession } from '@pikku/core/types'
 import type {
@@ -150,7 +152,32 @@ export const betterAuthSession = (
             })) as VerifiedApiKey | null
 
             if (verified?.valid && verified.key) {
-              mapped = await apiKey.mapKey(verified.key, services)
+              const key = verified.key
+              const id = key.referenceId ?? key.userId
+              const account = id
+                ? await credentialAccount(auth, services.scopeService, id)
+                : undefined
+              const session = await apiKey.mapKey(key, services)
+              if (account) {
+                const cap = key.permissions?.pikku
+                if (
+                  account.apiKeys &&
+                  session &&
+                  session.userId === id &&
+                  Array.isArray(cap) &&
+                  cap.every((s: unknown) => typeof s === 'string')
+                ) {
+                  const scopes = intersectScopes(account.scopes, cap)
+                  mapped = {
+                    ...(session.readonly ? { readonly: true } : {}),
+                    userId: id,
+                    serviceAccount: account.name,
+                    scopes: session.scopes
+                      ? intersectScopes(scopes, session.scopes)
+                      : scopes,
+                  }
+                }
+              } else mapped = session
             }
           } catch (e: any) {
             services.logger?.warn(

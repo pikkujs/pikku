@@ -45,6 +45,36 @@ export const pikkuMachineUser = (
     }
   },
   schema: {
+    ...(options.serviceAccounts
+      ? {
+          serviceAccountClient: {
+            fields: {
+              clientId: {
+                type: 'string' as const,
+                required: true,
+                unique: true,
+                input: false,
+              },
+              clientRecordId: {
+                type: 'string' as const,
+                required: true,
+                input: false,
+              },
+              userId: {
+                type: 'string' as const,
+                required: true,
+                input: false,
+                references: {
+                  model: 'user',
+                  field: 'id',
+                  onDelete: 'cascade' as const,
+                },
+              },
+              boundAt: { type: 'date' as const, required: true, input: false },
+            },
+          },
+        }
+      : {}),
     user: {
       fields: {
         ...(options.serviceAccounts

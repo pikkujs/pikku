@@ -1,3 +1,4 @@
+import { intersectScopes } from '@pikku/core/scope'
 import type { ScopeService } from '@pikku/core/services'
 import type { BetterAuthInstance } from './define-auth.js'
 import { BadRequestError, NotFoundError } from '@pikku/core/errors'
@@ -28,8 +29,11 @@ const lookup = async (auth: BetterAuthInstance, name: string) => {
 function declaredPolicy(policy?: string | null): {
   roles: string[]
   schedules: string[]
+  apiKeys: boolean
+  oauth: boolean
 } {
-  if (policy == null) return { roles: [], schedules: [] }
+  if (policy == null)
+    return { roles: [], schedules: [], apiKeys: false, oauth: false }
   const parsed = JSON.parse(policy)
   for (const list of [parsed?.roles, parsed?.schedules]) {
     if (
@@ -38,18 +42,68 @@ function declaredPolicy(policy?: string | null): {
     )
       throw new BadRequestError('Invalid service account policy')
   }
-  return { roles: parsed.roles, schedules: parsed.schedules }
+  return {
+    roles: parsed.roles,
+    schedules: parsed.schedules,
+    apiKeys: parsed.apiKeys === true,
+    oauth: parsed.oauth === true,
+  }
 }
 
 export const resolveServiceAccount = async (
   auth: BetterAuthInstance,
-  name: string
+  name: string,
+  scopeService?: ScopeService,
+  compiledRoles?: readonly string[]
 ) => {
   const { user } = await lookup(auth, name)
   const policy = declaredPolicy(user?.serviceAccountPolicy)
   if (!user?.id || !policy.roles.length)
     throw new NotFoundError(`Unprovisioned service account '${name}'`)
-  return { userId: user.id, ...policy }
+  if (!scopeService)
+    throw new BadRequestError('Service accounts require a scope service')
+  const [roles, assigned, grants] = await Promise.all([
+    scopeService.listRoles(),
+    scopeService.listUserRoles(user.id),
+    scopeService.resolveScopes(user.id),
+  ])
+  const active = roles.filter(
+    (role) =>
+      role.system &&
+      role.declared !== false &&
+      policy.roles.includes(role.name) &&
+      assigned.includes(role.name) &&
+      (!compiledRoles || compiledRoles.includes(role.name))
+  )
+  const ceiling = active.flatMap((role) => role.scopes)
+  return {
+    ...policy,
+    userId: user.id as string,
+    roles: active.map((role) => role.name),
+    scopes: intersectScopes(grants, ceiling),
+  }
+}
+
+export async function credentialAccount(
+  auth: BetterAuthInstance,
+  scopeService: ScopeService | undefined,
+  userId: string
+) {
+  const ctx = await auth.$context
+  if (!ctx?.tables?.user?.fields?.serviceAccountName) return
+  const user = await ctx.adapter.findOne({
+    model: 'user',
+    where: [{ field: 'id', value: userId }],
+  })
+  if (!user?.serviceAccountName) return
+  const account = await resolveServiceAccount(
+    auth,
+    user.serviceAccountName,
+    scopeService
+  )
+  if (account.userId !== userId || !account.roles.length)
+    throw new BadRequestError('Inactive service account')
+  return { ...account, name: user.serviceAccountName as string }
 }
 
 /** Apply reviewed bindings to a stage. Never call this when resolving a scheduled run. */
@@ -60,6 +114,8 @@ export async function provisionServiceAccounts(
     name: string
     roles: readonly string[]
     schedules: readonly string[]
+    apiKeys?: boolean
+    oauth?: boolean
   }[]
 ): Promise<void> {
   const roles = new Set(
@@ -109,7 +165,7 @@ export async function provisionServiceAccounts(
     }
     if (users.length < 100) break
   }
-  for (const { name, roles: assigned, schedules } of changes) {
+  for (const { name, roles: assigned, schedules, apiKeys, oauth } of changes) {
     const { ctx, user } = await lookup(auth, name)
     const account =
       user ??
@@ -135,6 +191,8 @@ export async function provisionServiceAccounts(
     const policy = JSON.stringify({
       roles: [...assigned].sort(),
       schedules: [...schedules].sort(),
+      apiKeys: apiKeys === true,
+      oauth: oauth === true,
     })
     if (user?.serviceAccountPolicy !== policy) {
       await ctx.adapter.update({

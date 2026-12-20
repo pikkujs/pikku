@@ -1,10 +1,15 @@
 export type ServiceAccountDefinition = {
   name: string
   roles: string[]
+  apiKeys?: boolean
+  oauth?: boolean
   sourceFile?: string
 }
 
 /** Declare stage-local automation identities. The inspector reads literal names and roles. */
 export const defineServiceAccount = (
-  _accounts: Record<string, { roles: readonly string[] }>
+  _accounts: Record<
+    string,
+    { roles: readonly string[]; apiKeys?: boolean; oauth?: boolean }
+  >
 ): void => {}
