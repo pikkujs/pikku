@@ -555,7 +555,7 @@ jobs:
       - uses: ./.github/actions/setup
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.4.3
+          bun-version-file: package.json
       - name: Run binary verifier
         shell: bash
         run: cd verifiers/binary && bun run test
@@ -585,7 +585,7 @@ jobs:
           download-inspector-rs: 'true'
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.4.3
+          bun-version-file: package.json
       - name: Install a SQLite that loads extensions
         if: runner.os == 'macOS'
         run: brew list sqlite >/dev/null 2>&1 || brew install sqlite

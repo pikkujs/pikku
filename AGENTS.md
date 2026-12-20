@@ -88,6 +88,15 @@ bun run release
 
 Individual packages carry their own runner: `./run-tests.sh` from inside the package, with `--watch` or `--coverage`.
 
+**One bun version, pinned in `package.json`.** `packageManager` (`bun@1.4.5`) is
+the bun every workflow installs (`bun-version-file: package.json`), and the
+pre-commit hook refuses a commit made with any other: each bun release writes
+`bun.lock` differently, so a mismatch shows up as a lockfile the next install
+rewrites. bun 1.4.3 left the version ranges a release bump had moved stale in
+`bun.lock`, so every release left main's lockfile behind. To move to a newer bun,
+change `packageManager`, install that bun, run `bun install` and commit the
+lockfile with it.
+
 **Changesets: every package name listed must exist as a workspace package.** Read the `name` out of each workspace's own `package.json` for the exact names before writing the `.changeset/*.md` file — a wrong name (`@pikku/services-redis` for `@pikku/redis`) makes `changeset status` throw and blocks CI.
 
 ### TypeScript 6 and 7 side by side

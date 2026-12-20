@@ -4,8 +4,21 @@ set -e
 # then declares the lockfile changed. A plain install leaves bun.lock
 # byte-identical, so diffing it afterwards asks the same question — is the
 # committed lockfile up to date with the manifests?
+# Each bun release writes bun.lock a little differently, so a commit made with
+# any other bun than the one package.json pins (the one CI installs) leaves a
+# lockfile the next install rewrites.
+want=$(node -p "require('./package.json').packageManager.split('@')[1]")
+have=$(bun --version)
+if [ "$have" != "$want" ]; then
+  echo "bun $have is installed, but package.json pins bun@$want (packageManager), which CI uses too." >&2
+  echo "A different bun writes a different bun.lock. Install bun $want: curl -fsSL https://bun.sh/install | bash -s bun-v$want" >&2
+  exit 1
+fi
 bun install
-git diff --exit-code -- bun.lock
+if ! git diff --quiet -- bun.lock; then
+  echo "bun install changed bun.lock: it is out of date with the package.json files. Stage it with this commit (git add bun.lock)." >&2
+  exit 1
+fi
 npx lint-staged
 npx changeset status
 node scripts/check-licenses.mjs
