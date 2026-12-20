@@ -74,7 +74,7 @@ export function createMessagingHost(options: {
             input.configuration,
             input.expectedRevision
           ),
-        send(input: MessageRequest) {
+        async send(input: MessageRequest) {
           if (!input.idempotencyKey) throw Error('Missing idempotency key')
           return router.send(catalog, actor, input.message, input.data, {
             destination: input.destination,
@@ -95,13 +95,28 @@ export function createMessagingHost(options: {
       const failures: unknown[] = []
       for await (const router of options.partitions()) {
         try {
-          const pending = await router.due()
-          for (let i = 0; i < pending.length; i += 8) {
-            const results = await Promise.allSettled(
-              pending.slice(i, i + 8).map((id) => router.dispatch(catalog, id))
-            )
-            for (const result of results)
-              if (result.status === 'rejected') failures.push(result.reason)
+          // Round-robin across due jobs. Avoid waiting a scheduler interval
+          // between recipients or letting one busy partition drain forever.
+          const failed = new Set<string>()
+          let remaining = 100
+          while (remaining > 0) {
+            const pending = (await router.due())
+              .filter((id) => !failed.has(id))
+              .slice(0, remaining)
+            if (!pending.length) break
+            remaining -= pending.length
+            for (let i = 0; i < pending.length; i += 8) {
+              const batch = pending.slice(i, i + 8)
+              const results = await Promise.allSettled(
+                batch.map((id) => router.dispatch(catalog, id))
+              )
+              results.forEach((result, index) => {
+                if (result.status === 'rejected') {
+                  failed.add(batch[index]!)
+                  failures.push(result.reason)
+                }
+              })
+            }
           }
         } catch (error) {
           failures.push(error)
