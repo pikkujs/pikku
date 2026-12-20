@@ -1,5 +1,12 @@
 # @pikku/skills
 
+## 0.12.90
+
+### Patch Changes
+
+- f140cef: `pikku-review` now asks whether code outside a function (a config loader, a CLI command, a service factory) reads `process.env` where it could take the `variables` service, and whether a default is set once where the config is built rather than repeated as `config.x ?? fallback` at every read.
+- a87007f: `pikku validate` fails on `setTimeout`, `setInterval` and `node:timers` / `timers/promises` imports in app source (PKU731, error by default; `lint.timers` can be `warn` or `off`), because a serverless function stops after the event that woke it; a timer inside a function declared `deploy: 'server'` is not reported. `pikku deploy plan` and `apply` warn when a project deploying to a serverless target without a long-running trigger worker wires a `wireTriggerSource` that has consumers, since the source never starts. The deploy docs and the trigger, deploy and build skills now say which wiring serverless targets can run.
+
 ## 0.12.89
 
 ### Patch Changes

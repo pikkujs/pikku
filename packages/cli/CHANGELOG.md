@@ -1,3 +1,21 @@
+## 0.12.230
+
+### Patch Changes
+
+- 5ce202f: `pikku all`, `db reset`, `db seed`, `update`, `dev` and `workflow` read `PIKKU_TIMING`, `NODE_ENV`, `npm_config_registry`, `PIKKU_DEPLOY_CODEGEN`, `PIKKU_ENV` and `PIKKU_FULL_SCENARIO_BARREL` through the `variables` service instead of `process.env`. Behaviour is unchanged. Three internal import cycles are broken (cli validate checks, the Lambda WebSocket handler, n8n-import credentials); nothing exported changes.
+- 4c07111: `PIKKU_RUNTIME_DIR` sets the runtime directory for one run, over `runtimeDir` in `pikku.config.json`, resolved against `rootDir` the same way. A host that keeps a project's data outside its checkout (the content store, `dev-credentials.key`, `virtual-user/signing.key`, the PGlite data and the conventional sqlite `dev.db`) can now point every command there without writing a per-user path into a committed config. The conventional sqlite file is `<runtimeDir>/dev.db`, in the `db` commands and in the generated `pikku-local-services.gen.ts`; with the default runtime directory that is the same `.pikku-runtime/dev.db` as before.
+- a87007f: `pikku validate` fails on `setTimeout`, `setInterval` and `node:timers` / `timers/promises` imports in app source (PKU731, error by default; `lint.timers` can be `warn` or `off`), because a serverless function stops after the event that woke it; a timer inside a function declared `deploy: 'server'` is not reported. `pikku deploy plan` and `apply` warn when a project deploying to a serverless target without a long-running trigger worker wires a `wireTriggerSource` that has consumers, since the source never starts. The deploy docs and the trigger, deploy and build skills now say which wiring serverless targets can run.
+- Updated dependencies [48d32f9]
+- Updated dependencies [5ce202f]
+- Updated dependencies [f140cef]
+- Updated dependencies [a87007f]
+  - @pikku/inspector-go@0.12.27
+  - @pikku/inspector-rs@0.12.6
+  - @pikku/n8n-import@0.0.14
+  - @pikku/skills@0.12.90
+  - @pikku/inspector@0.12.132
+  - @pikku/deploy-cloudflare@0.12.27
+
 ## 0.12.229
 
 ### Patch Changes

@@ -1,5 +1,14 @@
 # @pikku/inspector-go
 
+## 0.12.27
+
+### Patch Changes
+
+- 48d32f9: PKU492 no longer reports the places a function written inline in a wiring says `unknown` in its own input or output. Pikku's generated webhook source routes and worker are inline and take `unknown` input by design, so every app with a `wireTriggerWebhookSource` failed `pikku all --failOnError`, and with it publishing.
+- a87007f: `pikku validate` fails on `setTimeout`, `setInterval` and `node:timers` / `timers/promises` imports in app source (PKU731, error by default; `lint.timers` can be `warn` or `off`), because a serverless function stops after the event that woke it; a timer inside a function declared `deploy: 'server'` is not reported. `pikku deploy plan` and `apply` warn when a project deploying to a serverless target without a long-running trigger worker wires a `wireTriggerSource` that has consumers, since the source never starts. The deploy docs and the trigger, deploy and build skills now say which wiring serverless targets can run.
+- Updated dependencies [a87007f]
+  - @pikku/inspector@0.12.132
+
 ## 0.12.26
 
 ### Patch Changes

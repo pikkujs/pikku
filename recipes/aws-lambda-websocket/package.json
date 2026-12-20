@@ -18,7 +18,7 @@
     "@pikku/aws-services": "^0.12.20",
     "@pikku/core": "^0.12.172",
     "@pikku/kysely-postgres": "^0.12.35",
-    "@pikku/lambda": "^0.12.19",
+    "@pikku/lambda": "^0.12.20",
     "kysely": "^0.29.10",
     "kysely-postgres-js": "^5.1.0",
     "postgres": "^4.3.0",
