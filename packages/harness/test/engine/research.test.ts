@@ -1,12 +1,6 @@
 import assert from 'node:assert/strict'
 import { after, test } from 'node:test'
-import { LocalCredentialService } from '@pikku/core/services'
-import { UnauthorizedError } from '@pikku/core/errors'
-import {
-  approveConnector,
-  credentialConnection,
-  type ConnectorTools,
-} from '@pikku/connectors'
+import type { HarnessAgent } from '../../src/engine/engine.js'
 import { pikkuHarnessGate } from '../../src/index.js'
 import { runHarness } from '../../src/engine/engine.js'
 import { removeThrowaways, throwawayRepo, workflowRun } from './test-support.js'
@@ -27,37 +21,30 @@ for (const outcome of ['done', 'failed'] as const) {
     'a local research run loses connector access when it ends as ' + outcome,
     async () => {
       const worktree = await throwawayRepo()
-      const credentials = new LocalCredentialService()
-      await credentials.set('catalogue', { key: 'test-key' })
-      const connection = await credentialConnection<{ key: string }>(
-        credentials,
-        { ...project, credential: 'catalogue', scopes: ['read'] }
-      )
-      let saved: ConnectorTools | undefined
+      let saved: Parameters<HarnessAgent>[0]['research']
       const run = await workflowRun(async (workflow) => {
         const { id: runId } = await workflow.getRun()
-        const grant = approveConnector(
-          connection,
-          {
-            credential: 'catalogue',
-            operations: {
-              products: {
-                effect: 'read',
-                scopes: ['read'],
-                execute: async (value, resource) => {
-                  assert.equal(value.key, 'test-key')
-                  return [resource]
-                },
+        let revoked = false
+        const grant = {
+          forConsumer(consumer: unknown) {
+            assert.deepEqual(consumer, {
+              ...project,
+              purpose: 'research',
+              runId,
+            })
+            return {
+              operations: ['products'],
+              async execute(name: string) {
+                if (revoked || name !== 'products') throw new Error('Denied')
+                return ['store-a']
               },
-            },
+            }
           },
-          {
-            consumer: { ...project, purpose: 'research', runId },
-            expiresAt: Date.now() + 60000,
-            operations: ['products'],
-            resource: 'store-a',
-          }
-        )
+          revoke() {
+            revoked = true
+          },
+          secret: 'test-key',
+        }
         return runHarness({
           workflow,
           worktree,
@@ -74,14 +61,14 @@ for (const outcome of ['done', 'failed'] as const) {
               'operations',
             ])
             assert.deepEqual(await research.execute('products'), ['store-a'])
-            await assert.rejects(research.execute('delete'), UnauthorizedError)
+            await assert.rejects(research.execute('delete'), /Denied/)
             return { outcome }
           },
         })
       })
       assert.equal((await run.output())?.status, outcome)
       assert.ok(saved)
-      await assert.rejects(saved.execute('products'), UnauthorizedError)
+      await assert.rejects(saved.execute('products'), /Denied/)
       assert.doesNotMatch(
         JSON.stringify(await run.service.getRunSteps(run.runId)),
         /test-key/

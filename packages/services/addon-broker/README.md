@@ -10,6 +10,14 @@ For a project-hosted operation, parse the release's declarations with `published
 
 Private library for a trusted Node host. One broker can serve many projects. The build pins package names and versions in the bundled inventory. The first authorized operation imports a package and indexes its exported functions. Concurrent first calls share the pending import. Loaded modules stay in memory until the process exits.
 
+## Discovery and access
+
+Use the host registry for discovery. The bundled inventory pins the releases the broker can execute. A registry result grants no access. Before dispatch, authorize the account, operation and resource for the current project and caller. Keep the approved account identity fixed when resolving a credential. Replacing the account requires fresh approval.
+
+A project can run research before an application exists. Pass only the tools from a read-only, expiring run grant to the agent. Revoke the grant on exit, including failure. A stage needs a separate grant, even for the same account. The host supplies the credential store, audit service and transport.
+
+Use `localConnections` for one process. For multiple processes, use `OAuthConnections` with a shared lock covering refresh, pending approvals and disconnect. Only the authenticated member can use a personal connection. On departure revoke the connection for that membership.
+
 ## OAuth hosts
 
 Studio and Control Plane call `researchAction` for a registered read. Select the reader, authenticated account and project in host code. Use the same values when the owner answers in chat or Work.
@@ -55,7 +63,7 @@ The first version supports one HTTP request per invocation. Operations that requ
 
 ## Packaging
 
-Run `bun run build` then `bun pm pack --ignore-scripts --destination /private/tmp` from this directory. The private tarball contains all service and function modules and their reduced metadata. The host supplies only the three peers declared in package.json. Install the matching local build of `@pikku/connectors` alongside the broker. The add-on dependencies are build inputs and stay in devDependencies.
+Run `bun run build` then `bun pm pack --ignore-scripts --destination /private/tmp` from this directory. The private tarball contains all service and function modules and their reduced metadata. The host supplies the core and Zod peers declared in package.json. The add-on dependencies are build inputs and stay in devDependencies.
 
 ## Offline compatibility
 
@@ -69,5 +77,3 @@ Run from this directory after installing the workspace.
 
 - `bun run build` builds TypeScript references and the connector bundles. Rebuild whenever the pinned packages change.
 - `bun run test` exercises grants and published functions without provider accounts.
-- `bun run bench` measures startup, first Sheets call, warm lookup, and calls with in-memory authorization, no-op auditing and a synthetic transport.
-- `bun run bench --all` also forces every import and reports process RSS and packages with no candidate functions.

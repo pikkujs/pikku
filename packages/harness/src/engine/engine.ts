@@ -1,4 +1,3 @@
-import type { ConnectorGrant, ConnectorTools, Project } from '@pikku/connectors'
 import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { AnalyticsLog } from '@pikku/core/analytics'
@@ -71,8 +70,15 @@ export const HARNESS_RUN = 'harness'
 
 export type AgentOutcome = 'done' | 'needs-answer' | 'failed'
 
+type ResearchTools = {
+  operations: readonly string[]
+  execute: (operation: string) => Promise<unknown>
+}
+
+type ResearchProject = { organizationId: string; projectId: string }
+
 export type HarnessAgent = (input: {
-  research?: ConnectorTools
+  research?: ResearchTools
   attempt: number
   feedback?: string
 }) => Promise<{
@@ -205,7 +211,14 @@ export type RunHarnessOptions = {
    * This flag does not create a sandbox. Never accept it from a run's input.
    */
   workspace?: 'git' | 'isolated'
-  research?: Project & { grant: ConnectorGrant }
+  research?: ResearchProject & {
+    grant: {
+      forConsumer: (
+        run: ResearchProject & { purpose: 'research'; runId: string }
+      ) => ResearchTools
+      revoke: () => void
+    }
+  }
   worktree: string
   base: string
   /** Identifies what is being built: a gate's wire and the fix commits' `Change-Id:` trailer. Defaults to the run's id. */

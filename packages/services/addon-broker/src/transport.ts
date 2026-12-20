@@ -1,5 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
-import type { ConnectorFetch } from '@pikku/connectors'
+import type { ConnectorFetch } from './oauth.js'
 
 const requests = new AsyncLocalStorage<ConnectorFetch>()
 

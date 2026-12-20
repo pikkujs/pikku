@@ -4,15 +4,11 @@ import type { AuditService } from '@pikku/core/services'
 import {
   resourceId,
   projectFields,
-  selectResearchFields,
-  type Application,
-  type ConnectionTarget,
-  type Decision,
-  type OAuthConnections,
-  type Project,
-  type ResearchAction,
-  type Rule,
-} from '@pikku/connectors'
+  selected as selectResearchFields,
+} from './research.js'
+import type { Application, Project } from './access.js'
+import type { ConnectionTarget, OAuthConnections } from './connections.js'
+import type { Decision, ResearchAction, Rule } from './decisions.js'
 import {
   AddonBroker,
   bearerTransport,
