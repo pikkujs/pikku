@@ -30,7 +30,7 @@ export type EnqueueMessage = ((
 
 export function checkId(id: string) {
   if (typeof id !== 'string' || !/^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,159}$/.test(id))
-    throw Error('Invalid messaging identifier')
+    throw new Error('Invalid messaging identifier')
   return id
 }
 
@@ -56,7 +56,7 @@ export function createMessaging(
   const ids = new Map<MessageDefinition, string>()
   const providers = new Map<string, RegisteredProvider>()
   for (const [id, message] of definitions) {
-    if (ids.has(message)) throw Error('Duplicate message definition')
+    if (ids.has(message)) throw new Error('Duplicate message definition')
     ids.set(message, checkId(id))
   }
   const catalog: MessageCatalog = { definitions, providers }
@@ -67,7 +67,7 @@ export function createMessaging(
       P extends RegisteredProvider & { send: (...args: never[]) => unknown },
     >(key: K, provider: P): this & Record<K, P> {
       if (key in this || key === 'then')
-        throw Error('Duplicate or reserved messaging provider')
+        throw new Error('Duplicate or reserved messaging provider')
       providers.set(checkId(key), provider)
       Object.defineProperty(this, key, { value: provider, enumerable: true })
       return this as this & Record<K, P>
@@ -78,8 +78,8 @@ export function createMessaging(
       request = {}
     ) => {
       const id = ids.get(message)
-      if (!id) throw Error('Unregistered message')
-      if (!enqueue) throw Error('Messaging delivery is not configured')
+      if (!id) throw new Error('Unregistered message')
+      if (!enqueue) throw new Error('Messaging delivery is not configured')
       return enqueue(catalog, id, await parseMessage(message, data), request)
     }
     catalog(): MessageCatalog {

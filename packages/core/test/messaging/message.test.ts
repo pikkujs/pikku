@@ -140,7 +140,7 @@ test('text connectors preserve typed addressing and resolve the scoped transport
   const calls: unknown[] = []
   const client = {
     destination(value: unknown) {
-      if (typeof value !== 'string') throw Error('Invalid channel')
+      if (typeof value !== 'string') throw new Error('Invalid channel')
       return value
     },
     async send(input: { to: string; text: string }) {

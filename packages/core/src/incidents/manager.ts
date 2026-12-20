@@ -53,7 +53,7 @@ export interface IncidentSettings {
 const id = () => crypto.randomUUID()
 const requireText = (value: string) => {
   if (typeof value !== 'string' || !value.trim() || value.length > 512)
-    throw Error('Invalid incident identifier')
+    throw new Error('Invalid incident identifier')
   return value
 }
 function page<T extends { id: string }>(
@@ -67,7 +67,7 @@ function page<T extends { id: string }>(
     limit < 1 ||
     limit > 100
   )
-    throw Error('Invalid incident page')
+    throw new Error('Invalid incident page')
   const items = rows.slice(offset, offset + limit)
   return {
     items,
@@ -175,7 +175,7 @@ export class IncidentManager {
           setTimeout(resolve, Math.min(50, attempt * 2))
         )
     }
-    throw Error('Incident write contention')
+    throw new Error('Incident write contention')
   }
 
   private emit(
@@ -219,7 +219,7 @@ export class IncidentManager {
     decision: IncidentDecision,
     cmd?: IncidentCommand
   ) {
-    if (!severityOrder.includes(severity)) throw Error('Invalid severity')
+    if (!severityOrder.includes(severity)) throw new Error('Invalid severity')
     const current = active(state)
     state.lastBreach = this.now()
     for (const m of decision.matches) {
@@ -385,7 +385,7 @@ export class IncidentManager {
       snapshot.observedAt < 0 ||
       snapshot.observedAt > this.now()
     )
-      throw Error('Invalid issue snapshot')
+      throw new Error('Invalid issue snapshot')
     const { snapshotId, observedAt, complete } = snapshot
     requireText(snapshotId)
     const threshold = defineIssue(definition).recovery.healthyChecks ?? 2
@@ -396,7 +396,7 @@ export class IncidentManager {
     )
     await this.update((state) => {
       if (state.obligation || state.samples.length)
-        throw Error('Incompatible incident source')
+        throw new Error('Incompatible incident source')
       const previous = state.check
       if (
         previous &&
@@ -454,10 +454,10 @@ export class IncidentManager {
       deadline.dueAt < 0 ||
       !severityOrder.includes(deadline.severity)
     )
-      throw Error('Invalid deadline')
+      throw new Error('Invalid deadline')
     await this.update((state) => {
       if (state.check || state.samples.length)
-        throw Error('Incompatible incident source')
+        throw new Error('Incompatible incident source')
       const pending = (state.obligation ??= {})
       const old = pending.deadline
       if (
@@ -466,7 +466,7 @@ export class IncidentManager {
           old.severity !== deadline.severity ||
           old.dueAt !== deadline.dueAt)
       )
-        throw Error('Conflicting deadline generation')
+        throw new Error('Conflicting deadline generation')
       pending.deadline = { ...deadline }
       this.checkDeadline(state)
     })
@@ -475,7 +475,7 @@ export class IncidentManager {
     requireText(commandId)
     await this.update((state) => {
       if (!this.settings.type || state.check || state.samples.length)
-        throw Error('Incompatible incident source')
+        throw new Error('Incompatible incident source')
       const pending = (state.obligation ??= {})
       pending.receipt ??= { commandId, at: this.now() }
       this.checkDeadline(state)
@@ -498,11 +498,12 @@ export class IncidentManager {
   }
   async reportBatch(facts: readonly TerminalOutcome[]) {
     const now = this.now()
-    if (facts.length > 1000) throw Error('Incident batch exceeds 1000 outcomes')
+    if (facts.length > 1000)
+      throw new Error('Incident batch exceeds 1000 outcomes')
     const ordered = [...facts].sort((a, b) => a.at - b.at)
     return this.update((state) => {
       if (state.check || state.obligation)
-        throw Error('Incompatible incident source')
+        throw new Error('Incompatible incident source')
       const cutoff = now - 86400000
       state.samples = state.samples.filter((s) => s.at >= cutoff)
       for (const fact of ordered) this.record(state, fact, now, cutoff)
@@ -523,8 +524,8 @@ export class IncidentManager {
       fact.at > now ||
       !['success', 'fault'].includes(fact.outcome)
     )
-      throw Error('Invalid terminal outcome')
-    if (fact.at < cutoff) throw Error('Outcome outside retention')
+      throw new Error('Invalid terminal outcome')
+    if (fact.at < cutoff) throw new Error('Outcome outside retention')
     const old = state.samples.find(
       (s) => s.eventId === fact.eventId || s.operationId === fact.operationId
     )
@@ -534,7 +535,7 @@ export class IncidentManager {
         old.at !== fact.at ||
         old.outcome !== fact.outcome
       )
-        throw Error('Conflicting terminal outcome')
+        throw new Error('Conflicting terminal outcome')
       return state.decision
     }
     const cause = normalize(fact.cause ?? 'error')
@@ -629,11 +630,11 @@ export class IncidentManager {
       evidence.since < 0 ||
       evidence.since >= evidence.until
     )
-      throw Error('Invalid recovery scope or window')
+      throw new Error('Invalid recovery scope or window')
     for (const policy of Object.values(policies))
       for (const { when } of policy.rules)
         if (!('errors' in when) || (when.consecutive ?? 1) !== 1)
-          throw Error('Recovery read requires rolling failure rules')
+          throw new Error('Recovery read requires rolling failure rules')
     const group = evidence.groups.find(
       (g) =>
         g.subject === this.settings.subject && g.tenantId === scope.tenantId
@@ -654,10 +655,10 @@ export class IncidentManager {
       watermark < 0 ||
       watermark > this.now()
     )
-      throw Error('Invalid watermark')
+      throw new Error('Invalid watermark')
     return this.update((state) => {
       if (state.check || state.obligation)
-        throw Error('Incompatible incident source')
+        throw new Error('Incompatible incident source')
       if (watermark < (state.watermark ?? -1)) return
       state.watermark = watermark
       const incident = active(state)
@@ -759,7 +760,7 @@ export class IncidentManager {
       requireText(cmd.reason)
       const prior = state.commands.find((c) => c.id === cmd.commandId)
       if (prior) {
-        if (payload !== prior.payload) throw Error('Conflicting command')
+        if (payload !== prior.payload) throw new Error('Conflicting command')
         return prior.result as T
       }
       const result = run(state)
@@ -784,10 +785,10 @@ export class IncidentManager {
         row.version !== cmd.expectedVersion ||
         row.state === 'resolved'
       )
-        throw Error('Issue missing or changed')
+        throw new Error('Issue missing or changed')
       if (event === 'issue.ignored') {
         if (!until || !Number.isSafeInteger(until) || until <= this.now())
-          throw Error('Invalid ignore expiry')
+          throw new Error('Invalid ignore expiry')
         row.state = 'ignored'
         row.ignoredUntil = until
       } else if (event === 'issue.resolved') row.state = 'resolved'
@@ -810,7 +811,7 @@ export class IncidentManager {
           issue.version !== cmd.expectedVersion ||
           issue.state === 'resolved'
         )
-          throw Error('Issue missing or changed')
+          throw new Error('Issue missing or changed')
         return this.declare(
           state,
           [id],
@@ -821,7 +822,7 @@ export class IncidentManager {
       }
       const row = active(state)
       if (!row || row.id !== id || row.version !== cmd.expectedVersion)
-        throw Error('Incident missing or changed')
+        throw new Error('Incident missing or changed')
       if (event === 'incident.resolved') {
         this.close(state, row, cmd)
         return row
@@ -831,7 +832,7 @@ export class IncidentManager {
           !severity ||
           severityOrder.indexOf(severity) <= severityOrder.indexOf(row.severity)
         )
-          throw Error('Expected higher severity')
+          throw new Error('Expected higher severity')
         return this.declare(
           state,
           row.issueIds,
@@ -841,7 +842,7 @@ export class IncidentManager {
         )
       }
       if (event === 'incident.acknowledged') {
-        if (row.state !== 'open') throw Error('Already acknowledged')
+        if (row.state !== 'open') throw new Error('Already acknowledged')
         row.state = 'acknowledged'
         row.acknowledgedAt = this.now()
       }
@@ -901,9 +902,9 @@ export class IncidentManager {
     return this.update((state) => {
       const delivery = state.deliveries.find((job) => job.id === deliveryId)
       if (!delivery || delivery.status !== 'failed')
-        throw Error('Expected failed delivery')
+        throw new Error('Expected failed delivery')
       if (delivery.ambiguous && !review)
-        throw Error('Confirm the provider outcome before retrying')
+        throw new Error('Confirm the provider outcome before retrying')
       this.receipt(
         state,
         delivery,

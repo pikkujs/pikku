@@ -1,3 +1,4 @@
+import type { IncidentPolicies } from '../incidents/contracts.js'
 import type { FunctionTelemetry } from './function-telemetry.js'
 import type { MiddlewareMetadata } from '../middleware/middleware.types.js'
 import type { AuditDurability } from '../services/audit-service.js'
@@ -124,7 +125,7 @@ export type FunctionRuntimeMeta = {
    */
   singletonServicesOnly?: boolean
   version?: number
-  incidentPolicy?: import('../incidents/contracts.js').IncidentPolicies
+  incidentPolicy?: IncidentPolicies
   approvalRequired?: boolean
   approvalDescription?: string
   implementationHash?: string

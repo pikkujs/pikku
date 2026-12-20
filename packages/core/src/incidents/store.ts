@@ -1,3 +1,4 @@
+import type { Obligation } from './domain.js'
 import type {
   Incident,
   IncidentDecision,
@@ -35,7 +36,7 @@ export interface IncidentState {
   watermark?: number
   receipts?: DeliveryReceipt[]
   check?: { at: number; ids: string[]; healthy: Record<string, number> }
-  obligation?: import('./domain.js').Obligation
+  obligation?: Obligation
   issues: Issue[]
   incidents: Incident[]
   history: IncidentEvent[]
@@ -108,7 +109,7 @@ export class IncidentSinks {
   >()
   add(sink: IncidentSink, map: IncidentMap) {
     if (!sink.id.trim() || this.entries.has(sink.id))
-      throw Error('Missing or duplicate incident destination')
+      throw new Error('Missing or duplicate incident destination')
     this.entries.set(sink.id, { sink, map: structuredClone(map) })
   }
   resolve(destination: string, event: IncidentEvent) {

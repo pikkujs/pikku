@@ -17,7 +17,7 @@ const stock = defineIssue({
         !('sku' in value) ||
         typeof value.sku !== 'string'
       )
-        throw Error('Missing sku')
+        throw new Error('Missing sku')
       return { sku: value.sku }
     },
   },

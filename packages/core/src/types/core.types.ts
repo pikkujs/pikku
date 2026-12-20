@@ -1,3 +1,6 @@
+import type { MessageSender } from '../messaging/message.js'
+import type { MessagingHost } from '../messaging/host.js'
+import type { IncidentHost } from '../incidents/contracts.js'
 import type { AbortScope } from '../function/abort-scope.js'
 import type { TraceContext } from '../trace.js'
 import type { Tracer } from '../tracer.js'
@@ -264,7 +267,7 @@ export interface CoreSingletonServices<Config extends CoreConfig = CoreConfig> {
   /** Credentials that change at runtime, such as a user's OAuth tokens. */
   credentialService?: CredentialService
   /** Sends messages. `messaging.email` sends email through a provider. */
-  messaging?: Partial<import('../messaging/message.js').MessageSender> & {
+  messaging?: Partial<MessageSender> & {
     email?: EmailService
   }
   /**
@@ -302,8 +305,8 @@ export interface CoreSingletonServices<Config extends CoreConfig = CoreConfig> {
   virtualUserScheduleStore?: VirtualUserScheduleStore
   /** Collects coverage (`pikku dev --coverage` only) */
   coverageService?: CoverageService
-  messagingHost?: import('../messaging/host.js').MessagingHost
-  incidentHost?: import('../incidents/contracts.js').IncidentHost
+  messagingHost?: MessagingHost
+  incidentHost?: IncidentHost
   /** The durable sink for audit events. A function writes through `auditLog` instead. */
   audit?: AuditService
   /** Where product-analytics events go; with no sink registered (or unset) they go to the logger. */
