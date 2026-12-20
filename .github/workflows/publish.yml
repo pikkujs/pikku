@@ -235,7 +235,7 @@ jobs:
           download-build: 'false'
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.4.3
+          bun-version-file: package.json
       # @pikku/inspector-go ships a pikku-inspect binary for every target under
       # its prebuilt/, and @pikku/inspector-rs a pikku-inspect-rs under its own;
       # both are gitignored: the `inspector-go` and `inspector-rs` jobs build
