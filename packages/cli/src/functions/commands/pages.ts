@@ -48,10 +48,7 @@ import {
 } from './pages-serve.js'
 import { frontendEnv, readEnvFile } from './dev-env.js'
 import { resolveVirtualUsers } from '../../utils/resolve-virtual-users.js'
-import {
-  resolveStatementMint,
-  runtimeDirOf,
-} from '../../utils/virtual-user-signer.js'
+import { resolveStatementMint } from '../../utils/virtual-user-signer.js'
 
 type PlaywrightDriver = typeof PlaywrightModule
 import type { SingletonServices } from '../../../types/application-types.js'
@@ -123,7 +120,7 @@ const openSession = async (
     appUrl: baseUrl,
     mint: await resolveStatementMint(variables, {
       apiUrl: env.apiUrl,
-      runtimeDir: runtimeDirOf(config),
+      runtimeDir: config.runtimeDir,
       what: 'page screenshots',
     }),
     virtualUsers: resolveVirtualUsers(

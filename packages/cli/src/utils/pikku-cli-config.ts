@@ -586,9 +586,6 @@ const assertBackendsDeclared = (
   }
 }
 
-/** Overrides `runtimeDir` for one run; see `_getPikkuCLIConfig`. */
-export const RUNTIME_DIR_ENV = 'PIKKU_RUNTIME_DIR'
-
 type MainPass = { mainDir: string; rootConfigFile: string }
 
 /**
@@ -653,6 +650,18 @@ const _getPikkuCLIConfig = async (
     const addonPackages = orderAddonPackages(workspace.addons, configFile)
     const mainPackage = workspace.main
     if (mainPass) assertMainPassIsRootMain(mainPass, mainPackage, configFile)
+    // The runtime directory: the PIKKU_RUNTIME_DIR variable for this run, else
+    // the config's runtimeDir, else .pikku-runtime. A host that keeps one
+    // project's data outside its checkout (a home directory per user, say)
+    // cannot write that path into a committed pikku.config.json. A relative
+    // value is resolved against rootDir with the other *Dir keys below. The
+    // variables service parses JSON-looking values, so a numeric directory
+    // name comes back as a number: hence String().
+    const runtimeDirVariable = await variables.get('PIKKU_RUNTIME_DIR')
+    const runtimeDir =
+      (runtimeDirVariable == null ? '' : String(runtimeDirVariable).trim()) ||
+      config.runtimeDir ||
+      '.pikku-runtime'
     const result: PikkuCLIConfig = {
       ...(config as unknown as PikkuCLIConfig),
       // The main package's pass is the root project read from the main
@@ -671,6 +680,7 @@ const _getPikkuCLIConfig = async (
       configPath: configFile,
       packageMappings: config.packageMappings || {},
       rootDir,
+      runtimeDir,
       sourceDirs: mainPass ? [mainPackage!.entry] : projectSourceDirs(rootDir),
       registry: config.registry ?? DEFAULT_ADDON_REGISTRY,
       ignoreFiles: config.ignoreFiles ?? [
@@ -691,19 +701,6 @@ const _getPikkuCLIConfig = async (
       result.outDir = isAbsolute(outDirOverride)
         ? outDirOverride
         : resolve(result.rootDir, outDirOverride)
-    }
-
-    // PIKKU_RUNTIME_DIR names the runtime directory for this run, over the
-    // config's: a host that keeps one project's data outside its checkout (a
-    // home directory per user, say) cannot write that path into a committed
-    // pikku.config.json. Resolved like the config's value, against rootDir.
-    // Read through the variables service, which parses JSON-looking values,
-    // so a numeric directory name comes back as a number: hence String().
-    const runtimeDirVariable = await variables.get(RUNTIME_DIR_ENV)
-    const runtimeDirOverride =
-      runtimeDirVariable == null ? '' : String(runtimeDirVariable).trim()
-    if (runtimeDirOverride) {
-      result.runtimeDir = resolve(result.rootDir, runtimeDirOverride)
     }
 
     // An addon's whole generated tree roots one level down, so every leaf it

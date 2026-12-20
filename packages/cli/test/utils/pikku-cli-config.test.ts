@@ -387,6 +387,19 @@ describe('getPikkuCLIConfig', () => {
     assert.equal((await load('2026')).runtimeDir, join(root, '2026'))
   })
 
+  test('runtimeDir defaults to <rootDir>/.pikku-runtime when neither the variable nor the config sets it', async () => {
+    const root = await writeConfig({})
+    const config = await getPikkuCLIConfig(
+      silentLogger,
+      join(root, 'pikku.config.json'),
+      [],
+      false,
+      undefined,
+      new LocalVariablesService({})
+    )
+    assert.equal(config.runtimeDir, join(root, '.pikku-runtime'))
+  })
+
   test('srcDirectories is accepted and reads nothing', async () => {
     const root = await writeConfig({ srcDirectories: ['src'] })
 

@@ -264,10 +264,7 @@ export const dev = pikkuSessionlessFunc<
     // Virtual user sign-in asks for no credentials, so it is only for a server
     // nothing else can reach.
     if (isLoopbackHost(bindHostname)) {
-      enableDevVirtualUserSignIn(
-        logger,
-        config.runtimeDir ?? join(config.rootDir, '.pikku-runtime')
-      )
+      enableDevVirtualUserSignIn(logger, config.runtimeDir)
     } else {
       closeDevVirtualUserSignIn()
       logger.warn(
@@ -321,8 +318,7 @@ export const dev = pikkuSessionlessFunc<
     // `sharedDir` is the unfiltered tree codegen writes first. A process that
     // serves a named backend loads that backend's own filtered tree instead.
     const sharedDir = resolve(config.rootDir, config.outDir)
-    const resolvedRuntimeDir =
-      config.runtimeDir ?? join(config.rootDir, '.pikku-runtime')
+    const resolvedRuntimeDir = config.runtimeDir
     const servedBackend = plan.mode === 'inline' ? plan.backend : undefined
     const pikkuDir = servedBackend
       ? join(sharedDir, 'backends', servedBackend)
