@@ -15,8 +15,9 @@
 //   node scripts/npm-trust-publishers.mjs --dry-run   # print the plan
 //   node scripts/npm-trust-publishers.mjs             # apply it
 //   node scripts/npm-trust-publishers.mjs --list      # show current state
-//   node scripts/npm-trust-publishers.mjs --reset --only=@pikku/vite,...
-//                                                     # recreate expired entries
+//   node scripts/npm-trust-publishers.mjs --reset     # recreate every entry
+//                                                     # (expired, or moving to
+//                                                     # a new environment)
 //
 // Every mode reads the current configuration from the registry first, so even
 // `--dry-run` needs to be logged in.
@@ -46,6 +47,13 @@ const REPO = 'pikkujs/pikku'
 // permissions error: yarn falls through to "no credentials at all" and every
 // package dies on `YN0033: No authentication configured for request`.
 const WORKFLOW = 'publish.yml'
+
+// The GitHub environment the publish job runs in. npm matches repository and
+// workflow file but never the branch, so without an environment any run of
+// publish.yml on any pushed branch could publish. The environment only deploys
+// from main, and naming it here makes npm require the token's `environment`
+// claim to match. Changing it needs `--reset`.
+const ENVIRONMENT = 'npm-publish'
 
 // Every directory a publishable package can live in. `recipes/`, `verifiers/`
 // and `e2e/` are private by definition, so they are not walked at all.
@@ -109,7 +117,8 @@ if (names.length === 0) {
 
 console.log(`${names.length} publishable packages`)
 console.log(`  repo:     ${REPO}`)
-console.log(`  workflow: ${WORKFLOW}\n`)
+console.log(`  workflow: ${WORKFLOW}`)
+console.log(`  env:      ${ENVIRONMENT}\n`)
 
 const run = (command) =>
   execFileSync('npm', command, { stdio: 'inherit', cwd: ROOT, env })
@@ -162,7 +171,8 @@ function parseConfigs(text) {
 const wanted = (config) =>
   config.type === 'github' &&
   config.repository === REPO &&
-  config.file === WORKFLOW
+  config.file === WORKFLOW &&
+  config.environment === ENVIRONMENT
 
 // npm allows several trusted publishers on one package, and a publish is
 // authorized if the token matches ANY of them — so anything this script did not
@@ -175,7 +185,7 @@ const obsolete = (config) =>
   config.id &&
   config.type === 'github' &&
   config.repository === REPO &&
-  config.file !== WORKFLOW
+  (config.file !== WORKFLOW || config.environment !== ENVIRONMENT)
 
 // A one-time password is good for the ~30 seconds of its own step, which
 // covers roughly 15 packages at three requests each — so a full run is
@@ -240,7 +250,7 @@ for (const name of names) {
   const alreadyCorrect = existing.some(wanted)
 
   if (!reset && alreadyCorrect && stale.length === 0) {
-    console.log(`${name}: already ${REPO}/${WORKFLOW}`)
+    console.log(`${name}: already ${REPO}/${WORKFLOW} (${ENVIRONMENT})`)
     continue
   }
 
@@ -252,6 +262,8 @@ for (const name of names) {
     WORKFLOW,
     '--repo',
     REPO,
+    '--env',
+    ENVIRONMENT,
     '--allow-publish',
     '--yes',
   ]
@@ -268,12 +280,13 @@ for (const name of names) {
   // only this one fails safe: the package is briefly trusted by both
   // workflows, rather than briefly trusted by none.
   //
-  // A reset has to revoke first: the new entry is identical to the old one,
-  // and npm refuses to add a duplicate. If the window closes in between, the
-  // package has no entry at all; `--from` re-reads it, finds nothing to
+  // A reset revokes every entry of this repo's first, then adds: the new
+  // entry may be identical to an old one, and npm refuses a duplicate. Moving
+  // entries onto ENVIRONMENT is a reset too. If the window closes in between,
+  // the package has no entry at all; `--from` re-reads it, finds nothing to
   // revoke and adds it.
   const plan = reset
-    ? [...existing.filter(wanted).map(revoke), add, ...stale.map(revoke)]
+    ? [...existing.filter((c) => wanted(c) || obsolete(c)).map(revoke), add]
     : [...(alreadyCorrect ? [] : [add]), ...stale.map(revoke)]
 
   if (dryRun) {
