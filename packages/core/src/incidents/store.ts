@@ -18,6 +18,8 @@ export interface IncidentDelivery {
   lease?: string
 }
 export interface IncidentState {
+  check?: { at: number; ids: string[]; healthy: Record<string, number> }
+  obligation?: import('./domain.js').Obligation
   issues: Issue[]
   incidents: Incident[]
   history: IncidentEvent[]

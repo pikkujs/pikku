@@ -1,3 +1,10 @@
+import {
+  defineIssue,
+  findingKey,
+  type IssueDefinition,
+  type IssueSnapshot,
+  type Deadline,
+} from './domain.js'
 import type {
   Incident,
   IncidentCommand,
@@ -310,6 +317,162 @@ export class IncidentManager {
     return decision
   }
 
+  private finding(
+    state: IncidentState,
+    cause: string,
+    at: number,
+    severity?: IncidentSeverity
+  ) {
+    let issue = state.issues.find((i) => i.cause === cause)
+    if (!issue) {
+      issue = {
+        id: id(),
+        version: 1,
+        type: this.settings.type!,
+        subject: this.settings.subject,
+        cause,
+        state: 'open',
+        firstSeen: at,
+        lastSeen: at,
+        occurrences: 1,
+      }
+      state.issues.unshift(issue)
+      this.emit(state, 'issue.opened', issue)
+    } else {
+      issue.version++
+      issue.occurrences++
+      issue.lastSeen = at
+      if (
+        issue.state === 'resolved' ||
+        (issue.ignoredUntil !== undefined && issue.ignoredUntil <= at)
+      ) {
+        issue.state = 'open'
+        delete issue.ignoredUntil
+        this.emit(state, 'issue.reopened', issue)
+      }
+    }
+    if (severity)
+      this.declare(state, [issue.id], severity, {
+        action: 'incident',
+        severity,
+        matches: [],
+      })
+  }
+
+  async reconcile<T extends object>(
+    definition: IssueDefinition<T>,
+    snapshot: IssueSnapshot<T>,
+    severity?: IncidentSeverity
+  ) {
+    if (
+      !this.settings.type ||
+      snapshot.partition !== this.settings.subject ||
+      snapshot.findings.length > 1000 ||
+      typeof snapshot.complete !== 'boolean' ||
+      !Number.isSafeInteger(snapshot.observedAt) ||
+      snapshot.observedAt < 0 ||
+      snapshot.observedAt > this.now()
+    )
+      throw Error('Invalid issue snapshot')
+    const { snapshotId, observedAt, complete } = snapshot
+    requireText(snapshotId)
+    const threshold = defineIssue(definition).recovery.healthyChecks ?? 2
+    const keys = new Set(
+      await Promise.all(
+        snapshot.findings.map((data) => findingKey(definition, data))
+      )
+    )
+    await this.update((state) => {
+      if (state.obligation || state.samples.length)
+        throw Error('Incompatible incident source')
+      const previous = state.check
+      if (
+        previous &&
+        (previous.at >= observedAt || previous.ids.includes(snapshotId))
+      )
+        return
+      const healthy: Record<string, number> = {}
+      state.check = {
+        at: observedAt,
+        ids: [snapshotId, ...(previous?.ids ?? []).slice(0, 255)],
+        healthy,
+      }
+      for (const key of keys) this.finding(state, key, observedAt, severity)
+      if (!complete) return
+      for (const issue of state.issues) {
+        if (keys.has(issue.cause) || issue.state === 'resolved') continue
+        healthy[issue.cause] = (previous?.healthy[issue.cause] ?? 0) + 1
+        if (healthy[issue.cause] >= threshold) {
+          issue.version++
+          issue.state = 'resolved'
+          this.emit(state, 'issue.resolved', issue)
+        }
+      }
+      const incident = active(state)
+      if (
+        incident &&
+        incident.issueIds.every((id) =>
+          state.issues.some((i) => i.id === id && i.state === 'resolved')
+        )
+      )
+        this.close(state, incident)
+    })
+  }
+  private checkDeadline(state: IncidentState) {
+    const pending = state.obligation
+    const deadline = pending?.deadline
+    if (!pending || !deadline) return
+    if (
+      !pending.fired &&
+      this.now() > deadline.dueAt &&
+      (!pending.receipt || pending.receipt.at > deadline.dueAt)
+    ) {
+      pending.fired = true
+      this.finding(state, 'deadline', deadline.dueAt, deadline.severity)
+    }
+    const incident = active(state)
+    if (pending.fired && pending.receipt && incident)
+      this.close(state, incident)
+  }
+  async expect(deadline: Deadline) {
+    requireText(deadline.commandId)
+    if (
+      !this.settings.type ||
+      !Number.isSafeInteger(deadline.dueAt) ||
+      deadline.dueAt < 0 ||
+      !severityOrder.includes(deadline.severity)
+    )
+      throw Error('Invalid deadline')
+    await this.update((state) => {
+      if (state.check || state.samples.length)
+        throw Error('Incompatible incident source')
+      const pending = (state.obligation ??= {})
+      const old = pending.deadline
+      if (
+        old &&
+        (old.commandId !== deadline.commandId ||
+          old.severity !== deadline.severity ||
+          old.dueAt !== deadline.dueAt)
+      )
+        throw Error('Conflicting deadline generation')
+      pending.deadline = { ...deadline }
+      this.checkDeadline(state)
+    })
+  }
+  async fulfil(commandId: string) {
+    requireText(commandId)
+    await this.update((state) => {
+      if (!this.settings.type || state.check || state.samples.length)
+        throw Error('Incompatible incident source')
+      const pending = (state.obligation ??= {})
+      pending.receipt ??= { commandId, at: this.now() }
+      this.checkDeadline(state)
+    })
+  }
+  async expire() {
+    await this.update((state) => this.checkDeadline(state))
+  }
+
   private report(fact: TerminalOutcome) {
     return this.reportBatch([fact])
   }
@@ -318,6 +481,8 @@ export class IncidentManager {
     if (facts.length > 1000) throw Error('Incident batch exceeds 1000 outcomes')
     const ordered = [...facts].sort((a, b) => a.at - b.at)
     return this.update((state) => {
+      if (state.check || state.obligation)
+        throw Error('Incompatible incident source')
       const cutoff = now - 86400000
       state.samples = state.samples.filter((s) => s.at >= cutoff)
       for (const fact of ordered) this.record(state, fact, now, cutoff)
