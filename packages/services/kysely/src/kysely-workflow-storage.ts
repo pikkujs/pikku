@@ -88,21 +88,58 @@ const octets = (db: Kysely<any>, column: string) => {
   return sql<number>`coalesce(length(cast(${ref} as blob)), 0)`
 }
 
+/** How long a lookup that found no counter table is believed. */
+const ABSENT_RECHECK_MS = 30_000
+
+const sharedCounters = new WeakMap<object, WorkflowStorageCounters>()
+
 /**
- * Whether the storage counter table has been migrated in. Looked up once per
- * service: a service started before the migration keeps no counters until it
- * restarts.
+ * The counters of a connection, shared by every service on it, so that a
+ * recount that finds the table in place tells the write path too.
+ */
+export const countersFor = (
+  db: Kysely<KyselyPikkuDB>
+): WorkflowStorageCounters => {
+  let counters = sharedCounters.get(db)
+  if (!counters) {
+    counters = new WorkflowStorageCounters(db)
+    sharedCounters.set(db, counters)
+  }
+  return counters
+}
+
+/**
+ * Whether the storage counter table has been migrated in. Once found it is
+ * remembered. While it is missing the lookup repeats at most every
+ * `recheckMs`, and straight away on an explicit recount, so migrating a
+ * running service starts the counters without a restart.
  */
 export class WorkflowStorageCounters {
   private present?: boolean
+  private checkedAt = 0
+  private recheckMs: number
 
-  constructor(private db: Kysely<KyselyPikkuDB>) {}
+  constructor(
+    private db: Kysely<KyselyPikkuDB>,
+    options: { recheckMs?: number } = {}
+  ) {
+    this.recheckMs = options.recheckMs ?? ABSENT_RECHECK_MS
+  }
 
   /** A lookup that fails is not cached: the write counts nothing and the next one asks again. */
-  async enabled(): Promise<boolean> {
-    if (this.present !== undefined) return this.present
+  async enabled(options: { refresh?: boolean } = {}): Promise<boolean> {
+    if (this.present) return true
+    const now = Date.now()
+    if (
+      this.present === false &&
+      !options.refresh &&
+      now - this.checkedAt < this.recheckMs
+    ) {
+      return false
+    }
     try {
       this.present = await hasPikkuSchema(this.db, workflowStorageSchema)
+      this.checkedAt = now
       return this.present
     } catch {
       return false
@@ -192,6 +229,8 @@ export class WorkflowStorageCounters {
 /** Which runs a delete or a recount covers. */
 export interface RunSelection {
   workflowRunId?: string
+  /** Exactly these runs, however many: the set a delete has locked. */
+  workflowRunIds?: string[]
   workflow?: string
   statuses?: string[]
   createdBefore?: Date
@@ -206,6 +245,13 @@ const selectRuns = (
   let query = qb
   if (selection.workflowRunId !== undefined) {
     query = query.where(`${alias}.workflowRunId`, '=', selection.workflowRunId)
+  }
+  if (selection.workflowRunIds !== undefined) {
+    query = query.where(
+      `${alias}.workflowRunId`,
+      'in',
+      selection.workflowRunIds
+    )
   }
   if (selection.workflow !== undefined) {
     query = query.where(`${alias}.workflow`, '=', selection.workflow)
@@ -296,27 +342,36 @@ export const measureRuns = async (
   return totals
 }
 
+/** Ids per statement: well under every engine's bound-parameter limit. */
+const ID_CHUNK = 500
+
+const chunked = <T>(items: T[], size = ID_CHUNK): T[][] => {
+  const chunks: T[][] = []
+  for (let i = 0; i < items.length; i += size) {
+    chunks.push(items.slice(i, i + size))
+  }
+  return chunks
+}
+
 /**
- * Delete the selected runs with their steps and history, and take what they
- * stored off the counters. The child rows are deleted explicitly rather than
- * left to `on delete cascade`, which sqlite enforces only with
- * `PRAGMA foreign_keys` on.
+ * Lock the selected runs and return exactly the ones locked. The set is read
+ * once and used for measuring and for every delete, so a run that becomes
+ * eligible afterwards (and was not measured) is left alone.
+ *
+ * PostgreSQL and MySQL: a locking read, which re-checks the selection against
+ * the latest committed row, so a run that stopped qualifying while the lock
+ * was awaited is not returned. sqlite has no row locks: a no-op write takes
+ * its one write lock for the transaction, after which the read is exact. None
+ * of this needs `RETURNING`, which MySQL has not got.
  */
-export const deleteRuns = async (
-  db: Kysely<KyselyPikkuDB>,
-  counters: WorkflowStorageCounters,
+const lockRuns = async (
+  trx: Kysely<any>,
   selection: RunSelection
-): Promise<number> => {
-  const counted = await counters.enabled()
-  return db.transaction().execute(async (trx) => {
-    const anyTrx = trx as Kysely<any>
-    // A write that changes nothing but takes the row lock on every eligible
-    // run, so a lifecycle change (cancel starting compensation) made after
-    // this point waits for the commit instead of landing between the child
-    // deletes and the run delete. One made before it is no longer eligible.
+): Promise<string[]> => {
+  if (isSqlite(trx)) {
     await selectRuns(
-      anyTrx,
-      anyTrx
+      trx,
+      trx
         .updateTable('workflowRuns as r')
         .set((eb: ExpressionBuilder<any, any>) => ({
           status: eb.ref('r.status'),
@@ -324,42 +379,105 @@ export const deleteRuns = async (
       'r',
       selection
     ).execute()
-    const measured = counted ? await measureRuns(trx, selection) : undefined
-    const runIds = () =>
-      selectRuns(
-        anyTrx,
-        anyTrx.selectFrom('workflowRuns as r').select('r.workflowRunId'),
-        'r',
-        selection
-      )
-    await anyTrx
-      .deleteFrom('workflowStepHistory')
-      .where('workflowStepId', 'in', (eb: any) =>
-        eb
-          .selectFrom('workflowStep')
-          .select('workflowStepId')
-          .where('workflowRunId', 'in', runIds())
-      )
-      .execute()
-    await anyTrx
-      .deleteFrom('workflowStep')
-      .where('workflowRunId', 'in', runIds())
-      .execute()
-    const result = await selectRuns(
-      anyTrx,
-      anyTrx.deleteFrom('workflowRuns as r'),
-      'r',
-      selection
-    ).executeTakeFirst()
-    for (const [workflow, total] of measured ?? []) {
-      await counters.add(
-        workflow,
-        { bytes: -total.bytes, runs: -total.runs },
-        trx
-      )
+  }
+  let query = selectRuns(
+    trx,
+    trx.selectFrom('workflowRuns as r').select('r.workflowRunId'),
+    'r',
+    selection
+  )
+  if (!isSqlite(trx)) query = query.forUpdate()
+  const rows: Array<{ workflowRunId: string }> = await query.execute()
+  return rows.map((row) => row.workflowRunId)
+}
+
+/**
+ * Delete the selected runs with their steps and history, and take what they
+ * stored off the counters. The child rows are deleted explicitly rather than
+ * left to `on delete cascade`, which sqlite enforces only with
+ * `PRAGMA foreign_keys` on.
+ *
+ * The counter write is optional bookkeeping: it runs under a savepoint, so a
+ * database that rejects it loses the counter update, reported for a recount,
+ * and not the delete.
+ */
+export const deleteRuns = async (
+  db: Kysely<KyselyPikkuDB>,
+  counters: WorkflowStorageCounters,
+  selection: RunSelection,
+  options: { chunkSize?: number } = {}
+): Promise<number> => {
+  const counted = await counters.enabled()
+  const trx = await db.startTransaction().execute()
+  try {
+    const anyTrx = trx as Kysely<any>
+    // Locked first, so a lifecycle change (cancel starting compensation) made
+    // after this point waits for the commit instead of landing between the
+    // child deletes and the run delete. One made before it is no longer
+    // eligible. Everything below works on the ids returned here.
+    const ids = await lockRuns(anyTrx, selection)
+    const measured = new Map<string, { bytes: number; runs: number }>()
+    let deleted = 0
+    for (const chunk of chunked(ids, options.chunkSize)) {
+      if (counted) {
+        for (const [workflow, total] of await measureRuns(trx, {
+          workflowRunIds: chunk,
+        })) {
+          const sum = measured.get(workflow) ?? { bytes: 0, runs: 0 }
+          sum.bytes += total.bytes
+          sum.runs += total.runs
+          measured.set(workflow, sum)
+        }
+      }
+      await anyTrx
+        .deleteFrom('workflowStepHistory')
+        .where('workflowStepId', 'in', (eb: any) =>
+          eb
+            .selectFrom('workflowStep')
+            .select('workflowStepId')
+            .where('workflowRunId', 'in', chunk)
+        )
+        .execute()
+      await anyTrx
+        .deleteFrom('workflowStep')
+        .where('workflowRunId', 'in', chunk)
+        .execute()
+      const result = await anyTrx
+        .deleteFrom('workflowRuns')
+        .where('workflowRunId', 'in', chunk)
+        .executeTakeFirst()
+      deleted += Number(result?.numDeletedRows ?? 0n)
     }
-    return Number(result?.numDeletedRows ?? 0n)
-  })
+    for (const [workflow, total] of measured) {
+      // Raw SQL, not `trx.savepoint()`: a driver is not obliged to implement it.
+      await sql`savepoint workflow_storage_counter`.execute(trx)
+      try {
+        await counters.add(
+          workflow,
+          { bytes: -total.bytes, runs: -total.runs },
+          trx
+        )
+        await sql`release savepoint workflow_storage_counter`.execute(trx)
+      } catch (error) {
+        await sql`rollback to savepoint workflow_storage_counter`.execute(trx)
+        console.warn(
+          `workflow storage counters not updated for '${workflow}' after deleting runs; run recountStorage to repair`,
+          error
+        )
+      }
+    }
+    await trx.commit().execute()
+    return deleted
+  } catch (error) {
+    // The original error is the one to surface, whatever the rollback does.
+    if (!trx.isCommitted && !trx.isRolledBack) {
+      await trx
+        .rollback()
+        .execute()
+        .catch(() => {})
+    }
+    throw error
+  }
 }
 
 /**
@@ -372,7 +490,7 @@ export const recountStorage = async (
   counters: WorkflowStorageCounters,
   workflowName?: string
 ): Promise<{ workflows: number }> => {
-  if (!(await counters.enabled())) {
+  if (!(await counters.enabled({ refresh: true }))) {
     throw new Error(
       "The 'workflow-storage' schema is not in this database. Run `pikku db generate` and `pikku db migrate` to create it, then recount."
     )

@@ -28,6 +28,9 @@ describe('isoDate', () => {
       '2026-04-31',
       '2026-03-01T24:00:00Z',
       '2026-03-01T10:61:00Z',
+      // A time without a zone would be read in the host's zone.
+      '2026-03-01T10:20:30',
+      '2026-03-01 10:20',
       'yesterday',
       '',
       '1',

@@ -49,12 +49,22 @@ interface InternalStepData {
   stepName: string
 }
 
+/** JSON for byte accounting only: a value JSON cannot hold (a BigInt, a cycle) counts as nothing rather than failing the write. */
+const safeJson = (value: unknown): string | undefined => {
+  try {
+    return JSON.stringify(value)
+  } catch {
+    return undefined
+  }
+}
+
 // knowledge: decisions/internals/the-in-memory-workflow-service-is-inline-only-and-single-process.md
 /**
  * A workflow service that keeps runs, steps and state in memory and runs every
  * step inline. For tests and local development: nothing survives a restart, and
  * it does not wire workflow queues or coordinate with another process.
  */
+
 export class InMemoryWorkflowService
   extends PikkuWorkflowService
   implements WorkflowRunService
@@ -131,8 +141,20 @@ export class InMemoryWorkflowService
     this.storageBuckets.set(key, bucket)
   }
 
+  /** The steps of exactly this run: `order` never owns `order:123`'s steps. */
+  private *stepsOf(
+    runId: string
+  ): Generator<[stepName: string, step: StepState]> {
+    const prefix = `${runId}:`
+    for (const [key, step] of this.steps) {
+      if (!key.startsWith(prefix)) continue
+      if (this.stepData.get(step.stepId)?.runId !== runId) continue
+      yield [key.slice(prefix.length), step]
+    }
+  }
+
   private countRunBytes(runId: string | undefined, bytes: number): void {
-    if (!runId || bytes === 0) return
+    if (runId === undefined || bytes === 0) return
     const run = this.runs.get(runId)
     if (!run) return
     this.runBytes.set(runId, (this.runBytes.get(runId) ?? 0) + bytes)
@@ -162,7 +184,7 @@ export class InMemoryWorkflowService
     }
   ): Promise<string> {
     const runId = options?.runId ?? globalThis.crypto.randomUUID()
-    if (options?.runId && this.runs.has(runId)) return runId
+    if (options?.runId !== undefined && this.runs.has(runId)) return runId
     const now = new Date()
 
     const run: WorkflowRun = {
@@ -180,7 +202,7 @@ export class InMemoryWorkflowService
     }
 
     this.runs.set(runId, run)
-    const inputBytes = payloadBytes(JSON.stringify(input ?? null))
+    const inputBytes = payloadBytes(safeJson(input ?? null))
     this.runBytes.set(runId, inputBytes)
     this.countStorage(workflowName, {
       bytes: inputBytes,
@@ -243,8 +265,8 @@ export class InMemoryWorkflowService
       this.countRunBytes(
         id,
         payloadBytes(
-          output !== undefined ? JSON.stringify(output) : undefined,
-          error !== undefined ? JSON.stringify(error) : undefined
+          output !== undefined ? safeJson(output) : undefined,
+          error !== undefined ? safeJson(error) : undefined
         )
       )
     }
@@ -279,7 +301,7 @@ export class InMemoryWorkflowService
     this.stepData.set(stepId, { runId, rpcName, data, stepName })
     this.countRunBytes(
       runId,
-      payloadBytes(data != null ? JSON.stringify(data) : undefined)
+      payloadBytes(data != null ? safeJson(data) : undefined)
     )
 
     // knowledge: decisions/internals/in-memory-workflow-history-aliases-the-live-step-object.md
@@ -373,7 +395,7 @@ export class InMemoryWorkflowService
     step.updatedAt = new Date()
     this.countRunBytes(
       this.runIdOfStep(stepId),
-      payloadBytes(JSON.stringify(result ?? null))
+      payloadBytes(safeJson(result ?? null))
     )
   }
 
@@ -390,7 +412,7 @@ export class InMemoryWorkflowService
     step.updatedAt = new Date()
     this.countRunBytes(
       this.runIdOfStep(stepId),
-      payloadBytes(JSON.stringify(step.error))
+      payloadBytes(safeJson(step.error))
     )
   }
 
@@ -608,10 +630,8 @@ export class InMemoryWorkflowService
       counts.set(key, row)
       if (run.status !== 'failed') continue
       const failedHere = new Set<string>()
-      for (const [stepKey, step] of this.steps) {
-        if (!stepKey.startsWith(`${run.id}:`) || step.status !== 'failed')
-          continue
-        const stepName = stepKey.slice(run.id.length + 1)
+      for (const [stepName, step] of this.stepsOf(run.id)) {
+        if (step.status !== 'failed') continue
         if (failedHere.has(stepName)) continue
         failedHere.add(stepName)
         const failedKey = JSON.stringify([run.workflow, stepName])
@@ -659,7 +679,8 @@ export class InMemoryWorkflowService
     const sort = runPageSort(options.sort)
     const cursor = decodeRunCursor(options.cursor, sort)
     const pageSize = runPageSize(options.limit)
-    const statuses = options.statuses?.length
+    // An explicit empty list selects nothing; only an absent one is unrestricted.
+    const statuses = options.statuses
       ? new Set<string>(options.statuses)
       : undefined
     const keyOf = (run: WorkflowRun): Array<string | number> => {
@@ -712,13 +733,11 @@ export class InMemoryWorkflowService
     )
     return {
       rows: items.map(({ run }) => {
-        const steps = [...this.steps]
-          .filter(([key]) => key.startsWith(`${run.id}:`))
-          .map(([key, step]) => ({
-            stepName: key.slice(run.id.length + 1),
-            status: step.status,
-            at: step.updatedAt.getTime(),
-          }))
+        const steps = [...this.stepsOf(run.id)].map(([stepName, step]) => ({
+          stepName,
+          status: step.status,
+          at: step.updatedAt.getTime(),
+        }))
         return runRow(run, runStoppedAt(run.status, steps), now)
       }),
       nextCursor,
@@ -737,6 +756,8 @@ export class InMemoryWorkflowService
     let deleted = 0
     for (const run of [...this.runs.values()]) {
       if (
+        // The snapshot can be stale across awaits: judge the run now in the map.
+        this.runs.get(run.id) === run &&
         run.workflow === options.workflowName &&
         statuses.has(run.status) &&
         run.createdAt < options.olderThan &&
@@ -758,17 +779,16 @@ export class InMemoryWorkflowService
         continue
       }
       let bytes = payloadBytes(
-        JSON.stringify(run.input ?? null),
-        run.output !== undefined ? JSON.stringify(run.output) : undefined,
-        run.error !== undefined ? JSON.stringify(run.error) : undefined
+        safeJson(run.input ?? null),
+        run.output !== undefined ? safeJson(run.output) : undefined,
+        run.error !== undefined ? safeJson(run.error) : undefined
       )
-      for (const [stepKey, step] of this.steps) {
-        if (!stepKey.startsWith(`${run.id}:`)) continue
+      for (const [, step] of this.stepsOf(run.id)) {
         const data = this.stepData.get(step.stepId)?.data
         bytes += payloadBytes(
-          data != null ? JSON.stringify(data) : undefined,
-          step.result !== undefined ? JSON.stringify(step.result) : undefined,
-          step.error !== undefined ? JSON.stringify(step.error) : undefined
+          data != null ? safeJson(data) : undefined,
+          step.result !== undefined ? safeJson(step.result) : undefined,
+          step.error !== undefined ? safeJson(step.error) : undefined
         )
       }
       // Earlier attempts survive only in the history; the live attempt is in both.
@@ -777,12 +797,8 @@ export class InMemoryWorkflowService
           continue
         bytes += payloadBytes(
           undefined,
-          attempt.result !== undefined
-            ? JSON.stringify(attempt.result)
-            : undefined,
-          attempt.error !== undefined
-            ? JSON.stringify(attempt.error)
-            : undefined
+          attempt.result !== undefined ? safeJson(attempt.result) : undefined,
+          attempt.error !== undefined ? safeJson(attempt.error) : undefined
         )
       }
       this.runBytes.set(run.id, bytes)
@@ -817,16 +833,14 @@ export class InMemoryWorkflowService
     this.runs.delete(id)
     this.stepHistory.delete(id)
     this.runState.delete(id)
-    const prefix = `${id}:`
-    for (const key of this.steps.keys()) {
-      if (key.startsWith(prefix)) {
-        const step = this.steps.get(key)
-        if (step) {
-          this.stepData.delete(step.stepId)
-          this.branchKeys.delete(step.stepId)
-        }
-        this.steps.delete(key)
-      }
+    for (const [stepName] of [...this.stepsOf(id)]) {
+      this.steps.delete(`${id}:${stepName}`)
+    }
+    // Superseded retry attempts keep their own entries; drop every one this run owns.
+    for (const [stepId, data] of this.stepData) {
+      if (data.runId !== id) continue
+      this.stepData.delete(stepId)
+      this.branchKeys.delete(stepId)
     }
     return existed
   }

@@ -1,6 +1,6 @@
 import { describe, test, before, after, beforeEach, mock } from 'node:test'
 import assert from 'node:assert/strict'
-import { MongoClient, type Db } from 'mongodb'
+import { Collection, MongoClient, type Db } from 'mongodb'
 import { MongoMemoryServer } from 'mongodb-memory-server'
 
 import type { StepState } from '@pikku/core/workflow'
@@ -426,5 +426,166 @@ describe('clearRuns against a status change after selection', () => {
     })
     assert.equal(after[0]!.storage!.runs, before[0]!.storage!.runs - 1)
     assert.ok(await service.getRun(kept))
+  })
+})
+
+describe('deleting a run is retryable until its children are gone', () => {
+  const stored = async () => {
+    const [sum] = await db
+      .collection('workflow_storage')
+      .aggregate([
+        {
+          $group: {
+            _id: null,
+            bytes: { $sum: '$bytes' },
+            runs: { $sum: '$runs' },
+          },
+        },
+      ])
+      .toArray()
+    return { bytes: sum?.bytes ?? 0, runs: sum?.runs ?? 0 }
+  }
+
+  test('a failed child delete leaves a claimed run the next call finishes', async () => {
+    const original = Collection.prototype.deleteMany
+    const { runId, step } = await seedStep()
+    await ws.setStepResult(step.stepId, { ok: true })
+    await ws.updateRunStatus(runId, 'completed', { done: true })
+    const before = await stored()
+    assert.equal(before.runs, 1)
+
+    let failed = false
+    const spy = mock.method(
+      Collection.prototype,
+      'deleteMany',
+      async function (this: Collection, ...args: unknown[]) {
+        if (!failed && this.collectionName === 'workflow_step_history') {
+          failed = true
+          throw new Error('history delete failed')
+        }
+        return (original as any).apply(this, args)
+      }
+    )
+    const runService = new MongoDBWorkflowRunService(db)
+    try {
+      await assert.rejects(runService.deleteRun(runId), /history delete failed/)
+    } finally {
+      spy.mock.restore()
+    }
+
+    assert.equal(
+      await runService.getRun(runId),
+      null,
+      'a claimed run is hidden'
+    )
+    assert.equal(await db.collection('workflow_step').countDocuments(), 1)
+    assert.equal((await stored()).runs, 1, 'nothing uncounted yet')
+    await assert.rejects(
+      ws.createRun('flow', {}, false, 'hash', { type: 'test' } as any, {
+        runId,
+      }),
+      'the id stays reserved while cleanup is unfinished'
+    )
+
+    assert.equal(await runService.deleteRun(runId), true)
+    assert.equal(await runService.deleteRun(runId), false)
+    assert.equal(await db.collection('workflow_step').countDocuments(), 0)
+    assert.equal(
+      await db.collection('workflow_step_history').countDocuments(),
+      0
+    )
+    assert.deepEqual(await stored(), { bytes: 0, runs: 0 })
+  })
+
+  test('clearRuns finishes a claimed run whatever its status, once', async () => {
+    const { runId } = await seedStep()
+    // Still running, and newer than `olderThan`: only the claim makes it eligible.
+    await db
+      .collection('workflow_runs')
+      .updateOne({ _id: runId as any }, { $set: { deletingAt: new Date() } })
+    const runService = new MongoDBWorkflowRunService(db)
+    const cleared = await runService.clearRuns({
+      workflowName: 'flow',
+      olderThan: new Date(Date.now() - 60_000),
+    })
+    assert.equal(cleared, 1)
+    assert.equal(await db.collection('workflow_step').countDocuments(), 0)
+    assert.deepEqual(await stored(), { bytes: 0, runs: 0 })
+    assert.equal(
+      await runService.clearRuns({
+        workflowName: 'flow',
+        olderThan: new Date(Date.now() - 60_000),
+      }),
+      0
+    )
+  })
+})
+
+describe('a claimed run is frozen', () => {
+  test('a status write after the claim is dropped, and cleanup completes', async () => {
+    const { runId } = await seedStep()
+    await ws.updateRunStatus(runId, 'completed', {})
+    await db
+      .collection('workflow_runs')
+      .updateOne({ _id: runId as any }, { $set: { deletingAt: new Date() } })
+
+    await ws.updateRunStatus(runId, 'compensating' as any)
+    await ws.updateRunState(runId, 'late', 1)
+    const doc = await db
+      .collection('workflow_runs')
+      .findOne({ _id: runId as any })
+    assert.equal(doc!.status, 'completed')
+    assert.equal(doc!.state?.late, undefined)
+    assert.deepEqual(await ws.getRunState(runId), {})
+
+    const runService = new MongoDBWorkflowRunService(db)
+    assert.equal(await runService.deleteRun(runId), true)
+    assert.equal(await db.collection('workflow_runs').countDocuments(), 0)
+    assert.equal(await db.collection('workflow_step').countDocuments(), 0)
+  })
+})
+
+describe('storage accounting never fails a write', () => {
+  test('an input JSON cannot spell is stored anyway', async () => {
+    const runId = await ws.createRun('flow', { n: 1n }, false, 'hash', {
+      type: 'test',
+    } as any)
+    assert.ok(await ws.getRun(runId))
+  })
+})
+
+describe('listing runs', () => {
+  test('an empty status list selects no runs', async () => {
+    const runId = await ws.createRun('flow', {}, false, 'hash', {
+      type: 'test',
+    } as any)
+    await ws.updateRunStatus(runId, 'completed', {})
+    const runService = new MongoDBWorkflowRunService(db)
+    const page = await runService.listRunPage({
+      workflowName: 'flow',
+      statuses: [],
+    })
+    assert.deepEqual(page.rows, [])
+    assert.equal(page.totalCount, 0)
+    assert.equal(
+      (await runService.listRunPage({ workflowName: 'flow' })).rows.length,
+      1
+    )
+  })
+
+  test('the duration key follows every update of the run', async () => {
+    const runId = await ws.createRun('flow', {}, false, 'hash', {
+      type: 'test',
+    } as any)
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    await ws.updateRunState(runId, 'k', 1)
+    const doc = await db
+      .collection('workflow_runs')
+      .findOne({ _id: runId as any })
+    assert.equal(
+      doc!.durationMs,
+      doc!.updatedAt.getTime() - doc!.createdAt.getTime()
+    )
+    assert.ok(doc!.durationMs > 0)
   })
 })

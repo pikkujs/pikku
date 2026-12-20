@@ -52,6 +52,7 @@ const leaf = (field: string, value: unknown, into: Parsed) => {
           )
         }
       }
+      // An empty list stays empty: it selects no runs, it does not lift the filter.
       into.statuses = statuses as WorkflowStatus[]
       return
     }
@@ -72,6 +73,7 @@ export const parseRunFilter = (
   filter: Filter<WorkflowRunFilter> | undefined
 ): Parsed & { workflowName: string } => {
   const parsed: Parsed = {}
+  const seen = new Set<string>()
   const walk = (node: unknown) => {
     if (Array.isArray(node)) {
       node.forEach(walk)
@@ -86,7 +88,15 @@ export const parseRunFilter = (
         'runs cannot be filtered by an OR group; give a list of predicates'
       )
     }
-    leaf(entries[0]![0], entries[0]![1], parsed)
+    const [field, value] = entries[0]!
+    // A second predicate on a field would silently replace the first, not narrow it.
+    if (seen.has(field)) {
+      throw new BadRequestError(
+        `filter.${field} is given more than once; give one predicate per field`
+      )
+    }
+    seen.add(field)
+    leaf(field, value, parsed)
   }
   if (filter !== undefined) walk(filter)
   if (!parsed.workflowName) {

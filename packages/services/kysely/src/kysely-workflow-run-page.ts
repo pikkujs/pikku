@@ -91,7 +91,7 @@ const applyFilters = (
   options: WorkflowRunPageOptions
 ) => {
   let filtered = query.where('workflow', '=', options.workflowName)
-  if (options.statuses?.length) {
+  if (options.statuses && options.statuses.length > 0) {
     filtered = filtered.where('status', 'in', options.statuses)
   }
   if (options.runId) {
@@ -125,6 +125,10 @@ export const listRunPage = async (
   const sort = runPageSort(options.sort)
   const cursor = decodeRunCursor(options.cursor, sort)
   const pageSize = runPageSize(options.limit)
+  // An explicit empty selection is no status at all; absent is every status.
+  if (options.statuses && options.statuses.length === 0) {
+    return { rows: [], nextCursor: null, ...(cursor ? {} : { totalCount: 0 }) }
+  }
   const keys = KEYS[sort.column]
   const past = sort.direction === 'asc' ? '>' : '<'
 

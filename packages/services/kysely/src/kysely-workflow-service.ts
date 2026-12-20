@@ -21,7 +21,11 @@ import { sql, type Kysely, type Selection } from 'kysely'
 import { appNowMs, leaseUntil } from './kysely-lease-clock.js'
 import type { KyselyPikkuDB } from './kysely-tables.js'
 import { KyselyWorkflowRunService } from './kysely-workflow-run-service.js'
-import { WorkflowStorageCounters, isSqlite } from './kysely-workflow-storage.js'
+import {
+  type WorkflowStorageCounters,
+  countersFor,
+  isSqlite,
+} from './kysely-workflow-storage.js'
 import { payloadBytes } from '@pikku/core/workflow'
 import { parseJson } from './kysely-json.js'
 import { requirePikkuSchema } from './schema/index.js'
@@ -103,7 +107,7 @@ export class KyselyWorkflowService extends PikkuWorkflowService {
   ) {
     super(options)
     this.runService = new KyselyWorkflowRunService(db)
-    this.storage = new WorkflowStorageCounters(db)
+    this.storage = countersFor(db)
   }
 
   /**

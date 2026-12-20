@@ -19,6 +19,7 @@ import type {
 import type { Db, Collection } from 'mongodb'
 import { MongoDBWorkflowRunService } from './mongodb-workflow-run-service.js'
 import {
+  LIVE_RUNS,
   MongoDBWorkflowStorage,
   jsonBytes,
 } from './mongodb-workflow-storage.js'
@@ -133,6 +134,8 @@ export class MongoDBWorkflowService extends PikkuWorkflowService {
     await this.runs.createIndex({ workflow: 1, status: 1, createdAt: -1 })
     await this.runs.createIndex({ workflow: 1, updatedAt: -1 })
     await this.runs.createIndex({ workflow: 1, durationMs: -1 })
+    // Claimed runs, for the cleanup that finishes an interrupted delete.
+    await this.runs.createIndex({ deletingAt: 1 }, { sparse: true })
 
     await this.steps.createIndex(
       { workflowRunId: 1, stepName: 1 },
@@ -220,7 +223,9 @@ export class MongoDBWorkflowService extends PikkuWorkflowService {
   ): Promise<void> {
     const now = new Date()
     // An update pipeline, so `durationMs` is computed from the stored start.
-    await this.runs.updateOne({ _id: id }, [
+    // A run a delete has claimed is frozen: the write is dropped, so a
+    // compensation that read the run before the claim cannot revive it.
+    await this.runs.updateOne({ _id: id, ...LIVE_RUNS }, [
       {
         $set: {
           status,
@@ -820,7 +825,7 @@ export class MongoDBWorkflowService extends PikkuWorkflowService {
     value: unknown
   ): Promise<void> {
     await this.runs.updateOne(
-      { _id: runId },
+      { _id: runId, ...LIVE_RUNS },
       {
         $set: {
           [`state.${encodeStateKey(name)}`]: value,
@@ -828,11 +833,16 @@ export class MongoDBWorkflowService extends PikkuWorkflowService {
         },
       }
     )
+    // `durationMs` is `updatedAt - createdAt`, the key a listing sorts by:
+    // kept on every `updatedAt` write, here derived from the stored values.
+    await this.runs.updateOne({ _id: runId, ...LIVE_RUNS }, [
+      { $set: { durationMs: { $subtract: ['$updatedAt', '$createdAt'] } } },
+    ])
   }
 
   async getRunState(runId: string): Promise<Record<string, unknown>> {
     const row = await this.runs.findOne(
-      { _id: runId },
+      { _id: runId, ...LIVE_RUNS },
       { projection: { state: 1 } }
     )
     if (!row) return {}

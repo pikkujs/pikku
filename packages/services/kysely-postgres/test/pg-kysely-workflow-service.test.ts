@@ -1,4 +1,4 @@
-import { describe, test, beforeEach, afterEach } from 'node:test'
+import { describe, test, beforeEach, afterEach, mock } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   CamelCasePlugin,
@@ -681,6 +681,43 @@ describe('workflow summary before the storage table is migrated', () => {
       1
     )
     await assert.rejects(runService.recountStorage(), /workflow-storage/)
+  })
+})
+
+describe('deleting runs when Postgres refuses the counter write', () => {
+  test('the savepoint keeps the delete, and the transaction stays usable', async () => {
+    const { workflowService, runService } = await summaryHarness()
+    const first = await workflowService.createRun('refused', {}, false, 'h', {
+      type: 'test',
+    })
+    const second = await workflowService.createRun('refused', {}, false, 'h', {
+      type: 'test',
+    })
+    await workflowService.updateRunStatus(first, 'completed', {})
+    await workflowService.updateRunStatus(second, 'completed', {})
+    const conn = (runService as any).db as Kysely<KyselyPikkuDB>
+    await sql`create function refuse_counter() returns trigger language plpgsql as $$ begin raise exception 'refused'; end $$`.execute(
+      conn
+    )
+    await sql`create trigger refuse_counter before insert on workflow_storage for each row execute function refuse_counter()`.execute(
+      conn
+    )
+    const warn = mock.method(console, 'warn', () => {})
+    try {
+      assert.equal(await runService.deleteRun(first), true)
+      assert.equal(
+        await runService.clearRuns({
+          workflowName: 'refused',
+          olderThan: new Date(Date.now() + 60_000),
+        }),
+        1
+      )
+      assert.equal(warn.mock.callCount(), 2)
+    } finally {
+      warn.mock.restore()
+    }
+    assert.equal(await runService.getRun(first), null)
+    assert.equal(await runService.getRun(second), null)
   })
 })
 

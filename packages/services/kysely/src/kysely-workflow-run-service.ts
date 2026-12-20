@@ -20,7 +20,8 @@ import type { KyselyPikkuDB } from './kysely-tables.js'
 import { parseJson } from './kysely-json.js'
 import { listRunPage } from './kysely-workflow-run-page.js'
 import {
-  WorkflowStorageCounters,
+  type WorkflowStorageCounters,
+  countersFor,
   deleteRuns,
   recountStorage,
   runTimestamp,
@@ -32,7 +33,7 @@ export class KyselyWorkflowRunService implements WorkflowRunService {
   private storage: WorkflowStorageCounters
 
   constructor(private db: Kysely<KyselyPikkuDB>) {
-    this.storage = new WorkflowStorageCounters(db)
+    this.storage = countersFor(db)
   }
 
   async listRuns(options?: {
