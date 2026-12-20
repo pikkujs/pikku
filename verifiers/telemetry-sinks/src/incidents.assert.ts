@@ -168,3 +168,36 @@ test('the inspected checkout policy survives a restart and an incomplete recover
   assert.equal((await restart.incidents.get(incident.id))?.recovery, 'verified')
   assert.deepEqual(await host.due(), [])
 })
+
+test('messaging inspection excludes configuration, sends, retries and workers from MCP', async () => {
+  const meta = async (path: string) =>
+    JSON.parse(
+      await readFile(new URL('../.pikku/' + path, import.meta.url), 'utf8')
+    )
+  const functions = await meta('function/pikku-functions-meta-verbose.gen.json')
+  const roles = await meta('scopes/pikku-roles-meta.gen.json')
+  const scope: ScopeId = 'messaging:read'
+  const role: SystemRoleName = 'pikkuMessagingViewer'
+  assert.deepEqual(roles[role].scopes, [scope])
+  assert.deepEqual(roles.pikkuMessagingSender.scopes, ['messaging:send'])
+  for (const id of [
+    'listMessages',
+    'listMessagingProviders',
+    'listMessageDeliveries',
+    'getMessageDelivery',
+  ]) {
+    assert.deepEqual(functions[id].scopes, [scope])
+    assert.equal(functions[id].mcp, true)
+    assert.ok(functions[id].permissions.length)
+  }
+  for (const id of [
+    'sendMessage',
+    'getMessagingConfiguration',
+    'configureMessaging',
+    'retryMessageDelivery',
+  ]) {
+    assert.equal(functions[id].mcp, undefined)
+    assert.ok(functions[id].permissions.length)
+  }
+  assert.equal(functions.pikkuMessageDispatch.expose, undefined)
+})

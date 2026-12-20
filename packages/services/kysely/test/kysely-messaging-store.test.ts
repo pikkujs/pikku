@@ -9,6 +9,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   createMessaging,
+  createMessagingHost,
   defineMessagingProvider,
   MessageRouter,
   defineMessage,
@@ -268,7 +269,29 @@ test('incident handoff is durable and a lost email receipt cannot trigger a dupl
     authorize: async () => true,
     now: () => time,
   })
-  await next.dispatch(catalog, pending[0]!)
+  const host = createMessagingHost({
+    catalog,
+    resolve: async (session) => (session.orgId === 'shop' ? next : undefined),
+    partitions: () => [next],
+  })
+  const session = { userId: 'viewer', orgId: 'shop' }
+  assert.equal(await host.authorize('read', {}), false)
+  await assert.rejects(host.bind({ ...session, orgId: 'other' }), /denied/)
+  const viewer = await host.bind(session)
+  assert.deepEqual(await viewer.messages(), [
+    { id: 'notice', name: 'Notice', description: 'HTTP failure' },
+  ])
+  assert.deepEqual(await viewer.providers(), [
+    { id: 'email', idempotent: false },
+  ])
+  await host.flush()
+  const receipts = await viewer.deliveries()
+  assert.equal(receipts.length, 1)
+  assert.doesNotMatch(
+    JSON.stringify(receipts),
+    /ops@example|HTTP server error|checkout/
+  )
+  assert.equal((await viewer.delivery(pending[0]!))?.actor, 'worker')
   assert.equal(
     (await next.get('admin', pending[0]!))?.targets[0]?.status,
     'ambiguous'

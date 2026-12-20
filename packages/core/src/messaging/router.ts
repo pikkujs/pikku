@@ -174,6 +174,9 @@ export class MessageRouter {
     this.authorize = options.authorize
     this.now = options.now ?? Date.now
   }
+  async can(actor: string, access: MessagingAccess) {
+    return this.authorize({ scope: this.scope, actor: checkId(actor), access })
+  }
   private async require(
     actor: string,
     access: MessagingAccess,

@@ -1,4 +1,5 @@
 import { writeIncidentScaffold } from '../wirings/incidents/scaffold.js'
+import { writeMessagingScaffold } from '../wirings/messaging/scaffold.js'
 import { existsSync, readdirSync } from 'fs'
 import { join, relative, resolve } from 'path'
 import { pikkuSessionlessFunc } from '#pikku/function'
@@ -208,6 +209,7 @@ export const pikkuAllPreflight = pikkuSessionlessFunc<void, void>({
     await removeRetiredScaffoldFiles(config)
     await removeDisabledOriginScaffolds(config)
     await writeIncidentScaffold(config, logger, variables)
+    await writeMessagingScaffold(config, logger, variables)
   },
 })
 

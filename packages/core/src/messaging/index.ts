@@ -21,3 +21,5 @@ export type {
 } from './registry.js'
 export { MessageRouter } from './router.js'
 export type * from './router.js'
+export { createMessagingHost } from './host.js'
+export type { MessagingHost, MessageRequest, MessageDelivery } from './host.js'
