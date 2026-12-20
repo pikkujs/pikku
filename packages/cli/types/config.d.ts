@@ -927,6 +927,8 @@ export type PikkuCLIInput = {
    * the run entirely.
    */
   validate?: {
+    /** Use platform for infrastructure that hosts apps or runs standalone. Hosted app conventions are the default. */
+    profile?: 'app' | 'platform'
     rules?: Record<string, 'off' | 'warn' | 'error'>
     oxlint?: {
       /** How long the type-aware oxlint run may take. Defaults to 300. */

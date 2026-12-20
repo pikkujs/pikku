@@ -88,12 +88,12 @@ async function resolves(ref: string, cwd: string): Promise<boolean> {
  * compares clean. Never throws for git problems.
  * `explicitBase` set but unresolvable is reported by `unresolvedBase`.
  */
-export async function compareMigrationsWithBase(
+export async function listBaseMigrations(
   root: string,
   migrationsDir: string,
   explicitBase?: string
 ): Promise<
-  | { ok: true; result: MigrationBaseResult }
+  | { ok: true; base: string; baseName: string; rel: string; listing: string }
   | { ok: false; unresolvedBase?: string; reason?: string }
 > {
   if (!(await isGitRepo(root))) return { ok: false }
@@ -132,6 +132,20 @@ export async function compareMigrationsWithBase(
   } catch {
     return { ok: false }
   }
+  return { ok: true, base, baseName, rel, listing }
+}
+
+export async function compareMigrationsWithBase(
+  root: string,
+  migrationsDir: string,
+  explicitBase?: string
+): Promise<
+  | { ok: true; result: MigrationBaseResult }
+  | { ok: false; unresolvedBase?: string; reason?: string }
+> {
+  const files = await listBaseMigrations(root, migrationsDir, explicitBase)
+  if (!files.ok) return files
+  const { base, baseName, rel, listing } = files
   const baseFiles = new Map<string, string>()
   for (const line of listing.split('\n').filter(Boolean)) {
     const name = line.split('/').pop()!

@@ -1,3 +1,4 @@
+import { validationProfile } from './validation-profile.js'
 import { existsSync } from 'node:fs'
 import { readdir } from 'node:fs/promises'
 import { dirname, join, relative, resolve, sep } from 'node:path'
@@ -29,7 +30,6 @@ export const LAYOUT_PIKKU_IMPORT_NOT_ROOT = 'layout-pikku-import-not-root'
 
 const CONFIG = 'pikku.config.json'
 /** An addon carries its own config by design; it is not a second project config. */
-const ADDON_MARKER = join('types', 'application-types.d.ts')
 
 /** Never walked: installed, generated or deploy output, never a project's own config. */
 const SKIP_DIRS = new Set(['node_modules', 'dist', 'build', 'coverage', 'out'])
@@ -43,8 +43,6 @@ type PackageJson = {
   workspaces?: unknown
   imports?: Record<string, unknown>
 }
-
-const isAddonDir = (dir: string) => existsSync(join(dir, ADDON_MARKER))
 
 const isInside = (child: string, parent: string) =>
   child === parent || child.startsWith(parent + sep)
@@ -83,7 +81,7 @@ export async function findNestedConfigs(
       if (!entry.isDirectory()) continue
       if (entry.name.startsWith('.') || SKIP_DIRS.has(entry.name)) continue
       const child = join(current, entry.name)
-      if (existsSync(join(child, CONFIG)) && !isAddonDir(child)) {
+      if (validationProfile(child) !== undefined) {
         found.push(join(child, CONFIG))
       }
       await visit(child, depth + 1)

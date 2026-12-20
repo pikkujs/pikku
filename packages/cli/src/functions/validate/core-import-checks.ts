@@ -1,6 +1,11 @@
+import { validationProfile } from './validation-profile.js'
+import { readImports } from '@pikku/inspector/native'
 import { readFile } from 'node:fs/promises'
 import { dirname, join, relative } from 'node:path'
-import { readModuleSpecifiersOf } from '../../inspector-helpers.js'
+import {
+  collectSurface,
+  readModuleSpecifiersOf,
+} from '../../inspector-helpers.js'
 import { findPikkuRoot } from '@pikku/code-edit/verify'
 import { collectAppSources } from './app-sources.js'
 import { readJsonSafe } from './shared-checks.js'
@@ -60,7 +65,7 @@ const LEAF_FOR_SUBPATH = new Map<string, string>([
   ['@pikku/core/cache', 'caches'],
   ['@pikku/core/channel', 'channel'],
   ['@pikku/core/cli', 'cli'],
-  ['@pikku/core/credential', 'credentials'],
+  ['@pikku/core/credential', 'auth'],
   ['@pikku/core/db', 'db'],
   ['@pikku/core/keypair', 'keypairs'],
   ['@pikku/core/errors', 'error'],
@@ -155,7 +160,8 @@ const severityFor = (
  * alias is what the CLI keeps stable.
  */
 export const runCoreImportChecks = async (
-  dir: string
+  dir: string,
+  hosted = false
 ): Promise<ValidateFinding[]> => {
   const pikkuConfig = await readJsonSafe<PikkuConfigFile>(
     join(dir, 'pikku.config.json')
@@ -164,19 +170,31 @@ export const runCoreImportChecks = async (
   const severity = severityFor(lintConfig.config)
   if (severity === 'off') return []
   // An addon's generated tree roots one level down (see pikku-cli-config.ts).
-  const leafPrefix = pikkuConfig?.addon ? '#pikku/addon/' : '#pikku/'
+  const pkg = await readJsonSafe<PackageManifest>(join(dir, 'package.json'))
+  const leafPrefix =
+    pikkuConfig?.addon &&
+    pkg?.imports?.['#pikku/*'] !== './.pikku/addon/*/index.ts'
+      ? '#pikku/addon/'
+      : '#pikku/'
+  const owner =
+    pikkuConfig?.addon || pikkuConfig?.main ? findPikkuRoot(dirname(dir)) : dir
+  const platform = !hosted && owner && validationProfile(owner) === 'platform'
+  let surface: Awaited<ReturnType<typeof collectSurface>> | undefined
 
   const findings: ValidateFinding[] = []
   let scenarioEntry: string | undefined
 
   const sources: { fileName: string; content: string }[] = []
   for (const fileName of await collectAppSources(dir)) {
+    if (platform && !/^(?:src|test|tests)[\\/]/.test(relative(dir, fileName)))
+      continue
     const content = await readFile(fileName, 'utf8')
     if (content.includes('@pikku/core') || content.includes('@pikku/test'))
       sources.push({ fileName, content })
   }
   const specifiersOf = readModuleSpecifiersOf(sources)
   for (const [index, { fileName: file }] of sources.entries()) {
+    let imports: ReturnType<typeof readImports>['imports'] | undefined
     for (const specifier of specifiersOf[index]!) {
       if (!isCoreImport(specifier) || isAllowed(specifier)) continue
       const leaf = LEAF_FOR_SUBPATH.get(specifier)
@@ -184,6 +202,25 @@ export const runCoreImportChecks = async (
         ? (scenarioEntry ??= await scenarioAlias(dir))
         : leaf && `${leafPrefix}${leaf}`
 
+      if (platform && leaf !== 'error' && leaf !== 'db') {
+        if (!alias) continue
+        surface ??= await collectSurface(dir, { importsSubpath: '#pikku/*' })
+        const exported = surface.find(
+          (entry) => entry.subpath === alias
+        )?.symbols
+        if (!exported) continue
+        imports ??= readImports(sources[index]!.content).imports
+        if (
+          !imports.some(
+            (i) =>
+              i.module === specifier &&
+              i.names.some((name) =>
+                exported.some((symbol) => symbol.name === name)
+              )
+          )
+        )
+          continue
+      }
       findings.push({
         id: 'core-import',
         severity,
