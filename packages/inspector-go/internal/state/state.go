@@ -65,6 +65,7 @@ type State struct {
 	KeyPairs              Definitions                    `json:"keyPairs"`
 	Caches                Definitions                    `json:"caches"`
 	Scopes                Scopes                         `json:"scopes"`
+	ServiceAccounts       []Raw                          `json:"serviceAccounts,omitempty"`
 	SystemRoles           Definitions                    `json:"systemRoles"`
 	FeatureFlags          Definitions                    `json:"featureFlags"`
 	VirtualUsers          Definitions                    `json:"virtualUsers"`

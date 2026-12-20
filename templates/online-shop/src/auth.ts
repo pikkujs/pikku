@@ -1,6 +1,7 @@
 import { betterAuth } from 'better-auth'
 import {
   VIRTUAL_USER_SIGN_IN_OPT_IN_ENV,
+  pikkuMachineUser,
   pikkuVirtualUser,
   pikkuBan,
 } from '@pikku/better-auth'
@@ -94,6 +95,7 @@ export const auth = pikkuBetterAuth(
           },
         }),
         pikkuBan(),
+        pikkuMachineUser({ serviceAccounts: true }),
       ],
     })
   }

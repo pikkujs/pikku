@@ -367,6 +367,7 @@
     "verifyScopes"
   ],
   "./role": [
+    "defineServiceAccount",
     "defineSystemRole",
     "flattenSystemRoleDefinitions",
     "validateAndBuildSystemRoleDefinitionsMeta"

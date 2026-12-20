@@ -1,4 +1,7 @@
-import { defineSystemRole } from '#pikku/scopes/pikku-scope-types.gen.js'
+import {
+  defineServiceAccount,
+  defineSystemRole,
+} from '#pikku/scopes/pikku-scope-types.gen.js'
 
 /**
  * Who may do it.
@@ -16,6 +19,11 @@ import { defineSystemRole } from '#pikku/scopes/pikku-scope-types.gen.js'
  */
 // @snippet start defineRoles
 defineSystemRole({
+  accountant: {
+    displayName: 'Accountant',
+    description: 'Read sales and stock reports',
+    scopes: ['reports:read'],
+  },
   customer: {
     displayName: 'Customer',
     description: 'Browse the catalogue, place and track their own orders',
@@ -60,3 +68,7 @@ defineSystemRole({
   },
 })
 // @snippet end defineRoles
+
+defineServiceAccount({
+  'finance-automation': { roles: ['accountant'] },
+})

@@ -13,6 +13,8 @@ export type ScheduledTasksMeta<UserSession extends CoreUserSession = any> =
       name: string
       schedule: string
       session?: UserSession
+      serviceAccount?: string
+      serviceAccountRoles?: string[]
     }
   >
 
@@ -27,7 +29,9 @@ export type CoreScheduledTask<
   name: string
   /** A five-field cron expression: minute, hour, day of month, month, day of week. `0 9 * * 1` is 09:00 every Monday. Interpreted in the deployment's timezone, not the author's. */
   schedule: string
-  /** The function to run. It receives no session and no input: a scheduled task has no caller, so it must be sessionless. */
+  /** Execute each tick under this declared stage-local identity. */
+  serviceAccount?: string
+  /** The function to run. An unbound schedule has no implicit caller. */
   func: PikkuFunctionConfig
   /** Filters this task in and out of a build — see the `tags` option on `pikku all`. It has no effect at runtime. */
   tags?: string[]

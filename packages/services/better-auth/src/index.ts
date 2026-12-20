@@ -1,3 +1,4 @@
+export { provisionServiceAccounts } from './service-account.js'
 export { createAuthHandler } from './auth-handler.js'
 export {
   CROSS_SITE_COOKIE_HEADER,

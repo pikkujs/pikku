@@ -47,11 +47,47 @@ impl Context<'_> {
         Some(self.string_literal_list(init, &format!("System role '{role_name}' lists a scope that is not a string literal. Scopes are extracted by AST, so a computed value cannot be checked against the declared set.")))
     }
 
+    fn add_service_accounts(&mut self, node: P<Node>) {
+        let args = node.arguments();
+        if args.len() != 1 || !ast::is_object_literal_expression(tsutil::unwrap_as(args[0])) {
+            self.log.critical(codes::INVALID_VALUE, "defineServiceAccount requires one object literal.");
+            return;
+        }
+        for prop in tsutil::unwrap_as(args[0]).properties() {
+            if !ast::is_property_assignment(*prop) {
+                self.log.critical(codes::INVALID_VALUE, "Service accounts require literal names and roles.");
+                continue;
+            }
+            let Some(name) = literal_key_name(prop.name()) else {
+                self.log.critical(codes::NON_LITERAL_WIRE_NAME, "A service account requires a literal name.");
+                continue;
+            };
+            let body = tsutil::unwrap_as(prop.initializer().unwrap());
+            let roles = if ast::is_object_literal_expression(body) {
+                literal_named_property(body, "roles").and_then(|p| p.initializer()).map(tsutil::unwrap_as)
+            } else { None };
+            let Some(roles) = roles.filter(|r| ast::is_array_literal_expression(*r)) else {
+                self.log.critical(codes::INVALID_VALUE, format!("Service account '{name}' requires a literal roles array."));
+                continue;
+            };
+            let names = self.string_literal_list(roles, &format!("Service account '{name}' requires literal role names."));
+            let mut o = JsObject::new();
+            o.set_str("name", &name);
+            o.set("roles", Some(strs_value(&names)));
+            o.set_str("sourceFile", &file_name_of(node).to_string());
+            self.state.service_accounts.push(o.raw());
+        }
+    }
+
     pub fn add_system_role(&mut self, node: P<Node>) {
         if !ast::is_call_expression(node) {
             return;
         }
         let expr = node.expression().unwrap();
+        if ast::is_identifier(expr) && expr.text() == "defineServiceAccount" {
+            self.add_service_accounts(node);
+            return;
+        }
         if !ast::is_identifier(expr) || expr.text() != "defineSystemRole" {
             return;
         }

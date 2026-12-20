@@ -7,6 +7,7 @@ import {
   pikkuState,
 } from '../../pikku-state.js'
 import { addFunction, runPikkuFunc } from '../../function/function-runner.js'
+import { intersectScopes } from '../../scopes.js'
 import { continueTrace } from '../../trace.js'
 import {
   PikkuSessionService,
@@ -25,7 +26,7 @@ export type RunScheduledTasksParams = {
 }
 
 /**
- * Registers a sessionless function to run on a cron schedule.
+ * Registers a function to run on a cron schedule.
  *
  * The task only runs once a scheduler service (or a platform cron trigger
  * calling {@link runScheduledTask}) drives it; wiring alone schedules nothing.
@@ -58,6 +59,7 @@ export const wireScheduler = <
   addFunction(taskMeta.pikkuFuncId, {
     func: scheduledTask.func.func,
     auth: scheduledTask.func.auth,
+    scopes: scheduledTask.func.scopes,
     permissions: scheduledTask.func.permissions,
     middleware: scheduledTask.func.middleware,
     tags: scheduledTask.func.tags,
@@ -90,7 +92,7 @@ class ScheduledTaskSkippedError extends PikkuError {
  * Runs one wired scheduled task now. Scheduler services and platform cron handlers call this on each tick.
  *
  * When `session` is given it is placed on the wire, so the function and its
- * middleware see that user; otherwise the task runs without one.
+ * middleware see that user. A bound task resolves its account instead and rejects a caller.
  *
  * @param params - See {@link RunScheduledTasksParams}. A missing or invalid `traceparent` starts a new trace.
  * @throws {ScheduledTaskNotFoundError} When the task or its metadata is missing.
@@ -109,11 +111,6 @@ export async function runScheduledTask({
   const task = pikkuState(null, 'scheduler', 'tasks').get(name)
   const meta = pikkuState(null, 'scheduler', 'meta')[name]
 
-  const userSession = new PikkuSessionService(singletonServices.sessionStore)
-  if (session) {
-    await userSession.set(session)
-  }
-
   if (!task) {
     throw new ScheduledTaskNotFoundError(`Scheduled task not found: ${name}`)
   }
@@ -121,6 +118,67 @@ export async function runScheduledTask({
     throw new ScheduledTaskNotFoundError(
       `Scheduled task meta not found: ${name}`
     )
+  }
+
+  if (task.serviceAccount !== meta.serviceAccount) {
+    throw new Error(
+      `Stale service account binding for scheduled task '${name}'. Regenerate the project.`
+    )
+  }
+  const userSession = new PikkuSessionService(
+    task.serviceAccount === undefined
+      ? singletonServices.sessionStore
+      : undefined
+  )
+  if (task.serviceAccount !== undefined) {
+    const { scopeService, auth } = singletonServices
+    const account = task.serviceAccount
+    if (session !== undefined) {
+      throw new Error(
+        `Scheduled task '${name}' cannot use both a caller and a service account`
+      )
+    }
+    const identityProvider = await auth?.()
+    if (
+      !account ||
+      !meta.serviceAccountRoles?.length ||
+      !scopeService ||
+      !identityProvider?.resolveServiceAccount
+    ) {
+      throw new Error(
+        `Service account '${account}' cannot be resolved for '${name}'`
+      )
+    }
+    const userId = await identityProvider.resolveServiceAccount(account)
+    if (!userId) throw new Error(`Missing service account '${account}'`)
+    const [roles, assigned, grants] = await Promise.all([
+      scopeService.listRoles(),
+      scopeService.listUserRoles(userId),
+      scopeService.resolveScopes(userId),
+    ])
+    const ceiling = meta.serviceAccountRoles.flatMap((roleName) => {
+      const role = roles.find(
+        (r) => r.name === roleName && r.system && r.declared !== false
+      )
+      if (!role)
+        throw new Error(
+          `Unavailable role '${roleName}' for service account '${account}'`
+        )
+      return assigned.includes(roleName) ? role.scopes : []
+    })
+    userSession.setInitial({
+      userId,
+      serviceAccount: account,
+      scopes: intersectScopes(grants, ceiling),
+    })
+    scopedLogger.info({
+      event: 'scheduler_service_account',
+      task: name,
+      serviceAccount: account,
+      userId,
+    })
+  } else if (session) {
+    await userSession.set(session)
   }
 
   const wire: PikkuRawWire = {

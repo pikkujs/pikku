@@ -1,8 +1,12 @@
-import type { SystemRoleDefinitions } from '@pikku/core/role'
+import type {
+  ServiceAccountDefinition,
+  SystemRoleDefinitions,
+} from '@pikku/core/role'
 import { tsLiteral } from '../../../utils/ts-literal.js'
 
 export interface SerializeRolesOptions {
   definitions: SystemRoleDefinitions
+  serviceAccounts?: ServiceAccountDefinition[]
 }
 
 /**
@@ -14,8 +18,36 @@ export interface SerializeRolesOptions {
  * a virtual user pinned to it would silently stop testing what it claims to — the
  * failure would be a scatter of 403s rather than a build error.
  */
-export const serializeRolesTypes = ({ definitions }: SerializeRolesOptions) => {
+export const serializeRolesTypes = ({
+  definitions,
+  serviceAccounts = [],
+}: SerializeRolesOptions) => {
   const names = [...new Set(definitions.map((d) => d.name))].sort()
+
+  const accounts = serviceAccounts
+    .map(({ name, roles }) => {
+      if (
+        !name.trim() ||
+        name.trim() !== name ||
+        !roles.length ||
+        new Set(roles).size !== roles.length
+      ) {
+        throw new Error(
+          `Invalid service account '${name}'. Specify a name and a non-empty list of distinct system roles.`
+        )
+      }
+      for (const role of roles) {
+        if (!names.includes(role))
+          throw new Error(
+            `Service account '${name}' references unknown system role '${role}'`
+          )
+      }
+      return { name, roles }
+    })
+    .sort((a, b) => a.name.localeCompare(b.name))
+  if (new Set(accounts.map((a) => a.name)).size !== accounts.length) {
+    throw new Error('Duplicate service account declaration')
+  }
 
   const union =
     names.length > 0
@@ -36,6 +68,9 @@ import definitions from './pikku-roles-meta.gen.json' with { type: 'json' }
  * not exist at build time, and can be deleted after it.
  */
 export type SystemRoleName =${union}
+
+export const SERVICE_ACCOUNTS = ${JSON.stringify(accounts)} as const
+export type ServiceAccountName = typeof SERVICE_ACCOUNTS[number]['name']
 
 /**
  * The declared role set, for a ScopeService to sync into its store.

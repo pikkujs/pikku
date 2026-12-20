@@ -110,11 +110,10 @@ because the listener outlives every event it emits.
 An HTTP or channel caller arrives with credentials and middleware mints a
 session. Nothing else does.
 
-- **A cron runs with no session at all.** It cannot invoke a permission- or
-  scope-gated RPC, and nothing it writes can be attributed. A scheduled task is a
-  machine principal — give it one in the task's own `middleware`, exactly as a
-  bearer-authenticated caller gets one. See the machine-auth section of
-  `pikku-middleware`.
+- **An unbound cron has no implicit session.** Bind a declared service account
+  to a schedule that calls protected functions. Every run resolves the account's
+  current grants in the target stage. Keep the existing middleware flow for
+  unbound tasks with a caller. See [scheduled tasks](references/scheduler.md).
 - **A queue worker and a trigger handler are the same case.** Whatever identity
   they need is minted in middleware, not inherited.
 - **A channel authenticates per action.** `setSession` is on the wire, and an

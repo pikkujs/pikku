@@ -427,8 +427,10 @@ export const createAuthUserApiKey = async (
 ): Promise<{ id: string; key: string; start?: string }> => {
   const ctx = await context(auth)
   requirePlugin(ctx, 'api-key', 'API keys')
-  if (!(await ctx.internalAdapter.findUserById(userId))) {
-    throw new NotFoundError('User not found')
+  const keyHolder = await ctx.internalAdapter.findUserById(userId)
+  if (!keyHolder) throw new NotFoundError('User not found')
+  if (keyHolder.serviceAccountName != null) {
+    throw new BadRequestError('This service account has no API key grant')
   }
   const instance = await auth!()
   const created: any = await callAuthApi(() =>
@@ -564,6 +566,11 @@ export const setAuthMachineUserOwner = async (
   const user = await ctx.internalAdapter.findUserById(userId)
   if (!user || user.machineUser !== true) {
     throw new NotFoundError('Machine user not found')
+  }
+  if (user.serviceAccountName != null) {
+    throw new BadRequestError(
+      'A declared service account has no personal owner'
+    )
   }
   await requireMachineOwner(ctx, ownerId)
   await ctx.internalAdapter.updateUser(userId, { machineOwnerId: ownerId })

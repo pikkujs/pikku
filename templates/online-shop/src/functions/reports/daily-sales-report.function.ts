@@ -1,21 +1,19 @@
-import { pikkuVoidFunc } from '#pikku/function'
+import { pikkuFunc } from '#pikku/function'
 
-// @snippet start dailySalesReport
-// @snippet start scheduledFunction
-export const dailySalesReport = pikkuVoidFunc({
-  // Exposed so an operator can run the sweep on demand and a scenario can
-  // prove it still works. A job reachable only by its schedule is a job
-  // nobody can test and nobody can force when it matters.
+export const readDailySales = pikkuFunc({
   expose: true,
-  description: 'Cron job: compute and log a daily sales summary.',
-  func: async ({ kysely, logger }) => {
+  readonly: true,
+  scopes: ['reports:read'],
+  description:
+    'Read paid orders, revenue and the top five items for the previous day.',
+  func: async ({ kysely }) => {
     const yesterday = new Date()
-    yesterday.setDate(yesterday.getDate() - 1)
-    yesterday.setHours(0, 0, 0, 0)
+    yesterday.setUTCDate(yesterday.getUTCDate() - 1)
+    yesterday.setUTCHours(0, 0, 0, 0)
     const dayStart = yesterday.toISOString()
 
     const today = new Date(yesterday)
-    today.setDate(today.getDate() + 1)
+    today.setUTCDate(today.getUTCDate() + 1)
     const dayEnd = today.toISOString()
 
     const [summary, topItems] = await Promise.all([
@@ -46,13 +44,27 @@ export const dailySalesReport = pikkuVoidFunc({
         .execute(),
     ])
 
-    logger.info({
-      event: 'daily_sales_report',
+    return {
       date: yesterday.toISOString().split('T')[0],
       orders: Number(summary?.orderCount ?? 0),
       revenueCents: Number(summary?.revenueCents ?? 0),
-      topItems,
-    })
+      topItems: topItems.map(({ name, unitsSold }) => ({
+        name,
+        unitsSold: Number(unitsSold),
+      })),
+    }
+  },
+})
+
+// @snippet start dailySalesReport
+// @snippet start scheduledFunction
+export const dailySalesReport = pikkuFunc<void, void>({
+  expose: true,
+  scopes: ['reports:read'],
+  description: 'Compute and log a daily sales summary.',
+  func: async ({ logger }, _input, { rpc }) => {
+    const report = await rpc.invoke('readDailySales')
+    logger.info({ event: 'daily_sales_report', ...report })
   },
 })
 // @snippet end scheduledFunction
