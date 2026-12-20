@@ -279,6 +279,7 @@ test('incident handoff is durable and a lost email receipt cannot trigger a dupl
     })
   const [delivery] = await manager.deliveries()
   assert.ok(delivery)
+  assert.equal(sinks.resolve('alerts', delivery.event)?.idempotent, true)
   await manager.flush()
   await sinks
     .resolve('alerts', delivery.event)!

@@ -268,8 +268,9 @@ export class MessageRouter {
   }
 
   sender(actor: string): EnqueueMessage {
-    return (catalog, message, data, options) =>
+    const enqueue: EnqueueMessage = (catalog, message, data, options) =>
       this.enqueue(catalog, actor, message, data, options)
+    return Object.assign(enqueue, { idempotent: true })
   }
   async send(
     catalog: MessageCatalog,

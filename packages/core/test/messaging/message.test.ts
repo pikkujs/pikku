@@ -1,3 +1,4 @@
+import { createIncidentMessageSink } from '../../src/incidents/message-sink.js'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { z } from 'zod'
@@ -171,4 +172,14 @@ test('text connectors preserve typed addressing and resolve the scoped transport
   chat.register(incident, () => ({ text: 'status', to: 'other' }))
   await chat.deliver('ops', chat.content(incident, {}), context)
   assert.deepEqual(calls, [{ to: 'ops', text: 'status' }])
+})
+
+test('incident handoff never assumes custom senders deduplicate', () => {
+  const sink = createIncidentMessageSink({
+    id: 'alert',
+    messaging,
+    message: incident,
+    data: () => ({ count: 1, error: 'timeout' }),
+  })
+  assert.equal(sink.idempotent, false)
 })
