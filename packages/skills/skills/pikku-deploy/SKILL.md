@@ -50,7 +50,7 @@ that caching for you.
 `wireTriggerSource` never starts (no trigger worker exists there, and the
 `target: 'server'` container does not start one); use `wireTriggerWebhookSource`
 or poll from a scheduled task. `setTimeout` and `setInterval` do not outlive the
-invocation either, and `pikku validate` fails on them (PKU731, `lint.timers`).
+invocation either, and `pikku validate` fails on them (PKU731, `lint.timers`) unless the function is `deploy: 'server'`.
 The full table is at the top of the provider reference (`references/cloudflare.md`).
 
 Then read the reference for the one you picked: `references/express.md`,

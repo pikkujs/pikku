@@ -64,7 +64,7 @@ subpath it exempts — the service implementations bootstrap picks.
 A serverless target stops after the event that woke it, so `setTimeout` and
 `setInterval` in app code never fire or keep state alive across requests.
 `pikku validate` reports them as PKU731 (`lint.timers`, an error by default):
-delay with a queue job or `workflow.sleep`, repeat with a scheduled task. A
+delay with a queue job or `workflow.sleep`, repeat with a scheduled task, or declare the function `deploy: 'server'` if it must run timers. A
 `wireTriggerSource` does not run on serverless targets at all; see
 `references/trigger.md`.
 

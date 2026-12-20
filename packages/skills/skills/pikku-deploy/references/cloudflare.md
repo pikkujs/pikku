@@ -25,7 +25,8 @@ a source with consumers is wired for Cloudflare.
 Timers are not Worker-friendly: a Worker stops after the event that woke it, so
 `setTimeout` and `setInterval` never fire or hold state across requests.
 `pikku validate` reports them as PKU731. Use a queue or `workflow.sleep` for a
-delay and a scheduled task for an interval.
+delay and a scheduled task for an interval, or declare the function
+`deploy: 'server'`, which runs in the container where timers work.
 
 ## Contents
 

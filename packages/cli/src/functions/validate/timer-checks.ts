@@ -279,7 +279,61 @@ const isTypeOnly = (tokens: Token[], from: number): boolean => {
 
 export type TimerUse = { line: number; what: string }
 
-/** Every `setTimeout` / `setInterval` call and `node:timers` import in `source`. */
+type LineRange = { from: number; to: number }
+
+/**
+ * The line ranges of every object literal that declares `deploy: 'server'`,
+ * which is a function's config: its body sits inside the same braces, so a
+ * timer there runs only in a long-running server process.
+ */
+const serverFunctionRanges = (tokens: Token[]): LineRange[] => {
+  const ranges: LineRange[] = []
+  for (const [index, token] of tokens.entries()) {
+    if (token.kind !== 'word' || token.text !== 'deploy') continue
+    const prev = tokens[index - 1]
+    if (prev?.kind !== 'punct' || (prev.text !== '{' && prev.text !== ','))
+      continue
+    if (tokens[index + 1]?.text !== ':') continue
+    const value = tokens[index + 2]
+    if (value?.kind !== 'string' || value.text !== 'server') continue
+
+    let open = -1
+    let depth = 0
+    for (let i = index - 1; i >= 0; i--) {
+      const t = tokens[i]!
+      if (t.kind !== 'punct') continue
+      if (t.text === '}') depth++
+      else if (t.text === '{' && depth-- === 0) {
+        open = i
+        break
+      }
+    }
+    if (open === -1) continue
+    let close = -1
+    depth = 0
+    for (let i = open; i < tokens.length; i++) {
+      const t = tokens[i]!
+      if (t.kind !== 'punct') continue
+      if (t.text === '{') depth++
+      else if (t.text === '}' && --depth === 0) {
+        close = i
+        break
+      }
+    }
+    ranges.push({
+      from: tokens[open]!.line,
+      to: close === -1 ? Number.MAX_SAFE_INTEGER : tokens[close]!.line,
+    })
+  }
+  return ranges
+}
+
+/**
+ * Every `setTimeout` / `setInterval` call and `node:timers` import in `source`,
+ * except those inside a function config that declares `deploy: 'server'`. A
+ * `node:timers` import is let through in a file that has such a function; the
+ * calls it brings in are still judged where they are made.
+ */
 export const findTimerUses = (source: string): TimerUse[] => {
   if (!/setTimeout|setInterval|timers/.test(source)) return []
   const { tokens, comments } = tokenize(source)
@@ -288,6 +342,9 @@ export const findTimerUses = (source: string): TimerUse[] => {
   )
   const allowed = (line: number) =>
     allowedLines.has(line) || allowedLines.has(line - 1)
+  const serverRanges = serverFunctionRanges(tokens)
+  const inServerFunction = (line: number) =>
+    serverRanges.some((r) => line >= r.from && line <= r.to)
   const uses: TimerUse[] = []
   for (const [index, token] of tokens.entries()) {
     const prev = tokens[index - 1]
@@ -305,14 +362,18 @@ export const findTimerUses = (source: string): TimerUse[] => {
         prev.text === '(' &&
         before?.kind === 'word' &&
         (before.text === 'import' || before.text === 'require')
-      if ((fromImport || sideEffect || call) && !allowed(token.line))
+      if (
+        (fromImport || sideEffect || call) &&
+        !allowed(token.line) &&
+        serverRanges.length === 0
+      )
         uses.push({ line: token.line, what: `import of '${token.text}'` })
       continue
     }
 
     if (token.kind !== 'word' || !TIMER_NAMES.has(token.text)) continue
     if (prev?.kind === 'word' && DECLARING_KEYWORDS.has(prev.text)) continue
-    if (allowed(token.line)) continue
+    if (allowed(token.line) || inServerFunction(token.line)) continue
     const called =
       after?.kind === 'punct' && (after.text === '(' || after.text === '?.')
     if (!called) continue
@@ -395,7 +456,7 @@ export const runTimerChecks = async (
         severity,
         message: `${relative(dir, file)}:${use.line} uses ${use.what} — a serverless function stops after the event that woke it, so a timer outlives the invocation and never fires, or keeps state alive across requests`,
         path: `${file}:${use.line}`,
-        fixHint: `Use a queue (delayed job) or a workflow sleep for a delay, and a scheduled task for an interval. For a short delay inside one request, await a Promise-based helper only where the docs say that is acceptable. A delay awaited inside one request may carry a '// pikku-allow-timer: <reason>' comment (the reason is required). A Node-only app can set "lint": { "timers": "off" } in ${relative(dir, lintConfig.file)}. See https://pikku.dev/docs/pikku-cli/errors/pku731`,
+        fixHint: `If the function must run timers, set deploy: 'server' on it so it runs in a long-running server process. Otherwise use a queue (delayed job) or a workflow sleep for a delay, and a scheduled task for an interval. For a short delay inside one request, await a Promise-based helper only where the docs say that is acceptable. A delay awaited inside one request may carry a '// pikku-allow-timer: <reason>' comment (the reason is required). A Node-only app can set "lint": { "timers": "off" } in ${relative(dir, lintConfig.file)}. See https://pikku.dev/docs/pikku-cli/errors/pku731`,
       })
     }
   }
