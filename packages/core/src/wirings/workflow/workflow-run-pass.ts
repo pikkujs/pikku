@@ -3,7 +3,10 @@ import { PikkuMissingMetaError } from '../../errors/errors.js'
 import { RUN_ENDED } from './graph/graph-walker.js'
 import { runCompiledWorkflow } from './graph/workflow-interpreter.js'
 import { runTraceWire } from './workflow-run-trace.js'
-import { assertRunSessionStore } from './workflow-graph-session.js'
+import {
+  assertRunSessionStore,
+  resolveRunAutomation,
+} from './workflow-graph-session.js'
 import {
   getCreateWireServices,
   getSingletonServices,
@@ -101,7 +104,8 @@ export const runWorkflowPass = async (
     : null
   const workflowWire = deps.workflowWire(addonNs)
   workflowWire.pikkuUserId = run.wire?.pikkuUserId
-  if (workflow) assertRunSessionStore(run.wire?.pikkuUserId)
+  if (workflow && !run.wire?.automation)
+    assertRunSessionStore(run.wire?.pikkuUserId)
   const wire: PikkuRawWire = {
     ...runTraceWire(run.wire?.traceparent),
     workflow: workflowWire,
@@ -126,6 +130,8 @@ export const runWorkflowPass = async (
   let outcome: 'completed' | 'failed' | 'interrupted' = 'completed'
   let failure: any
   try {
+    if (workflow && run.wire?.automation)
+      Object.assign(wire, await resolveRunAutomation(run.wire))
     if (extension && lifecycle) await extension.onBeforeRunFunc(lifecycle)
 
     const result = await body(wire)

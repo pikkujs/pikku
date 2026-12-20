@@ -45,6 +45,7 @@ export const createExposedWorkflowRPC = (
     return {
       type: wire.wireType ?? 'unknown',
       id: wire.wireId,
+      ...(wire.automation ? { automation: wire.automation } : {}),
       ...(pikkuUserId ? { pikkuUserId } : {}),
     }
   }

@@ -196,7 +196,11 @@ export interface AuthInstance {
   api: Record<string, any>
   $context?: Promise<any>
   /** Resolve an active, provisioned automation identity in this deployment. */
-  resolveServiceAccount?: (name: string) => Promise<string>
+  resolveServiceAccount?: (name: string) => Promise<{
+    userId: string
+    roles: readonly string[]
+    schedules: readonly string[]
+  }>
 }
 
 /**
@@ -474,6 +478,7 @@ export type PikkuRawWire = Omit<
      * wire spread, so a sub-call observes the same scope.
      */
     abortScope?: AbortScope
+    automation?: { account: string; schedule: string }
   }
 
 /**

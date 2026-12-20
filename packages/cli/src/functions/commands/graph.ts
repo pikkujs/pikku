@@ -255,7 +255,7 @@ const DRIVING_WIRE_METHODS = new Set([
 ])
 
 /** Function nodes of every workflow, from the graph form, falling back to the DSL steps. */
-const workflowSteps = (
+export const workflowSteps = (
   state: GraphState,
   workflowName: string
 ): Array<{ step: string; id: string }> => {
