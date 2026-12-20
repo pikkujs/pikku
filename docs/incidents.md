@@ -10,12 +10,22 @@ import { pikkuFunc } from '#pikku/function'
 
 export const rapidFailures = defineIncidentPolicy({
   name: 'Rapid failures',
-  description: 'Notify a responder after ten failed operations in thirty seconds.',
+  description:
+    'Notify a responder after ten failed operations in thirty seconds.',
   rules: [
-    { id: 'burst', when: { errors: 10, within: '30s' },
-      action: 'incident', severity: 'high' },
+    {
+      id: 'burst',
+      when: { errors: 10, within: '30s' },
+      action: 'incident',
+      severity: 'high',
+    },
   ],
-  recovery: { within: '1m', minRequests: 20, errorRateBelow: 0.01, consecutive: 2 },
+  recovery: {
+    within: '1m',
+    minRequests: 20,
+    errorRateBelow: 0.01,
+    consecutive: 2,
+  },
 })
 
 export const checkout = pikkuFunc({
@@ -29,14 +39,23 @@ Use literal exported constants. The inspector records the export name as the pol
 ## Bind the runtime
 
 ```ts
-import { IncidentManager, IncidentSinks, createIncidentHost } from '@pikku/core/incidents'
+import {
+  IncidentManager,
+  IncidentSinks,
+  createIncidentHost,
+} from '@pikku/core/incidents'
 import { KyselyIncidentStore } from '@pikku/kysely'
 
 const sinks = new IncidentSinks()
-sinks.add(ticketAdapter, { 'runtime.degraded': ['incident.declared', 'incident.resolved'] })
+sinks.add(ticketAdapter, {
+  'runtime.degraded': ['incident.declared', 'incident.resolved'],
+})
 const manager = new IncidentManager(new KyselyIncidentStore(db), {
-  scope, subject: 'checkout', policyVersion: releaseId,
-  policies: functions.checkout.incidentPolicy, sinks,
+  scope,
+  subject: 'checkout',
+  policyVersion: releaseId,
+  policies: functions.checkout.incidentPolicy,
+  sinks,
 })
 const incidentHost = createIncidentHost(async () => [manager], checkGrant)
 ```

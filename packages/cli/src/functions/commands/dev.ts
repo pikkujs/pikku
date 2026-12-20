@@ -640,7 +640,9 @@ export const dev = pikkuSessionlessFunc<
         ...(telemetry.enabled ? { tracer: telemetry.tracer } : {}),
         ...(vaultSecrets ? { secrets: vaultSecrets } : {}),
         ...(agentRunner ? { agentRunner } : {}),
-        ...(test || devEmails ? { messaging: { email: localEmailService() } } : {}),
+        ...(test || devEmails
+          ? { messaging: { email: localEmailService() } }
+          : {}),
         metaService: new LocalMetaService(pikkuDir),
         ...(coverageService ? { coverageService } : {}),
         schedulerService: new InMemorySchedulerService(),
