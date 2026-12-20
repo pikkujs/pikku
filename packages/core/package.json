@@ -62,6 +62,7 @@
     "./agent": "./dist/wirings/agent/index.js",
     "./agent-scorer": "./dist/wirings/agent-scorer/index.js",
     "./attention-func": "./dist/wirings/attention-func/index.js",
+    "./incidents": "./dist/incidents/index.js",
     "./analytics": "./dist/analytics/index.js",
     "./cache": "./dist/cache/index.js",
     "./gateway": "./dist/wirings/gateway/index.js",

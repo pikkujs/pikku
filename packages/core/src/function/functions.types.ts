@@ -358,6 +358,7 @@ export type CorePikkuFunctionConfig<
    * Internal calls are never counted.
    */
   rateLimit?: RateLimitConfig | false
+  incidentPolicy?: readonly import('../incidents/contracts.js').IncidentPolicy[]
   /** Under an agent's `explicit` approval policy, calling this pauses for a human to approve it. */
   approvalRequired?: boolean
   /** When true, workflow steps calling this function are dispatched via the queue. No queue service configured is a hard error. Defaults to false (inline). */

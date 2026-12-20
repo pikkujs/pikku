@@ -330,6 +330,7 @@
     "refreshAttention",
     "refreshDueAttention"
   ],
+  "./incidents": ["defineIncidentPolicy", "evaluateIncidents"],
   "./analytics": [
     "AnalyticsSinkRegistry",
     "LoggerAnalyticsService",

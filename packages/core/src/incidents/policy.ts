@@ -1,0 +1,199 @@
+import type {
+  IncidentDuration,
+  IncidentPolicy,
+  IncidentPolicies,
+  IncidentDecision,
+  OutcomeSample,
+  RecoveryCondition,
+} from './contracts.js'
+
+export const severityOrder = ['warning', 'high', 'critical'] as const
+export function duration(value: IncidentDuration) {
+  const match = /^([1-9]\d{0,5})([smh])$/.exec(value)
+  if (!match) throw new Error('Invalid incident duration')
+  const ms =
+    Number(match[1]) *
+    (match[2] === 'h' ? 3600000 : match[2] === 'm' ? 60000 : 1000)
+  if (ms > 86400000) throw new Error('Incident window exceeds 24h')
+  return ms
+}
+function count(n: number) {
+  if (!Number.isSafeInteger(n) || n < 1)
+    throw new Error('Expected a positive sample count')
+}
+function rate(n: number) {
+  if (
+    (!Number.isInteger(n * 10000) &&
+      Math.abs(n * 10000 - Math.round(n * 10000)) > 1e-8) ||
+    !Number.isFinite(n) ||
+    n <= 0 ||
+    n > 1
+  )
+    throw new Error('Expected a rate in (0,1] with basis-point precision')
+}
+function windowSize(when: { within: IncidentDuration; consecutive?: number }) {
+  const size = duration(when.within)
+  const n = when.consecutive ?? 1
+  count(n)
+  if (n > 60 || n * size > 86400000)
+    throw new Error('Unbounded incident window')
+  return size
+}
+
+/** @example snippet: incidentPolicy */
+export function defineIncidentPolicy<const P extends IncidentPolicy>(
+  policy: P
+): P {
+  if (
+    !policy.name.trim() ||
+    !policy.description.trim() ||
+    !policy.rules.length ||
+    policy.rules.length > 64
+  )
+    throw new Error('Invalid incident policy')
+  const ids = new Set<string>()
+  for (const rule of policy.rules) {
+    if (!/^[a-zA-Z][\w.-]{0,80}$/.test(rule.id) || ids.has(rule.id))
+      throw new Error('Invalid or duplicate incident rule')
+    ids.add(rule.id)
+    if (
+      rule.action === 'incident'
+        ? !severityOrder.includes(rule.severity)
+        : rule.action !== 'investigate'
+    )
+      throw new Error('Invalid incident action')
+    const w = rule.when
+    windowSize(w)
+    if (
+      ['errors', 'errorRate', 'p95'].filter((k) => Object.hasOwn(w, k))
+        .length !== 1
+    )
+      throw new Error('Expected one condition')
+    if ('errors' in w) count(w.errors)
+    else {
+      count(w.minRequests)
+      if ('errorRate' in w) rate(w.errorRate)
+      else {
+        duration(w.p95)
+        if (
+          w.baselineMultiple !== undefined &&
+          (!Number.isFinite(w.baselineMultiple) || w.baselineMultiple < 1)
+        )
+          throw new Error('Invalid baseline multiple')
+      }
+    }
+  }
+  const r = policy.recovery
+  if (r) {
+    windowSize(r)
+    count(r.consecutive)
+    count(r.minRequests)
+    rate(r.errorRateBelow)
+    if (r.p95Below !== undefined) duration(r.p95Below)
+  }
+  return policy
+}
+
+function facts(
+  samples: readonly OutcomeSample[],
+  end: number,
+  width: number,
+  aligned: boolean
+) {
+  const values = samples.filter((s) =>
+    aligned
+      ? s.at >= end - width && s.at < end
+      : s.at > end - width && s.at <= end
+  )
+  const success = values.filter((s) => s.outcome === 'success')
+  const durations = success
+    .map((s) => s.durationMs)
+    .filter((v): v is number => v !== undefined && Number.isFinite(v) && v >= 0)
+    .sort((a, b) => a - b)
+  const p95Ms =
+    durations.length === success.length
+      ? durations[Math.ceil(success.length * 0.95) - 1]
+      : undefined
+  return {
+    faults: values.length - success.length,
+    requests: values.length,
+    p95Ms,
+    windowMs: width,
+  }
+}
+
+/** @example snippet: incidentPolicy */
+export function evaluateIncidents(
+  policies: IncidentPolicies,
+  samples: readonly OutcomeSample[],
+  asOf: number,
+  complete: boolean,
+  baselineMs?: number
+): IncidentDecision {
+  const decision: IncidentDecision = { action: 'monitor', matches: [] }
+  for (const [policy, definition] of Object.entries(policies).sort(
+    ([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)
+  )) {
+    for (const rule of definition.rules) {
+      const w = rule.when
+      const width = duration(w.within)
+      const n = w.consecutive ?? 1
+      const aligned = n > 1
+      const end = aligned ? Math.floor(asOf / width) * width : asOf
+      const windows = Array.from({ length: n }, (_, i) =>
+        facts(samples, end - i * width, width, aligned)
+      )
+      if (
+        !windows.every((f) => {
+          if ('errors' in w) return f.faults >= w.errors
+          if (!complete || f.requests < w.minRequests) return false
+          if ('errorRate' in w)
+            return (
+              f.faults * 10000 >= Math.round(w.errorRate * 10000) * f.requests
+            )
+          return (
+            f.requests - f.faults >= w.minRequests &&
+            f.p95Ms !== undefined &&
+            f.p95Ms >= duration(w.p95) &&
+            (w.baselineMultiple === undefined ||
+              (baselineMs !== undefined &&
+                baselineMs > 0 &&
+                f.p95Ms >= baselineMs * w.baselineMultiple))
+          )
+        })
+      )
+        continue
+      decision.matches.push({ policy, rule: rule.id, ...windows[0] })
+      if (rule.action === 'incident') {
+        decision.action = 'incident'
+        if (
+          !decision.severity ||
+          severityOrder.indexOf(rule.severity) >
+            severityOrder.indexOf(decision.severity)
+        )
+          decision.severity = rule.severity
+      } else if (decision.action === 'monitor') decision.action = 'investigate'
+    }
+  }
+  return decision
+}
+
+export function recovered(
+  r: RecoveryCondition,
+  samples: readonly OutcomeSample[],
+  since: number,
+  watermark: number
+) {
+  const width = duration(r.within)
+  const end = Math.floor(watermark / width) * width
+  if (end - width * r.consecutive < since) return false
+  return Array.from({ length: r.consecutive }, (_, i) =>
+    facts(samples, end - i * width, width, true)
+  ).every(
+    (f) =>
+      f.requests >= r.minRequests &&
+      f.faults * 10000 < f.requests * Math.round(10000 * r.errorRateBelow) &&
+      (r.p95Below === undefined ||
+        (f.p95Ms !== undefined && f.p95Ms < duration(r.p95Below)))
+  )
+}
