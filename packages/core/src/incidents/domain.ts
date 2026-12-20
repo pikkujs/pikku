@@ -37,7 +37,7 @@ export function defineIssue<T extends object>(
     count < 1 ||
     count > 100
   )
-    throw Error('Invalid issue definition')
+    throw new Error('Invalid issue definition')
   return definition
 }
 export async function findingKey<T extends object>(
@@ -52,7 +52,7 @@ export async function findingKey<T extends object>(
       (typeof value === 'number' && Number.isSafeInteger(value))
     )
       return value
-    throw Error('Invalid issue key')
+    throw new Error('Invalid issue key')
   })
   const bytes = await crypto.subtle.digest(
     'SHA-256',

@@ -1,3 +1,4 @@
+import type { CoreUserSession } from '../types/core.types.js'
 export type IncidentScope = {
   organizationId: string
   projectId: string
@@ -161,11 +162,11 @@ export interface IncidentHost {
   authorize(
     target: IncidentTarget,
     access: IncidentAccess,
-    session: import('../types/core.types.js').CoreUserSession
+    session: CoreUserSession
   ): Promise<boolean>
   bind(
     target: IncidentTarget,
-    session: import('../types/core.types.js').CoreUserSession
+    session: CoreUserSession
   ): Promise<{ issues: IssueService; incidents: IncidentService }>
   due(): Promise<string[]>
   claim(assignmentId: string): Promise<string>

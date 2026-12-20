@@ -45,11 +45,11 @@ export function createMessagingHost(options: {
     async bind(session: CoreUserSession) {
       const principalId = session.userId
       const router = principalId && (await options.resolve(session))
-      if (!router || !principalId) throw Error('Messaging access denied')
+      if (!router || !principalId) throw new Error('Messaging access denied')
       return {
         async messages() {
           if (!(await router.can(principalId, 'read')))
-            throw Error('Messaging access denied')
+            throw new Error('Messaging access denied')
           return Array.from(
             catalog.definitions,
             ([id, { name, description }]) => ({ id, name, description })
@@ -57,7 +57,7 @@ export function createMessagingHost(options: {
         },
         async providers() {
           if (!(await router.can(principalId, 'read')))
-            throw Error('Messaging access denied')
+            throw new Error('Messaging access denied')
           return Array.from(catalog.providers, ([id, { idempotent }]) => ({
             id,
             idempotent,
@@ -75,7 +75,7 @@ export function createMessagingHost(options: {
             input.expectedRevision
           ),
         async send(input: MessageRequest) {
-          if (!input.idempotencyKey) throw Error('Missing idempotency key')
+          if (!input.idempotencyKey) throw new Error('Missing idempotency key')
           return router.send(catalog, principalId, input.message, input.data, {
             destination: input.destination,
             idempotencyKey: input.idempotencyKey,

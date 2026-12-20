@@ -46,7 +46,7 @@ export function defineMessagingProvider<
       message: MessageDefinition<S>,
       render: (data: StandardSchemaV1.InferOutput<S>) => Content
     ) {
-      if (renderers.has(message)) throw Error('Duplicate message renderer')
+      if (renderers.has(message)) throw new Error('Duplicate message renderer')
       renderers.set(message, render)
     },
     idempotent: adapter.idempotent,
@@ -89,7 +89,7 @@ export function createEmailProvider<Ref extends EmailTemplateReference>(
           typeof value !== 'string' ||
           !/^[^\s,;<>@]+@[^\s,;<>@]+$/.test(value)
         )
-          throw Error('Expected one email recipient')
+          throw new Error('Expected one email recipient')
         return value
       },
       render(content) {
@@ -98,7 +98,7 @@ export function createEmailProvider<Ref extends EmailTemplateReference>(
       },
       async deliver(to, body, context) {
         if (!resolve && context.credentialId !== 'default')
-          throw Error('Unknown email connection')
+          throw new Error('Unknown email connection')
         const transport = resolve ? await resolve(context) : service
         const { subject } = body
         if (
@@ -106,8 +106,9 @@ export function createEmailProvider<Ref extends EmailTemplateReference>(
           body.html === undefined &&
           body.text === undefined
         )
-          throw Error('Missing email body')
-        if (subject && /[\r\n]/.test(subject)) throw Error('Invalid subject')
+          throw new Error('Missing email body')
+        if (subject && /[\r\n]/.test(subject))
+          throw new Error('Invalid subject')
         // Reconstruct each variant. Never spread a renderer into the transport envelope.
         const result = body.template
           ? await transport.send({ to, subject, template: body.template })
@@ -145,7 +146,7 @@ export function createTextProvider<Destination>(
     render: (message) => ({ text: renderText(message) }),
     async deliver(to, { text }, context) {
       if (!resolve && context.credentialId !== 'default')
-        throw Error('Missing messaging credential resolver')
+        throw new Error('Missing messaging credential resolver')
       const client = resolve ? await resolve(context) : connector
       return client.send({ to, text })
     },

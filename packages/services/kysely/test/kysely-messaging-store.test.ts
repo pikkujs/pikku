@@ -49,14 +49,14 @@ test('durable messaging isolates scopes, deduplicates sends and renews authority
         {
           idempotent,
           destination(input) {
-            if (typeof input !== 'string') throw Error('recipient')
+            if (typeof input !== 'string') throw new Error('recipient')
             return input
           },
           render: (message) => message.text,
           async deliver(target, _content, context) {
             calls.push(target)
             ids.push(context.deliveryId)
-            if (calls.length === 1 || !idempotent) throw Error('timeout')
+            if (calls.length === 1 || !idempotent) throw new Error('timeout')
             return { reference: 'receipt' }
           },
         }
@@ -292,7 +292,7 @@ test('incident handoff is durable and a lost email receipt cannot trigger a dupl
     scope: 'stage',
     now: () => time,
     authorize: async () => {
-      throw Error('grant store unavailable')
+      throw new Error('grant store unavailable')
     },
   })
   await assert.rejects(outage.dispatch(catalog, pending[0]!), /grant store/)
@@ -305,7 +305,7 @@ test('incident handoff is durable and a lost email receipt cannot trigger a dupl
   assert.deepEqual(await router.due(), pending)
   const cas = store.compareAndSet.bind(store)
   store.compareAndSet = async (...args) => {
-    if (sends.length) throw Error('worker lost its database after sending')
+    if (sends.length) throw new Error('worker lost its database after sending')
     return cas(...args)
   }
   await assert.rejects(router.dispatch(catalog, pending[0]!), /lost/)

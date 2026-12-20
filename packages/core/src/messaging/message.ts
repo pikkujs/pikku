@@ -28,12 +28,13 @@ export function defineMessage<S extends StandardSchemaV1>(
     !definition.schema?.['~standard'] ||
     typeof definition.render !== 'function'
   )
-    throw Error('Invalid message definition')
+    throw new Error('Invalid message definition')
   return Object.freeze(definition)
 }
 
 export function assertPlain(value: unknown, depth = 0): void {
-  if (depth > 20 || isSecretValue(value)) throw Error('Unsafe message value')
+  if (depth > 20 || isSecretValue(value))
+    throw new Error('Unsafe message value')
   if (
     value === null ||
     typeof value === 'string' ||
@@ -47,7 +48,7 @@ export function assertPlain(value: unknown, depth = 0): void {
       Object.getPrototypeOf(value) !== Object.prototype &&
       Object.getPrototypeOf(value) !== null)
   )
-    throw Error('Expected JSON message data')
+    throw new Error('Expected JSON message data')
   for (const child of Object.values(value)) assertPlain(child, depth + 1)
 }
 
@@ -57,14 +58,14 @@ export async function parseMessage<S extends StandardSchemaV1>(
 ): Promise<StandardSchemaV1.InferOutput<S>> {
   assertPlain(input)
   const result = await definition.schema['~standard'].validate(input)
-  if (result.issues) throw Error('Invalid message data')
+  if (result.issues) throw new Error('Invalid message data')
   assertPlain(result.value)
   return result.value
 }
 
 export function renderText(content: MessageContent): string {
   assertPlain(content)
-  if (!content.text?.trim()) throw Error('Missing message text')
+  if (!content.text?.trim()) throw new Error('Missing message text')
   const actions = (content.actions ?? []).map(({ label, url }) => {
     const link = new URL(url)
     if (
@@ -74,7 +75,7 @@ export function renderText(content: MessageContent): string {
       /[\r\n]/.test(url) ||
       !label.trim()
     )
-      throw Error('Unsafe message action')
+      throw new Error('Unsafe message action')
     return label + ' — ' + url
   })
   return [content.title, content.text, content.error, ...actions]

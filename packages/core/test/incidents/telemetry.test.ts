@@ -107,7 +107,7 @@ test('failed reads propagate instead of suggesting a healthy stage', async () =>
     readIncidentFailures(
       {
         async rootSpans() {
-          throw Error('offline')
+          throw new Error('offline')
         },
       },
       scope,

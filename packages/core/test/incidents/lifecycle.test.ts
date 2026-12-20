@@ -52,7 +52,7 @@ test('concurrent reports, delivery replay, isolation and verified recovery', asy
       idempotent: true,
       write: async (_, id) => {
         ids.push(id)
-        if (++calls === 1) throw Error('offline')
+        if (++calls === 1) throw new Error('offline')
       },
     },
     { 'runtime.degraded': ['incident.declared'] }
@@ -205,7 +205,7 @@ test('ambiguous writes require manual reconciliation and retain the provider ref
       id: 'ticket',
       idempotent: false,
       async write() {
-        if (++attempts === 1) throw Error('unknown receipt')
+        if (++attempts === 1) throw new Error('unknown receipt')
         return { reference: 'ref-123' }
       },
     },
@@ -263,7 +263,7 @@ test('a sink without an explicit deduplication guarantee cannot be retried after
       id: 'ticket',
       async write() {
         calls++
-        throw Error('timeout')
+        throw new Error('timeout')
       },
     },
     { 'runtime.degraded': ['incident.declared'] }
@@ -291,7 +291,7 @@ test('changing the sink after a lost receipt cannot retroactively make the origi
   let now = 20000
   let calls = 0
   store.compareAndSet = async (...args) => {
-    if (loseReceipt && calls) throw Error('lost receipt')
+    if (loseReceipt && calls) throw new Error('lost receipt')
     return save(...args)
   }
   const restart = (idempotent: boolean) => {
