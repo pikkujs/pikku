@@ -119,6 +119,7 @@ export class IncidentManager {
     this.now = settings.now ?? Date.now
     this.settings = {
       ...settings,
+      scope: { ...settings.scope },
       policies: structuredClone(settings.policies),
     }
     for (const p of Object.values(this.settings.policies))
@@ -148,6 +149,13 @@ export class IncidentManager {
     }
   }
 
+  context() {
+    return {
+      ...this.settings.scope,
+      subject: this.settings.subject,
+      type: this.settings.type ?? 'runtime.degraded',
+    }
+  }
   private async snapshot() {
     return (await this.store.read(this.key))?.state ?? emptyState()
   }
@@ -470,6 +478,14 @@ export class IncidentManager {
     })
   }
   async expire() {
+    const obligation = (await this.snapshot()).obligation
+    if (
+      !obligation?.deadline ||
+      obligation.fired ||
+      obligation.receipt ||
+      this.now() <= obligation.deadline.dueAt
+    )
+      return
     await this.update((state) => this.checkDeadline(state))
   }
 

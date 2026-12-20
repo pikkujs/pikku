@@ -334,6 +334,7 @@
     "IncidentManager",
     "IncidentSinks",
     "MemoryIncidentStore",
+    "createIncidentHost",
     "defineIncidentPolicy",
     "defineIssue",
     "evaluateIncidents"
