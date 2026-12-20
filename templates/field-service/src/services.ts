@@ -22,7 +22,7 @@ export const createSingletonServices = pikkuServices(
     // renders the templates and hands the result to it.
     const emailService = new TemplateEmailService({
       emails,
-      delegate: existingServices?.emailService,
+      delegate: existingServices?.messaging?.email,
     })
     // The durable audit sink. In a deployed stage cloud injects the platform's
     // audit service; locally it falls back to a no-op so nothing is persisted.
@@ -56,7 +56,7 @@ export const createSingletonServices = pikkuServices(
       secrets,
       schema,
       logger,
-      emailService,
+      messaging: { email: emailService },
       audit,
       kysely,
       // Constructed once here rather than read per call: the payment provider's

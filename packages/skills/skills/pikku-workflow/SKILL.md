@@ -87,8 +87,8 @@ wireScheduler({
 export const sendWeeklyReport = pikkuSessionlessFunc({
   input: WeekReport,
   output: z.object({ sent: z.number() }),
-  func: async ({ emailService }, report) => {
-    await emailService.send({
+  func: async ({ messaging }, report) => {
+    await messaging.email.send({
       to: report.email,
       template: {
         name: 'weekly-report',

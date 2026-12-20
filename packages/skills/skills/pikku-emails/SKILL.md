@@ -38,7 +38,7 @@ import * as emails from '@project/emails'
 
 const emailService = new TemplateEmailService({
   emails,
-  delegate: existingServices?.emailService,
+  delegate: existingServices?.messaging?.email,
 })
 ```
 
@@ -48,15 +48,15 @@ import type { TypedEmailService } from '@pikku/core/services'
 import type { EmailTemplateRef } from '@project/emails'
 
 export interface SingletonServices extends CoreSingletonServices<Config> {
-  emailService: TypedEmailService<EmailTemplateRef>
+  messaging: { email: TypedEmailService<EmailTemplateRef> }
 }
 ```
 
-`emails` is the module the emails package builds: its `renderEmail` (`EmailTemplateRef` in, `{ subject, html, text }` out). A `subject` on the send wins over the template's, a reference with no `locale` uses `defaultLocale` (`en`), and a plain text or HTML email goes to the transport untouched. What a runtime passes in as `existingServices.emailService` is only the transport (`pikku dev` and `pikku serve` pass one that logs and sends nothing), so pass it as `delegate` rather than taking it in place of yours. Under `pikku dev` that transport also renders: it carries a `renderTemplate` that reads the built emails again when they changed, which the service prefers to `emails`. Nothing in the project wires that, and production never has it.
+`emails` is the module the emails package builds: its `renderEmail` (`EmailTemplateRef` in, `{ subject, html, text }` out). A `subject` on the send wins over the template's, a reference with no `locale` uses `defaultLocale` (`en`), and a plain text or HTML email goes to the transport untouched. What a runtime passes in as `existingServices.messaging.email` is only the transport (`pikku dev` and `pikku serve` pass one that logs and sends nothing), so pass it as `delegate` rather than taking it in place of yours. Under `pikku dev` that transport also renders: it carries a `renderTemplate` that reads the built emails again when they changed, which the service prefers to `emails`. Nothing in the project wires that, and production never has it.
 
 ```jsonc
 // pikku.config.json: replacing a service the runtime passed in is deliberate here
-{ "allowShadowedServices": ["emailService"] }
+{ "allowShadowedServices": ["messaging"] }
 ```
 
 Leaving out `delegate` logs instead of sending. Using your own provider in place of the passed-in transport sends real mail from a local run, rendered by the built emails: that is your choice to make, and nothing here guards it.
@@ -66,3 +66,9 @@ An email sent because something happened is a step in a `pikkuWorkflowFunc`, sta
 `EmailService.send` takes no idempotency key. A workflow retries a step, so where a retry must not resend an accepted message, have the project's service pass a stable key for that send to a provider that supports one.
 
 `pikku doc email EmailAttachment` lists the attachment fields.
+
+## Messaging
+
+Return `messaging: { email: emailService }` from the singleton factory for direct sends. Send through `messaging.email.send(input)`. Keep the template reference union narrow for that project. The local transport is `existingServices.messaging?.email`. There is no top-level email singleton.
+
+For routed notifications register a provider with `createMessaging(...).add('email', createEmailProvider(emailService))` from `@pikku/core/messaging`. Keep the returned value so TypeScript knows the provider name. Pass the exported declarations as `messages: { incidentDeclared }`. Each `defineMessage` takes an English name, description, Standard Schema and a default render function. Use a sanitized error summary and HTTP or HTTPS action links. The optional `messaging.email.register(incidentDeclared, data => ({ template: ... }))` overrides content only. Direct sends retain template typing. Routed sends require configured delivery.

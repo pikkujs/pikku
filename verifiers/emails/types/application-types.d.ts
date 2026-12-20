@@ -10,7 +10,7 @@ import type { EmailTemplateRef } from '@pikku/verifiers-emails-package'
 export interface Config extends CoreConfig {}
 
 export interface SingletonServices extends CoreSingletonServices<Config> {
-  emailService: TypedEmailService<EmailTemplateRef>
+  messaging: { email: TypedEmailService<EmailTemplateRef> }
 }
 
 export interface Services extends CoreServices<SingletonServices> {}

@@ -316,9 +316,9 @@ const pgListen = pikkuTriggerFunc<{ channel: string }, { payload: any }>(
 
 const onUserCreated = pikkuSessionlessFunc({
   title: 'On User Created',
-  func: async ({ emailService, logger }, { payload }) => {
+  func: async ({ messaging, logger }, { payload }) => {
     logger.info('New user created', { userId: payload.id })
-    await emailService.sendWelcome(payload.email)
+    await messaging.email.sendWelcome(payload.email)
   },
 })
 

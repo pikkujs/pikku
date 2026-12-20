@@ -19,7 +19,7 @@ export const notificationScenario = pikkuScenario<null, { notified: boolean }>({
 
     await scenario.expectService(
       'the email stub recorded the send',
-      'emailService.send',
+      'email.send',
       {
         virtualUser: virtualUsers.shopper,
         calledWith: {

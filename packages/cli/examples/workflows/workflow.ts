@@ -85,10 +85,10 @@ export const sendDigestEmail = pikkuSessionlessFunc({
   description: 'Send the digest email to one recipient.',
   input: SendDigestEmailInput,
   output: SendDigestEmailOutput,
-  func: async ({ emailService }, input) => {
+  func: async ({ messaging }, input) => {
     //~ 'daily-digest' is the email in packages/emails: register it first (see the
     //~ steps, {name: transactional-email} and the pikku-emails skill).
-    await emailService.send({
+    await messaging.email.send({
       to: input.email,
       template: { name: 'daily-digest', data: { firstName: input.name ?? 'there' } },
     })

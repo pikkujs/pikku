@@ -9,7 +9,7 @@ export const createSingletonServices = pikkuServices(
     const { variables, secrets, logger, schema } = existingServices
     const emailService = new TemplateEmailService({
       emails,
-      delegate: existingServices?.emailService,
+      delegate: existingServices?.messaging?.email,
     })
     return {
       config,
@@ -17,7 +17,7 @@ export const createSingletonServices = pikkuServices(
       secrets,
       logger,
       schema,
-      emailService,
+      messaging: { email: emailService },
     }
   }
 )

@@ -110,7 +110,7 @@ describe('setAuthPlugin', () => {
       on.source,
       /import \{ organization \} from 'better-auth\/plugins'/
     )
-    assert.match(on.source, /async \(\{[^}]*\bemailService\b[^}]*\}\) =>/)
+    assert.match(on.source, /async \(\{[^}]*\bmessaging\b[^}]*\}\) =>/)
   })
 
   test('on merges into an existing import from the same module', () => {

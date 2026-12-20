@@ -22,7 +22,7 @@ export const createSingletonServices = pikkuServices(
     // renders the templates and hands the result to it.
     const emailService = new TemplateEmailService({
       emails,
-      delegate: existingServices?.emailService,
+      delegate: existingServices?.messaging?.email,
     })
     const audit = existingServices?.audit
     // kysely is injected by pikku dev (node:sqlite) or the CF Worker workflow (libsql).
@@ -54,7 +54,7 @@ export const createSingletonServices = pikkuServices(
       secrets,
       schema,
       logger,
-      emailService,
+      messaging: { email: emailService },
       audit,
       kysely,
       cache: existingServices.cache

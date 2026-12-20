@@ -9,7 +9,7 @@
     "**/dist/**",
     "snippets/**"
   ],
-  "allowShadowedServices": ["emailService"],
+  "allowShadowedServices": ["messaging"],
   "packageMappings": {
     ".": "@pikku/example-online-shop"
   },

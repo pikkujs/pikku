@@ -118,10 +118,10 @@ Common patterns:
 ```typescript
 const dailySummary = pikkuVoidFunc({
   title: 'Daily Summary',
-  func: async ({ db, emailService, logger }) => {
+  func: async ({ db, messaging, logger }) => {
     logger.info('Generating daily summary')
     const stats = await db.getDailyStats()
-    await emailService.sendSummary(stats)
+    await messaging.email.sendSummary(stats)
   },
 })
 
@@ -196,9 +196,9 @@ wireScheduler({
 // functions/scheduled.functions.ts
 export const dailySummary = pikkuVoidFunc({
   title: 'Daily Summary',
-  func: async ({ db, emailService, logger }) => {
+  func: async ({ db, messaging, logger }) => {
     const stats = await db.getDailyStats()
-    await emailService.sendSummary(stats)
+    await messaging.email.sendSummary(stats)
     logger.info('Daily summary sent', { stats })
   },
 })

@@ -44,19 +44,19 @@ export interface SingletonServices extends CoreSingletonServices<Config> {
   // better-auth's full server `api`/`handler` surface; it memoises on first call.
   auth: () => Promise<Awaited<ReturnType<typeof auth>>>
   // Always constructed in services.ts, so declare it REQUIRED here — it is
-  // optional in CoreSingletonServices, which otherwise makes every emailService
+  // optional in CoreSingletonServices, which otherwise makes every messaging
   // use read as possibly-undefined and forces needless `!`/guards in functions.
-  emailService: TypedEmailService<EmailTemplateRef>
+  messaging: { email: TypedEmailService<EmailTemplateRef> }
   // Per-invocation audit log, ALWAYS returned from createWireServices (see
   // services.ts) so general activity logging is available in every function —
   // `await auditLog.write({ type, source: 'explicit', metadata })`. Declared
-  // REQUIRED (like emailService above) so a plain `auditLog.write(...)` doesn't
+  // REQUIRED (like messaging above) so a plain `auditLog.write(...)` doesn't
   // read as possibly-undefined and force needless `?.`/guards. A function with
   // `audit: true` ADDITIONALLY gets a kysely wrapped to capture every table write.
   auditLog: AuditLog
   // Constructed and injected by the CLI's dev/serve commands from the `content`
   // blocks in pikku.config.json, so declare it REQUIRED for the same reason as
-  // emailService above — optional here would force a guard on every upload.
+  // messaging above — optional here would force a guard on every upload.
   // Typed with this backend's buckets (backends.api.content.buckets), written by
   // `pikku all`: a bucket the backend does not list is a type error.
   content: ContentService<ContentBucket>
@@ -65,7 +65,7 @@ export interface SingletonServices extends CoreSingletonServices<Config> {
   // `analytics.record({ name: 'checkout_completed', ... })` is checked against
   // the props the event declares — unnarrowed it accepts any object with a
   // name, which is how a typo silently forks a series. Declared REQUIRED for
-  // the same reason as emailService above.
+  // the same reason as messaging above.
   analytics: AnalyticsLog<AnalyticsEvent>
 }
 

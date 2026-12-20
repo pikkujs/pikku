@@ -1950,3 +1950,7 @@ A webhook source's event whose schema is an identifier with no traceable vendor 
 Each webhook source's `events` also records, for an event whose schema is an exported variable, the name of its JSON schema under `eventSchemas` in the generated meta. An event whose schema is written inline has none, and the build warns.
 
 **Find:** `pikku all --strict-meta` (or `pikku validate --strict --codegen`) now reports PKU376 for every `wireTrigger` without a `description` and PKU377 for every webhook source you wire without a `triggerSources` entry. Add `description` (and, if you like, `title`) to each `wireTrigger`, and the setup entry to your `definePlugin`.
+
+## Move email to messaging
+
+Replace the singleton `emailService` with `messaging: { email: ... }` in host and project services. Change the project type to `messaging: { email: TypedEmailService<EmailTemplateRef> }`, pass `existingServices?.messaging?.email` as the template delegate and send with `messaging.email.send(input)`. Change the shadowed service key to `messaging`. Run code generation again. Existing transports and React Email templates still implement the same email contract. The local scenario spy records `email.send`.
