@@ -1322,8 +1322,13 @@ export type PikkuClientSdkFiles = {
  * Everything the loader resolves on top of `PikkuCLIInput`: generated-file
  * paths, CLI flags that leak into the config object, and derived values.
  */
-export type PikkuCLIConfig = Omit<PikkuCLIInput, 'environments' | 'frontends'> &
+export type PikkuCLIConfig = Omit<
+  PikkuCLIInput,
+  'environments' | 'frontends' | 'runtimeDir'
+> &
   PikkuCLICoreOutputFiles & {
+    /** The runtime directory, absolute: PIKKU_RUNTIME_DIR, else the config's runtimeDir, else <rootDir>/.pikku-runtime. */
+    runtimeDir: string
     environments?: Record<string, PikkuEnvironment>
     clientFiles?: PikkuClientSdkFiles
     filters: InspectorFilters

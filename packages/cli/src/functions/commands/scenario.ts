@@ -42,10 +42,7 @@ import {
   scenarioBrowserLifecycle,
 } from './scenario-browser.js'
 import { resolveVirtualUsers } from '../../utils/resolve-virtual-users.js'
-import {
-  resolveStatementMint,
-  runtimeDirOf,
-} from '../../utils/virtual-user-signer.js'
+import { resolveStatementMint } from '../../utils/virtual-user-signer.js'
 import { pickSpawnPort, spawnDevServer } from '../../server/spawn-dev-server.js'
 import {
   checkGuideCoverage,
@@ -251,9 +248,7 @@ export const scenarioRun = pikkuSessionlessFunc<
     // way a run against a configured environment meets a connection refused, and
     // nothing in the failure says so. Said here, once, with the flag that fixes it.
     if (!apiUrl && !spawn) {
-      const running = readDevAddress(
-        config.runtimeDir ?? join(config.rootDir, '.pikku-runtime')
-      )
+      const running = readDevAddress(config.runtimeDir)
       if (running && running.apiUrl !== env.apiUrl) {
         logger.warn(
           `A \`pikku dev\` is serving ${running.apiUrl}, but '${environment}' targets ${env.apiUrl}. ` +
@@ -364,7 +359,7 @@ export const scenarioRun = pikkuSessionlessFunc<
 
     const mint = await resolveStatementMint(variables, {
       apiUrl: env.apiUrl,
-      runtimeDir: runtimeDirOf(config),
+      runtimeDir: config.runtimeDir,
       what: 'scenario virtual users',
     })
     // Every declared virtual user, with its address filled in. Resolved once: the
@@ -396,7 +391,7 @@ export const scenarioRun = pikkuSessionlessFunc<
           ? mint
           : await resolveStatementMint(variables, {
               apiUrl: target.apiUrl,
-              runtimeDir: runtimeDirOf(config),
+              runtimeDir: config.runtimeDir,
               what: 'scenario virtual users',
             })
       Object.assign(
