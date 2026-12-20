@@ -799,6 +799,6 @@ credentials in the host and require fresh consent when an account changes.
 Only grant access after approval of the resource, operations and consumer.
 Derive the project, stage or research run
 from the host. A research grant needs an expiry and read-only operations.
-Pass the grant to the harness as `research`. The agent gets the scoped tools
+Pass `research: { organizationId, projectId, grant }` to the harness. The agent gets the scoped tools
 and the host revokes the grant when the run exits. A deployed app needs its
 own approval even when it uses the same account.

@@ -18,8 +18,8 @@ export function readerInfo(client: OAuthClient) {
 export type ResearchReader = ReturnType<typeof readerInfo>[number]
 
 /** Only copy an identifier out of the owner's link. Its host, query and fragment never enter the API request. */
-export function resourceId(links: string[], input: string) {
-  if (!links.length && !input) return 'account'
+export function resolveResource(links: string[], input: string) {
+  if (!links.length && !input) return { id: 'account', link: undefined }
   const url = URL.parse(input)
   if (url && !url.username && !url.password) {
     for (const prefix of links) {
@@ -31,10 +31,14 @@ export function resourceId(links: string[], input: string) {
       )
         continue
       const id = url.pathname.slice(base.pathname.length).split('/')[0]!
-      if (/^[A-Za-z0-9_-]{1,200}$/.test(id)) return id
+      if (/^[A-Za-z0-9_-]{1,200}$/.test(id)) return { id, link: prefix + id }
     }
   }
   throw new BadRequestError('Choose a supported file link.')
+}
+
+export function resourceId(links: string[], input: string) {
+  return resolveResource(links, input).id
 }
 
 export async function selected(
@@ -54,7 +58,7 @@ export async function selected(
       chunks.push(value)
     }
   } finally {
-    await reader.cancel()
+    void reader.cancel().catch(() => {})
   }
   const doc: unknown = JSON.parse(Buffer.concat(chunks).toString())
   return projectFields(doc, fields, token)

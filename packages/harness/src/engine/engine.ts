@@ -534,6 +534,20 @@ const driveHarness = async (
     throw new Error(
       `runHarness runs only in a harness run: start the workflow with the wire { type: '${HARNESS_RUN}' }, not '${run.wire?.type}'`
     )
+  const abortedResearch = (attempts: number): HarnessResult => ({
+    status: 'infra',
+    attempts,
+    feedbackHistory,
+    notes,
+    infra: {
+      gate: AGENT,
+      kind: 'aborted',
+      message: 'The research run was stopped',
+    },
+  })
+  const feedbackHistory: string[] = options.feedback ? [options.feedback] : []
+  const notes: HarnessNote[] = []
+  if (options.research && signal?.aborted) return abortedResearch(0)
   const research = options.research?.grant.forConsumer({
     purpose: 'research',
     organizationId: options.research.organizationId,
@@ -557,9 +571,6 @@ const driveHarness = async (
           ).trim(),
           'pikku-harness'
         ))
-
-  const feedbackHistory: string[] = options.feedback ? [options.feedback] : []
-  const notes: HarnessNote[] = []
 
   /**
    * An inline step of the run, timed and reported. `statusOf` reads the step's result. Only a gate
@@ -1090,6 +1101,7 @@ const driveHarness = async (
               : 'fail'
       ))
     } catch (error) {
+      if (research && signal?.aborted) return abortedResearch(attempt)
       // The agent could not run (a provider limit, no binary): not the builder's doing, so no feedback.
       if (error instanceof HarnessInfraError)
         return {

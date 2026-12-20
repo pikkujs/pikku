@@ -162,15 +162,18 @@ async function request(send: ConnectorFetch, url: string, init: RequestInit) {
   }
 }
 
+const formValue = (value: string) =>
+  new URLSearchParams({ v: value }).toString().slice(2)
+
 function authenticated(client: OAuthClient, params: Record<string, string>) {
   const body = new URLSearchParams(params)
   const headers: Record<string, string> = { Accept: 'application/json' }
   if (client.auth === 'basic')
     headers.Authorization =
       'Basic ' +
-      Buffer.from(client.clientId + ':' + client.clientSecret).toString(
-        'base64'
-      )
+      Buffer.from(
+        formValue(client.clientId) + ':' + formValue(client.clientSecret)
+      ).toString('base64')
   else {
     body.set('client_id', client.clientId)
     body.set('client_secret', client.clientSecret)

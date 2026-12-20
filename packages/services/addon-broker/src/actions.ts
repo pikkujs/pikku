@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { BadGatewayError, BadRequestError } from '@pikku/core/errors'
 import type { AuditService } from '@pikku/core/services'
 import {
-  resourceId,
+  resolveResource,
   projectFields,
   selected as selectResearchFields,
 } from './research.js'
@@ -128,10 +128,11 @@ export async function researchAction(
     ':' +
     (version ?? policy)
   const link = input.resource ?? ''
-  const resource =
+  const selected =
     input.action === 'rule' || (input.action === 'status' && !input.requestId)
-      ? ''
-      : resourceId(links, link)
+      ? undefined
+      : resolveResource(links, link)
+  const resource = selected?.id ?? ''
   if (Boolean(links.length) !== definition.url.includes('{id}'))
     throw new BadRequestError('Invalid source.')
   const url = definition.url.replaceAll('{id}', resource)
@@ -213,10 +214,7 @@ export async function researchAction(
   return {
     ...result,
     items: value,
-    resource:
-      resource && links.length
-        ? links.find((prefix) => link.startsWith(prefix)) + resource
-        : undefined,
+    resource: selected?.link,
   }
 }
 
