@@ -203,7 +203,7 @@ export const NO_LOGO_COMMANDS = new Set(['graph'])
 export const createConfig: CreateConfig<
   Config,
   [PikkuCLIConfig, string[]?]
-> = async (_variablesService, data, commandPath = []) => {
+> = async (variables, data, commandPath = []) => {
   // Determine log level based on CLI flags with precedence:
   // --silent > --loglevel > --verbose > --info > default (info)
   let logLevel: LogLevel = LogLevel.info // default
@@ -257,9 +257,21 @@ export const createConfig: CreateConfig<
   // it behaves the same inside a project; it just does not demand one.
   const configFree = CONFIG_FREE_COMMANDS.has(commandPath.join('.'))
   const cliConfig = configFree
-    ? ((await tryGetPikkuCLIConfig(logger, data.config, [], data.outDir)) ??
-      ({} as PikkuCLIConfig))
-    : await getPikkuCLIConfig(logger, data.config, [], true, data.outDir)
+    ? ((await tryGetPikkuCLIConfig(
+        logger,
+        data.config,
+        [],
+        data.outDir,
+        variables
+      )) ?? ({} as PikkuCLIConfig))
+    : await getPikkuCLIConfig(
+        logger,
+        data.config,
+        [],
+        true,
+        data.outDir,
+        variables
+      )
 
   await selectInspectorEngine({
     flag: (data as any).inspector,

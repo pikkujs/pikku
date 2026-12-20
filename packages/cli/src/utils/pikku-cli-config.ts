@@ -18,6 +18,10 @@ import {
   resolveScaffoldFeature,
 } from './resolve-scaffold-feature.js'
 import type { CLILogger } from '../services/cli-logger.service.js'
+import {
+  LocalVariablesService,
+  type VariablesService,
+} from '@pikku/core/services'
 import { setScaffoldWriteGuard } from './file-writer.js'
 import {
   ROOT_CONFIG_ENV,
@@ -51,14 +55,16 @@ export const getPikkuCLIConfig = async (
   configFile: string | undefined = undefined,
   requiredFields: Array<keyof PikkuCLIConfig>,
   exitProcess: boolean = false,
-  outDirOverride?: string
+  outDirOverride?: string,
+  variables: VariablesService = new LocalVariablesService()
 ): Promise<PikkuCLIConfig> => {
   const config = await _getPikkuCLIConfig(
     logger,
     configFile,
     requiredFields,
     exitProcess,
-    outDirOverride
+    outDirOverride,
+    variables
   )
   return config
 }
@@ -77,7 +83,8 @@ export const tryGetPikkuCLIConfig = async (
   logger: CLILogger,
   configFile: string | undefined = undefined,
   requiredFields: Array<keyof PikkuCLIConfig>,
-  outDirOverride?: string
+  outDirOverride?: string,
+  variables?: VariablesService
 ): Promise<PikkuCLIConfig | null> => {
   const resolved = configFile ?? (await findConfigFileOrNull())
   if (!resolved) {
@@ -88,7 +95,8 @@ export const tryGetPikkuCLIConfig = async (
     resolved,
     requiredFields,
     false,
-    outDirOverride
+    outDirOverride,
+    variables
   )
 }
 
@@ -623,7 +631,8 @@ const _getPikkuCLIConfig = async (
   configFile: string | undefined = undefined,
   requiredFields: Array<keyof PikkuCLIConfig>,
   exitProcess: boolean = false,
-  outDirOverride?: string
+  outDirOverride?: string,
+  variables: VariablesService = new LocalVariablesService()
 ): Promise<PikkuCLIConfig> => {
   configFile = resolve(configFile ?? (await findConfigFile()))
 
@@ -688,9 +697,13 @@ const _getPikkuCLIConfig = async (
     // config's: a host that keeps one project's data outside its checkout (a
     // home directory per user, say) cannot write that path into a committed
     // pikku.config.json. Resolved like the config's value, against rootDir.
-    const runtimeDirFromEnv = process.env[RUNTIME_DIR_ENV]?.trim()
-    if (runtimeDirFromEnv) {
-      result.runtimeDir = resolve(result.rootDir, runtimeDirFromEnv)
+    // Read through the variables service, which parses JSON-looking values,
+    // so a numeric directory name comes back as a number: hence String().
+    const runtimeDirVariable = await variables.get(RUNTIME_DIR_ENV)
+    const runtimeDirOverride =
+      runtimeDirVariable == null ? '' : String(runtimeDirVariable).trim()
+    if (runtimeDirOverride) {
+      result.runtimeDir = resolve(result.rootDir, runtimeDirOverride)
     }
 
     // An addon's whole generated tree roots one level down, so every leaf it
