@@ -31,17 +31,16 @@ with literal system role names, then bind it only to the scheduled entry point.
 Read the caller from `wire.session` as usual. On resume, Pikku resolves the
 stored user ID again and checks the original schedule binding and live roles.
 
-```ts
-import { defineServiceAccount } from '#pikku/scopes'
-import { wireScheduler } from '#pikku/scheduler'
+The Shop template assigns the accountant role to one stage-local account.
 
-defineServiceAccount({ 'finance-automation': { roles: ['accountant'] } })
-wireScheduler({
-  name: 'dailySalesReport',
-  schedule: '0 6 * * *',
-  serviceAccount: 'finance-automation',
-  func: dailySalesReport,
-})
+```ts snippet:financeServiceAccount
+
+```
+
+Only the sales report uses that account. The cleanup schedule keeps its existing behavior.
+
+```ts snippet:wireScheduler
+
 ```
 
 [Provision the account](../../pikku-auth/references/machine-auth.md#scheduled-service-accounts)

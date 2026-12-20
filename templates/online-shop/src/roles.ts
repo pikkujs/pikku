@@ -69,6 +69,8 @@ defineSystemRole({
 })
 // @snippet end defineRoles
 
+// @snippet start financeServiceAccount
 defineServiceAccount({
   'finance-automation': { roles: ['accountant'] },
 })
+// @snippet end financeServiceAccount
