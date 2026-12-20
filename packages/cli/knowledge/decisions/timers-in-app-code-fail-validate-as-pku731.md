@@ -14,27 +14,43 @@ The finding carries `code: 'PKU731'` (`ErrorCode.WORKER_UNFRIENDLY_TIMER`) and
 reads its severity from `lint.timers` (`error` default, `warn`, `off`), from the
 root config for a main package, like `lint.coreImport`.
 
-**It is a token scan, not an inspector helper.** The compiler API belongs in the
-`pikku-inspect` binary, but a helper there means a new binary release for every
-platform. What the rule needs is "is this identifier called, outside a comment,
-string, template or regex", which a small lexer answers, and the unit tests do
-not need the binary. `readModuleSpecifiersOf` is not used either, because the
-lexer sees `from`, `import(` and `require(` itself. **Not caught:** an alias
-(`const t = setTimeout; t()`), a computed member (`globalThis['setTimeout']`).
+**It is a token scan, not an inspector helper and not an oxlint rule.** The
+compiler API belongs in the `pikku-inspect` binary, but a helper there means a
+new binary release for every platform. The oxlint route (`no-restricted-globals`
+and `no-restricted-imports` with `allowTypeImports`, through
+`OXLINT_POLICY_RULES`, exempted with `// oxlint-disable-next-line … -- reason`)
+was considered. It needs `pikku enable oxlint` to have written the entries,
+only runs in the last phase and not under `--skipTypecheck`, and cannot give the
+rule a PKU code or the `lint.timers` severity the other validate checks share.
+The token scan runs with no setup, so it is the universal fallback; a project
+that wants the oxlint form can still add the rules itself. What the rule needs
+is "is this identifier called, outside a comment, string, template or regex",
+which a small lexer answers, and the unit tests do not need the binary.
+**Not caught:** an alias (`const t = setTimeout; t()`), a computed member
+(`globalThis['setTimeout']`). **Not flagged:** a method declaration named like a
+timer (class, object literal, interface, `abstract`, `static`) and an
+`import type … from 'node:timers'`.
 
-**Scope.** Checked: `.ts`, `.mts`, `.cts` under the project, minus `node_modules`,
-dot directories, `.gen.*` and `.d.ts`. Skipped: test files and `test/`, `tests/`,
-`__tests__/`, `e2e/`; `.tsx`; the `cwd` of every declared frontend; `start.ts`,
-`server.ts`, `bin/`, `scripts/`, `artifacts/` (the files the process.env and fs
-rules already exempt).
+**Scope is the inspector's file set.** `findSourceFiles` over the project's
+source directories with the config's `ignoreFiles` (default: tests,
+`node_modules`, `dist`), so what is bundled is what is checked. `.ts`, `.mts`,
+`.cts` only; dot directories, `.gen.*` and `.d.ts` are skipped, and so are
+`*.test.*`, `*.spec.*` and `test/`, `tests/`, `__tests__/`. There is no frontend,
+`.tsx` or `start.ts`/`bin/`/`scripts/` heuristic: a frontend that declares
+`cwd: "."` must not silence the check, and a server-side rendered frontend
+deploys to a serverless function, so its `.ts` is checked like any other.
+Browser-only code belongs outside the source directories or in `ignoreFiles`.
 
-**One escape.** `// pikku-allow-timer: <reason>` on the line or the line above
-keeps an awaited delay inside one request, which does work in a serverless function. There is
-no other per-line suppression.
+**One escape, and it must explain itself.** A comment
+`// pikku-allow-timer: <reason>` on the line or the line above keeps an awaited
+delay inside one request, which does work in a serverless function. The marker
+is only read inside a comment, and an empty reason does not count.
 
-**Templates and recipes.** `templates/online-shop` had one timer, a
-`setInterval` sweep in a documentation snippet, now a sweep when a client asks.
-`recipes/functions` sets `lint.timers: "off"`: it is the runtime test recipe,
-whose SSE stream and trigger source are timer-driven Node examples. The Node-only
-tool packages (`@pikku/cli`, `pikku-changes-cli`, `pikku-cloud-cli`) set it off
-beside their other lint keys.
+**Templates and recipes.** `templates/online-shop` keeps a `setInterval` sweep
+in a documentation snippet, marked `pikku-allow-timer` because it is a
+Node-side telemetry host. `recipes/functions` sets `lint.timers: "off"`: it is
+the runtime test recipe, whose SSE stream and trigger source are timer-driven
+Node examples. The Node-only tool addons `pikku-changes-cli` and
+`pikku-cloud-cli` set it off beside their other lint keys. `@pikku/cli` does
+not: its prebuild runs the published CLI, which rejects the unknown key until a
+release carries it.

@@ -49,6 +49,7 @@ otlpSinks.add({
   exportSpans: (spans) => spans.forEach((span) => stitcher.end(span, now())),
   // exportLogs, exportMetrics, flush, close: no-ops
 })
+// pikku-allow-timer: Node-side telemetry host; a serverless function would sweep when its snapshot is served instead
 setInterval(() => stitcher.sweep(now()), 1_000)
 ```
 

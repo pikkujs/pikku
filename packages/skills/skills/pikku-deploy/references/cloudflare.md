@@ -2,17 +2,17 @@
 
 ## What runs on Workers
 
-| Wiring | Cloudflare Workers |
-| --- | --- |
-| HTTP and RPC | ✅ |
-| Channels (through a Durable Object) | ✅ |
-| MCP | ✅ |
-| Agents | ✅ |
-| Queues | ✅ |
-| Scheduled tasks | ✅ |
-| Workflows | ✅ |
-| Webhook triggers (`wireTriggerWebhookSource`) | ✅ (an HTTP route) |
-| `wireTriggerSource` | ❌ never starts |
+| Wiring                                        | Cloudflare Workers                        |
+| --------------------------------------------- | ----------------------------------------- |
+| HTTP and RPC                                  | ✅                                        |
+| Channels (through a Durable Object)           | ✅                                        |
+| MCP                                           | ✅ (known deploy bug, pikkujs/pikku#2806) |
+| Agents                                        | ✅                                        |
+| Queues                                        | ✅                                        |
+| Scheduled tasks                               | ✅                                        |
+| Workflows                                     | ✅                                        |
+| Webhook triggers (`wireTriggerWebhookSource`) | ✅ (an HTTP route)                        |
+| `wireTriggerSource`                           | ❌ never starts                           |
 
 `wireTriggerSource` is a long-lived subscription run by a trigger worker, and
 the Cloudflare deploy has no such unit: it only connects queue consumers and
@@ -57,14 +57,14 @@ export default createCloudflareHandler(
 )
 ```
 
-| Factory | For |
-| --- | --- |
-| `createCloudflareHandler(factories, handlerTypes)` | combined `fetch`/`queue`/`scheduled` |
-| `createCloudflareWorkerHandler(factories)` | HTTP / agent / RPC / workflow-orchestrator units |
-| `createCloudflareCronHandler(factories)` | cron units |
-| `createCloudflareQueueHandler(factories)` | queue-consumer and workflow-step units |
-| `createCloudflareMCPHandler(factories)` | MCP units (same HTTP transport) |
-| `createCloudflareWebSocketHandler(factories)` | channel units, delegating to the DO |
+| Factory                                            | For                                              |
+| -------------------------------------------------- | ------------------------------------------------ |
+| `createCloudflareHandler(factories, handlerTypes)` | combined `fetch`/`queue`/`scheduled`             |
+| `createCloudflareWorkerHandler(factories)`         | HTTP / agent / RPC / workflow-orchestrator units |
+| `createCloudflareCronHandler(factories)`           | cron units                                       |
+| `createCloudflareQueueHandler(factories)`          | queue-consumer and workflow-step units           |
+| `createCloudflareMCPHandler(factories)`            | MCP units (same HTTP transport)                  |
+| `createCloudflareWebSocketHandler(factories)`      | channel units, delegating to the DO              |
 
 `factories` is `{ createConfig, createSingletonServices, createPlatformServices? }`.
 

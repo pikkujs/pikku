@@ -33,7 +33,7 @@ runs its `createPlatformServices` before your `createSingletonServices`, and its
 a column coercion map and that module returns a `kysely`, the build attaches the
 coercion plugin to it. See `docs/services.md`.
 
-**What serverless targets run:** HTTP and RPC, channels, MCP, agents, queues,
+**What serverless targets run:** HTTP and RPC, channels, MCP (known deploy bug, pikkujs/pikku#2806), agents, queues,
 scheduled tasks, workflows and `wireTriggerWebhookSource`. **`wireTriggerSource`
 is not supported**: no trigger worker exists there, so a source never
 starts and its consumers never fire. `plan` warns when it finds one. Switch the

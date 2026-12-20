@@ -85,7 +85,7 @@ describe('findTimerUses', () => {
     assert.equal(findTimerUses(`a()\n\nsetTimeout(b, 1)`)[0]!.line, 3)
   })
 
-  test('a pikku-allow-timer comment keeps one awaited delay', () => {
+  test('a pikku-allow-timer comment with a reason keeps one awaited delay', () => {
     assert.deepEqual(
       whats(
         `// pikku-allow-timer: 200ms back-off inside the request\nsetTimeout(r, 200)\nsetTimeout(r, 1)`
@@ -96,6 +96,58 @@ describe('findTimerUses', () => {
       whats(`setTimeout(r, 200) // pikku-allow-timer: short`),
       []
     )
+  })
+
+  test('the marker needs a reason and has to be a comment', () => {
+    assert.deepEqual(whats(`// pikku-allow-timer\nsetTimeout(r, 1)`), [
+      'setTimeout()',
+    ])
+    assert.deepEqual(whats(`// pikku-allow-timer:   \nsetTimeout(r, 1)`), [
+      'setTimeout()',
+    ])
+    assert.deepEqual(
+      whats(`const m = 'pikku-allow-timer: because'\nsetTimeout(r, 1)`),
+      ['setTimeout()']
+    )
+  })
+
+  test('a method named like a timer is a declaration, not a call', () => {
+    const declarations = [
+      `class A { setTimeout(ms: number) { return ms } }`,
+      `class A { static setInterval(ms: number): void {} }`,
+      `class A { private setTimeout(ms: number): void {} }`,
+      `abstract class A { abstract setTimeout(ms: number): void }`,
+      `class A { async setTimeout(ms: number) {} }`,
+      `const o = { setTimeout(ms: number) { return ms } }`,
+      `const o = { a: 1, setInterval(ms: number) { return ms } }`,
+      `interface Clock { setTimeout(ms: number): void; setInterval(ms: number): void }`,
+      `type Clock = { setTimeout(cb: () => void, ms: number): number }`,
+    ]
+    for (const source of declarations)
+      assert.deepEqual(whats(source), [], source)
+  })
+
+  test('a call is still a call in member and statement position', () => {
+    assert.deepEqual(whats(`a()\nsetTimeout(f, 1)`), ['setTimeout()'])
+    assert.deepEqual(whats(`if (x) { setTimeout(f, 1) }`), ['setTimeout()'])
+    assert.deepEqual(whats(`x ? setTimeout(f, 1) : y`), ['setTimeout()'])
+    assert.deepEqual(whats(`const o = { a: setTimeout(f, 1) }`), [
+      'setTimeout()',
+    ])
+  })
+
+  test('a type-only import of node:timers loads nothing', () => {
+    assert.deepEqual(
+      whats(`import type { TimerOptions } from 'node:timers'`),
+      []
+    )
+    assert.deepEqual(
+      whats(`import type * as T from 'node:timers/promises'`),
+      []
+    )
+    assert.deepEqual(whats(`import { setTimeout } from 'node:timers'`), [
+      `import of 'node:timers'`,
+    ])
   })
 })
 
@@ -136,7 +188,7 @@ describe('worker timer checks', () => {
     assert.equal(findings.length, 3)
   })
 
-  test('ignores node_modules, generated, dot directories and declaration files', async () => {
+  test('ignores node_modules, generated, dot directories, declaration files and .tsx', async () => {
     const root = await project()
     const timer = `setTimeout(f, 1)\n`
     await write(root, 'node_modules/dep/index.ts', timer)
@@ -144,6 +196,7 @@ describe('worker timer checks', () => {
     await write(root, 'src/api.gen.ts', timer)
     await write(root, 'src/types.d.ts', timer)
     await write(root, 'dist/out.ts', timer)
+    await write(root, 'src/Widget.tsx', timer)
     assert.deepEqual(await runTimerChecks(root), [])
   })
 
@@ -154,22 +207,30 @@ describe('worker timer checks', () => {
     await write(root, 'src/a.spec.ts', timer)
     await write(root, 'test/helper.ts', timer)
     await write(root, 'src/__tests__/helper.ts', timer)
-    await write(root, 'e2e/run.ts', timer)
     assert.deepEqual(await runTimerChecks(root), [])
   })
 
-  test('ignores code that never runs in a Worker', async () => {
+  test('reads what the inspector reads: ignoreFiles decides, and a frontend does not exempt anything', async () => {
     const root = await project(
-      JSON.stringify({ frontends: { web: { cwd: 'web' } } })
+      JSON.stringify({
+        ignoreFiles: ['**/node_modules/**', '**/harness/**'],
+        frontends: { web: { cwd: '.' }, ssr: { cwd: 'web' } },
+      })
     )
     const timer = `setTimeout(f, 1)\n`
-    await write(root, 'src/Widget.tsx', timer)
-    await write(root, 'web/src/debounce.ts', timer)
+    await write(root, 'harness/test-run.ts', timer)
+    await write(root, 'src/server.ts', timer)
     await write(root, 'start.ts', timer)
-    await write(root, 'server.ts', timer)
-    await write(root, 'bin/cli.ts', timer)
-    await write(root, 'scripts/seed.ts', timer)
-    assert.deepEqual(await runTimerChecks(root), [])
+    await write(root, 'web/src/loader.ts', timer)
+    await write(root, 'src/a.test.ts', timer)
+    const found = (await runTimerChecks(root)).map(
+      (f) => f.message.split(':')[0]
+    )
+    assert.deepEqual(found.sort(), [
+      'src/server.ts',
+      'start.ts',
+      'web/src/loader.ts',
+    ])
   })
 
   test('lint.timers "off" drops every finding', async () => {

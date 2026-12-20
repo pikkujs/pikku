@@ -109,7 +109,7 @@ export type PikkuConfigFile = {
   lint?: unknown
   addon?: unknown
   main?: unknown
-  frontends?: unknown
+  ignoreFiles?: unknown
 }
 
 /**

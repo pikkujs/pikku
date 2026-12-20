@@ -243,20 +243,29 @@ export const unsuppliedContentWarning = (
     : undefined
 
 /**
+ * The one provider whose generated entry starts the trigger service. Every
+ * other provider (serverless, azure, cloudflare) deploys units that never
+ * start one, so a trigger source wired for them never subscribes.
+ */
+const PROVIDER_WITH_TRIGGER_WORKER = 'standalone'
+
+/**
  * Said when a project wires a trigger source that has consumers and deploys to
- * a serverless target that has no long-running trigger worker. A source is a
- * long-lived subscription that only a trigger worker process runs; the
- * Cloudflare adapter has no unit for one, and its Node
- * container entry never starts a trigger service, so the consumers never fire.
+ * a provider with no long-running trigger worker. A source is a long-lived
+ * subscription that only a trigger worker process runs, so its `wireTrigger`
+ * consumers never fire there.
  */
 export const unsupportedTriggerSourcesWarning = (
   provider: Pick<ProviderAdapter, 'name'>,
-  triggers: Pick<
-    InspectorState['triggers'],
-    'meta' | 'sourceMeta' | 'listenerSources' | 'disabledTriggers'
-  >
+  triggers:
+    | Pick<
+        InspectorState['triggers'],
+        'meta' | 'sourceMeta' | 'listenerSources' | 'disabledTriggers'
+      >
+    | undefined
 ): string | undefined => {
-  if (provider.name !== 'cloudflare') return undefined
+  if (provider.name === PROVIDER_WITH_TRIGGER_WORKER) return undefined
+  if (!triggers) return undefined
   const consumed = new Set(Object.keys(triggers.meta ?? {}))
   const sources = [
     ...new Set([
@@ -265,7 +274,7 @@ export const unsupportedTriggerSourcesWarning = (
     ]),
   ].filter((name) => consumed.has(name))
   if (sources.length === 0) return undefined
-  return `wireTriggerSource does not run on serverless targets without a long-running trigger worker (${provider.name}): ${sources.map((n) => `'${n}'`).join(', ')} ${sources.length === 1 ? 'is a long-lived subscription' : 'are long-lived subscriptions'} that only a trigger worker process runs, and no serverless function or container entry of this target starts one, so ${sources.length === 1 ? 'its' : 'their'} wireTrigger consumers will never fire. Use wireTriggerWebhookSource (an HTTP route, supported on serverless targets) or poll from a scheduled task, or deploy the project with the standalone provider.`
+  return `wireTriggerSource does not run on ${provider.name}, which has no long-running trigger worker: ${sources.map((n) => `'${n}'`).join(', ')} ${sources.length === 1 ? 'is a long-lived subscription' : 'are long-lived subscriptions'} that only a trigger worker process runs, so ${sources.length === 1 ? 'its' : 'their'} wireTrigger consumers will never fire. Use wireTriggerWebhookSource (an HTTP route, supported on serverless targets) or poll from a scheduled task, or deploy the project with the standalone provider.`
 }
 
 export const buildBackend = async (args: {
