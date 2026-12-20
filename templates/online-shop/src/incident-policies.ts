@@ -44,3 +44,17 @@ export const outOfStock = defineIssue({
   recovery: { kind: 'snapshot', healthyChecks: 2 },
 })
 // @snippet end warehouseIssue
+
+import { createIncidentHost } from '@pikku/core/incidents'
+// @snippet start incidentHost
+export const exampleIncidentHost = (assignedUser: string) => {
+  const checkout = exampleCheckoutIncidents()
+  return createIncidentHost(
+    async () => [checkout],
+    async (scope, access, session) =>
+      scope.organizationId === session.orgId &&
+      assignedUser === session.userId &&
+      access === 'incidents:read'
+  )
+}
+// @snippet end incidentHost
