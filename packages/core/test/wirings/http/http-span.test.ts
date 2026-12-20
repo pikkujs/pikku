@@ -70,12 +70,26 @@ describe('the http span against a real error response', () => {
     })
     assert.equal(await get('/boom'), 500)
     assert.equal(tracer.spans[0]!.attributes['http.response.status_code'], 500)
+    assert.equal(tracer.spans[0]!.attributes['pikku.trace.root'], true)
+  })
+
+  test('a trusted inbound trace keeps the HTTP span under its parent', async () => {
+    wire('/child', async () => ({ ok: true }))
+    const parent = 'b'.repeat(16)
+    const request = new Request('http://localhost/child', {
+      headers: { traceparent: `00-${'a'.repeat(32)}-${parent}-01` },
+    })
+    const response = await fetch(request, { trustInboundTraceparent: true })
+    assert.equal(response.status, 200)
+    assert.equal(tracer.spans[0]!.parentSpanId, parent)
+    assert.equal(tracer.spans[0]!.attributes['pikku.trace.root'], false)
   })
 
   test('a success ends with the response status', async () => {
     wire('/fine', async () => ({ ok: true }))
     assert.equal(await get('/fine'), 200)
     assert.equal(tracer.spans[0]!.status.code, 'ok')
+    assert.equal(tracer.spans[0]!.attributes['pikku.trace.root'], true)
     assert.equal(tracer.spans[0]!.attributes['http.response.status_code'], 200)
     assert.equal(tracer.spans[0]!.attributes['http.request.method'], 'get')
   })
