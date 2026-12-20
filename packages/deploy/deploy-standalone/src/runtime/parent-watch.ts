@@ -58,14 +58,31 @@ const parsePid = (raw: string | undefined): number | undefined => {
 }
 
 export type GracefulShutdownOptions = {
-  /** Signals a pid. Defaults to `process.kill`. */
-  kill?: (pid: number, signal: NodeJS.Signals) => void
+  /**
+   * Raises SIGTERM on this process. Defaults to `process.kill` on POSIX. On
+   * Windows a SIGTERM sent with `process.kill` ends the target abruptly and
+   * no handler runs, so there it calls the SIGTERM listeners directly and
+   * exits when there are none.
+   */
+  raise?: () => void
   /** Ends the process. Defaults to `process.exit`. */
   exit?: (code: number) => void
   /** Schedules the forced exit. Defaults to `setTimeout`. */
   setTimer?: (run: () => void, ms: number) => unknown
   /** How long the normal shutdown gets before the process is forced out. */
   forceExitAfterMs?: number
+}
+
+const raiseSigterm = (exit: (code: number) => void) => {
+  if (process.platform !== 'win32') {
+    process.kill(process.pid, 'SIGTERM')
+    return
+  }
+  if (process.listenerCount('SIGTERM') === 0) {
+    exit(0)
+    return
+  }
+  process.emit('SIGTERM', 'SIGTERM')
 }
 
 /**
@@ -82,8 +99,8 @@ export type GracefulShutdownOptions = {
 export const shutDownGracefully = (
   options: GracefulShutdownOptions = {}
 ): (() => void) => {
-  const kill = options.kill ?? ((pid, signal) => process.kill(pid, signal))
   const exit = options.exit ?? ((code) => process.exit(code))
+  const raise = options.raise ?? (() => raiseSigterm(exit))
   const setTimer = options.setTimer ?? setTimeout
   const forceExitAfterMs = options.forceExitAfterMs ?? 10_000
 
@@ -91,7 +108,7 @@ export const shutDownGracefully = (
     const timer = setTimer(() => exit(0), forceExitAfterMs)
     ;(timer as { unref?: () => unknown } | undefined)?.unref?.()
     try {
-      kill(process.pid, 'SIGTERM')
+      raise()
     } catch {
       exit(0)
     }
