@@ -7,7 +7,6 @@
 "@pikku/inspector-rs": patch
 "@pikku/skills": patch
 "@pikku/addon-admin": patch
-"@pikku/addon-broker": patch
 "@pikku/connectors": patch
 ---
 
