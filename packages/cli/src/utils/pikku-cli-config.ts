@@ -941,14 +941,12 @@ const _getPikkuCLIConfig = async (
     // pointed at one unit's `.pikku`. It needs the `.pikku` artifacts and
     // nothing else — the scaffold is project source, and regenerating it under
     // a redirected outDir rewrites the developer's imports to point inside
-    // `.deploy/`. Read straight from the environment rather than through the
-    // variables service: that service JSON-parses, so `'1'` arrives as the
-    // number 1 and every `=== '1'` check against it silently never matched.
+    // `.deploy/`. The variables service JSON-parses, so `'1'` arrives as the
+    // number 1: compared through String().
+    const deployCodegen =
+      String(await variables.get('PIKKU_DEPLOY_CODEGEN')) === '1'
     setScaffoldWriteGuard(
-      // oxlint-disable-next-line node/no-process-env -- read raw on purpose, see the comment above; kept until #2788 (which edits this file) lands
-      process.env.PIKKU_DEPLOY_CODEGEN === '1'
-        ? resolvedScaffoldDir
-        : undefined,
+      deployCodegen ? resolvedScaffoldDir : undefined,
       result.outDir
     )
 
