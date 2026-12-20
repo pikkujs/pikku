@@ -163,6 +163,14 @@ func (s *Context) addFunctions(node *ast.Node) {
 		mock = s.readFunctionMock(firstArg, name)
 		m.Mock = tsutil.OrNil(mock)
 		m.Deploy = tsutil.GetPropertyValue(firstArg, "deploy").AsString()
+		if p := literalProperty(firstArg, "incidentPolicy"); p != nil {
+			policies, ok := s.incidentPolicies(p)
+			if !ok {
+				s.Log.Critical(diag.InvalidValue, "Function '"+name+"' requires incidentPolicy to be an array of exported defineIncidentPolicy constants with literal rules and unique export names.")
+				return
+			}
+			m.IncidentPolicy = policies
+		}
 		m.ApprovalRequired = tsutil.OrNil(tsutil.GetPropertyValue(firstArg, "approvalRequired").Truthy())
 		if v := tsutil.GetPropertyValue(firstArg, "workflowQueued"); v.Bool != nil && *v.Bool {
 			m.WorkflowQueued = tsutil.BoolPtr(true)
@@ -1042,4 +1050,29 @@ func unionMembers(t *checker.Type) []*checker.Type {
 		return t.Types()
 	}
 	return []*checker.Type{t}
+}
+
+func (s *Context) incidentPolicies(node *ast.Node) (map[string]state.Raw, bool) {
+	list := s.constArrayLiteral(node)
+	if list == nil {
+		return nil, false
+	}
+	policies := map[string]state.Raw{}
+	for _, entry := range list.Elements() {
+		init := s.constInitializer(entry)
+		if init == nil || !s.isNamedExport(init.Parent) || !ast.IsCallExpression(init) || !ast.IsIdentifier(init.Expression()) || init.Expression().Text() != "defineIncidentPolicy" || len(init.Arguments()) != 1 {
+			return nil, false
+		}
+		id := init.Parent.Name().Text()
+		arg := init.Arguments()[0]
+		value, ok := readJSONLiteral(arg)
+		if !ok || !ast.IsObjectLiteralExpression(tsutil.UnwrapAs(arg)) {
+			return nil, false
+		}
+		if prior, exists := policies[id]; exists && string(prior) != string(value) {
+			return nil, false
+		}
+		policies[id] = value
+	}
+	return policies, true
 }

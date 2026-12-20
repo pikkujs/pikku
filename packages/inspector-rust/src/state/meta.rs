@@ -191,6 +191,8 @@ pub struct FunctionMetaFields {
     #[serde(default, skip_serializing_if = "is_empty_str")]
     pub deploy: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub incident_policy: Option<BTreeMap<String, Value>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub approval_required: Option<bool>,
     #[serde(default, skip_serializing_if = "is_empty_str")]
     pub approval_description: String,

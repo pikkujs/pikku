@@ -70,7 +70,7 @@ fn literal_property(obj: P<Node>, name: &str) -> Option<P<Node>> {
 
 /// literal-properties.ts readJsonValue: the JSON of a JSON-shaped literal, all
 /// or nothing.
-fn read_json_literal(node: P<Node>) -> Option<Value> {
+pub(super) fn read_json_literal(node: P<Node>) -> Option<Value> {
     let value = unwrap_as(node);
     if ast::is_string_literal_like(value) {
         return Some(Value::from(value.text()));

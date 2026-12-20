@@ -31,3 +31,20 @@ test('checkout reaches emergency without an investigator or an open dashboard', 
   assert.equal(decide(10).action, 'incident')
   assert.equal(decide(10).severity, 'high')
 })
+
+import { readFile } from 'node:fs/promises'
+import { rapidFailures as exportedPolicy } from './policies.js'
+test('inspection follows an alias and records the defining export and literal policy', async () => {
+  const functions = JSON.parse(
+    await readFile(
+      new URL(
+        '../.pikku/function/pikku-functions-meta-verbose.gen.json',
+        import.meta.url
+      ),
+      'utf8'
+    )
+  )
+  assert.deepEqual(functions.checkout.incidentPolicy, {
+    rapidFailures: exportedPolicy,
+  })
+})

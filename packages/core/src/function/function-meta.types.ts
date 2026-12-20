@@ -124,6 +124,7 @@ export type FunctionRuntimeMeta = {
    */
   singletonServicesOnly?: boolean
   version?: number
+  incidentPolicy?: import('../incidents/contracts.js').IncidentPolicies
   approvalRequired?: boolean
   approvalDescription?: string
   implementationHash?: string
