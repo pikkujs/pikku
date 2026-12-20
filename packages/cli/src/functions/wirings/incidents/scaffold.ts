@@ -118,7 +118,7 @@ export const ${name} = pikkuFunc<${input},${output}>({
  permissions:{resource:[can${name[0].toUpperCase() + name.slice(1)}]},
  func:async ({incidentHost},data,{session})=>{
  const bound = await incidentHost!.bind(data,session)
- ${read ? '' : 'const command={actor:session.userId!,reason:data.reason,commandId:data.commandId,expectedVersion:data.expectedVersion}'}
+ ${read ? '' : 'const command={principalId:session.userId!,reason:data.reason,commandId:data.commandId,expectedVersion:data.expectedVersion}'}
  return await bound.${call}${output.endsWith('null') ? ' ?? null' : ''}
  }
 })`

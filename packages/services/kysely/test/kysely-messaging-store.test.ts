@@ -39,9 +39,9 @@ test('durable messaging isolates scopes, deduplicates sends and renews authority
       store: new KyselyMessagingStore(db),
       scope,
       now: () => now,
-      authorize: async ({ actor, access }) =>
-        actor === 'admin' ||
-        (allowed && actor === 'system' && access === 'send'),
+      authorize: async ({ principalId, access }) =>
+        principalId === 'admin' ||
+        (allowed && principalId === 'system' && access === 'send'),
     })
     const adapter = (idempotent: boolean) =>
       defineMessagingProvider(
@@ -322,7 +322,7 @@ test('incident handoff is durable and a lost email receipt cannot trigger a dupl
     JSON.stringify(receipts),
     /ops@example|HTTP server error|checkout/
   )
-  assert.equal((await viewer.delivery(pending[0]!))?.actor, 'worker')
+  assert.equal((await viewer.delivery(pending[0]!))?.principalId, 'worker')
   assert.equal(
     (await next.get('admin', pending[0]!))?.targets[0]?.status,
     'ambiguous'

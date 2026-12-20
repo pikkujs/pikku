@@ -94,7 +94,7 @@ test('concurrent reports, delivery replay, isolation and verified recovery', asy
   assert.equal(calls, 2)
   assert.equal(ids[0], ids[1])
   const cmd = {
-    actor: 'operator',
+    principalId: 'operator',
     commandId: 'one',
     reason: 'checking',
     expectedVersion: incident.version,
@@ -147,7 +147,7 @@ test('out-of-order multi-cause burst, escalation, stale delivery suppression and
   const [current] = await service.inbox()
   assert.equal(current.issueIds.length, 2)
   const cmd = {
-    actor: 'owner',
+    principalId: 'owner',
     commandId: 'resolve',
     expectedVersion: current.version,
     reason: 'operator confirmed',
@@ -217,7 +217,7 @@ test('ambiguous writes require manual reconciliation and retain the provider ref
   assert.equal(failed.status, 'failed')
   await assert.rejects(service.retry(failed.id))
   await service.retry(failed.id, {
-    actor: 'ops',
+    principalId: 'ops',
     reason: 'provider confirmed no ticket was created',
   })
   await service.flush()

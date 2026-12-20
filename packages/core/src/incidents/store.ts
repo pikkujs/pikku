@@ -27,7 +27,7 @@ export interface DeliveryReceipt {
   status:
     'delivered' | 'obsolete' | 'ambiguous' | 'replayed' | 'retry' | 'failed'
   reference?: string
-  actor?: string
+  principalId?: string
   reason?: string
 }
 export interface IncidentState {
