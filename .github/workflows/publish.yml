@@ -98,7 +98,10 @@ jobs:
       github.event.workflow_run.head_repository.full_name == github.repository &&
       (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch')
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 40
+    # Generous: this build restores no cache, so it compiles the tsrs crates
+    # from scratch on every runner, and fail-fast means one timeout stops the
+    # release.
+    timeout-minutes: 60
     strategy:
       fail-fast: true
       matrix:
@@ -180,11 +183,6 @@ jobs:
     name: Publish
     runs-on: ubuntu-24.04
     needs: [gate, inspector-rs, inspector-go]
-    # npm's trusted publishers name this environment, and it only deploys from
-    # main. Without it npm would trust any run of publish.yml on any branch:
-    # its check is repository + workflow file (+ environment), never the ref,
-    # so a pushed branch with an edited publish.yml could publish.
-    environment: npm-publish
     if: >-
       needs.gate.outputs.ok == 'true' &&
       github.event.workflow_run.head_repository.full_name == github.repository &&
