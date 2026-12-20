@@ -15,6 +15,8 @@
 //   node scripts/npm-trust-publishers.mjs --dry-run   # print the plan
 //   node scripts/npm-trust-publishers.mjs             # apply it
 //   node scripts/npm-trust-publishers.mjs --list      # show current state
+//   node scripts/npm-trust-publishers.mjs --reset --only=@pikku/vite,...
+//                                                     # recreate expired entries
 //
 // Every mode reads the current configuration from the registry first, so even
 // `--dry-run` needs to be logged in.
@@ -53,6 +55,14 @@ const argv = process.argv.slice(2)
 const args = new Set(argv)
 const dryRun = args.has('--dry-run')
 const list = args.has('--list')
+// `--reset` revokes this repo's publish.yml entry and creates it again. npm
+// expires a trusted publisher that goes unused: the entry still shows in
+// `npm trust list`, so the normal run reads it as correct and skips it, but
+// the registry refuses the token exchange and `npm publish` dies on ENEEDAUTH.
+// The npm website marks such an entry "Expired"; the CLI does not. It hit
+// exactly the packages that had only ever been published by hand (react-email,
+// guard, vite, addon-altcha), whose entries had never been used.
+const reset = args.has('--reset')
 const otp = argv.find((a) => a.startsWith('--otp='))?.slice('--otp='.length)
 // Through the environment rather than the command line. Each `npm trust`
 // subcommand declares the flags it accepts and `otp` is not among them, so
@@ -229,39 +239,42 @@ for (const name of names) {
   const stale = existing.filter(obsolete)
   const alreadyCorrect = existing.some(wanted)
 
-  if (alreadyCorrect && stale.length === 0) {
+  if (!reset && alreadyCorrect && stale.length === 0) {
     console.log(`${name}: already ${REPO}/${WORKFLOW}`)
     continue
   }
 
-  // Add first, revoke second. The two calls are separate requests inside a 2FA
-  // window that can expire between them, and of the two orders only this one
-  // fails safe: the package is briefly trusted by both workflows, rather than
-  // briefly trusted by none.
-  const plan = [
-    ...(alreadyCorrect
-      ? []
-      : [
-          [
-            'trust',
-            'github',
-            name,
-            '--file',
-            WORKFLOW,
-            '--repo',
-            REPO,
-            '--allow-publish',
-            '--yes',
-          ],
-        ]),
-    ...stale.map((config) => [
-      'trust',
-      'revoke',
-      name,
-      '--id',
-      String(config.id),
-    ]),
+  const add = [
+    'trust',
+    'github',
+    name,
+    '--file',
+    WORKFLOW,
+    '--repo',
+    REPO,
+    '--allow-publish',
+    '--yes',
   ]
+  const revoke = (config) => [
+    'trust',
+    'revoke',
+    name,
+    '--id',
+    String(config.id),
+  ]
+
+  // Normally add first, revoke second. The two calls are separate requests
+  // inside a 2FA window that can expire between them, and of the two orders
+  // only this one fails safe: the package is briefly trusted by both
+  // workflows, rather than briefly trusted by none.
+  //
+  // A reset has to revoke first: the new entry is identical to the old one,
+  // and npm refuses to add a duplicate. If the window closes in between, the
+  // package has no entry at all; `--from` re-reads it, finds nothing to
+  // revoke and adds it.
+  const plan = reset
+    ? [...existing.filter(wanted).map(revoke), add, ...stale.map(revoke)]
+    : [...(alreadyCorrect ? [] : [add]), ...stale.map(revoke)]
 
   if (dryRun) {
     for (const step of plan) console.log(`npm ${step.join(' ')}`)
@@ -283,7 +296,7 @@ if (resumeAt) {
   console.error(`\nStopped at ${resumeAt} — the one-time password expired.`)
   console.error(
     'Re-run with a fresh code, from where this one stopped:\n' +
-      `  node scripts/npm-trust-publishers.mjs --from=${resumeAt} --otp=<code>\n` +
+      `  node scripts/npm-trust-publishers.mjs${reset ? ' --reset' : ''}${only ? ` --only=${only.join(',')}` : ''} --from=${resumeAt} --otp=<code>\n` +
       '\nInspect or clear a single package by hand with:\n' +
       '  npm trust list <pkg>\n' +
       '  npm trust revoke <pkg> --id <trust-id>'
