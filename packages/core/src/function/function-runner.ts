@@ -809,11 +809,22 @@ export const runPikkuFunc = async <In = any, Out = any>(
       if (openSpan) recordFunctionSpanIdentity(openSpan)
       const functionStartedAt = performance.now()
       try {
-        return await (bodyOverrides.get(wire) ?? funcConfig.func)(
+        const result = await (bodyOverrides.get(wire) ?? funcConfig.func)(
           withoutSecrets(services, 'a pikku function'),
           actualData,
           invocationWire
         )
+        // HTTP middleware records the outcome as next() unwinds, before the
+        // HTTP runner copies the web response headers and body.
+        if (
+          wireType === 'http' &&
+          !wire.channel &&
+          typeof Response !== 'undefined' &&
+          result instanceof Response
+        ) {
+          wire.http?.response?.status(result.status)
+        }
+        return result
       } finally {
         functionDurationMs = Math.round(performance.now() - functionStartedAt)
       }

@@ -146,7 +146,7 @@ export async function applyWebResponse(
   res: PikkuHTTPResponse,
   webResponse: Response
 ): Promise<void> {
-  res.status(webResponse.status)
+  if (res.statusCode !== webResponse.status) res.status(webResponse.status)
 
   const setCookieValues = collectSetCookieHeaders(webResponse)
 
