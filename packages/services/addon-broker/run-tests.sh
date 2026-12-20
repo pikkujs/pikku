@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
 set -e
-bun run build
+tsc -p tsconfig.json
+node scripts/bundle.mjs
 exec bun test ./test "$@"
