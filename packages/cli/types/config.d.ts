@@ -1128,8 +1128,8 @@ export type PikkuCLIInput = {
      * calls, and any `node:timers` or `timers/promises` import) in app source
      * as PKU731. A serverless function stops after
      * the event that woke it, so a timer never fires or keeps state alive
-     * across requests. Tests, `.tsx`, frontends, `start.ts`/`server.ts`,
-     * `bin/` and `scripts/` are not checked. Defaults to 'error'; set 'off' for
+     * across requests. It reads the files the inspector reads (`ignoreFiles`
+     * applies); tests and `.tsx` are skipped. Defaults to 'error'; set 'off' for
      * a Node-only app. Evaluated by `pikku validate`, not by codegen.
      */
     timers?: 'off' | 'warn' | 'error'

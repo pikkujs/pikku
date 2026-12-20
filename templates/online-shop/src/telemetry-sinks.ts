@@ -73,8 +73,9 @@ export const registerRunStitcher = (otlpSinks: OtlpSinkRegistry) => {
     flush: async () => {},
     close: async () => {},
   })
-  // No timer: a Worker stops after the event that woke it, so settle, expire and refresh health when a client asks.
-  stitcher.sweep(now())
+  // Settle, expire and refresh health on a timer.
+  // pikku-allow-timer: Node-side telemetry host; a serverless function would sweep when its snapshot is served instead
+  setInterval(() => stitcher.sweep(now()), 1_000).unref()
   // A client fetches this, then applies the events whose seq is greater.
   const current = stitcher.snapshot(now())
   // @snippet end stitchRuns

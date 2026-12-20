@@ -1,7 +1,9 @@
 import { readFile } from 'node:fs/promises'
-import { join, relative, resolve, sep } from 'node:path'
+import { join, relative, sep } from 'node:path'
 import { ErrorCode } from '@pikku/inspector'
-import { collectAppSources } from './app-sources.js'
+import { isGenerated } from './app-sources.js'
+import { findSourceFiles } from '../../utils/find-source-files.js'
+import { projectSourceDirs } from '../../utils/project-packages.js'
 import { lintConfigFor, type PikkuConfigFile } from './core-import-checks.js'
 import { readJsonSafe } from './shared-checks.js'
 import type {
@@ -9,8 +11,11 @@ import type {
   ValidateSeverity,
 } from './virtual-user-checks.js'
 
-/** A comment on the call's line, or the line above, that keeps one awaited in-request delay. */
-export const ALLOW_MARKER = 'pikku-allow-timer'
+/**
+ * A comment on the call's line, or the line above, that keeps one awaited
+ * in-request delay. It must say why: `pikku-allow-timer: <reason>`.
+ */
+export const ALLOW_MARKER = /pikku-allow-timer:\s*\S/
 
 const TIMER_NAMES = new Set(['setTimeout', 'setInterval'])
 const TIMER_MODULES = new Set([
@@ -30,14 +35,10 @@ const DECLARING_KEYWORDS = new Set([
   'type',
 ])
 
-/**
- * Where a Node-only entrypoint lives. A Worker never loads these, and they are
- * the files the `process.env` and `fs` policy rules already exempt.
- */
-const NODE_ONLY_FILE = /(^|\/)(start|server)\.[cm]?ts$/
-const NODE_ONLY_DIRECTORY = new Set(['bin', 'scripts', 'artifacts'])
-const TEST_DIRECTORY = new Set(['test', 'tests', '__tests__', 'e2e'])
+const TEST_DIRECTORY = new Set(['test', 'tests', '__tests__'])
 const TEST_FILE = /\.(test|spec|e2e)\.[cm]?tsx?$/
+
+type Comment = { line: number; text: string }
 
 type Token =
   | { kind: 'word'; text: string; line: number }
@@ -88,8 +89,11 @@ const REGEX_AFTER_WORD = new Set([
  * enough to tell a call from a mention in a comment, a string or a template.
  * A template's `${ }` holes are lexed as code.
  */
-export const tokenize = (source: string): Token[] => {
+export const tokenize = (
+  source: string
+): { tokens: Token[]; comments: Comment[] } => {
   const tokens: Token[] = []
+  const comments: Comment[] = []
   let i = 0
   let line = 1
   // Template literals nest through `${ }`; each entry is the brace depth that closes the hole.
@@ -130,8 +134,11 @@ export const tokenize = (source: string): Token[] => {
     } else if (/\s/.test(c)) {
       i++
     } else if (c === '/' && next === '/') {
+      const start = i
       while (i < source.length && source[i] !== '\n') i++
+      comments.push({ line, text: source.slice(start, i) })
     } else if (c === '/' && next === '*') {
+      const start = i
       i += 2
       while (
         i < source.length &&
@@ -141,6 +148,7 @@ export const tokenize = (source: string): Token[] => {
         i++
       }
       i += 2
+      comments.push({ line, text: source.slice(start, i) })
     } else if (c === '"' || c === "'") {
       const start = line
       let text = ''
@@ -212,7 +220,61 @@ export const tokenize = (source: string): Token[] => {
       }
     }
   }
-  return tokens
+  return { tokens, comments }
+}
+
+const MEMBER_MODIFIERS = new Set([
+  'static',
+  'private',
+  'public',
+  'protected',
+  'abstract',
+  'async',
+  'get',
+  'set',
+  'readonly',
+  'declare',
+  'override',
+])
+
+const matchingParen = (tokens: Token[], open: number): number => {
+  let depth = 0
+  for (let i = open; i < tokens.length; i++) {
+    const t = tokens[i]!
+    if (t.kind !== 'punct') continue
+    if (t.text === '(') depth++
+    else if (t.text === ')' && --depth === 0) return i
+  }
+  return -1
+}
+
+/**
+ * `setTimeout(...)` written as a member of a class, object literal or
+ * interface rather than called: a modifier before it, or a member position
+ * (after `{`, `;`, `,` or `}`) with a body or a return type after the
+ * parameter list.
+ */
+const isMethodDeclaration = (tokens: Token[], index: number): boolean => {
+  const prev = tokens[index - 1]
+  if (prev?.kind === 'word' && MEMBER_MODIFIERS.has(prev.text)) return true
+  if (prev?.kind !== 'punct' || !['{', ';', ',', '}'].includes(prev.text))
+    return false
+  const open = tokens[index + 1]
+  if (open?.text !== '(') return false
+  const close = matchingParen(tokens, index + 1)
+  const after = tokens[close + 1]
+  return after?.kind === 'punct' && (after.text === '{' || after.text === ':')
+}
+
+/** `import type { … } from '…'`, which loads nothing at run time. */
+const isTypeOnly = (tokens: Token[], from: number): boolean => {
+  for (let i = from - 1; i >= 0 && from - i < 200; i--) {
+    const t = tokens[i]!
+    if (t.kind === 'word' && (t.text === 'import' || t.text === 'export'))
+      return tokens[i + 1]?.text === 'type' && tokens[i + 2]?.text !== 'from'
+    if (t.kind === 'punct' && t.text === ';') return false
+  }
+  return false
 }
 
 export type TimerUse = { line: number; what: string }
@@ -220,11 +282,12 @@ export type TimerUse = { line: number; what: string }
 /** Every `setTimeout` / `setInterval` call and `node:timers` import in `source`. */
 export const findTimerUses = (source: string): TimerUse[] => {
   if (!/setTimeout|setInterval|timers/.test(source)) return []
-  const tokens = tokenize(source)
-  const lines = source.split('\n')
+  const { tokens, comments } = tokenize(source)
+  const allowedLines = new Set(
+    comments.filter((c) => ALLOW_MARKER.test(c.text)).map((c) => c.line)
+  )
   const allowed = (line: number) =>
-    lines[line - 1]?.includes(ALLOW_MARKER) ||
-    lines[line - 2]?.includes(ALLOW_MARKER)
+    allowedLines.has(line) || allowedLines.has(line - 1)
   const uses: TimerUse[] = []
   for (const [index, token] of tokens.entries()) {
     const prev = tokens[index - 1]
@@ -232,7 +295,10 @@ export const findTimerUses = (source: string): TimerUse[] => {
     const after = tokens[index + 1]
 
     if (token.kind === 'string' && TIMER_MODULES.has(token.text)) {
-      const fromImport = prev?.kind === 'word' && prev.text === 'from'
+      const fromImport =
+        prev?.kind === 'word' &&
+        prev.text === 'from' &&
+        !isTypeOnly(tokens, index)
       const sideEffect = prev?.kind === 'word' && prev.text === 'import'
       const call =
         prev?.kind === 'punct' &&
@@ -248,9 +314,9 @@ export const findTimerUses = (source: string): TimerUse[] => {
     if (prev?.kind === 'word' && DECLARING_KEYWORDS.has(prev.text)) continue
     if (allowed(token.line)) continue
     const called =
-      after?.kind === 'punct' &&
-      (after.text === '(' || after.text === '<' || after.text === '?.')
+      after?.kind === 'punct' && (after.text === '(' || after.text === '?.')
     if (!called) continue
+    if (isMethodDeclaration(tokens, index)) continue
 
     const qualified =
       prev?.kind === 'punct' && (prev.text === '.' || prev.text === '?.')
@@ -265,49 +331,33 @@ export const findTimerUses = (source: string): TimerUse[] => {
   return uses
 }
 
-type Severity = ValidateSeverity | 'off'
+type Severity = Extract<ValidateSeverity, 'warn' | 'error'> | 'off'
 
 const severityFor = (config: PikkuConfigFile | null): Severity => {
   const configured = (config?.lint as { timers?: unknown } | undefined)?.timers
-  return configured === 'off' ||
-    configured === 'error' ||
-    configured === 'warn' ||
-    configured === 'info'
+  return configured === 'off' || configured === 'error' || configured === 'warn'
     ? configured
     : 'error'
 }
 
-const isOutOfScope = (
-  dir: string,
-  file: string,
-  frontendDirs: string[]
-): boolean => {
-  if (file.endsWith('.tsx') || TEST_FILE.test(file)) return true
-  const rel = relative(dir, file).split(sep)
-  if (NODE_ONLY_FILE.test(rel.join('/'))) return true
-  const directories = rel.slice(0, -1)
-  if (
-    directories.some((d) => TEST_DIRECTORY.has(d) || NODE_ONLY_DIRECTORY.has(d))
-  )
-    return true
-  return frontendDirs.some((f) => file === f || file.startsWith(f + sep))
-}
+/** What the inspector reads when the config names no `ignoreFiles`. */
+const DEFAULT_IGNORE = [
+  '**/*.test.ts',
+  '**/*.spec.ts',
+  '**/node_modules/**',
+  '**/dist/**',
+]
 
-const frontendDirectories = (
-  rootDir: string,
-  config: PikkuConfigFile | null
-): string[] => {
-  const frontends = config?.frontends
-  if (!frontends || typeof frontends !== 'object') return []
-  return Object.values(frontends as Record<string, unknown>).flatMap((f) =>
-    typeof (f as { cwd?: unknown })?.cwd === 'string'
-      ? [resolve(rootDir, (f as { cwd: string }).cwd)]
-      : []
-  )
+const isTestSource = (dir: string, file: string): boolean => {
+  if (TEST_FILE.test(file)) return true
+  return relative(dir, file)
+    .split(sep)
+    .slice(0, -1)
+    .some((d) => TEST_DIRECTORY.has(d))
 }
 
 /**
- * `setTimeout` and `setInterval` do not belong in code a Worker runs.
+ * `setTimeout` and `setInterval` do not belong in code a serverless function runs.
  *
  * A serverless function stops after the event that
  * woke it: a timer outlives the invocation and never fires, or holds state in
@@ -324,14 +374,20 @@ export const runTimerChecks = async (
   const lintConfig = await lintConfigFor(dir, own)
   const severity = severityFor(lintConfig.config)
   if (severity === 'off') return []
-  const frontendDirs = frontendDirectories(
-    lintConfig.file.slice(0, -'pikku.config.json'.length),
-    lintConfig.config
-  )
+  const ignoreFiles = Array.isArray(lintConfig.config?.ignoreFiles)
+    ? (lintConfig.config.ignoreFiles as string[])
+    : DEFAULT_IGNORE
 
   const findings: ValidateFinding[] = []
-  for (const file of await collectAppSources(dir)) {
-    if (isOutOfScope(dir, file, frontendDirs)) continue
+  // The files the inspector reads, so what is bundled is what is checked.
+  const files = await findSourceFiles(
+    dir,
+    projectSourceDirs(dir),
+    ignoreFiles,
+    '**/*.{ts,mts,cts}'
+  )
+  for (const file of new Set(files)) {
+    if (isGenerated(file) || isTestSource(dir, file)) continue
     for (const use of findTimerUses(await readFile(file, 'utf8'))) {
       findings.push({
         id: 'worker-timers',
@@ -339,7 +395,7 @@ export const runTimerChecks = async (
         severity,
         message: `${relative(dir, file)}:${use.line} uses ${use.what} — a serverless function stops after the event that woke it, so a timer outlives the invocation and never fires, or keeps state alive across requests`,
         path: `${file}:${use.line}`,
-        fixHint: `Use a queue (delayed job) or a workflow sleep for a delay, and a scheduled task for an interval. For a short delay inside one request, await a Promise-based helper only where the docs say that is acceptable. A delay awaited inside one request may carry a '// pikku-allow-timer: <reason>' comment. A Node-only app can set "lint": { "timers": "off" } in ${relative(dir, lintConfig.file)}. See https://pikku.dev/docs/pikku-cli/errors/pku731`,
+        fixHint: `Use a queue (delayed job) or a workflow sleep for a delay, and a scheduled task for an interval. For a short delay inside one request, await a Promise-based helper only where the docs say that is acceptable. A delay awaited inside one request may carry a '// pikku-allow-timer: <reason>' comment (the reason is required). A Node-only app can set "lint": { "timers": "off" } in ${relative(dir, lintConfig.file)}. See https://pikku.dev/docs/pikku-cli/errors/pku731`,
       })
     }
   }

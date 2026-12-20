@@ -9,17 +9,17 @@ Build-time only — it never runs inside the Worker. The runtime counterpart is
 
 ## What runs on Cloudflare Workers
 
-| Wiring                                         | Cloudflare Workers               |
-| ---------------------------------------------- | -------------------------------- |
-| HTTP and RPC                                   | ✅                               |
-| Channels (WebSocket, through a Durable Object) | ✅                               |
-| MCP                                            | ✅                               |
-| Agents                                         | ✅                               |
-| Queues                                         | ✅ (Cloudflare Queues consumers) |
-| Scheduled tasks                                | ✅ (Cron Triggers)               |
-| Workflows                                      | ✅ (Durable Object per run)      |
-| Webhook triggers (`wireTriggerWebhookSource`)  | ✅ (an HTTP route)               |
-| `wireTriggerSource`                            | ❌ not supported                 |
+| Wiring                                         | Cloudflare Workers                        |
+| ---------------------------------------------- | ----------------------------------------- |
+| HTTP and RPC                                   | ✅                                        |
+| Channels (WebSocket, through a Durable Object) | ✅                                        |
+| MCP                                            | ✅ (known deploy bug, pikkujs/pikku#2806) |
+| Agents                                         | ✅                                        |
+| Queues                                         | ✅ (Cloudflare Queues consumers)          |
+| Scheduled tasks                                | ✅ (Cron Triggers)                        |
+| Workflows                                      | ✅ (Durable Object per run)               |
+| Webhook triggers (`wireTriggerWebhookSource`)  | ✅ (an HTTP route)                        |
+| `wireTriggerSource`                            | ❌ not supported                          |
 
 Like any serverless target without a long-running trigger worker, Cloudflare cannot run a `wireTriggerSource`: it is a long-lived subscription that a trigger worker process
 runs. The Cloudflare deployer has no trigger-worker unit, and its post-deploy

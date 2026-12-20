@@ -15,7 +15,7 @@ describe('unsupportedTriggerSourcesWarning', () => {
     )
     assert.match(
       warning ?? '',
-      /wireTriggerSource does not run on serverless targets/
+      /wireTriggerSource does not run on cloudflare, which has no long-running trigger worker/
     )
     assert.match(warning ?? '', /'orders'/)
     assert.match(warning ?? '', /wireTriggerWebhookSource/)
@@ -57,6 +57,21 @@ describe('unsupportedTriggerSourcesWarning', () => {
       ),
       undefined
     )
+  })
+
+  test('every provider without a trigger worker is warned, not only cloudflare', () => {
+    for (const name of ['serverless', 'azure', 'cloudflare']) {
+      assert.match(
+        unsupportedTriggerSourcesWarning(
+          { name },
+          {
+            meta: { orders: consumer },
+            sourceMeta: { orders: { name: 'orders', pikkuFuncId: 'f' } },
+          }
+        ) ?? '',
+        new RegExp(`does not run on ${name}`)
+      )
+    }
   })
 
   test('a provider with a trigger worker has nothing to warn about', () => {
