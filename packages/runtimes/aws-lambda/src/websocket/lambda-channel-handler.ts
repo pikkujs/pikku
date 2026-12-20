@@ -5,7 +5,7 @@ import type {
   PikkuChannelHandlerFactory,
 } from '@pikku/core/channel'
 import { PikkuAbstractChannelHandler } from '@pikku/core/channel'
-import { sendMessage } from './utils.js'
+import { sendMessage } from './send-message.js'
 import type { ApiGatewayManagementApiClient } from '@aws-sdk/client-apigatewaymanagementapi'
 import type { Logger } from '@pikku/core/services'
 

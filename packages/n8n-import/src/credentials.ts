@@ -12,23 +12,12 @@
  * pointer — so we can provision the instance + its credential NAME automatically
  * and the user fills the secret in once, out of band.
  */
-import type { ParsedWorkflow, N8nCredentialRef } from './types.js'
+import type { ParsedWorkflow } from './types.js'
 import { toCamelCase, toKebabCase } from './naming.js'
+import { credentialNameForRef } from './credential-name.js'
 import { httpToolSpec } from './http-tool.js'
 
-/**
- * Stable secret/credential name for an n8n credential pointer. A named ref wins
- * (kebabed) — consistent with the `instanceName` `deriveCredentialInstances`
- * derives — otherwise fall back to a per-node name so distinct nodes don't
- * collide onto one generic key.
- */
-export function credentialNameForRef(
-  ref: N8nCredentialRef | undefined,
-  fallback: string
-): string {
-  if (ref?.name) return toKebabCase(ref.name)
-  return toKebabCase(fallback)
-}
+export { credentialNameForRef }
 
 export interface CredentialInstance {
   /** Addon instance name — the `wireAddon` name / RPC namespace. */

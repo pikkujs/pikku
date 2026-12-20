@@ -12,7 +12,7 @@
  * contract as `mapModel`).
  */
 import type { HttpAuthDescriptor, N8nCredentialRef } from './types.js'
-import { credentialNameForRef } from './credentials.js'
+import { credentialNameForRef } from './credential-name.js'
 
 /** The node fields an auth recipe reads — satisfied by both N8nNode and ParsedNode. */
 export interface AuthNode {
