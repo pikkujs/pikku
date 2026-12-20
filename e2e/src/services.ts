@@ -366,7 +366,7 @@ export const createSingletonServices = pikkuServices(
       config,
       variables,
       secrets,
-      messaging: {email},
+      messaging: { email },
       kysely,
       scopeDb,
       scopeService,

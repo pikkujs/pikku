@@ -32,7 +32,11 @@ Use a disclosure-safe summary in `error`. Avoid raw exceptions, logs, personal d
 ## Configure a scope
 
 ```ts
-import { createMessaging, createEmailProvider, MessageRouter } from '@pikku/core/messaging'
+import {
+  createMessaging,
+  createEmailProvider,
+  MessageRouter,
+} from '@pikku/core/messaging'
 import { KyselyMessagingStore } from '@pikku/kysely'
 
 const router = new MessageRouter({
@@ -46,16 +50,25 @@ const messaging = createMessaging({
 }).add('email', createEmailProvider(emailService))
 
 const catalog = messaging.catalog()
-await router.configure(catalog, adminId, {
-  connections: [{ id: 'mail', provider: 'email', credentialId: 'default' }],
-  destinations: [{ id: 'ops', connection: 'mail', target: 'ops@example.org' }],
-  routes: [{
-    id: 'urgent',
-    message: 'incidentDeclared',
-    when: { field: 'severity', equals: 'critical' },
-    destinations: ['ops'],
-  }],
-}, 0)
+await router.configure(
+  catalog,
+  adminId,
+  {
+    connections: [{ id: 'mail', provider: 'email', credentialId: 'default' }],
+    destinations: [
+      { id: 'ops', connection: 'mail', target: 'ops@example.org' },
+    ],
+    routes: [
+      {
+        id: 'urgent',
+        message: 'incidentDeclared',
+        when: { field: 'severity', equals: 'critical' },
+        destinations: ['ops'],
+      },
+    ],
+  },
+  0
+)
 ```
 
 Apply `messagingSchema` before using the SQL store. Use an opaque, stable partition ID unique to the organization, project, stage and tenant. Select it from authenticated host context. Authorize the principal, operation, message, destination and credential binding. Keep a worker's sender private to trusted code. Use a user-bound sender for user actions. Direct provider access is privileged. It bypasses managed routing and should never be offered as a general-purpose agent tool.
@@ -65,12 +78,16 @@ The first configuration uses revision zero. Later edits must pass the revision f
 ## Send and dispatch
 
 ```ts
-const { deliveryId } = await messaging.send(incidentDeclared, {
-  subject: 'checkout',
-  severity: 'critical',
-  error: 'HTTP server error',
-  url: 'https://example.org/incidents/123',
-}, { idempotencyKey: eventId })
+const { deliveryId } = await messaging.send(
+  incidentDeclared,
+  {
+    subject: 'checkout',
+    severity: 'critical',
+    error: 'HTTP server error',
+    url: 'https://example.org/incidents/123',
+  },
+  { idempotencyKey: eventId }
+)
 
 for (const id of await router.due()) {
   await router.dispatch(catalog, id)
@@ -93,18 +110,18 @@ import { createMessagingHost } from '@pikku/core/messaging'
 
 const messagingHost = createMessagingHost({
   catalog: messaging.catalog(),
-  resolve: session => resolveAuthorizedRouter(session),
+  resolve: (session) => resolveAuthorizedRouter(session),
   partitions: () => listWorkerRouters(),
 })
 ```
 
 The resolver must check current membership and return one router for the authenticated session or undefined. The worker enumerates trusted partitions independently of requests. The scheduler calls `flush()` once per minute. For urgent delivery also invoke it from a worker on enqueue. Keep the scheduler for recovery. Each pass attempts up to 100 recipients per partition, rotating through due deliveries and processing up to eight jobs concurrently.
 
-| System role | Scopes | Functions |
-| --- | --- | --- |
-| pikkuMessagingViewer | messaging:read | listMessages, listMessagingProviders, listMessageDeliveries, getMessageDelivery |
-| pikkuMessagingSender | messaging:send | sendMessage |
-| pikkuMessagingAdmin | messaging:read, messaging:configure, messaging:retry | Viewer operations, getMessagingConfiguration, configureMessaging, retryMessageDelivery |
+| System role          | Scopes                                               | Functions                                                                              |
+| -------------------- | ---------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| pikkuMessagingViewer | messaging:read                                       | listMessages, listMessagingProviders, listMessageDeliveries, getMessageDelivery        |
+| pikkuMessagingSender | messaging:send                                       | sendMessage                                                                            |
+| pikkuMessagingAdmin  | messaging:read, messaging:configure, messaging:retry | Viewer operations, getMessagingConfiguration, configureMessaging, retryMessageDelivery |
 
 Only viewer operations are offered as MCP tools. Delivery status includes principal IDs, destination IDs, provider references and attempt history. Keep IDs opaque and omit sensitive information from references. Configuration includes addresses and credential references. Sending requires a message ID, data and an idempotency key. A destination override requires a separate target grant in the router. Administration alone never confers send privileges. The application must enforce current permissions in the router for coarse operations and the specific resources requested, including at dispatch.
 
