@@ -90,6 +90,18 @@ func (s *Context) addServiceAccounts(node *ast.Node) {
 		var o jsObject
 		o.set("name", name)
 		o.set("roles", names)
+		for _, field := range []string{"apiKeys", "oauth"} {
+			if p := literalNamedProperty(body, field); p != nil {
+				switch tsutil.UnwrapAs(p.Initializer()).Kind {
+				case ast.KindTrueKeyword:
+					o.set(field, true)
+				case ast.KindFalseKeyword:
+					o.set(field, false)
+				default:
+					s.Log.Critical(diag.InvalidValue, "Service account '"+name+"' requires a literal boolean for "+field+".")
+				}
+			}
+		}
 		o.set("sourceFile", ast.GetSourceFileOfNode(node).FileName())
 		s.State.ServiceAccounts = append(s.State.ServiceAccounts, o.raw())
 	}

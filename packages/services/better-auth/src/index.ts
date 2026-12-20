@@ -190,6 +190,7 @@ export {
   setAuthOrganizationMemberRole,
 } from './admin-organizations.js'
 export {
+  bindAuthOAuthServiceAccount,
   revokeAuthOAuthClientTokens,
   rotateAuthOAuthClientSecret,
   setAuthOAuthClientDisabled,

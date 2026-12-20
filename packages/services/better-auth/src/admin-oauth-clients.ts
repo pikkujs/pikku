@@ -1,3 +1,5 @@
+import type { ScopeService } from '@pikku/core/services'
+import { resolveServiceAccount } from './service-account.js'
 import { symmetricEncrypt } from 'better-auth/crypto'
 import {
   BadRequestError,
@@ -161,6 +163,60 @@ export const setAuthOAuthClientDisabled = async (
     model: 'oauthClient',
     where: [{ field: 'clientId', value: clientId }],
     update: { disabled, updatedAt: new Date() },
+  })
+}
+
+export async function bindAuthOAuthServiceAccount(
+  auth: AuthGetter,
+  scopeService: ScopeService | undefined,
+  {
+    clientId,
+    serviceAccount,
+  }: { clientId: string; serviceAccount: string | null }
+) {
+  const { ctx, instance } = await context(auth)
+  if (!ctx.tables?.serviceAccountClient)
+    throw new BadRequestError('Enable service accounts before binding clients')
+  const where = [{ field: 'clientId', value: clientId }]
+  if (serviceAccount === null) {
+    await ctx.adapter.delete({ model: 'serviceAccountClient', where })
+    return
+  }
+  const client = await findClient(ctx, clientId)
+  if (
+    client.disabled ||
+    client.tokenEndpointAuthMethod === 'none' ||
+    !client.grantTypes?.includes('client_credentials') ||
+    !client.clientCredentialsScopes?.length
+  )
+    throw new BadRequestError(
+      'Select an active confidential client with client credentials scopes'
+    )
+  const account = await resolveServiceAccount(
+    instance,
+    serviceAccount,
+    scopeService
+  )
+  if (!account.oauth || !account.roles.length)
+    throw new BadRequestError('OAuth access is disabled for this account')
+  const prior = await ctx.adapter.findOne({
+    model: 'serviceAccountClient',
+    where,
+  })
+  if (prior?.userId === account.userId && prior.clientRecordId === client.id)
+    return
+  if (prior)
+    throw new BadRequestError(
+      'Remove the current binding before assigning another service account'
+    )
+  await ctx.adapter.create({
+    model: 'serviceAccountClient',
+    data: {
+      clientId,
+      clientRecordId: client.id,
+      userId: account.userId,
+      boundAt: new Date(),
+    },
   })
 }
 

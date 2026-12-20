@@ -1,3 +1,5 @@
+import { intersectScopes } from '@pikku/core/scope'
+import { credentialAccount } from './service-account.js'
 import { pikkuMiddleware } from '@pikku/core/middleware'
 import type { CoreServices, CoreUserSession } from '@pikku/core/types'
 import type {
@@ -128,6 +130,65 @@ export const betterAuthOAuthAccessToken = (
         return next()
       }
 
+      if (payload.client_id === payload.sub && !payload.sid && services.auth) {
+        const auth = await services.auth()
+        const ctx = await auth.$context
+        if (ctx?.tables?.serviceAccountClient) {
+          if (
+            payload.iss !== ctx.baseURL ||
+            typeof payload.iat !== 'number' ||
+            !ctx.tables.oauthClient
+          )
+            return next()
+          const where = [{ field: 'clientId', value: payload.sub }]
+          const binding = await ctx.adapter.findOne({
+            model: 'serviceAccountClient',
+            where,
+          })
+          if (
+            !binding ||
+            !(payload.iat * 1000 >= new Date(binding.boundAt).getTime())
+          )
+            return next()
+          const client = await ctx.adapter.findOne({
+            model: 'oauthClient',
+            where,
+          })
+          if (
+            !client ||
+            client.id !== binding.clientRecordId ||
+            client.disabled ||
+            client.tokenEndpointAuthMethod === 'none' ||
+            !client.grantTypes?.includes('client_credentials') ||
+            !Array.isArray(client.clientCredentialsScopes)
+          )
+            return next()
+          const account = await credentialAccount(
+            auth,
+            services.scopeService,
+            binding.userId
+          )
+          if (!account?.oauth) return next()
+          const cap = intersectScopes(
+            [...granted],
+            client.clientCredentialsScopes
+          )
+          const scopes = intersectScopes(account.scopes, cap)
+          const mapped = mapToken
+            ? await mapToken(payload, services)
+            : undefined
+          if (mapToken && mapped?.userId !== account.userId) return next()
+          await setInitialSession({
+            ...(mapped?.readonly ? { readonly: true } : {}),
+            userId: account.userId,
+            serviceAccount: account.name,
+            scopes: mapped?.scopes
+              ? intersectScopes(scopes, mapped.scopes)
+              : scopes,
+          })
+          return next()
+        }
+      }
       if (mapToken) {
         const mapped = await mapToken(payload, services)
         if (mapped) {

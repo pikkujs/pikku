@@ -5,6 +5,9 @@ import {
   NotFoundError,
   NotImplementedError,
 } from '@pikku/core/errors'
+import { hasScopes } from '@pikku/core/scope'
+import { resolveServiceAccount } from './service-account.js'
+import type { ScopeService } from '@pikku/core/services'
 import { symmetricDecrypt } from 'better-auth/crypto'
 import { callAuthApi } from './auth-errors.js'
 import type { BetterAuthInstance } from './define-auth.js'
@@ -423,21 +426,43 @@ export const createAuthUserApiKey = async (
     userId,
     name,
     expiresInDays,
-  }: { userId: string; name: string; expiresInDays?: number }
+    scopes,
+  }: {
+    userId: string
+    name: string
+    expiresInDays?: number
+    scopes?: string[]
+  },
+  scopeService?: ScopeService
 ): Promise<{ id: string; key: string; start?: string }> => {
   const ctx = await context(auth)
   requirePlugin(ctx, 'api-key', 'API keys')
   const keyHolder = await ctx.internalAdapter.findUserById(userId)
   if (!keyHolder) throw new NotFoundError('User not found')
-  if (keyHolder.serviceAccountName != null) {
-    throw new BadRequestError('This service account has no API key grant')
-  }
   const instance = await auth!()
+  let permissions: { pikku: string[] } | undefined
+  if (keyHolder.serviceAccountName != null) {
+    const account = await resolveServiceAccount(
+      instance,
+      keyHolder.serviceAccountName,
+      scopeService
+    )
+    if (!account.apiKeys || !account.roles.length || account.userId !== userId)
+      throw new BadRequestError('This service account has no API key grant')
+    const requested = scopes ?? account.scopes
+    if (!requested.every((scope) => hasScopes([scope], account.scopes)))
+      throw new BadRequestError(
+        'Key scopes exceed the current service account grants'
+      )
+    permissions = { pikku: requested }
+  } else if (scopes !== undefined)
+    throw new BadRequestError('Scoped keys require a declared service account')
   const created: any = await callAuthApi(() =>
     (instance.api as any).createApiKey({
       body: {
         userId,
         name,
+        ...(permissions ? { permissions } : {}),
         ...(expiresInDays
           ? { expiresIn: Math.round(expiresInDays * 86400) }
           : {}),

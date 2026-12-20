@@ -76,7 +76,13 @@ export const pikkuBetterAuth = <
       )
     ) {
       Object.defineProperty(instance, 'resolveServiceAccount', {
-        value: (name: string) => resolveServiceAccount(instance, name),
+        value: (name: string, compiledRoles?: readonly string[]) =>
+          resolveServiceAccount(
+            instance,
+            name,
+            services.scopeService,
+            compiledRoles
+          ),
       })
     }
     return instance

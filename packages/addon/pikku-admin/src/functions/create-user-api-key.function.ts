@@ -17,14 +17,14 @@ export const createUserApiKey = pikkuFunc({
   output: CreateUserApiKeyOutput,
   func: async (
     { auth, scopeService },
-    { userId, name, expiresInDays },
+    { userId, name, expiresInDays, scopes: keyScopes },
     { session }
   ) => {
     if (userId !== session?.userId) {
       const ctx = auth ? await (await auth()).$context : undefined
       const owner = await ctx?.internalAdapter.findUserById(userId)
       let harmless = false
-      if (owner?.machineUser === true) {
+      if (owner?.machineUser === true && !owner.serviceAccountName) {
         if (scopeService) {
           // A key is its owner's identity: a machine user is only safe to
           // mint one for while there is nothing to escalate to.
@@ -39,6 +39,10 @@ export const createUserApiKey = pikkuFunc({
         verifyScopes(['admin:scopes:manage'], session)
       }
     }
-    return await createAuthUserApiKey(auth, { userId, name, expiresInDays })
+    return await createAuthUserApiKey(
+      auth,
+      { userId, name, expiresInDays, scopes: keyScopes },
+      scopeService
+    )
   },
 })

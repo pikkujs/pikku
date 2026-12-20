@@ -3,7 +3,6 @@ import type {
   CoreUserSession,
   PikkuRawWire,
 } from '../types/core.types.js'
-import { intersectScopes } from '../scopes.js'
 import { MissingSessionError } from '../errors/errors.js'
 
 export const automationSession = async (
@@ -23,7 +22,7 @@ export const automationSession = async (
     throw new MissingSessionError(
       `Service account '${account}' cannot be resolved for '${schedule}'`
     )
-  const identity = await provider.resolveServiceAccount(account)
+  const identity = await provider.resolveServiceAccount(account, compiledRoles)
   const { userId } = identity
   if (
     !userId ||
@@ -33,31 +32,9 @@ export const automationSession = async (
     throw new MissingSessionError(
       `Inactive service account binding for '${schedule}'`
     )
-  const [roles, assigned, grants] = await Promise.all([
-    scopeService.listRoles(),
-    scopeService.listUserRoles(userId),
-    scopeService.resolveScopes(userId),
-  ])
-  const active = identity.roles.filter(
-    (role) =>
-      assigned.includes(role) &&
-      (!compiledRoles || compiledRoles.includes(role))
-  )
-  if (!active.length)
+  if (!identity.roles.length)
     throw new MissingSessionError(
       `No active role for service account '${account}'`
     )
-  const ceiling = active.flatMap((name) => {
-    const role = roles.find(
-      (r) => r.name === name && r.system && r.declared !== false
-    )
-    if (!role)
-      throw new MissingSessionError(`Inactive service account role '${name}'`)
-    return role.scopes
-  })
-  return {
-    userId,
-    serviceAccount: account,
-    scopes: intersectScopes(grants, ceiling),
-  }
+  return { userId, serviceAccount: account, scopes: identity.scopes }
 }

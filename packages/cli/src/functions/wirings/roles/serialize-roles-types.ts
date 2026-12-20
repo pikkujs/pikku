@@ -27,7 +27,7 @@ export const serializeRolesTypes = ({
   const names = [...new Set(definitions.map((d) => d.name))].sort()
 
   const accounts = serviceAccounts
-    .map(({ name, roles }) => {
+    .map(({ name, roles, apiKeys, oauth }) => {
       if (
         !name.trim() ||
         name.trim() !== name ||
@@ -47,6 +47,8 @@ export const serializeRolesTypes = ({
       return {
         name,
         roles,
+        ...(apiKeys ? { apiKeys: true } : {}),
+        ...(oauth ? { oauth: true } : {}),
         schedules: Object.keys(schedules)
           .filter((task) => schedules[task].serviceAccount === name)
           .sort(),

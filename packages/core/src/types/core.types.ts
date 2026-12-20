@@ -196,8 +196,12 @@ export interface AuthInstance {
   api: Record<string, any>
   $context?: Promise<any>
   /** Resolve an active, provisioned automation identity in this deployment. */
-  resolveServiceAccount?: (name: string) => Promise<{
+  resolveServiceAccount?: (
+    name: string,
+    compiledRoles?: readonly string[]
+  ) => Promise<{
     userId: string
+    scopes: string[]
     roles: readonly string[]
     schedules: readonly string[]
   }>

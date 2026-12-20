@@ -205,9 +205,40 @@ import { SERVICE_ACCOUNTS } from '#pikku/scopes/pikku-roles.gen.js'
 await provisionServiceAccounts(await services.auth(), services.scopeService, SERVICE_ACCOUNTS)
 ```
 
-This updates role assignments on the named accounts. Keep provisioning separate
-from scheduler startup and invocation so removing a grant takes effect on the next
-run. The scheduler requires neither a human login nor an API key.
+Reapplying the same deployment preserves revoked assignments. Removing a
+declaration disables its automation identity. Every workflow execution
+rechecks the initiating schedule, account and current grants. The scheduler
+requires neither a human login nor an API key.
+
+External credentials are opt-in. Keep the two switches off for internal tasks.
+
+```ts
+defineServiceAccount({
+  'external-sales': { roles: ['accountant'], apiKeys: true, oauth: true },
+})
+```
+
+For keys, install Better Auth's API key plugin and use `betterAuthSession`
+with `apiKey.mapKey` returning the verified key's `referenceId` as `userId`.
+Use the admin addon's `createUserApiKey` to issue the key. Its optional
+`scopes` cap defaults to the current grant. An empty list grants no scopes.
+The middleware intersects that cap with the mapped scopes and live role grants.
+
+For client credentials, configure the local Better Auth OAuth provider, JWT
+plugin and `betterAuthOAuthAccessToken` with the stage issuer and audience.
+Authorise a confidential client for the desired client credentials scopes.
+Bind it in this stage through the admin addon. Pass `null` to remove the binding.
+
+```ts
+await rpc.invoke('admin:bindOAuthServiceAccount', {
+  clientId,
+  serviceAccount: 'external-sales',
+})
+```
+
+Obtain a fresh token after binding. The client must still be enabled and
+its allowed scopes cap the token's current project authority. Client ownership
+does not confer a service account binding.
 
 ## Gotchas
 

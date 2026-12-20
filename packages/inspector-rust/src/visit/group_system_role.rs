@@ -1,6 +1,6 @@
 //! Port of Go `visit/group_system_role.go`: add/add-system-role.ts.
 
-use tsrs_ast::{self as ast, Node};
+use tsrs_ast::{self as ast, Kind, Node};
 use tsrs_core::P;
 
 use super::group_scope::{SCOPE_SEPARATOR, or_undefined};
@@ -74,6 +74,15 @@ impl Context<'_> {
             let mut o = JsObject::new();
             o.set_str("name", &name);
             o.set("roles", Some(strs_value(&names)));
+            for field in ["apiKeys", "oauth"] {
+                if let Some(prop) = literal_named_property(body, field) {
+                    match prop.initializer().map(tsutil::unwrap_as).map(|value| value.kind()) {
+                        Some(Kind::TrueKeyword) => o.set(field, Some(serde_json::Value::Bool(true))),
+                        Some(Kind::FalseKeyword) => o.set(field, Some(serde_json::Value::Bool(false))),
+                        _ => self.log.critical(codes::INVALID_VALUE, format!("Service account '{name}' requires a literal boolean for {field}.")),
+                    }
+                }
+            }
             o.set_str("sourceFile", &file_name_of(node).to_string());
             self.state.service_accounts.push(o.raw());
         }

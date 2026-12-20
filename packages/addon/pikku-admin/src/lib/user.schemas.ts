@@ -257,6 +257,7 @@ export const RevokeUserSessionInput = z.object({
 })
 
 export const CreateUserApiKeyInput = z.object({
+  scopes: z.array(z.string().min(1)).optional(),
   userId: z.string(),
   name: z.string(),
   expiresInDays: z.number().positive().optional(),
