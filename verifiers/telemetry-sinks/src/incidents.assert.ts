@@ -80,3 +80,91 @@ test('scaffold emits scoped RPCs and explicit read-only MCP tools', async () => 
     'pikku:incidents:respond',
   ])
 })
+
+import {
+  IncidentManager,
+  MemoryIncidentStore,
+  IncidentSinks,
+  createIncidentHost,
+} from '@pikku/core/incidents'
+test('the inspected checkout policy survives a restart and an incomplete recovery window', async () => {
+  const functions = JSON.parse(
+    await readFile(
+      new URL(
+        '../.pikku/function/pikku-functions-meta.gen.json',
+        import.meta.url
+      ),
+      'utf8'
+    )
+  )
+  const store = new MemoryIncidentStore()
+  const sinks = new IncidentSinks()
+  const sent = new Set<string>()
+  sinks.add(
+    {
+      id: 'inbox',
+      write: async (_, delivery) => {
+        sent.add(delivery)
+      },
+    },
+    { 'runtime.degraded': ['incident.declared'] }
+  )
+  const scope = { organizationId: 'shop', projectId: 'store', stageId: 'prod' }
+  let time = 20_000
+  const launch = (version: string) =>
+    new IncidentManager(store, {
+      scope,
+      subject: 'checkout',
+      policyVersion: version,
+      policies: functions.checkout.incidentPolicy,
+      defaultRecovery: {
+        within: '1m',
+        consecutive: 2,
+        minRequests: 2,
+        errorRateBelow: 0.01,
+      },
+      now: () => time,
+      sinks,
+    })
+  const service = launch('one')
+  const faults = Array.from({ length: 10 }, (_, i) => ({
+    eventId: 'evt' + i,
+    operationId: 'request' + i,
+    at: i * 1000,
+    outcome: 'fault' as const,
+  }))
+  await service.issues.report(faults[0])
+  assert.equal((await service.issues.list()).items.length, 1)
+  assert.deepEqual(await service.inbox(), [])
+  await Promise.all([
+    service.reportBatch(faults.slice(4).reverse()),
+    launch('one').reportBatch(faults.slice(0, 6)),
+  ])
+  const restart = launch('two')
+  assert.equal((await restart.issues.list()).items[0].occurrences, 10)
+  const [incident] = await restart.inbox()
+  assert.equal(incident.policyVersion, 'one')
+  const host = createIncidentHost(
+    async () => [restart],
+    async () => false
+  )
+  const jobs = await host.due()
+  assert.equal(jobs.length, 1)
+  const [id] = jobs
+  await host.dispatch(id, await host.claim(id))
+  assert.equal(sent.size, 1)
+  time = 180_000
+  await restart.advance(time, false)
+  assert.equal((await restart.inbox())[0].recovery, 'unknown')
+  await restart.reportBatch(
+    [61_000, 62_000, 121_000, 122_000].map((at) => ({
+      eventId: String(at),
+      operationId: String(at),
+      at,
+      outcome: 'success',
+    }))
+  )
+  await restart.advance(time, true)
+  assert.equal((await restart.incidents.get(incident.id))?.recovery, 'verified')
+  assert.deepEqual(await host.due(), [])
+})
