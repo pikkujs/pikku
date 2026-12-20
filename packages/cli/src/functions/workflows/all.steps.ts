@@ -221,11 +221,12 @@ export const pikkuAllPlan = pikkuSessionlessFunc<void, AllPlan>({
       config.clientFiles?.nextBackendFile || config.clientFiles?.nextHTTPFile
     ),
     backendSdk:
-      !!config.backend && String(variables.get('PIKKU_DEPLOY_CODEGEN')) === '1',
+      !!config.backend &&
+      String(await variables.get('PIKKU_DEPLOY_CODEGEN')) === '1',
     typecheck: !!(config.tsc || config.tscSummary),
     backends:
-      String(variables.get('PIKKU_DEPLOY_CODEGEN')) !== '1' &&
-      String(variables.get(PACKAGE_PASS_ENV)) !== '1' &&
+      String(await variables.get('PIKKU_DEPLOY_CODEGEN')) !== '1' &&
+      String(await variables.get(PACKAGE_PASS_ENV)) !== '1' &&
       !config.addon &&
       Object.keys(config.backends ?? {}).length > 0,
     files: {

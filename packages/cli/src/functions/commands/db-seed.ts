@@ -30,7 +30,7 @@ export const dbSeed = pikkuSessionlessFunc<
 >({
   remote: true,
   func: async ({ logger, config, variables }, { from, tables }) => {
-    if (String(variables.get('NODE_ENV')) === 'production') {
+    if (String(await variables.get('NODE_ENV')) === 'production') {
       logger.error(
         'pikku db seed refused: NODE_ENV=production. This command only runs in dev.'
       )

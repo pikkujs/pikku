@@ -18,7 +18,7 @@ export const dbReset = pikkuSessionlessFunc<{ noSeed?: boolean }, void>({
     { logger, config, getInspectorState, variables },
     { noSeed }
   ) => {
-    if (String(variables.get('NODE_ENV')) === 'production') {
+    if (String(await variables.get('NODE_ENV')) === 'production') {
       logger.error(
         'pikku db reset refused: NODE_ENV=production. This command only runs in dev.'
       )
