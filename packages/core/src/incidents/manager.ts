@@ -23,6 +23,7 @@ import type {
 } from './contracts.js'
 import {
   defineIncidentPolicy,
+  duration,
   evaluateIncidents,
   recovered,
   severityOrder,
@@ -30,6 +31,8 @@ import {
 import {
   emptyState,
   type IncidentState,
+  type IncidentDelivery,
+  type DeliveryReceipt,
   type IncidentStore,
   type IncidentSinks,
 } from './store.js'
@@ -612,9 +615,17 @@ export class IncidentManager {
   }
 
   async advance(watermark: number, complete: boolean) {
-    if (!Number.isSafeInteger(watermark) || watermark > this.now())
+    if (
+      !Number.isSafeInteger(watermark) ||
+      watermark < 0 ||
+      watermark > this.now()
+    )
       throw Error('Invalid watermark')
     return this.update((state) => {
+      if (state.check || state.obligation)
+        throw Error('Incompatible incident source')
+      if (watermark < (state.watermark ?? -1)) return
+      state.watermark = watermark
       const incident = active(state)
       if (!complete) {
         if (incident) incident.recovery = 'unknown'
@@ -623,14 +634,24 @@ export class IncidentManager {
       const decision = this.decide(state, watermark, true)
       if (!incident || decision.action === 'incident') return
       const checks = Object.values(state.recovery)
-      if (!checks.length) return
+      if (!checks.length || checks.some((c) => !c)) return
+      if (state.samples.some((s) => s.at > watermark)) return
       incident.recovery = 'verifying'
       if (
         checks.every(
-          (r) => r && recovered(r, state.samples, state.lastBreach, watermark)
+          (r) =>
+            r &&
+            !state.samples.some(
+              (s) =>
+                s.outcome === 'fault' &&
+                s.at >= watermark - (watermark % duration(r.within))
+            ) &&
+            recovered(r, state.samples, state.lastBreach, watermark)
         )
-      )
+      ) {
         this.close(state, incident)
+        state.closedThrough = watermark
+      }
     })
   }
 
@@ -772,11 +793,43 @@ export class IncidentManager {
       })
       .map((job) => job.id)
   }
-  async retry(deliveryId: string) {
+  async deliveryHistory() {
+    return (await this.snapshot()).receipts ?? []
+  }
+  private receipt(
+    state: IncidentState,
+    job: IncidentDelivery,
+    status: DeliveryReceipt['status'],
+    meta?: { actor?: string; reason?: string; reference?: string }
+  ) {
+    ;(state.receipts ??= []).push({
+      deliveryId: job.id,
+      eventId: job.event.id,
+      destination: job.destination,
+      status,
+      at: this.now(),
+      ...meta,
+    })
+  }
+  async retry(deliveryId: string, review?: { actor: string; reason: string }) {
     return this.update((state) => {
       const delivery = state.deliveries.find((job) => job.id === deliveryId)
       if (!delivery || delivery.status !== 'failed')
         throw Error('Expected failed delivery')
+      if (delivery.ambiguous && !review)
+        throw Error('Confirm the provider outcome before retrying')
+      this.receipt(
+        state,
+        delivery,
+        'replayed',
+        review
+          ? {
+              actor: requireText(review.actor),
+              reason: requireText(review.reason),
+            }
+          : undefined
+      )
+      delete delivery.ambiguous
       delivery.status = 'pending'
       delivery.attempts = 0
       delivery.nextAt = this.now()
@@ -790,6 +843,19 @@ export class IncidentManager {
         (d) => d.destination === job.destination && d.status !== 'failed'
       )
       if (first?.id !== deliveryId) return ''
+      if (
+        job.sending &&
+        this.settings.sinks?.resolve(job.destination, job.event)?.idempotent ===
+          false
+      ) {
+        job.status = 'failed'
+        job.ambiguous = true
+        delete job.sending
+        delete job.lease
+        this.receipt(state, job, 'ambiguous')
+        return ''
+      }
+      delete job.sending
       job.lease = id()
       job.nextAt = this.now() + 60000
       job.status = 'leased'
@@ -797,30 +863,40 @@ export class IncidentManager {
     })
   }
   async dispatch(deliveryId: string, lease: string) {
-    const state = await this.snapshot()
-    const job = state.deliveries.find(
-      (job) =>
-        job.id === deliveryId && job.status === 'leased' && job.lease === lease
-    )
-    if (!job || !lease || job.nextAt <= this.now()) return
+    if (!lease) return
+    const work = await this.update((state) => {
+      const job = state.deliveries.find(
+        (j) => j.id === deliveryId && j.status === 'leased' && j.lease === lease
+      )
+      if (!job || job.sending || job.nextAt <= this.now()) return
+      job.sending = true
+      const event = job.event
+      const obsolete =
+        (event.event === 'investigation.requested' &&
+          (active(state) ||
+            state.issues.find((i) => i.id === event.issueId)?.state !==
+              'open')) ||
+        (['incident.declared', 'incident.escalated', 'fix.requested'].includes(
+          event.event
+        ) &&
+          event.incidentId !== active(state)?.id)
+      return { job, obsolete: !!obsolete }
+    })
+    if (!work) return
+    const { job, obsolete } = work
     const event = job.event
-    const obsolete =
-      (event.event === 'investigation.requested' &&
-        (active(state) ||
-          state.issues.find((i) => i.id === event.issueId)?.state !==
-            'open')) ||
-      (['incident.declared', 'incident.escalated', 'fix.requested'].includes(
-        event.event
-      ) &&
-        event.incidentId !== active(state)?.id)
+    let reference: string | undefined
+    let ambiguous = false
     let success = !!obsolete
     if (!obsolete) {
       const sink = this.settings.sinks?.resolve(job.destination, event)
       if (sink) {
         try {
-          await sink.write(event, job.id)
+          const receipt = await sink.write(event, job.id)
+          if (receipt) reference = requireText(receipt.reference)
           success = true
         } catch {
+          ambiguous = sink.idempotent === false
           success = false
         }
       }
@@ -830,11 +906,21 @@ export class IncidentManager {
         (d) => d.id === deliveryId && d.lease === lease
       )
       if (!current) return
-      if (success)
+      delete current.sending
+      delete current.lease
+      if (success) {
+        this.receipt(state, current, obsolete ? 'obsolete' : 'delivered', {
+          reference,
+        })
         state.deliveries = state.deliveries.filter((d) => d.id !== deliveryId)
-      else {
+      } else if (ambiguous) {
+        current.status = 'failed'
+        current.ambiguous = true
+        this.receipt(state, current, 'ambiguous')
+      } else {
         const delay = [5000, 30000, 120000, 600000][current.attempts++]
         current.status = delay === undefined ? 'failed' : 'pending'
+        this.receipt(state, current, delay === undefined ? 'failed' : 'retry')
         current.nextAt = this.now() + (delay ?? 0)
       }
     })

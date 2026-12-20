@@ -16,8 +16,23 @@ export interface IncidentDelivery {
   nextAt: number
   status: 'pending' | 'leased' | 'failed'
   lease?: string
+  sending?: boolean
+  ambiguous?: boolean
+}
+export interface DeliveryReceipt {
+  deliveryId: string
+  destination: string
+  eventId: string
+  at: number
+  status:
+    'delivered' | 'obsolete' | 'ambiguous' | 'replayed' | 'retry' | 'failed'
+  reference?: string
+  actor?: string
+  reason?: string
 }
 export interface IncidentState {
+  watermark?: number
+  receipts?: DeliveryReceipt[]
   check?: { at: number; ids: string[]; healthy: Record<string, number> }
   obligation?: import('./domain.js').Obligation
   issues: Issue[]
@@ -76,7 +91,11 @@ export class MemoryIncidentStore implements IncidentStore {
 
 export interface IncidentSink {
   readonly id: string
-  write(event: IncidentEvent, deliveryId: string): Promise<void>
+  readonly idempotent?: boolean
+  write(
+    event: IncidentEvent,
+    deliveryId: string
+  ): Promise<void | { reference: string }>
 }
 export type IncidentMap = Readonly<Record<string, readonly IncidentEventType[]>>
 
