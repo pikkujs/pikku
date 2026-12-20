@@ -121,6 +121,14 @@
       "key": [
         "create table \"pikku_key\" (\"kid\" text primary key, \"name\" text not null, \"scope_key\" text not null, \"version\" integer not null, \"algorithm\" text not null, \"purpose\" text not null, \"public_key\" text, \"status\" text not null, \"created_at\" text not null, \"activated_at\" text, \"published_at\" text, \"verify_until\" text, \"retired_at\" text, \"custody\" text not null, \"private_ref\" text, \"private_wrapped\" text, \"metadata\" text, \"rev\" integer default 0 not null, \"active_slot\" integer, \"pending_slot\" integer, constraint \"pikku_key_name_scope_key_version_key\" unique (\"name\", \"scope_key\", \"version\"), constraint \"pikku_key_active_slot_key\" unique (\"name\", \"scope_key\", \"active_slot\"), constraint \"pikku_key_pending_slot_key\" unique (\"name\", \"scope_key\", \"pending_slot\"))"
       ],
+      "incidents": [
+        "create table \"pikku_incident_group\" (\"group_id\" text primary key, \"revision\" bigint not null, \"snapshot\" text not null)"
+      ],
+      "messaging": [
+        "create table \"pikku_messaging\" (\"partition_key\" text not null, \"record_id\" text not null, \"revision\" bigint not null, \"value\" text not null, \"created_at\" bigint not null, \"due_at\" bigint, constraint \"pikku_messaging_pk\" primary key (\"partition_key\", \"record_id\"))",
+        "create index \"idx_pikku_messaging_due\" on \"pikku_messaging\" (\"partition_key\", \"due_at\")",
+        "create index \"idx_pikku_messaging_recent\" on \"pikku_messaging\" (\"partition_key\", \"created_at\")"
+      ],
       "attention": [
         "create table \"pikku_attention\" (\"widget\" text not null, \"project_key\" text not null, \"status\" text, \"score\" text, \"error\" text, \"updated_at\" bigint, constraint \"pikku_attention_pk\" primary key (\"widget\", \"project_key\"))",
         "create index \"idx_pikku_attention_project_key\" on \"pikku_attention\" (\"project_key\")"
@@ -247,6 +255,14 @@
       "key": [
         "create table \"app\".\"pikku_key\" (\"kid\" text primary key, \"name\" text not null, \"scope_key\" text not null, \"version\" integer not null, \"algorithm\" text not null, \"purpose\" text not null, \"public_key\" text, \"status\" text not null, \"created_at\" text not null, \"activated_at\" text, \"published_at\" text, \"verify_until\" text, \"retired_at\" text, \"custody\" text not null, \"private_ref\" text, \"private_wrapped\" text, \"metadata\" text, \"rev\" integer default 0 not null, \"active_slot\" integer, \"pending_slot\" integer, constraint \"pikku_key_name_scope_key_version_key\" unique (\"name\", \"scope_key\", \"version\"), constraint \"pikku_key_active_slot_key\" unique (\"name\", \"scope_key\", \"active_slot\"), constraint \"pikku_key_pending_slot_key\" unique (\"name\", \"scope_key\", \"pending_slot\"))"
       ],
+      "incidents": [
+        "create table \"app\".\"pikku_incident_group\" (\"group_id\" text primary key, \"revision\" bigint not null, \"snapshot\" text not null)"
+      ],
+      "messaging": [
+        "create table \"app\".\"pikku_messaging\" (\"partition_key\" text not null, \"record_id\" text not null, \"revision\" bigint not null, \"value\" text not null, \"created_at\" bigint not null, \"due_at\" bigint, constraint \"pikku_messaging_pk\" primary key (\"partition_key\", \"record_id\"))",
+        "create index \"idx_pikku_messaging_due\" on \"app\".\"pikku_messaging\" (\"partition_key\", \"due_at\")",
+        "create index \"idx_pikku_messaging_recent\" on \"app\".\"pikku_messaging\" (\"partition_key\", \"created_at\")"
+      ],
       "attention": [
         "create table \"app\".\"pikku_attention\" (\"widget\" text not null, \"project_key\" text not null, \"status\" text, \"score\" text, \"error\" text, \"updated_at\" bigint, constraint \"pikku_attention_pk\" primary key (\"widget\", \"project_key\"))",
         "create index \"idx_pikku_attention_project_key\" on \"app\".\"pikku_attention\" (\"project_key\")"
@@ -372,6 +388,14 @@
       ],
       "key": [
         "create table \"pikku_key\" (\"kid\" text primary key, \"name\" text not null, \"scope_key\" text not null, \"version\" integer not null, \"algorithm\" text not null, \"purpose\" text not null, \"public_key\" text, \"status\" text not null, \"created_at\" text not null, \"activated_at\" text, \"published_at\" text, \"verify_until\" text, \"retired_at\" text, \"custody\" text not null, \"private_ref\" text, \"private_wrapped\" text, \"metadata\" text, \"rev\" integer default 0 not null, \"active_slot\" integer, \"pending_slot\" integer, constraint \"pikku_key_name_scope_key_version_key\" unique (\"name\", \"scope_key\", \"version\"), constraint \"pikku_key_active_slot_key\" unique (\"name\", \"scope_key\", \"active_slot\"), constraint \"pikku_key_pending_slot_key\" unique (\"name\", \"scope_key\", \"pending_slot\"))"
+      ],
+      "incidents": [
+        "create table \"pikku_incident_group\" (\"group_id\" text primary key, \"revision\" bigint not null, \"snapshot\" text not null)"
+      ],
+      "messaging": [
+        "create table \"pikku_messaging\" (\"partition_key\" text not null, \"record_id\" text not null, \"revision\" bigint not null, \"value\" text not null, \"created_at\" bigint not null, \"due_at\" bigint, constraint \"pikku_messaging_pk\" primary key (\"partition_key\", \"record_id\"))",
+        "create index \"idx_pikku_messaging_due\" on \"pikku_messaging\" (\"partition_key\", \"due_at\")",
+        "create index \"idx_pikku_messaging_recent\" on \"pikku_messaging\" (\"partition_key\", \"created_at\")"
       ],
       "attention": [
         "create table \"pikku_attention\" (\"widget\" text not null, \"project_key\" text not null, \"status\" text, \"score\" text, \"error\" text, \"updated_at\" bigint, constraint \"pikku_attention_pk\" primary key (\"widget\", \"project_key\"))",
@@ -501,6 +525,14 @@
       "key": [
         "create table \"pikku_key\" (\"kid\" text primary key, \"name\" text not null, \"scope_key\" text not null, \"version\" integer not null, \"algorithm\" text not null, \"purpose\" text not null, \"public_key\" text, \"status\" text not null, \"created_at\" text not null, \"activated_at\" text, \"published_at\" text, \"verify_until\" text, \"retired_at\" text, \"custody\" text not null, \"private_ref\" text, \"private_wrapped\" text, \"metadata\" jsonb, \"rev\" integer default 0 not null, \"active_slot\" integer, \"pending_slot\" integer, constraint \"pikku_key_name_scope_key_version_key\" unique (\"name\", \"scope_key\", \"version\"), constraint \"pikku_key_active_slot_key\" unique (\"name\", \"scope_key\", \"active_slot\"), constraint \"pikku_key_pending_slot_key\" unique (\"name\", \"scope_key\", \"pending_slot\"))"
       ],
+      "incidents": [
+        "create table \"pikku_incident_group\" (\"group_id\" text primary key, \"revision\" bigint not null, \"snapshot\" text not null)"
+      ],
+      "messaging": [
+        "create table \"pikku_messaging\" (\"partition_key\" text not null, \"record_id\" text not null, \"revision\" bigint not null, \"value\" text not null, \"created_at\" bigint not null, \"due_at\" bigint, constraint \"pikku_messaging_pk\" primary key (\"partition_key\", \"record_id\"))",
+        "create index \"idx_pikku_messaging_due\" on \"pikku_messaging\" (\"partition_key\", \"due_at\")",
+        "create index \"idx_pikku_messaging_recent\" on \"pikku_messaging\" (\"partition_key\", \"created_at\")"
+      ],
       "attention": [
         "create table \"pikku_attention\" (\"widget\" text not null, \"project_key\" text not null, \"status\" text, \"score\" text, \"error\" text, \"updated_at\" bigint, constraint \"pikku_attention_pk\" primary key (\"widget\", \"project_key\"))",
         "create index \"idx_pikku_attention_project_key\" on \"pikku_attention\" (\"project_key\")"
@@ -627,6 +659,14 @@
       "key": [
         "create table \"app\".\"pikku_key\" (\"kid\" text primary key, \"name\" text not null, \"scope_key\" text not null, \"version\" integer not null, \"algorithm\" text not null, \"purpose\" text not null, \"public_key\" text, \"status\" text not null, \"created_at\" text not null, \"activated_at\" text, \"published_at\" text, \"verify_until\" text, \"retired_at\" text, \"custody\" text not null, \"private_ref\" text, \"private_wrapped\" text, \"metadata\" jsonb, \"rev\" integer default 0 not null, \"active_slot\" integer, \"pending_slot\" integer, constraint \"pikku_key_name_scope_key_version_key\" unique (\"name\", \"scope_key\", \"version\"), constraint \"pikku_key_active_slot_key\" unique (\"name\", \"scope_key\", \"active_slot\"), constraint \"pikku_key_pending_slot_key\" unique (\"name\", \"scope_key\", \"pending_slot\"))"
       ],
+      "incidents": [
+        "create table \"app\".\"pikku_incident_group\" (\"group_id\" text primary key, \"revision\" bigint not null, \"snapshot\" text not null)"
+      ],
+      "messaging": [
+        "create table \"app\".\"pikku_messaging\" (\"partition_key\" text not null, \"record_id\" text not null, \"revision\" bigint not null, \"value\" text not null, \"created_at\" bigint not null, \"due_at\" bigint, constraint \"pikku_messaging_pk\" primary key (\"partition_key\", \"record_id\"))",
+        "create index \"idx_pikku_messaging_due\" on \"app\".\"pikku_messaging\" (\"partition_key\", \"due_at\")",
+        "create index \"idx_pikku_messaging_recent\" on \"app\".\"pikku_messaging\" (\"partition_key\", \"created_at\")"
+      ],
       "attention": [
         "create table \"app\".\"pikku_attention\" (\"widget\" text not null, \"project_key\" text not null, \"status\" text, \"score\" text, \"error\" text, \"updated_at\" bigint, constraint \"pikku_attention_pk\" primary key (\"widget\", \"project_key\"))",
         "create index \"idx_pikku_attention_project_key\" on \"app\".\"pikku_attention\" (\"project_key\")"
@@ -752,6 +792,14 @@
       ],
       "key": [
         "create table \"pikku_key\" (\"kid\" text primary key, \"name\" text not null, \"scope_key\" text not null, \"version\" integer not null, \"algorithm\" text not null, \"purpose\" text not null, \"public_key\" text, \"status\" text not null, \"created_at\" text not null, \"activated_at\" text, \"published_at\" text, \"verify_until\" text, \"retired_at\" text, \"custody\" text not null, \"private_ref\" text, \"private_wrapped\" text, \"metadata\" jsonb, \"rev\" integer default 0 not null, \"active_slot\" integer, \"pending_slot\" integer, constraint \"pikku_key_name_scope_key_version_key\" unique (\"name\", \"scope_key\", \"version\"), constraint \"pikku_key_active_slot_key\" unique (\"name\", \"scope_key\", \"active_slot\"), constraint \"pikku_key_pending_slot_key\" unique (\"name\", \"scope_key\", \"pending_slot\"))"
+      ],
+      "incidents": [
+        "create table \"pikku_incident_group\" (\"group_id\" text primary key, \"revision\" bigint not null, \"snapshot\" text not null)"
+      ],
+      "messaging": [
+        "create table \"pikku_messaging\" (\"partition_key\" text not null, \"record_id\" text not null, \"revision\" bigint not null, \"value\" text not null, \"created_at\" bigint not null, \"due_at\" bigint, constraint \"pikku_messaging_pk\" primary key (\"partition_key\", \"record_id\"))",
+        "create index \"idx_pikku_messaging_due\" on \"pikku_messaging\" (\"partition_key\", \"due_at\")",
+        "create index \"idx_pikku_messaging_recent\" on \"pikku_messaging\" (\"partition_key\", \"created_at\")"
       ],
       "attention": [
         "create table \"pikku_attention\" (\"widget\" text not null, \"project_key\" text not null, \"status\" text, \"score\" text, \"error\" text, \"updated_at\" bigint, constraint \"pikku_attention_pk\" primary key (\"widget\", \"project_key\"))",
@@ -880,6 +928,14 @@
       "key": [
         "create table `pikku_key` (`kid` varchar(255) primary key, `name` varchar(255) not null, `scope_key` varchar(255) not null, `version` integer not null, `algorithm` longtext not null, `purpose` longtext not null, `public_key` longtext, `status` longtext not null, `created_at` longtext not null, `activated_at` longtext, `published_at` longtext, `verify_until` longtext, `retired_at` longtext, `custody` longtext not null, `private_ref` longtext, `private_wrapped` longtext, `metadata` json, `rev` integer default 0 not null, `active_slot` integer, `pending_slot` integer, constraint `pikku_key_name_scope_key_version_key` unique (`name`, `scope_key`, `version`), constraint `pikku_key_active_slot_key` unique (`name`, `scope_key`, `active_slot`), constraint `pikku_key_pending_slot_key` unique (`name`, `scope_key`, `pending_slot`))"
       ],
+      "incidents": [
+        "create table `pikku_incident_group` (`group_id` varchar(255) primary key, `revision` bigint not null, `snapshot` longtext not null)"
+      ],
+      "messaging": [
+        "create table `pikku_messaging` (`partition_key` varchar(255) not null, `record_id` varchar(255) not null, `revision` bigint not null, `value` longtext not null, `created_at` bigint not null, `due_at` bigint, constraint `pikku_messaging_pk` primary key (`partition_key`, `record_id`))",
+        "create index `idx_pikku_messaging_due` on `pikku_messaging` (`partition_key`, `due_at`)",
+        "create index `idx_pikku_messaging_recent` on `pikku_messaging` (`partition_key`, `created_at`)"
+      ],
       "attention": [
         "create table `pikku_attention` (`widget` varchar(255) not null, `project_key` varchar(255) not null, `status` longtext, `score` longtext, `error` longtext, `updated_at` bigint, constraint `pikku_attention_pk` primary key (`widget`, `project_key`))",
         "create index `idx_pikku_attention_project_key` on `pikku_attention` (`project_key`)"
@@ -1005,6 +1061,14 @@
       "key": [
         "create table `app`.`pikku_key` (`kid` varchar(255) primary key, `name` varchar(255) not null, `scope_key` varchar(255) not null, `version` integer not null, `algorithm` longtext not null, `purpose` longtext not null, `public_key` longtext, `status` longtext not null, `created_at` longtext not null, `activated_at` longtext, `published_at` longtext, `verify_until` longtext, `retired_at` longtext, `custody` longtext not null, `private_ref` longtext, `private_wrapped` longtext, `metadata` json, `rev` integer default 0 not null, `active_slot` integer, `pending_slot` integer, constraint `pikku_key_name_scope_key_version_key` unique (`name`, `scope_key`, `version`), constraint `pikku_key_active_slot_key` unique (`name`, `scope_key`, `active_slot`), constraint `pikku_key_pending_slot_key` unique (`name`, `scope_key`, `pending_slot`))"
       ],
+      "incidents": [
+        "create table `app`.`pikku_incident_group` (`group_id` varchar(255) primary key, `revision` bigint not null, `snapshot` longtext not null)"
+      ],
+      "messaging": [
+        "create table `app`.`pikku_messaging` (`partition_key` varchar(255) not null, `record_id` varchar(255) not null, `revision` bigint not null, `value` longtext not null, `created_at` bigint not null, `due_at` bigint, constraint `pikku_messaging_pk` primary key (`partition_key`, `record_id`))",
+        "create index `idx_pikku_messaging_due` on `app`.`pikku_messaging` (`partition_key`, `due_at`)",
+        "create index `idx_pikku_messaging_recent` on `app`.`pikku_messaging` (`partition_key`, `created_at`)"
+      ],
       "attention": [
         "create table `app`.`pikku_attention` (`widget` varchar(255) not null, `project_key` varchar(255) not null, `status` longtext, `score` longtext, `error` longtext, `updated_at` bigint, constraint `pikku_attention_pk` primary key (`widget`, `project_key`))",
         "create index `idx_pikku_attention_project_key` on `app`.`pikku_attention` (`project_key`)"
@@ -1129,6 +1193,14 @@
       ],
       "key": [
         "create table `pikku_key` (`kid` varchar(255) primary key, `name` varchar(255) not null, `scope_key` varchar(255) not null, `version` integer not null, `algorithm` longtext not null, `purpose` longtext not null, `public_key` longtext, `status` longtext not null, `created_at` longtext not null, `activated_at` longtext, `published_at` longtext, `verify_until` longtext, `retired_at` longtext, `custody` longtext not null, `private_ref` longtext, `private_wrapped` longtext, `metadata` json, `rev` integer default 0 not null, `active_slot` integer, `pending_slot` integer, constraint `pikku_key_name_scope_key_version_key` unique (`name`, `scope_key`, `version`), constraint `pikku_key_active_slot_key` unique (`name`, `scope_key`, `active_slot`), constraint `pikku_key_pending_slot_key` unique (`name`, `scope_key`, `pending_slot`))"
+      ],
+      "incidents": [
+        "create table `pikku_incident_group` (`group_id` varchar(255) primary key, `revision` bigint not null, `snapshot` longtext not null)"
+      ],
+      "messaging": [
+        "create table `pikku_messaging` (`partition_key` varchar(255) not null, `record_id` varchar(255) not null, `revision` bigint not null, `value` longtext not null, `created_at` bigint not null, `due_at` bigint, constraint `pikku_messaging_pk` primary key (`partition_key`, `record_id`))",
+        "create index `idx_pikku_messaging_due` on `pikku_messaging` (`partition_key`, `due_at`)",
+        "create index `idx_pikku_messaging_recent` on `pikku_messaging` (`partition_key`, `created_at`)"
       ],
       "attention": [
         "create table `pikku_attention` (`widget` varchar(255) not null, `project_key` varchar(255) not null, `status` longtext, `score` longtext, `error` longtext, `updated_at` bigint, constraint `pikku_attention_pk` primary key (`widget`, `project_key`))",

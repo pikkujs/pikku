@@ -575,6 +575,21 @@ export interface VirtualUserScheduleTable {
   lastRunAt: Date | string | null
 }
 
+export interface PikkuMessagingTable {
+  partitionKey: string
+  recordId: string
+  revision: number
+  value: string
+  createdAt: number
+  dueAt: number | null
+}
+
+export interface PikkuIncidentGroupTable {
+  groupId: string
+  revision: number
+  snapshot: string
+}
+
 export interface KyselyPikkuDB {
   pikkuScopes: PikkuScopesTable
   pikkuRoles: PikkuRolesTable
@@ -589,15 +604,8 @@ export interface KyselyPikkuDB {
   pikkuLease: PikkuLeaseTable
   pikkuRateLimit: PikkuRateLimitTable
   pikkuCache: PikkuCacheTable
-  pikkuMessaging: {
-    partitionKey: string
-    recordId: string
-    revision: number
-    value: string
-    createdAt: number
-    dueAt: number | null
-  }
-  pikkuIncidentGroup: { groupId: string; revision: number; snapshot: string }
+  pikkuMessaging: PikkuMessagingTable
+  pikkuIncidentGroup: PikkuIncidentGroupTable
   pikkuAttention: PikkuAttentionTable
   pikkuKey: PikkuKeyTable
   channels: ChannelsTable
