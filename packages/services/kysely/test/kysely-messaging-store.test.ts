@@ -157,6 +157,36 @@ test('durable messaging isolates scopes, deduplicates sends and renews authority
   )
   assert.equal(calls.length, 3)
   assert.equal((await router.list('admin')).length, 3)
+
+  const host = createMessagingHost({
+    catalog,
+    resolve: async () => router,
+    partitions: () => [router],
+  })
+  const sender = await host.bind({ userId: 'system' })
+  await assert.rejects(sender.messages(), /denied/)
+  await assert.rejects(
+    sender.send({
+      message: 'incident',
+      data: { severity: 'critical' },
+      idempotencyKey: '',
+    }),
+    /idempotency/
+  )
+  const queued = await sender.send({
+    message: 'incident',
+    data: { severity: 'critical' },
+    idempotencyKey: 'alert-2',
+  })
+  await host.flush()
+  assert.deepEqual(calls.slice(3), ['redirected', 'number'])
+  assert.deepEqual(
+    (await router.get('admin', queued.deliveryId))?.targets.map(
+      (t) => t.status
+    ),
+    ['delivered', 'ambiguous']
+  )
+  assert.deepEqual(await router.due(), [])
 })
 
 test('incident handoff is durable and a lost email receipt cannot trigger a duplicate send', async (t) => {
