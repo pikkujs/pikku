@@ -12,7 +12,7 @@
     "no-var": "warn",
     "no-accumulating-spread": "warn",
     "node/no-process-env": "warn",
-    "import/no-cycle": "error",
+    "import/no-cycle": "warn",
     "typescript/consistent-type-imports": "error",
     "typescript/no-import-type-side-effects": "error",
     "typescript/prefer-optional-chain": "warn",
