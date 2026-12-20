@@ -56,7 +56,9 @@ export const createSingletonServices = pikkuServices(
       secrets,
       schema,
       logger,
-      messaging: { email: emailService },
+      messaging: Object.assign({}, existingServices?.messaging, {
+        email: emailService,
+      }),
       audit,
       kysely,
       // Constructed once here rather than read per call: the payment provider's
