@@ -1,5 +1,14 @@
 # @pikku/inspector-go
 
+## 0.12.28
+
+### Patch Changes
+
+- e07d1ba: Discover harnesses by asset media type with `pikku graph asset image/png`. Let a trusted host run a harness against isolated outputs without requiring Git commits. Bind read-only research tools to a harness run and revoke access when it stops.
+- c24062c: Allow schedules to run under a declared service account. Enable service accounts on the Better Auth machine user plugin, migrate the stage, sync its system roles and provision the reviewed accounts before enabling a bound schedule. Regenerate with a matching CLI and inspector. Existing unbound schedules keep their caller semantics.
+- Updated dependencies [c24062c]
+  - @pikku/inspector@0.12.133
+
 ## 0.12.27
 
 ### Patch Changes
