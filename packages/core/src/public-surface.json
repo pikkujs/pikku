@@ -334,6 +334,7 @@
     "MessageRouter",
     "createEmailProvider",
     "createMessaging",
+    "createMessagingHost",
     "defineMessage",
     "defineMessagingProvider",
     "renderText"

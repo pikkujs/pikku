@@ -302,6 +302,7 @@ export interface CoreSingletonServices<Config extends CoreConfig = CoreConfig> {
   virtualUserScheduleStore?: VirtualUserScheduleStore
   /** Collects coverage (`pikku dev --coverage` only) */
   coverageService?: CoverageService
+  messagingHost?: import('../messaging/host.js').MessagingHost
   incidentHost?: import('../incidents/contracts.js').IncidentHost
   /** The durable sink for audit events. A function writes through `auditLog` instead. */
   audit?: AuditService

@@ -493,6 +493,7 @@ export const createSingletonServices: CreateSingletonServices<
         // Same for the live runs routes.
         config.otlpRunsFile,
         config.incidentsFile,
+        config.messagingFile,
         // The auth scaffold (catch-all routes + session middleware) and its
         // sibling secrets file (defineSecret per provider) are generated into the
         // scaffold dir, which may live outside sourceDirs (e.g. a project's

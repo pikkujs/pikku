@@ -26,6 +26,7 @@ export const SCAFFOLD_FEATURE_OPTIONS: Record<
   Record<string, 'boolean' | 'number'>
 > = {
   incidents: { mcp: 'boolean' },
+  messaging: { mcp: 'boolean' },
   analytics: { originLock: 'boolean' },
   cors: { port: 'number' },
 }

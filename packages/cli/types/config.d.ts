@@ -144,6 +144,7 @@ export interface PikkuCLICoreOutputFiles {
   // Optional: left undefined when the feature is off, so consumers must guard.
   otlpRunsFile?: string
   incidentsFile?: string
+  messagingFile?: string
   publicAgentFile: string
   publicAgentSchemasFile?: string
   // The admin addon wiring and the workflow-run stream route (derived from
@@ -998,6 +999,7 @@ export type PikkuCLIInput = {
      */
     otlpRuns?: PikkuScaffoldFeature
     incidents?: PikkuScaffoldFeature<{ mcp?: boolean }>
+    messaging?: PikkuScaffoldFeature<{ mcp?: boolean }>
     /**
      * Wire `@pikku/addon-admin` and the `/workflow-run/:runId/stream` route onto
      * `admin:streamWorkflowRun`. The addon's functions are ordinary scoped RPCs,
