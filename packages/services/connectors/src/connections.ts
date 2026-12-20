@@ -28,6 +28,7 @@ type Account = ConnectionScope & {
   registrationId: string
   binding: string
   userId: string
+  membershipId?: string
   decisions?: Decisions
   connectionId: string
 } & (
@@ -67,7 +68,11 @@ export class OAuthConnections {
     private readonly store: Pick<CredentialService, 'get' | 'set' | 'delete'>,
     private readonly lock: ConnectionLock,
     private readonly clients: Map<string, OAuthClient>,
-    private readonly send: ConnectorFetch = fetch
+    private readonly send: ConnectorFetch = fetch,
+    private readonly membership?: (
+      scope: ConnectionScope,
+      userId: string
+    ) => Promise<string | undefined>
   ) {}
 
   private async accounts(scopeId: string) {
@@ -91,11 +96,26 @@ export class OAuthConnections {
       const current = accounts.find(
         (g) => g.registrationId === target.registrationId
       )
+      const checkMembership = async (account: Account) => {
+        if (!this.membership) return
+        const id = await this.membership(scope, account.userId)
+        if (!id || (account.membershipId && id !== account.membershipId))
+          throw invalid()
+        return id
+      }
+      if (
+        current &&
+        this.membership &&
+        (!current.membershipId || !(await checkMembership(current)))
+      )
+        throw invalid()
       const rest = accounts.filter((g) => g !== current)
       const save = async (accountRecord?: Account) => {
-        if (accountRecord)
+        if (accountRecord) {
+          if (this.membership)
+            accountRecord.membershipId = await checkMembership(accountRecord)
           await this.store.set(name(scope.scopeId), [...rest, accountRecord])
-        else if (rest.length) await this.store.set(name(scope.scopeId), rest)
+        } else if (rest.length) await this.store.set(name(scope.scopeId), rest)
         else await this.store.delete(name(scope.scopeId))
       }
       return action(scope, client, current, save)
@@ -231,6 +251,7 @@ export class OAuthConnections {
             registrationId: client.registrationId,
             userId: input.userId,
             binding: client.binding,
+            membershipId: current.membershipId,
             connectionId: current.connectionId,
             kind: 'confirm',
             tokens,
@@ -379,13 +400,20 @@ export class OAuthConnections {
     })
   }
 
-  private async remove(scopeId: string, registrationId?: string) {
+  private async remove(
+    scopeId: string,
+    registrationId?: string,
+    departing?: { organizationId: string; userId: string; membershipId: string }
+  ) {
     return this.lock(scopeId.toLowerCase(), async (scope) => {
       if (scope.scopeId !== scopeId.toLowerCase()) throw invalid()
       const accounts = await this.accounts(scope.scopeId)
-      const keep = accounts.filter(
-        (g) =>
-          registrationId !== undefined && g.registrationId !== registrationId
+      const keep = accounts.filter((g) =>
+        departing
+          ? g.organizationId !== departing.organizationId ||
+            g.userId !== departing.userId ||
+            (!!g.membershipId && g.membershipId !== departing.membershipId)
+          : registrationId !== undefined && g.registrationId !== registrationId
       )
       if (keep.length === accounts.length) return true
       if (keep.length) await this.store.set(name(scope.scopeId), keep)
@@ -410,6 +438,13 @@ export class OAuthConnections {
 
   async disconnect(target: ConnectionTarget) {
     return { revoked: await this.remove(target.scopeId, target.registrationId) }
+  }
+
+  disconnectMember(
+    scopeId: string,
+    departing: { organizationId: string; userId: string; membershipId: string }
+  ) {
+    return this.remove(scopeId, undefined, departing)
   }
 
   disconnectAll(scopeId: string) {

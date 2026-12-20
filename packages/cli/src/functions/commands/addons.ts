@@ -7,6 +7,7 @@ import {
   writeFileSync,
 } from 'fs'
 import { dirname, extname, join, relative } from 'path'
+import semver from 'semver'
 import { spawnSync } from 'node:child_process'
 import { pikkuSessionlessFunc } from '#pikku/function'
 import { parseOpenAPISpec } from '@pikku/openapi-parser'
@@ -24,7 +25,7 @@ import { registryUrl } from '../../utils/remote-addon-sync.js'
 export type AddonSource =
   | { kind: 'spec'; spec: string }
   | { kind: 'registry'; name: string }
-  | { kind: 'package'; packageName: string }
+  | { kind: 'package'; packageName: string; version?: string }
 
 const SPEC_EXTENSIONS = ['.yaml', '.yml', '.json']
 
@@ -51,6 +52,17 @@ export function addonSource(
     return { kind: 'spec', spec: arg }
   }
   if (isRegistryOpenAPIName(arg)) return { kind: 'registry', name: arg }
+  const at = arg.lastIndexOf('@')
+  if (at > 0) {
+    const version = arg.slice(at + 1)
+    if (!version || semver.valid(version) !== version)
+      throw new Error('Choose an exact addon version')
+    return {
+      kind: 'package',
+      packageName: addonPackageName(arg.slice(0, at)),
+      version,
+    }
+  }
   return { kind: 'package', packageName: addonPackageName(arg) }
 }
 
@@ -277,11 +289,23 @@ export const pikkuAddonsAdd = pikkuSessionlessFunc<
         logger.error(`${[...chain, packageName].join(' -> ')} needs itself`)
         process.exit(1)
       }
-      logger.info(`${packageManager} add ${packageName} (${packageDir})`)
-      const added = spawnSync(packageManager, ['add', packageName], {
-        cwd: packageDir,
-        stdio: 'inherit',
-      })
+      const version = chain.length === 0 ? source.version : undefined
+      const spec = version ? packageName + '@' + version : packageName
+      logger.info(`${packageManager} add ${spec} (${packageDir})`)
+      const added = spawnSync(
+        packageManager,
+        [
+          'add',
+          spec,
+          ...(version
+            ? [packageManager === 'npm' ? '--save-exact' : '--exact']
+            : []),
+        ],
+        {
+          cwd: packageDir,
+          stdio: 'inherit',
+        }
+      )
       if (added.status !== 0) {
         logger.error(`${packageManager} add ${packageName} failed`)
         process.exit(1)
@@ -331,6 +355,17 @@ export const pikkuAddonsAdd = pikkuSessionlessFunc<
     }
 
     if (wiredName(source.packageName)) {
+      if (source.version) {
+        const installed = installedPackageDir(packageDir, source.packageName)
+        if (
+          !installed ||
+          JSON.parse(readFileSync(join(installed, 'package.json'), 'utf8'))
+            .version !== source.version
+        )
+          throw new Error(
+            'Review the existing project dependency before changing its version'
+          )
+      }
       logger.warn(`${source.packageName} is already wired — left as it is`)
       return
     }

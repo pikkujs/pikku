@@ -1,0 +1,20 @@
+[
+  {
+    "installation": "sales",
+    "packageName": "@pikku/example-online-shop",
+    "version": "1.0.0",
+    "views": [
+      {
+        "id": "daily",
+        "title": "Yesterday’s sales",
+        "operation": "readDailySales",
+        "scopes": ["reports:read"],
+        "fields": [
+          { "key": "date", "label": "Date" },
+          { "key": "orders", "label": "Paid orders", "format": "number" },
+          { "key": "revenueCents", "label": "Revenue", "format": "cents", "currency": "GBP" }
+        ]
+      }
+    ]
+  }
+]

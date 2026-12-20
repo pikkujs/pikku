@@ -32,6 +32,7 @@
     "zod": "^4"
   },
   "devDependencies": {
+    "broker-shopify-020": "npm:@pikku/addon-shopify@0.2.0",
     "@pikku/addon-agile-crm": "0.0.8",
     "@pikku/addon-ai-whisper-asr": "0.1.8",
     "@pikku/addon-airtable": "0.2.1",
