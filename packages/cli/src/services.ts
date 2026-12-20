@@ -299,7 +299,7 @@ export const createConfig: CreateConfig<
   // parent moves them to .pikku/sdk/<backend>/. Frontend glue in the
   // frontend's source is written by the parent, against the final place.
   const isBackendPass =
-    // oxlint-disable-next-line node/no-process-env -- read at a spot with no VariablesService in reach; follow-up to thread one through
+    // oxlint-disable-next-line node/no-process-env -- kept on process.env until #2788 (which edits this file) lands; then read through the variables service createConfig and createSingletonServices already hold
     Boolean(backend) && process.env.PIKKU_DEPLOY_CODEGEN === '1'
   const glue = cliConfig.clientFiles ?? {}
   const hasGlue = Object.keys(glue).some((k) =>
@@ -345,7 +345,7 @@ export const createConfig: CreateConfig<
       // `--backend` narrows which passes the parent runs; only the per-backend
       // child (spawned with PIKKU_DEPLOY_CODEGEN) and a `pikku dev --backend`
       // server apply that backend's filter.
-      // oxlint-disable-next-line node/no-process-env -- read at a spot with no VariablesService in reach; follow-up to thread one through
+      // oxlint-disable-next-line node/no-process-env -- kept on process.env until #2788 (which edits this file) lands; then read through the variables service createConfig and createSingletonServices already hold
       process.env.PIKKU_DEPLOY_CODEGEN === '1' ||
         commandPath.join('.') === 'dev'
         ? backend
@@ -544,7 +544,7 @@ export const createSingletonServices: CreateSingletonServices<
       // One row per inspector pass under PIKKU_TIMING, next to the step table
       // `pikku all` prints: the counts say what the pass did, the ms say what
       // it cost here. The benchmark gates on the counts.
-      // oxlint-disable-next-line node/no-process-env -- read at a spot with no VariablesService in reach; follow-up to thread one through
+      // oxlint-disable-next-line node/no-process-env -- kept on process.env until #2788 (which edits this file) lands; then read through the variables service createConfig and createSingletonServices already hold
       if (process.env.PIKKU_TIMING && unfilteredState.stats) {
         const s = unfilteredState.stats
         inspectPass++

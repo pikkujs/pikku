@@ -302,7 +302,7 @@ export const ownBackend = (
     rootDir: string
     backends?: Record<string, unknown>
   },
-  // oxlint-disable-next-line node/no-process-env -- read at a spot with no VariablesService in reach; follow-up to thread one through
+  // oxlint-disable-next-line node/no-process-env -- injectable default parameter; callers and tests pass their own
   bin: string | undefined = process.env.PIKKU_CLI_BIN || process.argv[1]
 ): OwnBackend | null => {
   const names = Object.keys(config.backends ?? {})

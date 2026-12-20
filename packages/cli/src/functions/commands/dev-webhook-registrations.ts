@@ -29,7 +29,7 @@ export const devWebhookLabelPrefix = (
 /** Without the `GIT_*` a hook exports, which would point every call at the hook's repository instead of `dir`'s. */
 export const gitEnv = (): NodeJS.ProcessEnv =>
   Object.fromEntries(
-    // oxlint-disable-next-line node/no-process-env -- read at a spot with no VariablesService in reach; follow-up to thread one through
+    // oxlint-disable-next-line node/no-process-env -- builds the environment handed to a git child process
     Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_'))
   )
 

@@ -209,7 +209,7 @@ function stagedLibraryPath(
         `${describe(compileTarget)} libsqlite3.`
     )
   }
-  // oxlint-disable-next-line node/no-process-env -- read at a spot with no VariablesService in reach; follow-up to thread one through
+  // oxlint-disable-next-line node/no-process-env -- hands the environment to an injectable lookup; tests pass their own
   const lookup = findSqliteLibrary(process.env, compileTarget.platform)
   if (lookup.reason !== undefined) {
     throw new Error(

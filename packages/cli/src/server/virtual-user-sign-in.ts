@@ -43,7 +43,7 @@ export const setDevVirtualUserApiUrl = (
   const prefix = configuredApiUrl
     ? new URL(configuredApiUrl).pathname.replace(/\/+$/, '')
     : ''
-  // oxlint-disable-next-line node/no-process-env -- read at a spot with no VariablesService in reach; follow-up to thread one through
+  // oxlint-disable-next-line node/no-process-env -- sets the process-wide env that the virtual-user client in this process reads
   process.env[VIRTUAL_USER_VARIABLES.apiUrl] ??= `${origin}${prefix}`
 }
 

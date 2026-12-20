@@ -923,7 +923,7 @@ const _getPikkuCLIConfig = async (
     // variables service: that service JSON-parses, so `'1'` arrives as the
     // number 1 and every `=== '1'` check against it silently never matched.
     setScaffoldWriteGuard(
-      // oxlint-disable-next-line node/no-process-env -- read at a spot with no VariablesService in reach; follow-up to thread one through
+      // oxlint-disable-next-line node/no-process-env -- read raw on purpose, see the comment above; kept until #2788 (which edits this file) lands
       process.env.PIKKU_DEPLOY_CODEGEN === '1'
         ? resolvedScaffoldDir
         : undefined,

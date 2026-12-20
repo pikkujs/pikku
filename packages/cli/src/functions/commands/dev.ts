@@ -244,7 +244,7 @@ export const dev = pikkuSessionlessFunc<
     // oxlint-disable-next-line node/no-process-env -- the process environment is handed on as-is (child process or injectable env default)
     const shellEnv = { ...process.env }
     const rootEnvPath = join(config.rootDir, '.env')
-    // oxlint-disable-next-line node/no-process-env -- read at a spot with no VariablesService in reach; follow-up to thread one through
+    // oxlint-disable-next-line node/no-process-env -- loads the root .env into the process-wide env, which child processes and later code read
     fillMissing(process.env, readEnvFile(rootEnvPath))
     if (plan.mode === 'frontends') {
       await runFrontendsOnly({
@@ -378,7 +378,7 @@ export const dev = pikkuSessionlessFunc<
     if (generatedNames.length > 0) {
       logger.info(`dev: generated ${generatedNames.join(', ')} in .env`)
     }
-    // oxlint-disable-next-line node/no-process-env -- read at a spot with no VariablesService in reach; follow-up to thread one through
+    // oxlint-disable-next-line node/no-process-env -- loads the root .env into the process-wide env, which child processes and later code read
     fillMissing(process.env, readEnvFile(rootEnvPath))
     // A vault holds secrets that never appear in .env, so there is nothing to
     // say about them here.
@@ -537,8 +537,10 @@ export const dev = pikkuSessionlessFunc<
     const mockProject = projectFromDisk(config.rootDir, pikkuDir)
     const mockOn =
       mockScaffoldEnabled(config.scaffold?.mock) &&
-      // oxlint-disable-next-line node/no-process-env -- read at a spot with no VariablesService in reach; follow-up to thread one through
-      isDevMachineEnvironment(process.env.PIKKU_ENV, config.environments ?? {})
+      isDevMachineEnvironment(
+        await variables.get<string>('PIKKU_ENV'),
+        config.environments ?? {}
+      )
     if (mockOn) registerMockEndpoint(mockProject)
     // The live runs feed is for a project that turned scaffold.otlpRuns on, and
     // needs the telemetry of a process that serves: the supervising parent of
@@ -828,8 +830,8 @@ export const dev = pikkuSessionlessFunc<
       process.once('exit', () => clearDevAddress(resolvedRuntimeDir))
     }
     const environmentBackends =
-      // oxlint-disable-next-line node/no-process-env -- read at a spot with no VariablesService in reach; follow-up to thread one through
-      config.environments?.[process.env.PIKKU_ENV ?? '']?.backends ?? {}
+      config.environments?.[String((await variables.get('PIKKU_ENV')) ?? '')]
+        ?.backends ?? {}
     setDevVirtualUserApiUrl(
       `http://${hostname}:${boundPort}`,
       (servedBackend
