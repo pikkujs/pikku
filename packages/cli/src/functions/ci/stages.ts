@@ -227,5 +227,9 @@ export const ciEnv = ({ dropDatabaseUrl }: CiCommand): NodeJS.ProcessEnv => {
   // oxlint-disable-next-line node/no-process-env -- the process environment is handed on as-is (child process or injectable env default)
   const env: NodeJS.ProcessEnv = { ...process.env, CI: '1' }
   if (dropDatabaseUrl) delete env.DATABASE_URL
+  // A child runs an unmerged branch in a throwaway worktree: it gets that
+  // worktree's runtime directory, never the developer's database, content
+  // and keys that PIKKU_RUNTIME_DIR points this run at.
+  delete env.PIKKU_RUNTIME_DIR
   return env
 }

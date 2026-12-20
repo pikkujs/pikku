@@ -387,6 +387,17 @@ describe('ciStageCommand', () => {
       else process.env.DATABASE_URL = before
     }
   })
+
+  test("the child environment never carries this run's PIKKU_RUNTIME_DIR", () => {
+    const before = process.env.PIKKU_RUNTIME_DIR
+    process.env.PIKKU_RUNTIME_DIR = '/home/someone/runtime'
+    try {
+      assert.equal('PIKKU_RUNTIME_DIR' in ciEnv({ args: [] }), false)
+    } finally {
+      if (before === undefined) delete process.env.PIKKU_RUNTIME_DIR
+      else process.env.PIKKU_RUNTIME_DIR = before
+    }
+  })
 })
 
 describe('assertCloudflareDeployReady', () => {
@@ -492,7 +503,11 @@ describe('worktreeOwnsConfiguredDatabase', () => {
   const project = (config: string) => {
     mkdirSync(join(dir, 'src'), { recursive: true })
     writeFileSync(join(dir, 'src', 'config.ts'), config)
-    return { rootDir: dir, sourceDirs: ['src'] } as any
+    return {
+      rootDir: dir,
+      runtimeDir: join(dir, '.pikku-runtime'),
+      sourceDirs: ['src'],
+    } as any
   }
   const withEnv = async (
     env: Record<string, string | undefined>,
@@ -584,6 +599,45 @@ describe('worktreeOwnsConfiguredDatabase', () => {
       ),
       false
     )
+  })
+
+  test("a PGlite database under the checkout's runtime dir is the worktree's own copy", async () => {
+    const config = project(`export const createConfig = async () => ({})\n`)
+    mkdirSync(join(dir, 'db', 'postgres'), { recursive: true })
+    // The loader resolves runtimeDir against the checkout the run started in,
+    // not the worktree; the child in the worktree uses its own .pikku-runtime.
+    const checkout = mkdtempSync(join(tmpdir(), 'pikku-ci-checkout-'))
+    try {
+      assert.equal(
+        await worktreeOwnsConfiguredDatabase(
+          {
+            ...config,
+            rootDir: checkout,
+            runtimeDir: join(checkout, '.pikku-runtime'),
+          },
+          logger,
+          dir,
+          join(dir, '.pikku')
+        ),
+        true
+      )
+      // A runtime dir outside the project is shared, so never disposable.
+      assert.equal(
+        await worktreeOwnsConfiguredDatabase(
+          {
+            ...config,
+            rootDir: checkout,
+            runtimeDir: join(tmpdir(), 'pikku-shared-runtime'),
+          },
+          logger,
+          dir,
+          join(dir, '.pikku')
+        ),
+        false
+      )
+    } finally {
+      rmSync(checkout, { recursive: true, force: true })
+    }
   })
 
   test('a config that cannot be loaded is not known to be disposable', async () => {

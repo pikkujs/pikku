@@ -1,8 +1,26 @@
+import { isAbsolute, join, relative } from 'node:path'
 import { resolveDb } from '../db/local-db.js'
 import { loadUserConfigForDb } from '../commands/db-shared.js'
 import { ciEnv, worktreeOwnsDatabase } from './stages.js'
 
 type LoadOptions = Parameters<typeof loadUserConfigForDb>[0]
+
+/**
+ * The runtime directory the child that migrates in the worktree resolves.
+ * `ciEnv` drops PIKKU_RUNTIME_DIR, so a runtime directory inside this project
+ * becomes the worktree's own copy of it. One outside the project is shared
+ * with this checkout and returned as it is, which `worktreeOwnsDatabase` then
+ * never counts as disposable.
+ */
+const worktreeRuntimeDir = (
+  config: { rootDir: string; runtimeDir: string },
+  dir: string
+): string => {
+  const rel = relative(config.rootDir, config.runtimeDir)
+  return rel.startsWith('..') || isAbsolute(rel)
+    ? config.runtimeDir
+    : join(dir, rel)
+}
 
 /**
  * Whether the database the worktree would migrate goes when the worktree does.
@@ -11,7 +29,7 @@ type LoadOptions = Parameters<typeof loadUserConfigForDb>[0]
  */
 export const worktreeOwnsConfiguredDatabase = async (
   config: LoadOptions['config'] & {
-    runtimeDir?: string
+    runtimeDir: string
     db?: Parameters<typeof resolveDb>[4]
   },
   logger: LoadOptions['logger'],
@@ -49,7 +67,13 @@ export const worktreeOwnsConfiguredDatabase = async (
       !!userConfig &&
       !fellBack &&
       worktreeOwnsDatabase(
-        resolveDb(userConfig, dir, outDir, config.runtimeDir, config.db),
+        resolveDb(
+          userConfig,
+          dir,
+          outDir,
+          worktreeRuntimeDir(config, dir),
+          config.db
+        ),
         dir
       )
     )
