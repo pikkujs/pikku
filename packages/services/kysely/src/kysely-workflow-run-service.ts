@@ -9,6 +9,7 @@ import type {
   WorkflowRunPageOptions,
 } from '@pikku/core/workflow'
 import {
+  CANCELLED_CLEANUP_GRACE_MS,
   SLOW_RUN_MEDIAN_SAMPLE,
   WORKFLOW_STATUSES,
   assembleWorkflowSummaries,
@@ -24,6 +25,8 @@ import {
   countersFor,
   deleteRuns,
   recountStorage,
+  runIdSelect,
+  runIdText,
   runTimestamp,
   runTimestampCompare,
   runTimestampSelect,
@@ -47,7 +50,7 @@ export class KyselyWorkflowRunService implements WorkflowRunService {
     let query = this.db
       .selectFrom('workflowRuns')
       .select([
-        'workflowRunId',
+        runIdSelect(this.db, 'workflowRunId').as('workflowRunId'),
         'workflow',
         'status',
         'input',
@@ -83,7 +86,7 @@ export class KyselyWorkflowRunService implements WorkflowRunService {
     const row = await this.db
       .selectFrom('workflowRuns')
       .select([
-        'workflowRunId',
+        runIdSelect(this.db, 'workflowRunId').as('workflowRunId'),
         'workflow',
         'status',
         'input',
@@ -331,7 +334,7 @@ export class KyselyWorkflowRunService implements WorkflowRunService {
     const running = await this.db
       .selectFrom('workflowRuns')
       .select([
-        'workflowRunId',
+        runIdSelect(this.db, 'workflowRunId').as('workflowRunId'),
         'workflow',
         runTimestampSelect(this.db, 'createdAt').as('createdAt'),
       ])
@@ -366,7 +369,7 @@ export class KyselyWorkflowRunService implements WorkflowRunService {
     for (const row of running) {
       const list = runningByWorkflow.get(row.workflow) ?? []
       list.push({
-        id: row.workflowRunId,
+        id: runIdText(this.db, row.workflowRunId),
         startedAt: runTimestamp(row.createdAt) ?? now,
       })
       runningByWorkflow.set(row.workflow, list)
@@ -458,6 +461,7 @@ export class KyselyWorkflowRunService implements WorkflowRunService {
       workflow: options.workflowName,
       statuses: clearableWorkflowStatuses(options.keepFailed),
       createdBefore: options.olderThan,
+      cancelledSettledBefore: new Date(Date.now() - CANCELLED_CLEANUP_GRACE_MS),
     })
   }
 
@@ -469,7 +473,7 @@ export class KyselyWorkflowRunService implements WorkflowRunService {
 
   private mapRunRow(row: any): WorkflowRun {
     return {
-      id: row.workflowRunId as string,
+      id: runIdText(this.db, row.workflowRunId),
       workflow: row.workflow as string,
       status: row.status as WorkflowStatus,
       input: parseJson(row.input),

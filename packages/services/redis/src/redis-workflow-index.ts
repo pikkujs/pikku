@@ -31,6 +31,72 @@ const SLOW_RUN_COMPLETED_SAMPLE = Math.min(100, SLOW_RUN_MEDIAN_SAMPLE)
 const DEFAULT_SELECT_BATCH = 1000
 
 /**
+ * The entries of the sorted set `KEYS[1]` that follow the position of
+ * `(score, id)`, in one script so the position and the window are read from
+ * the same state. `ARGV`: 1 for descending, the cursor score, the cursor id,
+ * the number of entries. The position is found whether or not the cursor
+ * member is still in the set at that score: the members tied on the score are
+ * searched in Redis's order (UTF-8 bytes, compared here byte by byte, since a
+ * Lua string comparison follows the locale), so a continuation reads `count`
+ * members however many tie. Replies member, score pairs.
+ */
+const RANGE_AFTER = `
+local key = KEYS[1]
+local desc = ARGV[1] == '1'
+local score = ARGV[2]
+local id = ARGV[3]
+local count = tonumber(ARGV[4])
+local function less(a, b)
+  local n = math.min(#a, #b)
+  for i = 1, n do
+    local x, y = string.byte(a, i), string.byte(b, i)
+    if x ~= y then return x < y end
+  end
+  return #a < #b
+end
+local base = redis.call('ZCOUNT', key, '-inf', '(' .. score)
+local ties = redis.call('ZCOUNT', key, score, score)
+local lo, hi = 0, ties
+while lo < hi do
+  local mid = math.floor((lo + hi) / 2)
+  local member = redis.call('ZRANGE', key, base + mid, base + mid)[1]
+  local right
+  if desc then right = less(member, id) else right = not less(id, member) end
+  if right then lo = mid + 1 else hi = mid end
+end
+local at = base + lo
+if not desc then
+  return redis.call('ZRANGE', key, at, at + count - 1, 'WITHSCORES')
+end
+if at == 0 then return {} end
+local window = redis.call('ZRANGE', key, math.max(0, at - count), at - 1, 'WITHSCORES')
+local out = {}
+for i = #window - 1, 1, -2 do
+  out[#out + 1] = window[i]
+  out[#out + 1] = window[i + 1]
+end
+return { unpack(out) }
+`
+
+/** A cursor's `(score, id)`, refused unless the score is a finite number. */
+const cursorPosition = (
+  score: unknown,
+  id: unknown
+): { score: number; id: string } => {
+  const at = Number(score)
+  if (typeof id !== 'string' || !Number.isFinite(at)) {
+    throw new BadRequestError(
+      'cursor is not one this listing handed out for this sort'
+    )
+  }
+  return { score: at, id }
+}
+
+/** Redis orders tied members by their UTF-8 bytes, which is not JS string order. */
+const compareIds = (a: string, b: string): number =>
+  Buffer.compare(Buffer.from(a), Buffer.from(b))
+
+/**
  * Run a transaction and fail if any of its commands did. With ioredis an
  * `EXEC` resolves even when individual commands error, leaving them in the
  * result tuples, so a bare `await multi.exec()` would call a half-applied
@@ -268,31 +334,34 @@ export class RedisWorkflowIndex {
   }
 
   /**
-   * Indexed runs of one workflow in `statuses`, started before `before`. Read
-   * in bounded pages and appended one by one (spreading a large page into
-   * `push` overflows the argument limit).
+   * One page of the indexed runs of a workflow in `status` that started
+   * before `before`, in `(score, id)` order, starting after `after`. Paging by
+   * key rather than offset holds while the caller deletes, or others delete
+   * and insert: nothing already read is read again, and no run is skipped.
    */
-  async runsBefore(
+  async runsBeforePage(
     workflow: string,
-    statuses: string[],
-    before: Date
-  ): Promise<string[]> {
-    const ids: string[] = []
-    for (const status of new Set(statuses)) {
-      for (let offset = 0; ; offset += this.selectBatch) {
-        const page = await this.redis.zrangebyscore(
-          this.statusKey(workflow, status),
-          '-inf',
-          `(${before.getTime()}`,
-          'LIMIT',
-          offset,
-          this.selectBatch
-        )
-        for (const id of page) ids.push(id)
-        if (page.length < this.selectBatch) break
-      }
-    }
-    return ids
+    status: string,
+    before: Date,
+    after?: { score: number; id: string }
+  ): Promise<Array<{ id: string; score: number }>> {
+    return (
+      await this.range(
+        workflow,
+        status,
+        'created',
+        false,
+        '-inf',
+        `(${before.getTime()}`,
+        after,
+        this.selectBatch
+      )
+    ).map(({ id, score }) => ({ id, score }))
+  }
+
+  /** How many runs {@link runsBeforePage} reads at a time. */
+  get batchSize(): number {
+    return this.selectBatch
   }
 
   async summary(since: Date): Promise<WorkflowSummary[]> {
@@ -587,8 +656,9 @@ export class RedisWorkflowIndex {
   /**
    * One page of a workflow's runs from the sorted sets: per status, the
    * entries past the cursor's `(score, id)`, merged. A page reads at most
-   * `limit + 1` entries (plus any that tie the cursor's score) from each
-   * status set, never the ones before the cursor.
+   * `limit + 1` entries from each status set, resuming at the cursor's
+   * position even among members that tie its score, and never reading the
+   * ones before it.
    */
   async listRunPage(options: WorkflowRunPageOptions): Promise<WorkflowRunPage> {
     const sort = runPageSort(options.sort)
@@ -616,7 +686,7 @@ export class RedisWorkflowIndex {
     const workflow = options.workflowName
 
     let entries: Array<{ status: string; score: number; id: string }>
-    if (options.runId) {
+    if (options.runId !== undefined) {
       entries = await this.oneRun(
         options.runId,
         workflow,
@@ -639,7 +709,7 @@ export class RedisWorkflowIndex {
         }
         const after =
           cursor && status === cursorStatus
-            ? { score: Number(cursorScore), id: String(cursorId) }
+            ? cursorPosition(cursorScore, cursorId)
             : undefined
         entries.push(
           ...(await this.range(
@@ -656,7 +726,7 @@ export class RedisWorkflowIndex {
       }
     } else {
       const after = cursor
-        ? { score: Number(cursor.key[0]), id: String(cursor.key[1]) }
+        ? cursorPosition(cursor.key[0], cursor.key[1])
         : undefined
       entries = (
         await Promise.all(
@@ -675,8 +745,7 @@ export class RedisWorkflowIndex {
         )
       ).flat()
       entries.sort((a, b) => {
-        const order =
-          a.score - b.score || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
+        const order = a.score - b.score || compareIds(a.id, b.id)
         return desc ? -order : order
       })
     }
@@ -697,7 +766,7 @@ export class RedisWorkflowIndex {
     // Counts index entries: one whose run is gone, or reused by another
     // workflow, is counted here though its row is dropped from the page.
     let totalCount: number | undefined
-    if (!cursor && !options.runId) {
+    if (!cursor && options.runId === undefined) {
       const counts = this.redis.pipeline()
       for (const status of statuses) {
         counts.zcount(this.statusKey(workflow, status), min, max)
@@ -706,7 +775,7 @@ export class RedisWorkflowIndex {
         (sum, [, count]) => sum + Number(count ?? 0),
         0
       )
-    } else if (options.runId) {
+    } else if (options.runId !== undefined) {
       totalCount = entries.length
     }
 
@@ -737,7 +806,10 @@ export class RedisWorkflowIndex {
       // An index entry can outlive its run, and the id be reused by another
       // workflow: the row is only the requested workflow's if its hash says so.
       if (runWorkflow !== workflow) return []
-      const runStatus = (status ?? items[i]!.status) as WorkflowStatus
+      // The index can lag the hash: a run is listed only under a status the
+      // caller asked for, as the hash has it now.
+      if (!status || !statuses.includes(status as WorkflowStatus)) return []
+      const runStatus = status as WorkflowStatus
       const steps = [
         ...(failedStep
           ? [{ stepName: failedStep, status: 'failed', at: 1 }]
@@ -780,81 +852,51 @@ export class RedisWorkflowIndex {
   ): Promise<Array<{ status: string; score: number; id: string }>> {
     if (count <= 0) return []
     const key = this.sortedKey(workflow, status, by)
-    let low = min
-    let high = max
-    let ties = 0
+    const found: Array<{ status: string; score: number; id: string }> = []
+    let window: string[]
     if (after) {
-      // Fast path: the cursor member is still in the set at the cursor's
-      // score, so resume at its rank rather than reading every tied member.
-      const read = this.redis.multi().zscore(key, after.id)
-      if (desc) read.zrevrank(key, after.id)
-      else read.zrank(key, after.id)
-      const [[, score], [, rank]] = ((await read.exec()) ?? [
-        [null, null],
-        [null, null],
-      ]) as [[Error | null, string | null], [Error | null, number | null]]
-      if (rank !== null && score !== null && Number(score) === after.score) {
-        const floor = min === '-inf' ? -Infinity : Number(min)
-        const ceiling = max === '+inf' ? Infinity : Number(max.slice(1))
-        const window = desc
-          ? await this.redis.zrevrange(
-              key,
-              rank + 1,
-              rank + count,
-              'WITHSCORES'
-            )
-          : await this.redis.zrange(key, rank + 1, rank + count, 'WITHSCORES')
-        const found: Array<{ status: string; score: number; id: string }> = []
-        for (let i = 0; i < window.length; i += 2) {
-          const at = Number(window[i + 1])
-          if (at < floor || at >= ceiling) {
-            // Past the filter in this order: nothing after it qualifies.
-            if (desc ? at < floor : at >= ceiling) break
-            continue
-          }
-          found.push({ status, score: at, id: window[i]! })
-        }
-        return found
-      }
-      // The cursor member is gone or moved: resume by score, as below.
-      // Members that share the cursor's score come back too and are skipped.
-      ties = await this.redis.zcount(key, after.score, after.score)
-      if (desc) high = String(after.score)
-      else low = String(after.score)
+      window = (await this.redis.eval(
+        RANGE_AFTER,
+        1,
+        key,
+        desc ? '1' : '0',
+        String(after.score),
+        after.id,
+        String(count)
+      )) as string[]
+    } else {
+      window = desc
+        ? await this.redis.zrevrangebyscore(
+            key,
+            max,
+            min,
+            'WITHSCORES',
+            'LIMIT',
+            0,
+            count
+          )
+        : await this.redis.zrangebyscore(
+            key,
+            min,
+            max,
+            'WITHSCORES',
+            'LIMIT',
+            0,
+            count
+          )
     }
-    const pairs = desc
-      ? await this.redis.zrevrangebyscore(
-          key,
-          high,
-          low,
-          'WITHSCORES',
-          'LIMIT',
-          0,
-          count + ties
-        )
-      : await this.redis.zrangebyscore(
-          key,
-          low,
-          high,
-          'WITHSCORES',
-          'LIMIT',
-          0,
-          count + ties
-        )
-    const entries: Array<{ status: string; score: number; id: string }> = []
-    for (let i = 0; i < pairs.length; i += 2) {
-      const id = pairs[i]!
-      const score = Number(pairs[i + 1])
-      if (
-        after &&
-        score === after.score &&
-        (desc ? id >= after.id : id <= after.id)
-      ) {
+    const floor = min === '-inf' ? -Infinity : Number(min)
+    const ceiling = max === '+inf' ? Infinity : Number(max.slice(1))
+    for (let i = 0; i < window.length; i += 2) {
+      const at = Number(window[i + 1])
+      if (at < floor || at >= ceiling) {
+        // Past the filter in this order: nothing after it qualifies.
+        if (desc ? at < floor : at >= ceiling) break
         continue
       }
-      entries.push({ status, score, id })
+      found.push({ status, score: at, id: window[i]! })
     }
-    return entries.slice(0, count)
+    return found
   }
 
   private async oneRun(

@@ -11,7 +11,7 @@ import {
   type WorkflowStorageBucket,
 } from '@pikku/core/workflow'
 import type { KyselyPikkuDB } from './kysely-tables.js'
-import { isMysql, timestampParam } from './kysely-upsert.js'
+import { isMysql } from './kysely-upsert.js'
 import { hasPikkuSchema } from './schema/index.js'
 import { workflowStorageSchema } from './schema/workflow-storage.schema.js'
 
@@ -40,7 +40,11 @@ export const runTimestampCompare = (
   at: Date
 ) => {
   if (!isSqlite(db)) {
-    return eb(column, op, timestampParam(db, at))
+    // A Date, bound the way the run writes bind theirs: the column is a
+    // `timestamp` without a zone, and an ISO string is read as that wall time
+    // whatever zone the Date was stored through, which skews a comparison by
+    // the session's offset.
+    return eb(column, op, at)
   }
   const iso = at.toISOString()
   const coarse =
@@ -78,6 +82,20 @@ export const runTimestamp = (value: unknown): Date | null => {
       : text
   )
 }
+
+/**
+ * A run id to select, exactly as stored. On sqlite `SerializePlugin` parses a
+ * selected string that looks like JSON (`{"x":1}`), a boolean or a timestamp,
+ * so the id is prefixed and read back through {@link runIdText}.
+ */
+export const runIdSelect = (db: Kysely<any>, column: string) =>
+  isSqlite(db)
+    ? sql<string>`'k' || ${sql.ref(column)}`
+    : sql<string>`${sql.ref(column)}`
+
+/** The id {@link runIdSelect} selected, prefix stripped. */
+export const runIdText = (db: Kysely<any>, value: unknown): string =>
+  isSqlite(db) ? String(value).slice(1) : String(value)
 
 /** The stored UTF-8 length of a text column, `0` for `null`. */
 const octets = (db: Kysely<any>, column: string) => {
@@ -234,6 +252,12 @@ export interface RunSelection {
   workflow?: string
   statuses?: string[]
   createdBefore?: Date
+  /**
+   * A `cancelled` run only once it was last updated before this: its unwind
+   * may still be pending. Covers an unwind that starts within
+   * `CANCELLED_CLEANUP_GRACE_MS` of the cancel.
+   */
+  cancelledSettledBefore?: Date
 }
 
 const selectRuns = (
@@ -263,6 +287,15 @@ const selectRuns = (
     const before = selection.createdBefore
     query = query.where((eb: ExpressionBuilder<any, any>) =>
       runTimestampCompare(db, eb, `${alias}.createdAt`, '<', before)
+    )
+  }
+  if (selection.cancelledSettledBefore) {
+    const settled = selection.cancelledSettledBefore
+    query = query.where((eb: ExpressionBuilder<any, any>) =>
+      eb.or([
+        eb(`${alias}.status`, '<>', 'cancelled'),
+        runTimestampCompare(db, eb, `${alias}.updatedAt`, '<', settled),
+      ])
     )
   }
   return query
@@ -382,13 +415,15 @@ const lockRuns = async (
   }
   let query = selectRuns(
     trx,
-    trx.selectFrom('workflowRuns as r').select('r.workflowRunId'),
+    trx
+      .selectFrom('workflowRuns as r')
+      .select(runIdSelect(trx, 'r.workflowRunId').as('runId')),
     'r',
     selection
   )
   if (!isSqlite(trx)) query = query.forUpdate()
-  const rows: Array<{ workflowRunId: string }> = await query.execute()
-  return rows.map((row) => row.workflowRunId)
+  const rows: Array<{ runId: string }> = await query.execute()
+  return rows.map((row) => runIdText(trx, row.runId))
 }
 
 /**

@@ -2,6 +2,7 @@ import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 import Redis from 'ioredis-mock'
 import { defineServiceTests } from '@pikku/test'
+import { WORKFLOW_STATUSES } from '@pikku/core/workflow'
 import { InMemoryLeaseService } from '@pikku/core/services'
 
 import { RedisWorkflowService } from '../src/redis-workflow-service.js'
@@ -84,6 +85,12 @@ describe('redis workflow cleanup and recount', () => {
   const backdate = async (redis: any, runId: string, workflow: string) => {
     const past = Date.now() - 10 * 24 * 60 * 60 * 1000
     await redis.hset(`${KEY_PREFIX}:run:${runId}`, 'createdAt', String(past))
+    // Left alone for longer than the cancelled grace period.
+    await redis.hset(
+      `${KEY_PREFIX}:run:${runId}`,
+      'updatedAt',
+      String(Date.now() - 60 * 60 * 1000)
+    )
     await redis.zadd(
       `${KEY_PREFIX}:summary:${workflow}:status:cancelled`,
       past,
@@ -181,9 +188,9 @@ describe('redis workflow cleanup and recount', () => {
     await redis.hset(`${KEY_PREFIX}:run:${other}`, 'createdAt', String(longAgo))
 
     const index = (runService as any).index
-    const runsBefore = index.runsBefore.bind(index)
-    index.runsBefore = async (...args: unknown[]) => {
-      const selected = await runsBefore(...args)
+    const page = index.runsBeforePage.bind(index)
+    index.runsBeforePage = async (...args: unknown[]) => {
+      const selected = await page(...args)
       await runService.deleteRun(old)
       await finish(workflowService, 'wf', old) // newer than the cutoff
       await runService.deleteRun(other)
@@ -242,28 +249,264 @@ describe('redis workflow cleanup and recount', () => {
     assert.equal(await runService.getRun(runId), null)
   })
 
-  test('runsBefore pages through a status set in bounded batches', async () => {
+  const seed = async (
+    redis: any,
+    id: string,
+    workflow: string,
+    status: string,
+    fields: Record<string, number> = {}
+  ) => {
+    const createdAt = fields.createdAt ?? Date.now()
+    await redis.hset(`${KEY_PREFIX}:run:${id}`, {
+      id,
+      workflow,
+      status,
+      createdAt: String(createdAt),
+      updatedAt: String(fields.updatedAt ?? createdAt),
+    })
+    const set = `${KEY_PREFIX}:summary:${workflow}:status:${status}`
+    await redis.zadd(set, createdAt, id)
+    await redis.zadd(`${set}:updated`, fields.updatedAt ?? createdAt, id)
+    await redis.zadd(`${set}:duration`, fields.duration ?? 0, id)
+  }
+
+  test('clearRuns clears each page before reading the next, and pages past runs it leaves', async () => {
     const { redis, runService } = await harness({ selectBatch: 3 })
-    const members: Array<string | number> = []
-    for (let i = 0; i < 10; i++) members.push(longAgo + i, `r${i}`)
-    members.push(Date.now(), 'recent')
-    await redis.zadd(`${KEY_PREFIX}:summary:wf:status:completed`, ...members)
-    const reads: unknown[][] = []
-    const real = redis.zrangebyscore.bind(redis)
-    redis.zrangebyscore = (...args: unknown[]) => {
-      reads.push(args)
+    for (let i = 0; i < 7; i++) {
+      await seed(redis, `done${i}`, 'wf', 'completed', { createdAt: longAgo })
+    }
+    // Cancelled moments ago: inside the grace period, so left behind.
+    for (let i = 0; i < 2; i++) {
+      await seed(redis, `fresh${i}`, 'wf', 'cancelled', {
+        createdAt: longAgo,
+        updatedAt: Date.now(),
+      })
+    }
+    const pages: string[][] = []
+    const index = (runService as any).index
+    const page = index.runsBeforePage.bind(index)
+    index.runsBeforePage = async (...args: unknown[]) => {
+      const read = await page(...args)
+      pages.push(read.map((entry: { id: string }) => entry.id))
+      return read
+    }
+    const deleted = await runService.clearRuns({
+      workflowName: 'wf',
+      olderThan: day,
+    })
+    assert.equal(deleted, 7)
+    for (let i = 0; i < 2; i++) {
+      assert.ok(await redis.exists(`${KEY_PREFIX}:run:fresh${i}`))
+    }
+    // Every run was read once, completed (3, 3, 1) then the two left behind.
+    assert.deepEqual(
+      pages.flat().filter((id) => id.startsWith('done')).length,
+      7
+    )
+    assert.equal(
+      new Set(pages.flat()).size,
+      pages.flat().length,
+      'no run read twice'
+    )
+  })
+
+  test('clearRuns advances past more left-behind runs than one batch', async () => {
+    const { redis, runService } = await harness({ selectBatch: 3 })
+    for (let i = 0; i < 4; i++) {
+      await seed(redis, `fresh${i}`, 'wf', 'cancelled', {
+        createdAt: longAgo + i,
+        updatedAt: Date.now(),
+      })
+    }
+    // Old enough, and after them in the set: reachable only by paging on.
+    for (let i = 0; i < 2; i++) {
+      await seed(redis, `late${i}`, 'wf', 'cancelled', {
+        createdAt: longAgo + 10 + i,
+        updatedAt: Date.now() - 60 * 60 * 1000,
+      })
+    }
+    const pages: string[][] = []
+    const index = (runService as any).index
+    const page = index.runsBeforePage.bind(index)
+    index.runsBeforePage = async (...args: unknown[]) => {
+      const read = await page(...args)
+      pages.push(read.map((entry: { id: string }) => entry.id))
+      return read
+    }
+    const deleted = await Promise.race([
+      runService.clearRuns({ workflowName: 'wf', olderThan: day }),
+      new Promise<never>((_, reject) =>
+        setTimeout(() => reject(new Error('clearRuns did not return')), 3000)
+      ),
+    ])
+    assert.equal(deleted, 2)
+    assert.deepEqual(
+      pages.filter((read) => read.length > 0),
+      [
+        ['fresh0', 'fresh1', 'fresh2'],
+        ['fresh3', 'late0', 'late1'],
+      ]
+    )
+    for (let i = 0; i < 4; i++) {
+      assert.ok(await redis.exists(`${KEY_PREFIX}:run:fresh${i}`))
+    }
+  })
+
+  test('clearRuns leaves a cancelled run inside the grace period, even if it is touched after selection', async () => {
+    const { redis, workflowService, runService } = await harness()
+    const old = await workflowService.createRun('wf', {}, false, 'h', wire)
+    await workflowService.updateRunStatus(old, 'cancelled')
+    await backdate(redis, old, 'wf')
+    const fresh = await workflowService.createRun('wf', {}, false, 'h', wire)
+    await workflowService.updateRunStatus(fresh, 'cancelled')
+    await backdate(redis, fresh, 'wf')
+    await redis.hset(
+      `${KEY_PREFIX}:run:${fresh}`,
+      'updatedAt',
+      String(Date.now())
+    )
+    assert.equal(
+      await runService.clearRuns({ workflowName: 'wf', olderThan: day }),
+      1
+    )
+    assert.equal(await runService.getRun(old), null)
+    assert.ok(await runService.getRun(fresh))
+
+    // Touched again between selection and the script: the script refuses it.
+    const late = await workflowService.createRun('wf', {}, false, 'h', wire)
+    await workflowService.updateRunStatus(late, 'cancelled')
+    await backdate(redis, late, 'wf')
+    const owned = (runService as any).ownedSteps.bind(runService)
+    ;(runService as any).ownedSteps = async (...args: unknown[]) => {
+      const steps = await owned(...args)
+      await redis.hset(
+        `${KEY_PREFIX}:run:${late}`,
+        'updatedAt',
+        String(Date.now())
+      )
+      return steps
+    }
+    assert.equal(
+      await runService.clearRuns({ workflowName: 'wf', olderThan: day }),
+      0
+    )
+    assert.ok(await runService.getRun(late))
+  })
+
+  const pageThrough = async (
+    runService: RedisWorkflowRunService,
+    options: Record<string, unknown>
+  ) => {
+    const ids: string[] = []
+    let cursor: string | null | undefined
+    do {
+      const page = await runService.listRunPage({
+        workflowName: 'wf',
+        ...options,
+        cursor: cursor ?? undefined,
+      } as any)
+      ids.push(...page.rows.map((row) => row.id))
+      cursor = page.nextCursor
+    } while (cursor)
+    return ids
+  }
+
+  test('a continuation across statuses tied on the score reads a page of each set, not the tie', async () => {
+    const { redis, runService } = await harness()
+    for (let i = 0; i < 30; i++) {
+      const n = String(i).padStart(2, '0')
+      await seed(redis, `a${n}`, 'wf', 'running', { duration: 5 })
+      await seed(redis, `b${n}`, 'wf', 'completed', { duration: 5 })
+    }
+    const replies: number[] = []
+    const real = redis.eval.bind(redis)
+    redis.eval = async (...args: unknown[]) => {
+      const reply = await real(...args)
+      replies.push(reply.length / 2)
+      return reply
+    }
+    const tieReads: string[] = []
+    for (const command of ['zcount', 'zrangebyscore', 'zrevrangebyscore']) {
+      const original = redis[command].bind(redis)
+      redis[command] = (...args: any[]) => {
+        if (String(args[0]).endsWith(':duration')) tieReads.push(command)
+        return original(...args)
+      }
+    }
+    const sort = { column: 'duration', direction: 'desc' }
+    const ids = await pageThrough(runService, { sort, limit: 10 })
+    assert.equal(ids.length, 60)
+    assert.equal(new Set(ids).size, 60)
+    // Descending by (score, id): every b before every a.
+    assert.deepEqual(ids, [...ids].sort().reverse())
+    assert.ok(replies.length > 0)
+    assert.ok(
+      replies.every((read) => read <= 11),
+      `each continuation read at most limit + 1 members: ${replies}`
+    )
+    // Only the first page reads a set by score; no continuation does.
+    assert.ok(
+      tieReads.every((command) => command !== 'zcount'),
+      'a tie is never counted'
+    )
+    assert.equal(
+      tieReads.length,
+      WORKFLOW_STATUSES.length,
+      'one read per status, on the first page only'
+    )
+  })
+
+  test('ties are ordered by the UTF-8 bytes of the id, as Redis orders them', async () => {
+    const { redis, runService } = await harness()
+    // JS string order: a, 😀, \uE000. Byte order: a, \uE000, 😀.
+    const ids = ['a', '\uE000', '😀']
+    for (const [i, id] of ids.entries()) {
+      await seed(redis, id, 'wf', i === 1 ? 'completed' : 'running', {
+        duration: 7,
+      })
+    }
+    for (const direction of ['asc', 'desc']) {
+      const sort = { column: 'duration', direction }
+      const expected = ['a', '\uE000', '😀']
+      if (direction === 'desc') expected.reverse()
+      for (const limit of [1, 2]) {
+        assert.deepEqual(
+          await pageThrough(runService, { sort, limit }),
+          expected
+        )
+      }
+    }
+  })
+
+  test('a cursor whose score is not a number is refused before it reaches Redis', async () => {
+    const { redis, runService } = await harness()
+    await seed(redis, 'x', 'wf', 'running')
+    const sort = { column: 'duration' as const, direction: 'desc' as const }
+    const evals: unknown[] = []
+    const real = redis.eval.bind(redis)
+    redis.eval = (...args: unknown[]) => {
+      evals.push(args)
       return real(...args)
     }
-    const ids = await (runService as any).index.runsBefore(
-      'wf',
-      ['completed', 'completed'],
-      day
+    const cursor = Buffer.from(
+      JSON.stringify(['duration', 'desc', ['x', 'y']])
+    ).toString('base64url')
+    await assert.rejects(
+      () => runService.listRunPage({ workflowName: 'wf', sort, cursor }),
+      /cursor/
     )
-    assert.deepEqual(
-      ids,
-      Array.from({ length: 10 }, (_, i) => `r${i}`)
-    )
-    assert.equal(reads.length, 4, 'ten ids at three a page')
+    assert.equal(evals.length, 0)
+  })
+
+  test('a row is listed only under a status the caller asked for, as its hash has it', async () => {
+    const { redis, runService } = await harness()
+    await seed(redis, 'lag', 'wf', 'running')
+    await redis.hset(`${KEY_PREFIX}:run:lag`, 'status', 'completed')
+    const page = await runService.listRunPage({
+      workflowName: 'wf',
+      statuses: ['running'],
+    })
+    assert.deepEqual(page.rows, [])
   })
 
   test('clearRuns leaves a run whose id was recreated with the same workflow and an old createdAt', async () => {
@@ -640,3 +883,62 @@ describe('redis workflow cleanup and recount', () => {
     )
   })
 })
+
+const redisUrl = process.env.REDIS_URL
+
+describe(
+  'redis workflow tie order on a real server',
+  { skip: !redisUrl ? 'REDIS_URL not set' : undefined },
+  () => {
+    // ioredis-mock sorts tied members in UTF-16 order, Redis by their bytes.
+    test('a continuation within one set of tied scores follows byte order', async () => {
+      const { Redis: Real } = await import('ioredis')
+      const redis: any = new Real(redisUrl!)
+      const prefix = `test-${crypto.randomUUID()}`
+      try {
+        const runService = new RedisWorkflowRunService(redis, prefix)
+        const ids = ['\uE000', '😀', 'a', 'ab']
+        for (const id of ids) {
+          await redis.hset(`${prefix}:run:${id}`, {
+            id,
+            workflow: 'wf',
+            status: 'running',
+            createdAt: '1',
+            updatedAt: '1',
+          })
+          await redis.zadd(
+            `${prefix}:summary:wf:status:running:duration`,
+            3,
+            id
+          )
+          await redis.zadd(`${prefix}:summary:wf:status:running`, 1, id)
+        }
+        const byBytes = ['a', 'ab', '\uE000', '😀']
+        for (const direction of ['asc', 'desc']) {
+          for (const limit of [1, 2]) {
+            const seen: string[] = []
+            let cursor: string | null | undefined
+            do {
+              const page = await runService.listRunPage({
+                workflowName: 'wf',
+                limit,
+                sort: { column: 'duration', direction },
+                cursor: cursor ?? undefined,
+              } as any)
+              seen.push(...page.rows.map((row) => row.id))
+              cursor = page.nextCursor
+            } while (cursor)
+            assert.deepEqual(
+              seen,
+              direction === 'asc' ? byBytes : [...byBytes].reverse()
+            )
+          }
+        }
+      } finally {
+        const keys = await redis.keys(`${prefix}:*`)
+        if (keys.length > 0) await redis.del(...keys)
+        await redis.quit()
+      }
+    })
+  }
+)

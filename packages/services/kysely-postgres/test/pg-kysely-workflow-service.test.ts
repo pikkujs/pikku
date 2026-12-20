@@ -721,6 +721,32 @@ describe('deleting runs when Postgres refuses the counter write', () => {
   })
 })
 
+describe('cleanup comparisons in a session that is not UTC', () => {
+  test('a just-cancelled run survives and an old one is cleared', async () => {
+    const { workflowService, runService, backdate } = await summaryHarness()
+    const conn = (runService as any).db as Kysely<KyselyPikkuDB>
+    await sql`set time zone 'America/New_York'`.execute(conn)
+    const recent = await workflowService.createRun('zoned', {}, false, 'h', {
+      type: 'test',
+    })
+    await workflowService.updateRunStatus(recent, 'cancelled')
+    const options = {
+      workflowName: 'zoned',
+      olderThan: new Date(Date.now() + 60_000),
+    }
+    assert.equal(await runService.clearRuns(options), 0, 'inside the grace')
+
+    const old = await workflowService.createRun('zoned', {}, false, 'h', {
+      type: 'test',
+    })
+    await workflowService.updateRunStatus(old, 'cancelled')
+    const tenMinutesAgo = new Date(Date.now() - 10 * 60_000)
+    await backdate(old, tenMinutesAgo, tenMinutesAgo)
+    assert.equal(await runService.clearRuns(options), 1, 'past the grace')
+    assert.ok(await runService.getRun(recent))
+  })
+})
+
 defineServiceTests({
   name: 'PGlite',
   services: {

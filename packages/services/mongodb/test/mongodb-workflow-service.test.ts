@@ -13,6 +13,11 @@ let client: MongoClient
 let db: Db
 let ws: MongoDBWorkflowService
 let dbCount = 0
+/** Make a run's claim old enough for another call to take over. */
+const lapse = (runId: string) =>
+  db
+    .collection('workflow_runs')
+    .updateOne({ _id: runId as any }, { $set: { deletingAt: new Date(0) } })
 
 before(async () => {
   mongod = await MongoMemoryServer.create()
@@ -487,6 +492,12 @@ describe('deleting a run is retryable until its children are gone', () => {
       'the id stays reserved while cleanup is unfinished'
     )
 
+    assert.equal(
+      await runService.deleteRun(runId),
+      false,
+      'the claim is still within its lease'
+    )
+    await lapse(runId)
     assert.equal(await runService.deleteRun(runId), true)
     assert.equal(await runService.deleteRun(runId), false)
     assert.equal(await db.collection('workflow_step').countDocuments(), 0)
@@ -502,7 +513,10 @@ describe('deleting a run is retryable until its children are gone', () => {
     // Still running, and newer than `olderThan`: only the claim makes it eligible.
     await db
       .collection('workflow_runs')
-      .updateOne({ _id: runId as any }, { $set: { deletingAt: new Date() } })
+      .updateOne(
+        { _id: runId as any },
+        { $set: { deletingAt: new Date(0), deletingBy: 'dead-cleaner' } }
+      )
     const runService = new MongoDBWorkflowRunService(db)
     const cleared = await runService.clearRuns({
       workflowName: 'flow',
@@ -521,13 +535,190 @@ describe('deleting a run is retryable until its children are gone', () => {
   })
 })
 
+describe('two cleaners on one run', () => {
+  test('the one that lost its claim stops, and the reused id keeps its steps', async () => {
+    const original = Collection.prototype.deleteMany
+    const { runId, step } = await seedStep()
+    await ws.setStepResult(step.stepId, { ok: true })
+    await ws.updateRunStatus(runId, 'completed', {})
+
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => (release = resolve))
+    let paused!: () => void
+    const reached = new Promise<void>((resolve) => (paused = resolve))
+    let first = true
+    const spy = mock.method(
+      Collection.prototype,
+      'deleteMany',
+      async function (this: Collection, ...args: unknown[]) {
+        if (first && this.collectionName === 'workflow_step_history') {
+          first = false
+          paused()
+          await gate
+        }
+        return (original as any).apply(this, args)
+      }
+    )
+    const slow = new MongoDBWorkflowRunService(db)
+    const slowDelete = slow.deleteRun(runId)
+    await reached
+    await lapse(runId)
+    // The slow cleaner's lease has lapsed: another call takes the run over,
+    // finishes it, and the id is reused.
+    const fast = new MongoDBWorkflowRunService(db)
+    assert.equal(await fast.deleteRun(runId), true)
+    const reused = await ws.createRun(
+      'flow',
+      {},
+      false,
+      'hash',
+      {
+        type: 'test',
+      } as any,
+      { runId }
+    )
+    const newStep = await ws.insertStepState(reused, 'step-1', 'rpc.fn', {
+      x: 2,
+    })
+    release()
+    assert.equal(await slowDelete, false, 'the slow cleaner deleted nothing')
+    spy.mock.restore()
+
+    assert.ok(await fast.getRun(runId), 'the new run is still there')
+    assert.equal(
+      (await ws.getStepState(runId, 'step-1')).stepId,
+      newStep.stepId
+    )
+  })
+
+  test('a claim whose lease has lapsed is taken over, and a live one is not', async () => {
+    const { runId } = await seedStep()
+    await ws.updateRunStatus(runId, 'completed', {})
+    await db.collection('workflow_runs').updateOne(
+      { _id: runId as any },
+      {
+        $set: {
+          deletingAt: new Date(Date.now() + 3_600_000),
+          deletingBy: 'other-cleaner',
+        },
+      }
+    )
+    const runService = new MongoDBWorkflowRunService(db)
+    assert.equal(await runService.deleteRun(runId), false)
+    assert.equal(await db.collection('workflow_step').countDocuments(), 1)
+    await lapse(runId)
+    assert.equal(await runService.deleteRun(runId), true)
+    assert.equal(await db.collection('workflow_step').countDocuments(), 0)
+  })
+})
+
+describe('a cleaner that stalls between renewing its claim and finding steps', () => {
+  test('cannot take the steps of a run that reused the id', async () => {
+    const { runId, step } = await seedStep()
+    await ws.setStepResult(step.stepId, { ok: true })
+    await ws.updateRunStatus(runId, 'completed', {})
+
+    const original = Collection.prototype.updateOne
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => (release = resolve))
+    let paused!: () => void
+    const reached = new Promise<void>((resolve) => (paused = resolve))
+    let first = true
+    const spy = mock.method(
+      Collection.prototype,
+      'updateOne',
+      async function (this: Collection, ...args: any[]) {
+        const result = await (original as any).apply(this, args)
+        const isRenewal =
+          this.collectionName === 'workflow_runs' &&
+          Array.isArray(args[1]) &&
+          args[0]?.deletingBy
+        if (first && isRenewal) {
+          first = false
+          paused()
+          await gate
+        }
+        return result
+      }
+    )
+    const stale = new MongoDBWorkflowRunService(db)
+    const staleDelete = stale.deleteRun(runId)
+    await reached
+    await lapse(runId)
+    const other = new MongoDBWorkflowRunService(db)
+    assert.equal(await other.deleteRun(runId), true)
+    const reused = await ws.createRun(
+      'flow',
+      {},
+      false,
+      'hash',
+      { type: 'test' } as any,
+      { runId }
+    )
+    const newStep = await ws.insertStepState(reused, 'step-1', 'rpc.fn', {
+      x: 2,
+    })
+    release()
+    assert.equal(await staleDelete, false)
+    spy.mock.restore()
+
+    assert.ok(await other.getRun(runId))
+    assert.equal(
+      (await ws.getStepState(runId, 'step-1')).stepId,
+      newStep.stepId
+    )
+  })
+})
+
+describe('a cursor with a date that is not one', () => {
+  test('is refused', async () => {
+    const runService = new MongoDBWorkflowRunService(db)
+    const forged = Buffer.from(
+      JSON.stringify(['createdAt', 'desc', ['not-a-date', 'x']])
+    ).toString('base64url')
+    await assert.rejects(
+      runService.listRunPage({
+        workflowName: 'flow',
+        sort: { column: 'createdAt', direction: 'desc' },
+        cursor: forged,
+      } as any),
+      /cursor/
+    )
+  })
+})
+
+describe('a cancelled run within its grace period', () => {
+  test('is left alone until the grace has passed', async () => {
+    const runId = await ws.createRun('flow', {}, false, 'hash', {
+      type: 'test',
+    } as any)
+    await ws.updateRunStatus(runId, 'cancelled')
+    const runService = new MongoDBWorkflowRunService(db)
+    const options = {
+      workflowName: 'flow',
+      olderThan: new Date(Date.now() + 60_000),
+    }
+    assert.equal(await runService.clearRuns(options), 0)
+    await db
+      .collection('workflow_runs')
+      .updateOne(
+        { _id: runId as any },
+        { $set: { updatedAt: new Date(Date.now() - 10 * 60_000) } }
+      )
+    assert.equal(await runService.clearRuns(options), 1)
+  })
+})
+
 describe('a claimed run is frozen', () => {
   test('a status write after the claim is dropped, and cleanup completes', async () => {
     const { runId } = await seedStep()
     await ws.updateRunStatus(runId, 'completed', {})
     await db
       .collection('workflow_runs')
-      .updateOne({ _id: runId as any }, { $set: { deletingAt: new Date() } })
+      .updateOne(
+        { _id: runId as any },
+        { $set: { deletingAt: new Date(0), deletingBy: 'dead-cleaner' } }
+      )
 
     await ws.updateRunStatus(runId, 'compensating' as any)
     await ws.updateRunState(runId, 'late', 1)

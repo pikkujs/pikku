@@ -78,7 +78,13 @@ export const decodeRunCursor = (
       column === sort.column &&
       direction === sort.direction &&
       Array.isArray(key) &&
-      key.length > 0
+      // A sort value per column, then the run id: `status` sorts by status and start.
+      key.length === (column === 'status' ? 3 : 2) &&
+      typeof key[key.length - 1] === 'string' &&
+      key.every(
+        (part: unknown) =>
+          part === null || typeof part === 'string' || typeof part === 'number'
+      )
     ) {
       return { column, direction, key }
     }

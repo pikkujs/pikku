@@ -20,6 +20,8 @@ export {
   STORAGE_BASELINE_DAY,
   SLOW_RUN_MEDIAN_SAMPLE,
   clearableWorkflowStatuses,
+  CANCELLED_CLEANUP_GRACE_MS,
+  isClearableNow,
   emptyWorkflowStatusCounts,
   payloadBytes,
   storageDay,
