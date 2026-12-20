@@ -139,12 +139,10 @@ test('out-of-order multi-cause burst, escalation, stale delivery suppression and
   )
   const service = new IncidentManager(store, { ...settings, sinks })
   await service.reportBatch(
-    [...burst]
-      .reverse()
-      .map((s, i) => ({
-        ...s,
-        cause: i % 2 ? 'Payment error' : 'Inventory error',
-      }))
+    [...burst].reverse().map((s, i) => ({
+      ...s,
+      cause: i % 2 ? 'Payment error' : 'Inventory error',
+    }))
   )
   const [current] = await service.inbox()
   assert.equal(current.issueIds.length, 2)
@@ -196,4 +194,62 @@ test('latency alone opens an incident only with sufficient coverage', async () =
   await service.advance(20000, true)
   assert.equal((await service.inbox()).length, 1)
   assert.equal((await service.issues.list()).items[0].type, 'runtime.latency')
+})
+test('ambiguous writes require manual reconciliation and retain the provider reference', async () => {
+  const store = new MemoryIncidentStore()
+  const sinks = new IncidentSinks()
+  let attempts = 0
+  sinks.add(
+    {
+      id: 'ticket',
+      idempotent: false,
+      async write() {
+        if (++attempts === 1) throw Error('unknown receipt')
+        return { reference: 'ref-123' }
+      },
+    },
+    { 'runtime.degraded': ['incident.declared'] }
+  )
+  const service = new IncidentManager(store, { ...settings, sinks })
+  await service.reportBatch(burst)
+  await service.flush()
+  const [failed] = await service.deliveries()
+  assert.equal(failed.status, 'failed')
+  await assert.rejects(service.retry(failed.id))
+  await service.retry(failed.id, {
+    actor: 'ops',
+    reason: 'provider confirmed no ticket was created',
+  })
+  await service.flush()
+  const history = await service.deliveryHistory()
+  assert.deepEqual(
+    history.map((entry) => entry.status),
+    ['ambiguous', 'replayed', 'delivered']
+  )
+  assert.equal(history.at(-1)?.reference, 'ref-123')
+  assert.equal(history.at(-1)?.deliveryId, failed.id)
+})
+test('unverified or stale watermarks never overwrite a later breach', async () => {
+  let now = 10000
+  const service = new IncidentManager(new MemoryIncidentStore(), {
+    ...settings,
+    now: () => now,
+  })
+  await service.reportBatch(burst)
+  now = 200000
+  const facts = [61000, 62000, 121000, 122000].map((at) => ({
+    eventId: 's' + at,
+    operationId: 's' + at,
+    at,
+    outcome: 'success' as const,
+  }))
+  await service.reportBatch([
+    ...facts,
+    { eventId: 'recent', operationId: 'recent', at: 190000, outcome: 'fault' },
+  ])
+  await service.advance(180000, true)
+  assert.equal((await service.inbox()).length, 1)
+  await service.advance(200000, false)
+  await service.advance(180000, true)
+  assert.equal((await service.inbox()).length, 1)
 })
