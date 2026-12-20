@@ -9,8 +9,15 @@ import {
 import type { AuditService } from '@pikku/core/services'
 import { loadConnector, versionOf } from './catalogue.js'
 
+export {
+  publishedAddons,
+  previewAddonChanges,
+  addonViews,
+  readAddonView,
+  type PublishedAddon,
+} from './views.js'
 export { bearerTransport } from './transport.js'
-export { connectors } from './catalogue.js'
+export { connectors, connectorVersions } from './catalogue.js'
 
 export type Intent = {
   consumer: Consumer
@@ -42,6 +49,7 @@ export class ApprovalRequired extends Error {
 // credential injection and the exact operation-specific request constraints.
 export type Binding<T> = {
   packageName: string
+  version?: string
   operation: string
   credential: string
   scopes: readonly string[]
@@ -49,6 +57,7 @@ export type Binding<T> = {
   method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE'
   url: (resource: string) => string
   variables?: Readonly<Record<string, string>>
+  publicFields?: Readonly<Record<string, string>>
   input: (resource: string) => unknown
   send: (credential: T, url: string, init: RequestInit) => Promise<Response>
   project: (result: unknown) => unknown
@@ -99,19 +108,28 @@ async function authorize(host: BrokerHost, intent: Intent, id: string) {
 
 async function invoke<T>(
   intent: Intent,
-  binding: Pick<Binding<T>, 'credential' | 'send' | 'project' | 'variables'>,
+  binding: Pick<
+    Binding<T>,
+    'credential' | 'send' | 'project' | 'variables' | 'publicFields'
+  >,
   read: Connection<T>['read'],
   checkGrant: () => void
 ) {
   const { packageName, operation, input, method, url } = intent
   const { credential, variables, send, project } = binding
-  const entry = (await loadConnector(packageName)).get(operation)
+  const entry = (await loadConnector(packageName, intent.version)).get(
+    operation
+  )
   if (!entry) throw new Error('Unsupported connector operation')
   const { handler, services } = entry
   const data = handler.input
     ? await handler.input.parseAsync(structuredClone(input))
     : undefined
-  const scoped = await services(credential, variables ?? {})
+  const scoped = await services(
+    credential,
+    variables ?? {},
+    binding.publicFields
+  )
   const value = await withTransport(
     async (target, init) => {
       if ((init.method ?? 'GET') !== method || target !== url)
@@ -157,7 +175,7 @@ export class AddonBroker {
       send,
       project,
     } = binding
-    const version = versionOf(packageName)
+    const version = versionOf(packageName, binding.version)
     const { userId, initiator, resource, expiresAt } = approval
     const consumer = Object.freeze({ ...approval.consumer })
     if (
@@ -176,6 +194,8 @@ export class AddonBroker {
       target.hash
     )
       throw new Error('Invalid connector URL')
+    const publicFields =
+      binding.publicFields && Object.freeze({ ...binding.publicFields })
     const variables = Object.freeze({ ...binding.variables })
     const input = structuredClone(binding.input(resource))
     const intent = {
@@ -216,7 +236,7 @@ export class AddonBroker {
               try {
                 result = await invoke(
                   intent,
-                  { credential, variables, send, project },
+                  { credential, variables, publicFields, send, project },
                   read,
                   () => grant.forConsumer(consumer)
                 )

@@ -317,7 +317,7 @@ export const usePikkuQuery = <Name extends keyof FlattenedRPCMap>(
 ) => {
   const rpc = usePikkuRPC<{ invoke: RPCInvoke }>()
   return useQuery<FlattenedRPCMap[Name]['output'], Error>({
-    queryKey: [name, data],
+    queryKey: [name, data as unknown],
     queryFn: () => {
       // @ts-ignore
       if (import.meta.env.VITE_MOCK && hasMock(name as string)) return defaultMock(name as string) as Promise<FlattenedRPCMap[Name]['output']>

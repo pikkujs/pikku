@@ -176,6 +176,7 @@ export async function researchAction(
         userId,
         {
           packageName: packageName!,
+          version,
           operation,
           credential: definition.credential,
           scopes: definition.scopes,
@@ -236,11 +237,12 @@ export async function stageAction(
   if (!resource.trim() && input.action !== 'rule' && input.action !== 'status')
     throw new BadRequestError('Select a resource.')
   const { packageName, operation, effect, credential, scopes, method } = binding
-  const version = versionOf(packageName)
+  const version = versionOf(packageName, binding.version)
   const key = [initiator, packageName, version, operation, effect].join(':')
   const url = binding.url(resource)
   const data = structuredClone(binding.input(resource))
   const variables = { ...binding.variables }
+  const publicFields = binding.publicFields && { ...binding.publicFields }
   const intent = fingerprint([
     key,
     resource,
@@ -250,9 +252,12 @@ export async function stageAction(
     url,
     data,
     variables,
+    ...(publicFields ? [publicFields] : []),
   ])
   const fixed = {
     ...binding,
+    version,
+    publicFields,
     scopes: [...scopes],
     variables,
     url: () => url,

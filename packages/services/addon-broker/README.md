@@ -1,5 +1,13 @@
 # @pikku/addon-broker
 
+## Exact versions and project reads
+
+`connectorVersions(packageName)` lists bundled versions. Set `Binding.version` for a named installation and check its current approval in the host's `authorize` callback on every use. Only host code supplies bindings, including any public fields. Never pass credentials through public fields. Approved transport resolves the credential at execution time.
+
+For a project-hosted operation, parse the release's declarations with `publishedAddons`, then compare with `previewAddonChanges`. Approve changes with the release. Each installation names one package and exact version. A changed declaration requires a new version. The host owns the project and stage selection and must recheck the active deployment before each read.
+
+`addonViews` produces public descriptors. Their revision identifies a view in one deployment and conveys no authority. Pass the approved manifest and selected descriptor to `readAddonView`. Its callback must execute the named read as the current member with the supplied scope cap. Return only declared fields. Embed the returned document with an empty iframe sandbox. This renderer supports scalar reports and runs no third-party scripts. See `templates/online-shop/studio-addons.json`.
+
 Private library for a trusted Node host. One broker can serve many projects. The build pins package names and versions in the bundled inventory. The first authorized operation imports a package and indexes its exported functions. Concurrent first calls share the pending import. Loaded modules stay in memory until the process exits.
 
 ## OAuth hosts

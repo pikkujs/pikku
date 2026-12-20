@@ -16,8 +16,14 @@ const connectors = Object.fromEntries(
 // A module-local fetch keeps normal host requests completely independent.
 const entryPoints = {}
 await mkdir('dist/connectors', { recursive: true })
-for (const [name, version] of Object.entries(connectors)) {
-  const entry = import.meta.resolve(name)
+const inventory = []
+for (const [dependency, spec] of Object.entries(devDependencies)) {
+  const alias = /^npm:(@pikku\/addon-[a-z0-9-]+)@(.+)$/.exec(spec)
+  if (!alias && !Object.hasOwn(connectors, dependency)) continue
+  const name = alias?.[1] ?? dependency
+  const version = alias?.[2] ?? spec
+  assert.ok(Object.hasOwn(connectors, name))
+  const entry = import.meta.resolve(dependency)
   const manifest = JSON.parse(
     await readFile(new URL('../../package.json', entry), 'utf8')
   )
@@ -34,12 +40,18 @@ for (const [name, version] of Object.entries(connectors)) {
         name + ' depends on ' + dep
       )
   }
-  const id = name.slice('@pikku/'.length)
+  const id = alias ? dependency : name.slice('@pikku/'.length)
+  assert.match(id, /^[a-z0-9-]+$/)
+  assert.ok(
+    !entryPoints[id] &&
+      !inventory.some((item) => item.name === name && item.version === version)
+  )
+  inventory.push({ name, version, id })
   entryPoints[id] = fileURLToPath(entry)
   entryPoints[id + '.services'] = fileURLToPath(new URL('services.js', entry))
 
   const metadata = require(
-    name + '/.pikku/function/pikku-functions-meta.gen.json'
+    dependency + '/.pikku/function/pikku-functions-meta.gen.json'
   )
   const actions = {}
   for (const [operation, info] of Object.entries(metadata)) {
@@ -64,3 +76,4 @@ await build({
   banner: { js: "import { brokerFetch as fetch } from '../transport.js'" },
 })
 await writeFile('dist/connectors.json', JSON.stringify(connectors))
+await writeFile('dist/releases.json', JSON.stringify(inventory))
