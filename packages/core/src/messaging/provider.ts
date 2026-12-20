@@ -17,6 +17,7 @@ import {
 } from './message.js'
 
 export interface DeliveryContext {
+  readonly scope: string
   readonly deliveryId: string
   readonly connectionId: string
   readonly credentialId: string

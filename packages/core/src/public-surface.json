@@ -331,6 +331,7 @@
     "refreshDueAttention"
   ],
   "./messaging": [
+    "MessageRouter",
     "createEmailProvider",
     "createMessaging",
     "defineMessage",
@@ -342,6 +343,7 @@
     "IncidentSinks",
     "MemoryIncidentStore",
     "createIncidentHost",
+    "createIncidentMessageSink",
     "defineIncidentPolicy",
     "defineIssue",
     "evaluateIncidents",

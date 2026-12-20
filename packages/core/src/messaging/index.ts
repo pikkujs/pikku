@@ -19,3 +19,5 @@ export type {
   RegisteredProvider,
   EnqueueMessage,
 } from './registry.js'
+export { MessageRouter } from './router.js'
+export type * from './router.js'

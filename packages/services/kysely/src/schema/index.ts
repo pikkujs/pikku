@@ -1,3 +1,5 @@
+import { messagingSchema } from './messaging.schema.js'
+export { messagingSchema }
 import { CamelCasePlugin, sql, type Kysely } from 'kysely'
 import type { TablesDeclaration } from '@pikku/core/db'
 import {
@@ -143,6 +145,7 @@ export const pikkuSchemas: PikkuSchema[] = [
   virtualUserScheduleSchema,
   keySchema,
   incidentsSchema,
+  messagingSchema,
   attentionSchema,
 ]
 
