@@ -327,7 +327,7 @@
         "zod": "^4",
       },
       "peerDependencies": {
-        "@pikku/cli": "^0.12.228",
+        "@pikku/cli": "^0.12.229",
         "@pikku/core": "^0.12.172",
         "zod": "^4",
       },
@@ -348,7 +348,7 @@
       },
       "peerDependencies": {
         "@pikku/addon-changes-cli": "^0.12.2",
-        "@pikku/cli": "^0.12.228",
+        "@pikku/cli": "^0.12.229",
         "@pikku/core": "^0.12.172",
         "@pikku/jose": "^0.12.13",
         "zod": "^4",
@@ -1489,7 +1489,7 @@
         "zod": "^4.6.7",
       },
       "devDependencies": {
-        "@pikku/cli": "^0.12.228",
+        "@pikku/cli": "^0.12.229",
         "@standard-schema/spec": "^1.1.0",
         "@types/node": "^26",
       },
@@ -1588,7 +1588,7 @@
         "@pikku/websocket": "^0.12.9",
       },
       "devDependencies": {
-        "@pikku/cli": "^0.12.228",
+        "@pikku/cli": "^0.12.229",
         "@standard-schema/spec": "^1.1.0",
         "@types/node": "^26",
         "tsx": "^4.23.16",
@@ -1652,7 +1652,7 @@
         "express": "^5",
       },
       "devDependencies": {
-        "@pikku/cli": "^0.12.228",
+        "@pikku/cli": "^0.12.229",
         "@standard-schema/spec": "^1.1.0",
         "@types/cookie-parser": "^1.4.10",
         "@types/express": "^5.0.6",
@@ -1699,7 +1699,7 @@
       "name": "@pikku/templates-function-addon",
       "version": "0.0.0",
       "devDependencies": {
-        "@pikku/cli": "^0.12.228",
+        "@pikku/cli": "^0.12.229",
         "@pikku/core": "^0.12.172",
         "@standard-schema/spec": "^1.1.0",
         "typescript": "^7.0.2",
@@ -1732,7 +1732,7 @@
         "@modelcontextprotocol/sdk": "1.32.2",
         "@pikku/azure-functions": "workspace:*",
         "@pikku/bun-server": "workspace:*",
-        "@pikku/cli": "^0.12.228",
+        "@pikku/cli": "^0.12.229",
         "@pikku/cloudflare": "workspace:*",
         "@pikku/deploy-azure": "workspace:*",
         "@pikku/deploy-cloudflare": "workspace:*",
@@ -1771,7 +1771,7 @@
         "@pikku/schedule": "^0.12.16",
       },
       "devDependencies": {
-        "@pikku/cli": "^0.12.228",
+        "@pikku/cli": "^0.12.229",
         "@standard-schema/spec": "^1.1.0",
         "@types/node": "^26.6.12",
         "tsx": "^4.23.16",
@@ -1795,7 +1795,7 @@
         "typescript": "^7.0.2",
       },
       "devDependencies": {
-        "@pikku/cli": "^0.12.228",
+        "@pikku/cli": "^0.12.229",
         "@standard-schema/spec": "^1.1.0",
         "@types/node": "^26",
       },
@@ -1815,7 +1815,7 @@
         "typescript": "^7.0.2",
       },
       "devDependencies": {
-        "@pikku/cli": "^0.12.228",
+        "@pikku/cli": "^0.12.229",
         "@standard-schema/spec": "^1.1.0",
         "@types/node": "^26",
       },
@@ -1838,7 +1838,7 @@
         "tsx": "^4.23.16",
       },
       "devDependencies": {
-        "@pikku/cli": "^0.12.228",
+        "@pikku/cli": "^0.12.229",
         "@standard-schema/spec": "^1.1.0",
         "@types/node": "^26",
         "@types/react": "^19.3.4",
@@ -1878,7 +1878,7 @@
         "tsx": "^4.23.16",
       },
       "devDependencies": {
-        "@pikku/cli": "^0.12.228",
+        "@pikku/cli": "^0.12.229",
         "@playwright/test": "1.66.0",
         "@standard-schema/spec": "^1.1.0",
         "@types/node": "^26",
@@ -1921,7 +1921,7 @@
         "typescript": "^7.0.2",
       },
       "devDependencies": {
-        "@pikku/cli": "^0.12.228",
+        "@pikku/cli": "^0.12.229",
         "@pikku/inspector": "^0.12.131",
         "@standard-schema/spec": "^1.1.0",
         "@types/node": "^26",
@@ -1945,7 +1945,7 @@
         "typescript": "^7.0.2",
       },
       "devDependencies": {
-        "@pikku/cli": "^0.12.228",
+        "@pikku/cli": "^0.12.229",
         "@pikku/inspector": "^0.12.131",
         "@standard-schema/spec": "^1.1.0",
         "@types/node": "^26",
@@ -1992,7 +1992,7 @@
         "zod": "^4",
       },
       "devDependencies": {
-        "@pikku/cli": "^0.12.228",
+        "@pikku/cli": "^0.12.229",
         "@pikku/test": "^0.12.5",
         "@types/node": "^26",
         "@types/react": "^19.3.4",
@@ -2045,7 +2045,7 @@
       },
       "devDependencies": {
         "@modelcontextprotocol/sdk": "1.32.2",
-        "@pikku/cli": "^0.12.228",
+        "@pikku/cli": "^0.12.229",
         "@pikku/deploy-standalone": "workspace:*",
         "@pikku/playwright": "workspace:*",
         "@pikku/test": "^0.12.5",
