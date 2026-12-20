@@ -207,9 +207,11 @@ jobs:
         with:
           ref: ${{ github.event.workflow_run.head_sha }}
           fetch-depth: 0
-          # The whole build runs in this job; the token stays off disk.
-          # changesets/action adds its own auth to each git push it makes
-          # (per-command GIT_CONFIG_* env), and the Homebrew step brings its own.
+          # Keeps the token out of .git/config, where dependency install
+          # scripts, the unpack step and the binary checks could read it.
+          # changesets/action still hands GITHUB_TOKEN to the release script's
+          # environment, and adds its own auth to each git push it makes
+          # (per-command GIT_CONFIG_* env); the Homebrew step brings its own.
           persist-credentials: false
       # Before anything in the checked-out tree runs, the commit has to be on main.
       - name: Require the tested commit to be on main
@@ -249,16 +251,40 @@ jobs:
         with:
           pattern: pikku-inspect-*
           merge-multiple: true
-      # Each archive is unpacked only into its own prebuilt/ directory, so a
-      # tampered artifact cannot overwrite anything else in the checkout.
+      # Each archive may hold only regular files and directories under
+      # packages/<engine>/prebuilt/<target>/, the target taken from its file
+      # name; anything else fails the step before a byte is written. Checking
+      # one archive at a time is not enough with a filter alone: a symlink one
+      # archive plants in prebuilt/ would let the next write through it.
       - name: Unpack pikku-inspect and pikku-inspect-rs
+        shell: bash
         run: |
-          for t in pikku-inspect-rs-*.tar; do
-            tar xf "$t" --no-same-owner --wildcards 'packages/inspector-rust/prebuilt/*' && rm "$t"
-          done
-          for t in pikku-inspect-*.tar; do
-            tar xf "$t" --no-same-owner --wildcards 'packages/inspector-go/prebuilt/*' && rm "$t"
-          done
+          set -euo pipefail
+          # A missing archive is caught by the binary check below, not by a glob
+          # left unexpanded here.
+          shopt -s nullglob
+          unpack() {
+            python3 - "$1" "$2" "$3" <<'PY'
+          import sys, tarfile, posixpath
+          archive, engine, prefix = sys.argv[1:]
+          target = archive.removeprefix(prefix).removesuffix('.tar')
+          if not target or '/' in target or target.startswith('.'):
+              sys.exit(f'{archive}: no target in the file name')
+          root = f'packages/{engine}/prebuilt/{target}'
+          with tarfile.open(archive) as tar:
+              members = tar.getmembers()
+              for m in members:
+                  name = posixpath.normpath(m.name)
+                  if not (m.isfile() or m.isdir()):
+                      sys.exit(f'{archive}: {m.name} is not a regular file or directory')
+                  if name != root and not name.startswith(root + '/'):
+                      sys.exit(f'{archive}: {m.name} is outside {root}/')
+              tar.extractall(members=members, filter='data')
+          PY
+            rm "$1"
+          }
+          for t in pikku-inspect-rs-*.tar; do unpack "$t" inspector-rust pikku-inspect-rs-; done
+          for t in pikku-inspect-*.tar; do unpack "$t" inspector-go pikku-inspect-; done
       - name: Check every target has its binary
         run: |
           node packages/inspector-go/scripts/check-platform-binary.mjs
