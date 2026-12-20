@@ -203,7 +203,14 @@ export const NO_LOGO_COMMANDS = new Set(['graph'])
 export const createConfig: CreateConfig<
   Config,
   [PikkuCLIConfig, string[]?]
-> = async (variables, data, commandPath = []) => {
+> = async (variablesService, data, commandPath = []) => {
+  // A runner that hands no variables service gets the process environment,
+  // as the config loader does.
+  const variables = variablesService ?? new LocalVariablesService()
+  // A per-backend codegen child runs with PIKKU_DEPLOY_CODEGEN=1. The variables
+  // service parses '1' to the number 1, hence String().
+  const deployCodegen =
+    String(await variables.get('PIKKU_DEPLOY_CODEGEN')) === '1'
   // Determine log level based on CLI flags with precedence:
   // --silent > --loglevel > --verbose > --info > default (info)
   let logLevel: LogLevel = LogLevel.info // default
@@ -310,9 +317,7 @@ export const createConfig: CreateConfig<
   // A backend pass writes its clients inside its own output directory; the
   // parent moves them to .pikku/sdk/<backend>/. Frontend glue in the
   // frontend's source is written by the parent, against the final place.
-  const isBackendPass =
-    // oxlint-disable-next-line node/no-process-env -- kept on process.env until #2788 (which edits this file) lands; then read through the variables service createConfig and createSingletonServices already hold
-    Boolean(backend) && process.env.PIKKU_DEPLOY_CODEGEN === '1'
+  const isBackendPass = Boolean(backend) && deployCodegen
   const glue = cliConfig.clientFiles ?? {}
   const hasGlue = Object.keys(glue).some((k) =>
     [
@@ -357,11 +362,7 @@ export const createConfig: CreateConfig<
       // `--backend` narrows which passes the parent runs; only the per-backend
       // child (spawned with PIKKU_DEPLOY_CODEGEN) and a `pikku dev --backend`
       // server apply that backend's filter.
-      // oxlint-disable-next-line node/no-process-env -- kept on process.env until #2788 (which edits this file) lands; then read through the variables service createConfig and createSingletonServices already hold
-      process.env.PIKKU_DEPLOY_CODEGEN === '1' ||
-        commandPath.join('.') === 'dev'
-        ? backend
-        : undefined
+      deployCodegen || commandPath.join('.') === 'dev' ? backend : undefined
     ),
     backend,
     preloadedInspectorState,
@@ -379,6 +380,11 @@ export const createSingletonServices: CreateSingletonServices<
   const { rootDir, sourceDirs, filters, stateOutput } = config
   let preloadedInspectorState = config.preloadedInspectorState
   const variables = new LocalVariablesService()
+  // Any non-empty PIKKU_TIMING turns the per-pass timing rows on, as `pikku
+  // all`'s step table does: '0' and 'false' parse to falsy values, so they are
+  // compared as given.
+  const timingValue = await variables.get('PIKKU_TIMING')
+  const timing = timingValue !== undefined && timingValue !== ''
 
   // Store unfiltered state
   let unfilteredState: InspectorState | undefined = preloadedInspectorState
@@ -556,8 +562,7 @@ export const createSingletonServices: CreateSingletonServices<
       // One row per inspector pass under PIKKU_TIMING, next to the step table
       // `pikku all` prints: the counts say what the pass did, the ms say what
       // it cost here. The benchmark gates on the counts.
-      // oxlint-disable-next-line node/no-process-env -- kept on process.env until #2788 (which edits this file) lands; then read through the variables service createConfig and createSingletonServices already hold
-      if (process.env.PIKKU_TIMING && unfilteredState.stats) {
+      if (timing && unfilteredState.stats) {
         const s = unfilteredState.stats
         inspectPass++
         logger.info(
