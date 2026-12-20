@@ -65,7 +65,7 @@ A serverless target stops after the event that woke it, so `setTimeout` and
 `setInterval` in app code never fire or keep state alive across requests.
 `pikku validate` reports them as PKU731 (`lint.timers`, an error by default):
 delay with a queue job or `workflow.sleep`, repeat with a scheduled task. A
-`wireTriggerSource` does not run on Cloudflare Workers at all; see
+`wireTriggerSource` does not run on serverless targets at all; see
 `references/trigger.md`.
 
 ## Pick a wiring
@@ -78,7 +78,7 @@ delay with a queue job or `workflow.sleep`, repeat with a scheduled task. A
 | **RPC**       | One function calling another, or dispatching a name from outside                                                                                 | `references/rpc.md`                                                                 |
 | **Queue**     | Reliable background work that must survive a crash and retry                                                                                     | `references/queue.md`                                                               |
 | **Scheduler** | Recurring work on a cron expression                                                                                                              | `references/scheduler.md`                                                           |
-| **Trigger**   | Reacting in-process to an external event source (`wireTriggerSource` does not run on Cloudflare Workers: use a webhook source or a scheduled poll)                                                                       | `references/trigger.md`                                                             |
+| **Trigger**   | Reacting in-process to an external event source (`wireTriggerSource` does not run on serverless targets: use a webhook source or a scheduled poll)                                                                       | `references/trigger.md`                                                             |
 | **MCP**       | Exposing functions to an AI assistant as tools, resources or prompts                                                                             | `references/mcp.md`                                                                 |
 | **CLI**       | A terminal program with commands, subcommands and options                                                                                        | `references/cli.md`; end-to-end walkthrough in `references/cli-complete-example.md` |
 | **Gateway**   | An inbound integration from a third-party product — Slack is the shipped adapter                                                                 | `references/gateway-slack.md`                                                       |

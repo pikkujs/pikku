@@ -5,7 +5,7 @@ import { unsupportedTriggerSourcesWarning } from '../../../src/functions/command
 const consumer = { name: 'orders', pikkuFuncId: 'onOrder' } as never
 
 describe('unsupportedTriggerSourcesWarning', () => {
-  test('a trigger source with a consumer is named for Cloudflare', () => {
+  test('a trigger source with a consumer is named for a serverless target', () => {
     const warning = unsupportedTriggerSourcesWarning(
       { name: 'cloudflare' },
       {
@@ -13,7 +13,10 @@ describe('unsupportedTriggerSourcesWarning', () => {
         sourceMeta: { orders: { name: 'orders', pikkuFuncId: 'ordersSource' } },
       }
     )
-    assert.match(warning ?? '', /wireTriggerSource does not run on Cloudflare/)
+    assert.match(
+      warning ?? '',
+      /wireTriggerSource does not run on serverless targets/
+    )
     assert.match(warning ?? '', /'orders'/)
     assert.match(warning ?? '', /wireTriggerWebhookSource/)
     assert.match(warning ?? '', /scheduled task/)
