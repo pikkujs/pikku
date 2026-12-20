@@ -49,6 +49,12 @@ export const pikkuMachineUser = (
       fields: {
         ...(options.serviceAccounts
           ? {
+              serviceAccountPolicy: {
+                type: 'string' as const,
+                required: false,
+                input: false,
+                returned: false,
+              },
               serviceAccountName: {
                 type: 'string' as const,
                 required: false,

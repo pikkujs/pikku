@@ -112,7 +112,10 @@ session. Nothing else does.
 
 - **An unbound cron has no implicit session.** Bind a declared service account
   to a schedule that calls protected functions. Every run resolves the account's
-  current grants in the target stage. Keep the existing middleware flow for
+  current grants in the target stage. Code generation checks the combined
+  calls of all schedules using the account. Missing grants fail generation.
+  Excess grants warn and fail under `pikku validate --strict --codegen`.
+  Keep the existing middleware flow for
   unbound tasks with a caller. See [scheduled tasks](references/scheduler.md).
 - **A queue worker and a trigger handler are the same case.** Whatever identity
   they need is minted in middleware, not inherited.

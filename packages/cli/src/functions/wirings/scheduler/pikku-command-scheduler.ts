@@ -28,7 +28,12 @@ export const pikkuScheduler = pikkuSessionlessFunc<void, boolean | undefined>({
       return undefined
     }
 
-    const fullMeta = serializeSchedulerMeta(bindSchedulerAccounts(visitState))
+    const fullMeta = serializeSchedulerMeta(
+      bindSchedulerAccounts(visitState, {
+        strict: 'strictMeta' in config && config.strictMeta === true,
+        warn: (message) => logger.warn(message),
+      })
+    )
 
     const supportsImportAttributes = schema?.supportsImportAttributes ?? false
 

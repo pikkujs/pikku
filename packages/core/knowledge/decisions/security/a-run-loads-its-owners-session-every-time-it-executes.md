@@ -1,13 +1,13 @@
 ---
 type: decision
 title: A run loads its owner's session every time it executes
-description: A run stores only pikkuUserId; each execution reloads the session from sessionStore and runs the full checks, so a revoked permission stops the run; with no store it stops with one error
+description: Every execution reloads the human session or verifies the stage-local automation binding and live grants
 tags: workflow, authorization, session
 ---
 
 # A run loads its owner's session every time it executes
 
-A workflow run stores the user id that started it and nothing else
+A human-owned workflow run stores the user id that started it
 ([[workflow-queued-steps-rehydrate-their-session-from-the-run-wire]]). Every
 time the run executes (the DSL pass, a graph step, a child run, an async
 resume) the engine hands the function that id, and `runPikkuFunc` loads the
@@ -22,7 +22,13 @@ runs. So a refused start leaves a failed run row, a queued start answers 200
 with a run id, and the refusal shows when the run executes. The read route
 answers 401 or 403 for a run nobody may read.
 
-There is no fallback for an app with no session store. A run with an owner
+A schedule running as a service account records its account name, schedule
+and stage user id on the run. Child runs retain that reference. Each execution
+checks that the same identity still owns the binding and resolves current
+role grants through the stage auth provider. No credential or scope list
+travels with the run.
+
+Human-owned runs have no fallback for an app with no session store. A run with an owner
 whose work needs a session stops with `workflows that need a session require a
 sessionStore`. Use a store, for example `@pikku/better-auth`. No stand-in
 session is built from the user id.

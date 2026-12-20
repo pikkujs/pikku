@@ -7,7 +7,7 @@ import {
   pikkuState,
 } from '../../pikku-state.js'
 import { addFunction, runPikkuFunc } from '../../function/function-runner.js'
-import { intersectScopes } from '../../scopes.js'
+import { automationSession } from '../../services/automation-session.js'
 import { continueTrace } from '../../trace.js'
 import {
   PikkuSessionService,
@@ -130,58 +130,37 @@ export async function runScheduledTask({
       ? singletonServices.sessionStore
       : undefined
   )
-  if (task.serviceAccount !== undefined) {
-    const { scopeService, auth } = singletonServices
-    const account = task.serviceAccount
+  const automation =
+    task.serviceAccount === undefined
+      ? undefined
+      : { account: task.serviceAccount, schedule: name }
+  if (automation) {
     if (session !== undefined) {
       throw new Error(
         `Scheduled task '${name}' cannot use both a caller and a service account`
       )
     }
-    const identityProvider = await auth?.()
-    if (
-      !account ||
-      !meta.serviceAccountRoles?.length ||
-      !scopeService ||
-      !identityProvider?.resolveServiceAccount
-    ) {
-      throw new Error(
-        `Service account '${account}' cannot be resolved for '${name}'`
-      )
-    }
-    const userId = await identityProvider.resolveServiceAccount(account)
-    if (!userId) throw new Error(`Missing service account '${account}'`)
-    const [roles, assigned, grants] = await Promise.all([
-      scopeService.listRoles(),
-      scopeService.listUserRoles(userId),
-      scopeService.resolveScopes(userId),
-    ])
-    const ceiling = meta.serviceAccountRoles.flatMap((roleName) => {
-      const role = roles.find(
-        (r) => r.name === roleName && r.system && r.declared !== false
-      )
-      if (!role)
-        throw new Error(
-          `Unavailable role '${roleName}' for service account '${account}'`
-        )
-      return assigned.includes(roleName) ? role.scopes : []
-    })
-    userSession.setInitial({
-      userId,
-      serviceAccount: account,
-      scopes: intersectScopes(grants, ceiling),
-    })
+    if (!meta.serviceAccountRoles?.length)
+      throw new Error('Missing generated service account roles')
+    const principal = await automationSession(
+      singletonServices,
+      automation,
+      undefined,
+      meta.serviceAccountRoles
+    )
+    userSession.setInitial(principal)
     scopedLogger.info({
       event: 'scheduler_service_account',
       task: name,
-      serviceAccount: account,
-      userId,
+      serviceAccount: automation.account,
+      userId: principal.userId,
     })
   } else if (session) {
     await userSession.set(session)
   }
 
   const wire: PikkuRawWire = {
+    ...(automation ? { automation } : {}),
     traceId: trace.traceId,
     trace,
     scheduledTask: {

@@ -838,6 +838,8 @@ export class ContextAwareRPCService {
       workflowName = this.mapUsedAddon(workflowName)
     }
     const parentRunId = this.wire.workflowStep?.runId ?? this.wire.graph?.runId
+    if (options?.wire && 'automation' in options.wire)
+      throw new Error('Workflow metadata cannot set a service account')
     const traceparent = options?.wire?.traceparent ?? this.traceparent
     const wire = {
       ...(options?.wire
@@ -850,6 +852,12 @@ export class ContextAwareRPCService {
               ? { pikkuUserId: this.wire.pikkuUserId }
               : {}),
           }),
+      ...(this.wire.automation
+        ? {
+            automation: this.wire.automation,
+            pikkuUserId: this.wire.pikkuUserId,
+          }
+        : {}),
       ...(traceparent ? { traceparent } : {}),
     }
     return this.services.workflowService.startWorkflow(

@@ -1,7 +1,7 @@
 import { wireScheduler } from '#pikku/scheduler'
-import { pikkuVoidFunc } from '#pikku/function'
+import { pikkuFunc, pikkuVoidFunc } from '#pikku/function'
 import { pikkuMiddleware } from '#pikku/middleware'
-import { dailySalesReport } from '../functions/reports/daily-sales-report.function.js'
+import { pikkuWorkflowGraph } from '#pikku/workflow/pikku-workflow-types.gen.js'
 import { cleanupAbandonedBaskets } from '../functions/reports/cleanup-abandoned-baskets.function.js'
 
 // @snippet start cronMiddleware
@@ -13,12 +13,28 @@ const timingMiddleware = pikkuMiddleware(async ({ logger }, _data, next) => {
   logger.info({ event: 'scheduler_timing', ms: Date.now() - start })
 })
 
+export const dailySalesWorkflow = pikkuWorkflowGraph({
+  description: 'Report paid sales for the previous UTC day',
+  tags: ['reports'],
+  auth: true,
+  nodes: { report: 'dailySalesReport' },
+  config: { report: {} },
+})
+
+export const scheduleSalesReport = pikkuFunc<void, void>({
+  scopes: ['reports:read'],
+  func: async ({ logger }, _, { rpc }) => {
+    const { runId } = await rpc.startWorkflow('dailySalesWorkflow', {})
+    logger.info({ event: 'daily_sales_started', runId })
+  },
+})
+
 // @snippet start cronWirings
 // @snippet start wireScheduler
 wireScheduler({
   name: 'dailySalesReport',
   schedule: '0 6 * * *', // 06:00 UTC every day
-  func: dailySalesReport,
+  func: scheduleSalesReport,
   serviceAccount: 'finance-automation',
   middleware: [timingMiddleware],
 })

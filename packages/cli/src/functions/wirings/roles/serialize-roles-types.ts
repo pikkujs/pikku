@@ -7,6 +7,7 @@ import { tsLiteral } from '../../../utils/ts-literal.js'
 export interface SerializeRolesOptions {
   definitions: SystemRoleDefinitions
   serviceAccounts?: ServiceAccountDefinition[]
+  schedules?: Record<string, { serviceAccount?: string }>
 }
 
 /**
@@ -21,6 +22,7 @@ export interface SerializeRolesOptions {
 export const serializeRolesTypes = ({
   definitions,
   serviceAccounts = [],
+  schedules = {},
 }: SerializeRolesOptions) => {
   const names = [...new Set(definitions.map((d) => d.name))].sort()
 
@@ -42,7 +44,13 @@ export const serializeRolesTypes = ({
             `Service account '${name}' references unknown system role '${role}'`
           )
       }
-      return { name, roles }
+      return {
+        name,
+        roles,
+        schedules: Object.keys(schedules)
+          .filter((task) => schedules[task].serviceAccount === name)
+          .sort(),
+      }
     })
     .sort((a, b) => a.name.localeCompare(b.name))
   if (new Set(accounts.map((a) => a.name)).size !== accounts.length) {
