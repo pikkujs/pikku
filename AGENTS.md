@@ -88,7 +88,7 @@ bun run release
 
 Individual packages carry their own runner: `./run-tests.sh` from inside the package, with `--watch` or `--coverage`.
 
-**One bun version, pinned in `package.json`.** `packageManager` (`bun@1.4.5`) is
+**One bun version, pinned in `package.json`.** `packageManager` (`bun@1.5.0`) is
 the bun every workflow installs (`bun-version-file: package.json`), and the
 pre-commit hook refuses a commit made with any other: each bun release writes
 `bun.lock` differently, so a mismatch shows up as a lockfile the next install

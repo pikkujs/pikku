@@ -279,6 +279,21 @@ Object.entries(all)
         exit 1
     fi
 
+    # In bun releases after 1.4.3, a file:-linked @pikku/* package gets its own real copy
+    # of each @pikku/* package it depends on (its devDependency @pikku/core
+    # included), despite the overrides above pointing them all at one path:
+    # node_modules/@pikku/kysely-postgres/node_modules/@pikku/core beside
+    # node_modules/@pikku/core. Two copies of core are two type identities, so
+    # passing the app's logger to kysely-postgres fails with TS2345. Remove each
+    # nested copy the app already has at the top, so every package resolves to it.
+    log_info "Removing nested @pikku/* copies the app already has..."
+    for nested in node_modules/@pikku/*/node_modules/@pikku/*; do
+        [ -e "$nested" ] || continue
+        if [ -e "node_modules/@pikku/$(basename "$nested")" ]; then
+            rm -rf "$nested"
+        fi
+    done
+
     log_info "Checking @pikku package installation..."
     for pkg in schedule modelcontextprotocol; do
         pkg_dir=$(find node_modules/@pikku -maxdepth 1 -name "$pkg" -type d -o -name "$pkg" -type l 2>/dev/null | head -1)
