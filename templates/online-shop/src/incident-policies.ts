@@ -16,3 +16,19 @@ export const rapidFailures = defineIncidentPolicy({
 export const previewFailures = () =>
   evaluateIncidents({ rapidFailures }, [{ at: 0, outcome: 'fault' }], 0, true)
 // @snippet end incidentPolicy
+
+import {
+  IncidentManager,
+  MemoryIncidentStore,
+  IncidentSinks,
+} from '@pikku/core/incidents'
+// @snippet start incidentManager
+export const exampleCheckoutIncidents = () =>
+  new IncidentManager(new MemoryIncidentStore(), {
+    scope: { organizationId: 'example', projectId: 'shop', stageId: 'local' },
+    subject: 'checkout',
+    policies: { rapidFailures },
+    policyVersion: '1',
+    sinks: new IncidentSinks(),
+  })
+// @snippet end incidentManager

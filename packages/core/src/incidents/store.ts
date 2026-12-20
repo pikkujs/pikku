@@ -1,0 +1,104 @@
+import type {
+  Incident,
+  IncidentDecision,
+  IncidentEvent,
+  IncidentEventType,
+  Issue,
+  TerminalOutcome,
+  RecoveryCondition,
+} from './contracts.js'
+
+export interface IncidentDelivery {
+  id: string
+  destination: string
+  event: IncidentEvent
+  attempts: number
+  nextAt: number
+  status: 'pending' | 'leased' | 'failed'
+  lease?: string
+}
+export interface IncidentState {
+  issues: Issue[]
+  incidents: Incident[]
+  history: IncidentEvent[]
+  deliveries: IncidentDelivery[]
+  samples: TerminalOutcome[]
+  commands: { id: string; payload: string; result: Issue | Incident }[]
+  lastBreach: number
+  closedThrough: number
+  lastInvestigation?: number
+  recovery: Record<string, RecoveryCondition | null>
+  decision: IncidentDecision
+}
+export interface IncidentStore {
+  read(
+    key: string
+  ): Promise<{ revision: number; state: IncidentState } | undefined>
+  compareAndSet(
+    key: string,
+    revision: number,
+    state: IncidentState
+  ): Promise<boolean>
+}
+export const emptyState = (): IncidentState => ({
+  issues: [],
+  incidents: [],
+  history: [],
+  deliveries: [],
+  commands: [],
+  samples: [],
+  lastBreach: -1,
+  closedThrough: -1,
+  recovery: {},
+  decision: { action: 'monitor', matches: [] },
+})
+
+/** @example snippet: incidentManager */
+export class MemoryIncidentStore implements IncidentStore {
+  private readonly groups = new Map<
+    string,
+    { revision: number; state: IncidentState }
+  >()
+  async read(key: string) {
+    return structuredClone(this.groups.get(key))
+  }
+  async compareAndSet(key: string, revision: number, state: IncidentState) {
+    if ((this.groups.get(key)?.revision ?? 0) !== revision) return false
+    this.groups.set(key, {
+      revision: revision + 1,
+      state: structuredClone(state),
+    })
+    return true
+  }
+}
+
+export interface IncidentSink {
+  readonly id: string
+  write(event: IncidentEvent, deliveryId: string): Promise<void>
+}
+export type IncidentMap = Readonly<Record<string, readonly IncidentEventType[]>>
+
+/** @example snippet: incidentManager */
+export class IncidentSinks {
+  private readonly entries = new Map<
+    string,
+    { sink: IncidentSink; map: IncidentMap }
+  >()
+  add(sink: IncidentSink, map: IncidentMap) {
+    if (!sink.id.trim() || this.entries.has(sink.id))
+      throw Error('Missing or duplicate incident destination')
+    this.entries.set(sink.id, { sink, map: structuredClone(map) })
+  }
+  resolve(destination: string, event: IncidentEvent) {
+    const entry = this.entries.get(destination)
+    if (
+      entry &&
+      Object.hasOwn(entry.map, event.type) &&
+      entry.map[event.type].includes(event.event)
+    )
+      return entry.sink
+  }
+  destinations(event: IncidentEvent) {
+    return [...this.entries.keys()].filter((id) => this.resolve(id, event))
+  }
+}

@@ -1,0 +1,670 @@
+import type {
+  Incident,
+  IncidentCommand,
+  IncidentDecision,
+  IncidentEvent,
+  IncidentEventType,
+  IncidentPolicies,
+  IncidentQuery,
+  IncidentScope,
+  IncidentService,
+  IncidentSeverity,
+  Issue,
+  IssueService,
+  RecoveryCondition,
+  TerminalOutcome,
+} from './contracts.js'
+import {
+  defineIncidentPolicy,
+  evaluateIncidents,
+  recovered,
+  severityOrder,
+} from './policy.js'
+import {
+  emptyState,
+  type IncidentState,
+  type IncidentStore,
+  type IncidentSinks,
+} from './store.js'
+
+export interface IncidentSettings {
+  scope: IncidentScope
+  subject: string
+  type?: string
+  policyVersion: string
+  policies: IncidentPolicies
+  defaultRecovery?: RecoveryCondition
+  now?: () => number
+  sinks?: IncidentSinks
+  complete?: boolean
+  baselineMs?: number
+}
+const id = () => crypto.randomUUID()
+const requireText = (value: string) => {
+  if (typeof value !== 'string' || !value.trim() || value.length > 512)
+    throw Error('Invalid incident identifier')
+  return value
+}
+function page<T extends { id: string }>(
+  rows: T[],
+  { cursor, limit = 25 }: IncidentQuery = {}
+) {
+  const offset = cursor ? rows.findIndex((r) => r.id === cursor) + 1 : 0
+  if (
+    (cursor && !offset) ||
+    !Number.isInteger(limit) ||
+    limit < 1 ||
+    limit > 100
+  )
+    throw Error('Invalid incident page')
+  const items = rows.slice(offset, offset + limit)
+  return {
+    items,
+    ...(offset + limit < rows.length
+      ? { nextCursor: items[items.length - 1].id }
+      : {}),
+  }
+}
+const active = (state: IncidentState) =>
+  state.incidents.find((i) => i.state !== 'resolved')
+const normalize = (cause: string) =>
+  cause
+    .slice(0, 512)
+    .toLowerCase()
+    .replace(/\b[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}\b/g, '<uuid>')
+    .replace(/"[^"]*"|'[^']*'/g, '<value>')
+    .replace(/\d+/g, '#')
+    .replace(/\s+/g, ' ')
+    .trim()
+
+/** @example snippet: incidentManager */
+export class IncidentManager {
+  private readonly key: string
+  private readonly now: () => number
+  private readonly settings: IncidentSettings
+  readonly issues: IssueService
+  readonly incidents: IncidentService
+
+  constructor(
+    private readonly store: IncidentStore,
+    settings: IncidentSettings
+  ) {
+    const { organizationId, projectId, stageId, tenantId } = settings.scope
+    for (const value of [
+      organizationId,
+      projectId,
+      stageId,
+      settings.subject,
+      settings.policyVersion,
+    ])
+      requireText(value)
+    if (tenantId !== undefined) requireText(tenantId)
+    this.key = JSON.stringify(
+      [
+        organizationId,
+        projectId,
+        stageId,
+        tenantId ?? null,
+        settings.subject,
+        settings.type ?? 'runtime.degraded',
+      ].map((v) => (v === null ? v : requireText(v)))
+    )
+    this.now = settings.now ?? Date.now
+    this.settings = {
+      ...settings,
+      policies: structuredClone(settings.policies),
+    }
+    for (const p of Object.values(this.settings.policies))
+      defineIncidentPolicy(p)
+    this.issues = {
+      list: async (query) => page((await this.snapshot()).issues, query),
+      get: async (id) =>
+        (await this.snapshot()).issues.find((i) => i.id === id),
+      report: (fact) => this.report(fact),
+      resolve: (id, cmd) => this.issueCommand('issue.resolved', id, cmd),
+      ignore: (id, cmd, until) =>
+        this.issueCommand('issue.ignored', id, cmd, until),
+      requestInvestigation: (id, cmd) =>
+        this.issueCommand('investigation.requested', id, cmd),
+    }
+    this.incidents = {
+      list: async (query) => page((await this.snapshot()).incidents, query),
+      get: async (id) =>
+        (await this.snapshot()).incidents.find((i) => i.id === id),
+      declare: (id, cmd, severity) =>
+        this.command('incident.declared', id, cmd, severity),
+      acknowledge: (id, cmd) => this.command('incident.acknowledged', id, cmd),
+      resolve: (id, cmd) => this.command('incident.resolved', id, cmd),
+      escalate: (id, cmd, severity) =>
+        this.command('incident.escalated', id, cmd, severity),
+      requestFix: (id, cmd) => this.command('fix.requested', id, cmd),
+    }
+  }
+
+  private async snapshot() {
+    return (await this.store.read(this.key))?.state ?? emptyState()
+  }
+  private async update<T>(mutate: (state: IncidentState) => T): Promise<T> {
+    for (let attempt = 0; attempt < 32; attempt++) {
+      const prior = await this.store.read(this.key)
+      const state = prior?.state ?? emptyState()
+      const result = mutate(state)
+      if (await this.store.compareAndSet(this.key, prior?.revision ?? 0, state))
+        return structuredClone(result)
+      if (attempt > 2)
+        await new Promise((resolve) =>
+          setTimeout(resolve, Math.min(50, attempt * 2))
+        )
+    }
+    throw Error('Incident write contention')
+  }
+
+  private emit(
+    state: IncidentState,
+    event: IncidentEventType,
+    record: Issue | Incident,
+    cmd?: IncidentCommand
+  ) {
+    const value: IncidentEvent = {
+      id: id(),
+      event,
+      type:
+        'type' in record
+          ? record.type
+          : (this.settings.type ?? 'runtime.degraded'),
+      subject: record.subject,
+      version: record.version,
+      at: this.now(),
+      actor: cmd?.actor ?? 'system',
+      reason: cmd?.reason ?? event,
+      ...('severity' in record
+        ? { incidentId: record.id, severity: record.severity }
+        : { issueId: record.id }),
+    }
+    state.history.push(value)
+    for (const destination of this.settings.sinks?.destinations(value) ?? []) {
+      state.deliveries.push({
+        id: id(),
+        destination,
+        event: value,
+        attempts: 0,
+        nextAt: value.at,
+        status: 'pending',
+      })
+    }
+  }
+  private declare(
+    state: IncidentState,
+    issueIds: string[],
+    severity: IncidentSeverity,
+    decision: IncidentDecision,
+    cmd?: IncidentCommand
+  ) {
+    if (!severityOrder.includes(severity)) throw Error('Invalid severity')
+    const current = active(state)
+    state.lastBreach = this.now()
+    for (const m of decision.matches) {
+      const policy = this.settings.policies[m.policy]
+      if (policy.rules.find((r) => r.id === m.rule)?.action === 'incident')
+        state.recovery[m.policy] =
+          policy.recovery ?? this.settings.defaultRecovery ?? null
+    }
+    if (current) {
+      const links = [...new Set([...current.issueIds, ...issueIds])]
+      if (links.length !== current.issueIds.length) current.version++
+      current.issueIds = links
+      current.recovery = 'unhealthy'
+      if (
+        severityOrder.indexOf(severity) >
+        severityOrder.indexOf(current.severity)
+      ) {
+        current.state = 'open'
+        delete current.acknowledgedAt
+        current.version++
+        current.severity = severity
+        current.decision = decision
+        this.emit(state, 'incident.escalated', current, cmd)
+      }
+      return current
+    }
+    const row: Incident = {
+      id: id(),
+      version: 1,
+      subject: this.settings.subject,
+      episode: state.incidents.length + 1,
+      issueIds,
+      severity,
+      state: 'open',
+      declaredAt: this.now(),
+      recovery: 'unhealthy',
+      policyVersion: this.settings.policyVersion,
+      decision,
+    }
+    state.incidents.unshift(row)
+    this.emit(state, 'incident.declared', row, cmd)
+    return row
+  }
+
+  private decide(state: IncidentState, at: number, complete: boolean) {
+    const decision = evaluateIncidents(
+      this.settings.policies,
+      state.samples.filter((s) => s.at > state.closedThrough),
+      at,
+      complete,
+      this.settings.baselineMs
+    )
+    state.decision = decision
+    const latencyBreach = decision.matches.some((m) =>
+      this.settings.policies[m.policy].rules.some(
+        (r) => r.id === m.rule && 'p95' in r.when
+      )
+    )
+    if (latencyBreach) {
+      let slow = state.issues.find((i) => i.type === 'runtime.latency')
+      if (!slow) {
+        slow = {
+          id: id(),
+          version: 1,
+          type: 'runtime.latency',
+          subject: this.settings.subject,
+          cause: 'latency',
+          state: 'open',
+          firstSeen: at,
+          lastSeen: at,
+          occurrences: 1,
+        }
+        state.issues.unshift(slow)
+        this.emit(state, 'issue.opened', slow)
+      } else if (at > slow.lastSeen) {
+        slow.lastSeen = at
+        slow.version++
+        slow.occurrences++
+        if (slow.state === 'resolved') {
+          slow.state = 'open'
+          this.emit(state, 'issue.reopened', slow)
+        }
+      }
+    }
+    const issues = state.issues.filter((i) => i.state !== 'resolved')
+    if (decision.severity && issues.length) {
+      this.declare(
+        state,
+        issues.map((i) => i.id),
+        decision.severity,
+        decision
+      )
+    } else if (
+      decision.action === 'investigate' &&
+      !active(state) &&
+      (state.lastInvestigation === undefined ||
+        this.now() - state.lastInvestigation >= 1800000)
+    ) {
+      const issue = issues.find(
+        (i) => !i.ignoredUntil || i.ignoredUntil <= this.now()
+      )
+      if (issue) {
+        state.lastInvestigation = this.now()
+        this.emit(state, 'investigation.requested', issue)
+      }
+    }
+    return decision
+  }
+
+  private report(fact: TerminalOutcome) {
+    return this.reportBatch([fact])
+  }
+  async reportBatch(facts: readonly TerminalOutcome[]) {
+    const now = this.now()
+    if (facts.length > 1000) throw Error('Incident batch exceeds 1000 outcomes')
+    const ordered = [...facts].sort((a, b) => a.at - b.at)
+    return this.update((state) => {
+      const cutoff = now - 86400000
+      state.samples = state.samples.filter((s) => s.at >= cutoff)
+      for (const fact of ordered) this.record(state, fact, now, cutoff)
+      return state.decision
+    })
+  }
+  private record(
+    state: IncidentState,
+    fact: TerminalOutcome,
+    now: number,
+    cutoff: number
+  ) {
+    requireText(fact.eventId)
+    requireText(fact.operationId)
+    if (
+      !Number.isSafeInteger(fact.at) ||
+      fact.at < 0 ||
+      fact.at > now ||
+      !['success', 'fault'].includes(fact.outcome)
+    )
+      throw Error('Invalid terminal outcome')
+    if (fact.at < cutoff) throw Error('Outcome outside retention')
+    const old = state.samples.find(
+      (s) => s.eventId === fact.eventId || s.operationId === fact.operationId
+    )
+    if (old) {
+      if (
+        old.operationId !== fact.operationId ||
+        old.at !== fact.at ||
+        old.outcome !== fact.outcome
+      )
+        throw Error('Conflicting terminal outcome')
+      return state.decision
+    }
+    const cause = normalize(fact.cause ?? 'error')
+    state.samples.push({
+      eventId: fact.eventId,
+      operationId: fact.operationId,
+      outcome: fact.outcome,
+      at: fact.at,
+      durationMs: fact.durationMs,
+    })
+    if (fact.at <= state.closedThrough) return state.decision
+    if (fact.outcome === 'fault') {
+      let issue = state.issues.find(
+        (i) => i.type !== 'runtime.latency' && i.cause === cause
+      )
+      if (!issue) {
+        issue = {
+          id: id(),
+          version: 1,
+          subject: this.settings.subject,
+          type: this.settings.type ?? 'runtime.fault',
+          state: 'open',
+          cause,
+          firstSeen: fact.at,
+          lastSeen: fact.at,
+          occurrences: 1,
+        }
+        state.issues.unshift(issue)
+        this.emit(state, 'issue.opened', issue)
+      } else {
+        issue.version++
+        issue.occurrences++
+        issue.firstSeen = Math.min(issue.firstSeen, fact.at)
+        issue.lastSeen = Math.max(issue.lastSeen, fact.at)
+        if (
+          issue.state === 'resolved' ||
+          (issue.ignoredUntil !== undefined && issue.ignoredUntil <= now)
+        ) {
+          issue.state = 'open'
+          delete issue.ignoredUntil
+          this.emit(state, 'issue.reopened', issue)
+        }
+      }
+      if (issue.lastSeen === fact.at && fact.evidenceId)
+        issue.evidenceId = requireText(fact.evidenceId)
+    }
+    if (now - fact.at > 60000) return state.decision
+    const ends = new Set(
+      state.samples.filter((s) => s.at >= fact.at).map((s) => s.at)
+    )
+    for (const at of [...ends].sort((a, b) => a - b))
+      this.decide(state, at, !!this.settings.complete)
+    return state.decision
+  }
+
+  private close(
+    state: IncidentState,
+    incident: Incident,
+    cmd?: IncidentCommand
+  ) {
+    incident.state = 'resolved'
+    incident.version++
+    incident.resolvedAt = this.now()
+    incident.recovery = cmd ? 'unknown' : 'verified'
+    state.closedThrough = incident.resolvedAt
+    state.recovery = {}
+    this.emit(state, 'incident.resolved', incident, cmd)
+    if (!cmd)
+      for (const issue of state.issues) {
+        if (
+          incident.issueIds.includes(issue.id) &&
+          issue.state !== 'resolved'
+        ) {
+          issue.state = 'resolved'
+          issue.version++
+          this.emit(state, 'issue.resolved', issue)
+        }
+      }
+  }
+
+  async advance(watermark: number, complete: boolean) {
+    if (!Number.isSafeInteger(watermark) || watermark > this.now())
+      throw Error('Invalid watermark')
+    return this.update((state) => {
+      const incident = active(state)
+      if (!complete) {
+        if (incident) incident.recovery = 'unknown'
+        return
+      }
+      const decision = this.decide(state, watermark, true)
+      if (!incident || decision.action === 'incident') return
+      const checks = Object.values(state.recovery)
+      if (!checks.length) return
+      incident.recovery = 'verifying'
+      if (
+        checks.every(
+          (r) => r && recovered(r, state.samples, state.lastBreach, watermark)
+        )
+      )
+        this.close(state, incident)
+    })
+  }
+
+  private execute<T extends Incident | Issue>(
+    event: IncidentEventType,
+    id: string,
+    cmd: IncidentCommand,
+    extra: unknown,
+    run: (state: IncidentState) => T
+  ) {
+    const payload = JSON.stringify([
+      event,
+      id,
+      cmd.actor,
+      cmd.expectedVersion,
+      cmd.reason,
+      extra,
+    ])
+    return this.update((state) => {
+      requireText(cmd.commandId)
+      requireText(cmd.actor)
+      requireText(cmd.reason)
+      const prior = state.commands.find((c) => c.id === cmd.commandId)
+      if (prior) {
+        if (payload !== prior.payload) throw Error('Conflicting command')
+        return prior.result as T
+      }
+      const result = run(state)
+      state.commands.push({
+        id: cmd.commandId,
+        payload,
+        result: structuredClone(result),
+      })
+      return result
+    })
+  }
+  private issueCommand(
+    event: IncidentEventType,
+    id: string,
+    cmd: IncidentCommand,
+    until?: number
+  ) {
+    return this.execute(event, id, cmd, until, (state) => {
+      const row = state.issues.find((i) => i.id === id)
+      if (
+        !row ||
+        row.version !== cmd.expectedVersion ||
+        row.state === 'resolved'
+      )
+        throw Error('Issue missing or changed')
+      if (event === 'issue.ignored') {
+        if (!until || !Number.isSafeInteger(until) || until <= this.now())
+          throw Error('Invalid ignore expiry')
+        row.state = 'ignored'
+        row.ignoredUntil = until
+      } else if (event === 'issue.resolved') row.state = 'resolved'
+      row.version++
+      this.emit(state, event, row, cmd)
+      return row
+    })
+  }
+  private command(
+    event: IncidentEventType,
+    id: string,
+    cmd: IncidentCommand,
+    severity?: IncidentSeverity
+  ) {
+    return this.execute(event, id, cmd, severity, (state) => {
+      if (event === 'incident.declared') {
+        const issue = state.issues.find((i) => i.id === id)
+        if (
+          !issue ||
+          issue.version !== cmd.expectedVersion ||
+          issue.state === 'resolved'
+        )
+          throw Error('Issue missing or changed')
+        return this.declare(
+          state,
+          [id],
+          severity!,
+          { action: 'incident', severity, matches: [] },
+          cmd
+        )
+      }
+      const row = active(state)
+      if (!row || row.id !== id || row.version !== cmd.expectedVersion)
+        throw Error('Incident missing or changed')
+      if (event === 'incident.resolved') {
+        this.close(state, row, cmd)
+        return row
+      }
+      if (event === 'incident.escalated') {
+        if (
+          !severity ||
+          severityOrder.indexOf(severity) <= severityOrder.indexOf(row.severity)
+        )
+          throw Error('Expected higher severity')
+        return this.declare(
+          state,
+          row.issueIds,
+          severity,
+          { action: 'incident', severity, matches: [] },
+          cmd
+        )
+      }
+      if (event === 'incident.acknowledged') {
+        if (row.state !== 'open') throw Error('Already acknowledged')
+        row.state = 'acknowledged'
+        row.acknowledgedAt = this.now()
+      }
+      if (
+        event === 'fix.requested' &&
+        state.history.some((e) => e.incidentId === id && e.event === event)
+      )
+        return row
+      row.version++
+      this.emit(state, event, row, cmd)
+      return row
+    })
+  }
+  async inbox() {
+    return (await this.snapshot()).incidents.filter(
+      (i) => i.state !== 'resolved'
+    )
+  }
+  async history() {
+    return (await this.snapshot()).history
+  }
+  async deliveries() {
+    return (await this.snapshot()).deliveries
+  }
+  async due() {
+    const seen = new Set<string>()
+    return (await this.deliveries())
+      .filter((job) => {
+        if (job.status === 'failed' || seen.has(job.destination)) return false
+        seen.add(job.destination)
+        return job.nextAt <= this.now()
+      })
+      .map((job) => job.id)
+  }
+  async retry(deliveryId: string) {
+    return this.update((state) => {
+      const delivery = state.deliveries.find((job) => job.id === deliveryId)
+      if (!delivery || delivery.status !== 'failed')
+        throw Error('Expected failed delivery')
+      delivery.status = 'pending'
+      delivery.attempts = 0
+      delivery.nextAt = this.now()
+    })
+  }
+  async claim(deliveryId: string) {
+    return this.update((state) => {
+      const job = state.deliveries.find((job) => job.id === deliveryId)
+      if (!job || job.status === 'failed' || job.nextAt > this.now()) return ''
+      const first = state.deliveries.find(
+        (d) => d.destination === job.destination && d.status !== 'failed'
+      )
+      if (first?.id !== deliveryId) return ''
+      job.lease = id()
+      job.nextAt = this.now() + 60000
+      job.status = 'leased'
+      return job.lease
+    })
+  }
+  async dispatch(deliveryId: string, lease: string) {
+    const state = await this.snapshot()
+    const job = state.deliveries.find(
+      (job) =>
+        job.id === deliveryId && job.status === 'leased' && job.lease === lease
+    )
+    if (!job || !lease || job.nextAt <= this.now()) return
+    const event = job.event
+    const obsolete =
+      (event.event === 'investigation.requested' &&
+        (active(state) ||
+          state.issues.find((i) => i.id === event.issueId)?.state !==
+            'open')) ||
+      (['incident.declared', 'incident.escalated', 'fix.requested'].includes(
+        event.event
+      ) &&
+        event.incidentId !== active(state)?.id)
+    let success = !!obsolete
+    if (!obsolete) {
+      const sink = this.settings.sinks?.resolve(job.destination, event)
+      if (sink) {
+        try {
+          await sink.write(event, job.id)
+          success = true
+        } catch {
+          success = false
+        }
+      }
+    }
+    await this.update((state) => {
+      const current = state.deliveries.find(
+        (d) => d.id === deliveryId && d.lease === lease
+      )
+      if (!current) return
+      if (success)
+        state.deliveries = state.deliveries.filter((d) => d.id !== deliveryId)
+      else {
+        const delay = [5000, 30000, 120000, 600000][current.attempts++]
+        current.status = delay === undefined ? 'failed' : 'pending'
+        current.nextAt = this.now() + (delay ?? 0)
+      }
+    })
+  }
+  async flush() {
+    const jobs = await this.due()
+    await Promise.all(
+      jobs.map(async (job) => {
+        const lease = await this.claim(job)
+        if (lease) await this.dispatch(job, lease)
+      })
+    )
+  }
+}
