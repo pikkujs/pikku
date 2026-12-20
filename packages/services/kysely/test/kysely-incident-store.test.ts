@@ -19,6 +19,7 @@ test('two managers converge on one incident, with a durable pending page across 
   sinks.add(
     {
       id: 'notify',
+      idempotent: true,
       write: async (_, id) => {
         sent.push(id)
         if (sent.length === 1) throw Error('offline')

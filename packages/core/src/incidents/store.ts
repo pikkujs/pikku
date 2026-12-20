@@ -17,6 +17,7 @@ export interface IncidentDelivery {
   status: 'pending' | 'leased' | 'failed'
   lease?: string
   sending?: boolean
+  sentIdempotently?: boolean
   ambiguous?: boolean
 }
 export interface DeliveryReceipt {
