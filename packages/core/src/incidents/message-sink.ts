@@ -16,7 +16,7 @@ export function createIncidentMessageSink<
 }): IncidentSink {
   return {
     id: options.id,
-    idempotent: true,
+    idempotent: options.messaging.idempotent === true,
     async write(event, deliveryId) {
       const receipt = await options.messaging.send<S, T>(
         options.message,

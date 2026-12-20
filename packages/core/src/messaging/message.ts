@@ -90,6 +90,8 @@ export interface MessageReceipt {
   deliveryId: string
 }
 export interface MessageSender {
+  /** True only when the enqueue operation deduplicates by idempotency key. */
+  readonly idempotent?: boolean
   send<
     S extends StandardSchemaV1,
     const T extends StandardSchemaV1.InferInput<NoInfer<S>>,
