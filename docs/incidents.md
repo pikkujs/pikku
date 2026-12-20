@@ -1,0 +1,64 @@
+# Issue and incident management
+
+An issue records a recurring finding. An incident groups the findings that need a coordinated response. Detection and human commands use deterministic code. The module has no AI dependency.
+
+## Declare a policy
+
+```ts
+import { defineIncidentPolicy } from '@pikku/core/incidents'
+import { pikkuFunc } from '#pikku/function'
+
+export const rapidFailures = defineIncidentPolicy({
+  name: 'Rapid failures',
+  description: 'Notify a responder after ten failed operations in thirty seconds.',
+  rules: [
+    { id: 'burst', when: { errors: 10, within: '30s' },
+      action: 'incident', severity: 'high' },
+  ],
+  recovery: { within: '1m', minRequests: 20, errorRateBelow: 0.01, consecutive: 2 },
+})
+
+export const checkout = pikkuFunc({
+  incidentPolicy: [rapidFailures],
+  func: async () => ({ accepted: true }),
+})
+```
+
+Use literal exported constants. The inspector records the export name as the policy ID in the function metadata. The name and description are human-readable. Regenerate with `pikku all` after changing policies. Confirm that the expected entries are present in `function/pikku-functions-meta.gen.json`. A host must ingest telemetry and supply that function’s policy map to a manager.
+
+## Bind the runtime
+
+```ts
+import { IncidentManager, IncidentSinks, createIncidentHost } from '@pikku/core/incidents'
+import { KyselyIncidentStore } from '@pikku/kysely'
+
+const sinks = new IncidentSinks()
+sinks.add(ticketAdapter, { 'runtime.degraded': ['incident.declared', 'incident.resolved'] })
+const manager = new IncidentManager(new KyselyIncidentStore(db), {
+  scope, subject: 'checkout', policyVersion: releaseId,
+  policies: functions.checkout.incidentPolicy, sinks,
+})
+const incidentHost = createIncidentHost(async () => [manager], checkGrant)
+```
+
+Install the incident table through the Kysely schema mechanism. The in-memory store is for tests. Use one manager per organization, project, stage, hosted tenant, subject and type. Supply a catalog of these managers on every process restart. The catalog must include pending assignments and overdue deadlines. The reference host scans this catalog, so keep it bounded.
+
+Set `scaffold.incidents` to `true` in the CLI config and return `incidentHost` in singleton services. The scaffold emits viewer, responder and administrator roles, scopes, permission checks, RPCs, a trigger source, a response workflow and a one-minute scheduler. To expose list and get operations to MCP, set `scaffold.incidents` to `{ "mcp": true }`. Commands stay outside MCP. Implement `checkGrant(scope, access, session)` using current membership and resource ownership. Reject unauthorized targets and ambiguous tenant matches. A grant must still be valid when the command executes.
+
+## Ingest and recover
+
+Call `manager.reportBatch(facts)` with up to 1,000 terminal outcomes. Provide event ID, operation ID, event time in epoch milliseconds, outcome and optional duration. Supply a sanitized low-cardinality cause. Use opaque evidence references. A repeated operation with a conflicting outcome or timestamp fails the batch. One fault opens an issue. The evaluator combines matches using the highest severity. Inspect a proposal without writing by calling `evaluateIncidents(policies, samples, asOf, complete, baselineMs)`.
+
+Count rules need positive evidence. Error rates require a minimum request count. Latency uses successful durations and nearest-rank p95. A relative threshold also needs a positive baseline. Multiple consecutive windows align to UTC intervals. Late evidence older than 60 seconds cannot independently page. The store retains a day of samples when processing new batches and rejects older intake. Never replay a backfill against live destinations.
+
+Call `advance(watermark, true)` only when the producer proves all relevant windows complete. Use `false` for gaps, sampling or outages. Every declaring policy must have a recovery condition or a host default. Manual resolution records unknown recovery. Verified automatic resolution also resolves linked issues. Policy thresholds and raw timing should be exercised against sanitized local fixtures before activation.
+
+A scheduled stock check can call `manager.reconcile(definition, snapshot, severity)`. Set `type` to the qualified issue name and `subject` to the partition. The definition supplies a parser and key fields. Each finding is the parsed input shape. The manager stores a digest of its key. Use a new snapshot ID and increasing observation time. Partial snapshots break the healthy streak. Two complete checks without the key clear it by default. Call `expect({ commandId, dueAt, severity })` on a manager dedicated to one delivery generation. A receipt through `fulfil(commandId)` at the deadline wins. A late receipt preserves the missed deadline and its resolution.
+
+## Delivery and operations
+
+Sinks register a stable destination ID and a map of qualified types to lifecycle events. The write callback gets a redacted-by-the-host event and a stable delivery ID. Return an optional provider reference. Enqueue only authorized destinations and recheck egress permissions in the adapter. Actor and reason may contain sensitive text. Filter fields before forwarding anything. The trigger source emits assignment IDs for matching pending deliveries during polling. Consumers must tolerate duplicates.
+
+State changes, command receipts and pending assignments share an optimistic compare-and-set. Use `commandId`, `expectedVersion` and a reason for commands. Leases expire after one minute. Transient retries back off for 5 seconds, 30 seconds, 2 minutes and 10 minutes. A non-idempotent destination must declare `idempotent: false`. Reconcile an unknown outcome with the provider before calling `retry(id, { actor, reason })`. Inspect `deliveryHistory()`, `deliveries()` and `history()` for receipts and outstanding obligations. Monitor unsent age, failed destinations and ingestion lag independently.
+
+The reference store rewrites a group snapshot. High-volume installations need capacity tests, history archival and deletion policies. The built-in catalog and sample retention do not establish throughput or a retention SLA. Validate each provider’s idempotency, privacy and reconciliation behavior before allowing live delivery.
