@@ -1,6 +1,11 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readIncidentFailures } from '../../src/incidents/index.js'
+import {
+  readIncidentFailures,
+  readIncidentRecovery,
+  IncidentManager,
+  MemoryIncidentStore,
+} from '../../src/incidents/index.js'
 import type {
   SpanRecord,
   TelemetryStore,
@@ -110,4 +115,124 @@ test('failed reads propagate instead of suggesting a healthy stage', async () =>
     ),
     /offline/
   )
+})
+
+const terminal = (i: number, end: number, status = 200, producer = 'a') => {
+  const row = span(i, end - 1)
+  Object.assign(row.attributes, {
+    'pikku.outcome.sequence': i,
+    'pikku.outcome.producer': producer,
+    'http.response.status_code': status,
+  })
+  return row
+}
+const read = (rows: SpanRecord[], producers = ['a']) =>
+  readIncidentRecovery({ rootSpans: async () => rows }, scope, {
+    now: 180100,
+    until: 180000,
+    producers,
+  })
+
+test('recovery requires a bounded contiguous interval from every enrolled producer', async () => {
+  const a = [
+    terminal(1, 1000),
+    terminal(2, 61000),
+    terminal(3, 121000),
+    terminal(4, 180000),
+  ]
+  const b = [terminal(5, 2000, 404, 'b'), terminal(6, 180001, 200, 'b')]
+  const proof = await read([...a, ...b, ...a].reverse(), ['a', 'b'])
+  assert.equal(proof?.since, 2001)
+  assert.equal(proof?.groups[0].facts.length, 5)
+  assert.equal(await read(a, ['a', 'b']), undefined)
+  assert.equal(await read([...a, ...b]), undefined)
+  assert.equal(await read(a.slice(0, 3)), undefined)
+  assert.equal(await read([...a, terminal(2, 61000, 500)]), undefined)
+  assert.equal(await read([...a, terminal(5, 179999)]), undefined)
+  assert.equal(await read([...a, span(6)]), undefined)
+  assert.equal(await read([...a, terminal(5, 180010, 600)]), undefined)
+  assert.equal(await read(Array(1000).fill(a[0])), undefined)
+  assert.equal((await read([a[0], a[2], a[3]]))?.since, 121001)
+})
+
+test('only covered windows after the breach close an incident and replay is idempotent', async () => {
+  const manager = new IncidentManager(new MemoryIncidentStore(), {
+    scope: {
+      organizationId: 'org',
+      projectId: scope.project,
+      stageId: scope.stage,
+    },
+    subject: 'checkout',
+    policyVersion: 'deployment',
+    now: () => time,
+    policies: {
+      burst: {
+        name: 'Burst',
+        description: 'Fail',
+        rules: [
+          {
+            id: 'one',
+            when: { errors: 1, within: '30s' },
+            action: 'incident',
+            severity: 'high',
+          },
+        ],
+        recovery: {
+          within: '1m',
+          consecutive: 2,
+          minRequests: 1,
+          errorRateBelow: 0.01,
+        },
+      },
+    },
+  })
+  let time = 1000
+  const rows = [
+    terminal(1, 1000, 500),
+    terminal(2, 61000),
+    terminal(3, 121000),
+    terminal(4, 180000),
+  ]
+  const complete = await read(rows)
+  assert.ok(complete)
+  await manager.reportBatch(complete.groups[0].facts.slice(0, 1))
+  time = 180100
+  const status = async () => (await manager.incidents.list()).items[0].state
+  for (const input of [
+    [rows[0], rows[2], rows[3]],
+    [rows[0], terminal(2, 61000, 404), ...rows.slice(2)],
+    [...rows, terminal(5, 180010, 503)],
+    [rows[0], terminal(2, 61000, 500), ...rows.slice(2)],
+    rows.map((r, i) =>
+      i === 1
+        ? { ...r, attributes: { ...r.attributes, 'pikku.org.id': 'other' } }
+        : r
+    ),
+  ]) {
+    const proof = await read(input)
+    assert.ok(proof)
+    await manager.advanceFromTelemetry(proof)
+    assert.equal(await status(), 'open')
+  }
+  await assert.rejects(
+    manager.advanceFromTelemetry({
+      ...complete,
+      scope: { ...scope, stage: 'other' },
+    })
+  )
+  await manager.advanceFromTelemetry(complete)
+  await manager.advanceFromTelemetry(complete)
+  assert.equal(await status(), 'resolved')
+  assert.equal((await manager.issues.list()).items[0].state, 'resolved')
+  assert.deepEqual((await manager.incidents.list()).items[0].verifiedWindow, {
+    since: 1001,
+    until: 180000,
+  })
+  await manager.issues.report({
+    operationId: 'late',
+    eventId: 'late',
+    at: 180000,
+    outcome: 'fault',
+  })
+  assert.equal(await status(), 'open')
 })

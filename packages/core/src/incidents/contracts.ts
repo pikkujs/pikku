@@ -75,6 +75,7 @@ export interface Incident {
   declaredAt: number
   acknowledgedAt?: number
   resolvedAt?: number
+  verifiedWindow?: { since: number; until: number }
   recovery: 'unknown' | 'unhealthy' | 'verifying' | 'verified'
   policyVersion: string
   decision: IncidentDecision

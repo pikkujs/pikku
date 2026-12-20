@@ -1,3 +1,4 @@
+import type { IncidentRecoveryEvidence } from './telemetry.js'
 import {
   defineIssue,
   findingKey,
@@ -615,6 +616,39 @@ export class IncidentManager {
   }
 
   async advance(watermark: number, complete: boolean) {
+    return this.checkRecovery(watermark, complete)
+  }
+
+  /** Verify rolling failure incidents against an independent, bounded store read. */
+  async advanceFromTelemetry(evidence: IncidentRecoveryEvidence) {
+    const { scope, policies } = this.settings
+    if (
+      scope.projectId !== evidence.scope.project ||
+      scope.stageId !== evidence.scope.stage ||
+      !Number.isSafeInteger(evidence.since) ||
+      evidence.since < 0 ||
+      evidence.since >= evidence.until
+    )
+      throw Error('Invalid recovery scope or window')
+    for (const policy of Object.values(policies))
+      for (const { when } of policy.rules)
+        if (!('errors' in when) || (when.consecutive ?? 1) !== 1)
+          throw Error('Recovery read requires rolling failure rules')
+    const group = evidence.groups.find(
+      (g) =>
+        g.subject === this.settings.subject && g.tenantId === scope.tenantId
+    )
+    return this.checkRecovery(evidence.until, true, {
+      since: evidence.since,
+      facts: group?.facts ?? [],
+    })
+  }
+
+  private async checkRecovery(
+    watermark: number,
+    complete: boolean,
+    read?: { since: number; facts: TerminalOutcome[] }
+  ) {
     if (
       !Number.isSafeInteger(watermark) ||
       watermark < 0 ||
@@ -631,11 +665,45 @@ export class IncidentManager {
         if (incident) incident.recovery = 'unknown'
         return
       }
+      if (read) {
+        if (!incident) return
+        const seen = new Map(state.samples.map((s) => [s.operationId, s]))
+        const facts = new Map(read.facts.map((s) => [s.operationId, s]))
+        const same = (s: TerminalOutcome, other?: TerminalOutcome) =>
+          s.at === other?.at &&
+          s.outcome === other.outcome &&
+          s.eventId === other.eventId
+        if (
+          facts.size !== read.facts.length ||
+          read.facts.some(
+            (s) =>
+              s.outcome === 'fault' &&
+              (s.at >= watermark ||
+                (s.at >= read.since && !same(s, seen.get(s.operationId))))
+          ) ||
+          state.samples.some(
+            (s) =>
+              s.at >= read.since &&
+              (s.at >= watermark || !same(s, facts.get(s.operationId)))
+          )
+        ) {
+          incident.recovery = 'unknown'
+          return
+        }
+      }
       const decision = this.decide(state, watermark, true)
       if (!incident || decision.action === 'incident') return
       const checks = Object.values(state.recovery)
       if (!checks.length || checks.some((c) => !c)) return
       if (state.samples.some((s) => s.at > watermark)) return
+      const samples = read?.facts ?? state.samples
+      if (
+        read &&
+        !samples.some((s) => s.at >= read.since && s.at < watermark)
+      ) {
+        incident.recovery = 'unknown'
+        return
+      }
       incident.recovery = 'verifying'
       if (
         checks.every(
@@ -646,11 +714,18 @@ export class IncidentManager {
                 s.outcome === 'fault' &&
                 s.at >= watermark - (watermark % duration(r.within))
             ) &&
-            recovered(r, state.samples, state.lastBreach, watermark)
+            recovered(
+              r,
+              samples,
+              Math.max(state.lastBreach, read?.since ?? 0),
+              watermark
+            )
         )
       ) {
         this.close(state, incident)
-        state.closedThrough = watermark
+        state.closedThrough = read ? watermark - 1 : watermark
+        if (read)
+          incident.verifiedWindow = { since: read.since, until: watermark }
       }
     })
   }
