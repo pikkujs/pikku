@@ -65,6 +65,10 @@ export const readWatchStatus = (file: string): WatchStatus | null => {
 
 const SKIPPED_DIRS = new Set(['node_modules', 'dist', 'coverage'])
 const GENERATED = /\.gen\.[^/]+$/
+/** Ends the add-on SDK tarball `pikku all` packs beside an add-on's package.json (`sdkTarballName`). */
+export const ADDON_SDK_TARBALL_SUFFIX = '.sdk.tgz'
+const isGenerated = (part: string) =>
+  GENERATED.test(part) || part.endsWith(ADDON_SDK_TARBALL_SUFFIX)
 /** `.js` counts: with allowJs, compiled output such as paraglide's is part of the program. */
 const TYPECHECKED = /\.(tsx?|mts|cts|jsx?|mjs|cjs|json)$/
 const MESSAGES = /(^|\/)messages\/[^/]+\.json$/
@@ -94,7 +98,7 @@ const isSkippedBelow = (
     const rel = insideRoot(path, root)
     if (rel === null) continue
     const parts = rel.split('/')
-    return parts.some((part) => isSkippedDir(part) || GENERATED.test(part))
+    return parts.some((part) => isSkippedDir(part) || isGenerated(part))
   }
   for (const root of typecheckDirs) {
     const rel = insideRoot(path, root)
