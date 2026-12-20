@@ -10,6 +10,7 @@ import {
   createSingletonServices,
 } from '../src/services.js'
 import { changesCommands } from '@pikku/addon-changes-cli/contracts'
+import { LocalVariablesService } from '@pikku/core/services'
 
 const created: string[] = []
 let restoreCwd: string | undefined
@@ -36,10 +37,11 @@ describe('createConfig', () => {
   test('scaffolding a new addon does not demand a project config', async () => {
     await inProjectlessDir()
 
-    const config = await createConfig({} as any, { silent: true } as any, [
-      'new',
-      'addon',
-    ])
+    const config = await createConfig(
+      new LocalVariablesService({}),
+      { silent: true } as any,
+      ['new', 'addon']
+    )
 
     assert.equal(config.scaffold?.addonDir, undefined)
   })
@@ -50,7 +52,11 @@ describe('createConfig', () => {
     const original = console.log
     console.log = (...args: unknown[]) => logged.push(args)
     try {
-      await createConfig({} as any, {} as any, ['cloud', 'auth', 'git'])
+      await createConfig(new LocalVariablesService({}), {} as any, [
+        'cloud',
+        'auth',
+        'git',
+      ])
     } finally {
       console.log = original
     }
@@ -61,7 +67,9 @@ describe('createConfig', () => {
     await inProjectlessDir()
 
     await assert.rejects(
-      createConfig({} as any, { silent: true } as any, ['prebuild']),
+      createConfig(new LocalVariablesService({}), { silent: true } as any, [
+        'prebuild',
+      ]),
       /No pikku.config.json/
     )
   })
