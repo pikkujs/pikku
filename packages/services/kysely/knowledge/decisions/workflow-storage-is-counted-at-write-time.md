@@ -44,5 +44,20 @@ written in between is under-counted until the next recount. Run it when the
 workflow is quiet. A counter lookup that fails is retried on the next write
 rather than cached as "absent".
 
+**Known limits.** The counter write in a delete runs under a savepoint (raw
+`SAVEPOINT`, since a driver need not implement Kysely's own): a database that
+refuses it loses the counter update, with a warning to recount, not the delete.
+The runs a delete removes are the ones it locked (`FOR UPDATE`; on sqlite a
+no-op write that takes the database's write lock), read once and used for
+measuring and for every delete. A counter lookup that found no table is
+rechecked every 30 seconds and on an explicit recount. Not done, on purpose:
+sqlite runs created before timestamps were written as ISO 8601 keep zone-less
+`CURRENT_TIMESTAMP` text, which orders wrongly against ISO text on the same day;
+normalising in `ORDER BY`, the cursor and `MAX` would defeat the indexes, so
+only the day-level range filters are normalised. A listing sorted by duration
+sorts on the stored `updated_at - created_at`, so an in-flight run (shown with
+`now` as its end) sorts by its last update. A write racing a delete of its own
+run can leave the counters off by that write's bytes until a recount.
+
 **What this rules out:** measuring sizes on read, and an automatic backfill on
 first read.

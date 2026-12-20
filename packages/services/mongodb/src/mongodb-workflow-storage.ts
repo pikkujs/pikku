@@ -19,13 +19,27 @@ interface RunBytesDoc {
   _id: string
   workflow: string
   storedBytes?: number
+  /** Set when a delete claims the run: from then on it is going away and no read shows it. */
+  deletingAt?: Date
 }
 
 const DELETE_BATCH = 1000
 
 /** The JSON length of a stored value: what the storage counters measure. */
-export const jsonBytes = (value: unknown): number =>
-  value == null ? 0 : payloadBytes(JSON.stringify(value))
+export const jsonBytes = (value: unknown): number => {
+  if (value == null) return 0
+  try {
+    return payloadBytes(JSON.stringify(value))
+  } catch {
+    // A value BSON stores but JSON cannot spell (a `BigInt`, a cycle) is
+    // counted as nothing: the counters are approximate and must not fail the
+    // write they measure.
+    return 0
+  }
+}
+
+/** Runs that are not being deleted: what every read shows. */
+export const LIVE_RUNS = { deletingAt: { $exists: false } } as const
 
 /**
  * Per-workflow, per-day storage counters, and the running byte total each run
@@ -96,38 +110,49 @@ export class MongoDBWorkflowStorage {
   }
 
   /**
-   * Delete the runs `filter` matches, with their steps and history, and
-   * uncount them. Each run is claimed by a delete that repeats `filter`, so a
-   * run whose status changed since it was selected (cancel starting
-   * compensation) is left whole, and only the call that removed a run takes
-   * its bytes off the counters. Its steps follow the claim.
+   * Delete the runs `eligible` matches, with their steps and history, and
+   * uncount them.
+   *
+   * A run is claimed by an update that repeats `eligible` and stamps
+   * `deletingAt`, so a run whose status changed since it was selected (cancel
+   * starting compensation) is not claimed, and a status or state write that
+   * arrives after the claim is refused (`LIVE_RUNS`), so a claimed run cannot
+   * start compensating. The claimed run keeps its id until
+   * the very end: its steps and history go first and the run document last, so
+   * the id cannot be reused while the old state is still being removed, and a
+   * cleanup that stops half-way leaves a claimed run that the next call
+   * finishes. Claimed runs within `scope` are picked up again for that, whatever
+   * their status. Only the call whose delete removes the run document takes
+   * its bytes off the counters.
    */
-  async deleteRuns(filter: Record<string, unknown>): Promise<number> {
+  async deleteRuns(
+    eligible: Record<string, unknown>,
+    scope: Record<string, unknown> = eligible
+  ): Promise<number> {
+    const claimed = { deletingAt: { $exists: true } }
+    const pick = {
+      $or: [{ $and: [eligible, LIVE_RUNS] }, { $and: [scope, claimed] }],
+    }
     let deleted = 0
     for (;;) {
       const batch = await this.runs
-        .find(filter, { projection: { _id: 1 } })
+        .find(pick as any, { projection: { _id: 1 } })
         .limit(DELETE_BATCH)
         .toArray()
       if (batch.length === 0) return deleted
       const totals = new Map<string, { bytes: number; runs: number }>()
       for (const { _id } of batch) {
+        const claim = await this.runs.updateOne(
+          { $and: [{ _id }, pick] } as any,
+          { $min: { deletingAt: new Date() } }
+        )
+        if (claim.matchedCount === 0) continue
+        await this.deleteChildren(_id)
         const run = await this.runs.findOneAndDelete(
-          { $and: [filter, { _id }] } as any,
+          { _id, ...claimed } as any,
           { projection: { workflow: 1, storedBytes: 1 } }
         )
         if (!run) continue
-        const stepIds = (
-          await this.steps
-            .find({ workflowRunId: _id }, { projection: { _id: 1 } })
-            .toArray()
-        ).map((step) => step._id)
-        if (stepIds.length > 0) {
-          await this.stepHistory.deleteMany({
-            workflowStepId: { $in: stepIds },
-          })
-          await this.steps.deleteMany({ workflowRunId: _id })
-        }
         deleted++
         const total = totals.get(run.workflow) ?? { bytes: 0, runs: 0 }
         total.bytes += run.storedBytes ?? 0
@@ -138,6 +163,20 @@ export class MongoDBWorkflowStorage {
         await this.add(workflow, { bytes: -total.bytes, runs: -total.runs })
       }
       if (batch.length < DELETE_BATCH) return deleted
+    }
+  }
+
+  /** Steps and their history, until a pass finds none left. */
+  private async deleteChildren(runId: string): Promise<void> {
+    for (;;) {
+      const stepIds = (
+        await this.steps
+          .find({ workflowRunId: runId }, { projection: { _id: 1 } })
+          .toArray()
+      ).map((step) => step._id)
+      if (stepIds.length === 0) return
+      await this.stepHistory.deleteMany({ workflowStepId: { $in: stepIds } })
+      await this.steps.deleteMany({ _id: { $in: stepIds } } as any)
     }
   }
 
@@ -184,7 +223,16 @@ export class MongoDBWorkflowStorage {
       stamps.push({
         updateOne: {
           filter: { _id: run._id },
-          update: { $set: { storedBytes: bytes } },
+          // A pipeline, so `durationMs` (the duration sort key) is also
+          // backfilled on runs written before it was kept.
+          update: [
+            {
+              $set: {
+                storedBytes: bytes,
+                durationMs: { $subtract: ['$updatedAt', '$createdAt'] },
+              },
+            },
+          ],
         },
       })
       if (stamps.length >= DELETE_BATCH) {

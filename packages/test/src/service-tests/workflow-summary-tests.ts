@@ -311,6 +311,46 @@ export const defineWorkflowSummaryTests = (
       assert.deepEqual(await workflowService.getRunState(runId), {})
     })
 
+    test('clearRuns leaves the steps of a longer run id alone', async () => {
+      const { workflowService, runService, backdate } = await factory()
+      const workflow = unique('clear-prefix')
+      const old = `${workflow}-order`
+      const live = `${old}:123`
+      for (const runId of [old, live]) {
+        await workflowService.createRun(
+          workflow,
+          {},
+          false,
+          'hash-summary',
+          wire,
+          { runId }
+        )
+        const step = await workflowService.insertStepState(
+          runId,
+          'reserve',
+          'reserveStock',
+          { sku: 'sku-1' }
+        )
+        await workflowService.setStepResult(step.stepId, { reserved: true })
+      }
+      await workflowService.updateRunStatus(old, 'completed', { ok: true })
+      await backdate(old, new Date(Date.now() - 10 * DAY))
+      await backdate(live, new Date(Date.now() - 10 * DAY))
+
+      const deleted = await runService.clearRuns({
+        workflowName: workflow,
+        olderThan: new Date(Date.now() - DAY),
+      })
+      assert.equal(deleted, 1)
+      assert.equal(await runService.getRun(old), null)
+      assert.ok(await runService.getRun(live), 'the running run stays')
+      assert.deepEqual(
+        (await runService.getRunSteps(live)).map((step) => step.stepName),
+        ['reserve'],
+        'and so do its steps'
+      )
+    })
+
     test('clearRuns never touches a compensating run', async () => {
       const { workflowService, runService, backdate } = await factory()
       const workflow = unique('clear-compensating')
@@ -549,6 +589,51 @@ export const defineWorkflowSummaryTests = (
         runId: completed,
       })
       assert.deepEqual(elsewhere.rows, [])
+    })
+
+    test('an empty status list selects no runs', async () => {
+      const { workflowService, runService } = await factory()
+      const workflow = unique('no-status')
+      await finished(workflowService, workflow, 'completed')
+      const page = await runService.listRunPage({
+        workflowName: workflow,
+        statuses: [],
+      })
+      assert.deepEqual(page.rows, [])
+      assert.equal(page.nextCursor, null)
+      if (page.totalCount !== undefined) assert.equal(page.totalCount, 0)
+    })
+
+    test('a status given twice still lists each run once', async () => {
+      const { workflowService, runService } = await factory()
+      const workflow = unique('twice')
+      const failed = await finished(workflowService, workflow, 'failed')
+      const page = await runService.listRunPage({
+        workflowName: workflow,
+        statuses: ['failed', 'failed'],
+        limit: 2,
+      })
+      assert.deepEqual(
+        page.rows.map((row) => row.id),
+        [failed]
+      )
+      if (page.totalCount !== undefined) assert.equal(page.totalCount, 1)
+    })
+
+    test('pages through runs whose ids are not Latin-1', async () => {
+      const { workflowService, runService } = await factory()
+      const workflow = unique('unicode')
+      const ids = [`${workflow}-订单-1`, `${workflow}-订单-2`]
+      for (const runId of ids) {
+        await workflowService.createRun(workflow, {}, false, 'hash', wire, {
+          runId,
+        })
+      }
+      const { rows } = await everyPage(runService, {
+        workflowName: workflow,
+        limit: 1,
+      })
+      assert.deepEqual(new Set(rows.map((row) => row.id)), new Set(ids))
     })
 
     test('sorts by updatedAt, status and duration across pages', async () => {

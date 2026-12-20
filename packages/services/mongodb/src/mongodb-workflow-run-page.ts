@@ -18,6 +18,7 @@ interface RunDoc {
   status: string
   error: unknown
   durationMs?: number | null
+  deletingAt?: Date
   createdAt: Date
   updatedAt: Date
 }
@@ -91,8 +92,15 @@ export const listRunPage = async (
   const pageSize = runPageSize(options.limit)
   const fields = FIELDS[sort.column]
 
-  const filter: Filter<RunDoc> = { workflow: options.workflowName }
-  if (options.statuses?.length) filter.status = { $in: options.statuses }
+  // An explicit empty selection is no status at all; absent is every status.
+  if (options.statuses?.length === 0) {
+    return { rows: [], nextCursor: null, ...(cursor ? {} : { totalCount: 0 }) }
+  }
+  const filter: Filter<RunDoc> = {
+    workflow: options.workflowName,
+    deletingAt: { $exists: false },
+  }
+  if (options.statuses) filter.status = { $in: options.statuses }
   if (options.runId) filter._id = options.runId
   if (options.since || options.until) {
     filter.createdAt = {

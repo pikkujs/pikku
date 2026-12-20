@@ -42,8 +42,16 @@ export interface WorkflowRunCursor {
   key: Array<string | number | null>
 }
 
+/** `btoa` takes only Latin-1, so the JSON goes in as its UTF-8 bytes: run ids can be any text. */
 export const encodeRunCursor = (cursor: WorkflowRunCursor): string =>
-  btoa(JSON.stringify([cursor.column, cursor.direction, cursor.key]))
+  btoa(
+    Array.from(
+      new TextEncoder().encode(
+        JSON.stringify([cursor.column, cursor.direction, cursor.key])
+      ),
+      (byte) => String.fromCharCode(byte)
+    ).join('')
+  )
     .replace(/\+/g, '-')
     .replace(/\//g, '_')
     .replace(/=+$/, '')
@@ -59,7 +67,12 @@ export const decodeRunCursor = (
   if (!cursor) return undefined
   try {
     const [column, direction, key] = JSON.parse(
-      atob(cursor.replace(/-/g, '+').replace(/_/g, '/'))
+      new TextDecoder('utf-8', { fatal: true }).decode(
+        Uint8Array.from(
+          atob(cursor.replace(/-/g, '+').replace(/_/g, '/')),
+          (c) => c.charCodeAt(0)
+        )
+      )
     )
     if (
       column === sort.column &&

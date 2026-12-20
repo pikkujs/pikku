@@ -27,6 +27,28 @@ const WRITTEN_FIELD = 'w:'
 type SortedBy = 'created' | 'updated' | 'duration'
 const SORTED_BY: readonly SortedBy[] = ['created', 'updated', 'duration']
 const SLOW_RUN_COMPLETED_SAMPLE = Math.min(100, SLOW_RUN_MEDIAN_SAMPLE)
+/** Ids read per round trip when selecting runs to clear. */
+const DEFAULT_SELECT_BATCH = 1000
+
+/**
+ * Run a transaction and fail if any of its commands did. With ioredis an
+ * `EXEC` resolves even when individual commands error, leaving them in the
+ * result tuples, so a bare `await multi.exec()` would call a half-applied
+ * index write a success.
+ */
+export const execChecked = async (
+  multi: { exec(): Promise<Array<[Error | null, unknown]> | null> },
+  what: string
+): Promise<void> => {
+  const results = await multi.exec()
+  if (!results) throw new Error(`redis workflow index: ${what} was aborted`)
+  const failed = results.filter(([err]) => err)
+  if (failed.length > 0) {
+    throw new Error(
+      `redis workflow index: ${failed.length} of ${results.length} commands failed in ${what} (${failed[0]![0]!.message}); recountStorage rebuilds the index from the runs`
+    )
+  }
+}
 
 /**
  * The indexes a Redis workflow store keeps beside its runs, so a summary is a
@@ -49,7 +71,9 @@ const SLOW_RUN_COMPLETED_SAMPLE = Math.min(100, SLOW_RUN_MEDIAN_SAMPLE)
 export class RedisWorkflowIndex {
   constructor(
     private redis: Redis,
-    private keyPrefix: string
+    private keyPrefix: string,
+    /** Ids read per round trip when selecting runs to clear. */
+    private selectBatch = DEFAULT_SELECT_BATCH
   ) {}
 
   private runKey(runId: string) {
@@ -88,18 +112,22 @@ export class RedisWorkflowIndex {
     inputBytes: number
   ): Promise<void> {
     const storage = this.storageKey(workflow)
-    await this.redis
-      .multi()
-      .sadd(this.workflowsKey(), workflow)
-      .zadd(this.statusKey(workflow, 'running'), createdAt, runId)
-      .zadd(this.sortedKey(workflow, 'running', 'updated'), createdAt, runId)
-      .zadd(this.sortedKey(workflow, 'running', 'duration'), 0, runId)
-      .hincrby(this.runKey(runId), 'storedBytes', inputBytes)
-      .hsetnx(storage, 'since', storageDay())
-      .hincrby(storage, 'bytes', inputBytes)
-      .hincrby(storage, 'runs', 1)
-      .hincrby(storage, `${WRITTEN_FIELD}${storageDay()}`, inputBytes)
-      .exec()
+    await execChecked(
+      this.redis
+        .multi()
+        .sadd(this.workflowsKey(), workflow)
+        .zadd(this.statusKey(workflow, 'running'), createdAt, runId)
+        .zadd(this.sortedKey(workflow, 'running', 'updated'), createdAt, runId)
+        .zadd(this.sortedKey(workflow, 'running', 'duration'), 0, runId)
+        .hincrby(this.runKey(runId), 'storedBytes', inputBytes)
+        // The run is in the `runs` count; a delete takes it off only if so.
+        .hset(this.runKey(runId), 'counted', '1')
+        .hsetnx(storage, 'since', storageDay())
+        .hincrby(storage, 'bytes', inputBytes)
+        .hincrby(storage, 'runs', 1)
+        .hincrby(storage, `${WRITTEN_FIELD}${storageDay()}`, inputBytes),
+      'indexing a new run'
+    )
   }
 
   /** Bytes written to an existing run or one of its steps. */
@@ -108,13 +136,15 @@ export class RedisWorkflowIndex {
     const workflow = await this.redis.hget(this.runKey(runId), 'workflow')
     if (!workflow) return
     const storage = this.storageKey(workflow)
-    await this.redis
-      .multi()
-      .hincrby(this.runKey(runId), 'storedBytes', bytes)
-      .hsetnx(storage, 'since', storageDay())
-      .hincrby(storage, 'bytes', bytes)
-      .hincrby(storage, `${WRITTEN_FIELD}${storageDay()}`, bytes)
-      .exec()
+    await execChecked(
+      this.redis
+        .multi()
+        .hincrby(this.runKey(runId), 'storedBytes', bytes)
+        .hsetnx(storage, 'since', storageDay())
+        .hincrby(storage, 'bytes', bytes)
+        .hincrby(storage, `${WRITTEN_FIELD}${storageDay()}`, bytes),
+      'counting stored bytes'
+    )
   }
 
   /** A step started: the run's current step, for a listing. */
@@ -128,8 +158,10 @@ export class RedisWorkflowIndex {
   }
 
   /**
-   * Move a run between status indexes. Called with the run's fields as they
-   * were before the status was written.
+   * A run's status was written at `now` (the `updatedAt` written to its
+   * hash). Called with the run's fields as they were before the write. The
+   * run moves between status indexes only when the status changed; its
+   * updated and duration scores are refreshed either way.
    */
   async statusChanged(
     runId: string,
@@ -139,13 +171,26 @@ export class RedisWorkflowIndex {
       createdAt?: string | null
       failedStep?: string | null
     },
-    status: string
+    status: string,
+    now: number = Date.now()
   ): Promise<void> {
     const { workflow, failedStep } = previous
-    if (!workflow || previous.status === status) return
-    const now = Date.now()
+    if (!workflow) return
     const createdAt = Number(previous.createdAt) || now
     const multi = this.redis.multi()
+    if (previous.status === status) {
+      // Only refresh a run that is in the index; never enrol one by a write.
+      multi
+        .zadd(this.sortedKey(workflow, status, 'updated'), 'XX', now, runId)
+        .zadd(
+          this.sortedKey(workflow, status, 'duration'),
+          'XX',
+          now - createdAt,
+          runId
+        )
+      await execChecked(multi, 'refreshing a run')
+      return
+    }
     if (previous.status) {
       for (const by of SORTED_BY) {
         multi.zrem(this.sortedKey(workflow, previous.status, by), runId)
@@ -164,21 +209,42 @@ export class RedisWorkflowIndex {
         multi
           .sadd(this.failedStepsKey(workflow), failedStep)
           .zadd(this.failedStepKey(workflow, failedStep), createdAt, runId)
-          .hset(this.failedLatestKey(workflow), failedStep, Date.now())
+          .hset(this.failedLatestKey(workflow), failedStep, now)
       } else if (previous.status === 'failed') {
         multi.zrem(this.failedStepKey(workflow, failedStep), runId)
       }
     }
-    await multi.exec()
+    await execChecked(multi, 'moving a run between statuses')
   }
 
-  /** Take a deleted run out of the indexes and off the counters. */
+  /** A run's `updatedAt` was written without a status change (its state). */
+  async touched(runId: string, now: number): Promise<void> {
+    const [workflow, status, createdAt] = await this.redis.hmget(
+      this.runKey(runId),
+      'workflow',
+      'status',
+      'createdAt'
+    )
+    if (!workflow || !status) return
+    await this.statusChanged(
+      runId,
+      { workflow, status, createdAt },
+      status,
+      now
+    )
+  }
+
+  /**
+   * Take a deleted run out of the indexes and off the counters. `run` is what
+   * the delete itself read from the run hash as it removed it.
+   */
   async deleted(run: {
     id: string
     workflow?: string | null
     status?: string | null
     failedStep?: string | null
     storedBytes?: string | null
+    counted?: string | null
   }): Promise<void> {
     if (!run.workflow) return
     const multi = this.redis.multi()
@@ -190,31 +256,41 @@ export class RedisWorkflowIndex {
     if (run.failedStep) {
       multi.zrem(this.failedStepKey(run.workflow, run.failedStep), run.id)
     }
-    // A run with no `storedBytes` was never counted, so there is nothing to take off.
-    if (run.storedBytes != null) {
-      const storage = this.storageKey(run.workflow)
-      multi
-        .hincrby(storage, 'bytes', -Number(run.storedBytes))
-        .hincrby(storage, 'runs', -1)
+    const storage = this.storageKey(run.workflow)
+    // Bytes are taken off whenever they were tracked; the run itself only if
+    // it was counted (a run from before the indexes can gain tracked bytes
+    // from a later write without ever having been in `runs`).
+    if (run.storedBytes) {
+      multi.hincrby(storage, 'bytes', -Number(run.storedBytes))
     }
-    await multi.exec()
+    if (run.counted === '1') multi.hincrby(storage, 'runs', -1)
+    await execChecked(multi, 'taking a deleted run off the index')
   }
 
-  /** Indexed runs of one workflow in `statuses`, started before `before`. */
+  /**
+   * Indexed runs of one workflow in `statuses`, started before `before`. Read
+   * in bounded pages and appended one by one (spreading a large page into
+   * `push` overflows the argument limit).
+   */
   async runsBefore(
     workflow: string,
     statuses: string[],
     before: Date
   ): Promise<string[]> {
     const ids: string[] = []
-    for (const status of statuses) {
-      ids.push(
-        ...(await this.redis.zrangebyscore(
+    for (const status of new Set(statuses)) {
+      for (let offset = 0; ; offset += this.selectBatch) {
+        const page = await this.redis.zrangebyscore(
           this.statusKey(workflow, status),
           '-inf',
-          `(${before.getTime()}`
-        ))
-      )
+          `(${before.getTime()}`,
+          'LIMIT',
+          offset,
+          this.selectBatch
+        )
+        for (const id of page) ids.push(id)
+        if (page.length < this.selectBatch) break
+      }
     }
     return ids
   }
@@ -342,19 +418,42 @@ export class RedisWorkflowIndex {
   }
 
   /**
-   * Rebuild the indexes and counters from every stored run (of one workflow,
-   * or all): one `SCAN` over the runs and one over the steps. Explicit, and
-   * as costly as that sounds.
+   * Rebuild the indexes and counters of one workflow (or all) from its stored
+   * runs: one `SCAN` over the runs and one over the steps. The workflow's
+   * status, sort and failed-step indexes are dropped and written again, so
+   * entries for runs that are gone, or listed under a status they have left,
+   * disappear too; other workflows' indexes are left alone. This is the
+   * repair for an interrupted delete or a failed index write, and it is
+   * explicit and as costly as that sounds. Run it while the workflow is quiet:
+   * a write in flight can land in an index just before it is dropped.
+   *
+   * A failure to write part of an index is thrown once every run has been
+   * tried; running it again repairs what the failure left.
    */
   async recount(workflowName?: string): Promise<{ workflows: number }> {
     const stepBytes = new Map<string, number>()
     const failedByRun = new Map<string, string>()
     const stepPrefix = `${this.keyPrefix}:step:`
+    const runPrefix = `${this.keyPrefix}:run:`
+    const runKeys = await this.scan(`${runPrefix}*`)
+    const runIds = new Set(runKeys.map((key) => key.slice(runPrefix.length)))
     for (const key of await this.scan(`${stepPrefix}*`)) {
       const step = await this.redis.hgetall(key)
       // Steps written since the run id was stored on them are exact; older
-      // ones can only be told apart by the first segment of the key.
-      const runId = step.runId ?? key.slice(stepPrefix.length).split(':')[0]!
+      // ones go to the longest prefix of their key that is an existing run
+      // (the first segment if none is), as a delete and a live write do.
+      let runId = step.runId
+      if (!runId) {
+        const segments = key.slice(stepPrefix.length).split(':')
+        runId = segments[0]!
+        for (let i = segments.length - 1; i >= 1; i--) {
+          const candidate = segments.slice(0, i).join(':')
+          if (runIds.has(candidate)) {
+            runId = candidate
+            break
+          }
+        }
+      }
       if (step.status === 'failed') {
         failedByRun.set(runId, key.slice(stepPrefix.length + runId.length + 1))
       }
@@ -372,12 +471,25 @@ export class RedisWorkflowIndex {
       stepBytes.set(runId, (stepBytes.get(runId) ?? 0) + bytes)
     }
 
+    const failures: Error[] = []
+    const attempt = async (write: () => Promise<void>) => {
+      try {
+        await write()
+      } catch (error) {
+        failures.push(error as Error)
+      }
+    }
     const totals = new Map<string, { bytes: number; runs: number }>()
-    const runPrefix = `${this.keyPrefix}:run:`
-    for (const key of await this.scan(`${runPrefix}*`)) {
+    const reset = new Set<string>()
+    const latestFailed = new Map<string, Map<string, number>>()
+    for (const key of runKeys) {
       const run = await this.redis.hgetall(key)
-      if (!run.id || !run.workflow) continue
+      if (!run.id || !run.workflow || !run.status) continue
       if (workflowName && run.workflow !== workflowName) continue
+      if (!reset.has(run.workflow)) {
+        reset.add(run.workflow)
+        await attempt(() => this.dropIndexes(run.workflow!))
+      }
       const bytes =
         payloadBytes(run.input, run.output, run.error) +
         (stepBytes.get(run.id) ?? 0)
@@ -388,37 +500,54 @@ export class RedisWorkflowIndex {
 
       const createdAt = Number(run.createdAt) || Date.now()
       const updatedAt = Number(run.updatedAt) || createdAt
+      const failedStep =
+        run.status === 'failed'
+          ? run.failedStep || failedByRun.get(run.id)
+          : undefined
       const multi = this.redis
         .multi()
         .hset(key, 'storedBytes', bytes)
+        .hset(key, 'counted', '1')
         .sadd(this.workflowsKey(), run.workflow)
-        .zadd(this.statusKey(run.workflow, run.status!), createdAt, run.id)
+        .zadd(this.statusKey(run.workflow, run.status), createdAt, run.id)
         .zadd(
-          this.sortedKey(run.workflow, run.status!, 'updated'),
+          this.sortedKey(run.workflow, run.status, 'updated'),
           updatedAt,
           run.id
         )
         .zadd(
-          this.sortedKey(run.workflow, run.status!, 'duration'),
+          this.sortedKey(run.workflow, run.status, 'duration'),
           updatedAt - createdAt,
           run.id
         )
-      const failedStep = run.failedStep || failedByRun.get(run.id)
-      if (run.status === 'failed' && failedStep) {
+      if (failedStep) {
+        // Kept on the run, so a later delete or transition finds the membership.
         multi
+          .hset(key, 'failedStep', failedStep)
           .sadd(this.failedStepsKey(run.workflow), failedStep)
           .zadd(this.failedStepKey(run.workflow, failedStep), createdAt, run.id)
-          .hsetnx(this.failedLatestKey(run.workflow), failedStep, updatedAt)
+        const latest = latestFailed.get(run.workflow) ?? new Map()
+        latest.set(failedStep, Math.max(latest.get(failedStep) ?? 0, updatedAt))
+        latestFailed.set(run.workflow, latest)
       }
-      await multi.exec()
+      await attempt(() => execChecked(multi, `recounting run ${run.id}`))
     }
 
     const workflows = workflowName
       ? [workflowName]
-      : await this.redis.smembers(this.workflowsKey())
+      : [
+          ...new Set([
+            ...(await this.redis.smembers(this.workflowsKey())),
+            ...reset,
+          ]),
+        ]
     for (const workflow of workflows) {
+      if (!reset.has(workflow)) {
+        // No run of it is left: nothing may stay indexed.
+        await attempt(() => this.dropIndexes(workflow))
+      }
       const total = totals.get(workflow) ?? { bytes: 0, runs: 0 }
-      await this.redis
+      const multi = this.redis
         .multi()
         .hset(this.storageKey(workflow), {
           bytes: total.bytes,
@@ -426,9 +555,33 @@ export class RedisWorkflowIndex {
           baseline: STORAGE_BASELINE_DAY,
         })
         .hdel(this.storageKey(workflow), 'since')
-        .exec()
+      for (const [step, at] of latestFailed.get(workflow) ?? []) {
+        multi.hset(this.failedLatestKey(workflow), step, at)
+      }
+      if (!totals.has(workflow)) multi.srem(this.workflowsKey(), workflow)
+      await attempt(() => execChecked(multi, `recounting ${workflow}`))
+    }
+    if (failures.length > 0) {
+      throw new Error(
+        `redis workflow index: recount left ${failures.length} writes undone (${failures[0]!.message}); run it again`
+      )
     }
     return { workflows: totals.size }
+  }
+
+  /** Drop every status, sort and failed-step index of a workflow. */
+  private async dropIndexes(workflow: string): Promise<void> {
+    const failedSteps = await this.redis.smembers(this.failedStepsKey(workflow))
+    const keys = [
+      this.failedStepsKey(workflow),
+      this.failedLatestKey(workflow),
+      ...failedSteps.map((step) => this.failedStepKey(workflow, step)),
+    ]
+    for (const status of WORKFLOW_STATUSES) {
+      for (const by of SORTED_BY)
+        keys.push(this.sortedKey(workflow, status, by))
+    }
+    await execChecked(this.redis.multi().del(...keys), 'dropping the old index')
   }
 
   /**
@@ -452,9 +605,11 @@ export class RedisWorkflowIndex {
         'on Redis, since and until filter runs only when sorted by createdAt or status'
       )
     }
-    const statuses = [
-      ...(options.statuses?.length ? options.statuses : WORKFLOW_STATUSES),
-    ]
+    // Absent means every status; an explicit empty list matches nothing.
+    if (options.statuses && options.statuses.length === 0) {
+      return { rows: [], nextCursor: null, totalCount: 0 }
+    }
+    const statuses = [...new Set(options.statuses ?? WORKFLOW_STATUSES)]
     const desc = sort.direction === 'desc'
     const min = options.since ? String(options.since.getTime()) : '-inf'
     const max = options.until ? `(${options.until.getTime()}` : '+inf'
@@ -539,6 +694,8 @@ export class RedisWorkflowIndex {
       })
     )
 
+    // Counts index entries: one whose run is gone, or reused by another
+    // workflow, is counted here though its row is dropped from the page.
     let totalCount: number | undefined
     if (!cursor && !options.runId) {
       const counts = this.redis.pipeline()
@@ -562,13 +719,24 @@ export class RedisWorkflowIndex {
         'updatedAt',
         'error',
         'failedStep',
-        'currentStep'
+        'currentStep',
+        'workflow'
       )
     }
     const now = new Date()
-    const rows = ((await reads.exec()) ?? []).map(([, value], i) => {
-      const [status, createdAt, updatedAt, error, failedStep, currentStep] =
-        (value as Array<string | null>) ?? []
+    const rows = ((await reads.exec()) ?? []).flatMap(([, value], i) => {
+      const [
+        status,
+        createdAt,
+        updatedAt,
+        error,
+        failedStep,
+        currentStep,
+        runWorkflow,
+      ] = (value as Array<string | null>) ?? []
+      // An index entry can outlive its run, and the id be reused by another
+      // workflow: the row is only the requested workflow's if its hash says so.
+      if (runWorkflow !== workflow) return []
       const runStatus = (status ?? items[i]!.status) as WorkflowStatus
       const steps = [
         ...(failedStep
@@ -578,17 +746,19 @@ export class RedisWorkflowIndex {
           ? [{ stepName: currentStep, status: 'running', at: 2 }]
           : []),
       ]
-      return runRow(
-        {
-          id: items[i]!.id,
-          status: runStatus,
-          createdAt: new Date(Number(createdAt)),
-          updatedAt: new Date(Number(updatedAt ?? createdAt)),
-          error,
-        },
-        runStoppedAt(runStatus, steps),
-        now
-      )
+      return [
+        runRow(
+          {
+            id: items[i]!.id,
+            status: runStatus,
+            createdAt: new Date(Number(createdAt)),
+            updatedAt: new Date(Number(updatedAt ?? createdAt)),
+            error,
+          },
+          runStoppedAt(runStatus, steps),
+          now
+        ),
+      ]
     })
     return {
       rows,
@@ -614,6 +784,39 @@ export class RedisWorkflowIndex {
     let high = max
     let ties = 0
     if (after) {
+      // Fast path: the cursor member is still in the set at the cursor's
+      // score, so resume at its rank rather than reading every tied member.
+      const read = this.redis.multi().zscore(key, after.id)
+      if (desc) read.zrevrank(key, after.id)
+      else read.zrank(key, after.id)
+      const [[, score], [, rank]] = ((await read.exec()) ?? [
+        [null, null],
+        [null, null],
+      ]) as [[Error | null, string | null], [Error | null, number | null]]
+      if (rank !== null && score !== null && Number(score) === after.score) {
+        const floor = min === '-inf' ? -Infinity : Number(min)
+        const ceiling = max === '+inf' ? Infinity : Number(max.slice(1))
+        const window = desc
+          ? await this.redis.zrevrange(
+              key,
+              rank + 1,
+              rank + count,
+              'WITHSCORES'
+            )
+          : await this.redis.zrange(key, rank + 1, rank + count, 'WITHSCORES')
+        const found: Array<{ status: string; score: number; id: string }> = []
+        for (let i = 0; i < window.length; i += 2) {
+          const at = Number(window[i + 1])
+          if (at < floor || at >= ceiling) {
+            // Past the filter in this order: nothing after it qualifies.
+            if (desc ? at < floor : at >= ceiling) break
+            continue
+          }
+          found.push({ status, score: at, id: window[i]! })
+        }
+        return found
+      }
+      // The cursor member is gone or moved: resume by score, as below.
       // Members that share the cursor's score come back too and are skipped.
       ties = await this.redis.zcount(key, after.score, after.score)
       if (desc) high = String(after.score)

@@ -16,7 +16,10 @@ import {
   slowRunningOf,
 } from '@pikku/core/workflow'
 import type { Db, Collection } from 'mongodb'
-import { MongoDBWorkflowStorage } from './mongodb-workflow-storage.js'
+import {
+  LIVE_RUNS,
+  MongoDBWorkflowStorage,
+} from './mongodb-workflow-storage.js'
 import { listRunPage } from './mongodb-workflow-run-page.js'
 
 interface WorkflowRunDoc {
@@ -34,6 +37,8 @@ interface WorkflowRunDoc {
   wire: any | null
   /** What the run and its steps store, counted as they are written. */
   storedBytes?: number
+  /** Set once a delete has claimed the run; reads skip it. */
+  deletingAt?: Date
   /** `updatedAt - createdAt`, kept at each status change so a listing can sort by it. */
   durationMs?: number
   createdAt: Date
@@ -105,7 +110,7 @@ export class MongoDBWorkflowRunService implements WorkflowRunService {
   }): Promise<WorkflowRun[]> {
     const { workflowName, status, limit = 50, offset = 0 } = options ?? {}
 
-    const filter: Record<string, any> = {}
+    const filter: Record<string, any> = { ...LIVE_RUNS }
     if (workflowName) filter.workflow = workflowName
     if (status) filter.status = status
 
@@ -120,7 +125,7 @@ export class MongoDBWorkflowRunService implements WorkflowRunService {
   }
 
   async getRun(id: string): Promise<WorkflowRun | null> {
-    const row = await this.runs.findOne({ _id: id })
+    const row = await this.runs.findOne({ _id: id, ...LIVE_RUNS })
     if (!row) return null
     return this.mapRunRow(row)
   }
@@ -202,7 +207,7 @@ export class MongoDBWorkflowRunService implements WorkflowRunService {
   }
 
   async getDistinctWorkflowNames(): Promise<string[]> {
-    const result = await this.runs.distinct('workflow')
+    const result = await this.runs.distinct('workflow', LIVE_RUNS)
     return result.sort()
   }
 
@@ -242,7 +247,7 @@ export class MongoDBWorkflowRunService implements WorkflowRunService {
 
     const counts = await this.runs
       .aggregate<{ _id: { workflow: string; status: string }; count: number }>([
-        { $match: { createdAt: { $gte: since } } },
+        { $match: { createdAt: { $gte: since }, ...LIVE_RUNS } },
         {
           $group: {
             _id: { workflow: '$workflow', status: '$status' },
@@ -254,7 +259,7 @@ export class MongoDBWorkflowRunService implements WorkflowRunService {
 
     const running = await this.runs
       .find(
-        { status: 'running' },
+        { status: 'running', ...LIVE_RUNS },
         { projection: { workflow: 1, createdAt: 1 } }
       )
       .toArray()
@@ -265,7 +270,13 @@ export class MongoDBWorkflowRunService implements WorkflowRunService {
         runs: string[]
         latestAt: Date
       }>([
-        { $match: { status: 'failed', createdAt: { $gte: since } } },
+        {
+          $match: {
+            status: 'failed',
+            createdAt: { $gte: since },
+            ...LIVE_RUNS,
+          },
+        },
         {
           $lookup: {
             from: 'workflow_step',
@@ -306,7 +317,7 @@ export class MongoDBWorkflowRunService implements WorkflowRunService {
     for (const [workflow, list] of runningByWorkflow) {
       const latest = await this.runs
         .find(
-          { workflow },
+          { workflow, ...LIVE_RUNS },
           { projection: { status: 1, createdAt: 1, updatedAt: 1 } }
         )
         .sort({ createdAt: -1 })
@@ -328,7 +339,7 @@ export class MongoDBWorkflowRunService implements WorkflowRunService {
     const lastStartedAt = await Promise.all(
       [...listed].map(async (workflow) => {
         const latest = await this.runs.findOne(
-          { workflow },
+          { workflow, ...LIVE_RUNS },
           { sort: { createdAt: -1 }, projection: { createdAt: 1 } }
         )
         return { workflow, at: latest?.createdAt ?? null }
@@ -372,11 +383,16 @@ export class MongoDBWorkflowRunService implements WorkflowRunService {
     olderThan: Date
     keepFailed?: boolean
   }): Promise<number> {
-    return this.storage.deleteRuns({
-      workflow: options.workflowName,
-      status: { $in: clearableWorkflowStatuses(options.keepFailed) },
-      createdAt: { $lt: options.olderThan },
-    })
+    return this.storage.deleteRuns(
+      {
+        workflow: options.workflowName,
+        status: { $in: clearableWorkflowStatuses(options.keepFailed) },
+        createdAt: { $lt: options.olderThan },
+      },
+      // A run an earlier call claimed and did not finish is finished here,
+      // whatever its status.
+      { workflow: options.workflowName }
+    )
   }
 
   async recountStorage(options?: {

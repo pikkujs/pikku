@@ -397,7 +397,8 @@ export class RedisWorkflowService extends PikkuWorkflowService {
       await this.index.statusChanged(
         id,
         { workflow, status: previousStatus, createdAt, failedStep },
-        status
+        status,
+        now
       )
       await this.index.addToRun(id, payloadBytes(fields.output, fields.error))
     })
@@ -754,10 +755,11 @@ export class RedisWorkflowService extends PikkuWorkflowService {
       throw new WorkflowStepSupersededError(stepId, attempt!)
     }
 
-    const [retries, retryDelay] = await this.redis.hmget(
+    const [retries, retryDelay, owner] = await this.redis.hmget(
       key,
       'retries',
-      'retryDelay'
+      'retryDelay',
+      'runId'
     )
     await this.updateCurrentHistoryRecord(
       stepId,
@@ -770,10 +772,36 @@ export class RedisWorkflowService extends PikkuWorkflowService {
       retryDelay ?? undefined
     )
     await this.indexed(async () => {
-      if (status === 'failed') await this.index.stepFailed(runId, stepName)
+      // The run that owns the step is the one stored on its hash; the first
+      // colon of the step id only ends a run id that has none.
+      const run = owner
+        ? { runId: owner, stepName: key.slice(this.stepKey(owner, '').length) }
+        : await this.legacyStepOwner(runId, stepName)
+      if (status === 'failed') {
+        await this.index.stepFailed(run.runId, run.stepName)
+      }
       // Stored twice: on the step and on its history attempt.
-      await this.index.addToRun(runId, 2 * payloadBytes(outcome[1]))
+      await this.index.addToRun(run.runId, 2 * payloadBytes(outcome[1]))
     })
+  }
+
+  /**
+   * The owner of a step hash written before it stored its run id. Its id
+   * `runId:stepName` splits at any colon; the longest prefix that is an
+   * existing run is taken (the first segment if none is).
+   */
+  private async legacyStepOwner(
+    firstSegment: string,
+    rest: string
+  ): Promise<{ runId: string; stepName: string }> {
+    const segments = `${firstSegment}:${rest}`.split(':')
+    for (let i = segments.length - 1; i >= 1; i--) {
+      const candidate = segments.slice(0, i).join(':')
+      if ((await this.redis.exists(this.runKey(candidate))) === 1) {
+        return { runId: candidate, stepName: segments.slice(i).join(':') }
+      }
+    }
+    return { runId: firstSegment, stepName: rest }
   }
 
   /** A stepId is `runId:stepName:timestamp`, and a step name may hold colons. */
@@ -1019,11 +1047,10 @@ export class RedisWorkflowService extends PikkuWorkflowService {
       name,
       JSON.stringify(value) ?? 'null'
     )
-    await this.redis.hset(
-      this.runKey(runId),
-      'updatedAt',
-      Date.now().toString()
-    )
+    const now = Date.now()
+    await this.redis.hset(this.runKey(runId), 'updatedAt', now.toString())
+    // Same timestamp as the hash, so a listing sorted by it agrees with it.
+    await this.indexed(() => this.index.touched(runId, now))
   }
 
   async getRunState(runId: string): Promise<Record<string, unknown>> {
