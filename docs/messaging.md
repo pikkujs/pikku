@@ -107,3 +107,7 @@ The resolver must check current membership and return one router for the authent
 | pikkuMessagingAdmin | messaging:read, messaging:configure, messaging:retry | Viewer operations, getMessagingConfiguration, configureMessaging, retryMessageDelivery |
 
 Only viewer operations are offered as MCP tools. Delivery status includes actor IDs, destination IDs, provider references and attempt history. Keep IDs opaque and omit sensitive information from references. Configuration includes addresses and credential references. Sending requires a message ID, data and an idempotency key. A destination override requires a separate target grant in the router. Administration alone never confers send privileges. The application must enforce current permissions in the router for coarse operations and the specific resources requested, including at dispatch.
+
+## Chat delivery
+
+Use `createTextProvider(createSlackConnector(client))` as the second argument to `messaging.add('slack', ...)`. Import the connector from `@pikku/addon-slack/messaging`. The client is the authenticated addon API service. Pass a second argument to `createTextProvider` to resolve connectors per credential and scope. Without a resolver only the credential ID `default` is accepted. Direct sends take `{ to, text }`. Routed overrides return `{ text }` and cannot change the destination.

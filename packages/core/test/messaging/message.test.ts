@@ -132,3 +132,43 @@ test('native templates retain type safety, managed messages validate and isolate
     /not configured/
   )
 })
+
+import { createTextProvider } from '../../src/messaging/index.js'
+
+test('text connectors preserve typed addressing and resolve the scoped transport at delivery', async () => {
+  const calls: unknown[] = []
+  const client = {
+    destination(value: unknown) {
+      if (typeof value !== 'string') throw Error('Invalid channel')
+      return value
+    },
+    async send(input: { to: string; text: string }) {
+      calls.push(input)
+      return { reference: 'receipt' }
+    },
+  }
+  const context = {
+    scope: 'shop',
+    connectionId: 'chat',
+    credentialId: 'rotated',
+    deliveryId: 'alert',
+  }
+  const direct = createTextProvider(client)
+  if (false) {
+    // @ts-expect-error a channel is a string
+    await direct.send({ to: 123, text: 'test' })
+  }
+  await assert.rejects(
+    direct.deliver('ops', { text: 'hello' }, context),
+    /resolver/
+  )
+  const chat = createTextProvider(client, async (grant) => {
+    assert.deepEqual(grant, context)
+    return client
+  })
+  const body = chat.content(incident, { count: 3, error: 'Timeout' })
+  assert.match(body.text, /Timeout/)
+  chat.register(incident, () => ({ text: 'status', to: 'other' }))
+  await chat.deliver('ops', chat.content(incident, {}), context)
+  assert.deepEqual(calls, [{ to: 'ops', text: 'status' }])
+})

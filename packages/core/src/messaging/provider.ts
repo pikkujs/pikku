@@ -124,3 +124,30 @@ export function createEmailProvider<Ref extends EmailTemplateReference>(
     }
   )
 }
+
+/** One authenticated connector per credential binding. */
+export interface TextConnector<Destination> {
+  destination(value: unknown): Destination
+  send(input: { to: Destination; text: string }): Promise<{ reference: string }>
+}
+
+export function createTextProvider<Destination>(
+  connector: TextConnector<Destination>,
+  resolve?: (context: DeliveryContext) => Promise<TextConnector<Destination>>
+) {
+  return defineMessagingProvider<
+    typeof connector,
+    Destination,
+    { text: string }
+  >(connector, {
+    idempotent: false,
+    destination: (value) => connector.destination(value),
+    render: (message) => ({ text: renderText(message) }),
+    async deliver(to, { text }, context) {
+      if (!resolve && context.credentialId !== 'default')
+        throw Error('Missing messaging credential resolver')
+      const client = resolve ? await resolve(context) : connector
+      return client.send({ to, text })
+    },
+  })
+}

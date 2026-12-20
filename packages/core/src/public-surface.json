@@ -335,6 +335,7 @@
     "createEmailProvider",
     "createMessaging",
     "createMessagingHost",
+    "createTextProvider",
     "defineMessage",
     "defineMessagingProvider",
     "renderText"
