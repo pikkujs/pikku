@@ -62,7 +62,13 @@ export interface MessagingGrant {
 }
 
 type Status =
-  'pending' | 'sending' | 'delivered' | 'blocked' | 'ambiguous' | 'failed'
+  | 'pending'
+  | 'leased'
+  | 'sending'
+  | 'delivered'
+  | 'blocked'
+  | 'ambiguous'
+  | 'failed'
 interface Target {
   id: string
   destination: string
@@ -139,7 +145,12 @@ function targetBinding(config: MessagingConfiguration, id: string) {
 }
 function save(job: Job, createdAt: number): MessageRecord {
   const times = job.targets
-    .filter((t) => t.status === 'pending' || t.status === 'sending')
+    .filter(
+      (t) =>
+        t.status === 'pending' ||
+        t.status === 'leased' ||
+        t.status === 'sending'
+    )
     .map((t) => t.dueAt)
   const value = JSON.stringify(job)
   if (new TextEncoder().encode(value).length > 2_000_000)
@@ -450,7 +461,10 @@ export class MessageRouter {
       const now = this.now()
       const target = job.targets.find(
         (t) =>
-          (t.status === 'pending' || t.status === 'sending') && t.dueAt <= now
+          (t.status === 'pending' ||
+            t.status === 'leased' ||
+            t.status === 'sending') &&
+          t.dueAt <= now
       )
       if (!target) return
       if (target.status === 'sending' && !target.idempotent) {
@@ -461,10 +475,9 @@ export class MessageRouter {
         transition(target, 'failed', now)
         return null
       }
-      target.attempts++
       target.dueAt = now + 60000
       target.lease = crypto.randomUUID()
-      transition(target, 'sending', now)
+      if (target.status !== 'leased') transition(target, 'leased', now)
       return { principalId: job.principalId, message: job.message, target }
     })
     if (!claim) return
@@ -475,7 +488,7 @@ export class MessageRouter {
         if (
           !current ||
           current.lease !== target.lease ||
-          current.status !== 'sending'
+          current.status !== (status === 'blocked' ? 'leased' : 'sending')
         )
           return
         delete current.lease
@@ -531,7 +544,22 @@ export class MessageRouter {
         !(await this.authorize({ ...grant, access: 'target' })))
     )
       return finish('blocked')
-    if (this.now() >= target.dueAt) return finish('blocked')
+    const attempt = await this.update(id, (job) => {
+      const current = job.targets.find((t) => t.id === target.id)
+      const now = this.now()
+      if (
+        !current ||
+        current.status !== 'leased' ||
+        current.lease !== target.lease ||
+        now >= current.dueAt
+      )
+        return
+      current.attempts++
+      current.dueAt = now + 60000
+      transition(current, 'sending', now)
+      return current.attempts
+    })
+    if (!attempt) return
     let receipt
     try {
       receipt = await provider.deliver(
@@ -546,11 +574,7 @@ export class MessageRouter {
       )
     } catch {
       return finish(
-        !target.idempotent
-          ? 'ambiguous'
-          : target.attempts >= 5
-            ? 'failed'
-            : 'pending'
+        !target.idempotent ? 'ambiguous' : attempt >= 5 ? 'failed' : 'pending'
       )
     }
     return finish('delivered', receipt.reference)
