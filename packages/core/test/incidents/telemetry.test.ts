@@ -214,6 +214,15 @@ test('only covered windows after the breach close an incident and replay is idem
     await manager.advanceFromTelemetry(proof)
     assert.equal(await status(), 'open')
   }
+  const silent = await read([
+    rows[0],
+    rows[1],
+    terminal(3, 121000, 404),
+    rows[3],
+  ])
+  assert.ok(silent)
+  await manager.advanceFromTelemetry(silent)
+  assert.equal((await manager.incidents.list()).items[0].recovery, 'unknown')
   await assert.rejects(
     manager.advanceFromTelemetry({
       ...complete,
