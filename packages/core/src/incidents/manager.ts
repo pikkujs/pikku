@@ -699,7 +699,15 @@ export class IncidentManager {
       const samples = read?.facts ?? state.samples
       if (
         read &&
-        !samples.some((s) => s.at >= read.since && s.at < watermark)
+        checks.some((check) => {
+          if (!check) return true
+          const width = duration(check.within)
+          const end = watermark - (watermark % width)
+          return (
+            end - width < read.since ||
+            !samples.some((s) => s.at >= end - width && s.at < end)
+          )
+        })
       ) {
         incident.recovery = 'unknown'
         return

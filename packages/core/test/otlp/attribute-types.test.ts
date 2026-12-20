@@ -13,6 +13,19 @@ describe('AttributeTypes', () => {
     })
   })
 
+  test('keeps only the two outcome sequence fields', () => {
+    const types = new AttributeTypes()
+    const pair = {
+      'pikku.outcome.producer': 'boot',
+      'pikku.outcome.sequence': 7,
+    }
+    assert.deepEqual(
+      types.coerce({ ...pair, 'pikku.outcome.payload': 'x' }),
+      pair
+    )
+    assert.equal(types.dropped, 1)
+  })
+
   test('a key that is not allow-listed is dropped and counted', () => {
     const types = new AttributeTypes()
     assert.deepEqual(
