@@ -66,9 +66,9 @@ export function createIncidentHost(
         if (!manager) throw new ForbiddenError('Incident access denied')
         return manager
       }
-      const actor = (command: IncidentCommand) => ({
+      const bindCommand = (command: IncidentCommand) => ({
         ...command,
-        actor: session.userId!,
+        principalId: session.userId!,
       })
       return {
         issues: {
@@ -78,17 +78,20 @@ export function createIncidentHost(
             throw new ForbiddenError('A trusted producer is required')
           },
           resolve: async (id, c) =>
-            (await authorize('issues:manage')).issues.resolve(id, actor(c)),
+            (await authorize('issues:manage')).issues.resolve(
+              id,
+              bindCommand(c)
+            ),
           ignore: async (id, c, until) =>
             (await authorize('issues:manage')).issues.ignore(
               id,
-              actor(c),
+              bindCommand(c),
               until
             ),
           requestInvestigation: async (id, c) =>
             (
               await authorize('investigations:request')
-            ).issues.requestInvestigation(id, actor(c)),
+            ).issues.requestInvestigation(id, bindCommand(c)),
         },
         incidents: {
           list: async (q) =>
@@ -98,29 +101,29 @@ export function createIncidentHost(
           declare: async (id, c, s) =>
             (await authorize('incidents:declare')).incidents.declare(
               id,
-              actor(c),
+              bindCommand(c),
               s
             ),
           acknowledge: async (id, c) =>
             (await authorize('incidents:respond')).incidents.acknowledge(
               id,
-              actor(c)
+              bindCommand(c)
             ),
           escalate: async (id, c, s) =>
             (await authorize('incidents:respond')).incidents.escalate(
               id,
-              actor(c),
+              bindCommand(c),
               s
             ),
           resolve: async (id, c) =>
             (await authorize('incidents:respond')).incidents.resolve(
               id,
-              actor(c)
+              bindCommand(c)
             ),
           requestFix: async (id, c) =>
             (await authorize('incidents:requestFix')).incidents.requestFix(
               id,
-              actor(c)
+              bindCommand(c)
             ),
         },
       }

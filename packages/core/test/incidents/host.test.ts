@@ -6,7 +6,7 @@ import {
   IncidentSinks,
   MemoryIncidentStore,
 } from '../../src/incidents/index.js'
-test('host checks permissions again on use, binds actors and dispatches committed assignments across restart', async () => {
+test('host checks permissions again on use, binds authenticated identities and dispatches committed assignments across restart', async () => {
   const store = new MemoryIncidentStore()
   const sinks = new IncidentSinks()
   const sent: string[] = []
@@ -62,14 +62,14 @@ test('host checks permissions again on use, binds actors and dispatches committe
   const [incident] = (await binding.incidents.list()).items
   const cmd = {
     commandId: 'ack',
-    actor: 'forged',
+    principalId: 'forged',
     expectedVersion: incident.version,
     reason: 'here',
   }
   await assert.rejects(binding.incidents.requestFix(incident.id, cmd))
   const ack = await binding.incidents.acknowledge(incident.id, cmd)
   assert.equal(ack.state, 'acknowledged')
-  assert.equal((await group().history()).at(-1)?.actor, 'owner')
+  assert.equal((await group().history()).at(-1)?.principalId, 'owner')
   allowed = false
   await assert.rejects(binding.incidents.get(incident.id))
   const triggered: string[] = []

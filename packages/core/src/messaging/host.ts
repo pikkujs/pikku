@@ -16,7 +16,7 @@ export interface MessageRequest {
 export interface MessageDelivery {
   deliveryId: string
   createdAt: number
-  actor: string
+  principalId: string
   message: string
   targets: {
     id: string
@@ -24,7 +24,7 @@ export interface MessageDelivery {
     status: string
     attempts: number
     reference?: string
-    history: { at: number; status: string; actor?: string }[]
+    history: { at: number; status: string; principalId?: string }[]
   }[]
 }
 
@@ -43,12 +43,12 @@ export function createMessagingHost(options: {
       return !!router && router.can(session.userId, access)
     },
     async bind(session: CoreUserSession) {
-      const actor = session.userId
-      const router = actor && (await options.resolve(session))
-      if (!router || !actor) throw Error('Messaging access denied')
+      const principalId = session.userId
+      const router = principalId && (await options.resolve(session))
+      if (!router || !principalId) throw Error('Messaging access denied')
       return {
         async messages() {
-          if (!(await router.can(actor, 'read')))
+          if (!(await router.can(principalId, 'read')))
             throw Error('Messaging access denied')
           return Array.from(
             catalog.definitions,
@@ -56,39 +56,41 @@ export function createMessagingHost(options: {
           )
         },
         async providers() {
-          if (!(await router.can(actor, 'read')))
+          if (!(await router.can(principalId, 'read')))
             throw Error('Messaging access denied')
           return Array.from(catalog.providers, ([id, { idempotent }]) => ({
             id,
             idempotent,
           }))
         },
-        configuration: () => router.configuration(actor),
+        configuration: () => router.configuration(principalId),
         configure: (input: {
           configuration: MessagingConfiguration
           expectedRevision: number
         }) =>
           router.configure(
             catalog,
-            actor,
+            principalId,
             input.configuration,
             input.expectedRevision
           ),
         async send(input: MessageRequest) {
           if (!input.idempotencyKey) throw Error('Missing idempotency key')
-          return router.send(catalog, actor, input.message, input.data, {
+          return router.send(catalog, principalId, input.message, input.data, {
             destination: input.destination,
             idempotencyKey: input.idempotencyKey,
           })
         },
         async deliveries(): Promise<MessageDelivery[]> {
-          return (await router.list(actor)).filter((item) => item !== undefined)
+          return (await router.list(principalId)).filter(
+            (item) => item !== undefined
+          )
         },
         async delivery(id: string): Promise<MessageDelivery | null> {
-          return (await router.get(actor, id)) ?? null
+          return (await router.get(principalId, id)) ?? null
         },
         retry: (id: string, targetId: string) =>
-          router.retry(actor, id, targetId),
+          router.retry(principalId, id, targetId),
       }
     },
     async flush() {

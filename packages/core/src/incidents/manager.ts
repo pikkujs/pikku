@@ -194,7 +194,7 @@ export class IncidentManager {
       subject: record.subject,
       version: record.version,
       at: this.now(),
-      actor: cmd?.actor ?? 'system',
+      principalId: cmd?.principalId ?? 'system',
       reason: cmd?.reason ?? event,
       ...('severity' in record
         ? { incidentId: record.id, severity: record.severity }
@@ -748,14 +748,14 @@ export class IncidentManager {
     const payload = JSON.stringify([
       event,
       id,
-      cmd.actor,
+      cmd.principalId,
       cmd.expectedVersion,
       cmd.reason,
       extra,
     ])
     return this.update((state) => {
       requireText(cmd.commandId)
-      requireText(cmd.actor)
+      requireText(cmd.principalId)
       requireText(cmd.reason)
       const prior = state.commands.find((c) => c.id === cmd.commandId)
       if (prior) {
@@ -883,7 +883,7 @@ export class IncidentManager {
     state: IncidentState,
     job: IncidentDelivery,
     status: DeliveryReceipt['status'],
-    meta?: { actor?: string; reason?: string; reference?: string }
+    meta?: { principalId?: string; reason?: string; reference?: string }
   ) {
     ;(state.receipts ??= []).push({
       deliveryId: job.id,
@@ -894,7 +894,10 @@ export class IncidentManager {
       ...meta,
     })
   }
-  async retry(deliveryId: string, review?: { actor: string; reason: string }) {
+  async retry(
+    deliveryId: string,
+    review?: { principalId: string; reason: string }
+  ) {
     return this.update((state) => {
       const delivery = state.deliveries.find((job) => job.id === deliveryId)
       if (!delivery || delivery.status !== 'failed')
@@ -907,7 +910,7 @@ export class IncidentManager {
         'replayed',
         review
           ? {
-              actor: requireText(review.actor),
+              principalId: requireText(review.principalId),
               reason: requireText(review.reason),
             }
           : undefined

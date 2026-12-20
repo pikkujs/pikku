@@ -58,7 +58,7 @@ await router.configure(catalog, adminId, {
 }, 0)
 ```
 
-Apply `messagingSchema` before using the SQL store. Use an opaque, stable partition ID unique to the organization, project, stage and tenant. Select it from authenticated host context. Authorize the actor, operation, message, destination and credential binding. Keep a worker's sender private to trusted code. Use a user-bound sender for user actions. Direct provider access is privileged. It bypasses managed routing and should never be offered as a general-purpose agent tool.
+Apply `messagingSchema` before using the SQL store. Use an opaque, stable partition ID unique to the organization, project, stage and tenant. Select it from authenticated host context. Authorize the principal, operation, message, destination and credential binding. Keep a worker's sender private to trusted code. Use a user-bound sender for user actions. Direct provider access is privileged. It bypasses managed routing and should never be offered as a general-purpose agent tool.
 
 The first configuration uses revision zero. Later edits must pass the revision from `router.configuration(adminId)`. One conditional write replaces the connections, destinations and routes together. Conditions compare a top-level validated field to a scalar with strict equality. Matching routes combine their destinations. Explicit destination overrides require a target grant. No matching destinations fails the send. Store credential references only. The default email provider uses the supplied transport. For multiple connections pass a second argument to `createEmailProvider` that resolves the transport from the trusted scope, connection ID and credential ID.
 
@@ -78,7 +78,7 @@ for (const id of await router.due()) {
 const receipt = await router.get(adminId, deliveryId)
 ```
 
-Run dispatch independently of the caller. A scan returns up to 100 due deliveries. One dispatch claims one recipient. Multiple workers can share the same database. A stable key identifies one request for that actor and partition. Replay returns the original delivery ID. Using it for a different payload is rejected.
+Run dispatch independently of the caller. A scan returns up to 100 due deliveries. One dispatch claims one recipient. Multiple workers can share the same database. A stable key identifies one request for that principal and partition. Replay returns the original delivery ID. Using it for a different payload is rejected.
 
 An incident sink can call `createIncidentMessageSink({ id, messaging, message, data })` from `@pikku/core/incidents`. Map the incident event to the declared payload in `data`. Register the sink with the existing incident event map. Its receipt references the accepted job. The router advertises idempotent enqueue. A custom sender must explicitly guarantee key-based deduplication to opt in to automatic retries of uncertain handoffs. Inspect the message delivery to see each provider result.
 
@@ -106,7 +106,7 @@ The resolver must check current membership and return one router for the authent
 | pikkuMessagingSender | messaging:send | sendMessage |
 | pikkuMessagingAdmin | messaging:read, messaging:configure, messaging:retry | Viewer operations, getMessagingConfiguration, configureMessaging, retryMessageDelivery |
 
-Only viewer operations are offered as MCP tools. Delivery status includes actor IDs, destination IDs, provider references and attempt history. Keep IDs opaque and omit sensitive information from references. Configuration includes addresses and credential references. Sending requires a message ID, data and an idempotency key. A destination override requires a separate target grant in the router. Administration alone never confers send privileges. The application must enforce current permissions in the router for coarse operations and the specific resources requested, including at dispatch.
+Only viewer operations are offered as MCP tools. Delivery status includes principal IDs, destination IDs, provider references and attempt history. Keep IDs opaque and omit sensitive information from references. Configuration includes addresses and credential references. Sending requires a message ID, data and an idempotency key. A destination override requires a separate target grant in the router. Administration alone never confers send privileges. The application must enforce current permissions in the router for coarse operations and the specific resources requested, including at dispatch.
 
 ## Chat delivery
 

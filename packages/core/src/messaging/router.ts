@@ -52,7 +52,7 @@ export interface MessagingStore {
 export type MessagingAccess = 'read' | 'configure' | 'send' | 'target' | 'retry'
 export interface MessagingGrant {
   scope: string
-  actor: string
+  principalId: string
   access: MessagingAccess
   message?: string
   destination?: string
@@ -75,10 +75,10 @@ interface Target {
   reference?: string
   lease?: string
   idempotent: boolean
-  history: { at: number; status: Status; actor?: string }[]
+  history: { at: number; status: Status; principalId?: string }[]
 }
 interface Job {
-  actor: string
+  principalId: string
   message: string
   fingerprint: string
   targets: Target[]
@@ -150,10 +150,10 @@ function transition(
   target: Target,
   status: Status,
   at: number,
-  actor?: string
+  principalId?: string
 ) {
   target.status = status
-  target.history.push({ at, status, actor })
+  target.history.push({ at, status, principalId })
   if (status === 'delivered' || status === 'blocked' || status === 'ambiguous')
     delete target.content
 }
@@ -174,11 +174,15 @@ export class MessageRouter {
     this.authorize = options.authorize
     this.now = options.now ?? Date.now
   }
-  async can(actor: string, access: MessagingAccess) {
-    return this.authorize({ scope: this.scope, actor: checkId(actor), access })
+  async can(principalId: string, access: MessagingAccess) {
+    return this.authorize({
+      scope: this.scope,
+      principalId: checkId(principalId),
+      access,
+    })
   }
   private async require(
-    actor: string,
+    principalId: string,
     access: MessagingAccess,
     detail: Partial<
       Pick<
@@ -190,7 +194,7 @@ export class MessageRouter {
     if (
       !(await this.authorize({
         scope: this.scope,
-        actor: checkId(actor),
+        principalId: checkId(principalId),
         access,
         ...detail,
       }))
@@ -206,17 +210,17 @@ export class MessageRouter {
         : initial(),
     }
   }
-  async configuration(actor: string) {
-    await this.require(actor, 'configure')
+  async configuration(principalId: string) {
+    await this.require(principalId, 'configure')
     return this.settings()
   }
   async configure(
     catalog: MessageCatalog,
-    actor: string,
+    principalId: string,
     configuration: MessagingConfiguration,
     expectedRevision: number
   ) {
-    await this.require(actor, 'configure')
+    await this.require(principalId, 'configure')
     assertPlain(configuration)
     const snapshot = structuredClone(configuration)
     if (!Number.isSafeInteger(expectedRevision) || expectedRevision < 0)
@@ -228,7 +232,7 @@ export class MessageRouter {
     for (const c of connections) {
       if (!catalog.providers.has(c.provider))
         throw Error('Unknown messaging provider')
-      await this.require(actor, 'configure', {
+      await this.require(principalId, 'configure', {
         connection: c.id,
         provider: c.provider,
         credentialId: checkId(c.credentialId),
@@ -267,14 +271,14 @@ export class MessageRouter {
     return { revision: expectedRevision + 1 }
   }
 
-  sender(actor: string): EnqueueMessage {
+  sender(principalId: string): EnqueueMessage {
     const enqueue: EnqueueMessage = (catalog, message, data, options) =>
-      this.enqueue(catalog, actor, message, data, options)
+      this.enqueue(catalog, principalId, message, data, options)
     return Object.assign(enqueue, { idempotent: true })
   }
   async send(
     catalog: MessageCatalog,
-    actor: string,
+    principalId: string,
     message: string,
     data: unknown,
     options: MessageOptions = {}
@@ -283,7 +287,7 @@ export class MessageRouter {
     if (!definition) throw Error('Unknown message')
     return this.enqueue(
       catalog,
-      actor,
+      principalId,
       message,
       await parseMessage(definition, data),
       options
@@ -292,7 +296,7 @@ export class MessageRouter {
 
   private async enqueue(
     catalog: MessageCatalog,
-    actor: string,
+    principalId: string,
     message: string,
     data: unknown,
     options: MessageOptions
@@ -301,13 +305,13 @@ export class MessageRouter {
     const definition = catalog.definitions.get(message)
     if (!definition) throw Error('Unknown message')
     if (destination !== undefined) checkId(destination)
-    await this.require(actor, 'send', { message })
+    await this.require(principalId, 'send', { message })
     if (destination)
-      await this.require(actor, 'target', { message, destination })
+      await this.require(principalId, 'target', { message, destination })
     const deliveryId =
       idempotencyKey === undefined
         ? crypto.randomUUID()
-        : await digest([this.scope, actor, checkId(idempotencyKey)])
+        : await digest([this.scope, principalId, checkId(idempotencyKey)])
     const fingerprint = await digest([message, data, destination ?? null])
     const replay = async () => {
       const old = await this.store.read(this.scope, deliveryId)
@@ -331,7 +335,7 @@ export class MessageRouter {
       const binding = targetBinding(configuration, id)
       if (!binding) throw Error('Unknown message destination')
       const { connection: c, destination: d } = binding
-      await this.require(actor, 'send', {
+      await this.require(principalId, 'send', {
         message,
         destination: id,
         connection: c.id,
@@ -359,10 +363,10 @@ export class MessageRouter {
         attempts: 0,
         dueAt: now,
         idempotent: provider.idempotent === true,
-        history: [{ status: 'pending', at: now, actor }],
+        history: [{ status: 'pending', at: now, principalId }],
       })
     }
-    const row = save({ actor, message, fingerprint, targets }, now)
+    const row = save({ principalId, message, fingerprint, targets }, now)
     if (row.value.length > 256000) throw Error('Message delivery too large')
     if (
       !(await this.store.compareAndSet(this.scope, deliveryId, 0, row)) &&
@@ -392,8 +396,8 @@ export class MessageRouter {
     }
     throw Error('Message delivery conflict')
   }
-  async get(actor: string, id: string) {
-    await this.require(actor, 'read')
+  async get(principalId: string, id: string) {
+    await this.require(principalId, 'read')
     if (!/^(?:[a-f0-9]{64}|[a-f0-9-]{36})$/.test(checkId(id)))
       throw Error('Invalid delivery id')
     const row = await this.store.read(this.scope, id)
@@ -403,7 +407,7 @@ export class MessageRouter {
       deliveryId: id,
       createdAt: row.createdAt,
       message: job.message,
-      actor: job.actor,
+      principalId: job.principalId,
       targets: job.targets.map(
         ({ id, destination, status, attempts, reference, history }) => ({
           id,
@@ -416,13 +420,13 @@ export class MessageRouter {
       ),
     }
   }
-  async list(actor: string) {
-    await this.require(actor, 'read')
+  async list(principalId: string) {
+    await this.require(principalId, 'read')
     const ids = await this.store.list(this.scope, { limit: 100 })
-    return Promise.all(ids.map((id) => this.get(actor, id)))
+    return Promise.all(ids.map((id) => this.get(principalId, id)))
   }
-  async retry(actor: string, id: string, targetId: string) {
-    await this.require(actor, 'retry')
+  async retry(principalId: string, id: string, targetId: string) {
+    await this.require(principalId, 'retry')
     await this.update(id, (job) => {
       const target = job.targets.find((t) => t.id === targetId)
       if (
@@ -433,7 +437,7 @@ export class MessageRouter {
       )
         throw Error('Delivery cannot be retried')
       target.dueAt = this.now()
-      transition(target, 'pending', target.dueAt, actor)
+      transition(target, 'pending', target.dueAt, principalId)
       return true
     })
   }
@@ -461,10 +465,10 @@ export class MessageRouter {
       target.dueAt = now + 60000
       target.lease = crypto.randomUUID()
       transition(target, 'sending', now)
-      return { actor: job.actor, message: job.message, target }
+      return { principalId: job.principalId, message: job.message, target }
     })
     if (!claim) return
-    const { actor, message, target } = claim
+    const { principalId, message, target } = claim
     const finish = (status: Status, reference?: string) =>
       this.update(id, (job) => {
         const current = job.targets.find((t) => t.id === target.id)
@@ -508,7 +512,7 @@ export class MessageRouter {
       return finish('blocked')
     const grant = {
       scope: this.scope,
-      actor,
+      principalId,
       message,
       destination: target.destination,
       connection: c.id,
@@ -518,7 +522,7 @@ export class MessageRouter {
     if (
       !(await this.authorize({
         scope: this.scope,
-        actor,
+        principalId,
         message,
         access: 'send',
       })) ||

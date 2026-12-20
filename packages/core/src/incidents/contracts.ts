@@ -83,7 +83,7 @@ export interface Incident {
 export interface IncidentCommand {
   commandId: string
   expectedVersion: number
-  actor: string
+  principalId: string
   reason: string
 }
 export type IncidentEventType =
@@ -103,7 +103,7 @@ export interface IncidentEvent {
   type: string
   subject: string
   at: number
-  actor: string
+  principalId: string
   reason: string
   issueId?: string
   incidentId?: string
