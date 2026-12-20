@@ -25,8 +25,8 @@
     "typescript": "^7.0.2"
   },
   "devDependencies": {
-    "@pikku/cli": "^0.12.229",
-    "@pikku/inspector": "^0.12.131",
+    "@pikku/cli": "^0.12.230",
+    "@pikku/inspector": "^0.12.132",
     "@standard-schema/spec": "^1.1.0",
     "@types/node": "^26"
   },
