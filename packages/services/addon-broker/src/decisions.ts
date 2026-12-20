@@ -16,6 +16,7 @@ export type Decision = {
 }
 export type Decisions = {
   rules: Record<string, Rule>
+  revisions?: Record<string, number>
   pending: { id: string; key: string; intent: string; expiresAt: number }[]
 }
 
@@ -29,16 +30,19 @@ export function decide(
 ) {
   const key = digest(operation)
   const rules = { ...previous?.rules }
+  const revisions = { ...previous?.revisions }
   let pending = (previous?.pending ?? []).filter(
     (item) => item.expiresAt > Date.now()
   )
   const finish = (state: Decision['state'], requestId?: string) => ({
     decision: { state, rule: rules[key] ?? 'ask', requestId } as Decision,
-    decisions: { rules, pending },
+    decisions: { rules, revisions, pending },
+    revision: revisions[key],
   })
   if (input.action === 'rule') {
     if (!input.rule || !['allow', 'ask', 'deny'].includes(input.rule))
       throw new BadRequestError('Choose a rule.')
+    revisions[key] = (revisions[key] ?? 0) + 1
     rules[key] = input.rule
     pending = pending.filter((item) => item.key !== key)
     return finish('connected')

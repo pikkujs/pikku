@@ -326,7 +326,7 @@ export class OAuthConnections {
           : Boolean(scope.application))
       )
         throw invalid()
-      const { decision, decisions } = decide(
+      const { decision, decisions, revision } = decide(
         current.decisions,
         operation,
         fingerprint,
@@ -335,6 +335,7 @@ export class OAuthConnections {
       if (input.action !== 'status') await save({ ...current, decisions })
       return {
         decision,
+        revision,
         scope,
         source: {
           id: current.connectionId,
@@ -357,6 +358,8 @@ export class OAuthConnections {
           if (
             current.connectionId !== source.id ||
             current.userId !== userId ||
+            current.decisions?.revisions?.[digest(operation)] !==
+              result.revision ||
             (current.decisions?.rules[digest(operation)] ?? 'ask') !==
               decision.rule
           )
@@ -381,7 +384,8 @@ export class OAuthConnections {
       check(scope, client, current)
       if (
         !current.tokens.expiresAt ||
-        current.tokens.expiresAt > Date.now() + 60000
+        current.tokens.expiresAt >
+          Date.now() + (current.tokens.refresh ? 60000 : 0)
       )
         return current.tokens.access
       await save({ ...current, kind: 'reconnect' })
@@ -390,13 +394,15 @@ export class OAuthConnections {
       const tokens = await exchange(this.send, client, {
         refresh: current.tokens.refresh,
       })
-      const account = await accountFor(this.send, client, tokens.access)
-      if (account.id !== current.account.id) {
+      try {
+        const account = await accountFor(this.send, client, tokens.access)
+        if (account.id !== current.account.id) throw invalid()
+        await save({ ...current, tokens, account })
+        return tokens.access
+      } catch (error) {
         await revoke(this.send, client, tokens.refresh ?? tokens.access)
-        throw invalid()
+        throw error
       }
-      await save({ ...current, tokens, account })
-      return tokens.access
     })
   }
 
@@ -415,14 +421,14 @@ export class OAuthConnections {
             (!!g.membershipId && g.membershipId !== departing.membershipId)
           : registrationId !== undefined && g.registrationId !== registrationId
       )
-      if (keep.length === accounts.length) return true
+      if (keep.length === accounts.length) return registrationId === undefined
       if (keep.length) await this.store.set(name(scope.scopeId), keep)
       else await this.store.delete(name(scope.scopeId))
       const results = await Promise.all(
         accounts
           .filter((g) => !keep.includes(g))
           .map(async (g) => {
-            if (g.kind === 'pending') return true
+            if (g.kind === 'pending') return registrationId === undefined
             const client = this.clients.get(g.registrationId)
             if (!client || !matches(g, scope, client)) return false
             return revoke(

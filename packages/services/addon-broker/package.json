@@ -14,7 +14,7 @@
   "type": "module",
   "scripts": {
     "build": "tsc -b && node scripts/bundle.mjs",
-    "test": "bun run build && bun test ./test",
+    "test": "bash run-tests.sh",
     "verify:compatibility": "bun run build && node --permission --allow-fs-read='*' scripts/compatibility.mjs"
   },
   "exports": {
