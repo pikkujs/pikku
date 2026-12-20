@@ -190,6 +190,7 @@ async function withoutPluginInitCrashing<T>(
 }
 
 function debugInitRejection(message: string): void {
+  // oxlint-disable-next-line node/no-process-env -- read at a spot with no VariablesService in reach; follow-up to thread one through
   if (process.env.PIKKU_DEBUG) {
     // eslint-disable-next-line no-console
     console.debug(

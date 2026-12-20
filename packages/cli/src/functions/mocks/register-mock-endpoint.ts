@@ -283,9 +283,11 @@ export const clearSamples = () => samples.clear()
  * `pikku serve` or a deployed bundle.
  */
 export const registerMockEndpoint = (project: MockProject): void => {
+  // oxlint-disable-next-line node/no-process-env -- read at a spot with no VariablesService in reach; follow-up to thread one through
   if (process.env.NODE_ENV === 'production') return
   let frames = installed.get(project)
   if (!frames) {
+    // oxlint-disable-next-line node/no-process-env -- read at a spot with no VariablesService in reach; follow-up to thread one through
     const ttl = Number(process.env.PIKKU_MOCK_FRAME_TTL_MS)
     frames = createFrameStore(ttl > 0 ? ttl : FRAME_TTL_MS)
     installed.set(project, frames)

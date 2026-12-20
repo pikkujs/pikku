@@ -87,6 +87,7 @@ export const withCodegenLock = async <T>(
     const holder = readHolder(file)
     if (
       holder === process.pid ||
+      // oxlint-disable-next-line node/no-process-env -- read at a spot with no VariablesService in reach; follow-up to thread one through
       (holder && String(holder) === process.env[CODEGEN_LOCK_PARENT_ENV])
     ) {
       return work()

@@ -552,6 +552,7 @@ export const defaultExec: OxlintExec = (file, args, { cwd, timeoutMs }) =>
         timeout: timeoutMs,
         killSignal: 'SIGKILL',
         maxBuffer: 512 * 1024 * 1024,
+        // oxlint-disable-next-line node/no-process-env -- the process environment is handed on as-is (child process or injectable env default)
         env: { ...process.env, NO_COLOR: '1' },
       },
       (error, stdout, stderr) => {

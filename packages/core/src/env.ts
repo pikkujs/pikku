@@ -48,6 +48,7 @@ const hasProcessEnv = (): boolean => typeof globalThis.process?.env === 'object'
  */
 const buildTimeNodeEnv = (): string | undefined => {
   try {
+    // oxlint-disable-next-line node/no-process-env -- literal on purpose: a bundler define only rewrites this exact expression
     return process.env.NODE_ENV
   } catch {
     return undefined

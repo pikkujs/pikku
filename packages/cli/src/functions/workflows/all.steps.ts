@@ -210,7 +210,7 @@ export const pikkuAllPreflight = pikkuSessionlessFunc<void, void>({
 })
 
 export const pikkuAllPlan = pikkuSessionlessFunc<void, AllPlan>({
-  func: async ({ config }) => ({
+  func: async ({ config, variables }) => ({
     addon: !!config.addon,
     hasPackages: rootPackagePasses(config).length > 0,
     hasCollection:
@@ -220,11 +220,12 @@ export const pikkuAllPlan = pikkuSessionlessFunc<void, AllPlan>({
     next: !!(
       config.clientFiles?.nextBackendFile || config.clientFiles?.nextHTTPFile
     ),
-    backendSdk: !!config.backend && process.env.PIKKU_DEPLOY_CODEGEN === '1',
+    backendSdk:
+      !!config.backend && String(variables.get('PIKKU_DEPLOY_CODEGEN')) === '1',
     typecheck: !!(config.tsc || config.tscSummary),
     backends:
-      process.env.PIKKU_DEPLOY_CODEGEN !== '1' &&
-      process.env[PACKAGE_PASS_ENV] !== '1' &&
+      String(variables.get('PIKKU_DEPLOY_CODEGEN')) !== '1' &&
+      String(variables.get(PACKAGE_PASS_ENV)) !== '1' &&
       !config.addon &&
       Object.keys(config.backends ?? {}).length > 0,
     files: {

@@ -111,6 +111,7 @@ export async function runPikkuAllChild(
     timeout: timeoutMs,
     maxBuffer: 64 * 1024 * 1024,
     env: {
+      // oxlint-disable-next-line node/no-process-env -- the process environment is handed on as-is (child process or injectable env default)
       ...process.env,
       ...env,
       // Prevent recursive deploy or watch behavior

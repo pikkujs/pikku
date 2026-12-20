@@ -199,6 +199,7 @@ function stagedLibraryPath(
   cross: boolean
 ): string | undefined {
   if (!needsSqliteLibrary(compileTarget.platform)) return undefined
+  // oxlint-disable-next-line node/no-process-env -- read at a spot with no VariablesService in reach; follow-up to thread one through
   if (cross && !process.env[SQLITE_LIBRARY_ENV]) {
     throw new Error(
       `A bun build for macOS ships its own libsqlite3, and this one is ` +
@@ -208,6 +209,7 @@ function stagedLibraryPath(
         `${describe(compileTarget)} libsqlite3.`
     )
   }
+  // oxlint-disable-next-line node/no-process-env -- read at a spot with no VariablesService in reach; follow-up to thread one through
   const lookup = findSqliteLibrary(process.env, compileTarget.platform)
   if (lookup.reason !== undefined) {
     throw new Error(

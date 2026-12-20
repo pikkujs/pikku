@@ -21,6 +21,7 @@ export const DEV_WEBHOOK_LABEL_PREFIX_ENV = 'PIKKU_DEV_WEBHOOK_LABEL_PREFIX'
 
 /** One developer's label prefix, so two people pointing dev at the same provider account never adopt each other's endpoints. */
 export const devWebhookLabelPrefix = (
+  // oxlint-disable-next-line node/no-process-env -- the process environment is handed on as-is (child process or injectable env default)
   env: NodeJS.ProcessEnv = process.env
 ): string =>
   env[DEV_WEBHOOK_LABEL_PREFIX_ENV]?.trim() || `dev-${userInfo().username}`
@@ -28,6 +29,7 @@ export const devWebhookLabelPrefix = (
 /** Without the `GIT_*` a hook exports, which would point every call at the hook's repository instead of `dir`'s. */
 export const gitEnv = (): NodeJS.ProcessEnv =>
   Object.fromEntries(
+    // oxlint-disable-next-line node/no-process-env -- read at a spot with no VariablesService in reach; follow-up to thread one through
     Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_'))
   )
 
@@ -73,6 +75,7 @@ export const reconcileDevWebhooks = async ({
   configDir,
   logger,
   singletonServices,
+  // oxlint-disable-next-line node/no-process-env -- the process environment is handed on as-is (child process or injectable env default)
   env = process.env,
 }: {
   configDir: string

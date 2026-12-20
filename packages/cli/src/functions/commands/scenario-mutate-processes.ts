@@ -88,6 +88,7 @@ export const createProcesses = () => {
       const child = spawn(command, args, {
         cwd,
         env: {
+          // oxlint-disable-next-line node/no-process-env -- the process environment is handed on as-is (child process or injectable env default)
           ...process.env,
           ...env,
           PIKKU_NO_LOGO: '1',

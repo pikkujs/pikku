@@ -298,6 +298,7 @@ export class CLILogger implements Logger {
    * whole list each time, because a new validation pass replaces the last one.
    */
   private persistDiagnostics() {
+    // oxlint-disable-next-line node/no-process-env -- read at a spot with no VariablesService in reach; follow-up to thread one through
     const file = process.env.PIKKU_DIAGNOSTICS_FILE
     if (!file) return
     writeFileSync(
@@ -311,6 +312,7 @@ export class CLILogger implements Logger {
    * nothing tells apart from a warning once they are on stderr.
    */
   private recordLoggedError(message: unknown) {
+    // oxlint-disable-next-line node/no-process-env -- read at a spot with no VariablesService in reach; follow-up to thread one through
     if (!process.env.PIKKU_DIAGNOSTICS_FILE) return
     this.loggedErrors.push({
       severity: 'error',
@@ -343,6 +345,7 @@ export class CLILogger implements Logger {
 
   logLogo() {
     if (this.silent || this.outputMode === 'json') return
+    // oxlint-disable-next-line node/no-process-env -- read at a spot with no VariablesService in reach; follow-up to thread one through
     if (process.env.PIKKU_NO_LOGO) return
     console.error(`\n${logo}\n`)
   }

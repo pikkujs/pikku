@@ -9,7 +9,11 @@ import {
 
 export const all = pikkuVoidFunc({
   remote: true,
-  func: async ({ workflowService, logger, config }, _data, { rpc }) => {
+  func: async (
+    { workflowService, logger, config, variables },
+    _data,
+    { rpc }
+  ) => {
     await withCodegenLock(logger, config.outDir, async () => {
       await repairStaleLeaves(logger, config)
       await repairStubScenarioBarrel(logger, config)
@@ -48,7 +52,7 @@ export const all = pikkuVoidFunc({
 
       // Per-step timing breakdown for debugging slow runs (e.g. which inspector
       // re-runs dominate). Opt-in via PIKKU_TIMING so normal runs stay quiet.
-      if (typeof process !== 'undefined' && process.env?.PIKKU_TIMING) {
+      if (variables.get('PIKKU_TIMING')) {
         const status = await workflowService.getRunStatus(runId)
         const rows = (status?.steps ?? [])
           .filter((s) => typeof s.duration === 'number')

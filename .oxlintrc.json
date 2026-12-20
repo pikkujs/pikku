@@ -5,6 +5,7 @@
     "packages/inspector-go/testdata/**",
     "inspector-parity/fixtures/**"
   ],
+  "plugins": ["typescript", "unicorn", "oxc", "import", "node"],
   "rules": {
     "no-unused-vars": "off",
     "no-empty-pattern": "off",
@@ -37,6 +38,12 @@
     "typeAware": true
   },
   "overrides": [
+    {
+      "files": ["packages/cli/src/**", "packages/core/src/**"],
+      "rules": {
+        "node/no-process-env": "error"
+      }
+    },
     {
       "files": ["packages/addon/pikku-changes-cli/src/**/*.ts"],
       "rules": {

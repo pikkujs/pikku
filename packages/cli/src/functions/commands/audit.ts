@@ -63,6 +63,7 @@ function runBun(args: string[], cwd: string): string {
     encoding: 'utf8',
     maxBuffer: 32 * 1024 * 1024,
     timeout: 120_000,
+    // oxlint-disable-next-line node/no-process-env -- the process environment is handed on as-is (child process or injectable env default)
     env: { ...process.env, NO_COLOR: '1' },
   })
   // A launch failure (bun missing, timeout, maxBuffer exceeded) or a non-zero

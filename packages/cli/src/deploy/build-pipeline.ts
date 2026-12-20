@@ -488,7 +488,8 @@ export async function runBuildPipeline(options: {
           // Only the compiled bun binary is cross-built; see the standalone
           // adapter's `bun build --compile --target`.
           compileTarget: provider.bundlesSqliteLibrary
-            ? parseBunCompileTarget(process.env.PIKKU_COMPILE_TARGET)
+            ? // oxlint-disable-next-line node/no-process-env -- read at a spot with no VariablesService in reach; follow-up to thread one through
+              parseBunCompileTarget(process.env.PIKKU_COMPILE_TARGET)
             : undefined,
         }
       ),
