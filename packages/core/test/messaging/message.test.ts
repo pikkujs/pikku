@@ -95,6 +95,7 @@ test('native templates retain type safety, managed messages validate and isolate
     text: '2\n\nUnavailable\n\nDetails — https://example.org',
   })
   const ctx = {
+    scope: 'shop',
     connectionId: 'primary',
     credentialId: 'default',
     deliveryId: 'test',

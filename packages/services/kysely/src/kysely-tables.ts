@@ -589,6 +589,14 @@ export interface KyselyPikkuDB {
   pikkuLease: PikkuLeaseTable
   pikkuRateLimit: PikkuRateLimitTable
   pikkuCache: PikkuCacheTable
+  pikkuMessaging: {
+    partitionKey: string
+    recordId: string
+    revision: number
+    value: string
+    createdAt: number
+    dueAt: number | null
+  }
   pikkuIncidentGroup: { groupId: string; revision: number; snapshot: string }
   pikkuAttention: PikkuAttentionTable
   pikkuKey: PikkuKeyTable

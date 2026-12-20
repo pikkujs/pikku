@@ -12,3 +12,4 @@ export {
   type IncidentRecoveryEvidence,
   type IncidentFailureGroup,
 } from './telemetry.js'
+export { createIncidentMessageSink } from './message-sink.js'

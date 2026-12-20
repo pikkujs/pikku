@@ -1,0 +1,550 @@
+import { assertPlain, parseMessage, type MessageOptions } from './message.js'
+import {
+  checkId,
+  type EnqueueMessage,
+  type MessageCatalog,
+} from './registry.js'
+
+export interface MessagingConnection {
+  id: string
+  provider: string
+  credentialId: string
+}
+export interface MessageDestination {
+  id: string
+  connection: string
+  target: unknown
+}
+export interface MessageRoute {
+  id: string
+  message: string
+  destinations: string[]
+  when?: { field: string; equals: string | number | boolean }
+}
+export interface MessagingConfiguration {
+  connections: MessagingConnection[]
+  destinations: MessageDestination[]
+  routes: MessageRoute[]
+}
+
+export interface MessageRecord {
+  value: string
+  dueAt: number | null
+  createdAt: number
+}
+export interface MessagingStore {
+  read(
+    scope: string,
+    id: string
+  ): Promise<(MessageRecord & { revision: number }) | undefined>
+  compareAndSet(
+    scope: string,
+    id: string,
+    revision: number,
+    record: MessageRecord
+  ): Promise<boolean>
+  list(
+    scope: string,
+    options: { dueBy?: number; limit: number }
+  ): Promise<string[]>
+}
+
+export type MessagingAccess = 'read' | 'configure' | 'send' | 'target' | 'retry'
+export interface MessagingGrant {
+  scope: string
+  actor: string
+  access: MessagingAccess
+  message?: string
+  destination?: string
+  connection?: string
+  credentialId?: string
+  provider?: string
+}
+
+type Status =
+  'pending' | 'sending' | 'delivered' | 'blocked' | 'ambiguous' | 'failed'
+interface Target {
+  id: string
+  destination: string
+  binding: string
+  routes: string[]
+  content?: unknown
+  status: Status
+  attempts: number
+  dueAt: number
+  reference?: string
+  lease?: string
+  idempotent: boolean
+  history: { at: number; status: Status; actor?: string }[]
+}
+interface Job {
+  actor: string
+  message: string
+  fingerprint: string
+  targets: Target[]
+}
+const configKey = 'configuration'
+const initial = (): MessagingConfiguration => ({
+  connections: [],
+  destinations: [],
+  routes: [],
+})
+function unique(rows: { id: string }[]) {
+  if (
+    !Array.isArray(rows) ||
+    rows.length > 1000 ||
+    new Set(rows.map((r) => checkId(r.id))).size !== rows.length
+  )
+    throw Error('Invalid messaging configuration')
+}
+function canonical(value: unknown): string {
+  if (Array.isArray(value)) return '[' + value.map(canonical).join(',') + ']'
+  if (value !== null && typeof value === 'object')
+    return (
+      '{' +
+      Object.keys(value)
+        .sort()
+        .map((k) => JSON.stringify(k) + ':' + canonical(Reflect.get(value, k)))
+        .join(',') +
+      '}'
+    )
+  return JSON.stringify(value)
+}
+async function digest(value: unknown) {
+  const bytes = await crypto.subtle.digest(
+    'SHA-256',
+    new TextEncoder().encode(canonical(value))
+  )
+  return Array.from(new Uint8Array(bytes), (b) =>
+    b.toString(16).padStart(2, '0')
+  ).join('')
+}
+function match(rule: MessageRoute, message: string, data: unknown) {
+  const condition = rule.when
+  return (
+    rule.message === message &&
+    (!condition ||
+      (!!data &&
+        typeof data === 'object' &&
+        Object.hasOwn(data, condition.field) &&
+        Reflect.get(data, condition.field) === condition.equals))
+  )
+}
+function targetBinding(config: MessagingConfiguration, id: string) {
+  const destination = config.destinations.find((d) => d.id === id)
+  const connection = config.connections.find(
+    (c) => c.id === destination?.connection
+  )
+  if (destination && connection) return { destination, connection }
+}
+function save(job: Job, createdAt: number): MessageRecord {
+  const times = job.targets
+    .filter((t) => t.status === 'pending' || t.status === 'sending')
+    .map((t) => t.dueAt)
+  const value = JSON.stringify(job)
+  if (new TextEncoder().encode(value).length > 2_000_000)
+    throw Error('Message delivery too large')
+  return { value, createdAt, dueAt: times.length ? Math.min(...times) : null }
+}
+function transition(
+  target: Target,
+  status: Status,
+  at: number,
+  actor?: string
+) {
+  target.status = status
+  target.history.push({ at, status, actor })
+  if (status === 'delivered' || status === 'blocked' || status === 'ambiguous')
+    delete target.content
+}
+
+export class MessageRouter {
+  private readonly now: () => number
+  private readonly scope: string
+  private readonly store: MessagingStore
+  private readonly authorize: (grant: MessagingGrant) => Promise<boolean>
+  constructor(options: {
+    scope: string
+    store: MessagingStore
+    authorize: (grant: MessagingGrant) => Promise<boolean>
+    now?: () => number
+  }) {
+    this.scope = checkId(options.scope)
+    this.store = options.store
+    this.authorize = options.authorize
+    this.now = options.now ?? Date.now
+  }
+  private async require(
+    actor: string,
+    access: MessagingAccess,
+    detail: Partial<
+      Pick<
+        MessagingGrant,
+        'message' | 'destination' | 'connection' | 'credentialId' | 'provider'
+      >
+    > = {}
+  ) {
+    if (
+      !(await this.authorize({
+        scope: this.scope,
+        actor: checkId(actor),
+        access,
+        ...detail,
+      }))
+    )
+      throw Error('Messaging access denied')
+  }
+  private async settings() {
+    const row = await this.store.read(this.scope, configKey)
+    return {
+      revision: row?.revision ?? 0,
+      configuration: row
+        ? (JSON.parse(row.value) as MessagingConfiguration)
+        : initial(),
+    }
+  }
+  async configuration(actor: string) {
+    await this.require(actor, 'configure')
+    return this.settings()
+  }
+  async configure(
+    catalog: MessageCatalog,
+    actor: string,
+    configuration: MessagingConfiguration,
+    expectedRevision: number
+  ) {
+    await this.require(actor, 'configure')
+    assertPlain(configuration)
+    const snapshot = structuredClone(configuration)
+    if (!Number.isSafeInteger(expectedRevision) || expectedRevision < 0)
+      throw Error('Invalid configuration revision')
+    const { connections, destinations, routes } = snapshot
+    unique(connections)
+    unique(destinations)
+    unique(routes)
+    for (const c of connections) {
+      if (!catalog.providers.has(c.provider))
+        throw Error('Unknown messaging provider')
+      await this.require(actor, 'configure', {
+        connection: c.id,
+        provider: c.provider,
+        credentialId: checkId(c.credentialId),
+      })
+    }
+    for (const d of destinations) {
+      const binding = targetBinding(snapshot, d.id)
+      if (!binding) throw Error('Unknown messaging connection')
+      const provider = catalog.providers.get(binding.connection.provider)!
+      provider.destination(d.target)
+    }
+    for (const r of routes) {
+      if (
+        !catalog.definitions.has(r.message) ||
+        !Array.isArray(r.destinations) ||
+        !r.destinations.length ||
+        r.destinations.some((id) => !destinations.some((d) => d.id === id)) ||
+        (r.when !== undefined &&
+          (!r.when ||
+            !checkId(r.when.field) ||
+            !['number', 'string', 'boolean'].includes(typeof r.when.equals)))
+      )
+        throw Error('Invalid message route')
+    }
+    const value = JSON.stringify(snapshot)
+    if (value.length > 256000) throw Error('Messaging configuration too large')
+    if (
+      !(await this.store.compareAndSet(
+        this.scope,
+        configKey,
+        expectedRevision,
+        { value, dueAt: null, createdAt: this.now() }
+      ))
+    )
+      throw Error('Messaging configuration conflict')
+    return { revision: expectedRevision + 1 }
+  }
+
+  sender(actor: string): EnqueueMessage {
+    return (catalog, message, data, options) =>
+      this.enqueue(catalog, actor, message, data, options)
+  }
+  async send(
+    catalog: MessageCatalog,
+    actor: string,
+    message: string,
+    data: unknown,
+    options: MessageOptions = {}
+  ) {
+    const definition = catalog.definitions.get(message)
+    if (!definition) throw Error('Unknown message')
+    return this.enqueue(
+      catalog,
+      actor,
+      message,
+      await parseMessage(definition, data),
+      options
+    )
+  }
+
+  private async enqueue(
+    catalog: MessageCatalog,
+    actor: string,
+    message: string,
+    data: unknown,
+    options: MessageOptions
+  ) {
+    const { destination, idempotencyKey } = options
+    const definition = catalog.definitions.get(message)
+    if (!definition) throw Error('Unknown message')
+    if (destination !== undefined) checkId(destination)
+    await this.require(actor, 'send', { message })
+    if (destination)
+      await this.require(actor, 'target', { message, destination })
+    const deliveryId =
+      idempotencyKey === undefined
+        ? crypto.randomUUID()
+        : await digest([this.scope, actor, checkId(idempotencyKey)])
+    const fingerprint = await digest([message, data, destination ?? null])
+    const replay = async () => {
+      const old = await this.store.read(this.scope, deliveryId)
+      if (!old) return false
+      if ((JSON.parse(old.value) as Job).fingerprint !== fingerprint)
+        throw Error('Conflicting message idempotency key')
+      return true
+    }
+    if (await replay()) return { deliveryId }
+    const { configuration } = await this.settings()
+    const routes = configuration.routes.filter((r) => match(r, message, data))
+    const recipients = new Set(
+      destination ? [destination] : routes.flatMap((r) => r.destinations)
+    )
+    if (!recipients.size || recipients.size > 100)
+      throw Error('No matching destinations or fanout exceeds limit')
+    const targets: Target[] = []
+    const now = this.now()
+    const distinct = new Set<string>()
+    for (const id of recipients) {
+      const binding = targetBinding(configuration, id)
+      if (!binding) throw Error('Unknown message destination')
+      const { connection: c, destination: d } = binding
+      await this.require(actor, 'send', {
+        message,
+        destination: id,
+        connection: c.id,
+        provider: c.provider,
+        credentialId: c.credentialId,
+      })
+      const provider = catalog.providers.get(c.provider)
+      if (!provider) throw Error('Unknown messaging provider')
+      const address = canonical([c.id, provider.destination(d.target)])
+      if (distinct.has(address)) continue
+      distinct.add(address)
+      const content = provider.content(definition, structuredClone(data))
+      assertPlain(content)
+      targets.push({
+        id: crypto.randomUUID(),
+        destination: id,
+        binding: await digest(binding),
+        routes: destination
+          ? []
+          : await Promise.all(
+              routes.filter((r) => r.destinations.includes(id)).map(digest)
+            ),
+        content,
+        status: 'pending',
+        attempts: 0,
+        dueAt: now,
+        idempotent: provider.idempotent === true,
+        history: [{ status: 'pending', at: now, actor }],
+      })
+    }
+    const row = save({ actor, message, fingerprint, targets }, now)
+    if (row.value.length > 256000) throw Error('Message delivery too large')
+    if (
+      !(await this.store.compareAndSet(this.scope, deliveryId, 0, row)) &&
+      !(await replay())
+    )
+      throw Error('Delivery conflict')
+    return { deliveryId }
+  }
+  private async update<T>(id: string, fn: (job: Job) => T | undefined) {
+    if (!/^(?:[a-f0-9]{64}|[a-f0-9-]{36})$/.test(checkId(id)))
+      throw Error('Invalid delivery id')
+    for (let i = 0; i < 16; i++) {
+      const row = await this.store.read(this.scope, id)
+      if (!row) throw Error('Unknown delivery')
+      const job = JSON.parse(row.value) as Job
+      const result = fn(job)
+      if (result === undefined) return
+      if (
+        await this.store.compareAndSet(
+          this.scope,
+          id,
+          row.revision,
+          save(job, row.createdAt)
+        )
+      )
+        return result
+    }
+    throw Error('Message delivery conflict')
+  }
+  async get(actor: string, id: string) {
+    await this.require(actor, 'read')
+    if (!/^(?:[a-f0-9]{64}|[a-f0-9-]{36})$/.test(checkId(id)))
+      throw Error('Invalid delivery id')
+    const row = await this.store.read(this.scope, id)
+    if (!row) return
+    const job = JSON.parse(row.value) as Job
+    return {
+      deliveryId: id,
+      createdAt: row.createdAt,
+      message: job.message,
+      actor: job.actor,
+      targets: job.targets.map(
+        ({ id, destination, status, attempts, reference, history }) => ({
+          id,
+          destination,
+          status,
+          attempts,
+          reference,
+          history,
+        })
+      ),
+    }
+  }
+  async list(actor: string) {
+    await this.require(actor, 'read')
+    const ids = await this.store.list(this.scope, { limit: 100 })
+    return Promise.all(ids.map((id) => this.get(actor, id)))
+  }
+  async retry(actor: string, id: string, targetId: string) {
+    await this.require(actor, 'retry')
+    await this.update(id, (job) => {
+      const target = job.targets.find((t) => t.id === targetId)
+      if (
+        !target ||
+        target.status !== 'failed' ||
+        !target.idempotent ||
+        target.attempts >= 10
+      )
+        throw Error('Delivery cannot be retried')
+      target.dueAt = this.now()
+      transition(target, 'pending', target.dueAt, actor)
+      return true
+    })
+  }
+  due() {
+    return this.store.list(this.scope, { dueBy: this.now(), limit: 100 })
+  }
+
+  async dispatch(catalog: MessageCatalog, id: string) {
+    const claim = await this.update(id, (job) => {
+      const now = this.now()
+      const target = job.targets.find(
+        (t) =>
+          (t.status === 'pending' || t.status === 'sending') && t.dueAt <= now
+      )
+      if (!target) return
+      if (target.status === 'sending' && !target.idempotent) {
+        transition(target, 'ambiguous', now)
+        return null
+      }
+      if (target.attempts >= 10) {
+        transition(target, 'failed', now)
+        return null
+      }
+      target.attempts++
+      target.dueAt = now + 60000
+      target.lease = crypto.randomUUID()
+      transition(target, 'sending', now)
+      return { actor: job.actor, message: job.message, target }
+    })
+    if (!claim) return
+    const { actor, message, target } = claim
+    const finish = (status: Status, reference?: string) =>
+      this.update(id, (job) => {
+        const current = job.targets.find((t) => t.id === target.id)
+        if (
+          !current ||
+          current.lease !== target.lease ||
+          current.status !== 'sending'
+        )
+          return
+        delete current.lease
+        transition(current, status, this.now())
+        if (reference) current.reference = reference.slice(0, 512)
+        if (status === 'pending')
+          current.dueAt = this.now() + 1000 * 2 ** current.attempts
+        return true
+      })
+    const { configuration } = await this.settings()
+    const binding = targetBinding(configuration, target.destination)
+    if (
+      !binding ||
+      (await digest(binding)) !== target.binding ||
+      !catalog.definitions.has(message)
+    )
+      return finish('blocked')
+    if (target.routes.length) {
+      const hashes = await Promise.all(
+        configuration.routes
+          .filter(
+            (r) =>
+              r.message === message &&
+              r.destinations.includes(target.destination)
+          )
+          .map(digest)
+      )
+      if (!hashes.some((h) => target.routes.includes(h)))
+        return finish('blocked')
+    }
+    const c = binding.connection
+    const provider = catalog.providers.get(c.provider)
+    if (!provider || target.idempotent !== provider.idempotent)
+      return finish('blocked')
+    const grant = {
+      scope: this.scope,
+      actor,
+      message,
+      destination: target.destination,
+      connection: c.id,
+      provider: c.provider,
+      credentialId: c.credentialId,
+    }
+    if (
+      !(await this.authorize({
+        scope: this.scope,
+        actor,
+        message,
+        access: 'send',
+      })) ||
+      !(await this.authorize({ ...grant, access: 'send' })) ||
+      (!target.routes.length &&
+        !(await this.authorize({ ...grant, access: 'target' })))
+    )
+      return finish('blocked')
+    if (this.now() >= target.dueAt) return finish('blocked')
+    let receipt
+    try {
+      receipt = await provider.deliver(
+        binding.destination.target,
+        target.content,
+        {
+          scope: this.scope,
+          connectionId: c.id,
+          credentialId: c.credentialId,
+          deliveryId: target.id,
+        }
+      )
+    } catch {
+      return finish(
+        !target.idempotent
+          ? 'ambiguous'
+          : target.attempts >= 5
+            ? 'failed'
+            : 'pending'
+      )
+    }
+    return finish('delivered', receipt.reference)
+  }
+}
