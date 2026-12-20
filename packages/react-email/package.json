@@ -89,6 +89,6 @@
   },
   "sideEffects": false,
   "bin": {
-    "pikku-react-email": "./bin/pikku-react-email.mjs"
+    "pikku-react-email": "bin/pikku-react-email.mjs"
   }
 }
