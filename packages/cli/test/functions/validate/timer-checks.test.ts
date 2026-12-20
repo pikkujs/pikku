@@ -151,6 +151,73 @@ describe('findTimerUses', () => {
   })
 })
 
+describe('server-target functions', () => {
+  const server = [
+    `export const poll = pikkuSessionlessFunc({`,
+    `  deploy: 'server',`,
+    `  func: async () => {`,
+    `    setInterval(tick, 1000)`,
+    `  },`,
+    `})`,
+  ].join('\n')
+  const standard = server.replace(`  deploy: 'server',\n`, '')
+
+  test('a timer in a deploy: server function is not flagged', () => {
+    assert.deepEqual(whats(server), [])
+    assert.deepEqual(
+      whats(
+        server.replace(`deploy: 'server',`, `deploy: "server", rpc: true,`)
+      ),
+      []
+    )
+  })
+
+  test('the same timer in a default function is flagged', () => {
+    assert.deepEqual(whats(standard), ['setInterval()'])
+    assert.deepEqual(whats(server.replace(`'server'`, `'serverless'`)), [
+      'setInterval()',
+    ])
+    assert.deepEqual(whats(server.replace(`'server'`, `'auto'`)), [
+      'setInterval()',
+    ])
+  })
+
+  test('a mixed file is judged function by function', () => {
+    const uses = findTimerUses(`${server}\n${standard}\nsetTimeout(late, 1)`)
+    assert.deepEqual(
+      uses.map((u) => [u.line, u.what]),
+      [
+        [9, 'setInterval()'],
+        [12, 'setTimeout()'],
+      ]
+    )
+  })
+
+  test('a node:timers import is let through beside a server function', () => {
+    const imp = `import { setTimeout as sleep } from 'node:timers/promises'\n`
+    assert.deepEqual(whats(imp + server), [])
+    assert.deepEqual(whats(imp + standard), [
+      `import of 'node:timers/promises'`,
+      'setInterval()',
+    ])
+  })
+
+  test('a timer in a helper outside the config is still flagged', () => {
+    const helper = `const pause = () => setTimeout(f, 1)\n${server.replace('setInterval(tick, 1000)', 'pause()')}`
+    assert.deepEqual(whats(helper), ['setTimeout()'])
+  })
+
+  test('the check clears a server function and flags the rest of the project', async () => {
+    const root = await project()
+    await write(root, 'src/poll.function.ts', server + '\n')
+    await write(root, 'src/other.function.ts', standard + '\n')
+    const findings = await runTimerChecks(root)
+    assert.equal(findings.length, 1)
+    assert.match(findings[0]!.message, /src\/other\.function\.ts:3/)
+    assert.match(findings[0]!.fixHint, /deploy: 'server'/)
+  })
+})
+
 describe('worker timer checks', () => {
   test('flags a function, with PKU731 at error severity', async () => {
     const root = await project()

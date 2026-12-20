@@ -41,6 +41,17 @@ source directories with the config's `ignoreFiles` (default: tests,
 deploys to a serverless function, so its `.ts` is checked like any other.
 Browser-only code belongs outside the source directories or in `ignoreFiles`.
 
+**Server-target functions are exempt, lexically.** A function that declares
+`deploy: 'server'` deploys to a long-running process, where timers work. The
+scan finds each object literal holding `deploy: 'server'` (a function's config,
+whose `func` body sits inside the same braces) and skips timer calls on those
+lines; a `node:timers` import is let through in a file that has one, and the
+calls it brings in are still judged where they are made. A mixed file is judged
+function by function. It does not follow a helper outside the config, and does
+not see a function that is `server` only through `deploy.defaultTarget` or a
+serverless-incompatible service: the inspector's per-function target would, but
+this check stays a token scan and builds no import graph.
+
 **One escape, and it must explain itself.** A comment
 `// pikku-allow-timer: <reason>` on the line or the line above keeps an awaited
 delay inside one request, which does work in a serverless function. The marker
