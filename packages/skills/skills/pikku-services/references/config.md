@@ -215,6 +215,20 @@ const apiKey = services.variables.get('API_KEY')
 
 `process.env` belongs only in server bootstrap code (`start.ts`). Under `pikku dev` / `pikku serve` there is no `start.ts` — startup work goes in a `pikkuServerLifecycle` export, and the hooks receive the singleton services, so read configuration through `variables` there too (see `references/services.md`).
 
+### Validation profile
+
+The default profile is `app`. Keep it for projects deployed as hosted apps. A workspace member with `"main": true` belongs to the root project. An addon with an `addon` configuration gets its own addon checks.
+
+For infrastructure that hosts other projects or a standalone backend that supplies its own services, put this in that project's root `pikku.config.json`.
+
+```json
+{
+  "validate": { "profile": "platform" }
+}
+```
+
+This profile uses the main package or the standalone root. It does not require the hosted admin addon, agent, RPC or workflow scaffolds, Cloudflare runtime packages, app styles or the hosted oxlint preset. Oxlint still runs. Shared checks cover dependencies, typed imports, database history, auth, translations and generated files. A validation run with a deployment target applies hosted conventions.
+
 ### Lint rules
 
 `pikku.config.json` can set the severity of individual checks:

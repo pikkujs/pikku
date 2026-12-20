@@ -16,7 +16,7 @@
  * `/` as division from `/` as a regex needs the parser this deliberately is
  * not. The failure mode is a blanked region, never a comment left readable.
  */
-export function blankComments(source: string): string {
+export function blankComments(source: string, maskStrings = false): string {
   const out = source.split('')
   const blank = (start: number, end: number): void => {
     for (let i = start; i < end && i < out.length; i++) {
@@ -45,7 +45,7 @@ export function blankComments(source: string): string {
     }
 
     if (ch === "'" || ch === '"' || ch === '`') {
-      i++
+      const start = i++
       while (i < source.length) {
         if (source[i] === '\\') {
           i += 2
@@ -57,6 +57,7 @@ export function blankComments(source: string): string {
         }
         i++
       }
+      if (maskStrings) blank(start, i)
       continue
     }
 

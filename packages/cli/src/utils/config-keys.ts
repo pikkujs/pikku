@@ -154,6 +154,7 @@ const SHAPE: Shape = obj({
     reset: obj({ enabled: 'any', keep: 'any' }),
   }),
   validate: obj({
+    profile: 'any',
     rules: 'any',
     oxlint: obj({ timeoutSeconds: 'any' }),
   }),

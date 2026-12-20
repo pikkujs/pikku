@@ -17,6 +17,8 @@ A specifier is checked only when it is a core import (`core-import-checks.ts:31-
 is reported (`core-import-checks.ts:139`). `LEAF_FOR_SUBPATH` gives the generated leaf to point at for subpaths that have one
 (`core-import-checks.ts:43-69`).
 
+The platform profile also covers infrastructure code that implements services. In its source and test directories the validator consults the generated exports before suggesting an application import. Libraries alongside the project can depend directly on runtime interfaces. An addon can map `#pikku/*` directly to its generated addon directory.
+
 **What this rules out:** app code importing other `@pikku/core` subpaths directly.
 
 **A hint has to name a leaf that exports the names.** The hint is chosen per subpath, so a name

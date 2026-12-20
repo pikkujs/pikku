@@ -1,3 +1,4 @@
+import { listBaseMigrations } from './migration-base.js'
 import { existsSync } from 'node:fs'
 import { readdir } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -39,7 +40,10 @@ import {
 import { blankComments } from '../../utils/blank-comments.js'
 import { resolveFromProject } from '../../utils/resolve-from-project.js'
 import { SERVICE_MODULE_MAP } from '../../deploy/bundler/service-module-map.js'
-import { projectSourceDirs } from '../../utils/project-packages.js'
+import {
+  findMainEntry,
+  projectSourceDirs,
+} from '../../utils/project-packages.js'
 
 export type Finding = ValidateFinding
 
@@ -473,7 +477,9 @@ const REQUIRED_SCAFFOLD: Array<{
  * knowledge: decisions/internals/one-project-shape-check-two-validators.md
  */
 export async function runSharedProjectChecks(
-  root: string
+  root: string,
+  platform = false,
+  migrationsBase?: string
 ): Promise<SharedCheckResult> {
   const findings: Finding[] = []
   const lines = (...parts: string[]): string => parts.join('\n')
@@ -516,7 +522,7 @@ export async function runSharedProjectChecks(
         )
       )
     }
-    for (const s of REQUIRED_SCAFFOLD) {
+    for (const s of platform ? [] : REQUIRED_SCAFFOLD) {
       if (pikkuConfig.scaffold?.[s.key]) continue
       const report = s.severity === 'error' ? e : w
       report(
@@ -615,7 +621,10 @@ export async function runSharedProjectChecks(
   }
 
   // ── packages/functions/ ────────────────────────────────────────────────
-  const fnDir = join(root, 'packages', 'functions')
+  const fnDir = join(
+    root,
+    findMainEntry(root) ?? (platform ? '.' : 'packages/functions')
+  )
   const fnPkgPath = join(fnDir, 'package.json')
   let fnPkg: SharedFnPkg | null = null
 
@@ -713,7 +722,9 @@ export async function runSharedProjectChecks(
         'Create services.ts and export your service factory for the workspace'
       )
     } else {
-      for (const { module, service } of staticStubbedImports(servicesText)) {
+      for (const { module, service } of platform
+        ? []
+        : staticStubbedImports(servicesText)) {
         e(
           'services-static-stubbed-import',
           `services.ts imports '${module}' statically, but the deploy bundler stubs it in every unit that does not require '${service}'`,
@@ -746,7 +757,11 @@ export async function runSharedProjectChecks(
     //
     // Gated on better-auth being wired because `admin:users:*` reads and writes
     // through its adapter — an app with no auth has no directory to administer.
-    if (authEnabled && !(await wiresAdminAddon(join(fnDir, 'src')))) {
+    if (
+      !platform &&
+      authEnabled &&
+      !(await wiresAdminAddon(join(fnDir, 'src')))
+    ) {
       e(
         'admin-addon-not-wired',
         '@pikku/addon-admin is not wired — the app exposes no admin:* RPCs, so the Studio Users and Scopes pages have nothing to call',
@@ -784,9 +799,39 @@ export async function runSharedProjectChecks(
           const m = f.match(/^(\d+)/)
           if (m) nums.push(parseInt(m[1]!, 10))
         }
+        nums.sort((a, b) => a - b)
+        let previous: Set<number> | undefined
         for (let idx = 1; idx < nums.length; idx++) {
-          if (nums[idx] !== nums[idx - 1]! + 1) {
+          if (nums[idx]! > nums[idx - 1]! + 1) {
             const missing = `${nums[idx - 1]! + 1}..${nums[idx]! - 1}`
+            if (platform && !previous) {
+              const base = await listBaseMigrations(
+                root,
+                migrationsDir,
+                migrationsBase
+              )
+              previous = new Set(
+                base.ok
+                  ? base.listing
+                      .split('\n')
+                      .filter((f) => f.endsWith('.sql'))
+                      .map((f) => parseInt(f.split('/').pop()!, 10))
+                  : []
+              )
+            }
+            if (
+              previous?.has(nums[idx - 1]!) &&
+              previous.has(nums[idx]!) &&
+              ![...previous].some((n) => n > nums[idx - 1]! && n < nums[idx]!)
+            ) {
+              w(
+                'migration-historical-gap',
+                `The base branch already skips migration IDs ${missing}`,
+                migrationsDir,
+                'Keep applied migration filenames unchanged.'
+              )
+              continue
+            }
             e(
               'migration-gap',
               `Migration numbering gap: IDs ${missing} are missing`,
@@ -940,7 +985,12 @@ export async function runSharedProjectChecks(
   // ── server bootstrap ───────────────────────────────────────────────────
   findings.push(...(await runBootstrapChecks(root, rootPkg, pikkuConfig)))
 
-  findings.push(...runPostgresDriverChecks(await readProjectPackages(root)))
+  const packages = await readProjectPackages(root)
+  findings.push(
+    ...runPostgresDriverChecks(
+      platform ? packages.filter(({ path }) => path === fnPkgPath) : packages
+    )
+  )
 
   findings.push(
     ...runWebsocketDepsChecks({

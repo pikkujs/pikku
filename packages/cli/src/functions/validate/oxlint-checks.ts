@@ -887,7 +887,8 @@ const DEFEATING_HINT = Object.entries(DEFEATING_OPTIONS)
  */
 export const runOxlintSetupChecks = async (
   root: string,
-  exec: OxlintExec = defaultExec
+  exec: OxlintExec = defaultExec,
+  platform = false
 ): Promise<ValidateFinding[]> => {
   const project = await loadProject(root)
   if (!project) return []
@@ -960,7 +961,7 @@ export const runOxlintSetupChecks = async (
   }
 
   const strict = isStrict(project.config.lint)
-  if (config && resolved) {
+  if (config && resolved && (!platform || strict)) {
     const missing: string[] = []
     const reasons: string[] = []
     for (const rule of OXLINT_REQUIRED_RULES) {
