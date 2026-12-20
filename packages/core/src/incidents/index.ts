@@ -1,2 +1,5 @@
 export type * from './contracts.js'
 export { defineIncidentPolicy, evaluateIncidents } from './policy.js'
+export { IncidentManager, type IncidentSettings } from './manager.js'
+export { IncidentSinks, MemoryIncidentStore } from './store.js'
+export type * from './store.js'

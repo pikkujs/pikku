@@ -167,8 +167,8 @@ export interface IncidentHost {
     session: import('../types/core.types.js').CoreUserSession
   ): Promise<{ issues: IssueService; incidents: IncidentService }>
   due(): Promise<string[]>
-  claim(assignmentId: string): Promise<boolean>
-  dispatch(assignmentId: string): Promise<void>
+  claim(assignmentId: string): Promise<string>
+  dispatch(assignmentId: string, lease: string): Promise<void>
   subscribe(
     filter: IncidentSubscription,
     emit: (assignment: { assignmentId: string }) => void

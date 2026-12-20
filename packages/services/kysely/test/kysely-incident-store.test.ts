@@ -1,0 +1,70 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import {
+  IncidentManager,
+  IncidentSinks,
+  defineIncidentPolicy,
+} from '@pikku/core/incidents'
+import { KyselyIncidentStore } from '../src/kysely-incident-store.js'
+import { applyPikkuSchemas, incidentsSchema } from '../src/schema/index.js'
+import { pgliteDb } from './incident-db.js'
+
+test('two managers converge on one incident, with a durable pending page across restarts', async (t) => {
+  const db = pgliteDb()
+  t.after(() => db.destroy())
+  await applyPikkuSchemas(db, [incidentsSchema])
+  let now = 10000
+  const sent: string[] = []
+  const sinks = new IncidentSinks()
+  sinks.add(
+    {
+      id: 'notify',
+      write: async (_, id) => {
+        sent.push(id)
+        if (sent.length === 1) throw Error('offline')
+      },
+    },
+    { 'runtime.degraded': ['incident.declared'] }
+  )
+  const start = () =>
+    new IncidentManager(new KyselyIncidentStore(db), {
+      scope: { organizationId: 'org', projectId: 'p', stageId: 'prod' },
+      subject: 'checkout',
+      now: () => now,
+      policyVersion: '1',
+      policies: {
+        burst: defineIncidentPolicy({
+          name: 'Burst',
+          description: 'Page after two faults.',
+          rules: [
+            {
+              id: 'burst',
+              when: { errors: 2, within: '30s' },
+              action: 'incident',
+              severity: 'critical',
+            },
+          ],
+        }),
+      },
+      sinks,
+    })
+  await Promise.all(
+    ['one', 'two', 'one'].map((operationId) =>
+      start().issues.report({
+        operationId,
+        eventId: operationId,
+        outcome: 'fault',
+        at: 10000,
+      })
+    )
+  )
+  assert.equal((await start().inbox()).length, 1)
+  assert.equal((await start().issues.list()).items[0].occurrences, 2)
+  await start().flush()
+  assert.equal((await start().deliveries())[0].attempts, 1)
+  now += 10000
+  await Promise.all([start().flush(), start().flush()])
+  assert.equal(sent.length, 2)
+  assert.equal(sent[0], sent[1])
+  assert.equal((await start().deliveries()).length, 0)
+})

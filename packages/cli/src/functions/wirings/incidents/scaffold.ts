@@ -149,16 +149,16 @@ ${functions.join('\n')}
 export const incidentEvents=pikkuTriggerFunc<IncidentSubscription,{assignmentId:string}>(
  async ({incidentHost},filters,{trigger})=>incidentHost!.subscribe(filters,assignment=>trigger.invoke(assignment))
 )
-export const pikkuClaimIncident=pikkuSessionlessFunc<{assignmentId:string},boolean>({
+export const pikkuClaimIncident=pikkuSessionlessFunc<{assignmentId:string},string>({
  func: async ({incidentHost},{assignmentId})=>incidentHost!.claim(assignmentId)
 })
-export const pikkuDispatchIncident=pikkuSessionlessFunc<{assignmentId:string},void>({
- func: async ({incidentHost},{assignmentId})=>incidentHost!.dispatch(assignmentId)
+export const pikkuDispatchIncident=pikkuSessionlessFunc<{assignmentId:string; lease:string},void>({
+ func: async ({incidentHost},{assignmentId,lease})=>incidentHost!.dispatch(assignmentId,lease)
 })
 export const pikkuIncidentResponse=pikkuWorkflowFunc<{assignmentId:string},void>({
  func: async (_services,data,{workflow})=>{
    const claimed=await workflow.do('Claim incident assignment','pikkuClaimIncident',{assignmentId:data.assignmentId})
-   if(claimed) await workflow.do('Deliver incident assignment','pikkuDispatchIncident',{assignmentId:data.assignmentId})
+   if(claimed) await workflow.do('Deliver incident assignment','pikkuDispatchIncident',{assignmentId:data.assignmentId,lease:claimed})
  }
 })
 export const pikkuIncidentRecovery=pikkuVoidFunc({

@@ -1,0 +1,199 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import {
+  IncidentManager,
+  MemoryIncidentStore,
+  IncidentSinks,
+  defineIncidentPolicy,
+} from '../../src/incidents/index.js'
+const scope = { organizationId: 'org', projectId: 'shop', stageId: 'prod' }
+const policies = {
+  rapidFailures: defineIncidentPolicy({
+    name: 'Rapid failures',
+    description: 'Escalate repeated failures.',
+    rules: [
+      {
+        id: 'burst',
+        when: { errors: 10, within: '30s' },
+        action: 'incident',
+        severity: 'high',
+      },
+    ],
+    recovery: {
+      within: '1m',
+      consecutive: 2,
+      minRequests: 2,
+      errorRateBelow: 0.01,
+    },
+  }),
+}
+const settings = {
+  scope,
+  subject: 'checkout',
+  policies,
+  policyVersion: 'v1',
+  now: () => 20000,
+}
+const burst = Array.from({ length: 10 }, (_, i) => ({
+  eventId: 'e' + i,
+  operationId: 'op' + i,
+  at: i * 1000,
+  outcome: 'fault' as const,
+  cause: 'Invoice ' + i + ' failed',
+}))
+test('concurrent reports, delivery replay, isolation and verified recovery', async () => {
+  const store = new MemoryIncidentStore()
+  const sinks = new IncidentSinks()
+  let calls = 0
+  const ids: string[] = []
+  sinks.add(
+    {
+      id: 'oncall',
+      write: async (_, id) => {
+        ids.push(id)
+        if (++calls === 1) throw Error('offline')
+      },
+    },
+    { 'runtime.degraded': ['incident.declared'] }
+  )
+  let now = 20000
+  const service = new IncidentManager(store, {
+    ...settings,
+    now: () => now,
+    sinks,
+  })
+  await Promise.all(
+    burst.flatMap((s) => [
+      service.issues.report(s),
+      service.issues.report({ ...s, eventId: 'copy' + s.eventId }),
+    ])
+  )
+  const issues = await service.issues.list()
+  assert.equal(issues.items.length, 1)
+  assert.equal(issues.items[0].occurrences, 10)
+  const incident = (await service.incidents.list()).items[0]
+  assert.equal(incident.severity, 'high')
+  assert.equal((await service.inbox()).length, 1)
+  assert.equal(
+    (
+      await new IncidentManager(store, {
+        ...settings,
+        scope: { ...scope, tenantId: 'other' },
+      }).incidents.list()
+    ).items.length,
+    0
+  )
+  await service.flush()
+  assert.equal(calls, 1)
+  now += 10000
+  await new IncidentManager(store, {
+    ...settings,
+    sinks,
+    now: () => now,
+  }).flush()
+  assert.equal(calls, 2)
+  assert.equal(ids[0], ids[1])
+  const cmd = {
+    actor: 'operator',
+    commandId: 'one',
+    reason: 'checking',
+    expectedVersion: incident.version,
+  }
+  const ack = await service.incidents.acknowledge(incident.id, cmd)
+  assert.deepEqual(await service.incidents.acknowledge(incident.id, cmd), ack)
+  await assert.rejects(service.incidents.resolve(incident.id, cmd))
+  await assert.rejects(
+    service.incidents.resolve(incident.id, { ...cmd, commandId: 'two' })
+  )
+  now = 180000
+  await service.advance(now, false)
+  assert.equal(
+    (await service.incidents.get(incident.id))?.state,
+    'acknowledged'
+  )
+  for (const at of [61000, 62000, 121000, 122000])
+    await service.issues.report({
+      eventId: String(at),
+      operationId: String(at),
+      at,
+      outcome: 'success',
+    })
+  await service.advance(now, true)
+  assert.equal((await service.incidents.get(incident.id))?.recovery, 'verified')
+  await service.issues.report(burst[0])
+  assert.equal((await service.incidents.list()).items.length, 1)
+})
+
+test('out-of-order multi-cause burst, escalation, stale delivery suppression and manual resolution', async () => {
+  const store = new MemoryIncidentStore()
+  const sinks = new IncidentSinks()
+  let sent = 0
+  sinks.add(
+    {
+      id: 'respond',
+      write: async () => {
+        sent++
+      },
+    },
+    { 'runtime.degraded': ['incident.declared'] }
+  )
+  const service = new IncidentManager(store, { ...settings, sinks })
+  await service.reportBatch(
+    [...burst]
+      .reverse()
+      .map((s, i) => ({
+        ...s,
+        cause: i % 2 ? 'Payment error' : 'Inventory error',
+      }))
+  )
+  const [current] = await service.inbox()
+  assert.equal(current.issueIds.length, 2)
+  const cmd = {
+    actor: 'owner',
+    commandId: 'resolve',
+    expectedVersion: current.version,
+    reason: 'operator confirmed',
+  }
+  const escalated = await service.incidents.escalate(
+    current.id,
+    { ...cmd, commandId: 'escalate' },
+    'critical'
+  )
+  assert.equal(escalated.severity, 'critical')
+  const resolved = await service.incidents.resolve(current.id, {
+    ...cmd,
+    expectedVersion: escalated.version,
+  })
+  assert.equal(resolved.recovery, 'unknown')
+  await service.flush()
+  assert.equal(sent, 0)
+  assert.equal((await service.inbox()).length, 0)
+  await assert.rejects(
+    service.issues.report({ ...burst[0], outcome: 'success' })
+  )
+})
+test('latency alone opens an incident only with sufficient coverage', async () => {
+  const p = defineIncidentPolicy({
+    name: 'Latency',
+    description: 'Page if slow',
+    rules: [
+      {
+        id: 'p95',
+        when: { p95: '1s', within: '1m', minRequests: 4 },
+        action: 'incident',
+        severity: 'warning',
+      },
+    ],
+  })
+  const service = new IncidentManager(new MemoryIncidentStore(), {
+    ...settings,
+    policies: { p },
+  })
+  await service.reportBatch(
+    burst.map((s) => ({ ...s, outcome: 'success', durationMs: 1100 }))
+  )
+  assert.equal((await service.inbox()).length, 0)
+  await service.advance(20000, true)
+  assert.equal((await service.inbox()).length, 1)
+  assert.equal((await service.issues.list()).items[0].type, 'runtime.latency')
+})
