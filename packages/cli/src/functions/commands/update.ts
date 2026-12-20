@@ -754,7 +754,7 @@ export const pikkuUpdate = pikkuSessionlessFunc<UpdateInput, UpdateResult>({
       tag: input?.tag || 'latest',
       registry:
         input?.registry ||
-        variables.get('npm_config_registry') ||
+        (await variables.get('npm_config_registry')) ||
         'https://registry.npmjs.org',
       remoteAddons: {
         rootDir: config.rootDir,
