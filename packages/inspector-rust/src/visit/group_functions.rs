@@ -102,7 +102,10 @@ impl Context<'_> {
         for entry in list.elements() {
             let init = self.const_initializer(*entry)?;
             let decl = init.parent()?;
-            if !self.is_named_export(decl) || !ast::is_call_expression(init) || init.expression()?.text() != "defineIncidentPolicy" {
+            if !self.is_named_export(decl)
+                || self.resolve_callee_name(init, &|name| name == "defineIncidentPolicy").is_empty()
+                || init.arguments().len() != 1
+            {
                 return None;
             }
             let name = decl.name()?.text().to_string();

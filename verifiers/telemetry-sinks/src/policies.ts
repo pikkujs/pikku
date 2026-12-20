@@ -1,5 +1,5 @@
-import { defineIncidentPolicy } from '@pikku/core/incidents'
-export const rapidFailures = defineIncidentPolicy({
+import { defineIncidentPolicy as policy } from '@pikku/core/incidents'
+export const rapidFailures = policy({
   name: 'Rapid failures',
   description: 'Escalate repeated failures.',
   rules: [
