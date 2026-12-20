@@ -1,5 +1,11 @@
 # @pikku/react-email
 
+## 0.12.3
+
+### Patch Changes
+
+- 444688f: Write the `pikku-react-email` bin target as `bin/pikku-react-email.mjs`, the form npm stores, so publishing no longer prints the "script name ... was invalid and removed" warning.
+
 ## 0.12.2
 
 ### Patch Changes
