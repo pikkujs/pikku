@@ -355,7 +355,10 @@ export const buildFunctionGraph = (
     add({
       kind: 'scheduler',
       name,
-      detail: { schedule: t.schedule ?? null },
+      detail: {
+        schedule: t.schedule ?? null,
+        ...(t.serviceAccount ? { serviceAccount: t.serviceAccount } : {}),
+      },
       middleware: refs(t.middleware),
     })
   }

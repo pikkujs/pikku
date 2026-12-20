@@ -10,7 +10,7 @@ export const serializeKeyPairDefinitionTypes = () => {
 
 export const serializeScopeDefinitionTypes = () => {
   return `export { defineScope, declareScopes, hasScopes } from '@pikku/core/scope'
-export { defineSystemRole } from '@pikku/core/role'
+export { defineSystemRole, defineServiceAccount } from '@pikku/core/role'
 export { defineFeatureFlags } from '@pikku/core/flag'
 export type { DeclaredFlag } from '@pikku/core/flag'
 `

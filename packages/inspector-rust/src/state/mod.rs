@@ -79,6 +79,8 @@ pub struct State {
     pub caches: Definitions,
     pub scopes: Scopes,
     pub system_roles: Definitions,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub service_accounts: Vec<Raw>,
     pub feature_flags: Definitions,
     pub virtual_users: Definitions,
     pub variables: Definitions,

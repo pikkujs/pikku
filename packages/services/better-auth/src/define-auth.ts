@@ -2,6 +2,8 @@ import type { CoreSingletonServices } from '@pikku/core/types'
 import type { AuthInstance } from '@pikku/core/types'
 import { pikkuState } from '@pikku/core/state'
 import { applyStatelessCookieCacheDefault } from './stateless-cookie-default.js'
+import { MACHINE_USER_PLUGIN_ID } from './machine-user-plugin.js'
+import { resolveServiceAccount } from './service-account.js'
 import { applyOAuthProxy } from './oauth-proxy.js'
 
 /**
@@ -67,6 +69,16 @@ export const pikkuBetterAuth = <
     const built = await factory(services)
     const instance = await applyOAuthProxy(built, services)
     await applyStatelessCookieCacheDefault(instance, services)
+    if (
+      !instance.resolveServiceAccount &&
+      instance.options?.plugins?.some(
+        (p: { id?: string } | undefined) => p?.id === MACHINE_USER_PLUGIN_ID
+      )
+    ) {
+      Object.defineProperty(instance, 'resolveServiceAccount', {
+        value: (name: string) => resolveServiceAccount(instance, name),
+      })
+    }
     return instance
   }
 

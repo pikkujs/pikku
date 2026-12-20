@@ -6,6 +6,7 @@ import {
   serializeSchedulerMeta,
   serializeSchedulerMetaTS,
 } from './serialize-scheduler-meta.js'
+import { bindSchedulerAccounts } from './validate-scheduler-accounts.js'
 import { writeWiringMeta } from '../../../utils/write-wiring-meta.js'
 
 export const pikkuScheduler = pikkuSessionlessFunc<void, boolean | undefined>({
@@ -27,7 +28,7 @@ export const pikkuScheduler = pikkuSessionlessFunc<void, boolean | undefined>({
       return undefined
     }
 
-    const fullMeta = serializeSchedulerMeta(scheduledTasks.meta)
+    const fullMeta = serializeSchedulerMeta(bindSchedulerAccounts(visitState))
 
     const supportsImportAttributes = schema?.supportsImportAttributes ?? false
 
@@ -40,7 +41,7 @@ export const pikkuScheduler = pikkuSessionlessFunc<void, boolean | undefined>({
       supportsImportAttributes,
       serializeMetaTS: ({ jsonImportPath }) =>
         serializeSchedulerMetaTS(
-          scheduledTasks.meta,
+          fullMeta,
           jsonImportPath,
           supportsImportAttributes
         ),

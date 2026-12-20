@@ -27,7 +27,10 @@ import type { KeyPairDefinitions } from '@pikku/core/keypair'
 import type { CacheDefinitions } from '@pikku/core/cache'
 import type { CredentialDefinitions } from '@pikku/core/credential'
 import type { ScopeDefinitions } from '@pikku/core/scope'
-import type { SystemRoleDefinitions } from '@pikku/core/role'
+import type {
+  SystemRoleDefinitions,
+  ServiceAccountDefinition,
+} from '@pikku/core/role'
 import type { FeatureFlagDefinitions } from '@pikku/core/flag'
 import type { VirtualUserDefinitions } from '@pikku/core/virtual-user'
 import type { VariableDefinitions } from '@pikku/core/variable'
@@ -1108,6 +1111,7 @@ export interface InspectorState {
     /** Ids from `declareScopes([...])`, merged into `definitions` once addon scopes are loaded. */
     declared?: Map<string, string>
   }
+  serviceAccounts?: ServiceAccountDefinition[]
   systemRoles: {
     definitions: SystemRoleDefinitions
     files: Set<string>

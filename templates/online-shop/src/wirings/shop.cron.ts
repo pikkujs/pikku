@@ -19,6 +19,7 @@ wireScheduler({
   name: 'dailySalesReport',
   schedule: '0 6 * * *', // 06:00 UTC every day
   func: dailySalesReport,
+  serviceAccount: 'finance-automation',
   middleware: [timingMiddleware],
 })
 // @snippet end cronMiddleware

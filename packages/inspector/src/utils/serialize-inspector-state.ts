@@ -246,6 +246,7 @@ export interface SerializableInspectorState {
     files: string[]
     declared?: Array<[string, string]>
   }
+  serviceAccounts?: InspectorState['serviceAccounts']
   systemRoles: {
     definitions: InspectorState['systemRoles']['definitions']
     files: string[]
@@ -513,6 +514,9 @@ export function serializeInspectorState(
         ? Array.from(state.scopes.declared.entries())
         : undefined,
     },
+    ...(state.serviceAccounts?.length
+      ? { serviceAccounts: state.serviceAccounts }
+      : {}),
     systemRoles: {
       definitions: state.systemRoles.definitions,
       files: Array.from(state.systemRoles.files),
@@ -757,6 +761,9 @@ export function deserializeInspectorState(
         ? new Map(data.scopes.declared)
         : undefined,
     },
+    ...(data.serviceAccounts?.length
+      ? { serviceAccounts: data.serviceAccounts }
+      : {}),
     systemRoles: {
       definitions: data.systemRoles?.definitions || [],
       files: new Set(data.systemRoles?.files || []),

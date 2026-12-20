@@ -158,6 +158,8 @@ export interface CoreUserSession {
   orgId?: string
   /** True when the session belongs to a synthetic scenario virtual user — lets audits/analytics address synthetic traffic */
   virtualUser?: boolean
+  /** Logical name of the service account executing this request. */
+  serviceAccount?: string
   /**
    * Scopes granted to this session, checked against a function's `scopes`.
    * Populated by whoever builds the session — core reads them, never fetches.
@@ -193,6 +195,8 @@ export interface AuthInstance {
   handler: (request: Request) => Promise<Response>
   api: Record<string, any>
   $context?: Promise<any>
+  /** Resolve an active, provisioned automation identity in this deployment. */
+  resolveServiceAccount?: (name: string) => Promise<string>
 }
 
 /**

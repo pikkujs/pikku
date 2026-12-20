@@ -23,6 +23,13 @@ export const pikkuSchedulerTypes = pikkuSessionlessFunc<void, void>({
       middlewareTypesImportPath,
       {
         addon: !!config.addon,
+        rolesImport:
+          config.rolesFile &&
+          getFileImportRelativePath(
+            schedulersTypesFile,
+            config.rolesFile,
+            packageMappings
+          ),
       }
     )
     await writeFileInDir(logger, schedulersTypesFile, content)

@@ -59,11 +59,51 @@ func (s *Context) extractRoleScopes(obj *ast.Node, roleName string) (state.Strin
 		"Scopes are extracted by AST, so a computed value cannot be checked against the declared set."), true
 }
 
+func (s *Context) addServiceAccounts(node *ast.Node) {
+	args := node.Arguments()
+	if len(args) != 1 || !ast.IsObjectLiteralExpression(tsutil.UnwrapAs(args[0])) {
+		s.Log.Critical(diag.InvalidValue, "defineServiceAccount requires one object literal.")
+		return
+	}
+	for _, prop := range tsutil.UnwrapAs(args[0]).Properties() {
+		if !ast.IsPropertyAssignment(prop) {
+			s.Log.Critical(diag.InvalidValue, "Service accounts require literal names and roles.")
+			continue
+		}
+		name, ok := literalKeyName(prop.Name())
+		if !ok {
+			s.Log.Critical(diag.NonLiteralWireName, "A service account requires a literal name.")
+			continue
+		}
+		body := tsutil.UnwrapAs(prop.Initializer())
+		var roles *ast.Node
+		if ast.IsObjectLiteralExpression(body) {
+			if p := literalNamedProperty(body, "roles"); p != nil {
+				roles = tsutil.UnwrapAs(p.Initializer())
+			}
+		}
+		if roles == nil || !ast.IsArrayLiteralExpression(roles) {
+			s.Log.Critical(diag.InvalidValue, "Service account '"+name+"' requires a literal roles array.")
+			continue
+		}
+		names := s.stringLiteralList(roles, "Service account '"+name+"' requires literal role names.")
+		var o jsObject
+		o.set("name", name)
+		o.set("roles", names)
+		o.set("sourceFile", ast.GetSourceFileOfNode(node).FileName())
+		s.State.ServiceAccounts = append(s.State.ServiceAccounts, o.raw())
+	}
+}
+
 func (s *Context) addSystemRole(node *ast.Node) {
 	if !ast.IsCallExpression(node) {
 		return
 	}
 	expr := node.Expression()
+	if ast.IsIdentifier(expr) && expr.Text() == "defineServiceAccount" {
+		s.addServiceAccounts(node)
+		return
+	}
 	if !ast.IsIdentifier(expr) || expr.Text() != "defineSystemRole" {
 		return
 	}

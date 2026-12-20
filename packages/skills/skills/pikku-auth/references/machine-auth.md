@@ -4,6 +4,7 @@
 
 - [Human path — `pikku login`](#human-path-pikku-login)
 - [Machine path — API keys](#machine-path-api-keys)
+- [Scheduled service accounts](#scheduled-service-accounts)
 - [Gotchas](#gotchas)
 
 Unified authentication for humans **and** machines against a Pikku + better-auth
@@ -190,6 +191,23 @@ session before the channel opens. For this to work the app must register
 specific routes — so it is inherited into the channel upgrade. Browser clients
 cannot set WebSocket headers, so header-auth only covers the Node CLI path; a
 browser channel needs a query-param/subprotocol vector instead.
+
+## Scheduled service accounts
+
+For a scheduler using `serviceAccount`, add `pikkuMachineUser({ serviceAccounts: true })`
+to Better Auth. Generate and migrate the stage database. After syncing system roles,
+apply the reviewed declarations in an administrative deployment step.
+
+```ts
+import { provisionServiceAccounts } from '@pikku/better-auth'
+import { SERVICE_ACCOUNTS } from '#pikku/scopes/pikku-roles.gen.js'
+
+await provisionServiceAccounts(await services.auth(), services.scopeService, SERVICE_ACCOUNTS)
+```
+
+This updates role assignments on the named accounts. Keep provisioning separate
+from scheduler startup and invocation so removing a grant takes effect on the next
+run. The scheduler requires neither a human login nor an API key.
 
 ## Gotchas
 

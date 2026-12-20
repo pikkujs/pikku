@@ -1,27 +1,63 @@
+import { APIError } from 'better-auth/api'
 import type { BetterAuthPlugin } from 'better-auth'
 
 /** The plugin's id. */
 export const MACHINE_USER_PLUGIN_ID = 'pikku-machine-user'
 
 /**
- * Machine users: user rows that are programs, not people (a billing job, an
- * integration). They have no password and no sessions; they get in with API
- * keys they own, and a person owns each of them.
- *
- * The plugin only declares the two columns. Who may create one, and what it may
- * do, is decided by the `admin:users:machine` scope and the roles the machine
- * user is granted — nothing is enforced here.
+ * Machine users represent programs. Existing machine users have a human
+ * owner. Opting into service accounts adds a unique stage-local name and
+ * prevents interactive sign-in for those accounts.
  *
  * - `machineUser` marks the row. Never settable through a public sign-up
  *   (`input: false`).
  * - `machineOwnerId` is the person responsible for it; cleared if that person
  *   is deleted.
  */
-export const pikkuMachineUser = (): BetterAuthPlugin => ({
+export const pikkuMachineUser = (
+  options: { serviceAccounts?: boolean } = {}
+): BetterAuthPlugin => ({
   id: MACHINE_USER_PLUGIN_ID,
+  init(ctx) {
+    if (!options.serviceAccounts) return
+    return {
+      options: {
+        databaseHooks: {
+          session: {
+            create: {
+              async before(session) {
+                const user = await ctx.adapter.findOne<{
+                  serviceAccountName?: string
+                }>({
+                  model: 'user',
+                  where: [{ field: 'id', value: session.userId }],
+                })
+                if (user?.serviceAccountName != null) {
+                  throw new APIError('FORBIDDEN', {
+                    message: 'Service accounts cannot sign in',
+                  })
+                }
+              },
+            },
+          },
+        },
+      },
+    }
+  },
   schema: {
     user: {
       fields: {
+        ...(options.serviceAccounts
+          ? {
+              serviceAccountName: {
+                type: 'string' as const,
+                required: false,
+                input: false,
+                returned: false,
+                unique: true,
+              },
+            }
+          : {}),
         machineUser: {
           type: 'boolean',
           required: false,
