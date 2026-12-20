@@ -3,18 +3,30 @@ import type { ScopeService } from '@pikku/core/services'
 import type { BetterAuthInstance } from './define-auth.js'
 import { BadRequestError, NotFoundError } from '@pikku/core/errors'
 
-const lookup = async (auth: BetterAuthInstance, name: string) => {
+const lookup = async (
+  auth: BetterAuthInstance,
+  account: string | { userId: string }
+) => {
   const ctx = await auth.$context
-  if (!name || !ctx?.tables?.user?.fields?.serviceAccountName) {
+  if (
+    (typeof account === 'string' && !account) ||
+    !ctx?.tables?.user?.fields?.serviceAccountName
+  ) {
     throw new BadRequestError(
       'Enable service accounts on pikkuMachineUser and migrate this stage'
     )
   }
   const user = await ctx.adapter.findOne({
     model: 'user',
-    where: [{ field: 'serviceAccountName', value: name }],
+    where: [
+      typeof account === 'string'
+        ? { field: 'serviceAccountName', value: account }
+        : { field: 'id', value: account.userId },
+    ],
   })
+  const name = typeof account === 'string' ? account : user?.serviceAccountName
   if (
+    name &&
     user &&
     (user.machineUser !== true ||
       user.machineOwnerId != null ||
@@ -57,6 +69,15 @@ export const resolveServiceAccount = async (
   compiledRoles?: readonly string[]
 ) => {
   const { user } = await lookup(auth, name)
+  return activeAccount(user, name, scopeService, compiledRoles)
+}
+
+async function activeAccount(
+  user: Awaited<ReturnType<typeof lookup>>['user'],
+  name: string,
+  scopeService?: ScopeService,
+  compiledRoles?: readonly string[]
+) {
   const policy = declaredPolicy(user?.serviceAccountPolicy)
   if (!user?.id || !policy.roles.length)
     throw new NotFoundError(`Unprovisioned service account '${name}'`)
@@ -78,6 +99,7 @@ export const resolveServiceAccount = async (
   const ceiling = active.flatMap((role) => role.scopes)
   return {
     ...policy,
+    name,
     userId: user.id as string,
     roles: active.map((role) => role.name),
     scopes: intersectScopes(grants, ceiling),
@@ -87,23 +109,22 @@ export const resolveServiceAccount = async (
 export async function credentialAccount(
   auth: BetterAuthInstance,
   scopeService: ScopeService | undefined,
-  userId: string
+  userId: string,
+  compiledRoles?: readonly string[]
 ) {
   const ctx = await auth.$context
   if (!ctx?.tables?.user?.fields?.serviceAccountName) return
-  const user = await ctx.adapter.findOne({
-    model: 'user',
-    where: [{ field: 'id', value: userId }],
-  })
+  const { user } = await lookup(auth, { userId })
   if (!user?.serviceAccountName) return
-  const account = await resolveServiceAccount(
-    auth,
+  const account = await activeAccount(
+    user,
     user.serviceAccountName,
-    scopeService
+    scopeService,
+    compiledRoles
   )
   if (account.userId !== userId || !account.roles.length)
     throw new BadRequestError('Inactive service account')
-  return { ...account, name: user.serviceAccountName as string }
+  return account
 }
 
 /** Apply reviewed bindings to a stage. Never call this when resolving a scheduled run. */

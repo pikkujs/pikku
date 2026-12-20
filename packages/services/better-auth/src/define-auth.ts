@@ -3,7 +3,7 @@ import type { AuthInstance } from '@pikku/core/types'
 import { pikkuState } from '@pikku/core/state'
 import { applyStatelessCookieCacheDefault } from './stateless-cookie-default.js'
 import { MACHINE_USER_PLUGIN_ID } from './machine-user-plugin.js'
-import { resolveServiceAccount } from './service-account.js'
+import { credentialAccount, resolveServiceAccount } from './service-account.js'
 import { applyOAuthProxy } from './oauth-proxy.js'
 
 /**
@@ -76,13 +76,23 @@ export const pikkuBetterAuth = <
       )
     ) {
       Object.defineProperty(instance, 'resolveServiceAccount', {
-        value: (name: string, compiledRoles?: readonly string[]) =>
-          resolveServiceAccount(
-            instance,
-            name,
-            services.scopeService,
-            compiledRoles
-          ),
+        value: (
+          account: string | { userId: string },
+          compiledRoles?: readonly string[]
+        ) =>
+          typeof account === 'string'
+            ? resolveServiceAccount(
+                instance,
+                account,
+                services.scopeService,
+                compiledRoles
+              )
+            : credentialAccount(
+                instance,
+                services.scopeService,
+                account.userId,
+                compiledRoles
+              ),
       })
     }
     return instance

@@ -838,8 +838,13 @@ export class ContextAwareRPCService {
       workflowName = this.mapUsedAddon(workflowName)
     }
     const parentRunId = this.wire.workflowStep?.runId ?? this.wire.graph?.runId
-    if (options?.wire && 'automation' in options.wire)
-      throw new Error('Workflow metadata cannot set a service account')
+    const schedule = this.wire.scheduledTask?.name
+    const session =
+      schedule || parentRunId || this.wire.workflow
+        ? await resolveWireSession(this.wire)
+        : undefined
+    if (options?.wire?.type === 'scheduler' && !schedule)
+      throw new Error('Only a scheduler can start a scheduled workflow')
     const traceparent = options?.wire?.traceparent ?? this.traceparent
     const wire = {
       ...(options?.wire
@@ -852,10 +857,13 @@ export class ContextAwareRPCService {
               ? { pikkuUserId: this.wire.pikkuUserId }
               : {}),
           }),
-      ...(this.wire.automation
+      ...(schedule && session?.serviceAccount
+        ? { type: 'scheduler', id: schedule, pikkuUserId: session.userId }
+        : {}),
+      ...((parentRunId || this.wire.workflow?.runId) && session?.serviceAccount
         ? {
-            automation: this.wire.automation,
-            pikkuUserId: this.wire.pikkuUserId,
+            parentRunId: parentRunId ?? this.wire.workflow?.runId,
+            pikkuUserId: session.userId,
           }
         : {}),
       ...(traceparent ? { traceparent } : {}),
