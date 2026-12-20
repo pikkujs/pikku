@@ -1,12 +1,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import {
-  localConnections,
-  type Application,
-  type ConnectorFetch,
-} from '@pikku/connectors'
+import type { Application } from '../src/access.js'
 import type { AuditEvent } from '@pikku/core/services'
 import {
+  localConnections,
+  type ConnectorFetch,
   bearerTransport,
   researchAction,
   stageAction,

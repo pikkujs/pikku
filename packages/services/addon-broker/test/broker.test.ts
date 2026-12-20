@@ -148,6 +148,28 @@ test('denied, unapproved and out-of-scope calls cannot read credentials or dispa
   assert.equal(reads, 0)
 })
 
+test('research requires explicit expiry and cannot be granted writes, extra scopes or a different project', () => {
+  const { broker, binding } = fixture()
+  for (const change of [
+    { expiresAt: undefined },
+    { expiresAt: Date.now() - 1 },
+    { expiresAt: Infinity },
+    { consumer: { ...research, projectId: 'other' } },
+    { resource: '' },
+  ])
+    assert.throws(() =>
+      broker.grant(makeSource(), binding, { ...approval, ...change })
+    )
+  for (const change of [
+    { effect: 'write' as const, method: 'POST' as const },
+    { scopes: ['admin'] },
+    { credential: 'different' },
+  ])
+    assert.throws(() =>
+      broker.grant(makeSource(), { ...binding, ...change }, approval)
+    )
+})
+
 test('an agent write requires its own stage decision on every call', async () => {
   const { broker, host, sent, binding } = fixture()
   const write: Binding<string> = {

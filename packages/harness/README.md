@@ -210,3 +210,7 @@ workflowService.addRunExtension(
 - Process locks stop a tool or agent left by a killed server. They tell
   processes apart by start time, read from `/proc` or `ps`; where neither
   answers, a lock is dropped and nothing is stopped.
+
+## Research before deployment
+
+A trusted host can supply `research` with an organization ID, project ID and a grant. The engine binds it to the current run ID and passes only `operations` and `execute` to the agent. The host must limit the grant to the approved read operations and resource, enforce expiry on each call and keep credentials outside the workflow. The engine revokes the grant when the run ends, including on failure. An application stage requires its own approval.

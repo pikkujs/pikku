@@ -1,11 +1,11 @@
 import { withTransport } from './transport.js'
 import { randomUUID } from 'node:crypto'
 import {
-  approveConnector,
+  bindOperation,
   type Connection,
   type Consumer,
   type ConnectorGrant,
-} from '@pikku/connectors'
+} from './access.js'
 import type { AuditService } from '@pikku/core/services'
 import { loadConnector, versionOf } from './catalogue.js'
 
@@ -215,46 +215,45 @@ export class AddonBroker {
     const id = packageName + ':' + operation
     const host = this.host
     const read = source.read
-    // A grant resolves a per-call audit recorder only after approval. Delay
-    // the actual credential read until the handler requests the bound route.
-    const grant = approveConnector(
-      {
-        ...source,
-        async read() {
-          return authorize(host, intent, id)
-        },
-      },
-      {
-        credential,
-        operations: {
-          [id]: {
-            effect,
-            scopes,
-            async execute(record) {
-              await record('connector.started')
-              let result: unknown
-              try {
-                result = await invoke(
-                  intent,
-                  { credential, variables, publicFields, send, project },
-                  read,
-                  () => grant.forConsumer(consumer)
-                )
-              } catch {
-                await record('connector.failed', 'failed')
-                throw new Error('Connector operation failed')
-              }
-              await record('connector.completed', 'success')
-              return result
-            },
-          },
-        },
-      },
-      { consumer, resource, expiresAt, operations: [id] }
+    return bindOperation(
+      source,
+      { credential, scopes, effect },
+      consumer,
+      resource,
+      expiresAt,
+      id,
+      async (check) => {
+        const record = await authorize(host, intent, id)
+        check()
+        await record('connector.started')
+        let result: unknown
+        try {
+          result = await invoke(
+            intent,
+            { credential, variables, publicFields, send, project },
+            read,
+            check
+          )
+        } catch {
+          await record('connector.failed', 'failed')
+          throw new Error('Connector operation failed')
+        }
+        await record('connector.completed', 'success')
+        return result
+      }
     )
-    return grant
   }
 }
+export { localConnections } from './local.js'
+export { OAuthConnections, type ConnectionLock } from './connections.js'
+export {
+  oauthClients,
+  browserCookie,
+  requestScope,
+  type ConnectorFetch,
+  type OAuthClient,
+} from './oauth.js'
+export { resourceId, type ResearchReader } from './research.js'
 export {
   researchAction,
   stageAction,

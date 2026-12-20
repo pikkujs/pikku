@@ -1,6 +1,5 @@
-import { BadGatewayError, BadRequestError } from '@pikku/core/errors'
-import { approveConnector, type Connection } from './access.js'
-import type { OAuthClient, ConnectorFetch } from './oauth.js'
+import { BadRequestError } from '@pikku/core/errors'
+import type { OAuthClient } from './oauth.js'
 
 export function readerInfo(client: OAuthClient) {
   if (!client.research) return []
@@ -86,68 +85,4 @@ export function projectFields(doc: unknown, fields: string[][], token: string) {
   }
   if (!lines.length) throw new Error()
   return [...new Set(lines)].slice(0, 40)
-}
-
-export async function readResource(
-  client: OAuthClient,
-  source: Connection<string>,
-  runId: string,
-  link: string,
-  send: ConnectorFetch
-) {
-  const definition = client.research
-  if (
-    !definition ||
-    Boolean(definition.links.length) !== definition.url.includes('{id}')
-  )
-    throw new BadRequestError('This source is unavailable.')
-  const resource = resourceId(definition.links, link)
-  const grant = approveConnector(
-    source,
-    {
-      credential: client.credential.name,
-      operations: {
-        inspect: {
-          effect: 'read',
-          scopes: client.scopes,
-          async execute(token, id) {
-            const response = await send(definition.url.replaceAll('{id}', id), {
-              method: 'GET',
-              redirect: 'error',
-              signal: AbortSignal.timeout(15000),
-              headers: {
-                authorization: 'Bearer ' + token,
-                accept: 'application/json',
-              },
-            })
-            return selected(response, definition.fields, token)
-          },
-        },
-      },
-    },
-    {
-      consumer: {
-        purpose: 'research',
-        runId,
-        projectId: source.projectId,
-        organizationId: source.organizationId,
-      },
-      operations: ['inspect'],
-      resource,
-      expiresAt: Date.now() + 60000,
-    }
-  )
-  try {
-    const tools = grant.forConsumer({
-      purpose: 'research',
-      runId,
-      projectId: source.projectId,
-      organizationId: source.organizationId,
-    })
-    return (await tools.execute('inspect')) as string[]
-  } catch {
-    throw new BadGatewayError('Could not read the selected resource.')
-  } finally {
-    grant.revoke()
-  }
 }

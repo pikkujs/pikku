@@ -15,7 +15,6 @@
   "scripts": {
     "build": "tsc -b && node scripts/bundle.mjs",
     "test": "bun run build && bun test ./test",
-    "bench": "bun run build && node --expose-gc scripts/bench.mjs",
     "verify:compatibility": "bun run build && node --permission --allow-fs-read='*' scripts/compatibility.mjs"
   },
   "exports": {
@@ -27,7 +26,6 @@
     "!dist/**/*.tsbuildinfo"
   ],
   "peerDependencies": {
-    "@pikku/connectors": "^0.1.0",
     "@pikku/core": "^0.12.170",
     "zod": "^4"
   },
@@ -219,7 +217,6 @@
     "@pikku/addon-zendesk": "0.1.1",
     "@pikku/addon-zoom": "0.1.1",
     "@pikku/addon-zulip": "0.0.8",
-    "@pikku/connectors": "workspace:*",
     "@pikku/core": "workspace:*",
     "@types/node": "^26.6.12",
     "esbuild": "^0.28.2",

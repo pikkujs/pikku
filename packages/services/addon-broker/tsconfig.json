@@ -18,9 +18,6 @@
   "references": [
     {
       "path": "../../core/tsconfig.json"
-    },
-    {
-      "path": "../connectors/tsconfig.json"
     }
   ]
 }
