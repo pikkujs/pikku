@@ -994,14 +994,8 @@ export async function runProjectChecks(
     const appsDir = join(root, 'apps')
     if (existsSync(appsDir)) {
       try {
-        const appFiles = (await readdir(appsDir, { recursive: true })).filter(
-          (f) =>
-            typeof f === 'string' &&
-            (f.endsWith('.ts') || f.endsWith('.tsx')) &&
-            !f.includes('node_modules')
-        ) as string[]
-        for (const rel of appFiles) {
-          const text = await readTextSafe(join(appsDir, rel))
+        for (const file of await walkSourceFiles(appsDir)) {
+          const text = await readTextSafe(file)
           if (!text || !/\bcreateAuthClient\s*\(/.test(text)) continue
           const baseURL = text.match(
             /createAuthClient\s*\([^)]*baseURL\s*:\s*([^,)\n]+)/
@@ -1016,7 +1010,7 @@ export async function runProjectChecks(
             w(
               'better-auth-client-baseurl-missing-auth',
               `createAuthClient baseURL is ${baseURL.trim()} — it omits the /auth segment, so the client calls /api/sign-in/email instead of /api/auth/sign-in/email and auth 404s`,
-              join(appsDir, rel),
+              file,
               'Append the auth basePath: baseURL: `${apiUrl()}/auth` (resolving to /api/auth)'
             )
           }
