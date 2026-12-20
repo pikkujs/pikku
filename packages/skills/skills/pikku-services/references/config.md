@@ -230,7 +230,9 @@ const apiKey = services.variables.get('API_KEY')
     "enforceSupervisor": "error",
     "enforceCliCommands": "error",
     "strict": false,
-    "customServerBootstrap": "warn"
+    "customServerBootstrap": "warn",
+    "coreImport": "error",
+    "timers": "error"
   }
 }
 ```
@@ -255,6 +257,8 @@ Whatever the `lint` keys say, `pikku validate` always requires these oxlint rule
 Two `overrides` entries ship with it: `no-await-in-loop` is off in `**/*.workflow.ts`, because `for...of` with `workflow.do` is the workflow DSL's durable sequential fanout; and `typescript/no-floating-promises` is off in `**/*.assert.ts`, `**/*.verify.ts`, `*.test.*` and `*.spec.*`, where `describe` / `test` / `it` return promises nobody awaits (the one override of a required rule that validate accepts, and only with `strict`). Elsewhere `no-await-in-loop` stays a warning: run independent work with `mapConcurrent(items, fn, { concurrency })` from `@pikku/core/utils`, or keep the sequence and say why with `// oxlint-disable-next-line no-await-in-loop -- reason`. A `pikkuWorkflowFunc` in a `*.functions.ts` file is not covered by the glob and takes the inline comment. Never use `mapConcurrent` inside a `pikkuWorkflowFunc` body: steps must go through `workflow.do`, so use `for...of` or `Promise.all(items.map(...))` with `workflow.do` there.
 
 `customServerBootstrap` is the one evaluated by `pikku validate` rather than codegen: it warns when the root `start`/`dev` script boots a server without `pikku dev` / `pikku serve` and no runtime adapter is installed. Set it to `"off"` to keep a hand-rolled entrypoint, or `"error"` to enforce the hooks.
+
+`timers` is evaluated by `pikku validate` too (PKU731, `error` by default): it reports `setTimeout` and `setInterval` calls (also `globalThis.` and `window.` forms) and `node:timers` / `timers/promises` imports in app source, because a Worker stops after the event that woke it and the timer never fires. Tests, `.tsx`, declared frontends, `start.ts`, `server.ts`, `bin/` and `scripts/` are not checked. Use a queue or `workflow.sleep` for a delay and a scheduled task for an interval; a short delay awaited inside one request can keep a `// pikku-allow-timer: <reason>` comment. Set `"timers": "off"` (or `"warn"`) for a Node-only app.
 
 ## Complete Example
 

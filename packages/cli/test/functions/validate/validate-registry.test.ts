@@ -62,6 +62,7 @@ describe('validation planning', () => {
         'addon-package:.',
         'core-import:.',
         'pikku-barrel:.',
+        'worker-timers:.',
         'workspace-exports:.',
       ])
     } finally {
@@ -84,6 +85,7 @@ describe('validation planning', () => {
         'project-checks:.',
         'project-layout:.',
         'scaffold-duplicates:.',
+        'worker-timers:.',
         'workspace-exports:.',
       ])
     } finally {
@@ -139,6 +141,9 @@ describe('validation planning', () => {
         'project-checks:.',
         'project-layout:.',
         'scaffold-duplicates:.',
+        'worker-timers:.',
+        'worker-timers:p/one',
+        'worker-timers:p/two',
         'workspace-exports:.',
       ])
     } finally {
@@ -158,6 +163,7 @@ describe('validation planning', () => {
       assert.deepStrictEqual(planned(await planValidation(tmp)), [
         'core-import:.',
         'pikku-barrel:.',
+        'worker-timers:.',
         'workspace-exports:.',
       ])
     } finally {

@@ -182,6 +182,9 @@ export enum ErrorCode {
   // Service factory errors
   CORE_SERVICE_NOT_FROM_PLATFORM = 'PKU726',
 
+  // Worker compatibility errors
+  WORKER_UNFRIENDLY_TIMER = 'PKU731',
+
   // Data classification errors
   PII_IN_OUTPUT = 'PKU910',
 

@@ -105,7 +105,12 @@ const scenarioAlias = async (dir: string): Promise<string> => {
     : '#pikku/scenarios'
 }
 
-type PikkuConfigFile = { lint?: unknown; addon?: unknown; main?: unknown }
+export type PikkuConfigFile = {
+  lint?: unknown
+  addon?: unknown
+  main?: unknown
+  frontends?: unknown
+}
 
 /**
  * Where the check's `lint` settings live. A main package's own config may hold
@@ -113,7 +118,7 @@ type PikkuConfigFile = { lint?: unknown; addon?: unknown; main?: unknown }
  * a main package the project root's config is read, the same file every other
  * project-wide setting comes from. Addons and standalone projects keep their own.
  */
-const lintConfigFor = async (
+export const lintConfigFor = async (
   dir: string,
   own: PikkuConfigFile | null
 ): Promise<{ config: PikkuConfigFile | null; file: string }> => {

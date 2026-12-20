@@ -10,6 +10,7 @@ import {
   runAddonPackageChecks,
 } from './addon-package-checks.js'
 import { runCoreImportChecks } from './core-import-checks.js'
+import { runTimerChecks } from './timer-checks.js'
 import { declaredBlockPackages, runBlockChecks } from './block-checks.js'
 import { isShadcnApp, runComponentChecks } from './component-checks.js'
 import { hasInlangProject, runI18nChecks } from './i18n-checks.js'
@@ -326,6 +327,14 @@ export const CHECKS: ValidateCheck[] = [
     // application's are.
     applies: async ({ dir }) => existsSync(join(dir, 'pikku.config.json')),
     run: async ({ dir }) => runCoreImportChecks(dir),
+  },
+  {
+    id: 'worker-timers',
+    subject: 'timers in code a Worker runs',
+    // Every Pikku project, addon included: an addon's functions are bundled
+    // into the same Workers as the app's.
+    applies: async ({ dir }) => existsSync(join(dir, 'pikku.config.json')),
+    run: async ({ dir }) => runTimerChecks(dir),
   },
   {
     id: 'i18n',

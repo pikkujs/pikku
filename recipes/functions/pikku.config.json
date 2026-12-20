@@ -5,6 +5,7 @@
     "supportsImportAttributes": true
   },
   "forceRequiredServices": ["todoStore"],
+  "lint": { "timers": "off" },
   "backends": {
     "app": {
       "filter": {}
