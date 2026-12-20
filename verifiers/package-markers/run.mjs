@@ -2,6 +2,8 @@
  * A root project whose workspace holds an addon and a main package, found by their markers.
  *
  *   1. pikku all at the root runs pikku all in the addon, then in the main package
+ *   1c. nothing that pass wrote counts as a change to a watcher of the whole project
+ *       (the addon's packed SDK tarball among it), or every run would wake the next
  *   1b. pikku all from the main package, given the root config by a relative path
  *       (`-c ../../pikku.config.json`), reads that same file in every pass it starts:
  *       it succeeds and writes no .pikku above the project
@@ -21,6 +23,9 @@ import { fileURLToPath } from 'node:url'
 const here = dirname(fileURLToPath(import.meta.url))
 const repoRoot = resolve(here, '../..')
 const PIKKU = join(repoRoot, 'packages/cli/dist/bin/pikku.js')
+const { findChangesSince } = await import(
+  join(repoRoot, 'packages/cli/dist/src/utils/watch-status.js')
+)
 const TSX = join(repoRoot, 'node_modules/.bin/tsx')
 const fail = (message) => {
   console.error(`✗ ${message}`)
@@ -30,12 +35,24 @@ const fail = (message) => {
 for (const dir of ['.', 'packages/tools', 'packages/app']) {
   rmSync(join(here, dir, '.pikku'), { recursive: true, force: true })
 }
+const codegenStartedAt = Date.now()
 const run = spawnSync('node', [PIKKU, 'all'], { cwd: here, encoding: 'utf8' })
 if (run.status !== 0) {
   console.error(run.stdout + run.stderr)
   fail('pikku all failed at the root')
 }
 console.log('✓ pikku all ran at the root')
+
+const counted = findChangesSince(
+  { codegenDirs: [here], typecheckDirs: [] },
+  codegenStartedAt
+).map(({ path }) => path.slice(here.length + 1))
+if (counted.length) {
+  fail(
+    `pikku all wrote files a watcher counts as source changes, so each run would start the next: ${counted.join(', ')}`
+  )
+}
+console.log('✓ nothing pikku all wrote counts as a change to the watcher')
 
 for (const pkg of ['tools', 'app']) {
   if (!existsSync(join(here, 'packages', pkg, '.pikku'))) {
