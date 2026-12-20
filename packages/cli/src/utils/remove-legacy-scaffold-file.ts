@@ -26,6 +26,7 @@ const scaffoldFiles = (config: PikkuCLIConfig): (string | undefined)[] => {
     config.corsOriginsFile,
     config.featureFlagsFile,
     config.otlpRunsFile,
+    config.incidentsFile,
     config.meshRpcWorkersFile,
     config.meshRpcSchemasFile,
     config.remoteJobsFile,
@@ -156,6 +157,9 @@ export const removeDisabledOriginScaffolds = async (config: PikkuCLIConfig) => {
       ? join(config.resolvedScaffoldDir, 'attention')
       : undefined
   const stale = [
+    !config.scaffold?.incidents && config.resolvedScaffoldDir
+      ? join(config.resolvedScaffoldDir, 'incidents', 'incidents.gen.ts')
+      : undefined,
     attentionDir && join(attentionDir, 'attention.gen.ts'),
     attentionDir && join(attentionDir, 'attention.schemas.gen.ts'),
     lockOn ? undefined : config.analyticsOriginFile,

@@ -29,6 +29,7 @@ const SCAFFOLD = obj({
   featureFlags: 'any',
   attention: 'any',
   otlpRuns: 'any',
+  incidents: 'any',
   admin: 'any',
   scenarios: 'any',
   virtualUser: 'any',

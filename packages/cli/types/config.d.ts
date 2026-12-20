@@ -143,6 +143,7 @@ export interface PikkuCLICoreOutputFiles {
   // when scaffold.otlpRuns is enabled).
   // Optional: left undefined when the feature is off, so consumers must guard.
   otlpRunsFile?: string
+  incidentsFile?: string
   publicAgentFile: string
   publicAgentSchemasFile?: string
   // The admin addon wiring and the workflow-run stream route (derived from
@@ -996,6 +997,7 @@ export type PikkuCLIInput = {
      * `@pikku/cli/otlp-runs`, so a deployed bundle should leave it off.
      */
     otlpRuns?: PikkuScaffoldFeature
+    incidents?: PikkuScaffoldFeature<{ mcp?: boolean }>
     /**
      * Wire `@pikku/addon-admin` and the `/workflow-run/:runId/stream` route onto
      * `admin:streamWorkflowRun`. The addon's functions are ordinary scoped RPCs,

@@ -48,3 +48,35 @@ test('inspection follows an alias and records the defining export and literal po
     rapidFailures: exportedPolicy,
   })
 })
+
+import type { ScopeId } from '../.pikku/scopes/pikku-scopes.gen.js'
+import type { SystemRoleName } from '../.pikku/scopes/pikku-roles.gen.js'
+
+test('scaffold emits scoped RPCs and explicit read-only MCP tools', async () => {
+  const functions = JSON.parse(
+    await readFile(
+      new URL(
+        '../.pikku/function/pikku-functions-meta-verbose.gen.json',
+        import.meta.url
+      ),
+      'utf8'
+    )
+  )
+  const roles = JSON.parse(
+    await readFile(
+      new URL('../.pikku/scopes/pikku-roles-meta.gen.json', import.meta.url),
+      'utf8'
+    )
+  )
+  const scope: ScopeId = 'pikku:incidents:read'
+  const role: SystemRoleName = 'pikkuIncidentViewer'
+  assert.deepEqual(functions.getIncident.scopes, [scope])
+  assert.equal(functions.getIncident.permissions[0].name, 'canGetIncident')
+  assert.deepEqual(roles[role].scopes, ['pikku:issues:read', scope])
+  assert.equal(functions.getIncident.mcp, true)
+  assert.equal(functions.resolveIncident.mcp, undefined)
+  assert.equal(functions.pikkuDispatchIncident.expose, undefined)
+  assert.deepEqual(functions.resolveIncident.scopes, [
+    'pikku:incidents:respond',
+  ])
+})

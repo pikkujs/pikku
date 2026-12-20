@@ -967,6 +967,7 @@ const _getPikkuCLIConfig = async (
       featureFlags: 'featureFlagsFile',
       attention: 'attentionFunctionsFile',
       otlpRuns: 'otlpRunsFile',
+      incidents: 'incidentsFile',
       agent: 'publicAgentFile',
       admin: 'adminFunctionsFile',
       scenarios: 'scenariosFunctionsFile',
@@ -1099,6 +1100,13 @@ const _getPikkuCLIConfig = async (
         resolvedScaffoldDir,
         'feature-flags',
         'feature-flags.gen.ts'
+      )
+    }
+    if (result.scaffold?.incidents && !result.incidentsFile) {
+      result.incidentsFile = join(
+        resolvedScaffoldDir,
+        'incidents',
+        'incidents.gen.ts'
       )
     }
     if (result.scaffold?.otlpRuns && !result.otlpRunsFile) {
