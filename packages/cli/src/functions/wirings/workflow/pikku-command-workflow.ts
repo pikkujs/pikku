@@ -284,6 +284,7 @@ export const pikkuWorkflow = pikkuSessionlessFunc<
           scenarioNames,
           workflows.featureFiles,
           functionState.meta,
+          // oxlint-disable-next-line node/no-process-env -- read at a spot with no VariablesService in reach; follow-up to thread one through
           process.env.PIKKU_FULL_SCENARIO_BARREL === '1'
         ),
         bootstrap,

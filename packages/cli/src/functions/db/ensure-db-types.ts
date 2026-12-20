@@ -30,8 +30,10 @@ export async function ensureDbTypes(
     (typeof dbConfig === 'object'
       ? (dbConfig as { mysqlUrl?: string }).mysqlUrl
       : undefined) ??
+    // oxlint-disable-next-line node/no-process-env -- read at a spot with no VariablesService in reach; follow-up to thread one through
     (/^mysql:\/\//.test(process.env.DATABASE_URL ?? '')
-      ? process.env.DATABASE_URL
+      ? // oxlint-disable-next-line node/no-process-env -- read at a spot with no VariablesService in reach; follow-up to thread one through
+        process.env.DATABASE_URL
       : undefined)
   const mysqlOnly =
     existsSync(join(rootDir, 'db', 'mysql')) &&

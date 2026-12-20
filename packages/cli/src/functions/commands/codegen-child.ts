@@ -123,6 +123,7 @@ export const runCodegenChild = (
     const child = spawn(cli.command, args, {
       stdio: ['ignore', options.inheritStdout ? 'inherit' : 'ignore', 'pipe'],
       env: {
+        // oxlint-disable-next-line node/no-process-env -- the process environment is handed on as-is (child process or injectable env default)
         ...process.env,
         PIKKU_NO_LOGO: '1',
         ...(options.diagnosticsFile

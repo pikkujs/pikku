@@ -92,6 +92,7 @@ export const serve = pikkuSessionlessFunc<
     // The tracer is always real and writes to the otlpSinks registry; an
     // endpoint only adds the HTTP exporter as one sink, and PIKKU_TELEMETRY=0 is
     // the inert case. A non-loopback endpoint throws here, at boot.
+    // oxlint-disable-next-line node/no-process-env -- read at a spot with no VariablesService in reach; follow-up to thread one through
     const telemetry = createRuntimeTelemetry(process.env, {
       logger: new ConsoleLogger(),
       serviceName: basename(config.rootDir),
@@ -255,6 +256,7 @@ export const serve = pikkuSessionlessFunc<
       paths: hostModulePaths,
     } = await loadPlatformServicesOption(platformServices, baseLocalServices, {
       rootDir: config.rootDir,
+      // oxlint-disable-next-line node/no-process-env -- the process environment is handed on as-is (child process or injectable env default)
       env: process.env,
       requiredServices: [
         ...new Set([

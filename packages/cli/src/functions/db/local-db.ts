@@ -920,6 +920,7 @@ export async function migrateAndCodegen(
  * through the CLI. It stays because the export is reachable without it.
  */
 export async function devSeed(resolved: ResolvedDb): Promise<DevSeedResult> {
+  // oxlint-disable-next-line node/no-process-env -- read at a spot with no VariablesService in reach; follow-up to thread one through
   if (process.env.NODE_ENV === 'production') {
     throw new Error(
       `pikku dev seed refused: NODE_ENV=production. Seed data is test data — it only runs in dev.`
@@ -1030,6 +1031,7 @@ export async function seedFromFolder(
   }
 ): Promise<SeedFromResult> {
   const { content } = options
+  // oxlint-disable-next-line node/no-process-env -- read at a spot with no VariablesService in reach; follow-up to thread one through
   if (process.env.NODE_ENV === 'production') {
     throw new Error(
       `pikku db seed refused: NODE_ENV=production. Seed data only runs in dev.`
@@ -1222,6 +1224,7 @@ export async function reset(
   resolved: ResolvedDb,
   rootDir: string
 ): Promise<void> {
+  // oxlint-disable-next-line node/no-process-env -- read at a spot with no VariablesService in reach; follow-up to thread one through
   if (process.env.NODE_ENV === 'production') {
     throw new Error(
       `pikku db reset refused: NODE_ENV=production. This command only runs in dev.`

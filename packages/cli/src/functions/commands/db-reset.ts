@@ -14,8 +14,11 @@ import { repairStubScenarioBarrel } from '../../utils/stale-leaves.js'
  */
 export const dbReset = pikkuSessionlessFunc<{ noSeed?: boolean }, void>({
   remote: true,
-  func: async ({ logger, config, getInspectorState }, { noSeed }) => {
-    if (process.env.NODE_ENV === 'production') {
+  func: async (
+    { logger, config, getInspectorState, variables },
+    { noSeed }
+  ) => {
+    if (String(variables.get('NODE_ENV')) === 'production') {
       logger.error(
         'pikku db reset refused: NODE_ENV=production. This command only runs in dev.'
       )

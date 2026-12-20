@@ -98,6 +98,7 @@ export const declaredGeneratedSecrets = (
 export const ensureDevSecrets = (
   envPath: string,
   secrets: readonly GeneratedSecret[],
+  // oxlint-disable-next-line node/no-process-env -- the process environment is handed on as-is (child process or injectable env default)
   env: Env = process.env
 ): string[] => {
   if (secrets.length === 0) return []

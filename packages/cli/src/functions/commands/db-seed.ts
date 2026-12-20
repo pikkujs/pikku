@@ -1,4 +1,4 @@
-import { LocalSecretService, LocalVariablesService } from '@pikku/core/services'
+import { LocalSecretService } from '@pikku/core/services'
 import { resolve } from 'node:path'
 import { pikkuSessionlessFunc } from '#pikku/function'
 import {
@@ -29,8 +29,8 @@ export const dbSeed = pikkuSessionlessFunc<
   void
 >({
   remote: true,
-  func: async ({ logger, config }, { from, tables }) => {
-    if (process.env.NODE_ENV === 'production') {
+  func: async ({ logger, config, variables }, { from, tables }) => {
+    if (String(variables.get('NODE_ENV')) === 'production') {
       logger.error(
         'pikku db seed refused: NODE_ENV=production. This command only runs in dev.'
       )
@@ -84,7 +84,7 @@ export const dbSeed = pikkuSessionlessFunc<
           server: '',
         },
         logger,
-        new LocalSecretService(new LocalVariablesService(process.env))
+        new LocalSecretService(variables)
       )
       const out = await seedFromFolder(
         resolved,

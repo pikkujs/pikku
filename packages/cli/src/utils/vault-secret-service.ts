@@ -20,6 +20,7 @@ export interface VaultSecretServiceOptions {
 }
 
 export const vaultConnectionFromEnv = (
+  // oxlint-disable-next-line node/no-process-env -- the process environment is handed on as-is (child process or injectable env default)
   env: NodeJS.ProcessEnv = process.env
 ): VaultConnection | undefined => {
   const file = env[VAULT_CONNECTION_FILE_ENV]

@@ -30,6 +30,7 @@ const I18N_DIR = 'i18n'
  * checks like any other run.
  */
 export const isBackendPass = (config: { backend?: string }) =>
+  // oxlint-disable-next-line node/no-process-env -- read at a spot with no VariablesService in reach; follow-up to thread one through
   Boolean(config.backend) && process.env.PIKKU_DEPLOY_CODEGEN === '1'
 
 /** The short hash of an English text that `i18n/<locale>.lock.json` records a translation was made from. */

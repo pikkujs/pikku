@@ -21,8 +21,10 @@ export const enableDevVirtualUserSignIn = (
   logger: Logger,
   runtimeDir: string
 ): void => {
+  // oxlint-disable-next-line node/no-process-env -- sets the process-wide env that child processes and later code read
   process.env[DEV_VIRTUAL_USER_SIGN_IN_ENV] = 'true'
   const { verifyKey } = loadOrCreateDevKeyPair(runtimeDir)
+  // oxlint-disable-next-line node/no-process-env -- sets the process-wide env that child processes and later code read
   process.env[VIRTUAL_USER_VERIFY_KEY_VARIABLE] = verifyKey
   logger.info(
     'Virtual user sign-in enabled for this dev server. Its signing key is kept under the runtime dir and never leaves this machine.'
@@ -41,15 +43,18 @@ export const setDevVirtualUserApiUrl = (
   const prefix = configuredApiUrl
     ? new URL(configuredApiUrl).pathname.replace(/\/+$/, '')
     : ''
+  // oxlint-disable-next-line node/no-process-env -- read at a spot with no VariablesService in reach; follow-up to thread one through
   process.env[VIRTUAL_USER_VARIABLES.apiUrl] ??= `${origin}${prefix}`
 }
 
 export const disableDevVirtualUserSignIn = (logger: Logger): void => {
+  // oxlint-disable-next-line node/no-process-env -- read at a spot with no VariablesService in reach; follow-up to thread one through
   if (process.env[DEV_VIRTUAL_USER_SIGN_IN_ENV] !== undefined) {
     logger.warn(
       `${DEV_VIRTUAL_USER_SIGN_IN_ENV} was set in this environment and has been cleared — \`pikku serve\` never enables virtual user sign-in. Set ${VIRTUAL_USER_SIGN_IN_OPT_IN_ENV} if this stage is meant to run scenarios.`
     )
   }
+  // oxlint-disable-next-line node/no-process-env -- sets the process-wide env that child processes and later code read
   delete process.env[DEV_VIRTUAL_USER_SIGN_IN_ENV]
 }
 
@@ -58,5 +63,6 @@ export const disableDevVirtualUserSignIn = (logger: Logger): void => {
  * later and fills whatever is absent.
  */
 export const closeDevVirtualUserSignIn = (): void => {
+  // oxlint-disable-next-line node/no-process-env -- sets the process-wide env that child processes and later code read
   process.env[DEV_VIRTUAL_USER_SIGN_IN_ENV] = 'false'
 }
