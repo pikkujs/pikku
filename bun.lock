@@ -395,7 +395,7 @@
     },
     "packages/cli": {
       "name": "@pikku/cli",
-      "version": "0.12.228",
+      "version": "0.12.229",
       "bin": {
         "pikku": "dist/bin/pikku.js",
       },
