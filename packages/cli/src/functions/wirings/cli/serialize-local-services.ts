@@ -292,7 +292,7 @@ const inMemoryBody = (
   const triggerSourceStore = new InMemoryTriggerSourceStore()
 
   return {
-    emailService: new LocalEmailService(),
+    messaging: { email: new LocalEmailService() },
 ${localCLI ? cliOnlyServices : ''}    queueService,
     webhookService: new QueueWebhookService(queueService),
     incomingWebhookService: new IncomingWebhookService(queueService),
@@ -496,7 +496,7 @@ ${
 }
 
   return {
-    emailService: new LocalEmailService(),
+    messaging: { email: new LocalEmailService() },
 ${localCLI ? cliOnlyServices : ''}    queueService,
     webhookService,
     incomingWebhookService,

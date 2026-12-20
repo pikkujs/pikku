@@ -288,8 +288,8 @@ for (const [what, template] of [
     file,
     `import type { SingletonServices } from '../types/application-types.d.js'
 
-export const send = async ({ emailService }: SingletonServices) => {
-  await emailService.send({ to: 'a@example.invalid', template: ${template} })
+export const send = async ({ messaging }: SingletonServices) => {
+  await messaging.email.send({ to: 'a@example.invalid', template: ${template} })
 }
 `
   )
@@ -337,7 +337,7 @@ const devSends = async ({ reload }) => {
     writeFileSync(
       services,
       servicesOriginal.replace(
-        'delegate: existingServices?.emailService,',
+        'delegate: existingServices?.messaging?.email,',
         'delegate: undefined,'
       )
     )

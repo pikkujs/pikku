@@ -1,0 +1,21 @@
+export { defineMessage, renderText } from './message.js'
+export type {
+  MessageDefinition,
+  MessageContent,
+  MessageOptions,
+  MessageReceipt,
+  MessageSender,
+} from './message.js'
+export { defineMessagingProvider, createEmailProvider } from './provider.js'
+export type {
+  DeliveryContext,
+  MessagingProvider,
+  EmailContent,
+} from './provider.js'
+export { createMessaging } from './registry.js'
+export type {
+  MessagingRegistry,
+  MessageCatalog,
+  RegisteredProvider,
+  EnqueueMessage,
+} from './registry.js'

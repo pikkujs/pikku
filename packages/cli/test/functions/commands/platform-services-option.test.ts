@@ -272,7 +272,7 @@ describe('resolveBuildPlatformServices', () => {
     mkdirSync(host, { recursive: true })
     writeFileSync(
       join(host, 'inbox.ts'),
-      "import type { EmailService } from '@pikku/core/lifecycle'\nexport const createPlatformServices = (): { emailService?: EmailService } => ({})\n"
+      "import type { EmailService } from '@pikku/core/lifecycle'\nexport const createPlatformServices = (): { messaging?: { email: EmailService } } => ({})\n"
     )
     fakeCore(join(host, 'node_modules', '@pikku', 'core'), '0.12.100')
     assert.deepEqual(

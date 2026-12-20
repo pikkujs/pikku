@@ -1,0 +1,133 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { z } from 'zod'
+import { createSecretValue } from '../../src/classification/secret-value.js'
+import { TemplateEmailService } from '../../src/services/template-email-service.js'
+import {
+  createMessaging,
+  createEmailProvider,
+  defineMessage,
+  renderText,
+} from '../../src/messaging/index.js'
+
+type Ref = { name: 'incident'; data: { count: number } }
+const incident = defineMessage({
+  name: 'Incident declared',
+  description: 'An operation failed',
+  schema: z.object({ count: z.number(), error: z.string() }),
+  render: ({ count, error }) => ({
+    title: 'Attention',
+    text: String(count),
+    error,
+    actions: [{ label: 'Details', url: 'https://example.org' }],
+  }),
+})
+const sent: unknown[] = []
+const provider = createEmailProvider(
+  new TemplateEmailService<Ref>({
+    render: ({ data }) => ({
+      subject: 'Incident',
+      html: '<p>Failure</p>',
+      text: String(data.count),
+    }),
+    delegate: {
+      async send(input) {
+        sent.push(input)
+        return { messageId: 'ref' }
+      },
+    },
+  })
+)
+const messaging = createMessaging({
+  messages: { incident },
+  enqueue: async (_, id) => ({ deliveryId: id }),
+}).add('email', provider)
+
+test('native templates retain type safety, managed messages validate and isolate addressing', async () => {
+  if (false) {
+    await messaging.email.send({
+      to: 'x',
+      // @ts-expect-error missing template
+      template: { name: 'bad', data: { count: 1 } },
+    })
+    await messaging.email.send({
+      to: 'x',
+      // @ts-expect-error wrong template field type
+      template: { name: 'incident', data: { count: 'a' } },
+    })
+    // @ts-expect-error missing message field
+    await messaging.send(incident, { count: 3 })
+    const unsafe = {
+      count: 1,
+      error: 'error',
+      additional: createSecretValue('hidden'),
+    }
+    // @ts-expect-error secret in an extra field
+    await messaging.send(incident, unsafe)
+    // @ts-expect-error unknown provider
+    await messaging.sms.send({})
+    messaging.email.register(incident, () => ({
+      // @ts-expect-error invalid renderer template
+      template: { name: 'bad', data: { count: 1 } },
+    }))
+  }
+  const result = await messaging.email.send({
+    to: 'a@b.test',
+    template: { name: 'incident', data: { count: 1 } },
+  })
+  assert.equal(result.messageId, 'ref')
+  const input = { count: 2, error: 'Unavailable' }
+  assert.equal((await messaging.send(incident, input)).deliveryId, 'incident')
+  await assert.rejects(
+    messaging.send(incident, {} as never),
+    /Invalid message data/
+  )
+  await assert.rejects(
+    messaging.send(incident, {
+      ...input,
+      extra: createSecretValue('hidden'),
+    } as never),
+    /Unsafe/
+  )
+  const body = messaging.email.content(incident, input)
+  assert.deepEqual(body, {
+    subject: 'Attention',
+    text: '2\n\nUnavailable\n\nDetails — https://example.org',
+  })
+  const ctx = {
+    connectionId: 'primary',
+    credentialId: 'default',
+    deliveryId: 'test',
+  }
+  await provider.deliver(
+    'ops@example.org',
+    Object.assign(body, { to: 'rogue', cc: 'rogue', bcc: 'rogue' }),
+    ctx
+  )
+  assert.deepEqual(sent[1], {
+    to: 'ops@example.org',
+    subject: 'Attention',
+    text: body.text,
+  })
+  messaging.email.register(incident, ({ count }) => ({
+    template: { name: 'incident', data: { count } },
+  }))
+  await provider.deliver(
+    'ops@example.org',
+    provider.content(incident, input),
+    ctx
+  )
+  assert.equal((sent[2] as { text: string }).text, '2')
+  assert.throws(() =>
+    renderText({
+      text: 'bad',
+      actions: [{ label: 'x', url: 'javascript:foo' }],
+    })
+  )
+  assert.throws(() => messaging.add('send', provider))
+  assert.throws(() => messaging.add('email', provider))
+  await assert.rejects(
+    createMessaging({ messages: { incident } }).send(incident, input),
+    /not configured/
+  )
+})

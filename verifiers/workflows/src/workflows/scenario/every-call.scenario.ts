@@ -37,7 +37,7 @@ export const everyCallScenario = pikkuScenario<
     )
     await scenario.expectService(
       'the email stub recorded the send',
-      'emailService.send',
+      'email.send',
       {
         virtualUser: virtualUsers.ops,
         calledWith: { to: order.customerId },

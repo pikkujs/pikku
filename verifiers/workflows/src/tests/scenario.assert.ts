@@ -432,7 +432,7 @@ describe('a compiled scenario makes the wire calls its graph says', () => {
       if (rpcName === 'pikkuScenarioGetStubCalls') {
         return [
           {
-            service: 'emailService',
+            service: 'email',
             method: 'send',
             args: [{ to: 'customer-1' }],
           },

@@ -191,13 +191,13 @@ export const AUTH_PLUGIN_RECIPES: Record<string, AuthPluginRecipe> = {
   expiresIn: 60 * 60 * 24 * 7,
   storeToken: 'hashed',
   sendMagicLink: async ({ email, url }) => {
-    await emailService.send({
+    await messaging.email.send({
       to: email,
       template: { name: 'magic-link', data: { email, signInUrl: url } },
     })
   },
 })`,
-    services: ['emailService'],
+    services: ['messaging'],
     clientPlugin: {
       from: 'better-auth/client/plugins',
       name: 'magicLinkClient',
@@ -216,7 +216,7 @@ export const AUTH_PLUGIN_RECIPES: Record<string, AuthPluginRecipe> = {
   expiresIn: 5 * 60,
   storeOTP: 'hashed',
   sendVerificationOTP: async ({ email, otp, type }) => {
-    await emailService.send({
+    await messaging.email.send({
       to: email,
       template: {
         name: 'one-time-code',
@@ -225,7 +225,7 @@ export const AUTH_PLUGIN_RECIPES: Record<string, AuthPluginRecipe> = {
     })
   },
 })`,
-    services: ['emailService'],
+    services: ['messaging'],
     clientPlugin: {
       from: 'better-auth/client/plugins',
       name: 'emailOTPClient',
@@ -389,7 +389,7 @@ export const AUTH_PLUGIN_RECIPES: Record<string, AuthPluginRecipe> = {
   otpOptions: {
     period: 3,
     sendOTP: async ({ user, otp }) => {
-      await emailService.send({
+      await messaging.email.send({
         to: user.email,
         template: {
           name: 'one-time-code',
@@ -399,7 +399,7 @@ export const AUTH_PLUGIN_RECIPES: Record<string, AuthPluginRecipe> = {
     },
   },
 })`,
-    services: ['emailService'],
+    services: ['messaging'],
     clientPlugin: {
       from: 'better-auth/client/plugins',
       name: 'twoFactorClient',
@@ -492,7 +492,7 @@ export const AUTH_PLUGIN_RECIPES: Record<string, AuthPluginRecipe> = {
   teams: { enabled: true },
   membershipLimit: organizationMemberLimit({ default: 100 }),
   sendInvitationEmail: async ({ id, email, organization, inviter }) => {
-    await emailService.send({
+    await messaging.email.send({
       to: email,
       template: {
         name: 'invitation',
@@ -505,7 +505,7 @@ export const AUTH_PLUGIN_RECIPES: Record<string, AuthPluginRecipe> = {
     })
   },
 })`,
-    services: ['emailService', 'variables'],
+    services: ['messaging', 'variables'],
     clientPlugin: {
       from: 'better-auth/client/plugins',
       name: 'organizationClient',

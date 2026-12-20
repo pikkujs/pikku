@@ -25,13 +25,13 @@ import { virtualUserList } from '#pikku/scenarios/pikku-virtual-users.gen.js'
  * on one naming convention. To offer Google / GitHub / ... add a `socialProviders`
  * entry (and a button on the login page) — the CLI will wire its secret too.
  */
-// The factory receives the FULL singleton services (emailService, logger, …) —
-// destructure whatever you need, e.g. `{ kysely, secrets, emailService }` to wire
+// The factory receives the FULL singleton services (messaging, logger, …) —
+// destructure whatever you need, e.g. `{ kysely, secrets, messaging }` to wire
 // sendResetPassword/verification emails. It runs lazily after all services exist,
 // so never re-construct a service here or reach for a dynamic import.
 // @snippet start betterAuthConfig
 export const auth = pikkuBetterAuth(
-  async ({ kysely, secrets, variables, emailService }) => {
+  async ({ kysely, secrets, variables, messaging }) => {
     // `.reveal()` at the sink, not earlier: getSecret hands back a nominal
     // SecretValue that no concretely-typed parameter accepts, so every disclosure
     // is one greppable call. Better Auth wants the raw string, and this is where
@@ -69,7 +69,7 @@ export const auth = pikkuBetterAuth(
           user: { email: string }
           url: string
         }) => {
-          await emailService.send({
+          await messaging.email.send({
             to: user.email,
             template: {
               name: 'reset-password',

@@ -330,6 +330,13 @@
     "refreshAttention",
     "refreshDueAttention"
   ],
+  "./messaging": [
+    "createEmailProvider",
+    "createMessaging",
+    "defineMessage",
+    "defineMessagingProvider",
+    "renderText"
+  ],
   "./incidents": [
     "IncidentManager",
     "IncidentSinks",
@@ -337,7 +344,9 @@
     "createIncidentHost",
     "defineIncidentPolicy",
     "defineIssue",
-    "evaluateIncidents"
+    "evaluateIncidents",
+    "readIncidentFailures",
+    "readIncidentRecovery"
   ],
   "./analytics": [
     "AnalyticsSinkRegistry",

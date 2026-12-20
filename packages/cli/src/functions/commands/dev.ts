@@ -627,7 +627,7 @@ export const dev = pikkuSessionlessFunc<
     const localEmailService = () => {
       const email = new LocalEmailService()
       if (devEmails) email.renderTemplate = devEmails as never
-      return test ? spy('emailService', email) : email
+      return test ? spy('email', email) : email
     }
     const baseLocalServices = await createLocalServices(
       userConfig,
@@ -640,7 +640,7 @@ export const dev = pikkuSessionlessFunc<
         ...(telemetry.enabled ? { tracer: telemetry.tracer } : {}),
         ...(vaultSecrets ? { secrets: vaultSecrets } : {}),
         ...(agentRunner ? { agentRunner } : {}),
-        ...(test || devEmails ? { emailService: localEmailService() } : {}),
+        ...(test || devEmails ? { messaging: { email: localEmailService() } } : {}),
         metaService: new LocalMetaService(pikkuDir),
         ...(coverageService ? { coverageService } : {}),
         schedulerService: new InMemorySchedulerService(),

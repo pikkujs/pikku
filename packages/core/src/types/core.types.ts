@@ -263,8 +263,10 @@ export interface CoreSingletonServices<Config extends CoreConfig = CoreConfig> {
   workflowRunService?: WorkflowRunService
   /** Credentials that change at runtime, such as a user's OAuth tokens. */
   credentialService?: CredentialService
-  /** Sends email through a provider. */
-  emailService?: EmailService
+  /** Sends messages. `messaging.email` sends email through a provider. */
+  messaging?: Partial<import('../messaging/message.js').MessageSender> & {
+    email?: EmailService
+  }
   /**
    * Queue-backed outgoing webhook delivery. The queue-only default throws on
    * the delivery-read methods; a store-backed implementation records history.

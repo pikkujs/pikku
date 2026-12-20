@@ -32,7 +32,7 @@ export interface SingletonServices extends CoreSingletonServices<Config> {
   // Per-invocation audit log, ALWAYS returned from createWireServices (see
   // services.ts) so general activity logging is available in every function —
   // `await auditLog.write({ type, source: 'explicit', metadata })`. Declared
-  // REQUIRED (like emailService above) so a plain `auditLog.write(...)` doesn't
+  // REQUIRED (like messaging above) so a plain `auditLog.write(...)` doesn't
   // read as possibly-undefined and force needless `?.`/guards. A function with
   // `audit: true` ADDITIONALLY gets a kysely wrapped to capture every table write.
   auditLog: AuditLog

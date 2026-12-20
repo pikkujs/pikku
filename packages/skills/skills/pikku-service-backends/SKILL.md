@@ -20,7 +20,7 @@ behind the interface. For uploading and reading files through `content`, use
 
 A service under a `CoreSingletonServices` key (`content`, `queueService`,
 `cache`, `workflowService`, `leaseService`, `sessionStore`, `kysely`,
-`emailService`, …) is an interface Pikku calls, and its backend comes from the
+`messaging`, …) is an interface Pikku calls, and its backend comes from the
 **platform layer**: a module exporting `createPlatformServices`, built with
 `pikkuPlatformServices` from `@pikku/core/lifecycle`, that the host passes
 (`--platform-services <module>` to `pikku dev`, `pikku serve`, `pikku deploy

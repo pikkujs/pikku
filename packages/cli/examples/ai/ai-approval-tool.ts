@@ -43,16 +43,16 @@ export const sendInvoiceEmail = pikkuFunc({
   approvalRequired: true,
   approvalDescription: async (_services, input: z.infer<typeof SendInvoiceEmailInput>) =>
     `Email an invoice for $${(input.amountCents / 100).toFixed(2)} to ${input.to}?`,
-  func: async ({ emailService }, input, { session }) => {
+  func: async ({ messaging }, input, { session }) => {
     //~ By the time this BODY runs the user has ALREADY approved — so just do the work.
     //~ Do the real side effect via injected services scoped to session.userId.
     void session
-    await emailService.sendEmail({
+    await messaging.email.send({
       to: input.to,
       subject: 'Your invoice',
       //~ A real template lives in the email scaffold; this is illustrative.
       text: input.note ?? `Amount due: $${(input.amountCents / 100).toFixed(2)}`,
-    } as Parameters<typeof emailService.sendEmail>[0])
+    } as Parameters<typeof messaging.email.send>[0])
     return { sent: true }
   },
 })
