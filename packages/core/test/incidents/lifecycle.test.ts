@@ -49,6 +49,7 @@ test('concurrent reports, delivery replay, isolation and verified recovery', asy
   sinks.add(
     {
       id: 'oncall',
+      idempotent: true,
       write: async (_, id) => {
         ids.push(id)
         if (++calls === 1) throw Error('offline')
@@ -252,4 +253,71 @@ test('unverified or stale watermarks never overwrite a later breach', async () =
   await service.advance(200000, false)
   await service.advance(180000, true)
   assert.equal((await service.inbox()).length, 1)
+})
+
+test('a sink without an explicit deduplication guarantee cannot be retried after a timeout', async () => {
+  const sinks = new IncidentSinks()
+  let calls = 0
+  sinks.add(
+    {
+      id: 'ticket',
+      async write() {
+        calls++
+        throw Error('timeout')
+      },
+    },
+    { 'runtime.degraded': ['incident.declared'] }
+  )
+  let now = 20000
+  const service = new IncidentManager(new MemoryIncidentStore(), {
+    ...settings,
+    sinks,
+    now: () => now,
+  })
+  await service.reportBatch(burst)
+  await service.flush()
+  now += 61000
+  await service.flush()
+  assert.equal(calls, 1)
+  const [job] = await service.deliveries()
+  assert.equal(job.ambiguous, true)
+  await assert.rejects(service.retry(job.id), /provider outcome/)
+})
+
+test('changing the sink after a lost receipt cannot retroactively make the original send safe to repeat', async () => {
+  const store = new MemoryIncidentStore()
+  const save = store.compareAndSet.bind(store)
+  let loseReceipt = true
+  let now = 20000
+  let calls = 0
+  store.compareAndSet = async (...args) => {
+    if (loseReceipt && calls) throw Error('lost receipt')
+    return save(...args)
+  }
+  const restart = (idempotent: boolean) => {
+    const sinks = new IncidentSinks()
+    sinks.add(
+      {
+        id: 'ticket',
+        idempotent,
+        async write() {
+          calls++
+        },
+      },
+      { 'runtime.degraded': ['incident.declared'] }
+    )
+    return new IncidentManager(store, { ...settings, sinks, now: () => now })
+  }
+  const first = restart(false)
+  await first.reportBatch(burst)
+  await assert.rejects(first.flush(), /lost receipt/)
+  loseReceipt = false
+  now += 61000
+  const replacement = restart(true)
+  await replacement.flush()
+  assert.equal(calls, 1)
+  assert.equal(
+    (await replacement.deliveryHistory()).at(-1)?.status,
+    'ambiguous'
+  )
 })

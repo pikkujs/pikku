@@ -915,6 +915,7 @@ export class IncidentManager {
             }
           : undefined
       )
+      if (review) delete delivery.sentIdempotently
       delete delivery.ambiguous
       delivery.status = 'pending'
       delivery.attempts = 0
@@ -929,11 +930,7 @@ export class IncidentManager {
         (d) => d.destination === job.destination && d.status !== 'failed'
       )
       if (first?.id !== deliveryId) return ''
-      if (
-        job.sending &&
-        this.settings.sinks?.resolve(job.destination, job.event)?.idempotent ===
-          false
-      ) {
+      if (job.sending && job.sentIdempotently !== true) {
         job.status = 'failed'
         job.ambiguous = true
         delete job.sending
@@ -955,7 +952,6 @@ export class IncidentManager {
         (j) => j.id === deliveryId && j.status === 'leased' && j.lease === lease
       )
       if (!job || job.sending || job.nextAt <= this.now()) return
-      job.sending = true
       const event = job.event
       const obsolete =
         (event.event === 'investigation.requested' &&
@@ -966,6 +962,18 @@ export class IncidentManager {
           event.event
         ) &&
           event.incidentId !== active(state)?.id)
+      const sink = this.settings.sinks?.resolve(job.destination, event)
+      if (!obsolete && sink) {
+        if (job.sentIdempotently && sink.idempotent !== true) {
+          job.status = 'failed'
+          job.ambiguous = true
+          delete job.lease
+          this.receipt(state, job, 'ambiguous')
+          return
+        }
+        job.sending = true
+        job.sentIdempotently = sink.idempotent === true
+      }
       return { job, obsolete: !!obsolete }
     })
     if (!work) return
@@ -982,7 +990,7 @@ export class IncidentManager {
           if (receipt) reference = requireText(receipt.reference)
           success = true
         } catch {
-          ambiguous = sink.idempotent === false
+          ambiguous = job.sentIdempotently !== true
           success = false
         }
       }
