@@ -153,11 +153,11 @@ describe('a sidecar that outlives the shell that spawned it', () => {
 
 describe('an orphaned sidecar shutting itself down', () => {
   const fakes = () => {
-    const kills: Array<[number, string]> = []
+    let raised = 0
     const exits: number[] = []
     const timers: Array<{ run: () => void; ms: number; unrefed: boolean }> = []
     const handler = shutDownGracefully({
-      kill: (pid, signal) => kills.push([pid, signal]),
+      raise: () => raised++,
       exit: (code) => exits.push(code),
       setTimer: (run, ms) => {
         const timer = { run, ms, unrefed: false }
@@ -166,13 +166,13 @@ describe('an orphaned sidecar shutting itself down', () => {
       },
       forceExitAfterMs: 10_000,
     })
-    return { kills, exits, timers, handler }
+    return { raised: () => raised, exits, timers, handler }
   }
 
-  it('sends SIGTERM to itself so the normal shutdown path runs', () => {
-    const { kills, handler } = fakes()
+  it('raises SIGTERM on itself so the normal shutdown path runs', () => {
+    const { raised, handler } = fakes()
     handler()
-    assert.deepEqual(kills, [[process.pid, 'SIGTERM']])
+    assert.equal(raised(), 1)
   })
 
   it('does not exit before the fallback fires', () => {
@@ -198,7 +198,7 @@ describe('an orphaned sidecar shutting itself down', () => {
   it('exits at once if the signal cannot be sent', () => {
     const exits: number[] = []
     shutDownGracefully({
-      kill: () => {
+      raise: () => {
         throw new Error('ENOSYS')
       },
       exit: (code) => exits.push(code),
