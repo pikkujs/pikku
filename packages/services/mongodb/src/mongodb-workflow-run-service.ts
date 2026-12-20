@@ -10,6 +10,7 @@ import type {
   WorkflowRunPageOptions,
 } from '@pikku/core/workflow'
 import {
+  CANCELLED_CLEANUP_GRACE_MS,
   SLOW_RUN_MEDIAN_SAMPLE,
   assembleWorkflowSummaries,
   clearableWorkflowStatuses,
@@ -39,6 +40,7 @@ interface WorkflowRunDoc {
   storedBytes?: number
   /** Set once a delete has claimed the run; reads skip it. */
   deletingAt?: Date
+  deletingBy?: string
   /** `updatedAt - createdAt`, kept at each status change so a listing can sort by it. */
   durationMs?: number
   createdAt: Date
@@ -92,8 +94,8 @@ export class MongoDBWorkflowRunService implements WorkflowRunService {
   private versions: Collection<WorkflowVersionDoc>
   private storage: MongoDBWorkflowStorage
 
-  constructor(db: Db) {
-    this.storage = new MongoDBWorkflowStorage(db)
+  constructor(db: Db, options: { claimLeaseMs?: number } = {}) {
+    this.storage = new MongoDBWorkflowStorage(db, options)
     this.runs = db.collection<WorkflowRunDoc>('workflow_runs')
     this.steps = db.collection<WorkflowStepDoc>('workflow_step')
     this.stepHistory = db.collection<WorkflowStepHistoryDoc>(
@@ -388,6 +390,17 @@ export class MongoDBWorkflowRunService implements WorkflowRunService {
         workflow: options.workflowName,
         status: { $in: clearableWorkflowStatuses(options.keepFailed) },
         createdAt: { $lt: options.olderThan },
+        // A cancelled run's unwind may still be pending: only once settled.
+        // Covers an unwind that starts within CANCELLED_CLEANUP_GRACE_MS of
+        // the cancel; one that starts later than that is not protected.
+        $or: [
+          { status: { $ne: 'cancelled' } },
+          {
+            updatedAt: {
+              $lt: new Date(Date.now() - CANCELLED_CLEANUP_GRACE_MS),
+            },
+          },
+        ],
       },
       // A run an earlier call claimed and did not finish is finished here,
       // whatever its status.

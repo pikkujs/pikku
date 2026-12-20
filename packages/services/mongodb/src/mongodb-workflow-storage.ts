@@ -17,13 +17,19 @@ interface StorageDoc {
 
 interface RunBytesDoc {
   _id: string
+  incarnation?: string
   workflow: string
   storedBytes?: number
   /** Set when a delete claims the run: from then on it is going away and no read shows it. */
   deletingAt?: Date
+  /** The token of the cleanup that owns the claim. */
+  deletingBy?: string
 }
 
 const DELETE_BATCH = 1000
+
+/** How long a cleanup's claim on a run holds before another call may take it over. */
+export const CLAIM_LEASE_MS = 5 * 60 * 1000
 
 /** The JSON length of a stored value: what the storage counters measure. */
 export const jsonBytes = (value: unknown): number => {
@@ -49,10 +55,16 @@ export const LIVE_RUNS = { deletingAt: { $exists: false } } as const
 export class MongoDBWorkflowStorage {
   private storage: Collection<StorageDoc>
   private runs: Collection<RunBytesDoc>
-  private steps: Collection<{ _id: string; workflowRunId: string }>
+  private steps: Collection<{
+    _id: string
+    workflowRunId: string
+    incarnation?: string
+  }>
   private stepHistory: Collection<{ _id: string; workflowStepId: string }>
+  private claimLeaseMs: number
 
-  constructor(db: Db) {
+  constructor(db: Db, options: { claimLeaseMs?: number } = {}) {
+    this.claimLeaseMs = options.claimLeaseMs ?? CLAIM_LEASE_MS
     this.storage = db.collection<StorageDoc>('workflow_storage')
     this.runs = db.collection<RunBytesDoc>('workflow_runs')
     this.steps = db.collection('workflow_step')
@@ -114,42 +126,58 @@ export class MongoDBWorkflowStorage {
    * uncount them.
    *
    * A run is claimed by an update that repeats `eligible` and stamps
-   * `deletingAt`, so a run whose status changed since it was selected (cancel
-   * starting compensation) is not claimed, and a status or state write that
-   * arrives after the claim is refused (`LIVE_RUNS`), so a claimed run cannot
-   * start compensating. The claimed run keeps its id until
-   * the very end: its steps and history go first and the run document last, so
-   * the id cannot be reused while the old state is still being removed, and a
-   * cleanup that stops half-way leaves a claimed run that the next call
-   * finishes. Claimed runs within `scope` are picked up again for that, whatever
-   * their status. Only the call whose delete removes the run document takes
-   * its bytes off the counters.
+   * `deletingAt` and this call's `deletingBy` token, so a run whose status
+   * changed since it was selected (cancel starting compensation) is not
+   * claimed, and a status or state write that arrives after the claim is
+   * refused (`LIVE_RUNS`). The claimed run keeps its id until the very end:
+   * its steps and history go first and the run document last, so the id cannot
+   * be reused while the old state is still being removed.
+   *
+   * A claim is the claimer's alone: another call takes a run over only once
+   * its `deletingAt` is older than the lease, which finishes a cleanup that
+   * died half-way (claimed runs within `scope`, whatever their status). The
+   * owner renews `deletingAt` before every batch of child deletes and the final
+   * delete of the run document requires its token, so a cleaner that lost its
+   * claim stops instead of deleting the state of a run that has reused the id.
+   * Only the call whose delete removes the run document takes its bytes off
+   * the counters.
    */
   async deleteRuns(
     eligible: Record<string, unknown>,
     scope: Record<string, unknown> = eligible
   ): Promise<number> {
-    const claimed = { deletingAt: { $exists: true } }
-    const pick = {
-      $or: [{ $and: [eligible, LIVE_RUNS] }, { $and: [scope, claimed] }],
+    const token = crypto.randomUUID()
+    // Judged on the server's clock (`$$NOW`), so application servers whose
+    // clocks differ cannot shorten each other's lease.
+    const lapsed = {
+      deletingAt: { $type: 'date' },
+      $expr: {
+        $lt: ['$deletingAt', { $subtract: ['$$NOW', this.claimLeaseMs] }],
+      },
     }
+    const claimable = () => ({
+      $or: [{ $and: [eligible, LIVE_RUNS] }, { $and: [scope, lapsed] }],
+    })
     let deleted = 0
     for (;;) {
       const batch = await this.runs
-        .find(pick as any, { projection: { _id: 1 } })
+        .find(claimable() as any, { projection: { _id: 1 } })
         .limit(DELETE_BATCH)
         .toArray()
       if (batch.length === 0) return deleted
       const totals = new Map<string, { bytes: number; runs: number }>()
       for (const { _id } of batch) {
-        const claim = await this.runs.updateOne(
-          { $and: [{ _id }, pick] } as any,
-          { $min: { deletingAt: new Date() } }
+        const claim = await this.runs.findOneAndUpdate(
+          { $and: [{ _id }, claimable()] } as any,
+          [{ $set: { deletingAt: '$$NOW', deletingBy: token } }],
+          { projection: { incarnation: 1 }, returnDocument: 'before' }
         )
-        if (claim.matchedCount === 0) continue
-        await this.deleteChildren(_id)
+        if (!claim) continue
+        if (!(await this.deleteChildren(_id, token, claim.incarnation))) {
+          continue
+        }
         const run = await this.runs.findOneAndDelete(
-          { _id, ...claimed } as any,
+          { _id, deletingBy: token } as any,
           { projection: { workflow: 1, storedBytes: 1 } }
         )
         if (!run) continue
@@ -166,15 +194,37 @@ export class MongoDBWorkflowStorage {
     }
   }
 
-  /** Steps and their history, until a pass finds none left. */
-  private async deleteChildren(runId: string): Promise<void> {
+  /**
+   * The steps and history of this run instance, until a pass finds none left.
+   * Each pass first renews the claim under `token`; `false` means the claim
+   * was lost and nothing more may be deleted. Steps are matched on the
+   * run's `incarnation` (or, for a run written before it was kept, on having
+   * none), so a cleaner that stalled past its lease and resumes after the id
+   * was reused finds none of the new run's steps.
+   */
+  private async deleteChildren(
+    runId: string,
+    token: string,
+    incarnation: string | undefined
+  ): Promise<boolean> {
+    const instance = incarnation
+      ? { incarnation }
+      : { incarnation: { $exists: false } }
     for (;;) {
+      const owned = await this.runs.updateOne(
+        { _id: runId, deletingBy: token } as any,
+        [{ $set: { deletingAt: '$$NOW' } }]
+      )
+      if (owned.matchedCount === 0) return false
       const stepIds = (
         await this.steps
-          .find({ workflowRunId: runId }, { projection: { _id: 1 } })
+          .find({ workflowRunId: runId, ...instance } as any, {
+            projection: { _id: 1 },
+          })
+          .limit(DELETE_BATCH)
           .toArray()
       ).map((step) => step._id)
-      if (stepIds.length === 0) return
+      if (stepIds.length === 0) return true
       await this.stepHistory.deleteMany({ workflowStepId: { $in: stepIds } })
       await this.steps.deleteMany({ _id: { $in: stepIds } } as any)
     }

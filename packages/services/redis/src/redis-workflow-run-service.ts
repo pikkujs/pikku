@@ -7,7 +7,10 @@ import type {
   WorkflowRunPage,
   WorkflowRunPageOptions,
 } from '@pikku/core/workflow'
-import { clearableWorkflowStatuses } from '@pikku/core/workflow'
+import {
+  CANCELLED_CLEANUP_GRACE_MS,
+  clearableWorkflowStatuses,
+} from '@pikku/core/workflow'
 import type { Redis } from 'ioredis'
 import { RedisWorkflowIndex } from './redis-workflow-index.js'
 
@@ -19,8 +22,9 @@ import { RedisWorkflowIndex } from './redis-workflow-index.js'
  * `KEYS[1]` is the run hash, the rest are its state, step and history keys.
  * `ARGV`: the createdAt the keys were prepared for ('' for any), the workflow
  * the run must belong to ('' for any), the cutoff in ms a run must have
- * started before ('' for none), the number of keys per DEL, then the statuses
- * it may be in (none for any).
+ * started before ('' for none), the number of keys per DEL, the time now in ms
+ * and the grace period in ms ('' for none) that a `cancelled` run must have
+ * been left alone for, then the statuses it may be in (none for any).
  * A run that no longer matches (gone, or its id reused by a run of another
  * workflow, a newer one, or one in another status) is left whole and the
  * reply is empty. Otherwise: workflow, status, failedStep, storedBytes,
@@ -29,16 +33,20 @@ import { RedisWorkflowIndex } from './redis-workflow-index.js'
  */
 const DELETE_RUN = `
 if redis.call('EXISTS', KEYS[1]) == 0 then return {} end
-local f = redis.call('HMGET', KEYS[1], 'workflow', 'status', 'failedStep', 'storedBytes', 'counted', 'createdAt')
+local f = redis.call('HMGET', KEYS[1], 'workflow', 'status', 'failedStep', 'storedBytes', 'counted', 'createdAt', 'updatedAt')
 local workflow = f[1] or ''
 local status = f[2] or ''
 local createdAt = f[6] or ''
 if ARGV[1] ~= '' and createdAt ~= ARGV[1] then return {} end
 if ARGV[2] ~= '' and workflow ~= ARGV[2] then return {} end
 if ARGV[3] ~= '' and (tonumber(createdAt) == nil or tonumber(createdAt) >= tonumber(ARGV[3])) then return {} end
-if #ARGV > 4 then
+if ARGV[5] ~= '' and status == 'cancelled' then
+  local updatedAt = tonumber(f[7])
+  if updatedAt == nil or tonumber(ARGV[5]) - updatedAt < tonumber(ARGV[6]) then return {} end
+end
+if #ARGV > 6 then
   local allowed = false
-  for i = 5, #ARGV do
+  for i = 7, #ARGV do
     if status == ARGV[i] then allowed = true end
   end
   if not allowed then return {} end
@@ -303,6 +311,8 @@ export class RedisWorkflowRunService implements WorkflowRunService {
       guard?.workflow ?? '',
       guard ? String(guard.olderThan.getTime()) : '',
       String(this.deleteChunk),
+      guard ? String(Date.now()) : '',
+      guard ? String(CANCELLED_CLEANUP_GRACE_MS) : '',
       ...(guard?.statuses ?? [])
     )) as string[] | null
     if (!reply || reply.length === 0) return false
@@ -355,26 +365,34 @@ export class RedisWorkflowRunService implements WorkflowRunService {
   }): Promise<number> {
     const statuses = clearableWorkflowStatuses(options.keepFailed)
     if (statuses.length === 0) return 0
-    const runIds = await this.index.runsBefore(
-      options.workflowName,
-      statuses,
-      options.olderThan
-    )
     let deleted = 0
     const indexErrors: Error[] = []
-    for (const runId of runIds) {
-      if (
-        await this.removeRun(
-          runId,
-          {
-            workflow: options.workflowName,
-            olderThan: options.olderThan,
-            statuses,
-          },
-          (error) => indexErrors.push(error)
+    // Each page is cleared before the next is read, and the next starts after
+    // the last (score, id) read, so what is deleted, left or replaced meanwhile
+    // cannot make it skip or repeat a run.
+    for (const status of new Set(statuses)) {
+      let after: { score: number; id: string } | undefined
+      for (;;) {
+        const page = await this.index.runsBeforePage(
+          options.workflowName,
+          status,
+          options.olderThan,
+          after
         )
-      ) {
-        deleted++
+        for (const { id: runId } of page) {
+          const removed = await this.removeRun(
+            runId,
+            {
+              workflow: options.workflowName,
+              olderThan: options.olderThan,
+              statuses,
+            },
+            (error) => indexErrors.push(error)
+          )
+          if (removed) deleted++
+        }
+        if (page.length < this.index.batchSize) break
+        after = page[page.length - 1]
       }
     }
     if (indexErrors.length > 0) {

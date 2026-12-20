@@ -26,6 +26,8 @@ import {
 
 interface WorkflowRunDoc {
   _id: string
+  /** Tells this run from an earlier one that held the same id. */
+  incarnation?: string
   workflow: string
   status: string
   input: any
@@ -47,6 +49,8 @@ interface WorkflowRunDoc {
 
 interface WorkflowStepDoc {
   _id: string
+  /** The `incarnation` of the run it was inserted for. */
+  incarnation?: string
   workflowRunId: string
   stepName: string
   rpcName: string | null
@@ -184,6 +188,7 @@ export class MongoDBWorkflowService extends PikkuWorkflowService {
       plannedSteps: options?.plannedSteps ?? [],
       wire,
       storedBytes: inputBytes,
+      incarnation: crypto.randomUUID(),
       durationMs: 0,
       createdAt: now,
       updatedAt: now,
@@ -251,10 +256,17 @@ export class MongoDBWorkflowService extends PikkuWorkflowService {
   ): Promise<StepState> {
     const stepId = crypto.randomUUID()
     const now = new Date()
+    // The step belongs to this run instance, so a cleanup of an earlier run
+    // that held the same id cannot take it.
+    const owner = await this.runs.findOne(
+      { _id: runId },
+      { projection: { incarnation: 1 } }
+    )
 
     await this.steps.insertOne({
       _id: stepId,
       workflowRunId: runId,
+      ...(owner?.incarnation ? { incarnation: owner.incarnation } : {}),
       stepName,
       rpcName,
       data: data ?? null,

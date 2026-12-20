@@ -45,6 +45,27 @@ export const emptyWorkflowStatusCounts = (): WorkflowStatusCounts =>
   ) as WorkflowStatusCounts
 
 /**
+ * How long a `cancelled` run is kept out of `clearRuns` after its last update.
+ * Cancelling stores `cancelled` before compensation starts; until the unwind
+ * moves the run to `compensating`, the run only looks settled. Cleanup leaves
+ * it alone for this long, so it never deletes a run whose undo is pending.
+ */
+export const CANCELLED_CLEANUP_GRACE_MS = 5 * 60 * 1000
+
+/**
+ * Whether `clearRuns` may delete a run in this status, last updated at
+ * `updatedAt`: a `cancelled` run only once {@link CANCELLED_CLEANUP_GRACE_MS}
+ * has passed.
+ */
+export const isClearableNow = (
+  status: string,
+  updatedAt: Date,
+  now: Date = new Date()
+): boolean =>
+  status !== 'cancelled' ||
+  now.getTime() - updatedAt.getTime() >= CANCELLED_CLEANUP_GRACE_MS
+
+/**
  * The statuses `clearRuns` may delete: finished runs only. `running`,
  * `suspended` and `compensating` runs still have work ahead of them.
  */

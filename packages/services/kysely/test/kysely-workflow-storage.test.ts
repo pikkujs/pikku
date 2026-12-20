@@ -145,3 +145,85 @@ describe('deleting runs when the counter write is refused', () => {
     assert.equal(Number(bucket?.runs), 1, 'the counters keep only the live run')
   })
 })
+
+describe('run ids that look like JSON or a boolean', () => {
+  test('cleanup deletes only the eligible one of two near-identical ids', async () => {
+    await finish('ids', '{"x": 1}')
+    await service.createRun('ids', {}, false, 'h', wire, {
+      runId: '{"x":1}',
+    })
+    const deleted = await runs.clearRuns({
+      workflowName: 'ids',
+      olderThan: new Date(Date.now() + 60_000),
+    })
+    assert.equal(deleted, 1)
+    assert.equal(await runs.getRun('{"x": 1}'), null)
+    assert.ok(await runs.getRun('{"x":1}'), 'the running run is untouched')
+  })
+
+  test('a page through them keeps string ids and skips nothing', async () => {
+    const ids = ['{"x":1}', '{"x":2}', '{"x":3}', 'true']
+    for (const id of ids) await finish('paged', id)
+    const seen: string[] = []
+    let cursor: string | undefined
+    do {
+      const page = await runs.listRunPage({
+        workflowName: 'paged',
+        limit: 1,
+        sort: { column: 'createdAt', direction: 'desc' },
+        cursor,
+      } as any)
+      for (const row of page.rows) {
+        assert.equal(typeof row.id, 'string')
+        seen.push(row.id)
+      }
+      cursor = page.nextCursor ?? undefined
+    } while (cursor)
+    assert.deepEqual([...seen].sort(), [...ids].sort())
+  })
+})
+
+describe('listing by an explicit empty run id', () => {
+  test('filters to that id, not to every run', async () => {
+    await finish('wf')
+    const page = await runs.listRunPage({ workflowName: 'wf', runId: '' })
+    assert.deepEqual(page.rows, [])
+    assert.equal(page.totalCount, 0)
+  })
+})
+
+describe('a cancelled run within its grace period', () => {
+  test('is left alone until the grace has passed', async () => {
+    const id = await service.createRun('grace', {}, false, 'h', wire)
+    await service.updateRunStatus(id, 'cancelled')
+    const options = {
+      workflowName: 'grace',
+      olderThan: new Date(Date.now() + 60_000),
+    }
+    assert.equal(await runs.clearRuns(options), 0)
+    assert.ok(await runs.getRun(id))
+
+    await db
+      .updateTable('workflowRuns')
+      .set({ updatedAt: new Date(Date.now() - 10 * 60_000) })
+      .where('workflowRunId', '=', id)
+      .execute()
+    assert.equal(await runs.clearRuns(options), 1)
+  })
+})
+
+describe('a running run whose id looks like JSON', () => {
+  test('keeps its string id in the summary, getRun and listRuns', async () => {
+    const id = '{"x":1}'
+    await service.createRun('jsonid', {}, false, 'h', wire, { runId: id })
+    const [summary] = await runs.getWorkflowSummary({
+      since: new Date(Date.now() - 60_000),
+    })
+    assert.equal(summary?.runningNow, 1)
+    assert.equal((await runs.getRun(id))?.id, id)
+    assert.deepEqual(
+      (await runs.listRuns({ workflowName: 'jsonid' })).map((run) => run.id),
+      [id]
+    )
+  })
+})

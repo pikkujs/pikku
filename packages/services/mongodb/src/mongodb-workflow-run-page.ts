@@ -1,4 +1,5 @@
 import type { Collection, Filter } from 'mongodb'
+import { BadRequestError } from '@pikku/core/errors'
 import {
   decodeRunCursor,
   runPageOf,
@@ -48,8 +49,17 @@ const toCursorValue = (field: keyof RunDoc, value: unknown) =>
       ? (value as Date).getTime()
       : (value as string | number)
 
-const fromCursorValue = (field: keyof RunDoc, value: unknown) =>
-  value == null ? null : isDate(field) ? new Date(Number(value)) : value
+const fromCursorValue = (field: keyof RunDoc, value: unknown) => {
+  if (value == null) return null
+  if (!isDate(field)) return value
+  const at = Number(value)
+  if (!Number.isFinite(at) || Number.isNaN(new Date(at).getTime())) {
+    throw new BadRequestError(
+      'cursor is not one this listing handed out for this sort'
+    )
+  }
+  return new Date(at)
+}
 
 /**
  * "After the cursor" as a Mongo filter. `durationMs` is missing on runs written
@@ -101,7 +111,7 @@ export const listRunPage = async (
     deletingAt: { $exists: false },
   }
   if (options.statuses) filter.status = { $in: options.statuses }
-  if (options.runId) filter._id = options.runId
+  if (options.runId !== undefined) filter._id = options.runId
   if (options.since || options.until) {
     filter.createdAt = {
       ...(options.since ? { $gte: options.since } : {}),

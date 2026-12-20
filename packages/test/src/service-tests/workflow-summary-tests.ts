@@ -1,6 +1,7 @@
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 
+import { CANCELLED_CLEANUP_GRACE_MS } from '@pikku/core/workflow'
 import type {
   PikkuWorkflowService,
   WorkflowRunService,
@@ -239,7 +240,7 @@ export const defineWorkflowSummaryTests = (
         oldSuspended,
         otherOld,
       ]) {
-        await backdate(runId, tenDaysAgo)
+        await backdate(runId, tenDaysAgo, tenDaysAgo)
       }
       const before = (await summaryOf(runService, workflow))?.storage
 
@@ -349,6 +350,46 @@ export const defineWorkflowSummaryTests = (
         ['reserve'],
         'and so do its steps'
       )
+    })
+
+    test('clearRuns leaves a just-cancelled run until the grace period has passed', async () => {
+      const { workflowService, runService, backdate } = await factory()
+      const workflow = unique('clear-cancelled-grace')
+      const runId = await finish(workflowService, workflow, 'cancelled')
+      // Started long ago, cancelled just now: its unwind may not have begun.
+      await backdate(runId, new Date(Date.now() - 10 * DAY), new Date())
+      assert.equal(
+        await runService.clearRuns({
+          workflowName: workflow,
+          olderThan: new Date(Date.now() - DAY),
+        }),
+        0
+      )
+      assert.ok(await runService.getRun(runId))
+
+      await backdate(
+        runId,
+        new Date(Date.now() - 10 * DAY),
+        new Date(Date.now() - CANCELLED_CLEANUP_GRACE_MS - 60_000)
+      )
+      assert.equal(
+        await runService.clearRuns({
+          workflowName: workflow,
+          olderThan: new Date(Date.now() - DAY),
+        }),
+        1
+      )
+    })
+
+    test('an empty run id filters to that run, not to every run', async () => {
+      const { workflowService, runService } = await factory()
+      const workflow = unique('empty-id')
+      await workflowService.createRun(workflow, {}, false, 'hash-summary', wire)
+      const page = await runService.listRunPage({
+        workflowName: workflow,
+        runId: '',
+      })
+      assert.deepEqual(page.rows, [])
     })
 
     test('clearRuns never touches a compensating run', async () => {
@@ -713,6 +754,15 @@ export const defineWorkflowSummaryTests = (
           workflowName: workflow,
           cursor: 'not-a-cursor',
         }),
+        /cursor/
+      )
+      // The right sort, but a key no page hands out: no run id at the end.
+      const forged = btoa(JSON.stringify(['createdAt', 'desc', [0]]))
+        .replace(/\+/g, '-')
+        .replace(/\//g, '_')
+        .replace(/=+$/, '')
+      await assert.rejects(
+        runService.listRunPage({ workflowName: workflow, cursor: forged }),
         /cursor/
       )
     })

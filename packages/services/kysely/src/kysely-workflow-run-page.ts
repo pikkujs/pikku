@@ -16,6 +16,8 @@ import { isMysql } from './kysely-upsert.js'
 import {
   isPostgres,
   isSqlite,
+  runIdSelect,
+  runIdText,
   runTimestamp,
   runTimestampCompare,
   runTimestampSelect,
@@ -69,6 +71,7 @@ const keySelect = (db: Kysely<any>, key: Key, alias: string) => {
   if (key === 'duration' && isPostgres(db)) {
     return sql<string>`cast(${expression} as text)`.as(alias)
   }
+  if (key === 'id') return runIdSelect(db, 'workflowRunId').as(alias)
   return sql`${expression}`.as(alias)
 }
 
@@ -76,6 +79,7 @@ const keyFromRow = (db: Kysely<any>, key: Key, value: unknown) => {
   if ((key === 'createdAt' || key === 'updatedAt') && isSqlite(db)) {
     return String(value).slice(1)
   }
+  if (key === 'id') return runIdText(db, value)
   if (key === 'duration' && !isPostgres(db)) return Number(value)
   return value == null ? null : String(value)
 }
@@ -94,7 +98,7 @@ const applyFilters = (
   if (options.statuses && options.statuses.length > 0) {
     filtered = filtered.where('status', 'in', options.statuses)
   }
-  if (options.runId) {
+  if (options.runId !== undefined) {
     filtered = filtered.where('workflowRunId', '=', options.runId)
   }
   if (options.since) {
@@ -137,7 +141,7 @@ export const listRunPage = async (
     anyDb
       .selectFrom('workflowRuns')
       .select([
-        'workflowRunId',
+        runIdSelect(anyDb, 'workflowRunId').as('id'),
         'status',
         'error',
         runTimestampSelect(anyDb, 'createdAt').as('createdAtIso'),
@@ -195,35 +199,33 @@ export const listRunPage = async (
     >,
   }))
 
+  const ids = items.map((row) => runIdText(anyDb, row.id))
   const steps =
     items.length === 0
       ? []
       : await db
           .selectFrom('workflowStep')
           .select([
-            'workflowRunId',
+            runIdSelect(anyDb, 'workflowRunId').as('runId'),
             'stepName',
             'status',
             runTimestampSelect(anyDb, 'updatedAt').as('updatedAt'),
           ])
-          .where(
-            'workflowRunId',
-            'in',
-            items.map((row) => row.workflowRunId)
-          )
+          .where('workflowRunId', 'in', ids)
           .execute()
   const stepsByRun = new Map<
     string,
     Array<{ stepName: string; status: string; at: number }>
   >()
   for (const step of steps) {
-    const list = stepsByRun.get(step.workflowRunId) ?? []
+    const stepRun = runIdText(anyDb, step.runId)
+    const list = stepsByRun.get(stepRun) ?? []
     list.push({
       stepName: step.stepName,
       status: step.status,
       at: runTimestamp(step.updatedAt)?.getTime() ?? 0,
     })
-    stepsByRun.set(step.workflowRunId, list)
+    stepsByRun.set(stepRun, list)
   }
 
   let totalCount: number | undefined
@@ -242,17 +244,17 @@ export const listRunPage = async (
 
   const now = new Date()
   return {
-    rows: items.map((row) => {
+    rows: items.map((row, i) => {
       const status = row.status as WorkflowStatus
       return runRow(
         {
-          id: row.workflowRunId,
+          id: ids[i]!,
           status,
           createdAt: runTimestamp(row.createdAtIso) ?? now,
           updatedAt: runTimestamp(row.updatedAtIso) ?? now,
           error: row.error,
         },
-        runStoppedAt(status, stepsByRun.get(row.workflowRunId) ?? []),
+        runStoppedAt(status, stepsByRun.get(ids[i]!) ?? []),
         now
       )
     }),

@@ -10,6 +10,7 @@ import {
   STORAGE_BASELINE_DAY,
   assembleWorkflowSummaries,
   clearableWorkflowStatuses,
+  isClearableNow,
   payloadBytes,
   slowRunningOf,
   storageDay,
@@ -717,7 +718,7 @@ export class InMemoryWorkflowService
         (!statuses || statuses.has(run.status)) &&
         (!options.since || run.createdAt >= options.since) &&
         (!options.until || run.createdAt < options.until) &&
-        (!options.runId || run.id === options.runId)
+        (options.runId === undefined || run.id === options.runId)
     )
     const sorted = matching
       .map((run) => ({ run, key: keyOf(run) }))
@@ -761,6 +762,7 @@ export class InMemoryWorkflowService
         run.workflow === options.workflowName &&
         statuses.has(run.status) &&
         run.createdAt < options.olderThan &&
+        isClearableNow(run.status, run.updatedAt) &&
         (await this.deleteRun(run.id))
       ) {
         deleted++
