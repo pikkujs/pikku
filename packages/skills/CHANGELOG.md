@@ -1,5 +1,13 @@
 # @pikku/skills
 
+## 0.12.91
+
+### Patch Changes
+
+- e07d1ba: Discover harnesses by asset media type with `pikku graph asset image/png`. Let a trusted host run a harness against isolated outputs without requiring Git commits. Bind read-only research tools to a harness run and revoke access when it stops.
+- 35080ae: Recognize workspace addons and the configured main package during validation. Set `validate.profile` to `"platform"` on infrastructure workspaces and standalone services to check their own service contracts while keeping hosted app conventions on apps. Check dependencies against actual imports and resolve shared translation packages.
+- c24062c: Allow schedules to run under a declared service account. Enable service accounts on the Better Auth machine user plugin, migrate the stage, sync its system roles and provision the reviewed accounts before enabling a bound schedule. Regenerate with a matching CLI and inspector. Existing unbound schedules keep their caller semantics.
+
 ## 0.12.90
 
 ### Patch Changes

@@ -1,5 +1,13 @@
 # @pikku/harness
 
+## 0.12.6
+
+### Patch Changes
+
+- e07d1ba: Discover harnesses by asset media type with `pikku graph asset image/png`. Let a trusted host run a harness against isolated outputs without requiring Git commits. Bind read-only research tools to a harness run and revoke access when it stops.
+- Updated dependencies [c24062c]
+  - @pikku/core@0.12.173
+
 ## 0.12.5
 
 ### Patch Changes

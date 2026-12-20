@@ -1,5 +1,13 @@
 # @pikku/better-auth
 
+## 0.12.71
+
+### Patch Changes
+
+- c24062c: Allow schedules to run under a declared service account. Enable service accounts on the Better Auth machine user plugin, migrate the stage, sync its system roles and provision the reviewed accounts before enabling a bound schedule. Regenerate with a matching CLI and inspector. Existing unbound schedules keep their caller semantics.
+- Updated dependencies [c24062c]
+  - @pikku/core@0.12.173
+
 ## 0.12.70
 
 ### Patch Changes

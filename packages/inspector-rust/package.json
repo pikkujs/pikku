@@ -1,6 +1,6 @@
 {
   "name": "@pikku/inspector-rs",
-  "version": "0.12.6",
+  "version": "0.12.7",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/pikkujs/pikku.git",
@@ -32,7 +32,7 @@
     "prepublishOnly": "bun run build && node scripts/check-platform-binary.mjs"
   },
   "dependencies": {
-    "@pikku/inspector": "^0.12.132"
+    "@pikku/inspector": "^0.12.133"
   },
   "devDependencies": {
     "@types/node": "^26.6.12"

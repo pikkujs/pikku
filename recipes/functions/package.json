@@ -4,9 +4,9 @@
   "private": true,
   "dependencies": {
     "@pikku/addon-graph": "workspace:*",
-    "@pikku/better-auth": "^0.12.70",
+    "@pikku/better-auth": "^0.12.71",
     "@pikku/code-edit": "workspace:*",
-    "@pikku/core": "^0.12.172",
+    "@pikku/core": "^0.12.173",
     "@pikku/jose": "workspace:^",
     "@pikku/kysely": "workspace:^",
     "@pikku/schema-cfworker": "^0.12.11",
@@ -20,7 +20,7 @@
   "devDependencies": {
     "@aws-sdk/client-sqs": "^3.1192.0",
     "@modelcontextprotocol/sdk": "1.32.2",
-    "@pikku/cli": "^0.12.230",
+    "@pikku/cli": "^0.12.231",
     "@pikku/cloudflare": "workspace:*",
     "@pikku/azure-functions": "workspace:*",
     "@pikku/bun-server": "workspace:*",

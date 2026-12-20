@@ -15,8 +15,8 @@
     "test": "npm run migrate && bash ../functions/run-tests.sh --workflow --ignore-server-ready-check"
   },
   "dependencies": {
-    "@pikku/better-auth": "^0.12.70",
-    "@pikku/core": "^0.12.172",
+    "@pikku/better-auth": "^0.12.71",
+    "@pikku/core": "^0.12.173",
     "@pikku/express": "^0.12.20",
     "@pikku/kysely": "^0.13.52",
     "@pikku/kysely-postgres": "^0.12.35",
@@ -30,8 +30,8 @@
     "typescript": "^7.0.2"
   },
   "devDependencies": {
-    "@pikku/cli": "^0.12.230",
-    "@pikku/inspector": "^0.12.132",
+    "@pikku/cli": "^0.12.231",
+    "@pikku/inspector": "^0.12.133",
     "@standard-schema/spec": "^1.1.0",
     "@types/node": "^26"
   },
