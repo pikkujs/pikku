@@ -21,6 +21,12 @@ inputs:
       job into inspector-rust's prebuilt/ (the Rust inspector engine, selected
       with PIKKU_INSPECTOR=rs). Such a job must also need inspector-rs-build.
     default: 'false'
+  cache:
+    description: >-
+      Restore cached tool binaries (setup-bun's cache of the bun executable).
+      The publish workflow turns this off: anything on main can write those
+      caches, and a planted bun would run the whole release.
+    default: 'true'
 
 runs:
   using: composite
@@ -31,6 +37,7 @@ runs:
     - uses: oven-sh/setup-bun@v2
       with:
         bun-version-file: package.json
+        no-cache: ${{ inputs.cache != 'true' }}
     - name: Download build output
       if: ${{ inputs.download-build == 'true' }}
       uses: ./.github/actions/download-tar

@@ -7,6 +7,11 @@ inputs:
   cache-key:
     description: Extra cache key part, for a matrix that builds on several runners.
     default: ''
+  cache:
+    description: >-
+      Restore and save the cargo build cache. The publish workflow turns this
+      off, so no cached object can end up linked into a released binary.
+    default: 'true'
 
 runs:
   using: composite
@@ -19,6 +24,7 @@ runs:
       with:
         toolchain: 1.99.1
     - uses: Swatinem/rust-cache@v2
+      if: ${{ inputs.cache == 'true' }}
       with:
         workspaces: packages/inspector-rust
         key: ${{ inputs.cache-key }}
