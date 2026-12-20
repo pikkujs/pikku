@@ -1,5 +1,32 @@
 # Cloudflare Workers
 
+## What runs on Workers
+
+| Wiring | Cloudflare Workers |
+| --- | --- |
+| HTTP and RPC | ✅ |
+| Channels (through a Durable Object) | ✅ |
+| MCP | ✅ |
+| Agents | ✅ |
+| Queues | ✅ |
+| Scheduled tasks | ✅ |
+| Workflows | ✅ |
+| Webhook triggers (`wireTriggerWebhookSource`) | ✅ (an HTTP route) |
+| `wireTriggerSource` | ❌ never starts |
+
+`wireTriggerSource` is a long-lived subscription run by a trigger worker, and
+the Cloudflare deploy has no such unit: it only connects queue consumers and
+cron triggers. The `target: 'server'` container does not start a trigger
+service either. So on Workers, **pick `wireTriggerWebhookSource`** when the
+provider can push, and **poll from a scheduled task** (`wireScheduler`, which
+calls the same target function) when it cannot. `pikku deploy plan` warns when
+a source with consumers is wired for Cloudflare.
+
+Timers are not Worker-friendly: a Worker stops after the event that woke it, so
+`setTimeout` and `setInterval` never fire or hold state across requests.
+`pikku validate` reports them as PKU731. Use a queue or `workflow.sleep` for a
+delay and a scheduled task for an interval.
+
 ## Contents
 
 - Worker entry

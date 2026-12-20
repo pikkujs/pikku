@@ -242,6 +242,31 @@ export const unsuppliedContentWarning = (
     ? `This project configures \`content\`, and ${provider.name} does not build the content service from it. Unless createSingletonServices builds its own, \`!!content\` permissions answer 403 and uploads and assets are not served. Supply \`content\` from a --platformServices module, or deploy with the standalone provider.`
     : undefined
 
+/**
+ * Said when a project wires a trigger source that has consumers and deploys to
+ * Cloudflare. A source is a long-lived subscription that only a trigger worker
+ * process runs; the Cloudflare adapter has no unit for one, and its Node
+ * container entry never starts a trigger service, so the consumers never fire.
+ */
+export const unsupportedTriggerSourcesWarning = (
+  provider: Pick<ProviderAdapter, 'name'>,
+  triggers: Pick<
+    InspectorState['triggers'],
+    'meta' | 'sourceMeta' | 'listenerSources' | 'disabledTriggers'
+  >
+): string | undefined => {
+  if (provider.name !== 'cloudflare') return undefined
+  const consumed = new Set(Object.keys(triggers.meta ?? {}))
+  const sources = [
+    ...new Set([
+      ...Object.keys(triggers.sourceMeta ?? {}),
+      ...(triggers.listenerSources ?? []),
+    ]),
+  ].filter((name) => consumed.has(name))
+  if (sources.length === 0) return undefined
+  return `wireTriggerSource does not run on Cloudflare: ${sources.map((n) => `'${n}'`).join(', ')} ${sources.length === 1 ? 'is a long-lived subscription' : 'are long-lived subscriptions'} that only a trigger worker process runs, and neither a Worker nor the Cloudflare container entry starts one, so ${sources.length === 1 ? 'its' : 'their'} wireTrigger consumers will never fire. Use wireTriggerWebhookSource (an HTTP route, supported on Workers) or poll from a scheduled task, or deploy the project with the standalone provider.`
+}
+
 export const buildBackend = async (args: {
   config: DeployConfig & {
     globalHTTPPrefix?: string
@@ -294,6 +319,11 @@ export const buildBackend = async (args: {
     args.inspectorState.serviceAggregation.requiredServices.has('content')
   )
   if (warning) args.logger.warn(warning)
+  const triggerWarning = unsupportedTriggerSourcesWarning(
+    provider,
+    args.inspectorState.triggers
+  )
+  if (triggerWarning) args.logger.warn(triggerWarning)
   return runBuildPipeline({
     projectDir: config.rootDir,
     projectId: args.projectId,

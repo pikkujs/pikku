@@ -78,6 +78,19 @@ Two wires, one per kind, so each has its own shape and errors:
 | `wireTriggerSource`        | unchanged: a long-lived subscription returning teardown | trigger worker     |
 | `wireTriggerWebhookSource` | an HTTP route, `auth: false`                            | every API instance |
 
+**`wireTriggerSource` does not run on Cloudflare Workers.** A Worker stops after
+the event that woke it, and nothing starts a trigger worker for it: the
+Cloudflare deployer has no trigger-worker unit (`DeploymentUnitRole` in
+`deploy-core` is `function | mcp | agent | channel | workflow | workflow-step`),
+and its post-deploy wiring connects only queue consumers and cron triggers. The
+Cloudflare Node container (`target: 'server'`) does not host one either: its
+generated entry starts the HTTP server and never starts a trigger service.
+`pikku deploy plan` and `apply` warn when a project that deploys to Cloudflare
+wires a `wireTriggerSource` that has a `wireTrigger` consumer. On Workers, use
+`wireTriggerWebhookSource` (an HTTP route, so it runs) or poll from a scheduled
+task; to keep a long-lived source, deploy with the standalone provider, whose
+generated entry starts the trigger service (so does `pikku dev`).
+
 A third kind, poll sources, is planned but not implemented (see
 [Slices](#slices)); there is no poll-source wire in the code today.
 

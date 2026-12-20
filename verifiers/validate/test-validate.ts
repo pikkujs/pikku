@@ -42,6 +42,58 @@ test('app code reaching past #pikku into @pikku/core is reported', async () => {
   ])
 })
 
+const workerTimers = async () => {
+  const { findings } = await runValidate(root)
+  return findings.filter((finding) => finding.id === 'worker-timers')
+}
+
+test('setTimeout and setInterval in app code are reported as PKU731', async () => {
+  const findings = await workerTimers()
+  assert.deepStrictEqual(
+    findings.map((finding) => [
+      finding.code,
+      finding.severity,
+      finding.message.match(/uses (.*?) —/)?.[1],
+    ]),
+    [
+      ['PKU731', 'error', "import of 'node:timers/promises'"],
+      ['PKU731', 'error', 'setTimeout()'],
+      ['PKU731', 'error', 'globalThis.setInterval()'],
+    ]
+  )
+  assert.ok(
+    findings.every((finding) => finding.path.includes('delays-in-a-worker.ts'))
+  )
+  assert.match(findings[0]!.message, /stops after the event that woke it/)
+  assert.match(findings[0]!.fixHint, /queue/)
+  assert.match(findings[0]!.fixHint, /scheduled task/)
+})
+
+test('lint.timers lowers the severity and switches the rule off', async () => {
+  await withConfig(
+    {
+      tsconfig: './tsconfig.json',
+      outDir: '.pikku',
+      lint: { timers: 'warn' },
+    },
+    async () => {
+      const findings = await workerTimers()
+      assert.equal(findings.length, 3)
+      assert.ok(findings.every((finding) => finding.severity === 'warn'))
+    }
+  )
+  await withConfig(
+    {
+      tsconfig: './tsconfig.json',
+      outDir: '.pikku',
+      lint: { timers: 'off' },
+    },
+    async () => {
+      assert.deepStrictEqual(await workerTimers(), [])
+    }
+  )
+})
+
 test('a better-auth older than Pikku supports is reported', async () => {
   const app = join(root, 'apps', 'old-auth')
   await mkdir(app, { recursive: true })

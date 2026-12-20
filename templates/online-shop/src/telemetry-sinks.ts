@@ -73,8 +73,8 @@ export const registerRunStitcher = (otlpSinks: OtlpSinkRegistry) => {
     flush: async () => {},
     close: async () => {},
   })
-  // Settle, expire and refresh health on a timer.
-  setInterval(() => stitcher.sweep(now()), 1_000).unref()
+  // No timer: a Worker stops after the event that woke it, so settle, expire and refresh health when a client asks.
+  stitcher.sweep(now())
   // A client fetches this, then applies the events whose seq is greater.
   const current = stitcher.snapshot(now())
   // @snippet end stitchRuns

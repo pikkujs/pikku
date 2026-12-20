@@ -170,6 +170,7 @@ const SHAPE: Shape = obj({
     enforceVariablesService: 'any',
     customServerBootstrap: 'any',
     coreImport: 'any',
+    timers: 'any',
     strict: 'any',
   }),
   allow: obj({ permissionsInBody: 'any' }),
