@@ -28,3 +28,7 @@ Use a scheduled producer for a partitioned domain check. Pass its results to `ma
 ```
 
 Register destinations in `IncidentSinks`. Deduplicate on the delivery ID at the receiving service. Set `idempotent: false` for providers without that guarantee and reconcile ambiguous outcomes before replay. Do not send raw logs, credentials or sensitive operator notes. Keep inference optional and require a hard billing ceiling before dispatch.
+
+## Monitoring stored HTTP outcomes
+
+Call `readIncidentFailures(telemetryStore, { project, stage }, { now })` from a scheduled worker. It reads a rolling minute of HTTP root spans with explicit 5xx status, including returned errors. Use a scope-bound store and the optional `accept` predicate to enforce producer provenance. Resolve a manager for each returned group using the authenticated scope, subject and tenant ID. Submit its ordered facts to `reportBatch` in chunks of at most 1,000. Overlap reads so delayed writes can arrive during the next pass. The manager deduplicates replayed operations. Alert on read errors and `truncated` results. A store read only supplies positive evidence and cannot verify recovery.
