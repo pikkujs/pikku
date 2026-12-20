@@ -416,7 +416,7 @@ impl Context<'_> {
 
     /// n when it is an inline array, or the array a const identifier is
     /// initialised with.
-    fn const_array_literal(&mut self, n: P<Node>) -> Option<P<Node>> {
+    pub(super) fn const_array_literal(&mut self, n: P<Node>) -> Option<P<Node>> {
         let n = unwrap_as(tsutil::unwrap_non_null_parens(n));
         if ast::is_array_literal_expression(n) {
             return Some(n);
@@ -426,7 +426,7 @@ impl Context<'_> {
     }
 
     /// The initializer of the const an identifier refers to.
-    fn const_initializer(&mut self, n: P<Node>) -> Option<P<Node>> {
+    pub(super) fn const_initializer(&mut self, n: P<Node>) -> Option<P<Node>> {
         if !ast::is_identifier(n) {
             return None;
         }

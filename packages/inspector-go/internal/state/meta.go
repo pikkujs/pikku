@@ -103,6 +103,7 @@ type FunctionMeta struct {
 	Readonly                        *bool          `json:"readonly,omitempty"`
 	Mock                            *bool          `json:"mock,omitempty"`
 	Deploy                          string         `json:"deploy,omitempty"`
+	IncidentPolicy                  map[string]Raw `json:"incidentPolicy,omitempty"`
 	ApprovalRequired                *bool          `json:"approvalRequired,omitempty"`
 	ApprovalDescription             string         `json:"approvalDescription,omitempty"`
 	WorkflowQueued                  *bool          `json:"workflowQueued,omitempty"`
