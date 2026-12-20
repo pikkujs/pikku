@@ -272,8 +272,15 @@ jobs:
         # this env would short-circuit OIDC and put the failure straight back.
         # changesets/action takes its GitHub token from the `github-token` input,
         # which defaults to this job's token, and does not touch npm auth.
+        #
+        # npm_config_logs_max: npm deletes all but the newest 10 debug logs
+        # (its default) as each `npm publish` starts, and `changeset publish`
+        # runs one per package, a batch of a dozen or more at once. The log of
+        # the package that was refused could be gone before the step below
+        # reads it.
         env:
           HUSKY: '0'
+          npm_config_logs_max: '1000'
       # When trusted publishing is refused, npm carries on unauthenticated and the
       # only output is ENEEDAUTH; the registry's reason goes to npm's debug log at
       # verbose level. This reads that log after the fact: it mints nothing and
@@ -281,7 +288,17 @@ jobs:
       - name: Show why npm refused trusted publishing
         if: failure() && steps.changesets.outcome == 'failure'
         shell: bash
-        run: grep -h "oidc" ~/.npm/_logs/*.log || echo "npm's debug logs have no oidc lines"
+        # One log per `npm publish`; its `verbose cwd` line names the package.
+        run: |
+          found=
+          for f in ~/.npm/_logs/*.log; do
+            grep -q "oidc" "$f" || continue
+            found=1
+            echo "::group::$(grep -m1 'verbose cwd' "$f")"
+            grep "oidc" "$f"
+            echo "::endgroup::"
+          done
+          [ -n "$found" ] || echo "npm's debug logs have no oidc lines"
       - name: Upload CLI native binaries to GitHub Release
         if: steps.changesets.outputs.published == 'true'
         id: upload-binaries
