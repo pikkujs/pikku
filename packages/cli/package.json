@@ -1,6 +1,6 @@
 {
   "name": "@pikku/cli",
-  "version": "0.12.227",
+  "version": "0.12.228",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/pikkujs/pikku.git",
@@ -63,7 +63,7 @@
     "@pikku/openapi-parser": "^0.12.28",
     "@pikku/queue-nats": "^0.12.11",
     "@pikku/schedule": "^0.12.16",
-    "@pikku/skills": "^0.12.88",
+    "@pikku/skills": "^0.12.89",
     "@pikku/test": "^0.12.5",
     "@pikku/websocket": "^0.12.9",
     "@stryker-mutator/instrumenter": "10.1.1",
