@@ -14,6 +14,7 @@ import {
 } from '../../src/utils/pikku-cli-config.js'
 import { scaffoldFilePath } from '../../src/utils/file-writer.js'
 import { isExpectedError } from '@pikku/core/errors'
+import { LocalVariablesService } from '@pikku/core/services'
 
 describe('getPikkuCLIConfig', () => {
   const tempDirs: string[] = []
@@ -363,24 +364,27 @@ describe('getPikkuCLIConfig', () => {
   test('PIKKU_RUNTIME_DIR overrides runtimeDir for one run, resolved against rootDir', async () => {
     const root = await writeConfig({ runtimeDir: '.pikku-runtime' })
     const file = join(root, 'pikku.config.json')
-    const before = process.env.PIKKU_RUNTIME_DIR
-    try {
-      delete process.env.PIKKU_RUNTIME_DIR
-      const fromConfig = await getPikkuCLIConfig(silentLogger, file, [])
-      assert.equal(fromConfig.runtimeDir, join(root, '.pikku-runtime'))
+    const load = (PIKKU_RUNTIME_DIR?: string) =>
+      getPikkuCLIConfig(
+        silentLogger,
+        file,
+        [],
+        false,
+        undefined,
+        new LocalVariablesService({ PIKKU_RUNTIME_DIR })
+      )
 
-      const elsewhere = join(tmpdir(), 'pikku-runtime-elsewhere')
-      process.env.PIKKU_RUNTIME_DIR = elsewhere
-      const absolute = await getPikkuCLIConfig(silentLogger, file, [])
-      assert.equal(absolute.runtimeDir, elsewhere)
+    const fromConfig = await load()
+    assert.equal(fromConfig.runtimeDir, join(root, '.pikku-runtime'))
 
-      process.env.PIKKU_RUNTIME_DIR = 'state/runtime'
-      const relativeDir = await getPikkuCLIConfig(silentLogger, file, [])
-      assert.equal(relativeDir.runtimeDir, join(root, 'state/runtime'))
-    } finally {
-      if (before === undefined) delete process.env.PIKKU_RUNTIME_DIR
-      else process.env.PIKKU_RUNTIME_DIR = before
-    }
+    const elsewhere = join(tmpdir(), 'pikku-runtime-elsewhere')
+    assert.equal((await load(elsewhere)).runtimeDir, elsewhere)
+
+    assert.equal(
+      (await load('state/runtime')).runtimeDir,
+      join(root, 'state/runtime')
+    )
+    assert.equal((await load('2026')).runtimeDir, join(root, '2026'))
   })
 
   test('srcDirectories is accepted and reads nothing', async () => {
