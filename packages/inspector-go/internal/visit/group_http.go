@@ -594,12 +594,16 @@ func (s *Context) resolveFuncConfigTypes(m *FunctionMeta, pikkuFuncId string, ca
 		return
 	}
 	if ps := sig.Parameters(); len(ps) >= 2 {
-		if n := s.resolveTypeName(s.Checker.GetTypeOfSymbolAtLocation(ps[1], call), pikkuFuncId, "Input"); n != "" {
+		input := s.Checker.GetTypeOfSymbolAtLocation(ps[1], call)
+		if n := s.resolveTypeName(input, pikkuFuncId, "Input"); n != "" {
 			m.Inputs, m.InputSchemaName = []string{n}, tsutil.StrPtr(n)
+			s.recordDeclaredUnknowns(m.Inputs, []*checker.Type{input})
 		}
 	}
-	if n := s.resolveTypeName(s.unwrapPromiseOrVoid(s.Checker.GetReturnTypeOfSignature(sig)), pikkuFuncId, "Output"); n != "" {
+	output := s.unwrapPromiseOrVoid(s.Checker.GetReturnTypeOfSignature(sig))
+	if n := s.resolveTypeName(output, pikkuFuncId, "Output"); n != "" {
 		m.Outputs, m.OutputSchemaName = []string{n}, tsutil.StrPtr(n)
+		s.recordDeclaredUnknowns(m.Outputs, []*checker.Type{output})
 	}
 
 	// resolveFromConfigTypeArgs
@@ -615,11 +619,14 @@ func (s *Context) resolveFuncConfigTypes(m *FunctionMeta, pikkuFuncId string, ca
 	if len(m.Inputs) == 0 {
 		if n := s.resolveTypeName(typeArgs[0], pikkuFuncId, "Input"); n != "" {
 			m.Inputs, m.InputSchemaName = []string{n}, tsutil.StrPtr(n)
+			s.recordDeclaredUnknowns(m.Inputs, []*checker.Type{typeArgs[0]})
 		}
 	}
 	if len(m.Outputs) == 0 {
-		if n := s.resolveTypeName(s.unwrapPromiseOrVoid(typeArgs[1]), pikkuFuncId, "Output"); n != "" {
+		output := s.unwrapPromiseOrVoid(typeArgs[1])
+		if n := s.resolveTypeName(output, pikkuFuncId, "Output"); n != "" {
 			m.Outputs, m.OutputSchemaName = []string{n}, tsutil.StrPtr(n)
+			s.recordDeclaredUnknowns(m.Outputs, []*checker.Type{output})
 		}
 	}
 }

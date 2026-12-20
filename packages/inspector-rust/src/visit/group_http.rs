@@ -693,6 +693,7 @@ impl Context<'_> {
                 if !n.is_empty() {
                     m.inputs = vec![n.clone()];
                     m.input_schema_name = Some(n);
+                    self.record_declared_unknowns(&m.inputs, &[t]);
                 }
             }
         }
@@ -702,6 +703,7 @@ impl Context<'_> {
         if !n.is_empty() {
             m.outputs = vec![n.clone()];
             m.output_schema_name = Some(n);
+            self.record_declared_unknowns(&m.outputs, &[ret]);
         }
 
         // resolveFromConfigTypeArgs
@@ -720,6 +722,7 @@ impl Context<'_> {
             if !n.is_empty() {
                 m.inputs = vec![n.clone()];
                 m.input_schema_name = Some(n);
+                self.record_declared_unknowns(&m.inputs, &[type_args[0]]);
             }
         }
         if m.outputs.is_empty() {
@@ -728,6 +731,7 @@ impl Context<'_> {
             if !n.is_empty() {
                 m.outputs = vec![n.clone()];
                 m.output_schema_name = Some(n);
+                self.record_declared_unknowns(&m.outputs, &[u]);
             }
         }
     }
