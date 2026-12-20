@@ -6,4 +6,9 @@ export type * from './store.js'
 export { defineIssue } from './domain.js'
 export type * from './domain.js'
 export { createIncidentHost } from './host.js'
-export { readIncidentFailures, type IncidentFailureGroup } from './telemetry.js'
+export {
+  readIncidentFailures,
+  readIncidentRecovery,
+  type IncidentRecoveryEvidence,
+  type IncidentFailureGroup,
+} from './telemetry.js'
