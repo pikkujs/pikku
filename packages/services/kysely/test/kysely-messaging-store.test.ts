@@ -287,6 +287,22 @@ test('incident handoff is durable and a lost email receipt cannot trigger a dupl
   const pending = await router.due()
   assert.equal(pending.length, 1)
   assert.equal(sends.length, 0)
+  const outage = new MessageRouter({
+    store,
+    scope: 'stage',
+    now: () => time,
+    authorize: async () => {
+      throw Error('grant store unavailable')
+    },
+  })
+  await assert.rejects(outage.dispatch(catalog, pending[0]!), /grant store/)
+  assert.equal(sends.length, 0)
+  assert.equal(
+    (await router.get('admin', pending[0]!))?.targets[0]?.attempts,
+    0
+  )
+  time += 61000
+  assert.deepEqual(await router.due(), pending)
   const cas = store.compareAndSet.bind(store)
   store.compareAndSet = async (...args) => {
     if (sends.length) throw Error('worker lost its database after sending')
