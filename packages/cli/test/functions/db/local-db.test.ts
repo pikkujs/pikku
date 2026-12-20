@@ -119,6 +119,29 @@ test('resolveDb auto-detects sqlite when db/sqlite dir exists and no config', ()
   assert.equal(resolved!.dialect, 'sqlite')
 })
 
+test('the conventional sqlite file lives in the default runtime directory', () => {
+  const resolved = resolveDb({}, root, root)!
+  assert.equal(resolved.dialect, 'sqlite')
+  assert.equal(
+    (resolved as { dbFile: string }).dbFile,
+    join(root, '.pikku-runtime', 'dev.db')
+  )
+})
+
+test('the conventional sqlite file follows a runtime directory outside the project, and reset accepts it', async () => {
+  const runtimeDir = mkdtempSync(join(tmpdir(), 'pikku-db-runtime-'))
+  try {
+    const resolved = resolveDb({}, root, root, runtimeDir)!
+    assert.equal(
+      (resolved as { dbFile: string }).dbFile,
+      join(runtimeDir, 'dev.db')
+    )
+    await runReset(resolved, root)
+  } finally {
+    rmSync(runtimeDir, { recursive: true, force: true })
+  }
+})
+
 test('resolveDb throws when both postgresUrl and sqliteDb are configured', () => {
   assert.throws(
     () =>

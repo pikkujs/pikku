@@ -13,7 +13,7 @@ export interface UserConfigShape {
 }
 
 interface LoadOptions {
-  config: { rootDir: string; sourceDirs: string[] }
+  config: { rootDir: string; sourceDirs: string[]; runtimeDir?: string }
   logger: { error: (msg: string) => void; warn: (msg: string) => void }
   /** Called when the config could not be read and a default stood in for it. */
   onFallback?: () => void
@@ -31,7 +31,16 @@ export async function loadUserConfigForDb(
 
   const getFallbackConfig = (): UserConfigShape | null => {
     options.onFallback?.()
-    if (hasSqliteDbAssets) return { sqliteDb: '.pikku-runtime/dev.db' }
+    if (hasSqliteDbAssets) {
+      // The conventional sqlite file lives in the runtime directory, as
+      // resolveDb puts it.
+      return {
+        sqliteDb: join(
+          config.runtimeDir ?? join(config.rootDir, '.pikku-runtime'),
+          'dev.db'
+        ),
+      }
+    }
     if (hasPostgresDbAssets || hasMysqlDbAssets) return {}
     return null
   }

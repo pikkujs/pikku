@@ -363,7 +363,7 @@ export function resolveDb(
   const sqliteDb =
     userConfig.sqliteDb ??
     (existsSync(join(rootDir, 'db/sqlite'))
-      ? '.pikku-runtime/dev.db'
+      ? join(resolvedRuntimeDir, 'dev.db')
       : undefined)
 
   if (sqliteDb) {
