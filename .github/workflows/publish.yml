@@ -98,7 +98,10 @@ jobs:
       github.event.workflow_run.head_repository.full_name == github.repository &&
       (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch')
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 40
+    # Generous: this build restores no cache, so it compiles the tsrs crates
+    # from scratch on every runner, and fail-fast means one timeout stops the
+    # release.
+    timeout-minutes: 60
     strategy:
       fail-fast: true
       matrix:
@@ -115,9 +118,11 @@ jobs:
           ref: ${{ github.event.workflow_run.head_sha }}
           # Build-only: nothing here pushes, so the token stays out of .git/config.
           persist-credentials: false
+      # No cache in a release build: any job on main can write one, and what
+      # it restores would be linked into the binary that ships.
       - uses: ./.github/actions/setup-rust
         with:
-          cache-key: ${{ matrix.target }}
+          cache: 'false'
       - name: Build pikku-inspect-rs
         run: cargo build --release --locked --manifest-path packages/inspector-rust/Cargo.toml
       - name: Place the binary under its prebuilt/ target
@@ -158,22 +163,12 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 24
-      # The module cache is keyed on go.sum, the build cache is not: a key that
-      # never changes is never saved again, so the build cache is keyed on the
-      # run and restored from the newest run before it (restore-keys), which
-      # refreshes it every time.
+      # No caches in a release build: any job on main can write one, and what
+      # it restores would be compiled into the binary that ships.
       - uses: actions/setup-go@v7
         with:
           go-version-file: packages/inspector-go/go.mod
-          cache-dependency-path: packages/inspector-go/**/go.sum
-      - name: Restore the Go build cache
-        uses: actions/cache@v6
-        with:
-          path: ~/.cache/go-build
-          key: go-build-${{ matrix.target }}-${{ hashFiles('packages/inspector-go/go.mod', 'packages/inspector-go/**/go.sum') }}-${{ github.run_id }}
-          restore-keys: |
-            go-build-${{ matrix.target }}-${{ hashFiles('packages/inspector-go/go.mod', 'packages/inspector-go/**/go.sum') }}-
-            go-build-${{ matrix.target }}-
+          cache: false
       - name: Build pikku-inspect
         run: node packages/inspector-go/scripts/build-go.mjs --target ${{ matrix.target }}
       - name: Pack
@@ -212,6 +207,10 @@ jobs:
         with:
           ref: ${{ github.event.workflow_run.head_sha }}
           fetch-depth: 0
+          # The whole build runs in this job; the token stays off disk.
+          # changesets/action adds its own auth to each git push it makes
+          # (per-command GIT_CONFIG_* env), and the Homebrew step brings its own.
+          persist-credentials: false
       # Before anything in the checked-out tree runs, the commit has to be on main.
       - name: Require the tested commit to be on main
         shell: bash
@@ -233,9 +232,11 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           download-build: 'false'
+          cache: 'false'
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version-file: package.json
+          no-cache: true
       # @pikku/inspector-go ships a pikku-inspect binary for every target under
       # its prebuilt/, and @pikku/inspector-rs a pikku-inspect-rs under its own;
       # both are gitignored: the `inspector-go` and `inspector-rs` jobs build
@@ -248,8 +249,16 @@ jobs:
         with:
           pattern: pikku-inspect-*
           merge-multiple: true
+      # Each archive is unpacked only into its own prebuilt/ directory, so a
+      # tampered artifact cannot overwrite anything else in the checkout.
       - name: Unpack pikku-inspect and pikku-inspect-rs
-        run: for t in pikku-inspect-*.tar; do tar xf "$t" && rm "$t"; done
+        run: |
+          for t in pikku-inspect-rs-*.tar; do
+            tar xf "$t" --no-same-owner --wildcards 'packages/inspector-rust/prebuilt/*' && rm "$t"
+          done
+          for t in pikku-inspect-*.tar; do
+            tar xf "$t" --no-same-owner --wildcards 'packages/inspector-go/prebuilt/*' && rm "$t"
+          done
       - name: Check every target has its binary
         run: |
           node packages/inspector-go/scripts/check-platform-binary.mjs
