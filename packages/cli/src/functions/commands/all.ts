@@ -52,7 +52,10 @@ export const all = pikkuVoidFunc({
 
       // Per-step timing breakdown for debugging slow runs (e.g. which inspector
       // re-runs dominate). Opt-in via PIKKU_TIMING so normal runs stay quiet.
-      if (await variables.get('PIKKU_TIMING')) {
+      // Any non-empty value turns it on, as it did when this read process.env:
+      // the variables service parses '0' and 'false', which would turn it off.
+      const timing = await variables.get('PIKKU_TIMING')
+      if (timing !== undefined && timing !== '') {
         const status = await workflowService.getRunStatus(runId)
         const rows = (status?.steps ?? [])
           .filter((s) => typeof s.duration === 'number')

@@ -14,10 +14,7 @@
  */
 import type { ParsedWorkflow } from './types.js'
 import { toCamelCase, toKebabCase } from './naming.js'
-import { credentialNameForRef } from './credential-name.js'
 import { httpToolSpec } from './http-tool.js'
-
-export { credentialNameForRef }
 
 export interface CredentialInstance {
   /** Addon instance name — the `wireAddon` name / RPC namespace. */

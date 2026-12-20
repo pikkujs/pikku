@@ -5,7 +5,6 @@ import type { APIGatewayEvent } from 'aws-lambda'
 import { createLambdaChannelHandlerFactory } from './lambda-channel-handler.js'
 import { sendMessage } from './send-message.js'
 
-export { sendMessage }
 import type { ChannelStore } from '@pikku/core/channel'
 
 export const sendMessages = async (

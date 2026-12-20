@@ -24,7 +24,7 @@ export const worktreeOwnsConfiguredDatabase = async (
   // branch. The parent's own environment is put back afterwards.
   const childEnv = ciEnv({ args: [], dropDatabaseUrl: true })
   const keys = ['CI', 'DATABASE_URL']
-  // oxlint-disable-next-line node/no-process-env -- read at a spot with no VariablesService in reach; follow-up to thread one through
+  // oxlint-disable-next-line node/no-process-env -- saves the process env so the check can restore it afterwards
   const saved = keys.map((k) => [k, process.env[k]] as const)
   for (const k of keys) {
     // oxlint-disable-next-line node/no-process-env -- sets the process-wide env that child processes and later code read

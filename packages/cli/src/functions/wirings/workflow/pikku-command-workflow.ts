@@ -44,7 +44,7 @@ export const pikkuWorkflow = pikkuSessionlessFunc<
   WorkflowCommandInput,
   boolean | undefined
 >({
-  func: async ({ logger, config, getInspectorState }, input) => {
+  func: async ({ logger, config, getInspectorState, variables }, input) => {
     const bootstrap = input?.bootstrap === true
     const visitState = bootstrap
       ? await getInspectorState(false, true, true)
@@ -284,8 +284,7 @@ export const pikkuWorkflow = pikkuSessionlessFunc<
           scenarioNames,
           workflows.featureFiles,
           functionState.meta,
-          // oxlint-disable-next-line node/no-process-env -- read at a spot with no VariablesService in reach; follow-up to thread one through
-          process.env.PIKKU_FULL_SCENARIO_BARREL === '1'
+          String(await variables.get('PIKKU_FULL_SCENARIO_BARREL')) === '1'
         ),
         bootstrap,
         dirname(config.scenarioTypesFile)
