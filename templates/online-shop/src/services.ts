@@ -54,7 +54,9 @@ export const createSingletonServices = pikkuServices(
       secrets,
       schema,
       logger,
-      messaging: { email: emailService },
+      messaging: Object.assign({}, existingServices?.messaging, {
+        email: emailService,
+      }),
       audit,
       kysely,
       cache: existingServices.cache

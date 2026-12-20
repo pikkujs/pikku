@@ -69,7 +69,7 @@ An email sent because something happened is a step in a `pikkuWorkflowFunc`, sta
 
 ## Messaging
 
-Return `messaging: { email: emailService }` from the singleton factory for direct sends. Send through `messaging.email.send(input)`. Keep the template reference union narrow for that project. The local transport is `existingServices.messaging?.email`. There is no top-level email singleton.
+When decorating the injected transport, return `messaging: Object.assign({}, existingServices?.messaging, { email: emailService })` from the singleton factory to keep the other injected providers. Send through `messaging.email.send(input)`. Keep the template reference union narrow for that project. The local transport is `existingServices.messaging?.email`. There is no top-level email singleton.
 
 For routed notifications register a provider with `createMessaging(...).add('email', createEmailProvider(emailService))` from `@pikku/core/messaging`. Keep the returned value so TypeScript knows the provider name. Pass the exported declarations as `messages: { incidentDeclared }`. Each `defineMessage` takes an English name, description, Standard Schema and a default render function. Use a sanitized error summary and HTTP or HTTPS action links. The optional `messaging.email.register(incidentDeclared, data => ({ template: ... }))` overrides content only. Direct sends retain template typing. Routed sends require configured delivery.
 
