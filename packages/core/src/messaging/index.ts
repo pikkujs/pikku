@@ -6,11 +6,16 @@ export type {
   MessageReceipt,
   MessageSender,
 } from './message.js'
-export { defineMessagingProvider, createEmailProvider } from './provider.js'
+export {
+  defineMessagingProvider,
+  createEmailProvider,
+  createTextProvider,
+} from './provider.js'
 export type {
   DeliveryContext,
   MessagingProvider,
   EmailContent,
+  TextConnector,
 } from './provider.js'
 export { createMessaging } from './registry.js'
 export type {
