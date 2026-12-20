@@ -1060,7 +1060,7 @@ func (s *Context) incidentPolicies(node *ast.Node) (map[string]state.Raw, bool) 
 	policies := map[string]state.Raw{}
 	for _, entry := range list.Elements() {
 		init := s.constInitializer(entry)
-		if init == nil || !s.isNamedExport(init.Parent) || !ast.IsCallExpression(init) || !ast.IsIdentifier(init.Expression()) || init.Expression().Text() != "defineIncidentPolicy" || len(init.Arguments()) != 1 {
+		if init == nil || !s.isNamedExport(init.Parent) || s.resolveCalleeName(init, func(name string) bool { return name == "defineIncidentPolicy" }) == "" || len(init.Arguments()) != 1 {
 			return nil, false
 		}
 		id := init.Parent.Name().Text()
