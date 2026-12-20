@@ -1,9 +1,6 @@
 import type { WorkflowStepInput } from './workflow-queue-workers.js'
 import { startStepLeaseRefresh } from './workflow-step-lease.js'
-import {
-  assertRunSessionStore,
-  resolveRunAutomation,
-} from './workflow-graph-session.js'
+import { resolveRunSession } from './workflow-graph-session.js'
 import { buildWorkflowStepWire } from './workflow-wire.js'
 import {
   RPCNotFoundError,
@@ -78,17 +75,18 @@ export const invokeStepRpc = async (
   graphNode?: GraphNodeRef
 ): Promise<any> => {
   const run = knownRun ?? (await service.getRunIdentity(runId))
-  const automation = await resolveRunAutomation(run?.wire)
+  const session = await resolveRunSession(run?.wire)
   if (pikkuState(null, 'agent', 'agentsMeta')[rpcName]) {
-    const rpc = automation
+    const rpc = session
       ? rpcFactory.getContextRPCService(getSingletonServices()!, {
           ...runTraceWire(run?.wire?.traceparent),
-          ...automation,
+          session,
+          pikkuUserId: run?.wire?.pikkuUserId,
+          workflowStep: buildWorkflowStepWire(runId, stepName, stepState),
         })
       : rpcService
     return (await rpc.agent.run(rpcName, data)).result
   }
-  if (!automation) assertRunSessionStore(run?.wire?.pikkuUserId)
   const nodeWire = graphNode
     ? await buildGraphNodeWire(service, runId, graphNode)
     : undefined
@@ -98,7 +96,7 @@ export const invokeStepRpc = async (
       workflowName: run?.workflow,
       stepId: stepState.stepId,
     }),
-    ...automation,
+    ...(session ? { session } : {}),
     ...(run?.wire?.pikkuUserId ? { pikkuUserId: run.wire.pikkuUserId } : {}),
     ...(compensatingFor
       ? {

@@ -28,6 +28,8 @@ wireScheduler({
 Use a service account to give a scheduled task an identity independent of the person
 who configured it. Keep the scope on the protected function. Declare the account
 with literal system role names, then bind it only to the scheduled entry point.
+Read the caller from `wire.session` as usual. On resume, Pikku resolves the
+stored user ID again and checks the original schedule binding and live roles.
 
 ```ts
 import { defineServiceAccount } from '#pikku/scopes'

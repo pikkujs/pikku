@@ -22,11 +22,12 @@ runs. So a refused start leaves a failed run row, a queued start answers 200
 with a run id, and the refusal shows when the run executes. The read route
 answers 401 or 403 for a run nobody may read.
 
-A schedule running as a service account records its account name, schedule
-and stage user id on the run. Child runs retain that reference. Each execution
-checks that the same identity still owns the binding and resolves current
-role grants through the stage auth provider. No credential or scope list
-travels with the run.
+A scheduled run stores the stage user ID in `pikkuUserId`. Its existing trigger
+type and ID identify the schedule. Child workflows keep their parent run link
+and the same user ID. On resume the auth provider looks up that ID, and the
+runtime checks current grants and the original schedule binding. Replacing the account cannot transfer queued work to a different user.
+Only the resulting session reaches application code. The run stores no
+account name, session, credential or scope list.
 
 Human-owned runs have no fallback for an app with no session store. A run with an owner
 whose work needs a session stops with `workflows that need a session require a

@@ -1,53 +1,53 @@
-import { automationSession } from '../../services/automation-session.js'
 import { MissingSessionError } from '../../errors/errors.js'
 import { getSingletonServices } from '../../pikku-state.js'
+import { scheduledSession } from '../../services/scheduled-session.js'
 import type { WorkflowRunWire, WorkflowRuntimeMeta } from './workflow.types.js'
 
-/**
- * Human-owned runs store the user id. Every execution loads the session
- * fresh from the session store and judges it. Without a store there is nothing
- * to load, so a run with an owner stops here instead of inventing a session.
- *
- * knowledge: decisions/security/a-run-loads-its-owners-session-every-time-it-executes.md
- */
-export const assertRunSessionStore = (
-  pikkuUserId: string | undefined
-): void => {
-  if (pikkuUserId && !getSingletonServices()?.sessionStore) {
-    throw new Error(
+async function originalSchedule(wire: WorkflowRunWire) {
+  const service = getSingletonServices()?.workflowService
+  const seen = new Set<string>()
+  let trigger = wire
+  while (trigger.parentRunId) {
+    const id = trigger.parentRunId
+    if (seen.has(id)) throw new MissingSessionError('Invalid workflow parent')
+    seen.add(id)
+    const parent = await service?.getRun(id)
+    if (!parent?.wire || parent.wire.pikkuUserId !== wire.pikkuUserId)
+      throw new MissingSessionError('Missing workflow parent or owner mismatch')
+    trigger = parent.wire
+  }
+  if (trigger.type !== 'scheduler' || !trigger.id)
+    throw new MissingSessionError('Missing schedule binding')
+  return trigger.id
+}
+
+/** Function calls load human sessions in the function runner. A graph has no function. */
+export async function resolveRunSession(
+  wire?: WorkflowRunWire,
+  graph?: WorkflowRuntimeMeta
+) {
+  const userId = wire?.pikkuUserId
+  if (!userId) return
+  const services = getSingletonServices()
+  if (services && (wire.parentRunId || wire.type === 'scheduler')) {
+    const trigger = wire.parentRunId ? () => originalSchedule(wire) : wire.id
+    if (!trigger) throw new MissingSessionError('Missing schedule binding')
+    const session = await scheduledSession(services, trigger, { userId })
+    if (session) return session
+  }
+  if (graph?.auth === false) return
+  if (!services?.sessionStore)
+    throw new MissingSessionError(
       'workflows that need a session require a sessionStore (e.g. @pikku/better-auth)'
     )
-  }
+  if (graph) return services.sessionStore.get(userId)
 }
 
-export async function resolveRunAutomation(wire?: WorkflowRunWire) {
-  if (!wire?.automation) return undefined
-  if (!wire.pikkuUserId)
-    throw new MissingSessionError('Missing service account owner')
-  const session = await automationSession(
-    getSingletonServices()!,
-    wire.automation,
-    wire.pikkuUserId
-  )
-  return { automation: wire.automation, pikkuUserId: wire.pikkuUserId, session }
-}
-
-/**
- * A graph has no function to run, so its `auth` is applied here: unset needs a
- * session, loaded from the session store for the run's owner.
- */
 export const assertGraphSession = async (
   meta: WorkflowRuntimeMeta,
   wire: WorkflowRunWire
 ): Promise<void> => {
-  if (wire.automation) {
-    await resolveRunAutomation(wire)
-    return
-  }
-  if (meta.auth === false) return
-  assertRunSessionStore(wire.pikkuUserId)
-  const session =
-    wire.pikkuUserId &&
-    (await getSingletonServices()?.sessionStore?.get(wire.pikkuUserId))
-  if (!session) throw new MissingSessionError('Authentication required')
+  const session = await resolveRunSession(wire, meta)
+  if (!session && meta.auth !== false)
+    throw new MissingSessionError('Authentication required')
 }

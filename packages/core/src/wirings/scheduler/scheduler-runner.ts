@@ -7,7 +7,7 @@ import {
   pikkuState,
 } from '../../pikku-state.js'
 import { addFunction, runPikkuFunc } from '../../function/function-runner.js'
-import { automationSession } from '../../services/automation-session.js'
+import { scheduledSession } from '../../services/scheduled-session.js'
 import { continueTrace } from '../../trace.js'
 import {
   PikkuSessionService,
@@ -130,11 +130,7 @@ export async function runScheduledTask({
       ? singletonServices.sessionStore
       : undefined
   )
-  const automation =
-    task.serviceAccount === undefined
-      ? undefined
-      : { account: task.serviceAccount, schedule: name }
-  if (automation) {
+  if (task.serviceAccount !== undefined) {
     if (session !== undefined) {
       throw new Error(
         `Scheduled task '${name}' cannot use both a caller and a service account`
@@ -142,17 +138,17 @@ export async function runScheduledTask({
     }
     if (!meta.serviceAccountRoles?.length)
       throw new Error('Missing generated service account roles')
-    const principal = await automationSession(
+    const principal = await scheduledSession(
       singletonServices,
-      automation,
-      undefined,
-      meta.serviceAccountRoles
+      name,
+      task.serviceAccount
     )
+    if (!principal) throw new Error('Missing scheduled service account')
     userSession.setInitial(principal)
     scopedLogger.info({
       event: 'scheduler_service_account',
       task: name,
-      serviceAccount: automation.account,
+      serviceAccount: task.serviceAccount,
       userId: principal.userId,
     })
   } else if (session) {
@@ -160,7 +156,6 @@ export async function runScheduledTask({
   }
 
   const wire: PikkuRawWire = {
-    ...(automation ? { automation } : {}),
     traceId: trace.traceId,
     trace,
     scheduledTask: {
