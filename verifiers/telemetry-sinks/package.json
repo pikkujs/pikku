@@ -21,6 +21,6 @@
   "scripts": {
     "tsc": "tsc --noEmit",
     "pikku": "pikku",
-    "test": "pikku && tsc --noEmit && node --import tsx --test src/telemetry-sinks.assert.ts"
+    "test": "pikku && tsc --noEmit && node --import tsx --test src/telemetry-sinks.assert.ts src/incidents.assert.ts"
   }
 }

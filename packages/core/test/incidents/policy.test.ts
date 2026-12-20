@@ -1,0 +1,84 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import {
+  defineIncidentPolicy as define,
+  evaluateIncidents as evaluate,
+  recovered,
+} from '../../src/incidents/policy.js'
+import type {
+  IncidentCondition,
+  OutcomeSample,
+} from '../../src/incidents/contracts.js'
+const policy = (when: IncidentCondition) =>
+  define({
+    name: 'Errors',
+    description: 'Escalate faults',
+    rules: [{ id: 'fault', action: 'incident', severity: 'critical', when }],
+  })
+const rows = (n: number, failures: number): OutcomeSample[] =>
+  Array.from({ length: n }, (_, i) => ({
+    at: i,
+    outcome: i < failures ? 'fault' : 'success',
+    durationMs: 1000,
+  }))
+test('exact boundaries, unavailable denominators and competing policies', () => {
+  const burst = policy({ errors: 10, within: '30s' })
+  assert.equal(
+    evaluate({ burst }, rows(10, 10), 30000, false).action,
+    'monitor'
+  )
+  assert.equal(
+    evaluate({ burst }, rows(10, 10), 29999, false).action,
+    'incident'
+  )
+  const rate = policy({ errorRate: 0.5, minRequests: 100, within: '1m' })
+  assert.equal(evaluate({ rate }, rows(99, 50), 100, true).action, 'monitor')
+  assert.equal(evaluate({ rate }, rows(100, 50), 100, false).action, 'monitor')
+  const slow = define({
+    ...burst,
+    rules: [{ ...burst.rules[0], severity: 'high' }],
+  })
+  const decide = evaluate({ slow, rate }, rows(100, 50), 100, true)
+  assert.equal(decide.severity, 'critical')
+  assert.deepEqual(decide, evaluate({ rate, slow }, rows(100, 50), 100, true))
+  assert.equal(decide.matches.length, 2)
+})
+test('latency needs successful samples, baseline and all consecutive windows', () => {
+  const p = policy({
+    p95: '1s',
+    baselineMultiple: 2,
+    minRequests: 2,
+    within: '1m',
+    consecutive: 2,
+  })
+  const data = rows(2, 0)
+  const samples = data.concat(data.map((s) => ({ ...s, at: s.at + 60000 })))
+  assert.equal(evaluate({ p }, data, 120000, true, 400).action, 'monitor')
+  assert.equal(evaluate({ p }, samples, 120000, true).action, 'monitor')
+  assert.equal(evaluate({ p }, samples, 120000, true, 500).action, 'incident')
+})
+test('recovery requires clean complete windows after the breach', () => {
+  const r = {
+    within: '1m',
+    errorRateBelow: 0.01,
+    consecutive: 2,
+    minRequests: 2,
+  } as const
+  const data = rows(2, 0)
+  const samples = data.concat(data.map((s) => ({ ...s, at: s.at + 60000 })))
+  assert(!recovered(r, data, 0, 120000))
+  assert(!recovered(r, samples, 0, 119999))
+  assert(!recovered(r, samples, 1, 120000))
+  assert(recovered(r, samples, 0, 120000))
+})
+test('reject invalid durations, counts, ambiguous metrics and rule ids', () => {
+  for (const errors of [0, -1, 0.1, Infinity])
+    assert.throws(() => policy({ errors, within: '1m' }))
+  assert.throws(() => policy({ errors: 1, within: '25h' }))
+  assert.throws(() => policy({ errorRate: 1.2, minRequests: 1, within: '1m' }))
+  assert.throws(() =>
+    policy({ errors: 2, errorRate: 0.1, minRequests: 10, within: '1m' })
+  )
+  const p = policy({ errors: 1, within: '1m' })
+  assert.throws(() => define({ ...p, rules: [...p.rules, ...p.rules] }))
+})
