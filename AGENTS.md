@@ -361,7 +361,9 @@ export const myFunc = pikkuFunc<MyIn, MyOut>({
 
 ### Environment variables
 
-Inside pikku functions, read configuration through the `variables` service (`services.variables.get('VAR_NAME')`). `process.env` belongs in server bootstrap code (`start.ts`, `server.ts`), not in business logic.
+Read configuration through the `variables` service (`services.variables.get('VAR_NAME')`), in pikku functions and anywhere else that has one or can be handed one: config loaders, CLI commands, service factories. Take it as a parameter rather than reaching for `process.env`. `process.env` belongs in server bootstrap code (`start.ts`, `server.ts`) and in handing the environment to a child process, not in business logic or framework code.
+
+Give a config value its default once, where the config is built, and type it as always present after that. Do not repeat `config.x ?? fallback` at each place it is read: the copies drift, and an override added in one misses the others.
 
 ### React components
 
