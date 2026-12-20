@@ -35,6 +35,8 @@ const DECLARING_KEYWORDS = new Set([
   'type',
 ])
 
+const FUNCTION_FACTORY = /^pikku\w*Func$/
+
 const TEST_DIRECTORY = new Set(['test', 'tests', '__tests__'])
 const TEST_FILE = /\.(test|spec|e2e)\.[cm]?tsx?$/
 
@@ -279,15 +281,15 @@ const isTypeOnly = (tokens: Token[], from: number): boolean => {
 
 export type TimerUse = { line: number; what: string }
 
-type LineRange = { from: number; to: number }
+type TokenRange = { from: number; to: number }
 
 /**
  * The line ranges of every object literal that declares `deploy: 'server'`,
  * which is a function's config: its body sits inside the same braces, so a
  * timer there runs only in a long-running server process.
  */
-const serverFunctionRanges = (tokens: Token[]): LineRange[] => {
-  const ranges: LineRange[] = []
+const serverFunctionRanges = (tokens: Token[]): TokenRange[] => {
+  const ranges: TokenRange[] = []
   for (const [index, token] of tokens.entries()) {
     if (token.kind !== 'word' || token.text !== 'deploy') continue
     const prev = tokens[index - 1]
@@ -309,6 +311,13 @@ const serverFunctionRanges = (tokens: Token[]): LineRange[] => {
       }
     }
     if (open === -1) continue
+    const callee = tokens[open - 2]
+    if (
+      tokens[open - 1]?.text !== '(' ||
+      callee?.kind !== 'word' ||
+      !FUNCTION_FACTORY.test(callee.text)
+    )
+      continue
     let close = -1
     depth = 0
     for (let i = open; i < tokens.length; i++) {
@@ -320,10 +329,7 @@ const serverFunctionRanges = (tokens: Token[]): LineRange[] => {
         break
       }
     }
-    ranges.push({
-      from: tokens[open]!.line,
-      to: close === -1 ? Number.MAX_SAFE_INTEGER : tokens[close]!.line,
-    })
+    ranges.push({ from: open, to: close === -1 ? tokens.length : close })
   }
   return ranges
 }
@@ -343,8 +349,8 @@ export const findTimerUses = (source: string): TimerUse[] => {
   const allowed = (line: number) =>
     allowedLines.has(line) || allowedLines.has(line - 1)
   const serverRanges = serverFunctionRanges(tokens)
-  const inServerFunction = (line: number) =>
-    serverRanges.some((r) => line >= r.from && line <= r.to)
+  const inServerFunction = (at: number) =>
+    serverRanges.some((r) => at >= r.from && at <= r.to)
   const uses: TimerUse[] = []
   for (const [index, token] of tokens.entries()) {
     const prev = tokens[index - 1]
@@ -373,7 +379,7 @@ export const findTimerUses = (source: string): TimerUse[] => {
 
     if (token.kind !== 'word' || !TIMER_NAMES.has(token.text)) continue
     if (prev?.kind === 'word' && DECLARING_KEYWORDS.has(prev.text)) continue
-    if (allowed(token.line) || inServerFunction(token.line)) continue
+    if (allowed(token.line) || inServerFunction(index)) continue
     const called =
       after?.kind === 'punct' && (after.text === '(' || after.text === '?.')
     if (!called) continue

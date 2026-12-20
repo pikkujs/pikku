@@ -207,6 +207,41 @@ describe('server-target functions', () => {
     assert.deepEqual(whats(helper), ['setTimeout()'])
   })
 
+  test('a plain object with deploy: server is not a function config', () => {
+    assert.deepEqual(
+      whats(`const plan = { deploy: 'server', run: () => setTimeout(f, 1) }`),
+      ['setTimeout()']
+    )
+    assert.deepEqual(
+      whats(`const cfg = { deploy: 'server' }; setTimeout(x, 1)`),
+      ['setTimeout()']
+    )
+  })
+
+  test('a plain object does not let a node:timers import through', () => {
+    assert.deepEqual(
+      whats(
+        `import { setTimeout as sleep } from 'node:timers/promises'\nconst plan = { deploy: 'server' }`
+      ),
+      [`import of 'node:timers/promises'`]
+    )
+  })
+
+  test('the exemption ends at the closing brace and starts at the opening one', () => {
+    const open = `pikkuFunc({ deploy: 'server', func: async () => {`
+    assert.deepEqual(whats(`${open} setTimeout(a, 1) } }); setTimeout(b, 1)`), [
+      'setTimeout()',
+    ])
+    assert.deepEqual(whats(`setTimeout(b, 1); ${open} setTimeout(a, 1) } })`), [
+      'setTimeout()',
+    ])
+  })
+
+  test('two functions on one line are judged separately', () => {
+    const line = `export const a = pikkuFunc({ deploy: 'server', func: async () => { setTimeout(a, 1) } }); export const b = pikkuFunc({ func: async () => { setTimeout(b, 1) } })`
+    assert.deepEqual(whats(line), ['setTimeout()'])
+  })
+
   test('the check clears a server function and flags the rest of the project', async () => {
     const root = await project()
     await write(root, 'src/poll.function.ts', server + '\n')
