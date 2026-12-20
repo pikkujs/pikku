@@ -886,7 +886,8 @@ export const runPikkuFunc = async <In = any, Out = any>(
         : {}),
       ...(funcPackageName ? { 'pikku.package': funcPackageName } : {}),
       ...(spanNamespace ? { 'pikku.addon.namespace': spanNamespace } : {}),
-      'pikku.trace.root': rootTrace,
+      'pikku.trace.root':
+        rootTrace || (wireType === 'http' && !callerTrace.parentSpanId),
       ...(forcedUnderParent
         ? { 'pikku.trace.unrecorded_parent_span_id': forcedUnderParent }
         : {}),
