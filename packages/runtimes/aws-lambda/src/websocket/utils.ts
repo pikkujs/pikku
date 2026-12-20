@@ -1,29 +1,12 @@
-import {
-  ApiGatewayManagementApiClient,
-  PostToConnectionCommand,
-} from '@aws-sdk/client-apigatewaymanagementapi'
+import { ApiGatewayManagementApiClient } from '@aws-sdk/client-apigatewaymanagementapi'
 import type { Logger } from '@pikku/core/services'
 import { getSingletonServices } from '@pikku/core/state'
 import type { APIGatewayEvent } from 'aws-lambda'
 import { createLambdaChannelHandlerFactory } from './lambda-channel-handler.js'
-import type { ChannelStore } from '@pikku/core/channel'
+import { sendMessage } from './send-message.js'
 
-export const sendMessage = async (
-  logger: Logger,
-  callbackAPI: ApiGatewayManagementApiClient,
-  ConnectionId: string,
-  Data: string
-): Promise<boolean> => {
-  try {
-    await callbackAPI.send(new PostToConnectionCommand({ ConnectionId, Data }))
-    return true
-  } catch (e: any) {
-    // TODO: We need to check if it's a 410 and remove the connection if it is
-    // Otherwise we need to log the error
-    logger.error(e.message)
-    return false
-  }
-}
+export { sendMessage }
+import type { ChannelStore } from '@pikku/core/channel'
 
 export const sendMessages = async (
   logger: Logger,

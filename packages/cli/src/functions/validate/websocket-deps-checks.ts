@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import { readJsonSafe } from './shared-checks.js'
+import { readJsonSafe } from './read-safe.js'
 import type { ValidateFinding } from './virtual-user-checks.js'
 
 /**
