@@ -1126,7 +1126,7 @@ export type PikkuCLIInput = {
     /**
      * Flag `setTimeout` and `setInterval` (also as `globalThis.`/`window.`
      * calls, and any `node:timers` or `timers/promises` import) in app source
-     * as PKU731. A Cloudflare Worker, like any serverless target, stops after
+     * as PKU731. A serverless function stops after
      * the event that woke it, so a timer never fires or keeps state alive
      * across requests. Tests, `.tsx`, frontends, `start.ts`/`server.ts`,
      * `bin/` and `scripts/` are not checked. Defaults to 'error'; set 'off' for

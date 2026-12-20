@@ -46,12 +46,12 @@ that caching for you.
 | Azure Functions    | `@pikku/azure-functions` | Azure hosting — note channels are not implemented       |
 | Next.js            | `@pikku/next`            | Pikku behind Next routes, or RPC from Server Components |
 
-**Per-invocation runtimes cannot run everything.** On Cloudflare Workers a
+**Per-invocation runtimes cannot run everything.** On serverless targets a
 `wireTriggerSource` never starts (no trigger worker exists there, and the
 `target: 'server'` container does not start one); use `wireTriggerWebhookSource`
 or poll from a scheduled task. `setTimeout` and `setInterval` do not outlive the
 invocation either, and `pikku validate` fails on them (PKU731, `lint.timers`).
-The full table is at the top of `references/cloudflare.md`.
+The full table is at the top of the provider reference (`references/cloudflare.md`).
 
 Then read the reference for the one you picked: `references/express.md`,
 `references/fastify.md`, `references/uws.md`, `references/ws.md`,

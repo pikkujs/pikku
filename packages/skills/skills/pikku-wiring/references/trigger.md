@@ -10,17 +10,17 @@
 
 ## Where each kind runs
 
-|                                                   | `wireTriggerSource`                                       | `wireTriggerWebhookSource`           |
-| ------------------------------------------------- | --------------------------------------------------------- | ------------------------------------ |
-| What it is                                        | A long-lived subscription (a socket, a poller)            | An HTTP route the provider pushes to |
-| Runs in                                           | The trigger worker: `pikku dev`, or the standalone deploy | Every API instance                   |
-| Cloudflare Workers                                | ❌ never starts                                           | ✅                                   |
-| Node container on Cloudflare (`target: 'server'`) | ❌ no trigger service is started                          | ✅                                   |
+|                                             | `wireTriggerSource`                                       | `wireTriggerWebhookSource`           |
+| ------------------------------------------- | --------------------------------------------------------- | ------------------------------------ |
+| What it is                                  | A long-lived subscription (a socket, a poller)            | An HTTP route the provider pushes to |
+| Runs in                                     | The trigger worker: `pikku dev`, or the standalone deploy | Every API instance                   |
+| Serverless targets (no long-running worker) | ❌ never starts                                           | ✅                                   |
+| Node container on a serverless provider     | ❌ no trigger service is started                          | ✅                                   |
 
-**`wireTriggerSource` does not run on Cloudflare Workers.** The Cloudflare
-deploy has no trigger-worker unit, so a source wired for it never starts and its
+**`wireTriggerSource` does not run on serverless targets.** Their deploys have
+no trigger-worker unit, so a source wired for one never starts and its
 `wireTrigger` consumers never fire. `pikku deploy plan` warns when that is the
-case. When the target is Workers, choose a webhook source (below) when the
+case. When the target is serverless, choose a webhook source (below) when the
 provider can push, or poll from a `wireScheduler` task that calls the same
 target function. Keep `wireTriggerSource` for the standalone provider and
 `pikku dev`. A source's `setInterval` is also what PKU731 rejects in app code.

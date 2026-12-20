@@ -40,7 +40,7 @@ Use `@pikku/deploy-cloudflare` to provision Workers, Queues, D1 and R2.
 | Webhook triggers (`wireTriggerWebhookSource`)  | ✅ (an HTTP route)               |
 | `wireTriggerSource`                            | ❌ not supported                 |
 
-`wireTriggerSource` is a long-lived subscription that a trigger worker process
+Like any serverless target without a long-running trigger worker, Cloudflare cannot run a `wireTriggerSource`: it is a long-lived subscription that a trigger worker process
 runs. The Cloudflare deployer has no trigger-worker unit, and its post-deploy
 wiring connects only queue consumers and cron triggers, so a source deployed
 here never starts and its `wireTrigger` consumers never fire. The Node

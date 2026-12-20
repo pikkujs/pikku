@@ -309,7 +309,7 @@ const frontendDirectories = (
 /**
  * `setTimeout` and `setInterval` do not belong in code a Worker runs.
  *
- * A Cloudflare Worker, like any serverless target, stops after the event that
+ * A serverless function stops after the event that
  * woke it: a timer outlives the invocation and never fires, or holds state in
  * an isolate the next request may not reach. The delay or the repetition has
  * to be something the platform owns — a queue, a scheduled task or a workflow
@@ -337,7 +337,7 @@ export const runTimerChecks = async (
         id: 'worker-timers',
         code: ErrorCode.WORKER_UNFRIENDLY_TIMER,
         severity,
-        message: `${relative(dir, file)}:${use.line} uses ${use.what} — a Cloudflare Worker (and any serverless target) stops after the event that woke it, so a timer outlives the invocation and never fires, or keeps state alive across requests`,
+        message: `${relative(dir, file)}:${use.line} uses ${use.what} — a serverless function stops after the event that woke it, so a timer outlives the invocation and never fires, or keeps state alive across requests`,
         path: `${file}:${use.line}`,
         fixHint: `Use a queue (delayed job) or a workflow sleep for a delay, and a scheduled task for an interval. For a short delay inside one request, await a Promise-based helper only where the docs say that is acceptable. A delay awaited inside one request may carry a '// pikku-allow-timer: <reason>' comment. A Node-only app can set "lint": { "timers": "off" } in ${relative(dir, lintConfig.file)}. See https://pikku.dev/docs/pikku-cli/errors/pku731`,
       })
