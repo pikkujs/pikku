@@ -12,6 +12,7 @@ import { join } from 'node:path'
 import { dbReset } from '../../../src/functions/commands/db-reset.js'
 import { resolveDb } from '../../../src/functions/db/local-db.js'
 import { loadSqliteRuntime } from '@pikku/migrator-sql/sqlite'
+import { LocalVariablesService } from '@pikku/core/services'
 
 /**
  * Drives the real command against a real sqlite database, so `--no-seed` is
@@ -46,6 +47,7 @@ const services = (wired: Record<string, { package: string }> = {}) => ({
   getInspectorState: async () => ({
     rpc: { wireAddonDeclarations: new Map(Object.entries(wired)) },
   }),
+  variables: new LocalVariablesService({}),
 })
 
 const todoCount = async () => {
