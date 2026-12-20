@@ -113,6 +113,8 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: ${{ github.event.workflow_run.head_sha }}
+          # Build-only: nothing here pushes, so the token stays out of .git/config.
+          persist-credentials: false
       - uses: ./.github/actions/setup-rust
         with:
           cache-key: ${{ matrix.target }}
@@ -151,6 +153,8 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: ${{ github.event.workflow_run.head_sha }}
+          # Build-only: nothing here pushes, so the token stays out of .git/config.
+          persist-credentials: false
       - uses: actions/setup-node@v7
         with:
           node-version: 24
@@ -274,14 +278,6 @@ jobs:
         # which defaults to this job's token, and does not touch npm auth.
         env:
           HUSKY: '0'
-      # When trusted publishing is refused, npm carries on unauthenticated and the
-      # only output is ENEEDAUTH; the registry's reason goes to npm's debug log at
-      # verbose level. This reads that log after the fact: it mints nothing and
-      # sends nothing, and npm redacts tokens in the file.
-      - name: Show why npm refused trusted publishing
-        if: failure() && steps.changesets.outcome == 'failure'
-        shell: bash
-        run: grep -h "oidc" ~/.npm/_logs/*.log || echo "npm's debug logs have no oidc lines"
       - name: Upload CLI native binaries to GitHub Release
         if: steps.changesets.outputs.published == 'true'
         id: upload-binaries
@@ -375,7 +371,12 @@ jobs:
           gh release upload "@pikku/cli@${CLI_VERSION}" "$archives"/*.tar.gz --clobber
           ARM_SHA=$(sha256sum "$archives/pikku-darwin-arm64.tar.gz" | cut -d' ' -f1)
 
-          git clone "https://x-access-token:${HOMEBREW_TAP_TOKEN}@github.com/pikkujs/homebrew-pikku.git" tap
+          # The tap token goes through gh's credential helper, read from the
+          # environment per command: never into a clone URL (which git writes to
+          # tap/.git/config and can echo in errors) and never onto disk. Only
+          # these two commands see it; `gh release upload` above keeps
+          # GITHUB_TOKEN.
+          GH_TOKEN="$HOMEBREW_TAP_TOKEN" gh repo clone pikkujs/homebrew-pikku tap
           cd tap
 
           mkdir -p Casks
@@ -401,4 +402,4 @@ jobs:
           git config user.name "Pikku CI"
           git add Casks/pikku.rb
           git commit -m "pikku ${CLI_VERSION}"
-          git push
+          GH_TOKEN="$HOMEBREW_TAP_TOKEN" git -c credential.helper= -c 'credential.helper=!gh auth git-credential' push
