@@ -62,6 +62,8 @@ jobs:
         run: node --test scripts/native-gate.test.mjs
       - name: Test the Go gate
         run: node --test scripts/inspector-go-gate.test.mjs
+      - name: Test the npm OIDC preflight
+        run: node --test scripts/npm-oidc-preflight.test.mjs
 
   # pikku-inspect, the Go inspector. Needs no bun install: the fixture tests
   # that inspect recipes/functions skip themselves without its node_modules.

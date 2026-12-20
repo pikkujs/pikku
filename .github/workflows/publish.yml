@@ -250,6 +250,14 @@ jobs:
         run: |
           node packages/inspector-go/scripts/check-platform-binary.mjs
           node packages/inspector-rust/scripts/check-platform-binary.mjs
+      # Does what npm does at publish time — GitHub id token, then the npm
+      # trusted-publishing exchange — for every package whose version is not on
+      # npm yet, and fails with the registry's reason if one is refused. npm logs
+      # that reason at `verbose` only and then publishes with no credentials,
+      # which reads as `ENEEDAUTH` and nothing else. No NPM_TOKEN or
+      # NODE_AUTH_TOKEN here, for the same reason as the step below.
+      - name: Check npm trusted publishing accepts every unpublished package
+        run: node scripts/npm-oidc-preflight.mjs
       - name: Create Release Pull Request or Publish
         id: changesets
         # v2 because @changesets/cli 3 stopped printing the `New tag:` lines v1

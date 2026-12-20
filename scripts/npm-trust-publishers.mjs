@@ -26,9 +26,9 @@
 // browser round trip; npm keeps an accepted code usable for a few minutes,
 // which is why this is one loop rather than 68 invocations.
 import { execFileSync } from 'node:child_process'
-import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { listPublishablePackages } from './publishable-packages.mjs'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -44,10 +44,6 @@ const REPO = 'pikkujs/pikku'
 // permissions error: yarn falls through to "no credentials at all" and every
 // package dies on `YN0033: No authentication configured for request`.
 const WORKFLOW = 'publish.yml'
-
-// Every directory a publishable package can live in. `recipes/`, `verifiers/`
-// and `e2e/` are private by definition, so they are not walked at all.
-const PACKAGE_ROOTS = ['packages']
 
 const argv = process.argv.slice(2)
 const args = new Set(argv)
@@ -66,31 +62,7 @@ const otp = argv.find((a) => a.startsWith('--otp='))?.slice('--otp='.length)
 // of the window.
 const env = otp ? { ...process.env, npm_config_otp: otp } : process.env
 
-function findPackageJsons(dir, out = []) {
-  for (const entry of readdirSync(dir)) {
-    if (entry === 'node_modules' || entry === 'dist' || entry === '.deploy')
-      continue
-    const full = join(dir, entry)
-    if (statSync(full).isDirectory()) findPackageJsons(full, out)
-    else if (entry === 'package.json') out.push(full)
-  }
-  return out
-}
-
-const names = []
-for (const root of PACKAGE_ROOTS) {
-  for (const file of findPackageJsons(join(ROOT, root))) {
-    let pkg
-    try {
-      pkg = JSON.parse(readFileSync(file, 'utf8'))
-    } catch {
-      continue
-    }
-    if (pkg.private === true || !pkg.name) continue
-    names.push(pkg.name)
-  }
-}
-names.sort()
+const names = listPublishablePackages(ROOT).map((p) => p.name).sort()
 
 if (names.length === 0) {
   console.error('No publishable packages found — refusing to continue.')

@@ -52,6 +52,8 @@ jobs:
         run: node --test scripts/native-gate.test.mjs
       - name: Test the Go gate
         run: node --test scripts/inspector-go-gate.test.mjs
+      - name: Test the npm OIDC preflight
+        run: node --test scripts/npm-oidc-preflight.test.mjs
       - name: Check peer dependency ranges agree across the monorepo
         run: node scripts/check-peer-dependency-consistency.mjs
       - name: Check every verifier runs in the full suite
