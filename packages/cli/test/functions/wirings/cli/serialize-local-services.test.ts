@@ -270,6 +270,18 @@ describe('the answers baked in at codegen', () => {
       /const conventionalSqliteDb: string \| undefined = undefined/
     )
   })
+
+  test('a runtime directory outside the project is written as a valid string literal', () => {
+    assert.ok(
+      emit({
+        localCLI: withCLI({
+          conventionalSqliteDb: "C:\\Users\\o'neil\\rt\\dev.db",
+        }),
+      }).includes(
+        "const conventionalSqliteDb: string | undefined = 'C:\\\\Users\\\\o\\'neil\\\\rt\\\\dev.db'"
+      )
+    )
+  })
 })
 
 /**

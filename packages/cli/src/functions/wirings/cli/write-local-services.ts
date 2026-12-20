@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs'
-import { join } from 'node:path'
+import { isAbsolute, join, relative, sep } from 'node:path'
 import { flattenScopeDefinitions } from '@pikku/core/scope'
 import { flattenSystemRoleDefinitions } from '@pikku/core/role'
 import type { InspectorState } from '@pikku/inspector'
@@ -69,6 +69,17 @@ export const projectDatabaseEngine = async (
   }
 }
 
+const conventionalSqliteFile = (
+  rootDir: string,
+  runtimeDir: string
+): string => {
+  const file = join(runtimeDir, 'dev.db')
+  const rel = relative(rootDir, file)
+  return rel.startsWith('..') || isAbsolute(rel)
+    ? file
+    : rel.split(sep).join('/')
+}
+
 /**
  * Writes `pikku-local-services.gen.ts` and fails when the project's
  * package.json does not list what it imports.
@@ -91,8 +102,11 @@ export const writeLocalServices = async (
   const localCLI = hasLocalCLIEntrypoint(config)
     ? {
         coercionFile: existsSync(coercionFile) ? coercionFile : undefined,
+        // The conventional sqlite file lives in the runtime directory, as
+        // `pikku db` resolves it. Kept relative to the project root when it is
+        // inside it, so the generated file does not name this machine's path.
         conventionalSqliteDb: existsSync(join(config.rootDir, 'db', 'sqlite'))
-          ? '.pikku-runtime/dev.db'
+          ? conventionalSqliteFile(config.rootDir, config.runtimeDir)
           : undefined,
         drivers: {
           nodeSqlite: declared.has('@pikku/kysely-node-sqlite'),

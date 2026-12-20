@@ -212,7 +212,7 @@ const databaseOpener = (
     ? '[createCoercionPlugin({ map: coercionMap })]'
     : '[]'
   const conventional = localCLI.conventionalSqliteDb
-    ? `'${localCLI.conventionalSqliteDb}'`
+    ? `'${localCLI.conventionalSqliteDb.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`
     : 'undefined'
   return `const conventionalSqliteDb: string | undefined = ${conventional}
 
