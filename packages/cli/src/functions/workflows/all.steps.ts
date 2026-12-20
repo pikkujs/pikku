@@ -1,3 +1,4 @@
+import { writeIncidentScaffold } from '../wirings/incidents/scaffold.js'
 import { existsSync, readdirSync } from 'fs'
 import { join, relative, resolve } from 'path'
 import { pikkuSessionlessFunc } from '#pikku/function'
@@ -191,7 +192,7 @@ export type AllPlan = {
 }
 
 export const pikkuAllPreflight = pikkuSessionlessFunc<void, void>({
-  func: async ({ logger, config }) => {
+  func: async ({ logger, config, variables }) => {
     // A split @pikku/core install silently breaks wiring registration
     // (workflows/RPCs "disappear"), so refuse to codegen against it.
     await assertSingleCoreVersion(config.rootDir, logger)
@@ -206,6 +207,7 @@ export const pikkuAllPreflight = pikkuSessionlessFunc<void, void>({
     await refreshScaffoldsImportingRemovedEntryPoints(config)
     await removeRetiredScaffoldFiles(config)
     await removeDisabledOriginScaffolds(config)
+    await writeIncidentScaffold(config, logger, variables)
   },
 })
 

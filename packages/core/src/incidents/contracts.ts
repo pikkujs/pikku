@@ -139,3 +139,38 @@ export interface IncidentService {
   resolve(id: string, command: IncidentCommand): Promise<Incident>
   requestFix(id: string, command: IncidentCommand): Promise<Incident>
 }
+
+export interface IncidentTarget {
+  projectId: string
+  stageId: string
+  subject: string
+}
+
+export type IncidentAccess =
+  | 'issues:read'
+  | 'issues:manage'
+  | 'incidents:read'
+  | 'incidents:respond'
+  | 'incidents:declare'
+  | 'incidents:requestFix'
+  | 'investigations:request'
+export type IncidentSubscription = { event: IncidentEventType; type: string }
+
+export interface IncidentHost {
+  authorize(
+    target: IncidentTarget,
+    access: IncidentAccess,
+    session: import('../types/core.types.js').CoreUserSession
+  ): Promise<boolean>
+  bind(
+    target: IncidentTarget,
+    session: import('../types/core.types.js').CoreUserSession
+  ): Promise<{ issues: IssueService; incidents: IncidentService }>
+  due(): Promise<string[]>
+  claim(assignmentId: string): Promise<boolean>
+  dispatch(assignmentId: string): Promise<void>
+  subscribe(
+    filter: IncidentSubscription,
+    emit: (assignment: { assignmentId: string }) => void
+  ): Promise<() => void | Promise<void>>
+}
