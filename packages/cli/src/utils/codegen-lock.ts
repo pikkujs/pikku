@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import {
   mkdirSync,
@@ -44,6 +45,17 @@ export const isRunning = (pid: number): boolean => {
   return !isZombie(pid)
 }
 
+/**
+ * The same on macOS, which has no `/proc`. It starts a process, so only a run
+ * that is waiting for the lock asks, and not every caller of `isRunning`.
+ */
+const isMacZombie = (pid: number): boolean =>
+  process.platform === 'darwin' &&
+  (
+    spawnSync('ps', ['-o', 'stat=', '-p', String(pid)], { encoding: 'utf8' })
+      .stdout ?? ''
+  ).startsWith('Z')
+
 const lockFileFor = (outDir: string): string =>
   join(
     dirname(outDir),
@@ -55,7 +67,7 @@ const readHolder = (file: string): number | undefined => {
   try {
     if (Date.now() - statSync(file).mtimeMs > WAIT_MS) return undefined
     const pid = Number(readFileSync(file, 'utf8'))
-    return pid && !isRunning(pid) ? undefined : pid
+    return pid && (!isRunning(pid) || isMacZombie(pid)) ? undefined : pid
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return 0
     throw error
