@@ -147,7 +147,7 @@ defineSystemRole({
 ${functions.join('\n')}
 
 export const incidentEvents=pikkuTriggerFunc<IncidentSubscription,{assignmentId:string}>(
- async ({incidentHost},filters,{trigger})=>incidentHost!.subscribe(filters,assignment=>trigger.invoke(assignment))
+ async ({incidentHost},filters,{trigger})=>incidentHost!.subscribe(filters,assignment=>trigger.invoke(assignment),trigger.name!)
 )
 export const pikkuClaimIncident=pikkuSessionlessFunc<{assignmentId:string},string>({
  func: async ({incidentHost},{assignmentId})=>incidentHost!.claim(assignmentId)
@@ -156,6 +156,7 @@ export const pikkuDispatchIncident=pikkuSessionlessFunc<{assignmentId:string; le
  func: async ({incidentHost},{assignmentId,lease})=>incidentHost!.dispatch(assignmentId,lease)
 })
 export const pikkuIncidentResponse=pikkuWorkflowFunc<{assignmentId:string},void>({
+ auth:false,
  func: async (_services,data,{workflow})=>{
    const claimed=await workflow.do('Claim incident assignment','pikkuClaimIncident',{assignmentId:data.assignmentId})
    if(claimed) await workflow.do('Deliver incident assignment','pikkuDispatchIncident',{assignmentId:data.assignmentId,lease:claimed})
@@ -168,7 +169,11 @@ export const pikkuIncidentRecovery=pikkuVoidFunc({
    }
  }
 })
+export const pikkuIncidentWorkflows=pikkuVoidFunc({
+ func: async ({incidentHost})=>incidentHost!.pollWorkflows()
+})
 wireScheduler({name:'pikkuIncidentRecovery',schedule:'* * * * *',func:pikkuIncidentRecovery})
+wireScheduler({name:'pikkuIncidentWorkflows',schedule:'* * * * *',func:pikkuIncidentWorkflows})
 `
 }
 

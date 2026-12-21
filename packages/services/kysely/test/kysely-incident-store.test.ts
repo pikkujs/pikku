@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
+  createIncidentHost,
   IncidentManager,
   IncidentSinks,
   defineIncidentPolicy,
@@ -130,4 +131,64 @@ test('two stock producers share one durable event receipt and an older check can
     .select('snapshot')
     .execute()
   assert(!JSON.stringify(rows).includes('private product'))
+})
+
+test('two SQL workers recover one workflow assignment without any provider', async (t) => {
+  const db = pgliteDb()
+  t.after(() => db.destroy())
+  await applyPikkuSchemas(db, [incidentsSchema])
+  const manager = () =>
+    new IncidentManager(new KyselyIncidentStore(db), {
+      scope: {
+        organizationId: 'org',
+        projectId: 'shop',
+        stageId: 'live',
+        tenantId: 'west',
+      },
+      type: 'delivery.late',
+      subject: 'order',
+      policyVersion: '1',
+      policies: {},
+      now: () => 200,
+    })
+  const boot = () =>
+    createIncidentHost(
+      async () => [manager()],
+      async () => false,
+      async () => ({ since: 0 })
+    )
+  await manager().expect({
+    commandId: 'deadline',
+    dueAt: 100,
+    severity: 'high',
+  })
+  const ids: string[] = []
+  const poll = async () => {
+    const host = boot()
+    await host.subscribe(
+      { type: 'delivery.late', event: 'incident.declared' },
+      ({ assignmentId }) => ids.push(assignmentId),
+      'order-review'
+    )
+    await host.pollWorkflows()
+    assert.deepEqual(await host.due(), [])
+  }
+  await Promise.all([poll(), poll()])
+  assert.equal(ids.length, 2)
+  assert.equal(new Set(ids).size, 1)
+  const starts: string[] = []
+  await Promise.all(
+    ids.map((id) =>
+      boot().handoff('order-review', id, async (_, options) => {
+        starts.push(options.runId)
+        return { runId: options.runId }
+      })
+    )
+  )
+  assert.deepEqual(starts, [ids[0]])
+  await poll()
+  assert.equal(ids.length, 2)
+  const event = await boot().assignment('order-review', ids[0])
+  assert.equal(event.aggregateId, (await manager().inbox())[0].id)
+  assert.equal((await manager().deliveryHistory())[0].reference, ids[0])
 })

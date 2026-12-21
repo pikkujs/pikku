@@ -17,6 +17,8 @@ import type {
   IncidentPolicies,
   IncidentQuery,
   IncidentScope,
+  IncidentSubscription,
+  IncidentWorkflowStart,
   IncidentService,
   IncidentSeverity,
   IncidentThresholdRevision,
@@ -40,6 +42,7 @@ import {
   type IncidentRejection,
   type DeliveryReceipt,
   type IncidentStore,
+  type IncidentSink,
   type IncidentSinks,
 } from './store.js'
 
@@ -1021,7 +1024,12 @@ export class IncidentManager {
     const seen = new Set<string>()
     return (await this.deliveries())
       .filter((job) => {
-        if (job.status === 'failed' || seen.has(job.destination)) return false
+        if (
+          job.status === 'failed' ||
+          job.destination.startsWith('pikku:workflow:') ||
+          seen.has(job.destination)
+        )
+          return false
         seen.add(job.destination)
         return job.nextAt <= this.now()
       })
@@ -1078,10 +1086,119 @@ export class IncidentManager {
       delivery.nextAt = Math.max(this.now(), delivery.retryNotBefore ?? 0)
     })
   }
+  async offerWorkflow(
+    name: string,
+    filter: IncidentSubscription,
+    since: number
+  ) {
+    const destination = 'pikku:workflow:' + requireText(name)
+    const find = (state: IncidentState) => {
+      const match = (event: IncidentEvent) =>
+        event.schemaVersion === 1 &&
+        event.at >= since &&
+        event.type === filter.type &&
+        event.event === filter.event
+      const pending = state.deliveries.find(
+        (job) => job.destination === destination && job.status !== 'failed'
+      )
+      if (pending) {
+        if (pending.status === 'leased' && pending.nextAt > this.now())
+          return {}
+        if (!match(pending.event) || obsoleteDelivery(state, pending.event))
+          return { stale: pending }
+        return { id: pending.nextAt <= this.now() ? pending.id : undefined }
+      }
+      const seen = new Set(
+        state.receipts
+          ?.filter((r) => r.destination === destination)
+          .map((r) => r.eventId)
+      )
+      return {
+        event: state.history.find(
+          (e) => match(e) && !seen.has(e.id) && !obsoleteDelivery(state, e)
+        ),
+      }
+    }
+    const candidate = find(await this.snapshot())
+    if (!candidate.event && !candidate.stale) return candidate.id
+    return this.update((state) => {
+      let next = find(state)
+      if (next.stale) {
+        this.receipt(state, next.stale, 'obsolete')
+        state.deliveries = state.deliveries.filter((d) => d !== next.stale)
+        next = find(state)
+      }
+      if (!next.event) return next.id
+      const job = {
+        id: id(),
+        destination,
+        event: next.event,
+        attempts: 0,
+        nextAt: this.now(),
+        status: 'pending' as const,
+      }
+      state.deliveries.push(job)
+      return job.id
+    })
+  }
+  async workflowEvent(name: string, assignmentId: string, read: boolean) {
+    const state = await this.snapshot()
+    const destination = 'pikku:workflow:' + requireText(name)
+    const job = state.deliveries.find(
+      (d) => d.destination === destination && d.id === assignmentId
+    )
+    if (
+      job &&
+      (!read ||
+        (job.sentIdempotently &&
+          !job.ambiguous &&
+          !obsoleteDelivery(state, job.event)))
+    )
+      return job.event
+    const receipt = state.receipts?.find(
+      (r) =>
+        r.destination === destination &&
+        r.deliveryId === assignmentId &&
+        r.status === 'delivered'
+    )
+    if (receipt) {
+      const event = state.history.find((e) => e.id === receipt.eventId)
+      if (event && !obsoleteDelivery(state, event)) return event
+    }
+  }
+  async handoff(
+    name: string,
+    assignmentId: string,
+    start: IncidentWorkflowStart
+  ) {
+    const destination = 'pikku:workflow:' + requireText(name)
+    const lease = await this.claimJob(assignmentId, destination)
+    if (lease)
+      await this.dispatchJob(assignmentId, lease, {
+        id: destination,
+        idempotent: true,
+        async write() {
+          const { runId } = await start(
+            { assignmentId },
+            { runId: assignmentId, wire: { type: 'trigger', id: name } }
+          )
+          return { reference: runId }
+        },
+      })
+  }
   async claim(deliveryId: string) {
+    return this.claimJob(deliveryId)
+  }
+  private async claimJob(deliveryId: string, workflow?: string) {
     return this.update((state) => {
       const job = state.deliveries.find((job) => job.id === deliveryId)
       if (!job || job.status === 'failed' || job.nextAt > this.now()) return ''
+      if (
+        workflow
+          ? workflow !== job.destination
+          : job.destination.startsWith('pikku:workflow:')
+      )
+        return ''
       const first = state.deliveries.find(
         (d) => d.destination === job.destination && d.status !== 'failed'
       )
@@ -1103,14 +1220,28 @@ export class IncidentManager {
     })
   }
   async dispatch(deliveryId: string, lease: string) {
+    return this.dispatchJob(deliveryId, lease)
+  }
+  private async dispatchJob(
+    deliveryId: string,
+    lease: string,
+    workflow?: IncidentSink
+  ) {
     if (!lease) return
     const work = await this.update((state) => {
       const job = state.deliveries.find(
         (j) => j.id === deliveryId && j.status === 'leased' && j.lease === lease
       )
       if (!job || job.sending || job.nextAt <= this.now()) return
+      if (
+        workflow
+          ? workflow.id !== job.destination
+          : job.destination.startsWith('pikku:workflow:')
+      )
+        return
       const event = job.event
-      const sink = this.settings.sinks?.resolve(job.destination, event)
+      const sink =
+        workflow ?? this.settings.sinks?.resolve(job.destination, event)
       const obsolete = obsoleteDelivery(
         state,
         event,
@@ -1137,7 +1268,8 @@ export class IncidentManager {
     let rejection: IncidentRejection | undefined
     let success = obsolete
     if (!obsolete) {
-      const sink = this.settings.sinks?.resolve(job.destination, event)
+      const sink =
+        workflow ?? this.settings.sinks?.resolve(job.destination, event)
       if (sink) {
         try {
           const receipt = await sink.write(event, job.id)
@@ -1165,8 +1297,12 @@ export class IncidentManager {
               ? { status: 'rejected', retryable: true, retryAfterMs: wait }
               : { status: 'rejected', retryable: false }
           } else {
-            if (receipt) reference = requireText(receipt.reference)
-            success = true
+            if (workflow && receipt?.reference !== job.id) {
+              ambiguous = true
+            } else {
+              if (receipt) reference = requireText(receipt.reference)
+              success = true
+            }
           }
         } catch {
           ambiguous = job.sentIdempotently !== true

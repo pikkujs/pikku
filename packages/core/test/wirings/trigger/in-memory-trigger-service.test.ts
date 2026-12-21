@@ -72,6 +72,7 @@ const setup = (targetMeta: Record<string, unknown> = { sessionless: true }) => {
     name: 'onMessage',
     func: {
       func: async (_services, _input, { trigger }) => {
+        assert.equal(trigger.name, 'onMessage')
         invoke = trigger.invoke
         return () => {}
       },

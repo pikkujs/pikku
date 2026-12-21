@@ -37,6 +37,12 @@ Consume version 1 lifecycle events by `id`. A single write can emit several even
 
 Register destinations in `IncidentSinks`. Set `paging: true` for on-call alerts and subscribe to declaration and escalation. This suppresses stale pages after acknowledgement or a severity change. Leave the flag unset for case creation and updates. Deduplicate on the delivery ID at the receiving service. Set `idempotent: false` for providers without that guarantee and reconcile ambiguous outcomes before replay. Do not send raw logs, credentials or sensitive operator notes. Keep inference optional and require a hard billing ceiling before dispatch.
 
+## Application workflows
+
+Use the generated `incidentEvents` source with `wireTriggerSource` input `{ event, type }` and a matching `wireTrigger` name. Configure a separate grant in the third argument of `createIncidentHost`. Check the scoped service identity, name and filter. Return `{ since: effectiveAt }` from a stored grant or `undefined` to deny. Run the trigger service with the `pikkuIncidentWorkflows` scheduler.
+
+In the internal sessionless handler call `incidentHost.handoff(name, assignmentId, (input, options) => rpc.startWorkflow('requestRestock', input, options))`. Forward the options so retries reuse the same workflow run. Use an internal workflow with `auth: false`. Inside a sessionless step, reload the authorized event with `incidentHost.assignment(name, assignmentId)`. Recheck action permissions and deduplicate side effects on the assignment ID. Monitor the workflow run after handoff. No external provider is required.
+
 ## Threshold revisions
 
 Build previews with `applyIncidentThreshold` and an isolated store without delivery. Keep approved threshold changes in the host. Pass the base policies and ordered `thresholdRevisions` to the manager on every run. Only an eligible outcome on or after the revision's effective time can activate it. Existing samples in the window still count. Verify the match's `thresholdVersion` and enforce scope, spending limits and revision checks before accepting any change.

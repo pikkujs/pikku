@@ -75,7 +75,20 @@ test('scaffold emits scoped RPCs and explicit read-only MCP tools', async () => 
   assert.deepEqual(roles[role].scopes, ['pikku:issues:read', scope])
   assert.equal(functions.getIncident.mcp, true)
   assert.equal(functions.resolveIncident.mcp, undefined)
-  assert.equal(functions.pikkuDispatchIncident.expose, undefined)
+  for (const id of [
+    'pikkuIncidentResponse',
+    'pikkuClaimIncident',
+    'pikkuDispatchIncident',
+    'pikkuIncidentRecovery',
+    'pikkuIncidentWorkflows',
+    'checkoutReview',
+    'onCheckoutIncident',
+    'reviewCheckoutIncident',
+  ]) {
+    assert.equal(functions[id].sessionless, true, id)
+    assert.equal(functions[id].expose, undefined, id)
+    assert.equal(functions[id].mcp, undefined, id)
+  }
   assert.deepEqual(functions.resolveIncident.scopes, [
     'pikku:incidents:respond',
   ])

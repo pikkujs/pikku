@@ -133,7 +133,11 @@ export class IncidentSinks {
     { sink: IncidentSink; map: IncidentMap }
   >()
   add(sink: IncidentSink, map: IncidentMap) {
-    if (!sink.id.trim() || this.entries.has(sink.id))
+    if (
+      !sink.id.trim() ||
+      sink.id.startsWith('pikku:workflow:') ||
+      this.entries.has(sink.id)
+    )
       throw new Error('Missing or duplicate incident destination')
     this.entries.set(sink.id, { sink, map: structuredClone(map) })
   }

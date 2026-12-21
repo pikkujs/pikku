@@ -6,6 +6,7 @@ import type {
   IncidentTarget,
   IncidentSubscription,
   IncidentScope,
+  IncidentWorkflowGrant,
 } from './contracts.js'
 import type { IncidentManager } from './manager.js'
 import { ForbiddenError } from '../errors/index.js'
@@ -19,12 +20,16 @@ type Grant = (
 /** @example snippet: incidentHost */
 export function createIncidentHost(
   catalog: () => Promise<readonly IncidentManager[]>,
-  grant: Grant
+  grant: Grant,
+  workflowGrant?: IncidentWorkflowGrant
 ): IncidentHost {
-  const subscriptions = new Set<{
-    filter: IncidentSubscription
-    emit: (assignment: { assignmentId: string }) => void
-  }>()
+  const subscriptions = new Map<
+    string,
+    {
+      filter: IncidentSubscription
+      emit: (assignment: { assignmentId: string }) => void
+    }
+  >()
   const lookup = async (
     target: IncidentTarget,
     access: IncidentAccess,
@@ -50,6 +55,30 @@ export function createIncidentHost(
     for (const manager of await catalog()) {
       if ((await manager.deliveries()).some((d) => d.id === id)) return manager
     }
+  }
+  const since = async (
+    manager: IncidentManager,
+    name: string,
+    filter: IncidentSubscription
+  ) => {
+    const allowed = await workflowGrant?.(manager.context(), name, {
+      ...filter,
+    })
+    return allowed && Number.isSafeInteger(allowed.since) && allowed.since >= 0
+      ? allowed.since
+      : undefined
+  }
+  const assignment = async (name: string, id: string, read: boolean) => {
+    for (const manager of await catalog()) {
+      const event = await manager.workflowEvent(name, id, read)
+      if (event?.schemaVersion !== 1) continue
+      const start = await since(manager, name, {
+        type: event.type,
+        event: event.event,
+      })
+      if (start !== undefined && event.at >= start) return { manager, event }
+    }
+    throw new ForbiddenError('Incident workflow access denied')
   }
   return {
     authorize: async (target, access, session) =>
@@ -128,37 +157,63 @@ export function createIncidentHost(
         },
       }
     },
-    async subscribe(filter, emit) {
-      const subscription = { filter: { ...filter }, emit }
-      subscriptions.add(subscription)
-      return () => {
-        subscriptions.delete(subscription)
+    async subscribe(filter, emit, name) {
+      if (!name?.trim() || name.length > 512 || subscriptions.has(name))
+        throw new Error('Missing or duplicate incident trigger name')
+      const registration = {
+        filter: { type: filter.type, event: filter.event },
+        emit,
       }
+      subscriptions.set(name, registration)
+      return () => {
+        if (subscriptions.get(name) === registration) subscriptions.delete(name)
+      }
+    },
+    async handoff(name, id, start) {
+      const { manager } = await assignment(name, id, false)
+      await manager.handoff(name, id, async (input, options) => {
+        await assignment(name, id, true)
+        return start(input, options)
+      })
+    },
+    async assignment(name, id) {
+      const { event } = await assignment(name, id, true)
+      const { principalId: _, reason: __, ...envelope } = event
+      return envelope
     },
     async due() {
       const ids: string[] = []
       for (const manager of await catalog()) {
         await manager.expire()
-        const due = new Set(await manager.due())
-        if (!due.size) continue
-        for (const job of await manager.deliveries()) {
-          if (!due.has(job.id)) continue
-          ids.push(job.id)
-          for (const { filter, emit } of subscriptions) {
-            if (
-              filter.event === job.event.event &&
-              filter.type === job.event.type
-            ) {
-              try {
-                emit({ assignmentId: job.id })
-              } catch {
-                /* The durable delivery remains due. */
-              }
-            }
+        ids.push(...(await manager.due()))
+      }
+      return ids
+    },
+    async pollWorkflows() {
+      if (!subscriptions.size || !workflowGrant) return
+      let failed = 0
+      for (const manager of await catalog()) {
+        for (const [name, { filter, emit }] of subscriptions) {
+          if (manager.context().type !== filter.type) continue
+          try {
+            const start = await since(manager, name, filter)
+            if (start === undefined) continue
+            const assignmentId = await manager.offerWorkflow(
+              name,
+              filter,
+              start
+            )
+            if (assignmentId && subscriptions.get(name)?.emit === emit)
+              emit({ assignmentId })
+          } catch {
+            failed++
           }
         }
       }
-      return ids
+      if (failed)
+        throw new Error(
+          `Failed to poll ${failed} incident workflow subscriptions`
+        )
     },
     async claim(id) {
       return (await worker(id))?.claim(id) ?? ''

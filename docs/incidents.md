@@ -83,7 +83,7 @@ const incidentHost = createIncidentHost(async () => [manager], checkGrant)
 
 Install the incident table through the Kysely schema mechanism. The in-memory store is for tests. Use one manager per organization, project, stage, hosted tenant, subject and type. Supply a catalog of these managers on every process restart. The catalog must include pending assignments and overdue deadlines. The reference host scans this catalog, so keep it bounded.
 
-Set `scaffold.incidents` to `true` in the CLI config and return `incidentHost` in singleton services. The scaffold emits viewer, responder and administrator roles, scopes, permission checks, RPCs, a trigger source, a response workflow and a one-minute scheduler. To expose list and get operations to MCP, set `scaffold.incidents` to `{ "mcp": true }`. Commands stay outside MCP. Implement `checkGrant(scope, access, session)` using current membership and resource ownership. Reject unauthorized targets and ambiguous tenant matches. A grant must still be valid when the command executes.
+Set `scaffold.incidents` to `true` in the CLI config and return `incidentHost` in singleton services. The scaffold emits viewer, responder and administrator roles, scopes, permission checks, RPCs, a trigger source, a response workflow and separate one-minute schedules for provider delivery and application workflows. To expose list and get operations to MCP, set `scaffold.incidents` to `{ "mcp": true }`. Commands stay outside MCP. Implement `checkGrant(scope, access, session)` using current membership and resource ownership. Reject unauthorized targets and ambiguous tenant matches. A grant must still be valid when the command executes.
 
 ## Ingest and recover
 
@@ -121,6 +121,42 @@ Use opaque event IDs. The reference store retains up to 4,096 event receipts per
 
 A scheduled stock check can call `manager.reconcile(definition, snapshot, severity)`. Set `type` to the qualified issue name and `subject` to the partition. The definition supplies a parser and key fields. Each finding is the parsed input shape. The manager stores a digest of its key. Use a new snapshot ID and increasing observation time. Partial snapshots break the healthy streak. Two complete checks without the key clear it by default. Resolving a linked issue manually never counts as a healthy observation for the incident. Call `expect({ commandId, dueAt, severity })` on a manager dedicated to one delivery generation. A receipt through `fulfil(commandId)` at the deadline wins. A late receipt preserves the missed deadline and its resolution.
 
+## Start an application workflow
+
+Register the generated `incidentEvents` source and a handler under the same name. The source gets its name from the trigger runtime. Its input filters the event and the qualified issue type. An application can subscribe without configuring a provider.
+
+```ts
+import { incidentEvents } from './scaffold/incidents/incidents.gen.js'
+import { wireTrigger, wireTriggerSource } from '#pikku/trigger'
+import { pikkuSessionlessFunc } from '#pikku/function'
+import { z } from 'zod'
+
+export const assignment = z.object({ assignmentId: z.string() })
+export const onStockIncident = pikkuSessionlessFunc({
+  input: assignment,
+  func: async ({ incidentHost }, { assignmentId }, { rpc }) => {
+    await incidentHost!.handoff('stock-review', assignmentId, (input, options) =>
+      rpc.startWorkflow('requestRestock', input, options)
+    )
+  },
+})
+
+wireTriggerSource({
+  name: 'stock-review',
+  func: incidentEvents,
+  input: { event: 'incident.declared', type: 'warehouse.outOfStock' },
+})
+wireTrigger({ name: 'stock-review', func: onStockIncident })
+```
+
+Supply a third argument to `createIncidentHost(catalog, checkGrant, workflowGrant)`. The host denies all workflow assignments by default. The callback receives the full manager scope, the trusted trigger name and the filters. Check the current application service grant for that organization, project, stage, tenant, subject, type and event. Return `undefined` on denial or `{ since: grant.effectiveAt }` with the inclusive activation time in epoch milliseconds. Use a persisted activation time so restarts can recover missed events. An earlier time can replay history. Use one stable trigger name per workflow and service identity.
+
+Keep the handler, workflow and steps internal. The workflow needs `auth: false` for a service invocation. Use sessionless steps. Each step that needs context calls `await incidentHost.assignment('stock-review', assignmentId)` under its own grant. This returns the authorized event without the operator identity or reason. A subscription gives no permission to mutate a lifecycle. Recheck permissions for application actions separately. Run application code in the application runtime.
+
+Run the trigger service and the generated `pikkuIncidentWorkflows` schedule together on the same host. The schedule calls `pollWorkflows()` to reconcile eligible committed events against receipts. A missed trigger is offered again with the same assignment ID. The separate `pikkuIncidentRecovery` schedule checks deadlines and runs provider jobs. A broken application handler cannot consume a provider job. Keep `pikku:workflow:` reserved for internal destinations.
+
+Forward both callback arguments unchanged to the server's `rpc.startWorkflow`. The assignment ID is the workflow run ID, so a lost start receipt can be retried on a durable workflow service. A different run ID requires reconciliation. A delivered workflow receipt confirms handoff. Inspect the referenced workflow run for step failures and completion. Use the assignment ID to deduplicate external effects in each step. See the [executable example](../verifiers/telemetry-sinks/src/response.ts).
+
 ## Delivery and operations
 
 New lifecycle events carry `schemaVersion: 1`. The opaque `scopeRef` identifies one persisted group, including its tenant, subject and type. Each committed change has a `causationId` shared by all events from that write. Commands retain that reference in the store alongside their idempotency receipt. Neither reference grants access. Deduplicate events on `id`, since one change can produce several events. Use `aggregateId` with `version` for the issue or incident, `episode` for the incident sequence (null on issue events), `policyVersion` for the originating policy and `at` for the event time in epoch milliseconds. Unversioned history from earlier previews has no reliable causation record. Keep it as historical evidence and skip it in versioned consumers.
@@ -131,7 +167,7 @@ Set `paging: true` on a sink that interrupts an on-call responder. `createIncide
 
 Leave `paging` unset for systems that require a case to be created before accepting lifecycle updates. Keep the destination ID stable. A queued page retains its checks even if a later deployment omits the flag.
 
-Sinks register a stable destination ID and a map of qualified types to lifecycle events. The write callback gets a redacted-by-the-host event and a stable delivery ID. Return an optional provider reference. Enqueue only authorized destinations and recheck egress permissions in the adapter. The principal ID and reason may contain sensitive text. Filter fields before forwarding anything. The trigger source emits assignment IDs for matching pending deliveries during polling. Consumers must tolerate duplicates.
+Sinks register a stable destination ID and a map of qualified types to lifecycle events. The write callback gets a redacted-by-the-host event and a stable delivery ID. Return an optional provider reference. Enqueue only authorized destinations and recheck egress permissions in the adapter. The principal ID and reason may contain sensitive text. Filter fields before forwarding anything.
 
 State changes, command receipts and pending assignments share an optimistic compare-and-set. Use `commandId`, `expectedVersion` and a reason for commands. Leases expire after one minute. Transient retries back off for 5 seconds, 30 seconds, 2 minutes and 10 minutes. Automatic replay after an uncertain send requires an explicit `idempotent: true` guarantee on the original and current sink. Keep a destination ID bound to one provider and deduplication domain. Reconcile an unknown outcome with the provider before calling `retry(id, { principalId, reason })`. Inspect `deliveryHistory()`, `deliveries()` and `history()` for receipts and outstanding obligations. Monitor unsent age, failed destinations and ingestion lag independently.
 
