@@ -36,6 +36,8 @@ export const checkout = pikkuFunc({
 
 Use literal exported constants. The inspector records the export name as the policy ID in the function metadata. The name and description are human-readable. Regenerate with `pikku all` after changing policies. Confirm that the expected entries are present in `function/pikku-functions-meta.gen.json`. A host must ingest telemetry and supply that function’s policy map to a manager.
 
+Policy definitions and previews reject unknown fields, mixed metrics and unsupported precision. Use `minRequests` for `errorRate` and `p95` rules. Count rules use `errors` alone. Set `severity` only for an incident action. Error rates use increments of 0.0001 and must be positive.
+
 ## Change a threshold
 
 Use `applyIncidentThreshold(policies, change)` to build a candidate for an isolated replay. It validates one existing rule and preserves its action, severity, window and recovery conditions. Thresholds use whole counts for `errors`, ratios at basis-point precision for `errorRate`, and milliseconds in whole seconds for `p95Ms`.
@@ -132,7 +134,7 @@ Call `manager.issues.report(fact)` for a single terminal outcome or `manager.rep
 
 A single rolling count needs only positive evidence. Sustained counts require complete windows. Error rates require a minimum request count. Latency uses successful durations and nearest-rank p95. A relative threshold also needs a positive baseline. Multiple consecutive windows align to UTC intervals. Late evidence older than 60 seconds cannot independently page. The store retains a day of samples when processing new batches and rejects older intake. Never replay a backfill against live destinations.
 
-Call `advance(watermark, true)` only when the producer proves all relevant windows complete. Use `false` for gaps, sampling or outages. Every declaring policy must have a recovery condition or a host default. Manual resolution records unknown recovery. Verified automatic resolution also resolves linked issues. Policy thresholds and raw timing should be exercised against sanitized local fixtures before activation.
+Call `advance(watermark, true)` only when the producer proves all relevant windows complete. Use `false` for gaps, sampling or outages. Every declaring policy must have a recovery condition or a host default. The manager validates and copies `defaultRecovery` when it starts. Require at least one complete window with at least one eligible request. If an older stored condition is invalid, the incident stays open with unknown recovery until a responder reviews it. Manual resolution records unknown recovery. Verified automatic resolution also resolves linked issues. Policy thresholds and raw timing should be exercised against sanitized local fixtures before activation.
 
 A host with an independently verified HTTP producer roster can call `readIncidentRecovery` to prove an interval. Report the observed failures first. Then call `advanceFromTelemetry` for active groups and for subjects with rate, latency or sustained policies, including groups with only successful requests. The verified interval includes its start and excludes its end. Rate and p95 rules use the requests from that interval. A shorter interval cannot establish a full window. A fault at or after the boundary blocks recovery while leaving an earlier proven breach actionable. The exclusive boundary must be no more than one minute old.
 

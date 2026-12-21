@@ -34,6 +34,7 @@ import type {
 import {
   defineIncidentPolicy,
   compileThresholds,
+  validateRecovery,
   duration,
   evaluateWindows,
   recovered,
@@ -244,7 +245,10 @@ export class IncidentManager {
       ...settings,
       scope: { ...settings.scope },
       policies: structuredClone(settings.policies),
+      defaultRecovery: structuredClone(settings.defaultRecovery),
     }
+    if (this.settings.defaultRecovery !== undefined)
+      validateRecovery(this.settings.defaultRecovery)
     for (const p of Object.values(this.settings.policies))
       defineIncidentPolicy(p)
     if (settings.thresholdRevisions?.length)
@@ -941,6 +945,12 @@ export class IncidentManager {
       }
       const checks = Object.values(state.recovery)
       if (!checks.length || checks.some((c) => !c)) return
+      try {
+        for (const check of checks) if (check) validateRecovery(check)
+      } catch {
+        incident.recovery = 'unknown'
+        return
+      }
       if (state.samples.some((s) => s.at > watermark)) return
       const samples = read?.facts ?? state.samples
       if (

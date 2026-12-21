@@ -976,3 +976,48 @@ test('automatic investigation requires a current match and a manual request can 
   await manager().flush()
   assert.deepEqual(sent, ['ops'])
 })
+
+test('invalid stage defaults cannot bypass healthy traffic requirements', () => {
+  for (const invalid of [
+    { consecutive: 0 },
+    { minRequests: 0 },
+    { errorRateBelow: 1e-14 },
+    { within: '25h' as const },
+  ]) {
+    assert.throws(
+      () =>
+        new IncidentManager(new MemoryIncidentStore(), {
+          ...settings,
+          defaultRecovery: { ...policies.rapidFailures.recovery, ...invalid },
+        })
+    )
+  }
+})
+
+test('an invalid stored recovery check stays unknown after a restart and allows manual resolution', async () => {
+  const store = new MemoryIncidentStore()
+  const save = store.compareAndSet.bind(store)
+  store.compareAndSet = async (key, revision, state) => {
+    if (state.recovery.rapidFailures)
+      state.recovery.rapidFailures.consecutive = 0
+    return save(key, revision, state)
+  }
+  await new IncidentManager(store, settings).reportBatch(burst)
+  store.compareAndSet = save
+  const restarted = new IncidentManager(store, {
+    ...settings,
+    now: () => 180000,
+  })
+  await restarted.advance(180000, true)
+  const [incident] = (await restarted.incidents.list()).items
+  assert.equal(incident.state, 'open')
+  assert.equal(incident.recovery, 'unknown')
+  const resolved = await restarted.incidents.resolve(incident.id, {
+    commandId: 'close',
+    principalId: 'owner',
+    reason: 'Confirmed in person',
+    expectedVersion: incident.version,
+  })
+  assert.equal(resolved.recovery, 'unknown')
+  assert.equal(resolved.state, 'resolved')
+})

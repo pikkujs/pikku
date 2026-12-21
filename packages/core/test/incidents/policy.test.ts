@@ -145,3 +145,56 @@ test('covered rules use eligible evidence before the exclusive boundary to selec
   assert.deepEqual(matches(95001), ['ratio', 'speed'])
   assert.deepEqual(matches(95001, 40000), [])
 })
+
+test('a positive rate that rounds to zero cannot page on all healthy traffic', () => {
+  assert.throws(() =>
+    policy({ errorRate: 1e-14, minRequests: 1, within: '1m' })
+  )
+  const p = policy({ errorRate: 0.0001, minRequests: 1, within: '1m' })
+  assert.equal(evaluate({ p }, rows(1, 0), 100, true).action, 'monitor')
+})
+
+test('reject fields incompatible with the selected metric or action and malformed JSON values', () => {
+  const p = policy({ errors: 10, within: '30s' })
+  const rule = p.rules[0]
+  for (const override of [
+    { when: { ...rule.when, minRequests: 100 } },
+    { when: { ...rule.when, consecutive: null } },
+    { when: { ...rule.when, within: ['1m'] } },
+    { when: { ...rule.when, latency: '5s' } },
+    {
+      when: {
+        within: '1m',
+        minRequests: 5,
+        errorRate: 0.1,
+        baselineMultiple: 2,
+      },
+    },
+    { action: 'investigate', severity: 'critical' },
+    { id: undefined },
+  ]) {
+    const value = JSON.parse(
+      JSON.stringify({ ...p, rules: [{ ...rule, ...override }] })
+    )
+    assert.throws(() => define(value), JSON.stringify(override))
+  }
+  assert.throws(() =>
+    define({
+      ...p,
+      recovery: {
+        within: '1m',
+        consecutive: 1,
+        minRequests: 5,
+        errorRateBelow: 0.2,
+        p95: '1s',
+      },
+    })
+  )
+})
+
+test('standalone preview rejects invalid loaded policies just as the live manager does', () => {
+  const rule = policy({ errorRate: 0.1, minRequests: 1, within: '1m' })
+  const saved = JSON.parse(JSON.stringify(rule))
+  saved.rules[0].when.errorRate = 1e-14
+  assert.throws(() => evaluate({ saved }, rows(1, 0), 100, true), /basis-point/)
+})

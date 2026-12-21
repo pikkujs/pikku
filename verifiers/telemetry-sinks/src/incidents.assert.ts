@@ -392,3 +392,57 @@ test('an automatic workflow waits for a current investigation rule', async () =>
   assert.equal(seen.length, 1)
   assert.equal((await manager.deliveryHistory())[0]?.status, 'obsolete')
 })
+
+test('the inspected policy inherits a stable recovery requirement through restart', async () => {
+  const functions = JSON.parse(
+    await readFile(
+      new URL(
+        '../.pikku/function/pikku-functions-meta-verbose.gen.json',
+        import.meta.url
+      ),
+      'utf8'
+    )
+  )
+  const store = new MemoryIncidentStore()
+  const defaultRecovery = {
+    within: '1m' as const,
+    minRequests: 1,
+    consecutive: 1,
+    errorRateBelow: 0.01,
+  }
+  let now = 10000
+  const boot = () =>
+    new IncidentManager(store, {
+      scope: { organizationId: 'shop', projectId: 'store', stageId: 'prod' },
+      subject: 'checkout',
+      policyVersion: '1',
+      policies: functions.checkout.incidentPolicy,
+      defaultRecovery,
+      now: () => now,
+    })
+  const manager = boot()
+  defaultRecovery.consecutive = 0
+  await manager.reportBatch(
+    Array.from({ length: 10 }, (_, i) => ({
+      eventId: 'error' + i,
+      operationId: 'request' + i,
+      at: i * 1000,
+      outcome: 'fault' as const,
+    }))
+  )
+  defaultRecovery.consecutive = 1
+  now = 120000
+  const next = boot()
+  await next.advance(now, true)
+  const [incident] = (await next.incidents.list()).items
+  assert.equal(incident!.state, 'open')
+  now = 180000
+  await next.issues.report({
+    eventId: 'ok',
+    operationId: 'success',
+    at: 130000,
+    outcome: 'success',
+  })
+  await next.advance(now, true)
+  assert.equal((await next.incidents.get(incident!.id))?.recovery, 'verified')
+})

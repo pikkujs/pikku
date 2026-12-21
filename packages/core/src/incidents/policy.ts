@@ -12,6 +12,7 @@ import type {
 
 export const severityOrder = ['warning', 'high', 'critical'] as const
 export function duration(value: IncidentDuration) {
+  if (typeof value !== 'string') throw new Error('Invalid incident duration')
   const match = /^([1-9]\d{0,5})([smh])$/.exec(value)
   if (!match) throw new Error('Invalid incident duration')
   const ms =
@@ -25,38 +26,76 @@ function count(n: number) {
     throw new Error('Expected a positive sample count')
 }
 function rate(n: number) {
+  const scaled = n * 10000
   if (
-    (!Number.isInteger(n * 10000) &&
-      Math.abs(n * 10000 - Math.round(n * 10000)) > 1e-8) ||
     !Number.isFinite(n) ||
-    n <= 0 ||
-    n > 1
+    n < 0.0001 ||
+    n > 1 ||
+    Math.abs(scaled - Math.round(scaled)) > 1e-8
   )
     throw new Error('Expected a rate in (0,1] with basis-point precision')
 }
 function windowSize(when: { within: IncidentDuration; consecutive?: number }) {
   const size = duration(when.within)
-  const n = when.consecutive ?? 1
+  const n = when.consecutive === undefined ? 1 : when.consecutive
   count(n)
   if (n > 60 || n * size > 86400000)
     throw new Error('Unbounded incident window')
   return size
 }
 
+function fields(value: object, allowed: string[]) {
+  if (!value || typeof value !== 'object' || Array.isArray(value))
+    throw new Error('Expected an incident policy object')
+  for (const key of Object.keys(value)) {
+    if (!allowed.includes(key))
+      throw new Error('Unexpected incident policy field: ' + key)
+  }
+}
+
+export function validateRecovery(check: RecoveryCondition) {
+  fields(check, [
+    'within',
+    'consecutive',
+    'minRequests',
+    'errorRateBelow',
+    'p95Below',
+  ])
+  windowSize(check)
+  count(check.consecutive)
+  count(check.minRequests)
+  rate(check.errorRateBelow)
+  if (check.p95Below !== undefined) duration(check.p95Below)
+}
+
 /** @example snippet: incidentPolicy */
 export function defineIncidentPolicy<const P extends IncidentPolicy>(
   policy: P
 ): P {
+  fields(policy, ['name', 'description', 'rules', 'recovery'])
   if (
+    typeof policy.name !== 'string' ||
     !policy.name.trim() ||
+    typeof policy.description !== 'string' ||
     !policy.description.trim() ||
+    !Array.isArray(policy.rules) ||
     !policy.rules.length ||
     policy.rules.length > 64
   )
     throw new Error('Invalid incident policy')
   const ids = new Set<string>()
   for (const rule of policy.rules) {
-    if (!/^[a-zA-Z][\w.-]{0,80}$/.test(rule.id) || ids.has(rule.id))
+    fields(
+      rule,
+      rule.action === 'incident'
+        ? ['id', 'action', 'severity', 'when']
+        : ['id', 'action', 'when']
+    )
+    if (
+      typeof rule.id !== 'string' ||
+      !/^[a-zA-Z][\w.-]{0,80}$/.test(rule.id) ||
+      ids.has(rule.id)
+    )
       throw new Error('Invalid or duplicate incident rule')
     ids.add(rule.id)
     if (
@@ -72,11 +111,22 @@ export function defineIncidentPolicy<const P extends IncidentPolicy>(
         .length !== 1
     )
       throw new Error('Expected one condition')
-    if ('errors' in w) count(w.errors)
-    else {
+    if ('errors' in w) {
+      fields(w, ['within', 'consecutive', 'errors'])
+      count(w.errors)
+    } else {
       count(w.minRequests)
-      if ('errorRate' in w) rate(w.errorRate)
-      else {
+      if ('errorRate' in w) {
+        fields(w, ['within', 'consecutive', 'errorRate', 'minRequests'])
+        rate(w.errorRate)
+      } else {
+        fields(w, [
+          'within',
+          'consecutive',
+          'p95',
+          'minRequests',
+          'baselineMultiple',
+        ])
         duration(w.p95)
         if (
           w.baselineMultiple !== undefined &&
@@ -86,14 +136,7 @@ export function defineIncidentPolicy<const P extends IncidentPolicy>(
       }
     }
   }
-  const r = policy.recovery
-  if (r) {
-    windowSize(r)
-    count(r.consecutive)
-    count(r.minRequests)
-    rate(r.errorRateBelow)
-    if (r.p95Below !== undefined) duration(r.p95Below)
-  }
+  if (policy.recovery !== undefined) validateRecovery(policy.recovery)
   return policy
 }
 
@@ -219,6 +262,7 @@ export function evaluateIncidents(
   complete: boolean,
   baselineMs?: number
 ): IncidentDecision {
+  for (const policy of Object.values(policies)) defineIncidentPolicy(policy)
   return evaluateWindows(policies, samples, asOf, complete, baselineMs).decision
 }
 
