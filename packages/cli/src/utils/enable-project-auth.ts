@@ -1,7 +1,8 @@
 import { existsSync } from 'node:fs'
-import { readFile, writeFile } from 'node:fs/promises'
+import { readFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
+import { commitSetup, type SetupEdit } from './commit-setup.js'
 import { projectDeclaresBetterAuth } from './detect-better-auth.js'
 import { PikkuCLIConfigError } from './pikku-cli-config-error.js'
 import { findMainEntry, projectSourceDirs } from './project-packages.js'
@@ -108,7 +109,9 @@ export async function enableProjectAuth(root: string, input?: string) {
     return { enabled, changed: false }
   }
   const cli = createRequire(import.meta.url)('@pikku/cli/package.json')
-  const json = JSON.parse(await readFile(manifest, 'utf8'))
+  const original = await readFile(manifest, 'utf8')
+  const json = JSON.parse(original)
+  const edits: SetupEdit[] = []
   json.dependencies ??= {}
   if (
     !json.dependencies['@pikku/better-auth'] ||
@@ -117,10 +120,17 @@ export async function enableProjectAuth(root: string, input?: string) {
     json.dependencies['@pikku/better-auth'] ??=
       cli.dependencies['@pikku/better-auth']
     json.dependencies['better-auth'] ??= cli.peerDependencies['better-auth']
-    await writeFile(manifest, JSON.stringify(json, null, 2) + '\n')
+    edits.push({
+      path: manifest,
+      before: original,
+      after: JSON.stringify(json, null, 2) + '\n',
+    })
   }
-  await writeFile(file, authSource(enabled), {
-    flag: existing.length ? 'w' : 'wx',
+  edits.push({
+    path: file,
+    before: existing.length ? authSource(existing) : undefined,
+    after: authSource(enabled),
   })
+  commitSetup(root, edits)
   return { enabled, changed: true }
 }

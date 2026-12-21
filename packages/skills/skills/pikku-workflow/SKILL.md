@@ -20,7 +20,7 @@ What to reach for and why. For how to call it, run this once: `pikku doc workflo
 ## When to enable workflow routes
 
 For HTTP access to an exposed workflow, check `scaffold.workflow` in
-`pikku.config.json`. If missing, run `pikku enable workflow` followed by
+`pikku.config.json`. If missing or `false`, run `pikku enable workflow` followed by
 `pikku all`. This generates HTTP routes. It does not schedule a job.
 For a daily 8am task, use the scheduler example below with the requested
 schedule. Keep internal workflows private.

@@ -82,7 +82,6 @@ export interface Services extends CoreServices<SingletonServices> {}
 export const createConfig = pikkuConfig(async () => ({
   hostname: '127.0.0.1',
   port: ${port},
-  sqliteDb: '.pikku-runtime/dev.db',
 }))
 `,
     'src/services.ts': `import { pikkuServices, pikkuWireServices } from '#pikku/setup'

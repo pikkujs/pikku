@@ -41,6 +41,7 @@ async function run(
   const messages: string[] = []
   const services = {
     config: { configDir: root, ...JSON.parse(read(config)) },
+    getInspectorState: async () => ({ analytics: [] }),
     logger: { info: (message: string) => messages.push(message) },
   } as any
   if (command === enableAuth) {
@@ -215,6 +216,61 @@ describe('enable on demand', () => {
       assert.match(message, /PikkuProvider/)
       assert.match(message, /usePikkuAnalytics<AnalyticsEvent>/)
     }
+  })
+
+  test('analytics trusts inspector declarations and reports the prefixed route on repeat', async () => {
+    addBackend(root, 'api')
+    const settings = JSON.parse(read(config))
+    settings.globalHTTPPrefix = '/api'
+    settings.scaffold.analytics = false
+    write(config, JSON.stringify(settings))
+    write(
+      src + '/metrics.ts',
+      "import { defineAnalyticsEvents as define } from '@pikku/core/analytics'\nexport const events = define({})"
+    )
+    let inspected = 0
+    await enableAnalytics.func(
+      {
+        config: { configDir: root, ...settings },
+        logger: { info: () => {} },
+        getInspectorState: async (...args: boolean[]) => {
+          assert.deepEqual(args, [false, false, false, true])
+          inspected++
+          return { analytics: [{}] }
+        },
+      } as any,
+      undefined,
+      {} as any
+    )
+    assert.equal(inspected, 1)
+    assert.ok(!existsSync(join(root, analytics)))
+    const repeat = await run(enableAnalytics)
+    assert.match(repeat, /already enabled/)
+    assert.match(repeat, /POST \/api\/analytics/)
+    assert.match(repeat, /apiUrl\(\) \+ '\/api\/analytics'/)
+  })
+
+  test('a declaration in a comment or excluded test does not suppress the sample', async () => {
+    addBackend(root, 'api')
+    write(src + '/todo.ts', '// TODO defineAnalyticsEvents({})')
+    write(
+      src + '/metrics.test.ts',
+      'export const metrics = defineAnalyticsEvents({})'
+    )
+    await run(enableAnalytics)
+    assert.match(read(analytics), /page_viewed/)
+  })
+
+  test('refuses to create an ignored analytics sample or leave the feature enabled', async () => {
+    addBackend(root, 'api')
+    const before = JSON.stringify({
+      ...JSON.parse(read(config)),
+      ignoreFiles: ['**/analytics.ts'],
+    })
+    write(config, before)
+    await assert.rejects(run(enableAnalytics), /ignoreFiles/)
+    assert.equal(read(config), before)
+    assert.ok(!existsSync(join(root, analytics)))
   })
 
   test('analytics help does not recreate a removed sample on an enabled project', async () => {

@@ -1,14 +1,13 @@
-import {
-  existsSync,
-  lstatSync,
-  mkdirSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs'
+import { existsSync, lstatSync, readFileSync } from 'node:fs'
 import { join, matchesGlob, resolve } from 'node:path'
 import type { PikkuCLIInput } from '../../types/config.js'
 import { backendTemplate, runtimeDependencies } from './backend-template.js'
+import {
+  checkPendingSetup,
+  commitSetup,
+  type SetupEdit,
+} from './commit-setup.js'
+import { normalizeEnvironments } from './normalize-environments.js'
 import { PikkuCLIConfigError } from './pikku-cli-config-error.js'
 import { CONFIG_FILE, findMainEntry } from './project-packages.js'
 
@@ -84,24 +83,26 @@ function createFunctions(root: string, config: PikkuCLIInput, port: number) {
   config.scaffold ??= {}
   config.scaffold.pikkuDir ??= 'packages/functions/src/scaffold'
 
-  mkdirSync(join(root, 'packages'), { recursive: true })
-  mkdirSync(dir)
-  try {
-    mkdirSync(join(dir, 'src'))
-    for (const [file, value] of Object.entries(backendTemplate(port))) {
-      writeFileSync(
-        join(dir, file),
-        typeof value === 'string' ? value : json(value),
-        { flag: 'wx' }
+  const edits: SetupEdit[] = Object.entries(backendTemplate(port)).map(
+    ([file, value]) => ({
+      path: join(dir, file),
+      after: typeof value === 'string' ? value : json(value),
+    })
+  )
+  // The runtime and migration commands both derive dev.db from runtimeDir
+  // when this migrations directory exists, including on a fresh checkout.
+  const migrations = join(root, 'db/sqlite')
+  if (!existsSync(migrations)) {
+    if (
+      lstatSync(join(root, 'db'), { throwIfNoEntry: false })?.isSymbolicLink()
+    )
+      throw new PikkuCLIConfigError(
+        'Cannot create db/sqlite through a symlink.'
       )
-    }
-    writeFileSync(manifestPath, json(manifest))
-    writeFileSync(join(root, CONFIG_FILE), json(config))
-  } catch (error) {
-    rmSync(dir, { recursive: true, force: true })
-    writeFileSync(manifestPath, original)
-    throw error
+    edits.push({ path: join(migrations, '.gitkeep'), after: '' })
   }
+  edits.push({ path: manifestPath, before: original, after: json(manifest) })
+  return edits
 }
 
 /** Additional servers compile the very same functions. Never copy a second main package. */
@@ -112,7 +113,9 @@ export function addBackend(root: string, name: string) {
     )
   }
   const path = join(root, CONFIG_FILE)
-  const config: PikkuCLIInput = JSON.parse(readFileSync(path, 'utf8'))
+  checkPendingSetup(root)
+  const original = readFileSync(path, 'utf8')
+  const config: PikkuCLIInput = JSON.parse(original)
   if (config.addon || config.main)
     throw new PikkuCLIConfigError('Add backends at the project root.')
   const backends = (config.backends ??= {})
@@ -136,7 +139,20 @@ export function addBackend(root: string, name: string) {
   while (ports.has(port)) port++
   // A second process must not silently serve every existing route.
   backends[name] = { filter: first ? {} : { tags: [name] }, dev: { port } }
-  if (first) createFunctions(root, config, port)
-  else writeFileSync(path, json(config))
+  if (first) {
+    for (const [env, entry] of Object.entries(config.environments ?? {})) {
+      if (Object.keys(entry.backends ?? {}).length) continue
+      if (entry.production || env !== 'local') {
+        throw new PikkuCLIConfigError(
+          `Specify a deployment URL for environments.${env}.backends.${name} when adding this backend manually. Setup cannot infer a remote URL.`
+        )
+      }
+      entry.backends = { [name]: {} }
+    }
+  }
+  normalizeEnvironments(config, path)
+  const edits = first ? createFunctions(root, config, port) : []
+  edits.push({ path, before: original, after: json(config) })
+  commitSetup(root, edits)
   return { created: true, first, port }
 }

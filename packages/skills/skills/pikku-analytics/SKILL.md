@@ -10,7 +10,7 @@ installGroups: [core]
 What to reach for and why. For how to call it, run this once: `pikku doc defineAnalyticsEvents usePikkuAnalytics AnalyticsLog`.
 
 For browser ingestion, check `scaffold.analytics` in `pikku.config.json`.
-If missing, run `pikku enable analytics` from the project root. Keep existing
+If missing or `false`, run `pikku enable analytics` from the project root. Keep existing
 origin restrictions. Server-side recording alone needs no browser endpoint.
 
 Declare the requested events in the project's exported `defineAnalyticsEvents`
@@ -20,7 +20,9 @@ An undeclared name fails the build. Run `pikku all`. For local SQLite, run
 
 In React, reuse the app's `PikkuProvider`. Add
 `analytics: createAnalytics<AnalyticsEvent>({ endpoint })` to its Pikku
-instance if missing. Point `endpoint` at the API's `/analytics` route. Use
+instance if missing. Point `endpoint` at the generated ingest route. Include
+`globalHTTPPrefix` once. For example, with `/api` the route is `/api/analytics`.
+Without a prefix it is `/analytics`. Use
 `createAnalytics` and `usePikkuAnalytics` from `@pikku/react`, with the generated
 `AnalyticsEvent` type. In a component, `const analytics = usePikkuAnalytics<AnalyticsEvent>()`
 gives you `analytics.event(name, props)`. For the sample `page_viewed` event,

@@ -46,7 +46,13 @@ Read `pikku.config.json` first. Check `frontends`, `backends`, `scaffold` and th
 existing functions package. Keep the project's current names and settings.
 For a browser-only feature (for example a one-minute countdown), build and
 exercise the UI directly. Leave existing infrastructure alone. If the project
-has no backend, skip the server bootstrap, virtual users and database steps.
+has no backend and the feature runs entirely in the browser, skip the server
+bootstrap, virtual users and database steps.
+
+App sign-in and browser analytics ingestion both require a backend. If the
+project has none, run `pikku backend new api`, then `bun install`,
+`pikku bootstrap`, `pikku all` and `pikku db generate`. Review the migrations
+and apply them locally with `pikku db migrate` before enabling the feature.
 
 | Approved need | What to do when missing |
 | --- | --- |

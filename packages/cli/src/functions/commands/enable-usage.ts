@@ -39,9 +39,9 @@ export const scaffoldUsage = (prefix: string) => ({
     'For local SQLite, run pikku db generate. Review any new migration before running pikku db migrate.',
     'For browser events, check that CORS_ORIGINS allows the frontend origin (scheme, host and port). Keep the origin check enabled.',
     'Optional React setup with @pikku/react and the generated AnalyticsEvent type (clientFiles.typesFile or analytics.gen.ts)',
-    "  Add analytics: createAnalytics<AnalyticsEvent>({ endpoint: () => apiUrl() + '/analytics' }) to the instance passed to PikkuProvider. Use your API base URL and reuse any existing provider and client.",
+    `  Add analytics: createAnalytics<AnalyticsEvent>({ endpoint: () => apiUrl() + '${prefix}/analytics' }) to the instance passed to PikkuProvider. Use the API origin and reuse any existing provider and client.`,
     '  In a component, const analytics = usePikkuAnalytics<AnalyticsEvent>() returns the client. Call analytics.event(name, props) for a declared event.',
-    'Verify that POST /analytics accepts the expected number of events.',
+    `Verify that POST ${prefix}/analytics accepts the expected number of events.`,
   ],
 })
 
