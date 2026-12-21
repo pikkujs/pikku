@@ -51,7 +51,14 @@ describe('ExpressPikkuHTTPResponse over a real socket', () => {
 
   test('onClose fires once when the client disconnects', async () => {
     let closed = 0
-    const { server, port } = await serve((r) => r.onClose(() => closed++))
+    let signalClosed!: () => void
+    const firstClose = new Promise<void>((resolve) => (signalClosed = resolve))
+    const { server, port } = await serve((r) =>
+      r.onClose(() => {
+        closed++
+        signalClosed()
+      })
+    )
     const req = request({ port, host: '127.0.0.1', path: '/stream' })
     const opened = new Promise<void>((resolve) =>
       req.on('response', () => resolve())
@@ -61,7 +68,19 @@ describe('ExpressPikkuHTTPResponse over a real socket', () => {
     await opened
     assert.equal(closed, 0)
     req.destroy()
-    await sleep(100)
+    let timer!: ReturnType<typeof setTimeout>
+    const timeout = new Promise<never>((_, reject) => {
+      timer = setTimeout(
+        () => reject(new Error('onClose did not fire after disconnect')),
+        10_000
+      )
+    })
+    try {
+      await Promise.race([firstClose, timeout])
+    } finally {
+      clearTimeout(timer)
+    }
+    await sleep(50)
     assert.equal(closed, 1)
     server.closeAllConnections()
     server.close()
