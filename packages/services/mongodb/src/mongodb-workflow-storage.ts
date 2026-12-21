@@ -170,13 +170,10 @@ export class MongoDBWorkflowStorage {
         const claim = await this.runs.findOneAndUpdate(
           { $and: [{ _id }, claimable()] } as any,
           [{ $set: { deletingAt: '$$NOW', deletingBy: token } }],
-          {
-            projection: { incarnation: 1, deletingAt: 1 },
-            returnDocument: 'after',
-          }
+          { projection: { incarnation: 1 }, returnDocument: 'before' }
         )
         if (!claim) continue
-        if (!(await this.deleteChildren(_id, token, claim))) {
+        if (!(await this.deleteChildren(_id, token, claim.incarnation))) {
           continue
         }
         const run = await this.runs.findOneAndDelete(
@@ -199,40 +196,29 @@ export class MongoDBWorkflowStorage {
 
   /**
    * The steps and history of this run instance, until a pass finds none left.
-   * Each pass first renews the claim under `token`; `false` means the claim
-   * was lost and nothing more may be deleted. Steps are matched on the
-   * run's `incarnation`, so a cleaner that stalled past its lease and resumes
-   * after the id was reused finds none of the new run's steps.
+   * `false` means the claim was lost and nothing more may be deleted.
    *
-   * Steps with no incarnation are taken too: they were written by a version
+   * Each pass picks its steps, then renews the claim under `token`, then
+   * deletes exactly the steps it picked. A claim still held after the pick was
+   * held during it, so the id had not been freed and every picked step is this
+   * run's, whatever its clock or version. A cleaner that stalled past its lease
+   * and picks a reused id's steps fails the renewal and deletes none of them.
+   *
+   * Steps with no `incarnation` are taken too: they were written by a version
    * that did not stamp one (a run from before, or an older worker during a
    * rolling upgrade), and left behind they would outlive their run and show up
-   * under a reused id. Only those created up to half a lease after the claim,
-   * though. Another call can free the id no sooner than a whole lease after it,
-   * so a reused id's steps are all later, with the other half to spare for a
-   * worker whose clock is off.
+   * under a reused id.
    */
   private async deleteChildren(
     runId: string,
     token: string,
-    claim: { incarnation?: string; deletingAt?: Date }
+    incarnation: string | undefined
   ): Promise<boolean> {
-    const { incarnation } = claim
-    const untagged = {
-      incarnation: { $exists: false },
-      createdAt: {
-        $lt: new Date(claim.deletingAt!.getTime() + this.claimLeaseMs / 2),
-      },
-    }
+    const untagged = { incarnation: { $exists: false } }
     const instance = incarnation
       ? { $or: [{ incarnation }, untagged] }
       : untagged
     for (;;) {
-      const owned = await this.runs.updateOne(
-        { _id: runId, deletingBy: token } as any,
-        [{ $set: { deletingAt: '$$NOW' } }]
-      )
-      if (owned.matchedCount === 0) return false
       const stepIds = (
         await this.steps
           .find({ workflowRunId: runId, ...instance } as any, {
@@ -242,6 +228,11 @@ export class MongoDBWorkflowStorage {
           .toArray()
       ).map((step) => step._id)
       if (stepIds.length === 0) return true
+      const owned = await this.runs.updateOne(
+        { _id: runId, deletingBy: token } as any,
+        [{ $set: { deletingAt: '$$NOW' } }]
+      )
+      if (owned.matchedCount === 0) return false
       await this.stepHistory.deleteMany({ workflowStepId: { $in: stepIds } })
       await this.steps.deleteMany({ _id: { $in: stepIds } } as any)
     }

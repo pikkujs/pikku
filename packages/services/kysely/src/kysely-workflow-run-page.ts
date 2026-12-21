@@ -90,10 +90,12 @@ const keyFromRow = (db: Kysely<any>, key: Key, value: unknown) => {
   return value == null ? null : String(value)
 }
 
-const TIMESTAMP_TEXT =
-  /^(\d{4}-\d\d-\d\d)[ T](\d\d:\d\d:\d\d)(\.\d+)?(Z|[+-]\d\d(:?\d\d)?)?$/
+const TIMESTAMP_TEXT = /^(\d{4}-\d\d-\d\d)[ T](\d\d:\d\d:\d\d)(\.\d+)?Z?$/
 
-/** Whether `value` is a whole timestamp naming a real date and time. */
+/**
+ * Whether `value` is a whole timestamp naming a real date and time. No store
+ * spells one with an offset.
+ */
 const isTimestampText = (value: unknown): boolean => {
   const [, date, time] =
     (typeof value === 'string' && TIMESTAMP_TEXT.exec(value)) || []
