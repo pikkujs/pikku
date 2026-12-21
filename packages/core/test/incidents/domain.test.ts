@@ -233,3 +233,47 @@ test('partial stock checks keep late findings and reject mixed source types', as
     new IncidentManager(store, settings).issues.report(stock, data)
   )
 })
+
+test('resolving the stock issue manually cannot substitute for healthy checks on the incident', async () => {
+  const store = new MemoryIncidentStore()
+  const boot = () =>
+    new IncidentManager(store, {
+      scope,
+      subject: 'west',
+      type: 'warehouse.outOfStock',
+      policies: {},
+      policyVersion: '1',
+      now: () => 100,
+    })
+  const check = (at: number, complete = true) =>
+    boot().reconcile(
+      stock,
+      {
+        snapshotId: String(at),
+        partition: 'west',
+        observedAt: at,
+        complete,
+        findings: at === 1 ? [{ sku: 'missing' }] : [],
+      },
+      'high'
+    )
+  await check(1)
+  const issue = (await boot().issues.list()).items[0]
+  await boot().issues.resolve(issue.id, {
+    expectedVersion: issue.version,
+    principalId: 'inventory',
+    commandId: 'resolve-issue',
+    reason: 'count requested',
+  })
+  await check(2)
+  assert.equal((await boot().inbox()).length, 1)
+  await check(3, false)
+  await check(4)
+  assert.equal((await boot().inbox()).length, 1)
+  await check(5)
+  assert.equal((await boot().incidents.list()).items[0].recovery, 'verified')
+  assert.equal(
+    (await boot().history()).filter((e) => e.event === 'issue.resolved').length,
+    1
+  )
+})
