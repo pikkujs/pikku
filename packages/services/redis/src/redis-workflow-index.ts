@@ -806,9 +806,12 @@ export class RedisWorkflowIndex {
       // An index entry can outlive its run, and the id be reused by another
       // workflow: the row is only the requested workflow's if its hash says so.
       if (runWorkflow !== workflow) return []
-      // The index can lag the hash: a run is listed only under a status the
-      // caller asked for, as the hash has it now.
-      if (!status || !statuses.includes(status as WorkflowStatus)) return []
+      // The index can lag the hash, and a failed index update can leave a run
+      // in two status sets. A row is listed only from the set of the status
+      // its hash has now, so a stale membership is dropped and a run is never
+      // listed twice. (That status is one the caller asked for: the entry
+      // came from one of the requested sets.)
+      if (!status || status !== items[i]!.status) return []
       const runStatus = status as WorkflowStatus
       const steps = [
         ...(failedStep

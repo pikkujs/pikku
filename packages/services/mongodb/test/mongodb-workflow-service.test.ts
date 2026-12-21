@@ -370,42 +370,62 @@ describe('clearRuns against a status change after selection', () => {
     const step = await ws.insertStepState(runId, 's', 'rpc', {})
     await ws.setStepResult(step.stepId, { ok: true })
     await ws.updateRunStatus(runId, 'cancelled')
-    await db
-      .collection<{ _id: string }>('workflow_runs')
-      .updateOne(
-        { _id: runId },
-        { $set: { createdAt: new Date(Date.now() - 10 * 86_400_000) } }
-      )
+    await db.collection<{ _id: string }>('workflow_runs').updateOne(
+      { _id: runId },
+      {
+        $set: {
+          // Both before the cleanup cutoff and past the cancelled grace
+          // period, so the selection picks this run.
+          createdAt: new Date(Date.now() - 10 * 86_400_000),
+          updatedAt: new Date(Date.now() - 10 * 86_400_000),
+        },
+      }
+    )
     return runId
   }
+  /** Run `change` once, right after the selection that picked `runId`. */
   const afterSelection = (
     service: MongoDBWorkflowRunService,
+    runId: string,
     change: () => Promise<void>
   ) => {
     const runs = (service as any).storage.runs
     const find = runs.find.bind(runs)
+    const state = { changed: false }
     runs.find = (...args: unknown[]) => {
       const cursor = find(...args)
       const toArray = cursor.toArray.bind(cursor)
       cursor.toArray = async () => {
         const selected = await toArray()
-        await change()
+        if (!state.changed) {
+          state.changed = true
+          assert.deepEqual(
+            selected.map((row: { _id: string }) => row._id),
+            [runId],
+            'the selection picked the run before it changed'
+          )
+          await change()
+        }
         return selected
       }
       return cursor
     }
+    return state
   }
 
   test('leaves a run that began compensating, with its steps', async () => {
     const runId = await makeCancelled()
     const service = new MongoDBWorkflowRunService(db)
-    afterSelection(service, () => ws.updateRunStatus(runId, 'compensating'))
+    const hook = afterSelection(service, runId, () =>
+      ws.updateRunStatus(runId, 'compensating')
+    )
 
     const deleted = await service.clearRuns({
       workflowName: 'wf',
       olderThan: new Date(Date.now() - 86_400_000),
     })
     assert.equal(deleted, 0)
+    assert.ok(hook.changed)
     assert.ok(await service.getRun(runId))
     assert.equal((await service.getRunSteps(runId)).length, 1)
   })
@@ -418,7 +438,7 @@ describe('clearRuns against a status change after selection', () => {
       since: new Date(Date.now() - 60_000),
     })
     const other = new MongoDBWorkflowRunService(db)
-    afterSelection(service, async () => {
+    const hook = afterSelection(service, runId, async () => {
       assert.equal(await other.deleteRun(runId), true)
     })
     const deleted = await service.clearRuns({
@@ -426,6 +446,7 @@ describe('clearRuns against a status change after selection', () => {
       olderThan: new Date(Date.now() - 86_400_000),
     })
     assert.equal(deleted, 0, 'the other caller removed it')
+    assert.ok(hook.changed)
     const after = await service.getWorkflowSummary({
       since: new Date(Date.now() - 60_000),
     })
@@ -778,5 +799,88 @@ describe('listing runs', () => {
       doc!.updatedAt.getTime() - doc!.createdAt.getTime()
     )
     assert.ok(doc!.durationMs > 0)
+  })
+})
+
+describe('a step written while a cleanup claims its run', () => {
+  const stepsOf = (runId: string) =>
+    db
+      .collection('workflow_step')
+      .find({ workflowRunId: runId } as any)
+      .toArray()
+
+  test('a claimed run takes no new step', async () => {
+    const runId = await ws.createRun('flow', {}, false, 'hash', {
+      type: 'test',
+    } as any)
+    await db
+      .collection('workflow_runs')
+      .updateOne({ _id: runId as any }, { $set: { deletingAt: new Date() } })
+
+    await assert.rejects(
+      ws.insertStepState(runId, 'late', 'rpc.fn', {}),
+      /Workflow run not found/
+    )
+    assert.equal((await stepsOf(runId)).length, 0)
+  })
+
+  test('a claim set between the read and the insert removes the step and its history', async () => {
+    const runId = await ws.createRun('flow', {}, false, 'hash', {
+      type: 'test',
+    } as any)
+    const steps = (ws as any).steps as Collection
+    const insertOne = steps.insertOne.bind(steps)
+    const spy = mock.method(steps, 'insertOne', async (...args: any[]) => {
+      // The cleanup claims the run after the step insert read its incarnation.
+      await db
+        .collection('workflow_runs')
+        .updateOne({ _id: runId as any }, { $set: { deletingAt: new Date() } })
+      return (insertOne as any)(...args)
+    })
+    try {
+      await assert.rejects(
+        ws.insertStepState(runId, 'late', 'rpc.fn', {}),
+        /Workflow run not found/
+      )
+    } finally {
+      spy.mock.restore()
+    }
+    assert.equal(spy.mock.callCount(), 1)
+    assert.equal((await stepsOf(runId)).length, 0, 'the stale step is removed')
+    assert.equal(
+      await db.collection('workflow_step_history').countDocuments(),
+      0,
+      'and so is its history'
+    )
+  })
+
+  test('a step of a reused id written for the old instance is removed', async () => {
+    const runId = await ws.createRun('flow', {}, false, 'hash', {
+      type: 'test',
+    } as any)
+    const steps = (ws as any).steps as Collection
+    const insertOne = steps.insertOne.bind(steps)
+    const spy = mock.method(steps, 'insertOne', async (...args: any[]) => {
+      // The old run is deleted and its id recreated before the insert lands.
+      await db
+        .collection('workflow_runs')
+        .updateOne(
+          { _id: runId as any },
+          { $set: { incarnation: 'a-new-instance' } }
+        )
+      return (insertOne as any)(...args)
+    })
+    try {
+      await assert.rejects(
+        ws.insertStepState(runId, 'late', 'rpc.fn', {}),
+        /Workflow run not found/
+      )
+    } finally {
+      spy.mock.restore()
+    }
+    assert.equal((await stepsOf(runId)).length, 0)
+    // The new instance can still take a step of the same name.
+    await ws.insertStepState(runId, 'late', 'rpc.fn', {})
+    assert.equal((await stepsOf(runId)).length, 1)
   })
 })

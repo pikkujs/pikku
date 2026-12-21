@@ -509,6 +509,30 @@ describe('redis workflow cleanup and recount', () => {
     assert.deepEqual(page.rows, [])
   })
 
+  test('a run left in two status sets by a failed index update is listed once', async () => {
+    const { redis, runService } = await harness()
+    const createdAt = Date.now() - 1000
+    // Indexed as running, then compensating, without leaving running.
+    await seed(redis, 'twice', 'wf', 'running', { createdAt })
+    await seed(redis, 'twice', 'wf', 'compensating', { createdAt })
+    await seed(redis, 'other', 'wf', 'completed', { createdAt: createdAt - 1 })
+    for (const sort of [
+      undefined,
+      { column: 'status', direction: 'asc' },
+      { column: 'status', direction: 'desc' },
+    ] as const) {
+      const page = await runService.listRunPage({ workflowName: 'wf', sort })
+      assert.deepEqual(
+        page.rows.map((row) => [row.id, row.status]).sort(),
+        [
+          ['other', 'completed'],
+          ['twice', 'compensating'],
+        ],
+        `sort ${JSON.stringify(sort)}`
+      )
+    }
+  })
+
   test('clearRuns leaves a run whose id was recreated with the same workflow and an old createdAt', async () => {
     const { redis, workflowService, runService } = await harness()
     const id = await finish(workflowService, 'wf')

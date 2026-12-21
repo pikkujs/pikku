@@ -57,12 +57,38 @@ export const encodeRunCursor = (cursor: WorkflowRunCursor): string =>
     .replace(/=+$/, '')
 
 /**
+ * Whether a cursor's sort value, at `index` of its key (the run id excluded),
+ * is one this store hands out for the column.
+ */
+export type RunCursorValueCheck = (
+  value: string | number | null,
+  index: number,
+  column: WorkflowRunSortColumn
+) => boolean
+
+/**
+ * The sort values of a store that keys times and durations as numbers: the
+ * status (for `status`) is a string, and every other value a finite number.
+ */
+export const numericRunCursorValue: RunCursorValueCheck = (
+  value,
+  index,
+  column
+) =>
+  column === 'status' && index === 0
+    ? typeof value === 'string'
+    : typeof value === 'number' && Number.isFinite(value)
+
+/**
  * The cursor a page handed out, refused when it is not one or was read in a
- * different sort than this request's.
+ * different sort than this request's. `isSortValue` checks each sort value
+ * against what this store hands out, so a forged one is refused here instead
+ * of quietly matching nothing.
  */
 export const decodeRunCursor = (
   cursor: string | undefined,
-  sort: Required<NonNullable<WorkflowRunPageOptions['sort']>>
+  sort: Required<NonNullable<WorkflowRunPageOptions['sort']>>,
+  isSortValue: RunCursorValueCheck = numericRunCursorValue
 ): WorkflowRunCursor | undefined => {
   if (!cursor) return undefined
   try {
@@ -84,7 +110,12 @@ export const decodeRunCursor = (
       key.every(
         (part: unknown) =>
           part === null || typeof part === 'string' || typeof part === 'number'
-      )
+      ) &&
+      key
+        .slice(0, -1)
+        .every((part: string | number | null, index: number) =>
+          isSortValue(part, index, column)
+        )
     ) {
       return { column, direction, key }
     }

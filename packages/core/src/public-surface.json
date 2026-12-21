@@ -90,6 +90,7 @@
     "isRef",
     "isStepLeaseLive",
     "leaseAttemptsExhausted",
+    "numericRunCursorValue",
     "payloadBytes",
     "pikkuWorkflowGraph",
     "reconstructFinalState",

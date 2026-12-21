@@ -2,11 +2,13 @@ import type { Collection, Filter } from 'mongodb'
 import { BadRequestError } from '@pikku/core/errors'
 import {
   decodeRunCursor,
+  numericRunCursorValue,
   runPageOf,
   runPageSize,
   runPageSort,
   runRow,
   runStoppedAt,
+  type RunCursorValueCheck,
   type WorkflowRunPage,
   type WorkflowRunPageOptions,
   type WorkflowRunSortColumn,
@@ -62,6 +64,15 @@ const fromCursorValue = (field: keyof RunDoc, value: unknown) => {
 }
 
 /**
+ * A sort value this listing hands out: a date as its epoch milliseconds, the
+ * status as a string, and the duration as a number, or null for a run written
+ * before `durationMs` was kept.
+ */
+const isCursorValue: RunCursorValueCheck = (value, index, column) =>
+  (column === 'duration' && value === null) ||
+  numericRunCursorValue(value, index, column)
+
+/**
  * "After the cursor" as a Mongo filter. `durationMs` is missing on runs written
  * before it was kept, and `null` sorts first and compares with nothing, so a
  * missing value is its own branch.
@@ -98,7 +109,7 @@ export const listRunPage = async (
   options: WorkflowRunPageOptions
 ): Promise<WorkflowRunPage> => {
   const sort = runPageSort(options.sort)
-  const cursor = decodeRunCursor(options.cursor, sort)
+  const cursor = decodeRunCursor(options.cursor, sort, isCursorValue)
   const pageSize = runPageSize(options.limit)
   const fields = FIELDS[sort.column]
 
