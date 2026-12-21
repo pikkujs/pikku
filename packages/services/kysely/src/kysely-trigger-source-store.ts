@@ -83,20 +83,26 @@ export type KyselyTriggerSourceStoreOptions = {
 const RECHECK_CEILING_MS = 10 * 60_000
 
 /**
- * `value`, unless the stored `clock` column is already past `at`: what an older
+ * `value`, unless a stored `clocks` column is already past `at`: what an older
  * write that arrives late, or one from a replaced process, may not overwrite.
  * Columns are qualified by table because Postgres finds a bare one ambiguous
  * with `excluded` in an upsert.
  */
 const unlessPast = (
   table: 'pikkuListenerStatus' | 'pikkuGatewayStatus',
-  clock: string,
+  clocks: string[],
   at: Date,
   column: string,
   value: unknown
 ) => {
-  const stored = sql.ref(`${table}.${clock}`)
-  return sql`case when ${stored} is null or ${stored} <= ${at} then ${value} else ${sql.ref(`${table}.${column}`)} end`
+  const current = sql.join(
+    clocks.map((clock) => {
+      const stored = sql.ref(`${table}.${clock}`)
+      return sql`(${stored} is null or ${stored} <= ${at})`
+    }),
+    sql` and `
+  )
+  return sql`case when ${current} then ${value} else ${sql.ref(`${table}.${column}`)} end`
 }
 
 export class KyselyTriggerSourceStore implements TriggerSourceStore {
@@ -259,16 +265,22 @@ export class KyselyTriggerSourceStore implements TriggerSourceStore {
   ): Promise<void> {
     if (!(await this.statusReady())) return
     const startedAt = date(patch.startedAt ?? null)
+    const errorAt = date(patch.error?.at ?? null)
     // MySQL rounds to whole seconds, which could store a start later than the
     // one this process goes on to stop with.
-    if (startedAt && isMysql(this.db)) startedAt.setMilliseconds(0)
+    if (isMysql(this.db)) {
+      startedAt?.setMilliseconds(0)
+      errorAt?.setMilliseconds(0)
+    }
     const lifecycle = {
       ...(patch.state !== undefined ? { state: patch.state } : {}),
       ...(patch.startedAt !== undefined ? { startedAt } : {}),
       ...(patch.error !== undefined
         ? {
-            errorAt: date(patch.error?.at ?? null),
             errorMessage: patch.error?.message ?? null,
+            // Last: MySQL assigns in order, and every column above is judged
+            // against the stored one.
+            errorAt,
           }
         : {}),
     }
@@ -289,7 +301,13 @@ export class KyselyTriggerSourceStore implements TriggerSourceStore {
           ? Object.fromEntries(
               Object.entries(lifecycle).map(([column, value]) => [
                 column,
-                unlessPast(table, 'startedAt', startedAt, column, value),
+                unlessPast(
+                  table,
+                  ['startedAt', 'errorAt'],
+                  startedAt,
+                  column,
+                  value
+                ),
               ])
             )
           : {}),
@@ -297,7 +315,7 @@ export class KyselyTriggerSourceStore implements TriggerSourceStore {
           ? {
               lastFiredAt: unlessPast(
                 table,
-                'lastFiredAt',
+                ['lastFiredAt'],
                 lastFiredAt,
                 'lastFiredAt',
                 lastFiredAt
@@ -348,7 +366,7 @@ export class KyselyTriggerSourceStore implements TriggerSourceStore {
           ? {
               verifiedAt: unlessPast(
                 'pikkuGatewayStatus',
-                'verifiedAt',
+                ['verifiedAt'],
                 columns.verifiedAt,
                 'verifiedAt',
                 columns.verifiedAt
@@ -359,7 +377,7 @@ export class KyselyTriggerSourceStore implements TriggerSourceStore {
           ? {
               lastMessageAt: unlessPast(
                 'pikkuGatewayStatus',
-                'lastMessageAt',
+                ['lastMessageAt'],
                 columns.lastMessageAt,
                 'lastMessageAt',
                 columns.lastMessageAt

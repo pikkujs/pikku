@@ -332,6 +332,30 @@ for (const [dialect, connect] of Object.entries({
       const [own] = await status.listListenerStatuses()
       assert.equal(own!.state, 'stopped')
     })
+
+    test('an older process firing or stopping does not hide a newer failed start', async () => {
+      const error = { at: at(2), message: 'bad creds' }
+      const old = { startedAt: at(1), error: null }
+      await status.recordListenerStatus('poller', { state: 'running', ...old })
+      await status.recordListenerStatus('poller', { state: 'failed', error })
+      await status.recordListenerStatus('poller', { state: 'running', ...old })
+      await status.recordListenerStatus('poller', {
+        state: 'stopped',
+        startedAt: at(1),
+      })
+      const [failed] = await status.listListenerStatuses()
+      assert.equal(failed!.state, 'failed')
+      assert.deepEqual(failed!.error, error)
+
+      await status.recordListenerStatus('poller', {
+        state: 'running',
+        startedAt: at(3),
+        error: null,
+      })
+      const [restarted] = await status.listListenerStatuses()
+      assert.equal(restarted!.state, 'running')
+      assert.equal(restarted!.error, null)
+    })
   })
 }
 

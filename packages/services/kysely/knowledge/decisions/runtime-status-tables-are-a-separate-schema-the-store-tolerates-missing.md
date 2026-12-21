@@ -31,7 +31,7 @@ dropped connection) is a different warning. Neither is final: the next
 status call after 30 seconds (doubling to 10 minutes) checks again, so an app
 that migrates while running recovers. The monotonic timestamps (`lastFiredAt`,
 `lastMessageAt`, `verifiedAt`) keep the greater of old and new in the upsert,
-and `state`, `startedAt` and the error yield to a row with a later `startedAt`.
+and `state`, `startedAt` and the error yield to a row with a later `startedAt` or error.
 
 **What this rules out:** adding the status columns to `pikku_trigger_source`,
 and a store whose `init` fails for want of tables only the status needs.
