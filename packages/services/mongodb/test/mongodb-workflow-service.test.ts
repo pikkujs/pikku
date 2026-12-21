@@ -884,3 +884,30 @@ describe('a step written while a cleanup claims its run', () => {
     assert.equal((await stepsOf(runId)).length, 1)
   })
 })
+
+describe('steps written by a version that did not stamp an incarnation', () => {
+  test('are deleted with a run that has one', async () => {
+    const { runId, step } = await seedStep()
+    // As an older worker writes it during a rolling upgrade: no incarnation.
+    await db
+      .collection('workflow_step')
+      .updateOne({ _id: step.stepId as any }, { $unset: { incarnation: '' } })
+    await ws.setStepResult(step.stepId, { ok: true })
+    await ws.updateRunStatus(runId, 'completed', { done: true })
+
+    const service = new MongoDBWorkflowRunService(db)
+    assert.equal(await service.deleteRun(runId), true)
+    assert.equal(
+      await db
+        .collection('workflow_step')
+        .countDocuments({ workflowRunId: runId }),
+      0
+    )
+    assert.equal(
+      await db
+        .collection('workflow_step_history')
+        .countDocuments({ workflowStepId: step.stepId }),
+      0
+    )
+  })
+})

@@ -198,18 +198,22 @@ export class MongoDBWorkflowStorage {
    * The steps and history of this run instance, until a pass finds none left.
    * Each pass first renews the claim under `token`; `false` means the claim
    * was lost and nothing more may be deleted. Steps are matched on the
-   * run's `incarnation` (or, for a run written before it was kept, on having
-   * none), so a cleaner that stalled past its lease and resumes after the id
-   * was reused finds none of the new run's steps.
+   * run's `incarnation`, so a cleaner that stalled past its lease and resumes
+   * after the id was reused finds none of the new run's steps. Steps with no
+   * incarnation are taken too: they were written by a version that did not
+   * stamp one (a run from before, or an older worker during a rolling
+   * upgrade), and left behind they would outlive their run and show up under
+   * a reused id.
    */
   private async deleteChildren(
     runId: string,
     token: string,
     incarnation: string | undefined
   ): Promise<boolean> {
+    const untagged = { incarnation: { $exists: false } }
     const instance = incarnation
-      ? { incarnation }
-      : { incarnation: { $exists: false } }
+      ? { $or: [{ incarnation }, untagged] }
+      : untagged
     for (;;) {
       const owned = await this.runs.updateOne(
         { _id: runId, deletingBy: token } as any,
