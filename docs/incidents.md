@@ -38,6 +38,8 @@ Use literal exported constants. The inspector records the export name as the pol
 
 ## Bind the runtime
 
+The incident scaffold uses `incidentHost`. With a configured database, run `pikku all` and `pikku db generate`. Review the runtime migration and apply it with `pikku db migrate`. The Kysely declaration supplies `pikku_incident_group` and marks its snapshot as personal data. Leave it out of the application's table declarations. If using the SQL store directly without the host, apply `incidentsSchema` explicitly.
+
 ```ts
 import {
   IncidentManager,
