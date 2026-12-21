@@ -139,6 +139,35 @@ test('durable messaging isolates scopes, deduplicates sends and renews authority
     router.retry('admin', id, receipt!.targets[1]!.id),
     /cannot/
   )
+  const phone = receipt!.targets[1]!.id
+  const refusal = { outcome: 'rejected' as const, evidenceId: 'refusal-1' }
+  await assert.rejects(router.reconcile('system', id, phone, refusal), /denied/)
+  await assert.rejects(
+    router.reconcile('admin', id, receipt!.targets[0]!.id, refusal),
+    /ambiguous/
+  )
+  await assert.rejects(
+    router.reconcile('admin', id, phone, { ...refusal, evidenceId: '' })
+  )
+  await router.reconcile('admin', id, phone, refusal)
+  await start().router.reconcile('admin', id, phone, refusal)
+  const reviewed = await router.get('admin', id)
+  assert.deepEqual(
+    reviewed?.targets.map((t) => t.status),
+    ['delivered', 'rejected']
+  )
+  assert.equal(reviewed?.targets[1]?.history.at(-1)?.principalId, 'admin')
+  assert.equal(
+    reviewed?.targets[1]?.history.length,
+    receipt!.targets[1]!.history.length + 1
+  )
+  assert.ok(!JSON.stringify(reviewed).includes(refusal.evidenceId))
+  await assert.rejects(router.retry('admin', id, phone), /cannot/)
+  await assert.rejects(
+    router.reconcile('admin', id, phone, { ...refusal, outcome: 'accepted' }),
+    /conflict/
+  )
+  assert.deepEqual(await router.due(), [])
   const pending = await messaging.send(incident, { severity: 'low' })
   allowed = false
   await router.dispatch(catalog, pending.deliveryId)
@@ -310,10 +339,15 @@ test('incident handoff is durable and a lost email receipt cannot trigger a dupl
   }
   await assert.rejects(router.dispatch(catalog, pending[0]!), /lost/)
   time += 61000
+  let allowed = false
   const next = new MessageRouter({
     store: new KyselyMessagingStore(db),
     scope: 'stage',
-    authorize: async () => true,
+    authorize: async ({ principalId, access, destination, message }) =>
+      access !== 'reconcile' ||
+      (principalId === 'reviewer' &&
+        (!destination ||
+          (allowed && destination === 'ops' && message === 'notice'))),
     now: () => time,
   })
   const host = createMessagingHost({
@@ -343,6 +377,42 @@ test('incident handoff is durable and a lost email receipt cannot trigger a dupl
     (await next.get('admin', pending[0]!))?.targets[0]?.status,
     'ambiguous'
   )
+  const targetId = receipts[0]!.targets[0]!.id
+  const proof = { outcome: 'accepted' as const, evidenceId: 'ticket-2' }
+  const reviewer = await host.bind({ ...session, userId: 'reviewer' })
+  await assert.rejects(viewer.reconcile(pending[0]!, targetId, proof), /denied/)
+  await assert.rejects(
+    reviewer.reconcile(pending[0]!, targetId, proof),
+    /denied/
+  )
+  allowed = true
+  const verdicts = await Promise.allSettled([
+    reviewer.reconcile(pending[0]!, targetId, proof),
+    reviewer.reconcile(pending[0]!, targetId, {
+      ...proof,
+      outcome: 'rejected',
+    }),
+  ])
+  assert.equal(verdicts.filter((r) => r.status === 'fulfilled').length, 1)
+  const target = (await viewer.delivery(pending[0]!))!.targets[0]!
+  assert.equal(
+    target.status,
+    verdicts[0].status === 'fulfilled' ? 'delivered' : 'rejected'
+  )
+  assert.equal(target.attempts, 1)
+  assert.ok(
+    !(await store.read('stage', pending[0]!))!.value.includes(proof.evidenceId)
+  )
+  allowed = false
+  await assert.rejects(
+    reviewer.reconcile(pending[0]!, targetId, proof),
+    /denied/
+  )
+  assert.equal(
+    target.history.filter((h) => h.principalId === 'reviewer').length,
+    1
+  )
+  await host.flush()
   assert.deepEqual(sends, [
     {
       to: 'ops@example.org',

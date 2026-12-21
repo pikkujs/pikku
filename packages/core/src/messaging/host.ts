@@ -2,6 +2,7 @@ import type { CoreUserSession } from '../types/core.types.js'
 import type { MessageCatalog } from './registry.js'
 import type {
   MessageRouter,
+  MessageReconciliation,
   MessagingAccess,
   MessagingConfiguration,
 } from './router.js'
@@ -91,6 +92,11 @@ export function createMessagingHost(options: {
         },
         retry: (id: string, targetId: string) =>
           router.retry(principalId, id, targetId),
+        reconcile: (
+          id: string,
+          targetId: string,
+          review: MessageReconciliation
+        ) => router.reconcile(principalId, id, targetId, review),
       }
     },
     async flush() {

@@ -200,6 +200,11 @@ test('messaging inspection excludes configuration, sends, retries and workers fr
   const role: SystemRoleName = 'pikkuMessagingViewer'
   assert.deepEqual(roles[role].scopes, [scope])
   assert.deepEqual(roles.pikkuMessagingSender.scopes, ['messaging:send'])
+  const reviewer: SystemRoleName = 'pikkuMessagingReviewer'
+  const reconcile: ScopeId = 'messaging:reconcile'
+  assert.deepEqual(roles[reviewer].scopes, [scope, reconcile])
+  assert.ok(!roles.pikkuMessagingAdmin.scopes.includes(reconcile))
+  assert.deepEqual(functions.reconcileMessageDelivery.scopes, [reconcile])
   for (const id of [
     'listMessages',
     'listMessagingProviders',
@@ -215,6 +220,7 @@ test('messaging inspection excludes configuration, sends, retries and workers fr
     'getMessagingConfiguration',
     'configureMessaging',
     'retryMessageDelivery',
+    'reconcileMessageDelivery',
   ]) {
     assert.equal(functions[id].mcp, undefined)
     assert.ok(functions[id].permissions.length)

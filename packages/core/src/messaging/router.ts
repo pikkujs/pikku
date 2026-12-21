@@ -1,4 +1,5 @@
 import { assertPlain, parseMessage, type MessageOptions } from './message.js'
+import { BadRequestError, ConflictError } from '../errors/index.js'
 import {
   checkId,
   type EnqueueMessage,
@@ -49,7 +50,12 @@ export interface MessagingStore {
   ): Promise<string[]>
 }
 
-export type MessagingAccess = 'read' | 'configure' | 'send' | 'target' | 'retry'
+export type MessagingAccess =
+  'read' | 'configure' | 'send' | 'target' | 'retry' | 'reconcile'
+export interface MessageReconciliation {
+  outcome: 'accepted' | 'rejected'
+  evidenceId: string
+}
 export interface MessagingGrant {
   scope: string
   principalId: string
@@ -68,6 +74,7 @@ type Status =
   | 'delivered'
   | 'blocked'
   | 'ambiguous'
+  | 'rejected'
   | 'failed'
 interface Target {
   id: string
@@ -79,6 +86,7 @@ interface Target {
   attempts: number
   dueAt: number
   reference?: string
+  reviewDigest?: string
   lease?: string
   idempotent: boolean
   history: { at: number; status: Status; principalId?: string }[]
@@ -165,7 +173,12 @@ function transition(
 ) {
   target.status = status
   target.history.push({ at, status, principalId })
-  if (status === 'delivered' || status === 'blocked' || status === 'ambiguous')
+  if (
+    status === 'delivered' ||
+    status === 'blocked' ||
+    status === 'ambiguous' ||
+    status === 'rejected'
+  )
     delete target.content
 }
 
@@ -387,14 +400,17 @@ export class MessageRouter {
       throw new Error('Delivery conflict')
     return { deliveryId }
   }
-  private async update<T>(id: string, fn: (job: Job) => T | undefined) {
+  private async update<T>(
+    id: string,
+    fn: (job: Job) => T | undefined | Promise<T | undefined>
+  ) {
     if (!/^(?:[a-f0-9]{64}|[a-f0-9-]{36})$/.test(checkId(id)))
       throw new Error('Invalid delivery id')
     for (let i = 0; i < 16; i++) {
       const row = await this.store.read(this.scope, id)
       if (!row) throw new Error('Unknown delivery')
       const job = JSON.parse(row.value) as Job
-      const result = fn(job)
+      const result = await fn(job)
       if (result === undefined) return
       if (
         await this.store.compareAndSet(
@@ -450,6 +466,60 @@ export class MessageRouter {
         throw new Error('Delivery cannot be retried')
       target.dueAt = this.now()
       transition(target, 'pending', target.dueAt, principalId)
+      return true
+    })
+  }
+  async reconcile(
+    principalId: string,
+    id: string,
+    targetId: string,
+    { outcome, evidenceId }: MessageReconciliation
+  ) {
+    await this.require(principalId, 'reconcile')
+    if (outcome !== 'accepted' && outcome !== 'rejected')
+      throw new BadRequestError('Invalid delivery outcome')
+    try {
+      checkId(evidenceId)
+      checkId(targetId)
+      checkId(id)
+    } catch {
+      throw new BadRequestError('Invalid delivery review')
+    }
+    if (!/^(?:[a-f0-9]{64}|[a-f0-9-]{36})$/.test(id))
+      throw new BadRequestError('Invalid delivery id')
+    const reviewDigest = await digest([
+      this.scope,
+      id,
+      targetId,
+      principalId,
+      outcome,
+      evidenceId,
+    ])
+    await this.update(id, async (job) => {
+      const target = job.targets.find((t) => t.id === targetId)
+      if (!target) throw new ConflictError('No ambiguous delivery')
+      await this.require(principalId, 'reconcile', {
+        message: job.message,
+        destination: target.destination,
+      })
+      if (target.reviewDigest) {
+        if (target.reviewDigest === reviewDigest) return
+        throw new ConflictError('Delivery review conflict')
+      }
+      if (
+        target.status !== 'ambiguous' ||
+        target.idempotent ||
+        target.attempts !== 1
+      )
+        throw new ConflictError('No ambiguous delivery')
+      delete target.lease
+      target.reviewDigest = reviewDigest
+      transition(
+        target,
+        outcome === 'accepted' ? 'delivered' : 'rejected',
+        this.now(),
+        principalId
+      )
       return true
     })
   }
