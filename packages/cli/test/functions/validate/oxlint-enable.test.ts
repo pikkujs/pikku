@@ -9,6 +9,7 @@ import {
   lineDiff,
   mergeOxlintConfig,
   newOxlintConfig,
+  renderEnableOxlint,
   runEnableOxlint,
   type InstallFn,
 } from '../../../src/functions/validate/oxlint-enable.js'
@@ -552,7 +553,7 @@ describe('runEnableOxlint', () => {
     }
   })
 
-  test('sets a bare app up, then a second run is a no-op', async () => {
+  test('sets a bare app up, then a second run is a no-op', async (t) => {
     const root = await makeApp({ lockfile: 'yarn.lock' })
     try {
       const { install, calls } = fakeInstall(root)
@@ -576,6 +577,15 @@ describe('runEnableOxlint', () => {
       const cfgText = await readFile(join(root, '.oxlintrc.json'), 'utf8')
       const second = await runEnableOxlint(root, { install, exec })
       assert.equal(second.ok, true)
+      assert.ok(second.actions.includes('oxlint is already enabled'))
+      const output = t.mock.method(console, 'log', () => {})
+      for (const result of [first, second]) {
+        renderEnableOxlint(undefined, result)
+        assert.match(
+          output.mock.calls.at(-1)!.arguments[0],
+          /oxlint --type-aware.*pikku validate/
+        )
+      }
       assert.equal(calls.length, 1, 'no second install')
       assert.equal(await readFile(join(root, 'package.json'), 'utf8'), pkgText)
       assert.equal(

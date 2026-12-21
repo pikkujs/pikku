@@ -576,6 +576,15 @@ export const runEnableOxlint = async (
     }
   }
 
+  if (
+    out.ok &&
+    !doInstall &&
+    !writes.length &&
+    !pikkuConfigAfter &&
+    !pkgAfter
+  ) {
+    out.actions.push('oxlint is already enabled')
+  }
   if (dryRun) {
     for (const w of writes) {
       out.diffs.push({ file: rel(w.file), diff: lineDiff(w.before, w.after) })
@@ -642,6 +651,11 @@ export const renderEnableOxlint = (
   if (o.lintFindings !== null) {
     console.log(
       `lint: ${o.lintFindings} oxlint finding(s) in app source, not fixed (run \`pikku validate\` to list them)`
+    )
+  }
+  if (o.ok && !o.dryRun) {
+    console.log(
+      'Run oxlint --type-aware in the project using the installed dependencies. Add the lint check to CI and run pikku validate to review any findings.'
     )
   }
   if (!o.ok) process.exitCode = 1
