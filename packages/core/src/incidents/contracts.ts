@@ -1,3 +1,8 @@
+import type {
+  IssueDefinition,
+  IssueReport,
+  IssueReportReceipt,
+} from './domain.js'
 import type { CoreUserSession } from '../types/core.types.js'
 export type IncidentScope = {
   organizationId: string
@@ -131,6 +136,10 @@ export interface IssueService {
   list(query?: IncidentQuery): Promise<IncidentPage<Issue>>
   get(id: string): Promise<Issue | undefined>
   report(fact: TerminalOutcome): Promise<IncidentDecision>
+  report<T extends object>(
+    definition: IssueDefinition<T>,
+    report: IssueReport<NoInfer<T>>
+  ): Promise<IssueReportReceipt>
   ignore(id: string, command: IncidentCommand, until: number): Promise<Issue>
   resolve(id: string, command: IncidentCommand): Promise<Issue>
   requestInvestigation(id: string, command: IncidentCommand): Promise<Issue>

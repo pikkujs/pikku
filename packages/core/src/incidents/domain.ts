@@ -6,6 +6,13 @@ export interface IssueDefinition<T extends object> {
   key: readonly (keyof T & string)[]
   recovery: { kind: 'snapshot'; healthyChecks?: number }
 }
+export interface IssueReport<T> {
+  eventId: string
+  occurredAt: number
+  data: T
+}
+export type IssueReportReceipt =
+  { status: 'accepted'; issueId: string } | { status: 'superseded' }
 export interface IssueSnapshot<T> {
   snapshotId: string
   observedAt: number

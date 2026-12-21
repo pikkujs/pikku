@@ -3,6 +3,8 @@ import {
   defineIssue,
   findingKey,
   type IssueDefinition,
+  type IssueReport,
+  type IssueReportReceipt,
   type IssueSnapshot,
   type Deadline,
 } from './domain.js'
@@ -177,7 +179,7 @@ export class IncidentManager {
       list: async (query) => page((await this.snapshot()).issues, query),
       get: async (id) =>
         (await this.snapshot()).issues.find((i) => i.id === id),
-      report: (fact) => this.report(fact),
+      report: this.report.bind(this),
       resolve: (id, cmd) => this.issueCommand('issue.resolved', id, cmd),
       ignore: (id, cmd, until) =>
         this.issueCommand('issue.ignored', id, cmd, until),
@@ -409,7 +411,8 @@ export class IncidentManager {
     } else {
       issue.version++
       issue.occurrences++
-      issue.lastSeen = at
+      issue.firstSeen = Math.min(issue.firstSeen, at)
+      issue.lastSeen = Math.max(issue.lastSeen, at)
       if (
         issue.state === 'resolved' ||
         (issue.ignoredUntil !== undefined && issue.ignoredUntil <= at)
@@ -425,6 +428,60 @@ export class IncidentManager {
         severity,
         matches: [],
       })
+    return issue
+  }
+
+  private report(fact: TerminalOutcome): Promise<IncidentDecision>
+  private report<T extends object>(
+    definition: IssueDefinition<T>,
+    input: IssueReport<NoInfer<T>>
+  ): Promise<IssueReportReceipt>
+  private async report<T extends object>(
+    source: TerminalOutcome | IssueDefinition<T>,
+    input?: IssueReport<T>
+  ) {
+    if (!('input' in source)) return this.reportBatch([source])
+    if (!this.settings.type || !input)
+      throw new Error('Expected a domain finding')
+    const { eventId, occurredAt } = input
+    requireText(eventId)
+    const cause = await findingKey(defineIssue(source), input.data)
+    return this.update<IssueReportReceipt>((state) => {
+      if (state.obligation || state.samples.length)
+        throw new Error('Incompatible incident source')
+      const now = this.now()
+      const cutoff = now - 86400000
+      if (
+        !Number.isSafeInteger(occurredAt) ||
+        occurredAt < 0 ||
+        occurredAt > now
+      )
+        throw new Error('Invalid finding time')
+      if (occurredAt < cutoff) throw new Error('Finding outside retention')
+      state.check ??= { at: -1, ids: [], healthy: {} }
+      const check = state.check
+      const reports = (check.reports ?? []).filter((r) => r.at >= cutoff)
+      check.reports = reports
+      const prior = reports.find((r) => r.id === eventId)
+      if (prior) {
+        if (prior.cause !== cause || prior.at !== occurredAt)
+          throw new Error('Conflicting issue report')
+        return prior.receipt
+      }
+      if (reports.length >= 4096)
+        throw new Error('Issue report limit reached for this partition')
+      const receipt: IssueReportReceipt =
+        occurredAt < (check.completeThrough ?? check.at) ||
+        occurredAt <= state.closedThrough
+          ? { status: 'superseded' }
+          : {
+              status: 'accepted',
+              issueId: this.finding(state, cause, occurredAt).id,
+            }
+      if (receipt.status === 'accepted') delete check.healthy[cause]
+      reports.push({ id: eventId, at: occurredAt, cause, receipt })
+      return receipt
+    })
   }
 
   async reconcile<T extends object>(
@@ -462,13 +519,24 @@ export class IncidentManager {
       const healthy: Record<string, number> = {}
       state.check = {
         at: observedAt,
+        completeThrough: complete
+          ? observedAt
+          : (previous?.completeThrough ?? previous?.at ?? -1),
+        reports: previous?.reports?.filter(
+          (r) => r.at >= this.now() - 86400000
+        ),
         ids: [snapshotId, ...(previous?.ids ?? []).slice(0, 255)],
         healthy,
       }
       for (const key of keys) this.finding(state, key, observedAt, severity)
       if (!complete) return
       for (const issue of state.issues) {
-        if (keys.has(issue.cause) || issue.state === 'resolved') continue
+        if (
+          keys.has(issue.cause) ||
+          issue.state === 'resolved' ||
+          issue.lastSeen >= observedAt
+        )
+          continue
         healthy[issue.cause] = (previous?.healthy[issue.cause] ?? 0) + 1
         if (healthy[issue.cause] >= threshold) {
           issue.version++
@@ -478,8 +546,7 @@ export class IncidentManager {
       }
       const incident = active(state)
       if (
-        incident &&
-        incident.issueIds.every((id) =>
+        incident?.issueIds.every((id) =>
           state.issues.some((i) => i.id === id && i.state === 'resolved')
         )
       )
@@ -549,9 +616,6 @@ export class IncidentManager {
     await this.update((state) => this.checkDeadline(state))
   }
 
-  private report(fact: TerminalOutcome) {
-    return this.reportBatch([fact])
-  }
   async reportBatch(facts: readonly TerminalOutcome[]) {
     const now = this.now()
     if (facts.length > 1000)
@@ -981,7 +1045,7 @@ export class IncidentManager {
   ) {
     return this.update((state) => {
       const delivery = state.deliveries.find((job) => job.id === deliveryId)
-      if (!delivery || delivery.status !== 'failed')
+      if (delivery?.status !== 'failed')
         throw new Error('Expected failed delivery')
       if (delivery.ambiguous && !review)
         throw new Error('Confirm the provider outcome before retrying')

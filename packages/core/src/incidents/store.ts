@@ -1,4 +1,4 @@
-import type { Obligation } from './domain.js'
+import type { IssueReportReceipt, Obligation } from './domain.js'
 import type {
   Incident,
   IncidentDecision,
@@ -38,7 +38,18 @@ export interface DeliveryReceipt {
 export interface IncidentState {
   watermark?: number
   receipts?: DeliveryReceipt[]
-  check?: { at: number; ids: string[]; healthy: Record<string, number> }
+  check?: {
+    at: number
+    ids: string[]
+    healthy: Record<string, number>
+    completeThrough?: number
+    reports?: {
+      id: string
+      at: number
+      cause: string
+      receipt: IssueReportReceipt
+    }[]
+  }
   obligation?: Obligation
   issues: Issue[]
   incidents: Incident[]
