@@ -69,6 +69,34 @@ test('a live holder is waited for, a dead one is not', async () => {
   assert.deepEqual(order, ['ran'])
 })
 
+test(
+  'a killed holder its parent never reaps is not waited for',
+  { skip: process.platform === 'win32' },
+  async () => {
+    const dir = outDir()
+    // `exec` turns the shell into a `sleep`, which never waits on its child.
+    const parent = spawn('sh', ['-c', 'sleep 60 & echo $!; exec sleep 60'], {
+      stdio: ['ignore', 'pipe', 'ignore'],
+    })
+    try {
+      const pid = Number(
+        await new Promise((resolve) => parent.stdout.once('data', resolve))
+      )
+      await sleep(200)
+      process.kill(pid, 'SIGKILL')
+      holdLock(dir, pid)
+      const ran = await Promise.race([
+        withCodegenLock(logger, dir, async () => true),
+        sleep(3000).then(() => false),
+      ])
+      assert.equal(ran, true)
+    } finally {
+      parent.kill('SIGKILL')
+      rmSync(lockOf(dir), { force: true })
+    }
+  }
+)
+
 test('other output directories do not wait', async () => {
   const dir = outDir()
   const holder = sleeper()
