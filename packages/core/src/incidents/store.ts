@@ -56,7 +56,7 @@ export interface IncidentState {
   incidents: Incident[]
   history: IncidentEvent[]
   deliveries: IncidentDelivery[]
-  samples: TerminalOutcome[]
+  samples: (TerminalOutcome & { redeliveryIds?: string[] })[]
   commands: {
     id: string
     causationId?: string

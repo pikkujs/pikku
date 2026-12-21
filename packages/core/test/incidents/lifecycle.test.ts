@@ -638,3 +638,53 @@ test('lifecycle events preserve opaque scope and causation across delivery, comm
   await boot('other').reportBatch(burst)
   assert.notEqual((await boot('other').history())[1].scopeRef, event.scopeRef)
 })
+
+test('outcomes may have application input but only the domain overload takes two arguments', async () => {
+  const manager = new IncidentManager(new MemoryIncidentStore(), settings)
+  const fact = { ...burst[0], input: 'private request body' }
+  assert.equal((await manager.issues.report(fact)).action, 'monitor')
+  assert.equal((await manager.issues.list()).items.length, 1)
+  await assert.rejects(
+    manager.issues.report(burst[1] as never, {
+      eventId: 'extra',
+      occurredAt: 1,
+      data: {},
+    }),
+    /Expected a domain finding/
+  )
+  assert.equal((await manager.issues.list()).items[0].occurrences, 1)
+})
+
+test('crossed operation and transport IDs reject atomically in either order and after restart', async () => {
+  for (const pair of [burst.slice(0, 2), burst.slice(0, 2).reverse()]) {
+    const store = new MemoryIncidentStore()
+    const boot = () => new IncidentManager(store, settings)
+    for (const fact of pair) await boot().issues.report(fact)
+    await assert.rejects(
+      boot().issues.report({ ...burst[0], eventId: burst[1].eventId }),
+      /Conflicting terminal outcome/
+    )
+    const alias = { ...burst[0], eventId: 'redelivered' }
+    await boot().issues.report(alias)
+    await boot().issues.report(alias)
+    await assert.rejects(
+      boot().reportBatch([burst[2], { ...burst[3], eventId: alias.eventId }]),
+      /Conflicting terminal outcome/
+    )
+    assert.equal((await boot().issues.list()).items[0].occurrences, 2)
+  }
+})
+
+test('invalid durations cannot enter a durable batch or affect the denominator', async () => {
+  const manager = new IncidentManager(new MemoryIncidentStore(), settings)
+  for (const durationMs of [NaN, Infinity, -1]) {
+    await assert.rejects(
+      manager.reportBatch([
+        burst[0],
+        { ...burst[1], outcome: 'success', durationMs },
+      ]),
+      /Invalid terminal outcome/
+    )
+  }
+  assert.deepEqual(await manager.issues.list(), { items: [] })
+})

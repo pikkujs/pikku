@@ -85,6 +85,18 @@ function page<T extends { id: string }>(
       : {}),
   }
 }
+function outcomeIndex(samples: IncidentState['samples']) {
+  const operations = new Map<string, IncidentState['samples'][number]>()
+  const events = new Map<string, string>()
+  const add = (sample: IncidentState['samples'][number]) => {
+    operations.set(sample.operationId, sample)
+    events.set(sample.eventId, sample.operationId)
+    for (const id of sample.redeliveryIds ?? [])
+      events.set(id, sample.operationId)
+  }
+  for (const sample of samples) add(sample)
+  return { operations, events, add }
+}
 const active = (state: IncidentState) =>
   state.incidents.find((i) => i.state !== 'resolved')
 function obsoleteDelivery(
@@ -455,8 +467,11 @@ export class IncidentManager {
     source: TerminalOutcome | IssueDefinition<T>,
     input?: IssueReport<T>
   ) {
-    if (!('input' in source)) return this.reportBatch([source])
-    if (!this.settings.type || !input)
+    if (input === undefined) {
+      if (!('outcome' in source)) throw new Error('Expected a domain finding')
+      return this.reportBatch([source])
+    }
+    if (!this.settings.type || 'outcome' in source || !input)
       throw new Error('Expected a domain finding')
     const { eventId, occurredAt } = input
     requireText(eventId)
@@ -643,11 +658,13 @@ export class IncidentManager {
         throw new Error('Incompatible incident source')
       const cutoff = now - 86400000
       state.samples = state.samples.filter((s) => s.at >= cutoff)
+      const index = outcomeIndex(state.samples)
       for (let i = 0; i < ordered.length;) {
         const at = ordered[i].at
         let changed = false
         do {
-          if (this.record(state, ordered[i++], now, cutoff)) changed = true
+          if (this.record(state, index, ordered[i++], now, cutoff))
+            changed = true
         } while (i < ordered.length && ordered[i].at === at)
         if (!changed || now - at > 60000) continue
         const ends = new Set(
@@ -661,6 +678,7 @@ export class IncidentManager {
   }
   private record(
     state: IncidentState,
+    index: ReturnType<typeof outcomeIndex>,
     fact: TerminalOutcome,
     now: number,
     cutoff: number
@@ -671,31 +689,40 @@ export class IncidentManager {
       !Number.isSafeInteger(fact.at) ||
       fact.at < 0 ||
       fact.at > now ||
+      (fact.durationMs !== undefined &&
+        (!Number.isFinite(fact.durationMs) || fact.durationMs < 0)) ||
       !['success', 'fault'].includes(fact.outcome)
     )
       throw new Error('Invalid terminal outcome')
     if (fact.at < cutoff) throw new Error('Outcome outside retention')
-    const old = state.samples.find(
-      (s) => s.eventId === fact.eventId || s.operationId === fact.operationId
-    )
+    const operation = index.events.get(fact.eventId)
+    if (operation !== undefined && operation !== fact.operationId)
+      throw new Error('Conflicting terminal outcome')
+    const old = index.operations.get(fact.operationId)
     if (old) {
       if (
-        old.operationId !== fact.operationId ||
         old.at !== fact.at ||
         old.outcome !== fact.outcome ||
         old.durationMs !== fact.durationMs
       )
         throw new Error('Conflicting terminal outcome')
+      if (operation === undefined) {
+        const ids = (old.redeliveryIds ??= [])
+        ids.push(fact.eventId)
+        index.events.set(fact.eventId, fact.operationId)
+      }
       return false
     }
     const cause = normalize(fact.cause ?? 'error')
-    state.samples.push({
+    const sample = {
       eventId: fact.eventId,
       operationId: fact.operationId,
       outcome: fact.outcome,
       at: fact.at,
       durationMs: fact.durationMs,
-    })
+    }
+    state.samples.push(sample)
+    index.add(sample)
     if (fact.at <= state.closedThrough) return false
     if (fact.outcome === 'fault') {
       let issue = state.issues.find(
