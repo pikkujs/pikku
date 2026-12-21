@@ -515,3 +515,48 @@ test('covered checkout latency uses the pre-breach median across process restart
     baselineMs: 500,
   })
 })
+
+test('an inspected checkout burst includes returned 503s after ninety-second requests', async () => {
+  const { readIncidentFailures } = await import('@pikku/core/incidents')
+  const options = { now: 200000, startLookbackMs: 600000 }
+  const scope = { project: 'shop', stage: 'prod' }
+  const { groups } = await readIncidentFailures(
+    {
+      async rootSpans(_, q) {
+        return Array.from({ length: 10 }, (_, i) => ({
+          traceId: 'trace' + i,
+          spanId: 'span' + i,
+          kind: 'server',
+          name: 'checkout',
+          startAt: 100000 + i,
+          endAt: 190000 + i,
+          durationMs: 90000,
+          status: 'ok' as const,
+          attributes: {
+            'pikku.function.id': 'checkout',
+            'pikku.wire.type': 'http',
+            'http.response.status_code': 503,
+          },
+        })).filter((s) => s.startAt >= q.since && s.startAt < q.until!)
+      },
+    },
+    scope,
+    options
+  )
+  assert.equal(groups.length, 1)
+  const service = new IncidentManager(new MemoryIncidentStore(), {
+    scope: {
+      organizationId: 'org',
+      projectId: scope.project,
+      stageId: scope.stage,
+    },
+    subject: 'checkout',
+    policyVersion: 'deployment',
+    policies: { rapidFailures: exportedPolicy },
+    now: () => options.now,
+  })
+  await service.reportBatch(groups[0].facts)
+  await service.reportBatch(groups[0].facts)
+  assert.equal((await service.inbox()).length, 1)
+  assert.equal((await service.issues.list()).items[0].occurrences, 10)
+})

@@ -434,6 +434,7 @@ export class MemoryTelemetryStore implements TelemetryStore {
     q: {
       since: number
       until?: number
+      completed?: { since: number; until: number }
       limit?: number
       functionId?: string
       wireType?: string
@@ -450,6 +451,9 @@ export class MemoryTelemetryStore implements TelemetryStore {
             isRoot(span) &&
             span.startAt >= q.since &&
             (q.until === undefined || span.startAt < q.until) &&
+            (!q.completed ||
+              (span.endAt >= q.completed.since &&
+                span.endAt < q.completed.until)) &&
             (q.functionId === undefined ||
               span.attributes['pikku.function.id'] === q.functionId) &&
             (q.wireType === undefined ||

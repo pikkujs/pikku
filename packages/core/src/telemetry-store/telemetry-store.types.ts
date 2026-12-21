@@ -257,7 +257,9 @@ export interface TelemetryStore {
   ): Promise<MetricsSummaryRow>
   /**
    * Root spans (one per request, job or run) in `[since, until)`, newest first,
-   * equal start times ordered by span id descending. Default `limit` 100, a
+   * equal start times ordered by span id descending. The optional `completed`
+   * interval additionally filters end times in [since, until) before limiting.
+   * Default `limit` 100, a
    * positive integer or the call throws. `functionId` matches
    * `pikku.function.id`, `wireType` matches `pikku.wire.type`, `status: 'error'`
    * keeps spans that ended in error and `status: 'ok'` every other span (a span
@@ -269,6 +271,7 @@ export interface TelemetryStore {
     q: {
       since: number
       until?: number
+      completed?: { since: number; until: number }
       limit?: number
       functionId?: string
       wireType?: string

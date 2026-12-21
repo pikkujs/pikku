@@ -430,3 +430,84 @@ test('a later fault blocks recovery without hiding a proven earlier breach', asy
   assert.equal(incidents.length, 1)
   assert.equal(incidents[0].decision.matches[0].requests, 2)
 })
+
+test('extended start lookback captures recent completions without paging for stale or future evidence', async () => {
+  const options = { now: 1_000_000, startLookbackMs: 600_000 }
+  const stamps = [939999, 940000, 999999, 1000000, 1000001]
+  const rows = stamps.map((endAt, i) => ({
+    ...span(i, 400000),
+    endAt,
+    durationMs: endAt - 400000,
+  }))
+  rows.push({ ...span(10, 399999), endAt: 999999, durationMs: 600000 })
+  let query: unknown
+  const result = await readIncidentFailures(
+    {
+      async rootSpans(_, q) {
+        query = q
+        return rows
+      },
+    },
+    scope,
+    options
+  )
+  assert.deepEqual(
+    result.groups[0]?.facts.map((f) => f.at),
+    [940000, 999999, 1000000]
+  )
+  assert.deepEqual(query, {
+    since: 400000,
+    until: 1000001,
+    completed: { since: 940000, until: 1000001 },
+    wireType: 'http',
+    limit: 1000,
+  })
+  assert.equal(result.coverage, 'partial')
+})
+test('extended reads split by completion so simultaneous starts cannot hide a burst', async () => {
+  const options = { now: 1_000_000, startLookbackMs: 600000 }
+  const rows = Array.from({ length: 1200 }, (_, i) => ({
+    ...span(i, 500000),
+    endAt: 940000 + 50 * i,
+    durationMs: 440000 + 50 * i,
+  }))
+  let calls = 0
+  const result = await readIncidentFailures(
+    {
+      async rootSpans(_, q) {
+        calls++
+        return rows
+          .filter(
+            (s) =>
+              s.startAt >= q.since &&
+              s.startAt < q.until! &&
+              (!q.completed ||
+                (s.endAt >= q.completed.since && s.endAt < q.completed.until))
+          )
+          .slice(0, q.limit)
+      },
+    },
+    scope,
+    options
+  )
+  assert.equal(result.groups[0]?.facts.length, 1200)
+  assert.equal(result.truncated, false)
+  assert.equal(calls, 3)
+})
+test('invalid completion lookbacks never open a store read', async () => {
+  for (const startLookbackMs of [59999, 60000.5, 86400001, NaN]) {
+    const options = { now, startLookbackMs }
+    await assert.rejects(
+      readIncidentFailures(
+        {
+          async rootSpans() {
+            throw new Error('unexpected read')
+          },
+        },
+        scope,
+        options
+      ),
+      RangeError
+    )
+  }
+})
