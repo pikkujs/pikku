@@ -25,7 +25,7 @@ import type {
 import {
   defineIncidentPolicy,
   duration,
-  evaluateIncidents,
+  evaluateWindows,
   recovered,
   severityOrder,
 } from './policy.js'
@@ -264,14 +264,21 @@ export class IncidentManager {
     return row
   }
 
-  private decide(state: IncidentState, at: number, complete: boolean) {
-    const decision = evaluateIncidents(
+  private decide(
+    state: IncidentState,
+    at: number,
+    complete: boolean,
+    read?: { since: number; facts: TerminalOutcome[] }
+  ) {
+    const result = evaluateWindows(
       this.settings.policies,
-      state.samples.filter((s) => s.at > state.closedThrough),
+      (read?.facts ?? state.samples).filter((s) => s.at > state.closedThrough),
       at,
       complete,
-      this.settings.baselineMs
+      this.settings.baselineMs,
+      read && Math.max(read.since, state.closedThrough + 1)
     )
+    const { decision } = result
     state.decision = decision
     const latencyBreach = decision.matches.some((m) =>
       this.settings.policies[m.policy].rules.some(
@@ -326,7 +333,7 @@ export class IncidentManager {
         this.emit(state, 'investigation.requested', issue)
       }
     }
-    return decision
+    return result
   }
 
   private finding(
@@ -500,13 +507,29 @@ export class IncidentManager {
     const now = this.now()
     if (facts.length > 1000)
       throw new Error('Incident batch exceeds 1000 outcomes')
-    const ordered = [...facts].sort((a, b) => a.at - b.at)
+    const ordered = [...facts].sort(
+      (a, b) =>
+        a.at - b.at ||
+        (a.eventId < b.eventId ? -1 : a.eventId > b.eventId ? 1 : 0)
+    )
     return this.update((state) => {
       if (state.check || state.obligation)
         throw new Error('Incompatible incident source')
       const cutoff = now - 86400000
       state.samples = state.samples.filter((s) => s.at >= cutoff)
-      for (const fact of ordered) this.record(state, fact, now, cutoff)
+      for (let i = 0; i < ordered.length;) {
+        const at = ordered[i].at
+        let changed = false
+        do {
+          if (this.record(state, ordered[i++], now, cutoff)) changed = true
+        } while (i < ordered.length && ordered[i].at === at)
+        if (!changed || now - at > 60000) continue
+        const ends = new Set(
+          state.samples.filter((s) => s.at >= at).map((s) => s.at)
+        )
+        for (const end of [...ends].sort((a, b) => a - b))
+          this.decide(state, end, !!this.settings.complete)
+      }
       return state.decision
     })
   }
@@ -533,10 +556,11 @@ export class IncidentManager {
       if (
         old.operationId !== fact.operationId ||
         old.at !== fact.at ||
-        old.outcome !== fact.outcome
+        old.outcome !== fact.outcome ||
+        old.durationMs !== fact.durationMs
       )
         throw new Error('Conflicting terminal outcome')
-      return state.decision
+      return false
     }
     const cause = normalize(fact.cause ?? 'error')
     state.samples.push({
@@ -546,7 +570,7 @@ export class IncidentManager {
       at: fact.at,
       durationMs: fact.durationMs,
     })
-    if (fact.at <= state.closedThrough) return state.decision
+    if (fact.at <= state.closedThrough) return false
     if (fact.outcome === 'fault') {
       let issue = state.issues.find(
         (i) => i.type !== 'runtime.latency' && i.cause === cause
@@ -582,13 +606,7 @@ export class IncidentManager {
       if (issue.lastSeen === fact.at && fact.evidenceId)
         issue.evidenceId = requireText(fact.evidenceId)
     }
-    if (now - fact.at > 60000) return state.decision
-    const ends = new Set(
-      state.samples.filter((s) => s.at >= fact.at).map((s) => s.at)
-    )
-    for (const at of [...ends].sort((a, b) => a - b))
-      this.decide(state, at, !!this.settings.complete)
-    return state.decision
+    return true
   }
 
   private close(
@@ -620,9 +638,9 @@ export class IncidentManager {
     return this.checkRecovery(watermark, complete)
   }
 
-  /** Verify rolling failure incidents against an independent, bounded store read. */
+  /** Evaluate covered HTTP windows and verify recovery against a bounded store read. */
   async advanceFromTelemetry(evidence: IncidentRecoveryEvidence) {
-    const { scope, policies } = this.settings
+    const { scope } = this.settings
     if (
       scope.projectId !== evidence.scope.project ||
       scope.stageId !== evidence.scope.stage ||
@@ -631,10 +649,6 @@ export class IncidentManager {
       evidence.since >= evidence.until
     )
       throw new Error('Invalid recovery scope or window')
-    for (const policy of Object.values(policies))
-      for (const { when } of policy.rules)
-        if (!('errors' in when) || (when.consecutive ?? 1) !== 1)
-          throw new Error('Recovery read requires rolling failure rules')
     const group = evidence.groups.find(
       (g) =>
         g.subject === this.settings.subject && g.tenantId === scope.tenantId
@@ -667,7 +681,8 @@ export class IncidentManager {
         return
       }
       if (read) {
-        if (!incident) return
+        if (watermark <= state.closedThrough || this.now() - watermark > 60000)
+          return
         const seen = new Map(state.samples.map((s) => [s.operationId, s]))
         const facts = new Map(read.facts.map((s) => [s.operationId, s]))
         const same = (s: TerminalOutcome, other?: TerminalOutcome) =>
@@ -679,21 +694,32 @@ export class IncidentManager {
           read.facts.some(
             (s) =>
               s.outcome === 'fault' &&
-              (s.at >= watermark ||
-                (s.at >= read.since && !same(s, seen.get(s.operationId))))
+              s.at < watermark &&
+              s.at >= read.since &&
+              !same(s, seen.get(s.operationId))
           ) ||
           state.samples.some(
             (s) =>
               s.at >= read.since &&
-              (s.at >= watermark || !same(s, facts.get(s.operationId)))
+              s.at < watermark &&
+              !same(s, facts.get(s.operationId))
           )
         ) {
-          incident.recovery = 'unknown'
+          if (incident) incident.recovery = 'unknown'
           return
         }
       }
-      const decision = this.decide(state, watermark, true)
+      const { decision, incomplete } = this.decide(state, watermark, true, read)
       if (!incident || decision.action === 'incident') return
+      if (
+        incomplete ||
+        (read &&
+          (read.facts.some((s) => s.outcome === 'fault' && s.at >= watermark) ||
+            state.samples.some((s) => s.at >= watermark)))
+      ) {
+        incident.recovery = 'unknown'
+        return
+      }
       const checks = Object.values(state.recovery)
       if (!checks.length || checks.some((c) => !c)) return
       if (state.samples.some((s) => s.at > watermark)) return

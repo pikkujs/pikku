@@ -245,3 +245,184 @@ test('only covered windows after the breach close an incident and replay is idem
   })
   assert.equal(await status(), 'open')
 })
+
+test('covered latency opens once from successful traffic, survives gaps and needs clean windows', async () => {
+  let clock = 180100
+  const store = new MemoryIncidentStore()
+  const create = () =>
+    new IncidentManager(store, {
+      scope: {
+        organizationId: 'org',
+        projectId: scope.project,
+        stageId: scope.stage,
+      },
+      subject: 'checkout',
+      policyVersion: 'deployment',
+      now: () => clock,
+      policies: {
+        slow: {
+          name: 'Slow requests',
+          description: 'Page on a sustained latency breach',
+          rules: [
+            {
+              id: 'p95',
+              action: 'incident',
+              severity: 'high',
+              when: { p95: '1s', within: '1m', consecutive: 2, minRequests: 2 },
+            },
+          ],
+          recovery: {
+            within: '1m',
+            minRequests: 2,
+            errorRateBelow: 0.01,
+            p95Below: '1s',
+            consecutive: 2,
+          },
+        },
+      },
+    })
+  const slow = (i: number, at: number) => ({
+    ...terminal(i, at),
+    startAt: at - 1500,
+    durationMs: 1500,
+  })
+  const rows = [
+    terminal(1, 1000),
+    slow(2, 62000),
+    slow(3, 65000),
+    slow(4, 122000),
+    slow(5, 125000),
+    terminal(6, 180000),
+  ]
+  const proof = await read(rows)
+  assert.ok(proof)
+  const monitor = create()
+  await monitor.advanceFromTelemetry({ ...proof, since: 60001 })
+  await monitor.advance(180000, false)
+  assert.equal((await monitor.issues.list()).items.length, 0)
+  await Promise.all([
+    monitor.advanceFromTelemetry(proof),
+    create().advanceFromTelemetry(proof),
+  ])
+  assert.equal((await monitor.inbox()).length, 1)
+  assert.equal((await monitor.issues.list()).items[0].occurrences, 1)
+  assert.equal(
+    (await monitor.incidents.list()).items[0].decision.matches[0].p95Ms,
+    1500
+  )
+  clock = 360100
+  const healthy = await readIncidentRecovery(
+    {
+      rootSpans: async () => [
+        ...rows,
+        terminal(7, 241000),
+        terminal(8, 242000),
+        terminal(9, 301000),
+        terminal(10, 302000),
+        terminal(11, 360000),
+      ],
+    },
+    scope,
+    { now: clock, until: 360000, producers: ['a'] }
+  )
+  assert.ok(healthy)
+  await monitor.advanceFromTelemetry({ ...healthy, since: 240001 })
+  assert.equal((await monitor.incidents.list()).items[0].state, 'open')
+  await monitor.advanceFromTelemetry(healthy)
+  assert.equal((await monitor.incidents.list()).items[0].recovery, 'verified')
+  await monitor.advanceFromTelemetry(proof)
+  assert.equal((await monitor.incidents.list()).items.length, 1)
+})
+
+test('verified rates use the whole eligible denominator and never include the boundary twice', async () => {
+  const create = () =>
+    new IncidentManager(new MemoryIncidentStore(), {
+      scope: {
+        organizationId: 'org',
+        projectId: scope.project,
+        stageId: scope.stage,
+      },
+      subject: 'checkout',
+      policyVersion: 'deployment',
+      now: () => 180100,
+      policies: {
+        rate: {
+          name: 'Errors',
+          description: 'Page on high error rate',
+          rules: [
+            {
+              id: 'rate',
+              action: 'incident',
+              severity: 'critical',
+              when: { errorRate: 0.5, minRequests: 4, within: '1m' },
+            },
+          ],
+        },
+      },
+    })
+  const proof = await read([
+    terminal(1, 1000),
+    terminal(2, 120000, 500),
+    terminal(3, 123000, 503),
+    terminal(4, 130000),
+    terminal(5, 131000),
+    terminal(6, 132000, 404),
+    terminal(7, 180000),
+  ])
+  assert.ok(proof)
+  const m = create()
+  await m.advanceFromTelemetry(proof)
+  assert.equal((await m.inbox()).length, 0)
+  await m.reportBatch(
+    proof.groups[0].facts.filter((f) => f.outcome === 'fault')
+  )
+  assert.equal((await m.inbox()).length, 0)
+  await m.advanceFromTelemetry({ ...proof, since: 120001 })
+  assert.equal((await m.inbox()).length, 0)
+  await m.advanceFromTelemetry(proof)
+  assert.equal((await m.inbox()).length, 1)
+  const match = (await m.incidents.list()).items[0].decision.matches[0]
+  assert.equal(match.requests, 4)
+  assert.equal(match.faults, 2)
+})
+
+test('a later fault blocks recovery without hiding a proven earlier breach', async () => {
+  const manager = new IncidentManager(new MemoryIncidentStore(), {
+    scope: {
+      organizationId: 'org',
+      projectId: scope.project,
+      stageId: scope.stage,
+    },
+    subject: 'checkout',
+    policyVersion: 'deployment',
+    now: () => 180100,
+    policies: {
+      rate: {
+        name: 'Errors',
+        description: 'High rate',
+        rules: [
+          {
+            id: 'rate',
+            action: 'incident',
+            severity: 'high',
+            when: { errorRate: 0.5, minRequests: 2, within: '1m' },
+          },
+        ],
+      },
+    },
+  })
+  const proof = await read([
+    terminal(1, 1000),
+    terminal(2, 122000, 500),
+    terminal(3, 150000),
+    terminal(4, 180000, 500),
+  ])
+  assert.ok(proof)
+  await manager.reportBatch(
+    proof.groups[0].facts.filter((f) => f.outcome === 'fault')
+  )
+  await manager.advanceFromTelemetry(proof)
+  const incidents = (await manager.incidents.list()).items
+  assert.equal(incidents.length, 1)
+  assert.equal(incidents[0].decision.matches[0].requests, 2)
+})

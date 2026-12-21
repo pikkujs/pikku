@@ -321,3 +321,34 @@ test('changing the sink after a lost receipt cannot retroactively make the origi
     'ambiguous'
   )
 })
+
+test('one timestamp in a complete batch has one denominator regardless of ordering', async () => {
+  const data = burst.map((s, i) => ({
+    ...s,
+    at: 19000,
+    outcome: i < 2 ? ('fault' as const) : ('success' as const),
+  }))
+  for (const facts of [data, [...data].reverse()]) {
+    const service = new IncidentManager(new MemoryIncidentStore(), {
+      ...settings,
+      complete: true,
+      policies: {
+        rate: {
+          name: 'High rate',
+          description: 'Page above half',
+          rules: [
+            {
+              id: 'rate',
+              action: 'incident',
+              severity: 'high',
+              when: { errorRate: 0.5, minRequests: 2, within: '30s' },
+            },
+          ],
+        },
+      },
+    })
+    await service.reportBatch(facts)
+    assert.equal((await service.issues.list()).items[0].occurrences, 2)
+    assert.equal((await service.incidents.list()).items.length, 0)
+  }
+})
