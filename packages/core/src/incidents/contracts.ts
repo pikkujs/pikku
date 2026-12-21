@@ -174,7 +174,46 @@ export interface IncidentTarget {
   subject: string
 }
 
+export type IncidentTool =
+  | 'requestInvestigation'
+  | 'declareIncident'
+  | 'acknowledgeIncident'
+  | 'escalateIncident'
+  | 'resolveIncident'
+  | 'requestFix'
+
+export interface ConfirmedIncidentInput extends IncidentTarget {
+  id: string
+  confirmationId: string
+}
+
+export type IncidentToolConfirmation = IncidentScope &
+  ConfirmedIncidentInput & {
+    type: string
+    principalId: string
+    confirmedBy: string
+    confirmedAt: number
+    expiresAt: number
+    expectedVersion: number
+    reason: string
+  } & (
+    | {
+        tool: 'declareIncident' | 'escalateIncident'
+        severity: IncidentSeverity
+      }
+    | { tool: Exclude<IncidentTool, 'declareIncident' | 'escalateIncident'> }
+  )
+
+/** Look up the immutable human decision for this caller. Return undefined for a revoked confirmation. */
+export type IncidentConfirmationLookup = (
+  scope: IncidentScope & { subject: string; type: string },
+  tool: IncidentTool,
+  confirmationId: string,
+  session: CoreUserSession
+) => Promise<IncidentToolConfirmation | undefined>
+
 export type IncidentAccess =
+  | `incidentTools:${IncidentTool}`
   | 'issues:read'
   | 'issues:manage'
   | 'incidents:read'
@@ -201,6 +240,11 @@ export type IncidentWorkflowStart = (
 export type IncidentAssignment = Omit<IncidentEvent, 'principalId' | 'reason'>
 
 export interface IncidentHost {
+  executeConfirmed(
+    tool: IncidentTool,
+    input: ConfirmedIncidentInput,
+    session: CoreUserSession
+  ): Promise<{ id: string; version: number }>
   authorize(
     target: IncidentTarget,
     access: IncidentAccess,

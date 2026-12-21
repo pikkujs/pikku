@@ -25,6 +25,8 @@ For production supply a durable store such as `KyselyIncidentStore`. Enable `sca
 
 ```
 
+By default the incident scaffold keeps RPCs internal. Use `scaffold.incidents.expose` for public RPC and `scaffold.incidents.mcp` for list/get tools. Direct mutations require `pikku:incidents:direct` alongside the action scope. Enable `mcpCommands` only with a trusted, read-only `IncidentConfirmationLookup` as the fourth argument to `createIncidentHost`. Store the exact human-approved action, subject, partition, target, version, actor, reason, expiry and any severity in an immutable record. The caller supplies its opaque ID. Require the action scope and the matching `pikku:incidentTools:<action>` grant. Keep direct command privileges, responder roles and ancestor grants away from clients that need confirmation. Check revocation on each lookup. Approval of a request does not authorize spending or implementation.
+
 Read issues and incidents in latest-activity order. Pass `nextCursor` unchanged as `cursor` on the same scoped list. Each call checks access again. Use a page size of 1–100 with `limit` (default 25). Refresh from the beginning for newly active records.
 
 For a terminal outcome call `manager.issues.report(fact)`. Keep both the event ID and the operation ID stable across retries. A conflicting event ID, a changed terminal result or an invalid duration rejects the entire batch.

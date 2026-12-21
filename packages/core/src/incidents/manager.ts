@@ -1,3 +1,4 @@
+import { confirmations } from './confirmed.js'
 import { BadRequestError, ConflictError } from '../errors/index.js'
 import { decodeBase64UrlText, encodeBase64UrlText } from '../crypto-utils.js'
 import type { IncidentRecoveryEvidence } from './telemetry.js'
@@ -286,9 +287,13 @@ export class IncidentManager {
   private async snapshot() {
     return (await this.store.read(this.key))?.state ?? emptyState()
   }
-  private async update<T>(mutate: (state: IncidentState) => T): Promise<T> {
+  private async update<T>(
+    mutate: (state: IncidentState) => T,
+    recheck?: () => Promise<void>
+  ): Promise<T> {
     for (let attempt = 0; attempt < 32; attempt++) {
       const prior = await this.store.read(this.key)
+      if (recheck) await recheck()
       const state = prior?.state ?? emptyState()
       this.causes.set(state, id())
       const result = mutate(state)
@@ -986,6 +991,8 @@ export class IncidentManager {
     extra: unknown,
     run: (state: IncidentState) => T
   ) {
+    const review = confirmations.get(cmd)
+    const confirmation = review?.audit
     const payload = JSON.stringify([
       event,
       id,
@@ -993,6 +1000,7 @@ export class IncidentManager {
       cmd.expectedVersion,
       cmd.reason,
       extra,
+      ...(confirmation ? [confirmation] : []),
     ])
     return this.update((state) => {
       requireText(cmd.commandId)
@@ -1007,12 +1015,13 @@ export class IncidentManager {
       const result = run(state)
       state.commands.push({
         id: cmd.commandId,
+        ...(confirmation ? { confirmation } : {}),
         causationId: this.causes.get(state),
         payload,
         result: structuredClone(result),
       })
       return result
-    })
+    }, review?.recheck)
   }
   private issueCommand(
     event: IncidentEventType,

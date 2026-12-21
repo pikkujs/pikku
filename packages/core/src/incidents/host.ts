@@ -2,6 +2,7 @@ import type { CoreUserSession } from '../types/core.types.js'
 import type {
   IncidentAccess,
   IncidentCommand,
+  IncidentConfirmationLookup,
   IncidentHost,
   IncidentTarget,
   IncidentSubscription,
@@ -9,6 +10,7 @@ import type {
   IncidentWorkflowGrant,
 } from './contracts.js'
 import type { IncidentManager } from './manager.js'
+import { applyConfirmation, toolAccess } from './confirmed.js'
 import { ForbiddenError } from '../errors/index.js'
 
 type Grant = (
@@ -21,7 +23,8 @@ type Grant = (
 export function createIncidentHost(
   catalog: () => Promise<readonly IncidentManager[]>,
   grant: Grant,
-  workflowGrant?: IncidentWorkflowGrant
+  workflowGrant?: IncidentWorkflowGrant,
+  confirmation?: IncidentConfirmationLookup
 ): IncidentHost {
   const subscriptions = new Map<
     string,
@@ -98,6 +101,52 @@ export function createIncidentHost(
     throw new ForbiddenError('Incident workflow access denied')
   }
   return {
+    async executeConfirmed(tool, input, identity) {
+      const session = { ...identity }
+      const { projectId, stageId, subject, confirmationId, id } = input
+      const target = { projectId, stageId, subject }
+      const denied = () => new ForbiddenError('Incident confirmation denied')
+      if (
+        !confirmation ||
+        !Object.hasOwn(toolAccess, tool) ||
+        typeof confirmationId !== 'string' ||
+        !/^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,159}$/.test(confirmationId)
+      )
+        throw denied()
+      const current = async () => {
+        const manager = await lookup(target, toolAccess[tool], session)
+        if (
+          !manager ||
+          !(await grant(manager.context(), `incidentTools:${tool}`, session))
+        )
+          throw denied()
+        return manager
+      }
+      const manager = await current()
+      const original = manager.context()
+      const load = () =>
+        confirmation({ ...original }, tool, confirmationId, session)
+      const decision = await load()
+      if (!decision) throw denied()
+      return applyConfirmation(
+        manager,
+        tool,
+        { ...target, id, confirmationId },
+        session.userId!,
+        { ...decision },
+        async () => {
+          const latest = await load()
+          const scope = (await current()).context()
+          if (
+            scope.organizationId !== original.organizationId ||
+            scope.tenantId !== original.tenantId ||
+            scope.type !== original.type
+          )
+            throw denied()
+          return latest
+        }
+      )
+    },
     authorize: async (target, access, session) =>
       !!(await lookup(target, access, session)),
     async bind(input, identity) {

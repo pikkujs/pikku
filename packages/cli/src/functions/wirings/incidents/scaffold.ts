@@ -1,4 +1,4 @@
-import type { IncidentAccess } from '@pikku/core/incidents'
+import type { IncidentAccess, IncidentTool } from '@pikku/core/incidents'
 import type { VariablesService } from '@pikku/core/services'
 import type { PikkuCLIConfig } from '../../../../types/config.js'
 import type { CLILogger } from '../../../services/cli-logger.service.js'
@@ -92,15 +92,50 @@ const operations: [string, IncidentAccess, string, string, string][] = [
     'incidents.requestFix(data.id,command)',
   ],
 ]
+const tools = [
+  'requestInvestigation',
+  'declareIncident',
+  'acknowledgeIncident',
+  'escalateIncident',
+  'resolveIncident',
+  'requestFix',
+] as const satisfies readonly IncidentTool[]
+
+function confirmedTool(tool: IncidentTool) {
+  const scope = operations.find(([name]) => name === tool)![1]
+  const name = tool[0]!.toUpperCase() + tool.slice(1)
+  return `export const canRunConfirmed${name}=pikkuPermission<IncidentConfirmationInput>(
+ async ({incidentHost},data,{session})=>!!session?.userId && !!incidentHost &&
+ await incidentHost.authorize(data,'${scope}',session) &&
+ await incidentHost.authorize(data,'incidentTools:${tool}',session)
+)
+export const confirmed${name}=pikkuFunc<IncidentConfirmationInput,IncidentConfirmationResult>({
+ description:'Execute a previously confirmed ${tool} command. Requires a current human confirmation for this target.',
+ auth:true,expose:false,readonly:false,mcp:true,
+ tags:['pikku','incidents'],scopes:['pikku:${scope}','pikku:incidentTools:${tool}'],
+ permissions:{resource:[canRunConfirmed${name}]},
+ func:async ({incidentHost},data,{session})=>incidentHost!.executeConfirmed('${tool}',data,session)
+})`
+}
+
 export function serializeIncidentScaffold(
   leaf: (name: string) => string,
-  mcp: boolean
+  options: { mcp?: boolean; mcpCommands?: boolean; expose?: boolean } = {}
 ) {
-  const access = [...new Set(operations.map(([, scope]) => scope))]
-  const groups = [...new Set(access.map((id) => id.split(':')[0]))]
+  const mcp = options.mcp === true
+  const mcpCommands = options.mcpCommands === true
+  const expose = options.expose === true
+  const access = [
+    ...new Set(operations.map(([, scope]) => scope)),
+    'incidents:direct',
+  ]
+  const scopes = mcpCommands
+    ? [...access, ...tools.map((t) => 'incidentTools:' + t)]
+    : access
+  const groups = [...new Set(scopes.map((id) => id.split(':')[0]))]
   const nodes = groups.map(
     (group) => `${group}: {description: 'Manage ${group}', scopes: {
- ${access
+ ${scopes
    .filter((s) => s.startsWith(group + ':'))
    .map((id) => `${id.split(':')[1]}: {description: 'Allow ${id}'}`)
    .join(',\n')}
@@ -113,8 +148,8 @@ export function serializeIncidentScaffold(
 )
 export const ${name} = pikkuFunc<${input},${output}>({
  description: 'Run ${name} for the selected project, stage and subject.',
- auth:true, expose:true, readonly:${read}, mcp:${mcp && read},
- tags:['pikku','incidents'], scopes:['pikku:${scope}'],
+ auth:true, expose:${expose}, readonly:${read}, mcp:${mcp && read},
+ tags:['pikku','incidents'], scopes:['pikku:${scope}'${read ? '' : ",'pikku:incidents:direct'"}],
  permissions:{resource:[can${name[0].toUpperCase() + name.slice(1)}]},
  func:async ({incidentHost},data,{session})=>{
  const bound = await incidentHost!.bind(data,session)
@@ -141,10 +176,17 @@ export interface IncidentPromotion extends IncidentUpdate {severity:IncidentSeve
 defineScope({pikku:{displayName:'Pikku',description:'What the Pikku runtime itself offers',scopes:{${nodes.join(',\n')}}}})
 defineSystemRole({
  pikkuIncidentViewer:{displayName:'Incident viewer',scopes:['pikku:issues:read','pikku:incidents:read']},
- pikkuIncidentResponder:{displayName:'Incident responder',scopes:['pikku:issues:read','pikku:incidents:read','pikku:incidents:respond','pikku:incidents:declare']},
+ pikkuIncidentResponder:{displayName:'Incident responder',scopes:['pikku:issues:read','pikku:incidents:read','pikku:incidents:respond','pikku:incidents:declare','pikku:incidents:direct']},
  pikkuIncidentAdmin:{displayName:'Incident administrator',scopes:[${access.map((id) => "'pikku:" + id + "'").join(',')}]}
 })
 ${functions.join('\n')}
+${
+  mcpCommands
+    ? `export interface IncidentConfirmationInput extends IncidentLookup {confirmationId:string}
+export interface IncidentConfirmationResult {id:string;version:number}
+${tools.map(confirmedTool).join('\n')}`
+    : ''
+}
 
 export const incidentEvents=pikkuTriggerFunc<IncidentSubscription,{assignmentId:string}>(
  async ({incidentHost},filters,{trigger})=>incidentHost!.subscribe(filters,assignment=>trigger.invoke(assignment),trigger.name!)
@@ -190,7 +232,7 @@ export async function writeIncidentScaffold(
     file,
     serializeIncidentScaffold(
       (name) => getLeafImportPath(file, name, config),
-      typeof options === 'object' && !!options.mcp
+      typeof options === 'object' ? options : {}
     )
   )
 }

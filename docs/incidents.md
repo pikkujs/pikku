@@ -85,7 +85,40 @@ const incidentHost = createIncidentHost(async () => [manager], checkGrant)
 
 Install the incident table through the Kysely schema mechanism. The in-memory store is for tests. Use one manager per organization, project, stage, hosted tenant, subject and type. Supply a catalog of these managers on every process restart. The catalog must include pending assignments and overdue deadlines. The reference host scans this catalog, so keep it bounded.
 
-Set `scaffold.incidents` to `true` in the CLI config and return `incidentHost` in singleton services. The scaffold emits viewer, responder and administrator roles, scopes, permission checks, RPCs, a trigger source, a response workflow and separate one-minute schedules for provider delivery and application workflows. To expose list and get operations to MCP, set `scaffold.incidents` to `{ "mcp": true }`. Commands stay outside MCP. Implement `checkGrant(scope, access, session)` using current membership and resource ownership. Reject unauthorized targets and ambiguous tenant matches. A grant must still be valid when the command executes.
+Set `scaffold.incidents` to `true` in the CLI config and return `incidentHost` in singleton services. The scaffold emits viewer, responder and administrator roles, scopes, permission checks, RPCs, a trigger source, a response workflow and separate one-minute schedules for provider delivery and application workflows. Implement `checkGrant(scope, access, session)` using current membership and resource ownership. Reject unauthorized targets and ambiguous tenant matches. A grant must still be valid when the command executes.
+
+## Choose which incident operations to expose
+
+Each option below defaults to false. Setting `scaffold.incidents` to `true` generates internal RPC functions and workers. A project that previously exposed these preview RPC functions needs to opt back in with `expose`.
+
+| Option under `scaffold.incidents` | Surface |
+| --- | --- |
+| `expose` | Expose the regular functions through public RPC when the project enables that endpoint. Direct mutations require their action scope and `pikku:incidents:direct`. |
+| `mcp` | Offer `listIssues`, `getIssue`, `listIncidents` and `getIncident` as MCP tools. |
+| `mcpCommands` | Offer six separate MCP tools that execute existing human decisions. These tools stay outside public RPC. |
+
+For a delegated responder with read access use this configuration.
+
+```json
+{ "scaffold": { "incidents": { "mcp": true, "mcpCommands": true } } }
+```
+
+| MCP tool | Action scope | Additional scope |
+| --- | --- | --- |
+| `confirmedRequestInvestigation` | `pikku:investigations:request` | `pikku:incidentTools:requestInvestigation` |
+| `confirmedDeclareIncident` | `pikku:incidents:declare` | `pikku:incidentTools:declareIncident` |
+| `confirmedAcknowledgeIncident` | `pikku:incidents:respond` | `pikku:incidentTools:acknowledgeIncident` |
+| `confirmedEscalateIncident` | `pikku:incidents:respond` | `pikku:incidentTools:escalateIncident` |
+| `confirmedResolveIncident` | `pikku:incidents:respond` | `pikku:incidentTools:resolveIncident` |
+| `confirmedRequestFix` | `pikku:incidents:requestFix` | `pikku:incidentTools:requestFix` |
+
+Grant only the required scopes. The responder and administrator roles allow direct commands. Avoid those roles, ancestor grants and wildcards for a delegated client. The host's resource check receives both access names without the `pikku:` prefix. It must check current authority on the selected partition.
+
+Supply `createIncidentHost(catalog, checkGrant, workflowGrant, loadConfirmation)`. Pass `undefined` for the workflow grant if unused. The fourth argument is an `IncidentConfirmationLookup`. It reads a durable record from your own authenticated human approval process. Check the original approver's authority and revocation on every lookup. Return `undefined` when unavailable. The lookup can run multiple times during one command. Keep it read-only and preserve the record for replay.
+
+For example, a reviewer approves acknowledgement of one incident at version 3. Persist an immutable `IncidentToolConfirmation` with the full manager context including organization, hosted tenant, subject and type. Include `id`, a unique opaque `confirmationId`, the delegate's `principalId`, the human's `confirmedBy`, `confirmedAt` and `expiresAt` in epoch milliseconds, `tool: 'acknowledgeIncident'`, `expectedVersion: 3` and a sanitized `reason`. Declaration and escalation also require an approved severity. Use a short expiry. Keep raw credentials and sensitive evidence outside the record.
+
+The client sends only `projectId`, `stageId`, `subject`, `id` and `confirmationId` to `confirmedAcknowledgeIncident`. It gets back the affected ID and version. The host checks permissions and the stored decision again on write retries. The command receipt retains the confirmation ID, reviewer, tool, decision times and the event's causation ID. A matching retry can recover the same result while the grant and confirmation remain valid. Investigation and fix requests still require separate downstream spend checks and change approval. Manual resolution leaves recovery unverified.
 
 ## Read issues and incidents
 

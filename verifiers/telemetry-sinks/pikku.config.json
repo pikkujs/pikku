@@ -1,6 +1,10 @@
 {
   "$schema": "https://raw.githubusercontent.com/pikkujs/pikku/refs/heads/main/packages/cli/cli.schema.json",
-  "scaffold": { "incidents": { "mcp": true }, "messaging": { "mcp": true } },
+  "scaffold": {
+    "rpc": true,
+    "incidents": { "expose": true, "mcp": true, "mcpCommands": true },
+    "messaging": { "mcp": true }
+  },
   "tsconfig": "./tsconfig.json",
   "backends": {
     "api": {
