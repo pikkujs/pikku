@@ -82,3 +82,19 @@ test('reject invalid durations, counts, ambiguous metrics and rule ids', () => {
   const p = policy({ errors: 1, within: '1m' })
   assert.throws(() => define({ ...p, rules: [...p.rules, ...p.rules] }))
 })
+
+test('sustained counts require closed windows even when both sampled counts exceed the threshold', () => {
+  const sustained = policy({ errors: 1, within: '1m', consecutive: 2 })
+  const samples = [
+    { at: 100, outcome: 'fault' as const },
+    { at: 60100, outcome: 'fault' as const },
+  ]
+  assert.equal(
+    evaluate({ sustained }, samples, 120000, false).action,
+    'monitor'
+  )
+  assert.equal(
+    evaluate({ sustained }, samples, 120000, true).action,
+    'incident'
+  )
+})

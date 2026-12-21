@@ -130,18 +130,46 @@ export function evaluateIncidents(
   complete: boolean,
   baselineMs?: number
 ): IncidentDecision {
+  return evaluateWindows(policies, samples, asOf, complete, baselineMs).decision
+}
+
+export function evaluateWindows(
+  policies: IncidentPolicies,
+  samples: readonly OutcomeSample[],
+  asOf: number,
+  complete: boolean,
+  baselineMs?: number,
+  verifiedSince?: number
+) {
+  let incomplete = false
   const decision: IncidentDecision = { action: 'monitor', matches: [] }
   for (const [policy, definition] of Object.entries(policies).sort(
     ([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)
   )) {
-    for (const rule of definition.rules) {
+    for (const rule of [...definition.rules].sort((a, b) =>
+      a.id < b.id ? -1 : a.id > b.id ? 1 : 0
+    )) {
       const w = rule.when
       const width = duration(w.within)
       const n = w.consecutive ?? 1
       const aligned = n > 1
       const end = aligned ? Math.floor(asOf / width) * width : asOf
+      if (aligned && !complete) continue
+      if (
+        verifiedSince !== undefined &&
+        (aligned || !('errors' in w)) &&
+        end - n * width < verifiedSince
+      ) {
+        incomplete = true
+        continue
+      }
       const windows = Array.from({ length: n }, (_, i) =>
-        facts(samples, end - i * width, width, aligned)
+        facts(
+          samples,
+          end - i * width,
+          width,
+          aligned || verifiedSince !== undefined
+        )
       )
       if (
         !windows.every((f) => {
@@ -175,7 +203,7 @@ export function evaluateIncidents(
       } else if (decision.action === 'monitor') decision.action = 'investigate'
     }
   }
-  return decision
+  return { decision, incomplete }
 }
 
 export function recovered(
