@@ -12,6 +12,12 @@ import type {
 
 const doc: SurfaceDoc | null = readShippedSurfaceDoc()
 
+// A checkout nobody has built has no doc, so these skip there. CI builds first:
+// skipping would hide that the doc was never shipped to the job.
+if (!doc && process.env.CI) {
+  throw new Error('no shipped surface.json — build the CLI first')
+}
+
 const BUILTIN = new Set(
   `string number boolean void unknown any never null undefined object symbol bigint true false
    Promise Record Partial Pick Omit Array ReadonlyArray Readonly Required Exclude Extract Map Set
@@ -102,7 +108,7 @@ const FUNCTIONS_WITHOUT_EXAMPLE = 0
 const BARE_SYMBOLS = 0
 
 /** A floor rather than a ceiling: the assertion is `>=`. */
-const DOCUMENTED_KEYS = 80
+const DOCUMENTED_KEYS = 90
 
 describe('the shipped surface doc', { skip: doc ? false : 'not built' }, () => {
   test('does not name the internals the generated aliases exist to hide', () => {

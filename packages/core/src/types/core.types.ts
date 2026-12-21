@@ -218,33 +218,52 @@ export interface AuthInstance {
  * need it fail with `MissingServiceError` or stay inert without it.
  */
 export interface CoreSingletonServices<Config extends CoreConfig = CoreConfig> {
+  /** Validates function input against its generated schema. Without one, input is not validated. */
   schema?: SchemaService
+  /** Signs and verifies the tokens the cookie and bearer auth middleware turn into a session. */
   jwt?: JWTService
+  /** What `createConfig` returned. */
   config: Config
+  /** The log. It refuses a `SecretValue` at compile time. */
   logger: Logger
+  /** Non-secret configuration, such as environment variables. */
   variables: VariablesService
+  /** Secret values, wrapped until `.reveal()`. For service factories only: a function body cannot reach it. */
   secrets: SecretService
   /** Where spans go; unset means spans are not recorded (the no-op tracer). */
   tracer?: Tracer
+  /** Stores and drives workflow runs, so a run can resume after a crash or a wait. */
   workflowService?: WorkflowService
+  /** Adds jobs to a queue. */
   queueService?: QueueService
   /** Publishes to the subscribers of an event hub topic. Publish only: a stream subscribes through a `pikkuSubscribeFunc`, never from here. */
   eventHub?: EventHubPublisher
   /** Where an app or addon adds a relay (`eventHubRegistry.add(relay, { topics })`). Created by the runtime before `createSingletonServices`. */
   eventHubRegistry?: EventHubRegistry
+  /** Runs an RPC once, later. Recurring work is declared with `wireScheduler`. */
   schedulerService?: SchedulerService
+  /** Finds and calls functions served by another deployment of the same app. */
   deploymentService?: DeploymentService
+  /** Agent memory: threads, their messages and working memory. */
   agentStorage?: AgentStorageService
 
+  /** File storage: signed upload and download URLs, and the bytes when a function needs them. */
   content?: ContentService
+  /** Talks to the AI model, one step at a time. */
   agentRunner?: AgentRunnerService
+  /** Turns text into vectors for semantic search. */
   aiEmbedding?: AIEmbeddingService
+  /** Keeps agent runs between steps, so one waiting for an approval can resume. */
   agentRunState?: AgentRunStateService
   /** Where attention funcs keep their latest result per project and widget. Defaults to an in-process store. */
   attentionResults?: AttentionResultStore
+  /** Reads and deletes stored agent threads, messages and runs. Pass `owners` when results go to a client. */
   agentRunService?: AgentRunService
+  /** Reads and deletes stored workflow runs. It checks no ownership itself. */
   workflowRunService?: WorkflowRunService
+  /** Credentials that change at runtime, such as a user's OAuth tokens. */
   credentialService?: CredentialService
+  /** Sends email through a provider. */
   emailService?: EmailService
   /**
    * Queue-backed outgoing webhook delivery. The queue-only default throws on
@@ -255,6 +274,7 @@ export interface CoreSingletonServices<Config extends CoreConfig = CoreConfig> {
   incomingWebhookService?: IncomingWebhookService
   /** Which trigger sources an operator enabled, and what enabling registered. */
   triggerSourceStore?: TriggerSourceStore
+  /** Named leases shared by every process on the same store, so one of them does the work. */
   leaseService?: LeaseService
   /** Counts hits against a limit. Required once a rate limiter is set. */
   rateLimitService?: RateLimitService
@@ -264,6 +284,7 @@ export interface CoreSingletonServices<Config extends CoreConfig = CoreConfig> {
    * host may inject the backend as `existingServices.cache`.
    */
   cache?: CacheService | TypedCacheService<any>
+  /** Reads the metadata generated into `.pikku`. */
   metaService?: MetaService
   /**
    * Where virtual-user runs are recorded. A run is dispatched and answered for
@@ -279,6 +300,7 @@ export interface CoreSingletonServices<Config extends CoreConfig = CoreConfig> {
   virtualUserScheduleStore?: VirtualUserScheduleStore
   /** V8 precise-coverage collector (`pikku dev --coverage` only) */
   coverageService?: CoverageService
+  /** The durable sink for audit events. A function writes through `auditLog` instead. */
   audit?: AuditService
   /** Where product-analytics events go; with no sink registered (or unset) they go to the logger. */
   analyticsSinks?: AnalyticsSinkRegistry

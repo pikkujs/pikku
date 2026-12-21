@@ -417,6 +417,7 @@ export type CorePikkuFunctionConfig<
   node?: CoreNodeConfig
   /** Error classes this may throw, so each one's registered HTTP status is used instead of a 500. */
   errors?: Array<typeof PikkuError>
+  /** Whether calls are traced: `spans` is `off`, `on`, `always` or a sample rate. */
   telemetry?: FunctionTelemetry
 }
 

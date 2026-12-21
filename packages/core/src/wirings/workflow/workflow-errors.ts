@@ -28,7 +28,9 @@ export {
  */
 export class WorkflowCancelledException extends Error {
   constructor(
+    /** The run that was cancelled. */
     public readonly runId: string,
+    /** Why, when whoever cancelled it said. */
     public readonly reason?: string
   ) {
     super(reason || 'Workflow cancelled')
