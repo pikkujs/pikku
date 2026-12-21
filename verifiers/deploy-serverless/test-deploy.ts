@@ -144,6 +144,16 @@ check('serverless.yml: has provider + functions sections', () => {
   if (!yml.includes('provider:')) throw new Error('Missing provider')
   if (!yml.includes('functions:')) throw new Error('Missing functions')
 })
+check('serverless.yml: runs on the Node version Pikku needs', () => {
+  const yml = readText(join(DEPLOY_DIR, 'serverless.yml'))
+  const { engines } = JSON.parse(
+    readText(join(REPO_ROOT, 'packages', 'core', 'package.json'))
+  )
+  const needed = Number(/\d+/.exec(engines.node)?.[0])
+  const runtime = Number(/runtime: nodejs(\d+)\.x/.exec(yml)?.[1])
+  if (!(runtime >= needed))
+    throw new Error(`Runs on Node ${runtime}, core needs ${engines.node}`)
+})
 check('serverless.yml: references greet, list-todos, update-todo', () => {
   const yml = readText(join(DEPLOY_DIR, 'serverless.yml'))
   for (const n of ['greet', 'list-todos', 'update-todo']) {
