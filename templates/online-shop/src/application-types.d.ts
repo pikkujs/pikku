@@ -37,7 +37,7 @@ export interface SingletonServices extends CoreSingletonServices<Config> {
   secrets: TypedSecretService
   kysely: Kysely<DB>
   // The caches declared with defineCache, typed by prefix (categories-cache.ts).
-  cache: TypedCacheService
+  cache?: TypedCacheService
   // Lazy Better Auth factory, injected by the generated pikkuServices wrapper.
   // MUST be the factory shape `() => Promise<AuthInstance>` to satisfy
   // CoreSingletonServices['auth'] — call it (`await services.auth()`) to get
