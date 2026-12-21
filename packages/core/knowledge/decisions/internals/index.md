@@ -228,7 +228,7 @@ caller is entitled to assume.
 
 - [Inline workflows cannot recover a restart mid-child](inline-workflows-cannot-recover-a-restart-mid-child.md) — Without a queue service a restart mid-child fails the parent or waits forever; a durable queue plus startRecovery recovers
 
-- [Listener and gateway status is recorded into the trigger source store, in its own tables, and coalesced](listener-and-gateway-status-is-recorded-into-the-trigger-source-store.md) — The trigger runner and gateway runner write started, last-fired, last-message, verified and refused facts through optional TriggerSourceStore methods, at most one lastFiredAt/lastMessageAt write per 30 seconds, last writer wins, and nothing at all with no store
+- [Listener and gateway status is recorded into the trigger source store, in its own tables, and coalesced](listener-and-gateway-status-is-recorded-into-the-trigger-source-store.md) — The trigger runner and gateway runner write started, last-fired, last-message, verified and refused facts through optional TriggerSourceStore methods, repeated facts at most once per 30 seconds, one write out per source, the newest start owning the state, and nothing at all with no store
 
 <!-- /pikku:knowledge-index -->
 
