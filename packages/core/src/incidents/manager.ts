@@ -142,6 +142,14 @@ function outcomeIndex(samples: IncidentState['samples']) {
 }
 const active = (state: IncidentState) =>
   state.incidents.find((i) => i.state !== 'resolved')
+function currentInvestigation(state: IncidentState, issueId: string) {
+  for (let i = state.history.length - 1; i >= 0; i--) {
+    const event = state.history[i]
+    if (event.event === 'incident.declared') return
+    if (event.issueId === issueId)
+      return event.event === 'investigation.requested' ? event.id : undefined
+  }
+}
 function obsoleteDelivery(
   state: IncidentState,
   event: IncidentEvent,
@@ -152,7 +160,9 @@ function obsoleteDelivery(
     case 'investigation.requested':
       return (
         !!current ||
-        state.issues.find((i) => i.id === event.issueId)?.state !== 'open'
+        !event.issueId ||
+        state.issues.find((i) => i.id === event.issueId)?.state !== 'open' ||
+        currentInvestigation(state, event.issueId) !== event.id
       )
     case 'fix.requested':
       return !current || event.incidentId !== current.id
@@ -1009,7 +1019,12 @@ export class IncidentManager {
         row.state === 'resolved'
       )
         throw new Error('Issue missing or changed')
-      if (event === 'issue.ignored') {
+      if (event === 'investigation.requested') {
+        if (row.state !== 'open' || active(state))
+          throw new Error('Issue unavailable for investigation')
+        if (currentInvestigation(state, id)) return row
+        state.lastInvestigation = this.now()
+      } else if (event === 'issue.ignored') {
         if (!until || !Number.isSafeInteger(until) || until <= this.now())
           throw new Error('Invalid ignore expiry')
         row.state = 'ignored'

@@ -810,3 +810,71 @@ test('incident pages retain the episode boundary across new declarations', async
     [1]
   )
 })
+
+test('closing an incident, unmuting or reopening an issue cannot revive an earlier investigation', async () => {
+  for (const action of ['declare', 'ignore', 'resolve'] as const) {
+    const store = new MemoryIncidentStore()
+    const sinks = new IncidentSinks()
+    const sent: string[] = []
+    sinks.add(
+      {
+        id: 'review',
+        write: async (e) => {
+          sent.push(e.id)
+        },
+      },
+      { 'runtime.fault': ['investigation.requested'] }
+    )
+    let now = 20000
+    const boot = () =>
+      new IncidentManager(store, { ...settings, sinks, now: () => now })
+    await boot().issues.report(burst[0])
+    const [issue] = (await boot().issues.list()).items
+    const cmd = (commandId: string, expectedVersion: number) => ({
+      commandId,
+      expectedVersion,
+      principalId: 'ops',
+      reason: 'review',
+    })
+    const requested = await boot().issues.requestInvestigation(
+      issue.id,
+      cmd('request', issue.version)
+    )
+    const [job] = await boot().deliveries()
+    assert.ok(job)
+    if (action === 'declare') {
+      const incident = await boot().incidents.declare(
+        issue.id,
+        cmd('declare', requested.version),
+        'high'
+      )
+      await boot().incidents.resolve(
+        incident.id,
+        cmd('close', incident.version)
+      )
+    } else {
+      if (action === 'ignore')
+        await boot().issues.ignore(
+          issue.id,
+          cmd('ignore', requested.version),
+          now + 10
+        )
+      else
+        await boot().issues.resolve(issue.id, cmd('resolve', requested.version))
+      now += 100
+      await boot().issues.report({ ...burst[1], at: now })
+    }
+    const current = await boot().issues.get(issue.id)
+    assert.equal(current?.state, 'open')
+    await boot().flush()
+    assert.deepEqual(sent, [], action)
+    assert.equal((await boot().deliveryHistory())[0].status, 'obsolete')
+    await boot().issues.requestInvestigation(
+      issue.id,
+      cmd('fresh', current!.version)
+    )
+    await boot().flush()
+    assert.equal(sent.length, 1)
+    assert.notEqual(sent[0], job.event.id)
+  }
+})
