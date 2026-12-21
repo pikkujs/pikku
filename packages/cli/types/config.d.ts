@@ -1197,8 +1197,8 @@ export type PikkuCLIInput = {
      */
     splitting?: boolean
     /**
-     * Which bundler builds the deployment units. 'auto' (the default) picks
-     * Bun.build under bun and esbuild otherwise. Pin it to 'esbuild' where a
+     * Which bundler builds the deployment units. 'auto' (the default) and
+     * 'bun' use Bun.build. Pin it to 'esbuild' where a
      * Bun.build output misbehaves at runtime.
      */
     bundler?: 'auto' | 'bun' | 'esbuild'

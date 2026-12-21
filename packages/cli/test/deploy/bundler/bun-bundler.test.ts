@@ -4,7 +4,10 @@ import { mkdtemp, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 
-import { BunBundler } from '../../../src/deploy/bundler/bun-bundler.js'
+import {
+  BunBundler,
+  nameEntryOutput,
+} from '../../../src/deploy/bundler/bun-bundler.js'
 import type {
   CompileInput,
   CompileResult,
@@ -64,4 +67,38 @@ describe('BunBundler externals', () => {
     assert.match(bundle, /["']sqlite-vec["']/)
     assert.deepEqual([...result.externalPackages], ['sqlite-vec'])
   })
+})
+
+test('the metafile names the bundle as it is written, and leaves other outputs alone', () => {
+  const entry = { entryPoint: 'units/greet/entry.ts' }
+  assert.deepEqual(
+    nameEntryOutput(
+      { outputs: { './entry.js': entry, './chunk.js': {} } },
+      'bundle.js'
+    ),
+    { outputs: { 'bundle.js': entry, './chunk.js': {} } }
+  )
+})
+
+test('BunBundler keeps the name of the CSS an entry imports in the metafile', () => {
+  const entry = { entryPoint: 'src/entry.ts' }
+  assert.deepEqual(
+    nameEntryOutput(
+      { outputs: { './entry.js': entry, './entry.css': entry } },
+      'bundle.js'
+    ),
+    { outputs: { 'bundle.js': entry, './entry.css': entry } }
+  )
+})
+
+test('BunBundler keeps the names of lazily imported chunks in the metafile', () => {
+  const entry = { entryPoint: 'src/entry.ts' }
+  const lazy = { entryPoint: 'src/lazy.ts' }
+  assert.deepEqual(
+    nameEntryOutput(
+      { outputs: { './bundle.js': entry, './bundle.chunk-a1.js': lazy } },
+      'bundle.js'
+    ),
+    { outputs: { 'bundle.js': entry, './bundle.chunk-a1.js': lazy } }
+  )
 })

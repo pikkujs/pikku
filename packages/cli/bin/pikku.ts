@@ -5,13 +5,22 @@ process.on('warning', (w) => {
   process.stderr.write(`${w.name}: ${w.message}\n`)
 })
 import { spawn } from 'node:child_process'
-import { existsSync, readFileSync } from 'fs'
+import {
+  accessSync,
+  closeSync,
+  constants,
+  existsSync,
+  openSync,
+  readFileSync,
+  readSync,
+  statSync,
+} from 'fs'
 import { CLIError, formatCLIError, wantsStackTrace } from '@pikku/core/cli'
 import { fileURLToPath, pathToFileURL } from 'url'
-import { dirname, join } from 'path'
+import { delimiter, dirname, join, resolve } from 'path'
 import {
   decideRuntime,
-  nodeTooOldMessage,
+  bunMissingMessage,
   RUNTIME_REEXEC_ENV,
 } from '../src/utils/runtime-check.js'
 
@@ -108,16 +117,56 @@ const reportFatal = (error: unknown): void => {
 process.on('uncaughtException', reportFatal)
 process.on('unhandledRejection', reportFatal)
 
+const findBun = (): string | undefined =>
+  (process.env.PATH ?? '')
+    .split(delimiter)
+    .map((dir) => resolve(dir, 'bun'))
+    .find((path) => {
+      try {
+        accessSync(path, constants.X_OK)
+        return statSync(path).isFile()
+      } catch {
+        return false
+      }
+    })
+
+/**
+ * A binary, or a script that names its interpreter. A shell can start any other
+ * script, but the OS cannot, and Node 24 aborts when `execve` fails.
+ */
+const isDirectlyExecutable = (path: string): boolean => {
+  const head = Buffer.alloc(16)
+  const file = openSync(path, 'r')
+  try {
+    const length = readSync(file, head, 0, head.length, 0)
+    const start = head.subarray(0, length)
+    return start.includes(0) || start.toString('latin1').startsWith('#!')
+  } finally {
+    closeSync(file)
+  }
+}
+
 /**
  * Run this same entry under bun, as the whole of this process: its stdio, its
  * exit code, and the signals sent to it. Resolves only if bun is not there.
  */
 const reexecUnderBun = (): Promise<void> =>
   new Promise((resolveMissing) => {
-    const child = spawn('bun', [__filename, ...process.argv.slice(2)], {
-      stdio: 'inherit',
-      env: { ...process.env, [RUNTIME_REEXEC_ENV]: '1' },
-    })
+    const args = [__filename, ...process.argv.slice(2)]
+    const env = { ...process.env, [RUNTIME_REEXEC_ENV]: '1' }
+    // Becoming bun keeps the pid, so whoever stops this process stops the CLI,
+    // SIGKILL included. Windows and Node before 22.15 cannot, and start a child.
+    const bun = findBun()
+    if (bun && process.platform !== 'win32' && process.execve) {
+      try {
+        if (isDirectlyExecutable(bun)) {
+          process.execve(bun, ['bun', ...args], env)
+        }
+      } catch {
+        // The child below may still manage, or says what is wrong.
+      }
+    }
+    const child = spawn('bun', args, { stdio: 'inherit', env })
     // Ctrl-C already reaches bun through the terminal's process group, so this
     // process only has to outlive it; a second SIGINT would read as "force quit".
     const forwarded = ['SIGINT', 'SIGTERM', 'SIGHUP'] as const
@@ -139,18 +188,18 @@ const reexecUnderBun = (): Promise<void> =>
 
 const runtime = decideRuntime({
   bunVersion: process.versions.bun,
-  nodeVersion: process.versions.node,
   reexecuted: process.env[RUNTIME_REEXEC_ENV] === '1',
 })
+// Only this process is the re-executed one. A pikku started from here, such as a
+// project script that runs `pikku all`, has to be free to hand over again.
+delete process.env[RUNTIME_REEXEC_ENV]
 if (runtime.action === 'refuse') {
   process.stderr.write(`${runtime.message}\n`, () => process.exit(1))
   await new Promise(() => {})
 }
 if (runtime.action === 'reexec-bun') {
   await reexecUnderBun()
-  process.stderr.write(`${nodeTooOldMessage(process.versions.node)}\n`, () =>
-    process.exit(1)
-  )
+  process.stderr.write(`${bunMissingMessage()}\n`, () => process.exit(1))
   await new Promise(() => {})
 }
 

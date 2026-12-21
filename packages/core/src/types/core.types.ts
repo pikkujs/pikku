@@ -298,7 +298,7 @@ export interface CoreSingletonServices<Config extends CoreConfig = CoreConfig> {
    * nothing is how an app says it only wants the runs it starts itself.
    */
   virtualUserScheduleStore?: VirtualUserScheduleStore
-  /** V8 precise-coverage collector (`pikku dev --coverage` only) */
+  /** Collects coverage (`pikku dev --coverage` only) */
   coverageService?: CoverageService
   /** The durable sink for audit events. A function writes through `auditLog` instead. */
   audit?: AuditService

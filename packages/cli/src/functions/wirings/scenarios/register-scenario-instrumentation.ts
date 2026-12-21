@@ -111,7 +111,7 @@ const instrumentation: Record<
     ...takeLiveCoverage,
     title: 'Take Live Coverage',
     description:
-      'Snapshots the live coverage collected since the server started (or since the last reset) — V8 precise coverage on Node, istanbul instrumentation on Bun — and maps it onto function body spans. Returns null unless the server was started with coverage enabled (pikku dev --coverage).',
+      'Snapshots the live coverage collected since the server started (or since the last reset) and maps it onto function body spans. Returns null unless the server was started with coverage enabled (pikku dev --coverage).',
   },
   pikkuScenarioResetLiveCoverage: {
     ...resetLiveCoverage,

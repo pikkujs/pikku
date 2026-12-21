@@ -3,10 +3,9 @@
  *
  * A `Bundler` turns a deployment manifest's units into self-contained bundles.
  * The shared orchestration (dead-module stubbing, dependency extraction,
- * package.json + hashing) lives in `BaseBundler`; each runtime supplies only the
- * compile step via a `Bundler` implementation (esbuild for node, Bun.build for
- * bun). The runtime is resolved once in `services.ts` and injected — no
- * `typeof Bun` checks in the pipeline.
+ * package.json + hashing) lives in `BaseBundler`; `BunBundler` (Bun.build) and
+ * `NodeBundler` (esbuild) supply only the compile step. `services.ts` picks one
+ * from `deploy.bundler` and injects it.
  */
 
 import type {

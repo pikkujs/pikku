@@ -100,9 +100,12 @@ const WIRED_BY_EXAMPLE = [
  * Raised again when this branch was rebased: main grew the surface underneath
  * the baseline, by 15 Core* references, 24 unresolvable types and 3 callables
  * with no example. Nothing on this branch added any of them.
+ *
+ * UNRESOLVABLE is what the doc CI builds measures. A checkout whose recipes were
+ * generated without their scenarios leaves out that leaf and measures lower.
  */
 const CORE_LEAK = 175
-const UNRESOLVABLE = 1234
+const UNRESOLVABLE = 1259
 const BARE_ERRORS = 5
 const FUNCTIONS_WITHOUT_EXAMPLE = 0
 const BARE_SYMBOLS = 0

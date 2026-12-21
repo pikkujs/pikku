@@ -869,6 +869,15 @@ To find the affected code, run `pikku validate`. Each finding names the file and
 
 To find affected code, run `pikku validate`.
 
+### The CLI runs on Bun only
+
+`pikku` needs Bun 1.5 or later. Install it from https://bun.sh, or run `bun upgrade`. Started on Node, for example by `npx pikku`, it re-runs itself on Bun, so scripts keep working wherever `bun` is on PATH. Where it is not, such as a Node-only CI image, install Bun first.
+
+- **Your app can still run on Node.** The Pikku libraries and the servers you deploy are unchanged.
+- **Bundling:** a project that ran the CLI on Node without setting `deploy.bundler` was bundled with esbuild, and is now bundled with Bun. Set `"deploy": { "bundler": "esbuild" }` to keep esbuild.
+- **WebSockets:** `pikku dev` and `pikku serve` no longer use `@pikku/ws` and `ws`. The `websocket-deps-missing` finding is gone.
+- **Your config and services are loaded by Bun**, not by `tsx`.
+
 ### On Bun, validate lints with `bun lint`
 
 When Pikku runs on Bun 1.5 or newer, `pikku validate` lints with the linter built into Bun. It reads the same `.oxlintrc.json`, and finding ids do not change. You can remove `oxlint` and `oxlint-tsgolint` if nothing else in your project uses them, and point your script at Bun:

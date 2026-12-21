@@ -638,7 +638,7 @@ wireCLI({
         },
         coverage: {
           description:
-            'Collect V8 precise coverage in-process; snapshot/reset via the scenario coverage RPCs',
+            'Collect coverage in-process; snapshot/reset via the scenario coverage RPCs',
           default: false,
         },
         test: {

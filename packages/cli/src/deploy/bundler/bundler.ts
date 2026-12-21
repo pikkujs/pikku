@@ -5,11 +5,11 @@
  * deployment unit:
  * 1. Take a pre-generated entry point (provided by the deploy provider)
  * 2. Stub gen files / npm modules not needed by this unit
- * 3. Delegate the actual compile to a runtime backend (`compile`)
+ * 3. Delegate the actual compile to a backend (`compile`)
  * 4. Resolve external dependency versions into a minimal package.json
  * 5. Write all artifacts to `<outputDir>/<unit-name>/` and hash them
  *
- * The runtime-specific compile step lives in `NodeBundler` (esbuild) and
+ * The compile step lives in `NodeBundler` (esbuild) and
  * `BunBundler` (Bun.build); the right one is injected from `services.ts`.
  */
 

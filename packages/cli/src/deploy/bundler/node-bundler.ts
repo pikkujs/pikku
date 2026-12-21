@@ -1,7 +1,7 @@
 /**
- * Node (esbuild) bundler backend.
+ * The esbuild bundler backend.
  *
- * Used when the CLI runs under Node (yarn/npm projects). esbuild resolves deps
+ * Used when a project sets `deploy.bundler` to `"esbuild"`. esbuild resolves deps
  * via `nodePaths` walking up the directory tree, which assumes a flat, hoisted
  * `node_modules` — exactly what yarn/npm produce. For bun's per-workspace
  * symlink layout use `BunBundler` instead (selected in `services.ts`).

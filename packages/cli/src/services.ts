@@ -50,7 +50,6 @@ import { getTsWriteGeneration } from './utils/file-writer.js'
 import { join } from 'path'
 import { NodeBundler } from './deploy/bundler/node-bundler.js'
 import { BunBundler } from './deploy/bundler/bun-bundler.js'
-import { NodeServerRunner } from './server/node-server-runner.js'
 import { BunServerRunner } from './server/bun-server-runner.js'
 import { parseCLIFilters } from './utils/parse-cli-filters.js'
 
@@ -658,14 +657,6 @@ export const createSingletonServices: CreateSingletonServices<
     mirror: new CLIWorkflowMirror(logger),
   })
 
-  // Resolve the runtime ONCE here, then inject runtime-specific implementations.
-  // Keeping the check in this single place avoids `typeof Bun` branches leaking
-  // into the deploy pipeline / dev command.
-  const isBun = typeof (globalThis as { Bun?: unknown }).Bun !== 'undefined'
-  const deployBundler = config.deploy?.bundler ?? 'auto'
-  const bundleWithBun =
-    deployBundler === 'bun' || (deployBundler === 'auto' && isBun)
-
   return {
     config,
     logger,
@@ -676,10 +667,11 @@ export const createSingletonServices: CreateSingletonServices<
     invalidateInspectorState,
     loadInspectorStateFile,
     workflowService,
-    bundler: bundleWithBun ? new BunBundler() : new NodeBundler(),
-    devServerRunner: isBun
-      ? new BunServerRunner()
-      : new NodeServerRunner(rootDir),
+    bundler:
+      config.deploy?.bundler === 'esbuild'
+        ? new NodeBundler()
+        : new BunBundler(),
+    devServerRunner: new BunServerRunner(),
   }
 }
 
