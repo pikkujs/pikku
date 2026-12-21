@@ -509,27 +509,57 @@ describe('redis workflow cleanup and recount', () => {
     assert.deepEqual(page.rows, [])
   })
 
-  test('a run left in two status sets by a failed index update is listed once', async () => {
-    const { redis, runService } = await harness()
-    const createdAt = Date.now() - 1000
-    // Indexed as running, then compensating, without leaving running.
-    await seed(redis, 'twice', 'wf', 'running', { createdAt })
-    await seed(redis, 'twice', 'wf', 'compensating', { createdAt })
-    await seed(redis, 'other', 'wf', 'completed', { createdAt: createdAt - 1 })
-    for (const sort of [
-      undefined,
-      { column: 'status', direction: 'asc' },
-      { column: 'status', direction: 'desc' },
-    ] as const) {
-      const page = await runService.listRunPage({ workflowName: 'wf', sort })
-      assert.deepEqual(
-        page.rows.map((row) => [row.id, row.status]).sort(),
-        [
-          ['other', 'completed'],
-          ['twice', 'compensating'],
-        ],
-        `sort ${JSON.stringify(sort)}`
-      )
+  test('a run left in two status sets by a failed index update is listed once, on any page', async () => {
+    // The stale membership on either side of the live one, in status order.
+    for (const [stale, live] of [
+      ['running', 'compensating'],
+      ['compensating', 'running'],
+    ]) {
+      const { redis, runService } = await harness()
+      const createdAt = Date.now() - 1000
+      await seed(redis, 'twice', 'wf', stale!, { createdAt })
+      await seed(redis, 'twice', 'wf', live!, { createdAt })
+      await seed(redis, 'before', 'wf', 'completed', {
+        createdAt: createdAt + 1,
+      })
+      await seed(redis, 'after', 'wf', 'completed', {
+        createdAt: createdAt - 1,
+      })
+      for (const sort of [
+        undefined,
+        { column: 'createdAt', direction: 'asc' },
+        { column: 'status', direction: 'asc' },
+        { column: 'status', direction: 'desc' },
+      ] as const) {
+        for (const limit of [1, 2, 50]) {
+          const seen: Array<[string, string]> = []
+          let cursor: string | undefined
+          for (let pages = 0; pages < 10; pages++) {
+            const page = await runService.listRunPage({
+              workflowName: 'wf',
+              sort,
+              limit,
+              cursor,
+            })
+            seen.push(
+              ...page.rows.map(
+                (row) => [row.id, row.status] as [string, string]
+              )
+            )
+            if (!page.nextCursor) break
+            cursor = page.nextCursor
+          }
+          assert.deepEqual(
+            seen.sort(),
+            [
+              ['after', 'completed'],
+              ['before', 'completed'],
+              ['twice', live!],
+            ],
+            `stale ${stale}, sort ${JSON.stringify(sort)}, limit ${limit}`
+          )
+        }
+      }
     }
   })
 

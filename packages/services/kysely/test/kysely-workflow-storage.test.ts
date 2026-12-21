@@ -118,6 +118,38 @@ describe('deleting runs when the counter write is refused', () => {
     assert.equal(await runs.getRun(id), null)
   })
 
+  test('a refused savepoint skips the counter update, not the delete', async () => {
+    await applyPikkuSchemas(db, [workflowStorageSchema])
+    const id = await finish('wf')
+    const refusing = db.withPlugin({
+      transformQuery: (args) => {
+        const node = args.node as any
+        if (
+          node.kind === 'RawNode' &&
+          node.sqlFragments.join('').startsWith('savepoint ')
+        ) {
+          throw new Error('savepoints refused')
+        }
+        return args.node
+      },
+      transformResult: async (args) => args.result,
+    })
+    const counters = new WorkflowStorageCounters(db)
+    const before = await counters.enabled()
+    assert.equal(before, true)
+    const warn = mock.method(console, 'warn', () => {})
+    try {
+      assert.equal(
+        await deleteRuns(refusing, counters, { workflowRunId: id }),
+        1
+      )
+      assert.equal(warn.mock.callCount(), 1)
+    } finally {
+      warn.mock.restore()
+    }
+    assert.equal(await runs.getRun(id), null)
+  })
+
   test('cleans up exactly the runs it locked, a chunk at a time', async () => {
     await applyPikkuSchemas(db, [workflowStorageSchema])
     for (let i = 0; i < 5; i++) await finish('bulk', `r-${i}`)

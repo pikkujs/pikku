@@ -485,7 +485,17 @@ export const deleteRuns = async (
     }
     for (const [workflow, total] of measured) {
       // Raw SQL, not `trx.savepoint()`: a driver is not obliged to implement it.
-      await sql`savepoint workflow_storage_counter`.execute(trx)
+      // A database that refuses the savepoint itself skips the counter update
+      // too, rather than risk a counter failure taking the delete with it.
+      try {
+        await sql`savepoint workflow_storage_counter`.execute(trx)
+      } catch (error) {
+        console.warn(
+          `workflow storage counters not updated for '${workflow}' after deleting runs; run recountStorage to repair`,
+          error
+        )
+        continue
+      }
       try {
         await counters.add(
           workflow,

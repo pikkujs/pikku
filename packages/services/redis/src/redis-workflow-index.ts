@@ -685,7 +685,14 @@ export class RedisWorkflowIndex {
     const max = options.until ? `(${options.until.getTime()}` : '+inf'
     const workflow = options.workflowName
 
-    let entries: Array<{ status: string; score: number; id: string }>
+    // `statuses`: every status set this entry was read from, when more than
+    // one (see the merge below).
+    let entries: Array<{
+      status: string
+      score: number
+      id: string
+      statuses?: string[]
+    }>
     if (options.runId !== undefined) {
       entries = await this.oneRun(
         options.runId,
@@ -748,6 +755,20 @@ export class RedisWorkflowIndex {
         const order = a.score - b.score || compareIds(a.id, b.id)
         return desc ? -order : order
       })
+      // A failed index update can leave a run in two status sets under the
+      // same score (always, when sorted by start). The two tie on the whole
+      // key, so they are one position: merged before the page is cut, or the
+      // stale one could end a page, be dropped below, and carry the cursor
+      // past the live one.
+      entries = entries.reduce<typeof entries>((merged, entry) => {
+        const last = merged[merged.length - 1]
+        if (last && last.score === entry.score && last.id === entry.id) {
+          last.statuses = [...(last.statuses ?? [last.status]), entry.status]
+        } else {
+          merged.push({ ...entry })
+        }
+        return merged
+      }, [])
     }
 
     const { items, nextCursor } = runPageOf(
@@ -811,7 +832,10 @@ export class RedisWorkflowIndex {
       // its hash has now, so a stale membership is dropped and a run is never
       // listed twice. (That status is one the caller asked for: the entry
       // came from one of the requested sets.)
-      if (!status || status !== items[i]!.status) return []
+      const item = items[i]!
+      if (!status || !(item.statuses ?? [item.status]).includes(status)) {
+        return []
+      }
       const runStatus = status as WorkflowStatus
       const steps = [
         ...(failedStep
@@ -824,7 +848,7 @@ export class RedisWorkflowIndex {
       return [
         runRow(
           {
-            id: items[i]!.id,
+            id: item.id,
             status: runStatus,
             createdAt: new Date(Number(createdAt)),
             updatedAt: new Date(Number(updatedAt ?? createdAt)),
