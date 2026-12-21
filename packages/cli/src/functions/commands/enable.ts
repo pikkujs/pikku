@@ -130,6 +130,7 @@ export const enableAnalytics = pikkuVoidFunc({
     logger.info(
       'Declare events with defineAnalyticsEvents, then run pikku all to generate the backend ingest. No frontend files were changed.\n' +
         'For local SQLite, run pikku db generate. Review any new migration before running pikku db migrate.\n' +
+        'For browser events, check that CORS_ORIGINS allows the frontend origin (scheme, host and port). Keep the origin check enabled.\n' +
         'Optional React setup with @pikku/react and the generated AnalyticsEvent type (clientFiles.typesFile or analytics.gen.ts)\n' +
         "  Add analytics: createAnalytics<AnalyticsEvent>({ endpoint: () => apiUrl() + '/analytics' }) to the instance passed to PikkuProvider. Use your API base URL and reuse any existing provider and client.\n" +
         '  In a component, const analytics = usePikkuAnalytics<AnalyticsEvent>() returns the client. Call analytics.event(name, props) for a declared event.' +

@@ -135,6 +135,7 @@ describe('enable on demand', () => {
       assert.match(message, /pikku all/)
       assert.match(message, /pikku db generate.*Review.*pikku db migrate/)
       assert.match(message, /createAnalytics<AnalyticsEvent>/)
+      assert.match(message, /CORS_ORIGINS/)
       assert.match(message, /PikkuProvider/)
       assert.match(message, /usePikkuAnalytics<AnalyticsEvent>/)
     }
