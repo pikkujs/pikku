@@ -12,7 +12,7 @@ import {
 import Database from 'better-sqlite3'
 import { PGlite } from '@electric-sql/pglite'
 import assert from 'node:assert/strict'
-import { after, test } from 'node:test'
+import { after, mock, test } from 'node:test'
 import type { CacheService } from '@pikku/core/cache'
 import { defineServiceTests } from '@pikku/test'
 import { SerializePlugin } from '../src/serialize-plugin.js'
@@ -147,3 +147,62 @@ for (const [name, database] of Object.entries(databases)) {
     assert.deepEqual(await rows(db), [{ key: 'late' }])
   })
 }
+
+test('sweepIntervalMs: 0 starts no timer and sweep is public', async () => {
+  const setIntervalMock = mock.method(globalThis, 'setInterval')
+  try {
+    let now = 1_000
+    const db = sqliteDb()
+    const cache = await kyselyCache(db, { now: () => now, sweepIntervalMs: 0 })
+    assert.equal(setIntervalMock.mock.callCount(), 0)
+    await cache.set('k', 1, { ttl: 60 })
+    now = 61_000
+    await cache.sweep()
+    assert.deepEqual(await rows(db), [])
+    await cache.stop()
+  } finally {
+    setIntervalMock.mock.restore()
+  }
+})
+
+test('init works when setInterval returns a number without unref', async () => {
+  const setIntervalMock = mock.method(
+    globalThis,
+    'setInterval',
+    (() => 1) as any
+  )
+  const clearIntervalMock = mock.method(globalThis, 'clearInterval', () => {})
+  try {
+    const cache = await kyselyCache(sqliteDb())
+    assert.equal(setIntervalMock.mock.callCount(), 1)
+    await cache.stop()
+  } finally {
+    setIntervalMock.mock.restore()
+    clearIntervalMock.mock.restore()
+  }
+})
+
+test('the maxEntries trim works past the SQLite variable limit', async () => {
+  const db = sqliteDb()
+  const cache = await kyselyCache(db, { sweepIntervalMs: 0, maxEntries: 10 })
+  const total = 40_010
+  for (let i = 0; i < total; i += 5_000) {
+    await db
+      .insertInto('pikkuCache')
+      .values(
+        Array.from({ length: Math.min(5_000, total - i) }, (_, j) => ({
+          key: `k${i + j}`,
+          value: '1',
+          expiresAt: 10_000_000_000_000 + i + j,
+        }))
+      )
+      .execute()
+  }
+  await cache.sweep()
+  const left = (await rows(db)).map((r) => r.key)
+  assert.deepEqual(
+    left.sort(),
+    Array.from({ length: 10 }, (_, i) => `k${40_000 + i}`).sort()
+  )
+  await cache.stop()
+})

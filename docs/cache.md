@@ -98,7 +98,7 @@ const cache = new KyselyCacheService(kysely)
 await cache.init()
 ```
 
-Rows live in `pikku_cache` with an expiry in epoch milliseconds. An expired row reads as a miss and is deleted when read. `init()` also starts a sweep once a minute (`sweepIntervalMs` constructor option) that deletes every expired row, then the rows closest to expiry beyond `maxEntries` (constructor option, default 10,000). The timer does not keep the process alive and `stop()` ends it (the server stops singleton services on shutdown). `deleteExpired()` runs one sweep and returns how many rows it deleted.
+Rows live in `pikku_cache` with an expiry in epoch milliseconds. An expired row reads as a miss and is deleted when read. `init()` also starts a sweep once a minute (`sweepIntervalMs` constructor option) that deletes every expired row, then the rows closest to expiry beyond `maxEntries` (constructor option, default 10,000). The timer does not keep the process alive and `stop()` ends it (the server stops singleton services on shutdown). `sweep()` runs one sweep on demand. `deleteExpired()` only deletes the expired rows, without trimming to `maxEntries`, and returns how many it deleted. On serverless hosts such as Cloudflare Workers, where a timer is not reliable, pass `sweepIntervalMs: 0`: `init()` then starts no timer, and you call `sweep()` yourself, for example from a scheduled handler.
 
 On MySQL the key is `varchar(255)`, so a key over 255 characters fails at insert. Move to Redis or KV once keys get hot or many writers share them.
 
