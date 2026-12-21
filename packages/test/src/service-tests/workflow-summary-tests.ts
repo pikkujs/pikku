@@ -789,6 +789,7 @@ export const defineWorkflowSummaryTests = (
             '2026-99-99garbage',
             '2026-02-30T00:00:00',
             '2026-03-01T00:00:00+99:99',
+            '0000-01-01T00:00:00',
             true,
             null,
           ],

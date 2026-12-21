@@ -90,11 +90,13 @@ const keyFromRow = (db: Kysely<any>, key: Key, value: unknown) => {
   return value == null ? null : String(value)
 }
 
-const TIMESTAMP_TEXT = /^(\d{4}-\d\d-\d\d)[ T](\d\d:\d\d:\d\d)(\.\d+)?Z?$/
+const TIMESTAMP_TEXT =
+  /^((?!0000)\d{4}-\d\d-\d\d)[ T](\d\d:\d\d:\d\d)(\.\d+)?Z?$/
 
 /**
  * Whether `value` is a whole timestamp naming a real date and time. No store
- * spells one with an offset.
+ * spells one with an offset, and there is no year 0, which JavaScript accepts
+ * and Postgres does not.
  */
 const isTimestampText = (value: unknown): boolean => {
   const [, date, time] =
