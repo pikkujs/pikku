@@ -1,4 +1,5 @@
 import { BadRequestError } from '../../errors/errors.js'
+import { WORKFLOW_STATUSES } from './workflow-summary.js'
 import type {
   WorkflowRunPageOptions,
   WorkflowRunRow,
@@ -57,8 +58,8 @@ export const encodeRunCursor = (cursor: WorkflowRunCursor): string =>
     .replace(/=+$/, '')
 
 /**
- * Whether a cursor's sort value, at `index` of its key (the run id excluded),
- * is one this store hands out for the column.
+ * Whether a cursor's sort value, at `index` of its key, is one this store
+ * hands out for the column. Not asked about the run id or the status.
  */
 export type RunCursorValueCheck = (
   value: string | number | null,
@@ -66,18 +67,16 @@ export type RunCursorValueCheck = (
   column: WorkflowRunSortColumn
 ) => boolean
 
+/** Whether a cursor's sort value is a {@link WorkflowStatus}. */
+const isStatusValue = (value: string | number | null): boolean =>
+  (WORKFLOW_STATUSES as readonly unknown[]).includes(value)
+
 /**
- * The sort values of a store that keys times and durations as numbers: the
- * status (for `status`) is a string, and every other value a finite number.
+ * The sort values of a store that keys times and durations as numbers: every
+ * value but the status (which `decodeRunCursor` checks) is a finite number.
  */
-export const numericRunCursorValue: RunCursorValueCheck = (
-  value,
-  index,
-  column
-) =>
-  column === 'status' && index === 0
-    ? typeof value === 'string'
-    : typeof value === 'number' && Number.isFinite(value)
+export const numericRunCursorValue: RunCursorValueCheck = (value) =>
+  typeof value === 'number' && Number.isFinite(value)
 
 /**
  * The cursor a page handed out, refused when it is not one or was read in a
@@ -114,7 +113,9 @@ export const decodeRunCursor = (
       key
         .slice(0, -1)
         .every((part: string | number | null, index: number) =>
-          isSortValue(part, index, column)
+          column === 'status' && index === 0
+            ? isStatusValue(part)
+            : isSortValue(part, index, column)
         )
     ) {
       return { column, direction, key }

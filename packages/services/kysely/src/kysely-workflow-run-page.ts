@@ -56,21 +56,26 @@ const keyExpression = (db: Kysely<any>, key: Key) => {
 }
 
 /**
- * A key as the cursor keeps it: exactly what the column holds, read back as
- * text so it compares equal on the next page. On sqlite a timestamp is
- * prefixed, or the deserializer turns it into a `Date` and its spelling is lost.
+ * A key as the cursor keeps it: exactly what the column holds, so it compares
+ * equal on the next page. A timestamp is read as text, which keeps its
+ * microseconds: on sqlite prefixed, or the deserializer turns it into a `Date`
+ * and its spelling is lost, and on Postgres spelled out, since a plain cast
+ * follows the session's `DateStyle`. A Postgres duration is its microseconds,
+ * since an interval's text follows `IntervalStyle`.
  */
 const keySelect = (db: Kysely<any>, key: Key, alias: string) => {
   const expression = keyExpression(db, key)
   if (key === 'createdAt' || key === 'updatedAt') {
-    return isSqlite(db)
-      ? sql<string>`'k' || ${expression}`.as(alias)
-      : sql<string>`cast(${expression} as ${isMysql(db) ? sql`char` : sql`text`})`.as(
-          alias
-        )
+    if (isSqlite(db)) return sql<string>`'k' || ${expression}`.as(alias)
+    if (isMysql(db)) return sql<string>`cast(${expression} as char)`.as(alias)
+    return sql<string>`to_char(${expression}, 'YYYY-MM-DD"T"HH24:MI:SS.US')`.as(
+      alias
+    )
   }
   if (key === 'duration' && isPostgres(db)) {
-    return sql<string>`cast(${expression} as text)`.as(alias)
+    return sql<string>`cast(extract(epoch from ${expression}) * 1000000 as bigint)`.as(
+      alias
+    )
   }
   if (key === 'id') return runIdSelect(db, 'workflowRunId').as(alias)
   return sql`${expression}`.as(alias)
@@ -81,32 +86,42 @@ const keyFromRow = (db: Kysely<any>, key: Key, value: unknown) => {
     return String(value).slice(1)
   }
   if (key === 'id') return runIdText(db, value)
-  if (key === 'duration' && !isPostgres(db)) return Number(value)
+  if (key === 'duration') return Number(value)
   return value == null ? null : String(value)
+}
+
+const TIMESTAMP_TEXT =
+  /^(\d{4}-\d\d-\d\d)[ T](\d\d:\d\d:\d\d)(\.\d+)?(Z|[+-]\d\d(:?\d\d)?)?$/
+
+/** Whether `value` is a whole timestamp naming a real date and time. */
+const isTimestampText = (value: unknown): boolean => {
+  const [, date, time] =
+    (typeof value === 'string' && TIMESTAMP_TEXT.exec(value)) || []
+  if (!date || !time) return false
+  // A date that does not exist (`02-30`) is invalid or rolls over to another.
+  const at = new Date(`${date}T${time}Z`)
+  return (
+    !Number.isNaN(at.getTime()) &&
+    at.toISOString().slice(0, 19) === `${date}T${time}`
+  )
 }
 
 /**
  * A sort value this listing hands out, as `keyFromRow` reads it: a timestamp
- * as the column's own text, which every dialect starts with the date; the
- * status as text; and a duration as a number, or on Postgres as the
- * interval's text.
+ * as text and a duration as a number, whole microseconds on Postgres.
  */
 const cursorValueCheck =
   (db: Kysely<any>): RunCursorValueCheck =>
-  (value, index, column) => {
-    const key = KEYS[column][index]
-    if (key === 'duration' && !isPostgres(db)) {
-      return typeof value === 'number' && Number.isFinite(value)
-    }
-    if (key === 'createdAt' || key === 'updatedAt') {
-      return typeof value === 'string' && /^\d{4}-\d\d-\d\d/.test(value)
-    }
-    return typeof value === 'string'
-  }
+  (value, index, column) =>
+    KEYS[column][index] === 'duration'
+      ? isPostgres(db)
+        ? Number.isSafeInteger(value)
+        : typeof value === 'number' && Number.isFinite(value)
+      : isTimestampText(value)
 
 const keyParam = (db: Kysely<any>, key: Key, value: unknown) =>
   key === 'duration' && isPostgres(db)
-    ? sql`cast(${value} as interval)`
+    ? sql`(cast(${value} as bigint) * interval '1 microsecond')`
     : sql`${value}`
 
 const applyFilters = (

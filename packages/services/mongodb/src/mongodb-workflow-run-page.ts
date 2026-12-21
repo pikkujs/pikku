@@ -64,9 +64,9 @@ const fromCursorValue = (field: keyof RunDoc, value: unknown) => {
 }
 
 /**
- * A sort value this listing hands out: a date as its epoch milliseconds, the
- * status as a string, and the duration as a number, or null for a run written
- * before `durationMs` was kept.
+ * A sort value this listing hands out: a date as its epoch milliseconds, and
+ * the duration as a number, or null for a run written before `durationMs` was
+ * kept.
  */
 const isCursorValue: RunCursorValueCheck = (value, index, column) =>
   (column === 'duration' && value === null) ||

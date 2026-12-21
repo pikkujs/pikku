@@ -6,6 +6,7 @@ import { MongoMemoryServer } from 'mongodb-memory-server'
 import type { StepState } from '@pikku/core/workflow'
 import { MongoDBWorkflowService } from '../src/mongodb-workflow-service.js'
 import { InMemoryLeaseService } from '@pikku/core/services'
+import { CLAIM_LEASE_MS } from '../src/mongodb-workflow-storage.js'
 import { MongoDBWorkflowRunService } from '../src/mongodb-workflow-run-service.js'
 
 let mongod: MongoMemoryServer
@@ -679,6 +680,71 @@ describe('a cleaner that stalls between renewing its claim and finding steps', (
     const newStep = await ws.insertStepState(reused, 'step-1', 'rpc.fn', {
       x: 2,
     })
+    release()
+    assert.equal(await staleDelete, false)
+    spy.mock.restore()
+
+    assert.ok(await other.getRun(runId))
+    assert.equal(
+      (await ws.getStepState(runId, 'step-1')).stepId,
+      newStep.stepId
+    )
+  })
+
+  test('cannot take the untagged steps an older worker wrote for a run that reused the id', async () => {
+    const { runId, step } = await seedStep()
+    await ws.setStepResult(step.stepId, { ok: true })
+    await ws.updateRunStatus(runId, 'completed', {})
+
+    const original = Collection.prototype.updateOne
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => (release = resolve))
+    let paused!: () => void
+    const reached = new Promise<void>((resolve) => (paused = resolve))
+    let first = true
+    const spy = mock.method(
+      Collection.prototype,
+      'updateOne',
+      async function (this: Collection, ...args: any[]) {
+        const result = await (original as any).apply(this, args)
+        const isRenewal =
+          this.collectionName === 'workflow_runs' &&
+          Array.isArray(args[1]) &&
+          args[0]?.deletingBy
+        if (first && isRenewal) {
+          first = false
+          paused()
+          await gate
+        }
+        return result
+      }
+    )
+    const stale = new MongoDBWorkflowRunService(db)
+    const staleDelete = stale.deleteRun(runId)
+    await reached
+    await lapse(runId)
+    const other = new MongoDBWorkflowRunService(db)
+    assert.equal(await other.deleteRun(runId), true)
+    const reused = await ws.createRun(
+      'flow',
+      {},
+      false,
+      'hash',
+      { type: 'test' } as any,
+      { runId }
+    )
+    const newStep = await ws.insertStepState(reused, 'step-1', 'rpc.fn', {
+      x: 2,
+    })
+    // An older worker stamps no incarnation. The id was only freed once the
+    // lease ran out (`lapse` stands in for that wait), so its step is later.
+    await db.collection('workflow_step').updateOne(
+      { _id: newStep.stepId as any },
+      {
+        $unset: { incarnation: '' },
+        $set: { createdAt: new Date(Date.now() + CLAIM_LEASE_MS) },
+      }
+    )
     release()
     assert.equal(await staleDelete, false)
     spy.mock.restore()
