@@ -9,6 +9,7 @@ import { readdir } from 'node:fs/promises'
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { parseAddonDependencies } from '@pikku/inspector'
 import { PikkuCLIConfigError } from './pikku-cli-config-error.js'
+import { byName } from './by-name.js'
 
 /**
  * Directories a project accumulates that are never its own source: installed
@@ -115,7 +116,7 @@ export const listProjectFiles = async (
     if (isNestedProject(dir, start)) return
     let entries
     try {
-      entries = await readdir(dir, { withFileTypes: true })
+      entries = (await readdir(dir, { withFileTypes: true })).sort(byName)
     } catch {
       return
     }
@@ -241,6 +242,7 @@ const expandWorkspacePattern = (rootDir: string, pattern: string): string[] => {
             !isSkippedDirectory(e.name)
         )
         .map((e) => e.name)
+        .sort()
     } catch {
       return []
     }

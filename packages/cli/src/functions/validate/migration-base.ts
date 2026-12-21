@@ -161,9 +161,9 @@ export async function compareMigrationsWithBase(
   }
 
   const current = new Map<string, string>()
-  for (const f of (await readdir(migrationsDir)).filter((f) =>
-    f.endsWith('.sql')
-  )) {
+  for (const f of (await readdir(migrationsDir))
+    .filter((f) => f.endsWith('.sql'))
+    .sort()) {
     current.set(f, await readFile(join(migrationsDir, f), 'utf8'))
   }
   return {

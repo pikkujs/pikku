@@ -267,7 +267,7 @@ export const pikkuAddonsAdd = pikkuSessionlessFunc<
 
     const wiredName = (packageName: string): string | undefined => {
       if (!existsSync(addonsDir)) return undefined
-      for (const file of readdirSync(addonsDir)) {
+      for (const file of readdirSync(addonsDir).sort()) {
         if (!file.endsWith('.addon.ts')) continue
         const text = readFileSync(join(addonsDir, file), 'utf8')
         if (text.includes(`package: '${packageName}'`)) {
