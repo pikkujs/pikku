@@ -6,7 +6,6 @@ import { MongoMemoryServer } from 'mongodb-memory-server'
 import type { StepState } from '@pikku/core/workflow'
 import { MongoDBWorkflowService } from '../src/mongodb-workflow-service.js'
 import { InMemoryLeaseService } from '@pikku/core/services'
-import { CLAIM_LEASE_MS } from '../src/mongodb-workflow-storage.js'
 import { MongoDBWorkflowRunService } from '../src/mongodb-workflow-run-service.js'
 
 let mongod: MongoMemoryServer
@@ -634,13 +633,13 @@ describe('two cleaners on one run', () => {
   })
 })
 
-describe('a cleaner that stalls between renewing its claim and finding steps', () => {
+describe('a cleaner that stalls between claiming a run and finding its steps', () => {
   test('cannot take the steps of a run that reused the id', async () => {
     const { runId, step } = await seedStep()
     await ws.setStepResult(step.stepId, { ok: true })
     await ws.updateRunStatus(runId, 'completed', {})
 
-    const original = Collection.prototype.updateOne
+    const original = Collection.prototype.find
     let release!: () => void
     const gate = new Promise<void>((resolve) => (release = resolve))
     let paused!: () => void
@@ -648,19 +647,19 @@ describe('a cleaner that stalls between renewing its claim and finding steps', (
     let first = true
     const spy = mock.method(
       Collection.prototype,
-      'updateOne',
-      async function (this: Collection, ...args: any[]) {
-        const result = await (original as any).apply(this, args)
-        const isRenewal =
-          this.collectionName === 'workflow_runs' &&
-          Array.isArray(args[1]) &&
-          args[0]?.deletingBy
-        if (first && isRenewal) {
+      'find',
+      function (this: Collection, ...args: any[]) {
+        const cursor = (original as any).apply(this, args)
+        if (first && this.collectionName === 'workflow_step') {
           first = false
-          paused()
-          await gate
+          const toArray = cursor.toArray.bind(cursor)
+          cursor.toArray = async () => {
+            paused()
+            await gate
+            return toArray()
+          }
         }
-        return result
+        return cursor
       }
     )
     const stale = new MongoDBWorkflowRunService(db)
@@ -696,7 +695,7 @@ describe('a cleaner that stalls between renewing its claim and finding steps', (
     await ws.setStepResult(step.stepId, { ok: true })
     await ws.updateRunStatus(runId, 'completed', {})
 
-    const original = Collection.prototype.updateOne
+    const original = Collection.prototype.find
     let release!: () => void
     const gate = new Promise<void>((resolve) => (release = resolve))
     let paused!: () => void
@@ -704,19 +703,19 @@ describe('a cleaner that stalls between renewing its claim and finding steps', (
     let first = true
     const spy = mock.method(
       Collection.prototype,
-      'updateOne',
-      async function (this: Collection, ...args: any[]) {
-        const result = await (original as any).apply(this, args)
-        const isRenewal =
-          this.collectionName === 'workflow_runs' &&
-          Array.isArray(args[1]) &&
-          args[0]?.deletingBy
-        if (first && isRenewal) {
+      'find',
+      function (this: Collection, ...args: any[]) {
+        const cursor = (original as any).apply(this, args)
+        if (first && this.collectionName === 'workflow_step') {
           first = false
-          paused()
-          await gate
+          const toArray = cursor.toArray.bind(cursor)
+          cursor.toArray = async () => {
+            paused()
+            await gate
+            return toArray()
+          }
         }
-        return result
+        return cursor
       }
     )
     const stale = new MongoDBWorkflowRunService(db)
@@ -736,13 +735,12 @@ describe('a cleaner that stalls between renewing its claim and finding steps', (
     const newStep = await ws.insertStepState(reused, 'step-1', 'rpc.fn', {
       x: 2,
     })
-    // An older worker stamps no incarnation. The id was only freed once the
-    // lease ran out (`lapse` stands in for that wait), so its step is later.
+    // An older worker stamps no incarnation, and its clock can be far behind.
     await db.collection('workflow_step').updateOne(
       { _id: newStep.stepId as any },
       {
         $unset: { incarnation: '' },
-        $set: { createdAt: new Date(Date.now() + CLAIM_LEASE_MS) },
+        $set: { createdAt: new Date(0) },
       }
     )
     release()
