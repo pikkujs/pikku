@@ -220,3 +220,84 @@ test('messaging inspection excludes configuration, sends, retries and workers fr
   }
   assert.equal(functions.pikkuMessageDispatch.expose, undefined)
 })
+
+test('a human investigation is idempotent and stays superseded after incident closure', async () => {
+  const store = new MemoryIncidentStore()
+  const scope = { organizationId: 'shop', projectId: 'store', stageId: 'prod' }
+  const manager = () =>
+    new IncidentManager(store, {
+      scope,
+      subject: 'checkout',
+      policyVersion: 'one',
+      policies: { rapidFailures },
+      now: () => 1000,
+    })
+  const host = createIncidentHost(
+    async () => [manager()],
+    async (_, access, session) =>
+      session.userId === 'operator' && access === 'investigations:request'
+  )
+  await manager().issues.report({
+    eventId: 'r',
+    operationId: 'one',
+    outcome: 'fault',
+    at: 1000,
+  })
+  const [issue] = (await manager().issues.list()).items
+  const command = (commandId: string, expectedVersion: number) => ({
+    commandId,
+    expectedVersion,
+    principalId: 'system',
+    reason: 'review',
+  })
+  const binding = await host.bind(
+    { ...scope, subject: 'checkout' },
+    { userId: 'operator' }
+  )
+  const request = async (id: string, version: number) =>
+    binding.issues.requestInvestigation(issue.id, command(id, version))
+  const result = await request('first', issue.version)
+  assert.deepEqual(await request('first', issue.version), result)
+  assert.deepEqual(await request('another', result.version), result)
+  const events = (await manager().history()).filter(
+    (e) => e.event === 'investigation.requested'
+  )
+  assert.equal(events.length, 1)
+  assert.equal(events[0].principalId, 'operator')
+  const incident = await manager().incidents.declare(
+    issue.id,
+    command('declare', result.version),
+    'high'
+  )
+  await assert.rejects(request('late', result.version))
+  await manager().incidents.resolve(
+    incident.id,
+    command('close', incident.version)
+  )
+  const trigger = createIncidentHost(
+    async () => [manager()],
+    async () => false,
+    async () => ({
+      since: 0,
+      workflow: { name: 'review', graphHash: 'review-v1' },
+    })
+  )
+  const offered: string[] = []
+  await trigger.subscribe(
+    { event: 'investigation.requested', type: 'runtime.fault' },
+    ({ assignmentId }) => offered.push(assignmentId),
+    'review'
+  )
+  await trigger.subscribe(
+    { event: 'investigation.requested', type: 'runtime.latency' },
+    () => {
+      throw new Error('fault routed to a latency subscriber')
+    },
+    'latency'
+  )
+  await trigger.pollWorkflows()
+  assert.deepEqual(offered, [])
+  await request('fresh', result.version)
+  await trigger.pollWorkflows()
+  assert.equal(offered.length, 1)
+})

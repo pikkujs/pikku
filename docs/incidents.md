@@ -129,6 +129,12 @@ Use opaque event IDs. The reference store retains up to 4,096 event receipts per
 
 A scheduled stock check can call `manager.reconcile(definition, snapshot, severity)`. Set `type` to the qualified issue name and `subject` to the partition. The definition supplies a parser and key fields. Each finding is the parsed input shape. The manager stores a digest of its key. Use a new snapshot ID and increasing observation time. Partial snapshots break the healthy streak. Two complete checks without the key clear it by default. Resolving a linked issue manually never counts as a healthy observation for the incident. Call `expect({ commandId, dueAt, severity })` on a manager dedicated to one delivery generation. A receipt through `fulfil(commandId)` at the deadline wins. A late receipt preserves the missed deadline and its resolution.
 
+## Investigation requests
+
+Request an investigation on an open issue with `issues.requestInvestigation(issueId, command)`. This requires the investigation grant. Requests for an already pending review return the current issue. Ignoring or resolving the issue, replacing the request, or opening an incident in that group supersedes pending work. Closing the incident or reopening the issue leaves the old request superseded. Request a fresh review when needed.
+
+Subscribe to the issue's own event type. A group of type `runtime.degraded` can contain an investigation for `runtime.fault` or `runtime.latency`. Check the group in the grant's scope and the requested type and event in its filter. Investigation requests alone authorize no model spend.
+
 ## Start an application workflow
 
 Register the generated `incidentEvents` source and a handler under the same name. The source gets its name from the trigger runtime. Its input filters the event and the qualified issue type. An application can subscribe without configuring a provider.

@@ -41,6 +41,8 @@ Consume version 1 lifecycle events by `id`. A single write can emit several even
 
 Register destinations in `IncidentSinks`. Set `paging: true` for on-call alerts and subscribe to declaration and escalation. This suppresses stale pages after acknowledgement or a severity change. Leave the flag unset for case creation and updates. Deduplicate on the delivery ID at the receiving service. Set `idempotent: false` for providers without that guarantee and reconcile ambiguous outcomes before replay. Do not send raw logs, credentials or sensitive operator notes. Keep inference optional and require a hard billing ceiling before dispatch.
 
+Use `issues.requestInvestigation` on an open issue without an active incident. Check the original request is current before starting work. A declaration supersedes queued investigations even if the incident later closes. Match issue subscriptions to the event type, which may differ from the group type.
+
 ## Application workflows
 
 Use the generated `incidentEvents` source with `wireTriggerSource` input `{ event, type }` and a matching `wireTrigger` name. Configure a separate grant in the third argument of `createIncidentHost`. Check the scoped service identity, name and filter. Return `{ since: grant.effectiveAt, workflow: { name: 'requestRestock', graphHash: grant.graphHash } }` from a stored grant or `undefined` to deny. Persist the generated graph hash at approval time. Drain existing work before replacing the grant. A missing or changed version blocks old assignments. Run the trigger service with the `pikkuIncidentWorkflows` scheduler.

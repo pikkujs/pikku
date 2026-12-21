@@ -211,7 +211,12 @@ export function createIncidentHost(
       let failed = 0
       for (const manager of await catalog()) {
         for (const [name, { filter, emit }] of subscriptions) {
-          if (manager.context().type !== filter.type) continue
+          if (
+            manager.context().type !== filter.type &&
+            !filter.event.startsWith('issue.') &&
+            filter.event !== 'investigation.requested'
+          )
+            continue
           try {
             const start = await approval(manager, name, filter)
             if (!start) continue
