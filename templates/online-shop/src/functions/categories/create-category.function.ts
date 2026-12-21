@@ -35,7 +35,7 @@ export const createCategory = pikkuFunc({
       .insertInto('category')
       .values({ categoryId, name, slug, description: description ?? null })
       .execute()
-    await cache.del('categories', 'all')
+    await cache?.del('categories', 'all')
     return { categoryId, name, slug }
   },
 })

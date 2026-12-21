@@ -10,6 +10,8 @@ import {
 import { pikkuScenarioStep } from '#pikku/scenarios'
 import { createScriptContent, putText } from './script-content.js'
 
+const WRITE_ONLY_KEY_NEVER_SIGNS_A_URL = 'write-only-never-signs-a-url'
+
 /**
  * The generic browser vocabulary. Keep
  * this file generic — per-domain steps belong in their own `*.steps.ts`
@@ -265,7 +267,12 @@ export const capturesPage = pikkuScenarioStep({
     const bytes = await virtualUser.screenshot()
 
     const dir = resolve(outDir)
-    await putText(createScriptContent(dir), 'screenshots', `${name}.png`, bytes)
+    await putText(
+      createScriptContent(dir, WRITE_ONLY_KEY_NEVER_SIGNS_A_URL),
+      'screenshots',
+      `${name}.png`,
+      bytes
+    )
     // The content store keeps files under `<dir>/private/<bucket>/<key>`.
     const file = join(dir, 'private', 'screenshots', `${name}.png`)
 
