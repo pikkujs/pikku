@@ -145,6 +145,17 @@ test('two stock producers share one durable event receipt and an older check can
   const issue = (await start().issues.list()).items[0]
   assert.equal(issue.occurrences, 1)
   assert.equal(issue.state, 'open')
+  await start().issues.report(stock, {
+    eventId: 'm2',
+    occurredAt: 81,
+    data: { sku: 'second product' },
+  })
+  const page = await start().issues.list({ limit: 1 })
+  assert.equal(page.items[0].lastSeen, 81)
+  assert.ok(page.nextCursor)
+  assert.deepEqual(await start().issues.list({ cursor: page.nextCursor }), {
+    items: [issue],
+  })
   await check(81)
   assert.deepEqual(await send(), first)
   assert.equal((await start().issues.get(issue.id))?.state, 'resolved')

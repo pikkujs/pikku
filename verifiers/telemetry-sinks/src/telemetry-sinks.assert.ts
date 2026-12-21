@@ -160,3 +160,49 @@ test('the generated recovery scheduler delivers a provider job without a human s
   assert.deepEqual(messages, [delivery.id])
   assert.equal((await orders.deliveryHistory())[0].status, 'delivered')
 })
+
+test('generated listIssues resumes by activity and rechecks access on every page', async () => {
+  const { listIssues } = await import('./scaffold/incidents/incidents.gen.js')
+  const target = { projectId: 'store', stageId: 'prod', subject: 'inventory' }
+  const manager = new IncidentManager(new MemoryIncidentStore(), {
+    scope: {
+      organizationId: 'shop',
+      projectId: target.projectId,
+      stageId: target.stageId,
+    },
+    subject: target.subject,
+    policies: {},
+    policyVersion: 'one',
+    now: () => 5000,
+  })
+  await manager.reportBatch(
+    ['billing', 'shipping', 'billing'].map((cause, i) => ({
+      eventId: String(i),
+      operationId: String(i),
+      at: i,
+      outcome: 'fault',
+      cause,
+    }))
+  )
+  let allowed = true
+  const host = createIncidentHost(
+    async () => [manager],
+    async (_, access, session) =>
+      allowed && session.userId === 'viewer' && access === 'issues:read'
+  )
+  const read = async (cursor?: string) => {
+    const result = await listIssues.func(
+      { incidentHost: host } as never,
+      { ...target, limit: 1, cursor },
+      { session: { userId: 'viewer' } } as never
+    )
+    assert.ok(result)
+    return result
+  }
+  const page = await read()
+  assert.equal(page.items[0].cause, 'billing')
+  assert.ok(page.nextCursor)
+  assert.equal((await read(page.nextCursor)).items[0].cause, 'shipping')
+  allowed = false
+  await assert.rejects(read(page.nextCursor), /Incident access denied/)
+})
