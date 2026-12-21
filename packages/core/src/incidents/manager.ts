@@ -1,3 +1,4 @@
+import { decodeBase64UrlText, encodeBase64UrlText } from '../crypto-utils.js'
 import type { IncidentRecoveryEvidence } from './telemetry.js'
 import {
   defineIssue,
@@ -65,23 +66,64 @@ const requireText = (value: string) => {
     throw new Error('Invalid incident identifier')
   return value
 }
-function page<T extends { id: string }>(
-  rows: T[],
+function page<K extends 'issues' | 'incidents'>(
+  state: IncidentState,
+  kind: K,
   { cursor, limit = 25 }: IncidentQuery = {}
 ) {
-  const offset = cursor ? rows.findIndex((r) => r.id === cursor) + 1 : 0
-  if (
-    (cursor && !offset) ||
-    !Number.isInteger(limit) ||
-    limit < 1 ||
-    limit > 100
-  )
-    throw new Error('Invalid incident page')
-  const items = rows.slice(offset, offset + limit)
+  const invalid = () => new Error('Invalid incident page')
+  if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw invalid()
+  const activity = new Map<string, number>()
+  for (const event of state.history) {
+    if (event.event === 'issue.opened' || event.event === 'issue.reopened')
+      continue
+    const id = event.incidentId ?? event.issueId
+    if (id) activity.set(id, Math.max(event.at, activity.get(id) ?? 0))
+  }
+  type Row = IncidentState[K][number]
+  const rows: Row[] = state[kind]
+  const position = (row: Row) => ({
+    at: Math.max(
+      activity.get(row.id) ?? 0,
+      'lastSeen' in row
+        ? row.lastSeen
+        : (row.resolvedAt ?? row.acknowledgedAt ?? row.declaredAt),
+      'episode' in row && row.state !== 'resolved' ? state.lastBreach : 0
+    ),
+    id: row.id,
+  })
+  type Position = ReturnType<typeof position>
+  const compare = (a: Position, b: Position) =>
+    b.at - a.at || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
+  const encode = ({ at, id }: Position) =>
+    encodeBase64UrlText(JSON.stringify([state.scopeRef, kind, at, id]))
+  let boundary: Position | undefined
+  if (cursor !== undefined) {
+    if (typeof cursor !== 'string' || cursor.length > 256) throw invalid()
+    try {
+      const [, , at, id] = JSON.parse(decodeBase64UrlText(cursor))
+      const anchor = rows.find((row) => row.id === id)
+      if (
+        !anchor ||
+        !Number.isSafeInteger(at) ||
+        at < 0 ||
+        at > position(anchor).at ||
+        encode({ at, id }) !== cursor
+      )
+        throw invalid()
+      boundary = { at, id }
+    } catch {
+      throw invalid()
+    }
+  }
+  const ordered = rows
+    .map((row) => ({ row, ...position(row) }))
+    .filter((item) => !boundary || compare(item, boundary) > 0)
+    .sort(compare)
   return {
-    items,
-    ...(offset + limit < rows.length
-      ? { nextCursor: items[items.length - 1].id }
+    items: ordered.slice(0, limit).map((item) => item.row),
+    ...(ordered.length > limit
+      ? { nextCursor: encode(ordered[limit - 1]) }
       : {}),
   }
 }
@@ -192,7 +234,7 @@ export class IncidentManager {
         settings.thresholdRevisions
       )
     this.issues = {
-      list: async (query) => page((await this.snapshot()).issues, query),
+      list: async (query) => page(await this.snapshot(), 'issues', query),
       get: async (id) =>
         (await this.snapshot()).issues.find((i) => i.id === id),
       report: this.report.bind(this),
@@ -203,7 +245,7 @@ export class IncidentManager {
         this.issueCommand('investigation.requested', id, cmd),
     }
     this.incidents = {
-      list: async (query) => page((await this.snapshot()).incidents, query),
+      list: async (query) => page(await this.snapshot(), 'incidents', query),
       get: async (id) =>
         (await this.snapshot()).incidents.find((i) => i.id === id),
       declare: (id, cmd, severity) =>

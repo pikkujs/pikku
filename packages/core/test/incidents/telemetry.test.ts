@@ -243,7 +243,11 @@ test('only covered windows after the breach close an incident and replay is idem
     at: 180000,
     outcome: 'fault',
   })
-  assert.equal(await status(), 'open')
+  const { items } = await manager.incidents.list()
+  assert.equal(items.length, 2)
+  assert.equal(items.find((row) => row.episode === 1)?.recovery, 'verified')
+  assert.equal(items.find((row) => row.episode === 2)?.state, 'open')
+  assert.ok(items[0].id < items[1].id)
 })
 
 test('covered latency opens once from successful traffic, survives gaps and needs clean windows', async () => {

@@ -688,3 +688,125 @@ test('invalid durations cannot enter a durable batch or affect the denominator',
   }
   assert.deepEqual(await manager.issues.list(), { items: [] })
 })
+
+test('issue pages use last activity, stable ties and an exclusive boundary after restart', async () => {
+  const store = new MemoryIncidentStore()
+  const boot = (stageId = 'prod') =>
+    new IncidentManager(store, {
+      ...settings,
+      policies: {},
+      scope: { ...scope, stageId },
+    })
+  const causes = ['payment', 'inventory', 'delivery', 'inventory']
+  await boot().reportBatch(causes.map((cause, i) => ({ ...burst[i], cause })))
+  const page = await boot().issues.list({ limit: 2 })
+  assert.deepEqual(
+    page.items.map((row) => row.cause),
+    ['inventory', 'delivery']
+  )
+  const cursor = page.nextCursor
+  assert.ok(cursor && !cursor.includes(page.items[1].id))
+  await boot().issues.report({ ...burst[4], cause: 'delivery' })
+  const rest = await boot().issues.list({ cursor })
+  assert.deepEqual(
+    rest.items.map((row) => row.cause),
+    ['payment']
+  )
+  assert.equal(rest.nextCursor, undefined)
+  await boot().issues.resolve(rest.items[0].id, {
+    principalId: 'owner',
+    reason: 'checked',
+    commandId: 'resolve',
+    expectedVersion: 1,
+  })
+  assert.equal((await boot().issues.list()).items[0].cause, 'payment')
+  await boot('test').reportBatch(
+    causes.map((cause, i) => ({ ...burst[i], cause }))
+  )
+  await assert.rejects(
+    boot('test').issues.list({ cursor }),
+    /Invalid incident page/
+  )
+  await assert.rejects(
+    boot().incidents.list({ cursor }),
+    /Invalid incident page/
+  )
+  for (const invalid of [
+    '',
+    page.items[1].id,
+    cursor + '!',
+    'x'.repeat(1000),
+  ]) {
+    await assert.rejects(
+      boot().issues.list({ cursor: invalid }),
+      /Invalid incident page/
+    )
+  }
+  for (const limit of [0, 1.5, 101])
+    await assert.rejects(boot().issues.list({ limit }), /Invalid incident page/)
+})
+
+test('equal activity uses ascending IDs and default pages contain 25 summaries', async () => {
+  const service = new IncidentManager(new MemoryIncidentStore(), {
+    ...settings,
+    policies: {},
+  })
+  await service.reportBatch(
+    Array.from('abcdefghijklmnopqrstuvwxyz', (cause) => ({
+      cause,
+      eventId: cause,
+      operationId: cause,
+      outcome: 'fault',
+      at: 10,
+    }))
+  )
+  const first = await service.issues.list()
+  assert.equal(first.items.length, 25)
+  assert.ok(first.nextCursor)
+  const second = await service.issues.list({ cursor: first.nextCursor })
+  const ids = [...first.items, ...second.items].map((row) => row.id)
+  assert.equal(new Set(ids).size, 26)
+  assert.deepEqual(ids, [...ids].sort())
+  assert.equal(
+    (await service.issues.list({ limit: 100 })).nextCursor,
+    undefined
+  )
+})
+
+test('incident pages retain the episode boundary across new declarations', async () => {
+  let now = 20000
+  const service = new IncidentManager(new MemoryIncidentStore(), {
+    ...settings,
+    now: () => now,
+  })
+  const episode = async (label: string) => {
+    await service.reportBatch(
+      burst.map((fact) => ({
+        ...fact,
+        operationId: label + fact.operationId,
+        eventId: label + fact.eventId,
+        at: now,
+      }))
+    )
+    const [opened] = await service.inbox()
+    ++now
+    await service.incidents.resolve(opened.id, {
+      principalId: 'owner',
+      reason: 'confirmed',
+      commandId: label,
+      expectedVersion: opened.version,
+    })
+    ++now
+  }
+  await episode('first')
+  await episode('second')
+  const page = await service.incidents.list({ limit: 1 })
+  assert.equal(page.items[0].episode, 2)
+  assert.ok(page.nextCursor && page.nextCursor !== page.items[0].id)
+  await episode('third')
+  const rest = await service.incidents.list({ cursor: page.nextCursor })
+  assert.deepEqual(
+    rest.items.map((row) => row.episode),
+    [1]
+  )
+})
