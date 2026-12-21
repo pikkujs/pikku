@@ -25,13 +25,23 @@ const pgliteDriver = (pg: PGlite): Driver => {
     },
     streamQuery: async function* () {},
   }
+  // PGlite has one connection, so callers take turns to keep transactions apart.
+  let tail = Promise.resolve()
+  let release = () => {}
   return {
     init: async () => {},
-    acquireConnection: async () => connection,
+    acquireConnection: async () => {
+      const turn = tail
+      let done = () => {}
+      tail = new Promise<void>((resolve) => (done = resolve))
+      await turn
+      release = done
+      return connection
+    },
     beginTransaction: async () => void (await pg.exec('BEGIN')),
     commitTransaction: async () => void (await pg.exec('COMMIT')),
     rollbackTransaction: async () => void (await pg.exec('ROLLBACK')),
-    releaseConnection: async () => {},
+    releaseConnection: async () => release(),
     destroy: async () => pg.close(),
   }
 }

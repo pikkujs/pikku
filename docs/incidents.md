@@ -61,7 +61,7 @@ A rule selects the revision in effect at its most recent eligible outcome in the
 
 ## Bind the runtime
 
-The incident scaffold uses `incidentHost`. With a configured database, run `pikku all` and `pikku db generate`. Review the runtime migration and apply it with `pikku db migrate`. The Kysely declaration supplies `pikku_incident_group` and marks its snapshot as personal data. Leave it out of the application's table declarations. If using the SQL store directly without the host, apply `incidentsSchema` explicitly.
+The incident scaffold uses `incidentHost`. With a configured database, run `pikku all` and `pikku db generate`. Review the runtime migration and apply it with `pikku db migrate`. The Kysely declaration supplies `pikku_incident_group` and `pikku_incident_entry` and marks the entries as personal data. Leave it out of the application's table declarations. If using the SQL store directly without the host, apply `incidentsSchema` explicitly.
 
 ```ts
 import {
@@ -273,4 +273,4 @@ State changes, command receipts and pending assignments share an optimistic comp
 
 Leases expire after one minute. Transient retries back off for 5 seconds, 30 seconds, 2 minutes and 10 minutes. Automatic replay after an uncertain send requires an explicit `idempotent: true` guarantee on the original and current sink. Keep a destination ID bound to one provider and deduplication domain. Reconcile an unknown outcome with the provider before calling `retry(id, { principalId, reason })`. Inspect `deliveryHistory()`, `deliveries()` and `history()` for receipts and outstanding obligations. Monitor unsent age, failed destinations and ingestion lag independently.
 
-The reference store rewrites a group snapshot. High-volume installations need capacity tests, history archival and deletion policies. The built-in catalog and sample retention do not establish throughput or a retention SLA. Validate each provider’s idempotency, privacy and reconciliation behavior before allowing live delivery.
+`KyselyIncidentStore` keeps a group's issues, incidents, events, receipts, commands and outcomes in small chunks. A write stores the chunks that changed, so its size does not grow with the group. A read still loads the whole group. Outcomes expire after 24 hours, and nothing else is removed. High-volume installations need capacity tests, history archival and deletion policies. The built-in catalog and sample retention do not establish throughput or a retention SLA. Validate each provider’s idempotency, privacy and reconciliation behavior before allowing live delivery.
