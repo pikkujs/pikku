@@ -10,8 +10,6 @@ import { requirePikkuSchema } from './schema/index.js'
 import { cacheSchema } from './schema/cache.schema.js'
 import { INSERTED, upsert } from './kysely-upsert.js'
 
-const DELETE_BATCH = 500
-
 /**
  * A cache on the `pikku_cache` table: the easy start for an app that already
  * has a database. Move to Redis or Cloudflare KV once keys get hot or many
@@ -109,7 +107,7 @@ export class KyselyCacheService implements CacheService {
   }
 
   /** Deletes expired rows, then the rows closest to expiry past `maxEntries`. */
-  async sweep(): Promise<void> {
+  public async sweep(): Promise<void> {
     await this.deleteExpired()
     const max = this.options.maxEntries ?? 10_000
     const { count } = await this.db
@@ -118,22 +116,18 @@ export class KyselyCacheService implements CacheService {
       .executeTakeFirstOrThrow()
     const extra = Number(count) - max
     if (extra <= 0) return
-    const keys = await this.db
+    const cutoff = await this.db
       .selectFrom('pikkuCache')
-      .select('key')
+      .select('expiresAt')
       .orderBy('expiresAt')
-      .limit(extra)
+      .offset(extra - 1)
+      .limit(1)
+      .executeTakeFirst()
+    if (!cutoff) return
+    await this.db
+      .deleteFrom('pikkuCache')
+      .where('expiresAt', '<=', cutoff.expiresAt)
       .execute()
-    for (let i = 0; i < keys.length; i += DELETE_BATCH) {
-      await this.db
-        .deleteFrom('pikkuCache')
-        .where(
-          'key',
-          'in',
-          keys.slice(i, i + DELETE_BATCH).map((row) => row.key)
-        )
-        .execute()
-    }
   }
 
   /** Deletes every expired row and returns how many there were. */

@@ -200,7 +200,9 @@ test('the maxEntries trim works past the SQLite variable limit', async () => {
   }
   await cache.sweep()
   const left = (await rows(db)).map((r) => r.key)
-  assert.equal(left.length, 10)
-  assert.ok(left.includes(`k${total - 1}`))
+  assert.deepEqual(
+    left.sort(),
+    Array.from({ length: 10 }, (_, i) => `k${40_000 + i}`).sort()
+  )
   await cache.stop()
 })
