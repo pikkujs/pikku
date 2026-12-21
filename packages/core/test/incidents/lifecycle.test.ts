@@ -1,5 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { BadRequestError, ConflictError } from '../../src/errors/index.js'
+import { getErrorResponse } from '../../src/errors/error-handler.js'
 import {
   IncidentManager,
   MemoryIncidentStore,
@@ -41,6 +43,50 @@ const burst = Array.from({ length: 10 }, (_, i) => ({
   outcome: 'fault' as const,
   cause: 'Invoice ' + i + ' failed',
 }))
+test('competing responders receive a conflict and invalid requests never consume a command', async () => {
+  const store = new MemoryIncidentStore()
+  const boot = () => new IncidentManager(store, settings)
+  await boot().issues.report(burst[0])
+  const issue = (await boot().issues.list()).items[0]
+  const cmd = {
+    principalId: 'primary',
+    commandId: 'one',
+    reason: 'investigating',
+    expectedVersion: issue.version,
+  }
+  await assert.rejects(boot().issues.list({ cursor: 'bad' }), BadRequestError)
+  await assert.rejects(boot().issues.ignore(issue.id, cmd, 1), BadRequestError)
+  const incident = await boot().incidents.declare(issue.id, cmd, 'high')
+  await assert.rejects(boot().issues.resolve(issue.id, cmd), ConflictError)
+  const ack = (principalId: string) =>
+    boot().incidents.acknowledge(incident.id, {
+      ...cmd,
+      commandId: principalId,
+      principalId,
+      expectedVersion: incident.version,
+    })
+  const results = await Promise.allSettled([ack('primary'), ack('backup')])
+  assert.equal(results.filter((r) => r.status === 'fulfilled').length, 1)
+  const refused = results.find((r) => r.status === 'rejected')
+  assert.ok(
+    refused?.status === 'rejected' && refused.reason instanceof ConflictError
+  )
+  assert.equal(getErrorResponse(refused.reason)?.status, 409)
+  const current = (await boot().incidents.list()).items[0]
+  const again = { ...cmd, commandId: 'next', expectedVersion: current.version }
+  await assert.rejects(
+    boot().incidents.acknowledge(current.id, again),
+    ConflictError
+  )
+  await assert.rejects(
+    boot().incidents.escalate(current.id, again, 'high'),
+    ConflictError
+  )
+  assert.equal(
+    (await boot().incidents.escalate(current.id, again, 'critical')).severity,
+    'critical'
+  )
+})
 test('concurrent reports, delivery replay, isolation and verified recovery', async () => {
   const store = new MemoryIncidentStore()
   const sinks = new IncidentSinks()

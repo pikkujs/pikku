@@ -1,5 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { ConflictError } from '@pikku/core/errors'
 import { defineIncidentPolicy, evaluateIncidents } from '@pikku/core/incidents'
 
 const rapidFailures = defineIncidentPolicy({
@@ -269,7 +270,7 @@ test('a human investigation is idempotent and stays superseded after incident cl
     command('declare', result.version),
     'high'
   )
-  await assert.rejects(request('late', result.version))
+  await assert.rejects(request('late', result.version), ConflictError)
   await manager().incidents.resolve(
     incident.id,
     command('close', incident.version)
