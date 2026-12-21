@@ -9,7 +9,23 @@ installGroups: [core]
 
 What to reach for and why. For how to call it, run this once: `pikku doc defineAnalyticsEvents usePikkuAnalytics AnalyticsLog`.
 
-An event exists once it is declared in the exported `defineAnalyticsEvents` const (`packages/functions/src/analytics.ts`). The two events already there are placeholders: replace them. An undeclared name fails the build.
+For browser ingestion, check `scaffold.analytics` in `pikku.config.json`.
+If missing, run `pikku enable analytics` from the project root. Keep existing
+origin restrictions. Server-side recording alone needs no browser endpoint.
+
+Declare the requested events in the project's exported `defineAnalyticsEvents`
+const. Reuse an existing declaration and replace only unused placeholders.
+An undeclared name fails the build. Run `pikku all`. For local SQLite, run
+`pikku db generate`, review the migrations and apply them with `pikku db migrate`.
+
+In React, reuse the app's `PikkuProvider`. Add
+`analytics: createAnalytics<AnalyticsEvent>({ endpoint })` to its Pikku
+instance if missing. Point `endpoint` at the API's `/analytics` route. Use
+`createAnalytics` and `usePikkuAnalytics` from `@pikku/react`, with the generated
+`AnalyticsEvent` type. In a component, `const analytics = usePikkuAnalytics<AnalyticsEvent>()`
+gives you `analytics.event(name, props)`. For the sample `page_viewed` event,
+use the route pattern as `path` to keep IDs and query strings out. Verify that
+one navigation records one event.
 
 ## The rules
 
@@ -28,7 +44,7 @@ An event exists once it is declared in the exported `defineAnalyticsEvents` cons
 ## When it does not work
 
 - `usePikkuAnalytics needs an analytics client`: `createPikku` makes no client. Add `analytics: createAnalytics<AnalyticsEvent>({ endpoint })` to the instance given to `PikkuProvider`.
-- `/analytics` answers 404: set `analytics` under `scaffold` in `pikku.config.json`.
+- `/analytics` answers 404: check the declaration and generated routes. If the app needs browser ingestion, follow the setup above.
 - 403 from `/analytics`: the screen's origin is not allowed. Add it to `CORS_ORIGINS`.
 - A deployed app refuses to start with `analytics sinks are registered, but the app declares no analytics events`, or `the bootstrap did not import analytics/pikku-analytics-meta.gen.ts`: the bundle was built without the declared events. Run `pikku all` (or the deploy) again so the bootstrap imports them; do not register a sink by hand to get past it.
 

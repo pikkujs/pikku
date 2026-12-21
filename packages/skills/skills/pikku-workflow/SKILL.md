@@ -17,6 +17,14 @@ What to reach for and why. For how to call it, run this once: `pikku doc workflo
 - **On-screen request/response, or one local algorithm → plain function.** Do not wrap it.
 - **All-or-nothing writes → one `kysely.transaction`,** in one step or a plain function, never split across steps. A step is a unit of retry, not atomicity: nothing opens a transaction around it.
 
+## When to enable workflow routes
+
+For HTTP access to an exposed workflow, check `scaffold.workflow` in
+`pikku.config.json`. If missing, run `pikku enable workflow` followed by
+`pikku all`. This generates HTTP routes. It does not schedule a job.
+For a daily 8am task, use the scheduler example below with the requested
+schedule. Keep internal workflows private.
+
 ## Rules
 
 - A retried step re-runs its side effects, and a run recovered after a crash re-runs the step caught in flight. Durability is at-least-once, so a charge or email can fire twice. Pass a stable idempotency key built from the workflow's own data (`order-${orderId}-charge`), never `randomUUID()` or `Date.now()`, as an `idempotencyKey` field of the step's input: `await workflow.do('Charge the card', 'chargeCard', { orderId: data.orderId, idempotencyKey: `order-${data.orderId}-charge` })`. The function (yours, or an addon function that takes one) uses it as the unique key of the effect.
