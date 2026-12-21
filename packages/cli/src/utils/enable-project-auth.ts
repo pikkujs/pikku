@@ -41,30 +41,32 @@ ${options.join('\n')}
 async function currentProviders(
   root: string,
   file: string
-): Promise<Provider[]> {
-  if (!existsSync(file)) {
-    if (!(await projectDeclaresBetterAuth(root, projectSourceDirs(root))))
-      return []
-  } else {
+): Promise<Provider[] | null> {
+  if (existsSync(file)) {
     const source = await readFile(file, 'utf8')
     const existing = providers.filter((provider) =>
       source.includes(provider === 'google' ? 'google:' : 'emailAndPassword:')
     )
     if (source === authSource(existing)) return existing
   }
-  throw new PikkuCLIConfigError(
-    'This project already has custom authentication. Add providers to its existing pikkuBetterAuth definition.'
-  )
+  if (await projectDeclaresBetterAuth(root, projectSourceDirs(root)))
+    return null
+  if (existsSync(file)) {
+    throw new PikkuCLIConfigError(
+      'Preserve the custom authentication file at ' + file + '.'
+    )
+  }
+  return []
 }
 
 export async function enableProjectAuth(root: string, input?: string) {
-  const requested = (typeof input === 'string' ? input : '')
-    .split(',')
-    .map((p) => p.trim())
+  const usage =
+    'Use --providers google, email-password or google,email-password.'
+  if (input !== undefined && typeof input !== 'string')
+    throw new PikkuCLIConfigError(usage)
+  const requested = input?.split(',').map((p) => p.trim()) ?? []
   if (requested.some((p) => !providers.some((provider) => provider === p))) {
-    throw new PikkuCLIConfigError(
-      'Use --providers google, email-password or google,email-password.'
-    )
+    throw new PikkuCLIConfigError(usage)
   }
 
   const config = JSON.parse(
@@ -73,6 +75,15 @@ export async function enableProjectAuth(root: string, input?: string) {
   const pkg = join(root, 'packages/functions')
   const manifest = join(pkg, 'package.json')
   const file = join(pkg, 'src/auth.ts')
+  const existing = await currentProviders(root, file)
+  if (!existing) {
+    if (!requested.length) {
+      return { enabled: null, changed: false }
+    }
+    throw new PikkuCLIConfigError(
+      'This project already has custom authentication. Add providers to its existing pikkuBetterAuth definition.'
+    )
+  }
   if (
     !Object.keys(config.backends ?? {}).length ||
     findMainEntry(root) !== join('packages', 'functions') ||
@@ -87,10 +98,15 @@ export async function enableProjectAuth(root: string, input?: string) {
     throw new PikkuCLIConfigError('Auth scaffolding requires a SQLite backend.')
   }
 
-  const existing = await currentProviders(root, file)
+  if (!requested.length && !existing.length) {
+    throw new PikkuCLIConfigError(usage)
+  }
   const enabled = providers.filter(
     (p) => requested.includes(p) || existing.includes(p)
   )
+  if (existing.length === enabled.length) {
+    return { enabled, changed: false }
+  }
   const cli = createRequire(import.meta.url)('@pikku/cli/package.json')
   const json = JSON.parse(await readFile(manifest, 'utf8'))
   json.dependencies ??= {}
@@ -103,10 +119,8 @@ export async function enableProjectAuth(root: string, input?: string) {
     json.dependencies['better-auth'] ??= cli.peerDependencies['better-auth']
     await writeFile(manifest, JSON.stringify(json, null, 2) + '\n')
   }
-  if (existing.length !== enabled.length) {
-    await writeFile(file, authSource(enabled), {
-      flag: existing.length ? 'w' : 'wx',
-    })
-  }
-  return enabled
+  await writeFile(file, authSource(enabled), {
+    flag: existing.length ? 'w' : 'wx',
+  })
+  return { enabled, changed: true }
 }

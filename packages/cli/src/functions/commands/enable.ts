@@ -9,40 +9,51 @@ import {
   projectSourceDirs,
 } from '../../utils/project-packages.js'
 import { resolveScaffoldFeature } from '../../utils/resolve-scaffold-feature.js'
-
-type SurfaceFeature =
-  | 'rpc'
-  | 'scenarios'
-  | 'agent'
-  | 'analytics'
-  | 'workflow'
-  | 'events'
-  | 'meshRpc'
-  | 'remoteJobs'
-
-type WorkerFeature = 'webhook'
-
-type Feature = SurfaceFeature | WorkerFeature
+import { scaffoldUsage, type ScaffoldCommand } from './enable-usage.js'
 
 async function enableFeature(
-  feature: Feature,
+  feature: ScaffoldCommand,
   logger: { info: (msg: string) => void },
-  config: { configDir: string }
+  config: { configDir: string; globalHTTPPrefix?: string }
 ) {
   const configPath = join(config.configDir, 'pikku.config.json')
-  const raw = await readFile(configPath, 'utf-8')
-  const json = JSON.parse(raw)
-
+  const json = JSON.parse(await readFile(configPath, 'utf8'))
   json.scaffold ??= {}
-  if (resolveScaffoldFeature(feature, json.scaffold[feature]).enabled) {
+  const settings = resolveScaffoldFeature(feature, json.scaffold[feature])
+  if (settings.enabled) {
     logger.info(`scaffold.${feature} is already enabled`)
-    return
+  } else {
+    if (feature === 'analytics') {
+      if (!Object.keys(json.backends ?? {}).length) {
+        throw new PikkuCLIConfigError(
+          'Analytics requires a backend. Run pikku backend new api first.'
+        )
+      }
+      const created = await ensureEvents(config.configDir)
+      if (created)
+        logger.info(`Created ${created} with an example page_viewed event.`)
+    }
+    json.scaffold.pikkuDir ??= 'pikku'
+    json.scaffold[feature] = true
+    await writeFile(configPath, JSON.stringify(json, null, 2) + '\n', 'utf8')
+    logger.info(`Enabled scaffold.${feature} in ${configPath}`)
   }
-  json.scaffold.pikkuDir ??= 'pikku'
-  json.scaffold[feature] = true
 
-  await writeFile(configPath, JSON.stringify(json, null, 2) + '\n', 'utf-8')
-  logger.info(`Enabled scaffold.${feature} in ${configPath}`)
+  const usage = scaffoldUsage(config.globalHTTPPrefix ?? '')[feature]
+  if (feature === 'analytics') {
+    const file = join(
+      config.configDir,
+      'packages/functions/src/definitions/analytics.ts'
+    )
+    if (existsSync(file) && (await readFile(file, 'utf8')) === sampleEvents) {
+      usage.splice(
+        -1,
+        0,
+        "  Use a route pattern without IDs or query strings in analytics.event('page_viewed', { path: routeId })."
+      )
+    }
+  }
+  logger.info(usage.join('\n'))
 }
 
 export const enableRpc = pikkuVoidFunc({
@@ -102,41 +113,19 @@ async function ensureEvents(root: string) {
       `Add a defineAnalyticsEvents declaration to ${file} before enabling analytics.`
     )
   }
-  await writeFile(
-    file,
-    `import { z } from 'zod'
+  await writeFile(file, sampleEvents, { flag: 'wx' })
+  return file
+}
+
+const sampleEvents = `import { z } from 'zod'
 import { defineAnalyticsEvents } from '@pikku/core/analytics'
 
 export const analyticsEvents = defineAnalyticsEvents({
   page_viewed: z.object({ path: z.string().max(512) }),
 })
-`,
-    { flag: 'wx' }
-  )
-  return file
-}
+`
 
 export const enableAnalytics = pikkuVoidFunc({
-  func: async ({ logger, config }) => {
-    if (!Object.keys(config.backends ?? {}).length) {
-      throw new PikkuCLIConfigError(
-        'Analytics requires a backend. Run pikku backend new api first.'
-      )
-    }
-    const created = await ensureEvents(config.configDir)
-    if (created)
-      logger.info(`Created ${created} with an example page_viewed event.`)
-    await enableFeature('analytics', logger, config)
-    logger.info(
-      'Declare events with defineAnalyticsEvents, then run pikku all to generate the backend ingest. No frontend files were changed.\n' +
-        'For local SQLite, run pikku db generate. Review any new migration before running pikku db migrate.\n' +
-        'For browser events, check that CORS_ORIGINS allows the frontend origin (scheme, host and port). Keep the origin check enabled.\n' +
-        'Optional React setup with @pikku/react and the generated AnalyticsEvent type (clientFiles.typesFile or analytics.gen.ts)\n' +
-        "  Add analytics: createAnalytics<AnalyticsEvent>({ endpoint: () => apiUrl() + '/analytics' }) to the instance passed to PikkuProvider. Use your API base URL and reuse any existing provider and client.\n" +
-        '  In a component, const analytics = usePikkuAnalytics<AnalyticsEvent>() returns the client. Call analytics.event(name, props) for a declared event.' +
-        (created
-          ? "\n  Example for the sample event using a route pattern without IDs or query strings\n  analytics.event('page_viewed', { path: routeId })"
-          : '')
-    )
-  },
+  func: async ({ logger, config }) =>
+    enableFeature('analytics', logger, config),
 })

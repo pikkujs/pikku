@@ -2027,7 +2027,7 @@ wireCLI({
             providers: {
               type: 'string',
               description:
-                'Comma-separated sign-in providers (google,email-password)',
+                'Comma-separated sign-in providers (google,email-password). Omit to review an existing setup.',
             },
           },
         }),
