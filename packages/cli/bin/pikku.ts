@@ -141,6 +141,9 @@ const runtime = decideRuntime({
   bunVersion: process.versions.bun,
   reexecuted: process.env[RUNTIME_REEXEC_ENV] === '1',
 })
+// Only this process is the re-executed one. A pikku started from here, such as a
+// project script that runs `pikku all`, has to be free to hand over again.
+delete process.env[RUNTIME_REEXEC_ENV]
 if (runtime.action === 'refuse') {
   process.stderr.write(`${runtime.message}\n`, () => process.exit(1))
   await new Promise(() => {})

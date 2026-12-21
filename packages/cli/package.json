@@ -38,7 +38,6 @@
     "@electric-sql/pglite": "0.6.3",
     "@electric-sql/pglite-pgvector": "0.1.3",
     "@faker-js/faker": "^10.6.0",
-    "@jridgewell/trace-mapping": "^0.3.31",
     "@pikku/ai-vercel": "^0.12.18",
     "@pikku/better-auth": "^0.12.71",
     "@pikku/bun-server": "^0.12.20",

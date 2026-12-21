@@ -26,7 +26,9 @@ const getCoverageGlobal = (): IstanbulCoverageGlobal | undefined =>
 export class IstanbulCoverageService implements CoverageService {
   async start(): Promise<void> {}
 
-  async takeCoverage(): Promise<CoverageSnapshot> {
+  async takeCoverage(): Promise<
+    Extract<CoverageSnapshot, { kind: 'line-hits' }>
+  > {
     const coverage = getCoverageGlobal()
     const lineHits: LineHits = new Map()
     for (const file of Object.values(coverage ?? {})) {

@@ -255,7 +255,7 @@ derived from unit tests:
 
 ```bash
 pikku enable scenarios                                 # sets scaffold.scenarios = true
-pikku dev --coverage                                   # V8 precise coverage, in-process
+pikku dev --coverage                                   # collect coverage, in-process
 pikku scenario run local --coverage
 ```
 
