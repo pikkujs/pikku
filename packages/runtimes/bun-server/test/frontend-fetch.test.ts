@@ -82,6 +82,7 @@ describe('PikkuBunServer with a server-rendered frontend', () => {
   let server: PikkuBunServer
   let tmpDir: string
   let origin: string
+  const releaseSlow = Promise.withResolvers<void>()
 
   before(async () => {
     resetPikkuState()
@@ -99,7 +100,7 @@ describe('PikkuBunServer with a server-rendered frontend', () => {
     wire('get', '/things', 'listThings', async () => ({ from: 'backend' }))
     wire('post', '/echo', 'echo', async (_services, data) => data)
     wire('get', '/slow', 'slow', async () => {
-      await Bun.sleep(QUIET_MS)
+      await releaseSlow.promise
       return {}
     })
     wire('get', '/api/kept', 'kept', async () => ({ from: 'kept' }))
@@ -154,6 +155,7 @@ describe('PikkuBunServer with a server-rendered frontend', () => {
   })
 
   after(async () => {
+    releaseSlow.resolve()
     await server.stop()
     rmSync(tmpDir, { recursive: true, force: true })
   })
