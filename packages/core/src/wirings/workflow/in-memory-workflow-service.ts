@@ -182,10 +182,15 @@ export class InMemoryWorkflowService
       deterministic?: boolean
       plannedSteps?: WorkflowPlannedStep[]
       runId?: string
+      onExistingRun?: (run: WorkflowRun) => void
     }
   ): Promise<string> {
     const runId = options?.runId ?? globalThis.crypto.randomUUID()
-    if (options?.runId !== undefined && this.runs.has(runId)) return runId
+    const existing = this.runs.get(runId)
+    if (existing) {
+      options?.onExistingRun?.(existing)
+      return runId
+    }
     const now = new Date()
 
     const run: WorkflowRun = {
