@@ -20,6 +20,7 @@ export interface IncidentDelivery {
   sending?: boolean
   sentIdempotently?: boolean
   ambiguous?: boolean
+  retryNotBefore?: number
 }
 export interface DeliveryReceipt {
   deliveryId: string
@@ -29,6 +30,7 @@ export interface DeliveryReceipt {
   status:
     'delivered' | 'obsolete' | 'ambiguous' | 'replayed' | 'retry' | 'failed'
   reference?: string
+  retryNotBefore?: number
   principalId?: string
   reason?: string
 }
@@ -91,13 +93,17 @@ export class MemoryIncidentStore implements IncidentStore {
   }
 }
 
+export type IncidentRejection =
+  | { status: 'rejected'; retryable: false }
+  | { status: 'rejected'; retryable: true; retryAfterMs?: number }
+
 export interface IncidentSink {
   readonly id: string
   readonly idempotent?: boolean
   write(
     event: IncidentEvent,
     deliveryId: string
-  ): Promise<void | { reference: string }>
+  ): Promise<void | { reference: string } | IncidentRejection>
 }
 export type IncidentMap = Readonly<Record<string, readonly IncidentEventType[]>>
 
