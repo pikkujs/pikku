@@ -35,6 +35,7 @@ import {
   emptyState,
   type IncidentState,
   type IncidentDelivery,
+  type IncidentRejection,
   type DeliveryReceipt,
   type IncidentStore,
   type IncidentSinks,
@@ -920,7 +921,12 @@ export class IncidentManager {
     state: IncidentState,
     job: IncidentDelivery,
     status: DeliveryReceipt['status'],
-    meta?: { principalId?: string; reason?: string; reference?: string }
+    meta?: {
+      principalId?: string
+      reason?: string
+      reference?: string
+      retryNotBefore?: number
+    }
   ) {
     ;(state.receipts ??= []).push({
       deliveryId: job.id,
@@ -956,7 +962,7 @@ export class IncidentManager {
       delete delivery.ambiguous
       delivery.status = 'pending'
       delivery.attempts = 0
-      delivery.nextAt = this.now()
+      delivery.nextAt = Math.max(this.now(), delivery.retryNotBefore ?? 0)
     })
   }
   async claim(deliveryId: string) {
@@ -976,6 +982,7 @@ export class IncidentManager {
         return ''
       }
       delete job.sending
+      delete job.retryNotBefore
       job.lease = id()
       job.nextAt = this.now() + 60000
       job.status = 'leased'
@@ -1018,14 +1025,40 @@ export class IncidentManager {
     const event = job.event
     let reference: string | undefined
     let ambiguous = false
+    let rejection: IncidentRejection | undefined
     let success = !!obsolete
     if (!obsolete) {
       const sink = this.settings.sinks?.resolve(job.destination, event)
       if (sink) {
         try {
           const receipt = await sink.write(event, job.id)
-          if (receipt) reference = requireText(receipt.reference)
-          success = true
+          if (
+            receipt !== undefined &&
+            (!receipt || typeof receipt !== 'object')
+          )
+            throw new Error('Invalid incident receipt')
+          if (receipt && 'status' in receipt) {
+            if (
+              receipt.status !== 'rejected' ||
+              typeof receipt.retryable !== 'boolean' ||
+              'reference' in receipt
+            )
+              throw new Error('Invalid incident rejection')
+            const wait = receipt.retryable ? receipt.retryAfterMs : undefined
+            if (
+              wait !== undefined &&
+              (!Number.isSafeInteger(wait) ||
+                wait < 0 ||
+                !Number.isSafeInteger(this.now() + wait))
+            )
+              throw new Error('Invalid retry interval')
+            rejection = receipt.retryable
+              ? { status: 'rejected', retryable: true, retryAfterMs: wait }
+              : { status: 'rejected', retryable: false }
+          } else {
+            if (receipt) reference = requireText(receipt.reference)
+            success = true
+          }
         } catch {
           ambiguous = job.sentIdempotently !== true
           success = false
@@ -1049,10 +1082,29 @@ export class IncidentManager {
         current.ambiguous = true
         this.receipt(state, current, 'ambiguous')
       } else {
-        const delay = [5000, 30000, 120000, 600000][current.attempts++]
+        const attempt = current.attempts++
+        const delay =
+          rejection?.retryable === false
+            ? undefined
+            : [5000, 30000, 120000, 600000][attempt]
+        const now = this.now()
+        if (rejection?.retryable && rejection.retryAfterMs !== undefined)
+          current.retryNotBefore = now + rejection.retryAfterMs
+        const jitter =
+          rejection && delay ? Math.floor((Math.random() * delay) / 5) : 0
         current.status = delay === undefined ? 'failed' : 'pending'
-        this.receipt(state, current, delay === undefined ? 'failed' : 'retry')
-        current.nextAt = this.now() + (delay ?? 0)
+        this.receipt(
+          state,
+          current,
+          delay === undefined ? 'failed' : 'retry',
+          current.retryNotBefore !== undefined
+            ? { retryNotBefore: current.retryNotBefore }
+            : undefined
+        )
+        current.nextAt = Math.min(
+          Number.MAX_SAFE_INTEGER,
+          Math.max(now + (delay ?? 0), current.retryNotBefore ?? 0) + jitter
+        )
       }
     })
   }

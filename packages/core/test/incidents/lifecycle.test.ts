@@ -403,3 +403,98 @@ test('new count thresholds require fresh matching traffic and retain the origina
     )
   }
 })
+
+test('definite rejections survive restart, honor cooldowns and stop after five attempts', async () => {
+  const store = new MemoryIncidentStore()
+  const sinks = new IncidentSinks()
+  let now = 20000
+  const sent: string[] = []
+  sinks.add(
+    {
+      id: 'limited',
+      idempotent: false,
+      async write(_, id) {
+        sent.push(id)
+        return {
+          status: 'rejected' as const,
+          retryable: true,
+          retryAfterMs: 120000,
+        }
+      },
+    },
+    { 'runtime.degraded': ['incident.declared'] }
+  )
+  const start = () =>
+    new IncidentManager(store, { ...settings, now: () => now, sinks })
+  await start().reportBatch(burst)
+  for (let i = 1; i <= 5; i++) {
+    await start().flush()
+    const [delivery] = await start().deliveries()
+    assert.equal(delivery.status, i === 5 ? 'failed' : 'pending')
+    assert.equal(delivery.attempts, i)
+    assert.equal(delivery.ambiguous, undefined)
+    if (i < 5) {
+      assert(delivery.nextAt >= now + 120000)
+      now = delivery.nextAt - 1
+      await start().flush()
+      assert.equal(sent.length, i)
+      now++
+    }
+  }
+  const [last] = await start().deliveries()
+  assert.equal(last.retryNotBefore, now + 120000)
+  await start().retry(last.id)
+  await start().flush()
+  assert.equal(sent.length, 5)
+  now += 119999
+  await start().flush()
+  assert.equal(sent.length, 5)
+  assert.equal(new Set(sent).size, 1)
+  assert.deepEqual(
+    (await start().deliveryHistory()).map((r) => r.status),
+    ['retry', 'retry', 'retry', 'retry', 'failed', 'replayed']
+  )
+})
+
+test('permanent rejections stop immediately and untrusted receipt shapes cannot permit retries', async () => {
+  const sinks = new IncidentSinks()
+  const map = { 'runtime.degraded': ['incident.declared'] as const }
+  sinks.add(
+    {
+      id: 'bad-request',
+      async write() {
+        return { status: 'rejected' as const, retryable: false }
+      },
+    },
+    map
+  )
+  sinks.add(
+    {
+      id: 'invalid',
+      async write() {
+        return {
+          status: 'rejected' as const,
+          retryable: true,
+          retryAfterMs: -1,
+        }
+      },
+    },
+    map
+  )
+  const manager = new IncidentManager(new MemoryIncidentStore(), {
+    ...settings,
+    sinks,
+  })
+  await manager.reportBatch(burst)
+  await manager.flush()
+  const deliveries = await manager.deliveries()
+  assert.equal(deliveries.length, 2)
+  const rejected = deliveries.find((i) => i.destination === 'bad-request')!
+  const uncertain = deliveries.find((i) => i.destination === 'invalid')!
+  assert.equal(rejected.status, 'failed')
+  assert.equal(rejected.ambiguous, undefined)
+  assert.equal(uncertain.ambiguous, true)
+  await assert.rejects(manager.retry(uncertain.id), /provider outcome/)
+  await manager.retry(rejected.id)
+  assert.deepEqual(await manager.due(), [rejected.id])
+})
