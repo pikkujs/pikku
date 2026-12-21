@@ -1,3 +1,4 @@
+import { BadRequestError, ConflictError } from '../errors/index.js'
 import { decodeBase64UrlText, encodeBase64UrlText } from '../crypto-utils.js'
 import type { IncidentRecoveryEvidence } from './telemetry.js'
 import {
@@ -64,7 +65,7 @@ export interface IncidentSettings {
 const id = () => crypto.randomUUID()
 const requireText = (value: string) => {
   if (typeof value !== 'string' || !value.trim() || value.length > 512)
-    throw new Error('Invalid incident identifier')
+    throw new BadRequestError('Invalid incident identifier')
   return value
 }
 function page<K extends 'issues' | 'incidents'>(
@@ -72,7 +73,7 @@ function page<K extends 'issues' | 'incidents'>(
   kind: K,
   { cursor, limit = 25 }: IncidentQuery = {}
 ) {
-  const invalid = () => new Error('Invalid incident page')
+  const invalid = () => new BadRequestError('Invalid incident page')
   if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw invalid()
   const activity = new Map<string, number>()
   for (const event of state.history) {
@@ -355,7 +356,8 @@ export class IncidentManager {
     decision: IncidentDecision,
     cmd?: IncidentCommand
   ) {
-    if (!severityOrder.includes(severity)) throw new Error('Invalid severity')
+    if (!severityOrder.includes(severity))
+      throw new BadRequestError('Invalid severity')
     const current = active(state)
     state.lastBreach = this.now()
     for (const m of decision.matches) {
@@ -998,7 +1000,8 @@ export class IncidentManager {
       requireText(cmd.reason)
       const prior = state.commands.find((c) => c.id === cmd.commandId)
       if (prior) {
-        if (payload !== prior.payload) throw new Error('Conflicting command')
+        if (payload !== prior.payload)
+          throw new ConflictError('Conflicting command')
         return prior.result as T
       }
       const result = run(state)
@@ -1024,15 +1027,15 @@ export class IncidentManager {
         row.version !== cmd.expectedVersion ||
         row.state === 'resolved'
       )
-        throw new Error('Issue missing or changed')
+        throw new ConflictError('Issue missing or changed')
       if (event === 'investigation.requested') {
         if (row.state !== 'open' || active(state))
-          throw new Error('Issue unavailable for investigation')
+          throw new ConflictError('Issue unavailable for investigation')
         if (currentInvestigation(state, id)) return row
         state.lastInvestigation = this.now()
       } else if (event === 'issue.ignored') {
         if (!until || !Number.isSafeInteger(until) || until <= this.now())
-          throw new Error('Invalid ignore expiry')
+          throw new BadRequestError('Invalid ignore expiry')
         row.state = 'ignored'
         row.ignoredUntil = until
       } else if (event === 'issue.resolved') row.state = 'resolved'
@@ -1055,7 +1058,7 @@ export class IncidentManager {
           issue.version !== cmd.expectedVersion ||
           issue.state === 'resolved'
         )
-          throw new Error('Issue missing or changed')
+          throw new ConflictError('Issue missing or changed')
         return this.declare(
           state,
           [id],
@@ -1066,7 +1069,7 @@ export class IncidentManager {
       }
       const row = active(state)
       if (!row || row.id !== id || row.version !== cmd.expectedVersion)
-        throw new Error('Incident missing or changed')
+        throw new ConflictError('Incident missing or changed')
       if (event === 'incident.resolved') {
         this.close(state, row, cmd)
         return row
@@ -1076,7 +1079,7 @@ export class IncidentManager {
           !severity ||
           severityOrder.indexOf(severity) <= severityOrder.indexOf(row.severity)
         )
-          throw new Error('Expected higher severity')
+          throw new ConflictError('Expected higher severity')
         return this.declare(
           state,
           row.issueIds,
@@ -1086,7 +1089,8 @@ export class IncidentManager {
         )
       }
       if (event === 'incident.acknowledged') {
-        if (row.state !== 'open') throw new Error('Already acknowledged')
+        if (row.state !== 'open')
+          throw new ConflictError('Already acknowledged')
         row.state = 'acknowledged'
         row.acknowledgedAt = this.now()
       }
