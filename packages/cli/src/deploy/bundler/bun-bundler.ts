@@ -185,7 +185,9 @@ export const nameEntryOutput = (
   ...metafile,
   outputs: Object.fromEntries(
     Object.entries(metafile.outputs).map(([key, output]) => [
-      output.entryPoint && !basename(key).startsWith('bundle.chunk-')
+      output.entryPoint &&
+      key.endsWith('.js') &&
+      !basename(key).startsWith('bundle.chunk-')
         ? name
         : key,
       output,

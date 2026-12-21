@@ -80,6 +80,17 @@ test('the metafile names the bundle as it is written, and leaves other outputs a
   )
 })
 
+test('BunBundler keeps the name of the CSS an entry imports in the metafile', () => {
+  const entry = { entryPoint: 'src/entry.ts' }
+  assert.deepEqual(
+    nameEntryOutput(
+      { outputs: { './entry.js': entry, './entry.css': entry } },
+      'bundle.js'
+    ),
+    { outputs: { 'bundle.js': entry, './entry.css': entry } }
+  )
+})
+
 test('BunBundler keeps the names of lazily imported chunks in the metafile', () => {
   const entry = { entryPoint: 'src/entry.ts' }
   const lazy = { entryPoint: 'src/lazy.ts' }

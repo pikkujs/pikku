@@ -107,6 +107,7 @@ import {
 import { PostgresMigrationExecutor } from '@pikku/migrator-sql/postgres'
 import { createPGliteKysely } from './postgres/pglite-kysely.js'
 import {
+  createScratchPool,
   scratchServerUrl,
   withScratchServerDatabase,
 } from './postgres/scratch-server.js'
@@ -1571,10 +1572,9 @@ async function createScratchKysely(
   if (scratchDb.__pglite) {
     return createPGliteKysely<any>({ db: scratchDb.__pglite, camelCase: true })
   }
-  const { Pool } = await import('pg')
   return new Kysely<any>({
     dialect: new PostgresDialect({
-      pool: new Pool({ connectionString: scratchDb.__connectionString }),
+      pool: await createScratchPool(scratchDb.__connectionString!),
     }),
     plugins: [new CamelCasePlugin()],
   })

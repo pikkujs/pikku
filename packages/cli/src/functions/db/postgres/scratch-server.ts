@@ -25,6 +25,19 @@ const connect = async (connectionString: string) => {
 }
 
 /**
+ * A pool on a scratch database. `pool.end()` resolves before its connections
+ * have closed, so dropping the database can still cut one off. The pool reports
+ * that as an `error` event, which ends the process when nothing listens. A
+ * query that fails rejects on its own.
+ */
+export const createScratchPool = async (connectionString: string) => {
+  const { Pool } = await import('pg')
+  const pool = new Pool({ connectionString })
+  pool.on('error', () => {})
+  return pool
+}
+
+/**
  * Run against a database on `serverUrl` that exists only for the duration of
  * `run`. A database rather than a schema, so that SQL naming `public.` or
  * creating schemas of its own stays inside the throwaway.
