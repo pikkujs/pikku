@@ -103,6 +103,10 @@ An incident sink can call `createIncidentMessageSink({ id, messaging, message, d
 
 Content is rendered before enqueue. Recipients are bound to a fingerprint of their configuration. A changed binding or revoked permission blocks delivery. Successful, ambiguous and blocked sends discard stored content. Pending and failed content must be protected by the database's access and retention policy. Idempotent transports get a stable delivery ID per recipient and up to five automatic attempts. Failed jobs allow bounded manual retries. A lease that expires while checking permissions can be reclaimed without consuming a send attempt. An uncertain non-idempotent send is marked ambiguous for operator reconciliation, including a worker loss after sending. Never automatically resend such a message.
 
+After checking the provider's records, a reviewer can call `reconcileMessageDelivery({ deliveryId, targetId, outcome, evidenceId })`. Use an opaque evidence ID from your audit system. The router checks the reviewer's grant on the specific message and destination. It stores a digest of the decision and records who reviewed it and when. Keep the underlying evidence separately.
+
+Only ambiguous single attempts on non-idempotent transports are eligible. Provider acceptance records `delivered`, and confirmed refusal records `rejected`. Both outcomes are final. An identical review by the same reviewer is safe to repeat. Conflicting decisions fail. Reconciliation never sends anything, acknowledges an incident or proves that a person read the message. Leave uncertain outcomes ambiguous.
+
 ## Enable the management API
 
 Set `"scaffold": { "messaging": { "mcp": true } }` in `pikku.config.json` and regenerate. Use `"messaging": true` to leave MCP off. Supply `messagingHost` in the singleton services.
@@ -123,6 +127,7 @@ The resolver must check current membership and return one router for the authent
 | -------------------- | ---------------------------------------------------- | -------------------------------------------------------------------------------------- |
 | pikkuMessagingViewer | messaging:read                                       | listMessages, listMessagingProviders, listMessageDeliveries, getMessageDelivery        |
 | pikkuMessagingSender | messaging:send                                       | sendMessage                                                                            |
+| pikkuMessagingReviewer | messaging:read, messaging:reconcile | Viewer operations, reconcileMessageDelivery |
 | pikkuMessagingAdmin  | messaging:read, messaging:configure, messaging:retry | Viewer operations, getMessagingConfiguration, configureMessaging, retryMessageDelivery |
 
 Only viewer operations are offered as MCP tools. Delivery status includes principal IDs, destination IDs, provider references and attempt history. Keep IDs opaque and omit sensitive information from references. Configuration includes addresses and credential references. Sending requires a message ID, data and an idempotency key. A destination override requires a separate target grant in the router. Administration alone never confers send privileges. The application must enforce current permissions in the router for coarse operations and the specific resources requested, including at dispatch.
