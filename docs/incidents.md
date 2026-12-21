@@ -95,6 +95,30 @@ Call `advance(watermark, true)` only when the producer proves all relevant windo
 
 A host with an independently verified HTTP producer roster can call `readIncidentRecovery` to prove an interval. Report the observed failures first. Then call `advanceFromTelemetry` for active groups and for subjects with rate, latency or sustained policies, including groups with only successful requests. The verified interval includes its start and excludes its end. Rate and p95 rules use the requests from that interval. A shorter interval cannot establish a full window. A fault at or after the boundary blocks recovery while leaving an earlier proven breach actionable. The exclusive boundary must be no more than one minute old.
 
+## Domain events and snapshots
+
+A trusted stock producer can report one finding without collecting a full inventory. Bind its manager to the authorized organization, project, stage, tenant and warehouse partition. Use `warehouse.outOfStock` as its type and keep the definition and key fields stable.
+
+```ts
+const outOfStock = defineIssue({
+  name: 'Out of stock',
+  description: 'No stock remains for a product in this warehouse.',
+  input: z.object({ sku: z.string().min(1) }),
+  key: ['sku'],
+  recovery: { kind: 'snapshot', healthyChecks: 2 },
+})
+
+const receipt = await manager.issues.report(outOfStock, {
+  eventId: movement.id,
+  occurredAt: movement.at,
+  data: { sku: movement.sku },
+})
+```
+
+A positive report opens or updates an issue and breaks that key's healthy streak. It creates no page on its own. A responder can declare an incident for the returned `issueId`. A newer complete inventory supersedes old movements. Positive evidence at the same instant prevents the inventory counting as healthy. Partial checks cannot supersede movements. Human and MCP bindings cannot write observations.
+
+Use opaque event IDs. The reference store retains up to 4,096 event receipts per partition within a rolling 24-hour window. A duplicate returns its original receipt, including after resolution. Reusing an ID with a different key or occurrence time fails. Future events, expired events and overflow are rejected. Partition high-volume producers before reaching this limit.
+
 A scheduled stock check can call `manager.reconcile(definition, snapshot, severity)`. Set `type` to the qualified issue name and `subject` to the partition. The definition supplies a parser and key fields. Each finding is the parsed input shape. The manager stores a digest of its key. Use a new snapshot ID and increasing observation time. Partial snapshots break the healthy streak. Two complete checks without the key clear it by default. Call `expect({ commandId, dueAt, severity })` on a manager dedicated to one delivery generation. A receipt through `fulfil(commandId)` at the deadline wins. A late receipt preserves the missed deadline and its resolution.
 
 ## Delivery and operations

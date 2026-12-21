@@ -103,3 +103,133 @@ test('receipt at deadline wins, a late receipt preserves the missed obligation a
   )
   await assert.rejects(manager('late').expect({ ...expected, dueAt: 200 }))
 })
+
+test('typed stock events deduplicate across restarts and only newer full checks can clear them', async () => {
+  const store = new MemoryIncidentStore()
+  let now = 100
+  const boot = (tenantId = 'east') =>
+    new IncidentManager(store, {
+      scope: { ...scope, tenantId },
+      subject: 'warehouse',
+      type: 'warehouse.outOfStock',
+      policies: {},
+      policyVersion: '1',
+      now: () => now,
+    })
+  const movement = {
+    eventId: 'm1',
+    occurredAt: 50,
+    data: { sku: 'private product' },
+  }
+  const send = () => boot().issues.report(stock, movement)
+  const first = await send()
+  const repeat = await send()
+  assert.deepEqual(first, repeat)
+  assert.equal(first.status, 'accepted')
+  assert.equal((await boot().issues.list()).items[0].occurrences, 1)
+  assert.deepEqual(await boot('west').issues.list(), { items: [] })
+  await assert.rejects(
+    boot().issues.report(stock, { ...movement, data: { sku: 'different' } }),
+    /Conflicting/
+  )
+  await assert.rejects(
+    boot().issues.report(stock, {
+      ...movement,
+      eventId: 'future',
+      occurredAt: 101,
+    })
+  )
+  await assert.rejects(
+    boot().issues.report(stock, {
+      ...movement,
+      eventId: 'bad',
+      data: { sku: '' },
+    })
+  )
+  assert.equal((await boot().incidents.list()).items.length, 0)
+  const snapshot = (observedAt: number, complete = true) =>
+    boot().reconcile(stock, {
+      snapshotId: 'check' + observedAt,
+      partition: 'warehouse',
+      observedAt,
+      complete,
+      findings: [],
+    })
+  await snapshot(40)
+  await snapshot(60)
+  assert.equal((await boot().issues.list()).items[0].state, 'open')
+  await boot().issues.report(stock, {
+    ...movement,
+    eventId: 'm2',
+    occurredAt: 65,
+  })
+  await snapshot(70)
+  await snapshot(75, false)
+  await snapshot(80)
+  assert.equal((await boot().issues.list()).items[0].state, 'open')
+  await snapshot(90)
+  assert.deepEqual(await send(), first)
+  const late = await boot().issues.report(stock, {
+    ...movement,
+    eventId: 'late',
+    occurredAt: 85,
+  })
+  assert.deepEqual(late, { status: 'superseded' })
+  const [closed] = (await boot().issues.list()).items
+  assert.equal(closed.state, 'resolved')
+  assert.equal(closed.occurrences, 2)
+  assert.equal(closed.lastSeen, 65)
+  assert(!JSON.stringify(await boot().history()).includes('private product'))
+  await boot().issues.report(stock, {
+    ...movement,
+    eventId: 'm3',
+    occurredAt: 95,
+  })
+  assert.equal((await boot().issues.list()).items[0].state, 'open')
+  now += 86400000
+  await assert.rejects(send(), /retention/)
+})
+
+test('partial stock checks keep late findings and reject mixed source types', async () => {
+  const store = new MemoryIncidentStore()
+  const settings = {
+    scope,
+    subject: 'west',
+    policies: {},
+    policyVersion: '1',
+    now: () => 100,
+  }
+  const manager = new IncidentManager(store, {
+    ...settings,
+    type: 'warehouse.outOfStock',
+  })
+  const data = { eventId: 'm1', occurredAt: 70, data: { sku: 'one' } }
+  const refused = async () => {
+    // @ts-expect-error the definition fixes the payload type
+    await manager.issues.report(stock, { ...data, data: { sku: 42 } })
+  }
+  await assert.rejects(refused, /Missing sku/)
+  await manager.reconcile(stock, {
+    snapshotId: 's1',
+    partition: 'west',
+    observedAt: 90,
+    complete: false,
+    findings: [],
+  })
+  const result = await manager.issues.report(stock, data)
+  assert.equal(result.status, 'accepted')
+  await assert.rejects(
+    manager.issues.report({
+      eventId: 'runtime',
+      operationId: 'op',
+      at: 99,
+      outcome: 'fault',
+    })
+  )
+  await assert.rejects(
+    manager.expect({ commandId: 'd', dueAt: 100, severity: 'high' })
+  )
+  await assert.rejects(
+    new IncidentManager(store, settings).issues.report(stock, data)
+  )
+})

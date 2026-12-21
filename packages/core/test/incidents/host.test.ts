@@ -58,6 +58,19 @@ test('host checks permissions again on use, binds authenticated identities and d
     false
   )
   const binding = await host.bind(target, session)
+  await assert.rejects(
+    binding.issues.report(
+      {
+        name: 'Inventory',
+        description: 'Warehouse finding',
+        key: ['sku'],
+        input: { parse: () => ({ sku: 'item' }) },
+        recovery: { kind: 'snapshot' },
+      },
+      { eventId: 'untrusted', occurredAt: 99, data: { sku: 'item' } }
+    ),
+    /trusted producer/
+  )
   await group().expect({ dueAt: 100, commandId: 'd', severity: 'high' })
   const [incident] = (await binding.incidents.list()).items
   const cmd = {

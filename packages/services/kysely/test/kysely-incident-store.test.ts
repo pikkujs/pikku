@@ -4,6 +4,7 @@ import {
   IncidentManager,
   IncidentSinks,
   defineIncidentPolicy,
+  defineIssue,
 } from '@pikku/core/incidents'
 import { KyselyIncidentStore } from '../src/kysely-incident-store.js'
 import { applyPikkuSchemas, incidentsSchema } from '../src/schema/index.js'
@@ -68,4 +69,65 @@ test('two managers converge on one incident, with a durable pending page across 
   assert.equal(sent.length, 2)
   assert.equal(sent[0], sent[1])
   assert.equal((await start().deliveries()).length, 0)
+})
+
+test('two stock producers share one durable event receipt and an older check cannot clear it', async (t) => {
+  const db = pgliteDb()
+  t.after(() => db.destroy())
+  await applyPikkuSchemas(db, [incidentsSchema])
+  const stock = defineIssue({
+    name: 'Inventory',
+    description: 'Warehouse finding',
+    key: ['sku'],
+    input: {
+      parse(value: unknown) {
+        if (
+          typeof value !== 'object' ||
+          !value ||
+          !('sku' in value) ||
+          typeof value.sku !== 'string'
+        )
+          throw new Error('Missing sku')
+        return { sku: value.sku }
+      },
+    },
+    recovery: { kind: 'snapshot', healthyChecks: 1 },
+  })
+  const start = () =>
+    new IncidentManager(new KyselyIncidentStore(db), {
+      scope: { organizationId: 'org', projectId: 'shop', stageId: 'prod' },
+      type: 'warehouse.outOfStock',
+      subject: 'west',
+      policyVersion: '1',
+      policies: {},
+      now: () => 100,
+    })
+  const movement = {
+    eventId: 'm1',
+    occurredAt: 80,
+    data: { sku: 'private product' },
+  }
+  const send = () => start().issues.report(stock, movement)
+  const [first, repeat] = await Promise.all([send(), send()])
+  assert.deepEqual(first, repeat)
+  const check = (at: number) =>
+    start().reconcile(stock, {
+      partition: 'west',
+      observedAt: at,
+      snapshotId: String(at),
+      findings: [],
+      complete: true,
+    })
+  await check(80)
+  const issue = (await start().issues.list()).items[0]
+  assert.equal(issue.occurrences, 1)
+  assert.equal(issue.state, 'open')
+  await check(81)
+  assert.deepEqual(await send(), first)
+  assert.equal((await start().issues.get(issue.id))?.state, 'resolved')
+  const rows = await db
+    .selectFrom('pikkuIncidentGroup')
+    .select('snapshot')
+    .execute()
+  assert(!JSON.stringify(rows).includes('private product'))
 })
