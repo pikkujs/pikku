@@ -131,7 +131,7 @@ A scheduled stock check can call `manager.reconcile(definition, snapshot, severi
 
 ## Investigation requests
 
-Request an investigation on an open issue with `issues.requestInvestigation(issueId, command)`. This requires the investigation grant. Requests for an already pending review return the current issue. Ignoring or resolving the issue, replacing the request, or opening an incident in that group supersedes pending work. Closing the incident or reopening the issue leaves the old request superseded. Request a fresh review when needed.
+Request an investigation on an open issue with `issues.requestInvestigation(issueId, command)`. This requires the investigation grant. Requests for an already pending review return the current issue. Automatic requests require the latest triage decision to still call for investigation. A human can request review when the rule returns to monitoring. Ignoring or resolving the issue, replacing the request, or opening an incident in that group supersedes pending work. Closing the incident or reopening the issue leaves the old request superseded. Request a fresh review when needed.
 
 Subscribe to the issue's own event type. A group of type `runtime.degraded` can contain an investigation for `runtime.fault` or `runtime.latency`. Check the group in the grant's scope and the requested type and event in its filter. Investigation requests alone authorize no model spend.
 
