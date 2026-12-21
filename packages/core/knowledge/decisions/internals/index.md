@@ -33,6 +33,7 @@ caller is entitled to assume.
 - [A remote call always names a version, and an unknown version is refused](a-remote-call-always-names-a-version.md) — invokeRemoteAddonFunction sends fn@vN — the caller's, or the newest in the consumer's SDK — and rpcExposed answers a version it no longer has with RPCNotFoundError instead of the latest
 - [Incident commands recheck grants on every write attempt](incident-commands-recheck-grants.md) — A responder can lose access while a command waits for a snapshot or retries a contested write.
 - [Incident investigations follow committed event order](incident-investigation-supersession.md) — Issue identity survives a reopen, so eligibility also depends on the events after the investigation request.
+- [Incident latency uses covered intervals](incident-latency-history.md) — A moving baseline that learns from an outage can make a sustained slowdown disappear.
 - [Incident recovery needs independent producer membership](incident-recovery-needs-independent-producer-membership.md) — A quiet or sampled trace store cannot prove every HTTP outcome arrived.
 - [Incident redelivery keeps both identities](incident-redelivery-keeps-both-identities.md) — A terminal operation contributes one sample. Every accepted event ID stays bound to that operation for the life of the sample.
 - [Incident workflow assignments pin the approved graph](incident-workflow-assignments-pin-the-approved-graph.md) — A deployment can replace the workflow behind a trigger before a queued assignment reaches its first start.

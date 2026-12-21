@@ -66,6 +66,7 @@ export interface IncidentDecision {
     requests: number
     windowMs: number
     p95Ms?: number
+    baselineMs?: number
   }[]
 }
 export interface Issue {

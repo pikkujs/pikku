@@ -446,3 +446,72 @@ test('the inspected policy inherits a stable recovery requirement through restar
   await next.advance(now, true)
   assert.equal((await next.incidents.get(incident!.id))?.recovery, 'verified')
 })
+
+test('covered checkout latency uses the pre-breach median across process restarts', async () => {
+  const store = new MemoryIncidentStore()
+  const scope = { project: 'store', stage: 'prod' }
+  const width = 300000
+  const latency = defineIncidentPolicy({
+    name: 'Checkout delay',
+    description: 'Sustained slowdown against the last week of covered requests',
+    rules: [
+      {
+        id: 'slow',
+        action: 'incident',
+        severity: 'high',
+        when: {
+          within: '5m',
+          consecutive: 3,
+          minRequests: 100,
+          p95: '1s',
+          baselineMultiple: 2,
+        },
+      },
+    ],
+  })
+  const coverage = { latencyCoverage: 'roster-v1' }
+  const restart = (now: number) =>
+    new IncidentManager(store, {
+      ...coverage,
+      scope: {
+        organizationId: 'shop',
+        projectId: scope.project,
+        stageId: scope.stage,
+      },
+      subject: 'checkout',
+      policies: { latency },
+      policyVersion: 'deployment',
+      now: () => now,
+    })
+  for (let i = 1; i <= 27; i++) {
+    const until = i * width
+    const manager = restart(until)
+    const durationMs = i <= 12 ? 400 : i <= 24 ? 600 : 1000
+    const facts = Array.from({ length: 100 }, (_, j) => ({
+      operationId: String(until + j),
+      eventId: String(until + j),
+      outcome: 'success' as const,
+      durationMs,
+      at: until - 1000 + j,
+    }))
+    await manager.advanceFromTelemetry({
+      scope,
+      since: until - width,
+      until,
+      groups: [{ subject: 'checkout', facts }],
+    })
+    if (i < 27) assert.deepEqual(await manager.inbox(), [])
+  }
+  const inbox = await restart(27 * width).inbox()
+  assert.equal(inbox.length, 1)
+  assert.equal(inbox[0].decision.matches[0].p95Ms, 1000)
+  assert.deepEqual(inbox[0].decision.matches[0], {
+    policy: 'latency',
+    rule: 'slow',
+    requests: 100,
+    faults: 0,
+    windowMs: width,
+    p95Ms: 1000,
+    baselineMs: 500,
+  })
+})

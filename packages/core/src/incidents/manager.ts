@@ -1,3 +1,8 @@
+import {
+  latencyWindow,
+  recordLatencyWindow,
+  usesLatencyHistory,
+} from './windows.js'
 import { commandChecks } from './confirmed.js'
 import { BadRequestError, ConflictError } from '../errors/index.js'
 import { decodeBase64UrlText, encodeBase64UrlText } from '../crypto-utils.js'
@@ -63,6 +68,7 @@ export interface IncidentSettings {
   sinks?: IncidentSinks
   complete?: boolean
   baselineMs?: number
+  latencyCoverage?: string
 }
 const id = () => crypto.randomUUID()
 const requireText = (value: string) => {
@@ -247,6 +253,11 @@ export class IncidentManager {
       policies: structuredClone(settings.policies),
       defaultRecovery: structuredClone(settings.defaultRecovery),
     }
+    if (settings.latencyCoverage !== undefined) {
+      requireText(settings.latencyCoverage)
+      if (settings.baselineMs !== undefined)
+        throw new Error('Choose a single latency baseline source')
+    }
     if (this.settings.defaultRecovery !== undefined)
       validateRecovery(this.settings.defaultRecovery)
     for (const p of Object.values(this.settings.policies))
@@ -417,6 +428,22 @@ export class IncidentManager {
     complete: boolean,
     read?: { since: number; facts: TerminalOutcome[] }
   ) {
+    const latency =
+      read &&
+      this.settings.latencyCoverage &&
+      Object.values(this.settings.policies).some((p) =>
+        p.rules.some((r) => usesLatencyHistory(r.when))
+      )
+        ? latencyWindow(
+            state.latency,
+            this.settings.latencyCoverage,
+            this.settings.policyVersion,
+            read.facts,
+            Math.max(read.since, state.closedThrough + 1),
+            at,
+            !!active(state)
+          )
+        : undefined
     const result = evaluateWindows(
       this.settings.policies,
       (read?.facts ?? state.samples).filter((s) => s.at > state.closedThrough),
@@ -424,10 +451,25 @@ export class IncidentManager {
       complete,
       this.settings.baselineMs,
       read && Math.max(read.since, state.closedThrough + 1),
-      this.thresholds
+      this.thresholds,
+      latency
     )
+    if (latency) {
+      recordLatencyWindow(latency, result.degraded, !!active(state))
+      state.latency = latency.history
+    }
     const { decision } = result
     state.decision = decision
+    if (
+      latency &&
+      !latency.fresh &&
+      decision.matches.every((match) =>
+        this.settings.policies[match.policy].rules.some(
+          (rule) => rule.id === match.rule && usesLatencyHistory(rule.when)
+        )
+      )
+    )
+      return result
     const latencyBreach = decision.matches.some((m) =>
       this.settings.policies[m.policy].rules.some(
         (r) => r.id === m.rule && 'p95' in r.when
@@ -843,6 +885,11 @@ export class IncidentManager {
     incident.recovery = cmd ? 'unknown' : 'verified'
     state.closedThrough = incident.resolvedAt
     state.recovery = {}
+    if (state.latency) {
+      state.latency.recent = []
+      delete state.latency.frozenMs
+      delete state.latency.baselineMs
+    }
     this.emit(state, 'incident.resolved', incident, cmd)
     if (!cmd)
       for (const issue of state.issues) {

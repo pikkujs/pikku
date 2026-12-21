@@ -10,17 +10,15 @@ import type {
   RecoveryCondition,
 } from './contracts.js'
 
+import {
+  duration,
+  facts,
+  usesLatencyHistory,
+  type latencyWindow,
+} from './windows.js'
+export { duration } from './windows.js'
+
 export const severityOrder = ['warning', 'high', 'critical'] as const
-export function duration(value: IncidentDuration) {
-  if (typeof value !== 'string') throw new Error('Invalid incident duration')
-  const match = /^([1-9]\d{0,5})([smh])$/.exec(value)
-  if (!match) throw new Error('Invalid incident duration')
-  const ms =
-    Number(match[1]) *
-    (match[2] === 'h' ? 3600000 : match[2] === 'm' ? 60000 : 1000)
-  if (ms > 86400000) throw new Error('Incident window exceeds 24h')
-  return ms
-}
 function count(n: number) {
   if (!Number.isSafeInteger(n) || n < 1)
     throw new Error('Expected a positive sample count')
@@ -226,34 +224,6 @@ function applicableThreshold(
   return amendments.find((entry) => entry.effectiveAt <= latest)
 }
 
-function facts(
-  samples: readonly OutcomeSample[],
-  end: number,
-  width: number,
-  aligned: boolean
-) {
-  const values = samples.filter((s) =>
-    aligned
-      ? s.at >= end - width && s.at < end
-      : s.at > end - width && s.at <= end
-  )
-  const success = values.filter((s) => s.outcome === 'success')
-  const durations = success
-    .map((s) => s.durationMs)
-    .filter((v): v is number => v !== undefined && Number.isFinite(v) && v >= 0)
-    .sort((a, b) => a - b)
-  const p95Ms =
-    durations.length === success.length
-      ? durations[Math.ceil(success.length * 0.95) - 1]
-      : undefined
-  return {
-    faults: values.length - success.length,
-    requests: values.length,
-    p95Ms,
-    windowMs: width,
-  }
-}
-
 /** @example snippet: incidentPolicy */
 export function evaluateIncidents(
   policies: IncidentPolicies,
@@ -273,8 +243,10 @@ export function evaluateWindows(
   complete: boolean,
   baselineMs?: number,
   verifiedSince?: number,
-  thresholds?: ReturnType<typeof compileThresholds>
+  thresholds?: ReturnType<typeof compileThresholds>,
+  latency?: ReturnType<typeof latencyWindow>
 ) {
+  const degraded = new Set<number>()
   let incomplete = false
   const decision: IncidentDecision = { action: 'monitor', matches: [] }
   for (const [policy, definition] of Object.entries(policies).sort(
@@ -299,7 +271,28 @@ export function evaluateWindows(
           aligned || verifiedSince !== undefined
         )
       const w = applied?.when ?? rule.when
+      const covered = latency && usesLatencyHistory(w) ? latency : undefined
+      const reference = covered?.baselineMs ?? baselineMs
+      const matchesLatency = (f: ReturnType<typeof facts>) =>
+        'p95' in w &&
+        f.requests - f.faults >= w.minRequests &&
+        f.p95Ms !== undefined &&
+        f.p95Ms >= duration(w.p95) &&
+        (w.baselineMultiple === undefined ||
+          (reference !== undefined &&
+            reference > 0 &&
+            f.p95Ms >= reference * w.baselineMultiple))
+      if (covered) {
+        for (const window of covered.history.recent) {
+          if (matchesLatency(window)) degraded.add(window.end)
+        }
+      }
+      if (covered && covered.history.recent.length < n) {
+        incomplete = true
+        continue
+      }
       if (
+        !covered &&
         verifiedSince !== undefined &&
         (aligned || !('errors' in w)) &&
         end - n * width < verifiedSince
@@ -307,14 +300,16 @@ export function evaluateWindows(
         incomplete = true
         continue
       }
-      const windows = Array.from({ length: n }, (_, i) =>
-        facts(
-          samples,
-          end - i * width,
-          width,
-          aligned || verifiedSince !== undefined
+      const windows =
+        covered?.history.recent ??
+        Array.from({ length: n }, (_, i) =>
+          facts(
+            samples,
+            end - i * width,
+            width,
+            aligned || verifiedSince !== undefined
+          )
         )
-      )
       if (
         !windows.every((f) => {
           if ('errors' in w) return f.faults >= w.errors
@@ -323,15 +318,7 @@ export function evaluateWindows(
             return (
               f.faults * 10000 >= Math.round(w.errorRate * 10000) * f.requests
             )
-          return (
-            f.requests - f.faults >= w.minRequests &&
-            f.p95Ms !== undefined &&
-            f.p95Ms >= duration(w.p95) &&
-            (w.baselineMultiple === undefined ||
-              (baselineMs !== undefined &&
-                baselineMs > 0 &&
-                f.p95Ms >= baselineMs * w.baselineMultiple))
-          )
+          return matchesLatency(f)
         })
       )
         continue
@@ -339,7 +326,12 @@ export function evaluateWindows(
         policy,
         rule: rule.id,
         ...(applied && { thresholdVersion: applied.version }),
-        ...windows[0],
+        ...('p95' in w &&
+          w.baselineMultiple !== undefined && { baselineMs: reference }),
+        requests: windows[0].requests,
+        faults: windows[0].faults,
+        p95Ms: windows[0].p95Ms,
+        windowMs: width,
       })
       if (rule.action === 'incident') {
         decision.action = 'incident'
@@ -352,7 +344,7 @@ export function evaluateWindows(
       } else if (decision.action === 'monitor') decision.action = 'investigate'
     }
   }
-  return { decision, incomplete }
+  return { decision, incomplete, degraded }
 }
 
 export function recovered(

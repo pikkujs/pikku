@@ -1,3 +1,4 @@
+import type { IncidentLatencyHistory } from './windows.js'
 import type { IssueReportReceipt, Obligation } from './domain.js'
 import type {
   Incident,
@@ -40,6 +41,7 @@ export interface DeliveryReceipt {
   reason?: string
 }
 export interface IncidentState {
+  latency?: IncidentLatencyHistory
   scopeRef?: string
   watermark?: number
   receipts?: DeliveryReceipt[]
