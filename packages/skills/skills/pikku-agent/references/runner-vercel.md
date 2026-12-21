@@ -28,12 +28,35 @@ const runner = new VercelAgentRunner(
 - `generateImage`, `embed`, `embedMany`, `rerank` — the remaining AI SDK surfaces
 - `withApiKey(apiKey)` — returns a **new** runner built from `providerFactory`; returns `this` unchanged when no factory was supplied or the key is blank. This is the per-user-credential path
 
+### Optional language model accounting
+
+Use `runner.withMetering(meter)` on a trusted host. A meter implements
+`LanguageModelMeter` from `@pikku/ai-vercel`. Bind it to the authenticated
+principal and selected credential for this request. A metered runner can
+still use `withApiKey` in either order. Keep the shared runner unscoped.
+
+`authorize(request)` checks the resolved model, provider, upstream model,
+streaming, tools and structured output. Throw to prevent dispatch. The
+returned attempt may set `maxOutputTokens` and an asynchronous
+`beforeDispatch` hook for durable intent. Its `settle(evidence)` receives one
+terminal outcome and can return a committed `{ costMicros }` in USD. Failed
+and cancelled attempts can carry billable usage. Reconcile ambiguous outcomes
+before releasing funds. Avoid retrying a failed settlement by repeating the
+model call.
+
+Only V4 language models support this hook. Install `@cfworker/json-schema`
+for metered tools. The runner validates calls before the SDK executes them.
+It disables SDK retries and accepts only `reasoningEffort` in metered vendor
+options. Use a provider with its own retries disabled. Keep other modalities
+on separately authorized routes. A compatible endpoint must supply final
+stream usage. Set `includeUsage: true` when constructing its provider.
+
 ### Model strings are `provider/model`
 
 Slash, not colon: `'openai/gpt-5-mini'`, `'deepinfra/hexgrad/Kokoro-82M'`,
 `'ollama/qwen2.5:7b'`. Only the **first** slash splits, so the model name may
-contain its own. A string with no slash at all throws rather than defaulting to
-a provider.
+contain its own. An unqualified name resolves through the host model aliases or
+`PIKKU_MODEL_ALIASES`. Unknown aliases throw.
 
 ### The `'*'` catch-all
 

@@ -14,6 +14,10 @@ import {
   tool as agentTool,
 } from 'ai'
 import type { SharedV3ProviderOptions } from '@ai-sdk/provider'
+import {
+  meteredLanguageCall,
+  type LanguageModelMeter,
+} from './language-model-meter.js'
 import { safeDownload } from './safe-download.js'
 import type { AgentStreamChannel } from '@pikku/core/agent'
 import type {
@@ -285,7 +289,8 @@ export class VercelAgentRunner implements AgentRunnerService {
   constructor(
     providers: Record<string, any>,
     providerFactory?: (apiKey: string) => Record<string, any>,
-    allowedAttachmentHosts?: string[]
+    allowedAttachmentHosts?: string[],
+    private readonly meter?: LanguageModelMeter
   ) {
     this.providers = providers
     this.providerFactory = providerFactory
@@ -298,7 +303,37 @@ export class VercelAgentRunner implements AgentRunnerService {
     return new VercelAgentRunner(
       this.providerFactory(apiKey),
       this.providerFactory,
-      this.allowedAttachmentHosts
+      this.allowedAttachmentHosts,
+      this.meter
+    )
+  }
+
+  /** Bind a trusted accounting service for this request without mutating shared providers. */
+  withMetering(meter: LanguageModelMeter): VercelAgentRunner {
+    return new VercelAgentRunner(
+      this.providers,
+      this.providerFactory,
+      this.allowedAttachmentHosts,
+      meter
+    )
+  }
+
+  private languageStep(
+    params: AgentRunnerParams,
+    channel?: AgentStreamChannel
+  ) {
+    const model = this.getModel(params.model, 'language')
+    const invoke = (sdkModel: typeof model, abortSignal?: AbortSignal) =>
+      channel
+        ? this.streamStep({ ...params, abortSignal }, channel, sdkModel)
+        : this.generateStep({ ...params, abortSignal }, sdkModel)
+    if (!this.meter) return invoke(model, params.abortSignal)
+    return meteredLanguageCall(
+      this.meter,
+      model,
+      { ...params, model: resolveModelAlias(params.model) },
+      !!channel,
+      invoke
     )
   }
 
@@ -413,7 +448,7 @@ export class VercelAgentRunner implements AgentRunnerService {
     params: AgentRunnerParams
   ): SharedV3ProviderOptions | undefined {
     const caller = params.providerOptions as SharedV3ProviderOptions | undefined
-    if (!params.agentId) return caller
+    if (this.meter || !params.agentId) return caller
     const meta = { agent_id: params.agentId }
     // Spread into the request body for every provider so LiteLLM picks up
     // agent_id and includes it in the spend-log / generic_api callback.
@@ -440,7 +475,14 @@ export class VercelAgentRunner implements AgentRunnerService {
     params: AgentRunnerParams,
     channel: AgentStreamChannel
   ): Promise<AgentStepResult> {
-    const sdkModel = this.getModel(params.model, 'language')
+    return this.languageStep(params, channel)
+  }
+
+  private async streamStep(
+    params: AgentRunnerParams,
+    channel: AgentStreamChannel,
+    sdkModel: ReturnType<VercelAgentRunner['getModel']>
+  ): Promise<AgentStepResult> {
     const { modelName } = this.parseModel(params.model)
     const agentTools = this.buildTools(params)
     const { system, messages } = liftSystemMessages(
@@ -459,6 +501,7 @@ export class VercelAgentRunner implements AgentRunnerService {
     }
 
     const result = streamText({
+      ...(this.meter && { maxRetries: 0, onError: () => {} }),
       model: sdkModel,
       system,
       messages,
@@ -588,6 +631,7 @@ export class VercelAgentRunner implements AgentRunnerService {
             })
             break
           case 'error':
+            if (this.meter) throw part.error
             await channel.send({
               type: 'error',
               message:
@@ -606,6 +650,7 @@ export class VercelAgentRunner implements AgentRunnerService {
         stepResult.text = extractStructuredText(finalOutput) || stepResult.text
       }
 
+      if (this.meter) return stepResult
       try {
         const cost = readResponseCost((await result.response).headers)
         if (cost !== undefined) stepResult.cost = cost
@@ -613,10 +658,11 @@ export class VercelAgentRunner implements AgentRunnerService {
         // The cost is optional; a response that cannot be read has none.
       }
     } catch (err) {
-      console.warn(
-        '[VercelAgentRunner] Stream error:',
-        err instanceof Error ? err.message : String(err)
-      )
+      if (!this.meter)
+        console.warn(
+          '[VercelAgentRunner] Stream error:',
+          err instanceof Error ? err.message : String(err)
+        )
       throw err
     }
 
@@ -624,7 +670,13 @@ export class VercelAgentRunner implements AgentRunnerService {
   }
 
   async run(params: AgentRunnerParams): Promise<AgentStepResult> {
-    const sdkModel = this.getModel(params.model, 'language')
+    return this.languageStep(params)
+  }
+
+  private async generateStep(
+    params: AgentRunnerParams,
+    sdkModel: ReturnType<VercelAgentRunner['getModel']>
+  ): Promise<AgentStepResult> {
     const agentTools = this.buildTools(params)
     const { system, messages } = liftSystemMessages(
       await convertToSDKMessages(params.messages),
@@ -632,6 +684,7 @@ export class VercelAgentRunner implements AgentRunnerService {
     )
 
     const result = await generateText({
+      ...(this.meter && { maxRetries: 0 }),
       model: sdkModel,
       system,
       messages,
@@ -715,7 +768,11 @@ export class VercelAgentRunner implements AgentRunnerService {
         (step?.content as any)?.find((p: any) => p.type === 'reasoning')
           ?.text ?? undefined,
       ...costOf(
-        readResponseCost(step?.response?.headers ?? result.response?.headers)
+        this.meter
+          ? undefined
+          : readResponseCost(
+              step?.response?.headers ?? result.response?.headers
+            )
       ),
     }
   }

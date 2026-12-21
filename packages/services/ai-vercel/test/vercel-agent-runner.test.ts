@@ -124,3 +124,165 @@ describe('VercelAgentRunner.transcribe on silence', () => {
     assert.equal(result.text, 'the transcribed spoken words')
   })
 })
+
+import { MockLanguageModelV4 } from 'ai/test'
+import { simulateReadableStream } from 'ai'
+import type { LanguageModelEvidence } from '../src/index.js'
+import type { AgentRunnerParams } from '@pikku/core/services'
+import type { LanguageModelV4StreamPart } from '@ai-sdk/provider'
+
+describe('metered terminal evidence', () => {
+  const params: AgentRunnerParams = {
+    model: 'proxy/gpt-test',
+    instructions: 'hello',
+    maxSteps: 1,
+    tools: [],
+    toolChoice: 'auto',
+    messages: [{ role: 'user', id: '1', content: 'hi', createdAt: new Date() }],
+  }
+  const noop = { send: () => {}, close: () => {} } as never
+  const finish: LanguageModelV4StreamPart = {
+    type: 'finish',
+    finishReason: { unified: 'stop', raw: 'stop' },
+    usage: {
+      inputTokens: { total: 9, noCache: 9, cacheRead: 0, cacheWrite: 0 },
+      outputTokens: { total: 1, text: 1, reasoning: 0 },
+    },
+  }
+  function observe(
+    source:
+      LanguageModelV4StreamPart[] | ReadableStream<LanguageModelV4StreamPart>
+  ) {
+    const evidence: LanguageModelEvidence[] = []
+    const runner = new VercelAgentRunner({
+      proxy: () =>
+        new MockLanguageModelV4({
+          doStream: async () => ({
+            stream: Array.isArray(source)
+              ? simulateReadableStream({ chunks: source })
+              : source,
+          }),
+        }),
+    }).withMetering({
+      async authorize() {
+        return {
+          async settle(e) {
+            evidence.push(e)
+          },
+        }
+      },
+    })
+    return { runner, evidence }
+  }
+
+  for (const [label, parts] of Object.entries({
+    'error followed by stop': [
+      { type: 'error', error: new Error('failure') },
+      finish,
+    ],
+    'ambiguous finish': [
+      { ...finish, finishReason: { unified: 'other', raw: 'surprise' } },
+    ],
+    'two terminal frames': [finish, finish],
+    'incomplete tool JSON': [
+      { type: 'tool-call', toolName: 'load', toolCallId: 'a', input: '{"id":' },
+      { ...finish, finishReason: { unified: 'tool-calls', raw: 'tool_calls' } },
+    ],
+    'wrong argument type': [
+      {
+        type: 'tool-call',
+        toolName: 'load',
+        toolCallId: 'a',
+        input: '{"id":1}',
+      },
+      { ...finish, finishReason: { unified: 'tool-calls', raw: 'tool_calls' } },
+    ],
+  })) {
+    test('rejects ' + label + ' while retaining billable usage', async () => {
+      let executions = 0
+      const { runner, evidence } = observe(parts as LanguageModelV4StreamPart[])
+      await assert.rejects(
+        runner.stream(
+          {
+            ...params,
+            tools: [
+              {
+                name: 'load',
+                description: 'load',
+                inputSchema: {
+                  type: 'object',
+                  properties: { id: { type: 'string' } },
+                  required: ['id'],
+                },
+                execute: async () => ++executions,
+              },
+            ],
+          },
+          noop
+        )
+      )
+      assert.equal(executions, 0)
+      assert.equal(evidence.length, 1)
+      assert.equal(evidence[0].outcome, 'failed')
+      assert.equal(evidence[0].usage?.outputTokens, 1)
+    })
+  }
+  test('missing usage cannot become a zero-cost success', async () => {
+    const { runner, evidence } = observe([
+      { ...finish, usage: { ...finish.usage, raw: { prompt_tokens: 9 } } },
+    ])
+    await runner.stream(params, noop)
+    assert.equal(evidence.length, 1)
+    assert.equal(evidence[0].outcome, 'unresolved')
+    assert.equal(evidence[0].usage, undefined)
+  })
+  test('cancels the upstream when a consumer abandons a stream without waiting for EOF', async () => {
+    let cancelled = false
+    const { runner, evidence } = observe(
+      new ReadableStream({
+        start(c) {
+          c.enqueue({ type: 'text-start', id: 't' })
+          c.enqueue({ type: 'text-delta', id: 't', delta: 'hi' })
+        },
+        cancel() {
+          cancelled = true
+        },
+      })
+    )
+    await assert.rejects(
+      runner.stream(params, {
+        send: async () => {
+          throw new Error('left')
+        },
+        close: () => {},
+      } as never),
+      /left/
+    )
+    assert.equal(cancelled, true)
+    assert.deepEqual(
+      evidence.map((e) => e.outcome),
+      ['cancelled']
+    )
+  })
+  test('settles once when the caller interrupts a pending read', async () => {
+    const abort = new AbortController()
+    const { runner, evidence } = observe(
+      new ReadableStream({
+        start(c) {
+          c.enqueue({ type: 'text-start', id: 't' })
+          c.enqueue({ type: 'text-delta', id: 't', delta: 'hi' })
+        },
+      })
+    )
+    await assert.rejects(
+      runner.stream({ ...params, abortSignal: abort.signal }, {
+        send: () => abort.abort(),
+        close: () => {},
+      } as never)
+    )
+    assert.deepEqual(
+      evidence.map((e) => e.outcome),
+      ['cancelled']
+    )
+  })
+})

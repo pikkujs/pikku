@@ -1,0 +1,6 @@
+{
+  "tsconfig": "./tsconfig.json",
+  "rootDir": "./src",
+  "models": { "assistant": "fixture/approved" },
+  "backends": { "api": { "filter": {} } }
+}

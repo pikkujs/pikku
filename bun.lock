@@ -1327,14 +1327,21 @@
       "name": "@pikku/ai-vercel",
       "version": "0.12.18",
       "devDependencies": {
+        "@ai-sdk/openai": "^4.0.138",
+        "@ai-sdk/openai-compatible": "^3.0.107",
         "@ai-sdk/provider": "^4.0.42",
+        "@cfworker/json-schema": "^4.1.8",
         "ai": "^7.1.10",
         "zod": "^4.6.7",
       },
       "peerDependencies": {
+        "@cfworker/json-schema": "^4.1.8",
         "@pikku/core": "^0.12.171",
         "ai": "^7.0.0",
       },
+      "optionalPeers": [
+        "@cfworker/json-schema",
+      ],
     },
     "packages/services/aws-services": {
       "name": "@pikku/aws-services",
@@ -2427,6 +2434,19 @@
         "@standard-schema/spec": "^1.1.0",
         "@types/node": "^26",
         "tsx": "^4.23.16",
+      },
+    },
+    "verifiers/ai-metering": {
+      "name": "@pikku/verifiers-ai-metering",
+      "dependencies": {
+        "@pikku/ai-vercel": "workspace:*",
+        "@pikku/core": "workspace:*",
+        "ai": "^7.1.10",
+      },
+      "devDependencies": {
+        "@pikku/cli": "workspace:*",
+        "@standard-schema/spec": "^1.1.0",
+        "@types/node": "^26",
       },
     },
     "verifiers/analytics": {
@@ -5064,6 +5084,8 @@
     "@pikku/verifiers-addon-workspace": ["@pikku/verifiers-addon-workspace@workspace:verifiers/addon-workspace"],
 
     "@pikku/verifiers-admin-content": ["@pikku/verifiers-admin-content@workspace:verifiers/admin-content"],
+
+    "@pikku/verifiers-ai-metering": ["@pikku/verifiers-ai-metering@workspace:verifiers/ai-metering"],
 
     "@pikku/verifiers-analytics": ["@pikku/verifiers-analytics@workspace:verifiers/analytics"],
 
