@@ -998,7 +998,14 @@ export type PikkuCLIInput = {
      * `@pikku/cli/otlp-runs`, so a deployed bundle should leave it off.
      */
     otlpRuns?: PikkuScaffoldFeature
-    incidents?: PikkuScaffoldFeature<{ mcp?: boolean }>
+    incidents?: PikkuScaffoldFeature<{
+      /** Permit public RPC access to scoped incident functions. Off by default. */
+      expose?: boolean
+      /** Advertise list and get operations to MCP clients. */
+      mcp?: boolean
+      /** Register separate MCP commands backed by human confirmation records. */
+      mcpCommands?: boolean
+    }>
     messaging?: PikkuScaffoldFeature<{ mcp?: boolean }>
     /**
      * Wire `@pikku/addon-admin` and the `/workflow-run/:runId/stream` route onto

@@ -2,6 +2,7 @@ import type { IssueReportReceipt, Obligation } from './domain.js'
 import type {
   Incident,
   IncidentDecision,
+  IncidentToolConfirmation,
   IncidentEvent,
   IncidentEventType,
   IncidentWorkflowVersion,
@@ -62,6 +63,10 @@ export interface IncidentState {
   samples: (TerminalOutcome & { redeliveryIds?: string[] })[]
   commands: {
     id: string
+    confirmation?: Pick<
+      IncidentToolConfirmation,
+      'tool' | 'confirmationId' | 'confirmedBy' | 'confirmedAt' | 'expiresAt'
+    >
     causationId?: string
     payload: string
     result: Issue | Incident

@@ -8,6 +8,9 @@ import { createAnalyticsSinks } from '@pikku/core/analytics'
 import { createRuntimeTelemetry } from '@pikku/core/otlp'
 import { InMemoryTriggerService } from '@pikku/core/services/in-memory-trigger'
 import { InMemoryWorkflowService } from '@pikku/core/services/in-memory-workflow'
+import { addGlobalMiddleware } from '@pikku/core/middleware'
+import { runMCPTool } from '@pikku/core/mcp'
+import type { IncidentToolConfirmation } from '@pikku/core/incidents'
 import { runScheduledTask } from '@pikku/core/scheduler'
 import {
   IncidentSinks,
@@ -64,9 +67,21 @@ const orders = new IncidentManager(new MemoryIncidentStore(), {
   now: () => 20000,
   sinks,
 })
+const confirmedGroup = new IncidentManager(new MemoryIncidentStore(), {
+  scope: { organizationId: 'shop', projectId: 'store', stageId: 'prod' },
+  subject: 'review',
+  type: 'review.late',
+  policyVersion: '1',
+  policies: {},
+  now: () => 20000,
+})
+let approved: IncidentToolConfirmation | undefined
 const incidentHost = createIncidentHost(
-  async () => [checkout, orders],
-  async () => false,
+  async () => [checkout, orders, confirmedGroup],
+  async (scope, access, session) =>
+    scope.subject === 'review' &&
+    session.userId === 'reviewer' &&
+    ['incidents:respond', 'incidentTools:acknowledgeIncident'].includes(access),
   async (scope, name, filter) =>
     name === 'checkout-review' &&
     scope.subject === 'checkout' &&
@@ -79,7 +94,8 @@ const incidentHost = createIncidentHost(
               .graphHash!,
           },
         }
-      : undefined
+      : undefined,
+  async () => approved
 )
 
 before(async () => {
@@ -218,4 +234,98 @@ test('generated listIssues resumes by activity and rechecks access on every page
   assert.equal((await read(page.nextCursor)).items[0].cause, 'shipping')
   allowed = false
   await assert.rejects(read(page.nextCursor), /Incident access denied/)
+})
+
+test('generated MCP execution requires both scopes and a confirmed human decision', async () => {
+  await confirmedGroup.expect({
+    commandId: 'due',
+    dueAt: 100,
+    severity: 'high',
+  })
+  const [incident] = (await confirmedGroup.incidents.list()).items
+  const input = {
+    projectId: 'store',
+    stageId: 'prod',
+    subject: 'review',
+    id: incident!.id,
+    confirmationId: 'ref-1',
+  }
+  let scopes: string[] | undefined
+  addGlobalMiddleware([
+    async (_services, wire, next) => {
+      if (scopes && (wire.mcp || wire.http))
+        await wire.setSession?.({ userId: 'reviewer', scopes })
+      await next()
+    },
+  ])
+  const run = () =>
+    runMCPTool(
+      { jsonrpc: '2.0', id: 'review', params: input },
+      { mcp: {} as never },
+      'confirmedAcknowledgeIncident'
+    )
+  await assert.rejects(run())
+  const required = [
+    'pikku:incidents:respond',
+    'pikku:incidentTools:acknowledgeIncident',
+  ]
+  scopes = required
+  const direct = (id: string, expectedVersion: number) =>
+    fetch(
+      new Request('http://localhost/rpc/acknowledgeIncident', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          data: {
+            projectId: input.projectId,
+            stageId: input.stageId,
+            subject: input.subject,
+            id,
+            commandId: 'direct',
+            reason: 'direct',
+            expectedVersion,
+          },
+        }),
+      })
+    )
+  const denied = await direct(input.id, incident!.version)
+  assert.equal(denied.status, 403, await denied.text())
+  scopes = ['pikku:incidents:respond', 'pikku:incidents:direct']
+  const stale = await direct(input.id, incident!.version + 1)
+  assert.equal(stale.status, 409, await stale.text())
+  scopes = required
+  await assert.rejects(run())
+  approved = {
+    ...confirmedGroup.context(),
+    ...input,
+    principalId: 'reviewer',
+    tool: 'acknowledgeIncident',
+    confirmedBy: 'human',
+    confirmedAt: Date.now(),
+    expiresAt: Date.now() + 60000,
+    expectedVersion: incident!.version,
+    reason: 'approved',
+  }
+  for (const granted of required) {
+    scopes = [granted]
+    await assert.rejects(run())
+  }
+  assert.equal((await confirmedGroup.incidents.get(input.id))?.state, 'open')
+  scopes = required
+  const result = await run()
+  assert.deepEqual(result.result, [
+    {
+      type: 'text',
+      text: JSON.stringify({ id: input.id, version: incident!.version + 1 }),
+    },
+  ])
+  assert.deepEqual(await run(), result)
+  approved = undefined
+  await assert.rejects(run())
+  assert.equal(
+    (await confirmedGroup.history()).filter(
+      (e) => e.event === 'incident.acknowledged'
+    ).length,
+    1
+  )
 })

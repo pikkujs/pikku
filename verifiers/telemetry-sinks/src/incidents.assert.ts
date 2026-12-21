@@ -53,7 +53,7 @@ test('inspection follows an alias and records the defining export and literal po
 import type { ScopeId } from '../.pikku/scopes/pikku-scopes.gen.js'
 import type { SystemRoleName } from '../.pikku/scopes/pikku-roles.gen.js'
 
-test('scaffold emits scoped RPCs and explicit read-only MCP tools', async () => {
+test('scaffold separates direct RPC commands from confirmed MCP tools', async () => {
   const functions = JSON.parse(
     await readFile(
       new URL(
@@ -76,6 +76,47 @@ test('scaffold emits scoped RPCs and explicit read-only MCP tools', async () => 
   assert.deepEqual(roles[role].scopes, ['pikku:issues:read', scope])
   assert.equal(functions.getIncident.mcp, true)
   assert.equal(functions.resolveIncident.mcp, undefined)
+  const manifest = JSON.parse(
+    await readFile(
+      new URL('../.pikku/mcp/mcp.gen.json', import.meta.url),
+      'utf8'
+    )
+  )
+  const enabled: ScopeId = 'pikku:incidentTools:acknowledgeIncident'
+  assert.ok(!roles.pikkuIncidentAdmin.scopes.includes(enabled))
+  for (const tool of [
+    'requestInvestigation',
+    'declareIncident',
+    'acknowledgeIncident',
+    'escalateIncident',
+    'resolveIncident',
+    'requestFix',
+  ]) {
+    const name = 'confirmed' + tool[0]!.toUpperCase() + tool.slice(1)
+    assert.equal(functions[tool].mcp, undefined)
+    assert.equal(functions[tool].expose, true)
+    assert.ok(functions[tool].scopes.includes('pikku:incidents:direct'))
+    assert.equal(functions[name].mcp, true)
+    assert.equal(functions[name].auth, true)
+    assert.equal(functions[name].expose, undefined)
+    assert.deepEqual(functions[name].scopes, [
+      functions[tool].scopes[0],
+      'pikku:incidentTools:' + tool,
+    ])
+    const def = manifest.tools.find((t: { name: string }) => t.name === name)
+    assert.deepEqual(Object.keys(def.parameters.properties).sort(), [
+      'confirmationId',
+      'id',
+      'projectId',
+      'stageId',
+      'subject',
+    ])
+    assert.equal(def.parameters.additionalProperties, false)
+    assert.deepEqual(Object.keys(def.returns.properties).sort(), [
+      'id',
+      'version',
+    ])
+  }
   for (const id of [
     'pikkuIncidentResponse',
     'pikkuClaimIncident',
@@ -92,6 +133,7 @@ test('scaffold emits scoped RPCs and explicit read-only MCP tools', async () => 
   }
   assert.deepEqual(functions.resolveIncident.scopes, [
     'pikku:incidents:respond',
+    'pikku:incidents:direct',
   ])
 })
 
