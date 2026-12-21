@@ -152,6 +152,8 @@ import { pikkuNewMiddleware } from './functions/commands/new-middleware.js'
 import { pikkuNewPermission } from './functions/commands/new-permission.js'
 import { pikkuNewAddon } from './functions/commands/new-addon.js'
 import { pikkuAddonsAdd } from './functions/commands/addons.js'
+import { pikkuBackendNew } from './functions/commands/backend-new.js'
+import { enableAuth } from './functions/commands/enable-auth.js'
 import { pikkuAppNew, renderAppNew } from './functions/commands/app-new.js'
 import {
   appBuild,
@@ -179,6 +181,7 @@ import {
   pikkuInfoPermissions,
 } from './functions/commands/info.js'
 import {
+  enableAnalytics,
   enableRpc,
   enableScenarios,
   enableAgent,
@@ -2016,6 +2019,22 @@ wireCLI({
     enable: {
       description: 'Enable Pikku features',
       subcommands: {
+        auth: pikkuCLICommand({
+          func: enableAuth,
+          description:
+            'Configure Better Auth on the backend without adding sign-in pages',
+          options: {
+            providers: {
+              type: 'string',
+              description:
+                'Comma-separated sign-in providers (google,email-password)',
+            },
+          },
+        }),
+        analytics: pikkuCLICommand({
+          func: enableAnalytics,
+          description: 'Enable analytics ingestion',
+        }),
         rpc: pikkuCLICommand({
           func: enableRpc,
           description: 'Enable public RPC endpoint',
@@ -2030,12 +2049,12 @@ wireCLI({
         }),
         workflow: pikkuCLICommand({
           func: enableWorkflow,
-          description: 'Enable workflow workers',
+          description: 'Generate workflow HTTP routes for exposed workflows',
         }),
         events: pikkuCLICommand({
           func: enableEvents,
           description:
-            'Enable the realtime events channel + SSE stream (scaffolds events.gen.ts)',
+            'Enable events scaffolding. Wire authorized subscriptions and SSE explicitly',
         }),
         'mesh-rpc': pikkuCLICommand({
           func: enableMeshRpc,
@@ -2069,6 +2088,17 @@ wireCLI({
           func: enableRemoteJobs,
           description:
             'Enable the remote job inbox routes for queue and scheduled work (scaffolds remote-jobs.gen.ts)',
+        }),
+      },
+    },
+    backend: {
+      description: 'Manage the named servers in backends',
+      subcommands: {
+        new: pikkuCLICommand({
+          func: pikkuBackendNew,
+          description:
+            'Add a backend. The first creates a functions package with SQLite.',
+          parameters: '<name>',
         }),
       },
     },

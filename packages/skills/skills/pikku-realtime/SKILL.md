@@ -7,6 +7,10 @@ installGroups: [core, client]
 
 # Pikku Realtime (SSE + WebSocket channels)
 
+`pikku enable events` retains an empty `events.gen.ts` for compatibility.
+To deliver live updates, wire a subscribe function below and run `pikku all`.
+Verify that an unauthorized caller cannot follow a private topic.
+
 For the server half, run this once: `pikku doc eventhub pikkuSubscribeFunc wireChannel pikkuChannelFunc`. The client half is below.
 
 There is NOTHING to hand-roll and NOTHING to "find". A `pikkuSubscribeFunc`

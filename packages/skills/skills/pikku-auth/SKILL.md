@@ -40,6 +40,27 @@ middleware instead.
 
 ## All authentication goes through `@pikku/better-auth`
 
+For a backend that needs its first sign-in provider, run the matching command
+from the project root. For example, choose **one** of these:
+
+```sh
+pikku enable auth --providers google
+pikku enable auth --providers email-password
+pikku enable auth --providers google,email-password
+```
+
+Check for an existing Better Auth definition first. Preserve custom providers
+and policies. Keep public registration off unless explicitly requested.
+Use the project's secret store for `BETTER_AUTH_SECRET` and, for Google,
+`GOOGLE_OAUTH`. Never commit credentials. Install dependencies, run
+`pikku bootstrap` and `pikku all`, then `pikku db generate`. Review the
+migration before applying it with `pikku db migrate` locally.
+
+The command configures the backend. Build only the requested sign-in UI
+in the selected frontend. Google-only login needs no password or reset page.
+Verify that an authorized account can sign in and a signed-out request to a
+protected function is refused.
+
 There is no second auth story. A hand-rolled user table, a bespoke password
 hash, a custom OAuth dance — all of them are the wrong answer, and nothing else
 in Pikku will work against them. `references/better-auth.md` has the setup; the
