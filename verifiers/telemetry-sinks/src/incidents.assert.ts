@@ -301,3 +301,45 @@ test('a human investigation is idempotent and stays superseded after incident cl
   await trigger.pollWorkflows()
   assert.equal(offered.length, 1)
 })
+
+test('an automatic workflow waits for a current investigation rule', async () => {
+  let now = 1000
+  const manager = new IncidentManager(new MemoryIncidentStore(), {
+    scope: { organizationId: 'shop', projectId: 'store', stageId: 'prod' },
+    subject: 'checkout',
+    policyVersion: 'one',
+    policies: { rapidFailures },
+    now: () => now,
+  })
+  const host = createIncidentHost(
+    async () => [manager],
+    async () => false,
+    async () => ({ since: 0, workflow: { name: 'review', graphHash: 'v1' } })
+  )
+  const seen: string[] = []
+  await host.subscribe(
+    { event: 'investigation.requested', type: 'runtime.fault' },
+    ({ assignmentId }) => seen.push(assignmentId),
+    'review'
+  )
+  await manager.reportBatch(
+    Array.from({ length: 5 }, (_, i) => ({
+      eventId: 'event' + i,
+      operationId: 'op' + i,
+      at: now,
+      outcome: 'fault' as const,
+    }))
+  )
+  await host.pollWorkflows()
+  assert.equal(seen.length, 1)
+  now += 700000
+  await manager.issues.report({
+    eventId: 'last',
+    operationId: 'recent',
+    at: now,
+    outcome: 'fault',
+  })
+  await host.pollWorkflows()
+  assert.equal(seen.length, 1)
+  assert.equal((await manager.deliveryHistory())[0]?.status, 'obsolete')
+})

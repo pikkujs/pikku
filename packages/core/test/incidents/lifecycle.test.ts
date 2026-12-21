@@ -878,3 +878,55 @@ test('closing an incident, unmuting or reopening an issue cannot revive an earli
     assert.notEqual(sent[0], job.event.id)
   }
 })
+
+test('automatic investigation requires a current match and a manual request can follow an expired window', async () => {
+  const store = new MemoryIncidentStore()
+  let now = 20000
+  const sinks = new IncidentSinks()
+  const sent: string[] = []
+  sinks.add(
+    {
+      id: 'review',
+      write: async (e) => {
+        sent.push(e.principalId)
+      },
+    },
+    { 'runtime.fault': ['investigation.requested'] }
+  )
+  const manager = () =>
+    new IncidentManager(store, {
+      ...settings,
+      now: () => now,
+      sinks,
+      policies: {
+        review: defineIncidentPolicy({
+          name: 'Review',
+          description: 'review recurring failures',
+          rules: [
+            {
+              id: 'review',
+              action: 'investigate',
+              when: { errors: 2, within: '30s' },
+            },
+          ],
+        }),
+      },
+    })
+  await manager().reportBatch(burst.slice(0, 2))
+  assert.equal((await manager().deliveries()).length, 1)
+  now += 40000
+  await manager().issues.report({ ...burst[2], at: now })
+  await manager().flush()
+  assert.deepEqual(sent, [])
+  const [issue] = (await manager().issues.list()).items
+  await manager().issues.requestInvestigation(issue.id, {
+    commandId: 'manual',
+    principalId: 'ops',
+    reason: 'review',
+    expectedVersion: issue.version,
+  })
+  now += 40000
+  await manager().issues.report({ ...burst[3], at: now })
+  await manager().flush()
+  assert.deepEqual(sent, ['ops'])
+})

@@ -146,8 +146,14 @@ function currentInvestigation(state: IncidentState, issueId: string) {
   for (let i = state.history.length - 1; i >= 0; i--) {
     const event = state.history[i]
     if (event.event === 'incident.declared') return
-    if (event.issueId === issueId)
-      return event.event === 'investigation.requested' ? event.id : undefined
+    if (event.issueId !== issueId) continue
+    if (event.event !== 'investigation.requested') return
+    if (
+      event.principalId === 'system' &&
+      state.decision.action !== 'investigate'
+    )
+      return
+    return event.id
   }
 }
 function obsoleteDelivery(
