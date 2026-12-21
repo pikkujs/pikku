@@ -548,7 +548,7 @@ test('reviewed replay cannot page or acknowledge a superseded severity', async (
       paging: true,
       async write(event) {
         sent.push(event.event + ':' + event.severity)
-        if (sent.length === 1) throw Error('lost receipt')
+        if (sent.length === 1) throw new Error('lost receipt')
       },
     },
     {
