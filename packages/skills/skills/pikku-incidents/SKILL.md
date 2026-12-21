@@ -53,6 +53,8 @@ In the internal sessionless handler call `incidentHost.handoff(name, assignmentI
 
 ## Threshold revisions
 
+Give each rule one metric. A count rule cannot enforce a denominator. For that use `errorRate` and `minRequests`. Use a positive rate at basis-point precision. Validate host recovery defaults before startup and require at least one healthy request in each window. Review any saved malformed recovery condition manually.
+
 Build previews with `applyIncidentThreshold` and an isolated store without delivery. Keep approved threshold changes in the host. Pass the base policies and ordered `thresholdRevisions` to the manager on every run. Only an eligible outcome on or after the revision's effective time can activate it. Existing samples in the window still count. Verify the match's `thresholdVersion` and enforce scope, spending limits and revision checks before accepting any change.
 
 ## Monitoring stored HTTP outcomes
