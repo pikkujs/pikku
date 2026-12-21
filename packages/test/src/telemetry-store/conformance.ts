@@ -1216,6 +1216,19 @@ export const conformance = (
             '1'.padStart(16, '0'),
           ])
           await assert.rejects(() => store.rootSpans(s, { since, limit: 0 }))
+          const slow = root('6', 'long', NOW - 12 * MIN, 'error', 10 * MIN)
+          await ingest(s, { spans: [{ ...slow, endAt: NOW - 2 * MIN }] })
+          const completed = { since: NOW - 2 * MIN, until: NOW - 2 * MIN + 1 }
+          assert.deepEqual(await ids({ completed, limit: 1 }), [
+            '6'.padStart(16, '0'),
+          ])
+          assert.deepEqual(
+            await ids({
+              completed: { since: completed.since - 1, until: completed.since },
+            }),
+            []
+          )
+          assert.deepEqual(await ids({ since: NOW - 10 * MIN, completed }), [])
         }
       )
 

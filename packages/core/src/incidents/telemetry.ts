@@ -30,10 +30,18 @@ async function readRoots(
     subject: string,
     tenantId: string | undefined,
     status: number
-  ) => void
+  ) => void,
+  startLookbackMs?: number
 ) {
   if (!Number.isSafeInteger(now) || now < 0 || !Number.isSafeInteger(now + 1))
     throw new RangeError('Invalid incident read time')
+  if (
+    startLookbackMs !== undefined &&
+    (!Number.isSafeInteger(startLookbackMs) ||
+      startLookbackMs < lookback ||
+      startLookbackMs > 86400000)
+  )
+    throw new RangeError('Invalid incident start lookback')
   const since = Math.max(0, now - lookback)
   let invalid = false
   let truncated = false
@@ -42,8 +50,13 @@ async function readRoots(
     until: number,
     budget: number
   ): Promise<void> {
+    const start =
+      startLookbackMs === undefined ? from : Math.max(0, now - startLookbackMs)
     const rows = await store.rootSpans(scope, {
-      since: from,
+      since: start,
+      ...(startLookbackMs !== undefined && {
+        completed: { since: from, until },
+      }),
       until,
       wireType: 'http',
       limit,
@@ -76,11 +89,12 @@ async function readRoots(
         status < 200 ||
         status >= 600 ||
         !Number.isSafeInteger(startAt) ||
-        startAt < from ||
+        startAt < start ||
         startAt >= until ||
         !Number.isSafeInteger(endAt) ||
         endAt < startAt ||
-        endAt > now
+        endAt > now ||
+        (startLookbackMs !== undefined && (endAt < from || endAt >= until))
       ) {
         invalid = true
         continue
@@ -134,7 +148,7 @@ function ordered(groups: Map<string, IncidentFailureGroup>) {
 export async function readIncidentFailures(
   store: Source,
   scope: TelemetryScope,
-  options: Options
+  options: Options & { startLookbackMs?: number }
 ) {
   const groups = new Map<string, IncidentFailureGroup>()
   const { truncated } = await readRoots(
@@ -144,7 +158,8 @@ export async function readIncidentFailures(
     60_000,
     (span, subject, tenant, status) => {
       if (status >= 500) append(groups, span, subject, tenant, status)
-    }
+    },
+    options.startLookbackMs
   )
   return { groups: ordered(groups), truncated, coverage: 'partial' as const }
 }
