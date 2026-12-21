@@ -123,7 +123,16 @@ rules of the `pikku-changes` skill, and these on top:
     fulfilment, refunds and its webhook, for one-off purchases only) instead of the plan's own cart, order and checkout
     tables, citing the capture's Stripe evidence (`behaviour:payments`). The addon ships its tables as SQL per dialect,
     which the published Pikku CLI reads and the next CLI release refuses: the change says it needs a release of the addon
-    that declares its tables in `db/tables.ts` before the project moves to that CLI.
+    that declares its tables in `db/tables.ts` before the project moves to that CLI. The change also says whose Stripe
+    account it starts on:
+    - **A test sandbox set up for them**: "Decision: start on a Stripe test sandbox". The change leaves
+      `STRIPE_SECRET_KEY` declared and unset: the cloud makes the sandbox, and fills the key, when the app is first
+      published to a stage that is not production. It takes no real payments, and there is none on their own computer.
+      The sandbox does not fill `STRIPE_WEBHOOK_SECRET`: until that is set, an order's payment is only updated when the
+      buyer comes back from Stripe, and the change says so. Production needs their own live keys: an "Open question: ...".
+    - **Their own account**: "Decision: use the owner's Stripe account". They add `STRIPE_SECRET_KEY` as a secret of the
+      app; the plan and the code never hold it.
+    - **Stripe, without saying which**: "Open question: ..." for the account. The change is built the same way.
   - **Another provider**: a change that uses an addon for it: an existing one first (`pikku addons search <provider>`), else
     one generated from the provider's OpenAPI document (`pikku addons search <provider> --openapi`, then
     `pikku addons add <name|url|path>`); a provider with no published OpenAPI document is an "Open question: ...".
