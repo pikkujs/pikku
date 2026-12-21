@@ -1,8 +1,6 @@
 /**
- * Bun dev server runner — `@pikku/bun-server` (native `Bun.serve` WebSockets).
- * Used when the CLI runs under Bun. The bun-server module is dynamically
- * imported so a node-run CLI never loads its bun-only code; types are pulled via
- * `import type` (erased at runtime).
+ * Serves with `@pikku/bun-server` (native `Bun.serve` WebSockets). The module is
+ * imported in `prepare` so a command that serves nothing never loads it.
  */
 
 import type { Logger } from '@pikku/core/services'

@@ -372,7 +372,7 @@ export async function runBuildPipeline(options: {
    */
   platformServices?: readonly string[]
   logger: BuildLogger
-  /** Runtime-specific bundler (esbuild for node, Bun.build for bun). */
+  /** Bun.build, or esbuild when `deploy.bundler` asks for it. */
   bundler: Bundler
 }): Promise<BuildPipelineResult> {
   const {

@@ -16,7 +16,7 @@ import type { CompileInput, CompileResult } from './bundler.interface.js'
 
 /**
  * Minimal typing for the subset of Bun's bundler API used here. The CLI does not
- * depend on `@types/bun` (it also runs under Node), so the `Bun` global is
+ * depend on `@types/bun`, so the `Bun` global is
  * accessed through this structural type rather than the ambient one.
  */
 interface BunBuildArtifact {
@@ -24,11 +24,14 @@ interface BunBuildArtifact {
   path: string
   text(): Promise<string>
 }
+interface BunMetafile {
+  outputs: Record<string, { entryPoint?: string }>
+}
 interface BunBuildResult {
   success: boolean
   logs: unknown[]
   outputs: BunBuildArtifact[]
-  metafile?: unknown
+  metafile?: BunMetafile
 }
 interface BunPlugin {
   name: string
@@ -170,6 +173,26 @@ function createBunResolvePlugin(opts: {
   }
 }
 
+/**
+ * Bun names the entry's output after its source file, but the bundle is written
+ * as `bundlePath`: the metafile has to name the file that exists. A lazily
+ * imported chunk is an entry point too, and keeps the name it was written under.
+ */
+export const nameEntryOutput = (
+  metafile: BunMetafile,
+  name: string
+): BunMetafile => ({
+  ...metafile,
+  outputs: Object.fromEntries(
+    Object.entries(metafile.outputs).map(([key, output]) => [
+      output.entryPoint && !basename(key).startsWith('bundle.chunk-')
+        ? name
+        : key,
+      output,
+    ])
+  ),
+})
+
 export class BunBundler extends BaseBundler {
   protected async compile(input: CompileInput): Promise<CompileResult> {
     const captured = new Set<string>()
@@ -246,7 +269,11 @@ export class BunBundler extends BaseBundler {
       externalPackages: captured,
       metafileJson:
         input.emitMetafile && result.metafile
-          ? JSON.stringify(result.metafile, null, 2)
+          ? JSON.stringify(
+              nameEntryOutput(result.metafile, basename(input.bundlePath)),
+              null,
+              2
+            )
           : undefined,
     }
   }

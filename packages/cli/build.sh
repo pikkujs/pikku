@@ -155,7 +155,7 @@ npx tsc -b || true
 # build it.
 _shim_dir="$PWD/.tmp/build/shim"
 mkdir -p "$_shim_dir"
-printf '#!/bin/sh\nexec node "%s" "$@"\n' "$PWD/dist/bin/pikku.js" > "$_shim_dir/pikku"
+printf '#!/bin/sh\nexec bun "%s" "$@"\n' "$PWD/dist/bin/pikku.js" > "$_shim_dir/pikku"
 chmod +x "$_shim_dir/pikku"
 for _addon in ../addon/pikku-changes-cli ../addon/pikku-cloud-cli; do
   if [ ! -f "$_addon/dist/.pikku/addon/pikku-bootstrap.gen.js" ]; then
@@ -169,7 +169,7 @@ for _addon in ../addon/pikku-changes-cli ../addon/pikku-cloud-cli; do
 done
 rm -rf "$_shim_dir"
 
-# Rebuild Pikku using the local CLI and recompile. `node`, not `npx pikku`: the
+# Rebuild Pikku using the local CLI and recompile. `bun`, not `npx pikku`: the
 # chmod that makes `dist/bin/pikku.js` executable only happens further down, so
 # execing it directly here exits 126 — and an `npx` that cannot find a runnable
 # local bin goes to the registry and runs the published CLI instead.
@@ -183,11 +183,11 @@ rm -rf "$_shim_dir"
 if [ "${PIKKU_CLI_WITHOUT_REGISTRY_SDK:-}" = "1" ]; then
   echo "PIKKU_CLI_WITHOUT_REGISTRY_SDK=1: building without the registry SDK."
   _hide_registry_wiring
-  node dist/bin/pikku.js
+  bun dist/bin/pikku.js
   _restore_registry_wiring
   _import_registry_wiring
 else
-  node dist/bin/pikku.js
+  bun dist/bin/pikku.js
 fi
 
 # `npx`, not `bun run tsc -b`: the package's `tsc` script chains a second pass over
@@ -227,8 +227,8 @@ _cli_bin="$PWD/dist/bin/pikku.js"
 # PIKKU_FULL_SCENARIO_BARREL: neither project declares a scenario, so they would
 # get the stub scenario barrel and the doc would lose pikkuScenario, pikkuFeature
 # and the step definers. The full barrel is what a project with scenarios gets.
-(cd ../../recipes/function-addon && PIKKU_FULL_SCENARIO_BARREL=1 node "$_cli_bin")
-(cd ../../recipes/functions && PIKKU_FULL_SCENARIO_BARREL=1 node "$_cli_bin")
+(cd ../../recipes/function-addon && PIKKU_FULL_SCENARIO_BARREL=1 bun "$_cli_bin")
+(cd ../../recipes/functions && PIKKU_FULL_SCENARIO_BARREL=1 bun "$_cli_bin")
 node dist/src/functions/surface/generate-surface-doc.js \
   --app ../../recipes/functions \
   --addon ../../recipes/function-addon \

@@ -11,7 +11,7 @@ import { fileURLToPath, pathToFileURL } from 'url'
 import { dirname, join } from 'path'
 import {
   decideRuntime,
-  nodeTooOldMessage,
+  bunMissingMessage,
   RUNTIME_REEXEC_ENV,
 } from '../src/utils/runtime-check.js'
 
@@ -139,7 +139,6 @@ const reexecUnderBun = (): Promise<void> =>
 
 const runtime = decideRuntime({
   bunVersion: process.versions.bun,
-  nodeVersion: process.versions.node,
   reexecuted: process.env[RUNTIME_REEXEC_ENV] === '1',
 })
 if (runtime.action === 'refuse') {
@@ -148,9 +147,7 @@ if (runtime.action === 'refuse') {
 }
 if (runtime.action === 'reexec-bun') {
   await reexecUnderBun()
-  process.stderr.write(`${nodeTooOldMessage(process.versions.node)}\n`, () =>
-    process.exit(1)
-  )
+  process.stderr.write(`${bunMissingMessage()}\n`, () => process.exit(1))
   await new Promise(() => {})
 }
 
