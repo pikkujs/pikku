@@ -364,6 +364,8 @@ export async function runBuildPipeline(options: {
   debugArtifacts?: boolean
   /** Overrides the provider's own choice when set. See PikkuCLIConfig. */
   mangleIdentifiers?: boolean
+  /** `deploy.splitting`; applied only where the provider ships the chunks. */
+  splitting?: boolean
   /**
    * The resolved modules the host passed with `--platformServices`. The build
    * is refused when the provider does not include them.
@@ -381,10 +383,16 @@ export async function runBuildPipeline(options: {
     getEntryContext,
     debugArtifacts,
     mangleIdentifiers,
+    splitting,
     logger,
     bundler,
   } = options
   assertProviderTakesPlatformServices(provider, options.platformServices)
+  if (splitting && !provider.shipsBundleChunks) {
+    logger.info(
+      `deploy.splitting does not apply to ${provider.name}; bundling into one file`
+    )
+  }
   const deployDir = options.deployDir ?? join(projectDir, '.deploy')
   const providerDir = join(deployDir, provider.deployDirName)
 
@@ -525,6 +533,7 @@ export async function runBuildPipeline(options: {
         format: provider.getFormat?.(),
         mangleIdentifiers:
           mangleIdentifiers ?? provider.getMangleIdentifiers?.(),
+        splitting: splitting && provider.shipsBundleChunks,
         noRequireShim: provider.getNoRequireShim?.(),
         sourcemap: debugArtifacts,
         emitMetafile: debugArtifacts,

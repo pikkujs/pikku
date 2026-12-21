@@ -384,6 +384,7 @@ const PROJECT_DEPLOY_KEYS = [
   'target',
   'serverlessIncompatible',
   'mangleIdentifiers',
+  'splitting',
   'bundler',
 ]
 const BACKEND_DEPLOY_KEYS = ['provider', 'target', 'grouping', 'embed']
