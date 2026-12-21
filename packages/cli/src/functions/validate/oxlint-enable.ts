@@ -26,6 +26,9 @@ import {
   locateOxlint,
   runOxlintRun,
   runOxlintSetupChecks,
+  LINT_COMMAND,
+  bunLinter,
+  type Linter,
   type OxlintExec,
   type PackageManager,
 } from './oxlint-checks.js'
@@ -39,6 +42,7 @@ export const OXLINT_VERSION = '^1.86.0'
 export const OXLINT_TSGOLINT_VERSION = '^7.0.2003'
 
 const LINT_SCRIPT = 'oxlint --type-aware'
+const BUN_LINT_SCRIPT = 'bun lint --type-aware'
 
 export const EnableOxlintInput = z.object({
   dryRun: z.boolean().optional(),
@@ -111,7 +115,8 @@ export const newOxlintConfig = (
     ...(strict ? strictOverrides() : []),
   ]
   return {
-    $schema: './node_modules/oxlint/configuration_schema.json',
+    $schema:
+      'https://raw.githubusercontent.com/oxc-project/oxc/main/npm/oxlint/configuration_schema.json',
     plugins: strict
       ? [...new Set([...DEFAULT_PLUGINS, ...OXLINT_STRICT_PLUGINS])]
       : [...DEFAULT_PLUGINS],
@@ -403,20 +408,22 @@ export const lineDiff = (before: string, after: string): string => {
 
 /**
  * The script to write for `scripts.lint`, or undefined to leave it. A missing
- * one becomes `oxlint --type-aware`; an oxlint one without `--type-aware` gets
- * the flag, but only when the config does not already set `typeAware`.
+ * one becomes `oxlint --type-aware`, or `bun lint --type-aware` on Bun; one that
+ * lints without `--type-aware` gets the flag, but only when the config does not
+ * already set `typeAware`.
  */
 export const fixLintScript = (
   current: unknown,
-  configSetsTypeAware: boolean
+  configSetsTypeAware: boolean,
+  bun = false
 ): string | undefined => {
-  if (current === undefined) return LINT_SCRIPT
+  if (current === undefined) return bun ? BUN_LINT_SCRIPT : LINT_SCRIPT
   if (typeof current !== 'string') return undefined
   if (configSetsTypeAware) return undefined
-  if (!/\boxlint\b/.test(current) || current.includes('--type-aware')) {
+  if (!LINT_COMMAND.test(current) || current.includes('--type-aware')) {
     return undefined
   }
-  return current.replace(/\boxlint\b/, 'oxlint --type-aware')
+  return current.replace(LINT_COMMAND, (command) => `${command} --type-aware`)
 }
 
 export const installArgs = (
@@ -444,11 +451,14 @@ export const runEnableOxlint = async (
     strict: strictFlag = false,
     install = defaultInstall,
     exec,
+    linter = bunLinter(),
   }: {
     dryRun?: boolean
     strict?: boolean
     install?: InstallFn
     exec?: OxlintExec
+    /** `bun lint`, or null to use the app's own oxlint. */
+    linter?: Linter | null
   } = {}
 ): Promise<EnableOxlintOutput> => {
   const out: EnableOxlintOutput = {
@@ -481,7 +491,9 @@ export const runEnableOxlint = async (
   const notInstalled = !located.bin || !located.tsgolintInstalled
   let installNames: string[] = []
   let doInstall = false
-  if (missing.length > 0) {
+  if (linter) {
+    out.actions.push('dependencies: none needed, the linter is built into Bun')
+  } else if (missing.length > 0) {
     installNames = missing.map(
       (n) => `${n}@${n === 'oxlint' ? OXLINT_VERSION : OXLINT_TSGOLINT_VERSION}`
     )
@@ -561,17 +573,17 @@ export const runEnableOxlint = async (
   let pkgAfter: string | undefined
   if (pkgText) {
     const pkg = JSON.parse(pkgText) as PackageJson
-    const next = fixLintScript(pkg.scripts?.lint, configSetsTypeAware)
+    const next = fixLintScript(pkg.scripts?.lint, configSetsTypeAware, !!linter)
     if (next !== undefined) {
       pkg.scripts = { ...pkg.scripts, lint: next }
       pkgAfter = JSON.stringify(pkg, null, 2) + '\n'
       out.actions.push(`script: ${rel(pkgPath)} lint = "${next}"`)
     } else if (
       typeof pkg.scripts?.lint === 'string' &&
-      !/\boxlint\b/.test(pkg.scripts.lint)
+      !LINT_COMMAND.test(pkg.scripts.lint)
     ) {
       out.manual.push(
-        `scripts.lint is "${pkg.scripts.lint}", not oxlint: left unchanged; run \`oxlint --type-aware\` alongside it`
+        `scripts.lint is "${pkg.scripts.lint}", not the linter: left unchanged; run \`${linter ? BUN_LINT_SCRIPT : LINT_SCRIPT}\` alongside it`
       )
     }
   }
@@ -614,13 +626,13 @@ export const runEnableOxlint = async (
   }
 
   // 4. re-check
-  const findings = await runOxlintSetupChecks(root, exec)
+  const findings = await runOxlintSetupChecks(root, exec, false, linter)
   out.remaining = findings
     .filter((f) => f.severity !== 'info')
     .map((f) => `${f.id}: ${f.message}`)
   if (out.remaining.length > 0) out.ok = false
   if (!findings.some((f) => f.id === 'oxlint-not-installed')) {
-    const run = await runOxlintRun(root, exec)
+    const run = await runOxlintRun(root, exec, linter)
     out.lintFindings = run.filter(
       (f) => f.id.startsWith('oxlint-') && f.severity !== 'info'
     ).length

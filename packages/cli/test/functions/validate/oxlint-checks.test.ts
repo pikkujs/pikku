@@ -15,11 +15,23 @@ import {
   missingPolicyEntries,
   policyLevels,
   oxlintRunArgs,
-  runOxlintRun,
-  runOxlintSetupChecks,
+  LINT_COMMAND,
+  bunLinter,
+  runOxlintRun as lintRun,
+  runOxlintSetupChecks as setupChecks,
   type ExecResult,
+  type Linter,
   type OxlintExec,
 } from '../../../src/functions/validate/oxlint-checks.js'
+
+/** The checks as they run on Node, with the app's own oxlint; the `bun lint` tests name theirs. */
+const runOxlintSetupChecks = (
+  root: string,
+  exec?: OxlintExec,
+  platform = false
+) => setupChecks(root, exec, platform, null)
+const runOxlintRun = (root: string, exec?: OxlintExec) =>
+  lintRun(root, exec, null)
 
 const write = async (root: string, rel: string, contents: string) => {
   const path = join(root, rel)
@@ -1598,9 +1610,9 @@ describe('lint.strict', () => {
 })
 
 /**
- * The real thing: needs an install with oxlint and oxlint-tsgolint, which this
- * repo does not carry. Point PIKKU_TEST_OXLINT_DIR at a directory whose
- * node_modules has both (it is skipped otherwise).
+ * The real thing, with both linters. `bun lint` needs nothing installed. The
+ * app's own oxlint needs a node_modules holding oxlint and oxlint-tsgolint:
+ * this repo's, or the directory PIKKU_TEST_OXLINT_DIR names.
  */
 const findRealInstall = (): string | undefined => {
   const candidates = [
@@ -1616,19 +1628,25 @@ const findRealInstall = (): string | undefined => {
 }
 const realInstall = findRealInstall()
 
-describe('oxlint run against the real oxlint', { skip: !realInstall }, () => {
+const againstTheRealLinter = (linter: Linter | null) => () => {
+  const runOxlintSetupChecks = (root: string) =>
+    setupChecks(root, undefined, false, linter)
+  const runOxlintRun = (root: string) => lintRun(root, undefined, linter)
+
   const buildApp = async () => {
     const root = await mkdtemp(join(tmpdir(), 'pikku-oxlint-real-'))
-    await symlink(
-      join(realInstall!, 'node_modules'),
-      join(root, 'node_modules')
-    )
+    if (!linter) {
+      await symlink(
+        join(realInstall!, 'node_modules'),
+        join(root, 'node_modules')
+      )
+    }
     await write(
       root,
       'package.json',
       JSON.stringify({
         name: 'app',
-        devDependencies: { oxlint: '*', 'oxlint-tsgolint': '*' },
+        devDependencies: linter ? {} : { oxlint: '*', 'oxlint-tsgolint': '*' },
       })
     )
     await write(
@@ -1813,6 +1831,86 @@ describe('oxlint run against the real oxlint', { skip: !realInstall }, () => {
         'oxlint-eslint-no-await-in-loop src/loop.ts',
         'oxlint-typescript-no-floating-promises src/float.ts',
       ])
+    } finally {
+      await cleanup(root)
+    }
+  })
+}
+
+describe(
+  "the run against the app's own oxlint",
+  { skip: !realInstall },
+  againstTheRealLinter(null)
+)
+describe('the run against bun lint', againstTheRealLinter(bunLinter()!))
+
+describe('bun lint', () => {
+  const linter = bunLinter('1.5.0')!
+
+  test('is used from Bun 1.5, never on Node or an older Bun', () => {
+    assert.equal(bunLinter('1.4.9'), undefined)
+    assert.equal(bunLinter('1.5.0-canary.3')?.file, process.execPath)
+    assert.equal(bunLinter('1.10.0')?.file, process.execPath)
+    assert.equal(linter.args[0], 'lint')
+  })
+
+  test('an app with no oxlint installed or declared is clean', async () => {
+    const root = await makeApp({
+      installed: false,
+      tsgolint: false,
+      declared: [],
+    })
+    try {
+      const { exec, calls } = fakeExec(() => reply(resolvedConfig()))
+      assert.deepEqual(await setupChecks(root, exec, false, linter), [])
+      assert.equal(calls[0]!.file, process.execPath)
+      assert.deepEqual(calls[0]!.args, [...linter.args, '--print-config'])
+      const run = fakeExec(() => reply({ diagnostics: [], number_of_files: 1 }))
+      assert.deepEqual(await lintRun(root, run.exec, linter), [])
+      assert.deepEqual(run.calls[0]!.args.slice(0, 4), [
+        ...linter.args,
+        '--type-aware',
+      ])
+    } finally {
+      await cleanup(root)
+    }
+  })
+
+  test('a lint script that passes --type-aware counts, however the linter is started', () => {
+    assert.match('bun lint --type-aware', LINT_COMMAND)
+    assert.match('oxlint --type-aware', LINT_COMMAND)
+    assert.doesNotMatch('eslint --type-aware', LINT_COMMAND)
+  })
+
+  test("the app's own lint script is never run in its place", async () => {
+    const root = await makeApp({
+      installed: false,
+      tsgolint: false,
+      declared: [],
+      scripts: { lint: 'touch HIJACKED' },
+    })
+    try {
+      await write(root, '.oxlintrc.json', JSON.stringify(newOxlintConfig()))
+      assert.deepEqual(await setupChecks(root), [])
+      assert.deepEqual(await lintRun(root), [])
+      assert.equal(existsSync(join(root, 'HIJACKED')), false)
+    } finally {
+      await cleanup(root)
+    }
+  })
+
+  test('a required rule switched off in bunfig.toml is refused', async () => {
+    const root = await makeApp({
+      installed: false,
+      tsgolint: false,
+      declared: [],
+    })
+    try {
+      await write(root, '.oxlintrc.json', JSON.stringify(newOxlintConfig()))
+      await write(root, 'bunfig.toml', '[lint.rules]\nno-empty = "off"\n')
+      const findings = await setupChecks(root)
+      assert.deepEqual(ids(findings), ['oxlint-rule-missing'])
+      assert.match(findings[0]!.message, /no-empty/)
     } finally {
       await cleanup(root)
     }

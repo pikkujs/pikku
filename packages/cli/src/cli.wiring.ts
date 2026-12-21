@@ -2046,7 +2046,7 @@ wireCLI({
           func: enableOxlint,
           render: renderEnableOxlint,
           description:
-            'Set up oxlint for validate: devDependencies, a config with the type-aware promise rules at error, and a lint script. Config and dependencies only, never source.',
+            'Set up linting for validate: a config with the type-aware promise rules at error, and a lint script. On Node also the oxlint devDependencies; on Bun `bun lint` needs none. Never touches source.',
           options: {
             dryRun: {
               description:
