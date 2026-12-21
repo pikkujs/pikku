@@ -17,6 +17,7 @@ import type {
   IncidentScope,
   IncidentService,
   IncidentSeverity,
+  IncidentThresholdRevision,
   Issue,
   IssueService,
   RecoveryCondition,
@@ -24,6 +25,7 @@ import type {
 } from './contracts.js'
 import {
   defineIncidentPolicy,
+  compileThresholds,
   duration,
   evaluateWindows,
   recovered,
@@ -44,6 +46,7 @@ export interface IncidentSettings {
   type?: string
   policyVersion: string
   policies: IncidentPolicies
+  thresholdRevisions?: readonly IncidentThresholdRevision[]
   defaultRecovery?: RecoveryCondition
   now?: () => number
   sinks?: IncidentSinks
@@ -93,6 +96,7 @@ export class IncidentManager {
   private readonly key: string
   private readonly now: () => number
   private readonly settings: IncidentSettings
+  private readonly thresholds?: ReturnType<typeof compileThresholds>
   readonly issues: IssueService
   readonly incidents: IncidentService
 
@@ -128,6 +132,11 @@ export class IncidentManager {
     }
     for (const p of Object.values(this.settings.policies))
       defineIncidentPolicy(p)
+    if (settings.thresholdRevisions?.length)
+      this.thresholds = compileThresholds(
+        this.settings.policies,
+        settings.thresholdRevisions
+      )
     this.issues = {
       list: async (query) => page((await this.snapshot()).issues, query),
       get: async (id) =>
@@ -276,7 +285,8 @@ export class IncidentManager {
       at,
       complete,
       this.settings.baselineMs,
-      read && Math.max(read.since, state.closedThrough + 1)
+      read && Math.max(read.since, state.closedThrough + 1),
+      this.thresholds
     )
     const { decision } = result
     state.decision = decision

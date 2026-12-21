@@ -98,3 +98,50 @@ test('sustained counts require closed windows even when both sampled counts exce
     'incident'
   )
 })
+
+test('covered rules use eligible evidence before the exclusive boundary to select the revision', async () => {
+  const { compileThresholds, evaluateWindows } =
+    await import('../../src/incidents/policy.js')
+  const policies = {
+    slow: policy({ p95: '2s', within: '1m', minRequests: 1 }),
+    error: policy({ errorRate: 0.9, within: '1m', minRequests: 2 }),
+  }
+  const thresholds = compileThresholds(policies, [
+    {
+      policy: 'slow',
+      rule: 'fault',
+      metric: 'p95Ms',
+      threshold: 1000,
+      version: 'speed',
+      effectiveAt: 90000,
+    },
+    {
+      policy: 'error',
+      rule: 'fault',
+      metric: 'errorRate',
+      threshold: 0.3,
+      version: 'ratio',
+      effectiveAt: 90000,
+    },
+  ])
+  const samples: OutcomeSample[] = [
+    { at: 70000, outcome: 'success', durationMs: 1200 },
+    { at: 80000, outcome: 'fault' },
+    { at: 90000, outcome: 'fault' },
+    { at: 95000, outcome: 'success', durationMs: 1100 },
+  ]
+  const matches = (until: number, since = 0) =>
+    evaluateWindows(
+      policies,
+      samples,
+      until,
+      true,
+      undefined,
+      since,
+      thresholds
+    ).decision.matches.map((m) => m.thresholdVersion)
+  assert.deepEqual(matches(90000), [])
+  assert.deepEqual(matches(95000), ['ratio'])
+  assert.deepEqual(matches(95001), ['ratio', 'speed'])
+  assert.deepEqual(matches(95001, 40000), [])
+})

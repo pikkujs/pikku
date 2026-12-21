@@ -3,6 +3,9 @@ import type {
   IncidentPolicy,
   IncidentPolicies,
   IncidentDecision,
+  IncidentThreshold,
+  IncidentThresholdRevision,
+  IncidentCondition,
   OutcomeSample,
   RecoveryCondition,
 } from './contracts.js'
@@ -94,6 +97,92 @@ export function defineIncidentPolicy<const P extends IncidentPolicy>(
   return policy
 }
 
+export function applyIncidentThreshold(
+  policies: IncidentPolicies,
+  change: IncidentThreshold
+): IncidentPolicies {
+  const { policy, rule, metric, threshold } = change
+  const definition = Object.hasOwn(policies, policy)
+    ? policies[policy]
+    : undefined
+  const current = definition?.rules.find((r) => r.id === rule)
+  if (!current || !definition) throw new Error('Unknown policy or rule')
+  const when = { ...current.when }
+  if (metric === 'errors' && 'errors' in when) when.errors = threshold
+  else if (metric === 'errorRate' && 'errorRate' in when)
+    when.errorRate = threshold
+  else if (
+    metric === 'p95Ms' &&
+    'p95' in when &&
+    Number.isSafeInteger(threshold) &&
+    threshold % 1000 === 0
+  )
+    when.p95 = `${threshold / 1000}s`
+  else throw new Error('Threshold does not match the rule metric or precision')
+  const updated = defineIncidentPolicy({
+    ...definition,
+    rules: definition.rules.map((r) => (r.id === rule ? { ...r, when } : r)),
+  })
+  return { ...policies, [policy]: updated }
+}
+
+type Amendment = {
+  version: string
+  effectiveAt: number
+  when: IncidentCondition
+}
+export function compileThresholds(
+  policies: IncidentPolicies,
+  revisions: readonly IncidentThresholdRevision[]
+) {
+  const byRule = new Map<string, Amendment[]>()
+  const versions = new Set<string>()
+  for (const entry of revisions) {
+    const { policy, rule, version, effectiveAt } = entry
+    const key = JSON.stringify([policy, rule])
+    const amendments = byRule.get(key) ?? []
+    if (
+      typeof version !== 'string' ||
+      !version.trim() ||
+      version.length > 512 ||
+      versions.has(version) ||
+      !Number.isSafeInteger(effectiveAt) ||
+      effectiveAt < 0 ||
+      effectiveAt <= (amendments[0]?.effectiveAt ?? -1)
+    )
+      throw new Error('Invalid threshold revision')
+    const updated = applyIncidentThreshold(policies, entry)
+    const when = updated[policy].rules.find((r) => r.id === rule)!.when
+    amendments.unshift({ version, effectiveAt, when })
+    byRule.set(key, amendments)
+    versions.add(version)
+  }
+  return byRule
+}
+
+function applicableThreshold(
+  amendments: Amendment[],
+  samples: readonly OutcomeSample[],
+  end: number,
+  width: number,
+  exclusive: boolean
+) {
+  let latest = -1
+  const { when } = amendments[0]
+  for (const sample of samples) {
+    if ('errors' in when && sample.outcome !== 'fault') continue
+    if ('p95' in when && sample.outcome !== 'success') continue
+    if (
+      exclusive
+        ? sample.at >= end || sample.at < end - width
+        : sample.at > end || sample.at <= end - width
+    )
+      continue
+    latest = Math.max(latest, sample.at)
+  }
+  return amendments.find((entry) => entry.effectiveAt <= latest)
+}
+
 function facts(
   samples: readonly OutcomeSample[],
   end: number,
@@ -139,7 +228,8 @@ export function evaluateWindows(
   asOf: number,
   complete: boolean,
   baselineMs?: number,
-  verifiedSince?: number
+  verifiedSince?: number,
+  thresholds?: ReturnType<typeof compileThresholds>
 ) {
   let incomplete = false
   const decision: IncidentDecision = { action: 'monitor', matches: [] }
@@ -149,12 +239,22 @@ export function evaluateWindows(
     for (const rule of [...definition.rules].sort((a, b) =>
       a.id < b.id ? -1 : a.id > b.id ? 1 : 0
     )) {
-      const w = rule.when
-      const width = duration(w.within)
-      const n = w.consecutive ?? 1
+      const width = duration(rule.when.within)
+      const n = rule.when.consecutive ?? 1
       const aligned = n > 1
       const end = aligned ? Math.floor(asOf / width) * width : asOf
       if (aligned && !complete) continue
+      const amendments = thresholds?.get(JSON.stringify([policy, rule.id]))
+      const applied =
+        amendments &&
+        applicableThreshold(
+          amendments,
+          samples,
+          end,
+          width,
+          aligned || verifiedSince !== undefined
+        )
+      const w = applied?.when ?? rule.when
       if (
         verifiedSince !== undefined &&
         (aligned || !('errors' in w)) &&
@@ -191,7 +291,12 @@ export function evaluateWindows(
         })
       )
         continue
-      decision.matches.push({ policy, rule: rule.id, ...windows[0] })
+      decision.matches.push({
+        policy,
+        rule: rule.id,
+        ...(applied && { thresholdVersion: applied.version }),
+        ...windows[0],
+      })
       if (rule.action === 'incident') {
         decision.action = 'incident'
         if (

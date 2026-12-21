@@ -29,6 +29,16 @@ export interface IncidentPolicy {
   readonly recovery?: RecoveryCondition
 }
 export type IncidentPolicies = Readonly<Record<string, IncidentPolicy>>
+export interface IncidentThreshold {
+  policy: string
+  rule: string
+  metric: 'errors' | 'errorRate' | 'p95Ms'
+  threshold: number
+}
+export interface IncidentThresholdRevision extends IncidentThreshold {
+  version: string
+  effectiveAt: number
+}
 export interface OutcomeSample {
   at: number
   outcome: 'success' | 'fault'
@@ -46,6 +56,7 @@ export interface IncidentDecision {
   matches: {
     policy: string
     rule: string
+    thresholdVersion?: string
     faults: number
     requests: number
     windowMs: number

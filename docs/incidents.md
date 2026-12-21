@@ -36,6 +36,25 @@ export const checkout = pikkuFunc({
 
 Use literal exported constants. The inspector records the export name as the policy ID in the function metadata. The name and description are human-readable. Regenerate with `pikku all` after changing policies. Confirm that the expected entries are present in `function/pikku-functions-meta.gen.json`. A host must ingest telemetry and supply that function’s policy map to a manager.
 
+## Change a threshold
+
+Use `applyIncidentThreshold(policies, change)` to build a candidate for an isolated replay. It validates one existing rule and preserves its action, severity, window and recovery conditions. Thresholds use whole counts for `errors`, ratios at basis-point precision for `errorRate`, and milliseconds in whole seconds for `p95Ms`.
+
+Persist authorized revisions in the host. Pass the original policies and their ordered `thresholdRevisions` to each manager, including after a restart. Each revision has a unique version and a strictly increasing effective time per rule. Keep changes scoped to the same deployment, subject and authorized partition.
+
+```ts
+const thresholdRevisions = [{
+  policy: 'rapidFailures',
+  rule: 'burst',
+  metric: 'errors',
+  threshold: 8,
+  version: 'review-2',
+  effectiveAt: 1800000000000,
+}] as const
+```
+
+A rule selects the revision in effect at its most recent eligible outcome in the final window. For counts this requires a fault, for p95 a success, and for error rates either outcome. Earlier samples in the window still count. A timer or replay of old data alone cannot activate a new threshold. Each revised match carries `thresholdVersion` alongside the episode's original policy version. The host enforces authorization, revision checks, audit retention and limits on changes.
+
 ## Bind the runtime
 
 The incident scaffold uses `incidentHost`. With a configured database, run `pikku all` and `pikku db generate`. Review the runtime migration and apply it with `pikku db migrate`. The Kysely declaration supplies `pikku_incident_group` and marks its snapshot as personal data. Leave it out of the application's table declarations. If using the SQL store directly without the host, apply `incidentsSchema` explicitly.
