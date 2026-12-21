@@ -131,6 +131,7 @@ const normalize = (cause: string) =>
 
 /** @example snippet: incidentManager */
 export class IncidentManager {
+  private readonly causes = new WeakMap<IncidentState, string>()
   private readonly key: string
   private readonly now: () => number
   private readonly settings: IncidentSettings
@@ -214,6 +215,7 @@ export class IncidentManager {
     for (let attempt = 0; attempt < 32; attempt++) {
       const prior = await this.store.read(this.key)
       const state = prior?.state ?? emptyState()
+      this.causes.set(state, id())
       const result = mutate(state)
       if (await this.store.compareAndSet(this.key, prior?.revision ?? 0, state))
         return structuredClone(result)
@@ -231,7 +233,17 @@ export class IncidentManager {
     record: Issue | Incident,
     cmd?: IncidentCommand
   ) {
+    state.scopeRef ??= id()
     const value: IncidentEvent = {
+      schemaVersion: 1,
+      scopeRef: state.scopeRef,
+      aggregateId: record.id,
+      episode: 'episode' in record ? record.episode : null,
+      policyVersion:
+        'policyVersion' in record
+          ? record.policyVersion
+          : this.settings.policyVersion,
+      causationId: this.causes.get(state)!,
       id: id(),
       event,
       type:
@@ -903,6 +915,7 @@ export class IncidentManager {
       const result = run(state)
       state.commands.push({
         id: cmd.commandId,
+        causationId: this.causes.get(state),
         payload,
         result: structuredClone(result),
       })

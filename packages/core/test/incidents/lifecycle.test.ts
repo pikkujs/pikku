@@ -595,3 +595,46 @@ test('reviewed replay cannot page or acknowledge a superseded severity', async (
     ['ambiguous', 'replayed', 'obsolete', 'obsolete', 'delivered']
   )
 })
+
+test('lifecycle events preserve opaque scope and causation across delivery, commands and restart', async () => {
+  const store = new MemoryIncidentStore()
+  const sinks = new IncidentSinks()
+  sinks.add(
+    { id: 'events', write: async () => {} },
+    { 'runtime.degraded': ['incident.declared'] }
+  )
+  const boot = (tenantId = 'private-tenant') =>
+    new IncidentManager(store, {
+      ...settings,
+      sinks,
+      scope: { ...scope, tenantId },
+    })
+  await Promise.all([boot().reportBatch(burst), boot().reportBatch(burst)])
+  const [issue, event] = await boot().history()
+  assert.equal(event.schemaVersion, 1)
+  assert.equal(event.aggregateId, event.incidentId)
+  assert.equal(issue.aggregateId, issue.issueId)
+  assert.equal(issue.episode, null)
+  assert.equal(event.episode, 1)
+  assert.equal(event.policyVersion, 'v1')
+  assert.match(event.scopeRef, /^[a-f0-9-]{36}$/)
+  assert.equal(event.scopeRef, issue.scopeRef)
+  assert.match(event.causationId, /^[a-f0-9-]{36}$/)
+  assert.equal(event.causationId, issue.causationId)
+  assert.deepEqual((await boot().deliveries())[0].event, event)
+  const command = {
+    commandId: 'private-command',
+    expectedVersion: event.version,
+    principalId: 'human',
+    reason: 'saw it',
+  }
+  await boot().incidents.acknowledge(event.aggregateId, command)
+  await boot().incidents.acknowledge(event.aggregateId, command)
+  const history = await boot().history()
+  assert.equal(history.length, 3)
+  assert.equal(history[2].scopeRef, event.scopeRef)
+  assert.notEqual(history[2].causationId, event.causationId)
+  assert.doesNotMatch(JSON.stringify(history), /private-(command|tenant)/)
+  await boot('other').reportBatch(burst)
+  assert.notEqual((await boot('other').history())[1].scopeRef, event.scopeRef)
+})

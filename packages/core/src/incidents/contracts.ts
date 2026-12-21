@@ -115,6 +115,12 @@ export type IncidentEventType =
   | 'incident.resolved'
   | 'fix.requested'
 export interface IncidentEvent {
+  schemaVersion: 1
+  scopeRef: string
+  aggregateId: string
+  episode: number | null
+  policyVersion: string
+  causationId: string
   id: string
   event: IncidentEventType
   type: string
