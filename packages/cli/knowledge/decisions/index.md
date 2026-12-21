@@ -10,6 +10,7 @@ A rule that was chosen, and what it rules out.
 
 <!-- pikku:knowledge-index -->
 
+- [The AI scaffold selects one accounting host](the-ai-scaffold-selects-one-accounting-host.md) — Embedded AI binds the host database. A remote consumer imports the server contract and delegates accounting.
 - [Validate states the oldest better-auth Pikku supports](validate-states-the-oldest-better-auth-pikku-supports.md) — pikku validate errors on a better-auth below the floor in any scanned manifest; the repo holds no root resolution for it
 - [A package is found by its role marker in the workspace, not by a key in the root config](a-package-is-found-by-its-role-marker-in-the-workspace.md) — The root pikku.config.json holds every setting; a workspace package's config is only a marker (main true, or addon with a namespace), the CLI discovers packages from the root package.json workspaces, two mains or a marker-less package config is an error, and base and addons are refused
 - [Declared default and onUpdate SQL is run on the shadow database, and MySQL says it was not](declared-sql-is-run-on-the-shadow-database.md) — materializeDeclaration runs each default sql and onUpdate on a probe table on the PGlite or scratch SQLite shadow database; a failure refuses the declaration, and on MySQL, which has no embedded engine, only the keys are checked and a note says the SQL was not executed

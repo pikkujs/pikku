@@ -35,6 +35,18 @@ Use `runner.withMetering(meter)` on a trusted host. A meter implements
 principal and selected credential for this request. A metered runner can
 still use `withApiKey` in either order. Keep the shared runner unscoped.
 
+For native accounting install `@pikku/addon-ai`, run `pikku enable ai`
+and `pikku all`, then generate and apply the host migration. Return
+`...createAIServices(db, installation)` in the singleton factory. Authenticate
+each request and use `runner.withMetering(languageModelMeter(account))`.
+Keep the existing `models` aliases. Enable a route only after checking its
+resolved model, provider identity, capability and active price.
+
+`scaffold.ai` is private by default. Opt into `http`, `rpc`, `mcp` or `cli`
+reads as required. A remote consumer uses `{ remote: true }` and the
+`PIKKU_AI_URL` variable and `PIKKU_AI_TOKEN` secret. Use the existing
+remote client for a managed route and let that host account for it once.
+
 `authorize(request)` checks the resolved model, provider, upstream model,
 streaming, tools and structured output. Throw to prevent dispatch. The
 returned attempt may set `maxOutputTokens` and an asynchronous

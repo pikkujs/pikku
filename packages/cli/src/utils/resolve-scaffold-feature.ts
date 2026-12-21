@@ -27,6 +27,15 @@ export const SCAFFOLD_FEATURE_OPTIONS: Record<
 > = {
   incidents: { expose: 'boolean', mcp: 'boolean', mcpCommands: 'boolean' },
   messaging: { mcp: 'boolean' },
+  ai: {
+    accounting: 'boolean',
+    budgets: 'boolean',
+    remote: 'boolean',
+    rpc: 'boolean',
+    http: 'boolean',
+    cli: 'boolean',
+    mcp: 'boolean',
+  },
   analytics: { originLock: 'boolean' },
   cors: { port: 'number' },
 }
@@ -102,6 +111,32 @@ export const resolveScaffoldFeature = (
   for (const key of Object.keys(SCAFFOLD_FEATURE_OPTIONS[feature] ?? {})) {
     const received = (value as Record<string, unknown>)[key]
     if (received !== undefined) options[key] = received as boolean | number
+  }
+
+  if (feature === 'ai') {
+    if (options.remote) {
+      if (options.accounting || options.budgets)
+        throw new PikkuCLIConfigError(
+          'scaffold.ai.remote delegates accounting and budgets to the remote host. Remove local accounting and budgets.'
+        )
+      if (options.http || options.rpc || options.mcp || options.cli)
+        throw new PikkuCLIConfigError(
+          'scaffold.ai.remote uses a server credential. Bind public transports at the serving host.'
+        )
+    } else if (options.accounting === false) {
+      throw new PikkuCLIConfigError(
+        options.budgets
+          ? 'scaffold.ai.budgets requires accounting.'
+          : 'Embedded scaffold.ai requires accounting. Set scaffold.ai to false to disable the gateway.'
+      )
+    }
+    if (
+      value.path !== undefined &&
+      (typeof value.path !== 'string' || !value.path.trim().endsWith('.ts'))
+    )
+      throw new PikkuCLIConfigError(
+        'scaffold.ai.path must name a TypeScript file.'
+      )
   }
 
   return {

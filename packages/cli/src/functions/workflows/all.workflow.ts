@@ -13,6 +13,9 @@ export const allWorkflow = pikkuWorkflowFunc<void, void>({
       await workflow.do('Packages', 'pikkuAllPackages', null)
     }
 
+    // Resolve local versus remote ownership before SDK sync and schema discovery.
+    await workflow.do('AI scaffold', 'pikkuAIScaffold', null)
+
     // Before the first inspection: codegen imports the remote addons' types
     // from their SDKs, and the inspector refuses an SDK that does not match
     // pikku-addons.lock. A sync that cannot reach the registry is reported and

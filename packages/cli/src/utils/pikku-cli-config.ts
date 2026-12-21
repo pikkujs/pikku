@@ -970,6 +970,7 @@ const _getPikkuCLIConfig = async (
       incidents: 'incidentsFile',
       messaging: 'messagingFile',
       agent: 'publicAgentFile',
+      ai: 'aiFile',
       admin: 'adminFunctionsFile',
       scenarios: 'scenariosFunctionsFile',
       virtualUser: 'virtualUserFunctionsFile',
@@ -1151,6 +1152,9 @@ const _getPikkuCLIConfig = async (
         'agent',
         'agent.schemas.gen.ts'
       )
+    }
+    if (result.scaffold?.ai && !result.aiFile) {
+      result.aiFile = join(resolvedScaffoldDir, 'ai', 'ai.gen.ts')
     }
     if (result.scaffold?.admin && !result.adminFunctionsFile) {
       result.adminFunctionsFile = join(

@@ -1,5 +1,6 @@
 import type { CLILogger } from '../services/cli-logger.service.js'
-import { writeFileInDir } from './file-writer.js'
+import { relative, isAbsolute } from 'node:path'
+import { writeFileInDir, removeFileInDir } from './file-writer.js'
 import { getFileImportRelativePath } from './file-import-path.js'
 import { stripVerboseFields, hasVerboseFields } from './strip-verbose-meta.js'
 
@@ -31,6 +32,27 @@ const verboseSiblingOf = (metaJsonFile: string) =>
   metaJsonFile.endsWith('.gen.json')
     ? metaJsonFile.replace(/\.gen\.json$/, '-verbose.gen.json')
     : metaJsonFile.replace(/(\.\w+)$/, '-verbose$1')
+
+/**
+ * When the last endpoint disappears the generator no longer writes these files.
+ * An old side-effect import can keep mounting a removed scaffold or fail type checking.
+ * Only clean generated artifacts inside the current output tree.
+ */
+export async function removeEmptyWiring(
+  logger: CLILogger,
+  outDir: string,
+  metaJson: string,
+  ...paths: Array<string | undefined>
+) {
+  if (!outDir || !metaJson) return
+  const stale = [...paths, metaJson, verboseSiblingOf(metaJson)]
+  for (const file of stale) {
+    if (!file || !/[.]gen[.](?:d[.]ts|ts|json)$/.test(file)) continue
+    const path = relative(outDir, file)
+    if (!path.startsWith('..') && !isAbsolute(path))
+      await removeFileInDir(logger, file)
+  }
+}
 
 /**
  * Writes a wiring's metadata sidecar: the minimal JSON every runtime reads,

@@ -4,7 +4,7 @@ import { relative, dirname, join, posix, resolve } from 'path'
 const toPosix = (nativePath: string): string => nativePath.replace(/\\/g, '/')
 
 /**
- * A type declared in a built package's `.d.ts` is imported through the
+ * Prefer an explicit declaration export. Otherwise import through the
  * `exports` entry whose index sits in the same directory: `@pikku/core/trigger`
  * for `dist/wirings/trigger/webhook-source.types.d.ts`. A path into `dist/` is
  * not exported, so a consumer cannot resolve it.
@@ -22,22 +22,24 @@ const exportedSubpath = (to: string): string | undefined => {
     const subpaths = Object.keys(exports).some((key) => key.startsWith('.'))
       ? exports
       : { '.': exports }
+    let indexExport: string | undefined
     for (const [subpath, entry] of Object.entries<any>(subpaths)) {
       if (subpath !== '.' && !subpath.startsWith('./')) continue
       const target =
         typeof entry === 'string'
           ? entry
           : (entry?.types ?? entry?.import ?? entry?.default)
+      if (typeof target !== 'string' || subpath.includes('*')) continue
+      const specifier = name + subpath.slice(1)
+      if (resolve(dir, target) === file) return specifier
       if (
-        typeof target === 'string' &&
-        !subpath.includes('*') &&
         /\/index\.(d\.ts|js)$/.test(target) &&
         posix.dirname(posix.normalize(target)) === fileDir
       ) {
-        return `${name}${subpath.slice(1)}`
+        indexExport ??= specifier
       }
     }
-    return undefined
+    return indexExport
   }
   return undefined
 }

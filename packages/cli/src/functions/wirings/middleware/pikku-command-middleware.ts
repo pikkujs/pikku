@@ -1,4 +1,5 @@
 import { pikkuSessionlessFunc } from '#pikku/function'
+import { removeEmptyWiring } from '../../../utils/write-wiring-meta.js'
 import { writeFileInDir } from '../../../utils/file-writer.js'
 import { logCommandInfoAndTime } from '../../../middleware/log-command-info-and-time.js'
 import { serializeMiddlewareImports } from './serialize-middleware-imports.js'
@@ -60,6 +61,13 @@ export const pikkuMiddleware = pikkuSessionlessFunc<void, boolean | undefined>({
       )
 
       filesGenerated = true
+    } else {
+      await removeEmptyWiring(
+        logger,
+        config.outDir,
+        config.middlewareGroupsMetaJsonFile,
+        middlewareFile
+      )
     }
 
     return filesGenerated

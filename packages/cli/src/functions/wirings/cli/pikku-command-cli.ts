@@ -3,7 +3,10 @@ import { serializeFileImports } from '../../../utils/file-imports-serializer.js'
 import { writeFileInDir } from '../../../utils/file-writer.js'
 import { logCommandInfoAndTime } from '../../../middleware/log-command-info-and-time.js'
 import { getFileImportRelativePath } from '../../../utils/file-import-path.js'
-import { writeWiringMeta } from '../../../utils/write-wiring-meta.js'
+import {
+  removeEmptyWiring,
+  writeWiringMeta,
+} from '../../../utils/write-wiring-meta.js'
 import { withCLIEntrypoints } from './cli-entrypoints.js'
 
 export const pikkuCLI = pikkuSessionlessFunc<void, boolean | undefined>({
@@ -25,6 +28,15 @@ export const pikkuCLI = pikkuSessionlessFunc<void, boolean | undefined>({
       (cli.files.size === 0 || Object.keys(cli.meta).length === 0) &&
       !hasCLIContracts
     ) {
+      await removeEmptyWiring(
+        logger,
+        config.outDir,
+        config.cliWiringMetaJsonFile,
+        cliWiringsFile,
+        cliWiringMetaFile,
+        cliContractsMetaJsonFile,
+        cliContractsMetaFile
+      )
       return undefined
     }
 

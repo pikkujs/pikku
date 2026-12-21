@@ -9,6 +9,7 @@
   "scripts": {
     "tsc": "tsc --noEmit",
     "test": "node ../../packages/cli/dist/bin/pikku.js && tsc --noEmit && bun test ./test-agent.ts",
+    "test:scaffold": "node test-scaffold.mjs",
     "test:addon": "node test-addon.mjs"
   },
   "dependencies": {

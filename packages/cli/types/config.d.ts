@@ -40,6 +40,23 @@ export type PikkuAnalyticsScaffoldOptions = {
   originLock?: boolean
 }
 
+export type PikkuAIScaffoldOptions = {
+  /** Use the remote RPC contract with a server credential. No local ledger. */
+  remote?: boolean
+  /** Required in embedded mode. The remote host is responsible in remote mode. */
+  accounting?: boolean
+  /** Offer the budget read alongside the other selected bindings. Enforcement always applies. */
+  budgets?: boolean
+  /** Expose the selected read functions through the public RPC router. */
+  rpc?: boolean
+  /** Generate authenticated HTTP reads. */
+  http?: boolean
+  /** Bind read commands for a CLI host. */
+  cli?: boolean
+  /** Offer only the selected read tools. */
+  mcp?: boolean
+}
+
 export type PikkuCorsScaffoldOptions = {
   /**
    * The dev server port used for the localhost fallbacks when `CORS_ORIGINS`
@@ -151,6 +168,7 @@ export interface PikkuCLICoreOutputFiles {
   // scaffold.pikkuDir when scaffold.admin is enabled).
   // Optional: left undefined when scaffold.admin is not enabled, so consumers must guard.
   adminFunctionsFile?: string
+  aiFile?: string
   scenariosFunctionsFile: string
   scenariosSchemasFile?: string
 
@@ -1013,6 +1031,8 @@ export type PikkuCLIInput = {
      * so this is safe in a deployed stage.
      */
     admin?: PikkuScaffoldFeature
+    /** Bind @pikku/addon-ai privately by default. */
+    ai?: PikkuScaffoldFeature<PikkuAIScaffoldOptions>
     scenarios?: PikkuScaffoldFeature
     /**
      * Start a virtual user against this application over RPC and read back what

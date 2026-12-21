@@ -9,6 +9,11 @@ export const scaffoldUsage = (prefix: string) => ({
     'Run pikku all, start pikku dev --coverage, then run pikku scenario run local --coverage in another terminal.',
     'Check that the report covers the functions exercised by the scenario.',
   ],
+  ai: [
+    'Install @pikku/addon-ai in the backend. Run pikku all and generate the database migration.',
+    'Return createAIServices(db, installation) from your singleton services and authenticate each request with the gateway.',
+    'Use a local owner key to import a reviewed price snapshot and explicitly enable a route. Public transports are opt-in.',
+  ],
   agent: [
     'Configure the model provider and credentials on the server. Set expose: true only for agents intended for clients.',
     `Run pikku all. Send message, threadId and resourceId to POST ${prefix}/rpc/agent/:agentName. Verify a reply in the same thread.`,

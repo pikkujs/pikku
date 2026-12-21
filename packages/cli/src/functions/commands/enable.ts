@@ -69,6 +69,10 @@ export const enableScenarios = pikkuVoidFunc({
     enableFeature('scenarios', logger, config),
 })
 
+export const enableAI = pikkuVoidFunc({
+  func: async ({ logger, config }) => enableFeature('ai', logger, config),
+})
+
 export const enableAgent = pikkuVoidFunc({
   func: async ({ logger, config }) => enableFeature('agent', logger, config),
 })

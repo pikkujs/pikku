@@ -143,13 +143,16 @@ function applySchemaOptionTypes(
 function commandInputProperties(
   commandMeta: CLICommandMeta
 ): Record<string, any> | null {
-  const funcMeta = pikkuState(null, 'function', 'meta')[commandMeta.pikkuFuncId]
+  const packageName = commandMeta.packageName ?? null
+  const funcMeta = pikkuState(packageName, 'function', 'meta')[
+    commandMeta.pikkuFuncId
+  ]
   const schemaName = funcMeta?.inputSchemaName
   if (!schemaName) {
     return null
   }
   const schema = pikkuState(
-    funcMeta.packageName ?? null,
+    packageName ?? funcMeta.packageName ?? null,
     'misc',
     'schemas'
   ).get(schemaName)

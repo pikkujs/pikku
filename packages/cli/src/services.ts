@@ -466,6 +466,7 @@ export const createSingletonServices: CreateSingletonServices<
       )
 
       const scaffoldFiles = [
+        config.aiFile,
         config.adminFunctionsFile,
         config.meshRpcWorkersFile,
         config.webhookWorkersFile,

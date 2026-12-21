@@ -32,6 +32,7 @@ const SCAFFOLD = obj({
   incidents: 'any',
   messaging: 'any',
   admin: 'any',
+  ai: 'any',
   scenarios: 'any',
   virtualUser: 'any',
   agent: 'any',

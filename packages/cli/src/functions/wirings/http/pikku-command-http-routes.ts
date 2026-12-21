@@ -3,7 +3,10 @@ import { serializeFileImports } from '../../../utils/file-imports-serializer.js'
 import { writeFileInDir } from '../../../utils/file-writer.js'
 import { logCommandInfoAndTime } from '../../../middleware/log-command-info-and-time.js'
 import { getFileImportRelativePath } from '../../../utils/file-import-path.js'
-import { writeWiringMeta } from '../../../utils/write-wiring-meta.js'
+import {
+  removeEmptyWiring,
+  writeWiringMeta,
+} from '../../../utils/write-wiring-meta.js'
 
 export const pikkuCommandHTTP = pikkuSessionlessFunc<void, boolean | undefined>(
   {
@@ -25,6 +28,21 @@ export const pikkuCommandHTTP = pikkuSessionlessFunc<void, boolean | undefined>(
         (http.files.size === 0 || Object.keys(http.meta).length === 0) &&
         !hasHTTPContracts
       ) {
+        await removeEmptyWiring(
+          logger,
+          config.outDir,
+          config.httpWiringMetaJsonFile,
+          config.httpMapDeclarationFile,
+          // These clients all import the HTTP map or its fetch client.
+          config.clientFiles?.rpcWiringsFile,
+          config.clientFiles?.fetchFile,
+          config.clientFiles?.reactQueryFile,
+          config.clientFiles?.realtimeFile,
+          httpWiringsFile,
+          httpWiringMetaFile,
+          httpContractsMetaJsonFile,
+          httpContractsMetaFile
+        )
         return undefined
       }
 

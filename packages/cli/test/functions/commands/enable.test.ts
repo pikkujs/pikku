@@ -13,6 +13,7 @@ import { addBackend } from '../../../src/utils/backend-scaffold.js'
 import { enableProjectAuth } from '../../../src/utils/enable-project-auth.js'
 import { enableAuth } from '../../../src/functions/commands/enable-auth.js'
 import {
+  enableAI,
   enableAgent,
   enableAnalytics,
   enableEvents,
@@ -62,6 +63,7 @@ afterEach(() => rmSync(root, { force: true, recursive: true }))
 describe('enable on demand', () => {
   for (const [command, key, usage] of [
     [enableRpc, 'rpc', 'POST /v1/rpc/:rpcName'],
+    [enableAI, 'ai', '@pikku/addon-ai'],
     [enableAgent, 'agent', 'POST /v1/rpc/agent/:agentName'],
     [enableScenarios, 'scenarios', 'pikku scenario run local --coverage'],
     [enableWorkflow, 'workflow', '/workflow/:workflowName/status/:runId'],

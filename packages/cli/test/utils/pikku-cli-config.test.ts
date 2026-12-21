@@ -412,6 +412,50 @@ describe('getPikkuCLIConfig', () => {
     assert.deepEqual(config.sourceDirs, ['.'])
   })
 
+  test('AI accounting is private and opt-in with a predictable scaffold path', async () => {
+    for (const ai of [
+      false,
+      true,
+      { http: true },
+      { path: 'src/ai.generated.ts', mcp: true },
+      { remote: true },
+    ]) {
+      const root = await writeConfig({ scaffold: { ai } })
+      const config = await getPikkuCLIConfig(
+        silentLogger,
+        join(root, 'pikku.config.json'),
+        []
+      )
+      assert.equal(
+        config.aiFile,
+        !ai
+          ? undefined
+          : typeof ai === 'object' && ai.path
+            ? join(root, ai.path)
+            : join(root, 'src', 'scaffold', 'ai', 'ai.gen.ts')
+      )
+    }
+  })
+  test('rejects contradictory AI capabilities before writing any code', async () => {
+    for (const ai of [
+      { accounting: false, budgets: true },
+      { remote: true, accounting: true },
+      { remote: true, http: true },
+      { remote: true, mcp: true },
+      { remote: true, rpc: true },
+      { remote: true, cli: true },
+      { mcp: 'false' },
+      { secrets: true },
+      { budgets: 1 },
+    ]) {
+      const root = await writeConfig({ scaffold: { ai } })
+      await assert.rejects(
+        getPikkuCLIConfig(silentLogger, join(root, 'pikku.config.json'), []),
+        /scaffold\.ai/
+      )
+    }
+  })
+
   test('derives the analytics scaffold outputs and leaves the union in src', async () => {
     const root = await writeConfig({ scaffold: { analytics: true } })
 

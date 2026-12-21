@@ -312,6 +312,29 @@ describe('getFileImportRelativePath', () => {
     )
   })
 
+  test('a direct declaration export takes priority over an index in the same folder', () => {
+    const pkg = mkdtempSync(join(tmpdir(), 'pikku-types-'))
+    mkdirSync(join(pkg, 'dist', 'rpc'), { recursive: true })
+    writeFileSync(
+      join(pkg, 'package.json'),
+      JSON.stringify({
+        name: '@test/addon',
+        exports: {
+          './rpc': './dist/rpc/index.js',
+          './contract.js': { types: './dist/rpc/contract.gen.d.ts' },
+        },
+      })
+    )
+    assert.equal(
+      getFileImportRelativePath(
+        join(pkg, 'host.ts'),
+        join(pkg, 'dist', 'rpc', 'contract.gen.d.ts'),
+        {}
+      ),
+      '@test/addon/contract.js'
+    )
+  })
+
   test('reads top-level condition keys as the package root', () => {
     const root = mkdtempSync(join(tmpdir(), 'pikku-exports-'))
     const pkg = join(root, 'packages', 'lib')

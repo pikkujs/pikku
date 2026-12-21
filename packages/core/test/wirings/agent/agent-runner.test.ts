@@ -1323,6 +1323,58 @@ describe('getCredential API key override on approve', () => {
       },
     }) as any
 
+  test('addon preparation and approval resume both resolve the current host model before metering', async () => {
+    let aliases = ''
+    const models: string[] = []
+    const model = 'assistant'
+    const addon = '@test/assistant'
+    const name = 'keyed-approve-agent'
+    addTestAgent(name)
+    const agent = { ...pikkuState(null, 'agent', 'agents').get(name)!, model }
+    const meta = { ...pikkuState(null, 'agent', 'agentsMeta')[name]!, model }
+    pikkuState(null, 'addons', 'packages').set('support', { package: addon })
+    pikkuState(addon, 'agent', 'agents').set('helper', agent)
+    pikkuState(addon, 'agent', 'agentsMeta').helper = meta
+    pikkuState(addon, 'agent', 'modelAliases', { assistant: 'other/ignored' })
+    pikkuState(null, 'agent', 'modelAliases', {
+      assistant: 'fixture/approved',
+    })
+    const services = keyedServices([])
+    services.variables = {
+      get: (key: string) =>
+        key === 'PIKKU_MODEL_ALIASES' ? aliases : undefined,
+    }
+    services.agentStorage.getThread = async () => ({
+      resourceId: 'resource-keyed',
+    })
+    services.agentRunState.createRun = async () => 'run-keyed'
+    services.agentRunState.getRun = async () => ({
+      ...suspendedForKey(),
+      agentName: 'support:helper',
+    })
+    services.agentRunner.run = async ({ model }: { model: string }) => {
+      models.push(model)
+      return makeStepResult({ text: 'ok' })
+    }
+    pikkuState(null, 'package', 'singletonServices', services)
+    await runAgent(
+      'support:helper',
+      {
+        message: 'start',
+        threadId: 'thread-keyed',
+        resourceId: 'resource-keyed',
+      },
+      asOwner('resource-keyed')
+    )
+    aliases = 'assistant:fixture/replacement'
+    await resumeAgentSync(
+      'run-keyed',
+      [{ toolCallId: 'tc-keyed', approved: false }],
+      asOwner('resource-keyed')
+    )
+    assert.deepEqual(models, ['fixture/approved', 'fixture/replacement'])
+  })
+
   test('resumeAgentSync continues on the caller-keyed runner', async () => {
     addTestAgent('keyed-approve-agent')
     const keysSeen: string[] = []

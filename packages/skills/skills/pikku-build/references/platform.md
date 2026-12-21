@@ -58,6 +58,7 @@ Most surfaces are switched on by the CLI rather than hand-wired:
 
 ```sh
 bunx --bun pikku enable workflow      # HTTP routes for exposed workflows
+bunx --bun pikku enable ai            # private accounting with @pikku/addon-ai
 bunx --bun pikku enable agent         # public agent endpoints
 bunx --bun pikku enable events        # compatibility file only, see Realtime below
 bunx --bun pikku enable mesh-rpc      # mesh RPC queue worker + HTTP endpoint

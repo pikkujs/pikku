@@ -187,6 +187,7 @@ import {
   enableAnalytics,
   enableRpc,
   enableScenarios,
+  enableAI,
   enableAgent,
   enableWorkflow,
   enableEvents,
@@ -2051,6 +2052,10 @@ wireCLI({
         scenarios: pikkuCLICommand({
           func: enableScenarios,
           description: 'Enable scenario instrumentation functions',
+        }),
+        ai: pikkuCLICommand({
+          func: enableAI,
+          description: 'Enable embedded AI accounting',
         }),
         agent: pikkuCLICommand({
           func: enableAgent,

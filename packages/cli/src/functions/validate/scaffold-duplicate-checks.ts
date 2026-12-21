@@ -91,6 +91,7 @@ export const SCAFFOLD_OUTPUTS: ReadonlyArray<{
   ['otlpRuns', 'otlpRunsFile', 'otlp', 'otlp-runs.gen.ts', true],
   ['agent', 'publicAgentFile', 'agent', 'agent.gen.ts', true],
   ['agent', 'publicAgentSchemasFile', 'agent', 'agent.schemas.gen.ts', false],
+  ['ai', 'aiFile', 'ai', 'ai.gen.ts', true],
   ['admin', 'adminFunctionsFile', 'admin', 'admin.gen.ts', true],
   [
     'virtualUser',
@@ -124,6 +125,7 @@ export const SCAFFOLD_OUTPUTS: ReadonlyArray<{
  * been generated yet; a generated one is read directly (see `wiredAddons`).
  */
 const SCAFFOLD_ADDONS: Record<string, { name: string; package: string }> = {
+  ai: { name: 'ai', package: '@pikku/addon-ai' },
   admin: { name: 'admin', package: '@pikku/addon-admin' },
   graph: { name: 'graph', package: '@pikku/addon-graph' },
 }

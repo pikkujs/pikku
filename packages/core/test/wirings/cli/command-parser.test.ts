@@ -1109,6 +1109,26 @@ describe('option types come from the function input schema', () => {
     assert.deepStrictEqual(result.options.tags, ['alpha', 'beta'])
   })
 
+  test('addon options take their types from their owning package even with a same-named host function', () => {
+    const addon = structuredClone(schemaMeta)
+    const pkg = 'fixture'
+    addon.programs['test-cli']!.commands.serve!.packageName = pkg
+    pikkuState(pkg, 'function', 'meta').serveFunc = {
+      ...pikkuState(null, 'function', 'meta').serveFunc!,
+    }
+    pikkuState(pkg, 'misc', 'schemas').set('ServeInput', {
+      type: 'object',
+      properties: { port: { type: 'integer' }, retries: { type: 'string' } },
+    })
+    const result = parseCLIArguments(
+      ['serve', '--port', '3200', '--retries', '2'],
+      'test-cli',
+      addon
+    )
+    assert.strictEqual(result.options.port, 3200)
+    assert.strictEqual(result.options.retries, '2')
+  })
+
   test('a number in the schema is coerced', () => {
     const result = parseCLIArguments(
       ['serve', '--retries', '3'],

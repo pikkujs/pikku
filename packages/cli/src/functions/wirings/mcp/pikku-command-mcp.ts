@@ -6,7 +6,10 @@ import { writeFileInDir } from '../../../utils/file-writer.js'
 import { logCommandInfoAndTime } from '../../../middleware/log-command-info-and-time.js'
 import { readFile } from 'fs/promises'
 import { join } from 'path'
-import { writeWiringMeta } from '../../../utils/write-wiring-meta.js'
+import {
+  removeEmptyWiring,
+  writeWiringMeta,
+} from '../../../utils/write-wiring-meta.js'
 
 /**
  * Records each target's wire name on its meta entry, and returns the renamed
@@ -118,6 +121,13 @@ export const pikkuMCP = pikkuSessionlessFunc<void, boolean | undefined>({
     // an addon contributing tools through `wireAddon({ mcp })` never does.
     // Gate on the content, or an addon-only app generates no meta at all.
     if (!hasMcpContent) {
+      await removeEmptyWiring(
+        logger,
+        config.outDir,
+        config.mcpWiringsMetaJsonFile,
+        mcpWiringsFile,
+        mcpWiringsMetaFile
+      )
       return undefined
     }
 
