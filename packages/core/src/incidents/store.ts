@@ -36,6 +36,7 @@ export interface DeliveryReceipt {
   reason?: string
 }
 export interface IncidentState {
+  scopeRef?: string
   watermark?: number
   receipts?: DeliveryReceipt[]
   check?: {
@@ -56,7 +57,12 @@ export interface IncidentState {
   history: IncidentEvent[]
   deliveries: IncidentDelivery[]
   samples: TerminalOutcome[]
-  commands: { id: string; payload: string; result: Issue | Incident }[]
+  commands: {
+    id: string
+    causationId?: string
+    payload: string
+    result: Issue | Incident
+  }[]
   lastBreach: number
   closedThrough: number
   lastInvestigation?: number
