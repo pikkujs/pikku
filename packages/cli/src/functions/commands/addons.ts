@@ -447,18 +447,16 @@ export const pikkuAddonsRemove = pikkuSessionlessFunc<{ name: string }, void>({
       process.exit(1)
     }
     const packageDir = owningPackageDir(srcDir, root) ?? root
-    const { packageManager } = findInstallRoot(packageDir)
+    const { dir: installDir, packageManager } = findInstallRoot(packageDir)
     if (packageManager === 'unknown') {
       logger.error(`Could not tell which package manager owns ${packageDir}`)
       process.exit(1)
     }
-    const addonsDir = existsSync(join(srcDir, 'addons'))
-      ? join(srcDir, 'addons')
-      : srcDir
     const result = removeAddon({
       arg: input.name,
-      addonsDir,
+      sourceDir: srcDir,
       packageDirs: [...new Set([packageDir, root])],
+      installDir,
       removeDependency: (packageName, dir) => {
         logger.info(`${packageManager} remove ${packageName} (${dir})`)
         return runPackageManager(packageManager, 'remove', [packageName], dir)

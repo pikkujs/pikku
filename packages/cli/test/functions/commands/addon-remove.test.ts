@@ -64,7 +64,7 @@ const run = (
   const calls: string[] = []
   const result = removeAddon({
     arg,
-    addonsDir,
+    sourceDir: addonsDir,
     packageDirs: [root],
     removeDependency: (pkg) => {
       calls.push(`remove ${pkg}`)
@@ -156,7 +156,7 @@ describe('removeAddon', () => {
     let n = 0
     const result = removeAddon({
       arg: 'stripe',
-      addonsDir: a.addonsDir,
+      sourceDir: a.addonsDir,
       packageDirs: [a.root, other],
       removeDependency: (_pkg, dir) => {
         if (++n === 1) {
@@ -238,5 +238,114 @@ describe('removeAddon', () => {
     assert.equal(result.ok, true)
     assert.ok(calls.some((c) => /no package was removed/.test(c)))
     assert.ok(!calls.includes('remove @pikku/addon-stripe'))
+  })
+
+  const twice = () => {
+    const a = app()
+    mkdirSync(join(a.addonsDir, 'wirings'))
+    writeFileSync(
+      join(a.addonsDir, 'wirings', 'eu.wirings.ts'),
+      wire('stripe-eu', '@pikku/addon-stripe')
+    )
+    return a
+  }
+
+  test('a package wired twice loses one wiring and stays installed', () => {
+    const a = twice()
+    const { result, calls } = run(a, 'stripe')
+    assert.equal(result.ok, true)
+    assert.equal(existsSync(join(a.addonsDir, 'stripe.addon.ts')), false)
+    assert.ok(existsSync(join(a.addonsDir, 'wirings', 'eu.wirings.ts')))
+    assert.ok(!calls.includes('remove @pikku/addon-stripe'))
+    assert.ok(calls.includes('all'))
+  })
+
+  test('a package name that matches two wirings is refused', () => {
+    const { result, calls } = run(twice(), '@pikku/addon-stripe')
+    assert.equal(result.ok, false)
+    assert.match((result as { reason: string }).reason, /more than once/)
+    assert.deepEqual(calls, [])
+  })
+
+  test('a dependent of the other instance does not block this one', () => {
+    const a = twice()
+    writeFileSync(
+      join(a.addonsDir, 'billing.addon.ts'),
+      wire('billing', '@acme/addon-billing', {
+        '@pikku/addon-stripe': 'stripe',
+      })
+    )
+    assert.equal(run(a, 'stripe-eu').result.ok, true)
+    assert.equal(run(a, 'stripe').result.ok, false)
+  })
+
+  test('refuses while another file imports the package', () => {
+    const a = app()
+    writeFileSync(
+      join(a.addonsDir, 'auth.ts'),
+      `import { authenticate } from '@pikku/addon-stripe'\n`
+    )
+    const { result, calls } = run(a, 'stripe')
+    assert.equal(result.ok, false)
+    assert.match((result as { reason: string }).reason, /auth\.ts/)
+    assert.deepEqual(calls, [])
+    assert.ok(existsSync(join(a.addonsDir, 'stripe.addon.ts')))
+  })
+
+  test('refuses a wiring file that holds other code', () => {
+    for (const extra of [
+      `defineSecret({ name: 'other', secretId: 'X' })\n`,
+      `wireRemoteAddon({ name: 'cloud', package: '@acme/addon-cloud' })\n`,
+    ]) {
+      const a = app()
+      const path = join(a.addonsDir, 'stripe.addon.ts')
+      const text = extra + wire('stripe', '@pikku/addon-stripe')
+      writeFileSync(path, text)
+      const { result, calls } = run(a, 'stripe')
+      assert.equal(result.ok, false)
+      assert.match((result as { reason: string }).reason, /holds more than/)
+      assert.equal(readFileSync(path, 'utf8'), text)
+      assert.deepEqual(calls, [])
+    }
+  })
+
+  test('comments and nested names do not confuse the wiring', () => {
+    const a = app()
+    writeFileSync(
+      join(a.addonsDir, 'stripe.addon.ts'),
+      `import { wireAddon } from '#pikku/addon'
+// It's the "live" account; see https://stripe.com
+/* wireAddon({ name: 'old', package: '@pikku/addon-old' }) */
+wireAddon({
+  secretOverrides: { name: 'nested' },
+  name: 'stripe',
+  package: '@pikku/addon-stripe',
+});
+`
+    )
+    assert.equal(run(a, 'nested').result.ok, false)
+    assert.equal(run(a, 'stripe').result.ok, true)
+  })
+
+  test('a lockfile above the package folder is put back too', () => {
+    const a = app()
+    const installDir = mkdtempSync(join(tmpdir(), 'pikku-addon-remove-root-'))
+    const lock = join(installDir, 'bun.lock')
+    writeFileSync(lock, 'before')
+    const result = removeAddon({
+      arg: 'stripe',
+      sourceDir: a.addonsDir,
+      packageDirs: [a.root],
+      installDir,
+      removeDependency: () => {
+        writeFileSync(lock, 'after')
+        return false
+      },
+      regenerate: () => true,
+      log: () => {},
+    })
+    assert.equal(result.ok, false)
+    assert.equal(readFileSync(lock, 'utf8'), 'before')
+    assert.ok(existsSync(join(a.addonsDir, 'stripe.addon.ts')))
   })
 })
