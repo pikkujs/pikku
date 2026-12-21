@@ -42,6 +42,12 @@ export interface CompileInput {
    * `getMangleIdentifiers` on the provider adapter.
    */
   mangleIdentifiers: boolean
+  /**
+   * Write each lazily imported module to its own `bundle.chunk-*.js` beside
+   * `bundlePath`. They share its directory so that `import.meta.url` and
+   * `__dirname` mean the same in a chunk as in the entry.
+   */
+  splitting: boolean
 }
 
 export interface CompileResult {
@@ -63,6 +69,8 @@ export interface BundleUnitsOptions {
   stubModules?: string[]
   /** Defaults to true; see {@link CompileInput.mangleIdentifiers}. */
   mangleIdentifiers?: boolean
+  /** Defaults to false; see {@link CompileInput.splitting}. ESM on node only. */
+  splitting?: boolean
   resolveOutputDir?: (unit: DeploymentUnit, baseOutputDir: string) => string
 }
 

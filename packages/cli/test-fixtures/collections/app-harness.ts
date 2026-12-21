@@ -372,7 +372,11 @@ export class CollectionTestApp {
    * Build the standalone deploy bundle. `plan` stays on this machine: it builds
    * and compares with an empty deployment, and applies nothing.
    */
-  async bundle() {
+  async bundle({ splitting = false } = {}) {
+    const configPath = join(this.dir, 'pikku.config.json')
+    const config = JSON.parse(await readFile(configPath, 'utf-8'))
+    config.deploy = { ...config.deploy, splitting }
+    await writeFile(configPath, JSON.stringify(config, null, 2), 'utf-8')
     // The driver a standalone build opens SQLite with.
     await symlink(
       join(packageRoot, '../services/kysely-bun-sqlite'),

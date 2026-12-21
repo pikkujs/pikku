@@ -1189,6 +1189,14 @@ export type PikkuCLIInput = {
      */
     mangleIdentifiers?: boolean
     /**
+     * Keep each lazily imported module (`await import('./x.js')`) in its own
+     * file, so a server only holds in memory the code it has used. Defaults to
+     * false, which bundles everything into one `bundle.js`. The extra files are
+     * named `bundle.chunk-*.js` and must be shipped beside `bundle.js`. Only
+     * the standalone provider splits; the others keep one file.
+     */
+    splitting?: boolean
+    /**
      * Which bundler builds the deployment units. 'auto' (the default) picks
      * Bun.build under bun and esbuild otherwise. Pin it to 'esbuild' where a
      * Bun.build output misbehaves at runtime.

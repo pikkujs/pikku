@@ -1072,6 +1072,45 @@ describe('StandaloneProviderAdapter redeploy', () => {
     assert.match(bundled, /console\.log\("production"\)/)
   })
 
+  test('a split bundle ships its chunks and stays split in the binary', async () => {
+    const buildDir = await mkdtemp(join(tmpdir(), 'pikku-standalone-split-'))
+    tempDirs.push(buildDir)
+    await mkdir(join(buildDir, 'app'), { recursive: true })
+    await mkdir(join(buildDir, 'app-dist'), { recursive: true })
+    await writeFile(join(buildDir, 'app-dist', 'bundle.chunk-old.js'), '// old')
+    await writeFile(
+      join(buildDir, 'app', 'bundle.js'),
+      `const lazy = await import('./bundle.chunk-new.js')
+process.stdout.write(lazy.url === import.meta.url ? 'merged' : 'split')`
+    )
+    await writeFile(
+      join(buildDir, 'app', 'bundle.chunk-new.js'),
+      'export const url = import.meta.url'
+    )
+
+    const result = await new StandaloneProviderAdapter({}).deploy({
+      buildDir,
+      logger: { info() {}, error() {} },
+    })
+
+    assert.deepEqual(result.errors, [])
+    assert.equal(
+      existsSync(join(buildDir, 'app-dist', 'bundle.chunk-new.js')),
+      true
+    )
+    assert.equal(
+      existsSync(join(buildDir, 'app-dist', 'bundle.chunk-old.js')),
+      false
+    )
+    assert.equal(
+      execFileSync(join(buildDir, 'app-dist', 'app'), {
+        encoding: 'utf-8',
+        timeout: 10_000,
+      }),
+      'split'
+    )
+  })
+
   test('the binary reads production whatever it is run with', async () => {
     const buildDir = await mkdtemp(join(tmpdir(), 'pikku-standalone-env-'))
     tempDirs.push(buildDir)

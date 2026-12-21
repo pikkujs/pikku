@@ -343,6 +343,7 @@ export const buildBackend = async (args: {
     defaultTarget: resolved.target,
     grouping: resolved.grouping,
     mangleIdentifiers: resolved.mangleIdentifiers,
+    splitting: resolved.splitting,
     globalHTTPPrefix: config.globalHTTPPrefix,
     getEntryContext: args.getEntryContext,
     frontend,

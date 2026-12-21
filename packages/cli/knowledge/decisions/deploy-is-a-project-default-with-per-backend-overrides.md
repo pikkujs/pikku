@@ -17,6 +17,9 @@ merges them.
   resolved `deploy.target`, so the filter and the deploy agree.
 - `grouping` and `embed` have no project default: they describe one backend's
   units and files.
+- `splitting` is off by default because a host that ships only `bundle.js`
+  would boot and then fail on its first lazy import. It applies only to a
+  provider with `shipsBundleChunks`.
 - `serverlessIncompatible`, `bundler`, `mangleIdentifiers`, `db`, `cloud` and
   `release` stay project-level. `cloud` holds only `projectId`, a committed
   identifier; nothing secret is in config.

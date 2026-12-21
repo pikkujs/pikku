@@ -38,6 +38,7 @@ const compileEntry = async (source: string, externals: string[]) => {
     emitMetafile: false,
     deadPatterns: [],
     mangleIdentifiers: false,
+    splitting: false,
   })
   return { result, bundle: await readFile(bundlePath, 'utf-8') }
 }

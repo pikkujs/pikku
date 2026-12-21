@@ -9,6 +9,7 @@
  */
 
 import { writeFile } from 'node:fs/promises'
+import { basename, dirname, join } from 'node:path'
 
 import { BaseBundler } from './bundler.js'
 import type { CompileInput, CompileResult } from './bundler.interface.js'
@@ -20,6 +21,7 @@ import type { CompileInput, CompileResult } from './bundler.interface.js'
  */
 interface BunBuildArtifact {
   kind: string
+  path: string
   text(): Promise<string>
 }
 interface BunBuildResult {
@@ -62,6 +64,8 @@ interface BunBuildApi {
     banner?: string
     external?: string[]
     metafile?: boolean
+    splitting?: boolean
+    naming?: { entry?: string; chunk?: string }
     plugins?: BunPlugin[]
   }): Promise<BunBuildResult>
 }
@@ -190,6 +194,12 @@ export class BunBundler extends BaseBundler {
       banner: input.bannerJs,
       external: input.externals,
       metafile: input.emitMetafile,
+      ...(input.splitting
+        ? {
+            splitting: true,
+            naming: { entry: 'bundle.js', chunk: 'bundle.chunk-[hash].js' },
+          }
+        : {}),
       plugins: [
         createBunResolvePlugin({
           aliases: input.aliases,
@@ -209,8 +219,20 @@ export class BunBundler extends BaseBundler {
     const entryArtifact =
       result.outputs.find((o) => o.kind === 'entry-point') ?? result.outputs[0]
     await writeFile(input.bundlePath, await entryArtifact.text(), 'utf-8')
+    if (input.splitting) {
+      const outDir = dirname(input.bundlePath)
+      for (const output of result.outputs) {
+        const name = basename(output.path)
+        if (!name.startsWith('bundle.chunk-')) continue
+        await writeFile(join(outDir, name), await output.text(), 'utf-8')
+      }
+    }
     if (input.sourcemap) {
-      const mapArtifact = result.outputs.find((o) => o.kind === 'sourcemap')
+      const mapArtifact = result.outputs.find(
+        (o) =>
+          o.kind === 'sourcemap' &&
+          !basename(o.path).startsWith('bundle.chunk-')
+      )
       if (mapArtifact) {
         await writeFile(
           `${input.bundlePath}.map`,
