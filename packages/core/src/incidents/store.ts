@@ -13,6 +13,7 @@ export interface IncidentDelivery {
   id: string
   destination: string
   event: IncidentEvent
+  paging?: boolean
   attempts: number
   nextAt: number
   status: 'pending' | 'leased' | 'failed'
@@ -100,6 +101,7 @@ export type IncidentRejection =
 export interface IncidentSink {
   readonly id: string
   readonly idempotent?: boolean
+  readonly paging?: boolean
   write(
     event: IncidentEvent,
     deliveryId: string

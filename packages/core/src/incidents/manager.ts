@@ -82,6 +82,41 @@ function page<T extends { id: string }>(
 }
 const active = (state: IncidentState) =>
   state.incidents.find((i) => i.state !== 'resolved')
+function obsoleteDelivery(
+  state: IncidentState,
+  event: IncidentEvent,
+  paging = false
+) {
+  const current = active(state)
+  switch (event.event) {
+    case 'investigation.requested':
+      return (
+        !!current ||
+        state.issues.find((i) => i.id === event.issueId)?.state !== 'open'
+      )
+    case 'fix.requested':
+      return !current || event.incidentId !== current.id
+    case 'incident.declared':
+    case 'incident.escalated':
+      return (
+        !current ||
+        event.incidentId !== current.id ||
+        (paging &&
+          (current.state !== 'open' || current.severity !== event.severity))
+      )
+    case 'incident.acknowledged':
+      return (
+        paging &&
+        (!current ||
+          event.incidentId !== current.id ||
+          current.state !== 'acknowledged' ||
+          current.severity !== event.severity)
+      )
+    default:
+      return false
+  }
+}
+
 const normalize = (cause: string) =>
   cause
     .slice(0, 512)
@@ -216,6 +251,9 @@ export class IncidentManager {
         id: id(),
         destination,
         event: value,
+        ...(this.settings.sinks?.resolve(destination, value)?.paging && {
+          paging: true,
+        }),
         attempts: 0,
         nextAt: value.at,
         status: 'pending',
@@ -997,16 +1035,12 @@ export class IncidentManager {
       )
       if (!job || job.sending || job.nextAt <= this.now()) return
       const event = job.event
-      const obsolete =
-        (event.event === 'investigation.requested' &&
-          (active(state) ||
-            state.issues.find((i) => i.id === event.issueId)?.state !==
-              'open')) ||
-        (['incident.declared', 'incident.escalated', 'fix.requested'].includes(
-          event.event
-        ) &&
-          event.incidentId !== active(state)?.id)
       const sink = this.settings.sinks?.resolve(job.destination, event)
+      const obsolete = obsoleteDelivery(
+        state,
+        event,
+        job.paging || sink?.paging
+      )
       if (!obsolete && sink) {
         if (job.sentIdempotently && sink.idempotent !== true) {
           job.status = 'failed'
@@ -1018,7 +1052,7 @@ export class IncidentManager {
         job.sending = true
         job.sentIdempotently = sink.idempotent === true
       }
-      return { job, obsolete: !!obsolete }
+      return { job, obsolete }
     })
     if (!work) return
     const { job, obsolete } = work
@@ -1026,7 +1060,7 @@ export class IncidentManager {
     let reference: string | undefined
     let ambiguous = false
     let rejection: IncidentRejection | undefined
-    let success = !!obsolete
+    let success = obsolete
     if (!obsolete) {
       const sink = this.settings.sinks?.resolve(job.destination, event)
       if (sink) {

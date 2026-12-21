@@ -31,7 +31,7 @@ Use a scheduled producer for a partitioned domain check. Pass its results to `ma
 
 ```
 
-Register destinations in `IncidentSinks`. Deduplicate on the delivery ID at the receiving service. Set `idempotent: false` for providers without that guarantee and reconcile ambiguous outcomes before replay. Do not send raw logs, credentials or sensitive operator notes. Keep inference optional and require a hard billing ceiling before dispatch.
+Register destinations in `IncidentSinks`. Set `paging: true` for on-call alerts and subscribe to declaration and escalation. This suppresses stale pages after acknowledgement or a severity change. Leave the flag unset for case creation and updates. Deduplicate on the delivery ID at the receiving service. Set `idempotent: false` for providers without that guarantee and reconcile ambiguous outcomes before replay. Do not send raw logs, credentials or sensitive operator notes. Keep inference optional and require a hard billing ceiling before dispatch.
 
 ## Threshold revisions
 
