@@ -498,3 +498,100 @@ test('permanent rejections stop immediately and untrusted receipt shapes cannot 
   await manager.retry(rejected.id)
   assert.deepEqual(await manager.due(), [rejected.id])
 })
+
+test('acknowledging a leased page suppresses it across restart but keeps case creation ordered', async () => {
+  const store = new MemoryIncidentStore()
+  const sinks = new IncidentSinks()
+  const sent: string[] = []
+  for (const id of ['pager', 'case']) {
+    sinks.add(
+      {
+        id,
+        paging: id === 'pager',
+        async write(event) {
+          sent.push(id + ':' + event.event)
+        },
+      },
+      { 'runtime.degraded': ['incident.declared', 'incident.acknowledged'] }
+    )
+  }
+  const boot = () => new IncidentManager(store, { ...settings, sinks })
+  await boot().reportBatch(burst)
+  const [incident] = await boot().inbox()
+  const [page] = await boot().due()
+  const lease = await boot().claim(page)
+  await boot().incidents.acknowledge(incident.id, {
+    principalId: 'oncall',
+    commandId: 'ack',
+    expectedVersion: incident.version,
+    reason: 'investigating',
+  })
+  await boot().dispatch(page, lease)
+  assert.deepEqual(sent, [])
+  assert.equal((await boot().deliveryHistory())[0].status, 'obsolete')
+  await boot().flush()
+  await boot().flush()
+  assert.deepEqual(sent, [
+    'case:incident.declared',
+    'pager:incident.acknowledged',
+    'case:incident.acknowledged',
+  ])
+})
+
+test('reviewed replay cannot page or acknowledge a superseded severity', async () => {
+  const store = new MemoryIncidentStore()
+  const sinks = new IncidentSinks()
+  const sent: string[] = []
+  sinks.add(
+    {
+      id: 'pager',
+      paging: true,
+      async write(event) {
+        sent.push(event.event + ':' + event.severity)
+        if (sent.length === 1) throw Error('lost receipt')
+      },
+    },
+    {
+      'runtime.degraded': [
+        'incident.declared',
+        'incident.acknowledged',
+        'incident.escalated',
+      ],
+    }
+  )
+  const boot = () => new IncidentManager(store, { ...settings, sinks })
+  await boot().reportBatch(burst)
+  await boot().flush()
+  const [failed] = await boot().deliveries()
+  const [incident] = await boot().inbox()
+  const review = { principalId: 'oncall', reason: 'checked with provider' }
+  const ack = await boot().incidents.acknowledge(incident.id, {
+    ...review,
+    commandId: 'ack',
+    expectedVersion: incident.version,
+  })
+  const higher = await boot().incidents.escalate(
+    incident.id,
+    {
+      ...review,
+      commandId: 'raise',
+      expectedVersion: ack.version,
+    },
+    'critical'
+  )
+  await boot().incidents.requestFix(higher.id, {
+    ...review,
+    commandId: 'fix',
+    expectedVersion: higher.version,
+  })
+  await boot().retry(failed.id, review)
+  for (let i = 0; i < 3; i++) await boot().flush()
+  assert.deepEqual(sent, [
+    'incident.declared:high',
+    'incident.escalated:critical',
+  ])
+  assert.deepEqual(
+    (await boot().deliveryHistory()).map((r) => r.status),
+    ['ambiguous', 'replayed', 'obsolete', 'obsolete', 'delivered']
+  )
+})

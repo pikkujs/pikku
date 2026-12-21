@@ -13,9 +13,10 @@ export function createIncidentMessageSink<
   messaging: MessageSender
   message: MessageDefinition<S>
   data: (event: IncidentEvent) => T & Safe<T>
-}): IncidentSink {
+}) {
   return {
     id: options.id,
+    paging: true,
     idempotent: options.messaging.idempotent === true,
     async write(event, deliveryId) {
       const receipt = await options.messaging.send<S, T>(
@@ -25,5 +26,5 @@ export function createIncidentMessageSink<
       )
       return { reference: receipt.deliveryId }
     },
-  }
+  } satisfies IncidentSink
 }
